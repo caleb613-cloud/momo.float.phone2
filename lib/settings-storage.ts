@@ -620,6 +620,7 @@ export function parseRegexFromJson(text: string, fallbackName: string = "匯入�
                 markdownOnly: r.markdownOnly === true ? true : undefined,
                 promptOnly: r.promptOnly === true ? true : undefined,
                 runOnEdit: r.runOnEdit === true ? true : undefined,
+                historyOnly: r.historyOnly === true ? true : undefined,
                 substituteRegex: typeof r.substituteRegex === "number" ? r.substituteRegex : undefined,
                 minDepth: typeof r.minDepth === "number" && !isNaN(r.minDepth) ? r.minDepth : undefined,
                 maxDepth: typeof r.maxDepth === "number" && !isNaN(r.maxDepth) ? r.maxDepth : undefined,

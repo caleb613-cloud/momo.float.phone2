@@ -27,6 +27,7 @@ import { connectPersonalPushCloud, deployPersonalPushCloud, isPersonalPushCloudA
 import { ensurePersonalPushSubscription, getOfflinePushState, markAccountPushSubscribed } from "@/lib/push-client";
 import { getWeixinCloudDeployedAt, markWeixinCloudDeployed, savePushCloudScheduled, saveWeixinCloudScheduled } from "@/lib/cloud-deploy-status";
 import { Input, Select } from "@/components/ui/form";
+import { Alert } from "@/components/ui/feedback";
 
 const SUPABASE_TOKENS_URL = "https://supabase.com/dashboard/account/tokens";
 
@@ -150,6 +151,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
     const [connectOpen, setConnectOpen] = useState(false);
     const [connectUrl, setConnectUrl] = useState("");
     const [connectKey, setConnectKey] = useState("");
+    const [connectError, setConnectError] = useState("");
 
     useEffect(() => {
         setCloudReady(isCloudBackupConfigured(loadCloudBackupConfig()));
@@ -351,6 +353,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
         const config = loadCloudBackupConfig();
         setConnectUrl(normalizeBackupUrl(config.url));
         setConnectKey(config.key || "");
+        setConnectError("");
         setConnectOpen(true);
     };
 
@@ -358,6 +361,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
     const runConnect = async () => {
         if (busy) return;
         setBusy("connect");
+        setConnectError("");
         const lines: string[] = [];
         try {
             // ① 雲備份：測通即寫入配置（保留自動備份等既有設定項）
@@ -414,11 +418,8 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
             setConnectOpen(false);
             setResultDialog({ title: "連線完成", text: lines.join("\n") });
         } catch (err) {
-            setConnectOpen(false);
-            setResultDialog({
-                title: "連線失敗",
-                text: [err instanceof Error ? err.message : String(err), ...lines].join("\n"),
-            });
+            // 視窗和填的內容留著，改一改就能再試
+            setConnectError([err instanceof Error ? err.message : String(err), ...lines].join("\n"));
         } finally {
             setProgress("");
             setBusy(null);
@@ -575,6 +576,11 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
                                     spellCheck={false}
                                 />
                             </label>
+                            {connectError && (
+                                <Alert variant="danger">
+                                    <span style={{ wordBreak: "break-word", whiteSpace: "pre-line" }}>{connectError}</span>
+                                </Alert>
+                            )}
                         </div>
                         <div className="modal-footer">
                             <button

@@ -1240,6 +1240,8 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
     const [tmIdleUnit, setTmIdleUnit] = useState<"minute" | "hour" | "day">("minute");
     const [tmHint, setTmHint] = useState<string | null>(null);
     const [tmBusy, setTmBusy] = useState(false);
+    /** 按了刪除、等著確認的那一筆 */
+    const [tmDeleting, setTmDeleting] = useState<(() => void) | null>(null);
 
     const refreshTimedSchedules = () => {
         setTimedSchedules(loadTimedWakeSchedules().slice().sort((a, b) => a.fireAt - b.fireAt));
@@ -1502,14 +1504,23 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                             type="time"
                                             className="border-none outline-none bg-transparent ts-13 text-[var(--c-text)]"
                                             value={quietStart}
-                                            onChange={e => { setQuietStart(e.target.value); persistQuietHours(true, e.target.value, quietEnd); }}
+                                            onChange={e => {
+                                                // 清空就保留原本的時間，不然安靜時段會悄悄取消、開關卻還開著
+                                                if (!e.target.value) return;
+                                                setQuietStart(e.target.value);
+                                                persistQuietHours(true, e.target.value, quietEnd);
+                                            }}
                                         />
                                         <span className="ts-13 opacity-60">至</span>
                                         <input
                                             type="time"
                                             className="border-none outline-none bg-transparent ts-13 text-[var(--c-text)]"
                                             value={quietEnd}
-                                            onChange={e => { setQuietEnd(e.target.value); persistQuietHours(true, quietStart, e.target.value); }}
+                                            onChange={e => {
+                                                if (!e.target.value) return;
+                                                setQuietEnd(e.target.value);
+                                                persistQuietHours(true, quietStart, e.target.value);
+                                            }}
                                         />
                                     </div>
                                 </div>
@@ -1636,7 +1647,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                             <span className="menu-label">{charName} · 沉默超過 {intervalLabel}（連發 {rule.consecutiveCount}/{IDLE_RECONNECT_MAX_CONSECUTIVE}）</span>
                                             <span className="menu-desc" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>長時間沒訊息時主動來找你</span>
                                         </div>
-                                        <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" style={{ whiteSpace: "nowrap", color: "var(--c-danger)" }} onClick={() => handleDeleteIdleRule(rule)}>刪除</button>
+                                        <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" style={{ whiteSpace: "nowrap", color: "var(--c-danger)" }} onClick={() => setTmDeleting(() => () => handleDeleteIdleRule(rule))}>刪除</button>
                                     </div>
                                 );
                             })}
@@ -1648,7 +1659,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                             <span className="menu-label">{charName} · {formatFireAt(schedule.fireAt)}</span>
                                             <span className="menu-desc" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>固定時間後主動來找你</span>
                                         </div>
-                                        <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" style={{ whiteSpace: "nowrap", color: "var(--c-danger)" }} onClick={() => handleDeleteTimedMsg(schedule)}>刪除</button>
+                                        <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" style={{ whiteSpace: "nowrap", color: "var(--c-danger)" }} onClick={() => setTmDeleting(() => () => handleDeleteTimedMsg(schedule))}>刪除</button>
                                     </div>
                                 );
                             })}
@@ -1657,6 +1668,16 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                 )}
             </div>
         </PageShell>
+        {tmDeleting && (
+            <ConfirmDialog
+                title="確認刪除？"
+                message="刪除後角色不會再照這條來找你。是否繼續？"
+                variant="danger"
+                confirmLabel="確認刪除"
+                onConfirm={() => { tmDeleting(); setTmDeleting(null); }}
+                onCancel={() => setTmDeleting(null)}
+            />
+        )}
       </>
     );
 }
