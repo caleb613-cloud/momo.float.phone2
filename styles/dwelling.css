@@ -589,7 +589,9 @@
   font-size: calc(11.5px*var(--app-text-scale,1));
   letter-spacing: 1.5px;
   padding: 9px 16px;
-  white-space: nowrap;
+  width: max-content;
+  max-width: 84%;
+  overflow-wrap: anywhere;
 }
 
 /* ── furniture bottom sheet ── */

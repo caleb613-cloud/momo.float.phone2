@@ -64,7 +64,7 @@ import {
 } from "./settings-storage";
 import type { ApiConfig, VoiceApiConfig, WorldBookConfig, WorldBookEntry } from "./settings-types";
 import { createSTTSession } from "./stt-service";
-import { generateImageFromConfiguredApi } from "./image-generation-service";
+import { describeEmptyImageResult, generateImageFromConfiguredApi } from "./image-generation-service";
 import { getThemeAssetDataUrl, saveThemeAssetFromBlob } from "./theme-storage";
 import type { ThemeAssetType } from "./theme-types";
 import { synthesizeSpeech } from "./tts-service";
@@ -1407,7 +1407,7 @@ async function generateCustomAppImageUnlimited(app: InstalledCustomApp, record: 
       signal,
     })
   ));
-  if (!result) throw new Error("生圖功能未配置或未啟用，請先在小手機設定裡配置生圖 API。");
+  if (!result) throw new Error(describeEmptyImageResult(characterId, `custom_app:${app.id}`));
   return {
     ok: true,
     dataUrl: result.dataUrl,

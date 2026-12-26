@@ -8,25 +8,19 @@ import { useEffect, useState } from "react";
 import { setDiaryEntryPhoto, DIARY_PHOTO_ID_PREFIX } from "./diary-entry-storage";
 import { DIARY_ENTRIES_UPDATED_EVENT } from "./diary-entry-timer-service";
 import type { DiaryEntry, DiaryEntryPhoto } from "./diary-entry-types";
-import { applyImageGenerationBinding } from "./image-generation-binding";
-import { generateImageFromConfiguredApi } from "./image-generation-service";
+import { describeEmptyImageResult, explainImageGenerationGap, generateImageFromConfiguredApi, ImageGenerationError } from "./image-generation-service";
 import { deleteMediaRef } from "./media-cache-storage";
-import { loadBindingConfig, loadImageGenerationSettings, resolveBinding } from "./settings-storage";
 import { deleteThemeAsset, getThemeAssetDataUrl, saveThemeAssetFromBlob } from "./theme-storage";
 import type { ThemeAssetType } from "./theme-types";
 import { explainRequestFailure } from "./usage-log";
 
-/** 生圖有沒有設定好（照這位角色在手記用的方案看） */
+/** 生圖還缺什麼（照這位角色在手記用的方案看）；設定好了就是 null */
+export function explainDiaryImageGap(characterId: string): string | null {
+  return explainImageGenerationGap(characterId, "diary");
+}
+
 export function isDiaryImageReady(characterId: string): boolean {
-  const settings = applyImageGenerationBinding(
-    loadImageGenerationSettings(),
-    resolveBinding(loadBindingConfig(), characterId, "diary").imageConfigId,
-  );
-  if (!settings.enabled) return false;
-  if (settings.provider === "novelai") return Boolean(settings.novelai?.apiKey?.trim());
-  const preset = settings.openaiPresets?.find(item => item.id === settings.activeOpenAiPresetId) ?? settings.openaiPresets?.[0];
-  const { apiKey, baseUrl, model } = preset ? { ...settings, ...preset } : settings;
-  return Boolean(apiKey.trim() && baseUrl.trim() && model.trim());
+  return explainDiaryImageGap(characterId) === null;
 }
 
 const clip = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max);
@@ -90,7 +84,7 @@ export async function generateDiaryPhoto(entry: DiaryEntry): Promise<string | nu
       appId: "diary",
       signal: controller.signal,
     });
-    if (!result) throw new Error("生圖還沒設定好");
+    if (!result) throw new ImageGenerationError(describeEmptyImageResult(entry.characterId, "diary"));
     try {
       await storePhoto(entry.id, result.blob, "generated");
     } finally {
@@ -100,7 +94,8 @@ export async function generateDiaryPhoto(entry: DiaryEntry): Promise<string | nu
     setJob(entry.id, null);
     return null;
   } catch (error) {
-    const message = controller.signal.aborted ? "等太久了，沒有收到圖" : explainRequestFailure(error);
+    const message = controller.signal.aborted ? "等太久了，沒有收到圖"
+      : error instanceof ImageGenerationError ? error.message : explainRequestFailure(error);
     setJob(entry.id, { status: "failed", error: message });
     return message;
   } finally {

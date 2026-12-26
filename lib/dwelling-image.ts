@@ -1,14 +1,14 @@
 import type { DwellingRoom } from "./dwelling-storage";
 import { loadDwellingImageEnabled } from "./dwelling-storage";
-import { loadBindingConfig, loadImageGenerationSettings, resolveBinding } from "./settings-storage";
-import { generateImageFromConfiguredApi } from "./image-generation-service";
-import { applyImageGenerationBinding } from "./image-generation-binding";
+import { describeEmptyImageResult, explainImageGenerationGap, generateImageFromConfiguredApi } from "./image-generation-service";
 
 // ── Availability ──────────────────────────────
 
 export type DwellingImageAvailability = {
     /** 全域性生圖配置齊全且已開啟 */
     configured: boolean;
+    /** 還不能生圖的原因；設定齊全時是 null */
+    gap: string | null;
     /** 棲所獨立生圖開關 */
     dwellingEnabled: boolean;
     /** 二者同時滿足才真正生圖 */
@@ -16,15 +16,10 @@ export type DwellingImageAvailability = {
 };
 
 export function getDwellingImageAvailability(characterId?: string): DwellingImageAvailability {
-    const stored = loadImageGenerationSettings();
-    const binding = resolveBinding(loadBindingConfig(), characterId, "dwelling");
-    const s = applyImageGenerationBinding(stored, binding.imageConfigId);
-    const providerConfigured = s.provider === "novelai"
-        ? Boolean(s.novelai?.apiKey?.trim())
-        : Boolean(s.apiKey.trim() && s.baseUrl.trim() && s.model.trim());
-    const configured = Boolean(s.enabled && providerConfigured);
+    const gap = explainImageGenerationGap(characterId, "dwelling");
+    const configured = gap === null;
     const dwellingEnabled = loadDwellingImageEnabled();
-    return { configured, dwellingEnabled, available: configured && dwellingEnabled };
+    return { configured, gap, dwellingEnabled, available: configured && dwellingEnabled };
 }
 
 // ── Room image generation ─────────────────────
@@ -100,14 +95,14 @@ export async function generateDwellingRoomImage(
         const timer = setTimeout(() => controller.abort(), ROOM_IMAGE_TIMEOUT_MS);
         try {
             const availability = getDwellingImageAvailability(characterId);
-            if (!availability.available) return { assetId: null, error: "生圖未開啟" };
+            if (!availability.available) return { assetId: null, error: availability.gap ?? "生圖未開啟" };
             const result = await generateImageFromConfiguredApi({
                 description: buildRoomImagePrompt(room),
                 characterId,
                 appId: "dwelling",
                 signal: controller.signal,
             });
-            if (!result) return { assetId: null, error: "生圖未配置或已關閉" };
+            if (!result) return { assetId: null, error: describeEmptyImageResult(characterId, "dwelling") };
             return { assetId: result.mediaRef };
         } catch (e) {
             if (controller.signal.aborted) {

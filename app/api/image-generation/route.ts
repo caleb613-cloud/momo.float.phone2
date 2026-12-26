@@ -96,6 +96,10 @@ function extractFromObject(data: unknown): ExtractedImage | null {
     if (typeof value === "string" && /^https?:\/\//i.test(value.trim())) {
       return { kind: "url", url: value.trim(), revisedPrompt };
     }
+    // 有的服務把圖直接放在 url 欄位裡
+    if (typeof value === "string" && /^data:image\//i.test(value.trim())) {
+      return { kind: "b64", ...cleanBase64(value), revisedPrompt };
+    }
     if (value && typeof value === "object") {
       const nested = (value as Record<string, unknown>).url;
       if (typeof nested === "string" && /^https?:\/\//i.test(nested.trim())) {

@@ -90,19 +90,19 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     const [showRefreshConfirm, setShowRefreshConfirm] = useState(false);
     const [itemDetail, setItemDetail] = useState<ItemDetail | null>(null);
     const [imageEnabled, setImageEnabled] = useState(true);
-    const [imageConfigured, setImageConfigured] = useState(false);
+    const [imageGap, setImageGap] = useState<string | null>("");
+    const imageConfigured = imageGap === null;
     const activeCharIdRef = useRef<string | null>(null);
     const activeRoomIdxRef = useRef(0);
 
     useEffect(() => {
         setImageEnabled(loadDwellingImageEnabled());
-        setImageConfigured(getDwellingImageAvailability().configured);
     }, []);
 
     useEffect(() => {
         // 使用者可能中途去設定裡配置了生圖，回到棲所時重新判定
-        if (visible) setImageConfigured(getDwellingImageAvailability().configured);
-    }, [visible]);
+        if (visible !== false) setImageGap(getDwellingImageAvailability(activeCharId ?? undefined).gap);
+    }, [visible, activeCharId]);
 
     useEffect(() => {
         activeCharIdRef.current = activeCharId;
@@ -450,7 +450,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                         imageStatus={imageStatus}
                         imageError={cs.imageErrors[activeRoom.id] ?? null}
                         imageEnabled={imageEnabled}
-                        imageConfigured={imageConfigured}
+                        imageGap={imageGap}
                         onToggleImage={() => {
                             const next = !imageEnabled;
                             setImageEnabled(next);
