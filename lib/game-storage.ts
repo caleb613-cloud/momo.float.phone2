@@ -1,5 +1,6 @@
 import { GAME_BUILTIN_TEMPLATES } from "./game-builtins";
 import { GAME_SINGLE_FILE_EXAMPLE_HTML } from "./game-creator-guide";
+import { GAME_ABILITIES, WORKSHOP_DRAFT_ID_PREFIX, WORKSHOP_GAME_AUTHOR_ID, type GameAbility } from "./game-access";
 import type {
   GameCollectionFolder,
   GameHallDraft,
@@ -107,6 +108,7 @@ export function normalizeGameTemplate(value: unknown): GameTemplate | null {
     pickerHtml,
     gameHtml,
     allowExternalControl: record.allowExternalControl === true || record.allow_external_control === true,
+    ...(record.workshopGame === true || record.authorId === WORKSHOP_GAME_AUTHOR_ID ? { workshopGame: true } : {}),
     purchaseCount: clampNumber(record.purchaseCount ?? record.purchase_count, 0, Number.MAX_SAFE_INTEGER, 0),
     rating: Math.min(5, Math.max(0, Number(record.rating) || 0)),
     likeCount: clampNumber(record.likeCount ?? record.like_count, 0, Number.MAX_SAFE_INTEGER, 0),
@@ -136,6 +138,8 @@ function normalizeInstalledGame(value: unknown): GameInstalledItem | null {
   const localId = cleanText(record.localId, 160);
   const remoteTemplateId = cleanText(record.remoteTemplateId, 160) || templateSnapshot?.id || "";
   if (!localId || !remoteTemplateId || !templateSnapshot) return null;
+  // 早先從工坊草稿開的本機測試沒有標記
+  if (localId.startsWith(`${GAME_LOCAL_TEST_PREFIX}${WORKSHOP_DRAFT_ID_PREFIX}`)) templateSnapshot.workshopGame = true;
   return {
     localId,
     remoteTemplateId,
@@ -147,6 +151,9 @@ function normalizeInstalledGame(value: unknown): GameInstalledItem | null {
     status: record.status === "archived" ? "archived" : "installed",
     playCount: clampNumber(record.playCount, 0, Number.MAX_SAFE_INTEGER, 0),
     lastPlayedAt: cleanText(record.lastPlayedAt, 80) || undefined,
+    grantedAbilities: Array.isArray(record.grantedAbilities)
+      ? GAME_ABILITIES.filter(ability => (record.grantedAbilities as unknown[]).includes(ability))
+      : undefined,
   };
 }
 
@@ -417,6 +424,17 @@ export function saveGameRoleAssignments(localId: string, roleAssignments: GameRo
     ...state,
     installedGames: state.installedGames.map(item => item.localId === localId
       ? { ...item, roleAssignments }
+      : item),
+  });
+}
+
+/** 記住她允許了這個工坊遊戲哪些事，下次不再問 */
+export function grantGameAbilities(localId: string, abilities: GameAbility[]): GameState {
+  const state = loadGameState();
+  return saveGameState({
+    ...state,
+    installedGames: state.installedGames.map(item => item.localId === localId
+      ? { ...item, grantedAbilities: abilities }
       : item),
   });
 }
