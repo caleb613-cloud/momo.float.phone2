@@ -5,8 +5,6 @@ import { Wand2 } from "lucide-react";
 import type { DwellingRoom, DwellingFurniture, DwellingFurnitureItem } from "@/lib/dwelling-storage";
 import { resolveFurnitureMarker } from "@/lib/dwelling-engine";
 import { DWELLING_IMAGE_CANCELED_ERROR } from "@/lib/dwelling-image";
-import { settingsPageForMessage } from "@/lib/provider-error-text";
-import { ErrorText } from "@/components/ui/error-text";
 
 export type DwellingRoomImageStatus = "ambient" | "generating" | "ready" | "failed";
 
@@ -22,8 +20,7 @@ type RoomViewProps = {
     imageStatus: DwellingRoomImageStatus;
     imageError: string | null;
     imageEnabled: boolean;
-    /** 還不能生圖的原因；可以生圖時是 null */
-    imageGap: string | null;
+    imageConfigured: boolean;
     onToggleImage: () => void;
     onRetryImage: () => void;
     onCancelImage: () => void;
@@ -48,19 +45,13 @@ function formatStageTime(): string {
 export function RoomView({
     room, itemHtmlCache, loadingItemKeys, lastItemError,
     onExploreItem, onOpenItem, onMoveMarker,
-    imageUrl, imageStatus, imageError, imageEnabled, imageGap,
+    imageUrl, imageStatus, imageError, imageEnabled, imageConfigured,
     onToggleImage, onRetryImage, onCancelImage,
 }: RoomViewProps) {
     const [viewMode, setViewMode] = useState<"stage" | "list">("stage");
     const [sheetFurnitureId, setSheetFurnitureId] = useState<string | null>(null);
     const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
     const [tip, setTip] = useState<string | null>(null);
-    const imageConfigured = imageGap === null;
-
-    // 失敗原因以前只放在滑鼠停留的提示裡，手機上看不到
-    useEffect(() => {
-        if (imageStatus === "failed" && imageError && imageError !== DWELLING_IMAGE_CANCELED_ERROR) setTip(imageError);
-    }, [imageStatus, imageError]);
 
     useEffect(() => {
         setSheetFurnitureId(null);
@@ -69,7 +60,7 @@ export function RoomView({
 
     useEffect(() => {
         if (!tip) return;
-        const t = setTimeout(() => setTip(null), settingsPageForMessage(tip) ? 6000 : 2600);
+        const t = setTimeout(() => setTip(null), 2600);
         return () => clearTimeout(t);
     }, [tip]);
 
@@ -228,7 +219,7 @@ export function RoomView({
 
     function handleToggleImage() {
         if (!imageConfigured) {
-            setTip(imageGap);
+            setTip("請先在設定中配置並開啟影像生成");
             return;
         }
         setConfirmAction("toggle");
@@ -353,7 +344,7 @@ export function RoomView({
                 </div>
             </div>
 
-            {tip && <div className="dw2-tip"><ErrorText text={tip} /></div>}
+            {tip && <div className="dw2-tip">{tip}</div>}
 
             {/* 重新生成 / 開關生圖確認彈窗 */}
             {confirmAction && (
