@@ -274,7 +274,42 @@ export function adaptPhotoFactoryText(content: string): string {
     return content.split("\n").map(line => LEGACY_PHOTO_LINES.get(line) ?? line).join("\n");
 }
 
+// ── 小紅書用字：「點贊」→「點讚」、「回覆物件」→「回覆對象」──────────
+// 只換整行仍與舊出廠原文相同的；改過的行原樣送出，解析時兩種寫法都認。
+/** 舊出廠用字（用來比對，不能改） */
+export function toLegacyXiaohongshuWording(text: string): string {
+    return text.split("點讚").join("點贊").split("回覆對象").join("回覆物件");
+}
+export const XIAOHONGSHU_WORDING_LINES: readonly string[] = [
+    "以下是小紅書候選筆記、已有評論和點讚/收藏數量：",
+    "- {{char}}自己釋出的內容需要輸出點讚數、收藏數、評論數和前兩個點讚/收藏暱稱，並附帶 3 到 8 條評論；評論主要來自小紅書路人，但可以有 1~2 條由{{char}}自己作為筆記作者出現來回應路人",
+    "- 發帖下的評論可以包含樓中樓；如需樓中樓，使用 [評論N回覆對象]評論M，其中 M 必須是前面已經出現過的評論編號",
+    "- 當{{char}}本人作為發帖下的評論作者出現時，[評論N作者] 直接填 {{char}}，並用 [評論N回覆對象] 指向你回應的路人評論編號",
+    "- 點讚、收藏由{{char}}自己判斷，填 是 或 否",
+    "- 樓中樓關係用 [延伸M回覆對象] 表示，值為：主評論 或 延伸K（K 是同一條 #評論N 下前面已經出現過的延伸編號）",
+    "[點讚]是或否",
+    "[延伸1回覆對象]主評論",
+    "[延伸2回覆對象]主評論 或 延伸1",
+    "[點讚]數字",
+    "[點讚使用者1]路人暱稱",
+    "[點讚使用者2]路人暱稱",
+    "[評論2回覆對象]評論1",
+    "[評論3回覆對象]評論1",
+    "這裡包含筆記標題、正文、TAG、圖片內容、已有評論、點讚/收藏數量，以及作者公開顯示資訊：",
+    "- 點讚、收藏、關注作者都由{{char}}自己判斷，填 是 或 否",
+    "- 樓中樓關係用 [延伸N回覆對象] 表示，值為：主評論 或 延伸M（M 是前面已經出現過的延伸編號）",
+    "- 點讚和收藏由{{char}}自己判斷，填 是 或 否",
+    "這裡包含身份提示、當前筆記、當前觸發的 @ 評論、被回覆對象和已有評論：",
+    "- 只生成回覆評論內容，不要輸出點讚、收藏或關注欄位",
+];
+const XIAOHONGSHU_WORDING_FIXES = new Map(XIAOHONGSHU_WORDING_LINES.map(line => [toLegacyXiaohongshuWording(line), line]));
+
+export function adaptXiaohongshuFactoryText(content: string): string {
+    if (!content || !content.includes("<xiaohongshu_")) return content;
+    return content.split("\n").map(line => XIAOHONGSHU_WORDING_FIXES.get(line) ?? line).join("\n");
+}
+
 /** 組裝時對任何條目呼叫：只換仍與舊版出廠原文逐字相同的部分，沒命中原樣回傳。 */
 export function adaptPresetFactoryText(content: string): string {
-    return swap(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
+    return swap(adaptXiaohongshuFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content)))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
 }

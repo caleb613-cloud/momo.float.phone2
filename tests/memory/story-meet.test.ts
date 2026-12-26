@@ -5,7 +5,7 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { capture, MEMORY_NO_MEET, setupStoryMeet, setWorldView, storyEntries, WORLD_LORE } from "./helpers/story-meet-setup";
+import { capture, CHAR, CHAR_NAME, USER_NAME, MEMORY_NO_MEET, setupStoryMeet, setWorldView, storyEntries, WORLD_LORE } from "./helpers/story-meet-setup";
 import type { Captured } from "./helpers/her-setup";
 import "./helpers/fake-idb";
 import { ADVENTURE_DM_MEET_LINE, buildStoryMeetBlock } from "../../lib/story-meet";
@@ -39,15 +39,15 @@ for (const view of ["parallel", "aware_fiction", "default", "ai_self"] as const)
     });
 }
 
-test("共用組裝程式：只有這三個引擎會開這條規則", () => {
+test("共用組裝程式：只有漫卷、共創、冒險、黑市小劇場會開這條規則", () => {
     const root = path.join(__dirname, "../../lib");
     const users = (fs.readdirSync(root, { recursive: true }) as string[])
         .filter(f => /\.tsx?$/.test(f) && /storyMeet: "/.test(fs.readFileSync(path.join(root, f), "utf8"))).sort();
-    assert.deepEqual(users, ["cocreate-engine.ts", "map-rpg-engine.ts", "vn-engine.ts"]);
+    assert.deepEqual(users, ["black-market-scene-engine.ts", "cocreate-engine.ts", "map-rpg-engine.ts", "vn-engine.ts"]);
 });
 
 test("規則一律寫「禁止」，不寫「不要」", () => {
-    for (const text of [buildStoryMeetBlock("vn", "小禾"), buildStoryMeetBlock("cocreate", "小禾"), buildStoryMeetBlock("adventure", "小禾"), ADVENTURE_DM_MEET_LINE]) {
+    for (const text of [buildStoryMeetBlock("vn", "小禾"), buildStoryMeetBlock("cocreate", "小禾"), buildStoryMeetBlock("adventure", "小禾"), buildStoryMeetBlock("theater", "小禾"), ADVENTURE_DM_MEET_LINE]) {
         assert.ok(text.includes("禁止") && !text.includes("不要"), text);
     }
 });
@@ -55,4 +55,21 @@ test("規則一律寫「禁止」，不寫「不要」", () => {
 test("沒有使用者名字時寫「對方」，不把佔位字放進句子", () => {
     assert.ok(buildStoryMeetBlock("vn", "User").includes("你和對方就在同一個世界"));
     assert.ok(buildStoryMeetBlock("vn", "小禾").includes("你和小禾就在同一個世界"));
+});
+
+test("黑市小劇場：寫明見得到面，放在劇情指令前面，一次請求，其他設定照送", async () => {
+    await setWorldView("parallel", "no");
+    const bs = await import("../../lib/black-market-storage");
+    const { generateBlackMarketSceneReply } = await import("../../lib/black-market-scene-engine");
+    for (const template of bs.getBlackMarketCatalog()) bs.copyBlackMarketTheaterToVault(template);
+    const theaters = bs.loadBlackMarketState().ownedTheaters;
+    assert.ok(theaters.length >= 3);
+    for (const theater of theaters) {
+        const { session } = bs.startBlackMarketSceneSession({ localTheaterId: theater.localId, characterId: CHAR, characterName: CHAR_NAME, userName: USER_NAME });
+        const { text, calls } = await capture(sink, { app: "黑市", name: theater.templateSnapshot.title, run: () => generateBlackMarketSceneReply(session!.id, "我走到你旁邊") } as never);
+        assert.equal(calls, 1);
+        assert.equal(count(text, buildStoryMeetBlock("theater", USER_NAME)), 1);
+        assert.ok(text.indexOf(HEAD) < text.indexOf("<scene_directive>"), "劇情指令排在最後");
+        assert.ok(text.includes(WORLD_LORE) && text.includes(MEMORY_NO_MEET) && text.includes("說話慢，愛逗人"), "其他設定照送");
+    }
 });

@@ -154,6 +154,7 @@ async function buildScenePromptMessages(session: BlackMarketSceneSession, templa
     worldBookActivationContext: wbActivationContext,
     recentBlocks,
     unifiedRecentItems,
+    storyMeet: "theater",
   });
 
   messages.push({

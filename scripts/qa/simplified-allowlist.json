@@ -162,6 +162,12 @@
       "contains": "釋出",
       "vocab": true,
       "reason": "小坊答疑知識庫（模型提示詞）"
+    },
+    {
+      "file": "lib/preset-factory-compat.ts",
+      "contains": "自己釋出的內容需要輸出點讚數",
+      "vocab": true,
+      "reason": "跟內建預設逐字比對用，內建預設這行仍寫「釋出」"
     }
   ]
 }
