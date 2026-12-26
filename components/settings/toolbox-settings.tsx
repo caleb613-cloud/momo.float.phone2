@@ -36,6 +36,7 @@ import {
     TOOLBOX_MANAGEMENT_CAPABILITY_ID,
 } from "@/lib/internal-capability-storage";
 import { discoverMcpTools, startMcpOAuth } from "@/lib/tool-executor";
+import { explainMcpDiscoverError, mergeDraftIntoList, parameterSchemaProblem, pickMcpOAuthFields } from "@/lib/toolbox-draft";
 import { getMaxToolRounds, loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
 import { SettingsContext } from "@/components/phone-settings-app";
 import { Toggle, Input, Textarea, Select } from "@/components/ui/form";
@@ -120,12 +121,16 @@ export function ToolboxSettings() {
     const [editMcpId, setEditMcpId] = useState<string | null>(null);
     const [editInternalId, setEditInternalId] = useState<string | null>(null);
     const [editCustomAppToolKey, setEditCustomAppToolKey] = useState<string | null>(null);
-    // Draft for new items (not yet persisted)
+    // 編輯視窗一律改草稿，按「建立／完成」才寫入。有草稿、沒有 editXxxId 代表新增。
     const [draftRestPackage, setDraftRestPackage] = useState<RestToolPackageConfig | null>(null);
     const [draftRest, setDraftRest] = useState<RestToolConfig | null>(null);
     const [draftCompositePackage, setDraftCompositePackage] = useState<CompositeToolPackageConfig | null>(null);
     const [draftComposite, setDraftComposite] = useState<CompositeToolConfig | null>(null);
     const [draftMcp, setDraftMcp] = useState<McpServerConfig | null>(null);
+    const [draftInternal, setDraftInternal] = useState<InternalCapabilityConfig | null>(null);
+    // 打開編輯視窗當下的內容，用來分辨使用者改了哪些欄位
+    const editOriginalRef = useRef<object | null>(null);
+    const toolsMenuRef = useRef<HTMLDivElement | null>(null);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [confirmDeleteType, setConfirmDeleteType] = useState<"rest" | "restPackage" | "composite" | "compositePackage" | "mcp">("rest");
     const [isDiscovering, setIsDiscovering] = useState(false);
@@ -292,6 +297,62 @@ export function ToolboxSettings() {
         return "這是內建工具能力，開啟後角色可以在聊天中按需取得並呼叫對應工具。";
     }
 
+    function openEdit<T extends { id: string }>(item: T, setId: (id: string) => void, setDraft: (draft: T) => void) {
+        editOriginalRef.current = cloneJson(item);
+        setDraft(cloneJson(item));
+        setId(item.id);
+    }
+    // 存檔時重新讀最新清單，只換掉這一筆
+    function commitEdit<T extends { id: string; updatedAt?: number }>(load: () => T[], persist: (items: T[]) => void, draft: T) {
+        persist(mergeDraftIntoList(load(), editOriginalRef.current as T, draft, Date.now()));
+    }
+
+    function closeRestPackage(save: boolean) {
+        if (save && draftRestPackage) commitEdit(loadRestToolPackages, persistRestPackages, draftRestPackage);
+        setDraftRestPackage(null);
+        setEditRestPackageId(null);
+    }
+    function closeRestTool(save: boolean) {
+        if (save && draftRest) {
+            const problem = draftRest.builtIn ? null : parameterSchemaProblem(draftRest.parameterSchema);
+            if (problem) {
+                setMcpNotice({ title: "還不能儲存", message: problem, error: true });
+                return;
+            }
+            commitEdit(loadRestTools, persistRest, draftRest);
+        }
+        setDraftRest(null);
+        setEditRestId(null);
+    }
+    function closeCompositePackage(save: boolean) {
+        if (save && draftCompositePackage) commitEdit(loadCompositeToolPackages, persistCompositePackages, draftCompositePackage);
+        setDraftCompositePackage(null);
+        setEditCompositePackageId(null);
+    }
+    function closeCompositeTool(save: boolean) {
+        if (save && draftComposite) {
+            const problem = parameterSchemaProblem(draftComposite.parameterSchema);
+            if (problem) {
+                setMcpNotice({ title: "還不能儲存", message: problem, error: true });
+                return;
+            }
+            commitEdit(loadCompositeTools, persistComposite, draftComposite);
+        }
+        setDraftComposite(null);
+        setEditCompositeId(null);
+    }
+    function closeMcp(save: boolean) {
+        if (save && draftMcp) commitEdit(loadMcpServers, persistMcp, draftMcp);
+        else setMcpServers(loadMcpServers()); // 權杖可能在視窗開著時續期過
+        setDraftMcp(null);
+        setEditMcpId(null);
+    }
+    function closeInternal(save: boolean) {
+        if (save && draftInternal) commitEdit(loadInternalCapabilities, persistInternal, draftInternal);
+        setDraftInternal(null);
+        setEditInternalId(null);
+    }
+
     function addRestPackage() {
         setDraftRestPackage(createRestToolPackage("新工具套件"));
     }
@@ -311,6 +372,11 @@ export function ToolboxSettings() {
         if (!draftRest) return;
         if (!draftRest.endpoint.trim()) {
             setMcpNotice({ title: "還沒填介面地址", message: "沒有網址的工具用不了，填好再按「建立」。", error: true });
+            return;
+        }
+        const problem = parameterSchemaProblem(draftRest.parameterSchema);
+        if (problem) {
+            setMcpNotice({ title: "還不能建立", message: problem, error: true });
             return;
         }
         persistRest([draftRest, ...restTools]);
@@ -337,6 +403,11 @@ export function ToolboxSettings() {
     }
     function confirmDraftComposite() {
         if (!draftComposite) return;
+        const problem = parameterSchemaProblem(draftComposite.parameterSchema);
+        if (problem) {
+            setMcpNotice({ title: "還不能建立", message: problem, error: true });
+            return;
+        }
         persistComposite([draftComposite, ...compositeTools]);
         setDraftComposite(null);
     }
@@ -390,14 +461,10 @@ export function ToolboxSettings() {
         setIsDiscovering(true);
         try {
             const tools = await discoverMcpTools(server.url, server);
-            // Update draft or persisted server
-            if (draftMcp?.id === server.id) {
-                setDraftMcp(prev => prev ? { ...prev, discoveredTools: tools } : prev);
-            } else {
-                updateMcpServer(server.id, { discoveredTools: tools });
-            }
+            // 結果先放草稿，按「建立／完成」才寫入；視窗已經關掉就丟掉
+            setDraftMcp(prev => prev?.id === server.id ? { ...prev, discoveredTools: tools } : prev);
         } catch (e) {
-            setMcpNotice({ title: "發現工具失敗", message: e instanceof Error ? e.message : "發現失敗", error: true });
+            setMcpNotice({ title: "發現工具失敗", message: e instanceof Error ? explainMcpDiscoverError(e.message) : "發現失敗", error: true });
         } finally {
             setIsDiscovering(false);
         }
@@ -739,9 +806,24 @@ export function ToolboxSettings() {
         }
     }
 
+    // 點選單旁邊只關選單，那一下不往後面的卡片傳
+    useEffect(() => {
+        if (!toolsMenuOpen) return;
+        const closeOutside = (event: MouseEvent) => {
+            // 「匯入工具」用程式去點隱藏的檔案欄位，那一下要放行
+            if (event.target === importFileRef.current) return;
+            if (toolsMenuRef.current?.contains(event.target as Node)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setToolsMenuOpen(false);
+        };
+        window.addEventListener("click", closeOutside, true);
+        return () => window.removeEventListener("click", closeOutside, true);
+    }, [toolsMenuOpen]);
+
     useEffect(() => {
         setSubpageRightAction("toolbox", (
-            <div className="relative">
+            <div className="relative" ref={toolsMenuRef}>
                 <button
                     type="button"
                     aria-label="工具選單"
@@ -781,17 +863,16 @@ export function ToolboxSettings() {
         return () => setSubpageRightAction("toolbox", null);
     }, [setSubpageRightAction, toolsMenuOpen, restPackages, restTools, compositePackages, compositeTools, mcpServers]);
 
-    // Active edit target: draft (new) or existing
-    const editRestPackage = draftRestPackage || (editRestPackageId ? restPackages.find(pkg => pkg.id === editRestPackageId) : null);
-    const isNewRestPackage = !!draftRestPackage;
-    const editRest = draftRest || (editRestId ? restTools.find(t => t.id === editRestId) : null);
-    const isNewRest = !!draftRest;
-    const editCompositePackage = draftCompositePackage || (editCompositePackageId ? compositePackages.find(pkg => pkg.id === editCompositePackageId) : null);
-    const isNewCompositePackage = !!draftCompositePackage;
-    const editComposite = draftComposite || (editCompositeId ? compositeTools.find(t => t.id === editCompositeId) : null);
-    const isNewComposite = !!draftComposite;
-    const editMcp = draftMcp || (editMcpId ? mcpServers.find(s => s.id === editMcpId) : null);
-    const isNewMcp = !!draftMcp;
+    const editRestPackage = draftRestPackage;
+    const isNewRestPackage = !!draftRestPackage && !editRestPackageId;
+    const editRest = draftRest;
+    const isNewRest = !!draftRest && !editRestId;
+    const editCompositePackage = draftCompositePackage;
+    const isNewCompositePackage = !!draftCompositePackage && !editCompositePackageId;
+    const editComposite = draftComposite;
+    const isNewComposite = !!draftComposite && !editCompositeId;
+    const editMcp = draftMcp;
+    const isNewMcp = !!draftMcp && !editMcpId;
     const restPackageIds = new Set(restPackages.map(pkg => pkg.id));
     const singleRestTools = restTools.filter(t => !t.packageId || !restPackageIds.has(t.packageId));
     const compositePackageIds = new Set(compositePackages.map(pkg => pkg.id));
@@ -864,7 +945,7 @@ export function ToolboxSettings() {
                 <div className="flex flex-col gap-2">
                     {singleRestTools.map(t => (
                         <div key={t.id} className="ui-group-card !flex-row !items-center">
-                            <button onClick={() => setEditRestId(t.id)}
+                            <button onClick={() => openEdit(t, setEditRestId, setDraftRest)}
                                 className="flex-1 min-w-0 bg-none border-none cursor-pointer py-2 px-0 text-left flex items-center gap-2 overflow-hidden">
                                 <div className="flex-1 flex flex-col gap-1 min-w-0">
                                     <div className="flex items-center gap-[6px] min-w-0">
@@ -890,7 +971,7 @@ export function ToolboxSettings() {
                         return (
                             <div key={pkg.id} className="flex flex-col gap-1.5">
                                 <div className="ui-group-card !flex-row !items-center">
-                                    <button onClick={() => setEditRestPackageId(pkg.id)}
+                                    <button onClick={() => openEdit(pkg, setEditRestPackageId, setDraftRestPackage)}
                                         className="flex-1 min-w-0 bg-none border-none cursor-pointer py-2 px-0 text-left flex items-center gap-2 overflow-hidden">
                                         <div className="flex-1 flex flex-col gap-1 min-w-0">
                                             <div className="flex items-center gap-[6px] min-w-0">
@@ -921,7 +1002,7 @@ export function ToolboxSettings() {
                                         </div>
                                     ) : children.map(t => (
                                         <div key={t.id} className="ui-group-card !flex-row !items-center py-2">
-                                            <button onClick={() => setEditRestId(t.id)}
+                                            <button onClick={() => openEdit(t, setEditRestId, setDraftRest)}
                                                 className="flex-1 min-w-0 bg-none border-none cursor-pointer py-1 px-0 text-left flex items-center gap-2 overflow-hidden">
                                                 <div className="flex-1 flex flex-col gap-1 min-w-0">
                                                     <div className="flex items-center gap-[6px] min-w-0">
@@ -977,7 +1058,7 @@ export function ToolboxSettings() {
                 <div className="flex flex-col gap-2">
                     {singleCompositeTools.map(t => (
                         <div key={t.id} className="ui-group-card !flex-row !items-center">
-                            <button onClick={() => setEditCompositeId(t.id)}
+                            <button onClick={() => openEdit(t, setEditCompositeId, setDraftComposite)}
                                 className="flex-1 min-w-0 bg-none border-none cursor-pointer py-2 px-0 text-left flex items-center gap-2 overflow-hidden">
                                 <div className="flex-1 flex flex-col gap-1 min-w-0">
                                     <div className="flex items-center gap-[6px] min-w-0">
@@ -1024,7 +1105,7 @@ export function ToolboxSettings() {
                                     <div className="flex items-center gap-3 shrink-0">
                                         <button
                                             type="button"
-                                            onClick={() => setEditCompositePackageId(pkg.id)}
+                                            onClick={() => openEdit(pkg, setEditCompositePackageId, setDraftCompositePackage)}
                                             className="ui-link-btn toolbox-tap"
                                             data-variant="muted"
                                             aria-label="編輯組合套件"
@@ -1051,7 +1132,7 @@ export function ToolboxSettings() {
                                             </div>
                                         ) : children.map(t => (
                                             <div key={t.id} className="ui-group-card !flex-row !items-center py-2">
-                                                <button onClick={() => setEditCompositeId(t.id)}
+                                                <button onClick={() => openEdit(t, setEditCompositeId, setDraftComposite)}
                                                     className="flex-1 min-w-0 bg-none border-none cursor-pointer py-1 px-0 text-left flex items-center gap-2 overflow-hidden">
                                                     <div className="flex-1 flex flex-col gap-1 min-w-0">
                                                         <div className="flex items-center gap-[6px] min-w-0">
@@ -1099,7 +1180,7 @@ export function ToolboxSettings() {
 
                     return (
                         <div key={item.id} className="ui-group-card !flex-row !items-center">
-                            <button onClick={() => setEditInternalId(item.id)}
+                            <button onClick={() => openEdit(item, setEditInternalId, setDraftInternal)}
                                 className="flex-1 min-w-0 bg-none border-none cursor-pointer py-2 px-0 text-left flex items-center gap-2 overflow-hidden">
                                 {summary}
                             </button>
@@ -1231,7 +1312,7 @@ export function ToolboxSettings() {
                 <div className="flex flex-col gap-2">
                     {mcpServers.map(s => (
                         <div key={s.id} className="ui-group-card !flex-row !items-center">
-                            <button onClick={() => setEditMcpId(s.id)}
+                            <button onClick={() => openEdit(s, setEditMcpId, setDraftMcp)}
                                 className="flex-1 min-w-0 bg-none border-none cursor-pointer py-2 px-0 text-left flex items-center gap-2 overflow-hidden">
                                 <div className="flex-1 flex flex-col gap-1 min-w-0">
                                     <span className="menu-label truncate min-w-0">{s.name}</span>
@@ -1253,11 +1334,10 @@ export function ToolboxSettings() {
             {/* ── REST package edit modal ── */}
             {editRestPackage && (() => {
                 const setP = (updates: Partial<RestToolPackageConfig>) => {
-                    if (isNewRestPackage) setDraftRestPackage(prev => prev ? { ...prev, ...updates } : prev);
-                    else updateRestPackage(editRestPackage.id, updates);
+                    setDraftRestPackage(prev => prev ? { ...prev, ...updates } : prev);
                 };
-                const onConfirm = () => { if (isNewRestPackage) confirmDraftRestPackage(); else setEditRestPackageId(null); };
-                const onCancel = () => { if (isNewRestPackage) cancelDraftRestPackage(); else setEditRestPackageId(null); };
+                const onConfirm = () => { if (isNewRestPackage) confirmDraftRestPackage(); else closeRestPackage(true); };
+                const onCancel = () => { if (isNewRestPackage) cancelDraftRestPackage(); else closeRestPackage(false); };
                 const title = editRestPackage.builtIn ? show(editRestPackage.name) : (isNewRestPackage ? "新增工具套件" : "編輯工具套件");
                 const childCount = restTools.filter(t => t.packageId === editRestPackage.id).length;
 
@@ -1288,7 +1368,7 @@ export function ToolboxSettings() {
                                     <span className="menu-label">子工具</span>
                                     <span className="menu-desc !mt-0">目前包含 {childCount} 個 REST 子工具。</span>
                                     <button className="ui-link-btn self-start flex items-center gap-1" onClick={() => {
-                                        setEditRestPackageId(null);
+                                        closeRestPackage(true);
                                         addRestTool(editRestPackage.id);
                                     }}>
                                         <Plus size={14} /> 新增子工具
@@ -1302,13 +1382,12 @@ export function ToolboxSettings() {
 
             {/* ── REST tool edit modal ── */}
             {editRest && (() => {
-                // Unified setter: updates draft or persisted storage
+                // 只改草稿
                 const setR = (updates: Partial<RestToolConfig>) => {
-                    if (isNewRest) setDraftRest(prev => prev ? { ...prev, ...updates } : prev);
-                    else updateRestTool(editRest.id, updates);
+                    setDraftRest(prev => prev ? { ...prev, ...updates } : prev);
                 };
-                const onConfirm = () => { if (isNewRest) confirmDraftRest(); else setEditRestId(null); };
-                const onCancel = () => { if (isNewRest) cancelDraftRest(); else setEditRestId(null); };
+                const onConfirm = () => { if (isNewRest) confirmDraftRest(); else closeRestTool(true); };
+                const onCancel = () => { if (isNewRest) cancelDraftRest(); else closeRestTool(false); };
                 const title = editRest.builtIn ? show(editRest.name) : (isNewRest ? "新增工具" : "編輯工具");
 
                 if (editRest.builtIn) {
@@ -1406,6 +1485,9 @@ export function ToolboxSettings() {
                                 <label className="menu-desc ml-1">AI 參數定義（JSON Schema）</label>
                                 <Textarea className="font-mono ts-11" rows={4} value={editRest.parameterSchema}
                                     onChange={e => setR({ parameterSchema: e.target.value })} />
+                                {parameterSchemaProblem(editRest.parameterSchema) && (
+                                    <span className="menu-desc ml-1 text-[var(--c-danger)]">{parameterSchemaProblem(editRest.parameterSchema)}</span>
+                                )}
                             </div>
                         </div>
                     </ContentDialog>
@@ -1415,11 +1497,10 @@ export function ToolboxSettings() {
             {/* ── Composite package edit modal ── */}
             {editCompositePackage && (() => {
                 const setP = (updates: Partial<CompositeToolPackageConfig>) => {
-                    if (isNewCompositePackage) setDraftCompositePackage(prev => prev ? { ...prev, ...updates } : prev);
-                    else updateCompositePackage(editCompositePackage.id, updates);
+                    setDraftCompositePackage(prev => prev ? { ...prev, ...updates } : prev);
                 };
-                const onConfirm = () => { if (isNewCompositePackage) confirmDraftCompositePackage(); else setEditCompositePackageId(null); };
-                const onCancel = () => { if (isNewCompositePackage) cancelDraftCompositePackage(); else setEditCompositePackageId(null); };
+                const onConfirm = () => { if (isNewCompositePackage) confirmDraftCompositePackage(); else closeCompositePackage(true); };
+                const onCancel = () => { if (isNewCompositePackage) cancelDraftCompositePackage(); else closeCompositePackage(false); };
                 const title = isNewCompositePackage ? "新增組合套件" : "編輯組合套件";
                 const childCount = compositeTools.filter(t => t.packageId === editCompositePackage.id).length;
 
@@ -1439,7 +1520,7 @@ export function ToolboxSettings() {
                                     <span className="menu-label">組合工具</span>
                                     <span className="menu-desc !mt-0">目前包含 {childCount} 個組合工具。</span>
                                     <button className="ui-link-btn self-start flex items-center gap-1" onClick={() => {
-                                        setEditCompositePackageId(null);
+                                        closeCompositePackage(true);
                                         addCompositeTool(editCompositePackage.id);
                                     }}>
                                         <Plus size={14} /> 新增組合工具
@@ -1454,11 +1535,10 @@ export function ToolboxSettings() {
             {/* ── Composite tool edit modal ── */}
             {editComposite && (() => {
                 const setC = (updates: Partial<CompositeToolConfig>) => {
-                    if (isNewComposite) setDraftComposite(prev => prev ? { ...prev, ...updates } : prev);
-                    else updateCompositeTool(editComposite.id, updates);
+                    setDraftComposite(prev => prev ? { ...prev, ...updates } : prev);
                 };
-                const onConfirm = () => { if (isNewComposite) confirmDraftComposite(); else setEditCompositeId(null); };
-                const onCancel = () => { if (isNewComposite) cancelDraftComposite(); else setEditCompositeId(null); };
+                const onConfirm = () => { if (isNewComposite) confirmDraftComposite(); else closeCompositeTool(true); };
+                const onCancel = () => { if (isNewComposite) cancelDraftComposite(); else closeCompositeTool(false); };
                 const title = isNewComposite ? "新增組合工具" : "編輯組合工具";
                 const parentCompositePackage = editComposite.packageId
                     ? compositePackages.find(pkg => pkg.id === editComposite.packageId)
@@ -1499,6 +1579,9 @@ export function ToolboxSettings() {
                                 <label className="menu-desc ml-1">AI 參數定義（JSON Schema）</label>
                                 <Textarea className="font-mono ts-11" rows={4} value={editComposite.parameterSchema}
                                     onChange={e => setC({ parameterSchema: e.target.value })} />
+                                {parameterSchemaProblem(editComposite.parameterSchema) && (
+                                    <span className="menu-desc ml-1 text-[var(--c-danger)]">{parameterSchemaProblem(editComposite.parameterSchema)}</span>
+                                )}
                             </div>
                             <div className="flex flex-col gap-1">
                                 <label className="menu-desc ml-1">執行步驟</label>
@@ -1565,8 +1648,7 @@ export function ToolboxSettings() {
             {/* ── MCP server edit modal ── */}
             {editMcp && (() => {
                 const setM = (updates: Partial<McpServerConfig>) => {
-                    if (isNewMcp) setDraftMcp(prev => prev ? { ...prev, ...updates } : prev);
-                    else updateMcpServer(editMcp.id, updates);
+                    setDraftMcp(prev => prev ? { ...prev, ...updates } : prev);
                 };
                 const hasAuthHeader = (headers?: Record<string, string>) =>
                     Object.keys(headers || {}).some(k => k.trim().toLowerCase() === "authorization");
@@ -1576,8 +1658,8 @@ export function ToolboxSettings() {
                     message: "「存取 Token」和標頭 Authorization 同時設定時，以 Token 欄為準，標頭裡的 Authorization 不會發送。建議只保留一處。",
                     error: true,
                 });
-                const onConfirm = () => { if (isNewMcp) confirmDraftMcp(); else setEditMcpId(null); };
-                const onCancel = () => { if (isNewMcp) cancelDraftMcp(); else setEditMcpId(null); };
+                const onConfirm = () => { if (isNewMcp) confirmDraftMcp(); else closeMcp(true); };
+                const onCancel = () => { if (isNewMcp) cancelDraftMcp(); else closeMcp(false); };
 
                 return (
                     <ContentDialog title={isNewMcp ? "新增 MCP 伺服器" : "MCP 伺服器"} confirmLabel={isNewMcp ? "建立" : "完成"} onConfirm={onConfirm} onCancel={onCancel}>
@@ -1649,16 +1731,28 @@ export function ToolboxSettings() {
                                         </button>
                                         <button className="ui-btn ui-btn-outline" onClick={async () => {
                                             setIsAuthorizing(true);
-                                            const targetMcp = { ...editMcp };
-                                            if (draftMcp?.id === editMcp.id) {
+                                            const targetMcp = cloneJson(editMcp);
+                                            if (isNewMcp) {
                                                 persistMcp([targetMcp, ...mcpServers]);
-                                                setDraftMcp(null);
+                                                editOriginalRef.current = cloneJson(targetMcp);
                                                 setEditMcpId(targetMcp.id);
                                             }
+                                            const tokenBefore = targetMcp.accessToken;
                                             const r = await startMcpOAuth(targetMcp);
                                             setIsAuthorizing(false);
-                                            if (r.success) {
+                                            if (r.success && targetMcp.accessToken !== tokenBefore) {
+                                                // 授權結果不能等「完成」：權杖已經寫入，對應的網址一起存
+                                                persistMcp(loadMcpServers().map(s => s.id === targetMcp.id ? { ...s, url: targetMcp.url } : s));
+                                                const authorized = pickMcpOAuthFields(targetMcp);
+                                                const original = editOriginalRef.current as McpServerConfig | null;
+                                                if (original?.id === targetMcp.id) {
+                                                    editOriginalRef.current = { ...original, ...authorized, url: targetMcp.url };
+                                                }
+                                                setDraftMcp(prev => prev?.id === targetMcp.id ? { ...prev, ...authorized } : prev);
+                                            } else {
                                                 setMcpServers(loadMcpServers());
+                                            }
+                                            if (r.success) {
                                                 setMcpNotice({ title: "OAuth 授權成功", message: "已取得存取權杖，可以直接使用該 MCP 伺服器。" });
                                             } else {
                                                 setMcpNotice({ title: "OAuth 授權失敗", message: r.error || "授權失敗", error: true });
@@ -1688,7 +1782,7 @@ export function ToolboxSettings() {
 
             {/* ── Internal capability edit modal ── */}
             {editInternalId && (() => {
-                const capability = internalCapabilities.find(item => item.id === editInternalId);
+                const capability = draftInternal;
                 if (!capability) return null;
                 if (isAutoOnlyInternalCapability(capability.id)) {
                     return (
@@ -1696,22 +1790,22 @@ export function ToolboxSettings() {
                             title={show(capability.name)}
                             confirmLabel="我知道了"
                             cancelLabel=""
-                            onConfirm={() => setEditInternalId(null)}
-                            onCancel={() => setEditInternalId(null)}
+                            onConfirm={() => closeInternal(false)}
+                            onCancel={() => closeInternal(false)}
                         >
                             <p className="menu-desc text-left leading-relaxed">{getAutoOnlyCapabilityDetail(capability.id)}</p>
                         </ContentDialog>
                     );
                 }
                 return (
-                    <ContentDialog title={show(capability.name)} confirmLabel="完成" onConfirm={() => setEditInternalId(null)} onCancel={() => setEditInternalId(null)}>
+                    <ContentDialog title={show(capability.name)} confirmLabel="完成" onConfirm={() => closeInternal(true)} onCancel={() => closeInternal(false)}>
                         <div className="flex flex-col gap-3">
                             <span className="menu-desc">{show(capability.description)}</span>
                             <div className="flex flex-col gap-1">
                                 <label className="menu-desc ml-1">執行模式</label>
                                 <Select
                                     value={capability.mode}
-                                    onChange={e => updateInternalCapability(capability.id, { mode: e.target.value as InternalCapabilityConfig["mode"], enabled: e.target.value !== "off" })}
+                                    onChange={e => setDraftInternal({ ...capability, mode: e.target.value as InternalCapabilityConfig["mode"], enabled: e.target.value !== "off" })}
                                 >
                                     <option value="off">關閉</option>
                                     <option value="confirm">執行前確認</option>

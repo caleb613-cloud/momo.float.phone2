@@ -13,15 +13,13 @@ import {
   type OfflineStyle,
 } from "./chat-offline-bridge";
 import { buildDreamWakeReality, dreamWakeRules } from "./dream-wake";
+import { fitStoryTurns, storyAdvanceNote, storyFollowNote, storyJoinNote, usedPhrasesNote } from "./story-continuity";
 import { DREAMS_UPDATED_EVENT, DREAM_NO_QUOTE_RULE, dreamMaterialLines, loadDreamContext, type DreamContext } from "./dream-theatre";
 
 export const DREAM_STORIES_KEY = "float_dream_stories_v1";
 registerKvMigration(DREAM_STORIES_KEY);
 
 export const DREAM_STORY_MAX_SAVED = 60;
-/** 送給模型的往返輪數上限：夢再長，每輪也只帶最近這幾段 */
-export const DREAM_STORY_HISTORY_TURNS = 8;
-const TURN_CHAR_CAP = 1800;
 const SEED_MAX = 300;
 export const DREAM_STORY_FAIL_MESSAGE = "這段夢沒接上，再試一次";
 
@@ -130,7 +128,6 @@ export function dreamStoryTitle(story: DreamStory): string {
 }
 
 const fill = (s: string, char: string, user: string) => s.replace(/\{\{char\}\}/gi, char).replace(/\{\{user\}\}/gi, user);
-const cap = (s: string) => (s.length > TURN_CHAR_CAP ? `${s.slice(0, TURN_CHAR_CAP)}…` : s);
 
 /** 寫夢的寫法：線下小說筆法的篇幅、筆法、內心／動作、人稱、分段，以及不代寫、少套話、口吻 */
 /** 他知不知道這是夢：開場選的，這場夢內固定 */
@@ -147,7 +144,7 @@ export function dreamAwarenessLine(aware: boolean, name: string): string {
 export function dreamTextureRule(name: string, opening: boolean): string {
   return opening
     ? `- **夢的質感**：開場就有對不上的地方，從時間地點錯開相接、物件或空間不合常理、身體的感覺或記憶對不起來這幾種裡挑一兩樣，寫進具體的畫面；${name}可以隱約覺得哪裡怪，又說不上來。寫在開頭就好，後面不要每段重提。`
-    : `- **夢的質感**：場景照樣可以不合常理地轉換，不可能的事照樣可以發生；但開頭寫過的錯位感和${name}隱約覺得怪的心情，不要每段重提。`;
+    : `- **夢的質感**：不可能的事照樣可以發生，也可以走到現在這裡到不了的地方；換場景時從上一段最後的狀態接過去，寫出兩人怎麼過去的，過去的方式可以不合常理，禁止沒有交代就跳到別的時間地點。開頭寫過的錯位感和${name}隱約覺得怪的心情，不要每段重提。`;
 }
 
 /** 說破的寫法一律不要：前文寫過也不延續。背景限制另外寫，用不會被抄進正文的說法。 */
@@ -205,7 +202,7 @@ function isWakeTurn(story: DreamStory, action: DreamStoryAction): boolean {
   return action.kind === "wake" || (action.kind === "resume" && story.turns[story.turns.length - 1]?.role === "wake");
 }
 
-/** 組裝一輪的訊息（純函式，方便測試）。history 只帶最近幾輪；這一輪她寫的內容放在最後一則。 */
+/** 組裝一輪的訊息（純函式，方便測試）。整場夢都帶上，真的太長才從最舊的縮；這一輪她寫的內容放在最後一則。 */
 export function buildDreamStoryMessages(
   ctx: Pick<DreamContext, "name" | "userName" | "realWorld"> & Partial<DreamContext> & { wakeReality?: string },
   story: DreamStory,
@@ -216,11 +213,12 @@ export function buildDreamStoryMessages(
   // 醒來那段照舊可以寫夢和現實；夢還在進行時，提示詞裡就不把兩邊擺在一起
   const awake = isWakeTurn(story, action);
   const names = { char: name, user: userName };
+  const opened = story.turns.some(t => t.role === "char");
   const system = [
     ...(awake
       ? [`你是「${name}」。你剛做完一場夢，夢裡有${userName}。那只是一場夢：現實什麼都沒有改變，也不必解釋夢的邏輯。`]
       : [
-          `你是「${name}」。你要寫的是一場夢，${userName}也在裡面。這裡有自己的道理：隔得再遠的人也可以面對面，時間和地點可以隨意相接，平常不可能的事照樣會發生，而且不必解釋。`,
+          `你是「${name}」。你要寫的是一場夢，${userName}也在裡面。這裡有自己的道理：隔得再遠的人也可以面對面，${opened ? "時間和地點可以用不合常理的方式相接，但前後的動作要連得起來" : "時間和地點可以隨意相接"}，平常不可能的事照樣會發生，而且不必解釋。`,
           dreamAwarenessLine(story.aware === true, name),
         ]),
     `請以「${name}」的內心與你們的關係，用小說的筆法把這場夢一段一段寫下去。`,
@@ -229,7 +227,7 @@ export function buildDreamStoryMessages(
     "",
     "寫法：",
     ...dreamStoryWritingRules(story.style, { char: name, user: userName }),
-    ...(awake ? [] : [dreamTextureRule(name, !story.turns.some(t => t.role === "char")), dreamNoBreakRule(names)]),
+    ...(awake ? [] : [dreamTextureRule(name, !opened), dreamNoBreakRule(names)]),
     `- 人物、關係和身分照上面的設定；記憶可以變形，但不要編造${userName}以前做過或說過的事，也不要把這裡的情節當成你們已經有過的共同經歷。`,
     `- ${DREAM_NO_QUOTE_RULE}`,
     ...DREAM_STORY_DREAMLIKE_RULES,
@@ -241,29 +239,44 @@ export function buildDreamStoryMessages(
     ? `這場夢的主題或開頭：${story.seed}\n請從這裡開始寫這場夢。`
     : `讓這場夢自己開始：${name}夢到什麼都可以，但要跟你們有關。`;
 
-  const recentTurns = story.turns.slice(-DREAM_STORY_HISTORY_TURNS);
-  const trimmed = story.turns.length > recentTurns.length;
+  const texts = fitStoryTurns(story.turns.map(t => t.text));
+  const trimmed = texts.some((text, i) => text !== story.turns[i].text);
   const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [{ role: "system", content: system }];
-  messages.push({ role: "user", content: trimmed ? `${opening}\n（更早的夢境段落已省略，接著下面最近的段落寫。）` : opening });
-  for (const turn of recentTurns) {
+  messages.push({ role: "user", content: trimmed ? `${opening}\n（這場夢很長，最早的幾段只留結尾，接著下面最近的段落寫。）` : opening });
+  for (const [index, turn] of story.turns.entries()) {
+    const text = texts[index];
+    if (text === null) continue;
     if (turn.role === "wake" && action.kind !== "resume") continue;
     if (turn.role === "char" || turn.role === "wake") {
       // 連續兩段角色的夢（中間按了繼續）之間補一句，讓訊息仍是一問一答
       if (messages[messages.length - 1].role === "assistant") messages.push({ role: "user", content: "繼續這場夢。" });
-      messages.push({ role: "assistant", content: cap(turn.text) });
+      messages.push({ role: "assistant", content: text });
     } else {
-      const content = `${userName}：${cap(turn.text)}`;
+      const content = `${userName}：${text}`;
       if (messages[messages.length - 1].role === "user") messages[messages.length - 1].content += `\n${content}`;
       else messages.push({ role: "user", content });
     }
   }
 
+  // 每輪最後附上：前文用過的描述不再寫、從上一段的結尾接（開場沒有前文；斷在半路的那段有自己的接法）
+  const written = story.turns.filter(t => t.role === "char").map(t => t.text);
+  const used = action.kind === "resume" ? "" : usedPhrasesNote({
+    texts: written,
+    names,
+    persona: [ctx.character?.persona, ctx.character?.personality].filter(Boolean).join("\n"),
+    latest: action.kind === "user" ? action.text : "",
+  });
+  const join = written.length ? storyJoinNote(written[written.length - 1]) : "";
+  const withNotes = (...parts: string[]) => parts.filter(Boolean).join("\n\n");
+
   if (action.kind === "user") {
-    const content = `${userName}：${action.text.trim()}\n接著${userName}這一步，寫${name}的反應和接下來的發展；不要替${userName}再多寫言行。`;
+    const step = `${userName}：${action.text.trim()}\n接著${userName}這一步，寫${name}的反應和接下來的發展；不要替${userName}再多寫言行。`;
+    const content = withNotes(used, join, written.length ? `${step}\n${storyFollowNote(names)}` : step);
     if (messages[messages.length - 1].role === "user") messages[messages.length - 1].content += `\n${content}`;
     else messages.push({ role: "user", content });
   } else if (action.kind === "wake") {
     const content = [
+      ...(used ? [used, ""] : []),
       `這場夢到這裡結束了。接下來寫${name}醒來之後（不再是夢）：`,
       ...(ctx.wakeReality ? ["", ctx.wakeReality] : []),
       "",
@@ -277,7 +290,10 @@ export function buildDreamStoryMessages(
     const lastChar = [...story.turns].reverse().find(t => t.role === "char" || t.role === "wake");
     messages.push({ role: "user", content: llmResumeInstruction(lastChar?.text ?? "") });
   } else if (action.kind === "continue" && story.turns.length > 0) {
-    messages.push({ role: "user", content: "繼續這場夢，接著上一段往下寫。" });
+    // 最後連續幾段都是角色寫的＝她連續幾次沒打字
+    let streak = 0;
+    while (streak < story.turns.length && story.turns[story.turns.length - 1 - streak].role === "char") streak += 1;
+    messages.push({ role: "user", content: withNotes("繼續這場夢，往下一步走。", used, join, storyAdvanceNote(names, Math.max(1, streak))) });
   }
   // 側重提醒放在最後一則（離生成最近，世界書與角色卡的寫作指示都在前面）
   const last = messages[messages.length - 1];

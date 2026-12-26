@@ -5,6 +5,8 @@ import { canvasToSmallDataUrl } from "@/lib/canvas-encode";
 import { Plus, User, Trash2, FileEdit, AlertCircle, Camera, Link, X, Check } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
 import { loadUserIdentities, saveUserIdentities } from "@/lib/settings-storage";
+import { commitDraft } from "@/lib/settings-drafts";
+import { describeDeleteImpact } from "@/lib/settings-delete-notice";
 import { Input } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
 
@@ -65,7 +67,8 @@ function fileToDataUrl(file: File, maxSize = 400, quality = 0.8): Promise<string
 export function UserIdentitySettings() {
     const { setSubpageRightAction } = useContext(SettingsContext);
     const [identities, setIdentitiesRaw] = useState<UserIdentity[]>([]);
-    const [editingId, setEditingId] = useState<string | null>(null);
+    // 編輯視窗改的是草稿，打勾才存；按 X 直接丟掉
+    const [draft, setDraft] = useState<UserIdentity | null>(null);
     const [isNewIdentity, setIsNewIdentity] = useState(false);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -94,11 +97,19 @@ export function UserIdentitySettings() {
             occupation: "",
             customSettings: "",
         };
-        const next = [newIdentity, ...identities];
-        setIdentities(next);
         setIsNewIdentity(true);
-        setEditingId(newIdentity.id);
-    }, [identities, setIdentities]);
+        setDraft(newIdentity);
+    }, []);
+
+    const closeEditor = () => {
+        setIsNewIdentity(false);
+        setDraft(null);
+    };
+
+    const saveDraft = () => {
+        if (draft) setIdentities(commitDraft(loadUserIdentities(), draft, "start"));
+        closeEditor();
+    };
 
     useEffect(() => {
         setSubpageRightAction("identity",
@@ -114,16 +125,11 @@ export function UserIdentitySettings() {
     }, [addIdentity, setSubpageRightAction]);
 
     const updateIdentity = (id: string, updates: Partial<UserIdentity>) => {
-        setIdentities(identities.map(i => i.id === id ? { ...i, ...updates } : i));
+        setDraft(prev => prev?.id === id ? { ...prev, ...updates } : prev);
     };
 
     const removeIdentity = (id: string) => {
-        const next = identities.filter(i => i.id !== id);
-        setIdentities(next);
-        if (editingId === id) {
-            setEditingId(null);
-            setIsNewIdentity(false);
-        }
+        setIdentities(loadUserIdentities().filter(i => i.id !== id));
     };
 
     return (
@@ -155,12 +161,12 @@ export function UserIdentitySettings() {
                             role="button"
                             tabIndex={0}
                             aria-label={`編輯 ${identity.name || "身份"}`}
-                            onClick={() => setEditingId(identity.id)}
+                            onClick={() => setDraft(identity)}
                             onKeyDown={(event) => {
                                 if (event.target !== event.currentTarget) return;
                                 if (event.key === "Enter" || event.key === " ") {
                                     event.preventDefault();
-                                    setEditingId(identity.id);
+                                    setDraft(identity);
                                 }
                             }}
                         >
@@ -182,7 +188,7 @@ export function UserIdentitySettings() {
                                         type="button"
                                         onClick={(event) => {
                                             event.stopPropagation();
-                                            setEditingId(identity.id);
+                                            setDraft(identity);
                                         }}
                                         className="ui-link-btn"
                                     >
@@ -206,19 +212,18 @@ export function UserIdentitySettings() {
                 </div>
             )}
 
-            {editingId && (
+            {draft && (
                 <div className="modal-overlay modal-overlay-bottom">
                     <div className="modal-sheet" data-ui="modal-sheet">
                         <div className="modal-header" data-ui="modal-header">
-                            <button onClick={() => { if (isNewIdentity && editingId) removeIdentity(editingId); setIsNewIdentity(false); setEditingId(null); }} className="modal-header-btn modal-header-btn-muted"><X size={18} /></button>
+                            <button onClick={closeEditor} aria-label="取消" className="modal-header-btn modal-header-btn-muted"><X size={18} /></button>
                             <span className="modal-header-title">{isNewIdentity ? "新增身份" : "編輯身份"}</span>
-                            <button onClick={() => { setIsNewIdentity(false); setEditingId(null); }} className="modal-header-btn modal-header-btn-action"><Check size={18} /></button>
+                            <button onClick={saveDraft} aria-label="儲存" className="modal-header-btn modal-header-btn-action"><Check size={18} /></button>
                         </div>
 
                         <div className="modal-body hide-scrollbar flex flex-col gap-4 pb-10" data-ui="modal-body">
                             {(() => {
-                                const identity = identities.find(c => c.id === editingId);
-                                if (!identity) return null;
+                                const identity = draft;
                                 return (
                                     <>
                                         {/* Avatar upload + URL */}
@@ -347,7 +352,7 @@ export function UserIdentitySettings() {
             {confirmDeleteId && (
                 <ConfirmDialog
                     title="確認刪除？"
-                    message="刪除身份卡片後無法恢復。是否繼續？"
+                    message={`${describeDeleteImpact("identity", confirmDeleteId)}刪除身份卡片後無法恢復。是否繼續？`}
                     icon={AlertCircle}
                     variant="danger"
                     confirmLabel="確認刪除"

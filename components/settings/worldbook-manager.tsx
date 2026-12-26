@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useContext, useCallback } from "react";
+import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
 import { Plus, BookOpen, Trash2, Upload, Download, AlertCircle, Maximize2, Replace, FolderPlus, Pencil, Check, CheckSquare, RotateCcw, X } from "lucide-react";
 import {
     loadWorldBooks,
@@ -36,6 +36,8 @@ import {
 import { deleteWorldBooks, describeWorldBookBindings, loadWorldBookDeleteRecords, restoreWorldBooks, type WorldBookDeleteRecord } from "@/lib/worldbook-delete-backup";
 import { toSillyTavernWorldBook } from "@/lib/sillytavern-worldbook";
 import { WorldBookDocxPreview } from "./worldbook-docx-preview";
+import { BindingUsageLine } from "./binding-usage-line";
+import { scrollToSwipeItem, useListScroll } from "./use-list-scroll";
 import {
     DOCX_MIME,
     draftsToWorldBookEntries,
@@ -44,6 +46,8 @@ import {
     parseDocxWorldBook,
     type DocxWorldBookDraft,
 } from "@/lib/worldbook-docx";
+
+const DELETE_BACKUP_FAILED = "備份存不進去，所以一本都沒有刪。請先清出一些空間再試。";
 
 /** 開關：外框至少 44px 好點，裡面沿用全站的 ui-toggle 外觀。 */
 function HitToggle({ checked, onChange, label }: { checked: boolean; onChange: (next: boolean) => void; label: string }) {
@@ -180,10 +184,11 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         }
     }, [viewMode, activeBookId, books, selectMode, exitSelectMode, setOverrideBack, setSubpageTitle]);
 
-    useEffect(() => {
-        const scrollParent = wbContainerRef.current?.closest(".page-body");
-        if (scrollParent) scrollParent.scrollTop = 0;
-    }, [viewMode, activeBookId]);
+    const forgetListScroll = useListScroll(wbContainerRef, viewMode === "list", activeBookId, isLoaded);
+
+    // 「用在哪些場合」只剩一個又被點掉時，在那一條旁邊提示
+    const [sceneHintUid, setSceneHintUid] = useState<string | null>(null);
+    useEffect(() => setSceneHintUid(null), [editingUid]);
 
     // Refresh trigger — incremented when returning from binding page
     const [ctxRefreshKey, setCtxRefreshKey] = useState(0);
@@ -397,14 +402,27 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         persist(books.map(b => b.id === id ? { ...b, ...updates, updatedAt: Date.now() } : b));
     };
 
-    const removeBook = (id: string) => {
-        const remaining = books.filter(b => b.id !== id);
-        persist(remaining);
-        setViewMode("list");
-        if (remaining.length > 0) {
-            setActiveBookId(remaining[0].id);
-        } else {
-            setActiveBookId("");
+    // 內頁刪除：跟多選刪除走同一套，先備份、可復原
+    const removeBook = async (id: string) => {
+        if (batchBusy) return;
+        setBatchBusy(true);
+        // 小助手剛填的內容還在等寫入：先寫掉，備份才完整，刪掉的書也不會又被寫回來
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        if (pendingSaveRef.current) saveWorldBooks(pendingSaveRef.current);
+        pendingSaveRef.current = null;
+        try {
+            const { remaining, record } = await deleteWorldBooks([id]);
+            forgetListScroll(); // 回清單要看得到最上面的復原列
+            setBooks(remaining);
+            setViewMode("list");
+            setActiveBookId(remaining[0]?.id ?? "");
+            if (record) setLastDelete(record);
+            setUndoHidden(false);
+        } catch {
+            setImportError(DELETE_BACKUP_FAILED);
+        } finally {
+            setBatchBusy(false);
         }
     };
 
@@ -420,7 +438,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             setUndoHidden(false);
             exitSelectMode();
         } catch {
-            setImportError("備份存不進去，所以一本都沒有刪。請先清出一些空間再試。");
+            setImportError(DELETE_BACKUP_FAILED);
         } finally {
             setBatchBusy(false);
         }
@@ -436,8 +454,8 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         setUndoHidden(true);
     };
 
-    const batchDeleteMessage = () => {
-        const picked = books.filter(book => selectedIds.has(book.id));
+    const bookDeleteMessage = (ids: ReadonlySet<string>) => {
+        const picked = books.filter(book => ids.has(book.id));
         const lines = picked.map(book => {
             const places = describeWorldBookBindings(book.id);
             const group = groupOfBook(book, groups);
@@ -594,6 +612,8 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         const newEntry = makeNewEntry();
         updateBook(activeBook.id, { entries: [newEntry, ...(activeBook.entries || [])] });
         setEditingUid(newEntry.uid);
+        // 新條目加在最上面：捲過去，免得以為沒反應
+        window.setTimeout(() => scrollToSwipeItem(wbContainerRef.current, newEntry.uid), 80);
     };
 
     const insertEntryAfter = (afterUid: string) => {
@@ -786,6 +806,18 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
 
     const ungroupedBooks = books.filter(b => !groupOfBook(b, groups));
 
+    // 內頁「用在哪裡」：只在換書、切回來、套用規則有改時重算
+    const [bindingRevision, setBindingRevision] = useState(0);
+    useEffect(() => {
+        const onBindings = () => setBindingRevision(n => n + 1);
+        window.addEventListener("settings-bindings-updated", onBindings);
+        return () => window.removeEventListener("settings-bindings-updated", onBindings);
+    }, []);
+    const usageLabels = useMemo(
+        () => (viewMode === "detail" && isActive && activeBookId ? describeWorldBookBindings(activeBookId) : []),
+        [viewMode, isActive, activeBookId, bindingRevision],
+    );
+
     if (!isLoaded) return null;
 
     return (
@@ -937,6 +969,8 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                     <span>刪除世界書</span>
                                 </button>
                             </div>
+
+                            <BindingUsageLine labels={usageLabels} />
 
                             <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-[var(--c-text-title)]">世界書資訊</h2>
                             <div className="ui-entry-card" style={{ cursor: "default" }}>
@@ -1218,7 +1252,10 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
 
                                                         {/* 用在哪些場合：場合不符的條目不掃描、不注入 */}
                                                         <div className="flex flex-col gap-1">
-                                                            <label className="menu-desc">用在哪些場合</label>
+                                                            <div className="flex items-center gap-2">
+                                                                <label className="menu-desc">用在哪些場合</label>
+                                                                {sceneHintUid === entry.uid && <span className="menu-desc ts-12 !mt-0" role="status">至少留一個</span>}
+                                                            </div>
                                                             <div className="worldbook-scene-grid">
                                                                 {WORLD_BOOK_SCENES.map(scene => {
                                                                     const current = entryScenes(entry);
@@ -1231,7 +1268,8 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                             aria-pressed={on}
                                                                             onClick={() => {
                                                                                 const next = on ? current.filter(id => id !== scene.id) : [...current, scene.id];
-                                                                                if (next.length === 0) return;
+                                                                                if (next.length === 0) { setSceneHintUid(entry.uid); return; }
+                                                                                setSceneHintUid(null);
                                                                                 const ordered = WORLD_BOOK_SCENES.map(s => s.id).filter(id => next.includes(id));
                                                                                 const isDefault = ordered.length === DEFAULT_WORLD_BOOK_SCENES.length && DEFAULT_WORLD_BOOK_SCENES.every(id => ordered.includes(id));
                                                                                 updateEntry(entry.uid, { scenes: isDefault ? undefined : ordered });
@@ -1369,7 +1407,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             {confirmBatchDelete && (
                 <ConfirmDialog
                     title={`刪除 ${selectedIds.size} 本世界書？`}
-                    message={batchDeleteMessage()}
+                    message={bookDeleteMessage(selectedIds)}
                     dialogClassName="wb-delete-dialog"
                     icon={AlertCircle}
                     variant="danger"
@@ -1382,14 +1420,15 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             {confirmDeleteTarget && (
                 <ConfirmDialog
                     title="確認刪除？"
-                    message={confirmDeleteTarget.type === 'book' ? "刪除世界書後無法恢復。是否繼續？" : "刪除條目後無法恢復。是否繼續？"}
+                    message={confirmDeleteTarget.type === 'book' ? bookDeleteMessage(new Set([confirmDeleteTarget.id])) : "刪除條目後無法恢復。是否繼續？"}
+                    dialogClassName={confirmDeleteTarget.type === 'book' ? "wb-delete-dialog" : undefined}
                     icon={AlertCircle}
                     variant="danger"
                     confirmLabel="確認刪除"
                     cancelLabel="取消"
                     onConfirm={() => {
                         if (confirmDeleteTarget.type === 'book') {
-                            removeBook(confirmDeleteTarget.id);
+                            void removeBook(confirmDeleteTarget.id);
                         } else {
                             removeEntry(confirmDeleteTarget.id);
                         }
