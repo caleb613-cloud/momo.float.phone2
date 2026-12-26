@@ -302,7 +302,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
     const targets = resolveTargets(characterIds);
     if (targets.length === 0) {
       notify("找不到角色。");
-      return;
+      return false;
     }
 
     const targetIds = targets.map(character => character.id);
@@ -356,6 +356,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       } else {
         notify(failedNames.length ? `${failedNames.join("、")}的日記沒寫成：${failReason || "再試一次"}` : "日記生成失敗。");
       }
+      return createdEntries.length > 0;
     } finally {
       setGeneratingCharacterIds(prev => prev.filter(id => !targetIds.includes(id)));
     }
@@ -1274,7 +1275,7 @@ function DiaryEntryTimerSettingsPanel({ characters, settings, generatingCharacte
 function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMany, onClose }: {
   characters: Character[];
   generatingCharacterIds: string[];
-  onGenerateMany: (characterIds: string[], trigger?: DiaryEntryTrigger) => Promise<void> | void;
+  onGenerateMany: (characterIds: string[], trigger?: DiaryEntryTrigger) => Promise<boolean>;
   onClose: () => void;
 }) {
   const [selectedImmediateIds, setSelectedImmediateIds] = useState<string[]>([]);
@@ -1291,8 +1292,8 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
     if (busy || selectedImmediateIds.length === 0) return;
     setConfirming(true);
     try {
-      await onGenerateMany(selectedImmediateIds, "manual");
-      setSelectedImmediateIds([]);
+      // 有寫成就收起來，露出剛寫好的日記；全部失敗才留著給她再按
+      if (await onGenerateMany(selectedImmediateIds, "manual")) onClose();
     } finally {
       setConfirming(false);
     }

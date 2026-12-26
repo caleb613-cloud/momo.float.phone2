@@ -165,7 +165,7 @@ export function PhoneCalendarApp({
   const [showDaysPanel, setShowDaysPanel] = useState(false);
   const [showMenstrualSettings, setShowMenstrualSettings] = useState(false);
   const [isRunning, setIsGenerating] = useState(false);
-  // 離開日曆時他的日程還在排：回來照樣顯示排程中，不會再送一次
+  // 離開日曆時他的行程還在排：回來照樣顯示排程中，不會再送一次
   const ownerRunning = useGenerationRunning(`calendar:${owners.find(owner => owner.key === selectedKey)?.ownerId ?? ""}`);
   const isGenerating = isRunning || ownerRunning;
   const [showGenerateConfirm, setShowGenerateConfirm] = useState(false);
@@ -223,7 +223,7 @@ export function PhoneCalendarApp({
     [owners, selectedKey],
   );
   const weekStart = useMemo(() => getWeekStartIso(parseIsoDate(selectedDate)), [selectedDate]);
-  // 有彈窗開著時，背後的月曆／日程頁設 inert：點不到、Tab 也跳不進去
+  // 有彈窗開著時，背後的月曆／行程頁設 inert：點不到、Tab 也跳不進去
   const [showBatch, setShowBatch] = useState(false);
   const modalOpen =
     showBatch ||
@@ -233,7 +233,7 @@ export function PhoneCalendarApp({
     !!editingItem ||
     (showGenerateConfirm && !!selectedOwner) ||
     (showAutoConfirm && !!selectedOwner);
-  // 右下角日程選單：Esc 也能收起
+  // 右下角行程選單：Esc 也能收起
   useEffect(() => {
     if (!fabMenuOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -290,7 +290,7 @@ export function PhoneCalendarApp({
     setOwnerPlans(loadOwnerCalendarPlans(selectedOwner.ownerType, selectedOwner.ownerId));
   }, [selectedOwner]);
 
-  // 聊天/工具呼叫改動日程後重新整理
+  // 聊天/工具呼叫改動行程後重新整理
   useEffect(() => {
     const handler = () => {
       if (!selectedOwner) return;
@@ -330,7 +330,7 @@ export function PhoneCalendarApp({
         return;
       }
       refreshPlans();
-      onNotice?.(describeWeekResult(result.missingDates, "已自動排好這週的日程"));
+      onNotice?.(describeWeekResult(result.missingDates, "已自動排好這週的行程"));
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoGenerateEnabled, isGenerating, selectedOwner, view, weekStart]);
@@ -379,7 +379,7 @@ export function PhoneCalendarApp({
     }
     const dayCount = Math.round((parseIsoDate(endDate).getTime() - parseIsoDate(startDate).getTime()) / 86400000) + 1;
     if (dayCount > 31) {
-      onNotice?.("一次最多建立 31 天的日程");
+      onNotice?.("一次最多建立 31 天的行程");
       return;
     }
     const firstWeekStart = getWeekStartIso(parseIsoDate(startDate));
@@ -393,7 +393,7 @@ export function PhoneCalendarApp({
     // 她只改了時間或地點：忙不忙、約好的標記、細節要跟著留下（狀態和晚點回覆都看它）
     const original = editingItem.id ? ownerPlans.flatMap(plan => plan.items).find(item => item.id === editingItem.id) : undefined;
     const extras = carryScheduleExtras(original, editingItem);
-    // 多天：第一天沿用原 id（編輯場景），其餘每天各生成一條獨立日程
+    // 多天：第一天沿用原 id（編輯場景），其餘每天各生成一條獨立行程
     for (let offset = 0; offset < dayCount; offset++) {
       const day = parseIsoDate(startDate);
       day.setDate(day.getDate() + offset);
@@ -413,13 +413,13 @@ export function PhoneCalendarApp({
         ...extras,
       });
     }
-    // 兩個角色一起的事：另一個人的日程也改到同一個時間地點
+    // 兩個角色一起的事：另一個人的行程也改到同一個時間地點
     const together = original && selectedOwner.ownerType === "character"
       ? syncSharedSchedule(selectedOwner.ownerId, original, { date: startDate, startTime: editingItem.startTime, endTime: editingItem.endTime, location: editingItem.location.trim() })
       : [];
     setEditingItem(null);
     refreshPlans();
-    onNotice?.(together.length > 0 ? `日程已儲存，${together.join("、")}那邊也一起改了` : dayCount > 1 ? `已建立 ${dayCount} 天的日程` : "日程已儲存");
+    onNotice?.(together.length > 0 ? `行程已儲存，${together.join("、")}那邊也一起改了` : dayCount > 1 ? `已建立 ${dayCount} 天的行程` : "行程已儲存");
   };
 
   const handleDeleteItem = () => {
@@ -430,7 +430,7 @@ export function PhoneCalendarApp({
     const together = original && selectedOwner.ownerType === "character" ? syncSharedSchedule(selectedOwner.ownerId, original, null) : [];
     setEditingItem(null);
     refreshPlans();
-    onNotice?.(together.length > 0 ? `日程已刪除，${together.join("、")}那邊也一起取消了` : "日程已刪除");
+    onNotice?.(together.length > 0 ? `行程已刪除，${together.join("、")}那邊也一起取消了` : "行程已刪除");
   };
 
   const handleGenerate = async () => {
@@ -446,7 +446,7 @@ export function PhoneCalendarApp({
       return;
     }
     refreshPlans();
-    onNotice?.(generateScope === "today" ? "今天的日程已生成" : describeWeekResult(result.missingDates, "這週的日程排好了，每天都有細節"));
+    onNotice?.(generateScope === "today" ? "今天的行程已生成" : describeWeekResult(result.missingDates, "這週的行程排好了，每天都有細節"));
   };
 
   // ── 經期 ──
@@ -568,7 +568,7 @@ export function PhoneCalendarApp({
     </div>
   ) : null;
 
-  // 主頁「最近一條日程」：只讀本機資料，進行中的優先，其次是之後最近的一條
+  // 主頁「最近一條行程」：只讀本機資料，進行中的優先，其次是之後最近的一條
   const ownerStrip = (
     <>
     <section className="calendar-owner-strip hide-scrollbar">
@@ -605,7 +605,7 @@ export function PhoneCalendarApp({
   const isPromise = (item: CalendarScheduleItem) => isUserPromise(item, planContext);
   const emptyAction = selectedOwner?.ownerType === "character" && selectedDate >= todayIso
     ? { label: isGenerating ? "排程中…" : "排這一週", run: () => { if (isGenerating) return; setGenerateScope("week"); setShowGenerateConfirm(true); } }
-    : { label: "新增日程", run: () => openNewDraft(selectedDate) };
+    : { label: "新增行程", run: () => openNewDraft(selectedDate) };
 
   const openDetail = (date: string) => {
     setSelectedDate(date);
@@ -668,7 +668,7 @@ export function PhoneCalendarApp({
                 }}
               >
                 <Plus size={15} />
-                新增日程
+                新增行程
               </button>
               <button
                 type="button"
@@ -734,7 +734,7 @@ export function PhoneCalendarApp({
                 openNewDraft(selectedDate);
               }
             }}
-            aria-label={selectedOwner?.ownerType === "character" ? "日程操作選單" : "新增事項"}
+            aria-label={selectedOwner?.ownerType === "character" ? "行程操作選單" : "新增事項"}
             aria-expanded={selectedOwner?.ownerType === "character" ? fabMenuOpen : undefined}
           >
             <Plus size={20} style={{ transform: fabMenuOpen ? "rotate(45deg)" : undefined, transition: "transform 0.2s" }} />
@@ -983,7 +983,7 @@ export function PhoneCalendarApp({
                   </div>
                 </div>
               ) : (
-                <div className="calendar-menstrual-empty">還沒有完成的經期記錄。先在日程頁點「經期來了」，結束時再點「經期走了」。</div>
+                <div className="calendar-menstrual-empty">還沒有完成的經期記錄。先在行程頁點「經期來了」，結束時再點「經期走了」。</div>
               )}
             </div>
         </CalendarDialog>
@@ -1014,9 +1014,9 @@ export function PhoneCalendarApp({
       )}
 
       {showGenerateConfirm && selectedOwner && (
-        <CalendarDialog label="確認生成日程" className="calendar-edit-modal calendar-confirm-dialog" onClose={() => setShowGenerateConfirm(false)}>
+        <CalendarDialog label="確認生成行程" className="calendar-edit-modal calendar-confirm-dialog" onClose={() => setShowGenerateConfirm(false)}>
             <Wand2 size={26} className="calendar-confirm-icon" />
-            <div className="calendar-confirm-title">確認生成日程？</div>
+            <div className="calendar-confirm-title">確認生成行程？</div>
             <div className="calendar-confirm-desc">
               將為 <strong>{selectedOwner.name}</strong> {generateScope === "today" ? "重新排今天" : `把${weekStart > getWeekStartIso(new Date()) ? "這一週" : "今天到週日"}每天都排細`}，換掉這幾天原本 AI 排的。{generateScope === "today" ? "" : "過完的日子不動，"}手動新增的會保留。{generateScope === "today" ? "" : "大約要等一兩分鐘。"}
             </div>
@@ -1045,8 +1045,8 @@ export function PhoneCalendarApp({
             </div>
             <div className="calendar-confirm-desc">
               {autoGenerateEnabled
-                ? "關閉後將不再自動為角色生成每週日程"
-                : <>每週將自動為 <strong>{selectedOwner.name}</strong> 生成日程安排</>}
+                ? "關閉後將不再自動為角色生成每週行程"
+                : <>每週將自動為 <strong>{selectedOwner.name}</strong> 生成行程安排</>}
             </div>
             <div className="calendar-confirm-footer">
               <button type="button" className="calendar-block-btn" data-variant="ghost" onClick={() => setShowAutoConfirm(false)}>取消</button>

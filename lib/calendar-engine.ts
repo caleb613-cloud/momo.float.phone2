@@ -547,19 +547,19 @@ export async function generateWeeklyCalendarSchedule(
   options: { dates?: readonly string[]; useOutline?: boolean } = {},
 ): Promise<ScheduleGenerationResult> {
   if (ownerType !== "character") {
-    return { success: false, error: "使用者日程不支援 AI 生成，請手動填寫。" };
+    return { success: false, error: "使用者行程不支援 AI 生成，請手動填寫。" };
   }
   if (isAiSelfCharacter(ownerId)) {
-    return { success: false, error: "這個角色在「現實世界」設成本體：他是 AI 本人，沒有實體行程，不生成日程。" };
+    return { success: false, error: "這個角色在「現實世界」設成本體：他是 AI 本人，沒有實體行程，不生成行程。" };
   }
   const today = formatIsoDate(ownerToday(ownerId));
   const dates = onlyDate ? [onlyDate] : [...(options.dates ?? remainingWeekDates(weekStart, today))];
-  if (dates.length === 0) return { success: false, error: "這一週已經過完了，過去的日程不會改動。" };
-  if (generatingOwners.has(ownerId)) return { success: false, error: "正在排他的日程，等這次排完再按。" };
+  if (dates.length === 0) return { success: false, error: "這一週已經過完了，過去的行程不會改動。" };
+  if (generatingOwners.has(ownerId)) return { success: false, error: "正在排他的行程，等這次排完再按。" };
   beginOwnerSchedule(ownerId);
   const releaseTab = await claimAcrossTabs(`calendar:${ownerId}`);
   try {
-    if (!releaseTab) return { success: false, error: "另一個分頁正在排他的日程，等它排完就好" };
+    if (!releaseTab) return { success: false, error: "另一個分頁正在排他的行程，等它排完就好" };
     let calls = 0;
     const first = await generateScheduleDates(ownerId, weekStart, dates, { useOutline: !!onlyDate || options.useOutline === true, today });
     calls += first.calls;
@@ -688,7 +688,7 @@ export async function previewCalendarPromptPayload(
   weekStart: string,
 ): Promise<{ messages: LLMMessage[]; characterName: string; model: string; presetName: string }> {
   if (ownerType !== "character") {
-    throw new Error("使用者日程不支援 AI 生成預覽。");
+    throw new Error("使用者行程不支援 AI 生成預覽。");
   }
   const resolved = await resolveCalendarAssemblerInput(ownerType, ownerId, weekStart);
   const remaining = remainingWeekDates(weekStart, formatIsoDate(ownerToday(ownerId)));

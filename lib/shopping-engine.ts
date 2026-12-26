@@ -6,13 +6,36 @@ import type { ShoppingCatalog, ShoppingCategory, ShoppingRefreshResult, Shopping
 import type { LLMMessage } from "./llm-prompt-assembler";
 
 export const SHOPPING_RECOMMENDATION_CATEGORIES: Array<Pick<ShoppingCategory, "id" | "title" | "subtitle">> = [
-  { id: "digital", title: "數碼好物", subtitle: "小裝置、桌面裝備、智慧配件" },
+  { id: "digital", title: "3C 好物", subtitle: "小裝置、桌面裝備、智慧配件" },
   { id: "home", title: "生活家居", subtitle: "收納、香氛、餐廚與居家質感" },
   { id: "style", title: "穿搭配飾", subtitle: "服飾、包袋、鞋履和日常搭配" },
-  { id: "beauty", title: "美妝個護", subtitle: "護膚、彩妝、身體護理和儀容工具" },
-  { id: "food", title: "食品飲品", subtitle: "零食、咖啡、茶飲和輕食補給" },
+  { id: "beauty", title: "美妝保養", subtitle: "護膚、彩妝、身體護理和儀容工具" },
+  { id: "food", title: "食品飲料", subtitle: "零食、咖啡、茶飲和輕食補給" },
   { id: "hobby", title: "文具興趣", subtitle: "紙品、手作、閱讀、運動和旅行小物" },
 ];
+
+/** 改過名的分類：舊存檔、照舊名稱寫的回覆和自訂提示詞都還認得 */
+const LEGACY_CATEGORY_TITLES: Record<string, string> = {
+  數碼好物: "3C 好物",
+  美妝個護: "美妝保養",
+  食品飲品: "食品飲料",
+};
+
+export function currentShoppingCategoryTitle(title: string): string {
+  return LEGACY_CATEGORY_TITLES[title] ?? (/^3c\s*好物$/i.test(title) ? "3C 好物" : title);
+}
+
+/** 存著舊出廠提示詞的人：整行仍是舊分類名才換新，自己改過的行原樣保留 */
+export function upgradeShoppingRefreshPrompt(prompt: string): string {
+  return prompt.split("\n").map(line => {
+    if (line === "[分類]數碼好物") return "[分類]3C 好物";
+    for (const [legacy, title] of Object.entries(LEGACY_CATEGORY_TITLES)) {
+      const subtitle = SHOPPING_RECOMMENDATION_CATEGORIES.find(category => category.title === title)?.subtitle;
+      if (line === `  - ${legacy}：${subtitle}`) return `  - ${title}：${subtitle}`;
+    }
+    return line;
+  }).join("\n");
+}
 
 export const DEFAULT_SHOPPING_REFRESH_PROMPT = [
   "<shopping_refresh_instruction>",
@@ -30,7 +53,7 @@ export const DEFAULT_SHOPPING_REFRESH_PROMPT = [
   "",
   "輸出格式：",
   "#推薦1",
-  "[分類]數碼好物",
+  "[分類]3C 好物",
   "[名稱]商品名稱",
   "[店鋪]店鋪名稱",
   "[價格]價格",
@@ -39,7 +62,7 @@ export const DEFAULT_SHOPPING_REFRESH_PROMPT = [
   "[圖示]商品圖示",
   "",
   "#推薦2",
-  "[分類]數碼好物",
+  "[分類]3C 好物",
   "[名稱]商品名稱",
   "[店鋪]店鋪名稱",
   "[價格]價格",
@@ -230,7 +253,7 @@ function extractProductBlocks(rawOutput: string, labels: string[]): ParsedRecomm
 }
 
 function resolveCategory(value: string): Pick<ShoppingCategory, "id" | "title" | "subtitle"> {
-  const normalized = cleanText(value, 80);
+  const normalized = currentShoppingCategoryTitle(cleanText(value, 80));
   return (
     SHOPPING_RECOMMENDATION_CATEGORIES.find(category => category.title === normalized) ??
     SHOPPING_RECOMMENDATION_CATEGORIES[0]
@@ -277,7 +300,7 @@ function parseSearchProduct(block: ParsedRecommendationBlock, query: string, ind
   const detail = cleanText(fields["詳情"] || subtitle, 1200);
   const searchCategory = fields["分類"] ? resolveCategory(fields["分類"]) : null;
   const previewIcon = resolvePreviewIcon(fields, searchCategory?.id);
-  const tagLabel = cleanText(fields["分類"], 80) || `搜尋：${query}`;
+  const tagLabel = currentShoppingCategoryTitle(cleanText(fields["分類"], 80)) || `搜尋：${query}`;
 
   if (!title || !merchantLabel || !priceLabel || !subtitle || !detail) {
     return null;
