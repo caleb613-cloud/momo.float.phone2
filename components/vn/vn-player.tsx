@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/ui/modal";
 import { beginVnReply, endVnReply, isAwaitingVnReply, useVnReplyRunning } from "@/lib/vn-reply-tracker";
 import { explainRequestFailure } from "@/lib/usage-log";
 import { usePageDraft } from "@/lib/use-page-draft";
+import { steadyTap } from "@/lib/steady-tap";
 import { joinVnEdit, splitVnEdit } from "@/lib/vn-edit";
 import { loadCharacters } from "@/lib/character-storage";
 import {
@@ -1019,7 +1020,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
           className={`vn-dialogue ${hideDialogue && !waitingForInput && !isReplaying ? "vn-dialogue-hidden" : ""}`}
           data-input={!isReplaying && waitingForInput ? "true" : undefined}
         >
-          <div className="vn-dialogue-inner" onClick={(e) => { if (waitingForInput && !isReplaying) e.stopPropagation(); }}>
+          <div className="vn-dialogue-inner" onMouseDown={steadyTap.onMouseDown} onClick={(e) => { steadyTap.onClick(e); if (waitingForInput && !isReplaying) e.stopPropagation(); }}>
             {/* ── Replay mode ── */}
             {isReplaying && replayFrame && (
               <>
