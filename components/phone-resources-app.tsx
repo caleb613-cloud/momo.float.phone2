@@ -80,6 +80,8 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onBackFromVn
     const [prevMemoryView, setPrevMemoryView] = useState<MemoryView>("list");
     const [memoryCharId, setMemoryCharId] = useState<string>("");
     const [memoryCharName, setMemoryCharName] = useState<string>("");
+    /** 從首頁「最近的記憶」直接進某位角色：返回要回首頁，不是沒去過的記憶庫清單 */
+    const [memoryFromMain, setMemoryFromMain] = useState(false);
     const [memoryFilterOpen, setMemoryFilterOpen] = useState(false);
     const [memoryFilterState, setMemoryFilterState] = useState({ visible: false, activeCount: 0 });
 
@@ -100,10 +102,11 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onBackFromVn
         if (currentPage === "memory") {
             if (memoryView === "settings") {
                 setMemoryView(prevMemoryView);
-            } else if (memoryView === "detail") {
+            } else if (memoryView === "detail" && !memoryFromMain) {
                 setMemoryView("list");
             } else {
                 setCurrentPage("main");
+                setMemoryFromMain(false);
                 setMemoryView("list");
                 setMemoryCharId("");
                 setMemoryCharName("");
@@ -191,7 +194,7 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onBackFromVn
                                 ))}
                             </div>
                         </div>
-                        <RecentMemories onOpen={id => { handleSelectChar(id); setCurrentPage("memory"); }} />
+                        <RecentMemories onOpen={id => { handleSelectChar(id); setMemoryFromMain(true); setCurrentPage("memory"); }} />
                     </div>
                 )}
 

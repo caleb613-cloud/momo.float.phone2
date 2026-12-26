@@ -7,7 +7,12 @@
 const TAGGED_FIELD_KEY_ALIASES: Array<[RegExp, string]> = [
   [/類型/g, "型別"],
   [/回覆對象/g, "回覆物件"],
+  // 「發送者／發送方」「帳戶」「用戶名」「貼文」是台灣常見寫法，模型常自己這樣寫，跟模板的標籤都認。
+  [/發送/g, "傳送"],
   [/傳送者/g, "傳送人"],
+  [/帳戶/g, "賬戶"],
+  [/用戶名稱?/g, "使用者名稱"],
+  [/貼文/g, "帖子"],
   [/^對話串ID$/, "執行緒ID"],
   // 舊模板寫「賬號」（OpenCC 誤譯），現在統一讀「帳號」。
   [/賬號/g, "帳號"],
@@ -19,6 +24,27 @@ export function applyTaggedFieldKeyAliases(key: string): string {
   let normalized = key;
   for (const [pattern, alias] of TAGGED_FIELD_KEY_ALIASES) normalized = normalized.replace(pattern, alias);
   return normalized;
+}
+
+/** 段落標題行的台灣寫法換成程式認得的鍵：#貼文、##貼文1、#帳戶1。只換整行都是標題的，正文不動；等長替換。 */
+export function normalizeCheckPhoneHeadings(source: string): string {
+  return source.replace(/^(#+[ \t]*)(回覆|發布|釋出)?(貼文|帳戶)([ \t]*\d*[ \t]*)$/gm, (_line, mark: string, verb: string | undefined, word: string, order: string) =>
+    `${mark}${verb === "發布" ? "釋出" : verb ?? ""}${word === "貼文" ? "帖子" : "賬戶"}${order}`);
+}
+
+/** 回覆被截斷時，最後一行可能只剩半個標籤（「[訊息5正」「#補充會」）；拿掉，免得黏進上一個欄位的內容。 */
+export function dropCutTrailingLabel(source: string): string {
+  const text = source.replace(/\n[ \t]*`{1,3}[ \t]*$/, "").trimEnd();
+  const at = text.lastIndexOf("\n");
+  if (at < 0) return text;
+  const last = text.slice(at + 1).trim();
+  if (/^\[[^\]]{0,14}$/.test(last)) return text.slice(0, at).trimEnd();
+  // 正文也可能用「#標籤」收尾，所以只拿掉跟前面段落標題開頭相同、又沒寫完的那種。
+  const half = last.match(/^(#+)[ \t]*([^\d\s#]{0,12})$/);
+  if (!half) return text;
+  const headings = text.slice(0, at).match(/^#+[ \t]*[^\d\s#]+[ \t]*\d+[ \t]*$/gm) ?? [];
+  const cut = !half[2] || headings.some(line => line.replace(/^#+[ \t]*/, "").startsWith(half[2]));
+  return cut ? text.slice(0, at).trimEnd() : text;
 }
 
 const LEGACY_USER_FACT_GUARD_PATTERN =

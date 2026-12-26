@@ -624,6 +624,11 @@ function saveProjectionEventsByKey(key: string, entries: BlackMarketTheaterProje
   window.dispatchEvent(new CustomEvent(BLACK_MARKET_UPDATED_EVENT, { detail: loadBlackMarketState() }));
 }
 
+/** content 開頭的「[小劇場 時間] （故事情節…）」是寫給模型看的標記，畫面上不顯示（卡片下面另有時間）。 */
+export function blackMarketRecordText(content: string): string {
+  return content.replace(/^\[小劇場[^\]]*\]\s*(（故事情節，不是真的發生）)?/, "");
+}
+
 export function recordBlackMarketTheaterProjectionEvent(input: {
   sessionId: string;
   characterId: string;

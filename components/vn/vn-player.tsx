@@ -8,6 +8,8 @@ import { BilingualTextBlock } from "@/components/chat/message-bubble";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { beginVnReply, endVnReply, isAwaitingVnReply, useVnReplyRunning } from "@/lib/vn-reply-tracker";
 import { explainRequestFailure } from "@/lib/usage-log";
+import { usePageDraft } from "@/lib/use-page-draft";
+import { steadyTap } from "@/lib/steady-tap";
 import { joinVnEdit, splitVnEdit } from "@/lib/vn-edit";
 import { loadCharacters } from "@/lib/character-storage";
 import {
@@ -82,6 +84,9 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+type VnPendingAction = { type: "dialogue" | "narration" | "scene_switch"; text: string };
+const NO_PENDING_ACTIONS: VnPendingAction[] = [];
+
 async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const response = await fetch(dataUrl);
   return response.blob();
@@ -99,9 +104,11 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
   const [historyOpen, setHistoryOpen] = useState(false);
   const [waitingForInput, setWaitingForInput] = useState(false);
   const [currentOptions, setCurrentOptions] = useState<VnOptions | null>(null);
-  const [inputText, setInputText] = useState("");
+  // 回章節頁再進來，打到一半的字和排好還沒送的句子都還在
+  const draftKey = `vn:${characterId}:${chapterIndex}`;
+  const [inputText, setInputText] = usePageDraft<string>(draftKey, "");
   const [inputMode, setInputMode] = useState<"dialogue" | "narration">("dialogue");
-  const [pendingActions, setPendingActions] = useState<{ type: "dialogue" | "narration" | "scene_switch"; text: string }[]>([]);
+  const [pendingActions, setPendingActions] = usePageDraft(`${draftKey}:pending`, NO_PENDING_ACTIONS);
   const [replyFailure, setReplyFailure] = useState<{ reason: string; retryMsgId?: string } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ kind: "message" | "from" | "retry" | "beat"; id: string; count: number } | null>(null);
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
@@ -661,7 +668,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
     if (!inputText.trim()) return;
     setPendingActions((prev) => [...prev, { type: inputMode, text: inputText.trim() }]);
     setInputText("");
-  }, [inputText, inputMode]);
+  }, [inputText, inputMode, setInputText, setPendingActions]);
 
   // Choice sends immediately (no accumulation)
   const handleChoiceSelect = useCallback((choice: string) => {
@@ -682,12 +689,12 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
       setCurrentScene(sceneName);
     }
     setPendingActions((prev) => [...prev, { type: "scene_switch" as const, text: sceneName }]);
-  }, [assetMap, characterId, currentScene]);
+  }, [assetMap, characterId, currentScene, setPendingActions]);
 
   // Remove a pending action
   const handleRemovePending = useCallback((index: number) => {
     setPendingActions((prev) => prev.filter((_, i) => i !== index));
-  }, []);
+  }, [setPendingActions]);
 
   // Send all pending actions as one message
   const handleSendAll = useCallback(async () => {
@@ -1013,7 +1020,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
           className={`vn-dialogue ${hideDialogue && !waitingForInput && !isReplaying ? "vn-dialogue-hidden" : ""}`}
           data-input={!isReplaying && waitingForInput ? "true" : undefined}
         >
-          <div className="vn-dialogue-inner" onClick={(e) => { if (waitingForInput && !isReplaying) e.stopPropagation(); }}>
+          <div className="vn-dialogue-inner" onMouseDown={steadyTap.onMouseDown} onClick={(e) => { steadyTap.onClick(e); if (waitingForInput && !isReplaying) e.stopPropagation(); }}>
             {/* ── Replay mode ── */}
             {isReplaying && replayFrame && (
               <>

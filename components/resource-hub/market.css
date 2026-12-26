@@ -212,3 +212,14 @@
 .rh-hourglass path:nth-child(2) { opacity: 1; }
 @keyframes market-sand { 0%, 24.99% { opacity: 1; } 25%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rh-hourglass path + path { animation: none; } }
+
+/* 深色：說明文字上色後摻白，深紅深藍也讀得到。編輯框存檔要認原色，只換顯示。 */
+:where([data-float-theme="dark"][data-float-dark="app"]) .rh-root.rh-fair { --rh-rich: 48%; }
+[data-float-theme="dark"][data-float-dark="app"] .rh-fair .rh-editor :is([style*="#c02020"], [style*="rgb(192, 32, 32)"], [color="#c02020"]) { color: color-mix(in srgb, #c02020 48%, white) !important; }
+[data-float-theme="dark"][data-float-dark="app"] .rh-fair .rh-editor :is([style*="#c05e10"], [style*="rgb(192, 94, 16)"], [color="#c05e10"]) { color: color-mix(in srgb, #c05e10 48%, white) !important; }
+[data-float-theme="dark"][data-float-dark="app"] .rh-fair .rh-editor :is([style*="#9a7d00"], [style*="rgb(154, 125, 0)"], [color="#9a7d00"]) { color: color-mix(in srgb, #9a7d00 48%, white) !important; }
+[data-float-theme="dark"][data-float-dark="app"] .rh-fair .rh-editor :is([style*="#0f7020"], [style*="rgb(15, 112, 32)"], [color="#0f7020"]) { color: color-mix(in srgb, #0f7020 48%, white) !important; }
+[data-float-theme="dark"][data-float-dark="app"] .rh-fair .rh-editor :is([style*="#1040b0"], [style*="rgb(16, 64, 176)"], [color="#1040b0"]) { color: color-mix(in srgb, #1040b0 48%, white) !important; }
+[data-float-theme="dark"][data-float-dark="app"] .rh-fair .rh-editor :is([style*="#7020a0"], [style*="rgb(112, 32, 160)"], [color="#7020a0"]) { color: color-mix(in srgb, #7020a0 48%, white) !important; }
+[data-float-theme="dark"][data-float-dark="app"] .rh-fair .rh-editor :is([style*="#c8407e"], [style*="rgb(200, 64, 126)"], [color="#c8407e"]) { color: color-mix(in srgb, #c8407e 48%, white) !important; }
+[data-float-theme="dark"][data-float-dark="app"] .rh-fair .rh-editor :is([style*="#707070"], [style*="rgb(112, 112, 112)"], [color="#707070"]) { color: color-mix(in srgb, #707070 48%, white) !important; }

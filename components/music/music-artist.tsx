@@ -191,7 +191,7 @@ export default function MusicArtistPage({ artistId, artistName, onClose }: Props
                         )}
 
                         {topSongs.length === 0 && albums.length === 0 && (
-                            <div className="mcmt-hint">沒有獲取到歌手作品</div>
+                            <div className="mcmt-hint">沒有找到歌手作品</div>
                         )}
                     </>
                 )}

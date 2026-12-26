@@ -9,6 +9,7 @@
 // 另外兩種"塊"：獨立成段、從 < 開頭的 HTML 片段，以及 ``` 圍起來的程式碼塊——
 // HTML（含 ```html）交給沙盒框就地渲染，其他程式碼按等寬塊顯示；塊內不做標記解析。
 
+import { dropEmptyFences, unwrapModelFence } from "../model-wrap";
 import type { MixFilterRule } from "./types";
 
 export type MixProseSegmentType = "dialogue" | "thought" | "accent" | "narration";
@@ -132,11 +133,19 @@ function ticketBodyEnd(rest: string): number {
     let at = 0;
     for (const part of rest.split(/(\n[ \t]*\n+)/)) {
         const lines = part.split("\n").filter((line) => line.trim());
-        const isFields = lines.length > 0 && lines.filter((line) => /^\s*(?:[-•·*#]|[^\s：:=，。！？「」]{1,12}\s*[：:=|｜])/.test(line)).length * 2 >= lines.length;
+        // <state> 這種只有標籤的行不算數，不然包了標籤的狀態列會把正文一起收走
+        const fields = lines.filter((line) => !/^\s*<[^>]*>\s*$/.test(line));
+        const isFields = fields.length > 0 && fields.filter((line) => /^\s*(?:[-•·*#]|[^\s：:=，。！？「」]{1,12}\s*[：:=|｜])/.test(line)).length * 2 >= fields.length;
         if (isFields) end = at + part.length;
         at += part.length;
     }
     return end >= 0 && rest.slice(end).trim() ? end : -1;
+}
+
+/** 整份回覆多包一層 ``` 就拆掉；裡面是 HTML 的照舊當卡片渲染 */
+function unwrapMixReply(raw: string): string {
+    const inner = unwrapModelFence(raw);
+    return inner !== raw && /^\s*</.test(inner) ? raw : inner;
 }
 
 export function extractMixBlocks(rawInput: string): {
@@ -148,7 +157,7 @@ export function extractMixBlocks(rawInput: string): {
     tickets: MixExtractedBlock[];
     encores: MixExtractedBlock[];
 } {
-    const afterEncore = pullFamily(rawInput, ENCORE_TAGS);
+    const afterEncore = pullFamily(unwrapMixReply(rawInput), ENCORE_TAGS);
     const afterTicket = pullFamily(afterEncore.text, TICKET_TAGS);
     let text = afterTicket.text;
     const tickets = afterTicket.blocks;
@@ -176,6 +185,8 @@ export function extractMixBlocks(rawInput: string): {
             }
         }
     }
+    // 每塊各包一層 ``` 的，塊取走後剩空圍欄
+    if (tickets.length || encores.length) text = dropEmptyFences(text);
     return { text, ticketRaw: tickets[0]?.raw, encoreRaw: encores[0]?.raw, tickets, encores };
 }
 

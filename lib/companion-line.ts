@@ -5,6 +5,12 @@ import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity 
 import { buildAiSelfIdentityLines, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { fillCardNames } from "./user-macro";
 
+/** 模型偶爾把短句包在 ``` 裡：只取框裡的字，沒收尾（被截斷）也一樣；沒包框就原樣。 */
+export function unwrapCodeFence(text: string): string {
+  const fence = text.match(/```[ \t]*(?:[a-z]+[ \t]*(?=\r?\n))?([\s\S]*?)(?:```|$)/i);
+  return (fence && fence[1].trim() ? fence[1] : text.replace(/```/g, "")).trim();
+}
+
 export async function generateCompanionText(
   characterId: string,
   situation: (userName: string) => string,
@@ -36,7 +42,7 @@ export async function generateCompanionText(
       ],
       { temperature: 0.9, max_tokens: maxTokens, label: character.name },
     );
-    const text = result.content?.replace(/\r/g, "").trim() ?? "";
+    const text = unwrapCodeFence(result.content?.replace(/\r/g, "") ?? "");
     if (!text) return null;
     return text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text;
   } catch {

@@ -1,3 +1,4 @@
+import { unwrapModelFence } from "./model-wrap";
 import type { VnFrame, VnOptions, VnParsedResponse } from "./vn-types";
 
 export const VN_PARSER_VERSION = 1;
@@ -28,8 +29,25 @@ function escapeXmlAttribute(value: string): string {
 export function closeVnMarkup(raw: string): string {
   let text = raw.replace(/<\/?[a-z][^<>]*$/i, "").trimEnd();
   text = text.replace(/(<scene(?:\s+[^>]*)?>)((?:(?!<\/scene>|<scene[\s>]|<options>|<\/content>)[\s\S])*)(?=<scene[\s>]|<options>|<\/content>|$)/gi, "$1$2</scene>");
+  // 選項寫到一半：寫完整的留著，沒寫完的那個不要
+  const cutOptions = text.match(/<options>((?:(?!<\/options>|<\/content>)[\s\S])*)$/i);
+  if (cutOptions) {
+    const whole = [...cutOptions[1].matchAll(/["“「][^"“”「」]+["”」]/g)].map(item => item[0]);
+    text = text.slice(0, cutOptions.index) + (whole.length ? `<options>${whole.join("|")}</options>` : "");
+  }
   if (/<content>/i.test(text) && !/<\/content>/i.test(text)) text += "\n</content>";
   return text;
+}
+
+/** 一行變成一幕：「名字|"台詞"」是對白（直線、引號可以是全形，漏了收尾也認），台詞後面多寫的字另成一幕旁白 */
+function lineFrames(line: string): Pick<VnFrame, "speaker" | "text">[] {
+  const talk = line.match(/^([^|｜]+)[|｜]\s*(?:"(.*)"|“(.*)”|「(.*)」|["“「](.*))([^"”」]*)$/);
+  if (!talk) return [{ text: line }];
+  const text = (talk[2] ?? talk[3] ?? talk[4] ?? talk[5] ?? "").trim();
+  const after = talk[6].trim();
+  const frames: Pick<VnFrame, "speaker" | "text">[] = text ? [{ speaker: talk[1].trim(), text }] : [];
+  if (after) frames.push({ text: after });
+  return frames;
 }
 
 /**
@@ -41,7 +59,7 @@ export function parseVnResponse(rawText: string): VnParsedResponse {
 
   // Extract <content>...</content> or use full text
   const contentMatch = trimmed.match(/<content>([\s\S]*?)<\/content>/i);
-  const body = contentMatch ? contentMatch[1].trim() : trimmed;
+  const body = contentMatch ? contentMatch[1].trim() : unwrapModelFence(trimmed);
 
 
   // Parse all <scene> tags
@@ -56,8 +74,8 @@ export function parseVnResponse(rawText: string): VnParsedResponse {
     const content = decodeXmlEntities(match[2].trim());
 
     // Parse bg and sprite attributes
-    const bgMatch = attrs.match(/bg\s*=\s*"([^"]*)"/i);
-    const spriteMatch = attrs.match(/sprite\s*=\s*"([^"]*)"/i);
+    const bgMatch = attrs.match(/bg\s*=\s*["'“]([^"'”]*)["'”]/i);
+    const spriteMatch = attrs.match(/sprite\s*=\s*["'“]([^"'”]*)["'”]/i);
 
     if (bgMatch) lastBg = decodeXmlEntities(bgMatch[1]);
     if (spriteMatch) lastSprite = decodeXmlEntities(spriteMatch[1]);
@@ -73,22 +91,7 @@ export function parseVnResponse(rawText: string): VnParsedResponse {
     // Parse lines: "角色名|\"臺詞\"" = dialogue, other = narration
     const lines = content.split("\n").map((l) => l.trim()).filter(Boolean);
     for (const line of lines) {
-      const dialogueMatch = line.match(/^(.+?)\|["\u201c\u300c](.+)["\u201d\u300d]$/);
-      if (dialogueMatch) {
-        frames.push({
-          bg: lastBg,
-          sprite: lastSprite,
-          speaker: dialogueMatch[1].trim(),
-          text: dialogueMatch[2].trim(),
-        });
-      } else {
-        // Narration
-        frames.push({
-          bg: lastBg,
-          sprite: lastSprite,
-          text: line,
-        });
-      }
+      for (const frame of lineFrames(line)) frames.push({ bg: lastBg, sprite: lastSprite, ...frame });
     }
   }
 
@@ -96,12 +99,7 @@ export function parseVnResponse(rawText: string): VnParsedResponse {
   if (frames.length === 0 && body) {
     const lines = body.split("\n").map((l) => l.trim()).filter(Boolean);
     for (const line of lines) {
-      const dialogueMatch = line.match(/^(.+?)\|["\u201c\u300c](.+)["\u201d\u300d]$/);
-      if (dialogueMatch) {
-        frames.push({ speaker: dialogueMatch[1].trim(), text: decodeXmlEntities(dialogueMatch[2].trim()) });
-      } else {
-        frames.push({ text: decodeXmlEntities(line) });
-      }
+      for (const frame of lineFrames(line)) frames.push({ ...frame, text: decodeXmlEntities(frame.text) });
     }
   }
 
@@ -112,8 +110,8 @@ export function parseVnResponse(rawText: string): VnParsedResponse {
     const optContent = optionsMatch[1].trim();
     // Split by | and clean quotes
     const choices = optContent
-      .split("|")
-      .map((c) => decodeXmlEntities(c.trim().replace(/^"|"$/g, "")))
+      .split(/[|｜\n]/)
+      .map((c) => decodeXmlEntities(c.trim().replace(/^["“「]|["”」]$/g, "")))
       .filter(Boolean);
     if (choices.length > 0) {
       options = { choices };

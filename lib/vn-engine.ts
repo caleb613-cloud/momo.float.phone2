@@ -21,6 +21,7 @@ import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
+import { unwrapModelFence } from "./model-wrap";
 import { closeVnMarkup, parseVnResponse } from "./vn-parser";
 import type { VnMessage } from "./vn-storage";
 import { createOrGetVnSession, formatBeatsForPrompt, loadVnConfig } from "./vn-storage";
@@ -293,5 +294,6 @@ export async function summarizeVnChapter(
     throw new ChatEngineError(result.error || "章節總結生成失敗");
   }
 
-  return result.content;
+  // 存成記憶的只要文字：外層的 ``` 和 <content> 不要
+  return unwrapModelFence(result.content).replace(/<\/?(?:content|scene|summary)\b[^>]*>/gi, "").trim();
 }

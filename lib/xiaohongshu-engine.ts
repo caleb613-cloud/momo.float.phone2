@@ -297,14 +297,30 @@ function normalizeFieldKey(key: string): string {
   return key.replace(/讚/g, "贊").replace("回覆對象", "回覆物件");
 }
 
+/** 回覆被截斷時，最後一行可能只剩「[評論2作」或「#」：不是內容，拿掉 */
+function dropCutTag(text: string): string {
+  return text.replace(/(?:^|\n)[ \t]*(?:\[[^\]\n]*|#+)\s*$/, "");
+}
+
+/** 沒寫 # 的粗體標題只認這幾個，免得把內文的粗體當標題 */
+const BOLD_TITLE = /^\*\*((?:附近|同城|首頁|圖文|影片|發帖)?筆記|使用者筆記互動|角色互動|角色回覆|網友回覆|私信|評論|訊息)\s*(\d*)\*\*\s*[：:]?$/;
+
 function parseBlocks(text: string): ParsedBlock[] {
   const blocks: ParsedBlock[] = [];
   let current: ParsedBlock | null = null;
   let lastKey = "";
-  const lines = stripFences(normalizeSimplifiedText(text)).split(/\r?\n/);
+  const lines = dropCutTag(stripFences(normalizeSimplifiedText(text))).split(/\r?\n/);
   for (const rawLine of lines) {
-    const line = rawLine.trim();
+    // 標題、欄名外面多包的粗體記號不算內容
+    const line = rawLine.trim()
+      .replace(/^\*\*(#[^*]*|\[[^\]]+]\s*[：:]?)\*\*/, "$1")
+      .replace(BOLD_TITLE, "#$1$2");
     if (!line) continue;
+    if (line.startsWith("```")) {
+      // 程式碼框外面的客套話不接到前一欄後面
+      lastKey = "";
+      continue;
+    }
     const blockMatch = /^#+\s*\**([^\d#\[*：:]+?)\s*(\d+)?\**\s*[：:]?\s*$/.exec(line);
     if (blockMatch) {
       if (current) blocks.push(current);
@@ -323,8 +339,8 @@ function parseBlocks(text: string): ParsedBlock[] {
     if (fieldMatch) {
       lastKey = normalizeFieldKey(fieldMatch[1].trim());
       current.fields[lastKey] = fieldMatch[2].trim();
-    } else if (/(?:正文|內容)$/.test(lastKey) && !/^```|^<\/?[a-z]|^[-=—]{3,}$/i.test(line)) {
-      // 正文直接換行寫了好幾行：接在同一欄後面，不能只留第一行
+    } else if (lastKey && (/(?:正文|內容)$/.test(lastKey) || !current.fields[lastKey]) && !/^<\/?[a-z]|^[-=—]{3,}$/i.test(line)) {
+      // 正文直接換行寫了好幾行：接在同一欄後面，不能只留第一行；欄名自己一行時，內容在下一行
       current.fields[lastKey] = current.fields[lastKey] ? `${current.fields[lastKey]}\n${line}` : line;
     }
   }
@@ -682,7 +698,7 @@ export function parseXiaohongshuNpcDmReply(raw: string): ParsedXiaohongshuNpcDmR
     .filter(Boolean)
     .slice(0, 4);
   if (messages.length > 0) return { messages };
-  const fallback = cleanMultiline(raw.replace(/^#.*$/gm, "").replace(/^\[[^\]]+]\s*/gm, ""), 600);
+  const fallback = cleanMultiline(dropCutTag(raw).replace(/^```.*$/gm, "").replace(/^#.*$/gm, "").replace(/^\[[^\]]+]\s*/gm, ""), 600);
   return { messages: fallback ? [fallback] : [] };
 }
 

@@ -15,12 +15,15 @@ export function CalendarDialog({
   onClose,
   children,
   dataUi,
+  keepOnOutsideTap,
 }: {
   label: string;
   className: string;
   onClose: () => void;
   children: ReactNode;
   dataUi?: string;
+  /** 有還沒儲存的內容：點視窗外面不關，免得寫到一半不見（返回鍵照舊） */
+  keepOnOutsideTap?: boolean;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -78,7 +81,7 @@ export function CalendarDialog({
   }, [opener]);
 
   return (
-    <div className="modal-overlay calendar-edit-modal-overlay" onClick={onClose}>
+    <div className="modal-overlay calendar-edit-modal-overlay" onClick={keepOnOutsideTap ? undefined : onClose}>
       <div
         ref={panelRef}
         className={className}

@@ -1,6 +1,7 @@
 // lib/focus.ts — 專注（番茄鐘陪伴）：以結束時間為準的計時、歷史紀錄與角色陪伴語。
 import { kvGet, kvRemove, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
+import { unwrapCodeFence } from "./companion-line";
 import { loadCharacters } from "./character-storage";
 import { createOrGetSession, pushChatMessage } from "./chat-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
@@ -162,7 +163,7 @@ export function elapsedRatio(s: FocusSession, now: number = Date.now()): number 
 }
 
 function clampLine(text: string): string {
-  const one = text.replace(/\r/g, "").split("\n").map(l => l.trim()).find(Boolean) ?? "";
+  const one = unwrapCodeFence(text).replace(/\r/g, "").split("\n").map(l => l.trim()).find(Boolean) ?? "";
   const stripped = one.replace(/^["「『]+|["」』]+$/g, "").trim();
   return stripped.length > FOCUS_LINE_MAX ? `${stripped.slice(0, FOCUS_LINE_MAX - 1)}…` : stripped;
 }

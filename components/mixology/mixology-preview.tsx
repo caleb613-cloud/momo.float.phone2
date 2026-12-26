@@ -557,7 +557,7 @@ export function MixStructureSheet({ highlight, onClose }: { highlight?: string; 
                 <div className="mix-sheet-body">
                     <div className="mix-struct-note">
                         <b>編輯器裡的框標題，就是提示詞裡的標題。</b>沒填的框整段消失；
-                        文本里的 <code>{"{{char}}"}</code> / <code>{"{{user}}"}</code> 會換成角色名和你填的名字。
+                        文字裡的 <code>{"{{char}}"}</code> / <code>{"{{user}}"}</code> 會換成角色名和你填的名字。
                         下方各段的 # 標題可在序言材料的「自訂分段標題」裡整套改寫（交叉引用跟著換），這裡展示的是預設標題。
                     </div>
 

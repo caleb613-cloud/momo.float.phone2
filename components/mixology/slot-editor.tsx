@@ -382,9 +382,9 @@ export function MixSlotEditor({
                     <div className="mix-sheet-body">
                         <div className="mix-struct-note">
                             {kind === "ticket" || kind === "encore"
-                                ? "這一格里條件滿足的會全部上場，每件各自成塊——一輪可以同時帶多個狀態列/小劇場，按下面的順序排列。"
+                                ? "這一格裡條件滿足的會全部上場，每件各自成塊——一輪可以同時帶多個狀態列/小劇場，按下面的順序排列。"
                                 : stackMode === "concat"
-                                    ? "這一格里條件滿足的會全部生效，按下面的順序依次疊加。"
+                                    ? "這一格裡條件滿足的會全部生效，按下面的順序依次疊加。"
                                     : "這一格從上往下找，用第一件條件滿足的；其餘的這一輪不出場。"}
                             {entries.length > 1 ? "長按一條可以拖動排序。" : ""}
                         </div>

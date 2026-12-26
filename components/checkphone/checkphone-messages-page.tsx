@@ -2,6 +2,7 @@
 
 import { MessageSquareText as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, ChevronRight, RefreshCw, Search, Trash2 } from "lucide-react";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -47,6 +48,7 @@ function getMessagesListPlainText(text: string): string {
 export function CheckPhoneMessagesPage({ character, onBack }: CheckPhoneMessagesPageProps) {
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneMessagesPayload> | null>(null);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
+  const listRef = useScrollReturn(selectedThreadId ? null : "list");
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "messages", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
@@ -175,7 +177,7 @@ export function CheckPhoneMessagesPage({ character, onBack }: CheckPhoneMessages
           <div className="cp-cyber-title-stack">
             <div className="cp-cyber-title-row">
               <i className="cp-cyber-blink"></i>
-              <span className="cp-cyber-title">{checkPhoneUiLabel(payload?.headerTitle || "MSG_LINK")}</span>
+              <span className="cp-cyber-title">{checkPhoneUiLabel(payload?.headerTitle || "訊息")}</span>
             </div>
             <div className="cp-cyber-subtitle">
               {selectedThread ? selectedThread.sender : payload?.headerSubtitle || "通知與簡訊"}
@@ -216,7 +218,7 @@ export function CheckPhoneMessagesPage({ character, onBack }: CheckPhoneMessages
         </div>
       )}
 
-      <div className="cp-messages-body">
+      <div ref={listRef} className="cp-messages-body">
         {!selectedThread && (
           <div className="cp-app-searchbar">
             <Search size={14} strokeWidth={2.2} />
