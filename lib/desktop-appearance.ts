@@ -39,11 +39,18 @@ export function colorParts(value: string) {
   return { hex: "#ffffff", alpha: 1 };
 }
 
-export function surfaceSettings(vars: Variables, part: Surface) {
+/** 小組件：沒選過材質、顏色，自訂 CSS 也沒寫到，就不墊底，直接露出桌布 */
+function widgetUntouched(vars: Variables, css: string) {
+  return !["--c-home-card", "--desktop-widget-tint", "--desktop-widget-transparency", "--desktop-widget-blur"].some(name => vars[name])
+    && !/\.widget-|\.wg-|--widget-|--c-home-card/.test(css);
+}
+
+export function surfaceSettings(vars: Variables, part: Surface, css = "") {
   const prefix = "--desktop-" + part;
   const effect = vars[prefix + "-effect"];
   // A legacy theme may supply a custom icon plate without specifying a material.
-  const fallback = part === "icon" && !vars["--c-desktop-icon-box"] ? "transparent" : "glass";
+  const bare = part === "icon" ? !vars["--c-desktop-icon-box"] : part === "widget" && widgetUntouched(vars, css);
+  const fallback = bare ? "transparent" : "glass";
   const material: Material = Object.hasOwn(MATERIALS, effect) ? effect as Material : fallback;
   const { token, blur: defaultBlur } = SURFACES[part];
   const color = prefix + "-tint";
@@ -65,11 +72,11 @@ export function surfaceSettings(vars: Variables, part: Surface) {
   return { material, glass, color, alpha, blur, token, radius, transparency, paint };
 }
 
-export function desktopSurfaces(vars: Variables) {
+export function desktopSurfaces(vars: Variables, css = "") {
   const effects = {} as Record<Surface, Material>;
   const style: Variables = {};
   for (const part of Object.keys(SURFACES) as Surface[]) {
-    const { material, paint, radius, glass } = surfaceSettings(vars, part);
+    const { material, paint, radius, glass } = surfaceSettings(vars, part, css);
     effects[part] = material;
     if (part === "dock" && vars["--desktop-dock-transparency"] !== undefined) {
       style["--dock-skin-opacity"] = String(1 - numeric(vars["--desktop-dock-transparency"], 0, 100) / 100);

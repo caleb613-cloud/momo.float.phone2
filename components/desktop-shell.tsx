@@ -1437,7 +1437,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     () => collectCssOverrides(draftTheme),
     [draftTheme]
   );
-  const surfaces = useMemo(() => desktopSurfaces(cssOverrides), [cssOverrides]);
+  const surfaces = useMemo(() => desktopSurfaces(cssOverrides, draftTheme.globalCustomCSS), [cssOverrides, draftTheme.globalCustomCSS]);
   const { icon: iconEffect, widget: widgetEffect } = surfaces.effects;
   // Without an uploaded font, legacy theme/custom CSS can provide the normal app font.
   // Once a font file is uploaded, that file becomes the authoritative global font.

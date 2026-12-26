@@ -74,7 +74,9 @@ function paint(shell: HTMLElement, screen: Pixels, theme: ThemeProfile, vars: Re
     return ![token, ...["effect", "tint", "transparency", "blur"].map(name => `--desktop-${part}-${name}`)].some(written)
       && !STYLED[part]!.test(css) && known(shellStyle.getPropertyValue(token)) && !(part === "dock" && dockSkin);
   };
-  const plains = { dock: plain("dock"), folder: plain("folder"), widget: plain("widget") };
+  // 小組件不墊底時字直接壓在照片上，沒有玻璃可以換
+  const bare = shell.dataset.widgetEffect === "transparent";
+  const plains = { dock: plain("dock"), folder: plain("folder"), widget: !bare && plain("widget") };
   const partOf = (element: Element) => element.matches(".dock") ? "dock" as const : element.matches(".folder-panel, .folder-glyph-box") ? "folder" as const : element.matches(CARDS) ? "widget" as const : null;
   const kept = KEEP.map(([name, copy]) => [copy, written(name) ? shellStyle.getPropertyValue(name).trim() || null : null] as const);
 
@@ -185,7 +187,7 @@ function paint(shell: HTMLElement, screen: Pixels, theme: ThemeProfile, vars: Re
   /** @param glass 這群共用的那塊玻璃。都是深字就換成霧白；都是白字又不夠清楚，就把整塊玻璃調深一點，字上不加陰影 */
   const settle = (units: (Unit | null)[], scope: string, glass?: HTMLElement | null) => {
     const list = units.filter(unit => unit !== null);
-    const inks = chooseInks(list, scope === "桌面" || scope === "圓點" ? STAY : undefined);
+    const inks = chooseInks(list, scope === "桌面" || scope === "圓點" || (bare && scope === "元件") ? STAY : undefined);
     const misty = Boolean(glass) && list.length > 0 && inks.every(ink => ink === "dark");
     const shaded = glass && inks.every(ink => ink === "light") ? glass : undefined;
     if (misty) mark(glass!).marks["data-wallpaper-mist"] = "";
@@ -260,7 +262,7 @@ function paint(shell: HTMLElement, screen: Pixels, theme: ThemeProfile, vars: Re
       for (let tile = 0; tile < 6; tile++) {
         const area = { x: box.x + tile % 2 * box.width / 2, y: box.y + Math.floor(tile / 2) * box.height / 3, width: box.width / 2, height: box.height / 3 };
         const pixels = cut(surface(card), area);
-        const part = weather
+        const part = weather && !bare
           ? { light: haloNeed(cover(pixels, WEATHER_VEIL.light, 0.15), "light"), dark: haloNeed(cover(pixels, WEATHER_VEIL.dark, 0.2), "dark") }
           : needs(pixels, true);
         need.light = Math.max(need.light, part.light);

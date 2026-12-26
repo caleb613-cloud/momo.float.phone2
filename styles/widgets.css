@@ -94,6 +94,10 @@
   box-shadow: none;
   filter: none;
 }
+/* 沒有底板的字直接壓在桌布上：跟圖示名稱同一種淡影。自己的照片由 wallpaper-ink.css 算字色和字影，那裡標過的不加 */
+.phone-shell[data-widget-effect="transparent"] .icon-grid :where(.widget-wrap:not([data-wallpaper-text]) .widget-glass:not(.widget-freestyle)) { text-shadow: var(--home-label-shadow); }
+.phone-shell[data-widget-effect="transparent"] .icon-grid :where(.widget-wrap:not([data-wallpaper-text="dark"]) .wg-weather svg) { filter: drop-shadow(0 1px 4px color-mix(in srgb, var(--ui-depth) 60%, transparent)); }
+.phone-shell[data-widget-effect="transparent"] .icon-grid :where(.wg-cal-today) { text-shadow: none; }
 .phone-shell[data-glass-busy="1"] .icon-grid .widget-glass {
   --wg-filter: none;
 }
