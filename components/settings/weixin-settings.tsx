@@ -22,6 +22,7 @@ import {
     type WeixinCloudSyncConfig,
 } from "@/lib/weixin-cloud-sync";
 import { getWeixinBotStatus } from "@/lib/use-weixin-bridge";
+import { weixinNoReplyReason } from "@/lib/weixin-reply-hint";
 import { getWeixinCloudDeployedAt, loadWeixinCloudScheduled, saveWeixinCloudScheduled } from "@/lib/cloud-deploy-status";
 import { getLoginQrCode, pollQrCodeStatus, type QrLoginStatus } from "@/lib/weixin-bridge";
 import { loadCharacters } from "@/lib/character-storage";
@@ -294,6 +295,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
         const bot = bots.find(item => item.id === id);
         if (cloudSyncConfig.enabled && bot?.enabled) return "本機助手同步：小手機負責同步訊息，本機電腦負責自動回覆";
         const s = getWeixinBotStatus(id);
+        if (noReplyReason) return noReplyReason;
         if (s.status === "running") return "執行中";
         if (s.status === "error") return s.message ?? "錯誤";
         return "已停止";
@@ -305,6 +307,8 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
     );
     const cloudSupabaseReady = isWeixinCloudSupabaseReady();
     const weixinCloudDeployed = Boolean(getWeixinCloudDeployedAt()) || Boolean(cloudHeartbeat?.lastRunAt);
+
+    const noReplyReason = weixinNoReplyReason(weixinCloudDeployed, cloudSyncConfig.enabled);
 
     const qrStatusText: Record<string, string> = {
         loading: "正在取得 QR Code…",
@@ -545,6 +549,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                         <div className="flex flex-col items-center gap-2">
                             <span className="menu-label font-semibold text-green-500">登入成功！</span>
                             <span className="menu-desc">{characters.find(c => c.id === newCharacterId)?.name} 的微信 Bot 已啟用</span>
+                            {noReplyReason && <span className="menu-desc">{noReplyReason}</span>}
                         </div>
                     )}
                 </ContentDialog>

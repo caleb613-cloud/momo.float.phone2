@@ -62,6 +62,7 @@ import {
   type MediaMaintenanceState,
 } from "@/lib/media-maintenance";
 import { isRestorePending } from "@/lib/data-management/restore-pending";
+import { dynamicImageDaysFor, loadDynamicImageRange, saveDynamicImageRange, type DynamicImageRange } from "@/lib/dynamic-image-range";
 import { clearStorageCategory, scanStorageSpace, type StorageCategoryId, type StorageCategoryStat } from "@/lib/storage-space";
 import { isAndroidBrowser, isIOSBrowser } from "@/lib/download-utils";
 import type { BackupManifest, DataModuleId, DataSnapshot, ImportResult, ModuleStats } from "@/lib/data-management/types";
@@ -79,8 +80,6 @@ type PendingExport = {
 type PendingCloudRestore = {
   item: CloudBackupListItem;
 };
-
-type DynamicImageRange = "all" | "7d" | "3d";
 
 type ConfirmRequest =
   | { type: "export"; moduleIds: DataModuleId[]; labels: string; dynamicImageDays?: 3 | 7 }
@@ -325,6 +324,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
   useEffect(() => {
     setCloudConfig(loadCloudBackupConfig());
     setCloudState(loadCloudBackupState());
+    setDynamicImageRange(loadDynamicImageRange());
     setRestorePendingNotice(isRestorePending());
   }, []);
 
@@ -461,9 +461,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       return;
     }
     const labels = moduleIds.map(moduleLabel).join("、");
-    const dynamicImageDays = cloudConfig.excludeMedia
-      ? undefined
-      : dynamicImageRange === "3d" ? 3 : dynamicImageRange === "7d" ? 7 : undefined;
+    const dynamicImageDays = dynamicImageDaysFor(dynamicImageRange, cloudConfig.excludeMedia);
     setConfirmRequest({ type: "export", moduleIds, labels, dynamicImageDays });
   };
 
@@ -681,6 +679,33 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               onChange={setSelectedExportModules}
               ariaLabel="選擇匯出模組"
             />
+          </div>
+          <div className="menu-item data-readonly-item data-image-range-item">
+            <div className="menu-label-group">
+              <span className="menu-label">動態圖片備份範圍</span>
+              <span className="menu-desc">限制聊天與朋友圈圖片的時間範圍；使用者/角色頭像、主題圖片、圖示和桌布始終完整保留。</span>
+            </div>
+            <div className="data-image-range-options" role="group" aria-label="動態圖片備份範圍">
+              {([
+                { value: "all", label: "全部" },
+                { value: "7d", label: "最近7天" },
+                { value: "3d", label: "最近3天" },
+              ] as const).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`ui-btn data-image-range-button ${dynamicImageRange === option.value && !cloudConfig.excludeMedia ? "ui-btn-primary" : "ui-btn-outline"}`}
+                  onClick={() => {
+                    setDynamicImageRange(option.value);
+                    saveDynamicImageRange(option.value);
+                    if (cloudConfig.excludeMedia) updateCloud({ excludeMedia: false });
+                  }}
+                  disabled={Boolean(busy)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="data-menu-actions">
             <button type="button" className={`ui-btn ui-btn-primary ${busy === "匯出中" ? "is-busy" : ""}`} onClick={() => handleExport(selectedExportModules)} disabled={Boolean(busy)}>
@@ -952,32 +977,6 @@ export function DataManagement({ onNotice }: DataManagementProps) {
             <span className="menu-right">
               <Toggle checked={mediaConfig.enabled} onChange={updateMediaMaintenance} disabled={Boolean(busy)} />
             </span>
-          </div>
-          <div className="menu-item data-readonly-item data-image-range-item">
-            <div className="menu-label-group">
-              <span className="menu-label">動態圖片備份範圍</span>
-              <span className="menu-desc">限制聊天與朋友圈圖片的時間範圍；使用者/角色頭像、主題圖片、圖示和桌布始終完整保留。</span>
-            </div>
-            <div className="data-image-range-options" role="group" aria-label="動態圖片備份範圍">
-              {([
-                { value: "all", label: "全部" },
-                { value: "7d", label: "最近7天" },
-                { value: "3d", label: "最近3天" },
-              ] as const).map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={`ui-btn data-image-range-button ${dynamicImageRange === option.value && !cloudConfig.excludeMedia ? "ui-btn-primary" : "ui-btn-outline"}`}
-                  onClick={() => {
-                    setDynamicImageRange(option.value);
-                    if (cloudConfig.excludeMedia) updateCloud({ excludeMedia: false });
-                  }}
-                  disabled={Boolean(busy)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
           </div>
           <div className="menu-item data-readonly-item">
             <div className="menu-label-group">
