@@ -98,9 +98,9 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     const audioAbortRef = useRef<(() => void) | null>(null);
     const timerRef = useRef<NodeJS.Timeout | null>(null);
     const subtitlesScrollRef = useRef<HTMLDivElement | null>(null);
-    // 天空和淡玻璃（styles/chat-call-art.css）；有通話背景或角色頭像就照樣鋪滿那張圖
+    // 天空和淡玻璃（styles/chat-call-art.css）；有通話背景或角色頭像就照樣鋪滿那張圖；自己換到大畫面又沒開鏡頭，後面也是天空
     const rootRef = useRef<HTMLDivElement>(null);
-    const callSky = !session.videoBackground && !character.avatar;
+    const callSky = !session.videoBackground && (!character.avatar || (pipSwapped && !cameraEnabled));
     useCallSides(rootRef, !minimized);
     // 大畫面是自己的鏡頭時，圖被蓋住了
     const photo = minimized || (pipSwapped && cameraEnabled) ? null : bgImageResolved;
