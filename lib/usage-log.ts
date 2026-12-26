@@ -127,14 +127,17 @@ export function metaFromResponse(data: unknown): ResponseMeta {
  * Anthropic：message_start 帶 model 與 input_tokens，message_delta 帶 output_tokens；
  * Gemini：modelVersion 與 usageMetadata。
  */
-export function createStreamMetaCollector(): { push: (chunk: unknown) => void; result: () => ResponseMeta } {
+export function createStreamMetaCollector(): { push: (chunk: unknown) => void; result: () => ResponseMeta; finishReason: () => string | undefined } {
     let model: string | undefined;
+    let finish: string | undefined;
     let usage: TokenUsage | undefined;
     return {
         push(chunk) {
             const d = rec(chunk);
             if (!d) return;
             const message = rec(d.message);
+            const first = (list: unknown) => rec(Array.isArray(list) ? list[0] : undefined);
+            finish = str(first(d.choices)?.finish_reason) ?? str(rec(d.delta)?.stop_reason) ?? str(first(d.candidates)?.finishReason) ?? finish;
             model = str(d.model) ?? str(message?.model) ?? str(d.modelVersion) ?? model;
             const next = usageFrom(d.usage) ?? usageFrom(message?.usage) ?? usageFrom(d.usageMetadata);
             if (next) {
@@ -146,6 +149,7 @@ export function createStreamMetaCollector(): { push: (chunk: unknown) => void; r
             }
         },
         result: () => ({ model, usage }),
+        finishReason: () => finish,
     };
 }
 

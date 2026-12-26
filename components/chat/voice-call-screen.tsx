@@ -6,6 +6,7 @@ import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-st
 import type { StateValue } from "@/lib/chat-storage";
 import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
 import { parseAIResponse } from "@/lib/rich-message-parser";
+import { CALL_NO_SPEECH_NOTICE } from "@/lib/hidden-blocks";
 import { generateChatCompletion, flattenCompletionResult, ChatEngineError } from "@/lib/chat-engine";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
@@ -431,6 +432,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             const speechText = stripBilingualForSpeech(displayText);
 
             if (!displayText) {
+                setSubtitles(prev => [...prev, { id: `none-${Date.now()}`, role: "assistant", text: CALL_NO_SPEECH_NOTICE }]);
                 setCallState("IDLE");
                 return;
             }

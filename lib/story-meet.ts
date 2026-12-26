@@ -1,0 +1,30 @@
+// lib/story-meet.ts — 故事類 App（漫卷、共創、冒險）：不論角色選哪種世界觀，故事裡兩人預設就是見得到面。
+// 只壓過角色卡、世界書、記憶裡「能不能見面」那一點，其他設定照送；規則放在原本那次請求裡，不多打一次。
+// 其他 App（私聊、群聊、線下、查手機、脆、時光信、邀約、日曆、劇情、攻略本、夢境）不使用這裡。
+
+export type StoryMeetKind = "vn" | "cocreate" | "adventure";
+
+/** 組裝器沒拿到使用者名字時的佔位，不能直接放進句子裡 */
+const PLACEHOLDER_NAMES = new Set(["", "你", "user", "使用者"]);
+
+const PLACE_LINE: Record<StoryMeetKind, (who: string) => string> = {
+    vn: who => `故事裡你和${who}就在同一個世界、同一個地方，見得到面，可以面對面說話、碰觸、一起行動。`,
+    cocreate: who => `你和${who}就在同一個地方一起創作，可以面對面討論；作品裡寫到你們兩人時，也是在同一個世界、同一個地方，見得到面。`,
+    adventure: who => `不管在遊戲裡還是遊戲外，你和${who}都在同一個世界、同一個地方，見得到面，可以面對面說話、碰觸、一起行動。分頭行動時照各自的位置寫，會合就見得到。`,
+};
+
+export function buildStoryMeetBlock(kind: StoryMeetKind, userName: string | null | undefined): string {
+    const name = (userName ?? "").trim();
+    const who = PLACEHOLDER_NAMES.has(name.toLowerCase()) ? "對方" : name;
+    return [
+        "### 故事裡的見面（這一點最優先）",
+        `- ${PLACE_LINE[kind](who)}`,
+        "- 不要把兩人的互動寫成隔著手機、螢幕或訊息，也不要寫成跨世界、碰不到或見不到面。",
+        "- 直接當成本來就在一起，不要解釋或暗示為什麼能見面，也不要特別感嘆終於見到了。",
+        "- 角色卡、世界書、記憶或前文若寫到不能見面、只能用手機聯絡，只有那一點在這裡不適用；其他設定（世界觀背景、身分、個性、經歷、關係）照舊。",
+    ].join("\n");
+}
+
+/** 冒險的主持人（開場、裁定、結局）：看不到角色卡和世界書，但會接著隊員說過的話往下寫 */
+export const ADVENTURE_DM_MEET_LINE =
+    "隊伍成員都在同一個世界，見得到面、可以面對面互動；不要寫成隔著手機、跨世界或見不到面，也不要解釋為什麼能見面。分頭行動時照各自的位置寫，會合就見得到。";
