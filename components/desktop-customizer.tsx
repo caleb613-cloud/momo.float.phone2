@@ -77,7 +77,7 @@ function Color({ label, value, onChange, onReset }: {
 
 function SurfaceControls({ draft, part, onApply }: Pick<EditorProps, "draft" | "onApply"> & { part: Surface }) {
   const vars = draft.cssOverrides;
-  const settings = surfaceSettings(vars, part, draft.globalCustomCSS);
+  const settings = surfaceSettings(vars, part);
   const icon = part === "icon";
   const style = vars["--ui-icon-style"] || DEFAULT_GLYPH;
   const lineIcon = ["mono", "fine", "pastel"].includes(style);
