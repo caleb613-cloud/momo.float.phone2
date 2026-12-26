@@ -46,6 +46,12 @@ test("共用組裝程式：只有這三個引擎會開這條規則", () => {
     assert.deepEqual(users, ["cocreate-engine.ts", "map-rpg-engine.ts", "vn-engine.ts"]);
 });
 
+test("規則一律寫「禁止」，不寫「不要」", () => {
+    for (const text of [buildStoryMeetBlock("vn", "小禾"), buildStoryMeetBlock("cocreate", "小禾"), buildStoryMeetBlock("adventure", "小禾"), ADVENTURE_DM_MEET_LINE]) {
+        assert.ok(text.includes("禁止") && !text.includes("不要"), text);
+    }
+});
+
 test("沒有使用者名字時寫「對方」，不把佔位字放進句子", () => {
     assert.ok(buildStoryMeetBlock("vn", "User").includes("你和對方就在同一個世界"));
     assert.ok(buildStoryMeetBlock("vn", "小禾").includes("你和小禾就在同一個世界"));
