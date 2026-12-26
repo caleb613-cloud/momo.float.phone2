@@ -14,6 +14,7 @@ import type { ApiConfig } from "./settings-types";
 import { loadCharacters } from "./character-storage";
 import { resolveBinding, loadBindingConfig, loadPresets, loadWorldBooks, loadRegexes, resolveUserIdentity, loadApiConfigs } from "./settings-storage";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
+import { ADVENTURE_DM_MEET_LINE } from "./story-meet";
 import { retrieveMemoriesForPrompt, retrieveCoreMemoriesForPrompt } from "./memory-service";
 import { formatLongTermMemories, formatCoreMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
@@ -659,6 +660,7 @@ ${dmBlock}${dirBlock}${questBlock}${pacingHint}
 ${ctx.npcName ? `NPC：${ctx.npcName}（${ctx.npcPersonality}）` : ""}
 隊伍成員：{{user}}、${ctx.companionNames.join("、") || "無"}
 （{{user}}是使用者。所有輸出裡指代使用者都必須寫"{{user}}"，不要寫"你"或"你們"；其餘成員也用名字。不替任何成員說話。需要指代全隊時寫"隊伍"或"眾人"。）
+${ADVENTURE_DM_MEET_LINE}
 
 # 隊伍狀態
 ${ctx.partyStatus ? `HP：${ctx.partyStatus.hp}/${ctx.partyStatus.maxHp}
@@ -763,6 +765,9 @@ export async function characterReact(
     const history = [{ id: "adv_scene", sessionId: "", role: "user" as const, content: historyContent, status: "sent" as const, createdAt: new Date().toISOString() }];
 
     const llmMessages = assemblePromptPayload({
+      // 一起玩的故事：本體角色也照故事寫，不套「不寫動作、不能見面」那幾句
+      imaginative: true,
+      storyMeet: "adventure",
       character, history, preset, worldBooks, regexes, userIdentity, appId: "adventure",
       chatBilingualInstruction: buildAdventureCharacterBilingualInstruction(
         adventureConfig.bilingualTranslationEnabled === true,
@@ -989,6 +994,9 @@ async function buildCompanionDeclarePromptPayload(
   const scheduleSummary = buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId));
 
   const llmMessages = assemblePromptPayload({
+    // 一起玩的故事：本體角色也照故事寫，不套「不寫動作、不能見面」那幾句
+    imaginative: true,
+    storyMeet: "adventure",
     character, history: truncatedHistory, preset, worldBooks, regexes, userIdentity, appId: "adventure",
     longTermMemories, coreMemories, scheduleSummary,
     recentBlocks, unifiedRecentItems, worldBookActivationContext: wbActivationContext,

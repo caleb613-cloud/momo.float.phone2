@@ -32,6 +32,7 @@ test("漫卷 30 回：跨章前文塞不下時用章節總結補上；清單不�
     push("assistant", result.rawText, chapter);
     assert.equal(log.calls, round);
     if (DUMP.includes(round)) dumpSent(tail("漫卷", round), log.sent);
+    assert.ok(log.sent.some(m => m.content.includes("故事裡的見面")), "見得到面那段也在");
     const bodies = log.sent.filter(m => m.role === "assistant").map(m => m.content);
     bodies.forEach(body => assert.ok(history.some(m => m.role === "assistant" && body.includes(m.rawContent)), "前文原樣"));
     assert.ok(bodies.reduce((sum, b) => sum + estimateTokens(b), 0) <= budget);
@@ -67,6 +68,7 @@ test("共創 30 回：回覆結尾不被切；正文創作附用過的描述、�
     assert.equal(log.calls, before + 1);
     if (round === 3) assert.equal(reply.content, long, "三千多字的回覆一字不少");
     if (DUMP.includes(round)) dumpSent(tail("共創", round), log.sent);
+    assert.ok(log.sent.some(m => m.content.includes("故事裡的見面")), "見得到面那段也在");
     const all = log.sent.map(m => m.content).join("\n");
     if (round > 1) assert.ok(all.includes(storyEnd(round - 1)), "目前這章送到最後一句");
     if (round === 4) assert.ok(all.includes("鑰匙留到第三章再用。"), "下一輪也看得到那則回覆的結尾");
@@ -113,6 +115,7 @@ test("冒險 30 回：旁白用過的描述不再寫；玩家的話、擲骰不�
     assert.equal(log.calls, round);
     assert.equal(out.choices?.length, 2, "選項照樣由玩家選");
     if (DUMP.includes(round)) dumpSent(tail("冒險", round), log.sent);
+    assert.ok(log.sent.some(m => m.content.includes("見得到面、可以面對面互動")), "見得到面那段也在");
     const sent = log.sent[1].content;
     if (round > 1) { assert.ok(sent.includes("黃銅鑰匙")); assert.ok(sent.includes(storyEnd(round - 1))); }
     if (round > 5) {
