@@ -1304,14 +1304,30 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     }
   }, [selectedTab]);
 
+  // 打到一半的私信和評論：離開再回來還在（各自記在那個對話、那篇筆記底下）
+  const dmDraftsRef = useRef<Record<string, string>>({});
+  const commentDraftsRef = useRef<Record<string, { text: string; reply: XiaohongshuComment | null }>>({});
+
   useEffect(() => {
-    setDmDraft("");
+    setDmDraft((selectedDmThreadId && dmDraftsRef.current[selectedDmThreadId]) || "");
     setDmEmojiOpen(false);
   }, [selectedDmThreadId]);
 
+  // 只在內容變動時記；換對話、換筆記的那一次畫面還是舊字，不能記到新的底下
   useEffect(() => {
-    setCommentDraft("");
-    setReplyTarget(null);
+    if (selectedDmThreadId) dmDraftsRef.current[selectedDmThreadId] = dmDraft;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dmDraft]);
+
+  useEffect(() => {
+    if (selectedNoteId) commentDraftsRef.current[selectedNoteId] = { text: commentDraft, reply: replyTarget };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commentDraft, replyTarget]);
+
+  useEffect(() => {
+    const kept = selectedNoteId ? commentDraftsRef.current[selectedNoteId] : undefined;
+    setCommentDraft(kept?.text ?? "");
+    setReplyTarget(kept?.text ? kept.reply : null);
     setCommentComposerFocused(false);
     setVideoCommentsOpen(false);
     setVideoDragOffset(0);
@@ -3211,7 +3227,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
               <div className="xhs-publish-right">
                 <input
                   className="xhs-publish-title-input"
-                  placeholder="填寫標題會有更多贊哦~"
+                  placeholder="填寫標題會有更多讚哦~"
                   value={draft.title}
                   onChange={event => setDraft(prev => ({ ...prev, title: event.target.value }))}
                 />

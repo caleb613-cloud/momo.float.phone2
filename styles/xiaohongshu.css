@@ -3071,7 +3071,9 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 .xhs-detail-comment-section .cp-xhs-comment-content strong { color: var(--c-icon-active); }
 .xhs-app .cp-xhs-note-detail-time,
 .xhs-detail-comment-section :is(.cp-xhs-comment-count, .cp-xhs-comment-reply-label, .xhs-comment-time),
-.xhs-detail-comment-section .xhs-comment-actions button:not(.is-active) { color: var(--c-text); }
+.xhs-detail-comment-section .xhs-comment-actions button:not(.is-active),
+.xhs-video-comment-list :is(.cp-xhs-comment-reply-label, .xhs-comment-time),
+.xhs-video-comment-list .xhs-comment-actions button:not(.is-active) { color: var(--c-text); }
 .xhs-detail-comment-section .cp-xhs-comment-card--depth-1 {
   border-inline-start: 2px solid var(--ui-hairline);
   padding-inline-start: 10px;
@@ -3331,6 +3333,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 .xhs-app .xhs-settings-toggle-row .ui-toggle[data-checked] { background: var(--xhs-heart); }
 .xhs-app .xhs-settings-edit-participants button.is-selected > em { color: var(--xhs-heart); }
 .xhs-app .xhs-settings-edit-participants button.is-selected { box-shadow: 0 0 0 1px var(--xhs-heart); }
+.xhs-app .xhs-upload-change-btn { color: var(--xhs-muted); }
 .xhs-app :is(input,textarea) { caret-color: var(--xhs-heart); }
 .xhs-app .cp-xhs-action-btn.is-liked { color: var(--xhs-heart); }
 .xhs-app .cp-xhs-profile-tabs button.is-active { color: var(--c-text-title); font-weight: 400; }
@@ -3377,7 +3380,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
     color: var(--c-text-title);
     border-color: var(--ui-hairline);
   }
-  & :is(.cp-xhs-thread-inputbar,.xhs-message-detail-thumb,.xhs-video-comments-sheet .xhs-comment-input-row,.xhs-video-comment-composer .xhs-comment-input-row textarea) {
+  & :is(.cp-xhs-thread-inputbar,.xhs-message-detail-thumb,.xhs-video-comment-composer.is-expanded .xhs-comment-input-row textarea) {
     background: var(--c-input);
     color: var(--c-text-title);
     border-color: var(--ui-hairline);
@@ -3390,6 +3393,11 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   & .xhs-comment-input-row button { color: var(--xhs-heart); }
   & :is(.cp-xhs-thread-inputbar,.xhs-comment-input-row) button:disabled { color: var(--xhs-muted); }
   & .xhs-message-detail-thumb { box-shadow: inset 0 0 0 1px var(--ui-hairline); }
+  /* 寫留言的字、表情和 @ 名單的格子跟著變深；格子底色和旁邊的輸入框同一個 */
+  & :is(.xhs-detail-input-box,.xhs-comment-input-row) textarea { color: var(--c-text-title); }
+  & :is(.xhs-dm-emoji-panel,.xhs-comment-emoji-panel,.xhs-comment-mention-panel) button { background: var(--c-input); color: var(--c-text-title); }
+  & .xhs-comment-input-row { border-color: var(--ui-hairline); }
+  & :is(.xhs-reply-target button,.xhs-publish-tag-input span,.xhs-profile-edit-gender button.is-active,.cp-xhs-action-btn.is-saved) { color: var(--xhs-heart); }
 }
 
 /* 只在小紅書內預留可點範圍，輸入時由現有鍵盤佈局接手。 */
