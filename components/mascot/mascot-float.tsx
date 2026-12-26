@@ -1199,7 +1199,7 @@ export function MascotFloat() {
           --msc-accent: var(--msc-text);
           --msc-alert: #ffe9e6;
           --msc-good: #b9e6c4;
-          --msc-dusk: brightness(.54);
+          --msc-dusk: brightness(.49);
           --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(38 46 68 / 26%);
           position: absolute;
           width: min(280px, 75vw);
