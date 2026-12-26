@@ -287,6 +287,8 @@ export async function generateAnnotations(
     );
 }
 
+export const READING_ANNOTATION_RE = /[\[【]\s*批[註注]\s*[:：]\s*第?\s*(\d+)\s*段?\s*[\]】]([\s\S]*?)(?=[\[【]\s*[/／]?\s*批[註注]|$)/g;
+
 export async function generateAnnotationBatch(
     book: Book,
     batchTitle: string,
@@ -320,8 +322,9 @@ export async function generateAnnotationBatch(
     if (!responseText) throw new Error("API 返回空內容");
     if (responseText.includes("[無批註]")) return [];
 
-    // Parse [批註:N]...[/批註]
-    const pattern = /\[批註[:：](\d+)\]([\s\S]*?)\[\/批註\]/g;
+    // Parse [批註:N]...[/批註]；漏寫收尾就到下一則批註為止
+    const pattern = READING_ANNOTATION_RE;
+    pattern.lastIndex = 0;
     const results: ReadingAnnotation[] = [];
     let match;
     while ((match = pattern.exec(responseText)) !== null) {

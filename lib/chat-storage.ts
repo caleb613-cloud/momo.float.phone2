@@ -15,6 +15,7 @@ import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { removeGroupTopics } from "./group-topic-boxes";
 import { emitChatPluginEvent, runChatPluginTransformSync } from "./chat-plugin-hooks";
 import { parseAIResponse } from "./rich-message-parser";
+import { withHiddenBlocksFolded } from "./hidden-blocks";
 import { normalizeSimplifiedText } from "./simplified-normalizer";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 import { findUserAvatarChangeIntent, inferAvatarDecisionFromReply } from "./chat-avatar-intent";
@@ -671,6 +672,8 @@ export function getChatMessagePreview(msg: ChatMessage): string {
 
     if (msg.mediaType) return MEDIA_PREVIEW_MAP[msg.mediaType] || `[${msg.mediaType}]`;
 
+    // 舊訊息正文裡沒收乾淨的內心：預覽也不露出來
+    msg = withHiddenBlocksFolded(msg);
     // Silent thought/status: empty content + folded panel → "♥"
     if (!msg.content.trim() && (msg.innerMonologue || msg.statusPanel || msg.reasoningText) && msg.role === "assistant") return "♥";
 

@@ -1,4 +1,5 @@
 import { jsonrepair } from "jsonrepair";
+import { looksLikeJson, parseLlmJson } from "./llm-json";
 import {
   DEFAULT_NOTE_WALL_BOARD,
   NOTE_WALL_BOARD_ID,
@@ -373,19 +374,6 @@ function normalizeAnonymousChoice(value: unknown): boolean {
     || text === "匿名";
 }
 
-function parseJsonLike(content: string): unknown | null {
-  const jsonCandidate = content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-  try {
-    return JSON.parse(jsonCandidate);
-  } catch {
-    try {
-      return JSON.parse(jsonrepair(jsonCandidate));
-    } catch {
-      return null;
-    }
-  }
-}
-
 function parseNoteWallToolCalls(content: string, expectedName: string): Record<string, unknown>[] {
   const calls: Record<string, unknown>[] = [];
   const pattern = /\[[""\u201C]?([^""\u201D\]]*?)[""\u201D]?\s*(?:執行動作|工具呼叫)[:：]\s*([^(（\]]+?)\s*[（(]([\s\S]*?)[)）]\]/g;
@@ -414,9 +402,10 @@ function parseNoteWallToolCalls(content: string, expectedName: string): Record<s
 export function parseNoteWallActionContent(content: string): ParsedNoteWallAction {
   const trimmed = content.trim();
   const noteToolCall = parseNoteWallToolCalls(trimmed, "傳送便籤")[0];
-  const parsed = noteToolCall ?? parseJsonLike(trimmed);
+  const parsed = noteToolCall ?? parseLlmJson(trimmed);
 
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    if (!trimmed || looksLikeJson(trimmed)) throw new Error("這張便籤沒寫完整，再試一次");
     const [first, ...rest] = trimmed.split(/\n+/);
     return {
       authorName: "",
@@ -434,6 +423,8 @@ export function parseNoteWallActionContent(content: string): ParsedNoteWallActio
   const record = parsed as Record<string, unknown>;
   const body = cleanMultilineText(record.body ?? record.full ?? record.content ?? record.text, 3000);
   const summary = cleanText(record.summary ?? record.title ?? record.heading ?? body.slice(0, 48), 80);
+  // 正文和摘要都沒讀到：不貼一張空便籤
+  if (!body && !summary) throw new Error("這張便籤沒寫完整，再試一次");
   return {
     authorName: cleanText(record.authorName ?? record.author_name ?? record.signature ?? record.name, 80),
     summary: summary || "想在這裡留一張便籤",
@@ -457,7 +448,7 @@ export type ParsedNoteWallReply = {
 export function parseNoteWallReplyContent(content: string, allowedNoteIds: readonly string[]): ParsedNoteWallReply[] {
   const allowed = new Set(allowedNoteIds);
   const commentToolCalls = parseNoteWallToolCalls(content, "傳送便籤評論");
-  const parsed = commentToolCalls.length > 0 ? commentToolCalls : parseJsonLike(content);
+  const parsed = commentToolCalls.length > 0 ? commentToolCalls : parseLlmJson(content);
   let rawReplies: unknown[] = [];
 
   if (Array.isArray(parsed)) {

@@ -7,6 +7,7 @@ import { getCheckPhonePromptTags } from "./checkphone-config";
 import { OFFLINE_CONTENT_RULE, OFFLINE_EXAMPLE_SUMMARY, OFFLINE_WRITING_RULES, STORY_TAIL_PLACEMENT_RULE, STORY_XML_FIELDS_RULE } from "./chat-offline-bridge";
 import { CALENDAR_COUNT_RULE, CALENDAR_EMOJI_RULE, CALENDAR_EXAMPLE, CALENDAR_FORMAT_RULE, CALENDAR_PLACE_RULE, CALENDAR_PLAN_LINE, GROUP_OFFLINE_EXAMPLE, GROUP_VIDEO_CALL_EXAMPLE, GROUP_VOICE_CALL_EXAMPLE, MOMENTS_DM_EXAMPLE } from "./preset-factory-compat";
 import { GROUP_FORMAT_STRICT_RULE, GROUP_FULL_EXAMPLE, GROUP_LENGTH_RULE, GROUP_NO_ACTION_MARKS_RULE, GROUP_NO_TIME_RULE, GROUP_PAYMENT_REPLY_RULE, GROUP_PERSONA_RULE, GROUP_PHOTO_EXAMPLE, GROUP_REALISTIC_RULE, GROUP_TENSION_RULE, GROUP_TONE_RULE, GROUP_QUESTION_RULE, GROUP_WHO_SPEAKS_RULE, MOMENTS_COMMENT_RELATION_LINE, MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_TONE_RULE } from "./preset-factory-compat";
+import { GROUP_MOMENTS_PHOTO_RULE, GROUP_PHOTO_FORMAT, MOMENTS_ACTION_PHOTO_RULE, MOMENTS_PHOTO_RULE, PRIVATE_PHOTO_FORMAT } from "./preset-factory-compat";
 import { CHAT_IMMERSION_LINE, CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_TIMING_RULE, CHAT_FULL_EXAMPLE, CHAT_STYLE_RULE, CHAT_HUMAN_FEEL_RULE, CHAT_OWN_PACE_RULE, CHAT_NO_EMPTY_WORDS_RULE, CHAT_NO_CATCHPHRASE_RULE, CHAT_NICKNAME_RULE, PROACTIVE_OPEN_RULE, PERIOD_CARE_RULE, NOTES_ROMANCE_RULE } from "./chat-alive";
 
 export const BUILTIN_PRESET_ID = "builtin_default_v1";
@@ -453,7 +454,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "【規則】只在關係和場景自然合適時使用；商品名要具體，像真實可以送出的物品；不要編造訂單號、價格或物流資訊。",
                     "",
                     "### 發照片",
-                    "【格式】[照片:使用參考圖:描述] 或 [照片:不使用參考圖:描述]（生成{{char}}照片時必須使用參考圖，場景可不使用參考圖。）",
+                    PRIVATE_PHOTO_FORMAT,
                     "【重要】描述會交給生圖模型生成真實圖片，請按生圖提示詞來寫：只寫可見畫面（主體、動作、環境、光線、構圖），要素具體；不寫心理、聲音、劇情，不用代詞指代。",
                     "【示例】[照片:使用參考圖:雨夜計程車後座，{{char}}側臉貼著車窗，霓虹燈光在車窗玻璃上暈開紅藍光斑，近景特寫，昏暗氛圍]",
                     "",
@@ -734,7 +735,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "#發朋友圈指令：",
                     "【要求】",
                     "- **禁止重複自己在<shortTermMemory>裡最近已經發過的朋友圈！**",
-                    "- **照片中只要出現{{char}}本人，必須輸出[照片:使用參考圖:照片描述]；只有畫面完全不出現{{char}}、僅為景物、食物或物件時，才輸出[照片:不使用參考圖:照片描述]。**",
+                    MOMENTS_PHOTO_RULE,
                     "",
                     "【格式】",
                     "[朋友圈]",
@@ -960,7 +961,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "[/朋友圈]",
                     "【要求】",
                     "- 不要重複最近已經發過的朋友圈；emoji 直接用真實字元，不要用方括號表情。",
-                    "- 照片中只要出現{{char}}本人，必須使用參考圖；只有畫面完全不出現{{char}}、僅為景物、食物或物件時，才不使用參考圖。",
+                    MOMENTS_ACTION_PHOTO_RULE,
                     "",
                     "### 評論朋友圈指令：",
                     "【格式】",
@@ -1102,7 +1103,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "【格式】[角色名]: [A拒絕了B的代付]",
                     "",
                     "### 發照片",
-                    "【格式】[角色名]: [照片:使用參考圖:描述] 或 [角色名]: [照片:不使用參考圖:描述]（生成角色本人照片時必須使用參考圖，場景可不使用參考圖。）",
+                    GROUP_PHOTO_FORMAT,
                     "【重要】描述會交給生圖模型生成真實圖片，請按生圖提示詞來寫：只寫可見畫面（主體、動作、環境、光線、構圖），要素具體；不寫心理、聲音、劇情，不用代詞指代。",
                     GROUP_PHOTO_EXAMPLE,
                     "",
@@ -1285,7 +1286,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "[/朋友圈]",
                     "【要求】",
                     "- 角色名必須是當前群聊成員；內容符合該角色性格和心情；emoji 直接用真實字元，不要用方括號表情。",
-                    "- 照片中只要出現發帖角色本人，必須使用參考圖；只有畫面完全不出現該角色、僅為景物、食物或物件時，才不使用參考圖。",
+                    GROUP_MOMENTS_PHOTO_RULE,
                     "",
                     "### 某角色評論朋友圈：",
                     "【格式】",

@@ -3,6 +3,7 @@
 import { forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChatSession, ChatMessage, CHAT_APP_SETTINGS_UPDATED_EVENT, CHAT_INITIAL_VISIBLE_MESSAGE_COUNT, CHAT_LOAD_MORE_MESSAGE_COUNT, CHAT_REQUEST_REPLY_EVENT, loadChatAppSettings, loadChatMessages, loadChatContacts, loadChatSessions, saveChatSessions, pushChatMessage, updateChatMessage, deleteChatMessage, deleteChatMessagesFrom, deleteChatMessagesByIds, listChatMessagesToDelete, retractChatMessage, editChatMessage, updateMessageMediaData, replaceResponseBatchWithParts, replaceGroupResponseRound, isReadingDiscussMessage, isSystemInstructionMessage, getSystemInstructionDisplayContent, createResponseBatchId, createResponseRoundId, getLatestStateValues, getLatestCharacterStateValues, compareChatMessages, isSessionStreamingEnabled, resolveChatBackgroundImage, resolveChatUserAvatar } from "@/lib/chat-storage";
 import { cleanStreamText, splitStreamPreviewSegments, stripLiteralTexts, stripXmlTagBlocks } from "@/lib/stream-preview";
+import { withHiddenBlocksFolded } from "@/lib/hidden-blocks";
 import type { StateValue } from "@/lib/chat-storage";
 import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
 import { parseAIResponse, type ParsedMessagePart } from "@/lib/rich-message-parser";
@@ -91,7 +92,7 @@ import { findPlayableMatch, getNeteaseLyrics, getNeteaseSongDetail } from "@/lib
 import { approveMemoryWriteRequest } from "@/lib/tool-executor";
 import type { MemoryWriteRequest, ToolResult } from "@/lib/tool-executor";
 import { formatBubbleTime, formatChatUiTime, formatDayStamp } from "@/lib/chat-time";
-import { muteBeautyPackChat, trackRoomClouds } from "@/lib/chat-room-art";
+import { muteBeautyPackChat, trackRoomWidth } from "@/lib/chat-room-art";
 import { trackRoomMotion } from "@/lib/chat-room-motion";
 import { parseActionTags } from "@/lib/action-parser";
 import { kvGet, kvSet, kvRemove } from "@/lib/kv-db";
@@ -1598,10 +1599,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (active !== false) return muteBeautyPackChat();
     }, [active]);
     usePhotoTone(wrapperRef, ownPhoto ? bgImageResolved : cssPhoto, ":scope > .chat-wallpaper", chatPortalTarget);
-    // 訊息捲過地平線時換字色（天空上深藍、雲海上白）。先行內掛、再搬到 body 時節點會重建，跟著重掛
-    useEffect(() => {
+    // 泡泡最寬到哪裡照聊天室寬度算。先行內掛、再搬到 body 時節點會重建，跟著重掛
+    useLayoutEffect(() => {
         if (!roomArt || active === false || !wrapperRef.current) return;
-        return trackRoomClouds(wrapperRef.current);
+        return trackRoomWidth(wrapperRef.current);
     }, [roomArt, active, chatPortalTarget]);
     // 新訊息進場、送出的動效
     useEffect(() => {
@@ -5892,7 +5893,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (seen.has(m.id)) return false;
             seen.add(m.id);
             return true;
-        });
+        }).map(withHiddenBlocksFolded); // 舊訊息正文裡漏收尾的 [內心]：只在顯示時收起來
     }, [displayMessages]);
 
     // 每批回覆的投影結果按批快取：批內訊息物件與顯示規則都沒變就沿用上次的物件，

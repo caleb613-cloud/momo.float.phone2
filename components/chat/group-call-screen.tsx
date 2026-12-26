@@ -5,6 +5,7 @@ import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestC
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
 import { generateGroupChatCompletion } from "@/lib/group-chat-engine";
 import { parseAIResponse } from "@/lib/rich-message-parser";
+import { CALL_NO_SPEECH_NOTICE } from "@/lib/hidden-blocks";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
 import { createSTTSession, type STTSession } from "@/lib/stt-service";
@@ -243,6 +244,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             });
             if (stateRef.current === "ENDED") return;
 
+            let spoke = false;
             for (const r of results) {
                 if (stateRef.current === "ENDED") return;
 
@@ -271,6 +273,8 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                     senderName: r.characterName,
                 });
                 messagesRef.current = [...messagesRef.current, aiMsg];
+                if (!displayText) continue; // 只有心裡的想法：不出空白字幕
+                spoke = true;
 
                 setSubtitles(prev => [...prev, {
                     id: aiMsg.id, role: "assistant",
@@ -300,7 +304,10 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 setSpeakingCharId(null);
             }
 
-            if (stateRef.current !== "ENDED") setCallState("IDLE");
+            if (stateRef.current !== "ENDED") {
+                if (!spoke) setSubtitles(prev => [...prev, { id: `none-${Date.now()}`, role: "assistant", text: CALL_NO_SPEECH_NOTICE }]);
+                setCallState("IDLE");
+            }
         } catch (error: any) {
             console.error("[GroupCall] Error:", error);
             if (stateRef.current !== "ENDED") {

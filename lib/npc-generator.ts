@@ -7,6 +7,7 @@
 // 標籤格式輸出。API 配置仍沿用角色的聊天繫結（只取 config，不取預設/正則）。
 
 import { simpleLLMCall } from "./api-helpers";
+import { noticeLlmCut } from "./llm-cut";
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "./settings-storage";
 import { createCharacter, loadCharacters, saveCharacters } from "./character-storage";
 import {
@@ -36,8 +37,10 @@ export type GeneratedSupportingCharacter = {
 
 export const NPC_GENERATE_MAX_COUNT = 5;
 
+const NPC_TAGS = "名字|人設|性格|簡介|關係|反向關係|配角";
+
 function extractTag(text: string, tag: string): string {
-    const match = text.match(new RegExp(`\\[${tag}\\]\\s*([\\s\\S]*?)\\s*\\[\\/${tag}\\]`));
+    const match = text.match(new RegExp(`\\[${tag}\\]\\s*([\\s\\S]*?)\\s*(?:\\[\\/|\\[(?:${NPC_TAGS})\\]|$)`));
     return match?.[1]?.trim() ?? "";
 }
 
@@ -233,8 +236,11 @@ async function runGeneration(
     const text = result.content.trim();
 
     // 多塊解析：[配角]…[/配角] 重複出現；相容無外層包裹的單個配角輸出
-    const blocks = [...text.matchAll(/\[配角\]([\s\S]*?)\[\/配角\]/g)].map(m => m[1]);
+    // 漏寫收尾時到下一位為止：不會少一位，也不會把兩位併成一位
+    const blocks = [...text.matchAll(/\[配角\]([\s\S]*?)(?=\[\/配角\]|\[配角\]|$)/g)].map(m => m[1]);
     const parsed = (blocks.length > 0 ? blocks : [text])
+        // 寫到長度上限停了：人設還沒寫完的那位不要，免得建出半張角色卡
+        .filter(block => !result.wasTruncated || /\[\/人設\]|\[(?:性格|簡介|關係)\]/.test(block))
         .map(parseOneBlock)
         .filter((item): item is GeneratedSupportingCharacter => item !== null);
 
@@ -242,6 +248,7 @@ async function runGeneration(
         if (result.wasTruncated) throw new Error("模型輸出被截斷（max_tokens 不足），請減少生成數量後重試。");
         throw new Error("模型輸出缺少必要欄位（名字/人設），請重試。");
     }
+    noticeLlmCut(result.finishReason, "npc");
     // 鎖名模式：無論模型怎麼寫，名字以指定值為準
     if (options.fixedName) {
         return [{ ...parsed[0], name: options.fixedName }];

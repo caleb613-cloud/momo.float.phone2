@@ -90,7 +90,7 @@ function removeActionRanges(text: string, ranges: Array<{ start: number; end: nu
     return result;
 }
 
-function collectActionBlocks(text: string, requireClosingTag: boolean): {
+function collectActionBlocks(text: string, requireClosingTag: boolean, ignoreHeader?: RegExp): {
     actions: ActionTag[];
     ranges: Array<{ start: number; end: number }>;
 } {
@@ -101,7 +101,7 @@ function collectActionBlocks(text: string, requireClosingTag: boolean): {
     let match: RegExpExecArray | null;
     while ((match = openTagPattern.exec(text)) !== null) {
         const parsed = parseActionHeader(match[1]);
-        if (!parsed) continue;
+        if (!parsed || ignoreHeader?.test(match[1].trim())) continue;
 
         const contentStart = openTagPattern.lastIndex;
         const closingTag = `[/${parsed.type}]`;
@@ -110,12 +110,24 @@ function collectActionBlocks(text: string, requireClosingTag: boolean): {
         if (closingStart < 0) {
             if (requireClosingTag) continue;
 
-            const content = text.slice(contentStart).trim();
+            // 沒寫收尾：到下一個動作為止；朋友圈、評論、回覆遇到空行也停（空行後面是下一則訊息，不能一起收走）。
+            // 訊息、私信本來就會用空行分好幾則，照舊收到底，免得私訊的後半段跑到別的地方
+            const rest = text.slice(contentStart);
+            const lead = /^\s*/.exec(rest)![0].length;
+            let end = text.length;
+            const gap = /\n[ \t]*\n/.exec(rest.slice(lead));
+            if (gap && !/訊息|私信/.test(parsed.type)) end = contentStart + lead + gap.index;
+            for (const next of rest.matchAll(/\[([^\]\n]+)\]/g)) {
+                if (contentStart + next.index >= end) break;
+                if (parseActionHeader(next[1])) { end = contentStart + next.index; break; }
+            }
+            const content = text.slice(contentStart, end).trim();
             if (!content) continue;
 
-            actions.push({ ...parsed, content, rawText: text.slice(match.index) });
-            ranges.push({ start: match.index, end: text.length });
-            break;
+            actions.push({ ...parsed, content, rawText: text.slice(match.index, end) });
+            ranges.push({ start: match.index, end });
+            openTagPattern.lastIndex = end;
+            continue;
         }
 
         const end = closingStart + closingTag.length;
@@ -142,8 +154,10 @@ function collectActionBlocks(text: string, requireClosingTag: boolean): {
  *   [訊息]內容[/訊息]                          — single-person
  *   ["角色名"私信]內容[/私信]                  — group (actor)
  *   [群訊息 "群名"]內容[/群訊息]                — cross-context
+ *
+ * ignoreHeader：這個場景自己會處理的標頭（例如朋友圈評論的 [回覆 暱稱]），不當成跨 App 動作收走。
  */
-export function parseActionTags(text: string): {
+export function parseActionTags(text: string, options?: { ignoreHeader?: RegExp }): {
     cleanText: string;
     actions: ActionTag[];
 } {
@@ -153,18 +167,19 @@ export function parseActionTags(text: string): {
     // 簡體動作標籤（[评论]/[回复]/[消息]/[群消息]）先正規化為繁體，否則
     // parseActionHeader 認不到、dispatch 永遠拿不到簡體動作（死碼）。
     const normalized = normalizeSimplifiedText(normalizeActionQuotes(text));
-    let { actions, ranges } = collectActionBlocks(normalized, true);
-
+    const closed = collectActionBlocks(normalized, true, options?.ignoreHeader);
+    const actions = closed.actions;
     if (actions.length > 0) {
-        cleanText = removeActionRanges(normalized, ranges).trim();
+        cleanText = removeActionRanges(normalized, closed.ranges).trim();
     }
 
-    // Fallback: open tag without closing tag (AI omitted [/TAG]) — take content to end of text
-    if (actions.length === 0) {
-        ({ actions, ranges } = collectActionBlocks(normalized, false));
-        if (actions.length > 0) {
-            cleanText = removeActionRanges(normalized, ranges).trim();
-        }
+    // Fallback: open tag without closing tag (AI omitted [/TAG])
+    // 有些寫了收尾、有些沒寫時也要收：不然沒寫的那個會以原文出現在聊天裡
+    const remaining = actions.length > 0 ? cleanText : normalized;
+    const open = collectActionBlocks(remaining, false, options?.ignoreHeader);
+    if (open.actions.length > 0) {
+        actions.push(...open.actions);
+        cleanText = removeActionRanges(remaining, open.ranges).trim();
     }
 
     // Strip action shells (AI hallucination cleanup)
