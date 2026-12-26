@@ -89,6 +89,7 @@ import type {
   GameTemplateDraft,
 } from "@/lib/game-types";
 import { loadCharacters } from "@/lib/character-storage";
+import { useReturnScroll } from "@/lib/use-return-scroll";
 import type { Character } from "@/lib/character-types";
 import type { LLMMessage } from "@/lib/llm-prompt-assembler";
 import { resolveUserIdentity } from "@/lib/settings-storage";
@@ -3036,6 +3037,8 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
   const browseShowing = mainView === "hall" && Boolean(hallBrowse) && !selectedTemplate && !creatorPageOpen;
   const view = selectedTemplate ? "detail" : creatorPageOpen ? "creator" : browseShowing ? "browse" : mainView;
 
+  const mainScroll = useReturnScroll<HTMLElement>(browseShowing || (mainView === "hall" && hallBrowse) ? "browse" : mainView, Boolean(selectedTemplate) || creatorPageOpen);
+
   return (
     <div className="game-hub-root" data-view={view}>
       <header className="game-hub-header">
@@ -3069,7 +3072,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         )}
       </header>
 
-      <main key={view} className={`game-hub-scroll ${creatorPageOpen || selectedTemplate ? "game-hub-scroll--page" : ""} ${selectedTemplate ? "game-hub-scroll--detail" : ""}`}>
+      <main key={view} ref={mainScroll} className={`game-hub-scroll ${creatorPageOpen || selectedTemplate ? "game-hub-scroll--page" : ""} ${selectedTemplate ? "game-hub-scroll--detail" : ""}`}>
         {selectedTemplate ? renderTemplateDetailPage(selectedTemplate) : null}
 
         {hallShowing ? (
@@ -3711,7 +3714,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
               </button>
             </div>
             <p className="game-delete-copy">
-              是否刪除“{deleteCollectionTarget.name}”收藏夾分類及裡面的遊戲？
+              是否刪除「{deleteCollectionTarget.name}」收藏夾分類及裡面的遊戲？
               {deleteCollectionTarget.games.length > 0 ? ` 確定後會一併從收藏櫃中刪除 ${deleteCollectionTarget.games.length} 個遊戲。` : ""}
             </p>
             <div className="game-modal-actions">
