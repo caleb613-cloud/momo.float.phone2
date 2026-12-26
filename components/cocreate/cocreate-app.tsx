@@ -349,7 +349,7 @@ function copyTextToClipboard(text: string, onNotice?: (message: string) => void)
   if (!text) return;
   navigator.clipboard?.writeText(text)
     .then(() => onNotice?.("已複製。"))
-    .catch(() => onNotice?.("複製失敗，請長按文本手動複製。"));
+    .catch(() => onNotice?.("複製失敗，請長按文字手動複製。"));
 }
 
 function waitForLiveStep(): Promise<void> {
@@ -2665,7 +2665,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               disabled={isGenerating || isArchiving || !hasCurrentWorkToolHistory}
               onClick={() => setToolHistoryClearConfirmOpen(true)}
             >
-              <strong>清理原生tool呼叫歷史——防報錯</strong>
+              <strong>清掉舊的工具使用記錄（出錯時再按）</strong>
               <small>只清理目前作品的工具呼叫、工具結果和原生回放後設資料；普通共創內容不會刪除。</small>
             </button>
             <div className="cocreate-backend-list">

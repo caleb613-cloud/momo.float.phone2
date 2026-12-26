@@ -1755,7 +1755,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       await navigator.clipboard.writeText(GAME_CREATOR_GUIDE_MD);
       showNotice("success", "製作說明已複製");
     } catch {
-      showNotice("error", "複製失敗，請手動選擇文本複製");
+      showNotice("error", "複製失敗，請手動選擇文字複製");
     }
   }
 

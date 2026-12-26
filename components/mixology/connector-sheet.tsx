@@ -169,7 +169,7 @@ export function MixConnectorSheet({ onClose, onToast }: { onClose: () => void; o
                     {!draft ? (
                         <>
                             <div className="mix-struct-note" style={{ marginTop: 4 }}>
-                                聯結器是你自己的外部介面（地址、金鑰、請求體模板都只存在本機）。機括材料只宣告要用的名字，
+                                聯結器是你自己的外部介面（地址、金鑰、請求內容範本都只存在本機）。機括材料只宣告要用的名字，
                                 介面點選時由應用代為發請求，材料自己碰不到金鑰，資料也只會發往你填的地址。
                             </div>
                             {list.length ? (
@@ -245,15 +245,15 @@ export function MixConnectorSheet({ onClose, onToast }: { onClose: () => void; o
                                     </select>
                                 </label>
                                 <label className="mix-conn-field">
-                                    <span className="mix-form-label">響應交給機括的形式</span>
+                                    <span className="mix-form-label">回應交給機括的形式</span>
                                     <select className="mix-input" value={draft.response} onChange={(e) => setDraft({ ...draft, response: (e.target.value as MixConnectorResponse) })}>
                                         <option value="json">JSON（解析成物件）</option>
-                                        <option value="text">文本</option>
-                                        <option value="blob">二進位制（音訊/圖片，轉成 data: URL）</option>
+                                        <option value="text">文字</option>
+                                        <option value="blob">二進位制（聲音／圖片，轉成 data: URL）</option>
                                     </select>
                                 </label>
                             </div>
-                            <label className="mix-form-label">請求頭 · <b>金鑰寫在這</b></label>
+                            <label className="mix-form-label">請求標頭 · <b>金鑰寫在這</b></label>
                             <textarea
                                 className="mix-textarea"
                                 data-code="true"
@@ -266,20 +266,20 @@ export function MixConnectorSheet({ onClose, onToast }: { onClose: () => void; o
                             />
                             {draft.method === "POST" ? (
                                 <>
-                                    <label className="mix-form-label">請求體模板</label>
+                                    <label className="mix-form-label">請求內容範本</label>
                                     <textarea
                                         className="mix-textarea"
                                         data-code="true"
                                         style={{ minHeight: 150 }}
                                         value={draft.body}
                                         onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-                                        placeholder={'{{參數名}} 會換成機括 mix.call 傳來的參數，{{參數名|預設值}} 可給預設值。模板是 JSON 時，替進去的字串會自動轉義。\n例：{ "text": "{{text}}", "voice": "{{voice|default}}" }'}
+                                        placeholder={'{{參數名}} 會換成機括 mix.call 傳來的參數，{{參數名|預設值}} 可給預設值。範本是 JSON 時，替進去的字串會自動轉義。\n例：{ "text": "{{text}}", "voice": "{{voice|default}}" }'}
                                         spellCheck={false}
                                         autoCapitalize="none"
                                     />
                                 </>
                             ) : (
-                                <div className="mix-form-note">GET 沒有請求體；參數寫進地址，例：https://api.example.com/say?text{"={{text}}"}</div>
+                                <div className="mix-form-note">GET 沒有請求內容；參數寫進地址，例：https://api.example.com/say?text{"={{text}}"}</div>
                             )}
                             <label className="mix-form-label">試呼叫 · <b>參數 JSON</b></label>
                             <textarea
@@ -298,7 +298,7 @@ export function MixConnectorSheet({ onClose, onToast }: { onClose: () => void; o
                             {testResult ? <div className="mix-form-note" style={{ wordBreak: "break-all" }}>{testResult}</div> : null}
                             {error ? <div className="mix-form-error">{error}</div> : null}
                             <div className="mix-struct-note" style={{ marginTop: 10 }}>
-                                介面需要允許瀏覽器跨域訪問（CORS），否則請求發不出去。金鑰只存本機，不隨材料匯出，也不會上大廳。
+                                介面需要允許瀏覽器跨網域存取（CORS），否則請求發不出去。金鑰只存本機，不隨材料匯出，也不會上大廳。
                             </div>
                         </>
                     )}
