@@ -2,7 +2,7 @@
 
 // 資源集市：社群資源市場（GitHub 倉庫當後端，瀏覽走 CDN）。
 import "./market.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { hydrateKvDb, kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadChatContacts } from "@/lib/chat-storage";
@@ -59,7 +59,8 @@ import { deleteShareEntry } from "@/lib/resource-hub-review";
 import { MediaPreviewOverlay } from "@/components/chat/media-preview-overlay";
 import { fetchFlowerCounts, hasSentFlowerToday, sendFlower, type FlowerCounts } from "@/lib/resource-hub-flowers";
 import { STICKER_NAMES, StickerPixelIcon } from "@/components/resource-hub/pixel-stickers";
-import { RICH_COLORS, RichText } from "@/components/resource-hub/rich-text";
+import { plainRichText, RICH_COLORS, RichText } from "@/components/resource-hub/rich-text";
+import { useReturnScroll } from "@/lib/use-return-scroll";
 import { RichEditor, type RichEditorHandle } from "@/components/resource-hub/rich-editor";
 
 const destinationIcons: Record<ImportDestination, LucideIcon> = {
@@ -330,6 +331,16 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
         editTitleRef.current?.setMarkup(editEntry.name);
         editDescRef.current?.setMarkup(editEntry.description);
     }, [editEntry]);
+
+    // 上傳視窗關掉再打開，把寫到一半的名稱和說明放回去（檔案本來就留著）
+    const uploadDraftRef = useRef({ name: "", desc: "" });
+    uploadDraftRef.current = showUpload ? uploadDraftRef.current : { name: uploadName, desc: uploadDesc };
+    useLayoutEffect(() => {
+        if (!showUpload) return;
+        const { name, desc } = uploadDraftRef.current;
+        if (name) uploadNameRef.current?.setMarkup(name);
+        if (desc) uploadDescRef.current?.setMarkup(desc);
+    }, [showUpload]);
 
     const reload = useCallback((activeSource: ResourceHubSource, options?: { purge?: boolean }) => {
         setLoadState("loading");
@@ -609,7 +620,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 entries: current.entries.filter(e => e.path !== entry.path),
                 folders: current.folders.map(f => f.name === entry.folder ? { ...f, count: Math.max(0, f.count - 1) } : f),
             } : current);
-            onNotice?.(`「${entry.name}」已下架`);
+            onNotice?.(`「${plainRichText(entry.name)}」已下架`);
         } catch (err) {
             onNotice?.(`刪除失敗：${err instanceof Error ? err.message : String(err)}`);
         } finally {
@@ -668,11 +679,11 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
             });
             setShowUpload(false);
             closeRichPickers();
-            uploadNameRef.current?.setMarkup(""); uploadDescRef.current?.setMarkup("");
+            setUploadName(""); setUploadDesc("");
             setUploadFiles([]); setUploadImages([]); setUploadFolderCustom("");
             onNotice?.(result.merged
-                ? `「${name}」已上架（CDN 快取重新整理後可見）`
-                : `「${name}」已提交，等待管理員審核上架`);
+                ? `「${plainRichText(name)}」已上架（CDN 快取重新整理後可見）`
+                : `「${plainRichText(name)}」已提交，等待管理員審核上架`);
             // 沒確認備份過攤主鑰匙的，釋出完強制提醒一次（直到確認為止）
             if (kvGet(KEY_BACKUP_DONE_KEY) !== "1") {
                 setKeyBackupTouched(false);
@@ -700,7 +711,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
     );
     const renderColorPanel = (field: RichField) => (
         <div className="rh-color-panel">
-            {Object.entries(RICH_COLORS).map(([name, hex]) => (
+            {Object.entries(RICH_COLORS).filter(([, hex], i, all) => all.findIndex(c => c[1] === hex) === i).map(([name, hex]) => (
                 <button key={name} type="button" className="rh-color-chip" style={{ background: hex }} title={name} onPointerDown={keepSelection}
                     onClick={() => { wrapTag(name, field); setColorPickerFor(null); }} />
             ))}
@@ -729,6 +740,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
         </>
     );
 
+    const bodyScroll = useReturnScroll<HTMLDivElement>(activeFolder ?? viewMode, Boolean(activeEntry));
     const title = activeEntry ? activeEntry.name : activeFolder ? activeFolder : "資源集市";
     const handleBack = activeEntry
         ? () => setActiveEntry(null)
@@ -811,13 +823,13 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 )}
 
                 {/* 內容區 */}
-                <div key={activeEntry?.path ?? activeFolder ?? viewMode} className={`rh-body${activeEntry ? " rh-body-detail" : ""}`}>
+                <div key={activeEntry?.path ?? activeFolder ?? viewMode} ref={bodyScroll} className={`rh-body${activeEntry ? " rh-body-detail" : ""}`}>
                     {loadState === "loading" && <div className="rh-center-hint">正在讀取目錄，請稍候...</div>}
 
                     {loadState === "error" && (
                         <div className="rh-center-hint">
 
-                            資源倉庫暫時無法訪問（{loadError}）。
+                            資源倉庫暫時連不上（{/failed to fetch|load failed|networkerror/i.test(loadError) ? "網路連線失敗" : loadError}）。
                             <br />可能是網路問題或倉庫尚未就緒，可從右上角選單重新整理。
                         </div>
                     )}
@@ -997,7 +1009,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                                 <div className="rh-build-card-title">{item.title}</div>
                                                 <div className="rh-build-card-meta">
                                                     <span className="rh-build-card-name">{item.contributor}</span>
-                                                    <span className="rh-build-card-date">{item.mergedAt ? new Date(item.mergedAt).toLocaleDateString("zh-CN") : ""} 採納</span>
+                                                    <span className="rh-build-card-date">{item.mergedAt ? new Date(item.mergedAt).toLocaleDateString("zh-TW") : ""} 採納</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -1209,7 +1221,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 <div className="rh-dialog-overlay" onClick={importingTo ? undefined : () => setPickCharacterFor(null)}>
                     <div className="rh-dialog" onClick={e => e.stopPropagation()}>
                         <div className="rh-titlebar">
-                            <span className="rh-titlebar-text">應用到哪個角色的聊天室？</span>
+                            <span className="rh-titlebar-text">套用到哪個角色的聊天室？</span>
                             <span className="rh-titlebar-controls">
                                 <button className="rh-tb-btn" aria-label="關閉" disabled={!!importingTo} onClick={() => setPickCharacterFor(null)}><X size={17} aria-hidden="true" /></button>
                             </span>
@@ -1238,7 +1250,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                         <div className="rh-titlebar"><span className="rh-titlebar-text">下架資源</span></div>
                         <div className="rh-dialog-body">
                             <Trash2 className="rh-dialog-icon" aria-hidden="true" size={28} strokeWidth={1.25} />
-                            確認刪除「{confirmDeleteEntry.name}」？將從資源倉庫移除其全部檔案，此操作對所有使用者生效。
+                            確認刪除「{plainRichText(confirmDeleteEntry.name)}」？將從資源倉庫移除其全部檔案，此操作對所有使用者生效。
                         </div>
                         <div className="rh-dialog-footer">
                             <button className="rh-btn" disabled={deleting} onClick={() => setConfirmDeleteEntry(null)}>取消</button>
@@ -1338,7 +1350,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                     {(index?.entries ?? [])
                                         .filter(entry => entry.folder === claimFolder && !myRecordFor(entry.path))
                                         .map(entry => (
-                                            <option key={entry.path} value={entry.path}>{entry.name}</option>
+                                            <option key={entry.path} value={entry.path}>{plainRichText(entry.name)}</option>
                                         ))}
                                 </select>
                             </div>
@@ -1525,7 +1537,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                 <select className="rh-input" value={uploadFolder} onChange={e => setUploadFolder(e.target.value)}>
                                     <option value="">請選擇分類...</option>
                                     {(index?.folders ?? []).map(f => <option key={f.name} value={f.name}>{f.name}</option>)}
-                                    <option value={CUSTOM_FOLDER}>＋ 自定義新分類</option>
+                                    <option value={CUSTOM_FOLDER}>＋ 自訂新分類</option>
                                 </select>
                             </label>
                             {uploadFolder === CUSTOM_FOLDER && (
@@ -1539,7 +1551,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                     <RichEditor
                                         ref={uploadNameRef}
                                         className="rh-input rh-editor rh-editor-line"
-                                        placeholder="例如：唐簪雪"
+                                        placeholder="例如：雨夜電台世界書"
                                         ariaLabel="資源名稱"
                                         singleLine
                                         onChange={setUploadName}
@@ -1684,12 +1696,12 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
             {confirmTheme && (
                 <div className="rh-dialog-overlay" onClick={importingTo ? undefined : () => setConfirmTheme(null)}>
                     <div className="rh-dialog" onClick={e => e.stopPropagation()}>
-                        <div className="rh-titlebar"><span className="rh-titlebar-text">應用主題包</span></div>
+                        <div className="rh-titlebar"><span className="rh-titlebar-text">套用主題包</span></div>
                         <div className="rh-dialog-body">
                             <Palette className="rh-dialog-icon" aria-hidden="true" size={28} strokeWidth={1.25} />
                             <span>
                                 主題包會<b>整體覆蓋你目前的外觀</b>——主題色、桌布、圖示樣式、桌面元件和圖示位置都會換成這一套。
-                                想留住現在的樣子，可以先去外觀頁匯出一份自己的主題包。已安裝的自定義 App 圖示會自動排回桌面空位，不會丟。
+                                想留住現在的樣子，可以先去外觀頁匯出一份自己的主題包。已安裝的自訂 App 圖示會自動排回桌面空位，不會丟。
                             </span>
                         </div>
                         <div className="rh-dialog-footer">
@@ -1698,7 +1710,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                 const target = confirmTheme;
                                 setConfirmTheme(null);
                                 void runImport(target, "theme");
-                            }}>確認應用</button>
+                            }}>確認套用</button>
                         </div>
                     </div>
                 </div>
@@ -1753,7 +1765,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
             {showNotice && (
                 <div className="rh-dialog-overlay">
                     <div className="rh-dialog" onClick={e => e.stopPropagation()}>
-                        <div className="rh-titlebar"><span className="rh-titlebar-text">資源市場 APP 須知</span></div>
+                        <div className="rh-titlebar"><span className="rh-titlebar-text">資源集市須知</span></div>
                         <div className="rh-dialog-body rh-notice-body">
                             <p>
                                 <span className="rh-notice-no">1.</span>
@@ -1762,7 +1774,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                             </p>
                             <p>
                                 <span className="rh-notice-no">2.</span>
-                                為了保護創作者權益，從資源市場匯入的他人作品，僅限於本地執行，
+                                為了保護創作者權益，從資源集市匯入的他人作品，僅限於本地執行，
                                 <b>不能將他人的作品發布市場</b>。
                             </p>
                         </div>
@@ -2424,12 +2436,13 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     top: calc(var(--page-header-safe-top, 48px) + 108px);
                     transform: translateX(-50%);
                     z-index: 70;
-                    background: var(--rh-selected);
+                    /* 底要實色，不然會跟下面的標題疊在一起 */
+                    background: linear-gradient(var(--rh-selected), var(--rh-selected)), var(--c-panel);
                     color: var(--c-text-title);
                     font-size: calc(12px * var(--app-text-scale, 1));
                     padding: 6px 16px;
-                    border: 1px solid var(--c-text-title);
-                    box-shadow: 2px 2px 0 var(--ui-depth);
+                    border: 1px solid var(--rh-line);
+                    border-radius: 24px;
                     white-space: nowrap;
                     pointer-events: none;
                 }
