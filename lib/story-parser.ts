@@ -1,10 +1,12 @@
+import { unwrapModelFence } from "./model-wrap";
 import type { RegexConfig } from "./settings-types";
 import { applyAllOutputRegex, applyAllReasoningRegex } from "./llm-prompt-assembler";
 import type { MacroEngine } from "./macro-engine";
 import { isBlankStoryTail, STORY_TAIL_TAGS, stripStorySummary } from "./story-tail";
 
 // 9：摘要不進正文；空的狀態列／小劇場不顯示
-export const STORY_PARSER_VERSION = 9;
+// 10：外層多包的 ```、寫到一半沒收尾的摘要／狀態列／小劇場
+export const STORY_PARSER_VERSION = 10;
 
 export type ParsedStoryResponse = {
   rawText: string;
@@ -64,6 +66,17 @@ function applyFoldTags(text: string, foldTags?: string): string {
   return result;
 }
 
+/** 寫到一半就停：摘要、狀態列、小劇場沒收尾會整段印在正文裡，補上收尾。思考內容不動。 */
+function closeStoryMarkup(text: string, summaryTag: string): string {
+  const think = text.toLowerCase().lastIndexOf("</think");
+  const head = think < 0 ? "" : text.slice(0, think);
+  const tags = Array.from(new Set([...STORY_TAIL_TAGS, "summary", summaryTag]));
+  const names = tags.map(escapeTagName).join("|");
+  const body = text.slice(head.length).replace(/<\/?[a-z_]*$/i, "")
+    .replace(new RegExp(`<(${names})>((?:(?!</?(?:${names}|content)>)[\\s\\S])*)(?=<(?:${names}|content)>|</content>|$)`, "gi"), "<$1>$2</$1>\n");
+  return head + body;
+}
+
 export function parseStoryResponse(
   rawText: string,
   regexes: RegexConfig[],
@@ -75,7 +88,8 @@ export function parseStoryResponse(
   // 注意跳過摘要標籤本身——summary 也可以配進摺疊標籤（預設已包含），
   // 若在此被剝掉，摘要就提取不到了（recent_story/記憶會斷）。
   const effectiveSummaryTag = (options?.summaryTag?.trim() || "summary").toLowerCase();
-  let textForSummary = trimmed;
+  const closed = closeStoryMarkup(unwrapModelFence(trimmed), effectiveSummaryTag);
+  let textForSummary = closed;
   if (options?.foldTags) {
     for (const tag of options.foldTags.split(",").map(t => t.trim()).filter(Boolean)) {
       if (tag.toLowerCase() === effectiveSummaryTag) continue;
@@ -87,7 +101,7 @@ export function parseStoryResponse(
 
   // Temporarily replace fold-tag blocks with placeholders before output regex,
   // so that <content>/<summary> mentioned inside thinking aren't matched by regex rules
-  let textForRegex = trimmed;
+  let textForRegex = closed;
   const foldPlaceholders: { placeholder: string; original: string }[] = [];
   if (options?.foldTags) {
     for (const tag of options.foldTags.split(",").map(t => t.trim()).filter(Boolean)) {
@@ -128,6 +142,8 @@ export function parseStoryResponse(
   const folded = applyFoldTags(stripStorySummary(reasoningProcessed, options?.summaryTag), options?.foldTags);
   const renderedText = folded
     .replace(/\r\n/g, "\n")
+    // 「【場景】：燈塔，入夜」照場景行顯示，不露出【場景】這個標籤
+    .replace(/^[ \t]*【場景】[ \t]*[:：][ \t]*([^【】\n]{1,80}?)[ \t]*$/gm, "【$1】")
     .replace(/\n{4,}/g, "\n\n\n")
     .trim();
 
