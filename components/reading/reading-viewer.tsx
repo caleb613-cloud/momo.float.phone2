@@ -315,6 +315,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     const lastTxtPaginationSignatureRef = useRef("");
     // 滾動閱讀模式：連續滾動（多章視窗無縫銜接）
     const scrollFractionRef = useRef(0);
+    // 豎排：上次定位時的內容寬度、離最右邊多遠、這一章有沒有自己滑過
+    const verticalSpotRef = useRef({ width: 0, right: 0, touched: false });
     const initialScrollFractionRef = useRef<number | null>(null); // 開啟書時儲存的章節內比例
     const pendingScrollFractionRef = useRef<number | null>(null); // 滑塊跨章待定位比例
     const scrollContentRef = useRef<HTMLDivElement>(null);        // 滾動內容容器（含多章塊）
@@ -401,6 +403,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             const spot = Math.max(0, Math.min(1, fraction));
             body.scrollLeft = range * (1 - spot);
             scrollFractionRef.current = range > 0 ? spot : 0;
+            verticalSpotRef.current.width = body.scrollWidth;
+            verticalSpotRef.current.right = range * spot;
             setScrollFraction(scrollFractionRef.current);
             return;
         }
@@ -2123,17 +2127,40 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             if (rafId) return;
             rafId = window.requestAnimationFrame(() => {
                 rafId = 0;
+                const spot = verticalSpotRef.current;
+                // 內容剛變寬，位置還沒補正，這次的數字不能記
+                if (body.scrollWidth !== spot.width) return;
                 const range = body.scrollWidth - body.clientWidth;
+                spot.right = range - body.scrollLeft;
                 scrollFractionRef.current = range > 0 ? Math.min(1, Math.max(0, 1 - body.scrollLeft / range)) : 0;
                 setScrollFraction(scrollFractionRef.current);
             });
         };
+        const onTouch = () => { verticalSpotRef.current.touched = true; };
+        // 字體或批註晚一步載入，內容會變寬，起點（最右邊）跟著移走，要補回來
+        const observer = new ResizeObserver(() => {
+            const spot = verticalSpotRef.current;
+            if (body.scrollWidth === spot.width) return;
+            if (!spot.touched) {
+                scrollToChapterFraction(scrollFractionRef.current, chapterIndexRef.current);
+                return;
+            }
+            spot.width = body.scrollWidth;
+            body.scrollLeft = body.scrollWidth - body.clientWidth - spot.right;
+        });
+        observer.observe(body);
+        if (scrollContentRef.current) observer.observe(scrollContentRef.current);
         body.addEventListener("scroll", onScroll, { passive: true });
+        body.addEventListener("pointerdown", onTouch, { passive: true });
+        body.addEventListener("wheel", onTouch, { passive: true });
         return () => {
+            observer.disconnect();
             body.removeEventListener("scroll", onScroll);
+            body.removeEventListener("pointerdown", onTouch);
+            body.removeEventListener("wheel", onTouch);
             if (rafId) window.cancelAnimationFrame(rafId);
         };
-    }, [isVertical]);
+    }, [isVertical, chaptersLoaded, scrollToChapterFraction]);
 
     // 豎排：打開時回到上次讀到的地方；切章/切換排版時回到閱讀起點（最右側）
     useLayoutEffect(() => {
@@ -2141,6 +2168,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         const fraction = pendingScrollFractionRef.current ?? initialScrollFractionRef.current ?? 0;
         pendingScrollFractionRef.current = null;
         initialScrollFractionRef.current = null;
+        verticalSpotRef.current.touched = false;
         scrollToChapterFraction(fraction, chapterIndex);
     }, [isVertical, chapterIndex, chaptersLoaded, windowChapters, scrollToChapterFraction]);
 
