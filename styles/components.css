@@ -6498,6 +6498,8 @@
   color: var(--c-icon-violet);
   margin-left: 4px;
 }
+/* 深色：灰藍壓在深底上看不清楚，跟旁邊的時間同一種次要文字色 */
+:root[data-float-theme="dark"] .mem-tl-bubble-group { color: var(--c-text); }
 
 .mem-tl-bubble-body {
   padding: 8px 12px;
