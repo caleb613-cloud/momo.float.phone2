@@ -5,13 +5,15 @@ import { formatUserIdentityLines } from "./app-character-context";
 import { isAiSelfCharacter, buildRealWorldPromptParts } from "./real-world/prompt";
 import { crossWorldMoneyLine } from "./real-world/money";
 import { buildRelationshipLine } from "./real-world/relationship";
+import { resolvePromptTimeAware } from "./prompt-time";
 import { resolveUserIdentity } from "./settings-storage";
 
 const PROFILE_MAX = 200;
 
 export function buildCompanionContext(characterId: string, userName: string, now: Date = new Date()): string {
   const character = loadCharacters().find(c => c.id === characterId);
-  const lines = [buildCharacterTimeContext(character?.timeZone, now).timeContext];
+  // 關掉「時間感知」就不送時間，跟聊天一致
+  const lines = resolvePromptTimeAware() ? [buildCharacterTimeContext(character?.timeZone, now).timeContext] : [];
   // 名字前面已經寫過，這裡只補名字以外的
   const profile = formatUserIdentityLines(resolveUserIdentity(characterId, "chat"), userName).slice(1)
     .filter(line => line !== "性別：保密").join("；");
