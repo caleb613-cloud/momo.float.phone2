@@ -1195,9 +1195,12 @@ export function MascotFloat() {
           --msc-line: color-mix(in srgb, var(--msc-text) 24%, transparent);
           --msc-fill: color-mix(in srgb, var(--msc-text) 9%, transparent);
           --msc-fill-strong: color-mix(in srgb, var(--msc-text) 17%, transparent);
-          --msc-own: color-mix(in srgb, var(--msc-text) 14%, transparent);
+          --msc-own: color-mix(in srgb, var(--msc-text) 11%, transparent);
           --msc-accent: var(--msc-text);
-          --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(46 56 84 / 70%);
+          --msc-alert: #ffe9e6;
+          --msc-good: #b9e6c4;
+          --msc-dusk: brightness(.54);
+          --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(38 46 68 / 26%);
           position: absolute;
           width: min(280px, 75vw);
           z-index: 9999;
@@ -1206,17 +1209,28 @@ export function MascotFloat() {
           border-radius: var(--mascot-panel-radius, 16px);
           padding: 16px;
           box-shadow: var(--mascot-panel-shadow, 0 10px 30px rgb(10 16 30 / 26%), inset 0 0 0 .6px rgb(255 255 255 / 8%));
-          -webkit-backdrop-filter: blur(22px) saturate(1.1);
-          backdrop-filter: blur(22px) saturate(1.1);
+          /* 把後面的天空壓暗一點，玻璃就不用很厚，看得到雲，字也站得住 */
+          -webkit-backdrop-filter: blur(18px) saturate(1.15) var(--msc-dusk);
+          backdrop-filter: blur(18px) saturate(1.15) var(--msc-dusk);
           animation: mascot-panel-in 0.25s ease;
           transform-origin: right bottom;
           will-change: transform, opacity;
           display: flex;
           flex-direction: column;
         }
-        :where([data-float-theme="dark"][data-float-dark="app"]) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(30 40 52 / 60%); }
-        /* 在別的 App 裡，後面可能是很亮的頁面：同一個色，厚一點 */
-        :where(.phone-shell:not([data-app=""])) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(52 64 92 / 88%); }
+        :where([data-float-theme="dark"][data-float-dark="app"]) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(30 40 52 / 34%); }
+        /* 在別的 App 裡：淺色換成霧白玻璃、深字，不在亮的頁面上放一塊深藍 */
+        :where(html:not([data-float-theme="dark"]) .phone-shell:not([data-app=""])) .mascot-panel {
+          --msc-text: var(--c-text-title);
+          --msc-line: color-mix(in srgb, var(--msc-text) 15%, transparent);
+          --msc-fill: color-mix(in srgb, var(--msc-text) 5%, transparent);
+          --msc-fill-strong: color-mix(in srgb, var(--c-icon-active) 13%, transparent);
+          --msc-own: color-mix(in srgb, var(--c-icon-active) 13%, transparent);
+          --msc-alert: #8e2f2a;
+          --msc-good: #2f6b45;
+          --msc-dusk: brightness(1.04);
+          --msc-glass: color-mix(in srgb, var(--c-panel) 78%, transparent);
+        }
         :where([data-float-theme="dark"][data-float-dark="app"] .phone-shell:not([data-app=""])) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(36 47 60 / 88%); }
         /* 高度不夠時縮訊息那一塊，輸入框一直看得到 */
         .mascot-panel > * { flex: none; }
@@ -1806,10 +1820,10 @@ export function MascotFloat() {
           display: inline-block;
         }
         .mascot-tool-step[data-success="1"] .mascot-tool-step-icon {
-          color: #b9e6c4;
+          color: var(--msc-good);
         }
         .mascot-tool-step[data-error="1"] .mascot-tool-step-icon {
-          color: #ffbdb4;
+          color: var(--msc-alert);
         }
         .mascot-tool-step-name {
           font-weight: 500;
@@ -1931,7 +1945,7 @@ export function MascotFloat() {
           border-radius: 10px;
           border: 1px solid rgba(255, 105, 105, 0.28);
           background: rgba(255, 105, 105, 0.1);
-          color: #ffd9d4;
+          color: var(--msc-alert);
           font-size: calc(12px*var(--app-text-scale,1));
           font-family: inherit;
           cursor: pointer;
@@ -1942,7 +1956,7 @@ export function MascotFloat() {
           transform: scale(0.98);
         }
         .mascot-clear-tools-btn:disabled {
-          opacity: 0.45;
+          opacity: 0.8;
           cursor: not-allowed;
         }
 
