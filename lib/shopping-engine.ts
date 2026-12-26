@@ -4,6 +4,7 @@ import type { CheckPhoneShoppingProduct, CheckPhoneShoppingTone } from "./checkp
 import type { ApiConfig } from "./settings-types";
 import type { ShoppingCatalog, ShoppingCategory, ShoppingRefreshResult, ShoppingSearchResponse } from "./shopping-types";
 import type { LLMMessage } from "./llm-prompt-assembler";
+import { withShoppingCurrency } from "./shopping-currency";
 
 export const SHOPPING_RECOMMENDATION_CATEGORIES: Array<Pick<ShoppingCategory, "id" | "title" | "subtitle">> = [
   { id: "digital", title: "數碼好物", subtitle: "小裝置、桌面裝備、智慧配件" },
@@ -347,9 +348,9 @@ function applySearchPromptTemplate(prompt: string, query: string): string {
     .replaceAll("{{query}}", query)
     .replaceAll("{{搜尋詞}}", query)
     .replaceAll("{{keyword}}", query);
-  return filled.includes(query)
+  return withShoppingCurrency(filled.includes(query)
     ? filled
-    : `${filled}\n\n當前搜尋詞：${query}`;
+    : `${filled}\n\n當前搜尋詞：${query}`, template);
 }
 
 export async function generateShoppingCatalog(refreshPrompt: string): Promise<ShoppingRefreshResult> {
@@ -362,7 +363,7 @@ export async function generateShoppingCatalog(refreshPrompt: string): Promise<Sh
     const rawOutput = await sendLLMRequest(
       apiConfig,
       null,
-      [{ role: "user", content: refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT }],
+      [{ role: "user", content: withShoppingCurrency(refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT) }],
       [],
       { characterName: "購物App" },
       { skipOutputRegex: true, appId: "shopping" },
@@ -442,7 +443,7 @@ export async function previewShoppingPromptPayload(
   if (!apiConfig) throw new Error("未找到可用的 API 配置");
   const prompt = mode === "search"
     ? applySearchPromptTemplate(params?.searchPrompt || DEFAULT_SHOPPING_SEARCH_PROMPT, params?.query?.trim() || "禮物")
-    : (params?.refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT);
+    : withShoppingCurrency(params?.refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT);
   const messages = [{ role: "user" as const, content: prompt, _debugMeta: { marker: mode === "search" ? "shopping_search" : "shopping_catalog" } }];
   return {
     messages: previewMessagesForApi(apiConfig, null, messages),
