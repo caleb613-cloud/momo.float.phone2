@@ -19,6 +19,11 @@
 :where([data-wallpaper-text][data-wallpaper-halo], [data-wallpaper-text] [data-wallpaper-halo]) { text-shadow: var(--wallpaper-halo); }
 /* 日曆的今天有自己的底色，不用字影 */
 :where([data-wallpaper-text] .wg-cal-today) { text-shadow: none; }
+/* 深色模式的強調色是淺的，壓在亮照片上看不見：圓圈換成跟字一樣的深色，數字用淺的 */
+:where([data-float-theme="dark"][data-float-dark="app"] [data-wallpaper-text="dark"] .wg-cal-today) {
+  --c-icon-active: var(--wallpaper-today, #1e2638);
+  --c-on-active: var(--wallpaper-on-today, #f7f9fc);
+}
 
 /* 亮照片上的底部列、資料夾、元件：原本的灰紫玻璃換成天氣卡那種淡霧白。
    使用者設過材質、顏色、圖片或自訂 CSS 的那一種不會有這個標記 */

@@ -21,7 +21,9 @@ const CARDS = ".wg-clock, .wg-calendar, .wg-weather, .wg-kaomoji, .wg-lovenote, 
 const MARKS = ["data-wallpaper-ink", "data-wallpaper-halo", "data-wallpaper-glyph", "data-wallpaper-glyph-halo", "data-wallpaper-text", "data-wallpaper-mist", "data-wallpaper-shade"];
 const VARS = ["--wallpaper-halo", "--wallpaper-glyph-halo", "--wallpaper-shade"];
 /** 使用者自己定過的輔文字、點綴色：換成深字時照樣用他的 */
-const KEEP = [["--c-home-sub", "--wallpaper-sub"], ["--glyph-sky", "--wallpaper-sky"], ["--glyph-apricot", "--wallpaper-apricot"]];
+const KEEP = [["--c-home-sub", "--wallpaper-sub"], ["--glyph-sky", "--wallpaper-sky"], ["--glyph-apricot", "--wallpaper-apricot"],
+  // 日曆「今天」的底和字是一對，定過底色就兩個都照他的
+  ["--c-icon-active", "--wallpaper-today"], ["--c-on-active", "--wallpaper-on-today", "--c-icon-active"]];
 
 /** 底部列、資料夾、元件原本的玻璃色（tokens.css、night-desk.css）。不是這幾個就是有人改過，照他的 */
 const GLASS: Record<string, string[]> = {
@@ -78,7 +80,7 @@ function paint(shell: HTMLElement, screen: Pixels, theme: ThemeProfile, vars: Re
   const bare = shell.dataset.widgetEffect === "transparent";
   const plains = { dock: plain("dock"), folder: plain("folder"), widget: !bare && plain("widget") };
   const partOf = (element: Element) => element.matches(".dock") ? "dock" as const : element.matches(".folder-panel, .folder-glyph-box") ? "folder" as const : element.matches(CARDS) ? "widget" as const : null;
-  const kept = KEEP.map(([name, copy]) => [copy, written(name) ? shellStyle.getPropertyValue(name).trim() || null : null] as const);
+  const kept = KEEP.map(([name, copy, pair]) => [copy, written(name) || (pair && written(pair)) ? shellStyle.getPropertyValue(name).trim() || null : null] as const);
 
   // offsetLeft 不受縮放、抖動、翻頁的位移影響
   const spots = new Map<HTMLElement, { x: number; y: number }>();
