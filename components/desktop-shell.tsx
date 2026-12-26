@@ -5,6 +5,7 @@ import { Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutE
 
 import { updateStatusBarTone } from "@/lib/bg-tone";
 import { useWallpaperInk } from "@/components/use-wallpaper-ink";
+import { NoticeMount } from "@/components/notice-mount";
 import { startDiaryEntryTimerService, stopDiaryEntryTimerService } from "@/lib/diary-entry-timer-service";
 import { startFollowUpService, stopFollowUpService } from "@/lib/follow-up-service";
 import { startMomentsService, stopMomentsService } from "@/lib/moments-engine";
@@ -2512,6 +2513,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
 
   // Mini chat window state
   const [showMiniChat, setShowMiniChat] = useState(false);
+  // 聊天室或 AI 助手開著（手機版會蓋住整個框）
+  const [chatRoomOpen, setChatRoomOpen] = useState(false);
   const [miniSharePayload, setMiniSharePayload] = useState<ChatSharePayload | null>(null);
   const miniSessionRef = useRef<ChatSession | null>(null);
   const handleMiniChatClose = useCallback(() => {
@@ -4084,6 +4087,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
           }}
           initialSessionId={chatInitSessionId}
           onSessionChange={setActiveChatSession}
+          onRoomOpenChange={setChatRoomOpen}
         />
       );
     }
@@ -4472,7 +4476,16 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
               ) : null}
 
               {/* Incoming call bar — global overlay */}
-              {incomingCall && (
+              <NoticeMount
+                roomOpen={chatRoomOpen || showMiniChat}
+                shell={{
+                  "data-ui-motion": cssOverrides["--ui-motion"],
+                  "data-type-mode": cssOverrides["--float-type-mode"] || "mixed",
+                  "data-font-weight": cssOverrides["--float-weight"],
+                  "data-custom-font": ["upload", "specified"].includes(fontDecision(Boolean(fontDataUrl), draftTheme, cssOverrides)) ? "" : undefined,
+                }}
+              >
+              {incomingCall ? (
                 <div className="incoming-call-bar">
                   <div className="incoming-call-bar-info">
                     {incomingCall.charAvatar ? (
@@ -4492,6 +4505,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   <div className="incoming-call-bar-actions">
                     <button
                       className="incoming-call-bar-btn incoming-call-bar-decline"
+                      aria-label="拒接"
                       onClick={() => {
                         const call = incomingCall;
                         const callLabel = call.type === "voice" ? "語音通話" : "視訊通話";
@@ -4531,11 +4545,12 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                     </button>
                     <button
                       className="incoming-call-bar-btn incoming-call-bar-accept"
+                      aria-label="接聽"
                       onClick={() => {
                         const call = incomingCall;
                         setIncomingCall(null);
-                        setActiveApp("chat" as IconId);
-                        setChatInitSessionId(call.sessionId);
+                        // 人在別的聊天室時也要換過去，跟點新訊息橫幅同一條路
+                        openChatSessionFromNotice(call.sessionId);
                         // Wait for chat-room to mount, then trigger the call screen
                         // __fromBar prevents desktop-shell handler from re-showing the bar
                         setTimeout(() => {
@@ -4551,9 +4566,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                     </button>
                   </div>
                 </div>
-              )}
-
-              {chatMessageNotice && !incomingCall ? (
+              ) : chatMessageNotice ? (
                 <button
                   type="button"
                   className="chat-message-notice-bar"
@@ -4586,6 +4599,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   <span className="chat-message-notice-action">檢視</span>
                 </button>
               ) : null}
+              </NoticeMount>
 
               {/* Music custom CSS — injected at shell level so it persists across apps */}
               {musicCustomCss && <style dangerouslySetInnerHTML={{ __html: musicCustomCss }} />}
