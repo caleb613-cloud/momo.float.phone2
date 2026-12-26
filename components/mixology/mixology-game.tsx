@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, Copy, History, MoreHorizontal, Pencil, Plus, RotateCcw, Send, Sun, WandSparkles, X } from "lucide-react";
 import { continueMix, editMixTurn, generateMixReply, canReplayMixFrom, MIX_STORE_SNAPSHOT_TURNS, mixTurnRawText, recordMixPanelStore, refreshMixOpening, regenerateMixTail, rerollMixReply, rerunMixFilters, runMixEditSync, runMixSessionEnd, truncateMixAfterTurn, type MixReplyResult } from "@/lib/mixology/engine";
+import { usePageDraft } from "@/lib/use-page-draft";
 import { beginGenerationRun } from "@/lib/generation-runs";
 import { createMixPanelSayState, decideMixPanelSay, hasRecentUserActivation, resetMixPanelSayState, type MixPanelSayState } from "@/lib/mixology/panel-say-guard";
 import { findMixConnector, getMixMaterial, getMixSession, isMixBuiltinId, listMixPickables, MIX_CABINET_UPDATED_EVENT, resolveMixRecipeMaterials, saveMixMaterial, saveMixSession } from "@/lib/mixology/storage";
@@ -138,7 +139,8 @@ function StateBar({ state }: { state: MixState }) {
 
 export function MixologyGame({ sessionId, onBack, onToast, onBusyChange }: GameProps) {
     const [session, setSession] = useState<MixSession | null>(() => getMixSession(sessionId));
-    const [input, setInput] = useState("");
+    // 回吧檯再進來，打到一半的字還在
+    const [input, setInput] = usePageDraft<string>(`mix:${sessionId}`, "");
     /** 字多就跟著長高，最高到樣式裡的上限，再多才在框裡捲 */
     const inputRef = useRef<HTMLTextAreaElement>(null);
     useLayoutEffect(() => {
