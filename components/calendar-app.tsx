@@ -207,7 +207,7 @@ export function PhoneCalendarApp({
     window.dispatchEvent(new CustomEvent("calendar-css-updated", { detail: trimmed }));
     onNotice?.(trimmed ? "已套用自訂 CSS" : "已清除自訂 CSS");
   };
-  // 小卷等外部來源即時更新日曆自定義 CSS
+  // 小卷等外部來源即時更新日曆自訂 CSS
   useEffect(() => {
     const onCSSUpdate = (e: Event) => {
       const css = (e as CustomEvent).detail || "";
@@ -769,7 +769,7 @@ export function PhoneCalendarApp({
               ))}
             </div>
 
-            <div className="calendar-theme-css-label">自定義 CSS</div>
+            <div className="calendar-theme-css-label">自訂 CSS</div>
             <textarea
               className="calendar-css-textarea"
               value={calendarCustomCss}

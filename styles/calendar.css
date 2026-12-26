@@ -537,6 +537,8 @@
   grid-auto-rows: var(--month-row-h);
   height: calc(var(--month-row-h) * var(--month-rows, 6) + 6px);
   overflow: hidden;
+  /* 只裁上下：週六那欄的小圓點會超出右邊一點，不能被切掉 */
+  overflow: visible clip;
   padding-top: 6px;
   /* 四、五、六週的月高度不同：換月時跟著翻頁一起慢慢變，下面不會突然跳 */
   transition: height 0.42s var(--ease-default);
@@ -1220,6 +1222,11 @@
   padding-left: 8px;
   transform: translateY(-7px);
   font-variant-numeric: tabular-nums;
+}
+
+/* 最上面的 00:00 往上移會被標題列切掉一半 */
+.calendar-tl-gutter span:first-child {
+  transform: none;
 }
 
 /* .hide-scrollbar 會把直向滑動也擋在這一層，時間軸就上下滑不動；直向要交給外面的 .calendar-tl-vscroll */
