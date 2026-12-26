@@ -33,6 +33,7 @@ import {
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { resolveChatUserAvatar } from "@/lib/chat-storage";
 import type { Character } from "@/lib/character-types";
+import { usePageDraft } from "@/lib/use-page-draft";
 import { loadCharacters } from "@/lib/character-storage";
 import {
   createCoCreateMessage,
@@ -455,7 +456,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   const [session, setSession] = useState<CoCreateSession>(() => createDefaultCoCreateSession());
   const [view, setView] = useState<ViewMode>("library");
   const [mode, setMode] = useState<CoCreateMode>("write");
-  const [input, setInput] = useState("");
+  // 每本作品各記各的，換一本不會帶過去
+  const [input, setInput] = usePageDraft<string>(`cocreate:${session.id}`, "");
   const [writerNotebookDraft, setWriterNotebookDraft] = useState("");
   const [writerNotebookDirty, setWriterNotebookDirty] = useState(false);
   const [editingUserMessageId, setEditingUserMessageId] = useState<string | null>(null);
@@ -844,7 +846,15 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     setStatus("創作筆記本已儲存。");
   }
 
+  /** 改到一半的舊訊息不帶出這本作品：到別本送出會找不到原本那句 */
+  function dropMessageEdit(): void {
+    if (!editingUserMessageId) return;
+    setEditingUserMessageId(null);
+    setInput("");
+  }
+
   function openLibrary(): void {
+    dropMessageEdit();
     setError(null);
     setStatus(null);
     setView("library");
