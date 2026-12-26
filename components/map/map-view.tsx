@@ -19,6 +19,7 @@ import { STAT_LABELS, ALL_STATS } from "@/lib/map-types";
 import MapRenderer, { goalOf, MapStrip } from "./map-renderer";
 import MapTextStream from "./map-text-stream";
 import { usePageDraft } from "@/lib/use-page-draft";
+import { steadyTap } from "@/lib/steady-tap";
 import { NO_API_MESSAGE } from "@/lib/provider-error-text";
 import { beginGenerationRun, isGenerationRunning } from "@/lib/generation-runs";
 import type { ApiConfig } from "@/lib/settings-types";
@@ -1633,7 +1634,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
           )}
 
           {/* ── Input area (hidden during loading) ── */}
-          {!eventLoading && !eventContinueLoading && <div className="adv-write">
+          {!eventLoading && !eventContinueLoading && <div className="adv-write" {...steadyTap}>
             <div>
               {/* Speech input */}
               <input
