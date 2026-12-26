@@ -1,5 +1,6 @@
 // lib/story-continuity.ts — 長篇一來一往的故事共用：帶上整段前文（真的太長才從最舊的縮、結尾一定完整）、
 // 從上一段的結尾接、只按繼續時自己往前推進、列出前文用過的描述不再寫。全部是純函式，不打 API。
+// 夢自己管前文長度；劇情、線下、漫卷照她在記憶設定裡的短期範圍，這裡只把塞不下的換成摘要、不多送。
 import { estimateTokens } from "./token-counter";
 
 /** 前文最多帶多少（估算 token）：約九萬個中文字，一般的夢、劇情到不了；常見模型的上限都裝得下 */
@@ -41,24 +42,24 @@ export function fitStoryTurns(texts: readonly string[], budget = STORY_HISTORY_T
 export type StoryNames = { char: string; user: string };
 
 /** 接點：上一段停在哪裡，這一段就從那裡開始 */
-export function storyJoinNote(previous: string): string {
+export function storyJoinNote(previous: string, who = "兩人"): string {
   const tail = storyTail(previous);
   if (!tail) return "";
   return [
     "【從這裡接】上一段的結尾是：",
     tail,
-    "兩人此刻的位置、姿勢、手上的東西、正在做的事都從這個狀態往下走。禁止退回更早的狀態，禁止重寫上一段寫過的動作，禁止沒有交代就變成另一種狀態。",
+    `${who}此刻的位置、姿勢、手上的東西、正在做的事都從這個狀態往下走。禁止退回更早的狀態，禁止重寫上一段寫過的動作，禁止沒有交代就變成另一種狀態。`,
   ].join("\n");
 }
 
 /** 她沒打字：由角色自己往前推進。streak＝已經連續幾次沒打字（含這一次） */
-export function storyAdvanceNote(names: StoryNames, streak = 1): string {
+export function storyAdvanceNote(names: StoryNames, streak = 1, userAbsent = false): string {
   return [
-    `【這一輪由${names.char}推進】${names.user}這次沒有寫什麼，所以${names.char}要自己做出下一步：換動作、換姿勢、換地方，或讓一件新的事發生，至少選一樣，在這一段裡真的寫到完成。`,
+    `【這一輪由${names.char}推進】${userAbsent ? "" : `${names.user}這次沒有寫什麼，所以`}${names.char}要自己做出下一步：換動作、換姿勢、換地方，或讓一件新的事發生，至少選一樣，在這一段裡真的寫到完成。`,
     "- 禁止停在上一段的同一個動作、同一個姿勢再描寫一遍；這一段結束時，場面必須跟這一段開頭不一樣。",
     "- 從上一段最後的狀態接過去，寫出是怎麼過去的，禁止直接跳到結果。",
     ...(streak > 1 ? [`- 已經連續 ${streak} 次由${names.char}推進，前幾次用過的推進方式禁止再用，這次換一種。`] : []),
-    `- 禁止替${names.user}決定動作、說話或答應；${names.user}先前說過停或抗拒的事，不能拿來當推進的方式。`,
+    ...(userAbsent ? [] : [`- 禁止替${names.user}決定動作、說話或答應；${names.user}先前說過停或抗拒的事，不能拿來當推進的方式。`]),
   ].join("\n");
 }
 
@@ -86,7 +87,7 @@ type Hit = { text: string; n: number; last: number };
 const contentChars = (gram: string) => Array.from(gram).filter(ch => !GLUE.has(ch)).length;
 
 /** 不是身體的「手」「光」 */
-const OBJECT = /扶手|把手|對手|手機|手電筒|手冊|燈光|陽光|月光/g;
+const OBJECT = /扶手|把手|對手|手機|手電筒|手冊|山腰|山脊|月色|燈光|陽光|月光/g;
 const bodily = (text: string) => BODY.test(text.replace(OBJECT, ""));
 
 function overlaps(a: string, b: string): boolean {
@@ -177,6 +178,8 @@ export type UsedPhraseInput = {
   /** 角色寫過的每一段（舊到新） */
   texts: readonly string[];
   names: StoryNames;
+  /** 其他登場人物的名字（同樣不算重複） */
+  others?: readonly string[];
   /** 角色卡：前文一講再講的特徵從這裡認 */
   persona?: string;
   /** 她這一輪寫的：她自己用的字不列進去 */
@@ -185,8 +188,8 @@ export type UsedPhraseInput = {
 
 export type UsedPhrases = { phrases: string[]; similes: string[]; patterns: string[]; traits: string[] };
 
-export function collectUsedPhrases({ texts, names, persona = "", latest = "" }: UsedPhraseInput): UsedPhrases {
-  const nameRx = new RegExp([names.char, names.user].filter(Boolean).map(escapeRx).join("|") || "\u0000", "g");
+export function collectUsedPhrases({ texts, names, others = [], persona = "", latest = "" }: UsedPhraseInput): UsedPhrases {
+  const nameRx = new RegExp([names.char, names.user, ...others].filter(Boolean).map(escapeRx).join("|") || "\u0000", "g");
   // 名字換成記號，不會被當成重複的詞
   const plain = texts.map(text => clean(text).replace(nameRx, "\u0001"));
   const runsOf = (text: string) => text.match(/\p{Script=Han}{2,}/gu) ?? [];
@@ -235,4 +238,129 @@ export function usedPhrasesNote(input: UsedPhraseInput): string {
   ];
   const text = lines.join("\n");
   return text.length > USED_PHRASES_MAX_CHARS ? `${text.slice(0, USED_PHRASES_MAX_CHARS).replace(/、[^、\n]*$/, "")}` : text;
+}
+
+// ── 劇情、線下：每輪貼在最後的接續提醒 ──
+
+/** 模型回的原文裡只留正文：去掉思考、摘要、狀態列、小劇場、選項和標籤，段落保留 */
+export function storyProseOf(raw: string): string {
+  const inner = /<content>([\s\S]*?)(?:<\/content>|$)/i.exec(raw);
+  return (inner ? inner[1] : raw)
+    .replace(/<(think|thinking|summary|story_status|story_theater|status|theater|options|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, "\n")
+    .replace(/<[^>]+>/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** 她只按了繼續，或只打了「繼續」這類字 */
+export function isStoryContinueOnly(text: string): boolean {
+  return /^[\s「」]*(?:請)?(?:繼續|接著寫?|往下寫?|下一段)(?:吧|下去)?[\s」。.…~～!！]*$/.test(text);
+}
+/** 斷在半路按「接著寫」：另有專門的指示（lib/llm-cut.ts），不要再叫它往前推進 */
+const isResumeTrigger = (text: string) => /^上一段寫到「[\s\S]*」就斷了。/.test(text.trim());
+
+export type StoryTurnNotesInput = {
+  /** 送給模型的對話（舊到新）；系統訊息不算 */
+  turns: ReadonlyArray<{ role: string; content: string }>;
+  names: StoryNames;
+  others?: readonly string[];
+  persona?: string;
+  /** 接點那句的主詞：兩人、在場的人 */
+  who?: string;
+  /** 使用者不在場（圍觀群） */
+  userAbsent?: boolean;
+  /** 不能換地方、換姿勢的場合（隔空互動）只接點、不叫他換 */
+  canAdvance?: boolean;
+  /** 她自己設定的寫法優先的那一句 */
+  yieldTo?: string;
+};
+
+/** 用過的描述＋從上一段接＋這一輪誰推進。還沒有前文、或斷在半路接著寫時回空字串。 */
+export function storyTurnNotes(input: StoryTurnNotesInput): string {
+  const { names, who, userAbsent = false, canAdvance = true, yieldTo } = input;
+  const turns = input.turns.filter(turn => turn.role === "user" || turn.role === "assistant");
+  const texts = turns.filter(turn => turn.role === "assistant").map(turn => storyProseOf(turn.content)).filter(Boolean);
+  const last = turns[turns.length - 1];
+  if (!texts.length || !last || (last.role === "user" && isResumeTrigger(last.content))) return "";
+  const waiting = (turn: { role: string; content: string }) => turn.role === "user" && isStoryContinueOnly(turn.content);
+  const quiet = last.role === "assistant" || waiting(last);
+  let streak = 0;
+  for (let i = turns.length - 1; i >= 0; i -= 1) {
+    if (waiting(turns[i])) continue;
+    if (turns[i].role !== "assistant") break;
+    streak += 1;
+  }
+  const used = usedPhrasesNote({ texts: texts.slice(-40), names, others: input.others, persona: input.persona, latest: quiet ? "" : last.content });
+  return [
+    used && yieldTo ? `${used}\n${yieldTo}` : used,
+    storyJoinNote(texts[texts.length - 1], who),
+    quiet ? (canAdvance ? storyAdvanceNote(names, Math.max(1, streak), userAbsent) : "") : storyFollowNote(names),
+  ].filter(Boolean).join("\n\n");
+}
+
+// ── 塞不下的前文換成摘要 ──
+
+type FoldItem = { kind: "event"; timestamp: string; text: string } | { kind: "history"; timestamp: string; historyIndex: number };
+const FOLD_SHARE = 0.1;
+const FOLD_KEEP_RECENT = 8;
+
+/**
+ * 前文超過她設定的短期範圍時，最舊的會整段不見。這裡把不見的那幾段換成它們自己的摘要放回最前面，
+ * 總量照樣不超過 budget：摘要要的空間從留下來最舊的幾段讓出來（讓掉的也進摘要）。不打 API，沒有摘要就什麼都不做。
+ */
+export function foldDroppedTurns<M extends { id: string; content: string; createdAt: string }, I extends FoldItem>(input: {
+  history: readonly M[];
+  kept: M[];
+  /** 依時間排好的短期素材（historyIndex 指向 kept）；沒有就只回 block */
+  items: I[];
+  budget: number;
+  summaryOf: (message: M) => string | undefined;
+  /** 每一條摘要最多幾個字（留結尾） */
+  lineMax?: number;
+  title: string;
+}): { kept: M[]; items: Array<I | { kind: "event"; timestamp: string; sourceApp: "story"; sourceTag: string; text: string }>; block: string } {
+  const none = { kept: input.kept, items: input.items, block: "" };
+  const keptIds = new Set(input.kept.map(message => message.id));
+  if (!(input.budget > 0) || input.kept.length === 0 || input.history.every(message => keptIds.has(message.id))) return none;
+  const eventCost = input.items.reduce((sum, item) => sum + (item.kind === "event" ? estimateTokens(item.text) + 4 : 0), 0);
+  const costOf = (message: M) => estimateTokens(message.content) + 4;
+  let total = eventCost + input.kept.reduce((sum, message) => sum + costOf(message), 0);
+  let from = 0;
+  const blockFor = (limit: number): string => {
+    const gone = input.history.filter(message => !keptIds.has(message.id));
+    const lines: string[] = [];
+    let used = estimateTokens(input.title) + 8;
+    for (let i = gone.length - 1; i >= 0; i -= 1) {
+      const line = storyTail((input.summaryOf(gone[i]) ?? "").replace(/\s+/g, " "), input.lineMax ?? 240);
+      if (!line || lines.includes(`- ${line}`)) continue;
+      const cost = estimateTokens(line) + 2;
+      if (used + cost > limit) break;
+      lines.unshift(`- ${line}`);
+      used += cost;
+    }
+    return lines.length ? `${input.title}\n${lines.join("\n")}` : "";
+  };
+  const limit = Math.floor(input.budget * FOLD_SHARE);
+  let block = blockFor(limit);
+  if (!block) return none;
+  while (total + estimateTokens(block) + 4 > input.budget && input.kept.length - from > FOLD_KEEP_RECENT) {
+    keptIds.delete(input.kept[from].id);
+    total -= costOf(input.kept[from]);
+    from += 1;
+    block = blockFor(limit);
+  }
+  if (total + estimateTokens(block) + 4 > input.budget) {
+    // 最近幾段都要留：剩多少放多少
+    block = blockFor(Math.max(0, input.budget - total - 4));
+    if (!block) return none;
+  }
+  const items: ReturnType<typeof foldDroppedTurns<M, I>>["items"] = [];
+  for (const item of input.items) {
+    if (item.kind === "event") items.push(item);
+    else if (item.historyIndex >= from) items.push({ ...item, historyIndex: item.historyIndex - from });
+  }
+  const first = items.findIndex(item => item.kind === "history");
+  if (items.length) items.splice(Math.max(0, first), 0, { kind: "event", timestamp: input.kept[from].createdAt, sourceApp: "story", sourceTag: "recent_events", text: block });
+  return { kept: input.kept.slice(from), items, block };
 }

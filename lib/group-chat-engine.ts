@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { storyTurnNotes } from "./story-continuity";
 import { buildOfflineTurnReminder, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
@@ -673,6 +674,16 @@ async function buildGroupChatPromptMessages(
     // 小說筆法規則在時（出廠格式或按過「加進去」）再帶篇幅、對白、換詞與隨機切入點
     if (isOfflineMode) {
         const novel = llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_NOVEL_MARKER));
+        // 接續：前文用過的描述不再寫、從上一段的狀態接；沒打字（圍觀群）時由成員自己往前推進
+        const continuity = storyTurnNotes({
+            turns: history,
+            names: { char: "在場的成員", user: userName },
+            others: memberNames,
+            who: "在場的人",
+            userAbsent: session.isSpectator === true,
+            yieldTo: "上面的群聊線下格式另有要求時，以那邊為準。",
+        });
+        if (continuity) llmMessages.push({ role: "system", content: continuity });
         llmMessages.push({ role: "system", content: buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, group: true, userAbsent: session.isSpectator }) });
     }
     // 沒打字就生成：線上群聊讓成員自己聊（不看「防止空生成亂說」開關）；線下與自訂 App 照舊

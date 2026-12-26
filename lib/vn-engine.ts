@@ -1,4 +1,6 @@
 import { loadCharacters } from "./character-storage";
+import { foldDroppedTurns, storyProseOf, usedPhrasesNote } from "./story-continuity";
+import { resolveContextRangeMode } from "./context-range";
 import { nextPaint } from "./next-paint";
 import {
   loadBindingConfig,
@@ -150,11 +152,29 @@ async function buildVnPromptMessages(
   const userIdentity = resolveUserIdentity(characterId, "vn");
   const historyMessages = history.map(toHistoryMessage);
   const memConfig = loadMemoryConfig();
-  const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(
+  const shortTerm = prepareShortTermContext(
     characterId,
     "vn",
     { userName: userIdentity?.name ?? "使用者", history: historyMessages }
   );
+  const { recentBlocks, wbActivationContext } = shortTerm;
+  // 跨章前文超過短期範圍、整段送不到的：已完結的章換成那一章的章節總結（總量照設定的上限；自訂「最近幾則」時照她的，不補）
+  const chapters = createOrGetVnSession(characterId).chapters;
+  const chapterOf = new Map(history.map(message => [message.id, message.chapterIndex]));
+  const folded = resolveContextRangeMode(memConfig) === "manual" ? null : foldDroppedTurns({
+    history: historyMessages,
+    kept: shortTerm.truncatedHistory,
+    items: shortTerm.unifiedRecentItems,
+    budget: memConfig.shortTermTokenBudget,
+    summaryOf: message => {
+      const chapter = chapters[chapterOf.get(message.id) ?? -1];
+      return chapter?.archived && chapter.summaryContent ? chapter.summaryContent.replace(/<[^>]+>/g, " ") : undefined;
+    },
+    lineMax: 600,
+    title: "【前面幾章發生過的事（章節總結，舊到新）】",
+  });
+  const truncatedHistory = folded?.kept ?? shortTerm.truncatedHistory;
+  const unifiedRecentItems = folded?.items ?? shortTerm.unifiedRecentItems;
 
   const chatBilingualInstruction = buildVnBilingualInstruction(
     loadVnConfig("bilingualTranslationEnabled") !== "0",
@@ -166,7 +186,7 @@ async function buildVnPromptMessages(
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
   ]);
 
-  return assemblePromptPayload({
+  const messages = assemblePromptPayload({
     // 想像類 App：本體角色不套本體規則，改說明這是一起想像的故事
     imaginative: true,
     character,
@@ -193,6 +213,17 @@ async function buildVnPromptMessages(
       return { vnBeats: beatsList, vnCurrentBeat: currentBeat };
     })(),
   });
+  // 旁白與臺詞寫過的描述不再寫；推進照劇情節拍與她選的選項，這裡不另外叫他推進
+  const userName = userIdentity?.name ?? "使用者";
+  const used = usedPhrasesNote({
+    texts: truncatedHistory.filter(message => message.role === "assistant")
+      .map(message => storyProseOf(message.content).replace(/^[^|｜\n]{1,24}[|｜]\s*/gm, "")).filter(Boolean).slice(-40),
+    names: { char: character.name, user: userName },
+    persona: [character.persona, character.personality].filter(Boolean).join("\n"),
+    latest: [...truncatedHistory].reverse().find(message => message.role === "user")?.content,
+  });
+  if (used) messages.push({ role: "system", content: `${used}\n輸出格式、可用場景和立繪名照上面的規定，不受這份清單影響。` });
+  return messages;
 }
 
 export type VnPreviewResult = {
@@ -253,7 +284,8 @@ export async function summarizeVnChapter(
 
   const result = await simpleLLMCall(apiConfig, [{ role: "user", content: prompt }], {
     temperature: 0.3,
-    max_tokens: 500,
+    // 思考型模型會先用掉一部分，500 常把總結結尾切掉
+    max_tokens: 2000,
   });
 
   if (result.error || !result.content) {

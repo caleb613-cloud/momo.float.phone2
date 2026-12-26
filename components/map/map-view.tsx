@@ -493,7 +493,12 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
         pacing: save.pacing,
       };
 
-      const scene = await expandEvent(dmCtx, companionIds, apiConfig);
+      // 事件開場也帶上到目前為止的對話（之後每一輪本來就帶），不然開場那段會忘記剛剛發生什麼；不存進事件內容
+      const previousDialogue = streamRef.current
+        .filter(m => m.type !== "system")
+        .map(m => m.speaker ? `${m.speaker}: ${m.text}` : m.text)
+        .join("\n");
+      const scene = await expandEvent({ ...dmCtx, previousDialogue }, companionIds, apiConfig);
       const dmScene = scene as EventScene & { dmSituation?: string; worldEvents?: string[] };
       if (dmScene.worldEvents?.length) setWorldEvents(dmScene.worldEvents);
 
