@@ -2046,7 +2046,8 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     font-size: calc(11px * var(--app-text-scale, 1));
                     color: var(--rh-link);
                     background: var(--rh-selected);
-                    padding: 3px 6px;
+                    border-radius: 999px;
+                    padding: 3px 9px;
                     white-space: nowrap;
                 }
                 @media (max-width: 355px) {
@@ -2287,6 +2288,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-key-warning {
                     background: var(--rh-selected);
                     border: 1px solid var(--rh-line);
+                    border-radius: 16px;
                     padding: 8px;
                     font-size: calc(11px * var(--app-text-scale, 1));
                     line-height: 1.7;

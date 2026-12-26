@@ -1788,6 +1788,8 @@
   position: relative;
   flex-wrap: wrap;
 }
+/* 深色：跟工坊其他卡片同一種灰 */
+:where([data-float-theme="dark"][data-float-dark]) .qa-app-shell .qa-file-card { background: var(--qa-bg-code); border-color: var(--qa-border-subtle); }
 .qa-file-card-main {
   flex: 1;
   min-width: 0;
