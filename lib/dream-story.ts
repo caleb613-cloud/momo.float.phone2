@@ -1,6 +1,6 @@
 // lib/dream-story.ts — 夢境劇場的「寫一場夢」：她給主題或開頭（也可以不給），角色接著寫，一輪一輪往下做夢。
 // 寫法照私聊線下模式的小說筆法（第三人稱、分段、約 1000 字、內心／動作），規則全從 chat-offline-bridge 取。
-// 素材（角色卡、世界書、記憶、最近私聊）跟偷看一場夢同一套 loadDreamContext；夢只存在夢境劇場，不寫回聊天與記憶。
+// 素材（角色卡、世界書、核心記憶；私聊照抽到的決定）跟偷看一場夢同一套 loadDreamContext；沒給主題就抽一個方向（lib/dream-variety.ts）；夢只存在夢境劇場，不寫回聊天與記憶。
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { LLM_CUT_MESSAGES, llmCutReason, llmResumeInstruction, type LlmCut } from "./llm-cut";
@@ -14,9 +14,22 @@ import {
 } from "./chat-offline-bridge";
 import { buildDreamWakeReality, dreamWakeRules } from "./dream-wake";
 import { fitStoryTurns, storyAdvanceNote, storyFollowNote, storyJoinNote, usedPhrasesNote } from "./story-continuity";
-import { DREAMS_UPDATED_EVENT, DREAM_NO_QUOTE_RULE, dreamMaterialLines, loadDreamContext, type DreamContext } from "./dream-theatre";
+import { DREAMS_UPDATED_EVENT, dreamMaterialLines, dreamNoQuoteRule, hasRecentPrivateChat, loadDreamContext, type DreamContext } from "./dream-theatre";
+import {
+  DREAM_ADULT_RULE,
+  DREAM_STORIES_KEY,
+  dreamChatUse,
+  dreamDirectionLabel,
+  dreamDirectionLines,
+  dreamDirectionReminder,
+  dreamIdentityRule,
+  drawDreamPlan,
+  normalizeDreamDirection,
+  recentDreamLines,
+  type DreamDirection,
+} from "./dream-variety";
 
-export const DREAM_STORIES_KEY = "float_dream_stories_v1";
+export { DREAM_STORIES_KEY };
 registerKvMigration(DREAM_STORIES_KEY);
 
 export const DREAM_STORY_MAX_SAVED = 60;
@@ -44,6 +57,10 @@ export type DreamStory = {
   style: OfflineStyle;
   /** 他知不知道這是夢（開場選，這場夢內固定）；沒有＝以為是真的 */
   aware?: boolean;
+  /** 沒給主題時程式抽的方向，整場照同一個；給了主題的、舊的夢沒有 */
+  direction?: DreamDirection;
+  /** 這場有「白天的影子」（給了主題也可能有）；開場決定，整場一樣 */
+  shadow?: true;
   turns: DreamStoryTurn[];
 };
 
@@ -107,14 +124,16 @@ export function deleteDreamStory(id: string): void {
 
 export function newDreamStory(characterId: string, seed: string, style: OfflineStyle = DEFAULT_OFFLINE_STYLE, aware = false): DreamStory {
   const now = Date.now();
+  const theme = seed.trim().slice(0, SEED_MAX);
   return {
     id: `dreamstory_${now}_${Math.random().toString(36).slice(2, 8)}`,
     characterId,
     createdAt: now,
     updatedAt: now,
-    seed: seed.trim().slice(0, SEED_MAX),
+    seed: theme,
     style: normalizeOfflineStyle(style),
     aware,
+    ...drawDreamPlan(characterId, { theme: Boolean(theme), hasChat: hasRecentPrivateChat(characterId) }),
     turns: [],
   };
 }
@@ -154,7 +173,7 @@ export function dreamNoBreakRule(names: { char: string; user: string }): string 
 
 /** 夢就是夢：不提聊天、不引用原句、不跳出來解說。 */
 export const DREAM_STORY_DREAMLIKE_RULES: readonly string[] = [
-  "- 夢裡不提「聊天紀錄」「訊息」「前幾天的對話」，也不用『』或引號引用聊天裡說過的原句；素材只能化成夢裡的畫面、物件和新的對白。",
+  "- 夢裡不提「聊天紀錄」「訊息」「前幾天的對話」，也不用『』或引號引用聊天裡說過的原句；畫面、物件和對白都照這場夢新寫。",
   "- 旁白不跳出來解說哪裡不合理、為什麼會這樣；照常寫下去，讓讀者自己感覺。",
 ];
 
@@ -204,7 +223,7 @@ function isWakeTurn(story: DreamStory, action: DreamStoryAction): boolean {
 
 /** 組裝一輪的訊息（純函式，方便測試）。整場夢都帶上，真的太長才從最舊的縮；這一輪她寫的內容放在最後一則。 */
 export function buildDreamStoryMessages(
-  ctx: Pick<DreamContext, "name" | "userName" | "realWorld"> & Partial<DreamContext> & { wakeReality?: string },
+  ctx: Pick<DreamContext, "name" | "userName" | "realWorld"> & Partial<DreamContext> & { wakeReality?: string; recentDreams?: string[] },
   story: DreamStory,
   action: DreamStoryAction,
 ): Array<{ role: "system" | "user" | "assistant"; content: string }> {
@@ -214,6 +233,10 @@ export function buildDreamStoryMessages(
   const awake = isWakeTurn(story, action);
   const names = { char: name, user: userName };
   const opened = story.turns.some(t => t.role === "char");
+  const basis = { seed: story.seed, direction: normalizeDreamDirection(story.direction) };
+  const direction = awake ? [] : dreamDirectionLines(basis, names);
+  // 進行到一半的舊夢沒有方向：照前文寫，不拿別場來要求它換
+  const recentDreams = awake || (opened && !basis.seed && !basis.direction) ? [] : ctx.recentDreams ?? [];
   const system = [
     ...(awake
       ? [`你是「${name}」。你剛做完一場夢，夢裡有${userName}。那只是一場夢：現實什麼都沒有改變，也不必解釋夢的邏輯。`]
@@ -224,12 +247,17 @@ export function buildDreamStoryMessages(
     `請以「${name}」的內心與你們的關係，用小說的筆法把這場夢一段一段寫下去。`,
     ...(realWorld ? ["", ...(awake ? [] : ["（下面這段只是給你的背景說明，不要寫進正文）"]), realWorld] : []),
     ...(material.length ? ["", ...material] : []),
+    ...(direction.length ? ["", ...direction] : []),
+    ...(recentDreams.length ? ["", ...recentDreams] : []),
     "",
     "寫法：",
     ...dreamStoryWritingRules(story.style, { char: name, user: userName }),
     ...(awake ? [] : [dreamTextureRule(name, !opened), dreamNoBreakRule(names)]),
-    `- 人物、關係和身分照上面的設定；記憶可以變形，但不要編造${userName}以前做過或說過的事，也不要把這裡的情節當成你們已經有過的共同經歷。`,
-    `- ${DREAM_NO_QUOTE_RULE}`,
+    awake
+      ? `- 人物、關係和身分照上面的設定；禁止編造${userName}以前做過或說過的事，也禁止把夢裡的情節當成你們有過的共同經歷。`
+      : dreamIdentityRule(basis, names),
+    DREAM_ADULT_RULE,
+    ...(material.length ? [] : [`- ${dreamNoQuoteRule(userName, dreamChatUse(story))}`]),
     ...DREAM_STORY_DREAMLIKE_RULES,
     "",
     "只輸出這一段夢的正文：台灣繁體中文，不要標題、標籤、程式碼區塊或任何說明。",
@@ -237,7 +265,9 @@ export function buildDreamStoryMessages(
 
   const opening = story.seed
     ? `這場夢的主題或開頭：${story.seed}\n請從這裡開始寫這場夢。`
-    : `讓這場夢自己開始：${name}夢到什麼都可以，但要跟你們有關。`;
+    : basis.direction
+      ? `讓這場夢自己開始，方向是「${dreamDirectionLabel(basis.direction)}」，${userName}也在裡面。`
+      : `讓這場夢自己開始：${name}夢到什麼都可以，但要跟你們有關。`;
 
   const texts = fitStoryTurns(story.turns.map(t => t.text));
   const trimmed = texts.some((text, i) => text !== story.turns[i].text);
@@ -279,6 +309,7 @@ export function buildDreamStoryMessages(
       ...(used ? [used, ""] : []),
       `這場夢到這裡結束了。接下來寫${name}醒來之後（不再是夢）：`,
       ...(ctx.wakeReality ? ["", ctx.wakeReality] : []),
+      ...(ctx.mood ? ["", ctx.mood] : []),
       "",
       ...dreamWakeRules({ char: name, user: userName }, story.aware === true),
       "- 筆法照上面的寫法（內心／動作側重、人稱、分段），但篇幅改照這裡的字數。",
@@ -297,7 +328,7 @@ export function buildDreamStoryMessages(
   }
   // 側重提醒放在最後一則（離生成最近，世界書與角色卡的寫作指示都在前面）
   const last = messages[messages.length - 1];
-  const reminder = `${dreamStyleReminder(story.style, name)}\n${dreamProseReminder(names, awake)}`;
+  const reminder = [awake ? "" : dreamDirectionReminder(basis, opened), dreamStyleReminder(story.style, name), dreamProseReminder(names, awake)].filter(Boolean).join("\n");
   if (last.role === "user") last.content += `\n${reminder}`;
   else messages.push({ role: "user", content: reminder });
   return messages;
@@ -324,11 +355,11 @@ export async function generateDreamStoryTurn(story: DreamStory, action: DreamSto
   if (action.kind === "wake" && !story.turns.some(t => t.role === "char")) throw new Error("夢還沒開始");
   // 世界書關鍵字也比對這場夢正在寫的內容
   const dreamScan = [story.seed, ...story.turns.slice(-4).map(t => t.text), action.kind === "user" ? action.text : ""].filter(Boolean).join("\n");
-  const ctx = await loadDreamContext(story.characterId, dreamScan);
+  const ctx = await loadDreamContext(story.characterId, dreamScan, { direction: story.direction, shadow: story.shadow, before: story.createdAt });
   const wakeReality = action.kind === "wake" || (action.kind === "resume" && lastTurn?.role === "wake")
     ? buildDreamWakeReality({ characterId: story.characterId, name: ctx.name, userName: ctx.userName, timeZone: ctx.character.timeZone })
     : undefined;
-  const messages = buildDreamStoryMessages({ ...ctx, wakeReality }, story, action);
+  const messages = buildDreamStoryMessages({ ...ctx, wakeReality, recentDreams: recentDreamLines(story.characterId, story) }, story, action);
   // 不設輸出上限（跟私聊一樣交給 API 自己的上限）：Gemini 等會把思考算進上限，設 4096 時內心寫得多就會寫到一半被切
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), DREAM_STORY_TIMEOUT_MS);
