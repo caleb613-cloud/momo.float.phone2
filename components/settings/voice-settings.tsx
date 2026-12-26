@@ -5,6 +5,8 @@ import { Plus, Play, Pause, AlertCircle, RefreshCw, FileEdit, Trash2, X, Check, 
 import { SettingsContext } from "../phone-settings-app";
 import type { VoiceApiConfig } from "@/lib/settings-types";
 import { loadVoiceConfigs, saveVoiceConfigs } from "@/lib/settings-storage";
+import { commitDraft, patchById } from "@/lib/settings-drafts";
+import { describeDeleteImpact } from "@/lib/settings-delete-notice";
 import { synthesizeSpeech } from "@/lib/tts-service";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { Toggle, Input } from "@/components/ui/form";
@@ -47,6 +49,8 @@ const DEFAULT_VOICE_CONFIGS: VoiceApiConfig[] = [
         enableTTS: true,
     }
 ];
+
+const OPENAI_MODEL_IDS = ["tts-1", "tts-1-hd"];
 
 const DEFAULT_MINIMAX_MODELS = [
     { id: "speech-2.8-hd", name: "speech-2.8-hd" },
@@ -228,7 +232,12 @@ function providerSelectValue(config: VoiceApiConfig): string {
 export function VoiceSettings() {
     const { setSubpageRightAction } = useContext(SettingsContext);
     const [configs, setConfigs] = useState<VoiceApiConfig[]>([]);
-    const [editingId, setEditingId] = useState<string | null>(null);
+    // 編輯視窗改的是草稿，打勾才存；按 X 直接丟掉，原本的 Key 不會動到
+    const [draft, setDraft] = useState<VoiceApiConfig | null>(null);
+    const draftRef = useRef(draft);
+    draftRef.current = draft;
+    /** 新增時漏填的提醒；看過再按一次打勾就照存 */
+    const [draftHint, setDraftHint] = useState("");
     const [isNewConfig, setIsNewConfig] = useState(false);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
@@ -241,6 +250,8 @@ export function VoiceSettings() {
     const [manualVoiceIds, setManualVoiceIds] = useState<Record<string, boolean>>({});
     const [isLoaded, setIsLoaded] = useState(false);
     const audioRef = useRef<HTMLAudioElement | null>(null);
+    /** 每按一次試聽或暫停就換號；等到聲音時號碼不同就不播 */
+    const previewTurn = useRef(0);
 
     // Fetching states for Voices
     const [isFetching, setIsFetching] = useState<Record<string, boolean>>({});
@@ -280,10 +291,37 @@ export function VoiceSettings() {
             enableSTT: true,
             enableTTS: true,
         };
-        persist([...configs, newConfig]);
         setIsNewConfig(true);
-        setEditingId(newConfig.id);
-    }, [configs, persist]);
+        setDraftHint("");
+        setDraft(newConfig);
+    }, []);
+
+    const openEditor = (config: VoiceApiConfig) => {
+        setIsNewConfig(false);
+        setDraftHint("");
+        // 自己填的 ID 不在清單裡時直接開輸入框，看得到也改得了
+        const models = config.provider === "OpenAI" ? OPENAI_MODEL_IDS : DEFAULT_MINIMAX_MODELS.map(model => model.id);
+        const voices = voiceOptionsForConfig(config, fetchedVoices).map(voice => voice.id);
+        setManualModelIds(prev => ({ ...prev, [config.id]: Boolean(config.model) && !models.includes(config.model!) }));
+        setManualVoiceIds(prev => ({ ...prev, [config.id]: Boolean(config.defaultVoice) && !voices.includes(config.defaultVoice) }));
+        setDraft(config);
+    };
+
+    const closeEditor = () => {
+        setIsNewConfig(false);
+        setDraft(null);
+        setDraftHint("");
+    };
+
+    const saveDraft = () => {
+        if (!draft) return;
+        if (isNewConfig && !draftHint && !draft.apiKey.trim()) {
+            setDraftHint("先填 API Key，到服務商網站複製過來。要先存起來就再按一次右上角打勾");
+            return;
+        }
+        persist(commitDraft(normalizeVoiceConfigs(loadVoiceConfigs()), draft));
+        closeEditor();
+    };
 
     useEffect(() => {
         setSubpageRightAction("voice",
@@ -299,11 +337,30 @@ export function VoiceSettings() {
     }, [addConfig, setSubpageRightAction]);
 
     const updateConfig = (id: string, updates: Partial<VoiceApiConfig>) => {
-        persist(configs.map(c => c.id === id ? { ...c, ...updates } : c));
+        setDraftHint("");
+        setDraft(prev => prev?.id === id ? { ...prev, ...updates } : prev);
+    };
+
+    /**
+     * 同步或複製音色等完才寫：只動音色欄，等待中改的名稱和 Key 不會被蓋回。
+     * 視窗還開著就放進草稿；已經打勾存了就補到存好的那一筆。
+     */
+    const applyVoices = (id: string, voices: VoiceOption[], defaultVoice?: string) => {
+        const merge = (config: VoiceApiConfig): Partial<VoiceApiConfig> => ({
+            customVoices: uniqueOptions([...voices, ...(config.customVoices || [])]),
+            ...(defaultVoice ? { defaultVoice } : {}),
+        });
+        if (draftRef.current?.id === id) {
+            setDraft(prev => prev?.id === id ? { ...prev, ...merge(prev) } : prev);
+            return;
+        }
+        const latest = normalizeVoiceConfigs(loadVoiceConfigs());
+        const stored = latest.find(config => config.id === id);
+        if (stored) persist(patchById(latest, id, merge(stored)));
     };
 
     const updateProvider = (id: string, providerOption: string) => {
-        const current = configs.find(c => c.id === id);
+        const current = draft;
         if (providerOption === "OpenAI") {
             updateConfig(id, {
                 provider: "OpenAI",
@@ -330,7 +387,7 @@ export function VoiceSettings() {
     };
 
     const removeConfig = (id: string) => {
-        persist(configs.filter(c => c.id !== id));
+        persist(normalizeVoiceConfigs(loadVoiceConfigs()).filter(c => c.id !== id));
 
         // Cleanup states
         const newFetchedVoices = { ...fetchedVoices };
@@ -370,8 +427,8 @@ export function VoiceSettings() {
     };
 
     const submitClone = async () => {
-        const config = configs.find(c => c.id === cloneTargetId);
-        if (!config) return;
+        const config = draft;
+        if (!config || config.id !== cloneTargetId) return;
         setCloneError("");
         const voiceId = cloneVoiceId.trim();
         if (!config.apiKey.trim()) {
@@ -445,10 +502,7 @@ export function VoiceSettings() {
                 name: `克隆音色 (${nextVoiceId})`,
                 createdAt: Date.now(),
             };
-            updateConfig(config.id, {
-                defaultVoice: nextVoiceId,
-                customVoices: uniqueOptions([clonedVoice, ...(config.customVoices || [])]),
-            });
+            applyVoices(config.id, [clonedVoice], nextVoiceId);
             setFetchedVoices(prev => {
                 const current = prev[config.id] || [];
                 return {
@@ -494,7 +548,7 @@ export function VoiceSettings() {
                 }
                 const clonedVoices = Array.isArray(data.voices) ? data.voices as VoiceOption[] : [];
                 const nextCustomVoices = uniqueOptions([...clonedVoices, ...(config.customVoices || [])]);
-                updateConfig(config.id, { customVoices: nextCustomVoices });
+                applyVoices(config.id, clonedVoices);
                 setFetchedVoices(prev => ({ ...prev, [config.id]: nextCustomVoices }));
 
             } else if (config.provider === "OpenAI") {
@@ -512,6 +566,7 @@ export function VoiceSettings() {
     };
 
     const togglePreview = async (config: VoiceApiConfig) => {
+        const turn = ++previewTurn.current;
         if (playingVoiceId === config.id) {
             if (audioRef.current) {
                 audioRef.current.pause();
@@ -536,6 +591,7 @@ export function VoiceSettings() {
                 previewText,
                 config,
             );
+            if (previewTurn.current !== turn) return;
             if (!blob) throw new Error("目前語音設定未返回真實音訊");
             const url = URL.createObjectURL(blob);
 
@@ -553,6 +609,7 @@ export function VoiceSettings() {
             };
             await audio.play();
         } catch (e: unknown) {
+            if (previewTurn.current !== turn) return;
             const msg = e instanceof Error ? e.message : String(e);
             alert(`語音測試失敗: ${msg}`);
             setPlayingVoiceId(null);
@@ -590,12 +647,12 @@ export function VoiceSettings() {
                             role="button"
                             tabIndex={0}
                             aria-label={`編輯 ${config.name || config.provider}`}
-                            onClick={() => setEditingId(config.id)}
+                            onClick={() => openEditor(config)}
                             onKeyDown={(event) => {
                                 if (event.target !== event.currentTarget) return;
                                 if (event.key === "Enter" || event.key === " ") {
                                     event.preventDefault();
-                                    setEditingId(config.id);
+                                    openEditor(config);
                                 }
                             }}
                         >
@@ -608,7 +665,7 @@ export function VoiceSettings() {
                                     type="button"
                                     onClick={(event) => {
                                         event.stopPropagation();
-                                        setEditingId(config.id);
+                                        openEditor(config);
                                     }}
                                     className="ui-link-btn"
                                 >
@@ -631,21 +688,26 @@ export function VoiceSettings() {
                 </div>
             )}
 
-            {editingId && (
+            {draft && (
                 <div className="modal-overlay modal-overlay-bottom">
                     <div className="modal-sheet" data-ui="modal-sheet">
                         <div className="modal-header" data-ui="modal-header">
-                            <button onClick={() => { if (isNewConfig && editingId) removeConfig(editingId); setIsNewConfig(false); setEditingId(null); }} className="modal-header-btn modal-header-btn-muted"><X size={18} /></button>
+                            <button onClick={closeEditor} aria-label="取消" className="modal-header-btn modal-header-btn-muted"><X size={18} /></button>
                             <span className="modal-header-title">{isNewConfig ? "新增語音設定" : "編輯語音設定"}</span>
-                            <button onClick={() => { setIsNewConfig(false); setEditingId(null); }} className="modal-header-btn modal-header-btn-action"><Check size={18} /></button>
+                            <button onClick={saveDraft} aria-label="儲存" className="modal-header-btn modal-header-btn-action"><Check size={18} /></button>
                         </div>
 
                         <div className="modal-body hide-scrollbar pb-10" data-ui="modal-body">
                             {(() => {
-                                const config = configs.find(c => c.id === editingId);
-                                if (!config) return null;
+                                const config = draft;
                                 return (
                                     <div className="flex flex-col gap-4">
+                                        {draftHint && (
+                                            <Alert variant="danger">
+                                                <AlertCircle size={14} />
+                                                {draftHint}
+                                            </Alert>
+                                        )}
                                         <div className="flex flex-col gap-1">
                                             <label className="menu-desc ml-1">設定名稱</label>
                                             <Input
@@ -711,7 +773,7 @@ export function VoiceSettings() {
                                                         </div>
                                                     ) : (
                                                         <select
-                                                            value={config.model === "tts-1" || config.model === "tts-1-hd" ? config.model : "__manual__"}
+                                                            value={config.model || "__manual__"}
                                                             onChange={(e) => {
                                                                 if (e.target.value === "__manual__") {
                                                                     setManualModelIds(prev => ({ ...prev, [config.id]: true }));
@@ -721,6 +783,7 @@ export function VoiceSettings() {
                                                             }}
                                                             className="ui-select"
                                                         >
+                                                            {config.model && !OPENAI_MODEL_IDS.includes(config.model) && <option value={config.model}>{config.model}（自己填的）</option>}
                                                             <option value="tts-1">tts-1</option>
                                                             <option value="tts-1-hd">tts-1-hd</option>
                                                             <option value="__manual__">手動輸入…</option>
@@ -755,6 +818,7 @@ export function VoiceSettings() {
                                                         value={config.speechSpeed ?? DEFAULT_SPEECH_SPEED}
                                                         onChange={(e) => updateConfig(config.id, { speechSpeed: Number(e.target.value) })}
                                                         className="ui-slider w-full"
+                                                        style={{ touchAction: "pan-y" }}
                                                         aria-label="Minimax 語速"
                                                     />
                                                     <div className="relative h-4 px-1 text-xs text-[var(--c-icon)]" aria-hidden="true">
@@ -776,6 +840,7 @@ export function VoiceSettings() {
                                                         value={config.speechPitch ?? DEFAULT_SPEECH_PITCH}
                                                         onChange={(e) => updateConfig(config.id, { speechPitch: Number(e.target.value) })}
                                                         className="ui-slider w-full"
+                                                        style={{ touchAction: "pan-y" }}
                                                         aria-label="Minimax 音調"
                                                     />
                                                     <div className="relative h-4 px-1 text-xs text-[var(--c-icon)]" aria-hidden="true">
@@ -820,7 +885,7 @@ export function VoiceSettings() {
                                                             </div>
                                                         ) : (
                                                             <select
-                                                                value={DEFAULT_MINIMAX_MODELS.some(m => m.id === config.model) ? config.model : "__manual__"}
+                                                                value={config.model || "__manual__"}
                                                                 onChange={(e) => {
                                                                     if (e.target.value === "__manual__") {
                                                                         setManualModelIds(prev => ({ ...prev, [config.id]: true }));
@@ -830,6 +895,7 @@ export function VoiceSettings() {
                                                                 }}
                                                                 className="ui-select"
                                                             >
+                                                                {config.model && !DEFAULT_MINIMAX_MODELS.some(m => m.id === config.model) && <option value={config.model}>{config.model}（自己填的）</option>}
                                                                 {DEFAULT_MINIMAX_MODELS.map(model => (
                                                                     <option key={model.id} value={model.id}>{model.name}</option>
                                                                 ))}
@@ -869,7 +935,7 @@ export function VoiceSettings() {
                                                             const options = voiceOptionsForConfig(config, fetchedVoices);
                                                             return (
                                                                 <select
-                                                                    value={options.some(v => v.id === config.defaultVoice) ? config.defaultVoice : "__manual__"}
+                                                                    value={config.defaultVoice || "__manual__"}
                                                                     onChange={(e) => {
                                                                         if (e.target.value === "__manual__") {
                                                                             setManualVoiceIds(prev => ({ ...prev, [config.id]: true }));
@@ -879,6 +945,7 @@ export function VoiceSettings() {
                                                                     }}
                                                                     className="ui-select flex-1"
                                                                 >
+                                                                    {config.defaultVoice && !options.some(v => v.id === config.defaultVoice) && <option value={config.defaultVoice}>{config.defaultVoice}（自己填的）</option>}
                                                                     {options.map(v => (
                                                                         <option key={v.id} value={v.id}>{v.name}</option>
                                                                     ))}
@@ -939,8 +1006,8 @@ export function VoiceSettings() {
             )}
 
             {cloneTargetId && (() => {
-                const config = configs.find(c => c.id === cloneTargetId);
-                if (!config) return null;
+                const config = draft;
+                if (!config || config.id !== cloneTargetId) return null;
                 return (
                     <div className="modal-overlay">
                         <div className="modal-expand" data-ui="modal-dialog" style={{ width: "min(420px, calc(100% - 32px))", maxHeight: "82%" }}>
@@ -1004,7 +1071,7 @@ export function VoiceSettings() {
             {confirmDeleteId && (
                 <ConfirmDialog
                     title="確認刪除？"
-                    message="刪除設定後無法恢復。是否繼續？"
+                    message={`${describeDeleteImpact("voice", confirmDeleteId)}刪除設定後無法恢復。是否繼續？`}
                     icon={AlertCircle}
                     variant="danger"
                     confirmLabel="確認刪除"
