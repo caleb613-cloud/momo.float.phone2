@@ -52,6 +52,8 @@
 /* 圖夠暗：泡泡是薄薄一層白，跟深色天空一樣 */
 [data-photo-lift] { --photo-solid: #2a303b; --photo-rgb: 255 255 255; --photo-pill: var(--photo-tint); --photo-inner: rgb(255 255 255 / 7%); --photo-go: rgb(255 255 255 / 12%); --photo-line: rgb(255 255 255 / 15%); }
 /* 玻璃到上限還不夠讀時：次要的字也用最亮（最深）的，後面加一圈柔的暈 */
+/* 很花的圖配暗玻璃：玻璃後面的照片收掉顏色，才不會透成咖啡色 */
+[data-photo-mist][data-photo-tone="dark"] { --photo-gray: saturate(.3); --photo-panel: rgb(var(--photo-rgb) / calc(var(--photo-veil, .6) + .24)); }
 [data-photo-halo] { --photo-soft: var(--photo-ink); --photo-shadow: 0 0 2px rgb(var(--photo-rgb) / calc(var(--photo-halo) * .9)), 0 0 7px rgb(var(--photo-rgb) / calc(var(--photo-halo) * .8)), 0 0 4px rgb(var(--photo-rgb) / var(--photo-spot, 0)), 0 1px 3px rgb(var(--photo-rgb) / var(--photo-spot, 0)); }
 
 /* 還沒算完先不露出來，免得顏色跳一下；最多等 .3 秒 */
@@ -255,9 +257,9 @@ html:root:root:root .chat-info-root[data-photo] .chat-list-page.chat-info-sky {
   --sky-line: var(--photo-hair);
   --sky-rim: var(--photo-line);
   --sky-btn-edge: var(--photo-line);
-  --sky-glass: var(--photo-tint);
-  --sky-panel: var(--photo-tint);
-  --sky-panel-back: blur(6px);
+  --sky-glass: var(--photo-panel, var(--photo-tint));
+  --sky-panel: var(--photo-panel, var(--photo-tint));
+  --sky-panel-back: blur(6px) var(--photo-gray,);
   --sky-solid: var(--photo-solid);
   --sky-deep: #fff;
   --sky-under: none;
