@@ -172,7 +172,7 @@ import { WeixinSyncToast } from "@/components/weixin-sync-toast";
 import { sendBrowserNotification } from "@/lib/browser-notification";
 import type { ChatSharePayload } from "@/lib/chat-share";
 import { completePendingMcpOAuthCallback } from "@/lib/tool-executor";
-import { LayoutGrid, LoaderCircle, RefreshCw, Trash2 } from "lucide-react";
+import { LayoutGrid, LoaderCircle, RefreshCw, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { ErrorText } from "@/components/ui/error-text";
 import { settingsPageForMessage } from "@/lib/provider-error-text";
@@ -5088,13 +5088,13 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
               {showWidgetPicker && (
                 <div className="widget-picker-sheet" onClick={e => e.stopPropagation()}>
                   <div className="wm-header" style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span className="ts-16 font-medium text-[var(--c-text-title)] flex items-center gap-2">
-                      <LayoutGrid size={18} /> 新增元件
+                    <span className="widget-picker-title text-[var(--c-text-title)] flex items-center gap-2">
+                      <LayoutGrid size={18} strokeWidth={1.4} /> 新增元件
                     </span>
-                    <button className="ui-bare-btn text-[var(--c-icon)]" onClick={() => setShowWidgetPicker(false)}>✕</button>
+                    <button className="ui-bare-btn text-[var(--c-icon)] p-2 -m-2" aria-label="關閉" onClick={() => setShowWidgetPicker(false)}><X size={19} strokeWidth={1.5} /></button>
                   </div>
 
-                  <div className="px-4 py-3 flex gap-2 w-full">
+                  <div className="widget-picker-tabs">
                     {[
                       { id: "standard", label: "全域套件" },
                       { id: "freestyle", label: "自由藝術" },
@@ -5102,10 +5102,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                       <button
                         key={tab.id}
                         onClick={() => setWidgetPickerTab(tab.id as "standard" | "freestyle")}
-                        className="flex-1 flex justify-center py-1.5 rounded-full text-[calc(13px*var(--app-text-scale,1))] font-medium transition-colors"
-                        style={widgetPickerTab === tab.id
-                          ? { background: "var(--c-icon-active)", color: "var(--c-on-active)" }
-                          : { background: "var(--c-input)", color: "var(--c-text)" }}
+                        type="button"
+                        aria-pressed={widgetPickerTab === tab.id}
                       >
                         {tab.label}
                       </button>

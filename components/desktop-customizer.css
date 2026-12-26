@@ -57,8 +57,10 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
   padding-top: var(--page-header-safe-top);
   display: flex;
   flex-direction: column;
-  background: linear-gradient(130deg, var(--ac-panel), color-mix(in srgb, var(--ui-sky) 7%, var(--c-panel)));
-  box-shadow: 0 6px 26px rgb(15 26 60 / 18%);
+  background: color-mix(in srgb, var(--ac-panel) 82%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  backdrop-filter: blur(24px) saturate(1.25);
+  box-shadow: 0 6px 26px rgb(15 26 60 / 18%), inset 0 0 0 .6px rgb(255 255 255 / 40%);
   border-radius: 0 0 28px 28px;
   overflow: hidden;
   isolation: isolate;
@@ -119,7 +121,7 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 .ac-sheet nav button[aria-pressed="true"] {
   color: var(--c-icon-active);
   border-color: currentColor;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 .appearance-editor :is(.theme-section-page, .theme-interface) {
   overscroll-behavior: contain;
@@ -151,16 +153,16 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 }
 .ac-options button[aria-pressed="true"] {
   color: var(--c-icon-active);
-  background: var(--c-panel);
-  box-shadow: 0 2px 6px rgb(13 23 58 / 10%);
-  font-weight: 700;
+  background: color-mix(in srgb, var(--c-panel) 78%, transparent);
+  box-shadow: inset 0 0 0 .8px color-mix(in srgb, var(--c-icon-active) 34%, transparent);
+  font-weight: var(--float-weight, 400);
 }
 .ac-options svg { width: 24px; height: 24px; --c-desktop-icon: currentColor; }
 .ac-card, .ac-type-test, .ac-sheet .theme-controls {
   margin-top: 8px;
   padding: 4px 12px;
   border-radius: var(--ui-radius-card);
-  background: var(--c-panel);
+  background: color-mix(in srgb, var(--c-panel) 42%, transparent);
   border: 1px solid var(--ui-hairline);
   box-shadow: none;
 }
@@ -179,8 +181,8 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 }
 .ac-shortcut { width: 100%; }
 .ac-add-wallpaper {
-  color: var(--c-on-active);
-  background: var(--c-icon-active);
+  color: var(--c-icon-active);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-icon-active) 46%, transparent);
   padding: 8px 24px;
   border-radius: 24px;
 }
@@ -209,11 +211,11 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 .ac-switch input { width: 20px; height: 20px; }
 .ac-sheet :is(.is-grid, .is-cell) { cursor: auto; }
 .ac-sheet .is-grid { grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); }
-.ac-sheet .is-frame { background: var(--ac-tint); border: none; }
+.ac-sheet .is-frame { background: color-mix(in srgb, var(--c-icon-active) 9%, transparent); border: none; }
 .ac-image { display: grid; place-items: center; width: 100%; height: 100%; --c-desktop-icon: var(--c-icon-active); }
 .ac-image svg { opacity: 1; }
 .ac-sheet .is-label { font-size: 1em; color: var(--c-text-title); }
-.ac-sheet .is-cell input[type="url"] { color: var(--c-text-title) !important; background: var(--c-input) !important; font-size: .92em !important; height: 36px !important; }
+.ac-sheet .is-cell input[type="url"] { color: var(--c-text-title) !important; background: color-mix(in srgb, var(--c-input) 70%, transparent) !important; font-size: .92em !important; height: 36px !important; }
 .ac-sheet .is-cell button:not(.ui-card-delete,.ac-image) { font-size: .9em !important; min-height: 32px; }
 .ac-sheet .ui-card-delete { color: var(--c-icon); background: var(--c-panel); }
 .ac-sheet button:focus-visible, .ac-entry:focus-visible { outline: 2px solid var(--c-icon-active); outline-offset: -2px; }

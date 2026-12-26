@@ -1950,7 +1950,7 @@ function WidgetManagerPage({
                }
              }}
           >
-            {(showStudio && !editingTemplate) ? "收起面板" : "➕ 建立新元件"}
+            {(showStudio && !editingTemplate) ? "收起面板" : <><Plus size={16} strokeWidth={1.6} className="inline-block align-[-3px] mr-1" aria-hidden="true" />建立新元件</>}
           </button>
           <p className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)] font-medium mt-3">建立和管理個性化桌面元件</p>
         </div>
