@@ -69,11 +69,13 @@ export type PhoneChatAppProps = {
     /** 從桌面「朋友圈」圖示進來時直接停在朋友圈分頁 */
     initialTab?: "messages" | "feeds";
     onSessionChange?: (session: ChatSession | null) => void;
+    /** 聊天室或 AI 助手開著沒有；AI 助手的 onSessionChange 回報的是 null，分不出來 */
+    onRoomOpenChange?: (open: boolean) => void;
     sharePayload?: ChatSharePayload | null;
     onShareDone?: () => void;
 };
 
-export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSessionId, initialTab, onSessionChange, sharePayload, onShareDone }: PhoneChatAppProps) {
+export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSessionId, initialTab, onSessionChange, onRoomOpenChange, sharePayload, onShareDone }: PhoneChatAppProps) {
     const [activeTab, setActiveTab] = useState<TabKey>(initialTab ?? "messages");
     // 聊天資料已經讀進來時直接畫，不先空一格
     const [activeSession, setActiveSession] = useState<ChatSession | null>(() =>
@@ -83,6 +85,11 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
     const [chatAppCSS, setChatAppCSS] = useState(() =>
         typeof window !== "undefined" ? kvGet("chat-app-custom-css") || "" : ""
     );
+    const roomOpen = Boolean(activeSession || activeMascot);
+    useEffect(() => {
+        onRoomOpenChange?.(roomOpen);
+        return () => onRoomOpenChange?.(false);
+    }, [roomOpen, onRoomOpenChange]);
     // Cache all visited sessions so their ChatRoom stays mounted (hidden)
     const [visitedSessions, setVisitedSessions] = useState<Map<string, ChatSession>>(new Map());
     const [dbReady, setDbReady] = useState(isChatStorageHydrated);
