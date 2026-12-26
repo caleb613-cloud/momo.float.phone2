@@ -1,0 +1,48 @@
+/* 表情包管理（圖集清單、圖集內頁）的淺色：霧藍玻璃配固定深字，滑到哪裡都同一種，不照位置換深淺。
+   深色、使用者自己設了頁面底、卡片或字的顏色時，照 chat-list.css 原本的。 */
+:root:not([data-float-theme="dark"]) .phone-shell .chat-app:not([data-own~="list"], [data-own~="listbody"], [data-own~="card"], [data-own~="var-card"], [data-own~="var-text-title"], [data-own~="var-text"], [data-own~="veil-light"], [data-own~="veil-dark"]) .chat-sky-inner .chat-sticker-page {
+  --st-glass: rgb(204 218 241 / 70%);
+  --st-rim: rgb(255 255 255 / 40%);
+  --st-ink: rgb(24 34 58);
+  --st-soft: rgb(46 58 86);
+  --st-disc: rgb(255 255 255 / 26%);
+  --st-bin: rgb(255 255 255 / 38%);
+  --st-blur: blur(14px);
+  --st-sky: rgb(155 177 217);
+
+  & > .page-body, & > .page-body [data-hg-side] {
+    --sky-paper: var(--st-ink);
+    --sky-muted: var(--st-soft);
+    --sky-soft: var(--st-soft);
+    --sky-line: var(--st-rim);
+    --sky-glass: var(--st-glass);
+    --c-text-title: var(--st-ink);
+    --c-text: var(--st-soft);
+    --c-icon: var(--st-ink);
+    --c-icon-active: var(--st-ink);
+    --c-danger: var(--st-ink);
+    --c-card: var(--st-glass);
+    --c-card-border: var(--st-rim);
+    --c-input: var(--st-disc);
+    --c-input-border: var(--st-rim);
+    text-shadow: none;
+    transition: none;
+  }
+  & > .page-header .page-header-right button { color: var(--st-ink); }
+
+  /* 霧化要看得到後面的天空，內容區自己不能有遮罩：標題列下緣改疊一小條同色的天空，卡片捲進去才不是硬切。
+     底部留白改放在會捲的那一層裡面，玻璃才不會在螢幕底上面斷掉 */
+  & > .page-body.page-body.page-body { padding-bottom: 0; -webkit-mask-image: none; mask-image: none; }
+  & > .page-body > .overflow-y-auto { padding-bottom: calc(32px + var(--home-bar, 0px)); }
+  &:has(.sticker-pack-new)::after { content: ""; position: absolute; z-index: 1; inset: var(--sky-head) 0 auto; height: 14px; background: linear-gradient(var(--st-sky), transparent); pointer-events: none; }
+  & :is(.sticker-pack-card, .sticker-pack-new, .sticker-library) { background: var(--st-glass); -webkit-backdrop-filter: var(--st-blur); backdrop-filter: var(--st-blur); }
+  & .sticker-pack-card { box-shadow: none !important; }
+  & .sticker-pack-new { opacity: 1; & span { color: var(--st-ink); } }
+  & .sticker-library { border: 1px solid var(--st-rim); border-bottom: 0; box-shadow: none; }
+  & .sticker-disc { background: var(--st-disc); box-shadow: none; }
+  & .sticker-bin { background: var(--st-bin); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  & .sticker-tile { background: var(--st-disc); }
+  & .ui-chip { background: var(--st-glass); border-color: var(--st-rim); color: var(--st-ink); }
+  /* 小字不再打淡，霧藍底上才看得清楚 */
+  & .page-body :is(.opacity-40, .opacity-50, .opacity-60, .opacity-70) { opacity: 1; }
+}
