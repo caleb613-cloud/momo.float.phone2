@@ -70,7 +70,9 @@ import { buildWatchTogetherBlock } from "./watch-together";
 import { MEMORY_USE_NOTE, formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadAllGroupTopics, memberTopicLines } from "./group-topic-boxes";
 import { maybeRunSummarization } from "./memory-summarizer";
-import { prepareShortTermContext } from "./short-term-assembler";
+import { prepareShortTermContext, summarizedMark } from "./short-term-assembler";
+import { foldDroppedTurns, storyTurnNotes } from "./story-continuity";
+import { resolveContextRangeMode } from "./context-range";
 import { nextPaint } from "./next-paint";
 import { parseActionTags, dispatchActions } from "./action-parser";
 import { findEnabledToolForSchema, getEnabledTools, type EnabledTool } from "./tool-storage";
@@ -2156,12 +2158,22 @@ export function renderPrivateChatTailSection(
             // 線下：貼在最新訊息旁的寫法提醒。人稱、稱呼、只寫發生過的每輪都帶（含本體與改過格式的人）；
             // 小說筆法規則在時（本體以外、出廠格式或按過「加進去」）再帶篇幅、對白、換詞與隨機切入點
             const novel = !aiSelf && state.llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_NOVEL_MARKER));
-            return [buildOfflineTurnReminder({
+            const noMeeting = aiSelf || offlineNoMeeting(character.id);
+            // 接續：前文用過的描述不再寫、從上一段的狀態接（隔空互動沒有共同的姿勢可換，不叫他換）
+            const continuity = storyTurnNotes({
+                turns: historyForPrompt,
+                names: { char: character.name, user: userName },
+                persona: [character.persona, character.personality].filter(Boolean).join("\n"),
+                who: noMeeting ? character.name : "兩人",
+                canAdvance: !noMeeting,
+                yieldTo: "上面的線下格式另有要求時，以那邊為準。",
+            });
+            return [...(continuity ? [continuity] : []), buildOfflineTurnReminder({
                 charName: character.name,
                 userName,
                 userGender: userIdentity?.gender,
                 novel,
-                noMeeting: aiSelf || offlineNoMeeting(character.id),
+                noMeeting,
             })];
         }
         case "now": {
@@ -2423,13 +2435,29 @@ export async function buildChatPromptMessages(
     const toolsEnabled = enabledTools.length > 0
         && (options?.forceEnableTools === true || presetIncludesToolsMacro(preset, resolvedAppId, effectiveAppTags));
     const usesNativeActions = Boolean(toolsEnabled && nativeToolProtocolForConfig(config));
-    const { recentBlocks, truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems } = prepareShortTermContext(character.id, resolvedAppId, {
+    const shortTerm = prepareShortTermContext(character.id, resolvedAppId, {
         history: historyForPrompt,
         includeDirectChatEntries: isOfflineMode,
         includeNativeToolHistory: usesNativeActions,
         excludeOfflineSessionId: options?.excludeOfflineSessionId,
         promptTimestampOptions,
     });
+    const { recentBlocks, wbActivationContext, wbCrossAppContext } = shortTerm;
+    // 線下：超過短期範圍、整段送不到的那幾輪換成它們自己的摘要（總量照設定的上限；已整理進長期記憶的、自訂「最近幾則」的不補）
+    const summarizedAt = isOfflineMode ? summarizedMark([character.id]) : null;
+    const offlineSummaryRx = new RegExp(`<(${[...new Set([preset?.story_summary_tag?.trim() || "summary", "summary"])].map(tag => tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})>([\\s\\S]*?)</\\1>`, "i");
+    const folded = isOfflineMode && !session.isGroup && resolveContextRangeMode(memConfig) !== "manual"
+        ? foldDroppedTurns({
+            history: historyForPrompt,
+            kept: shortTerm.truncatedHistory,
+            items: shortTerm.unifiedRecentItems,
+            budget: memConfig.shortTermTokenBudget,
+            summaryOf: msg => msg.role === "assistant" && !(summarizedAt && msg.createdAt <= summarizedAt) ? offlineSummaryRx.exec(msg.content)?.[2] : undefined,
+            title: "【這次線下更早發生過的事（摘要，舊到新）】",
+        })
+        : null;
+    const truncatedHistory = folded?.kept ?? shortTerm.truncatedHistory;
+    const unifiedRecentItems = folded?.items ?? shortTerm.unifiedRecentItems;
     const promptHistory = applyVisionImagePromptLimit(
         truncatedHistory.map(msg => ({ ...msg })),
         resolveVisionImagePromptLimit(session),
