@@ -44,10 +44,11 @@ export function wallSpot(page: { width: number; height: number }, box: { left: n
 /** 書脊正面：書架上看到的、和動畫一開始看到的是同一個。 */
 export function BookSpine({ book, shadow = false, spot }: { book: BookLike; shadow?: boolean; spot?: WallSpot }) {
     const { art, thin } = bookBuild(book.title);
+    // 夜裡照過燈的書脊都是暗的，淺色的書也要用淺字
     const { text, lines, airy, slots } = spineTitle(book.title);
     const cloth = parseInt(art.tone.slice(1, 3), 16), pale = cloth >= 160;
     return (
-        <span className={styles.spine} aria-hidden="true" style={{ color: art.ink, "--tone": art.tone, "--slots": slots, "--night-ink": pale ? "#0d0a08" : cloth > 128 ? "#cfac80" : "#b5946a", "--night-stroke": pale ? ".08px" : "0px" } as CSSProperties}>
+        <span className={styles.spine} aria-hidden="true" style={{ color: art.ink, "--tone": art.tone, "--slots": slots, "--night-ink": cloth >= 200 ? "#fff1d8" : pale ? "#e0c698" : cloth > 128 ? "#cfac80" : "#b5946a" } as CSSProperties}>
             <ArtPiece piece={art.spine} shadow={shadow} spot={spot} />
             <span className={styles.spineBox}><span className={styles.spineTitle} data-lines={lines} data-airy={airy ? "" : undefined} data-thin={thin ? "" : undefined}>{text}</span></span>
         </span>
