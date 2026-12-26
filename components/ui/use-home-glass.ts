@@ -3,12 +3,31 @@
 import { useLayoutEffect } from "react";
 import { SKY_LINE_BELOW, trackSkySides } from "@/lib/home-glass-sides";
 import { splitBackgroundLayers } from "@/lib/ios-status-bar-edge";
-import { HOME_GLASS_VEIL_MAX, ownsPalette, readWallpaperTone, type WallpaperTone } from "@/lib/home-glass";
+import { fitWallpaper, HOME_GLASS_VEIL_MAX, ownsPalette, readWallpaperTone, type WallpaperFit, type WallpaperTone } from "@/lib/home-glass";
 
-const tones = new Map<string, WallpaperTone>();
+type Measured = WallpaperTone & { fit: WallpaperFit };
+const tones = new Map<string, Measured>();
 
-/** 把桌布縮成 24×52 讀亮度；縮這麼小等於先模糊過，只看大塊明暗 */
-async function measure(image: string): Promise<WallpaperTone | null> {
+/** 照畫面置中鋪滿的方式把桌布縮小再讀 */
+function shrink(picture: HTMLImageElement, white: number, across: number, down: number): Uint8ClampedArray | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = across;
+  canvas.height = down;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return null;
+  const scale = Math.max(across / picture.naturalWidth, down / picture.naturalHeight);
+  const width = picture.naturalWidth * scale;
+  const height = picture.naturalHeight * scale;
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, across, down);
+  context.drawImage(picture, (across - width) / 2, (down - height) / 2, width, height);
+  context.fillStyle = `rgba(255, 255, 255, ${white})`;
+  context.fillRect(0, 0, across, down);
+  return context.getImageData(0, 0, across, down).data;
+}
+
+/** 把桌布縮成 24×52 讀亮度；縮這麼小等於先模糊過，只看大塊明暗。小塊的亮處（雪、浪花）再用 96×208 看一次。一張圖只讀一次 */
+async function measure(image: string): Promise<Measured | null> {
   const known = tones.get(image);
   if (known) return known;
   const layers = splitBackgroundLayers(image);
@@ -21,26 +40,19 @@ async function measure(image: string): Promise<WallpaperTone | null> {
   picture.src = url;
   try {
     await picture.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = 24;
-    canvas.height = 52;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) return null;
-    const scale = Math.max(24 / picture.naturalWidth, 52 / picture.naturalHeight);
-    const width = picture.naturalWidth * scale;
-    const height = picture.naturalHeight * scale;
-    context.fillStyle = "#fff";
-    context.fillRect(0, 0, 24, 52);
-    context.drawImage(picture, (24 - width) / 2, (52 - height) / 2, width, height);
-    context.fillStyle = `rgba(255, 255, 255, ${white})`;
-    context.fillRect(0, 0, 24, 52);
-    const tone = readWallpaperTone(context.getImageData(0, 0, 24, 52).data);
-    tones.set(image, tone);
-    return tone;
+    const rough = shrink(picture, white, 24, 52);
+    const fine = shrink(picture, white, 96, 208);
+    if (!rough || !fine) return null;
+    const tone = readWallpaperTone(rough);
+    const result = { ...tone, fit: fitWallpaper(fine, tone) };
+    tones.set(image, result);
+    return result;
   } catch {
     return null; // 讀不到就用最穩的那一組
   }
 }
+
+const FIT_VARS = ["--hg-paper", "--hg-ink", "--hg-head", "--hg-head-halo"];
 
 /** 彈窗關掉時 React 已經把它拿掉了；放回最外層淡出 0.16 秒再真的移除。不能點、不能聚焦，不擋下一步。 */
 function letModalsLeave(shell: HTMLElement): () => void {
@@ -130,7 +142,7 @@ export function useHomeGlass(active = true, page = "") {
     const apply = async () => {
       if (!wallpaper.hasAttribute("data-custom")) {
         delete shell.dataset.wallpaperTone;
-        shell.style.removeProperty("--hg-veil");
+        for (const name of ["--hg-veil", ...FIT_VARS]) shell.style.removeProperty(name);
         return;
       }
       const image = getComputedStyle(wallpaper).backgroundImage;
@@ -143,6 +155,15 @@ export function useHomeGlass(active = true, page = "") {
       if (gone || !tone) return;
       shell.dataset.wallpaperTone = tone.tone;
       shell.style.setProperty("--hg-veil", String(tone.veil));
+      for (const name of FIT_VARS) shell.style.removeProperty(name);
+      if (own) return; // 使用者自己的配色照她的
+      const { paper, head, halo } = tone.fit;
+      if (paper) shell.style.setProperty("--hg-paper", paper);
+      if ((tone.tone === "light") !== (head === "dark")) for (const name of ["--hg-ink", "--hg-head"]) shell.style.setProperty(name, head === "dark" ? "rgb(26 35 58)" : "rgb(250 251 252)");
+      if (halo) {
+        const glow = head === "dark" ? "250 251 252" : "20 26 38";
+        shell.style.setProperty("--hg-head-halo", [2, 5, 10, 20].map((size, i) => `0 0 ${size}px rgb(${glow} / ${Math.round(Math.min(.92, halo * (3 - i * .4)) * 100)}%)`).join(", "));
+      }
     };
     void apply();
     const stopLeaving = letModalsLeave(shell);
@@ -154,7 +175,7 @@ export function useHomeGlass(active = true, page = "") {
       observer.disconnect();
       delete shell.dataset.homeGlass;
       delete shell.dataset.wallpaperTone;
-      shell.style.removeProperty("--hg-veil");
+      for (const name of ["--hg-veil", ...FIT_VARS]) shell.style.removeProperty(name);
     };
   }, [active]);
 

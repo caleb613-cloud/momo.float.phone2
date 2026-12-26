@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { CoverQuote, CoverTitle, Deck } from "@/components/interview/cover-title";
+import { OwnCSS, useOwnCSS, useOwnInk, useOwnText, type InkSpot } from "@/components/ui/own-css";
 import { PageShell } from "@/components/ui/page-shell";
 
 import { loadCharacters } from "@/lib/character-storage";
@@ -168,6 +169,14 @@ function getIssueCharacterNameMap(issue: InterviewIssue): Record<string, string>
 function SmallCaps({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <span className={`interview-small-caps ${className}`}>{children}</span>;
 }
+
+/** 使用者鋪了底時要自己選深字或淺字的地方；樣式在 styles/interview-magazine.css「使用者自己的顏色」 */
+const INK_SPOTS: Record<string, InkSpot> = {
+  page: { at: [".page-shell > .page-body"], paint: "page-body-bg" },
+  head: { at: [".page-header"], paint: "header-bg" },
+  card: { at: [], paint: "card" },
+  panel: { at: [".interview-drawer", ".interview-dialog"], paint: "panel" },
+};
 
 export function InterviewMagazineApp({ onClose }: Props) {
   const [screen, setScreen] = useState<Screen>("home");
@@ -749,8 +758,14 @@ export function InterviewMagazineApp({ onClose }: Props) {
     }
   };
 
+  // 使用者自己的主題色、全域 CSS；沒設就什麼都不做
+  const appRef = useRef<HTMLDivElement>(null);
+  const own = useOwnCSS();
+  useOwnInk(appRef, useOwnText(own), INK_SPOTS, screen);
+
   return (
-    <div className="interview-app" data-screen={screen}>
+    <div ref={appRef} className="interview-app" data-screen={screen}>
+        <OwnCSS own={own} scope=".interview-app" />
         {screen === "setup" ? (
           <SetupScreen
             issueNumber={issues.reduce((largest, issue) => Math.max(largest, issue.issueNumber || 0), 0) + 1}
