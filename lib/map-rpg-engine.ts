@@ -3,6 +3,7 @@
 
 import type { WorldSkeleton, WorldSkeletonInput, EventScene, GameSave, WorldNPC, QuestLine, EncounterSeed, CharacterAgent, AgentDecision, RichRegion, Declaration, CharStats } from "./map-types";
 import { nextPaint } from "./next-paint";
+import { usedPhrasesNote } from "./story-continuity";
 import { extractJSON } from "./map-json-extract";
 import { STAT_LABELS, ALL_STATS } from "./map-types";
 import { simpleLLMCall } from "./api-helpers";
@@ -554,6 +555,19 @@ function truncateByTokenBudget(items: string[], budget: number): string[] {
   return items;
 }
 
+/**
+ * 旁白與 NPC 寫過的描述不再寫。對話歷史一行一則：她和隊員說的話、宣言、擲骰結果都不算。
+ * 往哪裡走照她選的，這裡只管用詞。
+ */
+function dmUsedNote(ctx: DMContext): string {
+  const player = dmPlayerName(ctx);
+  const party = [player, ...ctx.companionNames];
+  const lines = (ctx.previousDialogue ?? "").split("\n").map(line => line.trim())
+    .filter(line => line.length >= 12 && !/D100\s*=/.test(line) && !party.some(name => line.startsWith(name)));
+  const used = usedPhrasesNote({ texts: lines.slice(-200), names: { char: "", user: player }, others: [...ctx.companionNames, ctx.npcName ?? "", ...(ctx.director?.keyNpcsMet ?? [])] });
+  return used ? `\n# 旁白用詞\n${used}\n只管 narration 和 npc_lines 的文字；道具名、地名、任務名、選項與數值照常寫。` : "";
+}
+
 function buildDMUserMsg(ctx: DMContext): string {
   const dm = ctx.dmDossier;
   const dir = ctx.director;
@@ -671,7 +685,7 @@ HP：生命值。DM根據劇情在lost里扣HP，格式"HP-15"（玩家）或"�
 journal欄位：用第三人稱記錄（用 {{user}} 而不是"我"或"你"）。
 日誌：${truncateByTokenBudget(ctx.recentJournal, tokenConfig.journalTokenBudget).join("；")}
 ${ctx.previousDialogue ? `\n對話歷史：\n${truncateByTokenBudget(ctx.previousDialogue.split("\n"), tokenConfig.dialogueTokenBudget).join("\n")}` : ""}
-${ctx.declarations?.length ? `\n# 本輪宣告\n${ctx.declarations.map(d => `${d.speaker}：\n  說：「${d.speech}」\n  做：${d.action}`).join("\n\n")}` : ""}`;
+${ctx.declarations?.length ? `\n# 本輪宣告\n${ctx.declarations.map(d => `${d.speaker}：\n  說：「${d.speech}」\n  做：${d.action}`).join("\n\n")}` : ""}${dmUsedNote(ctx)}`;
 }
 
 export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneResult> {
@@ -891,7 +905,10 @@ export async function companionDeclare(
       };
     } catch {
       // Fallback: parse RP-style "(動作)臺詞" or "*動作*臺詞" format
-      const text = rawOutput.slice(0, 1500).trim();
+      // 太長時停在句尾，不切在半句
+      const head = rawOutput.slice(0, 1500);
+      const end = Math.max(...["。", "！", "？", "」", "\n"].map(mark => head.lastIndexOf(mark)));
+      const text = (rawOutput.length > 1500 && end > 600 ? head.slice(0, end + 1) : head).trim();
       const rpMatch = text.match(/^[（(](.+?)[）)](.+)/s) || text.match(/^\*(.+?)\*(.+)/s);
       if (rpMatch) {
         return { speaker: character.name, speech: rpMatch[2].trim(), action: rpMatch[1].trim(), emotion: "neutral" };
