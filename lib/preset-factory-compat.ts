@@ -282,7 +282,7 @@ export function toLegacyXiaohongshuWording(text: string): string {
 }
 export const XIAOHONGSHU_WORDING_LINES: readonly string[] = [
     "以下是小紅書候選筆記、已有評論和點讚/收藏數量：",
-    "- {{char}}自己釋出的內容需要輸出點讚數、收藏數、評論數和前兩個點讚/收藏暱稱，並附帶 3 到 8 條評論；評論主要來自小紅書路人，但可以有 1~2 條由{{char}}自己作為筆記作者出現來回應路人",
+    "- {{char}}自己發布的內容需要輸出點讚數、收藏數、評論數和前兩個點讚/收藏暱稱，並附帶 3 到 8 條評論；評論主要來自小紅書路人，但可以有 1~2 條由{{char}}自己作為筆記作者出現來回應路人",
     "- 發帖下的評論可以包含樓中樓；如需樓中樓，使用 [評論N回覆對象]評論M，其中 M 必須是前面已經出現過的評論編號",
     "- 當{{char}}本人作為發帖下的評論作者出現時，[評論N作者] 直接填 {{char}}，並用 [評論N回覆對象] 指向你回應的路人評論編號",
     "- 點讚、收藏由{{char}}自己判斷，填 是 或 否",
@@ -304,9 +304,72 @@ export const XIAOHONGSHU_WORDING_LINES: readonly string[] = [
 ];
 const XIAOHONGSHU_WORDING_FIXES = new Map(XIAOHONGSHU_WORDING_LINES.map(line => [toLegacyXiaohongshuWording(line), line]));
 
+// ── 小紅書用字第二批：英文句換成繁體、「釋出」這類轉壞的字 ──────────
+// 舊出廠原文（用來比對，不能改）；整行相同才換，自己改過的行原樣送出。
+const XIAOHONGSHU_LINE_REWRITES = new Map<string, string>([
+    [
+        "All generated comments and replies must come from NPC Xiaohongshu strangers, not from the post author.",
+        "所有評論和回覆都來自小紅書陌生網友，不能是發文的人。",
+    ],
+    [
+        "The post author must never appear as a generated commenter, replier, liker, saver, follower, or private-message sender.",
+        "發文的人不能出現在點讚、收藏、關注的暱稱裡，也不能是私信的傳送者。",
+    ],
+    [
+        "Do not use the user's nickname, Xiaohongshu ID, profile name, configured persona name, or wording such as \"樓主\", \"本人\", or \"我自己\" to imply the user is interacting with their own note.",
+        "不要用使用者的暱稱、小紅書帳號或設定的名字，也不要用「樓主」「本人」「我自己」的口氣，寫成使用者在自己的筆記下互動。",
+    ],
+    [
+        "- Xiaohongshu comments must come from strangers. In most cases, these users have no way to know {{char}}'s private life unless {{char}} is a public figure; do not use acquaintances from Moments, group chats, or private chats.",
+        "- 評論要來自陌生網友；除非{{char}}是公眾人物，他們通常不會知道{{char}}的私生活。不要拿朋友圈、群聊或私聊裡認識的人來當網友。",
+    ],
+    [
+        "根據對話物件、使用者剛發的私信、歷史私信和相關筆記資訊，生成自然的私信回覆。",
+        "根據對話對象、使用者剛發的私信和歷史私信，生成自然的私信回覆；有附上筆記時，對方就是看了那篇筆記才來私信的。",
+    ],
+]);
+const XIAOHONGSHU_WORD_FIXES: ReadonlyArray<[string, string]> = [
+    ["釋出", "發布"],
+    ["教程", "教學"],
+    ["網路黑話", "網路用語"],
+    ["可用黑話", "可用網路用語"],
+    ["不裝逼", "不裝腔作勢"],
+    ["營銷號", "行銷帳號"],
+    ["並回復", "並回覆"],
+];
+export const XIAOHONGSHU_OLD_LINES: readonly string[] = [
+    "內容可以是生活分享、吐槽、求助、種草、城市日常、情緒記錄、教程、穿搭、美食、學習、工作、旅行等。",
+    "- 筆記以碎片化、去精緻化的日常分享為主，標題正文口語化、可用網路黑話/表情/不完整句，不煽情、不裝逼、不寫小作文；多種形式並存（吐槽、疑問、求助、種草、踩雷、曬圖、碎碎念等）。",
+    "[正文]釋出文案",
+    "你正在模擬小紅書陌生網友對使用者剛釋出筆記的互動。",
+    "All generated comments and replies must come from NPC Xiaohongshu strangers, not from the post author.",
+    "The post author must never appear as a generated commenter, replier, liker, saver, follower, or private-message sender.",
+    "Do not use the user's nickname, Xiaohongshu ID, profile name, configured persona name, or wording such as \"樓主\", \"本人\", or \"我自己\" to imply the user is interacting with their own note.",
+    "- 評論要短、口語化，像隨手一打的真實評論，可用黑話/表情/不完整句；不煽情、不裝逼、不寫小作文。",
+    "- 私信也要口語自然，別像客服或營銷號。",
+    "- 回覆像真實評論區接話，短、口語、就事論事，可用黑話/表情/梗；不寫小作文、不煽情、不裝逼。",
+    "- 評論短、口語化、就事論事，可用黑話/表情/梗；不寫小作文、不煽情、不裝逼，別像機器人總結。",
+    "根據對話物件、使用者剛發的私信、歷史私信和相關筆記資訊，生成自然的私信回覆。",
+    "別客服腔、別營銷號腔，符合這個陌生網友的身份和性格，自然像真人私聊。",
+    "- 以碎片化、去精緻化的日常分享為主，使用口語、網路黑話、表情等加強日常不經意感，*不煽情、不裝逼。*",
+    "- 同時輸出 1 條{{char}}自己釋出的小紅書內容；每次由{{char}}自行選擇普通筆記或影片筆記，只輸出其中一種",
+    "- {{char}}自己釋出的內容需要輸出點讚數、收藏數、評論數和前兩個點讚/收藏暱稱，並附帶 3 到 8 條評論；評論主要來自小紅書路人，但可以有 1~2 條由{{char}}自己作為筆記作者出現來回應路人",
+    "- Xiaohongshu comments must come from strangers. In most cases, these users have no way to know {{char}}'s private life unless {{char}} is a public figure; do not use acquaintances from Moments, group chats, or private chats.",
+    "- {{char}}的評論要短、口語化，像隨手一打的真實評論，可用網路黑話、表情、不完整句；不煽情、不裝逼、不寫小作文。",
+    "你正在以{{char}}的身份檢視小紅書評論區，並回復當前觸發的評論或回覆。",
+    "- 回覆要像真實評論區接話，短、口語化、就事論事，可用黑話/表情/梗；不寫小作文、不煽情、不裝逼。",
+];
+function rewriteXiaohongshuLine(line: string): string {
+    return XIAOHONGSHU_LINE_REWRITES.get(line) ?? XIAOHONGSHU_WORD_FIXES.reduce((text, [from, to]) => text.split(from).join(to), line);
+}
+/** 舊出廠行 → 現在的出廠行（「點贊」那一版也對得到） */
+export const XIAOHONGSHU_FACTORY_UPGRADES: ReadonlyMap<string, string> = new Map(
+    XIAOHONGSHU_OLD_LINES.flatMap(line => [[line, rewriteXiaohongshuLine(line)], [toLegacyXiaohongshuWording(line), rewriteXiaohongshuLine(line)]] as Array<[string, string]>),
+);
+
 export function adaptXiaohongshuFactoryText(content: string): string {
     if (!content || !content.includes("<xiaohongshu_")) return content;
-    return content.split("\n").map(line => XIAOHONGSHU_WORDING_FIXES.get(line) ?? line).join("\n");
+    return content.split("\n").map(line => XIAOHONGSHU_FACTORY_UPGRADES.get(line) ?? XIAOHONGSHU_WORDING_FIXES.get(line) ?? line).join("\n");
 }
 
 // ── 劇情、漫卷、冒險、閱讀：錯字、大陸用語、前後打架的幾行 ──────────

@@ -104,10 +104,10 @@
       "reason": "內建預設的模型提示詞，提示詞不跟介面改詞"
     },
     {
-      "file": "lib/xiaohongshu-types.ts",
+      "file": "lib/preset-factory-compat.ts",
       "contains": "釋出",
       "vocab": true,
-      "reason": "小紅書生成的模型提示詞與輸出格式"
+      "reason": "小紅書舊出廠原文，用來比對使用者手機裡的舊副本"
     },
     {
       "file": "lib/xiaohongshu-memory.ts",
