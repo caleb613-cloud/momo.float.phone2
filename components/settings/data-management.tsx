@@ -231,12 +231,12 @@ function ModulePieChart({ modules, totalBytes }: { modules: ModuleStats[]; total
       </div>
       <div className="data-pie-legend">
         {modules.map((module) => (
-          <div key={module.moduleId} className="data-pie-legend-item" data-hg-split="">
+          <div key={module.moduleId} className="data-pie-legend-item">
             <span className="data-pie-dot" style={{ background: MODULE_ACCENTS[module.moduleId] }} />
             <span className="data-pie-name">{module.label}</span>
             <span className="data-pie-value">{module.percent}% · {formatBytes(module.bytes)}</span>
             {module.details && module.details.length > 0 && (
-              <span className="data-pie-detail" data-hg-split="">
+              <span className="data-pie-detail">
                 {module.details.slice(0, 3).map((detail, index) => (
                   <span key={`${detail.label}-${index}`}>{`${detailLabels[detail.label] ?? detail.label} ${formatBytes(detail.bytes)}`}</span>
                 ))}

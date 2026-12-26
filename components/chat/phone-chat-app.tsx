@@ -7,7 +7,7 @@ import { MomentsFeed } from "./moments-feed";
 import { ChatRoom } from "./chat-room";
 import { MascotChatRoom } from "./mascot-chat-room";
 import { UserProfilePanel } from "./user-profile-panel";
-import { useChatSky, useModalSky } from "./use-chat-sky";
+import { useModalSky } from "./use-chat-sky";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { TabContactsIcon, TabHomeIcon, TabMessageIcon, TabMomentsIcon } from "./chat-art-icons";
 import { CHAT_MESSAGE_PUSHED_EVENT, ChatSession, loadChatContacts, loadChatSessions, pushChatMessage, hydrateChatStorage, isChatStorageHydrated, markChatSessionRead, setActiveChatSessionId } from "@/lib/chat-storage";
@@ -58,9 +58,7 @@ function countUnread(): number {
 
 /** 主頁和它的內頁共用的外層：天空固定在後面 */
 function SkyPage({ children }: { children: React.ReactNode }) {
-    const ref = useRef<HTMLDivElement>(null);
-    useChatSky(ref);
-    return <div ref={ref} className="chat-list-page chat-sky-inner relative flex-1 h-full">{children}</div>;
+    return <div className="chat-list-page chat-sky-inner relative flex-1 h-full">{children}</div>;
 }
 
 export type PhoneChatAppProps = {

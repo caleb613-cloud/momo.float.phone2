@@ -6,11 +6,16 @@ export type Rgb = readonly [number, number, number];
 /** 天空的兩段，各給對字最不利的顏色：上面的天空、下面的雲海 */
 export type Skies = { sky: Rgb; clouds: Rgb };
 export type Words = { ink: Rgb; soft: Rgb };
-export type Frost = { tint: Rgb; /** 主題色多厚，0～1 */ veil: number; sky: Words; clouds: Words };
+/** 從天空一路捲到雲海都用同一種：主題色鋪厚一點，字只有一種深淺 */
+export type FixedFrost = Words & { tint: Rgb; veil: number };
+export type Frost = { fixed: FixedFrost; tint: Rgb; /** 主題色多厚，0～1 */ veil: number; sky: Words; clouds: Words };
 
 const TARGET = 4.6;
 const THICK = 0.3;
 const THIN = 0.12;
+/** 固定一種樣子時最少多厚；字要清楚到多少 */
+const FIXED = 0.66;
+const CLEAR = 5.8;
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
 
@@ -59,5 +64,24 @@ export function frostFor(card: Rgb, title: Rgb, soft: Rgb, skies: Skies): Frost 
     // 次要字的深淺合用就用主題的，不夠清楚往標題字靠
     return { ink, soft: firm(light(soft) > 0.4 === pale ? soft : mix(ink, behind, 0.14), ink) };
   });
-  return { tint, veil, sky, clouds };
+  return { tint, veil, sky, clouds, fixed: fixedFor(card, title, soft, skies, { tint, veil, parts }) };
+}
+
+/** 兩段天空本來就都用淺字（深色）：玻璃照原本的厚度。一亮一暗（淺色）：照主題自己的底和字，鋪到兩段都讀得清楚 */
+function fixedFor(card: Rgb, title: Rgb, soft: Rgb, skies: Skies, thin: { tint: Rgb; veil: number; parts: readonly { ink: Rgb; pale: boolean }[] }): FixedFrost {
+  const unders = [skies.sky, skies.clouds];
+  const same = thin.parts[0].pale === thin.parts[1].pale;
+  const pale = same ? thin.parts[0].pale : wantsLight(card);
+  const away = pale ? WHITE : BLACK;
+  const tint = same ? thin.tint : card;
+  const firm = (color: Rgb, behind: readonly Rgb[]) => {
+    let words = color;
+    for (let step = 0.1; step <= 1 && behind.some((under) => reads(words, under) < CLEAR); step += 0.1) words = mix(color, away, step);
+    return words;
+  };
+  const ink = same ? thin.parts[0].ink : firm(light(title) > light(card) === pale ? title : away, [card]);
+  let veil = same ? thin.veil : FIXED;
+  const behind = () => unders.map((under) => mix(under, tint, veil));
+  while (!same && veil < 0.94 && behind().some((under) => reads(ink, under) < CLEAR)) veil = Math.round((veil + 0.02) * 100) / 100;
+  return { tint, veil, ink: firm(ink, behind()), soft: firm(light(soft) > 0.4 === pale ? soft : mix(ink, behind()[0], 0.14), behind()) };
 }
