@@ -17,8 +17,9 @@ import { fillCardNames } from "./user-macro";
 
 const MAX_REPLY_CHARS = 280;
 
-function cleanReply(text: string, name: string): string {
-  let out = text.trim();
+export function cleanReply(text: string, name: string): string {
+  // 模型偶爾整段包一層程式碼框
+  let out = text.replace(/^\s*```[a-z]*[ \t]*$/gim, "").trim();
   // 去掉模型常加的「角色名：」前綴與成對引號
   if (name && (out.startsWith(`${name}：`) || out.startsWith(`${name}:`))) {
     out = out.slice(name.length + 1).trim();
