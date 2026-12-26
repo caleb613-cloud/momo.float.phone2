@@ -88,7 +88,7 @@ export function ImageGenerationSettings() {
     const [isFetchingModels, setIsFetchingModels] = useState(false);
     const [naiModels, setNaiModels] = useState<string[]>(NOVELAI_COMMON_MODELS);
     const [isFetchingNaiModels, setIsFetchingNaiModels] = useState(false);
-    const [isTesting, setIsTesting] = useState(false);
+    const [testing, setTesting] = useState<"plain" | "reference" | null>(null);
     const [status, setStatus] = useState<Status | null>(null);
     const [naiTokenStatus, setNaiTokenStatus] = useState<Status | null>(null);
     const [testPreviewUrl, setTestPreviewUrl] = useState<string | null>(null);
@@ -354,9 +354,10 @@ export function ImageGenerationSettings() {
         }
     };
 
-    const testGeneration = async () => {
+    const testGeneration = async (reference?: Character) => {
         setStatus(null);
-        setIsTesting(true);
+        setTesting(reference ? "reference" : "plain");
+        setTestPreviewUrl(null); // 失敗時不留上一次成功的圖
         // iPhone 按按鈕不會讓欄位失焦：先讓剛打的數字存好，再拿存檔測試，跟聊天實際用的一樣
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         const settings = loadImageGenerationSettings();
@@ -364,17 +365,23 @@ export function ImageGenerationSettings() {
             const result = await generateImageFromConfiguredApi({
                 description: settings.provider === "novelai"
                     ? "1girl, solo, upper body, white coffee cup on the wooden table, soft window light"
-                    : "一張放在桌面上的白色咖啡杯，柔和自然光，真實照片風格",
+                    : reference
+                        ? "這個人坐在窗邊喝咖啡的上半身照，柔和自然光"
+                        : "一張放在桌面上的白色咖啡杯，柔和自然光，真實照片風格",
+                characterId: reference?.id,
+                useReferenceImage: Boolean(reference),
                 settings: { ...settings, enabled: true },
             });
             if (!result) throw new Error("沒有拿到圖片，請檢查設定後再試一次。");
             if (testPreviewUrl) URL.revokeObjectURL(testPreviewUrl);
             setTestPreviewUrl(URL.createObjectURL(result.blob));
-            setStatus({ success: true, message: "測試生圖成功。" });
+            if (reference && !result.usedReferenceImage) setStatus({ success: false, message: `讀不到「${reference.name}」的參考圖，這張沒有帶到；重新選一次參考圖再試。` });
+            else if (reference) setStatus({ success: true, message: `測試成功，帶了「${reference.name}」的參考圖。` });
+            else setStatus({ success: true, message: testReferenceCharacter ? "測試生圖成功，這次沒有帶參考圖。" : "測試生圖成功。" });
         } catch (err) {
             setStatus({ success: false, message: err instanceof Error ? err.message : String(err) });
         } finally {
-            setIsTesting(false);
+            setTesting(null);
         }
     };
 
@@ -489,6 +496,10 @@ export function ImageGenerationSettings() {
 
     const selectedCharacter = characters.find(character => character.id === selectedCharacterId) || null;
     const selectedReference = selectedCharacter ? settings.characterReferences?.[selectedCharacter.id] : undefined;
+    // 用下面選到的角色測參考圖；他沒有就用第一個有的。NovelAI 不讀參考圖
+    const hasReference = (character: Character) => Boolean(referencePreviews[character.id]) && settings.characterReferences?.[character.id]?.enabled !== false;
+    const testReferenceCharacter = settings.provider === "novelai" ? undefined
+        : selectedCharacter && hasReference(selectedCharacter) ? selectedCharacter : characters.find(hasReference);
     const characterListOverflows = characterScrollMetrics.scrollHeight > characterScrollMetrics.clientHeight + 1;
     const characterScrollThumbPercent = characterListOverflows
         ? Math.max(14, characterScrollMetrics.clientHeight / characterScrollMetrics.scrollHeight * 100)
@@ -906,13 +917,24 @@ export function ImageGenerationSettings() {
                 <div className="flex gap-3">
                     <button
                         type="button"
-                        onClick={testGeneration}
-                        disabled={isTesting}
+                        onClick={() => testGeneration()}
+                        disabled={testing !== null}
                         className="ui-btn ui-btn-ghost flex-1"
                     >
                         <Image size={16} />
-                        {isTesting ? "測試中…" : "測試生圖"}
+                        {testing === "plain" ? "測試中…" : "測試生圖"}
                     </button>
+                    {testReferenceCharacter && (
+                        <button
+                            type="button"
+                            onClick={() => testGeneration(testReferenceCharacter)}
+                            disabled={testing !== null}
+                            className="ui-btn ui-btn-ghost flex-1"
+                        >
+                            <ScanFace size={16} />
+                            {testing === "reference" ? "測試中…" : "測試帶參考圖"}
+                        </button>
+                    )}
                 </div>
 
                 {status && (

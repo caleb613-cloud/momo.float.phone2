@@ -13,6 +13,7 @@ import {
   normalizeNovelAiScale,
   normalizeNovelAiSteps,
 } from "@/lib/novelai-image-config";
+import { GOOGLE_NATIVE_BASE_URL, buildGoogleImageRequest, isGoogleImageBaseUrl, parseGoogleImageResponse } from "@/lib/google-image-api";
 
 export const maxDuration = 120;
 
@@ -312,11 +313,18 @@ async function runImageGeneration(input: ImageGenerationRequest): Promise<{ stat
     if (!model) return { status: 400, body: { error: "缺少模型名" } };
     if (!prompt) return { status: 400, body: { error: "缺少提示詞" } };
 
-    const url = buildImageUrl(baseUrl, hasReference ? "edits" : "generations");
-    const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
+    let url = buildImageUrl(baseUrl, hasReference ? "edits" : "generations");
+    let headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
     let body: BodyInit;
+    const google = hasReference && isGoogleImageBaseUrl(baseUrl)
+      ? buildGoogleImageRequest({ apiKey, model, prompt, size: input.size, referenceImageDataUrl: input.referenceImageDataUrl || "" })
+      : null;
 
-    if (hasReference) {
+    if (google) {
+      url = `${GOOGLE_NATIVE_BASE_URL}${google.path}`;
+      headers = google.headers;
+      body = google.body;
+    } else if (hasReference) {
       const converted = dataUrlToBlob(input.referenceImageDataUrl || "");
       if (!converted) return { status: 400, body: { error: "參考圖格式無效" } };
       const form = new FormData();
@@ -357,6 +365,7 @@ async function runImageGeneration(input: ImageGenerationRequest): Promise<{ stat
     }
 
     const json = await res.json();
+    if (google) return { status: 200, body: parseGoogleImageResponse(json) };
     const extracted = extractFromObject(json);
     if (!extracted) {
       return { status: 502, body: { error: `生圖 API 返回中沒有找到圖片欄位：${JSON.stringify(Object.keys(json || {})).slice(0, 200)}` } };
