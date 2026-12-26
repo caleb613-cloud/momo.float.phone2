@@ -7634,7 +7634,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 onClick={() => { setEditingOfflineTarget(null); setEditingOfflineContent(""); }}
                                 className="ui-bare-btn text-[var(--c-icon)] ts-18 leading-none"
                                 type="button"
-                            >✕</button>
+                                aria-label="關閉"
+                            ><X size={18} strokeWidth={1.6} /></button>
                         </div>
                         <textarea
                             autoFocus
@@ -7676,7 +7677,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 onClick={() => { setEditingMessageId(null); setEditingContent(""); }}
                                 className="ui-bare-btn text-[var(--c-icon)] ts-18 leading-none"
                                 type="button"
-                            >✕</button>
+                                aria-label="關閉"
+                            ><X size={18} strokeWidth={1.6} /></button>
                         </div>
                         <textarea
                             autoFocus
@@ -7718,7 +7720,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 onClick={() => { setEditingResponseBatchId(null); setEditingResponseRoundId(null); setEditingResponseContent(""); }}
                                 className="ui-bare-btn text-[var(--c-icon)] ts-18 leading-none"
                                 type="button"
-                            >✕</button>
+                                aria-label="關閉"
+                            ><X size={18} strokeWidth={1.6} /></button>
                         </div>
                         <textarea
                             autoFocus

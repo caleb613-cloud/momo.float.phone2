@@ -166,21 +166,24 @@ const grain = (pixels: Rgb[], soft: Rgb[]) => pixels.reduce((sum, pixel, at) => 
 export function glassFor(pixels: Rgb[], night: boolean, was?: PhotoToneName): PhotoGlass {
   if (!pixels.length) return safeGlass(night);
   const luma = pixels.map((pixel) => luminance(...pixel)).sort((a, b) => a - b);
-  const color = nightGlass(pixels);
-  const need = (tone: PhotoToneName) => quantile(pixels.map((pixel) => veilFor(pixel, tone, TARGET, tone === "dark" ? color : undefined)).sort((a, b) => a - b), WORST);
-  const dark = need("dark");
+  const own = nightGlass(pixels);
+  const need = (tone: PhotoToneName, glass?: Rgb) => quantile(pixels.map((pixel) => veilFor(pixel, tone, TARGET, glass)).sort((a, b) => a - b), WORST);
+  const dark = need("dark", own);
   const light = need("light");
   // 淺色模式：哪一種比較薄用哪一種；差不多時一般用白玻璃，整張偏暗的圖用暗玻璃，才不會變灰塊。深色模式：圖本來就亮才用白玻璃，中間亮度還是暗玻璃
   const lean = was === "light" ? STICKY : was === "dark" ? -STICKY : 0;
   const tone: PhotoToneName = (night ? dark >= NIGHT_BRIGHT - lean && dark - light >= NIGHT_THINNER - lean : light <= dark + (quantile(luma, 0.5) < DIM ? -0.03 : 0.06) + lean) ? "light" : "dark";
-  const needed = tone === "dark" ? dark : light;
+  const busy = tone === "dark" && grain(pixels, soften(pixels)) >= BUSY;
+  // 很花的圖平均下來多半是咖啡色：暗玻璃改用中性深灰，不跟圖的顏色
+  const color = busy ? PHOTO_GLASS.dark.glass : own;
+  const needed = busy ? need("dark", color) : tone === "dark" ? dark : light;
   const ink = luminance(...PHOTO_GLASS.dark.ink);
   const bright = [0, 1, 2].map((i) => quantile(pixels.map((pixel) => pixel[i]).sort((a, b) => a - b), WORST)) as unknown as Rgb;
   const lift = tone === "dark" ? LIFTS.find((veil) => contrast(ink, mix(bright, [255, 255, 255], veil)) >= TARGET) : undefined;
   // 大半張都暗、只有一小塊特別亮（夜裡的雪山）：玻璃照大半張的厚度，壓到亮塊的字靠暗暈，不讓整片跟著變厚
   const needs = tone === "dark" && lift === undefined ? pixels.map((pixel) => veilFor(pixel, "dark", TARGET, color)) : [];
   const most = Math.max(SPOT_MIN, quantile([...needs].sort((a, b) => a - b), 0.9));
-  if (needs.length && most < needed - 0.06 && grain(pixels, soften(pixels)) < BUSY) {
+  if (needs.length && !busy && most < needed - 0.06) {
     const strip = Math.ceil((needs.length / COLUMNS) * BAR_SHARE) * COLUMNS;
     const worst = (part: number[]) => Math.round(Math.min(MAX_VEIL, Math.max(BAR_MIN, quantile(part.sort((a, b) => a - b), 0.97))) * 100) / 100;
     const thick = Math.min(MAX_VEIL, needed);
@@ -213,10 +216,11 @@ export function mistFor(pixels: Rgb[], glass: PhotoGlass): PhotoMist | null {
   if (rows < 2) return null;
   let soft = soften(pixels);
   if (grain(pixels, soft) < BUSY) return null;
-  // 糊開後顏色會混灰，補一點鮮豔回來
+  // 糊開後顏色會混灰：白玻璃補一點鮮豔回來；暗玻璃反過來收掉大半，才不會透成咖啡色
+  const keep = glass.tone === "dark" ? 0.25 : 1.3;
   soft = soft.map((pixel) => {
     const gray = (pixel[0] + pixel[1] + pixel[2]) / 3;
-    return pixel.map((value) => Math.max(0, Math.min(255, gray + (value - gray) * 1.3))) as unknown as Rgb;
+    return pixel.map((value) => Math.max(0, Math.min(255, gray + (value - gray) * keep))) as unknown as Rgb;
   });
   const over: Rgb = glass.lift ? [255, 255, 255] : glass.color ?? PHOTO_GLASS[glass.tone].glass;
   const needed = soft.map((pixel) => veilFor(pixel, glass.tone, TARGET, over)).sort((a, b) => a - b);

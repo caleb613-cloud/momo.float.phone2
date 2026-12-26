@@ -3,6 +3,8 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { CallSttWarningDialog, hideCallSttWarningPermanently, isCallSttWarningHidden } from "./call-stt-warning-dialog";
 import { isAndroidBrowser } from "./voice-input-platform";
+import { MapPin, Mic } from "lucide-react";
+import { currencyIconFontRatio } from "@/lib/currency";
 import { RoomSheet } from "./room-sheet";
 
 // ── Photo Input Modal ─────────────────────────────
@@ -124,7 +126,12 @@ export function RedPacketModal({ mode, isGroup, currencySymbol = "$", onSend, on
                     className="room-sheet-money-head p-5 flex flex-col items-center gap-2"
                     style={{ background: color }}
                 >
-                    <div className="ts-28">{isRedPacket ? "🧧" : "💰"}</div>
+                    {/* 跟「＋」選單同一組圖示 */}
+                    <svg className="room-sheet-money-icon text-white" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        {isRedPacket
+                            ? <><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></>
+                            : <><circle cx="12" cy="12" r="10" /><text x="12" y="12" dominantBaseline="central" textAnchor="middle" fontSize={Math.round(25 * currencyIconFontRatio(currencySymbol))} fill="currentColor" stroke="none">{currencySymbol}</text></>}
+                    </svg>
                     <div className="text-white ts-16 font-semibold">{title}</div>
                 </div>
                 <div className="p-5 flex flex-col gap-3.5">
@@ -215,7 +222,7 @@ export function LocationInputModal({ onSend, onClose }: LocationInputModalProps)
                     className="w-full h-[100px] rounded-xl flex items-center justify-center relative ui-map-gradient"
                 >
                     <div className="ui-map-grid" />
-                    <div className="text-4xl relative z-1">📍</div>
+                    <MapPin className="room-sheet-pin relative z-1 text-[var(--c-text)]" size={34} strokeWidth={1.5} aria-hidden="true" />
                 </div>
                 <input
                     value={loc}
@@ -438,7 +445,7 @@ export function VoiceRecordModal({ characterId, onSend, onClose }: VoiceRecordMo
 
         sttRef.current = stt;
         setState("recording");
-        setInterim("🎙️ 正在聽...");
+        setInterim("正在聽...");
         stt.start();
     }, [androidTextInputOnly, characterId, showSttCompatibilityWarning]);
 
@@ -525,7 +532,7 @@ export function VoiceRecordModal({ characterId, onSend, onClose }: VoiceRecordMo
                         <div className="ts-14 text-[var(--c-text)] text-center px-4 leading-relaxed">{finalText}</div>
                     )}
                     {(state === "recording" || state === "processing") && (
-                        <span className="ts-13 text-[var(--c-icon)]">{interim || "點選停止錄音"}</span>
+                        <span className="ts-13 text-[var(--c-icon)] inline-flex items-center gap-1">{state === "recording" && <Mic size={15} strokeWidth={1.5} aria-hidden="true" />}{interim || "點選停止錄音"}</span>
                     )}
                 </div>
                 <div className="flex gap-3 w-full">
