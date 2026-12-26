@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Columns2, Settings2 } from "lucide-react";
+import { EventIcon } from "./event-icon";
 import type { CalendarScheduleItem } from "@/lib/calendar-types";
 import type { MenstrualDayState } from "@/lib/menstrual-storage";
 import { eventTitleLines, CALENDAR_HOUR_HEIGHT, layoutDayEvents } from "@/lib/calendar-layout";
@@ -444,7 +445,7 @@ export function CalendarDetailPage({
                         onClick={() => onEditItem(pos.item)}
                         aria-label={`${pos.item.startTime} ${pos.item.title}`}
                       >
-                        <b>{pos.item.emoji && daysPerPage < 5 ? `${pos.item.emoji} ` : ""}{pos.item.title}</b>
+                        <b>{pos.item.emoji && daysPerPage < 5 ? <span className="calendar-tl-icon"><EventIcon emoji={pos.item.emoji} size={13} /> </span> : null}{pos.item.title}</b>
                         <span>
                           {pos.item.startTime}–{pos.item.endTime}
                           {pos.item.location ? ` · ${pos.item.location}` : ""}

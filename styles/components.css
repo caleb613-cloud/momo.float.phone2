@@ -7214,7 +7214,7 @@ body:has(.phone-wallpaper[data-custom]) { --system-header: linear-gradient(var(-
     & input[type="range"] { accent-color: var(--c-icon-active); }
   }
   :is(.modal-backdrop,.modal-overlay,.app-market-overlay,.calendar-modal-overlay,.music-settings-modal-overlay,.rb-overlay,.diary-entry-overlay) { background: var(--system-scrim); }
-  :is(.modal-dialog,.calendar-edit-modal,.music-settings-modal-dialog,.rb-sheet,.app-market-sheet) {
+  :is(.modal-dialog,.music-settings-modal-dialog,.rb-sheet,.app-market-sheet) {
     border-radius: var(--ui-radius-panel);
     background: var(--c-panel);
     color: var(--c-text-title);
