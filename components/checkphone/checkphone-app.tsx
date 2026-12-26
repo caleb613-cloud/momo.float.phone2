@@ -584,7 +584,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
                     <div className="cp-desktop-settings-row">
                       <div>
                         <strong>雙語翻譯</strong>
-                        <span>外語文本自動附中文譯文</span>
+                        <span>外語內容自動附中文譯文</span>
                       </div>
                       <Toggle
                         checked={checkPhoneSettings.bilingualTranslationEnabled}
@@ -829,7 +829,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
               <div className="cp-prompt-modal-head">
                 <div>
                   <h3>編輯雙語提示詞</h3>
-                  <p>僅影響查手機頁面的雙語文本生成。</p>
+                  <p>僅影響查手機頁面的雙語內容生成。</p>
                 </div>
                 <button
                   type="button"

@@ -471,7 +471,7 @@ export function CheckPhoneSteamPage({ character, onBack }: CheckPhoneSteamPagePr
               </section>
 
               <section className="cp-steam-section">
-                <div className="cp-steam-section-title">{activeEntry.section === "wishlist" ? "型別" : "感想"}</div>
+                <div className="cp-steam-section-title">{activeEntry.section === "wishlist" ? "類型" : "感想"}</div>
                 <p>{activeEntry.section === "wishlist" ? activeEntry.genre : <CheckPhoneBilingualText text={activeEntry.note} tone="steam" />}</p>
               </section>
             </div>

@@ -485,7 +485,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                         }}
                         style={{ minWidth: 0, maxWidth: "100%", boxSizing: "border-box", background: "var(--cp-surface, #fff)", borderRadius: "16px", padding: "12px", display: "flex", flexDirection: "column", textAlign: "left", border: "none", boxShadow: "0 4px 20px rgba(0,0,0,0.03)", position: "relative" }}
                       >
-                        <div style={{ position: "absolute", top: "12px", right: "12px", zIndex: 2, background: "#ff6b00", borderRadius: "50%", padding: "4px", color: "#fff", boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }}>
+                        <div className="cp-shopping-favorite-mark" style={{ position: "absolute", top: "12px", right: "12px", zIndex: 2, background: "#ff6b00", borderRadius: "50%", padding: "4px", color: "#fff", boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }}>
                           <Heart size={16} fill="white" />
                         </div>
                         <div style={{ width: "100%", height: "120px", background: "var(--cp-control, #f5f5f5)", borderRadius: "12px", marginBottom: "12px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "calc(34px*var(--app-text-scale,1))" }}>
@@ -535,7 +535,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
         )}
 
         {payload && selectedProduct && (
-          <div className="cp-scroll-guard" style={{ position: "absolute", inset: 0, zIndex: 20, background: "var(--cp-surface, #fff)", display: "flex", flexDirection: "column", overflowY: "auto" }}>
+          <div className="cp-scroll-guard cp-overlay-page" style={{ position: "absolute", inset: 0, zIndex: 20, background: "var(--cp-surface, #fff)", display: "flex", flexDirection: "column", overflowY: "auto" }}>
             <header style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "var(--cp-appbar-safe-top) 24px 12px", background: "var(--cp-surface, #fff)" }}>
               <button type="button" onClick={() => {
                 setTranslationPreview(null);
@@ -586,7 +586,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
         )}
 
         {payload && activeOrder && (
-          <div style={{ position: "absolute", inset: 0, zIndex: 20, background: "var(--cp-control, #f8f9fa)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+          <div className="cp-overlay-page" style={{ position: "absolute", inset: 0, zIndex: 20, background: "var(--cp-control, #f8f9fa)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <header style={{ flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "var(--cp-appbar-safe-top) 24px 16px", background: "var(--cp-surface, #fff)", borderBottom: "1px solid var(--cph-rule)", zIndex: 1 }}>
                <button type="button" onClick={() => {
                  setTranslationPreview(null);

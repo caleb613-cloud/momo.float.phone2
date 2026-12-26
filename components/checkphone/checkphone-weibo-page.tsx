@@ -342,7 +342,7 @@ function WeiboPostCard({
           }}
         >
           <ThumbsUp size={16} />
-          <span>{post.likeCount > 0 ? formatCount(post.likeCount) : "贊"}</span>
+          <span>{post.likeCount > 0 ? formatCount(post.likeCount) : "讚"}</span>
         </div>
       </div>
     </button>
@@ -760,12 +760,11 @@ export function CheckPhoneWeiboPage({
             </div>
             <div
               style={{
-                color: "#fff",
+                color: "var(--cph-ink, #fff)",
                 fontSize: "calc(30px*var(--app-text-scale,1))",
                 fontWeight: 800,
                 fontStyle: "italic",
                 lineHeight: 1,
-                textShadow: "0 3px 12px rgba(189, 73, 0, 0.28)",
                 letterSpacing: "0",
                 paddingTop: "20px",
               }}
@@ -1147,7 +1146,7 @@ export function CheckPhoneWeiboPage({
                       <span
 	                        style={{ fontSize: "calc(15px*var(--app-text-scale,1))", color: "var(--cph-ink, #333)", flex: 1 }}
                       >
-                        贊
+                        讚
                       </span>
                       <ChevronLeft
                         size={18}
@@ -1287,7 +1286,7 @@ export function CheckPhoneWeiboPage({
                           alignItems: "center",
                           justifyContent: "center",
                           fontSize: "calc(22px*var(--app-text-scale,1))",
-                          color: "var(--cph-text, #555)",
+                          color: "#555",
                           flex: "0 0 62px",
                         }}
                       >
@@ -1576,7 +1575,7 @@ export function CheckPhoneWeiboPage({
                             style={{
                               minWidth: 0,
                               overflow: "hidden",
-                              color: index === 0 ? "#f46200" : "#5d6470",
+                              color: index === 0 ? "#f46200" : "var(--cph-text, #5d6470)",
                               fontSize: isReply ? "12px" : "13px",
                               fontWeight: 500,
                               textOverflow: "ellipsis",

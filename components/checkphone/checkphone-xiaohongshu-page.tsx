@@ -962,7 +962,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
                           <span className="cp-xhs-overview-badge">{formatBadgeCount(payload.messageOverview.likesAndSavesCount)}</span>
                         ) : null}
                       </div>
-                      <span>贊和收藏</span>
+                      <span>讚和收藏</span>
                     </div>
                     <div className="cp-xhs-overview-card">
                       <div className="cp-xhs-overview-icon-wrapper">
@@ -1056,7 +1056,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
                       <span className="is-active">筆記</span>
                       <span>評論</span>
                       <span>收藏</span>
-                      <span>贊過</span>
+                      <span>讚過</span>
                       <Search size={20} strokeWidth={2.3} />
                     </div>
                     <div className="cp-xhs-profile-promo">
