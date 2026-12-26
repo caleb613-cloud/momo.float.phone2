@@ -111,7 +111,7 @@ test("冒險 30 回：旁白用過的描述不再寫；玩家的話、擲骰不�
     const words = "我把燈舉高往上照一照";
     const out = round === 1 ? await expandEvent(ctx as never, [], api) : await resolveRound(ctx as never, [{ speaker: "小滿", speech: words, action: words } as never], api);
     assert.equal(log.calls, round);
-    assert.equal(out.choices.length, 2, "選項照樣由玩家選");
+    assert.equal(out.choices?.length, 2, "選項照樣由玩家選");
     if (DUMP.includes(round)) dumpSent(tail("冒險", round), log.sent);
     const sent = log.sent[1].content;
     if (round > 1) { assert.ok(sent.includes("黃銅鑰匙")); assert.ok(sent.includes(storyEnd(round - 1))); }
@@ -123,6 +123,6 @@ test("冒險 30 回：旁白用過的描述不再寫；玩家的話、擲骰不�
     }
     assert.doesNotMatch(sent, /【這一輪由/);
     stream.push(...out.dialogues.map(d => (d.speaker === "narrator" ? d.text : `${d.speaker}: ${d.text}`)), `小滿: ${words}`, "小滿 · 推門（力量 50）: D100 = 32 → 成功");
-    journal.push(out.journalEntry);
+    journal.push(out.journalEntry ?? "");
   }
 });
