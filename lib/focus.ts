@@ -8,6 +8,7 @@ import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity 
 import { buildAiSelfIdentityLines, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { localDateString } from "./future-letters";
 import { fillCardNames } from "./user-macro";
+import { buildCompanionContext } from "./companion-context";
 
 export const FOCUS_SESSION_KEY = "float_focus_session_v1";
 export const FOCUS_HISTORY_KEY = "float_focus_history_v1";
@@ -187,6 +188,7 @@ async function generateLine(characterId: string, moment: FocusMoment, minutes: n
     `你是「${character.name}」。`,
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
+    buildCompanionContext(characterId, userName),
     `${userName}正在用番茄鐘專注 ${minutes} 分鐘，你在旁邊陪伴。${MOMENT_HINT[moment]}`,
     `用你自己的口吻，繁體中文（台灣用語），一句話，不超過 ${FOCUS_LINE_MAX} 個字，不要引號、不要動作描寫、不要多餘說明。`,
   );

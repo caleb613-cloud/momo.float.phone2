@@ -59,18 +59,19 @@ export const GROUP_FULL_EXAMPLE = [
 // ── 日曆生成：格式、條數、日期由每次的要求（calendar-engine 的 buildCalendarTriggerInstruction）決定 ──────────
 // 舊出廠原文寫「每一天最多 5 條、寧缺毋濫」與 7 欄格式，跟要求裡的 8～14 條、9 欄（狀態、細節）正面打架。
 export const CALENDAR_PLAN_LINE = "你正在為{{char}}排日程；要排哪幾天、每天幾條，照最後的要求。";
-export const CALENDAR_FORMAT_RULE = "- 格式照最後的要求：YYYY-MM-DD|周幾|開始時間|結束時間|地點|emoji|事項|狀態|細節";
-export const CALENDAR_EMOJI_RULE = "- emoji 段填一個最貼合該事項的表情符號（如 🏃 📚 🎬），不要留空";
-export const CALENDAR_COUNT_RULE = "- 每一條都要具體；禁止用空泛的事湊數，要湊滿就寫吃飯、移動、休息這些真的會做的事";
-export const CALENDAR_PLACE_RULE = "- 地點寫他的世界裡合理的具體地方；真的沒有地點才寫“無”";
-export const CALENDAR_EXAMPLE = [
+const CALENDAR_FORMAT_RULE = "- 格式照最後的要求：YYYY-MM-DD|週幾|開始時間|結束時間|地點|emoji|事項|狀態|細節";
+const PREV_CALENDAR_FORMAT_RULE = CALENDAR_FORMAT_RULE.replace("週幾", "周幾");
+const CALENDAR_EMOJI_RULE = "- emoji 段填一個最貼合該事項的表情符號（如 🏃 📚 🎬），不要留空";
+const CALENDAR_COUNT_RULE = "- 每一條都要具體；禁止用空泛的事湊數，要湊滿就寫吃飯、移動、休息這些真的會做的事";
+const CALENDAR_PLACE_RULE = "- 地點寫他的世界裡合理的具體地方；真的沒有地點才寫“無”";
+const CALENDAR_EXAMPLE = [
     "示例（只示範格式，內容照{{char}}自己的生活）：",
     "2026-03-16|週一|09:00|11:30|公司會議室|💼|跟同事對這週的進度|忙碌|先把上週沒談完的兩件事講掉",
     "2026-03-17|週二|19:00|21:00|家裡|🎬|整理書櫃，看一部電影|空閒|整理完再配飲料看",
 ].join("\n");
 const LEGACY_CALENDAR_RULES: ReadonlyArray<readonly [string, string]> = [
     ["你正在為{{char}}生成一週日程安排。", CALENDAR_PLAN_LINE],
-    ["- 必須嚴格使用這個格式：YYYY-MM-DD|周幾|開始時間|結束時間|地點|emoji|事項", CALENDAR_FORMAT_RULE],
+    ["- 必須嚴格使用這個格式：YYYY-MM-DD|周幾|開始時間|結束時間|地點|emoji|事項", PREV_CALENDAR_FORMAT_RULE],
     ["- emoji 段填一個最貼合該事項的表情符號（如 🏃 📚 🎬），想不到合適的就寫“無”", CALENDAR_EMOJI_RULE],
     ["- 每一天最多 5 條日程，寧缺毋濫", CALENDAR_COUNT_RULE],
     ["- 地點不確定時寫“無”", CALENDAR_PLACE_RULE],
@@ -81,12 +82,36 @@ const LEGACY_CALENDAR_RULES: ReadonlyArray<readonly [string, string]> = [
     ].join("\n"), CALENDAR_EXAMPLE],
 ];
 
+// 格式、時間、地點、條數每次的要求裡都有完整一份（calendar-engine 的 SCHEDULE_ITEM_RULES），兩份寫法還不一樣；
+// 模板只留背景。整段沒改過才換，改過任何一行就照原樣送。
+const PREV_CALENDAR_OUTPUT_RULES = [
+    "- 每行只輸出一條日程，不要輸出標題、說明、編號、專案符號或程式碼塊",
+    PREV_CALENDAR_FORMAT_RULE,
+    CALENDAR_EMOJI_RULE,
+    "- 開始時間和結束時間必須使用24小時制 HH:MM",
+    "- 作息時間不受限制，可以按{{char}}的生活方式安排早起、深夜甚至通宵的事項",
+    CALENDAR_COUNT_RULE,
+    CALENDAR_PLACE_RULE,
+    "- 星期幾要與日期匹配",
+    "- 事項要具體自然，符合{{char}}近期生活節奏",
+    "- 應優先參考已有日程，避免無意義地推翻已經存在的安排",
+    "",
+    CALENDAR_EXAMPLE,
+].join("\n");
+export const CALENDAR_OUTPUT_RULES = [
+    "- 格式、日期、條數和每一欄怎麼填，照最後的要求",
+    CALENDAR_COUNT_RULE,
+    "- 事項要具體自然，符合{{char}}近期生活節奏",
+    "- 應優先參考已有日程，避免無意義地推翻已經存在的安排",
+].join("\n");
+
 /** 日曆條目：仍是舊出廠原文的行換新；改過的行不動。整行相同才換，免得換到使用者加長過的那行。 */
 export function adaptCalendarFactoryText(content: string): string {
     if (!content || !content.includes("<calendar_generation_instruction>")) return content;
     let next = `\n${content}\n`;
     for (const [legacy, fresh] of LEGACY_CALENDAR_RULES) next = next.split(`\n${legacy}\n`).join(`\n${fresh}\n`);
-    return next.slice(1, -1);
+    next = next.split(`\n${PREV_CALENDAR_OUTPUT_RULES}\n`).join(`\n${CALENDAR_OUTPUT_RULES}\n`);
+    return next.split(`\n${PREV_CALENDAR_FORMAT_RULE}\n`).join(`\n${CALENDAR_FORMAT_RULE}\n`).slice(1, -1);
 }
 
 // ── 朋友圈可選動作：舊示例寫了實際城市、還要過去找人，不能見面的角色會照抄 ──────────
@@ -246,6 +271,25 @@ export function adaptTurnTypoFactoryText(content: string): string {
     return content.split("\n").map(line => TURN_TYPO_FIXES.get(line) ?? line).join("\n");
 }
 
+// ── 手記：用語、quote 範例、長度，以及劃掉的原句不要寫進正文 ──────────
+export const DIARY_KIND_RULE = "- 日記不是正式報告，可以是碎碎念、記錄、吐槽、待辦、回顧、塗改痕跡或夾一張文字圖片。";
+export const DIARY_JSON_ONLY_RULE = "- 只輸出 JSON，不要輸出 Markdown、解釋、程式碼區塊、動作標籤或閒聊內容";
+export const DIARY_BODY_RULE =
+    "- title 是日記標題，可以短一點；body 是完整正文，大約 150 到 400 字，可以在 JSON 字串裡用 \\n 分段；有塗改的地方，body 只放改過的句子，劃掉的原句只寫在 correction 的 text";
+export const DIARY_JSON_EXAMPLE =
+    '{"title":"標題","mood":"可選心情","weather":"可選天氣","tags":["標籤"],"body":"完整正文","blocks":[{"type":"paragraph","text":"段落文字"},{"type":"quote","text":"單獨寫下的一句話"},{"type":"correction","text":"被劃掉的話","replacement":"改寫的話"},{"type":"todo","title":"待辦","items":[{"text":"事項","done":false}]},{"type":"image","caption":"文字圖片標題","description":"圖片內容描述"}]}';
+const LEGACY_DIARY_LINES: ReadonlyMap<string, string> = new Map([
+    ["- 日記不是正式報告，可以是碎碎念、記錄、吐槽、待辦、復盤、塗改痕跡或夾一張文字圖片。", DIARY_KIND_RULE],
+    ["- 只輸出 JSON，不要輸出 Markdown、解釋、程式碼塊、動作標籤或閒聊內容", DIARY_JSON_ONLY_RULE],
+    ["- title 是日記標題，可以短一點；body 是完整正文，可以在 JSON 字串裡用 \\n 分段", DIARY_BODY_RULE],
+    [DIARY_JSON_EXAMPLE.replace('{"type":"quote","text":"單獨寫下的一句話"},', ""), DIARY_JSON_EXAMPLE],
+]);
+
+export function adaptDiaryFactoryText(content: string): string {
+    if (!content || !content.includes("<diary_entry_instruction>")) return content;
+    return content.split("\n").map(line => LEGACY_DIARY_LINES.get(line) ?? line).join("\n");
+}
+
 // ── 發照片：寫清楚誰入鏡、誰拍的，生圖才知道帶誰的參考圖 ──────────
 const PHOTO_WHO_RULE =
     "- 描述開頭寫清楚誰入鏡、誰拍的：入鏡的每個人都寫全名，禁止用代稱或代名詞；寫明是自拍、別人幫忙拍，還是{{char}}拍別人或拍東西。拍的是別人或東西時，{{char}}是拍攝者，禁止寫成自己入鏡。沒有人入鏡就寫明畫面裡沒有人。";
@@ -400,5 +444,5 @@ export function adaptStoryAppFactoryText(content: string): string {
 
 /** 組裝時對任何條目呼叫：只換仍與舊版出廠原文逐字相同的部分，沒命中原樣回傳。 */
 export function adaptPresetFactoryText(content: string): string {
-    return swap(adaptStoryAppFactoryText(adaptXiaohongshuFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content))))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
+    return swap(adaptDiaryFactoryText(adaptStoryAppFactoryText(adaptXiaohongshuFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content)))))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
 }

@@ -168,6 +168,16 @@
       "contains": "自己釋出的內容需要輸出點讚數",
       "vocab": true,
       "reason": "跟內建預設逐字比對用，內建預設這行仍寫「釋出」"
+    },
+    {
+      "file": "lib/builtin-preset.ts",
+      "contains": "克制",
+      "reason": "「克制」是台灣正體寫法，OpenCC 會誤轉成「剋制」"
+    },
+    {
+      "file": "lib/checkphone-factory-compat.ts",
+      "contains": "克制",
+      "reason": "同上：查手機舊模板的「剋制」換成「克制」"
     }
   ]
 }

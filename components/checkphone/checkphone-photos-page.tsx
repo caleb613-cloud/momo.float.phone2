@@ -8,6 +8,7 @@ import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bili
 import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
 import { ConfirmDialog } from "@/components/ui";
 import type { Character } from "@/lib/character-types";
+import { formatCheckPhoneTimeLabel } from "@/lib/checkphone-text-compat";
 import type {
   CheckPhonePhotoAlbum,
   CheckPhonePhotoItem,
@@ -233,7 +234,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
               <section className="cp-photo-feature">
                 <div className={`cp-photo-feature-frame ${getToneClass(featuredPhoto.tone)}`}>
                   <div className="cp-photo-feature-caption">
-                    <span>{featuredPhoto.shotAtLabel}</span>
+                    <span>{formatCheckPhoneTimeLabel(featuredPhoto.shotAtLabel)}</span>
                     <h3><CheckPhoneBilingualText text={featuredPhoto.title} tone="photos" /></h3>
                   </div>
                   <button type="button" className="cp-photo-open-hit" onClick={() => setSelectedPhotoId(featuredPhoto.id)} aria-label="打開精選照片" />
@@ -272,7 +273,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
                         <div className={`cp-photo-album-cover ${cover ? getToneClass(cover.tone) : "cp-photo-thumb--mist"}`} />
                         <div className="cp-photo-album-meta">
                           <div>
-                            <span className="cp-photo-album-eyebrow">{album.updatedLabel}</span>
+                            <span className="cp-photo-album-eyebrow">{formatCheckPhoneTimeLabel(album.updatedLabel)}</span>
                             <h4><CheckPhoneBilingualText text={album.title} tone="photos" /></h4>
                             <p><CheckPhoneBilingualText text={album.moodLabel} tone="photos" /></p>
                           </div>
@@ -316,7 +317,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
               <p><CheckPhoneBilingualText text={selectedAlbum.moodLabel} tone="photos" /></p>
               <div className="cp-photo-overview-metrics cp-photo-overview-metrics--compact">
                 <span>{selectedAlbum.count} 張照片</span>
-                <span>{selectedAlbum.updatedLabel}</span>
+                <span>{formatCheckPhoneTimeLabel(selectedAlbum.updatedLabel)}</span>
               </div>
             </section>
             <div data-cp-list="" className="cp-photo-grid cp-photo-grid--editorial">
@@ -339,7 +340,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
             <article className="cp-photo-detail">
               <div className={`cp-photo-detail-frame ${getToneClass(selectedPhoto.tone)}`} />
               <div className="cp-photo-detail-meta">
-                <div className="cp-photo-detail-kicker">{selectedPhoto.shotAtLabel}</div>
+                <div className="cp-photo-detail-kicker">{formatCheckPhoneTimeLabel(selectedPhoto.shotAtLabel)}</div>
                 <h3><CheckPhoneBilingualText text={selectedPhoto.title} tone="photos" /></h3>
                 <div className="cp-photo-detail-chips">
                   <span className="cp-photo-detail-location">{selectedPhoto.locationLabel}</span>

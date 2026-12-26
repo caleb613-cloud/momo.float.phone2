@@ -2,6 +2,7 @@
  * 查手機新舊文字相容：模板標籤改成台灣用語後，解析時仍要讀得懂舊寫法與已存資料；
  * 舊版英文約束（使用者沒改過時）送出前換成台灣繁體版。純函式，方便測試。
  */
+import { formatChatUiTime } from "./chat-time";
 
 // 標籤寫法 → 程式內部用的鍵名。舊模板／舊資料的寫法也換到同一個鍵，兩種都認得。
 const TAGGED_FIELD_KEY_ALIASES: Array<[RegExp, string]> = [
@@ -18,12 +19,26 @@ const TAGGED_FIELD_KEY_ALIASES: Array<[RegExp, string]> = [
   [/賬號/g, "帳號"],
   // 「點讚」「點贊」都認（點讚量、評論N點讚量、點讚通知、獲讚、已讚…）；只換標籤名，正文不經過這裡。
   [/讚/g, "贊"],
+  // 模板改叫「留言」「信箱」「寄件人」後，舊寫法照樣讀得到。
+  [/留言/g, "評論"],
+  [/信箱/g, "郵箱"],
+  [/寄件人/g, "發件人"],
 ];
+
+/** 「回覆對象」的值：評論2、留言 2 或只寫 2，讀成編號；讀不出回 NaN。 */
+export function parseReplyTargetNumber(value: string): number {
+  return Number(/^(?:(?:評論|留言)\s*)?(\d+)$/.exec(value.trim())?.[1] ?? NaN);
+}
 
 export function applyTaggedFieldKeyAliases(key: string): string {
   let normalized = key;
   for (const [pattern, alias] of TAGGED_FIELD_KEY_ALIASES) normalized = normalized.replace(pattern, alias);
   return normalized;
+}
+
+/** 備忘錄、相簿、閱讀的時間：完整日期換算成「昨天 21:14」這種顯示；舊資料存的「今天 21:14」原樣顯示。 */
+export function formatCheckPhoneTimeLabel(label: string): string {
+  return /^\s*\d{4}-\d{1,2}-\d{1,2}[T\s]\d/.test(label) ? formatChatUiTime(label.trim()) || label : label;
 }
 
 /** 段落標題行的台灣寫法換成程式認得的鍵：#貼文、##貼文1、#帳戶1。只換整行都是標題的，正文不動；等長替換。 */

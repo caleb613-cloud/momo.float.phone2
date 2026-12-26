@@ -134,7 +134,12 @@ export const SCHEDULE_ITEM_RULES: readonly string[] = [
   "交通方式照他自己的人設和世界書：設定裡他有自己的車、飛行器、船艦或固定的移動方式，就用那個。設定寫了不搭、不用的交通工具，禁止安排，也禁止換個名字再排。設定沒寫的，才選他的身分和世界裡合理的方式；禁止沒有依據就排捷運、公車、專車、接駁車。",
   "前幾天的日程、已有的大綱或還沒做完的事，只拿來接續內容：裡面的交通方式、住處、習慣跟人設或世界書衝突時，一律以設定為準，禁止照抄舊的寫法。",
   "作息時間不受限制（早起、夜跑、通宵都可以安排）。",
+  "時間不能跨午夜：跨夜的睡覺、夜班拆成兩條，前一段到 23:59，後一段從隔天 00:00 開始。輪夜班的日子照實際作息排，不必從早上起床寫起。",
 ];
+
+/** 一行怎麼寫；單人與一起排共用（一起排的最前面多一個代號）。 */
+export const scheduleLineFormat = (prefix = ""): string =>
+  `每行一條，不要寫標題、說明或編號${prefix ? "，最前面是那個人的代號" : ""}，格式：${prefix}YYYY-MM-DD|週幾|開始時間|結束時間|地點|emoji|事項|狀態|細節。時間用 24 小時制 HH:MM，週幾要跟日期對得上。emoji 段只能填一個最貼合該事項的表情符號，不要填文字；全部用台灣繁體中文。`;
 
 const FESTIVALS: Record<string, string> = {
   "02-14": "情人節", "10-31": "萬聖節", "12-24": "平安夜", "12-25": "聖誕節", "12-31": "跨年夜",
@@ -181,7 +186,8 @@ export function buildCalendarTriggerInstruction(ownerName: string, dates: readon
       ? `請只為${ownerName}生成 ${dayList}這一天的日程安排，其他日期不要生成。`
       : `請為${ownerName}生成這 ${dates.length} 天的日程安排：${dayList}。每一天都要完整，其他日期不要生成。`,
     "請參考已有日程；手動寫好的安排已經定了，不要重複輸出，其他事繞開它們排。",
-    "每行一條，格式：YYYY-MM-DD|周幾|開始時間|結束時間|地點|emoji|事項|狀態|細節。emoji 段只能填一個最貼合該事項的表情符號，不要填文字；全部用台灣繁體中文。",
+    scheduleLineFormat(),
+    `例（只看格式，內容照他自己的生活）：${dates[0]}|${getWeekdayLabel(dates[0])}|07:10|07:40|住處|🍳|煎蛋配吐司|空閒|順手把昨天的碗洗了`,
     ...SCHEDULE_ITEM_RULES,
     ...CALENDAR_ALIVE_RULES,
     buildDayTypeLine([...dates]),
@@ -189,7 +195,7 @@ export function buildCalendarTriggerInstruction(ownerName: string, dates: readon
     ...(continuity?.routine
       ? [
           `${ownerName}的作息習慣（只是大概，不是鐵律）：${continuity.routine}。`,
-          "依規律程度讓每天自然波動（很亂的人每天差很多）；可以有夜班、加班、熬夜或賴床，這些請直接排成日程條目（例如「睡覺」「夜班」並寫上時間，睡覺條目事項就寫「睡覺」，時間不能跨午夜，跨夜就拆成兩條）。當天日程為準，習慣只是參考。",
+          "依規律程度讓每天自然波動（很亂的人每天差很多）；可以有夜班、加班、熬夜或賴床，這些請直接排成日程條目（例如「睡覺」「夜班」並寫上時間，睡覺條目事項就寫「睡覺」）。當天日程為準，習慣只是參考。",
           ...(continuity.lateFact ? [continuity.lateFact] : []),
         ]
       : []),
