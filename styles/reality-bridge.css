@@ -10,7 +10,16 @@
   --rb-acc-soft: var(--ui-press);
   --rb-acc-ink: var(--c-panel);
   --rb-acc-text: var(--c-icon-active);
-  --rb-ok: var(--c-success);
+  --rb-ok: color-mix(in srgb, var(--c-success) 42%, var(--rb-ink)); /* 綠和紅都壓進墨色，不刺眼、小字也看得清楚 */
+  --rb-danger: color-mix(in srgb, var(--c-danger) 58%, var(--rb-ink));
+  --rb-danger-bg: color-mix(in srgb, var(--rb-danger) 11%, transparent);
+  --rb-warn-bg: color-mix(in srgb, var(--ui-apricot) 12%, var(--c-panel));
+  /* 視窗：跟首頁卡片同一種淡玻璃，底夠實，後面的字不會透上來 */
+  --rb-modal: color-mix(in srgb, var(--c-panel) 90%, transparent);
+  --rb-scrim: rgb(20 35 66 / 14%);
+  --rb-lift: 0 8px 30px -6px rgb(20 35 66 / 20%), inset 0 0 0 .6px var(--rb-line);
+  --rb-pick: color-mix(in srgb, var(--rb-acc) 20%, var(--c-panel));
+  --rb-pick-lift: 0 2px 7px color-mix(in srgb, var(--rb-acc) 26%, transparent);
 
   --rb-shadow: var(--ui-shadow-card);
   --rb-on-ink: var(--c-panel);
@@ -107,7 +116,7 @@
 .rb-modal-mask {
   position: absolute;
   inset: 0;
-  background: rgba(15, 18, 26, 0.45);
+  background: var(--rb-scrim);
   /* 蓋住標題欄與底部 dock（dock z-index 3） */
   z-index: 30;
   display: flex;
@@ -120,21 +129,17 @@
   max-height: 82%;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  background: var(--c-panel); /* 視窗要實底，後面的字才不會透上來 */
-  border-radius: 22px;
+  background: var(--rb-modal);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+  border-radius: 24px;
   padding: 17px 16px;
-  box-shadow: 0 20px 50px rgba(10, 13, 20, 0.22), var(--rb-edge);
+  box-shadow: var(--rb-lift);
 }
 .rb-modal-title { font-size: 15px; font-weight: 800; }
-/* ── 三點彈窗：液態玻璃 ── */
-.rb-menu-mask { background: rgba(15, 18, 26, 0.12); }
+/* ── 三點彈窗、確認框 ── */
 .rb-glass-modal {
   max-width: 330px;
-  background: color-mix(in srgb, var(--c-panel) 92%, transparent);
-  -webkit-backdrop-filter: blur(10px) saturate(1.5);
-  backdrop-filter: blur(10px) saturate(1.5);
-  border: 1px solid var(--rb-line);
-  box-shadow: 0 20px 50px rgba(10, 13, 20, 0.22);
   animation: rb-modal-in 0.28s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 @keyframes rb-modal-in {
@@ -388,7 +393,7 @@
   color: var(--rb-ink);
   box-shadow: var(--rb-shadow);
 }
-.rb-btn.danger { color: #d9534f; }
+.rb-btn.danger { --c-danger: var(--rb-danger); --c-panel: var(--rb-danger-bg); color: var(--rb-danger); }
 .rb-shortcut-import {
   min-height: 44px;
   box-sizing: border-box;
@@ -437,12 +442,12 @@
   padding: 6px 0;
   font-size: 11px;
   font-weight: 600;
-  background: rgba(23, 23, 28, 0.06);
+  background: var(--rb-inset);
   color: var(--rb-ink);
   cursor: pointer;
   font-variant-numeric: tabular-nums;
 }
-.rb-freq button.sel { background: var(--rb-ink); color: var(--rb-on-ink); font-weight: 800; }
+.rb-freq button.sel { background: var(--rb-acc); color: var(--rb-on-ink); box-shadow: var(--rb-pick-lift); font-weight: 700; }
 
 /* ── 首頁 · 狀態磁貼 ── */
 .rb-tiles { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
@@ -510,7 +515,9 @@
   transition: background 0.3s, color 0.3s, opacity 0.3s;
 }
 .rb-rcard b { font-size: 13.5px; font-weight: 800; line-height: 1.35; word-break: break-all; }
-.rb-rcard.off { opacity: 0.55; }
+/* 停用的卡片：底淡一點、圖示變淡，字照樣看得清楚 */
+.rb-rcard.off { background: color-mix(in srgb, var(--rb-card) 66%, transparent); }
+.rb-rcard.off .rb-icchip { opacity: 0.55; }
 .rb-rtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
 .rb-fired-tag {
   font-size: 10px;
@@ -583,6 +590,7 @@
   outline: none;
   max-width: 100%;
 }
+.rb-editor :is(input, textarea)::placeholder { color: var(--rb-sub); opacity: 1; font-weight: 400; }
 .rb-fieldset {
   min-width: 0;
   display: flex;
@@ -627,10 +635,10 @@
   cursor: pointer;
 }
 .rb-seg button.sel {
-  background: var(--rb-card);
-  color: var(--rb-ink);
-  font-weight: 800;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1), var(--rb-edge);
+  background: var(--rb-acc);
+  color: var(--rb-on-ink);
+  font-weight: 700;
+  box-shadow: var(--rb-pick-lift);
 }
 .rb-check {
   flex-direction: row !important;
@@ -640,7 +648,31 @@
   font-weight: 700 !important;
   color: var(--rb-ink) !important;
 }
-.rb-check input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--rb-acc); }
+.rb-check input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1.2px solid color-mix(in srgb, var(--rb-sub) 72%, transparent);
+  border-radius: 50%;
+  background: transparent;
+}
+.rb-check input[type="checkbox"]:checked {
+  border-color: transparent;
+  background: var(--rb-acc);
+}
+.rb-check input[type="checkbox"]:checked::before {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 9px;
+  margin: 3px auto 0;
+  border: solid var(--rb-acc-ink);
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
+}
 .rb-check.small { font-size: 12px !important; }
 .rb-action { display: flex; flex-direction: column; gap: 7px; }
 .rb-action-body {
@@ -656,7 +688,24 @@
   color: var(--rb-sub);
   cursor: pointer;
   padding: 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
 }
+.rb-more summary::-webkit-details-marker { display: none; }
+.rb-more summary::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 0 2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform .18s ease;
+}
+.rb-more[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 /* details 元素上直接用 flex 在 iOS Safari 不生效，間距由內層 rb-more-body 負責 */
 .rb-more-body { display: flex; flex-direction: column; gap: 11px; padding-top: 2px; }
 /* 兩列等寬網格：多個下拉框對齊排布（聊天/記憶/卡片/時間線的子配置） */
@@ -672,7 +721,7 @@
 .rb-del-link {
   border: none;
   background: none;
-  color: #d9534f;
+  color: var(--rb-danger);
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
@@ -699,7 +748,7 @@
   font-weight: 800;
   font-style: normal;
 }
-.rb-wmark.done { background: var(--rb-ok); color: #fff; }
+.rb-wmark.done { background: var(--rb-acc-soft); color: var(--rb-ok); }
 .rb-wmark.now { background: var(--rb-acc); color: var(--rb-acc-ink); }
 .rb-wmark.todo { background: var(--rb-inset); color: var(--rb-sub); }
 .rb-wmark.extra { background: var(--rb-acc-soft); color: var(--rb-acc); }
@@ -757,8 +806,8 @@
   transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 120ms ease;
 }
 .rb-email-form .rb-email-submit.is-sent {
-  background: #e4f6ec;
-  color: #247c50;
+  background: var(--rb-acc-soft);
+  color: var(--rb-ok);
   box-shadow: none;
 }
 .rb-email-form .rb-email-submit.is-busy,
@@ -810,7 +859,7 @@
   min-height: 44px;
   border-radius: 10px;
   padding: 8px 12px;
-  color: #b4413e !important;
+  color: var(--rb-danger) !important;
   white-space: nowrap;
 }
 .rb-copy-field {
@@ -848,7 +897,7 @@
   cursor: pointer;
   transition: background-color 180ms ease, color 180ms ease, transform 120ms ease;
 }
-.rb-copy-btn.copied { background: #e4f6ec; color: #247c50; }
+.rb-copy-btn.copied { background: var(--rb-acc-soft); color: var(--rb-ok); }
 .rb-copy-btn:active { transform: scale(0.97); }
 .rb-sublines { font-size: 12px; line-height: 2.1; color: var(--rb-ink); margin-top: 4px; }
 .rb-kv {
@@ -877,8 +926,8 @@
 }
 .rb-var {
   display: inline-block;
-  background: #e3ecff;
-  color: #3565c0;
+  background: var(--rb-acc-soft);
+  color: var(--rb-acc);
   border-radius: 6px;
   padding: 0 6px;
   font-size: 11.5px;
@@ -934,7 +983,7 @@
 .rb-cmd-mark.succeeded { color: var(--rb-ok); }
 .rb-cmd-mark.failed,
 .rb-cmd-mark.expired,
-.rb-cmd-mark.cancelled { color: #d9534f; }
+.rb-cmd-mark.cancelled { color: var(--rb-danger); }
 .rb-cmd-mark.pending,
 .rb-cmd-mark.claimed { color: var(--rb-sub); }
 
@@ -961,9 +1010,10 @@
   justify-content: center;
   transition: background 0.2s, color 0.2s, transform 0.2s;
 }
-.rb-wiz-dot.cur { background: var(--rb-ink); color: var(--rb-on-ink); transform: scale(1.15); }
-.rb-wiz-dot.done { background: var(--rb-ink); color: var(--rb-on-ink); opacity: 0.8; }
-.rb-wiz-dot:disabled { cursor: default; opacity: 0.55; }
+.rb-wiz-dot.cur { background: var(--rb-acc); color: var(--rb-acc-ink); transform: scale(1.15); }
+.rb-wiz-dot.done { background: var(--rb-pick); color: var(--rb-acc); }
+.rb-wiz-dot:disabled { cursor: default; }
+.rb-wiz-dot svg { width: 13px; height: 13px; }
 .rb-wiz-line {
   flex: 1;
   height: 2px;
@@ -971,7 +1021,7 @@
   background: var(--rb-line);
   transition: background 0.3s;
 }
-.rb-wiz-line.done { background: var(--rb-ink); }
+.rb-wiz-line.done { background: color-mix(in srgb, var(--rb-acc) 42%, transparent); }
 .rb-wiz-label {
   text-align: center;
   font-size: 12px;
@@ -992,20 +1042,24 @@
 .rb-wiz-intro { font-size: 13px; line-height: 1.7; margin: 0; }
 .rb-wiz-tip { font-size: 12px; color: var(--rb-sub); margin: 0; }
 .rb-wiz-ok {
-  background: #e9f7ef;
-  color: var(--rb-ok);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--rb-inset);
+  color: var(--rb-ink);
   border-radius: 14px;
   padding: 12px 14px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
 }
+.rb-wiz-ok svg { flex: 0 0 auto; width: 16px; height: 16px; color: var(--rb-ok); }
 .rb-wiz-warn {
-  background: color-mix(in srgb, #f0a030 13%, var(--c-panel));
+  background: var(--rb-warn-bg);
   color: var(--rb-warn);
   border-radius: 14px;
   padding: 12px 14px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
 }
 /* 行內可複製晶片（點選複製內容） */
 .rb-copychip {
@@ -1046,7 +1100,7 @@
   transition: background 0.2s, color 0.2s, transform 0.18s ease;
 }
 .rb-signal-chip:active { transform: scale(0.95); }
-.rb-signal-chip.sel { background: var(--rb-ink); color: var(--rb-on-ink); }
+.rb-signal-chip.sel { background: var(--rb-acc); color: var(--rb-on-ink); box-shadow: var(--rb-pick-lift); }
 .rb-wiz-summary {
   background: var(--rb-inset);
   border-radius: 16px;
@@ -1068,7 +1122,7 @@
   height: 44px;
   border-radius: 50%;
   border: 1px solid var(--rb-line);
-  background: var(--rb-card);
+  background: transparent;
   color: var(--rb-ink);
   display: inline-flex;
   align-items: center;
@@ -1083,13 +1137,13 @@
   height: 56px;
   border-radius: 50%;
   border: none;
-  background: var(--rb-ink);
-  color: var(--rb-on-ink);
+  background: var(--rb-acc);
+  color: var(--rb-acc-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 8px 20px rgba(23, 23, 28, 0.25);
+  box-shadow: 0 5px 14px -4px rgb(20 35 66 / 30%);
   transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s;
 }
 .rb-wiz-next:active { transform: scale(0.9); transition-duration: 0.1s; }
@@ -1113,8 +1167,8 @@
   height: 24px;
   border-radius: 50%;
   border: none;
-  background: #fdecec;
-  color: #d9534f;
+  background: var(--rb-danger-bg);
+  color: var(--rb-danger);
   font-size: 16px;
   font-weight: 700;
   line-height: 1;
@@ -1151,4 +1205,22 @@
 .reality-bridge-app .rb-tiles { border-radius: var(--ui-radius-panel); background: var(--system-glass); box-shadow: var(--ui-shadow-card); }
 .reality-bridge-app .rb-tile { background: transparent; box-shadow: none; }
 .reality-bridge-app .rb-chip.active { background: var(--rb-acc-soft); color: var(--rb-acc); }
+/* 深色：提示框不用橘底，視窗邊緣和陰影跟夜空配 */
+:where([data-float-theme="dark"]) .reality-bridge-app-shell {
+  --rb-warn: color-mix(in srgb, var(--ui-apricot) 50%, var(--rb-ink));
+  --rb-warn-bg: var(--rb-inset);
+  --rb-danger-bg: var(--rb-inset);
+  --rb-scrim: rgb(2 8 20 / 14%);
+  --rb-lift: 0 6px 26px rgb(2 8 20 / 34%), inset 0 0 0 .6px rgb(255 255 255 / 14%);
+}
 .reality-bridge-app .rb-dock .active { background: var(--rb-acc); color: var(--c-panel); }
+/* 深色：標題列後面不墊色塊，直接是夜空，跟狀態列連成一片。
+   捲上去的內容在標題下面淡掉（跟設定、記帳同一種做法）；往上多借 10px 來淡，第一張卡的位置不變。自己換的桌布維持原樣 */
+:where([data-float-theme="dark"][data-float-dark="app"] body:not(:has(.phone-wallpaper[data-custom]))) .reality-bridge-app { --system-header: linear-gradient(transparent, transparent); }
+:where([data-float-theme="dark"][data-float-dark="app"] body:not(:has(.phone-wallpaper[data-custom]))) .reality-bridge-app > .rb-header { position: relative; z-index: 1; }
+:where([data-float-theme="dark"][data-float-dark="app"] body:not(:has(.phone-wallpaper[data-custom]))) .reality-bridge-app > .rb-header + .rb-body {
+  margin-top: -10px;
+  padding-top: 14px;
+  -webkit-mask-image: linear-gradient(transparent, rgb(0 0 0 / 30%) 5px, rgb(0 0 0 / 82%) 10px, #000 14px);
+  mask-image: linear-gradient(transparent, rgb(0 0 0 / 30%) 5px, rgb(0 0 0 / 82%) 10px, #000 14px);
+}

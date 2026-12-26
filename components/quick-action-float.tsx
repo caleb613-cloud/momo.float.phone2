@@ -30,6 +30,7 @@ import {
 } from "@/lib/settings-storage";
 import type { ApiConfig, BindingConfig, BindingSlot, WorldBookConfig } from "@/lib/settings-types";
 import { loadCharacters } from "@/lib/character-storage";
+import { readThemeProfile } from "@/lib/theme-storage";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { useVisibleInterval } from "@/lib/use-visible-timer";
 import type { Character } from "@/lib/character-types";
@@ -65,6 +66,13 @@ function getStatusSafeTop(element: HTMLElement): number {
     const raw = window.getComputedStyle(element).getPropertyValue("--safe-area-top");
     const safeAreaTop = Number.parseFloat(raw);
     return Math.max(72, (Number.isFinite(safeAreaTop) ? safeAreaTop : 48) + 18);
+}
+
+/** 使用者自己定過這幾個顏色沒有；沒有的話深色在每個 App 裡都用跟桌面同一套透灰 */
+function hasOwnColors(): boolean {
+    const theme = readThemeProfile();
+    return ["--c-panel", "--c-text-title", "--c-text", "--c-icon-active"].some(name =>
+        Boolean(theme.cssOverrides?.[name]) || new RegExp(`${name}\\s*:`).test(theme.globalCustomCSS || ""));
 }
 
 export function QuickActionFloat() {
@@ -327,6 +335,8 @@ export function QuickActionFloat() {
         const button = event.currentTarget;
         const anchor = isDual ? dockState.anchorPosition : null;
         const bounds = getFloatingButtonBounds(button, (isDual && anchor) ? anchor : floatingPosition);
+        // 手指拖完不會補點擊，上一次拖曳留下的「忽略下一次點擊」要在新的一次按下時清掉
+        suppressFloatingClickRef.current = false;
         floatingDragRef.current = {
             pointerId: event.pointerId,
             startClientX: event.clientX,
@@ -542,6 +552,7 @@ export function QuickActionFloat() {
             {open ? (
                 <div
                     className="quick-action-popover"
+                    data-own-colors={hasOwnColors() ? "" : undefined}
                     data-positioned={popoverPosition ? "" : undefined}
                     style={popoverStyle}
                     role="dialog"

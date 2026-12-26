@@ -15,6 +15,7 @@ type ModalVars = {
   inputBorder?: string; // input border
   accent?: string;      // action button
   accentText?: string;  // text on the action button
+  scrim?: string;       // overlay behind the modal
 };
 
 const defaults: Required<ModalVars> = {
@@ -26,6 +27,7 @@ const defaults: Required<ModalVars> = {
   inputBorder: "var(--c-input-border, #ddd)",
   accent: "var(--c-icon-active, #07c160)",
   accentText: "var(--c-on-active, #fff)",
+  scrim: "rgba(0,0,0,0.35)",
 };
 
 type Props = {
@@ -115,7 +117,7 @@ export default function CSSSchemeBar({ target, onLoad, currentCSS, btnStyle, mod
           className={inSky ? "css-scheme-overlay modal-overlay" : "css-scheme-overlay"} onClick={() => setModal(null)}
           style={{
             position: "absolute", inset: 0, zIndex: 9999,
-            background: "rgba(0,0,0,0.35)",
+            background: v.scrim,
             display: "flex", alignItems: "center", justifyContent: "center",
             padding: 24,
           }}

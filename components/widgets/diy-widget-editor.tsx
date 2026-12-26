@@ -1,4 +1,5 @@
 "use client";
+import { Code2, Image as ImageIcon } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import type { DIYWidgetTemplate, DIYTemplateSlot, WidgetSize, WidgetType } from "@/lib/widget-types";
 import { WIDGET_SIZE_CELLS } from "@/lib/widget-types";
@@ -133,13 +134,13 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
               className={`min-h-[44px] py-1.5 rounded-full items-center text-[calc(13px*var(--app-text-scale,1))] font-bold transition-all relative z-10 w-[112px] flex justify-center ${mode === "image" ? 'text-[var(--c-text-title)]' : 'text-[var(--c-text)] hover:text-[var(--c-text-title)]'}`}
               onClick={() => setMode("image")}
             >
-              🖼️ 圖形挖圖
+              <ImageIcon size={15} strokeWidth={1.5} className="mr-1.5" aria-hidden="true" />圖形挖圖
             </button>
             <button 
               className={`min-h-[44px] py-1.5 rounded-full items-center text-[calc(13px*var(--app-text-scale,1))] font-bold transition-all relative z-10 w-[112px] flex justify-center ${mode === "code" ? 'text-[var(--c-text-title)]' : 'text-[var(--c-text)] hover:text-[var(--c-text-title)]'}`}
               onClick={() => setMode("code")}
             >
-              💻 程式碼沙盒
+              <Code2 size={15} strokeWidth={1.5} className="mr-1.5" aria-hidden="true" />程式碼沙盒
             </button>
             {/* Absolute positioning animated active background block */}
             <div 

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref, type To
 import { CalendarHeart, ChevronDown, ChevronLeft, ChevronRight, Columns2, MapPin, Palette, Pencil, Star } from "lucide-react";
 import type { CalendarScheduleItem } from "@/lib/calendar-types";
 import type { MenstrualDayState } from "@/lib/menstrual-storage";
+import { EventIcon } from "./event-icon";
 import { getWeekdayLabel, parseIsoDate } from "@/lib/calendar-utils";
 import { agendaStateOf, CALENDAR_MONTH_RANGE, clampMonthOffset, dayForMonth, monthAt, monthDays, monthOffsetOf, monthRowCount } from "@/lib/calendar-month";
 import { getLunarInfoByIso } from "@/lib/lunar";
@@ -20,7 +21,7 @@ const SWIPE_MIN_PX = 44;
 const EDGE_PX = 24;
 
 function SpecialIcon({ item, size }: { item: CalendarScheduleItem; size: number }) {
-  if (item.emoji) return <>{item.emoji}</>;
+  if (item.emoji) return <EventIcon emoji={item.emoji} size={size} />;
   return item.kind === "meetup" || item.agreed ? <CalendarHeart size={size} strokeWidth={1.75} /> : <Star size={size} strokeWidth={1.75} />;
 }
 
@@ -120,7 +121,7 @@ function DayAgenda({ items, now, isPromise, onEditItem, highlight, highlightRef 
           <li key={item.id} className="calendar-agenda-item" data-state={state} data-kind={isPromise(item) && item.kind === "meetup" ? "meetup" : undefined}>
             <button type="button" ref={item === highlight ? highlightRef : undefined} className="calendar-agenda-row" aria-expanded={open} onClick={() => setOpenId(open ? "" : item.id)}>
               <span className="calendar-agenda-time">{item.startTime}<small>{item.endTime}</small></span>
-              <span className="calendar-agenda-emoji" aria-hidden="true">{item.emoji || <i className="calendar-event-dot" data-color={item.colorKey} />}</span>
+              <span className="calendar-agenda-emoji" data-color={item.colorKey} aria-hidden="true">{item.emoji ? <EventIcon emoji={item.emoji} size={18} /> : <i className="calendar-event-dot" />}</span>
               <span className="calendar-agenda-text">
                 <b>{item.title}</b>
                 {item.location ? <small>{item.location}</small> : null}
@@ -265,6 +266,8 @@ export function CalendarMonthPage({
       </div>
 
       <div className="calendar-month-scroll hide-scrollbar">
+        {/* 沒行程的日子整條收起來，下面的卡已經有日期和「這天還沒排」 */}
+        <div className="calendar-day-fold" data-open={highlight ? "" : undefined} inert={!highlight}>
         <section className="calendar-day-brief" aria-label="行程概覽">
           <h2>
             <span>{date.getMonth() + 1}月</span>
@@ -279,7 +282,7 @@ export function CalendarMonthPage({
                   <span style={{ width: `${elapsed / dayItems.length * 100}%` }} />
                 </div>
               </>
-            ) : <p>這天還沒排</p>}
+            ) : null}
             {highlight ? (
               <button
                 type="button"
@@ -298,6 +301,7 @@ export function CalendarMonthPage({
             ) : null}
           </div>
         </section>
+        </div>
 
         <div
           className="calendar-desk"
