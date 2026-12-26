@@ -23,6 +23,14 @@ type CheckPhoneReadingPageProps = {
 
 type ReadingTabId = "current" | "highlights" | "library" | "notes";
 
+// 存檔裡的狀態是英文代碼，畫面顯示中文
+const BOOK_STATUS_LABEL: Record<string, string> = {
+  reading: "在讀",
+  finished: "已讀完",
+  wishlist: "想讀",
+  paused: "暫停",
+};
+
 const READING_TABS: Array<{ id: ReadingTabId; label: string; icon: typeof BookOpenText }> = [
   { id: "current", label: "在讀", icon: BookOpenText },
   { id: "highlights", label: "書摘", icon: Highlighter },
@@ -380,7 +388,7 @@ export function CheckPhoneReadingPage({ character, onBack }: CheckPhoneReadingPa
                   <h3><CheckPhoneBilingualText text={activeBook.title} tone="reading" /></h3>
                   <div className="cp-reading-meta-row cp-reading-book-modal-meta">
                     <span>{activeBook.progressLabel}</span>
-                    <em>{activeBook.status}</em>
+                    <em>{BOOK_STATUS_LABEL[activeBook.status] ?? "在讀"}</em>
                   </div>
                 </div>
               </div>

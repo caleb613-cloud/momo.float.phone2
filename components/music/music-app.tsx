@@ -1676,16 +1676,16 @@ function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: ()
     const startQrLogin = async () => {
         const base = config.baseUrl.trim();
         if (!base) return;
-        setQrStatus("獲取二維碼...");
+        setQrStatus("正在取得 QR Code…");
         setQrImg(null);
         if (pollRef.current) clearInterval(pollRef.current);
 
         const key = await getQrKey(base);
-        if (!key) { setQrStatus("獲取二維碼失敗"); return; }
+        if (!key) { setQrStatus("取得 QR Code 失敗"); return; }
         setQrKey(key);
 
         const img = await getQrImage(base, key);
-        if (!img) { setQrStatus("生成二維碼失敗"); return; }
+        if (!img) { setQrStatus("產生 QR Code 失敗"); return; }
         setQrImg(img);
         setQrStatus("請用網易雲音樂 App 掃碼");
         setQrPolling(true);
@@ -1710,7 +1710,7 @@ function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: ()
                 if (pollRef.current) clearInterval(pollRef.current);
                 setQrPolling(false);
                 setQrImg(null);
-                setQrStatus("二維碼已過期，請重新獲取");
+                setQrStatus("QR Code 已過期，請重新取得");
             }
             // 801 = waiting, do nothing
         }, 2000);

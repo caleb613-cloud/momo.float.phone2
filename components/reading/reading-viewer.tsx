@@ -17,6 +17,8 @@ import {
     saveReadingInteractionConfig,
     DEFAULT_READING_INTERACTION_CONFIG,
 } from "@/lib/reading-storage";
+import { steadyTap } from "@/lib/steady-tap";
+import { usePageDraft } from "@/lib/use-page-draft";
 import { generateAnnotationBatch, generateReadingChat, parseReadingDiscussResponse, type ReadingDiscussAction, type ReadingDiscussContext } from "@/lib/reading-engine";
 import { loadChatMessages, pushChatMessage, deleteChatMessage, editChatMessage, loadChatContacts, createOrGetSession, isReadingDiscussMessage, hydrateChatStorage } from "@/lib/chat-storage";
 import type { ChatMessage, ChatSession } from "@/lib/chat-storage";
@@ -265,7 +267,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         return { x: 0, y: 0 };
     });
     const [isDragging, setIsDragging] = useState(false);
-    const [chatInput, setChatInput] = useState("");
+    // 回書架再打開這本書，打到一半的字還在
+    const [chatInput, setChatInput] = usePageDraft<string>(`reading:${book.id}`, "");
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [chatting, setChatting] = useState(false);
     const [autoAnnotate, setAutoAnnotate] = useState(false);
@@ -312,6 +315,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     const lastTxtPaginationSignatureRef = useRef("");
     // 滾動閱讀模式：連續滾動（多章視窗無縫銜接）
     const scrollFractionRef = useRef(0);
+    // 豎排：上次定位時的內容寬度、離最右邊多遠、這一章有沒有自己滑過
+    const verticalSpotRef = useRef({ width: 0, right: 0, touched: false });
     const initialScrollFractionRef = useRef<number | null>(null); // 開啟書時儲存的章節內比例
     const pendingScrollFractionRef = useRef<number | null>(null); // 滑塊跨章待定位比例
     const scrollContentRef = useRef<HTMLDivElement>(null);        // 滾動內容容器（含多章塊）
@@ -398,6 +403,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             const spot = Math.max(0, Math.min(1, fraction));
             body.scrollLeft = range * (1 - spot);
             scrollFractionRef.current = range > 0 ? spot : 0;
+            verticalSpotRef.current.width = body.scrollWidth;
+            verticalSpotRef.current.right = range * spot;
             setScrollFraction(scrollFractionRef.current);
             return;
         }
@@ -1167,6 +1174,15 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         };
     }, [showChat, chatExpanded, readingConfig.chatAutoScrollOnOpen]);
 
+    // 自己送出時捲到最新；回覆到了，只有還停在底部才跟著捲，往上翻舊訊息時不拉回
+    const chatFollowRef = useRef(false);
+    useEffect(() => {
+        const el = chatListRef.current;
+        if (!el || !chatFollowRef.current) return;
+        el.scrollTop = el.scrollHeight;
+        if (!chatting) chatFollowRef.current = false;
+    }, [chatMessages, chatting]);
+
     const handleDeleteReadingAnnotation = useCallback(async (annotationId: string) => {
         await deleteAnnotation(annotationId);
         setAnnotations((prev) => prev.filter((annotation) => annotation.id !== annotationId));
@@ -1509,6 +1525,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             origin: "reading_discuss",
             mediaData: { readingBookTitle: book.title },
         });
+        chatFollowRef.current = true;
         setChatMessages(prev => [...prev, userMsg]);
 
         setChatting(true);
@@ -1547,6 +1564,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                         });
                         newMsgs.push(msg);
                     }
+                    const list = chatListRef.current;
+                    if (list && list.scrollHeight - list.scrollTop - list.clientHeight > 80) chatFollowRef.current = false;
                     setChatMessages(prev => [...prev, ...newMsgs]);
                 }
                 if (actions.length > 0) {
@@ -2120,17 +2139,40 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             if (rafId) return;
             rafId = window.requestAnimationFrame(() => {
                 rafId = 0;
+                const spot = verticalSpotRef.current;
+                // 內容剛變寬，位置還沒補正，這次的數字不能記
+                if (body.scrollWidth !== spot.width) return;
                 const range = body.scrollWidth - body.clientWidth;
+                spot.right = range - body.scrollLeft;
                 scrollFractionRef.current = range > 0 ? Math.min(1, Math.max(0, 1 - body.scrollLeft / range)) : 0;
                 setScrollFraction(scrollFractionRef.current);
             });
         };
+        const onTouch = () => { verticalSpotRef.current.touched = true; };
+        // 字體或批註晚一步載入，內容會變寬，起點（最右邊）跟著移走，要補回來
+        const observer = new ResizeObserver(() => {
+            const spot = verticalSpotRef.current;
+            if (body.scrollWidth === spot.width) return;
+            if (!spot.touched) {
+                scrollToChapterFraction(scrollFractionRef.current, chapterIndexRef.current);
+                return;
+            }
+            spot.width = body.scrollWidth;
+            body.scrollLeft = body.scrollWidth - body.clientWidth - spot.right;
+        });
+        observer.observe(body);
+        if (scrollContentRef.current) observer.observe(scrollContentRef.current);
         body.addEventListener("scroll", onScroll, { passive: true });
+        body.addEventListener("pointerdown", onTouch, { passive: true });
+        body.addEventListener("wheel", onTouch, { passive: true });
         return () => {
+            observer.disconnect();
             body.removeEventListener("scroll", onScroll);
+            body.removeEventListener("pointerdown", onTouch);
+            body.removeEventListener("wheel", onTouch);
             if (rafId) window.cancelAnimationFrame(rafId);
         };
-    }, [isVertical]);
+    }, [isVertical, chaptersLoaded, scrollToChapterFraction]);
 
     // 豎排：打開時回到上次讀到的地方；切章/切換排版時回到閱讀起點（最右側）
     useLayoutEffect(() => {
@@ -2138,6 +2180,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         const fraction = pendingScrollFractionRef.current ?? initialScrollFractionRef.current ?? 0;
         pendingScrollFractionRef.current = null;
         initialScrollFractionRef.current = null;
+        verticalSpotRef.current.touched = false;
         scrollToChapterFraction(fraction, chapterIndex);
     }, [isVertical, chapterIndex, chaptersLoaded, windowChapters, scrollToChapterFraction]);
 
@@ -2659,7 +2702,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                                 ))}
                                 {chatting && <div className="ts-13 text-[var(--c-icon)] py-1">{companion?.name} 正在思考...</div>}
                             </div>
-                            <div className="reading-chat-float-input">
+                            <div className="reading-chat-float-input" {...steadyTap}>
                                 <input
                                     value={chatInput}
                                     onChange={e => setChatInput(e.target.value)}

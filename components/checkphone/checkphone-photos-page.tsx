@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, RefreshCw, Trash2 } from "lucide-react";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -29,6 +30,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhonePhotosPayload> | null>(null);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
+  const listRef = useScrollReturn(selectedPhotoId ? null : selectedAlbumId ? `album:${selectedAlbumId}` : "list");
   const [homeSection, setHomeSection] = useState<"featured" | "albums" | "recent">("featured");
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "photos", setSnapshot, (message) => setError(message));
@@ -201,7 +203,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
         {error ? <CheckPhoneDebugErrorCard error={error} debugRawOutput={debugRawOutput} /> : null}
 
         {payload && !selectedAlbum && !selectedPhoto && (
-          <div className="cp-photos-scroll">
+          <div ref={listRef} className="cp-photos-scroll">
             <section className="cp-photo-overview-hero">
               <span className="cp-photo-overview-kicker">MOMENTS</span>
               <div className="cp-photo-overview-metrics">
@@ -307,7 +309,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
         )}
 
         {payload && selectedAlbum && !selectedPhoto && (
-          <div className="cp-photos-scroll">
+          <div ref={listRef} className="cp-photos-scroll">
             <section className="cp-photo-album-hero">
               <div className="cp-photo-section-title">相簿詳情</div>
               <h3><CheckPhoneBilingualText text={selectedAlbum.title} tone="photos" /></h3>
@@ -333,7 +335,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
         )}
 
         {payload && selectedPhoto && (
-          <div className="cp-photos-scroll">
+          <div ref={listRef} className="cp-photos-scroll">
             <article className="cp-photo-detail">
               <div className={`cp-photo-detail-frame ${getToneClass(selectedPhoto.tone)}`} />
               <div className="cp-photo-detail-meta">

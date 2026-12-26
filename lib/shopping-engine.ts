@@ -191,6 +191,11 @@ function parseTaggedFields(source: string): Record<string, string> {
   const lines = source.replace(/\r/g, "").split("\n");
 
   for (const line of lines) {
+    // 程式碼框結束：後面的客套話不接到前一欄
+    if (line.trim().startsWith("```")) {
+      activeKey = "";
+      continue;
+    }
     const match = line.match(/^\s*(?:[-*•]\s*)?\**(?:\[([^\]]+)\]|【(分類|名稱|店鋪|價格|說明|詳情|圖示)】)\**\s*[：:]?\s*(.*)$/);
     if (match) {
       activeKey = (match[1] ?? match[2]).trim();
@@ -206,7 +211,10 @@ function parseTaggedFields(source: string): Record<string, string> {
 }
 
 function extractProductBlocks(rawOutput: string, labels: string[]): ParsedRecommendationBlock[] {
-  const source = normalizeSimplifiedOutput(stripJsonWrapperNoise(rawOutput));
+  const source = normalizeSimplifiedOutput(stripJsonWrapperNoise(rawOutput))
+    .replace(/^\s*\*\*(#.*?|\[[^\]\n]+\]\s*[:：]?)\*\*/gm, "$1")
+    // 被截斷時最後一行只剩「[詳」或「#」：不是內容
+    .replace(/(?:^|\n)[ \t]*(?:\[[^\]\n]*|#+)\s*$/, "");
   const labelPattern = labels.map(label => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   const matches = [...source.matchAll(new RegExp(`^\\s*#+\\s*\\**(?:${labelPattern})\\s*(\\d+)\\**\\s*[：:]?\\s*$`, "gm"))];
   const allHeadings = [...source.matchAll(/^\s*#+\s*\S.*$/gm)];
@@ -289,7 +297,7 @@ function parseSearchProduct(block: ParsedRecommendationBlock, query: string, ind
   };
 }
 
-function parseShoppingCatalog(rawOutput: string): ShoppingCatalog | null {
+export function parseShoppingCatalog(rawOutput: string): ShoppingCatalog | null {
   const grouped = new Map<string, ShoppingCategory>();
   for (const category of SHOPPING_RECOMMENDATION_CATEGORIES) {
     grouped.set(category.id, { ...category, items: [] });

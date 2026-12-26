@@ -34,7 +34,8 @@ export type RichTextMode = "full" | "inline" | "sticker";
 
 function styleForTag(tag: string, mode: RichTextMode): CSSProperties | null {
     if (mode === "sticker") return null;
-    if (RICH_COLORS[tag]) return { color: RICH_COLORS[tag] };
+    // 深色時 --rh-rich 調低，摻白讓字讀得到；淺色維持原色
+    if (RICH_COLORS[tag]) return { color: `color-mix(in srgb, ${RICH_COLORS[tag]} var(--rh-rich, 100%), white)` };
     if (tag === "粗") return { fontWeight: 700 };
     if (RICH_SIZES[tag]) {
         // inline 模式認識字號標記（不至於原樣顯示出來），但不改變字號
@@ -81,6 +82,12 @@ export function renderRichText(text: string, mode: RichTextMode): ReactNode[] {
     pushText(text.slice(cursor));
     while (stack.length > 1) closeFrame(); // 忘寫閉合標記：樣式作用到結尾（截斷摘要也能優雅降級）
     return root.nodes;
+}
+
+/** 只要文字的地方（下拉選單、確認句子）：貼紙和排版標記拿掉，不露出 [愛心] 這種字 */
+export function plainRichText(text: string): string {
+    return text.replace(TOKEN_RE, (raw, slash: string, tag: string) =>
+        (!slash && isStickerName(tag)) || styleForTag(tag, "full") !== null ? "" : raw).trim();
 }
 
 export function RichText({ text, mode = "full" }: { text: string; mode?: RichTextMode }) {

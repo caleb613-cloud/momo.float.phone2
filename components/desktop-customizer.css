@@ -215,6 +215,8 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 .ac-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .ac-switch { min-height: 44px; accent-color: var(--c-icon-active); }
 .ac-switch input { width: 20px; height: 20px; }
+/* 深色沒勾時瀏覽器會畫成一整塊白，看起來像已經勾了：改成空心框 */
+[data-float-theme="dark"][data-float-dark] .ac-switch input:not(:checked) { appearance: none; border: 1.5px solid color-mix(in srgb, var(--c-text-title) 55%, transparent); border-radius: 5px; background: transparent; }
 .ac-sheet :is(.is-grid, .is-cell) { cursor: auto; }
 .ac-sheet .is-grid { grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); }
 .ac-sheet .is-frame { background: color-mix(in srgb, var(--c-icon-active) 9%, transparent); border: none; }

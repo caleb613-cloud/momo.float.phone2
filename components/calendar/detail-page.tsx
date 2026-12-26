@@ -212,7 +212,7 @@ export function CalendarDetailPage({
   useLayoutEffect(() => {
     alignToSelected();
     // 預設視角從 08:00 開始，往上滾動可檢視更早時間
-    if (tlVRef.current && tlVRef.current.scrollTop === 0) tlVRef.current.scrollTop = 8 * HOUR_H;
+    if (tlVRef.current && tlVRef.current.scrollTop === 0) tlVRef.current.scrollTop = 8 * HOUR_H - 10; // 留一點，08:00 的字才不會被標題切掉
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [center, daysPerPage]);
 

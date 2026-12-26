@@ -162,6 +162,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<FormDraft>(EMPTY_DRAFT);
+  const addDraftRef = useRef<FormDraft>(EMPTY_DRAFT);
+  const editDraftRef = useRef<{ id: string; draft: FormDraft } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const refreshingAll = isGenerationRunning(REFRESH_ALL_KEY);
@@ -377,7 +379,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   function openAddForm() {
     keepListTop();
     setEditingId(null);
-    setDraft(EMPTY_DRAFT);
+    // 上次打到一半按了左上角返回：接著填；按「取消」或存好了才清空
+    setDraft(addDraftRef.current);
     setFormError(null);
     setFormFrom(origin);
     setView("form");
@@ -385,7 +388,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
 
   function openEditForm(parcel: PackageParcel) {
     setEditingId(parcel.id);
-    setDraft({
+    // 上次改到一半按了左上角返回：接著改；按「取消」或存好了才清空
+    setDraft(editDraftRef.current?.id === parcel.id ? editDraftRef.current.draft : {
       nickname: parcel.nickname,
       platform: parcel.platform,
       trackingNumber: parcel.trackingNumber,
@@ -425,6 +429,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
         snapshots,
         lastError: undefined,
       });
+      editDraftRef.current = null;
       setNotice("已儲存修改。");
       setView("detail");
     } else {
@@ -440,6 +445,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
         snapshots: {},
       };
       persist([parcel, ...parcels]);
+      addDraftRef.current = EMPTY_DRAFT;
       setFilter("all");
       setNotice("已新增包裹，按「更新」就會查詢。");
       openDetail(parcel.id, formFrom === "all" ? "all" : "home");
@@ -555,7 +561,11 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
     home: onClose,
     all: () => setView("home"),
     detail: () => setView(detailFrom),
-    form: () => setView(formFrom),
+    form: () => {
+      if (editingId) editDraftRef.current = { id: editingId, draft };
+      else addDraftRef.current = draft;
+      setView(formFrom);
+    },
     keys: () => setView(keysFrom === "detail" && !selected ? "home" : keysFrom),
   }[view];
 
@@ -812,7 +822,11 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
               </label>
               {formError ? <p role="alert" className="pkg-error">{formError}</p> : null}
               <div className="pkg-actions">
-                <button type="button" className="pkg-btn" onClick={back}>取消</button>
+                <button type="button" className="pkg-btn" onClick={() => {
+                  if (editingId) editDraftRef.current = null;
+                  else addDraftRef.current = EMPTY_DRAFT;
+                  setView(formFrom);
+                }}>取消</button>
                 <button type="submit" className="pkg-btn pkg-btn-primary">儲存</button>
               </div>
             </form>

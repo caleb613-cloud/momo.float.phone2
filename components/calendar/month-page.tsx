@@ -257,7 +257,7 @@ export function CalendarMonthPage({
             <button type="button" className="calendar-pill-btn" onClick={() => (offset === 0 ? onSelectDay(todayIso) : goTo(0))}>
               今天
             </button>
-            <button type="button" className="calendar-icon-btn" onClick={onOpenTheme} aria-label="主題與自定義">
+            <button type="button" className="calendar-icon-btn" onClick={onOpenTheme} aria-label="主題與自訂">
               <Palette size={17} />
             </button>
           </div>

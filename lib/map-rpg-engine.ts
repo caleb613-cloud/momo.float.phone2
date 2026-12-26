@@ -7,7 +7,8 @@ import { usedPhrasesNote } from "./story-continuity";
 import { extractJSON } from "./map-json-extract";
 import { STAT_LABELS, ALL_STATS } from "./map-types";
 import { simpleLLMCall } from "./api-helpers";
-import { parseDmScene, parseEnding } from "./map-dm-parse";
+import { parseCompanionReply, parseDmScene, parseEnding } from "./map-dm-parse";
+import { unwrapModelFence } from "./model-wrap";
 import { runGenerationOnce } from "./generation-runs";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
 import type { ApiConfig } from "./settings-types";
@@ -237,7 +238,9 @@ function parseWorldRegionBlock(body: string): Record<string, unknown> {
 }
 
 function parseWorldTagged(text: string): Record<string, unknown> {
-  const src = text.replace(/```[a-zA-Z]*\s*/g, "").replace(/```/g, "").replace(/\r/g, "").trim();
+  const src = text.replace(/```[a-zA-Z]*\s*/g, "").replace(/```/g, "").replace(/\r/g, "")
+    // 標題、欄位名被加粗（# **區域1**、**[名稱]**）也認得
+    .replace(/^(\s*#+[ \t]*)\*\*(.+?)\*\*[ \t]*$/gm, "$1$2").replace(/^(\s*)\*\*(\[[^\]\n]+\])\*\*/gm, "$1$2").trim();
   const topRe = /^#(?!#)\s*(.+?)\s*$/gm;
   const heads = [...src.matchAll(topRe)];
   const preamble = heads.length && heads[0].index !== undefined ? src.slice(0, heads[0].index) : src;
@@ -712,7 +715,8 @@ export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMS
     return parseDmScene(result.content, result.wasTruncated);
   } catch (e) {
     console.error("[DM] JSON parse failed. Raw:", result.content.slice(0, 500));
-    throw new Error(`DM返回格式錯誤: ${(e as Error).message}\n原文前200字: ${result.content.slice(0, 200)}`);
+    // 原文在除錯記錄裡；畫面上只說結果，不把程式碼倒出來
+    throw new Error("這一輪的回覆格式不對，讀不出來，再試一次。");
   }
 }
 
@@ -784,11 +788,12 @@ export async function characterReact(
 
     // Try JSON parse first, fallback to plain text
     try {
-      const p = JSON.parse(extractJSON(rawOutput));
-      return { speaker: character.name, text: p.text || "……", emotion: p.emotion || "neutral", action: p.action || undefined };
+      const p = parseCompanionReply(rawOutput);
+      if (!p) throw new Error("不是 JSON");
+      return { speaker: character.name, text: String(p.text || "……"), emotion: String(p.emotion || "neutral"), action: p.action ? String(p.action) : undefined };
     } catch {
       // If not JSON, use raw text as dialogue
-      return { speaker: character.name, text: rawOutput.slice(0, 300), emotion: "neutral" };
+      return { speaker: character.name, text: unwrapModelFence(rawOutput).slice(0, 300), emotion: "neutral" };
     }
   } catch (e) {
     console.warn("[characterReact] Error:", e);
@@ -900,7 +905,8 @@ export async function companionDeclare(
     if (!rawOutput) return { speaker: character.name, speech: "……", action: "沉默不動", emotion: "neutral", failed: true, failReason: "模型回了空白" };
 
     try {
-      const p = JSON.parse(extractJSON(rawOutput));
+      const p = parseCompanionReply(rawOutput);
+      if (!p) throw new Error("不是 JSON");
       return {
         speaker: character.name,
         speech: String(p.speech || p.text || "……"),
@@ -911,9 +917,10 @@ export async function companionDeclare(
     } catch {
       // Fallback: parse RP-style "(動作)臺詞" or "*動作*臺詞" format
       // 太長時停在句尾，不切在半句
-      const head = rawOutput.slice(0, 1500);
+      const plain = unwrapModelFence(rawOutput);
+      const head = plain.slice(0, 1500);
       const end = Math.max(...["。", "！", "？", "」", "\n"].map(mark => head.lastIndexOf(mark)));
-      const text = (rawOutput.length > 1500 && end > 600 ? head.slice(0, end + 1) : head).trim();
+      const text = (plain.length > 1500 && end > 600 ? head.slice(0, end + 1) : head).trim();
       const rpMatch = text.match(/^[（(](.+?)[）)](.+)/s) || text.match(/^\*(.+?)\*(.+)/s);
       if (rpMatch) {
         return { speaker: character.name, speech: rpMatch[2].trim(), action: rpMatch[1].trim(), emotion: "neutral" };
@@ -1100,7 +1107,8 @@ async function dmResolve(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneR
   try {
     return parseDmScene(result.content, result.wasTruncated);
   } catch (e) {
-    throw new Error(`DM裁決格式錯誤: ${(e as Error).message}\n原文前200字: ${result.content.slice(0, 200)}`);
+    // 原文在除錯記錄裡；畫面上只說結果，不把程式碼倒出來
+    throw new Error("這一輪的回覆格式不對，讀不出來，再試一次。");
   }
 }
 
@@ -1423,7 +1431,8 @@ export async function generateEnding(ctx: DMContext, apiConfig: ApiConfig): Prom
   try {
     return parseEnding(result.content);
   } catch (e) {
-    throw new Error(`結局格式錯誤: ${(e as Error).message}`);
+    console.error("[DM] 結局讀不出來", e);
+    throw new Error("結局的格式不對，讀不出來，再試一次。");
   }
 }
 
@@ -1477,7 +1486,7 @@ async function writeAdventureSummary(
 
   if (!result.content) throw new Error(`總結生成失敗: ${result.error || "空內容"}`);
 
-  const summary = normalizeUserNameToMacro(result.content.trim(), summaryUserName);
+  const summary = normalizeUserNameToMacro(unwrapModelFence(result.content).trim(), summaryUserName);
 
   // Save (overwrite previous)
   saveAdventureSummary(save.worldId, {

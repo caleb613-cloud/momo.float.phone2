@@ -13,6 +13,7 @@ import {
     loadGameDrafts,
     saveGameDrafts,
 } from "./game-storage";
+import { WORKSHOP_GAME_AUTHOR_ID } from "./game-access";
 import type { GameHallDraft, GameRoleSlot, GameTemplate, GameTemplateDraft } from "./game-types";
 import { kvGet, kvSet } from "./kv-db";
 import { GAME_CREATOR_GUIDE_MD, GAME_EMPTY_PICKER_HTML } from "./game-creator-guide";
@@ -592,7 +593,8 @@ const installGameTool: QaContentTool = {
             playNote: sourceDraft ? text(sourceDraft.playNote, 3000) : text(args.playNote, 3000),
             coverImage: "",
             tags: draftTags ?? normalizeStringArray(args.tags, 8, 24),
-            authorId: "qa_workshop",
+            authorId: WORKSHOP_GAME_AUTHOR_ID,
+            workshopGame: true,
             authorName: "工坊",
             authorAvatar: "",
             source: "local",

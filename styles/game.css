@@ -2533,6 +2533,9 @@
   transition: opacity 0.16s ease, transform 0.16s ease;
 }
 
+/* 還沒放圖：不用壓暗，白字在淺底上看不見，跟著一般文字色 */
+.game-profile-editor-avatar:not(.has-image) em { background: none; color: var(--c-text-title); }
+
 .game-profile-editor-avatar.has-image em {
   opacity: 0;
   transform: translateY(4px);

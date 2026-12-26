@@ -146,7 +146,8 @@
         [data-running] .story-header-person > * { opacity: 1; }
         .story-header-name { display: block; -webkit-text-stroke: var(--story-title-stroke, .2px) currentColor; }
         [data-running] .story-header-name { opacity: 0; transform: translateY(-5px); }
-        [data-running] .story-header-person { transform: translate(-50%, -50%); }
+        /* 頭像和兩行字一起停在書頁上緣的線上面；字調大時往上長，下緣不動 */
+        [data-running] .story-header-person { transform: translate(-50%, calc(-50% - 5px - 14.7px * (var(--app-text-scale, 1) - 1))); }
         .story-top-btn {
           position: relative;
           width: 44px;

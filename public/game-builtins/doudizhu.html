@@ -197,9 +197,10 @@
   .card .mid{ position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); text-align:center; font-size:22px; }
   .card.sm .mid{ font-size:15px; }
   .card.red{ color:var(--red); }
-  .card.joker .mid{ font-size:13px; writing-mode:vertical-rl; left:50%; transform:translate(-50%,-50%); letter-spacing:1px; font-weight:900; }
+  .card.joker .mid{ font-size:13px; width:1em; left:50%; right:auto; top:58%; line-height:1.1; word-break:break-all; transform:translate(-50%,-50%); font-weight:900; }
   .card.joker.big{ color:var(--red); } .card.joker.small{ color:#1c2530; }
   .card .jk-corner{ position:absolute; top:3px; left:0; right:0; text-align:center; font-size:10px; font-weight:900; }
+  .card.sm .jk-corner{ font-size:8px; }
 
   /* card back */
   .cback{
@@ -787,6 +788,29 @@ function fallbackMove(opts, leading, handLen){
   return Math.random()<0.5 ? opts[0] : {type:"pass"};
 }
 
+/* 角色說的話只留文字：拿掉思考、``` 包裹、JSON 外殼和標籤，不讓代碼出現在畫面上 */
+function plainLine(raw){
+  let t=String(raw||"").replace(/<think(?:ing)?>[\s\S]*?(?:<\/think(?:ing)?>|$)/gi,"").replace(/```(?:[a-z]*[ \t]*(?:\r?\n|$)|json|text)?/gi,"").trim();
+  if(/^\{\s*"/.test(t)){
+    const m=t.match(/"(?:say|content|text|answer|question|prompt|reply|line)"\s*:\s*"((?:[^"\\]|\\.)*)/) || t.match(/:\s*"((?:[^"\\]|\\.)*)/);
+    if(!m) return "";
+    try{ t=JSON.parse('"'+m[1]+'"'); }catch(e){ t=m[1].replace(/\\u[0-9a-f]{0,4}$/i,"").replace(/\\n/g,"\n").replace(/\\(.)/g,"$1"); }
+  }
+  return t.replace(/<\/?[a-z][^>]*>/gi,"").trim();
+}
+function escLine(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+/* 讀角色的出牌：整段 JSON 讀不了（寫到一半就斷）時，把已經寫出來的編號和話撿回來 */
+function readPlay(raw){
+  const t=String(raw||"").replace(/<think(?:ing)?>[\s\S]*?(?:<\/think(?:ing)?>|$)/gi,"").replace(/```(?:json)?/gi,"").trim();
+  let j=null;
+  try{ j=JSON.parse(t.replace(/^[^{]*/,"").replace(/[^}]*$/,"")); }catch(e){}
+  if(!j||typeof j!=="object"){
+    const c=t.match(/"choice"\s*:\s*"?(\d+)/), s=t.match(/"say"\s*:\s*"(?:[^"\\]|\\.)*/);
+    j={choice:c?c[1]:null, say:s?plainLine("{"+s[0]):""};
+  }
+  const choice=typeof j.choice==="string"&&j.choice.trim()?Number(j.choice):j.choice;
+  return { choice, say:escLine(plainLine(j.say).slice(0,40)) };
+}
 async function aiTurn(p){
   const leading = G.lastPlayer===p.idx || !G.lastMove;
   let opts = generateAllMoves(p.hand);
@@ -829,12 +853,7 @@ ${passLine}${optLines}
   hideBubble(p.idx);
 
   let choice=null, say="";
-  if(raw){
-    try{
-      const j=JSON.parse(String(raw).replace(/```json|```/g,"").trim().replace(/^[^{]*/,"").replace(/[^}]*$/,""));
-      choice=j.choice; say=(j.say||"").toString().slice(0,40);
-    }catch(e){ /* 解析失敗走兜底 */ }
-  }
+  if(raw) ({choice,say}=readPlay(raw));
 
   let move;
   if(choice===0 && !leading){ move={type:"pass"}; }
@@ -958,7 +977,7 @@ async function endGame(winnerIdx){
       const r=await Host.callLLM({characterId:speaker.charId, messages:[...(speaker.pkg.messages||[]),
         {role:"system",content:`鬥地主剛剛結束，${landlordWon?"地主贏了":"農民贏了"}，你是贏家「${speaker.name}」。用你的人物語氣說一句很短的勝利/收尾的話（10~30字），對${human.name}說。只輸出這句話。`},
         {role:"user",content:"說一句收尾的話。"}]});
-      closing=(r&&r.content)?String(r.content).slice(0,50):"";
+      closing=escLine(plainLine(r&&r.content).slice(0,50));
     }
   }catch(e){}
 

@@ -312,7 +312,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void): Promi
     ],
     { temperature: 0.9, max_tokens: 1200, label: character.name },
   );
-  const text = result.content?.trim();
+  const text = result.content?.replace(/^\s*```[a-z]*[ \t]*$/gim, "").trim();
   if (!text) throw new Error(result.error || "這次沒寫成，再試一次");
   noticeLlmCut(result.finishReason, "letters");
   return text;

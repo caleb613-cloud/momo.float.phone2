@@ -82,7 +82,7 @@ import { loadCheckPhoneSettings } from "./checkphone-settings";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { loadPhoneSnapshot } from "./checkphone-storage";
 import { splitCheckPhoneBatchOutput } from "./checkphone-batch-split";
-import { applyTaggedFieldKeyAliases, buildCheckPhoneChatUserLine, checkPhoneHeadingPattern, isCheckPhoneFieldKey, upgradeLegacyCheckPhoneAssetsExample, upgradeLegacyCheckPhoneGuard } from "./checkphone-text-compat";
+import { applyTaggedFieldKeyAliases, buildCheckPhoneChatUserLine, checkPhoneHeadingPattern, dropCutTrailingLabel, isCheckPhoneFieldKey, normalizeCheckPhoneHeadings, upgradeLegacyCheckPhoneAssetsExample, upgradeLegacyCheckPhoneGuard } from "./checkphone-text-compat";
 import { buildCharacterTimeContext } from "./character-time";
 import { formatCharMoney, loadCharWallet } from "./char-wallet";
 import { loadXiaohongshuState } from "./xiaohongshu-storage";
@@ -230,7 +230,7 @@ const CHECKPHONE_COMMON_TEXT_FIELD_KEYS = [
 function normalizeCheckPhoneSource(text: string): string {
   // 模型輸出解析入口：先把簡體結構詞彙（#標題N、[欄位]、列舉值）正規化為繁體，
   // 否則一個簡體標頭就會讓整塊靜默消失。等長替換，不影響後續 index 切片。
-  return normalizeSimplifiedText(stripJsonWrapperNoise(text)).replace(/\r/g, "").trim();
+  return dropCutTrailingLabel(normalizeCheckPhoneHeadings(normalizeSimplifiedText(stripJsonWrapperNoise(text)).replace(/\r/g, "").trim()));
 }
 
 function parseCheckPhoneJson(
@@ -6177,7 +6177,7 @@ function normalizeAssetsPayload(payload: unknown): CheckPhoneAssetsPayload | nul
   const periodLabel =
     headlineRaw && typeof headlineRaw.periodLabel === "string" && headlineRaw.periodLabel.trim()
       ? headlineRaw.periodLabel.trim()
-      : "賬戶與近期流水";
+      : "帳戶與近期流水";
 
   const dedupeById = <T extends { id: string }>(items: T[]): T[] => {
     const seen = new Set<string>();
@@ -6250,7 +6250,7 @@ function normalizeAssetsPayload(payload: unknown): CheckPhoneAssetsPayload | nul
 
   return {
     headerTitle: "資產",
-    headerSubtitle: "賬戶與近期變動",
+    headerSubtitle: "帳戶與近期變動",
     headline: { totalLabel, periodLabel },
     accounts: accounts.slice(0, 6),
     activities: activities
@@ -6343,7 +6343,7 @@ function parseAssetsBlockPayload(text: string): PhoneBlockParseResult {
 
   return {
     parsed: {
-      headline: { totalLabel: "總資產", periodLabel: "賬戶與近期流水" },
+      headline: { totalLabel: "總資產", periodLabel: "帳戶與近期流水" },
       accounts,
       activities,
     },
@@ -6602,7 +6602,7 @@ function parseMessagesBlockPayload(text: string): PhoneBlockParseResult {
       .map(([idx, entry]) => {
         const text = entry["正文"] || entry["text"] || "";
         const timeLabel = entry["時間"] || "";
-        const direction = parseMessagesDirection(entry["傳送方"] || entry["發送方"] || entry["方向"] || entry["direction"]) ?? "incoming";
+        const direction = parseMessagesDirection(entry["傳送方"] || entry["方向"] || entry["direction"]) ?? "incoming";
         return {
           id: `${currentMatch[1] || index + 1}-msg${idx}`,
           text,

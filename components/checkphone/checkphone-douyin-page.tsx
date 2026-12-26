@@ -10,6 +10,7 @@ import {
   type TouchEvent,
   type WheelEvent,
 } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import {
   ChevronLeft,
@@ -152,6 +153,7 @@ export function CheckPhoneDouyinPage({
   const [snapshot, setSnapshot] =
     useState<CheckPhoneSnapshot<CheckPhoneDouyinPayload> | null>(null);
   const [selectedTab, setSelectedTab] = useState<DouyinTabId>("works");
+  const listRef = useScrollReturn("list");
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "douyin", setSnapshot, (message) => setError(message));
@@ -580,7 +582,7 @@ export function CheckPhoneDouyinPage({
                 alignItems: "center",
                 justifyContent: "center",
                 fontSize: "calc(24px*var(--app-text-scale,1))",
-                color: "var(--cph-ink, #171923)",
+                color: "#171923",
                 border: "2px solid #fff",
               }}
             >
@@ -923,6 +925,7 @@ export function CheckPhoneDouyinPage({
           </div>
 
           <div
+            ref={listRef}
             className="cp-scroll-guard"
             style={{
               flex: 1,
@@ -1030,7 +1033,7 @@ export function CheckPhoneDouyinPage({
             >
               <div style={{ display: "flex", gap: "24px" }}>
                 {([
-                  ["獲贊", payload.profile.likesTotal],
+                  ["獲讚", payload.profile.likesTotal],
                   ["互關", payload.profile.mutualFollowCount],
                   ["關注", payload.profile.followingCount],
                   ["粉絲", payload.profile.followerCount],
@@ -1120,6 +1123,7 @@ export function CheckPhoneDouyinPage({
             </div>
 
             <div
+              className="cp-pinned-tabs"
               style={{
                 display: "flex",
                 justifyContent: "space-around",
@@ -1172,7 +1176,7 @@ export function CheckPhoneDouyinPage({
                   style={{
                     width: "100%",
                     height: "2px",
-                    background: "#111",
+                    background: "var(--cph-ink, #111)",
                   }}
                 />
               </div>

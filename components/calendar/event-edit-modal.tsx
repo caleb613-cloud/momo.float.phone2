@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Check, ChevronLeft, Trash2 } from "lucide-react";
 import { Input } from "../ui/form";
 import { CalendarDialog } from "./calendar-dialog";
@@ -39,6 +40,12 @@ const COLOR_LABELS: Record<CalendarColorKey, string> = {
   lilac: "丁香",
 };
 
+/** 跟打開時比有沒有改過；空白和沒填算一樣，改回原樣也算沒改 */
+export function isCalendarDraftChanged(opened: CalendarEventDraft, draft: CalendarEventDraft): boolean {
+  const keys = new Set([...Object.keys(opened), ...Object.keys(draft)]) as Set<keyof CalendarEventDraft>;
+  return [...keys].some(key => (opened[key] || "") !== (draft[key] || ""));
+}
+
 export function CalendarEventEditModal({
   draft,
   onChange,
@@ -52,8 +59,9 @@ export function CalendarEventEditModal({
   onDelete: () => void;
   onClose: () => void;
 }) {
+  const [opened] = useState(draft);
   return (
-    <CalendarDialog label={draft.id ? "編輯日程" : "新增日程"} className="calendar-edit-modal" dataUi="calendar-edit-modal" onClose={onClose}>
+    <CalendarDialog label={draft.id ? "編輯日程" : "新增日程"} className="calendar-edit-modal" dataUi="calendar-edit-modal" onClose={onClose} keepOnOutsideTap={isCalendarDraftChanged(opened, draft)}>
         <div className="modal-header" data-ui="modal-header">
           <button onClick={onClose} className="modal-header-btn modal-header-btn-muted" aria-label="返回">
             <ChevronLeft size={18} />

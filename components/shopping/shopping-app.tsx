@@ -521,6 +521,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
   const [promptOpen, setPromptOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [leaveSettingsOpen, setLeaveSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<ShoppingSettingsTab>("prompts");
   const [expandedPrompts, setExpandedPrompts] = useState<Set<ShoppingPromptTab>>(new Set());
   const [promptDrafts, setPromptDrafts] = useState<ShoppingPromptDrafts>({
@@ -758,7 +759,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
 
   useLayoutEffect(() => {
     resetShoppingScroll();
-  }, [selectedTab]);
+  }, [selectedTab, selectedCategoryId]);
 
   function selectShoppingTab(tabId: ShoppingTabId) {
     resetShoppingScroll();
@@ -871,6 +872,13 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
       deliveryMaxMinutes: state.settings.deliveryMaxMinutes,
     });
     setPromptOpen(true);
+  }
+
+  // 改過還沒存就關：先問，直接關掉內容會不見
+  function closePromptSettings() {
+    const dirty = (Object.keys(promptDrafts) as (keyof ShoppingPromptDrafts)[]).some(key => promptDrafts[key] !== state.settings[key]);
+    if (dirty) setLeaveSettingsOpen(true);
+    else setPromptOpen(false);
   }
 
   function updatePromptDraft(tab: ShoppingPromptTab, value: string) {
@@ -1720,7 +1728,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
       )}
 
       {promptOpen && (
-        <ShopSheet title="購物設定" centered onClose={() => setPromptOpen(false)}>
+        <ShopSheet title="購物設定" centered onClose={closePromptSettings}>
           <div className="shop-tabs shop-settings-tabs" role="tablist">
             {([
               { id: "prompts" as const, label: "提示詞" },
@@ -1942,6 +1950,21 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
           cancelLabel="取消"
           onConfirm={clearAllShoppingTraces}
           onCancel={() => setClearConfirmOpen(false)}
+        />
+      )}
+
+      {leaveSettingsOpen && (
+        <ConfirmDialog
+          title="還沒儲存，要離開嗎？"
+          message="這次改的內容會不見。"
+          variant="danger"
+          confirmLabel="不存，離開"
+          cancelLabel="繼續編輯"
+          onConfirm={() => {
+            setLeaveSettingsOpen(false);
+            setPromptOpen(false);
+          }}
+          onCancel={() => setLeaveSettingsOpen(false)}
         />
       )}
 

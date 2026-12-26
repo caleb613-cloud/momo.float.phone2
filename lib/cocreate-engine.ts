@@ -28,12 +28,14 @@ import {
   formatCoCreateToolsForPrompt,
   getCoCreateNativeToolDefinitions,
   coCreateNativeToolCallToTextCall,
+  CUT_ACTION_NOTE,
   parseCoCreateToolFlow,
   pruneCoCreateToolArtifacts,
   NATIVE_TOOL_TO_COCREATE_NAME,
   type CoCreateToolCall,
   type CoCreateToolResult,
 } from "./cocreate-tools";
+import { unwrapModelFence } from "./model-wrap";
 import { nativeToolProtocolForConfig, toLlmRequestMessages, type LlmRequestMessage, type LlmToolCall } from "./llm-provider-adapter";
 import {
   COCREATE_APP_ID,
@@ -340,6 +342,13 @@ function formatNativeActionResult(result: CoCreateToolResult): string {
   ].join("\n");
 }
 
+/** 用原生動作時，方括號動作不會執行：不把指令留在畫面上，並說清楚沒存進去 */
+function nativeReplyText(content: string): string {
+  const flow = parseCoCreateToolFlow(unwrapModelFence(content));
+  if (flow.toolCalls.length === 0) return flow.cleanText;
+  return [flow.cleanText, "（剛才的修改沒有存進作品，請再說一次。）"].filter(Boolean).join("\n\n");
+}
+
 async function runNativeCoCreateLoop(params: {
   runtime: CoCreateRuntime;
   llmMessages: ReturnType<typeof assemblePromptPayload>;
@@ -405,7 +414,7 @@ async function runNativeCoCreateLoop(params: {
         { appId: COCREATE_APP_ID, appTags, signal: params.signal },
       );
     rawOutputs.push(result.rawResponse);
-    const cleanOutput = result.content.trim();
+    const cleanOutput = result.toolCalls.length === 0 ? nativeReplyText(result.content) : result.content.trim();
     if (cleanOutput && !useToolStreaming) {
       lastCleanOutput = cleanOutput;
       await callbacks?.onAssistantStep?.(cleanText(cleanOutput, mode === "write" ? WRITE_OUTPUT_LIMIT : DISCUSS_OUTPUT_LIMIT));
@@ -638,7 +647,13 @@ export async function generateCoCreateReply(
           }
 
           const actionEnd = getStreamActionEnd(streamedRaw, actionStart);
-          if (actionEnd == null) return;
+          if (actionEnd == null) {
+            if (final) {
+              await emitStreamText(`\n\n${CUT_ACTION_NOTE}`);
+              processedIndex = streamedRaw.length;
+            }
+            return;
+          }
 
           const actionText = streamedRaw.slice(actionStart, actionEnd);
           const parsedAction = parseCoCreateToolFlow(actionText);
@@ -694,7 +709,7 @@ export async function generateCoCreateReply(
         void streamResult;
         await processAvailableStream(true);
         raw = streamedRaw.trim();
-        cleanOutput = streamVisibleText.trim();
+        cleanOutput = unwrapModelFence(streamVisibleText.trim());
         toolCalls = streamedToolCalls;
       } catch (streamError) {
         if (options?.signal?.aborted) throw streamError;
@@ -729,7 +744,7 @@ export async function generateCoCreateReply(
         { characterName: runtime.character.name, userName: runtime.userName },
         { appId: COCREATE_APP_ID, appTags, signal: options?.signal },
       );
-      const flow = parseCoCreateToolFlow(raw);
+      const flow = parseCoCreateToolFlow(unwrapModelFence(raw));
       cleanOutput = flow.cleanText;
       toolCalls = flow.toolCalls;
       for (const segment of flow.segments) {
@@ -951,10 +966,11 @@ export async function generateCoCreateChapterAutoArchive(
     throw new ChatEngineError(result.error || "章節自動歸檔失敗：模型返回空內容。");
   }
 
-  const raw = result.content;
+  const raw = unwrapModelFence(result.content);
   const summary = cleanText(extractXmlTag(raw, "chapter_summary"), 1500)
     || cleanText(stripArchiveXml(raw), 1500);
-  const archiveNote = cleanText(extractXmlTag(raw, "archive_note"), 700);
+  // 短評寫到一半就斷：有寫到的留著
+  const archiveNote = cleanText(extractXmlTag(raw, "archive_note") || (raw.match(/<archive_note>([^<]+)/i)?.[1] ?? ""), 700);
 
   if (!summary) {
     throw new ChatEngineError("章節自動歸檔失敗：沒有解析到章節摘要。");
@@ -1043,7 +1059,7 @@ export async function generateCoCreateSessionMemory(
   }
 
   return {
-    memory: cleanText(result.content, 1200),
+    memory: cleanText(unwrapModelFence(result.content), 1200),
     messageCount: candidateMessages.length,
     model: apiConfig.defaultModel,
   };

@@ -2,6 +2,7 @@
 
 import { MessagesSquare as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import {
   ChevronLeft,
@@ -709,6 +710,7 @@ export function CheckPhoneChatPage({
   const [snapshot, setSnapshot] =
     useState<CheckPhoneSnapshot<CheckPhoneChatPayload> | null>(null);
   const [selectedTab, setSelectedTab] = useState<ChatTabId>("conversations");
+  const listRef = useScrollReturn(selectedTab);
   const [selectedConversationId, setSelectedConversationId] = useState<
     string | null
   >(null);
@@ -1090,6 +1092,7 @@ export function CheckPhoneChatPage({
         {payload && !activeConversation && !activeGroup && (
           <>
             <div
+              ref={listRef}
               className="cp-scroll-guard"
               style={{
                 flex: "1 1 auto",

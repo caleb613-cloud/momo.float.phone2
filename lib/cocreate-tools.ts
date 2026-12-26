@@ -1485,6 +1485,9 @@ export function rollbackCoCreateRevision(
 // Parser (JSON-only inline syntax)
 // ─────────────────────────────────────────────────────────────────────────────
 
+export const CUT_ACTION_NOTE = "（寫到一半停了，這一段還沒存進作品；請再說一次接著寫。）";
+const CUT_ACTION_RE = /\[[^\[\]\n]{0,40}?(?:執行動作|工具呼叫)\s*[:：][^\[\]\n]{1,20}?[({（][\s\S]*$/;
+
 export function parseCoCreateToolCalls(text: string): { cleanText: string; toolCalls: CoCreateToolCall[] } {
   const flow = parseCoCreateToolFlow(text);
   return { cleanText: flow.cleanText, toolCalls: flow.toolCalls };
@@ -1504,7 +1507,10 @@ export function parseCoCreateToolFlow(text: string): {
     const startToken = findActionToken(text, cursor);
     if (!startToken) break;
 
-    const before = text.slice(lastIndex, startToken.start).replace(/\n{3,}/g, "\n\n").trim();
+    // 動作外面多包的 ``` 不是正文
+    const fence = text.slice(lastIndex, startToken.start).match(/\n?```[\w-]*[ \t]*\n?\s*$/);
+    const closing = fence ? text.slice(startToken.end).match(/^\s*```/) : null;
+    const before = text.slice(lastIndex, fence && closing ? startToken.start - fence[0].length : startToken.start).replace(/\n{3,}/g, "\n\n").trim();
     if (before) segments.push({ type: "text", content: before });
 
     const block = text.slice(startToken.start, startToken.end);
@@ -1515,10 +1521,14 @@ export function parseCoCreateToolFlow(text: string): {
     } else {
       segments.push({ type: "text", content: block });
     }
-    lastIndex = startToken.end;
-    cursor = startToken.end;
+    lastIndex = startToken.end + (closing?.[0].length ?? 0);
+    cursor = lastIndex;
   }
-  const after = text.slice(lastIndex).replace(/\n{3,}/g, "\n\n").trim();
+  let rest = text.slice(lastIndex);
+  // 動作寫到一半就斷：沒有做成，不把那串指令留在畫面上
+  const cutAction = rest.search(CUT_ACTION_RE);
+  if (cutAction >= 0) rest = `${rest.slice(0, cutAction).replace(/```[\w-]*\s*$/, "").trimEnd()}\n\n${CUT_ACTION_NOTE}`;
+  const after = rest.replace(/\n{3,}/g, "\n\n").trim();
   if (after) segments.push({ type: "text", content: after });
 
   const cleanText = segments

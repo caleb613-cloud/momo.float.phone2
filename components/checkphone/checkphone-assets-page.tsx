@@ -379,7 +379,7 @@ export function CheckPhoneAssetsPage({ character, onBack }: CheckPhoneAssetsPage
               <div className="cp-premium-hero-delta">
                 <span>今日變化</span>
                 <b className={getActivityAmountClass(todayDeltaLabel)}>{todayDeltaLabel}</b>
-                <em>{payload.headline.periodLabel}</em>
+                <em>{payload.headline.periodLabel.replace("賬", "帳")}</em>
               </div>
             </section>
 
