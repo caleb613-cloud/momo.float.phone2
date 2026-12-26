@@ -1,0 +1,45 @@
+/* 自己的照片當桌布時的深字和字影；哪個字要用由 use-wallpaper-ink.ts 決定。
+   顏色全部零權重，主題和自訂 CSS 寫什麼都蓋得過。沒換桌布時不會有這些標記。 */
+:where([data-wallpaper-ink="dark"]) { --c-home-label: #1e2638; }
+:where([data-wallpaper-ink][data-wallpaper-halo]) { --home-label-shadow: var(--wallpaper-halo); }
+:where(.folder-name-input[data-wallpaper-halo]) { text-shadow: var(--wallpaper-halo); }
+
+:where([data-wallpaper-glyph="dark"]) {
+  --c-desktop-icon: #1e2638;
+  /* 藍、橘的小點綴在亮底上也壓深一點 */
+  --glyph-sky: var(--wallpaper-sky, color-mix(in srgb, var(--ui-sky) 78%, #1e2638));
+  --glyph-apricot: var(--wallpaper-apricot, color-mix(in srgb, var(--ui-apricot) 72%, #6b2f10));
+}
+:where([data-wallpaper-glyph-halo] :is(.icon-glyph, .folder-mini-glyph)) { filter: var(--wallpaper-glyph-halo); }
+
+:where([data-wallpaper-text="dark"]) {
+  --c-home-text: #1e2638;
+  --c-home-sub: var(--wallpaper-sub, #2f384c);
+}
+:where([data-wallpaper-text][data-wallpaper-halo], [data-wallpaper-text] [data-wallpaper-halo]) { text-shadow: var(--wallpaper-halo); }
+/* 日曆的今天有自己的底色，不用字影 */
+:where([data-wallpaper-text] .wg-cal-today) { text-shadow: none; }
+/* 深色模式的強調色是淺的，壓在亮照片上看不見：圓圈換成跟字一樣的深色，數字用淺的 */
+:where([data-float-theme="dark"][data-float-dark="app"] [data-wallpaper-text="dark"] .wg-cal-today) {
+  --c-icon-active: var(--wallpaper-today, #1e2638);
+  --c-on-active: var(--wallpaper-on-today, #f7f9fc);
+}
+
+/* 亮照片上的底部列、資料夾、元件：原本的灰紫玻璃換成天氣卡那種淡霧白。
+   使用者設過材質、顏色、圖片或自訂 CSS 的那一種不會有這個標記 */
+:where([data-wallpaper-mist]) {
+  --dock-paint: rgb(214 223 233 / 62%);
+  --folder-paint: rgb(214 223 233 / 62%);
+  --widget-paint: rgb(214 223 233 / 62%);
+}
+/* 白色細框在亮照片上看不見，小組件的框換成淡墨藍，上緣留一道亮光 */
+:where(.widget-wrap[data-wallpaper-mist]) { --widget-rim: inset 0 0 0 1px rgb(30 38 56 / 16%), inset 0 1.5px 0 rgb(255 255 255 / 55%); }
+/* 陰影要能散到格子外面，不然會被切出一條直邊；名稱疊在圖示的陰影上面，左右照樣截短 */
+.phone-shell [data-wallpaper-ink][data-wallpaper-halo] .icon-label { position: relative; z-index: 3; overflow: clip visible; }
+.phone-shell [data-wallpaper-glyph-halo] .icon-glyph-box:not(.icon-glyph-box-skin) { overflow: visible; }
+/* 白字不夠清楚的玻璃：整塊均勻調深一點，字上就不用陰影 */
+:where([data-wallpaper-shade]) {
+  --dock-paint: var(--wallpaper-shade);
+  --folder-paint: var(--wallpaper-shade);
+  --widget-paint: var(--wallpaper-shade);
+}
