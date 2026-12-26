@@ -2358,24 +2358,34 @@
 .quick-action-tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-bottom: 1px solid var(--qa-line);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--c-icon-active) 9%, transparent);
 }
 
 .quick-action-tabs button {
-  min-height: 38px;
+  position: relative;
+  min-height: 32px;
   border: none;
-  border-bottom: 1.5px solid transparent;
-  margin-bottom: -1px;
+  border-radius: 11px;
   color: var(--qa-soft);
   background: transparent;
   font-size: calc(13px*var(--app-text-scale,1));
   font-weight: var(--float-weight, 400);
   transition: background 160ms ease, color 160ms ease, transform 120ms ease;
 }
+.quick-action-tabs button::after { content: ""; position: absolute; inset: -5px 0; }
 
 .quick-action-tabs button[data-active="true"] {
   color: var(--c-text-title);
-  border-bottom-color: var(--c-icon-active);
+  background: var(--c-panel);
+  box-shadow: 0 1px 2px rgb(20 35 66 / 8%), 0 3px 9px rgb(20 35 66 / 12%);
+}
+/* 深色：比面板亮一階的霧面灰，細亮邊加柔影 */
+:where([data-float-theme="dark"][data-float-dark="app"]) .quick-action-tabs button[data-active="true"] {
+  background: color-mix(in srgb, var(--c-panel) 80%, #fff);
+  box-shadow: 0 3px 10px rgb(10 16 23 / 28%), inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 0 0 .6px rgb(255 255 255 / 10%);
 }
 
 .quick-action-tabs button:active,
