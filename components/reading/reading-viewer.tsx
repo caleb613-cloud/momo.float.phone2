@@ -1174,6 +1174,15 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         };
     }, [showChat, chatExpanded, readingConfig.chatAutoScrollOnOpen]);
 
+    // 自己送出時捲到最新；回覆到了，只有還停在底部才跟著捲，往上翻舊訊息時不拉回
+    const chatFollowRef = useRef(false);
+    useEffect(() => {
+        const el = chatListRef.current;
+        if (!el || !chatFollowRef.current) return;
+        el.scrollTop = el.scrollHeight;
+        if (!chatting) chatFollowRef.current = false;
+    }, [chatMessages, chatting]);
+
     const handleDeleteReadingAnnotation = useCallback(async (annotationId: string) => {
         await deleteAnnotation(annotationId);
         setAnnotations((prev) => prev.filter((annotation) => annotation.id !== annotationId));
@@ -1516,6 +1525,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             origin: "reading_discuss",
             mediaData: { readingBookTitle: book.title },
         });
+        chatFollowRef.current = true;
         setChatMessages(prev => [...prev, userMsg]);
 
         setChatting(true);
@@ -1554,6 +1564,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                         });
                         newMsgs.push(msg);
                     }
+                    const list = chatListRef.current;
+                    if (list && list.scrollHeight - list.scrollTop - list.clientHeight > 80) chatFollowRef.current = false;
                     setChatMessages(prev => [...prev, ...newMsgs]);
                 }
                 if (actions.length > 0) {

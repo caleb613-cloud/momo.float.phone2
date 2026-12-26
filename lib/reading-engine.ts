@@ -1,6 +1,7 @@
 // lib/reading-engine.ts — LLM integration for Reading feature.
 // All prompts go through the preset system via assemblePromptPayload. No extra message push.
 
+import { unwrapModelFence } from "./model-wrap";
 import type { Book, BookChapter, ReadingAnnotation } from "./reading-types";
 import type { ChatSession } from "./chat-storage";
 import { loadChatMessages, pushChatMessage } from "./chat-storage";
@@ -216,11 +217,24 @@ const ADD_ACTION_RE = /^【\s*新增批註\s*(?:段落)?\s*[:：=]?\s*第?\s*(\d
 const DELETE_ACTION_RE = /^【\s*刪除批註\s*(?:ID|id)?\s*[:：=]?\s*([^\s】]+)\s*】\s*$/;
 const UPDATE_ACTION_RE = /^【\s*修改批註\s*(?:ID|id)?\s*[:：=]?\s*([^\s】]+)\s*】([\s\S]+)$/;
 
+/** 批註動作各自成一行：寫在話後面、前面有項目符號或粗體、內容換行寫、改用 [批註:N]…[/批註] 的都認得 */
+function tidyDiscussActions(text: string): string {
+    return text
+        .replace(/[\[【]\s*批註\s*[:：]\s*第?\s*(\d+)\s*段?\s*[\]】]([\s\S]*?)[\[【]\s*[/／]\s*批註\s*[\]】]/g, (_all, no: string, body: string) => `\n【新增批註 段落=${no}】${cleanAnnotationText(body).replace(/\s*\n\s*/g, " ")}\n`)
+        .replace(/[ \t]*(?:[-•·][ \t]*)?(?:\*\*)?(【\s*(?:新增|刪除|修改)批註[^】\n]*】)(?:\*\*)?/g, "\n$1")
+        .replace(/(【\s*(?:新增|修改)批註[^】\n]*】)[ \t]*\n(?=[^\n【])/g, "$1");
+}
+
+/** 批註內容：學前文寫的 [角色:名字] 和外層的 ``` 不是內容 */
+export function cleanAnnotationText(text: string): string {
+    return text.replace(/^\s*[\[【]\s*角色\s*[:：][^\]】\n]*[\]】]\s*/, "").replace(/\s*```\s*$/, "").trim();
+}
+
 export function parseReadingDiscussResponse(raw: string): {
     reply: string;
     actions: ReadingDiscussAction[];
 } {
-    const normalized = raw.replace(/\r\n/g, "\n").trimEnd();
+    const normalized = tidyDiscussActions(unwrapModelFence(raw.replace(/\r\n/g, "\n"))).trimEnd();
     if (!normalized) return { reply: "", actions: [] };
 
     const lines = normalized.split("\n");
@@ -329,7 +343,7 @@ export async function generateAnnotationBatch(
     let match;
     while ((match = pattern.exec(responseText)) !== null) {
         const relativeIndex = parseInt(match[1], 10) - 1;
-        const content = match[2].trim();
+        const content = cleanAnnotationText(match[2]);
         const target = targets[relativeIndex];
         if (content && target) {
             results.push({
