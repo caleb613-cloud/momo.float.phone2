@@ -44,7 +44,7 @@ async function measure(image: string): Promise<Measured | null> {
     const fine = shrink(picture, white, 96, 208);
     if (!rough || !fine) return null;
     const tone = readWallpaperTone(rough);
-    const result = { ...tone, fit: fitWallpaper(fine, tone) };
+    const result = { ...tone, fit: fitWallpaper(fine, tone, 96) };
     tones.set(image, result);
     return result;
   } catch {
@@ -52,7 +52,7 @@ async function measure(image: string): Promise<Measured | null> {
   }
 }
 
-const FIT_VARS = ["--hg-paper", "--hg-ink", "--hg-head", "--hg-head-halo"];
+const FIT_VARS = ["--hg-paper", "--hg-ink", "--hg-head", "--hg-head-halo", "--hg-big", "--hg-big-halo"];
 
 /** 彈窗關掉時 React 已經把它拿掉了；放回最外層淡出 0.16 秒再真的移除。不能點、不能聚焦，不擋下一步。 */
 function letModalsLeave(shell: HTMLElement): () => void {
@@ -157,13 +157,15 @@ export function useHomeGlass(active = true, page = "") {
       shell.style.setProperty("--hg-veil", String(tone.veil));
       for (const name of FIT_VARS) shell.style.removeProperty(name);
       if (own) return; // 使用者自己的配色照她的
-      const { paper, head, halo } = tone.fit;
+      const { paper, head, halo, big } = tone.fit;
+      const usual = tone.tone === "light" ? "dark" : "light";
+      const ink = (side: "dark" | "light") => side === "dark" ? "rgb(26 35 58)" : "rgb(250 251 252)";
+      const glow = (side: "dark" | "light", strength: number, fade: number) => [2, 5, 10, 20].map((size, i) => `0 0 ${size}px rgb(${side === "dark" ? "250 251 252" : "20 26 38"} / ${Math.round(Math.min(.92, strength * (3 - i * fade)) * 100)}%)`).join(", ");
       if (paper) shell.style.setProperty("--hg-paper", paper);
-      if ((tone.tone === "light") !== (head === "dark")) for (const name of ["--hg-ink", "--hg-head"]) shell.style.setProperty(name, head === "dark" ? "rgb(26 35 58)" : "rgb(250 251 252)");
-      if (halo) {
-        const glow = head === "dark" ? "250 251 252" : "20 26 38";
-        shell.style.setProperty("--hg-head-halo", [2, 5, 10, 20].map((size, i) => `0 0 ${size}px rgb(${glow} / ${Math.round(Math.min(.92, halo * (3 - i * .4)) * 100)}%)`).join(", "));
-      }
+      if (head !== usual) for (const name of ["--hg-ink", "--hg-head"]) shell.style.setProperty(name, ink(head));
+      if (halo) shell.style.setProperty("--hg-head-halo", glow(head, halo, .4));
+      if (big.head !== usual) shell.style.setProperty("--hg-big", ink(big.head));
+      if (big.halo) shell.style.setProperty("--hg-big-halo", glow(big.head, big.halo, .2));
     };
     void apply();
     const stopLeaving = letModalsLeave(shell);
