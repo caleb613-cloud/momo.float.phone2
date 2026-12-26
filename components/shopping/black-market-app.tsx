@@ -229,6 +229,14 @@ type BlackMarketReplySegment =
   | { type: "text"; content: string }
   | { type: "html"; content: string };
 
+/** 畫布以外的文字：拿掉多包的程式碼框、沒寫完的畫布和截斷的標記，不讓代碼露在內文裡 */
+function cleanSceneText(text: string): string {
+  return text
+    .replace(/```html[\s\S]*$/i, "")
+    .replace(/^[ \t]*```[a-z]*[ \t]*$/gim, "")
+    .replace(/\n[ \t]*【[^】]*$/, "");
+}
+
 function splitBlackMarketReplyContent(content: string): BlackMarketReplySegment[] {
   const segments: BlackMarketReplySegment[] = [];
   const regex = /```html[^\n]*\n([\s\S]*?)```/gi;
@@ -236,16 +244,16 @@ function splitBlackMarketReplyContent(content: string): BlackMarketReplySegment[
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(content)) !== null) {
-    const before = content.slice(lastIndex, match.index);
+    const before = cleanSceneText(content.slice(lastIndex, match.index));
     if (before.trim()) segments.push({ type: "text", content: before });
     const html = match[1]?.trim();
     if (html) segments.push({ type: "html", content: html });
     lastIndex = match.index + match[0].length;
   }
 
-  const rest = content.slice(lastIndex);
+  const rest = cleanSceneText(content.slice(lastIndex));
   if (rest.trim()) segments.push({ type: "text", content: rest });
-  return segments.length > 0 ? segments : [{ type: "text", content }];
+  return segments.length > 0 ? segments : [{ type: "text", content: content.trim() ? "這一輪的畫面沒有寫完，再生成一次就好。" : "" }];
 }
 
 function normalizeRegexFlags(flags: string): string {
