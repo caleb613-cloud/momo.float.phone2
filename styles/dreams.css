@@ -194,15 +194,10 @@
   .dream-more { color: var(--own-icon, var(--quiet)); }
   .dream-item-delete { color: color-mix(in srgb, #e5484d 62%, var(--ink)); }
 }
-/* 主題設的卡片顏色：帶主題色的霧面玻璃，雲看得到；多厚由 components/ui/theme-frost.ts 算 */
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .dreams-app[data-frost~="card"]:not(#_) {
-    --frost-bright: blur(5px) brightness(1.14) saturate(1.5);
-    --frost-dim: blur(5px) brightness(.46) saturate(1.2);
-    --dream-card: var(--frost-card);
-    :is(.dream-list, .dream-empty) { --quiet: var(--frost-soft-card); -webkit-backdrop-filter: var(--frost-back-card); backdrop-filter: var(--frost-back-card); }
-  }
-  [data-float-theme="dark"][data-float-dark="app"] .dreams-app[data-frost~="card"]:not(#_) { --frost-bright: blur(5px) brightness(1.35) contrast(.5) brightness(1.5) saturate(1.8); --frost-dim: blur(5px) brightness(.8) saturate(1.2); }
+/* 主題設的卡片顏色：一層淡淡的主題色，雲直接透過來；多厚、字用什麼顏色由 components/ui/theme-frost.ts 算 */
+.dreams-app[data-frost~="card"]:not(#_) {
+  --dream-card: var(--frost-card);
+  :is(.dream-list, .dream-empty) { --ink: var(--frost-card-ink-clouds); --quiet: var(--frost-card-soft-clouds); .dream-more { color: var(--quiet); } }
 }
 .dreams-app[data-own~="panel"]:not(#_) .modal-dialog { --c-text-title: var(--own-ink-panel); --c-text: var(--own-soft-panel); color: var(--own-ink-panel); .ui-btn:not(.ui-btn-danger) { color: var(--own-icon-active, var(--own-ink-panel)); } }
 .dreams-app[data-own~="var-icon-active"]:not(#_) {

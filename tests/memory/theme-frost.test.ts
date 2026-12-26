@@ -1,28 +1,37 @@
-// 主題色的霧面玻璃：看得到後面，字一樣清楚
+// 主題色的薄玻璃：看得到後面，字照天空的深淺換，一樣清楚
 import test from "node:test";
 import assert from "node:assert/strict";
-import { frostFor, mix } from "../../lib/theme-frost";
-import { contrast, luminance } from "../../lib/photo-tone";
+import { frostFor, mix, reads, type Rgb } from "../../lib/theme-frost";
+import { luminance } from "../../lib/photo-tone";
 
-type Rgb = [number, number, number];
-const reads = (words: Rgb, under: Rgb) => contrast(luminance(...under), luminance(...words));
+const DAY = { sky: [150, 174, 216], clouds: [66, 66, 91] } as const;
+const NIGHT = { sky: [80, 92, 110], clouds: [76, 78, 86] } as const;
+const light = (color: Rgb) => luminance(...color);
 
-test("淺粉、深粉主題：玻璃透得過去，標題和次要字都過 4.5", () => {
-  for (const [card, ink, soft, tone, worst] of [
-    [[255, 227, 234], [122, 31, 61], [163, 74, 104], "dark", 120],
-    [[74, 47, 60], [255, 230, 238], [232, 185, 200], "light", 116],
-  ] as [Rgb, Rgb, Rgb, "dark" | "light", number][]) {
-    const { veil, firm } = frostFor(card, ink, soft, tone);
-    assert.ok(veil <= 0.75, `${tone} ${veil}`);
-    const under = mix([worst, worst, worst], card, veil);
-    assert.ok(reads(ink, under) >= 4.5);
-    assert.ok(reads(mix(soft, ink, firm), under) >= 4.5 - 0.01 || reads(soft, card) * 0.94 < 4.5);
+test("任何主題色：玻璃都薄，兩段天空上的標題和次要字都過 4.5", () => {
+  const themes: [Rgb, Rgb, Rgb][] = [
+    [[255, 227, 234], [122, 31, 61], [163, 74, 104]],
+    [[74, 47, 60], [255, 230, 238], [232, 185, 200]],
+    [[230, 200, 205], [190, 120, 135], [190, 120, 135]],
+    [[20, 20, 24], [240, 240, 240], [150, 150, 150]],
+    [[120, 160, 90], [30, 38, 56], [60, 70, 80]],
+    [[255, 210, 0], [0, 0, 0], [90, 90, 90]],
+  ];
+  for (const skies of [DAY, NIGHT]) for (const [card, title, soft] of themes) {
+    const frost = frostFor(card, title, soft, skies);
+    assert.ok(frost.veil >= 0.12 && frost.veil <= 0.3);
+    for (const side of ["sky", "clouds"] as const) {
+      const under = mix(skies[side], frost.tint, frost.veil);
+      for (const words of [frost[side].ink, frost[side].soft]) assert.ok(reads(words, under) >= 4.5, `${card} ${side} ${reads(words, under)}`);
+    }
   }
 });
 
-test("字跟底本來就很接近的主題：不會比實心差太多", () => {
-  const card: Rgb = [230, 200, 205], ink: Rgb = [190, 120, 135];
-  const { veil } = frostFor(card, ink, ink, "dark");
-  assert.ok(veil <= 0.9);
-  assert.ok(reads(ink, mix([120, 120, 120], card, veil)) >= reads(ink, card) * 0.7);
+test("淺粉主題：淺藍天空上用主題的深字，雲海上換淺字；深色整片都是淺字", () => {
+  const pink: [Rgb, Rgb, Rgb] = [[255, 227, 234], [122, 31, 61], [163, 74, 104]];
+  const day = frostFor(...pink, DAY);
+  assert.deepEqual(day.sky.ink, [122, 31, 61]);
+  assert.ok(light(day.clouds.ink) > 0.7);
+  const night = frostFor([74, 47, 60], [255, 230, 238], [232, 185, 200], NIGHT);
+  assert.ok(light(night.sky.ink) > 0.7 && light(night.clouds.ink) > 0.7);
 });

@@ -1331,8 +1331,8 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
     --char-ink: var(--ink);
     --char-muted: var(--soft);
     --c-danger: color-mix(in srgb, #e5484d 62%, var(--ink));
-    text-shadow: none;
   }
+  .char-app:not([data-frost]) &, .char-app:not([data-frost]) & [data-hg-side] { text-shadow: none; }
   :is(.cs-btn-primary, .wt-btn-primary:not([aria-pressed]), .ui-btn-primary), &.cs-chat { border-color: var(--own-icon-active, var(--cs-edge)); color: var(--ink); }
   :is(.cs-btn-primary, .wt-btn-primary:not([aria-pressed]), .ui-btn-primary) { background: color-mix(in srgb, var(--own-icon-active, var(--ink)) 12%, transparent); box-shadow: inset 0 0 0 1px var(--own-icon-active, var(--cs-edge)); }
   .cs-rail-track button { color: var(--soft); }
@@ -1346,8 +1346,8 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
   }
   input[type="checkbox"] { accent-color: var(--own-icon-active, var(--ink)); }
   /* 底是使用者的，長文不用照地平線切成上深下白 */
-  [data-hg-side][data-cs-cut] { background-image: none; -webkit-background-clip: border-box; background-clip: border-box; -webkit-text-fill-color: currentColor; }
-  textarea[data-hg-side][data-cs-cut] { background-color: var(--cs-field); }
+  .char-app:not([data-frost]) & [data-hg-side][data-cs-cut] { background-image: none; -webkit-background-clip: border-box; background-clip: border-box; -webkit-text-fill-color: currentColor; }
+  .char-app:not([data-frost]) & textarea[data-hg-side][data-cs-cut] { background-color: var(--cs-field); }
 }
 .char-app:is([data-own~="var-text-title"], [data-own~="card"]):not(#_) .cs-toast button:last-child { color: var(--ink); }
 .char-app:is([data-own~="var-card"], [data-own~="card"], [data-own~="veil-light"], [data-own~="veil-dark"]):not(#_) {
@@ -1355,33 +1355,45 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
   :is(.wt-link-hint, .char-trash-bin, .char-relation-tag) { border-color: var(--cs-edge); background: var(--cs-sheet); }
   .char-relation-tag { color: var(--ink); }
 }
-/* 主題設的卡片、面板顏色：做成帶主題色的霧面玻璃，後面的天空看得到。多厚由 components/ui/theme-frost.ts 算；
-   淺玻璃先把後面提亮、深玻璃先壓暗，字才不會在雲海那段糊掉。使用者自己寫 CSS 指定底色的沒有 data-frost，照他寫的 */
-.char-app[data-frost]:not(#_) {
-  --frost-bright: blur(5px) brightness(1.35) contrast(.5) brightness(1.5) saturate(1.8);
-  --frost-dim: blur(6px) brightness(.46) saturate(1.2);
-  /* 輸入框也透一點，不是一塊實心色 */
-  :is(.cs-panel, .cs-sheet, .wt-paper, .modal-dialog), :is(.cs-panel, .cs-sheet, .wt-paper, .modal-dialog) [data-hg-side] { --cs-field: color-mix(in srgb, var(--own-input, color-mix(in srgb, var(--ink) 12%, transparent)) 46%, transparent); }
-  /* 上緣淡出的遮罩會讓玻璃拿不到後面的天空 */
-  .cs-file { -webkit-mask-image: none; mask-image: none; }
-}
-/* 深色的天空本來就暗，只要壓住地平線的亮光 */
-[data-float-theme="dark"][data-float-dark="app"] .char-app[data-frost]:not(#_) { --frost-dim: blur(6px) brightness(.68) saturate(1.2); }
-/* 面板底下的卡片先收掉，才不會變成一塊亮影疊在字後面 */
-.char-app[data-frost~="panel"]:has(.cs-scrim:not([data-top], [data-closing])):not(#_) :is(.cs-name, .cs-chat, .cs-rail, .char-bottom-bar) { opacity: 0; }
+/* 主題設的卡片、面板顏色：一層淡淡的主題色，天空和雲直接透過來，跟沒設時同一種薄玻璃。
+   字照位置換：天空上用主題的深字，雲海上換淺字（跟「天空上和雲海上的字」同一套）；多厚、什麼顏色由 components/ui/theme-frost.ts 算。
+   使用者自己寫 CSS 指定底色的沒有 data-frost，照他寫的 */
+/* 面板底下的角色列退得更淡，頭像才不會疊在字後面 */
+.char-app[data-frost~="panel"]:has(.cs-scrim:not([data-top], [data-closing])):not(#_) :is(.cs-name, .cs-chat, .cs-rail) { opacity: .05; }
 .char-app[data-frost~="card"]:not(#_) {
-  --cs-glass: var(--frost-card); --cs-glass-light: var(--frost-card); --cs-rail-glass: var(--frost-card); --cs-rail-filter: var(--frost-back-card);
-  :is(.cs-panel, .cs-chat, .char-directory, .wt-bottom-pill) { -webkit-backdrop-filter: var(--frost-back-card); backdrop-filter: var(--frost-back-card); }
-  :is(.cs-panel, .cs-rail, .cs-chat, .char-directory, .wt-bottom-pill) { --soft: var(--frost-soft-card); }
+  --cs-glass: var(--frost-card); --cs-glass-light: var(--frost-card); --cs-rail-glass: var(--frost-card);
+  :is(.cs-panel, .cs-rail, .cs-chat, .char-directory, .wt-bottom-pill) {
+    --ink: var(--frost-card-ink-clouds); --soft: var(--frost-card-soft-clouds);
+    [data-hg-side="clouds"] { --ink: var(--frost-card-ink-clouds); --soft: var(--frost-card-soft-clouds); }
+    [data-hg-side="sky"] { --ink: var(--frost-card-ink-sky); --soft: var(--frost-card-soft-sky); }
+    [data-cs-cut] { --cs-cut: linear-gradient(var(--frost-card-ink-sky) calc(var(--cut, 0px) - .5px), var(--frost-card-ink-clouds) calc(var(--cut, 0px) + 1px)); }
+  }
 }
-.char-app[data-frost~="panel"]:not(#_) :is(.cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note, .cs-toast) { --cs-sheet: var(--frost-panel); --cs-sheet-back: var(--frost-back-panel); --soft: var(--frost-soft-panel); }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .char-app[data-frost~="card"]:not(#_) { --cs-glass: var(--own-card); --cs-glass-light: var(--own-card); }
+.char-app[data-frost~="panel"]:not(#_) {
+  :is(.cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note, .cs-toast) {
+    --cs-sheet: var(--frost-panel);
+    --ink: var(--frost-panel-ink-clouds); --soft: var(--frost-panel-soft-clouds);
+    [data-hg-side="clouds"] { --ink: var(--frost-panel-ink-clouds); --soft: var(--frost-panel-soft-clouds); }
+    [data-hg-side="sky"] { --ink: var(--frost-panel-ink-sky); --soft: var(--frost-panel-soft-sky); }
+    [data-cs-cut] { --cs-cut: linear-gradient(var(--frost-panel-ink-sky) calc(var(--cut, 0px) - .5px), var(--frost-panel-ink-clouds) calc(var(--cut, 0px) + 1px)); }
+  }
+}
+[data-float-theme="dark"][data-float-dark="app"] .char-app[data-frost~="panel"]:not(#_) :is(.cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note) {
+  --cs-sheet: linear-gradient(transparent calc(var(--cs-hz) - 150px), rgb(24 29 37 / 46%) calc(var(--cs-hz) - 40px), rgb(24 29 37 / 46%) var(--cs-hz), transparent calc(var(--cs-hz) + 70px)), var(--frost-panel);
+}
+.char-app[data-frost]:not(#_) :is(.cs-panel, .cs-rail, .cs-chat, .char-directory, .wt-bottom-pill, .cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note, .cs-toast) {
+  &, [data-hg-side] {
+    --c-icon: var(--soft);
+    --c-danger: color-mix(in srgb, #e5484d 32%, var(--ink));
+    --cs-field: color-mix(in srgb, var(--own-input, var(--ink)) 12%, transparent);
+  }
+  /* 地平線附近的亮光最搶字：次要字也用標題的顏色 */
+  [data-hg-near] { --soft: var(--ink); }
 }
 /* 使用者鋪了整頁的底，卡片沒設顏色：很淡的一層 */
 .char-app[data-own~="page"]:not([data-own~="card"], [data-own~="var-card"], [data-own~="veil-light"], [data-own~="veil-dark"], #_) { --cs-glass: color-mix(in srgb, var(--ink) 6%, transparent); --cs-glass-light: var(--cs-glass); --cs-rail-glass: var(--cs-glass); --cs-rail-filter: none; }
-/* 淺色模式配深底卡片：墨跡簽名改成字的顏色 */
-.char-app[data-own~="card-light"]:not(#_) .cs-panel .char-signature[data-kind="ink"][data-tone="auto"] {
+/* 淺色模式配深底卡片、薄玻璃：墨跡簽名改成字的顏色 */
+.char-app:is([data-own~="card-light"], [data-frost~="card"]):not(#_) .cs-panel .char-signature[data-kind="ink"][data-tone="auto"] {
   background: currentColor;
   -webkit-mask: var(--signature-image) center / contain no-repeat;
   mask: var(--signature-image) center / contain no-repeat;
