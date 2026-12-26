@@ -161,7 +161,7 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
 
     & .chat-msg-wrapper[data-multi-select][data-selected] { background: rgb(180 210 255 / 26%); }
     & .chat-multi-select-check { border-color: rgb(255 255 255 / 80%); background: var(--room-shade); }
-    & [data-selected] .chat-multi-select-check { background: var(--room-accent); color: #14203a; }
+    & [data-selected] .chat-multi-select-check { background: var(--room-accent); color: var(--room-accent-ink, #14203a); }
   }
 
   /* 輸入列與多選列：只換顏色。底是同一片雲海加一層薄霧，訊息捲到後面不會透出來 */
@@ -219,7 +219,7 @@ html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-
   --room-ink: #202a41;
   --room-sub: #303c59;
   --room-card-sub: #303c59;
-  --room-accent: #2a4a80;
+  --room-accent: #2a4a80; --room-accent-ink: #fff;
   --room-line: rgb(255 255 255 / 62%);
   --room-received: rgb(252 253 255 / 86%);
   --room-card: rgb(252 253 255 / 86%);
@@ -375,6 +375,7 @@ html:root:root .chat-room-wrapper[data-room-art] {
     & .chat-msg-wrapper { gap: var(--room-face-gap); }
     & .chat-msg-wrapper[data-role="assistant"] > .chat-msg-avatar,
     & .chat-msg-wrapper[data-role="assistant"] > .chat-msg-avatar > div { width: var(--room-face); height: var(--room-face); }
+    & .chat-msg-wrapper[data-reasoning-row] > :first-child { width: var(--room-face); }
     /* 頭像變小，能點的範圍不變小 */
     & .chat-msg-wrapper[data-role="assistant"] > .chat-msg-avatar > div { position: relative; overflow: visible; &::after { content: ""; position: absolute; inset: -5px -4px -5px -8px; } & > img { border-radius: 50%; } }
     & :is(.chat-bubble-role-user, .chat-bubble-role-assistant):where(:not(.chat-bubble-media, [data-media="audio"])) {
