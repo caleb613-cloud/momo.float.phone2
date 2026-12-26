@@ -105,7 +105,7 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
       --chat-accent: #234c86;
       --chat-muted: var(--room-sent-sub);
       background: var(--room-sent);
-      box-shadow: inset 0 0 0 1px var(--room-sent-line), 0 1px 4px rgb(18 30 60 / 8%);
+      box-shadow: inset 0 0 0 1px var(--room-sent-line);
       color: var(--room-sent-ink);
     }
 
@@ -206,23 +206,23 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
 html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-room-art] > .page-body {
   --room-note: #fff;
   --room-name: #fff;
-  --room-note-shadow: 0 0 2px rgb(24 36 70 / 66%), 0 0 6px rgb(24 36 70 / 54%), 0 0 12px rgb(24 36 70 / 30%);
+  --room-note-shadow: 0 0 1.5px rgb(24 36 70 / 70%), 0 0 4px rgb(24 36 70 / 62%), 0 0 10px rgb(24 36 70 / 40%);
   --room-heart: #ff9dab;
-  --room-pill: rgb(243 247 254 / 70%);
+  --room-pill: rgb(252 253 255 / 86%);
   --room-pill-line: rgb(255 255 255 / 40%);
   --room-pill-ink: #25304b;
   --room-foot: rgb(255 255 255 / 16%);
   --room-done: rgb(80 170 130 / 20%);
   --room-done-ink: #164a38;
-  --room-flat: rgb(243 247 254 / 70%);
-  --room-sent: rgb(234 241 252 / 90%);
+  --room-flat: rgb(252 253 255 / 86%);
+  --room-sent: rgb(166 188 224 / 80%);
   --room-ink: #202a41;
   --room-sub: #303c59;
   --room-card-sub: #303c59;
   --room-accent: #2a4a80;
   --room-line: rgb(255 255 255 / 62%);
-  --room-received: rgb(243 247 254 / 70%);
-  --room-card: rgb(243 247 254 / 70%);
+  --room-received: rgb(252 253 255 / 86%);
+  --room-card: rgb(252 253 255 / 86%);
   --c-panel: #e6edf8;
   --c-card: rgb(255 255 255 / 34%);
   --c-input: rgb(255 255 255 / 34%);
@@ -266,9 +266,10 @@ html:root:root:root:root:where([data-float-theme="dark"]) .chat-room-wrapper[dat
   --room-shade: rgb(70 79 92 / 78%);
   --room-received: rgb(74 84 99 / 66%);
   --room-card: rgb(74 84 99 / 66%);
-  --room-sent: rgb(214 226 246 / 78%);
-  --room-sent-ink: #10151d;
-  --room-sent-sub: #2f3947;
+  /* 自己的跟對方同一種玻璃，只多一點藍；兩邊都是淺字 */
+  --room-sent: rgb(112 130 162 / 62%);
+  --room-sent-ink: #fff;
+  --room-sent-sub: #e3e9f3;
   --room-sent-line: rgb(255 255 255 / 17%);
   --room-card-sub: #eef0f4;
   --room-accent: #dfe4ea;
@@ -307,6 +308,11 @@ html:root:root:root:root:where([data-float-theme="dark"]) .chat-room-wrapper[dat
       --c-icon-active: #2c3a4e;
       --c-input: rgb(255 255 255 / 34%);
       --chat-accent: #2c3a4e;
+    }
+    .chat-room-wrapper[data-room-art=""] > & .chat-bubble-role-user:where(:not(.chat-bubble-media)) {
+      --c-icon-active: #e6eefb;
+      --c-input: rgb(255 255 255 / 14%);
+      --chat-accent: #e6eefb;
     }
     /* 外層的卡片已經有底，裡面再鋪一次會變成厚厚一塊 */
     & .chat-photo-card .chat-photo-card-placeholder { background: none; }
@@ -357,13 +363,20 @@ html:root:root .chat-room-wrapper[data-room-art] {
     & .chat-thread-title .chat-typing-indicator { translate: -1.6px -2px; }
   }
   & > .page-body {
-    & > div:has(> .chat-msg-wrapper), & > .chat-msg-wrapper { padding-inline: 20px 16px; }
+    /* 左右位置照 LINE：頭像離左 8、直徑 30，對方泡泡從 47 開始，自己的泡泡離右 11 */
+    --room-lead: 8px;
+    --room-trail: 11px;
+    --room-face: 30px;
+    --room-face-gap: 9px;
+    & > div:has(> .chat-msg-wrapper), & > .chat-msg-wrapper { padding-inline: var(--room-lead) var(--room-trail); }
     /* 換人說話隔開一點，同一個人連著說的照舊緊密 */
     --chat-row-offset: 6.5px;
     & .chat-msg-wrapper[data-role="user"]:not([data-consecutive]) { --chat-row-offset: 2px; }
-    & .chat-msg-wrapper { gap: 10px; }
+    & .chat-msg-wrapper { gap: var(--room-face-gap); }
     & .chat-msg-wrapper[data-role="assistant"] > .chat-msg-avatar,
-    & .chat-msg-wrapper[data-role="assistant"] > .chat-msg-avatar > div { width: 35.5px; height: 35.5px; }
+    & .chat-msg-wrapper[data-role="assistant"] > .chat-msg-avatar > div { width: var(--room-face); height: var(--room-face); }
+    /* 頭像變小，能點的範圍不變小 */
+    & .chat-msg-wrapper[data-role="assistant"] > .chat-msg-avatar > div { position: relative; overflow: visible; &::after { content: ""; position: absolute; inset: -5px -4px -5px -8px; } & > img { border-radius: 50%; } }
     & :is(.chat-bubble-role-user, .chat-bubble-role-assistant):where(:not(.chat-bubble-media, [data-media="audio"])) {
       border-radius: 17px;
       padding: 6.6px 12.9px;
@@ -377,8 +390,8 @@ html:root:root .chat-room-wrapper[data-room-art] {
       & .chat-msg-time-line { gap: 0; padding: 0; margin-bottom: 1px; white-space: nowrap; }
     }
     /* 對方的泡泡最右到畫面 76%，自己的最左到 30%（聊天室寬度由 lib/chat-room-art.ts 寫）；圖片、語音、卡片照原本 */
-    & .chat-bubble-role-assistant:not(.chat-bubble-media, [data-media="audio"]) { max-width: calc(var(--room-width, 100vw) * .76 - 65.5px); }
-    & .chat-bubble-role-user:not(.chat-bubble-media, [data-media="audio"]) { max-width: calc(var(--room-width, 100vw) * .7 - 16px); }
+    & .chat-bubble-role-assistant:not(.chat-bubble-media, [data-media="audio"]) { max-width: calc(var(--room-width, 100vw) * .76 - var(--room-lead) - var(--room-face) - var(--room-face-gap)); }
+    & .chat-bubble-role-user:not(.chat-bubble-media, [data-media="audio"]) { max-width: calc(var(--room-width, 100vw) * .7 - var(--room-trail)); }
     & .chat-msg-content-wrap:has(> [data-ui="bubble-user"]:not(.chat-bubble-media, [data-media="audio"], [data-media="meeting_invite"])) { max-width: 100%; }
     & span.chat-sys-msg { margin-bottom: -2.3px; padding: 2.6px 10px; border-radius: 999px; font-size: calc(11px * var(--app-text-scale, 1)); }
   }

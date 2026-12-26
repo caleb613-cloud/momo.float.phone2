@@ -20,7 +20,7 @@
     --mo-solid: #2f3856;
     --mo-chip: rgb(255 255 255 / 10%);
     /* 貼文那一整塊：淺色是偏白的霧面、深色是偏深的藍灰，濃到字在天空、夕陽、雲海上都清楚，還看得到後面 */
-    --mo-glass: rgb(243 247 254 / 68%);
+    --mo-glass: rgb(250 251 254 / 82%);
     --mo-peach: #f2b184;
     --mo-scrim: transparent;
     --mo-ring: rgb(255 255 255 / 72%);
@@ -353,7 +353,7 @@
     --mo-muted: rgb(40 50 76);
     --mo-line: rgb(32 42 70 / 17%);
     --mo-peach: #a63f12;
-    --mo-chip: rgb(243 247 254 / 68%);
+    --mo-chip: rgb(250 251 254 / 82%);
     --mo-rim: rgb(255 255 255 / 58%);
     --c-text-title: var(--mo-paper);
     --c-text: var(--mo-text);
@@ -369,7 +369,7 @@
   }
   /* 彈窗壓在霧白的貼文上：同一種霧白，厚一點，後面的字才不會透上來 */
   :is(.modal-dialog, .compose-modal, .feed-comment-modal-dialog) {
-    --mo-panel: rgb(243 247 254 / 84%);
+    --mo-panel: rgb(250 251 254 / 88%);
     :is(.ui-btn, .feed-comment-modal-send, .feed-comment-modal-cancel, .compose-inline-btn):not(.ui-btn-danger) { background: rgb(42 60 100 / 9%); color: var(--mo-paper); }
     :is(.ui-btn-primary, .ui-btn-action, .feed-comment-modal-send, .compose-inline-btn):not(.ui-btn-danger) { background: rgb(42 60 100 / 17%); }
     .ui-btn-danger.ui-btn-danger.ui-btn-danger.ui-btn-danger { background: rgb(143 31 42 / 13%); color: #8f1f2a; }

@@ -60,31 +60,22 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
         <PageShell title="表情包管理" onBack={onBack} className="absolute inset-0 z-[100]">
             <div className="px-5 pt-4 pb-8 h-full overflow-y-auto">
                 <div className="grid grid-cols-2 gap-4">
-                    {packs.map((pack, i) => {
+                    {packs.map(pack => {
                         const assignedIds = getPackAssignments(pack.id);
                         const assignedNames = characters.filter(c => assignedIds.includes(c.id)).map(c => c.name);
-                        
-                        // Pick a dynamic gradient based on index so the grid looks vibrant
-                        const gradients = [
-                            "from-emerald-100 to-teal-100 dark:from-emerald-900/30 dark:to-teal-900/30 text-teal-600",
-                            "from-orange-100 to-amber-100 dark:from-orange-900/30 dark:to-amber-900/30 text-orange-600",
-                            "from-blue-100 to-indigo-100 dark:from-blue-900/30 dark:to-indigo-900/30 text-indigo-600",
-                            "from-pink-100 to-rose-100 dark:from-pink-900/30 dark:to-rose-900/30 text-rose-600",
-                        ];
-                        const gClass = gradients[i % gradients.length];
-                        const [bgGrad, textColor] = [gClass.split(" text-")[0], "text-" + gClass.split(" text-")[1]];
 
                         return (
                         <div key={pack.id} className="relative group">
                             <button
                                 onClick={() => setEditingPack(pack)}
-                                className="w-full bg-[var(--c-card)] rounded-[22px] p-4 pb-5 flex flex-col items-start gap-4 cursor-pointer text-left transition-transform duration-200 active:scale-[0.96] border-none"
-                                style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.025), inset 0 1px 0 rgba(255,255,255,0.4)" }}
+                                className="w-full h-full min-h-[160px] bg-[var(--c-card)] rounded-[22px] p-4 pb-5 flex flex-col items-start justify-between gap-4 cursor-pointer text-left transition-transform duration-200 active:scale-[0.96] border border-solid border-[var(--c-card-border)]"
+                                style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.025)" }}
                             >
-                                <div className={`w-[48px] h-[48px] rounded-2xl bg-gradient-to-br ${bgGrad} flex items-center justify-center shrink-0 shadow-inner`}>
-                                    <Sticker size={24} className={textColor} />
+                                <div className="w-[46px] h-[46px] rounded-full bg-[var(--c-card)] shadow-sm flex items-center justify-center shrink-0 text-[var(--c-icon)]">
+                                    <Sticker size={24} />
                                 </div>
                                 
+                                <div className="flex flex-col w-full gap-2.5">
                                 <div className="flex flex-col w-full gap-0.5">
                                     <span className="ts-16 text-[var(--c-text-title)] font-bold truncate max-w-full leading-tight">{pack.name}</span>
                                     <span className="ts-12 text-[var(--c-text)] opacity-70">{pack.stickers.length === 0 ? "空相簿" : `${pack.stickers.length} 個表情`}</span>
@@ -94,15 +85,16 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                                 </div>
 
                                 {assignedNames.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5 mt-auto max-w-full w-full">
+                                    <div className="flex flex-wrap gap-1.5 max-w-full w-full">
                                         {assignedNames.slice(0, 2).map(name => (
-                                            <span key={name} className="px-2 py-0.5 rounded-md ts-10 font-medium truncate max-w-[full]" style={{ background: "color-mix(in srgb, var(--c-icon) 8%, transparent)", color: "var(--c-text)" }}>{name}</span>
+                                            <span key={name} className="px-2 py-0.5 rounded-md ts-10 font-medium truncate max-w-full" style={{ background: "color-mix(in srgb, var(--c-icon) 8%, transparent)", color: "var(--c-text)" }}>{name}</span>
                                         ))}
                                         {assignedNames.length > 2 && (
                                             <span className="px-1.5 py-0.5 rounded-md ts-10 font-bold" style={{ background: "color-mix(in srgb, var(--c-icon) 8%, transparent)", color: "var(--c-text)" }}>+{assignedNames.length - 2}</span>
                                         )}
                                     </div>
                                 )}
+                                </div>
                             </button>
                             <button
                                 type="button"
