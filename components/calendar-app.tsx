@@ -779,6 +779,7 @@ export function PhoneCalendarApp({
             <div className="calendar-theme-css-actions">
               <CSSSchemeBar
                 target="calendar"
+                overlayHost=".calendar-app-shell"
                 currentCSS={calendarCustomCss}
                 onLoad={setCalendarCustomCss}
                 btnStyle={{
@@ -789,13 +790,15 @@ export function PhoneCalendarApp({
                   color: "var(--c-calendar-ink)",
                 }}
                 modalVars={{
-                  panel: "var(--c-calendar-bg)",
+                  panel: "var(--cal-modal)",
                   border: "var(--c-calendar-surface-2)",
                   text: "var(--c-calendar-ink)",
                   textDim: "var(--c-calendar-sub)",
                   input: "var(--c-calendar-surface)",
                   inputBorder: "var(--c-calendar-surface-2)",
-                  accent: "var(--c-calendar-today)",
+                  accent: "var(--cal-focus)",
+                  accentText: "var(--c-calendar-sel-fg)",
+                  scrim: "var(--cal-scrim)",
                 }}
               />
               <button type="button" className="calendar-block-btn" data-variant="ghost" onClick={() => setCalendarCustomCss(CALENDAR_CSS_EXAMPLE)}>範例</button>

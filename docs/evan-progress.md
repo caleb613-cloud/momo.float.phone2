@@ -1317,3 +1317,4 @@ Amber 對 #128 四題的決定（12/23）：便利貼移到最新訊息旁（#13
 - 對比圖：`docs/qa/ui-continue/花照片-深色改前改後.webp`、`彈窗圖示-改前改後.webp`。
 
 - [ ] 全站排查 A、B、C 三組合併（還沒上線，等 Amber 看圖決定）：52 個修正＋七項小改動；上線前 main@f76a394b 是回復點；沒驗到 iPhone 實機。設定頁另查，聊天／朋友圈／角色／在場等 #283
+- [ ] 日曆與 iOS 現實橋的彈窗換成跟首頁一樣的淡玻璃（還沒上線，等 Amber 看圖）：上線前 main@24fcb7ac 是回復點；行程圖示只換畫法，存檔仍是原本的 emoji（`components/calendar/event-icon.tsx`）；沒驗到 iPhone 實機

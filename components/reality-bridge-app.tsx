@@ -1227,7 +1227,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                     disabled={!isExistingRule && n > wizMax}
                     onClick={() => setWizStep(n)}
                     aria-label={`第${n}步 ${WIZ_STEP_NAMES[n - 1]}`}
-                  >{n < wizStep ? "✓" : n}</button>
+                  >{n < wizStep ? RB_ICON_CHECK : n}</button>
                 </Fragment>
               ))}
             </div>
@@ -1237,7 +1237,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
               <div className="rb-wiz-page">
                 <p className="rb-wiz-intro">聯動的作用：當 iPhone 發來某個訊號時，自動執行你安排好的動作。開始前先確認資料管道已接通。</p>
                 {ready ? (
-                  <div className="rb-wiz-ok">✓ 雲端儲存已連線，這一步自動完成</div>
+                  <div className="rb-wiz-ok">{RB_ICON_CHECK}雲端儲存已連線，這一步自動完成</div>
                 ) : (
                   <>
                     <div className="rb-wiz-warn">尚未配置雲端儲存</div>
@@ -1252,7 +1252,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
               <div className="rb-wiz-page">
                 {feedSignals.length > 0 ? (
                   <>
-                    <div className="rb-wiz-ok">✓ 已收到過訊號，說明捷徑在正常工作，可直接下一步</div>
+                    <div className="rb-wiz-ok">{RB_ICON_CHECK}已收到過訊號，說明捷徑在正常工作，可直接下一步</div>
                     <details className="rb-more">
                       <summary>需要再建一條捷徑？展開教程</summary>
                       <div className="rb-more-body">{shortcutSteps}</div>
@@ -1603,7 +1603,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                       disabled={!isExistingShortcut && n > swizMax}
                       onClick={() => setSwizStep(n)}
                       aria-label={`第${n}步 ${SWIZ_STEP_NAMES[n - 1]}`}
-                    >{n < swizStep ? "✓" : n}</button>
+                    >{n < swizStep ? RB_ICON_CHECK : n}</button>
                   </Fragment>
                 ))}
               </div>
@@ -1613,7 +1613,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                 <div className="rb-wiz-page">
                   <p className="rb-wiz-intro">快捷動作是角色的「手」：角色呼叫工具後，你的 iPhone 彈出系統通知，輕點即執行對應的捷徑，還可以把結果回傳給角色。</p>
                   {ready ? (
-                    <div className="rb-wiz-ok">✓ 雲端儲存已連線，這一步自動完成</div>
+                    <div className="rb-wiz-ok">{RB_ICON_CHECK}雲端儲存已連線，這一步自動完成</div>
                   ) : (
                     <>
                       <div className="rb-wiz-warn">尚未配置雲端儲存</div>
@@ -1840,7 +1840,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                     {testingShortcut ? "正在傳送…" : editingShortcut.deliveryMode === "email" ? "傳送測試郵件" : "傳送測試通知"}
                   </button>
                   {testResult && (
-                    <p className="rb-hint" style={{ color: testResult.ok ? "var(--c-success, #16a34a)" : "var(--c-danger, #dc2626)", wordBreak: "break-word" }} role="status">
+                    <p className="rb-hint" style={{ color: testResult.ok ? "var(--rb-ok)" : "var(--rb-danger)", wordBreak: "break-word" }} role="status">
                       {testResult.text}
                     </p>
                   )}
@@ -1889,7 +1889,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                       disabled={!dataItems.some(item => item.id === editingItem.id) && n > dwizMax}
                       onClick={() => setDwizStep(n)}
                       aria-label={`第${n}步 ${DWIZ_STEP_NAMES[n - 1]}`}
-                    >{n < dwizStep ? "✓" : n}</button>
+                    >{n < dwizStep ? RB_ICON_CHECK : n}</button>
                   </Fragment>
                 ))}
               </div>
@@ -1899,7 +1899,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                 <div className="rb-wiz-page">
                   <p className="rb-wiz-intro">主動查詢是角色的「儀表盤」：你的 iPhone 定期上傳狀態快照（電量、步數……），角色聊天時可以隨時調工具檢視最新資料，回答自動帶上更新時間。</p>
                   {ready ? (
-                    <div className="rb-wiz-ok">✓ 雲端儲存已連線，這一步自動完成</div>
+                    <div className="rb-wiz-ok">{RB_ICON_CHECK}雲端儲存已連線，這一步自動完成</div>
                   ) : (
                     <>
                       <div className="rb-wiz-warn">尚未配置雲端儲存</div>
@@ -2020,7 +2020,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                       disabled={n > screenWizMax}
                       onClick={() => setScreenWizStep(n)}
                       aria-label={`第${n}步 ${SCREEN_WIZ_STEP_NAMES[n - 1]}`}
-                    >{n < screenWizStep ? "✓" : n}</button>
+                    >{n < screenWizStep ? RB_ICON_CHECK : n}</button>
                   </Fragment>
                 ))}
               </div>
@@ -2030,7 +2030,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                 <div className="rb-wiz-page">
                   <p className="rb-wiz-intro">螢幕速聊會把目前螢幕交給角色，TA 的回覆以系統彈窗直接出現，還能在彈窗裡繼續聊，全程不用開啟小手機。</p>
                   {personalScreenChatReady ? (
-                    <div className="rb-wiz-ok">✓ 最新版個人雲已連線，這一步自動完成</div>
+                    <div className="rb-wiz-ok">{RB_ICON_CHECK}最新版個人雲已連線，這一步自動完成</div>
                   ) : (
                     <>
                       <div className="rb-wiz-warn">{personalPushActive ? "個人雲版本需要更新" : "尚未部署個人雲"}</div>
