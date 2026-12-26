@@ -5452,3 +5452,30 @@ html:not([data-float-dark]:where([data-float-theme="dark"])) .mp-lumen .mp-title
 :where(html:not([data-float-theme="dark"])) .mcmt-input-bar { background: color-mix(in srgb, var(--c-panel) 88%, transparent); border-top-color: var(--c-panel-border); }
 :where(html:not([data-float-theme="dark"])) .mcmt-input { background: var(--c-input); }
 :where(html:not([data-float-theme="dark"])) .mart-stats { color: rgb(255 255 255 / 88%); text-shadow: 0 1px 8px rgb(0 0 0 / 50%); }
+
+/* ═══════════════════════════════════════════════════════
+   淺色：歌單、播放列表、收藏跟首頁同一套霧白玻璃，主要按鈕用主題的強調色，不用珊瑚紅。
+   跟上面深色那段一樣用 :where，使用者的自訂樣式照樣蓋得過。
+   ═══════════════════════════════════════════════════════ */
+:where(html:not([data-float-theme="dark"])) :is(.music-app, .music-player.mp-lumen) {
+  --c-music-overlay: rgb(24 34 62 / 14%);
+  --c-music-primary-dim: color-mix(in srgb, var(--c-icon-active) 12%, transparent);
+  --c-music-accent-dim: color-mix(in srgb, var(--c-icon-active) 9%, transparent);
+}
+:where(html:not([data-float-theme="dark"])) .phone-shell :is(.music-settings-modal-overlay > .music-settings-modal-dialog, .music-player .music-queue-drawer, .music-player .music-playlist-picker) {
+  background: color-mix(in srgb, var(--c-panel) 80%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  backdrop-filter: blur(24px) saturate(1.25);
+  box-shadow: 0 6px 26px rgb(15 26 60 / 18%), inset 0 0 0 .6px rgb(255 255 255 / 40%);
+}
+:where(html:not([data-float-theme="dark"])) .phone-shell .music-app .music-settings-modal-overlay { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:where(html:not([data-float-theme="dark"])) .music-app :is(.music-playlist-play-all, .music-settings-btn-primary, .music-heart-btn) { background: var(--c-icon-active); color: var(--c-on-active); box-shadow: none; }
+:where(.music-app) :is(.music-pl-chip, .music-bg-mode)[data-on] { color: var(--c-text-title); border-color: color-mix(in srgb, var(--c-icon-active) 50%, transparent); }
+:where(.music-app) .music-song[data-playing] { background: color-mix(in srgb, var(--c-icon-active) 11%, transparent); box-shadow: none; }
+:where(.music-app) .music-pl-hero-cover { box-shadow: 0 6px 18px rgb(15 26 60 / 20%); }
+/* 佇列和收藏到歌單：細線分開、淡字也讀得到 */
+:where(.music-player) :is(.music-queue-header, .music-playlist-picker-header) { border-bottom-color: var(--ui-hairline); font: 400 calc(16px * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular); }
+:where(.music-player) .music-queue-item + .music-queue-item, :where(.music-player) .music-playlist-picker-item + .music-playlist-picker-item { border-top: .6px solid var(--ui-hairline); }
+:where(.music-player) .music-queue-item[data-current] { background: var(--c-music-primary-dim); }
+:where(.music-player) :is(.music-queue-count, .music-queue-item-idx) { opacity: 1; }
+:where(.music-player) .music-queue-item-del { opacity: .75; }
