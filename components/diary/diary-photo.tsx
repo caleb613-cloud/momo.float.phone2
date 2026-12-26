@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Check, ImagePlus, Sparkles, UserRound } from "lucide-react";
 
 import type { DiaryEntry } from "@/lib/diary-entry-types";
-import { isDiaryImageReady, resetDiaryPhoto, uploadDiaryPhoto, generateDiaryPhoto, useDiaryPhotoJob, useDiaryPhotoSrc } from "@/lib/diary-photo";
-import { mascotNavigate } from "@/lib/mascot-events";
+import { explainDiaryImageGap, resetDiaryPhoto, uploadDiaryPhoto, generateDiaryPhoto, useDiaryPhotoJob, useDiaryPhotoSrc } from "@/lib/diary-photo";
+import { ErrorText } from "@/components/ui/error-text";
 import { describeAssetSaveError } from "@/lib/theme-storage";
 
 /** 迴紋針夾著的照片：照片在最下面，相紙挖空的地方露出來，迴紋針在最上面。大小和角度跟著素材走 */
@@ -40,7 +40,7 @@ export function DiaryPhotoMenu({ entry, anchor, onClose, onNotice }: {
   const boxRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [place, setPlace] = useState<CSSProperties>({ visibility: "hidden" });
-  const [askSettings, setAskSettings] = useState(false);
+  const [settingsGap, setSettingsGap] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const job = useDiaryPhotoJob(entry.id);
   const generating = job?.status === "generating";
@@ -69,7 +69,8 @@ export function DiaryPhotoMenu({ entry, anchor, onClose, onNotice }: {
   };
 
   const generate = () => {
-    if (!isDiaryImageReady(entry.characterId)) { setAskSettings(true); return; }
+    const gap = explainDiaryImageGap(entry.characterId);
+    if (gap) { setSettingsGap(gap); return; }
     onClose();
     onNotice("開始生成照片，可以先去別的地方");
     void generateDiaryPhoto(entry).then(error => onNotice(error ? `照片沒有生成：${error}。原本的照片還在` : "照片夾好了"));
@@ -94,11 +95,8 @@ export function DiaryPhotoMenu({ entry, anchor, onClose, onNotice }: {
           <span>{entry.photo ? "換回角色頭像" : "角色頭像"}</span>
           {entry.photo ? null : <Check size={16} strokeWidth={1.4} aria-label="目前使用" />}
         </button>
-        {askSettings ? (
-          <p role="status">還沒設定生圖。到「設定」的「影像生成 API」填好並開啟，再回來按生成。
-            <button type="button" onClick={() => mascotNavigate("settings", "imageGeneration")}>去設定</button>
-          </p>
-        ) : job?.status === "failed" ? <p role="status">上次沒有生成：{job.error}</p> : null}
+        {settingsGap ? <p role="status"><ErrorText text={settingsGap} /></p>
+          : job?.status === "failed" ? <p role="status">上次沒有生成：<ErrorText text={job.error} /></p> : null}
       </div>
     </div>
   );

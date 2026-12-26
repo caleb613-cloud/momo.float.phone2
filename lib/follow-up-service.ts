@@ -1218,7 +1218,8 @@ export async function parseAndSaveResponse(
         });
         if (isPendingChatGeneratedImageMessage(saved)) {
             imageReplacementTasks.push(
-                generateAndApplyChatGeneratedImage(saved, sess?.contactId)
+                // 群聊要用傳照片的那位，不是群組編號（參考圖、外觀和專屬規則才對得上）
+                generateAndApplyChatGeneratedImage(saved, options?.senderCharacterId || sess?.contactId)
                     .catch(error => {
                         console.warn("[FollowUp] Image generation failed:", error);
                         return null;

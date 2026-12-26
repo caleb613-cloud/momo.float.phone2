@@ -67,7 +67,7 @@ import {
     APP_BINDING_FALLBACKS,
     resolveAppBinding,
 } from "@/lib/settings-storage";
-import { getActiveImageGenerationBindingId, getImageGenerationBindingOptions } from "@/lib/image-generation-binding";
+import { getImageGenerationBindingOptions, resolveGlobalImageBindingId } from "@/lib/image-generation-binding";
 import { hydrateKvDb } from "@/lib/kv-db";
 import { AuxApiPickerDialog } from "./aux-api-picker-dialog";
 import type { UserIdentity } from "@/components/settings/user-identity";
@@ -239,8 +239,7 @@ export function BindingManager() {
             if (gChanged) dirty = true;
             // 全域基礎項「所見即所得」：預設/懸空清理後落位為實際兜底值。
             if (apiConfigs.length > 0 && !gd.apiConfigId) { gd.apiConfigId = apiConfigs[0].id; dirty = true; }
-            const activeImageBindingId = imageSettings ? getActiveImageGenerationBindingId(imageSettings) : undefined;
-            if (activeImageBindingId && !gd.imageConfigId) { gd.imageConfigId = activeImageBindingId; dirty = true; }
+            // 生圖不落位：沒選就跟著影像頁目前選的
             if (presets.length > 0 && !gd.presetId) { gd.presetId = (presets.find(p => p.builtIn) ?? presets[0]).id; dirty = true; }
             if (identities.length > 0 && !gd.userIdentityId) { gd.userIdentityId = identities[0].id; dirty = true; }
             const newAppDefaults: Record<string, BindingSlot> = {};
@@ -392,17 +391,23 @@ export function BindingManager() {
         return target;
     };
 
+    /** 全域生圖實際用的那套：沒選，或選的缺欄位而影像頁那套填齊時，都是影像頁目前選的 */
+    const globalImageId = imageSettings
+        ? resolveGlobalImageBindingId(imageSettings, config.globalDefaults.imageConfigId)
+        : config.globalDefaults.imageConfigId;
+
     const getInheritedSlot = (): BindingSlot => {
-        if (level === "global") return {};
+        const effectiveConfig = { ...config, globalDefaults: { ...config.globalDefaults, imageConfigId: globalImageId } };
+        if (level === "global") return globalImageId !== config.globalDefaults.imageConfigId ? { imageConfigId: globalImageId } : {};
         // 從其他 App 拆出來的（例如黑市沿用購物）：顯示清掉這一層後實際會用的設定。
         if (level === "app" && selectedAppId && APP_BINDING_FALLBACKS[selectedAppId]) {
             const appId = selectedAppId;
             if (appBindingScope === "global") {
                 const { [appId]: _ignored, ...restDefaults } = config.appDefaults ?? {};
-                return resolveAppBinding({ ...config, appDefaults: restDefaults }, undefined, appId);
+                return resolveAppBinding({ ...effectiveConfig, appDefaults: restDefaults }, undefined, appId);
             }
             const stripped = {
-                ...config,
+                ...effectiveConfig,
                 characterBindings: config.characterBindings.map(b => {
                     if (b.characterId !== selectedCharId) return b;
                     const { [appId]: _ignored, ...restOverrides } = b.appOverrides;
@@ -411,7 +416,7 @@ export function BindingManager() {
             };
             return resolveAppBinding(stripped, selectedCharId ?? undefined, appId);
         }
-        const inherited = mergeSlotInto({}, config.globalDefaults);
+        const inherited = mergeSlotInto({}, effectiveConfig.globalDefaults);
         if (level === "app" && selectedAppId && appBindingScope === "global") return inherited;
         const binding = getCharacterBinding(config, selectedCharId);
         if (level === "character") return inherited;
@@ -589,6 +594,11 @@ export function BindingManager() {
 
     const getSlotFieldDisplay = (slot: BindingSlot, field: BindingField, emptyText: string): { text: string; isEmpty: boolean; isInherited: boolean } => {
         const current = getSlotFieldValueDisplay(slot, field);
+        if (level === "global" && field === "imageConfigId") {
+            const followed = getSlotFieldValueDisplay(inheritedSlot, field);
+            if (!followed.isEmpty) return { text: `跟著：${followed.text}`, isEmpty: false, isInherited: true };
+            if (current.isEmpty) return { text: "跟著影像生成 API", isEmpty: false, isInherited: true };
+        }
         if (!current.isEmpty && field === "worldBookIds" && slot.worldBookMode === "append") {
             return { text: `加掛：${current.text}`, isEmpty: false, isInherited: false };
         }
@@ -725,10 +735,10 @@ export function BindingManager() {
         renderBindingSlotCards(currentSlot, inheritLabel, setActiveSlotSheetField)
     );
 
-    // 全域層不允許"未設定"的四項（文本/生圖/預設/身份）：留空只會觸發靜默兜底，
+    // 全域層不允許"未設定"的三項（文本/預設/身份）：留空只會觸發靜默兜底，
     // 直接把兜底值落進儲存並去掉未設定選項，所見即所得
     const isRequiredGlobalField = (field: BindingField): boolean =>
-        field === "apiConfigId" || field === "imageConfigId" || field === "presetId" || field === "userIdentityId";
+        field === "apiConfigId" || field === "presetId" || field === "userIdentityId";
 
     const renderGlobalPickerSheet = () => {
         if (!activeGlobalSheetField) return null;
@@ -794,7 +804,7 @@ export function BindingManager() {
                                     onClick={clearSelection}
                                 >
                                     <span className="binding-sheet-check">{(isMulti ? selectedIds.length === 0 : !selectedValue) && <Check size={15} />}</span>
-                                    <span className="binding-sheet-option-text">未設定</span>
+                                    <span className="binding-sheet-option-text">{field === "imageConfigId" ? "跟著「影像生成 API」目前選的" : "未設定"}</span>
                                 </button>
                             )}
                             {options.length === 0 ? (

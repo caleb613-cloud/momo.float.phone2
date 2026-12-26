@@ -1,10 +1,17 @@
 import type { ImageGenerationSettings, NovelAiPreset } from "./settings-types";
 import { loadBindingConfig, loadImageGenerationSettings, resolveBinding, DEFAULT_NOVELAI_PRESET } from "./settings-storage";
-import { applyImageGenerationBinding } from "./image-generation-binding";
+import {
+  applyImageGenerationBinding,
+  getImageGenerationBindingOptions,
+  getImageGenerationLabel,
+  getMissingImageGenerationFields,
+  resolveGlobalImageBindingId,
+} from "./image-generation-binding";
+import { explainProviderError } from "./provider-error-text";
 import JSZip from "jszip";
 import { getChatImageFromIndexedDB } from "./chat-asset-storage";
 import { storeMediaBlob } from "./media-cache-storage";
-import { throwIfAborted } from "./abort-utils";
+import { createAbortError, throwIfAborted } from "./abort-utils";
 import {
   NOVELAI_COMMON_MODELS,
   getNovelAiResolution,
@@ -185,6 +192,10 @@ function extractFromObject(data: unknown): ExtractedImage | null {
     if (typeof value === "string" && /^https?:\/\//i.test(value.trim())) {
       return { kind: "url", url: value.trim(), revisedPrompt };
     }
+    // 有的服務把圖直接放在 url 欄位裡
+    if (typeof value === "string" && /^data:image\//i.test(value.trim())) {
+      return { kind: "b64", ...cleanBase64(value), revisedPrompt };
+    }
     if (value && typeof value === "object") {
       const nested = (value as Record<string, unknown>).url;
       if (typeof nested === "string" && /^https?:\/\//i.test(nested.trim())) {
@@ -241,7 +252,13 @@ function extractModels(data: unknown): string[] {
 
 async function fetchImageUrlAsBase64(url: string, signal?: AbortSignal): Promise<{ b64: string; mimeType: string }> {
   throwIfAborted(signal);
-  const res = await fetch(url, { signal });
+  const res = await fetch(url, { signal }).catch((error: unknown) => {
+    // 開頭要保留「瀏覽器直連失敗」：伺服器轉發模式靠它改走伺服器
+    if (error instanceof TypeError) {
+      throw new Error("瀏覽器直連失敗：圖已經做好，但服務商的圖片網址不讓瀏覽器下載，到「影像生成 API」把請求方式改成「伺服器轉發」");
+    }
+    throw error;
+  });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     throw new Error(`圖片 URL 下載失敗 ${res.status}: ${text.slice(0, 160)}`);
@@ -272,7 +289,7 @@ async function parseImageGenerationResponse(res: Response, signal?: AbortSignal)
   throwIfAborted(signal);
   const extracted = extractFromObject(json);
   if (!extracted) {
-    throw new Error(`生圖 API 返回中沒有找到圖片欄位：${JSON.stringify(Object.keys(json || {})).slice(0, 200)}`);
+    throw new Error(`服務商有回應，但裡面沒有圖片，到「影像生成 API」檢查模型名稱（收到的欄位：${Object.keys(json || {}).join("、").slice(0, 120) || "無"}）`);
   }
 
   if (extracted.kind === "url") {
@@ -379,13 +396,13 @@ async function generateImageDirect(params: {
   if (signal) signal.addEventListener("abort", onOuterAbort, { once: true });
   const totalTimer = setTimeout(() => controller.abort(), 360_000);
   try {
-    return await parseImageGenerationResponse(await fetch(url, { method: "POST", headers, body, signal: controller.signal }), signal);
+    return await parseImageGenerationResponse(await fetch(url, { method: "POST", headers, body, signal: controller.signal }), controller.signal);
   } catch (error) {
     if (controller.signal.aborted && !signal?.aborted) {
       throw new Error(proxyBaseUrl ? "生圖代理超時（360 秒未返回）" : "生圖請求超時（360 秒未返回）");
     }
     if (error instanceof TypeError) {
-      throw new Error(proxyBaseUrl ? "生圖代理連線失敗" : "瀏覽器直連失敗：該 API 可能未允許跨域請求。");
+      throw new Error(proxyBaseUrl ? "生圖代理連線失敗" : "瀏覽器直連失敗：連不上，或服務商不讓瀏覽器直接連，到「影像生成 API」檢查 Base URL，或把請求方式改成「伺服器轉發」");
     }
     throw error;
   } finally {
@@ -577,7 +594,7 @@ async function generateNovelAiDirect(params: {
     const res = await fetch(url, { method: "POST", headers, body, signal: controller.signal });
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      throw new Error(`NovelAI 介面報錯 ${res.status}: ${errText.slice(0, 200)}`);
+      throw new Error(`NovelAI 錯誤 ${res.status}: ${errText.slice(0, 200)}`);
     }
 
     const arrayBuf = await res.arrayBuffer();
@@ -604,7 +621,7 @@ async function generateNovelAiDirect(params: {
       throw new Error("NovelAI 直連請求超時（180 秒未返回）");
     }
     if (error instanceof TypeError) {
-      throw new Error("NovelAI 瀏覽器直連失敗：可能受到瀏覽器跨域 (CORS) 限制，請在生圖設定中將請求方式切換為「服務端轉發」。");
+      throw new Error("NovelAI 瀏覽器直連失敗：連不上，或被瀏覽器擋下，到「影像生成 API」把請求方式改成「伺服器轉發」");
     }
     throw error;
   } finally {
@@ -740,6 +757,63 @@ export async function fetchNovelAiModels(apiKey: string): Promise<string[]> {
   }
 }
 
+/** 生圖失敗，message 已經是給使用者看的句子（不含金鑰） */
+export class ImageGenerationError extends Error {
+  name = "ImageGenerationError";
+}
+
+/** 廠商有時會把收到的金鑰原樣放回錯誤訊息，顯示前先拿掉 */
+export function redactImageSecrets(text: string, settings: ImageGenerationSettings): string {
+  const keys = [settings.apiKey, settings.novelai?.apiKey, ...(settings.openaiPresets ?? []).map(preset => preset.apiKey)]
+    .map(key => key?.trim() ?? "")
+    .filter(key => key.length >= 4);
+  let out = text;
+  for (const key of keys) out = out.split(key).join("（金鑰已隱藏）");
+  return out.replace(/\b(?:sk|pst)-[\w*.-]{3,}/gi, "（金鑰已隱藏）");
+}
+
+/** 這位角色在這個 App 生圖時實際用的設定；rule 是誰指定的，沒有就是全域。 */
+export function resolveImageGenerationTarget(characterId?: string, appId?: string): {
+  settings: ImageGenerationSettings;
+  rule: "character" | "app" | null;
+} {
+  const stored = loadImageGenerationSettings();
+  const config = loadBindingConfig();
+  // 角色和 App 的規則只可能是使用者自己選的，照用；全域那格才需要判斷要不要跟著影像頁
+  const withoutGlobal = { ...config, globalDefaults: { ...config.globalDefaults, imageConfigId: undefined } };
+  const ownId = resolveBinding(withoutGlobal, characterId, appId).imageConfigId;
+  if (ownId && getImageGenerationBindingOptions(stored).some(option => option.id === ownId)) {
+    const appRuleId = resolveBinding(withoutGlobal, undefined, appId).imageConfigId;
+    return { settings: applyImageGenerationBinding(stored, ownId), rule: ownId === appRuleId ? "app" : "character" };
+  }
+  return {
+    settings: applyImageGenerationBinding(stored, resolveGlobalImageBindingId(stored, config.globalDefaults.imageConfigId)),
+    rule: null,
+  };
+}
+
+/** 現在不能生圖的原因（哪一套、缺什麼）；可以生圖就回傳 null。 */
+export function explainImageGenerationGap(characterId?: string, appId?: string): string | null {
+  const { settings, rule } = resolveImageGenerationTarget(characterId, appId);
+  if (!settings.enabled) return "自動生圖還沒打開，到「影像生成 API」打開「啟用自動生圖」";
+  const missing = getMissingImageGenerationFields(settings);
+  if (missing.length === 0) return null;
+  const who = rule === "character" ? "這個角色指定的" : rule === "app" ? "這個 App 指定的" : "目前生圖用的";
+  return `${who}「${getImageGenerationLabel(settings)}」還沒填 ${missing.join("、")}，到「影像生成 API」補上`;
+}
+
+/** 生圖服務回傳空結果時給使用者看的話 */
+export function describeEmptyImageResult(characterId?: string, appId?: string): string {
+  return explainImageGenerationGap(characterId, appId) ?? "沒有拿到圖片，再試一次";
+}
+
+function toImageGenerationError(error: unknown, settings: ImageGenerationSettings): ImageGenerationError {
+  const raw = redactImageSecrets(error instanceof Error ? error.message : String(error), settings);
+  const named = Object.assign(new Error(raw), { name: error instanceof Error ? error.name : "Error" });
+  const reason = explainProviderError(named)?.split("「API 設定」").join("「影像生成 API」") ?? raw.slice(0, 200);
+  return new ImageGenerationError(`「${getImageGenerationLabel(settings)}」生圖失敗：${reason}`);
+}
+
 export async function generateImageFromConfiguredApi(params: {
   description: string;
   characterId?: string;
@@ -749,14 +823,21 @@ export async function generateImageFromConfiguredApi(params: {
   settings?: ImageGenerationSettings;
   signal?: AbortSignal;
 }): Promise<ImageGenerationResult | null> {
-  const storedSettings = params.settings ?? loadImageGenerationSettings();
   // 顯式傳入 settings 的配置測試/工具呼叫保持原樣；正常業務呼叫才讀取繫結。
-  const settings = params.settings
-    ? storedSettings
-    : applyImageGenerationBinding(
-        storedSettings,
-        resolveBinding(loadBindingConfig(), params.characterId, params.appId).imageConfigId,
-      );
+  const settings = params.settings ?? resolveImageGenerationTarget(params.characterId, params.appId).settings;
+  try {
+    return await runImageGeneration(params, settings);
+  } catch (error) {
+    // 使用者自己停止的照中斷處理；其他的（含內部逾時）換成看得懂的說明
+    if (params.signal?.aborted) throw createAbortError();
+    throw toImageGenerationError(error, settings);
+  }
+}
+
+async function runImageGeneration(
+  params: Omit<Parameters<typeof generateImageFromConfiguredApi>[0], "settings">,
+  settings: ImageGenerationSettings,
+): Promise<ImageGenerationResult | null> {
   if (!settings.enabled) return null;
 
   const description = params.description.trim();
