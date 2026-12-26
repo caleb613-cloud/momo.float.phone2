@@ -14,7 +14,9 @@ export type WallpaperFit = { opacity: number; scale: number; x: number; y: numbe
 /** 淺字就是原本的白；深字跟 #283 白玻璃上的字同一個顏色 */
 export const INKS: Record<Ink, Rgb> = { light: [255, 255, 255], dark: [30, 38, 56] };
 /** 字後面那圈暈的顏色 */
-export const HALOS: Record<Ink, Rgb> = { light: [10, 15, 28], dark: [255, 255, 255] };
+export const HALOS: Record<Ink, Rgb> = { light: [14, 16, 21], dark: [255, 255, 255] };
+/** 亮照片上底部列、資料夾、元件換成的淡霧白玻璃，跟 wallpaper-ink.css 同一個 */
+export const MIST: { color: Rgb; alpha: number } = { color: [214, 223, 233], alpha: 0.62 };
 /** 量出來要過 4.5，多留一點給縮小取樣抹掉的細節 */
 const TARGET = 4.9;
 /** 看最不利的那 4% */
@@ -23,6 +25,7 @@ const WORST = 0.04;
 const SOFT = 0.3;
 /** 換個顏色能省下這麼多字影，才跟同一列的其他圖示不同色 */
 const FLIP = 0.5;
+export const STAY = 0.38;
 
 const LINEAR = Float32Array.from({ length: 256 }, (_, value) => {
   const c = value / 255;
@@ -122,14 +125,15 @@ export type InkUnit = { row: string; need: Record<Ink, number> };
 
 /** 先看整頁能不能同一個顏色；不行就一列一列看；一列的左段或右段有兩個以上換色會清楚很多，才讓那一段換。
  *  零星的加字影就好，不會東一個黑西一個白
- *  @param units 同一列的照左到右排 */
-export function chooseInks(units: InkUnit[]): Ink[] {
+ *  @param units 同一列的照左到右排
+ *  @param stay 平均要省下這麼多字影才離開白字。直接壓在照片上的給 STAY，中間亮度的照片每一頁才會都是白字 */
+export function chooseInks(units: InkUnit[], stay = 0.001): Ink[] {
   if (!units.length) return [];
   // 細筆畫的深字靠白暈讀，沒有白字加暗影清楚；要加暈的話算貴一點，中間亮度的照片就會留白字加淡影
   const weigh = (need: number, ink: Ink) => ink === "dark" && need > 0 ? need * 1.6 + 0.3 : need;
   const cost = (list: InkUnit[], ink: Ink) => list.reduce((sum, unit) => sum + weigh(unit.need[ink], ink), 0);
   // 一樣清楚就維持原本的白字
-  const better = (list: InkUnit[]): Ink => cost(list, "dark") < cost(list, "light") - 0.001 ? "dark" : "light";
+  const better = (list: InkUnit[]): Ink => cost(list, "dark") < cost(list, "light") - Math.max(0.001, stay * list.length) ? "dark" : "light";
   const page = better(units);
   if (units.every(unit => unit.need[page] <= SOFT)) return units.map(() => page);
   const rows = new Map<string, InkUnit[]>();
@@ -137,7 +141,7 @@ export function chooseInks(units: InkUnit[]): Ink[] {
   const inks = new Map<InkUnit, Ink>();
   for (const row of rows.values()) {
     // 兩邊差不多時跟整頁走
-    const ink = Math.abs(cost(row, "dark") - cost(row, "light")) < 0.2 * row.length ? page : better(row);
+    const ink = Math.abs(cost(row, "dark") - cost(row, "light") + stay * row.length) < 0.1 * row.length ? page : better(row);
     const other: Ink = ink === "light" ? "dark" : "light";
     const flips = row.filter(unit => weigh(unit.need[ink], ink) - weigh(unit.need[other], other) > FLIP);
     const side = flips.length > 1 && (row.slice(0, flips.length).every(unit => flips.includes(unit)) || row.slice(-flips.length).every(unit => flips.includes(unit)));
@@ -234,17 +238,20 @@ export function layPhoto(pixels: Pixels, photo: PhotoCopy, opacity: number): Pix
 const rgb = (color: Rgb, alpha: number) => `rgb(${color.join(" ")} / ${Math.round(Math.min(1, alpha) * 100) / 100})`;
 /** 要蓋到 need 那麼濃，每一層該多濃。係數是實際畫出來、量筆畫外圍一像素得到的 */
 const layer = (need: number, strength: number) => -Math.log(1 - Math.min(0.95, need)) / strength;
+/** 往外散開的幾層：往下多少、糊多開、多濃。近的地方不留邊，遠的地方慢慢淡掉 */
+const SOFT_TEXT = [[0.5, 4, 1], [0.5, 4, 1], [1, 6, 1], [1, 6, 1], [1, 9, 1], [1, 9, 1], [2, 14, 1], [0, 20, 0.7]];
+const SOFT_GLYPH = [[0.5, 2, 1], [0.5, 2, 1], [1, 4, 1], [1, 6, 0.7]];
 
-/** 貼著筆畫的一圈柔邊，不是一大片陰影 */
-export function textHalo(ink: Ink, need: number, large = false): string {
+/** 柔柔散開的陰影，不描邊。筆畫越粗疊得越黑，日期和大時鐘要調淡，看起來才跟名稱一樣濃 */
+export function textHalo(ink: Ink, need: number, weight: "name" | "date" | "clock" = "name"): string {
   if (need <= 0) return "none";
-  const color = rgb(HALOS[ink], layer(need, large ? (ink === "dark" ? 2.2 : 2.3) : ink === "dark" ? 0.95 : 1.1));
-  return [[1, 2], [0.7, 2], [0.7, 4]].flatMap(([away, blur]) => [[away, 0], [-away, 0], [0, away], [0, -away]].map(([x, y]) => `${x}px ${y}px ${blur}px ${color}`)).join(", ");
+  const alpha = layer(need, { name: 0.8, date: 1.2, clock: 1.9 }[weight]);
+  return SOFT_TEXT.map(([down, blur, part]) => `0 ${down}px ${blur}px ${rgb(HALOS[ink], alpha * part)}`).join(", ");
 }
 
-/** 線條圖示用的同一種柔邊 */
+/** 線條圖示用的同一種陰影 */
 export function glyphHalo(ink: Ink, need: number): string {
   if (need <= 0) return "none";
-  const color = rgb(HALOS[ink], layer(need, 0.63));
-  return [1, 1, 2].map(blur => `drop-shadow(0 0 ${blur}px ${color})`).join(" ");
+  const alpha = layer(need, 1);
+  return SOFT_GLYPH.map(([down, blur, part]) => `drop-shadow(0 ${down}px ${blur}px ${rgb(HALOS[ink], alpha * part)})`).join(" ");
 }

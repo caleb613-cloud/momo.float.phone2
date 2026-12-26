@@ -1,7 +1,7 @@
 // 自己的照片當桌布：每個字選深字或淺字，不夠清楚才加字影
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chooseInks, contrast, cover, crop, glyphHalo, haloNeed, HALOS, INKS, luminance, placeWallpaper, soften, textHalo, type Ink, type InkUnit, type Pixels, type Rgb } from "../../lib/wallpaper-ink";
+import { chooseInks, contrast, cover, crop, glyphHalo, haloNeed, HALOS, INKS, luminance, MIST, placeWallpaper, soften, STAY, textHalo, type Ink, type InkUnit, type Pixels, type Rgb } from "../../lib/wallpaper-ink";
 import { DEFAULT_THEME_PROFILE, normalizeThemeProfile } from "../../lib/theme-types";
 
 const paint = (width: number, height: number, at: (x: number, y: number) => Rgb): Pixels => {
@@ -62,6 +62,18 @@ test("一列的左段或右段整段不一樣才換色，零星的加字影", ()
 test("兩種都要加暈的花照片、中間亮度的照片用白字", () => {
     assert.deepEqual(chooseInks([unit("1", 0.28, 0.05), unit("1", 0.3, 0.08)]), ["light", "light"]);
     assert.deepEqual(chooseInks([unit("1", 0.5, 0.5), unit("1", 0.45, 0.4)]), ["light", "light"]);
+});
+
+test("中間亮度：深字剛好讀得到的那一頁也留白字，跟其他頁一致；夠亮才換深字", () => {
+    assert.deepEqual(chooseInks([unit("1", 0.34, 0), unit("2", 0.36, 0)]), ["dark", "dark"]);
+    assert.deepEqual(chooseInks([unit("1", 0.34, 0), unit("2", 0.36, 0)], STAY), ["light", "light"]);
+    assert.deepEqual(chooseInks([unit("1", 0.5, 0), unit("2", 0.52, 0)], STAY), ["dark", "dark"]);
+    // 上亮下暗：亮的那一列照樣是深字
+    assert.deepEqual(chooseInks([unit("1", 0.5, 0), unit("2", 0, 0.5), unit("3", 0, 0.5)], STAY), ["dark", "light", "light"]);
+});
+
+test("亮照片的霧白玻璃上，深字一定夠清楚", () => {
+    for (const value of [150, 200, 255]) assert.equal(haloNeed(cover(flat(value), MIST.color, MIST.alpha), "dark", [47, 56, 76]), 0);
 });
 
 test("照片的擺法跟桌布一樣：cover 置中、位置、縮放、模糊外擴", () => {
