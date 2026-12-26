@@ -34,6 +34,7 @@ import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { resolveChatUserAvatar } from "@/lib/chat-storage";
 import type { Character } from "@/lib/character-types";
 import { usePageDraft } from "@/lib/use-page-draft";
+import { steadyTap } from "@/lib/steady-tap";
 import { loadCharacters } from "@/lib/character-storage";
 import {
   createCoCreateMessage,
@@ -2447,7 +2448,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       </main>
 
       {view === "write" && (
-        <footer className="cocreate-composer">
+        <footer className="cocreate-composer" {...steadyTap}>
           <div className="cocreate-mode-row">
             <div className="cocreate-mode-toggle" role="group" aria-label="共創模式">
               <button type="button" data-active={mode === "write" ? "1" : undefined} aria-pressed={mode === "write"} onClick={() => setMode("write")}>
