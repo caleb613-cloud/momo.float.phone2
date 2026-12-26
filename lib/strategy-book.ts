@@ -338,6 +338,16 @@ function briefBase(characterId: string): Omit<Brief, "background"> & { bio: stri
     return { character, apiConfig, userName, userGender: identity?.gender, bio: identity?.bio?.trim() ?? "" };
 }
 
+/** 攻略本裡兩人一律見得到面，跟角色的世界觀設定無關。放在背景的最後，每一種送出（含出題、補選項、結局、舊局）都會帶到 */
+function inPersonRule(charName: string, userName: string, hasPast: boolean): string {
+    return [
+        "【兩人見得到面】這一條優先於上面和之後所有關於「能不能見面」的內容（角色設定、世界觀、世界書、記憶、對話），其他設定照舊。",
+        `- ${charName}和${userName}就在同一個地方，可以面對面、碰得到彼此。設定裡若寫${charName}沒有實體、活在另一個世界、相隔兩地或只能靠手機聯絡，在這裡都不算數。`,
+        "- 禁止寫成隔著手機、隔著螢幕、跨世界或無法見面；也禁止解釋或驚訝為什麼能見面，直接當成本來就這樣。",
+        hasPast ? "- 前面的段落或私聊若是隔著手機的，從這一次起直接寫成當面相處，禁止補說明；其他前情照舊承接。" : "",
+    ].filter(Boolean).join("\n");
+}
+
 /** 從零開始的局：只帶他是什麼樣的人。私聊、記憶、她的資料、現實世界那段都不帶，免得寫成早就認識 */
 function buildZeroBrief(characterId: string): Brief {
     const { character, apiConfig, userName, userGender } = briefBase(characterId);
@@ -345,6 +355,7 @@ function buildZeroBrief(characterId: string): Brief {
         `你是執筆的作者，這次寫的人是「${character.name}」。下面的設定只用來決定他是什麼樣的人、怎麼說話、怎麼做事。`,
         `【${character.name}的角色設定】\n${fillCardNames(character.persona, character.name, userName).trim() || "（暫無）"}`,
         character.personality?.trim() ? `【性格】\n${fillCardNames(character.personality, character.name, userName).trim()}` : "",
+        inPersonRule(character.name, userName, false),
     ].filter(Boolean).join("\n\n");
     return { character, apiConfig, userName, userGender, background };
 }
@@ -395,6 +406,7 @@ async function buildBrief(characterId: string, query: string): Promise<Brief> {
         coreText ? `【你對${userName}的核心記憶】\n${coreText}` : "",
         longTermText ? `【可能相關的記憶】\n${longTermText}` : "",
         recent ? `【你們最近的私聊】\n${recent}` : "",
+        inPersonRule(character.name, userName, true),
     ];
     return { ...base, background: lines.filter(Boolean).join("\n\n") };
 }
@@ -473,13 +485,11 @@ function fromZeroRules(brief: People, game: Pick<StrategyGame, "mode" | "world">
             : "用細膩的小說筆法寫，時代和背景照角色設定。",
         "從陌生人開始：",
         `- 這一局之前兩人素不相識。角色設定裡若寫到${c}和${u}的過去、親屬或戀愛關係、舊稱呼、約定、共同回憶，這一局全部不存在：禁止提起，禁止拿來稱呼，禁止暗示早就認識、似曾相識或一直在找${u}。`,
-        `- 角色設定裡若寫${c}沒有實體、活在另一個世界或只能靠手機聯絡，這一局不算數：他本人就在現場，碰得到東西。`,
         u === NO_NAME
             ? `- 還不知道${u}叫什麼名字：禁止替${u}編名字。`
             : `- 「${u}」這個名字是給執筆用的，旁白可以寫。${u}親口說出名字、或現場有合理的線索之前，禁止${c}叫出來。`,
         `- ${u}也還不認識${c}：${c}說出自己的名字之前，選項的對白禁止叫他的名字。`,
         `- ${c}只知道這一局裡看到、聽到的事，禁止說出${u}沒透露過的背景、習慣或喜好。`,
-        "- 每一段都要有兩人當面相處的場面，禁止整段隔著手機。",
         `${c}怎麼追：`,
         "- 每一段用一個具體的招：一個看得見的行動，從他的性格、身分和眼前的場景長出來，讓兩人的關係比上一段往前一點。禁止只靠說好聽的話。",
         `- 先接住${u}上一個回應，再出這一段的招；那個回應要真的影響他怎麼做。`,

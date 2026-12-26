@@ -4,13 +4,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import {
-    STRATEGY_KEY, answerStrategyScene, courtshipStage, finishStrategyGame, loadStrategyGames, maxGainOf, parseSceneOutput, pickMeet,
+    STRATEGY_KEY, answerStrategyQuiz, answerStrategyScene, courtshipStage, draftStrategyQuiz, finishStrategyGame, loadStrategyGames, maxGainOf, parseSceneOutput, pickMeet,
     rerollStrategyScene, retryStrategyOptions, sceneCutMidway, sceneUnfinished, startStrategyGame, strategyTranscript, usedMoves,
     type StrategyGame, type StrategyRound,
 } from "../../lib/strategy-book";
 import { pushChatMessage } from "../../lib/chat-storage";
 import { kvSet } from "../../lib/kv-db";
-import { loadUserIdentities, saveUserIdentities } from "../../lib/settings-storage";
+import { loadBindingConfig, loadUserIdentities, loadWorldBooks, saveBindingConfig, saveUserIdentities, saveWorldBooks } from "../../lib/settings-storage";
+import { loadRealWorldSettings, saveRealWorldSettings } from "../../lib/real-world/types";
 
 const SCENE = "阿澈把掉在地上的登山扣撿起來，放在兩人中間的長椅上，沒有往前遞。「妳的？」他問。";
 const OPTS = "【選項】\nA. 小晴接過來。「謝謝。」\nB. 小晴看了一眼。「不是我的。」\nC. 小晴退開半步。「放著就好。」";
@@ -229,6 +230,62 @@ test("改版前的舊局：心動值不動、照原本的背景續玩；沒有�
     game = await finishStrategyGame({ ...game, rounds: [...game.rounds.slice(0, -1), { ...game.rounds[1], choice: "好" }] });
     assert.equal(game.affection, 50);
     assert.match(last(), /心動值高就圓滿一點/);
+});
+
+test("一律見得到面：角色選平行／架空、角色卡和世界書寫著不能見面，每一種送出都帶、排在設定後面", async () => {
+    const books = loadWorldBooks(), binding = loadBindingConfig(), world = loadRealWorldSettings();
+    const BOOK = "世界書暗號：兩個世界之間只有手機能通，永遠無法見面";
+    const CARD = "阿澈活在另一個世界，和{{user}}只能靠手機聯絡，見不到面。";
+    saveWorldBooks([...books, { id: "wb-far", name: "兩個世界", entries: [{ uid: "e1", key: "", content: BOOK, comment: "", use_regex: false, disable: false, constant: true, position: "before_char", insertion_order: 1 }] }] as never);
+    for (const view of ["parallel", "aware_fiction"] as const) {
+        const { id, sid } = newChar({ persona: `阿澈，二十九歲，登山嚮導。${CARD}`, personality: "沉穩" });
+        const b = loadBindingConfig();
+        saveBindingConfig({ ...b, globalDefaults: { ...b.globalDefaults, worldBookIds: ["wb-far"] } } as never);
+        saveRealWorldSettings({ ...world, characters: { ...world.characters, [id]: { ...(world.characters[id] ?? {}), worldView: view } } } as never);
+        assert.equal(loadRealWorldSettings().characters[id]?.worldView, view);
+        pushChatMessage({ sessionId: sid, role: "assistant", content: "隔著手機跟妳說早安" } as never);
+        await put(id, `core-far-${id}`, "他們只能用手機聯絡", { type: "core", importance: 1 } as never);
+        const check = (file = "") => {
+            assert.equal(sent.length, 1, "每一步只送一次");
+            const { system } = sent[0];
+            const at = system.indexOf("【兩人見得到面】");
+            assert.equal(system.split("【兩人見得到面】").length, 2, "只講一遍");
+            assert.ok(system.indexOf("見不到面。") >= 0 && at > system.indexOf("見不到面。"), "排在角色卡後面");
+            assert.ok(at > system.indexOf("他們只能用手機聯絡") && at > system.indexOf("隔著手機跟妳說早安"), "排在記憶與私聊後面");
+            assert.match(system, /優先於上面和之後所有關於「能不能見面」的內容（角色設定、世界觀、世界書、記憶、對話），其他設定照舊/);
+            assert.match(system, /禁止寫成隔著手機、隔著螢幕、跨世界或無法見面；也禁止解釋或驚訝為什麼能見面/);
+            assert.ok(!last().includes("世界書暗號"), "攻略本本來就不送世界書");
+            assert.ok(!/世界觀：你/.test(system), "平行／架空那句不會送出");
+            if (file && view === "parallel") dump(file);
+        };
+        const ending = `【心動】+5\n【結局】燈亮了\n【正文】${SCENE}${SCENE}\n【評語】好。`;
+        const bare = `【劇情】\n${SCENE}`;
+        for (const mode of ["novel", "world"] as const) {
+            model(() => bare);
+            let game = await startStrategyGame({ characterId: id, mode, world: "奇幻", totalRounds: 5 }); check(mode === "novel" ? "見得到面-新局-第1回" : "");
+            model(() => OPTS); game = await retryStrategyOptions(game); check();
+            model(() => scene()); game = await rerollStrategyScene(game); check();
+            model(() => scene()); game = await answerStrategyScene(game, "小晴點頭"); check();
+            model(() => ending); await finishStrategyGame(game); check();
+
+            const old: StrategyGame = { id: `old-${view}-${mode}`, characterId: id, mode, world: "奇幻", totalRounds: 5, affection: 30, status: "playing", createdAt: "2026-01-01", updatedAt: "2026-01-01", rounds: [{ scene: "手機螢幕亮起來，阿澈的聲音隔著電話傳過來。「妳還沒睡？」", options: [], affectionAfter: 30 }] };
+            kvSet(STRATEGY_KEY, JSON.stringify([old]));
+            model(() => OPTS); game = await retryStrategyOptions(old); check();
+            model(() => scene()); game = await answerStrategyScene(game, "小晴點頭"); check(mode === "novel" ? "見得到面-舊局-第2回" : "");
+            assert.match(sent[0].system, /前面的段落或私聊若是隔著手機的，從這一次起直接寫成當面相處/);
+            assert.equal(game.affection, 35);
+            model(() => scene()); game = await rerollStrategyScene(game); check();
+            model(() => ending); await finishStrategyGame(game); check();
+        }
+        model(() => "【題目】颱風天\n【A】在家\n【B】出門\n【C】睡覺");
+        await draftStrategyQuiz(id); check("見得到面-出題-幫我出題");
+        model(() => "【選擇】B\n【理由】想走慢一點");
+        const quiz = await startStrategyGame({ characterId: id, mode: "quiz", totalRounds: 2 });
+        assert.equal(sent.length, 0);
+        const next = await answerStrategyQuiz(quiz, { question: "下雨了", options: [{ text: "撐傘", delta: 10 }, { text: "淋雨", delta: 0 }, { text: "叫車", delta: -5 }] }); check("見得到面-出題-他作答");
+        model(() => ending); await finishStrategyGame(next); check();
+    }
+    saveWorldBooks(books); saveBindingConfig(binding); saveRealWorldSettings(world);
 });
 
 test("前情整局都帶；真的太長才從最舊的縮，縮過的結尾也完整", () => {
