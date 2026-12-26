@@ -316,6 +316,8 @@ export function foldDroppedTurns<M extends { id: string; content: string; create
   items: I[];
   budget: number;
   summaryOf: (message: M) => string | undefined;
+  /** 每一條摘要最多幾個字（留結尾） */
+  lineMax?: number;
   title: string;
 }): { kept: M[]; items: Array<I | { kind: "event"; timestamp: string; sourceApp: "story"; sourceTag: string; text: string }>; block: string } {
   const none = { kept: input.kept, items: input.items, block: "" };
@@ -330,7 +332,7 @@ export function foldDroppedTurns<M extends { id: string; content: string; create
     const lines: string[] = [];
     let used = estimateTokens(input.title) + 8;
     for (let i = gone.length - 1; i >= 0; i -= 1) {
-      const line = storyTail((input.summaryOf(gone[i]) ?? "").replace(/\s+/g, " "), 240);
+      const line = storyTail((input.summaryOf(gone[i]) ?? "").replace(/\s+/g, " "), input.lineMax ?? 240);
       if (!line || lines.includes(`- ${line}`)) continue;
       const cost = estimateTokens(line) + 2;
       if (used + cost > limit) break;
