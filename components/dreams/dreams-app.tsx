@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OwnCSS, useOwnCSS, useOwnInk, useOwnText, type InkSpot } from "@/components/ui/own-css";
+import { useThemeFrost, type FrostOptions } from "@/components/ui/theme-frost";
 import { PageShell } from "@/components/ui/page-shell";
 import { loadCharacters } from "@/lib/character-storage";
 import { DreamTheatre } from "./dream-theatre";
@@ -14,6 +15,12 @@ type CharLite = { id: string; name: string };
 export const DREAMS_LAST_CHAR_KEY = "float_dreams_last_char";
 
 /** 使用者鋪了底時要自己選深字或淺字的地方；樣式在 styles/dreams.css「使用者自己的顏色」 */
+/** 設了主題色時的薄玻璃；mine：使用者自己寫 CSS 指定了底色就不套。清單後面整片都是雲，兩段給同一個顏色 */
+const FROST: FrostOptions = {
+    mine: { card: /--c-card\s*:|\.dream-(?:list|empty)[^{}]*\{[^}]*background/ },
+    day: { sky: [152, 168, 182], clouds: [152, 168, 182] },
+    night: { sky: [40, 62, 90], clouds: [40, 62, 90] },
+};
 const INK_SPOTS: Record<string, InkSpot> = {
     page: { at: [".page-body"] },
     head: { at: [".page-header"] },
@@ -82,6 +89,7 @@ export function DreamsApp({ onClose }: { onClose: () => void }) {
     const bodyRef = useCallback((body: HTMLDivElement | null) => { pageRef.current = body?.parentElement ?? null; }, []);
     const own = useOwnCSS();
     useOwnInk(pageRef, useOwnText(own), INK_SPOTS, charId || "none");
+    useThemeFrost(pageRef, own, FROST);
 
     return (
         <PageShell title="夢境劇場" onBack={onClose} className="dreams-app" bodyRef={bodyRef}>
