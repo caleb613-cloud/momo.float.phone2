@@ -2001,6 +2001,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
 
   function handleSubmitUserComment() {
     void submitUserComment();
+    (document.activeElement as HTMLElement | null)?.blur();
   }
 
   async function handleLoadMoreComments(note: XiaohongshuNote) {
@@ -2225,6 +2226,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
         <button
           type="button"
           className="xhs-comment-toolbar-send"
+          // 按下時先不讓輸入框失焦：失焦會讓整列往上移，這一下就點空了
+          onMouseDown={event => event.preventDefault()}
           onClick={handleSubmitUserComment}
           disabled={busy !== "idle" || !commentDraft.trim()}
         >
@@ -2671,7 +2674,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                 </div>
               ) : null}
               <div className="cp-xhs-thread-inputbar">
-                <button type="button" aria-label="表情" className={dmEmojiOpen ? "is-active" : ""} onClick={() => setDmEmojiOpen(prev => !prev)}>
+                <button type="button" aria-label="表情" className={dmEmojiOpen ? "is-active" : ""} onMouseDown={event => event.preventDefault()} onClick={() => setDmEmojiOpen(prev => !prev)}>
                   <Smile size={24} strokeWidth={1.8} />
                 </button>
                 <input
@@ -2686,10 +2689,10 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                   }}
                   placeholder="發訊息..."
                 />
-                <button type="button" className="xhs-dm-generate-btn" aria-label="生成回覆" disabled={busy !== "idle"} onClick={() => handleGenerateDmReply(selectedDmThread)}>
+                <button type="button" className="xhs-dm-generate-btn" aria-label="生成回覆" disabled={busy !== "idle"} onMouseDown={event => event.preventDefault()} onClick={() => handleGenerateDmReply(selectedDmThread)}>
                   {busy === "dm-reply" ? <Loader2 className="cp-spin" size={21} /> : <Sparkles size={22} strokeWidth={1.8} />}
                 </button>
-                <button type="button" aria-label="傳送" disabled={busy !== "idle" || !dmDraft.trim()} onClick={() => handleSendDmMessage(selectedDmThread)}>
+                <button type="button" aria-label="傳送" disabled={busy !== "idle" || !dmDraft.trim()} onMouseDown={event => event.preventDefault()} onClick={() => handleSendDmMessage(selectedDmThread)}>
                   <Send size={22} strokeWidth={1.8} />
                 </button>
               </div>
