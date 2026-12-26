@@ -28,6 +28,10 @@ import { buildCustomAppTagGroups, findTagGroupForTags, flattenTagGroups } from "
 import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom-app-storage";
 import type { InstalledCustomApp } from "@/lib/custom-app-types";
 import { SettingsContext } from "../phone-settings-app";
+import { LineListTextarea } from "./line-list-textarea";
+import { useListScroll } from "./use-list-scroll";
+import { describeDeleteImpact } from "@/lib/settings-delete-notice";
+import { parseStripTexts } from "@/lib/line-list";
 import { BottomSheet, ConfirmDialog, TextExpandModal } from "@/components/ui/modal";
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
 import { notifyMascotPageContext } from "@/lib/mascot-events";
@@ -402,11 +406,8 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         }
     }, [viewMode, editingId, presets, setOverrideBack, setSubpageTitle]);
 
-    useEffect(() => {
-        // Reset scroll only when changing view/preset, not on every field edit.
-        const scrollParent = containerRef.current?.closest(".page-body");
-        if (scrollParent) scrollParent.scrollTop = 0;
-    }, [viewMode, editingId]);
+    // Reset scroll only when changing view/preset, not on every field edit.
+    useListScroll(containerRef, viewMode === "list", editingId, isLoaded);
 
     // Send mascot context when viewing preset detail (only when this tab is active)
     useEffect(() => {
@@ -1240,7 +1241,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                 <label className="ui-slider-label">溫度</label>
                                                                 <span className="ui-slider-value">{preset.temperature.toFixed(2)}</span>
                                                             </div>
-                                                            <input className="ui-slider" type="range" min="0" max="2" step="any" value={preset.temperature} disabled={!enabledGenerationParameters.has("temperature")} onChange={(e) => updatePreset(preset.id, { temperature: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
+                                                            <input className="ui-slider" style={{ touchAction: "pan-y" }} type="range" min="0" max="2" step="any" value={preset.temperature} disabled={!enabledGenerationParameters.has("temperature")} onChange={(e) => updatePreset(preset.id, { temperature: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
                                                             <div className="ui-slider-hints">
                                                                 <span className="ui-slider-hint">穩定保守</span>
                                                                 <span className="ui-slider-hint">發散創造</span>
@@ -1252,7 +1253,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                 <label className="ui-slider-label">Top P</label>
                                                                 <span className="ui-slider-value">{preset.top_p.toFixed(2)}</span>
                                                             </div>
-                                                            <input className="ui-slider" type="range" min="0" max="1" step="any" value={preset.top_p} disabled={!enabledGenerationParameters.has("top_p")} onChange={(e) => updatePreset(preset.id, { top_p: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
+                                                            <input className="ui-slider" style={{ touchAction: "pan-y" }} type="range" min="0" max="1" step="any" value={preset.top_p} disabled={!enabledGenerationParameters.has("top_p")} onChange={(e) => updatePreset(preset.id, { top_p: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
                                                             <div className="ui-slider-hints">
                                                                 <span className="ui-slider-hint">用詞精準</span>
                                                                 <span className="ui-slider-hint">詞彙豐富</span>
@@ -1264,7 +1265,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                 <label className="ui-slider-label">Top K</label>
                                                                 <span className="ui-slider-value">{preset.top_k}</span>
                                                             </div>
-                                                            <input className="ui-slider" type="range" min="0" max="100" step="1" value={preset.top_k} disabled={!enabledGenerationParameters.has("top_k")} onChange={(e) => updatePreset(preset.id, { top_k: parseInt(e.target.value) })} />
+                                                            <input className="ui-slider" style={{ touchAction: "pan-y" }} type="range" min="0" max="100" step="1" value={preset.top_k} disabled={!enabledGenerationParameters.has("top_k")} onChange={(e) => updatePreset(preset.id, { top_k: parseInt(e.target.value) })} />
                                                             <div className="ui-slider-hints">
                                                                 <span className="ui-slider-hint">用詞精準</span>
                                                                 <span className="ui-slider-hint">詞彙豐富</span>
@@ -1276,7 +1277,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                 <label className="ui-slider-label">Min P</label>
                                                                 <span className="ui-slider-value">{(preset.min_p || 0).toFixed(2)}</span>
                                                             </div>
-                                                            <input className="ui-slider" type="range" min="0" max="1" step="any" value={preset.min_p || 0} disabled={!enabledGenerationParameters.has("min_p")} onChange={(e) => updatePreset(preset.id, { min_p: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
+                                                            <input className="ui-slider" style={{ touchAction: "pan-y" }} type="range" min="0" max="1" step="any" value={preset.min_p || 0} disabled={!enabledGenerationParameters.has("min_p")} onChange={(e) => updatePreset(preset.id, { min_p: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
                                                             <div className="ui-slider-hints">
                                                                 <span className="ui-slider-hint">發散跳躍</span>
                                                                 <span className="ui-slider-hint">邏輯連貫</span>
@@ -1288,7 +1289,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                 <label className="ui-slider-label">Top A</label>
                                                                 <span className="ui-slider-value">{(preset.top_a || 0).toFixed(2)}</span>
                                                             </div>
-                                                            <input className="ui-slider" type="range" min="0" max="1" step="any" value={preset.top_a || 0} disabled={!enabledGenerationParameters.has("top_a")} onChange={(e) => updatePreset(preset.id, { top_a: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
+                                                            <input className="ui-slider" style={{ touchAction: "pan-y" }} type="range" min="0" max="1" step="any" value={preset.top_a || 0} disabled={!enabledGenerationParameters.has("top_a")} onChange={(e) => updatePreset(preset.id, { top_a: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
                                                             <div className="ui-slider-hints">
                                                                 <span className="ui-slider-hint">自由發散</span>
                                                                 <span className="ui-slider-hint">限制胡言亂語</span>
@@ -1300,7 +1301,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                 <label className="ui-slider-label">重複懲罰</label>
                                                                 <span className="ui-slider-value">{preset.repetition_penalty.toFixed(2)}</span>
                                                             </div>
-                                                            <input className="ui-slider" type="range" min="1" max="2" step="any" value={preset.repetition_penalty} disabled={!enabledGenerationParameters.has("repetition_penalty")} onChange={(e) => updatePreset(preset.id, { repetition_penalty: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
+                                                            <input className="ui-slider" style={{ touchAction: "pan-y" }} type="range" min="1" max="2" step="any" value={preset.repetition_penalty} disabled={!enabledGenerationParameters.has("repetition_penalty")} onChange={(e) => updatePreset(preset.id, { repetition_penalty: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
                                                             <div className="ui-slider-hints">
                                                                 <span className="ui-slider-hint">允許重複</span>
                                                                 <span className="ui-slider-hint">極力懲罰重複</span>
@@ -1312,7 +1313,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                 <label className="ui-slider-label">頻率懲罰</label>
                                                                 <span className="ui-slider-value">{preset.frequency_penalty.toFixed(2)}</span>
                                                             </div>
-                                                            <input className="ui-slider" type="range" min="0" max="2" step="any" value={preset.frequency_penalty} disabled={!enabledGenerationParameters.has("frequency_penalty")} onChange={(e) => updatePreset(preset.id, { frequency_penalty: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
+                                                            <input className="ui-slider" style={{ touchAction: "pan-y" }} type="range" min="0" max="2" step="any" value={preset.frequency_penalty} disabled={!enabledGenerationParameters.has("frequency_penalty")} onChange={(e) => updatePreset(preset.id, { frequency_penalty: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
                                                             <div className="ui-slider-hints">
                                                                 <span className="ui-slider-hint">自然口癖</span>
                                                                 <span className="ui-slider-hint">避免重複囉嗦</span>
@@ -1324,7 +1325,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                 <label className="ui-slider-label">話題重複懲罰</label>
                                                                 <span className="ui-slider-value">{preset.presence_penalty.toFixed(2)}</span>
                                                             </div>
-                                                            <input className="ui-slider" type="range" min="0" max="2" step="any" value={preset.presence_penalty} disabled={!enabledGenerationParameters.has("presence_penalty")} onChange={(e) => updatePreset(preset.id, { presence_penalty: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
+                                                            <input className="ui-slider" style={{ touchAction: "pan-y" }} type="range" min="0" max="2" step="any" value={preset.presence_penalty} disabled={!enabledGenerationParameters.has("presence_penalty")} onChange={(e) => updatePreset(preset.id, { presence_penalty: Math.round(parseFloat(e.target.value) * 100) / 100 })} />
                                                             <div className="ui-slider-hints">
                                                                 <span className="ui-slider-hint">聚焦目前話題</span>
                                                                 <span className="ui-slider-hint">積極拓展新話題</span>
@@ -1336,7 +1337,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                 <label className="ui-slider-label">回覆長度上限</label>
                                                                 <span className="ui-slider-value">{preset.openai_max_tokens || "自動"}</span>
                                                             </div>
-                                                            <input className="ui-slider" type="range" min="0" max="8192" step="128" value={preset.openai_max_tokens} disabled={!enabledGenerationParameters.has("max_tokens")} onChange={(e) => updatePreset(preset.id, { openai_max_tokens: parseInt(e.target.value) })} />
+                                                            <input className="ui-slider" style={{ touchAction: "pan-y" }} type="range" min="0" max="8192" step="128" value={preset.openai_max_tokens} disabled={!enabledGenerationParameters.has("max_tokens")} onChange={(e) => updatePreset(preset.id, { openai_max_tokens: parseInt(e.target.value) })} />
                                                             <div className="ui-slider-hints">
                                                                 <span className="ui-slider-hint">自動 (推薦)</span>
                                                                 <span className="ui-slider-hint">限制回覆長度</span>
@@ -1347,7 +1348,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                             <label className="ui-slider-label">劇情/線下模式摘要欄位</label>
                                                             <input
                                                                 type="text"
-                                                                value={preset.story_summary_tag || "summary"}
+                                                                value={preset.story_summary_tag ?? "summary"}
                                                                 onChange={(e) => updatePreset(preset.id, { story_summary_tag: e.target.value })}
                                                                 placeholder="summary"
                                                                 className="ui-input"
@@ -1360,7 +1361,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                             <label className="ui-slider-label">劇情/線下模式思維鏈欄位</label>
                                                             <input
                                                                 type="text"
-                                                                value={preset.thinking_tag || "thinking"}
+                                                                value={preset.thinking_tag ?? "thinking"}
                                                                 onChange={(e) => updatePreset(preset.id, { thinking_tag: e.target.value })}
                                                                 placeholder="thinking"
                                                                 className="ui-input"
@@ -1373,7 +1374,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                             <label className="ui-slider-label">線上模式思維鏈欄位</label>
                                                             <input
                                                                 type="text"
-                                                                value={preset.online_thinking_tag || "thinking"}
+                                                                value={preset.online_thinking_tag ?? "thinking"}
                                                                 onChange={(e) => updatePreset(preset.id, { online_thinking_tag: e.target.value })}
                                                                 placeholder="thinking"
                                                                 className="ui-input"
@@ -1410,12 +1411,12 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                         </div>
                                                         <div className="flex flex-col gap-2 col-span-full">
                                                             <label className="ui-slider-label">剔除文字（一行一個）</label>
-                                                            <textarea
+                                                            <LineListTextarea
+                                                                key={preset.id}
                                                                 rows={3}
-                                                                value={(preset.strip_texts || []).join("\n")}
-                                                                onChange={(e) => updatePreset(preset.id, {
-                                                                    strip_texts: e.target.value.split("\n").map(s => s.trim()).filter(Boolean),
-                                                                })}
+                                                                value={preset.strip_texts || []}
+                                                                parse={parseStripTexts}
+                                                                onChange={(strip_texts) => updatePreset(preset.id, { strip_texts })}
                                                                 placeholder={"<思考結束>\n</思考結束>"}
                                                                 className="ui-input"
                                                             />
@@ -2015,7 +2016,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             {confirmDeleteId && (
                 <ConfirmDialog
                     title="確認刪除？"
-                    message="刪除預設後無法恢復。是否繼續？"
+                    message={`${describeDeleteImpact("preset", confirmDeleteId)}刪除預設後無法恢復。是否繼續？`}
                     icon={AlertCircle}
                     variant="danger"
                     confirmLabel="確認刪除"
