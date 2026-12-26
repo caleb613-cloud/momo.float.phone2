@@ -39,12 +39,19 @@ import {
 type Props = { onClose: () => void };
 type TabId = "recommend" | "mine" | "search" | "local";
 
+/** 使用者自己定過強調色沒有；沒有的話淺色的歌單詳情留著珊瑚紅 */
+function hasOwnAccent(): boolean {
+    const theme = readThemeProfile();
+    return Boolean(theme.cssOverrides?.["--c-icon-active"]) || /--c-icon-active\s*:/.test(theme.globalCustomCSS || "");
+}
+
 export default function MusicApp({ onClose }: Props) {
     const [tracks, setTracks] = useState<MusicTrack[]>([]);
     const [loading, setLoading] = useState(true);
     const [tab, setTab] = useState<TabId>("local");
     // 從熱搜點進搜尋頁時帶過去的關鍵字
     const [searchKeyword, setSearchKeyword] = useState("");
+    const [ownAccent] = useState(hasOwnAccent);
     const [hasNetease, setHasNetease] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const [showCssEditor, setShowCssEditor] = useState(false);
@@ -290,7 +297,7 @@ export default function MusicApp({ onClose }: Props) {
     };
 
     return (
-        <div className="music-app" style={appBgStyle(bgCfg)} {...(player.currentTrack ? { "data-nowbar": "" } : {})}>
+        <div className="music-app" data-own-accent={ownAccent ? "" : undefined} style={appBgStyle(bgCfg)} {...(player.currentTrack ? { "data-nowbar": "" } : {})}>
             {customCss && <SessionCustomCSS css={customCss} scope=".music-app" />}
             {musicToast && (
                 <div className="music-toast-overlay">
@@ -1942,6 +1949,7 @@ function formatMusicCount(value: number): string {
 import { MUSIC_CSS_EXAMPLE } from "@/lib/css-examples";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import { kvGet, kvSet, kvRemove } from "@/lib/kv-db";
+import { readThemeProfile } from "@/lib/theme-storage";
 
 function MusicCssEditor({ onClose, onSave }: { onClose: () => void; onSave: (css: string) => void }) {
     const [css, setCss] = useState(() => kvGet("music-custom-css") || "");
