@@ -2272,7 +2272,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       tone: note.tone,
     } satisfies ChatSharePayload;
     window.dispatchEvent(new CustomEvent("open-mini-chat", { detail: { share } }));
-    onNotice?.("選擇聊天物件後傳送小紅書帖子");
+    onNotice?.("選擇聊天對象後傳送小紅書筆記");
   }
 
   function getSiblingVideo(direction: "previous" | "next") {
@@ -2419,7 +2419,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                 type="button"
                 className="xhs-delete-note-btn xhs-video-delete-note-btn"
                 onClick={() => requestDeleteNote(note)}
-                aria-label="刪除帖子"
+                aria-label="刪除筆記"
               >
                 <Trash2 size={14} strokeWidth={2.1} />
                 刪除
@@ -2585,7 +2585,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       {busy !== "idle" ? (
         <div className="cp-refresh-indicator cp-refresh-indicator--floating" aria-live="polite">
           <span className="cp-refresh-indicator-text">
-            {busy === "npc-feed" ? "正在生成帖子內容" : busy === "character-activity" ? "正在生成角色互動內容" : busy === "publish" ? "正在發布筆記" : busy === "comment-reply" || busy === "mention-reply" ? "正在生成回覆內容" : busy === "dm-reply" ? "正在生成私信回覆" : "正在生成互動內容"}
+            {busy === "npc-feed" ? "正在生成筆記內容" : busy === "character-activity" ? "正在生成角色互動內容" : busy === "publish" ? "正在發布筆記" : busy === "comment-reply" || busy === "mention-reply" ? "正在生成回覆內容" : busy === "dm-reply" ? "正在生成私信回覆" : "正在生成互動內容"}
           </span>
           <span className="cp-refresh-indicator-dots" aria-hidden="true">
             <i></i><i></i><i></i>
@@ -2852,7 +2852,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                     type="button"
                     className="xhs-delete-note-btn"
                     onClick={() => requestDeleteNote(selectedNote)}
-                    aria-label="刪除帖子"
+                    aria-label="刪除筆記"
                   >
                     <Trash2 size={14} strokeWidth={2.1} />
                     刪除
@@ -3341,8 +3341,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                 <span className="xhs-profile-edit-section-title">PROMPTS <em>提示詞</em></span>
                 {[
                   { key: "npcIdentityGuardPrompt", label: "NPC身份保護", value: settingsDraft.npcIdentityGuardPrompt ?? DEFAULT_XIAOHONGSHU_SETTINGS.npcIdentityGuardPrompt, onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcIdentityGuardPrompt: v })) },
-                  { key: "npcFeedPrompt", label: "帖子生成", value: settingsDraft.npcFeedPrompt, onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcFeedPrompt: v })) },
-                  { key: "npcUserPostReactionPrompt", label: "評論使用者帖子", value: settingsDraft.npcUserPostReactionPrompt, onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcUserPostReactionPrompt: v })) },
+                  { key: "npcFeedPrompt", label: "筆記生成", value: settingsDraft.npcFeedPrompt, onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcFeedPrompt: v })) },
+                  { key: "npcUserPostReactionPrompt", label: "評論使用者筆記", value: settingsDraft.npcUserPostReactionPrompt, onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcUserPostReactionPrompt: v })) },
                   { key: "npcCommentReplyPrompt", label: "回覆使用者評論", value: settingsDraft.npcCommentReplyPrompt, onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcCommentReplyPrompt: v })) },
                   { key: "npcMoreCommentsPrompt", label: "載入更多評論", value: settingsDraft.npcMoreCommentsPrompt ?? "", onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcMoreCommentsPrompt: v })) },
                   { key: "npcDmReplyPrompt", label: "回覆私信", value: settingsDraft.npcDmReplyPrompt ?? "", onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcDmReplyPrompt: v })) },
@@ -3526,7 +3526,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
             </header>
             <p>
               {pendingFeedAction === "refresh"
-                ? "將生成一批新的首頁與影片內容，已有內容會保留，舊內容不會回傳給本次生成鏈路。"
+                ? "會新增一批首頁和影片內容，原本的都會留著。"
                 : "將清空首頁推薦、附近和影片頁目前可見內容；訊息、私信、使用者主頁和互動記錄會保留。"}
             </p>
             <div className="xhs-confirm-actions">

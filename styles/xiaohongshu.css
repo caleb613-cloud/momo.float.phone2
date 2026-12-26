@@ -3132,6 +3132,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 .xhs-app .cp-xhs-thread-messages { background: var(--xhs-wash); }
 .xhs-app .cp-xhs-chat-time { color: var(--c-text); }
 .xhs-app .is-incoming .cp-xhs-chat-content p { color: var(--c-text-title); background: var(--c-panel); }
+.xhs-app .is-outgoing .cp-xhs-chat-content p { color: var(--c-text-title); background: var(--xhs-bubble-mine); }
 .xhs-app .cp-xhs-profile-actions { flex-wrap: wrap; }
 @media (max-width: 360px) {
   .xhs-app .cp-xhs-profile-stats { width: 100%; justify-content: space-around; }
@@ -3204,6 +3205,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   --ui-hairline: rgb(78 57 47 / 12%);
   --xhs-muted: #776a65;
   --xhs-heart: #df7468;
+  --xhs-bubble-mine: #f6dcd7;
   --xhs-tab-accent: #ed8375;
   --xhs-wash: var(--c-page-body-bg);
   --ui-sky: var(--xhs-heart);
@@ -3223,6 +3225,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   --c-input: #493f3e;
   --ui-hairline: rgb(255 238 224 / 14%);
   --xhs-heart: #ef9388;
+  --xhs-bubble-mine: #6d4a46;
   --xhs-tab-accent: #ef9388;
   color-scheme: dark;
 }
@@ -3332,7 +3335,6 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 }
 .xhs-app .xhs-settings-toggle-row .ui-toggle[data-checked] { background: var(--xhs-heart); }
 .xhs-app .xhs-settings-edit-participants button.is-selected > em { color: var(--xhs-heart); }
-.xhs-app .xhs-settings-edit-participants button.is-selected { box-shadow: 0 0 0 1px var(--xhs-heart); }
 .xhs-app .xhs-upload-change-btn { color: var(--xhs-muted); }
 .xhs-app :is(input,textarea) { caret-color: var(--xhs-heart); }
 .xhs-app .cp-xhs-action-btn.is-liked { color: var(--xhs-heart); }
