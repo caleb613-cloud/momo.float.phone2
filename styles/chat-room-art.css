@@ -215,14 +215,15 @@ html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-
   --room-done: rgb(80 170 130 / 20%);
   --room-done-ink: #164a38;
   --room-flat: rgb(252 253 255 / 86%);
-  --room-sent: rgb(166 188 224 / 80%);
+  /* 自己的泡泡和自己發的卡片同一個藍；對方的白裡帶一點天空藍 */
+  --room-sent: rgb(200 215 243 / 82%);
   --room-ink: #202a41;
   --room-sub: #303c59;
   --room-card-sub: #303c59;
   --room-accent: #2a4a80; --room-accent-ink: #fff;
   --room-line: rgb(255 255 255 / 62%);
-  --room-received: rgb(252 253 255 / 86%);
-  --room-card: rgb(252 253 255 / 86%);
+  --room-received: rgb(236 244 255 / 86%);
+  --room-card: rgb(236 244 255 / 86%);
   --c-panel: #e6edf8;
   --c-card: rgb(255 255 255 / 34%);
   --c-input: rgb(255 255 255 / 34%);
@@ -251,6 +252,12 @@ html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-
   & button.chat-monologue-heart { background: none; }
   & .chat-monologue-heart { color: var(--room-note); }
   & .chat-monologue-heart[data-active] { color: var(--room-heart); }
+}
+/* 自己發的卡片（轉帳、紅包、代付、檔案……）跟自己的泡泡同一個藍，狀態列也跟著。
+   放了背景圖、或使用者設了卡片、泡泡、字的顏色時，照原本的 */
+html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-room-art=""]:not([data-room-back], [data-own~="card"], [data-own~="veil-light"], [data-own~="veil-dark"], [data-own~="self"], [data-own~="var-bubble-self"]) > .page-body .chat-bubble-role-user.chat-bubble-media {
+  --room-card: var(--room-sent);
+  --chat-received: var(--room-sent);
 }
 
 /* 深色：GPT 的夜空 sky-dark.webp，只在垂直方向重新取樣，讓地平線和飛機跟淺色那張同一個位置，

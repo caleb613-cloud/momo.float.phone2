@@ -57,7 +57,7 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
     }
 
     return (
-        <PageShell title="表情包管理" onBack={onBack} className="absolute inset-0 z-[100]">
+        <PageShell title="表情包管理" onBack={onBack} className="chat-sticker-page absolute inset-0 z-[100]">
             <div className="px-5 pt-4 pb-8 h-full overflow-y-auto">
                 <div className="grid grid-cols-2 gap-4">
                     {packs.map(pack => {
@@ -68,10 +68,10 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                         <div key={pack.id} className="relative group">
                             <button
                                 onClick={() => setEditingPack(pack)}
-                                className="w-full h-full min-h-[160px] bg-[var(--c-card)] rounded-[22px] p-4 pb-5 flex flex-col items-start justify-between gap-4 cursor-pointer text-left transition-transform duration-200 active:scale-[0.96] border border-solid border-[var(--c-card-border)]"
+                                className="sticker-pack-card w-full h-full min-h-[160px] bg-[var(--c-card)] rounded-[22px] p-4 pb-5 flex flex-col items-start justify-between gap-4 cursor-pointer text-left transition-transform duration-200 active:scale-[0.96] border border-solid border-[var(--c-card-border)]"
                                 style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.025)" }}
                             >
-                                <div className="w-[46px] h-[46px] rounded-full bg-[var(--c-card)] shadow-sm flex items-center justify-center shrink-0 text-[var(--c-icon)]">
+                                <div className="sticker-disc w-[46px] h-[46px] rounded-full bg-[var(--c-card)] shadow-sm flex items-center justify-center shrink-0 text-[var(--c-icon)]">
                                     <Sticker size={24} />
                                 </div>
                                 
@@ -100,7 +100,7 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                                 type="button"
                                 aria-label={`刪除表情包組 ${pack.name}`}
                                 onClick={() => setDeletingPackId(pack.id)}
-                                className="absolute top-2 right-2 w-7 h-7 bg-white/60 dark:bg-black/40 backdrop-blur-md rounded-full flex items-center justify-center text-[var(--c-danger)] opacity-100 transition-opacity z-10 shadow-sm"
+                                className="sticker-bin absolute top-2 right-2 w-7 h-7 bg-white/60 dark:bg-black/40 backdrop-blur-md rounded-full flex items-center justify-center text-[var(--c-danger)] opacity-100 transition-opacity z-10 shadow-sm"
                             ><Trash2 size={14} /></button>
                         </div>
                         );
@@ -109,9 +109,9 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                     {/* Add tile */}
                     <button
                         onClick={() => setShowCreateDialog(true)}
-                        className="w-full min-h-[160px] bg-transparent rounded-[22px] flex flex-col items-center justify-center gap-3 cursor-pointer transition-transform duration-200 active:scale-[0.96] border-[1.5px] border-dashed border-[var(--c-card-border)] opacity-60 hover:opacity-100"
+                        className="sticker-pack-new w-full min-h-[160px] bg-transparent rounded-[22px] flex flex-col items-center justify-center gap-3 cursor-pointer transition-transform duration-200 active:scale-[0.96] border-[1.5px] border-dashed border-[var(--c-card-border)] opacity-60 hover:opacity-100"
                     >
-                        <div className="w-[46px] h-[46px] rounded-full bg-[var(--c-card)] shadow-sm flex items-center justify-center text-[var(--c-icon)]">
+                        <div className="sticker-disc w-[46px] h-[46px] rounded-full bg-[var(--c-card)] shadow-sm flex items-center justify-center text-[var(--c-icon)]">
                             <Plus size={24} />
                         </div>
                         <span className="ts-14 font-medium text-[var(--c-text)]">新建圖集</span>
@@ -282,7 +282,7 @@ const StickerCard = memo(function StickerCard({
 
     return (
         <div className="flex flex-col items-center gap-2 relative group cursor-pointer">
-            <div className="w-full aspect-square rounded-[20px] overflow-hidden bg-black/5 dark:bg-white/5 flex items-center justify-center relative p-1 transition-transform group-active:scale-95">
+            <div className="sticker-tile w-full aspect-square rounded-[20px] overflow-hidden bg-black/5 dark:bg-white/5 flex items-center justify-center relative p-1 transition-transform group-active:scale-95">
                 {imageUrl ? (
                     <img src={imageUrl} alt={sticker.name} className="w-full h-full object-contain drop-shadow-sm" />
                 ) : (
@@ -292,7 +292,7 @@ const StickerCard = memo(function StickerCard({
                     type="button"
                     aria-label={`刪除表情 ${sticker.name}`}
                     onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(true); }}
-                    className="absolute top-1.5 right-1.5 w-6 h-6 bg-white/60 dark:bg-black/40 backdrop-blur-md rounded-full flex items-center justify-center text-[var(--c-danger)] opacity-100 transition-opacity z-10 shadow-sm"
+                    className="sticker-bin absolute top-1.5 right-1.5 w-6 h-6 bg-white/60 dark:bg-black/40 backdrop-blur-md rounded-full flex items-center justify-center text-[var(--c-danger)] opacity-100 transition-opacity z-10 shadow-sm"
                 ><Trash2 size={12} /></button>
             </div>
             <div className="w-full px-1">
@@ -466,7 +466,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                     {isEditingPackName ? <Check size={20} /> : <Pencil size={18} />}
                 </button>
             }
-            className="absolute inset-0 z-[100]"
+            className="chat-sticker-page absolute inset-0 z-[100]"
         >
             <div className="flex flex-col h-full bg-[var(--c-page-body-bg)]">
                 {/* 備註：預設摺疊成一行，點開才出編輯區（改名挪去了標題欄的鉛筆按鈕） */}
@@ -534,7 +534,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                 </div>
 
                 {/* Sticker grid canvas */}
-                <div className="flex-1 mt-4 bg-[var(--c-card)] rounded-t-[32px] p-6 shadow-[0_-8px_32px_rgba(0,0,0,0.02)] border-t border-[var(--c-card-border)]/30 min-h-0 overflow-y-auto">
+                <div className="sticker-library flex-1 mt-4 bg-[var(--c-card)] rounded-t-[32px] p-6 shadow-[0_-8px_32px_rgba(0,0,0,0.02)] border-t border-[var(--c-card-border)]/30 min-h-0 overflow-y-auto">
                     <div className="flex items-center justify-between mb-5 px-1">
                         <div className="text-[calc(18px*var(--app-text-scale,1))] font-bold text-[var(--c-text-title)]">表情庫 <span className="text-[var(--c-text)] opacity-50 font-medium ml-1 text-base">{currentPack.stickers.length}</span></div>
                         <button
