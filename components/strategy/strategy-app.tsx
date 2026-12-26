@@ -12,9 +12,10 @@ import { pickDefaultCharacterId } from "@/lib/recent-character";
 import {
     STRATEGY_MODES, STRATEGY_UPDATED_EVENT, STRATEGY_WORLDS,
     answerStrategyQuiz, answerStrategyScene, answeredRounds, deleteStrategyGame, draftStrategyQuiz,
-    MAX_STRATEGY_GAMES, finishStrategyGame, gamesToDropForNew, loadStrategyGames, quizHits, rerollStrategyScene, startStrategyGame,
+    MAX_STRATEGY_GAMES, finishStrategyGame, gamesToDropForNew, loadStrategyGames, quizHits, rerollStrategyScene, retryStrategyOptions, sceneCutMidway, sceneUnfinished, startStrategyGame,
     type QuizOption, type StrategyGame, type StrategyMode, type StrategyRound,
 } from "@/lib/strategy-book";
+import { LLM_CUT_MESSAGES } from "@/lib/llm-cut";
 import { splitProse } from "@/lib/prose-segments";
 import { ErrorText } from "@/components/ui/error-text";
 import { getGenerationNote, isGenerationRunning, runGenerationOnce } from "@/lib/generation-runs";
@@ -525,6 +526,8 @@ function GameView({ game, char, onBack, onNew, onList }: {
     const total = answeredRounds(game);
     const quiz = game.mode === "quiz";
     const awaitingChoice = !quiz && !ended && !!cur && cur.choice === undefined;
+    // 選項沒寫齊：說一聲、正文留著，由她自己按重試（不自動再送）
+    const unfinished = awaitingChoice && sceneUnfinished(cur);
     const quizOpen = quiz && !ended && total < game.totalRounds;
     const progress = Math.min(total + (ended ? 0 : 1), game.totalRounds);
     const unit = quiz ? "題" : "回";
@@ -556,7 +559,7 @@ function GameView({ game, char, onBack, onNew, onList }: {
     const settled = quiz ? cur : cur?.delta !== undefined ? cur : game.rounds[game.rounds.length - 2];
     const lastDelta = quiz ? settled?.quizOptions?.[settled.picked ?? -1]?.delta : settled?.delta;
 
-    const busyText = busy === "draft" ? "他在出題…" : busy === "finish" ? "他在寫結局…" : busy === "quiz" ? "他在想…" : "他在想怎麼出招…";
+    const busyText = busy === "draft" ? "他在出題…" : busy === "finish" ? "他在寫結局…" : busy === "quiz" ? "他在想…" : busy === "options" ? "他在補完這段…" : "他在想怎麼出招…";
 
     return (
         <StrategyPage
@@ -610,11 +613,18 @@ function GameView({ game, char, onBack, onNew, onList }: {
                     )}
                 </div>
 
+                {unfinished && !writing && !busy && (
+                    <p className="strategy-note" role="status" style={{ marginBottom: 8 }}>
+                        {cur?.cut ? `${LLM_CUT_MESSAGES[cur.cut]}，` : ""}{sceneCutMidway(cur) ? "這段還沒寫完。" : "選項還沒寫完。"}
+                    </p>
+                )}
+
                 {awaitingChoice && !writing && (
                     <div className="strategy-options">
                         {(cur?.options ?? []).map((o, k) => (
                             <OptionRow key={`${beat}|${k}`} index={k + 1} disabled={!!busy} onClick={() => void run("answer", () => answerStrategyScene(game, o))}>{o}</OptionRow>
                         ))}
+                        {unfinished && <OptionRow index={(cur?.options?.length ?? 0) + 1} disabled={!!busy} onClick={() => void run("options", () => retryStrategyOptions(game))}>重試</OptionRow>}
                     </div>
                 )}
 
