@@ -13,6 +13,7 @@ import {
     saveChatSessions,
 } from "./chat-storage";
 import { generateChatCompletion, flattenCompletionResult } from "./chat-engine";
+import { extractHiddenBlocks } from "./hidden-blocks";
 import { resolveUserIdentity } from "./settings-storage";
 
 export const PENDING_REPLY_PREFIX = "pending_friend_reply_";
@@ -200,8 +201,7 @@ function parseAddFriendResponse(text: string): { action: "add" | "abandon"; mess
 
     // Fallback: if the response doesn't match either format, treat entire response as friend request
     // (AI didn't follow format strictly)
-    const cleaned = text
-        .replace(/\[內心\][\s\S]*?\[\/內心\]/g, "")
+    const cleaned = extractHiddenBlocks(text).cleaned
         .replace(/\[好感度[^\]]*\]/g, "")
         .replace(/\[[^\]]*值[^\]]*\]/g, "")
         .trim();

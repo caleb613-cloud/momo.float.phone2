@@ -92,6 +92,7 @@ import { findEnabledToolForSchema, getEnabledTools } from "./tool-storage";
 import { formatToolsForPrompt, formatGroupToolsForPrompt, formatToolSchema } from "./tool-prompt";
 import { parseToolCalls, parseToolFetches, executeToolCalls, formatToolResults, type ToolCall } from "./tool-executor";
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
+import { isHiddenBlockName } from "./hidden-blocks";
 import { buildGroupRosterMacro } from "./group-admin";
 import { parseOfflineResponse, extractThinkingTag, type ParsedOfflineResponse } from "./chat-offline-storage";
 import { buildProviderRequest, nativeToolProtocolForConfig, toLlmRequestMessages, type LlmRequestMessage, type LlmToolCall } from "./llm-provider-adapter";
@@ -172,12 +173,19 @@ export function parseGroupChatResponse(
     // 幻覺名字。未知名字的段落隨後被 nameToId 校驗整段丟棄，防止其內容以
     // 字面文本粘進上一個合法角色的氣泡（或經兜底邏輯錯掛到第一個成員頭上）。
     const pattern = /^\[([^\]\n]{1,32})\]:\s*/;
+    // 全形冒號、全形括號的 [名字]： 只認群裡真有的名字，免得把一般文字當成換人
+    const loosePattern = /^\s*[\[［【]\s*([^\]］】\n]{1,32}?)\s*[\]］】]\s*[:：]\s*/;
 
     const segments: { name: string; lines: string[] }[] = [];
     let currentName: string | null = null;
 
     for (const line of text.split("\n")) {
-        const match = line.match(pattern);
+        let match = line.match(pattern);
+        if (match && isHiddenBlockName(match[1])) match = null; // [內心]: 不是角色，整段丟掉會連台詞一起不見
+        if (!match) {
+            const loose = line.match(loosePattern);
+            if (loose && nameToId.has(loose[1])) match = loose;
+        }
         if (match) {
             const name = match[1].trim();
             const rest = line.slice(match[0].length);
