@@ -1,5 +1,5 @@
 // ── 工坊內容開發工場（P2b）──────────────────────────
-// 讓工坊 agent 把寫好的內容直接裝進本機：自定義 APP、小遊戲（遊戲大廳·本機測試）、
+// 讓工坊 agent 把寫好的內容直接裝進本機：自訂 APP、小遊戲（遊戲大廳·本機測試）、
 // 黑市劇場（工作室·本機測試）。全部只寫瀏覽器本地儲存，可在對應 UI 裡刪除，不碰遠端。
 
 import { getQaPageChars } from "./qa-prefs";
@@ -113,7 +113,7 @@ const THEATER_GUIDE_MD = `# 黑市劇場（夜間檔案）製作說明
 - durationTurns（可選，預設 8，1-30）：回合數上限，到達後劇場收檔。
 - renderRules（可選陣列）：正則渲染規則 {pattern, flags, className, template}，
   把 AI 輸出裡匹配的文本包裝成帶樣式的片段（template 裡 $1 引用捕獲組）。
-- renderCss（可選）：配合 renderRules 的自定義 CSS。
+- renderCss（可選）：配合 renderRules 的自訂 CSS。
 - memorySummaryPrompt（可選）：收檔時把劇情總結寫入角色記憶用的提示詞。
 - subtitle / synopsis / storyText / tags / rarity(common|rare|legend|encrypted) / glyph：陳列資訊。
 
@@ -124,7 +124,7 @@ const THEATER_GUIDE_MD = `# 黑市劇場（夜間檔案）製作說明
 
 // ── 發布前結構體檢 ────────────────────────────────────
 // 攔下"裝上才發現全按鈕失靈"的兩類事故：①分段接縫把文件提前收尾（</html> 後
-// 還掛著幾萬字，瀏覽器當純文本）；②內聯指令碼語法錯誤（一個多餘的大括號讓整塊
+// 還掛著幾萬字，瀏覽器當純文本）；②行內腳本語法錯誤（一個多餘的大括號讓整塊
 // 指令碼被拒絕執行）。體檢不過 → 拒絕安裝並返回具體問題，模型用「編輯」修復。
 
 const SCRIPT_BLOCK_RE = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
@@ -145,7 +145,7 @@ function validateGeneratedHtml(html: string, fileLabel: string): string | null {
     if (/<script\b/i.test(withoutBlocks) || /<\/script>/i.test(withoutBlocks)) {
         problems.push("存在未配對的 <script> 標籤（多餘的開/閉標籤，或指令碼字串裡出現了 </script>）");
     }
-    // 內聯指令碼試編譯：語法錯誤會讓整塊指令碼被瀏覽器靜默拒絕執行
+    // 行內腳本試編譯：語法錯誤會讓整塊指令碼被瀏覽器靜默拒絕執行
     let match: RegExpExecArray | null;
     let blockIndex = 0;
     SCRIPT_BLOCK_RE.lastIndex = 0;
@@ -173,7 +173,7 @@ const contentGuideTool: QaContentTool = {
     name: "創作指南",
     nativeName: "read_creation_guide",
     description:
-        "讀取三類本機內容的官方製作說明（自定義APP / 小遊戲 / 黑市劇場）。動手寫內容前必讀：包含執行時協議、可用 API、欄位含義與限制。",
+        "讀取三類本機內容的官方製作說明（自訂APP / 小遊戲 / 黑市劇場）。動手寫內容前必讀：包含執行時協議、可用 API、欄位含義與限制。",
     schemaLines: [
         "  參數：",
         "    · type (必填) — app / game / theater",
@@ -205,7 +205,7 @@ const contentGuideTool: QaContentTool = {
     },
 };
 
-// ── 安裝自定義 APP ──
+// ── 安裝自訂 APP ──
 
 const SINGLE_HTML_APP_PERMISSIONS: CustomAppPermission[] = [
     "app.data.read",
@@ -245,7 +245,7 @@ const installAppTool: QaContentTool = {
         required: ["name", "html"],
     },
     description:
-        "把寫好的單檔案 HTML 自定義 APP 直接安裝到使用者的小手機桌面（等同使用者手動匯入單 HTML）。同名應用會原地更新（保留應用資料）。寫之前先讀「創作指南」type=app 瞭解宿主 API。",
+        "把寫好的單檔案 HTML 自訂 APP 直接安裝到使用者的小手機桌面（等同使用者手動匯入單 HTML）。同名應用會原地更新（保留應用資料）。寫之前先讀「創作指南」type=app 瞭解宿主 API。",
     schemaLines: [
         "  參數：",
         "    · name (必填) — 應用名（會顯示在桌面）",
@@ -262,7 +262,7 @@ const installAppTool: QaContentTool = {
         const problem = validateGeneratedHtml(html, `應用「${name}」的 HTML`);
         if (problem) return problem;
         const description = text(args.description, 200);
-        // 可選自定義許可權：透傳字串，讀取時 normalizeInstalledApp 會過濾無效項
+        // 可選自訂權限：透傳字串，讀取時 normalizeInstalledApp 會過濾無效項
         const customPerms = Array.isArray(args.permissions)
             ? ([...new Set(args.permissions.filter((v): v is string => typeof v === "string" && v.length < 60))] as CustomAppPermission[])
             : null;
@@ -409,7 +409,7 @@ const stageAppFileTool: QaContentTool = {
         if (total > STAGE_MAX_TOTAL_CHARS) return `暫存區總量超限（${total} > ${STAGE_MAX_TOTAL_CHARS} 字元）。`;
         appStaging().set(path, next);
         persistAppStaging();
-        return `✓ 已暫存 ${path}（當前 ${size.toLocaleString()} 字元${args.append === true ? "，本次為追加" : ""}）。暫存區：${stagingSummary()}。繼續追加或暫存其他檔案；全部就緒後用「釋出」type=app 組包安裝。`;
+        return `✓ 已暫存 ${path}（當前 ${size.toLocaleString()} 字元${args.append === true ? "，本次為追加" : ""}）。暫存區：${stagingSummary()}。繼續追加或暫存其他檔案；全部就緒後用「發布」type=app 組包安裝。`;
     },
 };
 
@@ -815,7 +815,7 @@ const readContentTool: QaContentTool = {
         required: ["type", "name"],
     },
     description:
-        "讀取一條本機內容的完整原始碼與欄位：自定義 APP（含 HTML）、遊戲（草稿箱優先，其次本機測試）、劇場（草稿箱優先，其次本機測試）。修改前先讀，改完用對應的儲存/安裝工具寫回。",
+        "讀取一條本機內容的完整原始碼與欄位：自訂 APP（含 HTML）、遊戲（草稿箱優先，其次本機測試）、劇場（草稿箱優先，其次本機測試）。修改前先讀，改完用對應的儲存/安裝工具寫回。",
     schemaLines: [
         "  參數：",
         "    · type (必填) — app / game / theater",
@@ -830,7 +830,7 @@ const readContentTool: QaContentTool = {
 
         if (type === "app") {
             const app = loadInstalledCustomApps().find((item) => norm(item.name) === norm(name));
-            if (!app) return `沒有找到名為「${name}」的自定義 APP。先用「清單」確認名稱。`;
+            if (!app) return `沒有找到名為「${name}」的自訂 APP。先用「清單」確認名稱。`;
             const denial = await denyIfOthersMarketApp(app, "讀取原始碼");
             if (denial) return denial;
             const assets = Object.values(app.assets).map((a) => a.path);
@@ -1106,7 +1106,7 @@ const listContentTool: QaContentTool = {
         },
     },
     description:
-        "列出當前本機的自定義 APP、遊戲/劇場草稿箱、本機測試遊戲與劇場，用於確認安裝結果或決定讀取/修改哪個。傳 keyword 可按關鍵詞檢索：只列出名稱/簡介/標籤/原始碼等欄位包含該詞的條目，並標註命中欄位。",
+        "列出當前本機的自訂 APP、遊戲/劇場草稿箱、本機測試遊戲與劇場，用於確認安裝結果或決定讀取/修改哪個。傳 keyword 可按關鍵詞檢索：只列出名稱/簡介/標籤/原始碼等欄位包含該詞的條目，並標註命中欄位。",
     schemaLines: [
         "  參數：",
         "    · keyword (可選) — 按關鍵詞過濾，只列出命中的條目；不填列出全部",
@@ -1128,7 +1128,7 @@ const listContentTool: QaContentTool = {
             }))
             .filter((r) => !r.hits || r.hits.length > 0);
         total += appHits.length;
-        lines.push(`自定義 APP（${keyword ? `命中 ${appHits.length}/${apps.length} 個` : `${apps.length} 個`}）：${appHits.length ? appHits.map((r) => `${r.item}${hitMark(r.hits)}`).join("、") : "無"}`);
+        lines.push(`自訂 APP（${keyword ? `命中 ${appHits.length}/${apps.length} 個` : `${apps.length} 個`}）：${appHits.length ? appHits.map((r) => `${r.item}${hitMark(r.hits)}`).join("、") : "無"}`);
 
         const gameDrafts = loadGameDrafts();
         const gameDraftHits = gameDrafts
@@ -1395,7 +1395,7 @@ export async function workbenchWriteLocal(args: Record<string, unknown>): Promis
         const now = new Date().toISOString();
         const record: GameHallDraft = existing ?? { id: `qa_draft_${stableSlug(name)}`, title: name, draft: base, createdAt: now, updatedAt: now };
         saveGameDraftRecord(record, { ...base, title: name, [mapped]: next });
-        return `✓ 已寫入遊戲草稿「${name}」的 ${key}（當前 ${next.length.toLocaleString()} 字元${append ? "，本次為追加" : ""}）。繼續寫其他欄位或分段追加；全部寫完後用「釋出」type=game 裝進本機測試。`;
+        return `✓ 已寫入遊戲草稿「${name}」的 ${key}（當前 ${next.length.toLocaleString()} 字元${append ? "，本次為追加" : ""}）。繼續寫其他欄位或分段追加；全部寫完後用「發布」type=game 裝進本機測試。`;
     }
 
     if (type === "theater") {
@@ -1414,7 +1414,7 @@ export async function workbenchWriteLocal(args: Record<string, unknown>): Promis
         const now = new Date().toISOString();
         const record: BmStudioDraftRecord = existing ?? { id: `qa_draft_${stableSlug(name)}`, title: name, draft: base, createdAt: now, updatedAt: now };
         saveBmDraftRecord(record, { ...base, title: name, [mapped]: next });
-        return `✓ 已寫入劇場草稿「${name}」的 ${key}（當前 ${next.length.toLocaleString()} 字元${append ? "，本次為追加" : ""}）。繼續寫其他欄位或分段追加；全部寫完後用「釋出」type=theater 上架本機測試。`;
+        return `✓ 已寫入劇場草稿「${name}」的 ${key}（當前 ${next.length.toLocaleString()} 字元${append ? "，本次為追加" : ""}）。繼續寫其他欄位或分段追加；全部寫完後用「發布」type=theater 上架本機測試。`;
     }
 
     return "type 需為 game / theater（app 走包內 path 寫入，repo 走倉庫路徑寫入）。";
@@ -1438,7 +1438,7 @@ export async function workbenchEditLocal(args: Record<string, unknown>, context?
             if ("error" in result) return `暫存檔案 ${path}：${result.error}`;
             appStaging().set(path, { text: result.next });
             persistAppStaging();
-            return `✓ 已替換暫存檔案 ${path} 的 ${result.count} 處（現 ${result.next.length.toLocaleString()} 字元）。就緒後「釋出」type=app 組包安裝。`;
+            return `✓ 已替換暫存檔案 ${path} 的 ${result.count} 處（現 ${result.next.length.toLocaleString()} 字元）。就緒後「發布」type=app 組包安裝。`;
         }
         if (!name) return "編輯 app 需要 name（已裝應用名）或 path（暫存檔案路徑）。";
         const apps = loadInstalledCustomApps();
@@ -1471,7 +1471,7 @@ export async function workbenchEditLocal(args: Record<string, unknown>, context?
         if ("error" in result) return `遊戲「${name}」的 ${key}：${result.error}`;
         saveGameDraftRecord(found.record, { ...base, [mapped]: result.next });
         const note = found.materialized ? "（該遊戲原本只在本機測試，已自動轉為草稿）" : "";
-        return `✓ 已替換遊戲草稿「${name}」${key} 的 ${result.count} 處${note}。改完用「釋出」type=game 重新安裝生效。`;
+        return `✓ 已替換遊戲草稿「${name}」${key} 的 ${result.count} 處${note}。改完用「發布」type=game 重新安裝生效。`;
     }
 
     if (type === "theater") {
@@ -1486,7 +1486,7 @@ export async function workbenchEditLocal(args: Record<string, unknown>, context?
         if ("error" in result) return `劇場「${name}」的 ${key}：${result.error}`;
         saveBmDraftRecord(found.record, { ...base, [mapped]: result.next });
         const note = found.materialized ? "（該劇場原本只在本機測試，已自動轉為草稿）" : "";
-        return `✓ 已替換劇場草稿「${name}」${key} 的 ${result.count} 處${note}。改完用「釋出」type=theater 重新上架生效。`;
+        return `✓ 已替換劇場草稿「${name}」${key} 的 ${result.count} 處${note}。改完用「發布」type=theater 重新上架生效。`;
     }
 
     return "type 需為 app / game / theater（repo 編輯由倉庫路由處理）。";
