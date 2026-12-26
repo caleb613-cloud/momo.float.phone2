@@ -27,6 +27,7 @@ import { normalizeThemeProfile, resolveActiveIconSkins, DEFAULT_THEME_PROFILE, t
 import type { DesktopIconId, IconId } from "@/lib/desktop-config";
 import { DOCK_DEFAULT, PAGE_1_DEFAULT, PAGE_2_DEFAULT, PAGE_3_DEFAULT, PAGE_4_DEFAULT, ICONS, migrateDesktopLabel } from "@/lib/desktop-config";
 import type { DesktopFolderMap, DesktopIconLayout } from "@/lib/desktop-layout-storage";
+import { useReturnScroll } from "@/lib/use-return-scroll";
 import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom-app-storage";
 import { toCustomAppIconId, type InstalledCustomApp } from "@/lib/custom-app-types";
 import { PageShell } from "@/components/ui/page-shell";
@@ -173,11 +174,11 @@ const MENU_ITEMS: Array<{
 }> = [
   { section: "palette", icon: IconPalette, label: "主題色", desc: "調色盤預設", color: APPEARANCE_SKY, glow: `color-mix(in srgb, ${APPEARANCE_SKY} 35%, transparent)`, glass: "palette" },
   { section: "wallpaper", icon: IconWallpaper, label: "桌布", desc: "桌面背景", color: BINDING_ACCENTS.api, glow: `color-mix(in srgb, ${BINDING_ACCENTS.api} 35%, transparent)`, glass: "wallpaper" },
-  { section: "icons", icon: IconGrid, label: "圖示", desc: "應用圖示", color: BINDING_ACCENTS.regex, glow: `color-mix(in srgb, ${BINDING_ACCENTS.regex} 35%, transparent)`, glass: "icons" },
+  { section: "icons", icon: IconGrid, label: "圖示", desc: "App 圖示", color: BINDING_ACCENTS.regex, glow: `color-mix(in srgb, ${BINDING_ACCENTS.regex} 35%, transparent)`, glass: "icons" },
   { section: "widgets", icon: IconWidgets, label: "桌面元件", desc: "小元件", color: APPEARANCE_SKY, glow: `color-mix(in srgb, ${APPEARANCE_SKY} 35%, transparent)`, glass: "widgets" },
   { section: "case", icon: IconCase, label: "狀態列", color: APPEARANCE_SKY, glass: "status-bar" },
   { section: "text", icon: IconText, label: "文字與介面", color: BINDING_ACCENTS.identity, glow: `color-mix(in srgb, ${BINDING_ACCENTS.identity} 35%, transparent)`, glass: "text" },
-  { section: "css", icon: IconCode, label: "CSS 變數", desc: "自定義全域樣式變數", color: BINDING_ACCENTS.embedding, glow: `color-mix(in srgb, ${BINDING_ACCENTS.embedding} 35%, transparent)`, glass: "css" },
+  { section: "css", icon: IconCode, label: "CSS 變數", desc: "自訂全域樣式變數", color: BINDING_ACCENTS.embedding, glow: `color-mix(in srgb, ${BINDING_ACCENTS.embedding} 35%, transparent)`, glass: "css" },
   { section: "presets", icon: IconPresets, label: "主題預設", desc: "儲存、切換與管理", color: APPEARANCE_SKY, glow: `color-mix(in srgb, ${APPEARANCE_SKY} 35%, transparent)`, glass: "theme-transfer" },
   { section: "transfer", icon: IconTransfer, label: "主題匯入 / 匯出", desc: "備份與遷移", color: BINDING_ACCENTS.api, glow: `color-mix(in srgb, ${BINDING_ACCENTS.api} 35%, transparent)`, glass: "theme-transfer" },
   { section: "reset", icon: IconReset, label: "恢復預設", desc: "重置外觀", color: BINDING_ACCENTS.regex, glow: `color-mix(in srgb, ${BINDING_ACCENTS.regex} 30%, transparent)`, glass: "theme-reset" },
@@ -330,7 +331,7 @@ export function PhoneThemeApp({
       onNotice(`已切換到主題預設「${preset.name}」`);
     } catch (error) {
       console.error(error);
-      onNotice(error instanceof Error ? error.message : "主題預設應用失敗");
+      onNotice(error instanceof Error ? error.message : "主題預設套用失敗");
     } finally {
       setPresetBusyId(null);
     }
@@ -395,7 +396,7 @@ export function PhoneThemeApp({
       await onApply(result.themeProfile);
       onDraftChange(result.themeProfile);
       setConfirmThemeReset(false);
-      onNotice("已恢復預設外觀，桌布庫、自定義元件和自定義 App 已保留。");
+      onNotice("已恢復預設外觀，桌布庫、自訂元件和自訂 App 已保留。");
     } catch (error) {
       console.error(error);
       onNotice(error instanceof Error ? error.message : "恢復預設失敗");
@@ -413,6 +414,7 @@ export function PhoneThemeApp({
     }
   }
 
+  const bodyScroll = useReturnScroll<HTMLDivElement>("menu", section !== "menu");
   const editing = section === "studio" || section === "surfaces" || section === "text" || section === "icons" || section === "wallpaper";
   useLayoutEffect(() => {
     onPreviewChange(editing);
@@ -440,7 +442,7 @@ export function PhoneThemeApp({
   const title = section === "menu" ? "外觀" : SECTION_TITLES[section];
 
   return (
-    <PageShell title={title} onBack={handleBack}>
+    <PageShell title={title} onBack={handleBack} bodyRef={bodyScroll}>
         {section === "menu" ? (
           <div className="page-menu appearance-main-menu">
             <button type="button" className="ac-entry" onClick={() => setSection("studio")}>
@@ -627,7 +629,7 @@ export function PhoneThemeApp({
             <p className="ts-14 text-[var(--c-icon)]">{"\u300C"}{SECTION_TITLES[section]}{"」功能開發中…"}</p>
           </div>
         )}
-      {/* 不限定 accept：.ai-theme 是自定義字尾，iOS「檔案」選擇器會把
+      {/* 不限定 accept：.ai-theme 是自訂字尾，iOS「檔案」選擇器會把
           沒有註冊 UTI 的型別置灰導致選不中。放開後由 installThemePackageFile
           校驗包內 manifest.json，非法檔案照樣會被拒。 */}
       <input
@@ -648,7 +650,7 @@ export function PhoneThemeApp({
         >
           <div className="flex flex-col gap-4">
             <p className="ts-13 leading-relaxed text-[var(--c-text)]">
-              主題包會包含主題色、桌布、圖示、桌面元件、自定義元件，以及桌面圖示和元件位置。
+              主題包會包含主題色、桌布、圖示、桌面元件、自訂元件，以及桌面圖示和元件位置。
             </p>
             <div className="grid grid-cols-2 gap-8 py-1">
               <button
@@ -729,9 +731,9 @@ export function PhoneThemeApp({
                     <Bookmark size={18} strokeWidth={1.75} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate ts-14 font-semibold text-[var(--c-text-title)]">{preset.name}</div>
+                    <div className="line-clamp-2 break-words ts-14 font-semibold text-[var(--c-text-title)]">{preset.name}</div>
                     <div className="mt-0.5 ts-10 text-[var(--c-icon)]">
-                      {new Date(preset.updatedAt).toLocaleString(undefined, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                      {new Date(preset.updatedAt).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                     </div>
                   </div>
                   <button
@@ -780,7 +782,7 @@ export function PhoneThemeApp({
       {confirmThemeReset && (
         <ConfirmDialog
           title="恢復預設外觀？"
-          message="將恢復預設主題色、目前桌布、圖示、桌面元件和桌面位置；已匯入的桌布庫和自定義元件會保留，但不會繼續應用在桌面上。已安裝的自定義 App 圖示會自動排回桌面空位。"
+          message="將恢復預設主題色、目前桌布、圖示、桌面元件和桌面位置；已匯入的桌布庫和自訂元件會保留，但不會繼續應用在桌面上。已安裝的自訂 App 圖示會自動排回桌面空位。"
           icon={AlertCircle}
           variant="danger"
           confirmLabel={themeTransferBusy ? "恢復中" : "恢復預設"}
@@ -818,7 +820,7 @@ export function PhoneThemeApp({
                     setSystemBarShown(shown);
                     writePwaDisplayPreference(shown ? "standalone" : "fullscreen");
                     if (shown && document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
-                    onNotice(shown ? "已開啟系統狀態列，重新新增到桌面後完全生效" : "已恢復沉浸全屏，重新新增到桌面後完全生效");
+                    onNotice(shown ? "已開啟系統狀態列，重新新增到桌面後完全生效" : "已恢復沉浸式全螢幕，重新新增到桌面後完全生效");
                   }}
                   className="w-full h-full rounded-[11px] m-0 outline-none"
                   style={{ appearance: "none", backgroundColor: systemBarShown ? "var(--c-success)" : TOGGLE_OFF, transition: "0.2s" }}
@@ -827,7 +829,7 @@ export function PhoneThemeApp({
               </label>
             </div>
             <p style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--c-icon)", lineHeight: 1.4 }}>
-              {"顯示手機系統自己的狀態列（時間/電量/通知），退出沉浸全屏，安卓不再反覆彈全屏提示。開啟後本頁的虛擬狀態列不再顯示；已裝到桌面的需刪除後重新「新增到主螢幕」才完全生效。"}
+              {"顯示手機系統自己的狀態列（時間/電量/通知），退出沉浸式全螢幕，Android 不再反覆彈全螢幕提示。開啟後本頁的虛擬狀態列不再顯示；已裝到桌面的需刪除後重新「新增到主螢幕」才完全生效。"}
             </p>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text)" }}>{"頂部偏移"}</span>
@@ -889,7 +891,7 @@ export function PhoneThemeApp({
               data-ui="slider"
             />
             <p style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--c-icon)", lineHeight: 1.4 }}>
-              {"安卓部分瀏覽器不能全屏（底部被真實狀態列頂出螢幕）時調大：把整塊畫面上移、裁掉頂部狀態列佔位，讓底部欄回到螢幕內。調到剛好鋪滿即可（約等於真實狀態列高度）。iOS 能正常全屏，保持 0。"}
+              {"Android 部分瀏覽器不能全螢幕（底部被真實狀態列頂出螢幕）時調大：把整塊畫面上移、裁掉頂部狀態列佔位，讓底部欄回到螢幕內。調到剛好鋪滿即可（約等於真實狀態列高度）。iOS 能正常全螢幕，保持 0。"}
             </p>
           </div>
         </ContentDialog>,
@@ -992,7 +994,7 @@ function PalettePresetPage({
 
   function handleApplyAll() {
     onApply(draft);
-    onNotice("主題色已應用");
+    onNotice("主題色已套用");
   }
 
   function handleReset() {
@@ -1089,7 +1091,7 @@ function PalettePresetPage({
           onClick={handleApplyAll}
         >
           <PaintBucket size={15} strokeWidth={1.8} />
-          <span>應用</span>
+          <span>套用</span>
         </button>
       </div>
       {confirmReset && (
@@ -1323,13 +1325,13 @@ function GlobalCSSPage({
     onDraftChange(next);
     onApply(next);
     console.log("[GlobalCSS] Applied CSS length:", localCSS.length, "| preview:", localCSS.slice(0, 80));
-    onNotice("自定義 CSS 已應用");
+    onNotice("自訂 CSS 已套用");
   }
 
   return (
     <div className="theme-section-page">
       <p className="ts-13 text-[var(--c-text)] mb-3 leading-relaxed">
-        {"編寫自定義 CSS，覆蓋 :root 變數或為任意元素新增樣式。修改後點選「應用」生效。"}
+        {"編寫自訂 CSS，覆蓋 :root 變數或為任意元素新增樣式。修改後點選「套用」生效。"}
       </p>
       <textarea
         className="ui-textarea font-mono ts-13 leading-relaxed flex-1"
@@ -1342,7 +1344,7 @@ function GlobalCSSPage({
       <div className="flex gap-2 mt-3 items-center">
         <CSSSchemeBar target="global" currentCSS={localCSS} onLoad={setLocalCSS} />
         <button type="button" className="ui-btn ui-btn-outline flex-1" onClick={() => setLocalCSS("")}>清除</button>
-        <button type="button" className="ui-btn ui-btn-soft-action flex-1" onClick={handleApply}>應用</button>
+        <button type="button" className="ui-btn ui-btn-soft-action flex-1" onClick={handleApply}>套用</button>
       </div>
     </div>
   );
@@ -1500,7 +1502,7 @@ function IconSkinPage({
     onDraftChange(next);
     await onApply(next);
     if (value) setThumbs(current => ({ ...current, [value]: value }));
-    onNotice(value ? "已應用圖床圖示" : "已還原預設圖示");
+    onNotice(value ? "已套用圖床圖示" : "已還原預設圖示");
   }, [draft, iconUrlDrafts, onDraftChange, onApply, onNotice]);
 
   const triggerDockUpload = useCallback(() => {
@@ -1926,7 +1928,7 @@ function WidgetManagerPage({
     const diyEntries = diyTemplates.map(t => ({
       type: t.id as WidgetType,
       name: t.name || "DIY元件",
-      desc: t.mode === "image" ? "圖片貼紙" : "自定義程式碼",
+      desc: t.mode === "image" ? "圖片貼紙" : "自訂程式碼",
       size: t.size,
       track: "freestyle" as const
     }));
@@ -2000,10 +2002,10 @@ function WidgetManagerPage({
                 {isDIY && (
                   <button
                     className="absolute top-0 right-0 translate-x-1/4 -translate-y-1/4 z-20 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center shadow-md border-2 border-white transition-transform active:scale-95"
-                    title="刪除自制元件"
+                    title="刪除自製元件"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (window.confirm("確定要刪除這個自制元件嗎？桌面上已新增的相關元件可能也會丟失介面。")) {
+                      if (window.confirm("確定要刪除這個自製元件嗎？桌面上已新增的相關元件可能會顯示不出來。")) {
                          const updated = diyTemplates.filter(t => t.id !== entry.type);
                          saveDIYTemplates(updated);
                          setDiyTemplates(updated);
