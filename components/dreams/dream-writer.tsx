@@ -202,12 +202,14 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
             // 進場動畫或字型載入後高度會變：下一格再對一次
             requestAnimationFrame(place);
         }
-        const onHide = () => { if (document.visibilityState === "hidden") rememberPosition(); };
+        // 捲動停下就記過了；離開網頁那一刻畫面會變形、量不準，只有剛捲完還沒記的才補記
+        const flush = () => { if (readTimerRef.current !== null) rememberPosition(); };
+        const onHide = () => { if (document.visibilityState === "hidden") flush(); };
         document.addEventListener("visibilitychange", onHide);
-        window.addEventListener("pagehide", rememberPosition);
+        window.addEventListener("pagehide", flush);
         return () => {
             document.removeEventListener("visibilitychange", onHide);
-            window.removeEventListener("pagehide", rememberPosition);
+            window.removeEventListener("pagehide", flush);
             rememberPosition();
         };
         // 只在打開這場夢時定位一次
