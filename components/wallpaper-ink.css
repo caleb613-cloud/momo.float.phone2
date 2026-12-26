@@ -32,6 +32,8 @@
   --folder-paint: rgb(214 223 233 / 62%);
   --widget-paint: rgb(214 223 233 / 62%);
 }
+/* 白色細框在亮照片上看不見，小組件的框換成淡墨藍，上緣留一道亮光 */
+:where(.widget-wrap[data-wallpaper-mist]) { --widget-rim: inset 0 0 0 1px rgb(30 38 56 / 16%), inset 0 1.5px 0 rgb(255 255 255 / 55%); }
 /* 陰影要能散到格子外面，不然會被切出一條直邊；名稱疊在圖示的陰影上面，左右照樣截短 */
 .phone-shell [data-wallpaper-ink][data-wallpaper-halo] .icon-label { position: relative; z-index: 3; overflow: clip visible; }
 .phone-shell [data-wallpaper-glyph-halo] .icon-glyph-box:not(.icon-glyph-box-skin) { overflow: visible; }
