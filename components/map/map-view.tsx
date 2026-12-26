@@ -18,6 +18,7 @@ import { expandEvent, companionDeclare, resolveRound, rollD100, ROLL_LABELS, for
 import { STAT_LABELS, ALL_STATS } from "@/lib/map-types";
 import MapRenderer, { goalOf, MapStrip } from "./map-renderer";
 import MapTextStream from "./map-text-stream";
+import { usePageDraft } from "@/lib/use-page-draft";
 import { NO_API_MESSAGE } from "@/lib/provider-error-text";
 import { beginGenerationRun, isGenerationRunning } from "@/lib/generation-runs";
 import type { ApiConfig } from "@/lib/settings-types";
@@ -70,8 +71,9 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
   const [toolTab, setToolTab] = useState<"map" | "contacts" | "bag">("map");
   const [inEvent, setInEvent] = useState(save.pendingEvent?.inEvent || false);
   const [currentChoices, setCurrentChoices] = useState<EventChoice[] | null>(save.pendingEvent?.choices || null);
-  const [freeText, setFreeText] = useState("");
-  const [freeAction, setFreeAction] = useState("");
+  // 儲存離開再回來，說、做兩格打到一半的字還在
+  const [freeText, setFreeText] = usePageDraft<string>(`map:${world.id}:say`, "");
+  const [freeAction, setFreeAction] = usePageDraft<string>(`map:${world.id}:do`, "");
   const [diceOverlay, setDiceOverlay] = useState<{ name: string; stat: string; statValue: number; context: string; label: string; isPlayer: boolean } | null>(null);
   const [diceRolling, setDiceRolling] = useState(false);
   const [diceNumber, setDiceNumber] = useState(0);
