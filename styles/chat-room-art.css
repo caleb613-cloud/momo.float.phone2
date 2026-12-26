@@ -253,9 +253,9 @@ html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-
   & .chat-monologue-heart { color: var(--room-note); }
   & .chat-monologue-heart[data-active] { color: var(--room-heart); }
 }
-/* 自己發的卡片（轉帳、紅包、代付、檔案……）跟自己的泡泡同一個藍，狀態列也跟著。
+/* 自己發的卡片（轉帳、紅包、代付、檔案……）跟自己的泡泡同一個藍（深淺都是），狀態列也跟著。
    放了背景圖、或使用者設了卡片、泡泡、字的顏色時，照原本的 */
-html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-room-art=""]:not([data-room-back], [data-own~="card"], [data-own~="veil-light"], [data-own~="veil-dark"], [data-own~="self"], [data-own~="var-bubble-self"]) > .page-body .chat-bubble-role-user.chat-bubble-media {
+html:root:root:root:root .chat-room-wrapper[data-room-art=""]:not([data-room-back], [data-own~="card"], [data-own~="veil-light"], [data-own~="veil-dark"], [data-own~="self"], [data-own~="var-bubble-self"]) > .page-body .chat-bubble-role-user.chat-bubble-media {
   --room-card: var(--room-sent);
   --chat-received: var(--room-sent);
 }
