@@ -246,7 +246,35 @@ export function adaptTurnTypoFactoryText(content: string): string {
     return content.split("\n").map(line => TURN_TYPO_FIXES.get(line) ?? line).join("\n");
 }
 
+// ── 發照片：寫清楚誰入鏡、誰拍的，生圖才知道帶誰的參考圖 ──────────
+const PHOTO_WHO_RULE =
+    "- 描述開頭寫清楚誰入鏡、誰拍的：入鏡的每個人都寫全名，禁止用代稱或代名詞；寫明是自拍、別人幫忙拍，還是{{char}}拍別人或拍東西。拍的是別人或東西時，{{char}}是拍攝者，禁止寫成自己入鏡。沒有人入鏡就寫明畫面裡沒有人。";
+const GROUP_PHOTO_WHO_RULE =
+    "- 描述開頭寫清楚誰入鏡、誰拍的：入鏡的每個人都寫全名，禁止用代稱或代名詞；寫明是自拍、別人幫忙拍，還是發圖的角色拍別人或拍東西。拍的是別人或東西時，發圖的角色是拍攝者，禁止寫成自己入鏡。沒有人入鏡就寫明畫面裡沒有人。";
+const PHOTO_REFERENCE_NOTE = "（畫面裡有任何角色入鏡就使用參考圖，不限發圖的人；只有景物、食物或物件時不使用參考圖。）";
+export const PRIVATE_PHOTO_FORMAT = `【格式】[照片:使用參考圖:描述] 或 [照片:不使用參考圖:描述]${PHOTO_REFERENCE_NOTE}\n${PHOTO_WHO_RULE}`;
+export const GROUP_PHOTO_FORMAT = `【格式】[角色名]: [照片:使用參考圖:描述] 或 [角色名]: [照片:不使用參考圖:描述]${PHOTO_REFERENCE_NOTE}\n${GROUP_PHOTO_WHO_RULE}`;
+export const MOMENTS_PHOTO_RULE =
+    `- **照片裡有任何角色入鏡，必須輸出[照片:使用參考圖:照片描述]；只有景物、食物或物件時，才輸出[照片:不使用參考圖:照片描述]。**\n${PHOTO_WHO_RULE}`;
+const MOMENTS_ACTION_PHOTO_BASE = "- 照片裡有任何角色入鏡，必須使用參考圖；只有景物、食物或物件時，才不使用參考圖。";
+export const MOMENTS_ACTION_PHOTO_RULE = `${MOMENTS_ACTION_PHOTO_BASE}\n${PHOTO_WHO_RULE}`;
+export const GROUP_MOMENTS_PHOTO_RULE = `${MOMENTS_ACTION_PHOTO_BASE}\n${GROUP_PHOTO_WHO_RULE}`;
+const LEGACY_PHOTO_RULES: ReadonlyArray<readonly [string, string]> = [
+    ["【格式】[照片:使用參考圖:描述] 或 [照片:不使用參考圖:描述]（生成{{char}}照片時必須使用參考圖，場景可不使用參考圖。）", PRIVATE_PHOTO_FORMAT],
+    ["【格式】[角色名]: [照片:使用參考圖:描述] 或 [角色名]: [照片:不使用參考圖:描述]（生成角色本人照片時必須使用參考圖，場景可不使用參考圖。）", GROUP_PHOTO_FORMAT],
+    ["- **照片中只要出現{{char}}本人，必須輸出[照片:使用參考圖:照片描述]；只有畫面完全不出現{{char}}、僅為景物、食物或物件時，才輸出[照片:不使用參考圖:照片描述]。**", MOMENTS_PHOTO_RULE],
+    ["- 照片中只要出現{{char}}本人，必須使用參考圖；只有畫面完全不出現{{char}}、僅為景物、食物或物件時，才不使用參考圖。", MOMENTS_ACTION_PHOTO_RULE],
+    ["- 照片中只要出現發帖角色本人，必須使用參考圖；只有畫面完全不出現該角色、僅為景物、食物或物件時，才不使用參考圖。", GROUP_MOMENTS_PHOTO_RULE],
+];
+const LEGACY_PHOTO_LINES = new Map(LEGACY_PHOTO_RULES);
+
+/** 發照片的說明：整行仍是舊出廠原文才換；改過的行不動。 */
+export function adaptPhotoFactoryText(content: string): string {
+    if (!content || !content.includes("參考圖")) return content;
+    return content.split("\n").map(line => LEGACY_PHOTO_LINES.get(line) ?? line).join("\n");
+}
+
 /** 組裝時對任何條目呼叫：只換仍與舊版出廠原文逐字相同的部分，沒命中原樣回傳。 */
 export function adaptPresetFactoryText(content: string): string {
-    return swap(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content)))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
+    return swap(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
 }

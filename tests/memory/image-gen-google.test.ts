@@ -82,12 +82,16 @@ beforeEach(async () => {
     ] as never);
 });
 
+/** 帶參考圖時，描述後面接參考圖說明 */
+const checkGuide = (prompt: string) => assert.ok(prompt.startsWith("窗邊的貓\n\n【參考圖】\n第 1 張："), prompt);
 const checkNative = (call: Call, from: Call["from"]) => {
     assert.equal(call.from, from);
     assert.equal(call.url, NATIVE);
     assert.deepEqual(call.headers, { "x-goog-api-key": KEY, "Content-Type": "application/json" });
-    assert.deepEqual(json(call), {
-        contents: [{ role: "user", parts: [{ text: "窗邊的貓" }, { inlineData: { mimeType: "image/gif", data: GIF } }] }],
+    const body = json(call);
+    checkGuide(body.contents[0].parts[0].text);
+    assert.deepEqual(body, {
+        contents: [{ role: "user", parts: [{ text: body.contents[0].parts[0].text }, { inlineData: { mimeType: "image/gif", data: GIF } }] }],
         generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "2:3" } },
     });
 };
@@ -125,7 +129,8 @@ test("Google 不帶圖、其他服務商帶圖不帶圖都照舊", async () => {
         assert.deepEqual(json(calls[1]), { model: "gpt-image-2", prompt: "窗邊的貓", size: "1024x1536", quality: "high" });
         const form = calls[2].body as FormData;
         assert.deepEqual([...form.keys()], ["model", "prompt", "size", "quality", "image"]);
-        assert.deepEqual(["model", "prompt", "size", "quality"].map(key => form.get(key)), ["gpt-image-2", "窗邊的貓", "1024x1536", "high"]);
+        assert.deepEqual(["model", "size", "quality"].map(key => form.get(key)), ["gpt-image-2", "1024x1536", "high"]);
+        checkGuide(String(form.get("prompt")));
         const file = form.get("image") as File;
         assert.deepEqual([file.name, file.type, Buffer.from(await file.arrayBuffer()).toString("base64")], ["reference.gif", "image/gif", GIF]);
     }
