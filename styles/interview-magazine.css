@@ -387,3 +387,42 @@
     :is(.interview-read, .interview-foot) button:active > :is(span, i) { transform: scale(.96); }
   }
 }
+
+/* ── 使用者自己的顏色 ──
+   data-own 和 --own-* 由 components/ui/own-css.tsx 寫在 .interview-app 上；完全沒自訂的人沒有這個記號，下面都不生效。
+   照片一直留著，壓在照片上的返回和目錄維持原本的顏色；照片以外的紙（封面下半、內頁、往期、目錄、彈窗）用使用者的。 */
+.interview-app[data-own~="veil-light"]:not(#_) { --own-mag-paper: #f6f3ef; }
+.interview-app[data-own~="veil-dark"]:not(#_) { --own-mag-paper: #1a2022; }
+.interview-app[data-own~="var-card"]:not(#_) { --own-mag-paper: var(--own-card); }
+.interview-app[data-own~="var-text-title"]:not(#_) { --own-mag-ink: var(--own-text-title); --own-mag-soft: var(--own-text, color-mix(in srgb, var(--own-text-title) 88%, transparent)); }
+.interview-app[data-own~="page"]:not(#_) { --own-mag-paper: var(--own-paint-page); --own-mag-ink: var(--own-ink-page); --own-mag-soft: var(--own-soft-page); }
+/* 目錄、彈窗另外有自己的底 */
+.interview-app[data-own~="card"]:not(#_) :is(.interview-drawer, .interview-dialog) { --own-mag-paper: var(--own-paint-card); --own-mag-ink: var(--own-ink-card); --own-mag-soft: var(--own-soft-card); }
+.interview-app[data-own~="panel"]:not(#_) :is(.interview-drawer, .interview-dialog) { --own-mag-paper: var(--own-paint-panel); --own-mag-ink: var(--own-ink-panel); --own-mag-soft: var(--own-soft-panel); }
+
+.interview-app:is([data-own~="page"], [data-own~="var-text-title"]):not(#_) :is(.interview-inner, .interview-inner > *, .interview-cover, .interview-home > .interview-home-foot, .interview-reading > :not(.page-header), .interview-reading.is-scrolled > .page-header, .interview-home.is-scrolled > .page-header, .interview-back-issues, .interview-drawer, .interview-dialog),
+.interview-app:is([data-own~="card"], [data-own~="panel"]):not(#_) :is(.interview-drawer, .interview-dialog) {
+  --issue-page: var(--own-mag-paper);
+  --issue-ink: var(--own-mag-ink);
+  --issue-caption: var(--own-mag-soft);
+  --issue-faint: var(--own-mag-soft);
+  --issue-line: color-mix(in srgb, var(--own-mag-ink) 72%, transparent);
+  --issue-hair: var(--own-card-border, color-mix(in srgb, var(--own-mag-ink) 18%, transparent));
+  --issue-rule: color-mix(in srgb, var(--own-mag-ink) 46%, transparent);
+  --issue-tint: color-mix(in srgb, var(--own-mag-ink) 7%, transparent);
+  --issue-blue: var(--own-icon-active, var(--own-mag-soft));
+  --issue-bronze: var(--issue-blue);
+  --issue-red-text: color-mix(in srgb, #d23f31 58%, var(--own-mag-ink));
+  --c-text-title: var(--own-mag-ink);
+  --c-page-body-bg: var(--own-mag-paper);
+  color: var(--own-mag-ink);
+}
+.interview-app:is([data-own~="page"], [data-own~="var-text-title"]):not(#_) {
+  :is(.interview-home, .interview-reading) { --issue-page: var(--own-mag-paper); --c-page-body-bg: var(--own-mag-paper); }
+  .interview-inner, :is(.interview-home, .interview-reading).is-scrolled { --c-header-bg: var(--own-paint-head, var(--own-mag-paper)); }
+  /* 封面照片下半是米色桌面：提早淡掉，接使用者的紙 */
+  background: var(--own-mag-paper);
+  .interview-home .interview-studio { -webkit-mask-image: linear-gradient(#000 35%, transparent 47%); mask-image: linear-gradient(#000 35%, transparent 47%); }
+  .interview-topics button::after { border-color: var(--issue-blue); }
+}
+.interview-app[data-own~="head"]:not(#_) :is(.interview-inner, .is-scrolled) > .page-header { --c-text-title: var(--own-ink-head); color: var(--own-ink-head); }
