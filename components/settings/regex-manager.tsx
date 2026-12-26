@@ -17,6 +17,11 @@ import { buildCustomAppTagGroups, flattenTagGroups } from "@/lib/custom-app-tag-
 import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom-app-storage";
 import type { InstalledCustomApp } from "@/lib/custom-app-types";
 import { SettingsContext } from "../phone-settings-app";
+import { LineListTextarea } from "./line-list-textarea";
+import { BindingUsageLine } from "./binding-usage-line";
+import { scrollToSwipeItem, useListScroll } from "./use-list-scroll";
+import { parseTrimStrings } from "@/lib/line-list";
+import { describeRegexBindings } from "@/lib/binding-usage";
 import { BottomSheet, ConfirmDialog, TextExpandModal } from "@/components/ui/modal";
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
 import { notifyMascotPageContext } from "@/lib/mascot-events";
@@ -286,10 +291,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         }
     }, [viewMode, activeGroupId, groups, setOverrideBack, setSubpageTitle]);
 
-    useEffect(() => {
-        const scrollParent = rxContainerRef.current?.closest(".page-body");
-        if (scrollParent) scrollParent.scrollTop = 0;
-    }, [viewMode, activeGroupId]);
+    useListScroll(rxContainerRef, viewMode === "list", activeGroupId, isLoaded);
 
     // --- Group Level Operations ---
     const addGroup = useCallback(() => {
@@ -401,6 +403,8 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         const newRule = makeNewRule();
         updateGroup(activeGroup.id, { rules: [newRule, ...(activeGroup.rules || [])] });
         setEditingRuleId(newRule.id);
+        // 新規則加在最上面：捲過去，免得以為沒反應
+        window.setTimeout(() => scrollToSwipeItem(rxContainerRef.current, newRule.id), 80);
     };
 
     const insertRuleAfter = (afterId: string) => {
@@ -527,6 +531,18 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         return testRegexRule(rule, input);
     }
 
+    // 內頁「用在哪裡」：只在換組、切回來、套用規則有改時重算
+    const [bindingRevision, setBindingRevision] = useState(0);
+    useEffect(() => {
+        const onBindings = () => setBindingRevision(n => n + 1);
+        window.addEventListener("settings-bindings-updated", onBindings);
+        return () => window.removeEventListener("settings-bindings-updated", onBindings);
+    }, []);
+    const usageLabels = useMemo(
+        () => (viewMode === "detail" && isActive && activeGroupId ? describeRegexBindings(activeGroupId) : []),
+        [viewMode, isActive, activeGroupId, bindingRevision],
+    );
+
     if (!isLoaded) return null;
 
     return (
@@ -610,6 +626,8 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                     <span>刪除正則</span>
                                 </button>
                             </div>
+
+                            <BindingUsageLine labels={usageLabels} />
 
                             <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-[var(--c-text-title)]">規則資訊</h2>
                             <div className="ui-entry-card" style={{ cursor: "default" }}>
@@ -980,12 +998,11 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
 
                                                         <div className="flex flex-col gap-1">
                                                             <label className="menu-desc">要移除的文字（從匹配到的內容裡拿掉，每行一條）</label>
-                                                            <textarea
-                                                                value={(rule.trimStrings || []).join("\n")}
-                                                                onChange={(e) => {
-                                                                    const lines = e.target.value.split("\n").filter(s => s.length > 0);
-                                                                    updateRule(rule.id, { trimStrings: lines.length > 0 ? lines : undefined });
-                                                                }}
+                                                            <LineListTextarea
+                                                                key={rule.id}
+                                                                value={rule.trimStrings || []}
+                                                                parse={parseTrimStrings}
+                                                                onChange={(lines) => updateRule(rule.id, { trimStrings: lines.length > 0 ? lines : undefined })}
                                                                 placeholder="每行一條要移除的文字…"
                                                                 rows={2}
                                                                 className="ui-textarea ts-13 font-mono"

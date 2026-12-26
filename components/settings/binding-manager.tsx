@@ -999,7 +999,7 @@ export function BindingManager() {
                     {characters.length === 0 ? (
                         <span className="menu-desc">還沒有角色，請先在角色庫中建立角色。</span>
                     ) : (
-                        <div className="chat-contact-list">
+                        <div className="chat-contact-list" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
                             {characters.map(char => {
                                 const configured = hasCharacterBinding(char.id);
                                 const name = char.name || "未命名角色";
