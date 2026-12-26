@@ -70,7 +70,9 @@
 .dream-empty, .dreams-empty { text-align: center; font: 400 15px/2 var(--dream-title); margin: 36px 0; }
 .dreams-empty { margin: auto; padding: 24px; }
 .dream-loading, .dream-error { font-size: var(--small); text-align: center; padding: 12px; }
-.dreams-app:has(.dream-loading) .dream-sky, .dream-writer:has(.dream-loading)::before { animation: dream-wait 18s ease-in-out both; }
+/* 等的時候雲慢慢飄開，寫好了再慢慢飄回來。只動位置：亮度一直是那一頁平常的，也不會跳一下 */
+.dreams-app .dream-sky, .dreams-app .dream-writer::before { transition: transform .44s ease-out, translate 3s ease-in-out, scale 3s ease-in-out; }
+.dreams-app:has(.dream-loading) .dream-sky, .dreams-app .dream-writer:has(.dream-loading)::before { translate: 6% 0; scale: 1.08; transition-duration: .44s, 18s, 18s; }
 /* 看夢永遠是夜裡；寫夢跟著深淺色（淺色沿用首頁的天空和字色）。 */
 .dream-stage, [data-float-dark]:where([data-float-theme="dark"]) .dream-writer {
   --sky: var(--midnight);
@@ -156,7 +158,6 @@
 @keyframes dream-sink { 0% { opacity: 1; transform: scale(1.02); } 100% { opacity: 0; transform: scale(1.36) translateY(-12%); } }
 @keyframes dream-join { from { transform: translateX(var(--from,-61%)); } }
 @keyframes dream-drift { from { transform: translateX(-7%); } to { transform: translateX(7%); } }
-@keyframes dream-wait { 0% { transform: translateX(-6%); } 50% { opacity: .31; transform: translateX(7%) scale(1.1); } 100% { transform: translateX(-2%); } }
 @keyframes dream-light { to { opacity: 0; transform: translateY(70%); } }
 @keyframes dream-caption { from { opacity: 0; transform: translateY(26px); } }
 @keyframes dream-recall { from { opacity: 0; transform: translateX(-20px); } }
