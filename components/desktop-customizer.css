@@ -57,9 +57,9 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
   padding-top: var(--page-header-safe-top);
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--ac-panel) 82%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(1.25);
-  backdrop-filter: blur(24px) saturate(1.25);
+  background: color-mix(in srgb, var(--ac-panel) 93%, transparent);
+  -webkit-backdrop-filter: blur(28px) brightness(1.3);
+  backdrop-filter: blur(28px) brightness(1.3);
   box-shadow: 0 6px 26px rgb(15 26 60 / 18%), inset 0 0 0 .6px rgb(255 255 255 / 40%);
   border-radius: 0 0 28px 28px;
   overflow: hidden;
@@ -121,7 +121,7 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 .ac-sheet nav button[aria-pressed="true"] {
   color: var(--c-icon-active);
   border-color: currentColor;
-  font-weight: var(--float-weight, 400);
+  font-weight: 700;
 }
 .appearance-editor :is(.theme-section-page, .theme-interface) {
   overscroll-behavior: contain;
@@ -153,19 +153,25 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 }
 .ac-options button[aria-pressed="true"] {
   color: var(--c-icon-active);
-  background: color-mix(in srgb, var(--c-panel) 78%, transparent);
-  box-shadow: inset 0 0 0 .8px color-mix(in srgb, var(--c-icon-active) 34%, transparent);
-  font-weight: var(--float-weight, 400);
+  background: var(--c-panel);
+  box-shadow: 0 2px 6px rgb(13 23 58 / 10%);
+  font-weight: 700;
+}
+/* 深色的選中：亮一階、底下一點柔影，像浮起來 */
+:where([data-float-theme="dark"][data-float-dark="app"]) .ac-options button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--c-panel) 78%, #fff);
+  box-shadow: 0 3px 10px rgb(10 16 23 / 30%), inset 0 1px 0 rgb(255 255 255 / 12%);
 }
 .ac-options svg { width: 24px; height: 24px; --c-desktop-icon: currentColor; }
 .ac-card, .ac-type-test, .ac-sheet .theme-controls {
   margin-top: 8px;
   padding: 4px 12px;
   border-radius: var(--ui-radius-card);
-  background: color-mix(in srgb, var(--c-panel) 42%, transparent);
+  background: var(--c-panel);
   border: 1px solid var(--ui-hairline);
   box-shadow: none;
 }
+:where([data-float-theme="dark"][data-float-dark="app"]) :is(.ac-card, .ac-type-test, .ac-sheet .theme-controls) { background: color-mix(in srgb, var(--c-panel) 42%, transparent); }
 .ac-sheet .theme-controls { padding: 12px; }
 .ac-type-test { gap: 16px; padding: 12px 16px; }
 .ac-sheet .ac-type-test h3, .ac-sheet .ac-type-test p { margin: 0; }
@@ -181,8 +187,8 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 }
 .ac-shortcut { width: 100%; }
 .ac-add-wallpaper {
-  color: var(--c-icon-active);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-icon-active) 46%, transparent);
+  color: var(--c-on-active);
+  background: var(--c-icon-active);
   padding: 8px 24px;
   border-radius: 24px;
 }

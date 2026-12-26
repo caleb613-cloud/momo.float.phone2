@@ -5481,7 +5481,7 @@ html:not([data-float-dark]:where([data-float-theme="dark"])) .mp-lumen .mp-title
 :where(html[data-float-theme="dark"] .music-app, .music-app[data-own-accent], .music-app:not(:has(.music-playlist-detail))) .music-pl-hero-cover { box-shadow: 0 6px 18px rgb(15 26 60 / 20%); }
 /* 佇列和收藏到歌單：細線分開、淡字也讀得到 */
 :where(.music-player) :is(.music-queue-header, .music-playlist-picker-header) { border-bottom-color: var(--ui-hairline); font: 400 calc(16px * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular); }
-:where(.music-player) .music-queue-item + .music-queue-item, :where(.music-player) .music-playlist-picker-item + .music-playlist-picker-item { border-top: .6px solid var(--ui-hairline); }
+:where(.music-player) .music-queue-item + .music-queue-item, :where(.music-player) .music-playlist-picker-item + .music-playlist-picker-item { border-top: .6px solid color-mix(in srgb, var(--ui-hairline) 16%, transparent); }
 :where(.music-player) .music-queue-item[data-current] { background: var(--c-music-primary-dim); }
 :where(.music-player) :is(.music-queue-count, .music-queue-item-idx) { opacity: 1; }
 :where(.music-player) .music-queue-item-del { opacity: .75; }

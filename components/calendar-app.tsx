@@ -514,33 +514,28 @@ export function PhoneCalendarApp({
 
   const cycleStateForSelected = cycleMap?.get(selectedDate) ?? null;
   const cycleSummaryLine = cycleStateForSelected
-    ? `週期 · ${cycleStateForSelected.label || cycleStateForSelected.shortLabel}`
+    ? cycleStateForSelected.label || cycleStateForSelected.shortLabel
     : menstrualSummary.isPeriodActive && menstrualSummary.currentPeriodStartDate
-      ? `本次經期從 ${formatSimpleDate(menstrualSummary.currentPeriodStartDate)} 開始`
+      ? `${formatSimpleDate(menstrualSummary.currentPeriodStartDate)}開始`
       : menstrualSummary.latest
         ? null
-        : "點「經期來了」開始記錄與預測";
+        : "還沒有記錄";
 
   // 詳情頁經期打卡行（僅使用者檢視）
   const cyclePanel = selectedOwner?.ownerType === "user" ? (
     <div className="calendar-cycle-line">
       <i className="calendar-cycle-dot" data-type={cycleStateForSelected?.type ?? "period"} aria-hidden="true" />
       <span className="calendar-cycle-line-text">{cycleSummaryLine ?? "週期記錄"}</span>
+      {/* 只放現在用得到的：剛記錄的可以撤銷，沒在經期是「來了」，經期中是「走了」 */}
       {canCancelSelectedStart ? (
-        <button type="button" className="calendar-mini-btn" data-variant="primary" onClick={() => {
+        <button type="button" className="calendar-cycle-undo" aria-label="撤銷經期來了" onClick={() => {
           setMenstrualConfig(cancelCurrentPeriodStart(selectedDate));
           setMenstrualRecords(loadMenstrualRecords());
           onNotice?.("已取消這一天的經期來了");
-        }}>撤銷來了</button>
-      ) : (
-        <button type="button" className="calendar-mini-btn" data-variant="primary" disabled={!canStartSelected} onClick={() => {
-          setMenstrualConfig(startCurrentPeriod(selectedDate));
-          setMenstrualRecords(loadMenstrualRecords());
-          onNotice?.("已記錄經期來了");
-        }}>經期來了</button>
-      )}
+        }}>撤銷</button>
+      ) : null}
       {canCancelSelectedFinish ? (
-        <button type="button" className="calendar-mini-btn" data-variant="primary" onClick={() => {
+        <button type="button" className="calendar-cycle-undo" aria-label="撤銷經期走了" onClick={() => {
           const result = cancelFinishCurrentPeriod(selectedDate);
           if (!result.restored) {
             onNotice?.("這一天還沒有記錄經期走了");
@@ -549,9 +544,17 @@ export function PhoneCalendarApp({
           setMenstrualConfig(result.config);
           setMenstrualRecords(result.records);
           onNotice?.("已取消這一天的經期走了");
-        }}>撤銷走了</button>
-      ) : (
-        <button type="button" className="calendar-mini-btn" data-variant="ghost" disabled={!canFinishSelected} onClick={() => {
+        }}>撤銷</button>
+      ) : null}
+      {canStartSelected ? (
+        <button type="button" className="calendar-agenda-timeline calendar-cycle-btn" onClick={() => {
+          setMenstrualConfig(startCurrentPeriod(selectedDate));
+          setMenstrualRecords(loadMenstrualRecords());
+          onNotice?.("已記錄經期來了");
+        }}>經期來了</button>
+      ) : null}
+      {canFinishSelected ? (
+        <button type="button" className="calendar-agenda-timeline calendar-cycle-btn" onClick={() => {
           const result = finishCurrentPeriod(selectedDate);
           if (!result.saved) {
             onNotice?.("請先記錄經期來了");
@@ -561,7 +564,7 @@ export function PhoneCalendarApp({
           setMenstrualRecords(result.records);
           onNotice?.("已記錄經期走了");
         }}>經期走了</button>
-      )}
+      ) : null}
     </div>
   ) : null;
 

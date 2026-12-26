@@ -19,7 +19,7 @@
   --rb-scrim: rgb(20 35 66 / 14%);
   --rb-lift: 0 8px 30px -6px rgb(20 35 66 / 20%), inset 0 0 0 .6px var(--rb-line);
   --rb-pick: color-mix(in srgb, var(--rb-acc) 20%, var(--c-panel));
-  --rb-pick-edge: inset 0 0 0 1px color-mix(in srgb, var(--rb-acc) 52%, transparent);
+  --rb-pick-lift: 0 2px 7px color-mix(in srgb, var(--rb-acc) 26%, transparent);
 
   --rb-shadow: var(--ui-shadow-card);
   --rb-on-ink: var(--c-panel);
@@ -447,7 +447,7 @@
   cursor: pointer;
   font-variant-numeric: tabular-nums;
 }
-.rb-freq button.sel { background: var(--rb-pick); box-shadow: var(--rb-pick-edge); font-weight: 700; }
+.rb-freq button.sel { background: var(--rb-acc); color: var(--rb-on-ink); box-shadow: var(--rb-pick-lift); font-weight: 700; }
 
 /* ── 首頁 · 狀態磁貼 ── */
 .rb-tiles { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
@@ -635,10 +635,10 @@
   cursor: pointer;
 }
 .rb-seg button.sel {
-  background: var(--rb-pick);
-  color: var(--rb-ink);
+  background: var(--rb-acc);
+  color: var(--rb-on-ink);
   font-weight: 700;
-  box-shadow: var(--rb-pick-edge);
+  box-shadow: var(--rb-pick-lift);
 }
 .rb-check {
   flex-direction: row !important;
@@ -1100,7 +1100,7 @@
   transition: background 0.2s, color 0.2s, transform 0.18s ease;
 }
 .rb-signal-chip:active { transform: scale(0.95); }
-.rb-signal-chip.sel { background: var(--rb-pick); box-shadow: var(--rb-pick-edge); }
+.rb-signal-chip.sel { background: var(--rb-acc); color: var(--rb-on-ink); box-shadow: var(--rb-pick-lift); }
 .rb-wiz-summary {
   background: var(--rb-inset);
   border-radius: 16px;
