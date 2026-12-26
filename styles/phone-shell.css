@@ -770,13 +770,30 @@
   z-index: 300;
   width: 100%;
   max-height: 65%;
-  background: var(--c-panel);
-  border-radius: 20px 20px 0 0;
+  background: color-mix(in srgb, var(--c-panel) 93%, transparent);
+  -webkit-backdrop-filter: blur(28px) brightness(1.3);
+  backdrop-filter: blur(28px) brightness(1.3);
+  box-shadow: 0 -6px 26px rgb(15 26 60 / 18%), inset 0 .6px 0 rgb(255 255 255 / 40%);
+  border-radius: 26px 26px 0 0;
   padding: 16px;
   display: flex;
   flex-direction: column;
   animation: modalSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
+.widget-picker-title { font: 400 calc(17px * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular); }
+:where([data-float-theme="dark"][data-float-dark="app"]) .widget-picker-sheet { background: color-mix(in srgb, var(--c-panel) 80%, transparent); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+.widget-picker-tabs { display: flex; gap: 3px; margin: 8px 0 6px; padding: 4px; border-radius: var(--ui-radius-card); background: color-mix(in srgb, var(--c-text-title) 6%, transparent); }
+.widget-picker-tabs button {
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  border-radius: calc(var(--ui-radius-card) - 4px);
+  background: none;
+  color: color-mix(in srgb, var(--c-text-title) 24%, var(--c-text));
+  font-size: calc(14px * var(--app-text-scale, 1));
+}
+.widget-picker-tabs button[aria-pressed="true"] { background: var(--c-panel); color: var(--c-icon-active); font-weight: 700; box-shadow: 0 2px 6px rgb(13 23 58 / 10%); }
+:where([data-float-theme="dark"][data-float-dark="app"]) .widget-picker-tabs button[aria-pressed="true"] { background: color-mix(in srgb, var(--c-panel) 78%, #fff); box-shadow: 0 3px 10px rgb(10 16 23 / 30%), inset 0 1px 0 rgb(255 255 255 / 12%); }
 .widget-picker-header {
   display: flex;
   justify-content: space-between;
