@@ -3,12 +3,8 @@
 // 只用於推送橫幅文案；聊天記錄的正式落賬仍由客戶端走完整 parseAIResponse。
 // 保持零瀏覽器依賴：Netlify Function 與客戶端共享 import。
 
+import { extractHiddenBlocks } from "./hidden-blocks";
 import { parseStateValues } from "./state-value-parser";
-
-function stripBracketBlock(text: string, tag: string): string {
-    const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return text.replace(new RegExp(`\\[${escaped}\\]([\\s\\S]*?)\\[\\/${escaped}\\]`, "g"), "");
-}
 
 /** 常見富媒體標記 → 彈窗友好文案；與 parseAndSaveResponse 的橫幅口徑對齊。 */
 function humanizeSegment(segment: string): string {
@@ -29,10 +25,7 @@ function humanizeSegment(segment: string): string {
 
 /** 拆出推送彈窗用的每條文案（已剝狀態列/內心/狀態值，雙空行分條）。 */
 export function splitResponseForPushPreview(rawText: string): string[] {
-    let text = parseStateValues(rawText).cleanText;
-    text = stripBracketBlock(text, "狀態列");
-    text = stripBracketBlock(text, "內心");
-    text = text.replace(/\n{3,}/g, "\n\n").trim();
+    const text = extractHiddenBlocks(parseStateValues(rawText).cleanText).cleaned.replace(/\n{3,}/g, "\n\n").trim();
     return text
         .split(/\n\n+/)
         .map(segment => humanizeSegment(segment.trim()))

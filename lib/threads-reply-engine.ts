@@ -4,6 +4,7 @@
 // API 沿用角色的聊天繫結，使用者身分沒另綁就用預設身分，記憶用既有的檢索（以貼文內容為查詢），另帶世界書與最近的私聊。
 
 import { simpleLLMCall } from "./api-helpers";
+import { noticeLlmCut } from "./llm-cut";
 import { loadCharacters } from "./character-storage";
 import { buildAppRealWorldBlock, resolveAiSelfModelName } from "./real-world/prompt";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
@@ -109,6 +110,7 @@ export async function generateThreadsReply(
   if (result.error || !result.content) throw new Error(result.error || "模型回傳了空內容，請重試。");
   const text = cleanReply(result.content, name);
   if (!text) throw new Error("模型回傳了空內容，請重試。");
+  noticeLlmCut(result.finishReason, "threads");
 
   return {
     id: `thr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
