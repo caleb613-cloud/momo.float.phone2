@@ -163,6 +163,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<FormDraft>(EMPTY_DRAFT);
   const addDraftRef = useRef<FormDraft>(EMPTY_DRAFT);
+  const editDraftRef = useRef<{ id: string; draft: FormDraft } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const refreshingAll = isGenerationRunning(REFRESH_ALL_KEY);
@@ -387,7 +388,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
 
   function openEditForm(parcel: PackageParcel) {
     setEditingId(parcel.id);
-    setDraft({
+    // 上次改到一半按了左上角返回：接著改；按「取消」或存好了才清空
+    setDraft(editDraftRef.current?.id === parcel.id ? editDraftRef.current.draft : {
       nickname: parcel.nickname,
       platform: parcel.platform,
       trackingNumber: parcel.trackingNumber,
@@ -427,6 +429,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
         snapshots,
         lastError: undefined,
       });
+      editDraftRef.current = null;
       setNotice("已儲存修改。");
       setView("detail");
     } else {
@@ -559,7 +562,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
     all: () => setView("home"),
     detail: () => setView(detailFrom),
     form: () => {
-      if (!editingId) addDraftRef.current = draft;
+      if (editingId) editDraftRef.current = { id: editingId, draft };
+      else addDraftRef.current = draft;
       setView(formFrom);
     },
     keys: () => setView(keysFrom === "detail" && !selected ? "home" : keysFrom),
@@ -818,7 +822,11 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
               </label>
               {formError ? <p role="alert" className="pkg-error">{formError}</p> : null}
               <div className="pkg-actions">
-                <button type="button" className="pkg-btn" onClick={() => { addDraftRef.current = EMPTY_DRAFT; setView(formFrom); }}>取消</button>
+                <button type="button" className="pkg-btn" onClick={() => {
+                  if (editingId) editDraftRef.current = null;
+                  else addDraftRef.current = EMPTY_DRAFT;
+                  setView(formFrom);
+                }}>取消</button>
                 <button type="submit" className="pkg-btn pkg-btn-primary">儲存</button>
               </div>
             </form>
