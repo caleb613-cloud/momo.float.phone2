@@ -91,7 +91,7 @@ import { findPlayableMatch, getNeteaseLyrics, getNeteaseSongDetail } from "@/lib
 import { approveMemoryWriteRequest } from "@/lib/tool-executor";
 import type { MemoryWriteRequest, ToolResult } from "@/lib/tool-executor";
 import { formatBubbleTime, formatChatUiTime, formatDayStamp } from "@/lib/chat-time";
-import { muteBeautyPackChat, trackRoomClouds } from "@/lib/chat-room-art";
+import { muteBeautyPackChat, trackRoomWidth } from "@/lib/chat-room-art";
 import { trackRoomMotion } from "@/lib/chat-room-motion";
 import { parseActionTags } from "@/lib/action-parser";
 import { kvGet, kvSet, kvRemove } from "@/lib/kv-db";
@@ -1598,10 +1598,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (active !== false) return muteBeautyPackChat();
     }, [active]);
     usePhotoTone(wrapperRef, ownPhoto ? bgImageResolved : cssPhoto, ":scope > .chat-wallpaper", chatPortalTarget);
-    // 訊息捲過地平線時換字色（天空上深藍、雲海上白）。先行內掛、再搬到 body 時節點會重建，跟著重掛
-    useEffect(() => {
+    // 泡泡最寬到哪裡照聊天室寬度算。先行內掛、再搬到 body 時節點會重建，跟著重掛
+    useLayoutEffect(() => {
         if (!roomArt || active === false || !wrapperRef.current) return;
-        return trackRoomClouds(wrapperRef.current);
+        return trackRoomWidth(wrapperRef.current);
     }, [roomArt, active, chatPortalTarget]);
     // 新訊息進場、送出的動效
     useEffect(() => {

@@ -19,7 +19,8 @@
     --mo-pop-back: blur(16px);
     --mo-solid: #2f3856;
     --mo-chip: rgb(255 255 255 / 10%);
-    --mo-glass: linear-gradient(rgb(255 247 242 / 6%), rgb(240 246 255 / 3.4%) 220px);
+    /* 貼文那一整塊：淺色是偏白的霧面、深色是偏深的藍灰，濃到字在天空、夕陽、雲海上都清楚，還看得到後面 */
+    --mo-glass: rgb(243 247 254 / 68%);
     --mo-peach: #f2b184;
     --mo-scrim: transparent;
     --mo-ring: rgb(255 255 255 / 72%);
@@ -288,7 +289,7 @@
     --mo-pop: rgb(255 255 255 / 16%);
     --mo-pop-back: blur(12px) brightness(.3);
     --mo-behind: .4;
-    --mo-glass: rgb(98 105 116 / 24%);
+    --mo-glass: rgb(46 55 70 / 56%);
     --mo-chip: rgb(62 70 82 / 72%);
     --mo-sky-image: url("/art/chat/sky-room-dark.webp");
     --mo-ring: rgb(255 255 255 / 52%);
@@ -306,9 +307,8 @@
   :is(.moments-art, .moments-modal) :is(input, textarea)::placeholder { opacity: 1; }
 }
 
-/* ── 背景固定，貼文從上面捲過去 ──
-   字在天空上用深字、過了地平線換白字；位置由 lib/home-glass-sides.ts 標（data-hg-side、data-hg-near），這裡只給顏色，照片不換。
-   換過封面時貼文一樣照天空換；封面上的彈窗、選單後面可能很暗，維持白字。深色全部白字。 */
+/* ── 貼文從天空捲到雲海，顏色從頭到尾固定（下一段）；彈窗停著不捲，字照壓在哪裡換深淺，
+   位置由 lib/home-glass-sides.ts 標（data-hg-side、data-hg-near）。封面上的彈窗後面可能很暗，維持白字。 */
 @property --mo-paper { syntax: "<color>"; inherits: true; initial-value: #fff; }
 @property --mo-text { syntax: "<color>"; inherits: true; initial-value: #fff; }
 @property --mo-muted { syntax: "<color>"; inherits: true; initial-value: #fff; }
@@ -324,14 +324,12 @@
     text-shadow: 0 0 2px rgb(var(--mo-halo) / 62%), 0 0 5px rgb(var(--mo-halo) / 62%), 0 0 10px rgb(var(--mo-halo) / 56%), 0 0 18px rgb(var(--mo-halo) / 48%);
   }
   :where(.moments-art, .moments-modal) :where([data-hg-side]) { color: var(--mo-paper); }
-  .phone-shell .moments-art.moments-art .moment-line { color: var(--mo-paper); }
   .phone-shell .moments-art.moments-art .feed-post-action-menu { text-shadow: none; }
 }
 :where(html[data-float-theme="dark"]) .phone-shell .moments-art.moments-art [data-hg-side] { --mo-halo: 24 24 30; }
 :where(html:not([data-float-theme="dark"])) :is(.phone-shell .moments-art.moments-art, body > .moments-modal) {
   [data-hg-side="clouds"] { --mo-muted: rgb(255 255 255 / 90%); --mo-text: rgb(255 255 255 / 95%); }
-  :is(&:not(.has-cover), &.has-cover :is(.moments-card, .feed-notif-banner, .feed-load-more-row, .feed-empty-state)) [data-hg-side="sky"],
-  &.has-cover :is(.feed-notif-banner, .feed-empty-state, .feed-load-more-row)[data-hg-side="sky"] {
+  &:not(.has-cover) [data-hg-side="sky"] {
     --mo-paper: rgb(20 28 50);
     --mo-text: rgb(32 42 68);
     --mo-muted: rgb(36 46 72);
@@ -346,7 +344,36 @@
     --mo-ring: rgb(32 42 70 / 60%);
     --sky-serif: var(--float-art-serif-regular);
   }
-  :is(&:not(.has-cover), &.has-cover .moments-card) [data-hg-near][data-hg-side="sky"] { --mo-paper: rgb(14 21 40); --mo-text: rgb(18 26 47); --mo-muted: rgb(18 26 47); }
+  &:not(.has-cover) [data-hg-near][data-hg-side="sky"] { --mo-paper: rgb(14 21 40); --mo-text: rgb(18 26 47); --mo-muted: rgb(18 26 47); }
+  /* 貼文、通知膠囊、載入更早：霧白底配深字，捲到哪裡都不變 */
+  :is(.moments-card, .feed-empty-state, .feed-notif-banner, .feed-load-more-row, .modal-dialog, .compose-modal, .feed-comment-modal-dialog) {
+    &, [data-hg-side] {
+    --mo-paper: rgb(20 28 50);
+    --mo-text: rgb(28 38 62);
+    --mo-muted: rgb(40 50 76);
+    --mo-line: rgb(32 42 70 / 17%);
+    --mo-peach: #a63f12;
+    --mo-chip: rgb(243 247 254 / 68%);
+    --mo-rim: rgb(255 255 255 / 58%);
+    --c-text-title: var(--mo-paper);
+    --c-text: var(--mo-text);
+    --c-icon: var(--mo-muted);
+    --c-icon-active: var(--mo-paper);
+    --c-danger: #8f1f2a;
+    --c-input: rgb(255 255 255 / 20%);
+    --c-input-border: rgb(255 255 255 / 58%);
+    --sky-serif: var(--float-art-serif-regular);
+    text-shadow: none;
+    }
+    color: var(--mo-paper);
+  }
+  /* 彈窗壓在霧白的貼文上：同一種霧白，厚一點，後面的字才不會透上來 */
+  :is(.modal-dialog, .compose-modal, .feed-comment-modal-dialog) {
+    --mo-panel: rgb(243 247 254 / 84%);
+    :is(.ui-btn, .feed-comment-modal-send, .feed-comment-modal-cancel, .compose-inline-btn):not(.ui-btn-danger) { background: rgb(42 60 100 / 9%); color: var(--mo-paper); }
+    :is(.ui-btn-primary, .ui-btn-action, .feed-comment-modal-send, .compose-inline-btn):not(.ui-btn-danger) { background: rgb(42 60 100 / 17%); }
+    .ui-btn-danger.ui-btn-danger.ui-btn-danger.ui-btn-danger { background: rgb(143 31 42 / 13%); color: #8f1f2a; }
+  }
   /* 貼文選單固定深字 */
   .feed-post-action-menu.feed-post-action-menu { --mo-paper: rgb(20 28 50); --mo-text: rgb(20 28 50); --mo-muted: rgb(20 28 50); --mo-line: rgb(32 42 70 / 14%); --mo-rim: rgb(255 255 255 / 62%); --c-text-title: rgb(20 28 50); --c-text: rgb(20 28 50); --c-icon: rgb(20 28 50); --c-danger: #8f1f2a; border-color: var(--mo-rim); color: rgb(20 28 50); }
 }
@@ -432,7 +459,7 @@
   .chat-app[data-own~="card"]:not(#_) .moments-art :is(.feed-comment-modal-dialog, .compose-modal, .modal-dialog, .moments-menu, .feed-post-action-menu),
   .chat-app[data-own~="panel"]:not(#_) .moments-art :is(.feed-comment-modal-dialog, .compose-modal, .modal-dialog, .moments-menu, .feed-post-action-menu)
 ) {
-  &, [data-hg-side] {
+  &, [data-hg-side], :is(.moments-card, .feed-empty-state, .feed-notif-banner, .feed-load-more-row) {
     --mo-paper: var(--ink);
     --mo-text: var(--ink);
     --mo-muted: var(--soft);
@@ -468,5 +495,3 @@
   &:first-child { border-start-start-radius: 23px !important; border-start-end-radius: 23px !important; }
   &:last-child { border-end-start-radius: 23px !important; border-end-end-radius: 23px !important; }
 }
-/* 使用者替內文寫了字色：一句一段的長文也跟著 */
-.chat-app[data-own~="postwords-color"]:not(#_) .moments-art .moment-line { color: inherit; }
