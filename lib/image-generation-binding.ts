@@ -44,7 +44,45 @@ export function getActiveImageGenerationBindingId(settings: ImageGenerationSetti
   if (activeId && openAiPresets(settings).some((preset) => preset.id === activeId)) {
     return `${OPENAI_PREFIX}${activeId}`;
   }
-  return getImageGenerationBindingOptions(settings)[0]?.id;
+  // 只在影像頁選的那個提供方裡找後備，不跳到另一家（還沒有 OpenAI 清單時曾因此變成 NovelAI）
+  const provider = settings.provider === "novelai" ? "novelai" : "openai";
+  return getImageGenerationBindingOptions(settings).find((option) => option.provider === provider)?.id;
+}
+
+/** 這份設定目前會用到的那套，給使用者看的名稱 */
+export function getImageGenerationLabel(settings: ImageGenerationSettings): string {
+  if (settings.provider === "novelai") {
+    const presets = novelAiPresets(settings);
+    const preset = presets.find((item) => item.id === settings.novelai?.activePresetId) ?? presets[0];
+    return `NovelAI · ${preset?.name || "未命名方案"}`;
+  }
+  const presets = openAiPresets(settings);
+  const preset = presets.find((item) => item.id === settings.activeOpenAiPresetId) ?? presets[0];
+  return `OpenAI · ${preset ? preset.name || "未命名方案" : "預設方案"}`;
+}
+
+/** 這份設定目前會用到的那套還缺哪些欄位；空陣列就是填齊了（不看「啟用自動生圖」） */
+export function getMissingImageGenerationFields(settings: ImageGenerationSettings): string[] {
+  if (settings.provider === "novelai") return settings.novelai?.apiKey?.trim() ? [] : ["API Token"];
+  const presets = openAiPresets(settings);
+  const { apiKey, baseUrl, model } = presets.find((item) => item.id === settings.activeOpenAiPresetId) ?? presets[0] ?? settings;
+  return [
+    ...(apiKey?.trim() ? [] : ["API Key"]),
+    ...(baseUrl?.trim() ? [] : ["Base URL"]),
+    ...(model?.trim() ? [] : ["模型名稱"]),
+  ];
+}
+
+/**
+ * 全域生圖方案實際用哪一套：沒選（或選的已刪掉）就跟著影像頁目前選的。
+ * 舊版第一次啟動會自己寫進一套，跟使用者自己選的分不出來，所以只有在
+ * 那套缺欄位、影像頁那套填齊時才改用影像頁的。只在讀取時判斷，不改存檔。
+ */
+export function resolveGlobalImageBindingId(settings: ImageGenerationSettings, storedId?: string): string | undefined {
+  const activeId = getActiveImageGenerationBindingId(settings);
+  if (!storedId || !getImageGenerationBindingOptions(settings).some((option) => option.id === storedId)) return activeId;
+  const storedReady = getMissingImageGenerationFields(applyImageGenerationBinding(settings, storedId)).length === 0;
+  return !storedReady && getMissingImageGenerationFields(settings).length === 0 ? activeId : storedId;
 }
 
 export function applyImageGenerationBinding(

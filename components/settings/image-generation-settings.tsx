@@ -17,10 +17,12 @@ import {
     fetchNovelAiModels,
     filterLikelyImageModels,
     generateImageFromConfiguredApi,
+    redactImageSecrets,
 } from "@/lib/image-generation-service";
 import { Alert } from "@/components/ui/feedback";
 import { Input, Select, Textarea, Toggle } from "@/components/ui/form";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
+import { NumberField } from "@/components/settings/number-field";
 import {
     NOVELAI_COMMON_MODELS,
     NOVELAI_NOISE_SCHEDULE_OPTIONS,
@@ -258,6 +260,20 @@ export function ImageGenerationSettings() {
         updateNovelAi({ presets: nextPresets });
     }, [naiSettings, updateNovelAi]);
 
+    // 數字欄位離開時才存，那時畫面可能已經換了預設或關掉，所以拿最新的存檔改指定的那一個
+    const commitPresetNumber = (presetId: string, patch: Partial<NovelAiPreset>) => {
+        const latest = loadImageGenerationSettings();
+        if (!latest.novelai) return;
+        persist({
+            ...latest,
+            novelai: { ...latest.novelai, presets: latest.novelai.presets.map(p => p.id === presetId ? { ...p, ...patch } : p) },
+        });
+    };
+    const commitHostingNumber = (patch: Partial<ImageGenerationSettingsType["imageHosting"]>) => {
+        const latest = loadImageGenerationSettings();
+        persist({ ...latest, imageHosting: { ...latest.imageHosting, ...patch } });
+    };
+
     const addPreset = useCallback(() => {
         const newId = `preset_nai_${Date.now()}`;
         const newPreset: NovelAiPreset = {
@@ -311,7 +327,7 @@ export function ImageGenerationSettings() {
             });
         } catch (err) {
             setModels([]);
-            setStatus({ success: false, message: err instanceof Error ? err.message : String(err) });
+            setStatus({ success: false, message: redactImageSecrets(err instanceof Error ? err.message : String(err), settings) });
         } finally {
             setIsFetchingModels(false);
         }
@@ -332,7 +348,7 @@ export function ImageGenerationSettings() {
                 message: `NovelAI Token 有效，已載入 ${fetched.length} 個常用模型。`,
             });
         } catch (err) {
-            setNaiTokenStatus({ success: false, message: err instanceof Error ? err.message : String(err) });
+            setNaiTokenStatus({ success: false, message: redactImageSecrets(err instanceof Error ? err.message : String(err), settings) });
         } finally {
             setIsFetchingNaiModels(false);
         }
@@ -341,6 +357,9 @@ export function ImageGenerationSettings() {
     const testGeneration = async () => {
         setStatus(null);
         setIsTesting(true);
+        // iPhone 按按鈕不會讓欄位失焦：先讓剛打的數字存好，再拿存檔測試，跟聊天實際用的一樣
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        const settings = loadImageGenerationSettings();
         try {
             const result = await generateImageFromConfiguredApi({
                 description: settings.provider === "novelai"
@@ -691,28 +710,25 @@ export function ImageGenerationSettings() {
                         <div className="grid grid-cols-2 gap-3">
                             <div className="flex flex-col gap-1">
                                 <label className="menu-desc ml-1">步數：{naiSettings.activePreset.steps}</label>
-                                <Input
-                                    type="number"
+                                <NumberField
+                                    key={naiSettings.activePresetId}
+                                    integer
                                     min={1}
                                     max={50}
                                     value={naiSettings.activePreset.steps}
-                                    onChange={(event) => updateActivePreset({
-                                        steps: Math.max(1, Math.min(50, parseInt(event.target.value, 10) || 28)),
-                                    })}
+                                    onCommit={(steps) => commitPresetNumber(naiSettings.activePresetId, { steps })}
                                 />
                             </div>
 
                             <div className="flex flex-col gap-1">
                                 <label className="menu-desc ml-1">提示詞相關度：{naiSettings.activePreset.scale}</label>
-                                <Input
-                                    type="number"
+                                <NumberField
+                                    key={naiSettings.activePresetId}
                                     min={1}
                                     max={30}
                                     step={0.1}
                                     value={naiSettings.activePreset.scale}
-                                    onChange={(event) => updateActivePreset({
-                                        scale: Math.max(1, Math.min(30, parseFloat(event.target.value) || 6.0)),
-                                    })}
+                                    onCommit={(scale) => commitPresetNumber(naiSettings.activePresetId, { scale })}
                                 />
                             </div>
                         </div>
@@ -967,28 +983,24 @@ export function ImageGenerationSettings() {
                     <div className="grid grid-cols-2 gap-3">
                         <div className="flex flex-col gap-1">
                             <label className="menu-desc ml-1">預設過期秒數</label>
-                            <Input
-                                type="number"
+                            <NumberField
+                                integer
                                 min={0}
                                 max={15552000}
                                 value={settings.imageHosting.defaultExpirationSeconds}
-                                onChange={(event) => updateImageHosting({
-                                    defaultExpirationSeconds: Math.max(0, Number.parseInt(event.target.value, 10) || 0),
-                                })}
+                                onCommit={(defaultExpirationSeconds) => commitHostingNumber({ defaultExpirationSeconds })}
                                 disabled={settings.imageHosting.provider !== "imgbb"}
                             />
                             <span className="menu-desc ml-1">0 表示不過期。</span>
                         </div>
                         <div className="flex flex-col gap-1">
                             <label className="menu-desc ml-1">上傳上限 KB</label>
-                            <Input
-                                type="number"
+                            <NumberField
+                                integer
                                 min={64}
                                 max={32768}
                                 value={Math.round(settings.imageHosting.maxUploadBytes / 1024)}
-                                onChange={(event) => updateImageHosting({
-                                    maxUploadBytes: Math.max(64, Number.parseInt(event.target.value, 10) || 900) * 1024,
-                                })}
+                                onCommit={(kb) => commitHostingNumber({ maxUploadBytes: kb * 1024 })}
                                 disabled={settings.imageHosting.provider !== "imgbb"}
                             />
                             <span className="menu-desc ml-1">預設 900KB，適合 CSS 主題素材。</span>

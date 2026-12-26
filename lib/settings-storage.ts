@@ -43,7 +43,6 @@ import { kvGet, kvSet, kvRemove, registerKvMigration } from "./kv-db";
 import { isGenerationParameterKey } from "./generation-parameters";
 import { convertSillyTavernWorldBook } from "./sillytavern-worldbook";
 import { sanitizeWorldBookScenes } from "./worldbook-scenes";
-import { getActiveImageGenerationBindingId, getImageGenerationBindingOptions } from "./image-generation-binding";
 
 // --- Unsupported import format detection ---
 export const UNSUPPORTED_IMPORT_FORMAT = "UNSUPPORTED_IMPORT_FORMAT";
@@ -779,6 +778,9 @@ function normalizeImageGenerationSettings(settings: Partial<ImageGenerationSetti
             assetId: typeof rawRef.assetId === "string" && rawRef.assetId ? rawRef.assetId : undefined,
             updatedAt: typeof rawRef.updatedAt === "number" ? rawRef.updatedAt : Date.now(),
             featurePrompt: typeof rawRef.featurePrompt === "string" ? rawRef.featurePrompt : "",
+            ...(typeof rawRef.novelAiFeaturePromptEnabled === "boolean"
+                ? { novelAiFeaturePromptEnabled: rawRef.novelAiFeaturePromptEnabled }
+                : {}),
             enabled: rawRef.enabled !== false,
             selfieOnly: rawRef.selfieOnly !== false,
             faceCrop: crop && typeof crop.x === "number" && typeof crop.y === "number"
@@ -973,7 +975,8 @@ export function pickGlobalApiConfigId(configs: ApiConfig[], currentId?: string):
 }
 
 /**
- * 全域性預設繫結「所見即所得」：文本、生圖、預設、使用者身份不再有"未設定"態。
+ * 全域性預設繫結「所見即所得」：文本、預設、使用者身份不再有"未設定"態。
+ * 生圖例外：沒選就一直跟著影像頁目前選的，這裡不能寫死（見 resolveGlobalImageBindingId）。
  * 未設定（或指向已刪除物件）時，把實際兜底值寫進儲存——API=第一個配置、
  * 預設=內建預設、身份=列表第一條——讓繫結介面顯示的就是實際生效的，
  * 消滅"沒綁卻悄悄用了第一個"的靜默兜底（多身份使用者曾因此身份錯亂進記憶）。
@@ -989,12 +992,6 @@ export function ensureGlobalBindingDefaults(): void {
     const nextApiId = pickGlobalApiConfigId(apiConfigs, global.apiConfigId);
     if (nextApiId && nextApiId !== global.apiConfigId) {
         global.apiConfigId = nextApiId;
-        changed = true;
-    }
-    const imageSettings = loadImageGenerationSettings();
-    const imageBindingOptions = getImageGenerationBindingOptions(imageSettings);
-    if (imageBindingOptions.length > 0 && !imageBindingOptions.some(option => option.id === global.imageConfigId)) {
-        global.imageConfigId = getActiveImageGenerationBindingId(imageSettings);
         changed = true;
     }
     const presets = loadPresets();
