@@ -83,8 +83,8 @@ test("寫一場夢：提示詞有線下寫法、世界書與她這輪的動作�
     assert.ok(modulesSrc.includes(`"${DREAM_STORIES_KEY}"`) && modulesSrc.includes(`"float_dreams_v1"`), "跟偷看的夢一起進備份");
 });
 
-test("寫一場夢：存取來回、刪除、歷史只帶最近幾輪", async () => {
-    const { saveDreamStory, loadDreamStories, deleteDreamStory, newDreamStory, buildDreamStoryMessages, dreamStoryTitle, DREAM_STORY_HISTORY_TURNS } = await import("../../lib/dream-story");
+test("寫一場夢：存取來回、刪除、歷史整場都帶", async () => {
+    const { saveDreamStory, loadDreamStories, deleteDreamStory, newDreamStory, buildDreamStoryMessages, dreamStoryTitle } = await import("../../lib/dream-story");
     const s = newDreamStory("char_x", "  ", "inner");
     assert.equal(s.seed, "");
     s.turns = Array.from({ length: 20 }, (_, i) => ({ role: i % 2 ? "user" as const : "char" as const, text: `第${i}段`, at: i }));
@@ -95,8 +95,8 @@ test("寫一場夢：存取來回、刪除、歷史只帶最近幾輪", async ()
 
     const msgs = buildDreamStoryMessages({ name: "甲", userName: "乙", realWorld: "" }, back, { kind: "user", text: "握手" });
     const body = msgs.slice(1).map(m => m.content).join("\n");
-    assert.ok(!body.includes("第0段") && body.includes("第19段") && body.includes(`第${20 - DREAM_STORY_HISTORY_TURNS}段`), "只帶最近幾輪");
-    assert.ok(body.includes("更早的夢境段落已省略"));
+    assert.ok(Array.from({ length: 20 }, (_, i) => `第${i}段`).every(x => body.includes(x)), "整場都帶");
+    assert.ok(!body.includes("只留結尾"));
     assert.ok(msgs[msgs.length - 1].content.includes("乙：握手"));
     assert.ok(msgs[1].content.includes("讓這場夢自己開始"), "沒給主題就讓角色自己夢");
     for (let i = 1; i < msgs.length; i++) assert.notEqual(msgs[i].role, msgs[i - 1].role, "一問一答交替");
