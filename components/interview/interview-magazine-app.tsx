@@ -173,7 +173,8 @@ function SmallCaps({ children, className = "" }: { children: ReactNode; classNam
 /** 使用者鋪了底時要自己選深字或淺字的地方；樣式在 styles/interview-magazine.css「使用者自己的顏色」 */
 const INK_SPOTS: Record<string, InkSpot> = {
   page: { at: [".page-shell > .page-body"], paint: "page-body-bg" },
-  head: { at: [".page-header"], paint: "header-bg" },
+  // 標題列跟整頁同一張紙，不看主題的標題列底色；自訂 CSS 直接寫在標題列上的才算
+  head: { at: [".page-header"] },
   card: { at: [], paint: "card" },
   panel: { at: [".interview-drawer", ".interview-dialog"], paint: "panel" },
 };

@@ -277,13 +277,16 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:not(:has
   mask-image: linear-gradient(transparent var(--hg-top), rgb(0 0 0 / 30%) calc(var(--hg-top) + 6px), rgb(0 0 0 / 82%) calc(var(--hg-top) + 13px), #000 calc(var(--hg-top) + 19px));
 }
 
-/* 內頁的大標題也直接壓在照片上：跟標題列同一個字色。--hg-head 只有照片需要時才有 */
-.phone-shell[data-home-glass="sky"] .settings-inner h2.ts-28 { color: var(--hg-head, var(--c-text-title)); text-shadow: var(--hg-head-halo, none); }
+/* 內頁的大標題也直接壓在照片上：字色照它自己後面那一塊挑（lib/home-glass.ts）。--hg-big 只有照片需要時才有 */
+.phone-shell[data-home-glass="sky"] .settings-inner h2.ts-28 { color: var(--hg-big, var(--c-text-title)); text-shadow: var(--hg-big-halo, none); }
 /* 自己換的桌布：標題列的按鈕、空白提示墊一張跟卡片一樣的玻璃 */
 .phone-shell[data-home-glass="sky"]:has(> .phone-wallpaper[data-custom]) .page-header-right .settings-pill:not(.is-primary) { background: var(--hg-paper); }
 .phone-shell[data-home-glass="sky"]:has(> .phone-wallpaper[data-custom]) .settings-inner .ui-empty { border-radius: 24px; background: var(--hg-paper); }
 .phone-shell[data-home-glass="sky"]:has(> .phone-wallpaper[data-custom]) .settings-inner {
   h2.ts-28 + div :is(.mem-select-btn, .ui-btn-outline) { background: var(--hg-paper); }
+  /* 關掉的世界書：玻璃不跟著變淡，不然照片會透上來跟字疊在一起；只把字收淡一點 */
+  [data-wb-book][data-off] { opacity: 1 !important; > * { opacity: .9; } }
+  [data-wb-group] > .flex.items-center.mx-1 > button[style] { opacity: 1 !important; }
   /* 世界書的分組名稱 */
   section > .flex.items-center.mx-1 { margin-inline: 0; padding-inline: 12px; border-radius: 14px; background: var(--hg-paper); }
 }
