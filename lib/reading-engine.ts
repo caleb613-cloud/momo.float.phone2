@@ -118,8 +118,8 @@ async function resolveReadingInput(
     const { recentBlocks, truncatedHistory, unifiedRecentItems } = prepareShortTermContext(characterId, "chat", {
         history: options.history,
         userName: userIdentity?.name ?? "使用者",
-        // 共讀沒有把私聊放進對話紀錄，最近的私聊要從時間軸帶
-        includeDirectChatEntries: true,
+        // 批註沒有對話紀錄，最近的私聊要從時間軸帶；陪讀聊天的紀錄就是同一個私聊，再帶一次同一句話會送兩遍
+        includeDirectChatEntries: !options.history?.length,
     });
     const readingConfig = loadReadingInteractionConfig();
 
@@ -194,10 +194,10 @@ function formatBatchAnnotationHistory(annotations: ReadingAnnotation[], targets:
     const lines = annotations.flatMap((annotation) => {
         const relativeIndex = targetIndexMap.get(`${annotation.chapterIndex}:${annotation.paragraphIndex}`);
         if (!relativeIndex) return [];
-        return [`[批註:${relativeIndex}][角色:${annotation.characterName}] ${annotation.content}`];
+        return [`第 ${relativeIndex} 段，${annotation.characterName}寫過：${annotation.content}`];
     });
 
-    return lines.length > 0 ? lines.join("\n") : "（暫無批註）";
+    return lines.length > 0 ? `${lines.join("\n")}\n（以上是已經寫過的，不要重複同樣的內容）` : "（暫無批註）";
 }
 
 function formatAnnotationActionContext(annotations: ReadingAnnotation[]): string {

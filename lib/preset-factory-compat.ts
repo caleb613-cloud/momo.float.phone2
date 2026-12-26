@@ -309,7 +309,33 @@ export function adaptXiaohongshuFactoryText(content: string): string {
     return content.split("\n").map(line => XIAOHONGSHU_WORDING_FIXES.get(line) ?? line).join("\n");
 }
 
+// ── 劇情、漫卷、冒險、閱讀：錯字、大陸用語、前後打架的幾行 ──────────
+const STORY_APP_FIXES: ReadonlyMap<string, string> = new Map([
+    ["- <content> 中寫劇情正文，不要拆成多條微信短訊息", "- <content> 中寫劇情正文，不要拆成多條手機短訊息"],
+    ["- 禁止輸出紅包、轉賬、表情包、拍一拍、名片、語音通話、視訊通話等聊天協議指令", "- 禁止輸出紅包、轉帳、表情包、拍一拍、名片、語音通話、視訊通話等聊天協議指令"],
+    ["- 禁止把回覆寫成微信聊天那種一行一條的即時訊息格式", "- 禁止把回覆寫成手機聊天那種一行一條的即時訊息格式"],
+    ["- 禁止輸出任何解釋性字首，例如“以下是劇情回覆”", "- 禁止在開頭加說明文字，例如「以下是劇情回覆」"],
+    ['- 角色名|"臺詞" = 對話，無字首 = 旁白', '- 角色名|"臺詞" = 對話，前面沒有角色名 = 旁白'],
+    ["- 情緒變化時切換 sprite，從【可用立繪】中選擇合適的表情", "- 有可用立繪時，情緒變化就切換 sprite，從【可用立繪】中選擇合適的表情"],
+    ["- 禁止輸出任何解釋性字首", "- 禁止在開頭加說明文字"],
+    ['<scene bg="咖啡廳" sprite="微笑">', '<scene bg="咖啡廳" sprite="{{char}}/微笑">'],
+    ['<scene sprite="落寞">', '<scene sprite="{{char}}/落寞">'],
+    ["- 禁止用嚴肅、沉重、一本正經的語氣，你在和朋友玩桌遊，不是在拯救世界", "- 禁止用嚴肅、沉重、一本正經的語氣，你在和朋友玩桌遊，不是在拯救世界；說話方式仍以你的性格為準，安靜或嚴肅的角色照自己的樣子玩"],
+    ['- 涉及{{user}}時一律用"你"稱呼（對話和動描都是），不要用第三人稱叫名字', '- speech 裡提到{{user}}時用"你"；action 會交給主持人裁定，提到{{user}}時寫名字「{{user}}」，不要寫"你"'],
+    ["示例：{\"speech\":\"等等。\",\"action\":\"示意你別出聲。\\n\\n然後輕輕推開門。\",\"emotion\":\"worried\",\"affinity\":0}", "示例：{\"speech\":\"等等。\",\"action\":\"示意{{user}}別出聲。\\n\\n然後輕輕推開門。\",\"emotion\":\"worried\",\"affinity\":0}"],
+    ["請以{{char}}的口吻對其中你覺得有趣的段落髮表評論。", "請以{{char}}的口吻對其中你覺得有趣的段落發表評論。"],
+]);
+const STORY_APP_BLOCK = /<(?:story_output_format|vn_output_format|adventure_instruction|reading_instruction)>/;
+const VN_TEMPLATE_NOTE = "【模板】（只示範格式；場景、立繪換成上面清單裡的）";
+
+/** 整行仍與舊出廠原文相同才換；改過的行原樣保留 */
+export function adaptStoryAppFactoryText(content: string): string {
+    if (!content || !STORY_APP_BLOCK.test(content)) return content;
+    const vn = content.includes("<vn_output_format>");
+    return content.split("\n").map(line => vn && line === "【模板】" ? VN_TEMPLATE_NOTE : STORY_APP_FIXES.get(line) ?? line).join("\n");
+}
+
 /** 組裝時對任何條目呼叫：只換仍與舊版出廠原文逐字相同的部分，沒命中原樣回傳。 */
 export function adaptPresetFactoryText(content: string): string {
-    return swap(adaptXiaohongshuFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content)))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
+    return swap(adaptStoryAppFactoryText(adaptXiaohongshuFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content))))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
 }
