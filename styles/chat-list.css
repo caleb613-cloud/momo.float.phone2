@@ -135,7 +135,7 @@
 
 /* 選單疊在亮天空上：淡白玻璃、深藍字、細亮邊（和聊天室天空段的對方泡泡同一種）；深色照舊用夜藍玻璃 */
 :where(:root:not([data-float-theme="dark"])) :is(.phone-shell, .chat-info-root) .chat-list-page .chat-list-menu {
-  --sky-menu: rgb(236 242 252 / 46%);
+  --sky-menu: var(--mist-sheet);
   --sky-menu-back: blur(16px);
   --sky-paper: var(--sky-ink);
   --sky-muted: rgb(26 36 60 / 82%);
@@ -303,35 +303,37 @@
 .chat-list-page .chat-inbox-results > .rounded-2xl button { min-height: 44px; }
 
 /* ── 背景固定，內容從上面捲過去，捲到哪裡都是同一種樣子 ──
-   淺色：深字配白玻璃，玻璃厚到雲海上也讀得清楚，還看得到後面。深色整張都是白字，玻璃夠厚，字後面不墊黑影。
+   淺色：霧藍玻璃配深字，還看得到後面；顏色在 styles/tokens.css 的 --mist-*。深色整張都是白字，玻璃夠厚，字後面不墊黑影。
    使用者自己的背景圖不走這裡（styles/chat-photo-art.css）。 */
 :root:not([data-float-theme="dark"]) :is(.phone-shell, .chat-info-root:not([data-photo])) .chat-list-page {
-  --sky-paper: rgb(20 28 50);
-  --sky-muted: rgb(44 54 80);
-  --sky-soft: rgb(44 54 80);
-  --sky-line: rgb(32 42 70 / 13%);
-  --sky-rim: rgb(255 255 255 / 72%);
-  --sky-glass: rgb(250 251 254 / 80%);
-  --sky-panel: rgb(250 251 254 / 84%);
-  --sky-press: rgb(52 72 122 / 8%);
-  --sky-btn-edge: rgb(32 42 70 / 32%);
-  --sky-fill: rgb(52 72 122 / 13%);
-  --sky-hint: 80%;
-  --sky-chip-glass: rgb(250 251 254 / 80%);
-  --sky-tab-on: rgb(250 251 254 / 94%);
-  --c-input: rgb(255 255 255 / 44%);
-  --c-input-border: rgb(32 42 70 / 22%);
-  --c-danger: #8f1f2a;
-  --c-success: #17513a;
+  --sky-paper: var(--mist-ink);
+  --sky-muted: var(--mist-soft);
+  --sky-soft: var(--mist-soft);
+  --sky-line: var(--mist-line);
+  --sky-rim: var(--mist-rim);
+  --sky-glass: var(--mist-glass);
+  --sky-panel: var(--mist-sheet);
+  --sky-press: rgb(40 60 112 / 8%);
+  --sky-btn-edge: var(--mist-edge);
+  --sky-fill: var(--mist-fill);
+  --sky-hint: 82%;
+  --sky-chip-glass: var(--mist-glass);
+  --sky-tab-on: var(--mist-on);
+  --c-input: var(--mist-field);
+  --c-input-border: var(--mist-field-edge);
+  --c-danger: var(--mist-danger);
+  --c-success: var(--mist-good);
   --float-art-serif: var(--float-art-serif-regular);
   color-scheme: light;
   /* 卡片外框是亮邊；卡片裡面的小框、按鈕邊用深色才看得出來 */
-  :is(.chat-inbox-rows, .chat-inbox-results > .rounded-2xl, .menu-group, .user-profile-card, .ui-empty, section.rounded-2xl, .modal-dialog, .modal-sheet, .chat-info-sheet) > * { --sky-rim: rgb(32 42 70 / 24%); }
+  :is(.chat-inbox-rows, .chat-inbox-results > .rounded-2xl, .menu-group, .user-profile-card, .ui-empty, section.rounded-2xl, .modal-dialog, .modal-sheet, .chat-info-sheet) > * { --sky-rim: var(--mist-field-edge); }
+  /* 小字、沒選中的選項不打淡，雲海上才讀得到 */
+  :is(.page-menu > .ts-12.font-medium, .chat-sound-mode button, .screen-fx-tabs button) { opacity: 1; }
   /* 按鈕直接放在頁面上時墊一塊卡片的底，放在卡片裡就透明 */
   --sky-bare: var(--sky-chip-glass);
   :is(.chat-inbox-rows, .chat-inbox-results > .rounded-2xl, .menu-group, .user-profile-card, .ui-empty, section.rounded-2xl, .modal-dialog, .modal-sheet, .chat-info-sheet) { --sky-bare: transparent; }
   .page-body > div > .ui-textarea.flex-1 { background: var(--sky-glass); }
-  .wallet-page-root.wallet-page-root { --c-success: #17513a; --c-danger: #8f1f2a; }
+  .wallet-page-root.wallet-page-root { --c-success: var(--mist-good); --c-danger: var(--mist-danger); }
   .page-body :is(.ts-11, .ts-12):is(.opacity-50, .opacity-60, .opacity-65, .opacity-70) { opacity: 1; }
   .ui-btn { background: var(--sky-bare); box-shadow: inset 0 0 0 .6px var(--sky-btn-edge); }
   .ui-btn:is(.ui-btn-success, .ui-btn-primary) { background: linear-gradient(var(--sky-fill), var(--sky-fill)) var(--sky-bare); box-shadow: inset 0 0 0 .6px var(--sky-btn-edge); }
@@ -504,7 +506,7 @@
 :is(.phone-shell, .chat-info-root) .chat-sky-inner .menu-label { color: var(--sky-paper); font-family: var(--sky-serif); font-weight: var(--float-weight, 400); }
 :is(.phone-shell, .chat-info-root) .chat-sky-inner :is(.menu-desc, .menu-group-desc) { color: var(--sky-muted); font-family: var(--sky-sans); }
 :is(.phone-shell, .chat-info-root) .chat-sky-inner .menu-label-danger { color: #ffb3a8; }
-:root:not([data-float-theme="dark"]) :is(.phone-shell, .chat-info-root:not([data-photo])) .chat-sky-inner .menu-label-danger { color: #8f1f2a; }
+:root:not([data-float-theme="dark"]) :is(.phone-shell, .chat-info-root:not([data-photo])) .chat-sky-inner .menu-label-danger { color: var(--mist-danger); }
 /* 自訂 CSS 的說明、單行小字：說明字不再打淡 */
 :is(.phone-shell, .chat-info-root) .chat-sky-inner .page-body .ts-12:is(.opacity-65, .opacity-70) { opacity: 1; font-family: var(--sky-sans); }
 /* 還沒有安裝外掛：外面已經有一張卡，裡面不再框一次 */

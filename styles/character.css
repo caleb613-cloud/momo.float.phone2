@@ -349,7 +349,7 @@
 .char-app:has(> .char-board) { --c-danger: #ffdede; }
 :where([data-float-theme="dark"][data-float-dark="app"]) .char-app :is(.cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note) { --c-text: rgb(255 255 255 / 92%); --cs-soft: rgb(255 255 255 / 86%); --c-danger: #ffd6d6; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .char-app, .char-app :is(.cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note) { --cs-sheet: rgb(52 54 72 / 92%) !important; }
-  :root:not([data-float-theme="dark"][data-float-dark="app"]) .char-app :is(.cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note) { --cs-sheet: rgb(240 243 250 / 95%) !important; } }
+  :root:not([data-float-theme="dark"][data-float-dark="app"]) .char-app :is(.cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note) { --cs-sheet: rgb(214 226 246 / 96%) !important; } }
 /* 開著面板時，後面的卡片和字退淡，天空和照片維持原樣 */
 .page-body:has(> :is(.cs-scrim, .modal-overlay)) > .cs-file > :not(.cs-hero),
 .cs-file:has(> .modal-overlay) > :not(.cs-hero, .modal-overlay) { opacity: .2; }
@@ -581,30 +581,31 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
   text-shadow: 0 0 2px rgb(20 24 31 / 74%), 0 0 5px rgb(20 24 31 / 70%), 0 0 11px rgb(20 24 31 / 60%), 0 0 20px rgb(20 24 31 / 50%);
   :is(.cs-input, .signature-field-preview) { text-shadow: 0 0 3px rgb(20 24 31 / 60%); } /* 欄位會把字影切成一塊方形，只留很小的一圈 */
 }
-/* 淺色：深字配白玻璃，玻璃厚到雲海上也讀得清楚，還看得到後面 */
+/* 淺色：霧藍玻璃配深字，還看得到後面；顏色在 styles/tokens.css 的 --mist-* */
 :root:not([data-float-theme="dark"][data-float-dark="app"]) .char-app :is(.cs-file, .cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note) {
-  --c-text-title: rgb(21 30 54);
-  --c-text: rgb(44 55 82);
-  --c-icon: rgb(33 44 71);
-  --c-danger: #8a1c28;
-  --cs-soft: rgb(44 55 82);
-  --cs-glass: rgb(250 251 254 / 80%);
-  --cs-glass-light: rgb(250 251 254 / 80%);
-  --cs-sheet: rgb(250 251 254 / 84%);
+  --c-text-title: var(--mist-ink);
+  --c-text: var(--mist-soft);
+  --c-icon: var(--mist-ink);
+  --c-danger: var(--mist-danger);
+  --cs-soft: var(--mist-soft);
+  --cs-glass: var(--mist-glass);
+  --cs-glass-light: var(--mist-glass);
+  --cs-sheet: var(--mist-sheet);
   --cs-sheet-back: blur(14px);
-  --cs-edge: rgb(32 42 70 / 32%);
-  --cs-field: rgb(255 255 255 / 44%);
-  --cs-field-edge: rgb(32 42 70 / 22%);
-  --ui-hairline: rgb(32 42 70 / 14%);
-  --ui-press: rgb(52 72 122 / 7%);
+  --cs-edge: var(--mist-edge);
+  --cs-field: var(--mist-field);
+  --cs-field-edge: var(--mist-field-edge);
+  --ui-hairline: var(--mist-line);
+  --ui-press: rgb(40 60 112 / 8%);
   --float-art-serif: var(--float-art-serif-regular);
   color: var(--c-text-title);
   color-scheme: light;
+  .cs-choices button { color: var(--c-text); &[aria-pressed="true"] { color: var(--c-text-title); } }
   &:is(.cs-file) > :not(.cs-panel) .cs-btn { background: var(--cs-glass); }
-  &:not(.cs-file), .cs-panel { border-color: rgb(255 255 255 / 72%); }
+  &:not(.cs-file), .cs-panel { border-color: var(--mist-rim); }
   :is(.cs-btn-primary, .wt-btn, .ui-btn-primary) { color: var(--c-text-title); }
-  :is(.cs-btn-primary, .wt-btn-primary:not([aria-pressed]), .ui-btn-primary) { border-color: rgb(32 42 70 / 52%); background: rgb(52 72 122 / 13%); }
-  :is(.wt-btn-danger, .ui-btn-danger) { border-color: rgb(138 28 40 / 52%); color: var(--c-danger); }
+  :is(.cs-btn-primary, .wt-btn-primary:not([aria-pressed]), .ui-btn-primary) { border-color: rgb(24 34 58 / 54%); background: var(--mist-fill); }
+  :is(.wt-btn-danger, .ui-btn-danger) { border-color: rgb(104 14 28 / 52%); color: var(--c-danger); }
   :is(.cs-input, .wt-paper-input, .wt-paper-textarea)::placeholder { color: color-mix(in srgb, var(--c-text-title) 74%, transparent); -webkit-text-fill-color: currentColor; }
 }
 
@@ -1270,6 +1271,10 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
 .char-app[data-own~="veil-dark"]:not(#_) { --cs-glass: rgb(20 26 40 / 56%); --cs-glass-light: var(--cs-glass); --cs-rail-glass: var(--cs-glass); --cs-rail-filter: none; }
 .char-app[data-own~="veil-light"]:not(#_), .char-app[data-own~="veil-light"]:not(#_) :is(.cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note) { --cs-sheet: var(--own-panel, rgb(248 249 252 / 82%)); }
 .char-app[data-own~="veil-dark"]:not(#_), .char-app[data-own~="veil-dark"]:not(#_) :is(.cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note) { --cs-sheet: var(--own-panel, rgb(20 26 40 / 70%)); }
+
+/* 檔案頁有自己的一組淺色，這裡讓它照外層使用者的卡片底和框 */
+.char-app:is([data-own~="card"], [data-own~="var-card"], [data-own~="veil-light"], [data-own~="veil-dark"]):not(#_) .cs-file { --cs-glass: inherit; --cs-glass-light: inherit; }
+.char-app:is([data-own~="card"], [data-own~="var-text-title"]):not(#_) :is(.cs-file .cs-panel, .cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note) { border-color: var(--cs-edge); }
 
 /* 哪一塊用哪個顏色。--ink 往裡面傳，卡片自己的蓋過整頁的 */
 .char-app[data-own~="page"]:not(#_) { --ink: var(--own-ink-page); --soft: var(--own-soft-page); --cs-ink: var(--ink); }

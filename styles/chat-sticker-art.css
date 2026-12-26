@@ -10,10 +10,10 @@
 /* 表情包管理（圖集清單、圖集內頁）的淺色：霧藍玻璃配固定深字，滑到哪裡都同一種，不照位置換深淺。
    深色、使用者自己設了頁面底、卡片或字的顏色時，照 chat-list.css 原本的。 */
 :root:not([data-float-theme="dark"]) .phone-shell .chat-app:not([data-own~="list"], [data-own~="listbody"], [data-own~="card"], [data-own~="var-card"], [data-own~="var-text-title"], [data-own~="var-text"], [data-own~="veil-light"], [data-own~="veil-dark"]) .chat-sky-inner .chat-sticker-page {
-  --st-glass: rgb(204 218 241 / 70%);
-  --st-rim: rgb(255 255 255 / 40%);
-  --st-ink: rgb(24 34 58);
-  --st-soft: rgb(46 58 86);
+  --st-glass: var(--mist-glass);
+  --st-rim: var(--mist-rim);
+  --st-ink: var(--mist-ink);
+  --st-soft: rgb(46 58 86);                       /* 這頁的小字比共用的淺一點 */
   --st-disc: rgb(255 255 255 / 26%);
   --st-bin: rgb(255 255 255 / 38%);
   --st-blur: blur(14px);

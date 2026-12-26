@@ -90,23 +90,27 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .p
   --hg-scrim: rgb(20 28 50 / 30%);
 }
 
-/* 淺色的天空：卡片是偏白的霧面，濃到深字在天空、夕陽、雲海上都清楚，捲到哪裡都是同一種樣子，還看得到後面 */
+/* 淺色的天空：霧藍玻璃配深字，捲到哪裡都是同一種樣子，還看得到後面。顏色在 styles/tokens.css 的 --mist-* */
 html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .phone-wallpaper:not([data-custom])),
-html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .phone-wallpaper:not([data-custom])) :is(.modal-overlay, .viewport-log-overlay) {
-  --hg-paper: rgb(250 251 254 / 80%);
-  --hg-edge: rgb(255 255 255 / 72%);
-  --hg-inner: rgb(34 44 68 / 6%);
-  --hg-line: rgb(34 44 68 / 13%);
-  --hg-field: rgb(255 255 255 / 44%);
-  --hg-field-edge: rgb(34 44 68 / 24%);
-  --hg-pick: rgb(52 72 122 / 13%);
-  --hg-pick-edge: rgb(34 44 68 / 52%);
-  --hg-btn-edge: rgb(34 44 68 / 32%);
-  --hg-title: rgb(34 44 68);
-  --hg-soft: rgb(54 64 90);
-  --hg-icon: rgb(44 54 80);
-  --hg-hint: 82%;
-  --hg-sheet: rgb(250 251 254 / 84%);
+html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .phone-wallpaper:not([data-custom])) :is(.modal-overlay, .viewport-log-overlay, .multi-select-float-bar, .wb-select-bar, .mem-undo-bar) {
+  --hg-paper: var(--mist-glass);
+  --hg-edge: var(--mist-rim);
+  --hg-inner: rgb(40 60 112 / 7%);
+  --hg-line: var(--mist-line);
+  --hg-field: var(--mist-field);
+  --hg-field-edge: var(--mist-field-edge);
+  --hg-pick: var(--mist-fill);
+  --hg-pick-edge: rgb(24 34 58 / 54%);
+  --hg-btn-edge: var(--mist-edge);
+  --hg-title: var(--mist-ink);
+  --hg-soft: var(--mist-soft);
+  --hg-icon: var(--mist-ink);
+  --hg-danger: var(--mist-danger);
+  --hg-good: var(--mist-good);
+  --hg-warn: var(--mist-warn);
+  --hg-solid: var(--mist-solid);
+  --hg-hint: 100%;
+  --hg-sheet: var(--mist-sheet);
   --hg-sheet-back: blur(18px);
   --hg-scrim: transparent;
 }
@@ -331,8 +335,8 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:not(:has
 /* ── 淺色：沒有放在卡片裡的字和按鈕，後面墊一塊跟卡片一樣的霧面；停在雲海上才讀得到。只多一塊底，位置和大小都不動 ──
    --hg-bare：頁面上是卡片的底，進到卡片裡就變透明 */
 html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .phone-wallpaper:not([data-custom])) {
-  :is(.settings-inner, .page-header) { --hg-bare: var(--hg-paper); --hg-pick: rgb(250 251 254 / 94%); }
-  .settings-inner :is(.app-card, .g-card, .menu-group, .ui-group-card, .ui-config-card, .ui-entry-card, .ui-collapsible, .binding-choice-card, .binding-aux-select, .binding-detail-card, .settings-paper, .ui-empty, .data-danger-alert, .modal-overlay, .viewport-log-overlay) { --hg-bare: transparent; --hg-pick: rgb(52 72 122 / 13%); }
+  :is(.settings-inner, .page-header) { --hg-bare: var(--hg-paper); --hg-pick: var(--mist-on); }
+  .settings-inner :is(.app-card, .g-card, .menu-group, .ui-group-card, .ui-config-card, .ui-entry-card, .ui-collapsible, .binding-choice-card, .binding-aux-select, .binding-detail-card, .settings-paper, .ui-empty, .data-danger-alert, .modal-overlay, .viewport-log-overlay) { --hg-bare: transparent; --hg-pick: var(--mist-fill); }
   .settings-inner :is(.ui-empty, .data-danger-alert.data-danger-alert) { border-radius: 22px; background: var(--hg-paper); }
   .settings-inner :is(.ui-entry-card[data-active="true"], .ui-entry-card[data-app-match="1"], .ui-config-card[data-selected="true"]) { background: linear-gradient(var(--hg-pick), var(--hg-pick)) var(--hg-paper); }
   :is(.settings-inner, .page-header) :is(.settings-pill, .ui-btn, .mem-select-btn, button[data-hg-chip]):not(.is-primary, .ui-btn-primary, .ui-btn-action, .ui-btn-success, .pick-one, [data-hg-chip="on"]) { background-color: var(--hg-bare); }

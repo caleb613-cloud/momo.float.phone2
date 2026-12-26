@@ -289,16 +289,15 @@ body:has(.phone-shell:not([data-custom-font], [data-type-mode="sans"], [data-fon
 
 /* ── 一起看 ── */
 .watch-overlay[data-call-art] > :not(.call-sky, .call-photo) { position: relative; z-index: 1; }
-/* 天空：捲到哪裡都是同一種樣子。淺色深字配白玻璃，深色白字配灰玻璃，都厚到雲海、地平線上讀得清楚 */
+/* 天空：捲到哪裡都是同一種樣子。淺色深字配霧藍玻璃，深色白字配灰玻璃。說的話跟聊天室同一組泡泡（styles/tokens.css 的 --bubble-*） */
 :where(html:not([data-float-theme="dark"])) .watch-overlay[data-call-art="sky"] {
   --ca-ink: #1a2440;
   --ca-soft: #26314e;
-  --ca-glass: rgb(250 251 254 / 80%);
-  --ca-line: rgb(255 255 255 / 72%);
+  --ca-glass: var(--mist-glass);
+  --ca-line: var(--mist-rim);
   --ca-halo: none;
-  --ca-got: rgb(250 251 254 / 80%);
-  --ca-got-line: rgb(255 255 255 / 72%);
-  --ca-sent: rgb(216 229 249 / 94%);
+  --ca-got: var(--mist-glass);
+  --ca-got-line: var(--mist-rim);
   & .watch-compose { --ca-ink: #fff; }
 }
 :where(html[data-float-theme="dark"]) .watch-overlay[data-call-art="sky"] { --ca-got: rgb(56 64 78 / 72%); --ca-halo: 0 0 2px rgb(22 27 35 / 86%), 0 0 6px rgb(22 27 35 / 74%), 0 0 14px rgb(22 27 35 / 60%); }
@@ -336,6 +335,8 @@ body:has(.phone-shell:not([data-custom-font], [data-type-mode="sans"], [data-fon
 .watch-overlay[data-call-art] .watch-log { -webkit-mask-image: linear-gradient(transparent, #000 12px); mask-image: linear-gradient(transparent, #000 12px); padding-top: 12px; }
 .watch-overlay[data-call-art] .watch-msg { padding: 7px 13px; border: 0; border-radius: 17px; background: var(--ca-got); box-shadow: inset 0 0 0 1px var(--ca-got-line); color: var(--ca-ink); animation: call-art-rise .22s ease-out; }
 .watch-overlay[data-call-art] .watch-msg-user { background: var(--ca-sent); box-shadow: none; color: var(--ca-sent-ink); }
+.watch-overlay[data-call-art="sky"] .watch-msg { background: var(--bubble-other); box-shadow: inset 0 0 0 1px var(--bubble-other-line); color: var(--bubble-other-ink); text-shadow: none; }
+.watch-overlay[data-call-art="sky"] .watch-msg-user { background: var(--bubble-self); box-shadow: inset 0 0 0 1px var(--bubble-self-line); color: var(--bubble-self-ink); }
 .watch-overlay[data-call-art] .watch-msg:has(> .watch-msg-img) { padding: 4px; border-radius: 14px; }
 .watch-overlay[data-call-art] .watch-msg-img { border-radius: 10px; }
 .watch-overlay[data-call-art] .watch-icon-btn { width: 44px; height: 44px; color: var(--ca-ink); }

@@ -88,7 +88,7 @@ body:has(.phone-shell:is([data-custom-font], [data-font-weight="700"])) .chat-in
 .chat-info-root .chat-info-sky :is(.modal-body, .modal-body p, .screen-fx-subtitle, .screen-fx-note, .chat-bilingual-prompt-desc) { color: var(--sky-muted); font-family: var(--sky-sans); font-weight: var(--float-weight, 400); opacity: 1; }
 .chat-info-root .chat-info-sky .ui-icon-circle { background: rgb(255 255 255 / 9%); color: var(--sky-paper); }
 .chat-info-root .chat-info-sky .ui-btn-danger { background: rgb(150 62 62 / 34%); color: #ffe3df; }
-:root:not([data-float-theme="dark"]) .chat-info-root:not([data-photo]) .chat-info-sky .ui-btn-danger.ui-btn-danger { background: rgb(143 31 42 / 12%); color: #8f1f2a; }
+:root:not([data-float-theme="dark"]) .chat-info-root:not([data-photo]) .chat-info-sky .ui-btn-danger.ui-btn-danger { background: rgb(143 31 42 / 12%); color: var(--mist-danger); }
 .chat-info-root .chat-info-sky .modal-overlay :is(.modal-sheet, .chat-info-sheet) {
   border: 1px solid var(--sky-rim);
   border-bottom: 0;

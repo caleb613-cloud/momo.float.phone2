@@ -1,7 +1,7 @@
 @import "./chat-photo-art.css";
 @import "./chat-own-art.css";
 /* 聊天室「＋」打開的彈窗、訊息的彈窗和底部面板、AI 助手的彈窗：跟聊天室同一片天空、同一種淡玻璃。
-   外層是 components/chat/room-sheet.tsx 的 .room-sheet；淺色是深字配白玻璃，深色是白字，位置在哪裡都一樣。
+   外層是 components/chat/room-sheet.tsx 的 .room-sheet；淺色是霧藍玻璃配深字（styles/tokens.css 的 --mist-*），深色是白字，位置在哪裡都一樣。
    手機上聊天室搬到 body 底下，選擇器不能靠 .phone-shell。 */
 html:root:root:root:root .chat-room-wrapper[data-room-art] {
   --sheet-ink: #fff;
@@ -141,17 +141,17 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
 
 /* 淺色的天空（使用者自己的背景圖是 photo，不走這裡） */
 html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-room-art=""] .room-sheet {
-  --sheet-ink: rgb(21 30 54);
-  --sheet-soft: rgb(44 55 82);
-  --sheet-line: rgb(32 42 70 / 24%);
-  --sheet-field: rgb(255 255 255 / 44%);
-  --sheet-back: rgb(52 72 122 / 6%);
-  --sheet-go: rgb(52 72 122 / 14%);
-  --sheet-glass: rgb(250 251 254 / 84%);
+  --sheet-ink: var(--mist-ink);
+  --sheet-soft: var(--mist-soft);
+  --sheet-line: var(--mist-field-edge);
+  --sheet-field: var(--mist-field);
+  --sheet-back: rgb(40 60 112 / 6%);
+  --sheet-go: var(--mist-fill);
+  --sheet-glass: var(--mist-sheet);
   --sheet-shade: none;
-  --sheet-dot: #98481a;
-  & :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) { --c-danger: #8a1c28; border-color: rgb(255 255 255 / 72%); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-  & :is(.ui-btn-danger, .ui-btn-soft-danger) { --sheet-ink: #7d1825; background: rgb(143 31 42 / 11%) !important; }
+  --sheet-dot: #86380e;
+  & :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) { --c-danger: var(--mist-danger); border-color: var(--mist-rim); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  & :is(.ui-btn-danger, .ui-btn-soft-danger) { --sheet-ink: var(--mist-danger); background: rgb(143 31 42 / 11%) !important; }
 }
 
 /* 深色：12% 白的灰黑淡玻璃，整張都是亮字，字後面一圈暗暈 */
