@@ -11,6 +11,8 @@ const TAGGED_FIELD_KEY_ALIASES: Array<[RegExp, string]> = [
   [/^對話串ID$/, "執行緒ID"],
   // 舊模板寫「賬號」（OpenCC 誤譯），現在統一讀「帳號」。
   [/賬號/g, "帳號"],
+  // 「點讚」「點贊」都認（點讚量、評論N點讚量、點讚通知、獲讚、已讚…）；只換標籤名，正文不經過這裡。
+  [/讚/g, "贊"],
 ];
 
 export function applyTaggedFieldKeyAliases(key: string): string {
