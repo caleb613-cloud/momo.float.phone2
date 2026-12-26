@@ -269,6 +269,25 @@
   --ease-breathe: cubic-bezier(0.45, 0, 0.55, 1);
 }
 
+/* 對話泡泡：聊天室（chat-room-art.css）和記憶庫的短期記憶同一組，只在這裡改。
+   other 是對方、self 是自己。使用者自己設的泡泡色另外走 data-own，不會用到這裡 */
+:root {
+  --bubble-other: rgb(252 253 255 / 86%);
+  --bubble-other-ink: #202a41;
+  --bubble-other-line: rgb(255 255 255 / 62%);
+  --bubble-self: rgb(166 188 224 / 80%);
+  --bubble-self-ink: #14203a;
+  --bubble-self-line: rgb(255 255 255 / 34%);
+}
+:root[data-float-theme="dark"] {
+  --bubble-other: rgb(74 84 99 / 66%);
+  --bubble-other-ink: #fff;
+  --bubble-other-line: rgb(255 255 255 / 14%);
+  --bubble-self: rgb(112 130 162 / 62%);
+  --bubble-self-ink: #fff;
+  --bubble-self-line: rgb(255 255 255 / 17%);
+}
+
 /* 沿用美化包的主題訊號與 :root 權重，讓自訂色票優先。 */
 :root:where([data-float-theme="dark"][data-float-dark]) {
   --c-header-bg: #181e2c;
