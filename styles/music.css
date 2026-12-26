@@ -3625,8 +3625,8 @@
     align-items: center;
     margin-top: 8px;
     border: none;
-    background: rgba(255, 255, 255, 0.05);
-    color: #9db4e8;
+    background: color-mix(in srgb, var(--c-music-text) 8%, transparent);
+    color: var(--c-music-text);
     font-size: calc(10.8px*var(--app-text-scale,1));
     font-family: inherit;
     padding: 5px 10px;
@@ -3652,7 +3652,7 @@
 }
 
 .mcmt-reply b {
-    color: #9db4e8;
+    color: color-mix(in srgb, var(--c-icon-active) 70%, var(--c-music-text));
     font-weight: 600;
 }
 
@@ -5387,6 +5387,14 @@ html:not([data-float-dark]:where([data-float-theme="dark"])) .mp-lumen .mp-title
   color: var(--c-panel);
   box-shadow: none;
 }
+/* 沒設過強調色：一樣是白色按鈕、深色字，只是透一點，看得到後面的天空 */
+:where([data-float-theme="dark"][data-float-dark="app"]) .music-app:where(:not([data-own-accent])) .music-playlist-play-all {
+  background: linear-gradient(180deg, rgb(240 244 250 / 78%), rgb(240 244 250 / 62%));
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #1c2734;
+  box-shadow: 0 4px 14px rgb(6 12 20 / 18%), inset 0 1px 0 rgb(255 255 255 / 60%);
+}
 :where([data-float-theme="dark"][data-float-dark="app"]) .music-app .music-daily-play { background: var(--c-icon-active); color: var(--c-panel); box-shadow: 0 4px 12px var(--c-music-overlay); }
 :where([data-float-theme="dark"][data-float-dark="app"]) .music-app .music-heart-btn { background: var(--ui-press); color: var(--c-text-title); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%); }
 :where([data-float-theme="dark"][data-float-dark="app"]) :is(.music-bg-mode, .music-pl-chip)[data-on] { border-color: rgb(255 255 255 / 34%); }
@@ -5440,3 +5448,47 @@ html:not([data-float-dark]:where([data-float-theme="dark"])) .mp-lumen .mp-title
 }
 :where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell .mini-app-window .mini-app-titlebar { background: var(--c-panel); border-bottom-color: rgb(255 255 255 / 10%); }
 :where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell .mini-app-window .mini-app-resize::after { border-right-color: rgb(255 255 255 / 40%); border-bottom-color: rgb(255 255 255 / 40%); }
+/* 「儲存／載入方案」彈窗掛在音樂外面、讀不到裡面的色票，淺色時會拿到預設的黑底；這裡給它跟自訂樣式面板同一組 */
+:where(html:not([data-float-theme="dark"])) .phone-shell[data-app="music"] .css-scheme-overlay {
+  --c-music-bg: var(--c-panel);
+  --c-music-surface: var(--c-input);
+  --c-music-surface-solid: var(--c-panel-border);
+  --c-music-text: var(--c-text-title);
+  --c-music-accent: var(--c-icon-active);
+}
+/* 淺色：評論輸入列原本是黑色半透明，配深色字看不清楚；歌手頁封面下緣是黑的，數字要用淺字 */
+:where(html:not([data-float-theme="dark"])) .mcmt-input-bar { background: color-mix(in srgb, var(--c-panel) 88%, transparent); border-top-color: var(--c-panel-border); }
+:where(html:not([data-float-theme="dark"])) .mcmt-input { background: var(--c-input); }
+:where(html:not([data-float-theme="dark"])) .mart-stats { color: rgb(255 255 255 / 88%); text-shadow: 0 1px 8px rgb(0 0 0 / 50%); }
+
+/* ═══════════════════════════════════════════════════════
+   淺色：歌單、播放列表、收藏跟首頁同一套霧白玻璃，主要按鈕用主題的強調色。
+   歌單詳情留著原本的珊瑚紅；使用者自己定過強調色（data-own-accent）才跟著她的顏色。
+   跟上面深色那段一樣用 :where，使用者的自訂樣式照樣蓋得過。
+   ═══════════════════════════════════════════════════════ */
+:where(html:not([data-float-theme="dark"])) :is(.music-app, .music-player.mp-lumen) {
+  --c-music-overlay: rgb(24 34 62 / 14%);
+}
+:where(html:not([data-float-theme="dark"])) :is(.music-app:where([data-own-accent], :not(:has(.music-playlist-detail))), .music-player.mp-lumen) {
+  --c-music-primary-dim: color-mix(in srgb, var(--c-icon-active) 12%, transparent);
+  --c-music-accent-dim: color-mix(in srgb, var(--c-icon-active) 9%, transparent);
+}
+:where(html:not([data-float-theme="dark"])) .phone-shell :is(.music-settings-modal-overlay > .music-settings-modal-dialog, .music-player .music-queue-drawer, .music-player .music-playlist-picker) {
+  background: color-mix(in srgb, var(--c-panel) 80%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  backdrop-filter: blur(24px) saturate(1.25);
+  box-shadow: 0 6px 26px rgb(15 26 60 / 18%), inset 0 0 0 .6px rgb(255 255 255 / 40%);
+}
+:where(html:not([data-float-theme="dark"])) .phone-shell .music-app .music-settings-modal-overlay { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:where(html:not([data-float-theme="dark"])) .music-app:where([data-own-accent]) .music-playlist-play-all,
+:where(html:not([data-float-theme="dark"])) .music-app :is(.music-settings-btn-primary, .music-heart-btn) { background: var(--c-icon-active); color: var(--c-on-active); box-shadow: none; }
+:where(html:not([data-float-theme="dark"])) .music-app .music-bg-mode[data-on] { background: color-mix(in srgb, var(--c-icon-active) 12%, transparent); }
+:where(.music-app) .music-bg-mode[data-on],
+:where(html[data-float-theme="dark"] .music-app, .music-app[data-own-accent], .music-app:not(:has(.music-playlist-detail))) .music-pl-chip[data-on] { color: var(--c-text-title); border-color: color-mix(in srgb, var(--c-icon-active) 50%, transparent); }
+:where(html[data-float-theme="dark"] .music-app, .music-app[data-own-accent], .music-app:not(:has(.music-playlist-detail))) .music-song[data-playing] { background: color-mix(in srgb, var(--c-icon-active) 11%, transparent); box-shadow: none; }
+/* 佇列和收藏到歌單：細線分開、淡字也讀得到 */
+:where(.music-player) :is(.music-queue-header, .music-playlist-picker-header) { border-bottom-color: var(--ui-hairline); font: 400 calc(16px * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular); }
+:where(.music-player) .music-queue-item + .music-queue-item, :where(.music-player) .music-playlist-picker-item + .music-playlist-picker-item { border-top: .6px solid color-mix(in srgb, var(--ui-hairline) 16%, transparent); }
+:where(.music-player) .music-queue-item[data-current] { background: var(--c-music-primary-dim); }
+:where(.music-player) :is(.music-queue-count, .music-queue-item-idx) { opacity: 1; }
+:where(.music-player) .music-queue-item-del { opacity: .75; }

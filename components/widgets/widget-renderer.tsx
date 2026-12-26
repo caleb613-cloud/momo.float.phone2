@@ -457,7 +457,7 @@ function FreestyleFrame72Widget({ config, widgetId, onConfigChange, preview }: a
           className="wg-f72-slot wg-f72-s4" 
           style={img4 ? { backgroundImage: `url(${img4})` } : {}}
           onClick={preview ? undefined : () => up4.triggerUpload()}
-          title="點選馬上右下圖"
+          title="點選上傳右下圖"
         />
         
         <img 
@@ -1500,9 +1500,9 @@ function MascotWidget() {
           width: 100%;
           height: 100%;
           border-radius: 18px;
-          background: linear-gradient(135deg, rgba(200,180,240,0.12) 0%, rgba(255,200,220,0.08) 50%, rgba(160,140,220,0.06) 100%);
+          background: linear-gradient(135deg, rgba(232,238,250,0.12) 0%, rgba(232,238,250,0.08) 50%, rgba(232,238,250,0.06) 100%);
           border: none;
-          box-shadow: 0 0 12px rgba(200,180,240,0.08), inset 0 0 20px rgba(200,180,240,0.04);
+          box-shadow: 0 0 12px rgba(232,238,250,0.08), inset 0 0 20px rgba(232,238,250,0.04);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -1516,8 +1516,8 @@ function MascotWidget() {
           left: 50%;
           transform: translateX(-50%);
           font-size: calc(18px*var(--app-text-scale,1));
-          color: rgba(200,180,240,0.35);
-          text-shadow: 0 0 6px rgba(200,180,240,0.15);
+          color: rgba(232,238,250,0.35);
+          text-shadow: 0 0 6px rgba(232,238,250,0.15);
           z-index: 2;
         }
         /* ── Border glow corners ── */
@@ -1527,7 +1527,7 @@ function MascotWidget() {
           inset: 0;
           border-radius: 18px;
           border: 1.5px solid transparent;
-          background: linear-gradient(135deg, rgba(200,180,240,0.3), rgba(255,200,220,0.2), rgba(160,200,240,0.3), rgba(200,180,240,0.3)) border-box;
+          background: linear-gradient(135deg, rgba(232,238,250,0.3), rgba(232,238,250,0.2), rgba(232,238,250,0.3), rgba(232,238,250,0.3)) border-box;
           -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
           -webkit-mask-composite: xor;
           mask-composite: exclude;
@@ -1541,7 +1541,7 @@ function MascotWidget() {
           pointer-events: none;
           -webkit-user-drag: none;
           object-fit: contain;
-          filter: drop-shadow(0 2px 6px rgba(200,180,240,0.3));
+          filter: drop-shadow(0 2px 6px rgba(232,238,250,0.3));
           animation: wg-mascot-bounce 3s ease-in-out infinite;
         }
         @keyframes wg-mascot-bounce {
@@ -1565,12 +1565,12 @@ function MascotWidget() {
           display: inline-block;
           padding: 4px 10px;
           border-radius: 12px;
-          background: rgba(80, 60, 140, 0.45);
-          border: 1px solid rgba(200,180,240,0.25);
+          background: var(--c-home-glass);
+          border: 1px solid rgba(232,238,250,0.25);
           white-space: nowrap;
           color: rgba(255,255,255,0.9);
           position: relative;
-          font-family: "Zpix", "Press Start 2P", monospace;
+          font-family: inherit;
           font-size: calc(10px*var(--app-text-scale,1));
           letter-spacing: 0.04em;
           text-shadow: 0 1px 0 rgba(0,0,0,0.3);
@@ -1585,7 +1585,7 @@ function MascotWidget() {
           height: 0;
           border-left: 5px solid transparent;
           border-right: 5px solid transparent;
-          border-top: 6px solid rgba(80, 60, 140, 0.45);
+          border-top: 6px solid var(--c-home-glass);
         }
         @keyframes wg-mascot-bubble-in {
           from { opacity: 0; transform: translateY(4px); }
@@ -1593,9 +1593,9 @@ function MascotWidget() {
         }
         .wg-mascot-sparkle {
           position: absolute; width: 6px; height: 6px;
-          border-radius: 50%; background: rgba(200,180,240,0.5);
+          border-radius: 50%; background: rgba(232,238,250,0.5);
           animation: wg-mascot-sparkle 2s ease-in-out infinite;
-          box-shadow: 0 0 4px rgba(200,180,240,0.3);
+          box-shadow: 0 0 4px rgba(232,238,250,0.3);
         }
         @keyframes wg-mascot-sparkle {
           0%, 100% { opacity: 0; transform: scale(0) rotate(0deg); }
@@ -1604,7 +1604,7 @@ function MascotWidget() {
         .wg-mascot-star {
           position: absolute;
           font-size: calc(10px*var(--app-text-scale,1));
-          color: rgba(200,180,240,0.3);
+          color: rgba(232,238,250,0.3);
           animation: wg-mascot-star-float 4s ease-in-out infinite;
         }
         @keyframes wg-mascot-star-float {

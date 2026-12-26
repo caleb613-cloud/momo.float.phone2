@@ -3,6 +3,7 @@
 import { Check, ChevronLeft, Trash2 } from "lucide-react";
 import { Input } from "../ui/form";
 import { CalendarDialog } from "./calendar-dialog";
+import { EventIcon } from "./event-icon";
 import type { CalendarColorKey } from "@/lib/calendar-types";
 import { CALENDAR_COLOR_KEYS, CALENDAR_MEETUP_LABEL } from "@/lib/calendar-utils";
 
@@ -161,7 +162,7 @@ export function CalendarEventEditModal({
                   onClick={() => onChange({ ...draft, emoji: "" })}
                   aria-label={`取消 ${draft.emoji}`}
                 >
-                  {draft.emoji}
+                  <EventIcon emoji={draft.emoji} size={19} />
                 </button>
               ) : null}
               {EMOJI_PRESETS.map(emoji => (
@@ -173,7 +174,7 @@ export function CalendarEventEditModal({
                   onClick={() => onChange({ ...draft, emoji: draft.emoji === emoji ? "" : emoji })}
                   aria-label={`使用 ${emoji}`}
                 >
-                  {emoji}
+                  <EventIcon emoji={emoji} size={19} />
                 </button>
               ))}
             </div>

@@ -39,10 +39,19 @@ import {
 type Props = { onClose: () => void };
 type TabId = "recommend" | "mine" | "search" | "local";
 
+/** 使用者自己定過強調色沒有；沒有的話淺色的歌單詳情留著珊瑚紅 */
+function hasOwnAccent(): boolean {
+    const theme = readThemeProfile();
+    return Boolean(theme.cssOverrides?.["--c-icon-active"]) || /--c-icon-active\s*:/.test(theme.globalCustomCSS || "");
+}
+
 export default function MusicApp({ onClose }: Props) {
     const [tracks, setTracks] = useState<MusicTrack[]>([]);
     const [loading, setLoading] = useState(true);
     const [tab, setTab] = useState<TabId>("local");
+    // 從熱搜點進搜尋頁時帶過去的關鍵字
+    const [searchKeyword, setSearchKeyword] = useState("");
+    const [ownAccent] = useState(hasOwnAccent);
     const [hasNetease, setHasNetease] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const [showCssEditor, setShowCssEditor] = useState(false);
@@ -203,7 +212,7 @@ export default function MusicApp({ onClose }: Props) {
         addedAt: new Date().toISOString(),
     }), []);
 
-    /** Play a Netease song. list＝畫面上的清單，整份當佇列；沒有清單（熱搜、動態）才只加這一首 */
+    /** Play a Netease song. list＝畫面上的清單，整份當佇列；沒有清單（動態）才只加這一首 */
     const handlePlayNetease = useCallback(async (result: NeteaseSearchResult, list?: NeteaseSearchResult[]) => {
         const trackId = `netease_${result.id}`;
         beginMusicLoadingToast(trackId);
@@ -288,7 +297,7 @@ export default function MusicApp({ onClose }: Props) {
     };
 
     return (
-        <div className="music-app" style={appBgStyle(bgCfg)} {...(player.currentTrack ? { "data-nowbar": "" } : {})}>
+        <div className="music-app" data-own-accent={ownAccent ? "" : undefined} style={appBgStyle(bgCfg)} {...(player.currentTrack ? { "data-nowbar": "" } : {})}>
             {customCss && <SessionCustomCSS css={customCss} scope=".music-app" />}
             {musicToast && (
                 <div className="music-toast-overlay">
@@ -367,7 +376,7 @@ export default function MusicApp({ onClose }: Props) {
                     formatTime={formatTime}
                     onPlayNetease={handlePlayNetease}
                     onPlayAll={handlePlayAllNetease}
-                    onGoSearch={() => setTab("search")}
+                    onGoSearch={(keyword) => { setSearchKeyword(keyword ?? ""); setTab("search"); }}
                     onOpenDaily={setDailyView}
                     onOpenPlaylist={setActivePlaylist}
                 />
@@ -412,7 +421,7 @@ export default function MusicApp({ onClose }: Props) {
             )}
 
             {tab === "search" && hasNetease && (
-                <OnlineSearchTab player={player} formatTime={formatTime} onPlayNetease={handlePlayNetease} />
+                <OnlineSearchTab initialQuery={searchKeyword} player={player} formatTime={formatTime} onPlayNetease={handlePlayNetease} />
             )}
 
             {/* 空清單直接在面板內上傳。 */}
@@ -481,7 +490,7 @@ export default function MusicApp({ onClose }: Props) {
                     <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 10.5 12 3l9 7.5V21h-6v-6h-6v6H3z" /></svg>
                     <span>推薦</span>
                 </button>
-                <button className="music-tabbar-item" {...(tab === "search" ? { "data-active": "" } : {})} onClick={() => setTab("search")}>
+                <button className="music-tabbar-item" {...(tab === "search" ? { "data-active": "" } : {})} onClick={() => { if (tab !== "search") setSearchKeyword(""); setTab("search"); }}>
                     <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
                     <span>搜尋</span>
                 </button>
@@ -533,7 +542,7 @@ function RecommendTab({ formatTime, onPlayNetease, onPlayAll, onGoSearch, onOpen
     formatTime: (s: number) => string;
     onPlayNetease: (r: NeteaseSearchResult, list?: NeteaseSearchResult[]) => void;
     onPlayAll: (results: NeteaseSearchResult[]) => void;
-    onGoSearch: () => void;
+    onGoSearch: (keyword?: string) => void;
     onOpenDaily: (songs: NeteaseSearchResult[]) => void;
     onOpenPlaylist: (playlist: NeteasePlaylist) => void;
 }) {
@@ -578,7 +587,7 @@ function RecommendTab({ formatTime, onPlayNetease, onPlayAll, onGoSearch, onOpen
             <div className="music-greet">
                 <div className="music-greet-hello">{greeting.hello}</div>
                 <div className="music-greet-sub">{dailySongs.length > 0 ? `根據你的口味，今天更新了 ${dailySongs.length} 首推薦` : greeting.sub}</div>
-                <button className="music-search-pill" onClick={onGoSearch}>
+                <button className="music-search-pill" onClick={() => onGoSearch()}>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
                     <span>{hotSearches[0]?.keyword || "搜尋歌曲、歌手、歌單"}</span>
                 </button>
@@ -655,7 +664,7 @@ function RecommendTab({ formatTime, onPlayNetease, onPlayAll, onGoSearch, onOpen
                         <MusicSection title="熱搜" action="即時">
                             <div className="music-hot-list">
                                 {hotSearches.slice(0, 8).map((item, idx) => (
-                                    <button key={`${item.keyword}-${idx}`} className="music-hot-item" onClick={() => searchNetease(item.keyword, 1).then(result => result[0] && onPlayNetease(result[0]))}>
+                                    <button key={`${item.keyword}-${idx}`} className="music-hot-item" onClick={() => onGoSearch(item.keyword)}>
                                         <span className="music-hot-rank" {...(idx < 3 ? { "data-top": "" } : {})}>{idx + 1}</span>
                                         <span className="music-hot-word">{item.keyword}</span>
                                         {item.content && <span className="music-hot-desc">{item.content}</span>}
@@ -1259,24 +1268,41 @@ function SongList({ tracks, player, formatTime, onDelete, onPlay }: {
 }
 
 // ── Online Search Tab ──
-function OnlineSearchTab({ player, formatTime, onPlayNetease }: {
+function OnlineSearchTab({ initialQuery, player, formatTime, onPlayNetease }: {
+    initialQuery: string;
     player: MusicControlsValue;
     formatTime: (s: number) => string;
     onPlayNetease: (r: NeteaseSearchResult, list?: NeteaseSearchResult[]) => void;
 }) {
-    const [query, setQuery] = useState("");
+    const [query, setQuery] = useState(initialQuery);
     const [results, setResults] = useState<NeteaseSearchResult[]>([]);
-    const [searching, setSearching] = useState(false);
+    const [searching, setSearching] = useState(Boolean(initialQuery));
+    const [searchedFor, setSearchedFor] = useState("");
 
     const doSearch = async () => {
-        if (!query.trim()) return;
+        const keyword = query.trim();
+        if (!keyword) return;
         setSearching(true);
         try {
-            const r = await searchNetease(query.trim());
+            const r = await searchNetease(keyword);
             setResults(r);
+            setSearchedFor(keyword);
         } catch { /* ignore */ }
         setSearching(false);
     };
+
+    // 從熱搜進來：先列出結果，要聽哪一首自己點
+    useEffect(() => {
+        if (!initialQuery) return;
+        let cancelled = false;
+        void searchNetease(initialQuery).then(r => {
+            if (cancelled) return;
+            setResults(r);
+            setSearchedFor(initialQuery);
+            setSearching(false);
+        });
+        return () => { cancelled = true; };
+    }, [initialQuery]);
 
     return (
         <div className="music-search-tab">
@@ -1323,7 +1349,7 @@ function OnlineSearchTab({ player, formatTime, onPlayNetease }: {
                     <div className="music-empty-icon">
                         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
                     </div>
-                    <div className="music-empty-text">搜尋網易雲音樂</div>
+                    <div className="music-empty-text">{searchedFor ? `找不到「${searchedFor}」` : "搜尋網易雲音樂"}</div>
                 </div>
             )}
         </div>
@@ -1923,6 +1949,7 @@ function formatMusicCount(value: number): string {
 import { MUSIC_CSS_EXAMPLE } from "@/lib/css-examples";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import { kvGet, kvSet, kvRemove } from "@/lib/kv-db";
+import { readThemeProfile } from "@/lib/theme-storage";
 
 function MusicCssEditor({ onClose, onSave }: { onClose: () => void; onSave: (css: string) => void }) {
     const [css, setCss] = useState(() => kvGet("music-custom-css") || "");
