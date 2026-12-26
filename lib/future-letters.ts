@@ -1,6 +1,7 @@
 // lib/future-letters.ts — 寫給未來的信：角色自己挑寄達日，到那天以私聊訊息送到。
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
+import { noticeLlmCut } from "./llm-cut";
 import { loadCharacters } from "./character-storage";
 import { createOrGetSession, pushChatMessage } from "./chat-storage";
 import { APP_NO_INVENTED_HISTORY_RULE, buildAppWorldSetting, formatUserIdentityLines, loadAppMemories, recentPrivateChatLines } from "./app-character-context";
@@ -313,6 +314,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void): Promi
   );
   const text = result.content?.trim();
   if (!text) throw new Error(result.error || "這次沒寫成，再試一次");
+  noticeLlmCut(result.finishReason, "letters");
   return text;
 }
 

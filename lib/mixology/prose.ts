@@ -79,8 +79,8 @@ function makeFamily(names: string): TagFamily {
     };
 }
 
-const TICKET_TAGS = makeFamily("狀態列|小票");
-const ENCORE_TAGS = makeFamily("小劇場|尾調");
+const TICKET_TAGS = makeFamily("狀態列|狀態欄|状态栏|状态列|小票");
+const ENCORE_TAGS = makeFamily("小劇場|小剧场|尾調|尾调");
 
 function lastMatch(re: RegExp, text: string): RegExpExecArray | null {
     re.lastIndex = 0;
@@ -126,6 +126,19 @@ export function mixStreamText(partial: string): string {
     return String(partial ?? "");
 }
 
+/** 沒收尾的狀態列在哪裡結束（正文從哪裡開始）；看不出來回 -1，照舊整段收 */
+function ticketBodyEnd(rest: string): number {
+    let end = -1;
+    let at = 0;
+    for (const part of rest.split(/(\n[ \t]*\n+)/)) {
+        const lines = part.split("\n").filter((line) => line.trim());
+        const isFields = lines.length > 0 && lines.filter((line) => /^\s*(?:[-•·*#]|[^\s：:=，。！？「」]{1,12}\s*[：:=|｜])/.test(line)).length * 2 >= lines.length;
+        if (isFields) end = at + part.length;
+        at += part.length;
+    }
+    return end >= 0 && rest.slice(end).trim() ? end : -1;
+}
+
 export function extractMixBlocks(rawInput: string): {
     text: string;
     /** 第一塊（多數對局仍是單塊，也是舊呼叫方要的那份） */
@@ -148,13 +161,18 @@ export function extractMixBlocks(rawInput: string): {
         const pick = tOpen && eOpen ? (tOpen.index > eOpen.index ? "t" : "e") : tOpen ? "t" : eOpen ? "e" : null;
         if (pick) {
             const m = (pick === "t" ? tOpen : eOpen) as RegExpExecArray;
-            const inner = text.slice(m.index + m[0].length).trim();
+            const before = text.slice(0, m.index).trim();
+            // 狀態列規定寫在最開頭：漏了收尾又整段收走的話，正文會一個字都不剩。
+            // 這時只收到最後一行「欄位：內容」後面的空行為止，其餘是正文
+            const cutAt = pick === "t" && !before ? ticketBodyEnd(text.slice(m.index + m[0].length)) : -1;
+            const bodyStart = cutAt < 0 ? text.length : m.index + m[0].length + cutAt;
+            const inner = text.slice(m.index + m[0].length, bodyStart).trim();
             if (inner) {
                 const name = m[1]?.trim();
                 const block = name ? { name, raw: inner } : { raw: inner };
                 if (pick === "t") tickets.push(block);
                 else encores.push(block);
-                text = text.slice(0, m.index).trim();
+                text = [before, text.slice(bodyStart).trim()].filter(Boolean).join("\n\n");
             }
         }
     }
