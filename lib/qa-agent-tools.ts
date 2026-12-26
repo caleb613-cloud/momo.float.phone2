@@ -121,7 +121,7 @@ async function pingApiConfig(config: ApiConfig, signal?: AbortSignal): Promise<s
     const onOuterAbort = () => abort.abort();
     signal?.addEventListener("abort", onOuterAbort);
     try {
-        const request = buildProviderRequest(config, null, [{ role: "user", content: "連通性測試，只回復：ok" }]);
+        const request = buildProviderRequest(config, null, [{ role: "user", content: "連線測試，只回覆：ok" }]);
         const response = await fetch(request.url, {
             method: "POST",
             headers: request.headers,
@@ -223,7 +223,7 @@ const errorLogTool: QaTool = {
         const lines: string[] = [];
         const errors = getQaErrorEntries();
         if (errors.length === 0) {
-            lines.push("本次會話沒有捕獲到執行時報錯。（收集範圍：宿主頁面與本機測試遊戲/劇場 iframe；自定義 APP 內部報錯不在此列，「沒有報錯」不代表你寫的程式碼沒問題——排查程式碼問題請用「讀取」看原始碼。）");
+            lines.push("本次會話沒有捕獲到執行時報錯。（收集範圍：宿主頁面與本機測試遊戲/劇場 iframe；自訂 APP 內部報錯不在此列，「沒有報錯」不代表你寫的程式碼沒問題——排查程式碼問題請用「讀取」看原始碼。）");
         } else {
             lines.push(`捕獲到 ${errors.length} 條報錯（最近 10 條）：`);
             for (const entry of errors.slice(-10)) {
@@ -297,7 +297,7 @@ const faqTool: QaTool = {
         if (find) {
             const hits = searchQaFaq(find);
             if (hits.length === 0) {
-                return `答疑文件裡沒有找到與「${find}」相關的條目。可換關鍵詞再查，或（已連線倉庫時）用「搜尋倉庫程式碼」「讀取倉庫檔案」從原始碼求證；仍無結論就如實告訴使用者並用「記錄反饋」登記。`;
+                return `答疑文件裡沒有找到與「${find}」相關的條目。可換關鍵詞再查，或（已連線倉庫時）用「搜尋倉庫程式碼」「讀取倉庫檔案」從原始碼求證；仍無結論就如實告訴使用者並用「記錄回報」登記。`;
             }
             return `【答疑文件命中 ${hits.length} 條】\n\n${hits.join("\n\n")}`;
         }
@@ -577,7 +577,7 @@ const githubBranchTool: QaTool = {
         const from = typeof args.from === "string" && args.from.trim() ? args.from.trim() : undefined;
         const result = await createQaBranch(config, { name, from }, context?.signal);
         if (!result.created) return `分支「${name}」已存在，可直接往它提交。`;
-        return `✓ 已從「${result.from}」建立分支「${name}」。之後「釋出」type=repo 時用 branch 參數即可提交到該分支。`;
+        return `✓ 已從「${result.from}」建立分支「${name}」。之後「發布」type=repo 時用 branch 參數即可提交到該分支。`;
     },
 };
 
@@ -660,7 +660,7 @@ const githubStageFileTool: QaTool = {
         if (total > COMMIT_STAGE_MAX_TOTAL_CHARS) return `暫存區總量超限（${total} > ${COMMIT_STAGE_MAX_TOTAL_CHARS} 字元）。`;
         commitStaging().set(path, next);
         persistCommitStaging();
-        return `✓ 已暫存 ${path}（當前 ${next.length.toLocaleString()} 字元${args.append === true ? "，本次為追加" : ""}）。暫存區：${commitStagingSummary()}。繼續追加或暫存其他檔案；全部寫完後用「釋出」type=repo 提交（需 message）。`;
+        return `✓ 已暫存 ${path}（當前 ${next.length.toLocaleString()} 字元${args.append === true ? "，本次為追加" : ""}）。暫存區：${commitStagingSummary()}。繼續追加或暫存其他檔案；全部寫完後用「發布」type=repo 提交（需 message）。`;
     },
 };
 
@@ -983,30 +983,30 @@ const GITHUB_WRITE_TOOLS: QaTool[] = [
 
 // ── 登錄檔與執行入口 ──────────────────────────────────
 
-// ── 反饋閉環工具 ──
+// ── 回報閉環工具 ──
 
 let feedbackSeq = 0;
 
 const feedbackTool: QaTool = {
-    name: "記錄反饋",
+    name: "記錄回報",
     nativeName: "record_feedback",
     parameters: {
         type: "object",
         properties: {
-            kind: { type: "string", enum: ["feature", "bug", "other"], description: "反饋型別" },
+            kind: { type: "string", enum: ["feature", "bug", "other"], description: "回報型別" },
             title: { type: "string", description: "一句話標題" },
-            detail: { type: "string", description: "詳細描述；bug 請含復現步驟與期望行為" },
+            detail: { type: "string", description: "詳細描述；bug 請含重現步驟與期望行為" },
         },
         required: ["kind", "title", "detail"],
     },
     description:
-        "當用戶提出你無法直接處理的核心功能需求或產品級 bug（需要改動應用本體程式碼、而非使用者自己的倉庫或本地設定）時，把它整理成結構化反饋單留存；若已連線 GitHub 倉庫並有寫權限，會同時建立一個 issue。",
+        "當用戶提出你無法直接處理的核心功能需求或產品級 bug（需要改動應用本體程式碼、而非使用者自己的倉庫或本地設定）時，把它整理成結構化回報單留存；若已連線 GitHub 倉庫並有寫權限，會同時建立一個 issue。",
     schemaLines: [
         "  參數：",
-        "    · kind (必填) — feature（功能建議）/ bug（問題反饋）/ other",
+        "    · kind (必填) — feature（功能建議）/ bug（問題回報）/ other",
         "    · title (必填) — 一句話標題",
-        "    · detail (必填) — 詳細描述；bug 請含復現步驟與期望行為",
-        '  呼叫：[執行動作:記錄反饋({"kind":"feature","title":"希望群聊支援訊息撤回","detail":"…"})]',
+        "    · detail (必填) — 詳細描述；bug 請含重現步驟與期望行為",
+        '  呼叫：[執行動作:記錄回報({"kind":"feature","title":"希望群聊支援訊息撤回","detail":"…"})]',
     ],
     async run(args, context) {
         const kind = args.kind === "bug" || args.kind === "other" ? args.kind : "feature";
@@ -1034,18 +1034,18 @@ const feedbackTool: QaTool = {
                     context?.signal,
                 );
                 updateQaFeedbackTicket(ticket.id, { issueUrl: issue.htmlUrl });
-                return `✓ 已記錄反饋並建立 issue #${issue.number}：${issue.htmlUrl}。請告訴使用者已提交，附上 issue 連結。`;
+                return `✓ 已記錄回報並建立 issue #${issue.number}：${issue.htmlUrl}。請告訴使用者已提交，附上 issue 連結。`;
             } catch (error) {
-                return `已在本地記錄反饋「${title}」。嘗試建立 GitHub issue 失敗：${error instanceof Error ? error.message : String(error)}。可讓使用者稍後在「倉庫」檢查 PAT 的 Issues 寫權限。`;
+                return `已在本地記錄回報「${title}」。嘗試建立 GitHub issue 失敗：${error instanceof Error ? error.message : String(error)}。可讓使用者稍後在「倉庫」檢查 PAT 的 Issues 寫權限。`;
             }
         }
-        return `✓ 已在本地記錄反饋「${title}」。當前未連線可寫的 GitHub 倉庫，反饋暫存在本機（使用者可在需要時複製反饋內容發給開發者）。請告知使用者已記錄。`;
+        return `✓ 已在本地記錄回報「${title}」。當前未連線可寫的 GitHub 倉庫，回報暫存在本機（使用者可在需要時複製回報內容發給開發者）。請告知使用者已記錄。`;
     },
 };
 
 // ── 統一 CRUD 工具集 ─────────────────────────────────
 // 主流 agent 形態：內容與倉庫統一定址（type + name/path + field），每個動作只有
-// 一個入口——清單 / 讀取 / 寫入(append 分段) / 編輯(find/replace) / 釋出，再加
+// 一個入口——清單 / 讀取 / 寫入(append 分段) / 編輯(find/replace) / 發布，再加
 // 歸類後的輔助工具。舊工具全部保留為隱藏別名（仍可執行，相容舊會話回放與弱模型
 // 記憶裡的舊指令），但不再出現在系統提示裡。
 
@@ -1066,7 +1066,7 @@ const listTool: QaTool = {
         },
     },
     description:
-        "看看有什麼。scope=local（預設）：本機自定義 APP、遊戲/劇場草稿箱、本機測試內容、兩個暫存區的狀態；scope=repo：已連線 GitHub 倉庫的檔案樹（可 filter 過濾路徑）。",
+        "看看有什麼。scope=local（預設）：本機自訂 APP、遊戲/劇場草稿箱、本機測試內容、兩個暫存區的狀態；scope=repo：已連線 GitHub 倉庫的檔案樹（可 filter 過濾路徑）。",
     schemaLines: [
         "  參數：",
         "    · scope (可選) — local（預設，本機內容與暫存區）/ repo（倉庫檔案樹）",
@@ -1149,7 +1149,7 @@ const writeTool: QaTool = {
         required: ["type", "content"],
     },
     description:
-        "寫內容（新建或整體覆蓋，append=true 則分段追加）：app 按包內 path 寫應用暫存區（單檔案應用只需 index.html；完整包加 manifest.json）；game/theater 按 name+field 寫草稿（可逐欄位分多輪寫）；repo 按 path 寫提交暫存區。大檔案必須分段 append，寫完用「釋出」。",
+        "寫內容（新建或整體覆蓋，append=true 則分段追加）：app 按包內 path 寫應用暫存區（單檔案應用只需 index.html；完整包加 manifest.json）；game/theater 按 name+field 寫草稿（可逐欄位分多輪寫）；repo 按 path 寫提交暫存區。大檔案必須分段 append，寫完用「發布」。",
     schemaLines: [
         "  參數：",
         "    · type (必填) — app（暫存區，配 path）/ game / theater（草稿，配 name+field）/ repo（提交暫存區，配 path）",
@@ -1181,7 +1181,7 @@ const editTool: QaTool = {
         required: ["type", "find", "replace"],
     },
     description:
-        "改已有內容的首選方式（find/replace 片段替換）：只輸出改動片段，省 token 且不會被輸出上限截斷，絕不要整體重寫大檔案。可改：已裝 APP（name）、應用暫存檔案（path）、遊戲/劇場草稿欄位（name+field）、倉庫檔案（type=repo + path，改動進提交暫存區，「釋出」時才提交）。改前先「讀取」核對原文。",
+        "改已有內容的首選方式（find/replace 片段替換）：只輸出改動片段，省 token 且不會被輸出上限截斷，絕不要整體重寫大檔案。可改：已裝 APP（name）、應用暫存檔案（path）、遊戲/劇場草稿欄位（name+field）、倉庫檔案（type=repo + path，改動進提交暫存區，「發布」時才提交）。改前先「讀取」核對原文。",
     schemaLines: [
         "  參數：",
         "    · type (必填) — app / game / theater / repo",
@@ -1213,38 +1213,38 @@ const editTool: QaTool = {
             const next = args.all === true ? base.split(find).join(replace) : base.replace(find, replace);
             commitStaging().set(path, next);
             persistCommitStaging();
-            return `✓ 已替換 ${path} 的 ${args.all === true ? count : 1} 處並暫存（${fromStaging ? "基於暫存內容" : "基於倉庫當前內容"}，現 ${next.length.toLocaleString()} 字元）。全部修改就緒後用「釋出」type=repo 提交。`;
+            return `✓ 已替換 ${path} 的 ${args.all === true ? count : 1} 處並暫存（${fromStaging ? "基於暫存內容" : "基於倉庫當前內容"}，現 ${next.length.toLocaleString()} 字元）。全部修改就緒後用「發布」type=repo 提交。`;
         }
         return workbenchEditLocal(args as Record<string, unknown>, context);
     },
 };
 
 const publishTool: QaTool = {
-    name: "釋出",
+    name: "發布",
     nativeName: "publish_item",
     parameters: {
         type: "object",
         properties: {
-            type: { type: "string", enum: ["app", "game", "theater", "repo"], description: "釋出目標" },
+            type: { type: "string", enum: ["app", "game", "theater", "repo"], description: "發布目標" },
             name: { type: "string", description: "app 單檔案時的應用名；game/theater：草稿標題" },
             message: { type: "string", description: "repo：提交說明（必填）" },
             branch: { type: "string", description: "repo：目標分支，預設倉庫預設分支，不存在會自動建立" },
             deletes: { type: "array", items: { type: "string" }, description: "repo：要刪除的檔案路徑" },
             description: { type: "string", description: "app：一句話簡介" },
             permissions: { type: "array", items: { type: "string" }, description: "app：覆蓋預設權限集" },
-            clear: { type: "boolean", description: "true=不釋出，只清空對應暫存區（app/repo）" },
+            clear: { type: "boolean", description: "true=不發布，只清空對應暫存區（app/repo）" },
         },
         required: ["type"],
     },
     description:
-        "把寫好的內容落地：app=用應用暫存區組包安裝到桌面（有 manifest.json 走完整包，只有 index.html 時配 name 走單檔案）；game/theater=把草稿裝進本機測試（遊戲大廳/黑市劇場）；repo=把提交暫存區的全部修改提交到倉庫（需 message，確認模式會先給使用者確認）。app/game 釋出前會做結構體檢（文件收尾位置、script 配平、內聯指令碼語法試編譯），不過會返回具體問題——按提示「編輯」修復後重新發布即可。",
+        "把寫好的內容落地：app=用應用暫存區組包安裝到桌面（有 manifest.json 走完整包，只有 index.html 時配 name 走單檔案）；game/theater=把草稿裝進本機測試（遊戲大廳/黑市劇場）；repo=把提交暫存區的全部修改提交到倉庫（需 message，確認模式會先給使用者確認）。app/game 發布前會做結構體檢（文件收尾位置、script 配平、行內腳本語法試編譯），不過會返回具體問題——按提示「編輯」修復後重新發布即可。",
     schemaLines: [
         "  參數：",
         "    · type (必填) — app / game / theater / repo",
         "    · name — app 單檔案應用名 / game、theater 草稿標題",
         "    · message (repo 必填) / branch / deletes — 提交說明、目標分支、要刪除的路徑",
         "    · clear (可選) — true=只清空對應暫存區",
-        '  呼叫：[執行動作:釋出({"type":"game","name":"五子棋"})] 或 [執行動作:釋出({"type":"repo","message":"修復計分"})]',
+        '  呼叫：[執行動作:發布({"type":"game","name":"五子棋"})] 或 [執行動作:發布({"type":"repo","message":"修復計分"})]',
     ],
     async run(args, context) {
         if (args.type === "repo") {
@@ -1256,7 +1256,7 @@ const publishTool: QaTool = {
             const deletes = Array.isArray(args.deletes) ? args.deletes : [];
             if (commitStaging().size === 0 && deletes.length === 0) return "提交暫存區為空，也沒有 deletes。先用「寫入」或「編輯」type=repo 修改檔案。";
             const message = typeof args.message === "string" ? args.message.trim() : "";
-            if (!message) return "釋出 repo 需要 message（提交說明）。";
+            if (!message) return "發布 repo 需要 message（提交說明）。";
             const files = [...commitStaging().keys()].map((path) => ({ path, fromStaged: true }));
             return githubCommitTool.run({ message, branch: args.branch, files, deletes: deletes.length ? deletes : undefined }, context);
         }
@@ -1347,7 +1347,7 @@ const branchOpsTool: QaTool = {
         required: ["action", "name"],
     },
     description:
-        "管理倉庫分支：create 新建（已存在不報錯，之後「釋出」type=repo 用 branch 參數提交過去）；delete 刪除（預設分支與工坊工作分支受保護）。",
+        "管理倉庫分支：create 新建（已存在不報錯，之後「發布」type=repo 用 branch 參數提交過去）；delete 刪除（預設分支與工坊工作分支受保護）。",
     schemaLines: [
         "  參數：",
         "    · action (必填) — create / delete",
@@ -1448,8 +1448,8 @@ export function buildQaToolsPrompt(): string {
     lines.push("· 一條回覆裡可以呼叫多個工具；呼叫後等待系統返回工具結果再繼續分析");
     lines.push("· 產品問題沒把握時先用「答疑文件」按關鍵詞檢索；文件查不到且已連線倉庫時再查原始碼；仍無結論就如實說明");
     lines.push("· 回答程式碼問題時，先用「清單」scope=repo 或「搜尋倉庫程式碼」定位，再用「讀取」type=repo 看具體實現，基於真實程式碼作答");
-    lines.push("· 使用者想要新 APP/小遊戲/劇場時：先用「創作指南」讀對應型別的製作說明（可分頁），用「寫入」寫內容（可能超出輸出預算的大檔案才分段 append），寫完「釋出」裝進本機，最後告訴使用者去哪裡開啟；同名會更新。創作所需的協議/API/宣告資料一律以「創作指南」為準，不要查「答疑文件」——那是給使用者答疑用的");
-    lines.push("· 改已有內容（本機或倉庫）一律先「讀取」核對原文，再用「編輯」find/replace 只改動片段，絕不整體重寫大檔案；改完本機內容重新「釋出」生效");
+    lines.push("· 使用者想要新 APP/小遊戲/劇場時：先用「創作指南」讀對應型別的製作說明（可分頁），用「寫入」寫內容（可能超出輸出預算的大檔案才分段 append），寫完「發布」裝進本機，最後告訴使用者去哪裡開啟；同名會更新。創作所需的協議/API/宣告資料一律以「創作指南」為準，不要查「答疑文件」——那是給使用者答疑用的");
+    lines.push("· 改已有內容（本機或倉庫）一律先「讀取」核對原文，再用「編輯」find/replace 只改動片段，絕不整體重寫大檔案；改完本機內容重新「發布」生效");
     lines.push("· 收到工具結果後，用人話向用戶解釋結論和建議，不要原樣羅列");
     lines.push("· 不需要工具時直接回覆文字");
     return lines.join("\n");
@@ -1502,16 +1502,23 @@ export function formatQaToolSubtitle(name: string, args?: Record<string, unknown
     return parts.join(" ");
 }
 
+/** 改過名的工具：舊對話裡寫的是舊名，模型照著叫也要找得到。 */
+const RENAMED_QA_TOOLS: Record<string, string> = { "釋出": "發布", "記錄反饋": "記錄回報" };
+
+export function findQaTool(name: string): QaTool | undefined {
+    return QA_TOOLS.find((t) => t.name === (RENAMED_QA_TOOLS[name] ?? name));
+}
+
 export async function runQaToolCall(call: ToolCall, context?: QaToolContext): Promise<QaToolRunResult> {
-    const tool = QA_TOOLS.find((t) => t.name === call.name);
+    const tool = findQaTool(call.name);
     if (!tool) {
         return { name: call.name, success: false, resultForModel: `未知工具「${call.name}」。可用工具：${getQaTools().map((t) => t.name).join("、")}` };
     }
     try {
         const result = await tool.run(call.args ?? {}, context);
-        return { name: call.name, success: true, resultForModel: result };
+        return { name: tool.name, success: true, resultForModel: result };
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        return { name: call.name, success: false, resultForModel: `工具執行失敗：${message.slice(0, 300)}` };
+        return { name: tool.name, success: false, resultForModel: `工具執行失敗：${message.slice(0, 300)}` };
     }
 }

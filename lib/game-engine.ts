@@ -1,4 +1,6 @@
 import { loadCharacters } from "./character-storage";
+import { buildEraTimeLine } from "./chat-alive";
+import { buildCharacterTimeContext } from "./character-time";
 import { nextPaint } from "./next-paint";
 import type { Character } from "./character-types";
 import { ChatEngineError, sendLLMRequest } from "./chat-engine";
@@ -8,7 +10,11 @@ import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { resolvePromptTimeAware } from "./prompt-time";
+import { isAiSelfCharacter } from "./real-world/prompt";
+import { resolveCharacterEra } from "./real-world/era";
 import { prepareShortTermContext } from "./short-term-assembler";
+import { isSeparateWorld } from "./world-setting-priority";
 import {
   loadApiConfigs,
   loadBindingConfig,
@@ -72,11 +78,55 @@ function resolveGameConfigs(characterId?: string): GameConfigs {
   return { character, apiConfig, preset, regexes, worldBooks };
 }
 
+const RECENT_TEXT_MAX = 1500;
+const RECENT_LINE_MAX = 200;
+
+/** 最近幾件事：從最新的往回放到字數上限，順序維持舊到新。 */
+function pickRecentLines(events: string[]): string[] {
+  const picked: string[] = [];
+  let used = 0;
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const text = events[i].replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const line = text.length > RECENT_LINE_MAX ? `${text.slice(0, RECENT_LINE_MAX)}…` : text;
+    if (used + line.length > RECENT_TEXT_MAX) break;
+    used += line.length;
+    picked.unshift(line);
+  }
+  return picked;
+}
+
+/** 沒有最近的事時，不送空的 <shortTermMemory> 外框。 */
+function dropEmptyRecentFrame(message: LLMMessage): LLMMessage[] {
+  if (typeof message.content !== "string" || !message.content.includes("<shortTermMemory>")) return [message];
+  const content = message.content.replace(/\s*<shortTermMemory>\s*<\/shortTermMemory>\s*/g, "\n\n").trim();
+  return content ? [{ ...message, content }] : [];
+}
+
+/** 現在時間（關掉時間感知就不寫）；沒填性別時請他叫名字，不要猜。 */
+function buildGameNowNote(character: Character, userName: string, gender?: string): string {
+  const lines: string[] = [];
+  if (resolvePromptTimeAware()) {
+    const now = new Date();
+    const aiSelf = isAiSelfCharacter(character.id);
+    const era = aiSelf ? null : resolveCharacterEra(character.id);
+    const time = buildCharacterTimeContext(aiSelf ? null : character.timeZone, now);
+    const userTime = `${time.systemTime}，${time.systemWeekday}`;
+    if (era) lines.push(buildEraTimeLine(now, time.characterTimeZone || time.systemTimeZone, era));
+    else if (time.hasDifference) lines.push(`你那邊現在：${time.characterTime}，${time.characterWeekday}；${userName}那邊現在：${userTime}`);
+    else lines.push(aiSelf || isSeparateWorld(character.id) ? `${userName}那邊現在：${userTime}` : `現在：${userTime}`);
+  }
+  if (!gender || gender === "保密") lines.push(`${userName}的性別：上面的資料有寫就照著，沒寫就叫名字或用「你」，不要猜。`);
+  return lines.filter(Boolean).join("\n");
+}
+
 export async function buildGameRolePackage(input: {
   characterId: string;
   slotId?: string;
   mode: GameRolePackageMode;
   activationContext?: string;
+  /** 輕量包另外帶最近幾件事和現在時間（內建遊戲用）；自製遊戲的輕量包不變 */
+  recent?: boolean;
 }): Promise<GameRolePackage> {
   await nextPaint(); // 先讓「生成中」畫出來
   const configs = resolveGameConfigs(input.characterId);
@@ -89,6 +139,10 @@ export async function buildGameRolePackage(input: {
   const shortTerm = input.mode === "full"
     ? prepareShortTermContext(input.characterId, GAME_PROMPT_APP_ID, { userName, history: [] })
     : null;
+  // 只讀時間軸尾端，不改查記憶的方式，請求次數跟原本的輕量包一樣
+  const recentLines = !shortTerm && input.recent
+    ? pickRecentLines(prepareShortTermContext(input.characterId, GAME_PROMPT_APP_ID, { userName, history: [], activationOnly: true }).recallEvents)
+    : [];
   const activationContext = input.activationContext?.trim()
     || shortTerm?.wbActivationContext
     || configs.character.persona
@@ -117,8 +171,13 @@ export async function buildGameRolePackage(input: {
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     worldBookActivationContext: activationContext,
     recentBlocks: shortTerm?.recentBlocks ?? [],
-    unifiedRecentItems: shortTerm?.unifiedRecentItems ?? [],
-  });
+    unifiedRecentItems: shortTerm?.unifiedRecentItems
+      ?? recentLines.map(text => ({ kind: "event" as const, timestamp: "", sourceApp: "chat" as const, sourceTag: "recent", text })),
+  }).flatMap(dropEmptyRecentFrame);
+  if (input.recent) {
+    const note = buildGameNowNote(configs.character, userName, userIdentity?.gender);
+    if (note) messages.push({ role: "system", content: note });
+  }
 
   return {
     characterId: input.characterId,

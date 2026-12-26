@@ -1,5 +1,6 @@
 import { getChatImageFromIndexedDB } from "./chat-asset-storage";
 import { nextPaint } from "./next-paint";
+import { userTimeText } from "./user-now-text";
 import { normalizeSimplifiedText } from "./simplified-normalizer";
 import { ChatEngineError, previewMessagesForApi, sendLLMRequest } from "./chat-engine";
 import { loadCharacters } from "./character-storage";
@@ -790,6 +791,12 @@ function formatFollowedAccountsForPrompt(accounts: XiaohongshuAccount[] = []): s
   ].join("\n");
 }
 
+/** 網友沒有聊天時間軸，補一句現在的日期時間；關掉時間感知就不送 */
+function buildNpcNowLine(): string {
+  const now = userTimeText();
+  return now ? `現在時間：${now}。內容的季節、節日和時段要對得上，不必特別提到時間。` : "";
+}
+
 function formatNpcFeedUserContext(userIpLocation?: string): string {
   const ipLocation = cleanText(userIpLocation, 60) || "未知";
   return [
@@ -837,6 +844,8 @@ function buildXiaohongshuUserIdentityHint(input: {
   ]);
   const xiaohongshuNameText = names.length > 0 ? names.join("、") : "未知";
   const followed = hasCharacterFollowedUser(input.characterId);
+  // 沒關注時只列筆記上看得到的暱稱；使用者的名字不寫，寫了就等於說破
+  const publicNames = collectCleanNames(input.xiaohongshuNames ?? []).filter(name => name !== userName);
   const body = followed
     ? [
         "你已關注使用者的小紅書帳號，可以明確識別該帳號與使用者本人的關係。",
@@ -845,9 +854,10 @@ function buildXiaohongshuUserIdentityHint(input: {
         "當作者或評論者顯示為上述暱稱時，按使用者本人處理；回覆時保持自然，不要生硬暴露系統說明。",
       ]
     : [
-        "你當前沒有關注該小紅書帳號。",
-        "當前作者或評論者只對你顯示為公開小紅書暱稱；可以根據公開內容、語氣、暱稱、圖片和已有記憶自行判斷作者是否熟悉。",
-        "不要直接斷定對方的現實身份；如果判斷不出熟悉關係，就按陌生小紅書使用者自然回應。",
+        `你還沒關注${publicNames.length ? `「${publicNames.join("」「")}」` : "對方"}這個小紅書帳號，只看得到公開內容，不知道是誰的帳號。`,
+        "沒有線索時就當陌生網友回應，不要裝熟。",
+        "內容裡有你認得的事（例如你們最近才聊過的），可以覺得眼熟、順口試探，但不要說破是誰，也不要在公開的評論裡講私下的事。",
+        "後面說的「與作者的關係」「與評論者的關係」，都照上面這個判斷來。",
       ];
   return [
     "<xiaohongshu_user_identity_hint>",
@@ -1097,21 +1107,39 @@ export function formatXiaohongshuNoteCommentContext(note: XiaohongshuNote): stri
   ].filter(Boolean).join("\n");
 }
 
+function findDmSourceNote(messages: XiaohongshuNotification[]): XiaohongshuNote | undefined {
+  const noteId = messages.find(message => message.direction !== "outgoing" && message.noteId)?.noteId;
+  return noteId ? loadXiaohongshuState().notes.find(note => note.id === noteId) : undefined;
+}
+
 export function formatXiaohongshuDmContext(input: {
   threadName: string;
   userName: string;
   messages: XiaohongshuNotification[];
   latestUserText: string;
+  /** 網友看了哪篇筆記才來私信；找不到（舊資料、已刪）就不寫 */
+  note?: XiaohongshuNote;
 }): string {
-  const history = input.messages
+  // 剛傳的那一則單獨列在上面，歷史裡不再重複
+  const last = input.messages[input.messages.length - 1];
+  const past = last?.direction === "outgoing" && last.text === input.latestUserText ? input.messages.slice(0, -1) : input.messages;
+  const history = past
     .slice(-20)
     .map((message) => {
       const speaker = message.direction === "outgoing" ? input.userName : input.threadName;
       return `[${speaker}] ${message.text}`;
     });
   return [
-    `[對話物件]${input.threadName}`,
+    `[對話對象]${input.threadName}`,
     `[使用者暱稱]${input.userName}`,
+    ...(input.note ? [
+      "",
+      "#對方看到的筆記",
+      `[作者]${cleanText(input.note.authorName, 80)}`,
+      `[標題]${cleanText(input.note.title, 80)}`,
+      `[正文]${cleanMultiline(input.note.body, 300)}`,
+      ...(input.note.imageDescription ? [`[圖片內容]${cleanText(input.note.imageDescription, 120)}`] : []),
+    ] : []),
     "",
     "#使用者剛傳送的私信",
     input.latestUserText,
@@ -1202,6 +1230,7 @@ export async function generateXiaohongshuNpcFeed(
       settings.npcFeedPrompt.trim() || DEFAULT_XIAOHONGSHU_NPC_FEED_PROMPT,
       { userXiaohongshuName },
     ),
+    buildNpcNowLine(),
     formatNpcFeedUserContext(userIpLocation),
     formatFollowedAccountsForPrompt(followedAccounts),
   ].filter(Boolean).join("\n\n");
@@ -1235,7 +1264,7 @@ export async function generateXiaohongshuNpcReactionForUserPost(
       settings.npcUserPostReactionPrompt.trim() || DEFAULT_XIAOHONGSHU_NPC_USER_POST_REACTION_PROMPT,
       { userXiaohongshuName: userNames[0], extraReservedNames: userNames },
     ),
-    "",
+    buildNpcNowLine(),
     "<user_xiaohongshu_post>",
     formatXiaohongshuUserPostContext(note),
     "</user_xiaohongshu_post>",
@@ -1330,7 +1359,7 @@ export async function generateXiaohongshuNpcReplyToUserComment(
       settings.npcCommentReplyPrompt.trim() || DEFAULT_XIAOHONGSHU_NPC_COMMENT_REPLY_PROMPT,
       { userXiaohongshuName: userNames[0], extraReservedNames: userNames },
     ),
-    "",
+    buildNpcNowLine(),
     "<xiaohongshu_comment_context>",
     commentContext,
     "</xiaohongshu_comment_context>",
@@ -1362,7 +1391,7 @@ export async function generateXiaohongshuNpcMoreComments(
       (settings.npcMoreCommentsPrompt ?? "").trim() || DEFAULT_XIAOHONGSHU_NPC_MORE_COMMENTS_PROMPT,
       { userXiaohongshuName: userNames[0], extraReservedNames: userNames },
     ),
-    "",
+    buildNpcNowLine(),
     "<xiaohongshu_note_comment_context>",
     commentContext,
     "</xiaohongshu_note_comment_context>",
@@ -1396,10 +1425,11 @@ export async function generateXiaohongshuNpcDmReply(input: {
       { userXiaohongshuName: input.userName },
     ),
     "",
+    buildNpcNowLine(),
     "<xiaohongshu_dm_context>",
-    formatXiaohongshuDmContext(input),
+    formatXiaohongshuDmContext({ ...input, note: findDmSourceNote(input.messages) }),
     "</xiaohongshu_dm_context>",
-  ].join("\n");
+  ].filter(line => line !== "").join("\n");
   const raw = await sendLLMRequest(
     apiConfig,
     null,

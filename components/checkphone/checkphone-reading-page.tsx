@@ -8,6 +8,7 @@ import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bili
 import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
 import { ConfirmDialog } from "@/components/ui";
 import type { Character } from "@/lib/character-types";
+import { formatCheckPhoneTimeLabel } from "@/lib/checkphone-text-compat";
 import type {
   CheckPhoneReadingBook,
   CheckPhoneReadingPayload,
@@ -328,7 +329,7 @@ export function CheckPhoneReadingPage({ character, onBack }: CheckPhoneReadingPa
                         <p><CheckPhoneBilingualText text={item.body} tone="reading" /></p>
                         <div className="cp-reading-meta-row">
                           <span><CheckPhoneBilingualText text={book?.title || "未知書籍"} tone="reading" /></span>
-                          <em>{item.updatedLabel}</em>
+                          <em>{formatCheckPhoneTimeLabel(item.updatedLabel)}</em>
                         </div>
                       </article>
                     );

@@ -14,6 +14,7 @@ import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdenti
 import { APP_NO_INVENTED_HISTORY_RULE, buildAppWorldSetting, formatUserIdentityLines, recentPrivateChatLines } from "./app-character-context";
 import type { ThreadsPost, ThreadsReply } from "./threads-client";
 import { fillCardNames } from "./user-macro";
+import { userTimeText } from "./user-now-text";
 
 const MAX_REPLY_CHARS = 280;
 
@@ -79,6 +80,9 @@ export async function generateThreadsReply(
     userName,
     modelName: resolveAiSelfModelName(character.id) || apiConfig.defaultModel,
   });
+  // 貼文可能是幾天前發的：附上發文與現在的時間，免得隔了兩天還叫她「今天早點睡」
+  const postedAt = userTimeText(post.timestamp ?? "");
+  const nowText = userTimeText();
   const systemPrompt = [
     `你是「${name}」。請完全以「${name}」的身分、語氣和你們的關係，回覆${userName}在脆（Threads）上發的一篇貼文。`,
     ...(realWorld ? ["", realWorld] : []),
@@ -97,6 +101,7 @@ export async function generateThreadsReply(
     "- 針對貼文內容回應，可以帶入你們之間的記憶",
     `- ${APP_NO_INVENTED_HISTORY_RULE}`,
     "- 不要重複別人已經說過的話",
+    ...(nowText ? ["- 留意現在的時間和發文隔了多久：貼文說的「今天」「明天」以發文那天為準，已經過了的事不要當成還沒發生"] : []),
     "- 只輸出留言正文，不要加名字、引號、標題或動作描寫",
   ].join("\n");
 
@@ -104,7 +109,7 @@ export async function generateThreadsReply(
     apiConfig,
     [
       { role: "system", content: systemPrompt },
-      { role: "user", content: `${userName}的貼文：\n${postText}` },
+      { role: "user", content: [`${userName}的貼文：\n${postText}`, ...(nowText ? [`${postedAt ? `發文時間：${postedAt}\n` : ""}現在時間：${nowText}`] : [])].join("\n\n") },
     ],
     { temperature: 0.9, max_tokens: 4096 },
   );

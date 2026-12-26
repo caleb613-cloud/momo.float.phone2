@@ -246,7 +246,7 @@ export default function MapLobby({ onClose, onStartGame }: Props) {
           npc_count: String(npcCount),
           difficulty: difficulty || "適中",
         };
-        const skeleton = await generateWorldSkeleton(description, [], apiConfig, vars, (raw, wasCut) => { receivedRaw = raw; cut = wasCut; });
+        const skeleton = await generateWorldSkeleton(description, charIdsSnapshot.map(id => characters.find(c => c.id === id)?.name ?? ""), apiConfig, vars, (raw, wasCut) => { receivedRaw = raw; cut = wasCut; });
         const renderedMap = generateMap(skeleton.mapInput, geoData);
         if (!getMapWorld(worldId)) return; // 等的時候已經刪掉了
 

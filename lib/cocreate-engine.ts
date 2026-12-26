@@ -53,7 +53,7 @@ const MAX_COCREATE_TOOL_ROUNDS = 3;
 const WRITE_OUTPUT_LIMIT = 30000;
 const DISCUSS_OUTPUT_LIMIT = 30000;
 const STREAM_ACTION_SAFE_TAIL = 24;
-const WRITER_NOTEBOOK_NOTE = "你有一個由你自行維護的作品筆記本。它會在每輪共創時重新注入給你，用於保持故事大綱、伏筆、人物連續性、核心設定和後續計劃穩定。它是你的創作臺賬。當出現會影響後續創作的重要資訊時，你可以主動維護它；";
+const WRITER_NOTEBOOK_NOTE = "你有一個由你自行維護的作品筆記本。它會在每輪共創時重新注入給你，用於保持故事大綱、伏筆、人物連續性、核心設定和後續計劃穩定。它是你的創作臺賬。當出現會影響後續創作的重要資訊時，你可以主動維護它。";
 
 type CoCreateRuntime = {
   character: NonNullable<ReturnType<typeof loadCharacters>[number]>;
@@ -235,7 +235,7 @@ function modeName(mode: CoCreateMode | "archive"): string {
 function buildProjectContext(session: CoCreateSession, _mode: CoCreateMode | "archive"): string {
   const sections: string[] = [
     `# 共創專案：《${session.title}》`,
-    `- 副題：${session.subtitle}`,
+    ...(session.subtitle?.trim() ? [`- 副題：${session.subtitle.trim()}`] : []),
     "",
     "## 小說角色檔案",
     formatCastForPrompt(session),
@@ -260,9 +260,15 @@ function buildProjectContext(session: CoCreateSession, _mode: CoCreateMode | "ar
   return sections.join("\n");
 }
 
-function formatCurrentChapterForPrompt(session: CoCreateSession): string {
+function formatCurrentChapterForPrompt(session: CoCreateSession, mode: CoCreateMode): string {
   const chapter = getActiveChapter(session);
-  if (!chapter) return "## 當前章節\n\n暫無當前章節。";
+  if (!chapter) {
+    // 「追加」只能寫進已有的章節：沒說先建章，正文就只會留在聊天裡
+    const hint = mode !== "write" ? "" : session.chapters.length > 0
+      ? "要寫正文時，先用「切換」動作選一章，或用「編輯」動作新建一章。"
+      : "還沒有任何章節。要寫正文時，先用「編輯」動作新建第一章（path 寫「章節/01」，new 放正文），之後再用「追加」接著寫。";
+    return `## 當前章節\n\n暫無當前章節。${hint}`;
+  }
   const body = chapter.content?.trim();
   return [
     "## 當前章節",
@@ -522,7 +528,7 @@ export async function generateCoCreateReply(
   const history = buildHistory(workingSession);
   const appTags = [COCREATE_APP_ID, mode];
   const projectContext = buildProjectContext(workingSession, mode);
-  const currentChapter = formatCurrentChapterForPrompt(workingSession);
+  const currentChapter = formatCurrentChapterForPrompt(workingSession, mode);
   const memConfig = loadMemoryConfig();
   const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(
     runtime.character.id,
@@ -835,7 +841,7 @@ export async function previewCoCreatePromptPayload(
   const history = buildHistory(workingSession);
   const appTags = [COCREATE_APP_ID, mode];
   const projectContext = buildProjectContext(workingSession, mode);
-  const currentChapter = formatCurrentChapterForPrompt(workingSession);
+  const currentChapter = formatCurrentChapterForPrompt(workingSession, mode);
   const memConfig = loadMemoryConfig();
   const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(
     runtime.character.id,
@@ -927,6 +933,7 @@ export async function generateCoCreateChapterAutoArchive(
 
   const systemPrompt = [
     "你是一位創作搭檔，需要為一本正在協作的小說生成「章節摘要」和「路人短評」。",
+    "一律用台灣繁體中文書寫。",
     "章節摘要：客觀概括本章關鍵事件、人物狀態變化、情緒/動機、鋪墊和伏筆。第三人稱敘述，200-400 字。",
     "路人短評：用一個隨機視角（可以是閱讀這本書的讀者、咖啡店裡的看客、虛構的網友評論員等任意路人身份）對本章吐槽/點評，2-4 句。允許荒誕、犀利、調侃、片段式，但要扣緊本章具體情節，不要籠統讚美或冒犯作者。",
     "",
@@ -1034,7 +1041,7 @@ export async function generateCoCreateSessionMemory(
     "要點：",
     "- 提取這段對話浮現出的關鍵想法、判斷、風格傾向、伏筆決定、待辦、情緒基調。",
     "- 不要複述每一句；要做沉澱。",
-    "- 100-300 字。",
+    "- 100-300 字，一律用台灣繁體中文。",
     "- 直接輸出純文本，不要 XML / JSON / 標題 / 解釋。",
   ].join("\n");
 

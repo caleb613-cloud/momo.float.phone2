@@ -82,8 +82,10 @@ import { loadCheckPhoneSettings } from "./checkphone-settings";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { loadPhoneSnapshot } from "./checkphone-storage";
 import { splitCheckPhoneBatchOutput } from "./checkphone-batch-split";
-import { applyTaggedFieldKeyAliases, buildCheckPhoneChatUserLine, checkPhoneHeadingPattern, dropCutTrailingLabel, isCheckPhoneFieldKey, normalizeCheckPhoneHeadings, upgradeLegacyCheckPhoneAssetsExample, upgradeLegacyCheckPhoneGuard } from "./checkphone-text-compat";
-import { buildCharacterTimeContext } from "./character-time";
+import { applyTaggedFieldKeyAliases, buildCheckPhoneChatUserLine, checkPhoneHeadingPattern, dropCutTrailingLabel, isCheckPhoneFieldKey, parseReplyTargetNumber, normalizeCheckPhoneHeadings, upgradeLegacyCheckPhoneGuard } from "./checkphone-text-compat";
+import { adaptCheckPhoneFactoryText, applyCheckPhoneTimeOffset, collectCheckPhoneFactoryLines, zoneOffsetLabel } from "./checkphone-factory-compat";
+import { createBuiltinPreset } from "./builtin-preset";
+import { buildCharacterTimeContext, getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { formatCharMoney, loadCharWallet } from "./char-wallet";
 import { loadXiaohongshuState } from "./xiaohongshu-storage";
 import { DEFAULT_CURRENCY, resolveCharacterCurrency, type CurrencyInfo } from "./currency";
@@ -99,6 +101,15 @@ function buildCheckPhoneBilingualInstruction(enabled: boolean, customPrompt?: st
     prompt,
     "</checkphone_bilingual_text_instruction>",
   ].join("\n");
+}
+
+let checkPhoneFactoryLines: ReturnType<typeof collectCheckPhoneFactoryLines> | null = null;
+
+/** 存著的預設裡，跟舊出廠相同的查手機段落換成現在的寫法；自己改過的行不動，也不寫回儲存。 */
+function upgradeCheckPhonePreset(preset: PresetConfig | null): PresetConfig | null {
+  if (!preset?.prompts?.some((prompt) => prompt.content?.includes("<checkphone_"))) return preset;
+  const factoryLines = checkPhoneFactoryLines ??= collectCheckPhoneFactoryLines(createBuiltinPreset().prompts.map((prompt) => prompt.content));
+  return { ...preset, prompts: preset.prompts.map((prompt) => ({ ...prompt, content: adaptCheckPhoneFactoryText(prompt.content, factoryLines) })) };
 }
 
 function resolveCheckPhoneConfigs(characterId: string): {
@@ -122,7 +133,7 @@ function resolveCheckPhoneConfigs(characterId: string): {
     .map((id) => allRegexes.find((item) => item.id === id))
     .filter(Boolean) as RegexConfig[];
 
-  return { apiConfig, preset, worldBooks, regexes };
+  return { apiConfig, preset: upgradeCheckPhonePreset(preset), worldBooks, regexes };
 }
 
 async function buildCheckPhoneManifestMessages(
@@ -166,7 +177,7 @@ async function buildCheckPhoneManifestMessages(
     unifiedRecentItems,
     // 桌面清單是 JSON 任務，沒有可讀正文，不帶雙語規則。
     checkPhoneBilingualInstruction: "",
-  }));
+  }), character.timeZone);
 }
 
 const CHECKPHONE_COMMON_TEXT_FIELD_KEYS = [
@@ -1324,13 +1335,14 @@ export function buildCheckPhoneRealAppContext(characterId: string, appId: CheckP
 }
 
 // 舊版內建預設的英文「使用者事實約束」：存著的預設沒改過時，送出前換成台灣繁體版；改過的不動。
-function upgradeLegacyCheckPhoneText(messages: LLMMessage[]): LLMMessage[] {
+function upgradeLegacyCheckPhoneText(messages: LLMMessage[], timeZone?: string | null): LLMMessage[] {
+  const offset = zoneOffsetLabel(normalizeTimeZone(timeZone) ?? getSystemTimeZone());
   for (const message of messages) {
     if (message.role === "system" && typeof message.content === "string" && message.content.includes("Do not invent or fabricate")) {
       message.content = upgradeLegacyCheckPhoneGuard(message.content);
     }
     if (message.role === "system" && typeof message.content === "string") {
-      message.content = upgradeLegacyCheckPhoneAssetsExample(message.content);
+      message.content = applyCheckPhoneTimeOffset(message.content, offset);
     }
   }
   return messages;
@@ -1371,7 +1383,7 @@ async function buildCheckPhoneAppMessages(
   preset: PresetConfig | null,
   worldBooks: WorldBookConfig[],
   regexes: RegexConfig[],
-  options?: { snapshotSummary?: string; lastRefreshAt?: string; batchAppIds?: CheckPhoneAppId[] },
+  options?: { snapshotSummary?: string; lastRefreshAt?: string; batchAppIds?: CheckPhoneAppId[]; firstTimeAppIds?: CheckPhoneAppId[] },
 ): Promise<LLMMessage[]> {
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find((item) => item.id === characterId);
@@ -1420,7 +1432,7 @@ async function buildCheckPhoneAppMessages(
       settings.bilingualTranslationEnabled,
       settings.bilingualTranslationPrompt,
     ),
-  }));
+  }), character.timeZone);
   // 時間錨點放在程式碼裡：自訂預設不會收到模板更新，這樣所有預設都拿得到今天的日期。
   messages.push({
     role: "system",
@@ -1436,9 +1448,13 @@ async function buildCheckPhoneAppMessages(
     messages.push({
       role: "system",
       content: [
-        `本輪要一次生成 ${batchAppIds.length} 個查手機應用：${batchAppIds.map((id) => `${id}（${CHECKPHONE_APP_SPECS[id].label}）`).join("、")}。`,
+        `本輪要一次生成 ${batchAppIds.length} 個查手機應用：${batchAppIds.map((id) => `${id}（${checkPhoneUiLabel(CHECKPHONE_APP_SPECS[id].label)}）`).join("、")}。`,
         "上文已經給出每個應用各自的輸出契約。請依次完成全部應用；每段內部嚴格沿用該應用原契約，不要互相混合。",
-        "必須使用以下純文本邊界包裹每個應用，邊界之外不要輸出任何文字，也不要使用 Markdown 程式碼塊：",
+        // 快照摘要是全部應用共用一塊：第一次生成的那幾個沒有上次內容，講清楚才不會硬寫成延續。
+        ...(options?.firstTimeAppIds?.length
+          ? [`這些應用沒有上次的快照，是第一次生成，不要寫成重新整理或延續：${options.firstTimeAppIds.join("、")}。`]
+          : []),
+        "必須使用以下純文字邊界包裹每個應用，邊界之外不要輸出任何文字，也不要使用 Markdown 程式碼區塊：",
         ...batchAppIds.flatMap((id) => [
           `<<<APP:${id}>>>`,
           "（這裡放該應用原契約要求的完整輸出）",
@@ -1454,7 +1470,7 @@ async function buildCheckPhoneAppMessages(
     messages.push({
       role: "system",
       content:
-        "背景資料生成任務：不要以角色身份回覆使用者，不要對使用者說話，不要使用 (breath) 等語音標記。chat 那一段只用 #補充會話 / #補充群聊 / #補充動態 / #補充聯絡人 塊格式；其他應用照各自契約，每段都要用邊界包好。" + chatUserLine,
+        "背景資料生成任務：不要以角色身份回覆使用者，不要對使用者說話，不要使用 (breath) 等語音標記。chat 那一段只用 #補充會話 / #補充群聊 / #補充動態 / #補充聯絡人 區塊格式；其他應用照各自契約，每段都要用邊界包好。" + chatUserLine,
     });
   } else if (batchAppIds.includes("chat")) {
     // 背景資料生成任務的收尾提醒：預設裡的格式指示在提示詞最前面，模型常被後面的人設與對話紀錄拉回聊天模式、
@@ -1463,7 +1479,7 @@ async function buildCheckPhoneAppMessages(
     messages.push({
       role: "system",
       content:
-        "背景資料生成任務：只輸出 #補充會話 / #補充群聊 / #補充動態 / #補充聯絡人 塊格式。不要以角色身份回覆使用者，不要對使用者說話，不要使用 (breath) 等語音標記。每個 [私聊] 區塊只寫該聯絡人本人和手機主人的對話，不要把第三個人的話寫進別人的私聊裡；第三個人要說話時，另開一個屬於他的 [私聊] 區塊。句尾不要加 [名字] 這類標籤。" + chatUserLine,
+        "背景資料生成任務：只輸出 #補充會話 / #補充群聊 / #補充動態 / #補充聯絡人 區塊格式。不要以角色身份回覆使用者，不要對使用者說話，不要使用 (breath) 等語音標記。每個 #補充會話 只寫該聯絡人本人和手機主人的對話，不要把第三個人的話寫進別人的私聊裡；第三個人要說話時，另開一個屬於他的 #補充會話。句尾不要加 [名字] 這類標籤。" + chatUserLine,
     });
   }
   return messages;
@@ -2443,14 +2459,14 @@ function normalizeRedditMultilineText(value: string): string {
   return value.replace(/\\r\\n|\\n|\\r/g, "\n").trim();
 }
 
-function parseRedditSectionBlocks(source: string, sectionMatches: RegExpMatchArray[], sectionNames: string[], blockLabel: "帖子" | "評論") {
+function parseRedditSectionBlocks(source: string, sectionMatches: RegExpMatchArray[], sectionNames: string[], blockLabel: "帖子" | "評論|留言") {
   const sectionIndex = sectionMatches.findIndex((match) => sectionNames.includes((match[1] || "").trim()));
   if (sectionIndex < 0) return [];
   const current = sectionMatches[sectionIndex];
   const start = (current.index ?? 0) + current[0].length;
   const end = sectionMatches[sectionIndex + 1]?.index ?? source.length;
   const body = source.slice(start, end).trim();
-  const matches = [...body.matchAll(new RegExp(`^##\\s*${blockLabel}(\\d+)\\s*$`, "gm"))];
+  const matches = [...body.matchAll(new RegExp(`^##\\s*(?:${blockLabel})(\\d+)\\s*$`, "gm"))];
   return matches.map((currentMatch, index) => {
     const next = matches[index + 1];
     const blockStart = (currentMatch.index ?? 0) + currentMatch[0].length;
@@ -2466,7 +2482,7 @@ function parseRedditBlockPayload(text: string): RedditBlockParseResult {
   const source = normalizeCheckPhoneSource(text);
   if (!source) return { parsed: null, sanitizedCandidate: "", parseMode: "failed", parseError: "LLM 返回為空" };
 
-  const sectionMatches = [...source.matchAll(/^#\s*(Posts|Comments|發帖|評論)\s*$/gm)];
+  const sectionMatches = [...source.matchAll(/^#\s*(Posts|Comments|發帖|帖子|評論|留言)\s*$/gm)];
   if (sectionMatches.length === 0) {
     return { parsed: null, sanitizedCandidate: source, parseMode: "failed", parseError: "未找到 #Posts / #Comments 分類" };
   }
@@ -2483,7 +2499,7 @@ function parseRedditBlockPayload(text: string): RedditBlockParseResult {
     cakeDay: profileFields["Cake Day"] || "",
   };
 
-  const posts = parseRedditSectionBlocks(source, sectionMatches, ["Posts", "發帖"], "帖子").map((entry) => ({
+  const posts = parseRedditSectionBlocks(source, sectionMatches, ["Posts", "發帖", "帖子"], "帖子").map((entry) => ({
     id: `reddit_post_${entry.number}`,
     communityName: normalizeRedditMultilineText(entry.fields["社群"] || ""),
     title: normalizeRedditMultilineText(entry.fields["標題"] || ""),
@@ -2495,7 +2511,7 @@ function parseRedditBlockPayload(text: string): RedditBlockParseResult {
     innerThought: normalizeRedditMultilineText(entry.fields["內心想法"] || entry.fields["Innerthought"] || entry.fields["InnerThought"] || entry.fields["感受"] || ""),
   }));
 
-  const comments = parseRedditSectionBlocks(source, sectionMatches, ["Comments", "評論"], "評論").map((entry) => ({
+  const comments = parseRedditSectionBlocks(source, sectionMatches, ["Comments", "評論", "留言"], "評論|留言").map((entry) => ({
     id: `reddit_comment_${entry.number}`,
     communityName: normalizeRedditMultilineText(entry.fields["社群"] || ""),
     postTitle: normalizeRedditMultilineText(entry.fields["原帖標題"] || entry.fields["標題"] || ""),
@@ -3918,9 +3934,7 @@ function parseDouyinBlockComments(
     const createdAt = fields[`評論${index}時間`]?.trim() || new Date().toISOString();
     if (!text) continue;
     const replyTarget = fields[`評論${index}回覆物件`]?.trim() || "";
-    const replyTargetIndex = Number(
-      replyTarget.match(/^評論\s*(\d+)$/)?.[1] ?? replyTarget.match(/^(\d+)$/)?.[1] ?? NaN,
-    );
+    const replyTargetIndex = parseReplyTargetNumber(replyTarget);
     const replyToCommentId =
       Number.isFinite(replyTargetIndex) &&
       replyTargetIndex > 0 &&
@@ -5330,7 +5344,7 @@ function parseChatMomentComments(
 
   return commentNumbers.map((number) => {
     const replyTarget = fields[`評論${number}回覆物件`]?.trim() || "";
-    const replyTargetNumber = Number(replyTarget.match(/^評論(\d+)$/)?.[1] || 0);
+    const replyTargetNumber = parseReplyTargetNumber(replyTarget);
     const replyToLabel =
       replyTargetNumber > 0 && replyTargetNumber < number
         ? authorByNumber.get(replyTargetNumber) || undefined
@@ -7889,7 +7903,7 @@ function parseSocialComments(fields: Record<string, string>, itemId: string): Ar
   const availableNumbers = new Set(commentNumbers);
   return commentNumbers.map((number) => {
     const replyTarget = (fields[`評論${number}回覆物件`] || "").trim();
-    const replyTargetNumber = Number(replyTarget.match(/^評論\s*(\d+)$/)?.[1] ?? replyTarget.match(/^(\d+)$/)?.[1] ?? NaN);
+    const replyTargetNumber = parseReplyTargetNumber(replyTarget);
     const replyToCommentId =
       Number.isFinite(replyTargetNumber) && replyTargetNumber > 0 && replyTargetNumber < number && availableNumbers.has(replyTargetNumber)
         ? `${itemId}_comment_${replyTargetNumber}`
@@ -9074,7 +9088,7 @@ export async function generateCheckPhoneAppBatch(
     const snapshots = await Promise.all(appIds.map((appId) => loadPhoneSnapshot(characterId, appId)));
     const snapshotSummary = snapshots
       .map((snapshot, index) => snapshot?.payload
-        ? `[${CHECKPHONE_APP_SPECS[appIds[index]].label}上次快照]\n${formatSnapshotSummary(snapshot.payload, appIds[index])}`
+        ? `[${checkPhoneUiLabel(CHECKPHONE_APP_SPECS[appIds[index]].label)}上次快照]\n${formatSnapshotSummary(snapshot.payload, appIds[index])}`
         : "")
       .filter(Boolean)
       .join("\n\n");
@@ -9086,6 +9100,7 @@ export async function generateCheckPhoneAppBatch(
       snapshotSummary: [realChatSummary, snapshotSummary].filter(Boolean).join("\n\n"),
       lastRefreshAt: snapshots.map((snapshot) => snapshot?.updatedAt || "").filter(Boolean).sort().at(-1) || "",
       batchAppIds: appIds,
+      firstTimeAppIds: appIds.filter((_id, index) => !snapshots[index]?.payload),
     });
     const characterName = loadCharacters().find((item) => item.id === characterId)?.name ?? "";
     const rawOutput = await sendLLMRequest(

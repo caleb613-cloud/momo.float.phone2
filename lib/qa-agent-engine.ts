@@ -466,7 +466,7 @@ function buildQaOutputBudgetPrompt(): string {
     const budget = getQaMaxOutputTokens();
     if (budget) {
         lines.push(
-            `本會話你單次回覆的輸出上限被設定為 ${budget.toLocaleString()} token（約 ${Math.round(budget * 0.75).toLocaleString()}–${budget.toLocaleString()} 個漢字），寫超會被服務端安全截斷，截斷後系統會自動讓你續寫，不會報廢已完成的部分。`,
+            `本會話你單次回覆的輸出上限被設定為 ${budget.toLocaleString()} token（約 ${Math.round(budget * 0.75).toLocaleString()}–${budget.toLocaleString()} 個字），寫超會被服務端安全截斷，截斷後系統會自動讓你續寫，不會報廢已完成的部分。`,
         );
     } else {
         lines.push("模型單次回覆有輸出長度上限（max_tokens），一次寫太長會被截斷。");
@@ -474,7 +474,7 @@ function buildQaOutputBudgetPrompt(): string {
     lines.push("寫入策略按優先順序：");
     lines.push("① 改已有內容一律「編輯」（find/replace）——只輸出改動片段，絕不整體重寫大檔案；");
     lines.push("② 新寫內容正常一次寫完即可，多數檔案都在預算內，不必刻意分段；APP 的圖片/字型/CSS 等資源拆成包內獨立檔案（「寫入」type=app 按 path 多檔案暫存），別 base64 塞進 index.html；");
-    lines.push("③ 只有單個檔案/欄位可能超出輸出預算時（大遊戲 gameHtml、超長劇場開場等），才用「寫入」append=true 分段：首輪寫開頭、後續輪接著寫，全部寫完後「釋出」；");
+    lines.push("③ 只有單個檔案/欄位可能超出輸出預算時（大遊戲 gameHtml、超長劇場開場等），才用「寫入」append=true 分段：首輪寫開頭、後續輪接著寫，全部寫完後「發布」；");
     lines.push("④ 預算判斷不準也沒關係：寫超被截斷的殘缺呼叫會被安全丟棄並自動讓你續寫，已完成的部分不會丟。");
     lines.push(
         "分段的本質是把同一份檔案切成幾刀、原樣拼回：每段在語句/子元素的邊界斷開即可，中間段絕不要寫 </script>、</body>、</html> 這類收尾標籤，也不要為了段落\"完整\"強行閉合還沒寫完的函式或標籤——收尾只出現在最後一段，各段按順序拼接後必須恰好是一份結構完整的檔案（此前有 APP 因第一段提前寫了 </html>，後面幾萬字全被瀏覽器當純文本、按鈕全部失靈）。",
@@ -599,7 +599,7 @@ export async function compactQaContext(entries: QaContextEntry[], options?: { si
     const result = await requestQaCompletion(apiConfig, [
         {
             role: "system",
-            content: "你是對話上下文壓縮器。把下面這段人機協作對話（含工具呼叫與結果）壓縮成延續工作所需的中文備忘錄，保留：使用者的目標與偏好、已完成的操作與關鍵結論、涉及的檔案/內容名稱與關鍵參數、未完成事項與下一步計劃。直接輸出備忘錄正文，不要評論。",
+            content: "你是對話上下文壓縮器。把下面這段人機協作對話（含工具呼叫與結果）壓縮成延續工作所需的台灣繁體中文備忘錄，保留：使用者的目標與偏好、已完成的操作與關鍵結論、涉及的檔案/內容名稱與關鍵參數、未完成事項與下一步計劃。直接輸出備忘錄正文，不要評論。",
         },
         { role: "user", content: transcript },
     ], { signal: options?.signal });

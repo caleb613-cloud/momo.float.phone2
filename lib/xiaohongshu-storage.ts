@@ -1,4 +1,4 @@
-import { toLegacyXiaohongshuWording } from "./preset-factory-compat";
+import { toLegacyXiaohongshuWording, XIAOHONGSHU_FACTORY_UPGRADES } from "./preset-factory-compat";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { resolveUserIdentity } from "./settings-storage";
 import {
@@ -152,7 +152,7 @@ function readNpcPrompt(value: unknown, fallback: string): string {
   const saved = cleanMultiline(value, 8000);
   if (!saved) return fallback;
   const fixes = new Map(fallback.split("\n").map(line => [toLegacyXiaohongshuWording(line), line]));
-  return saved.split("\n").map(line => fixes.get(line) ?? line).join("\n");
+  return saved.split("\n").map(line => XIAOHONGSHU_FACTORY_UPGRADES.get(line) ?? fixes.get(line) ?? line).join("\n");
 }
 
 export function normalizeXiaohongshuSettings(raw: unknown): XiaohongshuSettings {

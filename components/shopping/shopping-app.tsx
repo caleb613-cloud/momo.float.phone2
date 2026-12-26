@@ -31,6 +31,7 @@ import { buildShoppingArtIndex, findShoppingArt, shoppingArtCrop, type ShoppingA
 import { ConfirmDialog } from "@/components/ui";
 import { PageShell } from "@/components/ui/page-shell";
 import { displayShoppingAmount, displayShoppingPrice } from "@/lib/shopping-price-display";
+import { SHOPPING_CURRENCY_PATTERN } from "@/lib/shopping-currency";
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
@@ -491,7 +492,7 @@ function interleaveCategories(categories: ShoppingCategory[]): ShoppingProduct[]
 
 function priceInItemsCurrency(total: string, items: readonly { priceLabel: string }[]) {
   const currencies = new Set(items.map(item => (
-    displayShoppingPrice(item.priceLabel).match(/[A-Za-z]+\s*\$|[€£₩]/)?.[0]?.replace(/\s/g, "")
+    displayShoppingPrice(item.priceLabel).match(SHOPPING_CURRENCY_PATTERN)?.[0]?.replace(/\s/g, "")
   )).filter(Boolean));
   if (currencies.size > 1) return total.replace(/^NT\$/, "") + "（多幣別，未換算）";
   const [currency] = currencies;
