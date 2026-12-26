@@ -540,7 +540,7 @@
           {role:"user",content:`現在輪到「${isMe?S.player.name:target.name}」。在場的人有：${names}。請為${isMe?S.player.name:target.name}出一個${typeLabel}。`}
         ]
       });
-      prompt = (r && r.content || "").trim();
+      prompt = plainLine(r && r.content);
     }catch(e){ prompt=""; }
     if(!prompt) prompt = type==="truth" ? "說出此刻你最不想被人看穿的一個念頭。" : "用一句話向在座某個人表白，可以是認真的，也可以是玩笑。";
 
@@ -633,6 +633,17 @@
     const p = await API.lightPkg(id); S.pkgCache[id]=p||{messages:[]}; return S.pkgCache[id];
   }
 
+  /* 角色說的話只留文字：拿掉思考、``` 包裹、JSON 外殼和標籤，不讓代碼出現在畫面上 */
+  function plainLine(raw){
+    let t=String(raw||"").replace(/<think(?:ing)?>[\s\S]*?(?:<\/think(?:ing)?>|$)/gi,"").replace(/```(?:[a-z]*[ \t]*(?:\r?\n|$)|json|text)?/gi,"").trim();
+    if(/^\{\s*"/.test(t)){
+      const m=t.match(/"(?:say|content|text|answer|question|prompt|reply|line)"\s*:\s*"((?:[^"\\]|\\.)*)/) || t.match(/:\s*"((?:[^"\\]|\\.)*)/);
+      if(!m) return "";
+      try{ t=JSON.parse('"'+m[1]+'"'); }catch(e){ t=m[1].replace(/\\u[0-9a-f]{0,4}$/i,"").replace(/\\n/g,"\n").replace(/\\(.)/g,"$1"); }
+    }
+    return t.replace(/<\/?[a-z][^>]*>/gi,"").trim();
+  }
+
   async function charSpeak(target, type, prompt){
     try{
       const pkg = await getPkg(target.id);
@@ -647,7 +658,7 @@
           {role:"user",content:`${type==="truth"?"真心話問題":"大冒險任務"}：${prompt}`}
         ]
       });
-      const txt=(r&&r.content||"").trim();
+      const txt=plainLine(r&&r.content);
       return txt || fallbackSpeak(type);
     }catch(e){ return fallbackSpeak(type); }
   }
@@ -666,7 +677,7 @@
           {role:"user",content:`${target.name}的內容是：「${answer}」。`}
         ]
       });
-      const txt=(r&&r.content||"").trim();
+      const txt=plainLine(r&&r.content);
       return txt || "哦——這個回答有意思。";
     }catch(e){ return "哦——這個回答有意思。"; }
   }
