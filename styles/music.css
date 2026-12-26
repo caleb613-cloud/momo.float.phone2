@@ -5387,6 +5387,17 @@ html:not([data-float-dark]:where([data-float-theme="dark"])) .mp-lumen .mp-title
   color: var(--c-panel);
   box-shadow: none;
 }
+/* 沒設過強調色：深色的「播放全部」也是霧面玻璃，比旁邊兩顆亮一階、有光澤和柔影，看得出是主要的那顆 */
+:where([data-float-theme="dark"][data-float-dark="app"]) .music-app:where(:not([data-own-accent])) .music-playlist-play-all {
+  background: linear-gradient(180deg, rgb(236 242 255 / 25%), rgb(236 242 255 / 16%));
+  -webkit-backdrop-filter: blur(16px) saturate(1.1) brightness(.76);
+  backdrop-filter: blur(16px) saturate(1.1) brightness(.76);
+  color: #fff;
+  text-shadow: 0 1px 4px rgb(6 12 20 / 38%);
+  box-shadow: 0 8px 22px rgb(6 12 20 / 34%), inset 0 1px 0 rgb(255 255 255 / 34%), inset 0 0 0 .6px rgb(255 255 255 / 16%);
+}
+:where([data-float-theme="dark"][data-float-dark="app"]) .music-app:where(:not([data-own-accent])) .music-playlist-play-all:active { background: linear-gradient(180deg, rgb(236 242 255 / 33%), rgb(236 242 255 / 23%)); opacity: 1 !important; }
+:where([data-float-theme="dark"][data-float-dark="app"]) .music-app:where(:not([data-own-accent])) .music-playlist-play-all:disabled { background: rgb(255 255 255 / 11%); color: rgb(255 255 255 / 72%); box-shadow: inset 0 0 0 .6px rgb(255 255 255 / 12%); opacity: 1; }
 :where([data-float-theme="dark"][data-float-dark="app"]) .music-app .music-daily-play { background: var(--c-icon-active); color: var(--c-panel); box-shadow: 0 4px 12px var(--c-music-overlay); }
 :where([data-float-theme="dark"][data-float-dark="app"]) .music-app .music-heart-btn { background: var(--ui-press); color: var(--c-text-title); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%); }
 :where([data-float-theme="dark"][data-float-dark="app"]) :is(.music-bg-mode, .music-pl-chip)[data-on] { border-color: rgb(255 255 255 / 34%); }
