@@ -29,7 +29,7 @@ export function loadWorldBookDeleteRecords(): WorldBookDeleteRecord[] {
   }
 }
 
-function eachSlot(config: BindingConfig): Array<{ ref: SlotRef; slot: BindingSlot }> {
+export function eachSlot(config: BindingConfig): Array<{ ref: SlotRef; slot: BindingSlot }> {
   const out: Array<{ ref: SlotRef; slot: BindingSlot }> = [{ ref: {}, slot: config.globalDefaults }];
   for (const [appId, slot] of Object.entries(config.appDefaults ?? {})) if (slot) out.push({ ref: { appId }, slot });
   for (const { characterId, defaults, appOverrides } of config.characterBindings) {
@@ -44,16 +44,21 @@ export function findWorldBookBindings(config: BindingConfig, bookIds: ReadonlySe
     bookIds.has(bookId) ? [{ ...ref, bookId, index, ...(slot.worldBookMode ? { mode: slot.worldBookMode } : {}) }] : []));
 }
 
-/** 給確認框看：這本書掛在哪裡（不重複） */
-export function describeWorldBookBindings(bookId: string): string[] {
-  const names = new Map(loadCharacters().map(character => [character.id, character.name]));
-  const labels = findWorldBookBindings(loadBindingConfig(), new Set([bookId])).flatMap(({ characterId, appId }) => {
+/** 綁定位置換成看得懂的名字（不重複）；角色已經不在的略過 */
+export function labelBindings(refs: readonly SlotRef[], names: ReadonlyMap<string, string>): string[] {
+  const labels = refs.flatMap(({ characterId, appId }) => {
     const app = appId ? (CONTENT_APP_LABELS as Record<string, string>)[appId] ?? appId : "";
     if (!characterId) return [app ? `所有角色的${app}` : "全域預設"];
     const name = names.get(characterId);
     return name ? [app ? `${name}的${app}` : name] : [];
   });
   return [...new Set(labels)];
+}
+
+/** 給確認框看：這本書掛在哪裡（不重複） */
+export function describeWorldBookBindings(bookId: string): string[] {
+  const names = new Map(loadCharacters().map(character => [character.id, character.name]));
+  return labelBindings(findWorldBookBindings(loadBindingConfig(), new Set([bookId])), names);
 }
 
 /** 刪這幾本。先備份，寫不進去就丟錯、一本都不刪；回傳剩下的書。 */
