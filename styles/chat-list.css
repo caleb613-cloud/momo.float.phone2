@@ -303,7 +303,7 @@
 .chat-list-page .chat-inbox-results > .rounded-2xl button { min-height: 44px; }
 
 /* ── 背景固定，內容從上面捲過去，捲到哪裡都是同一種樣子 ──
-   淺色：深字配白玻璃，玻璃厚到雲海上也讀得清楚，還看得到後面。深色整張都是白字，字留一圈很輕的影子，過地平線那條亮光也清楚。
+   淺色：深字配白玻璃，玻璃厚到雲海上也讀得清楚，還看得到後面。深色整張都是白字，玻璃夠厚，字後面不墊黑影。
    使用者自己的背景圖不走這裡（styles/chat-photo-art.css）。 */
 :root:not([data-float-theme="dark"]) :is(.phone-shell, .chat-info-root:not([data-photo])) .chat-list-page {
   --sky-paper: rgb(20 28 50);
@@ -353,7 +353,6 @@
 :where([data-float-theme="dark"][data-float-dark="app"]) :is(.phone-shell, .chat-info-root:not([data-photo])) .chat-list-page .page-shell > .page-body {
   --sky-muted: rgb(255 255 255 / 97%);
   --sky-soft: rgb(255 255 255 / 97%);
-  text-shadow: 0 0 2px rgb(24 24 30 / 62%), 0 0 5px rgb(24 24 30 / 62%), 0 0 10px rgb(24 24 30 / 56%), 0 0 18px rgb(24 24 30 / 48%);
 }
 
 /* 開關：深藍灰底、白框，天空、晚霞、雲海上都看得清楚 */
