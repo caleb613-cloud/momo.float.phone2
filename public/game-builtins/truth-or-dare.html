@@ -272,7 +272,7 @@
       return {name:"你"};
     },
     async lightPkg(id){
-      if(has("getRoleLightPackage")){ try{ return await HOST.getRoleLightPackage(id); }catch(e){} }
+      if(has("getRoleLightPackage")){ try{ return await HOST.getRoleLightPackage(id,{recent:true}); }catch(e){} }
       return {messages:[]};
     },
     async llm(opts){
@@ -310,7 +310,8 @@
     log: [],               // {targetName,type,prompt,answer,reactorName,reaction}
     busy: false,
     recorded: false,
-    lastTargetIdx: -1
+    lastTargetIdx: -1,
+    pending: null          // 這一輪寫到哪：{target,type,prompt,answer,reactorName,reaction}
   };
 
   /* ============ 初始化 ============ */
@@ -330,6 +331,14 @@
     renderCharList();
 
     $("startBtn").addEventListener("click", startGame);
+    // 上次沒玩完的那一晚：接著玩，已經寫好的不再叫模型
+    const saved = await API.load();
+    if(saved && Array.isArray(saved.seats) && saved.seats.length>1 && !saved.recorded && ((saved.log||[]).length || saved.pending)){
+      const rb = document.createElement("button");
+      rb.className = "btn ghost"; rb.id = "resumeBtn"; rb.textContent = "接著上次"; rb.style.marginTop = "10px";
+      rb.addEventListener("click", ()=> resumeGame(saved));
+      $("startBtn").parentNode.appendChild(rb);
+    }
     $("againBtn").addEventListener("click", ()=>{ resetForReplay(); });
     $("exitBtn").addEventListener("click", ()=> API.close());
   }
@@ -399,9 +408,41 @@
     S.round = 0;
     S.log = [];
     S.recorded = false;
+    S.pending = null;
     S.lastTargetIdx = -1;
     renderIdle();
     persist();
+  }
+
+  function resumeGame(saved){
+    S.chosen = saved.chosen||[]; S.player = saved.player||S.player; S.seats = saved.seats;
+    S.round = saved.round||0; S.log = saved.log||[]; S.recorded = false; S.lastTargetIdx = -1;
+    S.pending = saved.pending||null;
+    show("screen-table");
+    renderSeats();
+    if(!S.pending){ renderIdle(); return; }
+    const p = S.pending;
+    $("roundTag").textContent = `第 ${S.round} 輪`;
+    markActive(S.seats.findIndex(s=> s.id===p.target.id));
+    showPrompt(p.target, p.type, p.prompt);
+    if(p.answer!=null) showWritten(p);
+    else if(p.target.type==="me") renderPlayerAnswer(p.target, p.type, p.prompt);
+    else renderCharAnswer(p.target, p.type, p.prompt);
+  }
+
+  // 已經寫好的回答（和接話）直接擺出來
+  function showWritten(p){
+    const who = (name,text,react)=> `<div class="bubble${react?" react":""} fade"${react?' style="margin-top:10px"':""}><div class="avatar">${initial(name)}</div>
+      <div class="body"><div class="nm">${esc(name)}</div><div class="txt">${esc(text)}</div></div></div>`;
+    $("answerArea").innerHTML = who(p.target.type==="me"? S.player.name : p.target.name, p.answer) + (p.reaction? who(p.reactorName, p.reaction, true) : "");
+    renderTurnActions(p.target, p.type, p.prompt, p.answer, p.reaction? p.reactorName : "", p.reaction||"");
+  }
+
+  function renderTurnActions(target,type,prompt,answer,reactorName,reaction){
+    $("turnActions").innerHTML = `<button class="btn primary" id="nextTurn">下一輪</button>
+      <button class="btn ghost" id="endNow">結束今晚</button>`;
+    $("nextTurn").addEventListener("click", ()=> commit(target,type,prompt,answer,reactorName,reaction));
+    $("endNow").addEventListener("click", ()=>{ commitSilently(target,type,prompt,answer,reactorName,reaction); endGame(); });
   }
 
   function buildSeats(){
@@ -531,13 +572,14 @@
         <div class="loading"><span>主持人正在出題</span><span class="dots"><i></i><i></i><i></i></span></div>
       </div>`;
 
-    const names = S.seats.map(s=> s.type==="me"? S.player.name : s.name).join("、");
+    const names = seatNames(true);
+    const asked = S.log.slice(-5).map(e=>`「${trim(e.prompt,40)}」`).join("、");
     let prompt = "";
     try{
       const r = await API.globalLLM({
         messages:[
-          {role:"system",content:`你是一場深夜朋友聚會上"真心話大冒險"的主持人，只負責出題。語氣俏皮、溫暖、帶點曖昧的小心機。根據要求生成一個${type==="truth"?"【真心話問題】":"【大冒險任務】"}。要求：貼合在場眾人之間的關係，能引出真實情緒或有趣互動；只輸出題目本身一句話，不要解釋、不要引號、不超過40字；保持輕鬆友好，避免露骨、冒犯或危險內容。`},
-          {role:"user",content:`現在輪到「${isMe?S.player.name:target.name}」。在場的人有：${names}。請為${isMe?S.player.name:target.name}出一個${typeLabel}。`}
+          {role:"system",content:`你是一場深夜朋友聚會上"真心話大冒險"的主持人，只負責出題。語氣俏皮、溫暖、帶點曖昧的小心機。根據要求生成一個${type==="truth"?"【真心話問題】":"【大冒險任務】"}。要求：貼合在場眾人之間的關係，能引出真實情緒或有趣互動；只輸出題目本身一句話，不要解釋、不要引號、不超過40字；保持輕鬆友好，避免露骨、冒犯或危險內容；一律使用台灣繁體中文；提到在場的人直接叫名字，不要用「他」「她」猜性別。`},
+          {role:"user",content:`現在輪到「${isMe?S.player.name:target.name}」。在場的人有：${names}。${asked?`已經出過的題目：${asked}，不要重複或換句話再問一次。`:""}請為${isMe?S.player.name:target.name}出一個${typeLabel}。`}
         ]
       });
       prompt = plainLine(r && r.content);
@@ -545,7 +587,19 @@
     if(!prompt) prompt = type==="truth" ? "說出此刻你最不想被人看穿的一個念頭。" : "用一句話向在座某個人表白，可以是認真的，也可以是玩笑。";
 
     // 渲染題面 + 作答
-    const t = S.log.length; // 用於佔位
+    S.pending = {target,type,prompt}; persist();
+    showPrompt(target,type,prompt);
+
+    if(isMe){
+      renderPlayerAnswer(target, type, prompt);
+    }else{
+      await renderCharAnswer(target, type, prompt);
+    }
+  }
+
+  function showPrompt(target,type,prompt){
+    const isMe = target.type==="me";
+    const typeLabel = type==="truth"?"真心話":"大冒險";
     $("panel").innerHTML = `
       <div class="card fade">
         <span class="typebadge ${type}">${typeLabel}</span>
@@ -554,12 +608,6 @@
       </div>
       <div id="answerArea"></div>
       <div class="actions" id="turnActions"></div>`;
-
-    if(isMe){
-      renderPlayerAnswer(target, type, prompt);
-    }else{
-      await renderCharAnswer(target, type, prompt);
-    }
   }
 
   function renderPlayerAnswer(target, type, prompt){
@@ -597,6 +645,7 @@
     </div>`;
 
     const answer = await charSpeak(target, type, prompt);
+    S.pending = {target,type,prompt,answer}; persist();
     area.querySelector(".body").innerHTML =
       `<div class="nm">${esc(target.name)}</div><div class="txt">${esc(answer)}</div>`;
 
@@ -612,13 +661,11 @@
         <div class="loading"><span class="dots"><i></i><i></i><i></i></span></div></div>`;
       area.appendChild(rb);
       reaction = await charReact(reactor, target, type, prompt, answer);
+      S.pending = {target,type,prompt,answer,reactorName,reaction}; persist();
       rb.querySelector(".body").innerHTML=`<div class="nm">${esc(reactor.name)}</div><div class="txt">${esc(reaction)}</div>`;
     }
 
-    $("turnActions").innerHTML = `<button class="btn primary" id="nextTurn">下一輪</button>
-      <button class="btn ghost" id="endNow">結束今晚</button>`;
-    $("nextTurn").addEventListener("click", ()=> commit(target,type,prompt,answer,reactorName,reaction));
-    $("endNow").addEventListener("click", ()=>{ commitSilently(target,type,prompt,answer,reactorName,reaction); endGame(); });
+    renderTurnActions(target,type,prompt,answer,reactorName,reaction);
   }
 
   function pickReactor(target){
@@ -644,17 +691,32 @@
     return t.replace(/<\/?[a-z][^>]*>/gi,"").trim();
   }
 
+  /* 在場有誰；給主持人看時附上角色卡已有的一行簡介（沒有就只寫名字） */
+  function seatNames(withIntro){
+    return S.seats.map(s=>{
+      if(s.type==="me") return S.player.name;
+      const c = withIntro && (S.chosen.find(x=> x.id===s.id)||{});
+      const intro = c ? String(c.subtitle||"").replace(/\{\{\s*user\s*\}\}/gi,S.player.name).replace(/\{\{\s*char\s*\}\}/gi,s.name).trim() : "";
+      return intro ? `${s.name}（${intro}）` : s.name;
+    }).join("、");
+  }
+  /* 角色回答、接話時看得到的現場：誰在、前三輪問了什麼答了什麼 */
+  function tableNote(){
+    const last = S.log.slice(-3).map(e=>`- ${e.targetName}的${e.type==="truth"?"真心話":"大冒險"}「${trim(e.prompt,40)}」：「${trim(e.answer,60)}」${e.reactorName?`，${e.reactorName}接話「${trim(e.reaction,30)}」`:""}`);
+    return `\n在場的人：${seatNames(false)}。${last.length?`\n前面幾輪：\n${last.join("\n")}`:""}`;
+  }
+
   async function charSpeak(target, type, prompt){
     try{
       const pkg = await getPkg(target.id);
       const sys = type==="truth"
-        ? `你正在和${S.player.name}等人玩真心話大冒險，現在輪到你回答一個真心話問題。請完全以你自己的性格、語氣和說話習慣，真誠地回應。只輸出你說的話，30~80字，可帶一點點動作神態，但不要寫成旁白或劇本格式。`
-        : `你正在和${S.player.name}等人玩真心話大冒險，現在輪到你完成一個大冒險任務。請完全以你自己的性格和語氣，第一人稱描述你怎麼完成它（可以有簡短動作）。只輸出你的內容，30~80字，不要旁白格式。`;
+        ? `你正在和${S.player.name}等人玩真心話大冒險，現在輪到你回答一個真心話問題。請完全以你自己的性格、語氣和說話習慣，真誠地回應。只輸出30~80字；動作最多一小段，寫在（）裡，其他都是你說的話。`
+        : `你正在和${S.player.name}等人玩真心話大冒險，現在輪到你完成一個大冒險任務。請完全以你自己的性格和語氣，用第一人稱完成它。只輸出30~80字；動作最多一小段，寫在（）裡，其他都是你說的話。`;
       const r = await API.llm({
         characterId: target.id,
         messages:[
           ...(pkg.messages||[]),
-          {role:"system",content:sys},
+          {role:"system",content:sys+tableNote()},
           {role:"user",content:`${type==="truth"?"真心話問題":"大冒險任務"}：${prompt}`}
         ]
       });
@@ -673,8 +735,8 @@
         characterId: reactor.id,
         messages:[
           ...(pkg.messages||[]),
-          {role:"system",content:`你正在旁觀${S.player.name}等人玩真心話大冒險。剛才${target.name}${type==="truth"?"回答了一個真心話":"完成了一個大冒險"}。請以你自己的性格，給一句簡短的現場反應（起鬨、調侃、感慨或追問都行）。只輸出你說的話，不超過30字。`},
-          {role:"user",content:`${target.name}的內容是：「${answer}」。`}
+          {role:"system",content:`你正在旁觀${S.player.name}等人玩真心話大冒險。剛才${target.name}${type==="truth"?"回答了一個真心話":"完成了一個大冒險"}。請以你自己的性格，給一句簡短的現場反應（起鬨、調侃、感慨或追問都行）。只輸出你說的話，不超過30字。${tableNote()}`},
+          {role:"user",content:`${type==="truth"?"真心話的題目":"大冒險的任務"}是：「${prompt}」。${target.name}的回答是：「${answer}」。`}
         ]
       });
       const txt=plainLine(r&&r.content);
@@ -685,6 +747,7 @@
   /* ============ 收尾一個回合 ============ */
   async function finishTurn(target,type,prompt,answer){
     // 玩家作答後，也讓一個角色反應
+    S.pending = {target,type,prompt,answer}; persist();
     const area=$("answerArea");
     const reactor = pickReactor(target);
     let reaction="", reactorName="";
@@ -698,12 +761,10 @@
       area.appendChild(rb);
       $("turnActions").innerHTML="";
       reaction = await charReact(reactor, {name:S.player.name}, type, prompt, answer);
+      S.pending = {target,type,prompt,answer,reactorName,reaction}; persist();
       rb.querySelector(".body").innerHTML=`<div class="nm">${esc(reactor.name)}</div><div class="txt">${esc(reaction)}</div>`;
     }
-    $("turnActions").innerHTML = `<button class="btn primary" id="nextTurn">下一輪</button>
-      <button class="btn ghost" id="endNow">結束今晚</button>`;
-    $("nextTurn").addEventListener("click", ()=> commit(target,type,prompt,answer,reactorName,reaction));
-    $("endNow").addEventListener("click", ()=>{ commitSilently(target,type,prompt,answer,reactorName,reaction); endGame(); });
+    renderTurnActions(target,type,prompt,answer,reactorName,reaction);
   }
 
   function commit(target,type,prompt,answer,reactorName,reaction){
@@ -717,6 +778,7 @@
       type, prompt, answer,
       reactorName, reaction
     });
+    S.pending = null;
     persist();
   }
 
@@ -736,7 +798,7 @@
   function persist(){
     API.save({
       chosen:S.chosen, player:S.player, seats:S.seats,
-      round:S.round, log:S.log, recorded:S.recorded, v:1
+      round:S.round, log:S.log, recorded:S.recorded, pending:S.pending, v:1
     });
   }
 
@@ -790,21 +852,23 @@
     });
     const picks = sorted.slice(0,3);
     const highlights = picks.map(e=>{
-      const a = trim(e.answer, 30);
-      if(e.type==="truth") return `${e.targetName}在真心話裡說「${a}」`;
-      return `${e.targetName}做了一個大冒險，${a}`;
-    }).join("；");
-    let s = `今晚${names}一起玩了真心話大冒險，一共 ${S.log.length} 個回合。${highlights}。`;
-    // 收一句溫度
-    const me = S.log.find(e=>e.isPlayer);
-    if(me) s += `這一晚，${S.player.name}也露出了平時不太說的那一面。`;
-    if(s.length>200) s=s.slice(0,198)+"。";
+      const q = trim(e.prompt, 24), a = trim(e.answer, 30);
+      return e.type==="truth" ? `${e.targetName}被問到「${q}」時說「${a}」` : `${e.targetName}抽到大冒險「${q}」，回應是「${a}」`;
+    });
+    // 寫不下就少寫一件，不從句子中間切斷；只寫真的發生的事
+    let s = `今晚${names}一起玩了真心話大冒險，一共 ${S.log.length} 個回合。`;
+    let first = true;
+    for(const h of highlights){
+      if(s.length + h.length + 1 > 220) break;
+      s = first ? s + h + "。" : s.slice(0,-1) + "；" + h + "。";
+      first = false;
+    }
     return s;
   }
 
   /* ============ 再來一局 ============ */
   function resetForReplay(){
-    S.round=0; S.log=[]; S.recorded=false; S.lastTargetIdx=-1; curRotation=0;
+    S.round=0; S.log=[]; S.recorded=false; S.pending=null; S.lastTargetIdx=-1; curRotation=0;
     $("bottleWrap").style.transition="none";
     $("bottleWrap").style.transform="translate(-50%,-50%) rotate(0deg)";
     requestAnimationFrame(()=>{ $("bottleWrap").style.transition=""; });
