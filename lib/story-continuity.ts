@@ -1,0 +1,238 @@
+// lib/story-continuity.ts — 長篇一來一往的故事共用：帶上整段前文（真的太長才從最舊的縮、結尾一定完整）、
+// 從上一段的結尾接、只按繼續時自己往前推進、列出前文用過的描述不再寫。全部是純函式，不打 API。
+import { estimateTokens } from "./token-counter";
+
+/** 前文最多帶多少（估算 token）：約九萬個中文字，一般的夢、劇情到不了；常見模型的上限都裝得下 */
+export const STORY_HISTORY_TOKEN_BUDGET = 60_000;
+/** 每輪附在最後的接點長度 */
+export const STORY_TAIL_CHARS = 200;
+
+/** 取結尾：從句子開頭開始取，最後一個字一定留著；本來就短就整段 */
+export function storyTail(text: string, max = STORY_TAIL_CHARS): string {
+  const full = text.trim();
+  if (full.length <= max) return full;
+  const cut = full.slice(-max);
+  const start = /[。！？\n]+[」』）]*\s*/.exec(cut);
+  const from = start && start.index + start[0].length < max * 0.6 ? start.index + start[0].length : 0;
+  return `…${cut.slice(from).trimStart()}`;
+}
+
+/**
+ * 整段前文都帶；超過預算才從最舊的開始縮成結尾，再不夠才整段略過（回傳 null）。
+ * 最近 keepRecent 段永遠是全文，縮過的那幾段結尾也完整。
+ */
+export function fitStoryTurns(texts: readonly string[], budget = STORY_HISTORY_TOKEN_BUDGET, keepRecent = 8): Array<string | null> {
+  const out: Array<string | null> = [...texts];
+  const costs = out.map(text => estimateTokens(text ?? ""));
+  let total = costs.reduce((sum, cost) => sum + cost, 0);
+  const last = Math.max(0, out.length - keepRecent);
+  for (const max of [300, 120, 0]) {
+    for (let i = 0; i < last && total > budget; i += 1) {
+      const next = max === 0 ? null : storyTail(texts[i], max);
+      const cost = estimateTokens(next ?? "");
+      total += cost - costs[i];
+      costs[i] = cost;
+      out[i] = next;
+    }
+  }
+  return out;
+}
+
+export type StoryNames = { char: string; user: string };
+
+/** 接點：上一段停在哪裡，這一段就從那裡開始 */
+export function storyJoinNote(previous: string): string {
+  const tail = storyTail(previous);
+  if (!tail) return "";
+  return [
+    "【從這裡接】上一段的結尾是：",
+    tail,
+    "兩人此刻的位置、姿勢、手上的東西、正在做的事都從這個狀態往下走。禁止退回更早的狀態，禁止重寫上一段寫過的動作，禁止沒有交代就變成另一種狀態。",
+  ].join("\n");
+}
+
+/** 她沒打字：由角色自己往前推進。streak＝已經連續幾次沒打字（含這一次） */
+export function storyAdvanceNote(names: StoryNames, streak = 1): string {
+  return [
+    `【這一輪由${names.char}推進】${names.user}這次沒有寫什麼，所以${names.char}要自己做出下一步：換動作、換姿勢、換地方，或讓一件新的事發生，至少選一樣，在這一段裡真的寫到完成。`,
+    "- 禁止停在上一段的同一個動作、同一個姿勢再描寫一遍；這一段結束時，場面必須跟這一段開頭不一樣。",
+    "- 從上一段最後的狀態接過去，寫出是怎麼過去的，禁止直接跳到結果。",
+    ...(streak > 1 ? [`- 已經連續 ${streak} 次由${names.char}推進，前幾次用過的推進方式禁止再用，這次換一種。`] : []),
+    `- 禁止替${names.user}決定動作、說話或答應；${names.user}先前說過停或抗拒的事，不能拿來當推進的方式。`,
+  ].join("\n");
+}
+
+/** 她有寫：以她寫的為準 */
+export function storyFollowNote(names: StoryNames): string {
+  return `以${names.user}剛寫的這一步為準，接著往下走：${names.user}換了動作、姿勢或地方，就從換過的狀態寫。禁止忽略、改寫或倒回${names.user}寫的內容。`;
+}
+
+// ── 前文用過的描述 ──
+
+/** 只靠這些字湊成的詞沒有內容，不算重複 */
+const GLUE = new Set("的了是在有不沒他她它你妳我您們這那個一也就都還又才只很更再把被讓給對從到向和跟與而但卻因為所以如果時候什麼怎麼自己著過得地之下上裡來去會能可要想說道些每次像似乎已經然後於是");
+const BAD_START = new Set("的了著過得地們麼候個裡");
+const BAD_END = new Set("的是在把被讓給對從向和跟與而但卻他她你妳我這那一不沒很更再就也又");
+/** 太平常的詞，不算角色特徵 */
+const COMMON = new Set(["喜歡", "說話", "聲音", "時間", "眼睛", "工作", "知道", "覺得", "生活", "開始", "現在", "看見", "聽見", "東西", "事情", "地方", "名字", "身上", "身邊", "關係", "感覺", "習慣", "已經", "沒有", "直接", "忽然", "突然", "慢慢", "成為", "變成", "非常", "需要", "角色", "性格", "溫柔", "安靜", "認真", "平常", "世界", "朋友", "晚上", "早上", "今天", "明天"]);
+/** 講到身體、神態、氣息的字：最容易一寫再寫 */
+const BODY = /[手臂掌指腕肩頸喉胸背腰腹腿膝髮額眉眼睫鼻唇耳頰頷心吻呼吸嗓聲笑語氣息溫光]/;
+
+const escapeRx = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const clean = (text: string) => text.replace(/<[^>]+>/g, "\n");
+
+type Hit = { text: string; n: number; last: number };
+
+const contentChars = (gram: string) => Array.from(gram).filter(ch => !GLUE.has(ch)).length;
+
+/** 不是身體的「手」「光」 */
+const OBJECT = /扶手|把手|對手|手機|手電筒|手冊|燈光|陽光|月光/g;
+const bodily = (text: string) => BODY.test(text.replace(OBJECT, ""));
+
+function overlaps(a: string, b: string): boolean {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (long.includes(short)) return true;
+  // 錯開一兩個字的同一句
+  for (let n = short.length - 1; n >= Math.max(2, Math.ceil(short.length * 0.6)); n -= 1) {
+    if (short.endsWith(long.slice(0, n)) || short.startsWith(long.slice(-n))) return true;
+  }
+  return false;
+}
+
+function sharedStart(a: string, b: string): string {
+  let n = 0;
+  while (n < a.length && a[n] === b[n]) n += 1;
+  while (n > 0 && BAD_END.has(a[n - 1])) n -= 1;
+  return a.slice(0, n);
+}
+
+/** 出現在兩段以上的字串（四字以上；三字的要講到身體而且三段以上），長的優先 */
+function repeatedGrams(runs: string[][]): Hit[] {
+  const picked: Hit[] = [];
+  for (let len = 14; len >= 3; len -= 1) {
+    const seen = new Map<string, Hit>();
+    runs.forEach((turn, index) => {
+      for (const run of turn) {
+        for (let i = 0; i + len <= run.length; i += 1) {
+          const gram = run.slice(i, i + len);
+          const hit = seen.get(gram);
+          if (!hit) seen.set(gram, { text: gram, n: 1, last: index });
+          else if (hit.last !== index) { hit.n += 1; hit.last = index; }
+        }
+      }
+    });
+    const hits = [...seen.values()].filter(({ text, n }) => {
+      if (len === 3 ? n < 3 || !bodily(text) : n < 2) return false;
+      if (BAD_START.has(text[0]) || BAD_END.has(text[text.length - 1])) return false;
+      return contentChars(text) >= Math.ceil(len * 0.4);
+    }).sort((a, b) => b.n - a.n || b.last - a.last);
+    for (const hit of hits) {
+      if (picked.some(p => overlaps(p.text, hit.text) && p.n >= hit.n * 0.6)) continue;
+      // 同一個開頭換個東西：只留共同的那一截
+      const same = picked.find(p => sharedStart(p.text, hit.text).length >= 4);
+      if (same) { same.text = sharedStart(same.text, hit.text); same.n = Math.max(same.n, hit.n); same.last = Math.max(same.last, hit.last); }
+      else picked.push(hit);
+    }
+  }
+  // 「在某處」「怎樣的什麼」多半是地方或東西的名字，要能再寫；留到最後才拿掉，免得只剩半個名字又被列進來
+  return picked.filter(({ text }) => !/^[他她]?在/.test(text) && (bodily(text) || !/的.{1,4}$/.test(text)));
+}
+
+const SIMILE = /(^|[^好想影圖錄偶雕塑佛])(像(?![話樣素])|彷彿|仿佛|宛如|宛若|如同|猶如|好似)([^，。！？；、：…—\s「」『』（）]{2,14})/gm;
+
+function similes(texts: string[]): Hit[] {
+  const seen = new Map<string, Hit>();
+  texts.forEach((text, index) => {
+    for (const match of text.matchAll(SIMILE)) {
+      const key = `${match[2]}${match[3]}`;
+      const hit = seen.get(key);
+      if (!hit) seen.set(key, { text: key, n: 1, last: index });
+      else { hit.n += 1; hit.last = index; }
+    }
+  });
+  return [...seen.values()];
+}
+
+/** 常被一用再用的句型：最近幾段出現兩段以上就列出來 */
+const PATTERNS: Array<{ label: string; used: (text: string) => boolean }> = [
+  { label: "先否定再翻轉的句子", used: text => /不是[^。！？\n]{1,24}[，、]?(?:而)?是|沒有[^。！？\n]{1,20}，(?:只是|而是)/.test(text) },
+  { label: "先停頓或沉默才開口", used: text => /頓了|停頓|沉默了|沒有(?:立刻|馬上|急著)?(?:說話|回答|開口|出聲)/.test(text) },
+  { label: "壓低聲音或嗓音沙啞地說話", used: text => /低聲|啞聲|沙啞|聲音(?:很|更|壓得?很?|放得?很?)?(?:低|啞|輕)/.test(text) },
+  { label: "用破折號拖出停頓", used: text => /——|—/.test(text) },
+  { label: "用單獨一句短話當段落收尾", used: text => { const end = text.trim().split(/\n+/).pop() ?? ""; return text.includes("\n") && end.length > 0 && end.length <= 14; } },
+  { label: "大半段落都用人名或他／她開頭", used: text => { const ps = text.split(/\n+/).map(p => p.trim()).filter(p => p && !/^[「『]/.test(p)); return ps.length >= 3 && ps.filter(p => /^(?:他|她|\u0001)/.test(p)).length / ps.length > 0.6; } },
+];
+const PATTERN_WINDOW = 6;
+
+/** 動作、神態最容易一寫再寫，排在景物前面 */
+const weight = (hit: Hit) => hit.n * (bodily(hit.text) ? 2 : 1);
+/** 一半給最常重複的，一半給最近的 */
+function pick(hits: Hit[], limit: number): string[] {
+  const often = [...hits].sort((a, b) => weight(b) - weight(a) || b.last - a.last).slice(0, Math.ceil(limit / 2));
+  const recent = hits.filter(hit => !often.includes(hit)).sort((a, b) => b.last - a.last || weight(b) - weight(a)).slice(0, limit - often.length);
+  return [...often, ...recent].map(hit => hit.text);
+}
+
+export type UsedPhraseInput = {
+  /** 角色寫過的每一段（舊到新） */
+  texts: readonly string[];
+  names: StoryNames;
+  /** 角色卡：前文一講再講的特徵從這裡認 */
+  persona?: string;
+  /** 她這一輪寫的：她自己用的字不列進去 */
+  latest?: string;
+};
+
+export type UsedPhrases = { phrases: string[]; similes: string[]; patterns: string[]; traits: string[] };
+
+export function collectUsedPhrases({ texts, names, persona = "", latest = "" }: UsedPhraseInput): UsedPhrases {
+  const nameRx = new RegExp([names.char, names.user].filter(Boolean).map(escapeRx).join("|") || "\u0000", "g");
+  // 名字換成記號，不會被當成重複的詞
+  const plain = texts.map(text => clean(text).replace(nameRx, "\u0001"));
+  const runsOf = (text: string) => text.match(/\p{Script=Han}{2,}/gu) ?? [];
+  const runs = plain.map(runsOf);
+  const allowed = (text: string) => !latest.includes(text);
+
+  const metaphor = pick(similes(plain).filter(hit => allowed(hit.text)), 6);
+  const phrases = pick(repeatedGrams(runs).filter(hit => allowed(hit.text) && !metaphor.some(m => overlaps(m, hit.text))), 14);
+
+  const recent = plain.slice(-PATTERN_WINDOW);
+  const patterns = PATTERNS.filter(({ used }) => recent.filter(used).length >= 2).map(({ label }) => label);
+
+  const traitHits = new Map<string, Hit>();
+  for (const run of runsOf(clean(persona).replace(nameRx, "\u0001"))) {
+    for (let len = 4; len >= 2; len -= 1) {
+      for (let i = 0; i + len <= run.length; i += 1) {
+        const gram = run.slice(i, i + len);
+        if (traitHits.has(gram) || COMMON.has(gram) || contentChars(gram) < len) continue;
+        const where = plain.flatMap((text, index) => (text.includes(gram) ? [index] : []));
+        if (where.length >= 3 || where.filter(index => index >= plain.length - 4).length >= 2) {
+          traitHits.set(gram, { text: gram, n: where.length, last: where[where.length - 1] });
+        }
+      }
+    }
+  }
+  const traits: Hit[] = [];
+  for (const hit of [...traitHits.values()].sort((a, b) => b.text.length - a.text.length || b.n - a.n)) {
+    if (allowed(hit.text) && !traits.some(t => overlaps(t.text, hit.text))) traits.push(hit);
+  }
+  return { phrases, similes: metaphor, patterns, traits: pick(traits, 5) };
+}
+
+/** 整份清單最多這麼長，不蓋過劇情 */
+export const USED_PHRASES_MAX_CHARS = 520;
+
+/** 每輪附上的「禁止再用」；前文還沒有重複就回空字串 */
+export function usedPhrasesNote(input: UsedPhraseInput): string {
+  const { phrases, similes: metaphor, patterns, traits } = collectUsedPhrases(input);
+  if (!phrases.length && !metaphor.length && !patterns.length && !traits.length) return "";
+  const lines = [
+    "【前文用過，禁止再用】只換幾個字、意思一樣也算；人名、地名和正在用的東西照常寫。",
+    ...(phrases.length ? [`- 描述與動作：${phrases.join("、")}`] : []),
+    ...(metaphor.length ? [`- 比喻：${metaphor.join("、")}`] : []),
+    ...(patterns.length ? [`- 句型：${patterns.join("、")}`] : []),
+    ...(traits.length ? [`- ${input.names.char}的特徵已經交代過，禁止這一段再提：${traits.join("、")}`] : []),
+  ];
+  const text = lines.join("\n");
+  return text.length > USED_PHRASES_MAX_CHARS ? `${text.slice(0, USED_PHRASES_MAX_CHARS).replace(/、[^、\n]*$/, "")}` : text;
+}

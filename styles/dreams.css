@@ -138,7 +138,9 @@
 .dream-writer .dream-input { width: 100%; padding: 14px 0; resize: none; background: transparent; color: var(--ink); border: 0; border-bottom: 1px solid var(--quiet); border-radius: 0; font: 400 16px/1.9 var(--dream-title); }
 .dream-input::placeholder { color: var(--quiet); opacity: 1; }
 .dream-prose { display: flex; flex-direction: column; gap: 20px; font: 400 calc(16px * var(--app-text-scale,1))/2 var(--dream-title); }
-.dream-prose-user { padding: 0 12px; border-left: 1px solid var(--quiet); }
+/* 她寫的那幾句：跟內文同一個顏色往天空淡一階（內文換色就跟著換），左邊的線同色。淺色的雲比較灰，淡少一點才讀得清楚 */
+.dream-prose-user { padding: 0 12px; color: color-mix(in srgb, currentColor var(--hers, 82%), var(--sky)); border-left: 1px solid currentColor; }
+[data-float-dark]:where([data-float-theme="dark"]) .dream-prose { --hers: 74%; }
 .dream-prose-seed, .dream-wake-divider { text-align: center; color: var(--quiet); font-size: var(--small); }
 .dream-prose-char p { margin-bottom: 14px; text-indent: 2em; }
 .dream-writer-bar { flex-shrink: 0; padding: 10px 16px calc(14px + var(--home-bar, 0px)); }

@@ -49,14 +49,8 @@
 :where([data-float-theme="dark"][data-float-dark="app"]) img[src="/dusk-sky.webp"] { content: url("/art/home/sky-dark.webp"); }
 [data-float-theme="dark"][data-float-dark="app"] :is(.mp-lumen .mp-cover, .music-now-bar-cover) { background-image: url("/art/home/sky-dark.webp"); }
 [data-float-theme="dark"][data-float-dark="app"] .phone-shell[data-app="resources"] .memory-source-chips { --chip-accent: #dfe6ed !important; }
-/* 音樂、日曆的「儲存／載入方案」彈窗掛在 App 外面，讀不到兩邊的色票，這裡給它同一組 */
-:where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell:is([data-app="music"], [data-app="calendar"]) .css-scheme-overlay {
-  --c-calendar-bg: color-mix(in srgb, var(--c-panel) 90%, transparent);
-  --c-calendar-surface: var(--c-input);
-  --c-calendar-surface-2: var(--c-panel-border);
-  --c-calendar-ink: var(--c-text-title);
-  --c-calendar-sub: var(--c-text);
-  --c-calendar-today: var(--c-icon-active);
+/* 音樂的「儲存／載入方案」彈窗掛在 App 外面，讀不到它的色票，這裡給它同一組 */
+:where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell[data-app="music"] .css-scheme-overlay {
   --c-music-bg: color-mix(in srgb, var(--c-panel) 90%, transparent);
   --c-music-surface: var(--c-input);
   --c-music-surface-solid: var(--c-panel-border);
@@ -64,9 +58,9 @@
   --c-music-accent: var(--c-text);
   background: rgb(10 16 23 / 14%) !important;
 }
-:where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell:is([data-app="music"], [data-app="calendar"]) .css-scheme-overlay > div {
+:where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell[data-app="music"] .css-scheme-overlay > div {
   -webkit-backdrop-filter: blur(22px);
   backdrop-filter: blur(22px);
   box-shadow: 0 6px 26px rgb(10 16 23 / 26%), inset 0 0 0 .6px rgb(255 255 255 / 14%);
 }
-:where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell:is([data-app="music"], [data-app="calendar"]) .css-scheme-overlay input + button { color: var(--c-panel) !important; } /* 按鈕底是淺色，元件寫死的白字看不到 */
+:where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell[data-app="music"] .css-scheme-overlay input + button { color: var(--c-panel) !important; } /* 按鈕底是淺色，元件寫死的白字看不到 */
