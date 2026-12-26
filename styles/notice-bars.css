@@ -41,6 +41,10 @@
   padding: 13px 14px 13px 13px;
   animation: incoming-call-slide-in .35s ease-out;
 }
+/* 手機版聊天室開著時掛在 body（components/notice-mount.tsx）：
+   在聊天室（50）上面，在通話縮小窗（90）、通話畫面（100）下面 */
+:where(.notice-mount) > .chat-message-notice-bar { position: fixed; z-index: 60; margin-top: var(--notice-shift, 0px); }
+:where(.notice-mount) > .incoming-call-bar { position: fixed; z-index: 61; margin-top: var(--notice-shift, 0px); }
 /* 深色：中性灰黑，比後面的夜空亮一點點 */
 :where(html[data-float-theme="dark"]) .chat-message-notice-bar,
 :where(html[data-float-theme="dark"]) .incoming-call-bar {
