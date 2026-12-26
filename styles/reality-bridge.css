@@ -1214,3 +1214,13 @@
   --rb-lift: 0 6px 26px rgb(2 8 20 / 34%), inset 0 0 0 .6px rgb(255 255 255 / 14%);
 }
 .reality-bridge-app .rb-dock .active { background: var(--rb-acc); color: var(--c-panel); }
+/* 深色：標題列後面不墊色塊，直接是夜空，跟狀態列連成一片。
+   捲上去的內容在標題下面淡掉（跟設定、記帳同一種做法）；往上多借 10px 來淡，第一張卡的位置不變。自己換的桌布維持原樣 */
+:where([data-float-theme="dark"][data-float-dark="app"] body:not(:has(.phone-wallpaper[data-custom]))) .reality-bridge-app { --system-header: linear-gradient(transparent, transparent); }
+:where([data-float-theme="dark"][data-float-dark="app"] body:not(:has(.phone-wallpaper[data-custom]))) .reality-bridge-app > .rb-header { position: relative; z-index: 1; }
+:where([data-float-theme="dark"][data-float-dark="app"] body:not(:has(.phone-wallpaper[data-custom]))) .reality-bridge-app > .rb-header + .rb-body {
+  margin-top: -10px;
+  padding-top: 14px;
+  -webkit-mask-image: linear-gradient(transparent, rgb(0 0 0 / 30%) 5px, rgb(0 0 0 / 82%) 10px, #000 14px);
+  mask-image: linear-gradient(transparent, rgb(0 0 0 / 30%) 5px, rgb(0 0 0 / 82%) 10px, #000 14px);
+}
