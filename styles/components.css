@@ -5664,7 +5664,7 @@
 .mem-picker-chips .ui-chip[data-selected] { color: var(--c-text-title); border-color: var(--c-icon-active); background: var(--ui-press); }
 .mem-picker-chips .ui-avatar { flex: none; color: var(--c-text-title); background: color-mix(in srgb,var(--ui-sky) 22%,var(--c-panel)); }
 .mem-picker-action { display: grid; margin: 20px 0; }
-.mem-picker-action .ui-chip { min-height: 44px; font-size: calc(14px * var(--app-text-scale,1)); border: 1px solid var(--ui-hairline); }
+.mem-picker-action .ui-chip { justify-content: center; min-height: 44px; font-size: calc(14px * var(--app-text-scale,1)); border: 1px solid var(--ui-hairline); }
 .mem-picker-action .ui-chip[data-selected] { background: var(--c-icon-active); color: var(--c-panel); }
 
 .mem-picker-footer {
@@ -6443,12 +6443,12 @@
 .mem-tl-system {
   text-align: center;
   font-size: calc(9px*var(--app-text-scale,1));
-  color: var(--c-icon);
+  color: var(--bubble-other-ink);
   margin: 6px auto;
   padding: 4px 12px;
   line-height: 1.5;
   border-radius: 8px;
-  background: var(--c-bubble-other, var(--c-panel));
+  background: var(--bubble-other);
   border: 1px dashed var(--c-panel-border);
 }
 
@@ -6498,6 +6498,8 @@
   color: var(--c-icon-violet);
   margin-left: 4px;
 }
+/* 深色：灰藍壓在深底上看不清楚，跟旁邊的時間同一種次要文字色 */
+:root[data-float-theme="dark"] .mem-tl-bubble-group { color: var(--c-text); }
 
 .mem-tl-bubble-body {
   padding: 8px 12px;
@@ -6508,16 +6510,34 @@
 }
 
 .mem-tl-bubble-l .mem-tl-bubble-body {
-  background: var(--c-bubble-other, var(--c-panel));
-  color: var(--c-text-title);
-  border: 1px solid var(--c-panel-border);
+  background: var(--bubble-other);
+  color: var(--bubble-other-ink);
+  border: 1px solid var(--c-panel-border); /* 卡片是白的，淺色用泡泡那條白邊會看不到輪廓 */
   border-top-left-radius: 4px;
 }
 
 .mem-tl-bubble-r .mem-tl-bubble-body {
-  background: var(--c-bubble-self, var(--c-icon-active));
-  color: var(--c-text-title);
+  background: var(--bubble-self);
+  color: var(--bubble-self-ink);
+  border: 1px solid var(--bubble-self-line);
   border-top-right-radius: 4px;
+}
+
+/* 使用者自己的顏色（data-own 由 components/ui/own-css.tsx 寫），順序跟聊天室一樣：只設字色 → 卡片色 → 泡泡色 */
+.mem-tl[data-own~="veil-light"] { --bubble-other: rgb(248 249 252 / 80%); --bubble-other-ink: var(--own-text-title); }
+.mem-tl[data-own~="veil-dark"] { --bubble-other: rgb(20 26 40 / 66%); --bubble-other-ink: var(--own-text-title); }
+.mem-tl[data-own~="card"] { --bubble-other: var(--own-card); --bubble-other-ink: var(--own-ink-card); }
+.mem-tl[data-own~="var-bubble-other"] { --bubble-other: var(--own-bubble-other); }
+.mem-tl[data-own~="other"] { --bubble-other-ink: var(--own-ink-other); }
+.mem-tl[data-own~="var-bubble-self"] { --bubble-self: var(--own-bubble-self); }
+.mem-tl[data-own~="self"] { --bubble-self-ink: var(--own-ink-self); --bubble-self-line: transparent; }
+
+.mem-tl-sticker {
+  display: inline-block;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  vertical-align: middle;
 }
 
 .mem-tl-bubble-text {
@@ -6529,7 +6549,7 @@
   margin: 4px 0 0;
   font-size: calc(9.9px*var(--app-text-scale,1));
   font-style: italic;
-  opacity: 0.6;
+  opacity: 0.8;
   white-space: pre-wrap;
 }
 

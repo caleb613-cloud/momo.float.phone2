@@ -194,6 +194,23 @@ export function extractHiddenBlocks(text: string, streaming = false): { cleaned:
     return { cleaned: inner.cleaned, statusPanel: status.content, innerMonologue: inner.content, unclosed: status.unclosed || inner.unclosed };
 }
 
+/** 只去掉內心的標籤，裡面的字留著（記憶庫那種一筆一筆的紀錄用）。只用在顯示，不改存檔。 */
+export function stripInnerTags(text: string): string {
+    if (!text || !ANY_TAG_RE.test(text)) return text;
+    const colon = new RegExp(`${L}\\s*${NAMES.inner}\\s*[：:]\\s*([^\\[［【\\]］】\\n]*)[\\]］】]`, "gi");
+    const marked = text
+        .replace(colon, "$1\x01")
+        .replace(closeRe("inner"), "\x01")
+        .replace(openRe("inner"), "\x02");
+    if (!/[\x01\x02]/.test(marked)) return text;
+    return (marked.includes("\x02") && !marked.includes("\x01") ? marked.replace(VAGUE_CLOSE_RE, "\x01") : marked)
+        .replace(/^[ \t]*[\x01\x02][ \t\x01\x02]*(?:\n|$)/gm, "") // 標籤自己一行：整行拿掉
+        .replace(/\x02[ \t]*/g, "")
+        .replace(/\x01+(?=[ \t]*[^\s\x01])/g, "\n") // 想法後面直接接正文：換行，才不會黏成一句
+        .replace(/\x01/g, "")
+        .trim();
+}
+
 /** 生成途中的預覽：藏住沒收尾的區塊，連只到一半的標記（[內、[/內心）也不露出來 */
 export function stripHiddenBlocksForStream(text: string): string {
     return extractHiddenBlocks(text, true).cleaned

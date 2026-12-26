@@ -1,3 +1,12 @@
+/* 深淺都一樣：底部留白放在會捲的那一層裡面，卡片和表情庫一路鋪到螢幕底，不會被一條橫線切掉 */
+.phone-shell .chat-app .chat-sky-inner .chat-sticker-page > .page-body.page-body.page-body.page-body {
+  padding-bottom: 0;
+  & > .overflow-y-auto { padding-bottom: calc(32px + var(--home-bar, 0px)); }
+}
+/* 深色：字後面不墊黑影；小字原本打得很淡，沒有影子就看不清楚，提亮一點 */
+:root[data-float-theme="dark"] .phone-shell .chat-app:not([data-own]) .chat-sky-inner .chat-sticker-page .page-body :is(.opacity-40, .opacity-50, .opacity-60) { opacity: .86; }
+:root[data-float-theme="dark"] .phone-shell .chat-app .chat-sky-inner .chat-sticker-page .page-body [data-hg-side] { text-shadow: none; }
+
 /* 表情包管理（圖集清單、圖集內頁）的淺色：霧藍玻璃配固定深字，滑到哪裡都同一種，不照位置換深淺。
    深色、使用者自己設了頁面底、卡片或字的顏色時，照 chat-list.css 原本的。 */
 :root:not([data-float-theme="dark"]) .phone-shell .chat-app:not([data-own~="list"], [data-own~="listbody"], [data-own~="card"], [data-own~="var-card"], [data-own~="var-text-title"], [data-own~="var-text"], [data-own~="veil-light"], [data-own~="veil-dark"]) .chat-sky-inner .chat-sticker-page {
@@ -30,10 +39,8 @@
   }
   & > .page-header .page-header-right button { color: var(--st-ink); }
 
-  /* 霧化要看得到後面的天空，內容區自己不能有遮罩：標題列下緣改疊一小條同色的天空，卡片捲進去才不是硬切。
-     底部留白改放在會捲的那一層裡面，玻璃才不會在螢幕底上面斷掉 */
-  & > .page-body.page-body.page-body { padding-bottom: 0; -webkit-mask-image: none; mask-image: none; }
-  & > .page-body > .overflow-y-auto { padding-bottom: calc(32px + var(--home-bar, 0px)); }
+  /* 霧化要看得到後面的天空，內容區自己不能有遮罩：標題列下緣改疊一小條同色的天空，卡片捲進去才不是硬切 */
+  & > .page-body.page-body.page-body { -webkit-mask-image: none; mask-image: none; }
   &:has(.sticker-pack-new)::after { content: ""; position: absolute; z-index: 1; inset: var(--sky-head) 0 auto; height: 14px; background: linear-gradient(var(--st-sky), transparent); pointer-events: none; }
   & :is(.sticker-pack-card, .sticker-pack-new, .sticker-library) { background: var(--st-glass); -webkit-backdrop-filter: var(--st-blur); backdrop-filter: var(--st-blur); }
   & .sticker-pack-card { box-shadow: none !important; }
