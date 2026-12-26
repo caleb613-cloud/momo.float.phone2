@@ -266,6 +266,8 @@ export function CalendarMonthPage({
       </div>
 
       <div className="calendar-month-scroll hide-scrollbar">
+        {/* 沒行程的日子整條收起來，下面的卡已經有日期和「這天還沒排」 */}
+        <div className="calendar-day-fold" data-open={highlight ? "" : undefined} inert={!highlight}>
         <section className="calendar-day-brief" aria-label="行程概覽">
           <h2>
             <span>{date.getMonth() + 1}月</span>
@@ -280,7 +282,7 @@ export function CalendarMonthPage({
                   <span style={{ width: `${elapsed / dayItems.length * 100}%` }} />
                 </div>
               </>
-            ) : <p>這天還沒排</p>}
+            ) : null}
             {highlight ? (
               <button
                 type="button"
@@ -299,6 +301,7 @@ export function CalendarMonthPage({
             ) : null}
           </div>
         </section>
+        </div>
 
         <div
           className="calendar-desk"
