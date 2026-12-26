@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ChevronLeft, Copy, History, MoreHorizontal, Pencil, Plus, RotateCcw, Send, Sun, WandSparkles, X } from "lucide-react";
 import { continueMix, editMixTurn, generateMixReply, canReplayMixFrom, MIX_STORE_SNAPSHOT_TURNS, mixTurnRawText, recordMixPanelStore, refreshMixOpening, regenerateMixTail, rerollMixReply, rerunMixFilters, runMixEditSync, runMixSessionEnd, truncateMixAfterTurn, type MixReplyResult } from "@/lib/mixology/engine";
 import { usePageDraft } from "@/lib/use-page-draft";
+import { steadyTap } from "@/lib/steady-tap";
 import { beginGenerationRun } from "@/lib/generation-runs";
 import { createMixPanelSayState, decideMixPanelSay, hasRecentUserActivation, resetMixPanelSayState, type MixPanelSayState } from "@/lib/mixology/panel-say-guard";
 import { findMixConnector, getMixMaterial, getMixSession, isMixBuiltinId, listMixPickables, MIX_CABINET_UPDATED_EVENT, resolveMixRecipeMaterials, saveMixMaterial, saveMixSession } from "@/lib/mixology/storage";
@@ -1389,7 +1390,7 @@ export function MixologyGame({ sessionId, onBack, onToast, onBusyChange }: GameP
                     ))}
                 </div>
             ) : null}
-            <div className="mix-game-inputbar">
+            <div className="mix-game-inputbar" {...steadyTap}>
                 {slotGroups["inputbar-left"].map(({ material, layout }) => (
                     <button
                         key={material.id}
