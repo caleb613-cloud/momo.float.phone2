@@ -2,6 +2,7 @@
 
 import { ShoppingBag as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, Heart, RefreshCw, Search, ShoppingBag, Store, Trash2, Truck, ShoppingCart, Home, User, Star, Plus, type LucideIcon } from "lucide-react";
 import { CheckPhoneBilingualText, normalizeCheckPhoneText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -118,6 +119,7 @@ function getShoppingRating(product: ShoppingProductDetail): string {
 export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShoppingPageProps) {
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneShoppingPayload> | null>(null);
   const [selectedTab, setSelectedTab] = useState<ShoppingTabId>("home");
+  const listRef = useScrollReturn(selectedTab);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<ShoppingProductDetail | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -341,7 +343,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
               </div>
             )}
 
-            <div className="cp-shopping-scroll" style={{ padding: "0 24px 120px", display: "flex", flexDirection: "column", gap: "32px", marginTop: selectedTab === "home" ? 0 : "8px" }}>
+            <div ref={listRef} className="cp-shopping-scroll" style={{ padding: "0 24px 120px", display: "flex", flexDirection: "column", gap: "32px", marginTop: selectedTab === "home" ? 0 : "8px" }}>
               {selectedTab === "home" && (
                 <>
                   <section>

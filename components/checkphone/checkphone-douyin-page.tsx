@@ -10,6 +10,7 @@ import {
   type TouchEvent,
   type WheelEvent,
 } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import {
   ChevronLeft,
@@ -152,6 +153,7 @@ export function CheckPhoneDouyinPage({
   const [snapshot, setSnapshot] =
     useState<CheckPhoneSnapshot<CheckPhoneDouyinPayload> | null>(null);
   const [selectedTab, setSelectedTab] = useState<DouyinTabId>("works");
+  const listRef = useScrollReturn("list");
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "douyin", setSnapshot, (message) => setError(message));
@@ -923,6 +925,7 @@ export function CheckPhoneDouyinPage({
           </div>
 
           <div
+            ref={listRef}
             className="cp-scroll-guard"
             style={{
               flex: 1,
@@ -1173,7 +1176,7 @@ export function CheckPhoneDouyinPage({
                   style={{
                     width: "100%",
                     height: "2px",
-                    background: "#111",
+                    background: "var(--cph-ink, #111)",
                   }}
                 />
               </div>

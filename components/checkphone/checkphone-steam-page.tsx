@@ -2,6 +2,7 @@
 
 import { Gamepad2 as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, RefreshCw, Trash2 } from "lucide-react";
 import { parseLooseDate } from "@/lib/chat-time";
@@ -130,6 +131,7 @@ export function CheckPhoneSteamPage({ character, onBack }: CheckPhoneSteamPagePr
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneSteamPayload> | null>(null);
   const [selectedTab, setSelectedTab] = useState<SteamTabId>("recent");
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const listRef = useScrollReturn(selectedEntryId ? null : "list");
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "steam", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
@@ -280,7 +282,7 @@ export function CheckPhoneSteamPage({ character, onBack }: CheckPhoneSteamPagePr
         </div>
       )}
 
-      <div className="cp-steam-body">
+      <div ref={listRef} className="cp-steam-body">
         {!loaded && <div className="cp-steam-status">正在同步遊戲庫檔案...</div>}
 
         {loaded && !payload && !loading && (

@@ -2,6 +2,7 @@
 
 import { Tv as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, PlaySquare, User, RotateCcw, Eraser } from "lucide-react";
 import { parseLooseDate } from "@/lib/chat-time";
@@ -95,6 +96,7 @@ export function CheckPhoneBilibiliPage({ character, onBack }: CheckPhoneBilibili
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneBilibiliPayload> | null>(null);
   const [selectedTab, setSelectedTab] = useState<BilibiliTabId>("history");
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const listRef = useScrollReturn(selectedEntryId ? null : "list");
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "bilibili", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
@@ -246,7 +248,7 @@ export function CheckPhoneBilibiliPage({ character, onBack }: CheckPhoneBilibili
         </div>
       )}
 
-      <div className="cp-bilibili-body" style={{ background: "var(--cp-surface, #fff)", padding: 0, gap: 0 }}>
+      <div ref={listRef} className="cp-bilibili-body" style={{ background: "var(--cp-surface, #fff)", padding: 0, gap: 0 }}>
         {!loaded && <div className="cp-bilibili-status">正在同步 B站痕跡...</div>}
 
         {loaded && !payload && !loading && (

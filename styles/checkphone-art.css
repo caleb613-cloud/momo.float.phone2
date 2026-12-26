@@ -1263,3 +1263,11 @@
   & .cp-instagram-sheet-head { border-color: var(--cph-rule); }
   & .cp-instagram-comments-sheet :is(.cp-instagram-comment-search,.cp-instagram-reaction-row) { border-color: var(--cph-rule); }
 }
+
+/* 空狀態與設定視窗裡漏掉的字 */
+.cp-fullscreen-simulator .cp-prompt-modal-head button { color: var(--cph-ink); }
+.cp-fullscreen-inner[data-app-open] .cp-takeout-hint { color: var(--cph-text); }
+[data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-reading-book-stack:empty { color: var(--cph-text); background-image: none; }
+[data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-x-status p { color: var(--cph-ink); }
+[data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-x-hint { color: var(--cph-text); }
+[data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-x-inline-empty { border-color: var(--cph-rule); }

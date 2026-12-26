@@ -2,6 +2,7 @@
 
 import { Bookmark as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent, type UIEvent, type WheelEvent } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronDown, ChevronLeft, CirclePlus, Eraser, Heart, House, MessageCircleMore, Mic, MoreHorizontal, RotateCcw, Settings, Smile, Plus, Search, Share } from "lucide-react";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -360,6 +361,7 @@ function XiaohongshuNoteCard({
 export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaohongshuPageProps) {
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneXiaohongshuPayload> | null>(null);
   const [selectedTab, setSelectedTab] = useState<XiaohongshuTabId>("home");
+  const listRef = useScrollReturn(selectedTab);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -909,7 +911,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
 
         {payload && !activeNote && !activeThread && (
           <>
-            <div className={`cp-xhs-scroll ${selectedTab === "profile" ? "cp-xhs-scroll--profile" : ""}`} onScroll={handleMainScroll}>
+            <div ref={listRef} className={`cp-xhs-scroll ${selectedTab === "profile" ? "cp-xhs-scroll--profile" : ""}`} onScroll={handleMainScroll}>
               {selectedTab === "home" && (
                 <div className="cp-xhs-decor-bar" aria-hidden="true">
                   {XHS_DECOR_CATEGORIES.map((item, idx) => (

@@ -2,6 +2,7 @@
 
 import { Radio as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import {
   Bell,
   ChevronLeft,
@@ -356,6 +357,7 @@ export function CheckPhoneWeiboPage({
   const [snapshot, setSnapshot] =
     useState<CheckPhoneSnapshot<CheckPhoneWeiboPayload> | null>(null);
   const [selectedTab, setSelectedTab] = useState<WeiboTabId>("home");
+  const listRef = useScrollReturn(selectedTab);
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -869,6 +871,7 @@ export function CheckPhoneWeiboPage({
         {payload && !activePost && !activeThread && (
           <>
             <div
+              ref={listRef}
               className="cp-weibo-scroll"
               style={
                 selectedTab === "trending" || selectedTab === "messages"

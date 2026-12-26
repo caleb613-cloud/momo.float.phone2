@@ -22,3 +22,21 @@ test("查手機：固定在上下的列墊了頁面底色，內容捲過去不�
   }
   assert.match(read("components/checkphone/checkphone-shopping-page.tsx"), /cp-scroll-guard cp-overlay-page/);
 });
+
+test("查手機記錄：畫面不露出給模型看的方括號標記，存檔格式不變", () => {
+  const app = read("components/checkphone/checkphone-app.tsx");
+  const line = app.match(/\.replace\((\/\^\\\[查手機.*?\\s\*\/), /);
+  assert.ok(line, "找不到去掉標記的寫法");
+  const mark = new RegExp(line[1].slice(1, -1));
+  assert.equal("[查手機 (2026-01-02 03:04)] 內容".replace(mark, ""), "內容");
+  assert.equal("[查手機] 內容".replace(mark, ""), "內容");
+  assert.match(read("lib/checkphone-storage.ts"), /\[查手機 \$\{formattedTime\}\]/);
+});
+
+test("查手機：看完詳情返回，清單的捲動區有記位置", () => {
+  for (const app of ["shopping", "xiaohongshu", "email", "weibo", "messages", "music", "instagram", "chat", "douyin", "photos", "bilibili", "steam"]) {
+    const src = read(`components/checkphone/checkphone-${app}-page.tsx`);
+    assert.match(src, /useScrollReturn\(/, app);
+    assert.match(src, /ref=\{listRef\}/, app);
+  }
+});
