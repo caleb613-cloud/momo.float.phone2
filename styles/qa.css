@@ -24,7 +24,7 @@
   /* 文字層級（暖近黑） */
   --qa-text-primary: #2b2a26;
   --qa-text-secondary: #6a685f;
-  --qa-text-tertiary: #9a978c;
+  --qa-text-tertiary: #716e64;
   --qa-text-inverse: #ffffff;
   /* 玻璃邊的亮線 */
   --qa-glass-rim: #ffffff;
@@ -64,6 +64,7 @@
   --qa-text-primary: #f6f3ed;
   --qa-text-secondary: #d5dcde;
   --qa-text-tertiary: #b1bcc1;
+  --qa-danger: #f1a49d;
   --qa-accent-text: color-mix(in srgb, var(--qa-accent) 58%, white);
 }
 :where([data-float-theme="dark"][data-float-dark]) .qa-log-label:not(.is-danger) { --qa-accent: var(--qa-accent-text); }
@@ -1540,6 +1541,11 @@
   background: var(--qa-bg-overlay);
   box-shadow: var(--qa-shadow-md);
 }
+/* 靠近清單底部的對話：選單往上開，三個選項都看得到 */
+.qa-drawer-item-menu.is-up {
+  top: auto;
+  bottom: 38px;
+}
 .qa-drawer-menu-btn {
   display: flex;
   align-items: center;
@@ -2143,8 +2149,8 @@
 /* 標題列是透明的：訊息滑到標題列下面就淡掉，不跟標題和按鈕疊在一起 */
 .qa-app-shell:not([data-quiet]) .qa-body {
   --qa-header-end: calc(var(--qa-header-safe-top) + var(--page-header-content-height, 42px));
-  -webkit-mask-image: linear-gradient(transparent calc(var(--qa-header-end) - 10px), #000 calc(var(--qa-header-end) + 6px));
-  mask-image: linear-gradient(transparent calc(var(--qa-header-end) - 10px), #000 calc(var(--qa-header-end) + 6px));
+  -webkit-mask-image: linear-gradient(transparent calc(var(--qa-header-end) + 6px), #000 calc(var(--qa-header-end) + 16px));
+  mask-image: linear-gradient(transparent calc(var(--qa-header-end) + 6px), #000 calc(var(--qa-header-end) + 16px));
 }
 @media (max-height: 580px) {
   .qa-app-shell .qa-composer-wrap { padding-bottom: max(34px, calc(14px + var(--home-bar, 0px))); }

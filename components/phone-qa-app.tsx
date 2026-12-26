@@ -452,6 +452,7 @@ function QaSessionDrawer({
   open: boolean;
 }) {
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const [menuUp, setMenuUp] = useState(false);
 
   // 置頂的排最前，其餘保持時間序。只在渲染層排，儲存順序不動
   const sortedSessions = useMemo(() => {
@@ -492,6 +493,8 @@ function QaSessionDrawer({
               aria-expanded={menuOpenId === session.id}
               onClick={(e) => {
                 e.stopPropagation();
+                const list = e.currentTarget.closest(".qa-drawer-list");
+                setMenuUp(Boolean(list) && list!.getBoundingClientRect().bottom - e.currentTarget.getBoundingClientRect().bottom < 150);
                 setMenuOpenId(menuOpenId === session.id ? null : session.id);
               }}
             >
@@ -499,7 +502,7 @@ function QaSessionDrawer({
             </button>
 
             {menuOpenId === session.id && (
-              <div className="qa-drawer-item-menu" role="menu">
+              <div className={`qa-drawer-item-menu${menuUp ? " is-up" : ""}`} role="menu">
                 <button
                   type="button"
                   role="menuitem"
