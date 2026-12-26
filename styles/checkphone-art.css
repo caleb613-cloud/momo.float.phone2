@@ -1271,3 +1271,19 @@
 [data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-x-status p { color: var(--cph-ink); }
 [data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-x-hint { color: var(--cph-text); }
 [data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-x-inline-empty { border-color: var(--cph-rule); }
+
+/* 抖音、小紅書影片的留言面板：深色時底色跟其他面板一致、字用淺色 */
+[data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-xhs-video-comments-sheet {
+  & header strong { color: var(--cph-ink); }
+  & header button { color: var(--cph-text); }
+  & .cp-xhs-comment-card { background: transparent; }
+}
+[data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-douyin-comment-sheet {
+  background: var(--cp-control);
+  color: var(--cph-ink);
+  & :is(.cp-douyin-comment-sheet-title,.cp-douyin-sheet-comment-main strong,.cp-douyin-sheet-comment-main p) { color: var(--cph-ink); }
+  & .cp-douyin-comment-sheet-actions button { background: var(--cp-surface); color: var(--cph-ink); }
+  & :is(.cp-douyin-sheet-comment-main strong span,.cp-douyin-sheet-comment-main div,.cp-douyin-sheet-comment-main div button,.cp-douyin-sheet-like,.cp-douyin-comment-empty) { color: var(--cph-text); }
+  & .cp-douyin-sheet-inputbar { background: var(--cp-control); border-color: var(--cph-rule); }
+  & .cp-douyin-sheet-inputbar button { background: var(--cp-surface); color: var(--cph-text); }
+}
