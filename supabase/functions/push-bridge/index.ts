@@ -196,7 +196,12 @@ function stripStateValues(text: string): string {
 
 function stripBracketBlock(text: string, tag: string): string {
   const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(`\\[${escaped}\\]([\\s\\S]*?)\\[\\/${escaped}\\]`, "g"), "");
+  const fields = /心$/.test(tag) ? "" : "(?:\\n[^\\s：:=\\[]{1,12}[：:=][^\\n]*)*";
+  return text
+    .replace(new RegExp(`\\[${escaped}\\]([\\s\\S]*?)\\[\\/${escaped}\\]`, "g"), "")
+    // 漏写收尾：只拿掉这一行（状态列连同后面的字段行），后面的话照留
+    .replace(new RegExp(`\\[${escaped}\\][ \\t]*\\n?[^\\n\\[]*${fields}`, "g"), "")
+    .replace(new RegExp(`\\[\\/${escaped}\\]`, "g"), "");
 }
 
 function humanizeSegment(segment: string): string {

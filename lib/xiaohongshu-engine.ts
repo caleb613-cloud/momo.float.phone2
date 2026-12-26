@@ -300,7 +300,7 @@ function parseBlocks(text: string): ParsedBlock[] {
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) continue;
-    const blockMatch = /^#\s*([^\d#\[]+?)(\d+)?\s*$/.exec(line);
+    const blockMatch = /^#+\s*\**([^\d#\[*：:]+?)\s*(\d+)?\**\s*[：:]?\s*$/.exec(line);
     if (blockMatch) {
       if (current) blocks.push(current);
       current = {
@@ -314,7 +314,7 @@ function parseBlocks(text: string): ParsedBlock[] {
     if (!current) {
       current = { title: "全域", number: 1, fields: {} };
     }
-    const fieldMatch = /^\[([^\]]+)]\s*(.*)$/.exec(line);
+    const fieldMatch = /^\[([^\]]+)]\s*[：:]?\s*(.*)$/.exec(line);
     if (fieldMatch) {
       lastKey = fieldMatch[1].trim();
       current.fields[lastKey] = fieldMatch[2].trim();

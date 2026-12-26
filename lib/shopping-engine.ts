@@ -191,10 +191,10 @@ function parseTaggedFields(source: string): Record<string, string> {
   const lines = source.replace(/\r/g, "").split("\n");
 
   for (const line of lines) {
-    const match = line.match(/^\s*\[([^\]]+)\]\s*(.*)$/);
+    const match = line.match(/^\s*(?:[-*•]\s*)?\**(?:\[([^\]]+)\]|【(分類|名稱|店鋪|價格|說明|詳情|圖示)】)\**\s*[：:]?\s*(.*)$/);
     if (match) {
-      activeKey = match[1].trim();
-      fields[activeKey] = match[2].trim();
+      activeKey = (match[1] ?? match[2]).trim();
+      fields[activeKey] = match[3].trim();
       continue;
     }
     if (activeKey && line.trim()) {
@@ -208,8 +208,8 @@ function parseTaggedFields(source: string): Record<string, string> {
 function extractProductBlocks(rawOutput: string, labels: string[]): ParsedRecommendationBlock[] {
   const source = normalizeSimplifiedOutput(stripJsonWrapperNoise(rawOutput));
   const labelPattern = labels.map(label => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  const matches = [...source.matchAll(new RegExp(`^#\\s*(?:${labelPattern})(\\d+)\\s*$`, "gm"))];
-  const allHeadings = [...source.matchAll(/^#\s*\S.*$/gm)];
+  const matches = [...source.matchAll(new RegExp(`^\\s*#+\\s*\\**(?:${labelPattern})\\s*(\\d+)\\**\\s*[：:]?\\s*$`, "gm"))];
+  const allHeadings = [...source.matchAll(/^\s*#+\s*\S.*$/gm)];
   return matches.map((current, index) => {
     const start = (current.index ?? 0) + current[0].length;
     const next = allHeadings.find((match) => (match.index ?? 0) > (current.index ?? 0));

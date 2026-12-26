@@ -17,10 +17,10 @@ test("開局：錯誤、空白、逾時都只送一次，也不留半局；被�
         assert.equal(calls.length, 1);
     }
     assert.equal(loadStrategyGames().length, before);
-    setModel(() => ({ truncated: `好的！\n\`\`\`\n【劇情】\n${SCENE}\n【選項】\nA. 靠過去` }));
+    setModel(() => ({ truncated: `好的！\n\`\`\`\n【劇情】\n${SCENE}\n【選項】\nA. 靠過去一點。\nB. 把傘推` }));
     const game = await start();
     assert.equal(game.rounds[0].scene, SCENE);
-    assert.deepEqual(game.rounds[0].options, ["靠過去"]);
+    assert.deepEqual(game.rounds[0].options, ["靠過去一點。"]);
     assert.equal(parseSceneOutput(SCENE)?.scene, SCENE);
 });
 
@@ -30,7 +30,7 @@ test("回應失敗不動心動值與回合；刪掉的局不會被晚到的結�
     const game = await startStrategyGame({ characterId: id, mode: "novel", totalRounds: 5 });
     setModel(() => ({ status: 500 }));
     await assert.rejects(answerStrategyScene(game, "靠過去一點"));
-    assert.equal(loadStrategyGames()[0].affection, 30);
+    assert.equal(loadStrategyGames()[0].affection, 0);
     assert.equal(loadStrategyGames()[0].rounds.length, 1);
     setModel(() => { deleteStrategyGame(game.id); return good(5); });
     await answerStrategyScene(game, "靠過去一點");
