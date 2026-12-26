@@ -39,6 +39,7 @@ import {
 import { WorldTabStrip, WorldCaseSheet, NewWorldSheet } from "@/components/character/world-tabs";
 import { SignatureField, useSignatureDraft } from "@/components/character/signature-field";
 import { OwnCSS, useOwnCSS, useOwnInk, useOwnText, type InkSpot } from "@/components/ui/own-css";
+import { useThemeFrost } from "@/components/ui/theme-frost";
 import { LongText, SkyFile, useSkyPanels } from "@/components/character/sky-file";
 import { RelationLinkDialog, RelationPairSheet } from "@/components/character/relation-dialogs";
 import { loadMomentsConfig, saveMomentsConfig } from "@/lib/moments-storage";
@@ -208,6 +209,8 @@ function getCharacterTimeZoneOptions(currentTimeZone = ""): string[] {
 }
 
 /** 使用者鋪了底時要自己選深字或淺字的地方；樣式在 styles/character.css「使用者自己的顏色」 */
+/** 使用者自己寫 CSS 指定了卡片、面板底色，就不套主題色的霧面玻璃 */
+const OWN_PAINT = { card: /--c-card\s*:|\.cs-(?:panel|rail|chat)[^{}]*\{[^}]*background/, panel: /--c-(?:card|panel)\s*:|\.(?:cs-sheet|wt-paper|modal-dialog)[^{}]*\{[^}]*background/ };
 const INK_SPOTS: Record<string, InkSpot> = {
   page: { at: [".page-shell > .page-body", ".page-shell"] },
   head: { at: [".page-header"] },
@@ -280,6 +283,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
   // 使用者自己的主題色、全域 CSS；沒設就什麼都不做
   const own = useOwnCSS();
   useOwnInk(appRef, useOwnText(own), INK_SPOTS, `${view.type} ${boardOpen}`);
+  useThemeFrost(appRef, own, OWN_PAINT);
 
   return (
     <>

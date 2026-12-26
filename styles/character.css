@@ -1355,6 +1355,29 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
   :is(.wt-link-hint, .char-trash-bin, .char-relation-tag) { border-color: var(--cs-edge); background: var(--cs-sheet); }
   .char-relation-tag { color: var(--ink); }
 }
+/* 主題設的卡片、面板顏色：做成帶主題色的霧面玻璃，後面的天空看得到。多厚由 components/ui/theme-frost.ts 算；
+   淺玻璃先把後面提亮、深玻璃先壓暗，字才不會在雲海那段糊掉。使用者自己寫 CSS 指定底色的沒有 data-frost，照他寫的 */
+.char-app[data-frost]:not(#_) {
+  --frost-bright: blur(5px) brightness(1.35) contrast(.5) brightness(1.5) saturate(1.8);
+  --frost-dim: blur(6px) brightness(.46) saturate(1.2);
+  /* 輸入框也透一點，不是一塊實心色 */
+  :is(.cs-panel, .cs-sheet, .wt-paper, .modal-dialog), :is(.cs-panel, .cs-sheet, .wt-paper, .modal-dialog) [data-hg-side] { --cs-field: color-mix(in srgb, var(--own-input, color-mix(in srgb, var(--ink) 12%, transparent)) 46%, transparent); }
+  /* 上緣淡出的遮罩會讓玻璃拿不到後面的天空 */
+  .cs-file { -webkit-mask-image: none; mask-image: none; }
+}
+/* 深色的天空本來就暗，只要壓住地平線的亮光 */
+[data-float-theme="dark"][data-float-dark="app"] .char-app[data-frost]:not(#_) { --frost-dim: blur(6px) brightness(.68) saturate(1.2); }
+/* 面板底下的卡片先收掉，才不會變成一塊亮影疊在字後面 */
+.char-app[data-frost~="panel"]:has(.cs-scrim:not([data-top], [data-closing])):not(#_) :is(.cs-name, .cs-chat, .cs-rail, .char-bottom-bar) { opacity: 0; }
+.char-app[data-frost~="card"]:not(#_) {
+  --cs-glass: var(--frost-card); --cs-glass-light: var(--frost-card); --cs-rail-glass: var(--frost-card); --cs-rail-filter: var(--frost-back-card);
+  :is(.cs-panel, .cs-chat, .char-directory, .wt-bottom-pill) { -webkit-backdrop-filter: var(--frost-back-card); backdrop-filter: var(--frost-back-card); }
+  :is(.cs-panel, .cs-rail, .cs-chat, .char-directory, .wt-bottom-pill) { --soft: var(--frost-soft-card); }
+}
+.char-app[data-frost~="panel"]:not(#_) :is(.cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note, .cs-toast) { --cs-sheet: var(--frost-panel); --cs-sheet-back: var(--frost-back-panel); --soft: var(--frost-soft-panel); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .char-app[data-frost~="card"]:not(#_) { --cs-glass: var(--own-card); --cs-glass-light: var(--own-card); }
+}
 /* 使用者鋪了整頁的底，卡片沒設顏色：很淡的一層 */
 .char-app[data-own~="page"]:not([data-own~="card"], [data-own~="var-card"], [data-own~="veil-light"], [data-own~="veil-dark"], #_) { --cs-glass: color-mix(in srgb, var(--ink) 6%, transparent); --cs-glass-light: var(--cs-glass); --cs-rail-glass: var(--cs-glass); --cs-rail-filter: none; }
 /* 淺色模式配深底卡片：墨跡簽名改成字的顏色 */
