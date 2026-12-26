@@ -2458,7 +2458,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                     輸出契約
                     <textarea value={draft.outputContract} onFocus={() => clearDraftSampleOnFocus("outputContract")} onChange={event => updateDraft("outputContract", event.target.value)} rows={4} />
                   </label>
-                  <p className="cp-black-market-studio-hint">AI 回覆支援普通正則渲染，也支援輸出 ```html 程式碼塊``` 作為獨立回覆畫布。畫布內可用 Theater.sendUserAction(&quot;文本&quot;) 或 data-action 按鈕把選擇回填到小劇場。</p>
+                  <p className="cp-black-market-studio-hint">AI 回覆支援普通正則渲染，也支援輸出 ```html 程式碼塊``` 作為獨立回覆畫布。畫布內可用 Theater.sendUserAction(&quot;文字&quot;) 或 data-action 按鈕把選擇回填到小劇場。</p>
                   <details className="cp-black-market-studio-advanced">
                     <summary>高階渲染設定</summary>
                     <label>
@@ -2489,7 +2489,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                       <h3>輸出契約測試</h3>
                       <span>LOCAL_RENDER_ONLY</span>
                     </div>
-                    <p className="cp-black-market-studio-hint">這裡不請求 API。手動輸入 USER 和 ASSISTANT 文本後，會按目前正則規則 JSON、渲染 CSS 和 ```html 程式碼塊``` 邏輯即時渲染。</p>
+                    <p className="cp-black-market-studio-hint">這裡不請求 API。手動輸入 USER 和 ASSISTANT 文字後，會按目前正則規則 JSON、渲染 CSS 和 ```html 程式碼塊``` 邏輯即時渲染。</p>
                     <div className="cp-black-market-studio-test-grid">
                       <label>
                         USER 測試訊息

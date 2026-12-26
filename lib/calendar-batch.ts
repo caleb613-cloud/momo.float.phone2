@@ -320,7 +320,7 @@ export async function generateScheduleBatches(
   for (const plan of plans) {
     const free = plan.members.filter(member => {
       if (!generatingOwners.has(member.character.id)) return true;
-      progress[member.character.id] = { status: "failed", note: "正在排他的日程，等排完再按" };
+      progress[member.character.id] = { status: "failed", note: "正在排他的行程，等排完再按" };
       return false;
     });
     if (free.length === 0) { report(); continue; }
@@ -335,7 +335,7 @@ export async function generateScheduleBatches(
     let releases: Array<(() => void) | null> = [];
     try {
       releases = await Promise.all(free.map(member => claimAcrossTabs(`calendar:${member.character.id}`)));
-      if (releases.some(release => !release)) throw new Error("另一個分頁正在排他們的日程，等它排完就好");
+      if (releases.some(release => !release)) throw new Error("另一個分頁正在排他們的行程，等它排完就好");
       for (let attempt = 0; attempt < 2 && pending.length > 0 && !(attempt > 0 && isPageClosing()); attempt++) {
         calls++;
         const results = await runOnce({ members: pending }, weekStart);
@@ -359,7 +359,7 @@ export async function generateScheduleBatches(
         ? { status: "done" }
         : written.has(id)
           ? { status: "partial", note: `${left.dates.map(getWeekdayLabel).join("、")}沒排完` }
-          : { status: "failed", note: error || "沒有排出來，原本的日程沒動" };
+          : { status: "failed", note: error || "沒有排出來，原本的行程沒動" };
     }
     report();
   }

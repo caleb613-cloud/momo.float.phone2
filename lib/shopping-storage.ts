@@ -1,6 +1,6 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { ShoppingCategory, ShoppingSearchResult, ShoppingShippingEvent, ShoppingState } from "./shopping-types";
-import { DEFAULT_SHOPPING_REFRESH_PROMPT, DEFAULT_SHOPPING_SEARCH_PROMPT, SHOPPING_RECOMMENDATION_CATEGORIES } from "./shopping-engine";
+import { currentShoppingCategoryTitle, DEFAULT_SHOPPING_REFRESH_PROMPT, DEFAULT_SHOPPING_SEARCH_PROMPT, SHOPPING_RECOMMENDATION_CATEGORIES, upgradeShoppingRefreshPrompt } from "./shopping-engine";
 
 const SHOPPING_STATE_KEY = "ai_phone_shopping_state_v1";
 export const SHOPPING_STATE_UPDATED_EVENT = "shopping-state-updated";
@@ -23,7 +23,7 @@ function normalizeRefreshPrompt(value: unknown): string {
   if (prompt.includes("#最近瀏覽1") || prompt.includes("生成 8 到 12 條最近瀏覽")) {
     return DEFAULT_SHOPPING_REFRESH_PROMPT;
   }
-  return prompt;
+  return upgradeShoppingRefreshPrompt(prompt);
 }
 
 function normalizeSearchPrompt(value: unknown): string {
@@ -54,7 +54,7 @@ function normalizeProduct(value: unknown): ShoppingState["catalog"]["recommendat
     title,
     merchantLabel,
     priceLabel,
-    tagLabel: cleanText(record.tagLabel, 80) || "商品",
+    tagLabel: currentShoppingCategoryTitle(cleanText(record.tagLabel, 80)) || "商品",
     subtitle: subtitle || detail || title,
     detail: detail || subtitle || title,
     previewIcon,
@@ -65,7 +65,7 @@ function normalizeProduct(value: unknown): ShoppingState["catalog"]["recommendat
 function normalizeCategory(value: unknown): ShoppingCategory | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
-  const title = cleanText(record.title, 80);
+  const title = currentShoppingCategoryTitle(cleanText(record.title, 80));
   const template = SHOPPING_RECOMMENDATION_CATEGORIES.find(category => category.title === title);
   const items = normalizeArray(record.items, normalizeProduct).slice(0, 12);
   if (!title || items.length === 0) return null;

@@ -1039,7 +1039,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             const refs = buildParagraphRefsFromChapters(merged);
             const items = refs.filter((item) => (item.pageNum || 0) >= start && (item.pageNum || 0) <= end && item.text.trim());
             if (items.length === 0) {
-                setAnnotationError("所選範圍沒有可批註的文本");
+                setAnnotationError("所選範圍沒有可批註的文字");
                 return;
             }
             const request: AnnotationBatchRequest = {
@@ -2847,7 +2847,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 >
                     <div className="reading-settings-grid">
                         <p className="reading-settings-inline-note">
-                            <span>為指定頁碼範圍提前生成批註（先解析文本層再生成，翻到那裡就是現成的）。</span>
+                            <span>為指定頁碼範圍提前生成批註（先讀出文字再生成，翻到那裡就是現成的）。</span>
                         </p>
                         <div className="reading-settings-inline-note">
                             <span>起始頁</span>
@@ -2999,7 +2999,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                     <div className="reading-nav-backdrop" onClick={() => setShowNavigationDialog(false)} />
                     <aside className="reading-nav-drawer">
                         <header className="reading-nav-header">
-                            <span className="reading-nav-title">導航</span>
+                            <span className="reading-nav-title">目錄</span>
                             <button type="button" className="reading-nav-close" onClick={() => setShowNavigationDialog(false)} aria-label="關閉">
                                 <X size={18} strokeWidth={2} />
                             </button>

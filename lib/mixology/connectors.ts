@@ -44,7 +44,7 @@ const MINIMAX_TTS_BODY = [
     "}",
 ].join("\n");
 
-const MINIMAX_NOTE = "MiniMax 語音合成（t2a_v2）。參數：text 必填，voice_id / speed / model 選填。響應 JSON 的 data.audio 是十六進位制編碼的 mp3，介面裡解成位元組再播（官方「朗讀」機括就是這麼做的）。";
+const MINIMAX_NOTE = "MiniMax 語音合成（t2a_v2）。參數：text 必填，voice_id / speed / model 選填。回應 JSON 的 data.audio 是十六進位制編碼的 mp3，介面裡解開再播（官方「朗讀」機括就是這麼做的）。";
 
 function minimaxPreset(id: string, label: string, base: string): MixConnectorPreset {
     return {
@@ -174,21 +174,21 @@ function blobToDataUrl(blob: Blob): Promise<string> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error("響應讀取失敗"));
+        reader.onerror = () => reject(new Error("回應讀取失敗"));
         reader.readAsDataURL(blob);
     });
 }
 
 async function readResponse(response: Response, mode: MixConnectorResponse): Promise<unknown> {
     const length = Number(response.headers.get("content-length") || 0);
-    if (length > MIX_CONNECTOR_MAX_RESPONSE_BYTES) throw new Error("響應太大，超過 24MB。");
+    if (length > MIX_CONNECTOR_MAX_RESPONSE_BYTES) throw new Error("回應太大，超過 24MB。");
     if (mode === "blob") {
         const blob = await response.blob();
-        if (blob.size > MIX_CONNECTOR_MAX_RESPONSE_BYTES) throw new Error("響應太大，超過 24MB。");
+        if (blob.size > MIX_CONNECTOR_MAX_RESPONSE_BYTES) throw new Error("回應太大，超過 24MB。");
         return blobToDataUrl(blob);
     }
     const text = await response.text();
-    if (text.length > MIX_CONNECTOR_MAX_RESPONSE_BYTES) throw new Error("響應太大，超過 24MB。");
+    if (text.length > MIX_CONNECTOR_MAX_RESPONSE_BYTES) throw new Error("回應太大，超過 24MB。");
     if (mode === "text") return text;
     try {
         return JSON.parse(text);
@@ -221,7 +221,7 @@ export async function runMixConnector(connector: MixConnector, params: MixConnec
         const message = err instanceof Error ? err.message : String(err);
         if (controller.signal.aborted) return { ok: false, error: "請求超時（60 秒）。" };
         if (/failed to fetch|networkerror|load failed/i.test(message)) {
-            return { ok: false, error: "請求發不出去：網路不通，或介面不允許瀏覽器跨域訪問（CORS）。" };
+            return { ok: false, error: "請求發不出去：網路不通，或介面不允許瀏覽器跨網域存取（CORS）。" };
         }
         return { ok: false, error: message };
     } finally {
