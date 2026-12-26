@@ -50,7 +50,7 @@ test("臨界值附近不會來回換：沿用上次選的", () => {
     assert.equal(glassFor(edge, true, "dark").tone, "dark");
 });
 
-test("很花的圖才在泡泡裡鋪柔焦；糊開後字在哪裡都讀得到，還留著圖的顏色", () => {
+test("很花的圖才在泡泡裡鋪柔焦；糊開後字在哪裡都讀得到；白玻璃留著圖的顏色，暗玻璃是中性深灰", () => {
     const flat = visiblePixels(paint(40, 87, (_, y) => [240 - y, 200, 180 + y / 2]), SCREEN);
     assert.equal(mistFor(flat, glassFor(flat, false)), null);
     assert.equal(mistFor([], safeGlass(false)), null);
@@ -63,7 +63,12 @@ test("很花的圖才在泡泡裡鋪柔焦；糊開後字在哪裡都讀得到�
         const text = luminance(...PHOTO_GLASS[glass.tone].ink);
         const poor = mist.pixels.filter(pixel => contrast(luminance(...pixel), text) < 4.5).length;
         assert.ok(poor <= mist.pixels.length * 0.01);
-        assert.ok(mist.pixels.some(pixel => Math.max(...pixel) - Math.min(...pixel) > 20));
+        const spread = Math.max(...mist.pixels.map(pixel => Math.max(...pixel) - Math.min(...pixel)));
+        if (glass.tone === "light") assert.ok(spread > 20);
+        else {
+            assert.deepEqual(glass.color, PHOTO_GLASS.dark.glass);
+            assert.ok(spread < 20);
+        }
     }
 });
 
