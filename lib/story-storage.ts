@@ -78,7 +78,7 @@ export const STORY_DEFAULT_THEATER_RENDER = `<style>
 export const STORY_DEFAULT_STATUS_SCHEME: StoryTailScheme = {
   id: "status-default",
   name: "關係溫度卡",
-  prompt: "在正文末尾輸出 <story_status>，簡潔記錄當前時間、地點、關係溫度和雙方狀態；內容會進入下一輪上下文。",
+  prompt: "在 </content> 之後、<summary> 之前輸出 <story_status>，簡潔記錄當前時間、地點、關係溫度和雙方狀態；內容會進入下一輪上下文。",
   renderHtml: STORY_DEFAULT_STATUS_RENDER,
   preview: "時間｜夜晚  地點｜窗邊\n關係溫度｜72%  狀態｜靠近",
 };
@@ -86,7 +86,7 @@ export const STORY_DEFAULT_STATUS_SCHEME: StoryTailScheme = {
 export const STORY_DEFAULT_STATUS_HTML_SCHEME: StoryTailScheme = {
   id: "status-html",
   name: "自定義 HTML 狀態列",
-  prompt: "在正文末尾輸出 <story_status>，依次記錄時間、地點、關係與雙方狀態；只輸出結構化純文本，不要自行輸出 HTML。內容會進入下一輪上下文。",
+  prompt: "在 </content> 之後、<summary> 之前輸出 <story_status>，依次記錄時間、地點、關係與雙方狀態；只輸出結構化純文本，不要自行輸出 HTML。內容會進入下一輪上下文。",
   renderHtml: STORY_DEFAULT_STATUS_RENDER,
   preview: "時間｜夜晚  地點｜窗邊\n關係｜逐漸靠近  狀態｜安靜相伴",
 };
@@ -94,7 +94,7 @@ export const STORY_DEFAULT_STATUS_HTML_SCHEME: StoryTailScheme = {
 export const STORY_DEFAULT_THEATER_SCHEME: StoryTailScheme = {
   id: "theater-default",
   name: "片尾彩蛋",
-  prompt: "在正文末尾輸出 <story_theater>，寫一段不影響主線的短小片尾彩蛋；預設僅展示，不進入下一輪上下文。",
+  prompt: "在 </content> 之後、<summary> 之前輸出 <story_theater>，寫一段不影響主線的短小片尾彩蛋；預設僅展示，不進入下一輪上下文。",
   renderHtml: STORY_DEFAULT_THEATER_RENDER,
   preview: "片尾彩蛋｜如果那一刻被拍成照片，大概會被珍藏很久。",
 };
@@ -102,7 +102,7 @@ export const STORY_DEFAULT_THEATER_SCHEME: StoryTailScheme = {
 export const STORY_DEFAULT_FURRY_THEATER_SCHEME: StoryTailScheme = {
   id: "theater-furry",
   name: "毛茸茸派對小劇場",
-  prompt: "在正文末尾輸出 <story_theater>，寫一段“毛茸茸派對”小劇場：假設角色和使用者都是某一種毛茸茸的動物，基於剛剛發生的劇情，描寫一段他們以動物形態互動的小故事；預設僅展示，不進入下一輪上下文。",
+  prompt: "在 </content> 之後、<summary> 之前輸出 <story_theater>，寫一段“毛茸茸派對”小劇場：假設角色和使用者都是某一種毛茸茸的動物，基於剛剛發生的劇情，描寫一段他們以動物形態互動的小故事；預設僅展示，不進入下一輪上下文。",
   renderHtml: STORY_DEFAULT_THEATER_RENDER,
   preview: "毛茸茸派對｜大尾巴掃了掃你的鼻尖，你們依偎在陽光下打著呼嚕。",
 };
@@ -141,6 +141,12 @@ const LEGACY_STORY_ACTION = "像鏡頭一樣只拍外在：動作、表情、語
 /** 文風方案的提示詞：舊出廠「只拍外在、不寫內心」換成新版「側重」寫法（內心與動作只是比重不同） */
 export function upgradeStoryProsePrompt(prompt: string): string {
   return prompt.split(LEGACY_STORY_ACTION).join(STORY_ACTION_EMPHASIS).split(LEGACY_STORY_INNER).join(STORY_INNER_EMPHASIS);
+}
+/** 狀態列、小劇場方案的提示詞：舊出廠寫「在正文末尾」，跟輸出格式說的位置打架；整段仍是舊出廠的才換，改過的不動 */
+export function upgradeStoryTailPrompt(prompt: string): string {
+  const factory = [STORY_DEFAULT_STATUS_SCHEME, STORY_DEFAULT_STATUS_HTML_SCHEME, STORY_DEFAULT_THEATER_SCHEME, STORY_DEFAULT_FURRY_THEATER_SCHEME];
+  const at = "在 </content> 之後、<summary> 之前輸出";
+  return factory.find(scheme => scheme.prompt.replace(at, "在正文末尾輸出") === prompt.trim())?.prompt ?? prompt;
 }
 /** 舊使用者的倉庫補上小說筆法兩個方案（只補一次、只補缺的；刪掉後不會再自動加回，不改目前啟用的方案） */
 const STORY_NOVEL_SCHEMES_ADDED_KEY = "ai_phone_story_novel_schemes_added_v1";

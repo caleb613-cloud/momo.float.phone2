@@ -2173,7 +2173,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: "calc(18px*var(--app-text-scale,1))", fontWeight: "var(--adv-debug-weight, 800)" as "bold", color: "var(--c-adv-text)", lineHeight: 1.2 }}>除錯記錄</div>
                     <div style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-muted)", marginTop: 5, lineHeight: 1.4 }}>
-                      {debugLog.length > 0 ? `${debugLog.length} 條互動記錄` : "觸發事件後會顯示 LLM 互動記錄"}
+                      {debugLog.length > 0 ? `${debugLog.length} 條互動記錄` : "觸發事件後會顯示 AI 互動記錄"}
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
@@ -2225,7 +2225,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               <div style={{ flex: 1, overflow: "auto", padding: "14px 14px 18px" }}>
                 {filteredLog.length === 0 ? (
                   <div style={{ color: "var(--c-adv-text-muted)", fontSize: "calc(13px*var(--app-text-scale,1))", textAlign: "center", padding: "64px 18px" }}>
-                    {debugLog.length === 0 ? "目前頁面暫無 LLM 互動記錄；觸發事件或繼續行動後會顯示。" : "此分類暫無記錄"}
+                    {debugLog.length === 0 ? "目前頁面暫無 AI 互動記錄；觸發事件或繼續行動後會顯示。" : "此分類暫無記錄"}
                   </div>
                 ) : filteredLog.map((log, i) => {
                   const char = isChar(log.type);

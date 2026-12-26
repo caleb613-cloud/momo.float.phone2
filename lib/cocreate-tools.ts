@@ -38,8 +38,8 @@ export type CoCreateToolResult = {
 const MAX_TOOL_RESULT_LENGTH = 12000;
 
 export const COCREATE_TOOL_DEFINITIONS = [
-  { name: "檢視", label: "檢視", category: "read",  description: "讀取章節、角色、關係檔案、筆記本；帶 keyword 時檢索。" },
-  { name: "追加", label: "追加", category: "write", description: "在正文 / 筆記本 / 關係檔案末尾追加文本。" },
+  { name: "檢視", label: "檢視", category: "read",  description: "讀取章節、角色、關係檔案、筆記本；也能用關鍵字搜尋。" },
+  { name: "追加", label: "追加", category: "write", description: "在正文 / 筆記本 / 關係檔案末尾接著寫。" },
   { name: "編輯", label: "編輯", category: "write", description: "精準替換或整體覆寫；path 不存在時按 new 建立。" },
   { name: "刪除", label: "刪除", category: "write", description: "刪除整章 / 整個角色；或清空筆記本 / 關係檔案。" },
   { name: "切換", label: "切換", category: "write", description: "把指定章節設為當前編輯章節。" },

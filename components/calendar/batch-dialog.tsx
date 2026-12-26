@@ -39,7 +39,7 @@ export function CalendarBatchDialog({ weekStart, isCurrentWeek, onClose, onSaved
       });
       const states = Object.values(result.progress);
       const ok = states.filter(state => state.status === "done").length;
-      onNotice?.(ok === states.length ? `${ok} 位的日程都排好了，用了 ${result.calls} 次呼叫` : `排好 ${ok} 位，${states.length - ok} 位沒排完`);
+      onNotice?.(ok === states.length ? `${ok} 位的行程都排好了，用了 ${result.calls} 次呼叫` : `排好 ${ok} 位，${states.length - ok} 位沒排完`);
     } finally {
       setRunning(false);
     }
@@ -87,7 +87,7 @@ export function CalendarBatchDialog({ weekStart, isCurrentWeek, onClose, onSaved
               ? running ? "可以先關掉這個視窗去做別的；排好一批就存一批。" : unfinished.length > 0 ? settingsNote ? <ErrorText text={settingsNote} /> : "沒排完的可以只重排那幾位。" : "都排好了。"
               : picked.length === 0
                 ? `${isCurrentWeek ? "今天到週日" : "這一週"}每天都排細。手動新增的、約好的、已經過完的都不動。`
-                : <>這次會呼叫 <strong>{calls} 次</strong>（{picked.length} 位）；有人漏掉或寫到一半斷掉時，每批最多再補 1 次。一起排不會帶私聊和記憶，免得寫進別人的日程；聊天裡剛約好、還沒寫進日曆的事請用單獨排。</>}
+                : <>這次會呼叫 <strong>{calls} 次</strong>（{picked.length} 位）；有人漏掉或寫到一半斷掉時，每批最多再補 1 次。一起排不會帶私聊和記憶，免得寫進別人的行程；聊天裡剛約好、還沒寫進日曆的事請用單獨排。</>}
           </p>
           <div className="calendar-confirm-footer">
             <button type="button" className="calendar-block-btn" data-variant="ghost" onClick={onClose}>{progress ? "關閉" : "取消"}</button>

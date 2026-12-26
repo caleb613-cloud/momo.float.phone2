@@ -11,7 +11,7 @@ import { CALENDAR_COLOR_KEYS, CALENDAR_MEETUP_LABEL } from "@/lib/calendar-utils
 export type CalendarEventDraft = {
   id?: string;
   date: string;
-  /** 結束日期（含當天）；留空視為單天。跨多天時儲存會按天生成日程 */
+  /** 結束日期（含當天）；留空視為單天。跨多天時儲存會按天生成行程 */
   endDate?: string;
   startTime: string;
   endTime: string;
@@ -61,12 +61,12 @@ export function CalendarEventEditModal({
 }) {
   const [opened] = useState(draft);
   return (
-    <CalendarDialog label={draft.id ? "編輯日程" : "新增日程"} className="calendar-edit-modal" dataUi="calendar-edit-modal" onClose={onClose} keepOnOutsideTap={isCalendarDraftChanged(opened, draft)}>
+    <CalendarDialog label={draft.id ? "編輯行程" : "新增行程"} className="calendar-edit-modal" dataUi="calendar-edit-modal" onClose={onClose} keepOnOutsideTap={isCalendarDraftChanged(opened, draft)}>
         <div className="modal-header" data-ui="modal-header">
           <button onClick={onClose} className="modal-header-btn modal-header-btn-muted" aria-label="返回">
             <ChevronLeft size={18} />
           </button>
-          <span className="modal-header-title">{draft.id ? "編輯日程" : "新增日程"}</span>
+          <span className="modal-header-title">{draft.id ? "編輯行程" : "新增行程"}</span>
           <button onClick={onSave} className="modal-header-btn modal-header-btn-action" aria-label="儲存">
             <Check size={18} />
           </button>

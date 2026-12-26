@@ -552,7 +552,7 @@ ${body}
     getRoleSlots: function(){ return request('getRoleSlots'); },
     submitRoleAssignments: function(assignments){ return request('submitRoleAssignments', assignments || {}); },
     cancelRoleSelection: function(){ return request('cancelRoleSelection'); },
-    getRoleLightPackage: function(target){ return request('getRolePackage', { target: target, mode: 'light' }); },
+    getRoleLightPackage: function(target, options){ return request('getRolePackage', { target: target, mode: 'light', recent: !!(options && options.recent) }); },
     getRoleFullPackage: function(target){ return request('getRolePackage', { target: target, mode: 'full' }); },
     getPlayerProfile: function(){ return request('getPlayerProfile'); },
     callLLM: function(payload){ return request('callLLM', payload || {}); },
@@ -1755,7 +1755,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       await navigator.clipboard.writeText(GAME_CREATOR_GUIDE_MD);
       showNotice("success", "製作說明已複製");
     } catch {
-      showNotice("error", "複製失敗，請手動選擇文本複製");
+      showNotice("error", "複製失敗，請手動選擇文字複製");
     }
   }
 
@@ -2389,6 +2389,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         characterId,
         slotId: fromSlot ? target : undefined,
         mode,
+        recent: record.recent === true,
       })));
       return packages.length === 1 ? packages[0] : packages;
     }

@@ -3,6 +3,7 @@ import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { localDateString } from "./future-letters";
 import { createOrGetSession, pushChatMessage } from "./chat-storage";
 import { generateCompanionText } from "./companion-line";
+import { buildCompanionContext } from "./companion-context";
 import { maskPhonetic } from "./vocab-speech";
 
 export const VOCAB_KEY = "float_vocab_v1";
@@ -120,6 +121,7 @@ export async function sayVocabCheer(characterId: string, done: number, forgot: n
     "請說這一句。",
     VOCAB_CHEER_MAX,
     120,
+    userName => buildCompanionContext(characterId, userName),
   );
   try {
     const chat = createOrGetSession(characterId);

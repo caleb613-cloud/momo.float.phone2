@@ -17,6 +17,8 @@ export async function generateCompanionText(
   userPrompt: string,
   maxChars: number,
   maxTokens: number,
+  /** 額外的背景（現在時間、使用者資料、世界觀）；沒給就不帶 */
+  context?: (userName: string) => string,
 ): Promise<string | null> {
   const character = loadCharacters().find(c => c.id === characterId);
   if (!character) return null;
@@ -30,6 +32,7 @@ export async function generateCompanionText(
     `你是「${character.name}」。`,
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
+    context?.(userName) ?? "",
     situation(userName),
     `用你自己的口吻，繁體中文（台灣用語），不超過 ${maxChars} 個字，不要引號、不要動作描寫、不要多餘說明。`,
   );

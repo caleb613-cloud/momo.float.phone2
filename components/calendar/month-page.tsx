@@ -71,7 +71,7 @@ function MonthSheet({ offset, todayIso, itemsByDate, cycleMap, isPromise, select
               data-special={special ? "true" : undefined}
               style={{ gridColumnStart: weekday + 1, gridRowStart: row + 1 }}
               tabIndex={onPickDay ? undefined : -1}
-              aria-label={`${crossYear ? `${ref.year}年` : ""}${ref.month + 1}月${day}日${holiday ? `，${holiday.name}` : ""}${special ? `，${special.title}` : ""}${items.length ? `，${items.length}個日程` : ""}`}
+              aria-label={`${crossYear ? `${ref.year}年` : ""}${ref.month + 1}月${day}日${holiday ? `，${holiday.name}` : ""}${special ? `，${special.title}` : ""}${items.length ? `，${items.length}個行程` : ""}`}
               onClick={() => onPickDay?.(iso)}
             >
               <span className="calendar-month-face">

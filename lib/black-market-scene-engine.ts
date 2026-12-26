@@ -12,6 +12,7 @@ import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { maybeRunSummarization } from "./memory-summarizer";
 import { prepareShortTermContext } from "./short-term-assembler";
+import { adaptNeuroPace, adaptTheaterSummaryPrompt } from "./black-market-builtins";
 import {
   appendBlackMarketSceneMessage,
   endBlackMarketSceneSession,
@@ -108,8 +109,33 @@ function toChatHistoryMessage(session: BlackMarketSceneSession, message: BlackMa
   };
 }
 
-function buildSceneDirective(template: BlackMarketTheaterTemplate, characterName: string, userName: string): string {
-  const aiInstruction = expandBlackMarketMacros(template.aiInstruction, characterName, userName);
+const MEMORY_CLOSE_TAG = "</shortTermMemory>";
+
+/** 近期記憶在小劇場的對話開始前就收尾，免得正在演的劇情被當成過去的聊天記錄。只動這個 App 自己組好的內容。 */
+export function closeMemoryBeforeScene(messages: LLMMessage[]): LLMMessage[] {
+  const first = messages.findIndex(message => message._debugMeta?._fromHistory === true);
+  if (first < 0) return messages;
+  const closeAt = messages.findIndex((message, index) => index >= first && message.role === "system" && typeof message.content === "string" && message.content.includes(MEMORY_CLOSE_TAG));
+  if (closeAt < 0) return messages;
+  const out = messages.map((message, index) => index === closeAt
+    ? { ...message, content: (message.content as string).replace(MEMORY_CLOSE_TAG, "").trim() }
+    : message);
+  const before = out[first - 1];
+  if (before?.role === "system" && typeof before.content === "string") out[first - 1] = { ...before, content: `${before.content}\n\n${MEMORY_CLOSE_TAG}` };
+  else out.splice(first, 0, { role: "system", content: MEMORY_CLOSE_TAG });
+  return out.filter(message => message.content !== "");
+}
+
+const FEW_TURNS_LEFT = 2;
+
+/** 照檔案的回合數算：這一輪之後剩兩輪以內才算剩不多；演超過的不再催 */
+function isNearSceneEnd(session: BlackMarketSceneSession, template: BlackMarketTheaterTemplate): boolean {
+  const left = template.durationTurns - session.messages.filter(message => message.role === "user").length;
+  return left >= 0 && left <= FEW_TURNS_LEFT;
+}
+
+function buildSceneDirective(template: BlackMarketTheaterTemplate, characterName: string, userName: string, fewTurnsLeft: boolean): string {
+  const aiInstruction = expandBlackMarketMacros(adaptNeuroPace(template.aiInstruction, fewTurnsLeft), characterName, userName);
   const outputContract = expandBlackMarketMacros(template.outputContract, characterName, userName);
   return [
     "<scene_directive>",
@@ -139,7 +165,7 @@ async function buildScenePromptMessages(session: BlackMarketSceneSession, templa
     retrieveCoreMemoriesForPrompt(session.characterId, memConfig).catch(() => null),
   ]);
 
-  const messages = assemblePromptPayload({
+  const messages = closeMemoryBeforeScene(assemblePromptPayload({
     character: configs.character,
     history: truncatedHistory,
     preset: configs.preset,
@@ -155,11 +181,11 @@ async function buildScenePromptMessages(session: BlackMarketSceneSession, templa
     recentBlocks,
     unifiedRecentItems,
     storyMeet: "theater",
-  });
+  }));
 
   messages.push({
     role: "system",
-    content: buildSceneDirective(template, session.characterName, userName),
+    content: buildSceneDirective(template, session.characterName, userName, isNearSceneEnd(session, template)),
     _debugMeta: { marker: "blackMarketSceneDirective", depth: 0, order: Number.MAX_SAFE_INTEGER },
   });
 
@@ -203,10 +229,14 @@ export async function generateBlackMarketSceneReply(sessionId: string, userText:
   };
 }
 
+/** 寫記憶用的劇情記錄：畫布的 html 程式碼（含沒寫完的）不送，只有畫布的那一則略過 */
 function formatSceneTranscript(session: BlackMarketSceneSession): string {
-  return session.messages.map(message => {
+  return session.messages.flatMap(message => {
     const speaker = message.role === "assistant" ? session.characterName : session.userName;
-    return `${speaker}: ${message.content}`;
+    const content = message.role === "assistant"
+      ? message.content.replace(/```html[\s\S]*?(?:```|$)/gi, "").replace(/\n{3,}/g, "\n\n").trim()
+      : message.content;
+    return content ? [`${speaker}: ${content}`] : [];
   }).join("\n\n");
 }
 
@@ -223,7 +253,7 @@ export async function summarizeAndRecordBlackMarketScene(sessionId: string): Pro
 
   const { apiConfig } = resolveSceneConfigs(session.characterId);
   const promptTemplate = expandBlackMarketMacros(
-    owned.templateSnapshot.memorySummaryPrompt || "請把以下小劇場劇情整理為 1 條短期記憶，保留關鍵事實、角色態度變化和關係變化，不要寫系統資訊。",
+    adaptTheaterSummaryPrompt(owned.templateSnapshot.memorySummaryPrompt) || "請把以下小劇場劇情整理為 1 條短期記憶，保留關鍵事實、角色態度變化和關係變化，不要寫系統資訊。",
     session.characterName,
     session.userName,
   );

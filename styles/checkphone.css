@@ -1905,6 +1905,12 @@
   animation: cpRefreshFloatIn 0.22s ease-out;
 }
 
+:where([data-float-theme="dark"][data-float-dark="app"]) .cp-refresh-indicator {
+  background: var(--c-panel);
+  border-color: var(--ui-hairline);
+  color: var(--c-text-title);
+}
+
 @keyframes cpRefreshFloatIn {
   from {
     opacity: 0;

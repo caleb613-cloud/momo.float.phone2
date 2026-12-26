@@ -1,6 +1,6 @@
 import { reportStorageFailure } from "./storage-health";
 import { callQaAgent, compactQaContext, formatQaErrorMessage, type QaContextEntry } from "./qa-agent-engine";
-import { QA_TOOLS, formatQaToolSubtitle, type QaCreatedContent, type QaProposedCommit } from "./qa-agent-tools";
+import { findQaTool, formatQaToolSubtitle, type QaCreatedContent, type QaProposedCommit } from "./qa-agent-tools";
 import { loadQaGithubConfig } from "./qa-github";
 import { commitQaFiles, revertQaCommit, type QaCommitResult } from "./qa-github-write";
 
@@ -645,7 +645,7 @@ export async function sendQaMessage(
         );
     };
 
-    const toolLabel = (name: string): string => QA_TOOLS.find((t) => t.name === name)?.name ?? name;
+    const toolLabel = (name: string): string => findQaTool(name)?.name ?? name;
 
     // 工具行的引數/結果只存 UI 需要的頭部：完整內容只屬於模型上下文，
     // 90k 級的讀取結果整條進渲染與持久層會把低端機拖垮

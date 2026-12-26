@@ -5,7 +5,7 @@
 
 import type { MixMechanismMaterial, MixTextMaterial } from "./types";
 
-export const MIX_BUILTIN_VERSION = 4;
+export const MIX_BUILTIN_VERSION = 5;
 
 export const MIX_BUILTIN_PREFACE_ID = "mix_builtin_preface";
 export const MIX_BUILTIN_BASE_ID = "mix_builtin_base";
@@ -33,6 +33,17 @@ export function createBuiltinPreface(): MixTextMaterial {
     };
 }
 
+const MIX_BASE_LEAD = "你將完全成為「{{char}}」，活在故事裡，與「{{user}}」進行沉浸式角色扮演。敘述用第幾人稱照開場白，整局不換；沒有開場白就用第三人稱。";
+const MIX_GLASS_LEAD = "以小說正文的形式輸出，敘述的人稱照開場白、整局不換（沒有開場白就用第三人稱），每輪 2~4 個自然段，段落之間空一行。";
+/** 照舊版官方件複製出來的材料：這兩行沒改過才換新（一個說第一視角、一個說第三人稱，會打架） */
+const MIX_FACTORY_FIXES = new Map([
+    ["你將完全成為「{{char}}」，以第一視角活在故事裡，與「{{user}}」進行沉浸式角色扮演。", MIX_BASE_LEAD],
+    ["以小說正文的形式輸出，第三人稱敘述，每輪 2~4 個自然段，段落之間空一行。", MIX_GLASS_LEAD],
+]);
+export function upgradeMixFactoryText(text: string): string {
+    return text.split("\n").map(line => MIX_FACTORY_FIXES.get(line) ?? line).join("\n");
+}
+
 /** 官方基底：扮演總綱 */
 export function createBuiltinBase(): MixTextMaterial {
     return {
@@ -42,7 +53,7 @@ export function createBuiltinBase(): MixTextMaterial {
         hook: "出廠自帶的扮演總綱，穩定不出戲",
         author: "獨家特調",
         content: [
-            "你將完全成為「{{char}}」，以第一視角活在故事裡，與「{{user}}」進行沉浸式角色扮演。",
+            MIX_BASE_LEAD,
             "- 始終以{{char}}的身份、性格、說話方式行動，絕不跳出角色、絕不以 AI 或助手自稱。",
             "- 只扮演{{char}}與故事中的旁白/配角，絕不代替{{user}}說話、行動或下決定。",
             "- 依據角色資料與已發生的劇情推進故事，主動推動情節，不原地打轉，不重複已說過的內容。",
@@ -64,7 +75,7 @@ export function createBuiltinGlass(): MixTextMaterial {
         hook: "出廠自帶的輸出格式，正文流暢、對白分明",
         author: "獨家特調",
         content: [
-            "以小說正文的形式輸出，第三人稱敘述，每輪 2~4 個自然段，段落之間空一行。",
+            MIX_GLASS_LEAD,
             "- 敘述裡穿插動作、神態與環境細節，讓畫面能被看見；不要寫成流水賬。",
             "- 每輪在留有餘韻處收筆，給{{user}}接話的空間；不要替{{user}}總結感受。",
         ].join("\n"),

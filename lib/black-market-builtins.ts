@@ -127,7 +127,10 @@ const CONTRACT_OPHIRA = [
   optionalCanvasNote("一卷正在放映的夢境膠片 / 流動的投影光斑——可點選某一幀把它「看清」。"),
 ].join("\n");
 
-// ── 讀心術：訊號條 + 表層臺詞 + 故障噪點的未出口唸頭 ──
+const NEURO_PACE_LINE = "【推進】回應 {{user}}，把這場「讀心 vs 設防」的拉扯推進一步；本檔案剩餘回合較少，節奏可以更緊。";
+const NEURO_SUMMARY_PROMPT = "請總結讀心術檔案中 {{user}} 讀到的關鍵的、沒說出口的念頭、{{char}} 的防守反應與關係變化，寫成 1 條短期記憶。";
+
+// ── 讀心術：訊號條 + 表層臺詞 + 故障噪點的未出口念頭 ──
 const RULES_NEURO: BlackMarketRenderRule[] = [
   RULE_ACT,
   RULE_LINE,
@@ -501,14 +504,25 @@ export const BLACK_MARKET_BUILTIN_THEATERS: BlackMarketTheaterTemplate[] = [
       "【世界設定】{{user}} 啟封了「讀心術」。{{user}} 可以短暫讀取 {{char}} 沒說出口的第一層念頭，{{char}} 能隱約感覺到自己正被讀取。",
       "【狀態鎖定】每一輪都必須同時呈現兩層：{{char}} 說出口的話，以及 {{char}} 沒說出口的真實念頭。未出口的念頭不能只是重複臺詞，必須提供新的潛臺詞、顧慮或慾望。",
       "【演繹要點】{{char}} 會逐漸意識到被讀取，並嘗試轉移話題、壓低情緒、用反問設防，但無法取消讀心效果。攻防的強度與方式由 {{char}} 人設決定。",
-      "【推進】回應 {{user}}，把這場「讀心 vs 設防」的拉扯推進一步；本檔案剩餘回合較少，節奏可以更緊。",
+      NEURO_PACE_LINE,
     ].join("\n"),
     outputContract: CONTRACT_NEURO,
     renderRules: RULES_NEURO,
     renderCss: CSS_NEURO,
-    memorySummaryPrompt: "請總結讀心術檔案中 {{user}} 讀到的關鍵未出口唸頭、{{char}} 的防守反應與關係變化，寫成 1 條短期記憶。",
+    memorySummaryPrompt: NEURO_SUMMARY_PROMPT,
   }),
 ];
+
+/** 讀心術的推進句：收尾那半句只在真的剩不多回合時才送（手機裡存著的舊檔案也一樣） */
+export function adaptNeuroPace(aiInstruction: string, fewTurnsLeft: boolean): string {
+  if (fewTurnsLeft) return aiInstruction;
+  return aiInstruction.split("\n").map(line => line === NEURO_PACE_LINE ? line.replace("；本檔案剩餘回合較少，節奏可以更緊", "") : line).join("\n");
+}
+
+/** 舊檔案裡的錯字；自己改過的總結提示詞對不上，原樣送出 */
+export function adaptTheaterSummaryPrompt(prompt: string): string {
+  return prompt === NEURO_SUMMARY_PROMPT.replace("關鍵的、沒說出口的念頭", "關鍵未出口\u5538頭") ? NEURO_SUMMARY_PROMPT : prompt;
+}
 
 export function getBlackMarketBuiltinTheater(id: string): BlackMarketTheaterTemplate | undefined {
   return BLACK_MARKET_BUILTIN_THEATERS.find(theater => theater.id === id);

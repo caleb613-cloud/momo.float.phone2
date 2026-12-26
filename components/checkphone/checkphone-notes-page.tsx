@@ -8,6 +8,7 @@ import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bili
 import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
 import { ConfirmDialog } from "@/components/ui";
 import type { Character } from "@/lib/character-types";
+import { formatCheckPhoneTimeLabel } from "@/lib/checkphone-text-compat";
 import type {
   CheckPhoneNotesPayload,
   CheckPhoneSnapshot,
@@ -340,7 +341,7 @@ export function CheckPhoneNotesPage({
                           {character.name}
                         </span>
                         <span style={{ fontSize: "calc(10px*var(--app-text-scale,1))", color: "var(--cph-text)" }}>
-                          {note.updatedLabel}
+                          {formatCheckPhoneTimeLabel(note.updatedLabel)}
                         </span>
                       </div>
                     </div>

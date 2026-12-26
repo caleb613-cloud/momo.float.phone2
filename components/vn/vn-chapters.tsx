@@ -90,7 +90,7 @@ export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChapte
         </button>
         <div className="vnc-header-center">
           <div className="vnc-char-name">{character?.name ?? "角色"}</div>
-          <div className="vnc-char-sub">Story Line</div>
+          <div className="vnc-char-sub">故事線</div>
         </div>
         <span />
       </div>
