@@ -36,6 +36,7 @@ import {
   getBlackMarketSceneSession,
   upsertLocalTestTheater,
   appendBlackMarketSceneMessage,
+  blackMarketRecordText,
   loadAllBlackMarketTheaterProjectionEntries,
   loadBlackMarketSceneSessions,
   loadBlackMarketState,
@@ -1674,6 +1675,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
   }
 
   function updateDraftDescription(value: string): void {
+    draftTouchedRef.current = true;
     setDraft(current => ({
       ...current,
       synopsis: value.trim().slice(0, 180),
@@ -2041,7 +2043,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         <div className="cp-black-market-record-main">
           <span>THEATER MEMORY</span>
           <strong>{entry.theaterTitle || "未命名小劇場"}</strong>
-          <p>{entry.content}</p>
+          <p>{blackMarketRecordText(entry.content)}</p>
           <div className="cp-black-market-record-meta">
             <span>{character?.name || entry.characterId}</span>
             <span>{formatBlackMarketDate(entry.timestamp)}</span>

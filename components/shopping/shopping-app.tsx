@@ -758,7 +758,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
 
   useLayoutEffect(() => {
     resetShoppingScroll();
-  }, [selectedTab]);
+  }, [selectedTab, selectedCategoryId]);
 
   function selectShoppingTab(tabId: ShoppingTabId) {
     resetShoppingScroll();
