@@ -1,5 +1,7 @@
 "use client";
 
+import { mascotNavigate } from "@/lib/mascot-events";
+import { settingsPageForMessage } from "@/lib/provider-error-text";
 import { RoomSheetPortal } from "./room-sheet";
 
 /**
@@ -16,6 +18,7 @@ export function GeneratedImageErrorDialog({
     onClose: () => void;
 }) {
     if (typeof document === "undefined") return null;
+    const page = settingsPageForMessage(message);
     return (
         <RoomSheetPortal>
         <div
@@ -43,7 +46,10 @@ export function GeneratedImageErrorDialog({
                     <p className="chat-generated-image-error-text">{message}</p>
                 </div>
                 <div className="modal-footer" data-ui="modal-footer">
-                    <button className="ui-btn ui-btn-primary" onClick={onClose}>知道了</button>
+                    <button className={`ui-btn ${page ? "ui-btn-ghost" : "ui-btn-primary"}`} onClick={onClose}>知道了</button>
+                    {page && (
+                        <button className="ui-btn ui-btn-primary" onClick={() => { onClose(); mascotNavigate("settings", page); }}>去設定</button>
+                    )}
                 </div>
             </div>
         </div>

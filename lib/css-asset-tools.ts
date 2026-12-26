@@ -1,6 +1,7 @@
 import type { ToolResult } from "./tool-executor";
 import type { CssAssetKind, CssAssetRecord } from "./css-asset-storage";
 import { generatedImageFilename, generateImageFromConfiguredApi } from "./image-generation-service";
+import { getImageGenerationLabel, getMissingImageGenerationFields } from "./image-generation-binding";
 import { loadImageGenerationSettings } from "./settings-storage";
 import { loadMediaBlob, storeMediaBlob } from "./media-cache-storage";
 import {
@@ -729,7 +730,7 @@ export async function createCssAssetFromGeneratedImage(args: {
         settings: { ...settings, enabled: true, extraPrompt: "" },
     });
     if (!result) {
-        return { name: "生成影像素材", success: false, error: "生圖配置不完整，請先在 Image Generation 裡填寫 API、Base URL 和模型名。" };
+        return { name: "生成影像素材", success: false, error: `「${getImageGenerationLabel(settings)}」還沒填 ${getMissingImageGenerationFields(settings).join("、")}，到「影像生成 API」補上。` };
     }
     const dimensions = await readDimensions(result.blob).catch(() => ({ width: undefined, height: undefined }));
     const kind = normalizeKind(args.kind);
