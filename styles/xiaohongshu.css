@@ -3131,7 +3131,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 .xhs-app .cp-xhs-thread-title-block strong { color: var(--c-text-title); }
 .xhs-app .cp-xhs-thread-messages { background: var(--xhs-wash); }
 .xhs-app .cp-xhs-chat-time { color: var(--c-text); }
-.xhs-app .is-incoming .cp-xhs-chat-content p { color: var(--c-text-title); background: var(--c-panel); }
+.xhs-app .is-incoming .cp-xhs-chat-content p { color: var(--c-text-title); background: var(--c-input); }
 .xhs-app .is-outgoing .cp-xhs-chat-content p { color: var(--c-text-title); background: var(--xhs-bubble-mine); }
 .xhs-app .cp-xhs-profile-actions { flex-wrap: wrap; }
 @media (max-width: 360px) {
