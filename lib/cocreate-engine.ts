@@ -509,6 +509,7 @@ export async function generateCoCreateReply(
   const llmMessages = assemblePromptPayload({
     // 想像類 App：本體角色不套本體規則，改說明這是一起想像的故事
     imaginative: true,
+    storyMeet: "cocreate",
     character: runtime.character,
     history: truncatedHistory,
     preset: runtime.preset,
@@ -811,6 +812,7 @@ export async function previewCoCreatePromptPayload(
   const llmMessages = assemblePromptPayload({
     // 想像類 App：本體角色不套本體規則，改說明這是一起想像的故事
     imaginative: true,
+    storyMeet: "cocreate",
     character: runtime.character,
     history: truncatedHistory,
     preset: runtime.preset,
