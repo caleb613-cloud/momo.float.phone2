@@ -15,6 +15,7 @@ import { parseStateValues, mergeStateValues } from "./state-value-parser";
 import { stripActionShells } from "./action-parser";
 import { stripTextToolDirectives } from "./text-tool-protocol";
 import { splitChatLines, splitParagraphs } from "./chat-bubble-split";
+import { extractHiddenBlock } from "./hidden-blocks";
 import {
     formatCustomAppDirectiveSummary,
     getCustomAppDirectiveSyntaxHead,
@@ -554,26 +555,6 @@ function findCustomAppRichCandidate(segment: string): RichPatternCandidate | nul
     return null;
 }
 
-// ── Structured hidden block extraction ───────────────────
-
-function extractBracketBlock(text: string, tag: string): { cleaned: string; content: string } {
-    let content = "";
-    let cleaned = text;
-    const escapedTag = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const rx = new RegExp(`\\[${escapedTag}\\]([\\s\\S]*?)\\[\\/${escapedTag}\\]`, "g");
-
-    let match;
-    while ((match = rx.exec(cleaned)) !== null) {
-        const block = match[1].trim();
-        if (!block) continue;
-        if (content) content += "\n\n";
-        content += block;
-    }
-    cleaned = cleaned.replace(rx, "").trim();
-
-    return { cleaned, content };
-}
-
 type MeetingInviteExtraction = {
     cleaned: string;
     raw: string;
@@ -688,9 +669,9 @@ export function parseAIResponse(rawText: string, previousState: StateValue[], op
     // 或者撞上 [/狀態列]、[/內心] 的閉合標籤。
     // 閉合標籤這一支不能省：AI 按契約在 [狀態列] 裡直出 HTML 時，HTML 和閉合標籤之間
     // 通常只有單換行、沒有空行可停，保護段就會一路吞到 $——把 [/狀態列] 連同它後面的
-    // 聊天正文一起捲進佔位符。閉合標籤在下面 extractBracketBlock 跑之前就沒了，狀態列
+    // 聊天正文一起捲進佔位符。閉合標籤在下面 extractHiddenBlock 跑之前就沒了，狀態列
     // 提取不到，整塊連標籤帶 HTML 全洩進氣泡。（"要空一行才正常"就是撞的這裡。）
-    protected_ = protected_.replace(/<style[\s\S]*?<\/style>[\s\S]*?(?=\n\n[^<\x00]|\s*\[\/(?:狀態列|状态列|內心|内心)\]|$)/gi, (match) => {
+    protected_ = protected_.replace(/<style[\s\S]*?<\/style>[\s\S]*?(?=\n\n[^<\x00]|\s*[\[［【]\s*[/／]\s*(?:[狀状][態态][列欄栏]|[內内]心)[^\]］】\n]{0,4}[\]］】]|$)/gi, (match) => {
         const placeholder = `\x00HTML_BLOCK_${htmlBlockPlaceholders.length}\x00`;
         htmlBlockPlaceholders.push({ placeholder, original: match });
         return placeholder;
@@ -722,16 +703,10 @@ export function parseAIResponse(rawText: string, previousState: StateValue[], op
     if (!actionCleaned && declinedAvatarRecommendation) actionCleaned = "我想繼續使用現在的頭像。";
     if (!actionCleaned && characterRemarkForUser) actionCleaned = `以後我給你的備註就是“${characterRemarkForUser}”。`;
 
-    // 簡體標籤先正規化為繁體，否則 [状态列]/[内心] 抽不到（batch 2b）
-    actionCleaned = actionCleaned
-        .replace(/\[状态列\]/g, "[狀態列]")
-        .replace(/\[\/状态列\]/g, "[/狀態列]")
-        .replace(/\[内心\]/g, "[內心]")
-        .replace(/\[\/内心\]/g, "[/內心]");
-
     // 2. Extract display-only status panel, then inner monologue
-    const status = extractBracketBlock(actionCleaned, "狀態列");
-    const mono = extractBracketBlock(status.cleaned, "內心");
+    //    簡體、全形括號、收尾寫錯或漏寫都在這裡認（規則見 hidden-blocks.ts）
+    const status = extractHiddenBlock(actionCleaned, "status");
+    const mono = extractHiddenBlock(status.cleaned, "inner");
 
     // 2.1. Collapse residual blank lines left by tag extraction
     const postCleaned = mono.cleaned.replace(/\n{3,}/g, "\n\n").trim();

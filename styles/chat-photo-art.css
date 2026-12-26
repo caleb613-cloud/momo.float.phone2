@@ -138,6 +138,7 @@ html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"] {
     --room-line: var(--photo-line);
     --room-note: var(--photo-soft);
     --room-name: var(--photo-soft);
+    --room-note-shadow: var(--photo-shadow);
     --room-heart: var(--photo-danger);
     --room-pill: var(--photo-pill);
     --room-pill-line: transparent;

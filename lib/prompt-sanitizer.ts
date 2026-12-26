@@ -1,11 +1,11 @@
+import { extractHiddenBlocks } from "./hidden-blocks";
 import { parseStateValues } from "./state-value-parser";
 
 export function stripStateAndInnerForPrompt(text: string): string {
     if (!text) return "";
     const withoutState = parseStateValues(text).cleanText;
-    return withoutState
-        .replace(/\[狀態列\][\s\S]*?\[\/狀態列\]/g, "")
-        .replace(/\[內心\][\s\S]*?\[\/內心\]/g, "")
+    // 舊訊息裡漏寫收尾的 [內心] 也在這裡拿掉，不再送給模型
+    return extractHiddenBlocks(withoutState).cleaned
         .replace(/\n{3,}/g, "\n\n")
         .trim();
 }
