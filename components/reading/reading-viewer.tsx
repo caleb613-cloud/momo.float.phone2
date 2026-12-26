@@ -17,6 +17,8 @@ import {
     saveReadingInteractionConfig,
     DEFAULT_READING_INTERACTION_CONFIG,
 } from "@/lib/reading-storage";
+import { steadyTap } from "@/lib/steady-tap";
+import { usePageDraft } from "@/lib/use-page-draft";
 import { generateAnnotationBatch, generateReadingChat, parseReadingDiscussResponse, type ReadingDiscussAction, type ReadingDiscussContext } from "@/lib/reading-engine";
 import { loadChatMessages, pushChatMessage, deleteChatMessage, editChatMessage, loadChatContacts, createOrGetSession, isReadingDiscussMessage, hydrateChatStorage } from "@/lib/chat-storage";
 import type { ChatMessage, ChatSession } from "@/lib/chat-storage";
@@ -265,7 +267,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         return { x: 0, y: 0 };
     });
     const [isDragging, setIsDragging] = useState(false);
-    const [chatInput, setChatInput] = useState("");
+    // 回書架再打開這本書，打到一半的字還在
+    const [chatInput, setChatInput] = usePageDraft<string>(`reading:${book.id}`, "");
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [chatting, setChatting] = useState(false);
     const [autoAnnotate, setAutoAnnotate] = useState(false);
@@ -2659,7 +2662,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                                 ))}
                                 {chatting && <div className="ts-13 text-[var(--c-icon)] py-1">{companion?.name} 正在思考...</div>}
                             </div>
-                            <div className="reading-chat-float-input">
+                            <div className="reading-chat-float-input" {...steadyTap}>
                                 <input
                                     value={chatInput}
                                     onChange={e => setChatInput(e.target.value)}
