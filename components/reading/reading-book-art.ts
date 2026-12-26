@@ -18,7 +18,7 @@ export const BOOK_ART: BookArt[] = [
     { tone: "#60707a", ink: "#d9b97e", spine: piece("spines/spine-02", 124, 773, 4, 4, 116, 765), cover: piece("books/cover-02", 775, 1054, 27, 6, 628, 932) },
     { tone: "#a8b8bb", ink: "#2b3032", spine: piece("spines/spine-03", 67, 669, 4, 4, 59, 661), cover: piece("books/cover-03", 642, 915, 22, 6, 521, 808) },
     { tone: "#2e3841", ink: "#d9b679", spine: piece("spines/spine-04", 171, 843, 4, 4, 163, 835), cover: piece("books/cover-04", 907, 1155, 31, 6, 736, 1022) },
-    { tone: "#9a8f7c", ink: "#2f2c27", spine: piece("spines/spine-05", 106, 619, 4, 4, 98, 611), cover: piece("books/cover-05", 657, 843, 23, 6, 532, 744) },
+    { tone: "#9a8f7c", ink: "#16110b", spine: piece("spines/spine-05", 106, 619, 4, 4, 98, 611), cover: piece("books/cover-05", 657, 843, 23, 6, 532, 744) },
     { tone: "#d9cdb8", ink: "#302e29", spine: piece("spines/spine-06", 69, 798, 4, 4, 61, 790), cover: piece("books/cover-06", 802, 1104, 28, 6, 650, 976) },
     { tone: "#b78676", ink: "#33292a", spine: piece("spines/spine-07", 115, 720, 4, 4, 107, 712), cover: piece("books/cover-07", 757, 987, 26, 6, 614, 872) },
     { tone: "#4e463d", ink: "#dab87c", spine: piece("spines/spine-08", 140, 656, 4, 4, 132, 648), cover: piece("books/cover-08", 707, 894, 25, 6, 573, 790) },

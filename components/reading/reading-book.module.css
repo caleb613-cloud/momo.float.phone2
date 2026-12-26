@@ -25,6 +25,7 @@
 }
 .spineBox { position: absolute; inset: 0; display: grid; place-items: start center; container-type: size; }
 .spineTitle {
+  -webkit-text-stroke: var(--title-stroke) currentColor; /* 中間調的布面，深字要粗一點點才清楚 */
   writing-mode: vertical-rl;
   margin-top: 12cqh;
   max-height: 77cqh;

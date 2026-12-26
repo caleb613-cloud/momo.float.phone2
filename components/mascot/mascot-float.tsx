@@ -1210,8 +1210,8 @@ export function MascotFloat() {
           padding: 16px;
           box-shadow: var(--mascot-panel-shadow, 0 10px 30px rgb(10 16 30 / 26%), inset 0 0 0 .6px rgb(255 255 255 / 8%));
           /* 把後面的天空壓暗一點，玻璃就不用很厚，看得到雲，字也站得住 */
-          -webkit-backdrop-filter: blur(18px) saturate(1.15) var(--msc-dusk);
-          backdrop-filter: blur(18px) saturate(1.15) var(--msc-dusk);
+          -webkit-backdrop-filter: blur(var(--msc-blur, 18px)) saturate(1.15) var(--msc-dusk);
+          backdrop-filter: blur(var(--msc-blur, 18px)) saturate(1.15) var(--msc-dusk);
           animation: mascot-panel-in 0.25s ease;
           transform-origin: right bottom;
           will-change: transform, opacity;
@@ -1229,7 +1229,9 @@ export function MascotFloat() {
           --msc-alert: #8e2f2a;
           --msc-good: #2f6b45;
           --msc-dusk: brightness(1.04);
-          --msc-glass: color-mix(in srgb, var(--c-panel) 78%, transparent);
+          --msc-blur: 30px;
+          /* 頁面上的大字糊開後不能還認得出來，所以比桌面那版厚 */
+          --msc-glass: color-mix(in srgb, var(--c-panel) 91%, transparent);
         }
         :where([data-float-theme="dark"][data-float-dark="app"] .phone-shell:not([data-app=""])) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(36 47 60 / 88%); }
         /* 高度不夠時縮訊息那一塊，輸入框一直看得到 */

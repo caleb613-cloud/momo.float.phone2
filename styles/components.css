@@ -2275,6 +2275,14 @@
   animation: quick-action-pop 180ms ease-out both;
 }
 
+/* 深色：跟桌面同一套透灰（night-desk.css），不跟各個 App 的深藍走；使用者設過顏色的照他的 */
+:where([data-float-theme="dark"][data-float-dark="app"]) .quick-action-popover:not([data-own-colors]) {
+  --c-panel: #3a4653;
+  --c-text-title: #f7f6f4;
+  --c-text: #d5dae0;
+  --c-icon-active: #e9edf2;
+}
+
 .quick-action-popover[data-positioned] {
   right: auto;
   bottom: auto;
