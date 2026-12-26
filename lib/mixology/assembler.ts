@@ -23,6 +23,7 @@ import type {
     MixTicketMaterial,
 } from "./types";
 import { MIX_SECTION_TITLE_DEFAULTS, mixEncoreRenderHtml } from "./types";
+import { upgradeMixFactoryText } from "./builtin";
 import type { MixHookSection } from "./mechanism-protocol";
 import { MIX_CARD_NAME_LABEL, isMixCardFreeform, mixCardProfileText, mixCardTextHasNameHeading, mixCardWorldText } from "./card-freeform";
 
@@ -108,7 +109,7 @@ function stackBody(materials: MixMaterial[] | undefined, apply: (text: string) =
     const items = (materials ?? [])
         .map((m) => ({
             name: m.name?.trim() ?? "",
-            text: typeof (m as MixTextMaterial).content === "string" ? (m as MixTextMaterial).content.trim() : "",
+            text: typeof (m as MixTextMaterial).content === "string" ? upgradeMixFactoryText((m as MixTextMaterial).content.trim()) : "",
         }))
         .filter((item) => item.text);
     if (!items.length) return "";
@@ -131,6 +132,7 @@ function sectionBlock(title: string, lines: (string | null)[]): string | null {
 const PROSE_PROTOCOL = [
     "## 正文標記規則（系統內建）",
     "介面按此渲染，務必遵守：",
+    "- 所有文字一律用台灣繁體中文；角色設定或材料寫明要說其他語言的，照設定。",
     "- 說出口的話用「」包裹；未說出口的心聲用 * * 包裹。",
     "- 場景或時間切換時，單獨一行用【】標出。",
     "- 需要重讀的詞可用 ~ ~ 包裹。",

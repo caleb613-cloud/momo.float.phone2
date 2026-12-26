@@ -66,7 +66,7 @@ import { generateEmbedding, resolveEmbeddingModel } from "@/lib/memory-embedding
 import { BINDING_ACCENTS } from "@/lib/ui-accent-colors";
 
 type MemoryView = "list" | "detail" | "settings";
-type MemoryTab = "short" | "shared" | "core" | "long" | "cognition";
+export type MemoryTab = "short" | "shared" | "core" | "long" | "cognition";
 type MemoryBudgetKey = "shortTermTokenBudget" | "coreMemoryTokenBudget" | "longTermTokenBudget";
 
 const MEMORY_RENDER_BATCH = 60;
@@ -270,6 +270,8 @@ type CharacterMemoryInfo = {
 type Props = {
     view: MemoryView;
     selectedCharId?: string;
+    /** 打開某位角色時先停在哪一頁，沒給就是短期 */
+    openTab?: MemoryTab;
     onSelectChar: (charId: string) => void;
     onNotice?: (msg: string) => void;
     filterOpen?: boolean;
@@ -280,6 +282,7 @@ type Props = {
 export function MemoryBankPage({
     view,
     selectedCharId,
+    openTab = "short",
     onSelectChar,
     onNotice,
     filterOpen = false,
@@ -489,11 +492,11 @@ export function MemoryBankPage({
     // Reload detail data when view changes to detail
     useEffect(() => {
         if (view === "detail" && selectedCharId) {
-            setActiveTab("short");
+            setActiveTab(openTab);
             setExpandedId(null);
             loadDetailData(selectedCharId);
         }
-    }, [view, selectedCharId, loadDetailData]);
+    }, [view, selectedCharId, openTab, loadDetailData]);
 
     // 設定頁的手動整理列也顯示現況；核心記憶的待提煉數要用到長期記憶
     useEffect(() => {

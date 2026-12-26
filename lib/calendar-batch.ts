@@ -31,6 +31,7 @@ import {
   requestScheduleText,
   SCHEDULE_DONE_MARK,
   SCHEDULE_ITEM_RULES,
+  scheduleLineFormat,
   stripCodeFences,
 } from "./calendar-engine";
 import { buildRelatedScheduleLines } from "./schedule-relations";
@@ -166,6 +167,9 @@ function recentPublicLines(member: Member, userNames: readonly string[]): string
   return lines.sort().slice(-14);
 }
 
+/** 「使用者」指的是誰：人設裡寫的是她的名字，不講清楚會被當成另一個人排進日程。 */
+const userIsLine = (name: string): string => (name === "使用者" ? "" : `使用者就是「${name}」，人設、世界設定裡寫到${name}都是同一個人。`);
+
 export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessage[] {
   const { members } = plan;
   const codeOf = (i: number) => CODES[i];
@@ -185,6 +189,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
   const selfEntries = sharedEntries.filter(mentionsSelf);
   const names = members.map(member => member.character.name.trim());
 
+  const allUserNames = userNames;
   const people = members.map((member, i) => {
     const { character, dates } = member;
     const userNames = loadUserPlanContext(character.id).names;
@@ -199,6 +204,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     const recent = recentPublicLines(member, userNames);
     return [
       `【${codeOf(i)}】${character.name}`,
+      allUserNames.length > 1 ? userIsLine(userNameOf(member)) : "",
       `要排的日子：${dates.map(date => `${date}（${getWeekdayLabel(date)}）`).join("、")}`,
       dates[0] === member.today && member.nowMinute > 6 * 60 ? `今天從 ${String(Math.floor(member.nowMinute / 60)).padStart(2, "0")}:${String(member.nowMinute % 60).padStart(2, "0")} 之後開始排，稍早的不用寫。` : "",
       `人設（只有${character.name}自己知道，不能寫進別人的日程）：\n${personas[i] || "（沒有）"}`,
@@ -211,6 +217,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     ].filter(Boolean).join("\n");
   });
 
+  const sharedUserLine = userNames.length === 1 ? userIsLine(userNames[0]) : "";
   const allDates = [...new Set(members.flatMap(member => member.dates))].sort();
   const system = [
     `你要替 ${members.length} 個人各自排日程。每個人是獨立的人，只能用他自己那一段資料。`,
@@ -221,15 +228,17 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
   ].filter(Boolean).join("\n\n");
   const user = [
     `請替這 ${members.length} 個人排日程，每個人把自己「要排的日子」全部排完再換下一個人。`,
-    "每行一條，最前面是那個人的代號，格式：代號|YYYY-MM-DD|周幾|開始時間|結束時間|地點|emoji|事項|狀態|細節。emoji 段只能填一個最貼合該事項的表情符號，不要填文字；全部用台灣繁體中文。",
+    scheduleLineFormat("代號|"),
     `例：${codeOf(0)}|${members[0].dates[0]}|${getWeekdayLabel(members[0].dates[0])}|07:10|07:40|住處|🍳|煎蛋配吐司|空閒|順手把昨天的碗洗了`,
     ...SCHEDULE_ITEM_RULES,
     ...CALENDAR_ALIVE_RULES,
     buildDayTypeLine(allDates),
     "每個人都要像不同的人：照各自的人設、工作和作息，不要大家同一時間吃飯、睡覺、做一樣的事，也不要共用句型。",
     "這些人當中彼此有關係的，可以有一起做的事：兩個人的日程都要寫，日期、開始結束時間和地點一模一樣，內容各寫各的角度；沒關係的人不要硬湊。禁止把一個人的私事、心事和秘密寫進別人的日程；別人的日程只寫他自己看得到的事。",
+    // 沒設名字（只有「使用者」）就不寫；每個人對她的稱呼不同時寫在各自那段
+    ...(sharedUserLine ? [sharedUserLine] : []),
     "這裡沒有他們跟使用者最近的對話：禁止排任何需要使用者一起參與的事（見面、一起打遊戲、通話），禁止寫使用者答應、說過或做過什麼，也禁止加【見面約定】【約好】。他自己單方面的小事可以偶爾有（想到對方、買東西給對方、想傳訊息給對方）。",
-    "每個人每一天排 8～14 條（含吃飯與移動），從起床到睡覺；最後一個人、最後一天也要跟第一個人第一天一樣細。睡覺條目事項就寫「睡覺」，時間不能跨午夜，跨夜拆成兩條。",
+    "每個人每一天排 8～14 條（含吃飯與移動），從起床到睡覺；最後一個人、最後一天也要跟第一個人第一天一樣細。睡覺條目事項就寫「睡覺」。",
     `某個人排到最後一天還有事情沒做完，另起一行寫「代號|未完：簡短描述」，每人最多 3 行；沒有就不寫。`,
     `全部的人都排完後，最後單獨一行寫「${SCHEDULE_DONE_MARK}」。`,
   ].join("\n");
@@ -320,7 +329,7 @@ export async function generateScheduleBatches(
   for (const plan of plans) {
     const free = plan.members.filter(member => {
       if (!generatingOwners.has(member.character.id)) return true;
-      progress[member.character.id] = { status: "failed", note: "正在排他的日程，等排完再按" };
+      progress[member.character.id] = { status: "failed", note: "正在排他的行程，等排完再按" };
       return false;
     });
     if (free.length === 0) { report(); continue; }
@@ -335,7 +344,7 @@ export async function generateScheduleBatches(
     let releases: Array<(() => void) | null> = [];
     try {
       releases = await Promise.all(free.map(member => claimAcrossTabs(`calendar:${member.character.id}`)));
-      if (releases.some(release => !release)) throw new Error("另一個分頁正在排他們的日程，等它排完就好");
+      if (releases.some(release => !release)) throw new Error("另一個分頁正在排他們的行程，等它排完就好");
       for (let attempt = 0; attempt < 2 && pending.length > 0 && !(attempt > 0 && isPageClosing()); attempt++) {
         calls++;
         const results = await runOnce({ members: pending }, weekStart);
@@ -359,7 +368,7 @@ export async function generateScheduleBatches(
         ? { status: "done" }
         : written.has(id)
           ? { status: "partial", note: `${left.dates.map(getWeekdayLabel).join("、")}沒排完` }
-          : { status: "failed", note: error || "沒有排出來，原本的日程沒動" };
+          : { status: "failed", note: error || "沒有排出來，原本的行程沒動" };
     }
     report();
   }
