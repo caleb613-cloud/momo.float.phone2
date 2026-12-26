@@ -290,7 +290,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
         && Boolean(post.photoUrl)
         && Boolean(post.photoDescription?.trim());
     const openPhotoPromptEditor = useCallback(() => {
-        const latestHasRef = hasCharacterReferenceImage(characterId);
+        const latestHasRef = hasCharacterReferenceImage(characterId, post.photoDescription);
         setHasRef(latestHasRef);
         setPhotoPromptDraft(post.photoDescription?.trim() || "");
         setPhotoUseReferenceDraft(latestHasRef && post.photoUseReferenceImage === true);
@@ -303,7 +303,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
             setPhotoRetryError("提示詞不能為空");
             return;
         }
-        const latestHasRef = hasCharacterReferenceImage(characterId);
+        const latestHasRef = hasCharacterReferenceImage(characterId, post.photoDescription);
         setShowPhotoPromptEditor(false);
         setPhotoRegenerating(true);
         setPhotoRetryError("");

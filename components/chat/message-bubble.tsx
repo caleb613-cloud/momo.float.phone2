@@ -1479,7 +1479,7 @@ function ImageBubble({
     }, [rawUrl]);
 
     const openPromptEditor = useCallback(() => {
-        const latestHasRef = hasCharacterReferenceImage(characterId);
+        const latestHasRef = hasCharacterReferenceImage(characterId, d?.label);
         setHasRef(latestHasRef);
         setPromptDraft(d?.label?.trim() || "");
         setUseReferenceDraft(latestHasRef && d?.useReferenceImage === true);
@@ -1493,7 +1493,7 @@ function ImageBubble({
             setRetryError("提示詞不能為空");
             return;
         }
-        const latestHasRef = hasCharacterReferenceImage(characterId);
+        const latestHasRef = hasCharacterReferenceImage(characterId, d?.label);
         setShowPromptEditor(false);
         setRegenerating(true);
         setRetryError("");
@@ -1516,7 +1516,7 @@ function ImageBubble({
             .finally(() => {
                 setRegenerating(false);
             });
-    }, [characterId, msg, onUpdate, promptDraft, useReferenceDraft]);
+    }, [characterId, d?.label, msg, onUpdate, promptDraft, useReferenceDraft]);
 
     // 預覽層與提示詞對話方塊：圖片正常/失敗佔位兩種形態共用（操作按鈕統一收在點開後的預覽層裡）
     const previewAndDialog = (
@@ -2157,7 +2157,7 @@ function MediaFileBubble({
     const [imageUseReferenceDraft, setImageUseReferenceDraft] = useState(msg.mediaData?.useReferenceImage === true);
 
     const openImagePromptEditor = useCallback(() => {
-        const latestHasRef = hasCharacterReferenceImage(characterId);
+        const latestHasRef = hasCharacterReferenceImage(characterId, msg.mediaData?.label);
         setHasRef(latestHasRef);
         setImagePromptDraft(msg.mediaData?.label?.trim() || "");
         setImageUseReferenceDraft(latestHasRef && msg.mediaData?.useReferenceImage === true);
@@ -2171,7 +2171,7 @@ function MediaFileBubble({
             setImageRetryError("提示詞不能為空");
             return;
         }
-        const latestHasRef = hasCharacterReferenceImage(characterId);
+        const latestHasRef = hasCharacterReferenceImage(characterId, msg.mediaData?.label);
         setShowImagePromptEditor(false);
         setImageRegenerating(true);
         setImageRetryError("");
