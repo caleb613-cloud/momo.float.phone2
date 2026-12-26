@@ -40,7 +40,8 @@ import {
     getLastSummarizedTimestamp,
     getLastCoreSummarizedTimestamp,
 } from "@/lib/memory-storage";
-import { hydrateChatStorage } from "@/lib/chat-storage";
+import { hydrateChatStorage, loadChatMessages, loadChatSessions } from "@/lib/chat-storage";
+import { withOldInnerThoughts } from "@/lib/memory-timeline-text";
 import { filterTimelineByAllowedSources, loadNativeTimeline, type NativeTimelineEntry } from "@/lib/short-term-assembler";
 import { MIN_SUMMARY_EVENTS, buildSummaryStatus, countInPickedRange, countPendingForCore, rangeAfterTimestamp, type PickedRange, type SummarizeRange, type SummaryStatus } from "@/lib/memory-summary-status";
 import { SUMMARIZE_RANGE_OPTIONS, SummarizeCard, SummarizePickSheet, SummarizeRangeSheet } from "./summarize-card";
@@ -469,7 +470,10 @@ export function MemoryBankPage({
         // 只取最近一段（全量可能幾萬條），防止解析+渲染把 iOS Safari 記憶體頂爆
         const fullTimeline = loadNativeTimeline(charId);
         refreshSummaryStatus(charId, fullTimeline);
-        const timeline = fullTimeline.slice(-MEMORY_TIMELINE_ENTRY_CAP);
+        const messages = loadChatSessions()
+            .filter(s => s.isGroup ? s.participantIds?.includes(charId) : s.contactId === charId)
+            .flatMap(s => loadChatMessages(s.id));
+        const timeline = withOldInnerThoughts(fullTimeline.slice(-MEMORY_TIMELINE_ENTRY_CAP), messages);
         setShortTermEvents(timeline.filter(e =>
             !(e.sourceApp === "moments" && e.postAuthorType === "user")
             && !(e.sourceApp === "interview_magazine" && e.sourceDetail === "interview_shared_issue")
@@ -1413,6 +1417,7 @@ export function MemoryBankPage({
                             <MemoryTimeline
                                 events={shortTermEvents}
                                 userName={resolveUserIdentity(selectedCharId!)?.name || "使用者"}
+                                characterId={selectedCharId!}
                                 activeTags={activeTimelineTags}
                             />
                         </>
@@ -1426,6 +1431,7 @@ export function MemoryBankPage({
                             <MemoryTimeline
                                 events={sharedEvents}
                                 userName={resolveUserIdentity(selectedCharId!)?.name || "使用者"}
+                                characterId={selectedCharId!}
                                 activeTags={activeTimelineTags}
                             />
                         )

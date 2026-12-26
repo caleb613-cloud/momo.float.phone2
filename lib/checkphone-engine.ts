@@ -3050,13 +3050,13 @@ function parseYoutubeBlockPayload(text: string): YoutubeBlockParseResult {
   const source = normalizeCheckPhoneSource(text);
   if (!source) return { parsed: null, sanitizedCandidate: "", parseMode: "failed", parseError: "LLM 返回為空" };
 
-  const sections = [...source.matchAll(/^#\s*(觀看記錄|稍後觀看|贊過的影片|贊過影片|訂閱)\s*$/gm)];
+  const sections = [...source.matchAll(/^#\s*(觀看記錄|稍後觀看|[贊讚]過的影片|[贊讚]過影片|訂閱)\s*$/gm)];
   if (sections.length === 0) {
     return { parsed: null, sanitizedCandidate: source, parseMode: "failed", parseError: "未找到 YouTube 分類" };
   }
 
   const parseSectionBlocks = (...sectionNames: string[]) => {
-    const sectionIndex = sections.findIndex((match) => sectionNames.includes((match[1] || "").trim()));
+    const sectionIndex = sections.findIndex((match) => sectionNames.includes((match[1] || "").trim().replace("讚", "贊")));
     if (sectionIndex < 0) return [];
     const current = sections[sectionIndex];
     const start = (current.index ?? 0) + current[0].length;
@@ -5724,7 +5724,7 @@ function parseChatDialogBlocks(source: string, characterName?: string): {
           }
           continue;
         }
-        const likes = line.match(/^[♡❤♥👍]?\s*點贊[：:]\s*(.+)$/u);
+        const likes = line.match(/^[♡❤♥👍]?\s*點[贊讚][：:]\s*(.+)$/u);
         if (likes) {
           const names = likes[1].split(/[，、,]/).map((item) => item.trim()).filter(Boolean);
           if (names.length > 0) current.likeCountLabel = `${names.length} 贊`;

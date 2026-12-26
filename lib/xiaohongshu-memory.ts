@@ -157,7 +157,7 @@ export function recordXiaohongshuCommentEvent(input: RecordXiaohongshuCommentEve
     noteId: input.note.id,
     commentId: input.comment.id,
     timestamp,
-    content: `[小紅書 ${time}] ${characterName}在小紅書評論了${authorLabel}的筆記《${title}》，評論：“${body}”。點贊：${input.liked ? "是" : "否"}，收藏：${input.saved ? "是" : "否"}。`,
+    content: `[小紅書 ${time}] ${characterName}在小紅書評論了${authorLabel}的筆記《${title}》，評論：“${body}”。點讚：${input.liked ? "是" : "否"}，收藏：${input.saved ? "是" : "否"}。`,
   });
 }
 

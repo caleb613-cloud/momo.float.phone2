@@ -2900,6 +2900,8 @@
 .diary-entry-toggle-row > span { display: inline-flex; align-items: center; gap: 8px; }
 .diary-entry-toggle-row input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: var(--dy-key); }
 .diary-entry-number-field input { width: 72px; min-height: 40px; border: 0; background: transparent; color: var(--dy-ink); font: inherit; font-size: max(16px, var(--art-body)); text-align: end; }
+.diary-entry-number-field input:focus { outline: none; }
+.diary-entry-number-field:focus-within { border-bottom-color: var(--dy-key); }
 .diary-entry-settings > p[role="status"] { margin-top: 10px; }
 .diary-entry-character-section { margin-top: 18px; }
 .diary-entry-section-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; font-size: var(--art-body); }

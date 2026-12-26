@@ -1,4 +1,4 @@
-// 故事類 App（漫卷、共創、冒險）「見得到面」用的假資料：角色卡、世界書、記憶都寫著跨世界不能見面。
+// 故事類 App（漫卷、共創、冒險、黑市小劇場）「見得到面」用的假資料：角色卡、世界書、記憶都寫著跨世界不能見面。
 // 名字、地名都是通用範例；走真正的入口，記下送出去的 messages。
 import type { LLMMessage } from "../../../lib/llm-prompt-assembler";
 import type { WorldView } from "../../../lib/real-world/types";

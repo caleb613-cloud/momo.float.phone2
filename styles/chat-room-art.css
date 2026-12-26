@@ -19,9 +19,9 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
   --room-received: rgb(64 86 135 / 80%);
   --room-card: rgb(60 82 130 / 85%);
   --room-sent: rgb(192 208 233 / 88%);
-  --room-sent-ink: #14203a;
+  --room-sent-ink: var(--bubble-self-ink);
   --room-sent-sub: #33425f;
-  --room-sent-line: rgb(255 255 255 / 34%);
+  --room-sent-line: var(--bubble-self-line);
   --room-line: rgb(255 255 255 / 18%);
   --room-dock: linear-gradient(#9caac5, #b3bed7 45%, #c2cae0);
   --room-dock-line: #d0d8eb;
@@ -215,15 +215,14 @@ html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-
   --room-done: rgb(80 170 130 / 20%);
   --room-done-ink: #164a38;
   --room-flat: rgb(252 253 255 / 86%);
-  /* 自己的泡泡和自己發的卡片同一個藍；對方的白裡帶一點天空藍 */
-  --room-sent: rgb(200 215 243 / 82%);
-  --room-ink: #202a41;
+  --room-sent: var(--bubble-self);
+  --room-ink: var(--bubble-other-ink);
   --room-sub: #303c59;
   --room-card-sub: #303c59;
   --room-accent: #2a4a80; --room-accent-ink: #fff;
-  --room-line: rgb(255 255 255 / 62%);
-  --room-received: rgb(236 244 255 / 86%);
-  --room-card: rgb(236 244 255 / 86%);
+  --room-line: var(--bubble-other-line);
+  --room-received: var(--bubble-other);
+  --room-card: var(--bubble-other);
   --c-panel: #e6edf8;
   --c-card: rgb(255 255 255 / 34%);
   --c-input: rgb(255 255 255 / 34%);
@@ -253,9 +252,9 @@ html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-
   & .chat-monologue-heart { color: var(--room-note); }
   & .chat-monologue-heart[data-active] { color: var(--room-heart); }
 }
-/* 自己發的卡片（轉帳、紅包、代付、檔案……）跟自己的泡泡同一個藍，狀態列也跟著。
+/* 自己發的卡片（轉帳、紅包、代付、檔案……）跟自己的泡泡同一個藍（深淺都是），狀態列也跟著。
    放了背景圖、或使用者設了卡片、泡泡、字的顏色時，照原本的 */
-html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-room-art=""]:not([data-room-back], [data-own~="card"], [data-own~="veil-light"], [data-own~="veil-dark"], [data-own~="self"], [data-own~="var-bubble-self"]) > .page-body .chat-bubble-role-user.chat-bubble-media {
+html:root:root:root:root .chat-room-wrapper[data-room-art=""]:not([data-room-back], [data-own~="card"], [data-own~="veil-light"], [data-own~="veil-dark"], [data-own~="self"], [data-own~="var-bubble-self"]) > .page-body .chat-bubble-role-user.chat-bubble-media {
   --room-card: var(--room-sent);
   --chat-received: var(--room-sent);
 }
@@ -271,16 +270,17 @@ html:root:root:root:root:where([data-float-theme="dark"]) .chat-room-wrapper[dat
   --room-title-accent: #e8c7ad;
   --room-sub: #d3d8df;
   --room-shade: rgb(70 79 92 / 78%);
-  --room-received: rgb(74 84 99 / 66%);
+  --room-ink: var(--bubble-other-ink);
+  --room-received: var(--bubble-other);
   --room-card: rgb(74 84 99 / 66%);
   /* 自己的跟對方同一種玻璃，只多一點藍；兩邊都是淺字 */
-  --room-sent: rgb(112 130 162 / 62%);
-  --room-sent-ink: #fff;
+  --room-sent: var(--bubble-self);
+  --room-sent-ink: var(--bubble-self-ink);
   --room-sent-sub: #e3e9f3;
-  --room-sent-line: rgb(255 255 255 / 17%);
+  --room-sent-line: var(--bubble-self-line);
   --room-card-sub: #eef0f4;
   --room-accent: #dfe4ea;
-  --room-line: rgb(255 255 255 / 14%);
+  --room-line: var(--bubble-other-line);
   --room-dock: linear-gradient(#20272f, #181d25);
   --room-dock-line: rgb(255 255 255 / 12%);
   --room-field: rgb(255 255 255 / 12%);
