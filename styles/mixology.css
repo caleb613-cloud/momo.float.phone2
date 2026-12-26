@@ -3307,6 +3307,7 @@
 .mix-send-btn { border: 1px solid color-mix(in srgb, var(--mix-violet) 34%, transparent); background: color-mix(in srgb, var(--mix-violet) 7%, transparent); color: var(--mix-text); }
 .mix-send-btn[disabled] { border-color: var(--mix-frame); background: transparent; color: var(--mix-off); opacity: 1; }
 .mix-input:focus, .mix-textarea:focus, .mix-game-input:focus { border-color: var(--mix-rule); }
+.mixology-app :is(.mix-cond-num, .mix-cond-val, .mix-cond-text, .mix-cond-sel):focus { outline: none; border-color: var(--mix-rule); }
 .mixology-app :is(.mix-brew-btn, .mix-confirm-btn, .mix-ghost-btn, .mix-pill-btn, .mix-craft-copy) {
     border: 1px solid var(--mix-frame); background: transparent; box-shadow: none; color: var(--mix-dim); font-size: var(--art-body);
 }
