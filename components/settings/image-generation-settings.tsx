@@ -12,6 +12,8 @@ import {
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
 import { getChatImageFromIndexedDB, saveChatImageToIndexedDB } from "@/lib/chat-asset-storage";
+import { clampFaceCrop } from "@/lib/face-crop";
+import { deleteThemeAsset, describeAssetSaveError } from "@/lib/theme-storage";
 import {
     fetchImageGenerationModels,
     fetchNovelAiModels,
@@ -65,11 +67,24 @@ const imageGenerationIconStyle = { "--icon-color": "#0EA5E9" } as CSSProperties;
 
 type Status = { success: boolean; message: string };
 
+/** 先確認瀏覽器打得開這張圖；GIF、SVG 存檔時不會解碼，壞的也會存進去 */
+function assertImageReadable(file: File): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const image = document.createElement("img");
+        image.onload = () => { URL.revokeObjectURL(url); resolve(); };
+        image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Failed to decode image")); };
+        image.src = url;
+    });
+}
+
 export function ImageGenerationSettings() {
     const [settings, setSettings] = useState<ImageGenerationSettingsType>(DEFAULT_IMAGE_GENERATION_SETTINGS);
     const [characters, setCharacters] = useState<Character[]>([]);
     const [referencePreviews, setReferencePreviews] = useState<Record<string, string>>({});
     const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
+    const [referenceError, setReferenceError] = useState<{ characterId: string; message: string } | null>(null);
+    const [pendingRemoveReferenceId, setPendingRemoveReferenceId] = useState<string | null>(null);
     const [cropCharacterId, setCropCharacterId] = useState<string | null>(null);
     const [cropDraft, setCropDraft] = useState({ x: 0.27, y: 0.12, size: 0.46 });
     const [cropViewport, setCropViewport] = useState({ width: 0, height: 0 });
@@ -386,7 +401,15 @@ export function ImageGenerationSettings() {
     };
 
     const uploadReference = async (characterId: string, file: File) => {
-        const assetId = await saveChatImageToIndexedDB(file);
+        setReferenceError(null);
+        let assetId: string;
+        try {
+            await assertImageReadable(file);
+            assetId = await saveChatImageToIndexedDB(file);
+        } catch (error) {
+            setReferenceError({ characterId, message: describeAssetSaveError(error, "這張圖讀不了，換一張試試") });
+            return;
+        }
         const current = settings.characterReferences?.[characterId];
         const faceCrop = current?.faceCrop || { x: 0.27, y: 0.12, size: 0.46 };
         persist({
@@ -404,6 +427,19 @@ export function ImageGenerationSettings() {
         });
         setCropDraft(faceCrop);
         setCropCharacterId(characterId);
+    };
+
+    // 只拿掉這個角色的參考圖和選臉區域，人物特徵提示詞留著
+    const removeReference = (characterId: string) => {
+        const latest = loadImageGenerationSettings();
+        const current = latest.characterReferences[characterId];
+        if (!current?.assetId) return;
+        const { assetId, faceCrop: _faceCrop, enabled: _enabled, ...rest } = current;
+        const characterReferences: ImageGenerationSettingsType["characterReferences"] = { ...latest.characterReferences, [characterId]: { ...rest, updatedAt: Date.now() } };
+        persist({ ...latest, characterReferences });
+        // 圖檔還有別的角色在用就留著；刪失敗也沒關係，自動整理會再清
+        if (Object.values(characterReferences).some(ref => ref.assetId === assetId)) return;
+        void deleteThemeAsset(assetId).catch(() => undefined);
     };
 
     const updateCharacterReference = (
@@ -432,8 +468,12 @@ export function ImageGenerationSettings() {
     };
 
     const updateCropViewport = () => {
-        const rect = cropContainerRef.current?.getBoundingClientRect();
-        if (rect) setCropViewport({ width: rect.width, height: rect.height });
+        const container = cropContainerRef.current;
+        if (!container) return;
+        // 彈窗開場在縮放，getBoundingClientRect 會量到偏小的尺寸
+        const { offsetWidth: width, offsetHeight: height } = container;
+        setCropViewport({ width, height });
+        setCropDraft(current => clampFaceCrop(current, width, height));
     };
 
     const handleCropPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -451,14 +491,11 @@ export function ImageGenerationSettings() {
     const handleCropPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
         const drag = cropDragRef.current;
         if (!drag || drag.pointerId !== event.pointerId || !cropViewport.width || !cropViewport.height) return;
-        const side = cropDraft.size * Math.min(cropViewport.width, cropViewport.height);
-        const maxX = Math.max(0, 1 - side / cropViewport.width);
-        const maxY = Math.max(0, 1 - side / cropViewport.height);
-        setCropDraft(current => ({
+        setCropDraft(current => clampFaceCrop({
             ...current,
-            x: Math.max(0, Math.min(maxX, drag.cropX + (event.clientX - drag.startX) / cropViewport.width)),
-            y: Math.max(0, Math.min(maxY, drag.cropY + (event.clientY - drag.startY) / cropViewport.height)),
-        }));
+            x: drag.cropX + (event.clientX - drag.startX) / cropViewport.width,
+            y: drag.cropY + (event.clientY - drag.startY) / cropViewport.height,
+        }, cropViewport.width, cropViewport.height));
     };
 
     const handleCropPointerUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -1055,9 +1092,10 @@ export function ImageGenerationSettings() {
                     </Alert>
                 )}
                 <div className="relative">
+                    {/* .menu-group 自帶 overflow: hidden，要加 ! 才捲得動；不擋 overscroll，滑到底整頁才接得上 */}
                     <div
                         ref={characterListRef}
-                        className="menu-group max-h-[292px] overflow-y-auto overscroll-contain pr-3"
+                        className="menu-group max-h-[292px] !overflow-y-auto pr-3"
                         onScroll={syncCharacterScrollMetrics}
                     >
                         {characters.length === 0 ? (
@@ -1190,6 +1228,20 @@ export function ImageGenerationSettings() {
                                 )}
                             </div>
                         )}
+                        {settings.provider !== "novelai" && referencePreviews[selectedCharacter.id] && (
+                            <button type="button" className="ui-btn ui-btn-soft-danger" onClick={() => setPendingRemoveReferenceId(selectedCharacter.id)}>
+                                <Trash2 size={16} />
+                                移除參考圖
+                            </button>
+                        )}
+                        {referenceError?.characterId === selectedCharacter.id && (
+                            <div role="alert">
+                                <Alert variant="danger">
+                                    <AlertCircle size={16} className="mt-[2px] shrink-0" />
+                                    <span className="leading-[1.5]">{referenceError.message}</span>
+                                </Alert>
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
@@ -1242,7 +1294,10 @@ export function ImageGenerationSettings() {
                                 min="18"
                                 max="80"
                                 value={Math.round(cropDraft.size * 100)}
-                                onChange={(event) => setCropDraft(current => ({ ...current, size: Number(event.target.value) / 100 }))}
+                                onChange={(event) => {
+                                    const size = Number(event.target.value) / 100;
+                                    setCropDraft(current => clampFaceCrop({ ...current, size }, cropViewport.width, cropViewport.height));
+                                }}
                                 className="flex-1"
                             />
                         </label>
@@ -1250,6 +1305,21 @@ export function ImageGenerationSettings() {
                 </ContentDialog>
             )}
 
+            {pendingRemoveReferenceId && (
+                <ConfirmDialog
+                    title="移除參考圖？"
+                    message={`「${characters.find(c => c.id === pendingRemoveReferenceId)?.name || "這個角色"}」的參考圖和臉部選區會刪除，人物特徵提示詞會留著。`}
+                    icon={Trash2}
+                    variant="danger"
+                    confirmLabel="移除"
+                    cancelLabel="取消"
+                    onConfirm={() => {
+                        removeReference(pendingRemoveReferenceId);
+                        setPendingRemoveReferenceId(null);
+                    }}
+                    onCancel={() => setPendingRemoveReferenceId(null)}
+                />
+            )}
             {pendingDeleteOpenAiPresetId && (
                 <ConfirmDialog
                     title="確認刪除預設？"
