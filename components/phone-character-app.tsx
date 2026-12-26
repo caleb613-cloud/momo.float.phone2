@@ -38,6 +38,8 @@ import {
 } from "@/lib/character-world-storage";
 import { WorldTabStrip, WorldCaseSheet, NewWorldSheet } from "@/components/character/world-tabs";
 import { SignatureField, useSignatureDraft } from "@/components/character/signature-field";
+import { OwnCSS, useOwnCSS, useOwnInk, useOwnText, type InkSpot } from "@/components/ui/own-css";
+import { useThemeFrost, type FrostOptions } from "@/components/ui/theme-frost";
 import { LongText, SkyFile, useSkyPanels } from "@/components/character/sky-file";
 import { RelationLinkDialog, RelationPairSheet } from "@/components/character/relation-dialogs";
 import { loadMomentsConfig, saveMomentsConfig } from "@/lib/moments-storage";
@@ -206,6 +208,20 @@ function getCharacterTimeZoneOptions(currentTimeZone = ""): string[] {
   return options;
 }
 
+/** 使用者鋪了底時要自己選深字或淺字的地方；樣式在 styles/character.css「使用者自己的顏色」 */
+/** 設了主題色時的薄玻璃；mine：使用者自己寫 CSS 指定了底色就不套。天空的顏色量自 public/art/chat/sky-character*.webp */
+const FROST: FrostOptions = {
+  mine: { card: /--c-card\s*:|\.cs-(?:panel|rail|chat)[^{}]*\{[^}]*background/, panel: /--c-(?:card|panel)\s*:|\.(?:cs-sheet|wt-paper|modal-dialog)[^{}]*\{[^}]*background/ },
+  day: { sky: [150, 174, 216], clouds: [66, 66, 91] },
+  night: { sky: [80, 92, 110], clouds: [76, 78, 86] },
+};
+const INK_SPOTS: Record<string, InkSpot> = {
+  page: { at: [".page-shell > .page-body", ".page-shell"] },
+  head: { at: [".page-header"] },
+  card: { at: [".cs-panel", ".cs-rail"], paint: "card" },
+  panel: { at: [".cs-sheet", ".wt-paper", ".modal-dialog"], paint: "panel" },
+};
+
 export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps) {
   const [view, setView] = useState<{ type: ViewType; id: string | null; isEditing?: boolean }>({ type: "list", id: null, isEditing: false });
   const [characters, setCharacters] = useState<Character[]>(() => loadCharacters());
@@ -268,10 +284,15 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
 
   const appRef = useRef<HTMLDivElement>(null);
   useSkyPanels(appRef);
+  // 使用者自己的主題色、全域 CSS；沒設就什麼都不做
+  const own = useOwnCSS();
+  useOwnInk(appRef, useOwnText(own), INK_SPOTS, `${view.type} ${boardOpen}`);
+  useThemeFrost(appRef, own, FROST);
 
   return (
     <>
       <div ref={appRef} className="char-app">
+        <OwnCSS own={own} scope=".char-app" />
         <ArtBackdrop src="/art/chat/sky-character.webp" darkSrc="/art/chat/sky-character-dark.webp" tone="#9fbae0" />
         {view.type === "list" && (
           <CharListView

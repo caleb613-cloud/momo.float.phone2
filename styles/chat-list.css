@@ -600,6 +600,14 @@
   }
   .ui-btn:not(.ui-btn-danger) { background: var(--sky-press); }
 }
+/* 外掛管理頁的「已更新」「解除安裝」：照卡片的字色往亮或往暗帶，深色卡片上才看得清楚 */
+.chat-app:is([data-own~="card"], [data-own~="var-text-title"]):not(#_) .chat-list-page .chat-plugin-page .menu-group {
+  &, [data-hg-side] {
+    --c-danger: var(--own-danger, color-mix(in srgb, #e5484d 42%, var(--ink)));
+    --c-success: var(--own-success, color-mix(in srgb, #2f9e6b 42%, var(--ink)));
+  }
+  .ui-btn-danger { background: color-mix(in srgb, var(--c-danger) 14%, transparent); }
+}
 /* 使用者鋪了整頁的底：卡片沒設顏色就是很淡的一層；分頁籤黏住時後面補使用者的底，不補天空 */
 .chat-app:is([data-own~="list"], [data-own~="listbody"]):not(#_) .chat-list-page {
   --sky-glass: var(--own-card, color-mix(in srgb, var(--ink, #888) 5%, transparent));

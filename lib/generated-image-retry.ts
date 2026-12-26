@@ -1,11 +1,21 @@
 import { saveChatImageToIndexedDB } from "./chat-asset-storage";
-import { syncChatGeneratedImagePromptText, updateChatMessage, type ChatMessage } from "./chat-storage";
-import { generatedImageFilename, generateImageFromConfiguredApi } from "./image-generation-service";
+import { loadChatSessions, syncChatGeneratedImagePromptText, updateChatMessage, type ChatMessage } from "./chat-storage";
+import { describeEmptyImageResult, generatedImageFilename, generateImageFromConfiguredApi } from "./image-generation-service";
+import { getCharacterBinding, loadBindingConfig } from "./settings-storage";
 import { updateMomentPost } from "./moments-storage";
 import type { MomentPost } from "./moments-types";
 
 function errorToMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
+}
+
+/** 群聊有自己選生圖規則時照群聊的；沒選的照原本跟私聊用同一套 */
+function chatImageAppId(sessionId: string, characterId?: string): "chat" | "group_chat" {
+    const config = loadBindingConfig();
+    const hasGroupRule = config.appDefaults?.group_chat?.imageConfigId
+        || (characterId && getCharacterBinding(config, characterId).appOverrides.group_chat?.imageConfigId);
+    if (!hasGroupRule) return "chat";
+    return loadChatSessions().some(session => session.id === sessionId && session.isGroup) ? "group_chat" : "chat";
 }
 
 function dispatchChatMessagesUpdated(sessionId: string, message: ChatMessage): void {
@@ -73,14 +83,15 @@ export async function generateAndApplyChatGeneratedImage(
     }
 
     try {
+        const appId = chatImageAppId(message.sessionId, characterId);
         const generated = await generateImageFromConfiguredApi({
             description,
             characterId,
-            appId: "chat",
+            appId,
             useReferenceImage: effectiveUseReference,
             signal: options?.signal,
         });
-        if (!generated) throw new Error("生圖配置未啟用或不完整");
+        if (!generated) throw new Error(describeEmptyImageResult(characterId, appId));
 
         const fileName = generatedImageFilename(description, generated.mimeType);
         const previousData = message.mediaData ?? {};
@@ -154,13 +165,14 @@ export async function retryMomentGeneratedPhoto(
     dispatchMomentsUpdated();
 
     try {
+        const characterId = post.authorType === "character" ? post.authorId : undefined;
         const generated = await generateImageFromConfiguredApi({
             description,
-            characterId: post.authorType === "character" ? post.authorId : undefined,
+            characterId,
             appId: "moments",
             useReferenceImage: effectiveUseReference,
         });
-        if (!generated) throw new Error("生圖配置未啟用或不完整");
+        if (!generated) throw new Error(describeEmptyImageResult(characterId, "moments"));
 
         const assetId = await saveChatImageToIndexedDB(generated.blob);
         const updated = updateMomentPost(post.id, {

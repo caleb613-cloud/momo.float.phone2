@@ -21,7 +21,7 @@ export function normalizeProviderErrorText(text: string): string {
 }
 
 // ── 給使用者看的說明：發生什麼＋怎麼解決 ─────────────────
-// 提到「API 設定」或「API 套用規則」的句子，畫面會接一顆「去設定」（見 components/ui/error-text.tsx）。
+// 提到「API 設定」「影像生成 API」或「API 套用規則」的句子，畫面會接一顆「去設定」（見 components/ui/error-text.tsx）。
 
 export const NO_API_MESSAGE = "還沒有可用的 API，先到「API 設定」加一組";
 export const MISSING_API_KEY_MESSAGE = "這組 API 還沒填 API Key，到「API 設定」補上";
@@ -37,8 +37,9 @@ export function rawErrorMessage(error: unknown): string {
 }
 
 /** 句子裡指到哪一頁設定；沒指到就回傳 null。 */
-export function settingsPageForMessage(text: string): "api" | "binding" | "data" | null {
+export function settingsPageForMessage(text: string): "api" | "binding" | "data" | "imageGeneration" | null {
     if (text.includes("到「資料管理」")) return "data";
+    if (text.includes("「影像生成 API」")) return "imageGeneration";
     if (text.includes("「API 套用規則」")) return "binding";
     return text.includes("「API 設定」") ? "api" : null;
 }

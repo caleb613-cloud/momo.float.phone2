@@ -65,7 +65,7 @@ import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { loadRealWorldSettings } from "./real-world/types";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { DEFAULT_MOMENTS_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./bilingual-prompt-defaults";
-import { generateImageFromConfiguredApi } from "./image-generation-service";
+import { describeEmptyImageResult, generateImageFromConfiguredApi } from "./image-generation-service";
 import { isAbortError, throwIfAborted } from "./abort-utils";
 import { normalizeSimplifiedText } from "./simplified-normalizer";
 import { getChatImageFromIndexedDB, saveChatImageToIndexedDB } from "./chat-asset-storage";
@@ -1300,7 +1300,7 @@ export function attachMomentPhotoInBackground(
             aborted = isAbortError(error);
             errorMessage = error instanceof Error ? error.message : String(error);
         }
-        const reason = errorMessage || "生圖配置未啟用或生成失敗";
+        const reason = errorMessage || "沒有拿到圖片，再試一次";
         updateMomentPost(postId, photoUrl
             ? { photoUrl, photoGenerationStatus: "generated", photoGenerationError: undefined }
             : { photoGenerationStatus: "failed", photoGenerationError: reason });
@@ -1322,7 +1322,7 @@ export async function generateMomentPhotoUrl(
     characterId: string,
     useReferenceImage: boolean,
     signal?: AbortSignal,
-): Promise<string | undefined> {
+): Promise<string> {
     try {
         throwIfAborted(signal);
         const generated = await generateImageFromConfiguredApi({
@@ -1333,14 +1333,14 @@ export async function generateMomentPhotoUrl(
             signal,
         });
         throwIfAborted(signal);
-        if (!generated) return undefined;
+        if (!generated) throw new Error(describeEmptyImageResult(characterId, "moments"));
         const assetId = await saveChatImageToIndexedDB(generated.blob);
         throwIfAborted(signal);
         return `asset://${assetId}`;
     } catch (error) {
-        if (isAbortError(error)) throw error;
-        console.warn("[Moments] Image generation failed:", error);
-        return undefined;
+        // 原因往外丟，提示才說得出是哪裡失敗（以前吞掉，一律顯示同一句）
+        if (!isAbortError(error)) console.warn("[Moments] Image generation failed:", error);
+        throw error;
     }
 }
 

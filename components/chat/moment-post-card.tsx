@@ -49,6 +49,9 @@ function MomentDefaultAvatar({ alt = "" }: { alt?: string }) {
     return <img src={DEFAULT_MOMENT_AVATAR_SRC} alt={alt} className="feed-default-avatar w-full h-full object-cover" />;
 }
 
+/** 編輯視窗平常放在最外層。使用者設過主題色或自訂 CSS 時改放在朋友圈裡面，才吃得到她的顏色 */
+const modalHome = () => [...document.querySelectorAll(".chat-app .moments-art")].find(feed => feed.closest(".chat-app")?.querySelector("style[data-own-css]")) ?? document.body;
+
 export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpdate, onRequestDelete, onOpenCommentComposer, onOpenReplyComposer }: Props) {
     const [comments, setComments] = useState<MomentComment[]>(() => loadMomentComments(post.id));
     const [showPhotoPromptEditor, setShowPhotoPromptEditor] = useState(false);
@@ -476,7 +479,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                         </div>
                     </div>
                 </div>,
-                document.body,
+                modalHome(),
             )}
 
             {photoFailureNotice && (
@@ -537,7 +540,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                         </div>
                     </div>
                 </div>,
-                document.body,
+                modalHome(),
             )}
 
             {editingComment && typeof document !== "undefined" && createPortal(
@@ -571,7 +574,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                         </div>
                     </div>
                 </div>,
-                document.body,
+                modalHome(),
             )}
 
             {deleteCommentTarget && (

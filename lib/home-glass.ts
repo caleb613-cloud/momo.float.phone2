@@ -50,6 +50,80 @@ export function readWallpaperTone(data: ArrayLike<number>): WallpaperTone {
   return light < dark ? { tone: "light", veil: light } : { tone: "dark", veil: dark };
 }
 
+/** 桌布上的卡片和標題要補多少才讀得清楚；都不用補就是原本的樣子 */
+export type WallpaperFit = {
+  /** 卡片玻璃的顏色，空字串＝用原本的 */
+  paper: string;
+  /** 標題列的字：深字或白字，挑在那一塊上比較清楚的 */
+  head: "dark" | "light";
+  /** 標題周圍的暈 0～1，0＝不用 */
+  halo: number;
+  /** 內頁左上的大標題：只看它自己後面那一塊，跟標題列分開挑 */
+  big: { head: "dark" | "light"; halo: number };
+};
+
+const HEAD = { dark: [26, 35, 58], light: [250, 251, 252] } as const;
+/** 標題列和內頁大標題佔畫面最上面多少（874 高的螢幕約 130） */
+const HEAD_PART = 0.15;
+/** 內頁大標題的位置（佔畫面的比例），細字的暈要多一點才夠 */
+const BIG_SPOT = { top: 0.105, bottom: 0.165, left: 0.04, right: 0.5 };
+const BIG_CONTRAST = 5.5;
+const SMOKE = [22, 25, 31] as const;
+const PAPER_MAX = 0.8;
+
+/** data 是桌布縮圖（由上到下）。照片不動：卡片後面有太亮或太暗的小塊就把卡片加厚到剛好夠讀，
+ *  標題直接壓在照片上，照最上面那一塊挑深字或白字。across 是縮圖一列幾格。 */
+export function fitWallpaper(data: ArrayLike<number>, { tone, veil }: WallpaperTone, across = 1): WallpaperFit {
+  const set = tone === "light" ? LIGHT : DARK;
+  const colors: Rgb[] = [];
+  for (let i = 0; i + 3 < data.length; i += 4) colors.push(over(set.veil, veil, [data[i], data[i + 1], data[i + 2]]));
+  if (!colors.length) {
+    const head = tone === "light" ? "dark" : "light";
+    return { paper: "", head, halo: 0, big: { head, halo: 0 } };
+  }
+  const split = Math.max(1, Math.floor(colors.length * HEAD_PART));
+  const range = (part: Rgb[]) => {
+    const sorted = part.map(color => ({ color, light: luminance(color) })).sort((a, b) => a.light - b.light);
+    const at = (ratio: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * ratio))].color;
+    return { dark: at(0.02), light: at(0.985), middle: at(0.5), darker: at(0.2), lighter: at(0.8) };
+  };
+
+  const usual = tone === "light" ? "dark" : "light";
+  const pick = (part: Rgb[], enough: number) => {
+    const spot = range(part);
+    const score = { dark: contrast(HEAD.dark, spot.middle), light: contrast(HEAD.light, spot.middle) };
+    // 不深不淺的照片上兩種都勉強時用白字，周圍補一圈暗暈比深字清楚
+    const head: "dark" | "light" = score[usual] >= CONTRAST ? usual : score.light >= 3.5 || score.light > score.dark ? "light" : "dark";
+    const behind = head === "dark" ? spot.darker : spot.lighter;
+    let halo = 0;
+    while (halo < 1 && contrast(HEAD[head], over(HEAD[head === "dark" ? "light" : "dark"], halo, behind)) < enough) halo += 0.05;
+    return { head, halo: Number(Math.min(1, halo).toFixed(2)) };
+  };
+  const { head, halo } = pick(colors.slice(0, split), CONTRAST);
+  const down = colors.length / across;
+  const patch = colors.filter((_, i) => {
+    const x = (i % across) / across, y = Math.floor(i / across) / down;
+    return across === 1 ? y < HEAD_PART : y >= BIG_SPOT.top && y < BIG_SPOT.bottom && x >= BIG_SPOT.left && x < BIG_SPOT.right;
+  });
+  const big = pick(patch.length ? patch : colors.slice(0, split), BIG_CONTRAST);
+
+  const rest = range(colors.slice(split));
+  const worst = tone === "light" ? rest.dark : rest.light;
+  const paint = tone === "light" ? LIGHT.paper : SMOKE;
+  const enough = (alpha: number) => contrast(set.ink, tone === "light"
+    ? over(paint, alpha, worst)
+    : over(set.paper, alpha ? 0 : set.paperAlpha, over(paint, alpha, worst))) >= CONTRAST;
+  const start = tone === "light" ? LIGHT.paperAlpha : 0;
+  let alpha: number = start;
+  while (alpha < PAPER_MAX && !enough(alpha)) alpha += 0.02;
+  return {
+    paper: alpha === start ? "" : `rgb(${paint.join(" ")} / ${Math.round(alpha * 100)}%)`,
+    head,
+    halo,
+    big,
+  };
+}
+
 const PALETTE_KEY = /--c-(?:header-bg|page-body-bg|card|panel|input|text|text-title|icon|icon-active)\s*:/;
 const WHOLE_PHONE = /^(?::root|html|body|\.phone-shell|\*)(?:[[:.][^\s>+~]*)?$/;
 

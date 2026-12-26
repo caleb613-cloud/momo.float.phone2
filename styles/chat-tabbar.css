@@ -198,7 +198,17 @@
   .chat-tab-active .chat-tab-label { text-shadow: none; }
   .chat-tab-active .chat-tab-icon svg { filter: none; }
 }
-/* 分頁列沒設顏色、整頁鋪了底：玻璃跟著頁面，淺底是白玻璃深字，深底是黑玻璃淺字 */
+/* 分頁列沒設顏色，玻璃跟著後面換：整頁鋪了底看頁面，沒有就看卡片。淺底是白玻璃深字，深底是黑玻璃淺字 */
+.chat-app:is([data-own~="rows-dark"], [data-own~="card-dark"], [data-own~="post-dark"]):not([data-own~="dock"], #_) > .chat-tab-bar {
+  --dock-ink: var(--own-ink-rows, var(--own-ink-card, var(--own-ink-post)));
+  --dock-soft: color-mix(in srgb, var(--dock-ink) 90%, transparent);
+  --dock-page: rgb(248 249 252);
+  --dock-tint: rgb(255 255 255 / 72%);
+  --dock-filter: blur(12px) contrast(.55) brightness(1.4) saturate(1.5);
+  --dock-thumb: color-mix(in srgb, var(--dock-ink) 8%, rgb(255 255 255 / 50%));
+  --dock-line: color-mix(in srgb, var(--dock-ink) 13%, transparent);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--dock-ink) 10%, transparent);
+}
 .chat-app[data-own~="list"]:not([data-own~="dock"], #_) > .chat-tab-bar { --dock-ink: var(--own-ink-list); --dock-soft: var(--own-soft-list); --dock-page: var(--own-paint-list); }
 .chat-app[data-own~="listbody"]:not([data-own~="dock"], #_) > .chat-tab-bar { --dock-ink: var(--own-ink-listbody); --dock-soft: var(--own-soft-listbody); --dock-page: var(--own-paint-listbody); }
 .chat-app[data-own~="feed"]:not([data-own~="dock"], #_) > .chat-tab-bar { --dock-ink: var(--own-ink-feed); --dock-soft: var(--own-soft-feed); --dock-page: var(--own-paint-feed); }
@@ -216,7 +226,7 @@
   --dock-line: rgb(255 255 255 / 22%);
 }
 /* :where 壓低權重：使用者自己寫的 .chat-tab、.chat-tab-active 要贏 */
-:where(.chat-app:is([data-own~="list"], [data-own~="listbody"], [data-own~="feed"]):not([data-own~="dock"]) > .chat-tab-bar) {
+:where(.chat-app:is([data-own~="list"], [data-own~="listbody"], [data-own~="feed"], [data-own~="rows-dark"], [data-own~="card-dark"], [data-own~="post-dark"]):not([data-own~="dock"]) > .chat-tab-bar) {
   .chat-tab:not(#_) { color: var(--dock-soft) !important; }
   .chat-tab-active:not(#_) { color: var(--own-icon-active, var(--dock-ink)) !important; }
   .chat-tab-active .chat-tab-label:not(#_) { text-shadow: none; }
@@ -224,5 +234,5 @@
 }
 /* 不支援模糊時直接用頁面的底 */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .chat-app:is([data-own~="list"], [data-own~="listbody"], [data-own~="feed"]):not([data-own~="dock"], #_) > .chat-tab-bar::before { background: var(--dock-page) !important; }
+  .chat-app:is([data-own~="list"], [data-own~="listbody"], [data-own~="feed"], [data-own~="rows-dark"], [data-own~="card-dark"], [data-own~="post-dark"]):not([data-own~="dock"], #_) > .chat-tab-bar::before { background: var(--dock-page) !important; }
 }

@@ -39,7 +39,7 @@ const INK_SPOTS: Record<string, InkSpot> = {
     rows: { at: [".chat-inbox-rows .minimal-list-item", ".chat-inbox-rows"], paint: "card" },
     profile: { at: [".user-profile-card"], paint: "card" },
     card: { at: [".chat-list-page .menu-group"], paint: "card" },
-    panel: { at: [], paint: "panel" },
+    panel: { at: [".moments-art .modal-dialog"], paint: "panel" },
     feed: { at: [".moments-feed-page > .page-body", ".moments-feed-page"] },
     feedhead: { at: [".moments-feed-page > .page-header"] },
     feedtitle: { at: [".moments-feed-page > .page-header .page-title"], words: true },

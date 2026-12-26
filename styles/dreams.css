@@ -164,3 +164,43 @@
   .dreams-app :is(.dream-descent,.dream-dawn) { display: none; }
   .dreams-app *, .dreams-app *::before { animation: none !important; transition: none !important; }
 }
+
+/* ── 使用者自己的顏色 ──
+   data-own 和 --own-* 由 components/ui/own-css.tsx 寫在 .dreams-app 上；完全沒自訂的人沒有這個記號，下面都不生效。
+   天空一直留著，直接壓在天空上的字維持天空色；夢的清單墊一張使用者的卡片；彈窗的底本來就跟著主題，字照底選看得清楚的。 */
+.dreams-app[data-own]:not(#_) .page-body { color: var(--ink); }
+.dreams-app[data-own~="page"]:not(#_) :is(.dreams-chars, .dream-body, .dreams-empty) { --ink: var(--own-ink-page); --quiet: var(--own-soft-page); color: var(--ink); }
+.dreams-app[data-own~="head"]:not(#_) .page-header { --ink: var(--own-ink-head); }
+.dreams-app[data-own~="veil-light"]:not(#_) { --dream-card: rgb(248 249 252 / 66%); }
+.dreams-app[data-own~="veil-dark"]:not(#_) { --dream-card: rgb(12 20 34 / 56%); }
+.dreams-app[data-own~="var-card"]:not(#_) { --dream-card: var(--own-card); }
+.dreams-app[data-own~="card"]:not(#_) { --dream-card: var(--own-paint-card); }
+.dreams-app[data-own~="var-text-title"]:not(#_) :is(.dream-list, .dream-empty) { --ink: var(--own-text-title); --quiet: var(--own-text, var(--own-text-title)); }
+.dreams-app[data-own~="card"]:not(#_) :is(.dream-list, .dream-empty) { --ink: var(--own-ink-card); --quiet: var(--own-soft-card); }
+.dreams-app:is([data-own~="var-text-title"], [data-own~="card"]):not(#_) {
+  :is(.dream-list, .dream-empty) {
+    margin-inline: -14px;
+    padding-inline: 14px;
+    border-radius: 18px;
+    background: var(--dream-card);
+    box-shadow: inset 0 0 0 1px var(--own-card-border, color-mix(in srgb, var(--ink) 14%, transparent));
+    color: var(--ink);
+  }
+  .dream-list { padding-right: 4px; }
+  .dream-empty { margin-block: 14px 26px; padding-block: 16px; }
+  .dream-item { opacity: 1; }
+  .dream-item:first-child { border-top-color: transparent; }
+  .dream-item-meta, .dream-details { color: var(--quiet); }
+  .dream-more { color: var(--own-icon, var(--quiet)); }
+  .dream-item-delete { color: color-mix(in srgb, #e5484d 62%, var(--ink)); }
+}
+/* 主題設的卡片顏色：一層淡淡的主題色，雲直接透過來；多厚、字用什麼顏色由 components/ui/theme-frost.ts 算 */
+.dreams-app[data-frost~="card"]:not(#_) {
+  --dream-card: var(--frost-card);
+  :is(.dream-list, .dream-empty) { --ink: var(--frost-card-ink-clouds); --quiet: var(--frost-card-soft-clouds); .dream-more { color: var(--quiet); } }
+}
+.dreams-app[data-own~="panel"]:not(#_) .modal-dialog { --c-text-title: var(--own-ink-panel); --c-text: var(--own-soft-panel); color: var(--own-ink-panel); .ui-btn:not(.ui-btn-danger) { color: var(--own-icon-active, var(--own-ink-panel)); } }
+.dreams-app[data-own~="var-icon-active"]:not(#_) {
+  :is(.dreams-char[aria-selected="true"], .dream-seg-btn[data-active="true"]) { text-decoration-color: var(--own-icon-active); }
+  :is(.dream-enter, .dream-btn-primary) { border-color: var(--own-icon-active); }
+}
