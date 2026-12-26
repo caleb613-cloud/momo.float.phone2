@@ -136,6 +136,8 @@
 .dream-writer-start { margin-block: auto; display: flex; flex-direction: column; gap: 16px; text-align: center; }
 .dream-writer-start .dream-btn { align-self: center; }
 .dream-writer .dream-input { width: 100%; padding: 14px 0; resize: none; background: transparent; color: var(--ink); border: 0; border-bottom: 1px solid var(--quiet); border-radius: 0; font: 400 16px/1.9 var(--dream-title); }
+/* 聚焦：不要外框，只有下面那條線亮起來 */
+.dream-writer .dream-input:focus { outline: none; border-bottom-color: var(--ink); }
 .dream-input::placeholder { color: var(--quiet); opacity: 1; }
 .dream-prose { display: flex; flex-direction: column; gap: 20px; font: 400 calc(16px * var(--app-text-scale,1))/2 var(--dream-title); }
 /* 她寫的那幾句：跟內文同一個顏色往天空淡一階（內文換色就跟著換），左邊的線同色。淺色的雲比較灰，淡少一點才讀得清楚 */

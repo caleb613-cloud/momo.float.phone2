@@ -1,3 +1,4 @@
+import { toLegacyXiaohongshuWording } from "./preset-factory-compat";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { resolveUserIdentity } from "./settings-storage";
 import {
@@ -146,23 +147,31 @@ export function normalizeXiaohongshuProfile(raw: unknown): XiaohongshuUserProfil
   };
 }
 
+/** 存檔裡的提示詞：整行仍是舊出廠用字才換新，使用者改過的行原樣保留 */
+function readNpcPrompt(value: unknown, fallback: string): string {
+  const saved = cleanMultiline(value, 8000);
+  if (!saved) return fallback;
+  const fixes = new Map(fallback.split("\n").map(line => [toLegacyXiaohongshuWording(line), line]));
+  return saved.split("\n").map(line => fixes.get(line) ?? line).join("\n");
+}
+
 export function normalizeXiaohongshuSettings(raw: unknown): XiaohongshuSettings {
   const record = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
   const participantCharacterIds = Array.isArray(record.participantCharacterIds)
     ? record.participantCharacterIds.map(id => cleanText(id, 120)).filter(Boolean)
     : [];
   const probability = numberOr(record.sendToCharacterProbability, DEFAULT_XIAOHONGSHU_SETTINGS.sendToCharacterProbability);
-  const npcFeedPrompt = cleanMultiline(record.npcFeedPrompt, 8000);
+  const npcFeedPrompt = readNpcPrompt(record.npcFeedPrompt, DEFAULT_XIAOHONGSHU_SETTINGS.npcFeedPrompt);
   return {
     bilingualTranslationEnabled: record.bilingualTranslationEnabled !== false,
     collapseBilingualTranslation: record.collapseBilingualTranslation !== false,
     bilingualTranslationPrompt: cleanMultiline(record.bilingualTranslationPrompt, 8000) || DEFAULT_XIAOHONGSHU_SETTINGS.bilingualTranslationPrompt,
-    npcIdentityGuardPrompt: cleanMultiline(record.npcIdentityGuardPrompt, 8000) || DEFAULT_XIAOHONGSHU_SETTINGS.npcIdentityGuardPrompt,
-    npcFeedPrompt: npcFeedPrompt && npcFeedPrompt.includes("#附近筆記") ? npcFeedPrompt : DEFAULT_XIAOHONGSHU_SETTINGS.npcFeedPrompt,
-    npcUserPostReactionPrompt: cleanMultiline(record.npcUserPostReactionPrompt, 8000) || DEFAULT_XIAOHONGSHU_SETTINGS.npcUserPostReactionPrompt,
-    npcCommentReplyPrompt: cleanMultiline(record.npcCommentReplyPrompt, 8000) || DEFAULT_XIAOHONGSHU_SETTINGS.npcCommentReplyPrompt,
-    npcMoreCommentsPrompt: cleanMultiline(record.npcMoreCommentsPrompt, 8000) || DEFAULT_XIAOHONGSHU_SETTINGS.npcMoreCommentsPrompt,
-    npcDmReplyPrompt: cleanMultiline(record.npcDmReplyPrompt, 8000) || DEFAULT_XIAOHONGSHU_SETTINGS.npcDmReplyPrompt,
+    npcIdentityGuardPrompt: readNpcPrompt(record.npcIdentityGuardPrompt, DEFAULT_XIAOHONGSHU_SETTINGS.npcIdentityGuardPrompt),
+    npcFeedPrompt: npcFeedPrompt.includes("#附近筆記") ? npcFeedPrompt : DEFAULT_XIAOHONGSHU_SETTINGS.npcFeedPrompt,
+    npcUserPostReactionPrompt: readNpcPrompt(record.npcUserPostReactionPrompt, DEFAULT_XIAOHONGSHU_SETTINGS.npcUserPostReactionPrompt),
+    npcCommentReplyPrompt: readNpcPrompt(record.npcCommentReplyPrompt, DEFAULT_XIAOHONGSHU_SETTINGS.npcCommentReplyPrompt),
+    npcMoreCommentsPrompt: readNpcPrompt(record.npcMoreCommentsPrompt, DEFAULT_XIAOHONGSHU_SETTINGS.npcMoreCommentsPrompt),
+    npcDmReplyPrompt: readNpcPrompt(record.npcDmReplyPrompt, DEFAULT_XIAOHONGSHU_SETTINGS.npcDmReplyPrompt),
     participantCharacterIds: Array.from(new Set(participantCharacterIds)),
     sendToCharacterProbability: Math.max(0, Math.min(100, probability)),
   };

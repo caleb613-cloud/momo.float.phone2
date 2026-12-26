@@ -246,7 +246,70 @@ export function adaptTurnTypoFactoryText(content: string): string {
     return content.split("\n").map(line => TURN_TYPO_FIXES.get(line) ?? line).join("\n");
 }
 
+// ── 發照片：寫清楚誰入鏡、誰拍的，生圖才知道帶誰的參考圖 ──────────
+const PHOTO_WHO_RULE =
+    "- 描述開頭寫清楚誰入鏡、誰拍的：入鏡的每個人都寫全名，禁止用代稱或代名詞；寫明是自拍、別人幫忙拍，還是{{char}}拍別人或拍東西。拍的是別人或東西時，{{char}}是拍攝者，禁止寫成自己入鏡。沒有人入鏡就寫明畫面裡沒有人。";
+const GROUP_PHOTO_WHO_RULE =
+    "- 描述開頭寫清楚誰入鏡、誰拍的：入鏡的每個人都寫全名，禁止用代稱或代名詞；寫明是自拍、別人幫忙拍，還是發圖的角色拍別人或拍東西。拍的是別人或東西時，發圖的角色是拍攝者，禁止寫成自己入鏡。沒有人入鏡就寫明畫面裡沒有人。";
+const PHOTO_REFERENCE_NOTE = "（畫面裡有任何角色入鏡就使用參考圖，不限發圖的人；只有景物、食物或物件時不使用參考圖。）";
+export const PRIVATE_PHOTO_FORMAT = `【格式】[照片:使用參考圖:描述] 或 [照片:不使用參考圖:描述]${PHOTO_REFERENCE_NOTE}\n${PHOTO_WHO_RULE}`;
+export const GROUP_PHOTO_FORMAT = `【格式】[角色名]: [照片:使用參考圖:描述] 或 [角色名]: [照片:不使用參考圖:描述]${PHOTO_REFERENCE_NOTE}\n${GROUP_PHOTO_WHO_RULE}`;
+export const MOMENTS_PHOTO_RULE =
+    `- **照片裡有任何角色入鏡，必須輸出[照片:使用參考圖:照片描述]；只有景物、食物或物件時，才輸出[照片:不使用參考圖:照片描述]。**\n${PHOTO_WHO_RULE}`;
+const MOMENTS_ACTION_PHOTO_BASE = "- 照片裡有任何角色入鏡，必須使用參考圖；只有景物、食物或物件時，才不使用參考圖。";
+export const MOMENTS_ACTION_PHOTO_RULE = `${MOMENTS_ACTION_PHOTO_BASE}\n${PHOTO_WHO_RULE}`;
+export const GROUP_MOMENTS_PHOTO_RULE = `${MOMENTS_ACTION_PHOTO_BASE}\n${GROUP_PHOTO_WHO_RULE}`;
+const LEGACY_PHOTO_RULES: ReadonlyArray<readonly [string, string]> = [
+    ["【格式】[照片:使用參考圖:描述] 或 [照片:不使用參考圖:描述]（生成{{char}}照片時必須使用參考圖，場景可不使用參考圖。）", PRIVATE_PHOTO_FORMAT],
+    ["【格式】[角色名]: [照片:使用參考圖:描述] 或 [角色名]: [照片:不使用參考圖:描述]（生成角色本人照片時必須使用參考圖，場景可不使用參考圖。）", GROUP_PHOTO_FORMAT],
+    ["- **照片中只要出現{{char}}本人，必須輸出[照片:使用參考圖:照片描述]；只有畫面完全不出現{{char}}、僅為景物、食物或物件時，才輸出[照片:不使用參考圖:照片描述]。**", MOMENTS_PHOTO_RULE],
+    ["- 照片中只要出現{{char}}本人，必須使用參考圖；只有畫面完全不出現{{char}}、僅為景物、食物或物件時，才不使用參考圖。", MOMENTS_ACTION_PHOTO_RULE],
+    ["- 照片中只要出現發帖角色本人，必須使用參考圖；只有畫面完全不出現該角色、僅為景物、食物或物件時，才不使用參考圖。", GROUP_MOMENTS_PHOTO_RULE],
+];
+const LEGACY_PHOTO_LINES = new Map(LEGACY_PHOTO_RULES);
+
+/** 發照片的說明：整行仍是舊出廠原文才換；改過的行不動。 */
+export function adaptPhotoFactoryText(content: string): string {
+    if (!content || !content.includes("參考圖")) return content;
+    return content.split("\n").map(line => LEGACY_PHOTO_LINES.get(line) ?? line).join("\n");
+}
+
+// ── 小紅書用字：「點贊」→「點讚」、「回覆物件」→「回覆對象」──────────
+// 只換整行仍與舊出廠原文相同的；改過的行原樣送出，解析時兩種寫法都認。
+/** 舊出廠用字（用來比對，不能改） */
+export function toLegacyXiaohongshuWording(text: string): string {
+    return text.split("點讚").join("點贊").split("回覆對象").join("回覆物件");
+}
+export const XIAOHONGSHU_WORDING_LINES: readonly string[] = [
+    "以下是小紅書候選筆記、已有評論和點讚/收藏數量：",
+    "- {{char}}自己釋出的內容需要輸出點讚數、收藏數、評論數和前兩個點讚/收藏暱稱，並附帶 3 到 8 條評論；評論主要來自小紅書路人，但可以有 1~2 條由{{char}}自己作為筆記作者出現來回應路人",
+    "- 發帖下的評論可以包含樓中樓；如需樓中樓，使用 [評論N回覆對象]評論M，其中 M 必須是前面已經出現過的評論編號",
+    "- 當{{char}}本人作為發帖下的評論作者出現時，[評論N作者] 直接填 {{char}}，並用 [評論N回覆對象] 指向你回應的路人評論編號",
+    "- 點讚、收藏由{{char}}自己判斷，填 是 或 否",
+    "- 樓中樓關係用 [延伸M回覆對象] 表示，值為：主評論 或 延伸K（K 是同一條 #評論N 下前面已經出現過的延伸編號）",
+    "[點讚]是或否",
+    "[延伸1回覆對象]主評論",
+    "[延伸2回覆對象]主評論 或 延伸1",
+    "[點讚]數字",
+    "[點讚使用者1]路人暱稱",
+    "[點讚使用者2]路人暱稱",
+    "[評論2回覆對象]評論1",
+    "[評論3回覆對象]評論1",
+    "這裡包含筆記標題、正文、TAG、圖片內容、已有評論、點讚/收藏數量，以及作者公開顯示資訊：",
+    "- 點讚、收藏、關注作者都由{{char}}自己判斷，填 是 或 否",
+    "- 樓中樓關係用 [延伸N回覆對象] 表示，值為：主評論 或 延伸M（M 是前面已經出現過的延伸編號）",
+    "- 點讚和收藏由{{char}}自己判斷，填 是 或 否",
+    "這裡包含身份提示、當前筆記、當前觸發的 @ 評論、被回覆對象和已有評論：",
+    "- 只生成回覆評論內容，不要輸出點讚、收藏或關注欄位",
+];
+const XIAOHONGSHU_WORDING_FIXES = new Map(XIAOHONGSHU_WORDING_LINES.map(line => [toLegacyXiaohongshuWording(line), line]));
+
+export function adaptXiaohongshuFactoryText(content: string): string {
+    if (!content || !content.includes("<xiaohongshu_")) return content;
+    return content.split("\n").map(line => XIAOHONGSHU_WORDING_FIXES.get(line) ?? line).join("\n");
+}
+
 /** 組裝時對任何條目呼叫：只換仍與舊版出廠原文逐字相同的部分，沒命中原樣回傳。 */
 export function adaptPresetFactoryText(content: string): string {
-    return swap(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content)))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
+    return swap(adaptXiaohongshuFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content)))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
 }

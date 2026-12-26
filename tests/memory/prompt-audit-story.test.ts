@@ -201,4 +201,27 @@ test("夢境劇場：用她的名字與人設、寫出關係；角色卡與世�
     assert.ok(!text.includes("照這個關係互動"), "夢不是互動場景");
     assert.equal(count(text, XIA_PERSONA), 1);
     assert.ok(text.includes(CONST_WORLD));
+    assert.ok(text.includes("兩人隔著平行世界，只能用小手機聯絡"), "核心記憶留著");
+});
+
+test("夢境劇場：抽到「最近的回憶」才帶私聊、想起的記憶和便利貼；其他方向與有主題的都不帶", async () => {
+    const { generateDreamStoryTurn, newDreamStory } = await import("../../lib/dream-story");
+    const { createOrGetSession, pushChatMessage } = await import("../../lib/chat-storage");
+    pushChatMessage({ sessionId: createOrGetSession(XIA).id, role: "user", content: "昨天說的考試好緊張" } as never);
+    const send = async (seed: string, plan: object) => {
+        const { direction: _d, shadow: _s, ...blank } = newDreamStory(XIA, seed);
+        sink.length = 0;
+        await generateDreamStoryTurn({ ...blank, ...plan }, { kind: "start" }).catch(() => undefined);
+        assert.equal(sink.length, 1);
+        const text = all(sink[0].messages);
+        assert.ok(text.includes("兩人隔著平行世界，只能用小手機聯絡"), "核心記憶留著");
+        return text;
+    };
+    for (const text of [await send("", { direction: "world" }), await send("一隻會說話的貓", {})]) {
+        assert.doesNotMatch(text, /近期要記得|【相關記憶】|期末考|踩鍵盤|日常小事|考試好緊張/);
+    }
+    const memory = await send("", { direction: "memory" });
+    assert.match(memory, /近期要記得/);
+    assert.match(memory, /【相關記憶】/);
+    assert.match(memory, /【最近的私聊】[\s\S]*考試好緊張/);
 });

@@ -1,4 +1,4 @@
-import { jsonrepair } from "jsonrepair";
+import { looksLikeJson, parseLlmJson } from "./llm-json";
 import type { DiaryEntryBlock, DiaryEntryTodoItem } from "./diary-entry-types";
 
 export type ParsedDiaryEntry = {
@@ -32,19 +32,6 @@ function normalizeTags(value: unknown): string[] {
       ? value.split(/[,，、\s]+/)
       : [];
   return Array.from(new Set(raw.map(item => cleanText(item, 16)).filter(Boolean))).slice(0, 5);
-}
-
-function parseJsonLike(content: string): unknown | null {
-  const jsonCandidate = content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-  try {
-    return JSON.parse(jsonCandidate);
-  } catch {
-    try {
-      return JSON.parse(jsonrepair(jsonCandidate));
-    } catch {
-      return null;
-    }
-  }
 }
 
 function normalizeTodoItems(value: unknown): DiaryEntryTodoItem[] {
@@ -125,15 +112,17 @@ function normalizeBlocks(value: unknown, fallbackBody: string): DiaryEntryBlock[
 
   return paragraphs.length > 0
     ? paragraphs.map(text => ({ type: "paragraph", text }))
-    : [{ type: "paragraph", text: "今天也留下了一點痕跡。" }];
+    : [];
 }
 
 export function parseDiaryEntryContent(content: string): ParsedDiaryEntry {
   const trimmed = content.trim();
-  const parsed = parseJsonLike(trimmed);
+  const parsed = parseLlmJson(trimmed);
 
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    const body = cleanMultilineText(trimmed, 3000) || "今天也留下了一點痕跡。";
+    // 直接寫成一篇文字也收；想寫 JSON 卻讀不出來的不能把原始碼當日記存起來
+    const body = looksLikeJson(trimmed) ? "" : cleanMultilineText(trimmed, 3000);
+    if (!body) throw new Error("這篇沒寫完整，再試一次");
     return {
       title: body.slice(0, 20) || "未命名日記",
       dateLabel: "",
@@ -156,13 +145,16 @@ export function parseDiaryEntryContent(content: string): ParsedDiaryEntry {
     return "";
   }).filter(Boolean).join("\n\n");
 
+  // 只有標題、沒有內容：不存成一篇空日記
+  if (!combinedBody) throw new Error("這篇沒寫完整，再試一次");
+
   return {
     title: cleanText(record.title ?? record.heading, 80) || combinedBody.slice(0, 20) || "未命名日記",
     dateLabel: cleanText(record.dateLabel ?? record.date ?? record.date_label, 40),
     mood: cleanText(record.mood, 60),
     weather: cleanText(record.weather, 60),
     tags: normalizeTags(record.tags ?? record.labels),
-    body: combinedBody || "今天也留下了一點痕跡。",
+    body: combinedBody,
     blocks,
   };
 }

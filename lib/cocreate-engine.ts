@@ -1,4 +1,5 @@
 import { loadCharacters } from "./character-storage";
+import { usedPhrasesNote } from "./story-continuity";
 import { nextPaint } from "./next-paint";
 import { previewMessagesForApi, sendLLMRequest, sendLLMStreamRequest, sendLLMToolRequest, sendLLMToolStreamRequest, ChatEngineError } from "./chat-engine";
 import type { ChatMessage } from "./chat-storage";
@@ -46,8 +47,9 @@ import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
 import { isStreamingUnsupportedError } from "./provider-error-text";
 
 const MAX_COCREATE_TOOL_ROUNDS = 3;
-const WRITE_OUTPUT_LIMIT = 2400;
-const DISCUSS_OUTPUT_LIMIT = 1600;
+// 只防異常的超長輸出：以前 2400／1600 會把他回覆的結尾切掉，存檔和下一輪送出去的都是切過的
+const WRITE_OUTPUT_LIMIT = 30000;
+const DISCUSS_OUTPUT_LIMIT = 30000;
 const STREAM_ACTION_SAFE_TAIL = 24;
 const WRITER_NOTEBOOK_NOTE = "你有一個由你自行維護的作品筆記本。它會在每輪共創時重新注入給你，用於保持故事大綱、伏筆、人物連續性、核心設定和後續計劃穩定。它是你的創作臺賬。當出現會影響後續創作的重要資訊時，你可以主動維護它；";
 
@@ -271,6 +273,30 @@ function formatCurrentChapterForPrompt(session: CoCreateSession): string {
 
 function getActiveChapter(session: CoCreateSession): CoCreateChapter | null {
   return session.chapters.find((chapter) => chapter.id === session.activeChapterId) || null;
+}
+
+/**
+ * 正文創作：前文寫過的描述不再寫。取目前這章與有整章送出的幾章，一段約六百字當一段算。
+ * 討論模式不附；要不要往下寫、寫什麼由她說，這裡不叫他推進。
+ */
+export function buildCoCreateUsedNote(session: CoCreateSession, userName: string): string {
+  const full = Math.max(0, Math.min(10, Number(session.settings?.recentFullTextChapters ?? 2)));
+  const archived = session.chapters.filter((chapter) => Boolean(chapter.archivedAt));
+  const active = getActiveChapter(session);
+  const bodies = [...(full > 0 ? archived.slice(-full) : []), ...(active && !active.archivedAt ? [active] : [])].map((chapter) => chapter.content ?? "");
+  const texts: string[] = [];
+  for (const paragraph of bodies.join("\n\n").split(/\n+/)) {
+    const last = texts[texts.length - 1];
+    if (last !== undefined && last.length + paragraph.length <= 600) texts[texts.length - 1] = `${last}\n${paragraph}`;
+    else if (paragraph.trim()) texts.push(paragraph);
+  }
+  const used = usedPhrasesNote({
+    texts: texts.slice(-60),
+    names: { char: "", user: userName },
+    others: session.cast.map((member) => member.name),
+    latest: [...session.messages].reverse().find((message) => message.role === "user")?.content,
+  });
+  return used ? `${used}\n只管接下來新寫的正文，禁止因此去改已經寫好的段落；${userName}指定的用語、作家筆記裡刻意重複的伏筆照常寫。` : "";
 }
 
 function messageToHistory(message: CoCreateMessage, sessionId: string): ChatMessage {
@@ -509,6 +535,7 @@ export async function generateCoCreateReply(
   const llmMessages = assemblePromptPayload({
     // 想像類 App：本體角色不套本體規則，改說明這是一起想像的故事
     imaginative: true,
+    storyMeet: "cocreate",
     character: runtime.character,
     history: truncatedHistory,
     preset: runtime.preset,
@@ -533,6 +560,8 @@ export async function generateCoCreateReply(
     cocreateWriterNotebook: formatWriterNotebookBody(workingSession),
     nativeToolHistory: usesNativeActions,
   });
+  const usedNote = mode === "write" ? buildCoCreateUsedNote(workingSession, runtime.userName) : "";
+  if (usedNote) llmMessages.push({ role: "system", content: usedNote });
 
   const toolNotices: string[] = [];
   const toolDebugs: string[] = [];
@@ -811,6 +840,7 @@ export async function previewCoCreatePromptPayload(
   const llmMessages = assemblePromptPayload({
     // 想像類 App：本體角色不套本體規則，改說明這是一起想像的故事
     imaginative: true,
+    storyMeet: "cocreate",
     character: runtime.character,
     history: truncatedHistory,
     preset: runtime.preset,
@@ -835,6 +865,8 @@ export async function previewCoCreatePromptPayload(
     cocreateWriterNotebook: formatWriterNotebookBody(workingSession),
     nativeToolHistory: usesNativeActions,
   });
+  const usedNote = mode === "write" ? buildCoCreateUsedNote(workingSession, runtime.userName) : "";
+  if (usedNote) llmMessages.push({ role: "system", content: usedNote });
   return {
     messages: previewMessagesForApi(runtime.apiConfig, runtime.preset, llmMessages),
     characterName: `共創:${runtime.character.name}`,

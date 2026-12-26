@@ -754,7 +754,7 @@ function runSearch(ctx: HandlerCtx, resolved: ResolvedPath, keyword: string, arg
 function handle追加(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOutput {
   const path = stringArg(args, ["path", "目標", "位置"], 200);
   if (!path) return { session: ctx.session, result: fail("追加", "缺少 path。") };
-  const content = stringArg(args, ["content", "text", "正文", "內容"], 12000);
+  const content = stringArg(args, ["content", "text", "正文", "內容"], 60000);
   if (!content) return { session: ctx.session, result: fail("追加", "缺少 content。") };
   const resolved = resolvePath(ctx.session, path);
   if (resolved.kind === "invalid") return { session: ctx.session, result: fail("追加", resolved.reason) };
@@ -786,7 +786,7 @@ function handle編輯(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOu
   const resolved = resolvePath(ctx.session, path);
   if (resolved.kind === "invalid") return { session: ctx.session, result: fail("編輯", resolved.reason) };
 
-  const newValue = stringArg(args, ["new", "newText", "content", "value", "新文", "新內容"], 30000);
+  const newValue = stringArg(args, ["new", "newText", "content", "value", "新文", "新內容"], 60000);
   const oldValue = optionalStringArg(args, ["old", "oldText", "findText", "原文"], 6000);
   const explicitTitle = cleanInline(args["title"] ?? args["標題"], 80) || undefined;
 
@@ -1330,7 +1330,8 @@ export function executeCoCreateToolCalls(
   return {
     session: working,
     results,
-    resultContent: cleanText(resultContent, MAX_TOOL_RESULT_LENGTH * 2),
+    // 讀長章節時不切掉結尾和最後的「下一步」指示
+    resultContent: cleanText(resultContent, MAX_TOOL_RESULT_LENGTH * 10),
     notices: results.map((result) => result.notice),
   };
 }

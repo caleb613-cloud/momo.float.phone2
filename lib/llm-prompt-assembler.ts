@@ -24,6 +24,7 @@ import { normalizeScriptForMatch } from "./simplified-normalizer";
 import { buildAiSelfStableBlock, buildRealWorldPromptBlock, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { adaptChatOutputRules, adaptFactoryTone } from "./chat-alive";
 import { adaptPresetFactoryText } from "./preset-factory-compat";
+import { buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
 import { activationItemsFor, entryInScenes, scenesForTags } from "./worldbook-scenes";
 import { chainWorldBookEntries } from "./worldbook-chain";
@@ -128,6 +129,8 @@ export interface AssemblerInput {
     now?: number;
     /** 想像類 App（劇情、漫卷、共創、查手機）：本體角色不套本體規則，現實世界段改帶「一起想像」那一句 */
     imaginative?: boolean;
+    /** 故事類 App（漫卷、共創、冒險、黑市小劇場）：寫明故事裡兩人見得到面，優先於角色卡與世界書裡「能不能見面」。其他 App 不給。 */
+    storyMeet?: StoryMeetKind;
     /**
      * 帶完整的現實世界段（世界觀、關係、所在地、天氣、節假日；不帶手機定位）。只給跟現實此刻有關的 App
      * （日記、行事曆、朋友圈發文）；預設只帶本體角色的身分說明。想像類 App 一律不帶。
@@ -1175,6 +1178,16 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                 marker: "AiSelfIdentity",
             });
         }
+    }
+
+    if (input.storyMeet) {
+        blocks.push({
+            text: buildStoryMeetBlock(input.storyMeet, resolvedUserName),
+            role: "system",
+            depth: 0,
+            order: 6,
+            marker: "StoryMeet",
+        });
     }
 
     // --- Sort: depth descending, then order ascending ---

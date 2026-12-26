@@ -292,6 +292,11 @@ function stripFences(text: string): string {
     .trim();
 }
 
+/** 欄名兩種寫法都認：點讚／點贊、回覆對象／回覆物件，統一成程式內部用的舊寫法 */
+function normalizeFieldKey(key: string): string {
+  return key.replace(/讚/g, "贊").replace("回覆對象", "回覆物件");
+}
+
 function parseBlocks(text: string): ParsedBlock[] {
   const blocks: ParsedBlock[] = [];
   let current: ParsedBlock | null = null;
@@ -300,7 +305,7 @@ function parseBlocks(text: string): ParsedBlock[] {
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) continue;
-    const blockMatch = /^#\s*([^\d#\[]+?)(\d+)?\s*$/.exec(line);
+    const blockMatch = /^#+\s*\**([^\d#\[*：:]+?)\s*(\d+)?\**\s*[：:]?\s*$/.exec(line);
     if (blockMatch) {
       if (current) blocks.push(current);
       current = {
@@ -314,9 +319,9 @@ function parseBlocks(text: string): ParsedBlock[] {
     if (!current) {
       current = { title: "全域", number: 1, fields: {} };
     }
-    const fieldMatch = /^\[([^\]]+)]\s*(.*)$/.exec(line);
+    const fieldMatch = /^\[([^\]]+)]\s*[：:]?\s*(.*)$/.exec(line);
     if (fieldMatch) {
-      lastKey = fieldMatch[1].trim();
+      lastKey = normalizeFieldKey(fieldMatch[1].trim());
       current.fields[lastKey] = fieldMatch[2].trim();
     } else if (/(?:正文|內容)$/.test(lastKey) && !/^```|^<\/?[a-z]|^[-=—]{3,}$/i.test(line)) {
       // 正文直接換行寫了好幾行：接在同一欄後面，不能只留第一行
@@ -329,9 +334,8 @@ function parseBlocks(text: string): ParsedBlock[] {
 
 type ParsedLocalComment = XiaohongshuComment & { localNumber: number };
 
-/** 模型的「回覆物件」可能寫成舊的「回覆物件」或正確的「回覆對象」。 */
 function readReplyTargetField(fields: Record<string, string>, number: number): string | undefined {
-  return fields[`評論${number}回覆對象`] ?? fields[`評論${number}回覆物件`];
+  return fields[`評論${number}回覆物件`];
 }
 
 function parseBlockComments(fields: Record<string, string>, noteId: string, source: "npc" | "character" = "npc"): ParsedLocalComment[] {
@@ -755,8 +759,10 @@ export function parseXiaohongshuCharacterMentionReply(raw: string): ParsedXiaoho
 }
 
 function formatFollowedAccountsForPrompt(accounts: XiaohongshuAccount[] = []): string {
+  // 角色跟使用者不列：網友禁止冒用他們的名字，列進「提高出現機率」會互相打架
+  const reserved = new Set(collectXiaohongshuReservedNames().map(normalizeXiaohongshuAuthorName));
   const names = accounts
-    .filter(account => account.type !== "user")
+    .filter(account => account.type === "npc" && !reserved.has(normalizeXiaohongshuAuthorName(account.name)))
     .map(account => account.name)
     .filter(Boolean)
     .slice(0, 12);
@@ -984,7 +990,7 @@ export function formatXiaohongshuFeedContext(notes: XiaohongshuNote[]): string {
         `[正文]${note.body}`,
         note.imageDescription ? `[圖片內容]${note.imageDescription}` : note.imageAssetId ? "[圖片內容]有真實圖片" : "",
         `[TAG]${note.tags.join("、") || "無"}`,
-        `[點贊]${note.likeCount}`,
+        `[點讚]${note.likeCount}`,
         `[收藏]${note.saveCount}`,
         `[評論數]${note.commentCount}`,
         "已有評論：",
@@ -1023,7 +1029,7 @@ export function formatXiaohongshuCommentContext(
     `[正文]${note.body}`,
     note.imageDescription ? `[圖片內容]${note.imageDescription}` : note.imageAssetId ? "[圖片內容]有真實圖片" : "",
     `[TAG]${note.tags.join("、") || "無"}`,
-    `[點贊]${note.likeCount}`,
+    `[點讚]${note.likeCount}`,
     `[收藏]${note.saveCount}`,
     `[評論數]${note.commentCount}`,
     "",
@@ -1066,7 +1072,7 @@ export function formatXiaohongshuNoteCommentContext(note: XiaohongshuNote): stri
     note.videoDescription ? `[影片內容]${note.videoDescription}` : "",
     note.imageDescription ? `[圖片內容]${note.imageDescription}` : note.imageAssetId ? "[圖片內容]有真實圖片" : "",
     `[TAG]${note.tags.join("、") || "無"}`,
-    `[點贊]${note.likeCount}`,
+    `[點讚]${note.likeCount}`,
     `[收藏]${note.saveCount}`,
     `[評論數]${note.commentCount}`,
     "",
@@ -1192,7 +1198,10 @@ export async function generateXiaohongshuNpcFeed(
     { appId: "xiaohongshu", appTags: ["xiaohongshu", "npc_feed"], skipOutputRegex: true },
   );
   const parsed = parseWithDebug(raw, parseXiaohongshuNpcFeed, "無法解析小紅書內容");
-  const notes = [...parsed.homeNotes, ...parsed.videoNotes, ...parsed.nearbyNotes];
+  // 提示詞已禁止，模型不聽話時再擋一次：作者跟角色或使用者同名的網友筆記不收
+  const reserved = new Set(collectXiaohongshuReservedNames({ userXiaohongshuName }).map(normalizeXiaohongshuAuthorName));
+  const notes = [...parsed.homeNotes, ...parsed.videoNotes, ...parsed.nearbyNotes]
+    .filter(note => !reserved.has(normalizeXiaohongshuAuthorName(note.authorName)));
   if (notes.length === 0) throw new XiaohongshuGenerationError("沒有解析到小紅書筆記。", raw);
   return notes;
 }
@@ -1272,7 +1281,7 @@ export async function generateXiaohongshuCharacterReactionToUserPost(
   const messages = assemblePromptPayload(resolved.input);
   const imageDataUrl = resolved.apiConfig.enableImageRecognition ? await resolveNoteImageDataUrl(note) : null;
   if (imageDataUrl) {
-    messages.push(makeVisionMessage("這是當前小紅書筆記配圖。請結合預設中的 {{xiaohongshuUserPostContext}} 判斷如何評論。", imageDataUrl));
+    messages.push(makeVisionMessage("這是當前小紅書筆記配圖。請結合上面的筆記內容判斷如何評論。", imageDataUrl));
   }
   const raw = await sendWithOptionalVisionFallback(
     resolved.apiConfig,
@@ -1409,7 +1418,7 @@ export async function generateXiaohongshuCharacterReplyToUserComment(
   const messages = assemblePromptPayload(resolved.input);
   const imageDataUrl = resolved.apiConfig.enableImageRecognition ? await resolveNoteImageDataUrl(note) : null;
   if (imageDataUrl) {
-    messages.push(makeVisionMessage("這是當前小紅書筆記的配圖。請結合預設中的 {{xiaohongshuCommentContext}} 回覆使用者評論。", imageDataUrl));
+    messages.push(makeVisionMessage("這是當前小紅書筆記的配圖。請結合上面的筆記與評論內容，回覆當前觸發的評論。", imageDataUrl));
   }
   const raw = await sendWithOptionalVisionFallback(
     resolved.apiConfig,
@@ -1447,7 +1456,7 @@ export async function generateXiaohongshuCharacterMentionReply(
   const messages = assemblePromptPayload(resolved.input);
   const imageDataUrl = resolved.apiConfig.enableImageRecognition ? await resolveNoteImageDataUrl(note) : null;
   if (imageDataUrl) {
-    messages.push(makeVisionMessage("這是當前小紅書筆記的配圖。請結合預設中的 {{xiaohongshuMentionContext}} 回覆 @ 評論。", imageDataUrl));
+    messages.push(makeVisionMessage("這是當前小紅書筆記的配圖。請結合上面的筆記與評論內容，回覆這條 @ 評論。", imageDataUrl));
   }
   const raw = await sendWithOptionalVisionFallback(
     resolved.apiConfig,

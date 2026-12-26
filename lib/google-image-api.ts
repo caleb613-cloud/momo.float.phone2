@@ -37,20 +37,24 @@ export function buildGoogleImageRequest(params: {
   model: string;
   prompt: string;
   size?: string;
-  referenceImageDataUrl: string;
+  /** 照這個順序送，提示詞裡的「第幾張」對的就是它 */
+  referenceImageDataUrls: string[];
 }): GoogleImageRequest {
   const model = params.model.trim().replace(/^models\//i, "");
   if (/^imagen/i.test(model)) {
     throw new Error(`「${model}」不收參考圖，到「影像生成 API」換成 Gemini 的生圖模型，或關掉這個角色的參考圖`);
   }
-  const image = /^data:([^;]+);base64,([\s\S]+)$/.exec(params.referenceImageDataUrl);
-  if (!image) throw new Error("參考圖格式無效");
+  const images = params.referenceImageDataUrls.map(dataUrl => {
+    const image = /^data:([^;]+);base64,([\s\S]+)$/.exec(dataUrl);
+    if (!image) throw new Error("參考圖格式無效");
+    return { inlineData: { mimeType: image[1], data: image[2] } };
+  });
   const aspectRatio = googleAspectRatio(params.size);
   return {
     path: `/models/${encodeURIComponent(model)}:generateContent`,
     headers: { "x-goog-api-key": params.apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: params.prompt }, { inlineData: { mimeType: image[1], data: image[2] } }] }],
+      contents: [{ role: "user", parts: [{ text: params.prompt }, ...images] }],
       generationConfig: {
         responseModalities: ["TEXT", "IMAGE"],
         // 設定頁的三種尺寸都是 1K 級，跟 Google 預設相同；2.5 Flash Image 也不收 imageSize，所以只送比例
