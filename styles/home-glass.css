@@ -259,6 +259,7 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .p
   .phone-status-bar { color: var(--hg-ink); }
   svg.lucide { stroke-width: 1.25; }
   .page-shell > .page-header :is(.page-title, .page-back-btn, .page-header-right) { color: var(--hg-ink); }
+  .page-shell > .page-header :is(.page-title, .page-header-right) { text-shadow: var(--hg-head-halo, none) !important; } /* 自己換的桌布不夠亮也不夠暗才有，lib/home-glass.ts 算；標題共用樣式的 none 是 !important */
   .page-shell > .page-header .page-title {
     font: var(--float-weight, 400) var(--art-title)/1.35 var(--float-art-serif);
     letter-spacing: .04em;
@@ -275,6 +276,18 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:not(:has
   -webkit-mask-image: linear-gradient(transparent var(--hg-top), rgb(0 0 0 / 30%) calc(var(--hg-top) + 6px), rgb(0 0 0 / 82%) calc(var(--hg-top) + 13px), #000 calc(var(--hg-top) + 19px));
   mask-image: linear-gradient(transparent var(--hg-top), rgb(0 0 0 / 30%) calc(var(--hg-top) + 6px), rgb(0 0 0 / 82%) calc(var(--hg-top) + 13px), #000 calc(var(--hg-top) + 19px));
 }
+
+/* 內頁的大標題也直接壓在照片上：跟標題列同一個字色。--hg-head 只有照片需要時才有 */
+.phone-shell[data-home-glass="sky"] .settings-inner h2.ts-28 { color: var(--hg-head, var(--c-text-title)); text-shadow: var(--hg-head-halo, none); }
+/* 自己換的桌布：標題列的按鈕、空白提示墊一張跟卡片一樣的玻璃 */
+.phone-shell[data-home-glass="sky"]:has(> .phone-wallpaper[data-custom]) .page-header-right .settings-pill:not(.is-primary) { background: var(--hg-paper); }
+.phone-shell[data-home-glass="sky"]:has(> .phone-wallpaper[data-custom]) .settings-inner .ui-empty { border-radius: 24px; background: var(--hg-paper); }
+.phone-shell[data-home-glass="sky"]:has(> .phone-wallpaper[data-custom]) .settings-inner {
+  h2.ts-28 + div :is(.mem-select-btn, .ui-btn-outline) { background: var(--hg-paper); }
+  /* 世界書的分組名稱 */
+  section > .flex.items-center.mx-1 { margin-inline: 0; padding-inline: 12px; border-radius: 14px; background: var(--hg-paper); }
+}
+.phone-shell[data-home-glass="sky"] .page-header-right .settings-pill { text-shadow: none; }
 
 /* ── 清單：一段一張玻璃，段名寫在玻璃裡 ── */
 .phone-shell[data-home-glass] {
