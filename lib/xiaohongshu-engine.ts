@@ -33,6 +33,8 @@ import {
 } from "./xiaohongshu-storage";
 import {
   DEFAULT_XIAOHONGSHU_NPC_IDENTITY_GUARD_PROMPT,
+  XIAOHONGSHU_NPC_TONE_LINE,
+  XIAOHONGSHU_PASSERBY_TONE_LINE,
   DEFAULT_XIAOHONGSHU_NPC_FEED_PROMPT,
   DEFAULT_XIAOHONGSHU_NPC_DM_REPLY_PROMPT,
   DEFAULT_XIAOHONGSHU_NPC_COMMENT_REPLY_PROMPT,
@@ -1149,6 +1151,8 @@ export function formatXiaohongshuDmContext(input: {
   ].join("\n");
 }
 
+const withPasserbyTone = (text?: string): string => (text ? `${XIAOHONGSHU_PASSERBY_TONE_LINE}\n\n${text}` : "");
+
 async function resolveCharacterAssemblerInput(
   characterId: string,
   appTags: string[],
@@ -1208,10 +1212,10 @@ async function resolveCharacterAssemblerInput(
     includeRealWorld: true,
     aiSelfModelName: resolveAiSelfModelName(characterId) || apiConfig?.defaultModel,
     xiaohongshuBilingualInstruction: buildXiaohongshuBilingualInstruction(settings),
-    xiaohongshuFeedContext: context.feedContext ?? "",
-    xiaohongshuUserPostContext: context.userPostContext ?? "",
-    xiaohongshuCommentContext: context.commentContext ?? "",
-    xiaohongshuMentionContext: context.mentionContext ?? "",
+    xiaohongshuFeedContext: withPasserbyTone(context.feedContext),
+    xiaohongshuUserPostContext: withPasserbyTone(context.userPostContext),
+    xiaohongshuCommentContext: withPasserbyTone(context.commentContext),
+    xiaohongshuMentionContext: withPasserbyTone(context.mentionContext),
   };
   return { character, apiConfig, preset, regexes, input };
 }
@@ -1230,6 +1234,7 @@ export async function generateXiaohongshuNpcFeed(
       settings.npcFeedPrompt.trim() || DEFAULT_XIAOHONGSHU_NPC_FEED_PROMPT,
       { userXiaohongshuName },
     ),
+    XIAOHONGSHU_NPC_TONE_LINE,
     buildNpcNowLine(),
     formatNpcFeedUserContext(userIpLocation),
     formatFollowedAccountsForPrompt(followedAccounts),
@@ -1264,6 +1269,7 @@ export async function generateXiaohongshuNpcReactionForUserPost(
       settings.npcUserPostReactionPrompt.trim() || DEFAULT_XIAOHONGSHU_NPC_USER_POST_REACTION_PROMPT,
       { userXiaohongshuName: userNames[0], extraReservedNames: userNames },
     ),
+    XIAOHONGSHU_NPC_TONE_LINE,
     buildNpcNowLine(),
     "<user_xiaohongshu_post>",
     formatXiaohongshuUserPostContext(note),
@@ -1359,6 +1365,7 @@ export async function generateXiaohongshuNpcReplyToUserComment(
       settings.npcCommentReplyPrompt.trim() || DEFAULT_XIAOHONGSHU_NPC_COMMENT_REPLY_PROMPT,
       { userXiaohongshuName: userNames[0], extraReservedNames: userNames },
     ),
+    XIAOHONGSHU_NPC_TONE_LINE,
     buildNpcNowLine(),
     "<xiaohongshu_comment_context>",
     commentContext,
@@ -1391,6 +1398,7 @@ export async function generateXiaohongshuNpcMoreComments(
       (settings.npcMoreCommentsPrompt ?? "").trim() || DEFAULT_XIAOHONGSHU_NPC_MORE_COMMENTS_PROMPT,
       { userXiaohongshuName: userNames[0], extraReservedNames: userNames },
     ),
+    XIAOHONGSHU_NPC_TONE_LINE,
     buildNpcNowLine(),
     "<xiaohongshu_note_comment_context>",
     commentContext,
@@ -1425,6 +1433,7 @@ export async function generateXiaohongshuNpcDmReply(input: {
       { userXiaohongshuName: input.userName },
     ),
     "",
+    XIAOHONGSHU_NPC_TONE_LINE,
     buildNpcNowLine(),
     "<xiaohongshu_dm_context>",
     formatXiaohongshuDmContext({ ...input, note: findDmSourceNote(input.messages) }),

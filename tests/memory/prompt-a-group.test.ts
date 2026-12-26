@@ -36,15 +36,17 @@ test("小紅書用字：新出廠沒有英文句和轉壞的字；每一條舊�
         assert.ok(!lines.has(old), old);
         assert.ok(lines.has(XIAOHONGSHU_FACTORY_UPGRADES.get(old)!), old);
     }
-    assert.ok(DEFAULT_XIAOHONGSHU_SETTINGS.npcFeedPrompt.includes("種草、踩雷"), "平台口吻詞保留");
+    assert.ok(DEFAULT_XIAOHONGSHU_SETTINGS.npcFeedPrompt.includes("推坑、踩雷"), "網友改台灣口吻");
 });
 
 test("小紅書：存著前兩版出廠提示詞的人讀出來是新的，自己改過的行不動", () => {
-    const downgrade = (text: string) => {
-        const back = new Map(XIAOHONGSHU_OLD_LINES.map(old => [XIAOHONGSHU_FACTORY_UPGRADES.get(old)!, old]));
+    const downgradeFrom = (lines: readonly string[]) => (text: string) => {
+        const back = new Map(lines.map(old => [XIAOHONGSHU_FACTORY_UPGRADES.get(old)!, old]));
         return text.split("\n").map(line => back.get(line) ?? line).join("\n");
     };
-    for (const old of [downgrade, (text: string) => toLegacyXiaohongshuWording(downgrade(text))]) {
+    const latest = downgradeFrom(XIAOHONGSHU_OLD_LINES);
+    const first = downgradeFrom([...XIAOHONGSHU_OLD_LINES].reverse());
+    for (const old of [latest, first, (text: string) => toLegacyXiaohongshuWording(first(text))]) {
         const read = normalizeXiaohongshuSettings(Object.fromEntries(NPC_KEYS.map(k => [k, old(DEFAULT_XIAOHONGSHU_SETTINGS[k])])));
         for (const k of NPC_KEYS) assert.equal(read[k], DEFAULT_XIAOHONGSHU_SETTINGS[k], k);
         for (const p of createBuiltinPreset().prompts.filter(p => (p.content ?? "").includes("<xiaohongshu_"))) assert.equal(adaptPresetFactoryText(old(p.content)), p.content, p.identifier);

@@ -39,15 +39,15 @@ for (const view of ["parallel", "aware_fiction", "default", "ai_self"] as const)
     });
 }
 
-test("共用組裝程式：只有漫卷、共創、冒險、黑市小劇場會開這條規則", () => {
+test("共用組裝程式：只有漫卷、共創、冒險、黑市小劇場、內建桌遊會開這條規則", () => {
     const root = path.join(__dirname, "../../lib");
     const users = (fs.readdirSync(root, { recursive: true }) as string[])
         .filter(f => /\.tsx?$/.test(f) && /storyMeet: "/.test(fs.readFileSync(path.join(root, f), "utf8"))).sort();
-    assert.deepEqual(users, ["black-market-scene-engine.ts", "cocreate-engine.ts", "map-rpg-engine.ts", "vn-engine.ts"]);
+    assert.deepEqual(users, ["black-market-scene-engine.ts", "cocreate-engine.ts", "game-engine.ts", "map-rpg-engine.ts", "vn-engine.ts"]);
 });
 
 test("規則一律寫「禁止」，不寫「不要」", () => {
-    for (const text of [buildStoryMeetBlock("vn", "小禾"), buildStoryMeetBlock("cocreate", "小禾"), buildStoryMeetBlock("adventure", "小禾"), buildStoryMeetBlock("theater", "小禾"), ADVENTURE_DM_MEET_LINE]) {
+    for (const text of [buildStoryMeetBlock("vn", "小禾"), buildStoryMeetBlock("cocreate", "小禾"), buildStoryMeetBlock("adventure", "小禾"), buildStoryMeetBlock("theater", "小禾"), buildStoryMeetBlock("table", "小禾"), ADVENTURE_DM_MEET_LINE]) {
         assert.ok(text.includes("禁止") && !text.includes("不要"), text);
     }
 });
