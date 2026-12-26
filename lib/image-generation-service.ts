@@ -7,6 +7,7 @@ import {
   getMissingImageGenerationFields,
   resolveGlobalImageBindingId,
 } from "./image-generation-binding";
+import { GOOGLE_NATIVE_BASE_URL, buildGoogleImageRequest, isGoogleImageBaseUrl, parseGoogleImageResponse } from "./google-image-api";
 import { explainProviderError } from "./provider-error-text";
 import JSZip from "jszip";
 import { getChatImageFromIndexedDB } from "./chat-asset-storage";
@@ -269,7 +270,7 @@ async function fetchImageUrlAsBase64(url: string, signal?: AbortSignal): Promise
   return { b64: cleaned.b64, mimeType: cleaned.mimeType || blob.type || "image/png" };
 }
 
-async function parseImageGenerationResponse(res: Response, signal?: AbortSignal): Promise<ImageGenerationApiResponse> {
+async function parseImageGenerationResponse(res: Response, signal?: AbortSignal, googleNative = false): Promise<ImageGenerationApiResponse> {
   throwIfAborted(signal);
   const contentType = (res.headers.get("content-type") || "").toLowerCase();
   if (!res.ok) {
@@ -287,6 +288,7 @@ async function parseImageGenerationResponse(res: Response, signal?: AbortSignal)
 
   const json = await res.json();
   throwIfAborted(signal);
+  if (googleNative) return parseGoogleImageResponse(json);
   const extracted = extractFromObject(json);
   if (!extracted) {
     throw new Error(`服務商有回應，但裡面沒有圖片，到「影像生成 API」檢查模型名稱（收到的欄位：${Object.keys(json || {}).join("、").slice(0, 120) || "無"}）`);
@@ -364,12 +366,19 @@ async function generateImageDirect(params: {
   const { settings, prompt, referenceImageDataUrl, signal, proxyBaseUrl } = params;
   throwIfAborted(signal);
   const hasReference = Boolean(referenceImageDataUrl);
-  const url = buildImageUrl(proxyBaseUrl || settings.baseUrl, hasReference ? "edits" : "generations");
-  const headers: Record<string, string> = { Authorization: `Bearer ${settings.apiKey}` };
+  let url = buildImageUrl(proxyBaseUrl || settings.baseUrl, hasReference ? "edits" : "generations");
+  let headers: Record<string, string> = { Authorization: `Bearer ${settings.apiKey}` };
   if (proxyBaseUrl) headers["x-upstream-base-url"] = normalizeBaseUrl(settings.baseUrl);
   let body: BodyInit;
+  const google = referenceImageDataUrl && isGoogleImageBaseUrl(settings.baseUrl)
+    ? buildGoogleImageRequest({ apiKey: settings.apiKey.trim(), model: settings.model, prompt, size: settings.size, referenceImageDataUrl })
+    : null;
 
-  if (hasReference) {
+  if (google) {
+    url = `${proxyBaseUrl || GOOGLE_NATIVE_BASE_URL}${google.path}`;
+    headers = { ...google.headers, ...(proxyBaseUrl ? { "x-upstream-base-url": GOOGLE_NATIVE_BASE_URL } : {}) };
+    body = google.body;
+  } else if (hasReference) {
     const converted = dataUrlToBlob(referenceImageDataUrl || "");
     if (!converted) throw new Error("參考圖格式無效");
     const form = new FormData();
@@ -396,7 +405,7 @@ async function generateImageDirect(params: {
   if (signal) signal.addEventListener("abort", onOuterAbort, { once: true });
   const totalTimer = setTimeout(() => controller.abort(), 360_000);
   try {
-    return await parseImageGenerationResponse(await fetch(url, { method: "POST", headers, body, signal: controller.signal }), controller.signal);
+    return await parseImageGenerationResponse(await fetch(url, { method: "POST", headers, body, signal: controller.signal }), controller.signal, Boolean(google));
   } catch (error) {
     if (controller.signal.aborted && !signal?.aborted) {
       throw new Error(proxyBaseUrl ? "生圖代理超時（360 秒未返回）" : "生圖請求超時（360 秒未返回）");
@@ -486,6 +495,8 @@ async function generateImageViaServer(params: {
       }),
     });
     throwIfAborted(signal);
+    // 託管平台嫌請求太大會直接擋下，還沒送到服務商
+    if (res.status === 413) throw new Error("生圖請求錯誤 413");
 
     type ServerImagePayload = { httpStatus?: number; b64?: string; mimeType?: string; revisedPrompt?: string; error?: string };
     const contentType = (res.headers.get("content-type") || "").toLowerCase();
@@ -807,10 +818,25 @@ export function describeEmptyImageResult(characterId?: string, appId?: string): 
   return explainImageGenerationGap(characterId, appId) ?? "沒有拿到圖片，再試一次";
 }
 
+/** 帶了參考圖才會有的失敗：服務沒有這條路、圖太大。其他的照原樣往外丟 */
+function explainReferenceFailure(error: unknown): unknown {
+  const raw = error instanceof Error ? error.message : String(error);
+  if (/錯誤 413\b|payload size exceeds/i.test(raw)) {
+    return new Error("參考圖太大，送不出去，到「影像生成 API」把臉部選區縮小，或換一張小一點的（413）");
+  }
+  const status = /生圖 API 錯誤 (40[45])\b/.exec(raw)?.[1];
+  if (status && explainProviderError(error)?.startsWith("Base URL 不對")) {
+    return new Error(`這個服務不支援參考圖，到「影像生成 API」換一組支援的，或關掉這個角色的參考圖（${status}）`);
+  }
+  return error;
+}
+
 function toImageGenerationError(error: unknown, settings: ImageGenerationSettings): ImageGenerationError {
   const raw = redactImageSecrets(error instanceof Error ? error.message : String(error), settings);
   const named = Object.assign(new Error(raw), { name: error instanceof Error ? error.name : "Error" });
-  const reason = explainProviderError(named)?.split("「API 設定」").join("「影像生成 API」") ?? raw.slice(0, 200);
+  let reason = explainProviderError(named)?.split("「API 設定」").join("「影像生成 API」") ?? raw.slice(0, 200);
+  const preset = settings.openaiPresets?.find(item => item.id === settings.activeOpenAiPresetId) ?? settings.openaiPresets?.[0] ?? settings;
+  if (settings.provider !== "novelai" && isGoogleImageBaseUrl(preset.baseUrl)) reason = reason.replace("通常結尾是 /v1", "Google 的結尾是 /v1beta/openai");
   return new ImageGenerationError(`「${getImageGenerationLabel(settings)}」生圖失敗：${reason}`);
 }
 
@@ -914,9 +940,9 @@ async function runImageGeneration(
     openaiSettings.extraPrompt,
   );
 
-  const data = openaiSettings.requestMode === "direct"
-    ? await generateImageDirect({ settings: openaiSettings, prompt, referenceImageDataUrl, signal: params.signal })
-    : await generateImageViaServerOrProxy({ settings: openaiSettings, prompt, referenceImageDataUrl, signal: params.signal });
+  const send = openaiSettings.requestMode === "direct" ? generateImageDirect : generateImageViaServerOrProxy;
+  const data = await send({ settings: openaiSettings, prompt, referenceImageDataUrl, signal: params.signal })
+    .catch((error: unknown) => { throw referenceImageDataUrl ? explainReferenceFailure(error) : error; });
 
   throwIfAborted(params.signal);
   const mimeType = data.mimeType || "image/png";

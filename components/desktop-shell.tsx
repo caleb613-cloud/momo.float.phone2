@@ -173,7 +173,7 @@ import { WeixinSyncToast } from "@/components/weixin-sync-toast";
 import { sendBrowserNotification } from "@/lib/browser-notification";
 import type { ChatSharePayload } from "@/lib/chat-share";
 import { completePendingMcpOAuthCallback } from "@/lib/tool-executor";
-import { LayoutGrid, LoaderCircle, RefreshCw, Trash2 } from "lucide-react";
+import { LayoutGrid, LoaderCircle, RefreshCw, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { ErrorText } from "@/components/ui/error-text";
 import { settingsPageForMessage } from "@/lib/provider-error-text";
@@ -1116,6 +1116,8 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   const backgroundRunSeqRef = useRef(0);
   const pendingCustomAppBackgroundToolsRef = useRef<Map<string, PendingCustomAppBackgroundTool>>(new Map());
   const [resourcesInitialPage, setResourcesInitialPage] = useState<ResourceSubPage>("main");
+  /** 從漫卷進漫卷資源的，按返回要回漫卷 */
+  const [resourcesFromVn, setResourcesFromVn] = useState(false);
   const [dwellingMounted, setDwellingMounted] = useState(false);
   const [xiaohongshuMounted, setXiaohongshuMounted] = useState(false);
   const [xiaohongshuBusy, setXiaohongshuBusy] = useState(false);
@@ -1238,6 +1240,8 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   // 悄悄話元件：沒有曖昧／交往／伴侶關係時平常不顯示（整理桌面時照樣看得到，方便改設定或刪掉）
   const romanticRelationship = useAnyRomanticRelationship();
   const [showWidgetPicker, setShowWidgetPicker] = useState(false);
+  // 剛加的悄悄話平常不會顯示時，先說原因
+  const [hiddenCoupleWidgetId, setHiddenCoupleWidgetId] = useState<string | null>(null);
   const [diyTemplates, setDiyTemplates] = useState<DIYWidgetTemplate[]>([]);
 
   useEffect(() => {
@@ -2430,7 +2434,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       openWorldBuilder(meta.path);
       return;
     }
-    if (builtinIconId === "resources") setResourcesInitialPage("main");
+    if (builtinIconId === "resources") {
+      setResourcesInitialPage("main");
+      setResourcesFromVn(false);
+    }
     if (builtinIconId === "chat") setChatInitSessionId(null);
     setActiveApp(builtinIconId);
   }
@@ -2499,8 +2506,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
           }
           : null);
         setAppMarketLaunchContext(nextAppId === "appmarket" ? launchContextRecord : null);
+        if (nextAppId !== "music") musicOverlayControllerRef.current?.closeFullPlayer();
         if (detail.appId === "resources") {
           setResourcesInitialPage(detail.resourcePage === "vn_assets" || detail.resourcePage === "memory" ? detail.resourcePage : "main");
+          setResourcesFromVn(detail.returnTo === "vnmode");
         }
         setActiveApp(nextAppId as DesktopIconId);
         if (detail.sessionId) setChatInitSessionId(detail.sessionId);
@@ -2551,6 +2560,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     }
     setChatMessageNotice(null);
     setShowMiniChat(false);
+    // 全螢幕播放頁蓋在 App 上面，不收起來會跟聊天室疊在一起
+    musicOverlayControllerRef.current?.closeFullPlayer();
     setActiveApp("chat" as IconId);
     setChatInitSessionId(sessionId);
     window.setTimeout(() => {
@@ -2702,12 +2713,30 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     editDragRef.current = null;
     editTapRef.current = null;
     if (ghostRef.current) ghostRef.current.style.display = "none";
-    // Save layout, dock, folders and widgets once on exit
+    saveDesktopArrangement();
+  }
+
+  function saveDesktopArrangement() {
     kvSet(ICON_LAYOUT_STORAGE_KEY, JSON.stringify(layoutRef.current));
     kvSet(DOCK_LAYOUT_STORAGE_KEY, JSON.stringify(dockRef.current));
     writeDesktopFolders(foldersRef.current);
     saveWidgets(widgetsRef.current);
   }
+
+  // 整理桌面時放下就存，沒按「完成」就關掉 App 也不會白排。
+  // 還拿在手上時不存：拖到一半是暫時的樣子，取消會整個還原。
+  useEffect(() => {
+    if (!editMode || dragItem) return;
+    const save = () => {
+      if (!editDragRef.current?.active) saveDesktopArrangement();
+    };
+    const timer = window.setTimeout(save, 250);
+    window.addEventListener("pagehide", save);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pagehide", save);
+    };
+  }, [editMode, dragItem, layout, dock, folders, widgets]);
 
   /** 資料夾只剩 ≤1 個成員就地解散：剩下的圖示頂回 tile 的格子 */
   function dissolveFolderIfTiny(folderId: string) {
@@ -3176,9 +3205,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
         for (const displaced of overlappingWidgets) {
           const [dRows, dCols] = WIDGET_SIZE_CELLS[displaced.size];
 
-          const attemptInsert = (pageNum: number) => {
+          const attemptInsert = (pageNum: number, startRow = 1) => {
             const occ = buildWidgetOccupancy(tentativeWidgets.filter(w => w.page === pageNum && w.id !== displaced.id));
-            const startRow = pageNum === targetPageNum ? displaced.row : 1;
             for (let r = startRow; r <= GRID_ROWS - dRows + 1; r++) {
               for (let c = 1; c <= GRID_COLS - dCols + 1; c++) {
                 let free = true;
@@ -3204,7 +3232,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
           );
           const fallbackPages = Array.from({ length: maxPage + 1 }, (_, index) => index + 1)
             .filter((page) => page !== targetPageNum);
-          let inserted = attemptInsert(targetPageNum);
+          // 先往下讓，下面沒位子就看同一頁上面，整頁都放不下才搬去別頁
+          let inserted = attemptInsert(targetPageNum, displaced.row) || attemptInsert(targetPageNum);
           for (const page of fallbackPages) {
             if (inserted) break;
             inserted = attemptInsert(page);
@@ -3566,6 +3595,13 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       shellRef.current?.removeAttribute("data-glass-busy");
       glassBusyTimerRef.current = 0;
     }, 360);
+  }
+
+  function noteHiddenCoupleWidget(next: WidgetInstance[]): void {
+    if (romanticRelationship) return;
+    const known = new Set(widgetsRef.current.map(w => w.id));
+    const added = next.find(w => w.type === "coupleChat" && !known.has(w.id));
+    if (added) setHiddenCoupleWidgetId(added.id);
   }
 
   function handleWidgetsChange(next: WidgetInstance[]): void {
@@ -4139,6 +4175,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
           onClose={() => setActiveApp(null)}
           onNotice={setNotice}
           initialPage={resourcesInitialPage}
+          onBackFromVnAssets={resourcesFromVn ? () => setActiveApp("vnmode") : undefined}
         />
       );
     }
@@ -4704,6 +4741,13 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                                   key={widget.id}
                                   className={wDragging ? "widget-drag-wrap dragging" : "widget-drag-wrap"}
                                   onPointerDownCapture={(e) => handleItemPointerDown(e, "widget", widget.id, pageKey)}
+                                  // 長按進編輯後放開手指會補一個點擊；編輯中點元件只能搬動或刪除，不觸發裡面的按鈕
+                                  onClickCapture={editMode ? (e) => {
+                                    const target = e.target as HTMLElement;
+                                    if (target.closest(".widget-delete-btn") || shouldBypassDesktopItemPointerCapture(target)) return;
+                                    e.stopPropagation();
+                                    e.preventDefault();
+                                  } : undefined}
                                 >
                                   <WidgetRenderer widget={widget} onConfigChange={handleWidgetConfigChange} />
                                   {editMode && !wDragging && (
@@ -5030,17 +5074,32 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
               {/* 預覽彈窗宿主：獨立於桌寵的展開/收起狀態，否則桌寵收成小球時彈不出來 */}
               <CrashBoundary name="桌寵預覽" fallback={null}><MascotPreviewHost /></CrashBoundary>
 
+              {hiddenCoupleWidgetId && (
+                <ConfirmDialog
+                  title="悄悄話平常不會出現"
+                  message="現在沒有曖昧、交往或伴侶關係的角色，整理完桌面它就會先藏起來。到「現實世界」設好關係會自己出現，也可以讓它一直顯示。"
+                  confirmLabel="一直顯示"
+                  cancelLabel="知道了"
+                  onConfirm={() => {
+                    const target = widgetsRef.current.find(w => w.id === hiddenCoupleWidgetId);
+                    if (target) handleWidgetConfigChange(target.id, { alwaysShow: true });
+                    setHiddenCoupleWidgetId(null);
+                  }}
+                  onCancel={() => setHiddenCoupleWidgetId(null)}
+                />
+              )}
+
               {/* Widget Picker Bottom Sheet */}
               {showWidgetPicker && (
                 <div className="widget-picker-sheet" onClick={e => e.stopPropagation()}>
                   <div className="wm-header" style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span className="ts-16 font-medium text-[var(--c-text-title)] flex items-center gap-2">
-                      <LayoutGrid size={18} /> 新增元件
+                    <span className="widget-picker-title text-[var(--c-text-title)] flex items-center gap-2">
+                      <LayoutGrid size={18} strokeWidth={1.4} /> 新增元件
                     </span>
-                    <button className="ui-bare-btn text-[var(--c-icon)]" onClick={() => setShowWidgetPicker(false)}>✕</button>
+                    <button className="ui-bare-btn text-[var(--c-icon)] p-2 -m-2" aria-label="關閉" onClick={() => setShowWidgetPicker(false)}><X size={19} strokeWidth={1.5} /></button>
                   </div>
 
-                  <div className="px-4 py-3 flex gap-2 w-full">
+                  <div className="widget-picker-tabs">
                     {[
                       { id: "standard", label: "全域套件" },
                       { id: "freestyle", label: "自由藝術" },
@@ -5048,10 +5107,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                       <button
                         key={tab.id}
                         onClick={() => setWidgetPickerTab(tab.id as "standard" | "freestyle")}
-                        className="flex-1 flex justify-center py-1.5 rounded-full text-[calc(13px*var(--app-text-scale,1))] font-medium transition-colors"
-                        style={widgetPickerTab === tab.id
-                          ? { background: "var(--c-icon-active)", color: "var(--c-on-active)" }
-                          : { background: "var(--c-input)", color: "var(--c-text)" }}
+                        type="button"
+                        aria-pressed={widgetPickerTab === tab.id}
                       >
                         {tab.label}
                       </button>
@@ -5078,6 +5135,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                                 if (canPlaceWidget(grid, entry.size, r, c)) {
                                   const next = placeWidget(currentWidgets, { type: entry.type, size: entry.size, page, row: r, col: c });
                                   handleWidgetsChange(next);
+                                  noteHiddenCoupleWidget(next);
                                   placed = true;
                                 }
                               }
@@ -5117,6 +5175,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                                 if (canPlaceWidget(grid, entry.size, r, c)) {
                                   const next = placeWidget(currentWidgets, { type: entry.type, size: entry.size, page, row: r, col: c });
                                   handleWidgetsChange(next);
+                                  noteHiddenCoupleWidget(next);
                                   placed = true;
                                 }
                               }

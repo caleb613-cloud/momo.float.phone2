@@ -83,7 +83,7 @@ export function explainProviderError(error: unknown): string | null {
         if (/insufficient[_ ]?(?:quota|balance|user[_ ]quota|credit)|exceeded your current quota|credit balance|billing|餘額|餘额|余额|欠費|欠费|額度不足|额度不足/i.test(text) || status === 402) {
             return `帳號額度用完了，到服務商那邊儲值，或到「API 設定」換一組${tail}`;
         }
-        if (/model[_ ]not[_ ]found|model\b.{0,80}(?:does not exist|not exist|not found|not supported|invalid)|(?:invalid|unknown|no such) model|(?:找不到|不存在|無效).{0,12}模型|模型.{0,40}(?:不存在|無效|未找到|找不到)|no available channel|無可用渠道/i.test(text) && status !== 401) {
+        if (/model[_ ]not[_ ]found|model\b.{0,80}(?:does not exist|not exist|not found|not supported|invalid)|models\/\S+ is not found|(?:invalid|unknown|no such) model|(?:找不到|不存在|無效).{0,12}模型|模型.{0,40}(?:不存在|無效|未找到|找不到)|no available channel|無可用渠道/i.test(text) && status !== 401) {
             return `找不到這個模型，到「API 設定」檢查模型名稱${tail}`;
         }
         if (/context[_ ]length|maximum context|too many tokens|prompt is too long|上下文.{0,8}(?:過長|超)/i.test(text) || status === 413) {

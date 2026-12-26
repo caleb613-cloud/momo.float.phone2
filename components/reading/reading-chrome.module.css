@@ -107,9 +107,8 @@
   --c-icon-active: var(--rd-green);
 }
 :where([data-float-theme="dark"][data-float-dark="app"]) .chrome :global(.reading-app-surface[data-immersive]) :is(:global(.reading-chat-float), :global(.reading-chat-launch)) { box-shadow: 0 6px 20px rgb(var(--rd-drop) / 46%); }
-:where([data-float-theme="dark"][data-float-dark="app"]) .chrome :global(.reading-app-surface[data-immersive]) :is(:global(.reading-chat-launch), :global(.reading-chat-float-trigger), :global(.reading-bottom-avatar), :global(.reading-chat-send-btn)) { background: #4a4139; box-shadow: none; color: var(--rd-ink) !important; }
+:where([data-float-theme="dark"][data-float-dark="app"]) .chrome :global(.reading-app-surface[data-immersive]) :is(:global(.reading-chat-launch), :global(.reading-chat-float-trigger), :global(.reading-bottom-avatar)) { background: #4a4139; box-shadow: none; color: var(--rd-ink) !important; }
 :where([data-float-theme="dark"][data-float-dark="app"]) .chrome :global(.reading-app-surface[data-immersive]) :global(.reading-chat-float-input .ui-input) { background: var(--rd-paper) !important; border-color: var(--rd-line) !important; color: var(--rd-ink); }
-:where([data-float-theme="dark"][data-float-dark="app"]) .chrome :global(.reading-app-surface[data-immersive]) :global(.reading-chat-float-expanded)::before { background: #4a4139; }
 
 /* ── 彈窗：設定、外觀、批註、編輯 ── */
 .chrome :global(.modal-overlay .modal-dialog) { width: calc(100% - 40px); max-width: 360px; gap: 14px; background: var(--rd-paper); color: var(--rd-ink); box-shadow: 0 10px 30px rgb(var(--rd-drop) / 16%); }

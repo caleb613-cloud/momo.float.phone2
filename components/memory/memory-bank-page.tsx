@@ -255,7 +255,7 @@ function relativeTime(isoStr: string): string {
     const days = Math.floor(hours / 24);
     if (days < 7) return `${days}天前`;
     const weeks = Math.floor(days / 7);
-    if (weeks < 4) return `${weeks}週前`;
+    if (days < 30) return `${weeks}週前`;
     return `${Math.floor(days / 30)}個月前`;
 }
 
@@ -1062,6 +1062,12 @@ export function MemoryBankPage({
         }
     };
 
+    // 只改畫面上的順序：最近存的排最上面，剛新增或剛整理的一眼看得到
+    const newestLongTermEntries = useMemo(
+        () => [...longTermEntries].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)),
+        [longTermEntries],
+    );
+
     const renderMemoryEntries = (type: MemoryEntry["type"], entries: MemoryEntry[], emptyText: string) => {
         const label = type === "core" ? "核心記憶" : "長期記憶";
         const query = memorySearchQuery.trim().toLowerCase();
@@ -1074,7 +1080,7 @@ export function MemoryBankPage({
             ? byCategory.filter(entry => roomOf(entry) === roomFilter)
             : byCategory;
         const visibleEntries = query
-            ? [...longTermEntries, ...coreEntries].filter(entry => entry.content.toLowerCase().includes(query))
+            ? [...newestLongTermEntries, ...coreEntries].filter(entry => entry.content.toLowerCase().includes(query))
             : baseEntries;
         return (
             <>
@@ -1234,7 +1240,7 @@ export function MemoryBankPage({
                                         {selectedIds.has(entry.id) ? <CheckSquare size={18} strokeWidth={1.8} /> : <Square size={18} strokeWidth={1.8} />}
                                     </span>
                                 ) : null}
-                                <span className="ts-11 text-secondary" style={{ letterSpacing: "1px" }}>[ DATE: {relativeTime(entry.createdAt)} ]</span>
+                                <span className="ts-11 text-secondary" style={{ letterSpacing: "1px" }}>{relativeTime(entry.createdAt)}</span>
                                 <div className="mem-report-actions" style={selectMode ? { pointerEvents: "none", opacity: 0.4 } : undefined}>
                                     {entry.type === "core" && activeCoreIds?.has(entry.id) && (
                                         <span className="mem-origin-badge is-manual">使用中</span>
@@ -1452,7 +1458,7 @@ export function MemoryBankPage({
                                 onRun={() => void handleManualSummarize("auto")}
                                 onPickRange={() => setSummarizeRangeOpen(true)}
                             />
-                            {renderMemoryEntries("long_term", longTermEntries, "還沒有長期記憶。點上方「立即整理」，或直接新增一條。")}
+                            {renderMemoryEntries("long_term", newestLongTermEntries, "還沒有長期記憶。點上方「立即整理」，或直接新增一條。")}
                         </>
                     )}
                     </MemoryDetailBoundary>
@@ -2152,7 +2158,7 @@ export function MemoryBankPage({
                                 <button className="modal-header-btn modal-header-btn-muted" onClick={() => setSourcePickerOpen(false)}><X size={18} /></button>
                             </div>
                             <div className="modal-body modal-body-tight" data-ui="modal-body">
-                                <div className="memory-source-chips" style={{ "--chip-accent": BINDING_ACCENTS.memory } as CSSProperties}>
+                                <div className="memory-source-chips" style={{ "--chip-accent": "var(--c-icon-active)" } as CSSProperties}>
                                     {MEMORY_SOURCE_OPTIONS.map(source => {
                                         const allowed = config.shortTermAllowedSources ?? {};
                                         const isChecked = isShortTermSourceAllowed(allowed, source.key);
