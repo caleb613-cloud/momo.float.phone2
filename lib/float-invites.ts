@@ -16,6 +16,7 @@ import { retrieveCoreMemoriesForPrompt } from "./memory-service";
 import { loadMemoryConfig } from "./memory-storage";
 import { characterRestingAt } from "./proactive-timing";
 import { fillCardNames } from "./user-macro";
+import { readSpokenTime } from "./spoken-time";
 
 export const FLOAT_INVITES_KEY = "float_invites_v1";
 export const FLOAT_INVITE_PREFS_KEY = "float_invite_prefs_v1";
@@ -132,7 +133,7 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-/** 嚴格驗證模型輸出；任何不合就回 null（不重試）。日期限明天起 7 天內。 */
+/** 嚴格驗證模型輸出；任何不合就回 null（不重試）。日期限明天起 7 天內；時間沒給就從那句話裡讀，讀不出來也回 null。 */
 export function parseInviteOutput(
   text: string,
   now: Date = new Date(),
@@ -153,7 +154,7 @@ export function parseInviteOutput(
   const when = typeof o.when === "string" ? o.when.trim() : "";
   if (!place || place.length > INVITE_PLACE_MAX) return null;
   if (!message || message.length > INVITE_MESSAGE_MAX) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(when);
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T]+(\d{1,2})[:：](\d{2}))?/.exec(when);
   if (!m) return null;
   const y = Number(m[1]);
   const mo = Number(m[2]);
@@ -161,13 +162,16 @@ export function parseInviteOutput(
   const target = new Date(y, mo - 1, d);
   if (target.getFullYear() !== y || target.getMonth() !== mo - 1 || target.getDate() !== d) return null;
   if (target < addDaysLocal(now, 1) || target > addDaysLocal(now, 7)) return null;
-  let time = "14:00";
+  let time: string | null;
   if (m[4] !== undefined) {
     const hh = Number(m[4]);
     const mm = Number(m[5]);
     if (hh > 23 || mm > 59) return null;
     time = `${pad(hh)}:${pad(mm)}`;
+  } else {
+    time = readSpokenTime(when.slice(m[0].length)) ?? readSpokenTime(message);
   }
+  if (!time) return null;
   return { place, date: `${m[1]}-${m[2]}-${m[3]}`, time, message, ...(o.online === true ? { online: true } : {}) };
 }
 
@@ -276,7 +280,8 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
     ask,
     ...(await inviteContextLines(characterId, now, userName)),
-    '只輸出 JSON，不要說明、不要程式碼框：{"place":"地點","when":"YYYY-MM-DD 或 YYYY-MM-DD HH:MM","message":"邀約的話"}',
+    '只輸出 JSON，不要說明、不要程式碼框：{"place":"地點","when":"YYYY-MM-DD HH:MM","message":"邀約的話"}',
+    "when 一定要寫幾點幾分（24 小時制），和邀約的話裡說的時間一致；禁止只寫日期。",
     // 現實世界（世界觀、能不能見面、所在地、天氣）：約的地點和方式要對得上；放最後，空一行自成一段
     appRealWorldSection({ characterId, characterName: character.name, characterTimeZone: character.timeZone, userName }),
   ].filter(Boolean).join("\n");

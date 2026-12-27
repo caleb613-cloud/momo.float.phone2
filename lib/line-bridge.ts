@@ -174,10 +174,28 @@ async function sendLineMessages(
     }
 }
 
+/** 伺服器說 Bot 對不上或還認不出來：帶著要怎麼補的說明 */
+class LineDeniedError extends Error {
+    constructor(message: string, readonly retry: boolean) { super(message); }
+}
+
+function parseLineDenied(text: string): LineDeniedError | null {
+    try {
+        const data = JSON.parse(text) as { error?: string; message?: string };
+        if (!data.message || !/^line_(token_missing|token_mismatch|bot_unknown|verify_unavailable)$/.test(data.error || "")) return null;
+        // 還認不出來和 LINE 暫時問不到，之後會自己好，輪詢不要停
+        return new LineDeniedError(data.message, data.error === "line_bot_unknown" || data.error === "line_verify_unavailable");
+    } catch {
+        return null;
+    }
+}
+
 async function pollLineInbox(channelAccessToken: string, signal?: AbortSignal): Promise<LinePollResponse> {
     const res = await fetch(`/api/line?action=poll&token=${encodeURIComponent(channelAccessToken)}`, { signal });
     if (!res.ok) {
         const text = await res.text().catch(() => "");
+        const denied = parseLineDenied(text);
+        if (denied) throw denied;
         throw new Error(`poll ${res.status}: ${text.slice(0, 200)}`);
     }
     return res.json() as Promise<LinePollResponse>;
@@ -218,15 +236,15 @@ export async function fetchLineServerConfig(channelAccessToken: string): Promise
 }
 
 /** 設定頁：把白名單寫回服務端。 */
-export async function saveLineWhitelistRemote(channelAccessToken: string, whitelist: string[]): Promise<boolean> {
+export async function saveLineWhitelistRemote(channelAccessToken: string, whitelist: string[]): Promise<{ ok: boolean; message?: string }> {
     const res = await postLineAction({ action: "save-config", whitelist, token: channelAccessToken });
-    return !!res.ok;
+    return { ok: !!res.ok, message: res.message };
 }
 
 /** 設定頁：清除已鎖定的擁有者，下一位傳訊者會重新鎖定。 */
-export async function resetLineOwnerRemote(channelAccessToken: string): Promise<boolean> {
+export async function resetLineOwnerRemote(channelAccessToken: string): Promise<{ ok: boolean; message?: string }> {
     const res = await postLineAction({ action: "reset-owner", token: channelAccessToken });
-    return !!res.ok;
+    return { ok: !!res.ok, message: res.message };
 }
 
 // ── 處理一則佇列裡的 LINE 訊息 ───────────────────────────────
@@ -429,6 +447,7 @@ export async function runLineLoop(
     onStatusChange: (status: "running" | "error", message?: string) => void,
 ): Promise<void> {
     let consecutiveErrors = 0;
+    let waiting = false;
     onStatusChange("running");
 
     while (!signal.aborted) {
@@ -436,6 +455,7 @@ export async function runLineLoop(
             const data = await pollLineInbox(bot.channelAccessToken, signal);
             if (signal.aborted) break;
             consecutiveErrors = 0;
+            if (waiting) { waiting = false; onStatusChange("running"); }
 
             if (data.config) {
                 saveLineServerConfig({
@@ -461,8 +481,14 @@ export async function runLineLoop(
             }
         } catch (err: unknown) {
             if (signal.aborted) break;
-            consecutiveErrors++;
             const errMsg = err instanceof Error ? err.message : String(err);
+            if (err instanceof LineDeniedError) {
+                waiting = true;
+                onStatusChange("error", errMsg);
+                if (!err.retry) return;
+            } else {
+                consecutiveErrors++;
+            }
             console.warn(`[LineBridge] poll error (${consecutiveErrors}):`, errMsg);
 
             if (consecutiveErrors >= 5) {

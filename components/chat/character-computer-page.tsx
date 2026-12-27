@@ -5,7 +5,7 @@
 // 排版對齊聊天資訊頁：menu-group 卡片 + chat-info-icon 彩色圓片 + 預設 menu-label 字號。
 
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { ChevronRight, FileText, Folder, Image as ImageIcon, Loader2 } from "lucide-react";
+import { ChevronRight, FileText, Folder, Image as ImageIcon, Laptop, Loader2 } from "lucide-react";
 import { PageShell } from "@/components/ui/page-shell";
 import { connectionErrorText } from "@/lib/connection-error-text";
 import { agentComputerRequest, characterWorkspace } from "@/lib/agent-computer";
@@ -177,7 +177,7 @@ export function CharacterComputerPage({ characterId, characterName, onClose }: {
 
                     {listFailed && (
                         <div style={{ padding: "64px 24px", textAlign: "center" }} role="alert">
-                            <div style={{ fontSize: 34, marginBottom: 10 }}>💻</div>
+                            <div className="menu-label" style={{ display: "flex", justifyContent: "center", marginBottom: 10 }} aria-hidden="true"><Laptop size={38} strokeWidth={1.6} /></div>
                             <div className="menu-label">連不上{characterName}的電腦</div>
                             <div className="menu-desc" style={{ margin: "6px 0 16px" }}>{listFailed.reason}</div>
                             <button type="button" className="ui-btn ui-btn-outline" onClick={() => void load(listFailed.path)}>再試一次</button>
@@ -186,7 +186,7 @@ export function CharacterComputerPage({ characterId, characterName, onClose }: {
 
                     {entries && entries.length === 0 && !error && !listFailed && (
                         <div style={{ padding: "64px 24px", textAlign: "center" }}>
-                            <div style={{ fontSize: 34, marginBottom: 10 }}>💻</div>
+                            <div className="menu-label" style={{ display: "flex", justifyContent: "center", marginBottom: 10 }} aria-hidden="true"><Laptop size={38} strokeWidth={1.6} /></div>
                             <div className="menu-label">{atRoot ? "TA 還沒有在電腦上存過東西" : "這個資料夾是空的"}</div>
                             <div className="menu-desc" style={{ marginTop: 6 }}>
                                 {atRoot ? "等 TA 在聊天裡用過自己的電腦，再來看看吧" : ""}

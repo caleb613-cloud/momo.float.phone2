@@ -6,7 +6,6 @@ import { loadCharacters } from "./character-storage";
 import { createOrGetSession, pushChatMessage } from "./chat-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { isAiSelfCharacter } from "./real-world/prompt";
-import { localDateString } from "./future-letters";
 import { loadLedger, monthKey, summarizeMonth } from "./ledger";
 import { dueWords, loadVocab } from "./vocab";
 import { loadCalendarWeekPlan } from "./calendar-storage";
@@ -132,6 +131,25 @@ function clip(value: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+/** 最少要看幾個：只有一個來源有內容時，一步就夠 */
+export function peekStepsMin(sourceCount: number): number {
+  return Math.min(PEEK_STEPS_MIN, Math.max(1, sourceCount));
+}
+
+type PlannedItem = { date: string; startTime: string; endTime?: string; title: string };
+
+/** 還沒結束的行程，照日期和時間由近到遠；跨過午夜的算到隔天 */
+export function upcomingItems<T extends PlannedItem>(items: T[], now: Date): T[] {
+  const endOf = (item: T) => {
+    const [y, mo, d] = item.date.split("-").map(Number);
+    const end = item.endTime || item.startTime;
+    const [h, mi] = (end || "23:59").split(":").map(Number);
+    return new Date(y, mo - 1, d + (end && end < item.startTime ? 1 : 0), h, mi).getTime();
+  };
+  return items.filter(item => endOf(item) > now.getTime())
+    .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`));
+}
+
 /** 各來源的短摘要；沒資料的來源不回傳（也就不會出現在可選 app 內）。 */
 export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date = new Date()): Partial<Record<PeekSourceId, string>> {
   const out: Partial<Record<PeekSourceId, string>> = {};
@@ -148,10 +166,9 @@ export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date
           .map(p => `「${clip(p.text ?? "", 24)}」`);
         if (lines.length) out.threads = `最近發的脆：${lines.join("、")}`;
       } else if (id === "calendar") {
-        const today = localDateString(now);
         const plans = [getWeekStartIso(now), getWeekStartIso(new Date(now.getTime() + 7 * 86400000))]
           .map(w => loadCalendarWeekPlan("user", "self", w));
-        const items = plans.flatMap(p => p?.items ?? []).filter(i => i.date >= today).slice(0, 4)
+        const items = upcomingItems(plans.flatMap(p => p?.items ?? []), now).slice(0, 4)
           .map(i => `${i.date.slice(5)} ${i.startTime} ${clip(i.title, 16)}`);
         if (items.length) out.calendar = `接下來的行程：${items.join("；")}`;
       } else if (id === "ledger") {
@@ -171,7 +188,7 @@ export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date
   return out;
 }
 
-/** 嚴格驗證模型輸出：app 必須在允許清單；步驟不足、缺結語就回 null。 */
+/** 嚴格驗證模型輸出：app 必須在允許清單、同一個只算一次；步驟不足、缺結語就回 null。 */
 export function parsePeekOutput(
   text: string,
   allowed: readonly PeekSourceId[],
@@ -192,7 +209,7 @@ export function parsePeekOutput(
   for (const raw of o.steps) {
     if (!raw || typeof raw !== "object") continue;
     const s = raw as Record<string, unknown>;
-    if (!isSourceId(s.app) || !allowed.includes(s.app)) continue;
+    if (!isSourceId(s.app) || !allowed.includes(s.app) || steps.some(step => step.app === s.app)) continue;
     const saw = typeof s.saw === "string" ? clip(s.saw, PEEK_SAW_MAX) : "";
     const says = typeof s.says === "string" ? clip(s.says, PEEK_SAYS_MAX) : "";
     if (!saw || !says) continue;
@@ -200,7 +217,7 @@ export function parsePeekOutput(
     if (steps.length >= PEEK_STEPS_MAX) break;
   }
   const closing = typeof o.closing === "string" ? clip(o.closing, PEEK_CLOSING_MAX) : "";
-  if (steps.length < PEEK_STEPS_MIN || !closing) return null;
+  if (steps.length < peekStepsMin(allowed.length) || !closing) return null;
   return { steps, closing };
 }
 
@@ -221,13 +238,17 @@ export async function generatePeek(characterId: string, now: Date = new Date()):
   if (!character || !apiConfig) return { ok: false, reason: "failed" };
 
   const userName = resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方";
+  const most = Math.min(PEEK_STEPS_MAX, available.length);
+  const stepsRule = most === 1
+    ? "你只能看下面列出的這一個 app，steps 只寫一步，"
+    : `你只能看下面列出的 app，依序挑 ${peekStepsMin(available.length)} 到 ${most} 個，每個 app 最多一步，`;
   const system = [
     `你是「${character.name}」。`,
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
     // 關係、稱呼、能不能見面，跟專注、背單字同一份
     buildCompanionContext(characterId, userName, now),
-    `${isRemotePeek(characterId) ? `你和${userName}見不到面。${userName}隔著螢幕把手機畫面分享給你看，手機一直在${userName}手上；禁止說得像你拿著手機或人在旁邊。` : `${userName}讓你拿著 TA 的手機翻看。`}你只能看下面列出的 app，依序挑 ${PEEK_STEPS_MIN} 到 ${PEEK_STEPS_MAX} 個，每個 app 最多一步，不要編造沒給的內容。`,
+    `${isRemotePeek(characterId) ? `你和${userName}見不到面。${userName}隔著螢幕把手機畫面分享給你看，手機一直在${userName}手上；禁止說得像你拿著手機或人在旁邊。` : `${userName}讓你拿著 TA 的手機翻看。`}${stepsRule}不要編造沒給的內容。`,
     `每步：app 是下列代號之一（${available.join("、")}）；saw 是你注意到的重點（${PEEK_SAW_MAX} 字內）；says 是你用自己口吻說的反應（${PEEK_SAYS_MAX} 字內）。最後給一句收尾的話 closing（${PEEK_CLOSING_MAX} 字內）。`,
     "繁體中文（台灣用語）。只輸出 JSON，不要說明、不要程式碼框：",
     '{"steps":[{"app":"代號","saw":"…","says":"…"}],"closing":"…"}',
