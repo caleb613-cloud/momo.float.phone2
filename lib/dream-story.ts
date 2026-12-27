@@ -5,6 +5,7 @@ import { assertCharacterHere } from "./gone";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse, mergeHouseProse, sendsHouseBase } from "./house-prose";
 import { appWorldBooks } from "./app-character-context";
+import { lengthLimitText } from "./length-limits";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { LLM_CUT_MESSAGES, llmCutReason, llmResumeInstruction, type LlmCut } from "./llm-cut";
@@ -16,7 +17,7 @@ import {
   dreamStyleTokenText,
   type OfflineStyle,
 } from "./chat-offline-bridge";
-import { buildDreamWakeReality, dreamWakeRules, DREAM_WAKE_MAX_CHARS, DREAM_WAKE_MIN_CHARS } from "./dream-wake";
+import { buildDreamWakeReality, dreamWakeRules, dreamWakeLengthText } from "./dream-wake";
 import { fitStoryTurns, storyAdvanceNote, storyFollowNote, storyJoinNote, usedPhrasesNote } from "./story-continuity";
 import { DREAMS_UPDATED_EVENT, dreamMaterialLines, dreamKnownPeople, dreamNoQuoteRule, hasRecentPrivateChat, loadDreamContext, type DreamContext } from "./dream-theatre";
 import {
@@ -238,7 +239,9 @@ export function dreamProseReminder(names: { char: string; user: string }, awake 
 
 export function dreamStoryWritingRules(style: OfflineStyle, names: { char: string; user: string }, house = false): string[] {
   const rules = [
-    "- **篇幅**：每輪以 1000 字左右為準，分成幾個段落，很重要的場面可以稍微超過一些；不重複前文、不硬湊字數。",
+    lengthLimitText("dream")
+      ? `- **篇幅**：${names.user}在主題或這一步寫明要多長、幾句，就照那個寫；沒有寫明，每輪寫${lengthLimitText("dream")}，分成幾個段落；不重複前文、不硬湊字數。`
+      : "- **篇幅**：每輪以 1000 字左右為準，分成幾個段落，很重要的場面可以稍微超過一些；不重複前文、不硬湊字數。",
     ...OFFLINE_NOVEL_RULES,
     ...dreamStyleTokenText(style).split("\n"),
     ...OFFLINE_WRITING_RULES.slice(1),
@@ -366,7 +369,7 @@ export function buildDreamStoryMessages(
     else messages.push({ role: "user", content });
   } else if (action.kind === "resume") {
     const lastChar = [...story.turns].reverse().find(t => t.role === "char" || t.role === "wake");
-    messages.push({ role: "user", content: `${llmResumeInstruction(lastChar?.text ?? "")}${lastChar?.role === "wake" ? `\n醒來這一整段（含已經寫好的）的長短照上面說的：${ctx.userName}寫明了就照${ctx.userName}的，沒寫明才總共 ${DREAM_WAKE_MIN_CHARS}～${DREAM_WAKE_MAX_CHARS} 字。` : ""}` });
+    messages.push({ role: "user", content: `${llmResumeInstruction(lastChar?.text ?? "")}${lastChar?.role === "wake" ? `\n醒來這一整段（含已經寫好的）的長短照上面說的：${ctx.userName}寫明了就照${ctx.userName}的，沒寫明才總共 ${dreamWakeLengthText()}。` : ""}` });
   } else if (action.kind === "continue" && story.turns.length > 0) {
     // 最後連續幾段都是角色寫的＝她連續幾次沒打字
     let streak = 0;

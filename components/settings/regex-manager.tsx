@@ -1011,7 +1011,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                             />
                                                         </div>
 
-                                                        <div className="flex gap-4 items-end flex-wrap">
+                                                        <div className="flex gap-4 flex-wrap">
                                                             <div className="flex flex-col gap-1 flex-1 min-w-[100px]">
                                                                 <label className="menu-desc">巨集替換</label>
                                                                 <select value={rule.substituteRegex ?? 0}
@@ -1026,13 +1026,13 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                                 <label className="menu-desc">最小深度</label>
                                                                 <input type="number" value={rule.minDepth ?? ""} placeholder="-1"
                                                                     onChange={(e) => updateRule(rule.id, { minDepth: e.target.value ? Number(e.target.value) : undefined })}
-                                                                    className="ui-input ts-13 num-field" />
+                                                                    className="ui-input ts-13 num-field my-auto" />
                                                             </div>
                                                             <div className="flex flex-col gap-1 w-[72px]">
                                                                 <label className="menu-desc">最大深度</label>
                                                                 <input type="number" value={rule.maxDepth ?? ""} placeholder="∞"
                                                                     onChange={(e) => updateRule(rule.id, { maxDepth: e.target.value ? Number(e.target.value) : undefined })}
-                                                                    className="ui-input ts-13 num-field" />
+                                                                    className="ui-input ts-13 num-field my-auto" />
                                                             </div>
                                                         </div>
 
