@@ -149,7 +149,7 @@ export function CommentThread({
     const onConfirmDelete = (comment: MixHallComment) => {
         const hasReplies = comments.some((c) => c.parentId === comment.id);
         requestConfirm({
-            title: "刪除這條評論？",
+            title: "刪除這則評論？",
             body: hasReplies ? <>它下面的回覆會一起刪掉。</> : undefined,
             confirmText: "刪除",
             tone: "danger",

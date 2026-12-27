@@ -62,6 +62,13 @@ import { useGenerationRunning } from "@/lib/use-generation-running";
 import { hasAutoAttemptedToday, noteAutoAttempt } from "@/lib/calendar-auto-attempt";
 
 /** 整週排完的提示；有幾天沒排到就講清楚是哪幾天 */
+/** 只排今天、寫到一半：說清楚排到幾點 */
+function describeTodayResult(result: { items?: { endTime: string }[]; missingDates?: string[] }): string {
+  if (!result.missingDates?.length) return "今天的行程已生成";
+  const last = (result.items ?? []).map(item => item.endTime).sort().at(-1);
+  return `今天的行程${last ? `只排到 ${last}` : "沒排完"}，可以再按一次`;
+}
+
 function describeWeekResult(missingDates: string[] | undefined, done: string): string {
   if (!missingDates?.length) return done;
   return `其他天排好了，${missingDates.map(date => `${formatMonthDay(date)} ${getWeekdayLabel(date)}`).join("、")}沒排完，可以再按一次`;
@@ -446,7 +453,7 @@ export function PhoneCalendarApp({
       return;
     }
     refreshPlans();
-    onNotice?.(generateScope === "today" ? "今天的行程已生成" : describeWeekResult(result.missingDates, "這週的行程排好了，每天都有細節"));
+    onNotice?.(generateScope === "today" ? describeTodayResult(result) : describeWeekResult(result.missingDates, "這週的行程排好了，每天都有細節"));
   };
 
   // ── 經期 ──

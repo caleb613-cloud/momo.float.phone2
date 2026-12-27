@@ -25,6 +25,12 @@ function buildTranslateUserMessage(text: string): string {
     return `${TRANSLATE_INSTRUCTION}\n\n【待翻譯內容】\n"""\n${text}\n"""`;
 }
 
+/** 原文用句尾標點收，譯文卻沒有：多半停在半句 */
+function stopsMidSentence(source: string, translated: string): boolean {
+    const ends = (text: string, marks: string) => new RegExp(`[${marks}]["'”’」』》)）\\]】*_\`~\\s]*$`).test(text);
+    return ends(source, ".!?。！？…") && !ends(translated, ".!?。！？…～~：:；;");
+}
+
 const cache = new Map<string, string>();
 const CACHE_MAX = 50;
 
@@ -55,7 +61,7 @@ export async function translateReasoningText(
             return { error: result.error || "翻譯失敗，請重試" };
         }
 
-        if (result.wasTruncated) return { content: result.content.trim(), cut: true };
+        if (result.wasTruncated || stopsMidSentence(trimmed, result.content.trim())) return { content: result.content.trim(), cut: true };
         if (cache.size >= CACHE_MAX) {
             const oldest = cache.keys().next().value;
             if (oldest !== undefined) cache.delete(oldest);

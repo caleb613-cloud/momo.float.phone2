@@ -652,7 +652,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
           id: WALLET_BALANCE_ACCOUNT_ID,
           title: "餘額支付",
           balance: getWalletBalance(walletState),
-          description: "紅包、轉賬也預設使用餘額",
+          description: "紅包、轉帳也預設使用餘額",
         }
       : (() => {
           const card = walletState.cards.find(item => item.id === selectedPaymentSourceId) ?? walletState.cards[0];
@@ -1836,7 +1836,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               {
                 id: WALLET_BALANCE_ACCOUNT_ID,
                 title: "餘額支付",
-                description: "紅包、轉賬預設使用餘額",
+                description: "紅包、轉帳預設使用餘額",
                 balance: getWalletBalance(walletState),
                 icon: <WalletCards size={20} strokeWidth={1.3} />,
               },

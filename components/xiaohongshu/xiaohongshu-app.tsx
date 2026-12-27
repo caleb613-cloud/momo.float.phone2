@@ -2018,7 +2018,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
         ...state,
         notes: state.notes.map(item => item.id === latestNote.id ? updatedNote : item),
       });
-      onNotice?.(`已載入 ${addedCount} 條新評論`);
+      onNotice?.(`已載入 ${addedCount} 則新留言`);
     } catch (err) {
       handleGenerationError(err, "暫時無法載入更多評論。");
     } finally {
@@ -2863,7 +2863,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                 </div>
               </div>
               <div className="cp-xhs-comment-section xhs-detail-comment-section">
-                <div className="cp-xhs-comment-count">共 {formatCount(selectedNote.commentCount)} 條評論</div>
+                <div className="cp-xhs-comment-count">共 {formatCount(selectedNote.commentCount)} 則留言</div>
                 <div className="cp-xhs-comment-list">
                   <CommentList
                     comments={selectedNote.comments}
@@ -3501,7 +3501,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
         <div className="xhs-modal-backdrop" onClick={() => setDeleteTarget(null)}>
           <section className="xhs-confirm-sheet" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="確認刪除">
             <header>
-              <strong>{deleteTarget.type === "note" ? "刪除這篇筆記？" : "刪除這條評論？"}</strong>
+              <strong>{deleteTarget.type === "note" ? "刪除這篇筆記？" : "刪除這則評論？"}</strong>
               <button type="button" className="xhs-sheet-close-btn" onClick={() => setDeleteTarget(null)} aria-label="關閉">×</button>
             </header>
             <p>

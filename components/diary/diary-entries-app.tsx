@@ -342,6 +342,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
             body: result.draft.body,
             blocks: result.draft.blocks,
             trigger,
+            cut: result.draft.cut,
           }));
         } catch {
           failedNames.push(result.character.name);
@@ -351,9 +352,9 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       if (createdEntries.length > 0) flipFromRef.current = shootSpread(spreadWrapRef.current);
       refreshEntries();
       if (createdEntries.length === 1 && failedNames.length === 0) {
-        notify(`${createdEntries[0].characterName} 寫了一篇日記。`);
+        notify(createdEntries[0].cut ? `${createdEntries[0].characterName} 的日記沒寫完，先留著半篇。` : `${createdEntries[0].characterName} 寫了一篇日記。`);
       } else if (createdEntries.length > 0) {
-        notify(`已生成 ${createdEntries.length} 篇日記${failedNames.length ? `，${failedNames.length} 個失敗` : ""}。`);
+        notify(`已生成 ${createdEntries.length} 篇日記${createdEntries.some(entry => entry.cut) ? `，${createdEntries.filter(entry => entry.cut).map(entry => entry.characterName).join("、")}的沒寫完` : ""}${failedNames.length ? `，${failedNames.length} 個失敗` : ""}。`);
       } else {
         notify(failedNames.length ? `${failedNames.join("、")}的日記沒寫成：${failReason || "再試一次"}` : "日記生成失敗。");
       }
@@ -814,6 +815,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
           avatar={avatarOf(activeEntry)}
           onPhoto={anchor => setPhotoMenu({ entryId: activeEntry.id, anchor })}
           onDelete={() => setDeleteCandidateEntry(activeEntry)}
+          onRetry={generatingCharacterIds.includes(activeEntry.characterId) ? undefined : () => { setActiveEntry(null); void generateForCharacters([activeEntry.characterId]); }}
           onClose={() => setActiveEntry(null)}
         />
       ) : null}
@@ -1373,11 +1375,12 @@ function LeafSignature({ children }: { children: ReactNode }) {
   return <p ref={ref} className="diary-leaf-sign" data-sign={state}><span>{children}</span></p>;
 }
 
-function DiaryEntryDetail({ entry, avatar, onPhoto, onDelete, onClose }: {
+function DiaryEntryDetail({ entry, avatar, onPhoto, onDelete, onRetry, onClose }: {
   entry: DiaryEntry;
   avatar: string;
   onPhoto: (anchor: DOMRect) => void;
   onDelete: () => void;
+  onRetry?: () => void;
   onClose: () => void;
 }) {
   const [scrolled, setScrolled] = useState(false);
@@ -1406,6 +1409,12 @@ function DiaryEntryDetail({ entry, avatar, onPhoto, onDelete, onClose }: {
                   <DiaryBlockView key={`${block.type}-${index}`} block={block} />
                 ))}
               </div>
+              {entry.cut ? (
+                <p className="diary-entry-markers">
+                  寫到這裡就停了。
+                  <button type="button" className="diary-entry-retry" onClick={onRetry} disabled={!onRetry}>{onRetry ? "再寫一篇" : "正在寫"}</button>
+                </p>
+              ) : null}
               <LeafSignature><AuthorSignature characterId={entry.characterId} name={entry.characterName} height={54} /></LeafSignature>
             </div>
           </div>

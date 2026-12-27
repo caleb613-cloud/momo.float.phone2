@@ -33,6 +33,8 @@ export type DiaryEntry = {
   createdAt: string;
   updatedAt: string;
   photo?: DiaryEntryPhoto;
+  /** 模型寫到一半就停了，只有半篇 */
+  cut?: boolean;
 };
 
 export type DiaryEntryInput = {
@@ -46,6 +48,7 @@ export type DiaryEntryInput = {
   body: string;
   blocks: DiaryEntryBlock[];
   trigger?: DiaryEntryTrigger;
+  cut?: boolean;
 };
 
 export type DiaryEntryTimerSettings = {

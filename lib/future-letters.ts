@@ -104,6 +104,8 @@ export function parseLetterOutput(text: string, now: Date = new Date()): { deliv
   }
   const bodyStart = Math.max(dateIdx, titleIdx) + 1;
   const body = lines.slice(bodyStart).join("\n").trim();
+  // 停在欄位名稱（「標題」）：還沒有正文，不能寄出
+  if (/^[【\[]?\s*(?:寄達日?|標題?)\s*[】\]]?$/.test(body)) return null;
   if (!body) return null;
 
   const dm = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})/.exec(rawDate);

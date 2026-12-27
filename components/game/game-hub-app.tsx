@@ -3697,7 +3697,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
             <div className="game-modal-head">
               <div>
                 <span>DELETE</span>
-                <strong>刪除這條評論？</strong>
+                <strong>刪除這則評論？</strong>
               </div>
               <button type="button" aria-label="關閉" onClick={() => setCommentDeleteTarget(null)}>
                 <X size={18} />
@@ -3706,7 +3706,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
             <p className="game-delete-copy">
               刪除後不會再顯示在這個遊戲下面。
               {(commentsByGame[commentDeleteTarget.template.id] ?? []).some(item => item.parentId === commentDeleteTarget.comment.id)
-                ? " 這條評論下的回覆也會一起刪除。"
+                ? " 這則評論下的回覆也會一起刪除。"
                 : ""}
             </p>
             <div className="game-modal-actions">

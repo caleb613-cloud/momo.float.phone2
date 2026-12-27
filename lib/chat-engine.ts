@@ -562,8 +562,11 @@ export function appendEmptyGenerateGuardMessage(
     messages: LLMMessage[],
     config: ApiConfig,
     history: ChatMessage[],
+    appTags?: string[],
 ): void {
     if (!shouldApplyEmptyGenerateGuard(config)) return;
+    // 好友申請只能選申請或放棄，不接「繼續回覆一句」
+    if (appTags?.includes("add_friend")) return;
 
     const hasRealUserHistory = history.some(isRealUserHistoryMessage);
     if (!hasRealUserHistory) return;
@@ -2641,7 +2644,7 @@ export async function buildChatPromptMessages(
         });
     }
     // 線下不接：那段要求「只回一句簡短的話」，跟線下的篇幅與格式打架
-    if (!proactiveTurn && !isOfflineMode) appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt);
+    if (!proactiveTurn && !isOfflineMode) appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt, effectiveAppTags);
     recordPromptSplit(llmMessages, character.name);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled, privateTail: session.isGroup ? undefined : privateTail };

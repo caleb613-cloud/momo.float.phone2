@@ -968,16 +968,13 @@ async function generateTargetedNPCReply(
     );
     if (!responseText) return false;
 
-    const { cleanText, actions } = parseActionTags(responseText);
+    const { cleanText, actions } = parseActionTags(responseText, { ignoreHeader: OWN_REPLY_HEADER_RE });
     if (actions.length > 0) {
         dispatchActions(actions, { characterId: character.id, sourceEngine: "moments" })
             .catch(err => console.warn("[Moments] NPC reply action dispatch failed:", err));
     }
 
-    const cleaned = dropEmptyFences(extractHiddenBlocks(cleanText).cleaned
-        .replace(/\[評論\]|\[\/評論\]/g, ""))
-        .replace(/^["\s]+|["\s]+$/g, "")
-        .trim();
+    const cleaned = cleanNpcReply(cleanText);
 
     if (!cleaned || cleaned.includes("[不回覆]")) return false;
 
@@ -1256,6 +1253,13 @@ export function onUserComment(postId: string): void {
 
 /** 這則朋友圈自己的 [回覆 暱稱]、[評論]：由這裡處理，不當成跨 App 動作（帶引號的片段才是） */
 const OWN_REPLY_HEADER_RE = /^(?:評論|回覆\s+[^"\s].*)$/;
+
+/** 配角回覆的正文：拿掉外層標籤和空圍欄，字留著 */
+export function cleanNpcReply(text: string): string {
+    return dropEmptyFences(extractHiddenBlocks(text).cleaned.replace(/\[(?:評論|回覆(?:\s+[^\]"\n]*)?|\/評論|\/回覆)\]/g, ""))
+        .replace(/^["\s]+|["\s]+$/g, "")
+        .trim();
+}
 
 /** [NPC點贊]、[NPC評論] 區塊的內容；漏寫收尾就到下一個 NPC 區塊或結尾 */
 export function npcBlock(text: string, name: string): string {

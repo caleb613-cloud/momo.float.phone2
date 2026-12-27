@@ -98,7 +98,7 @@ function cleanArray(value: unknown, maxItems: number, maxLength: number): string
 export function parseHostQuestion(raw: string): HostQuestionResult | null {
   const parsed = parseLlmJson(raw);
   if (parsed && !Array.isArray(parsed)) return parsed as HostQuestionResult;
-  const plain = cleanText(raw.replace(/<think>[\s\S]*?<\/think>/gi, ""), 240);
+  const plain = cleanText(unwrapModelFence(raw.replace(/<think>[\s\S]*?<\/think>/gi, "")), 240);
   return plain && !looksLikeJson(raw) ? { question: plain } : null;
 }
 

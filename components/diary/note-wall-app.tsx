@@ -1236,7 +1236,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
               <Trash2 size={24} strokeWidth={1.2} />
             </div>
             <h2>刪除評論</h2>
-            <p>這條評論會從便籤下移除。</p>
+            <p>這則評論會從便籤下移除。</p>
             <div>
               <button type="button" className="nw-secondary-btn" disabled={!!deletingCommentId} onClick={() => setDeleteCandidateComment(null)}>取消</button>
               <button
@@ -1700,7 +1700,7 @@ function TimerSettingsPanel({ characters, settings, generatingCharacterIds, repl
               />
             </label>
           </div>
-          <p className="nw-timer-hint">到點後會先寫便籤，再檢視候選便籤並選擇 5 條回覆。</p>
+          <p className="nw-timer-hint">到點後會先寫便籤，再檢視候選便籤並選擇 5 則回覆。</p>
         </div>
         <div className="nw-character-action-panel">
           <div className="nw-character-action-buttons">
