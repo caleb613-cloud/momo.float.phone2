@@ -307,8 +307,8 @@ export function buildDreamStoryMessages(
     ...(ctx.wakeReality ? ["", ctx.wakeReality] : []),
     ...(ctx.mood ? ["", ctx.mood] : []),
     "",
-    ...dreamWakeRules({ char: name, user: userName }, story.aware === true, cast),
-    "- 筆法照上面的寫法（內心／動作側重、人稱、分段），但篇幅改照這裡的字數。",
+    ...dreamWakeRules({ char: name, user: userName }, story.aware === true, cast, true),
+    "- 筆法照上面的寫法（內心／動作側重、人稱、分段），但篇幅改照這裡說的長短。",
     "只輸出醒來這一段的正文。",
   ].join("\n");
   messages.push({ role: "user", content: trimmed ? `${opening}\n（這場夢很長，最早的幾段只留結尾，接著下面最近的段落寫。）` : opening });
@@ -354,7 +354,7 @@ export function buildDreamStoryMessages(
     else messages.push({ role: "user", content });
   } else if (action.kind === "resume") {
     const lastChar = [...story.turns].reverse().find(t => t.role === "char" || t.role === "wake");
-    messages.push({ role: "user", content: `${llmResumeInstruction(lastChar?.text ?? "")}${lastChar?.role === "wake" ? `\n醒來這一整段（含已經寫好的）總共 ${DREAM_WAKE_MIN_CHARS}～${DREAM_WAKE_MAX_CHARS} 字。` : ""}` });
+    messages.push({ role: "user", content: `${llmResumeInstruction(lastChar?.text ?? "")}${lastChar?.role === "wake" ? `\n醒來這一整段（含已經寫好的）的長短照上面說的：${ctx.userName}寫明了就照${ctx.userName}的，沒寫明才總共 ${DREAM_WAKE_MIN_CHARS}～${DREAM_WAKE_MAX_CHARS} 字。` : ""}` });
   } else if (action.kind === "continue" && story.turns.length > 0) {
     // 最後連續幾段都是角色寫的＝她連續幾次沒打字
     let streak = 0;

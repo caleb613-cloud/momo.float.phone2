@@ -177,6 +177,21 @@ test("寫一場夢：每一輪都照開場抽到的；正常的不硬塞怪事�
   assert.doesNotMatch(old, /【這場夢有多怪】|【夢裡的其他人】|undefined/);
 });
 
+test("醒來的長短：她寫明了就照她的，沒寫明才 300～500 字；入夢照原本", async t => {
+  const s = setup(t, [{ text: "他推開門。", }, { text: "天亮了。", finish: "length" }, { text: "他坐起來。" }]);
+  let story = await generateDreamStoryTurn(newDreamStory(s.id, "窗邊的車票。醒來後只寫一句，十字以內。"), { kind: "start" });
+  story = await generateDreamStoryTurn(story, { kind: "wake" });
+  assert.match(text(s.sent[1]), /寫明醒來要多長、幾句，就照那個寫，禁止湊到下面的字數[^\n]*沒有寫明才是 300～500 字/);
+  assert.doesNotMatch(text(s.sent[1]), /醒來：300～500 字|篇幅改照這裡的字數/);
+  assert.equal(story.turns.at(-1)!.text, "天亮了。", "短的照收");
+  await generateDreamStoryTurn(story, { kind: "resume" });
+  assert.match(s.sent[2].at(-1)!.content, /寫明了就照[^\n]*沒寫明才總共 300～500 字/);
+  t.mock.restoreAll();
+  const p = setup(t, [{ text: FULL }]);
+  await generateDream(p.id);
+  assert.match(text(p.sent[0]), /第三人稱。300～500 字，分成幾段/);
+});
+
 test("補寫醒來又回了一次整場夢的格式：只取正文，認不出就不顯示；短但寫完的留著", async t => {
   const start = `${FRAGMENTS}\n【醒來】安心｜手心還是暖的\n【醒來後】\n醒了。`;
   const s = setup(t, [{ text: start }, { text: FULL }]);
