@@ -39,8 +39,14 @@ export type UserRhythmMode = "" | "regular" | "night" | "flexible";
 export type UserRhythm = { mode: UserRhythmMode; sleepAt: string; wakeAt: string };
 
 /** 隱藏地點：在圈內不查地圖，只說「在○○附近」。中心是使用者自己設的點，不是行蹤。 */
-export type PrivacyZone = { id: string; name: string; lat: number; lng: number; radiusM: number };
+export type PrivacyZone = { id: string; name: string; lat: number; lng: number; radiusM: number; /** 那裡是哪個城市、哪個國家（查一次就記著，天氣和「在不在外地」用）；還沒查到就沒有 */ city?: string; country?: string };
 export type LocationPrecision = "city" | "district";
+/** 定位開著時，角色會知道什麼。outings 出門和回來；trips 去外地和出國；where 現在在哪裡；weather 那邊的天氣 */
+export type LocationShare = { outings: boolean; trips: boolean; where: boolean; weather: boolean };
+export const LOCATION_SHARE_ALL: LocationShare = { outings: true, trips: true, where: true, weather: true };
+export const LOCATION_SHARE_WEATHER: LocationShare = { outings: false, trips: false, where: false, weather: true };
+/** 天氣從哪裡來：兩個免費的，或中央氣象署（只有台灣縣市，要授權碼） */
+export type WeatherSource = "openmeteo" | "wttr" | "cwa";
 /** 跟隨手機位置。visibleTo：null＝所有角色，陣列＝只有這些角色（空陣列＝沒有人）。 */
 export type UserLocationSettings = {
   enabled: boolean;
@@ -48,6 +54,8 @@ export type UserLocationSettings = {
   zones: PrivacyZone[];
   visibleTo: string[] | null;
   weatherFollow: boolean;
+  /** 沒有＝還沒選過（第一次打開時問） */
+  share?: LocationShare;
 };
 export const ZONE_RADIUS_OPTIONS = [200, 500, 1000, 2000, 5000] as const;
 export const MAX_PRIVACY_ZONES = 8;
@@ -63,6 +71,11 @@ function normalizeLocation(input: unknown): UserLocationSettings {
   out.enabled = r.enabled === true;
   out.precision = r.precision === "district" ? "district" : "city";
   out.weatherFollow = r.weatherFollow !== false;
+  if (r.share && typeof r.share === "object") {
+    const share = r.share as Record<string, unknown>;
+    out.share = { outings: share.outings === true, trips: share.trips === true, where: share.where === true, weather: share.weather === true };
+    out.weatherFollow = out.share.weather;
+  } else if (out.enabled) out.share = { ...LOCATION_SHARE_ALL, weather: out.weatherFollow }; // 以前就開著的：四項照舊都給
   if (Array.isArray(r.zones)) {
     for (const z of r.zones.slice(0, MAX_PRIVACY_ZONES)) {
       if (!z || typeof z !== "object") continue;
@@ -76,6 +89,8 @@ function normalizeLocation(input: unknown): UserLocationSettings {
         name: (typeof zz.name === "string" ? zz.name.trim().slice(0, 12) : "") || "隱藏地點",
         lat, lng,
         radiusM: Number.isFinite(radiusM) ? Math.min(Math.max(Math.round(radiusM), 100), 20000) : 500,
+        ...(typeof zz.city === "string" && zz.city.trim() ? { city: zz.city.trim().slice(0, 40) } : {}),
+        ...(typeof zz.country === "string" && zz.country.trim() ? { country: zz.country.trim().slice(0, 40) } : {}),
       });
     }
   }
@@ -94,7 +109,12 @@ export type RealWorldSettings = {
   characters: Record<string, RealWorldCharacter>;
   migratedFromImported?: boolean;
   cwaAuthCode?: string;
+  /** 沒有＝照有沒有授權碼決定（見 weatherSourceOf） */
+  weatherSource?: WeatherSource;
 };
+
+/** 舊設定：填過授權碼的照用氣象署，其他用 Open-Meteo */
+export const weatherSourceOf = (s: Pick<RealWorldSettings, "weatherSource" | "cwaAuthCode">): WeatherSource => s.weatherSource ?? (s.cwaAuthCode?.trim() ? "cwa" : "openmeteo");
 
 const RHYTHM_MODES = new Set<string>(["regular", "night", "flexible"]);
 
@@ -146,6 +166,7 @@ export function normalizeRealWorldSettings(input: unknown): RealWorldSettings {
     out.holidaysEnabled = raw.holidaysEnabled === true;
     if (raw.migratedFromImported === true) out.migratedFromImported = true;
     if (typeof raw.cwaAuthCode === "string" && raw.cwaAuthCode.trim()) out.cwaAuthCode = raw.cwaAuthCode.trim().slice(0, 100);
+    if (raw.weatherSource === "openmeteo" || raw.weatherSource === "wttr" || raw.weatherSource === "cwa") out.weatherSource = raw.weatherSource;
     if (raw.characters && typeof raw.characters === "object") {
       for (const [id, v] of Object.entries(raw.characters as Record<string, unknown>)) {
         if (!id || !v || typeof v !== "object") continue;

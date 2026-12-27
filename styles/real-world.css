@@ -45,3 +45,8 @@ textarea.rw-input { min-height: 140px; resize: vertical; line-height: 1.6; }
 .rw-now p { color: var(--c-text); }
 .rw-now :is(h2,p) { margin: 0; overflow-wrap: anywhere; }
 .rw-body .rw-input { color: var(--c-text-title); background: transparent; border: 0; border-bottom: 1px solid var(--ui-hairline); border-radius: 0; }
+.rw-link-status { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; & > span { min-width: 0; overflow-wrap: anywhere; } & > svg { flex: none; } }
+.rw-links { display: flex; flex-direction: column; & > .rw-char > span:first-child { flex: none; } }
+.rw-share, .rw-source { display: flex; flex-direction: column; gap: 6px; }
+.rw-source .rw-view { flex: 1 1 auto; min-width: 0; text-align: left; }
+.rw-source .rw-btn { flex: none; }
