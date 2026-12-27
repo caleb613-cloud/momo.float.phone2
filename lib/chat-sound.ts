@@ -10,6 +10,7 @@ import {
     CHAT_MESSAGE_PUSHED_EVENT,
     findChatSessionById,
     getActiveChatSessionId,
+    isLetterFromHim,
     resolveChatSoundConfig,
     type ChatMessage,
     type ChatSession,
@@ -220,7 +221,7 @@ export function installChatSoundListener(): () => void {
             return;
         }
 
-        if (msg.role === "assistant") {
+        if (msg.role === "assistant" || isLetterFromHim(msg)) {
             const session = findChatSessionById(msg.sessionId);
             const config = resolveChatSoundConfig("newMessage", session);
             if (!config.enabled || !config.value) return;

@@ -105,6 +105,8 @@ import { throwIfAborted } from "./abort-utils";
 import { buildCharacterTimeContext, buildGroupTimeContext, getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from "./group-now";
 import { buildCareLines } from "./chat-alive";
+import { todayLines } from "./date-anchors";
+import { overusedTopics, restedTopicLines, updateRestedTopics } from "./rested-topics";
 import { buildGroupContinuationPrompt, isGroupContinuation } from "./group-continue";
 import { loadRealWorldSettings } from "./real-world/types";
 import { buildAiSelfGroupBlock, buildRealWorldGroupBlock, isAiSelfCharacter } from "./real-world/prompt";
@@ -656,12 +658,25 @@ async function buildGroupChatPromptMessages(
             )),
         ].filter(Boolean).join("\n\n"),
     });
+    // 她說過不要再提的事、哪個成員最近一直重複同一件事：私聊、群聊、線下都帶
+    if (!session.isSpectator && activeAppTags.includes("group_chat")) {
+        try {
+            const lines = members.flatMap(({ character }) => restedTopicLines(
+                updateRestedTopics([character.id], history),
+                isOfflineMode ? [] : overusedTopics(history, [userName, ...members.flatMap(m => [m.character.name, m.character.persona ?? "", m.character.personality ?? ""])], character.id),
+                userName, character.name,
+            ));
+            if (lines.length) llmMessages.push({ role: "system", content: `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` });
+        } catch { /* 讀不到不影響回覆 */ }
+    }
     // 使用者作息與「關心要有理由」：私聊一直有，群聊以前沒有，成員只能照時鐘催睡（例如半夜一直叫她去睡）。
     // 有此刻段就併進去（跟私聊一樣緊貼生成），沒有就單獨一則。
     let careLines: string[] = [];
     if (!isOfflineMode && !session.isSpectator && activeAppTags.includes("group_chat")) {
         try {
-            careLines = buildCareLines(userName, loadRealWorldSettings().user.rhythm, history);
+            const user = loadRealWorldSettings().user;
+            careLines = buildCareLines(userName, user.rhythm, history);
+            if (groupNowBlock) careLines.unshift(...todayLines({ now, userTimeZone: normalizeTimeZone(user.timeZone) || getSystemTimeZone(), userName, onlyUser: true }));
         } catch { /* 讀不到就略過 */ }
     }
     const careText = careLines.map(l => `- ${l}`).join("\n");

@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   SLOW_LETTER_DEFAULT_DELAY, SLOW_LETTER_DELAYS, SLOW_LETTER_MAX_CHARS,
-  localDateString, sendSlowLetter, writeFutureLetter,
+  letterArrivalDay, localDateString, sendSlowLetter, writeFutureLetter,
 } from "@/lib/future-letters";
 import { isGenerationRunning, runGenerationOnce } from "@/lib/generation-runs";
 import { useGenerationFailure, useGenerationRunning } from "@/lib/use-generation-running";
@@ -65,7 +65,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
       });
       setNote("");
       typed.current.note = "";
-      if (here.current) onSealed({ mode: "his", characterId, date: result.letter.deliverOn, cut: result.cut });
+      if (here.current) onSealed({ mode: "his", characterId, date: letterArrivalDay(result.letter), cut: result.cut });
     } catch (err) {
       setError(err instanceof Error ? err.message : "這次沒寫成，晚點再試");
     }
@@ -77,7 +77,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
     if (result.ok) {
       setBody("");
       typed.current.body = "";
-      onSealed({ mode: "mine", characterId, date: result.letter.deliverOn });
+      onSealed({ mode: "mine", characterId, date: letterArrivalDay(result.letter) });
     } else {
       setSendError(result.error);
     }
@@ -119,7 +119,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
         <>
           <div className="letter-sheet letters-ask">
             <p className="letter-title">請{name}寫一封給未來的信</p>
-            <p className="letters-hint">他自己挑日子，到那天才會寄到</p>
+            <p className="letters-hint">他自己挑日子，那天早上或中午會寄到</p>
             <textarea
               className="letters-paper-input"
               aria-label="想跟他說的話"

@@ -14,7 +14,9 @@ import {
   finishSlowLetterReply,
   isLetterReplyCut,
   isLetterReplyStuck,
+  isReplyOnTheWay,
   isUserLetter,
+  letterArrivalDay,
   loadFutureLetters,
   markEnvelopeOpened,
   markFutureLetterPeeked,
@@ -98,7 +100,7 @@ export function FutureLettersSection({ characterId, accent }: {
         return written;
       });
       setNote("");
-      setSealed({ date: result.letter.deliverOn, cut: result.cut });
+      setSealed({ date: letterArrivalDay(result.letter), cut: result.cut });
     } catch (err) {
       setError(err instanceof Error ? err.message : "這次沒寫成，晚點再試");
     }
@@ -110,13 +112,13 @@ export function FutureLettersSection({ characterId, accent }: {
     const result = sendSlowLetter(characterId, slowBody, slowDays);
     if (result.ok) {
       setSlowBody("");
-      setSentDate(result.letter.deliverOn);
+      setSentDate(letterArrivalDay(result.letter));
     } else {
       setSlowError(result.error);
     }
   };
 
-  const sorted = [...letters].sort((a, b) => a.deliverOn.localeCompare(b.deliverOn));
+  const sorted = [...letters].sort((a, b) => letterArrivalDay(a).localeCompare(letterArrivalDay(b)));
 
   return (
     <>
@@ -128,7 +130,7 @@ export function FutureLettersSection({ characterId, accent }: {
           </span>
           <div className="menu-label-group">
             <span className="menu-label">請他寫一封給未來的信</span>
-            <span className="menu-desc">他自己挑日子，到那天才會寄到</span>
+            <span className="menu-desc">他自己挑日子，那天早上或中午會寄到</span>
           </div>
           <div className="menu-right">
             <button type="button" className="ui-btn ui-btn-primary" disabled={writing} onClick={() => void handleWrite()}>
@@ -164,7 +166,7 @@ export function FutureLettersSection({ characterId, accent }: {
           </span>
           <div className="menu-label-group">
             <span className="menu-label">寄一封慢信給他</span>
-            <span className="menu-desc">像寄平信：過幾天他才會收到</span>
+            <span className="menu-desc">像寄平信：過幾天的早上或中午他才會收到</span>
           </div>
         </div>
         <div className="menu-item">
@@ -215,7 +217,7 @@ export function FutureLettersSection({ characterId, accent }: {
             <div className="menu-label-group">
               <span className="menu-label">你寄的慢信</span>
               <span className="menu-desc">
-                {letter.delivered ? `${letter.deliverOn} 已送到${isLetterReplyStuck(letter) ? "，回信沒寫成" : letter.replyPending ? "，等他回信" : letter.reply ? `，他回信了${isLetterReplyCut(letter) ? "，信沒寫完" : letter.replyCut ? "，正在寫完" : ""}` : ""}` : `${letter.deliverOn} 送到`}
+                {letter.delivered ? `${letter.deliverOn} 已送到${isLetterReplyStuck(letter) ? "，回信沒寫成" : isReplyOnTheWay(letter) ? "，回信在路上" : letter.replyPending ? "，等他回信" : letter.reply ? `，他回信了${isLetterReplyCut(letter) ? "，信沒寫完" : letter.replyCut ? "，正在寫完" : ""}` : ""}` : `${letterArrivalDay(letter)} 送到`}
               </span>
             </div>
             <div className="menu-right">
@@ -237,10 +239,10 @@ export function FutureLettersSection({ characterId, accent }: {
           <div key={letter.id} className="menu-item">
             <div className="menu-label-group">
               <span className="menu-label">
-                {letter.delivered || letter.peeked ? letter.title : `${letter.deliverOn} 寄達`}
+                {letter.delivered || letter.peeked ? letter.title : `${letterArrivalDay(letter)} 寄達`}
               </span>
               <span className="menu-desc">
-                {letter.delivered ? `${letter.deliverOn} 已寄到` : letter.peeked ? `${letter.deliverOn} 寄達` : "還封著"}
+                {letter.delivered ? `${letter.deliverOn} 已寄到` : letter.peeked ? `${letterArrivalDay(letter)} 寄達` : "還封著"}
               </span>
               {!letter.delivered && letter.peeked && (
                 <span className="menu-desc" style={{ whiteSpace: "pre-wrap" }}>{letter.body}</span>
