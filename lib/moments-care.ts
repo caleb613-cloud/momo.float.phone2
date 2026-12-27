@@ -9,7 +9,7 @@ import { coolingLines, coolingPlans, promisedPlans, type CoolingPlan } from "./p
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { loadRealWorldSettings } from "./real-world/types";
 import { KNOWN_PLANS_RULE, restedTopicLines, updateRestedTopics } from "./rested-topics";
-import { WHO_DOES_WHAT_RULE } from "./who-does-what";
+import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 
 export type MomentsCareInput = {
   character: Pick<Character, "id" | "name" | "persona" | "personality">;
@@ -41,7 +41,7 @@ function cooling({ character, userName, memories }: MomentsCareInput, history: C
 
 /** 角色自己發文、留言、回覆時帶的那一段 */
 export function momentsCareBlock(input: MomentsCareInput): string {
-  const lines = [KNOWN_PLANS_RULE];
+  const lines = [KNOWN_PLANS_RULE, HELPER_RULE];
   try {
     const history = [...privateHistory(input.character.id), ...(input.hers ?? []).filter(text => text.trim()).map(text => line("user", text))];
     lines.push(...restedTopicLines(updateRestedTopics([input.character.id], history), [], input.userName), ...coolingLines(cooling(input, history), input.userName));

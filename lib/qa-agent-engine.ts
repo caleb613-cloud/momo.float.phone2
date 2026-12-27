@@ -1,3 +1,4 @@
+import { withoutSecrets } from "./plain-error";
 import {
     buildProviderRequest,
     nativeToolProtocolForConfig,
@@ -100,7 +101,7 @@ function qaStreamIdleMs(): number {
 
 async function streamQaProviderRequest(
     request: LlmRequestPayload,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; apiKey?: string },
     callbacks?: QaStreamCallbacks,
 ): Promise<{ content: string; reasoning: string; finishReason?: string }> {
     const llmAbort = new AbortController();
@@ -125,7 +126,7 @@ async function streamQaProviderRequest(
 
     try {
         const response = await fetchLlmPayload(request, { signal: llmAbort.signal });
-        if (!response.ok) throw new Error(`API Stream ${response.status}: ${await response.text()}`);
+        if (!response.ok) throw new Error(`API Stream ${response.status}: ${withoutSecrets(await response.text(), options?.apiKey)}`);
         if (!response.body) throw new Error("流式響應沒有 body。");
 
         const reader = response.body.getReader();
@@ -396,7 +397,7 @@ async function requestQaCompletion(
     };
     try {
         const streamRequest = buildProviderRequest(apiConfig, null, messages, { stream: true, maxTokens });
-        const result = await streamQaProviderRequest(streamRequest, { signal: options?.signal }, options?.callbacks);
+        const result = await streamQaProviderRequest(streamRequest, { signal: options?.signal, apiKey: apiConfig.apiKey }, options?.callbacks);
         if (!result.content.trim()) throw new Error("LLM 返回了空內容");
         logQaCall({ model: apiConfig.defaultModel, messages: streamRequest.messagesForLog, rawResponse: result.content, reasoning: result.reasoning });
         return result;
@@ -405,7 +406,7 @@ async function requestQaCompletion(
         await options?.callbacks?.onStreamFallback?.(formatQaErrorMessage(streamError));
         const request = buildProviderRequest(apiConfig, null, messages, { maxTokens });
         const response = await fetchLlmPayload(request, { signal: options?.signal });
-        if (!response.ok) throw new Error(`API ${response.status}: ${await response.text()}`);
+        if (!response.ok) throw new Error(`API ${response.status}: ${withoutSecrets(await response.text(), apiConfig.apiKey)}`);
         const data = await response.json();
         const parsed = parseProviderResponse(request.providerKind, data);
         const content = stripHallucinatedTimestamps(parsed.content || "").trim();
@@ -779,7 +780,7 @@ async function callQaAgentNative(apiConfig: ApiConfig, history: QaEngineMessage[
             await callbacks?.onStreamFallback?.(formatQaErrorMessage(streamError));
             const fallbackRequest = buildProviderRequest(apiConfig, null, messages, { tools, maxTokens: getQaMaxOutputTokens() ?? undefined });
             const response = await fetchLlmPayload(fallbackRequest, { signal: options?.signal });
-            if (!response.ok) throw new Error(`API ${response.status}: ${await response.text()}`);
+            if (!response.ok) throw new Error(`API ${response.status}: ${withoutSecrets(await response.text(), apiConfig.apiKey)}`);
             const parsed = parseProviderResponse(fallbackRequest.providerKind, await response.json());
             if (parsed.content) await filter.push(parsed.content);
             result = {

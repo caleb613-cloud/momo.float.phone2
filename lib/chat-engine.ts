@@ -108,7 +108,7 @@ const INNER_THOUGHT_RULE_AI_SELF = "[內心] 只寫你身為 AI 此刻真實的�
 import { buildToneSamplesBlock } from "./real-world/tone-samples";
 import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, normalizeTimeZone, type CharacterTimeContext } from "./character-time";
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
-import { buildOfflineBridgeMessages, buildOfflineTurnReminder, offlineNoMeeting, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
+import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, offlineNoMeeting, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { buildOpenerHint, buildRhythmHint } from "./chat-rhythm";
 import { todayLines } from "./date-anchors";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
@@ -142,6 +142,7 @@ import {
 } from "./bilingual-prompt-defaults";
 import { parseOfflineResponse, extractThinkingTag, type ParsedOfflineResponse } from "./chat-offline-storage";
 import { throwIfAborted } from "./abort-utils";
+import { withoutSecrets } from "./plain-error";
 import { armShortcutContinuation, SHORTCUT_VISION_OFF_NOTE, type ShortcutContinuationHandle, type ShortcutContinuationStyle } from "./shortcut-continuation-client";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE, explainProviderError } from "./provider-error-text";
 
@@ -961,7 +962,7 @@ export async function sendLLMStreamRequest(
             const errorText = await response.text();
             // 呼叫方接著改用一般請求時，那一次不要再開串流
             noteStreamRejected(streamKey(request.url, config.defaultModel), response.status, errorText);
-            throw new ChatEngineError(`API Stream Error ${response.status}: ${errorText}`);
+            throw new ChatEngineError(`API Stream Error ${response.status}: ${withoutSecrets(errorText, config.apiKey)}`);
         }
         // 流式路徑收集思維鏈原文：readSseStream 只通過 onReasoningDelta 回撥透傳，
         // 不額外包一層的話日誌裡就只有清洗後的回覆正文，思維鏈被吞。
@@ -1106,7 +1107,7 @@ export async function sendLLMRequest(
             const errorText = await response.text();
             if (stream) noteStreamRejected(transportKey, response.status, errorText);
             else notePlainResult(transportKey, false);
-            throw new ChatEngineError(`API Error ${response.status}: ${errorText}`);
+            throw new ChatEngineError(`API Error ${response.status}: ${withoutSecrets(errorText, config.apiKey)}`);
         }
 
         const data = stream ? await readLlmJson(response, request.providerKind, transportKey, llmAbort.signal) : await response.json();
@@ -1299,7 +1300,7 @@ export async function sendLLMToolStreamRequest(
 
         if (!response.ok) {
             const errorText = await response.text();
-            throw new ChatEngineError(`API Tool Stream Error ${response.status}: ${errorText}`);
+            throw new ChatEngineError(`API Tool Stream Error ${response.status}: ${withoutSecrets(errorText, config.apiKey)}`);
         }
         if (!response.body) throw new ChatEngineError("原生動作流式響應沒有 body。");
 
@@ -1484,7 +1485,7 @@ export async function sendLLMToolRequest(
 
         if (!response.ok) {
             const errorText = await response.text();
-            throw new ChatEngineError(`API Tool Error ${response.status}: ${errorText}`);
+            throw new ChatEngineError(`API Tool Error ${response.status}: ${withoutSecrets(errorText, config.apiKey)}`);
         }
 
         const data = await response.json();
@@ -2295,6 +2296,7 @@ export function renderPrivateChatTailSection(
                 novel,
                 factoryLength: state.llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)),
                 noMeeting,
+                focus: offlineFocusTurn(ctx.session.id),
             })];
         }
         case "now": {
@@ -2893,6 +2895,7 @@ export async function generateOfflineChatCompletion(
             excludeOfflineSessionId: session.id,
         },
     );
+    noteOfflineFocus(session.id, llmMessages, character.name, userIdentity?.name?.trim() || "對方");
     const summaryTag = preset?.story_summary_tag?.trim() || "summary";
     const thinkingTag = preset?.thinking_tag?.trim() || "thinking";
     const offlineTagEnabled = preset?.offline_thinking_enabled === true;

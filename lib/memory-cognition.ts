@@ -71,7 +71,7 @@ export function cognitionEntriesForPrompt(entries: MemoryEntry[]): MemoryEntry[]
         result.push({ ...source, content: `【${block.label}】${items.map(item => item.text).join("；")}` });
     }
     const profileEntry = entries.find(entry => entry.type === "cognition" && entry.metadata?.block === PROFILE_BLOCK);
-    const profileLine = profilePromptLine(readProfile(profileEntry), state.impression.map(item => item.text));
+    const profileLine = profilePromptLine(readProfile(profileEntry), state.impression.map(item => item.text), readProfileOwned(profileEntry).manual);
     if (profileEntry && profileLine) result.push({ ...profileEntry, content: profileLine });
     return result;
 }
@@ -185,7 +185,7 @@ export const PROFILE_FIELDS = [
 export type ProfileFieldId = (typeof PROFILE_FIELDS)[number]["id"];
 export type ImpressionProfile = Partial<Record<ProfileFieldId, string>>;
 
-const PROFILE_FIELD_MAX = 80;
+export const PROFILE_FIELD_MAX = 80;
 const PROFILE_PROMPT_FIELD_MAX = 60;
 const PROFILE_HISTORY_KEEP = 3;
 
@@ -199,6 +199,35 @@ function cleanProfile(raw: unknown): ImpressionProfile {
     for (const field of PROFILE_FIELDS) {
         const value = typeof record[field.id] === "string" ? (record[field.id] as string).replace(/\s+/g, " ").trim().slice(0, PROFILE_FIELD_MAX) : "";
         if (value) out[field.id] = value;
+    }
+    return out;
+}
+
+/** 她自己改過的欄（manual）和她清掉的內容（cleared）：整理時由程式擋，不靠提示詞。舊資料沒有就是都沒改過 */
+type ProfileOwned = { manual: ProfileFieldId[]; cleared: Partial<Record<ProfileFieldId, string[]>> };
+const CLEARED_KEEP = 3;
+export function readProfileOwned(entry: MemoryEntry | undefined): ProfileOwned {
+    const manual = Array.isArray(entry?.metadata?.manual) ? entry!.metadata!.manual as unknown[] : [];
+    const raw = entry?.metadata?.cleared && typeof entry.metadata.cleared === "object" ? entry.metadata.cleared as Record<string, unknown> : {};
+    const cleared: ProfileOwned["cleared"] = {};
+    for (const field of PROFILE_FIELDS) {
+        const texts = Array.isArray(raw[field.id]) ? (raw[field.id] as unknown[]).filter((text): text is string => typeof text === "string" && !!text) : [];
+        if (texts.length) cleared[field.id] = texts.slice(-CLEARED_KEEP);
+    }
+    return { manual: PROFILE_FIELDS.map(field => field.id).filter(id => manual.includes(id)), cleared };
+}
+
+/** 整理結果要存之前：她改過的欄照她的；她清掉的內容拿掉，跟那些不像的新句子才留 */
+function keepOwned(current: ImpressionProfile, incoming: ImpressionProfile, { manual, cleared }: ProfileOwned): ImpressionProfile {
+    const out: ImpressionProfile = { ...incoming };
+    for (const { id } of PROFILE_FIELDS) {
+        if (manual.includes(id) && current[id]) { out[id] = current[id]; continue; }
+        const gone = cleared[id];
+        if (!gone || !out[id]) continue;
+        const parts = gone.flatMap(text => [text, ...text.split(/[，。；、,;]/)]).map(text => text.trim()).filter(text => text.length >= 2);
+        const like = (text: string) => parts.some(part => part.includes(text) || text.includes(part) || coverage(text, part) >= CONFIRM_COVERAGE || coverage(part, text) >= CONFIRM_COVERAGE);
+        const left = out[id]!.split(/(?<=[，。；,;])/).filter(clause => { const text = clause.replace(/[，。；,;\s]+$/, "").trim(); return text && !like(text); }).join("").replace(/[，；,;\s]+$/, "");
+        if (left) out[id] = left; else delete out[id];
     }
     return out;
 }
@@ -218,18 +247,20 @@ export function parseImpressionProfile(text: string): ImpressionProfile | null {
 /**
  * 注入用的一行：每欄最多 60 字；跟「對你的長期印象」條目重複的欄位略過，不重複送。全空回傳空字串。
  */
-export function profilePromptLine(profile: ImpressionProfile, impressionItems: string[] = []): string {
+export function profilePromptLine(profile: ImpressionProfile, impressionItems: string[] = [], manual: readonly ProfileFieldId[] = []): string {
     const parts: string[] = [];
     for (const field of PROFILE_FIELDS) {
         const value = profile[field.id];
         if (!value) continue;
+        // 她自己寫的整句送，不切也不略過
+        if (manual.includes(field.id)) { parts.push(`${field.label}：${value}`); continue; }
         if (impressionItems.some(item => coverage(value, item) >= 0.8)) continue;
         parts.push(`${field.label}：${value.slice(0, PROFILE_PROMPT_FIELD_MAX)}`);
     }
     return parts.length ? `【我對你的了解】${parts.join("；")}` : "";
 }
 
-export async function loadProfile(characterId: string): Promise<{ profile: ImpressionProfile; updatedAt?: string; history: Array<{ at: string; profile: ImpressionProfile }> }> {
+export async function loadProfile(characterId: string): Promise<{ profile: ImpressionProfile; manual: ProfileFieldId[]; updatedAt?: string; history: Array<{ at: string; profile: ImpressionProfile }> }> {
     const entry = (await loadMemoryEntriesByType(characterId, "cognition")).find(item => item.metadata?.block === PROFILE_BLOCK);
     const history = Array.isArray(entry?.metadata?.history)
         ? (entry!.metadata!.history as unknown[]).map(item => {
@@ -237,23 +268,31 @@ export async function loadProfile(characterId: string): Promise<{ profile: Impre
             return { at: String(record.at ?? ""), profile: cleanProfile(record.profile) };
         }).filter(item => item.at && Object.keys(item.profile).length)
         : [];
-    return { profile: readProfile(entry), updatedAt: entry?.updatedAt, history };
+    return { profile: readProfile(entry), manual: readProfileOwned(entry).manual, updatedAt: entry?.updatedAt, history };
 }
 
-/** 寫入新的側寫；舊的那版放進 history（最多留 3 版），看得出變化。 */
 function sameProfile(a: ImpressionProfile, b: ImpressionProfile): boolean {
     return PROFILE_FIELDS.every(field => (a[field.id] ?? "") === (b[field.id] ?? ""));
 }
 
-export async function saveProfile(characterId: string, profile: ImpressionProfile): Promise<void> {
+/** 寫入新的側寫；舊的那版放進 history（最多留 3 版），看得出變化。by＝她自己改的那一欄（清空就是 profile 裡沒有）；restore＝她按復原，照給的寫 */
+export async function saveProfile(characterId: string, profile: ImpressionProfile, { by, restore = false }: { by?: ProfileFieldId; restore?: boolean } = {}): Promise<void> {
     const now = new Date().toISOString();
     const existing = (await loadMemoryEntriesByType(characterId, "cognition", { strict: true })).find(item => item.metadata?.block === PROFILE_BLOCK);
     const previous = readProfile(existing);
     const oldHistory = Array.isArray(existing?.metadata?.history) ? existing!.metadata!.history as unknown[] : [];
-    const clean = cleanProfile(profile);
+    const owned = readProfileOwned(existing);
+    let clean = cleanProfile(profile);
+    if (by) {
+        clean = { ...previous, [by]: clean[by] };
+        if (!clean[by]) delete clean[by];
+        owned.manual = owned.manual.filter(id => id !== by);
+        if (clean[by]) { owned.manual.push(by); delete owned.cleared[by]; }
+        else if (previous[by]) owned.cleared[by] = [...(owned.cleared[by] ?? []), previous[by]!].slice(-CLEARED_KEEP);
+    } else if (!restore) clean = keepOwned(previous, clean, owned);
     // 內容沒變就不動（不多存一版、不改時間）
-    if (existing && sameProfile(previous, clean)) return;
-    const history = Object.keys(previous).length
+    if (existing && !by && sameProfile(previous, clean)) return;
+    const history = Object.keys(previous).length && !sameProfile(previous, clean)
         ? [...oldHistory, { at: existing!.updatedAt, profile: previous }].slice(-PROFILE_HISTORY_KEEP)
         : oldHistory;
     await saveMemoryEntry({
@@ -265,12 +304,12 @@ export async function saveProfile(characterId: string, profile: ImpressionProfil
         importance: 0.9,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
-        metadata: { block: PROFILE_BLOCK, profile: clean, history },
+        metadata: { block: PROFILE_BLOCK, profile: clean, history, ...(owned.manual.length ? { manual: owned.manual } : {}), ...(Object.keys(owned.cleared).length ? { cleared: owned.cleared } : {}) },
     });
 }
 
-function describeProfile(profile: ImpressionProfile): string {
-    const lines = PROFILE_FIELDS.map(field => `  ${field.id}「${field.label}」：${profile[field.id] ?? "（空）"}`);
+function describeProfile(profile: ImpressionProfile, manual: readonly ProfileFieldId[] = []): string {
+    const lines = PROFILE_FIELDS.map(field => `  ${field.id}「${field.label}」：${profile[field.id] ?? "（空）"}${manual.includes(field.id) ? "（手動）" : ""}`);
     return `profile「對使用者的側寫」（每欄一句，40 字內）：\n${lines.join("\n")}`;
 }
 
@@ -301,10 +340,10 @@ export async function rewriteCognition(
     if (!apiConfig) return { success: false, error: "未配置記憶總結 API" };
 
     const state = await loadCognitionState(characterId);
-    const { profile } = await loadProfile(characterId);
+    const { profile, manual } = await loadProfile(characterId);
     const prompt = DEFAULT_COGNITION_PROMPT
         .replace(/\{\{char\}\}/gi, characterName)
-        .replace(/\{\{blocks\}\}/gi, () => `${describeBlocks(state)}\n${describeProfile(profile)}`)
+        .replace(/\{\{blocks\}\}/gi, () => `${describeBlocks(state)}\n${describeProfile(profile, manual)}`)
         .replace(/\{\{events\}\}/gi, () => newMemoriesText)
         + MEMORY_WRITING_RULES
         + coreRetractedSection(retracted.befores, "清單和側寫");
@@ -366,7 +405,9 @@ export async function rewriteCognition(
     if (befores.length) {
         const clean: ImpressionProfile = {};
         let touched = false;
+        const own = readProfileOwned(profileEntry).manual;
         for (const field of PROFILE_FIELDS) {
+            if (own.includes(field.id)) { if (profile[field.id]) clean[field.id] = profile[field.id]; continue; }
             const old = scrubRetracted(profile[field.id] ?? "", befores, support).removed;
             if (old.length && profileEntry) records.push(buildScrubRecord(profileEntry, old.join("，"), { kind: "profile", field: field.id }, befores, now, records.length));
             const left = scrubRetracted((nextProfile ?? profile)[field.id] ?? "", befores, support);
