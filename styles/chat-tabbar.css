@@ -56,6 +56,8 @@
   pointer-events: none;
 }
 
+/* 淺色的卡片是白玻璃，捲到分頁列後面時要再壓暗一點，分頁的字才清楚 */
+:where(:root:not([data-float-theme="dark"])) .phone-shell .chat-app[data-dock]:not([data-own]) > .chat-tab-bar.chat-tab-bar { --dock-filter: blur(10px) contrast(.8) brightness(.32) saturate(2.3); --dock-thumb: rgb(255 255 255 / 12%); }
 .phone-shell .chat-app[data-dock] > .chat-tab-bar {
   --tabbar-active: #ffd2ad;
   --dock-tint: rgb(255 255 255 / 12%);

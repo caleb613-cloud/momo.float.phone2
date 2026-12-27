@@ -2,7 +2,7 @@
    只認 data-call-art（components/chat/call-sky.tsx）：sky＝天空；photo＝使用者自己的背景圖（最後一段）；
    own＝大畫面是角色圖片或自己的鏡頭，白字。
    手機上通話掛在 body 底下、不在 .phone-shell 裡，顏色都寫在這裡，不靠外層。
-   字照位置換深淺：data-hg-side（天空上深藍、雲海上白）。 */
+   通話的字照位置換深淺：data-hg-side（天空上深藍、雲海上白）；一起看會捲，固定一種（「一起看」那一段）。 */
 [data-call-art] {
   /* 預設是白字：雲海、深色、照片上 */
   --ca-ink: #fff;
@@ -289,6 +289,18 @@ body:has(.phone-shell:not([data-custom-font], [data-type-mode="sans"], [data-fon
 
 /* ── 一起看 ── */
 .watch-overlay[data-call-art] > :not(.call-sky, .call-photo) { position: relative; z-index: 1; }
+/* 天空：捲到哪裡都是同一種樣子。淺色深字配霧藍玻璃，深色白字配灰玻璃。說的話跟聊天室同一組泡泡（styles/tokens.css 的 --bubble-*） */
+:where(html:not([data-float-theme="dark"])) .watch-overlay[data-call-art="sky"] {
+  --ca-ink: #1a2440;
+  --ca-soft: #26314e;
+  --ca-glass: var(--mist-glass);
+  --ca-line: var(--mist-rim);
+  --ca-halo: none;
+  --ca-got: var(--mist-glass);
+  --ca-got-line: var(--mist-rim);
+  & .watch-compose { --ca-ink: #fff; }
+}
+:where(html[data-float-theme="dark"]) .watch-overlay[data-call-art="sky"] { --ca-got: rgb(56 64 78 / 72%); --ca-halo: 0 0 2px rgb(22 27 35 / 86%), 0 0 6px rgb(22 27 35 / 74%), 0 0 14px rgb(22 27 35 / 60%); }
 .watch-overlay[data-call-art] .watch-header { background: none; min-height: 52px; }
 .watch-overlay[data-call-art] :is(.watch-title, .page-back-btn) { color: var(--ca-ink); text-shadow: var(--ca-halo); }
 .watch-overlay[data-call-art] .watch-title { font-size: calc(17px * var(--app-text-scale, 1)); }
@@ -316,10 +328,15 @@ body:has(.phone-shell:not([data-custom-font], [data-type-mode="sans"], [data-fon
 /* 字幕和說明常常正好壓在地平線的亮光上：自己一小塊收暗的玻璃，一律白字 */
 .watch-overlay[data-call-art] > :is(.watch-caption-line, .watch-hint) { margin: 6px 12px 0; padding: 6px 12px; min-height: 0; border-radius: 12px; background: rgb(48 57 88 / 66%); color: #fff; text-shadow: none; }
 :where(html[data-float-theme="dark"]) .watch-overlay[data-call-art] > :is(.watch-caption-line, .watch-hint) { background: rgb(36 42 52 / 70%); }
+/* 輸入列上面那句、還沒說話時的提示：停在雲海上，用同一種暮藍底 */
+.watch-overlay[data-call-art="sky"] :is(.watch-chat > .watch-hint, .watch-log-empty) { width: fit-content; margin: 0 12px 8px; padding: 5px 12px; border-radius: 12px; background: rgb(48 57 88 / 66%); color: #fff; text-shadow: none; }
+:where(html[data-float-theme="dark"]) .watch-overlay[data-call-art="sky"] :is(.watch-chat > .watch-hint, .watch-log-empty) { background: rgb(36 42 52 / 70%); }
 .watch-overlay[data-call-art] .watch-caption-line { font-size: calc(14px * var(--app-text-scale, 1)); }
 .watch-overlay[data-call-art] .watch-log { -webkit-mask-image: linear-gradient(transparent, #000 12px); mask-image: linear-gradient(transparent, #000 12px); padding-top: 12px; }
 .watch-overlay[data-call-art] .watch-msg { padding: 7px 13px; border: 0; border-radius: 17px; background: var(--ca-got); box-shadow: inset 0 0 0 1px var(--ca-got-line); color: var(--ca-ink); animation: call-art-rise .22s ease-out; }
 .watch-overlay[data-call-art] .watch-msg-user { background: var(--ca-sent); box-shadow: none; color: var(--ca-sent-ink); }
+.watch-overlay[data-call-art="sky"] .watch-msg { background: var(--bubble-other); box-shadow: inset 0 0 0 1px var(--bubble-other-line); color: var(--bubble-other-ink); text-shadow: none; }
+.watch-overlay[data-call-art="sky"] .watch-msg-user { background: var(--bubble-self); box-shadow: inset 0 0 0 1px var(--bubble-self-line); color: var(--bubble-self-ink); }
 .watch-overlay[data-call-art] .watch-msg:has(> .watch-msg-img) { padding: 4px; border-radius: 14px; }
 .watch-overlay[data-call-art] .watch-msg-img { border-radius: 10px; }
 .watch-overlay[data-call-art] .watch-icon-btn { width: 44px; height: 44px; color: var(--ca-ink); }

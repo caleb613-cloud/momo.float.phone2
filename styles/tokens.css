@@ -288,6 +288,26 @@
   --bubble-self-line: rgb(255 255 255 / 17%);
 }
 
+/* 淺色的卡片：霧藍玻璃配深字，滑到天空、夕陽、雲海都是同一種。設定、現實世界、角色檔案、訊息、聯絡人、主頁、
+   聊天資訊、聊天的彈窗和表情包管理都用這一組，只在這裡改。深色、使用者自己的配色不走這裡 */
+:root {
+  --mist-glass: rgb(204 218 241 / 70%);
+  --mist-rim: rgb(255 255 255 / 40%);
+  --mist-ink: rgb(24 34 58);
+  --mist-soft: rgb(39 50 77);
+  --mist-line: rgb(24 34 58 / 15%);              /* 分隔線 */
+  --mist-edge: rgb(24 34 58 / 34%);              /* 卡片裡的按鈕、小框 */
+  --mist-field: rgb(255 255 255 / 30%);          /* 輸入框 */
+  --mist-field-edge: rgb(24 34 58 / 24%);
+  --mist-fill: rgb(40 60 112 / 14%);             /* 選中、主要按鈕 */
+  --mist-on: rgb(226 235 250 / 88%);             /* 卡片外面的主要按鈕、選中的分頁 */
+  --mist-sheet: rgb(214 226 246 / 88%);          /* 彈窗、面板：厚一點 */
+  --mist-solid: rgb(208 220 242);                /* 浮在清單上的列 */
+  --mist-danger: rgb(104 14 28);
+  --mist-good: rgb(12 60 42);
+  --mist-warn: rgb(82 42 2);
+}
+
 /* 沿用美化包的主題訊號與 :root 權重，讓自訂色票優先。 */
 :root:where([data-float-theme="dark"][data-float-dark]) {
   --c-header-bg: #181e2c;

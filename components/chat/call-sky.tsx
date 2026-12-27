@@ -27,9 +27,6 @@ const PARTS: [string, string][] = [
     [".gcall-topbar-video", ".gcall-topbar-title, .gcall-topbar-sub"],
     [SUBTITLES, ".call-subtitle, .gcall-subtitle-bubble"],
     [".call-initial-area", ".call-initial"],
-    [".watch-overlay", ".watch-header > *, .watch-status > *, .watch-caption-line, .watch-overlay > .watch-hint, .watch-chat > :is(.watch-hint, .watch-error)"],
-    [".watch-start", ".watch-lead, .watch-input, .watch-btn, .watch-error, .watch-card, .watch-history-label"],
-    [".watch-log", ".watch-msg, .watch-log-empty"],
     [".modal-overlay", ".modal-title, .modal-body p, .modal-footer button"],
 ];
 

@@ -14,7 +14,6 @@ import { resolvePromptTimeAware } from "./prompt-time";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { resolveCharacterEra } from "./real-world/era";
 import { prepareShortTermContext } from "./short-term-assembler";
-import { isSeparateWorld } from "./world-setting-priority";
 import {
   loadApiConfigs,
   loadBindingConfig,
@@ -113,8 +112,8 @@ function buildGameNowNote(character: Character, userName: string, gender?: strin
     const time = buildCharacterTimeContext(aiSelf ? null : character.timeZone, now);
     const userTime = `${time.systemTime}，${time.systemWeekday}`;
     if (era) lines.push(buildEraTimeLine(now, time.characterTimeZone || time.systemTimeZone, era));
-    else if (time.hasDifference) lines.push(`你那邊現在：${time.characterTime}，${time.characterWeekday}；${userName}那邊現在：${userTime}`);
-    else lines.push(aiSelf || isSeparateWorld(character.id) ? `${userName}那邊現在：${userTime}` : `現在：${userTime}`);
+    // 坐在同一桌：只有一個現在，不分你那邊、對方那邊
+    else lines.push(`現在：${userTime}`);
   }
   if (!gender || gender === "保密") lines.push(`${userName}的性別：上面的資料有寫就照著，沒寫就叫名字或用「你」，不要猜。`);
   return lines.filter(Boolean).join("\n");
@@ -169,6 +168,8 @@ export async function buildGameRolePackage(input: {
       : "",
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
+    // 內建桌遊（真心話、鬥地主）預設就坐在同一桌，不看世界觀；自製遊戲不帶
+    ...(input.recent ? { storyMeet: "table" as const, imaginative: true } : {}),
     worldBookActivationContext: activationContext,
     recentBlocks: shortTerm?.recentBlocks ?? [],
     unifiedRecentItems: shortTerm?.unifiedRecentItems

@@ -3,9 +3,6 @@
 import { useEffect, type RefObject } from "react";
 import { SKY_LINE_BELOW, trackSkySides } from "@/lib/home-glass-sides";
 
-/** 清單頁自己指定哪些算一列，不走整棵樹：只看已經畫出來的字 */
-const LIST_ROWS = ".chat-list-tab, .chat-inbox-copy > *, .chat-contacts-new, .contact-letter-header, .contact-alpha-letter, .chat-search-bar, .ui-empty > *, .chat-list-empty > *, .chat-inbox-results > .rounded-2xl > *";
-
 /** 天空底圖 1290×2795、置中鋪滿；地平線在圖高 41.6% 的地方 */
 export function skyLine(page: HTMLElement): number {
     const { clientWidth: width, clientHeight: height } = page;
@@ -13,34 +10,7 @@ export function skyLine(page: HTMLElement): number {
     return height / 2 - image * 0.084 + SKY_LINE_BELOW;
 }
 
-/** 天空固定、內容捲動時，字照位置換深淺（顏色在 styles/chat-list.css）。
- *  換到內頁、打開新增好友都是外層直接多一塊，所以只看外層的直接子項。 */
-export function useChatSky(pageRef: RefObject<HTMLElement | null>) {
-    useEffect(() => {
-        const page = pageRef.current;
-        if (!page) return;
-        const tracked = new Map<HTMLElement, () => void>();
-        const sync = () => {
-            const bodies = new Set(page.querySelectorAll<HTMLElement>(".page-shell > .page-body"));
-            for (const [body, stop] of tracked) if (!bodies.has(body)) { stop(); tracked.delete(body); }
-            for (const body of bodies) {
-                if (tracked.has(body)) continue;
-                const list = body.parentElement?.classList.contains("chat-inbox");
-                tracked.set(body, trackSkySides(body, {
-                    horizon: () => page.clientHeight ? skyLine(page) - (page.clientHeight - body.offsetHeight) : null,
-                    ...(list ? { rows: (scroller: HTMLElement) => scroller.querySelectorAll(LIST_ROWS) } : {}),
-                }));
-            }
-        };
-        sync();
-        const observer = new MutationObserver(sync);
-        observer.observe(page, { childList: true });
-        return () => {
-            observer.disconnect();
-            tracked.forEach(stop => stop());
-        };
-    }, [pageRef]);
-}
+// 訊息、聯絡人、主頁、聊天資訊從頭到尾同一種樣子（styles/chat-list.css），不在這裡照位置換色
 
 const MODALS = ".modal-overlay, .feed-comment-modal-layer";
 /** 彈窗裡自己會捲的一段，分開看 */
@@ -70,7 +40,7 @@ function layoutTop(element: HTMLElement, root: HTMLElement): number {
     return top;
 }
 
-/** 彈窗跟頁面卡片同一種淡玻璃，字也照位置換深淺。深色整張都是白字，不用換 */
+/** 朋友圈的彈窗：停著不捲，字照壓在哪裡換深淺。深色整張都是白字，不用換 */
 export function useModalSky(rootRef: RefObject<HTMLElement | null>, ready: boolean) {
     useEffect(() => {
         const root = rootRef.current;
@@ -81,7 +51,7 @@ export function useModalSky(rootRef: RefObject<HTMLElement | null>, ready: boole
             const parts = new Set<HTMLElement>();
             // 朋友圈換過封面時，彈窗後面不一定是天空，照舊全部白字
             if (root.clientHeight && !(floatTheme === "dark" && floatDark === "app") && !root.querySelector(".moments-art.has-cover")) {
-                const modals = [...root.querySelectorAll<HTMLElement>(MODALS), ...document.querySelectorAll<HTMLElement>("body > .moments-modal")];
+                const modals = [...[...root.querySelectorAll<HTMLElement>(MODALS)].filter(modal => modal.closest(".moments-art")), ...document.querySelectorAll<HTMLElement>("body > .moments-modal")];
                 for (const modal of modals) {
                     parts.add(modal);
                     for (const part of modal.querySelectorAll<HTMLElement>(MODAL_SCROLLERS)) if (!part.parentElement?.closest(MODAL_SCROLLERS)) parts.add(part);

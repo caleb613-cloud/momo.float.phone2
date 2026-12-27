@@ -13,6 +13,7 @@ const rgb = (color: Rgb) => `rgb(${color.map(Math.round).join(" ")})`;
 
 /** 主題設了卡片、面板顏色時，算好薄玻璃寫在外層：data-frost 記哪幾種要做，--frost-card（帶主題色的玻璃）、
  *  --frost-card-ink-sky／-clouds、--frost-card-soft-sky／-clouds（壓在天空、雲海上的字），面板的是 --frost-panel…。
+ *  會從天空捲到雲海的用 --frost-card-fixed、-fixed-ink、-fixed-soft：厚一點，從頭到尾同一種字色。
  *  自己寫 CSS 指定了底色、或主題色本來就半透明的，照使用者的，不做。接在 useOwnInk 後面。 */
 export function useThemeFrost(rootRef: RefObject<HTMLElement | null>, own: OwnStyles, { mine, day, night }: FrostOptions) {
   useLayoutEffect(() => {
@@ -37,6 +38,10 @@ export function useThemeFrost(rootRef: RefObject<HTMLElement | null>, own: OwnSt
         if (!ink) continue;
         const frost = frostFor(solid(color), solid(ink.color), solid(title && get("text") || ink.color), dark ? night : day);
         put(`--frost-${part}`, `rgb(${frost.tint.map(Math.round).join(" ")} / ${Math.round(frost.veil * 100)}%)`);
+        const { fixed } = frost;
+        put(`--frost-${part}-fixed`, `rgb(${fixed.tint.map(Math.round).join(" ")} / ${Math.round(fixed.veil * 100)}%)`);
+        put(`--frost-${part}-fixed-ink`, rgb(fixed.ink));
+        put(`--frost-${part}-fixed-soft`, rgb(fixed.soft));
         for (const side of ["sky", "clouds"] as const) {
           put(`--frost-${part}-ink-${side}`, rgb(frost[side].ink));
           put(`--frost-${part}-soft-${side}`, rgb(frost[side].soft));

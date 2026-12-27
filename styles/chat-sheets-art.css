@@ -1,7 +1,7 @@
 @import "./chat-photo-art.css";
 @import "./chat-own-art.css";
 /* 聊天室「＋」打開的彈窗、訊息的彈窗和底部面板、AI 助手的彈窗：跟聊天室同一片天空、同一種淡玻璃。
-   外層是 components/chat/room-sheet.tsx 的 .room-sheet；字的深淺照 data-hg-side。
+   外層是 components/chat/room-sheet.tsx 的 .room-sheet；淺色是霧藍玻璃配深字（styles/tokens.css 的 --mist-*），深色是白字，位置在哪裡都一樣。
    手機上聊天室搬到 body 底下，選擇器不能靠 .phone-shell。 */
 html:root:root:root:root .chat-room-wrapper[data-room-art] {
   --sheet-ink: #fff;
@@ -27,17 +27,7 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
   /* 兩層彈窗：下面那層整個收淡 */
   & .room-sheet:has(+ .room-sheet) { & > :is(.modal-overlay, .chat-html-overlay) > * { visibility: hidden; } }
 
-  & .room-sheet [data-hg-side="sky"] {
-    --sheet-ink: rgb(21 30 54);
-    --sheet-soft: rgb(33 44 71);
-    --sheet-line: rgb(255 255 255 / 52%);
-    --sheet-field: rgb(255 255 255 / 26%);
-    --sheet-back: rgb(255 255 255 / 20%);
-    --sheet-go: rgb(255 255 255 / 46%);
-    --sheet-shade: none;
-    --sheet-dot: #b8602a;
-  }
-  & .room-sheet :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel, [data-hg-side]) {
+  & .room-sheet :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) {
     --c-text: var(--sheet-ink);
     --c-text-title: var(--sheet-ink);
     --c-icon: var(--sheet-soft);
@@ -103,7 +93,6 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
   }
   & .room-sheet :is(.ui-btn-success, .ui-btn-primary, .ui-btn-action, .ui-btn-redpacket, .ui-btn-transfer, .room-sheet-go) { background: var(--sheet-go) !important; }
   & .room-sheet :is(.ui-btn-danger, .ui-btn-soft-danger) { --sheet-ink: #ffdcd7; background: rgb(160 62 62 / 34%) !important; }
-  & .room-sheet [data-hg-side="sky"] :is(.ui-btn-danger, .ui-btn-soft-danger) { --sheet-ink: #7d1825; background: rgb(255 226 222 / 46%) !important; }
   & .room-sheet :is(.ui-btn-success, .ui-btn-primary, .ui-btn-action, .room-sheet-go):disabled { opacity: .56; }
 
   /* 紅包、轉帳：顏色留在幣別符號和底線 */
@@ -148,6 +137,21 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
   & > .chat-custom-app-layer .chat-custom-app-head { height: 54px; padding: 0 12px 0 18px; border-bottom: 0; background: none; }
   & > .chat-custom-app-layer .chat-custom-app-title { color: inherit; font-family: var(--float-art-serif); font-size: calc(17px * var(--app-text-scale, 1)); font-weight: 400; letter-spacing: .04em; }
   & > .chat-custom-app-layer :is(.chat-custom-app-icon, .chat-custom-app-close) { background: rgb(255 255 255 / 30%); color: inherit; }
+}
+
+/* 淺色的天空（使用者自己的背景圖是 photo，不走這裡） */
+html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-room-art=""] .room-sheet {
+  --sheet-ink: var(--mist-ink);
+  --sheet-soft: var(--mist-soft);
+  --sheet-line: var(--mist-field-edge);
+  --sheet-field: var(--mist-field);
+  --sheet-back: rgb(40 60 112 / 6%);
+  --sheet-go: var(--mist-fill);
+  --sheet-glass: var(--mist-sheet);
+  --sheet-shade: none;
+  --sheet-dot: #86380e;
+  & :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) { --c-danger: var(--mist-danger); border-color: var(--mist-rim); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  & :is(.ui-btn-danger, .ui-btn-soft-danger) { --sheet-ink: var(--mist-danger); background: rgb(143 31 42 / 11%) !important; }
 }
 
 /* 深色：12% 白的灰黑淡玻璃，整張都是亮字，字後面一圈暗暈 */
@@ -215,8 +219,7 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
 
 /* ── 訊息的彈窗和底部面板：刪除確認、編輯、紅包轉帳明細、重新生成圖片、名片、思考過程、用到的記憶 ── */
 html:root:root:root:root .chat-room-wrapper[data-room-art] .room-sheet {
-  & :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel, [data-hg-side]) { --c-danger: #ffcfc8; --c-icon-active: var(--sheet-dot); }
-  & [data-hg-side="sky"] { --c-danger: #8a1c28; }
+  & :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) { --c-danger: #ffcfc8; --c-icon-active: var(--sheet-dot); }
   & .ui-icon-circle { border: .7px solid var(--sheet-line); background: var(--sheet-back); color: var(--sheet-ink); }
   & .menu-desc, & .modal-dialog p { color: var(--sheet-ink); opacity: 1; }
 

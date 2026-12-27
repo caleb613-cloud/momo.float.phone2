@@ -1,8 +1,8 @@
-// lib/story-meet.ts — 故事類 App（漫卷、共創、冒險、黑市小劇場）：不論角色選哪種世界觀，故事裡兩人預設就是見得到面。
+// lib/story-meet.ts — 故事類 App（漫卷、共創、冒險、黑市小劇場）和內建桌遊（真心話大冒險、鬥地主）：不論角色選哪種世界觀，故事裡兩人預設就是見得到面。
 // 只壓過角色卡、世界書、記憶裡「能不能見面」那一點，其他設定照送；規則放在原本那次請求裡，不多打一次。
 // 其他 App（私聊、群聊、線下、查手機、脆、時光信、邀約、日曆、劇情、攻略本、夢境）不使用這裡。
 
-export type StoryMeetKind = "vn" | "cocreate" | "adventure" | "theater";
+export type StoryMeetKind = "vn" | "cocreate" | "adventure" | "theater" | "table";
 
 /** 組裝器沒拿到使用者名字時的佔位，不能直接放進句子裡 */
 const PLACEHOLDER_NAMES = new Set(["", "你", "user", "使用者"]);
@@ -12,13 +12,14 @@ const PLACE_LINE: Record<StoryMeetKind, (who: string) => string> = {
     cocreate: who => `你和${who}就在同一個地方一起創作，可以面對面討論；作品裡寫到你們兩人時，也是在同一個世界、同一個地方，見得到面。`,
     adventure: who => `不管在遊戲裡還是遊戲外，你和${who}都在同一個世界、同一個地方，見得到面，可以面對面說話、碰觸、一起行動。分頭行動時照各自的位置寫，會合就見得到。`,
     theater: who => `這場小劇場裡，你和${who}就在同一個世界、同一個現場，見得到面，可以面對面說話、碰觸、一起行動。劇情指令另外寫了場景的，照劇情指令。`,
+    table: who => `你和${who}、其他玩家就坐在同一張桌子旁一起玩，見得到面，可以面對面說話，看得到彼此的表情和動作。`,
 };
 
 export function buildStoryMeetBlock(kind: StoryMeetKind, userName: string | null | undefined): string {
     const name = (userName ?? "").trim();
     const who = PLACEHOLDER_NAMES.has(name.toLowerCase()) ? "對方" : name;
     return [
-        "### 故事裡的見面（這一點最優先）",
+        `### ${kind === "table" ? "桌上" : "故事裡"}的見面（這一點最優先）`,
         `- ${PLACE_LINE[kind](who)}`,
         "- 禁止把兩人的互動寫成隔著手機、螢幕或訊息，也禁止寫成跨世界、碰不到或見不到面。",
         "- 直接當成本來就在一起，禁止解釋或暗示為什麼能見面，也禁止特別感嘆終於見到了。",
