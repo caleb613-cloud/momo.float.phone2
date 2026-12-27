@@ -102,6 +102,8 @@ export type ChatSession = {
     groupMutes?: Record<string, string>; // (characterId | "self") → mute expiry ISO
     allowAdminActionsOnUser?: boolean; // characters may kick/mute the user (default off)
     isSpectator?: boolean; // 圍觀群：使用者不在群內，只能生成/線下
+    /** 成員進出的時間（lib/group-membership.ts）：進群前、離群後的內容不算他看過 */
+    memberChanges?: Array<{ id: string; type: "join" | "leave"; at: string }>;
 };
 
 export type ChatMessageStatus = "sending" | "sent" | "read" | "failed" | "rejected";
@@ -128,6 +130,8 @@ export type ChatMessage = {
     toolExecutionId?: string; // Links visible tool attachments to their persisted tool result
     editableResponseText?: string; // Processed text shown in the reply editor
     isRetracted?: boolean;
+    /** 收回的時候他還沒回過話：這則從來沒交給他看，之後不管回幾次都不送內容 */
+    retractedUnseen?: boolean;
     mediaType?: "image" | "audio" | "video"
         | "red_packet" | "transfer" | "location"
         | "poke" | "sticker" | "quote" | "dice"
@@ -2147,12 +2151,15 @@ export function editChatMessage(messageId: string, newContent: string) {
     }
 }
 
-export function retractChatMessage(messageId: string) {
+/** maybeSent：收回時他正在回，這則可能已經送出去了，不能說他沒看到 */
+export function retractChatMessage(messageId: string, { maybeSent = false }: { maybeSent?: boolean } = {}) {
     const msgIdx = _messagesCache.findIndex(m => m.id === messageId);
     if (msgIdx !== -1) {
         const target = _messagesCache[msgIdx];
         noteChangedMessage(_sessionsForLate(target.sessionId), target, target.content?.trim() || target.mediaData?.label || "", null);
-        _messagesCache[msgIdx] = { ..._messagesCache[msgIdx], isRetracted: true };
+        const unseen = target.role === "user" && !maybeSent
+            && !_messagesCache.some((m, i) => m.sessionId === target.sessionId && m.role === "assistant" && (m.createdAt > target.createdAt || (m.createdAt === target.createdAt && i > msgIdx)));
+        _messagesCache[msgIdx] = { ..._messagesCache[msgIdx], isRetracted: true, ...(unseen ? { retractedUnseen: true } : {}) };
         markMessagesChanged();
         dbPutMessage(_messagesCache[msgIdx]);
         syncQuotesOf(_messagesCache[msgIdx].sessionId, messageId, "已撤回的訊息");

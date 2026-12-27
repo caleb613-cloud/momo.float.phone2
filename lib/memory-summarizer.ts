@@ -6,7 +6,7 @@ import { NO_MATERIAL_MESSAGE } from "./memory-types";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
 import { memoryPeopleSection } from "./memory-people";
 import { userPronouns } from "./user-pronouns";
-import { addUnproven, checkProof, ownPart, proofCode, proofSection, sameScript, type ProofContext, type UnprovenMemory } from "./memory-proof";
+import { addUnproven, asStory, checkProof, onlyFromStory, ownPart, proofCode, proofSection, sameScript, type ProofContext, type UnprovenMemory } from "./memory-proof";
 import type { MemoryEntry } from "./memory-types";
 import { isAnotherTime, memoryEventDateKey, resolveItemDate } from "./memory-event-time";
 import { isUserMemory } from "./memory-patch";
@@ -131,9 +131,10 @@ async function pickRelatedMemories(
 /** 劇情、漫卷、小劇場、共創、跑團寫進時間軸時帶的標記 */
 const FICTION_MARK = "故事情節，不是真的發生";
 
-export function buildSummaryAppendix(promptTemplate: string, relatedText: string, context: { persona?: string; user?: string; fiction?: boolean } = {}): string {
+export function buildSummaryAppendix(promptTemplate: string, relatedText: string, context: { persona?: string; user?: string; fiction?: boolean; reading?: boolean } = {}): string {
     const lines: string[] = [];
     if (context.fiction) lines.push(`事件記錄裡標了「${FICTION_MARK}」的，是一起寫或一起玩的故事：記成「我們一起寫／玩了什麼故事」，不要當成現實發生過的事；故事裡的事不要拿來糾正舊記憶。`);
+    if (context.reading) lines.push("前面標了「共讀《書名》」的，是一起看那本書時說的話：記成對那本書的看法，並寫出書名；書裡人物做的事、照書裡口氣講的話，禁止當成使用者自己現在的事。");
     if (!/\{\{persona\}\}/i.test(promptTemplate) && context.persona?.trim()) lines.push(`我是誰（人設摘要，用來判斷什麼值得記、用我的口吻記）：\n${context.persona.trim()}`);
     if (!/\{\{user\}\}/i.test(promptTemplate) && context.user?.trim()) lines.push(`對方的資料：\n${context.user.trim()}`);
     const hasRelated = /\{\{related\}\}/i.test(promptTemplate);
@@ -218,6 +219,7 @@ async function summarizeChunk(
             : withNames([personaText.trim(), lore() ? `世界設定：\n${lore()}` : ""].filter(Boolean).join("\n\n")),
         user: context.user,
         fiction: eventsText.includes(FICTION_MARK),
+        reading: chunk.some(entry => /^\[共讀《/.test(entry.content)),
     });
     // 一次掃完：換進去的內容（人設、聊天）裡就算有 {{…}} 或 $ 符號也原樣保留
     const spanTime = (iso: string) => (context.timeAware ? formatPromptTimestamp(iso, { timeZone: context.timeZone }).slice(1, -1) : "") || iso;
@@ -365,6 +367,15 @@ async function summarizeChunk(
     const proofOf = (index: number) => { const result = proofs[index]; return result?.ok ? result.proof ?? [] : []; };
     // 核對到的那幾則一定算來源，收回或改過時才跟得到
     const sources = items.map((item, index) => Array.from(new Set([...sourceMessagesOf(item.content, chunk), ...proofOf(index).map(ref => ref.id)])));
+    // 只有故事當根據的：寫明是故事，不拿去糾正、也不併進現實的記憶
+    const story = new Set(items.flatMap((item, index) => onlyFromStory(item.content, sources[index], chunk) ? [index] : []));
+    for (const index of story) items[index] = { ...items[index], content: asStory(items[index].content), correct: undefined };
+    // 每條照自己對得上的紀錄歸來源；對不上的才照整批最多的那個
+    const sourceOf = (index: number) => {
+        const counts = new Map<string, number>();
+        for (const entry of chunk) if (sources[index].includes(entry.id)) counts.set(entry.sourceApp, (counts.get(entry.sourceApp) ?? 0) + 1);
+        return ([...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? dominantSource) as MemoryEntry["sourceApp"];
+    };
     const buildNew = (index: number, item: SummaryItem, embedding: number[] | undefined): MemoryEntry => {
         const itemDate = resolveItemDate(item.date, earliest, latest, context.timeZone);
         // 模型沒寫日期（或寫的離這批太遠）：當成這批最後發生的，補整理很久以前的聊天才不會變成今天的事
@@ -374,7 +385,7 @@ async function summarizeChunk(
         return {
             id: newId,
             characterId,
-            sourceApp: dominantSource as MemoryEntry["sourceApp"],
+            sourceApp: sourceOf(index),
             type: "long_term",
             content: item.content,
             embedding,
@@ -386,6 +397,7 @@ async function summarizeChunk(
             metadata: {
                 // 新版打分（1～5 正確換算）：重新評分舊記憶時不會再算到這條
                 scoreV: 2,
+                ...(story.has(index) ? { fiction: true } : {}),
                 summarizedEvents: chunk.length,
                 timeSpan: itemDate?.timeSpan ?? `${earliest} ~ ${latest}`,
                 eventAt,
@@ -447,7 +459,7 @@ async function summarizeChunk(
         // 同樣的經歷隔 3 天以上又發生：不是同一次，另存
         const itemDay = zonedDateKey(resolveItemDate(item.date, earliest, latest, context.timeZone)?.eventAt ?? latest, context.timeZone);
         const again = (entry: MemoryEntry) => isAnotherTime(item, itemDay, entry, context.timeZone);
-        const pool = existingLongTerm.filter(entry => entry.id !== target?.id && !again(entry));
+        const pool = existingLongTerm.filter(entry => entry.id !== target?.id && !again(entry) && (!story.has(index) || entry.metadata?.fiction === true));
         let embedding: number[] | undefined;
         if (canEmbed) {
             try {

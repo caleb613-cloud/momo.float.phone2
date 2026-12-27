@@ -7,6 +7,9 @@ import { lateMessageIds } from "./late-messages";
 import { getSystemInstructionPromptContent, isReadingDiscussMessage, isSystemInstructionMessage, loadChatSessions, loadChatMessages, type ChatMessage } from "./chat-storage";
 import { buildGroupAdminBracketText } from "./group-admin";
 import { loadMomentPosts, loadMomentComments } from "./moments-storage";
+import type { MomentComment, MomentPost } from "./moments-types";
+import { isTechnicalNotice, quoteHead, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
+import { presenceIn, wasEverIn } from "./group-membership";
 import { loadCharacters } from "./character-storage";
 import { resolveUserIdentity } from "./settings-storage";
 import { getLastSummarizedTimestamp, loadMemoryConfig } from "./memory-storage";
@@ -111,7 +114,7 @@ export type UnifiedRecentItem =
     };
 
 function isPromptHiddenChatMessage(
-    msg: Pick<ChatMessage, "mediaType" | "nativeToolResult" | "nativeToolCalls">,
+    msg: Pick<ChatMessage, "role" | "content" | "mediaType" | "nativeToolResult" | "nativeToolCalls">,
     options?: { includeNativeToolHistory?: boolean },
 ): boolean {
     // 文本協議的 tool_call / tool_result 是正常上下文。只有原生工具輪的
@@ -119,7 +122,9 @@ function isPromptHiddenChatMessage(
     return (msg.nativeToolCalls?.length && !options?.includeNativeToolHistory)
         || (msg.mediaType === "tool_result" && !!msg.nativeToolResult && !options?.includeNativeToolHistory)
         || msg.mediaType === "tool_notice"
-        || msg.mediaType === "memory_write_request";
+        || msg.mediaType === "memory_write_request"
+        // 給使用者看的錯誤提示不是發生過的事
+        || isTechnicalNotice(msg);
 }
 
 function renderCharacterMacro(text: string, charName?: string | null): string {
@@ -231,6 +236,18 @@ function resolveDirectChatBudgetStop(
     };
 }
 
+/** 一篇貼文底下，這幾位都看得到的留言和讚；回覆的那則有人看不到，這則也不算大家都看得到 */
+export function momentSeenByAll(post: MomentPost, viewerIds: readonly string[]): { comments: MomentComment[]; likes: MomentPost["likes"] } {
+    const visible = viewerIds.map(id => new Set(getVisibleMomentCommentsForCharacter(post, id, loadMomentComments(post.id)).map(comment => comment.id)));
+    let comments = loadMomentComments(post.id).filter(comment => visible.every(ids => ids.has(comment.id)));
+    if (viewerIds.length > 1) for (let before = -1; before !== comments.length;) {
+        before = comments.length;
+        const ids = new Set(comments.map(comment => comment.id));
+        comments = comments.filter(comment => !comment.replyToCommentId || ids.has(comment.replyToCommentId));
+    }
+    return { comments, likes: viewerIds.reduce((likes, id) => getVisibleMomentLikesForCharacter(post, id, likes), post.likes) };
+}
+
 /**
  * Load a unified timeline of native app data for a character.
  * Aggregates chat messages and moments interactions into a single sorted list.
@@ -256,6 +273,8 @@ export function loadNativeTimeline(
          * 只能用在只看時間軸尾端、或只取私聊最後幾筆的地方（私聊這一輪、群聊成員的私聊素材與世界書觸發）。不給就全部產生。
          */
         directChatTail?: number;
+        /** 群聊共用的部分：朋友圈底下只留這幾位都看得到的讚和留言。不給就照這位角色自己看得到的 */
+        momentViewers?: readonly string[];
         /** 搭配 directChatTail：還要往回找到使用者最後一則私聊訊息（群聊算空窗期用）。 */
         directChatNeedsLastUser?: boolean;
         /** 短期上下文照預算截斷時用：私聊條目從最新往回產生到「更早的一定會被截掉」為止，條件見 DirectChatBudgetStop。 */
@@ -273,7 +292,7 @@ export function loadNativeTimeline(
     const sessions = loadChatSessions();
     // Include direct chat session AND group sessions where this character participates
     const session = sessions.find(s => !s.isGroup && s.contactId === characterId);
-    const groupSessions = sessions.filter(s => s.isGroup && s.participantIds?.includes(characterId));
+    const groupSessions = sessions.filter(s => wasEverIn(s, characterId));
 
     const lateIds = options?.includeLateMessages ? lateMessageIds(characterId) : new Set<string>();
 
@@ -282,7 +301,11 @@ export function loadNativeTimeline(
         // 圍觀群她不在裡面：標出來，免得角色私聊時以為她也看到了
         const groupLabel = `群聊「${gs.groupName || "群聊"}${gs.isSpectator ? `・${userName}不在這個群` : ""}」`;
         const messages = loadChatMessages(gs.id);
+        // 進群前、離群後的內容他沒看到；拉他進群、移他出去的那則通知是他自己的事，留著
+        const present = presenceIn(gs, messages, characterId, charName);
+        const speakerName = (id: string | undefined) => { const from = messages.find(m => m.id === id); return from ? chars.find(c => c.id === from.senderCharacterId)?.name || from.senderName || "" : ""; };
         for (const msg of messages) {
+            if (!present(msg.createdAt) && !(msg.mediaType === "group_admin_notice" && msg.mediaData?.adminTargetName === charName)) continue;
             if (msg.isRetracted) continue;
             if (isPromptHiddenChatMessage(msg)) continue;
             if (options?.afterTimestamp && msg.createdAt <= options.afterTimestamp && !lateIds.has(msg.id)) continue;
@@ -358,6 +381,7 @@ export function loadNativeTimeline(
             }
 
             if (!content.trim()) continue;
+            content = quoteHead(msg, (role, id) => role === "user" ? userName : speakerName(id)) + withDeliveryNote(msg, unfenceReply(msg, content));
 
             entries.push({
                 id: msg.id,
@@ -380,7 +404,9 @@ export function loadNativeTimeline(
             if (isPromptHiddenChatMessage(msg)) return;
             if (options?.afterTimestamp && msg.createdAt <= options.afterTimestamp && !lateIds.has(msg.id)) return;
 
-            const msgLabel = formatPromptEventLabel("私聊", msg.createdAt, timeAware, timestampOptions);
+            // 陪讀時說的話寫明在聊哪本書，不跟平常的私聊混在一起
+            const msgLabel = formatPromptEventLabel(isReadingDiscussMessage(msg) ? `共讀《${getReadingBookTitle(msg)}》` : "私聊", msg.createdAt, timeAware, timestampOptions);
+            const role = speakerRole(msg);
 
             if (msg.role === "system") {
                 // UI-only notification — skip from prompt
@@ -422,7 +448,7 @@ export function loadNativeTimeline(
                 return;
             }
 
-            const sender = msg.role === "user" ? userName : msg.role === "tool" ? "工具" : charName;
+            const sender = role === "user" ? userName : role === "tool" ? "工具" : charName;
             let content = stripStateAndInnerForPrompt(msg.content || "");
 
             // Action notifications: always override content to bracket format (stored content is natural language for UI)
@@ -481,15 +507,17 @@ export function loadNativeTimeline(
             }
 
             if (!content.trim()) return;
+            content = quoteHead(msg, quoted => quoted === "user" ? userName : quoted === "assistant" ? charName : "") + withDeliveryNote(msg, unfenceReply(msg, content));
 
             entries.push({
                 id: msg.id,
                 sourceApp: "chat",
                 sourceDetail: "direct",
-                authorType: msg.role === "user" ? "user" : msg.role === "assistant" ? "character" : undefined,
-                ...(msg.role === "user" ? { byUser: true as const } : {}),
+                // 現實橋、自訂 App 可以指定「角色記成誰說的」：跟聊天送出去的同一個說法
+                authorType: role === "user" ? "user" : role === "assistant" ? "character" : undefined,
+                ...(role === "user" ? { byUser: true as const } : {}),
                 timestamp: msg.createdAt,
-                content: `${msgLabel} ${sender}: ${content}`,
+                content: role === "system" ? `${msgLabel} ${content}` : `${msgLabel} ${sender}: ${content}`,
             });
         };
         const directTail = options?.directChatTail;
@@ -538,8 +566,8 @@ export function loadNativeTimeline(
         if (!canCharacterSeeMomentPost(post, characterId)) continue;
         const isCharPost = post.authorId === characterId;
         const isUserPost = post.authorType === "user";
-        const comments = getVisibleMomentCommentsForCharacter(post, characterId, loadMomentComments(post.id));
-        const likes = getVisibleMomentLikesForCharacter(post, characterId, post.likes);
+        const seen = momentSeenByAll(post, options?.momentViewers?.length ? options.momentViewers : [characterId]);
+        const { comments, likes } = seen;
         const filteredComments = options?.afterTimestamp
             ? comments.filter(c => c.createdAt > options.afterTimestamp!)
             : comments;
@@ -925,12 +953,10 @@ export function loadNativeTimeline(
             customAppId: customEntry.appId,
             customAppName: customEntry.appName,
             customAppLabel: label,
-            content: formatStoredPromptEventContent(customEntry.summary, {
-                label,
-                timestamp: customEntry.createdAt,
-                timeAware,
-                timestampOptions,
-            }),
+            // 自己沒寫來源和時間的補上：不然「明天」不知道是哪天的明天
+            content: customEntry.summary.startsWith(`[${label}`)
+                ? formatStoredPromptEventContent(customEntry.summary, { label, timestamp: customEntry.createdAt, timeAware, timestampOptions })
+                : `${formatPromptEventLabel(label, customEntry.createdAt, timeAware, timestampOptions)} ${customEntry.summary}`,
         });
     }
 
@@ -1036,7 +1062,7 @@ export const MEMBER_PRIVATE_ENTRY_CHARS = 240;
 /** 每位成員私聊素材的 token 上限；實際上限還會依短期記憶預算按人數再壓低。 */
 export const MEMBER_PRIVATE_TOKEN_CAP = 800;
 
-export type MemberPrivateContext = { lastAt: number | null; entries: string[] };
+export type MemberPrivateContext = { lastAt: number | null; entries: string[]; /** 這份群聊紀錄裡有他不在場時說的話 */ missed?: boolean };
 
 /** 每位成員私聊素材的 token 上限：預設上限，和「短期預算的一半平分給每位成員」取小的（預算 0＝不限）。 */
 export function memberPrivateTokenCap(budget: number, memberCount: number): number {
@@ -1052,9 +1078,11 @@ export function pickMemberPrivateEntries(
     timeline: Array<Pick<NativeTimelineEntry, "sourceApp" | "sourceDetail" | "groupSessionId" | "timestamp" | "content">>,
     limit: number = MEMBER_PRIVATE_ENTRY_LIMIT,
     tokenCap: number = MEMBER_PRIVATE_TOKEN_CAP,
+    /** 不是每位成員都知道的（單人的小遊戲、專訪、只有他待過的群）也放這裡 */
+    alsoOwn: (entry: Pick<NativeTimelineEntry, "sourceApp" | "sourceDetail" | "groupSessionId" | "timestamp" | "content">) => boolean = () => false,
 ): string[] {
     const candidates = timeline
-        .filter(entry => ((isPrivateChatEntry(entry) && entry.sourceDetail !== "system") || isMemberOnlyAppEntry(entry)) && entry.content.trim())
+        .filter(entry => ((isPrivateChatEntry(entry) && entry.sourceDetail !== "system") || isMemberOnlyAppEntry(entry) || alsoOwn(entry)) && entry.content.trim())
         .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
     const picked: string[] = [];
     let tokens = 0;
@@ -1142,6 +1170,16 @@ function buildCoReadingBoundaryEntries(
             lastMode = mode;
         }
 
+        // 沒離開陪讀就換了一本：也要看得出從哪一句起是另一本
+        else if (mode === "reading" && activeBookTitle && bookTitle !== activeBookTitle) entries.push({
+            id: `coreading_switch_${msg.id}`,
+            sourceApp: "chat",
+            sourceDetail: "direct",
+            sessionId: msg.sessionId,
+            timestamp: msg.createdAt,
+            content: `[共讀${formatCoReadingTimestamp(msg.createdAt, params.timeAware, params.timestampOptions)}]${params.userName}和${params.characterName}放下《${activeBookTitle}》，換成共讀《${bookTitle}》`,
+        });
+
         if (mode === "reading") activeBookTitle = bookTitle;
     }
 
@@ -1181,7 +1219,8 @@ export function filterTimelineByAllowedSources(
     return entries.filter(entry => {
         const source = entry.sourceApp;
         if (source === "chat") {
-            if (entry.sourceDetail === "group") return rules.group_chat !== false;
+            // 群聊的線下也算群聊
+            if (entry.sourceDetail === "group" || (entry.sourceDetail === "chat_offline" && entry.groupSessionId)) return rules.group_chat !== false;
             return rules.chat !== false;
         }
         if (source === "story") return rules.story !== false;
@@ -1573,6 +1612,31 @@ function buildNativeTimelineKey(entry: NativeTimelineEntry): string {
     return [entry.sourceApp, entry.sourceDetail ?? "", entry.groupSessionId ?? "", entry.id].join(":");
 }
 
+/** 大家都看得到的貼文底下，只有這位（不是每位成員）看得到的留言：放進他自己的區塊 */
+function momentsOnlyFor(
+    characterId: string,
+    memberIds: readonly string[],
+    visibleToAll: (postId: string) => boolean,
+    options: { userName: string; timeAware: boolean; timestampOptions?: PromptTimestampOptions },
+): NativeTimelineEntry[] {
+    if (memberIds.length < 2) return [];
+    const chars = loadCharacters();
+    const nameOf = (who: { authorType: string; authorId: string; authorName?: string }) => who.authorType === "user" ? options.userName
+        : who.authorType === "npc" ? who.authorName || "未知" : chars.find(char => char.id === who.authorId)?.name ?? "未知";
+    return loadMomentPosts().filter(post => visibleToAll(post.id)).flatMap((post): NativeTimelineEntry[] => {
+        const shared = new Set(momentSeenByAll(post, memberIds).comments.map(comment => comment.id));
+        const own = momentSeenByAll(post, [characterId]).comments.filter(comment => !shared.has(comment.id));
+        if (!own.length) return [];
+        const timestamp = own[own.length - 1].createdAt;
+        return [{
+            id: `moment_own_${post.id}`,
+            sourceApp: "moments",
+            timestamp,
+            content: `${formatPromptEventLabel("朋友圈", timestamp, options.timeAware, options.timestampOptions)} ${nameOf(post)}那則「${clipTimelineText(post.content, 24)}」下面，不是每個人都看得到的留言：${own.map(comment => `${nameOf(comment)}：「${comment.content}」`).join(" ")}`,
+        }];
+    });
+}
+
 export function prepareGroupShortTermContext(
     characterIds: string[],
     history: ChatMessage[],
@@ -1607,14 +1671,17 @@ export function prepareGroupShortTermContext(
     let privateTokens = 0;
     // 別的群：只留這個群每位成員都在的群（當前群本身的訊息在 history 裡，不重複）
     const sharedGroups = sharedGroupSessionIds(uniqueCharacterIds, options?.currentGroupSessionId ?? options?.excludeGroupSessionId, loadChatSessions());
-    // 朋友圈：每位成員都看得到的貼文才進共用上下文；評論可見範圍各人不同，留評論最少的那份
+    // 朋友圈：每位成員都看得到的貼文才進共用上下文；底下的讚和留言只留大家都看得到的，其餘放進看得到的那幾位自己的區塊
     const postsById = new Map(loadMomentPosts().map(post => [post.id, post]));
     const momentVisibleToAll = (postId: string): boolean => {
         const post = postsById.get(postId);
         return Boolean(post) && uniqueCharacterIds.every(id => canCharacterSeeMomentPost(post!, id));
     };
 
-    for (const characterId of uniqueCharacterIds) {
+    const currentGroup = loadChatSessions().find(session => session.id === (options?.currentGroupSessionId ?? options?.excludeGroupSessionId));
+    // 每一筆有哪幾位知道：不是每位都有的（單人的小遊戲、專訪、冒險，有人那時不在的群聊），不放進大家共用的部分
+    const knownBy = new Map<string, Set<string>>();
+    const timelines = uniqueCharacterIds.map(characterId => {
         let timeline = loadNativeTimeline(characterId, {
             userName: options?.userName,
             appId: "group_chat",
@@ -1624,15 +1691,34 @@ export function prepareGroupShortTermContext(
             // 私聊條目在這裡只用到：最後幾筆私聊素材、使用者最後一則私聊的時間；共用上下文整段拿掉
             directChatTail: MEMBER_PRIVATE_ENTRY_LIMIT,
             directChatNeedsLastUser: true,
+            momentViewers: uniqueCharacterIds,
         });
         // 空窗期只看時間，不受來源開關影響
         const lastAt = lastPrivateChatAt(timeline);
         timeline = filterTimelineByAllowedSources(timeline, allowed);
+        for (const entry of timeline) {
+            const key = buildNativeTimelineKey(entry);
+            knownBy.set(key, (knownBy.get(key) ?? new Set()).add(characterId));
+        }
+        return { characterId, lastAt, timeline };
+    });
+    const notEveryone = (entry: NativeTimelineEntry): boolean => entry.sourceApp !== "moments" && (knownBy.get(buildNativeTimelineKey(entry))?.size ?? 0) < uniqueCharacterIds.length;
+
+    for (const { characterId, lastAt, timeline: own } of timelines) {
+        let timeline = own;
         // 私聊與兩人 App 紀錄只給這位成員自己：截短、有上限，放進他的區塊；共用上下文不帶任何人的
         if (includeMemberPrivate) {
-            const entries = pickMemberPrivateEntries(timeline, MEMBER_PRIVATE_ENTRY_LIMIT, privateTokenCap);
+            // 目前這個群的內容本來就在下面的對話裡；別的群有人不在，照舊不帶進這個群
+            const ownOnly = (entry: NativeTimelineEntry) => notEveryone(entry) && !entry.groupSessionId;
+            const extraComments = isShortTermSourceAllowed(allowed, "moments") ? momentsOnlyFor(characterId, uniqueCharacterIds, momentVisibleToAll, { userName: options?.userName ?? "使用者", timeAware, timestampOptions: options?.promptTimestampOptions }) : [];
+            const entries = pickMemberPrivateEntries([...timeline, ...extraComments], MEMBER_PRIVATE_ENTRY_LIMIT, privateTokenCap,
+                entry => extraComments.includes(entry as NativeTimelineEntry) || ownOnly(entry as NativeTimelineEntry));
             privateTokens += entries.reduce((sum, text) => sum + estimateTokens(text) + 4, 0);
-            memberPrivate[characterId] = { lastAt, entries };
+            const missed = Boolean(currentGroup) && (() => {
+                const present = presenceIn(currentGroup!, loadChatMessages(currentGroup!.id), characterId, loadCharacters().find(char => char.id === characterId)?.name ?? "");
+                return history.some(msg => (msg.role === "user" || msg.role === "assistant") && msg.mediaType !== "group_admin_notice" && !present(msg.createdAt));
+            })();
+            memberPrivate[characterId] = { lastAt, entries, ...(missed ? { missed: true } : {}) };
         }
         timeline = excludePrivateChatEntries(timeline);
         for (const entry of timeline) {
@@ -1640,13 +1726,10 @@ export function prepareGroupShortTermContext(
                 if (entry.sourceDetail === "group" && entry.groupSessionId === options?.excludeGroupSessionId) continue;
                 if (!sharedGroups.has(entry.groupSessionId)) continue;
             }
-            const key = buildNativeTimelineKey(entry);
-            if (entry.sourceApp === "moments") {
-                if (!momentVisibleToAll(entry.id)) continue;
-                const existing = timelineByKey.get(key);
-                if (existing && (existing.momentsMeta?.comments.length ?? 0) <= (entry.momentsMeta?.comments.length ?? 0)) continue;
-            }
-            timelineByKey.set(key, entry);
+            // 目前這個群自己的紀錄照留（有人不在場的那段，寫在他自己的區塊）
+            if (notEveryone(entry) && !(currentGroup && entry.groupSessionId === currentGroup.id)) continue;
+            if (entry.sourceApp === "moments" && !momentVisibleToAll(entry.id)) continue;
+            timelineByKey.set(buildNativeTimelineKey(entry), entry);
         }
     }
 

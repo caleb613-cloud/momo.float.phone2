@@ -1,5 +1,7 @@
+import { loadCharacters } from "./character-storage";
+import { presenceIn, wasEverIn } from "./group-membership";
 import { ROUND_SUMMARY_MAX, clipAtSentence } from "./round-summary";
-import { loadChatSessions } from "./chat-storage";
+import { loadChatMessages, loadChatSessions } from "./chat-storage";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 
@@ -175,13 +177,15 @@ export function loadChatOfflineProjectionEntries(
 ): ChatOfflineProjectionEntry[] {
     const sessions = loadChatSessions().filter((session) => {
         if (session.id === options?.excludeSessionId) return false;
-        if (session.isGroup) return session.participantIds?.includes(characterId);
+        if (session.isGroup) return wasEverIn(session, characterId);
         return session.contactId === characterId;
     });
 
     const entries: ChatOfflineProjectionEntry[] = [];
     for (const session of sessions) {
+        const present = session.isGroup ? presenceIn(session, loadChatMessages(session.id), characterId, loadCharacters().find(item => item.id === characterId)?.name ?? "") : null;
         for (const turn of loadChatOfflineTurns(session.id)) {
+            if (present && !present(turn.createdAt)) continue;
             if (options?.afterTimestamp && turn.createdAt <= options.afterTimestamp) continue;
             const summaryText = compactProjectionText(turn.summary, ROUND_SUMMARY_MAX);
             if (!summaryText) continue;

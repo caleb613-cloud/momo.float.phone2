@@ -1,10 +1,10 @@
 // lib/retracted-messages.ts — 收回的訊息怎麼進提示詞。
-// - 他還沒回過話就收回：等於沒看到，內容不送，只留一句「收回了一則訊息」
+// - 他還沒回過話就收回：等於沒看到，內容不送，只留一句「收回了一則訊息」。收回當下記在訊息上（retractedUnseen），以前收回的沒有這個記號，照後面有沒有回過話看
 // - 他看過、後來也回過話：原文留著（不然後面接不起來），並寫明禁止主動再提
 // 純函式。
 import type { ChatMessage } from "./chat-storage";
 
-type Retractable = Pick<ChatMessage, "role" | "isRetracted">;
+type Retractable = Pick<ChatMessage, "role" | "isRetracted" | "retractedUnseen">;
 
 /** 每一則收回的訊息，收回之後（往後）還有沒有角色說過話 */
 export function retractedSeen(history: readonly Retractable[]): boolean[] {
@@ -12,7 +12,8 @@ export function retractedSeen(history: readonly Retractable[]): boolean[] {
     let replied = false;
     for (let i = history.length - 1; i >= 0; i--) {
         // 他自己說的話，他當然知道
-        seen[i] = replied || history[i].role === "assistant";
+        // 收回當下就記了「他沒看過」的，之後回幾次話都一樣沒看過
+        seen[i] = !history[i].retractedUnseen && (replied || history[i].role === "assistant");
         if (history[i].role === "assistant") replied = true;
     }
     return seen;

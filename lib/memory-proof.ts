@@ -4,6 +4,7 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { normalizeForDedup, type ProofRef, type SummaryItem } from "./memory-scoring";
 import { spoken } from "./memory-revise";
+import { quotedText, withoutQuoteHead } from "./chat-line-notes";
 import type { MemoryEntry } from "./memory-types";
 import type { NativeTimelineEntry } from "./short-term-assembler";
 
@@ -31,7 +32,7 @@ const isTalk = (entry: Entry) => entry.sourceApp === "moments" || (entry.sourceA
 /** 這則裡使用者自己說的話；分不出的紀錄回整則 */
 function ownWords(entry: Entry, user: string): string[] {
   if (!isTalk(entry)) return [entry.content];
-  if (entry.sourceApp !== "moments") return entry.byUser ? [spoken(entry.content)] : [];
+  if (entry.sourceApp !== "moments") return entry.byUser ? [withoutQuoteHead(spoken(entry.content))] : [];
   const meta = entry.momentsMeta;
   return meta ? [...(meta.author === user ? [meta.content] : []), ...meta.comments.filter(item => item.author === user).map(item => item.content)] : [];
 }
@@ -74,6 +75,13 @@ function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, con
     if (isTalk(entry) && entry.sourceApp === "chat" && normalizeForDedup(mine[0]).length <= SHORT) {
       // 只回了「好」：要看得出在回哪一句
       const asked = refs.find(ref => { const i = Number(ref.code.slice(1)) - 1; const line = events[i]; return line && i < at && at - i <= ANSWER_WITHIN && !line.byUser && holds([spoken(line.content)], ref.quote, same); });
+      // 用引用回的：在回哪一句已經寫在那則上
+      const quoted = quotedText(spoken(entry.content));
+      if (quoted) {
+        if (strict && shared(same(quoted), same(content)) === 0) { reason = "回答的不是這件事"; continue; }
+        good.push({ id: entry.id, quote: quote.slice(0, 60) });
+        continue;
+      }
       if (!asked) { reason = "只回了一兩個字，看不出是在答應什麼"; continue; }
       if (strict && shared(same(spoken(events[Number(asked.code.slice(1)) - 1].content)), same(content)) === 0) { reason = "回答的不是這件事"; continue; }
     } else if (strict && shared(same(mine.join("\n")), same(content)) === 0) { reason = "附的那句話跟這件事無關"; continue; }
@@ -81,6 +89,8 @@ function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, con
   }
   return good.length ? { ok: true, proof: good.slice(0, 4) } : { ok: false, reason };
 }
+
+const YES = /^(?:好|嗯|對|可以|ok|行|要|沒問題|當然|是)/i;
 
 /** 模型整批都沒附出處（舊提示詞、看不懂新欄位）：程式自己在聊天裡找，不重跑 */
 function findOwn(content: string, events: readonly Entry[], user: string, same: Same): ProofResult {
@@ -90,12 +100,40 @@ function findOwn(content: string, events: readonly Entry[], user: string, same: 
     const mine = ownWords(entry, user);
     if (mine.some(near)) return { ok: true, proof: [{ id: entry.id, quote: mine.find(near)!.slice(0, 60) }] };
     if (entry.sourceApp === "chat" && entry.byUser && mine[0] && normalizeForDedup(mine[0]).length <= SHORT) {
+      const quoted = quotedText(spoken(entry.content));
+      if (quoted) {
+        if (near(quoted) && YES.test(normalizeForDedup(mine[0]))) return { ok: true, proof: [{ id: entry.id, quote: mine[0] }] };
+        continue;
+      }
       const asked = events[at - 1];
-      if (asked && !asked.byUser && isTalk(asked) && near(spoken(asked.content)) && /^(?:好|嗯|對|可以|ok|行|要|沒問題|當然|是)/i.test(normalizeForDedup(mine[0]))) return { ok: true, proof: [{ id: asked.id, quote: spoken(asked.content).slice(0, 60) }, { id: entry.id, quote: mine[0] }] };
+      if (asked && !asked.byUser && isTalk(asked) && near(spoken(asked.content)) && YES.test(normalizeForDedup(mine[0]))) return { ok: true, proof: [{ id: asked.id, quote: spoken(asked.content).slice(0, 60) }, { id: entry.id, quote: mine[0] }] };
     }
   }
   return { ok: false, reason: "沒有附上你說的話，聊天裡也找不到" };
 }
+
+// ── 故事裡的事 ──
+
+const STORY_APPS = new Set(["story", "vn", "map", "cocreate"]);
+const isFiction = (entry: Entry) => STORY_APPS.has(entry.sourceApp) || FICTION.test(entry.content);
+/** 關係變了的說法：故事裡演到的，最容易被記成真的 */
+const BOND = /訂婚|求婚|結婚|婚約|未婚[夫妻]|夫妻|交往|男女朋友|情侶|在一起了|分手|離婚|復合|懷孕/g;
+
+/**
+ * 這條記憶只有故事當根據嗎。from：對得上的那幾則紀錄。
+ * 對得上的全是故事；或是寫到關係變了，這種話只在故事裡出現過，真的聊天裡沒有。
+ */
+export function onlyFromStory(content: string, from: readonly string[], events: readonly Entry[]): boolean {
+  const mine = events.filter(entry => from.includes(entry.id));
+  if (mine.length && mine.every(isFiction)) return true;
+  if (!events.some(isFiction)) return false;
+  const bonds = new Set(content.match(BOND) ?? []);
+  if (!bonds.size) return false;
+  const real = events.filter(entry => !isFiction(entry)).map(entry => spoken(entry.content)).join("\n");
+  return ![...bonds].some(word => real.includes(word));
+}
+/** 已經寫明是故事的不再加；沒寫的補在最前面 */
+export const asStory = (content: string): string => FICTION_ITEM.test(content) ? content : `一起寫的故事裡（不是真的發生）：${content}`;
 
 export type ProofContext = { user: string; /** 使用者的代名詞，沒設性別就空的 */ she?: string; same?: Same };
 

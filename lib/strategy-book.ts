@@ -3,6 +3,7 @@
 // 出題（和改版前開的舊局）照舊：角色設定＋核心記憶＋相關記憶＋最近私聊。API 用角色的聊天繫結。
 // 每一步都是「模型回來、解析成功」才寫進存檔，失敗不改心動值也不推進回合。
 
+import { privateChatShared } from "./app-character-context";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
 import { lengthLimitText, lengthTokenCap } from "./length-limits";
@@ -372,7 +373,7 @@ async function buildBrief(characterId: string, query: string): Promise<Brief> {
     const { character, apiConfig, userName } = base;
 
     const session = createOrGetSession(character.id);
-    const recent = loadChatMessages(session.id)
+    const recent = (privateChatShared() ? loadChatMessages(session.id) : [])
         .filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted)
         .slice(-16)
         .map(m => `${m.role === "user" ? userName : character.name}：${(getChatMessagePreview(m) || m.content || "").slice(0, 160)}`)
