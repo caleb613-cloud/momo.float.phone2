@@ -144,4 +144,5 @@ test("顯示的錯誤：完整但沒有金鑰和完整網址", () => {
   const text = withoutSecrets(`服務商拒絕：https://api.example.com/v1/embeddings?key=AIzaSyA1234567890abcdefghij Bearer sk-abcdefghijklmnop1234 my-secret-key 模型不收`, "my-secret-key");
   assert.doesNotMatch(text, /AIza|sk-abc|my-secret-key|\/v1\//);
   assert.match(text, /api\.example\.com/); assert.match(text, /模型不收/);
+  assert.equal(withoutSecrets("要用 jina-embeddings-v2-base-en"), "要用 jina-embeddings-v2-base-en", "模型名不是金鑰");
 });

@@ -7,6 +7,6 @@ export function withoutSecrets(text: string, key?: string): string {
   return out
     .replace(/https?:\/\/([^\s/?#"'<>]+)[^\s"'<>，。；）]*/gi, "$1")
     .replace(/\bBearer\s+[\w.~+/=-]{8,}/gi, "Bearer （金鑰）")
-    .replace(/\b(?:sk|pk|rk|gsk|xai|jina|pa|hf|AIza)[-_]?[A-Za-z0-9_-]{16,}/g, "（金鑰）")
+    .replace(/\b(?:(?:sk|pk|rk|gsk|xai|pa)-|gsk_|jina_|hf_|AIza)[A-Za-z0-9_-]{16,}/g, "（金鑰）")
     .replace(/([?&"']?(?:api[-_]?key|key|token|authorization)["']?\s*[=:]\s*["']?)[\w.~+/=-]{8,}/gi, "$1（金鑰）");
 }
