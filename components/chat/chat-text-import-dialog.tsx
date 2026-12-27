@@ -81,7 +81,7 @@ export function ChatTextImportDialog({
 
     return (
         <div className="modal-overlay" data-ui="modal" onClick={busy ? undefined : onClose}>
-            <div className="modal-dialog" data-ui="modal-dialog" onClick={e => e.stopPropagation()}>
+            <div className="modal-dialog chat-text-import" data-ui="modal-dialog" onClick={e => e.stopPropagation()}>
                 <div className="modal-header" data-ui="modal-header">
                     <h3 className="modal-title">匯入其他平台的對話</h3>
                 </div>

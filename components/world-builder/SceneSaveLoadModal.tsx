@@ -62,7 +62,7 @@ export default function SceneSaveLoadModal({ open, mode, currentObjects, onLoad,
   return (
     <>
     <div className="wb-modal-overlay" onClick={onClose}>
-      <div className="wb-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="wb-modal wb-scene-modal" onClick={(e) => e.stopPropagation()}>
         <div className="wb-modal-header">
           <span>{mode === "save" ? "儲存場景" : "載入場景"}</span>
           <button className="wb-float-close" onClick={onClose}>✕</button>

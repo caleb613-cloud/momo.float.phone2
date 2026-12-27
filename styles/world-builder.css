@@ -1301,6 +1301,29 @@
   border-color: rgba(255, 100, 80, 0.1);
 }
 
+/* 儲存、載入場景和它們的確認視窗：奶白主題用浮動面板、工具列同一組淺色 */
+.wb-light :is(.wb-scene-modal, .wb-modal-overlay:has(> .wb-scene-modal) + .wb-modal-overlay > .wb-modal) {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(0, 0, 0, 0.1);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+
+  & .wb-modal-header { color: rgba(62, 50, 42, 0.95); }
+  & :is(.wb-modal-label, .wb-modal-hint, .wb-scene-name, .wb-scene-meta) { color: rgba(82, 68, 58, 0.9); }
+  & :is(.wb-modal-input, .wb-modal-btn, .wb-scene-btn, .wb-scene-item) {
+    background: rgba(0, 0, 0, 0.04);
+    color: rgba(82, 68, 58, 0.9);
+    border-color: rgba(0, 0, 0, 0.1);
+  }
+  & .wb-modal-input::placeholder { color: rgba(82, 68, 58, 0.7); }
+  & .wb-modal-btn:hover { background: rgba(0, 0, 0, 0.08); }
+  & :is(.wb-modal-primary, .wb-scene-btn-primary) {
+    background: rgba(0, 0, 0, 0.1);
+    color: rgba(62, 50, 42, 0.95);
+    border-color: rgba(0, 0, 0, 0.15);
+  }
+  & :is(.wb-scene-btn-danger, .wb-confirm-danger) { color: rgba(190, 50, 30, 0.9); border-color: rgba(200, 60, 40, 0.12); }
+}
+
 /* ── 角色化身：頭頂名牌 + 簡介卡 ── */
 
 .wb-avatar-tag {
