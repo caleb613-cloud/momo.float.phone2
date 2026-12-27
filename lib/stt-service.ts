@@ -20,7 +20,7 @@ export type STTSession = {
  */
 export function createSTTSession(
     callbacks: STTCallbacks,
-    lang = "zh-CN",
+    lang = "zh-TW",
 ): STTSession {
     const SpeechRecognition =
         (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;

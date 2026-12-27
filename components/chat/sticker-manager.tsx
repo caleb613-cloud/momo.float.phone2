@@ -30,6 +30,10 @@ import { PageShell } from "@/components/ui/page-shell";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { useDiscardGuard } from "./use-discard-guard";
 
+/** 彈窗掛在這一頁的天空裡，才吃得到跟主頁、聯絡人同一套玻璃彈窗；找不到就照舊掛在手機外框 */
+const dialogHost = () => document.querySelector(".chat-sticker-page")?.closest(".chat-list-page")
+    ?? document.querySelector(".phone-shell") ?? document.body;
+
 export function StickerManager({ onBack }: { onBack: () => void }) {
     const contactIds = new Set(loadChatContacts().map(c => c.characterId));
     const characters = loadCharacters().filter(c => contactIds.has(c.id));
@@ -130,7 +134,7 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                     }}
                     onCancel={() => setShowCreateDialog(false)}
                 />,
-                document.querySelector(".phone-shell") ?? document.body
+                dialogHost()
             )}
 
             {deletingPackId && createPortal(
@@ -142,7 +146,7 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                     onConfirm={handleConfirmDeletePack}
                     onCancel={() => setDeletingPackId(null)}
                 />,
-                document.querySelector(".phone-shell") ?? document.body
+                dialogHost()
             )}
         </PageShell>
     );
@@ -326,7 +330,7 @@ const StickerCard = memo(function StickerCard({
                     onConfirm={handleConfirmRemove}
                     onCancel={() => { if (!removing) setShowDeleteConfirm(false); }}
                 />,
-                document.querySelector(".phone-shell") ?? document.body
+                dialogHost()
             )}
         </div>
     );
@@ -583,7 +587,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                     onDone={handleStickerAdded}
                     onCancel={() => setShowAddDialog(false)}
                 />,
-                document.querySelector(".phone-shell") ?? document.body
+                dialogHost()
             )}
 
             {showBatchDialog && createPortal(
@@ -592,10 +596,10 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                     onDone={() => { setShowBatchDialog(false); refreshPack(); }}
                     onCancel={() => setShowBatchDialog(false)}
                 />,
-                document.querySelector(".phone-shell") ?? document.body
+                dialogHost()
             )}
 
-            {guard.dialog && createPortal(guard.dialog, document.querySelector(".phone-shell") ?? document.body)}
+            {guard.dialog && createPortal(guard.dialog, dialogHost())}
             {showNoteInfo && createPortal(
                 <ConfirmDialog
                     title="備註說明"
@@ -605,7 +609,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                     onConfirm={() => setShowNoteInfo(false)}
                     onCancel={() => setShowNoteInfo(false)}
                 />,
-                document.querySelector(".phone-shell") ?? document.body
+                dialogHost()
             )}
 
         </PageShell>

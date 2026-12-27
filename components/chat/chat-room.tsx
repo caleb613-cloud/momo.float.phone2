@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ChatSession, ChatMessage, CHAT_APP_SETTINGS_UPDATED_EVENT, CHAT_INITIAL_VISIBLE_MESSAGE_COUNT, CHAT_LOAD_MORE_MESSAGE_COUNT, CHAT_REQUEST_REPLY_EVENT, loadChatAppSettings, loadChatMessages, loadChatContacts, loadChatSessions, saveChatSessions, pushChatMessage, updateChatMessage, deleteChatMessage, deleteChatMessagesFrom, deleteChatMessagesByIds, listChatMessagesToDelete, retractChatMessage, editChatMessage, updateMessageMediaData, replaceResponseBatchWithParts, replaceGroupResponseRound, isReadingDiscussMessage, isSystemInstructionMessage, getSystemInstructionDisplayContent, createResponseBatchId, createResponseRoundId, getLatestStateValues, getLatestCharacterStateValues, compareChatMessages, isSessionStreamingEnabled, resolveChatBackgroundImage, resolveChatUserAvatar } from "@/lib/chat-storage";
 import { cleanStreamText, splitStreamPreviewSegments, stripLiteralTexts, stripXmlTagBlocks } from "@/lib/stream-preview";
 import { withHiddenBlocksFolded } from "@/lib/hidden-blocks";
@@ -688,6 +688,20 @@ function normalizeCustomPanelHeight(value: unknown): string | undefined {
     return undefined;
 }
 
+/** 打到一半的字記在聊天室：多選、切換線下時輸入列會整個換掉，收起來前先記著，回來再放回去（送出後是空的，就不會再出現） */
+function useKeptDraft(textareaRef: RefObject<HTMLTextAreaElement | null>, draftRef: RefObject<string>) {
+    useLayoutEffect(() => {
+        const ta = textareaRef.current;
+        if (!ta) return;
+        if (draftRef.current) {
+            ta.value = draftRef.current;
+            ta.style.height = "auto";
+            ta.style.height = Math.min(ta.scrollHeight, 120) + "px";
+        }
+        return () => { draftRef.current = ta.value; };
+    }, [textareaRef, draftRef]);
+}
+
 const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     characterName: string;
     characterId: string;
@@ -719,7 +733,9 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onStopGeneration: () => void;
     onTriggerAIResponse: () => void;
 	onSendSticker: (name: string, url?: string) => void;
+    draftRef: RefObject<string>;
 }>(function ChatTextInputBar({
+    draftRef,
     characterName,
     characterId,
     stickerCharacterIds,
@@ -754,8 +770,9 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     // Fix D：非受控 textarea。inputText 只剩「鏡像」：供聯想 query、送出按鈕
     // disabled、title 讀取；真正的文字以 textarea DOM 為準，打字期間 React
     // 不再把 state 餵回 .value，注音組字不會被重渲染打斷。
-    const [inputText, setInputText] = useState("");
+    const [inputText, setInputText] = useState(() => draftRef.current);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    useKeptDraft(textareaRef, draftRef);
     const composingRef = useRef(false);
     const pendingAppendRef = useRef<string[]>([]);
     // 表情包搜尋聯想：ESC/失焦置 true 隱藏，輸入變化重新開啟
@@ -1082,7 +1099,9 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     /** 線下寫法；本體私聊不顯示切換（傳 null） */
     offlineStyle: OfflineStyle | null;
     onToggleOfflineStyle: () => void;
+    draftRef: RefObject<string>;
 }>(function OfflineTextInputBar({
+    draftRef,
     offlineStyle,
     onToggleOfflineStyle,
     isOfflineGenerating,
@@ -1095,9 +1114,10 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     onSendText,
     onStopGeneration,
 }, ref) {
-    const [inputText, setInputText] = useState("");
-    const inputTextRef = useRef("");
+    const [inputText, setInputText] = useState(() => draftRef.current);
+    const inputTextRef = useRef(inputText);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    useKeptDraft(textareaRef, draftRef);
     // Fix D：與線上輸入列同樣的非受控寫法（inputText 只剩鏡像）。
     const composingRef = useRef(false);
     const pendingAppendRef = useRef<string[]>([]);
@@ -1345,6 +1365,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // Emoji panel
     const [showEmojiPanel, setShowEmojiPanel] = useState(false);
     const [showStickerPanel, setShowStickerPanel] = useState(false);
+    const draftRef = useRef("");
     const chatTextInputRef = useRef<ChatTextInputHandle | null>(null);
     const offlineTextInputRef = useRef<OfflineTextInputHandle | null>(null);
     // 退到背景或重新整理時，打到一半的字先存起來
@@ -7232,6 +7253,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 <OfflineTextInputBar
                     key={session.id}
                     ref={offlineTextInputRef}
+                    draftRef={draftRef}
                     isOfflineGenerating={isOfflineGenerating}
                     isSpectator={!!session.isGroup && !!session.isSpectator}
                     showEmojiPanel={showEmojiPanel}
@@ -7247,6 +7269,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             ) : (
             <ChatTextInputBar
                 ref={chatTextInputRef}
+                draftRef={draftRef}
                 characterName={character?.name || "對方"}
                 characterId={session.contactId}
 	                stickerCharacterIds={session.isGroup ? session.participantIds : undefined}

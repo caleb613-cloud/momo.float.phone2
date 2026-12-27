@@ -697,6 +697,7 @@ export function ChatSettingsPanel({
     const [memberActionKey, setMemberActionKey] = useState<string | null>(null);
     const [mutePickerKey, setMutePickerKey] = useState<string | null>(null);
     const [showInvitePicker, setShowInvitePicker] = useState(false);
+    const [confirmMember, setConfirmMember] = useState<{ action: "kick" | "transfer_owner"; key: string } | null>(null);
     const [allowAdminOnUser, setAllowAdminOnUser] = useState(session.allowAdminActionsOnUser === true);
     if (session.isGroup) pruneExpiredGroupMutes(session);
     const userName = userIdentity?.name || "使用者";
@@ -1788,6 +1789,9 @@ export function ChatSettingsPanel({
                                         if (item.action === "mute") {
                                             setMutePickerKey(memberActionKey);
                                             setMemberActionKey(null);
+                                        } else if (item.action === "kick" || item.action === "transfer_owner") {
+                                            setConfirmMember({ action: item.action, key: memberActionKey });
+                                            setMemberActionKey(null);
                                         } else {
                                             performAdminAction(item.action, memberActionKey);
                                         }
@@ -1973,6 +1977,24 @@ export function ChatSettingsPanel({
 
             {/* Modal: Screen Effects */}
             {showScreenEffects && <ScreenEffectSettingsModal onClose={() => setShowScreenEffects(false)} />}
+
+            {/* 移出群聊、轉讓群主：先問一次，寫出是誰 */}
+            {confirmMember && (() => {
+                const name = getGroupMemberDisplayName(confirmMember.key, userName);
+                const kick = confirmMember.action === "kick";
+                return (
+                    <ConfirmDialog
+                        title={kick ? `把${name}移出群聊？` : `把群主轉讓給${name}？`}
+                        message={kick ? "移出後對方不會再出現在這個群裡，之後可以再邀請回來。" : `轉讓後${name}是群主，你會變成一般成員。`}
+                        icon={AlertCircle}
+                        variant={kick ? "danger" : "action"}
+                        confirmLabel={kick ? "移出" : "轉讓"}
+                        cancelLabel="取消"
+                        onConfirm={() => { performAdminAction(confirmMember.action, confirmMember.key); setConfirmMember(null); }}
+                        onCancel={() => setConfirmMember(null)}
+                    />
+                );
+            })()}
 
             {/* Modal: Confirm Clear History */}
             {showConfirmClear && (

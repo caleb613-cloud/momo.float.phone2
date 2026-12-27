@@ -405,7 +405,7 @@ export function VoiceRecordModal({ characterId, onSend, onClose }: VoiceRecordMo
             onError: (e) => { setInterim(e); setState("idle"); recorderRef.current?.stop(); showSttCompatibilityWarning(); },
             onEnd: () => { if (!gotFinalRef.current) { setState("idle"); recorderRef.current?.stop(); } },
             onNoSpeech: () => { setInterim("未檢測到語音"); setState("idle"); recorderRef.current?.stop(); showSttCompatibilityWarning(); },
-        }, "zh-CN");
+        }, "zh-TW");
 
         if (!stt.isSupported) {
             showSttCompatibilityWarning();
