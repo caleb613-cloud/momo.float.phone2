@@ -21,3 +21,13 @@ test("負邊距抵掉自己的大小；跟時間同一格、左緣對齊；比�
   assert.match(css, /opacity: \.6;/);
   assert.match(css, /chat-heart-above-time\[data-active\] \{ opacity: 1; transform: none; \}/);
 });
+
+test("泡泡的字往上補一點：上下加減一樣多，只在 iPhone 的預設字型；其他照舊是 0", () => {
+  const art = readFileSync("styles/chat-room-art.css", "utf8");
+  assert.match(art, /padding: calc\(6\.6px - var\(--ink-up, 0px\)\) 12\.9px calc\(6\.6px \+ var\(--ink-up, 0px\)\)/);
+  assert.match(art, /padding: calc\(7\.7px - var\(--ink-up, 0px\)\) 11\.4px calc\(7\.7px \+ var\(--ink-up, 0px\)\)/);
+  assert.equal(art.split("--ink-up: ").length - 1, 1);
+  const at = art.indexOf("--ink-up: ");
+  assert.ok(art.lastIndexOf("@supports (-webkit-touch-callout: none)", at) > at - 90);
+  assert.ok(art.lastIndexOf(":not([data-custom-font], [data-type-mode=\"serif\"]", at) > at - 1400);
+});

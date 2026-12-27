@@ -390,11 +390,12 @@ html:root:root .chat-room-wrapper[data-room-art] {
     & .chat-msg-wrapper[data-role="assistant"] > .chat-msg-avatar > div { position: relative; overflow: visible; &::after { content: ""; position: absolute; inset: -5px -4px -5px -8px; } & > img { border-radius: 50%; } }
     & :is(.chat-bubble-role-user, .chat-bubble-role-assistant):where(:not(.chat-bubble-media, [data-media="audio"])) {
       border-radius: 17px;
-      padding: 6.6px 12.9px;
+      /* --ink-up：字往上補的量，上下加減一樣多，泡泡大小不變 */
+      padding: calc(6.6px - var(--ink-up, 0px)) 12.9px calc(6.6px + var(--ink-up, 0px));
       font-size: calc(14.85px * var(--app-text-scale, 1));
       line-height: 1.4;
     }
-    & .chat-bubble-role-user:where(:not(.chat-bubble-media, [data-media="audio"])) { padding: 7.7px 11.4px; }
+    & .chat-bubble-role-user:where(:not(.chat-bubble-media, [data-media="audio"])) { padding: calc(7.7px - var(--ink-up, 0px)) 11.4px calc(7.7px + var(--ink-up, 0px)); }
     & .chat-msg-time-line, & .chat-msg-receipt { font-size: calc(11px * var(--app-text-scale, 1)); line-height: calc(13px * var(--app-text-scale, 1)); }
     & .chat-msg-content-wrap:has(> [data-msg-id]:not(.chat-bubble-media, [data-media="meeting_invite"])) { column-gap: 6px; }
     & .chat-msg-content-wrap:has(> [data-msg-id]:not(.chat-bubble-media, [data-media="meeting_invite"])) {
@@ -487,4 +488,7 @@ body:has(.phone-shell[data-ui-motion="off"]) .chat-day-float { transition: none;
 html:root:root body:has(.phone-shell:not([data-custom-font], [data-type-mode="serif"], [data-font-weight="700"])) .chat-room-wrapper[data-room-art] {
   & > .page-header .chat-presence, & > .page-body :is(.chat-bubble-role-user, .chat-bubble-role-assistant) { font-family: var(--float-sans); font-weight: 400; }
   & > .page-body :is(.chat-msg-time-line, .chat-sys-msg) { font-family: var(--float-art-sans-light); font-weight: 400; }
+  /* iPhone 的內文是 Manrope 搭系統的蘋方：基線照前者排，中文筆畫會低一點點（實機截圖上留 34～35、下留 33，3 倍圖）。
+     只補 iPhone 的預設字型；換過字型的、其他裝置不動 */
+  @supports (-webkit-touch-callout: none) { & > .page-body { --ink-up: .33px; } }
 }
