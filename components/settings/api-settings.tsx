@@ -103,7 +103,7 @@ export function ApiSettings() {
     const addConfig = useCallback(() => {
         const newConfig: ApiConfig = {
             id: `config-${Date.now()}`,
-            name: "新配置",
+            name: "新方案",
             provider: "Custom",
             apiKey: "",
             defaultModel: "",

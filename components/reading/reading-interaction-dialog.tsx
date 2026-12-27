@@ -16,7 +16,7 @@ const PARAGRAPH_MODE_OPTIONS: { value: ReadingParagraphMode; label: string; desc
     { value: "auto", label: "自動", desc: "自動識別書的段落格式（推薦）" },
     { value: "blank", label: "空行", desc: "段落之間有空行（標準匯出格式）" },
     { value: "indent", label: "段首縮排", desc: "每段以全形空格縮排、無空行" },
-    { value: "line", label: "每行一段", desc: "純回車換行分段落（無空行無縮排）" },
+    { value: "line", label: "每行一段", desc: "每次換行都算一段（沒有空行和縮排）" },
 ];
 
 const TXT_ENCODING_OPTIONS: { value: NonNullable<ReadingInteractionConfig["txtEncoding"]>; label: string; desc: string }[] = [

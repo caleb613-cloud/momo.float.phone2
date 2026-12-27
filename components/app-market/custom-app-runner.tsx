@@ -2163,7 +2163,7 @@ export function CustomAppRunner({
                 </span>
                 <div>
                   <strong>{app.name}</strong>
-                  <p>{app.description || "本地自定義 APP"}</p>
+                  <p>{app.description || "本機自訂 App"}</p>
                   <span>{app.author || "本地作者"} · v{app.version}</span>
                 </div>
               </div>

@@ -653,7 +653,7 @@ const BUILTIN_WEATHER: RestToolConfig = {
 const BUILTIN_SEARCH: RestToolConfig = {
     id: "builtin_search",
     name: "搜尋",
-    description: "搜尋網際網路獲取最新資訊（Tavily，需使用者在工具箱填 API Key 才可用；沒填時改用免 Key 的「網頁搜尋」）",
+    description: "搜尋網際網路取得最新資訊（Tavily，需使用者在工具箱填 API Key 才可用；沒填時改用免 Key 的「網頁搜尋」）",
     endpoint: "https://api.tavily.com/search",
     method: "POST",
     parameterSchema: JSON.stringify({

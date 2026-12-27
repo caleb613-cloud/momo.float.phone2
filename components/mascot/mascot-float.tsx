@@ -2275,7 +2275,7 @@ export function MascotFloat() {
                       onClick={handleClearMascotToolHistory}
                       disabled={isThinking || !hasMascotToolHistory}
                     >
-                      清理原生tool呼叫歷史——防報錯
+                      清除工具呼叫記錄
                     </button>
                   </>
                 )}

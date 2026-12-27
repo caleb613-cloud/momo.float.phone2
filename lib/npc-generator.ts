@@ -156,7 +156,8 @@ function buildSystemPrompt(character: Character, worldContext: string, coreMemor
         "生成要求：",
         `- 配角要與「${character.name}」的世界觀、生活圈自然契合；不得與已有角色重名或定位重複`,
         "- 優先呼應角色的記憶與經歷：記憶或朋友圈裡出現過、但「同世界已有角色」名單裡沒有的人（某位同事、舊友、家人、常來評論的路人）是最好的配角素材——直接沿用其名字與已透露的資訊建檔",
-        "- 人設完整但剋制：TA 是配角，不是另一位主角，不要寫成天命之子",
+        "- 所有內容用台灣繁體中文寫，用詞照台灣習慣",
+        "- 人設完整但克制：TA 是配角，不是另一位主角，不要寫成天命之子",
     ];
     if (options.fixedName) {
         rules.push(`- 本次只生成一位配角，名字必須是「${options.fixedName}」，不得更改`);

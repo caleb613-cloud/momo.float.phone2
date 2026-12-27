@@ -1198,14 +1198,14 @@ export function RealityBridgeApp({ onClose, onNotice }: {
               <div className="rb-main-row">
                 <span className="rb-icchip">{RB_ICON_BROADCAST}</span>
                 <div className="rb-main-text">
-                  <b>允許自定義APP訂閱</b>
-                  <p>每條收到的資料都轉發給訂閱了 bridge.data 的自定義APP</p>
+                  <b>允許自訂 App 接收每筆資料</b>
+                  <p>收到的每筆資料都轉給有申請接收的自訂 App</p>
                 </div>
                 <button
                   type="button"
                   className={`rb-switch ${settings.broadcastToApps ? "on" : ""}`}
                   onClick={() => updateSettings({ broadcastToApps: !settings.broadcastToApps })}
-                  aria-label="允許自定義APP訂閱"
+                  aria-label="允許自訂 App 接收每筆資料"
                 />
               </div>
             </div>

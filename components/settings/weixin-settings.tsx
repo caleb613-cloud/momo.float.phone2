@@ -496,7 +496,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                 <div className="ui-empty mt-2">
                     <div className="ui-icon-circle"><MessageSquare size={24} /></div>
                     <span className="menu-label font-semibold">還沒有微信 Bot</span>
-                    <span className="menu-desc max-w-[240px]">透過 iLink 協議讓 AI 角色以真實微訊號回覆訊息。</span>
+                    <span className="menu-desc max-w-[240px]">透過 iLink 協議，讓 AI 角色用實際的微信帳號回覆。</span>
                     <button className="ui-btn ui-btn-primary" onClick={() => { setAddStep("select-character"); setAddError(""); }}>
                         <Plus size={16} /> 新增 Bot
                     </button>

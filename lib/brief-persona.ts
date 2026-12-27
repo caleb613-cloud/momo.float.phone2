@@ -13,6 +13,7 @@ import { simpleLLMCall } from "./api-helpers";
 import { resolveSummaryFirstApiConfig } from "./summary-api-first";
 import type { Character } from "./character-types";
 import { NO_API_MESSAGE } from "./provider-error-text";
+import { unwrapModelFence } from "./model-wrap";
 
 /** 按傳入的角色資料（可以是編輯器裡未儲存的表單態）生成簡量人設文本。失敗拋錯（含使用者可讀資訊）。 */
 export async function generateBriefPersonaText(character: Character): Promise<string> {
@@ -36,6 +37,7 @@ export async function generateBriefPersonaText(character: Character): Promise<st
         "- 第三人稱，100~200 字",
         "- 概括：身份背景、性格核心、說話方式與外在氣質、與人相處時的顯著特徵",
         "- 只寫別人可感知的資訊；不要洩露只有TA自己知道的秘密設定、內心隱情或劇情伏筆",
+        "- 用台灣繁體中文寫，用詞照台灣習慣",
         "- 只輸出簡介正文，不要標題、引號或任何額外說明",
     ].join("\n");
 
@@ -53,7 +55,7 @@ export async function generateBriefPersonaText(character: Character): Promise<st
     if (result.error || !result.content) {
         throw new Error(result.error || "模型返回了空內容，請重試。");
     }
-    const brief = result.content.trim();
+    const brief = unwrapModelFence(result.content).trim();
     if (!brief) throw new Error("模型返回了空內容，請重試。");
     return brief;
 }

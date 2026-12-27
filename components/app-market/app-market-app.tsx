@@ -411,7 +411,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
   const refresh = () => setApps(loadInstalledCustomApps());
 
   function showErrorDialog(message: unknown, title = "操作失敗") {
-    const text = message instanceof Error ? message.message : String(message || "請稍後再試。");
+    const text = connectionErrorText(message) ?? (message instanceof Error ? message.message : String(message || "請稍後再試。"));
     setErrorDialog({ title, message: text });
   }
 
@@ -434,7 +434,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
       setMarketApps(publicApps);
       setMyMarketApps(ownApps);
     } catch (err) {
-      setMarketError(err instanceof Error ? err.message : String(err));
+      setMarketError(connectionErrorText(err) ?? (err instanceof Error ? err.message : String(err)));
     } finally {
       // 手動重新整理太快回來時轉圈一閃即逝，看起來像沒反應：至少轉一下
       const wait = minSpinMs - (Date.now() - startedAt);
@@ -1388,7 +1388,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                 <AppIcon iconDataUrl={pendingApp.iconDataUrl} seed={pendingApp.name} className="large" />
                 <div>
                   <strong>{pendingApp.name}</strong>
-                  <p>{pendingApp.description || "本地自定義 APP"}</p>
+                  <p>{pendingApp.description || "本機自訂 App"}</p>
                   <span>v{publishVersion || pendingApp.version} · {pendingApp.author || "本地作者"}</span>
                 </div>
               </div>
@@ -1608,7 +1608,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                 </div>
                 <div>
                   <strong>{selectedInstalledApp.name}</strong>
-                  <p>{selectedInstalledApp.description || "本地自定義 APP"}</p>
+                  <p>{selectedInstalledApp.description || "本機自訂 App"}</p>
                   <span>{selectedInstalledApp.author || "本地作者"} · v{selectedInstalledApp.version}</span>
                 </div>
               </div>
@@ -1903,9 +1903,9 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
 
       {creatorGuideOpen ? (
         <div className="app-market-overlay app-market-drawer-overlay" role="presentation" onClick={() => setCreatorGuideOpen(false)}>
-          <div className="app-market-sheet app-market-guide-sheet" role="dialog" aria-modal="true" aria-label="自定義 APP 製作說明" onClick={event => event.stopPropagation()}>
+          <div className="app-market-sheet app-market-guide-sheet" role="dialog" aria-modal="true" aria-label="自訂 App 製作說明" onClick={event => event.stopPropagation()}>
             <div className="app-market-sheet-head">
-              <strong>自定義 APP 製作說明</strong>
+              <strong>自訂 App 製作說明</strong>
               <button type="button" onClick={() => setCreatorGuideOpen(false)} aria-label="關閉">
                 <X size={20} />
               </button>
@@ -1920,7 +1920,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                 rows={18}
                 readOnly
                 spellCheck={false}
-                aria-label="自定義 APP 製作說明全文"
+                aria-label="自訂 App 製作說明全文"
               />
               <div className="app-market-sheet-actions">
                 <button type="button" className="app-market-secondary" onClick={() => setCreatorGuideOpen(false)}>關閉</button>

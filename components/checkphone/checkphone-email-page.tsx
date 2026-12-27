@@ -325,7 +325,7 @@ export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPagePr
                   <span className="cp-email-detail-time">{activeEmail.displayTimeLabel}</span>
                 </div>
                 <div className="cp-email-detail-to">
-                  發給 me <ChevronDown size={14} />
+                  寄給我 <ChevronDown size={14} />
                 </div>
               </div>
               <div className="cp-email-detail-sender-actions">

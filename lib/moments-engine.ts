@@ -4,6 +4,7 @@
 // Prompts are assembled through the shared assemblePromptPayload() pipeline,
 // ensuring full character settings, world books, long-term memory, and user persona.
 
+import { dropEmptyFences, unwrapModelFence } from "./model-wrap";
 import { loadCharacters } from "./character-storage";
 import { nextPaint } from "./next-paint";
 import { recordAppRecall } from "./memory-usage-log";
@@ -172,7 +173,7 @@ async function processImmediatePostQueue() {
     // Notify UI globally
     if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("moments-immediate-post-done"));
-        window.dispatchEvent(new CustomEvent("global-notice", { detail: missed ? `有 ${missed} 則朋友圈沒寫成，想要的話再按一次` : "朋友圈發帖完成" }));
+        window.dispatchEvent(new CustomEvent("global-notice", { detail: missed ? `有 ${missed} 則朋友圈沒寫成，想要的話再按一次` : "朋友圈已發文" }));
     }
 }
 
@@ -515,14 +516,15 @@ async function callLLM(
     userName?: string,
 ): Promise<string | null> {
     try {
-        return await sendLLMRequest(
+        // 整份回覆包在 ``` 裡的先拆掉，不然反引號會留在貼文和留言上
+        return unwrapModelFence(await sendLLMRequest(
             config,
             preset,
             messages,
             regexes ?? [],
             { characterName, userName },
             { appId: "moments", appTags },
-        );
+        ));
     } catch (err) {
         console.warn(`[Moments] LLM call failed for ${characterName}:`, err);
         return null;
@@ -972,7 +974,8 @@ async function generateTargetedNPCReply(
             .catch(err => console.warn("[Moments] NPC reply action dispatch failed:", err));
     }
 
-    const cleaned = extractHiddenBlocks(cleanText).cleaned
+    const cleaned = dropEmptyFences(extractHiddenBlocks(cleanText).cleaned
+        .replace(/\[評論\]|\[\/評論\]/g, ""))
         .replace(/^["\s]+|["\s]+$/g, "")
         .trim();
 

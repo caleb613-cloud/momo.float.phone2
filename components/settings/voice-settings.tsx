@@ -280,7 +280,7 @@ export function VoiceSettings() {
     const addConfig = useCallback(() => {
         const newConfig: VoiceApiConfig = {
             id: `voice-${Date.now()}`,
-            name: "新語音配置",
+            name: "新語音方案",
             provider: "Minimax",
             apiKey: "",
             baseUrl: DEFAULT_MINIMAX_BASE_URL,
