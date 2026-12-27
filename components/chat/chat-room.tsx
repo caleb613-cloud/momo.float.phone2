@@ -1525,6 +1525,21 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // 刪除／刪除以下／重試以下：先記著要刪哪則，確認視窗按下去才真的刪
     const [deleteRequest, setDeleteRequest] = useState<{ kind: ChatDeleteKind; id: string; callMessages?: ChatMessage[] } | null>(null);
     const [expandedMonologueId, setExpandedThinkingId] = useState<string | null>(null);
+    // 最下面那則按愛心展開時，卡片會整張長在輸入列後面，看起來像按了沒反應：往上帶到看得見
+    useEffect(() => {
+        if (!expandedMonologueId) return;
+        const frame = requestAnimationFrame(() => {
+            const box = scrollRef.current;
+            const card = [...(box?.querySelectorAll(".chat-thought-card, .chat-status-bare") ?? [])].at(-1);
+            if (!box || !card) return;
+            const view = box.getBoundingClientRect();
+            const rect = card.getBoundingClientRect();
+            const inputTop = wrapperRef.current?.querySelector('[data-ui="input"]')?.getBoundingClientRect().top ?? view.bottom;
+            const hidden = rect.bottom + 12 - Math.min(view.bottom, inputTop);
+            if (hidden > 0) box.scrollTop += Math.min(hidden, Math.max(0, rect.top - view.top - 120));
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [expandedMonologueId]);
     // 思維鏈底部彈窗：存當前檢視的 reasoning 文本，null = 關閉
     const [reasoningSheetText, setReasoningSheetText] = useState<string | null>(null);
     // 思維鏈翻譯（彈窗內點選翻譯按鈕生成，切換彈窗內容時重置）

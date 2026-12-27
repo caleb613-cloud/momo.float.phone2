@@ -1145,7 +1145,12 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
                             >發文 ({selectedIds.size})</button>
                         )}
                     </div>
-                    {showCharPicker && (
+                    {showCharPicker && enriched.length === 0 && (
+                        <div className="menu-item">
+                            <div className="menu-label-group"><span className="menu-desc">還沒有好友角色</span></div>
+                        </div>
+                    )}
+                    {showCharPicker && enriched.length > 0 && (
                         <div className="chat-contact-list">
                             {enriched.map(c => (
                                 <div key={c.characterId} className="chat-contact-item" onClick={() => toggleSelect(c.characterId)}>
