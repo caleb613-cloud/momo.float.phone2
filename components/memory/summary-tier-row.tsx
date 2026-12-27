@@ -5,13 +5,15 @@
 import type { CSSProperties } from "react";
 import { Gauge } from "lucide-react";
 import type { MemoryConfig } from "@/lib/memory-types";
-import { DEFAULT_SUMMARIZED_RAW_TAIL, SUMMARY_TIERS, matchSummaryTier, type SummaryTierId } from "@/lib/memory-types";
+import { DEFAULT_MEMORY_CONFIG, DEFAULT_SUMMARIZED_RAW_TAIL, SUMMARY_TIERS, matchSummaryTier, type SummaryTierId } from "@/lib/memory-types";
 import { BINDING_ACCENTS } from "@/lib/ui-accent-colors";
 
 export function SummaryTierRow({ config, onPick }: { config: MemoryConfig; onPick: (tier: SummaryTierId) => void }) {
     const current = matchSummaryTier(config);
     const keep = config.summarizedRawTail ?? DEFAULT_SUMMARIZED_RAW_TAIL;
     const every = config.summarizationEventInterval;
+    // 沒動過的預設不叫自訂
+    const custom = config.summarizedRawTail !== undefined || every !== DEFAULT_MEMORY_CONFIG.summarizationEventInterval;
     return (
         <div className="menu-item mem-tier-item">
             <div className="mem-tier-head">
@@ -20,7 +22,7 @@ export function SummaryTierRow({ config, onPick }: { config: MemoryConfig; onPic
                 </span>
                 <div className="menu-label-group">
                     <span className="menu-label">整理節奏</span>
-                    <span className="menu-desc">AI 直接讀最近 {keep} 則・每 {every} 則整理{current ? "" : "（自訂）"}</span>
+                    <span className="menu-desc">每累積 {every} 則訊息整理一次，你的和他的都算{current || !custom ? "" : "（自訂）"}。AI 另外直接讀最近 {keep} 則原文</span>
                 </div>
             </div>
             <div className="mem-tier-chips" role="radiogroup" aria-label="整理節奏">
@@ -35,7 +37,7 @@ export function SummaryTierRow({ config, onPick }: { config: MemoryConfig; onPic
                         onClick={() => onPick(tier.id)}
                     >
                         <span>{tier.label}</span>
-                        <span className="mem-tier-nums">{tier.keep}/{tier.every}</span>
+                        <span className="mem-tier-nums">每 {tier.every} 則</span>
                     </button>
                 ))}
             </div>

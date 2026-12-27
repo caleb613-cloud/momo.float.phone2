@@ -1,5 +1,6 @@
 "use client";
 
+import { withoutSecrets } from "@/lib/plain-error";
 import { GEMINI_SAFETY_OPTIONS, normalizeGeminiSafetyThreshold } from "@/lib/gemini-safety";
 import { useState, useEffect, useCallback, useContext } from "react";
 import { Plus, RefreshCw, Rss, AlertCircle, FileEdit, Trash2, X, Check, List } from "lucide-react";
@@ -46,9 +47,10 @@ function missingFieldMessage(config: ApiConfig): string | null {
 }
 
 /** 已經在 API 設定裡了，不用再叫人「到 API 設定」。 */
-function formErrorText(error: unknown): string {
-    const text = explainProviderError(error) ?? (error instanceof Error ? error.message : String(error));
-    return text.replace(/到「API 設定」檢查，/g, "").replace(/到「API 設定」/g, "");
+/** 看得到服務商給的完整說明；金鑰和完整網址先拿掉 */
+function formErrorText(error: unknown, key?: string): string {
+    const text = explainProviderError(error, true) ?? (error instanceof Error ? error.message : String(error));
+    return withoutSecrets(text, key).replace(/到「API 設定」檢查，/g, "").replace(/到「API 設定」/g, "");
 }
 
 export function ApiSettings() {
@@ -228,7 +230,7 @@ export function ApiSettings() {
                     ? `拿到 ${modelNames.length} 個模型，但「${config.defaultModel}」不在裡面，請重選`
                     : `拿到 ${modelNames.length} 個模型，從上面選一個` } }));
         } catch (error: unknown) {
-            setTestResult(prev => ({ ...prev, [config.id]: { success: false, message: formErrorText(error) } }));
+            setTestResult(prev => ({ ...prev, [config.id]: { success: false, message: formErrorText(error, config.apiKey) } }));
             setFetchedModels(prev => ({ ...prev, [config.id]: [] }));
         } finally {
             setIsFetching(prev => ({ ...prev, [config.id]: false }));
@@ -267,7 +269,7 @@ export function ApiSettings() {
                 { temperature: 0.2, max_tokens: 4096 },
             );
             if (result.error || !result.content) {
-                throw new Error(result.error || "模型回了空內容");
+                throw new Error(result.rawError || result.error || "模型回了空內容");
             }
             const reply = result.content.replace(/\s+/g, " ").trim();
             const preview = reply.length > 80 ? `${reply.slice(0, 80)}...` : reply;
@@ -276,7 +278,7 @@ export function ApiSettings() {
                 [config.id]: { success: true, message: `可以用了，模型回：${preview}` },
             }));
         } catch (error: unknown) {
-            setTestResult(prev => ({ ...prev, [config.id]: { success: false, message: formErrorText(error) } }));
+            setTestResult(prev => ({ ...prev, [config.id]: { success: false, message: formErrorText(error, config.apiKey) } }));
         } finally {
             setIsTesting(prev => ({ ...prev, [config.id]: false }));
         }
@@ -456,15 +458,20 @@ export function ApiSettings() {
                                         </div>
 
                                         <div className="flex flex-col gap-1">
-                                            <label className="menu-desc ml-1">預設模型</label>
+                                            <div className="flex items-center justify-between">
+                                                <label className="menu-desc ml-1">預設模型</label>
+                                                {fetchedModels[config.id]?.length > 0 && (
+                                                    <button type="button" className="ui-link-btn ts-13" onClick={() => setManualModel(value => !value)}>
+                                                        {manualModel ? <List size={14} /> : <FileEdit size={14} />}
+                                                        <span className="ml-1">{manualModel ? "從列表選" : "手動輸入"}</span>
+                                                    </button>
+                                                )}
+                                            </div>
                                             <div className="flex gap-2">
                                                 {fetchedModels[config.id]?.length > 0 && !manualModel ? (
                                                     <select
                                                         value={config.defaultModel}
-                                                        onChange={(e) => {
-                                                            if (e.target.value === "__manual__") setManualModel(true);
-                                                            else updateConfig(config.id, { defaultModel: e.target.value });
-                                                        }}
+                                                        onChange={(e) => updateConfig(config.id, { defaultModel: e.target.value })}
                                                         className="ui-select flex-1"
                                                     >
                                                         <option value="">請選擇模型…</option>
@@ -474,7 +481,6 @@ export function ApiSettings() {
                                                         {fetchedModels[config.id].map(m => (
                                                             <option key={m} value={m}>{m}</option>
                                                         ))}
-                                                        <option value="__manual__">手動輸入…</option>
                                                     </select>
                                                 ) : (
                                                     <input
@@ -484,11 +490,6 @@ export function ApiSettings() {
                                                         placeholder="gpt-4o, claude-3-opus..."
                                                         className="ui-input flex-1"
                                                     />
-                                                )}
-                                                {fetchedModels[config.id]?.length > 0 && manualModel && (
-                                                    <button type="button" onClick={() => setManualModel(false)} className="ui-icon-btn" aria-label="返回模型下拉選擇" title="返回模型下拉選擇">
-                                                        <List size={20} />
-                                                    </button>
                                                 )}
                                             </div>
                                         </div>
@@ -515,7 +516,9 @@ export function ApiSettings() {
 
                                         {testResult[config.id] && testResult[config.id].message && (
                                             <Alert variant={testResult[config.id].success ? "success" : "danger"}>
-                                                <AlertCircle size={16} className="mt-[2px] shrink-0" />
+                                                {testResult[config.id].success
+                                                    ? <Check size={16} className="mt-[2px] shrink-0" />
+                                                    : <AlertCircle size={16} className="mt-[2px] shrink-0" />}
                                                 <span className="break-all leading-[1.5]">{testResult[config.id].message}</span>
                                             </Alert>
                                         )}

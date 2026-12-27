@@ -8,7 +8,7 @@ import { Toggle } from "@/components/ui/form";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
 import type { MemoryEntry, MemoryConfig } from "@/lib/memory-types";
-import { DEFAULT_CORE_MEMORY_PROMPT, DEFAULT_SUMMARIZATION_PROMPT, MEMORY_CATEGORIES, memoryCategoryLabel, isMemoryCategory, isShortTermSourceAllowed, type MemoryCategory } from "@/lib/memory-types";
+import { DEFAULT_CORE_MEMORY_PROMPT, DEFAULT_MEMORY_CONFIG, DEFAULT_SUMMARIZATION_PROMPT, MEMORY_CATEGORIES, memoryCategoryLabel, isMemoryCategory, isShortTermSourceAllowed, type MemoryCategory } from "@/lib/memory-types";
 import { selectActiveCoreEntries, coreVersionOf } from "@/lib/core-memory-versions";
 import { MemoryCognitionPanel } from "./memory-cognition-panel";
 import { MemoryImportRow } from "./memory-import-row";
@@ -27,6 +27,8 @@ import { embeddingSetupUsable } from "@/lib/embedding-setup";
 import { SummaryTierRow } from "./summary-tier-row";
 import { ContextRangeRow } from "./context-range-row";
 import { SUMMARY_TIERS, type SummaryTierId } from "@/lib/memory-types";
+import { countPendingEvents } from "@/lib/memory-pending";
+import { CORE_BACKOFF_KEY, SUMMARY_BACKOFF_KEY, loadBackoff } from "@/lib/memory-backoff";
 import {
     loadMemoryConfig,
     saveMemoryConfig,
@@ -38,6 +40,7 @@ import {
     getAllCharacterIdsWithMemories,
     getMemoryCountByType,
     getLastSummarizedTimestamp,
+    getSummaryDoneAt,
     getLastCoreSummarizedTimestamp,
 } from "@/lib/memory-storage";
 import { hydrateChatStorage, loadChatMessages, loadChatSessions } from "@/lib/chat-storage";
@@ -437,7 +440,8 @@ export function MemoryBankPage({
                 fullTimeline ?? loadNativeTimeline(charId),
                 loadMemoryConfig().shortTermAllowedSources,
             );
-            setSummaryStatus(buildSummaryStatus(timeline, getLastSummarizedTimestamp(charId), SUMMARIZE_RANGE_OPTIONS.map(option => option.value)));
+            // 則數跟自動整理用同一個算法，畫面上滿了就真的會整理
+            setSummaryStatus({ ...buildSummaryStatus(timeline, getLastSummarizedTimestamp(charId), SUMMARIZE_RANGE_OPTIONS.map(option => option.value)), pending: countPendingEvents(charId) });
         } catch {
             setSummaryStatus(null);
         }
@@ -1330,7 +1334,8 @@ export function MemoryBankPage({
                                                 : null)
                                             : null}
                                         {roomOf(entry) === "hopes" || (entry.metadata?.hopeState && !isMisanchoredLegacyPromise(entry))
-                                            ? <span className="mem-origin-badge">{HOPE_STATE_LABEL[hopeStateOf(entry)]}</span>
+                                            // 房間已經寫「盼著」，還在盼就不再寫一次
+                                            ? (roomOf(entry) === "hopes" && hopeStateOf(entry) === "active" ? null : <span className="mem-origin-badge">{HOPE_STATE_LABEL[hopeStateOf(entry)]}</span>)
                                             : null}
                                         {isDormant(entry) && <span className="mem-origin-badge">沉下去了</span>}
                                         {isPinned(entry, Date.now()) && (() => {
@@ -1446,6 +1451,8 @@ export function MemoryBankPage({
                                 variant="core"
                                 pending={countPendingForCore(longTermEntries.filter(entry => !isBox(entry)), getLastCoreSummarizedTimestamp(selectedCharId!))}
                                 lastAt={getLastCoreSummarizedTimestamp(selectedCharId!)}
+                                doneAt={getSummaryDoneAt(selectedCharId!, "core")}
+                                failure={loadBackoff(CORE_BACKOFF_KEY, selectedCharId!)}
                                 autoOn={config.autoBuildCoreEnabled ?? true}
                                 every={config.coreSummarizationInterval ?? 5}
                                 busy={rebuildingCore}
@@ -1461,8 +1468,10 @@ export function MemoryBankPage({
                                 pending={summaryStatus ? summaryStatus.pending : null}
                                 oldestPending={summaryStatus?.oldestPending}
                                 lastAt={summaryStatus?.watermark ?? null}
+                                doneAt={getSummaryDoneAt(selectedCharId!, "long")}
+                                failure={loadBackoff(SUMMARY_BACKOFF_KEY, selectedCharId!)}
                                 autoOn={config.autoSummarizeEnabled ?? true}
-                                every={config.summarizationEventInterval ?? 50}
+                                every={config.summarizationEventInterval ?? DEFAULT_MEMORY_CONFIG.summarizationEventInterval}
                                 busy={summarizing}
                                 onRun={() => void handleManualSummarize("auto")}
                                 onPickRange={() => setSummarizeRangeOpen(true)}
@@ -2320,8 +2329,8 @@ export function MemoryBankPage({
                         icon={Clock}
                         color={BINDING_ACCENTS.api}
                         label="總結間隔"
-                        desc="每 N 條事件自動觸發總結"
-                        value={config.summarizationEventInterval ?? 50}
+                        desc="累積幾則訊息自動整理一次，你的和他的都算"
+                        value={config.summarizationEventInterval ?? DEFAULT_MEMORY_CONFIG.summarizationEventInterval}
                         min={10}
                         max={200}
                         step={10}
@@ -2331,7 +2340,7 @@ export function MemoryBankPage({
                         icon={Brain}
                         color={BINDING_ACCENTS.embedding}
                         label="核心記憶總結間隔"
-                        desc="每 N 條長期記憶自動觸發核心記憶總結"
+                        desc="新增幾條長期記憶自動提煉一次"
                         value={config.coreSummarizationInterval ?? 5}
                         min={1}
                         max={20}

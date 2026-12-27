@@ -347,7 +347,7 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
     autoBuildCoreEnabled: true,
     vectorRecallEnabled: true,
     maxLongTermEntries: 500,
-    summarizationEventInterval: 80,
+    summarizationEventInterval: 100,
     coreSummarizationInterval: 5,
     shortTermTokenBudget: 24000,
     coreMemoryTokenBudget: 100000,
