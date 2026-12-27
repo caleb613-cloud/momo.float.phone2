@@ -4,8 +4,8 @@
 import { loadChatAppSettings } from "./chat-storage";
 import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
 
-/** fiction 線下、劇情、攻略本、夢境；narration 漫卷旁白、黑市小劇場（沒有「像真的人」那段）；first 日記與信；interview 專訪；cocreate 共創；base 其他長文（冒險、特調） */
-export type HouseProseKind = "base" | "fiction" | "narration" | "first" | "interview" | "cocreate";
+/** story 線下、劇情、攻略本、黑市小劇場、漫卷；dream 夢境（沒有「重要的時刻」）；first 日記與信；interview 專訪；cocreate 共創；base 其他長文（冒險、特調） */
+export type HouseProseKind = "base" | "story" | "dream" | "first" | "interview" | "cocreate";
 
 /** 這本世界書就是同一套文風：綁了就不再送內建的第一、二部分 */
 export const PROSE_BOOK_ID = "wb-float-20";
@@ -60,7 +60,7 @@ const RHYTHM = [
   "- 結尾停在一個畫面、一個動作或一句話上。",
 ].join("\n");
 
-// 線下、劇情、攻略本、夢境才有；文風世界書裡沒有這段，綁了書也照送
+// 下面三段文風世界書裡沒有，綁了書也照送
 const PEOPLE = [
   "【像真的人】",
   "- 他可以吃醋、嘴硬、不甘心、說反話、想岔、逃避，也可以一時想不通。照他的個性來，禁止每次都成熟體面、說得剛剛好。",
@@ -72,6 +72,16 @@ const PEOPLE = [
   "- 禁止用車禍、重病、綁架或突然出現的壞人硬推劇情，除非設定或使用者寫了。",
   "- 使用者明確說停或不要時，一律停下，禁止用「個性如此」當理由。",
 ].join("\n");
+
+// 日記、信、專訪：不是當面一來一往，跟使用者互動的那幾條不放
+const PEOPLE_ALONE = [
+  ...PEOPLE.split("\n").slice(0, 4),
+  "- 他有自己的工作、朋友和計畫，會忙、會有別的打算。",
+].join("\n");
+
+const ONCE = "- 第一次見面、第一次知道某件事、第一次做某件事，只發生一次。前面發生過的，禁止再寫成第一次。";
+/** 一次寫完、沒有輸入回覆的（攻略本結局、圍觀群）不放這條 */
+const WAIT = "- 告白、質問、攤牌、和好這類需要使用者回應的時刻，寫到那裡就停，禁止替使用者回答，也禁止跳過或一句話帶過。";
 
 const FIRST = [
   "【私人書寫】",
@@ -104,21 +114,22 @@ export function sendsHouseBase(books: readonly Book[] = []): boolean {
 }
 
 /** 這種長文要帶的內建文風；關掉、或綁了那本世界書又沒有其他部分時是空字串。books：這次請求真的會送出的世界書 */
-export function houseProse(kind: HouseProseKind, books: readonly Book[] = []): string {
+export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { canReply = true }: { canReply?: boolean } = {}): string {
   if (!houseProseEnabled()) return "";
   const base = sendsHouseBase(books);
   const extra = kind === "first" ? FIRST : kind === "interview" ? INTERVIEW : kind === "cocreate" ? COCREATE : "";
-  const story = kind === "fiction" || kind === "narration";
-  const parts = [base ? COMMON : "", base && story ? FICTION : "", kind === "fiction" ? PEOPLE : "", base && story ? RHYTHM : "", extra].filter(Boolean);
+  const fiction = kind === "story" || kind === "dream";
+  const people = fiction ? PEOPLE : kind === "first" || kind === "interview" ? PEOPLE_ALONE : "";
+  const moments = kind === "story" ? ["【重要的時刻】", ONCE, ...(canReply ? [WAIT] : [])].join("\n") : "";
+  const parts = [base ? COMMON : "", base && fiction ? FICTION : "", people, moments, base && fiction ? RHYTHM : "", extra].filter(Boolean);
   return parts.length ? [LEAD, ...parts].join("\n") : "";
 }
 
 /** 走預設組提示詞的 App：從標籤認出是哪一種；線上聊天、通話、短內容回 null */
 export function houseProseKindForTags(tags: readonly string[]): HouseProseKind | null {
   const has = (tag: string) => tags.includes(tag);
-  if ((has("chat") || has("group_chat")) && has("offline")) return "fiction";
-  if (tags[0] === "story") return "fiction";
-  if (tags[0] === "vn" || tags[0] === "black_market_theater") return "narration";
+  if ((has("chat") || has("group_chat")) && has("offline")) return "story";
+  if (["story", "vn", "black_market_theater"].includes(tags[0])) return "story";
   if (has("diary") && has("entries")) return "first";
   if (has("interview_magazine")) return "interview";
   if (has("cocreate") && has("write")) return "cocreate";

@@ -10,7 +10,7 @@ import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } fro
 import { houseProse, mergeHouseProse, PROSE_BOOK_ID } from "../../lib/house-prose";
 import { buildDreamStoryMessages, newDreamStory } from "../../lib/dream-story";
 
-const PARTS = { 一: "【禁用套話】", 二: "【貼著人寫】", 人: "【像真的人】", 三: "【私人書寫】", 四: "【專訪】", 五: "【一起寫作品】" };
+const PARTS = { 一: "【禁用套話】", 二: "【貼著人寫】", 人: "【像真的人】", 次: "【重要的時刻】", 三: "【私人書寫】", 四: "【專訪】", 五: "【一起寫作品】" };
 const partsOf = (text: string) => Object.entries(PARTS).filter(([, mark]) => {
   const n = text.split(mark).length - 1;
   assert.ok(n <= 1, `${mark} 只出現一次`);
@@ -29,8 +29,8 @@ const group = (appTags: string[], worldBooks: unknown[] = []) => textOf(assemble
 } as unknown as Parameters<typeof assembleGroupPromptPayload>[0]));
 
 const LONG: Array<[string[], string, string]> = [
-  [["chat", "offline"], "一二人", "人"], [["story"], "一二人", "人"], [["vn"], "一二", ""], [["black_market_theater"], "一二", ""],
-  [["diary", "entries"], "一三", "三"], [["interview_magazine", "answer"], "一四", "四"], [["cocreate", "write"], "一五", "五"],
+  [["chat", "offline"], "一二人次", "人次"], [["story"], "一二人次", "人次"], [["vn"], "一二人次", "人次"], [["black_market_theater"], "一二人次", "人次"],
+  [["diary", "entries"], "一人三", "人三"], [["interview_magazine", "answer"], "一人四", "人四"], [["cocreate", "write"], "一五", "五"],
 ];
 const SHORT = [["chat", "text"], ["chat", "text", "followup"], ["chat", "voice"], ["chat", "video"], ["cocreate", "discuss"], ["diary", "notewall"], ["moments"], ["xiaohongshu", "comment"], ["checkphone"], ["reading"], ["calendar"], ["game"], ["shopping"]];
 
@@ -44,8 +44,8 @@ test("走預設的長文：各帶該帶的幾段；關掉全沒有；綁了文�
     assert.doesNotMatch(one(tags), /【內建文風】/);
   }
   turn(undefined);
-  assert.equal(partsOf(group(["group_chat", "offline"])), "一二人");
-  assert.equal(partsOf(group(["group_chat", "offline"], BOOK)), "人");
+  assert.equal(partsOf(group(["group_chat", "offline"])), "一二人次");
+  assert.equal(partsOf(group(["group_chat", "offline"], BOOK)), "人次");
 });
 
 test("線上聊天、通話和短內容沒有", () => {
@@ -66,9 +66,9 @@ test("跟現有寫法整理成一套：重複的套話、節奏只留內建那�
   assert.match(one(["chat", "offline"]), /\*\*節奏\*\*：動作用短句推/);
   turn(undefined);
   assert.equal(mergeHouseProse("- 我自己寫的：少用套話。"), "- 我自己寫的：少用套話。");
-  assert.match(one(["chat", "offline"]), /【角色帶著劇情走】[\s\S]*【像真的人】[\s\S]*明確說停或不要時，一律停下[^\n]*\n【節奏】/);
+  assert.match(one(["chat", "offline"]), /【角色帶著劇情走】[\s\S]*【像真的人】[\s\S]*明確說停或不要時，一律停下[\s\S]*【重要的時刻】[\s\S]*【節奏】/);
   // 原本禁掉的套話，合併後一個都沒有放掉
-  const merged = houseProse("fiction");
+  const merged = houseProse("story");
   for (const word of ["嘴角勾起一抹弧度", "心跳漏了一拍", "空氣凝固", "時間靜止", "眼底閃過一絲", "指尖微微顫抖"]) assert.ok(merged.includes(word), word);
   assert.ok(OFFLINE_WRITING_RULES[2].includes("少套話") && OFFLINE_CONCRETE_RULE && OFFLINE_NOVEL_RULES[1].includes("**節奏**：動作用短句推，情緒落下時句子放長、停一拍；"), "合併認的是目前的出廠句子");
 });
@@ -100,9 +100,9 @@ test("自己寫提示詞的：入夢、時光信、攻略本真正送出的", as
   const { writeFutureLetter } = await import("../../lib/future-letters");
   const { generateDream } = await import("../../lib/dream-theatre");
   const { startStrategyGame, draftStrategyQuiz } = await import("../../lib/strategy-book");
-  await seen(() => writeFutureLetter(id), "一三");
+  await seen(() => writeFutureLetter(id), "一人三");
   await seen(() => generateDream(id), "一二人");
-  await seen(() => startStrategyGame({ characterId: id, mode: "novel", totalRounds: 3 } as never), "一二人");
+  await seen(() => startStrategyGame({ characterId: id, mode: "novel", totalRounds: 3 } as never), "一二人次");
   await seen(() => draftStrategyQuiz(id), "");
 });
 
@@ -112,4 +112,19 @@ test("其他自己寫提示詞的檔案：慢信回信、冒險三處、特調�
     "lib/mixology/engine.ts": ['houseProse("base")', 1], "lib/interview-magazine-engine.ts": ['houseProse("interview"', 1],
   };
   for (const [file, [mark, times]] of Object.entries(EXPECT)) assert.equal(readFileSync(file, "utf8").split(mark).length - 1, times, file);
+});
+
+test("像真的人：日記、信、專訪只有前四條適用的；重要的時刻：一次寫完的（圍觀群、攻略本結局）不叫他停下來等回應", () => {
+  turn(undefined);
+  for (const tags of [["diary", "entries"], ["interview_magazine", "answer"]]) {
+    const text = one(tags);
+    assert.match(text, /嘴硬、不甘心[\s\S]*情緒要有過程[\s\S]*個性不能突然翻轉[\s\S]*會忙、會有別的打算/);
+    assert.doesNotMatch(text, /使用者可以拒絕、沉默|禁止故意聽不懂|一律停下，禁止用/);
+  }
+  assert.match(one(["story"]), /只發生一次[\s\S]*寫到那裡就停，禁止替使用者回答/);
+  const spectator = group(["group_chat", "offline", "spectator"]);
+  assert.match(spectator, /只發生一次/);
+  assert.doesNotMatch(spectator, /寫到那裡就停，禁止替使用者回答/);
+  assert.doesNotMatch(houseProse("dream"), /只發生一次|寫到那裡就停/);
+  assert.match(readFileSync("lib/strategy-book.ts", "utf8"), /STORY_MAX_TOKENS,\r?\n\s+"ending"/);
 });

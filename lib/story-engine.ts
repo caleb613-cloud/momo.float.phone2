@@ -378,6 +378,7 @@ async function buildStoryPromptMessages(
   const messages = assemblePromptPayload({
     // 想像類 App：本體角色不套本體規則，改說明這是一起想像的故事
     imaginative: true,
+    storyMeet: "story",
     character,
     history: truncatedHistory,
     preset,

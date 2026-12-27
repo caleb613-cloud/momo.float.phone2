@@ -39,15 +39,15 @@ for (const view of ["parallel", "aware_fiction", "default", "ai_self"] as const)
     });
 }
 
-test("共用組裝程式：只有漫卷、共創、冒險、黑市小劇場、內建桌遊會開這條規則", () => {
+test("共用組裝程式：只有劇情、漫卷、共創、冒險、黑市小劇場、內建桌遊會開這條規則", () => {
     const root = path.join(__dirname, "../../lib");
     const users = (fs.readdirSync(root, { recursive: true }) as string[])
         .filter(f => /\.tsx?$/.test(f) && /storyMeet: "/.test(fs.readFileSync(path.join(root, f), "utf8"))).sort();
-    assert.deepEqual(users, ["black-market-scene-engine.ts", "cocreate-engine.ts", "game-engine.ts", "map-rpg-engine.ts", "vn-engine.ts"]);
+    assert.deepEqual(users, ["black-market-scene-engine.ts", "cocreate-engine.ts", "game-engine.ts", "map-rpg-engine.ts", "story-engine.ts", "vn-engine.ts"]);
 });
 
 test("規則一律寫「禁止」，不寫「不要」", () => {
-    for (const text of [buildStoryMeetBlock("vn", "小禾"), buildStoryMeetBlock("cocreate", "小禾"), buildStoryMeetBlock("adventure", "小禾"), buildStoryMeetBlock("theater", "小禾"), buildStoryMeetBlock("table", "小禾"), ADVENTURE_DM_MEET_LINE]) {
+    for (const text of [buildStoryMeetBlock("story", "小禾"), buildStoryMeetBlock("vn", "小禾"), buildStoryMeetBlock("cocreate", "小禾"), buildStoryMeetBlock("adventure", "小禾"), buildStoryMeetBlock("theater", "小禾"), buildStoryMeetBlock("table", "小禾"), ADVENTURE_DM_MEET_LINE]) {
         assert.ok(text.includes("禁止") && !text.includes("不要"), text);
     }
 });
@@ -72,4 +72,29 @@ test("黑市小劇場：寫明見得到面，放在劇情指令前面，一次�
         assert.ok(text.indexOf(HEAD) < text.indexOf("<scene_directive>"), "劇情指令排在最後");
         assert.ok(text.includes(WORLD_LORE) && text.includes(MEMORY_NO_MEET) && text.includes("說話慢，愛逗人"), "其他設定照送");
     }
+});
+
+for (const view of ["parallel", "aware_fiction", "ai_self"] as const) test(`劇情（世界觀 ${view}）：一般、獨立分線、多人都寫明見得到面，只有一次；她自己寫隔著兩個世界的照她的；不當成真的見過面`, async () => {
+    await setWorldView(view, view === "ai_self" ? "" : "no");
+    const { generateStoryCompletion } = await import("../../lib/story-engine");
+    const { createCharacter, loadCharacters, saveCharacters } = await import("../../lib/character-storage");
+    if (!loadCharacters().some(c => c.id === "c_other")) saveCharacters([...loadCharacters(), { ...createCharacter({ name: "小晴", persona: "開書店的人。", avatar: null, tags: [] } as never), id: "c_other" }]);
+    const mine = "這一局我們隔著兩個世界，只能寫信。";
+    const history = [{ id: "m1", sessionId: "s", role: "user", rawContent: mine, createdAt: new Date().toISOString() }] as never;
+    for (const options of [{}, { storyMemory: { independent: true } }, { participantIds: [CHAR, "c_other"] }]) {
+        const { text, calls } = await capture(sink, { app: "劇情", name: "續寫", run: () => generateStoryCompletion(CHAR, history, options as never) } as never);
+        assert.equal(calls, 1);
+        assert.equal(count(text, HEAD), 1);
+        assert.equal(count(text, buildStoryMeetBlock("story", USER_NAME)), 1);
+        assert.ok(text.includes(mine));
+        assert.match(text, /例外：小禾在劇情設定或自己寫的內容裡[^\n]*就照小禾寫的/);
+        assert.match(text, /不是真的發生過的事；故事外禁止當成兩人真的見過面/);
+        assert.equal(count(text, "角色的小動作（包含角色卡寫的習慣動作）"), 1, "小動作那條沒有重複");
+        assert.ok(text.includes("說話慢，愛逗人"));
+    }
+});
+
+test("私聊、線下不帶劇情的見面規則", async () => {
+    const source = fs.readFileSync(path.join(__dirname, "../../lib/chat-engine.ts"), "utf8") + fs.readFileSync(path.join(__dirname, "../../lib/group-chat-engine.ts"), "utf8");
+    assert.ok(!/storyMeet/.test(source));
 });

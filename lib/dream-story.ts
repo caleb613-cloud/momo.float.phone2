@@ -259,7 +259,7 @@ export function buildDreamStoryMessages(
 ): Array<{ role: "system" | "user" | "assistant"; content: string }> {
   const { name, userName, realWorld } = ctx;
   const books = appWorldBooks(story.characterId, "dreams");
-  const house = houseProse("fiction", books);
+  const house = houseProse("dream", books);
   const merged = sendsHouseBase(books);
   const material = ctx.character ? dreamMaterialLines(ctx as DreamContext) : [];
   // 醒來那段照舊可以寫夢和現實；夢還在進行時，提示詞裡就不把兩邊擺在一起

@@ -719,7 +719,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     // 內建文風：長文才帶；有送時，出廠寫法裡重複的那幾句換成合併後的
     const houseKind = houseProseKindForTags(activeTags);
     const house = houseKind ? houseProse(houseKind, worldBooks) : "";
-    const mergeProse = (houseKind === "fiction" || houseKind === "narration") && sendsHouseBase(worldBooks) ? mergeHouseProse : (text: string) => text;
+    const mergeProse = houseKind === "story" && sendsHouseBase(worldBooks) ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: -2, marker: "HouseProse" });
     if (wantsPlainTalk(activeTags)) blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const timeAware = resolveTimeAware(input.timeAware);
@@ -2069,8 +2069,8 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     });
     const groupBooks = members.flatMap(member => member.worldBooks ?? []);
     const houseKind = houseProseKindForTags(activeTags);
-    const house = houseKind ? houseProse(houseKind, groupBooks) : "";
-    const mergeProse = (houseKind === "fiction" || houseKind === "narration") && sendsHouseBase(groupBooks) ? mergeHouseProse : (text: string) => text;
+    const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator") }) : "";
+    const mergeProse = houseKind === "story" && sendsHouseBase(groupBooks) ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: -2, marker: "HouseProse" });
     blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);

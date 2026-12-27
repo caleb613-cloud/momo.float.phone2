@@ -398,8 +398,8 @@ export const STORY_XML_FIELDS_RULE = "- 回覆必須輸出兩個 XML 欄位：<c
 export const STORY_TAIL_PLACEMENT_RULE =
   "- 劇情設定要求的 <story_status>（狀態列）或 <story_theater>（小劇場）寫在 </content> 之後、<summary> 之前，不要放進 <content> 裡；沒要求就不寫";
 
-/** 劇情路徑的標記：一起寫的故事、不是真的發生；故事裡可以見面 */
-export const STORY_NOT_REAL_LINE = "這是你們一起寫的故事，不是真的發生過的事；故事裡的見面與相處照劇情寫。";
+/** 劇情路徑的標記：一起寫的故事、不是真的發生。見不見得到面另有一條（lib/story-meet.ts） */
+export const STORY_NOT_REAL_LINE = "這是你們一起寫的故事，不是真的發生過的事；故事外禁止當成兩人真的見過面。";
 
 export function adaptStoryFormatRules(identifier: string, content: string, characterId?: string): string {
   if (identifier !== "story_output_format" || !content) return content;

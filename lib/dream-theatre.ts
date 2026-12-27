@@ -408,7 +408,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
   const wakeReality = buildDreamWakeReality({ characterId: character.id, name, userName, timeZone: character.timeZone });
   const names = { char: name, user: userName };
   const oddness = plan.oddness!;
-  const house = houseProse("fiction", appWorldBooks(characterId, "dreams"));
+  const house = houseProse("dream", appWorldBooks(characterId, "dreams"));
   const planLines = [...dreamDirectionLines({ direction }, names), "", ...dreamOddnessLines(plan, names), "", ...dreamCastLines(plan, names)];
   const recentDreams = recentDreamLines(character.id);
   const wakeRules = [
