@@ -13,6 +13,8 @@ const RESERVED_LOCAL_STORAGE_KEYS = [
   RESTORE_PENDING_LS_KEY,
   // 深淺色：這台裝置的偏好，清快取時也不刪
   "float_color_scheme_v1",
+  // 省電模式：同上
+  "float_power_save_v1",
 ];
 
 // Never put the credential used to reach the cloud inside that same cloud

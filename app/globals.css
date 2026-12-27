@@ -66,6 +66,8 @@
 @import "../styles/game-hall.css";
 @import "../styles/night-desk.css";
 @import "../styles/theme-pack.css";
+@import "../styles/power-save-surfaces.css";
+@import "../styles/power-save.css";
 
 @theme {
   /* 間距 (4px 基準) */

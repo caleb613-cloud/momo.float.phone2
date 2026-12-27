@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import type { WidgetInstance, DIYWidgetTemplate } from "@/lib/widget-types";
 import { getThemeAssetMap } from "@/lib/theme-storage";
+import { usePowerSave } from "@/lib/power-save";
 
 type Props = {
   widget: WidgetInstance;
@@ -23,6 +24,9 @@ input, textarea, [contenteditable], [data-selectable] {
 }
 </style>`;
 
+/** 省電模式：小元件是獨立文件，外面的樣式管不到，要另外放進去 */
+const STILL_STYLE = `<style>*,*::before,*::after{animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:1ms!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}</style>`;
+
 function inlineJson(value: unknown): string {
   try {
     return (JSON.stringify(value) ?? "null")
@@ -34,8 +38,8 @@ function inlineJson(value: unknown): string {
   }
 }
 
-function injectCodeWidgetBridge(html: string, widgetId: string, config: Record<string, unknown> | undefined): string {
-  const bridge = `${DIY_WIDGET_GUARD_STYLE}<script>
+function injectCodeWidgetBridge(html: string, widgetId: string, config: Record<string, unknown> | undefined, still: boolean): string {
+  const bridge = `${DIY_WIDGET_GUARD_STYLE}${still ? STILL_STYLE : ""}<script>
 (function(){
   var SOURCE = ${inlineJson(CODE_WIDGET_BRIDGE_SOURCE)};
   var HOST_SOURCE = SOURCE + "-host";
@@ -439,13 +443,15 @@ export function DIYWidgetRenderer({ widget, preview, template, onConfigChange }:
 
 function DIYCodeWidgetFrame({ widget, template, onConfigChange }: Omit<Props, "preview">) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [srcDoc, setSrcDoc] = useState(() =>
-    injectCodeWidgetBridge(template.htmlString || "", widget.id, widget.config)
-  );
+  const powerSave = usePowerSave();
+  const build = () => injectCodeWidgetBridge(template.htmlString || "", widget.id, widget.config, powerSave);
+  const [srcDoc, setSrcDoc] = useState(build);
 
   useEffect(() => {
-    setSrcDoc(injectCodeWidgetBridge(template.htmlString || "", widget.id, widget.config));
-  }, [template.htmlString, widget.id]);
+    setSrcDoc(build());
+    // 設定值另外用訊息傳進去，不為它重開小元件
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [template.htmlString, widget.id, powerSave]);
 
   useEffect(() => {
     const iframeWindow = iframeRef.current?.contentWindow;

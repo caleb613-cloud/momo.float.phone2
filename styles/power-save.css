@@ -1,0 +1,60 @@
+/* ══════════════════════════════════════════
+   省電模式（lib/power-save.ts）
+   動畫：縮成 1ms 跑一次，停在最後的樣子，等動畫結束才往下走的程式照常走。
+   毛玻璃：全部拿掉，半透明的面由 power-save-surfaces.css 改成同色、近不透明。
+   邊線、圓角、陰影都不動。
+   ══════════════════════════════════════════ */
+[data-power-save] *,
+[data-power-save] *::before,
+[data-power-save] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  scroll-behavior: auto !important;
+  transition-duration: 1ms !important;
+  transition-delay: 0s !important;
+}
+
+/* 還在等、正在說話的樣子留著，不然會以為卡住：轉圈、輸入中的點、游標、通話 */
+[data-power-save] :not(
+  .animate-spin, .account-gate-spinner, .am-spin, .cp-spin, .mix-spin, .music-spin, .qa-spin, .pkg-spin,
+  .threads-spin, .hotnews-spin, .is-spinning, .is-spinning *, [class*="spinner"], [class*="-spin"],
+  .chat-typing-dots i, .reading-loading-dots i, .cp-refresh-indicator-dots i, .cocreate-dots b,
+  .note-card-loading-dots span, .diary-writing-dots i, .story-mini-phone-typing i, .story-generating-dots i,
+  .cp-black-market-thinking-text i, .mix-game-thinking span, .vb-wait i, .chat-stream-cursor,
+  .cocreate-step[data-running] svg, .cocreate-thinking svg, .chat-photo-card-loader-core,
+  .ui-call-mic, .voicecall-avatar, .gcall-wave-bar, .voice-msg-bar
+) {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+}
+
+[data-power-save] *::before,
+[data-power-save] *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+}
+
+[data-power-save] :is(.chat-offline-generating, .chat-photo-card-loader)::before {
+  animation-duration: 1.4s !important;
+  animation-iteration-count: infinite !important;
+}
+
+/* 大面積的模糊色塊：改成本來就柔的漸層，不用每次重算模糊 */
+[data-power-save] :is(.mp-blob-1, .mp-blob-2, .mp-blob-3) {
+  filter: none !important;
+  -webkit-mask-image: radial-gradient(closest-side, #000, transparent);
+  mask-image: radial-gradient(closest-side, #000, transparent);
+}
+
+/* 滿版特效不放；骰子要看點數，直接停在結果 */
+[data-power-save] .chat-screen-fx:not(:has(.chat-screen-fx-dice-stage)) { display: none; }
+
+/* 聊天資訊、聊天清單的彈窗原本只有薄薄一層，靠模糊蓋住後面的字；沒有模糊就換成同色的實底 */
+[data-power-save] :is(.chat-info-sky, .chat-list-page) :is(.modal-dialog, .modal-sheet, .chat-info-sheet) {
+  background: rgb(216 226 243 / 97.5%) !important;
+}
+[data-power-save][data-float-theme="dark"] :is(.chat-info-sky, .chat-list-page) :is(.modal-dialog, .modal-sheet, .chat-info-sheet) {
+  background: rgb(62 72 90 / 97.5%) !important;
+}
