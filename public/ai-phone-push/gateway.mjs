@@ -2,6 +2,9 @@
 // 用户个人 Supabase 上的离线推送网关：订阅、预约、回传箱与测试推送。
 // verify_jwt 必须关闭；请求改用用户自己的 service_role key 做逐次校验。
 
+/** 部署包的版本標記：打包時換成全部函式與 schema 的內容雜湊（scripts/personal-push-bundle.mjs），App 用它看雲端是不是最新 */
+const BUNDLE_VERSION = "0e63f96f42b5";
+
 type SubscriptionRow = { endpoint: string; p256dh: string; auth: string };
 type ShortcutCommandRow = {
   id: string;
@@ -564,6 +567,7 @@ Deno.serve(async (request: Request) => {
         service: "ai-phone-personal-push",
         version: 2,
         schemaVersion,
+        bundleVersion: BUNDLE_VERSION,
         capabilities: schemaVersion >= 3 ? ["screen-chat-continuous"] : [],
       });
     }

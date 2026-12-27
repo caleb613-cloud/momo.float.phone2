@@ -165,7 +165,7 @@ import { CHAT_MESSAGE_NOTICE_EVENT, CHAT_OPEN_SESSION_EVENT, type ChatMessageNot
 import { startIncomingCallVibration } from "@/lib/call-vibration";
 import { installChatSoundListener, playChatSoundOnce, setMiniChatSoundSessionId, startChatSoundLoop } from "@/lib/chat-sound";
 import { setMascotContext } from "@/lib/mascot-context";
-import { DESKTOP_WIDGETS_CHANGED_EVENT } from "@/lib/mascot-events";
+import { DESKTOP_WIDGETS_CHANGED_EVENT, mascotNavigate } from "@/lib/mascot-events";
 import { useWeixinBridge } from "@/lib/use-weixin-bridge";
 import { useLineBridge } from "@/lib/use-line-bridge";
 import { startWeixinCloudRealtimeSync } from "@/lib/weixin-cloud-sync";
@@ -173,8 +173,9 @@ import { WeixinSyncToast } from "@/components/weixin-sync-toast";
 import { sendBrowserNotification } from "@/lib/browser-notification";
 import type { ChatSharePayload } from "@/lib/chat-share";
 import { completePendingMcpOAuthCallback } from "@/lib/tool-executor";
-import { LayoutGrid, LoaderCircle, RefreshCw, Trash2, X } from "lucide-react";
+import { CloudUpload, LayoutGrid, LoaderCircle, RefreshCw, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { checkPushCloudVersionDaily, markPushCloudReminded } from "@/lib/personal-push-version";
 import { ErrorText } from "@/components/ui/error-text";
 import { settingsPageForMessage } from "@/lib/provider-error-text";
 import { recoverInterruptedGenerations } from "@/lib/generation-recovery";
@@ -1104,6 +1105,14 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     syncIconStyles();
     window.addEventListener(CUSTOM_APPS_UPDATED_EVENT, syncIconStyles);
     return () => window.removeEventListener(CUSTOM_APPS_UPDATED_EVENT, syncIconStyles);
+  }, []);
+  // 雲端推送比 Float 帶的舊：回到桌面時提醒一次（背景查，一天最多一次）
+  const [pushCloudOutdated, setPushCloudOutdated] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void checkPushCloudVersionDaily().then(remind => { if (remind) setPushCloudOutdated(true); }).catch(() => undefined);
+    }, 6000);
+    return () => window.clearTimeout(timer);
   }, []);
   const [customAppUpdatePrompt, setCustomAppUpdatePrompt] = useState<PendingCustomAppUpdatePrompt | null>(null);
   const [customAppUpdateBusy, setCustomAppUpdateBusy] = useState(false);
@@ -5192,6 +5201,18 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   })}
                   </div>
                 </div>
+              )}
+              {pushCloudOutdated && !activeApp && !editMode && (
+                <ConfirmDialog
+                  title="雲端推送有新版"
+                  message="重新部署後通知才會正常。"
+                  icon={CloudUpload}
+                  variant="action"
+                  confirmLabel="去部署"
+                  cancelLabel="之後再說"
+                  onConfirm={() => { markPushCloudReminded(); setPushCloudOutdated(false); mascotNavigate("settings", "cloud"); }}
+                  onCancel={() => { markPushCloudReminded(); setPushCloudOutdated(false); }}
+                />
               )}
               {widgetPendingDelete && (
                 <ConfirmDialog
