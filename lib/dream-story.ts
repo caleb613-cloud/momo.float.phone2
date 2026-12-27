@@ -2,6 +2,8 @@
 // 寫法照私聊線下模式的小說筆法（第三人稱、分段、約 1000 字、內心／動作），規則全從 chat-offline-bridge 取。
 // 素材（角色卡、世界書、核心記憶；私聊照抽到的決定）跟偷看一場夢同一套 loadDreamContext；沒給主題就抽一個方向（lib/dream-variety.ts）；夢只存在夢境劇場，不寫回聊天與記憶。
 import { PLAIN_TALK_RULE } from "./plain-talk";
+import { houseProse, mergeHouseProse, sendsHouseBase } from "./house-prose";
+import { appWorldBooks } from "./app-character-context";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { LLM_CUT_MESSAGES, llmCutReason, llmResumeInstruction, type LlmCut } from "./llm-cut";
@@ -220,24 +222,28 @@ export function dreamStyleReminder(style: OfflineStyle, name: string): string {
  * 每輪貼在最後的文筆提醒：世界書的文風規則離動筆的地方太遠，套話和前文的比喻還是會漏出來。
  * 只寫原則，不放例句（例句會被照抄）；醒來那段沒有夢裡進行中的事，只留文筆那兩句。
  */
-export function dreamProseReminder(names: { char: string; user: string }, awake = false): string {
+export function dreamProseReminder(names: { char: string; user: string }, awake = false, house = false): string {
   return [
     "（文筆提醒：",
+    // 內建文風已經寫過的不再送一份，只提醒照著寫
+    ...(house ? [`- 照上面的【內建文風】寫，前文寫過的比喻、意象和${names.char}的職業、身體特徵，這一段不再拿出來講。`] : [
     "- 不用小說套話和 AI 腔；不用先否定再翻轉的句型，段落結尾不補一句點題或昇華，不用破折號製造停頓。",
     `- 前文用過的比喻、意象、形容，和${names.char}的職業、身體特徵，這一段不再拿出來講；每一段都要往下走，禁止換句話重說。`,
+    ]),
     ...(awake ? [] : [`- 已經順著進行的事直接往下寫，${names.char}不反覆徵詢、不反覆猶豫；${names.user}說停或明顯抗拒時就停下來。`, "- 只寫眼前正在發生的事，不說破、不拿兩邊對比；前文這樣寫過也不延續。"]),
     "- 世界設定裡寫了文風規則就照著寫，跟這裡衝突時以世界設定為準。）",
   ].join("\n");
 }
 
-export function dreamStoryWritingRules(style: OfflineStyle, names: { char: string; user: string }): string[] {
-  return [
+export function dreamStoryWritingRules(style: OfflineStyle, names: { char: string; user: string }, house = false): string[] {
+  const rules = [
     "- **篇幅**：每輪以 1000 字左右為準，分成幾個段落，很重要的場面可以稍微超過一些；不重複前文、不硬湊字數。",
     ...OFFLINE_NOVEL_RULES,
     ...dreamStyleTokenText(style).split("\n"),
     ...OFFLINE_WRITING_RULES.slice(1),
     DREAM_STYLE_FOCUS[normalizeOfflineStyle(style)],
-  ].map(rule => fill(rule, names.char, names.user));
+  ];
+  return (house ? rules.map(mergeHouseProse).filter(Boolean) : rules).map(rule => fill(rule, names.char, names.user));
 }
 
 /** 這一輪寫的是不是醒來之後（按醒來，或醒來那段寫到一半接著寫） */
@@ -252,6 +258,9 @@ export function buildDreamStoryMessages(
   action: DreamStoryAction,
 ): Array<{ role: "system" | "user" | "assistant"; content: string }> {
   const { name, userName, realWorld } = ctx;
+  const books = appWorldBooks(story.characterId, "dreams");
+  const house = houseProse("dream", books);
+  const merged = sendsHouseBase(books);
   const material = ctx.character ? dreamMaterialLines(ctx as DreamContext) : [];
   // 醒來那段照舊可以寫夢和現實；夢還在進行時，提示詞裡就不把兩邊擺在一起
   const awake = isWakeTurn(story, action);
@@ -278,9 +287,10 @@ export function buildDreamStoryMessages(
     ...(recentDreams.length ? ["", ...recentDreams] : []),
     "",
     PLAIN_TALK_RULE,
+    ...(house ? ["", house] : []),
     "",
     "寫法：",
-    ...dreamStoryWritingRules(story.style, { char: name, user: userName }),
+    ...dreamStoryWritingRules(story.style, { char: name, user: userName }, merged),
     ...(awake ? [] : [dreamTextureRule(name, !opened, basis, userName), dreamNoBreakRule(names)]),
     awake
       ? `- 人物、關係和身分照上面的設定；禁止編造${userName}以前做過或說過的事，也禁止把夢裡的情節當成你們有過的共同經歷。`
@@ -363,7 +373,7 @@ export function buildDreamStoryMessages(
   }
   // 側重提醒放在最後一則（離生成最近，世界書與角色卡的寫作指示都在前面）
   const last = messages[messages.length - 1];
-  const reminder = [awake ? "" : dreamDirectionReminder(basis, opened), dreamStyleReminder(story.style, name), dreamProseReminder(names, awake)].filter(Boolean).join("\n");
+  const reminder = [awake ? "" : dreamDirectionReminder(basis, opened), merged ? mergeHouseProse(dreamStyleReminder(story.style, name)) : dreamStyleReminder(story.style, name), dreamProseReminder(names, awake, merged)].filter(Boolean).join("\n");
   if (last.role === "user") last.content += `\n${reminder}`;
   else messages.push({ role: "user", content: reminder });
   return messages;

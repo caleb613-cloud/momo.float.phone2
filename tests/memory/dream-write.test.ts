@@ -1,5 +1,6 @@
 // 夢境劇場「寫一場夢」：寫法照線下小說筆法（第三人稱、約 1000 字、內心／動作），她這輪寫的會帶進去；
 // 世界書、記憶跟偷看一場夢同一套；夢只存在夢境劇場（自己的鍵、進備份），不寫回聊天與記憶。
+import { mergeHouseProse } from "../../lib/house-prose";
 import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -45,7 +46,7 @@ test("寫一場夢：提示詞有線下寫法、世界書與她這輪的動作�
     const sys = sent[0].content;
     assert.ok(sys.includes("第三人稱"), "人稱規則");
     assert.ok(sys.includes("1000 字"), "篇幅照線下小說筆法");
-    assert.ok(sys.includes(OFFLINE_NOVEL_RULES[1].slice(0, 12)), "小說筆法節奏");
+    assert.ok(sys.includes(mergeHouseProse(OFFLINE_NOVEL_RULES[1]).slice(0, 12)), "小說筆法節奏（和內建文風合併後）");
     assert.ok(sys.includes(OFFLINE_STYLE_RULES.action.replace(/\{\{char\}\}/g, "夏以晝").slice(0, 20)), "選了動作寫法");
     assert.ok(!sys.includes("{{char}}") && !sys.includes("{{user}}"), "佔位都換成名字");
     assert.ok(sys.includes("不替") && sys.includes("只寫發生過的"), "不代寫、不編她的言行");

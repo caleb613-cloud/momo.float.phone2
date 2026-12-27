@@ -5,6 +5,7 @@
 // API 走全域性預設介面配置（與角色繫結無關，特調對局是獨立世界）。
 
 import { PLAIN_TALK_RULE } from "../plain-talk";
+import { houseProse } from "../house-prose";
 import { ChatEngineError, sendLLMRequest, sendLLMStreamRequest } from "../chat-engine";
 import type { LLMMessage } from "../llm-prompt-assembler";
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "../settings-storage";
@@ -177,7 +178,7 @@ function buildMixMessages(
     lastReplyOverride?: string,
 ): LLMMessage[] {
     const messages: LLMMessage[] = [
-        { role: "system", content: `${assembled.system}\n\n${PLAIN_TALK_RULE}`, _debugMeta: { marker: "mixology_system" } },
+        { role: "system", content: [assembled.system, PLAIN_TALK_RULE, houseProse("base")].filter(Boolean).join("\n\n"), _debugMeta: { marker: "mixology_system" } },
     ];
     const turns = limitMixTurns(session.turns, session.historyLimit);
     let lastAssistantIdx = -1;

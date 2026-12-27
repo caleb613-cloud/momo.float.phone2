@@ -6,7 +6,8 @@ import { llmCutReason, llmResumeInstruction, noticeLlmCut } from "./llm-cut";
 import { joinResume, resumeAddition } from "./dream-story";
 import { loadCharacters } from "./character-storage";
 import { createOrGetSession, pushChatMessage } from "./chat-storage";
-import { APP_NO_INVENTED_HISTORY_RULE, buildAppWorldSetting, formatUserIdentityLines, loadAppMemories, recentPrivateChatLines } from "./app-character-context";
+import { houseProse } from "./house-prose";
+import { APP_NO_INVENTED_HISTORY_RULE, appWorldBooks, buildAppWorldSetting, formatUserIdentityLines, loadAppMemories, recentPrivateChatLines } from "./app-character-context";
 import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
 import { appRealWorldSection, resolveAiSelfModelName } from "./real-world/prompt";
 import { fillCardNames } from "./user-macro";
@@ -183,6 +184,7 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
     letterLengthRule(userName, 150, 500),
     APP_NO_INVENTED_HISTORY_RULE,
     PLAIN_TALK_RULE,
+    houseProse("first", appWorldBooks(characterId, "letters")),
     `今天（${userName}那邊）是 ${today}。請依信的內容自己挑一個寄達日，必須在今天起 3 天到 1 年之間，挑得有道理（例如一個之後的節點、或剛好想起這封信的時候）。`,
     "輸出格式嚴格如下，不要加任何其他說明或程式碼框：",
     "第一行：寄達日：YYYY-MM-DD",
@@ -326,6 +328,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void, writte
     letterLengthRule(userName, 100, 400),
     APP_NO_INVENTED_HISTORY_RULE,
     PLAIN_TALK_RULE,
+    houseProse("first", appWorldBooks(letter.characterId, "letters")),
     "只輸出回信正文，不要標題、不要說明、不要程式碼框。",
     appRealWorldSection({
       characterId: letter.characterId,

@@ -70,6 +70,16 @@ export function buildAppWorldSetting(characterId: string, appId: string, scanTex
     }
 }
 
+/** 這個 App 真的會讀的世界書（綁定、沒停用） */
+export function appWorldBooks(characterId: string, appId: string): Array<{ id: string }> {
+    try {
+        const ids = resolveAppBinding(loadBindingConfig(), characterId, appId).worldBookIds ?? [];
+        return filterActiveWorldBooks(loadWorldBooks().filter(book => ids.includes(book.id)));
+    } catch {
+        return [];
+    }
+}
+
 /** 核心記憶與照 query 想起的記憶（記憶引擎原本的檢索，不改排序與條數）。 */
 export async function loadAppMemories(characterId: string, query: string): Promise<{ core: string; recalled: string }> {
     try {
