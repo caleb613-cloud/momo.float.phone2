@@ -11,6 +11,7 @@ import { isOpened, isSealed, isUnread, isWaiting, letterTitle, penDate, zhDate, 
 import { ConfirmDialog } from "@/components/ui/modal";
 import { PageShell } from "@/components/ui/page-shell";
 import { loadCharacters } from "@/lib/character-storage";
+import { characterHandwritingFamily } from "@/lib/handwriting";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { subscribeGenerationRuns } from "@/lib/generation-runs";
 import {
@@ -234,7 +235,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
                     <button type="button" className="letters-row" data-unread={isUnread(l) || undefined} onClick={act.run}>
                       <span className="letters-row-who">
                         {asReply ? `${nameOf(l)}　回信給我` : mine ? `我　寄給${nameOf(l)}` : `${nameOf(l)}　寄給我`}
-                        <time dateTime={(asReply ? l.replyAt : undefined) ?? l.writtenAt}>{penDate((asReply ? l.replyAt : undefined) ?? l.writtenAt)}</time>
+                        <time style={mine && !asReply ? undefined : { fontFamily: characterHandwritingFamily(l.characterId) }} dateTime={(asReply ? l.replyAt : undefined) ?? l.writtenAt}>{penDate((asReply ? l.replyAt : undefined) ?? l.writtenAt)}</time>
                       </span>
                       <strong>{asReply ? `${nameOf(l)}的回信` : letterTitle(l, nameOf(l))}</strong>
                       {tab === "sent" && <span className="letters-row-text">{l.body}</span>}
@@ -283,7 +284,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
       rightAction={<button type="button" className="letters-box-btn" onClick={() => setView({ kind: "box", tab: "waiting" })}>信箱</button>}
     >
       <EnvelopePhoto />
-      <EnvelopeFrame><EnvelopeDate date={sentAt} /></EnvelopeFrame>
+      <EnvelopeFrame><EnvelopeDate date={sentAt} hand={featured && (!mine || reply) ? characterHandwritingFamily(featured.characterId) : undefined} /></EnvelopeFrame>
       {ready && (
         <div className="letters-front">
           {featured && act ? (
