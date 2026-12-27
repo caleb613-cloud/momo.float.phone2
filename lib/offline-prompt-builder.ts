@@ -8,8 +8,10 @@ import type { ChatSession, ChatMessage } from "./chat-storage";
 import type { ChatOfflineTurn } from "./chat-offline-storage";
 
 export function formatOfflineTurnXml(turn: ChatOfflineTurn): string {
-    if (turn.rawText?.trim()) return turn.rawText.trim();
     const summaryTag = turn.summaryTag?.trim() || "summary";
+    const raw = turn.rawText?.trim();
+    // 摘要是後來補提的：原文裡沒有，接在後面，之後才讀得到（跟畫面上那份一樣）
+    if (raw) return turn.summary?.trim() && !raw.includes(`<${summaryTag}>`) && !raw.includes("<summary>") ? `${raw}\n<${summaryTag}>\n${turn.summary.trim()}\n</${summaryTag}>` : raw;
     // rawText 缺失（舊資料）時重建完整 XML：思維鏈（thinkingText）存在則按原標籤拼回，
     // 保證歷史上下文裡保留這一輪的思考內容
     const thinkingTag = turn.thinkingTag?.trim() || "thinking";

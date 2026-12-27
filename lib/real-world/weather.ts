@@ -1,9 +1,10 @@
-// lib/real-world/weather.ts — Open-Meteo 天氣（免 Key）。回覆路徑只讀快取，背景才連網。
-// 台灣的縣市且有氣象署授權碼（從匯入的天氣 App 帶過來，或自己填）時，天氣描述、高低溫、降雨機率改用氣象署
-// 「一般天氣預報－今明 36 小時天氣預報」（F-C0032-001）；氣象署查不到或連不上就照用 Open-Meteo。
+// lib/real-world/weather.ts — 天氣。回覆路徑只讀快取，背景才連網；只送城市名，不送座標。
+// 三個來源她自己選：Open-Meteo、wttr.in（都免費免 Key，連不上自動換另一個）、中央氣象署。沒給的欄位留空，不補數字。
+// 選氣象署而且是台灣的縣市、有授權碼時，天氣描述、高低溫、降雨機率改用氣象署
+// 「一般天氣預報－今明 36 小時天氣預報」（F-C0032-001）；氣象署查不到、沒填或連不上就照用全球天氣。
 import { kvGet, kvSet } from "@/lib/kv-db";
-import { loadRealWorldSettings } from "./types";
-import { locatedWeatherCity } from "./location";
+import { loadRealWorldSettings, weatherSourceOf, type WeatherSource } from "./types";
+import { homeWeatherCity, locatedWeatherCity } from "./location";
 
 const CACHE_KEY = "float_real_world_weather_cache_v1";
 const GEO_KEY = "float_real_world_geocode_cache_v2"; // v2：名稱改繁體、國名由國碼轉台灣用語
@@ -27,8 +28,8 @@ export type WeatherEntry = {
   /** 逐小時降雨機率 [時間戳 ms, %]，抓取當下起 24 小時（Open-Meteo）。 */
   rainHourly?: Array<[number, number]>;
   timezone?: string;
-  /** 預報來源：cwa＝中央氣象署；沒有＝Open-Meteo */
-  source?: "cwa";
+  /** 預報來源：cwa＝中央氣象署；wttr＝wttr.in；沒有＝Open-Meteo */
+  source?: "cwa" | "wttr";
 };
 
 export type GeoEntry = {
@@ -118,11 +119,29 @@ export function maxRainInWindow(hourly: Array<[number, number]> | undefined, now
  * 給提示詞、工具與畫面用的降雨機率與時段說明。
  * 不用整天最大值：清晨下過的雨不該變成「下午降雨機率」。
  */
-export function rainChanceAhead(w: WeatherEntry, now = Date.now()): { pct: number; label: string } {
+export function rainChanceAhead(w: WeatherEntry, now = Date.now()): { pct: number; label: string } | null {
   if (w.source === "cwa") return { pct: w.rainChance, label: "這 12 小時" };
   const ahead = maxRainInWindow(w.rainHourly, now);
   if (ahead !== null) return { pct: ahead, label: `接下來 ${RAIN_WINDOW_HOURS} 小時` };
+  if (!Number.isFinite(w.rainChance)) return null;
   return { pct: w.rainChance, label: w.rainHourly ? `接下來 ${RAIN_WINDOW_HOURS} 小時` : "今天最高" };
+}
+
+/** 沒給就是沒有（NaN），不當成 0 */
+function given(v: unknown): number {
+  const n = typeof v === "string" && v.trim() ? Number(v) : v;
+  return typeof n === "number" && Number.isFinite(n) ? Math.round(n) + 0 : Number.NaN;
+}
+
+/** 一行寫完；沒有的就不寫 */
+export function describeWeather(w: WeatherEntry, now = Date.now()): string {
+  const ok = Number.isFinite, rain = rainChanceAhead(w, now);
+  return [
+    `${w.text || "天氣不明"}${ok(w.tempC) ? ` ${w.tempC}°C` : ""}`,
+    ok(w.feelsC) ? `體感 ${w.feelsC}°C` : "",
+    ok(w.minC) && ok(w.maxC) ? `今天 ${w.minC}–${w.maxC}°C` : "",
+    rain ? `${rain.label}降雨機率 ${rain.pct}%` : "",
+  ].filter(Boolean).join("，");
 }
 
 function num(v: unknown): number {
@@ -263,7 +282,7 @@ export function parseRainHourly(hourly: Record<string, unknown[]> | undefined, n
   return out;
 }
 
-async function fetchCity(city: string): Promise<WeatherEntry> {
+async function fetchOpenMeteo(city: string): Promise<WeatherEntry> {
   const geo = await geocode(city);
   const data = (await fetchJson(
     `https://api.open-meteo.com/v1/forecast?latitude=${geo.latitude}&longitude=${geo.longitude}` +
@@ -276,33 +295,99 @@ async function fetchCity(city: string): Promise<WeatherEntry> {
   const now = Date.now();
   const rainHourly = parseRainHourly(data.hourly, now);
   const ahead = maxRainInWindow(rainHourly, now);
-  const authCode = loadRealWorldSettings().cwaAuthCode?.trim();
-  const county = authCode && (geo.countryCode === "TW" || !geo.countryCode) ? cwaCountyFor(geo.admin1, geo.name, city) : "";
-  const cwa = county && authCode ? await fetchCwaForecast(county, authCode) : null;
   return {
     city,
     resolvedName: geo.name,
     fetchedAt: Date.now(),
-    tempC: Math.round(num(cur.temperature_2m)),
-    feelsC: Math.round(num(cur.apparent_temperature)),
-    humidity: Math.round(num(cur.relative_humidity_2m)),
-    text: weatherCodeText(num(cur.weather_code)),
-    maxC: Math.round(num(data.daily?.temperature_2m_max?.[0])),
-    minC: Math.round(num(data.daily?.temperature_2m_min?.[0])),
-    rainChance: ahead ?? Math.round(num(data.daily?.precipitation_probability_max?.[0])),
+    tempC: given(cur.temperature_2m),
+    feelsC: given(cur.apparent_temperature),
+    humidity: given(cur.relative_humidity_2m),
+    text: weatherCodeText(given(cur.weather_code)),
+    maxC: given(data.daily?.temperature_2m_max?.[0]),
+    minC: given(data.daily?.temperature_2m_min?.[0]),
+    rainChance: ahead ?? given(data.daily?.precipitation_probability_max?.[0]),
     ...(rainHourly.length ? { rainHourly } : {}),
     timezone: typeof data.timezone === "string" ? data.timezone : geo.timezone || undefined,
-    ...(cwa ? { text: cwa.text, maxC: cwa.maxC, minC: cwa.minC, rainChance: cwa.rainChance, source: "cwa" as const } : {}),
   };
 }
 
-/** 給「天氣查詢」工具用：任何城市，30 分鐘內查過就用快取，否則現查並存起來。 */
-export async function lookupWeather(city: string): Promise<WeatherEntry> {
-  const old = readWeatherCache(city);
-  if (old && Date.now() - old.fetchedAt < TTL_MS) return old;
-  const entry = await fetchCity(city);
-  saveWeather(city, entry);
+/** wttr.in 的天氣代碼（World Weather Online）；認不得就寫天氣不明，不拿它給的簡體或英文 */
+export function wttrCodeText(code: number): string {
+  if (code === 113) return "晴";
+  if (code === 116) return "多雲";
+  if (code === 119 || code === 122) return "陰";
+  if ([143, 248, 260].includes(code)) return "霧";
+  if ([200, 386, 389].includes(code)) return "雷雨";
+  if ([392, 395].includes(code)) return "雷雪";
+  if ([176, 353, 356, 359].includes(code)) return "陣雨";
+  if ([263, 266].includes(code)) return "毛毛雨";
+  if ([185, 281, 284, 311, 314].includes(code)) return "凍雨";
+  if ([293, 296, 299, 302, 305, 308].includes(code)) return "雨";
+  if ([182, 317, 320, 362, 365].includes(code)) return "雨夾雪";
+  if ([179, 368, 371].includes(code)) return "陣雪";
+  if ([227, 230, 323, 326, 329, 332, 335, 338].includes(code)) return "雪";
+  if ([350, 374, 377].includes(code)) return "冰粒";
+  return "天氣不明";
+}
+
+/** 解析 wttr.in 的 j1。逐小時只給當地鐘點、沒給時區，換不出準確時刻，所以降雨只用整天最高 */
+export function parseWttr(data: unknown, city: string, now: number): WeatherEntry | null {
+  const root = data as { current_condition?: Array<Record<string, unknown>>; weather?: Array<Record<string, unknown>> } | null;
+  const cur = root?.current_condition?.[0], today = root?.weather?.[0];
+  if (!cur || !Number.isFinite(given(cur.temp_C))) return null;
+  const chances = (Array.isArray(today?.hourly) ? today.hourly as Array<Record<string, unknown>> : []).map(hour => given(hour.chanceofrain)).filter(Number.isFinite);
+  return {
+    city, resolvedName: city, fetchedAt: now,
+    tempC: given(cur.temp_C), feelsC: given(cur.FeelsLikeC), humidity: given(cur.humidity), text: wttrCodeText(given(cur.weatherCode)),
+    maxC: given(today?.maxtempC), minC: given(today?.mintempC), rainChance: chances.length ? Math.max(...chances) : Number.NaN,
+    source: "wttr",
+  };
+}
+
+async function fetchWttr(city: string): Promise<WeatherEntry> {
+  const entry = parseWttr(await fetchJson(`https://wttr.in/${encodeURIComponent(city.trim())}?format=j1`), city, Date.now());
+  if (!entry) throw new Error("bad_data");
   return entry;
+}
+
+/** 兩個免費的：先用選的，連不上或查不到換另一個 */
+async function fetchGlobal(city: string, first: "openmeteo" | "wttr"): Promise<WeatherEntry> {
+  const [a, b] = first === "wttr" ? [fetchWttr, fetchOpenMeteo] : [fetchOpenMeteo, fetchWttr];
+  try { return await a(city); } catch { return b(city); }
+}
+
+async function fetchCity(city: string): Promise<WeatherEntry> {
+  const settings = loadRealWorldSettings(), source = weatherSourceOf(settings);
+  const base = await fetchGlobal(city, source === "wttr" ? "wttr" : "openmeteo");
+  const authCode = settings.cwaAuthCode?.trim();
+  if (source !== "cwa" || !authCode) return base;
+  const geo = readGeoCache(city);
+  const county = !geo?.countryCode || geo.countryCode === "TW" ? cwaCountyFor(geo?.admin1, geo?.name, city) : "";
+  const cwa = county ? await fetchCwaForecast(county, authCode) : null;
+  return cwa ? { ...base, text: cwa.text, maxC: cwa.maxC, minC: cwa.minC, rainChance: cwa.rainChance, source: "cwa" } : base;
+}
+
+export const weatherSourceName = (source: WeatherSource): string => source === "cwa" ? "中央氣象署" : source === "wttr" ? "wttr.in" : "Open-Meteo";
+/** 這筆天氣實際是誰給的 */
+export const usedWeatherSource = (w: WeatherEntry): WeatherSource => w.source ?? "openmeteo";
+
+/** 設定頁的「測試」：只問那一個來源，不換別的，也不存。回傳一句白話 */
+export async function testWeatherSource(source: WeatherSource, city: string, authCode = ""): Promise<{ ok: boolean; text: string }> {
+  const place = city.trim();
+  if (!place) return { ok: false, text: "還不知道要查哪個城市，先填城市或打開定位" };
+  try {
+    if (source === "cwa") {
+      if (!authCode.trim()) return { ok: false, text: "還沒填授權碼" };
+      const county = cwaCountyFor(place, readGeoCache(place)?.admin1);
+      if (!county) return { ok: false, text: `「${place}」不是台灣的縣市，氣象署查不到` };
+      const forecast = await fetchCwaForecast(county, authCode.trim());
+      return forecast ? { ok: true, text: `可以用。${county}：${forecast.text}，今天 ${forecast.minC}–${forecast.maxC}°C` } : { ok: false, text: "沒有回應，確認授權碼有沒有貼完整，或晚點再試" };
+    }
+    const entry = await (source === "wttr" ? fetchWttr : fetchOpenMeteo)(place);
+    return { ok: true, text: `可以用。${place}：${describeWeather(entry)}` };
+  } catch (error) {
+    return { ok: false, text: error instanceof Error && error.message === "not_found" ? `查不到「${place}」，加「市」或改英文再試` : "現在連不上，晚點再試" };
+  }
 }
 
 let inflight: Promise<WeatherRefreshResult> | null = null;
@@ -317,7 +402,9 @@ export function collectWeatherCities(): string[] {
     const t = c.trim();
     if (t && !seen.has(cityKey(t))) seen.set(cityKey(t), t);
   };
-  add(locatedWeatherCity(s) || s.user.city);
+  add(locatedWeatherCity(s));
+  // 沒帶定位的地方（群聊、其他 App）用的那個城市也要有
+  add(homeWeatherCity(s));
   for (const c of Object.values(s.characters)) {
     if (c.worldView !== "ai_self") add(c.city);
   }

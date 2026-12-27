@@ -25,7 +25,7 @@ export type LedgerEntry = {
 };
 
 export type LedgerData = { entries: LedgerEntry[]; budget: number };
-type RecapMap = Record<string, { text: string; at: string }>;
+type RecapMap = Record<string, { text: string; at: string; /** 這篇是照哪些數字寫的（舊的沒有記） */ facts?: string }>;
 
 export function loadLedger(): LedgerData {
   if (typeof window === "undefined") return { entries: [], budget: 0 };
@@ -92,13 +92,24 @@ export function recapCacheKey(month: string, characterId: string): string {
   return `${month}|${characterId}`;
 }
 
-/** 月底回顧：命中快取直接回；否則呼叫一次模型並存起來。失敗回 null。 */
-export async function getLedgerRecap(month: string, characterId: string, summary: MonthSummary, budget: number): Promise<{ text: string; cached: boolean } | null> {
+/** 送給角色的那些數字 */
+function recapFacts(month: string, summary: MonthSummary, budget: number): string {
+  const cats = summary.byCategory.map(c => `${c.category} ${c.amount}`).join("、") || "沒有支出";
+  return `${month} 本月支出 ${summary.spent}，收入 ${summary.income}，預算 ${budget > 0 ? budget : "未設定"}。各分類：${cats}。`;
+}
+
+/** 已經寫過、之後帳又改了：讓她自己決定要不要再用一次 API 更新 */
+export function isRecapStale(month: string, characterId: string, summary: MonthSummary, budget: number): boolean {
+  const facts = loadLedgerRecaps()[recapCacheKey(month, characterId)]?.facts;
+  return facts !== undefined && facts !== recapFacts(month, summary, budget);
+}
+
+/** 月底回顧：寫過就直接回；否則（或 refresh）呼叫一次模型並存起來。失敗回 null，原本那篇照留。 */
+export async function getLedgerRecap(month: string, characterId: string, summary: MonthSummary, budget: number, refresh = false): Promise<{ text: string; cached: boolean } | null> {
   const recaps = loadLedgerRecaps();
   const hit = recaps[recapCacheKey(month, characterId)];
-  if (hit?.text) return { text: hit.text, cached: true };
-  const cats = summary.byCategory.map(c => `${c.category} ${c.amount}`).join("、") || "沒有支出";
-  const facts = `${month} 本月支出 ${summary.spent}，收入 ${summary.income}，預算 ${budget > 0 ? budget : "未設定"}。各分類：${cats}。`;
+  if (hit?.text && !refresh) return { text: hit.text, cached: true };
+  const facts = recapFacts(month, summary, budget);
   const text = await generateCompanionText(
     characterId,
     userName => `${userName}在記帳，這是他這個月的收支彙總：${facts}請你用角色的口吻對這個月的花費做簡短的回顧與提醒，不要編造沒給的細節。`,
@@ -107,7 +118,7 @@ export async function getLedgerRecap(month: string, characterId: string, summary
     400,
   );
   if (!text) return null;
-  recaps[recapCacheKey(month, characterId)] = { text, at: new Date().toISOString() };
+  recaps[recapCacheKey(month, characterId)] = { text, at: new Date().toISOString(), facts };
   kvSet(LEDGER_RECAPS_KEY, JSON.stringify(recaps));
   try {
     const chat = createOrGetSession(characterId);

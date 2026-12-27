@@ -25,6 +25,17 @@ export type CognitionItem = {
 export type CognitionState = Record<CognitionBlockId, CognitionItem[]>;
 
 const ITEM_MAX_CHARS = 120;
+/** 太長時留開頭和最後的結果：只留前面，「後來取消了」會剛好被切掉 */
+export function clipItem(raw: string, max = ITEM_MAX_CHARS): string {
+    const text = raw.trim();
+    if (text.length <= max) return text;
+    const room = max - 1;
+    const sentences = text.match(/[^。！？!?；;\n]+[。！？!?；;」』]*/g) ?? [text];
+    let tail = "";
+    for (let i = sentences.length - 1; i > 0 && tail.length + sentences[i].length <= Math.floor(room * 0.65); i--) tail = sentences[i] + tail;
+    if (!tail) tail = text.slice(-Math.floor(room * 0.65));
+    return `${text.slice(0, room - tail.length)}…${tail}`;
+}
 
 export function cognitionEntryId(characterId: string, blockId: CognitionBlockId): string {
     return `mem_cog_${characterId}_${blockId}`;
@@ -41,7 +52,7 @@ function itemsOf(entry: MemoryEntry | undefined): CognitionItem[] {
         .map(item => (item && typeof item === "object" ? item as Record<string, unknown> : null))
         .filter((item): item is Record<string, unknown> => Boolean(item))
         .map(item => ({
-            text: String(item.text ?? "").trim().slice(0, ITEM_MAX_CHARS),
+            text: clipItem(String(item.text ?? "")),
             manual: item.manual === true,
             ...(typeof item.since === "string" && Number.isFinite(Date.parse(item.since)) ? { since: item.since } : {}),
             ...(Number(item.seen) >= 1 ? { seen: Math.floor(Number(item.seen)) } : {}),
@@ -88,7 +99,7 @@ export async function saveCognitionBlock(
         .find(entry => entry.metadata?.block === blockId);
     const clean = items
         .map(item => ({
-            text: item.text.trim().slice(0, ITEM_MAX_CHARS),
+            text: clipItem(item.text),
             ...(item.manual ? { manual: true } : {}),
             ...(item.since ? { since: item.since } : {}),
             ...(item.seen ? { seen: item.seen } : {}),
@@ -156,7 +167,7 @@ export function mergeCognitionBlock(
     const merged: CognitionItem[] = [...manual];
     for (const raw of rewritten) {
         if (merged.length >= limit) break;
-        const text = raw.slice(0, ITEM_MAX_CHARS);
+        const text = clipItem(raw);
         const key = normalizeForDedup(text);
         if (!key || keys.has(key)) continue;
         keys.add(key);

@@ -81,7 +81,7 @@ export function AutoScheduleSection({ characterId, sessionId, accent, mode = "ch
           </span>
           <div className="menu-label-group">
             <span className="menu-label">自動排他的每一天</span>
-            <span className="menu-desc">你開著 App 時，他每天會自己安排當天日程</span>
+            <span className="menu-desc">你開著 App 時，他自己排好這一週，每位約每週用一次 API。跟日曆裡的「每週自動生成」是兩個開關</span>
             {importedDayApp && <span className="menu-desc">你匯入的「{importedDayApp}」和這裡重疊：每天的行程已內建在日曆，舊 App 可以自己移除。</span>}
           </div>
           <div className="menu-right">

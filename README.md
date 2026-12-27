@@ -18,7 +18,7 @@
 
 ## 运行要求
 
-- Node.js 20+（Next.js 15 要求 ≥ 18.18）
+- Node.js 20.18.1 或更新（锁定的依赖要求；建议 22 LTS）
 - 任意 OpenAI 兼容的 LLM API（OpenAI / DeepSeek / 中转站等），或 Anthropic / Google Gemini 官方 API
 
 ## 快速开始（本地运行）
@@ -26,7 +26,7 @@
 ```bash
 git clone -b main <repo-url>
 cd <repo-dir>
-npm install
+npm ci
 cp .env.example .env.local
 npm run dev
 ```
@@ -53,7 +53,7 @@ NEXT_PUBLIC_SELF_HOSTED_MODE=true
 
 两个平台都可以直接导入本仓库部署：
 
-1. 新建站点 / 项目，关联你 fork 或 clone 的仓库，选择 `main` 或 `test` 分支；
+1. 先把本仓库 fork 到自己的 GitHub 账号，授权平台读取这个副本，再新建站点 / 项目导入它，分支选 `main`；
 2. 构建设置保持默认即可（Netlify 会自动读取仓库里的 `netlify.toml`；Vercel 自动识别 Next.js）；
 3. **在平台后台添加环境变量**（平台不会读取仓库里的 `.env.example`）：
 
@@ -61,7 +61,15 @@ NEXT_PUBLIC_SELF_HOSTED_MODE=true
    NEXT_PUBLIC_SELF_HOSTED_MODE=true
    ```
 
-4. 部署完成后打开站点，按「首次使用」配置即可。
+   - Vercel 要勾 **Production**（正式网址用的就是它）；想让预览网址也能直接进，再勾 Preview。
+   - `NEXT_PUBLIC_` 开头的变量在构建时写进网页：部署完才加或改的，要重新部署一次才生效。
+   - 不要把模型 key、管理密钥放进 `NEXT_PUBLIC_` 开头的变量。
+
+4. 部署完成后打开站点，确认能进「设置」而不是停在登录页，再按「首次使用」配置。
+
+单机模式会跳过账号门禁，知道网址的人都能打开；数据存在各自的浏览器里，不会互相看到，但它不是多人隔离的私人站。
+
+`vercel.json` 只让 `main` 自动部署，推送到其他分支不会触发；看不到分支先检查授权，推送后没部署先检查分支名。
 
 ## 环境变量总表
 
@@ -75,6 +83,7 @@ NEXT_PUBLIC_SELF_HOSTED_MODE=true
 | `ACCOUNT_GATE_SECRET` | 账号门禁签名密钥，启用账号系统时设为随机长字符串 |
 | `VERIFY_ADMIN_KEY` | 成年审核/激活码管理后台密钥 |
 | `APP_MARKET_ADMIN_KEY` | 应用市场审核后台密钥（不填回退用 `VERIFY_ADMIN_KEY`） |
+| `SUPABASE_ANON_KEY` | 多人联机用，填 Project Settings → API 的 anon public key。没填时会改读 `NEXT_PUBLIC_SUPABASE_ANON_KEY`；只填 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` 联机仍会显示未设定。不要把 service role 填进来 |
 | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | 便签墙实时刷新用（anon key 本身可公开） |
 | `NEXT_PUBLIC_IMAGE_GEN_PROXY_URL` | 通用生图代理地址，需自己部署代理服务 |
 | `NEXT_PUBLIC_DEFAULT_NETEASE_API_BASE` | 网易云音乐 API 默认地址（NeteaseCloudMusicApi 兼容实例，请自行部署）。留空时在线音乐隐藏，用户也可在音乐 APP 设置里自填 |
@@ -86,7 +95,7 @@ NEXT_PUBLIC_SELF_HOSTED_MODE=true
 
 ## 启用自己的 Supabase（可选云端功能）
 
-账号、激活码、成年审核、便签墙、游戏大厅、应用市场、黑市等云端功能需要你自己的 Supabase 项目。推荐在 Supabase SQL Editor 直接执行 `docs/supabase-all-in-one.sql` 一键建齐全部云端功能（幂等脚本，重复执行不会破坏已有数据；粘贴后先确认最后一行是「全部结束」标记再 Run，防止复制被截断）。也可按需执行下列单个脚本：
+账号、激活码、成年审核、便签墙、游戏大厅、应用市场、黑市等云端功能需要你自己的 Supabase 项目。推荐在 Supabase SQL Editor 直接执行 `docs/supabase-all-in-one.sql` 一键建齐站点库的功能（不含独家特调，特调要另一个项目执行 `docs/mixology-supabase.sql`；也不含下面的个人云，那是在应用里建的。幂等脚本，重复执行不会破坏已有数据；粘贴后先确认最后一行是「全部结束」标记再 Run，防止复制被截断）。也可按需执行下列单个脚本：
 
 - `docs/account-supabase.sql`：账号、会话、激活码
 - `docs/verify-supabase.sql`：成年审核与审核图片桶（部署说明见 `docs/verify-setup.md`）
@@ -110,6 +119,8 @@ SUPABASE_ANON_KEY=your-anon-key
 ```
 
 不要把 `.env.local` 提交到 Git。
+
+**第一个人怎么注册**：脚本建好的站点还没有任何激活码，表里的 `local_user` 只是占位账号，不能登录。先在 SQL Editor 往 `activation_codes` 加一个自己定的码（字段见 `docs/supabase-all-in-one.sql` 里注解掉的范例，不要直接用范例里的码），再到站点登录页用它注册。之后想让别人申请，再设 `VERIFY_ADMIN_KEY` 并照 `docs/verify-setup.md` 审核发码；审核发码用的也是这张表里还没用过的码。要当管理员再照 `docs/moderation-supabase.sql` 开头的说明改自己的 role。
 
 ## 个人云、离线推送与微信接入
 
@@ -234,12 +245,9 @@ npm run weixin:build-dist # 生成微信本地/云端分发包
 npm run check:weixin      # 校验微信提示词与分发文件
 ```
 
-## 分支选择
+## 分支
 
-本仓库长期保留两个设备兼容版本：
-
-- `main`：正常设备版
-- `test`：兼容设备版，部分设备全屏或显示异常时部署此分支
+部署用 `main`。部分设备全屏或显示异常时，请在 Issues 说明机型和系统版本。
 
 ## 常用命令
 

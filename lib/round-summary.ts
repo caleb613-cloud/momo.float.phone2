@@ -19,7 +19,7 @@ export function roundSummaryDetail(feeling = "{{char}}當下的感受（正文�
 
 export const OFFLINE_SUMMARY_SCOPE_RULE = "- <{{offlineSummaryTag}}> 中只寫本輪互動發生的事，寫成一段，不要總結前文。";
 export const OFFLINE_SUMMARY_RULE = `- <{{offlineSummaryTag}}> 用第三人稱、事實化地寫，不要寫成角色獨白。${roundSummaryDetail()}。`;
-export const GROUP_OFFLINE_SUMMARY_SCOPE_RULE = "- <{{offlineSummaryTag}}> 中只寫本輪群體互動發生的事，寫成一段共享的事件總結，不要按角色分段，不要總結前文。";
+export const GROUP_OFFLINE_SUMMARY_SCOPE_RULE = "- <{{offlineSummaryTag}}> 中只寫本輪群體互動發生的事，寫成一段大家共享的事件總結，不按角色分段，也不總結前文。這一輪如果有事不是全員都知道（有人先離開、隔著門、私下說的），那件事不寫進這裡，另外加一個欄位，寫明誰知道：<{{offlineSummaryTag}}_private 知道的人=\"名字、名字\">那件事</{{offlineSummaryTag}}_private>；全員都知道就不要加。";
 export const GROUP_OFFLINE_SUMMARY_RULE = `- <{{offlineSummaryTag}}> 用第三人稱、事實化地寫，會寫入每個群成員的短期記憶，只寫在場的人都看得到或聽得到的。${roundSummaryDetail(GROUP_FEELING)}。`;
 export const STORY_SUMMARY_RULE = `- <summary> 用第三人稱寫。${roundSummaryDetail()}`;
 
@@ -30,9 +30,24 @@ export const LEGACY_ROUND_SUMMARY_RULES: ReadonlyArray<readonly [string, string]
   ["- <{{offlineSummaryTag}}> 中只寫本輪群體互動形成的一條共享事件總結，不要按角色分別總結，不要總結前文。", GROUP_OFFLINE_SUMMARY_SCOPE_RULE],
   ["- <{{offlineSummaryTag}}> 必須簡潔、事實化，系統會把這一條共享事件寫入每個群成員的短期記憶事件流。", GROUP_OFFLINE_SUMMARY_RULE],
   ["- <summary> 保持簡潔，概括關鍵事件、關係變化、情緒推進", STORY_SUMMARY_RULE],
+  // 上一版（還沒分開只有部分人知道的事）
+  ["- <{{offlineSummaryTag}}> 中只寫本輪群體互動發生的事，寫成一段共享的事件總結，不要按角色分段，不要總結前文。", GROUP_OFFLINE_SUMMARY_SCOPE_RULE],
   // 上一版（還沒寫她不要的也要記）
   ...[OFFLINE_SUMMARY_RULE, GROUP_OFFLINE_SUMMARY_RULE, STORY_SUMMARY_RULE].map(rule => [rule.split(REFUSALS).join(""), rule] as const),
 ];
+
+export type PrivateSummary = { who: string[]; text: string };
+/** 群聊線下「只有這幾位知道」的那幾件事（寫在原文裡，不另外存） */
+export function privateSummaries(raw: string | undefined, summaryTag: string): PrivateSummary[] {
+  if (!raw) return [];
+  const tags = [...new Set([summaryTag, "summary"])].map(tag => tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return [...raw.matchAll(new RegExp(`<(${tags})_private([^>]*)>([\\s\\S]*?)</\\1_private>`, "g"))].map(match => ({
+    who: (/=\s*["“”「']?([^"”」'>]*)/.exec(match[2])?.[1] ?? "").split(/[、，,\/和與及\s]+/).map(name => name.trim()).filter(Boolean),
+    text: match[3].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+  })).filter(item => item.text);
+}
+/** 顯示和存正文前拿掉 */
+export const withoutPrivateSummaries = (text: string): string => text.replace(/<([^<>\s/]+_private)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/g, "").trim();
 
 /** 模型漏寫摘要時補提的那句（原本就有的請求，不另外多打） */
 export function missingSummaryRequest(summaryTag: string, charName: string | null, user: string): string {

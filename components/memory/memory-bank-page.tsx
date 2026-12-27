@@ -961,8 +961,10 @@ export function MemoryBankPage({
             showNotice("記憶內容不能為空");
             return;
         }
-        if (content.length > MANUAL_MEMORY_CONTENT_LIMIT) {
-            showNotice(`記憶內容過長，請控制在 ${MANUAL_MEMORY_CONTENT_LIMIT} 字以內`);
+        // 以前整理就存得比較長的：不用先刪字，不比原本長就能存
+        const limit = Math.max(MANUAL_MEMORY_CONTENT_LIMIT, memoryEditor.entry?.content.trim().length ?? 0);
+        if (content.length > limit) {
+            showNotice(`記憶內容過長，請控制在 ${limit} 字以內`);
             return;
         }
 
@@ -1600,7 +1602,8 @@ export function MemoryBankPage({
                         ? "記錄穩定、長期影響角色判斷的事實，例如關係身份、重大約定、長期設定。"
                         : "記錄一次重要事件、承諾、偏好、關係變化，後續對話會參考。";
                     const contentLength = memoryEditor.content.trim().length;
-                    const overLimit = contentLength > MANUAL_MEMORY_CONTENT_LIMIT;
+                    const contentLimit = Math.max(MANUAL_MEMORY_CONTENT_LIMIT, memoryEditor.entry?.content.trim().length ?? 0);
+                    const overLimit = contentLength > contentLimit;
                     return (
                         <div className="modal-overlay modal-overlay-bottom" data-ui="modal" onClick={() => savingMemory ? undefined : setMemoryEditor(null)}>
                             <div className="modal-sheet mem-edit-sheet" data-ui="modal-sheet" onClick={event => event.stopPropagation()}>
@@ -1712,7 +1715,7 @@ export function MemoryBankPage({
                                     )}
                                     <div className={`mem-edit-footer ${overLimit ? "is-over-limit" : ""}`}>
                                         <span>{isCore ? "CORE" : "LONG TERM"}</span>
-                                        <span>{contentLength}/{MANUAL_MEMORY_CONTENT_LIMIT}</span>
+                                        <span>{contentLength}/{contentLimit}</span>
                                     </div>
                                     <button
                                         className="ui-btn ui-btn-primary mem-edit-save-btn"

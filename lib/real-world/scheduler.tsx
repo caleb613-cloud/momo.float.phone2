@@ -4,7 +4,7 @@
 // 畫面可見時每 30 分鐘再更新一次（不跳詢問）。每次都接著更新天氣快取。聊天每一輪另外由 locationForTurn 重新定位。
 import { useEffect } from "react";
 import { refreshRealWorldWeather } from "./weather";
-import { locatedWeatherCity, locateOnForeground, refreshUserLocation } from "./location";
+import { fillZoneCities, locatedWeatherCity, locateOnForeground, refreshUserLocation } from "./location";
 import { loadRealWorldSettings } from "./types";
 import { autoImportWeatherAppOnce } from "./migration";
 
@@ -22,6 +22,7 @@ export async function refreshLocationAndWeather(foreground: boolean): Promise<vo
   const city = cityNow();
   await refreshRealWorldWeather().catch(() => { /* 靜默 */ });
   await locating;
+  await fillZoneCities().catch(() => { /* 晚點再試 */ });
   if (cityNow() !== city) await refreshRealWorldWeather().catch(() => { /* 靜默 */ });
 }
 

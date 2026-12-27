@@ -123,18 +123,6 @@ function migrateBuiltinToolsToProxy(tools: RestToolConfig[]): RestToolConfig[] {
     return migrated;
 }
 
-// One-time: search and weather can run directly from the browser and should not
-// spend deployment-function credits by default.
-const BUILTIN_DIRECT_MIGRATION_KEY = "migrate_builtin_search_weather_direct_v1";
-const BUILTIN_DIRECT_MIGRATION_IDS = new Set(["builtin_weather", "builtin_search"]);
-function migrateBuiltinToolsToDirect(tools: RestToolConfig[]): RestToolConfig[] {
-    if (kvGet(BUILTIN_DIRECT_MIGRATION_KEY)) return tools;
-    kvSet(BUILTIN_DIRECT_MIGRATION_KEY, "1");
-    const migrated = tools.map(t => (BUILTIN_DIRECT_MIGRATION_IDS.has(t.id) && t.directFetch !== true) ? { ...t, directFetch: true } : t);
-    if (JSON.stringify(migrated) !== JSON.stringify(tools)) saveRestTools(migrated);
-    return migrated;
-}
-
 // 社群海巡與留言按讚拔除後留下的本機紀錄，程式已不再讀取，開 App 時清掉：
 // 自動海巡排程、海巡看過的貼文清單、留言按讚操作紀錄、IG 限動暫存、
 // 追蹤狀態（含帳號查詢快取與每日追蹤紀錄）、自備社群代理網址。只清這些。
@@ -164,7 +152,7 @@ export function loadRestTools(): RestToolConfig[] {
     if (typeof window === "undefined") return [];
     purgeRemovedSocialPatrolData();
     try {
-        const tools = migrateBuiltinToolsToDirect(migrateBuiltinToolsToProxy(readStoredRestTools()));
+        const tools = migrateBuiltinToolsToProxy(readStoredRestTools());
         // Ensure built-in tools exist
         const normalized = ensureBuiltinTools(tools).map(normalizeRestTool);
         if (JSON.stringify(tools) !== JSON.stringify(normalized)) saveRestTools(normalized);
@@ -630,52 +618,9 @@ const BUILTIN_WEB_SEARCH: RestToolConfig = {
     updatedAt: 0,
 };
 
-const BUILTIN_WEATHER: RestToolConfig = {
-    id: "builtin_weather",
-    name: "天氣查詢",
-    description: "查詢指定城市的即時天氣資訊（沒填 WeatherAPI Key 時用內建天氣，免 Key）",
-    endpoint: "https://api.weatherapi.com/v1/current.json",
-    method: "GET",
-    parameterSchema: JSON.stringify({
-        type: "object",
-        properties: {
-            q: { type: "string", description: "城市名，如「上海」「Beijing」" },
-        },
-    }),
-    fixedParams: { key: "" },  // 使用者需在設定中填入 WeatherAPI Key
-    directFetch: true,
-    enabled: false,
-    builtIn: true,
-    createdAt: 0,
-    updatedAt: 0,
-};
-
-const BUILTIN_SEARCH: RestToolConfig = {
-    id: "builtin_search",
-    name: "搜尋",
-    description: "搜尋網際網路取得最新資訊（Tavily，需使用者在工具箱填 API Key 才可用；沒填時改用免 Key 的「網頁搜尋」）",
-    endpoint: "https://api.tavily.com/search",
-    method: "POST",
-    parameterSchema: JSON.stringify({
-        type: "object",
-        properties: {
-            query: { type: "string", description: "搜尋關鍵詞" },
-        },
-    }),
-    fixedParams: { api_key: "" },  // 使用者需在設定中填入 Tavily API Key
-    directFetch: true,
-    enabled: false,
-    builtIn: true,
-    createdAt: 0,
-    updatedAt: 0,
-};
-
-
 const BUILTIN_REST_TOOLS: RestToolConfig[] = [
     BUILTIN_WEB_SEARCH,
     BUILTIN_WEB_READER,
-    BUILTIN_WEATHER,
-    BUILTIN_SEARCH,
 ];
 
 // 網頁搜尋/檢視網頁的名稱、描述與參數由程式碼維護：舊安裝存下的舊描述
@@ -709,7 +654,7 @@ function mergeBuiltinRestTool(existing: RestToolConfig | undefined, builtin: Res
 }
 
 // 已拔掉的內建工具：舊安裝存下的副本也要清掉，不能留成一般工具繼續被呼叫。
-const REMOVED_BUILTIN_IDS = new Set(["builtin_social_patrol", "builtin_social_interact"]);
+const REMOVED_BUILTIN_IDS = new Set(["builtin_social_patrol", "builtin_social_interact", "builtin_weather", "builtin_search"]);
 
 function ensureBuiltinTools(tools: RestToolConfig[]): RestToolConfig[] {
     tools = tools.filter(tool => !REMOVED_BUILTIN_IDS.has(tool.id));

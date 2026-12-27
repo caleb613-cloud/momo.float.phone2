@@ -99,6 +99,7 @@ export async function setupHer(now: number) {
     const { saveCharRoutine } = await import("../../../lib/char-routine");
     const { addCharGoal } = await import("../../../lib/char-goals");
     const { upsertCalendarScheduleItem } = await import("../../../lib/calendar-storage");
+    const { zonedWallClock } = await import("../../../lib/calendar-storage");
     const { getWeekStartIso } = await import("../../../lib/calendar-utils");
     const { saveMemoryEntry } = await import("../../../lib/memory-storage");
     const { kvSet } = await import("../../../lib/kv-db");
@@ -130,7 +131,8 @@ export async function setupHer(now: number) {
     saveCharRoutine(XIA, { sleepStart: "01:00", sleepEnd: "07:30", busy: [{ label: "艦橋值勤", start: "09:00", end: "18:00", days: [] }], regularity: "normal" });
     addCharGoal(XIA, "long", "讓艦隊平安回到母港");
     addCharGoal(XIA, "short", "這週把新兵訓練報告寫完");
-    const d = new Date(now);
+    // 照角色那邊的今天建行程；執行機在別的時區、又剛好跨週時才不會建到上一週
+    const d = zonedWallClock(new Date(now), "Asia/Taipei");
     const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     upsertCalendarScheduleItem("character", XIA, getWeekStartIso(d), { date: ymd, startTime: "19:00", endTime: "21:00", location: "艦橋", title: "艦隊會議", source: "manual" });
 
