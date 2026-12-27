@@ -1919,6 +1919,15 @@ function WidgetManagerPage({
   const [diyTemplates, setDiyTemplates] = useState<DIYWidgetTemplate[]>([]);
   const [showStudio, setShowStudio] = useState<boolean>(false);
   const [editingTemplate, setEditingTemplate] = useState<DIYWidgetTemplate | undefined>(undefined);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const deleteTemplate = () => {
+    const updated = diyTemplates.filter(t => t.id !== confirmDeleteId);
+    saveDIYTemplates(updated);
+    setDiyTemplates(updated);
+    if (editingTemplate?.id === confirmDeleteId) { setShowStudio(false); setEditingTemplate(undefined); }
+    setConfirmDeleteId(null);
+  };
 
   useEffect(() => {
     setDiyTemplates(loadDIYTemplates());
@@ -2005,12 +2014,7 @@ function WidgetManagerPage({
                     title="刪除自製元件"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (window.confirm("確定要刪除這個自製元件嗎？桌面上已新增的相關元件可能會顯示不出來。")) {
-                         const updated = diyTemplates.filter(t => t.id !== entry.type);
-                         saveDIYTemplates(updated);
-                         setDiyTemplates(updated);
-                         if (editingTemplate?.id === entry.type) { setShowStudio(false); setEditingTemplate(undefined); }
-                      }
+                      setConfirmDeleteId(entry.type);
                     }}
                   >
                    <span className="mb-[2px] leading-none text-sm font-bold">×</span>
@@ -2052,7 +2056,19 @@ function WidgetManagerPage({
           })}
         </div>
       </div>
-      
+
+      {confirmDeleteId && (
+        <ConfirmDialog
+          title="確定要刪除這個自製元件嗎？"
+          message="桌面上已新增的相關元件可能會顯示不出來。"
+          icon={AlertCircle}
+          variant="danger"
+          confirmLabel="刪除"
+          cancelLabel="取消"
+          onConfirm={deleteTemplate}
+          onCancel={() => setConfirmDeleteId(null)}
+        />
+      )}
     </div>
   );
 }

@@ -89,7 +89,7 @@ function StoryFoldBlock({ label, content, scopeClass, children }: {
             onToggle={(e) => { if (e.currentTarget.open) setHasOpened(true); }}
         >
             <summary>
-                {label}
+                {canTranslate ? "思考過程" : label}
                 {canTranslate && !translation && (
                     <button
                         type="button"
@@ -239,12 +239,10 @@ function MarkdownSegment({
         const semanticPlaceholders: Array<{ token: string; html: string }> = [];
         let voiceIndex = 0;
         const voicePrepared = voiceIdPrefix
-            ? content.replace(/「([^」\n]+)」|⌈([^⌈⌋]+)⌋|“([^“”\n]+)”/g, (_whole, standardInner: string | undefined, legacyInner: string | undefined, curlyInner: string | undefined) => {
-                // “……”按劇情格式約定是環境音效（非人聲），不配語音按鈕；
-                // 其餘“……”對白作為相容識別，同樣可點按朗讀
-                if (curlyInner != null && /^[…．.。・~～！!？?\s]+$/.test(curlyInner)) return _whole;
+            ? content.replace(/「([^」\n]+)」|⌈([^⌈⌋]+)⌋/g, (_whole, standardInner: string | undefined, legacyInner: string | undefined) => {
+                // “”按劇情格式約定是環境聲（非人聲），不算對白、不配朗讀按鈕
                 const parsed = legacyInner == null
-                    ? { text: (standardInner ?? curlyInner ?? "").trim(), speaker: undefined }
+                    ? { text: (standardInner ?? "").trim(), speaker: undefined }
                     : parseLegacyStoryVoiceMarker(legacyInner);
                 if (!parsed.text) return _whole;
                 const id = `${voiceIdPrefix}:${voiceIndex++}`;
