@@ -7,7 +7,7 @@ import { dreamStoryWritingRules } from "../../lib/dream-story";
 import { letterLengthRule } from "../../lib/future-letters";
 import { dreamWakeRules } from "../../lib/dream-wake";
 import { cleanWakeStory } from "../../lib/dream-theatre";
-import { storyRules } from "../../lib/strategy-book";
+import { storyRules, strategyEndingLength } from "../../lib/strategy-book";
 
 beforeEach(() => { for (const app of LENGTH_APPS) saveLengthLimit(app.id, {}); });
 const offline = () => buildOfflineTurnReminder({ charName: "角色", userName: "你", novel: true, rand: () => 0 });
@@ -20,6 +20,7 @@ test("沒填：什麼都不加，照原本的字數", () => {
   assert.match(offline(), /1000 字左右是起點/);
   assert.match(dream(), /1000 字左右為準/);
   assert.match(letterLengthRule("你", 100, 400), /100～400/);
+  assert.equal(strategyEndingLength("你"), "300～500 字");
   assert.equal(lengthTokenCap("letters", 1200), 1200);
 });
 
@@ -49,6 +50,7 @@ test("她這一輪講的長短最優先，填的數字排第二", () => {
     assert.ok(text.indexOf("長短先看你這一輪有沒有交代") >= 0 && text.indexOf("長短先看你這一輪有沒有交代") < text.indexOf("300～600 字"));
     assert.match(text, /上一行沒有交代時才照這條/);
     assert.match(strategy(), /這一輪寫明要多長就照你的，沒寫明每段寫300～600 字/);
+    assert.match(strategyEndingLength("你"), /先照你最後一次回應交代的.*沒寫明就300～600 字/);
     assert.match(dream(), /寫明要多長、幾句，就照那個寫；沒有寫明，每輪寫300～600 字/);
     assert.match(letterLengthRule("你", 100, 400), /先照你交代的，沒交代就寫300～600 字/);
     assert.match(lengthLimitRule("blackmarket", "正文", "你"), /先看你這一輪有沒有交代/);

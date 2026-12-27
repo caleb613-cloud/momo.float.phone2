@@ -581,6 +581,8 @@ function openingPrompt(brief: People, game: StrategyGame, recent: string[]): str
 
 /** 設定裡填的字數；她在回應裡寫明長短時還是照她的。沒填回空字串 */
 const strategyLength = (user: string): string => { const own = lengthLimitText("strategy"); return own ? `${user}這一輪寫明要多長就照${user}的，沒寫明每段寫${own}` : ""; };
+/** 結局的長短，順序跟每段劇情一樣；沒填就是原本的 300～500 字 */
+export const strategyEndingLength = (user: string): string => { const own = lengthLimitText("strategy"); return own ? `長短先照${user}最後一次回應交代的（寫明要多長、幾句或幾個字），沒寫明就${own}` : "300～500 字"; };
 
 /** 她自己寫的世界觀（不是內建那幾種） */
 const isCustomWorld = (game: Pick<StrategyGame, "mode" | "world">): boolean => game.mode === "world" && !!game.world && !STRATEGY_WORLDS.includes(game.world);
@@ -869,7 +871,7 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
             "輸出格式嚴格如下：",
             pendingStory ? "【心動】+數字或-數字" : "",
             "【結局】一句短標題",
-            `【正文】${lengthLimitText("strategy") || "300～500 字"}的結局，分成幾個段落`,
+            `【正文】${strategyEndingLength(u)}的結局，分成幾個段落`,
             `【評語】一句${brief.character.name}對這局的真心話（用他自己的口吻對${u}說）`,
         ].filter(Boolean).join("\n"),
         `目前心動值 ${game.affection}/100。${game.mode === "quiz" ? `${u}猜你會選哪個：${quizTallyText(game)}。跳過的不算猜錯。` : ""}\n\n${story}`,
