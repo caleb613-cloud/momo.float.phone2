@@ -8179,7 +8179,6 @@ html.chat-active {
 .float-invite-result { font-size: calc(12px*var(--app-text-scale,1)); color: var(--c-icon); }
 .float-invite-intervals { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .float-invite-days { flex: 1 0 100%; font-size: calc(13px * var(--app-text-scale, 1)); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.float-invite-days .ui-input { width: 76px; min-width: 0; padding-inline: 8px; text-align: center; }
 /* 選項多的列：標題說明在上、選項換到下一行，窄螢幕不把標題擠成直條 */
 .menu-item.menu-item-stacked { flex-wrap: wrap; row-gap: 10px; }
 .menu-item.menu-item-stacked > .menu-right { flex: 1 0 100%; flex-wrap: wrap; gap: 6px; justify-content: flex-start; margin-left: 0; }

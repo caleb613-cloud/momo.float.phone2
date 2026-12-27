@@ -4,6 +4,7 @@
 // 入口：聊天設定 →「擴充套件外掛」。UI 使用 app 統一的 page-menu / menu-group / menu-item 設計語言。
 // 方案 B（無沙箱直接執行）：安裝非官方來源外掛前給一次明確的風險確認。
 
+import type { CSSProperties } from "react";
 import { useVisibleInterval } from "@/lib/use-visible-timer";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, FileText, Puzzle, ScrollText, Settings2, Download } from "lucide-react";
@@ -434,7 +435,7 @@ function PluginSettingRow({ field, value, onChange }: {
                 <input className="ui-input" type="text" defaultValue={typeof current === "string" ? current : ""} onBlur={e => onChange(e.target.value)} />
             )}
             {field.type === "number" && (
-                <input className="ui-input" type="number" style={{ width: 140 }} defaultValue={typeof current === "number" ? current : 0} onBlur={e => onChange(Number(e.target.value) || 0)} />
+                <input className="ui-input num-field" type="number" style={{ "--num-digits": 6 } as CSSProperties} defaultValue={typeof current === "number" ? current : 0} onBlur={e => onChange(Number(e.target.value) || 0)} />
             )}
             {field.type === "select" && (
                 <select className="ui-select" value={typeof current === "string" ? current : ""} onChange={e => onChange(e.target.value)}>

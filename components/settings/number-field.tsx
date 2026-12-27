@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { Input } from "@/components/ui/form";
@@ -44,6 +45,8 @@ export function NumberField({ value, min, max, step, integer, disabled, onCommit
     }, []);
     return (
         <Input
+            className="num-field"
+            style={{ "--num-digits": Math.max(2, String(max).length + (integer ? 0 : 2)) } as CSSProperties}
             type="number"
             min={min}
             max={max}

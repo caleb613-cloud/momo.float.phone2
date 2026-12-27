@@ -2824,7 +2824,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                                     <input
                                         value={annotationBatchInput}
                                         onChange={(e) => setAnnotationBatchInput(e.target.value.replace(/[^\d]/g, ""))}
-                                        className="ui-input"
+                                        className="ui-input num-field"
                                         inputMode="numeric"
                                     />
                                 </label>
@@ -2854,7 +2854,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                             <input
                                 value={pdfPrefetchStartInput}
                                 onChange={(e) => setPdfPrefetchStartInput(e.target.value.replace(/[^\d]/g, ""))}
-                                className="ui-input"
+                                className="ui-input num-field"
                                 inputMode="numeric"
                             />
                         </div>
@@ -2863,7 +2863,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                             <input
                                 value={pdfPrefetchEndInput}
                                 onChange={(e) => setPdfPrefetchEndInput(e.target.value.replace(/[^\d]/g, ""))}
-                                className="ui-input"
+                                className="ui-input num-field"
                                 inputMode="numeric"
                             />
                         </div>
