@@ -1,6 +1,7 @@
 // lib/dream-story.ts — 夢境劇場的「寫一場夢」：她給主題或開頭（也可以不給），角色接著寫，一輪一輪往下做夢。
 // 寫法照私聊線下模式的小說筆法（第三人稱、分段、約 1000 字、內心／動作），規則全從 chat-offline-bridge 取。
 // 素材（角色卡、世界書、核心記憶；私聊照抽到的決定）跟偷看一場夢同一套 loadDreamContext；沒給主題就抽一個方向（lib/dream-variety.ts）；夢只存在夢境劇場，不寫回聊天與記憶。
+import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { LLM_CUT_MESSAGES, llmCutReason, llmResumeInstruction, type LlmCut } from "./llm-cut";
@@ -200,7 +201,7 @@ export function dreamProseReminder(names: { char: string; user: string }, awake 
   return [
     "（文筆提醒：",
     "- 不用小說套話和 AI 腔；不用先否定再翻轉的句型，段落結尾不補一句點題或昇華，不用破折號製造停頓。",
-    `- 前文用過的比喻、意象、形容，和${names.char}的職業、身體特徵，這一段不再拿出來講；每個段落都要有新的動作、念頭或對白。`,
+    `- 前文用過的比喻、意象、形容，和${names.char}的職業、身體特徵，這一段不再拿出來講；每一段都要往下走，禁止換句話重說。`,
     ...(awake ? [] : [`- 已經順著進行的事直接往下寫，${names.char}不反覆徵詢、不反覆猶豫；${names.user}說停或明顯抗拒時就停下來。`, "- 只寫眼前正在發生的事，不說破、不拿兩邊對比；前文這樣寫過也不延續。"]),
     "- 世界設定裡寫了文風規則就照著寫，跟這裡衝突時以世界設定為準。）",
   ].join("\n");
@@ -249,6 +250,8 @@ export function buildDreamStoryMessages(
     ...(material.length ? ["", ...material] : []),
     ...(direction.length ? ["", ...direction] : []),
     ...(recentDreams.length ? ["", ...recentDreams] : []),
+    "",
+    PLAIN_TALK_RULE,
     "",
     "寫法：",
     ...dreamStoryWritingRules(story.style, { char: name, user: userName }),

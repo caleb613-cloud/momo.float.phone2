@@ -20,6 +20,9 @@ export const GROUP_NO_ACTION_MARKS_RULE = "- 不要用星號（*）或括號包�
 /** 上一版出廠原文：會把每個群都推向吵架鬥嘴，逐字相同才換新 */
 export const PREV_GROUP_TENSION_RULE = "- 群裡可以吃醋、較勁、陰陽怪氣或氣氛緊繃，不必一團和氣。";
 export const GROUP_TENSION_RULE = "- 群裡的氣氛照成員彼此的關係：真的有過節或在意時可以吃醋、較勁、緊繃，客氣的、上下級的就維持那樣；不必一團和氣，也不要硬製造衝突或鬥嘴。";
+/** 上一版出廠原文：「翻舊賬」 */
+export const PREV_GROUP_SPECTATOR_ADVANCE_RULE = "- 本群沒有使用者發言，每輪由角色們自主推進：接著上一輪的話題聊、挑起新話題、翻舊賬、分享各自近況、發生摩擦都可以。";
+export const GROUP_SPECTATOR_ADVANCE_RULE = "- 本群沒有使用者發言，每輪由角色們自主推進：接著上一輪的話題聊、挑起新話題、聊起以前的事、分享各自近況、發生摩擦都可以。";
 export const PREV_GROUP_WHO_SPEAKS_RULE = "- 不必每個角色都發言，照話題自然決定誰加入；可以來回吵好幾輪，也不必每人只講一次。";
 export const GROUP_WHO_SPEAKS_RULE = "- 不必每個角色都發言，照話題和人設自然決定誰加入；可以來回好幾輪，也可以一兩句就停，不必每人只講一次。";
 export const PREV_GROUP_QUESTION_RULE = "- 當{{user}}丟擲問題的時候，不要所有人都回應，有人回應，有人接話/諷刺/調侃/捧場。";
@@ -170,6 +173,7 @@ const LEGACY_GROUP_RULES: ReadonlyArray<readonly [string, string | null]> = [
     ["- Do not output the time. The system will handle time display automatically.", GROUP_NO_TIME_RULE],
     ["- 輕鬆、幽默、有趣、有梗，碎片化、口語化", GROUP_TONE_RULE],
     [PREV_GROUP_TENSION_RULE, GROUP_TENSION_RULE],
+    [PREV_GROUP_SPECTATOR_ADVANCE_RULE, GROUP_SPECTATOR_ADVANCE_RULE],
     [PREV_GROUP_WHO_SPEAKS_RULE, GROUP_WHO_SPEAKS_RULE],
     [PREV_GROUP_QUESTION_RULE, GROUP_QUESTION_RULE],
     ["【示例】[蕭齊]: [照片:使用參考圖:雨夜計程車後座，蕭齊側臉貼著車窗，霓虹燈光在車窗玻璃上暈開紅藍光斑，近景特寫，昏暗氛圍]", GROUP_PHOTO_EXAMPLE],

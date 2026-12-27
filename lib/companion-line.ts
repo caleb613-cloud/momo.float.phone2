@@ -1,4 +1,5 @@
 // lib/companion-line.ts — 記帳、背單字共用：用角色的對話綁定一次性生成短句，失敗回 null。
+import { PLAIN_TALK_RULE } from "./plain-talk";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
@@ -34,6 +35,7 @@ export async function generateCompanionText(
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
     context?.(userName) ?? "",
     situation(userName),
+    PLAIN_TALK_RULE,
     `用你自己的口吻，繁體中文（台灣用語），不超過 ${maxChars} 個字，不要引號、不要動作描寫、不要多餘說明。`,
   );
   try {

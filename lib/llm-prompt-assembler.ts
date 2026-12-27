@@ -1,5 +1,6 @@
 // lib/llm-prompt-assembler.ts
 
+import { PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
 import { Character } from "./character-types";
 import { estimateTokens } from "./token-counter";
@@ -713,6 +714,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         order: 0,
         marker: "TraditionalOutput",
     });
+    // 緊接在聊天紀錄後面：前文講過的說法才不會一直學下去
+    if (wantsPlainTalk(activeTags)) blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const timeAware = resolveTimeAware(input.timeAware);
     const promptTimeContext = input.timeContext ?? buildCharacterTimeContext(aiSelf ? undefined : character.timeZone, input.now === undefined ? undefined : new Date(input.now));
     const promptTimestampOptions = input.promptTimestampOptions
@@ -2058,6 +2061,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         order: 0,
         marker: "TraditionalOutput",
     });
+    blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 
     // Build shared activation context for world books
