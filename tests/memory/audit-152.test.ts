@@ -57,3 +57,39 @@ test("在場主持：開場、串場、成刊都從同一處帶「感情不是�
   const calls = src.split("await callHostJson<").length - 1;
   assert.equal((src.match(/await callHostJson<[^(]*\(\s*context,\s*buildHostSystemPrompt\(context, \[/g) ?? []).length, calls, "每個主持請求都走共用的那一份");
 });
+
+test("建立群聊選人時補加好友：進通訊錄、留一則提示、不打 API；重複加不會多一位", async () => {
+  const { calls } = await import("./helpers/memory-kit");
+  const { addFriend } = await import("../../lib/add-friend");
+  const { loadChatContacts, loadChatMessages } = await import("../../lib/chat-storage");
+  const { id } = newChar();
+  const { session, readded } = addFriend(id);
+  assert.equal(readded, false);
+  assert.match(loadChatMessages(session.id).at(-1)!.content, /已添加了阿澈/);
+  assert.equal(addFriend(id).readded, true);
+  assert.equal(loadChatContacts().filter(c => c.characterId === id).length, 1);
+  assert.equal(calls.length, 0);
+});
+
+test("新手清單：加了好友、只傳出訊息都不算，收到第一則回覆就打勾；清單會跟著新訊息更新", async () => {
+  const { readProgress } = await import("../../components/chat/onboarding-checklist");
+  const { addFriend } = await import("../../lib/add-friend");
+  const { pushChatMessage } = await import("../../lib/chat-storage");
+  const { id } = newChar();
+  const { session } = addFriend(id, { greeting: "你好" });
+  assert.equal(readProgress().chat, false);
+  pushChatMessage({ sessionId: session.id, role: "assistant", content: "嗨" } as never);
+  assert.equal(readProgress().chat, true);
+  assert.match(readFileSync("components/chat/onboarding-checklist.tsx", "utf8"), /addEventListener\(CHAT_MESSAGE_PUSHED_EVENT, refresh\)/);
+});
+
+test("清理：不再說會自動備份，確認視窗可以先匯出；清理和匯入的重開說明分開", () => {
+  const src = readFileSync("components/settings/data-management.tsx", "utf8");
+  assert.doesNotMatch(src, /會先嚐試備份/);
+  assert.match(src, /清理不會自動備份/);
+  assert.match(src, /label: "先匯出備份", onClick: \(\) => handleExport\(confirmRequest\.moduleIds\)/);
+  const message = src.slice(src.indexOf("function buildRestartMessage"), src.indexOf("export function DataManagement"));
+  const cleared = message.slice(message.indexOf("if (cleared)"), message.indexOf("return `${summary}\\n\\n資料已經寫進本機"));
+  assert.ok(cleared.length > 0);
+  assert.doesNotMatch(cleared, /匯入|寫進本機/);
+});

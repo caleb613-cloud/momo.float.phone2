@@ -271,6 +271,8 @@ function formatTime(value?: string): string {
 type RestartNotice = {
   title: string;
   summary: string;
+  /** 清理後的重開說明另寫：沒有匯入任何東西 */
+  cleared?: boolean;
 };
 
 /**
@@ -281,11 +283,12 @@ type RestartNotice = {
  * 當前頁面不僅看到的還是舊資料，接下來任何一次寫入都會用記憶體裡的舊值把剛恢復的資料
  * 覆蓋掉。以前只用一條 2.2 秒的 toast 提示「請重新整理」，使用者基本看不到，改成彈窗。
  */
-function buildRestartMessage(summary: string): string {
+function buildRestartMessage({ summary, cleared }: RestartNotice): string {
   const standalone = typeof window !== "undefined" && getRuntimePwaDisplayMode() !== "browser";
   const howTo = standalone
     ? "請把 App 完全關掉（在多工畫面往上滑掉），再重新打開。"
     : "請把 App 完全關掉再重開：點下方按鈕，或自己關掉頁面再進來。";
+  if (cleared) return `${summary}\n\n選中的資料已經從本機清掉，但目前頁面還留著舊的暫存資料。${howTo}\n\n重開之前繼續用，清掉的資料可能又被存回來。`;
   return `${summary}\n\n資料已經寫進本機，但目前頁面還在用舊的暫存資料。${howTo}\n\n重開之前繼續用，舊的暫存資料可能會蓋掉剛匯入的內容。`;
 }
 
@@ -579,7 +582,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     const result = await clearModules(moduleIds);
     setSelectedClearModules([]);
     const errorNote = result.errors.length > 0 ? `，另有 ${result.errors.length} 個錯誤` : "";
-    setRestartNotice({ title: "清理完成，請把 App 完全關掉再重開", summary: `已清理 ${result.removed} 項${errorNote}。` });
+    setRestartNotice({ title: "清理完成，請把 App 完全關掉再重開", summary: `已清理 ${result.removed} 項${errorNote}。`, cleared: true });
   });
 
   const executeMediaMaintenance = () => runAction("媒體清理中", async () => {
@@ -1164,11 +1167,11 @@ export function DataManagement({ onNotice }: DataManagementProps) {
             <DataSettingsIcon icon={Trash2} color="#E5484D" />
             <div className="menu-label-group">
               <span className="menu-label">清理模組</span>
-              <span className="menu-desc">已選擇 {selectedClearModules.length} / {DATA_MODULES.length} 個模組，清理前會先嚐試備份</span>
+              <span className="menu-desc">已選擇 {selectedClearModules.length} / {DATA_MODULES.length} 個模組。清理不會自動備份，請先匯出</span>
             </div>
             <div className="menu-right data-inline-actions">
               <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => setSelectedClearModules([])}>
-                清空
+                取消勾選
               </button>
             </div>
           </div>
@@ -1212,7 +1215,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
                   ? "將按規則壓縮/清理過期動態媒體：4 天以上壓縮圖片，7 天以上清理聊天圖片、朋友圈/小紅書真實圖和本機音樂，並清理確定無引用的舊主題素材。桌布、圖示、dock、字型等仍在引用的常駐資源不會刪除。是否繼續？"
                   : confirmRequest.type === "orphan-theme"
                     ? "將掃描目前仍被引用的主題素材，只刪除確定無引用的舊圖片、舊字型、舊 dock、舊圖示皮膚等素材。是否繼續？"
-                    : `清理 ${confirmRequest.labels} 會刪除對應資料。建議先備份。是否繼續？`
+                    : `會從這台裝置刪掉：${confirmRequest.labels}。清理不會自動備份，刪掉後只能用自己匯出的備份檔還原。`
           }
           icon={confirmRequest.type === "export" ? Download : confirmRequest.type === "import" ? Upload : confirmRequest.type === "media-maintenance" ? Archive : AlertTriangle}
           variant={confirmRequest.type === "clear" || confirmRequest.type === "media-maintenance" || confirmRequest.type === "orphan-theme" || (confirmRequest.type === "import" && confirmRequest.overwrite) ? "danger" : "action"}
@@ -1225,6 +1228,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
                   ? "立即執行"
                   : "確認清理"
           }
+          extraAction={confirmRequest.type === "clear" ? { label: "先匯出備份", onClick: () => handleExport(confirmRequest.moduleIds) } : undefined}
           onConfirm={handleConfirmRequest}
           onCancel={() => setConfirmRequest(null)}
         />
@@ -1251,7 +1255,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               <h3 className="modal-title">{restartNotice.title}</h3>
             </div>
             <div className="modal-body" data-ui="modal-body" style={{ textAlign: "left", width: "100%" }}>
-              <p style={{ whiteSpace: "pre-line" }}>{buildRestartMessage(restartNotice.summary)}</p>
+              <p style={{ whiteSpace: "pre-line" }}>{buildRestartMessage(restartNotice)}</p>
             </div>
             <div className="modal-footer" data-ui="modal-footer" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <button
