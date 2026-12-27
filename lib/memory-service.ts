@@ -111,7 +111,7 @@ export async function retrieveMemoriesForPrompt(
     // 便利貼上的事跟核心記憶一起常駐，不占這裡的名額
     const now = Date.now();
     // 剛收回、還沒整理到的訊息牽涉到的記憶先不拿出來
-    const loaded = withoutRetracted((await loadEntriesForPrompt(characterId)).filter(entry => entry.type === "long_term"), changedMessages(characterId));
+    const loaded = withoutRetracted((await loadEntriesForPrompt(characterId)).filter(entry => entry.type === "long_term"), changedMessages(characterId), true);
     // 連結功能上線前的舊記憶：閒下來時一小批一小批補連結（只寫連結，不改記憶）
     scheduleLinkBackfill(characterId, loaded, { reload: () => loadMemoryEntriesByType(characterId, "long_term") });
     const allLongTerm = loaded.filter(entry => !isPinned(entry, now));
@@ -248,7 +248,7 @@ export async function retrieveCoreMemoriesForPrompt(
     characterId: string,
     config: MemoryConfig,
 ): Promise<MemoryEntry[]> {
-    const entries = withoutRetracted(await loadEntriesForPrompt(characterId), changedMessages(characterId));
+    const entries = withoutRetracted(await loadEntriesForPrompt(characterId), changedMessages(characterId), true);
     const coreEntries = selectActiveCoreEntries(entries.filter(entry => entry.type === "core"));
     const cognition = cognitionEntriesForPrompt(entries.filter(entry => entry.type === "cognition"));
     const now = Date.now();

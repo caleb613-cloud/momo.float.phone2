@@ -58,6 +58,8 @@ import {
     removeTimedWakeSchedule,
     type TimedWakeSchedule,
 } from "./timed-wake-storage";
+import { syncPlanWakes, wakeIntentText } from "./plan-wakes";
+import { CALENDAR_UPDATED_EVENT } from "./calendar-storage";
 import {
     getMenstrualPeriodCareEvent,
     hasMenstrualPeriodCareTriggered,
@@ -139,6 +141,8 @@ function extendScheduledOutboxGrace(): void {
 
 // ── Public API ─────────────────────────────────────────────
 
+let planChangeHandler: (() => void) | null = null;
+
 export function startFollowUpService() {
     if (stopInterval) return; // already running
     console.log("[FollowUp] Service started, polling every", POLL_INTERVAL_MS, "ms");
@@ -150,6 +154,8 @@ export function startFollowUpService() {
             pollMenstrualPeriodCare(Date.now());
         };
         window.addEventListener("menstrual-period-care-updated", periodCareUpdateHandler);
+        planChangeHandler = () => followPlanChanges();
+        window.addEventListener(CALENDAR_UPDATED_EVENT, planChangeHandler);
         scheduledOutboxVisibilityHandler = () => {
             if (!document.hidden) extendScheduledOutboxGrace();
         };
@@ -168,6 +174,10 @@ export function stopFollowUpService() {
         periodCareUpdateHandler = null;
     }
     if (typeof window !== "undefined") {
+        if (planChangeHandler) {
+            window.removeEventListener(CALENDAR_UPDATED_EVENT, planChangeHandler);
+            planChangeHandler = null;
+        }
         if (scheduledOutboxVisibilityHandler) {
             document.removeEventListener("visibilitychange", scheduledOutboxVisibilityHandler);
             scheduledOutboxVisibilityHandler = null;
@@ -431,7 +441,15 @@ function pollSchedules() {
     }
 }
 
+/** 行程改了或取消：綁著的提醒跟著改，雲端那份也撤掉或重掛（不呼叫模型） */
+function followPlanChanges(now = Date.now()) {
+    const { removed, moved } = syncPlanWakes(now);
+    for (const wake of removed) cancelBailoutKey(`timedwake:${wake.id}`);
+    if (moved.length) void import("./push-bailout-client").then(mod => { for (const wake of moved) void mod.armTimedWakeBailout(wake); }).catch(() => undefined);
+}
+
 function pollTimedWakeSchedules(now: number) {
+    followPlanChanges(now); // 送出前再對一次：取消的不花請求
     const schedules = loadTimedWakeSchedules();
     for (const sched of schedules) {
         if (sched.fireAt > now) continue;
@@ -776,7 +794,7 @@ async function fireTimedWake(sched: TimedWakeSchedule) {
             {
                 appTags: ["chat", "text", wakeTag],
                 timedWakeElapsedMinutes: elapsedMinutes,
-                timedWakeIntent: sched.intent,
+                timedWakeIntent: wakeIntentText(sched),
             },
         );
 

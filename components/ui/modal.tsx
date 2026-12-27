@@ -16,6 +16,8 @@ export type ConfirmDialogProps = {
   dialogClassName?: string;
   /** 確認前可以先做的另一件事，獨佔一列放在最上面 */
   extraAction?: { label: string; onClick: () => void };
+  /** 說明下面的補充選項（例如勾選） */
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -30,6 +32,7 @@ export function ConfirmDialog({
   overlayClassName,
   dialogClassName,
   extraAction,
+  children,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -41,6 +44,7 @@ export function ConfirmDialog({
           <h3 className="modal-title">{title}</h3>
         </div>
         {message && <div className="modal-body" data-ui="modal-body"><p>{message}</p></div>}
+        {children}
         {extraAction && (
           <div className="modal-footer" data-ui="modal-footer">
             <button className="ui-btn ui-btn-outline" onClick={extraAction.onClick}>{extraAction.label}</button>
