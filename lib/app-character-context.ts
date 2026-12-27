@@ -29,12 +29,12 @@ export function formatUserIdentityLines(identity: UserIdentity | null | undefine
     ].filter(Boolean);
 }
 
-/** 最近的私聊，一則一行「名字：內容」（撤回的不算）；沒有回空字串。 */
-export function recentPrivateChatLines(characterId: string, names: { char: string; user: string }, limit: number, maxChars = 200): string {
+/** 最近的私聊，一則一行「名字：內容」（撤回的不算）；沒有回空字串。before：只取這個時刻以前的。 */
+export function recentPrivateChatLines(characterId: string, names: { char: string; user: string }, limit: number, maxChars = 200, before?: string): string {
     try {
         const session = createOrGetSession(characterId);
         return loadChatMessages(session.id, limit * 2)
-            .filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted)
+            .filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted && !(before && m.createdAt > before))
             .slice(-limit)
             .map(m => `${m.role === "user" ? names.user : names.char}：${(getChatMessagePreview(m) || m.content || "").slice(0, maxChars)}`)
             .filter(line => line.trim().length > 0)

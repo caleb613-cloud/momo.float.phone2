@@ -12,6 +12,7 @@ import {
   FUTURE_LETTERS_UPDATED_EVENT,
   formatWrittenDate,
   isUserLetter,
+  letterArrivalDay,
   listUnopenedEnvelopes,
   markEnvelopeOpened,
   type EnvelopeItem,
@@ -115,7 +116,7 @@ export function LetterReader({ letter, kind, onClose, closeLabel = "收好", ope
   const { name } = senderName(letter.characterId);
   const isReply = kind === "reply";
   const isSent = kind === "sent";
-  const writtenIso = isReply ? letter.replyAt ?? letter.deliveredAt ?? letter.writtenAt : letter.writtenAt;
+  const writtenIso = isReply ? letter.replyDay ?? letter.replyAt ?? letter.deliveredAt ?? letter.writtenAt : letter.writtenAt;
   const family = isSent ? undefined : characterHandwritingFamily(letter.characterId);
   const hand = family ? { fontFamily: family } : undefined;
   return (
@@ -151,7 +152,7 @@ export function LetterReader({ letter, kind, onClose, closeLabel = "收好", ope
             <h2 className="letter-title">{isReply ? `${name}的回信` : isSent ? `給${name}` : letter.title || `${name}的信`}</h2>
             {!isReply && (
               <span className="letter-date">
-                {zhDate(letter.deliverOn)}{letter.delivered ? "寄到" : isSent ? "送到" : "才寄到，你先偷看了"}
+                {zhDate(letterArrivalDay(letter))}{letter.delivered ? "寄到" : isSent ? "送到" : "才寄到，你先偷看了"}
               </span>
             )}
           </header>

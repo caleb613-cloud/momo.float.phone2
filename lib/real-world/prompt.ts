@@ -246,7 +246,7 @@ export function buildAiSelfStableBlock(input: { characterId: string; userName?: 
  * 本體角色的身分說明也在裡面。想像類 App（夢境、攻略本）只帶本體那段，不帶所在地與天氣。
  * 讀不到設定就回空，不擋生成。
  */
-export function buildAppRealWorldBlock(input: { characterId: string; characterName: string; characterTimeZone?: string; userName?: string; modelName?: string; imaginative?: boolean }): string {
+export function buildAppRealWorldBlock(input: { characterId: string; characterName: string; characterTimeZone?: string; userName?: string; modelName?: string; imaginative?: boolean; /** 組裝用的現在（毫秒），沒給就是此刻 */ now?: number }): string {
   try {
     if (input.imaginative) return buildAiSelfStableBlock(input);
     return buildRealWorldPromptBlock({ ...input, includeLocation: false });

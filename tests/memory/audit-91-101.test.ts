@@ -100,11 +100,10 @@ test("95 96 查手機：帶關係和能不能見面；見不到面改成分享�
 });
 
 test("97 時光信：收到的那天照實際送達，另外寫今天", async () => {
-    const { letterReceivedLine } = await import("../../lib/future-letters");
-    const at = new Date(2026, 11, 27, 9).toISOString();
-    assert.equal(letterReceivedLine({ deliveredAt: at, deliverOn: "2026-12-26" }, "2026-12-29"), "你在 2026-12-27 收到。今天是 2026-12-29，現在請寫一封回信。");
-    assert.match(letterReceivedLine({ deliveredAt: at, deliverOn: "2026-12-27" }, "2026-12-27"), /^今天（2026-12-27）你才收到/);
-    assert.match(letterReceivedLine({ deliverOn: "2026-12-26" } as never, "2026-12-29"), /你在 2026-12-26 收到/);
+    const { replyMomentRule } = await import("../../lib/letter-post");
+    const zone = "Asia/Taipei", at = (hour: number) => new Date(Date.UTC(2026, 11, 27, hour - 8));
+    const rule = replyMomentRule({ receivedAt: at(10), writtenAt: at(11), arrival: at(13), writerZone: zone, userZone: zone, userName: "小滿" });
+    assert.match(rule, /你在你那邊的 2026-12-27（[^）]+）早上收到這封信。你寫回信的當下，你那邊是 2026-12-27（[^）]+）中午。回信會在小滿那邊的當天下午送到/);
 });
 
 test("98 現實世界：世界觀只說住哪裡，見面照她選的；不能轉錢照舊擋", async () => {

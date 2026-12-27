@@ -15,7 +15,7 @@ import { characterHandwritingFamily } from "@/lib/handwriting";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { subscribeGenerationRuns } from "@/lib/generation-runs";
 import {
-  FUTURE_LETTERS_UPDATED_EVENT, deleteFutureLetter, finishSlowLetterReply, isLetterReplyCut, isLetterReplyStuck, isUserLetter, loadFutureLetters,
+  FUTURE_LETTERS_UPDATED_EVENT, deleteFutureLetter, finishSlowLetterReply, isLetterReplyCut, isLetterReplyStuck, isReplyOnTheWay, isUserLetter, letterArrivalDay, loadFutureLetters,
   markEnvelopeOpened, markFutureLetterPeeked, writeSlowLetterReply, type FutureLetter,
 } from "@/lib/future-letters";
 
@@ -31,7 +31,7 @@ const TABS: { id: Tab; label: string; empty: string }[] = [
 
 const IN_TAB: Record<Tab, (l: FutureLetter) => boolean> = { waiting: isWaiting, opened: isOpened, sent: isUserLetter };
 
-const byDate = (a: FutureLetter, b: FutureLetter) => a.deliverOn.localeCompare(b.deliverOn);
+const byDate = (a: FutureLetter, b: FutureLetter) => letterArrivalDay(a).localeCompare(letterArrivalDay(b));
 
 /** 首頁放哪一封：寄到還沒拆的 → 最快寄到的 → 你寄在路上的 → 最近看過的 */
 function pickFeatured(letters: FutureLetter[]): FutureLetter | undefined {
@@ -93,11 +93,11 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
   };
 
   const whenOf = (l: FutureLetter): string => {
-    const date = zhDate(l.deliverOn);
+    const date = zhDate(letterArrivalDay(l));
     if (!isUserLetter(l)) return isUnread(l) ? `${date}寄到，可以拆了` : l.delivered ? `${date}寄到` : `${date}可拆信`;
     if (!l.delivered) return `${date}送到`;
     if (l.reply) return `${isUnread(l) ? "他回信了，可以拆了" : "他回信了"}${isLetterReplyCut(l) ? "，信沒寫完" : l.replyCut ? "，正在寫完" : ""}`;
-    return `${date}已送到${isLetterReplyStuck(l) ? "，回信沒寫成" : l.replyPending ? "，等他回信" : ""}`;
+    return `${date}已送到${isLetterReplyStuck(l) ? "，回信沒寫成" : isReplyOnTheWay(l) ? "，回信在路上" : l.replyPending ? "，等他回信" : ""}`;
   };
 
   const dialogs = (
@@ -235,7 +235,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
                     <button type="button" className="letters-row" data-unread={isUnread(l) || undefined} onClick={act.run}>
                       <span className="letters-row-who">
                         {asReply ? `${nameOf(l)}　回信給我` : mine ? `我　寄給${nameOf(l)}` : `${nameOf(l)}　寄給我`}
-                        <time style={mine && !asReply ? undefined : { fontFamily: characterHandwritingFamily(l.characterId) }} dateTime={(asReply ? l.replyAt : undefined) ?? l.writtenAt}>{penDate((asReply ? l.replyAt : undefined) ?? l.writtenAt)}</time>
+                        <time style={mine && !asReply ? undefined : { fontFamily: characterHandwritingFamily(l.characterId) }} dateTime={(asReply ? l.replyDay ?? l.replyAt : undefined) ?? l.writtenAt}>{penDate((asReply ? l.replyDay ?? l.replyAt : undefined) ?? l.writtenAt)}</time>
                       </span>
                       <strong>{asReply ? `${nameOf(l)}的回信` : letterTitle(l, nameOf(l))}</strong>
                       {tab === "sent" && <span className="letters-row-text">{l.body}</span>}
@@ -275,7 +275,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
       <span>寫一封信</span>
     </button>
   );
-  const sentAt = featured && penDate((reply ? featured.replyAt : undefined) ?? featured.writtenAt);
+  const sentAt = featured && penDate((reply ? featured.replyDay ?? featured.replyAt : undefined) ?? featured.writtenAt);
 
   return (
     <PageShell
@@ -326,7 +326,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
 function LetterCounts({ letters }: { letters: FutureLetter[] }) {
   if (!letters.length) return null;
   const onWay = letters.filter(l => !l.delivered);
-  const next = onWay.reduce((date, l) => (!date || l.deliverOn < date ? l.deliverOn : date), "");
+  const next = onWay.map(letterArrivalDay).sort()[0] ?? "";
   return (
     <p className="letters-count">
       <span>{letters.filter(isUnread).length} 封未拆</span>
