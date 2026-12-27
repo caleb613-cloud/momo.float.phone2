@@ -36,6 +36,8 @@ const KV_BACKUP_EXCLUDED_KEYS = [
   "float_embedding_cooldown_v1",
   // 記憶庫首頁「設向量 API」提示收起了：這台裝置的偏好
   "float_embedding_hint_dismissed_v1",
+  // 「復原刪除」那一列收起的是哪一次：這台裝置的偏好
+  "float_undo_dismissed_v1",
 ];
 
 // ⚠️ CONTRACT: this list is the single source of truth for BOTH the data
