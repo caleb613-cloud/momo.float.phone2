@@ -44,7 +44,7 @@ function boot(html: string, startLine: string, expose: string, replies: { char?:
 const textOf = (c: Call) => c.messages.map(m => `【${m.role}】\n${m.content}`).join("\n\n");
 
 function truth(log: unknown[] = [], replies = {}) {
-    const g = boot(TRUTH_OR_DARE_GAME_HTML, "init();", "S,runPrompt,charSpeak,charReact,buildSummary,getPkg", replies);
+    const g = boot(TRUTH_OR_DARE_GAME_HTML, "init();", "S,runPrompt,charSpeak,charReact,buildSummary,getPkg,parseMatch,runMatch,skipTurn", replies);
     const chars = [{ id: "a", name: "阿澈", subtitle: "雲港守燈人，和{{user}}認識三年" }, { id: "b", name: "林澄", subtitle: "" }];
     Object.assign(g.t.S, { player: { name: "小禾" }, chosen: chars, seats: [{ type: "me", name: "小禾" }, ...chars.map(c => ({ type: "char", id: c.id, name: c.name }))], log, round: log.length + 1 });
     return g;
@@ -87,6 +87,34 @@ test("真心話角色：看得到在場的人和前三輪，動作寫法只有�
     const empty = truth();
     await empty.t.charSpeak(empty.t.S.seats[1], "truth", "題");
     assert.ok(!textOf(empty.calls[0]).includes("前面幾輪"));
+});
+
+test("默契題：題目和蓋著的答案一次生好；少一行就不算，不拿內建題目頂替；跳過不叫模型", async () => {
+    const full = "題目：下雨的週末，阿澈會選哪一個？\n選項一：看電影\n選項二：出去走走\n答案：2";
+    const g = truth([1].map(round), { char: full });
+    await g.t.runMatch(g.t.S.seats[0], g.t.S.seats[1]);
+    assert.equal(g.calls.length, 1);
+    const sent = textOf(g.calls[0]);
+    assert.equal(g.calls[0].characterId, "a");
+    assert.ok(sent.includes("這題問的是你自己會選哪一個，由小禾來猜") && sent.includes("禁止在題目或選項裡透露答案") && sent.includes("「第1題」"));
+    assert.deepEqual(g.t.S.pending.match, { partnerId: "a", partnerName: "阿澈", iGuess: true, options: ["看電影", "出去走走"], his: 1, mine: null, open: false });
+    g.t.skipTurn();
+    assert.equal(g.calls.length, 1);
+    assert.equal(g.t.S.pending, null); assert.equal(g.t.S.log.length, 1);
+    await g.t.runMatch(g.t.S.seats[1], g.t.S.seats[1]);
+    assert.ok(textOf(g.calls[1]).includes("這題問的是小禾會選哪一個，由你來猜"));
+    for (const bad of ["題目：只有一半", full.replace("答案：2", ""), full.replace("出去走走", "看電影"), "好。"]) {
+        const h = truth([], { char: bad });
+        await h.t.runMatch(h.t.S.seats[0], h.t.S.seats[1]);
+        assert.equal(h.t.S.pending, null, bad); assert.equal(h.calls.length, 1);
+    }
+    assert.deepEqual(g.t.parseMatch("<think>答案：1</think>**題目**：早上會喝什麼？\n選項1：茶\n選項2：咖啡\n答案：咖啡"), { question: "早上會喝什麼？", options: ["茶", "咖啡"], his: 1 });
+});
+
+test("默契題記憶：寫清楚誰選、誰猜、有沒有中", () => {
+    const match = { partnerId: "a", partnerName: "阿澈", iGuess: false, options: ["泡麵", "忍到早上"], his: 1, mine: 0, open: true };
+    const g = truth([{ targetName: "阿澈", isPlayer: false, type: "match", prompt: "半夜餓了，你會選哪一個？", answer: "", reactorName: "", reaction: "", match }]);
+    assert.equal(g.t.buildSummary(), "今晚小禾、阿澈、林澄一起玩了真心話大冒險，一共 1 個回合。玩默契題「半夜餓了，小禾會選哪一個？」，小禾選「泡麵」，阿澈猜「忍到早上」，沒猜中。");
 });
 
 test("真心話記憶：題目和回答都在，不寫沒發生的事，不切斷句子", () => {
