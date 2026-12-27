@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { mascotNavigate } from "@/lib/mascot-events";
 import { settingsPageForMessage } from "@/lib/provider-error-text";
 import { RoomSheetPortal } from "./room-sheet";
@@ -19,8 +20,7 @@ export function GeneratedImageErrorDialog({
 }) {
     if (typeof document === "undefined") return null;
     const page = settingsPageForMessage(message);
-    return (
-        <RoomSheetPortal>
+    const dialog = (
         <div
             className={`modal-overlay ${className}`}
             data-ui="modal"
@@ -53,6 +53,7 @@ export function GeneratedImageErrorDialog({
                 </div>
             </div>
         </div>
-        </RoomSheetPortal>
     );
+    // 帶自己樣式的（朋友圈）直接掛在 body：多包一層 .room-sheet 會對不到 body > .moments-modal，字和底一樣深看不見
+    return className ? createPortal(dialog, document.body) : <RoomSheetPortal>{dialog}</RoomSheetPortal>;
 }

@@ -2647,7 +2647,8 @@ function CharArchiveView({
         </div>
       )}
 
-      {showVersions && (
+      {/* 確認刪除時先收起清單：清單疊在確認視窗上面，會按不到 */}
+      {showVersions && !deleteVersionTarget && (
         <SkySheet title="歷史版本" note={`目前是 V${getCharacterCurrentVersion(char.id)}`} onClose={() => setShowVersions(false)}>
           {versions.length === 0 && <p className="cs-none">還沒有歷史版本。編輯儲存或由小卷修改後會自動留一份。</p>}
           {versions.map((version) => {

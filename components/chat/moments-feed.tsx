@@ -428,10 +428,16 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
     // 右上角選單：發文、產生新貼文、換封面，和原本封面上的個人資料、簽名
     const [showMenu, setShowMenu] = useState(false);
     const menuRef = useRef<HTMLSpanElement>(null);
+    /** 剛剛點外面收選單的那一下；那一下落在封面上時不要順便跳出選照片 */
+    const menuDismissedAtRef = useRef(-Infinity);
+    // 選單一收，簽名的輸入框就沒了，等不到失焦：先讓它失焦把字存起來
+    const closeMenu = () => { sigInputRef.current?.blur(); setShowMenu(false); };
     useEffect(() => {
         if (!showMenu) return;
         const close = (event: PointerEvent) => {
-            if (!menuRef.current?.contains(event.target as Node)) setShowMenu(false);
+            if (menuRef.current?.contains(event.target as Node)) return;
+            menuDismissedAtRef.current = event.timeStamp;
+            closeMenu();
         };
         document.addEventListener("pointerdown", close);
         return () => document.removeEventListener("pointerdown", close);
@@ -605,7 +611,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
             ) : undefined}
         >
                 <div className="moments-horizon">
-                    <div className="feed-cover-bg" role="button" aria-label="更換封面" onClick={() => coverInputRef.current?.click()}>
+                    <div className="feed-cover-bg" role="button" aria-label="更換封面" onClick={event => { if (event.timeStamp - menuDismissedAtRef.current > 700) coverInputRef.current?.click(); }}>
                         {coverUrl && <img src={coverUrl} alt="" className="feed-cover-image" />}
                     </div>
                     <input ref={coverInputRef} type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />

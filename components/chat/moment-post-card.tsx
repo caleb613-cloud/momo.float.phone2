@@ -570,7 +570,8 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                 modalHome(),
             )}
 
-            {deleteCommentTarget && (
+            {/* 不能留在貼文裡：開彈窗時貼文會退淡，彈窗會跟著一起變淡 */}
+            {deleteCommentTarget && createPortal(
                 <ConfirmDialog
                     title="刪除這則留言？"
                     message={(() => {
@@ -578,6 +579,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                         return descendantCount > 0
                             ? `這則留言下還有 ${descendantCount} 則回覆，會一起刪除。`
                             : "刪除後無法恢復。";
+                    overlayClassName={modalClassName}
                     })()}
                     icon={Trash2}
                     variant="danger"
@@ -585,7 +587,8 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                     cancelLabel="取消"
                     onConfirm={handleConfirmCommentDelete}
                     onCancel={() => setDeleteCommentTarget(null)}
-                />
+                />,
+                modalHome(),
             )}
 
             {/* Timestamp + action buttons */}
