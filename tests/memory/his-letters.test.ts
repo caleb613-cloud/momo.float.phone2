@@ -13,6 +13,7 @@ import { stripLetterFromReply, takeLetterFromReply } from "../../lib/letter-tag"
 import { cleanStreamText } from "../../lib/stream-preview";
 import { parseAIResponse } from "../../lib/rich-message-parser";
 import { splitResponseForPushPreview } from "../../lib/push-preview-split";
+import { markCharacterDeleting } from "../../lib/gone";
 import { nextDay, zonedDay } from "../../lib/letter-post";
 import { kvGet, kvSet } from "../../lib/kv-db";
 
@@ -187,6 +188,8 @@ test("兩個分頁：另一邊剛寫過、這邊的存檔還沒看到，也不�
 test("等回覆的時候角色被刪、開關被關：不收", () => {
   const off = room(); setHisLettersOn(off.id, false);
   assert.equal(keepHisLetter(off.id, { title: "a", days: 1, body: "b" }), null);
+  const going = room(); markCharacterDeleting(going.id);
+  assert.equal(keepHisLetter(going.id, { title: "a", days: 1, body: "b" }), null, "正在刪也不收");
   const gone = room(); saveCharacters(loadCharacters().filter(c => c.id !== gone.id));
   assert.equal(keepHisLetter(gone.id, { title: "a", days: 1, body: "b" }), null);
   assert.equal(loadFutureLetters().length, 0);

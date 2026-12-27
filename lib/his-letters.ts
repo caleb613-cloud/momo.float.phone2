@@ -4,6 +4,7 @@ import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { APP_NO_INVENTED_HISTORY_RULE } from "./app-character-context";
 import { loadOwnerCalendarPlans } from "./calendar-storage";
 import { loadCharacters } from "./character-storage";
+import { isCharacterGone } from "./gone";
 import { daysBetween, futureDaysIn } from "./date-anchors";
 import { letterClaimedAt, letterLengthRule, claimLetter, loadFutureLetters, addOwnLetter, isUserLetter, releaseLetterClaim, removeLetters, userLetterZone, type FutureLetter } from "./future-letters";
 import { nextDay, zonedDay } from "./letter-post";
@@ -39,7 +40,7 @@ export function setHisLettersOn(characterId: string, on: boolean): void {
 const ownLetters = (characterId: string): FutureLetter[] => loadFutureLetters().filter(l => l.characterId === characterId && !isUserLetter(l) && l.own);
 
 export function canWriteHisLetter(characterId: string, now = Date.now()): boolean {
-  if (!isHisLettersOn(characterId) || !loadCharacters().some(c => c.id === characterId)) return false;
+  if (!isHisLettersOn(characterId) || isCharacterGone(characterId) || !loadCharacters().some(c => c.id === characterId)) return false;
   const own = ownLetters(characterId);
   if (own.some(l => !l.delivered)) return false;
   const times = [loadPrefs()[characterId]?.lastAt, ...own.map(l => l.writtenAt)].map(at => Date.parse(at ?? ""));
