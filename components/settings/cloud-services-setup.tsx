@@ -24,6 +24,7 @@ import {
     syncAllWeixinBotRuntimesToCloud,
 } from "@/lib/weixin-cloud-sync";
 import { connectPersonalPushCloud, deployPersonalPushCloud, isPersonalPushCloudActive } from "@/lib/personal-push-cloud";
+import { clearPushCloudOutdated, isPushCloudOutdated } from "@/lib/personal-push-version";
 import { ensurePersonalPushSubscription, getOfflinePushState, markAccountPushSubscribed } from "@/lib/push-client";
 import { getWeixinCloudDeployedAt, markWeixinCloudDeployed, savePushCloudScheduled, saveWeixinCloudScheduled } from "@/lib/cloud-deploy-status";
 import { Input, Select } from "@/components/ui/form";
@@ -135,6 +136,7 @@ async function callSupabaseAdmin<T>(payload: Record<string, unknown>): Promise<T
 export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () => void }) {
     const [cloudReady, setCloudReady] = useState(false);
     const [pushActive, setPushActive] = useState(false);
+    const [pushOutdated, setPushOutdated] = useState(false);
     const [weixinDeployed, setWeixinDeployed] = useState(false);
     const [token, setToken] = useState("");
     const [organizations, setOrganizations] = useState<OrganizationOption[]>([]);
@@ -156,6 +158,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
     useEffect(() => {
         setCloudReady(isCloudBackupConfigured(loadCloudBackupConfig()));
         setPushActive(isPersonalPushCloudActive());
+        setPushOutdated(isPushCloudOutdated());
         setWeixinDeployed(Boolean(getWeixinCloudDeployedAt()));
     }, []);
 
@@ -164,6 +167,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
     const refreshStatus = () => {
         setCloudReady(isCloudBackupConfigured(loadCloudBackupConfig()));
         setPushActive(isPersonalPushCloudActive());
+        setPushOutdated(isPushCloudOutdated());
         setWeixinDeployed(Boolean(getWeixinCloudDeployedAt()));
         onConfigChanged?.();
     };
@@ -323,6 +327,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
                 setProgress("部署離線推送…");
                 const pushWasEnabled = await getOfflinePushState() === "on";
                 await deployPersonalPushCloud(token);
+                clearPushCloudOutdated();
                 if (pushWasEnabled) {
                     const subscription = await ensurePersonalPushSubscription();
                     if (!subscription.ok) {
@@ -445,6 +450,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
         label: string,
         deployed: boolean,
         deployedText: string,
+        outdated = false,
     ) => (
         <div className="flex items-center gap-3 rounded-[16px] bg-black/[0.03] px-3.5 py-3">
             <span
@@ -454,7 +460,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
                 {icon}
             </span>
             <div className="flex min-w-0 flex-1 flex-col">
-                <span className="menu-label">{label}</span>
+                <span className="menu-label">{label}{outdated && <span className="ui-badge ml-2" data-variant="warning">有新版</span>}</span>
                 <span className="menu-desc !mt-0 min-w-0 truncate">{deployed ? deployedText : "未部署"}</span>
             </div>
             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${deployed ? "bg-green-500" : "bg-black/15"}`} />
@@ -514,7 +520,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
             <div className="flex flex-col gap-2">
                 {statusCard(<CloudUpload size={17} strokeWidth={1.9} />, "雲備份", cloudReady, `已部署 · ${configuredUrl.replace(/^https?:\/\//, "").replace(/\.supabase\.co$/, "")}`)}
                 {statusCard(<MessageSquare size={17} strokeWidth={1.9} />, "微信接入", weixinDeployed, "雲端函式與定時任務已部署")}
-                {statusCard(<Satellite size={17} strokeWidth={1.9} />, "離線推送", pushActive, "已部署到你的 Supabase")}
+                {statusCard(<Satellite size={17} strokeWidth={1.9} />, "離線推送", pushActive, "已部署到你的 Supabase", pushOutdated)}
             </div>
 
             {/* 結果彈窗（成功/失敗統一） */}
