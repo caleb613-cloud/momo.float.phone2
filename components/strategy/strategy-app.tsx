@@ -12,7 +12,7 @@ import { pickDefaultCharacterId } from "@/lib/recent-character";
 import {
     STRATEGY_MODES, STRATEGY_UPDATED_EVENT, STRATEGY_WORLDS,
     answerStrategyQuiz, answerStrategyScene, answeredRounds, deleteStrategyGame, draftStrategyQuiz,
-    MAX_STRATEGY_GAMES, finishStrategyGame, gamesToDropForNew, loadStrategyGames, quizHits, rerollStrategyScene, retryStrategyOptions, sceneCutMidway, sceneUnfinished, startStrategyGame,
+    MAX_STRATEGY_GAMES, finishStrategyGame, gamesToDropForNew, loadStrategyGames, quizTallyText, rerollStrategyScene, retryStrategyOptions, sceneCutMidway, sceneUnfinished, startStrategyGame,
     type QuizOption, type StrategyGame, type StrategyMode, type StrategyRound,
 } from "@/lib/strategy-book";
 import { LLM_CUT_MESSAGES } from "@/lib/llm-cut";
@@ -592,7 +592,7 @@ function GameView({ game, char, onBack, onNew, onList }: {
                     <span>{ended ? "結局" : `第 ${pad2(progress)} ${unit}`}</span>
                     <span aria-hidden="true">·</span>
                     <span>{modeLabel(game)}</span>
-                    <small>{ended ? (quiz ? `猜中 ${quizHits(game)}/${game.rounds.length}` : `共 ${game.rounds.length} 回`) : `共 ${game.totalRounds} ${unit}`}</small>
+                    <small>{ended ? (quiz ? quizTallyText(game) : `共 ${game.rounds.length} 回`) : `共 ${game.totalRounds} ${unit}`}</small>
                 </p>
                 <NameTitle key={beat} name={name} />
                 <div className="strategy-who">
@@ -734,7 +734,7 @@ function Review({ game, name, onBack }: { game: StrategyGame; name: string; onBa
                 ))}
                 {game.status === "ended" && game.ending && (
                     <section className="strategy-review-round">
-                        <h2 className="strategy-label">結局{quiz && <span>猜中 {quizHits(game)}/{game.rounds.length}</span>}</h2>
+                        <h2 className="strategy-label">結局{quiz && <span>{quizTallyText(game)}</span>}</h2>
                         <h3 className="strategy-ending-title">{game.ending.title}</h3>
                         <NovelText className="strategy-scene" text={game.ending.text} />
                         {game.ending.comment && <p className="strategy-comment">{name}：{game.ending.comment}</p>}
