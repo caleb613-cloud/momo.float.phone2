@@ -16,6 +16,7 @@ import { MemoryUsageSheet } from "@/components/memory/memory-usage-sheet";
 import { sameRowDeps } from "@/lib/chat-row-deps";
 import { CrashBoundary } from "@/components/crash-boundary";
 import { installChatDraftKeeper } from "@/lib/chat-draft-keeper";
+import { callNoticeText, startsAfterBreak } from "@/lib/call-notice";
 import { isRepeatedInnerThought } from "@/lib/chat-alive";
 import { dropCrossWorldMoneyParts } from "@/lib/real-world/money";
 import { requestAutoScheduleSoon } from "@/lib/auto-schedule";
@@ -3707,30 +3708,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // Stored (prompt): [XX向YY發起了語音通話] / [我向XX發起了語音通話]
     // UI: XX向群聊發起了視訊通話 / 你向XX發起了語音通話 / XX向你發起了語音通話
     const formatSysMsgForUI = (content: string, msg?: ChatMessage): string => {
-        let text = content;
-        const charN = character?.name || "對方";
         const userN = userIdentity?.name;
-        // Call initiation: [我向XX發起了語音/視訊通話]
-        text = text.replace(/\[我向(.+?)發起了((?:群?(?:語音|影片)通話))\]/, (_, target, callType) => {
-            // 單聊：target=使用者名稱 → 角色發起；target=角色名 → 使用者發起
-            // 群聊：target=群聊，用 role 判斷
-            if (userN && target === userN) return `${charN}向你發起了${callType}`;
-            if (target === "群聊" && msg?.role === "assistant") {
-                const sender = msg.senderName || charN;
-                return `${sender}向群聊發起了${callType}`;
-            }
-            return `你向${target}發起了${callType}`;
+        let text = callNoticeText(content, {
+            character: character?.name || "對方", user: userN, sender: msg?.senderName, fromCharacter: msg?.role === "assistant",
         });
-        // Follow-up AI initiated: [我發起了語音/視訊通話]
-        text = text.replace(/\[我發起了((?:語音|影片)通話)\]/, `${charN}發起了$1`);
-        // Hangup: [我結束通話了XX通話] (duration now in mediaData, not content)
-        text = text.replace(/\[我結束通話了(.+?通話)\](?:\(時長\s*(.+?)\))?/, (_, callType, dur) =>
-            dur ? `你結束通話了${callType}，時長 ${dur}` : `你結束通話了${callType}`
-        );
-        // Reject: [我拒絕了XX通話]
-        text = text.replace(/\[我拒絕了(.+?通話)\]/, `你拒絕了$1`);
-        // Cancel: [我取消了XX通話]
-        text = text.replace(/\[我取消了(.+?通話)\]/, `你取消了$1`);
         // General user name → "你"
         if (userN) text = text.replace(new RegExp(userN, "g"), "你");
         // Friend add normalization
@@ -6530,8 +6511,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                     </div>
                                                 </div>
                                             ) : (
-                                                <div key={gMsg.id} className={`flex ${gMsg.role === "user" ? "justify-end" : "justify-start"}`}>
-                                                    <div className="flex flex-col min-w-0 max-w-[75%]">
+                                                <div key={gMsg.id} className={`flex ${gMsg.role === "user" ? "justify-end" : "justify-start"}`} data-call-line={gMsg.role}>
+                                                    <div className="flex flex-col min-w-0">
                                                         {session.isGroup && gMsg.role !== "user" && (
                                                             <span className="chat-group-sender-name">{gMsg.senderName || ""}{renderGroupRoleBadge(gMsg.senderCharacterId)}</span>
                                                         )}
@@ -6576,22 +6557,26 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     const isCompactSystemInstruction = isSystemInstruction && renderMsg.mediaData?.compactSystemInstruction === true;
                     const bubbleDisplayContent = getMessageDisplayContent(renderMsg);
                     let prevVisibleMsg: RenderChatMessage | null = null;
+                    let prevVisibleIdx = -1;
                     for (let prevIdx = idx - 1; prevIdx >= 0; prevIdx -= 1) {
                         if (voiceCallGroups.memberSet.has(prevIdx)) continue;
                         const candidate = projectedMessages[prevIdx];
                         const candidateDisplayContent = getMessageDisplayContent(candidate);
                         if (isHiddenChatFlowMessage(candidate, candidateDisplayContent)) continue;
                         prevVisibleMsg = candidate;
+                        prevVisibleIdx = prevIdx;
                         break;
                     }
                     const showDay = dayStamps.has(idx);
-                    const isConsecutive = prevVisibleMsg && !shouldShowTimestamp(msg.createdAt, prevVisibleMsg.createdAt) && uiRole(prevVisibleMsg) === uiRole(msg) && uiRole(msg) !== "system"
+                    // 中間隔著通話膠囊或日期：不是連著說的，重新算一組
+                    const afterBreak = startsAfterBreak(idx, prevVisibleIdx, i => voiceCallGroups.memberSet.has(i), showDay);
+                    const isConsecutive = prevVisibleMsg && !afterBreak && !shouldShowTimestamp(msg.createdAt, prevVisibleMsg.createdAt) && uiRole(prevVisibleMsg) === uiRole(msg) && uiRole(msg) !== "system"
                         && (!session.isGroup || prevVisibleMsg.senderCharacterId === msg.senderCharacterId);
                     // The LINE layout shares a sender label and avatar for up to three
                     // minutes. Keep timestamp separators on their original schedule.
                     const gapMs = prevVisibleMsg && msg.role === "assistant"
                         ? Date.parse(msg.createdAt) - Date.parse(prevVisibleMsg.createdAt) : NaN;
-                    const followsSender = !!prevVisibleMsg && !prevVisibleMsg.isRetracted
+                    const followsSender = !!prevVisibleMsg && !afterBreak && !prevVisibleMsg.isRetracted
                         && uiRole(msg) === "assistant" && uiRole(prevVisibleMsg) === "assistant"
                         && (!session.isGroup || (prevVisibleMsg.senderCharacterId === msg.senderCharacterId && prevVisibleMsg.senderName === msg.senderName))
                         && gapMs >= 0 && gapMs <= 3 * 60_000
@@ -6883,20 +6868,22 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                 )}
                                                 <span>{formatBubbleTime(msg.createdAt)}</span>
                                             </span>
+                                            {/* 有內心或思考可看：愛心排在時間正上方，不佔高度（styles/chat.css） */}
+                                            {msg.role !== "user" && hasFoldedPanel && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); setExpandedThinkingId(prev => prev === msg.id ? null : msg.id); }}
+                                                    className="chat-monologue-heart chat-heart-above-time"
+                                                    {...(expandedMonologueId === msg.id ? { "data-active": "" } : {})}
+                                                    title="檢視摺疊狀態"
+                                                    aria-label="檢視摺疊狀態"
+                                                >
+                                                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                                                        <path d="M8 14s-6-4-6-8c0-2.5 1.5-4 3.5-4 1 0 2 .5 2.5 1.5C8.5 2.5 9.5 2 10.5 2 12.5 2 14 3.5 14 6c0 4-6 8-6 8z" fill="currentColor"/>
+                                                    </svg>
+                                                </button>
+                                            )}
                                         </div>}
-                                        {msg.role !== "user" && !isSilentThought && !isEmptyBubble && hasFoldedPanel && (
-                                            <button
-                                                onClick={(e) => { e.stopPropagation(); setExpandedThinkingId(prev => prev === msg.id ? null : msg.id); }}
-                                                className="chat-monologue-heart bg-none border-none cursor-pointer p-1 ts-14 leading-none self-end shrink-0 -ml-2"
-                                                {...(expandedMonologueId === msg.id ? { "data-active": "" } : {})}
-                                                title="檢視摺疊狀態"
-                                                aria-label="檢視摺疊狀態"
-                                            >
-                                                <svg viewBox="0 0 16 16" width="14" height="14" style={{display:"block"}}>
-                                                    <path d="M8 14s-6-4-6-8c0-2.5 1.5-4 3.5-4 1 0 2 .5 2.5 1.5C8.5 2.5 9.5 2 10.5 2 12.5 2 14 3.5 14 6c0 4-6 8-6 8z" fill="currentColor"/>
-                                                </svg>
-                                            </button>
-                                        )}
                                         {/* 模擬拉黑：角色訊息被使用者拒收的仿微信紅色感嘆號（角色氣泡右側） */}
                                         {msg.role === "assistant" && !isSilentThought && !isEmptyBubble && msg.status === "rejected" && (
                                             <span
