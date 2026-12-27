@@ -525,7 +525,7 @@ export function MemoryBankPage({
         setCalibrating(null);
     }, [selectedCharId]);
 
-    const tabScrollRef = useTabScroll(selectedCharId, activeTab, view === "detail", !loading);
+    const tabScrollRef = useTabScroll(view === "list" ? undefined : selectedCharId, activeTab, view === "detail", !loading);
 
     // 換分頁或換角色時離開多選
     useEffect(() => {
