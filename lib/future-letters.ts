@@ -2,7 +2,8 @@
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
-import { noticeLlmCut } from "./llm-cut";
+import { llmCutReason, llmResumeInstruction, noticeLlmCut } from "./llm-cut";
+import { joinResume, resumeAddition } from "./dream-story";
 import { loadCharacters } from "./character-storage";
 import { createOrGetSession, pushChatMessage } from "./chat-storage";
 import { houseProse } from "./house-prose";
@@ -39,6 +40,8 @@ export type FutureLetter = {
   /** 慢信的回信內文與時間（新資料才有，舊回信只在私聊裡） */
   reply?: string;
   replyAt?: string;
+  /** 回信寫到一半就停了：收到的字留著，她按「請他寫完」才接著寫 */
+  replyCut?: true;
   /** 回信還沒在桌面打開 */
   replyOpened?: boolean;
 };
@@ -300,8 +303,8 @@ export function letterLengthRule(userName: string, min: number, max: number): st
   return `長短先照${userName}交代的，沒交代就照你平常說話的長短：一般 ${min}～${max} 字，話少或${userName}說不用多時可以更短，最多 ${max} 字；禁止為了湊字數補感想或往事。`;
 }
 
-/** 角色回信：口吻貼角色、本體角色帶身分說明，100～400 字。 */
-async function writeReplyLetter(letter: FutureLetter, onSend: () => void): Promise<string> {
+/** 角色回信：口吻貼角色、本體角色帶身分說明，100～400 字。written：上次寫到一半的，從斷掉的地方接下去。 */
+async function writeReplyLetter(letter: FutureLetter, onSend: () => void, written = ""): Promise<{ text: string; cut: boolean }> {
   const character = loadCharacters().find(c => c.id === letter.characterId);
   if (!character) throw new Error("找不到這個角色");
   const slot = resolveAppBinding(loadBindingConfig(), letter.characterId, "letters");
@@ -346,13 +349,14 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void): Promi
     [
       { role: "system", content: systemLines.filter(Boolean).join("\n") },
       { role: "user", content: userParts.join("\n\n") },
+      ...(written ? [{ role: "assistant" as const, content: written }, { role: "user" as const, content: llmResumeInstruction(written) }] : []),
     ],
     { temperature: 0.9, max_tokens: 1200, label: character.name },
   );
   const text = result.content?.replace(/^\s*```[a-z]*[ \t]*$/gim, "").trim();
   if (!text) throw new Error(result.error || "這次沒寫成，再試一次");
   noticeLlmCut(result.finishReason, "letters");
-  return text;
+  return { text, cut: Boolean(llmCutReason(result.finishReason)) };
 }
 
 let delivering = false;
@@ -379,7 +383,8 @@ export function writeSlowLetterReply(id: string): Promise<void> {
     const letter = all.find(l => l.id === id);
     if (!letter || !letter.replyPending) return;
     letter.replyPending = false;
-    letter.reply = reply;
+    letter.reply = reply.text;
+    if (reply.cut) letter.replyCut = true;
     letter.replyAt = new Date().toISOString();
     letter.replyOpened = false;
     saveFutureLetters(all);
@@ -390,6 +395,29 @@ export function writeSlowLetterReply(id: string): Promise<void> {
     } catch (err) {
       console.warn("[future-letters] push reply failed", err);
     }
+  });
+}
+
+/** 回信寫到一半，而且現在沒有在接著寫 */
+export function isLetterReplyCut(letter: FutureLetter): boolean {
+  return isUserLetter(letter) && !!letter.reply && letter.replyCut === true && !isGenerationRunning(letterReplyRunKey(letter.id));
+}
+
+/** 她按「請他寫完」：從斷掉的地方接著寫，一次只送一次；沒寫成就照原樣留著。 */
+export function finishSlowLetterReply(id: string): Promise<void> {
+  return runGenerationOnce(letterReplyRunKey(id), async () => {
+    const target = loadFutureLetters().find(l => l.id === id);
+    if (!target?.reply || !target.replyCut) return;
+    const written = target.reply;
+    const more = await writeReplyLetter(target, () => {}, written);
+    if (!/[\p{L}\p{N}]/u.test(resumeAddition(written, more.text))) throw new Error("這次沒有接下去，可以再按一次");
+    const all = loadFutureLetters();
+    const letter = all.find(l => l.id === id);
+    if (!letter || letter.reply !== written) return;
+    letter.reply = joinResume(written, more.text);
+    if (more.cut) letter.replyCut = true;
+    else delete letter.replyCut;
+    saveFutureLetters(all);
   });
 }
 

@@ -5,18 +5,18 @@ import { Check } from "lucide-react";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { isChatApiConfigReady, loadApiConfigs } from "@/lib/settings-storage";
 import { loadCharacters } from "@/lib/character-storage";
-import { addChatContact, createOrGetSession, loadChatContacts, loadChatMessages, loadChatSessions, type ChatSession } from "@/lib/chat-storage";
+import { CHAT_MESSAGE_PUSHED_EVENT, addChatContact, createOrGetSession, loadChatContacts, loadChatMessages, loadChatSessions, type ChatSession } from "@/lib/chat-storage";
 import { mascotNavigate } from "@/lib/mascot-events";
 
 export const ONBOARDING_DISMISSED_KEY = "float_onboarding_dismissed_v1";
 
 type Progress = { api: boolean; character: boolean; chat: boolean };
 
-function readProgress(): Progress {
+export function readProgress(): Progress {
   const characters = loadCharacters();
   const characterIds = new Set(characters.map(c => c.id));
   const chatted = loadChatSessions().some(
-    s => !s.isGroup && characterIds.has(s.contactId) && loadChatMessages(s.id, 1).length > 0,
+    s => !s.isGroup && characterIds.has(s.contactId) && loadChatMessages(s.id, 50).some(m => m.role === "assistant"),
   );
   return { api: loadApiConfigs().some(isChatApiConfigReady), character: characters.length > 0, chat: chatted };
 }
@@ -26,13 +26,21 @@ export function OnboardingChecklist({ onOpenSession }: { onOpenSession: (session
   const [progress, setProgress] = useState<Progress | null>(null);
   const [dismissed, setDismissed] = useState(true);
 
-  const refresh = useCallback(() => setProgress(readProgress()), []);
+  const refresh = useCallback(() => {
+    // 走完或按過「先不用」就不用再算
+    if (kvGet(ONBOARDING_DISMISSED_KEY) !== "1") setProgress(prev => (prev?.api && prev.character && prev.chat ? prev : readProgress()));
+  }, []);
 
   useEffect(() => {
     setDismissed(kvGet(ONBOARDING_DISMISSED_KEY) === "1");
     refresh();
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
+    // 收到第一則回覆就打勾，不用等重開
+    window.addEventListener(CHAT_MESSAGE_PUSHED_EVENT, refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener(CHAT_MESSAGE_PUSHED_EVENT, refresh);
+    };
   }, [refresh]);
 
   if (dismissed || !progress || (progress.api && progress.character && progress.chat)) return null;
@@ -44,10 +52,10 @@ export function OnboardingChecklist({ onOpenSession }: { onOpenSession: (session
     onOpenSession(createOrGetSession(first.id));
   };
 
-  const steps: { label: string; done: boolean; enabled: boolean; onClick: () => void }[] = [
+  const steps: { label: string; done: boolean; enabled: boolean; note?: string; onClick: () => void }[] = [
     { label: "設定 API", done: progress.api, enabled: true, onClick: () => mascotNavigate("settings", "api") },
     { label: "建立第一個角色", done: progress.character, enabled: true, onClick: () => mascotNavigate("characters") },
-    { label: "開始聊天", done: progress.chat, enabled: progress.character, onClick: openChat },
+    { label: "開始聊天", done: progress.chat, enabled: progress.character, note: "「傳送」只送出訊息，再按旁邊的回覆鍵他才會回", onClick: openChat },
   ];
 
   return (
@@ -79,6 +87,7 @@ export function OnboardingChecklist({ onOpenSession }: { onOpenSession: (session
             </span>
             <span className={`ts-14 ${step.done ? "text-[var(--c-icon)] line-through" : "text-[var(--c-text-title)]"}`}>
               {step.label}
+              {step.note && !step.done && <span className="block ts-12 text-[var(--c-icon)]">{step.note}</span>}
             </span>
             <span className="sr-only">{step.done ? "已完成" : "未完成"}</span>
           </button>

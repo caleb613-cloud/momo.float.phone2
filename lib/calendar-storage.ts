@@ -436,6 +436,26 @@ export function normalizeGeneratedScheduleItems(
   );
 }
 
+/** 被手動行程切剩不到這麼久的零碎時段就不留 */
+const MIN_LEFTOVER_MINUTES = 10;
+const toClock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/** 生成的行程避開手動的：重疊的那段讓給手動的，前後剩下的時間照留（中間被切開就分成兩段）；剛好接著不算重疊。 */
+export function yieldToManualItems(generated: CalendarScheduleItem[], manual: readonly CalendarScheduleItem[]): CalendarScheduleItem[] {
+  return generated.flatMap(item => {
+    const start = timeToMinutes(item.startTime), end = timeToMinutes(item.endTime);
+    const busy = manual.filter(other => other.date === item.date && timeToMinutes(other.startTime) < end && start < timeToMinutes(other.endTime));
+    if (!busy.length) return [item];
+    let free: Array<[number, number]> = [[start, end]];
+    for (const other of busy) {
+      const from = timeToMinutes(other.startTime), to = timeToMinutes(other.endTime);
+      free = free.flatMap(([a, b]) => (to <= a || b <= from ? [[a, b]] : [[a, from], [to, b]]) as Array<[number, number]>);
+    }
+    return free.filter(([a, b]) => b - a >= MIN_LEFTOVER_MINUTES)
+      .map(([a, b], i) => ({ ...item, id: i ? `${item.id}_${i + 1}` : item.id, startTime: toClock(a), endTime: toClock(b) }));
+  });
+}
+
 export function cloneWeekPlanWithManualEdits(
   ownerType: CalendarOwnerType,
   ownerId: string,
@@ -452,7 +472,8 @@ export function cloneWeekPlanWithManualEdits(
   const repeatsManual = (entry: CalendarScheduleItem) => manualItems.some(item =>
     entry.date === item.date && sameTitle(entry.title, item.title)
     && (entry.startTime === item.startTime || (entry.startTime < item.endTime && item.startTime < entry.endTime)));
-  const nextItems = generatedItems.filter(item => item.source !== "manual" && inScope(item.date, scope) && !repeatsManual(item));
+  // 標題不同但時間撞到的，那段時間以手動的為準：同一個人不會同時在兩個地方
+  const nextItems = yieldToManualItems(generatedItems.filter(item => item.source !== "manual" && inScope(item.date, scope) && !repeatsManual(item)), manualItems);
   nextItems.push(...existingItems.filter(item => !inScope(item.date, scope)), ...manualItems);
   return replaceCalendarWeekItems(ownerType, ownerId, weekStart, nextItems);
 }

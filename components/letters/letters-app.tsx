@@ -15,7 +15,7 @@ import { characterHandwritingFamily } from "@/lib/handwriting";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { subscribeGenerationRuns } from "@/lib/generation-runs";
 import {
-  FUTURE_LETTERS_UPDATED_EVENT, deleteFutureLetter, isLetterReplyStuck, isUserLetter, loadFutureLetters,
+  FUTURE_LETTERS_UPDATED_EVENT, deleteFutureLetter, finishSlowLetterReply, isLetterReplyCut, isLetterReplyStuck, isUserLetter, loadFutureLetters,
   markEnvelopeOpened, markFutureLetterPeeked, writeSlowLetterReply, type FutureLetter,
 } from "@/lib/future-letters";
 
@@ -73,10 +73,10 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
   const nameOf = (l: FutureLetter) => names.get(l.characterId) ?? "他";
 
   const read = (letter: FutureLetter, kind: ReadKind, opening = false) => setReading({ letter, kind, opening });
-  const askReply = async (id: string) => {
+  const askReply = async (id: string, finish = false) => {
     setError("");
     try {
-      await writeSlowLetterReply(id);
+      await (finish ? finishSlowLetterReply(id) : writeSlowLetterReply(id));
     } catch (err) {
       setError(err instanceof Error ? err.message : "這次沒寫成，再試一次");
     }
@@ -96,7 +96,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
     const date = zhDate(l.deliverOn);
     if (!isUserLetter(l)) return isUnread(l) ? `${date}寄到，可以拆了` : l.delivered ? `${date}寄到` : `${date}可拆信`;
     if (!l.delivered) return `${date}送到`;
-    if (l.reply) return isUnread(l) ? "他回信了，可以拆了" : "他回信了";
+    if (l.reply) return `${isUnread(l) ? "他回信了，可以拆了" : "他回信了"}${isLetterReplyCut(l) ? "，信沒寫完" : l.replyCut ? "，正在寫完" : ""}`;
     return `${date}已送到${isLetterReplyStuck(l) ? "，回信沒寫成" : l.replyPending ? "，等他回信" : ""}`;
   };
 
@@ -246,11 +246,12 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
                         <Trash2 size={17} strokeWidth={1.2} />
                       </button>
                     )}
-                    {tab === "sent" && (stuck || l.reply) && (
+                    {(tab === "sent" ? stuck || l.reply : mine && isLetterReplyCut(l)) && (
                       <div className="letters-more">
+                        {isLetterReplyCut(l) && <button type="button" className="letter-link" onClick={() => void askReply(l.id, true)}><span>請他寫完</span></button>}
                         {stuck
                           ? <button type="button" className="letter-link" onClick={() => void askReply(l.id)}><span>請他再回</span></button>
-                          : <button type="button" className="letter-link" onClick={() => read(l, "sent")}><span>看我寄的信</span></button>}
+                          : tab === "sent" && <button type="button" className="letter-link" onClick={() => read(l, "sent")}><span>看我寄的信</span></button>}
                       </div>
                     )}
                   </li>

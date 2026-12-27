@@ -6,6 +6,7 @@ import { loadCharacters } from "@/lib/character-storage";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { Character } from "@/lib/character-types";
 import { Input } from "@/components/ui/form";
+import { addFriend } from "@/lib/add-friend";
 import { NameInitial } from "./name-initial";
 
 type GroupCreateModalProps = {
@@ -22,11 +23,15 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
     const contacts = loadChatContacts();
     const chars = loadCharacters();
 
-    const enriched = contacts
-        .map(c => ({ ...c, char: chars.find(ch => ch.id === c.characterId) }))
-        .filter(c => c.char) as (typeof contacts[number] & { char: Character })[];
+    const friendIds = new Set(contacts.map(c => c.characterId));
+    // 好友在前；角色建好了但還沒加好友的也列出來，點一下就加好友並選取
+    const people = [
+        ...contacts.flatMap(c => chars.find(ch => ch.id === c.characterId) ?? []),
+        ...chars.filter(ch => !friendIds.has(ch.id)),
+    ];
 
     const toggle = (id: string) => {
+        if (!friendIds.has(id)) addFriend(id);
         setSelectedIds(prev => {
             const next = new Set(prev);
             if (next.has(id)) next.delete(id); else next.add(id);
@@ -49,24 +54,25 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                 {step === "pick" ? (
                     <>
                         <span className="modal-header-title">選擇群成員</span>
-                        {enriched.length > 0 && (
+                        {people.length > 0 && (
                             <div className="chat-contact-list">
-                                {enriched.map(c => {
-                                    const isSelected = selectedIds.has(c.characterId);
+                                {people.map(char => {
+                                    const isSelected = selectedIds.has(char.id);
                                     return (
                                         <div
-                                            key={c.characterId}
+                                            key={char.id}
                                             className="chat-contact-item"
-                                            onClick={() => toggle(c.characterId)}
+                                            onClick={() => toggle(char.id)}
                                         >
                                             <div className="chat-contact-avatar" style={isSelected ? { outline: "3px solid var(--c-success)", outlineOffset: "2px" } : undefined}>
-                                                {c.char.avatar ? (
-                                                    <img src={c.char.avatar} alt="" />
+                                                {char.avatar ? (
+                                                    <img src={char.avatar} alt="" />
                                                 ) : (
-                                                    <NameInitial name={c.char.name} />
+                                                    <NameInitial name={char.name} />
                                                 )}
                                             </div>
-                                            <span className="chat-contact-name">{c.char.name}</span>
+                                            <span className="chat-contact-name">{char.name}</span>
+                                            {!friendIds.has(char.id) && <span className="chat-contact-name opacity-60">還沒加好友</span>}
                                         </div>
                                     );
                                 })}
@@ -83,7 +89,7 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                         {selectedIds.size < 2 && (
                             <>
                                 <p className="ts-12 text-[var(--c-icon)] text-center m-0">
-                                    {enriched.length < 2 ? "群聊至少要 2 位好友，先從右上角「新增」加好友" : "至少選擇 2 位成員"}
+                                    {people.length < 2 ? "群聊至少要 2 位成員，先到「角色」再建一位" : "至少選擇 2 位成員"}
                                 </p>
                                 <button onClick={onClose} className="ui-btn ui-btn-ghost w-full">取消</button>
                             </>
