@@ -860,7 +860,7 @@ export async function composeInterviewArticle(params: {
   const fallbackTitle = params.theme.slice(0, 10) || "未命名訪談";
   const article: InterviewArticle = {
     title: cleanText(result?.title, 40) || fallbackTitle,
-    subtitle: cleanText(result?.subtitle, 90) || "一次關於沉默、細節與當下的對談。",
+    subtitle: cleanText(result?.subtitle, 90),
     body: cleanArray(result?.body, 5, 420),
     pullQuote: cleanText(result?.pullQuote, 80),
     qa: Array.isArray(result?.qa)

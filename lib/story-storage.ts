@@ -139,7 +139,10 @@ export const STORY_NOVEL_PROSE_STYLE_SCHEMES: StoryProseStyleScheme[] = [
 const LEGACY_STORY_INNER = "貼近角色寫，把他當下的念頭、感受和心裡的拉扯寫出來（可以用 *心聲*），跟動作、場景交錯，不要整段停在獨白裡。";
 const LEGACY_STORY_ACTION = "像鏡頭一樣只拍外在：動作、表情、語氣、停頓和手邊的東西；不寫角色心裡在想什麼、感覺如何，不用 *心聲*，也不用「他覺得」「他心想」這類句子，情緒全讓人從細節裡看出來。";
 /** 文風方案的提示詞：舊出廠「只拍外在、不寫內心」換成新版「側重」寫法（內心與動作只是比重不同） */
+const LEGACY_CINEMA_PROMPT = "使用清晰鏡頭感與場面\u6392\u7a0b推進劇情，語言\u524b\u5236，畫面明確。";
 export function upgradeStoryProsePrompt(prompt: string): string {
+  // 電影感敘事的舊出廠用字；整段仍是舊出廠的才換
+  if (prompt.trim() === LEGACY_CINEMA_PROMPT) return STORY_DEFAULT_PROSE_STYLE_SCHEMES.find(scheme => scheme.id === "style-cinema")?.prompt ?? prompt;
   return prompt.split(LEGACY_STORY_ACTION).join(STORY_ACTION_EMPHASIS).split(LEGACY_STORY_INNER).join(STORY_INNER_EMPHASIS);
 }
 /** 狀態列、小劇場方案的提示詞：舊出廠寫「在正文末尾」，跟輸出格式說的位置打架；整段仍是舊出廠的才換，改過的不動 */
@@ -162,7 +165,7 @@ const STORY_NOVEL_SCHEMES_ADDED_KEY = "ai_phone_story_novel_schemes_added_v1";
 export const STORY_DEFAULT_PROSE_STYLE_SCHEMES: StoryProseStyleScheme[] = [
   { id: "style-natural", name: "自然文風", prompt: "自然、連貫地推進場景，動作與對白比例均衡，不替使用者決定心理和行動。" },
   { id: "style-delicate", name: "細膩慢熱", prompt: "節奏舒緩，重視細小動作、感官變化和情緒遞進，避免突然跳轉關係。" },
-  { id: "style-cinema", name: "電影感敘事", prompt: "使用清晰鏡頭感與場面排程推進劇情，語言剋制，畫面明確。" },
+  { id: "style-cinema", name: "電影感敘事", prompt: "使用清晰鏡頭感與場面調度推進劇情，用語克制，畫面明確。" },
   ...STORY_NOVEL_PROSE_STYLE_SCHEMES,
 ];
 
@@ -287,6 +290,29 @@ export function loadStoryTailSchemes(settings: StoryCharacterSettings | undefine
   return {
     statusSchemes: settings?.statusSchemes?.length ? settings.statusSchemes : repo.statusSchemes,
     theaterSchemes: settings?.theaterSchemes?.length ? settings.theaterSchemes : repo.theaterSchemes,
+  };
+}
+
+/** 真正生效的劇情設定：沒存過的欄位補上畫面顯示的預設。設定頁、預覽和送出都用這一份 */
+export function effectiveStorySettings(value: StoryCharacterSettings | undefined, repo: StorySchemeRepository = loadStorySchemeRepository()): StoryCharacterSettings {
+  const settings = value ?? {};
+  const known = (id: string | undefined, shared: { id: string }[], own?: { id: string }[]) => !!id && [...shared, ...(own ?? [])].some((item) => item.id === id);
+  return {
+    ...settings,
+    presetName: settings.presetName || "預設劇情",
+    minChars: settings.minChars ?? 800,
+    maxChars: settings.maxChars ?? 1500,
+    userPerspective: settings.userPerspective || "second",
+    // 啟用選擇超出倉庫範圍時回落：舊 id → 按舊文風名匹配 → 首個方案
+    activeProseStyleSchemeId: known(settings.activeProseStyleSchemeId, repo.proseStyleSchemes, settings.proseStyleSchemes)
+      ? settings.activeProseStyleSchemeId
+      : repo.proseStyleSchemes.find((item) => item.name === settings.proseStyle)?.id || repo.proseStyleSchemes[0]?.id,
+    activeStatusSchemeId: known(settings.activeStatusSchemeId, repo.statusSchemes, settings.statusSchemes)
+      ? settings.activeStatusSchemeId
+      : repo.statusSchemes[0]?.id,
+    activeTheaterSchemeId: known(settings.activeTheaterSchemeId, repo.theaterSchemes, settings.theaterSchemes)
+      ? settings.activeTheaterSchemeId
+      : repo.theaterSchemes[0]?.id,
   };
 }
 

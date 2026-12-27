@@ -190,8 +190,12 @@ export const OFFLINE_EXAMPLE_CONTENT_NOVEL = [
 ].join("\n");
 export const LEGACY_OFFLINE_EXAMPLE_SUMMARY =
   "<{{offlineSummaryTag}}>{{char}}和{{user}}線上下談起剛才的沉默，氣氛緩和了一些。</{{offlineSummaryTag}}>";
-export const OFFLINE_EXAMPLE_SUMMARY =
+/** 上一版出廠文字：替兩人下了「氣氛緩和」的結論 */
+export const PREVIOUS_OFFLINE_EXAMPLE_SUMMARY =
   "<{{offlineSummaryTag}}>{{char}}和{{user}}見面時談起剛才的沉默，氣氛緩和了一些。</{{offlineSummaryTag}}>";
+/** 只記發生過的事，不替兩人判斷心情或和好了沒 */
+export const OFFLINE_EXAMPLE_SUMMARY =
+  "<{{offlineSummaryTag}}>{{char}}和{{user}}見面時，{{char}}說想把剛才那件事講清楚，還在等{{user}}回答。</{{offlineSummaryTag}}>";
 
 /** 線下每輪隨機給一個描寫切入點（本體不給），讓相鄰幾輪自然寫得不一樣。{char}/{user} 由呼叫端換成名字。 */
 export const OFFLINE_FOCUS_HINTS = [
@@ -281,6 +285,9 @@ export function adaptOfflineFormatRules(identifier: string, content: string, cha
   }
   if (next.includes(LEGACY_OFFLINE_EXAMPLE_SUMMARY)) {
     next = next.replace(LEGACY_OFFLINE_EXAMPLE_SUMMARY, () => OFFLINE_EXAMPLE_SUMMARY);
+  }
+  if (next.includes(PREVIOUS_OFFLINE_EXAMPLE_SUMMARY)) {
+    next = next.replace(PREVIOUS_OFFLINE_EXAMPLE_SUMMARY, () => OFFLINE_EXAMPLE_SUMMARY);
   }
   // 小說筆法：只換仍是出廠原文的行；字數行被改過就整段不動，保留使用者自己的篇幅與寫法
   if (!aiSelf && next.includes(OFFLINE_CONTENT_RULE) && !next.includes(OFFLINE_NOVEL_MARKER)) {

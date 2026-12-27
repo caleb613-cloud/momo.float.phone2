@@ -178,6 +178,11 @@
       "file": "lib/checkphone-factory-compat.ts",
       "contains": "克制",
       "reason": "同上：查手機舊模板的「剋制」換成「克制」"
+    },
+    {
+      "file": "lib/story-storage.ts",
+      "contains": "場面調度",
+      "reason": "「調度」「克制」是台灣正體寫法，OpenCC 會誤轉成「排程」「剋制」"
     }
   ]
 }

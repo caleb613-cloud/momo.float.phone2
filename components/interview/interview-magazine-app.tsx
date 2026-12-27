@@ -49,6 +49,7 @@ import {
   deleteInterviewMagazineProjectionEventForIssue,
   recordInterviewMagazineProjectionEvent,
 } from "@/lib/interview-magazine-memory";
+import { getIssueQuote } from "@/lib/interview-quote";
 import {
   INTERVIEW_MAGAZINE_DEFAULT_HOST_PROMPT,
   INTERVIEW_MAGAZINE_DEFAULT_MEMORY_PROMPT,
@@ -870,16 +871,6 @@ function Strip({ left, right }: { left: ReactNode; right?: ReactNode }) {
   );
 }
 
-/** 封面的大引言：用專訪裡現成的欄位，不另外呼叫模型 */
-function getCoverQuote(issue: InterviewIssue): { text: string; quoted: boolean; speaker: string } {
-  const quote = issue.article.pullQuote?.trim() || issue.article.qa?.find((item) => item.a?.trim())?.a.trim();
-  if (!quote) return { text: issue.article.title || issue.theme, quoted: false, speaker: "" };
-  const bare = quote.replace(/[「」『』“”"\s，。、！？,.!?…]/g, "");
-  const said = issue.transcript.find((message) => message.role === "character"
-    && message.content.replace(/[「」『』“”"\s，。、！？,.!?…]/g, "").includes(bare));
-  return { text: quote, quoted: true, speaker: said?.speakerName || getIssueGuestNames(issue).join("、") };
-}
-
 function getUserLabel(name?: string): string {
   return !name || name === "使用者" ? "你" : name;
 }
@@ -1149,7 +1140,7 @@ function HomeScreen({
               key={current.id}
               intro={intro}
               number={current.issueNumber}
-              quote={getCoverQuote(current)}
+              quote={getIssueQuote(current)}
               theme={current.article.title?.trim() || current.theme}
               credits={<IssueCredits guests={getIssueGuestNames(current).join("、")} user={getUserLabel(current.userName)} />}
             >
@@ -1193,7 +1184,7 @@ function HomeScreen({
                         <span>{issue.theme}</span>
                       </small>
                       <strong>{issue.article.title || issue.theme}</strong>
-                      <span className="interview-row-text">{issue.article.subtitle}</span>
+                      {issue.article.subtitle ? <span className="interview-row-text">{issue.article.subtitle}</span> : null}
                       <small>{getIssueParticipantText(issue)}</small>
                     </button>
                     <button type="button" className="interview-trash" aria-label={`刪除這期刊物：${issue.article.title || issue.theme}`} onClick={() => setPendingDeleteIssue(issue)}>
@@ -1669,8 +1660,8 @@ function ArticleScreen({
 
           {issue.article.pullQuote && (
             <blockquote>
-              <CoverQuote text={issue.article.pullQuote} quoted full />
-              <cite>{getCoverQuote(issue).speaker}</cite>
+              <CoverQuote text={getIssueQuote(issue).text} quoted={getIssueQuote(issue).quoted} full />
+              {getIssueQuote(issue).quoted ? <cite>{getIssueQuote(issue).speaker}</cite> : null}
             </blockquote>
           )}
 
@@ -1702,7 +1693,7 @@ function ArticleScreen({
         </div>
         <CoverFace
           number={issue.issueNumber}
-          quote={getCoverQuote(issue)}
+          quote={getIssueQuote(issue)}
           theme={title}
           credits={<IssueCredits guests={guestLabel} user={getUserLabel(issue.userName)} />}
         >

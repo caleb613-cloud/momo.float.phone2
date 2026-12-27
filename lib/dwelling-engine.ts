@@ -23,6 +23,7 @@ import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
+import { formatPromptTimestamp, type PromptTimestampOptions } from "./prompt-time";
 
 // ── Resolve configs (same pattern as story-engine) ──
 
@@ -205,23 +206,16 @@ function extractJSON(text: string): unknown | null {
 
 // ── Format existing layout as compact context text ──
 
-/** 存檔是 UTC；給模型的寫使用者當地時間 */
-function localTimeText(iso: string): string {
-    const at = new Date(iso);
-    if (!Number.isFinite(at.getTime())) return iso.slice(0, 16).replace("T", " ");
-    const two = (n: number) => String(n).padStart(2, "0");
-    return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
-}
-
 export function formatDwellingContext(
     layout: DwellingLayout,
     updatedAt: string,
-    options?: { withIds?: boolean },
+    options?: { withIds?: boolean; timestampOptions?: PromptTimestampOptions },
 ): string {
     // withIds 只給棲所自己重新生成用：提示詞要求保留房間、家具、物品 ID，必須讓模型看得到。
     // 其他 App 引用棲所時不帶 ID。
     const withIds = options?.withIds === true;
-    const ts = localTimeText(updatedAt);
+    // 跟短期記憶「你的棲所有了更新」那行同一種時間，同一次更新不會變成兩天
+    const ts = formatPromptTimestamp(updatedAt, options?.timestampOptions).replace(/^\(|\)$/g, "") || updatedAt.slice(0, 16).replace("T", " ");
     const lines = [`[房屋佈局 ${ts} 更新]`];
     for (const room of layout.rooms) {
         const parts: string[] = [];

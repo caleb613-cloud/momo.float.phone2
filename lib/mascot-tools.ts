@@ -20,7 +20,7 @@ import type { ToolCall, ToolResult } from "./tool-executor";
 import type { MascotPageContext } from "./mascot-context";
 import type { Prompt } from "./settings-types";
 import type { StoryCharacterSettings, StoryTailScheme } from "./story-storage";
-import { CHARACTER_CARD_PROMPT, CHARACTER_WORLD_PROMPT, WORLDBOOK_PROMPT, PRESET_PROMPT, GENERAL_PRESET_PROMPT, REGEX_PROMPT, CSS_PROMPT, WIDGET_PROMPT, MIXOLOGY_PROMPT } from "./mascot-prompts";
+import { PERSONA_SECTIONS, CHARACTER_CARD_PROMPT, CHARACTER_WORLD_PROMPT, WORLDBOOK_PROMPT, PRESET_PROMPT, GENERAL_PRESET_PROMPT, REGEX_PROMPT, CSS_PROMPT, WIDGET_PROMPT, MIXOLOGY_PROMPT } from "./mascot-prompts";
 import {
     buildCssAssetNineSliceCss,
     calibrateCssAssetNineSlice,
@@ -252,7 +252,7 @@ const CREATE_CHARACTER_SCHEMA = {
     type: "object",
     properties: {
         name: { type: "string", description: "角色全名" },
-        persona: { type: "string", description: "完整人設（7 段式 markdown）" },
+        persona: { type: "string", description: `完整人設（${PERSONA_SECTIONS.length} 個板塊的 markdown：${PERSONA_SECTIONS.join("/")}）` },
         personality: { type: "string", description: "性格簡介（80-200 字）" },
         briefPersona: { type: "string", description: "簡量版人設（可選，100-200 字）：寫給同世界且與該角色有關聯的其他角色看，讓它們提到或與它互動時不 OOC" },
     },
@@ -1110,7 +1110,7 @@ export const MASCOT_TOOL_PACKAGES: MascotToolPackage[] = [
         description: "建立 / 修改 / 檢視 角色卡。角色由 name/persona/personality 三個欄位組成，可另寫簡量人設 briefPersona（給同世界有關聯的角色看，防 OOC）。",
         subTools: [
             { name: "讀取角色", description: "不傳 name 時列出所有角色；傳 name 時返回完整欄位。", parameterSchema: READ_CHARACTER_SCHEMA },
-            { name: "建立角色", description: "新建一張角色卡。persona 必須包含 7 段式人設（基礎資訊/外貌/世界觀/性格/補充資訊/經歷）。", parameterSchema: CREATE_CHARACTER_SCHEMA },
+            { name: "建立角色", description: `新建一張角色卡。persona 必須包含 ${PERSONA_SECTIONS.length} 個板塊（${PERSONA_SECTIONS.join("/")}）。`, parameterSchema: CREATE_CHARACTER_SCHEMA },
             { name: "更新角色欄位", description: "修改某角色的單個欄位（name/persona/personality）。", parameterSchema: UPDATE_CHARACTER_FIELD_SCHEMA },
         ],
         usageGuide: CHARACTER_CARD_PROMPT,

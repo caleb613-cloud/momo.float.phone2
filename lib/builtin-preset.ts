@@ -353,7 +353,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- bg：場景名，必須從【可用場景】中選擇；每輪回覆的第一個 <scene> 必須寫明 bg，後續幀不寫則沿用",
                     "- sprite：立繪名，必須從【可用立繪】中選擇；每輪回覆的第一個 <scene> 必須寫明 sprite，後續幀不寫則沿用",
                     "- 角色名|\"臺詞\" = 對話，前面沒有角色名 = 旁白",
-                    "- <options>\"選項A\"|\"選項B\"</options> 需要使用者選擇時輸出",
+                    "- <options>\"選項A\"|\"選項B\"</options> 需要使用者選擇時輸出；選項裡說出口的話用「」包住，動作直接寫，不加「」",
                     "{{chatBilingualInstruction}}",
                     "【寫作要求】",
                     "- 回覆承接上一輪劇情，推動場景繼續向前發展",
