@@ -1,4 +1,4 @@
-import { buildSingleSourcePayload, getBackupModules } from "../data-management/backup";
+import { buildSingleSourcePayload, getBackupModules, settleAfterBulk } from "../data-management/backup";
 import { importSource } from "../data-management/idb";
 import { createMediaCollector, utf8Bytes, type MediaResolver } from "../data-management/serializers";
 import type { DataModuleId, ModulePayload } from "../data-management/types";
@@ -922,6 +922,8 @@ async function restoreFromCloudManifestInternal(
   }
   // 記憶可能換了一批：記憶連結的補建從頭來，正在跑的放棄（連結本身不動）
   resetAllLinkBackfill();
+  onProgress({ percent: 99, detail: "還在存，先別關掉…" });
+  await settleAfterBulk(total.errors);
   markRestorePending(false);
   onProgress({ percent: 100, detail: "完成" });
   return total;
