@@ -19,7 +19,7 @@ test("寫一場夢：預設他以為是真的；選了才知道是夢；這場�
   const unaware = newDreamStory("c1", "海邊");
   assert.equal(unaware.aware, false);
   const sys = (s: ReturnType<typeof newDreamStory>) => buildDreamStoryMessages({ name: "夏以晝", userName: "小美", realWorld: "" }, s, { kind: "start" })[0].content;
-  assert.ok(sys(unaware).includes(dreamAwarenessLine(false, "夏以晝")));
+  assert.ok(sys(unaware).includes(dreamAwarenessLine(false, "夏以晝", false)));
   assert.match(sys(unaware), /眼前的一切正在發生/);
   assert.match(sys(unaware), /分清小美說的和寫的/);
   const aware = newDreamStory("c1", "海邊", "inner", true);

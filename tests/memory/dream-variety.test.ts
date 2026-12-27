@@ -51,7 +51,7 @@ function checkChat(sent: Msg[], plan: DreamPlan) {
   const text = all(sent);
   if (plan.direction === "memory") {
     assert.match(text, /【最近的私聊】[\s\S]*企鵝[\s\S]*打氣筒/);
-    assert.match(text, /只挑一件最近真的發生過的事，變形、錯置[\s\S]*禁止照抄聊天裡的原句[\s\S]*禁止把聊天重演一遍/);
+    assert.match(text, /只挑一件最近真的發生過的事，寫成夢裡的一段故事，細節可以變[\s\S]*禁止照抄聊天裡的原句[\s\S]*禁止把聊天重演一遍/);
     assert.doesNotMatch(text, /【白天的影子】/);
   } else if (plan.shadow) {
     const block = /【白天的影子】\n([\s\S]*?)\n這幾句只是白天留下的影子：整場最多化成一個一閃而過的物件或畫面[^\n]*禁止變成主題、劇情或對白/.exec(text);
@@ -112,7 +112,7 @@ test("入夢：連開 20 場都換方向，整份提示詞照那個方向，私�
     assert.match(beforeWake, memory ? /【記憶】[^\n]*出自這場夢圍著的那一件事[^\n]*禁止照抄原句/ : /【記憶】[^\n]*照這場夢的方向新編[^\n]*禁止從上面的記憶或你們聊過的事取材/);
     if (!memory) assert.match(beforeWake, /禁止拿你們聊過的事、記憶裡的事當整場的主題或情節/);
     assert.match(beforeWake, /【醒來】[^\n]*禁止提到你們聊過的內容/);
-    assert.match(beforeWake, /【詩】[^\n]*出自這場夢的方向/);
+    assert.match(beforeWake, /【詩】需要才用[^\n]*出自這場夢的方向/);
     assert.match(beforeWake, /【字幕】[^\n]*這場夢裡正在發生的事/);
     assert.doesNotMatch(beforeWake, /從上面的記憶或對話取材|最近的心情一致/);
     // 心情、此刻只在醒來那段
