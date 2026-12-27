@@ -157,6 +157,36 @@ export const translateYOf = (transform: string): number => {
   return Number.isFinite(y) ? y : 0;
 };
 
+/** 漸層遮罩在離上緣 y 那一點留下幾成（1＝沒遮）。讀不懂的遮罩（圖片、有指定大小）當沒遮。 */
+export const maskAlphaAt = (image: string, composite: string, width: number, height: number, y: number): number => {
+  const alphas = splitBackgroundLayers(image).map((layer) => gradientTopColor(layer, width, height, y)?.[3] ?? 1);
+  if (alphas.length === 0) return 1;
+  return /intersect|source-in/.test(composite)
+    ? alphas.reduce((kept, alpha) => kept * alpha, 1)
+    : 1 - alphas.reduce((gone, alpha) => gone * (1 - alpha), 1);
+};
+
+/** 自己和外層的遮罩疊起來，頂端那一排還看得到幾成。內容捲到標題列底下時是用外層的遮罩淡掉的，看不見就不能算進顏色 */
+const topMaskReader = () => {
+  const known = new Map<Element, number>();
+  const read = (element: Element | null): number => {
+    if (!element || element === document.documentElement) return 1;
+    const cached = known.get(element);
+    if (cached !== undefined) return cached;
+    const style = getComputedStyle(element);
+    const image = style.maskImage || style.webkitMaskImage || "none";
+    let own = 1;
+    if (image !== "none" && /^(auto|$)/.test(style.maskSize || style.webkitMaskSize || "")) {
+      const bounds = element.getBoundingClientRect();
+      own = maskAlphaAt(image, style.maskComposite || style.webkitMaskComposite || "", bounds.width, bounds.height, 1 - bounds.top);
+    }
+    const alpha = own * read(element.parentElement);
+    known.set(element, alpha);
+    return alpha;
+  };
+  return read;
+};
+
 type Surface = { color: Color; image: string; sizes: string[]; top: number; width: number; height: number; opacity: number; /** 只染色的濾鏡層 */ tintOnly?: boolean };
 
 /** Representative top color, not a screenshot or a promise of image continuity. */
@@ -180,6 +210,7 @@ const readTopSurfaces = (edge: HTMLElement): Surface[] => {
     element,
   ]);
   const surfaces: Surface[] = [];
+  const maskedTo = topMaskReader();
   for (const element of [...new Set([...elements, document.body, document.documentElement])]) {
     if (element === edge) continue;
     // #51：未上報頂色的沙盒 App iframe 只有 CSS 預設白底
@@ -197,6 +228,8 @@ const readTopSurfaces = (edge: HTMLElement): Surface[] => {
     // 頂欄裡的小標籤、按鈕（點按範圍有外擴，1px 處也點得到）不能代表整條頂色
     const page = element === document.body || element === document.documentElement;
     if (!page && (bounds.top > 1 || bounds.width < innerWidth * 0.6)) continue;
+    const shown = maskedTo(element);
+    if (shown < 0.01) continue;
     // 頁面頂端的光暈常畫在 ::before／::after：疊在這個元素的底色上面
     for (const pseudo of ["::after", "::before"]) {
       const glow = getComputedStyle(element, pseudo);
@@ -214,7 +247,7 @@ const readTopSurfaces = (edge: HTMLElement): Surface[] => {
         top,
         width,
         height,
-        opacity: Number(glow.opacity || 1),
+        opacity: Number(glow.opacity || 1) * shown,
         tintOnly: glow.mixBlendMode === "color",
       });
     }
@@ -226,9 +259,9 @@ const readTopSurfaces = (edge: HTMLElement): Surface[] => {
       top: bounds.top,
       width: bounds.width || innerWidth,
       height: bounds.height || innerHeight,
-      opacity: Number(style.opacity || 1),
+      opacity: Number(style.opacity || 1) * shown,
     });
-    if (color[3] === 1 && Number(style.opacity || 1) === 1) break;
+    if (color[3] === 1 && Number(style.opacity || 1) * shown === 1) break;
     if (surfaces.length >= 12) break;
   }
   return surfaces;
