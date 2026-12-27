@@ -35,10 +35,25 @@ export const PRESENCE_WINDOW_MS = 2 * 60 * 60 * 1000;
 const PRESENCE_KEY = "float-location-presence-v1";
 const LOOKUP_URL = "https://api.bigdatacloud.net/data/reverse-geocode-client";
 
-type Job = { promise: Promise<LocationResult | null>; deadlineAt: number | null };
+type Job = { promise: Promise<LocationResult | null>; deadlineAt: number | null; startedAt: number };
+/** 剛成功過，短時間切來切去不用重抓 */
+export const JUST_LOCATED_MS = 60 * 1000;
+/** 跑這麼久還沒回來就當卡住（切到背景時會停在半路），重新開始 */
+const STUCK_MS = 10 * 1000;
+/** 打開時失敗，隔多久再試 */
+const RETRY_WAIT_MS = 1500;
 
 let current: LocationResult | null = null;
 let job: Job | null = null;
+/** 這次開著的期間她拒絕過授權：不再跳 */
+let declined = false;
+let lastSuccessAt = 0;
+let lastFailure: { reason: string; at: number } | null = null;
+
+/** 最近一次成功的時間（0＝這次打開後還沒有）與最近一次失敗的原因；只在記憶體。 */
+export function getLocationHistory(): { successAt: number; failure: { reason: string; at: number } | null } {
+  return { successAt: lastSuccessAt, failure: lastFailure };
+}
 /** 設定一改就換代，查到一半的結果作廢 */
 let generation = 0;
 /** 上一次查地名：座標只在記憶體 */
@@ -61,9 +76,20 @@ if (typeof window !== "undefined") {
   });
 }
 
-function setCurrent(next: LocationResult | null): void {
-  current = next;
-  if (next) recordPresence(next);
+/** rough：先拿到的一般精度，誤差大，不拿來記進出隱藏地點 */
+function setCurrent(next: LocationResult | null, rough = false): void {
+  if (next?.kind === "fail") {
+    lastFailure = { reason: next.reason, at: next.at };
+    // 失敗不蓋掉還在有效時間內的結果
+    const kept = getLocationResult();
+    if (!kept || kept.kind === "fail") current = next;
+  } else {
+    current = next;
+    if (next) {
+      lastSuccessAt = next.at;
+      if (!rough) recordPresence(next);
+    }
+  }
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(LOCATION_UPDATED_EVENT));
 }
 
@@ -94,7 +120,7 @@ export function matchPrivacyZone(zones: PrivacyZone[], lat: number, lng: number,
 }
 
 /** 向手機要一次定位（不重用舊座標）。 */
-export function getDevicePosition(timeoutMs = 15000): Promise<GeolocationPosition> {
+export function getDevicePosition(timeoutMs = 15000, highAccuracy = true): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       reject(new Error("這台裝置不支援定位"));
@@ -108,9 +134,10 @@ export function getDevicePosition(timeoutMs = 15000): Promise<GeolocationPositio
         if (done) return;
         done = true;
         window.clearTimeout(guard);
+        if (err.code === 1) declined = true;
         reject(new Error(err.code === 1 ? "沒有定位權限，請到手機設定允許" : err.code === 3 ? "定位逾時" : "暫時拿不到定位"));
       },
-      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 },
+      { enableHighAccuracy: highAccuracy, timeout: timeoutMs, maximumAge: 0 },
     );
   });
 }
@@ -179,53 +206,114 @@ async function permissionState(): Promise<"granted" | "denied" | "prompt" | "unk
   }
 }
 
+/** 座標換成結果：先比對隱藏地點，圈外且誤差夠小才查地名。 */
+async function resolvePosition(pos: GeolocationPosition, gen: number, fresh: boolean): Promise<LocationResult> {
+  const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+  // 隱藏地點用這次的座標重新比對，比對完才考慮重用查過的地名
+  const hit = matchPrivacyZone(loadRealWorldSettings().location.zones, lat, lng, accuracy);
+  if (hit) return { kind: "zone", zoneName: hit.zone.name, maybe: hit.maybe, at: Date.now() };
+  if (!(accuracy <= MAX_ACCURACY_M)) return { kind: "fail", reason: "定位誤差太大，先用填的城市", at: Date.now() };
+  const place = await lookupPlace(lat, lng, gen, fresh);
+  return { kind: "place", ...place, at: Date.now() };
+}
+
+const failed = (err: unknown): LocationResult => ({ kind: "fail", reason: err instanceof Error ? err.message : "暫時拿不到定位", at: Date.now() });
+const wait = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
+
+/**
+ * 打開 Float、從背景回來時：一定真的去定位一次。
+ * 先用一般精度快速拿到，再用高精度更新；都沒拿到就隔一下用高精度再試一次。最多約 40 秒，不擋畫面和聊天。
+ * 還沒授權時可以跳出系統詢問；拒絕過就不再跳。剛成功不到 1 分鐘、功能關著都不呼叫。
+ */
+export function locateOnForeground(): Promise<LocationResult | null> {
+  if (typeof window === "undefined" || !loadRealWorldSettings().location.enabled) return Promise.resolve(null);
+  if (current && current.kind !== "fail" && Date.now() - current.at < JUST_LOCATED_MS) return Promise.resolve(current);
+  if (job && Date.now() - job.startedAt < STUCK_MS) return job.promise;
+  const created: Job = { deadlineAt: null, startedAt: Date.now(), promise: Promise.resolve(null) };
+  // 換掉卡住的那次：它晚到的結果不算
+  job = created;
+  const gen = generation;
+  const stale = () => job !== created || gen !== generation;
+  created.promise = (async (): Promise<LocationResult | null> => {
+    const perm = await permissionState();
+    if (stale()) return current;
+    if (perm === "granted") declined = false;
+    if (perm === "denied" || (declined && perm !== "granted")) {
+      setCurrent(failed(new Error("沒有定位權限，請到手機設定允許")));
+      return current;
+    }
+    let got: LocationResult | null = null;
+    let last: LocationResult | null = null;
+    // 高精度拿到就結束；只有一般精度時再更新一次，更新失敗就留著
+    for (const step of [{ high: false, timeout: 6000, again: 0 }, { high: true, timeout: 15000, again: RETRY_WAIT_MS }, { high: true, timeout: 12000, again: 0 }]) {
+      try {
+        const result = await resolvePosition(await getDevicePosition(step.timeout, step.high), gen, false);
+        if (stale()) return current;
+        if (result.kind !== "fail") {
+          got = result;
+          setCurrent(result, !step.high);
+          if (step.high) break;
+          continue;
+        }
+        last = result;
+      } catch (err) {
+        if (stale()) return current;
+        last = failed(err);
+      }
+      if (declined || (got && step.high)) break;
+      if (step.again) await wait(step.again);
+      if (stale()) return current;
+    }
+    if (!got && last) setCurrent(last);
+    return got ?? last;
+  })();
+  return track(created);
+}
+
+/** 跑完就讓出位置，下一次呼叫一定是新的 */
+function track(created: Job): Promise<LocationResult | null> {
+  created.promise = created.promise.finally(() => { if (job === created) job = null; });
+  void created.promise.catch(() => null);
+  return created.promise;
+}
+
 /** 真的去定位一次。background：沒授權就不定位（不跳授權）；turn：已拒絕就不定位（前景可以跳授權）。 */
 function startJob(opts: { background?: boolean; fresh?: boolean; deadlineAt: number | null }): Job {
-  const promise = (async (): Promise<LocationResult | null> => {
+  const created: Job = { deadlineAt: opts.deadlineAt, startedAt: Date.now(), promise: Promise.resolve(null) };
+  job = created;
+  created.promise = (async (): Promise<LocationResult | null> => {
     const s = loadRealWorldSettings();
     if (!s.location.enabled || typeof window === "undefined") {
       setCurrent(null);
       return null;
     }
     const perm = await permissionState();
-    if (opts.background && perm !== "granted" && perm !== "unknown") return current;
+    if (opts.background && perm !== "granted" && (perm !== "unknown" || declined)) return current;
     const gen = generation;
+    // 設定改了，或這次卡太久已經被換掉
+    const stale = () => gen !== generation || job !== created;
     let result: LocationResult;
     try {
       if (perm === "denied") throw new Error("沒有定位權限，請到手機設定允許");
       const pos = await getDevicePosition();
-      if (gen !== generation) return current;
-      const { latitude: lat, longitude: lng, accuracy } = pos.coords;
-      // 隱藏地點用這次的座標重新比對，比對完才考慮重用查過的地名
-      const hit = matchPrivacyZone(loadRealWorldSettings().location.zones, lat, lng, accuracy);
-      if (hit) {
-        result = { kind: "zone", zoneName: hit.zone.name, maybe: hit.maybe, at: Date.now() };
-      } else if (!(accuracy <= MAX_ACCURACY_M)) {
-        result = { kind: "fail", reason: "定位誤差太大，先用填的城市", at: Date.now() };
-      } else {
-        const place = await lookupPlace(lat, lng, gen, opts.fresh === true);
-        if (gen !== generation) return current;
-        result = { kind: "place", ...place, at: Date.now() };
-      }
+      if (stale()) return current;
+      result = await resolvePosition(pos, gen, opts.fresh === true);
     } catch (err) {
-      result = { kind: "fail", reason: err instanceof Error ? err.message : "暫時拿不到定位", at: Date.now() };
+      result = failed(err);
     }
-    if (gen !== generation) return current;
+    if (stale()) return current;
     setCurrent(result);
     return result;
   })();
-  const created: Job = { promise, deadlineAt: opts.deadlineAt };
-  job = created;
-  void promise.catch(() => null).finally(() => {
-    if (job === created) job = null;
-  });
+  void track(created);
   return created;
 }
 
 /** 重新定位一次（排程、設定頁用）。已有定位在跑就共用。功能關著直接清空；查到一半設定改了就丟掉結果。
  *  background：排程呼叫時傳 true，沒授權就不定位（不跳授權）。fresh：手動重新定位，不重用查過的地名。 */
 export function refreshUserLocation(opts?: { background?: boolean; fresh?: boolean }): Promise<LocationResult | null> {
-  if (job) return job.promise;
+  // 手動重新定位時，卡住的那次不等
+  if (job && (opts?.background || Date.now() - job.startedAt < STUCK_MS)) return job.promise;
   return startJob({ background: opts?.background, fresh: opts?.fresh, deadlineAt: null }).promise;
 }
 
@@ -265,8 +353,8 @@ export async function locationForTurn(characterId: string, budgetMs = TURN_BUDGE
   if (gen !== generation || !locationVisibleTo(loadRealWorldSettings(), characterId)) return null;
   if (!settled.done) return recentResult();
   const r = settled.value;
-  // 共用到的可能是背景排程直接交回的舊結果：一樣只收 10 分鐘內的
-  return r && r.kind !== "fail" && Date.now() - r.at <= TURN_STALE_MS ? r : null;
+  // 這次沒拿到，或共用到背景排程交回的舊結果：一樣只收 10 分鐘內的
+  return r && r.kind !== "fail" && Date.now() - r.at <= TURN_STALE_MS ? r : recentResult();
 }
 
 // ── 離開／回到隱藏地點（只記地點名字與時間，不記座標） ──
@@ -414,6 +502,9 @@ export async function captureZoneCenter(): Promise<{ lat: number; lng: number; a
 export function resetLocationStateForTests(): void {
   current = null;
   job = null;
+  declined = false;
+  lastSuccessAt = 0;
+  lastFailure = null;
   lookupCache = null;
   presence = undefined;
   generation += 1;
