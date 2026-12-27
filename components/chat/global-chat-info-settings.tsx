@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BellRing, ChevronRight, Code, Image as ImageIcon, LayoutPanelTop, Play, RotateCcw, User, X } from "lucide-react";
 import { PageShell } from "@/components/ui/page-shell";
+import { useDiscardGuard } from "./use-discard-guard";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import { Toggle } from "@/components/ui/form";
 import {
@@ -137,8 +138,11 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
     const [editingStatus, setEditingStatus] = useState(false);
     const [editingMeetingInvite, setEditingMeetingInvite] = useState(false);
     const [draftCSS, setDraftCSS] = useState(customCSS);
+    const cssGuard = useDiscardGuard(draftCSS !== customCSS, () => setEditingCSS(false));
     const [draftStatus, setDraftStatus] = useState(status);
+    const statusGuard = useDiscardGuard(JSON.stringify(draftStatus) !== JSON.stringify(status), () => setEditingStatus(false));
     const [draftMeetingInvite, setDraftMeetingInvite] = useState(meetingInvite);
+    const meetingGuard = useDiscardGuard(JSON.stringify(draftMeetingInvite) !== JSON.stringify(meetingInvite), () => setEditingMeetingInvite(false));
     const [meetingPreviewHtml, setMeetingPreviewHtml] = useState(meetingInvite.renderHtml);
     const avatarInputRef = useRef<HTMLInputElement>(null);
     const backgroundInputRef = useRef<HTMLInputElement>(null);
@@ -239,7 +243,8 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
 
     if (editingCSS) {
         return (
-            <PageShell title="全域聊天室 CSS" onBack={() => setEditingCSS(false)} className="absolute inset-0 z-[110]">
+            <PageShell title="全域聊天室 CSS" onBack={cssGuard.back} className="absolute inset-0 z-[110]">
+                {cssGuard.dialog}
                 <div className="theme-section-page">
                     <p className="ts-13 text-[var(--c-text)] mb-3 leading-relaxed">作用於所有私聊和群聊；單獨會話 CSS 會覆蓋這裡，主頁“外觀 CSS”優先順序最低。</p>
                     <textarea className="ui-textarea font-mono ts-13 leading-relaxed flex-1" style={{ minHeight: 320, resize: "none" }} value={draftCSS} onChange={event => setDraftCSS(event.target.value)} spellCheck={false} placeholder={CHAT_SESSION_CSS_EXAMPLE} />
@@ -256,7 +261,8 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
 
     if (editingMeetingInvite) {
         return (
-            <PageShell title="邀請見面卡片 CSS 樣式" onBack={() => setEditingMeetingInvite(false)} className="absolute inset-0 z-[110]">
+            <PageShell title="邀請見面卡片 CSS 樣式" onBack={meetingGuard.back} className="absolute inset-0 z-[110]">
+                {meetingGuard.dialog}
                 <div className="theme-section-page flex flex-col gap-3">
                     <div className="menu-group">
                         <div className="menu-item">
@@ -300,7 +306,8 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
 
     if (editingStatus) {
         return (
-            <PageShell title="全域私聊狀態列" onBack={() => setEditingStatus(false)} className="absolute inset-0 z-[110]">
+            <PageShell title="全域私聊狀態列" onBack={statusGuard.back} className="absolute inset-0 z-[110]">
+                {statusGuard.dialog}
                 <div className="theme-section-page flex flex-col gap-3">
                     <div className="menu-group">
                         <div className="menu-item">

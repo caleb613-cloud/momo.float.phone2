@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { AlertCircle, ChevronLeft, Code, Image as ImageIcon, MessageSquare, MoreHorizontal, RotateCcw, Sparkles, Trash2, UserRound } from "lucide-react";
 import { PageShell } from "@/components/ui/page-shell";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { useDiscardGuard } from "./use-discard-guard";
 import { MediaPreviewOverlay } from "@/components/chat/media-preview-overlay";
 import { Input } from "@/components/ui/form";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
@@ -155,6 +156,8 @@ function MascotInfoPanel({
     const [personaDraft, setPersonaDraft] = useState(settings.personaPrompt);
     const [editingCSS, setEditingCSS] = useState(false);
     const [cssDraft, setCssDraft] = useState(settings.chatCustomCSS || "");
+    const personaGuard = useDiscardGuard(personaDraft !== settings.personaPrompt, () => { setPersonaDraft(settings.personaPrompt); setEditingPersona(false); });
+    const cssGuard = useDiscardGuard(cssDraft !== (settings.chatCustomCSS || ""), () => { setCssDraft(settings.chatCustomCSS || ""); setEditingCSS(false); });
     const [showConfirmClearTools, setShowConfirmClearTools] = useState(false);
     const [showConfirmDelete, setShowConfirmDelete] = useState(false);
     const chat = useSyncExternalStore(subscribeMascotChat, getMascotChatSnapshot, getMascotChatSnapshot);
@@ -368,7 +371,7 @@ function MascotInfoPanel({
                         <div className="ts-17 font-semibold text-center text-[var(--c-text)]">修改暱稱</div>
                         <Input value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} placeholder="AI助手" />
                         <div className="flex gap-3 w-full">
-                            <button className="ui-btn ui-btn-ghost flex-1" onClick={() => setEditingName(false)}>取消</button>
+                            <button className="ui-btn ui-btn-ghost flex-1" onClick={() => { setNameDraft(settings.nickname); setEditingName(false); }}>取消</button>
                             <button
                                 className="ui-btn ui-btn-success flex-1"
                                 onClick={() => {
@@ -386,7 +389,8 @@ function MascotInfoPanel({
             {editingPersona && (
                 <div className="chat-info-sub" style={{ position: "absolute", inset: 0, zIndex: 9999, background: "#ffffff" }}>
                 <div style={{ position: "absolute", inset: 0, background: "var(--c-page-body-bg)" }}>
-                    <PageShell title="主人格提示詞" onBack={() => setEditingPersona(false)}>
+                    <PageShell title="主人格提示詞" onBack={personaGuard.back}>
+                        {personaGuard.dialog}
                         <div className="theme-section-page">
                             <textarea
                                 className="ui-textarea font-mono ts-13 leading-relaxed flex-1"
@@ -409,7 +413,8 @@ function MascotInfoPanel({
             {editingCSS && (
                 <div className="chat-info-sub" style={{ position: "absolute", inset: 0, zIndex: 9999, background: "#ffffff" }}>
                 <div style={{ position: "absolute", inset: 0, background: "var(--c-page-body-bg)" }}>
-                    <PageShell title="自訂 CSS" onBack={() => setEditingCSS(false)}>
+                    <PageShell title="自訂 CSS" onBack={cssGuard.back}>
+                        {cssGuard.dialog}
                         <div className="theme-section-page">
                             <p className="ts-13 text-[var(--c-text)] mb-3 leading-relaxed">
                                 支援 :root 變數和選擇器，僅作用於 AI助手聊天室。CSS 方案與普通聊天室共用。

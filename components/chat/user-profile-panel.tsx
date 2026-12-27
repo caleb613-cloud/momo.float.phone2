@@ -20,6 +20,7 @@ import { PageShell } from "@/components/ui/page-shell";
 import { CHAT_APP_CSS_EXAMPLE } from "@/lib/css-examples";
 import { Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { useDiscardGuard } from "./use-discard-guard";
 import { loadCloudCapReachedToday, loadCloudDailyCap, refreshCloudCapReached, MAX_CLOUD_DAILY_CAP, MIN_CLOUD_DAILY_CAP, saveCloudDailyCap } from "@/lib/push-cloud-cap";
 import { StickerManager } from "./sticker-manager";
 import { ChatPluginManager } from "./chat-plugin-manager";
@@ -464,22 +465,27 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
    ══════════════════════════════════════════ */
 function ChatCSSEditor({ onBack }: { onBack: () => void }) {
     const [css, setCss] = useState(() => kvGet("chat-app-custom-css") || "");
+    const [saved, setSaved] = useState(css);
+    const [clearing, setClearing] = useState(false);
+    const guard = useDiscardGuard(css.trim() !== saved.trim(), () => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: false })); onBack(); });
 
     const handleApply = () => {
         const trimmed = css.trim();
         if (trimmed) kvSet("chat-app-custom-css", trimmed);
         else kvRemove("chat-app-custom-css");
+        setSaved(trimmed);
         window.dispatchEvent(new CustomEvent("chat-app-css-updated"));
     };
 
     const handleClear = () => {
         setCss("");
+        setSaved("");
         kvRemove("chat-app-custom-css");
         window.dispatchEvent(new CustomEvent("chat-app-css-updated"));
     };
 
     return (
-        <PageShell title="自訂 CSS" onBack={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: false })); onBack(); }}>
+        <PageShell title="自訂 CSS" onBack={guard.back}>
             <div className="p-4 flex flex-col gap-3 flex-1">
                 <div className="ts-12 text-[var(--c-text)] opacity-70">
                     在此輸入 CSS 自訂聊天頁面樣式（聯絡人列表、朋友圈、聊天室預設樣式等）。單獨聊天室的 CSS 優先。
@@ -494,10 +500,21 @@ function ChatCSSEditor({ onBack }: { onBack: () => void }) {
                 <div className="flex gap-2 items-center">
                     <CSSSchemeBar target="chat_app" currentCSS={css} onLoad={setCss} />
                     <button type="button" className="ui-btn ui-btn-outline flex-1" onClick={() => setCss(CHAT_APP_CSS_EXAMPLE)}>範例</button>
-                    <button type="button" className="ui-btn ui-btn-outline flex-1" onClick={handleClear}>清除</button>
+                    <button type="button" className="ui-btn ui-btn-outline flex-1" onClick={() => { if (css.trim() || saved.trim()) setClearing(true); }}>清除</button>
                     <button type="button" className="ui-btn ui-btn-soft-action flex-1" onClick={handleApply}>套用</button>
                 </div>
             </div>
+            {guard.dialog}
+            {clearing && (
+                <ConfirmDialog
+                    title="清除自訂 CSS？"
+                    message="已套用和還沒套用的內容都會刪除，無法復原。"
+                    variant="danger"
+                    confirmLabel="清除"
+                    onConfirm={() => { handleClear(); setClearing(false); }}
+                    onCancel={() => setClearing(false)}
+                />
+            )}
         </PageShell>
     );
 }
@@ -568,7 +585,7 @@ function FollowUpSettingsEditor({ onBack }: { onBack: () => void }) {
                         min={5}
                         max={300}
                         step={5}
-                        onChange={v => updateConfig({ anxietyMinDelay: v })}
+                        onChange={v => updateConfig({ anxietyMinDelay: Math.min(v, config.anxietyMaxDelay) })}
                     />
                     <ProfileSettingsSliderItem
                         icon={Clock}
@@ -580,7 +597,7 @@ function FollowUpSettingsEditor({ onBack }: { onBack: () => void }) {
                         min={15}
                         max={600}
                         step={15}
-                        onChange={v => updateConfig({ anxietyMaxDelay: v })}
+                        onChange={v => updateConfig({ anxietyMaxDelay: Math.max(v, config.anxietyMinDelay) })}
                     />
                 </div>
 

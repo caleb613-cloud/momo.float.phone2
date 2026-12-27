@@ -67,6 +67,7 @@ import { ChevronRight, Image as ImageIcon, Video, Mic, UserMinus, UserPlus, User
 import { BINDING_ACCENTS, CONTENT_APP_ACCENTS } from "@/lib/ui-accent-colors";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { useDiscardGuard } from "./use-discard-guard";
 import { CHAT_SESSION_CSS_EXAMPLE } from "@/lib/css-examples";
 import { Toggle, Input } from "@/components/ui/form";
 import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, type OfflineStyle } from "@/lib/chat-offline-bridge";
@@ -490,6 +491,8 @@ export function ChatSettingsPanel({
     const [editingAlias, setEditingAlias] = useState(false);
     const [editingBilingualPrompt, setEditingBilingualPrompt] = useState(false);
     const [editingCSS, setEditingCSS] = useState(false);
+    const [savedCSS, setSavedCSS] = useState(customCSS);
+    const cssGuard = useDiscardGuard(customCSS !== savedCSS, () => { setCustomCSS(savedCSS); setEditingCSS(false); });
     const [showScreenEffects, setShowScreenEffects] = useState(false);
     const [showSearch, setShowSearch] = useState(false);
     // TA 的電腦：翻看角色雲端電腦（連線了角色電腦才顯示入口）
@@ -1700,9 +1703,9 @@ export function ChatSettingsPanel({
                     <GroupTopicItem session={session} />
                     <button className="menu-item" onClick={() => setEditingCSS(true)}>
                         <ChatInfoIcon icon={Code} color={BINDING_ACCENTS.embedding} />
-                        <div className="menu-label-group"><span className="menu-label">自訂 CSS 樣式</span><span className="menu-desc">{customCSS ? "本會話覆蓋全域" : "跟隨全域聊天室 CSS"}</span></div>
+                        <div className="menu-label-group"><span className="menu-label">自訂 CSS 樣式</span><span className="menu-desc">{savedCSS ? "本會話覆蓋全域" : "跟隨全域聊天室 CSS"}</span></div>
                         <div className="menu-right">
-                            {customCSS && <span className="menu-desc mr-1">已設定</span>}
+                            {savedCSS && <span className="menu-desc mr-1">已設定</span>}
                             <ChevronRight size={16} />
                         </div>
                     </button>
@@ -1862,7 +1865,7 @@ export function ChatSettingsPanel({
                             placeholder={session.isGroup ? "輸入群名" : (character?.name || "輸入備註名")}
                         />
                         <div className="flex gap-3 w-full">
-                            <button onClick={() => setEditingAlias(false)} className="ui-btn ui-btn-ghost flex-1">取消</button>
+                            <button onClick={() => { setAlias(session.alias || ""); setGroupName(session.groupName || ""); setEditingAlias(false); }} className="ui-btn ui-btn-ghost flex-1">取消</button>
                             <button onClick={() => {
                                 if (session.isGroup) {
                                     updateSession({ groupName });
@@ -2073,7 +2076,8 @@ export function ChatSettingsPanel({
             {editingCSS && (
                 <div className="chat-info-sub" style={{ position: "absolute", inset: 0, zIndex: 9999, background: "#ffffff" }}>
                 <div style={{ position: "absolute", inset: 0, background: "var(--c-page-body-bg)" }}>
-                    <PageShell title="自訂 CSS" onBack={() => setEditingCSS(false)}>
+                    <PageShell title="自訂 CSS" onBack={cssGuard.back}>
+                        {cssGuard.dialog}
                         <div className="theme-section-page">
                             <p className="ts-13 text-[var(--c-text)] mb-3 leading-relaxed">
                                 支援 :root 變數和選擇器，僅作用於本會話。
@@ -2090,7 +2094,7 @@ export function ChatSettingsPanel({
                                 <CSSSchemeBar target="chat_session" overlayHost=".chat-info-sky, .chat-settings-layer" currentCSS={customCSS} onLoad={setCustomCSS} />
                                 <button type="button" className="ui-btn ui-btn-outline flex-1" onClick={() => setCustomCSS(CHAT_SESSION_CSS_EXAMPLE)}>範例</button>
                                 <button type="button" className="ui-btn ui-btn-outline flex-1" onClick={() => setCustomCSS("")}>清除</button>
-                                <button type="button" className="ui-btn ui-btn-soft-action flex-1" onClick={() => { updateSession({ customCSS }); window.dispatchEvent(new CustomEvent("chat-session-css-updated", { detail: { sessionId: session.id, css: customCSS } })); setEditingCSS(false); }}>套用</button>
+                                <button type="button" className="ui-btn ui-btn-soft-action flex-1" onClick={() => { updateSession({ customCSS }); setSavedCSS(customCSS); window.dispatchEvent(new CustomEvent("chat-session-css-updated", { detail: { sessionId: session.id, css: customCSS } })); setEditingCSS(false); }}>套用</button>
                             </div>
                         </div>
                     </PageShell>
