@@ -10,7 +10,7 @@ import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } fro
 import { houseProse, mergeHouseProse, PROSE_BOOK_ID } from "../../lib/house-prose";
 import { buildDreamStoryMessages, newDreamStory } from "../../lib/dream-story";
 
-const PARTS = { 一: "【禁用套話】", 二: "【貼著人寫】", 三: "【私人書寫】", 四: "【專訪】", 五: "【一起寫作品】" };
+const PARTS = { 一: "【禁用套話】", 二: "【貼著人寫】", 人: "【像真的人】", 三: "【私人書寫】", 四: "【專訪】", 五: "【一起寫作品】" };
 const partsOf = (text: string) => Object.entries(PARTS).filter(([, mark]) => {
   const n = text.split(mark).length - 1;
   assert.ok(n <= 1, `${mark} 只出現一次`);
@@ -29,7 +29,7 @@ const group = (appTags: string[], worldBooks: unknown[] = []) => textOf(assemble
 } as unknown as Parameters<typeof assembleGroupPromptPayload>[0]));
 
 const LONG: Array<[string[], string, string]> = [
-  [["chat", "offline"], "一二", ""], [["story"], "一二", ""], [["vn"], "一二", ""], [["black_market_theater"], "一二", ""],
+  [["chat", "offline"], "一二人", "人"], [["story"], "一二人", "人"], [["vn"], "一二", ""], [["black_market_theater"], "一二", ""],
   [["diary", "entries"], "一三", "三"], [["interview_magazine", "answer"], "一四", "四"], [["cocreate", "write"], "一五", "五"],
 ];
 const SHORT = [["chat", "text"], ["chat", "text", "followup"], ["chat", "voice"], ["chat", "video"], ["cocreate", "discuss"], ["diary", "notewall"], ["moments"], ["xiaohongshu", "comment"], ["checkphone"], ["reading"], ["calendar"], ["game"], ["shopping"]];
@@ -44,8 +44,8 @@ test("走預設的長文：各帶該帶的幾段；關掉全沒有；綁了文�
     assert.doesNotMatch(one(tags), /【內建文風】/);
   }
   turn(undefined);
-  assert.equal(partsOf(group(["group_chat", "offline"])), "一二");
-  assert.equal(partsOf(group(["group_chat", "offline"], BOOK)), "");
+  assert.equal(partsOf(group(["group_chat", "offline"])), "一二人");
+  assert.equal(partsOf(group(["group_chat", "offline"], BOOK)), "人");
 });
 
 test("線上聊天、通話和短內容沒有", () => {
@@ -66,6 +66,7 @@ test("跟現有寫法整理成一套：重複的套話、節奏只留內建那�
   assert.match(one(["chat", "offline"]), /\*\*節奏\*\*：動作用短句推/);
   turn(undefined);
   assert.equal(mergeHouseProse("- 我自己寫的：少用套話。"), "- 我自己寫的：少用套話。");
+  assert.match(one(["chat", "offline"]), /【角色帶著劇情走】[\s\S]*【像真的人】[\s\S]*明確說停或不要時，一律停下[^\n]*\n【節奏】/);
   // 原本禁掉的套話，合併後一個都沒有放掉
   const merged = houseProse("fiction");
   for (const word of ["嘴角勾起一抹弧度", "心跳漏了一拍", "空氣凝固", "時間靜止", "眼底閃過一絲", "指尖微微顫抖"]) assert.ok(merged.includes(word), word);
@@ -77,7 +78,7 @@ test("寫一場夢：開場、繼續、醒來都只有一份，結尾提醒不�
   const story = { ...newDreamStory("nobody", ""), turns: [{ role: "char" as const, text: "他推開門。", at: 1 }] };
   const sent = (action: "continue" | "wake") => textOf(buildDreamStoryMessages({ name: "阿澈", userName: "小滿", realWorld: "" }, story, { kind: action }));
   for (const action of ["continue", "wake"] as const) {
-    assert.equal(partsOf(sent(action)), "一二");
+    assert.equal(partsOf(sent(action)), "一二人");
     assert.doesNotMatch(sent(action), /不用小說套話和 AI 腔|每一個動作、每一句對白前後|每個動作與對白都帶出/);
     assert.match(sent(action), /照上面的【內建文風】寫/);
   }
@@ -100,8 +101,8 @@ test("自己寫提示詞的：入夢、時光信、攻略本真正送出的", as
   const { generateDream } = await import("../../lib/dream-theatre");
   const { startStrategyGame, draftStrategyQuiz } = await import("../../lib/strategy-book");
   await seen(() => writeFutureLetter(id), "一三");
-  await seen(() => generateDream(id), "一二");
-  await seen(() => startStrategyGame({ characterId: id, mode: "novel", totalRounds: 3 } as never), "一二");
+  await seen(() => generateDream(id), "一二人");
+  await seen(() => startStrategyGame({ characterId: id, mode: "novel", totalRounds: 3 } as never), "一二人");
   await seen(() => draftStrategyQuiz(id), "");
 });
 

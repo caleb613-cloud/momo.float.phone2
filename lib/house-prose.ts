@@ -4,8 +4,8 @@
 import { loadChatAppSettings } from "./chat-storage";
 import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
 
-/** fiction 小說類；first 日記與信；interview 專訪；cocreate 共創；base 其他長文（冒險、特調） */
-export type HouseProseKind = "base" | "fiction" | "first" | "interview" | "cocreate";
+/** fiction 線下、劇情、攻略本、夢境；narration 漫卷旁白、黑市小劇場（沒有「像真的人」那段）；first 日記與信；interview 專訪；cocreate 共創；base 其他長文（冒險、特調） */
+export type HouseProseKind = "base" | "fiction" | "narration" | "first" | "interview" | "cocreate";
 
 /** 這本世界書就是同一套文風：綁了就不再送內建的第一、二部分 */
 export const PROSE_BOOK_ID = "wb-float-20";
@@ -50,11 +50,27 @@ const FICTION = [
   "【角色帶著劇情走】",
   "- 他此刻想要什麼、在意什麼，就照自己的個性去做、去說、去要，不是等使用者安排。",
   "- 同一個動作可以延續好幾段。禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。",
+].join("\n");
+
+const RHYTHM = [
   "【節奏】",
   "- 句子有長有短：感受和場景用連貫的長句，動作急的時候用短句。禁止整段都是碎短句。",
   "- 一句話單獨成段，一場最多一次；對白另起一段不算。",
   "- 禁止每一輪都照鋪陳、升溫、高潮、收尾走一遍。",
   "- 結尾停在一個畫面、一個動作或一句話上。",
+].join("\n");
+
+// 線下、劇情、攻略本、夢境才有；文風世界書裡沒有這段，綁了書也照送
+const PEOPLE = [
+  "【像真的人】",
+  "- 他可以吃醋、嘴硬、不甘心、說反話、想岔、逃避，也可以一時想不通。照他的個性來，禁止每次都成熟體面、說得剛剛好。",
+  "- 情緒要有過程：生氣不會因為一句話就好，心結不會因為一次道歉就解開。態度要變，得先發生讓他改變的事。",
+  "- 個性不能突然翻轉：高傲的人放下自尊、克制的人變直接，都要有鋪陳。",
+  "- 他有自己的工作、朋友和計畫，會忙、會拒絕、會有別的打算，禁止隨時都在等使用者。",
+  "- 使用者可以拒絕、沉默、說謊、走開，照這樣接下去寫後果，禁止硬把劇情拉回來，禁止說教。",
+  "- 誤會要有根據，使用者說清楚了就要聽進去，禁止故意聽不懂來拖戲。",
+  "- 禁止用車禍、重病、綁架或突然出現的壞人硬推劇情，除非設定或使用者寫了。",
+  "- 使用者明確說停或不要時，一律停下，禁止用「個性如此」當理由。",
 ].join("\n");
 
 const FIRST = [
@@ -92,7 +108,8 @@ export function houseProse(kind: HouseProseKind, books: readonly Book[] = []): s
   if (!houseProseEnabled()) return "";
   const base = sendsHouseBase(books);
   const extra = kind === "first" ? FIRST : kind === "interview" ? INTERVIEW : kind === "cocreate" ? COCREATE : "";
-  const parts = [base ? COMMON : "", base && kind === "fiction" ? FICTION : "", extra].filter(Boolean);
+  const story = kind === "fiction" || kind === "narration";
+  const parts = [base ? COMMON : "", base && story ? FICTION : "", kind === "fiction" ? PEOPLE : "", base && story ? RHYTHM : "", extra].filter(Boolean);
   return parts.length ? [LEAD, ...parts].join("\n") : "";
 }
 
@@ -100,7 +117,8 @@ export function houseProse(kind: HouseProseKind, books: readonly Book[] = []): s
 export function houseProseKindForTags(tags: readonly string[]): HouseProseKind | null {
   const has = (tag: string) => tags.includes(tag);
   if ((has("chat") || has("group_chat")) && has("offline")) return "fiction";
-  if (["story", "vn", "black_market_theater"].includes(tags[0])) return "fiction";
+  if (tags[0] === "story") return "fiction";
+  if (tags[0] === "vn" || tags[0] === "black_market_theater") return "narration";
   if (has("diary") && has("entries")) return "first";
   if (has("interview_magazine")) return "interview";
   if (has("cocreate") && has("write")) return "cocreate";

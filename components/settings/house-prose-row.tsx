@@ -12,13 +12,15 @@ export function HouseProseRow() {
         saveChatAppSettings({ ...loadChatAppSettings(), houseProse: value });
     };
     return (
-        <div className="ui-config-card" style={{ padding: "12px 16px" }}>
-            <div className="ui-toggle-row">
-                <span className="flex min-w-0 flex-col">
-                    <span className="menu-label font-medium">內建文風</span>
+        <div className="menu-group">
+            <div className="menu-item">
+                <div className="menu-label-group">
+                    <span className="menu-label">內建文風</span>
                     <span className="menu-desc">線下、劇情、日記、信這些長文都照同一套寫法，線上聊天不受影響</span>
-                </span>
-                <Toggle checked={on} onChange={change} />
+                </div>
+                <div className="menu-right">
+                    <Toggle checked={on} onChange={change} />
+                </div>
             </div>
         </div>
     );

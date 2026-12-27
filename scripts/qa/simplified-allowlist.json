@@ -188,6 +188,11 @@
       "file": "lib/house-prose.ts",
       "contains": "小傢伙",
       "reason": "「傢伙」是台灣正體寫法，OpenCC 會誤轉成「傢夥」"
+    },
+    {
+      "file": "lib/house-prose.ts",
+      "contains": "克制的人",
+      "reason": "「克制」是台灣正體寫法，OpenCC 會誤轉成「剋制」"
     }
   ]
 }
