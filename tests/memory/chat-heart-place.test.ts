@@ -12,7 +12,7 @@ test("愛心在泡泡那一組裡、接在時間後面，點了一樣開內心",
   const wrap = room.lastIndexOf("chat-msg-content-wrap flex", at), time = room.lastIndexOf("chat-msg-time-line", at);
   assert.ok(wrap < time && time < at);
   assert.match(room.slice(at - 500, at), /msg\.role !== "user" && hasFoldedPanel[\s\S]*setExpandedThinkingId/);
-  assert.match(room, /isSilentThought \? \([\s\S]{0,2600}width="18" height="18"/);
+  assert.equal(room.split('width="18" height="18" style={{display:"block"}}><path d="M8 14s').length - 1, 1, "只有愛心的那種照原本大小");
 });
 
 test("負邊距抵掉自己的大小；跟時間同一格、左緣對齊；比時間淡，點開中才是原本的顏色", () => {
