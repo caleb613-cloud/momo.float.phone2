@@ -192,6 +192,7 @@ export type GameSave = {
   };
   checkpoint?: string;           // JSON snapshot of GameSave at save point (for death rollback)
   pacing?: "relaxed" | "normal" | "fast";  // narrative pacing preference
+  style?: string;                // 寫法（lib/app-styles.ts 的 adventure）；沒選過用預設
   completed?: boolean;           // main quest finished
 };
 

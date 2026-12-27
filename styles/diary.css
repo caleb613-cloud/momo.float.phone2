@@ -3221,3 +3221,9 @@
   .diary-entry-card, .diary-entry-trash-bin { transition: none; }
 }
 .phone-shell[data-ui-motion="off"] .diary-writing-dots i { animation: none; }
+
+/* 讓 TA 寫一篇：寫法 */
+.diary-entry-style { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; font-size: calc(14px * var(--app-text-scale, 1)); }
+.diary-entry-style-seg { display: flex; gap: 8px; }
+.diary-entry-style-seg button { min-height: 40px; padding: 4px 16px; border: 1px solid color-mix(in srgb, currentcolor 22%, transparent); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: calc(13px * var(--app-text-scale, 1)); opacity: .72; cursor: pointer; }
+.diary-entry-style-seg [aria-pressed="true"] { border-color: currentcolor; background: color-mix(in srgb, currentcolor 9%, transparent); opacity: 1; }

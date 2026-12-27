@@ -2,6 +2,7 @@ import { effectiveLengthLimit, LENGTH_MAX, lengthLimitText } from "./length-limi
 import { unwrapModelFence } from "./model-wrap";
 import { llmCutReason } from "./llm-cut";
 import { houseProse } from "./house-prose";
+import { appStyleRule, savedAppStyle } from "./app-styles";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { looksLikeJson, parseLlmJson } from "./llm-json";
 import { nextPaint } from "./next-paint";
@@ -475,6 +476,9 @@ function expandMemoryPromptMacros(prompt: string, context: InterviewContext): st
   ).replaceAll(literalUserMacro, "{{user}}");
 }
 
+/** 好幾位嘉賓時照第一位的；策劃那一頁選的時候，選到的人會一起記 */
+const interviewStyle = (context: InterviewContext) => appStyleRule("interview", savedAppStyle("interview", context.primaryGuest.character.id));
+
 function buildHostSystemPrompt(context: InterviewContext, lines: string[]): string {
   return [
     expandInterviewPromptMacros(loadInterviewHostPrompt(), context),
@@ -498,6 +502,7 @@ export async function generateHostOpening(
     buildHostSystemPrompt(context, [
       "當前任務：為本期採訪開場，並向嘉賓提出第一問。",
       "你不扮演嘉賓，也不替使用者回答。你只負責做足功課、提出有現場感和人物縱深的問題。",
+      interviewStyle(context),
     ]),
     [
       briefing,
@@ -548,6 +553,7 @@ export async function generateHostQuestion(params: {
     buildHostSystemPrompt(context, [
       "當前任務：根據嘉賓材料和已有實錄自然追問。",
       "問題要推動對談，不要總結，不要代答。",
+      interviewStyle(context),
     ]),
     [
       briefing,
@@ -641,6 +647,8 @@ export async function generateCharacterInterviewAnswer(params: {
     interviewCharacterAnswerHistory: characterAnswerHistory,
   });
 
+  llmMessages.push({ role: "system", content: interviewStyle(context) });
+
   let finish: string | undefined;
   const raw = await sendLLMRequest(
     guest.apiConfig,
@@ -717,6 +725,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
         content: buildHostSystemPrompt(context, [
           "當前任務：為本期採訪開場，並向嘉賓提出第一問。",
           "你不扮演嘉賓，也不替使用者回答。你只負責做足功課、提出有現場感和人物縱深的問題。",
+          interviewStyle(context),
         ]),
       },
       {
@@ -754,6 +763,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
         content: buildHostSystemPrompt(context, [
           "當前任務：根據嘉賓材料和已有實錄自然追問。",
           "問題要推動對談，不要總結，不要代答。",
+          interviewStyle(context),
         ]),
       },
       {
@@ -815,6 +825,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
     interviewUserAnswer: "",
     interviewCharacterAnswerHistory: "",
   });
+  llmMessages.push({ role: "system", content: interviewStyle(context) });
   return {
     messages: previewMessagesForApi(guest.apiConfig, guest.preset, llmMessages),
     characterName: `在場:${guest.character.name}`,

@@ -2,6 +2,8 @@
 // 其他局、開新的一局、重寫、提前結束收在右上選單。
 "use client";
 
+import { saveAppStyle, savedAppStyle } from "@/lib/app-styles";
+import { StyleChoice } from "@/components/ui/style-choice";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronRight, MoreHorizontal, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
@@ -390,6 +392,9 @@ function NewGame({ chars, onBack, onStarted }: { chars: CharLite[]; onBack: () =
     const [mode, setMode] = useState<StrategyMode>("novel");
     const [world, setWorld] = useState(STRATEGY_WORLDS[0]);
     const [rounds, setRounds] = useState(8);
+    // 每位角色記得上次選的
+    const [picked, setPicked] = useState<Record<string, string>>({});
+    const style = picked[charId] ?? savedAppStyle("strategy", charId).id;
     const busy = useGenerationRunning(NEW_GAME_RUN_KEY);
     const [error, setError] = useState("");
     useGenerationFailure(NEW_GAME_RUN_KEY, setError);
@@ -419,7 +424,7 @@ function NewGame({ chars, onBack, onStarted }: { chars: CharLite[]; onBack: () =
         lastStartedId = null;
         try {
             await runGenerationOnce(NEW_GAME_RUN_KEY, async () => {
-                lastStartedId = (await startStrategyGame({ characterId: charId, mode, world, totalRounds: rounds })).id;
+                lastStartedId = (await startStrategyGame({ characterId: charId, mode, world, totalRounds: rounds, style })).id;
                 // 新的一局開成了才刪，沒寫成就什麼都不動
                 agreed.forEach(deleteStrategyGame);
             });
@@ -483,6 +488,12 @@ function NewGame({ chars, onBack, onStarted }: { chars: CharLite[]; onBack: () =
                             ))}
                         </div>
                         <input className="strategy-input" value={STRATEGY_WORLDS.includes(world) ? "" : world} placeholder="或自己寫，例如：海邊小鎮的咖啡店" onChange={e => setWorld(e.target.value || STRATEGY_WORLDS[0])} />
+                    </section>
+                )}
+                {mode !== "quiz" && (
+                    <section className="strategy-section">
+                        <h2 className="strategy-label">寫法</h2>
+                        <StyleChoice app="strategy" className="strategy-chips" buttonClass="strategy-chip" radio value={style} onChange={id => { saveAppStyle("strategy", charId, id); setPicked(all => ({ ...all, [charId]: id })); }} />
                     </section>
                 )}
                 <section className="strategy-section">

@@ -141,9 +141,15 @@ const LEGACY_STORY_INNER = "貼近角色寫，把他當下的念頭、感受和�
 const LEGACY_STORY_ACTION = "像鏡頭一樣只拍外在：動作、表情、語氣、停頓和手邊的東西；不寫角色心裡在想什麼、感覺如何，不用 *心聲*，也不用「他覺得」「他心想」這類句子，情緒全讓人從細節裡看出來。";
 /** 文風方案的提示詞：舊出廠「只拍外在、不寫內心」換成新版「側重」寫法（內心與動作只是比重不同） */
 const LEGACY_CINEMA_PROMPT = "使用清晰鏡頭感與場面\u6392\u7a0b推進劇情，語言\u524b\u5236，畫面明確。";
+const LEGACY_FACTORY_PROSE: Record<string, string> = {
+  [LEGACY_CINEMA_PROMPT]: "style-cinema",
+  "使用清晰鏡頭感與場面調度推進劇情，用語克制，畫面明確。": "style-cinema",
+  "節奏舒緩，重視細小動作、感官變化和情緒遞進，避免突然跳轉關係。": "style-delicate",
+};
 export function upgradeStoryProsePrompt(prompt: string): string {
-  // 電影感敘事的舊出廠用字；整段仍是舊出廠的才換
-  if (prompt.trim() === LEGACY_CINEMA_PROMPT) return STORY_DEFAULT_PROSE_STYLE_SCHEMES.find(scheme => scheme.id === "style-cinema")?.prompt ?? prompt;
+  // 整段仍是舊出廠的才換
+  const factory = LEGACY_FACTORY_PROSE[prompt.trim()];
+  if (factory) return STORY_DEFAULT_PROSE_STYLE_SCHEMES.find(scheme => scheme.id === factory)?.prompt ?? prompt;
   return prompt.split(LEGACY_STORY_ACTION).join(STORY_ACTION_EMPHASIS).split(LEGACY_STORY_INNER).join(STORY_INNER_EMPHASIS);
 }
 /** 狀態列、小劇場方案的提示詞：舊出廠寫「在正文末尾」，跟輸出格式說的位置打架；整段仍是舊出廠的才換，改過的不動 */
@@ -161,13 +167,24 @@ export function upgradeStoryTailPrompt(prompt: string): string {
 }
 /** 舊使用者的倉庫補上小說筆法兩個方案（只補一次、只補缺的；刪掉後不會再自動加回，不改目前啟用的方案） */
 const STORY_NOVEL_SCHEMES_ADDED_KEY = "ai_phone_story_novel_schemes_added_v1";
+/** 同樣只補一次：輕鬆日常 */
+const STORY_DAILY_SCHEME_ADDED_KEY = "float_story_daily_scheme_added_v1";
+const STORY_DAILY_PROSE_STYLE: StoryProseStyleScheme = { id: "style-daily", name: "輕鬆日常", prompt: "寫生活裡的小事、鬥嘴和細節，對白多、節奏快，好笑從各人的個性來。禁止硬塞衝突或沉重的過去。" };
+/** 以前的預設。不再列給新使用者；選著它的角色照用，倉庫裡有的不刪 */
+export const STORY_NATURAL_PROSE_STYLE: StoryProseStyleScheme = { id: "style-natural", name: "自然文風", prompt: "自然、連貫地推進場景，動作與對白比例均衡，不替使用者決定心理和行動。" };
+/** 這位選的是「自然文風」、倉庫裡卻沒有（從來沒存過倉庫）：補在最後，選擇才不會被換掉 */
+export function proseSchemesFor(settings: StoryCharacterSettings | undefined, schemes: StoryProseStyleScheme[]): StoryProseStyleScheme[] {
+  const id = STORY_NATURAL_PROSE_STYLE.id;
+  return settings?.activeProseStyleSchemeId === id && !schemes.some(item => item.id === id) && !settings.proseStyleSchemes?.some(item => item.id === id)
+    ? [...schemes, { ...STORY_NATURAL_PROSE_STYLE }] : schemes;
+}
 
 /** 文風方案內建預設（首次使用/倉庫為空時注入公用倉庫）。 */
 export const STORY_DEFAULT_PROSE_STYLE_SCHEMES: StoryProseStyleScheme[] = [
-  { id: "style-natural", name: "自然文風", prompt: "自然、連貫地推進場景，動作與對白比例均衡，不替使用者決定心理和行動。" },
-  { id: "style-delicate", name: "細膩慢熱", prompt: "節奏舒緩，重視細小動作、感官變化和情緒遞進，避免突然跳轉關係。" },
-  { id: "style-cinema", name: "電影感敘事", prompt: "使用清晰鏡頭感與場面調度推進劇情，用語克制，畫面明確。" },
   ...STORY_NOVEL_PROSE_STYLE_SCHEMES,
+  { id: "style-delicate", name: "細膩慢熱", prompt: "一場只推進一點點，把試探、停頓和兩人之間的距離寫細。關係每往前一步，都要有前面發生過的事撐著。禁止突然親近或突然告白。" },
+  { id: "style-cinema", name: "電影感", prompt: "以畫面和對白為主，場景切得乾脆，少用形容詞，情緒留在動作和沒說完的話裡。禁止旁白解釋心情。" },
+  STORY_DAILY_PROSE_STYLE,
 ];
 
 /** 快捷輸入面板內建預設方案。 */
@@ -265,6 +282,12 @@ export function loadStorySchemeRepository(): StorySchemeRepository {
     kvSet(STORY_NOVEL_SCHEMES_ADDED_KEY, "1");
     if (missing.length) kvSet(STORY_SCHEME_REPO_KEY, JSON.stringify({ ...item, proseStyleSchemes }));
   }
+  if (proseStyleSchemes.length && kvGet(STORY_DAILY_SCHEME_ADDED_KEY) !== "1") {
+    const missing = !proseStyleSchemes.some((scheme) => scheme.id === STORY_DAILY_PROSE_STYLE.id);
+    if (missing) proseStyleSchemes.push({ ...STORY_DAILY_PROSE_STYLE });
+    kvSet(STORY_DAILY_SCHEME_ADDED_KEY, "1");
+    if (missing) kvSet(STORY_SCHEME_REPO_KEY, JSON.stringify({ ...item, proseStyleSchemes }));
+  }
   return {
     proseStyleSchemes: proseStyleSchemes.length ? proseStyleSchemes : fallback.proseStyleSchemes,
     statusSchemes: statusSchemes.length ? statusSchemes : fallback.statusSchemes,
@@ -305,7 +328,7 @@ export function effectiveStorySettings(value: StoryCharacterSettings | undefined
     maxChars: settings.maxChars ?? 1500,
     userPerspective: settings.userPerspective || "second",
     // 啟用選擇超出倉庫範圍時回落：舊 id → 按舊文風名匹配 → 首個方案
-    activeProseStyleSchemeId: known(settings.activeProseStyleSchemeId, repo.proseStyleSchemes, settings.proseStyleSchemes)
+    activeProseStyleSchemeId: known(settings.activeProseStyleSchemeId, proseSchemesFor(settings, repo.proseStyleSchemes), settings.proseStyleSchemes)
       ? settings.activeProseStyleSchemeId
       : repo.proseStyleSchemes.find((item) => item.name === settings.proseStyle)?.id || repo.proseStyleSchemes[0]?.id,
     activeStatusSchemeId: known(settings.activeStatusSchemeId, repo.statusSchemes, settings.statusSchemes)
@@ -331,7 +354,7 @@ export function resolveActiveStorySchemes(settings: StoryCharacterSettings | und
   // 與設定頁 normalizeSettings、resolveActiveQuickInputScheme 的回落語義一致，
   // 避免該角色的文風/尾部輸出靜默失效。
   return {
-    proseStyle: repo.proseStyleSchemes.find((item) => item.id === settings?.activeProseStyleSchemeId) || pickProse || repo.proseStyleSchemes[0] || null,
+    proseStyle: proseSchemesFor(settings, repo.proseStyleSchemes).find((item) => item.id === settings?.activeProseStyleSchemeId) || pickProse || repo.proseStyleSchemes[0] || null,
     status: repo.statusSchemes.find((item) => item.id === settings?.activeStatusSchemeId) || pickStatus || repo.statusSchemes[0] || null,
     theater: repo.theaterSchemes.find((item) => item.id === settings?.activeTheaterSchemeId) || pickTheater || repo.theaterSchemes[0] || null,
   };
