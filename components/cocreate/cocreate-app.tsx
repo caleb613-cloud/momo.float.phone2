@@ -51,7 +51,7 @@ import {
   saveCoCreateSession,
   setActiveCoCreateSession,
 } from "@/lib/cocreate-storage";
-import { generateCoCreateChapterAutoArchive, generateCoCreateReply, generateCoCreateSessionMemory } from "@/lib/cocreate-engine";
+import { CoCreateCutError, generateCoCreateChapterAutoArchive, generateCoCreateReply, generateCoCreateSessionMemory } from "@/lib/cocreate-engine";
 import {
   deleteCoCreateProjectionEntriesBySession,
   unlinkCoCreateLongTermMemoriesBySession,
@@ -1689,6 +1689,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     }
   }
 
+  const autoMemoryFailedRef = useRef<{ sessionId: string; count: number } | null>(null);
   function maybeAutoSummarizeSessionMemory(): void {
     if (isArchiving) return;
     const snapshot = sessionRef.current;
@@ -1702,7 +1703,12 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       && (!since || message.createdAt > since)
     )).length;
     if (newCount < interval) return;
-    void handleSummarizeSessionMemory();
+    // 上次自動總結沒成功：再多聊一輪間隔才自動試，不要每回覆一次就多送一次（自己按不受限）
+    const failedAt = autoMemoryFailedRef.current;
+    if (failedAt?.sessionId === snapshot.id && newCount - failedAt.count < interval) return;
+    void handleSummarizeSessionMemory().then(ok => {
+      autoMemoryFailedRef.current = ok ? null : { sessionId: snapshot.id, count: newCount };
+    });
   }
 
   async function retryFromAssistantMessage(message: CoCreateSession["messages"][number]): Promise<void> {
@@ -1737,6 +1743,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     }
   }
 
+  /** 摘要沒收完整的章節：內容沒再改就不自動重送 */
+  const cutArchivesRef = useRef(new Map<string, string>());
   async function runChapterAutoArchive(chapterId: string): Promise<void> {
     if (autoArchivingChaptersRef.current.has(chapterId)) return;
     autoArchivingChaptersRef.current.add(chapterId);
@@ -1744,6 +1752,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       const snapshot = sessionRef.current;
       const target = snapshot.chapters.find((chapter) => chapter.id === chapterId);
       if (!target || !target.content?.trim()) return;
+      if (cutArchivesRef.current.get(chapterId) === target.content) return;
       const result = await generateCoCreateChapterAutoArchive(snapshot, target);
       if (!result) return;
       const archivedAt = new Date().toISOString();
@@ -1762,13 +1771,19 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       });
     } catch (error) {
       console.warn("[cocreate] chapter auto-archive failed", error);
+      if (error instanceof CoCreateCutError) {
+        const content = sessionRef.current.chapters.find((chapter) => chapter.id === chapterId)?.content;
+        if (content) cutArchivesRef.current.set(chapterId, content);
+        setError(error.message);
+      }
     } finally {
       autoArchivingChaptersRef.current.delete(chapterId);
     }
   }
 
-  async function handleSummarizeSessionMemory(): Promise<void> {
-    if (!partner || isArchiving || isGenerating) return;
+  /** 有沒有總結成功（沒有新對話可總結也算沒事） */
+  async function handleSummarizeSessionMemory(): Promise<boolean> {
+    if (!partner || isArchiving || isGenerating) return true;
     setArchiveConfirmOpen(false);
     setError(null);
     setStatus(null);
@@ -1781,7 +1796,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       const result = await generateCoCreateSessionMemory(snapshot, { sinceTimestamp });
       if (!result) {
         setStatus("最近沒有足夠的新對話可以總結。");
-        return;
+        return true;
       }
       // 記到快照裡最後一條訊息為止；總結期間若有新訊息，下次還會算進去。
       const lastIncluded = snapshot.messages.reduce((latest, message) => (
@@ -1829,9 +1844,11 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       });
       setStatus(`已把最近 ${result.messageCount} 條對話總結為一條記憶。`);
       onNotice?.("會話記憶已總結。");
+      return true;
     } catch (summaryError) {
       const message = errorMessage(summaryError);
       setError(message);
+      return false;
     } finally {
       setIsArchiving(false);
     }
@@ -2369,7 +2386,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               className="cocreate-reader-masthead"
               data-editing={chapterReaderEditing ? "1" : undefined}
             >
-              <small>第 {editingChapter.num} 章<em>{editingChapter.words.toLocaleString()} 字</em></small>
+              <small>第 {editingChapter.num} 章<em>{shownChapterWords(session, editingChapter).toLocaleString()} 字</em></small>
               <h1
                 ref={readerTitleRef}
                 contentEditable={chapterReaderEditing}
@@ -2428,6 +2445,21 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                   ? null
                   : editingChapter.content?.trim() ? (
                     <CoCreateMarkdown content={editingChapter.content} />
+                  ) : shownChapterWords(session, editingChapter) > 0 ? (
+                    <div className="cocreate-blank">
+                      <strong>這一章的字還在稿紙上</strong>
+                      <p>還沒收進章節，到「正文」就看得到。</p>
+                      <button
+                        type="button"
+                        className="cocreate-pill"
+                        onClick={() => {
+                          if (editingChapter.id !== session.activeChapterId) persistSession({ ...session, activeChapterId: editingChapter.id });
+                          setView("write");
+                        }}
+                      >
+                        去看稿紙
+                      </button>
+                    </div>
                   ) : (
                     <div className="cocreate-blank">
                       <strong>這一章還沒有正文</strong>

@@ -2,6 +2,7 @@
 // 一份持續補充的產品 FAQ：工坊 agent 通過「答疑文件」工具按關鍵詞檢索或分頁閱讀。
 //
 import { getQaPageChars } from "./qa-prefs";
+import { NOTE_WALL_UI_ENABLED } from "./feature-flags";
 // 【維護約定】
 // - 按主題分節（## 開頭），每條問答用「### Q: 問題」+ 答案段落；
 // - 只寫經過核實的事實，選單路徑用「設定 → API 設定」格式；
@@ -79,9 +80,9 @@ NEXT_PUBLIC_ 開頭的變數會打包進瀏覽器程式碼、完全公開。Supa
 ## 雲端功能（Supabase）
 
 ### Q: 哪些功能需要自建 Supabase？
-帳號、啟用碼、成年稽核、便籤牆、遊戲大廳、應用市場、黑市劇場等雲端共享功能。在 Supabase SQL Editor 按需執行倉庫 docs/ 下的建表指令碼（account / verify / notewall / game-hall / custom-app-market / black-market / push 等 .sql 檔案），然後在部署平臺填服務端金鑰。
+帳號、啟用碼、成年稽核、${NOTE_WALL_UI_ENABLED ? "便籤牆、" : ""}遊戲大廳、應用市場、黑市劇場等雲端共享功能。在 Supabase SQL Editor 按需執行倉庫 docs/ 下的建表指令碼（account / verify / notewall / game-hall / custom-app-market / black-market / push 等 .sql 檔案），然後在部署平臺填服務端金鑰。
 
-### Q: 便籤牆即時重新整理 / 多人聯機怎麼開？
+### Q: ${NOTE_WALL_UI_ENABLED ? "便籤牆即時重新整理 / " : ""}多人聯機怎麼開？
 額外配置 NEXT_PUBLIC_SUPABASE_URL 和 NEXT_PUBLIC_SUPABASE_ANON_KEY（anon key 可公開）；聯機需先執行 docs/online-play-supabase.sql。
 
 ## 應用市場與自定義 APP

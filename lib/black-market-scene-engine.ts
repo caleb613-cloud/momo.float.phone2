@@ -1,5 +1,6 @@
 import { loadCharacters } from "./character-storage";
 import { nextPaint } from "./next-paint";
+import { unwrapModelFence } from "./model-wrap";
 import type { Character } from "./character-types";
 import type { ChatMessage } from "./chat-storage";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
@@ -274,8 +275,9 @@ export async function summarizeAndRecordBlackMarketScene(sessionId: string): Pro
   const result = await simpleLLMCall(apiConfig, [{ role: "user", content: prompt }], {
     temperature: 0.3,
   });
-  const summary = (result.content || "").trim();
+  const summary = unwrapModelFence(result.content || "").trim();
   if (!summary) throw new ChatEngineError(result.error || "記憶總結為空。");
+  if (result.wasTruncated) throw new ChatEngineError("記憶沒收完整，這次沒有寫入，小劇場還在，可以再按一次。");
 
   const ended = endBlackMarketSceneSession(sessionId, summary);
   const finalSession = ended ?? session;

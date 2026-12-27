@@ -729,6 +729,12 @@ ${ctx.previousDialogue ? `\n對話歷史：\n${truncateByTokenBudget(ctx.previou
 ${ctx.declarations?.length ? `\n# 本輪宣告\n${ctx.declarations.map(d => `${d.speaker}：\n  說：「${d.speech}」\n  做：${d.action}`).join("\n\n")}` : ""}${dmUsedNote(ctx)}`;
 }
 
+/** 故事裡只說白話的原因；模型名稱、finish 這些留在除錯記錄 */
+export function emptyReason(error?: string): string {
+  const plain = error && !/finishReason|model=|provider=/i.test(error) ? error.replace(/[。.\s]+$/, "") : "這一輪沒有收到內容";
+  return /再試|重試/.test(plain) ? plain : `${plain}，再試一次。`;
+}
+
 export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneResult> {
   const userMsg = buildDMUserMsg(ctx);
   const scenePrompt = getActivePrompt("scene", DEFAULT_DM_SCENE_PROMPT);
@@ -741,10 +747,10 @@ export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMS
 
   const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.8 });
 
-  dmLog("DM場景·返回", result.content ? `[${result.content.length}字] ${result.content}` : `[空] error=${result.error} finish=${result.finishReason} truncated=${result.wasTruncated}`);
+  dmLog("DM場景·返回", result.content ? `[${result.content.length}字] ${result.content}` : `[空] model=${apiConfig.defaultModel} error=${result.error} finish=${result.finishReason} truncated=${result.wasTruncated}`);
 
   if (!result.content) {
-    throw new Error(`DM呼叫失敗: ${result.error || "返回空內容"}（模型: ${apiConfig.defaultModel}，finish: ${result.finishReason || "unknown"}）`);
+    throw new Error(emptyReason(result.error));
   }
 
   try {
@@ -1135,10 +1141,10 @@ async function dmResolve(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneR
 
   const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.8 });
 
-  dmLog("DM裁決·返回", result.content ? `[${result.content.length}字] ${result.content}` : `[空] error=${result.error}`);
+  dmLog("DM裁決·返回", result.content ? `[${result.content.length}字] ${result.content}` : `[空] model=${apiConfig.defaultModel} error=${result.error} finish=${result.finishReason} truncated=${result.wasTruncated}`);
 
   if (!result.content) {
-    throw new Error(`DM裁決失敗: ${result.error || "返回空內容"}`);
+    throw new Error(emptyReason(result.error));
   }
 
   try {
@@ -1461,9 +1467,11 @@ export async function generateEnding(ctx: DMContext, apiConfig: ApiConfig): Prom
 
   const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.8 });
 
-  dmLog("DM結局·返回", result.content || "(空)");
+  dmLog("DM結局·返回", result.content || `[空] model=${apiConfig.defaultModel} error=${result.error} finish=${result.finishReason}`);
 
-  if (!result.content) throw new Error(`結局生成失敗: ${result.error || "空內容"}`);
+  if (!result.content) throw new Error(`結局沒寫成：${emptyReason(result.error)}`);
+  // 收束語是最後一欄；停在它前面就是沒寫完
+  if (result.wasTruncated && !/"closing"\s*:\s*"(?:[^"\\]|\\.)*"/.test(result.content)) throw new Error("結局沒收完整，這次沒有存，可以再試一次。");
 
   try {
     return parseEnding(result.content);
@@ -1495,6 +1503,9 @@ export const DEFAULT_ADVENTURE_SUMMARY_PROMPT = `你是一個故事總結助手�
 
 import { loadAdventureSummaryConfig, saveAdventureSummary, loadAdventureSummary as loadSummaryFromStorage } from "./map-storage";
 
+/** 上次總結沒收完整時的日誌條數：自動總結要再多走一輪間隔才試，不會每一步都多送一次 */
+const summaryCutAt = new Map<string, number>();
+
 /** 同一個世界同時只總結一次（手動、自動、收尾都走這裡）；正在寫就丟 GenerationBusyError。 */
 export function generateAdventureSummary(save: GameSave, worldName: string, apiConfig: ApiConfig, customPrompt?: string): Promise<string> {
   return runGenerationOnce(`adventure-summary:${save.worldId}`, () => writeAdventureSummary(save, worldName, apiConfig, customPrompt));
@@ -1521,7 +1532,12 @@ async function writeAdventureSummary(
     { role: "user", content: `世界：${worldName}\n玩家天數：第${save.gameDay}天\n\n日誌：\n${journalText}` },
   ], { temperature: 0.5 });
 
-  if (!result.content) throw new Error(`總結生成失敗: ${result.error || "空內容"}`);
+  if (!result.content) throw new Error(emptyReason(result.error));
+  if (result.wasTruncated) {
+    summaryCutAt.set(save.worldId, save.journal.length);
+    throw new Error("總結沒收完整，留著原本的，可以再按一次");
+  }
+  summaryCutAt.delete(save.worldId);
 
   const summary = normalizeUserNameToMacro(unwrapModelFence(result.content).trim(), summaryUserName);
 
@@ -1553,6 +1569,6 @@ export function shouldAutoSummarize(save: GameSave): boolean {
   const config = loadAdventureSummaryConfig();
   if (!config.interval || config.interval <= 0) return false;
   const existing = loadSummaryFromStorage(save.worldId);
-  const lastCount = existing?.journalCount || 0;
+  const lastCount = Math.max(existing?.journalCount || 0, summaryCutAt.get(save.worldId) ?? 0);
   return save.journal.length - lastCount >= config.interval;
 }
