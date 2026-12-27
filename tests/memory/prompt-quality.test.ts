@@ -16,6 +16,8 @@ import { buildWalletPromptLine, setCharWalletBalance, setCharWalletEnabled } fro
 import { formatCharacterRelationsForPrompt, saveCharacterWorldGroups } from "../../lib/character-world-storage";
 import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 import { loadChatMessages, pushChatMessage, saveChatSessions, loadChatSessions } from "../../lib/chat-storage";
+import { dayNote } from "../../lib/date-anchors";
+import { getSystemTimeZone } from "../../lib/character-time";
 import { deliverDueFutureLetters, sendSlowLetter, writeFutureLetter } from "../../lib/future-letters";
 import { generateDream } from "../../lib/dream-theatre";
 import { generateThreadsReply } from "../../lib/threads-reply-engine";
@@ -122,13 +124,13 @@ test("同世界角色不把自己也列進去", () => {
     assert.ok(!formatCharacterRelationsForPrompt("c_0").includes("沈星回"));
 });
 
-test("便利貼：寫「下週三」又沒寫日期的，隔天起附上記下的日子；寫了日期、當天記的不附", () => {
+test("便利貼：寫「下週三」又沒寫日期的，隔天起附上記下的日子；說到將來的日子附上算好的日期", () => {
     const at = new Date(NOW - 2 * 24 * HOUR);
     const pin = (content: string, createdAt = at) => pinTextForPrompt({ content, createdAt: createdAt.toISOString() } as never, NOW);
-    assert.equal(pin("下週三期末考"), `下週三期末考（${at.getMonth() + 1}/${at.getDate()} 記的）`);
-    assert.equal(pin("下週三（12/30）期末考"), "下週三（12/30）期末考");
+    assert.equal(pin("下週三期末考"), `下週三期末考（${at.getMonth() + 1}/${at.getDate()} 記的）`.replace("）", `；${dayNote("下週三", at, new Date(NOW), getSystemTimeZone()).slice(1)}`));
+    assert.match(pin("今天很累"), /^今天很累（\d+\/\d+ 記的）$/);
     assert.equal(pin("對花生過敏"), "對花生過敏");
-    assert.equal(pin("明天考試", new Date(NOW)), "明天考試");
+    assert.match(pin("明天考試", new Date(NOW)), /^明天考試（說的「明天」是 [^；]+，明天，還有 1 天）$/);
 });
 
 test("語音、視訊通話：不帶備註標記與邀請卡，內心照帶；文字聊天全帶", async () => {
