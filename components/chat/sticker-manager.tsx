@@ -28,6 +28,7 @@ import {
 import { loadChatContacts } from "@/lib/chat-storage";
 import { PageShell } from "@/components/ui/page-shell";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { useDiscardGuard } from "./use-discard-guard";
 
 export function StickerManager({ onBack }: { onBack: () => void }) {
     const contactIds = new Set(loadChatContacts().map(c => c.characterId));
@@ -302,7 +303,7 @@ const StickerCard = memo(function StickerCard({
                         value={editingValue}
                         onChange={e => onEditingValueChange(e.target.value)}
                         onBlur={() => onCommitName(sticker.id)}
-                        onKeyDown={e => { if (e.key === "Enter") onCommitName(sticker.id); }}
+                        onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) onCommitName(sticker.id); }}
                         autoFocus
                         autoComplete="off"
                     />
@@ -434,6 +435,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
     };
 
     const noteChanged = packNoteDraft.trim() !== (currentPack.note ?? "");
+    const guard = useDiscardGuard(noteChanged || (isEditingPackName && packNameDraft.trim() !== currentPack.name), onBack);
 
     return (
         <PageShell
@@ -445,7 +447,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                     maxLength={STICKER_PACK_NAME_MAX}
                     onChange={e => setPackNameDraft(e.target.value)}
                     onKeyDown={e => {
-                        if (e.key === "Enter") handlePackNameSave();
+                        if (e.key === "Enter" && !e.nativeEvent.isComposing) handlePackNameSave();
                         if (e.key === "Escape") {
                             setPackNameDraft(currentPack.name);
                             setIsEditingPackName(false);
@@ -455,7 +457,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                     aria-label="圖集名稱"
                 />
             ) : currentPack.name}
-            onBack={onBack}
+            onBack={guard.back}
             rightAction={
                 <button
                     type="button"
@@ -593,6 +595,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                 document.querySelector(".phone-shell") ?? document.body
             )}
 
+            {guard.dialog && createPortal(guard.dialog, document.querySelector(".phone-shell") ?? document.body)}
             {showNoteInfo && createPortal(
                 <ConfirmDialog
                     title="備註說明"
@@ -628,7 +631,8 @@ function AddStickerDialog({
     const [fileError, setFileError] = useState<string | null>(null);
     const selectedFile = useRef<File | null>(null);
 
-    const hasImage = !!previewSrc;
+    // 打了網址還沒離開輸入框也算有圖；網址清掉、又沒選檔案就不算
+    const hasImage = !!url.trim() || !!previewSrc;
     const canSubmit = !!name.trim() && hasImage && !fileError;
 
     const handleFileChange = () => {
@@ -656,13 +660,15 @@ function AddStickerDialog({
             setFileError(null);
             if (fileInputRef.current) fileInputRef.current.value = "";
             setPreviewSrc(trimmed);
+        } else if (!selectedFile.current) {
+            setPreviewSrc(null);
         }
     };
 
     const handleAdd = async () => {
         if (!canSubmit || adding) return;
         setAdding(true);
-        if (selectedFile.current) {
+        if (selectedFile.current && !url.trim()) {
             try {
                 await addStickerToPack(packId, name.trim(), selectedFile.current);
             } catch {
@@ -854,7 +860,7 @@ function BatchAddStickerDialog({
     const addUrls = () => {
         const parsed = parseBatchStickerUrlRows(urlText);
         if (parsed.length === 0) {
-            setUrlError("沒有識別到可用的圖片URL");
+            setUrlError("找不到可用的圖片 URL");
             return;
         }
         setRows(prev => [
@@ -889,8 +895,8 @@ function BatchAddStickerDialog({
         const t = r.name.trim();
         if (!t) return "名稱不能為空";
         const k = t.toLowerCase();
-        if (existingNames.current.has(k)) return "與已有表情重名";
-        if ((nameCounts.get(k) ?? 0) > 1) return "本批重名";
+        if (existingNames.current.has(k)) return "跟已有的表情同名";
+        if ((nameCounts.get(k) ?? 0) > 1) return "這一批裡有同名的";
         if (r.file) return checkStickerBlob(r.file);
         return null;
     };
@@ -966,7 +972,7 @@ function BatchAddStickerDialog({
                                 style={{ resize: "vertical", minHeight: 88 }}
                             />
                             <div className="flex items-center justify-between gap-2">
-                                <span className="ts-11 opacity-60">每行一個，支援“名稱：URL”或“名稱 URL”</span>
+                                <span className="ts-11 opacity-60">每行一個，支援「名稱：URL」或「名稱 URL」</span>
                                 <button type="button" className="ui-chip" onClick={addUrls} disabled={adding || !urlText.trim()}>新增URL</button>
                             </div>
                             {urlError && <span className="ts-11 ml-1" style={{ color: "var(--c-danger)" }}>{urlError}</span>}
@@ -992,7 +998,7 @@ function BatchAddStickerDialog({
                                                     autoComplete="off"
                                                 />
                                                 <span className="ts-11 ml-1" style={{ color: err ? "var(--c-danger)" : "var(--c-text)" }}>
-                                                    {err || (r.source === "url" ? "URL圖片" : "本地圖片")}
+                                                    {err || (r.source === "url" ? "URL圖片" : "本機圖片")}
                                                 </span>
                                             </div>
                                             <button
