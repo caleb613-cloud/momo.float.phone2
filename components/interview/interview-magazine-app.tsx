@@ -333,6 +333,15 @@ export function InterviewMagazineApp({ onClose }: Props) {
     return draft;
   };
 
+  // 錄到哪就先存到哪：切去別的 App、被系統收掉時，已經說過的話不會不見（按 X 離開也是存這一份）
+  const keepRecordingRef = useRef<(closing?: boolean) => void>(() => {});
+  keepRecordingRef.current = (closing = false) => {
+    if (screen === "interview" && (closing || messages.length > 0)) persistCurrentDraft();
+    if (closing) stopInterviewRun();
+  };
+  useEffect(() => { keepRecordingRef.current(); }, [messages, phase, screen]);
+  useEffect(() => () => keepRecordingRef.current(true), []);
+
   const inferDraftResumeAction = (draft: InterviewDraft): InterviewResumeAction | null => {
     const action = draft.resumeAction as InterviewResumeAction | null | undefined;
     if (action) return action;
@@ -728,6 +737,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
         setActiveDraftId(null);
       }
       clearResumeAction();
+      homeScrollRef.current = 0;
       setActiveIssue(issue);
       setScreen("article");
     } catch (err) {
@@ -737,7 +747,6 @@ export function InterviewMagazineApp({ onClose }: Props) {
       setComposeFailed(true);
       setPhase("error");
     }
-      homeScrollRef.current = 0;
   };
 
   const cancelGenerating = () => {
@@ -827,6 +836,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
           <HomeScreen
             issues={issues}
             drafts={drafts}
+            scrollMemory={homeScrollRef}
             onClose={onClose}
             onNewIssue={() => setScreen("setup")}
             onOpenDraft={openDraft}
@@ -836,7 +846,6 @@ export function InterviewMagazineApp({ onClose }: Props) {
             }}
             onDeleteDraft={removeDraft}
             onDeleteIssue={removeIssue}
-            scrollMemory={homeScrollRef}
           />
         )}
     </div>
@@ -928,7 +937,9 @@ function ActionBar({ label, icon, note, disabled, strong, onClick }: {
   );
 }
 
-function DeleteDialog({ title, message, closing, onCancel, onConfirm }: {
+function DeleteDialog({ title, message, closing, confirmLabel = "刪除", cancelLabel = "取消", onCancel, onConfirm }: {
+  confirmLabel?: string;
+  cancelLabel?: string;
   closing: boolean;
   title: string;
   message: string;
@@ -941,8 +952,8 @@ function DeleteDialog({ title, message, closing, onCancel, onConfirm }: {
         <h2>{title}</h2>
         <p>{message}</p>
         <footer>
-          <button type="button" onClick={onCancel}>取消</button>
-          <button type="button" className="interview-danger" onClick={onConfirm}>刪除</button>
+          <button type="button" onClick={onCancel}>{cancelLabel}</button>
+          <button type="button" className="interview-danger" onClick={onConfirm}>{confirmLabel}</button>
         </footer>
       </div>
     </div>
@@ -1018,6 +1029,7 @@ function IssueCredits({ guests, user }: { guests: string; user?: string }) {
 function HomeScreen({
   issues,
   drafts,
+  scrollMemory,
   onClose,
   onNewIssue,
   onOpenDraft,
@@ -1027,9 +1039,9 @@ function HomeScreen({
 }: {
   issues: InterviewIssue[];
   drafts: InterviewDraft[];
+  scrollMemory: RefObject<number>;
   onClose: () => void;
   onNewIssue: () => void;
-  scrollMemory,
   onOpenDraft: (draft: InterviewDraft) => void;
   onOpenIssue: (issue: InterviewIssue) => void;
   onDeleteDraft: (draftId: string) => void;
@@ -1039,10 +1051,15 @@ function HomeScreen({
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [pendingDeleteDraft, setPendingDeleteDraft] = useState<InterviewDraft | null>(null);
   const [pendingDeleteIssue, setPendingDeleteIssue] = useState<InterviewIssue | null>(null);
-  scrollMemory: RefObject<number>;
   const backIssuesRef = useRef<HTMLElement | null>(null);
   const homeBodyRef = useRef<HTMLDivElement | null>(null);
   const scrollState = useScrollState(homeBodyRef, 0.56, draftsOpen);
+  const keepScroll = () => { scrollMemory.current = homeBodyRef.current?.scrollTop ?? 0; };
+  useLayoutEffect(() => {
+    if (draftsOpen || !homeBodyRef.current || !scrollMemory.current) return;
+    homeBodyRef.current.scrollTop = scrollMemory.current;
+    scrollMemory.current = 0;
+  }, [draftsOpen, scrollMemory]);
   const drawer = useExit(contentsOpen ? true : null);
   const draftDialog = useExit(pendingDeleteDraft);
   const issueDialog = useExit(pendingDeleteIssue);
@@ -1054,12 +1071,6 @@ function HomeScreen({
       introPlayedFor = coverKey;
       setIntro(true);
     }
-  const keepScroll = () => { scrollMemory.current = homeBodyRef.current?.scrollTop ?? 0; };
-  useLayoutEffect(() => {
-    if (draftsOpen || !homeBodyRef.current || !scrollMemory.current) return;
-    homeBodyRef.current.scrollTop = scrollMemory.current;
-    scrollMemory.current = 0;
-  }, [draftsOpen, scrollMemory]);
     const timer = window.setTimeout(() => setIntro(false), 1800);
     return () => window.clearTimeout(timer);
   }, [coverKey]);
@@ -1114,6 +1125,7 @@ function HomeScreen({
         </PageShell>
       ) : (
         <PageShell
+          key="home"
           className={`interview-home ${intro ? "is-intro" : ""} ${scrollState}`}
           bodyRef={homeBodyRef}
           title={<Wordmark />}
@@ -1125,7 +1137,6 @@ function HomeScreen({
                 未完成錄製{drafts.length > 0 ? <em>{drafts.length}</em> : null}<ChevronRight size={16} strokeWidth={1.4} aria-hidden="true" />
               </button>
               {backIssues.length > 0 ? (
-          key="home"
                 <button type="button" className="interview-foot-link" onClick={scrollToBackIssues}>
                   往下看其他期<ChevronDown size={16} strokeWidth={1.3} aria-hidden="true" />
                 </button>
@@ -1288,15 +1299,19 @@ function SetupScreen({
   const [promptEditorOpen, setPromptEditorOpen] = useState(false);
   const [draftHostPrompt, setDraftHostPrompt] = useState(hostPrompt);
   const [draftMemoryPrompt, setDraftMemoryPrompt] = useState(memoryPrompt);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const discardDialog = useExit(confirmDiscard ? true : null);
+  const promptsDirty = draftHostPrompt !== hostPrompt || draftMemoryPrompt !== memoryPrompt;
   const ready = characters.length > 0 && selectedCharacterIds.length > 0 && theme.trim().length > 0;
   const missing = selectedCharacterIds.length === 0 ? "先選一位嘉賓" : !theme.trim() ? "先寫下主題" : undefined;
 
   if (promptEditorOpen) {
     return (
+      <>
       <PageShell
         className="interview-inner"
         title={<Wordmark />}
-        onBack={() => setPromptEditorOpen(false)}
+        onBack={() => { if (promptsDirty) setConfirmDiscard(true); else setPromptEditorOpen(false); }}
         footer={(
           <footer className="interview-foot">
             <ActionBar
@@ -1323,6 +1338,18 @@ function SetupScreen({
           </label>
         </div>
       </PageShell>
+      {discardDialog.shown && (
+        <DeleteDialog
+          closing={discardDialog.closing}
+          title="確定要放棄編輯嗎？"
+          message="改過的內容還沒儲存，離開後就沒有了。"
+          confirmLabel="放棄更改"
+          cancelLabel="繼續編輯"
+          onCancel={() => setConfirmDiscard(false)}
+          onConfirm={() => { setConfirmDiscard(false); setPromptEditorOpen(false); }}
+        />
+      )}
+      </>
     );
   }
 

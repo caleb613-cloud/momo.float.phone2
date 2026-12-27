@@ -2118,6 +2118,7 @@ function CharArchiveView({
     if (polaroidImageY !== (char.polaroidImageY ?? 50)) return true;
     if (polaroidImageZoom !== (char.polaroidImageZoom ?? 1)) return true;
     const origTags = char.tags || [];
+    if (tagInput.trim()) return true;
     if (tags.length !== origTags.length || tags.some((t, i) => t !== origTags[i])) return true;
     return false;
   }
@@ -2141,6 +2142,7 @@ function CharArchiveView({
       setTimeZoneSearch(char.timeZone || "");
       setShowTimeZonePicker(false);
       setTags(char.tags || []);
+      setTagInput("");
       setAvatar(char.avatar || null);
       setPolaroidStyle(char.polaroidStyle ?? 0);
       setPolaroidSize(char.polaroidSize ?? "random");
@@ -2181,12 +2183,14 @@ function CharArchiveView({
     setUrlInput("");
   }
 
+  /** 已加入的標籤，加上輸入框裡還沒按「加入」的 */
+  function tagsWithTyped(): string[] {
+    return Array.from(new Set([...tags, ...tagInput.split(/[,，]/).map(x => x.trim()).filter(Boolean)]));
+  }
+
   function handleAddTag() {
-    const t = tagInput.trim();
-    if (!t) return;
-    const split = t.split(/[,，]/).map(x => x.trim()).filter(Boolean);
-    const newTags = Array.from(new Set([...tags, ...split]));
-    setTags(newTags);
+    if (!tagInput.trim()) return;
+    setTags(tagsWithTyped());
     setTagInput("");
   }
 
@@ -2206,7 +2210,7 @@ function CharArchiveView({
           ? (trimmedBrief !== (char.briefPersona || "").trim() ? new Date().toISOString() : char.briefPersonaUpdatedAt)
           : undefined,
         timeZone: normalizedTimeZone,
-        tags,
+        tags: tagsWithTyped(),
         avatar: avatar ?? null,
         ...signature.value,
         polaroidStyle,
@@ -2285,7 +2289,11 @@ function CharArchiveView({
   }
 
   function applyTimeZoneSearch() {
-    setTimeZone(timeZoneSearch.trim());
+    const typed = timeZoneSearch.trim();
+    const zone = normalizeTimeZone(typed);
+    // 不是真的時區就不收：收了存檔時也會被丟掉
+    if (typed && !zone) { onNotice("找不到這個時區，請從清單選一個"); return; }
+    setTimeZone(zone ?? "");
     setShowTimeZonePicker(false);
   }
 
@@ -2381,7 +2389,7 @@ function CharArchiveView({
                 className="cs-input"
                 value={tagInput}
                 onChange={e => setTagInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleAddTag(); } }}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleAddTag(); } }}
                 placeholder="新增標籤"
                 aria-label="新增標籤"
               />
@@ -2996,7 +3004,7 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
   return (
     <div
       className="wt-modal"
-      onClick={busy ? undefined : onClose}
+      onClick={busy || results || hint.trim() ? undefined : onClose} // 生成好的、寫到一半的不因為點到外面而不見
     >
       <div
         className="wt-paper"

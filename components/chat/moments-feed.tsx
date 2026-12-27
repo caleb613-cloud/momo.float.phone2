@@ -442,7 +442,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
         document.addEventListener("pointerdown", close);
         return () => document.removeEventListener("pointerdown", close);
     }, [showMenu]);
-    const pickFromMenu = (action: () => void) => () => { setShowMenu(false); action(); };
+    const pickFromMenu = (action: () => void) => () => { closeMenu(); action(); };
 
     const handleCoverUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -512,7 +512,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                         aria-label="發文與更多"
                         aria-expanded={showMenu}
                         aria-busy={refreshing}
-                        onClick={() => setShowMenu(open => !open)}
+                        onClick={() => showMenu ? closeMenu() : setShowMenu(true)}
                     >
                         <ComposeLineIcon />
                     </button>
@@ -532,7 +532,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                                         aria-label="簽名"
                                         className="moments-menu-signature"
                                         onBlur={(e) => handleSignatureSubmit(e.target.value)}
-                                        onKeyDown={(e) => { if (e.key === "Enter") handleSignatureSubmit((e.target as HTMLInputElement).value); }}
+                                        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) handleSignatureSubmit((e.target as HTMLInputElement).value); }}
                                     />
                                 ) : (
                                     <button type="button" className="moments-menu-signature" aria-label="編輯簽名" onClick={() => setEditingSignature(true)}>
@@ -566,7 +566,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                         type="button"
                         className="feed-comment-modal-backdrop"
                         aria-label="關閉留言輸入"
-                        onClick={closeComposer}
+                        onClick={() => { if (!composerText.trim()) closeComposer(); }} // 寫了字就不因為點到外面而不見
                     />
                     <div
                         className="feed-comment-modal-dialog"
