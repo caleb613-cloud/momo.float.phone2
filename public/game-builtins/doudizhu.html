@@ -763,6 +763,18 @@ function moveDesc(m){
   const cs=sortHand(m.cards).map(c=>rankLabel(c.rank)).join(" ");
   return `${names[m.type]||m.type}[${cs}]`;
 }
+// 出這手會拆掉手上的哪些牌組（只寫進給模型看的選項，畫面上不顯示）
+function splitNote(m, hand){
+  const have=groupByRank(hand), used=groupByRank(m.cards||[]), out=[];
+  for(const r of Object.keys(used)){
+    const all=have[r]?have[r].length:0;
+    if(all<2||used[r].length>=all) continue;
+    const name=all===4?"炸彈":all===3?"三張":"對子";
+    if(!out.includes(name)) out.push(name);
+  }
+  if(have[16]&&have[17]&&!used[16]!==!used[17]) out.push("王炸");
+  return out.length?`（會拆${out.join("、")}）`:"";
+}
 function curateOptions(opts, leading){
   // 去重 + 控制數量（省 token），保留多樣性
   const seen=new Set(); const out=[];
@@ -821,7 +833,7 @@ async function aiTurn(p){
 
   const human=G.players[0];
   const others=G.players.filter(x=>x.idx!==p.idx).map(x=>`${x.name}(${x.role}，剩${x.hand.length}張)`).join("、");
-  const optLines = options.map((m,i)=>`${i+1}. ${moveDesc(m)}`).join("\n");
+  const optLines = options.map((m,i)=>`${i+1}. ${moveDesc(m)}${splitNote(m,p.hand)}`).join("\n");
   const passLine = leading ? "" : "0. 不出/過\n";
   const lastStr = (leading||!G.lastMove) ? "你是先手，可任意出牌。" : `上一手是${sideOf(p,G.players[G.lastPlayer])} ${G.players[G.lastPlayer].name} 打出的 ${moveDesc(G.lastMove)}，你要壓過它或不出。`;
   const myHand = sortHand(p.hand).map(c=>rankLabel(c.rank)).join(" ");

@@ -231,7 +231,8 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     scheduleLineFormat("代號|"),
     `例：${codeOf(0)}|${members[0].dates[0]}|${getWeekdayLabel(members[0].dates[0])}|07:10|07:40|住處|🍳|煎蛋配吐司|空閒|順手把昨天的碗洗了`,
     ...SCHEDULE_ITEM_RULES,
-    ...CALENDAR_ALIVE_RULES,
+    // 這裡沒帶最近的對話，不叫他參考
+    ...CALENDAR_ALIVE_RULES.map(rule => rule.replace("目前的關係和最近聊天的內容", "目前的關係")),
     buildDayTypeLine(allDates),
     "每個人都要像不同的人：照各自的人設、工作和作息，不要大家同一時間吃飯、睡覺、做一樣的事，也不要共用句型。",
     "這些人當中彼此有關係的，可以有一起做的事：兩個人的日程都要寫，日期、開始結束時間和地點一模一樣，內容各寫各的角度；沒關係的人不要硬湊。禁止把一個人的私事、心事和秘密寫進別人的日程；別人的日程只寫他自己看得到的事。",
