@@ -110,6 +110,7 @@ import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, norm
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
 import { buildOfflineBridgeMessages, buildOfflineTurnReminder, offlineNoMeeting, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { buildOpenerHint, buildRhythmHint } from "./chat-rhythm";
+import { todayLines } from "./date-anchors";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
 import { buildTaiwanPhrasingLine } from "./taiwan-phrasing";
 import { buildCharLanguageLine } from "./char-language";
@@ -2200,6 +2201,13 @@ function coolingFor(ctx: PrivateChatTailContext): CoolingPlan[] {
     return plans;
 }
 
+/** 這段講到的，剛好是今天已經提過或最近一直重複、這次先放著的事 */
+function repeatsHeldTopic(ctx: PrivateChatTailContext, text: string): boolean {
+    if (ctx.isOfflineMode) return false;
+    const words = [...coolingFor(ctx).flatMap(plan => plan.words), ...overusedTopics(ctx.history, topicSkip(ctx))];
+    return words.some(word => text.includes(word));
+}
+
 /** 算出某一段的內容（可能多則或沒有）。微信雲端按時段重算 PRIVATE_CHAT_TAIL_TIMED_KEYS 也走這裡。 */
 export function renderPrivateChatTailSection(
     key: PrivateChatTailKey,
@@ -2241,6 +2249,7 @@ export function renderPrivateChatTailSection(
                 meetingInviteConfig.contract.trim() || "你可以根據當前對話語境，自主決定是否邀請使用者線下見面。不要機械邀請，也不要頻繁使用。",
                 "只有當你確實想見面時，才把契約要求的欄位完整輸出，並用 [邀請見面] 與 [/邀請見面] 包住整個欄位區塊。",
                 "欄位內容會被介面按使用者自定義 HTML 渲染成邀請卡片；包裹標籤和欄位不會顯示成普通聊天文字。不要解釋標籤，每輪最多輸出一張邀請卡片。",
+                "[邀請見面] 是正式可用的標記，不算自創指令。",
                 MEETING_INVITE_GUARD_LINE,
             ].join("\n")];
         }
@@ -2248,7 +2257,7 @@ export function renderPrivateChatTailSection(
             return [[
                 `私聊備註資訊：使用者給你的備註是“${session.alias?.trim() || character.name}”；你給使用者的備註是“${session.characterRemarkForUser?.trim() || "尚未設定"}”。`,
                 "使用者詢問備註時，請按當前資訊自然回答。使用者要求你更改你給TA的備註時，請結合人設與最近聊天決定新備註，並在自然回覆末尾另起一行輸出控制標記：[給使用者備註:新備註]。",
-                "新備註不超過20個字；控制標記不會展示給使用者。不要用這個標記改動使用者給你的備註。",
+                "新備註不超過20個字；控制標記不會展示給使用者。不要用這個標記改動使用者給你的備註。這是正式可用的標記，不算自創指令。",
             ].join("\n")];
         case "realWorld":
             // 由 appendPrivateChatTail 放（要看前面已經講過的行、放在此刻段前）
@@ -2276,7 +2285,10 @@ export function renderPrivateChatTailSection(
                 canAdvance: !noMeeting,
                 yieldTo: "上面的線下格式另有要求時，以那邊為準。",
             });
-            return [...(continuity ? [continuity] : []), buildOfflineTurnReminder({
+            // 半夜的今天、明天：線下沒有「此刻」那段，單獨補；場景自己寫了日期就照場景
+            const late = resolvePromptTimeAware(loadChatAppSettings().timeAware) && !ctx.characterEra && !isSeparateWorld(character.id)
+                ? todayLines({ now, userTimeZone: normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(), userName, onlyUser: true }).filter(line => line.includes("過了半夜")) : [];
+            return [...late.map(line => `現實時間：${line}這場戲裡另外寫了日期就照戲裡的。`), ...(continuity ? [continuity] : []), buildOfflineTurnReminder({
                 charName: character.name,
                 userName,
                 userGender: userIdentity?.gender,
@@ -2315,7 +2327,8 @@ export function renderPrivateChatTailSection(
         case "innerCarry": {
             if (ctx.statusRegionMode !== "native") return [];
             const carry = buildInnerThoughtCarryLine(historyForPrompt);
-            return carry ? quiet(carry) : [];
+            // 這次叫他先不要提的事，上一輪內心就不再貼一次
+            return carry && !repeatsHeldTopic(ctx, carry) ? quiet(carry) : [];
         }
         case "innerRule":
             // 內心想法寫什麼：生活型角色以自己的事為主，本體只寫真實的想法和感受
@@ -2358,7 +2371,7 @@ export function renderPrivateChatTailSection(
         case "followUp": {
             // 接續上次：隔了一段時間她才回來，空白前她說過要去做的事，可以問後來怎麼樣（便利貼已記著的不重複）
             const followUp = buildFollowUpLine(historyForPrompt, userName, ctx.pins ?? "");
-            return followUp ? quiet(followUp) : [];
+            return followUp && !repeatsHeldTopic(ctx, followUp) ? quiet(followUp) : [];
         }
         case "proactiveFollowUp": {
             if (!ctx.proactiveTurn) return [];
@@ -2461,6 +2474,15 @@ export function appendPrivateChatTail(
         try {
             emit("personaAnchor");
         } catch { /* 提醒失敗不影響回覆 */ }
+    }
+}
+
+const SCHEDULE_TAG = /^(\s*<(?:follow_up|timed_wake|proactive_wake|idle_reconnect|period_care)[a-z_]*>)/;
+/** 他先開口的那一輪：排程說明占用了使用者的欄位（有的服務一定要由使用者收尾），寫明那不是她說的話 */
+function markScheduleNotUser(messages: LLMMessage[], userName: string): void {
+    for (const message of messages) {
+        if (message.role !== "user" || typeof message.content !== "string" || !SCHEDULE_TAG.test(message.content)) continue;
+        message.content = message.content.replace(SCHEDULE_TAG, `$1\n（這段是系統排程，不是${userName}說的話。${userName}還沒有新的訊息，禁止當成${userName}剛來找你或催你。）`);
     }
 }
 
@@ -2748,6 +2770,7 @@ export async function buildChatPromptMessages(
         mayWriteLetter: options?.mayWriteLetter === true && !promptProfile
             && historyForPrompt.filter(message => message.role === "user" || message.role === "assistant").slice(-1).some(isRealUserHistoryMessage),
     };
+    if (proactiveTurn) markScheduleNotUser(llmMessages, userIdentity?.name?.trim() || "對方");
     appendPrivateChatTail(llmMessages, privateTail);
     if (avatarChangeIntent) {
         llmMessages.push({

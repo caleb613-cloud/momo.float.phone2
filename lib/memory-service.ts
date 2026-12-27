@@ -106,12 +106,14 @@ export async function retrieveMemoriesForPrompt(
         sharedQueryEmbedding?: number[] | null;
         /** 角色、使用者、群成員的名字：點名時不算這些 */
         participantNames?: Array<string | undefined>;
+        /** 當成是這個時刻（補寫以前的信） */
+        asOf?: number;
     },
 ): Promise<MemoryEntry[]> {
     // 便利貼上的事跟核心記憶一起常駐，不占這裡的名額
     const now = Date.now();
     // 剛收回、還沒整理到的訊息牽涉到的記憶先不拿出來
-    const loaded = withoutRetracted((await loadEntriesForPrompt(characterId)).filter(entry => entry.type === "long_term"), changedMessages(characterId));
+    const loaded = knownBy(withoutRetracted((await loadEntriesForPrompt(characterId)).filter(entry => entry.type === "long_term"), changedMessages(characterId), true), options?.asOf);
     // 連結功能上線前的舊記憶：閒下來時一小批一小批補連結（只寫連結，不改記憶）
     scheduleLinkBackfill(characterId, loaded, { reload: () => loadMemoryEntriesByType(characterId, "long_term") });
     const allLongTerm = loaded.filter(entry => !isPinned(entry, now));
@@ -244,14 +246,24 @@ async function rerankCandidates(
  * 核心記憶：手動與外部寫入的全部保留，自動整理的只取最新一版（舊版留在記憶庫可回看）。
  * 常駐認知層附在核心記憶後面一起注入。
  */
+/** 補寫以前的信：只留那個時刻以前就有、之後沒改過的記憶 */
+const knownBy = (entries: MemoryEntry[], asOf?: number): MemoryEntry[] => asOf === undefined ? entries : entries.filter(entry => {
+    const after = (value: unknown) => typeof value === "string" && Date.parse(value) > asOf;
+    if (after(entry.createdAt) || after(entry.metadata?.eventAt) || after(entry.metadata?.contentEditedAt)) return false;
+    // 常駐認知一直改寫同一份：之後動過的分不出哪些是後來才知道的，整塊不帶
+    return entry.type !== "cognition" || !after(entry.updatedAt);
+});
+
 export async function retrieveCoreMemoriesForPrompt(
     characterId: string,
     config: MemoryConfig,
+    /** 當成是這個時刻（補寫以前的信）；不給就是現在 */
+    asOf?: number,
 ): Promise<MemoryEntry[]> {
-    const entries = withoutRetracted(await loadEntriesForPrompt(characterId), changedMessages(characterId));
+    const entries = knownBy(withoutRetracted(await loadEntriesForPrompt(characterId), changedMessages(characterId), true), asOf);
     const coreEntries = selectActiveCoreEntries(entries.filter(entry => entry.type === "core"));
     const cognition = cognitionEntriesForPrompt(entries.filter(entry => entry.type === "cognition"));
-    const now = Date.now();
+    const now = asOf ?? Date.now();
     const pinned = entries.filter(entry => entry.type === "long_term" && isPinned(entry, now))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     if (pinned.length > 0) {

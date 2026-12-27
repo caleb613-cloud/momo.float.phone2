@@ -187,12 +187,22 @@ export function formatOtherCharacterMemories(list: Array<{ name: string; memorie
     return blocks.length ? `# 其他在場角色記得的事\n各自只知道自己記得的，不要互相轉述：\n${blocks.join("\n")}` : "";
 }
 
-export function formatCoreMemories(memories: MemoryEntry[]): string {
+const RELATIVE_DAY = /明天|明早|明晚|後天|大後天|(?:下下|下|這|本)(?:個)?(?:週|星期|禮拜)[一二三四五六日天]/;
+/** 核心記憶、常駐認知裡的「明天」：有可信日期就附真正的日期；好幾天整合起來、說不準是哪天寫的，寫明時間不明。只改送出的文字。 */
+function coreDayNote(entry: MemoryEntry, now: number): string {
+    if (entry.id.startsWith("mem_pins_") || !RELATIVE_DAY.test(entry.content)) return "";
+    const own = entry.metadata?.origin === "user_manual" || entry.id.includes("_manual_");
+    const said = typeof entry.metadata?.eventDate === "string" ? entry.metadata.eventDate : own && !entry.metadata?.editedByUser ? entry.createdAt : "";
+    const note = said ? dayNote(entry.content, new Date(said), new Date(now), characterTimeZone(entry) || getSystemTimeZone()) : "";
+    return note || "（裡面的「明天」「下週」是以前寫的，時間不明，禁止當成從今天算）";
+}
+
+export function formatCoreMemories(memories: MemoryEntry[], now = Date.now()): string {
     if (memories.length === 0) return "";
 
     const lines: string[] = [];
     for (const entry of memories) {
-        lines.push(`- ${entry.content}`);
+        lines.push(`- ${entry.content}${coreDayNote(entry, now)}`);
     }
     return lines.join("\n");
 }

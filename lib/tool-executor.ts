@@ -80,6 +80,7 @@ import {
     searchLocalDataRecords,
 } from "./local-data-fs";
 import { makeTimedWakeId, saveTimedWakeSchedule } from "./timed-wake-storage";
+import { planForWake } from "./plan-wakes";
 import { resolveUserIdentity } from "./settings-storage";
 import { attachAbortSignal, isAbortError, throwIfAborted } from "./abort-utils";
 import {
@@ -3056,6 +3057,8 @@ async function executeTimedWakeTool(call: ToolCall, context?: ToolExecutionConte
         fireAt: now + delayMinutes * 60 * 1000,
         delayMinutes,
         intent,
+        // 為哪一筆約定設的：改期跟著改、取消就不送
+        plan: planForWake(context.characterId, intent, now + delayMinutes * 60 * 1000),
     };
     saveTimedWakeSchedule(schedule);
     // 離線推送兜底：到點時 App 被殺也能由服務端接管生成（動態引入避免模組環）

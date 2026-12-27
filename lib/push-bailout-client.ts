@@ -23,6 +23,7 @@ import {
     loadMenstrualConfig,
     loadMenstrualRecords,
 } from "./menstrual-storage";
+import { wakeIntentText } from "./plan-wakes";
 import { loadTimedWakeSchedules, type TimedWakeSchedule } from "./timed-wake-storage";
 import {
     IDLE_RECONNECT_MAX_CONSECUTIVE,
@@ -534,7 +535,7 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
         const { llmMessages, character, config, preset, regexes, userIdentity } = await buildChatPromptMessages(
             session,
             history,
-            { noLiveLocation: true, appTags: ["chat", "text", wakeTag], timedWakeElapsedMinutes: elapsedMinutes, timedWakeIntent: schedule.intent, now: schedule.fireAt },
+            { noLiveLocation: true, appTags: ["chat", "text", wakeTag], timedWakeElapsedMinutes: elapsedMinutes, timedWakeIntent: wakeIntentText(schedule), now: schedule.fireAt },
         );
         maybeAppendCallInvite(llmMessages, schedule.characterId);
         maybeAppendShortcutCapability(llmMessages, { continuationAvailable: true });

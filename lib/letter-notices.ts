@@ -42,6 +42,8 @@ export function pushLetterNotice(input: { characterId: string; letterId: string;
     content,
     createdAt: new Date(Math.min(at.getTime(), Date.now())).toISOString(),
   });
+  // 正開著這個聊天室：那一行馬上出現
+  if (event !== "wrote" && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("chat-messages-updated", { detail: { sessionId: session.id } }));
 }
 
 /** 他讀到的：她的信送到了 */

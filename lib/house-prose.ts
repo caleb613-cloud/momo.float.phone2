@@ -1,6 +1,7 @@
 // lib/house-prose.ts — 內建文風：每個會生成長文的 App 預設都帶的一份寫法，只寫在這裡，各 App 照種類組合。
 // 線上聊天和通話不帶。設定 › 預設的「內建文風」可以關（存在 ChatAppSettings，跟著備份）。
 // 綁了「20-文風校正」世界書時，內建的第一、二部分不送，其他照送。
+import { WHO_DOES_WHAT_RULE } from "./who-does-what";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
 import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
 
@@ -78,6 +79,7 @@ const SENSE_BASE = [
   "【合常理】",
   "- 說的話、給的理由、前因後果都要符合現實邏輯：東西的用途、身體的感覺、天氣、時間、距離，照真實生活的常理。禁止編不成立的因果，逗人、撩人時也一樣，要逗就用說得通的話逗。",
   "- 設定裡明寫的特殊能力、科技和世界規則照設定；設定沒寫的，一律照現實。",
+  `- ${WHO_DOES_WHAT_RULE}`,
 ].join("\n");
 const SENSE_TALK = [
   "- 前面說錯了，被指出來就順著改口，禁止硬拗。",

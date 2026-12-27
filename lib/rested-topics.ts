@@ -46,6 +46,17 @@ export function askedToStop(text: string, recent: string[]): string | null {
   return null;
 }
 
+/** 抱怨、引用、反問：提到了，但不是想聊 */
+const COMPLAINT = /(?:又|還|一直|老是|總是|怎麼|幹嘛|幹麻|為什麼|為何|不是|剛剛?|都)[^，,。！？!?\n]{0,8}(?:說|提|講|聊|扯|\u5538)|不想|不要|別再|夠了|很煩|好煩|煩死|煩不煩|受不了|聽膩|膩了|閉嘴|說過(?:了|嗎|吧)/;
+/** 她自己開口要聊：問它、講它的安排或感受、叫他說 */
+const WANTS = /(?:可以|想|來|我們|跟我|陪我|繼續|再)[^，,。！？!?\n]{0,6}(?:說|講|談|聊|問|看|弄|辦|準備|開始)|什麼時候|幾點|哪天|哪裡|怎麼(?:辦|弄|準備)|準備|期待|好想|我(?:決定|喜歡|覺得|記得|夢到|剛剛?想)|告訴我|幫我/;
+/** 她這句是不是真的又想聊那件事了；只是提到、拿來抱怨或反問都不算 */
+export function reopensTopic(text: string, word: string): boolean {
+  if (!text.includes(word)) return false;
+  const quoted = new RegExp(`[「『“"']${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(text);
+  return !quoted && !COMPLAINT.test(text) && WANTS.test(text);
+}
+
 /** 看過這段聊天之後，她還不想聽的有哪些（會順手存起來；她自己再提起就拿掉） */
 export function updateRestedTopics(characterIds: string[], history: readonly Line[]): RestedTopic[] {
   const all = readAll();
@@ -62,7 +73,7 @@ export function updateRestedTopics(characterIds: string[], history: readonly Lin
       if (!old || line.createdAt > old.at) topics.set(word, { word, said: text.replace(/\s+/g, " ").trim().slice(0, 40), at: line.createdAt });
       continue;
     }
-    for (const [key, item] of topics) if (line.createdAt > item.at && text.includes(key)) topics.delete(key);
+    for (const [key, item] of topics) if (line.createdAt > item.at && reopensTopic(text, key)) topics.delete(key);
   }
   const next = [...topics.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(-KEEP);
   if (JSON.stringify(next) !== JSON.stringify([...new Map(saved.map(item => [item.word, item])).values()])) {
@@ -80,6 +91,20 @@ const PLAIN = new Set("的了是不我你妳您他她它們在有就都也還又
 /** 兩個字的常用詞：重複再多次也很平常 */
 export const COMMON_WORDS = new Set("遊戲 一起 晚安 早安 衣服 問題 感覺 其他 旁邊 附近 路上 學校 醫院 醫生 老師 同學 同事 家人 媽媽 爸爸 小時 分鐘 星期 禮拜 消息 計畫 約定 提醒 處理 安排 行程 陪伴 照顧 溫柔 關係 生活 學習 讀書 考試 聊天 傳訊 視訊 語音 房子 車子 飯店 餐廳 水杯 牛奶 蛋糕 甜點 襪子 毛毯 棉被 枕頭 燈光 空氣 太陽 月亮 雨傘 圍巾 睡覺 吃飯 休息 工作 公司 回家 手機 電話 訊息 照片 朋友 開心 難過 喜歡 生氣 擔心 身體 東西 時間 地方 聲音 眼睛 窗戶 外套 咖啡 房間 門口 認真 記得 希望 辛苦 舒服 寶貝 乖乖 慢慢 笑死 抱抱 親愛 老婆 老公 週末 天氣 音樂 電影 早餐 午餐 晚餐 消夜 宵夜 洗澡 頭髮 肩膀 溫度 心情 習慣 突然 直接 繼續 結束 準備 決定 告訴 放心 相信 懷疑 確定 隨便 簡單 重要 可愛 漂亮 故意 委屈 害怕 緊張 安靜 陪著 等著".split(" "));
 
+/** 裡面夾著這些字的是一整句話切出來的，不是一件事的名字 */
+const CLAUSE_CHAR = /[我你妳您他她它們就能也都還又再把被讓給了在不要會到著過]/;
+let segmenter: { segment: (text: string) => Iterable<{ index: number; segment: string }> } | null | undefined;
+/** 每個詞從哪裡開始、到哪裡結束；瀏覽器不會斷詞就回 null，照舊 */
+function wordEdges(text: string): Set<number> | null {
+  if (segmenter === undefined) {
+    try { segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("zh-Hant", { granularity: "word" }) : null; } catch { segmenter = null; }
+  }
+  if (!segmenter) return null;
+  const edges = new Set<number>([0, text.length]);
+  for (const part of segmenter.segment(text)) edges.add(part.index);
+  return edges;
+}
+
 export const isPlainChar = (char: string): boolean => PLAIN.has(char);
 
 /** 每一輪他說的話裡，在至少 min 輪都出現、又不是常用詞的詞（長的優先） */
@@ -87,9 +112,12 @@ export function repeatedWords(turns: string[][], min = 3, skip: string[] = []): 
   const seen = new Map<string, { turns: Set<number>; alone: number; total: number }>();
   turns.forEach((lines, turn) => {
     for (const line of lines) for (const segment of line.match(/[\u4e00-\u9fff]+/g) ?? []) {
+      const edges = wordEdges(segment);
       for (let size = 2; size <= 6; size += 1) for (let i = 0; i + size <= segment.length; i += 1) {
         const word = segment.slice(i, i + size);
         if (PLAIN.has(word[0]) || PLAIN.has(word[size - 1]) || COMMON_WORDS.has(word)) continue;
+        // 從詞的中間切開、或整句切出來的半句：拿去叫他禁止提，只會讓他亂迴避
+        if ((edges && !(edges.has(i) && edges.has(i + size))) || CLAUSE_CHAR.test(word)) continue;
         const hit = seen.get(word) ?? { turns: new Set<number>(), alone: 0, total: 0 };
         hit.turns.add(turn); hit.total += 1;
         // 前後都是標點：多半是在叫人（綽號、稱呼），不是一件事

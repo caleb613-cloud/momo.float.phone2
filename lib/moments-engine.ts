@@ -53,6 +53,7 @@ import { assemblePromptPayload, type LLMMessage, type AssemblerInput } from "./l
 import type { RegexConfig } from "./settings-types";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { parseActionTags, dispatchActions } from "./action-parser";
+import { momentsCareBlock, momentsRules, noteMomentsMention, type MomentsCareInput } from "./moments-care";
 import { extractHiddenBlocks } from "./hidden-blocks";
 import { isCharacterGone } from "./gone";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
@@ -380,6 +381,7 @@ async function triggerAIPost(characterId: string): Promise<boolean> {
         // Assemble prompt via shared pipeline
         const llmMessages = assemblePromptPayload(input);
         const nowMsg = momentsNowMessage(character, llmMessages);
+        llmMessages.push({ role: "system", content: momentsCareBlock(careInput(character, input)) });
         if (nowMsg) llmMessages.push(nowMsg);
 
         // Append trigger instruction
@@ -450,6 +452,7 @@ async function triggerAIPost(characterId: string): Promise<boolean> {
         maybeRunSummarization(characterId, character.name)
             .catch(err => console.warn("[Moments] Summarization check failed:", err));
 
+        noteMomentsMention(careInput(character, input), parsed.content);
         dispatchMomentsUpdated();
         // Character's post → NPC reactions (not other main characters)
         generateNPCReactions(post, character);
@@ -495,6 +498,7 @@ async function buildNPCReactionMessages(
     // Assemble via shared pipeline (full world book + character context)
     const llmMessages = assemblePromptPayload(input);
 
+    llmMessages.push({ role: "system", content: momentsRules() });
     llmMessages.push(await buildMomentSnapshotMessage(post, character.id, apiConfig, "npc_reaction_post"));
 
     return {
@@ -831,6 +835,8 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
     // Assemble prompt via shared pipeline
     const llmMessages = assemblePromptPayload(input);
     const nowMsg = momentsNowMessage(character, llmMessages);
+    const care = careInput(character, input, post.authorType === "user" ? [post.content] : []);
+    llmMessages.push({ role: "system", content: momentsCareBlock(care) });
     if (nowMsg) llmMessages.push(nowMsg);
 
     llmMessages.push(await buildMomentSnapshotMessage(post, character.id, apiConfig, "moments_post_data"));
@@ -859,6 +865,7 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
         .trim();
 
     if (!cleaned) return false;
+    noteMomentsMention(care, cleaned);
 
     const userName = getUserName(character.id);
     const chars = loadCharacters();
@@ -949,6 +956,7 @@ async function generateTargetedNPCReply(
     if (!apiConfig) return false;
 
     const llmMessages = assemblePromptPayload(input);
+    llmMessages.push({ role: "system", content: momentsRules() });
     llmMessages.push(await buildMomentSnapshotMessage(post, character.id, apiConfig, "moments_npc_reply_data", {
         triggeringCommentIds: [triggeringComment.id],
         prefixLines: [
@@ -1031,6 +1039,8 @@ async function triggerCharacterReply(
     // Assemble prompt via shared pipeline
     const llmMessages = assemblePromptPayload(input);
     const nowMsg = momentsNowMessage(character, llmMessages);
+    const care = careInput(character, input, visibleNewComments.filter(comment => comment.authorType === "user").map(comment => comment.content));
+    llmMessages.push({ role: "system", content: momentsCareBlock(care) });
     if (nowMsg) llmMessages.push(nowMsg);
 
     llmMessages.push(await buildMomentSnapshotMessage(post, characterId, apiConfig, "moments_reply_data", {
@@ -1048,6 +1058,7 @@ async function triggerCharacterReply(
     );
     if (!responseText || isCharacterGone(characterId)) return false;
 
+    noteMomentsMention(care, responseText);
     // 預設格式 [回覆 "評論片段"]內容[/回覆]：先對到這一條朋友圈的評論，不交給通用動作到所有朋友圈裡找
     const scopedComments = [...visibleExistingComments, ...visibleNewComments.filter(c => !visibleExistingComments.some(e => e.id === c.id))];
     const scoped = extractScopedReplies(responseText, scopedComments, visibleNewComments.map(c => c.id));
@@ -1424,6 +1435,11 @@ export function formatMomentAge(createdAt: string, nowMs = Date.now()): string {
     return `約 ${Math.round(hours / 24)} 天前`;
 }
 
+/** 朋友圈共用的規矩要看的東西：這次送出的記憶、她在這裡寫了什麼 */
+function careInput(character: Character, input: AssemblerInput, hers: string[] = []): MomentsCareInput {
+    return { character, userName: getUserName(character.id), memories: `${input.coreMemories ?? ""}\n${input.longTermMemories ?? ""}`, hers };
+}
+
 /** 這次的「此刻」段（角色自己發文、留言、回覆；NPC 任務不帶）。 */
 function momentsNowMessage(character: Character, messages: LLMMessage[] = []): LLMMessage | null {
     try {
@@ -1711,6 +1727,7 @@ export async function previewMomentsPostPrompt(characterId: string): Promise<Mom
     // Assemble via shared pipeline
     const llmMessages = assemblePromptPayload(input);
     const nowMsg = momentsNowMessage(character, llmMessages);
+    llmMessages.push({ role: "system", content: momentsCareBlock(careInput(character, input)) });
     if (nowMsg) llmMessages.push(nowMsg);
 
     // Append trigger instruction
@@ -1744,6 +1761,7 @@ export async function previewMomentsCommentPrompt(characterId: string, postId: s
     // Assemble via shared pipeline（和實際留言同一套）
     const llmMessages = assemblePromptPayload(input);
     const nowMsg = momentsNowMessage(character, llmMessages);
+    llmMessages.push({ role: "system", content: momentsCareBlock(careInput(character, input)) });
     if (nowMsg) llmMessages.push(nowMsg);
 
     llmMessages.push(await buildMomentSnapshotMessage(post, characterId, apiConfig, "moments_post_data"));
@@ -1798,6 +1816,7 @@ export async function previewMomentsReplyPrompt(characterId: string, postId: str
 
     const llmMessages = assemblePromptPayload(input);
     const nowMsg = momentsNowMessage(character, llmMessages);
+    llmMessages.push({ role: "system", content: momentsCareBlock(careInput(character, input)) });
     if (nowMsg) llmMessages.push(nowMsg);
 
     llmMessages.push(await buildMomentSnapshotMessage(post, characterId, apiConfig, "moments_reply_data", {

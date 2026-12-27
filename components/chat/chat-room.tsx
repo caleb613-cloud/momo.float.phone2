@@ -18,6 +18,8 @@ import { CrashBoundary } from "@/components/crash-boundary";
 import { installChatDraftKeeper } from "@/lib/chat-draft-keeper";
 import { callNoticeText, startsAfterBreak } from "@/lib/call-notice";
 import { loadFutureLetters, markEnvelopeOpened, type FutureLetter } from "@/lib/future-letters";
+import { forgetWithMessages } from "@/lib/forget-with-messages";
+import { ForgetMemoriesOption } from "./forget-memories-option";
 import { withdrawHisLetters } from "@/lib/his-letters";
 import { LetterReader } from "@/components/letters/letter-envelope";
 import { settleChatMemory } from "@/lib/chat-memory-settle";
@@ -1558,6 +1560,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const [selectedMessageIds, setSelectedMessageIds] = useState<Set<string>>(new Set());
     const [showConfirmMultiDelete, setShowConfirmMultiDelete] = useState(false);
     // 刪除／刪除以下／重試以下：先記著要刪哪則，確認視窗按下去才真的刪
+    /** 刪除確認裡勾了「相關的記憶也一起忘掉」；每次都從不勾開始 */
+    const [forgetToo, setForgetToo] = useState(false);
     const [deleteRequest, setDeleteRequest] = useState<{ kind: ChatDeleteKind; id: string; callMessages?: ChatMessage[] } | null>(null);
     const [expandedMonologueId, setExpandedThinkingId] = useState<string | null>(null);
     // 最下面那則按愛心展開時，卡片會整張長在輸入列後面，看起來像按了沒反應：往上帶到看得見
@@ -5547,7 +5551,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     const deleteWeixinCloudBeforeLocal = async (
         targetMessages: ChatMessage[],
-        applyLocalDelete: () => void,
+        applyLocalDelete: () => void | Promise<void>,
         successText?: string,
     ) => {
         if (cloudDeletePending) {
@@ -5556,7 +5560,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         }
         const cloudTargetCount = getWeixinCloudDeleteTargetCount(targetMessages);
         if (cloudTargetCount <= 0) {
-            applyLocalDelete();
+            void Promise.resolve(applyLocalDelete()).catch(err => console.warn("[Chat] delete follow-up failed", err));
             if (successText) showChatToast(successText);
             return;
         }
@@ -5571,7 +5575,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (deletedCount < cloudTargetCount) {
                 throw new Error("雲端記錄沒有完全刪除，請檢查同步設定後重試。");
             }
-            applyLocalDelete();
+            await applyLocalDelete();
             if (successText) showChatToast(successText);
             // 刪訊息物件只解決"訊息目錄"這一半：刪掉的歷史早就烘焙進雲端執行包的
             // bakedHistory 裡，不重烘焙的話雲端助手（微信）照樣記得剛刪的內容。
@@ -5599,12 +5603,26 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setDeleteRequest({ kind: "one", id: msgId });
     };
 
-    const runDeleteMessage = (msgId: string) => {
+    /** 這個聊天室裡有自己記憶的人 */
+    const memoryOwnerIds = session.isGroup ? session.participantIds ?? [] : [session.contactId];
+    const forgetRelated = async (messageIds: string[]) => {
+        try {
+            const count = await forgetWithMessages(memoryOwnerIds, messageIds);
+            if (count > 0) showChatToast(`已一起忘掉 ${count} 條記憶，記憶庫可以復原`);
+        } catch (error) {
+            console.warn("[Chat] forget memories failed", error);
+            showChatToast("訊息刪掉了，相關的記憶沒刪成，可以到記憶庫手動刪", 4000);
+        }
+    };
+
+    const runDeleteMessage = (msgId: string, forget = false) => {
         const targetMsg = loadChatMessages(session.id).find(m => m.id === msgId);
         if (!targetMsg) return;
-        void deleteWeixinCloudBeforeLocal([targetMsg], () => {
+        const ids = listChatMessagesToDelete(msgId, false).map(m => m.id);
+        void deleteWeixinCloudBeforeLocal([targetMsg], async () => {
             deleteChatMessage(msgId);
             syncMessagesFromStorage();
+            if (forget) await forgetRelated(ids);
         });
     };
 
@@ -5622,16 +5640,18 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setDeleteRequest({ kind: "below", id: msgId });
     };
 
-    const runDeleteMessagesFrom = (msgId: string) => {
+    const runDeleteMessagesFrom = (msgId: string, forget = false) => {
         const storedMessages = loadChatMessages(session.id);
         const targetMsg = storedMessages.find(m => m.id === msgId);
         if (!targetMsg) return;
         const targetMessages = storedMessages.filter(m => (
             m.sessionId === session.id && compareChatMessages(m, targetMsg) >= 0
         ));
-        void deleteWeixinCloudBeforeLocal(targetMessages, () => {
+        const ids = listChatMessagesToDelete(msgId, true).map(m => m.id);
+        void deleteWeixinCloudBeforeLocal(targetMessages, async () => {
             deleteChatMessagesFrom(msgId);
             syncMessagesFromStorage();
+            if (forget) await forgetRelated(ids);
         });
     };
 
@@ -5639,9 +5659,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (!deleteRequest) return;
         const { kind, id, callMessages = [] } = deleteRequest;
         setDeleteRequest(null);
+        const forget = forgetToo;
+        setForgetToo(false);
         switch (kind) {
-            case "one": runDeleteMessage(id); break;
-            case "below": runDeleteMessagesFrom(id); break;
+            case "one": runDeleteMessage(id, forget); break;
+            case "below": runDeleteMessagesFrom(id, forget); break;
             case "retry": void handleRetry(id, true); break;
             case "offline-one": setOfflineTurns(deleteChatOfflineTurn(session.id, id)); break;
             case "offline-below": setOfflineTurns(deleteChatOfflineTurnsFrom(session.id, id)); break;
@@ -6092,11 +6114,15 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const targetIds = new Set(multiDeleteTargetIds);
         const targetMessages = loadChatMessages(session.id).filter(msg => targetIds.has(msg.id));
         setShowConfirmMultiDelete(false);
-        void deleteWeixinCloudBeforeLocal(targetMessages, () => {
+        const forget = forgetToo;
+        setForgetToo(false);
+        const forgetIds = [...targetIds];
+        void deleteWeixinCloudBeforeLocal(targetMessages, async () => {
             const deletedCount = deleteChatMessagesByIds(session.id, multiDeleteTargetIds);
             syncMessagesFromStorage();
             cancelMultiSelect();
             if (deletedCount > 0) showChatToast(`已刪除 ${deletedCount} 則紀錄`);
+            if (forget) await forgetRelated(forgetIds);
         });
     };
 
@@ -6696,8 +6722,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                         onPointerDown={(e) => { e.stopPropagation(); rowEvents.handleMessagePointerDown(e, msg.id); }}
                                         onPointerUp={(e) => {
                                             const wasLongPress = longPressTriggeredRef.current;
+                                            const tapped = startPosRef.current !== null; // 按下和放開都在這一行才算點
                                             rowEvents.handleMessagePointerUp(e);
-                                            if (msg.mediaData?.letterEvent && !wasLongPress && e.button === 0) rowEvents.openLetter(msg);
+                                            if (msg.mediaData?.letterEvent && tapped && !wasLongPress && e.button === 0) rowEvents.openLetter(msg);
                                             if (blacklistEvent && !wasLongPress) {
                                                 setExpandedBlacklistEventIds(prev => {
                                                     const next = new Set(prev);
@@ -7168,8 +7195,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     confirmLabel="刪除"
                     cancelLabel="取消"
                     onConfirm={handleMultiDeleteConfirmed}
-                    onCancel={() => setShowConfirmMultiDelete(false)}
-                />
+                    onCancel={() => { setShowConfirmMultiDelete(false); setForgetToo(false); }}
+                >
+                    <ForgetMemoriesOption characterIds={memoryOwnerIds} messageIds={multiDeleteTargetIds} checked={forgetToo} onChange={setForgetToo} />
+                </ConfirmDialog>
                 </RoomSheet>
             )}
 
@@ -7183,8 +7212,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     confirmLabel={deletePrompt.confirmLabel}
                     cancelLabel="取消"
                     onConfirm={handleDeleteConfirmed}
-                    onCancel={() => setDeleteRequest(null)}
-                />
+                    onCancel={() => { setDeleteRequest(null); setForgetToo(false); }}
+                >
+                    {(deleteRequest.kind === "one" || deleteRequest.kind === "below") && (
+                        <ForgetMemoriesOption characterIds={memoryOwnerIds} messageIds={listChatMessagesToDelete(deleteRequest.id, deleteRequest.kind === "below").map(m => m.id)} checked={forgetToo} onChange={setForgetToo} />
+                    )}
+                </ConfirmDialog>
                 </RoomSheet>
             )}
 

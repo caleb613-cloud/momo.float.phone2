@@ -14,6 +14,10 @@ export type TimedWakeSchedule = {
     intent: string;
     /** 建立來源：tool=角色自己約的（"你當時想著"視角）/ user=使用者預約（"TA拜託你"視角）。預設按 tool。 */
     source?: "tool" | "user";
+    /** 為哪一筆約定設的（見 plan-wakes）；沒有就是單獨的提醒 */
+    plan?: { id: string; date: string; startTime: string; location: string };
+    /** 那筆約定後來改過時間或地點 */
+    planMoved?: true;
 };
 
 export function makeTimedWakeId(sessionId: string): string {
@@ -42,6 +46,10 @@ export function saveTimedWakeSchedule(schedule: TimedWakeSchedule): void {
     const next = all.filter(item => item.sessionId !== schedule.sessionId);
     next.push(schedule);
     saveTimedWakeSchedules(next);
+}
+
+export function updateTimedWakeSchedule(schedule: TimedWakeSchedule): void {
+    saveTimedWakeSchedules(loadTimedWakeSchedules().map(item => item.id === schedule.id ? schedule : item));
 }
 
 export function clearTimedWakeSchedule(sessionId: string): void {

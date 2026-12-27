@@ -916,6 +916,9 @@ export function ImageGenerationSettings() {
                                     {isFetchingModels ? "抓取中" : "抓取模型"}
                                 </button>
                             </div>
+                            {/gemini-2\.5-flash-image/i.test(activeOpenAiPreset.model) && (
+                                <span className="menu-desc ml-1">Google 官方文件寫這個模型最早 2027/3/15 停用，建議先換新的生圖模型（官方建議 gemini-3.1-flash-lite-image）。設定不會自動改。</span>
+                            )}
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">

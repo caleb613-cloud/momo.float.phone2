@@ -1,5 +1,6 @@
 // lib/future-letters.ts — 寫給未來的信：角色自己挑寄達日，到那天以私聊訊息送到。
 import { PLAIN_TALK_RULE } from "./plain-talk";
+import { lengthLimitText, lengthTokenCap } from "./length-limits";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { llmCutReason, llmResumeInstruction, noticeLlmCut } from "./llm-cut";
@@ -180,8 +181,10 @@ async function buildLetterBackground(
   identity: ReturnType<typeof resolveUserIdentity>,
   names: { char: string; user: string },
   query: string,
+  /** 寫信的那個時刻；補寫以前的信時，之後才知道的事都不帶 */
+  asOf?: number,
 ): Promise<string> {
-  const { core, recalled } = await loadAppMemories(characterId, query.slice(-600) || "信");
+  const { core, recalled } = await loadAppMemories(characterId, query.slice(-600) || "信", asOf);
   const world = buildAppWorldSetting(characterId, "letters", [query, core, recalled].filter(Boolean).join("\n"), names);
   const idLines = formatUserIdentityLines(identity, names.user);
   return [
@@ -261,7 +264,7 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
       { role: "system", content: systemLines.filter(Boolean).join("\n") },
       { role: "user", content: userParts.join("\n\n") },
     ],
-    { temperature: 0.9, max_tokens: 1500, label: character.name },
+    { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1500), label: character.name },
   );
   if (!result.content) return { ok: false, error: result.error || "這次沒寫成，晚點再試" };
   const parsed = parseLetterOutput(result.content);
@@ -391,6 +394,8 @@ export function askAboutLetter(characterId: string, userName: string, now = Date
 
 /** 信的長短：使用者交代的優先，再來是角色平常說話的長短；範圍只是一般情況的參考，上限不變 */
 export function letterLengthRule(userName: string, min: number, max: number): string {
+  const own = lengthLimitText("letters");
+  if (own) return `長短先照${userName}交代的，沒交代就寫${own}；禁止為了湊字數補感想或往事。`;
   return `長短先照${userName}交代的，沒交代就照你平常說話的長短：一般 ${min}～${max} 字，話少或${userName}說不用多時可以更短，最多 ${max} 字；禁止為了湊字數補感想或往事。`;
 }
 
@@ -409,7 +414,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void, writte
   // 他寫信那時還沒發生的對話不帶（隔幾天才開 App 補送時）
   const recent = recentPrivateChatLines(letter.characterId, names, 12, 160, writtenAt.toISOString());
   // 想起的記憶照信的內容找（信裡提到的事），再加最近的私聊
-  const background = await buildLetterBackground(letter.characterId, identity, names, [letter.body, recent].join("\n"));
+  const background = await buildLetterBackground(letter.characterId, identity, names, [letter.body, recent].join("\n"), writtenAt.getTime() < Date.now() ? writtenAt.getTime() : undefined);
 
   const systemLines: string[] = [];
   systemLines.push(
@@ -446,7 +451,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void, writte
       { role: "user", content: userParts.join("\n\n") },
       ...(written ? [{ role: "assistant" as const, content: written }, { role: "user" as const, content: llmResumeInstruction(written) }] : []),
     ],
-    { temperature: 0.9, max_tokens: 1200, label: character.name },
+    { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1200), label: character.name },
   );
   const text = result.content?.replace(/^\s*```[a-z]*[ \t]*$/gim, "").trim();
   if (!text) throw new Error(result.error || "這次沒寫成，再試一次");

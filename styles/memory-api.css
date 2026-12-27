@@ -1,0 +1,11 @@
+/* 記憶設定 › 記憶用的 API（components/memory/memory-api-panel.tsx）：點一列展開直接填 */
+.mem-api-slot { margin-inline: 24px; }
+.mem-api-slot + .mem-api-slot { border-top: 1px solid var(--ui-hairline); }
+.phone-shell .mem-api-slot > .menu-item { width: 100%; padding-inline: 0; border: 0; text-align: left; &::after { display: none; } }
+.mem-api-chevron { transition: transform .18s ease; }
+.mem-api-slot[data-open] .mem-api-chevron { transform: rotate(180deg); }
+.mem-api-form { display: grid; gap: 10px; padding: 0 0 16px; & > label { display: grid; gap: 4px; } }
+.mem-api-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; & > .ui-btn { min-height: 44px; } }
+.mem-api-note { margin: 0; color: var(--mist-danger); font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.5; overflow-wrap: anywhere; &[data-tone="ok"] { color: var(--mist-good); } }
+:root[data-float-theme="dark"] .mem-api-note { color: var(--c-danger); &[data-tone="ok"] { color: color-mix(in srgb, var(--c-success) 60%, var(--c-text-title)); } }
+@media (prefers-reduced-motion: reduce) { .mem-api-chevron { transition: none; } }

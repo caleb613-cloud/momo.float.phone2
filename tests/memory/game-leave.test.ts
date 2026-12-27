@@ -185,7 +185,7 @@ test("鬥地主讀檔：剛出過牌的那位不會再出一次", () => {
 });
 
 test("真心話大冒險：寫好的題目、回答、接話都進存檔", () => {
-    assert.match(TRUTH_OR_DARE_GAME_HTML, /pending:S\.pending, v:1/);
+    assert.match(TRUTH_OR_DARE_GAME_HTML, /pending:S\.pending, skipped:S\.skipped, seen:S\.seen\.slice\(-20\), v:1/);
     assert.equal(TRUTH_OR_DARE_GAME_HTML.split("persist();").length - 1 >= 8, true);
     for (const html of [DOUDIZHU_GAME_HTML, TRUTH_OR_DARE_GAME_HTML]) {
         for (const [, code] of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)) assert.doesNotThrow(() => new Function(code));

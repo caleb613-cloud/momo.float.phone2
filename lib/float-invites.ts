@@ -99,6 +99,16 @@ export function getFloatInvite(id: string): FloatInvite | undefined {
   return loadFloatInvites().find(i => i.id === id);
 }
 
+const INVITE_DETAIL = /\n(?:💻|📍) [^\n]*・\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}\s*$/u;
+/**
+ * 泡泡上只留他說的話，地點和時間看下面那張卡。存檔不改：角色和記憶整理照樣讀得到約了什麼。
+ * 卡片找不到了（邀約紀錄已清掉）就整句照顯示，不能看不出約了什麼。
+ */
+export function inviteBubbleText(content: string, inviteId: string | undefined): string {
+  if (!inviteId || !INVITE_DETAIL.test(content) || !getFloatInvite(inviteId)) return content;
+  return content.replace(INVITE_DETAIL, "").trim() || content;
+}
+
 export type LiveFloatInvite = FloatInvite & { /** 答應過、但日曆上那一項已經刪掉 */ cancelled?: boolean };
 
 /** 卡片顯示用：答應之後在日曆改了時間地點或刪掉，卡片跟著變（存檔的邀約不改）。 */

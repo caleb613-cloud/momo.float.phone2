@@ -1,3 +1,4 @@
+import { WHO_DOES_WHAT_RULE } from "./who-does-what";
 import type { Character } from "./character-types";
 import { nextPaint } from "./next-paint";
 import { recordAppRecall } from "./memory-usage-log";
@@ -174,6 +175,7 @@ export function buildUserPlanRules(userName?: string, canMeet = true): string[] 
     `需要${who}一起參與的事（${canMeet ? "見面、" : ""}一起打遊戲、通話、視訊、一起看片），只有聊天裡兩個人真的說好了、或已有日程裡手動寫好的，才能排成確定的行程，時間照說好的。${tags}`,
     `禁止把${canMeet ? `【${CALENDAR_MEETUP_LABEL}】或` : ""}【${CALENDAR_AGREED_LABEL}】加在跟別人約的事、公事或他自己的行程上；那些直接寫事項就好。`,
     "禁止替使用者安排沒約好的時間：只有一方提過、還沒答應、或根本沒提過的，都算沒約好。禁止寫成對方已經答應、會出現，也禁止寫對方做了什麼、說了什麼。這種時候只能排他自己那一半（例如「想找她打遊戲，先問她有沒有空」），或把那段留空閒。",
+    WHO_DOES_WHAT_RULE,
     "他自己單方面做的小事不受這條限制：想到對方、買東西給對方、傳訊息給對方，照樣可以排。",
   ];
 }

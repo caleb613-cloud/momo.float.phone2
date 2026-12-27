@@ -258,6 +258,8 @@ export function buildPhotoPrompt(params: {
   withoutReference: string[];
   features: Array<{ name?: string; text: string }>;
   photographerName?: string;
+  /** 描述寫明有認得的人入鏡（沒帶到參考圖時，靠這個決定要不要附拍法） */
+  peopleInFrame?: boolean;
 }): string {
   const { referenceNames, features, photographerName } = params;
   const blocks = [params.description.trim()];
@@ -268,26 +270,33 @@ export function buildPhotoPrompt(params: {
     blocks.push([
       "【參考圖】",
       ...referenceNames.map((name, index) => `第 ${index + 1} 張：${name}`),
-      "- 參考圖只用來認五官、髮型和畫風。禁止照抄參考圖的姿勢、表情、視線、構圖、背景和打光；動作、表情、場景以描述為準。",
+      "- 參考圖只用來認五官和髮型。禁止照抄參考圖的姿勢、表情、視線、構圖、背景和打光；動作、表情、場景以描述為準。",
       ...(many ? ["- 每張參考圖只對應上面寫的那個人，禁止把五官或髮型混在一起、互換。"] : []),
       params.withoutReference.length > 0
         ? `- ${params.withoutReference.join("、")}也在畫面裡，但沒有參考圖：照描述${features.length > 0 ? "和固定外觀" : ""}畫，禁止套用參考圖的臉。其他路人也一樣。`
         : "- 描述裡有其他人時照描述畫，禁止套用參考圖的臉。",
     ].join("\n"));
+  }
+  // 畫面裡有人就帶：沒有參考圖、只有文字特徵的也一樣
+  const people = referenceNames.length > 0 || params.peopleInFrame === true;
+  if (people) {
     blocks.push([
       "【拍法】照描述決定：",
       "- 自拍：手臂能伸到的距離，或對著鏡子拍。",
-      "- 別人幫忙拍：像朋友隨手抓拍。",
+      "- 別人幫忙拍：像朋友隨手抓拍，人正在做描述裡的事，有重心，視線落在正在做的事上，不必看鏡頭；取景可以稍微歪、偏一邊。除非描述指定，禁止正對鏡頭擺姿勢、雙手對稱擺放。",
       "- 拍別人或拍東西：拍攝者眼前看到的畫面，拍攝者不入鏡。",
       "- 描述沒寫清楚就照場景自然取景，禁止硬套上面任何一種。",
       "- 除非描述指定，禁止證件照式的正面置中、呆站、僵硬表情和塑膠感皮膚。",
+      "- 表情照描述但收著，像當下的自然反應。禁止誇張皺眉、噘嘴、擠臉。",
+      "- 手機原相機的樣子：現場光，背景大致看得清楚。除非描述指定，禁止棚拍打光、大光圈人像虛化、修圖感。",
+      "- 手畫完整，拿東西的手看得到、握得自然；手、手臂和頭的比例正常。禁止缺手、多手指，禁止近鏡頭把手放大變形。",
+      "- 物品照現實大小：除非描述就是在拍它，禁止杯子、手機、食物比臉還大或搶走主角。",
     ].join("\n"));
-    blocks.push(many
-      ? "【畫風】整張只用一種畫風和一套打光，跟第 1 張參考圖的畫風一致；其他人保留自己的五官和髮型，用同一種畫風重畫。禁止像拼貼，禁止改成真人（第 1 張本來就是真人照除外）。"
-      : "【畫風】跟第 1 張參考圖的畫風一致。禁止換成別種畫風，禁止改成真人（參考圖本來就是真人照除外）。");
+    const together = referenceNames.length + params.withoutReference.length > 1;
+    blocks.push(`【畫風】像真人被手機拍到的照片。${referenceNames.length > 0 ? `參考圖是插畫也一樣：${together ? "每個人" : ""}五官、髮型仍要認得出是參考圖裡的人。` : ""}${together ? "整張只用一套打光，禁止像拼貼。" : ""}`);
   }
   const extra = params.extraPrompt.trim();
-  if (extra) blocks.push(referenceNames.length > 0 ? `【優先要求】跟上面衝突時以這段為準，包括畫風：\n${extra}` : extra);
+  if (extra) blocks.push(people ? `【優先要求】跟上面衝突時以這段為準，包括畫風：\n${extra}` : extra);
   return blocks.join("\n\n");
 }
 
