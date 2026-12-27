@@ -220,6 +220,7 @@ for (const plan of [{ direction: "timeline" }, { direction: "future", shadow: tr
   assert.equal(story.turns[story.turns.length - 1].cut, "length");
   check();
   s.finish = "stop";
+  s.reply = () => "門後面是一條往下的樓梯。"; // 真的有接下去；只重複原句不算接上
   story = await generateDreamStoryTurn(story, { kind: "resume" });
   assert.deepEqual([story.direction, story.shadow], [plan.direction, plan.shadow]);
   check();

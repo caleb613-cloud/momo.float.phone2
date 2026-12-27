@@ -205,6 +205,14 @@ function extractJSON(text: string): unknown | null {
 
 // ── Format existing layout as compact context text ──
 
+/** 存檔是 UTC；給模型的寫使用者當地時間 */
+function localTimeText(iso: string): string {
+    const at = new Date(iso);
+    if (!Number.isFinite(at.getTime())) return iso.slice(0, 16).replace("T", " ");
+    const two = (n: number) => String(n).padStart(2, "0");
+    return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
 export function formatDwellingContext(
     layout: DwellingLayout,
     updatedAt: string,
@@ -213,7 +221,7 @@ export function formatDwellingContext(
     // withIds 只給棲所自己重新生成用：提示詞要求保留房間、家具、物品 ID，必須讓模型看得到。
     // 其他 App 引用棲所時不帶 ID。
     const withIds = options?.withIds === true;
-    const ts = updatedAt.slice(0, 16).replace("T", " ");
+    const ts = localTimeText(updatedAt);
     const lines = [`[房屋佈局 ${ts} 更新]`];
     for (const room of layout.rooms) {
         const parts: string[] = [];

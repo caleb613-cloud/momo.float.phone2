@@ -16,7 +16,8 @@ import {
   loadPeekHistory,
   pushPeekFailure,
   setPeekPrefs,
-  PEEK_FAIL_LINE,
+  isRemotePeek,
+  peekFailLine,
   type PeekRecord,
   type PeekSourceId,
   type PeekStep,
@@ -24,7 +25,10 @@ import {
 
 const STEP_MS = 1500;
 
-type SheetState = { steps: PeekStep[]; closing: string; live: boolean };
+type SheetState = { steps: PeekStep[]; closing: string; live: boolean; grabbed?: boolean; remote?: boolean };
+
+/** 停在哪一刻：只打開 0、看到 1、說了 2。被搶回的紀錄最後一步可能只播到一半 */
+const lastPhaseOf = (step: PeekStep | undefined): number => !step?.saw ? 0 : !step.says ? 1 : 2;
 
 function PeekSheet({
   state, onLock, onClose, onDone,
@@ -45,13 +49,24 @@ function PeekSheet({
     if (doneRef.current) return;
     doneRef.current = true;
     setFinished(kind);
-    if (state.live) onDone(state.steps.slice(0, count), kind === "grabbed");
+    if (!state.live) return;
+    // 被搶回：正在播的那一步只留看得到的部分
+    const played = kind === "done" ? state.steps.slice(0, count) : [
+      ...state.steps.slice(0, shown),
+      ...(shown < total ? [{ ...state.steps[shown], saw: phase >= 1 ? state.steps[shown].saw : "", says: phase >= 2 ? state.steps[shown].says : "" }] : []),
+    ];
+    onDone(played, kind === "grabbed");
   };
 
   useEffect(() => {
     if (finished) return;
     if (shown >= total) {
-      const t = window.setTimeout(() => finish("done", total), STEP_MS);
+      const t = window.setTimeout(() => finish(state.grabbed ? "grabbed" : "done", total), STEP_MS);
+      return () => window.clearTimeout(t);
+    }
+    // 重播被搶回的紀錄：停在搶回的那一刻，不出收尾
+    if (state.grabbed && shown === total - 1 && phase >= lastPhaseOf(state.steps[shown])) {
+      const t = window.setTimeout(() => finish("grabbed", total), STEP_MS / 3);
       return () => window.clearTimeout(t);
     }
     const t = window.setTimeout(() => {
@@ -69,7 +84,7 @@ function PeekSheet({
     <div className={sky ? "peek-sheet-overlay modal-overlay" : "peek-sheet-overlay"} role="dialog" aria-label="他查你的手機">
       <div className={sky ? "peek-sheet modal-dialog" : "peek-sheet"}>
         <div className="peek-sheet-bar">
-          <span className="peek-sheet-title">他拿著你的手機</span>
+          <span className="peek-sheet-title">{state.remote ? "他在看你分享的畫面" : "他拿著你的手機"}</span>
           <button type="button" className="peek-sheet-lock" onClick={onLock} aria-label="上鎖，不再讓他看">
             <Lock size={14} /> 上鎖
           </button>
@@ -77,24 +92,24 @@ function PeekSheet({
         <div className="peek-sheet-screen">
           {visible.map((s, i) => {
             const current = i === shown && !finished;
-            const p = current ? phase : 2;
+            const p = current ? phase : i < shown ? 2 : finished === "grabbed" ? phase : 2;
             return (
               <div key={i} className="peek-step">
-                <div className="peek-step-open">他打開了 {PEEK_SOURCE_LABELS[s.app]}…</div>
-                {p >= 1 && <div className="peek-step-saw">看到：{s.saw}</div>}
-                {p >= 2 && <div className="peek-step-says">他說：{s.says}</div>}
+                <div className="peek-step-open">{state.remote ? "你分享了" : "他打開了"} {PEEK_SOURCE_LABELS[s.app]}…</div>
+                {p >= 1 && s.saw && <div className="peek-step-saw">看到：{s.saw}</div>}
+                {p >= 2 && s.says && <div className="peek-step-says">他說：{s.says}</div>}
               </div>
             );
           })}
-          {finished === "grabbed" && <div className="peek-step-end">你把手機搶回來了</div>}
-          {finished === "done" && <div className="peek-step-end">「{state.closing}」</div>}
+          {finished === "grabbed" && <div className="peek-step-end">{state.remote ? "你停止分享畫面了" : "你把手機搶回來了"}</div>}
+          {finished === "done" && state.closing && <div className="peek-step-end">「{state.closing}」</div>}
         </div>
         <div className="peek-sheet-actions">
           {finished ? (
             <button type="button" className="ui-btn ui-btn-primary" onClick={onClose}>關上</button>
           ) : (
-            <button type="button" className="peek-grab-btn" onClick={() => finish("grabbed", Math.min(shown + (phase >= 1 ? 1 : 0), total))}>
-              搶回來
+            <button type="button" className="peek-grab-btn" onClick={() => finish("grabbed", total)}>
+              {state.remote ? "停止分享" : "搶回來"}
             </button>
           )}
         </div>
@@ -122,6 +137,7 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
   }, [characterId]);
 
   if (!canPeek(characterId)) return null;
+  const remote = isRemotePeek(characterId);
 
   const toggleSource = (id: PeekSourceId) => {
     const next = prefs.sources.includes(id) ? prefs.sources.filter(s => s !== id) : [...prefs.sources, id];
@@ -138,24 +154,24 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
       if (result.reason === "empty") {
         setMessage("勾選的項目目前沒有內容可看");
       } else {
-        setMessage(PEEK_FAIL_LINE);
+        setMessage(peekFailLine(characterId));
         pushPeekFailure(characterId);
       }
       return;
     }
-    setSheet({ steps: result.steps, closing: result.closing, live: true });
+    setSheet({ steps: result.steps, closing: result.closing, live: true, remote });
   };
 
   return (
     <>
-      <div className="px-4 pt-3 pb-2 ts-12 font-medium text-[var(--c-text-title)] opacity-80">他查你的手機</div>
+      <div className="px-4 pt-3 pb-2 ts-12 font-medium text-[var(--c-text-title)] opacity-80">{remote ? "分享手機畫面給他" : "他查你的手機"}</div>
       <div className="menu-group">
         <div className="menu-item">
           <span className="chat-info-icon" style={{ "--icon-color": accent } as CSSProperties}>
             <Smartphone size={22} strokeWidth={1.75} />
           </span>
           <div className="menu-label-group">
-            <span className="menu-label">讓他翻你的手機</span>
+            <span className="menu-label">{remote ? "讓他看你的畫面" : "讓他翻你的手機"}</span>
             <span className="menu-desc">只在你按下去時才看，不含其他角色的聊天</span>
           </div>
           <div className="menu-right">
@@ -185,7 +201,7 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
             ))}
             <div className="menu-item">
               <div className="menu-label-group">
-                <span className="menu-label">讓他看看我的手機</span>
+                <span className="menu-label">{remote ? "分享畫面給他看" : "讓他看看我的手機"}</span>
                 {message && <span className="menu-desc">{message}</span>}
               </div>
               <div className="menu-right">
@@ -195,7 +211,7 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
                   disabled={busy || prefs.sources.length === 0}
                   onClick={start}
                 >
-                  {busy ? "他正在拿手機…" : "遞給他"}
+                  {remote ? (busy ? "正在分享…" : "分享") : busy ? "他正在拿手機…" : "遞給他"}
                 </button>
               </div>
             </div>
@@ -209,12 +225,12 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
                 key={r.id}
                 type="button"
                 className="menu-item peek-history-item"
-                onClick={() => setSheet({ steps: r.steps, closing: r.closing, live: false })}
+                onClick={() => setSheet({ steps: r.steps, closing: r.grabbed ? "" : r.closing, live: false, grabbed: r.grabbed, remote: r.remote })}
               >
                 <div className="menu-label-group">
                   <span className="menu-label">
                     {new Date(r.at).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })}
-                    {r.grabbed ? "・被搶回" : ""}
+                    {r.grabbed ? (r.remote ? "・停止分享" : "・被搶回") : ""}
                   </span>
                   <span className="menu-desc">{[...new Set(r.steps.map(s => PEEK_SOURCE_LABELS[s.app]))].join("、")}</span>
                 </div>
@@ -225,7 +241,7 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
       </div>
       {sheet && (
         <PeekSheet
-          key={sheet.live ? "live" : sheet.closing + sheet.steps.length}
+          key={sheet.live ? "live" : `${sheet.closing}${sheet.steps.length}${sheet.grabbed}`}
           state={sheet}
           onClose={() => setSheet(null)}
           onLock={() => {

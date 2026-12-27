@@ -447,20 +447,13 @@ export function cloneWeekPlanWithManualEdits(
   const existingItems = existing?.items ?? [];
   // 只換其中幾天時：其他日期的條目原樣保留，只有那幾天的手動條目參與去重
   const manualItems = existingItems.filter(item => item.source === "manual" && inScope(item.date, scope));
-  const nextItems = generatedItems.filter(item => item.source !== "manual" && inScope(item.date, scope));
-  nextItems.push(...existingItems.filter(item => !inScope(item.date, scope)));
-  for (const item of manualItems) {
-    const collides = nextItems.find(
-      entry =>
-        entry.date === item.date &&
-        entry.startTime === item.startTime &&
-        entry.endTime === item.endTime &&
-        entry.title === item.title,
-    );
-    if (!collides) {
-      nextItems.push(item);
-    }
-  }
+  // 手動的原樣留著（ID、地點、來源）；生成的同一件事（同一天、同名、時間重疊）略過，不能取代手動的
+  const sameTitle = (a: string, b: string) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
+  const repeatsManual = (entry: CalendarScheduleItem) => manualItems.some(item =>
+    entry.date === item.date && sameTitle(entry.title, item.title)
+    && (entry.startTime === item.startTime || (entry.startTime < item.endTime && item.startTime < entry.endTime)));
+  const nextItems = generatedItems.filter(item => item.source !== "manual" && inScope(item.date, scope) && !repeatsManual(item));
+  nextItems.push(...existingItems.filter(item => !inScope(item.date, scope)), ...manualItems);
   return replaceCalendarWeekItems(ownerType, ownerId, weekStart, nextItems);
 }
 

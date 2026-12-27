@@ -74,15 +74,18 @@ test("對行程：有關係的人已排的共同事項會帶；跟使用者的�
   ] as never);
   const plan = (ownerId: string, items: CalendarScheduleItem[]) => saveCalendarWeekPlan({ id: ownerId, ownerType: "character", ownerId, weekStart: "2026-12-21", updatedAt: "", items });
   plan("lin", [
-    item({ startTime: "08:00", endTime: "08:30", title: "向夏以晝匯報補給", location: "艦橋", detail: "昨晚聊到的私事" }),
+    item({ startTime: "08:00", endTime: "08:30", title: "和夏以晝核對補給", location: "艦橋", detail: "昨晚聊到的私事" }),
     item({ startTime: "15:00", endTime: "16:00", title: "打籃球", location: "體育館" }),
+    item({ startTime: "17:00", endTime: "18:00", title: "寫夏以晝的考績", location: "辦公室" }),
     item({ startTime: "20:00", endTime: "21:00", title: "看電影", kind: "meetup" }),
   ]);
   plan("other", [item({ title: "烤麵包" })]);
   const text = buildRelatedScheduleLines("xia", "2026-12-21", DATES, "小妹").join("\n");
-  assert.match(text, /2026-12-24 08:00-08:30 林曳：向夏以晝匯報補給 @艦橋/);
-  assert.match(text, /打籃球/);
-  assert.doesNotMatch(text, /看電影|私事|烤麵包/);
+  assert.match(text, /2026-12-24 08:00-08:30 林曳：和夏以晝核對補給 @艦橋/);
+  // 沒有明確寫一起的只給時段
+  assert.match(text, /15:00-16:00 林曳：忙/);
+  assert.match(text, /17:00-18:00 林曳：忙/);
+  assert.doesNotMatch(text, /打籃球|體育館|考績|看電影|私事|烤麵包/);
   assert.deepEqual(buildRelatedScheduleLines("other", "2026-12-21", DATES), []);
 });
 

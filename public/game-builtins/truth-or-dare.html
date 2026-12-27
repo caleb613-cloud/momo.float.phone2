@@ -584,7 +584,7 @@
       });
       prompt = plainLine(r && r.content);
     }catch(e){ prompt=""; }
-    if(!prompt) prompt = type==="truth" ? "說出此刻你最不想被人看穿的一個念頭。" : "用一句話向在座某個人表白，可以是認真的，也可以是玩笑。";
+    if(!prompt) prompt = neutralPrompt(type);
 
     // 渲染題面 + 作答
     S.pending = {target,type,prompt}; persist();
@@ -595,6 +595,18 @@
     }else{
       await renderCharAnswer(target, type, prompt);
     }
+  }
+
+  /* 主持人沒出成題：抽一題誰跟誰都能玩的，這局出過的不再抽 */
+  const NEUTRAL_PROMPTS = {
+    truth: ["最近一次笑到停不下來，是因為什麼事？","小時候最認真相信過、後來才知道不是真的事是什麼？","最近學會的一件小事是什麼？","如果明天突然放假一天，你第一件事會做什麼？","你最拿手的一道菜或一種泡麵吃法是什麼？","最近一次迷路是在哪裡，後來怎麼找到路的？","有什麼東西你一直捨不得丟？","你最常忘記帶出門的東西是什麼？","最近讓你覺得「今天還不錯」的一件小事是什麼？","你做過最失敗的一次料理是什麼？"],
+    dare: ["用播報新聞的語氣，介紹桌上離你最近的一樣東西。","模仿一種動物的叫聲，讓大家猜是什麼。","閉上眼睛，說出在場每個人今天穿的顏色。","用三個詞形容今晚的氣氛，不能用「好玩」。","把手邊的東西疊起來，撐住五秒不能倒。","用唱的說出你今天吃了什麼。","做一個慢動作的喝水，要讓大家看得出來你很渴。","說一段繞口令，舌頭打結就重來一次。","幫這張桌子取一個店名，再喊一句開店口號。","背對大家比一個手勢，讓大家猜意思。"]
+  };
+  function neutralPrompt(type){
+    const used = new Set(S.log.map(e=>e.prompt));
+    const pool = NEUTRAL_PROMPTS[type], fresh = pool.filter(q=> !used.has(q));
+    const from = fresh.length ? fresh : pool;
+    return from[Math.floor(Math.random()*from.length)];
   }
 
   function showPrompt(target,type,prompt){
@@ -713,7 +725,7 @@
   }
   /* 角色回答、接話時看得到的現場：誰在、前三輪問了什麼答了什麼 */
   function tableNote(){
-    const last = S.log.slice(-3).map(e=>`- ${e.targetName}的${e.type==="truth"?"真心話":"大冒險"}「${trim(e.prompt,40)}」：「${trim(e.answer,60)}」${e.reactorName?`，${e.reactorName}接話「${trim(e.reaction,30)}」`:""}`);
+    const last = S.log.slice(-3).map(e=>`- ${e.targetName}的${e.type==="truth"?"真心話":"大冒險"}「${trim(e.prompt,40)}」${answerNote(e.answer,60)}${e.reactorName?`，${e.reactorName}接話「${trim(e.reaction,30)}」`:""}`);
     return `\n在場的人：${seatNames(false)}。${last.length?`\n前面幾輪：\n${last.join("\n")}`:""}`;
   }
 
@@ -834,7 +846,7 @@
     recap.innerHTML = S.log.map(e=>{
       const tl=e.type==="truth"?"真心話":"大冒險";
       return `<div class="line"><b>${esc(e.targetName)}</b> 的${tl}：${esc(trim(e.prompt,40))}<br>
-        <span style="color:var(--faint)">「${esc(trim(e.answer,46))}」</span>
+        <span style="color:var(--faint)">${esc(answerNote(e.answer,46).replace(/^：/,""))}</span>
         ${e.reactorName?`<br><span style="color:var(--violet);font-size:13px">${esc(e.reactorName)}：${esc(trim(e.reaction,30))}</span>`:""}</div>`;
     }).join("");
   }
@@ -847,6 +859,27 @@
     await API.record({ characterIds: ids, summary });
     $("memoNote").textContent = `已把今晚寫進 ${S.chosen.map(c=>c.name).join("、")} 的記憶`;
     persist();
+  }
+
+  /* 回答放得下才引用。放不下時不切出半句：有當場說明是演的、不是真的，就留那幾句；沒有就不引用 */
+  const CLARIFY_RE = /台詞|臺詞|劇本|卡片|照著[念唸讀]|[念唸]出來|演的|演戲|是戲|的戲|在演|開玩笑|玩笑話|只是玩笑|不是真的|不是認真|不算數|沒有表白|不是表白|不是告白|沒有告白|澄清|說明一下|(?:只是|仍然是|仍是|還是)(?:同事|朋友|家人|兄妹|姊弟)/;
+  function clarifyOf(text, max){
+    const parts = String(text||"").replace(/「[^」]*」|『[^』]*』/g,"（說了一段話）").split(/(?<=[。！？!?\n])/).map(x=>x.trim()).filter(Boolean);
+    let out="";
+    for(const s of parts){
+      if(!CLARIFY_RE.test(s)) continue;
+      // 一句太長就只留說明的那幾小段
+      const line = s.length<=max ? s : s.split(/(?<=[，,；;])/).filter(x=> CLARIFY_RE.test(x)).join("").replace(/[，,；;]$/,"");
+      if(!line || out.length+line.length>max) break;
+      out+=line;
+    }
+    return out.replace(/[。！？!?]$/,"");
+  }
+  function answerNote(answer, max){
+    const text = String(answer||"").replace(/\s+/g," ").trim();
+    if(text.length<=max) return `：「${text}」`;
+    const said = clarifyOf(text, Math.max(max,60));
+    return said ? `（回答較長，當場說明：${said}）` : "（回答較長，不引用）";
   }
 
   // 用真實名字構造本局總結（不使用"玩家/使用者/角色"等泛稱）
@@ -863,7 +896,12 @@
     });
     const picks = sorted.slice(0,3);
     const highlights = picks.map(e=>{
-      const q = trim(e.prompt, 24), a = trim(e.answer, 30);
+      const q = trim(e.prompt, 24), a = String(e.answer||"").replace(/\s+/g," ").trim();
+      const head = e.type==="truth" ? `${e.targetName}回答了真心話「${q}」` : `${e.targetName}玩了大冒險挑戰「${q}」`;
+      // 當場的說明優先留；說明可能在接話的人那句裡
+      const said = clarifyOf(a, 60) || (e.reactorName && CLARIFY_RE.test(e.reaction||"") && String(e.reaction).length<=40 ? `${e.reactorName}說「${e.reaction}」` : "");
+      if(said) return `${head}，當場說明：${said}`;
+      if(a.length>30) return head;
       return e.type==="truth" ? `${e.targetName}被問到「${q}」時說「${a}」` : `${e.targetName}抽到大冒險「${q}」，回應是「${a}」`;
     });
     // 寫不下就少寫一件，不從句子中間切斷；只寫真的發生的事
