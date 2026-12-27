@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeftIcon, PhotoIcon, PlusIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Maximize2, Play, Download, Upload } from "lucide-react";
@@ -149,6 +150,8 @@ function CharLimitInput({ label, value, onCommit }: { label: string; value: numb
     <label>
       <span>{label}</span>
       <input
+        className="num-field"
+        style={{ "--num-digits": 5 } as CSSProperties}
         type="number"
         min={50}
         max={10000}

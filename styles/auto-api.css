@@ -15,7 +15,7 @@
 .auto-api-name em { display: inline-block; margin-left: 8px; font-size: calc(11.5px * var(--app-text-scale, 1)); font-style: normal; opacity: .7; white-space: nowrap; }
 .auto-api-value, .auto-api-number { flex: none; display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
 .auto-api-number { gap: 6px; font-size: calc(13px * var(--app-text-scale, 1)); }
-.auto-api-number .ui-input { width: 58px; min-width: 0; padding-inline: 6px; text-align: center; }
+
 .auto-api-where { margin: 6px 0 2px; font-size: calc(13px * var(--app-text-scale, 1)); opacity: .8; }
 :root[data-ui-motion="off"] .auto-api-chevron { transition: none; }
 @media (prefers-reduced-motion: reduce) { .auto-api-chevron { transition: none; } }

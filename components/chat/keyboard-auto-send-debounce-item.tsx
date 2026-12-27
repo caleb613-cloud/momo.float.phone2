@@ -69,7 +69,7 @@ export function KeyboardAutoSendDebounceItem({ sessionId }: { sessionId: string 
                         step={0.5}
                         value={seconds}
                         onChange={e => commit(Number(e.target.value))}
-                        className="ui-input h-8 w-16 text-center"
+                        className="ui-input num-field"
                     />
                 </div>
             </label>
