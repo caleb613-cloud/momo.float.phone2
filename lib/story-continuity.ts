@@ -185,22 +185,45 @@ export type UsedPhraseInput = {
   persona?: string;
   /** 她這一輪寫的：她自己用的字不列進去 */
   latest?: string;
+  /** 她寫過的每一段：裡面規定要照念的台詞、暗號、稱呼不列進去 */
+  userTexts?: readonly string[];
 };
 
 export type UsedPhrases = { phrases: string[]; similes: string[]; patterns: string[]; traits: string[] };
 
-export function collectUsedPhrases({ texts, names, others = [], persona = "", latest = "" }: UsedPhraseInput): UsedPhrases {
+const FIXED_CUE = /逐字|一字不[差漏改]|照[念唸著]|固定(?:說|回|用|叫)|每次都?(?:說|回|喊|叫)|暗號|口號|口頭禪|稱呼|台詞|叫(?:我|他|她|你|妳)/;
+/**
+ * 規定要照說的字：使用者寫的、角色卡裡，提到暗號、台詞、稱呼、照念那幾句的引號內容；沒加引號就看冒號後面。
+ * 只認有這樣規定的句子，一般對白照樣算重複。
+ */
+export function fixedLines(sources: readonly string[]): string[] {
+  const found = new Set<string>();
+  for (const source of sources) {
+    for (const line of source.split(/[\n。！？!?]+(?![」』”])/)) {
+      if (!FIXED_CUE.test(line)) continue;
+      const quoted = [...line.matchAll(/[「『“]([^「」『』“”]{2,60})[」』”]/g)].map(m => m[1]);
+      const after = /[：:]\s*([^：:「『“]{2,60})$/.exec(line)?.[1];
+      for (const text of quoted.length ? quoted : after ? [after] : []) found.add(text.trim());
+    }
+  }
+  return [...found];
+}
+
+export function collectUsedPhrases({ texts, names, others = [], persona = "", latest = "", userTexts = [] }: UsedPhraseInput): UsedPhrases {
   const nameRx = new RegExp([names.char, names.user, ...others].filter(Boolean).map(escapeRx).join("|") || "\u0000", "g");
   // 名字換成記號，不會被當成重複的詞
   const plain = texts.map(text => clean(text).replace(nameRx, "\u0001"));
   const runsOf = (text: string) => text.match(/\p{Script=Han}{2,}/gu) ?? [];
   const runs = plain.map(runsOf);
-  const allowed = (text: string) => !latest.includes(text);
+  const fixed = fixedLines([...userTexts, latest, persona]);
+  const fixedText = fixed.map(line => line.replace(nameRx, "\u0001"));
+  const allowed = (text: string) => !latest.includes(text) && !fixedText.some(line => line.includes(text));
 
   const metaphor = pick(similes(plain).filter(hit => allowed(hit.text)), 6);
   const phrases = pick(repeatedGrams(runs).filter(hit => allowed(hit.text) && !metaphor.some(m => overlaps(m, hit.text))), 14);
 
-  const recent = plain.slice(-PATTERN_WINDOW);
+  // 照規定說的那句不算句型：先拿掉再看
+  const recent = plain.slice(-PATTERN_WINDOW).map(text => fixedText.reduce((out, line) => out.split(line).join(""), text).replace(/[「『“][，。！？!?…、\s]*[」』”]/g, "").trim());
   const patterns = PATTERNS.filter(({ used }) => recent.filter(used).length >= 2).map(({ label }) => label);
 
   const traitHits = new Map<string, Hit>();
@@ -231,7 +254,7 @@ export function usedPhrasesNote(input: UsedPhraseInput): string {
   const { phrases, similes: metaphor, patterns, traits } = collectUsedPhrases(input);
   if (!phrases.length && !metaphor.length && !patterns.length && !traits.length) return "";
   const lines = [
-    "【前文用過，禁止再用】只換幾個字、意思一樣也算；人名、地名和正在用的東西照常寫。",
+    "【前文用過，禁止再用】只換幾個字、意思一樣也算；人名、地名和正在用的東西照常寫；規定要照念的台詞、暗號、固定稱呼照說，不算重複。",
     ...(phrases.length ? [`- 描述與動作：${phrases.join("、")}`] : []),
     ...(metaphor.length ? [`- 比喻：${metaphor.join("、")}`] : []),
     ...(patterns.length ? [`- 句型：${patterns.join("、")}`] : []),
@@ -273,6 +296,8 @@ export type StoryTurnNotesInput = {
   userAbsent?: boolean;
   /** 隔空互動只接點、不叫他推進 */
   canAdvance?: boolean;
+  /** 她寫過的每一段（前文被截短時給完整的）；沒給就用 turns 裡的 */
+  userTexts?: readonly string[];
   /** 她自己設定的寫法優先的那一句 */
   yieldTo?: string;
 };
@@ -292,7 +317,7 @@ export function storyTurnNotes(input: StoryTurnNotesInput): string {
     if (turns[i].role !== "assistant") break;
     streak += 1;
   }
-  const used = usedPhrasesNote({ texts: texts.slice(-40), names, others: input.others, persona: input.persona, latest: quiet ? "" : last.content });
+  const used = usedPhrasesNote({ texts: texts.slice(-40), userTexts: input.userTexts ?? turns.filter(turn => turn.role === "user").map(turn => turn.content), names, others: input.others, persona: input.persona, latest: quiet ? "" : last.content });
   return [
     used && yieldTo ? `${used}\n${yieldTo}` : used,
     storyJoinNote(texts[texts.length - 1], who),
