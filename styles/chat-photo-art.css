@@ -232,12 +232,6 @@ html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"] {
   html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"] .room-sheet :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) { background: color-mix(in srgb, var(--photo-solid) 76%, transparent) !important; }
 }
 
-/* 量到輸入列的實際高度之前先留夠：單排輸入列的高度（chat-input-row.css）。AI 助手的在 chat-sheets-art.css */
-html:root:root:root:root .chat-room-wrapper[data-room-art="photo"]:not(.mascot-chat-session) {
-  --chat-bottom-reserve: calc(56px + max(34px, env(safe-area-inset-bottom, 0px)));
-  &[data-keyboard="open"] { --chat-bottom-reserve: 54px; }
-}
-
 /* ── AI 助手：沒放頭像的那一圈 ── */
 html:root:root:root:root:root .mascot-chat-session.chat-room-wrapper[data-room-art="photo"] {
   /* 最後一句離輸入列遠一點，不落在淡掉的那一截裡（一般聊天室本來就夠遠） */

@@ -45,6 +45,8 @@ import { addToneSample } from "@/lib/real-world/tone-samples";
 import { dispatchChatMessageNotice, noticeText } from "@/lib/chat-notification-events";
 import { shouldSendChatInputOnEnter } from "@/lib/chat-input-keyboard";
 import { useChatBottomReserve } from "./use-chat-bottom-reserve";
+import { ChatFloatingDay, useKeepBottomOnImageLoad, useTodayKey } from "./chat-day";
+import { dayStampRows } from "@/lib/chat-day-stamps";
 import { CHAT_VIEWPORT_DEFAULT_MODE, resolveChatViewportMode, useChatPortalTarget, useChatViewport, type ChatViewportMode } from "./use-chat-viewport";
 import { useCallViewportBoxStyle } from "./use-call-keyboard-offset";
 import ReactMarkdown from "react-markdown";
@@ -538,6 +540,7 @@ function cancelOfflineGenerationRun(sessionId: string): boolean {
 
 const TIME_GAP = 1 * 60 * 1000;
 
+/** 隔多久算換一段：線下記錄放時間、線上連著說的分組都看這個；線上的日期另外算（dayStampRows） */
 function shouldShowTimestamp(currentMsg: string, prevMsg: string | null): boolean {
     if (!prevMsg) return true; // First message always shows time
     return new Date(currentMsg).getTime() - new Date(prevMsg).getTime() > TIME_GAP;
@@ -2456,6 +2459,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     // 流式預覽增量更新時跟隨滾動到底：僅在使用者本來就停在底部附近時跟隨，
     // 使用者上翻歷史/檢視舊訊息時絕不拽回底部（否則長回覆生成中根本無法閱讀）。
+    useKeepBottomOnImageLoad(scrollRef);
     const isNearBottomRef = useRef(true);
     useEffect(() => {
         const el = scrollRef.current;
@@ -6162,8 +6166,18 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     }), []);
     // 長按開選單的那一列每次都重畫（選單裡的處理函式要是最新的）
     const activeRowRenderToken = {};
-    // 「昨天 22:58」這類時間標籤隔天要換字
-    const chatTimeDayKey = new Date().toDateString();
+    // 「昨天」這類日期標籤過了午夜要換字
+    const chatTimeDayKey = useTodayKey();
+    const dayStamps = useMemo(() => dayStampRows(projectedMessages.flatMap((msg, index) => {
+        const inCall = voiceCallGroups.memberSet.has(index);
+        if (inCall ? !voiceCallGroups.groups.some(g => g.startIdx === index) : isHiddenChatFlowMessage(msg, getMessageDisplayContent(msg))) return [];
+        return [{ index, createdAt: msg.createdAt }];
+    })), [getMessageDisplayContent, projectedMessages, voiceCallGroups]);
+    const renderDayStamp = (createdAt: string) => (
+        <div className="flex justify-center w-full">
+            <span className="chat-sys-msg chat-day-stamp select-none" data-day-stamp="">{formatDayStamp(createdAt)}</span>
+        </div>
+    );
 
     const getSelectableStoredMessageId = useCallback((msg: RenderChatMessage): string | null => {
         const id = msg.displaySourceId || msg.id;
@@ -6430,6 +6444,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 className="chat-plugin-header chat-room-main-pane"
             />
 
+            {!offlineMode && <ChatFloatingDay scrollRef={scrollRef} />}
             {/* Message List */}
             <div
                 ref={scrollRef}
@@ -6649,6 +6664,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         const chatCount = groupMessages.filter(m => uiRole(m) !== "system").length;
                         return (
                             <div key={`vc-${vcGroup.startId}`} className="flex flex-col gap-2">
+                                {dayStamps.has(idx) && renderDayStamp(msg.createdAt)}
                                 <div
                                     onPointerDown={(e) => { e.stopPropagation(); handleMessagePointerDown(e, `vc-${vcGroup.startId}`); }}
                                     onPointerUp={(e) => handleMessagePointerUp(e)}
@@ -6772,8 +6788,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         prevVisibleMsg = candidate;
                         break;
                     }
-                    const showTime = shouldShowTimestamp(msg.createdAt, prevVisibleMsg?.createdAt ?? null);
-                    const isConsecutive = prevVisibleMsg && !showTime && uiRole(prevVisibleMsg) === uiRole(msg) && uiRole(msg) !== "system"
+                    const showDay = dayStamps.has(idx);
+                    const isConsecutive = prevVisibleMsg && !shouldShowTimestamp(msg.createdAt, prevVisibleMsg.createdAt) && uiRole(prevVisibleMsg) === uiRole(msg) && uiRole(msg) !== "system"
                         && (!session.isGroup || prevVisibleMsg.senderCharacterId === msg.senderCharacterId);
                     // The LINE layout shares a sender label and avatar for up to three
                     // minutes. Keep timestamp separators on their original schedule.
@@ -6816,7 +6832,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     // 選單只在被長按的那列出現，那列每次都重畫，選單內的處理函式不會過期。
                     const rowIsActive = activeMessageId === msg.id;
                     const rowDeps = [
-                        renderMsg, bubbleDisplayContent, showTime, isConsecutive, followsSender,
+                        renderMsg, bubbleDisplayContent, showDay, isConsecutive, followsSender,
                         rowIsActive ? activeRowRenderToken : false,
                         editingMessageId === msg.id, highlightMessageId === msg.id, expandedMonologueId === msg.id,
                         isMultiSelectable, isMultiSelected, isBlacklistEventExpanded, voiceTextIds.has(msg.id),
@@ -6828,14 +6844,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
                     return (
                         <ChatMessageRow key={msg.id} deps={rowDeps} render={() => (
-                        <div key={msg.id} className="flex flex-col gap-4" {...(hiddenEmpty ? { style: { display: "none" } } : {})} {...(isEmptyBubble && renderMsg.reasoningText && !showTime ? { "data-reasoning-only": "" } : {})}>
-                            {showTime && (
-                                <div className="flex justify-center w-full">
-                                    <span className="chat-sys-msg py-[2px] px-2 rounded select-none">
-                                        {formatDayStamp(msg.createdAt)}
-                                    </span>
-                                </div>
-                            )}
+                        <div key={msg.id} className="flex flex-col gap-4" {...(hiddenEmpty ? { style: { display: "none" } } : {})} {...(isEmptyBubble && renderMsg.reasoningText && !showDay ? { "data-reasoning-only": "" } : {})}>
+                            {showDay && renderDayStamp(msg.createdAt)}
                             {/* 思維鏈觸發條（Claude app 風格）：點選開啟底部彈窗 */}
                             {renderMsg.reasoningText && msg.role !== "user" && uiRole(msg) !== "system" && (
                                 <div className="chat-msg-wrapper" data-role={uiRole(msg)} data-reasoning-row="" style={{ marginBottom: -8 }}>
@@ -7072,11 +7082,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                             />
                                             </div>
                                             <span className={`chat-msg-time-line chat-msg-time-${msg.role}`}>
-                                                {msg.role === "user" && (
-                                                    <span className="chat-msg-receipt">
-                                                        {effectiveUserAvatar && <img className="chat-msg-avatar" src={effectiveUserAvatar} alt="Me" />}
-                                                        {!(replyHold && Date.parse(msg.createdAt) >= replyHold.sinceMs) && <span className="chat-msg-read">已讀</span>}
-                                                    </span>
+                                                {msg.role === "user" && !(replyHold && Date.parse(msg.createdAt) >= replyHold.sinceMs) && (
+                                                    <span className="chat-msg-receipt chat-msg-read">已讀</span>
                                                 )}
                                                 <span>{formatBubbleTime(msg.createdAt)}</span>
                                             </span>

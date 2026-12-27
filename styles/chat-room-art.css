@@ -137,7 +137,8 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
     & .chat-thought-card { border-color: var(--room-line); }
     & :is(.chat-thought-body, .chat-thought-sig, .chat-photo-card-text, .chat-bilingual-section-translation,
       .chat-bilingual-section-translation *) { font-style: normal; }
-    & :is(.chat-thought-title, .chat-thought-sig) { color: var(--room-sub); }
+    & .chat-thought-title { color: var(--room-ink); }
+    & .chat-thought-sig { color: var(--room-sub); }
     & :is(.chat-photo-card-placeholder, .chat-photo-card--pending) { background: var(--room-card); border-radius: inherit; }
 
     /* 卡片：透的玻璃、細邊、沒有陰影 */
@@ -348,10 +349,12 @@ body:has(.phone-shell:not([data-custom-font], [data-type-mode="sans"], [data-fon
 /* 卡片的標題、金額也用細明體，字級不變 */
 html:root:root:root:root body:has(.phone-shell:not([data-custom-font], [data-type-mode="sans"], [data-font-weight="700"])) .chat-room-wrapper[data-room-art] > .page-body {
   & :is(.chat-transaction-amount, .chat-packet-wish, .chat-gift-card-title, .chat-app-card-title, .chat-xhs-share-title,
-    .chat-contact-card-name, .chat-music-share-title, .chat-thought-title) {
+    .chat-contact-card-name, .chat-music-share-title) {
     font-family: "Float Serif Light TC", var(--float-serif);
     font-weight: 400;
   }
+  /* 字小，細明體看不清楚：用一般粗細的明體 */
+  & .chat-thought-title { font-family: var(--float-serif); font-weight: 600; }
   & :is(.chat-transaction-head, .chat-transaction .ui-media-footer, .chat-app-card-name) { font-weight: 400; }
 }
 
@@ -392,7 +395,7 @@ html:root:root .chat-room-wrapper[data-room-art] {
       line-height: 1.4;
     }
     & .chat-bubble-role-user:where(:not(.chat-bubble-media, [data-media="audio"])) { padding: 7.7px 11.4px; }
-    & .chat-msg-time-line, & .chat-msg-receipt { font-size: calc(9.8px * var(--app-text-scale, 1)); line-height: calc(13px * var(--app-text-scale, 1)); }
+    & .chat-msg-time-line, & .chat-msg-receipt { font-size: calc(11px * var(--app-text-scale, 1)); line-height: calc(13px * var(--app-text-scale, 1)); }
     & .chat-msg-content-wrap:has(> [data-msg-id]:not(.chat-bubble-media, [data-media="meeting_invite"])) { column-gap: 6px; }
     & .chat-msg-content-wrap:has(> [data-msg-id]:not(.chat-bubble-media, [data-media="meeting_invite"])) {
       & .chat-msg-time-line { gap: 0; padding: 0; margin-bottom: 1px; white-space: nowrap; }
@@ -405,6 +408,81 @@ html:root:root .chat-room-wrapper[data-room-art] {
   }
   & > .chat-input-bar .chat-input-actions svg { stroke-width: 1.5; }
 }
+/* 私聊、群聊（AI 助手不套）：輸入列、標題列的高度照 LINE，圖片和卡片的時間放旁邊 */
+html:root:root:root:root .chat-room-wrapper[data-room-art].chat-viewport:not(.mascot-chat-session) {
+  --page-header-content-height: 40px;
+  /* 量到輸入列的實際高度之前先留夠：單排輸入列的高度（chat-input-row.css） */
+  --chat-bottom-reserve: calc(52px + max(34px, env(safe-area-inset-bottom, 0px)));
+  &[data-keyboard="open"] { --chat-bottom-reserve: 51px; }
+
+  & > .page-header .page-header-content { translate: 0 1.5px; padding-block: 0; }
+  & > .page-body {
+    /* 最後一則離輸入列 16px：列表的間距本來就有兩格 16px，扣掉一格 */
+    padding-bottom: 0;
+    &::after { margin-top: -16px; }
+    --room-max-other: calc(var(--room-width, 100vw) * .76 - var(--room-lead) - var(--room-face) - var(--room-face-gap));
+    --room-max-self: calc(var(--room-width, 100vw) * .7 - var(--room-trail));
+
+    /* 貼圖、圖片、卡片最寬跟同一側的文字泡泡一樣，時間和已讀一律在旁邊、貼齊內容底部 */
+    & .chat-msg-content-wrap:has(> .chat-bubble-media) {
+      display: grid;
+      grid-template-columns: minmax(0, auto) max-content;
+      column-gap: 6px;
+      align-items: end;
+      max-width: 100%;
+      & > .chat-group-sender-name { grid-column: 1 / -1; }
+      & > .chat-msg-time-line { gap: 0; padding: 0; margin-bottom: 1px; white-space: nowrap; }
+    }
+    & .chat-msg-content-wrap:has(> .chat-bubble-role-user.chat-bubble-media) {
+      grid-template-columns: max-content minmax(0, auto);
+      & > .chat-msg-time-line { order: -1; flex-direction: column; align-items: flex-end; }
+    }
+    /* 名字比泡泡長時放到第三欄去，不跟泡泡搶寬度 */
+    & .chat-msg-content-wrap:has(> .chat-group-sender-name):has(> .chat-bubble-role-assistant:not([data-media="meeting_invite"])) { grid-template-columns: minmax(0, auto) max-content minmax(0, 1fr); margin-inline-end: -6px; }
+    & .chat-bubble-media { --room-max: var(--room-max-other); max-width: var(--room-max); min-width: 0; }
+    & .chat-bubble-role-user.chat-bubble-media { --room-max: var(--room-max-self); }
+    & .chat-bubble-html-preview { width: var(--room-max); }
+    & .chat-bubble-media :is(.chat-photo-card, .chat-gift-card), & .chat-bubble-media > * { vertical-align: bottom; margin-bottom: 0; }
+    & .chat-photo-card-image { max-width: min(240px, var(--room-max)); }
+    & .chat-sticker-image { padding: 0; }
+  }
+}
+
+/* 日期：淡淡一層底，沒有框線和陰影；字跟時間、已讀同一種 */
+html:root:root:root:root:root .chat-room-wrapper[data-room-art] .chat-sys-msg.chat-day-stamp.chat-day-stamp {
+  padding: 2.6px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--room-shade) var(--day-shade, 45%), transparent);
+  box-shadow: none;
+  color: var(--room-note) !important;
+  text-shadow: var(--room-note-shadow, var(--photo-shadow, none));
+}
+html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"] {
+  --day-shade: 100%;
+  /* 標題列往下淡出一截，最上面那顆日期往下讓一點 */
+  & > .page-body > :first-child { margin-top: 14px; }
+}
+/* 浮著的那顆壓在訊息上面：底厚一點、後面糊掉，才讀得到 */
+html:root:root:root:root:root .chat-room-wrapper[data-room-art] > .chat-day-float > .chat-day-stamp.chat-day-stamp.chat-sys-msg {
+  background: linear-gradient(var(--room-shade), var(--room-shade)), var(--room-shade);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+html:root:root:root:root:root .chat-room-wrapper[data-room-back] > .chat-day-float > .chat-day-stamp.chat-day-stamp.chat-sys-msg { background: linear-gradient(var(--plate), var(--plate)), var(--plate); }
+.chat-day-float {
+  position: absolute;
+  z-index: 11;
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .25s ease;
+  &[data-shown] { opacity: 1; transition-duration: .12s; }
+}
+body:has(.phone-shell[data-ui-motion="off"]) .chat-day-float { transition: none; }
+@media (prefers-reduced-motion: reduce) { .chat-day-float { transition: none; } }
+
 /* 沒換過字型：內文用黑體，時間和日期用細黑體 */
 html:root:root body:has(.phone-shell:not([data-custom-font], [data-type-mode="serif"], [data-font-weight="700"])) .chat-room-wrapper[data-room-art] {
   & > .page-header .chat-presence, & > .page-body :is(.chat-bubble-role-user, .chat-bubble-role-assistant) { font-family: var(--float-sans); font-weight: 400; }

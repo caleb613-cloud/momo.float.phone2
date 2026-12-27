@@ -42,17 +42,25 @@ export function formatChatUiTime(dateStr: string): string {
     return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${hhmm}`;
 }
 
-/** 泡泡旁邊的時間：12 小時制，例如「晚上 11:29」 */
+/** 泡泡旁邊的時間：12 小時制，例如「晚上11:29」 */
 export function formatBubbleTime(iso: string): string {
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return "";
     const hour = date.getHours();
     const label = hour < 6 ? "凌晨" : hour < 12 ? "上午" : hour < 18 ? "下午" : "晚上";
-    return `${label} ${hour % 12 || 12}:${padTwo(date.getMinutes())}`;
+    return `${label}${hour % 12 || 12}:${padTwo(date.getMinutes())}`;
 }
 
-/** 聊天室中間的日期膠囊：當天的前面補「今天」 */
-export function formatDayStamp(iso: string): string {
-    const label = formatChatUiTime(iso);
-    return /^\d\d:\d\d$/.test(label) ? `今天 ${label}` : label;
+/** 聊天室中間的日期膠囊，只寫日期：今天、昨天、12/12（週六）、2025年6月18日週三 */
+export function formatDayStamp(iso: string, now = new Date()): string {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "";
+    const daysAgo = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+        - new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()) / 86400000);
+    if (daysAgo === 0) return "今天";
+    if (daysAgo === 1) return "昨天";
+    const week = `週${"日一二三四五六"[date.getDay()]}`;
+    return date.getFullYear() === now.getFullYear()
+        ? `${date.getMonth() + 1}/${date.getDate()}（${week}）`
+        : `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日${week}`;
 }
