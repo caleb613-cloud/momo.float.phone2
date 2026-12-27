@@ -64,6 +64,7 @@ import { extractFinishReason } from "./api-helpers";
 import { fetchLlmPayload } from "./llm-http";
 import { trimPartialReply } from "./generation-journal";
 import { askAboutLetter } from "./future-letters";
+import { overusedTopics, restedTopicLines, updateRestedTopics, type RestedTopic } from "./rested-topics";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { recordMemoryUsage } from "./memory-usage-log";
@@ -2112,7 +2113,7 @@ export function buildPrivateChatRealWorldParts(input: {
 export type PrivateChatTailKey =
     | "blacklist" | "meetingInvite" | "remark" | "realWorld" | "pins" | "offlineReminder"
     | "now" | "innerCarry" | "innerRule" | "goals" | "wallet" | "mood" | "offlineBridge"
-    | "rhythm" | "opener" | "followUp" | "proactiveFollowUp" | "personaAnchor";
+    | "rhythm" | "opener" | "followUp" | "proactiveFollowUp" | "restedTopics" | "personaAnchor";
 
 /** 會隨「現在」或最新幾則聊天改變的段落：微信雲端回覆不能在同步那一刻寫死，改成到點再挑對應時段的版本。 */
 export const PRIVATE_CHAT_TAIL_TIMED_KEYS: readonly PrivateChatTailKey[] = ["now", "innerCarry", "mood", "offlineBridge", "opener", "followUp"];
@@ -2141,6 +2142,16 @@ export type PrivateChatTailContext = {
 
 type PrivateChatTailState = { llmMessages: LLMMessage[]; realWorldMessage: string };
 
+/** 她說過不要再提、還沒自己提起的事（同一次組裝只看一次歷史） */
+const restedByContext = new WeakMap<ChatMessage[], RestedTopic[]>();
+function restedFor(ctx: PrivateChatTailContext): RestedTopic[] {
+    const known = restedByContext.get(ctx.history);
+    if (known) return known;
+    const rested = updateRestedTopics([ctx.character.id], ctx.history);
+    restedByContext.set(ctx.history, rested);
+    return rested;
+}
+
 /** 算出某一段的內容（可能多則或沒有）。微信雲端按時段重算 PRIVATE_CHAT_TAIL_TIMED_KEYS 也走這裡。 */
 export function renderPrivateChatTailSection(
     key: PrivateChatTailKey,
@@ -2151,7 +2162,16 @@ export function renderPrivateChatTailSection(
     const historyForPrompt = ctx.history;
     const now = ctx.now;
     const userName = userIdentity?.name?.trim() || "對方";
+    // 她說過不要提的事：其他段落也不再帶到（上一輪內心、接續、目標）
+    const quiet = (text: string) => restedFor(ctx).some(item => text.includes(item.word)) ? [] : [text];
     switch (key) {
+        case "restedTopics": {
+            const rested = restedFor(ctx);
+            // 線下一段很長，用過的詞另外有「前文用過的不再寫」管，這裡只帶她說過的
+            const overused = ctx.isOfflineMode ? [] : overusedTopics(historyForPrompt, [character.name, userName, session.alias ?? "", session.characterRemarkForUser ?? "", character.persona ?? "", character.personality ?? ""]);
+            const lines = restedTopicLines(rested, overused, userName);
+            return lines.length ? [`### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}`] : [];
+        }
         case "blacklist":
             // 當前狀態用一條直白提示兜底；具體拉黑/解除事件已寫入私聊短期記憶。
             return session.isBlacklisted
@@ -2178,7 +2198,7 @@ export function renderPrivateChatTailSection(
             // 由 appendPrivateChatTail 放（要看前面已經講過的行、放在此刻段前）
             return [];
         case "pins":
-            return ctx.pins !== null ? [`### 便利貼（這幾天要放在心上，自然帶到就好，不用每句都提；已經做完、取消或改期的，禁止再催，照聊天裡最新的說法）\n${ctx.pins}`] : [];
+            return ctx.pins !== null ? [`### 便利貼（這幾天的事，知道就好：被問到、時間快到，或話題剛好講到才說，禁止每次開口都帶到；已經做完、取消或改期的，禁止再催，照聊天裡最新的說法）\n${ctx.pins}`] : [];
         case "offlineReminder": {
             // 線下：貼在最新訊息旁的寫法提醒。人稱、稱呼、只寫發生過的每輪都帶（含本體與改過格式的人）；
             // 小說筆法規則在時（本體以外、出廠格式或按過「加進去」）再帶篇幅、對白、換詞與隨機切入點
@@ -2232,14 +2252,14 @@ export function renderPrivateChatTailSection(
         case "innerCarry": {
             if (ctx.statusRegionMode !== "native") return [];
             const carry = buildInnerThoughtCarryLine(historyForPrompt);
-            return carry ? [carry] : [];
+            return carry ? quiet(carry) : [];
         }
         case "innerRule":
             // 內心想法寫什麼：生活型角色以自己的事為主，本體只寫真實的想法和感受
             return ctx.statusRegionMode === "native" ? [(aiSelf ? INNER_THOUGHT_RULE_AI_SELF : INNER_THOUGHT_RULE) + (ctx.isCall ? INNER_THOUGHT_CLOSE_RULE : "")] : [];
         case "goals": {
             const goalsLine = aiSelf ? "" : buildGoalsPromptLine(character.id);
-            return goalsLine ? [goalsLine] : [];
+            return goalsLine ? quiet(goalsLine) : [];
         }
         case "wallet": {
             const walletLine = aiSelf ? "" : buildWalletPromptLine(character.id);
@@ -2275,12 +2295,12 @@ export function renderPrivateChatTailSection(
         case "followUp": {
             // 接續上次：隔了一段時間她才回來，空白前她說過要去做的事，可以問後來怎麼樣（便利貼已記著的不重複）
             const followUp = buildFollowUpLine(historyForPrompt, userName, ctx.pins ?? "");
-            return followUp ? [followUp] : [];
+            return followUp ? quiet(followUp) : [];
         }
         case "proactiveFollowUp": {
             if (!ctx.proactiveTurn) return [];
             const proactiveFollowUp = buildProactiveFollowUpLine(historyForPrompt, userName, now.getTime(), ctx.pins ?? "");
-            return proactiveFollowUp ? [proactiveFollowUp] : [];
+            return proactiveFollowUp ? quiet(proactiveFollowUp) : [];
         }
         case "personaAnchor":
             // 回話前的人設提醒：緊貼最新訊息，從角色卡與關係設定自動摘
@@ -2335,7 +2355,10 @@ export function appendPrivateChatTail(
     }
     // 便利貼放在現實世界之後、線下每輪提醒與此刻之前（每輪提醒要在最後）
     emit("pins");
-    if (!session.isGroup && isOfflineMode) emit("offlineReminder");
+    if (!session.isGroup && isOfflineMode) {
+        emit("offlineReminder");
+        emit("restedTopics");
+    }
     if (onlineChat) {
         // 活人感：緊貼最新訊息的「此刻」與上一輪內心；只讀已載入的歷史與本機設定，不增加請求
         try {
@@ -2358,6 +2381,9 @@ export function appendPrivateChatTail(
             emit("followUp");
             emit("proactiveFollowUp");
         } catch { /* 接續提示失敗不影響回覆 */ }
+        try {
+            emit("restedTopics");
+        } catch { /* 先不要提的事讀不到不影響回覆 */ }
         try {
             emit("personaAnchor");
         } catch { /* 提醒失敗不影響回覆 */ }

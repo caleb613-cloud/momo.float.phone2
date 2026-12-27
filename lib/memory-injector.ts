@@ -7,6 +7,8 @@ import { loadCharacters } from "./character-storage";
 import { memoryTimeRange } from "./memory-recall-query";
 import { memoryEventIso } from "./memory-event-time";
 import { boxMemberIds, boxTitle, isBox } from "./memory-boxes";
+import { getSystemTimeZone } from "./character-time";
+import { dayNote } from "./date-anchors";
 
 const DAY_MS = 86_400_000;
 
@@ -70,7 +72,9 @@ export function formatLongTermMemories(memories: MemoryEntry[], options: { now?:
         const label = isBox(entry) ? `事件：${boxTitle(entry)}` : memoryCategoryLabel(entry.category);
         const date = memoryDateLabel(entry, now, timeZone);
         const head = [label ? `[${label}]` : "", date].filter(Boolean).join(" ");
-        return head ? `${head} ${entry.content}` : entry.content;
+        // 記憶裡的「明天」是記下那天的明天：附上真正的日期，免得每天都當成明天。盒是好幾天整合的，不附
+        const days = isBox(entry) || entry.metadata?.origin === "import" ? "" : dayNote(entry.content, new Date(memoryEventIso(entry)), new Date(now), timeZone || getSystemTimeZone());
+        return `${head ? `${head} ` : ""}${entry.content}${days}`;
     };
     const lines: string[] = [];
     for (const group of groupRecalledMemories(memories)) {

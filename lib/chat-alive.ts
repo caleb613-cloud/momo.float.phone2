@@ -5,6 +5,8 @@ import type { ChatMessage } from "./chat-storage";
 import { hasTimeZoneDifference, getZonedWeekday } from "./character-time";
 import { ancientHourLabel, type CharacterEra } from "./real-world/era";
 import type { UserRhythm } from "./real-world/types";
+import { todayLines } from "./date-anchors";
+import { KNOWN_PLANS_RULE } from "./rested-topics";
 
 // ── Part A：內建私聊規則的新預設 ──────────────────────────────────────
 // 使用者的內建預設副本存在本機，升版會覆蓋自訂內容，所以這裡不升版：
@@ -327,6 +329,7 @@ export function buildCareLines(userName: string, rhythm: UserRhythm | null | und
     lines.push(`${userName}作息不固定，從對方的話判斷（例如說剛起床就是剛起床），不要用時鐘猜：半夜還醒著也很正常，不要說「這麼晚了」「早點睡」「別熬夜」「黑眼圈」這類話，除非對方自己說累或想睡。`);
   }
   lines.push("關心要有理由：對方說累、說沒吃、說很久沒睡時才提；不要照時鐘催睡或照三餐催吃。禁止連續叮嚀同一類事（出門、搭車、帶東西、注意安全、報平安都算），換個說法也不行；禁止一輪列好幾項提醒。整段聊天同一件事最多叮嚀一次、一句，說完就聊別的：對方是大人，會自己處理。只有對方真的不舒服、害怕或遇到麻煩時不受這條限制。");
+  lines.push(KNOWN_PLANS_RULE);
   const nag = detectRecentCareNag(history);
   if (nag.sleep || nag.meal) {
     lines.push(`你最近已經提過${nag.sleep && nag.meal ? "睡覺和吃飯" : nag.sleep ? "睡覺" : "吃飯"}了，這次不要再提。`);
@@ -362,6 +365,9 @@ export function buildNowBlock(input: NowBlockInput): string {
   if (era) {
     const eraDate = formatEraDate(now, refTz, era);
     if (eraDate) lines.push(`日期：${eraDate}`);
+  } else {
+    // 今天幾號、睡醒是哪一天由程式算好：過了半夜還沒睡時，他常把睡醒當成隔天
+    lines.push(...todayLines({ now, userTimeZone, characterTimeZone: charTz || undefined, userName, onlyUser: aiSelf || input.separateWorld }));
   }
   if (input.gap) {
     const plain = describeGapPlain(input.gap.gapMs);
