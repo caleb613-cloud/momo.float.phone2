@@ -404,6 +404,8 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_custom_app_suggestions_v1",
         ],
         prefixes: [
+          // 日記最早的那幾段跟日記放一起；舊備份放在「創作與玩法」，匯入時兩邊都認（見 backup.ts）
+          "ai_phone_diary_entries_old_",
           "music-search-cache:",
           "music-playlist-tracks-",
           "music-playlist-detail-",
@@ -491,7 +493,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "mixology_profile_v1",
           "mixology_connectors_v1",
         ],
-        prefixes: ["ai_phone_diary_entries_old_", "ai_phone_checkphone_unread_", "map_world_theme_", "map_adventure_summary_", "ai_phone_black_market_theater_events_"],
+        prefixes: ["ai_phone_checkphone_unread_", "map_world_theme_", "map_adventure_summary_", "ai_phone_black_market_theater_events_"],
       },
       { type: "localStorage", label: "棲所生圖開關", keys: ["dwelling_image_gen_enabled"] },
     ],
