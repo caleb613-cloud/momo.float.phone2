@@ -1546,6 +1546,27 @@ export function createToolExecutionId(): string {
     return `toolrun_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+// 私聊新存了幾則（還沒算進「多久整理一次記憶」的）：每個角色一份，只在這次開著時有用，重開後會整個重數
+const _savedSinceSettle = new Map<string, { total: number; replies: number }>();
+const NOT_A_CHAT_LINE = new Set(["tool_call", "tool_result", "tool_notice", "memory_write_request", "reading_discuss"]);
+function noteSavedMessage(msg: ChatMessage): void {
+    if ((msg.role !== "user" && msg.role !== "assistant") || msg.nativeToolCalls?.length || NOT_A_CHAT_LINE.has(msg.mediaType ?? "")) return;
+    if (!msg.content?.trim() && !msg.mediaType) return;
+    const session = _sessionsCache.find(item => item.id === msg.sessionId);
+    if (!session || session.isGroup) return;
+    const seen = _savedSinceSettle.get(session.contactId) ?? { total: 0, replies: 0 };
+    seen.total += 1;
+    if (msg.role === "assistant") seen.replies += 1;
+    _savedSinceSettle.set(session.contactId, seen);
+}
+/** 拿走這個角色新存的則數；他還沒回過（這一輪沒成）就留著、回 0。always：線下那種不看他有沒有回 */
+export function takeSavedMessageCount(characterId: string, always = false): number {
+    const seen = _savedSinceSettle.get(characterId);
+    if (!seen || (!seen.replies && !always)) return 0;
+    _savedSinceSettle.delete(characterId);
+    return seen.total;
+}
+
 export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "status"> & {
     status?: ChatMessageStatus;
     createdAt?: string;
@@ -1578,6 +1599,7 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
     _messagesCache.push(newMsg);
     noteMessageAppended(newMsg);
     dbPutMessage(newMsg);
+    noteSavedMessage(newMsg);
     // 補送的訊息帶的是原本該送出的時間、手機時間往回調過，都可能比整理進度還早
     noteLateMessage(_sessionsForLate(newMsg.sessionId), newMsg);
     resolvePendingAvatarRecommendation(newMsg);
@@ -1650,6 +1672,7 @@ export function upsertImportedChatMessage(msg: ChatMessage): { message: ChatMess
     dbPutMessage(newMsg);
     const owner = _sessionsForLate(newMsg.sessionId);
     if (owner.length) noteLateMessage(owner, newMsg);
+    noteSavedMessage(newMsg);
 
     // 只有真正可能成為「最後一條可見訊息」時才做全量預覽重新整理：
     // loadChatSessions() 會遍歷全部會話並對整張訊息快取排序，逐條匯入

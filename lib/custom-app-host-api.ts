@@ -1,5 +1,6 @@
 "use client";
 
+import { settleChatMemory } from "./chat-memory-settle";
 import type { CustomAppPermission, CustomAppPromptProfile, InstalledCustomApp } from "./custom-app-types";
 import {
   appendCustomAppTimelineEntry,
@@ -2046,6 +2047,7 @@ async function generateCustomAppTextUnlimited(app: InstalledCustomApp, record: R
       });
     },
   });
+  if (!session.isGroup) settleChatMemory(session.contactId, 2);
   const serializedMessages = appendMessages.map(serializeCustomAppContextMessage);
   return {
     text: flattenCompletionResult(completion),
