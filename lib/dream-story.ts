@@ -15,19 +15,26 @@ import {
 } from "./chat-offline-bridge";
 import { buildDreamWakeReality, dreamWakeRules, DREAM_WAKE_MAX_CHARS, DREAM_WAKE_MIN_CHARS } from "./dream-wake";
 import { fitStoryTurns, storyAdvanceNote, storyFollowNote, storyJoinNote, usedPhrasesNote } from "./story-continuity";
-import { DREAMS_UPDATED_EVENT, dreamMaterialLines, dreamNoQuoteRule, hasRecentPrivateChat, loadDreamContext, type DreamContext } from "./dream-theatre";
+import { DREAMS_UPDATED_EVENT, dreamMaterialLines, dreamKnownPeople, dreamNoQuoteRule, hasRecentPrivateChat, loadDreamContext, type DreamContext } from "./dream-theatre";
 import {
   DREAM_ADULT_RULE,
   DREAM_STORIES_KEY,
   dreamChatUse,
   dreamDirectionLabel,
   dreamDirectionLines,
+  dreamCastLines,
   dreamDirectionReminder,
   dreamIdentityRule,
+  dreamOddnessLines,
+  normalizeDreamCast,
+  normalizeDreamOddness,
   drawDreamPlan,
   normalizeDreamDirection,
   recentDreamLines,
+  type DreamBasis,
+  type DreamCast,
   type DreamDirection,
+  type DreamOddness,
 } from "./dream-variety";
 
 export { DREAM_STORIES_KEY };
@@ -62,6 +69,9 @@ export type DreamStory = {
   direction?: DreamDirection;
   /** 這場有「白天的影子」（給了主題也可能有）；開場決定，整場一樣 */
   shadow?: true;
+  /** 這場有多怪、夢裡的其他人：跟方向一起抽；給了主題的、舊的夢沒有 */
+  oddness?: DreamOddness;
+  cast?: DreamCast;
   turns: DreamStoryTurn[];
 };
 
@@ -134,7 +144,7 @@ export function newDreamStory(characterId: string, seed: string, style: OfflineS
     seed: theme,
     style: normalizeOfflineStyle(style),
     aware,
-    ...drawDreamPlan(characterId, { theme: Boolean(theme), hasChat: hasRecentPrivateChat(characterId) }),
+    ...drawDreamPlan(characterId, { theme: Boolean(theme), hasChat: hasRecentPrivateChat(characterId), known: theme ? [] : dreamKnownPeople(characterId) }),
     turns: [],
   };
 }
@@ -151,17 +161,30 @@ const fill = (s: string, char: string, user: string) => s.replace(/\{\{char\}\}/
 
 /** 寫夢的寫法：線下小說筆法的篇幅、筆法、內心／動作、人稱、分段，以及不代寫、少套話、口吻 */
 /** 他知不知道這是夢：開場選的，這場夢內固定 */
-export function dreamAwarenessLine(aware: boolean, name: string): string {
+export function dreamAwarenessLine(aware: boolean, name: string, odd = true): string {
   return aware
     ? `${name}心裡有數，知道眼前是什麼，所以可以比平常大膽、順著自己想做的去做。這只從他的舉動看得出來：整場最多用一個小動作或神情帶過一次，不說破；前文帶過就不再提，旁白也不解說。`
-    : `對${name}來說，眼前的一切正在發生：他照著眼前的人和事反應，不追究原因。可以隱約覺得哪裡對不上、又說不上來，但不會因此停下來想通。`;
+    : `對${name}來說，眼前的一切正在發生：他照著眼前的人和事反應，不追究原因。${odd ? "可以隱約覺得哪裡對不上、又說不上來，但不會因此停下來想通。" : ""}`;
 }
 
 /**
  * 夢的質感（Amber 要保留）：開場有對不上的地方、隱約覺得怪；之後不要每段重複。
  * 只列種類，不放具體例子，免得每場夢都照抄同一個。
+ * 照這場抽到的程度：正常的不硬塞怪事、只有一處不對的就那一處、她給主題的照主題；稀奇古怪和舊的夢（沒抽過）照原本的寫法。
  */
-export function dreamTextureRule(name: string, opening: boolean): string {
+export function dreamTextureRule(name: string, opening: boolean, basis: DreamBasis = {}, user = "使用者"): string {
+  const link = "換場景時從上一段最後的狀態接過去，寫出兩人怎麼過去的，禁止沒有交代就跳到別的時間地點。";
+  if (basis.seed) return `- **夢的質感**：照${user}寫的主題，主題怪才怪；主題沒寫到怪事就照正常的故事寫，禁止硬加不合邏輯的事。${opening ? "" : link}`;
+  if (basis.oddness === "plain") {
+    return opening
+      ? `- **夢的質感**：這是一段正常的故事，開場就交代清楚誰在哪裡、正在做什麼，後面照因果往下走。禁止不合邏輯的事和無關的意象。`
+      : `- **夢的質感**：照正常的故事往下寫，前後有因果。${link}禁止由你加進不合邏輯的事；${user}自己寫了怪事，就順著接。`;
+  }
+  if (basis.oddness === "one") {
+    return opening
+      ? `- **夢的質感**：照正常的故事寫，只有一處不對，開場就寫進具體的畫面；${name}可以隱約覺得哪裡怪，又說不上來。禁止再加別的怪事。`
+      : `- **夢的質感**：照正常的故事往下寫，前文那一處不對還在，不要每段重提。${link}禁止由你再加別的怪事；${user}自己寫了怪事，就順著接。`;
+  }
   return opening
     ? `- **夢的質感**：開場就有對不上的地方，從時間地點錯開相接、物件或空間不合常理、身體的感覺或記憶對不起來這幾種裡挑一兩樣，寫進具體的畫面；${name}可以隱約覺得哪裡怪，又說不上來。寫在開頭就好，後面不要每段重提。`
     : `- **夢的質感**：不可能的事照樣可以發生，也可以走到現在這裡到不了的地方；換場景時從上一段最後的狀態接過去，寫出兩人怎麼過去的，過去的方式可以不合常理，禁止沒有交代就跳到別的時間地點。開頭寫過的錯位感和${name}隱約覺得怪的心情，不要每段重提。`;
@@ -234,16 +257,19 @@ export function buildDreamStoryMessages(
   const awake = isWakeTurn(story, action);
   const names = { char: name, user: userName };
   const opened = story.turns.some(t => t.role === "char");
-  const basis = { seed: story.seed, direction: normalizeDreamDirection(story.direction) };
-  const direction = awake ? [] : dreamDirectionLines(basis, names);
+  const cast = normalizeDreamCast(story.cast);
+  const basis: DreamBasis = { seed: story.seed, direction: normalizeDreamDirection(story.direction), oddness: normalizeDreamOddness(story.oddness), cast };
+  // 正常的、只有一處不對的、照主題的：開頭那句不先說「什麼都可能發生」
+  const loose = !basis.seed && (!basis.oddness || basis.oddness === "wild");
+  const direction = awake ? [] : [dreamDirectionLines(basis, names), dreamOddnessLines(basis, names), dreamCastLines(basis, names)].filter(lines => lines.length).flatMap((lines, i) => (i ? ["", ...lines] : lines));
   // 進行到一半的舊夢沒有方向：照前文寫，不拿別場來要求它換
   const recentDreams = awake || (opened && !basis.seed && !basis.direction) ? [] : ctx.recentDreams ?? [];
   const system = [
     ...(awake
       ? [`你是「${name}」。你剛做完一場夢，夢裡有${userName}。那只是一場夢：現實什麼都沒有改變，也不必解釋夢的邏輯。`]
       : [
-          `你是「${name}」。你要寫的是一場夢，${userName}也在裡面。這裡有自己的道理：隔得再遠的人也可以面對面，${opened ? "時間和地點可以用不合常理的方式相接，但前後的動作要連得起來" : "時間和地點可以隨意相接"}，平常不可能的事照樣會發生，而且不必解釋。`,
-          dreamAwarenessLine(story.aware === true, name),
+          `你是「${name}」。你要寫的是一場夢，${userName}也在裡面。這裡有自己的道理：隔得再遠的人也可以面對面，${loose ? `${opened ? "時間和地點可以用不合常理的方式相接，但前後的動作要連得起來" : "時間和地點可以隨意相接"}，平常不可能的事照樣會發生，而且不必解釋。` : "而且不必解釋；時間、地點和前後的動作要連得起來。"}`,
+          dreamAwarenessLine(story.aware === true, name, loose || basis.oddness === "one"),
         ]),
     `請以「${name}」的內心與你們的關係，用小說的筆法把這場夢一段一段寫下去。`,
     ...(realWorld ? ["", ...(awake ? [] : ["（下面這段只是給你的背景說明，不要寫進正文）"]), realWorld] : []),
@@ -255,7 +281,7 @@ export function buildDreamStoryMessages(
     "",
     "寫法：",
     ...dreamStoryWritingRules(story.style, { char: name, user: userName }),
-    ...(awake ? [] : [dreamTextureRule(name, !opened), dreamNoBreakRule(names)]),
+    ...(awake ? [] : [dreamTextureRule(name, !opened, basis, userName), dreamNoBreakRule(names)]),
     awake
       ? `- 人物、關係和身分照上面的設定；禁止編造${userName}以前做過或說過的事，也禁止把夢裡的情節當成你們有過的共同經歷。`
       : dreamIdentityRule(basis, names),
@@ -281,7 +307,7 @@ export function buildDreamStoryMessages(
     ...(ctx.wakeReality ? ["", ctx.wakeReality] : []),
     ...(ctx.mood ? ["", ctx.mood] : []),
     "",
-    ...dreamWakeRules({ char: name, user: userName }, story.aware === true),
+    ...dreamWakeRules({ char: name, user: userName }, story.aware === true, cast),
     "- 筆法照上面的寫法（內心／動作側重、人稱、分段），但篇幅改照這裡的字數。",
     "只輸出醒來這一段的正文。",
   ].join("\n");

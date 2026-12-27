@@ -5,6 +5,7 @@ import { getCurrentCalendarScheduleForPrompt, loadCalendarWeekPlan, zonedWallClo
 import { formatIsoDate, getWeekStartIso } from "./calendar-utils";
 import { getScheduleNow } from "./schedule-now";
 import { isUnagreedUserPlan, loadUserPlanContext, USER_PLAN_TAG } from "./schedule-user-plan";
+import { dreamCastWakeRule, type DreamCast } from "./dream-variety";
 import { buildAppRealWorldBlock, isAiSelfCharacter } from "./real-world/prompt";
 
 export const DREAM_WAKE_MIN_CHARS = 300;
@@ -51,7 +52,7 @@ function toMinutes(t: string): number {
 }
 
 /** 醒來段落的寫法。aware：他在夢裡知不知道是夢。 */
-export function dreamWakeRules(names: { char: string; user: string }, aware: boolean): string[] {
+export function dreamWakeRules(names: { char: string; user: string }, aware: boolean, cast?: DreamCast): string[] {
   const { char, user } = names;
   return [
     `- 這一段寫的是夢結束後，${char}在現實裡醒來：${DREAM_WAKE_MIN_CHARS}～${DREAM_WAKE_MAX_CHARS} 字，第三人稱，分成幾段。`,
@@ -63,6 +64,7 @@ export function dreamWakeRules(names: { char: string; user: string }, aware: boo
       ? `- ${char}在夢裡就知道是夢：醒來時是「果然是夢」的心情，可以有一點捨不得或好笑。`
       : `- ${char}在夢裡一直以為是真的：醒來那一刻才發現原來是夢，寫出這個落差。`,
     `- 夢裡換過的身分、世界、年代和兩人怎麼認識，醒來就不算數：${char}是角色設定裡的自己，跟${user}的關係照設定；禁止當成真的發生過，也禁止說成前世或回憶。`,
+    ...dreamCastWakeRule(cast, names),
     "- 現實什麼都沒改變，不要讓夢裡的事延續到現實；結尾停在他自己的一個小動作或念頭上，不要總結、不要說教。",
   ];
 }
