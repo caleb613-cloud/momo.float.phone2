@@ -26,6 +26,9 @@ export const PREV_GROUP_SPECTATOR_ADVANCE_RULE = "- 本群沒有使用者發言�
 export const GROUP_SPECTATOR_ADVANCE_RULE = "- 本群沒有使用者發言，每輪由角色們自主推進：接著上一輪的話題聊、挑起新話題、聊起以前的事、分享各自近況、發生摩擦都可以。";
 export const PREV_GROUP_WHO_SPEAKS_RULE = "- 不必每個角色都發言，照話題自然決定誰加入；可以來回吵好幾輪，也不必每人只講一次。";
 export const GROUP_WHO_SPEAKS_RULE = "- 不必每個角色都發言，照話題和人設自然決定誰加入；可以來回好幾輪，也可以一兩句就停，不必每人只講一次。";
+/** 上一版出廠原文：沒有例外，只有一個人答得出來時也要求換人 */
+export const PREV_GROUP_ORDER_VARY_RULE = "- **連續輪次的發言順序不得相同，每一輪的順序都必須發生變化**：尤其本輪第一個開口的角色不要和上一輪相同；穿插次序也要換。例如上一輪是 A➡️B➡️A➡️B➡️C，下一輪就要換成不同順序，如 C➡️A➡️B➡️A。每次輸出前對照上一輪自檢，若順序雷同必須重排。";
+export const GROUP_ORDER_VARY_RULE = `${PREV_GROUP_ORDER_VARY_RULE.replace(/。$/, "；")}例外：{{user}}點名的人，或只有一個人看得到、聽得到、答得出來時，就由那個人接著回，可以連續幾輪都先開口，也可以整輪只有那個人說話，這時不必為了換順序找別人插話。`;
 export const PREV_GROUP_QUESTION_RULE = "- 當{{user}}丟擲問題的時候，不要所有人都回應，有人回應，有人接話/諷刺/調侃/捧場。";
 export const GROUP_QUESTION_RULE = "- {{user}}問問題時，不要所有人都回應；誰回、誰接話、誰不出聲，照各自的人設和彼此的關係。";
 export const GROUP_LENGTH_RULE =
@@ -176,6 +179,7 @@ const LEGACY_GROUP_RULES: ReadonlyArray<readonly [string, string | null]> = [
     [PREV_GROUP_TENSION_RULE, GROUP_TENSION_RULE],
     [PREV_GROUP_SPECTATOR_ADVANCE_RULE, GROUP_SPECTATOR_ADVANCE_RULE],
     [PREV_GROUP_WHO_SPEAKS_RULE, GROUP_WHO_SPEAKS_RULE],
+    [PREV_GROUP_ORDER_VARY_RULE, GROUP_ORDER_VARY_RULE],
     [PREV_GROUP_QUESTION_RULE, GROUP_QUESTION_RULE],
     ["【示例】[蕭齊]: [照片:使用參考圖:雨夜計程車後座，蕭齊側臉貼著車窗，霓虹燈光在車窗玻璃上暈開紅藍光斑，近景特寫，昏暗氛圍]", GROUP_PHOTO_EXAMPLE],
     [[

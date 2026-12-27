@@ -222,7 +222,7 @@ function formatArchivedChaptersForPrompt(session: CoCreateSession): string {
   const archived = session.chapters.filter((chapter) => Boolean(chapter.archivedAt));
   if (archived.length === 0) return "暫無已結束章節。";
   const recentFullCount = Math.max(0, Math.min(10, Number(session.settings?.recentFullTextChapters ?? 2)));
-  const fullTextChapters = archived.slice(-recentFullCount).filter((chapter) => chapter.content?.trim());
+  const fullTextChapters = (recentFullCount > 0 ? archived.slice(-recentFullCount) : []).filter((chapter) => chapter.content?.trim());
   if (fullTextChapters.length === 0) return "已結束章節的標題與摘要見上方章節目錄。";
   const intro = `> 按時間順序，最近 ${fullTextChapters.length} 章全文；更早的章節請用「檢視」動作讀取。`;
   const blocks = fullTextChapters.map((chapter) => [
@@ -314,6 +314,7 @@ export function buildCoCreateUsedNote(session: CoCreateSession, userName: string
     names: { char: "", user: userName },
     others: session.cast.map((member) => member.name),
     latest: [...session.messages].reverse().find((message) => message.role === "user")?.content,
+    userTexts: session.messages.filter((message) => message.role === "user").map((message) => message.content),
   });
   return used ? `${used}\n只管接下來新寫的正文，禁止因此去改已經寫好的段落；${userName}指定的用語、作家筆記裡刻意重複的伏筆照常寫。` : "";
 }
