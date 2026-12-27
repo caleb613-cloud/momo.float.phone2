@@ -103,7 +103,7 @@ const INNER_THOUGHT_RULE_AI_SELF = "[內心] 只寫你身為 AI 此刻真實的�
 import { buildToneSamplesBlock } from "./real-world/tone-samples";
 import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, normalizeTimeZone, type CharacterTimeContext } from "./character-time";
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
-import { buildOfflineBridgeMessages, buildOfflineTurnReminder, offlineNoMeeting, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
+import { buildOfflineBridgeMessages, buildOfflineTurnReminder, offlineNoMeeting, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { buildOpenerHint, buildRhythmHint } from "./chat-rhythm";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
 import { buildTaiwanPhrasingLine } from "./taiwan-phrasing";
@@ -124,7 +124,7 @@ import { pushApiLog } from "./api-log-store";
 import { countPromptChars, createStreamMetaCollector, formatFailureLine, metaFromResponse, recordUsageFailure, recordUsageSuccess, savePromptSplit, type ResponseMeta } from "./usage-log";
 export { getApiLogs, clearApiLogs, type DebugInfo } from "./api-log-store";
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
-import { noticeLlmCut } from "./llm-cut";
+import { LLM_CUT_MESSAGES, llmCutReason, noticeLlmCut, type LlmCut } from "./llm-cut";
 import { getInternalCapability, getInternalCapabilitySubToolDefinitions } from "./internal-capability-storage";
 import { isMediaStoreRef, loadMediaBlob } from "./media-cache-storage";
 import {
@@ -916,6 +916,8 @@ export async function sendLLMStreamRequest(
         skipTimestampStrip?: boolean;
         /** 收到一半斷線時回傳已收到的字（result.interrupted），不丟錯 */
         keepPartial?: boolean;
+        /** 模型這次的結束原因；有給的話由呼叫方自己說明，不跳共用提示 */
+        onFinishReason?: (reason: string | undefined) => void;
         includeReasoning?: boolean;
         appId?: string;
         appTags?: string[];
@@ -990,7 +992,8 @@ export async function sendLLMStreamRequest(
         });
         usageLogged = true;
         recordUsageSuccess({ characterName: meta?.characterName, configuredModel: config.defaultModel, meta: streamMeta, promptChars, sessionId: options?.debugSessionId });
-        noticeLlmCut(finishReason, options?.appId);
+        if (options?.onFinishReason) options.onFinishReason(finishReason);
+        else noticeLlmCut(finishReason, options?.appId);
 
         if (!options?.skipOutputRegex) {
             const macroEngine = new MacroEngine(meta?.characterName ?? "", meta?.userName ?? "使用者");
@@ -2194,6 +2197,7 @@ export function renderPrivateChatTailSection(
                 userName,
                 userGender: userIdentity?.gender,
                 novel,
+                factoryLength: state.llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)),
                 noMeeting,
             })];
         }
@@ -2709,6 +2713,8 @@ export type OfflineChatCompletionResult = ParsedOfflineResponse & {
     reasoning?: string;
     /** 收到一半斷線，正文只有前面那段 */
     interrupted?: boolean;
+    /** 寫到長度上限或被過濾停住，正文沒寫完 */
+    cut?: LlmCut;
 };
 
 /** 斷線留下的那段：去掉尾巴沒寫完的標籤；去掉後什麼都不剩就照一般失敗處理。 */
@@ -2722,6 +2728,19 @@ export function keepPartialReply(text: string, thinkingTag?: string): string {
 export function keepPartialOffline(text: string, thinkingTag?: string): string {
     const kept = keepPartialReply(text, thinkingTag);
     return /<content>/i.test(kept) && !/<\/content>/i.test(kept) ? `${kept}\n</content>` : kept;
+}
+
+/** 線下正文還沒收尾就被長度上限或過濾停住：補上結尾、標成沒寫完；正文一個字都沒有就當失敗。正文寫完、只斷在摘要的不算。 */
+export function closeCutOffline(text: string, finishReason: string | undefined, thinkingTag?: string): { text: string; cut?: LlmCut } {
+    const cut = llmCutReason(finishReason);
+    if (!cut || /<\/content>/i.test(text)) return { text };
+    const kept = trimPartialReply(text, thinkingTag);
+    let body = kept.replace(/<\/?content>/gi, "");
+    for (const tag of new Set(["thinking", "thought", "think", thinkingTag || "thinking"])) body = stripOnlineThinkingTag(body, tag);
+    if (!body.trim()) {
+        throw new ChatEngineError(`${LLM_CUT_MESSAGES[cut]}，正文還沒寫出來。${cut === "length" ? "可以把預設裡的回覆長度上限調高再試。" : ""}`);
+    }
+    return { text: /<content>/i.test(kept) ? `${kept}\n</content>` : kept, cut };
 }
 
 export async function generateOfflineChatCompletion(
@@ -2741,12 +2760,14 @@ export async function generateOfflineChatCompletion(
     const thinkingTag = preset?.thinking_tag?.trim() || "thinking";
     const offlineTagEnabled = preset?.offline_thinking_enabled === true;
     let reasoning = "";
+    let finishReason: string | undefined;
     const meta = { characterName: character.name, userName: userIdentity?.name };
     const requestOptions = {
         appTags: ["chat", "offline"],
         debugSessionId: session.id,
         signal: options?.signal,
         onReasoning: (t: string) => { reasoning = t; },
+        onFinishReason: (reason: string | undefined) => { finishReason = reason; },
     };
     let rawOutput: string;
     let interrupted = false;
@@ -2759,6 +2780,7 @@ export async function generateOfflineChatCompletion(
             debugSessionId: session.id,
             signal: options?.signal,
             keepPartial: true,
+            onFinishReason: requestOptions.onFinishReason,
         }, {
             onDelta: (text) => options.onStreamDelta?.(text),
             onReasoningDelta: (t) => { reasoning += t; },
@@ -2770,6 +2792,8 @@ export async function generateOfflineChatCompletion(
     }
     // 剔除預設配置的文本片段（<思考結束> 等殘留標籤），不進入記錄/提示詞
     rawOutput = stripPresetTexts(rawOutput, preset);
+    let cut: LlmCut | undefined;
+    if (!interrupted) ({ text: rawOutput, cut } = closeCutOffline(rawOutput, finishReason, thinkingTag));
     let parsed = parseOfflineResponse(rawOutput, summaryTag);
     // 思維鏈：預設開啟「線下標籤解析」時從正文提取 <thinking> 標籤；關閉時走模型原生 reasoning（官方預設行為）
     if (offlineTagEnabled) {
@@ -2807,7 +2831,7 @@ export async function generateOfflineChatCompletion(
         // 補提請求不帶 onReasoning：避免用補提請求的思維鏈覆蓋主請求已累積的完整思維鏈
         let retryRaw: string;
         try {
-            retryRaw = stripPresetTexts(await sendLLMRequest(config, preset, retryMessages, regexes, meta, { ...requestOptions, onReasoning: undefined }), preset);
+            retryRaw = stripPresetTexts(await sendLLMRequest(config, preset, retryMessages, regexes, meta, { ...requestOptions, onReasoning: undefined, onFinishReason: () => {} }), preset);
         } catch (error) {
             // 補摘要失敗不能把已經收到的正文一起丟掉；也不再補第二次
             throwIfAborted(options?.signal);
@@ -2832,6 +2856,7 @@ export async function generateOfflineChatCompletion(
         presetName: preset?.name || "內建預設",
         reasoning: reasoning || undefined,
         ...(interrupted ? { interrupted } : {}),
+        ...(cut ? { cut } : {}),
     };
 }
 

@@ -6,7 +6,7 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import { BookOpen } from "lucide-react";
 import { loadBindingConfig, loadPresets, resolveBinding, savePresets } from "@/lib/settings-storage";
-import { appendOfflineOptin, needsOfflineOptin, offlineOptinBlock, removeOfflineOptin, type OfflineOptinIdentifier } from "@/lib/chat-offline-bridge";
+import { appendOfflineOptin, findOfflineOptin, needsOfflineOptin, removeOfflineOptin, type OfflineOptinIdentifier } from "@/lib/chat-offline-bridge";
 
 function findTarget(contactId: string, isGroup: boolean) {
   const identifier: OfflineOptinIdentifier = isGroup ? "group_chat_offline_format" : "chat_offline_format";
@@ -24,7 +24,7 @@ export function OfflineRulesUpdateItem({ contactId, isGroup }: { contactId: stri
       const { identifier, prompt } = findTarget(contactId, isGroup);
       if (!prompt) return "none" as const;
       if (needsOfflineOptin(identifier, prompt.content)) return "missing" as const;
-      return prompt.content.includes(offlineOptinBlock(identifier)) ? "added" as const : "none" as const;
+      return findOfflineOptin(identifier, prompt.content) ? "added" as const : "none" as const;
     } catch {
       return "none" as const;
     }

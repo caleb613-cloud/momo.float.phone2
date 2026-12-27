@@ -28,7 +28,7 @@ test("線下寫法：預設是內心，只認得 inner／action", () => {
   assert.equal(resolveSessionOfflineStyle({ id: "not-stored", offlineStyle: "action" }), "action");
 });
 
-test("私聊線下：依寫法換上內心或動作那一行，篇幅以 1000 字為準", () => {
+test("私聊線下：依寫法換上內心或動作那一行，篇幅 1000 字起跳", () => {
   const raw = factory("chat_offline_format");
   const inner = adaptOfflineFormatRules("chat_offline_format", raw, undefined, false);
   const innerExplicit = adaptOfflineFormatRules("chat_offline_format", raw, undefined, false, "inner");
@@ -38,7 +38,7 @@ test("私聊線下：依寫法換上內心或動作那一行，篇幅以 1000 �
   assert.ok(action.includes(OFFLINE_STYLE_RULES.action) && !action.includes(OFFLINE_STYLE_RULES.inner));
   for (const out of [inner, action]) {
     assert.ok(out.includes(OFFLINE_NOVEL_MARKER));
-    assert.match(out, /1000 字左右為準/);
+    assert.match(out, /1000 字左右是起點，不是上限/);
     assert.ok(!/600–1000|1500 字/.test(out));
     assert.match(out, /必須只輸出兩個 XML 欄位：<content> 和 <\{\{offlineSummaryTag\}\}>/);
   }
@@ -62,7 +62,7 @@ test("群聊線下：出廠格式換成小說筆法加寫法，改過的不動�
   const action = adaptGroupOfflineFormatRules("group_chat_offline_format", raw, "action");
   assert.ok(inner.includes(GROUP_OFFLINE_STYLE_RULES.inner) && inner.includes(OFFLINE_NOVEL_MARKER));
   assert.ok(action.includes(GROUP_OFFLINE_STYLE_RULES.action) && !action.includes(GROUP_OFFLINE_STYLE_RULES.inner));
-  assert.match(action, /1000 字左右為準/);
+  assert.match(action, /1000 字左右是起點，不是上限/);
   assert.equal(adaptGroupOfflineFormatRules("group_chat_offline_format", inner, "action"), inner, "已換過不重複");
   const custom = raw.replace(LEGACY_GROUP_OFFLINE_CONTENT_RULE, "- <content> 群聊我自己寫。");
   // 改過的寫法不動；只在結尾標籤前多一行「設定優先」（組裝時加，不改存檔）
