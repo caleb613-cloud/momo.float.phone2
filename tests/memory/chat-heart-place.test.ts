@@ -1,0 +1,23 @@
+// 聊天室：角色泡泡旁的愛心排在時間正上方，跟時間同一格，不撐高那一列；只有愛心沒有泡泡的那種不動
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const room = readFileSync("components/chat/chat-room.tsx", "utf8");
+const css = readFileSync("styles/chat.css", "utf8");
+
+test("愛心在泡泡那一組裡、接在時間後面，點了一樣開內心", () => {
+  const at = room.indexOf("chat-heart-above-time");
+  assert.equal(room.split("chat-heart-above-time").length - 1, 1);
+  const wrap = room.lastIndexOf("chat-msg-content-wrap flex", at), time = room.lastIndexOf("chat-msg-time-line", at);
+  assert.ok(wrap < time && time < at);
+  assert.match(room.slice(at - 500, at), /msg\.role !== "user" && hasFoldedPanel[\s\S]*setExpandedThinkingId/);
+  assert.match(room, /isSilentThought \? \([\s\S]{0,1800}width="18" height="18"/);
+});
+
+test("負邊距抵掉自己的大小；跟時間同一格、左緣對齊；比時間淡，點開中才是原本的顏色", () => {
+  assert.match(css, /margin: calc\(-1 \* var\(--hit\) - var\(--time-line\)\) calc\(-1 \* var\(--hit\)\) var\(--time-line\) 0/);
+  assert.match(css, /chat-heart-above-time \{\s*grid-column: 2;\s*grid-row: var\(--time-row\);/);
+  assert.match(css, /opacity: \.6;/);
+  assert.match(css, /chat-heart-above-time\[data-active\] \{ opacity: 1; transform: none; \}/);
+});

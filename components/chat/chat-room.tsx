@@ -6883,20 +6883,22 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                 )}
                                                 <span>{formatBubbleTime(msg.createdAt)}</span>
                                             </span>
+                                            {/* 有內心或思考可看：愛心排在時間正上方，不佔高度（styles/chat.css） */}
+                                            {msg.role !== "user" && hasFoldedPanel && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); setExpandedThinkingId(prev => prev === msg.id ? null : msg.id); }}
+                                                    className="chat-monologue-heart chat-heart-above-time"
+                                                    {...(expandedMonologueId === msg.id ? { "data-active": "" } : {})}
+                                                    title="檢視摺疊狀態"
+                                                    aria-label="檢視摺疊狀態"
+                                                >
+                                                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                                                        <path d="M8 14s-6-4-6-8c0-2.5 1.5-4 3.5-4 1 0 2 .5 2.5 1.5C8.5 2.5 9.5 2 10.5 2 12.5 2 14 3.5 14 6c0 4-6 8-6 8z" fill="currentColor"/>
+                                                    </svg>
+                                                </button>
+                                            )}
                                         </div>}
-                                        {msg.role !== "user" && !isSilentThought && !isEmptyBubble && hasFoldedPanel && (
-                                            <button
-                                                onClick={(e) => { e.stopPropagation(); setExpandedThinkingId(prev => prev === msg.id ? null : msg.id); }}
-                                                className="chat-monologue-heart bg-none border-none cursor-pointer p-1 ts-14 leading-none self-end shrink-0 -ml-2"
-                                                {...(expandedMonologueId === msg.id ? { "data-active": "" } : {})}
-                                                title="檢視摺疊狀態"
-                                                aria-label="檢視摺疊狀態"
-                                            >
-                                                <svg viewBox="0 0 16 16" width="14" height="14" style={{display:"block"}}>
-                                                    <path d="M8 14s-6-4-6-8c0-2.5 1.5-4 3.5-4 1 0 2 .5 2.5 1.5C8.5 2.5 9.5 2 10.5 2 12.5 2 14 3.5 14 6c0 4-6 8-6 8z" fill="currentColor"/>
-                                                </svg>
-                                            </button>
-                                        )}
                                         {/* 模擬拉黑：角色訊息被使用者拒收的仿微信紅色感嘆號（角色氣泡右側） */}
                                         {msg.role === "assistant" && !isSilentThought && !isEmptyBubble && msg.status === "rejected" && (
                                             <span

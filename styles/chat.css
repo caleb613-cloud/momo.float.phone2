@@ -2906,6 +2906,33 @@
   overflow: visible;
 }
 
+/* 泡泡旁邊那顆：在時間正上方、左緣對齊時間。上下左右的負邊距剛好抵掉自己的大小，不會撐高那一列 */
+.chat-msg-content-wrap > button.chat-heart-above-time {
+  --hit: 28px;
+  position: relative;
+  align-self: flex-end;
+  width: var(--hit);
+  height: var(--hit);
+  margin: calc(-1 * var(--hit)) 0 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none !important;
+  cursor: pointer;
+  opacity: .6;
+  transition: color .2s, opacity .2s;
+}
+.chat-msg-content-wrap > button.chat-heart-above-time > svg {
+  position: absolute;
+  right: 0;
+  bottom: 2px;
+  display: block;
+  width: 11.5px;
+  height: 11.5px;
+  filter: none !important;
+}
+.chat-msg-content-wrap > button.chat-heart-above-time[data-active] { opacity: 1; transform: none; }
+
 /* ── Input textarea ── */
 .chat-input-textarea {
   border: none;
@@ -7590,6 +7617,24 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 1px;
+  }
+}
+/* 時間在泡泡旁邊時：愛心和時間放同一格 */
+@media (min-width: 360px) {
+  .chat-msg-content-wrap:has(> [data-msg-id]:not([data-media="meeting_invite"])):has(> .chat-heart-above-time) {
+    --time-row: 1;
+    --time-line: calc(13px * var(--app-text-scale, 1));
+    &:has(> .chat-group-sender-name) { --time-row: 2; }
+    & > .chat-msg-time-line { grid-column: 2; grid-row: var(--time-row); }
+    & > button.chat-heart-above-time {
+      grid-column: 2;
+      grid-row: var(--time-row);
+      align-self: end;
+      justify-self: start;
+      margin: calc(-1 * var(--hit) - var(--time-line)) calc(-1 * var(--hit)) var(--time-line) 0;
+    }
+    /* 圖形四周有八分之一的空白，扣掉才會跟時間的字對齊；離時間的字約 7px */
+    & > button.chat-heart-above-time > svg { right: auto; left: -1.44px; bottom: 5px; }
   }
 }
 .chat-room-wrapper .chat-sys-msg { color: var(--chat-muted); background: var(--chat-sheet); }
