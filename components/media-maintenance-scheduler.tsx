@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { runScheduledMediaMaintenance } from "@/lib/media-maintenance";
+import { purgeWorldBookDeletes } from "@/lib/worldbook-delete-backup";
 
 type IdleDeadlineLike = {
   didTimeout: boolean;
@@ -22,6 +23,7 @@ export function MediaMaintenanceScheduler() {
 
     const run = () => {
       if (cancelled) return;
+      purgeWorldBookDeletes(); // 世界書的刪除備份滿 7 天就清
       void runScheduledMediaMaintenance().catch((error) => {
         console.warn("[MediaMaintenanceScheduler] scheduled run failed:", error);
       });
