@@ -68,6 +68,26 @@ test("328 重寫這段、提前結束也照同一條；猜題不受影響", asyn
   assert.equal((await finishStrategyGame(quiz)).ending?.title, "在一起");
 });
 
+test("328 對女角色用「妳」也認得；撒嬌、鬧著玩、已經動心的不算", () => {
+  for (const text of ["「我不想跟妳交往。」", "「我拒絕。我不想跟妳交往，請不要再追我。」", "「我不能答應妳，我不想和妳在一起。」", "「我拒絕妳的告白。」", "「我不想當妳的男朋友。」", "「我也喜歡你，但我不能跟你交往。」", "「我不會改變主意，別再追我了。」", "「我不想跟你交往。真的。」"]) assert.ok(isClearRefusal(text, "阿澈", "小晴"), text);
+  for (const text of ["「哼，我才不要跟你在一起呢。」", "「哼，我才不要跟妳在一起呢」", "「別再追我了，換我追你。」", "「別再追我了，換我追妳。」", "「別再追我了，我早就喜歡妳了。」", "「別再追我了，你已經追到了。」", "「不要再追我了啦～」", "「我才不想跟你交往。」", "「誰說我不想跟妳在一起？」", "「我不想跟妳交往，騙妳的，我答應妳。」", "「我不想跟妳分開。」"]) assert.ok(!isClearRefusal(text, "阿澈", "小晴"), text);
+});
+test("328 鬧著玩的回應寫成在一起照樣存、只打一次；對「妳」明確拒絕照樣擋", async () => {
+  for (const line of ["「哼，我才不要跟你在一起呢。」", "「別再追我了，換我追你。」"]) {
+    const { id } = newChar();
+    const g = game(id, true);
+    kvSet(STRATEGY_KEY, JSON.stringify([g]));
+    model(ending("+10", "在一起", "他們在一起了。"));
+    assert.equal((await answerStrategyScene(g, line)).ending?.title, "在一起");
+    assert.equal(calls, 1);
+  }
+  const { id } = newChar();
+  const g = game(id, true);
+  kvSet(STRATEGY_KEY, JSON.stringify([g]));
+  model(ending("-10", "在一起", "她們在一起了。"));
+  await assert.rejects(answerStrategyScene(g, "「我不想跟妳交往。」"), /你已經拒絕了/);
+});
+
 // ── 352 ──
 test("352 職業和正在用的東西不列禁用；長相、身體特徵照樣列", () => {
   const used = (persona: string, texts: string[]) => collectUsedPhrases({ texts, names, persona });

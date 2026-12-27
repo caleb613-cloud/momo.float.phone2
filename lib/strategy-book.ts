@@ -847,13 +847,18 @@ const REFUSALS = [
     /(?:不要|別|停止|不准)(?:再(?:繼續)?追|(?:再)?(?:繼續)?(?:追求|糾纏|纏著?))(?:我|\u0002)/,
     /拒絕(?:了)?(?:你|他|她|\u0001)?(?:的)?(?:告白|追求|心意|感情|表白)/,
 ];
-/** 玩笑、反話，或前面先否定掉：不算 */
-const NOT_SERIOUS = /騙你|開玩笑|才怪|逗你|鬧你|反話|嘴硬|口是心非|假裝/;
+/** 玩笑、反話、撒嬌，或前面先否定掉：不算 */
+const NOT_SERIOUS = /騙你|開玩笑|才怪|逗你|鬧你|反話|嘴硬|口是心非|假裝|哼|才(?:不|沒)|(?:換|該|輪到)我(?:來)?追/;
+/** 句尾帶撒嬌的語氣：分不出認真還是鬧著玩 */
+const TEASING_END = /[呢咧啦嘛喔哦齁][~～]*$|[~～]$/;
+/** 「別再追了」後面接的是已經動心：是答應，不是拒絕 */
+const ALREADY_WON = /(?:也|已經|早就)(?:很|好)?喜歡(?:上)?(?:你|他|她|\u0001)|追到(?:我|\u0002)?了|已經是(?:你|他|她|\u0001)的/;
 const TURNED_ROUND = /(?:怎麼會|怎麼可能|誰說|哪有|以為|不是|沒說|沒有說|難道|如果|要是|假如|萬一)[^，。！？]*$/;
-const SAYS_YES = /答應你|(?<!不)願意(?:跟|和)你|(?<!不要|不想|不能|不會|不|別)(?:在一起|交往)吧|改變主意/;
+const SAYS_YES = /(?<!不|不能|不會|不想|不可能|沒|沒有|沒辦法|無法)答應你|(?<!不)願意(?:跟|和)你|(?<!不要|不想|不能|不會|不|別)(?:在一起|交往)吧|(?<!不會|不可能|不想|別|沒有)改變主意/;
 
 /** 使用者這個回應是不是明確拒絕交往。拿不準的當作不是，交給提示詞判斷 */
-export function isClearRefusal(text: string, charName = "", userName = ""): boolean {
+export function isClearRefusal(raw: string, charName = "", userName = ""): boolean {
+    const text = raw.replace(/[妳您]/g, "你");
     if (NOT_SERIOUS.test(text) || SAYS_YES.test(text)) return false;
     let plain = text;
     if (charName) plain = plain.split(charName).join("\u0001");
@@ -861,7 +866,8 @@ export function isClearRefusal(text: string, charName = "", userName = ""): bool
     return (plain.match(/[^。！？!?\n「」『』；;]+[。！？!?]?/g) ?? []).some(sentence => {
         if (/[？?]$|嗎$/.test(sentence)) return false;
         const body = sentence.replace(/[。！!，、…\s]+$/, "").replace(/^[\s，、]+/, "");
-        return REFUSALS.some(rx => { const hit = rx.exec(body); return !!hit && !TURNED_ROUND.test(body.slice(0, hit.index)); });
+        if (TEASING_END.test(body)) return false;
+        return REFUSALS.some((rx, i) => { const hit = rx.exec(body); return !!hit && !TURNED_ROUND.test(body.slice(0, hit.index)) && !(i === 1 && ALREADY_WON.test(plain)); });
     });
 }
 
