@@ -4,7 +4,7 @@
 // 流程：LINE webhook → 驗 x-line-signature → 白名單過濾 → 寫入 Supabase 佇列 → 立即回 200。
 // 手機開著時由 lib/line-bridge.ts 輪詢佇列、用同一條角色生成鏈路回覆（記憶共用）。
 // 回覆一律經本路由轉發到 api.line.me，token 由手機設定帶來（與微信傳 botToken 同模式），
-// 環境變數 LINE_CHANNEL_ACCESS_TOKEN 只當後備。
+// 環境變數 LINE_CHANNEL_ACCESS_TOKEN 有放就必須一致；沒放就向 LINE 確認是同一個 Bot。
 // Channel secret 只能放 Vercel 環境變數 LINE_CHANNEL_SECRET（服務端驗簽必需，手機設定讀不到它）。
 
 import { NextResponse } from "next/server";
@@ -16,6 +16,7 @@ import {
     type LineOwnerState,
     type ParsedLineEvent,
 } from "@/lib/line-protocol";
+import { authorizeLineRelay, rememberLineBot } from "@/lib/server/line-relay-auth";
 import {
     getSupabaseServerConfig,
     supabaseRestFetch,
@@ -138,15 +139,11 @@ async function enqueueEvent(ev: ParsedLineEvent, status: "pending" | "ignored" =
     return res.ok;
 }
 
-/** 手機端呼叫本路由發送時用的 token 檢查：有環境 token 時必須一致；沒設環境 token 時接受手機帶來的。 */
-function checkClientToken(provided: unknown, env: LineEnv): { ok: boolean; token: string } {
-    const providedToken = typeof provided === "string" ? provided.trim() : "";
-    if (env.channelAccessToken && providedToken && providedToken !== env.channelAccessToken) {
-        return { ok: false, token: "" };
-    }
-    const token = providedToken || env.channelAccessToken;
-    if (!token) return { ok: false, token: "" };
-    return { ok: true, token };
+/** 手機端的每個動作都先確認是同一個 Bot（見 lib/server/line-relay-auth.ts）。 */
+async function checkClient(provided: unknown, env: LineEnv): Promise<{ token: string; denied?: undefined } | { denied: NextResponse }> {
+    const auth = await authorizeLineRelay(provided, env.channelAccessToken, !!getSupabaseServerConfig());
+    if (auth.ok) return { token: auth.token };
+    return { denied: NextResponse.json({ error: auth.error, message: auth.message }, { status: auth.status }) };
 }
 
 async function callLineApi(path: string, token: string, body: unknown): Promise<{ ok: boolean; status: number; text: string }> {
@@ -185,7 +182,9 @@ async function handleWebhook(request: Request): Promise<NextResponse> {
         return NextResponse.json({ error: "invalid_json" }, { status: 400 });
     }
 
-    const { events } = parseLineWebhookBody(body);
+    const { destination, events } = parseLineWebhookBody(body);
+    // 簽名驗過才記：之後用來認手機帶來的 token 是不是同一個 Bot。按 Verify 的空事件也會記。
+    if (getSupabaseServerConfig()) await rememberLineBot(destination);
     if (events.length === 0) {
         // LINE Developers Console 按「Verify」時送來空 events 探測，驗簽通過即回 200。
         return NextResponse.json({ ok: true, received: 0, enqueued: 0, ignored: 0 });
@@ -246,10 +245,8 @@ async function handleClientAction(body: Record<string, unknown>): Promise<NextRe
 
     if (action === "send") {
         const mode = body.mode === "push" ? "push" : "reply";
-        const tokenCheck = checkClientToken(body.token, env);
-        if (!tokenCheck.ok) {
-            return NextResponse.json({ error: "line_token_missing" }, { status: 503 });
-        }
+        const client = await checkClient(body.token, env);
+        if (client.denied) return client.denied;
         const messages = body.messages;
         if (!Array.isArray(messages) || messages.length === 0 || messages.length > 5) {
             return NextResponse.json({ error: "invalid_messages" }, { status: 400 });
@@ -258,7 +255,7 @@ async function handleClientAction(body: Record<string, unknown>): Promise<NextRe
             if (mode === "reply") {
                 const replyToken = typeof body.replyToken === "string" ? body.replyToken : "";
                 if (!replyToken) return NextResponse.json({ error: "missing_reply_token" }, { status: 400 });
-                const res = await callLineApi("/v2/bot/message/reply", tokenCheck.token, { replyToken, messages });
+                const res = await callLineApi("/v2/bot/message/reply", client.token, { replyToken, messages });
                 if (!res.ok) {
                     if (res.status === 400 && /invalid reply token/i.test(res.text)) {
                         return NextResponse.json({ ok: false, error: "invalid_reply_token" });
@@ -269,7 +266,7 @@ async function handleClientAction(body: Record<string, unknown>): Promise<NextRe
             }
             const to = typeof body.to === "string" ? body.to : "";
             if (!to) return NextResponse.json({ error: "missing_to" }, { status: 400 });
-            const res = await callLineApi("/v2/bot/message/push", tokenCheck.token, { to, messages });
+            const res = await callLineApi("/v2/bot/message/push", client.token, { to, messages });
             if (!res.ok) {
                 return NextResponse.json({ ok: false, error: "line_api_error", message: res.text.slice(0, 200) }, { status: 502 });
             }
@@ -282,8 +279,8 @@ async function handleClientAction(body: Record<string, unknown>): Promise<NextRe
     }
 
     if (action === "ack") {
-        const tokenCheck = checkClientToken(body.token, env);
-        if (!tokenCheck.ok) return NextResponse.json({ error: "line_token_missing" }, { status: 503 });
+        const client = await checkClient(body.token, env);
+        if (client.denied) return client.denied;
         const id = typeof body.id === "string" ? body.id : "";
         const status = body.status === "failed" ? "failed" : "done";
         if (!id) return NextResponse.json({ error: "missing_id" }, { status: 400 });
@@ -297,8 +294,8 @@ async function handleClientAction(body: Record<string, unknown>): Promise<NextRe
     }
 
     if (action === "save-config") {
-        const tokenCheck = checkClientToken(body.token, env);
-        if (!tokenCheck.ok) return NextResponse.json({ error: "line_token_missing" }, { status: 503 });
+        const client = await checkClient(body.token, env);
+        if (client.denied) return client.denied;
         if (!getSupabaseServerConfig()) return NextResponse.json({ error: "line_queue_unavailable" }, { status: 503 });
         const whitelist = Array.isArray(body.whitelist)
             ? (body.whitelist as unknown[]).filter((v): v is string => typeof v === "string").map(v => v.trim()).filter(Boolean)
@@ -314,8 +311,8 @@ async function handleClientAction(body: Record<string, unknown>): Promise<NextRe
     }
 
     if (action === "reset-owner") {
-        const tokenCheck = checkClientToken(body.token, env);
-        if (!tokenCheck.ok) return NextResponse.json({ error: "line_token_missing" }, { status: 503 });
+        const client = await checkClient(body.token, env);
+        if (client.denied) return client.denied;
         if (!getSupabaseServerConfig()) return NextResponse.json({ error: "line_queue_unavailable" }, { status: 503 });
         const res = await supabaseRestFetch("line_bot_config?id=eq.default", {
             method: "PATCH",
@@ -387,15 +384,15 @@ export async function GET(request: Request) {
         // 手機取 LINE 使用者傳來的圖片（LINE 圖片只能帶權杖向 api-data 拿，手機直接拿會被擋）。
         // 只收數字訊息 id、只回圖片、5MB 上限、8 秒逾時、不快取不記錄。
         if (action === "content") {
-            const tokenCheck = checkClientToken(url.searchParams.get("token"), env);
-            if (!tokenCheck.ok) return NextResponse.json({ error: "line_token_missing" }, { status: 503 });
+            const client = await checkClient(url.searchParams.get("token"), env);
+            if (client.denied) return client.denied;
             const messageId = url.searchParams.get("id") || "";
             if (!/^\d{1,24}$/.test(messageId)) return NextResponse.json({ error: "invalid_id" }, { status: 400 });
             const ctrl = new AbortController();
             const timer = setTimeout(() => ctrl.abort(), 8000);
             try {
                 const res = await fetch(`https://api-data.line.me/v2/bot/message/${messageId}/content`, {
-                    headers: { Authorization: `Bearer ${tokenCheck.token}` },
+                    headers: { Authorization: `Bearer ${client.token}` },
                     signal: ctrl.signal,
                     cache: "no-store",
                 });
@@ -414,10 +411,8 @@ export async function GET(request: Request) {
         }
 
         if (action === "poll" || action === "config") {
-            const tokenCheck = checkClientToken(url.searchParams.get("token"), env);
-            if (!tokenCheck.ok) {
-                return NextResponse.json({ error: "line_token_missing" }, { status: 503 });
-            }
+            const client = await checkClient(url.searchParams.get("token"), env);
+            if (client.denied) return client.denied;
             if (!getSupabaseServerConfig()) {
                 return NextResponse.json({ error: "line_queue_unavailable" }, { status: 503 });
             }

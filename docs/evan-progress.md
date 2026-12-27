@@ -1558,3 +1558,8 @@ Amber 對 #128 四題的決定（12/23）：便利貼移到最新訊息旁（#13
 - 查手機：電話、相簿、音樂、閱讀、YouTube、B站、豆瓣不帶幣別和物價規則。
 - 共創：正文還在稿紙上時對模型說清楚；其他 App 的近況只帶最新 10 筆，稿子不會被擠出去。
 - 工坊說明對過現在的設定名稱和路徑。內建預設版本號沒升，存著的舊句子在送出前換掉。
+## LINE 中繼的身份確認（evan/line-relay-auth，還沒合併）
+
+- 手機端動作都要帶這個部署的 Bot 的 token。Vercel 有放 `LINE_CHANNEL_ACCESS_TOKEN` 就比對；沒放就向 LINE 確認是同一個 Bot（`lib/server/line-relay-auth.ts`）。
+- Bot 的 userId 由驗過簽名的 webhook 記在 `line_bot_config` 的 `bot` 列，不改資料表。第一次會自動請 LINE 發一次測試 webhook。
+- 認不出來時設定頁說明怎麼補，輪詢會繼續試。

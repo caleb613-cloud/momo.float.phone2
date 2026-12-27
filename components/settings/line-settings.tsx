@@ -153,8 +153,8 @@ export function LineSettings() {
         setBusy("whitelist");
         setNotice(null);
         try {
-            const ok = await saveLineWhitelistRemote(active.channelAccessToken, list);
-            if (!ok) throw new Error("儲存失敗，請檢查 Vercel 環境變數與 Supabase 是否設定好。");
+            const saved = await saveLineWhitelistRemote(active.channelAccessToken, list);
+            if (!saved.ok) throw new Error(saved.message || "儲存失敗，請檢查 Vercel 環境變數與 Supabase 是否設定好。");
             setNotice({ ok: true, text: "白名單已儲存。" });
             await refreshServer();
         } catch (err) {
@@ -172,8 +172,8 @@ export function LineSettings() {
         setBusy("reset-owner");
         setNotice(null);
         try {
-            const ok = await resetLineOwnerRemote(active.channelAccessToken);
-            if (!ok) throw new Error("重設失敗，請檢查 Vercel 環境變數與 Supabase 是否設定好。");
+            const reset = await resetLineOwnerRemote(active.channelAccessToken);
+            if (!reset.ok) throw new Error(reset.message || "重設失敗，請檢查 Vercel 環境變數與 Supabase 是否設定好。");
             setNotice({ ok: true, text: "擁有者已清除，下一位傳訊的人會重新鎖定為擁有者。" });
             await refreshServer();
         } catch (err) {
@@ -260,14 +260,17 @@ export function LineSettings() {
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 6 }}>
                     {flag(!!serverStatus?.configured.secret, "Channel secret（Vercel 環境變數）")}
-                    {flag(!!serverStatus?.configured.token, "Channel access token（Vercel 環境變數，後備）")}
+                    {flag(!!serverStatus?.configured.token, "Channel access token（Vercel 環境變數，選填）")}
                     {flag(!!serverStatus?.configured.supabase, "Supabase（佇列與擁有者儲存）")}
                     <span className="menu-desc !mt-0">
                         佇列待回覆：{serverStatus?.queuePending ?? "—"} 則
                         {serverStatus?.ownerLocked ? " · 擁有者已鎖定" : " · 擁有者尚未鎖定"}
                     </span>
                 </div>
-                <span className="menu-desc !mt-0">webhook 要先在 LINE Developers 設好並按 Verify 通過，上面三項才會全打勾。</span>
+                <span className="menu-desc !mt-0">webhook 要先在 LINE Developers 設好並按 Verify 通過。</span>
+                {serverStatus && !serverStatus.configured.token && (
+                    <span className="menu-desc !mt-0">Vercel 沒放 token 時，會向 LINE 確認手機填的 token 是不是同一個 Bot。認不出來就在 LINE Developers 再按一次 Verify，或把 token 放進 Vercel 的 LINE_CHANNEL_ACCESS_TOKEN 再重新部署。</span>
+                )}
             </div>
             </section>
 
@@ -333,7 +336,7 @@ export function LineSettings() {
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                     <span className="menu-label">{char?.name ?? bot.nickname ?? bot.characterId}</span>
                                     <span className={`menu-desc !mt-0 ${status.status === "running" ? "text-green-500" : status.status === "error" ? "text-red-500" : ""}`}>
-                                        {statusText(bot.id)}{status.message ? `：${status.message}` : ""}
+                                        {statusText(bot.id)}{status.message && status.status !== "error" ? `：${status.message}` : ""}
                                     </span>
                                 </div>
                                 {statusIcon(bot.id)}
