@@ -1,0 +1,114 @@
+// 內建文風：每個長文 App 實際送出的帶了哪幾段、只有一次；關掉就沒有；線上聊天和通話沒有；綁了文風世界書時第一、二部分不送。
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { calls, newChar, setModel } from "./helpers/memory-kit";
+import { assembleGroupPromptPayload, assemblePromptPayload } from "../../lib/llm-prompt-assembler";
+import { createBuiltinPreset } from "../../lib/builtin-preset";
+import { loadChatAppSettings, saveChatAppSettings } from "../../lib/chat-storage";
+import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } from "../../lib/chat-offline-bridge";
+import { houseProse, mergeHouseProse, PROSE_BOOK_ID } from "../../lib/house-prose";
+import { buildDreamStoryMessages, newDreamStory } from "../../lib/dream-story";
+
+const PARTS = { 一: "【禁用套話】", 二: "【貼著人寫】", 三: "【私人書寫】", 四: "【專訪】", 五: "【一起寫作品】" };
+const partsOf = (text: string) => Object.entries(PARTS).filter(([, mark]) => {
+  const n = text.split(mark).length - 1;
+  assert.ok(n <= 1, `${mark} 只出現一次`);
+  return n === 1;
+}).map(([name]) => name).join("");
+const textOf = (messages: ReadonlyArray<{ content: unknown }>) => messages.map(m => typeof m.content === "string" ? m.content : JSON.stringify(m.content)).join("\n");
+const turn = (on: boolean | undefined) => { const { houseProse: _old, ...rest } = loadChatAppSettings(); saveChatAppSettings(on === undefined ? rest : { ...rest, houseProse: on }); };
+const BOOK = [{ id: PROSE_BOOK_ID, name: "20-文風校正", entries: [] }];
+const one = (appTags: string[], worldBooks: unknown[] = []) => textOf(assemblePromptPayload({
+  character: { id: "c1", name: "阿澈", persona: "船長" } as never,
+  history: [{ id: "u1", sessionId: "s", role: "user", content: "在嗎", status: "sent", createdAt: new Date().toISOString() }] as never,
+  preset: createBuiltinPreset(), worldBooks, regexes: [], userName: "小滿", appId: appTags[0], appTags,
+} as unknown as Parameters<typeof assemblePromptPayload>[0]));
+const group = (appTags: string[], worldBooks: unknown[] = []) => textOf(assembleGroupPromptPayload({
+  members: [{ character: { id: "c1", name: "阿澈", persona: "船長" }, worldBooks }], history: [], preset: createBuiltinPreset(), regexes: [], userName: "小滿", groupName: "群", appTags,
+} as unknown as Parameters<typeof assembleGroupPromptPayload>[0]));
+
+const LONG: Array<[string[], string, string]> = [
+  [["chat", "offline"], "一二", ""], [["story"], "一二", ""], [["vn"], "一二", ""], [["black_market_theater"], "一二", ""],
+  [["diary", "entries"], "一三", "三"], [["interview_magazine", "answer"], "一四", "四"], [["cocreate", "write"], "一五", "五"],
+];
+const SHORT = [["chat", "text"], ["chat", "text", "followup"], ["chat", "voice"], ["chat", "video"], ["cocreate", "discuss"], ["diary", "notewall"], ["moments"], ["xiaohongshu", "comment"], ["checkphone"], ["reading"], ["calendar"], ["game"], ["shopping"]];
+
+test("走預設的長文：各帶該帶的幾段；關掉全沒有；綁了文風世界書只剩其他部分", () => {
+  for (const [tags, parts, withBook] of LONG) {
+    turn(undefined);
+    assert.equal(partsOf(one(tags)), parts, tags.join("/"));
+    assert.equal(partsOf(one(tags, BOOK)), withBook, `${tags.join("/")} 綁書`);
+    turn(false);
+    assert.equal(partsOf(one(tags)), "", `${tags.join("/")} 關掉`);
+    assert.doesNotMatch(one(tags), /【內建文風】/);
+  }
+  turn(undefined);
+  assert.equal(partsOf(group(["group_chat", "offline"])), "一二");
+  assert.equal(partsOf(group(["group_chat", "offline"], BOOK)), "");
+});
+
+test("線上聊天、通話和短內容沒有", () => {
+  turn(undefined);
+  for (const tags of SHORT) assert.doesNotMatch(one(tags), /【內建文風】/, tags.join("/"));
+  for (const tags of [["group_chat", "text"], ["group_chat", "voice"], ["group_chat", "spectator"]]) assert.doesNotMatch(group(tags), /【內建文風】/, tags.join("/"));
+});
+
+test("跟現有寫法整理成一套：重複的套話、節奏只留內建那份；關掉就照原本；自己改過的不動", () => {
+  turn(undefined);
+  for (const text of [one(["chat", "offline"]), one(["story"]), group(["group_chat", "offline"])]) {
+    assert.doesNotMatch(text, /\*\*少套話\*\*|\*\*寫具體的\*\*|動作用短句推/);
+    assert.match(text, /動作急的時候用短句/);
+  }
+  assert.match(one(["chat", "offline"]), /\*\*場面連貫\*\*：對白另起一段[^\n]*前文放下的杯子/);
+  assert.match(one(["chat", "offline"]), /固定用第三人稱|整段用第三人稱/);
+  turn(false);
+  assert.match(one(["chat", "offline"]), /\*\*節奏\*\*：動作用短句推/);
+  turn(undefined);
+  assert.equal(mergeHouseProse("- 我自己寫的：少用套話。"), "- 我自己寫的：少用套話。");
+  // 原本禁掉的套話，合併後一個都沒有放掉
+  const merged = houseProse("fiction");
+  for (const word of ["嘴角勾起一抹弧度", "心跳漏了一拍", "空氣凝固", "時間靜止", "眼底閃過一絲", "指尖微微顫抖"]) assert.ok(merged.includes(word), word);
+  assert.ok(OFFLINE_WRITING_RULES[2].includes("少套話") && OFFLINE_CONCRETE_RULE && OFFLINE_NOVEL_RULES[1].includes("**節奏**：動作用短句推，情緒落下時句子放長、停一拍；"), "合併認的是目前的出廠句子");
+});
+
+test("寫一場夢：開場、繼續、醒來都只有一份，結尾提醒不再重複寫；關掉照原本", () => {
+  turn(undefined);
+  const story = { ...newDreamStory("nobody", ""), turns: [{ role: "char" as const, text: "他推開門。", at: 1 }] };
+  const sent = (action: "continue" | "wake") => textOf(buildDreamStoryMessages({ name: "阿澈", userName: "小滿", realWorld: "" }, story, { kind: action }));
+  for (const action of ["continue", "wake"] as const) {
+    assert.equal(partsOf(sent(action)), "一二");
+    assert.doesNotMatch(sent(action), /不用小說套話和 AI 腔|每一個動作、每一句對白前後|每個動作與對白都帶出/);
+    assert.match(sent(action), /照上面的【內建文風】寫/);
+  }
+  turn(false);
+  assert.equal(partsOf(sent("continue")), "");
+  assert.match(sent("continue"), /不用小說套話和 AI 腔/);
+  turn(undefined);
+});
+
+test("自己寫提示詞的：入夢、時光信、攻略本真正送出的", async () => {
+  turn(undefined);
+  const { id } = newChar();
+  const seen = async (run: () => Promise<unknown>, parts: string) => {
+    setModel(() => "好。");
+    await run().catch(() => undefined);
+    assert.ok(calls.length > 0);
+    for (const sent of calls) assert.equal(partsOf(sent), parts);
+  };
+  const { writeFutureLetter } = await import("../../lib/future-letters");
+  const { generateDream } = await import("../../lib/dream-theatre");
+  const { startStrategyGame, draftStrategyQuiz } = await import("../../lib/strategy-book");
+  await seen(() => writeFutureLetter(id), "一三");
+  await seen(() => generateDream(id), "一二");
+  await seen(() => startStrategyGame({ characterId: id, mode: "novel", totalRounds: 3 } as never), "一二");
+  await seen(() => draftStrategyQuiz(id), "");
+});
+
+test("其他自己寫提示詞的檔案：慢信回信、冒險三處、特調、在場成刊", () => {
+  const EXPECT: Record<string, [string, number]> = {
+    "lib/future-letters.ts": ['houseProse("first"', 2], "lib/map-rpg-engine.ts": ['houseProse("base")', 3],
+    "lib/mixology/engine.ts": ['houseProse("base")', 1], "lib/interview-magazine-engine.ts": ['houseProse("interview"', 1],
+  };
+  for (const [file, [mark, times]] of Object.entries(EXPECT)) assert.equal(readFileSync(file, "utf8").split(mark).length - 1, times, file);
+});
