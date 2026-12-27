@@ -15,7 +15,7 @@ import { NO_API_MESSAGE } from "./provider-error-text";
 import { isGenerationRunning, runGenerationOnce } from "./generation-runs";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { loadRealWorldSettings } from "./real-world/types";
-import { letterArrival, replyArrival, replyMomentRule, replyWrittenAt, writingMomentRule, zonedDay } from "./letter-post";
+import { describeMoment, letterArrival, replyArrival, replyMomentRule, replyWrittenAt, writingMomentRule, zonedDay } from "./letter-post";
 
 export const FUTURE_LETTERS_KEY = "float_future_letters_v1";
 export const FUTURE_LETTERS_UPDATED_EVENT = "future-letters-updated";
@@ -485,15 +485,19 @@ export function finishSlowLetterReply(id: string): Promise<void> {
 }
 
 // 兩個分頁各有自己的一份資料：誰先送的記在兩邊都看得到的地方，另一邊就不再送一次
-const CLAIM_PREFIX = "float_letter_claim:";
+const CLAIM_KEY = "float_letter_claims_v1";
 /** 過了這麼久還沒看到結果，就當另一邊沒做成（寫到一半被關掉），可以再送 */
 const CLAIM_TTL_MS = 6 * 60 * 60_000;
-function claimedElsewhere(id: string, step: "deliver" | "reply"): boolean {
-  try { const at = Number(window.localStorage.getItem(`${CLAIM_PREFIX}${step}:${id}`));
-    return at > 0 && Date.now() - at < CLAIM_TTL_MS; } catch { return false; }
+function readClaims(): Record<string, number> {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(CLAIM_KEY) ?? "{}");
+    const recent = Object.entries(saved && typeof saved === "object" ? saved : {}).filter(([, at]) => Date.now() - Number(at) < CLAIM_TTL_MS);
+    return Object.fromEntries(recent.map(([key, at]) => [key, Number(at)]));
+  } catch { return {}; }
 }
+const claimedElsewhere = (id: string, step: "deliver" | "reply"): boolean => `${step}:${id}` in readClaims();
 function claimOnce(id: string, step: "deliver" | "reply"): void {
-  try { window.localStorage.setItem(`${CLAIM_PREFIX}${step}:${id}`, String(Date.now())); } catch { /* 存不了就照舊 */ }
+  try { window.localStorage.setItem(CLAIM_KEY, JSON.stringify({ ...readClaims(), [`${step}:${id}`]: Date.now() })); } catch { /* 存不了就照舊 */ }
 }
 
 const needsAutoReply = (l: FutureLetter) => isUserLetter(l) && l.delivered && !!l.replyPending && !(l.replyTries ?? 0) && !claimedElsewhere(l.id, "reply");
@@ -513,6 +517,20 @@ async function processPendingReplies(): Promise<void> {
   } finally {
     replying = false;
   }
+}
+
+/** 慢信寄到時留在私聊的那則：畫面上一行，角色讀到她寫的全文 */
+function slowLetterNotice(letter: FutureLetter, arrival: Date): string {
+  const userName = resolveUserIdentity(letter.characterId, "letters")?.name?.trim() || "對方";
+  const body = letter.body.replace(/<\/?hidden-system>/gi, "");
+  return [
+    "✉️ 你的慢信寄到了，信收在時光信裡",
+    "<hidden-system>",
+    `${userName}在 ${formatWrittenDate(letter.writtenAt)} 寫給你的慢信，你在你那邊的 ${describeMoment(arrival, characterLetterZone(letter.characterId))}收到。${userName}在信裡寫：`,
+    `「${body}」`,
+    `你會另外寫一封回信寄回去。禁止為了這封信在聊天裡另外回一次；回信寄到${userName}手上以前，禁止在聊天裡先講回信的內容。${userName}自己提起這封信時可以聊。`,
+    "</hidden-system>",
+  ].join("\n");
 }
 
 /** 送出到時刻的信和回信。先標記已送達再推訊息；每封都重新讀一次，避免兩個分頁重複送。 */
@@ -549,9 +567,13 @@ export function deliverDueFutureLetters(now = Date.now()): number {
         const session = createOrGetSession(letter.characterId);
         pushChatMessage(fromUser
           ? {
+            // 不是她在聊天裡說話：用系統提示，畫面只有一行，也不會被當成「還沒回她」而自動回一次；
+            // 信的原文放在只給角色和記憶整理讀的那段
             sessionId: session.id,
-            role: "user",
-            content: `✉️ 慢信（${formatWrittenDate(letter.writtenAt)} 寫的，寄到了）\n${letter.body}`,
+            role: "system",
+            mediaType: "system_instruction",
+            mediaData: { compactSystemInstruction: true, shortTermMemoryEvent: true },
+            content: slowLetterNotice(letter, arrival),
           }
           : {
             sessionId: session.id,

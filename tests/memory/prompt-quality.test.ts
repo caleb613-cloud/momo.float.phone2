@@ -175,8 +175,8 @@ test("慢信寄到：聊天裡那則由她送出，不寫「你寄的」（他�
     deliverDueFutureLetters();
     const session = loadChatSessions().find(s => !s.isGroup && s.contactId === "c_4")!;
     const letter = loadChatMessages(session.id).find(m => m.content.includes("最近好累。"))!;
-    assert.equal(letter.role, "user");
-    assert.ok(letter.content.startsWith("✉️ 慢信（") && !letter.content.includes("你寄的"));
+    assert.equal(letter.role, "system");
+    assert.ok(letter.content.startsWith("✉️ 你的慢信寄到了") && letter.content.includes("寫給你的慢信"));
 });
 
 test("本週日程照他那邊的日期：台北週一早上，倫敦還是週日，看的是上一週", () => {

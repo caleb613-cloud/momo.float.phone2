@@ -117,12 +117,12 @@ test("回信失敗停住等她按，按了照原本的時刻送到；寫到一�
   assert.deepEqual([mine(first).reply, mine(first).replyCut, mine(first).replyDraftCut], ["我把那封還放在", true, undefined]);
   // 另一個分頁剛送過：這邊的舊資料還寫著沒送
   const second = make();
-  window.localStorage.setItem(`float_letter_claim:deliver:${second}`, String(Date.now()));
+  window.localStorage.setItem("float_letter_claims_v1", JSON.stringify({ [`deliver:${second}`]: Date.now() }));
   setModel(() => "回你");
   deliverDueFutureLetters(); await settle(second);
   assert.equal(calls.length, 0);
   assert.equal(mine(second).delivered, false);
-  window.localStorage.setItem(`float_letter_claim:deliver:${second}`, String(Date.now() - 7 * HOUR));
+  window.localStorage.setItem("float_letter_claims_v1", JSON.stringify({ [`deliver:${second}`]: Date.now() - 7 * HOUR }));
   deliverDueFutureLetters(); await settle(second);
   assert.equal(calls.length, 1, "太久以前的記號不算，信不會一直卡著");
 });
@@ -152,4 +152,33 @@ test("沒設 API：信照送，設好才回；角色寄來的信照她那邊的�
   assert.equal(letterArrivalDay(legacy), "2026-01-02");
   assert.equal(letterArrivesAt(legacy).toISOString(), "2026-01-01T16:36:00.000Z");
   assert.equal(isReplyOnTheWay(legacy), false);
+});
+
+test("寄到時私聊只有一行，不算她在聊天裡說話；角色讀得到全文，記憶整理拿到她的原話而且只有一次", async () => {
+  const { id } = newChar();
+  const { getChatMessagePreview, getSystemInstructionDisplayContent, pushChatMessage } = await import("../../lib/chat-storage");
+  const { loadNativeTimeline } = await import("../../lib/short-term-assembler");
+  const session = createOrGetSession(id);
+  pushChatMessage({ sessionId: session.id, role: "assistant", content: "早點睡。", createdAt: new Date(Date.now() - 12 * 24 * HOUR).toISOString() } as never);
+  setModel(() => "回你");
+  const body = "我把鑰匙放在向日葵底下。";
+  // 還在路上：聊天、時間線都沒有
+  const road = sendSlowLetter(id, body, 7);
+  assert.ok(road.ok);
+  assert.ok(!notes(id).some(text => text.includes(body)));
+  assert.ok(!loadNativeTimeline(id).some(entry => entry.content.includes(body)));
+  const sent = sendSlowLetter(id, body, 1, new Date(Date.now() - 5 * 24 * HOUR));
+  const letterId = sent.ok ? sent.letter.id : "";
+  deliverDueFutureLetters(); await settle(letterId);
+  const notice = loadChatMessages(session.id).find(m => m.content.includes(body))!;
+  assert.equal(notice.role, "system");
+  assert.equal(getSystemInstructionDisplayContent(notice.content), "✉️ 你的慢信寄到了，信收在時光信裡");
+  assert.equal(getChatMessagePreview(notice), "✉️ 你的慢信寄到了，信收在時光信裡");
+  const spoken = [...loadChatMessages(session.id)].reverse().find(m => m.role !== "system" && m.role !== "tool")!;
+  assert.equal(spoken.role, "assistant", "延後回覆、冷場重連看的都是她真的說過的話");
+  const seen = loadNativeTimeline(id).filter(entry => entry.content.includes(body));
+  assert.equal(seen.length, 1);
+  assert.match(seen[0].content, /寫給你的慢信[^\n]*收到/);
+  assert.match(seen[0].content, /禁止為了這封信在聊天裡另外回一次[^\n]*禁止在聊天裡先講回信的內容[^\n]*自己提起這封信時可以聊/);
+  assert.equal(calls.length, 1, "只有回信那一次");
 });

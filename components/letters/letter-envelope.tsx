@@ -161,7 +161,7 @@ export function LetterReader({ letter, kind, onClose, closeLabel = "收好", ope
             <LetterSeal />
             {isSent
               ? <span className="letter-sign">我</span>
-              : <CharacterSignature className="letter-sign" characterId={letter.characterId} name={name} height={52} />}
+              : <CharacterSignature className="letter-sign" characterId={letter.characterId} name={name} height={31} />}
           </footer>
           {isReply && (
             <details className="letter-original">
