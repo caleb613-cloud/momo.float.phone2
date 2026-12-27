@@ -5202,7 +5202,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   </div>
                 </div>
               )}
+              {/* 外面兩層只借聊天彈窗的玻璃（styles/chat-list.css、chat-info-art.css），本身不佔版面、不鋪天空 */}
               {pushCloudOutdated && !activeApp && !editMode && (
+                <div className="chat-info-root" style={{ display: "contents" }}><div className="chat-list-page chat-sky-inner chat-info-sky" style={{ display: "contents" }}>
                 <ConfirmDialog
                   title="雲端推送有新版"
                   message="重新部署後通知才會正常。"
@@ -5213,6 +5215,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   onConfirm={() => { markPushCloudReminded(); setPushCloudOutdated(false); mascotNavigate("settings", "cloud"); }}
                   onCancel={() => { markPushCloudReminded(); setPushCloudOutdated(false); }}
                 />
+                </div></div>
               )}
               {widgetPendingDelete && (
                 <ConfirmDialog

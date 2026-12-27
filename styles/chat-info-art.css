@@ -221,3 +221,7 @@ body:has(.phone-shell[data-ui-motion="off"]) .chat-info-root :is(.modal-overlay,
 .chat-info-root .chat-info-sky .css-scheme-overlay { container-type: size; align-items: flex-start !important; padding-block: 0 !important; }
 .chat-info-root .chat-info-sky .css-scheme-overlay > .modal-dialog { --scheme-top: calc(50cqh - max(100cqh, 216.7cqw) * .084 + 10px); margin-top: var(--scheme-top); max-height: calc(100cqh - var(--scheme-top) - 34px); }
 .chat-info-root .chat-info-sky .css-scheme-overlay .modal-dialog > div:last-child > div[style*="overflow-y"] { max-height: min(280px, calc(100cqh - var(--scheme-top) - 34px - 32px - 64px * var(--app-text-scale, 1))) !important; }
+
+/* 桌面借這個玻璃彈窗時（雲端推送有新版），後面的圖示和小工具退掉，跟聊天資訊的彈窗一樣，不透到按鈕上 */
+.phone-shell:has(> .chat-info-root > .chat-info-sky > .modal-overlay) > :is(.phone-workspace, .dock) { opacity: .12; }
+[data-float-theme="dark"] .phone-shell:has(> .chat-info-root > .chat-info-sky > .modal-overlay) > :is(.phone-workspace, .dock) { opacity: .025; }
