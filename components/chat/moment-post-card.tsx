@@ -579,7 +579,6 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
             {/* 不能留在貼文裡：開彈窗時貼文會退淡，彈窗會跟著一起變淡 */}
             {deleteCommentTarget && createPortal(
                 <ConfirmDialog
-                    overlayClassName={modalClassName}
                     title="刪除這則留言？"
                     message={(() => {
                         const descendantCount = getCommentDescendantCount(deleteCommentTarget.id);
@@ -594,7 +593,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                     onConfirm={handleConfirmCommentDelete}
                     onCancel={() => setDeleteCommentTarget(null)}
                 />,
-                modalHome(),
+                document.querySelector(".moments-art") ?? document.body, // 跟刪貼文的視窗同一層、同一個樣子
             )}
 
             {/* Timestamp + action buttons */}
