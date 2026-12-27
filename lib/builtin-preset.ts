@@ -2,6 +2,7 @@
 // Factory function for the built-in default preset.
 // Contains all standard chat functionality entries that were previously hardcoded.
 
+import { GROUP_OFFLINE_SUMMARY_RULE, GROUP_OFFLINE_SUMMARY_SCOPE_RULE, OFFLINE_SUMMARY_RULE, OFFLINE_SUMMARY_SCOPE_RULE, STORY_SUMMARY_RULE } from "./round-summary";
 import type { PresetConfig } from "./settings-types";
 import { getCheckPhonePromptTags } from "./checkphone-config";
 import { OFFLINE_CONTENT_RULE, OFFLINE_EXAMPLE_SUMMARY, OFFLINE_WRITING_RULES, STORY_TAIL_PLACEMENT_RULE, STORY_XML_FIELDS_RULE } from "./chat-offline-bridge";
@@ -319,7 +320,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "【格式】",
                     "- 僅輸出 XML 本體，不要附加額外說明",
                     "- <content> 保留正常段落結構",
-                    "- <summary> 保持簡潔，概括關鍵事件、關係變化、情緒推進",
+                    STORY_SUMMARY_RULE,
                     "- 允許使用者通過正則對你的輸出再做進一步樣式轉換，因此不要主動刪除你自己輸出中的結構化文本",
                     "",
                     "【模板】",
@@ -635,7 +636,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "## 輸出硬性格式",
                     "- 必須只輸出兩個 XML 欄位：<content> 和 <{{offlineSummaryTag}}>。",
                     OFFLINE_CONTENT_RULE,
-                    "- <{{offlineSummaryTag}}> 中只寫本輪互動形成的一條事件總結，不要總結前文，不要羅列多條事件。",
+                    OFFLINE_SUMMARY_SCOPE_RULE,
                     "- 不要在 XML 外輸出任何解釋、標題、Markdown 或額外文本。",
                     "{{offlineBilingualInstruction}}",
                     "",
@@ -644,7 +645,7 @@ export function createBuiltinPreset(): PresetConfig {
                     ...OFFLINE_WRITING_RULES,
                     "- 禁止輸出紅包、轉賬、禮物、名片、拍一拍、引用、位置、照片、表情包、語音條、語音通話、視訊通話、工具呼叫或跨場景動作標籤。",
                     "- 禁止輸出 [好感度:X]、[內心]...[/內心]、[表情包:...] 等方括號協議或狀態標籤。",
-                    "- <{{offlineSummaryTag}}> 必須簡潔、事實化，適合寫入短期記憶事件流；不要寫成角色獨白。",
+                    OFFLINE_SUMMARY_RULE,
                     "",
                     "## 輸出示例",
                     "<content>{{char}}把手機扣在桌面上，抬眼看向{{user}}。窗外的雨聲把房間襯得很安靜，他停頓了片刻，終於把剛才沒有說出口的話慢慢講清楚。</content>",
@@ -1235,7 +1236,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "## 輸出硬性格式",
                     "- 必須只輸出兩個 XML 欄位：<content> 和 <{{offlineSummaryTag}}>。",
                     "- <content> 中寫本輪群成員互動正文，可以包含多個角色的動作、對話、環境和氛圍，但必須是連續線下敘事文本。",
-                    "- <{{offlineSummaryTag}}> 中只寫本輪群體互動形成的一條共享事件總結，不要按角色分別總結，不要總結前文。",
+                    GROUP_OFFLINE_SUMMARY_SCOPE_RULE,
                     "- 不要在 XML 外輸出任何解釋、標題、Markdown 或額外文本。",
                     "{{offlineBilingualInstruction}}",
                     "",
@@ -1245,7 +1246,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- 每個角色的語氣、行為和資訊邊界必須符合各自人設。不要讓角色知道自己不應知道的資訊。",
                     "- 禁止輸出紅包、轉賬、禮物、名片、拍一拍、引用、位置、照片、表情包、語音條、語音通話、視訊通話、工具呼叫或跨場景動作標籤。",
                     "- 禁止輸出 [好感度:X]、[內心]...[/內心]、[表情包:...] 等方括號協議或狀態標籤。",
-                    "- <{{offlineSummaryTag}}> 必須簡潔、事實化，系統會把這一條共享事件寫入每個群成員的短期記憶事件流。",
+                    GROUP_OFFLINE_SUMMARY_RULE,
                     "",
                     "## 群像敘事原則",
                     "- 群聊線下模式不是多人平均出場，也不是群成員輪流彙報，而是以 {{user}} 為中心、有鏡頭焦點的群像小說片段。",

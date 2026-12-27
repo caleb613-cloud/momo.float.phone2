@@ -6,6 +6,7 @@
 
 import type { ApiConfig } from "./settings-types";
 import { buildRequestHeaders, determineBaseUrl } from "./api-helpers";
+import { jinaModelName } from "./memory-embedding";
 
 export const RERANK_CANDIDATES = 50;
 export const RERANK_TIMEOUT_MS = 3000;
@@ -91,7 +92,7 @@ export async function requestRerank(
             method: "POST",
             headers: rerankHeaders(config, baseUrl),
             body: JSON.stringify({
-                model: config.defaultModel.trim(),
+                model: jinaModelName(config.defaultModel.trim(), baseUrl),
                 query: query.slice(-RERANK_QUERY_MAX_CHARS),
                 documents: documents.map(text => text.slice(0, RERANK_DOC_MAX_CHARS)),
                 top_n: documents.length,

@@ -4,14 +4,15 @@ import { DEFAULT_CORE_MEMORY_PROMPT } from "./memory-types";
 import {
     loadMemoryConfig,
     loadMemoryEntries,
+    loadMemoryEntriesByType,
     saveMemoryEntry,
     deleteMemoryEntries,
-    getCoreMemoryCounter,
     resetCoreMemoryCounter,
     getLastCoreSummarizedTimestamp,
     setLastCoreSummarizedTimestamp,
     getCognitionBehind,
     setCognitionBehind,
+    markSummaryDone,
 } from "./memory-storage";
 import { resolveAuxiliaryApiConfig } from "./settings-storage";
 import { simpleLLMCall } from "./api-helpers";
@@ -27,6 +28,9 @@ import { memoryEventDateKey } from "./memory-event-time";
 import { loadCharacters } from "./character-storage";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { NO_API_MESSAGE } from "./provider-error-text";
+import { MEMORY_WRITING_RULES } from "./plain-talk";
+import { countPendingForCore } from "./memory-summary-status";
+import { CORE_BACKOFF_KEY, clearBackoff, inBackoff, loadBackoff, noteBackoffReason, recordBackoffFailure } from "./memory-backoff";
 
 const coreBuildingSet = new Set<string>();
 
@@ -63,18 +67,29 @@ export async function runCoreMemoryPipeline(
     }
     coreBuildingSet.add(characterId);
     try {
-        return await withTabLock("core", characterId, () => runCoreMemoryPipelineInner(characterId, characterName, options),
-            { success: false, error: "正在提煉這個角色的核心記憶，請稍後再試" });
+        return await withTabLock("core", characterId, async () => {
+            const result = await runCoreMemoryPipelineInner(characterId, characterName, options);
+            if (result.success) {
+                clearBackoff(CORE_BACKOFF_KEY, characterId);
+                markSummaryDone(characterId, "core");
+            } else if (result.error === NO_API_MESSAGE) noteBackoffReason(CORE_BACKOFF_KEY, characterId, NO_API_MESSAGE);
+            else if (!result.nothing) recordBackoffFailure(CORE_BACKOFF_KEY, characterId, Date.now(), result.error);
+            return result;
+        }, { success: false, error: "正在提煉這個角色的核心記憶，請稍後再試" });
+    } catch (error) {
+        recordBackoffFailure(CORE_BACKOFF_KEY, characterId, Date.now(), error instanceof Error ? error.message : String(error));
+        throw error;
     } finally {
         coreBuildingSet.delete(characterId);
     }
 }
 
+/** nothing：沒有東西要提煉，不算失敗 */
 async function runCoreMemoryPipelineInner(
     characterId: string,
     characterName: string,
     options?: { force?: boolean },
-): Promise<{ success: boolean; error?: string; rebuiltCount?: number }> {
+): Promise<{ success: boolean; error?: string; rebuiltCount?: number; nothing?: boolean }> {
     const config = loadMemoryConfig();
     // 剛收回、還沒整理到的訊息牽涉到的記憶先不拿來寫核心
     const allEntries = withoutRetracted(await loadMemoryEntries(characterId, { strict: true }), changedMessages(characterId));
@@ -83,7 +98,7 @@ async function runCoreMemoryPipelineInner(
     const coreEntries = allEntries.filter(entry => entry.type === "core");
 
     if (allLongTermEntries.length === 0) {
-        return { success: false, error: "沒有可用於總結核心記憶的長期記憶" };
+        return { success: false, nothing: true, error: "沒有可用於總結核心記憶的長期記憶" };
     }
 
     const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId");
@@ -112,7 +127,7 @@ async function runCoreMemoryPipelineInner(
 
     if (entries.length === 0) {
         if (!options?.force) resetCoreMemoryCounter(characterId);
-        return { success: false, error: "沒有新的長期記憶需要總結" };
+        return { success: false, nothing: true, error: "沒有新的長期記憶需要總結" };
     }
 
     const formatted = formatCoreTimelineForSummarization(entries);
@@ -147,6 +162,7 @@ async function runCoreMemoryPipelineInner(
         .replace(/\{\{previousCore\}\}/gi, () => previousCore)
         .replace(/\{\{events\}\}/gi, () => eventsForPrompt)
         .replace(/\{\{longTermMemories\}\}/gi, () => eventsForPrompt)
+        + MEMORY_WRITING_RULES
         + coreRetractedSection(coreBefores, "目前的核心記憶");
 
     const result = await simpleLLMCall(
@@ -252,10 +268,15 @@ export async function maybeRunCoreMemoryPipeline(
     const config = loadMemoryConfig();
     if (!config.autoBuildCoreEnabled) return;
 
-    const counter = getCoreMemoryCounter(characterId);
-    if (counter < config.coreSummarizationInterval) return;
-
     if (coreBuildingSet.has(characterId)) return;
+    if (inBackoff(loadBackoff(CORE_BACKOFF_KEY, characterId), Date.now())) return;
+    // 還沒提煉的條數，跟記憶庫卡片同一個數字
+    const longTerm = (await loadMemoryEntriesByType(characterId, "long_term")).filter(entry => !isBox(entry));
+    const lastCoreAt = getLastCoreSummarizedTimestamp(characterId);
+    // 進度比現在還晚（手機時間被調回來過）：跟提煉時一樣當成從頭算
+    const since = lastCoreAt && lastCoreAt > new Date().toISOString() ? null : lastCoreAt;
+    if (countPendingForCore(longTerm, since) < config.coreSummarizationInterval) return;
+
     const result = await runCoreMemoryPipeline(characterId, characterName);
     if (!result.success) {
         console.warn("[CoreMemory] Auto summary failed:", result.error);

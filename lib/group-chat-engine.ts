@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { missingSummaryRequest } from "./round-summary";
 import { storyTurnNotes } from "./story-continuity";
 import { buildOfflineTurnReminder, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
@@ -1429,7 +1430,7 @@ export async function generateGroupOfflineChatCompletion(
             { role: "assistant", content: rawOutput },
             {
                 role: "user",
-                content: `剛才的回覆裡沒有輸出 <${summaryTag}> 摘要。請只針對上面這段對話的關鍵事件補一段第三人稱摘要，嚴格按以下格式輸出，不要輸出任何其他內容：\n<${summaryTag}>一句話摘要</${summaryTag}>`,
+                content: missingSummaryRequest(summaryTag, null, "使用者"),
             },
         ];
         throwIfAborted(options?.signal);

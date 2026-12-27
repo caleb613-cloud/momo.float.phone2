@@ -1,3 +1,4 @@
+import { ROUND_SUMMARY_MAX, clipAtSentence } from "./round-summary";
 import { loadChatSessions } from "./chat-storage";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
@@ -165,7 +166,7 @@ function compactProjectionText(text: string, maxLen: number): string {
         .replace(/\s+/g, " ")
         .trim();
     if (!plain) return "";
-    return plain.length > maxLen ? `${plain.slice(0, maxLen)}...` : plain;
+    return maxLen >= ROUND_SUMMARY_MAX ? clipAtSentence(plain, maxLen) : plain.length > maxLen ? `${plain.slice(0, maxLen)}...` : plain;
 }
 
 export function loadChatOfflineProjectionEntries(
@@ -182,7 +183,7 @@ export function loadChatOfflineProjectionEntries(
     for (const session of sessions) {
         for (const turn of loadChatOfflineTurns(session.id)) {
             if (options?.afterTimestamp && turn.createdAt <= options.afterTimestamp) continue;
-            const summaryText = compactProjectionText(turn.summary, 500);
+            const summaryText = compactProjectionText(turn.summary, ROUND_SUMMARY_MAX);
             if (!summaryText) continue;
             const ts = formatChatTimestamp(turn.createdAt);
             entries.push({

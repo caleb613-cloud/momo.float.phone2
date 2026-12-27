@@ -1,12 +1,14 @@
 import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
+import type { DreamPlan } from "../../lib/dream-variety";
 import { buildDreamStoryMessages, dreamNoBreakRule, dreamTextureRule, newDreamStory, type DreamStory, type DreamStoryAction, type DreamStoryTurn } from "../../lib/dream-story";
 
 const names = { char: "角色甲", user: "使用者乙" };
 const turn = (role: DreamStoryTurn["role"], extra: Partial<DreamStoryTurn> = {}): DreamStoryTurn => ({ role, text: "一段。", at: 1, ...extra });
-const build = (aware: boolean, turns: DreamStoryTurn[], action: DreamStoryAction, realWorld = "") => {
-  const story: DreamStory = { ...newDreamStory("c", "", "inner", aware), turns };
+const build = (aware: boolean, turns: DreamStoryTurn[], action: DreamStoryAction, realWorld = "", plan: DreamPlan = { oddness: "wild" }) => {
+  const { direction: _d, shadow: _s, oddness: _o, cast: _c, ...blank } = newDreamStory("c", "", "inner", aware);
+  const story: DreamStory = { ...blank, ...plan, turns };
   return buildDreamStoryMessages({ name: names.char, userName: names.user, realWorld, wakeReality: "### 你醒來的此刻" }, story, action);
 };
 const dreaming: Array<[DreamStoryTurn[], DreamStoryAction]> = [
@@ -15,13 +17,14 @@ const dreaming: Array<[DreamStoryTurn[], DreamStoryAction]> = [
 ];
 
 test("夢還在進行：除了「不說破」那條，提示詞不出現現實、醒來、虛幻、荒謬", () => {
-  for (const aware of [false, true]) for (const [turns, action] of dreaming) {
-    const text = build(aware, turns, action).map(m => m.content).join("\n").replace(dreamNoBreakRule(names), "");
+  const plans: DreamPlan[] = [{}, { direction: "world", oddness: "plain" }, { direction: "past", oddness: "plain", cast: { kind: "friend" } }, { direction: "offkey", oddness: "one", cast: { kind: "known", name: "小晴", relation: "小晴是角色甲的同事" } }, { direction: "absurd", oddness: "wild" }];
+  for (const plan of plans) for (const aware of [false, true]) for (const [turns, action] of dreaming) {
+    const text = build(aware, turns, action, "", plan).map(m => m.content).join("\n").replace(dreamNoBreakRule(names), "");
     assert.doesNotMatch(text, /現實|醒來|虛幻|荒謬|反正是夢|這只是一場夢/, `${aware} ${action.kind}`);
   }
 });
 
-test("夢的質感還在：開場要有對不上的地方，兩種選項都有；之後不要每段重複", () => {
+test("稀奇古怪的夢，質感還在：開場要有對不上的地方，兩種選項都有；之後不要每段重複", () => {
   for (const aware of [false, true]) {
     const opening = build(aware, [], { kind: "start" })[0].content;
     assert.ok(opening.includes(dreamTextureRule(names.char, true)));

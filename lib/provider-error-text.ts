@@ -66,7 +66,8 @@ export function isStreamingUnsupportedError(error: unknown): boolean {
  * 把模型 API 的原始錯誤翻成一句白話。認不得就回傳 null，由呼叫方保留原文。
  * 認得的樣子：「API 錯誤 401: …」「API Error 401: …」「HTTP 401」與瀏覽器自己的連線錯誤。
  */
-export function explainProviderError(error: unknown): string | null {
+/** full：設定頁的測試連線用，服務商給的說明不截短 */
+export function explainProviderError(error: unknown, full = false): string | null {
     const raw = rawErrorMessage(error);
     const name = error && typeof error === "object" && "name" in error ? String((error as { name?: unknown }).name) : "";
     if (!raw && !name) return null;
@@ -98,7 +99,7 @@ export function explainProviderError(error: unknown): string | null {
         if (status === 408 || status === 504 || status === 524) return `服務商太久沒回應，等一下再試${tail}`;
         if (status >= 500) return `服務商那邊暫時出錯，等一下再試${tail}`;
         const detail = providerDetail(raw).replace(/\s+/g, " ");
-        return `服務商拒絕了這次請求${tail}${detail ? `：${detail.length > 80 ? `${detail.slice(0, 80)}…` : detail}` : ""}`;
+        return `服務商拒絕了這次請求${tail}${detail ? `：${!full && detail.length > 80 ? `${detail.slice(0, 80)}…` : detail}` : ""}`;
     }
 
     if (/blockReason:|finishReason[:=]\s*(?:content_filter|safety|prohibited|blocklist)|內容.{0,6}過濾/i.test(text)) return null;
