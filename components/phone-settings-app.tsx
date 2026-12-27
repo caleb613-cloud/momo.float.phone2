@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, createContext, type CSSProperties, type ReactNode } from "react";
-import { Activity, Bell, Check, ChevronRight, CloudUpload, Database, FileText, Fingerprint, Globe, HardDrive, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MapPin, MessageSquare, Mic, PanelRightClose, UserCircle, Wrench, X, Zap } from "lucide-react";
+import { Activity, Bell, Check, ChevronRight, CloudUpload, Database, FileText, Fingerprint, Gauge, Globe, HardDrive, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MapPin, MessageSquare, Mic, PanelRightClose, UserCircle, Wrench, X, Zap } from "lucide-react";
 import { ConfirmDialog } from "./ui/modal";
 import { useAccount } from "@/lib/account-context";
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
@@ -9,6 +9,8 @@ import { changeAccountPassword } from "@/lib/account-client";
 import { ApiSettings } from "./settings/api-settings";
 import { VoiceSettings } from "./settings/voice-settings";
 import { ImageGenerationSettings } from "./settings/image-generation-settings";
+import { AutoApiPage } from "./settings/auto-api-page";
+import { isAutoApiPaused } from "@/lib/auto-api";
 import { PresetManager } from "./settings/preset-manager";
 import { WorldBookManager } from "./settings/worldbook-manager";
 import { RegexManager } from "./settings/regex-manager";
@@ -52,6 +54,7 @@ type SubPage =
     | "api"
     | "voice"
     | "imageGeneration"
+    | "autoApi"
     | "presets"
     | "worldbook"
     | "regex"
@@ -77,6 +80,7 @@ const SETTINGS_MENU = [
     { id: "worldbook", icon: Globe, label: "世界書", desc: "世界觀設定" },
     { id: "regex", icon: Database, label: "正則規則", desc: "自動替換文字" },
     { id: "data", icon: Layers, label: "資料管理", desc: "備份、匯入與清理空間" },
+    { id: "autoApi", icon: Gauge, label: "自動用 API", desc: "角色會自己做的事，一次設好" },
     { id: "binding", icon: Link2, label: "API 套用規則", desc: "哪個角色、哪個 App 用哪組 API 與預設" },
     { id: "notification", icon: Bell, label: "通知", desc: "提示音、離線推送、背景保活" },
     { id: "cloud", icon: CloudUpload, label: "雲服務部署", desc: "備份 / 微信 / 推送一站設定" },
@@ -90,7 +94,7 @@ const SETTINGS_MENU = [
 
 const REAL_WORLD_ITEM = { id: "realworld", icon: MapPin, label: "現實世界", desc: "時間、所在地、天氣、節假日、作息" };
 
-type SettingsStatus = Partial<Record<"api" | "voice" | "identity" | "presets" | "worldbook" | "regex" | "notification" | "cloud", string>>;
+type SettingsStatus = Partial<Record<"api" | "voice" | "identity" | "presets" | "worldbook" | "regex" | "notification" | "cloud" | "autoApi", string>>;
 
 /** 首頁各列右側的目前狀態；只讀本機，讀不到就不顯示。 */
 function readSettingsStatus(): SettingsStatus {
@@ -103,6 +107,7 @@ function readSettingsStatus(): SettingsStatus {
         identity: read(() => resolveUserIdentity()?.name),
         presets: read(() => total(loadPresets().length, "組")),
         worldbook: read(() => total(loadWorldBooks().length, "本")),
+        autoApi: read(() => isAutoApiPaused() ? "暫停中" : undefined),
         regex: read(() => total(loadRegexes().length, "條")),
         notification: read(() => typeof Notification === "undefined" ? undefined : Notification.permission === "granted" ? "已允許" : Notification.permission === "denied" ? "被擋住" : "還沒開"),
         cloud: read(() => {
@@ -313,6 +318,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 return <VoiceSettings />;
             case "imageGeneration":
                 return <ImageGenerationSettings />;
+            case "autoApi":
+                return <AutoApiPage />;
             case "presets":
                 return <PresetManager isActive />;
             case "worldbook":
@@ -423,6 +430,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 {linkRow("voice", status.voice)}
                                 {linkRow("imageGeneration")}
                                 {linkRow("binding")}
+                                {linkRow("autoApi", status.autoApi)}
                             </div>
                         </section>
                         <section className="settings-section">

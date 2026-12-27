@@ -1,0 +1,145 @@
+"use client";
+
+// 設定 › 自動用 API：角色會自己做、會用到 API 的事，一次設好。每一項都是改原本的設定，原本的入口照樣能改。
+import { useState } from "react";
+import { AppWindow, BookOpen, Bell, Brain, CalendarDays, CalendarSync, ChevronDown, Cloud, HeartHandshake, HeartPulse, Images, MailOpen, MapPin, MessageCircleMore, PauseCircle, Wallet, type LucideIcon } from "lucide-react";
+import { Toggle } from "@/components/ui/form";
+import { ConfirmDialog } from "@/components/ui/modal";
+import { NumberField } from "@/components/settings/number-field";
+import { commonValue, isAutoApiPaused, listAutoApiFeatures, loadAutoMemory, saveAutoMemory, setAutoApiPaused, type AutoApiFeature } from "@/lib/auto-api";
+
+const ICONS: Record<string, LucideIcon> = {
+    invite: MapPin, letter: MailOpen, followup: MessageCircleMore, reminder: Bell, care: HeartHandshake, cloud: Cloud,
+    moments: Images, diary: BookOpen, schedule: CalendarDays, calendar: CalendarSync, apps: AppWindow, mood: HeartPulse, wallet: Wallet,
+};
+const GROUPS = [
+    { id: "reach", title: "會主動找你" },
+    { id: "life", title: "他自己的生活" },
+    { id: "reply", title: "每次回覆之後" },
+] as const;
+
+type Ask = { feature: AutoApiFeature; value: number; common: number; others: number };
+
+export function AutoApiPage() {
+    const [features, setFeatures] = useState(listAutoApiFeatures);
+    const [memory, setMemory] = useState(loadAutoMemory);
+    const [paused, setPaused] = useState(isAutoApiPaused);
+    const [open, setOpen] = useState<string | null>(null);
+    const [ask, setAsk] = useState<Ask | null>(null);
+    const refresh = () => setFeatures(listAutoApiFeatures());
+
+    const apply = ({ feature, value, common }: Ask, everyone: boolean) => {
+        for (const person of feature.people ?? []) if (everyone || person.value === common) feature.setPerson?.(person.id, value);
+        setAsk(null);
+        refresh();
+    };
+    /** 套用全部：先問清楚會改到幾個人 */
+    const askAll = (feature: AutoApiFeature, value: number) => {
+        const people = feature.people ?? [];
+        if (people.every(person => person.value === value)) return;
+        const common = commonValue(people);
+        setAsk({ feature, value, common, others: people.filter(person => person.value !== common).length });
+    };
+    const say = (feature: AutoApiFeature, value: number) => value === 0 ? "關閉" : feature.days ? `${value} 天一次` : "打開";
+
+    const row = (feature: AutoApiFeature) => {
+        const Icon = ICONS[feature.id];
+        const expanded = open === feature.id;
+        const people = feature.people ?? [];
+        const common = commonValue(people);
+        const detail = people.length > 0 || feature.number || feature.where;
+        return (
+            <div key={feature.id} className="auto-api-item" data-off={paused || !feature.on ? "" : undefined}>
+                <div className="menu-item settings-row auto-api-row">
+                    <button type="button" className="auto-api-open" disabled={!detail} aria-expanded={detail ? expanded : undefined} onClick={() => setOpen(expanded ? null : feature.id)}>
+                        <span className="settings-row-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.75} /></span>
+                        <span className="settings-tools-menu-copy">
+                            <span className="menu-label">{feature.name}</span>
+                            <span className="menu-desc settings-tools-menu-desc">{feature.desc}</span>
+                            <span className="menu-desc settings-tools-menu-desc auto-api-cost">{paused ? "暫停中" : feature.cost}</span>
+                        </span>
+                        {!feature.toggle && <span className="settings-row-status">{feature.status}</span>}
+                        {detail && <ChevronDown size={16} className="auto-api-chevron" data-open={expanded || undefined} aria-hidden="true" />}
+                    </button>
+                    {feature.toggle && <Toggle checked={feature.on} label={feature.name} onChange={next => { feature.toggle!(next); refresh(); }} />}
+                </div>
+                {expanded && (
+                    <div className="auto-api-detail">
+                        {feature.number && (
+                            <div className="auto-api-line">
+                                <span>{feature.number.label}</span>
+                                <span className="auto-api-number"><NumberField integer value={feature.number.value} min={feature.number.min} max={feature.number.max} onCommit={value => { feature.number!.set(value); refresh(); }} />{feature.number.unit}</span>
+                            </div>
+                        )}
+                        {people.length > 1 && (
+                            <div className="auto-api-line auto-api-all">
+                                <span>全部角色</span>
+                                <span className="auto-api-value">
+                                    {feature.days && common > 0 && <span className="auto-api-number"><NumberField integer value={common} min={1} max={feature.days.max} onCommit={value => askAll(feature, value)} />天一次</span>}
+                                    <Toggle checked={common > 0} label={`全部角色${feature.name}`} onChange={next => askAll(feature, next ? feature.days?.preset ?? 1 : 0)} />
+                                </span>
+                            </div>
+                        )}
+                        {people.map(person => (
+                            <div key={person.id} className="auto-api-line">
+                                <span className="auto-api-name">{person.name}{people.length > 1 && person.value !== common && <em>另外設定</em>}</span>
+                                <span className="auto-api-value">
+                                    {feature.days && person.value > 0 && <span className="auto-api-number"><NumberField integer value={person.value} min={1} max={feature.days.max} onCommit={value => { feature.setPerson?.(person.id, value); refresh(); }} />天一次</span>}
+                                    <Toggle checked={person.value > 0} label={`${person.name}${feature.name}`} onChange={next => { feature.setPerson?.(person.id, next ? feature.days?.preset ?? 1 : 0); refresh(); }} />
+                                </span>
+                            </div>
+                        ))}
+                        {feature.where && <p className="auto-api-where">在「{feature.where}」設定</p>}
+                    </div>
+                )}
+            </div>
+        );
+    };
+
+    return (
+        <div className="auto-api-page">
+            <section className="settings-section auto-api-pause">
+                <div className="menu-group settings-paper">
+                    <div className="menu-item settings-row">
+                        <span className="settings-row-icon" aria-hidden="true"><PauseCircle size={19} strokeWidth={1.75} /></span>
+                        <span className="settings-tools-menu-copy">
+                            <span className="menu-label">全部暫停</span>
+                            <span className="menu-desc settings-tools-menu-desc">{paused ? "設定都還在，關掉就照原本的" : "先都停下來，原本的設定會留著"}</span>
+                        </span>
+                        <span className="menu-right settings-tools-menu-toggle"><Toggle checked={paused} label="全部暫停" onChange={next => { setAutoApiPaused(next); setPaused(next); }} /></span>
+                    </div>
+                </div>
+            </section>
+            {GROUPS.map(group => (
+                <section key={group.id} className="settings-section">
+                    <h3 className="settings-menu-section-title">{group.title}</h3>
+                    <div className="menu-group settings-paper">{features.filter(feature => feature.group === group.id).map(row)}</div>
+                </section>
+            ))}
+            <section className="settings-section">
+                <h3 className="settings-menu-section-title">記憶</h3>
+                <div className="menu-group settings-paper">
+                    <div className="menu-item settings-row">
+                        <span className="settings-row-icon" aria-hidden="true"><Brain size={19} strokeWidth={1.75} /></span>
+                        <span className="settings-tools-menu-copy">
+                            <span className="menu-label">自動整理記憶</span>
+                            <span className="menu-desc settings-tools-menu-desc">關了記不住新的事，不隨暫停停</span>
+                            <span className="menu-desc settings-tools-menu-desc auto-api-cost">{memory.on ? `每滿 ${memory.every} 則用 1 次，偶爾多幾次` : "目前不會用"}</span>
+                        </span>
+                        <span className="menu-right settings-tools-menu-toggle"><Toggle checked={memory.on} label="自動整理記憶" onChange={next => { saveAutoMemory(next); setMemory(loadAutoMemory()); }} /></span>
+                    </div>
+                </div>
+            </section>
+            {ask && (
+                <ConfirmDialog
+                    title={`全部改成${ask.value > 0 && ask.feature.days ? " " : ""}${say(ask.feature, ask.value)}？`}
+                    message={`「${ask.feature.name}」會改到 ${ask.feature.people!.filter(person => person.value !== ask.value).length} 位角色。${ask.others ? `其中 ${ask.others} 位你另外設定過。` : ""}`}
+                    confirmLabel="全部一起改"
+                    extraAction={ask.others && ask.common !== ask.value ? { label: `留著另外設定的 ${ask.others} 位`, onClick: () => apply(ask, false) } : undefined}
+                    onConfirm={() => apply(ask, true)}
+                    onCancel={() => setAsk(null)}
+                />
+            )}
+        </div>
+    );
+}
