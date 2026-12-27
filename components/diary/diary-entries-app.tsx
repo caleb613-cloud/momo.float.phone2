@@ -31,6 +31,7 @@ import {
   saveDiaryEntryTimerSettings,
 } from "@/lib/diary-entry-storage";
 import type { DiaryEntry, DiaryEntryBlock, DiaryEntryTimerSettings, DiaryEntryTrigger } from "@/lib/diary-entry-types";
+import { readableDiaryBlocks } from "@/lib/diary-entry-utils";
 import { getThemeAssetDataUrl, saveThemeAssetFromBlob } from "@/lib/theme-storage";
 import { explainRequestFailure } from "@/lib/usage-log";
 import { loadMemoryConfig } from "@/lib/memory-storage";
@@ -881,11 +882,6 @@ function DiaryFace({ avatar, name }: { avatar?: string | null; name: string }) {
   return avatar ? <img src={avatar} alt="" /> : <b aria-hidden="true">{Array.from(name.trim())[0] ?? "記"}</b>;
 }
 
-/** 舊資料可能只有 body 沒有 blocks */
-function entryBlocks(entry: DiaryEntry): DiaryEntryBlock[] {
-  return entry.blocks.length > 0 ? entry.blocks : [{ type: "paragraph", text: entry.body }];
-}
-
 /** 首頁攤開的本子：內文分欄排成左右頁，長的往左滑翻頁，點一下讀整篇 */
 function DiarySpread({ entry, avatar, fontKey, onOpen, onPhoto }: {
   entry: DiaryEntry;
@@ -933,7 +929,7 @@ function DiarySpread({ entry, avatar, fontKey, onOpen, onPhoto }: {
     playFlip(wrap, before);
   };
 
-  const blocks = entryBlocks(entry);
+  const blocks = readableDiaryBlocks(entry);
   const sign = <span className="diary-sign"><span><AuthorSignature characterId={entry.characterId} name={entry.characterName} height={42} /></span></span>;
 
   return (
@@ -1028,7 +1024,7 @@ function DiaryShelfSheet({ books, total, currentId, busyIds, onPick, onClose }: 
 }
 
 function DiaryEntryCardContent({ entry }: { entry: DiaryEntry }) {
-  const preview = entry.blocks.map(blockPlainText).filter(Boolean).join(" ");
+  const preview = readableDiaryBlocks(entry).map(blockPlainText).filter(Boolean).join(" ");
   const markers = getEntryMarkers(entry);
   return (
     <>
@@ -1409,7 +1405,7 @@ function DiaryEntryDetail({ entry, avatar, onPhoto, onClose }: {
               <h2>{entry.title}</h2>
               {markers.length > 0 ? <p className="diary-entry-markers">{markers.join(" · ")}</p> : null}
               <div className="diary-leaf-blocks">
-                {entryBlocks(entry).map((block, index) => (
+                {readableDiaryBlocks(entry).map((block, index) => (
                   <DiaryBlockView key={`${block.type}-${index}`} block={block} />
                 ))}
               </div>
