@@ -61,7 +61,7 @@ create trigger line_inbox_touch_updated_at
 
 -- ── 2. Bot 設定：擁有者 userId 與白名單（單列，id 固定為 'default'） ─────
 create table if not exists public.line_bot_config (
-    id text primary key,              -- 永遠只用 'default'
+    id text primary key,              -- 'default'＝擁有者設定；'bot'＝webhook 自動記下的 Bot userId（放在 owner_user_id）
     owner_user_id text,               -- 擁有者 userId；第一位傳訊的人自動鎖定
     whitelist text[] not null default '{}',  -- 額外允許的 userId
     updated_at timestamptz not null default now()

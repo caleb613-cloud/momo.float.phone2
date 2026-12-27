@@ -1550,3 +1550,9 @@ Amber 對 #128 四題的決定（12/23）：便利貼移到最新訊息旁（#13
 - 61、62、65、67、68 送給模型的內容照實際資料；61、68 看目前的使用者身份，沒填用中性稱呼。
 - 77～80 通知外框、清理確認、角色電腦斷線、雲端清單讀不到。
 - 66、72、74、75、76、81 用語，已存在的資料不改寫。71 先前已修好。
+
+## LINE 中繼的身份確認（evan/line-relay-auth，還沒合併）
+
+- 手機端動作都要帶這個部署的 Bot 的 token。Vercel 有放 `LINE_CHANNEL_ACCESS_TOKEN` 就比對；沒放就向 LINE 確認是同一個 Bot（`lib/server/line-relay-auth.ts`）。
+- Bot 的 userId 由驗過簽名的 webhook 記在 `line_bot_config` 的 `bot` 列，不改資料表。第一次會自動請 LINE 發一次測試 webhook。
+- 認不出來時設定頁說明怎麼補，輪詢會繼續試。
