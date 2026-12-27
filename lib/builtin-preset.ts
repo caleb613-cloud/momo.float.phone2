@@ -3838,7 +3838,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- 未變化的物品保持原有 ID，變化或新增的物品使用新 ID",
                     "- 每件傢俱 2~4 個物品",
                     "",
-                    "輸出完整 JSON（和原佈局相同格式），保持所有房間和傢俱的 id/name/description/icon/label/position 不變，只更新 items。",
+                    '輸出 JSON：{"rooms":[{"id":"原房間 id","furniture":[{"id":"原傢俱 id","items":[{"id":"物品 id","name":"物品名","preview":"一句話描述"}]}]}]}。每個房間和每件傢俱都要列出，items 寫更新後的全部物品（含沒變的）。禁止輸出房間和傢俱的其他欄位，那些會沿用原本的。',
                     "只輸出 JSON，不要其他內容。",
                     "</dwelling_layout_items_instruction>",
                 ].join("\n"),

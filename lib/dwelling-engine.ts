@@ -2,6 +2,8 @@ import type { DwellingFurniture, DwellingLayout, DwellingMarker, DwellingPositio
 import { recordAppRecall } from "./memory-usage-log";
 import { loadDwellingLayout } from "./dwelling-storage";
 import { mergeDwellingItems } from "./dwelling-regenerate";
+import { readableItemPage } from "./dwelling-item-page";
+import { isTruncationFinishReason } from "./api-helpers";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
 import { loadCharacters } from "./character-storage";
 import {
@@ -73,7 +75,7 @@ async function buildDwellingMessages(
     ]);
     if (countRecall) recordAppRecall(characterId, memories);
 
-    return assemblePromptPayload({
+    return upgradeDwellingItemsPrompt(assemblePromptPayload({
         character,
         history: [],
         preset,
@@ -93,7 +95,7 @@ async function buildDwellingMessages(
         dwellingFurniture: macros?.dwellingFurniture,
         dwellingItem: macros?.dwellingItem,
         dwellingItemPreview: macros?.dwellingItemPreview,
-    });
+    }));
 }
 
 // ── Valid positions for dedup ─────────────────
@@ -229,6 +231,17 @@ export function formatDwellingContext(
     return lines.join("\n");
 }
 
+/** 送給模型的佈局沒有描述、圖示、位置的原值，不能要求照抄；這些本來就沿用原佈局，只收物品就好。 */
+export const DWELLING_ITEMS_OUTPUT_LINE = '輸出 JSON：{"rooms":[{"id":"原房間 id","furniture":[{"id":"原傢俱 id","items":[{"id":"物品 id","name":"物品名","preview":"一句話描述"}]}]}]}。每個房間和每件傢俱都要列出，items 寫更新後的全部物品（含沒變的）。禁止輸出房間和傢俱的其他欄位，那些會沿用原本的。';
+const OLD_ITEMS_OUTPUT_LINE = "輸出完整 JSON（和原佈局相同格式），保持所有房間和傢俱的 id/name/description/icon/label/position 不變，只更新 items。";
+
+/** 存著的內建預設還是舊句子時，送出前換掉；自己改過的不動 */
+export function upgradeDwellingItemsPrompt(messages: LLMMessage[]): LLMMessage[] {
+    return messages.map(message => typeof message.content === "string" && message.content.includes(OLD_ITEMS_OUTPUT_LINE)
+        ? { ...message, content: message.content.replace(OLD_ITEMS_OUTPUT_LINE, () => DWELLING_ITEMS_OUTPUT_LINE) }
+        : message);
+}
+
 // ── Generate room layout ──────────────────────
 
 export type DwellingRefreshMode = "full" | "items";
@@ -316,14 +329,19 @@ export async function generateItemHtml(
             undefined,
             { dwellingRoom: roomName, dwellingFurniture: furnitureLabel, dwellingItem: itemName, dwellingItemPreview: itemPreview }, true,
         );
+        let cut = false;
         const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, {
             characterName: loadCharacters().find(c => c.id === characterId)?.name,
         }, {
             appId: "dwelling",
             appTags,
+            onFinishReason: reason => { cut = isTruncationFinishReason(reason); },
         });
 
-        return { html: rawOutput || null };
+        const html = readableItemPage(rawOutput);
+        // 頁面收完整就算停在上限也能看；只有文字時看不出有沒有寫完，停在上限就不收
+        if (!html || (cut && !html.startsWith("```html"))) return { html: null, error: "這次沒收完整，先不算探索過，可以再探索一次。" };
+        return { html };
     } catch (e) {
         const msg = e instanceof Error ? e.message : "生成失敗";
         return { html: null, error: msg };
