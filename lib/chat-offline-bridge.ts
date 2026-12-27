@@ -1,3 +1,4 @@
+import { lengthLimitRule } from "./length-limits";
 import { userPronouns } from "./user-pronouns";
 export { userPronouns };
 // lib/chat-offline-bridge.ts — 線上聊天與線下場景互通：
@@ -278,11 +279,16 @@ export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): strin
       ? `- 第三人稱敘事：${who}用名字或他／她，不寫成「我」；對白照成員平常怎麼稱呼彼此。`
       : `- 第三人稱敘事：${who}用名字或他／她，不寫成「我」；${userName}用名字${third ? `或「${third}」` : ""}，敘述裡不用「你」「妳」；對白裡當面叫${userName}時一律寫「${second}」。`,
   ];
+  /** 設定裡填的字數；她這一輪講的（下一行）還是最優先 */
+  const ownLength = lengthLimitRule("offline", "這一輪 <content> 裡的正文");
   // 她這一輪講了長短就照她的；沒講的時候跟以前一樣
   if (!absent) lines.push(`- 長短先看${userName}這一輪有沒有交代：寫明要多長、幾句或幾個字，就照那個寫，其他地方的篇幅和對白句數這一輪都不算，禁止補長；沒有交代，才照規定的篇幅。`);
+  if (ownLength) lines.push(absent ? ownLength : ownLength.replace("- 篇幅：", "- 規定的篇幅（上一行沒有交代時才照這條）："));
   if (novel) {
     lines.push(
-      input.factoryLength === false
+      ownLength
+        ? "- 分成幾個段落；對白另起一段、用「」。"
+        : input.factoryLength === false
         ? "- 篇幅照上面的規定，分成幾個段落；對白另起一段、用「」。"
         : `- 篇幅 ${OFFLINE_LENGTH_MARKER}：有東西寫就盡量往下寫，分成幾個段落，不用提早收尾${absent ? "" : `；寫到需要${userName}回應的地方就停`}。對白${DIALOGUE_BY_LENGTH}，另起一段、用「」。`,
       "- 輕輕、微微、故意這類詞一輪最多一次，句型和前幾輪錯開，多寫此刻場景裡的細節。",
