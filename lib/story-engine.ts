@@ -22,7 +22,8 @@ import { describeScheduleNow } from "./schedule-now";
 import { characterWeekStart, scheduleTimeZoneOf } from "./char-routine";
 import { parseStoryResponse } from "./story-parser";
 import { STORY_PARSER_VERSION } from "./story-parser";
-import { loadStoryMessages, loadStorySessions, replaceStoryMessages, resolveActiveStorySchemes, upgradeStoryProsePrompt, upgradeStoryTailPrompt, type StoryCharacterSettings, type StoryMessage } from "./story-storage";
+import { loadStoryMessages, loadStorySessions, replaceStoryMessages, resolveActiveStorySchemes,
+  effectiveStorySettings, upgradeStoryProsePrompt, upgradeStoryTailPrompt, type StoryCharacterSettings, type StoryMessage } from "./story-storage";
 import type { ChatMessage } from "./chat-storage";
 import { MacroEngine } from "./macro-engine";
 import { buildStoryTurnReminder } from "./chat-offline-bridge";
@@ -107,8 +108,9 @@ function selectStoryPresetPrompts(preset: PresetConfig | null, selectedIds?: str
   };
 }
 
-function buildStorySettingsPrompt(settings: StoryCharacterSettings | undefined): string {
-  if (!settings) return "";
+/** 沒進設定頁按過儲存的，也照畫面顯示的預設送 */
+export function buildStorySettingsPrompt(value: StoryCharacterSettings | undefined): string {
+  const settings = effectiveStorySettings(value);
   // 字數收斂到 50–10000：使用者存 0/負數按 50 生效，超過 10000 按 10000 生效
   const minChars = Math.max(50, Math.min(10000, settings.minChars ?? 800));
   const maxChars = Math.max(minChars, Math.min(10000, settings.maxChars ?? 1500));
@@ -416,7 +418,7 @@ async function buildStoryPromptMessages(
     messages.push({ role: "system", content: `# 懸浮小手機最近線上聊天\n以下記錄用於銜接線上與線下劇情，不要逐字複述：\n${floatingChatContext.trim()}` });
   }
   // 內心／動作只是側重：只有文風自己寫明不用 *心聲*（使用者自訂）才不列心聲
-  const activeProse = resolveActiveStorySchemes(settings).proseStyle;
+  const activeProse = resolveActiveStorySchemes(effectiveStorySettings(settings)).proseStyle;
   const allowInner = !/不用\s*\*心聲\*/.test(upgradeStoryProsePrompt(activeProse?.prompt ?? ""));
   messages.push({ role: "system", content: storyVoiceFormatPrompt(allowInner) });
   messages.push({ role: "system", content: STORY_HABIT_LINE });

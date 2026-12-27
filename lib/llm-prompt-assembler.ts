@@ -468,6 +468,7 @@ function getMarkerContent(
     regexCtx?: RegexContext,
     characterRelations?: string,
     dwellingContext?: string,
+    timestampOptions?: PromptTimestampOptions,
 ): string | null {
     switch (identifier) {
         case "charDescription":
@@ -500,7 +501,7 @@ function getMarkerContent(
             if (dwellingContext?.trim()) return dwellingContext;
             // Auto-load from in-memory cache if not explicitly provided
             const cached = readDwellingLayoutCache(character.id);
-            return cached ? formatDwellingContext(cached.layout, cached.updatedAt) : null;
+            return cached ? formatDwellingContext(cached.layout, cached.updatedAt, { timestampOptions }) : null;
         }
         case "chatHistory":     // backward compat
         case "shortTermMemory":
@@ -859,6 +860,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                     regexes, { macroEngine: engine, activeTags },
                     input.characterRelations,
                     input.dwellingContext,
+                    promptTimestampOptions,
                 );
                 if (markerContent) {
                     // Expand macros in marker content ({{char}}/{{user}} in char descriptions etc.)
@@ -2226,6 +2228,8 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                     m.longTermMemories,
                     regexes, { macroEngine: engine, activeTags },
                     m.characterRelations,
+                    undefined,
+                    groupPromptTimestampOptions,
                 );
                 if (markerContent) {
                     markerContent = engine.expand(markerContent);

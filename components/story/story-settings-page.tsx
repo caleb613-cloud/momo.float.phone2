@@ -9,6 +9,7 @@ import { StoryPaginationManager, type StoryBranchCreateInput } from "@/component
 import { downloadFile } from "@/lib/download-utils";
 import type { Character } from "@/lib/character-types";
 import type { PresetConfig } from "@/lib/settings-types";
+import { effectiveStorySettings } from "@/lib/story-storage";
 import type { StoryCharacterSettings, StoryGroup, StoryProseStyleScheme, StoryQuickInputScheme, StorySchemeRepository, StorySession, StoryTailScheme, StoryUiPrefs } from "@/lib/story-storage";
 import {
   STORY_DEFAULT_STATUS_RENDER,
@@ -58,26 +59,6 @@ type StorySettingsPageProps = {
   onOpenCss: () => void;
   onRebuildCache: () => void;
 };
-
-function normalizeSettings(value: StoryCharacterSettings, repo: StorySchemeRepository): StoryCharacterSettings {
-  return {
-    ...value,
-    presetName: value.presetName || "預設劇情",
-    minChars: value.minChars ?? 800,
-    maxChars: value.maxChars ?? 1500,
-    userPerspective: value.userPerspective || "second",
-    // 啟用選擇超出倉庫範圍時回落：舊 id → 按舊文風名匹配 → 首個方案
-    activeProseStyleSchemeId: repo.proseStyleSchemes.some((item) => item.id === value.activeProseStyleSchemeId)
-      ? value.activeProseStyleSchemeId
-      : repo.proseStyleSchemes.find((item) => item.name === value.proseStyle)?.id || repo.proseStyleSchemes[0].id,
-    activeStatusSchemeId: repo.statusSchemes.some((item) => item.id === value.activeStatusSchemeId)
-      ? value.activeStatusSchemeId
-      : repo.statusSchemes[0].id,
-    activeTheaterSchemeId: repo.theaterSchemes.some((item) => item.id === value.activeTheaterSchemeId)
-      ? value.activeTheaterSchemeId
-      : repo.theaterSchemes[0].id,
-  };
-}
 
 function ProseStyleEditor({
   schemes,
@@ -461,7 +442,7 @@ const returnToSettings = (node: HTMLElement | null) => {
 };
 
 export function StorySettingsPage(props: StorySettingsPageProps) {
-  const normalized = useMemo(() => normalizeSettings(props.settings, props.schemeRepo), [props.settings, props.schemeRepo]);
+  const normalized = useMemo(() => effectiveStorySettings(props.settings, props.schemeRepo), [props.settings, props.schemeRepo]);
   const repo = props.schemeRepo;
   // 方案定義 → 公用倉庫；啟用選擇 → 當前角色設定
   const patchRepo = (updates: Partial<StorySchemeRepository>) => {

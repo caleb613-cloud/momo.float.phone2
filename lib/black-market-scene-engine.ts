@@ -13,7 +13,7 @@ import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { maybeRunSummarization } from "./memory-summarizer";
 import { prepareShortTermContext } from "./short-term-assembler";
-import { adaptNeuroPace, adaptTheaterSummaryPrompt } from "./black-market-builtins";
+import { adaptNeuroPace, adaptTheaterContract, adaptTheaterSummaryPrompt } from "./black-market-builtins";
 import {
   appendBlackMarketSceneMessage,
   endBlackMarketSceneSession,
@@ -137,7 +137,7 @@ function isNearSceneEnd(session: BlackMarketSceneSession, template: BlackMarketT
 
 function buildSceneDirective(template: BlackMarketTheaterTemplate, characterName: string, userName: string, fewTurnsLeft: boolean): string {
   const aiInstruction = expandBlackMarketMacros(adaptNeuroPace(template.aiInstruction, fewTurnsLeft), characterName, userName);
-  const outputContract = expandBlackMarketMacros(template.outputContract, characterName, userName);
+  const outputContract = expandBlackMarketMacros(adaptTheaterContract(template.outputContract), characterName, userName);
   return [
     "<scene_directive>",
     "【劇情指令】",

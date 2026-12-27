@@ -566,6 +566,7 @@ function openingPrompt(brief: People, game: StrategyGame, recent: string[]): str
             `- ${c}和${u}第一次遇見，兩個人都在現場、面對面。禁止寫成打電話、傳訊息、視訊、投影、只聞其聲或夢裡相見。`,
             `- 地點：${place}。時段：${time}。遇上的起因：${cause}。`,
             `- 地點和${c}的身分${game.mode === "world" ? "或世界觀" : ""}對不上時，換成他會去、性質最接近的地方，時段和起因照舊。`,
+            isCustomWorld(game) ? "- 世界觀寫了時段時，時段照世界觀，不用上面抽到的；起因需要說話才成立而世界觀不能說話時，改成看得見的動作。" : "",
             `- 起因需要有人先做什麼時，由${c}、旁人或環境來，禁止替${u}行動；${u}為什麼在場一句帶過就好，禁止替${u}編職業、背景或心情。`,
             recent.length ? `- 前幾局用過的相遇，禁止寫得相近：${recent.slice(0, 5).join("；")}。` : "",
         ].filter(Boolean).join("\n"),
@@ -573,9 +574,13 @@ function openingPrompt(brief: People, game: StrategyGame, recent: string[]): str
     ].join("\n\n");
 }
 
+/** 她自己寫的世界觀（不是內建那幾種） */
+const isCustomWorld = (game: Pick<StrategyGame, "mode" | "world">): boolean => game.mode === "world" && !!game.world && !STRATEGY_WORLDS.includes(game.world);
+
 export function storyRules(brief: People, game: Pick<StrategyGame, "mode" | "world"> & Partial<Pick<StrategyGame, "fromZero" | "totalRounds">>): string {
     const c = brief.character.name;
     const u = brief.userName;
+    const customWorld = isCustomWorld(game);
     return [
         ...(game.fromZero ? fromZeroRules(brief, game) : [
             `現在一起玩「攻略本」：這次反過來，是${c}想攻略${u}，讓${u}心動。${c}主動出招，但做的事要符合他的性格，不要變成另一個人。`,
@@ -584,8 +589,10 @@ export function storyRules(brief: People, game: Pick<StrategyGame, "mode" | "wor
                 : "用細膩的小說筆法寫。",
         ]),
         ...strategyNarrationRules(brief),
+        // 自己寫的世界觀可能不能說話、不能寫字，或限定時段；內建的幾種照原本
+        customWorld ? "- 這個世界觀先決定兩人能怎麼溝通、現在是什麼時段。世界觀寫了不能說話、不能出聲或不能寫字時，劇情和三個選項都照它，改用動作、表情、手勢，禁止寫出對白，下面的對白句數和「一句話」這時不適用。" : "",
         "- 每段約 500～800 字，分成幾個段落；對白約 4–7 句。寫到一個等著對方回應的時刻就停。",
-        `接著給${u}三個可能的反應，走向要不同（例如接受、試探、閃躲）。每個 25～60 字：${u}的一個具體動作加一句話（話用「」），稱呼照上面的規則。三個都要寫，禁止省略或留空。`,
+        `接著給${u}三個可能的反應，走向要不同（例如接受、試探、閃躲）。每個 25～60 字：${u}的一個具體動作加一句話（話用「」）${customWorld ? "；世界觀不能說話時只寫動作，三個動作的意思要分得出來" : ""}，稱呼照上面的規則。三個都要寫，禁止省略或留空。`,
         "輸出格式嚴格如下，不要加其他說明：",
         `【心動】+數字或-數字（只在${u}剛回應過時寫：判斷這個回應代表${u}對${c}多心動，-10 到 +${maxGainOf({ fromZero: game.fromZero, totalRounds: game.totalRounds ?? 8 })} 的整數；第一段不用寫）`,
         game.fromZero ? `【招】這一段${c}用的招，20 字以內` : "",

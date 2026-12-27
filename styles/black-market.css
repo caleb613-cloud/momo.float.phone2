@@ -2596,6 +2596,22 @@
   background: rgba(0, 255, 102, 0.026);
 }
 
+/* 夢境錄影帶的解讀：收在夢的後面，點了才看 */
+.cp-bm-reading { margin-top: 12px; }
+.cp-bm-reading > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: #b48ac4;
+  font-size: calc(12px*var(--app-text-scale,1));
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  list-style: none;
+}
+.cp-bm-reading > summary::-webkit-details-marker { display: none; }
+.cp-bm-reading > summary::after { content: "＋"; margin-left: 8px; }
+.cp-bm-reading[open] > summary::after { content: "－"; }
+
 .cp-black-market-scene-message-head {
   display: flex;
   align-items: center;

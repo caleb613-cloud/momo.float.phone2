@@ -1,5 +1,6 @@
 "use client";
 
+import { splitDreamReading } from "@/lib/black-market-builtins";
 import { useVisibleInterval } from "@/lib/use-visible-timer";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -616,6 +617,13 @@ function renderSceneMessageHtml(content: string, template?: BlackMarketTheaterTe
   return restoreRenderedHtmlMarkers(html, renderedSegments);
 }
 
+/** 有象徵解讀的回覆：先看到夢，解讀收在最後，點了才展開 */
+function renderSceneReplyHtml(content: string, template?: BlackMarketTheaterTemplate): string {
+  const { dream, reading } = splitDreamReading(content);
+  if (!reading || !template?.renderRules.some(rule => rule.id === "sym")) return renderSceneMessageHtml(content, template);
+  return `${renderSceneMessageHtml(dream, template)}<details class="cp-bm-reading"><summary>看看可能的解讀</summary>${renderSceneMessageHtml(reading, template)}</details>`;
+}
+
 function BlackMarketReplyHtmlFrame({ html, title, allowExternalControl = false }: { html: string; title: string; allowExternalControl?: boolean }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [frameId] = useState(() => `bm_reply_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
@@ -686,7 +694,7 @@ function BlackMarketSceneMessageContent({
           <div
             key={`${messageId}-text-${index}`}
             className="cp-black-market-scene-text-segment"
-            dangerouslySetInnerHTML={{ __html: renderSceneMessageHtml(segment.content, template) }}
+            dangerouslySetInnerHTML={{ __html: renderSceneReplyHtml(segment.content, template) }}
           />
         );
       })}

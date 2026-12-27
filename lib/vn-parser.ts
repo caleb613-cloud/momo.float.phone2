@@ -111,14 +111,51 @@ export function parseVnResponse(rawText: string): VnParsedResponse {
     // Split by | and clean quotes
     const choices = optContent
       .split(/[|｜\n]/)
-      .map((c) => decodeXmlEntities(c.trim().replace(/^["“「]|["”」]$/g, "")))
+      .map((c) => decodeXmlEntities(c.trim().replace(/^["“]|["”]$/g, "")).trim())
       .filter(Boolean);
+    // 整組都只用「」包住＝拿「」當外框（舊的寫法），拆掉；有的有、有的沒有，「」就是說出口的話
+    if (choices.length > 1 && choices.every((c) => /^「[^「」]*」$/.test(c)) && !/["“]/.test(optContent)) choices.forEach((c, i) => { choices[i] = c.slice(1, -1); });
     if (choices.length > 0) {
       options = { choices };
     }
   }
 
   return { frames, options, rawText: trimmed };
+}
+
+const ACTION_START = /^(?:我|（我）)?(?:什麼也沒說|沒有說話|沒說話|不說話|不出聲|不回答|沉默|安靜|默默|靜靜|輕輕|慢慢|悄悄|直接|只是|先|又)?[，,]?(?:地)?(?:點點?頭|點了點頭|搖搖?頭|搖了搖頭|低下?頭|抬起?頭|轉身|轉頭|回頭|別開|移開|伸手|伸出|舉起|放下|放開|鬆開|握住|握緊|牽起|牽住|拉住|拉起|拉開|推開|抱住|抱緊|靠近|靠過去|靠在|湊近|退後|退開|後退|走向|走過去|走近|走到|走開|離開|跟上|跟著|追上|坐下|坐到|站起|起身|停下|閉上|睜開|看著|看向|望著|望向|盯著|瞪|笑了|笑著|微笑|苦笑|嘆氣|嘆了|聳肩|聳聳肩|皺眉|揮手|揮揮手|指著|指向|比了|比出|遞給|遞出|接過|拿起|拿出|收起|打開|關上|敲|拍拍|拍了|摸摸|摸了|親了|吻|裝作|假裝|繼續走|繼續看|沉默|不說話|不出聲|什麼也沒說|轉過)/;
+const SPOKEN_HINT = /[？?！!~～]|[吧嗎呢啊喔哦啦耶嘛呀][。…]*$|你|妳|謝謝|對不起/;
+const SILENT = /不出聲|不說話|沒說話|沒有說話|什麼也沒說|沉默/;
+
+/** 選項拆成說的和做的：「」裡是說出口的話；沒有「」時，開頭是動作就當動作，其餘照舊當一句話 */
+export function splitChoice(choice: string): { type: "dialogue" | "narration"; text: string }[] {
+  const text = choice.trim();
+  const parts: { type: "dialogue" | "narration"; text: string }[] = [];
+  const addAction = (raw: string) => {
+    const action = raw.replace(/^[\s，,。：:；;]+|[\s，,：:；;]+$/g, "").replace(/^[（(]|[）)]$/g, "").trim();
+    if (action) parts.push({ type: "narration", text: action });
+  };
+  const speechRe = /「([^「」]+)」|“([^“”]+)”|"([^"]+)"/g;
+  let last = 0;
+  for (const match of text.matchAll(speechRe)) {
+    const said = (match[1] ?? match[2] ?? match[3]).trim();
+    const at = match.index ?? 0;
+    const before = text.slice(last, at);
+    const after = text.slice(at + match[0].length);
+    // 「看向「入口」的牌子」這種是名稱，不是說話
+    const spoken = /[。！？!?…~～，]$/.test(said) || !before.trim() || /[：:，,。]\s*$|[說道問喊答]$/.test(before);
+    if (!spoken && after.trim() && !/^[。，,！!？?]/.test(after.trim())) continue;
+    addAction(before);
+    parts.push({ type: "dialogue", text: said });
+    last = at + match[0].length;
+  }
+  if (last > 0) {
+    addAction(text.slice(last));
+    return parts;
+  }
+  const stage = text.match(/^[（(]([^（）()]+)[）)]\s*([\s\S]*)$/);
+  if (stage) return [{ type: "narration", text: stage[1].trim() }, ...(stage[2].trim() ? splitChoice(stage[2]) : [])];
+  return [{ type: SILENT.test(text) || (ACTION_START.test(text) && !SPOKEN_HINT.test(text)) ? "narration" : "dialogue", text }];
 }
 
 /**
@@ -139,7 +176,8 @@ export function packageUserInput(
     case "scene_switch":
       return `<content><scene bg="${escapeXmlAttribute(meta?.bg || input)}"></scene></content>`;
     case "choice":
-      return `<content><scene>${escapeXmlText(speaker)}|"${escapeXmlText(input)}"</scene></content>`;
+      // 動作走旁白、說話走對話，兩者都有就分兩格；跟手動輸入存成同一種樣子
+      return `<content>${splitChoice(input).map((part) => part.type === "narration" ? `<scene>${escapeXmlText(part.text)}</scene>` : `<scene>${escapeXmlText(speaker)}|"${escapeXmlText(part.text)}"</scene>`).join("\n")}</content>`;
     default:
       return `<content><scene>${escapeXmlText(speaker)}|"${escapeXmlText(input)}"</scene></content>`;
   }
