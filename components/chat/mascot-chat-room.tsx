@@ -187,7 +187,7 @@ function MascotInfoPanel({
         setShowConfirmClearTools(false);
         window.dispatchEvent(new CustomEvent("global-notice", {
             detail: result.deletedMessages + result.cleanedMessages > 0
-                ? `已清理 ${result.deletedMessages} 條工具記錄，整理 ${result.cleanedMessages} 條訊息。`
+                ? `已清理 ${result.deletedMessages} 筆工具記錄，整理 ${result.cleanedMessages} 則訊息。`
                 : "沒有可清理的工具呼叫歷史。",
         }));
     };
@@ -347,7 +347,7 @@ function MascotInfoPanel({
                                     className="menu-desc shrink-0 text-[var(--c-danger)]"
                                     disabled={chat.isThinking}
                                     onClick={() => {
-                                        if (window.confirm(`確定刪除對話“${session.title}”嗎？此操作不會刪除角色卡，但無法恢復這段聊天記錄。`)) {
+                                        if (window.confirm(`確定刪除對話「${session.title}」嗎？此操作不會刪除角色卡，但無法恢復這段聊天記錄。`)) {
                                             deleteMascotSession(session.id);
                                         }
                                     }}

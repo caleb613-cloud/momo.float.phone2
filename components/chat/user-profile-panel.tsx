@@ -206,7 +206,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
         if (!file) return;
         const currentIdentity = resolveUserIdentity();
         if (!currentIdentity) {
-            window.alert("請先在設定的“使用者資訊”中建立使用者身份");
+            window.alert("請先在設定的「使用者資訊」中建立使用者身份");
             return;
         }
         try {
@@ -425,10 +425,10 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                         <div className="flex items-center gap-3 py-3 w-full">
                             <Vibrate size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
-                                <span className="ts-14 font-semibold text-[var(--c-text-title)]">語音/影片來電振動</span>
-                                <span className="ts-11 text-[var(--c-text)] opacity-70">角色來電等待接聽時手機振動（iOS 網頁不支援振動）</span>
+                                <span className="ts-14 font-semibold text-[var(--c-text-title)]">語音／視訊來電震動</span>
+                                <span className="ts-11 text-[var(--c-text)] opacity-70">角色來電等待接聽時手機震動（iOS 網頁不支援震動）</span>
                             </div>
-                            <Toggle checked={callVibrationEnabled} onChange={handleCallVibrationToggle} label="語音/影片來電振動" />
+                            <Toggle checked={callVibrationEnabled} onChange={handleCallVibrationToggle} label="語音／視訊來電震動" />
                         </div>
 
                     </div>

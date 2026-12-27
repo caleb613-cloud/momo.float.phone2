@@ -2939,7 +2939,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 const body = msg.content.trim()
                     || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image" && msg.mediaData?.label
                         ? `發了一張照片: ${msg.mediaData.label}`
-                        : (msg.mediaType ? "發來一條訊息" : ""));
+                        : (msg.mediaType ? "傳來一則訊息" : ""));
                 dispatchChatMessageNotice({
                     sessionId: session.id,
                     senderName: session.groupName || "群聊",
@@ -6219,7 +6219,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             const deletedCount = deleteChatMessagesByIds(session.id, multiDeleteTargetIds);
             syncMessagesFromStorage();
             cancelMultiSelect();
-            if (deletedCount > 0) showChatToast(`已刪除 ${deletedCount} 條歷史`);
+            if (deletedCount > 0) showChatToast(`已刪除 ${deletedCount} 則紀錄`);
         });
     };
 
@@ -6908,7 +6908,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                         className="chat-sys-msg mx-auto relative cursor-pointer"
                                         {...(activeMessageId === msg.id ? { "data-active": "" } : {})}
                                     >
-                                        {msg.role === "user" ? "你" : (character?.name || "對方")}收回了一則訊息
+                                        {msg.role === "user" ? "你" : ((session.isGroup ? msg.senderName : character?.name) || "對方")}收回了一則訊息
                                         {activeMessageId === msg.id && renderDeleteOnlyContextMenu(() => handleDeleteMessage(getStoredActionMessageId(msg)), () => startMultiSelectFromMessage(msg))}
                                     </div>
                                 ) : (
@@ -7195,11 +7195,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         <X size={20} strokeWidth={1.8} />
                     </button>
                     <div className="chat-multi-select-summary">
-                        <strong>已選 {selectedMessageIds.size} 條</strong>
+                        <strong>已選 {selectedMessageIds.size} 則</strong>
                         <span>
                             {multiDeleteTargetIds.length > selectedMessageIds.size
-                                ? `實際刪除 ${multiDeleteTargetIds.length} 條，含隱藏歷史`
-                                : `實際刪除 ${multiDeleteTargetIds.length} 條`}
+                                ? `實際刪除 ${multiDeleteTargetIds.length} 則，含看不到的紀錄`
+                                : `實際刪除 ${multiDeleteTargetIds.length} 則`}
                         </span>
                     </div>
                     <button
@@ -7268,7 +7268,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             {showConfirmMultiDelete && (
                 <RoomSheet>
                 <ConfirmDialog
-                    title="刪除選中訊息？"
+                    title="刪除選取的訊息？"
                     message={
                         multiDeleteTargetIds.length > selectedMessageIds.size
                             ? `會刪除已選訊息，連同它們之間看不到的紀錄，共 ${multiDeleteTargetIds.length} 則，刪除後無法復原。`
@@ -7756,7 +7756,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         <div className="flex flex-col items-center gap-2 text-center">
                             <h3 className="modal-title">正在刪除雲端記錄</h3>
                             <p className="menu-desc !mt-0">
-                                正在刪除 {cloudDeletePending.count} 條微信雲端記錄，請不要關閉頁面。
+                                正在刪除 {cloudDeletePending.count} 則微信雲端記錄，請不要關閉頁面。
                             </p>
                             <p className="menu-desc !mt-0">
                                 超過 {Math.round(WEIXIN_CLOUD_DELETE_TIMEOUT_MS / 1000)} 秒未完成會自動判定失敗。

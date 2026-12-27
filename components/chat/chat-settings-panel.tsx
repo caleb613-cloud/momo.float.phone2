@@ -612,7 +612,7 @@ export function ChatSettingsPanel({
             const blob = await createChatRecordExport(session, characterName);
             const safeName = characterName.replace(/[\\/:*?"<>|]+/g, "-").slice(0, 40) || "聊天";
             await downloadFile(blob, `Float-${safeName}-聊天記錄.json`);
-            setChatTransferStatus({ success: true, message: `已匯出 ${loadChatMessages(session.id).length} 條訊息。` });
+            setChatTransferStatus({ success: true, message: `已匯出 ${loadChatMessages(session.id).length} 則訊息。` });
         } catch (error) {
             setChatTransferStatus({ success: false, message: error instanceof Error ? error.message : "匯出失敗" });
         } finally {
@@ -628,7 +628,7 @@ export function ChatSettingsPanel({
             const result = await importChatRecordFile(file, session);
             setChatTransferStatus({
                 success: true,
-                message: `已匯入 ${result.inserted} 條訊息，恢復 ${result.mediaRestored} 個媒體檔案${result.skipped ? `，跳過 ${result.skipped} 條重複或無效記錄` : ""}。`,
+                message: `已匯入 ${result.inserted} 則訊息，恢復 ${result.mediaRestored} 個媒體檔案${result.skipped ? `，跳過 ${result.skipped} 則重複或無效記錄` : ""}。`,
             });
         } catch (error) {
             setChatTransferStatus({ success: false, message: error instanceof Error ? error.message : "匯入失敗" });
@@ -1204,7 +1204,7 @@ export function ChatSettingsPanel({
                                 <span className="menu-label">群成員管理</span>
                                 <span className="menu-desc">
                                     {session.isSpectator
-                                        ? "圍觀群：你不在群內，身份只讀"
+                                        ? "圍觀群：你不在群內，身分只能看不能改"
                                         : (getGroupRole(session, GROUP_SELF_KEY) === "member"
                                             ? "你是普通成員，沒有管理權限"
                                             : "點選成員執行管理操作")}
@@ -1350,7 +1350,7 @@ export function ChatSettingsPanel({
                             <ChatInfoIcon icon={Ban} color="#e5484d" />
                             <div className="menu-label-group">
                                 <span className="menu-label">拉黑 TA</span>
-                                <span className="menu-desc">拉黑後 TA 會知道被你拉黑並做出反應；TA 發的訊息會被你拒收（TA 的訊息旁顯示紅色感嘆號），你的訊息不受影響</span>
+                                <span className="menu-desc">拉黑後 TA 會知道被你拉黑並做出反應；TA 發的訊息會被你拒收（TA 的訊息旁顯示紅色驚嘆號），你的訊息不受影響</span>
                             </div>
                             <div className="menu-right">
                                 <Toggle checked={isBlacklisted} onChange={handleToggleBlacklist} />
@@ -1522,7 +1522,7 @@ export function ChatSettingsPanel({
                         <div className="menu-item">
                             <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.api} />
                             <div className="menu-label-group">
-                                <span className="menu-label">線上流式生成</span>
+                                <span className="menu-label">線上串流生成</span>
                                 <span className="menu-desc">僅目前會話：線上 AI 回覆邊生成邊顯示；關閉則整段返回</span>
                             </div>
                             <div className="menu-right">
@@ -1538,7 +1538,7 @@ export function ChatSettingsPanel({
                         <div className="menu-item">
                             <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.preset} />
                             <div className="menu-label-group">
-                                <span className="menu-label">線下流式生成</span>
+                                <span className="menu-label">線下串流生成</span>
                                 <span className="menu-desc">僅目前會話：線下 AI 回覆邊生成邊顯示；關閉則整段返回</span>
                             </div>
                             <div className="menu-right">
@@ -2170,7 +2170,7 @@ export function ChatSettingsPanel({
                             )}
                             {searchMode && !isSearching && searchResults.length >= SEARCH_RESULT_LIMIT && (
                                 <div className="ui-empty py-2">
-                                    <span className="menu-desc">僅顯示最近 {SEARCH_RESULT_LIMIT} 條結果</span>
+                                    <span className="menu-desc">僅顯示最近 {SEARCH_RESULT_LIMIT} 則結果</span>
                                 </div>
                             )}
                         </div>

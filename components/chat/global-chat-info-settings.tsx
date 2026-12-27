@@ -68,7 +68,7 @@ export function ChatSoundsSection() {
         if (!target) { alert("還沒有聊天會話，先和角色聊一句再測試彈窗"); return; }
         dispatchChatMessageNotice({
             sessionId: target.id,
-            body: "【提示音測試】模擬收到一條新訊息",
+            body: "【提示音測試】模擬收到一則新訊息",
             isTest: true,
         });
     };
@@ -102,7 +102,7 @@ export function ChatSoundsSection() {
                                                 <Toggle checked={config.muteActiveChat === true} onChange={checked => changeSound(kind, { muteActiveChat: checked })} />
                                             </div>
                                             <div className="chat-sound-subtoggle">
-                                                <div className="menu-label-group"><span className="menu-label">多條訊息只通知1次</span><span className="menu-desc">同一角色連續多條訊息只在第一條時播放</span></div>
+                                                <div className="menu-label-group"><span className="menu-label">多則訊息只通知1次</span><span className="menu-desc">同一角色連續多則訊息只在第一則時播放</span></div>
                                                 <Toggle checked={config.notifyOncePerBurst === true} onChange={checked => changeSound(kind, { notifyOncePerBurst: checked })} />
                                             </div>
                                         </div>
@@ -111,7 +111,7 @@ export function ChatSoundsSection() {
                                                 <button className="ui-btn ui-btn-outline chat-sound-file-btn" onClick={testNewMessageNotice}>
                                                     <BellRing size={14} /> 測試彈窗
                                                 </button>
-                                                <span className="chat-sound-source">模擬一條新訊息：彈通知橫幅並播放音效</span>
+                                                <span className="chat-sound-source">模擬一則新訊息：彈通知橫幅並播放音效</span>
                                             </div>
                                         ) : null}
                                     </>
@@ -246,7 +246,7 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
             <PageShell title="全域聊天室 CSS" onBack={cssGuard.back} className="absolute inset-0 z-[110]">
                 {cssGuard.dialog}
                 <div className="theme-section-page">
-                    <p className="ts-13 text-[var(--c-text)] mb-3 leading-relaxed">作用於所有私聊和群聊；單獨會話 CSS 會覆蓋這裡，主頁“外觀 CSS”優先順序最低。</p>
+                    <p className="ts-13 text-[var(--c-text)] mb-3 leading-relaxed">作用於所有私聊和群聊；單獨會話 CSS 會覆蓋這裡，主頁「外觀 CSS」優先順序最低。</p>
                     <textarea className="ui-textarea font-mono ts-13 leading-relaxed flex-1" style={{ minHeight: 320, resize: "none" }} value={draftCSS} onChange={event => setDraftCSS(event.target.value)} spellCheck={false} placeholder={CHAT_SESSION_CSS_EXAMPLE} />
                     <div className="flex gap-2 mt-3 items-center">
                         <CSSSchemeBar target="chat_session" currentCSS={draftCSS} onLoad={setDraftCSS} />
