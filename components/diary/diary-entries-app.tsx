@@ -352,7 +352,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       if (createdEntries.length > 0) flipFromRef.current = shootSpread(spreadWrapRef.current);
       refreshEntries();
       if (createdEntries.length === 1 && failedNames.length === 0) {
-        notify(createdEntries[0].cut ? `${createdEntries[0].characterName} 的日記沒寫完，先留著半篇。` : `${createdEntries[0].characterName} 寫了一篇日記。`);
+        notify(createdEntries[0].cut ? `${createdEntries[0].characterName}的日記沒寫完，先留著半篇。` : `${createdEntries[0].characterName} 寫了一篇日記。`);
       } else if (createdEntries.length > 0) {
         notify(`已生成 ${createdEntries.length} 篇日記${createdEntries.some(entry => entry.cut) ? `，${createdEntries.filter(entry => entry.cut).map(entry => entry.characterName).join("、")}的沒寫完` : ""}${failedNames.length ? `，${failedNames.length} 個失敗` : ""}。`);
       } else {

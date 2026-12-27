@@ -80,7 +80,7 @@ export async function runDiaryEntryTimerCheck(): Promise<void> {
       dispatchEntriesUpdated(createdCount, failedNames.length);
     }
     if (createdCount === 1 && failedNames.length === 0) {
-      dispatchGlobalNotice(cutNames.length ? `${cutNames[0]} 的日記沒寫完，先留著半篇。` : `${createdNames[0] ?? "角色"} 寫了一篇日記。`);
+      dispatchGlobalNotice(cutNames.length ? `${cutNames[0]}的日記沒寫完，先留著半篇。` : `${createdNames[0] ?? "角色"} 寫了一篇日記。`);
     } else if (createdCount > 0) {
       dispatchGlobalNotice(`已生成 ${createdCount} 篇定時日記${cutNames.length ? `，${cutNames.join("、")}的沒寫完` : ""}${failedNames.length ? `，${failedNames.length} 個失敗` : ""}。`);
     } else if (failedNames.length > 0) {
