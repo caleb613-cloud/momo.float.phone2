@@ -1,6 +1,7 @@
 // lib/dream-story.ts — 夢境劇場的「寫一場夢」：她給主題或開頭（也可以不給），角色接著寫，一輪一輪往下做夢。
 // 寫法照私聊線下模式的小說筆法（第三人稱、分段、約 1000 字、內心／動作），規則全從 chat-offline-bridge 取。
 // 素材（角色卡、世界書、核心記憶；私聊照抽到的決定）跟偷看一場夢同一套 loadDreamContext；沒給主題就抽一個方向（lib/dream-variety.ts）；夢只存在夢境劇場，不寫回聊天與記憶。
+import { assertCharacterHere } from "./gone";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse, mergeHouseProse, sendsHouseBase } from "./house-prose";
 import { appWorldBooks } from "./app-character-context";
@@ -419,6 +420,7 @@ export async function generateDreamStoryTurn(story: DreamStory, action: DreamSto
   } finally {
     clearTimeout(timer);
   }
+  assertCharacterHere(story.characterId);
   if (timeout.signal.aborted) throw new Error("等太久沒有回應，再試一次");
   if (result.error || !result.content) throw new Error(result.error || DREAM_STORY_FAIL_MESSAGE);
   const text = cleanDreamStoryOutput(result.content);

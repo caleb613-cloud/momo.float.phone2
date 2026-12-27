@@ -3,6 +3,7 @@
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
+import { isCharacterGone } from "./gone";
 import { loadCharacters } from "./character-storage";
 import { loadChatSessions, loadChatMessages, createOrGetSession, pushChatMessage, getChatMessagePreview } from "./chat-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
@@ -297,7 +298,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     { temperature: 0.9, max_tokens: 300, label: character.name },
   );
   const parsed = result.content ? parseInviteOutput(result.content, now) : null;
-  if (!parsed) return false;
+  if (!parsed || isCharacterGone(characterId)) return false;
   const online = pick.kind === "online" || (pick.kind === "special" && parsed.online === true);
 
   const invite: FloatInvite = {

@@ -3,10 +3,12 @@
 // 只碰 characterId 是他的記憶；別的角色（含同一個群聊裡的人）各有自己的記憶，不受影響。
 // 以前刪掉的角色留下的記憶不在這裡處理。
 import { removeCharacterChatReferences } from "./character-chat-cleanup";
+import { clearDeletedCharacterRules } from "./character-delete-links";
 import { clearCharacterVersions } from "./character-version-storage";
 import { deleteWithBackup, listDeleteRecordOwners, restoreDeleted, type DeleteDeps, type DeleteRecord } from "./memory-delete-backup";
 import { deleteMemoryEntries, deleteMemoryEntry, loadMemoryEntries, saveMemoryEntry } from "./memory-storage";
 import type { MemoryEntry } from "./memory-types";
+import { markCharacterDeleted, markCharacterDeleting, unmarkCharacterDeleting } from "./gone";
 
 export type CharacterDeleteDeps = DeleteDeps & {
     load: (characterId: string) => Promise<MemoryEntry[]>;
@@ -22,6 +24,7 @@ const defaultDeps: CharacterDeleteDeps = {
     cleanup: async characterId => {
         await removeCharacterChatReferences(characterId);
         clearCharacterVersions(characterId);
+        clearDeletedCharacterRules(characterId);
     },
 };
 
@@ -35,16 +38,20 @@ export async function cleanupDeletedCharacter(
     deps: CharacterDeleteDeps = defaultDeps,
 ): Promise<number> {
     let record: DeleteRecord | null = null;
-    if (withMemories) {
-        const own = (await deps.load(character.id)).filter(entry => entry.characterId === character.id);
-        record = await deleteWithBackup(character.id, own, deps, character.name);
-    }
+    // 從現在起他正在等的生成、整理、回信都不再寫回來
+    markCharacterDeleting(character.id);
     try {
+        if (withMemories) {
+            const own = (await deps.load(character.id)).filter(entry => entry.characterId === character.id);
+            record = await deleteWithBackup(character.id, own, deps, character.name);
+        }
         await deps.cleanup(character.id);
     } catch (error) {
+        unmarkCharacterDeleting(character.id);
         if (record) await restoreDeleted(character.id, deps, record.id);
         throw error;
     }
+    markCharacterDeleted(character.id);
     return record?.entries.length ?? 0;
 }
 
