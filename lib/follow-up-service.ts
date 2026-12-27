@@ -154,7 +154,12 @@ export function startFollowUpService() {
             pollMenstrualPeriodCare(Date.now());
         };
         window.addEventListener("menstrual-period-care-updated", periodCareUpdateHandler);
-        planChangeHandler = () => followPlanChanges();
+        // 改到別週是先刪再加：等這一下都改完再對，不然會以為取消了
+        let planTimer: number | undefined;
+        planChangeHandler = () => {
+            window.clearTimeout(planTimer);
+            planTimer = window.setTimeout(() => followPlanChanges(), 1500);
+        };
         window.addEventListener(CALENDAR_UPDATED_EVENT, planChangeHandler);
         scheduledOutboxVisibilityHandler = () => {
             if (!document.hidden) extendScheduledOutboxGrace();

@@ -1,0 +1,4 @@
+/* 刪訊息的確認視窗：相關的記憶也一起忘掉 */
+.chat-forget-option { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 44px; padding: 8px 4px 4px; text-align: left; font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.5; color: inherit; cursor: pointer; }
+.chat-forget-option input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: #eda676; }
+.chat-forget-option small { display: block; margin-top: 2px; font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.55; opacity: .8; }
