@@ -54,7 +54,8 @@ import { addToneSample } from "@/lib/real-world/tone-samples";
 import { dispatchChatMessageNotice, noticeText } from "@/lib/chat-notification-events";
 import { shouldSendChatInputOnEnter } from "@/lib/chat-input-keyboard";
 import { useChatBottomReserve } from "./use-chat-bottom-reserve";
-import { ChatFloatingDay, useKeepBottomOnImageLoad, useTodayKey } from "./chat-day";
+import { ChatFloatingDay, useTodayKey } from "./chat-day";
+import { holdRowPosition, leaveBottom, useKeepBottomOnImageLoad, useScrollElement } from "./scroll-hold";
 import { dayStampRows } from "@/lib/chat-day-stamps";
 import { CHAT_VIEWPORT_DEFAULT_MODE, resolveChatViewportMode, useChatPortalTarget, useChatViewport, type ChatViewportMode } from "./use-chat-viewport";
 import { useCallViewportBoxStyle } from "./use-call-keyboard-offset";
@@ -2182,19 +2183,13 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const loadMoreScrollRestoreRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
     const offlineLoadMoreRestoreRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
     const loadMoreAnchorRef = useRef<ScrollAnchorSnapshot | null>(null);
-    const loadMoreResizeObserverRef = useRef<ResizeObserver | null>(null);
-    const loadMoreAnchorTimerRef = useRef<number | null>(null);
-    const initialScrollVersionRef = useRef(0);
+    const loadMoreHoldRef = useRef<(() => void) | null>(null);
     const pendingSearchJumpRef = useRef<PendingMessageJump | null>(null);
     const searchJumpHighlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const stopLoadMoreAnchorTracking = useCallback(() => {
-        loadMoreResizeObserverRef.current?.disconnect();
-        loadMoreResizeObserverRef.current = null;
-        if (loadMoreAnchorTimerRef.current !== null) {
-            window.clearTimeout(loadMoreAnchorTimerRef.current);
-            loadMoreAnchorTimerRef.current = null;
-        }
+        loadMoreHoldRef.current?.();
+        loadMoreHoldRef.current = null;
         loadMoreAnchorRef.current = null;
     }, []);
 
@@ -2252,54 +2247,18 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             return;
         }
 
-        loadMoreResizeObserverRef.current?.disconnect();
-        loadMoreResizeObserverRef.current = null;
-        if (loadMoreAnchorTimerRef.current !== null) {
-            window.clearTimeout(loadMoreAnchorTimerRef.current);
-            loadMoreAnchorTimerRef.current = null;
-        }
-
-        const targetTop = target.getBoundingClientRect().top;
-        const imagesAboveAnchor = Array.from(el.querySelectorAll("img"))
-            .filter(img => img.getBoundingClientRect().top < targetTop);
-
-        if (imagesAboveAnchor.length === 0) {
-            stopLoadMoreAnchorTracking();
-            return;
-        }
-
-        const restoreAfterImageResize = () => {
-            if (loadMoreAnchorRef.current !== anchor) return;
-            restoreScrollAnchor(anchor);
-            requestAnimationFrame(() => restoreScrollAnchor(anchor));
-        };
-
-        if (typeof ResizeObserver !== "undefined") {
-            const observer = new ResizeObserver(restoreAfterImageResize);
-            imagesAboveAnchor.forEach(img => observer.observe(img));
-            loadMoreResizeObserverRef.current = observer;
-        }
-
-        imagesAboveAnchor.forEach(img => {
-            img.addEventListener("load", restoreAfterImageResize, { once: true });
-            img.addEventListener("error", restoreAfterImageResize, { once: true });
-            img.decode?.().then(restoreAfterImageResize).catch(() => {});
-        });
-
-        loadMoreAnchorTimerRef.current = window.setTimeout(() => {
-            if (loadMoreAnchorRef.current === anchor) {
-                stopLoadMoreAnchorTracking();
-            }
-        }, 3000);
+        // 上面的照片是晚一點才讀出來、才撐開的：一直對著同一則，直到她自己捲動
+        loadMoreHoldRef.current?.();
+        loadMoreHoldRef.current = holdRowPosition(el, target, () => { if (loadMoreAnchorRef.current === anchor) restoreScrollAnchor(anchor); }, stopLoadMoreAnchorTracking);
     }, [restoreScrollAnchor, stopLoadMoreAnchorTracking]);
 
     const loadMore = useCallback(() => {
         if (!hasMore || loadingMoreRef.current) return;
         stopLoadMoreAnchorTracking();
         loadingMoreRef.current = true;
-        initialScrollVersionRef.current += 1;
         const el = scrollRef.current;
         if (el) {
+            leaveBottom(el);
             loadMoreAnchorRef.current = captureScrollAnchor();
             loadMoreScrollRestoreRef.current = {
                 scrollHeight: el.scrollHeight,
@@ -2360,6 +2319,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             const target = targetId ? document.getElementById(`message-${targetId}`) as HTMLElement | null : null;
             if (targetId && target) {
                 pendingSearchJumpRef.current = null;
+                leaveBottom(el);
                 scrollElementWithinContainer(el, target, { behavior: "smooth", block: "center" });
                 flashMessageHighlight(targetId);
             } else {
@@ -2372,31 +2332,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (needsInitialScrollRef.current && displayMessages.length > 0 && el) {
             needsInitialScrollRef.current = false;
             prevMsgCountRef.current = displayMessages.length;
-            const scrollVersion = ++initialScrollVersionRef.current;
-
-            // Wait for all images inside the scroll container to finish loading, then scroll once
-            const imgs = Array.from(el.querySelectorAll("img"));
-            const pending = imgs.filter(img => !img.complete);
-            console.log(`[SCROLL] imgs total=${imgs.length}, pending=${pending.length}`);
-
-            if (pending.length === 0) {
-                el.scrollTop = el.scrollHeight;
-                console.log(`[SCROLL] done (no pending), sH=${el.scrollHeight}`);
-            } else {
-                let loaded = 0;
-                const onDone = () => {
-                    loaded++;
-                    if (loaded >= pending.length) {
-                        if (initialScrollVersionRef.current !== scrollVersion || loadingMoreRef.current) return;
-                        el.scrollTop = el.scrollHeight;
-                        console.log(`[SCROLL] done (all loaded), sH=${el.scrollHeight}`);
-                    }
-                };
-                for (const img of pending) {
-                    img.addEventListener("load", onDone, { once: true });
-                    img.addEventListener("error", onDone, { once: true });
-                }
-            }
+            // 圖片晚點才讀出來時，由 useKeepBottomOnImageLoad 跟著停在最底；她往上捲就不再拉回來
+            el.scrollTop = el.scrollHeight;
         } else if (displayMessages.length > prevMsgCountRef.current && el) {
             el.scrollTop = el.scrollHeight;
         }
@@ -2423,10 +2360,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     // 流式預覽增量更新時跟隨滾動到底：僅在使用者本來就停在底部附近時跟隨，
     // 使用者上翻歷史/檢視舊訊息時絕不拽回底部（否則長回覆生成中根本無法閱讀）。
-    useKeepBottomOnImageLoad(scrollRef);
+    const scrollElement = useScrollElement(scrollRef);
+    useKeepBottomOnImageLoad(scrollElement);
     const isNearBottomRef = useRef(true);
     useEffect(() => {
-        const el = scrollRef.current;
+        const el = scrollElement;
         if (!el) return;
         const onScroll = () => {
             // 距底部 < 120px 視為"在底部附近"；使用者上翻即停用自動跟隨
@@ -2434,7 +2372,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         };
         el.addEventListener("scroll", onScroll, { passive: true });
         return () => el.removeEventListener("scroll", onScroll);
-    }, []);
+    }, [scrollElement]);
     // 只在接近底部時才跟隨，且用 rAF 合併到下一幀，避免每幀 setState 後 layout 抖動
     const streamFollowRef = useRef(0);
     const followStreamScroll = useCallback(() => {
@@ -6162,7 +6100,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         stopLoadMoreAnchorTracking();
         loadMoreScrollRestoreRef.current = null;
         loadingMoreRef.current = false;
-        initialScrollVersionRef.current += 1;
         needsInitialScrollRef.current = false;
         pendingSearchJumpRef.current = {
             messageId,

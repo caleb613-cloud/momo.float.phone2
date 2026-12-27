@@ -1,5 +1,6 @@
 import { bgSetInterval } from "./bg-timer";
 import { loadCharacters } from "./character-storage";
+import { isDiaryGenerating } from "./diary-generating-tracker";
 import { generateDiaryEntryForCharacter } from "./diary-entry-engine";
 import {
   createDiaryEntry,
@@ -55,6 +56,8 @@ export async function runDiaryEntryTimerCheck(): Promise<void> {
       if (!planDiaryTimer(latest, allIds, now).due.includes(character.id)) continue;
       // 呼叫前就記下時間：寫到一半離開，下次開啟不會再替同一位呼叫一次
       saveDiaryEntryTimerSettings(stampDiaryTimer(latest, [character.id], now));
+      // 她正好手動在寫這位的：那篇就算這次的
+      if (isDiaryGenerating(character.id)) continue;
       try {
         const draft = await generateDiaryEntryForCharacter(character.id, loadDiaryEntries(), "timer");
         createDiaryEntry({

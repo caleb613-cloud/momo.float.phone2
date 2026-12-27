@@ -24,14 +24,13 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
     const chars = loadCharacters();
 
     const friendIds = new Set(contacts.map(c => c.characterId));
-    // 好友在前；角色建好了但還沒加好友的也列出來，點一下就加好友並選取
+    // 好友在前；角色建好了但還沒加好友的也列出來，按建立時才加好友
     const people = [
         ...contacts.flatMap(c => chars.find(ch => ch.id === c.characterId) ?? []),
         ...chars.filter(ch => !friendIds.has(ch.id)),
     ];
 
     const toggle = (id: string) => {
-        if (!friendIds.has(id)) addFriend(id);
         setSelectedIds(prev => {
             const next = new Set(prev);
             if (next.has(id)) next.delete(id); else next.add(id);
@@ -72,7 +71,7 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                                                 )}
                                             </div>
                                             <span className="chat-contact-name">{char.name}</span>
-                                            {!friendIds.has(char.id) && <span className="chat-contact-name opacity-60">還沒加好友</span>}
+                                            {!friendIds.has(char.id) && <span className="chat-contact-name opacity-60">還沒加好友，建立時一起加</span>}
                                         </div>
                                     );
                                 })}
@@ -144,7 +143,7 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                                 返回
                             </button>
                             <button
-                                onClick={() => onCreate(groupName.trim() || defaultName, [...selectedIds], isSpectator)}
+                                onClick={() => { for (const id of selectedIds) if (!friendIds.has(id)) addFriend(id); onCreate(groupName.trim() || defaultName, [...selectedIds], isSpectator); }}
                                 className="ui-btn ui-btn-success flex-1"
                             >
                                 建立

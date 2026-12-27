@@ -130,7 +130,7 @@ import { pushApiLog } from "./api-log-store";
 import { countPromptChars, createStreamMetaCollector, formatFailureLine, metaFromResponse, recordUsageFailure, recordUsageSuccess, savePromptSplit, type ResponseMeta } from "./usage-log";
 export { getApiLogs, clearApiLogs, type DebugInfo } from "./api-log-store";
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
-import { LLM_CUT_MESSAGES, llmCutReason, noticeLlmCut, type LlmCut } from "./llm-cut";
+import { LLM_CUT_MESSAGES, llmCutReason, noticeLlmCut, type LlmCut, noteStreamEnd } from "./llm-cut";
 import { getInternalCapability, getInternalCapabilitySubToolDefinitions } from "./internal-capability-storage";
 import { isMediaStoreRef, loadMediaBlob } from "./media-cache-storage";
 import {
@@ -769,12 +769,10 @@ function createStreamingTimestampStripper() {
     return {
         push(text: string): string {
             pending += text;
-            if (pending.length <= tailLength) return "";
-            let emitEnd = pending.length - tailLength;
-            const nearbyParen = pending.lastIndexOf("(", emitEnd);
-            if (nearbyParen >= Math.max(0, emitEnd - tailLength)) {
-                emitEnd = nearbyParen;
-            }
+            // 只扣住還沒收完、看起來像時間戳的那個括號；其他字馬上交出去，中途關掉才不會少一截
+            const open = Math.max(pending.lastIndexOf("("), pending.lastIndexOf("（"));
+            const holding = open >= 0 && pending.length - open <= tailLength && /^[（(](?:\d[^)）]*|s(?:y[^)）]*)?)?$/i.test(pending.slice(open));
+            const emitEnd = holding ? open : pending.length;
             if (emitEnd <= 0) return "";
             const emit = pending.slice(0, emitEnd);
             pending = pending.slice(emitEnd);
@@ -823,7 +821,7 @@ async function readSseStream(
     callbacks?: ChatCompletionStreamCallbacks,
     stripTimestamps = true,
     canKeepPartial: () => boolean = () => false,
-): Promise<{ content: string; rawResponse: string; meta: ResponseMeta; finishReason?: string; interrupted?: boolean }> {
+): Promise<{ content: string; rawResponse: string; meta: ResponseMeta; finishReason?: string; interrupted?: boolean; /** 有沒有收到任何收尾記號 */ ended: boolean }> {
     if (!response.body) throw new ChatEngineError("流式響應沒有 body。");
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -854,7 +852,9 @@ async function readSseStream(
             }
         }
     };
+    let done = false;
     const handleEvent = async (eventText: string) => {
+        if (/^data:\s*\[DONE\]/m.test(eventText) || /^event:\s*message_stop/m.test(eventText)) done = true;
         // 原始流只為除錯快照保留頭部：長輸出整條累積會把低記憶體裝置的 WebView 頂爆
         if (rawResponse.length < 65_536) rawResponse += `${eventText}\n`;
         for (const parsed of sseParser.pushEvent(eventText)) {
@@ -910,7 +910,7 @@ async function readSseStream(
             await callbacks?.onDelta?.(content);
         }
     }
-    return { content, rawResponse, meta: metaCollector.result(), finishReason: metaCollector.finishReason(), ...(interruptedError !== undefined ? { interrupted: true } : {}) };
+    return { content, rawResponse, meta: metaCollector.result(), finishReason: metaCollector.finishReason(), ended: done || !sawData || Boolean(metaCollector.finishReason()), ...(interruptedError !== undefined ? { interrupted: true } : {}) };
 }
 
 export async function sendLLMStreamRequest(
@@ -975,7 +975,7 @@ export async function sendLLMStreamRequest(
                 await (pluginCallbacks ?? callbacks)?.onReasoningDelta?.(text);
             },
         };
-        const { content: streamedContent, rawResponse, meta: streamMeta, finishReason, interrupted } = await readSseStream(
+        const { content: streamedContent, rawResponse, meta: streamMeta, finishReason, interrupted, ended } = await readSseStream(
             response, request.providerKind, streamLogCallbacks, !options?.skipTimestampStrip,
             () => options?.keepPartial === true && !options.signal?.aborted,
         );
@@ -1003,6 +1003,8 @@ export async function sendLLMStreamRequest(
         recordUsageSuccess({ characterName: meta?.characterName, configuredModel: config.defaultModel, meta: streamMeta, promptChars, sessionId: options?.debugSessionId });
         if (options?.onFinishReason) options.onFinishReason(finishReason);
         else noticeLlmCut(finishReason, options?.appId);
+        // 沒說為什麼結束就關了：內容留著，提醒可能沒收完；不自動補
+        if (!interrupted) noteStreamEnd(streamKey(request.url, config.defaultModel), ended);
 
         if (!options?.skipOutputRegex) {
             const macroEngine = new MacroEngine(meta?.characterName ?? "", meta?.userName ?? "使用者");
@@ -1349,6 +1351,8 @@ export async function sendLLMToolStreamRequest(
         let interruptedError: unknown;
         let plainBody = "";
         let sawData = false;
+        let sawEnd = false;
+        const isEnd = (event: string) => /^data:\s*\[DONE\]/m.test(event) || /^event:\s*message_stop/m.test(event);
         while (true) {
             let chunk: ReadableStreamReadResult<Uint8Array>;
             try {
@@ -1368,6 +1372,7 @@ export async function sendLLMToolStreamRequest(
             const parsed = parseSseEvents(buffer);
             buffer = parsed.rest;
             for (const event of parsed.events) {
+                sawEnd ||= isEnd(event);
                 if (rawResponse.length < 65_536) rawResponse += `${event}\n`;
                 for (const data of sseParser.pushEvent(event)) {
                     await handleParsedDelta(data);
@@ -1375,6 +1380,7 @@ export async function sendLLMToolStreamRequest(
             }
         }
 
+        sawEnd ||= isEnd(buffer);
         if (buffer.trim()) {
             if (rawResponse.length < 65_536) rawResponse += buffer.trim();
             for (const data of sseParser.pushEvent(buffer)) {
@@ -1426,6 +1432,7 @@ export async function sendLLMToolStreamRequest(
         usageLogged = true;
         recordUsageSuccess({ characterName: meta?.characterName, configuredModel: config.defaultModel, meta: toolStreamMeta.result(), promptChars, sessionId: options?.debugSessionId, tool: true });
         noticeLlmCut(toolStreamMeta.finishReason(), options?.appId);
+        if (interruptedError === undefined && sawData) noteStreamEnd(streamKey(request.url, config.defaultModel), sawEnd || Boolean(toolStreamMeta.finishReason()));
 
         return {
             content,
@@ -2953,7 +2960,7 @@ export async function generateOfflineChatCompletion(
     // 不重發完整 llmMessages：長對話下 token/延遲成本高，且摘要本來就只針對本輪關鍵事件。
     // 會話裡關了「摘要自動補提」就不再多發這一次請求：漏了就漏了，只調一次 API
     // 斷線只收到一部分時也不補：正文本來就不完整，網路又剛出事
-    const MAX_SUMMARY_RETRY = session.offlineSummaryRetry === false || interrupted ? 0 : 2;
+    const MAX_SUMMARY_RETRY = session.offlineSummaryRetry === false || interrupted ? 0 : 1;
     const lastUserMessage = [...llmMessages].reverse().find(m => m.role === "user");
     for (let attempt = 0; attempt < MAX_SUMMARY_RETRY; attempt += 1) {
         if (parsed.summary.trim()) break;

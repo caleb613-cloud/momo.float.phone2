@@ -16,7 +16,7 @@ import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { formatDiaryEntryContext, parseDiaryEntryContent, type ParsedDiaryEntry } from "./diary-entry-utils";
 import type { DiaryEntry, DiaryEntryTrigger } from "./diary-entry-types";
-import { beginDiaryGeneration, endDiaryGeneration } from "./diary-generating-tracker";
+import { beginDiaryGeneration, endDiaryGeneration, isDiaryGenerating } from "./diary-generating-tracker";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
 import { buildGoalsPromptLine } from "./char-goals";
@@ -110,6 +110,8 @@ export async function generateDiaryEntryForCharacter(
   entries: DiaryEntry[],
   _trigger: DiaryEntryTrigger = "manual",
 ): Promise<ParsedDiaryEntry> {
+  // 手動和定時撞在一起：同一位只寫一篇，不多送一次
+  if (isDiaryGenerating(characterId)) throw new Error("正在寫這位的日記，等這篇寫好");
   // Tracked at the engine so every caller (manual + background timer) shows up
   // in the diary app's "generating" indicator, even across app re-entry.
   beginDiaryGeneration(characterId);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   ArrowRight,
   ArrowUp,
@@ -951,6 +951,30 @@ function DeleteDialog({ title, message, closing, confirmLabel = "刪除", cancel
   );
 }
 
+/** 往期專訪：150 期時每次捲過封面門檻都整份重畫會卡，期刊沒變就沿用 */
+const BackIssueRows = memo(function BackIssueRows({ issues, actions }: { issues: InterviewIssue[]; actions: RefObject<{ open: (issue: InterviewIssue) => void; remove: (issue: InterviewIssue) => void }> }) {
+  return (
+    <ul className="interview-rows">
+      {issues.slice(1).map((issue) => (
+        <li key={issue.id}>
+          <button type="button" className="interview-row" onClick={() => actions.current?.open(issue)}>
+            <small className="interview-row-meta">
+              <SmallCaps>NO. {issueNo(issue.issueNumber)}</SmallCaps>
+              <span>{issue.theme}</span>
+            </small>
+            <strong>{issue.article.title || issue.theme}</strong>
+            {issue.article.subtitle ? <span className="interview-row-text">{issue.article.subtitle}</span> : null}
+            <small>{getIssueParticipantText(issue)}</small>
+          </button>
+          <button type="button" className="interview-trash" aria-label={`刪除這期刊物：${issue.article.title || issue.theme}`} onClick={() => actions.current?.remove(issue)}>
+            <Trash2 size={17} strokeWidth={1.3} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+});
+
 /** 照片還在畫面上時標題列、頁尾都透明；字捲到底下時才鋪回紙色。小螢幕、大字級時封面比畫面高，頁尾一開始就要有底 */
 function useScrollState(ref: RefObject<HTMLDivElement | null>, photo: number, key?: unknown): string {
   const [state, setState] = useState("");
@@ -1066,6 +1090,9 @@ function HomeScreen({
     return () => window.clearTimeout(timer);
   }, [coverKey]);
   const backIssues = issues.slice(1);
+  // 往期清單不跟著捲動狀態重畫：按下去時才拿最新的動作
+  const rowActions = useRef({ open: (_issue: InterviewIssue) => {}, remove: (_issue: InterviewIssue) => {} });
+  rowActions.current = { open: issue => { keepScroll(); onOpenIssue(issue); }, remove: setPendingDeleteIssue };
   const nextIssueNumber = useMemo(
     () => issues.reduce((largest, issue) => Math.max(largest, issue.issueNumber || 0), 0) + 1,
     [issues],
@@ -1175,24 +1202,7 @@ function HomeScreen({
           {backIssues.length > 0 && (
             <section className="interview-sheet interview-back-issues" ref={backIssuesRef}>
               <Strip left="往期專訪" right={`${backIssues.length} 期`} />
-              <ul className="interview-rows">
-                {backIssues.map((issue) => (
-                  <li key={issue.id}>
-                    <button type="button" className="interview-row" onClick={() => { keepScroll(); onOpenIssue(issue); }}>
-                      <small className="interview-row-meta">
-                        <SmallCaps>NO. {issueNo(issue.issueNumber)}</SmallCaps>
-                        <span>{issue.theme}</span>
-                      </small>
-                      <strong>{issue.article.title || issue.theme}</strong>
-                      {issue.article.subtitle ? <span className="interview-row-text">{issue.article.subtitle}</span> : null}
-                      <small>{getIssueParticipantText(issue)}</small>
-                    </button>
-                    <button type="button" className="interview-trash" aria-label={`刪除這期刊物：${issue.article.title || issue.theme}`} onClick={() => setPendingDeleteIssue(issue)}>
-                      <Trash2 size={17} strokeWidth={1.3} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <BackIssueRows issues={issues} actions={rowActions} />
             </section>
           )}
         </PageShell>

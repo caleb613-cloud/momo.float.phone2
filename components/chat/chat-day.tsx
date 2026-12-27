@@ -74,22 +74,3 @@ export function ChatFloatingDay({ scrollRef }: { scrollRef: RefObject<HTMLDivEle
         </div>
     );
 }
-
-/** 圖片、貼圖讀完會撐高或縮小：本來就停在最底的，讀完還是停在最底 */
-export function useKeepBottomOnImageLoad(scrollRef: RefObject<HTMLDivElement | null>): void {
-    useEffect(() => {
-        const list = scrollRef.current;
-        if (!list) return;
-        let atBottom = true;
-        const onScroll = () => { atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 24; };
-        const onLoad = (event: Event) => {
-            if (!atBottom || !(event.target instanceof HTMLImageElement)) return;
-            const stick = () => { list.scrollTop = list.scrollHeight; };
-            stick();
-            window.requestAnimationFrame(stick);
-        };
-        list.addEventListener("scroll", onScroll, { passive: true });
-        list.addEventListener("load", onLoad, true);
-        return () => { list.removeEventListener("scroll", onScroll); list.removeEventListener("load", onLoad, true); };
-    }, [scrollRef]);
-}

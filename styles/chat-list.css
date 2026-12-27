@@ -619,3 +619,8 @@
   .chat-list-tabs::before { background: var(--page); }
 }
 .chat-app[data-own~="listhead"]:not(#_) .chat-list-page .page-header :is(.page-title, .page-back-btn) { color: var(--own-ink-listhead); }
+
+/* 短螢幕把字放大：上面留給天空的那段縮一些，最後一列才不會停在分頁列後面 */
+@media (max-height: 720px) {
+  .chat-list-horizon { height: max(0px, calc(51.5cqh - 1px - var(--page-header-safe-top, 48px) - var(--page-header-content-height, 54px) - var(--sky-tabs-height) - 260px * (var(--app-text-scale, 1) - 1))); }
+}
