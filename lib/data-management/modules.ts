@@ -504,6 +504,7 @@ export const UNCLASSIFIED_CACHE_KEYS: Record<string, string> = {
   ai_phone_api_logs_v1: "API 呼叫紀錄",
   ai_phone_qa_api_logs_v1: "答疑助手的 API 呼叫紀錄",
   float_usage_log_v1: "用量統計",
+  float_llm_no_stream_v1: "哪些中轉站不收串流，清掉會重新試",
   float_prompt_split_v1: "提示詞長度統計",
   ai_phone_bg_retry_v1: "背景重試佇列",
   float_calendar_auto_attempt_v1: "今天自動排過哪幾週",

@@ -6,6 +6,8 @@ import { geminiBlockedMessage, geminiSafetySettings, isGeminiSafetyReason } from
 import type { ApiConfig } from "./settings-types";
 import { pushApiLog } from "./api-log-store";
 import { noteLlmRequest } from "./llm-activity";
+import { LlmStreamBrokenError, canStream, notePlainResult, noteStreamRejected, readLlmJson, streamKey } from "./llm-stream-collect";
+import type { LlmProviderKind } from "./llm-provider-adapter";
 import { applyAnthropicSampling, sendWithAnthropicSamplingRetry } from "./anthropic-sampling";
 import { MISSING_API_KEY_MESSAGE, MISSING_API_URL_MESSAGE, explainProviderError } from "./provider-error-text";
 
@@ -124,6 +126,10 @@ export async function simpleLLMCall(
     try {
         let fetchUrl: string;
         let body: string;
+        // 邊收邊等：iPhone 太久收不到資料會切斷（見 llm-stream-collect.ts）
+        let kind: LlmProviderKind;
+        let key: string;
+        let stream: boolean;
         // Anthropic 原生端點：取樣參數依模型整理，被 400 擋下時拿掉重送一次
         let anthropicBody: Record<string, unknown> | null = null;
 
@@ -144,10 +150,18 @@ export async function simpleLLMCall(
                 max_tokens: max_tokens ?? SIMPLE_ANTHROPIC_AUTO_MAX_TOKENS,
             };
             applyAnthropicSampling(anthropicBody, config.defaultModel);
+            kind = "anthropic";
+            key = streamKey(fetchUrl, config.defaultModel);
+            stream = canStream(key);
+            if (stream) anthropicBody.stream = true;
             body = JSON.stringify(anthropicBody);
         } else if (isNativeGoogleApi(config)) {
             // Google Gemini API
-            fetchUrl = `${baseUrl.replace(/\/$/, "")}/models/${config.defaultModel}:generateContent?key=${config.apiKey}`;
+            const modelUrl = `${baseUrl.replace(/\/$/, "")}/models/${config.defaultModel}`;
+            kind = "gemini";
+            key = streamKey(modelUrl, config.defaultModel);
+            stream = canStream(key);
+            fetchUrl = stream ? `${modelUrl}:streamGenerateContent?alt=sse&key=${config.apiKey}` : `${modelUrl}:generateContent?key=${config.apiKey}`;
             // Remove Authorization header for Gemini (uses URL key)
             delete headers["Authorization"];
             const parts = messages.map(m => ({
@@ -167,11 +181,15 @@ export async function simpleLLMCall(
         } else {
             // OpenAI-compatible (all others including proxies/relays/custom)
             fetchUrl = buildChatCompletionsUrl(baseUrl);
+            kind = "openai-compatible";
+            key = streamKey(fetchUrl, config.defaultModel);
+            stream = canStream(key);
             body = JSON.stringify({
                 model: config.defaultModel,
                 messages,
                 temperature,
                 ...(max_tokens ? { max_tokens } : {}),
+                ...(stream ? { stream: true } : {}),
             });
         }
 
@@ -186,6 +204,8 @@ export async function simpleLLMCall(
 
         if (!res.ok) {
             const errText = await res.text().catch(() => "");
+            if (stream) noteStreamRejected(key, res.status, errText);
+            else notePlainResult(key, false);
             console.warn("[simpleLLMCall] API error:", res.status, errText.slice(0, 300));
             pushApiLog({
                 characterName: options?.label,
@@ -198,7 +218,8 @@ export async function simpleLLMCall(
             return { content: null, error: explainProviderError(rawError) ?? rawError.slice(0, 220), status: res.status };
         }
 
-        const data = await res.json();
+        const data = stream ? await readLlmJson(res, kind, key, signal) : await res.json();
+        if (!stream) notePlainResult(key, true);
 
         // Extract content — try multiple response formats for maximum compatibility
         const content = extractLLMContent(data, config.provider);
@@ -228,6 +249,7 @@ export async function simpleLLMCall(
             messages: messages.map(m => ({ role: m.role, content: m.content })),
             rawResponse: `[請求失敗] ${err instanceof Error ? err.message : String(err)}`,
         });
+        if (err instanceof LlmStreamBrokenError) return { content: null, error: err.message };
         return { content: null, error: explainProviderError(err) ?? `請求失敗: ${err instanceof Error ? err.message : String(err)}` };
     } finally {
         if (hangTimer) clearTimeout(hangTimer);
