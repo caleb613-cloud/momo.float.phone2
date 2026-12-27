@@ -65,6 +65,10 @@ export function hasRelationship(characterId: string): boolean {
 }
 
 /** 「你和X的關係：…」；沒填回空。 */
+export function relationshipLabels(characterId: string): string[] {
+  return labelsOf(charCfg(characterId));
+}
+
 export function buildRelationshipLine(characterId: string, userName: string): string {
   const cfg = charCfg(characterId);
   const labels = labelsOf(cfg);

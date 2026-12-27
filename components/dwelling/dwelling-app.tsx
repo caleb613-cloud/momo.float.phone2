@@ -16,6 +16,7 @@ import {
     collectRoomImageRefs,
 } from "@/lib/dwelling-storage";
 import { generateDwellingLayout, generateItemHtml, type DwellingRefreshMode } from "@/lib/dwelling-engine";
+import { readableItemPage } from "@/lib/dwelling-item-page";
 import { regenerateDwellingSafely } from "@/lib/dwelling-regenerate";
 import { pinyin } from "pinyin-pro";
 import { getDwellingImageAvailability, generateDwellingRoomImage, cancelDwellingRoomImage } from "@/lib/dwelling-image";
@@ -23,6 +24,14 @@ import { deleteMediaRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
 import { RoomView, type DwellingRoomImageStatus } from "./room-view";
 import { StoryHtmlRenderer } from "@/components/ui/story-html-renderer";
 import { APP_PLAIN_DESCRIPTIONS } from "@/lib/desktop-config";
+
+/** 以前存下、寫到一半看不了的探索內容當成還沒探索，可以再試；存檔不動 */
+function readableItems(cache: Record<string, string>): Record<string, string> {
+    return Object.fromEntries(Object.entries(cache).flatMap(([key, raw]) => {
+        const html = readableItemPage(raw);
+        return html ? [[key, html]] : [];
+    }));
+}
 
 type DwellingAppProps = {
     onClose: () => void;
@@ -132,7 +141,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                 cs.loaded = true;
                 if (cached) {
                     cs.layout = cached.layout;
-                    cs.itemHtmlCache = loadAllItemHtmlForChar(c.id);
+                    cs.itemHtmlCache = readableItems(loadAllItemHtmlForChar(c.id));
                 }
             }
             rerender();
@@ -151,7 +160,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             cs.loaded = true;
             if (cached) {
                 cs.layout = cached.layout;
-                cs.itemHtmlCache = loadAllItemHtmlForChar(activeCharId);
+                cs.itemHtmlCache = readableItems(loadAllItemHtmlForChar(activeCharId));
             }
             rerender();
         })();

@@ -196,12 +196,23 @@ function formatCastForPrompt(session: CoCreateSession): string {
   return [intro, "", ...blocks].join("\n\n").replace(/\n{3,}/g, "\n\n");
 }
 
+/** 他的近況只帶最新幾筆：太多會把前面寫好的稿子擠出去 */
+const COCREATE_OTHER_EVENTS = 10;
+
+/** 還在寫的章節，字在稿紙（對話）上，章節裡還是空的 */
+function isDraftOnPaper(session: CoCreateSession, chapter: CoCreateChapter): boolean {
+  return !chapter.content?.trim() && session.messages.some((message) => (
+    !message.promptHidden && message.mode === "write" && (message.role === "user" || message.role === "assistant")
+    && (message.chapterId || session.activeChapterId) === chapter.id && Boolean(message.content.trim())
+  ));
+}
+
 function formatChaptersForPrompt(session: CoCreateSession): string {
   if (session.chapters.length === 0) return "暫無章節目錄。";
   return session.chapters.map((chapter) => {
     const active = chapter.id === session.activeChapterId ? " · ⭐ 當前章節" : "";
     const state = chapter.archivedAt ? "archived" : "draft";
-    const head = `- **第 ${chapter.num} 章** ${chapter.title} / ${chapter.titleEn} — \`${state}\` · ${chapter.words} 字${active}`;
+    const head = `- **第 ${chapter.num} 章** ${chapter.title} / ${chapter.titleEn} — \`${state}\` · ${isDraftOnPaper(session, chapter) ? "正文還在稿紙上" : `${chapter.words} 字`}${active}`;
     const summary = chapter.summary ? `\n  - 摘要：${chapter.summary}` : "";
     return `${head}${summary}`;
   }).join("\n");
@@ -275,7 +286,7 @@ function formatCurrentChapterForPrompt(session: CoCreateSession, mode: CoCreateM
     `> 第 ${chapter.num} 章 · ${chapter.title} / ${chapter.titleEn}（後設資料見上方章節目錄）`,
     "",
     "### 當前正文",
-    body || "（暫無正文）",
+    body || (isDraftOnPaper(session, chapter) ? "（這一章還沒存進章節，寫好的正文就在前面的對話裡，照那些接。對話裡看不到的段落禁止自己補編。）" : "（暫無正文）"),
   ].join("\n");
 }
 
@@ -533,7 +544,7 @@ export async function generateCoCreateReply(
   const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(
     runtime.character.id,
     COCREATE_APP_ID,
-    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions },
+    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions, maxOtherEvents: COCREATE_OTHER_EVENTS },
   );
   const cocreateActivationContext = [
     wbActivationContext,
@@ -846,7 +857,7 @@ export async function previewCoCreatePromptPayload(
   const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(
     runtime.character.id,
     COCREATE_APP_ID,
-    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions },
+    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions, maxOtherEvents: COCREATE_OTHER_EVENTS },
   );
   const cocreateActivationContext = [
     wbActivationContext,

@@ -1376,7 +1376,11 @@ export function buildCheckPhoneRelationLines(characterId: string, userName: stri
   return out;
 }
 
-function buildCheckPhoneTimeAnchor(timeZone?: string | null, lastRefreshAt?: string, relationLines: string[] = [], currency: CurrencyInfo = DEFAULT_CURRENCY): string {
+/** 這幾個 App 沒有金額欄位，不用交代幣別和物價 */
+const NO_MONEY_APPS = new Set<CheckPhoneAppId>(["phone", "photos", "music", "reading", "youtube", "bilibili", "douban"]);
+
+/** currency 給 null＝這次要的 App 都沒有金額欄位 */
+export function buildCheckPhoneTimeAnchor(timeZone?: string | null, lastRefreshAt?: string, relationLines: string[] = [], currency: CurrencyInfo | null = DEFAULT_CURRENCY): string {
   const { timeContext } = buildCharacterTimeContext(timeZone);
   const last = lastRefreshAt ? formatPromptTimestamp(lastRefreshAt).replace(/^\(|\)$/g, "") : "";
   const anchor = [
@@ -1384,7 +1388,7 @@ function buildCheckPhoneTimeAnchor(timeZone?: string | null, lastRefreshAt?: str
     timeContext,
     last ? `上次刷新這支手機：${last}。新內容以上次之後到現在發生的為主。` : "",
     "所有日期、時間與時間戳都以現在為準往前推，不要晚於現在；範例裡的日期只是格式示意，不要照抄。",
-    `金額以${currency.name}計價、符號寫「${currency.symbol}」，照當地物價；只要求純數字的欄位也用這個幣別估。人設或世界觀另有貨幣時以那個為準。`,
+    currency ? `金額以${currency.name}計價、符號寫「${currency.symbol}」，照當地物價；只要求純數字的欄位也用這個幣別估。人設或世界觀另有貨幣時以那個為準。` : "",
   ].filter(Boolean).join("\n");
   return relationLines.length ? `${anchor}\n\n[你們的關係]\n${relationLines.join("\n")}` : anchor;
 }
@@ -1448,7 +1452,7 @@ async function buildCheckPhoneAppMessages(
   // 時間錨點放在程式碼裡：自訂預設不會收到模板更新，這樣所有預設都拿得到今天的日期。
   messages.push({
     role: "system",
-    content: buildCheckPhoneTimeAnchor(character.timeZone, options?.lastRefreshAt, buildCheckPhoneRelationLines(characterId, userIdentity?.name?.trim() || "使用者"), resolveCharacterCurrency(characterId)),
+    content: buildCheckPhoneTimeAnchor(character.timeZone, options?.lastRefreshAt, buildCheckPhoneRelationLines(characterId, userIdentity?.name?.trim() || "使用者"), batchAppIds.every(id => NO_MONEY_APPS.has(id)) ? null : resolveCharacterCurrency(characterId)),
   });
   const realAppContext = batchAppIds
     .map((targetId) => buildCheckPhoneRealAppContext(characterId, targetId))

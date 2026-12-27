@@ -14,6 +14,8 @@ import { resolvePromptTimeAware } from "./prompt-time";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { resolveCharacterEra } from "./real-world/era";
 import { prepareShortTermContext } from "./short-term-assembler";
+import { loadCharacterWorldGroups } from "./character-world-storage";
+import { relationshipLabels } from "./real-world/relationship";
 import {
   loadApiConfigs,
   loadBindingConfig,
@@ -80,19 +82,38 @@ function resolveGameConfigs(characterId?: string): GameConfigs {
 const RECENT_TEXT_MAX = 1500;
 const RECENT_LINE_MAX = 200;
 
+/** 滑手機類的紀錄每種最多帶幾筆：剛連看好幾篇小紅書時，不讓那些占滿整桌。對話、見面、日記不限 */
+const RECENT_SAME_APP_MAX = 3;
+
 /** 最近幾件事：從最新的往回放到字數上限，順序維持舊到新。 */
-function pickRecentLines(events: string[]): string[] {
+export function pickRecentLines(events: string[]): string[] {
   const picked: string[] = [];
+  const perApp = new Map<string, number>();
   let used = 0;
   for (let i = events.length - 1; i >= 0; i -= 1) {
     const text = events[i].replace(/\s+/g, " ").trim();
     if (!text) continue;
+    const app = text.match(/^\[([^\s\](（「]+)/)?.[1] ?? "";
+    if (/^(?:小紅書|查手機|脆|熱點|音樂)/.test(app)) {
+      const count = (perApp.get(app) ?? 0) + 1;
+      if (count > RECENT_SAME_APP_MAX) continue;
+      perApp.set(app, count);
+    }
     const line = text.length > RECENT_LINE_MAX ? `${text.slice(0, RECENT_LINE_MAX)}…` : text;
     if (used + line.length > RECENT_TEXT_MAX) break;
     used += line.length;
     picked.unshift(line);
   }
   return picked;
+}
+
+/** 真心話大冒險的主持人出題用：每位和玩家、和其他角色設定過的關係。只帶標籤，不帶備註 */
+export function gameRelationsOf(characterId: string): { player: string; others: { id: string; label: string }[] } {
+  const others = loadCharacterWorldGroups()
+    .flatMap(group => group.relations)
+    .filter(relation => relation.fromCharacterId === characterId && relation.label.trim())
+    .map(relation => ({ id: relation.toCharacterId, label: relation.label.trim() }));
+  return { player: relationshipLabels(characterId).join("、"), others };
 }
 
 /** 沒有最近的事時，不送空的 <shortTermMemory> 外框。 */
