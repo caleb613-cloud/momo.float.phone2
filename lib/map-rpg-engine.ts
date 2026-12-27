@@ -551,6 +551,44 @@ export type DMContext = {
   pacing?: "relaxed" | "normal" | "fast";
 };
 
+/** 從存檔重建結局要用的世界設定：重開後補寫，也拿得到當場結稿那一份主線、密檔和成員 */
+export function rebuildEndingContext(
+  save: GameSave,
+  skeleton: import("./map-types").WorldSkeleton,
+  names: { nameOf: (id: string) => string; playerName: string; currentLocation: string; previousDialogue?: string },
+): DMContext {
+  const { stages, synopsis } = skeleton.mainQuest;
+  const here = save.agents.filter(agent => agent.currentNodeId === save.currentNodeId);
+  const finished = new Set(save.agents.flatMap(agent => agent.completedSideQuests));
+  return {
+    worldLore: skeleton.world.lore,
+    currentLocation: names.currentLocation,
+    eventType: "main_quest",
+    eventBrief: stages[stages.length - 1]?.brief ?? synopsis,
+    companionNames: here.map(agent => names.nameOf(agent.characterId)),
+    playerName: names.playerName,
+    recentJournal: save.journal.map(entry => entry.text),
+    keyChoices: save.keyChoices,
+    gameTime: formatGameTime(save.gameDay, save.gameTime),
+    dmDossier: skeleton.dmDossier,
+    director: save.director,
+    mainQuestSynopsis: synopsis,
+    mainQuestStages: stages.map((stage, i) => ({ brief: stage.brief, result: save.director.mainArc.stageResults.find(done => done.stage === i)?.outcome })),
+    richRegions: skeleton.richRegions,
+    sideQuestStatus: Object.fromEntries(skeleton.sideQuests.map(quest => [quest.id, finished.has(quest.id) ? "已完成" : "未觸發"])),
+    mainQuestNodeMap: Object.fromEntries(stages.map((stage, i) => [i, stage.locationHint])),
+    previousDialogue: names.previousDialogue,
+    partyStatus: {
+      hp: save.hp,
+      maxHp: save.maxHp,
+      items: save.director.keyItems,
+      playerStats: save.playerStats,
+      companions: here.map(agent => ({ name: names.nameOf(agent.characterId), affinity: agent.affinity, stats: agent.stats, status: "" })),
+    },
+    pacing: save.pacing,
+  };
+}
+
 /** Truncate an array of strings from the oldest, keeping newest within token budget */
 function truncateByTokenBudget(items: string[], budget: number): string[] {
   if (budget <= 0) return items;

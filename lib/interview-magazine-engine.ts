@@ -1,4 +1,5 @@
 import { unwrapModelFence } from "./model-wrap";
+import { llmCutReason } from "./llm-cut";
 import { looksLikeJson, parseLlmJson } from "./llm-json";
 import { nextPaint } from "./next-paint";
 
@@ -73,6 +74,33 @@ type HostQuestionResult = {
 };
 
 const HOST_INCOMPLETE = "主持人這次沒寫完整，再試一次。";
+/** 停在半路：JSON 有好好收尾的照收，沒收尾的當成沒寫完 */
+const stoppedMidway = (raw: string, finish: string | undefined): boolean => Boolean(llmCutReason(finish)) && !/\}\s*(?:`{3}\s*)?$/.test(raw.trim());
+
+/** 專欄要幾段、幾題、能不能放大字引語：照這次實際錄到的，不逼模型補沒問過的題、沒說過的話 */
+function articleSizeLines(transcript: InterviewMessage[]): string[] {
+  let answered = 0;
+  let asked = false;
+  let longest = 0;
+  for (const message of transcript) {
+    if (message.role === "host") { if (message.kind === "question") asked = true; continue; }
+    if (asked) { answered += 1; asked = false; }
+    if (message.role === "character") longest = Math.max(longest, message.content.trim().length);
+  }
+  return [
+    answered >= 3
+      ? "- body：3-5 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話。"
+      : "- body：1-3 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話。這次錄得不多，寫到實錄有的為止。",
+    longest >= 12
+      ? "- pullQuote：從嘉賓回答中抽一句 12-36 字的大字引語；多人時優先選最能代表本期主題的一句。"
+      : "- pullQuote：嘉賓這次的話都很短，留空字串 \"\"。",
+    answered >= 3
+      ? "- qa：精選 3 條 Q&A，問題簡短，回答 30-80 字。"
+      : answered > 0
+        ? `- qa：實錄裡只有 ${answered} 題有回答，最多寫 ${answered} 條。問題簡短，回答照原話，原話短就寫短的。`
+        : "- qa：實錄裡還沒有回答過的題目，給空陣列 []。",
+  ];
+}
 
 function createId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -405,6 +433,7 @@ function buildHostBriefing(params: {
 }
 
 async function callHostJson<T>(context: InterviewContext, systemPrompt: string, userPrompt: string, parse: (raw: string) => unknown = parseLlmJson): Promise<T | null> {
+  let finish: string | undefined;
   const raw = await sendLLMRequest(
     context.apiConfig,
     null,
@@ -414,8 +443,9 @@ async function callHostJson<T>(context: InterviewContext, systemPrompt: string, 
     ],
     [],
     { characterName: INTERVIEW_MAGAZINE_HOST_NAME, userName: context.userName },
-    { skipOutputRegex: true, appId: INTERVIEW_MAGAZINE_APP_ID },
+    { skipOutputRegex: true, appId: INTERVIEW_MAGAZINE_APP_ID, onFinishReason: (reason) => { finish = reason; } },
   );
+  if (stoppedMidway(raw, finish)) throw new ChatEngineError("這次沒收完整，先留著目前錄到的，可以再試一次。");
   return parse(raw) as T | null;
 }
 
@@ -601,14 +631,16 @@ export async function generateCharacterInterviewAnswer(params: {
     interviewCharacterAnswerHistory: characterAnswerHistory,
   });
 
+  let finish: string | undefined;
   const raw = await sendLLMRequest(
     guest.apiConfig,
     guest.preset,
     llmMessages,
     guest.regexes,
     { characterName: guest.character.name, userName: context.userName },
-    { appId: INTERVIEW_MAGAZINE_APP_ID, appTags: ["interview_magazine", "answer"] },
+    { appId: INTERVIEW_MAGAZINE_APP_ID, appTags: ["interview_magazine", "answer"], onFinishReason: (reason) => { finish = reason; } },
   );
+  if (llmCutReason(finish)) throw new ChatEngineError("嘉賓這次話沒說完，先留著目前錄到的，可以再試一次。");
 
   const answer = unwrapModelFence(raw);
   // 照主持人的格式回（一段 JSON）就不是嘉賓的話：說沒答成，讓她重試
@@ -727,9 +759,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
           "請撰寫一篇雜誌專欄：",
           "- title：4-10 字中文主標題，凝練有記憶點。",
           "- subtitle：18-40 字副標題，像 deck，不要空泛。",
-          "- body：3-5 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話。",
-          "- pullQuote：從嘉賓回答中抽一句 12-36 字的大字引語；多人時優先選最能代表本期主題的一句。",
-          "- qa：精選 3 條 Q&A，問題簡短，回答 30-80 字。",
+          ...articleSizeLines(transcript),
           "- memorySummary：根據下方“訪談記憶摘要提示詞”生成短期記憶摘要，只寫摘要正文。",
           "- memorySummary 中凡是指代共同受訪者或使用者本人時，必須寫作 {{user}}，不要寫具體姓名。",
           "",
@@ -810,9 +840,7 @@ export async function composeInterviewArticle(params: {
       "請撰寫一篇雜誌專欄：",
       "- title：4-10 字中文主標題，凝練有記憶點。",
       "- subtitle：18-40 字副標題，像 deck，不要空泛。",
-      "- body：3-5 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話。",
-      "- pullQuote：從嘉賓回答中抽一句 12-36 字的大字引語；多人時優先選最能代表本期主題的一句。",
-      "- qa：精選 3 條 Q&A，問題簡短，回答 30-80 字。",
+      ...articleSizeLines(params.transcript),
       "- memorySummary：根據下方“訪談記憶摘要提示詞”生成短期記憶摘要，只寫摘要正文。",
       "- memorySummary 中凡是指代共同受訪者或使用者本人時，必須寫作 {{user}}，不要寫具體姓名。",
       "",

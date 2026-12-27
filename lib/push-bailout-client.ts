@@ -417,7 +417,7 @@ export function rollPastPushQuietHours(atMs: number): number {
  *  連發上限內的下一發：App 開著時，客戶端拉回這一發後立刻用最新紀錄重掛；
  *  App 沒開時由服務端續排（新版服務端會接上這一發說的話與新的現在）。 */
 export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<BailoutArmResult> {
-    if (!bailoutEnabled()) return { ok: false, reason: "當前環境不支援服務端離線預約" };
+    if (!bailoutEnabled()) return { ok: false, reason: "這個環境還沒有部署推送服務" };
     try {
         if (!(await hasAccountPushSubscription())) return { ok: false, reason: "當前帳號沒有可用的離線推送訂閱" };
         const session = loadChatSessions().find(s => s.id === rule.sessionId);
@@ -520,7 +520,7 @@ export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<
 /** 定時喚醒（稍後主動聯絡）兜底：建立/重新整理時把到點生成預約到服務端。
  *  "已過X分鐘"的語境按預定觸發時刻精確烤入。 */
 export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<BailoutArmResult> {
-    if (!bailoutEnabled()) return { ok: false, reason: "當前環境不支援服務端離線預約" };
+    if (!bailoutEnabled()) return { ok: false, reason: "這個環境還沒有部署推送服務" };
     try {
         if (!(await hasAccountPushSubscription())) return { ok: false, reason: "當前帳號沒有可用的離線推送訂閱" };
         if (isWithinPushQuietHours(schedule.fireAt)) return { ok: false, reason: "觸發時間落在推送安靜時段內" };

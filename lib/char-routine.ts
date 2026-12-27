@@ -245,6 +245,8 @@ export type RoutineState = {
   pushed?: boolean;
   /** 午休、休息：醒著，可以回 */
   rest?: boolean;
+  /** 日程標了繁忙（開會、開車）：這段沒辦法看手機 */
+  dnd?: boolean;
 };
 
 /** 剛說過話多久內算還醒著：吵架或情緒激動時久一點 */
@@ -289,7 +291,7 @@ export function getRoutineState(routine: CharRoutine, now: Date, timeZone: strin
   if (doing) {
     if (doing.rest) return { kind: "free", rest: true, label: doing.title, ...span(doing.start, doing.end) };
     if (doing.availability === "free") return { kind: "free" };
-    return { kind: "busy", label: doing.title, ...span(doing.start, doing.end) };
+    return { kind: "busy", label: doing.title, ...(doing.availability === "dnd" ? { dnd: true } : {}), ...span(doing.start, doing.end) };
   }
   if (!stillAwake && (!hints?.sleepWindows.length || hints.napOnly) && routine.sleepStart && routine.sleepEnd) {
     const s = toMin(routine.sleepStart);

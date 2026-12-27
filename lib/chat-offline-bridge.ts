@@ -1,3 +1,5 @@
+import { userPronouns } from "./user-pronouns";
+export { userPronouns };
 // lib/chat-offline-bridge.ts — 線上聊天與線下場景互通：
 // 1) 線上私聊帶上最近一次線下的正文片段（限長），切回聊天的第一輪加一句提示；
 // 2) 內建線下寫作規則的新預設（只換仍與舊版原文逐字相同的行，不升預設版本、不回寫儲存資料）。
@@ -90,14 +92,6 @@ function offlineStyleBlock(style: OfflineStyle): string[] {
 export function offlineStyleTokenText(style: OfflineStyle = DEFAULT_OFFLINE_STYLE, group = false): string {
   const styleLine = (group ? GROUP_OFFLINE_STYLE_RULES : OFFLINE_STYLE_RULES)[normalizeOfflineStyle(style)];
   return [styleLine, ...(group ? GROUP_OFFLINE_PERSON_RULES : OFFLINE_PERSON_RULES), ...offlineProseRules(style)].join("\n");
-}
-
-/** 依使用者人設的性別決定代稱：女性 她／妳，男性 他／你；沒寫或保密就只用名字、對白用「你」。 */
-export function userPronouns(gender?: string | null): { third: string; second: string } {
-  const g = (gender || "").trim().toLowerCase();
-  if (g.startsWith("女") || /^(female|f|woman|girl)$/.test(g)) return { third: "她", second: "妳" };
-  if (g.startsWith("男") || /^(male|m|man|boy)$/.test(g)) return { third: "他", second: "你" };
-  return { third: "", second: "你" };
 }
 
 /** 以儲存的會話為準（設定頁或線下輸入列切換後，手上的 session 物件可能還是舊的）；讀不到就用手上的。 */

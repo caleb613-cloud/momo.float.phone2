@@ -1351,7 +1351,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
         setTmBusy(false);
         setTmHint(armResult.ok
             ? `已建立：超過 ${amount}${UNIT_LABEL[tmIdleUnit]}沒訊息時，角色會主動來找你；伺服器離線推送已預約。`
-            : `已建立本機規則，但離線推送未預約成功：${armResult.reason}`);
+            : `已儲存本機規則，目前無法預約離線推送：${armResult.reason}`);
         refreshTimedSchedules();
     };
 
@@ -1389,7 +1389,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
         setTmBusy(false);
         setTmHint(armResult.ok
             ? `已建立：${amount}${UNIT_LABEL[tmUnit]}後角色會主動來找你；伺服器離線推送已預約。`
-            : `已建立本機定時，但離線推送未預約成功：${armResult.reason}`);
+            : `已儲存本機定時，目前無法預約離線推送：${armResult.reason}`);
         refreshTimedSchedules();
     };
 
@@ -1670,7 +1670,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
 
                 {(timedSchedules.length > 0 || idleRules.length > 0) && (
                     <Section>
-                        <SectionTitle>已排期</SectionTitle>
+                        <SectionTitle>已排程</SectionTitle>
                         <div className="menu-group">
                             {idleRules.map(rule => {
                                 const charName = loadCharacters().find(c => c.id === rule.characterId)?.name ?? "未知角色";
