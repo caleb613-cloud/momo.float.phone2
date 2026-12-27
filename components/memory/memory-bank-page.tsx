@@ -27,6 +27,7 @@ import { RescoreRow } from "./rescore-row";
 import { EmbeddingSetupHint, useEmbeddingSetup } from "./embedding-api-row";
 import { MemoryApiPanel } from "./memory-api-panel";
 import { embeddingSetupUsable } from "@/lib/embedding-setup";
+import { RememberNowRow } from "@/components/memory/remember-now-row";
 import { SummaryTierRow } from "./summary-tier-row";
 import { ContextRangeRow } from "./context-range-row";
 import { SUMMARY_TIERS, type SummaryTierId } from "@/lib/memory-types";
@@ -2247,6 +2248,7 @@ export function MemoryBankPage({
                         </div>
                     </div>
                     <SummaryTierRow config={config} onPick={saveSummaryTier} onCustom={saveInterval} />
+                    <RememberNowRow />
                     <div className="menu-item">
                         <MemorySettingsIcon icon={Brain} color={BINDING_ACCENTS.embedding} />
                         <div className="menu-label-group">
