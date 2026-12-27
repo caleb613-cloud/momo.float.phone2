@@ -1,0 +1,151 @@
+// lib/memory-proof.ts — 整理記憶時核對出處：關於使用者的事，要找得到使用者自己說的那句話才存成使用者的事。
+// 模型在同一次回覆裡附出處代號和原話，程式自己比對，不另外呼叫。沒過的留一份清單，可以加回去。
+// 劇情、線下、日記這類本來就不是一句一句聊天的紀錄：只要原話片段在那則紀錄裡找得到就算。以前存的記憶沒有出處標記，照常使用。
+import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { normalizeForDedup, type ProofRef, type SummaryItem } from "./memory-scoring";
+import { spoken } from "./memory-revise";
+import type { MemoryEntry } from "./memory-types";
+import type { NativeTimelineEntry } from "./short-term-assembler";
+
+type Entry = Pick<NativeTimelineEntry, "id" | "content" | "sourceApp" | "sourceDetail" | "byUser" | "momentsMeta" | "timestamp">;
+
+export const proofCode = (index: number) => `T${index + 1}`;
+
+/** 附在整理提示詞後面；自己改過提示詞的也有 */
+export function proofSection(user: string): string {
+  return `
+
+【核對出處】
+事件記錄每則前面的 [T1] 是代號，名字後面是那個人自己說的話。每條記憶另外附上：
+- about_user：content 有沒有寫到${user}做了什麼、去了哪裡、身體、心情、喜好、習慣、答應或約定。有就填 true，沒有填 false。
+- proof：about_user 是 true 就一定要填，找出${user}自己說的那句，寫成 [["T3","原話的一小段"]]，照抄，禁止改字、禁止自己編。${user}只回「好」「嗯」這種短句時，連同被回答的那句一起附，被回答的放前面。後來改口的，附改口的那句。
+- without_user：把 content 裡關於${user}的部分拿掉，剩下我自己的事；拿掉就不剩什麼的，填空字串。
+找不到${user}說的話，就不要寫成${user}的事。`;
+}
+
+const FICTION = /故事情節，不是真的發生/;
+const FICTION_ITEM = /故事|劇情|小劇場|漫卷|冒險|夢|一起寫|扮演/;
+/** 只有這幾種分得出每一句是誰說的，要真的是使用者說的才算 */
+const isTalk = (entry: Entry) => entry.sourceApp === "moments" || (entry.sourceApp === "chat" && (entry.sourceDetail === "direct" || entry.sourceDetail === "group"));
+
+/** 這則裡使用者自己說的話；分不出的紀錄回整則 */
+function ownWords(entry: Entry, user: string): string[] {
+  if (!isTalk(entry)) return [entry.content];
+  if (entry.sourceApp !== "moments") return entry.byUser ? [spoken(entry.content)] : [];
+  const meta = entry.momentsMeta;
+  return meta ? [...(meta.author === user ? [meta.content] : []), ...meta.comments.filter(item => item.author === user).map(item => item.content)] : [];
+}
+
+const grams = (text: string) => { const key = normalizeForDedup(text); return new Set(Array.from({ length: Math.max(0, key.length - 1) }, (_, i) => key.slice(i, i + 2))); };
+const shared = (a: string, b: string) => { const other = grams(b); return [...grams(a)].filter(gram => other.has(gram)).length; };
+/** a 的字詞有多少在 b 裡 */
+const covered = (a: string, b: string) => { const size = grams(a).size; return size ? shared(a, b) / size : 0; };
+
+const SHORT = 4;
+const ANSWER_WITHIN = 6;
+
+type Same = (text: string) => string;
+const holds = (words: string[], quote: string, same: Same) => {
+  const wanted = normalizeForDedup(same(quote));
+  return !!wanted && words.some(text => { const whole = normalizeForDedup(same(text)); return whole.includes(wanted) && wanted.length >= Math.min(SHORT, whole.length); });
+};
+
+/** 有寫到使用者的喜好、答應、約定：模型說沒寫到也要查 */
+function strongClaim(text: string, user: string, she: string): boolean {
+  const who = [user, "對方", ...(she ? [she] : [])].map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return text.split(/[，。；！？\n]/).some(clause => !/[沒未][有]?(?:回|答|說|講)|還沒|是不是|要不要|想不想|會不會|猜|好像|也許|可能/.test(clause)
+    && (new RegExp(`(?:${who})[^我]{0,6}(?:喜歡|討厭|最愛|愛吃|愛喝|習慣|答應|同意|說好|約好)`).test(clause) || /(?:我們|跟我|和我)[^，]{0,8}(?:約好|說好|講好)/.test(clause)));
+}
+/** 有寫到使用者做了、說了什麼；「我答應教她」這種主詞是角色自己的不算 */
+const mentions = (text: string, user: string, she: string) => text.split(/[，。；！？\n]/).some(clause => [user, "對方", ...(she ? [she] : [])].some(word => { const at = clause.indexOf(word); return at >= 0 && !clause.slice(0, at).includes("我"); }));
+
+export type ProofResult = { ok: true; proof?: Array<{ id: string; quote: string }> } | { ok: false; reason: string };
+
+/** 模型附的出處一筆一筆比對；有一筆站得住就算 */
+function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, content: string, strict: boolean, same: Same): ProofResult {
+  let reason = "沒有附上你說的話";
+  const good: Array<{ id: string; quote: string }> = [];
+  for (const { code, quote } of refs) {
+    const at = /^T\d+$/.test(code) ? Number(code.slice(1)) - 1 : -1, entry = events[at];
+    if (!entry) { reason = "附的代號不存在"; continue; }
+    const mine = ownWords(entry, user);
+    if (!mine.length) { if (!good.length) reason = "那句不是你說的"; continue; }
+    if (!holds(mine, quote, same)) { reason = "附的那句話在聊天裡找不到"; continue; }
+    if (isTalk(entry) && entry.sourceApp === "chat" && normalizeForDedup(mine[0]).length <= SHORT) {
+      // 只回了「好」：要看得出在回哪一句
+      const asked = refs.find(ref => { const i = Number(ref.code.slice(1)) - 1; const line = events[i]; return line && i < at && at - i <= ANSWER_WITHIN && !line.byUser && holds([spoken(line.content)], ref.quote, same); });
+      if (!asked) { reason = "只回了一兩個字，看不出是在答應什麼"; continue; }
+      if (strict && shared(same(spoken(events[Number(asked.code.slice(1)) - 1].content)), same(content)) === 0) { reason = "回答的不是這件事"; continue; }
+    } else if (strict && shared(same(mine.join("\n")), same(content)) === 0) { reason = "附的那句話跟這件事無關"; continue; }
+    good.push({ id: entry.id, quote: quote.slice(0, 60) });
+  }
+  return good.length ? { ok: true, proof: good.slice(0, 4) } : { ok: false, reason };
+}
+
+/** 模型整批都沒附出處（舊提示詞、看不懂新欄位）：程式自己在聊天裡找，不重跑 */
+function findOwn(content: string, events: readonly Entry[], user: string, same: Same): ProofResult {
+  const text = same(content);
+  const near = (words: string) => normalizeForDedup(words).length >= SHORT && (covered(same(words), text) >= 0.35 || shared(same(words), text) >= 3);
+  for (const [at, entry] of events.entries()) {
+    const mine = ownWords(entry, user);
+    if (mine.some(near)) return { ok: true, proof: [{ id: entry.id, quote: mine.find(near)!.slice(0, 60) }] };
+    if (entry.sourceApp === "chat" && entry.byUser && mine[0] && normalizeForDedup(mine[0]).length <= SHORT) {
+      const asked = events[at - 1];
+      if (asked && !asked.byUser && isTalk(asked) && near(spoken(asked.content)) && /^(?:好|嗯|對|可以|ok|行|要|沒問題|當然|是)/i.test(normalizeForDedup(mine[0]))) return { ok: true, proof: [{ id: asked.id, quote: spoken(asked.content).slice(0, 60) }, { id: entry.id, quote: mine[0] }] };
+    }
+  }
+  return { ok: false, reason: "沒有附上你說的話，聊天裡也找不到" };
+}
+
+export type ProofContext = { user: string; /** 使用者的代名詞，沒設性別就空的 */ she?: string; same?: Same };
+
+/** 每條的結果，跟 items 同順序 */
+export function checkProof(items: readonly SummaryItem[], events: readonly Entry[], { user, she = "", same = text => text }: ProofContext): ProofResult[] {
+  const silent = items.every(item => item.aboutUser === undefined && !item.proof?.length);
+  const fiction = events.some(entry => FICTION.test(entry.content));
+  return items.map(item => {
+    if (fiction && FICTION_ITEM.test(item.content)) return { ok: true };
+    const strict = strongClaim(item.content, user, she);
+    if (silent) return strict || mentions(item.content, user, she) ? findOwn(item.content, events, user, same) : { ok: true };
+    const about = item.aboutUser === true || strict || (item.aboutUser === undefined && mentions(item.content, user, she));
+    return about ? checkRefs(item.proof ?? [], events, user, item.content, strict, same) : { ok: true };
+  });
+}
+
+/** 核對沒過時還能存的部分：模型給的「只剩我自己的事」，而且真的拿掉了 */
+export function ownPart(item: SummaryItem, { user, she = "" }: ProofContext): string {
+  const text = item.withoutUser?.trim() ?? "";
+  return text && normalizeForDedup(text) !== normalizeForDedup(item.content) && normalizeForDedup(text).length >= SHORT && !strongClaim(text, user, she) ? text : "";
+}
+
+/** 繁簡不同也要對得上：真的有對不上的才載入轉換 */
+export async function sameScript(): Promise<Same> {
+  try {
+    const OpenCC = (await import("opencc-js/cn2t")).default;
+    return OpenCC.Converter({ from: "cn", to: "tw" });
+  } catch { return text => text; }
+}
+
+// ── 沒存進去的 ──
+
+export const UNPROVEN_KEY = "float_memory_unproven_v1";
+registerKvMigration(UNPROVEN_KEY);
+const UNPROVEN_KEEP = 30;
+export type UnprovenMemory = { id: string; at: string; reason: string; entry: MemoryEntry };
+
+function readAll(): Record<string, UnprovenMemory[]> {
+  try { const data: unknown = JSON.parse(kvGet(UNPROVEN_KEY) || "{}"); return data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, UnprovenMemory[]> : {}; } catch { return {}; }
+}
+function save(characterId: string, list: UnprovenMemory[]): void {
+  const all = readAll();
+  if (list.length) all[characterId] = list.slice(-UNPROVEN_KEEP); else delete all[characterId];
+  kvSet(UNPROVEN_KEY, JSON.stringify(all));
+}
+export const loadUnproven = (characterId: string): UnprovenMemory[] => { const list = readAll()[characterId]; return Array.isArray(list) ? list.filter(item => item?.entry?.content) : []; };
+export function addUnproven(characterId: string, items: UnprovenMemory[]): void {
+  if (!items.length) return;
+  const known = new Set(items.map(item => normalizeForDedup(item.entry.content)));
+  save(characterId, [...loadUnproven(characterId).filter(item => !known.has(normalizeForDedup(item.entry.content))), ...items]);
+}
+export const removeUnproven = (characterId: string, id: string): void => save(characterId, loadUnproven(characterId).filter(item => item.id !== id));
+export const clearUnproven = (characterId: string): void => { if (readAll()[characterId]) save(characterId, []); };

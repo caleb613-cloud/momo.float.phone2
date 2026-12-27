@@ -31,6 +31,7 @@ import { loadCharacters } from "./character-storage";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { NO_API_MESSAGE } from "./provider-error-text";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
+import { memoryPeopleSection, memoryUserName } from "./memory-people";
 import { countPendingForCore } from "./memory-summary-status";
 import { CORE_BACKOFF_KEY, clearBackoff, inBackoff, loadBackoff, noteBackoffReason, recordBackoffFailure } from "./memory-backoff";
 
@@ -166,6 +167,8 @@ async function runCoreMemoryPipelineInner(
         .replace(/\{\{longTermMemories\}\}/gi, () => eventsForPrompt)
         // 自訂提示詞沒放記憶的位置：接在後面一起送，不然模型沒看到材料也會寫出一版核心
         + (/\{\{(?:events|longTermMemories)\}\}/i.test(promptTemplate) ? "" : `\n\n${eventsForPrompt === datedText ? `【新增的長期記憶】\n${datedText}` : eventsForPrompt}`)
+        + memoryPeopleSection(characterName, memoryUserName(characterId), "core")
+        + "\n- 只能用上面已經有的內容，禁止新增關於使用者的事實。"
         + MEMORY_WRITING_RULES
         + coreRetractedSection(coreBefores, "目前的核心記憶");
 

@@ -5,12 +5,13 @@
 
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
+import { memoryPeopleSection, memoryUserName } from "./memory-people";
 import type { CognitionBlockId, MemoryEntry } from "./memory-types";
 import { COGNITION_BLOCKS, DEFAULT_COGNITION_PROMPT } from "./memory-types";
 import { loadMemoryEntriesByType, saveMemoryEntry } from "./memory-storage";
 import { resolveAuxiliaryApiConfig } from "./settings-storage";
 import { simpleLLMCall } from "./api-helpers";
-import { extractJson, normalizeForDedup, parseCognitionBlocks } from "./memory-scoring";
+import { extractJson, normalizeForDedup, parseCognitionBlocks, parseCognitionSources } from "./memory-scoring";
 import { buildScrubRecord, coreRetractedSection, saveReviseRecords, scrubRetracted, type ReviseRecord } from "./memory-revise";
 
 export type CognitionItem = {
@@ -128,6 +129,8 @@ export function coverage(a: string, b: string): number {
 const SAME_ITEM_COVERAGE = 0.6;
 /** 新記憶裡有這條的大部分字詞，算再被印證一次。 */
 const CONFIRM_COVERAGE = 0.5;
+/** 沒標來源時，跟材料裡某一條有這麼多字詞相同才算有根據。 */
+const FALLBACK_COVERAGE = 0.3;
 
 /**
  * 合併整理結果：手動條目原樣保留在前，再補模型條目（去掉和手動重複的），補到上限為止。
@@ -193,11 +196,21 @@ export function profileEntryId(characterId: string): string {
     return `mem_cog_${characterId}_${PROFILE_BLOCK}`;
 }
 
+/** 寫的是使用者的事的那幾塊：新寫的要指得出來自哪條記憶 */
+export const USER_BLOCKS: ReadonlySet<string> = new Set(["user_now", "user_likes", "promises", "relationship", "impression"]);
+
+const COGNITION_SOURCE_RULE = `
+
+【來源】
+- 新增的記憶每條前面的 [N1] 是代號。user_now、user_likes、promises、relationship、impression 和 profile 裡，新寫的或改過意思的，寫成 {"text":"…","from":["N1"]}，from 填它根據的代號；照舊留著的直接寫原本那句。
+- 指不出來自哪一條的，禁止寫進去。禁止新增材料裡沒有的、關於使用者的事實。`;
+
 function cleanProfile(raw: unknown): ImpressionProfile {
     const record = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
     const out: ImpressionProfile = {};
     for (const field of PROFILE_FIELDS) {
-        const value = typeof record[field.id] === "string" ? (record[field.id] as string).replace(/\s+/g, " ").trim().slice(0, PROFILE_FIELD_MAX) : "";
+        const given = record[field.id] && typeof record[field.id] === "object" ? (record[field.id] as Record<string, unknown>).text : record[field.id];
+        const value = typeof given === "string" ? given.replace(/\s+/g, " ").trim().slice(0, PROFILE_FIELD_MAX) : "";
         if (value) out[field.id] = value;
     }
     return out;
@@ -341,10 +354,15 @@ export async function rewriteCognition(
 
     const state = await loadCognitionState(characterId);
     const { profile, manual } = await loadProfile(characterId);
+    // 每條記憶一個代號（一條可能有好幾行）
+    let total = 0;
+    const numbered = newMemoriesText.split("\n").map(line => line.startsWith("- ") ? `- [N${++total}] ${line.slice(2)}` : line).join("\n");
     const prompt = DEFAULT_COGNITION_PROMPT
         .replace(/\{\{char\}\}/gi, characterName)
         .replace(/\{\{blocks\}\}/gi, () => `${describeBlocks(state)}\n${describeProfile(profile, manual)}`)
-        .replace(/\{\{events\}\}/gi, () => newMemoriesText)
+        .replace(/\{\{events\}\}/gi, () => numbered)
+        + memoryPeopleSection(characterName, memoryUserName(characterId), "cognition")
+        + COGNITION_SOURCE_RULE
         + MEMORY_WRITING_RULES
         + coreRetractedSection(retracted.befores, "清單和側寫");
 
@@ -364,6 +382,12 @@ export async function rewriteCognition(
     // 等模型的時候可能手動加了、改了或刪了條目：照最新的清單合併
     const latest = await loadCognitionState(characterId);
     const evidence = `${newMemoriesText}\n${reconfirmedText}`.split("\n").map(line => line.replace(/^-\s*/, "").trim()).filter(Boolean);
+    const cited = parseCognitionSources(result.content);
+    /** 有指到真的記憶；整份都沒標來源的（看不懂新格式），改由程式比對字詞 */
+    const grounded = (text: string) => cited
+        ? (cited.get(normalizeForDedup(text)) ?? []).some(code => /^N\d+$/.test(code) && Number(code.slice(1)) >= 1 && Number(code.slice(1)) <= total)
+        : evidence.some(line => coverage(text, line) >= FALLBACK_COVERAGE);
+    const alike = (a: string, b: string) => Math.min(coverage(a, b), coverage(b, a)) >= SAME_ITEM_COVERAGE;
     const { befores, support } = retracted;
     const blockEntries = befores.length ? await loadMemoryEntriesByType(characterId, "cognition", { strict: true }) : [];
     const records: ReviseRecord[] = [];
@@ -388,19 +412,31 @@ export async function rewriteCognition(
             continue;
         }
         const keyOf = (item: CognitionItem) => normalizeForDedup(item.text);
+        // 關於使用者、又指不出根據的新句子不收；它要取代的舊句子留著
+        const accepted = !USER_BLOCKS.has(block.id) ? rewritten : Array.from(new Set(rewritten.flatMap(text => {
+            if (latest[block.id].some(item => keyOf(item) === normalizeForDedup(text) || alike(item.text, text)) || grounded(text)) return [text];
+            const old = latest[block.id].filter(item => !item.manual).map(item => ({ text: item.text, score: Math.max(coverage(item.text, text), coverage(text, item.text)) })).sort((a, b) => b.score - a.score)[0];
+            return old && old.score >= FALLBACK_COVERAGE ? [old.text] : [];
+        })));
         const seenBefore = new Set(state[block.id].map(keyOf));
         const stillThere = new Set(latest[block.id].map(keyOf));
         const removedMeanwhile = new Set([...seenBefore].filter(key => !stillThere.has(key)));
         const addedMeanwhile = latest[block.id].filter(item => !item.manual && !seenBefore.has(keyOf(item))).map(item => item.text);
         const next = mergeCognitionBlock(
             latest[block.id],
-            [...addedMeanwhile, ...rewritten.filter(text => !removedMeanwhile.has(normalizeForDedup(text)))],
+            [...addedMeanwhile, ...accepted.filter(text => !removedMeanwhile.has(normalizeForDedup(text)))],
             block.limit,
             { now, evidence },
         );
         writes.push({ block: block.id, items: scrub(next) });
     }
     let nextProfile = parseImpressionProfile(result.content);
+    // 側寫同樣：改了意思又指不出根據的那欄，照舊
+    if (nextProfile) for (const { id } of PROFILE_FIELDS) {
+        const text = nextProfile[id];
+        if (!text || normalizeForDedup(text) === normalizeForDedup(profile[id] ?? "") || alike(text, profile[id] ?? "") || (cited && grounded(text))) continue;
+        if (profile[id]) nextProfile[id] = profile[id]; else delete nextProfile[id];
+    }
     const profileEntry = blockEntries.find(entry => entry.metadata?.block === PROFILE_BLOCK);
     if (befores.length) {
         const clean: ImpressionProfile = {};

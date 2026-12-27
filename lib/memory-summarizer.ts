@@ -4,6 +4,9 @@
 
 import { NO_MATERIAL_MESSAGE } from "./memory-types";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
+import { memoryPeopleSection } from "./memory-people";
+import { userPronouns } from "./user-pronouns";
+import { addUnproven, checkProof, ownPart, proofCode, proofSection, sameScript, type ProofContext, type UnprovenMemory } from "./memory-proof";
 import type { MemoryEntry } from "./memory-types";
 import { isAnotherTime, memoryEventDateKey, resolveItemDate } from "./memory-event-time";
 import { isUserMemory } from "./memory-patch";
@@ -59,6 +62,8 @@ type SummaryContext = {
     persona: string;
     user: string;
     userName: string;
+    /** 她或他；沒設性別是空的 */
+    she: string;
     /** 角色那邊的時區（沒設就用使用者這邊的），事件時間與相對日期都照它算 */
     timeZone: string;
     /** 事件有沒有帶時間（聊天時間感知）；關掉時不做日期換算 */
@@ -79,6 +84,7 @@ function buildSummaryContext(characterId: string): SummaryContext {
         persona: persona,
         user: user,
         userName: identity?.name?.trim() || "使用者",
+        she: userPronouns(identity?.gender).third,
         timeZone: normalizeTimeZone(character?.timeZone) ?? getSystemTimeZone(),
         timeAware: resolvePromptTimeAware(),
     };
@@ -179,7 +185,7 @@ async function summarizeChunk(
     /** 整理過才收回或改過的訊息：跟這批一起送，不另外呼叫 */
     changes: ChangedMessage[] = [],
 ): Promise<ChunkResult> {
-    const formatted = formatTimelineForSummarization(chunk);
+    const formatted = formatTimelineForSummarization(chunk, { codeOf: proofCode });
     if (!formatted) return { success: false, error: "格式化事件資料失敗" };
 
     const { eventsText, earliest, latest } = formatted;
@@ -236,7 +242,9 @@ async function summarizeChunk(
         + appendix
         // 相對時間換成實際日期（事件有帶時間才給）
         + (context.timeAware ? buildSummaryTimeGuide(chunk, context.timeZone) : "")
+        + memoryPeopleSection(characterName, context.userName, "first")
         + MEMORY_WRITING_RULES
+        + proofSection(context.userName)
         + revisionSection(revisions);
     if (!eventsText.trim() || !summaryPrompt.includes(eventsText)) return { success: false, error: NO_MATERIAL_MESSAGE };
     // 一律要求拆成多條（自訂的舊式提示詞由補充要求補上格式）；舊式提示詞的結果解析不出來時，照舊存成一段。
@@ -276,6 +284,19 @@ async function summarizeChunk(
         const dayKeys = summaryDateKeys(chunk, context.timeZone);
         for (const item of items) item.content = annotateRelativeDays(item.content, dayKeys);
     }
+    // 核對出處：關於她的事找不到她說的話，就不存成她的事（只剩他自己的事的，存那部分）
+    const proofContext: ProofContext = { user: context.userName, she: context.she };
+    let proofs = checkProof(items, chunk, proofContext);
+    if (proofs.some(result => !result.ok)) proofs = checkProof(items, chunk, { ...proofContext, same: await sameScript() });
+    const refused = new Map<number, { reason: string; original: string }>();
+    const dropped = new Set<number>();
+    proofs.forEach((result, index) => {
+        if (result.ok) return;
+        const own = ownPart(items[index], proofContext);
+        refused.set(index, { reason: result.reason, original: items[index].content });
+        if (own) items[index] = { ...items[index], content: own, correct: undefined };
+        else dropped.add(index);
+    });
     const revised = resolveRevisions(revisions, revisions.targets.length ? parseRevisions(result.content) : new Map());
     if (items.length === 0 && revised.edits.length === 0) {
         settleChangedMessages(characterId, [...revisions.nothing, ...revised.done], revised.retry);
@@ -341,7 +362,9 @@ async function summarizeChunk(
     const batchIds = new Map<number, string>();
     // 新記憶的向量一次整批算好放進快取，下面逐條取時直接命中
     if (canEmbed) await prefetchEmbeddings([...items.filter(item => !item.correct).map(item => item.content), ...revised.edits.flatMap(edit => edit.content ? [edit.content] : [])], embeddingApiConfig!);
-    const sources = items.map(item => sourceMessagesOf(item.content, chunk));
+    const proofOf = (index: number) => { const result = proofs[index]; return result?.ok ? result.proof ?? [] : []; };
+    // 核對到的那幾則一定算來源，收回或改過時才跟得到
+    const sources = items.map((item, index) => Array.from(new Set([...sourceMessagesOf(item.content, chunk), ...proofOf(index).map(ref => ref.id)])));
     const buildNew = (index: number, item: SummaryItem, embedding: number[] | undefined): MemoryEntry => {
         const itemDate = resolveItemDate(item.date, earliest, latest, context.timeZone);
         // 模型沒寫日期（或寫的離這批太遠）：當成這批最後發生的，補整理很久以前的聊天才不會變成今天的事
@@ -368,6 +391,7 @@ async function summarizeChunk(
                 eventAt,
                 ...(item.entities?.length ? { entities: item.entities } : {}),
                 ...(sources[index].length ? { sourceMessageIds: sources[index] } : {}),
+                ...(proofOf(index).length ? { proof: proofOf(index) } : {}),
                 sourceSessionIds,
                 batchId,
                 ...(item.room ? { room: item.room } : {}),
@@ -383,6 +407,7 @@ async function summarizeChunk(
     const pinFromOf = (item: SummaryItem) => Date.parse(resolveItemDate(item.date, earliest, latest, context.timeZone)?.eventAt ?? latest);
     const removedMeanwhile = removedSources();
     for (const [index, item] of items.entries()) {
+        if (dropped.has(index)) continue;
         // 完全來自剛被刪掉的那幾則：不存，也不拿去糾正或補到舊記憶（編號照留，別條會用到）
         if (sources[index].length > 0 && sources[index].every(id => removedMeanwhile.has(id))) continue;
         // 糾正舊記憶：補一行「日期 糾正：…」並重算向量；手動記憶不改，一批最多 2 條
@@ -533,6 +558,10 @@ async function summarizeChunk(
         return { success: false, error: `記憶寫入失敗，這批內容會在下次自動重試（${error instanceof Error ? error.message : String(error)}）` };
     }
 
+    addUnproven(characterId, [...refused].filter(([index]) => !(sources[index].length > 0 && sources[index].every(id => removedMeanwhile.has(id)))).map(([index, { reason, original }]): UnprovenMemory => {
+        const { proof: _proof, ...metadata } = buildNew(index, items[index], undefined).metadata ?? {};
+        return { id: `unproven_${Date.now()}_${index}`, at: now, reason, entry: { ...buildNew(index, { ...items[index], content: original }, undefined), metadata } };
+    }));
     return { success: true, saved: toSave, merged: touched.size, latest };
 }
 

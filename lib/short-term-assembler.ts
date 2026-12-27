@@ -58,6 +58,7 @@ export type NativeTimelineEntry = {
     sourceApp: "chat" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "xiaohongshu" | "interview_magazine" | "cocreate" | "checkphone" | "custom_app" | "threads" | "music" | "dwelling" | "hotnews";
     sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "black_market_theater" | "interview_issue" | "interview_shared_issue" | "cocreate_project" | "checkphone" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
     authorType?: "user" | "character" | "npc"; // who authored this entry
+    byUser?: true; // 私聊、群聊：這則是使用者自己說的
     postAuthorType?: "user" | "character"; // for moments: who owns the parent post
     sessionId?: string;
     groupSessionId?: string; // for group chat: which group session
@@ -364,6 +365,7 @@ export function loadNativeTimeline(
                 sourceDetail: "group",
                 groupSessionId: gs.id,
                 groupName: gs.groupName || "群聊",
+                ...(msg.role === "user" ? { byUser: true as const } : {}),
                 timestamp: msg.createdAt,
                 content: `${msgLabel} ${sender}: ${content}`,
             });
@@ -485,6 +487,7 @@ export function loadNativeTimeline(
                 sourceApp: "chat",
                 sourceDetail: "direct",
                 authorType: msg.role === "user" ? "user" : msg.role === "assistant" ? "character" : undefined,
+                ...(msg.role === "user" ? { byUser: true as const } : {}),
                 timestamp: msg.createdAt,
                 content: `${msgLabel} ${sender}: ${content}`,
             });
@@ -1859,13 +1862,13 @@ export function prepareGroupShortTermContext(
  */
 export function formatTimelineForSummarization(
     entries: NativeTimelineEntry[],
-    options?: { timeAware?: boolean },
+    options?: { timeAware?: boolean; /** 每則前面加代號，給核對出處用 */ codeOf?: (index: number) => string },
 ): { eventsText: string; earliest: string; latest: string; count: number } | null {
     if (entries.length === 0) return null;
 
     const timeAware = resolvePromptTimeAware(options?.timeAware);
     const eventsText = entries
-        .map(e => `- ${timeAware ? e.content : formatStoredPromptEventContent(e.content, {
+        .map((e, i) => `- ${options?.codeOf ? `[${options.codeOf(i)}] ` : ""}${timeAware ? e.content : formatStoredPromptEventContent(e.content, {
             label: "事件",
             timestamp: e.timestamp,
             timeAware,

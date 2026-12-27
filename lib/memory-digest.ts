@@ -12,6 +12,7 @@
 
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
+import { memoryPeopleSection, memoryUserName } from "./memory-people";
 import type { CognitionBlockId, MemoryEntry } from "./memory-types";
 import { localDateKey, memoryEventDateKey, memoryEventTime } from "./memory-event-time";
 import { normalizeTimeZone } from "./character-time";
@@ -26,7 +27,7 @@ import { hopeStateOf, isPinned, roomOf, unresolvedStateOf, memoryRoomLabel } fro
 import { ASSOCIATION_STYLES, addLinks, buildAutoLinks, isAssociationStyle, linkKey, loadTemperament, saveInferredTemperament, saveTemperamentAttempt, type AssociationStyle, type LinkMap } from "./memory-links";
 import { loadCharacters } from "./character-storage";
 import { markMemoryBusy, unmarkMemoryBusy, withTabLock } from "./memory-busy";
-import { loadCognitionState, saveCognitionBlock, type CognitionItem } from "./memory-cognition";
+import { USER_BLOCKS, loadCognitionState, saveCognitionBlock, type CognitionItem } from "./memory-cognition";
 import { consolidateRooms } from "./memory-consolidation";
 import { isBox } from "./memory-boxes";
 import { memorySnapshot, saveIfUnchanged } from "./memory-patch";
@@ -453,7 +454,8 @@ export function planDigest(
 
     const cognition: DigestPlan["cognition"] = [];
     for (const item of output.distill) {
-        sourceIds(item.from);
+        // 關於使用者的，要指得出是從哪件事來的
+        if (sourceIds(item.from).length === 0 && USER_BLOCKS.has(item.block)) continue;
         cognition.push({ block: item.block, text: item.text });
     }
     if (output.insight && !cognition.some(item => normalizeForDedup(item.text) === normalizeForDedup(output.insight))) {
@@ -547,7 +549,7 @@ async function runDigestInner(
             : undefined;
         const result = await simpleLLMCall(
             apiConfig,
-            [{ role: "user", content: buildDigestPrompt(characterName, material, { ...(persona !== undefined ? { persona } : {}), ...(timeZone ? { timeZone } : {}) }) + MEMORY_WRITING_RULES }],
+            [{ role: "user", content: buildDigestPrompt(characterName, material, { ...(persona !== undefined ? { persona } : {}), ...(timeZone ? { timeZone } : {}) }) + memoryPeopleSection(characterName, memoryUserName(characterId), "first") + "\n- 只能用上面已經有的內容，禁止新增關於使用者的事實。" + MEMORY_WRITING_RULES }],
             { temperature: 0.3, label: `認知消化·${characterName}` },
         );
         if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
