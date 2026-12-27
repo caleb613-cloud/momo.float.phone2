@@ -52,7 +52,7 @@ API 配置裡的開關。開啟後支援 function calling 的模型走原生工�
 主題 App → 狀態列：「狀態列位置」可調節狀態列文字和圖示的垂直位置，支援負值上移（頂部空間偏大的瀏覽器如 Edge 適用），點「重置」恢復預設；同頁有「隱藏靈動島」開關。
 
 ### Q: 安卓無法全屏 / 底部被系統狀態列頂出螢幕？
-主題 App → 狀態列 → 「狀態列佔位上移」調大：把整塊畫面上移、裁掉頂部狀態列佔位，調到剛好鋪滿即可（約等於真實狀態列高度）；iOS 能正常全屏，保持 0。個別裝置仍顯示異常時改用 test 分支部署的版本。
+主題 App → 狀態列 → 「狀態列佔位上移」調大：把整塊畫面上移、裁掉頂部狀態列佔位，調到剛好鋪滿即可（約等於真實狀態列高度）；iOS 能正常全屏，保持 0。
 
 ### Q: 怎麼隱藏聊天介面裡的原生思維鏈？
 在聊天自定義 CSS 里加：.chat-reasoning-trigger { display: none !important; } 即可隱藏訊息裡的思維鏈觸發條（.chat-reasoning-sheet 相關類是點開後的詳情面板，一般不用動）。
@@ -65,13 +65,10 @@ API 配置裡的開關。開啟後支援 function calling 的模型走原生工�
 ### Q: 儲存空間不夠 / 資料異常？
 用工坊的「儲存體檢」工具檢查 IndexedDB 使用量和健康狀況。
 
-## 部署與分支
+## 部署
 
 ### Q: 怎麼部署自己的實例？
-可部署到 Netlify / Vercel：匯入倉庫 → 選 main 或 test 分支 → 構建設定預設 → 平臺後臺新增環境變數 NEXT_PUBLIC_SELF_HOSTED_MODE=true → 部署。本地執行：Node.js 20+，npm install && npm run dev（預設埠 3001）。
-
-### Q: main 和 test 分支有什麼區別？
-main 是正常裝置版；test 是相容裝置版。部分裝置全屏或顯示異常時改部署 test 分支，功能保持同步。
+可部署到 Netlify / Vercel：匯入倉庫 → 選 main 分支 → 構建設定預設 → 平臺後臺新增環境變數 NEXT_PUBLIC_SELF_HOSTED_MODE=true → 部署。本地執行：Node.js 20+，npm install && npm run dev（預設埠 3001）。
 
 ### Q: NEXT_PUBLIC_SELF_HOSTED_MODE 是什麼？
 true = 單機模式，跳過帳號/啟用碼門禁，用本地帳號直接進入（個人自部署推薦）；false = 啟用帳號門禁，需要自建 Supabase 並配置 SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / ACCOUNT_GATE_SECRET。
