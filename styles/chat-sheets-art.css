@@ -219,7 +219,7 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
 
 /* ── 訊息的彈窗和底部面板：刪除確認、編輯、紅包轉帳明細、重新生成圖片、名片、思考過程、用到的記憶 ── */
 html:root:root:root:root .chat-room-wrapper[data-room-art] .room-sheet {
-  & :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) { --c-danger: #ffcfc8; --c-icon-active: var(--sheet-dot); }
+  & :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) { --c-danger: var(--mist-danger-dark); --c-icon-active: var(--sheet-dot); }
   & .ui-icon-circle { border: .7px solid var(--sheet-line); background: var(--sheet-back); color: var(--sheet-ink); }
   & .menu-desc, & .modal-dialog p { color: var(--sheet-ink); opacity: 1; }
 
