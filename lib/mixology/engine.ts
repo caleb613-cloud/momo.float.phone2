@@ -4,6 +4,7 @@
 // 特調不走聊天預設/正則管線——一杯特調自帶全部提示詞，正文協議由 App 自有解析器處理。
 // API 走全域性預設介面配置（與角色繫結無關，特調對局是獨立世界）。
 
+import { PLAIN_TALK_RULE } from "../plain-talk";
 import { ChatEngineError, sendLLMRequest, sendLLMStreamRequest } from "../chat-engine";
 import type { LLMMessage } from "../llm-prompt-assembler";
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "../settings-storage";
@@ -176,7 +177,7 @@ function buildMixMessages(
     lastReplyOverride?: string,
 ): LLMMessage[] {
     const messages: LLMMessage[] = [
-        { role: "system", content: assembled.system, _debugMeta: { marker: "mixology_system" } },
+        { role: "system", content: `${assembled.system}\n\n${PLAIN_TALK_RULE}`, _debugMeta: { marker: "mixology_system" } },
     ];
     const turns = limitMixTurns(session.turns, session.historyLimit);
     let lastAssistantIdx = -1;

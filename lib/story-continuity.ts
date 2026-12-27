@@ -55,10 +55,11 @@ export function storyJoinNote(previous: string, who = "兩人"): string {
 /** 她沒打字：由角色自己往前推進。streak＝已經連續幾次沒打字（含這一次） */
 export function storyAdvanceNote(names: StoryNames, streak = 1, userAbsent = false): string {
   return [
-    `【這一輪由${names.char}推進】${userAbsent ? "" : `${names.user}這次沒有寫什麼，所以`}${names.char}要自己做出下一步：換動作、換姿勢、換地方，或讓一件新的事發生，至少選一樣，在這一段裡真的寫到完成。`,
-    "- 禁止停在上一段的同一個動作、同一個姿勢再描寫一遍；這一段結束時，場面必須跟這一段開頭不一樣。",
-    "- 從上一段最後的狀態接過去，寫出是怎麼過去的，禁止直接跳到結果。",
-    ...(streak > 1 ? [`- 已經連續 ${streak} 次由${names.char}推進，前幾次用過的推進方式禁止再用，這次換一種。`] : []),
+    `【這一輪由${names.char}推進】${userAbsent ? "" : `${names.user}這次沒有寫什麼，所以`}${names.char}照自己的心意帶著走：先想此刻想要什麼、在意什麼、打算怎麼做，再照${names.char}的個性、彼此的關係和眼前的情況，主動往那個方向去做、去說、去要。`,
+    "- 往前走的是心意和彼此之間的事，不是動作的數量：手上的事還沒完就接著寫，同一個動作或姿勢可以延續好幾段、好幾輪，寫它的變化、對方看得見的反應、對白和念頭。",
+    "- 禁止為了推進或避免重複，每一段都換動作、換姿勢或換地方。要換，得是自己想換或情況真的變了，並寫出怎麼換過去。",
+    "- 禁止只把上一段的描寫換句話再說一次；一輪寫完，要看得出心意或彼此之間的事往前走了一點，場面可以不變。",
+    ...(streak > 1 ? [`- 已經連續 ${streak} 次由${names.char}推進：順著同一個心意走下去，不要每次另起新的事；那個心意已經完成了，才由${names.char}決定接下來想做什麼。`] : []),
     ...(userAbsent ? [] : [`- 禁止替${names.user}決定動作、說話或答應；${names.user}先前說過停或抗拒的事，不能拿來當推進的方式。`]),
   ].join("\n");
 }
@@ -270,7 +271,7 @@ export type StoryTurnNotesInput = {
   who?: string;
   /** 使用者不在場（圍觀群） */
   userAbsent?: boolean;
-  /** 不能換地方、換姿勢的場合（隔空互動）只接點、不叫他換 */
+  /** 隔空互動只接點、不叫他推進 */
   canAdvance?: boolean;
   /** 她自己設定的寫法優先的那一句 */
   yieldTo?: string;
