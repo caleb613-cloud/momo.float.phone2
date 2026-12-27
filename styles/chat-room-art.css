@@ -463,26 +463,26 @@ html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"] {
   /* 標題列往下淡出一截，最上面那顆日期往下讓一點 */
   & > .page-body > :first-child { margin-top: 14px; }
 }
-/* 浮著的那顆壓在訊息上面：底厚一點、後面糊掉，才讀得到 */
+/* 浮著的那顆壓在訊息上面：薄薄一層玻璃，後面的字糊掉而不是切掉 */
 html:root:root:root:root:root .chat-room-wrapper[data-room-art] > .chat-day-float > .chat-day-stamp.chat-day-stamp.chat-sys-msg {
-  background: linear-gradient(var(--room-shade), var(--room-shade)), var(--room-shade);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: color-mix(in srgb, var(--room-shade) var(--float-shade, 58%), transparent);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
 }
-html:root:root:root:root:root .chat-room-wrapper[data-room-back] > .chat-day-float > .chat-day-stamp.chat-day-stamp.chat-sys-msg { background: linear-gradient(var(--plate), var(--plate)), var(--plate); }
+html:root:root:root:root:root .chat-room-wrapper[data-room-back] > .chat-day-float > .chat-day-stamp.chat-day-stamp.chat-sys-msg { background: color-mix(in srgb, var(--plate) 80%, transparent); }
 .chat-day-float {
   position: absolute;
   z-index: 11;
   inset-inline: 0;
   display: flex;
   justify-content: center;
-  opacity: 0;
   pointer-events: none;
-  transition: opacity .25s ease;
-  &[data-shown] { opacity: 1; transition-duration: .12s; }
+  /* 淡入淡出放在裡面那顆：放在外層的話，淡的時候後面不會糊 */
+  & > * { opacity: 0; transition: opacity .25s ease; }
+  &[data-shown] > * { opacity: 1; transition-duration: .12s; }
 }
-body:has(.phone-shell[data-ui-motion="off"]) .chat-day-float { transition: none; }
-@media (prefers-reduced-motion: reduce) { .chat-day-float { transition: none; } }
+body:has(.phone-shell[data-ui-motion="off"]) .chat-day-float > * { transition: none; }
+@media (prefers-reduced-motion: reduce) { .chat-day-float > * { transition: none; } }
 
 /* 沒換過字型：內文用黑體，時間和日期用細黑體 */
 html:root:root body:has(.phone-shell:not([data-custom-font], [data-type-mode="serif"], [data-font-weight="700"])) .chat-room-wrapper[data-room-art] {

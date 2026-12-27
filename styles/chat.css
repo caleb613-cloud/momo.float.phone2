@@ -3209,10 +3209,25 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 4px 0 4px 12px;
-  margin-left: 20px;
-  border-left: 2px solid rgba(0,0,0,0.08);
+  position: relative;
+  padding: 4px 0;
+  /* 左右跟外面的泡泡對齊；直線放在頭像那一欄，不碰泡泡 */
+  --call-lead: calc(var(--room-lead, 8px) + var(--room-face, 32px) + var(--room-face-gap, 8px));
 }
+.chat-vc-group-border::before {
+  content: "";
+  position: absolute;
+  inset-block: 4px;
+  left: calc(var(--room-lead, 8px) + var(--room-face, 32px) / 2 - 1px);
+  width: 2px;
+  background: rgba(0,0,0,0.08);
+}
+/* 通話裡沒有說話就不用直線 */
+.chat-vc-group-border:not(:has([data-call-line]))::before { display: none; }
+.chat-vc-group-border > [data-call-line="assistant"] { padding-left: var(--call-lead); }
+.chat-vc-group-border > [data-call-line="user"] { padding-right: var(--room-trail, 8px); }
+.chat-vc-group-border > [data-call-line] > div { max-width: var(--room-max-other, 75%); }
+.chat-vc-group-border > [data-call-line="user"] > div { max-width: var(--room-max-self, 75%); }
 
 .chat-load-more-button {
   appearance: none;
