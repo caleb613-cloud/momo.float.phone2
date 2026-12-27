@@ -63,6 +63,7 @@ import { setDebugPromptSnapshot, type DebugPromptSnapshot } from "./debug-store"
 import { extractFinishReason } from "./api-helpers";
 import { fetchLlmPayload } from "./llm-http";
 import { trimPartialReply } from "./generation-journal";
+import { askAboutLetter } from "./future-letters";
 import { loadMemoryConfig, incrementEventCounter } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { recordMemoryUsage } from "./memory-usage-log";
@@ -541,7 +542,7 @@ function isRealUserHistoryMessage(message: ChatMessage): boolean {
 /** history 末尾是工具流程訊息（工具結果/工具通知/記憶寫入請求）→ 當前處於同一次生成的工具迴圈中段。 */
 function isToolFlowHistoryMessage(message: ChatMessage): boolean {
     return message.mediaType === "tool_result"
-        || message.mediaType === "tool_notice"
+        || (message.mediaType === "tool_notice" && !message.mediaData?.letterEvent)
         || message.mediaType === "memory_write_request";
 }
 
@@ -2204,8 +2205,9 @@ export function renderPrivateChatTailSection(
         }
         case "now": {
             const realWorld = loadRealWorldSettings();
+            const letterLine = askAboutLetter(character.id, userName, now.getTime());
             if (!resolvePromptTimeAware(loadChatAppSettings().timeAware)) {
-                return [buildCareLines(userName, realWorld.user.rhythm, historyForPrompt).join("\n")];
+                return [[...buildCareLines(userName, realWorld.user.rhythm, historyForPrompt), ...(letterLine ? [letterLine] : [])].join("\n")];
             }
             const userTz = normalizeTimeZone(realWorld.user.timeZone) || getSystemTimeZone();
             const routine = aiSelf ? null : loadCharRoutine(character.id);
@@ -2225,6 +2227,7 @@ export function renderPrivateChatTailSection(
             // 此刻／現實：現在幾點、作息之外，所在地、天氣、節假日也放在這裡，緊貼最新訊息
             const reality = ctx.nowRealityLines.map(line => `- ${line}`).join("\n");
             const merged = nowBlock && reality ? `${nowBlock}\n${reality}` : (nowBlock || (reality ? `### 現實\n${reality}` : ""));
+            if (letterLine) return [merged ? `${merged}\n- ${letterLine}` : letterLine];
             return merged ? [merged] : [];
         }
         case "innerCarry": {

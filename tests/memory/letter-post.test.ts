@@ -59,7 +59,7 @@ test("慢信：半夜不送；早上送到、回信先寫好不露內文，到�
   setModel(() => "還在，我收著。");
   assert.equal(deliverDueFutureLetters(arrive - 60_000), 0);
   assert.equal(mine(letterId).delivered, false);
-  assert.ok(!notes(id).some(text => /慢信/.test(text)), "時刻前私聊不提示");
+  assert.ok(!notes(id).some(text => /收到/.test(text)), "時刻前私聊不提示");
   assert.equal(deliverDueFutureLetters(arrive + 60_000), 1);
   await settle(letterId);
   assert.equal(Date.parse(mine(letterId).deliveredAt!), arrive, "記送達時刻，不是打開的時間");
@@ -71,7 +71,7 @@ test("慢信：半夜不送；早上送到、回信先寫好不露內文，到�
   if (isReplyOnTheWay(mine(letterId))) {
     assert.equal(mine(letterId).reply, undefined);
     assert.ok(!listUnopenedEnvelopes().some(e => e.letter.id === letterId));
-    assert.ok(!notes(id).some(text => /回了你的慢信/.test(text)));
+    assert.ok(!notes(id).some(text => /回信了/.test(text)));
     assert.equal(postDueReplies(due - 1000), 0);
     assert.equal(postDueReplies(due + 1000), 1);
   }
@@ -80,7 +80,7 @@ test("慢信：半夜不送；早上送到、回信先寫好不露內文，到�
   assert.equal(Date.parse(mine(letterId).replyAt!), due);
   assert.match(mine(letterId).replyDay!, /^\d{4}-\d{2}-\d{2}$/);
   assert.ok(listUnopenedEnvelopes().some(e => e.letter.id === letterId && e.kind === "reply"));
-  assert.equal(notes(id).filter(text => /回了你的慢信/.test(text)).length, 1);
+  assert.equal(notes(id).filter(text => text === "阿澈回信了").length, 1);
   deliverDueFutureLetters(due + HOUR); await settle(letterId);
   assert.equal(calls.length, 1);
 });
@@ -172,13 +172,13 @@ test("寄到時私聊只有一行，不算她在聊天裡說話；角色讀得�
   deliverDueFutureLetters(); await settle(letterId);
   const notice = loadChatMessages(session.id).find(m => m.content.includes(body))!;
   assert.equal(notice.role, "system");
-  assert.equal(getSystemInstructionDisplayContent(notice.content), "✉️ 你的慢信寄到了，信收在時光信裡");
-  assert.equal(getChatMessagePreview(notice), "✉️ 你的慢信寄到了，信收在時光信裡");
+  assert.equal(getSystemInstructionDisplayContent(notice.content), "阿澈收到你的信了");
+  assert.equal(getChatMessagePreview(notice), "阿澈收到你的信了");
   const spoken = [...loadChatMessages(session.id)].reverse().find(m => m.role !== "system" && m.role !== "tool")!;
   assert.equal(spoken.role, "assistant", "延後回覆、冷場重連看的都是她真的說過的話");
   const seen = loadNativeTimeline(id).filter(entry => entry.content.includes(body));
   assert.equal(seen.length, 1);
   assert.match(seen[0].content, /寫給你的慢信[^\n]*收到/);
-  assert.match(seen[0].content, /禁止為了這封信在聊天裡另外回一次[^\n]*禁止在聊天裡先講回信的內容[^\n]*自己提起這封信時可以聊/);
+  assert.match(seen[0].content, /禁止為了這封信在聊天裡另外回一次[^\n]*自己提起這封信時可以聊/);
   assert.equal(calls.length, 1, "只有回信那一次");
 });

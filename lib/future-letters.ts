@@ -5,7 +5,7 @@ import { simpleLLMCall } from "./api-helpers";
 import { llmCutReason, llmResumeInstruction, noticeLlmCut } from "./llm-cut";
 import { joinResume, resumeAddition } from "./dream-story";
 import { loadCharacters } from "./character-storage";
-import { createOrGetSession, pushChatMessage } from "./chat-storage";
+import { askAboutLetterLine, canAskFrom, hisLetterCameUp, pushLetterNotice, receivedLetterNote, writtenLetterNote } from "./letter-notices";
 import { houseProse } from "./house-prose";
 import { APP_NO_INVENTED_HISTORY_RULE, appWorldBooks, buildAppWorldSetting, formatUserIdentityLines, loadAppMemories, recentPrivateChatLines } from "./app-character-context";
 import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
@@ -54,6 +54,8 @@ export type FutureLetter = {
   replyCut?: true;
   /** 回信還沒在桌面打開 */
   replyOpened?: boolean;
+  /** 他的信（或回信）送到了，她還沒提起、他也還沒問過 */
+  unspoken?: true;
 };
 
 export const SLOW_LETTER_DELAYS = [1, 3, 7] as const;
@@ -94,6 +96,8 @@ export function userLetterZone(): string {
 export function characterLetterZone(characterId: string): string {
   return normalizeTimeZone(loadCharacters().find(c => c.id === characterId)?.timeZone) || userLetterZone();
 }
+const characterName = (characterId: string) => loadCharacters().find(c => c.id === characterId)?.name?.trim() || "他";
+const userNameFor = (characterId: string) => resolveUserIdentity(characterId, "letters")?.name?.trim() || "對方";
 const recipientZone = (letter: FutureLetter) => isUserLetter(letter) ? characterLetterZone(letter.characterId) : userLetterZone();
 
 /** 這封信送到的時刻；已經送到的照記下的 */
@@ -270,7 +274,22 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
     delivered: false,
   };
   saveFutureLetters([...loadFutureLetters(), letter]);
+  noteWritten(letter);
   return { ok: true, letter, ...(result.wasTruncated ? { cut: true } : {}) };
+}
+
+/** 他記得自己寫了什麼、寄出去了；她收到沒他不知道 */
+function noteWritten(letter: FutureLetter): void {
+  const reply = isUserLetter(letter);
+  const at = reply ? replyMoments(letter).writtenAt : new Date(letter.writtenAt);
+  const body = reply ? letter.reply ?? letter.replyDraft ?? "" : letter.body;
+  tryNotice(() => pushLetterNotice({
+    characterId: letter.characterId, letterId: letter.id, event: "wrote", name: characterName(letter.characterId), at,
+    told: writtenLetterNote(userNameFor(letter.characterId), { title: reply ? undefined : letter.title, body, reply, writtenOn: describeMoment(at, characterLetterZone(letter.characterId)) }),
+  }));
+}
+function tryNotice(push: () => void): void {
+  try { push(); } catch (err) { console.warn("[future-letters] notice failed", err); }
 }
 
 export function deleteFutureLetter(id: string): void {
@@ -329,8 +348,34 @@ export function sendSlowLetter(characterId: string, body: string, days: number, 
     delivered: false,
     from: "user",
   };
+  const answering = isAnswering(characterId);
   saveFutureLetters([...loadFutureLetters(), letter]);
+  tryNotice(() => pushLetterNotice({ characterId, letterId: letter.id, event: "sent", name: characterName(characterId), at: now, answering }));
   return { ok: true, letter };
+}
+
+/** 她看過他的信（或回信），之後還沒寄過信給他：這次寄的就是回信 */
+function isAnswering(characterId: string): boolean {
+  const letters = loadFutureLetters().filter(l => l.characterId === characterId);
+  const read = letters.map(l => isUserLetter(l) ? (l.reply && l.replyOpened !== false ? l.replyAt : "") : (l.delivered && l.opened !== false ? l.deliveredAt : "")).filter(Boolean).sort().at(-1);
+  return !!read && !letters.some(l => isUserLetter(l) && l.writtenAt > read);
+}
+
+/**
+ * 他的信送到她手上，隔天起她都沒提：他可以順口問一次。放進他本來就要說話的那一次，不多打一次。
+ * 有人提過（或她又寄了信給他）就記住，不再問。沒有要問的回空字串。
+ */
+export function askAboutLetter(characterId: string, userName: string, now = Date.now()): string {
+  const waiting = loadFutureLetters().filter(l => l.characterId === characterId && l.unspoken);
+  if (!waiting.length) return "";
+  const arrivedAt = (l: FutureLetter) => (isUserLetter(l) ? l.replyAt : l.deliveredAt) ?? "";
+  const settled = new Set(waiting.filter(l => hisLetterCameUp(characterId, arrivedAt(l))
+    || loadFutureLetters().some(o => o.characterId === characterId && isUserLetter(o) && o.writtenAt > arrivedAt(l))).map(l => l.id));
+  if (settled.size) saveFutureLetters(loadFutureLetters().map(l => { if (!settled.has(l.id)) return l; const { unspoken: _done, ...rest } = l; return rest; }));
+  const today = zonedDay(new Date(now), userLetterZone());
+  const ask = waiting.filter(l => !settled.has(l.id) && arrivedAt(l) && canAskFrom(arrivedAt(l), userLetterZone()) <= today)
+    .sort((a, b) => arrivedAt(b).localeCompare(arrivedAt(a)))[0];
+  return ask ? askAboutLetterLine(userName, isUserLetter(ask)) : "";
 }
 
 /** 信的長短：使用者交代的優先，再來是角色平常說話的長短；範圍只是一般情況的參考，上限不變 */
@@ -432,6 +477,7 @@ export function writeSlowLetterReply(id: string): Promise<void> {
     letter.replyDueAt = arrival.toISOString();
     letter.replyDay = zonedDay(writtenAt, characterLetterZone(letter.characterId));
     saveFutureLetters(all);
+    noteWritten(letter);
     postDueReplies();
   });
 }
@@ -449,14 +495,10 @@ export function postDueReplies(now = Date.now()): number {
     delete letter.replyDraftCut;
     letter.replyAt = letter.replyDueAt ?? new Date(now).toISOString();
     letter.replyOpened = false;
+    letter.unspoken = true;
     saveFutureLetters(all);
-    try {
-      // 全文在桌面信封裡；私聊只留短提示，免得先在聊天裡被看光
-      const session = createOrGetSession(letter.characterId);
-      pushChatMessage({ sessionId: session.id, role: "assistant", content: "📮 回了你的慢信，信收在時光信裡" });
-    } catch (err) {
-      console.warn("[future-letters] push reply failed", err);
-    }
+    const at = new Date(letter.replyAt);
+    tryNotice(() => pushLetterNotice({ characterId: letter.characterId, letterId: id, event: "reply", name: characterName(letter.characterId), at }));
   }
   return due.length;
 }
@@ -481,6 +523,7 @@ export function finishSlowLetterReply(id: string): Promise<void> {
     if (more.cut) letter.replyCut = true;
     else delete letter.replyCut;
     saveFutureLetters(all);
+    noteWritten(letter);
   });
 }
 
@@ -519,20 +562,6 @@ async function processPendingReplies(): Promise<void> {
   }
 }
 
-/** 慢信寄到時留在私聊的那則：畫面上一行，角色讀到她寫的全文 */
-function slowLetterNotice(letter: FutureLetter, arrival: Date): string {
-  const userName = resolveUserIdentity(letter.characterId, "letters")?.name?.trim() || "對方";
-  const body = letter.body.replace(/<\/?hidden-system>/gi, "");
-  return [
-    "✉️ 你的慢信寄到了，信收在時光信裡",
-    "<hidden-system>",
-    `${userName}在 ${formatWrittenDate(letter.writtenAt)} 寫給你的慢信，你在你那邊的 ${describeMoment(arrival, characterLetterZone(letter.characterId))}收到。${userName}在信裡寫：`,
-    `「${body}」`,
-    `你會另外寫一封回信寄回去。禁止為了這封信在聊天裡另外回一次；回信寄到${userName}手上以前，禁止在聊天裡先講回信的內容。${userName}自己提起這封信時可以聊。`,
-    "</hidden-system>",
-  ].join("\n");
-}
-
 /** 送出到時刻的信和回信。先標記已送達再推訊息；每封都重新讀一次，避免兩個分頁重複送。 */
 export function deliverDueFutureLetters(now = Date.now()): number {
   if (typeof window === "undefined" || delivering) return 0;
@@ -561,29 +590,15 @@ export function deliverDueFutureLetters(now = Date.now()): number {
         letter.replyTries = 0;
       } else {
         letter.opened = false;
+        letter.unspoken = true;
       }
       saveFutureLetters(all);
-      try {
-        const session = createOrGetSession(letter.characterId);
-        pushChatMessage(fromUser
-          ? {
-            // 不是她在聊天裡說話：用系統提示，畫面只有一行，也不會被當成「還沒回她」而自動回一次；
-            // 信的原文放在只給角色和記憶整理讀的那段
-            sessionId: session.id,
-            role: "system",
-            mediaType: "system_instruction",
-            mediaData: { compactSystemInstruction: true, shortTermMemoryEvent: true },
-            content: slowLetterNotice(letter, arrival),
-          }
-          : {
-            sessionId: session.id,
-            role: "assistant",
-            content: `📮 寄給你一封信「${letter.title}」（${formatWrittenDate(letter.writtenAt)} 寫的），信收在時光信裡`,
-          });
-        count += 1;
-      } catch (err) {
-        console.warn("[future-letters] deliver failed", err);
-      }
+      const name = characterName(letter.characterId);
+      tryNotice(() => pushLetterNotice(fromUser
+        // 不是她在聊天裡說話：畫面只有一行，也不會被當成「還沒回她」而自動回一次；原文放在只給他和記憶整理讀的那段
+        ? { characterId: letter.characterId, letterId: id, event: "arrived", name, at: arrival, told: receivedLetterNote(userNameFor(letter.characterId), letter.body, formatWrittenDate(letter.writtenAt), describeMoment(arrival, characterLetterZone(letter.characterId))) }
+        : { characterId: letter.characterId, letterId: id, event: "letter", name, at: arrival }));
+      count += 1;
     }
     needReplies = loadFutureLetters().some(l => needsAutoReply(l) && knownIds.has(l.characterId));
   } finally {
