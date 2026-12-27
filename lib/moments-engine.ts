@@ -381,8 +381,8 @@ async function triggerAIPost(characterId: string): Promise<boolean> {
         // Assemble prompt via shared pipeline
         const llmMessages = assemblePromptPayload(input);
         const nowMsg = momentsNowMessage(character, llmMessages);
-        if (nowMsg) llmMessages.push(nowMsg);
         llmMessages.push({ role: "system", content: momentsCareBlock(careInput(character, input)) });
+        if (nowMsg) llmMessages.push(nowMsg);
 
         // Append trigger instruction
         llmMessages.push({
@@ -835,9 +835,9 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
     // Assemble prompt via shared pipeline
     const llmMessages = assemblePromptPayload(input);
     const nowMsg = momentsNowMessage(character, llmMessages);
-    if (nowMsg) llmMessages.push(nowMsg);
     const care = careInput(character, input, post.authorType === "user" ? [post.content] : []);
     llmMessages.push({ role: "system", content: momentsCareBlock(care) });
+    if (nowMsg) llmMessages.push(nowMsg);
 
     llmMessages.push(await buildMomentSnapshotMessage(post, character.id, apiConfig, "moments_post_data"));
 
@@ -1039,9 +1039,9 @@ async function triggerCharacterReply(
     // Assemble prompt via shared pipeline
     const llmMessages = assemblePromptPayload(input);
     const nowMsg = momentsNowMessage(character, llmMessages);
-    if (nowMsg) llmMessages.push(nowMsg);
     const care = careInput(character, input, visibleNewComments.filter(comment => comment.authorType === "user").map(comment => comment.content));
     llmMessages.push({ role: "system", content: momentsCareBlock(care) });
+    if (nowMsg) llmMessages.push(nowMsg);
 
     llmMessages.push(await buildMomentSnapshotMessage(post, characterId, apiConfig, "moments_reply_data", {
         triggeringCommentIds: visibleNewComments.map(c => c.id),
@@ -1727,8 +1727,8 @@ export async function previewMomentsPostPrompt(characterId: string): Promise<Mom
     // Assemble via shared pipeline
     const llmMessages = assemblePromptPayload(input);
     const nowMsg = momentsNowMessage(character, llmMessages);
-    if (nowMsg) llmMessages.push(nowMsg);
     llmMessages.push({ role: "system", content: momentsCareBlock(careInput(character, input)) });
+    if (nowMsg) llmMessages.push(nowMsg);
 
     // Append trigger instruction
     llmMessages.push({
@@ -1761,8 +1761,8 @@ export async function previewMomentsCommentPrompt(characterId: string, postId: s
     // Assemble via shared pipeline（和實際留言同一套）
     const llmMessages = assemblePromptPayload(input);
     const nowMsg = momentsNowMessage(character, llmMessages);
-    if (nowMsg) llmMessages.push(nowMsg);
     llmMessages.push({ role: "system", content: momentsCareBlock(careInput(character, input)) });
+    if (nowMsg) llmMessages.push(nowMsg);
 
     llmMessages.push(await buildMomentSnapshotMessage(post, characterId, apiConfig, "moments_post_data"));
 
@@ -1816,8 +1816,8 @@ export async function previewMomentsReplyPrompt(characterId: string, postId: str
 
     const llmMessages = assemblePromptPayload(input);
     const nowMsg = momentsNowMessage(character, llmMessages);
-    if (nowMsg) llmMessages.push(nowMsg);
     llmMessages.push({ role: "system", content: momentsCareBlock(careInput(character, input)) });
+    if (nowMsg) llmMessages.push(nowMsg);
 
     llmMessages.push(await buildMomentSnapshotMessage(post, characterId, apiConfig, "moments_reply_data", {
         triggeringCommentIds: simulatedNewComments.slice(-5).map(c => c.id),
