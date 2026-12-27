@@ -1378,7 +1378,7 @@ export function CheckPhoneDouyinPage({
                 </button>
               </div>
               <div className="cp-douyin-comment-sheet-title">
-                {formatCount(activeVideo.commentCount ?? activeVideo.comments.length)} 條評論
+                {formatCount(activeVideo.commentCount ?? activeVideo.comments.length)} 則留言
               </div>
               <div className="cp-douyin-comment-sheet-list">
                 {activeVideoComments.length > 0 ? (

@@ -161,6 +161,9 @@ type BlackMarketStudioDraft = {
   updatedAt: string;
 };
 
+/** 連線問題說中文，其他的照原本的原因 */
+const failureText = (err: unknown, fallback: string) => connectionErrorText(err) ?? (err instanceof Error ? err.message : fallback);
+
 function formatBlackMarketDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -1075,8 +1078,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       })
       .catch(err => {
         if (!active) return;
-        const message = err instanceof Error ? err.message : "黑市錢包同步失敗";
-        setNotice({ id: Date.now(), tone: "error", text: message });
+        setNotice({ id: Date.now(), tone: "error", text: `錢包沒有同步到：${failureText(err, "黑市錢包同步失敗")}` });
       })
       .finally(() => {
         if (active) setWalletBusy(null);
@@ -1178,7 +1180,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     const template = catalog.find(item => item.id === templateId);
     if (template && template.source === "community" && !isFullBlackMarketTheater(template)) {
       void ensureFullTheaterTemplate(template).catch(err => {
-        showNotice("error", err instanceof Error ? err.message : "夜間檔案詳情載入失敗");
+        showNotice("error", failureText(err, "夜間檔案詳情載入失敗"));
       });
     }
   }
@@ -1397,7 +1399,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       const result = await generateBlackMarketSceneReply(submittedSessionId, content);
       setActiveScene(result.session);
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "劇情生成失敗");
+      showNotice("error", failureText(err, "劇情生成失敗"));
       const restored = getBlackMarketSceneSession(submittedSessionId);
       if (restored) setActiveScene(restored);
     } finally {
@@ -1464,7 +1466,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       setActiveScene(result.session);
       showNotice("success", "小劇場總結已寫入短期記憶");
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "記憶總結失敗");
+      showNotice("error", failureText(err, "記憶總結失敗"));
     } finally {
       setSceneBusy(null);
     }
@@ -1542,7 +1544,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       setCommunityTheaters(theaters);
       if (showResult) showNotice("success", theaters.length > 0 ? `同步 ${theaters.length} 份夜間檔案` : "共享市場暫時為空");
     } catch (err) {
-      const message = connectionErrorText(err) ?? (err instanceof Error ? err.message : "共享市場暫時不可用");
+      const message = failureText(err, "共享市場暫時不可用");
       // 第一次用視窗說，同一個原因再發生時才用底下的提示，不兩個一起跳
       if (showResult && dismissedCommunityErrorRef.current === message) showNotice("error", message);
       setCommunityError(message);
@@ -1559,7 +1561,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       setState(syncBlackMarketWallet(wallet));
       showNotice("success", `簽到成功，+${BLACK_MARKET_DAILY_CHECKIN_CREDITS} SC`);
     } catch (err) {
-      showNotice("info", err instanceof Error ? err.message : "今天已經簽到過了。");
+      showNotice("info", failureText(err, "今天已經簽到過了。"));
     } finally {
       setWalletBusy(null);
     }
@@ -1602,7 +1604,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       showNotice("success", "已複製進暗櫃");
       return;
     } catch (err) {
-      const message = err instanceof Error ? err.message : "購買失敗";
+      const message = failureText(err, "購買失敗");
       if (message.includes("已經收入暗櫃")) {
         let restored = 0;
         try {
@@ -1640,7 +1642,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     try {
       fullTemplate = await ensureFullTheaterTemplate(template);
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "夜間檔案詳情載入失敗");
+      showNotice("error", failureText(err, "夜間檔案詳情載入失敗"));
       return;
     }
     const result = copyBlackMarketTheaterToVault(fullTemplate);
@@ -1707,7 +1709,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     try {
       fullTemplate = await ensureFullTheaterTemplate(template);
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "夜間檔案詳情載入失敗");
+      showNotice("error", failureText(err, "夜間檔案詳情載入失敗"));
       return;
     }
     setEditingTemplateId(fullTemplate.id);
@@ -1780,7 +1782,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       await downloadFile(blob, `${item.title.trim() || "劇場草稿"}.json`);
       showNotice("success", "草稿已匯出為檔案");
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "匯出失敗");
+      showNotice("error", failureText(err, "匯出失敗"));
     }
   }
 
@@ -1798,7 +1800,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       await downloadFile(blob, `${fullTemplate.title.trim() || "劇場草稿"}.json`);
       showNotice("success", "已匯出為草稿檔案");
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "匯出失敗");
+      showNotice("error", failureText(err, "匯出失敗"));
     }
   }
 
@@ -1822,7 +1824,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         ? `已匯入草稿「${title}」，這是集市來的作品，可本機使用但不能上架`
         : `已匯入草稿「${title}」，檢查後可存草稿或發布`);
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "匯入失敗");
+      showNotice("error", failureText(err, "匯入失敗"));
     }
   }
 
@@ -1888,7 +1890,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       setState(result.state);
       openSceneLauncher(result.ownedTheater);
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "目前草稿無法測試");
+      showNotice("error", failureText(err, "目前草稿無法測試"));
     }
   }
 
@@ -1955,7 +1957,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
           : "夜間檔案已送入黑市",
       );
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "發布失敗");
+      showNotice("error", failureText(err, "發布失敗"));
     } finally {
       setPublishing(false);
     }
@@ -1978,7 +1980,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       setDeleteTarget(null);
       showNotice("success", "已從共享市場刪除");
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "刪除失敗");
+      showNotice("error", failureText(err, "刪除失敗"));
     } finally {
       setDeletingTemplateId(null);
     }

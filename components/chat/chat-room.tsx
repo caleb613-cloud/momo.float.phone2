@@ -1587,7 +1587,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (result.content) {
                 setReasoningTranslation(result.content);
                 setReasoningViewMode("both");
-                if (result.cut) setReasoningTranslateError("譯文沒寫完；收起來再按一次翻譯，會重翻（再算一次）");
+                if (result.cut) setReasoningTranslateError("譯文可能沒寫完；收起來再按一次翻譯，會重翻（再算一次）");
             }
             else setReasoningTranslateError(result.error || "翻譯失敗，請重試");
         } catch {

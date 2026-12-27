@@ -2777,6 +2777,7 @@
 .diary-leaf-text .diary-leaf-date { color: var(--dy-soft); font-size: calc(var(--dy-fs) * .87); }
 .diary-lined.diary-leaf-text h2 { margin-bottom: 0; font-size: calc(var(--dy-fs) * 1.2); }
 .diary-lined.diary-leaf-text .diary-entry-markers { font-size: calc(13px * var(--app-text-scale, 1)); }
+.diary-entry-retry { padding: 8px 6px; margin: -8px 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .diary-leaf-blocks { padding-top: var(--dy-l); }
 .diary-leaf-blocks > * + * { margin-top: var(--dy-l) !important; }
 .diary-leaf-sign > span { display: inline-block; max-width: 100%; vertical-align: top; }

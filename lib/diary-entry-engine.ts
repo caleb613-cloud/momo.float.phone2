@@ -3,6 +3,7 @@ import { nextPaint } from "./next-paint";
 import { recordAppRecall } from "./memory-usage-log";
 import type { Character } from "./character-types";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
+import { llmCutReason } from "./llm-cut";
 import { resolveAiSelfModelName } from "./real-world/prompt";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
 import { loadBindingConfig, loadApiConfigs, loadPresets, loadWorldBooks, loadRegexes, resolveBinding, resolveUserIdentity } from "./settings-storage";
@@ -110,15 +111,16 @@ export async function generateDiaryEntryForCharacter(
   beginDiaryGeneration(characterId);
   try {
     const resolved = await resolveDiaryEntryGeneration(characterId, entries, true);
+    let finish: string | undefined;
     const raw = await sendLLMRequest(
       resolved.apiConfig,
       resolved.preset,
       resolved.messages,
       resolved.regexes,
       { characterName: `日記:${resolved.character.name}`, userName: resolved.userName },
-      { appId: "diary", appTags: ["diary", "entries"] },
+      { appId: "diary", appTags: ["diary", "entries"], onFinishReason: reason => { finish = reason; } },
     );
-    return parseDiaryEntryContent(raw);
+    return parseDiaryEntryContent(raw, Boolean(llmCutReason(finish)));
   } finally {
     endDiaryGeneration(characterId);
   }

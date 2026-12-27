@@ -65,6 +65,9 @@ function expandBridgeMacros(text: string, characterId?: string): string {
 }
 
 const BRIDGE_AI_BLANK = "AI 沒有給出加工結果，後面的動作都沒有做";
+const BRIDGE_AI_CUT = "AI 的加工結果沒寫完，後面的動作都沒有做";
+/** 停在半個標記上（「【備」）：歷史只留前面讀得懂的部分 */
+const dropOpenMark = (text: string) => text.replace(/[【\[［「『（(<][^】\]］」』）)>\n]*$/, "").trimEnd();
 
 /** 加工失敗（AI 回空白、沒設定 API）一律丟錯，由呼叫方停下來：原文可能有店名、卡號，不能當成加工結果往下送 */
 async function processText(rule: BridgeRule, item: BridgeItem): Promise<{ text: string; cut?: boolean }> {
@@ -83,7 +86,7 @@ async function processText(rule: BridgeRule, item: BridgeItem): Promise<{ text: 
     ], { temperature: 0.5 });
     const text = unwrapModelFence(result.content ?? "").trim();
     if (!text) throw new Error(result.error ? `${result.error}。後面的動作都沒有做` : BRIDGE_AI_BLANK);
-    return { text: text.slice(0, 4000), cut: result.wasTruncated === true };
+    return result.wasTruncated ? { text: dropOpenMark(text).slice(0, 4000), cut: true } : { text: text.slice(0, 4000) };
   }
   return { text: item.payload };
 }
@@ -391,7 +394,8 @@ export async function processBridgeItem(item: BridgeItem): Promise<BridgeFeedEnt
       markBridgeRuleRun(rule.id);
       const { text, cut } = await processText(rule, item).catch(error => { processFailed = true; throw error; });
       if (text !== item.payload) entry.processed = text.slice(0, 2000);
-      if (cut) entry.actions.push("加工結果沒寫完");
+      // 半截的結果只留在歷史，不交給後面的動作和其他 App
+      if (cut) { processFailed = true; entry.error = BRIDGE_AI_CUT; continue; }
       entry.actions.push(...await runActions(rule, item, text));
     } catch (err) {
       entry.error = err instanceof Error ? err.message : String(err);
@@ -402,7 +406,7 @@ export async function processBridgeItem(item: BridgeItem): Promise<BridgeFeedEnt
   // （規則動作已廣播過則不重複；加工文本取最後一次加工結果）
   if (loadBridgeSettings().broadcastToApps && !entry.actions.includes(BROADCAST_ACTION_NOTE)) {
     // 加工失敗時 processed 給空字串，不拿原文頂替
-    broadcastBridgeItemToApps(item, entry.processed ?? (processFailed ? "" : item.payload));
+    broadcastBridgeItemToApps(item, processFailed ? "" : entry.processed ?? item.payload);
     entry.actions.push(BROADCAST_ACTION_NOTE);
   }
   if (rules.length === 0 && entry.actions.length === 0) entry.actions.push("僅存檔（無匹配規則）");

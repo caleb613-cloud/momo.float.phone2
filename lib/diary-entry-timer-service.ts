@@ -44,6 +44,7 @@ export async function runDiaryEntryTimerCheck(): Promise<void> {
   let createdCount = 0;
   const createdNames: string[] = [];
   const failedNames: string[] = [];
+  const cutNames: string[] = [];
 
   try {
     for (const character of characters.filter(item => due.includes(item.id))) {
@@ -64,8 +65,10 @@ export async function runDiaryEntryTimerCheck(): Promise<void> {
           body: draft.body,
           blocks: draft.blocks,
           trigger: "timer",
+          cut: draft.cut,
         });
         createdCount += 1;
+        if (draft.cut) cutNames.push(character.name);
         createdNames.push(character.name);
       } catch (error) {
         failedNames.push(character.name);
@@ -77,9 +80,9 @@ export async function runDiaryEntryTimerCheck(): Promise<void> {
       dispatchEntriesUpdated(createdCount, failedNames.length);
     }
     if (createdCount === 1 && failedNames.length === 0) {
-      dispatchGlobalNotice(`${createdNames[0] ?? "角色"} 寫了一篇日記。`);
+      dispatchGlobalNotice(cutNames.length ? `${cutNames[0]}的日記沒寫完，先留著半篇。` : `${createdNames[0] ?? "角色"} 寫了一篇日記。`);
     } else if (createdCount > 0) {
-      dispatchGlobalNotice(`已生成 ${createdCount} 篇定時日記${failedNames.length ? `，${failedNames.length} 個失敗` : ""}。`);
+      dispatchGlobalNotice(`已生成 ${createdCount} 篇定時日記${cutNames.length ? `，${cutNames.join("、")}的沒寫完` : ""}${failedNames.length ? `，${failedNames.length} 個失敗` : ""}。`);
     } else if (failedNames.length > 0) {
       dispatchGlobalNotice(`定時日記生成失敗：${failedNames.join("、")}`);
     }

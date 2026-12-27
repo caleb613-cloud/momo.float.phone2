@@ -487,7 +487,7 @@ export type ScheduleGenerationResult = {
   success: boolean;
   error?: string;
   items?: CalendarScheduleItem[];
-  /** 補過一次還是沒排到的日期（那幾天保留原本的安排） */
+  /** 補過一次還是沒排到的日期（那幾天保留原本的安排）；只排一天時不補，寫到一半就列在這裡 */
   missingDates?: string[];
   /** 這次呼叫了幾次模型 */
   calls?: number;
@@ -578,7 +578,7 @@ export async function generateWeeklyCalendarSchedule(
       items = [...items.filter(item => !second.items.some(next => next.date === item.date)), ...second.items];
       missing = second.items.length > 0 ? second.incomplete : missing;
     }
-    return { success: true, items, calls, ...(missing.length > 0 && !onlyDate ? { missingDates: missing } : {}) };
+    return { success: true, items, calls, ...(missing.length > 0 ? { missingDates: missing } : {}) };
   } finally {
     releaseTab?.();
     endOwnerSchedule(ownerId);

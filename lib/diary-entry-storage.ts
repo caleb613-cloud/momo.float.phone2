@@ -213,6 +213,7 @@ export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
         ? record.updated_at
         : createdAt,
     ...(photo ? { photo } : {}),
+    ...(record.cut === true ? { cut: true } : {}),
   };
 }
 
@@ -275,6 +276,7 @@ export function createDiaryEntry(input: DiaryEntryInput): DiaryEntry {
     trigger: input.trigger ?? "manual",
     createdAt: now,
     updatedAt: now,
+    ...(input.cut ? { cut: true } : {}),
   };
   saveDiaryEntries([entry, ...loadDiaryEntries()]);
   return entry;
