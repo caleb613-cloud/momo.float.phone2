@@ -1,24 +1,13 @@
 #!/usr/bin/env node
 
 import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { buildBundle, pairs, root } from "./personal-push-bundle.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const pairs = [
-  ["supabase/functions/ai-phone-push/index.ts", "public/ai-phone-push/gateway.mjs"],
-  ["supabase/functions/push-generate/index.ts", "public/ai-phone-push/push-generate.mjs"],
-  ["supabase/functions/push-shortcut-result/index.ts", "public/ai-phone-push/push-shortcut-result.mjs"],
-  ["supabase/functions/push-bridge/index.ts", "public/ai-phone-push/push-bridge.mjs"],
-  ["supabase/functions/screen-chat/index.ts", "public/ai-phone-push/screen-chat.mjs"],
-  ["docs/personal-push-supabase.sql", "public/ai-phone-push/schema.sql"],
-];
-
+const lf = text => text.replaceAll("\r\n", "\n");
 const failures = [];
-for (const [source, output] of pairs) {
-  const sourceText = readFileSync(resolve(root, source), "utf8");
-  const outputText = readFileSync(resolve(root, output), "utf8");
-  if (sourceText !== outputText) failures.push(`${output} 与 ${source} 不一致`);
+for (const [output, text] of buildBundle().files) {
+  if (lf(readFileSync(resolve(root, output), "utf8")) !== lf(text)) failures.push(`${output} 跟來源檔對不上`);
 }
 
 const forbiddenOrigin = "floatbubble.netlify.app";

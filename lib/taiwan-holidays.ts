@@ -131,6 +131,14 @@ for (const period of TAIWAN_HOLIDAY_PERIODS) {
   }
 }
 
+/** 月曆格子裡的節日名：四個字以內一行放得下；更長的分兩行寫全名，盡量不拆開「紀念日」 */
+export function holidayNameLines(name: string): string[] {
+  const chars = [...name];
+  if (chars.length <= 4) return [name];
+  const cut = name.endsWith("紀念日") ? chars.length - 3 : Math.ceil(chars.length / 2);
+  return [chars.slice(0, cut).join(""), chars.slice(cut).join("")];
+}
+
 /** 日期圓圈裡放不下的長名稱去掉「紀念日」（完整名稱寫在下方橫幅與讀屏文字） */
 export function shortHolidayName(name: string): string {
   return name.length > 4 ? name.replace(/紀念日$/, "") : name;

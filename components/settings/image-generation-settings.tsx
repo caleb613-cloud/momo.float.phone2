@@ -991,7 +991,7 @@ export function ImageGenerationSettings() {
                 )}
             </div>
 
-            <div className="flex flex-col gap-2">
+            <div className="settings-section">
                 <p className="settings-menu-section-title">圖床</p>
                 <div className="menu-group">
                     <div className="menu-item">
@@ -1083,7 +1083,7 @@ export function ImageGenerationSettings() {
                 </div>
             </div>
 
-            <div className="flex flex-col gap-2">
+            <div className="settings-section">
                 <p className="settings-menu-section-title">角色形象</p>
                 {settings.provider === "novelai" && (
                     <Alert variant="info">

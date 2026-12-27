@@ -521,6 +521,7 @@ export const UNCLASSIFIED_CACHE_KEYS: Record<string, string> = {
   ai_phone_weixin_cloud_deployed_v1: "微信雲端部署狀態",
   ai_phone_weixin_cloud_scheduled_v1: "微信雲端部署狀態",
   personal_push_cloud_state_v1: "推播雲端狀態",
+  personal_push_version_check_v1: "推播雲端版本檢查",
   push_account_subscribed_v1: "這台裝置的推播訂閱",
   bridge_daily_cap_lifted_v1: "推播橋接同步狀態",
   push_bridge_site_email_relay_v1: "推播橋接同步狀態",

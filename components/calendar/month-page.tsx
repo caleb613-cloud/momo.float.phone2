@@ -9,7 +9,7 @@ import { EventIcon } from "./event-icon";
 import { getWeekdayLabel, parseIsoDate } from "@/lib/calendar-utils";
 import { agendaStateOf, CALENDAR_MONTH_RANGE, clampMonthOffset, dayForMonth, monthAt, monthDays, monthOffsetOf, monthRowCount } from "@/lib/calendar-month";
 import { getLunarInfoByIso } from "@/lib/lunar";
-import { getTaiwanHoliday } from "@/lib/taiwan-holidays";
+import { getTaiwanHoliday, holidayNameLines } from "@/lib/taiwan-holidays";
 
 const WEEKDAY_CN = ["日", "一", "二", "三", "四", "五", "六"];
 const MONTH_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -57,6 +57,7 @@ function MonthSheet({ offset, todayIso, itemsByDate, cycleMap, isPromise, select
           const special = specials.find(item => item.kind === "meetup" || item.agreed) ?? specials[0];
           const cycle = cycleMap?.get(iso) ?? null;
           const plain = items.find(item => !isPromise(item));
+          const holidayLines = holiday ? holidayNameLines(holiday.name) : [];
           return (
             <button
               key={iso}
@@ -84,7 +85,9 @@ function MonthSheet({ offset, todayIso, itemsByDate, cycleMap, isPromise, select
                 <span className="calendar-month-num">{day}</span>
               </span>
               {holiday ? (
-                <span className="calendar-month-holiday">{holiday.name}</span>
+                <span className="calendar-month-holiday" data-lines={holidayLines.length > 1 ? "2" : undefined}>
+                  {holidayLines.length > 1 ? holidayLines.map(line => <span key={line}>{line}</span>) : holiday.name}
+                </span>
               ) : (
                 <span className={`calendar-month-lunar${lunar?.isFirstDay ? " is-first" : ""}`}>{lunar?.cellLabel ?? ""}</span>
               )}

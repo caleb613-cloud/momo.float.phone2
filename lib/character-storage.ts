@@ -99,6 +99,11 @@ export function loadBackgroundItems(): CanvasBgItem[] {
   }
 }
 
+/** 存過道具（丟光了存的是空清單）和從沒放過是兩回事 */
+export function hasSavedBackgroundItems(): boolean {
+  return kvGet(BG_ITEMS_STORAGE_KEY) !== null;
+}
+
 export function saveBackgroundItems(items: CanvasBgItem[]): void {
   if (typeof window === "undefined") return;
   kvSet(BG_ITEMS_STORAGE_KEY, JSON.stringify(items));

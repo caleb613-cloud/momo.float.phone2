@@ -889,7 +889,7 @@ export function ToolboxSettings() {
     const exportEntries = buildExportEntries();
 
     return (
-        <div className="flex flex-col gap-[24px] h-full">
+        <div className="flex flex-col gap-[14px] h-full">
             <input
                 ref={importFileRef}
                 type="file"
@@ -913,7 +913,8 @@ export function ToolboxSettings() {
                 </div>
             </div>
             {/* REST Tools */}
-            <div className="flex justify-between items-center gap-3">
+            <section className="settings-section">
+            <div className="settings-section-head">
                 <p className="settings-menu-section-title">工具</p>
                 <div className="flex items-center gap-2">
                     <button
@@ -1028,9 +1029,11 @@ export function ToolboxSettings() {
                     })}
                 </div>
             )}
+            </section>
 
             {/* Workflows */}
-            <div className="flex justify-between items-center gap-3">
+            <section className="settings-section">
+            <div className="settings-section-head">
                 <p className="settings-menu-section-title">工作流程</p>
                 <div className="flex items-center gap-2">
                     <button
@@ -1159,9 +1162,11 @@ export function ToolboxSettings() {
                     })}
                 </div>
             )}
+            </section>
 
             {/* Internal Capabilities */}
-            <div className="flex justify-between items-center">
+            <section className="settings-section">
+            <div className="settings-section-head">
                 <p className="settings-menu-section-title">內建能力</p>
             </div>
 
@@ -1199,9 +1204,11 @@ export function ToolboxSettings() {
                     );
                 })}
             </div>
+            </section>
 
             {/* Custom APP Tools */}
-            <div className="flex justify-between items-center">
+            <section className="settings-section">
+            <div className="settings-section-head">
                 <p className="settings-menu-section-title">自訂 App 工具</p>
             </div>
 
@@ -1293,9 +1300,11 @@ export function ToolboxSettings() {
                     })}
                 </div>
             )}
+            </section>
 
             {/* MCP Servers */}
-            <div className="flex justify-between items-center gap-3">
+            <section className="settings-section">
+            <div className="settings-section-head">
                 <p className="settings-menu-section-title">MCP 伺服器</p>
                 <button
                     onClick={addMcpServer}
@@ -1330,6 +1339,7 @@ export function ToolboxSettings() {
                     ))}
                 </div>
             )}
+            </section>
 
             {/* ── REST package edit modal ── */}
             {editRestPackage && (() => {

@@ -428,15 +428,21 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
     // 右上角選單：發文、產生新貼文、換封面，和原本封面上的個人資料、簽名
     const [showMenu, setShowMenu] = useState(false);
     const menuRef = useRef<HTMLSpanElement>(null);
+    /** 剛剛點外面收選單的那一下；那一下落在封面上時不要順便跳出選照片 */
+    const menuDismissedAtRef = useRef(-Infinity);
+    // 選單一收，簽名的輸入框就沒了，等不到失焦：先讓它失焦把字存起來
+    const closeMenu = () => { sigInputRef.current?.blur(); setShowMenu(false); };
     useEffect(() => {
         if (!showMenu) return;
         const close = (event: PointerEvent) => {
-            if (!menuRef.current?.contains(event.target as Node)) setShowMenu(false);
+            if (menuRef.current?.contains(event.target as Node)) return;
+            menuDismissedAtRef.current = event.timeStamp;
+            closeMenu();
         };
         document.addEventListener("pointerdown", close);
         return () => document.removeEventListener("pointerdown", close);
     }, [showMenu]);
-    const pickFromMenu = (action: () => void) => () => { setShowMenu(false); action(); };
+    const pickFromMenu = (action: () => void) => () => { closeMenu(); action(); };
 
     const handleCoverUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -466,6 +472,10 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                     });
                 }).catch(err => noticeSaveError(err, "封面"));
             }, "image/jpeg", 0.8);
+        };
+        img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            window.dispatchEvent(new CustomEvent("global-notice", { detail: "這張圖片讀不出來，請換一張" }));
         };
         img.src = objectUrl;
         // Reset so same file can be re-selected
@@ -502,7 +512,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                         aria-label="發文與更多"
                         aria-expanded={showMenu}
                         aria-busy={refreshing}
-                        onClick={() => setShowMenu(open => !open)}
+                        onClick={() => showMenu ? closeMenu() : setShowMenu(true)}
                     >
                         <ComposeLineIcon />
                     </button>
@@ -522,7 +532,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                                         aria-label="簽名"
                                         className="moments-menu-signature"
                                         onBlur={(e) => handleSignatureSubmit(e.target.value)}
-                                        onKeyDown={(e) => { if (e.key === "Enter") handleSignatureSubmit((e.target as HTMLInputElement).value); }}
+                                        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) handleSignatureSubmit((e.target as HTMLInputElement).value); }}
                                     />
                                 ) : (
                                     <button type="button" className="moments-menu-signature" aria-label="編輯簽名" onClick={() => setEditingSignature(true)}>
@@ -556,7 +566,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                         type="button"
                         className="feed-comment-modal-backdrop"
                         aria-label="關閉留言輸入"
-                        onClick={closeComposer}
+                        onClick={() => { if (!composerText.trim()) closeComposer(); }} // 寫了字就不因為點到外面而不見
                     />
                     <div
                         className="feed-comment-modal-dialog"
@@ -605,7 +615,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
             ) : undefined}
         >
                 <div className="moments-horizon">
-                    <div className="feed-cover-bg" role="button" aria-label="更換封面" onClick={() => coverInputRef.current?.click()}>
+                    <div className="feed-cover-bg" role="button" aria-label="更換封面" onClick={event => { if (event.timeStamp - menuDismissedAtRef.current > 700) coverInputRef.current?.click(); }}>
                         {coverUrl && <img src={coverUrl} alt="" className="feed-cover-image" />}
                     </div>
                     <input ref={coverInputRef} type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />

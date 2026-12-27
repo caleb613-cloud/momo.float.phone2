@@ -437,7 +437,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 {linkRow("agentComputer")}
                             </div>
                         </section>
-                        {/* 微信、LINE 接入只放在「通知 › 其他通道」 */}
+                        {/* 微信、LINE 接入只放在「通知 › 轉到其他聊天軟體」 */}
                         <section className="settings-section">
                             <h3 className="settings-menu-section-title">通知與懸浮球</h3>
                             <div className="menu-group settings-paper">

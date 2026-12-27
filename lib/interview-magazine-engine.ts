@@ -259,7 +259,7 @@ export function loadInterviewContextForGuests(characterIds: string[], userIdenti
   const allRegexes = loadRegexes();
   const guests = ids.map((id) => {
     const character = allCharacters.find((item) => item.id === id);
-    if (!character) throw new ChatEngineError(`找不到受訪角色：${id}`);
+    if (!character) throw new ChatEngineError("這一期的受訪角色已經被刪除，沒辦法接著錄，也沒辦法成刊。");
 
     const slot = resolveBinding(bindings, id, INTERVIEW_MAGAZINE_APP_ID);
     if (!slot.apiConfigId) {

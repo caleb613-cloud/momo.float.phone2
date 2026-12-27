@@ -319,8 +319,9 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
     };
 
     return (
-        <div className="flex flex-col gap-[24px] h-full">
-            <div className="flex justify-between items-center gap-3">
+        <div className="flex flex-col gap-[14px] h-full">
+            <section className="settings-section">
+            <div className="settings-section-head">
                 <p className="settings-menu-section-title">微信 Bot</p>
                 {!addStep && (
                     <button
@@ -450,6 +451,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                     )}
                 </div>
             </div>
+            </section>
 
             {/* Bot 列表 */}
             {bots.length > 0 && (

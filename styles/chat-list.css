@@ -340,6 +340,8 @@
   .chat-contacts-new { background: var(--sky-press) !important; border-color: var(--sky-btn-edge); }
 }
 :where([data-float-theme="dark"][data-float-dark="app"]) :is(.phone-shell, .chat-info-root:not([data-photo])) .chat-list-page { --sky-glass: rgb(46 55 70 / 56%); --sky-chip-glass: rgb(46 55 70 / 56%); --sky-tab-on: rgb(84 94 110 / 72%); }
+/* 發文頻率選中的那一格：淺色時字是深的，底不能還是夜藍 */
+:where(:root:not([data-float-theme="dark"])) .phone-shell .chat-app:not([data-own]) .chat-list-page .moments-freq-seg > button[data-selected] { background: var(--sky-tab-on); }
 /* 直接壓在天空上的小字：後面墊一塊跟內建卡片一樣的底，只多底、不動位置。字是天空色，所以底也不跟使用者的卡片色 */
 :where(:root:not([data-float-theme="dark"]), [data-float-theme="dark"][data-float-dark="app"]) :is(.phone-shell .chat-app, .chat-info-root:not([data-photo])) .chat-list-page {
   .chat-list-tab { border-color: transparent; background: var(--sky-chip-glass); opacity: 1; }

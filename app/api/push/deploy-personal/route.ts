@@ -175,14 +175,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const gateway = await deployFunction({ projectRef, token, slug: GATEWAY_SLUG, code: gatewayCode });
-    if (!gateway.ok) {
-      return NextResponse.json(
-        { ok: false, step: "部署離線推送閘道器失敗", error: await upstreamMessage(gateway) },
-        { status: gateway.status },
-      );
-    }
-
     const generator = await deployFunction({ projectRef, token, slug: GENERATE_SLUG, code: generateCode });
     if (!generator.ok) {
       return NextResponse.json(
@@ -228,6 +220,15 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { ok: false, step: "初始化離線推送資料庫失敗", error: await upstreamMessage(database) },
         { status: database.status },
+      );
+    }
+
+    // 閘道器最後部署：它回報版本標記，前面都成功了才能說是新版
+    const gateway = await deployFunction({ projectRef, token, slug: GATEWAY_SLUG, code: gatewayCode });
+    if (!gateway.ok) {
+      return NextResponse.json(
+        { ok: false, step: "部署離線推送閘道器失敗", error: await upstreamMessage(gateway) },
+        { status: gateway.status },
       );
     }
 

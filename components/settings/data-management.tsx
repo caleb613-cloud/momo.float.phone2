@@ -635,7 +635,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
 
   return (
     <div className="page-menu data-management-menu" style={{ padding: 0 }}>
-      <div className="data-section">
+      <div className="data-section settings-section">
         <DataSectionTitle>匯出與匯入</DataSectionTitle>
         {restorePendingNotice && (
           <div className="data-danger-alert" role="alert">
@@ -725,7 +725,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
         </div>
       </div>
 
-      <div className="data-section">
+      <div className="data-section settings-section">
         <DataSectionTitle>雲端備份</DataSectionTitle>
         <div className="menu-group">
           <div className="menu-item data-readonly-item">
@@ -878,7 +878,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
           </div>
         </div>
       </div>
-      <div className="data-section">
+      <div className="data-section settings-section">
         <DataSectionTitle>本機保護</DataSectionTitle>
         <div className="menu-group">
           <div className="menu-item data-readonly-item">
@@ -894,7 +894,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
         </div>
       </div>
 
-      <div className="data-section">
+      <div className="data-section settings-section">
         <DataSectionTitle>各類用量</DataSectionTitle>
         <div className="menu-group">
           {snapshot?.modules.length ? (
@@ -913,7 +913,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
         </div>
       </div>
 
-      <div className="data-section">
+      <div className="data-section settings-section">
         <DataSectionTitle>儲存空間</DataSectionTitle>
         <div className="menu-group">
           <div className="menu-item data-readonly-item">
@@ -965,7 +965,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
         </div>
       </div>
 
-      <div className="data-section">
+      <div className="data-section settings-section">
         <DataSectionTitle>媒體清理</DataSectionTitle>
         <div className="menu-group">
           <div className="menu-item data-readonly-item">
@@ -1134,7 +1134,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
         </div>
       )}
 
-      <div className="data-section data-cleanup-section">
+      <div className="data-section data-cleanup-section settings-section">
         <DataSectionTitle>分類清理</DataSectionTitle>
         <div className="data-danger-alert" role="note" aria-label="危險操作提示">
           <span className="data-danger-icon" aria-hidden="true">

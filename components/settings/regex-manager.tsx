@@ -629,7 +629,8 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
 
                             <BindingUsageLine labels={usageLabels} />
 
-                            <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-[var(--c-text-title)]">規則資訊</h2>
+                            <section className="settings-section">
+                            <h2 className="settings-menu-section-title">規則資訊</h2>
                             <div className="ui-entry-card" style={{ cursor: "default" }}>
                                 <div className="flex flex-col gap-2">
                                     <label className="menu-label ts-13 font-semibold ml-1">正則組名稱</label>
@@ -653,9 +654,10 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                     />
                                 </div>
                             </div>
+                            </section>
 
-                            <div className="flex flex-col gap-4 mt-2">
-                            <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-[var(--c-text-title)]">規則（{activeGroup.rules?.length || 0}）</h2>
+                            <section className="settings-section">
+                            <h2 className="settings-menu-section-title">規則（{activeGroup.rules?.length || 0}）</h2>
 
                             <button
                                 className="ui-btn ui-btn-outline w-full ts-13"
@@ -1104,7 +1106,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                 <Plus size={15} strokeWidth={1.8} />
                                 新增條目
                             </button>
-                            </div>
+                            </section>
                         </div>
                     )}
                 </>

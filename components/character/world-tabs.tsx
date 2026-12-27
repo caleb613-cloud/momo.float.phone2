@@ -136,7 +136,7 @@ export function NewWorldSheet({
     onCreate(name.trim());
   };
   return (
-    <div className="wt-modal" onClick={onClose}>
+    <div className="wt-modal" onClick={name.trim() ? undefined : onClose}>
       <div className="wt-paper" onClick={e => e.stopPropagation()}>
         <div className="wt-paper-kicker">新建世界</div>
         <label className="wt-paper-label">名稱</label>
@@ -145,7 +145,7 @@ export function NewWorldSheet({
           value={name}
           autoFocus
           onChange={e => setName(e.target.value)}
-          onKeyDown={e => { if (e.key === "Enter") submit(); }}
+          onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) submit(); }}
           placeholder="例如：現代都市 / 仙俠界"
         />
         <div className="wt-paper-actions">

@@ -13,6 +13,7 @@ import {
   readCharacterJsonFromPng,
   saveCharacters,
   loadBackgroundItems,
+  hasSavedBackgroundItems,
   saveBackgroundItems,
   type CharacterImportData,
 
@@ -614,7 +615,8 @@ function CharListView({
       onUpdateChars(newChars);
     }
 
-    if (bgItems && bgItems.length === 0 && characters.length > 0) {
+    // 只有從沒放過道具的照片牆才幫忙佈置；自己丟光的不要再長回來
+    if (bgItems && bgItems.length === 0 && characters.length > 0 && !hasSavedBackgroundItems()) {
       const newBgItems = [];
       const numItems = Math.max(15, characters.length * 4);
       for (let i = 0; i < numItems; i++) {
@@ -664,6 +666,7 @@ function CharListView({
       // Exiting edit mode → persist pan + zoom position（按當前世界）
       try { kvSet(worldPanKey(currentWorldId), JSON.stringify(pan)); } catch { }
       setLinkFromId(null);
+      setPendingBgType(null); // 選了道具還沒放就離開：不要下次回來還在等著放
     }
     setIsEditing(!isEditing);
   }
@@ -1401,7 +1404,7 @@ function CharListView({
 
             {worldBgItems.map(item => (
               <DraggableNode
-                key={item.id} id={item.id} x={item.x} y={item.y} rot={item.rot} zIndex={item.zIndex}
+                key={item.id} id={item.id} x={item.x} y={item.y} rot={item.rot} zIndex={Math.min(item.zIndex, 99)} // 照片從 100 起跳：角色多、道具也多時不能蓋住照片
                 onDragEnd={handleDragEndBg} isEditing={isEditing}
                 onDeleteIntent={(id) => setDeleteConfirm({ id, type: 'bg' })}
                 trashBinRef={trashBinRef}
@@ -2017,6 +2020,8 @@ function CharArchiveView({
   const [tagInput, setTagInput] = useState("");
   const [showTimeZonePicker, setShowTimeZonePicker] = useState(false);
   const [timeZoneSearch, setTimeZoneSearch] = useState(char.timeZone || "");
+  /** 打的不是真的時區就按了完成：在輸入框下面說，重新輸入就收掉 */
+  const [timeZoneMissing, setTimeZoneMissing] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(char.avatar || null);
   const [polaroidStyle, setPolaroidStyle] = useState(char.polaroidStyle ?? 0);
   const [polaroidSize, setPolaroidSize] = useState<Character["polaroidSize"]>(char.polaroidSize ?? "random");
@@ -2115,6 +2120,7 @@ function CharArchiveView({
     if (polaroidImageY !== (char.polaroidImageY ?? 50)) return true;
     if (polaroidImageZoom !== (char.polaroidImageZoom ?? 1)) return true;
     const origTags = char.tags || [];
+    if (tagInput.trim()) return true;
     if (tags.length !== origTags.length || tags.some((t, i) => t !== origTags[i])) return true;
     return false;
   }
@@ -2138,6 +2144,7 @@ function CharArchiveView({
       setTimeZoneSearch(char.timeZone || "");
       setShowTimeZonePicker(false);
       setTags(char.tags || []);
+      setTagInput("");
       setAvatar(char.avatar || null);
       setPolaroidStyle(char.polaroidStyle ?? 0);
       setPolaroidSize(char.polaroidSize ?? "random");
@@ -2178,12 +2185,14 @@ function CharArchiveView({
     setUrlInput("");
   }
 
+  /** 已加入的標籤，加上輸入框裡還沒按「加入」的 */
+  function tagsWithTyped(): string[] {
+    return Array.from(new Set([...tags, ...tagInput.split(/[,，]/).map(x => x.trim()).filter(Boolean)]));
+  }
+
   function handleAddTag() {
-    const t = tagInput.trim();
-    if (!t) return;
-    const split = t.split(/[,，]/).map(x => x.trim()).filter(Boolean);
-    const newTags = Array.from(new Set([...tags, ...split]));
-    setTags(newTags);
+    if (!tagInput.trim()) return;
+    setTags(tagsWithTyped());
     setTagInput("");
   }
 
@@ -2203,7 +2212,7 @@ function CharArchiveView({
           ? (trimmedBrief !== (char.briefPersona || "").trim() ? new Date().toISOString() : char.briefPersonaUpdatedAt)
           : undefined,
         timeZone: normalizedTimeZone,
-        tags,
+        tags: tagsWithTyped(),
         avatar: avatar ?? null,
         ...signature.value,
         polaroidStyle,
@@ -2267,6 +2276,7 @@ function CharArchiveView({
   const hasMoreTimeZoneOptions = matchedTimeZoneOptions.length > filteredTimeZoneOptions.length;
 
   function openTimeZonePicker() {
+    setTimeZoneMissing(false);
     setTimeZoneSearch(timeZone);
     setShowTimeZonePicker(true);
   }
@@ -2282,7 +2292,11 @@ function CharArchiveView({
   }
 
   function applyTimeZoneSearch() {
-    setTimeZone(timeZoneSearch.trim());
+    const typed = timeZoneSearch.trim();
+    const zone = normalizeTimeZone(typed);
+    // 不是真的時區就不收：收了存檔時也會被丟掉
+    if (typed && !zone) { setTimeZoneMissing(true); return; }
+    setTimeZone(zone ?? "");
     setShowTimeZonePicker(false);
   }
 
@@ -2378,7 +2392,7 @@ function CharArchiveView({
                 className="cs-input"
                 value={tagInput}
                 onChange={e => setTagInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleAddTag(); } }}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleAddTag(); } }}
                 placeholder="新增標籤"
                 aria-label="新增標籤"
               />
@@ -2647,7 +2661,8 @@ function CharArchiveView({
         </div>
       )}
 
-      {showVersions && (
+      {/* 確認刪除時先收起清單：清單疊在確認視窗上面，會按不到 */}
+      {showVersions && !deleteVersionTarget && (
         <SkySheet title="歷史版本" note={`目前是 V${getCharacterCurrentVersion(char.id)}`} onClose={() => setShowVersions(false)}>
           {versions.length === 0 && <p className="cs-none">還沒有歷史版本。編輯儲存或由小卷修改後會自動留一份。</p>}
           {versions.map((version) => {
@@ -2732,7 +2747,7 @@ function CharArchiveView({
             className="cs-input"
             type="search"
             value={timeZoneSearch}
-            onChange={e => setTimeZoneSearch(e.target.value)}
+            onChange={e => { setTimeZoneSearch(e.target.value); setTimeZoneMissing(false); }}
             onKeyDown={e => {
               if (e.key === "Escape") {
                 closeTimeZonePicker();
@@ -2747,6 +2762,7 @@ function CharArchiveView({
             spellCheck={false}
             autoFocus
           />
+          {timeZoneMissing && <p className="wt-paper-confirm mt-2" role="alert">找不到這個時區{filteredTimeZoneOptions.length > 0 ? "，從下面選一個" : ""}</p>}
           <div className="cs-actions">
             <button type="button" className="cs-btn" onClick={clearTimeZone}>跟隨手機</button>
             <button type="button" className="cs-btn cs-btn-primary" onClick={applyTimeZoneSearch}>完成</button>
@@ -2756,7 +2772,7 @@ function CharArchiveView({
               <SheetRow key={option} label={option} checked={option === timeZone} onClick={() => selectTimeZoneOption(option)} />
             ))}
             {hasMoreTimeZoneOptions && <p className="cs-none">還有更多，輸入關鍵字縮小範圍</p>}
-            {filteredTimeZoneOptions.length === 0 && <p className="cs-none">找不到這個時區</p>}
+            {filteredTimeZoneOptions.length === 0 && !timeZoneMissing && <p className="cs-none">找不到這個時區</p>}
           </div>
         </SkySheet>
       )}
@@ -2992,10 +3008,10 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
   return (
     <div
       className="wt-modal"
-      onClick={busy ? undefined : onClose}
+      onClick={busy || results || hint.trim() ? undefined : onClose} // 生成好的、寫到一半的不因為點到外面而不見
     >
       <div
-        className="wt-paper"
+        className={`wt-paper ${results ? "wt-paper-split" : ""}`}
         onClick={e => e.stopPropagation()}
       >
         <div className="wt-paper-kicker">
@@ -3048,7 +3064,8 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
             {characters.length === 0 && <p className="wt-paper-hint mt-2">還沒有角色，先建立一位主角。</p>}
           </div>
         ) : (
-          <div className="flex flex-col">
+          <>
+          <div className="wt-paper-scroll">
             {results.map((result, index) => (
               <div key={index} className={index > 0 ? "mt-4 pt-3" : ""} style={index > 0 ? { borderTop: "1px solid var(--ui-hairline)" } : undefined}>
                 <div className="flex items-center">
@@ -3096,14 +3113,17 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
               </div>
             ))}
 
-            <label className="flex items-center gap-2 mt-3 wt-paper-label" style={{ fontWeight: 'normal' }}>
+            <label className="wt-paper-check mt-3">
               <input type="checkbox" checked={allowAutoPost} onChange={e => setAllowAutoPost(e.target.checked)} />
-              加好友後允許自動發朋友圈（本批全部生效）
+              <span>加好友後允許自動發朋友圈（本批全部生效）</span>
             </label>
+          </div>
 
+          {/* 按鈕留在下緣，內容在上面捲 */}
+          <div className="wt-paper-foot">
             {error && <p className="wt-paper-confirm mt-2">{error}</p>}
 
-            <div className="wt-paper-actions mt-4">
+            <div className="wt-paper-actions">
               <button className="wt-btn flex-1" onClick={handleGenerate} disabled={busy}>
                 {busy ? "生成中…" : "重新生成"}
               </button>
@@ -3120,6 +3140,7 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
               <button className="wt-btn flex-1" onClick={onClose} disabled={busy}>取消</button>
             </div>
           </div>
+          </>
         )}
       </div>
     </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef, type CSSProperties } from "react";
+import { Fragment, useState, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import {
     loadFollowUpConfig,
@@ -1218,6 +1218,10 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
     );
 }
 
+const PaperSection = ({ children }: { children?: ReactNode }) => <section className="settings-section">{children}</section>;
+const PaperSectionTitle = ({ children }: { children?: ReactNode }) => <p className="settings-menu-section-title">{children}</p>;
+const GroupTitle = ({ children }: { children?: ReactNode }) => <p className="menu-group-desc mx-2">{children}</p>;
+
 /* ══════════════════════════════════════════
    Offline Push & Timed Messages (sub-page)
    ══════════════════════════════════════════ */
@@ -1406,13 +1410,18 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
         return `${remain}（${absolute}）`;
     };
 
+    // 從設定打開：一組一塊，標題收在卡片裡（styles/home-glass.css）；從聊天打開照聊天原本的樣子
+    const Section = paper ? PaperSection : Fragment;
+    const SectionTitle = paper ? PaperSectionTitle : GroupTitle;
+
     return (
       <>
         <PageShell title="離線推送" onBack={onBack} className={`absolute inset-0 z-[100]${paper ? " settings-shell" : ""}`}>
             <div className={`page-menu profile-settings-menu${paper ? " settings-inner" : ""}`}>
                 {(
                     <>
-                        <p className="menu-group-desc mx-2">執行位置</p>
+                        <Section>
+                        <SectionTitle>執行位置</SectionTitle>
                         <div className="menu-group">
                             <div className="menu-item" style={{ alignItems: "stretch", flexDirection: "column", gap: 10 }}>
                                 <div className="flex items-start gap-3">
@@ -1486,7 +1495,9 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                 )}
                             </div>
                         </div>
-                        <p className="menu-group-desc mx-2">系統推送</p>
+                        </Section>
+                        <Section>
+                        <SectionTitle>系統推送</SectionTitle>
                         <div className="menu-group">
                             <div className="menu-item">
                                 <ProfileSettingsIcon icon={Satellite} color={BINDING_ACCENTS.api} />
@@ -1553,9 +1564,11 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                 ? "App 版自帶推送通道，已自動接管離線推送；保持系統通知權限開啟即可，可點「測試」驗證。"
                                 : offlinePushState === "unsupported" ? "目前環境不支援。iOS 請先新增到主螢幕，從主螢幕開啟後再開啟。" : "")}
                         </p>
+                        </Section>
                     </>
                 )}
-                <p className="menu-group-desc mx-2">定時主動訊息</p>
+                <Section>
+                <SectionTitle>定時主動訊息</SectionTitle>
                 <div className="menu-group">
                     <div className="menu-item">
                         <ProfileSettingsIcon icon={Send} color={BINDING_ACCENTS.preset} />
@@ -1653,10 +1666,11 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                         ? `你長時間不發訊息時角色會主動來找你；不回覆最多連發 ${IDLE_RECONNECT_MAX_CONSECUTIVE} 次，回覆後重新開始計。每個角色一條規則。`
                         : "每個角色同時僅保留一條，新建會替換舊的。關掉 App 後由伺服器接手生成並推送（需開啟離線推送）。")}
                 </p>
+                </Section>
 
                 {(timedSchedules.length > 0 || idleRules.length > 0) && (
-                    <>
-                        <p className="menu-group-desc mx-2">已排期</p>
+                    <Section>
+                        <SectionTitle>已排期</SectionTitle>
                         <div className="menu-group">
                             {idleRules.map(rule => {
                                 const charName = loadCharacters().find(c => c.id === rule.characterId)?.name ?? "未知角色";
@@ -1686,7 +1700,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                 );
                             })}
                         </div>
-                    </>
+                    </Section>
                 )}
             </div>
         </PageShell>

@@ -1,18 +1,11 @@
 #!/usr/bin/env node
 
-import { copyFileSync, mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { buildBundle, root } from "./personal-push-bundle.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const output = resolve(root, "public/ai-phone-push");
-mkdirSync(output, { recursive: true });
+mkdirSync(resolve(root, "public/ai-phone-push"), { recursive: true });
+const { version, files } = buildBundle();
+for (const [output, text] of files) writeFileSync(resolve(root, output), text);
 
-copyFileSync(resolve(root, "supabase/functions/ai-phone-push/index.ts"), resolve(output, "gateway.mjs"));
-copyFileSync(resolve(root, "supabase/functions/push-generate/index.ts"), resolve(output, "push-generate.mjs"));
-copyFileSync(resolve(root, "supabase/functions/push-shortcut-result/index.ts"), resolve(output, "push-shortcut-result.mjs"));
-copyFileSync(resolve(root, "supabase/functions/push-bridge/index.ts"), resolve(output, "push-bridge.mjs"));
-copyFileSync(resolve(root, "supabase/functions/screen-chat/index.ts"), resolve(output, "screen-chat.mjs"));
-copyFileSync(resolve(root, "docs/personal-push-supabase.sql"), resolve(output, "schema.sql"));
-
-console.log("[personal-push-dist] 已生成个人离线推送部署包。");
+console.log(`[personal-push-dist] 已產生個人離線推送部署包（${version}）。`);
