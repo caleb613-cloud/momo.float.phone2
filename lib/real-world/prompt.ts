@@ -6,9 +6,9 @@ import { resolvePromptTimeAware } from "@/lib/prompt-time";
 import { describeHolidayToday } from "./holidays";
 import { getAiSelfModelState } from "./ai-self-model";
 import { AI_SELF_HANDOFF_LINE, buildAiSelfProfileLine } from "./self-profile";
-import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldSettings, type WorldView } from "./types";
+import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldSettings, type WorldView, type MeetMode } from "./types";
 import { buildRelationshipLine, describeMeetMode, getMeetMode } from "./relationship";
-import { canSendRealMoney, crossWorldMoneyLine } from "./money";
+import { canSendRealMoney, crossWorldMoneyLine, moneyGapText } from "./money";
 import { rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
 import { awayFromHome, buildUserLocationLine, locatedWeatherCity, locationVisibleTo, type LocationResult } from "./location";
 import { isFuturePromptNow, resolvePromptNow } from "@/lib/prompt-now";
@@ -35,7 +35,12 @@ export type RealWorldPromptInput = {
   imaginative?: boolean;
 };
 
-function viewLine(view: WorldView): string {
+/** 世界觀那句。她選的見面方式跟世界觀的預設不同時，這句只說住在哪裡，能不能見面照她選的寫。 */
+function viewLine(view: WorldView, meet: MeetMode): string {
+  if (view === "same" && meet && meet !== "yes") return "世界觀：你和對方生活在同一個現實世界，各住各的地方。";
+  if (view === "same_far" && meet && meet !== "sometimes") return "世界觀：你和對方生活在同一個現實世界但相隔兩地，有時差。";
+  if (view === "parallel" && meet && meet !== "no") return "世界觀：你在另一個真實世界，平常和對方靠手機相通，你這邊用虛擬地名。";
+  if (view === "aware_fiction" && meet && meet !== "no") return "世界觀：你知道自己是遊戲或動漫裡的角色，平常和對方靠手機相通。";
   switch (view) {
     case "same": return "世界觀：你和對方生活在同一個現實世界，可以見面，只是各住各的地方。";
     case "same_far": return "世界觀：你和對方生活在同一個現實世界但相隔兩地，有時差，理論上能見面但通常見不到，手機是主要聯絡方式。";
@@ -158,16 +163,16 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
     const profileLine = buildAiSelfProfileLine(input.characterId);
     if (profileLine) lines.push(profileLine);
   }
-  const vl = viewLine(view);
+  const vl = viewLine(view, ch?.meetMode ?? "");
   if (vl) lines.push(vl);
 
   const relLine = buildRelationshipLine(input.characterId, userName);
   if (relLine) lines.push(relLine);
   // 世界觀已說明見面狀況；只有使用者明確選了才補一句
-  const meetDesc = !aiSelf && ch?.meetMode ? describeMeetMode(getMeetMode(input.characterId)) : "";
+  const meetDesc = aiSelf || !ch?.meetMode ? "" : describeMeetMode(getMeetMode(input.characterId)) || (ch.meetMode === "yes" && view !== "same" && view !== "default" ? "可以實際見面" : "");
   if (meetDesc) lines.push(`你們能不能見面：${meetDesc}`);
   // 隔著世界給不了真的錢（想像類 App 不套）
-  if (!input.imaginative && !canSendRealMoney(input.characterId, s)) lines.push(crossWorldMoneyLine(userName));
+  if (!input.imaginative && !canSendRealMoney(input.characterId, s)) lines.push(crossWorldMoneyLine(userName, moneyGapText(input.characterId, s)));
 
   // 定位只給看得到的角色；離開平常所在地時虛擬地名先不套用，回來再恢復
   const canSeeLocation = input.includeLocation === true && locationVisibleTo(s, input.characterId);
@@ -294,7 +299,7 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
     }
     const viewText = groupViewText(view, who);
     if (viewText) parts.push(`世界觀 ${viewText}`);
-    if (!canSendRealMoney(m.id, s)) parts.push(`隔著世界，不能轉帳、發紅包或代付請求給${who}`);
+    if (!canSendRealMoney(m.id, s)) parts.push(`${moneyGapText(m.id, s)}，不能轉帳、發紅包或代付請求給${who}`);
     if (parts.length) lines.push(`${m.name}：${parts.join("；")}`);
   }
   // 使用者自己的所在地與天氣（私聊一直有，群聊以前只列成員）；群聊不帶即時定位，只用設定的城市

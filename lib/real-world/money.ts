@@ -19,9 +19,19 @@ export function canSendRealMoney(characterId: string | null | undefined, setting
   return resolveMeetMode(cfg).mode !== "no";
 }
 
-export function crossWorldMoneyLine(userName: string): string {
+/** 給不了真錢的原因：不同世界，或同一個世界但設成不能見面 */
+export function moneyGapText(characterId: string, settings?: RealWorldSettings): string {
+  const view = (settings ?? loadRealWorldSettings()).characters[characterId]?.worldView ?? "default";
+  return view === "parallel" || view === "aware_fiction" || view === "ai_self" ? "隔著世界" : "見不到面";
+}
+
+export function isMoneyLine(line: string): boolean {
+  return /^錢：你們(?:隔著世界|見不到面)/.test(line);
+}
+
+export function crossWorldMoneyLine(userName: string, gap = "隔著世界"): string {
   const who = userName.trim() || "對方";
-  return `錢：你們隔著世界，你沒辦法真的把錢轉給${who}，也沒有共用的帳戶、卡或密碼。不要用[轉賬]、[紅包]、[代付請求]，也不要說「錢轉你了」「密碼老樣子」這類話；想照顧${who}，就用話語、你在你那邊做的事，或之後的約定表達。`;
+  return `錢：你們${gap}，你沒辦法真的把錢轉給${who}，也沒有共用的帳戶、卡或密碼。不要用[轉賬]、[紅包]、[代付請求]，也不要說「錢轉你了」「密碼老樣子」這類話；想照顧${who}，就用話語、你在你那邊做的事，或之後的約定表達。`;
 }
 
 const MONEY_CARD_TYPES = new Set(["transfer", "red_packet", "payment_request"]);

@@ -88,7 +88,7 @@ async function resolveDiaryEntryGeneration(
     worldBookActivationContext: prepared.wbActivationContext,
     recentBlocks: prepared.recentBlocks,
     unifiedRecentItems: prepared.unifiedRecentItems,
-    diaryEntryContext: formatDiaryEntryContext(entries),
+    diaryEntryContext: formatDiaryEntryContext(entries.filter(entry => entry.characterId === character.id)),
     // 本週日程：日記寫「今天做了什麼」時對得上他真的排了的事（以前沒帶，日記會自己編一天）
     scheduleSummary: buildCalendarScheduleMarker("character", character.id, characterWeekStart(character.id)),
     // 現實世界段由組裝器放（本體模式的身分說明也在裡面：日記是 AI 本人寫的，不編實體生活）

@@ -12,7 +12,7 @@ import {
   offlineStyleTokenText,
   type OfflineStyle,
 } from "./chat-offline-bridge";
-import { buildDreamWakeReality, dreamWakeRules } from "./dream-wake";
+import { buildDreamWakeReality, dreamWakeRules, DREAM_WAKE_MAX_CHARS, DREAM_WAKE_MIN_CHARS } from "./dream-wake";
 import { fitStoryTurns, storyAdvanceNote, storyFollowNote, storyJoinNote, usedPhrasesNote } from "./story-continuity";
 import { DREAMS_UPDATED_EVENT, dreamMaterialLines, dreamNoQuoteRule, hasRecentPrivateChat, loadDreamContext, type DreamContext } from "./dream-theatre";
 import {
@@ -39,7 +39,7 @@ export const DREAM_STORY_FAIL_MESSAGE = "這段夢沒接上，再試一次";
 /** wake：夢結束後他在現實裡醒來的那一段（最後一段，有它就表示這場夢結束了） */
 /** cut：模型在這一段中途停了（length 長度上限、safety 安全過濾、other 其他），可以「接著寫」 */
 export type DreamCut = LlmCut;
-export type DreamStoryTurn = { role: "user" | "char" | "wake"; text: string; at: number; cut?: DreamCut };
+export type DreamStoryTurn = { role: "user" | "char" | "wake"; text: string; at: number; cut?: DreamCut; /** 醒來那段：按下「醒來」當時的現實狀態，接著寫時照同一份 */ reality?: string };
 
 export const dreamCutReason = llmCutReason;
 export const DREAM_CUT_MESSAGES = LLM_CUT_MESSAGES;
@@ -272,12 +272,27 @@ export function buildDreamStoryMessages(
   const texts = fitStoryTurns(story.turns.map(t => t.text));
   const trimmed = texts.some((text, i) => text !== story.turns[i].text);
   const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [{ role: "system", content: system }];
+  const wakeInstruction = (used = "") => [
+    ...(used ? [used, ""] : []),
+    `這場夢到這裡結束了。接下來寫${name}醒來之後（不再是夢）：`,
+    ...(ctx.wakeReality ? ["", ctx.wakeReality] : []),
+    ...(ctx.mood ? ["", ctx.mood] : []),
+    "",
+    ...dreamWakeRules({ char: name, user: userName }, story.aware === true),
+    "- 筆法照上面的寫法（內心／動作側重、人稱、分段），但篇幅改照這裡的字數。",
+    "只輸出醒來這一段的正文。",
+  ].join("\n");
   messages.push({ role: "user", content: trimmed ? `${opening}\n（這場夢很長，最早的幾段只留結尾，接著下面最近的段落寫。）` : opening });
   for (const [index, turn] of story.turns.entries()) {
     const text = texts[index];
     if (text === null) continue;
     if (turn.role === "wake" && action.kind !== "resume") continue;
     if (turn.role === "char" || turn.role === "wake") {
+      // 醒來那段接著寫：夢和醒來之間放回當時的醒來要求，不是繼續做夢
+      if (turn.role === "wake") {
+        if (messages[messages.length - 1].role === "user") messages[messages.length - 1].content += `\n${wakeInstruction()}`;
+        else messages.push({ role: "user", content: wakeInstruction() });
+      }
       // 連續兩段角色的夢（中間按了繼續）之間補一句，讓訊息仍是一問一答
       if (messages[messages.length - 1].role === "assistant") messages.push({ role: "user", content: "繼續這場夢。" });
       messages.push({ role: "assistant", content: text });
@@ -305,21 +320,12 @@ export function buildDreamStoryMessages(
     if (messages[messages.length - 1].role === "user") messages[messages.length - 1].content += `\n${content}`;
     else messages.push({ role: "user", content });
   } else if (action.kind === "wake") {
-    const content = [
-      ...(used ? [used, ""] : []),
-      `這場夢到這裡結束了。接下來寫${name}醒來之後（不再是夢）：`,
-      ...(ctx.wakeReality ? ["", ctx.wakeReality] : []),
-      ...(ctx.mood ? ["", ctx.mood] : []),
-      "",
-      ...dreamWakeRules({ char: name, user: userName }, story.aware === true),
-      "- 筆法照上面的寫法（內心／動作側重、人稱、分段），但篇幅改照這裡的字數。",
-      "只輸出醒來這一段的正文。",
-    ].join("\n");
+    const content = wakeInstruction(used);
     if (messages[messages.length - 1].role === "user") messages[messages.length - 1].content += `\n${content}`;
     else messages.push({ role: "user", content });
   } else if (action.kind === "resume") {
     const lastChar = [...story.turns].reverse().find(t => t.role === "char" || t.role === "wake");
-    messages.push({ role: "user", content: llmResumeInstruction(lastChar?.text ?? "") });
+    messages.push({ role: "user", content: `${llmResumeInstruction(lastChar?.text ?? "")}${lastChar?.role === "wake" ? `\n醒來這一整段（含已經寫好的）總共 ${DREAM_WAKE_MIN_CHARS}～${DREAM_WAKE_MAX_CHARS} 字。` : ""}` });
   } else if (action.kind === "continue" && story.turns.length > 0) {
     // 最後連續幾段都是角色寫的＝她連續幾次沒打字
     let streak = 0;
@@ -356,9 +362,13 @@ export async function generateDreamStoryTurn(story: DreamStory, action: DreamSto
   // 世界書關鍵字也比對這場夢正在寫的內容
   const dreamScan = [story.seed, ...story.turns.slice(-4).map(t => t.text), action.kind === "user" ? action.text : ""].filter(Boolean).join("\n");
   const ctx = await loadDreamContext(story.characterId, dreamScan, { direction: story.direction, shadow: story.shadow, before: story.createdAt });
-  const wakeReality = action.kind === "wake" || (action.kind === "resume" && lastTurn?.role === "wake")
-    ? buildDreamWakeReality({ characterId: story.characterId, name: ctx.name, userName: ctx.userName, timeZone: ctx.character.timeZone })
-    : undefined;
+  // 接著寫照按下「醒來」那時的狀態；以前沒存的，用那一段寫下的時間推
+  const wakingResume = action.kind === "resume" && lastTurn?.role === "wake";
+  const wakeReality = wakingResume && lastTurn.reality !== undefined
+    ? lastTurn.reality
+    : action.kind === "wake" || wakingResume
+      ? buildDreamWakeReality({ characterId: story.characterId, name: ctx.name, userName: ctx.userName, timeZone: ctx.character.timeZone, ...(wakingResume ? { now: new Date(lastTurn.at) } : {}) })
+      : undefined;
   const messages = buildDreamStoryMessages({ ...ctx, wakeReality, recentDreams: recentDreamLines(story.characterId, story) }, story, action);
   // 不設輸出上限（跟私聊一樣交給 API 自己的上限）：Gemini 等會把思考算進上限，設 4096 時內心寫得多就會寫到一半被切
   const timeout = new AbortController();
@@ -380,25 +390,34 @@ export async function generateDreamStoryTurn(story: DreamStory, action: DreamSto
   if (action.kind === "resume") {
     // 接在斷掉的那段後面（同一段），斷點的標記換成這次的結果
     const prev = turns[turns.length - 1];
-    turns[turns.length - 1] = { ...prev, text: joinResume(prev.text, text), at: now, ...(cut ? { cut } : { cut: undefined }) };
+    // 只補了標點不算寫完：原本的斷點留著，她可以再按一次
+    if (!/[\p{L}\p{N}]/u.test(resumeAddition(prev.text, text))) throw new Error("這次只補了標點，斷點還在，可以再按一次「接著寫」");
+    turns[turns.length - 1] = { ...prev, text: joinResume(prev.text, text), at: now, ...(prev.role === "wake" ? { reality: wakeReality } : {}), ...(cut ? { cut } : { cut: undefined }) };
     if (!cut) delete turns[turns.length - 1].cut;
     const next: DreamStory = { ...story, turns, updatedAt: now };
     saveDreamStory(next);
     return next;
   }
   if (action.kind === "user") turns.push({ role: "user", text: action.text.trim(), at: now });
-  turns.push({ role: action.kind === "wake" ? "wake" : "char", text, at: now, ...(cut ? { cut } : {}) });
+  turns.push({ role: action.kind === "wake" ? "wake" : "char", text, at: now, ...(action.kind === "wake" ? { reality: wakeReality } : {}), ...(cut ? { cut } : {}) });
   const next: DreamStory = { ...story, turns, updatedAt: now };
   saveDreamStory(next);
   return next;
 }
 
+/** 去掉模型重複的斷點前幾個字之後，真正新寫的部分 */
+export function resumeAddition(prev: string, more: string): string {
+  const a = prev.replace(/\s+$/, "");
+  const b = more.replace(/^\s+/, "");
+  for (let n = Math.min(20, a.length, b.length); n >= 2; n--) {
+    if (a.endsWith(b.slice(0, n))) return b.slice(n);
+  }
+  return b;
+}
+
 /** 續寫接回原段：模型重複了斷點前的幾個字就去掉；斷在句中直接接，斷在段落結尾就換段 */
 export function joinResume(prev: string, more: string): string {
   const a = prev.replace(/\s+$/, "");
-  let b = more.replace(/^\s+/, "");
-  for (let n = Math.min(20, a.length, b.length); n >= 2; n--) {
-    if (a.endsWith(b.slice(0, n))) { b = b.slice(n); break; }
-  }
+  const b = resumeAddition(prev, more);
   return /[。！？」』…]$/.test(a) ? `${a}\n${b}` : `${a}${b}`;
 }

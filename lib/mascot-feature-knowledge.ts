@@ -160,8 +160,8 @@ const OWNER_FEATURES: MascotFeatureKnowledgeRecord = {
         },
         {
             id: "appearance-icon-url",
-            title: "外觀 App 圖示 URL",
-            location: "外觀 App → Icons",
+            title: "桌面圖示換圖",
+            location: "主題 App → 圖示 → 換圖",
             facts: [
                 "每個內建 App 與自定義 App 圖示下面都有獨立圖床 URL 輸入框，填寫直鏈後點“應用 URL”即可替換該圖示。",
                 "也仍可直接點選圖示從相簿上傳；清空 URL 並應用或點圖示上的還原按鈕會恢復預設圖示。",

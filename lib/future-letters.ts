@@ -283,6 +283,13 @@ export function sendSlowLetter(characterId: string, body: string, days: number, 
   return { ok: true, letter };
 }
 
+/** 信寄到的那天和今天分開寫：隔幾天才回時，不能說成今天才收到 */
+export function letterReceivedLine(letter: Pick<FutureLetter, "deliveredAt" | "deliverOn">, today: string = localDateString()): string {
+  const at = letter.deliveredAt ? new Date(letter.deliveredAt) : null;
+  const received = at && Number.isFinite(at.getTime()) ? localDateString(at) : letter.deliverOn || today;
+  return received >= today ? `今天（${today}）你才收到。現在請寫一封回信。` : `你在 ${received} 收到。今天是 ${today}，現在請寫一封回信。`;
+}
+
 /** 角色回信：口吻貼角色、本體角色帶身分說明，100～400 字。 */
 async function writeReplyLetter(letter: FutureLetter, onSend: () => void): Promise<string> {
   const character = loadCharacters().find(c => c.id === letter.characterId);
@@ -304,7 +311,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void): Promi
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
     background ? `\n${background}\n` : "",
-    `${userName}在 ${formatWrittenDate(letter.writtenAt)} 寄了一封慢信給你，今天（${localDateString()}）你才收到。現在請寫一封回信。用你自己的口吻，繁體中文（台灣用語），100～400 字，回應信裡的內容。`,
+    `${userName}在 ${formatWrittenDate(letter.writtenAt)} 寄了一封慢信給你，${letterReceivedLine(letter)}用你自己的口吻，繁體中文（台灣用語），100～400 字，回應信裡的內容。`,
     APP_NO_INVENTED_HISTORY_RULE,
     "只輸出回信正文，不要標題、不要說明、不要程式碼框。",
     appRealWorldSection({
