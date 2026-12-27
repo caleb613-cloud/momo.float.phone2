@@ -332,7 +332,7 @@
   /* 按鈕直接放在頁面上時墊一塊卡片的底，放在卡片裡就透明 */
   --sky-bare: var(--sky-chip-glass);
   :is(.chat-inbox-rows, .chat-inbox-results > .rounded-2xl, .menu-group, .user-profile-card, .ui-empty, section.rounded-2xl, .modal-dialog, .modal-sheet, .chat-info-sheet) { --sky-bare: transparent; }
-  .page-body > div > .ui-textarea.flex-1 { background: var(--sky-glass); }
+  :is(.page-body > div > .ui-textarea.flex-1, .theme-section-page > .ui-textarea) { background: var(--sky-glass); }
   .wallet-page-root.wallet-page-root { --c-success: var(--mist-good); --c-danger: var(--mist-danger); }
   .page-body :is(.ts-11, .ts-12):is(.opacity-50, .opacity-60, .opacity-65, .opacity-70) { opacity: 1; }
   .ui-btn { background: var(--sky-bare); box-shadow: inset 0 0 0 .6px var(--sky-btn-edge); }
@@ -347,9 +347,10 @@
   .chat-list-tab { border-color: transparent; background: var(--sky-chip-glass); opacity: 1; }
   .chat-list-tab.active { border-color: var(--sky-btn-edge, var(--sky-rim)); background: var(--sky-tab-on); }
   .chat-search-bar { border-color: var(--sky-rim); background: var(--sky-chip-glass); }
-  :is(.contact-letter-header, .settings-menu-section-title, .page-menu > .menu-group-desc, .page-menu > .ts-12.font-medium) { position: relative; z-index: 0; width: fit-content; }
-  :is(.contact-letter-header, .settings-menu-section-title, .page-menu > .menu-group-desc, .page-menu > .ts-12.font-medium)::before { content: ""; display: block; position: absolute; z-index: -1; inset: var(--sky-chip, -4px -6px); border-radius: 12px; background: var(--sky-chip-glass); pointer-events: none; }
+  :is(.contact-letter-header, .settings-menu-section-title, .page-menu > .menu-group-desc, .page-menu > .ts-12.font-medium, .theme-section-page > label, .theme-section-page > div > label) { position: relative; z-index: 0; width: fit-content; }
+  :is(.contact-letter-header, .settings-menu-section-title, .page-menu > .menu-group-desc, .page-menu > .ts-12.font-medium, .theme-section-page > label, .theme-section-page > div > label)::before { content: ""; display: block; position: absolute; z-index: -1; inset: var(--sky-chip, -4px -6px); border-radius: 12px; background: var(--sky-chip-glass); pointer-events: none; }
   .contact-letter-header { --sky-chip: 9px 10px 2px; }
+  :is(.theme-section-page > label, .theme-section-page > div > label) { --sky-chip: -2px -6px; }
   .page-menu > .ts-12.font-medium { --sky-chip: 9px -4px 3px; }
   .contact-alpha-index { border-radius: 99px; background: var(--sky-chip-glass); }
   .chat-list-start { border-color: var(--sky-btn-edge, var(--sky-rim)); background: var(--sky-chip-glass); }
@@ -525,6 +526,8 @@
 
 /* 餘額管理：淺藍白卡、白底白字的「新增卡」都寫死在行內，這裡換成同一套玻璃；銀行卡本身不動 */
 :is(.phone-shell, .chat-info-root) .chat-sky-inner .wallet-page-root { --c-success: #a9dcbb; --c-danger: #ffb3a8; }
+/* 深色的刪除、放棄：跟清空、恢復預設那些列同一個淡紅，深紅壓在暗玻璃上看不清楚 */
+:where([data-float-theme="dark"]) .phone-shell .chat-app:not([data-own~="var-danger"]) .chat-sky-inner :is(.profile-settings-menu, .modal-dialog) { --c-danger: #ffb3a8; }
 :is(.phone-shell, .chat-info-root) .chat-sky-inner .wallet-page-root section.rounded-2xl {
   border: 1px solid var(--sky-rim) !important;
   border-radius: 26px;

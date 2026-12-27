@@ -27,6 +27,17 @@ export function buildStoryMeetBlock(kind: StoryMeetKind, userName: string | null
     ].join("\n");
 }
 
+/** 小動作：漫卷、共創、冒險、黑市小劇場、劇情共用；線上聊天不用 */
+export const STORY_HABIT_LINE =
+    "角色的小動作（包含角色卡寫的習慣動作）：情緒對得上才寫；前文剛出現過的禁止又寫，換個說法寫同一個動作也禁止。";
+/** 漫卷另外管選項 */
+const VN_OPTION_HABIT = "選項寫使用者可以做的決定，禁止拿角色的小動作當選項。";
+
+export function buildStoryHabitBlock(kind: StoryMeetKind): string {
+    if (kind === "table") return "";
+    return `### 小動作\n- ${STORY_HABIT_LINE}${kind === "vn" ? `\n- ${VN_OPTION_HABIT}` : ""}`;
+}
+
 /** 冒險的主持人（開場、裁定、結局）：看不到角色卡和世界書，但會接著隊員說過的話往下寫 */
 export const ADVENTURE_DM_MEET_LINE =
     "隊伍成員都在同一個世界，見得到面、可以面對面互動；禁止寫成隔著手機、跨世界或見不到面，也禁止解釋為什麼能見面。分頭行動時照各自的位置寫，會合就見得到。";

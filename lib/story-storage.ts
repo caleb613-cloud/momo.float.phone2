@@ -78,7 +78,7 @@ export const STORY_DEFAULT_THEATER_RENDER = `<style>
 export const STORY_DEFAULT_STATUS_SCHEME: StoryTailScheme = {
   id: "status-default",
   name: "關係溫度卡",
-  prompt: "在 </content> 之後、<summary> 之前輸出 <story_status>，簡潔記錄當前時間、地點、關係溫度和雙方狀態；內容會進入下一輪上下文。",
+  prompt: "在 </content> 之後、<summary> 之前輸出 <story_status>，簡潔記錄當前時間、地點、關係溫度和狀態。關係只寫角色這一邊的感受；使用者只寫看得到的動作，禁止替使用者的心情下結論。內容會進入下一輪上下文。",
   renderHtml: STORY_DEFAULT_STATUS_RENDER,
   preview: "時間｜夜晚  地點｜窗邊\n關係溫度｜72%  狀態｜靠近",
 };
@@ -86,7 +86,7 @@ export const STORY_DEFAULT_STATUS_SCHEME: StoryTailScheme = {
 export const STORY_DEFAULT_STATUS_HTML_SCHEME: StoryTailScheme = {
   id: "status-html",
   name: "自定義 HTML 狀態列",
-  prompt: "在 </content> 之後、<summary> 之前輸出 <story_status>，依次記錄時間、地點、關係與雙方狀態；只輸出結構化純文本，不要自行輸出 HTML。內容會進入下一輪上下文。",
+  prompt: "在 </content> 之後、<summary> 之前輸出 <story_status>，依次記錄時間、地點、關係與狀態；只輸出結構化純文本，不要自行輸出 HTML。關係只寫角色這一邊的感受；使用者只寫看得到的動作，禁止替使用者的心情下結論。內容會進入下一輪上下文。",
   renderHtml: STORY_DEFAULT_STATUS_RENDER,
   preview: "時間｜夜晚  地點｜窗邊\n關係｜逐漸靠近  狀態｜安靜相伴",
 };
@@ -144,6 +144,13 @@ export function upgradeStoryProsePrompt(prompt: string): string {
 }
 /** 狀態列、小劇場方案的提示詞：舊出廠寫「在正文末尾」，跟輸出格式說的位置打架；整段仍是舊出廠的才換，改過的不動 */
 export function upgradeStoryTailPrompt(prompt: string): string {
+  // 狀態列舊出廠寫「雙方狀態」，會替使用者的心情下結論；整段仍是舊出廠的才換
+  const statusTail: ReadonlyArray<readonly [string, string]> = [
+    ["簡潔記錄當前時間、地點、關係溫度和雙方狀態；內容會進入下一輪上下文。", STORY_DEFAULT_STATUS_SCHEME.prompt],
+    ["依次記錄時間、地點、關係與雙方狀態；只輸出結構化純文本，不要自行輸出 HTML。內容會進入下一輪上下文。", STORY_DEFAULT_STATUS_HTML_SCHEME.prompt],
+  ];
+  const status = statusTail.find(([tail]) => ["在正文末尾輸出", "在 </content> 之後、<summary> 之前輸出"].some(head => prompt.trim() === `${head} <story_status>，${tail}`));
+  if (status) return status[1];
   const factory = [STORY_DEFAULT_STATUS_SCHEME, STORY_DEFAULT_STATUS_HTML_SCHEME, STORY_DEFAULT_THEATER_SCHEME, STORY_DEFAULT_FURRY_THEATER_SCHEME];
   const at = "在 </content> 之後、<summary> 之前輸出";
   return factory.find(scheme => scheme.prompt.replace(at, "在正文末尾輸出") === prompt.trim())?.prompt ?? prompt;

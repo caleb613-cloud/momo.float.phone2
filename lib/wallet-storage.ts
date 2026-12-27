@@ -332,11 +332,11 @@ export function transferCardToWalletBalance(cardId: string, amount: number): { o
 export function transferWalletBalanceToCard(cardId: string, amount: number): { ok: boolean; state: WalletState; transactions?: WalletTransaction[]; error?: string } {
   const current = loadWalletState();
   const transferAmount = normalizeMoney(amount);
-  if (transferAmount <= 0) return { ok: false, state: current, error: "提現金額需要大於 0。" };
+  if (transferAmount <= 0) return { ok: false, state: current, error: "提領金額需要大於 0。" };
   const card = current.cards.find(item => item.id === cardId);
   if (!card) return { ok: false, state: current, error: "未找到這張銀行卡。" };
   if (normalizeMoney(current.balance) < transferAmount) {
-    return { ok: false, state: current, error: "餘額不足，無法提現。" };
+    return { ok: false, state: current, error: "餘額不足，無法提領。" };
   }
   const now = new Date().toISOString();
   const balanceAfter = normalizeMoney(current.balance - transferAmount);
@@ -344,21 +344,21 @@ export function transferWalletBalanceToCard(cardId: string, amount: number): { o
   const balanceTransaction = createTransaction({
     accountId: WALLET_BALANCE_ACCOUNT_ID,
     accountType: "balance",
-    title: "提現到銀行卡",
+    title: "提領到銀行卡",
     amount: -transferAmount,
     kind: "transfer_out",
     category: "提現",
-    detail: `提現到 ${card.title} ${formatWalletAmount(transferAmount)}`,
+    detail: `提領到 ${card.title} ${formatWalletAmount(transferAmount)}`,
     balanceAfter,
   });
   const cardTransaction = createTransaction({
     accountId: card.id,
     accountType: "card",
-    title: "餘額提現到賬",
+    title: "餘額提領入帳",
     amount: transferAmount,
     kind: "transfer_in",
     category: "提現",
-    detail: `餘額提現到賬 ${formatWalletAmount(transferAmount)}`,
+    detail: `餘額提領入帳 ${formatWalletAmount(transferAmount)}`,
     balanceAfter: cardBalanceAfter,
   });
   const next = saveWalletState({
