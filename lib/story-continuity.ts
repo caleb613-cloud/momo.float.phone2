@@ -185,7 +185,7 @@ export type UsedPhraseInput = {
   persona?: string;
   /** 她這一輪寫的：她自己用的字不列進去 */
   latest?: string;
-  /** 她寫過的每一段：裡面規定要照念的台詞、暗號、稱呼不列進去 */
+  /** 她寫過的每一段：裡面規定要照唸的台詞、暗號、稱呼不列進去 */
   userTexts?: readonly string[];
 };
 
@@ -254,7 +254,7 @@ export function usedPhrasesNote(input: UsedPhraseInput): string {
   const { phrases, similes: metaphor, patterns, traits } = collectUsedPhrases(input);
   if (!phrases.length && !metaphor.length && !patterns.length && !traits.length) return "";
   const lines = [
-    "【前文用過，禁止再用】只換幾個字、意思一樣也算；人名、地名和正在用的東西照常寫；規定要照念的台詞、暗號、固定稱呼照說，不算重複。",
+    "【前文用過，禁止再用】只換幾個字、意思一樣也算；人名、地名和正在用的東西照常寫；規定要照唸的台詞、暗號、固定稱呼照說，不算重複。",
     ...(phrases.length ? [`- 描述與動作：${phrases.join("、")}`] : []),
     ...(metaphor.length ? [`- 比喻：${metaphor.join("、")}`] : []),
     ...(patterns.length ? [`- 句型：${patterns.join("、")}`] : []),

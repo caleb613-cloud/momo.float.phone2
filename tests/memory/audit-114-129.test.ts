@@ -16,7 +16,7 @@ test("114 規定要照念的台詞：不進禁用清單、不算句型；旁白�
   const note = storyTurnNotes({ turns, names });
   assert.doesNotMatch(note, /描述與動作[^\n]*(青鳥|待命)|單獨一句短話/);
   assert.match(note, /描述與動作[^\n]*按住耳機/);
-  assert.match(note, /規定要照念的台詞、暗號、固定稱呼照說，不算重複/);
+  assert.match(note, /規定要照唸的台詞、暗號、固定稱呼照說，不算重複/);
   // 長局：規定那一則已經不在送出的前文裡，另外給她寫過的全部
   assert.doesNotMatch(storyTurnNotes({ turns: turns.slice(1), userTexts: [rule], names }).split("【從這裡接】")[0], /青鳥/);
   // 沒有規定時，跟以前一樣算重複
