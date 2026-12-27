@@ -42,7 +42,7 @@ import { getStatusRegionConfig, isCustomStatusRegionActive, STATUS_REGION_UPDATE
 import { CustomStatusFrame } from "@/components/chat/custom-status-frame";
 import { sendBrowserNotification } from "@/lib/browser-notification";
 import { addToneSample } from "@/lib/real-world/tone-samples";
-import { dispatchChatMessageNotice } from "@/lib/chat-notification-events";
+import { dispatchChatMessageNotice, noticeText } from "@/lib/chat-notification-events";
 import { shouldSendChatInputOnEnter } from "@/lib/chat-input-keyboard";
 import { useChatBottomReserve } from "./use-chat-bottom-reserve";
 import { CHAT_VIEWPORT_DEFAULT_MODE, resolveChatViewportMode, useChatPortalTarget, useChatViewport, type ChatViewportMode } from "./use-chat-viewport";
@@ -2984,7 +2984,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 if (attachHere) attachedState = true;
                 savedAnyPart = true;
                 msgsSetter(prev => [...prev, msg]);
-                const body = msg.content.trim()
+                const body = noticeText(msg.content)
                     || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image" && msg.mediaData?.label
                         ? `發了一張照片: ${msg.mediaData.label}`
                         : (msg.mediaType ? "傳來一則訊息" : ""));
@@ -3495,7 +3495,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             quote: "引用回覆",
         };
         const getNoticeBody = (m: ChatMessage): string => {
-            const text = m.content.trim();
+            const text = noticeText(m.content);
             if (text) return text;
             if (!m.mediaType) return "";
             if (m.mediaType === "sticker") return `發了一個表情 ${m.mediaData?.label || ""}`.trim();
@@ -7765,7 +7765,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         <div className="flex items-center justify-between gap-3">
                             <div className="flex flex-col gap-1">
                                 <span className="menu-label">編輯本次回覆</span>
-                                <span className="menu-desc !mt-0">儲存後會按新的編輯文本重新拆分這次 AI 回覆</span>
+                                <span className="menu-desc !mt-0">儲存後會依修改後的文字重新分段</span>
                             </div>
                             <button
                                 onClick={() => { setEditingResponseBatchId(null); setEditingResponseRoundId(null); setEditingResponseContent(""); }}

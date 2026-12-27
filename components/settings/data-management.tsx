@@ -1,5 +1,6 @@
 "use client";
 
+import { connectionErrorText } from "@/lib/connection-error-text";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   AlertTriangle,
@@ -360,20 +361,26 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     }
   };
 
-  const openRestore = async () => {
-    const next = !showRestore;
-    setShowRestore(next);
-    if (!next) return;
+  const [restoreError, setRestoreError] = useState("");
+  const loadRestoreList = async () => {
     setRestoreLoading(true);
+    setRestoreError("");
     try {
       saveCloudBackupConfig(cloudConfig);
       setRestoreList(await listCloudBackups(cloudConfig));
     } catch (error) {
-      onNotice?.(error instanceof Error ? error.message : "讀取雲端備份列表失敗。");
+      // 沒讀到不等於沒有備份：把原因留在清單的位置
+      setRestoreError(connectionErrorText(error) ?? (error instanceof Error ? error.message : "讀取雲端備份列表失敗。"));
       setRestoreList([]);
     } finally {
       setRestoreLoading(false);
     }
+  };
+
+  const openRestore = () => {
+    const next = !showRestore;
+    setShowRestore(next);
+    if (next) void loadRestoreList();
   };
 
   const confirmRestore = (pending: PendingCloudRestore) => runAction("恢復中", async () => {
@@ -793,7 +800,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
 
             {showRestore && (
               <div className="data-cloud-restore">
-                <div className="data-cloud-status">恢復會合並寫入：同 ID 以雲端為準，本機額外資料會保留。</div>
+                <div className="data-cloud-status">恢復時會合併資料：同 ID 以雲端為準，本機額外資料會保留。</div>
                 {busy === "恢復中" ? (
                   <div className="data-cloud-progress" role="status">
                     <div className="data-cloud-progress-track">
@@ -805,6 +812,13 @@ export function DataManagement({ onNotice }: DataManagementProps) {
                   </div>
                 ) : restoreLoading ? (
                   <div className="data-cloud-status"><Loader2 size={14} className="animate-spin" /> 讀取雲端備份…</div>
+                ) : restoreError ? (
+                  <div className="data-cloud-result is-err" role="alert">
+                    讀不到雲端備份，備份還在不在現在看不出來。{restoreError}
+                    <div style={{ marginTop: 8 }}>
+                      <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => void loadRestoreList()}>再試一次</button>
+                    </div>
+                  </div>
                 ) : restoreList.length === 0 ? (
                   <div className="data-cloud-status">雲端還沒有備份。</div>
                 ) : (

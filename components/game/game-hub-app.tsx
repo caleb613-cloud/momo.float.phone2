@@ -941,7 +941,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       return {
         id: folder.id,
         name: folder.name,
-        description: folder.description || "自定義收藏夾",
+        description: folder.description || "自訂收藏夾",
         count: games.length,
         updatedAt: folder.updatedAt,
         games,
@@ -1109,7 +1109,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     const folder: GameCollectionFolder = {
       id: `collection_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
       name,
-      description: "自定義收藏夾",
+      description: "自訂收藏夾",
       colorA: colors[0],
       colorB: colors[1],
       gameIds: [],

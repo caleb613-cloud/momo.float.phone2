@@ -45,7 +45,7 @@ import { bypassReplyHoldOnce, clearReplyHold, holdReplyIfNeeded, listReplyHolds 
 import { recordCharMoneyAction } from "./char-wallet";
 import { bgSetInterval, bgSetTimeout } from "./bg-timer";
 import { isBackgroundRetryBlocked, recordBackgroundFailure, recordBackgroundSuccess } from "./background-retry";
-import { dispatchChatMessageNotice } from "./chat-notification-events";
+import { dispatchChatMessageNotice, noticeText } from "./chat-notification-events";
 import { settleShoppingPaymentRequest } from "./shopping-payment-request";
 import {
     createPendingChatGeneratedImageData,
@@ -1246,7 +1246,7 @@ export async function parseAndSaveResponse(
                 : null)
             : (sess ? loadCharacters().find(c => c.id === sess.contactId)?.avatar || null : null);
         const bodyPrefix = isGroup && options?.senderName ? `${options.senderName}: ` : "";
-        const partBody = (part: ParsedMessagePart) => bodyPrefix + ((part.content || "").trim()
+        const partBody = (part: ParsedMessagePart) => bodyPrefix + (noticeText(part.content || "")
             || (part.mediaType === "image" && part.mediaData?.label ? `發了一張照片: ${part.mediaData.label}` : "發來一條訊息"));
         const { sendBrowserNotification } = await import("./browser-notification");
         filteredParts.forEach((part, index) => {

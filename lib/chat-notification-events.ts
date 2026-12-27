@@ -1,5 +1,12 @@
+import { unwrapModelFence } from "./model-wrap";
+
 export const CHAT_MESSAGE_NOTICE_EVENT = "ai-chat-message-notice";
 export const CHAT_OPEN_SESSION_EVENT = "ai-chat-open-session";
+
+/** 通知上的字：整段包在程式碼框裡的，拿掉外框 */
+export function noticeText(content: string): string {
+  return unwrapModelFence(content).replace(/^\s*`{3}[\w-]*\s*$/gm, "").trim();
+}
 
 export type ChatMessageNoticeDetail = {
   sessionId: string;

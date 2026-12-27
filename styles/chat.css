@@ -589,6 +589,10 @@
   text-align: center;
   word-break: break-word;
   width: 100%;
+  /* 留言很長時自己捲，接受和拒絕一直看得到 */
+  max-height: 46vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* ── Contact List (WeChat-style grouped) ── */

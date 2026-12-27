@@ -16,6 +16,8 @@ export const CHAR_WALLET_KEY = "float_char_wallet_v1";
 export const CHAR_WALLET_EVENT = "float-char-wallet-changed";
 const ENTRY_MAX = 60;
 const SETTLE_GAP_MS = 30 * 60_000;
+/** 同一項最多問幾次；一直沒拿到金額就算了，不再花呼叫 */
+const SETTLE_TRIES = 3;
 
 export type CharWalletEntry = { id: string; at: number; title: string; amount: number; source: "schedule" | "chat" | "manual" };
 export type CharWallet = {
@@ -26,6 +28,8 @@ export type CharWallet = {
   /** 已估過金額的行程 id（只留最近的） */
   settledItemIds: string[];
   lastSettleAt?: number;
+  /** 問過但模型漏掉金額的行程：問了幾次 */
+  missed?: Record<string, number>;
 };
 
 const EMPTY: CharWallet = { enabled: false, balance: null, entries: [], settledItemIds: [] };
@@ -49,6 +53,7 @@ export function loadCharWallet(characterId: string): CharWallet {
     entries: Array.isArray(w.entries) ? w.entries.filter(e => e && typeof e.amount === "number") : [],
     settledItemIds: Array.isArray(w.settledItemIds) ? w.settledItemIds : [],
     lastSettleAt: typeof w.lastSettleAt === "number" ? w.lastSettleAt : undefined,
+    ...(w.missed && typeof w.missed === "object" ? { missed: w.missed } : {}),
   };
 }
 
@@ -139,7 +144,8 @@ export async function settleCharWalletSchedule(characterId: string, now: Date = 
   settling.add(characterId);
   try {
     const persona = cardPersonaText(character, resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方");
-    const list = done.slice(0, 12).map((it, idx) => `${idx + 1}. ${it.startTime}-${it.endTime} ${it.title}${it.location ? ` @${it.location}` : ""}${it.detail ? `（${it.detail}）` : ""}`);
+    const asked = done.slice(0, 12);
+    const list = asked.map((it, idx) => `${idx + 1}. ${it.startTime}-${it.endTime} ${it.title}${it.location ? ` @${it.location}` : ""}${it.detail ? `（${it.detail}）` : ""}`);
     const system = [
       `估算「${character.name}」做下面這些事各花了或賺了多少錢（新台幣，照他所在世界合理的物價；他的世界觀貨幣不同時照比例換算成元）。`,
       "沒花錢的事（睡覺、在家、走路）寫 0；上班、打工、接案等當天沒拿到錢也寫 0，只有真的發薪、收到款項那天才寫正數。",
@@ -152,24 +158,36 @@ export async function settleCharWalletSchedule(characterId: string, now: Date = 
       { role: "user", content: list.join("\n") },
     ], { temperature: 0.4, max_tokens: 400, label: `${character.name}・錢包` });
     const entries: CharWalletEntry[] = [];
-    for (const line of (result.content ?? "").split(/\r?\n/)) {
+    /** 有拿到金額的（0 也算）才結清 */
+    const answered = new Set<string>();
+    const replies = (result.content ?? "").split(/\r?\n/);
+    // 停在半路：最後一行的金額可能只寫了一半
+    if (result.wasTruncated) replies.pop();
+    for (const line of replies) {
       const m = line.match(/^\s*(\d+)\s*[|｜]\s*([+-]?\d+(?:\.\d+)?)\s*(?:[|｜]\s*(.*))?$/);
       if (!m) continue;
       const it = done[Number(m[1]) - 1];
       const amount = round(Number(m[2]));
-      if (!it || !Number.isFinite(amount) || amount === 0) continue;
+      if (!it || !asked.includes(it) || answered.has(it.id) || !Number.isFinite(amount)) continue;
       // 單筆上限：避免模型亂寫天文數字
       if (Math.abs(amount) > Math.max(50_000, Math.abs(w.balance) * 2)) continue;
+      answered.add(it.id);
+      if (amount === 0) continue;
       entries.push({ id: newId(), at: itemEndsAt(it, now, tz).getTime(), title: (m[3]?.trim() || it.title).slice(0, 30), amount, source: "schedule" });
     }
     const cur = loadCharWallet(characterId);
     if (!cur.enabled || cur.balance == null) return;
+    const missed: Record<string, number> = {};
+    for (const item of asked) if (!answered.has(item.id)) missed[item.id] = (cur.missed?.[item.id] ?? 0) + 1;
+    const closed = asked.filter(item => answered.has(item.id) || missed[item.id] >= SETTLE_TRIES).map(item => item.id);
+    for (const id of closed) delete missed[id];
     const delta = entries.reduce((s, e) => s + e.amount, 0);
     writeOne(characterId, {
       ...cur,
       balance: round(cur.balance + delta),
       entries: [...entries.sort((a, b) => b.at - a.at), ...cur.entries].slice(0, ENTRY_MAX),
-      settledItemIds: [...cur.settledItemIds, ...done.slice(0, 12).map(i => i.id)].slice(-80),
+      settledItemIds: [...cur.settledItemIds, ...closed].slice(-80),
+      missed,
       lastSettleAt: now.getTime(),
     });
   } catch {

@@ -800,7 +800,10 @@ export function ToolboxSettings() {
             const count = nextRestPackages.length + nextRestTools.length + nextCompositePackages.length + nextCompositeTools.length + nextMcpServers.length;
             setToolboxImportMessage(`匯入完成：共匯入 ${count} 個工具設定。`);
         } catch (error) {
-            setToolboxImportError(error instanceof Error ? error.message : "匯入失敗。");
+            if (error instanceof SyntaxError) console.warn("[Toolbox] import parse failed:", error);
+            setToolboxImportError(error instanceof SyntaxError
+                ? "這個檔案的 JSON 格式不完整或壞掉了，讀不出來。請重新匯出一份再匯入。"
+                : error instanceof Error ? error.message : "匯入失敗。");
         } finally {
             event.target.value = "";
         }

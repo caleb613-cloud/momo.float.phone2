@@ -141,7 +141,7 @@ export function createDefaultWalletState(): WalletState {
       kind: "transfer_in",
       category: "初始化",
       createdAt: now,
-      detail: "系統自動建立餘額賬戶",
+      detail: "系統自動建立餘額帳戶",
       balanceAfter: DEFAULT_WALLET_BALANCE,
     }],
     defaultCardId: card.id,
@@ -383,17 +383,17 @@ export function adjustWalletCardAccount(
   const signedAmount = direction === "in" ? transferAmount : -transferAmount;
   const balanceAfter = normalizeMoney(card.balance + signedAmount);
   if (direction === "out" && normalizeMoney(card.balance) < transferAmount) {
-    return { ok: false, state: current, error: "該銀行卡餘額不足，無法轉出賬戶。" };
+    return { ok: false, state: current, error: "該銀行卡餘額不足，無法轉出帳戶。" };
   }
   const now = new Date().toISOString();
   const transaction = createTransaction({
     accountId: card.id,
     accountType: "card",
-    title: direction === "in" ? "轉入賬戶" : "轉出賬戶",
+    title: direction === "in" ? "轉入帳戶" : "轉出帳戶",
     amount: signedAmount,
     kind: direction === "in" ? "transfer_in" : "transfer_out",
-    category: "銀行卡賬戶",
-    detail: `${card.title} ${direction === "in" ? "轉入賬戶" : "轉出賬戶"} ${formatWalletAmount(transferAmount)}`,
+    category: "銀行卡帳戶",
+    detail: `${card.title} ${direction === "in" ? "轉入帳戶" : "轉出帳戶"} ${formatWalletAmount(transferAmount)}`,
     balanceAfter,
   });
   const next = saveWalletState({
@@ -407,12 +407,12 @@ export function adjustWalletCardAccount(
 export function creditWalletBalance(amount: number, title: string, detail: string, category = "餘額"): WalletPaymentResult {
   const current = loadWalletState();
   const creditAmount = normalizeMoney(amount);
-  if (creditAmount <= 0) return { ok: false, state: current, error: "入賬金額無效。" };
+  if (creditAmount <= 0) return { ok: false, state: current, error: "入帳金額無效。" };
   const balanceAfter = normalizeMoney(current.balance + creditAmount);
   const transaction = createTransaction({
     accountId: WALLET_BALANCE_ACCOUNT_ID,
     accountType: "balance",
-    title: title || "餘額入賬",
+    title: title || "餘額入帳",
     amount: creditAmount,
     kind: "transfer_in",
     category,

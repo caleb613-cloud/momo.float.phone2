@@ -2670,7 +2670,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
             <h2 id="cocreate-tool-clear-title">清理工具呼叫歷史？</h2>
             <p>將移除目前作品中的工具呼叫記錄、工具結果記錄，並清除助手訊息裡的原生工具呼叫後設資料。普通共創內容不會刪除。</p>
             <div className="cocreate-archive-actions">
-              <button type="button" onClick={() => setToolHistoryClearConfirmOpen(false)}>取消</button>
+              <button type="button" onClick={() => { setToolHistoryClearConfirmOpen(false); setBackendLogOpen(true); }}>取消</button>
               <button type="button" className="cocreate-danger-action" onClick={clearCurrentWorkToolHistory}>
                 清理
               </button>
@@ -2695,7 +2695,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               type="button"
               className="cocreate-backend-clear-tools"
               disabled={isGenerating || isArchiving || !hasCurrentWorkToolHistory}
-              onClick={() => setToolHistoryClearConfirmOpen(true)}
+              onClick={() => { setBackendLogOpen(false); setToolHistoryClearConfirmOpen(true); }}
             >
               <strong>清掉舊的工具使用記錄（出錯時再按）</strong>
               <small>只清理目前作品的工具呼叫、工具結果和原生回放後設資料；普通共創內容不會刪除。</small>

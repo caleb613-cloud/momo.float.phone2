@@ -1722,7 +1722,7 @@ export function ChatSettingsPanel({
                         <ChatInfoIcon icon={Code} color="var(--c-danger)" />
                         <div className="menu-label-group">
                             <span className="menu-label menu-label-danger">清除工具呼叫記錄</span>
-                            <span className="menu-desc">切換到文本協議 API 前使用</span>
+                            <span className="menu-desc">切換到文字協定 API 前使用</span>
                         </div>
                     </button>
                     <button className="menu-item" onClick={() => setShowConfirmClear(true)}>

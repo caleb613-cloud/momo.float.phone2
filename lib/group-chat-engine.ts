@@ -180,7 +180,12 @@ export function parseGroupChatResponse(
     const segments: { name: string; lines: string[] }[] = [];
     let currentName: string | null = null;
 
-    for (const line of text.split("\n")) {
+    // 寫到一半停在下一位的名字上（「[沈」）：那不是上一位說的話，拿掉
+    const lines = text.trimEnd().split("\n");
+    const tail = lines[lines.length - 1].match(/^\s*[\[［【]\s*([^\]］】\n]{0,32})[\]］】]?$/);
+    if (tail && lines.length > 1 && names.some(name => name.startsWith(tail[1].trim()))) lines.pop();
+
+    for (const line of lines) {
         let match = line.match(pattern);
         if (match && isHiddenBlockName(match[1])) match = null; // [內心]: 不是角色，整段丟掉會連台詞一起不見
         if (!match) {

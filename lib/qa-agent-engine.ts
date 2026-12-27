@@ -28,6 +28,9 @@ import {
 } from "./qa-agent-tools";
 import { NO_API_MESSAGE } from "./provider-error-text";
 import { isStreamingUnsupportedError } from "./provider-error-text";
+import { createStreamMetaCollector } from "./usage-log";
+import { extractFinishReason } from "./api-helpers";
+import { llmCutReason } from "./llm-cut";
 
 // ── 答疑引擎（P0：知識問答，無工具）──────────────────
 // 流式 + 失敗降級非流式的雙路徑，模式與小卷（mascot-engine）一致。
@@ -99,7 +102,7 @@ async function streamQaProviderRequest(
     request: LlmRequestPayload,
     options?: { signal?: AbortSignal },
     callbacks?: QaStreamCallbacks,
-): Promise<{ content: string; reasoning: string }> {
+): Promise<{ content: string; reasoning: string; finishReason?: string }> {
     const llmAbort = new AbortController();
     const llmTimeout = setTimeout(() => llmAbort.abort(), 500_000);
     const abortHandler = () => llmAbort.abort();
@@ -131,7 +134,9 @@ async function streamQaProviderRequest(
 
         // 容錯解析：中轉把長 JSON 行切開時做碎片重組，不再靜默丟增量（見 sse-json.ts）
         const sseParser = createSseJsonParser();
+        const meta = createStreamMetaCollector();
         const handleParsed = async (parsed: unknown) => {
+            meta.push(parsed);
             const delta = parseProviderStreamDelta(request.providerKind, parsed);
             if (delta.reasoning) {
                 reasoning += delta.reasoning;
@@ -166,7 +171,7 @@ async function streamQaProviderRequest(
             await handleParsed(parsed);
         }
 
-        return { content: stripHallucinatedTimestamps(content), reasoning };
+        return { content: stripHallucinatedTimestamps(content), reasoning, finishReason: meta.finishReason() };
     } catch (error) {
         if (idleAborted && !options?.signal?.aborted) {
             throw new Error(`流式響應停滯超過 ${Math.round(idleMs / 1000)} 秒（常見於中轉站開了響應緩衝），已中斷並改用非流式重取`);
@@ -370,7 +375,7 @@ async function requestQaCompletion(
     apiConfig: ApiConfig,
     messages: LlmRequestMessage[],
     options?: { signal?: AbortSignal; callbacks?: QaStreamCallbacks },
-): Promise<{ content: string; reasoning: string }> {
+): Promise<{ content: string; reasoning: string; finishReason?: string }> {
     // 輸出護欄：配置了「單次最大輸出 token」時每次請求帶 max_tokens，
     // 寫超被服務端安全截斷（agent 迴圈裡會自動續接），而不是拖垮整輪
     const maxTokens = getQaMaxOutputTokens() ?? undefined;
@@ -401,13 +406,14 @@ async function requestQaCompletion(
         const request = buildProviderRequest(apiConfig, null, messages, { maxTokens });
         const response = await fetchLlmPayload(request, { signal: options?.signal });
         if (!response.ok) throw new Error(`API ${response.status}: ${await response.text()}`);
-        const parsed = parseProviderResponse(request.providerKind, await response.json());
+        const data = await response.json();
+        const parsed = parseProviderResponse(request.providerKind, data);
         const content = stripHallucinatedTimestamps(parsed.content || "").trim();
         if (!content) throw new Error("LLM 返回了空內容");
         const visible = stripThinkBlocks(content);
         if (visible) await options?.callbacks?.onDelta?.(visible);
         logQaCall({ model: apiConfig.defaultModel, messages: request.messagesForLog, rawResponse: content, reasoning: parsed.reasoning });
-        return { content, reasoning: parsed.reasoning || "" };
+        return { content, reasoning: parsed.reasoning || "", finishReason: extractFinishReason(data) };
     }
 }
 
@@ -603,6 +609,8 @@ export async function compactQaContext(entries: QaContextEntry[], options?: { si
         },
         { role: "user", content: transcript },
     ], { signal: options?.signal });
+    // 停在半路的摘要會漏掉她的限制：當成沒壓成，保留原本的上下文
+    if (llmCutReason(result.finishReason)) throw new Error("摘要沒收完整");
     return stripThinkBlocks(result.content).trim();
 }
 

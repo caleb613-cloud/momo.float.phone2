@@ -196,7 +196,7 @@ function normalizeDraft(value: unknown): GameTemplateDraft | null {
   const record = value as Record<string, unknown>;
   const playNote = cleanText(record.playNote, 3000) || cleanText(record.synopsis, 3000);
   return {
-    title: cleanText(record.title, 80) || "自定義遊戲",
+    title: cleanText(record.title, 80) || "自訂遊戲",
     codeName: "✦",
     subtitle: "",
     synopsis: "",
@@ -547,7 +547,7 @@ export function parseGameRoleSlots(text: string): GameRoleSlot[] {
 
 export function createDefaultGameDraft(): GameTemplateDraft {
   return {
-    title: "自定義遊戲",
+    title: "自訂遊戲",
     codeName: "✦",
     subtitle: "",
     synopsis: "",

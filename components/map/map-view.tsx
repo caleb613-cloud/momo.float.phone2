@@ -14,7 +14,7 @@ import {
 import { ADVENTURE_THEMES } from "./map-text-stream";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity, resolveAuxiliaryApiConfig } from "@/lib/settings-storage";
-import { expandEvent, companionDeclare, resolveRound, rollD100, ROLL_LABELS, formatGameTime, pickEncounter, shouldTriggerEncounter, setDMDebugCallback, shouldAutoSummarize, hasUnsummarizedJournal, generateAdventureSummary, generateEnding, type EndingResult, DEFAULT_DM_ENDING_PROMPT } from "@/lib/map-rpg-engine";
+import { expandEvent, companionDeclare, resolveRound, rollD100, ROLL_LABELS, formatGameTime, pickEncounter, shouldTriggerEncounter, setDMDebugCallback, shouldAutoSummarize, hasUnsummarizedJournal, generateAdventureSummary, generateEnding, rebuildEndingContext, type EndingResult, DEFAULT_DM_ENDING_PROMPT } from "@/lib/map-rpg-engine";
 import { STAT_LABELS, ALL_STATS } from "@/lib/map-types";
 import MapRenderer, { goalOf, MapStrip } from "./map-renderer";
 import MapTextStream from "./map-text-stream";
@@ -567,8 +567,17 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
   const writeEnding = useCallback(async (endedSave: GameSave, apiConfig: ApiConfig) => {
     setEndingLoading(true);
     try {
-      let ctx: import("@/lib/map-rpg-engine").DMContext;
-      try { ctx = JSON.parse(eventContextRef.current); } catch { ctx = { worldLore: skeleton.world.lore, currentLocation: currentNode?.name || "", eventType: "", eventBrief: "", companionNames: [], recentJournal: [], keyChoices: endedSave.keyChoices, gameTime: formatGameTime(endedSave.gameDay, endedSave.gameTime) }; }
+      let ctx: import("@/lib/map-rpg-engine").DMContext | null = null;
+      try { ctx = JSON.parse(eventContextRef.current); } catch { /* 重開後沒有這一輪的資料：從存檔重建 */ }
+      ctx ??= rebuildEndingContext(endedSave, skeleton, {
+        nameOf: charName,
+        playerName: userIdentity?.name || "玩家",
+        currentLocation: currentNode?.name || "",
+        previousDialogue: streamRef.current
+          .filter(m => m.type !== "system" && !m.id.startsWith(ENDING_ID_PREFIX))
+          .map(m => m.speaker ? `${m.speaker}: ${m.text}` : m.text)
+          .join("\n"),
+      });
       ctx.director = endedSave.director;
       ctx.recentJournal = endedSave.journal.map(j => j.text);
       const ending = await generateEnding(ctx, apiConfig);
@@ -584,7 +593,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
     } finally {
       setEndingLoading(false);
     }
-  }, [skeleton, currentNode, pushMessages]);
+  }, [skeleton, currentNode, pushMessages, charName, userIdentity]);
 
   const handleRetryEnding = useCallback(() => {
     const apiConfigs = loadApiConfigs();
