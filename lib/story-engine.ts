@@ -27,6 +27,7 @@ import type { ChatMessage } from "./chat-storage";
 import { MacroEngine } from "./macro-engine";
 import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
+import { STORY_HABIT_LINE } from "./story-meet";
 import { foldDroppedTurns, storyTurnNotes } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { fillCardNames } from "./user-macro";
@@ -418,6 +419,7 @@ async function buildStoryPromptMessages(
   const activeProse = resolveActiveStorySchemes(settings).proseStyle;
   const allowInner = !/不用\s*\*心聲\*/.test(upgradeStoryProsePrompt(activeProse?.prompt ?? ""));
   messages.push({ role: "system", content: storyVoiceFormatPrompt(allowInner) });
+  messages.push({ role: "system", content: STORY_HABIT_LINE });
   // 接續：前文用過的描述不再寫、從上一段的狀態接、只按繼續時由角色往前推進
   const names = { char: participantCharacters.length > 1 ? "在場的角色" : character.name, user: userIdentity?.name ?? "使用者" };
   const continuity = storyTurnNotes({

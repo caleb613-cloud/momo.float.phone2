@@ -141,6 +141,7 @@ function buildSceneDirective(template: BlackMarketTheaterTemplate, characterName
     "<scene_directive>",
     "【劇情指令】",
     aiInstruction,
+    "\n【劇情依據】\n新揭露的事要接得上前文或劇情指令寫過的內容，禁止憑空加前面沒有的事當答案；沒有依據時，用情緒和當下的反應推進。",
     outputContract ? `\n【輸出契約】\n${outputContract}` : "",
     "</scene_directive>",
   ].filter(Boolean).join("\n");
