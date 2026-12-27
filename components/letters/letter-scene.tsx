@@ -33,7 +33,7 @@ export const preloadLetterScene = () => keep([...LAYERS, ...NEW_LAYERS]);
 export const preloadNewLetter = () => keep(NEW_LAYERS);
 
 /** 寄到的那封信：五層同一張畫布，直接疊起來就是完整的信封 */
-export function NewLetter({ date }: { date?: string }) {
+export function NewLetter({ date, hand }: { date?: string; hand?: string }) {
   return (
     <div className="new-letter" aria-hidden="true">
       <i className="new-letter-shadow" data-far="" />
@@ -45,7 +45,7 @@ export function NewLetter({ date }: { date?: string }) {
             <i className="new-letter-flap-back" />
             <i className="new-letter-sheet" />
             <i className="new-letter-body" />
-            <EnvelopeDate date={date} />
+            <EnvelopeDate date={date} hand={hand} />
             <div className="new-letter-flap">
               <i />
               <i className="new-letter-seal" />
@@ -76,8 +76,9 @@ export function EnvelopeFrame({ children }: { children?: ReactNode }) {
   );
 }
 
-export function EnvelopeDate({ date }: { date?: string }) {
-  return date ? <span className="letter-pen-date" aria-label={`寄信日 ${date}`}>{date}</span> : null;
+/** hand：寫信的角色自己的筆跡；你寄的不傳 */
+export function EnvelopeDate({ date, hand }: { date?: string; hand?: string }) {
+  return date ? <span className="letter-pen-date" style={hand ? { fontFamily: hand } : undefined} aria-label={`寄信日 ${date}`}>{date}</span> : null;
 }
 
 export function LetterScene({ play, date }: { play: "seal"; date?: string }) {
