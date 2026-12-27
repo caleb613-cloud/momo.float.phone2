@@ -1,3 +1,4 @@
+import { ROUND_SUMMARY_MAX, clipAtSentence } from "./round-summary";
 import Dexie from "dexie";
 import { DurableTable, readWithReopen } from "./durable-table";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
@@ -1057,7 +1058,7 @@ function compactProjectionText(text: string, maxLen = 160): string {
     .replace(/\s+/g, " ")
     .trim();
   if (!plain) return "";
-  return plain.length > maxLen ? `${plain.slice(0, maxLen)}...` : plain;
+  return maxLen >= ROUND_SUMMARY_MAX ? clipAtSentence(plain, maxLen) : plain.length > maxLen ? `${plain.slice(0, maxLen)}...` : plain;
 }
 
 export function loadStoryProjectionEntries(
@@ -1080,7 +1081,7 @@ export function loadStoryProjectionEntries(
     if (options?.afterTimestamp && current.createdAt <= options.afterTimestamp && !options.lateIds?.has(`story_projection_${current.id}`)) continue;
 
     if (!current.storySummary) continue;
-    const summaryText = compactProjectionText(current.storySummary, 500);
+    const summaryText = compactProjectionText(current.storySummary, ROUND_SUMMARY_MAX);
     if (!summaryText) continue;
 
     const ts = formatChatTimestamp(current.createdAt);
