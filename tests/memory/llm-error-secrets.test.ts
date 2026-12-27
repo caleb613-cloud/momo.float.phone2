@@ -30,3 +30,12 @@ test("遮網址時不吃掉 JSON 裡跳脫引號前的反斜線，後面的說�
     const raw = JSON.stringify({ error: { message: 'see "https://api.test/v1/help?key=abcdefghijkl" for quota' } });
     assert.deepEqual(JSON.parse(withoutSecrets(raw)), { error: { message: 'see "api.test" for quota' } });
 });
+
+test("聊天和工坊把服務商的錯誤放進訊息前都先遮金鑰；判斷要不要改串流照舊看原文", async () => {
+    const { readFileSync } = await import("node:fs");
+    const chat = readFileSync("lib/chat-engine.ts", "utf8"), qa = readFileSync("lib/qa-agent-engine.ts", "utf8");
+    assert.equal(chat.match(/withoutSecrets\(errorText, config\.apiKey\)/g)?.length, 4);
+    assert.equal(qa.match(/withoutSecrets\(await response\.text\(\)/g)?.length, 3);
+    assert.doesNotMatch(chat + qa, /\$\{errorText\}|\$\{await response\.text\(\)\}/);
+    assert.equal(chat.match(/noteStreamRejected\([^\n]*, errorText\)/g)?.length, 2);
+});

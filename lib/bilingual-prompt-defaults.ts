@@ -1,3 +1,6 @@
+/** 全域的「一律繁體中文」跟保留原文看起來打架，講清楚哪個先 */
+const BILINGUAL_KEEP = "- 「一律使用繁體中文」不包含這裡的原文：非中文的發言保留完整原文，後面再接譯文，禁止只給譯文。";
+
 export const DEFAULT_CHECKPHONE_BILINGUAL_PROMPT = [
   "本規則只適用非中文內容，中文照常輸出。",
   "查手機裡可閱讀的文字（標題、正文、備註、評論、訊息、內心想法、感受、狀態、動態與貼文正文）若不是中文，必須寫成：完整原文|完整台灣繁體中文譯文。",
@@ -16,6 +19,7 @@ export const DEFAULT_XIAOHONGSHU_BILINGUAL_PROMPT = [
   "- 如果某個欄位內容使用非中文語言，欄位值必須寫成“完整原文|對應的繁體中文譯文”。",
   "- 如果內容本來就是中文，正常輸出中文，不要新增 |譯文。",
   "- 豎線 | 只作為完整原文和完整譯文之間的分隔符，不要在原文或譯文內部濫用。",
+  BILINGUAL_KEEP,
 ].join("\n");
 
 export const DEFAULT_CHAT_BILINGUAL_PROMPT = [
@@ -26,6 +30,7 @@ export const DEFAULT_CHAT_BILINGUAL_PROMPT = [
   "- 如果內容本來就是中文，則不要新增 |譯文",
   "- 不要改動原有富媒體指令格式，只在其中的文本內容內部追加 |中文譯文",
   "- [引用:...] 中引用錨點(引用原文）保持原格式，不需要翻譯；只翻譯其後的回覆內容",
+  BILINGUAL_KEEP,
 ].join("\n");
 
 export const DEFAULT_GROUP_CHAT_BILINGUAL_PROMPT = [
@@ -35,6 +40,7 @@ export const DEFAULT_GROUP_CHAT_BILINGUAL_PROMPT = [
   "- **中文正常輸出**：如果該條發言是中文，直接正常輸出，不要新增譯文",
   "- **非中文翻譯格式要求**：如果該條發言使用非中文語言，則該條發言內容必須使用“原文|對應的繁體中文譯文”的格式輸出，必須在原文和譯文之間用|分割",
   "- **不改變協議頭**：只在 [角色名]: 後面的正文內部使用雙語格式，不要改動 [角色名]: 字首",
+  BILINGUAL_KEEP,
 ].join("\n");
 
 export const DEFAULT_OFFLINE_CHAT_BILINGUAL_PROMPT = [
@@ -45,6 +51,7 @@ export const DEFAULT_OFFLINE_CHAT_BILINGUAL_PROMPT = [
   "- 使用雙語格式的對白必須作為獨立段落輸出，前後用空行與旁白隔開；不要把旁白和“原文|譯文”混在同一段。",
   "- 如果對白本來就是中文，正常輸出中文，不要新增 |譯文。",
   "- 不要改動 <content>、摘要 XML 標籤或其他結構標籤。",
+  BILINGUAL_KEEP,
 ].join("\n");
 
 export const DEFAULT_GROUP_OFFLINE_CHAT_BILINGUAL_PROMPT = [
@@ -55,6 +62,7 @@ export const DEFAULT_GROUP_OFFLINE_CHAT_BILINGUAL_PROMPT = [
   "- 使用雙語格式的對白必須作為獨立段落輸出，前後用空行與旁白或其他動作隔開；不要把旁白和“原文|譯文”混在同一段。",
   "- 不要為了雙語恢復 [角色名]: 群聊氣泡格式；仍然遵守線下連續敘事和 XML 輸出格式。",
   "- 中文對白正常輸出，不要新增 |譯文；不要改動 XML 標籤。",
+  BILINGUAL_KEEP,
 ].join("\n");
 
 export const DEFAULT_MOMENTS_BILINGUAL_PROMPT = [
@@ -64,6 +72,7 @@ export const DEFAULT_MOMENTS_BILINGUAL_PROMPT = [
   "- **非中文語言譯文輸出格式**：非中文語言，正文必須使用“原文|對應的繁體中文譯文”的格式輸出，必須有|分割符號。",
   "- **朋友圈正文雙語補充**：如果朋友圈正文、評論正文或回覆正文使用非中文，必須在同一段正文裡寫成“完整外文原文|完整繁體中文譯文”。",
   "- **照片雙語規則**：如果輸出 [照片:使用參考圖:描述] 或 [照片:不使用參考圖:描述]，只允許描述部分使用雙語格式，不要改動照片標籤外層結構。",
+  BILINGUAL_KEEP,
 ].join("\n");
 
 export const DEFAULT_READING_BILINGUAL_PROMPT = [
@@ -73,6 +82,7 @@ export const DEFAULT_READING_BILINGUAL_PROMPT = [
   "- 中文正常輸出無需譯文：如果討論正文/回覆訊息是中文，直接正常輸出，不要新增譯文",
   "- 非中文情況下譯文輸出格式：如果討論正文/回覆訊息使用非中文語言，則正文使用“原文|對應的繁體中文譯文”的格式輸出",
   "- 不要改變協議頭，只對內容本身作用：只對內容本身輸出譯文，不要改變 [批註:N]...[/批註]、【新增批註 ...】、【刪除批註 ...】、【修改批註 ...】這些結構",
+  BILINGUAL_KEEP,
 ].join("\n");
 
 export const DEFAULT_VN_BILINGUAL_PROMPT = [
@@ -81,6 +91,7 @@ export const DEFAULT_VN_BILINGUAL_PROMPT = [
   "- **中文正常輸出無需譯文**：如果對白臺詞是中文，直接正常輸出，不要新增譯文",
   "- **非中文譯文輸出規則**：如果對白臺詞使用非中文語言，則臺詞部分必須使用“原文|對應的繁體中文譯文”的格式輸出，格式為：角色名|\"原文|對應的繁體中文譯文\"",
   "- **不可改動協議頭**：不要改動 <scene>、角色名|、引號、bg、sprite、<options> 等結構",
+  BILINGUAL_KEEP,
 ].join("\n");
 
 export const DEFAULT_ADVENTURE_BILINGUAL_PROMPT = [
@@ -89,6 +100,7 @@ export const DEFAULT_ADVENTURE_BILINGUAL_PROMPT = [
   "- **中文無需譯文**：如果 speech 是中文，直接正常輸出，不要新增譯文。",
   "- **非中文譯文格式**：如果 speech 使用非中文語言，則 speech 使用“原文|對應的繁體中文譯文”的格式輸出，必須有|分割。",
   "- **json結構不變**：必須嚴格保持 JSON 結構和欄位名不變",
+  BILINGUAL_KEEP,
 ].join("\n");
 
 /** 舊版出廠預設的譯文目標是簡體中文，或帶著錯字「輪迴復」；讀取時若儲存值仍等於舊版原文，換成現行預設（不回寫儲存資料）。 */
@@ -101,8 +113,10 @@ export function normalizeStoredBilingualPrompt(stored: string | undefined, defau
   if (!prompt) return defaultPrompt;
   const norm = (t: string) => t.replace(/\r\n/g, "\n").trim();
   const withTypo = (t: string) => t.split("輪回覆").join("輪迴復");
-  const legacy = toLegacyFactoryPrompt(defaultPrompt);
-  return [legacy, withTypo(legacy), withTypo(defaultPrompt)].some(old => norm(old) === norm(prompt)) ? defaultPrompt : prompt;
+  // 後來多了一行：存過的上一版出廠也算沒改過
+  const versions = [defaultPrompt, defaultPrompt.replace(`\n${BILINGUAL_KEEP}`, "")];
+  const old = versions.flatMap(text => [text, toLegacyFactoryPrompt(text)]).flatMap(text => [text, withTypo(text)]);
+  return old.some(text => norm(text) === norm(prompt)) ? defaultPrompt : prompt;
 }
 
 export function resolveBilingualPrompt(enabled: boolean, customPrompt: string | undefined, defaultPrompt: string): string {

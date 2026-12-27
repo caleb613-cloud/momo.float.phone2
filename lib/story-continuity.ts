@@ -60,7 +60,7 @@ export function storyAdvanceNote(names: StoryNames, streak = 1, userAbsent = fal
     "- 禁止為了推進或避免重複，每一段都換動作、換姿勢或換地方。要換，得是自己想換或情況真的變了，並寫出怎麼換過去。",
     "- 禁止只把上一段的描寫換句話再說一次；一輪寫完，要看得出心意或彼此之間的事往前走了一點，場面可以不變。",
     ...(streak > 1 ? [`- 已經連續 ${streak} 次由${names.char}推進：順著同一個心意走下去，不要每次另起新的事；那個心意已經完成了，才由${names.char}決定接下來想做什麼。`] : []),
-    ...(userAbsent ? [] : [`- 禁止替${names.user}決定動作、說話或答應；${names.user}先前說過停或抗拒的事，不能拿來當推進的方式。`]),
+    ...(userAbsent ? [] : [`- 同一個決定問過一次、${names.user}還沒回答，就禁止換句話再問，也禁止拆成好幾個要求；先做${names.char}自己能做的事，沒回答不算答應。`, `- 禁止替${names.user}決定動作、說話或答應；${names.user}先前說過停或抗拒的事，不能拿來當推進的方式。`]),
   ].join("\n");
 }
 
@@ -88,7 +88,7 @@ type Hit = { text: string; n: number; last: number };
 const contentChars = (gram: string) => Array.from(gram).filter(ch => !GLUE.has(ch)).length;
 
 /** 不是身體的「手」「光」 */
-const OBJECT = /扶手|把手|對手|手機|手電筒|手冊|山腰|山脊|月色|燈光|陽光|月光/g;
+const OBJECT = /扶手|把手|扳手|手錶|手套|手帕|手環|手提|手推車|對手|手機|手電筒|手冊|山腰|山脊|月色|燈光|陽光|月光/g;
 const bodily = (text: string) => BODY.test(text.replace(OBJECT, ""));
 
 function overlaps(a: string, b: string): boolean {
@@ -209,6 +209,19 @@ export function fixedLines(sources: readonly string[]): string[] {
   return [...found];
 }
 
+const PIECE = "[這那一兩半幾][把支部台臺本張件條隻座扇盞捲個塊盒袋杯瓶頂雙輛顆]";
+const HOLD = "[把將拿握按推拉修開關接提抱背打放掛撿遞戴穿摸敲轉裝拆壓踩搬抬捧抽翻掀舉拎用][起著住下開出過好回了]?";
+/** 最近兩段正在用的東西（拿著、修著、有量詞指著的物件）：名稱可以再寫，不算重複。身體和一整串動作不算 */
+function inUse(text: string, last: string): boolean {
+  if (!last.includes(text) || bodily(text)) return false;
+  const core = text.replace(new RegExp(`^(?:手[上裡邊])?(?:把|將|用)?(?:${PIECE})?`), "");
+  if (!core) return true;
+  if (core.length > 4 || /[在了著起到過]/.test(core)) return false;
+  return core !== text || new RegExp(`(?:${HOLD}(?:${PIECE})?|${PIECE})[^，。！？；：「」\\s]{0,3}${escapeRx(core)}`).test(last);
+}
+/** 角色卡裡講職業的那一小段：工作上的東西不是特徵 */
+const JOB = /[員師匠]$|[船隊店校社站]長$|[員師匠](?:的|，|$)|醫生|護士|教練|司機|老闆|作家|歌手|畫家|警察|消防|學生|技工|工人|職業|工作|上班|任職|擔任|負責|經營|[開擺].*(?:店|攤|館|公司|工作室)|^(?:在.{0,8})?(?:修|賣|教|種|送|駕)/;
+
 export function collectUsedPhrases({ texts, names, others = [], persona = "", latest = "", userTexts = [] }: UsedPhraseInput): UsedPhrases {
   const nameRx = new RegExp([names.char, names.user, ...others].filter(Boolean).map(escapeRx).join("|") || "\u0000", "g");
   // 名字換成記號，不會被當成重複的詞
@@ -220,18 +233,27 @@ export function collectUsedPhrases({ texts, names, others = [], persona = "", la
   const allowed = (text: string) => !latest.includes(text) && !fixedText.some(line => line.includes(text));
 
   const metaphor = pick(similes(plain).filter(hit => allowed(hit.text)), 6);
-  const phrases = pick(repeatedGrams(runs).filter(hit => allowed(hit.text) && !metaphor.some(m => overlaps(m, hit.text))), 14);
+  const using = plain.slice(-2);
+  const held = (text: string) => using.some(last => inUse(text, last));
+  const personaRuns = runsOf(clean(persona).replace(nameRx, "\u0001"));
+  // 職業相關的不算特徵；長相、身體的那幾段照樣算
+  const isJob = (run: string) => !bodily(run) && JOB.test(run);
+  const jobWords = new Set(personaRuns.filter(isJob).flatMap(run => Array.from({ length: run.length - 1 }, (_, i) => run.slice(i, i + 2))).filter(word => contentChars(word) === 2 && !COMMON.has(word)));
+  const jobThing = (text: string) => text.length <= 6 && !bodily(text) && !/[在了著]/.test(text) && Array.from({ length: text.length - 1 }, (_, i) => text.slice(i, i + 2)).some(word => jobWords.has(word));
+  const phrases = pick(repeatedGrams(runs).filter(hit => allowed(hit.text) && !held(hit.text) && !jobThing(hit.text) && !metaphor.some(m => overlaps(m, hit.text))), 14);
 
   // 照規定說的那句不算句型：先拿掉再看
   const recent = plain.slice(-PATTERN_WINDOW).map(text => fixedText.reduce((out, line) => out.split(line).join(""), text).replace(/[「『“][，。！？!?…、\s]*[」』”]/g, "").trim());
   const patterns = PATTERNS.filter(({ used }) => recent.filter(used).length >= 2).map(({ label }) => label);
 
   const traitHits = new Map<string, Hit>();
-  for (const run of runsOf(clean(persona).replace(nameRx, "\u0001"))) {
+  for (const run of personaRuns) {
+    if (isJob(run)) continue;
+    const looks = bodily(run);
     for (let len = 4; len >= 2; len -= 1) {
       for (let i = 0; i + len <= run.length; i += 1) {
         const gram = run.slice(i, i + len);
-        if (traitHits.has(gram) || COMMON.has(gram) || contentChars(gram) < len) continue;
+        if (traitHits.has(gram) || COMMON.has(gram) || contentChars(gram) < len || (!looks && held(gram))) continue;
         const where = plain.flatMap((text, index) => (text.includes(gram) ? [index] : []));
         if (where.length >= 3 || where.filter(index => index >= plain.length - 4).length >= 2) {
           traitHits.set(gram, { text: gram, n: where.length, last: where[where.length - 1] });

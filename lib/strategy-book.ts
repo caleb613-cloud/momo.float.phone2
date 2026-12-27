@@ -479,6 +479,10 @@ export function maxGainOf(game: Pick<StrategyGame, "fromZero" | "totalRounds">):
 
 type People = Pick<Brief, "character" | "userName" | "userGender">;
 
+/** 明確說不交往：分數再高也不算數 */
+const refusalRule = ({ character: { name: c }, userName: u }: People): string =>
+    `- ${u}明確說不想交往、要${c}別再追時，追求就到這裡結束，後面的階段都不算：之後只寫${c}怎麼接受、怎麼道別，禁止再出招；${u}自己改口才算數。`;
+
 /** 從零開始追：陌生人、不能提的過去、怎麼出招。小說與遊戲世界共用 */
 function fromZeroRules(brief: People, game: Pick<StrategyGame, "mode" | "world">): string[] {
     const c = brief.character.name;
@@ -500,6 +504,7 @@ function fromZeroRules(brief: People, game: Pick<StrategyGame, "mode" | "world">
         `- 先接住${u}上一個回應，再出這一段的招；那個回應要真的影響他怎麼做。`,
         "- 禁止重複用過的招；換個地點、換個說法但做同一件事也算重複。",
         `- ${u}冷淡、拒絕或躲開時，他這一段先退一步：停下來、留出距離、尊重${u}的意思，之後才換別的方式。禁止糾纏、逼問、強行碰觸、拿人情要求回報，禁止把拒絕當成害羞。`,
+        refusalRule(brief),
         "寫法：",
     ];
 }
@@ -594,6 +599,7 @@ export function storyRules(brief: People, game: Pick<StrategyGame, "mode" | "wor
     return [
         ...(game.fromZero ? fromZeroRules(brief, game) : [
             `現在一起玩「攻略本」：這次反過來，是${c}想攻略${u}，讓${u}心動。${c}主動出招，但做的事要符合他的性格，不要變成另一個人。`,
+            refusalRule(brief),
             game.mode === "world"
                 ? `故事發生在「${game.world || "都市"}」的遊戲世界，他們都是這個世界裡的人（身分可以照世界觀調整，性格和關係底色不變）。像戀愛遊戲那樣寫：【劇情】第一行寫「地點・時間」，接著是場景與對白。`
                 : "用細膩的小說筆法寫。",
@@ -830,6 +836,48 @@ function quizStory(u: string, rounds: StrategyRound[]): string {
 
 // ── 結局 ──
 
+/** 結局：先看有沒有明確拒絕，再看分數 */
+const refusalEnding = ({ character: { name: c }, userName: u }: People): string =>
+    `先看${u}最後的回應：明確拒絕交往時，不管幾分都沒有在一起，標題、正文、評語都禁止寫成在一起；分數只影響${c}的心情和怎麼道別。`;
+
+const TIES = "(?:在一起(?![的工吃住走待做玩看聊])|交往|談戀愛|談感情|當(?:情侶|男女朋友|戀人)|當你的(?:女朋友|男朋友|戀人|另一半))";
+const REFUSALS = [
+    new RegExp(`(?:不想|不要|不會|不能|不願意|不可能|沒辦法|無法|沒打算|拒絕)(?:再)?(?:跟|和|與)?(?:你|他|她|\u0001)?${TIES}`),
+    /(?:不要|別|停止|不准)(?:再(?:繼續)?追|(?:再)?(?:繼續)?(?:追求|糾纏|纏著?))(?:我|\u0002)/,
+    /拒絕(?:了)?(?:你|他|她|\u0001)?(?:的)?(?:告白|追求|心意|感情|表白)/,
+];
+/** 玩笑、反話、撒嬌，或前面先否定掉：不算 */
+const NOT_SERIOUS = /騙你|開玩笑|才怪|逗你|鬧你|反話|嘴硬|口是心非|假裝|哼|才(?:不|沒)|(?:換|該|輪到)我(?:來)?追/;
+/** 句尾帶撒嬌的語氣：分不出認真還是鬧著玩 */
+const TEASING_END = /[呢咧啦嘛喔哦齁][~～]*$|[~～]$/;
+/** 「別再追了」後面接的是已經動心：是答應，不是拒絕 */
+const ALREADY_WON = /(?:也|已經|早就)(?:很|好)?喜歡(?:上)?(?:你|他|她|\u0001)|追到(?:我|\u0002)?了|已經是(?:你|他|她|\u0001)的/;
+const TURNED_ROUND = /(?:怎麼會|怎麼可能|誰說|哪有|以為|不是|沒說|沒有說|難道|如果|要是|假如|萬一)[^，。！？]*$/;
+const SAYS_YES = /(?<!不|不能|不會|不想|不可能|沒|沒有|沒辦法|無法)答應你|(?<!不)願意(?:跟|和)你|(?<!不要|不想|不能|不會|不|別)(?:在一起|交往)吧|(?<!不會|不可能|不想|別|沒有)改變主意/;
+
+/** 使用者這個回應是不是明確拒絕交往。拿不準的當作不是，交給提示詞判斷 */
+export function isClearRefusal(raw: string, charName = "", userName = ""): boolean {
+    const text = raw.replace(/[妳您]/g, "你");
+    if (NOT_SERIOUS.test(text) || SAYS_YES.test(text)) return false;
+    let plain = text;
+    if (charName) plain = plain.split(charName).join("\u0001");
+    if (userName) plain = plain.split(userName).join("\u0002");
+    return (plain.match(/[^。！？!?\n「」『』；;]+[。！？!?]?/g) ?? []).some(sentence => {
+        if (/[？?]$|嗎$/.test(sentence)) return false;
+        const body = sentence.replace(/[。！!，、…\s]+$/, "").replace(/^[\s，、]+/, "");
+        if (TEASING_END.test(body)) return false;
+        return REFUSALS.some((rx, i) => { const hit = rx.exec(body); return !!hit && !TURNED_ROUND.test(body.slice(0, hit.index)) && !(i === 1 && ALREADY_WON.test(plain)); });
+    });
+}
+
+const TOGETHER = /(?<![收放擺疊綁堆靠擠站坐黏])在一起了|開始交往|交往了|成(?:為|了)(?:情侶|戀人|男女朋友|一對)|追到(?:你|妳|他|她)了/;
+const NOT_TOGETHER = /沒|不|未|無法|別|如果|要是|假如|以為|想像|希望|原本|本來|差點|曾經|夢|若|差一點/;
+/** 結局有沒有寫成在一起：只認說死的句子，沒有、如果、希望這類不算 */
+export function saysTogether(ending: Pick<StrategyEnding, "title" | "text" | "comment">): boolean {
+    if (!NOT_TOGETHER.test(ending.title) && /^.{0,6}(?:在一起|交往|追到)(?:了|吧)?[。！!]?$/.test(ending.title.trim())) return true;
+    return [ending.title, ending.text, ending.comment].some(part => (part.match(/[^。！？!?\n]+/g) ?? []).some(sentence => TOGETHER.test(sentence) && !NOT_TOGETHER.test(sentence)));
+}
+
 /** 從零開始的局：結局老實照心動值，沒追到就是沒追到 */
 function fromZeroEnding(brief: People, game: StrategyGame, pending: boolean): string[] {
     const c = brief.character.name;
@@ -837,7 +885,8 @@ function fromZeroEnding(brief: People, game: StrategyGame, pending: boolean): st
     const done = answeredRounds(game);
     return [
         `「攻略本」這一局結束了，由你來寫結局。這一局${c}和${u}從陌生人開始，${c}一路追求${u}。`,
-        `結局只看最後的心動值${pending ? `（目前的值加上你對${u}最後回應的評估）` : ""}，禁止為了圓滿而放寬：`,
+        refusalEnding(brief),
+        `沒有明確拒絕時，結局只看最後的心動值${pending ? `（目前的值加上你對${u}最後回應的評估）` : ""}，禁止為了圓滿而放寬：`,
         `- 80 以上：追到了，${u}一路的回應已經足以讓兩人在一起。`,
         "- 50～79：還沒在一起，但彼此有好感，留下明確的下一次。",
         "- 20～49：沒追到，兩人停在認識的人或朋友，他接受這個結果。",
@@ -864,6 +913,7 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
         [
             ...(game.fromZero ? fromZeroEnding(brief, game, pendingStory) : [
                 `「攻略本」這一局結束了，由你來寫結局。心動值高就圓滿一點，低就留點遺憾，但都要溫柔、像${brief.character.name}。`,
+                game.mode === "quiz" ? "" : refusalEnding(brief),
             ]),
             game.mode === "world" ? `故事發生在「${game.world || "都市"}」的遊戲世界，這個世界的規則和限制到結局都照舊，禁止寫出違反的情節。` : "",
             ...strategyNarrationRules(brief),
@@ -882,6 +932,9 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
     if (!out) throw new Error("結局沒寫成，再試一次");
     // 停在半路的不當成結局：這一局照樣留著，可以再寫一次
     if (cut && !endsClean(out.comment)) throw new Error("結局沒收完整，這一局先留著，可以再寫一次");
+    // 明確拒絕了還寫成在一起：不存，這一局留著（不自動重打）
+    const answer = [...game.rounds].reverse().find(r => r.choice !== undefined)?.choice ?? "";
+    if (game.mode !== "quiz" && isClearRefusal(answer, brief.character.name, u) && saysTogether(out)) throw new Error("你已經拒絕了，結局卻寫成在一起，所以沒有存。這一局先留著，可以再寫一次");
     let affection = game.affection;
     const rounds = [...game.rounds];
     if (pendingStory) {
