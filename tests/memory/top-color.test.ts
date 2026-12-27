@@ -57,3 +57,16 @@ test("只染色的濾鏡：換色相、明暗照底下，跟瀏覽器畫的一�
         assert.ok(out[2] >= out[0]);
     }
 });
+
+test("狀態列取色：捲到標題列底下、被遮罩淡掉的卡片不算進顏色", async () => {
+    const { maskAlphaAt } = await import("../../lib/ios-status-bar-edge");
+    const fade = "linear-gradient(rgba(0, 0, 0, 0) 42px, rgba(0, 0, 0, 0.3) 48px, rgba(0, 0, 0, 0.82) 55px, rgb(0, 0, 0) 61px)";
+    assert.equal(maskAlphaAt(fade, "add", 402, 812, 1), 0);
+    assert.equal(maskAlphaAt(fade, "add", 402, 812, 200), 1);
+    assert.ok(Math.abs(maskAlphaAt(fade, "add", 402, 812, 48) - 0.3) < 0.01);
+    // 兩層：疊加是有一層留著就看得到，交集是兩層都留才看得到；讀不懂的當沒遮
+    const all = "linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0))";
+    assert.equal(maskAlphaAt(`${fade}, ${all}`, "add", 402, 812, 1), 1);
+    assert.equal(maskAlphaAt(`${fade}, ${all}`, "intersect", 402, 812, 1), 0);
+    assert.equal(maskAlphaAt('url("mask.png")', "add", 402, 812, 1), 1);
+});
