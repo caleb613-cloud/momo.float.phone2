@@ -26,9 +26,17 @@ export function currentShoppingCategoryTitle(title: string): string {
   return LEGACY_CATEGORY_TITLES[title] ?? (/^3c\s*好物$/i.test(title) ? "3C 好物" : title);
 }
 
+const LEGACY_SHOPPING_WORDING_LINE = "- 全部用繁體中文輸出，不要輸出簡體中文。";
+const SHOPPING_WORDING_LINE = "- 全部用台灣繁體中文輸出，商品名和說明用台灣網購的說法，禁止大陸用語和簡體中文。";
+
+/** 用詞那一行整行仍是舊出廠才換；首頁和搜尋共用 */
+export function upgradeShoppingWording(prompt: string): string {
+  return prompt.split("\n").map(line => line === LEGACY_SHOPPING_WORDING_LINE ? SHOPPING_WORDING_LINE : line).join("\n");
+}
+
 /** 存著舊出廠提示詞的人：整行仍是舊分類名才換新，自己改過的行原樣保留 */
 export function upgradeShoppingRefreshPrompt(prompt: string): string {
-  return prompt.split("\n").map(line => {
+  return upgradeShoppingWording(prompt).split("\n").map(line => {
     if (line === "[分類]數碼好物") return "[分類]3C 好物";
     for (const [legacy, title] of Object.entries(LEGACY_CATEGORY_TITLES)) {
       const subtitle = SHOPPING_RECOMMENDATION_CATEGORIES.find(category => category.title === title)?.subtitle;
@@ -48,7 +56,7 @@ export const DEFAULT_SHOPPING_REFRESH_PROMPT = [
   "- 必須按以下 6 個分類推薦，每個分類 5 到 7 條商品：",
   ...SHOPPING_RECOMMENDATION_CATEGORIES.map(category => `  - ${category.title}：${category.subtitle}`),
   "- 商品名稱、店鋪、價格、說明和詳情都要具體，像真實可購買的商品。",
-  "- 全部用繁體中文輸出，不要輸出簡體中文。",
+  SHOPPING_WORDING_LINE,
   "- 每條商品都必須有 [圖示] 欄位，[圖示] 用單個直觀、美觀、和商品強相關的 emoji 或符號。",
   "- [詳情] 寫商品本身的材質、規格、用途、質感、適用場景，不要寫推薦理由或系統解釋。",
   "",
@@ -90,7 +98,7 @@ export const DEFAULT_SHOPPING_SEARCH_PROMPT = [
   "- 不要寫角色、人設、記憶、劇情或旁白。",
   "- 商品要覆蓋不同價位、不同風格和不同使用場景，但都必須圍繞搜尋詞。",
   "- 商品名稱、店鋪、價格、說明和詳情都要具體，像真實可購買的商品。",
-  "- 全部用繁體中文輸出，不要輸出簡體中文。",
+  SHOPPING_WORDING_LINE,
   "- 每條商品都必須有 [圖示] 欄位，[圖示] 用單個直觀、美觀、和商品強相關的 emoji 或符號。",
   "- [詳情] 寫商品本身的材質、規格、用途、質感、適用場景，不要寫推薦理由或系統解釋。",
   "",

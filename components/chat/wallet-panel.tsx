@@ -225,6 +225,7 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
     setBalanceTransferMode(null);
     setTransferScope("balance");
     setTransferLockedCardId(null);
+    setError(null);
   }
 
   function handleBalanceTransfer() {
@@ -478,8 +479,8 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
       </div>
 
       {balanceTransferMode && selectedTransferCard ? (
-        <div className="absolute inset-0 z-[80] flex items-end" style={{ background: "rgba(0,0,0,0.35)" }} role="presentation" onClick={closeBalanceTransfer}>
-          <div className="w-full rounded-t-[24px] bg-[var(--c-page-body-bg)] p-4 flex flex-col gap-4" style={{ paddingBottom: "calc(18px + var(--home-bar,0px))" }} role="dialog" aria-modal="true" aria-label={transferTitle} onClick={event => event.stopPropagation()}>
+        <div className="modal-overlay modal-overlay-bottom" data-ui="modal" role="presentation" onClick={closeBalanceTransfer}>
+          <div className="modal-sheet flex flex-col gap-4" style={{ padding: "16px 16px calc(18px + var(--home-bar,0px))" }} data-ui="modal-sheet" role="dialog" aria-modal="true" aria-label={transferTitle} onClick={event => event.stopPropagation()}>
             <div className="flex items-center justify-between">
               <strong className="ts-16 text-[var(--c-text-title)]">{transferTitle}</strong>
               <span className="ts-12 text-[var(--c-text)] opacity-60">
@@ -525,14 +526,14 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
               <input className="ui-input" type="number" min={0.01} max={transferLimit} step={0.01} value={transferAmount} onChange={event => setTransferAmount(event.target.value)} />
             </label>
             {error ? <div className="ts-12 text-[var(--c-danger)]">{error}</div> : null}
-            <button type="button" onClick={handleBalanceTransfer} className="h-12 rounded-2xl text-white ts-14 font-bold" style={{ background: "var(--c-icon-active)" }}>{transferConfirmLabel}</button>
+            <button type="button" onClick={handleBalanceTransfer} className="h-12 rounded-2xl ts-14 font-bold" style={{ background: "var(--c-icon-active)", color: "var(--c-on-active, #fff)" }}>{transferConfirmLabel}</button>
           </div>
         </div>
       ) : null}
 
       {addOpen ? (
-        <div className="absolute inset-0 z-[80] flex items-end" style={{ background: "rgba(0,0,0,0.35)" }} role="presentation" onClick={() => setAddOpen(false)}>
-          <div className="w-full rounded-t-[24px] bg-[var(--c-page-body-bg)] p-4 flex flex-col gap-4" style={{ paddingBottom: "calc(18px + var(--home-bar,0px))" }} role="dialog" aria-modal="true" aria-label="新增銀行卡" onClick={event => event.stopPropagation()}>
+        <div className="modal-overlay modal-overlay-bottom" data-ui="modal" role="presentation" onClick={() => setAddOpen(false)}>
+          <div className="modal-sheet flex flex-col gap-4" style={{ padding: "16px 16px calc(18px + var(--home-bar,0px))" }} data-ui="modal-sheet" role="dialog" aria-modal="true" aria-label="新增銀行卡" onClick={event => event.stopPropagation()}>
             <div className="flex items-center justify-between">
               <strong className="ts-16 text-[var(--c-text-title)]">新增銀行卡</strong>
               <span className="ts-12 text-[var(--c-text)] opacity-60">餘額不能為負</span>
@@ -553,12 +554,12 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
             </div>
             <div className="grid grid-cols-3 gap-2">
               {WALLET_STYLE_OPTIONS.map(option => (
-                <button key={option.id} type="button" onClick={() => setNewCardStyle(option.id)} className="h-10 rounded-2xl ts-12 font-semibold" style={{ border: newCardStyle === option.id ? "none" : "1px solid var(--c-card-border)", background: newCardStyle === option.id ? "var(--c-icon-active)" : "var(--c-card)", color: newCardStyle === option.id ? "#fff" : "var(--c-text-title)" }}>
+                <button key={option.id} type="button" onClick={() => setNewCardStyle(option.id)} className="h-10 rounded-2xl ts-12 font-semibold" style={{ border: newCardStyle === option.id ? "none" : "1px solid var(--c-card-border)", background: newCardStyle === option.id ? "var(--c-icon-active)" : "var(--c-card)", color: newCardStyle === option.id ? "var(--c-on-active, #fff)" : "var(--c-text-title)" }}>
                   {option.label}
                 </button>
               ))}
             </div>
-            <button type="button" onClick={handleAddCard} className="h-12 rounded-2xl text-white ts-14 font-bold" style={{ background: "var(--c-icon-active)" }}>新增銀行卡</button>
+            <button type="button" onClick={handleAddCard} className="h-12 rounded-2xl ts-14 font-bold" style={{ background: "var(--c-icon-active)", color: "var(--c-on-active, #fff)" }}>新增銀行卡</button>
           </div>
         </div>
       ) : null}

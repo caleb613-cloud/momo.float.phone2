@@ -473,7 +473,11 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                 <div className="chat-list-subpage">
                 <ArtBackdrop src="/art/chat/sky.webp" darkSrc="/art/chat/sky-room-dark.webp" tone="#92acd5" />
                 <div className="relative z-[1] h-full">
-                <PageShell title="新增好友" onBack={() => { setIsAddFriendOpen(false); if (addFromCardRef.current) { addFromCardRef.current = false; onPendingAddContactBack?.(); } }}>
+                <PageShell title="新增好友" onBack={() => {
+                    // 一層一層退：申請 → 名片 → 搜尋 → 關閉；從名片來的退到名片就回原聊天室
+                    if (isSendingAdd) { setIsSendingAdd(false); return; }
+                    if (addResult && !addFromCardRef.current) { setAddResult(undefined); return; }
+                    setIsAddFriendOpen(false); if (addFromCardRef.current) { addFromCardRef.current = false; onPendingAddContactBack?.(); } }}>
                     {!addResult && (
                         <div className="page-menu">
                             <div className="menu-group">

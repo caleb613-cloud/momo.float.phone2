@@ -9,7 +9,7 @@ import { loadChatSessions, pushChatMessage, saveChatSessions } from "../../lib/c
 import { loadCalendarWeekPlan, saveCalendarWeekPlan } from "../../lib/calendar-storage";
 import { getWeekStartIso, getWeekDates } from "../../lib/calendar-utils";
 import { BATCH_MAX_SETTING_CHARS, buildBatchMessages, generateScheduleBatches, planScheduleBatches, splitBatchOutput } from "../../lib/calendar-batch";
-import { buildCalendarTriggerInstruction } from "../../lib/calendar-engine";
+import { buildCalendarTriggerInstruction, CALENDAR_ALIVE_RULES } from "../../lib/calendar-engine";
 
 // 排日程走串流：假模型回 SSE
 type Reply = string | { status: number };
@@ -50,6 +50,13 @@ test("分批：整週七天一次 3 位，6 位兩次；不同 API 分開", () =
     assert.equal(planScheduleBatches(["不存在"], WEEK).length, 0);
     assert.deepEqual(planScheduleBatches(ids, WEEK).map(plan => plan.members.length).sort(), [1, 2, 3]);
     saveBindingConfig(config);
+});
+
+test("批次沒帶最近對話，就不叫他參考最近聊天；單人排程照舊", () => {
+    const [plan] = planScheduleBatches(setup(["甲甲", "乙乙"]), WEEK);
+    const text = JSON.stringify(buildBatchMessages(plan, WEEK));
+    assert.ok(text.includes("要符合你們目前的關係。") && !text.includes("最近聊天的內容"));
+    assert.ok(CALENDAR_ALIVE_RULES.join("").includes("目前的關係和最近聊天的內容"));
 });
 
 test("隔離：私聊、約定、手動事項的內容都不進合併的提示詞", () => {

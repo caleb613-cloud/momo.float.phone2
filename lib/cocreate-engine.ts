@@ -934,8 +934,8 @@ export async function generateCoCreateChapterAutoArchive(
   const systemPrompt = [
     "你是一位創作搭檔，需要為一本正在協作的小說生成「章節摘要」和「路人短評」。",
     "一律用台灣繁體中文書寫。",
-    "章節摘要：客觀概括本章關鍵事件、人物狀態變化、情緒/動機、鋪墊和伏筆。第三人稱敘述，200-400 字。",
-    "路人短評：用一個隨機視角（可以是閱讀這本書的讀者、咖啡店裡的看客、虛構的網友評論員等任意路人身份）對本章吐槽/點評，2-4 句。允許荒誕、犀利、調侃、片段式，但要扣緊本章具體情節，不要籠統讚美或冒犯作者。",
+    "章節摘要：客觀概括本章關鍵事件、人物狀態變化、情緒/動機、鋪墊和伏筆。第三人稱敘述，不超過正文的長度，最多 400 字。只寫正文寫到的，禁止推測，也禁止交代正文沒寫什麼。",
+    "路人短評：用一個隨機視角（可以是閱讀這本書的讀者、咖啡店裡的看客、虛構的網友評論員等任意路人身份）對本章吐槽/點評，2-4 句。允許荒誕、犀利、調侃、片段式，但要扣緊本章具體情節，只談劇情，禁止籠統讚美或冒犯作者。",
     "",
     "嚴格按下面格式輸出，不要任何額外解釋：",
     "<chapter_summary>",
@@ -950,7 +950,6 @@ export async function generateCoCreateChapterAutoArchive(
     `【專案】《${session.title || "未命名作品"}》`,
     session.subtitle ? `【副題】${session.subtitle}` : "",
     `【章節】第 ${chapter.num} 章 · ${chapter.title} / ${chapter.titleEn}`,
-    `【字數】${chapter.words} 字`,
   ].filter(Boolean).join("\n");
 
   const userPrompt = [

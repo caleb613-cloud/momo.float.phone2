@@ -591,7 +591,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                         </div>
                         <div className="flex gap-2 w-full">
                             <button className="ui-btn ui-btn-ghost flex-1" onClick={handleMergeDismiss}>
-                                暫不合並
+                                暫不合併
                             </button>
                             <button
                                 className="ui-btn ui-btn-primary flex-1"
@@ -791,7 +791,7 @@ function SessionItem({ session, onSelect, isPinned }: { session: ChatSession, on
                         <span
                             className="chat-inbox-unread"
                             data-single={session.unreadCount === 1 || undefined}
-                            aria-label={`${session.unreadCount} 條未讀訊息`}
+                            aria-label={`${session.unreadCount} 則未讀訊息`}
                         >
                             {session.unreadCount > 99 ? "99+" : session.unreadCount}
                         </span>
