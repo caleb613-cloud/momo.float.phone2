@@ -1,5 +1,5 @@
-// lib/float-invites.ts — 主動約你出門：角色偶爾在私聊裡約你，答應就寫進日程（見面約定）。
-// 每個角色最多每 N 天一次（可設 3/5/7/關閉），只在他那邊 09:00–21:00，每天最多擲一次骰、嘗試一次生成。
+// lib/float-invites.ts — 主動約你：角色偶爾在私聊裡約你（能見面約出門，不能見面約線上的事），答應就寫進日程（見面約定）。
+// 每個角色最多每 N 天一次（可設 3/5/7、自己填 1～60、關閉），只在他那邊 09:00–21:00，每天最多擲一次骰、嘗試一次生成。
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
@@ -28,6 +28,8 @@ export const FLOAT_INVITES_UPDATED_EVENT = "float-invites-updated";
 
 export const INVITE_INTERVAL_OPTIONS = [3, 5, 7, 0] as const; // 0 = 關閉
 export const INVITE_DEFAULT_INTERVAL = 5;
+export const INVITE_INTERVAL_MAX = 60;
+const isInterval = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 0 && Number(value) <= INVITE_INTERVAL_MAX;
 export const INVITE_CHANCE = 0.25;
 export const INVITE_HOUR_FROM = 9;
 export const INVITE_HOUR_TO = 21;
@@ -62,6 +64,15 @@ function pickInviteKind(characterId: string): { kind: "inperson" | "online" | "s
   if (m.mode === "sometimes") return { kind: Math.random() < INVITE_IN_PERSON_CHANCE_SOMETIMES ? "inperson" : "online", note: "" };
   if (m.mode === "special" && m.note) return { kind: "special", note: m.note };
   return { kind: "inperson", note: "" };
+}
+
+/** 設定頁那句說明：照你們能不能見面，約的事不一樣 */
+export function inviteWayText(characterId: string): string {
+  const { mode, note } = getMeetMode(characterId);
+  if (mode === "no") return "約你一起做線上的事，像視訊、看同一部片，白天才會開口";
+  if (mode === "sometimes") return "有時約見面，有時約線上的事，白天才會開口";
+  if (mode === "special" && note) return "照你們能見面的方式約，白天才會開口";
+  return "約你出門，白天才會開口";
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -108,11 +119,11 @@ export function loadInvitePrefs(): Record<string, number> {
 
 export function getInviteInterval(characterId: string): number {
   const v = loadInvitePrefs()[characterId];
-  return (INVITE_INTERVAL_OPTIONS as readonly number[]).includes(v) ? v : INVITE_DEFAULT_INTERVAL;
+  return isInterval(v) ? v : INVITE_DEFAULT_INTERVAL;
 }
 
 export function setInviteInterval(characterId: string, days: number): void {
-  if (!(INVITE_INTERVAL_OPTIONS as readonly number[]).includes(days)) return;
+  if (!isInterval(days)) return;
   kvSet(FLOAT_INVITE_PREFS_KEY, JSON.stringify({ ...loadInvitePrefs(), [characterId]: days }));
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(FLOAT_INVITES_UPDATED_EVENT));
 }
@@ -343,7 +354,7 @@ export async function maybeSendFloatInvite(now: Date = new Date()): Promise<void
       .map(s => s.contactId)
       .filter(id => {
         if (!canInvite(id)) return false;
-        const days = (INVITE_INTERVAL_OPTIONS as readonly number[]).includes(prefs[id]) ? prefs[id] : INVITE_DEFAULT_INTERVAL;
+        const days = isInterval(prefs[id]) ? prefs[id] : INVITE_DEFAULT_INTERVAL;
         if (days === 0) return false;
         if (state[id] === today) return false;
         const mine = invites.filter(i => i.characterId === id);

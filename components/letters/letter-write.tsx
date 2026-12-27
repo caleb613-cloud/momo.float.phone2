@@ -1,5 +1,5 @@
 // components/letters/letter-write.tsx — 寫一封信：我寫慢信給他，或請他寫一封給未來的我。
-// 寄信、請他寫信的流程和聊天資訊頁「寫給未來的信」相同（同一份資料、同一個生成鍵）。
+// 請他寫信同一個角色同時只跑一次；還沒寄出的字離開也留著。
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import {
 } from "@/lib/future-letters";
 import { isGenerationRunning, runGenerationOnce } from "@/lib/generation-runs";
 import { useGenerationFailure, useGenerationRunning } from "@/lib/use-generation-running";
+import { HisLettersToggle } from "./his-letters-toggle";
 import { giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
 
 /** 封好的那封：誰寫的、哪天到 */
@@ -132,6 +133,10 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
           </div>
           {error && <p className="letters-error" role="alert">{error}</p>}
           <button type="button" className="letter-pill" disabled={writing} onClick={() => void askHim()}>{writing ? "寫信中…" : "請他寫"}</button>
+          <div className="letters-auto">
+            <p>他會主動寫信給你<small>一週最多一封，不多用 API</small></p>
+            <HisLettersToggle characterId={characterId} />
+          </div>
         </>
       )}
     </div>

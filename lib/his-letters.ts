@@ -6,7 +6,7 @@ import { loadOwnerCalendarPlans } from "./calendar-storage";
 import { loadCharacters } from "./character-storage";
 import { isCharacterGone } from "./gone";
 import { daysBetween, futureDaysIn } from "./date-anchors";
-import { letterClaimedAt, letterLengthRule, claimLetter, loadFutureLetters, addOwnLetter, isUserLetter, releaseLetterClaim, removeLetters, userLetterZone, type FutureLetter } from "./future-letters";
+import { FUTURE_LETTERS_UPDATED_EVENT, letterClaimedAt, letterLengthRule, claimLetter, loadFutureLetters, addOwnLetter, isUserLetter, releaseLetterClaim, removeLetters, userLetterZone, type FutureLetter } from "./future-letters";
 import { nextDay, zonedDay } from "./letter-post";
 import type { LetterInReply } from "./letter-tag";
 
@@ -35,6 +35,7 @@ function savePref(characterId: string, change: (pref: Pref) => Pref): void {
 export const isHisLettersOn = (characterId: string): boolean => !loadPrefs()[characterId]?.off;
 export function setHisLettersOn(characterId: string, on: boolean): void {
   savePref(characterId, ({ off: _off, ...rest }) => on ? rest : { ...rest, off: true });
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(FUTURE_LETTERS_UPDATED_EVENT));
 }
 
 const ownLetters = (characterId: string): FutureLetter[] => loadFutureLetters().filter(l => l.characterId === characterId && !isUserLetter(l) && l.own);

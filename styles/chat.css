@@ -8168,7 +8168,7 @@ html.chat-active {
 .chat-now-line { width: 100%; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; word-break: break-word; font-size: calc(15px*var(--app-text-scale,1)); color: var(--c-text); text-align: center; margin: 8px 0 4px; line-height: 1.6; }
 .chat-now-time { font-size: calc(12px*var(--app-text-scale,1)); color: var(--c-icon); text-align: center; margin: 0 0 4px; }
 
-/* ── 約你出門的邀約卡 ── */
+/* ── 主動約你的邀約卡 ── */
 .float-invite-card { margin-top: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--c-card-border, #e0e0e0); background: var(--c-card, transparent); color: var(--c-text); min-width: 180px; }
 .float-invite-where { font-size: calc(14px*var(--app-text-scale,1)); font-weight: 600; }
 .float-invite-when { font-size: calc(12px*var(--app-text-scale,1)); color: var(--c-icon); margin: 2px 0 8px; }
@@ -8178,6 +8178,8 @@ html.chat-active {
 .float-invite-accept { border: 1px solid var(--c-icon-active); color: var(--c-icon-active); background: transparent; }
 .float-invite-result { font-size: calc(12px*var(--app-text-scale,1)); color: var(--c-icon); }
 .float-invite-intervals { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.float-invite-days { flex: 1 0 100%; font-size: calc(13px * var(--app-text-scale, 1)); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.float-invite-days .ui-input { width: 76px; min-width: 0; padding-inline: 8px; text-align: center; }
 /* 選項多的列：標題說明在上、選項換到下一行，窄螢幕不把標題擠成直條 */
 .menu-item.menu-item-stacked { flex-wrap: wrap; row-gap: 10px; }
 .menu-item.menu-item-stacked > .menu-right { flex: 1 0 100%; flex-wrap: wrap; gap: 6px; justify-content: flex-start; margin-left: 0; }
