@@ -1,3 +1,5 @@
+import type { GameAbility } from "./game-access";
+
 import type { LLMMessage } from "./llm-prompt-assembler";
 
 export type GameTemplateSource = "builtin" | "community" | "local";
@@ -29,6 +31,8 @@ export type GameTemplate = {
   pickerHtml: string;
   gameHtml: string;
   allowExternalControl: boolean;
+  /** 工坊做的遊戲：用到角色、模型或遊戲記憶時先問一次，畫面仍跟 Float 隔離 */
+  workshopGame?: boolean;
   purchaseCount: number;
   rating: number;
   likeCount: number;
@@ -56,6 +60,8 @@ export type GameInstalledItem = {
   status: GameInstalledStatus;
   playCount: number;
   lastPlayedAt?: string;
+  /** 工坊遊戲：她允許過的事 */
+  grantedAbilities?: GameAbility[];
 };
 
 export type GameCollectionFolder = {

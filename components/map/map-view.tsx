@@ -18,6 +18,8 @@ import { expandEvent, companionDeclare, resolveRound, rollD100, ROLL_LABELS, for
 import { STAT_LABELS, ALL_STATS } from "@/lib/map-types";
 import MapRenderer, { goalOf, MapStrip } from "./map-renderer";
 import MapTextStream from "./map-text-stream";
+import { usePageDraft } from "@/lib/use-page-draft";
+import { steadyTap } from "@/lib/steady-tap";
 import { NO_API_MESSAGE } from "@/lib/provider-error-text";
 import { beginGenerationRun, isGenerationRunning } from "@/lib/generation-runs";
 import type { ApiConfig } from "@/lib/settings-types";
@@ -70,8 +72,9 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
   const [toolTab, setToolTab] = useState<"map" | "contacts" | "bag">("map");
   const [inEvent, setInEvent] = useState(save.pendingEvent?.inEvent || false);
   const [currentChoices, setCurrentChoices] = useState<EventChoice[] | null>(save.pendingEvent?.choices || null);
-  const [freeText, setFreeText] = useState("");
-  const [freeAction, setFreeAction] = useState("");
+  // 儲存離開再回來，說、做兩格打到一半的字還在
+  const [freeText, setFreeText] = usePageDraft<string>(`map:${world.id}:say`, "");
+  const [freeAction, setFreeAction] = usePageDraft<string>(`map:${world.id}:do`, "");
   const [diceOverlay, setDiceOverlay] = useState<{ name: string; stat: string; statValue: number; context: string; label: string; isPlayer: boolean } | null>(null);
   const [diceRolling, setDiceRolling] = useState(false);
   const [diceNumber, setDiceNumber] = useState(0);
@@ -493,7 +496,12 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
         pacing: save.pacing,
       };
 
-      const scene = await expandEvent(dmCtx, companionIds, apiConfig);
+      // 事件開場也帶上到目前為止的對話（之後每一輪本來就帶），不然開場那段會忘記剛剛發生什麼；不存進事件內容
+      const previousDialogue = streamRef.current
+        .filter(m => m.type !== "system")
+        .map(m => m.speaker ? `${m.speaker}: ${m.text}` : m.text)
+        .join("\n");
+      const scene = await expandEvent({ ...dmCtx, previousDialogue }, companionIds, apiConfig);
       const dmScene = scene as EventScene & { dmSituation?: string; worldEvents?: string[] };
       if (dmScene.worldEvents?.length) setWorldEvents(dmScene.worldEvents);
 
@@ -1631,7 +1639,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
           )}
 
           {/* ── Input area (hidden during loading) ── */}
-          {!eventLoading && !eventContinueLoading && <div className="adv-write">
+          {!eventLoading && !eventContinueLoading && <div className="adv-write" {...steadyTap}>
             <div>
               {/* Speech input */}
               <input
@@ -1956,7 +1964,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                   <div className="adv-now">
                     <div>
                       <h2>{node.name}</h2>
-                      <p>{node.id === save.currentNodeId ? "你在這裡" : node.type === "l1" ? "主要地點" : node.type === "l2" ? "地點" : "小地點"}</p>
+                      <p>{node.id === save.currentNodeId ? "你在這裡" : node.type === "l1" ? "主要地點" : node.type === "l2" ? "地點" : "小地點"}{inEvent ? "・先結束眼前的事件，才能去別的地方" : ""}</p>
                     </div>
                     {canGo && (
                       <button type="button" className="adv-go" onClick={() => { handleMoveWithAgents(node.id); setShowToolPanel(false); }}>
@@ -2160,12 +2168,12 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                 fontFamily: "inherit",
               }}
             >
-              <div style={{ padding: "16px 16px 12px", borderBottom: "1px solid var(--c-adv-input-border)", background: "var(--c-adv-debug-header-bg)", flexShrink: 0 }}>
+              <div style={{ padding: "var(--adv-debug-pad, 16px 16px 12px)", borderBottom: "1px solid var(--c-adv-input-border)", background: "var(--c-adv-debug-header-bg)", flexShrink: 0 }}>
                 <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: "calc(18px*var(--app-text-scale,1))", fontWeight: "var(--adv-debug-weight, 800)" as "bold", color: "var(--c-adv-text)", lineHeight: 1.2 }}>除錯記錄</div>
                     <div style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-muted)", marginTop: 5, lineHeight: 1.4 }}>
-                      {debugLog.length > 0 ? `${debugLog.length} 條互動記錄` : "觸發事件後會顯示 LLM 互動記錄"}
+                      {debugLog.length > 0 ? `${debugLog.length} 條互動記錄` : "觸發事件後會顯示 AI 互動記錄"}
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
@@ -2217,7 +2225,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               <div style={{ flex: 1, overflow: "auto", padding: "14px 14px 18px" }}>
                 {filteredLog.length === 0 ? (
                   <div style={{ color: "var(--c-adv-text-muted)", fontSize: "calc(13px*var(--app-text-scale,1))", textAlign: "center", padding: "64px 18px" }}>
-                    {debugLog.length === 0 ? "目前頁面暫無 LLM 互動記錄；觸發事件或繼續行動後會顯示。" : "此分類暫無記錄"}
+                    {debugLog.length === 0 ? "目前頁面暫無 AI 互動記錄；觸發事件或繼續行動後會顯示。" : "此分類暫無記錄"}
                   </div>
                 ) : filteredLog.map((log, i) => {
                   const char = isChar(log.type);

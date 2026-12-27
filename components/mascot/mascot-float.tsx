@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { ArrowRight, BookOpen, Drama, House, Paintbrush, Paperclip, Regex, RotateCcw, SlidersHorizontal, Square } from "lucide-react";
 import {
   getMascotState,
   isMascotPanelOpen,
@@ -147,12 +148,12 @@ function DiyWidgetPreviewDialog({ request, onClose }: { request: DiyWidgetPrevie
   const scale = Math.min(1, 300 / w, 430 / h);
   return (
     <div
-      style={{ position: "fixed", inset: 0, zIndex: 4000, background: "rgba(10,10,14,0.55)", display: "flex", alignItems: "center", justifyContent: "center" }}
+      style={{ position: "fixed", inset: 0, zIndex: 4000, background: "rgba(20,28,42,0.34)", display: "flex", alignItems: "center", justifyContent: "center" }}
       onClick={onClose}
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div
-        style={{ background: "#1c1d24", borderRadius: 18, padding: "14px 16px 16px", maxWidth: "88vw", boxShadow: "0 18px 48px rgba(0,0,0,0.45)" }}
+        style={{ background: "rgba(58,70,88,0.97)", borderRadius: 18, padding: "14px 16px 16px", maxWidth: "88vw", boxShadow: "0 18px 48px rgba(10,16,30,0.3)" }}
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, gap: 12 }}>
@@ -177,7 +178,7 @@ function DiyWidgetPreviewDialog({ request, onClose }: { request: DiyWidgetPrevie
             />
           </div>
         </div>
-        <div style={{ color: "rgba(255,255,255,0.45)", fontSize: "calc(10.5px*var(--app-text-scale,1))", textAlign: "center", marginTop: 8 }}>
+        <div style={{ color: "rgba(255,255,255,0.75)", fontSize: "calc(10.5px*var(--app-text-scale,1))", textAlign: "center", marginTop: 8 }}>
           預覽為沙箱渲染，配置不會儲存
         </div>
       </div>
@@ -770,12 +771,12 @@ export function MascotFloat() {
 
   // Selected module from grid (shows teleport button before navigating)
   const MODULES = [
-    { id: "characters", icon: "🎭", label: "角色卡" },
-    { id: "worldbook", icon: "📖", label: "世界書" },
-    { id: "regex", icon: "✨", label: "正則" },
-    { id: "presets", icon: "🎨", label: "預設" },
-    { id: "css", icon: "🖌️", label: "CSS" },
-    { id: "new_session", icon: "🔄", label: "新會話" },
+    { id: "characters", icon: Drama, label: "角色卡" },
+    { id: "worldbook", icon: BookOpen, label: "世界書" },
+    { id: "regex", icon: Regex, label: "正則" },
+    { id: "presets", icon: SlidersHorizontal, label: "預設" },
+    { id: "css", icon: Paintbrush, label: "CSS" },
+    { id: "new_session", icon: RotateCcw, label: "新會話" },
   ] as const;
   const [selectedModule, setSelectedModule] = useState<string | null>(null);
 
@@ -950,7 +951,14 @@ export function MascotFloat() {
       closeMascotPanel();
     }
     if (dragState.current.moved) {
-      setFloatPos({ left: dragState.current.startLeft + dx, top: dragState.current.startTop + dy });
+      // 不讓球被拖出畫面，也不壓到狀態列和手機底部橫條
+      const shell = floatRef.current?.closest<HTMLElement>("[data-ui='phone-screen']");
+      const maxLeft = (shell?.clientWidth ?? 390) - MASCOT_FLOAT_WIDTH - 4;
+      const maxTop = (shell?.clientHeight ?? 844) - MASCOT_FLOAT_HEIGHT - 34;
+      setFloatPos({
+        left: Math.min(maxLeft, Math.max(4, dragState.current.startLeft + dx)),
+        top: Math.min(maxTop, Math.max(48, dragState.current.startTop + dy)),
+      });
     }
   }, []);
 
@@ -1180,19 +1188,57 @@ export function MascotFloat() {
           inset: 0;
           z-index: 9998;
         }
+        /* 跟桌面的底部列同一塊玻璃（--c-home-glass 跟著深淺色和使用者的主題色走），下面多墊一層讓字站得住 */
         .mascot-panel {
+          --msc-text: var(--c-home-text, #fff);
+          --msc-dim: color-mix(in srgb, var(--msc-text) 82%, transparent);
+          --msc-line: color-mix(in srgb, var(--msc-text) 24%, transparent);
+          --msc-fill: color-mix(in srgb, var(--msc-text) 9%, transparent);
+          --msc-fill-strong: color-mix(in srgb, var(--msc-text) 17%, transparent);
+          --msc-own: color-mix(in srgb, var(--msc-text) 11%, transparent);
+          --msc-accent: var(--msc-text);
+          --msc-alert: #ffe9e6;
+          --msc-good: #b9e6c4;
+          --msc-dusk: brightness(.49);
+          --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(38 46 68 / 26%);
           position: absolute;
           width: min(280px, 75vw);
           z-index: 9999;
-          background: var(--mascot-panel-bg, rgba(10, 8, 20, 0.92));
-          border: var(--mascot-panel-border, 1px solid rgba(255,255,255,0.1));
+          background: var(--mascot-panel-bg, var(--msc-glass));
+          border: var(--mascot-panel-border, .6px solid var(--msc-line));
           border-radius: var(--mascot-panel-radius, 16px);
           padding: 16px;
-          box-shadow: var(--mascot-panel-shadow, 0 8px 32px rgba(0,0,0,0.4));
+          box-shadow: var(--mascot-panel-shadow, 0 10px 30px rgb(10 16 30 / 26%), inset 0 0 0 .6px rgb(255 255 255 / 8%));
+          /* 把後面的天空壓暗一點，玻璃就不用很厚，看得到雲，字也站得住 */
+          -webkit-backdrop-filter: blur(var(--msc-blur, 18px)) saturate(1.15) var(--msc-dusk);
+          backdrop-filter: blur(var(--msc-blur, 18px)) saturate(1.15) var(--msc-dusk);
           animation: mascot-panel-in 0.25s ease;
           transform-origin: right bottom;
           will-change: transform, opacity;
+          display: flex;
+          flex-direction: column;
         }
+        :where([data-float-theme="dark"][data-float-dark="app"]) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(30 40 52 / 34%); }
+        /* 在別的 App 裡：淺色換成霧白玻璃、深字，不在亮的頁面上放一塊深藍 */
+        :where(html:not([data-float-theme="dark"]) .phone-shell:not([data-app=""])) .mascot-panel {
+          --msc-text: var(--c-text-title);
+          --msc-line: color-mix(in srgb, var(--msc-text) 15%, transparent);
+          --msc-fill: color-mix(in srgb, var(--msc-text) 5%, transparent);
+          --msc-fill-strong: color-mix(in srgb, var(--c-icon-active) 13%, transparent);
+          --msc-own: color-mix(in srgb, var(--c-icon-active) 13%, transparent);
+          --msc-alert: #8e2f2a;
+          --msc-good: #2f6b45;
+          --msc-dusk: brightness(1.04);
+          --msc-blur: 30px;
+          /* 頁面上的大字糊開後不能還認得出來，所以比桌面那版厚 */
+          --msc-glass: color-mix(in srgb, var(--c-panel) 91%, transparent);
+        }
+        :where([data-float-theme="dark"][data-float-dark="app"] .phone-shell:not([data-app=""])) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(36 47 60 / 88%); }
+        /* 高度不夠時縮訊息那一塊，輸入框一直看得到 */
+        .mascot-panel > * { flex: none; }
+        .mascot-panel > .mascot-chat { flex: 0 1 auto; min-height: 108px; display: flex; flex-direction: column; }
+        .mascot-panel > .mascot-chat > :not(.mascot-chat-messages) { flex: none; }
+        .mascot-panel > .mascot-chat > .mascot-chat-messages { min-height: 0; }
         @keyframes mascot-panel-in {
           from { opacity: 0; transform: translateY(12px) scale(0.95); }
           to { opacity: 1; transform: translateY(0) scale(1); }
@@ -1214,7 +1260,7 @@ export function MascotFloat() {
           align-items: center;
           justify-content: center;
           padding: 16px;
-          background: rgba(0,0,0,0.5);
+          background: rgba(20,28,42,0.34);
           backdrop-filter: blur(10px);
           user-select: none;
           -webkit-user-select: none;
@@ -1228,9 +1274,9 @@ export function MascotFloat() {
           gap: 11px;
           padding: 18px;
           border-radius: 20px;
-          background: linear-gradient(180deg, rgba(33,30,48,0.98), rgba(22,20,34,0.98));
+          background: linear-gradient(180deg, rgba(66,78,94,0.97), rgba(48,59,74,0.97));
           border: 1px solid rgba(255,255,255,0.1);
-          box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+          box-shadow: 0 24px 60px rgba(10,16,30,0.3);
           color: rgba(255,255,255,0.9);
           overflow: auto;
         }
@@ -1247,7 +1293,7 @@ export function MascotFloat() {
         }
         .mascot-nine-sub {
           margin-top: 4px;
-          color: rgba(255,255,255,0.45);
+          color: rgba(255,255,255,0.72);
           font-size: calc(11px*var(--app-text-scale,1));
           font-variant-numeric: tabular-nums;
         }
@@ -1284,7 +1330,7 @@ export function MascotFloat() {
           justify-content: center;
           border-radius: 10px;
           background: transparent;
-          color: rgba(255,255,255,0.48);
+          color: rgba(255,255,255,0.72);
           font-family: inherit;
           font-size: calc(11px*var(--app-text-scale,1));
           font-weight: 700;
@@ -1297,9 +1343,9 @@ export function MascotFloat() {
           color: rgba(255,255,255,0.75);
         }
         .mascot-nine-chip.is-active {
-          background: rgba(178,150,255,0.22);
+          background: rgba(173,204,238,0.22);
           color: rgba(255,255,255,0.95);
-          box-shadow: inset 0 0 0 1px rgba(178,150,255,0.2);
+          box-shadow: inset 0 0 0 1px rgba(173,204,238,0.2);
         }
 
         .mascot-nine-step {
@@ -1316,7 +1362,7 @@ export function MascotFloat() {
           align-items: center;
           justify-content: center;
           border-radius: 50%;
-          background: linear-gradient(180deg, rgba(178,150,255,0.98), rgba(150,118,250,0.98));
+          background: linear-gradient(180deg, #5d7ea6, #4a6a92);
           color: #fff;
           font-size: calc(11px*var(--app-text-scale,1));
           font-weight: 700;
@@ -1328,7 +1374,7 @@ export function MascotFloat() {
         }
         .mascot-nine-stepval {
           margin-left: auto;
-          color: rgba(178,150,255,0.95);
+          color: rgba(173,204,238,0.95);
           font-size: calc(12px*var(--app-text-scale,1));
           font-weight: 600;
           font-variant-numeric: tabular-nums;
@@ -1336,7 +1382,7 @@ export function MascotFloat() {
 
         .mascot-nine-hint {
           margin: -4px 0 0;
-          color: rgba(255,255,255,0.5);
+          color: rgba(255,255,255,0.72);
           font-size: calc(11px*var(--app-text-scale,1));
           line-height: 1.5;
         }
@@ -1362,7 +1408,7 @@ export function MascotFloat() {
           background-position: 0 0, 0 10px, 10px -10px, -10px 0;
         }
         .mascot-nine-loading {
-          color: rgba(255,255,255,0.45);
+          color: rgba(255,255,255,0.72);
           font-size: calc(12px*var(--app-text-scale,1));
         }
         .mascot-nine-imgwrap {
@@ -1464,7 +1510,7 @@ export function MascotFloat() {
         }
         .mascot-nine-textinput:focus {
           outline: none;
-          border-color: rgba(150,118,250,0.7);
+          border-color: rgba(74,106,146,0.7);
         }
         .mascot-nine-textinput::placeholder {
           color: rgba(60,55,80,0.4);
@@ -1519,7 +1565,7 @@ export function MascotFloat() {
         }
         .mascot-nine-editable-text:focus {
           background: rgba(255,255,255,0.42);
-          box-shadow: 0 0 0 1px rgba(150,118,250,0.38);
+          box-shadow: 0 0 0 1px rgba(74,106,146,0.38);
         }
         .mascot-nine-safe {
           position: absolute;
@@ -1553,7 +1599,7 @@ export function MascotFloat() {
           min-width: 0;
           height: 44px;
           margin: -9px 0;
-          accent-color: rgba(178,150,255,0.95);
+          accent-color: rgba(173,204,238,0.95);
           cursor: pointer;
           touch-action: none;
           -webkit-tap-highlight-color: transparent;
@@ -1577,11 +1623,11 @@ export function MascotFloat() {
         }
         .mascot-nine-btn:hover { background: rgba(255,255,255,0.14); }
         .mascot-nine-btn-primary {
-          background: linear-gradient(180deg, rgba(178,150,255,0.98), rgba(150,118,250,0.98));
+          background: linear-gradient(180deg, #5d7ea6, #4a6a92);
           color: #fff;
-          box-shadow: 0 5px 16px rgba(120,90,230,0.4);
+          box-shadow: 0 5px 16px rgba(20,32,50,0.3);
         }
-        .mascot-nine-btn-primary:hover { filter: brightness(1.06); background: linear-gradient(180deg, rgba(178,150,255,0.98), rgba(150,118,250,0.98)); }
+        .mascot-nine-btn-primary:hover { filter: brightness(1.06); background: linear-gradient(180deg, #5d7ea6, #4a6a92); }
         @media (max-width: 380px) {
           .mascot-nine-dialog {
             padding: 14px;
@@ -1596,7 +1642,7 @@ export function MascotFloat() {
         }
         /* ── Thinking indicator ── */
         .mascot-thinking {
-          color: var(--mascot-accent, rgba(200,180,240,0.95));
+          color: var(--mascot-accent, var(--msc-accent));
           font-weight: 500;
         }
         .mascot-thinking .mascot-dot {
@@ -1605,7 +1651,7 @@ export function MascotFloat() {
           height: 7px;
           margin: 0 2px;
           border-radius: 50%;
-          background: var(--mascot-accent, rgba(200,180,240,0.95));
+          background: var(--mascot-accent, var(--msc-accent));
           vertical-align: middle;
           animation: mascot-dot-bounce 1s infinite ease-in-out;
           box-shadow: 0 0 6px currentColor;
@@ -1637,7 +1683,7 @@ export function MascotFloat() {
         .mascot-msg-image-loading {
           width: 100px;
           height: 100px;
-          background: var(--mascot-btn-bg, rgba(255,255,255,0.04));
+          background: var(--mascot-btn-bg, var(--msc-fill));
           animation: mascot-img-pulse 1.2s ease-in-out infinite;
         }
         @keyframes mascot-img-pulse {
@@ -1657,12 +1703,12 @@ export function MascotFloat() {
           height: 50px;
           border-radius: 6px;
           overflow: hidden;
-          border: 1px solid var(--mascot-border, rgba(255,255,255,0.1));
-          background: var(--mascot-btn-bg, rgba(255,255,255,0.04));
+          border: 1px solid var(--mascot-border, var(--msc-line));
+          background: var(--mascot-btn-bg, var(--msc-fill));
           display: flex;
           align-items: center;
           justify-content: center;
-          color: var(--mascot-text-dim, rgba(255,255,255,0.45));
+          color: var(--mascot-text-dim, var(--msc-dim));
           font-size: calc(10px*var(--app-text-scale,1));
         }
         .mascot-pending-image-item::before {
@@ -1709,8 +1755,8 @@ export function MascotFloat() {
           height: 32px;
           border-radius: 50%;
           border: none;
-          background: var(--mascot-btn-bg, rgba(255,255,255,0.05));
-          color: var(--mascot-text, rgba(255,255,255,0.7));
+          background: var(--mascot-btn-bg, var(--msc-fill));
+          color: var(--mascot-text, var(--msc-text));
           font-size: calc(14px*var(--app-text-scale,1));
           cursor: pointer;
           transition: all 0.15s;
@@ -1720,7 +1766,7 @@ export function MascotFloat() {
           overflow: hidden;
         }
         .mascot-chat-attach:hover:not([aria-disabled="true"]) {
-          background: var(--mascot-btn-active, rgba(255,255,255,0.1));
+          background: var(--mascot-btn-active, var(--msc-fill-strong));
         }
         .mascot-chat-attach[aria-disabled="true"] {
           opacity: 0.3;
@@ -1746,10 +1792,10 @@ export function MascotFloat() {
           padding: 4px 8px;
           margin: 2px 0 2px 30px;
           border-radius: 6px;
-          background: var(--mascot-btn-bg, rgba(255,255,255,0.03));
-          border: 1px solid var(--mascot-border, rgba(255,255,255,0.06));
+          background: var(--mascot-btn-bg, var(--msc-fill));
+          border: 1px solid var(--mascot-border, var(--msc-line));
           font-size: calc(11px*var(--app-text-scale,1));
-          color: var(--mascot-text, rgba(255,255,255,0.55));
+          color: var(--mascot-text, var(--msc-text));
           line-height: 1.4;
           -webkit-user-select: none;
           user-select: none;
@@ -1771,23 +1817,23 @@ export function MascotFloat() {
           font-weight: 600;
         }
         .mascot-tool-step[data-running="1"] .mascot-tool-step-icon {
-          color: var(--mascot-accent, rgba(200,180,240,0.9));
+          color: var(--mascot-accent, var(--msc-accent));
           animation: mascot-tool-spin 1.4s linear infinite;
           display: inline-block;
         }
         .mascot-tool-step[data-success="1"] .mascot-tool-step-icon {
-          color: rgba(120,200,140,0.9);
+          color: var(--msc-good);
         }
         .mascot-tool-step[data-error="1"] .mascot-tool-step-icon {
-          color: rgba(220,90,90,0.9);
+          color: var(--msc-alert);
         }
         .mascot-tool-step-name {
           font-weight: 500;
-          color: var(--mascot-text, rgba(255,255,255,0.7));
+          color: var(--mascot-text, var(--msc-text));
           white-space: nowrap;
         }
         .mascot-tool-step-result {
-          color: var(--mascot-text-dim, rgba(255,255,255,0.4));
+          color: var(--mascot-text-dim, var(--msc-dim));
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
@@ -1833,11 +1879,11 @@ export function MascotFloat() {
           width: 36px;
           height: 4px;
           border-radius: 2px;
-          background: var(--mascot-text, rgba(255,255,255,0.6));
+          background: var(--mascot-text, var(--msc-text));
           transition: background 0.15s;
         }
         .mascot-module-drawer[data-open="true"] .mascot-drawer-handle-bar {
-          background: var(--mascot-accent, rgba(200,180,240,0.9));
+          background: var(--mascot-accent, var(--msc-accent));
         }
 
         /* ── Module Grid ── */
@@ -1855,22 +1901,22 @@ export function MascotFloat() {
           gap: 5px;
           padding: 6px 4px;
           border-radius: 10px;
-          border: 1px solid var(--mascot-border, rgba(255,255,255,0.06));
-          background: var(--mascot-btn-bg, rgba(255,255,255,0.03));
-          color: var(--mascot-text, rgba(255,255,255,0.6));
+          border: 1px solid var(--mascot-border, var(--msc-line));
+          background: var(--mascot-btn-bg, var(--msc-fill));
+          color: var(--mascot-text, var(--msc-text));
           font-size: calc(11px*var(--app-text-scale,1));
           font-family: inherit;
           cursor: pointer;
           transition: all 0.15s;
         }
         .mascot-grid-btn:active {
-          background: var(--mascot-btn-active, rgba(255,255,255,0.08));
+          background: var(--mascot-btn-active, var(--msc-fill-strong));
           transform: scale(0.95);
         }
         .mascot-grid-btn[data-selected="true"] {
-          background: var(--mascot-accent-bg, rgba(200,180,240,0.15));
-          border-color: var(--mascot-accent-border, rgba(200,180,240,0.3));
-          color: var(--mascot-accent, rgba(200,180,240,0.9));
+          background: var(--mascot-accent-bg, var(--msc-fill-strong));
+          border-color: var(--mascot-accent-border, var(--msc-line));
+          color: var(--mascot-accent, var(--msc-accent));
         }
         .mascot-grid-icon {
           font-size: calc(14px*var(--app-text-scale,1));
@@ -1881,16 +1927,16 @@ export function MascotFloat() {
         .mascot-teleport-btn {
           padding: 8px 20px;
           border-radius: 8px;
-          border: 1px solid var(--mascot-accent-border, rgba(200,180,240,0.25));
-          background: var(--mascot-accent-bg, rgba(200,180,240,0.15));
-          color: var(--mascot-accent, rgba(200,180,240,0.9));
+          border: 1px solid var(--mascot-accent-border, var(--msc-line));
+          background: var(--mascot-accent-bg, var(--msc-fill-strong));
+          color: var(--mascot-accent, var(--msc-accent));
           font-size: calc(12px*var(--app-text-scale,1));
           font-family: inherit;
           cursor: pointer;
           transition: all 0.15s;
         }
         .mascot-teleport-btn:active {
-          background: rgba(200,180,240,0.3);
+          background: var(--msc-fill-strong);
           transform: scale(0.95);
         }
         .mascot-clear-tools-btn {
@@ -1901,7 +1947,7 @@ export function MascotFloat() {
           border-radius: 10px;
           border: 1px solid rgba(255, 105, 105, 0.28);
           background: rgba(255, 105, 105, 0.1);
-          color: rgba(255, 190, 190, 0.92);
+          color: var(--msc-alert);
           font-size: calc(12px*var(--app-text-scale,1));
           font-family: inherit;
           cursor: pointer;
@@ -1912,7 +1958,7 @@ export function MascotFloat() {
           transform: scale(0.98);
         }
         .mascot-clear-tools-btn:disabled {
-          opacity: 0.45;
+          opacity: 0.8;
           cursor: not-allowed;
         }
 
@@ -1923,22 +1969,22 @@ export function MascotFloat() {
           gap: 6px;
           margin-bottom: 10px;
           font-size: calc(12px*var(--app-text-scale,1));
-          color: var(--mascot-accent, rgba(200,180,240,0.8));
+          color: var(--mascot-accent, var(--msc-accent));
         }
         .mascot-ctx-home {
           border: none;
           background: transparent;
-          color: var(--mascot-text-dim, rgba(255,255,255,0.35));
+          color: var(--mascot-text-dim, var(--msc-dim));
           font-size: calc(14px*var(--app-text-scale,1));
           cursor: pointer;
           padding: 0;
           line-height: 1;
         }
-        .mascot-ctx-home:active { color: var(--mascot-text, rgba(255,255,255,0.6)); }
+        .mascot-ctx-home:active { color: var(--mascot-text, var(--msc-text)); }
 
         /* ── Chat area ── */
         .mascot-chat {
-          border-top: 1px solid var(--mascot-border, rgba(255,255,255,0.06));
+          border-top: 1px solid var(--mascot-border, var(--msc-line));
           padding-top: 10px;
         }
         .mascot-chat-messages {
@@ -2020,13 +2066,13 @@ export function MascotFloat() {
           transform: translateX(-50%);
         }
         .mascot-msg[data-role="mascot"] .mascot-msg-bubble {
-          background: var(--mascot-bubble-mascot-bg, rgba(200,180,240,0.12));
-          color: var(--mascot-bubble-mascot-text, rgba(255,255,255,0.8));
+          background: var(--mascot-bubble-mascot-bg, var(--msc-fill));
+          color: var(--mascot-bubble-mascot-text, var(--msc-text));
           border-top-left-radius: 2px;
         }
         .mascot-msg[data-role="user"] .mascot-msg-bubble {
-          background: var(--mascot-bubble-user-bg, rgba(255,255,255,0.1));
-          color: var(--mascot-bubble-user-text, rgba(255,255,255,0.75));
+          background: var(--mascot-bubble-user-bg, var(--msc-own));
+          color: var(--mascot-bubble-user-text, var(--msc-text));
           border-top-right-radius: 2px;
         }
         .mascot-chat-row {
@@ -2037,23 +2083,23 @@ export function MascotFloat() {
           flex: 1;
           padding: 8px 12px;
           border-radius: 20px;
-          border: 1px solid var(--mascot-border, rgba(255,255,255,0.1));
-          background: var(--mascot-input-bg, rgba(255,255,255,0.04));
-          color: var(--mascot-text, rgba(255,255,255,0.8));
+          border: 1px solid var(--mascot-border, var(--msc-line));
+          background: var(--mascot-input-bg, var(--msc-fill));
+          color: var(--mascot-text, var(--msc-text));
           font-size: calc(13px*var(--app-text-scale,1));
           font-family: inherit;
           outline: none;
         }
         .mascot-chat-input::placeholder {
-          color: var(--mascot-text-dim, rgba(255,255,255,0.25));
+          color: var(--mascot-text-dim, var(--msc-dim));
         }
         .mascot-chat-send {
           width: 36px;
           height: 36px;
           border-radius: 50%;
           border: none;
-          background: rgba(200,180,240,0.15);
-          color: rgba(200,180,240,0.8);
+          background: var(--msc-fill-strong);
+          color: var(--msc-text);
           cursor: pointer;
           display: flex;
           align-items: center;
@@ -2062,7 +2108,7 @@ export function MascotFloat() {
           font-size: calc(16px*var(--app-text-scale,1));
         }
         .mascot-chat-send:active {
-          background: rgba(200,180,240,0.3);
+          background: var(--msc-fill-strong);
         }
 
         /* ── Confirmation dialog ── */
@@ -2072,17 +2118,17 @@ export function MascotFloat() {
         }
         .mascot-confirm-label {
           font-size: calc(11px*var(--app-text-scale,1));
-          color: rgba(255,255,255,0.4);
+          color: var(--msc-dim);
           margin-bottom: 4px;
         }
         .mascot-confirm-value {
           font-size: calc(13px*var(--app-text-scale,1));
-          color: rgba(255,255,255,0.8);
+          color: var(--msc-text);
           margin-bottom: 6px;
         }
         .mascot-confirm-chars {
           font-size: calc(12px*var(--app-text-scale,1));
-          color: rgba(200,180,240,0.8);
+          color: var(--msc-text);
           margin-bottom: 12px;
         }
         .mascot-confirm-btns {
@@ -2093,24 +2139,24 @@ export function MascotFloat() {
         .mascot-confirm-btn {
           padding: 7px 16px;
           border-radius: 8px;
-          border: 1px solid rgba(255,255,255,0.1);
+          border: 1px solid var(--msc-line);
           background: transparent;
-          color: rgba(255,255,255,0.5);
+          color: var(--msc-text);
           font-size: calc(12px*var(--app-text-scale,1));
           font-family: inherit;
           cursor: pointer;
         }
         .mascot-confirm-btn:active { background: rgba(255,255,255,0.06); }
         .mascot-confirm-btn[data-primary="true"] {
-          background: rgba(200,180,240,0.15);
-          border-color: rgba(200,180,240,0.25);
-          color: rgba(200,180,240,0.9);
+          background: var(--msc-fill-strong);
+          border-color: var(--msc-line);
+          color: var(--msc-text);
         }
 
         /* ── Return hint ── */
         .mascot-return-hint {
           font-size: calc(10px*var(--app-text-scale,1));
-          color: rgba(255,255,255,0.2);
+          color: var(--msc-dim);
           text-align: center;
           margin-top: 10px;
           letter-spacing: 0.05em;
@@ -2177,7 +2223,12 @@ export function MascotFloat() {
             const panelW = Math.min(280, shellW * 0.75);
             const onRight = ballLeft > shellW / 2;
             const pLeft = onRight ? Math.max(8, ballLeft + 56 - panelW) : Math.min(ballLeft, shellW - panelW - 8);
-            const pBottom = shellH - ballTop + 8;
+            // 面板開在球的上面；球在畫面上半時改開在下面。放不下就在面板裡捲，不會跑出畫面
+            const ballBottom = ballTop + (ballRect?.height ?? MASCOT_FLOAT_HEIGHT);
+            const openBelow = ballTop < shellH / 2;
+            const panelPlace: React.CSSProperties = openBelow
+              ? { top: ballBottom + 8, maxHeight: shellH - ballBottom - 8 - 34, transformOrigin: "right top" }
+              : { bottom: shellH - ballTop + 8, maxHeight: ballTop - 8 - 48 };
             const moduleDrawer = (
               <div className="mascot-module-drawer" data-open={moduleDrawerOpen ? "true" : undefined}>
                 <button
@@ -2207,14 +2258,14 @@ export function MascotFloat() {
                             handleModuleSelect(m.id);
                           }}
                         >
-                          <span className="mascot-grid-icon">{m.icon}</span>{m.label}
+                          <m.icon className="mascot-grid-icon" size={15} strokeWidth={1.5} aria-hidden="true" />{m.label}
                         </button>
                       ))}
                     </div>
                     {selectedModule && (
                       <div style={{ textAlign: "center", marginBottom: 10 }}>
                         <button className="mascot-teleport-btn" onClick={handleTeleport}>
-                          ✦ 傳送到{MODULES.find((m) => m.id === selectedModule)?.label} →
+                          傳送到{MODULES.find((m) => m.id === selectedModule)?.label} →
                         </button>
                       </div>
                     )}
@@ -2233,7 +2284,7 @@ export function MascotFloat() {
             return (
             <div
               className="mascot-panel"
-              style={{ left: pLeft, bottom: pBottom }}
+              style={{ left: pLeft, overflowY: "auto", ...panelPlace }}
               onPointerDown={() => {
                 if (activeMascotMessageIndex !== null) closeMascotMessageMenu();
               }}
@@ -2279,7 +2330,7 @@ export function MascotFloat() {
 	                          if (isThinking || pendingImages.length >= 4) { e.preventDefault(); return; }
 	                        }}
 	                      >
-	                        📎
+	                        <Paperclip size={16} strokeWidth={1.5} aria-hidden="true" />
 	                        <input
 	                          type="file"
 	                          accept="image/*"
@@ -2307,8 +2358,8 @@ export function MascotFloat() {
                         disabled={isThinking}
                       />
                       {isThinking
-                        ? <button className="mascot-chat-send" onClick={stopMascotGeneration} style={{ color: "var(--c-danger, #e53e3e)" }}>■</button>
-                        : <button className="mascot-chat-send" onClick={handleSend}>→</button>
+                        ? <button className="mascot-chat-send" onClick={stopMascotGeneration} aria-label="停止"><Square size={12} strokeWidth={0} fill="currentColor" aria-hidden="true" /></button>
+                        : <button className="mascot-chat-send" onClick={handleSend} aria-label="傳送"><ArrowRight size={17} strokeWidth={1.6} aria-hidden="true" /></button>
                       }
                     </div>
                   </div>
@@ -2320,8 +2371,8 @@ export function MascotFloat() {
                 <>
                   {/* Non-desktop: context header + chat */}
                   <div className="mascot-ctx-header">
-                    <button className="mascot-ctx-home" onClick={() => mascotNavigate("desktop")} title="回到桌面">🏠</button>
-                    <span>📍 {context.label}{context.mode === "editing" ? " (編輯中)" : ""}</span>
+                    <button className="mascot-ctx-home" onClick={() => mascotNavigate("desktop")} title="回到桌面" aria-label="回到桌面"><House size={16} strokeWidth={1.5} aria-hidden="true" /></button>
+                    <span>{context.label}{context.mode === "editing" ? " (編輯中)" : ""}</span>
                   </div>
 
                   {/* Worldbook editing: show confirmation before entering chat */}
@@ -2387,7 +2438,7 @@ export function MascotFloat() {
 	                            if (isThinking || pendingImages.length >= 4) { e.preventDefault(); return; }
 	                          }}
 	                        >
-	                          📎
+	                          <Paperclip size={16} strokeWidth={1.5} aria-hidden="true" />
 	                          <input
 	                            type="file"
 	                            accept="image/*"
@@ -2414,8 +2465,8 @@ export function MascotFloat() {
                           disabled={isThinking}
                         />
                         {isThinking
-                        ? <button className="mascot-chat-send" onClick={stopMascotGeneration} style={{ color: "var(--c-danger, #e53e3e)" }}>■</button>
-                        : <button className="mascot-chat-send" onClick={handleSend}>→</button>
+                        ? <button className="mascot-chat-send" onClick={stopMascotGeneration} aria-label="停止"><Square size={12} strokeWidth={0} fill="currentColor" aria-hidden="true" /></button>
+                        : <button className="mascot-chat-send" onClick={handleSend} aria-label="傳送"><ArrowRight size={17} strokeWidth={1.6} aria-hidden="true" /></button>
                       }
                       </div>
                     </div>

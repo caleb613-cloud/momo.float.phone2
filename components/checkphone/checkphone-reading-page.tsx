@@ -8,6 +8,7 @@ import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bili
 import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
 import { ConfirmDialog } from "@/components/ui";
 import type { Character } from "@/lib/character-types";
+import { formatCheckPhoneTimeLabel } from "@/lib/checkphone-text-compat";
 import type {
   CheckPhoneReadingBook,
   CheckPhoneReadingPayload,
@@ -22,6 +23,14 @@ type CheckPhoneReadingPageProps = {
 };
 
 type ReadingTabId = "current" | "highlights" | "library" | "notes";
+
+// 存檔裡的狀態是英文代碼，畫面顯示中文
+const BOOK_STATUS_LABEL: Record<string, string> = {
+  reading: "在讀",
+  finished: "已讀完",
+  wishlist: "想讀",
+  paused: "暫停",
+};
 
 const READING_TABS: Array<{ id: ReadingTabId; label: string; icon: typeof BookOpenText }> = [
   { id: "current", label: "在讀", icon: BookOpenText },
@@ -320,7 +329,7 @@ export function CheckPhoneReadingPage({ character, onBack }: CheckPhoneReadingPa
                         <p><CheckPhoneBilingualText text={item.body} tone="reading" /></p>
                         <div className="cp-reading-meta-row">
                           <span><CheckPhoneBilingualText text={book?.title || "未知書籍"} tone="reading" /></span>
-                          <em>{item.updatedLabel}</em>
+                          <em>{formatCheckPhoneTimeLabel(item.updatedLabel)}</em>
                         </div>
                       </article>
                     );
@@ -380,7 +389,7 @@ export function CheckPhoneReadingPage({ character, onBack }: CheckPhoneReadingPa
                   <h3><CheckPhoneBilingualText text={activeBook.title} tone="reading" /></h3>
                   <div className="cp-reading-meta-row cp-reading-book-modal-meta">
                     <span>{activeBook.progressLabel}</span>
-                    <em>{activeBook.status}</em>
+                    <em>{BOOK_STATUS_LABEL[activeBook.status] ?? "在讀"}</em>
                   </div>
                 </div>
               </div>

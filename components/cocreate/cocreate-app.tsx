@@ -1,7 +1,7 @@
 "use client";
 
 import "@/styles/kai-tc.css";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 // CommonMark 的 flanking 規則會讓 **「加粗」** 這類緊貼全形標點的寫法解析失敗
@@ -33,6 +33,8 @@ import {
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { resolveChatUserAvatar } from "@/lib/chat-storage";
 import type { Character } from "@/lib/character-types";
+import { usePageDraft } from "@/lib/use-page-draft";
+import { steadyTap } from "@/lib/steady-tap";
 import { loadCharacters } from "@/lib/character-storage";
 import {
   createCoCreateMessage,
@@ -347,7 +349,7 @@ function copyTextToClipboard(text: string, onNotice?: (message: string) => void)
   if (!text) return;
   navigator.clipboard?.writeText(text)
     .then(() => onNotice?.("已複製。"))
-    .catch(() => onNotice?.("複製失敗，請長按文本手動複製。"));
+    .catch(() => onNotice?.("複製失敗，請長按文字手動複製。"));
 }
 
 function waitForLiveStep(): Promise<void> {
@@ -455,7 +457,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   const [session, setSession] = useState<CoCreateSession>(() => createDefaultCoCreateSession());
   const [view, setView] = useState<ViewMode>("library");
   const [mode, setMode] = useState<CoCreateMode>("write");
-  const [input, setInput] = useState("");
+  // 每本作品各記各的，換一本不會帶過去
+  const [input, setInput] = usePageDraft<string>(`cocreate:${session.id}`, "");
   const [writerNotebookDraft, setWriterNotebookDraft] = useState("");
   const [writerNotebookDirty, setWriterNotebookDirty] = useState(false);
   const [editingUserMessageId, setEditingUserMessageId] = useState<string | null>(null);
@@ -498,6 +501,14 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   }, []);
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  /** 章節目錄捲到哪：看完一章退回來停在原處 */
+  const chapterListRef = useRef<HTMLElement | null>(null);
+  const chapterListTopRef = useRef(0);
+  useLayoutEffect(() => {
+    if (view !== "chapters" || !chapterListRef.current) return;
+    chapterListRef.current.scrollTop = chapterListTopRef.current;
+    chapterListTopRef.current = 0;
+  }, [view]);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const freshRef = useRef<{ key: string; ready: boolean; ids: Map<string, boolean> }>({ key: "", ready: false, ids: new Map() });
   // 生成中她自己滑過：不再自動捲動
@@ -836,7 +847,15 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     setStatus("創作筆記本已儲存。");
   }
 
+  /** 改到一半的舊訊息不帶出這本作品：到別本送出會找不到原本那句 */
+  function dropMessageEdit(): void {
+    if (!editingUserMessageId) return;
+    setEditingUserMessageId(null);
+    setInput("");
+  }
+
   function openLibrary(): void {
+    dropMessageEdit();
     setError(null);
     setStatus(null);
     setView("library");
@@ -1042,6 +1061,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   }
 
   function openChapterReader(chapter: CoCreateChapter): void {
+    chapterListTopRef.current = chapterListRef.current?.scrollTop ?? 0;
     setEditingChapterId(chapter.id);
     setEditingChapterTitle(chapter.title);
     setEditingChapterTitleEn(chapter.titleEn);
@@ -2252,7 +2272,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         )}
 
         {view === "chapters" && (
-          <section className="cocreate-scroll cocreate-index-panel">
+          <section ref={chapterListRef} className="cocreate-scroll cocreate-index-panel">
             <div className="cocreate-section-title">
               <strong>章節目錄</strong>
               <button type="button" className="cocreate-mini-action" onClick={createManualChapter}>
@@ -2428,7 +2448,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       </main>
 
       {view === "write" && (
-        <footer className="cocreate-composer">
+        <footer className="cocreate-composer" {...steadyTap}>
           <div className="cocreate-mode-row">
             <div className="cocreate-mode-toggle" role="group" aria-label="共創模式">
               <button type="button" data-active={mode === "write" ? "1" : undefined} aria-pressed={mode === "write"} onClick={() => setMode("write")}>
@@ -2645,7 +2665,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               disabled={isGenerating || isArchiving || !hasCurrentWorkToolHistory}
               onClick={() => setToolHistoryClearConfirmOpen(true)}
             >
-              <strong>清理原生tool呼叫歷史——防報錯</strong>
+              <strong>清掉舊的工具使用記錄（出錯時再按）</strong>
               <small>只清理目前作品的工具呼叫、工具結果和原生回放後設資料；普通共創內容不會刪除。</small>
             </button>
             <div className="cocreate-backend-list">

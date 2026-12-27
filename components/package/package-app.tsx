@@ -162,6 +162,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<FormDraft>(EMPTY_DRAFT);
+  const addDraftRef = useRef<FormDraft>(EMPTY_DRAFT);
+  const editDraftRef = useRef<{ id: string; draft: FormDraft } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const refreshingAll = isGenerationRunning(REFRESH_ALL_KEY);
@@ -177,6 +179,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   const [arriving, setArriving] = useState(true);
   const sceneRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const listTopRef = useRef(0);
 
   useEffect(() => {
     const t = setTimeout(() => setArriving(false), ARRIVE_MS);
@@ -238,7 +241,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
     const body = bodyRef.current;
     const scene = sceneRef.current;
     if (!body || !scene) return;
-    body.scrollTop = 0;
+    // 從別頁退回清單要停在剛才那一件，其他頁都從最上面開始
+    body.scrollTop = view === "all" ? listTopRef.current : 0;
     scene.style.transform = "";
     if (view !== "home") return;
     const follow = () => {
@@ -251,13 +255,20 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
 
   const origin: Origin = view === "detail" || view === "all" ? view : "home";
 
+  /** 離開清單前記住捲到哪 */
+  function keepListTop() {
+    if (view === "all") listTopRef.current = bodyRef.current?.scrollTop ?? 0;
+  }
+
   function openKeys(from: Origin) {
+    keepListTop();
     setKeyDraft(keys);
     setKeysFrom(from);
     setView("keys");
   }
 
   function openDetail(id: string, from: "home" | "all") {
+    keepListTop();
     setSelectedId(id);
     setConfirmDeleteId(null);
     setDetailFrom(from);
@@ -366,8 +377,10 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   }
 
   function openAddForm() {
+    keepListTop();
     setEditingId(null);
-    setDraft(EMPTY_DRAFT);
+    // 上次打到一半按了左上角返回：接著填；按「取消」或存好了才清空
+    setDraft(addDraftRef.current);
     setFormError(null);
     setFormFrom(origin);
     setView("form");
@@ -375,7 +388,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
 
   function openEditForm(parcel: PackageParcel) {
     setEditingId(parcel.id);
-    setDraft({
+    // 上次改到一半按了左上角返回：接著改；按「取消」或存好了才清空
+    setDraft(editDraftRef.current?.id === parcel.id ? editDraftRef.current.draft : {
       nickname: parcel.nickname,
       platform: parcel.platform,
       trackingNumber: parcel.trackingNumber,
@@ -415,6 +429,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
         snapshots,
         lastError: undefined,
       });
+      editDraftRef.current = null;
       setNotice("已儲存修改。");
       setView("detail");
     } else {
@@ -430,6 +445,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
         snapshots: {},
       };
       persist([parcel, ...parcels]);
+      addDraftRef.current = EMPTY_DRAFT;
       setFilter("all");
       setNotice("已新增包裹，按「更新」就會查詢。");
       openDetail(parcel.id, formFrom === "all" ? "all" : "home");
@@ -545,7 +561,11 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
     home: onClose,
     all: () => setView("home"),
     detail: () => setView(detailFrom),
-    form: () => setView(formFrom),
+    form: () => {
+      if (editingId) editDraftRef.current = { id: editingId, draft };
+      else addDraftRef.current = draft;
+      setView(formFrom);
+    },
     keys: () => setView(keysFrom === "detail" && !selected ? "home" : keysFrom),
   }[view];
 
@@ -556,7 +576,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
     </button>
   );
   const allLink = (
-    <button type="button" className="pkg-link" onClick={() => { setFilter(activeParcels.length ? "all" : "archived"); setView("all"); }}>
+    <button type="button" className="pkg-link" onClick={() => { setFilter(activeParcels.length ? "all" : "archived"); listTopRef.current = 0; setView("all"); }}>
       查看全部 <ChevronRight size={16} />
     </button>
   );
@@ -802,7 +822,11 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
               </label>
               {formError ? <p role="alert" className="pkg-error">{formError}</p> : null}
               <div className="pkg-actions">
-                <button type="button" className="pkg-btn" onClick={back}>取消</button>
+                <button type="button" className="pkg-btn" onClick={() => {
+                  if (editingId) editDraftRef.current = null;
+                  else addDraftRef.current = EMPTY_DRAFT;
+                  setView(formFrom);
+                }}>取消</button>
                 <button type="submit" className="pkg-btn pkg-btn-primary">儲存</button>
               </div>
             </form>

@@ -242,7 +242,7 @@ export function CheckPhonePhonePage({ character, onBack }: CheckPhonePhonePagePr
           <div className="cp-cyber-title-stack">
             <div className="cp-cyber-title-row">
               <i className="cp-cyber-blink"></i>
-              <span className="cp-cyber-title">{payload?.headerTitle || "COMM_LINK"}</span>
+              <span className="cp-cyber-title">{payload?.headerTitle || "電話"}</span>
             </div>
             <div className="cp-cyber-subtitle">{subtitle}</div>
           </div>

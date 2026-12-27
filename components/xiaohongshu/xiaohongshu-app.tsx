@@ -803,7 +803,9 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   const profileCoverFileRef = useRef<HTMLInputElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
-  const mainScrollTopRef = useRef(0);
+  // 各分頁共用同一個捲動容器：每一頁記自己捲到哪，換頁不會停在上一頁的位置
+  const mainScrollTopsRef = useRef<Record<string, number>>({});
+  const dmMessagesRef = useRef<HTMLDivElement | null>(null);
   // 筆記多時先畫看得到的，快捲到底再接著畫（每欄幾張）
   const [notesPerColumn, setNotesPerColumn] = useState(XHS_NOTES_STEP);
 
@@ -841,6 +843,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       })
       .sort((a, b) => Date.parse(b.latest.createdAt) - Date.parse(a.latest.createdAt));
   }, [dmNotifications]);
+  const mainViewKey = selectedTab === "home" ? `home:${homeFeedTab}` : selectedTab === "messages" ? `messages:${messagePanel ?? ""}` : selectedTab;
   const selectedDmThread = selectedDmThreadId ? dmThreads.find(thread => thread.id === selectedDmThreadId) ?? null : null;
   const selectedMessageNotifications = messagePanel
     ? state.notifications.filter(item => messagePanel === "engagement" ? item.type === "like" || item.type === "save" : item.type === messagePanel)
@@ -1058,6 +1061,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }
 
   function handleOpenMessagePanel(panel: XiaohongshuMessagePanel) {
+    mainScrollTopsRef.current[`messages:${panel}`] = 0;
     setSelectedDmThreadId(null);
     setMessagePanel(panel);
     setState((current) => {
@@ -1300,14 +1304,30 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     }
   }, [selectedTab]);
 
+  // 打到一半的私信和評論：離開再回來還在（各自記在那個對話、那篇筆記底下）
+  const dmDraftsRef = useRef<Record<string, string>>({});
+  const commentDraftsRef = useRef<Record<string, { text: string; reply: XiaohongshuComment | null }>>({});
+
   useEffect(() => {
-    setDmDraft("");
+    setDmDraft((selectedDmThreadId && dmDraftsRef.current[selectedDmThreadId]) || "");
     setDmEmojiOpen(false);
   }, [selectedDmThreadId]);
 
+  // 只在內容變動時記；換對話、換筆記的那一次畫面還是舊字，不能記到新的底下
   useEffect(() => {
-    setCommentDraft("");
-    setReplyTarget(null);
+    if (selectedDmThreadId) dmDraftsRef.current[selectedDmThreadId] = dmDraft;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dmDraft]);
+
+  useEffect(() => {
+    if (selectedNoteId) commentDraftsRef.current[selectedNoteId] = { text: commentDraft, reply: replyTarget };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commentDraft, replyTarget]);
+
+  useEffect(() => {
+    const kept = selectedNoteId ? commentDraftsRef.current[selectedNoteId] : undefined;
+    setCommentDraft(kept?.text ?? "");
+    setReplyTarget(kept?.text ? kept.reply : null);
     setCommentComposerFocused(false);
     setVideoCommentsOpen(false);
     setVideoDragOffset(0);
@@ -1323,8 +1343,15 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       detailScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: "auto" });
       return;
     }
-    mainScrollRef.current?.scrollTo({ top: mainScrollTopRef.current, left: 0, behavior: "auto" });
-  }, [selectedNoteId]);
+    mainScrollRef.current?.scrollTo({ top: mainScrollTopsRef.current[mainViewKey] ?? 0, left: 0, behavior: "auto" });
+  }, [selectedNoteId, selectedDmThreadId, mainViewKey]);
+
+  // 私信打開和有新訊息時停在最新那一則
+  const dmMessageCount = selectedDmThread?.notifications.length ?? 0;
+  useLayoutEffect(() => {
+    const pane = dmMessagesRef.current;
+    if (pane) pane.scrollTop = pane.scrollHeight;
+  }, [selectedDmThreadId, dmMessageCount]);
 
   useEffect(() => {
     return () => {
@@ -1974,6 +2001,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
 
   function handleSubmitUserComment() {
     void submitUserComment();
+    (document.activeElement as HTMLElement | null)?.blur();
   }
 
   async function handleLoadMoreComments(note: XiaohongshuNote) {
@@ -2198,6 +2226,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
         <button
           type="button"
           className="xhs-comment-toolbar-send"
+          // 按下時先不讓輸入框失焦：失焦會讓整列往上移，這一下就點空了
+          onMouseDown={event => event.preventDefault()}
           onClick={handleSubmitUserComment}
           disabled={busy !== "idle" || !commentDraft.trim()}
         >
@@ -2209,7 +2239,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
 
   function handleMainScroll(event: UIEvent<HTMLDivElement>) {
     const pane = event.currentTarget;
-    mainScrollTopRef.current = pane.scrollTop;
+    mainScrollTopsRef.current[mainViewKey] = pane.scrollTop;
     if (pane.scrollHeight - pane.scrollTop - pane.clientHeight < 2400) {
       setNotesPerColumn(current => current < state.notes.length ? current + XHS_NOTES_STEP : current);
     }
@@ -2222,7 +2252,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }
 
   function openNote(noteId: string) {
-    mainScrollTopRef.current = mainScrollRef.current?.scrollTop ?? mainScrollTopRef.current;
+    if (mainScrollRef.current) mainScrollTopsRef.current[mainViewKey] = mainScrollRef.current.scrollTop;
     setSelectedNoteId(noteId);
     setCommentEmojiOpen(false);
     setCommentMentionOpen(false);
@@ -2245,7 +2275,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       tone: note.tone,
     } satisfies ChatSharePayload;
     window.dispatchEvent(new CustomEvent("open-mini-chat", { detail: { share } }));
-    onNotice?.("選擇聊天物件後傳送小紅書帖子");
+    onNotice?.("選擇聊天對象後傳送小紅書筆記");
   }
 
   function getSiblingVideo(direction: "previous" | "next") {
@@ -2392,7 +2422,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                 type="button"
                 className="xhs-delete-note-btn xhs-video-delete-note-btn"
                 onClick={() => requestDeleteNote(note)}
-                aria-label="刪除帖子"
+                aria-label="刪除筆記"
               >
                 <Trash2 size={14} strokeWidth={2.1} />
                 刪除
@@ -2558,7 +2588,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       {busy !== "idle" ? (
         <div className="cp-refresh-indicator cp-refresh-indicator--floating" aria-live="polite">
           <span className="cp-refresh-indicator-text">
-            {busy === "npc-feed" ? "正在生成帖子內容" : busy === "character-activity" ? "正在生成角色互動內容" : busy === "publish" ? "正在發布筆記" : busy === "comment-reply" || busy === "mention-reply" ? "正在生成回覆內容" : busy === "dm-reply" ? "正在生成私信回覆" : "正在生成互動內容"}
+            {busy === "npc-feed" ? "正在生成筆記內容" : busy === "character-activity" ? "正在生成角色互動內容" : busy === "publish" ? "正在發布筆記" : busy === "comment-reply" || busy === "mention-reply" ? "正在生成回覆內容" : busy === "dm-reply" ? "正在生成私信回覆" : "正在生成互動內容"}
           </span>
           <span className="cp-refresh-indicator-dots" aria-hidden="true">
             <i></i><i></i><i></i>
@@ -2594,7 +2624,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
               <span className="cp-xhs-thread-nav-button" aria-hidden="true" />
             </header>
 
-            <div className="cp-xhs-thread-messages">
+            <div ref={dmMessagesRef} className="cp-xhs-thread-messages">
               <div className="cp-xhs-chat-stack">
                 {selectedDmThread.notifications.map((notice, index) => {
                   const previous = selectedDmThread.notifications[index - 1];
@@ -2644,7 +2674,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                 </div>
               ) : null}
               <div className="cp-xhs-thread-inputbar">
-                <button type="button" aria-label="表情" className={dmEmojiOpen ? "is-active" : ""} onClick={() => setDmEmojiOpen(prev => !prev)}>
+                <button type="button" aria-label="表情" className={dmEmojiOpen ? "is-active" : ""} onMouseDown={event => event.preventDefault()} onClick={() => setDmEmojiOpen(prev => !prev)}>
                   <Smile size={24} strokeWidth={1.8} />
                 </button>
                 <input
@@ -2659,10 +2689,10 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                   }}
                   placeholder="發訊息..."
                 />
-                <button type="button" className="xhs-dm-generate-btn" aria-label="生成回覆" disabled={busy !== "idle"} onClick={() => handleGenerateDmReply(selectedDmThread)}>
+                <button type="button" className="xhs-dm-generate-btn" aria-label="生成回覆" disabled={busy !== "idle"} onMouseDown={event => event.preventDefault()} onClick={() => handleGenerateDmReply(selectedDmThread)}>
                   {busy === "dm-reply" ? <Loader2 className="cp-spin" size={21} /> : <Sparkles size={22} strokeWidth={1.8} />}
                 </button>
-                <button type="button" aria-label="傳送" disabled={busy !== "idle" || !dmDraft.trim()} onClick={() => handleSendDmMessage(selectedDmThread)}>
+                <button type="button" aria-label="傳送" disabled={busy !== "idle" || !dmDraft.trim()} onMouseDown={event => event.preventDefault()} onClick={() => handleSendDmMessage(selectedDmThread)}>
                   <Send size={22} strokeWidth={1.8} />
                 </button>
               </div>
@@ -2825,7 +2855,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                     type="button"
                     className="xhs-delete-note-btn"
                     onClick={() => requestDeleteNote(selectedNote)}
-                    aria-label="刪除帖子"
+                    aria-label="刪除筆記"
                   >
                     <Trash2 size={14} strokeWidth={2.1} />
                     刪除
@@ -3059,11 +3089,6 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                     <MoreHorizontal size={22} strokeWidth={1.5} />
                   </button>
                 </div>
-                <div className="cp-xhs-profile-tools">
-                  <div><strong>創作靈感</strong><span>學創作找靈感</span></div>
-                  <div><strong>RED 創作大賽</strong><span>為新生代好作品助力</span></div>
-                  <div><strong>瀏覽記錄</strong><span>看過的筆記</span></div>
-                </div>
               </div>
               <div className="cp-xhs-profile-content">
                 <div className="cp-xhs-profile-tabs">
@@ -3205,7 +3230,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
               <div className="xhs-publish-right">
                 <input
                   className="xhs-publish-title-input"
-                  placeholder="填寫標題會有更多贊哦~"
+                  placeholder="填寫標題會有更多讚哦~"
                   value={draft.title}
                   onChange={event => setDraft(prev => ({ ...prev, title: event.target.value }))}
                 />
@@ -3319,8 +3344,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                 <span className="xhs-profile-edit-section-title">PROMPTS <em>提示詞</em></span>
                 {[
                   { key: "npcIdentityGuardPrompt", label: "NPC身份保護", value: settingsDraft.npcIdentityGuardPrompt ?? DEFAULT_XIAOHONGSHU_SETTINGS.npcIdentityGuardPrompt, onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcIdentityGuardPrompt: v })) },
-                  { key: "npcFeedPrompt", label: "帖子生成", value: settingsDraft.npcFeedPrompt, onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcFeedPrompt: v })) },
-                  { key: "npcUserPostReactionPrompt", label: "評論使用者帖子", value: settingsDraft.npcUserPostReactionPrompt, onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcUserPostReactionPrompt: v })) },
+                  { key: "npcFeedPrompt", label: "筆記生成", value: settingsDraft.npcFeedPrompt, onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcFeedPrompt: v })) },
+                  { key: "npcUserPostReactionPrompt", label: "評論使用者筆記", value: settingsDraft.npcUserPostReactionPrompt, onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcUserPostReactionPrompt: v })) },
                   { key: "npcCommentReplyPrompt", label: "回覆使用者評論", value: settingsDraft.npcCommentReplyPrompt, onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcCommentReplyPrompt: v })) },
                   { key: "npcMoreCommentsPrompt", label: "載入更多評論", value: settingsDraft.npcMoreCommentsPrompt ?? "", onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcMoreCommentsPrompt: v })) },
                   { key: "npcDmReplyPrompt", label: "回覆私信", value: settingsDraft.npcDmReplyPrompt ?? "", onChange: (v: string) => setSettingsDraft(prev => ({ ...prev, npcDmReplyPrompt: v })) },
@@ -3504,7 +3529,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
             </header>
             <p>
               {pendingFeedAction === "refresh"
-                ? "將生成一批新的首頁與影片內容，已有內容會保留，舊內容不會回傳給本次生成鏈路。"
+                ? "會新增一批首頁和影片內容，原本的都會留著。"
                 : "將清空首頁推薦、附近和影片頁目前可見內容；訊息、私信、使用者主頁和互動記錄會保留。"}
             </p>
             <div className="xhs-confirm-actions">

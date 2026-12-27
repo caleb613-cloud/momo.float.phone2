@@ -63,8 +63,8 @@ test("介面：寫一場夢有「醒來」按鈕，醒了收起輸入列；偷�
 });
 
 test("寫一場夢：世界書關鍵字也比對夢裡正在寫的內容", () => {
-  assert.match(readFileSync("lib/dream-theatre.ts", "utf8"), /longTermText, extraScan\]/);
-  assert.match(readFileSync("lib/dream-story.ts", "utf8"), /loadDreamContext\(story\.characterId, dreamScan\)/);
+  assert.match(readFileSync("lib/dream-theatre.ts", "utf8"), /coreText, longTermText, extraScan\]/);
+  assert.match(readFileSync("lib/dream-story.ts", "utf8"), /loadDreamContext\(story\.characterId, dreamScan, \{ direction: story\.direction, shadow: story\.shadow/);
 });
 
 test("寫一場夢：內心和動作給不同的比重與寫法，最後一則再提醒一次（世界書蓋不過）", () => {

@@ -15,7 +15,7 @@
 /* 夜晚換成右上壁燈：這層是照過燈的書脊圖（每本一張 night-*.webp），蓋住白天那張；
    再疊牆上的遠近：靠左離燈遠的暗一點，靠右在燈下的暖一點 */
 :where([data-float-theme="dark"][data-float-dark="app"]) .art[data-lit] { filter: saturate(1.25) sepia(.08); clip-path: inset(2px round 3px); }
-:where([data-float-theme="dark"][data-float-dark="app"]) .spineTitle { color: var(--night-ink); -webkit-text-stroke: var(--night-stroke) currentColor; }
+:where([data-float-theme="dark"][data-float-dark="app"]) .spineTitle { color: var(--night-ink); }
 :where([data-float-theme="dark"][data-float-dark="app"]) .light {
   /* 疊三次：圖邊緣的半透明像素也要一起暗下去，不然會有一圈亮邊 */
   mask-image: var(--shape), var(--shape), var(--shape); -webkit-mask-image: var(--shape), var(--shape), var(--shape);
@@ -25,6 +25,7 @@
 }
 .spineBox { position: absolute; inset: 0; display: grid; place-items: start center; container-type: size; }
 .spineTitle {
+  -webkit-text-stroke: var(--title-stroke) currentColor; /* 中間調的布面，深字要粗一點點才清楚 */
   writing-mode: vertical-rl;
   margin-top: 12cqh;
   max-height: 77cqh;
@@ -57,6 +58,7 @@
 .side { position: absolute; inset-block: 0; right: 100%; transform-origin: 100% 50%; transform: rotateY(-90deg); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .face { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .paper { position: absolute; inset: 0; background: linear-gradient(var(--page-veil), var(--page-veil)), #ece6db var(--open-book) 97.52% 46.51% / 205.35% 104.27%; transform: translateZ(-1px); }
+.tint { position: absolute; inset: 1.4% 2.4% 1.4% 0; border-radius: 0 6px 6px 0; opacity: 0; }
 .board { position: absolute; inset: 0; transform-origin: 0 50%; transform-style: preserve-3d; will-change: transform; }
 .board > * { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .lining { background: linear-gradient(var(--page-veil), var(--page-veil)), #ece6db var(--open-book) 2.61% 46.51% / 205.35% 104.27%; transform: rotateY(180deg); }

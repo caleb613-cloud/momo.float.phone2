@@ -36,6 +36,7 @@ import {
   getBlackMarketSceneSession,
   upsertLocalTestTheater,
   appendBlackMarketSceneMessage,
+  blackMarketRecordText,
   loadAllBlackMarketTheaterProjectionEntries,
   loadBlackMarketSceneSessions,
   loadBlackMarketState,
@@ -85,7 +86,7 @@ type BlackMarketDeleteTarget =
   | { kind: "draft"; draftId: string }
   | { kind: "record"; entry: BlackMarketTheaterProjectionEntry };
 type BlackMarketExternalCanvasRequest = "start" | "resume" | null;
-type BlackMarketSceneConfirmAction = "return" | "archive" | "restart" | "summary";
+type BlackMarketSceneConfirmAction = "return" | "archive" | "restart" | "summary" | "leaveDraft";
 type BlackMarketNotice = {
   id: number;
   tone: "success" | "error" | "info";
@@ -228,6 +229,14 @@ type BlackMarketReplySegment =
   | { type: "text"; content: string }
   | { type: "html"; content: string };
 
+/** 畫布以外的文字：拿掉多包的程式碼框、沒寫完的畫布和截斷的標記，不讓代碼露在內文裡 */
+function cleanSceneText(text: string): string {
+  return text
+    .replace(/```html[\s\S]*$/i, "")
+    .replace(/^[ \t]*```[a-z]*[ \t]*$/gim, "")
+    .replace(/\n[ \t]*【[^】]*$/, "");
+}
+
 function splitBlackMarketReplyContent(content: string): BlackMarketReplySegment[] {
   const segments: BlackMarketReplySegment[] = [];
   const regex = /```html[^\n]*\n([\s\S]*?)```/gi;
@@ -235,16 +244,16 @@ function splitBlackMarketReplyContent(content: string): BlackMarketReplySegment[
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(content)) !== null) {
-    const before = content.slice(lastIndex, match.index);
+    const before = cleanSceneText(content.slice(lastIndex, match.index));
     if (before.trim()) segments.push({ type: "text", content: before });
     const html = match[1]?.trim();
     if (html) segments.push({ type: "html", content: html });
     lastIndex = match.index + match[0].length;
   }
 
-  const rest = content.slice(lastIndex);
+  const rest = cleanSceneText(content.slice(lastIndex));
   if (rest.trim()) segments.push({ type: "text", content: rest });
-  return segments.length > 0 ? segments : [{ type: "text", content }];
+  return segments.length > 0 ? segments : [{ type: "text", content: content.trim() ? "這一輪的畫面沒有寫完，再生成一次就好。" : "" }];
 }
 
 function normalizeRegexFlags(flags: string): string {
@@ -1258,6 +1267,16 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         danger: true,
       };
     }
+    if (action === "leaveDraft") {
+      return {
+        code: "DRAFT_NOT_SAVED",
+        title: "還沒存草稿，要離開嗎？",
+        body: "這次在「建立發布」改的內容會不見。",
+        hint: "想留著就先按「取消」，再到最下面按「存草稿」。",
+        confirmLabel: "不存，離開",
+        danger: true,
+      };
+    }
     return {
       code: "WRITE_MEMORY",
       title: "結束並寫入記憶？",
@@ -1282,6 +1301,10 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     const action = sceneConfirmAction;
     if (!action) return;
     setSceneConfirmAction(null);
+    if (action === "leaveDraft") {
+      onClose();
+      return;
+    }
     if (action === "return" || action === "archive") {
       closeSceneLayer();
       return;
@@ -1636,7 +1659,11 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     await handlePurchase(template);
   }
 
+  // 改了還沒存草稿；離開黑市前要先問
+  const draftTouchedRef = useRef(false);
+
   function updateDraft<K extends keyof TheaterDraft>(key: K, value: TheaterDraft[K]): void {
+    draftTouchedRef.current = true;
     setDraft(current => ({ ...current, [key]: value }));
   }
 
@@ -1656,6 +1683,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
   }
 
   function updateDraftDescription(value: string): void {
+    draftTouchedRef.current = true;
     setDraft(current => ({
       ...current,
       synopsis: value.trim().slice(0, 180),
@@ -1664,6 +1692,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
   }
 
   function resetDraft(): void {
+    draftTouchedRef.current = false;
     setEditingTemplateId(null);
     setEditingDraftId(null);
     setEditingImportedFrom(null);
@@ -1682,6 +1711,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     setEditingTemplateId(fullTemplate.id);
     setEditingDraftId(null);
     setEditingImportedFrom(null);
+    draftTouchedRef.current = false;
     setDraft(createDraftFromTemplate(fullTemplate));
     setStudioMode("create");
     setPreviewNonce(value => value + 1);
@@ -1691,12 +1721,14 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     setEditingTemplateId(null);
     setEditingDraftId(item.id);
     setEditingImportedFrom(item.importedFrom || null);
+    draftTouchedRef.current = false;
     setDraft(item.draft);
     setStudioMode("create");
     setPreviewNonce(value => value + 1);
   }
 
   function handleSaveStudioDraft(): void {
+    draftTouchedRef.current = false;
     const now = new Date().toISOString();
     const id = editingDraftId || createStudioDraftId();
     const title = draft.title.trim() || "未命名草稿";
@@ -1909,6 +1941,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
       setSelectedTab("studio");
       setSelectedTemplateId(published.id);
+      draftTouchedRef.current = false;
       setEditingTemplateId(null);
       setStudioMode("published");
       showNotice(
@@ -2018,7 +2051,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         <div className="cp-black-market-record-main">
           <span>THEATER MEMORY</span>
           <strong>{entry.theaterTitle || "未命名小劇場"}</strong>
-          <p>{entry.content}</p>
+          <p>{blackMarketRecordText(entry.content)}</p>
           <div className="cp-black-market-record-meta">
             <span>{character?.name || entry.characterId}</span>
             <span>{formatBlackMarketDate(entry.timestamp)}</span>
@@ -2059,7 +2092,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       <div className="cp-black-market-scanlines" />
 
       <header className="cp-black-market-header">
-        <button type="button" aria-label="返回購物" onClick={onClose}>
+        <button type="button" aria-label="返回購物" onClick={() => draftTouchedRef.current ? setSceneConfirmAction("leaveDraft") : onClose()}>
           <ChevronLeft size={22} strokeWidth={2.5} />
         </button>
         <div>
@@ -2425,7 +2458,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                     輸出契約
                     <textarea value={draft.outputContract} onFocus={() => clearDraftSampleOnFocus("outputContract")} onChange={event => updateDraft("outputContract", event.target.value)} rows={4} />
                   </label>
-                  <p className="cp-black-market-studio-hint">AI 回覆支援普通正則渲染，也支援輸出 ```html 程式碼塊``` 作為獨立回覆畫布。畫布內可用 Theater.sendUserAction(&quot;文本&quot;) 或 data-action 按鈕把選擇回填到小劇場。</p>
+                  <p className="cp-black-market-studio-hint">AI 回覆支援普通正則渲染，也支援輸出 ```html 程式碼塊``` 作為獨立回覆畫布。畫布內可用 Theater.sendUserAction(&quot;文字&quot;) 或 data-action 按鈕把選擇回填到小劇場。</p>
                   <details className="cp-black-market-studio-advanced">
                     <summary>高階渲染設定</summary>
                     <label>
@@ -2456,7 +2489,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                       <h3>輸出契約測試</h3>
                       <span>LOCAL_RENDER_ONLY</span>
                     </div>
-                    <p className="cp-black-market-studio-hint">這裡不請求 API。手動輸入 USER 和 ASSISTANT 文本後，會按目前正則規則 JSON、渲染 CSS 和 ```html 程式碼塊``` 邏輯即時渲染。</p>
+                    <p className="cp-black-market-studio-hint">這裡不請求 API。手動輸入 USER 和 ASSISTANT 文字後，會按目前正則規則 JSON、渲染 CSS 和 ```html 程式碼塊``` 邏輯即時渲染。</p>
                     <div className="cp-black-market-studio-test-grid">
                       <label>
                         USER 測試訊息

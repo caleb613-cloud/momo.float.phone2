@@ -2,6 +2,7 @@
 
 import { Bookmark as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent, type UIEvent, type WheelEvent } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronDown, ChevronLeft, CirclePlus, Eraser, Heart, House, MessageCircleMore, Mic, MoreHorizontal, RotateCcw, Settings, Smile, Plus, Search, Share } from "lucide-react";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -360,6 +361,7 @@ function XiaohongshuNoteCard({
 export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaohongshuPageProps) {
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneXiaohongshuPayload> | null>(null);
   const [selectedTab, setSelectedTab] = useState<XiaohongshuTabId>("home");
+  const listRef = useScrollReturn(selectedTab);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -909,7 +911,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
 
         {payload && !activeNote && !activeThread && (
           <>
-            <div className={`cp-xhs-scroll ${selectedTab === "profile" ? "cp-xhs-scroll--profile" : ""}`} onScroll={handleMainScroll}>
+            <div ref={listRef} className={`cp-xhs-scroll ${selectedTab === "profile" ? "cp-xhs-scroll--profile" : ""}`} onScroll={handleMainScroll}>
               {selectedTab === "home" && (
                 <div className="cp-xhs-decor-bar" aria-hidden="true">
                   {XHS_DECOR_CATEGORIES.map((item, idx) => (
@@ -962,7 +964,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
                           <span className="cp-xhs-overview-badge">{formatBadgeCount(payload.messageOverview.likesAndSavesCount)}</span>
                         ) : null}
                       </div>
-                      <span>贊和收藏</span>
+                      <span>讚和收藏</span>
                     </div>
                     <div className="cp-xhs-overview-card">
                       <div className="cp-xhs-overview-icon-wrapper">
@@ -1056,7 +1058,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
                       <span className="is-active">筆記</span>
                       <span>評論</span>
                       <span>收藏</span>
-                      <span>贊過</span>
+                      <span>讚過</span>
                       <Search size={20} strokeWidth={2.3} />
                     </div>
                     <div className="cp-xhs-profile-promo">

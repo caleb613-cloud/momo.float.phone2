@@ -246,7 +246,7 @@ export default function MapLobby({ onClose, onStartGame }: Props) {
           npc_count: String(npcCount),
           difficulty: difficulty || "適中",
         };
-        const skeleton = await generateWorldSkeleton(description, [], apiConfig, vars, (raw, wasCut) => { receivedRaw = raw; cut = wasCut; });
+        const skeleton = await generateWorldSkeleton(description, charIdsSnapshot.map(id => characters.find(c => c.id === id)?.name ?? ""), apiConfig, vars, (raw, wasCut) => { receivedRaw = raw; cut = wasCut; });
         const renderedMap = generateMap(skeleton.mapInput, geoData);
         if (!getMapWorld(worldId)) return; // 等的時候已經刪掉了
 
@@ -481,6 +481,7 @@ export default function MapLobby({ onClose, onStartGame }: Props) {
             </div>
 
             {error && <p role="alert" className="adv-alert">{error}</p>}
+            {!description.trim() && !isGenerating && <p className="adv-hint">先在最上面寫好世界描述，才能建立</p>}
             <button type="button" className="adv-main" onClick={handleCreate} disabled={!description.trim() || isGenerating}>
               {isGenerating ? "世界生成中…" : selectedCharIds.length > 0 ? `攜 ${selectedCharIds.length} 位同伴創造世界` : "獨自創造世界"}
             </button>

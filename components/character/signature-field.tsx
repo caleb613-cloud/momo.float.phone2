@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronRight, Trash2 } from "lucide-react";
 import { HandwritingSheet, useMissingHandFont } from "@/components/character/handwriting-sheet";
 import { CharacterSignature } from "@/components/ui/character-signature";
@@ -34,6 +35,7 @@ export function SignatureField({ name, value, onChange, className = "" }: {
   className?: string;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLElement>(null);
   const latest = useRef(value);
   latest.current = value;
   const [busy, setBusy] = useState(false);
@@ -59,12 +61,12 @@ export function SignatureField({ name, value, onChange, className = "" }: {
 
   return (
     <>
-    <section className={`signature-field ${className}`}>
+    <section ref={rootRef} className={`signature-field ${className}`}>
       <div className="signature-field-row">
         <span className="signature-field-label">筆跡</span>
         <button type="button" className="signature-field-hand" aria-haspopup="dialog" aria-label={`筆跡：${current.name}，點一下更換`} onClick={() => setPicking(true)}>
           <span>{current.name}</span>
-          <ChevronRight size={16} strokeWidth={1.4} aria-hidden="true" />
+          <ChevronRight size={15} aria-hidden="true" />
         </button>
       </div>
       <div className="signature-field-row">
@@ -77,7 +79,7 @@ export function SignatureField({ name, value, onChange, className = "" }: {
         </div>
       </div>
       <div className="signature-field-preview">
-        <CharacterSignature character={{ ...value, name: name.trim() || "名字" }} height={64} />
+        <CharacterSignature character={{ ...value, name: name.trim() || "名字" }} height={64} tone="text" />
       </div>
       {error
         ? <p className="signature-field-note" role="alert">{error}</p>
@@ -97,26 +99,27 @@ export function SignatureField({ name, value, onChange, className = "" }: {
         }}
       />
     </section>
-    {/* 放在外框外面：外框若有模糊背景，會把蓋滿畫面的確認框困在裡面 */}
-    {picking && (
+    {/* 面板和確認框放到頁面那一層：留在捲動區裡會跟著內容捲走、被上緣的淡出遮罩切到 */}
+    {picking && createPortal(
       <HandwritingSheet
         name={name.trim() || "名字"}
         value={current.id}
         onChange={handwriting => onChange({ ...latest.current, handwriting })}
         onClose={() => setPicking(false)}
-      />
+      />,
+      rootRef.current?.closest(".page-body") ?? document.body,
     )}
-    {confirmRemove && (
+    {confirmRemove && createPortal(
       <ConfirmDialog
         title="移除簽名圖？"
         message="署名會改用手寫字寫名字。按「儲存」後才會生效。"
         icon={Trash2}
         variant="danger"
-        overlayClassName="hand-confirm"
         confirmLabel="移除"
         onConfirm={() => { setConfirmRemove(false); onChange({ ...value, signatureImage: undefined }); }}
         onCancel={() => setConfirmRemove(false)}
-      />
+      />,
+      rootRef.current?.closest(".page-body") ?? document.body,
     )}
     </>
   );

@@ -146,7 +146,8 @@
         [data-running] .story-header-person > * { opacity: 1; }
         .story-header-name { display: block; -webkit-text-stroke: var(--story-title-stroke, .2px) currentColor; }
         [data-running] .story-header-name { opacity: 0; transform: translateY(-5px); }
-        [data-running] .story-header-person { transform: translate(-50%, -50%); }
+        /* 頭像和兩行字一起停在書頁上緣的線上面；字調大時往上長，下緣不動 */
+        [data-running] .story-header-person { transform: translate(-50%, calc(-50% - 5px - 14.7px * (var(--app-text-scale, 1) - 1))); }
         .story-top-btn {
           position: relative;
           width: 44px;
@@ -1494,6 +1495,7 @@
 .story-directory-row[data-active="true"]::before { content: ""; position: absolute; left: -22px; top: 14px; bottom: 14px; width: 4px; border-radius: 0 3px 3px 0; background: var(--story-foil); }
 .story-app-shell :is(.story-directory-open strong, .story-directory-open input) { font: var(--float-weight, 400) var(--art-body)/1.45 var(--story-font); color: var(--story-ink); }
 .story-directory-open { padding: 6px 8px 6px 0; }
+.story-directory-open input:not(:focus) { text-overflow: ellipsis; }
 .story-directory-row:has(.story-branch-memory) .story-directory-open { grid-column: 2 / -1; }
 .story-directory-row:has(.story-branch-memory) .story-directory-actions { grid-column: 2 / -1; justify-content: space-between; }
 .story-app-shell .story-branch-export { width: 44px; height: 44px; background: transparent; color: var(--story-caption); }

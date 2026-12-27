@@ -143,7 +143,7 @@ function MixPreviewBody({ target, guide = true }: { target: MixPreviewTarget; gu
         {target.kind === "encore" ? (
             <>
                 <div className="mix-detail-label">{target.raw?.trim() ? "用「預覽示例資料」渲染的效果" : "靜態小品的執行效果"}</div>
-                <div style={{ marginTop: 8, borderRadius: 12, overflow: "hidden", background: "rgba(255,255,255,0.03)" }}>
+                <div className="mix-preview-dark" style={{ marginTop: 8, overflow: "hidden" }}>
                     <MixTicketFrame html={target.html} raw={target.raw ?? ""} />
                 </div>
             </>
@@ -557,7 +557,7 @@ export function MixStructureSheet({ highlight, onClose }: { highlight?: string; 
                 <div className="mix-sheet-body">
                     <div className="mix-struct-note">
                         <b>編輯器裡的框標題，就是提示詞裡的標題。</b>沒填的框整段消失；
-                        文本里的 <code>{"{{char}}"}</code> / <code>{"{{user}}"}</code> 會換成角色名和你填的名字。
+                        文字裡的 <code>{"{{char}}"}</code> / <code>{"{{user}}"}</code> 會換成角色名和你填的名字。
                         下方各段的 # 標題可在序言材料的「自訂分段標題」裡整套改寫（交叉引用跟著換），這裡展示的是預設標題。
                     </div>
 

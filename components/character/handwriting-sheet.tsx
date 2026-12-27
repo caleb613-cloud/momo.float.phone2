@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Check, Trash2 } from "lucide-react";
-import { BottomSheet, ConfirmDialog } from "@/components/ui/modal";
+import { SkySheet } from "@/components/character/character-home";
+import { ConfirmDialog } from "@/components/ui/modal";
 import { loadCharacters } from "@/lib/character-storage";
 import { HAND_FONTS_UPDATED_EVENT, importOwnHandFont, loadOwnHandFonts, removeOwnHandFont } from "@/lib/hand-fonts";
 import { ensureHandwriting, HANDWRITING_SAMPLE, handwritingFontFamily, isHandwritingReady, listHandwritings, loadHandwritingSamples, resolveHandwriting, type Handwriting } from "@/lib/handwriting";
@@ -62,9 +63,21 @@ export function HandwritingSheet({ name, value, onChange, onClose }: {
 
   const users = removing ? loadCharacters().filter(item => item.handwriting === removing.id).length : 0;
 
+  // 確認時面板先收起來：兩層玻璃疊著，字會互相透過來
+  if (removing) return (
+    <ConfirmDialog
+      title={`移除「${removing.name}」？`}
+      message={users ? `有 ${users} 個角色在用，會改回落雁體。` : "字型檔會從這台手機刪掉。"}
+      icon={Trash2}
+      variant="danger"
+      confirmLabel="移除"
+      onConfirm={() => void handleRemove(removing)}
+      onCancel={() => setRemoving(null)}
+    />
+  );
+
   return (
-    <>
-      <BottomSheet title="選一套筆跡" onClose={onClose}>
+      <SkySheet title="選一套筆跡" onClose={onClose}>
         <div className="hand-sheet">
           <div className="hand-sheet-list" role="radiogroup" aria-label="筆跡">
             {hands.map(hand => (
@@ -104,20 +117,7 @@ export function HandwritingSheet({ name, value, onChange, onClose }: {
             }}
           />
         </div>
-      </BottomSheet>
-      {removing && (
-        <ConfirmDialog
-          title={`移除「${removing.name}」？`}
-          message={users ? `有 ${users} 個角色在用，會改回落雁體。` : "字型檔會從這台手機刪掉。"}
-          icon={Trash2}
-          variant="danger"
-          overlayClassName="hand-confirm"
-          confirmLabel="移除"
-          onConfirm={() => void handleRemove(removing)}
-          onCancel={() => setRemoving(null)}
-        />
-      )}
-    </>
+      </SkySheet>
   );
 }
 

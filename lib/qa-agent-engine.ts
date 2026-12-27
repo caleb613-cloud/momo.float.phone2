@@ -208,9 +208,59 @@ const QA_DIRECTIVE_START = /\[[^\[\]\n]{0,60}?(?:執行動作|工具呼叫|獲�
 const QA_THINK_START = /<\s*(?:think|thinking)\b/i;
 const QA_THINK_END = /<\/\s*(?:think|thinking)\s*>/i;
 
-function createQaStreamFilter(sink: QaVisibleSink, onHolding?: (holding: boolean) => void | Promise<void>) {
+// 指令收尾：對引數括號做字串感知的配平掃描。
+// 不能用「第一個 )]」判斷——程式碼裡 arr[fn()] 這類序列會提前騙停；
+// 也不能設長度上限放棄——放棄後指令尾部會當正文洩漏（見 e2e/test-leak-repro）。
+function findDirectiveEnd(text: string, start: number): number | null {
+    const half = text.indexOf("(", start);
+    const full = text.indexOf("（", start);
+    let i = half === -1 ? full : full === -1 ? half : Math.min(half, full);
+    if (i === -1) return null; // 引數括號還沒流到
+    let depth = 0;
+    let inString = false;
+    for (; i < text.length; i++) {
+        const ch = text[i];
+        if (inString) {
+            if (ch === "\\") i++;
+            else if (ch === '"') inString = false;
+            continue;
+        }
+        if (ch === '"') inString = true;
+        else if (ch === "(" || ch === "（" || ch === "{" || ch === "[") depth++;
+        else if (ch === ")" || ch === "）" || ch === "}" || ch === "]") {
+            depth--;
+            if (depth <= 0) {
+                const rest = text.slice(i + 1);
+                const closer = /^\s*\]/.exec(rest);
+                if (closer) return i + 1 + closer[0].length;
+                if (!rest.trim()) return null; // 收尾的 ] 還沒流到
+                return i + 1; // 括號配平後沒跟 ]：按指令結束，避免吞掉後文
+            }
+        }
+    }
+    return null;
+}
+
+/** 指令前面剛好開了一個 ``` 框：模型習慣把指令包進程式碼框，框要跟指令一起藏起來 */
+const QA_FENCE_BEFORE_DIRECTIVE = /(^|\n)[ \t]*```[a-z]*\s*$/i;
+/** 結尾可能是還沒到齊的 ``` 框頭 */
+const QA_FENCE_TAIL = /(?:^|\n)[ \t]*(?:`{1,2}|```[a-z]*\s*)$/i;
+const countFences = (text: string): number => text.split("```").length - 1;
+
+export function createQaStreamFilter(sink: QaVisibleSink, onHolding?: (holding: boolean) => void | Promise<void>) {
     let buffer = "";
     let holding = false;
+    /** 已經顯示出去的 ``` 數量：奇數代表正在一個程式碼框裡 */
+    let shownFences = 0;
+    /** 外層 ``` 框頭已經跟著指令藏掉，還在等它的收尾 */
+    let wrapped = false;
+
+    const show = async (text: string) => {
+        // 分段續寫標記只給引擎看，不展示給使用者（未流完的字首由 tailHoldIndex 暫扣）
+        const out = text.replace(QA_SEGMENT_MARKER_RE, "");
+        shownFences += countFences(out);
+        if (out) await sink(out);
+    };
 
     const setHolding = async (next: boolean) => {
         if (holding === next) return;
@@ -225,39 +275,6 @@ function createQaStreamFilter(sink: QaVisibleSink, onHolding?: (holding: boolean
         return indexes.length ? Math.min(...indexes) : -1;
     };
 
-    // 指令收尾：對引數括號做字串感知的配平掃描。
-    // 不能用「第一個 )]」判斷——程式碼裡 arr[fn()] 這類序列會提前騙停；
-    // 也不能設長度上限放棄——放棄後指令尾部會當正文洩漏（見 e2e/test-leak-repro）。
-    const findDirectiveEnd = (text: string, start: number): number | null => {
-        const half = text.indexOf("(", start);
-        const full = text.indexOf("（", start);
-        let i = half === -1 ? full : full === -1 ? half : Math.min(half, full);
-        if (i === -1) return null; // 引數括號還沒流到
-        let depth = 0;
-        let inString = false;
-        for (; i < text.length; i++) {
-            const ch = text[i];
-            if (inString) {
-                if (ch === "\\") i++;
-                else if (ch === '"') inString = false;
-                continue;
-            }
-            if (ch === '"') inString = true;
-            else if (ch === "(" || ch === "（" || ch === "{" || ch === "[") depth++;
-            else if (ch === ")" || ch === "）" || ch === "}" || ch === "]") {
-                depth--;
-                if (depth <= 0) {
-                    const rest = text.slice(i + 1);
-                    const closer = /^\s*\]/.exec(rest);
-                    if (closer) return i + 1 + closer[0].length;
-                    if (!rest.trim()) return null; // 收尾的 ] 還沒流到
-                    return i + 1; // 括號配平後沒跟 ]：按指令結束，避免吞掉後文
-                }
-            }
-        }
-        return null;
-    };
-
     const findEnd = (text: string, start: number): number | null => {
         if (QA_THINK_START.test(text.slice(start, start + 12))) {
             const match = QA_THINK_END.exec(text.slice(start));
@@ -269,44 +286,67 @@ function createQaStreamFilter(sink: QaVisibleSink, onHolding?: (holding: boolean
     // 尾部可能是尚未流完的指令/標籤字首，暫扣不顯示。
     // 角括號閾值取 24：需覆蓋分段續寫標記 <!--CONTINUE--> 的未完字首（最長 16 字元）
     const tailHoldIndex = (text: string): number => {
+        let hold = text.length;
         const bracket = text.lastIndexOf("[");
-        if (bracket !== -1 && !text.slice(bracket).includes("]") && text.length - bracket < 120) return bracket;
         const angle = text.lastIndexOf("<");
-        if (angle !== -1 && !text.slice(angle).includes(">") && text.length - angle < 24) return angle;
-        return text.length;
+        if (bracket !== -1 && !text.slice(bracket).includes("]") && text.length - bracket < 120) hold = bracket;
+        else if (angle !== -1 && !text.slice(angle).includes(">") && text.length - angle < 24) hold = angle;
+        // 框頭後面可能接著指令，等看到下一段再決定要不要顯示
+        const fence = QA_FENCE_TAIL.exec(text.slice(0, hold));
+        return fence ? fence.index : hold;
     };
 
     const drain = async (final: boolean) => {
         let out = "";
         let work = buffer;
         for (;;) {
+            if (wrapped) {
+                const lead = /^\s*/.exec(work)![0].length;
+                const rest = work.slice(lead);
+                if (rest.startsWith("```")) {
+                    work = rest.slice(3);
+                    wrapped = false;
+                } else if (!final && ("```".startsWith(rest) || (findStart(rest) !== 0 && tailHoldIndex(rest) === 0))) {
+                    break; // 下一段是收尾還是下一個指令，還看不出來
+                } else if (findStart(rest) !== 0) {
+                    // 框裡還有別的文字：把框還回去
+                    if (rest) work = `\n\`\`\`\n${rest}`;
+                    wrapped = false;
+                }
+            }
             const start = findStart(work);
             if (start === -1) break;
+            const before = out + work.slice(0, start);
+            const isDirective = QA_DIRECTIVE_START.exec(work)?.index === start;
+            const fence = isDirective && !wrapped ? QA_FENCE_BEFORE_DIRECTIVE.exec(before) : null;
+            if (fence && (shownFences + countFences(before.slice(0, fence.index))) % 2 === 0) {
+                out = before.slice(0, fence.index) + fence[1];
+                wrapped = true;
+            } else {
+                out = before;
+            }
             const end = findEnd(work, start);
             if (end == null) {
-                out += work.slice(0, start);
                 buffer = final ? "" : work.slice(start);
-                out = out.replace(QA_SEGMENT_MARKER_RE, "");
-                if (out) await sink(out);
+                await show(out);
                 // 正在緩衝一段未收尾的指令（如大段安裝呼叫）：告知 UI 顯示"編寫工具呼叫中"，
                 // 否則長時間無可見增量會被誤認為卡住
                 await setHolding(!final && buffer.length > 60);
                 return;
             }
-            out += work.slice(0, start);
             work = work.slice(end);
         }
         if (final) {
             out += work;
             buffer = "";
+        } else if (wrapped) {
+            buffer = work;
         } else {
             const hold = tailHoldIndex(work);
             out += work.slice(0, hold);
             buffer = work.slice(hold);
         }
-        // 分段續寫標記只給引擎看，不展示給使用者（未流完的字首由 tailHoldIndex 暫扣）
-        out = out.replace(QA_SEGMENT_MARKER_RE, "");
-        if (out) await sink(out);
+        await show(out);
         await setHolding(false);
     };
 
@@ -426,7 +466,7 @@ function buildQaOutputBudgetPrompt(): string {
     const budget = getQaMaxOutputTokens();
     if (budget) {
         lines.push(
-            `本會話你單次回覆的輸出上限被設定為 ${budget.toLocaleString()} token（約 ${Math.round(budget * 0.75).toLocaleString()}–${budget.toLocaleString()} 個漢字），寫超會被服務端安全截斷，截斷後系統會自動讓你續寫，不會報廢已完成的部分。`,
+            `本會話你單次回覆的輸出上限被設定為 ${budget.toLocaleString()} token（約 ${Math.round(budget * 0.75).toLocaleString()}–${budget.toLocaleString()} 個字），寫超會被服務端安全截斷，截斷後系統會自動讓你續寫，不會報廢已完成的部分。`,
         );
     } else {
         lines.push("模型單次回覆有輸出長度上限（max_tokens），一次寫太長會被截斷。");
@@ -434,7 +474,7 @@ function buildQaOutputBudgetPrompt(): string {
     lines.push("寫入策略按優先順序：");
     lines.push("① 改已有內容一律「編輯」（find/replace）——只輸出改動片段，絕不整體重寫大檔案；");
     lines.push("② 新寫內容正常一次寫完即可，多數檔案都在預算內，不必刻意分段；APP 的圖片/字型/CSS 等資源拆成包內獨立檔案（「寫入」type=app 按 path 多檔案暫存），別 base64 塞進 index.html；");
-    lines.push("③ 只有單個檔案/欄位可能超出輸出預算時（大遊戲 gameHtml、超長劇場開場等），才用「寫入」append=true 分段：首輪寫開頭、後續輪接著寫，全部寫完後「釋出」；");
+    lines.push("③ 只有單個檔案/欄位可能超出輸出預算時（大遊戲 gameHtml、超長劇場開場等），才用「寫入」append=true 分段：首輪寫開頭、後續輪接著寫，全部寫完後「發布」；");
     lines.push("④ 預算判斷不準也沒關係：寫超被截斷的殘缺呼叫會被安全丟棄並自動讓你續寫，已完成的部分不會丟。");
     lines.push(
         "分段的本質是把同一份檔案切成幾刀、原樣拼回：每段在語句/子元素的邊界斷開即可，中間段絕不要寫 </script>、</body>、</html> 這類收尾標籤，也不要為了段落\"完整\"強行閉合還沒寫完的函式或標籤——收尾只出現在最後一段，各段按順序拼接後必須恰好是一份結構完整的檔案（此前有 APP 因第一段提前寫了 </html>，後面幾萬字全被瀏覽器當純文本、按鈕全部失靈）。",
@@ -446,18 +486,17 @@ function buildQaOutputBudgetPrompt(): string {
 }
 
 /** 正文末尾殘留未閉合的 [執行動作: 指令：輸出被 max_tokens 截斷的典型特徵 */
-function hasTruncatedDirective(content: string): boolean {
-    const text = stripThinkBlocks(content);
-    let start = -1;
-    let from = 0;
+export function hasTruncatedDirective(content: string): boolean {
+    // 完整的呼叫先拿掉，剩下的才可能是殘缺的。
+    // 不能只找後面有沒有「)]」：寫到一半的遊戲程式碼裡 arr[fn()] 就有，會誤判成寫完了而停在那裡
+    let text = parseToolCalls(stripThinkBlocks(content)).cleanText;
     for (;;) {
-        const match = QA_DIRECTIVE_START.exec(text.slice(from));
-        if (!match) break;
-        start = from + match.index;
-        from = start + 1;
+        const match = QA_DIRECTIVE_START.exec(text);
+        if (!match) return false;
+        const end = findDirectiveEnd(text, match.index);
+        if (end == null) return true;
+        text = text.slice(end);
     }
-    if (start === -1) return false;
-    return !/[)）]\s*\]/.test(text.slice(start));
 }
 
 // ── 持久化上下文 ──────────────────────────────────
@@ -560,7 +599,7 @@ export async function compactQaContext(entries: QaContextEntry[], options?: { si
     const result = await requestQaCompletion(apiConfig, [
         {
             role: "system",
-            content: "你是對話上下文壓縮器。把下面這段人機協作對話（含工具呼叫與結果）壓縮成延續工作所需的中文備忘錄，保留：使用者的目標與偏好、已完成的操作與關鍵結論、涉及的檔案/內容名稱與關鍵參數、未完成事項與下一步計劃。直接輸出備忘錄正文，不要評論。",
+            content: "你是對話上下文壓縮器。把下面這段人機協作對話（含工具呼叫與結果）壓縮成延續工作所需的台灣繁體中文備忘錄，保留：使用者的目標與偏好、已完成的操作與關鍵結論、涉及的檔案/內容名稱與關鍵參數、未完成事項與下一步計劃。直接輸出備忘錄正文，不要評論。",
         },
         { role: "user", content: transcript },
     ], { signal: options?.signal });

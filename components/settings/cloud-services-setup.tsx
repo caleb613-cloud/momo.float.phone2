@@ -27,6 +27,7 @@ import { connectPersonalPushCloud, deployPersonalPushCloud, isPersonalPushCloudA
 import { ensurePersonalPushSubscription, getOfflinePushState, markAccountPushSubscribed } from "@/lib/push-client";
 import { getWeixinCloudDeployedAt, markWeixinCloudDeployed, savePushCloudScheduled, saveWeixinCloudScheduled } from "@/lib/cloud-deploy-status";
 import { Input, Select } from "@/components/ui/form";
+import { Alert } from "@/components/ui/feedback";
 
 const SUPABASE_TOKENS_URL = "https://supabase.com/dashboard/account/tokens";
 
@@ -126,7 +127,7 @@ async function callSupabaseAdmin<T>(payload: Record<string, unknown>): Promise<T
         ].join("\n"));
     }
     if (!data) {
-        throw new Error("雲服務部署介面返回了空內容，請稍後重試。");
+        throw new Error("雲服務部署介面回了空內容，請稍後重試。");
     }
     return data;
 }
@@ -150,6 +151,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
     const [connectOpen, setConnectOpen] = useState(false);
     const [connectUrl, setConnectUrl] = useState("");
     const [connectKey, setConnectKey] = useState("");
+    const [connectError, setConnectError] = useState("");
 
     useEffect(() => {
         setCloudReady(isCloudBackupConfigured(loadCloudBackupConfig()));
@@ -184,9 +186,9 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
                 const data = await callSupabaseAdmin<{ organizations: OrganizationOption[] }>({ action: "organizations", token });
                 if (data.organizations.length === 0) {
                     throw new Error([
-                        "Supabase 已接受這個 Access Token，但在它可訪問的範圍內沒有返回任何組織。",
+                        "Supabase 已接受這個 Access Token，但在它可以存取的範圍內沒有返回任何組織。",
                         token.trim().toLowerCase().startsWith("sbp_fc")
-                            ? "這是細粒度 Token：請在 Supabase 令牌頁把目標組織加入授權範圍，並開啟 Organizations 的讀取權限。"
+                            ? "這是細粒度 Token：請在 Supabase 權杖頁把目標組織加入授權範圍，並開啟 Organizations 的讀取權限。"
                             : "請確認目前 Supabase 帳號已加入至少一個組織；如果剛建立 Token，可稍等片刻後再試。",
                     ].join("\n"));
                 }
@@ -351,6 +353,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
         const config = loadCloudBackupConfig();
         setConnectUrl(normalizeBackupUrl(config.url));
         setConnectKey(config.key || "");
+        setConnectError("");
         setConnectOpen(true);
     };
 
@@ -358,6 +361,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
     const runConnect = async () => {
         if (busy) return;
         setBusy("connect");
+        setConnectError("");
         const lines: string[] = [];
         try {
             // ① 雲備份：測通即寫入配置（保留自動備份等既有設定項）
@@ -414,11 +418,8 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
             setConnectOpen(false);
             setResultDialog({ title: "連線完成", text: lines.join("\n") });
         } catch (err) {
-            setConnectOpen(false);
-            setResultDialog({
-                title: "連線失敗",
-                text: [err instanceof Error ? err.message : String(err), ...lines].join("\n"),
-            });
+            // 視窗和填的內容留著，改一改就能再試
+            setConnectError([err instanceof Error ? err.message : String(err), ...lines].join("\n"));
         } finally {
             setProgress("");
             setBusy(null);
@@ -461,7 +462,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
     );
 
     return (
-        <div className="flex flex-col gap-4">
+        <div className="cloud-setup flex flex-col gap-4">
             {/* 中央主按鈕：直達令牌頁 */}
             <div className="flex flex-col items-center justify-center gap-2 pt-1">
                 <button
@@ -470,7 +471,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
                     onClick={() => window.open(SUPABASE_TOKENS_URL, "_blank", "noopener")}
                 >
                     <ExternalLink size={15} strokeWidth={1.8} />
-                    開啟 Supabase 令牌頁
+                    開啟 Supabase 權杖頁
                 </button>
                 <p className="text-center text-[calc(11px*var(--app-text-scale,1))] font-medium leading-relaxed text-gray-400">
                     生成 Access Token 後複製貼上；只用一次，不儲存<br />
@@ -575,6 +576,11 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
                                     spellCheck={false}
                                 />
                             </label>
+                            {connectError && (
+                                <Alert variant="danger">
+                                    <span style={{ wordBreak: "break-word", whiteSpace: "pre-line" }}>{connectError}</span>
+                                </Alert>
+                            )}
                         </div>
                         <div className="modal-footer">
                             <button

@@ -62,7 +62,10 @@ test("隔離：私聊、約定、手動事項的內容都不進合併的提示�
         { ...base, id: "h", date: DATES[2], startTime: "09:00", endTime: "10:00", title: "手動寫的私事", source: "manual" },
     ] } as never);
     const text = JSON.stringify(buildBatchMessages(planScheduleBatches(ids, WEEK)[0], WEEK));
-    for (const secret of ["祕密基地", "懷孕", "紀念日", "手動寫的私事", "葉安冉"]) assert.ok(!text.includes(secret), secret);
+    for (const secret of ["祕密基地", "懷孕", "紀念日", "手動寫的私事"]) assert.ok(!text.includes(secret), secret);
+    // 名字只用來講明「使用者」是誰，不會帶出跟她有關的事
+    assert.equal(text.split("葉安冉").length - 1, 2);
+    assert.ok(text.includes("使用者就是「葉安冉」，人設、世界設定裡寫到葉安冉都是同一個人。"));
     assert.ok(text.includes(`${DATES[1]} 18:00-20:00`), "只寫時段已有安排");
     assert.ok(text.includes("甲甲的人設") && text.includes("天行市"));
 });

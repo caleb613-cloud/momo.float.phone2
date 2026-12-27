@@ -47,6 +47,7 @@ function MiniPhoneIcon({ size = 18 }: { size?: number }) {
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { Avatar } from "@/components/ui/primitives";
+import { usePageDraft } from "@/lib/use-page-draft";
 import { StoryHtmlRenderer, type StoryVoiceSegment } from "@/components/ui/story-html-renderer";
 import { StorySettingsPage, type StorySettingsView, STORY_DEFAULT_STATUS_RENDER, STORY_DEFAULT_THEATER_RENDER } from "@/components/story/story-settings-page";
 import { loadCharacters } from "@/lib/character-storage";
@@ -334,6 +335,7 @@ function StoryGeneratingIndicator({
 }
 
 const StoryComposer = memo(function StoryComposer({
+  draftKey,
   isGenerating,
   appendRequest,
   onOpenCatalog,
@@ -354,6 +356,7 @@ const StoryComposer = memo(function StoryComposer({
   quickInputOptions,
   quickInputCursor,
 }: {
+  draftKey: string;
   isGenerating: boolean;
   appendRequest: StoryComposerAppendRequest | null;
   onOpenCatalog: () => void;
@@ -374,11 +377,13 @@ const StoryComposer = memo(function StoryComposer({
   quickInputOptions: string[];
   quickInputCursor: "left" | "middle" | "right";
 }) {
-  const [draft, setDraft] = useState("");
+  // 開設定、目錄、選擇角色時輸入區會卸載：打到一半的字回來還在
+  const [draft, setDraft] = usePageDraft<string>(`story:${draftKey}`, "");
   const [quickPanelOpen, setQuickPanelOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const lastAppendIdRef = useRef<number | null>(null);
+  // 從設定、目錄回來會重新掛載：回來前就處理過的插入請求不再插一次
+  const lastAppendIdRef = useRef<number | null>(appendRequest?.id ?? null);
   // 記錄輸入框最近一次選區/游標：點快捷選項時按鈕會搶走焦點，
   // 這時 selectionStart 已經不可靠，用這個 ref 兜底
   const lastSelectionRef = useRef<{ start: number; end: number } | null>(null);
@@ -444,6 +449,10 @@ const StoryComposer = memo(function StoryComposer({
     observer.observe(root, { box: "border-box" });
     observer.observe(shell);
     return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (textareaRef.current?.value) resizeStoryComposerTextarea(textareaRef.current);
   }, []);
 
   const submit = () => {
@@ -627,6 +636,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const [pendingDelete, setPendingDelete] = useState<{ kind: "one" | "from" | "retry"; id: string; count: number } | null>(null);
   const [editingContent, setEditingContent] = useState("");
   const [cssModalOpen, setCssModalOpen] = useState(false);
+  const [cssFromSettings, setCssFromSettings] = useState(false);
   const [quickStoryOpen, setQuickStoryOpen] = useState(false);
   const [quickStoryIndependent, setQuickStoryIndependent] = useState(false);
   const [playingVoiceSegmentId, setPlayingVoiceSegmentId] = useState<string | null>(null);
@@ -1180,20 +1190,21 @@ export function StoryApp({ onClose }: StoryAppProps) {
     setComposerAppendRequest({ id: composerAppendIdRef.current, text });
   }, []);
 
-  // Close context menu when clicking outside (delay to avoid the opening tap closing it)
+  // 點選單外面就關。打開選單的那次長按，放開手也會補一個點擊：要等下一次按下去才算
   useEffect(() => {
     if (!activeMessageId) return;
-    const handler = (e: MouseEvent | TouchEvent) => {
+    let pressedAgain = false;
+    const onPress = () => { pressedAgain = true; };
+    const handler = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
-      if (!target.closest(".story-ctx-menu")) {
+      if (pressedAgain && !target.closest(".story-ctx-menu")) {
         setActiveMessageId(null);
       }
     };
-    const timer = setTimeout(() => {
-      document.addEventListener("click", handler, true);
-    }, 300);
+    document.addEventListener("pointerdown", onPress, true);
+    document.addEventListener("click", handler, true);
     return () => {
-      clearTimeout(timer);
+      document.removeEventListener("pointerdown", onPress, true);
       document.removeEventListener("click", handler, true);
     };
   }, [activeMessageId]);
@@ -2207,6 +2218,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
           }}
           onOpenCss={() => {
             setSettingsOpen(false);
+            setCssFromSettings(true);
             setCssModalOpen(true);
           }}
           onRebuildCache={() => {
@@ -2267,7 +2279,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
               </div>
             </div>
             <div className="story-header-right">
-              <button className="story-top-btn story-aa-btn" onClick={() => setCssModalOpen(true)} aria-label="頁面樣式">Aa</button>
+              <button className="story-top-btn story-aa-btn" onClick={() => { setCssFromSettings(false); setCssModalOpen(true); }} aria-label="頁面樣式">Aa</button>
               <button className="story-top-btn" onClick={() => setMoreOpen((open) => !open)} aria-label="更多" aria-haspopup="menu" aria-expanded={moreOpen}><MoreIcon /></button>
             </div>
           </div>
@@ -2483,6 +2495,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
       ) : null}
 
       <StoryComposer
+        key={activeSessionId}
+        draftKey={activeSessionId}
         isGenerating={isGenerating}
         appendRequest={composerAppendRequest}
         voiceEnabled={Boolean(uiPrefs.voiceEnabled)}
@@ -2607,7 +2621,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       {cssModalOpen && (
         <div className="story-settings-page story-css-page">
           <header className="story-settings-header">
-            <button type="button" onClick={() => setCssModalOpen(false)} aria-label="返回劇情"><LineIcon name="back" /></button>
+            <button type="button" onClick={() => { setCssModalOpen(false); if (cssFromSettings) openSettings("all"); }} aria-label={cssFromSettings ? "返回劇情設定" : "返回劇情"}><LineIcon name="back" /></button>
             <strong>頁面樣式</strong>
             <span />
           </header>

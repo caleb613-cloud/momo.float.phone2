@@ -59,18 +59,19 @@ export const GROUP_FULL_EXAMPLE = [
 // ── 日曆生成：格式、條數、日期由每次的要求（calendar-engine 的 buildCalendarTriggerInstruction）決定 ──────────
 // 舊出廠原文寫「每一天最多 5 條、寧缺毋濫」與 7 欄格式，跟要求裡的 8～14 條、9 欄（狀態、細節）正面打架。
 export const CALENDAR_PLAN_LINE = "你正在為{{char}}排日程；要排哪幾天、每天幾條，照最後的要求。";
-export const CALENDAR_FORMAT_RULE = "- 格式照最後的要求：YYYY-MM-DD|周幾|開始時間|結束時間|地點|emoji|事項|狀態|細節";
-export const CALENDAR_EMOJI_RULE = "- emoji 段填一個最貼合該事項的表情符號（如 🏃 📚 🎬），不要留空";
-export const CALENDAR_COUNT_RULE = "- 每一條都要具體；禁止用空泛的事湊數，要湊滿就寫吃飯、移動、休息這些真的會做的事";
-export const CALENDAR_PLACE_RULE = "- 地點寫他的世界裡合理的具體地方；真的沒有地點才寫“無”";
-export const CALENDAR_EXAMPLE = [
+const CALENDAR_FORMAT_RULE = "- 格式照最後的要求：YYYY-MM-DD|週幾|開始時間|結束時間|地點|emoji|事項|狀態|細節";
+const PREV_CALENDAR_FORMAT_RULE = CALENDAR_FORMAT_RULE.replace("週幾", "周幾");
+const CALENDAR_EMOJI_RULE = "- emoji 段填一個最貼合該事項的表情符號（如 🏃 📚 🎬），不要留空";
+const CALENDAR_COUNT_RULE = "- 每一條都要具體；禁止用空泛的事湊數，要湊滿就寫吃飯、移動、休息這些真的會做的事";
+const CALENDAR_PLACE_RULE = "- 地點寫他的世界裡合理的具體地方；真的沒有地點才寫“無”";
+const CALENDAR_EXAMPLE = [
     "示例（只示範格式，內容照{{char}}自己的生活）：",
     "2026-03-16|週一|09:00|11:30|公司會議室|💼|跟同事對這週的進度|忙碌|先把上週沒談完的兩件事講掉",
     "2026-03-17|週二|19:00|21:00|家裡|🎬|整理書櫃，看一部電影|空閒|整理完再配飲料看",
 ].join("\n");
 const LEGACY_CALENDAR_RULES: ReadonlyArray<readonly [string, string]> = [
     ["你正在為{{char}}生成一週日程安排。", CALENDAR_PLAN_LINE],
-    ["- 必須嚴格使用這個格式：YYYY-MM-DD|周幾|開始時間|結束時間|地點|emoji|事項", CALENDAR_FORMAT_RULE],
+    ["- 必須嚴格使用這個格式：YYYY-MM-DD|周幾|開始時間|結束時間|地點|emoji|事項", PREV_CALENDAR_FORMAT_RULE],
     ["- emoji 段填一個最貼合該事項的表情符號（如 🏃 📚 🎬），想不到合適的就寫“無”", CALENDAR_EMOJI_RULE],
     ["- 每一天最多 5 條日程，寧缺毋濫", CALENDAR_COUNT_RULE],
     ["- 地點不確定時寫“無”", CALENDAR_PLACE_RULE],
@@ -81,12 +82,36 @@ const LEGACY_CALENDAR_RULES: ReadonlyArray<readonly [string, string]> = [
     ].join("\n"), CALENDAR_EXAMPLE],
 ];
 
+// 格式、時間、地點、條數每次的要求裡都有完整一份（calendar-engine 的 SCHEDULE_ITEM_RULES），兩份寫法還不一樣；
+// 模板只留背景。整段沒改過才換，改過任何一行就照原樣送。
+const PREV_CALENDAR_OUTPUT_RULES = [
+    "- 每行只輸出一條日程，不要輸出標題、說明、編號、專案符號或程式碼塊",
+    PREV_CALENDAR_FORMAT_RULE,
+    CALENDAR_EMOJI_RULE,
+    "- 開始時間和結束時間必須使用24小時制 HH:MM",
+    "- 作息時間不受限制，可以按{{char}}的生活方式安排早起、深夜甚至通宵的事項",
+    CALENDAR_COUNT_RULE,
+    CALENDAR_PLACE_RULE,
+    "- 星期幾要與日期匹配",
+    "- 事項要具體自然，符合{{char}}近期生活節奏",
+    "- 應優先參考已有日程，避免無意義地推翻已經存在的安排",
+    "",
+    CALENDAR_EXAMPLE,
+].join("\n");
+export const CALENDAR_OUTPUT_RULES = [
+    "- 格式、日期、條數和每一欄怎麼填，照最後的要求",
+    CALENDAR_COUNT_RULE,
+    "- 事項要具體自然，符合{{char}}近期生活節奏",
+    "- 應優先參考已有日程，避免無意義地推翻已經存在的安排",
+].join("\n");
+
 /** 日曆條目：仍是舊出廠原文的行換新；改過的行不動。整行相同才換，免得換到使用者加長過的那行。 */
 export function adaptCalendarFactoryText(content: string): string {
     if (!content || !content.includes("<calendar_generation_instruction>")) return content;
     let next = `\n${content}\n`;
     for (const [legacy, fresh] of LEGACY_CALENDAR_RULES) next = next.split(`\n${legacy}\n`).join(`\n${fresh}\n`);
-    return next.slice(1, -1);
+    next = next.split(`\n${PREV_CALENDAR_OUTPUT_RULES}\n`).join(`\n${CALENDAR_OUTPUT_RULES}\n`);
+    return next.split(`\n${PREV_CALENDAR_FORMAT_RULE}\n`).join(`\n${CALENDAR_FORMAT_RULE}\n`).slice(1, -1);
 }
 
 // ── 朋友圈可選動作：舊示例寫了實際城市、還要過去找人，不能見面的角色會照抄 ──────────
@@ -246,7 +271,189 @@ export function adaptTurnTypoFactoryText(content: string): string {
     return content.split("\n").map(line => TURN_TYPO_FIXES.get(line) ?? line).join("\n");
 }
 
+// ── 手記：用語、quote 範例、長度，以及劃掉的原句不要寫進正文 ──────────
+export const DIARY_KIND_RULE = "- 日記不是正式報告，可以是碎碎念、記錄、吐槽、待辦、回顧、塗改痕跡或夾一張文字圖片。";
+export const DIARY_JSON_ONLY_RULE = "- 只輸出 JSON，不要輸出 Markdown、解釋、程式碼區塊、動作標籤或閒聊內容";
+export const DIARY_BODY_RULE =
+    "- title 是日記標題，可以短一點；body 是完整正文，大約 150 到 400 字，可以在 JSON 字串裡用 \\n 分段；有塗改的地方，body 只放改過的句子，劃掉的原句只寫在 correction 的 text";
+export const DIARY_JSON_EXAMPLE =
+    '{"title":"標題","mood":"可選心情","weather":"可選天氣","tags":["標籤"],"body":"完整正文","blocks":[{"type":"paragraph","text":"段落文字"},{"type":"quote","text":"單獨寫下的一句話"},{"type":"correction","text":"被劃掉的話","replacement":"改寫的話"},{"type":"todo","title":"待辦","items":[{"text":"事項","done":false}]},{"type":"image","caption":"文字圖片標題","description":"圖片內容描述"}]}';
+const LEGACY_DIARY_LINES: ReadonlyMap<string, string> = new Map([
+    ["- 日記不是正式報告，可以是碎碎念、記錄、吐槽、待辦、復盤、塗改痕跡或夾一張文字圖片。", DIARY_KIND_RULE],
+    ["- 只輸出 JSON，不要輸出 Markdown、解釋、程式碼塊、動作標籤或閒聊內容", DIARY_JSON_ONLY_RULE],
+    ["- title 是日記標題，可以短一點；body 是完整正文，可以在 JSON 字串裡用 \\n 分段", DIARY_BODY_RULE],
+    [DIARY_JSON_EXAMPLE.replace('{"type":"quote","text":"單獨寫下的一句話"},', ""), DIARY_JSON_EXAMPLE],
+]);
+
+export function adaptDiaryFactoryText(content: string): string {
+    if (!content || !content.includes("<diary_entry_instruction>")) return content;
+    return content.split("\n").map(line => LEGACY_DIARY_LINES.get(line) ?? line).join("\n");
+}
+
+// ── 發照片：寫清楚誰入鏡、誰拍的，生圖才知道帶誰的參考圖 ──────────
+const PHOTO_WHO_RULE =
+    "- 描述開頭寫清楚誰入鏡、誰拍的：入鏡的每個人都寫全名，禁止用代稱或代名詞；寫明是自拍、別人幫忙拍，還是{{char}}拍別人或拍東西。拍的是別人或東西時，{{char}}是拍攝者，禁止寫成自己入鏡。沒有人入鏡就寫明畫面裡沒有人。";
+const GROUP_PHOTO_WHO_RULE =
+    "- 描述開頭寫清楚誰入鏡、誰拍的：入鏡的每個人都寫全名，禁止用代稱或代名詞；寫明是自拍、別人幫忙拍，還是發圖的角色拍別人或拍東西。拍的是別人或東西時，發圖的角色是拍攝者，禁止寫成自己入鏡。沒有人入鏡就寫明畫面裡沒有人。";
+const PHOTO_REFERENCE_NOTE = "（畫面裡有任何角色入鏡就使用參考圖，不限發圖的人；只有景物、食物或物件時不使用參考圖。）";
+export const PRIVATE_PHOTO_FORMAT = `【格式】[照片:使用參考圖:描述] 或 [照片:不使用參考圖:描述]${PHOTO_REFERENCE_NOTE}\n${PHOTO_WHO_RULE}`;
+export const GROUP_PHOTO_FORMAT = `【格式】[角色名]: [照片:使用參考圖:描述] 或 [角色名]: [照片:不使用參考圖:描述]${PHOTO_REFERENCE_NOTE}\n${GROUP_PHOTO_WHO_RULE}`;
+export const MOMENTS_PHOTO_RULE =
+    `- **照片裡有任何角色入鏡，必須輸出[照片:使用參考圖:照片描述]；只有景物、食物或物件時，才輸出[照片:不使用參考圖:照片描述]。**\n${PHOTO_WHO_RULE}`;
+const MOMENTS_ACTION_PHOTO_BASE = "- 照片裡有任何角色入鏡，必須使用參考圖；只有景物、食物或物件時，才不使用參考圖。";
+export const MOMENTS_ACTION_PHOTO_RULE = `${MOMENTS_ACTION_PHOTO_BASE}\n${PHOTO_WHO_RULE}`;
+export const GROUP_MOMENTS_PHOTO_RULE = `${MOMENTS_ACTION_PHOTO_BASE}\n${GROUP_PHOTO_WHO_RULE}`;
+const LEGACY_PHOTO_RULES: ReadonlyArray<readonly [string, string]> = [
+    ["【格式】[照片:使用參考圖:描述] 或 [照片:不使用參考圖:描述]（生成{{char}}照片時必須使用參考圖，場景可不使用參考圖。）", PRIVATE_PHOTO_FORMAT],
+    ["【格式】[角色名]: [照片:使用參考圖:描述] 或 [角色名]: [照片:不使用參考圖:描述]（生成角色本人照片時必須使用參考圖，場景可不使用參考圖。）", GROUP_PHOTO_FORMAT],
+    ["- **照片中只要出現{{char}}本人，必須輸出[照片:使用參考圖:照片描述]；只有畫面完全不出現{{char}}、僅為景物、食物或物件時，才輸出[照片:不使用參考圖:照片描述]。**", MOMENTS_PHOTO_RULE],
+    ["- 照片中只要出現{{char}}本人，必須使用參考圖；只有畫面完全不出現{{char}}、僅為景物、食物或物件時，才不使用參考圖。", MOMENTS_ACTION_PHOTO_RULE],
+    ["- 照片中只要出現發帖角色本人，必須使用參考圖；只有畫面完全不出現該角色、僅為景物、食物或物件時，才不使用參考圖。", GROUP_MOMENTS_PHOTO_RULE],
+];
+const LEGACY_PHOTO_LINES = new Map(LEGACY_PHOTO_RULES);
+
+/** 發照片的說明：整行仍是舊出廠原文才換；改過的行不動。 */
+export function adaptPhotoFactoryText(content: string): string {
+    if (!content || !content.includes("參考圖")) return content;
+    return content.split("\n").map(line => LEGACY_PHOTO_LINES.get(line) ?? line).join("\n");
+}
+
+// ── 小紅書用字：「點贊」→「點讚」、「回覆物件」→「回覆對象」──────────
+// 只換整行仍與舊出廠原文相同的；改過的行原樣送出，解析時兩種寫法都認。
+/** 舊出廠用字（用來比對，不能改） */
+export function toLegacyXiaohongshuWording(text: string): string {
+    return text.split("點讚").join("點贊").split("回覆對象").join("回覆物件");
+}
+export const XIAOHONGSHU_WORDING_LINES: readonly string[] = [
+    "以下是小紅書候選筆記、已有評論和點讚/收藏數量：",
+    "- {{char}}自己發布的內容需要輸出點讚數、收藏數、評論數和前兩個點讚/收藏暱稱，並附帶 3 到 8 條評論；評論主要來自小紅書路人，但可以有 1~2 條由{{char}}自己作為筆記作者出現來回應路人",
+    "- 發帖下的評論可以包含樓中樓；如需樓中樓，使用 [評論N回覆對象]評論M，其中 M 必須是前面已經出現過的評論編號",
+    "- 當{{char}}本人作為發帖下的評論作者出現時，[評論N作者] 直接填 {{char}}，並用 [評論N回覆對象] 指向你回應的路人評論編號",
+    "- 點讚、收藏由{{char}}自己判斷，填 是 或 否",
+    "- 樓中樓關係用 [延伸M回覆對象] 表示，值為：主評論 或 延伸K（K 是同一條 #評論N 下前面已經出現過的延伸編號）",
+    "[點讚]是或否",
+    "[延伸1回覆對象]主評論",
+    "[延伸2回覆對象]主評論 或 延伸1",
+    "[點讚]數字",
+    "[點讚使用者1]路人暱稱",
+    "[點讚使用者2]路人暱稱",
+    "[評論2回覆對象]評論1",
+    "[評論3回覆對象]評論1",
+    "這裡包含筆記標題、正文、TAG、圖片內容、已有評論、點讚/收藏數量，以及作者公開顯示資訊：",
+    "- 點讚、收藏、關注作者都由{{char}}自己判斷，填 是 或 否",
+    "- 樓中樓關係用 [延伸N回覆對象] 表示，值為：主評論 或 延伸M（M 是前面已經出現過的延伸編號）",
+    "- 點讚和收藏由{{char}}自己判斷，填 是 或 否",
+    "這裡包含身份提示、當前筆記、當前觸發的 @ 評論、被回覆對象和已有評論：",
+    "- 只生成回覆評論內容，不要輸出點讚、收藏或關注欄位",
+];
+const XIAOHONGSHU_WORDING_FIXES = new Map(XIAOHONGSHU_WORDING_LINES.map(line => [toLegacyXiaohongshuWording(line), line]));
+
+// ── 小紅書用字第二批：英文句換成繁體、「釋出」這類轉壞的字 ──────────
+// 舊出廠原文（用來比對，不能改）；整行相同才換，自己改過的行原樣送出。
+const XIAOHONGSHU_LINE_REWRITES = new Map<string, string>([
+    [
+        "All generated comments and replies must come from NPC Xiaohongshu strangers, not from the post author.",
+        "所有評論和回覆都來自小紅書陌生網友，不能是發文的人。",
+    ],
+    [
+        "The post author must never appear as a generated commenter, replier, liker, saver, follower, or private-message sender.",
+        "發文的人不能出現在點讚、收藏、關注的暱稱裡，也不能是私信的傳送者。",
+    ],
+    [
+        "Do not use the user's nickname, Xiaohongshu ID, profile name, configured persona name, or wording such as \"樓主\", \"本人\", or \"我自己\" to imply the user is interacting with their own note.",
+        "不要用使用者的暱稱、小紅書帳號或設定的名字，也不要用「樓主」「本人」「我自己」的口氣，寫成使用者在自己的筆記下互動。",
+    ],
+    [
+        "- Xiaohongshu comments must come from strangers. In most cases, these users have no way to know {{char}}'s private life unless {{char}} is a public figure; do not use acquaintances from Moments, group chats, or private chats.",
+        "- 評論要來自陌生網友；除非{{char}}是公眾人物，他們通常不會知道{{char}}的私生活。不要拿朋友圈、群聊或私聊裡認識的人來當網友。",
+    ],
+    [
+        "根據對話物件、使用者剛發的私信、歷史私信和相關筆記資訊，生成自然的私信回覆。",
+        "根據對話對象、使用者剛發的私信和歷史私信，生成自然的私信回覆；有附上筆記時，對方就是看了那篇筆記才來私信的。",
+    ],
+]);
+const XIAOHONGSHU_WORD_FIXES: ReadonlyArray<[string, string]> = [
+    ["釋出", "發布"],
+    ["教程", "教學"],
+    ["網路黑話", "網路用語"],
+    ["可用黑話", "可用網路用語"],
+    ["不裝逼", "不裝腔作勢"],
+    ["營銷號", "行銷帳號"],
+    ["並回復", "並回覆"],
+    // 網友改台灣口吻
+    ["種草", "推坑"],
+    ["蹲後續", "敲碗後續"],
+];
+export const XIAOHONGSHU_OLD_LINES: readonly string[] = [
+    "內容可以是生活分享、吐槽、求助、種草、城市日常、情緒記錄、教程、穿搭、美食、學習、工作、旅行等。",
+    "- 筆記以碎片化、去精緻化的日常分享為主，標題正文口語化、可用網路黑話/表情/不完整句，不煽情、不裝逼、不寫小作文；多種形式並存（吐槽、疑問、求助、種草、踩雷、曬圖、碎碎念等）。",
+    "[正文]釋出文案",
+    "你正在模擬小紅書陌生網友對使用者剛釋出筆記的互動。",
+    "All generated comments and replies must come from NPC Xiaohongshu strangers, not from the post author.",
+    "The post author must never appear as a generated commenter, replier, liker, saver, follower, or private-message sender.",
+    "Do not use the user's nickname, Xiaohongshu ID, profile name, configured persona name, or wording such as \"樓主\", \"本人\", or \"我自己\" to imply the user is interacting with their own note.",
+    "- 評論要短、口語化，像隨手一打的真實評論，可用黑話/表情/不完整句；不煽情、不裝逼、不寫小作文。",
+    "- 私信也要口語自然，別像客服或營銷號。",
+    "- 回覆像真實評論區接話，短、口語、就事論事，可用黑話/表情/梗；不寫小作文、不煽情、不裝逼。",
+    "- 評論短、口語化、就事論事，可用黑話/表情/梗；不寫小作文、不煽情、不裝逼，別像機器人總結。",
+    "根據對話物件、使用者剛發的私信、歷史私信和相關筆記資訊，生成自然的私信回覆。",
+    "別客服腔、別營銷號腔，符合這個陌生網友的身份和性格，自然像真人私聊。",
+    "- 以碎片化、去精緻化的日常分享為主，使用口語、網路黑話、表情等加強日常不經意感，*不煽情、不裝逼。*",
+    "- 同時輸出 1 條{{char}}自己釋出的小紅書內容；每次由{{char}}自行選擇普通筆記或影片筆記，只輸出其中一種",
+    "- {{char}}自己釋出的內容需要輸出點讚數、收藏數、評論數和前兩個點讚/收藏暱稱，並附帶 3 到 8 條評論；評論主要來自小紅書路人，但可以有 1~2 條由{{char}}自己作為筆記作者出現來回應路人",
+    "- Xiaohongshu comments must come from strangers. In most cases, these users have no way to know {{char}}'s private life unless {{char}} is a public figure; do not use acquaintances from Moments, group chats, or private chats.",
+    "- {{char}}的評論要短、口語化，像隨手一打的真實評論，可用網路黑話、表情、不完整句；不煽情、不裝逼、不寫小作文。",
+    "你正在以{{char}}的身份檢視小紅書評論區，並回復當前觸發的評論或回覆。",
+    "- 回覆要像真實評論區接話，短、口語化、就事論事，可用黑話/表情/梗；不寫小作文、不煽情、不裝逼。",
+    "- NPC多種性格並存（尖銳/溫和/挑事/看戲/蹲後續/抬槓/跑題/求連結），禁止一邊倒誇樓主，可有不同觀點甚至拌嘴。",
+    "- 延伸互動模擬真實樓中樓氛圍：禁止集體誇{{char}}，NPC多種性格並存（尖銳/溫和/挑事/看戲/蹲後續/抬槓），可互相搭話、有不同觀點甚至拌嘴。",
+    "- 筆記以碎片化、去精緻化的日常分享為主，標題正文口語化、可用網路用語/表情/不完整句，不煽情、不裝腔作勢、不寫小作文；多種形式並存（吐槽、疑問、求助、種草、踩雷、曬圖、碎碎念等）。",
+    "- 角色與評論區的互動，禁止世界以{{char}}為中心誇誇和吹捧，評論區可體現出不一樣的觀點，NPC不臉譜化，多種性格同時存在（比如尖銳的、溫和的、挑事的、看戲的、蹲後續等等）",
+    "- 評論區延伸互動禁止一邊倒誇{{char}}或誇作者；NPC不臉譜化，多種性格並存（尖銳的、溫和的、挑事的、看戲的、蹲後續的、跑題的、抬槓的），可體現不同觀點甚至輕微爭執。",
+    "- 評論區禁止一邊倒誇作者；NPC不臉譜化，多種性格並存（尖銳的、溫和的、挑事的、看戲的、蹲後續的、跑題的、抬槓的、求連結的），可體現不同觀點甚至輕微爭執。",
+    "- 評論區禁止一邊倒誇樓主；NPC不臉譜化，多種性格並存（尖銳/溫和/挑事/看戲/蹲後續/抬槓/跑題），可有不同觀點甚至輕微爭執。",
+    "內容可以是生活分享、吐槽、求助、種草、城市日常、情緒記錄、教學、穿搭、美食、學習、工作、旅行等。",
+];
+function rewriteXiaohongshuLine(line: string): string {
+    return XIAOHONGSHU_LINE_REWRITES.get(line) ?? XIAOHONGSHU_WORD_FIXES.reduce((text, [from, to]) => text.split(from).join(to), line);
+}
+/** 舊出廠行 → 現在的出廠行（「點贊」那一版也對得到） */
+export const XIAOHONGSHU_FACTORY_UPGRADES: ReadonlyMap<string, string> = new Map(
+    XIAOHONGSHU_OLD_LINES.flatMap(line => [[line, rewriteXiaohongshuLine(line)], [toLegacyXiaohongshuWording(line), rewriteXiaohongshuLine(line)]] as Array<[string, string]>),
+);
+
+export function adaptXiaohongshuFactoryText(content: string): string {
+    if (!content || !content.includes("<xiaohongshu_")) return content;
+    return content.split("\n").map(line => XIAOHONGSHU_FACTORY_UPGRADES.get(line) ?? XIAOHONGSHU_WORDING_FIXES.get(line) ?? line).join("\n");
+}
+
+// ── 劇情、漫卷、冒險、閱讀：錯字、大陸用語、前後打架的幾行 ──────────
+const STORY_APP_FIXES: ReadonlyMap<string, string> = new Map([
+    ["- <content> 中寫劇情正文，不要拆成多條微信短訊息", "- <content> 中寫劇情正文，不要拆成多條手機短訊息"],
+    ["- 禁止輸出紅包、轉賬、表情包、拍一拍、名片、語音通話、視訊通話等聊天協議指令", "- 禁止輸出紅包、轉帳、表情包、拍一拍、名片、語音通話、視訊通話等聊天協議指令"],
+    ["- 禁止把回覆寫成微信聊天那種一行一條的即時訊息格式", "- 禁止把回覆寫成手機聊天那種一行一條的即時訊息格式"],
+    ["- 禁止輸出任何解釋性字首，例如“以下是劇情回覆”", "- 禁止在開頭加說明文字，例如「以下是劇情回覆」"],
+    ['- 角色名|"臺詞" = 對話，無字首 = 旁白', '- 角色名|"臺詞" = 對話，前面沒有角色名 = 旁白'],
+    ["- 情緒變化時切換 sprite，從【可用立繪】中選擇合適的表情", "- 有可用立繪時，情緒變化就切換 sprite，從【可用立繪】中選擇合適的表情"],
+    ["- 禁止輸出任何解釋性字首", "- 禁止在開頭加說明文字"],
+    ['<scene bg="咖啡廳" sprite="微笑">', '<scene bg="咖啡廳" sprite="{{char}}/微笑">'],
+    ['<scene sprite="落寞">', '<scene sprite="{{char}}/落寞">'],
+    ["- 禁止用嚴肅、沉重、一本正經的語氣，你在和朋友玩桌遊，不是在拯救世界", "- 禁止用嚴肅、沉重、一本正經的語氣，你在和朋友玩桌遊，不是在拯救世界；說話方式仍以你的性格為準，安靜或嚴肅的角色照自己的樣子玩"],
+    ['- 涉及{{user}}時一律用"你"稱呼（對話和動描都是），不要用第三人稱叫名字', '- speech 裡提到{{user}}時用"你"；action 會交給主持人裁定，提到{{user}}時寫名字「{{user}}」，不要寫"你"'],
+    ["示例：{\"speech\":\"等等。\",\"action\":\"示意你別出聲。\\n\\n然後輕輕推開門。\",\"emotion\":\"worried\",\"affinity\":0}", "示例：{\"speech\":\"等等。\",\"action\":\"示意{{user}}別出聲。\\n\\n然後輕輕推開門。\",\"emotion\":\"worried\",\"affinity\":0}"],
+    ["請以{{char}}的口吻對其中你覺得有趣的段落髮表評論。", "請以{{char}}的口吻對其中你覺得有趣的段落發表評論。"],
+]);
+const STORY_APP_BLOCK = /<(?:story_output_format|vn_output_format|adventure_instruction|reading_instruction)>/;
+const VN_TEMPLATE_NOTE = "【模板】（只示範格式；場景、立繪換成上面清單裡的）";
+
+/** 整行仍與舊出廠原文相同才換；改過的行原樣保留 */
+export function adaptStoryAppFactoryText(content: string): string {
+    if (!content || !STORY_APP_BLOCK.test(content)) return content;
+    const vn = content.includes("<vn_output_format>");
+    return content.split("\n").map(line => vn && line === "【模板】" ? VN_TEMPLATE_NOTE : STORY_APP_FIXES.get(line) ?? line).join("\n");
+}
+
 /** 組裝時對任何條目呼叫：只換仍與舊版出廠原文逐字相同的部分，沒命中原樣回傳。 */
 export function adaptPresetFactoryText(content: string): string {
-    return swap(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content)))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
+    return swap(adaptDiaryFactoryText(adaptStoryAppFactoryText(adaptXiaohongshuFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content)))))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
 }

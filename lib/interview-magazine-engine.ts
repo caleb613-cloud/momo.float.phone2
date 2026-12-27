@@ -1,4 +1,4 @@
-import { jsonrepair } from "jsonrepair";
+import { looksLikeJson, parseLlmJson } from "./llm-json";
 import { nextPaint } from "./next-paint";
 
 import { loadCharacters } from "./character-storage";
@@ -71,6 +71,8 @@ type HostQuestionResult = {
   targetCharacterId?: string;
 };
 
+const HOST_INCOMPLETE = "主持人這次沒寫完整，再試一次。";
+
 function createId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -91,24 +93,12 @@ function cleanArray(value: unknown, maxItems: number, maxLength: number): string
     .slice(0, maxItems);
 }
 
-function parseJsonLike<T>(raw: string): T | null {
-  const source = raw
-    .replace(/<think>[\s\S]*?<\/think>/gi, "")
-    .replace(/```(?:json)?\s*([\s\S]*?)```/i, "$1")
-    .trim();
-  const first = source.indexOf("{");
-  const last = source.lastIndexOf("}");
-  const candidate = first >= 0 && last > first ? source.slice(first, last + 1) : source;
-
-  try {
-    return JSON.parse(candidate) as T;
-  } catch {
-    try {
-      return JSON.parse(jsonrepair(candidate)) as T;
-    } catch {
-      return null;
-    }
-  }
+/** 主持人的問題：讀不到 JSON 但直接寫成一句話時，那句話就是問題 */
+export function parseHostQuestion(raw: string): HostQuestionResult | null {
+  const parsed = parseLlmJson(raw);
+  if (parsed && !Array.isArray(parsed)) return parsed as HostQuestionResult;
+  const plain = cleanText(raw.replace(/<think>[\s\S]*?<\/think>/gi, ""), 240);
+  return plain && !looksLikeJson(raw) ? { question: plain } : null;
 }
 
 export function makeInterviewMessage(
@@ -413,7 +403,7 @@ function buildHostBriefing(params: {
   ].join("\n");
 }
 
-async function callHostJson<T>(context: InterviewContext, systemPrompt: string, userPrompt: string): Promise<T | null> {
+async function callHostJson<T>(context: InterviewContext, systemPrompt: string, userPrompt: string, parse: (raw: string) => unknown = parseLlmJson): Promise<T | null> {
   const raw = await sendLLMRequest(
     context.apiConfig,
     null,
@@ -425,7 +415,7 @@ async function callHostJson<T>(context: InterviewContext, systemPrompt: string, 
     { characterName: INTERVIEW_MAGAZINE_HOST_NAME, userName: context.userName },
     { skipOutputRegex: true, appId: INTERVIEW_MAGAZINE_APP_ID },
   );
-  return parseJsonLike<T>(raw);
+  return parse(raw) as T | null;
 }
 
 function expandInterviewPromptMacros(prompt: string, context: InterviewContext): string {
@@ -477,13 +467,17 @@ export async function generateHostOpening(
       "",
       '返回格式：{"intro":"...","question":"...","targetGuest":"..."}',
     ].join("\n"),
+    parseHostQuestion,
   );
   const targetGuest = resolveTargetGuest(context, result?.targetCharacterId || result?.targetGuest);
+  const question = cleanText(result?.question, 220);
+  // 沒讀到問題就說沒寫成，不拿內建句子頂替（這次已經算了一次，要讓她知道）
+  if (!question) throw new ChatEngineError(HOST_INCOMPLETE);
 
   return {
     context,
     intro: cleanText(result?.intro, 220) || `歡迎來到《在場》。本期主題是「${theme}」，我們從一個無法繞開的細節開始。`,
-    question: cleanText(result?.question, 220) || `${targetGuest.character.name}，關於「${theme}」，你最先想到的是哪個具體瞬間？`,
+    question,
     targetCharacterId: targetGuest.character.id,
     targetCharacterName: targetGuest.character.name,
   };
@@ -529,12 +523,15 @@ export async function generateHostQuestion(params: {
         ? '返回格式：{"question":"...","targetGuest":"..."}'
         : '返回格式：{"question":"..."}',
     ].join("\n"),
+    parseHostQuestion,
   );
+  const question = cleanText(result?.question, 240);
+  if (!question) throw new ChatEngineError(HOST_INCOMPLETE);
   const targetGuest = params.target === "character"
     ? resolveTargetGuest(context, result?.targetCharacterId || result?.targetGuest, params.fallbackTargetCharacterId)
     : undefined;
   return {
-    question: cleanText(result?.question, 240) || `${targetLabel}，你願意從一個更具體的細節說起嗎？`,
+    question,
     targetCharacterId: targetGuest?.character.id,
     targetCharacterName: targetGuest?.character.name,
   };

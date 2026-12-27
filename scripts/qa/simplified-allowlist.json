@@ -104,10 +104,10 @@
       "reason": "內建預設的模型提示詞，提示詞不跟介面改詞"
     },
     {
-      "file": "lib/xiaohongshu-types.ts",
+      "file": "lib/preset-factory-compat.ts",
       "contains": "釋出",
       "vocab": true,
-      "reason": "小紅書生成的模型提示詞與輸出格式"
+      "reason": "小紅書舊出廠原文，用來比對使用者手機裡的舊副本"
     },
     {
       "file": "lib/xiaohongshu-memory.ts",
@@ -162,6 +162,22 @@
       "contains": "釋出",
       "vocab": true,
       "reason": "小坊答疑知識庫（模型提示詞）"
+    },
+    {
+      "file": "lib/preset-factory-compat.ts",
+      "contains": "自己釋出的內容需要輸出點讚數",
+      "vocab": true,
+      "reason": "跟內建預設逐字比對用，內建預設這行仍寫「釋出」"
+    },
+    {
+      "file": "lib/builtin-preset.ts",
+      "contains": "克制",
+      "reason": "「克制」是台灣正體寫法，OpenCC 會誤轉成「剋制」"
+    },
+    {
+      "file": "lib/checkphone-factory-compat.ts",
+      "contains": "克制",
+      "reason": "同上：查手機舊模板的「剋制」換成「克制」"
     }
   ]
 }

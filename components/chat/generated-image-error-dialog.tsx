@@ -1,6 +1,8 @@
 "use client";
 
-import { createPortal } from "react-dom";
+import { mascotNavigate } from "@/lib/mascot-events";
+import { settingsPageForMessage } from "@/lib/provider-error-text";
+import { RoomSheetPortal } from "./room-sheet";
 
 /**
  * 生圖失敗提示：只在失敗發生的那一刻彈一次，關掉即消失。
@@ -8,15 +10,19 @@ import { createPortal } from "react-dom";
  */
 export function GeneratedImageErrorDialog({
     message,
+    className = "",
     onClose,
 }: {
     message: string;
+    className?: string;
     onClose: () => void;
 }) {
     if (typeof document === "undefined") return null;
-    return createPortal(
+    const page = settingsPageForMessage(message);
+    return (
+        <RoomSheetPortal>
         <div
-            className="modal-overlay"
+            className={`modal-overlay ${className}`}
             data-ui="modal"
             onPointerDown={e => e.stopPropagation()}
             onPointerUp={e => e.stopPropagation()}
@@ -40,10 +46,13 @@ export function GeneratedImageErrorDialog({
                     <p className="chat-generated-image-error-text">{message}</p>
                 </div>
                 <div className="modal-footer" data-ui="modal-footer">
-                    <button className="ui-btn ui-btn-primary" onClick={onClose}>知道了</button>
+                    <button className={`ui-btn ${page ? "ui-btn-ghost" : "ui-btn-primary"}`} onClick={onClose}>知道了</button>
+                    {page && (
+                        <button className="ui-btn ui-btn-primary" onClick={() => { onClose(); mascotNavigate("settings", page); }}>去設定</button>
+                    )}
                 </div>
             </div>
-        </div>,
-        document.body,
+        </div>
+        </RoomSheetPortal>
     );
 }

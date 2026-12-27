@@ -4,15 +4,39 @@ import type { CheckPhoneShoppingProduct, CheckPhoneShoppingTone } from "./checkp
 import type { ApiConfig } from "./settings-types";
 import type { ShoppingCatalog, ShoppingCategory, ShoppingRefreshResult, ShoppingSearchResponse } from "./shopping-types";
 import type { LLMMessage } from "./llm-prompt-assembler";
+import { withShoppingCurrency } from "./shopping-currency";
 
 export const SHOPPING_RECOMMENDATION_CATEGORIES: Array<Pick<ShoppingCategory, "id" | "title" | "subtitle">> = [
-  { id: "digital", title: "數碼好物", subtitle: "小裝置、桌面裝備、智慧配件" },
+  { id: "digital", title: "3C 好物", subtitle: "小裝置、桌面裝備、智慧配件" },
   { id: "home", title: "生活家居", subtitle: "收納、香氛、餐廚與居家質感" },
   { id: "style", title: "穿搭配飾", subtitle: "服飾、包袋、鞋履和日常搭配" },
-  { id: "beauty", title: "美妝個護", subtitle: "護膚、彩妝、身體護理和儀容工具" },
-  { id: "food", title: "食品飲品", subtitle: "零食、咖啡、茶飲和輕食補給" },
+  { id: "beauty", title: "美妝保養", subtitle: "護膚、彩妝、身體護理和儀容工具" },
+  { id: "food", title: "食品飲料", subtitle: "零食、咖啡、茶飲和輕食補給" },
   { id: "hobby", title: "文具興趣", subtitle: "紙品、手作、閱讀、運動和旅行小物" },
 ];
+
+/** 改過名的分類：舊存檔、照舊名稱寫的回覆和自訂提示詞都還認得 */
+const LEGACY_CATEGORY_TITLES: Record<string, string> = {
+  數碼好物: "3C 好物",
+  美妝個護: "美妝保養",
+  食品飲品: "食品飲料",
+};
+
+export function currentShoppingCategoryTitle(title: string): string {
+  return LEGACY_CATEGORY_TITLES[title] ?? (/^3c\s*好物$/i.test(title) ? "3C 好物" : title);
+}
+
+/** 存著舊出廠提示詞的人：整行仍是舊分類名才換新，自己改過的行原樣保留 */
+export function upgradeShoppingRefreshPrompt(prompt: string): string {
+  return prompt.split("\n").map(line => {
+    if (line === "[分類]數碼好物") return "[分類]3C 好物";
+    for (const [legacy, title] of Object.entries(LEGACY_CATEGORY_TITLES)) {
+      const subtitle = SHOPPING_RECOMMENDATION_CATEGORIES.find(category => category.title === title)?.subtitle;
+      if (line === `  - ${legacy}：${subtitle}`) return `  - ${title}：${subtitle}`;
+    }
+    return line;
+  }).join("\n");
+}
 
 export const DEFAULT_SHOPPING_REFRESH_PROMPT = [
   "<shopping_refresh_instruction>",
@@ -30,7 +54,7 @@ export const DEFAULT_SHOPPING_REFRESH_PROMPT = [
   "",
   "輸出格式：",
   "#推薦1",
-  "[分類]數碼好物",
+  "[分類]3C 好物",
   "[名稱]商品名稱",
   "[店鋪]店鋪名稱",
   "[價格]價格",
@@ -39,7 +63,7 @@ export const DEFAULT_SHOPPING_REFRESH_PROMPT = [
   "[圖示]商品圖示",
   "",
   "#推薦2",
-  "[分類]數碼好物",
+  "[分類]3C 好物",
   "[名稱]商品名稱",
   "[店鋪]店鋪名稱",
   "[價格]價格",
@@ -191,10 +215,15 @@ function parseTaggedFields(source: string): Record<string, string> {
   const lines = source.replace(/\r/g, "").split("\n");
 
   for (const line of lines) {
-    const match = line.match(/^\s*\[([^\]]+)\]\s*(.*)$/);
+    // 程式碼框結束：後面的客套話不接到前一欄
+    if (line.trim().startsWith("```")) {
+      activeKey = "";
+      continue;
+    }
+    const match = line.match(/^\s*(?:[-*•]\s*)?\**(?:\[([^\]]+)\]|【(分類|名稱|店鋪|價格|說明|詳情|圖示)】)\**\s*[：:]?\s*(.*)$/);
     if (match) {
-      activeKey = match[1].trim();
-      fields[activeKey] = match[2].trim();
+      activeKey = (match[1] ?? match[2]).trim();
+      fields[activeKey] = match[3].trim();
       continue;
     }
     if (activeKey && line.trim()) {
@@ -206,10 +235,13 @@ function parseTaggedFields(source: string): Record<string, string> {
 }
 
 function extractProductBlocks(rawOutput: string, labels: string[]): ParsedRecommendationBlock[] {
-  const source = normalizeSimplifiedOutput(stripJsonWrapperNoise(rawOutput));
+  const source = normalizeSimplifiedOutput(stripJsonWrapperNoise(rawOutput))
+    .replace(/^\s*\*\*(#.*?|\[[^\]\n]+\]\s*[:：]?)\*\*/gm, "$1")
+    // 被截斷時最後一行只剩「[詳」或「#」：不是內容
+    .replace(/(?:^|\n)[ \t]*(?:\[[^\]\n]*|#+)\s*$/, "");
   const labelPattern = labels.map(label => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  const matches = [...source.matchAll(new RegExp(`^#\\s*(?:${labelPattern})(\\d+)\\s*$`, "gm"))];
-  const allHeadings = [...source.matchAll(/^#\s*\S.*$/gm)];
+  const matches = [...source.matchAll(new RegExp(`^\\s*#+\\s*\\**(?:${labelPattern})\\s*(\\d+)\\**\\s*[：:]?\\s*$`, "gm"))];
+  const allHeadings = [...source.matchAll(/^\s*#+\s*\S.*$/gm)];
   return matches.map((current, index) => {
     const start = (current.index ?? 0) + current[0].length;
     const next = allHeadings.find((match) => (match.index ?? 0) > (current.index ?? 0));
@@ -222,7 +254,7 @@ function extractProductBlocks(rawOutput: string, labels: string[]): ParsedRecomm
 }
 
 function resolveCategory(value: string): Pick<ShoppingCategory, "id" | "title" | "subtitle"> {
-  const normalized = cleanText(value, 80);
+  const normalized = currentShoppingCategoryTitle(cleanText(value, 80));
   return (
     SHOPPING_RECOMMENDATION_CATEGORIES.find(category => category.title === normalized) ??
     SHOPPING_RECOMMENDATION_CATEGORIES[0]
@@ -269,7 +301,7 @@ function parseSearchProduct(block: ParsedRecommendationBlock, query: string, ind
   const detail = cleanText(fields["詳情"] || subtitle, 1200);
   const searchCategory = fields["分類"] ? resolveCategory(fields["分類"]) : null;
   const previewIcon = resolvePreviewIcon(fields, searchCategory?.id);
-  const tagLabel = cleanText(fields["分類"], 80) || `搜尋：${query}`;
+  const tagLabel = currentShoppingCategoryTitle(cleanText(fields["分類"], 80)) || `搜尋：${query}`;
 
   if (!title || !merchantLabel || !priceLabel || !subtitle || !detail) {
     return null;
@@ -289,7 +321,7 @@ function parseSearchProduct(block: ParsedRecommendationBlock, query: string, ind
   };
 }
 
-function parseShoppingCatalog(rawOutput: string): ShoppingCatalog | null {
+export function parseShoppingCatalog(rawOutput: string): ShoppingCatalog | null {
   const grouped = new Map<string, ShoppingCategory>();
   for (const category of SHOPPING_RECOMMENDATION_CATEGORIES) {
     grouped.set(category.id, { ...category, items: [] });
@@ -339,9 +371,9 @@ function applySearchPromptTemplate(prompt: string, query: string): string {
     .replaceAll("{{query}}", query)
     .replaceAll("{{搜尋詞}}", query)
     .replaceAll("{{keyword}}", query);
-  return filled.includes(query)
+  return withShoppingCurrency(filled.includes(query)
     ? filled
-    : `${filled}\n\n當前搜尋詞：${query}`;
+    : `${filled}\n\n當前搜尋詞：${query}`, template);
 }
 
 export async function generateShoppingCatalog(refreshPrompt: string): Promise<ShoppingRefreshResult> {
@@ -354,7 +386,7 @@ export async function generateShoppingCatalog(refreshPrompt: string): Promise<Sh
     const rawOutput = await sendLLMRequest(
       apiConfig,
       null,
-      [{ role: "user", content: refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT }],
+      [{ role: "user", content: withShoppingCurrency(refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT) }],
       [],
       { characterName: "購物App" },
       { skipOutputRegex: true, appId: "shopping" },
@@ -434,7 +466,7 @@ export async function previewShoppingPromptPayload(
   if (!apiConfig) throw new Error("未找到可用的 API 配置");
   const prompt = mode === "search"
     ? applySearchPromptTemplate(params?.searchPrompt || DEFAULT_SHOPPING_SEARCH_PROMPT, params?.query?.trim() || "禮物")
-    : (params?.refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT);
+    : withShoppingCurrency(params?.refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT);
   const messages = [{ role: "user" as const, content: prompt, _debugMeta: { marker: mode === "search" ? "shopping_search" : "shopping_catalog" } }];
   return {
     messages: previewMessagesForApi(apiConfig, null, messages),

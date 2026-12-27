@@ -1,12 +1,16 @@
 // lib/focus.ts — 專注（番茄鐘陪伴）：以結束時間為準的計時、歷史紀錄與角色陪伴語。
 import { kvGet, kvRemove, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
+import { unwrapCodeFence } from "./companion-line";
 import { loadCharacters } from "./character-storage";
 import { createOrGetSession, pushChatMessage } from "./chat-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { buildAiSelfIdentityLines, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { localDateString } from "./future-letters";
 import { fillCardNames } from "./user-macro";
+import { getMeetMode } from "./real-world/relationship";
+import { meetingInviteAllowed } from "./world-setting-priority";
+import { buildCompanionContext } from "./companion-context";
 
 export const FOCUS_SESSION_KEY = "float_focus_session_v1";
 export const FOCUS_HISTORY_KEY = "float_focus_history_v1";
@@ -162,7 +166,7 @@ export function elapsedRatio(s: FocusSession, now: number = Date.now()): number 
 }
 
 function clampLine(text: string): string {
-  const one = text.replace(/\r/g, "").split("\n").map(l => l.trim()).find(Boolean) ?? "";
+  const one = unwrapCodeFence(text).replace(/\r/g, "").split("\n").map(l => l.trim()).find(Boolean) ?? "";
   const stripped = one.replace(/^["「『]+|["」』]+$/g, "").trim();
   return stripped.length > FOCUS_LINE_MAX ? `${stripped.slice(0, FOCUS_LINE_MAX - 1)}…` : stripped;
 }
@@ -172,6 +176,14 @@ const MOMENT_HINT: Record<FocusMoment, string> = {
   half: "專注時間過了一半，你說一句簡短的鼓勵或提醒。",
   end: "專注時間剛結束，你說一句簡短的肯定與收尾。",
 };
+
+/** 人在哪裡陪照世界觀：見得到面的照舊在旁邊；見不到面、平常只靠手機的，隔著手機陪。 */
+function companionPlace(characterId: string, userName: string): string {
+  const mode = getMeetMode(characterId).mode;
+  if (meetingInviteAllowed(characterId) && mode === "yes") return "你在旁邊陪伴。";
+  if (meetingInviteAllowed(characterId) && mode === "special") return `你陪著${userName}；人在不在旁邊照你們見面的方式。`;
+  return `你隔著手機陪著。你人不在${userName}身邊，禁止說得像坐在旁邊或待在同一個地方。`;
+}
 
 async function generateLine(characterId: string, moment: FocusMoment, minutes: number): Promise<string | null> {
   const character = loadCharacters().find(c => c.id === characterId);
@@ -186,7 +198,8 @@ async function generateLine(characterId: string, moment: FocusMoment, minutes: n
     `你是「${character.name}」。`,
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
-    `${userName}正在用番茄鐘專注 ${minutes} 分鐘，你在旁邊陪伴。${MOMENT_HINT[moment]}`,
+    buildCompanionContext(characterId, userName),
+    `${userName}正在用番茄鐘專注 ${minutes} 分鐘，${companionPlace(characterId, userName)}${MOMENT_HINT[moment]}`,
     `用你自己的口吻，繁體中文（台灣用語），一句話，不超過 ${FOCUS_LINE_MAX} 個字，不要引號、不要動作描寫、不要多餘說明。`,
   );
   try {

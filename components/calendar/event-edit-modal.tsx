@@ -1,15 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import { Check, ChevronLeft, Trash2 } from "lucide-react";
 import { Input } from "../ui/form";
 import { CalendarDialog } from "./calendar-dialog";
+import { EventIcon } from "./event-icon";
 import type { CalendarColorKey } from "@/lib/calendar-types";
 import { CALENDAR_COLOR_KEYS, CALENDAR_MEETUP_LABEL } from "@/lib/calendar-utils";
 
 export type CalendarEventDraft = {
   id?: string;
   date: string;
-  /** 結束日期（含當天）；留空視為單天。跨多天時儲存會按天生成日程 */
+  /** 結束日期（含當天）；留空視為單天。跨多天時儲存會按天生成行程 */
   endDate?: string;
   startTime: string;
   endTime: string;
@@ -38,6 +40,12 @@ const COLOR_LABELS: Record<CalendarColorKey, string> = {
   lilac: "丁香",
 };
 
+/** 跟打開時比有沒有改過；空白和沒填算一樣，改回原樣也算沒改 */
+export function isCalendarDraftChanged(opened: CalendarEventDraft, draft: CalendarEventDraft): boolean {
+  const keys = new Set([...Object.keys(opened), ...Object.keys(draft)]) as Set<keyof CalendarEventDraft>;
+  return [...keys].some(key => (opened[key] || "") !== (draft[key] || ""));
+}
+
 export function CalendarEventEditModal({
   draft,
   onChange,
@@ -51,13 +59,14 @@ export function CalendarEventEditModal({
   onDelete: () => void;
   onClose: () => void;
 }) {
+  const [opened] = useState(draft);
   return (
-    <CalendarDialog label={draft.id ? "編輯日程" : "新增日程"} className="calendar-edit-modal" dataUi="calendar-edit-modal" onClose={onClose}>
+    <CalendarDialog label={draft.id ? "編輯行程" : "新增行程"} className="calendar-edit-modal" dataUi="calendar-edit-modal" onClose={onClose} keepOnOutsideTap={isCalendarDraftChanged(opened, draft)}>
         <div className="modal-header" data-ui="modal-header">
           <button onClick={onClose} className="modal-header-btn modal-header-btn-muted" aria-label="返回">
             <ChevronLeft size={18} />
           </button>
-          <span className="modal-header-title">{draft.id ? "編輯日程" : "新增日程"}</span>
+          <span className="modal-header-title">{draft.id ? "編輯行程" : "新增行程"}</span>
           <button onClick={onSave} className="modal-header-btn modal-header-btn-action" aria-label="儲存">
             <Check size={18} />
           </button>
@@ -161,7 +170,7 @@ export function CalendarEventEditModal({
                   onClick={() => onChange({ ...draft, emoji: "" })}
                   aria-label={`取消 ${draft.emoji}`}
                 >
-                  {draft.emoji}
+                  <EventIcon emoji={draft.emoji} size={19} />
                 </button>
               ) : null}
               {EMOJI_PRESETS.map(emoji => (
@@ -173,7 +182,7 @@ export function CalendarEventEditModal({
                   onClick={() => onChange({ ...draft, emoji: draft.emoji === emoji ? "" : emoji })}
                   aria-label={`使用 ${emoji}`}
                 >
-                  {emoji}
+                  <EventIcon emoji={emoji} size={19} />
                 </button>
               ))}
             </div>

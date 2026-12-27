@@ -1,6 +1,7 @@
 // lib/reading-engine.ts — LLM integration for Reading feature.
 // All prompts go through the preset system via assemblePromptPayload. No extra message push.
 
+import { unwrapModelFence } from "./model-wrap";
 import type { Book, BookChapter, ReadingAnnotation } from "./reading-types";
 import type { ChatSession } from "./chat-storage";
 import { loadChatMessages, pushChatMessage } from "./chat-storage";
@@ -117,8 +118,8 @@ async function resolveReadingInput(
     const { recentBlocks, truncatedHistory, unifiedRecentItems } = prepareShortTermContext(characterId, "chat", {
         history: options.history,
         userName: userIdentity?.name ?? "使用者",
-        // 共讀沒有把私聊放進對話紀錄，最近的私聊要從時間軸帶
-        includeDirectChatEntries: true,
+        // 批註沒有對話紀錄，最近的私聊要從時間軸帶；陪讀聊天的紀錄就是同一個私聊，再帶一次同一句話會送兩遍
+        includeDirectChatEntries: !options.history?.length,
     });
     const readingConfig = loadReadingInteractionConfig();
 
@@ -193,10 +194,10 @@ function formatBatchAnnotationHistory(annotations: ReadingAnnotation[], targets:
     const lines = annotations.flatMap((annotation) => {
         const relativeIndex = targetIndexMap.get(`${annotation.chapterIndex}:${annotation.paragraphIndex}`);
         if (!relativeIndex) return [];
-        return [`[批註:${relativeIndex}][角色:${annotation.characterName}] ${annotation.content}`];
+        return [`第 ${relativeIndex} 段，${annotation.characterName}寫過：${annotation.content}`];
     });
 
-    return lines.length > 0 ? lines.join("\n") : "（暫無批註）";
+    return lines.length > 0 ? `${lines.join("\n")}\n（以上是已經寫過的，不要重複同樣的內容）` : "（暫無批註）";
 }
 
 function formatAnnotationActionContext(annotations: ReadingAnnotation[]): string {
@@ -216,11 +217,24 @@ const ADD_ACTION_RE = /^【\s*新增批註\s*(?:段落)?\s*[:：=]?\s*第?\s*(\d
 const DELETE_ACTION_RE = /^【\s*刪除批註\s*(?:ID|id)?\s*[:：=]?\s*([^\s】]+)\s*】\s*$/;
 const UPDATE_ACTION_RE = /^【\s*修改批註\s*(?:ID|id)?\s*[:：=]?\s*([^\s】]+)\s*】([\s\S]+)$/;
 
+/** 批註動作各自成一行：寫在話後面、前面有項目符號或粗體、內容換行寫、改用 [批註:N]…[/批註] 的都認得 */
+function tidyDiscussActions(text: string): string {
+    return text
+        .replace(/[\[【]\s*批註\s*[:：]\s*第?\s*(\d+)\s*段?\s*[\]】]([\s\S]*?)[\[【]\s*[/／]\s*批註\s*[\]】]/g, (_all, no: string, body: string) => `\n【新增批註 段落=${no}】${cleanAnnotationText(body).replace(/\s*\n\s*/g, " ")}\n`)
+        .replace(/[ \t]*(?:[-•·][ \t]*)?(?:\*\*)?(【\s*(?:新增|刪除|修改)批註[^】\n]*】)(?:\*\*)?/g, "\n$1")
+        .replace(/(【\s*(?:新增|修改)批註[^】\n]*】)[ \t]*\n(?=[^\n【])/g, "$1");
+}
+
+/** 批註內容：學前文寫的 [角色:名字] 和外層的 ``` 不是內容 */
+export function cleanAnnotationText(text: string): string {
+    return text.replace(/^\s*[\[【]\s*角色\s*[:：][^\]】\n]*[\]】]\s*/, "").replace(/\s*```\s*$/, "").trim();
+}
+
 export function parseReadingDiscussResponse(raw: string): {
     reply: string;
     actions: ReadingDiscussAction[];
 } {
-    const normalized = raw.replace(/\r\n/g, "\n").trimEnd();
+    const normalized = tidyDiscussActions(unwrapModelFence(raw.replace(/\r\n/g, "\n"))).trimEnd();
     if (!normalized) return { reply: "", actions: [] };
 
     const lines = normalized.split("\n");
@@ -287,6 +301,8 @@ export async function generateAnnotations(
     );
 }
 
+export const READING_ANNOTATION_RE = /[\[【]\s*批[註注]\s*[:：]\s*第?\s*(\d+)\s*段?\s*[\]】]([\s\S]*?)(?=[\[【]\s*[/／]?\s*批[註注]|$)/g;
+
 export async function generateAnnotationBatch(
     book: Book,
     batchTitle: string,
@@ -320,13 +336,14 @@ export async function generateAnnotationBatch(
     if (!responseText) throw new Error("API 返回空內容");
     if (responseText.includes("[無批註]")) return [];
 
-    // Parse [批註:N]...[/批註]
-    const pattern = /\[批註[:：](\d+)\]([\s\S]*?)\[\/批註\]/g;
+    // Parse [批註:N]...[/批註]；漏寫收尾就到下一則批註為止
+    const pattern = READING_ANNOTATION_RE;
+    pattern.lastIndex = 0;
     const results: ReadingAnnotation[] = [];
     let match;
     while ((match = pattern.exec(responseText)) !== null) {
         const relativeIndex = parseInt(match[1], 10) - 1;
-        const content = match[2].trim();
+        const content = cleanAnnotationText(match[2]);
         const target = targets[relativeIndex];
         if (content && target) {
             results.push({

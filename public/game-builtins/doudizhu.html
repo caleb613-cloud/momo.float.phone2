@@ -63,7 +63,7 @@
   }
   .panel h2{ margin:0 0 4px; font-size:15px; color:var(--gold); letter-spacing:2px; }
   .panel .hint{ font-size:12px; color:#a9c4ba; margin:0 0 12px; line-height:1.5; }
-  .char-list{ display:flex; flex-direction:column; gap:10px; max-height:42vh; overflow:auto; -webkit-overflow-scrolling:touch; }
+  .char-list{ display:flex; flex-direction:column; gap:10px; flex:1 1 0; min-height:42px; overflow:auto; -webkit-overflow-scrolling:touch; }
   .char-card{
     display:flex; align-items:center; gap:12px;
     padding:10px 12px; border-radius:14px; cursor:pointer;
@@ -157,10 +157,10 @@
   }
   .bubble.show{ opacity:1; transform:translateY(0) scale(1); }
   .bubble::after{ content:""; position:absolute; width:0; height:0; border:7px solid transparent; }
-  .bubble.left{ top:8px; left:64px; }
-  .bubble.left::after{ left:-12px; top:14px; border-right-color:var(--cream); }
-  .bubble.right{ top:8px; right:64px; text-align:right; }
-  .bubble.right::after{ right:-12px; top:14px; border-left-color:var(--cream); }
+  .bubble.left{ top:178px; left:8px; }
+  .bubble.left::after{ left:20px; top:-12px; border-bottom-color:var(--cream); }
+  .bubble.right{ top:178px; right:8px; text-align:right; }
+  .bubble.right::after{ right:20px; top:-12px; border-bottom-color:var(--cream); }
   .bubble .think{ display:inline-flex; gap:3px; }
   .bubble .think i{ width:5px; height:5px; border-radius:50%; background:#9aa6b0; animation:blink 1s infinite; }
   .bubble .think i:nth-child(2){ animation-delay:.2s; } .bubble .think i:nth-child(3){ animation-delay:.4s; }
@@ -197,9 +197,10 @@
   .card .mid{ position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); text-align:center; font-size:22px; }
   .card.sm .mid{ font-size:15px; }
   .card.red{ color:var(--red); }
-  .card.joker .mid{ font-size:13px; writing-mode:vertical-rl; left:50%; transform:translate(-50%,-50%); letter-spacing:1px; font-weight:900; }
+  .card.joker .mid{ font-size:13px; width:1em; left:50%; right:auto; top:58%; line-height:1.1; word-break:break-all; transform:translate(-50%,-50%); font-weight:900; }
   .card.joker.big{ color:var(--red); } .card.joker.small{ color:#1c2530; }
   .card .jk-corner{ position:absolute; top:3px; left:0; right:0; text-align:center; font-size:10px; font-weight:900; }
+  .card.sm .jk-corner{ font-size:8px; }
 
   /* card back */
   .cback{
@@ -234,6 +235,8 @@
     background:rgba(2,16,11,.55); backdrop-filter:blur(3px); padding:24px;
   }
   .overlay.show{ display:flex; }
+  /* 叫地主時要看得到自己的手牌 */
+  .overlay:has(.bid-row){ background:rgba(2,16,11,.12); backdrop-filter:none; }
   .ov-card{
     background:linear-gradient(180deg,rgba(20,50,38,.96),rgba(8,28,20,.97));
     border:1px solid rgba(241,196,90,.3); border-radius:22px; padding:24px 20px;
@@ -254,7 +257,7 @@
   }
 
   .toast{
-    position:absolute; left:50%; bottom:120px; transform:translateX(-50%) translateY(10px);
+    position:absolute; left:50%; bottom:calc(var(--safe-bottom) + 210px); transform:translateX(-50%) translateY(10px);
     background:rgba(0,0,0,.82); color:#fff; font-size:13px; padding:9px 16px; border-radius:999px;
     z-index:60; opacity:0; transition:opacity .2s, transform .2s; pointer-events:none; white-space:nowrap;
   }
@@ -347,7 +350,7 @@ const Host = (() => {
     available: !!A,
     async listCharacters(){ try { return has("listAvailableCharacters") ? (await A.listAvailableCharacters())||[] : []; } catch(e){ return []; } },
     async player(){ try { return has("getPlayerProfile") ? (await A.getPlayerProfile())||{} : {}; } catch(e){ return {}; } },
-    async light(id){ try { return has("getRoleLightPackage") ? await A.getRoleLightPackage(id) : null; } catch(e){ return null; } },
+    async light(id){ try { return has("getRoleLightPackage") ? await A.getRoleLightPackage(id,{recent:true}) : null; } catch(e){ return null; } },
     async callLLM(args){ try { return has("callLLM") ? await A.callLLM(args) : null; } catch(e){ return null; } },
     async callGlobal(args){ try { return has("callGlobalLLM") ? await A.callGlobalLLM(args) : null; } catch(e){ return null; } },
     async record(args){ try { if(has("recordGameEvent")) await A.recordGameEvent(args); } catch(e){} },
@@ -785,6 +788,29 @@ function fallbackMove(opts, leading, handLen){
   return Math.random()<0.5 ? opts[0] : {type:"pass"};
 }
 
+/* 角色說的話只留文字：拿掉思考、``` 包裹、JSON 外殼和標籤，不讓代碼出現在畫面上 */
+function plainLine(raw){
+  let t=String(raw||"").replace(/<think(?:ing)?>[\s\S]*?(?:<\/think(?:ing)?>|$)/gi,"").replace(/```(?:[a-z]*[ \t]*(?:\r?\n|$)|json|text)?/gi,"").trim();
+  if(/^\{\s*"/.test(t)){
+    const m=t.match(/"(?:say|content|text|answer|question|prompt|reply|line)"\s*:\s*"((?:[^"\\]|\\.)*)/) || t.match(/:\s*"((?:[^"\\]|\\.)*)/);
+    if(!m) return "";
+    try{ t=JSON.parse('"'+m[1]+'"'); }catch(e){ t=m[1].replace(/\\u[0-9a-f]{0,4}$/i,"").replace(/\\n/g,"\n").replace(/\\(.)/g,"$1"); }
+  }
+  return t.replace(/<\/?[a-z][^>]*>/gi,"").trim();
+}
+function escLine(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+/* 讀角色的出牌：整段 JSON 讀不了（寫到一半就斷）時，把已經寫出來的編號和話撿回來 */
+function readPlay(raw){
+  const t=String(raw||"").replace(/<think(?:ing)?>[\s\S]*?(?:<\/think(?:ing)?>|$)/gi,"").replace(/```(?:json)?/gi,"").trim();
+  let j=null;
+  try{ j=JSON.parse(t.replace(/^[^{]*/,"").replace(/[^}]*$/,"")); }catch(e){}
+  if(!j||typeof j!=="object"){
+    const c=t.match(/"choice"\s*:\s*"?(\d+)/), s=t.match(/"say"\s*:\s*"(?:[^"\\]|\\.)*/);
+    j={choice:c?c[1]:null, say:s?plainLine("{"+s[0]):""};
+  }
+  const choice=typeof j.choice==="string"&&j.choice.trim()?Number(j.choice):j.choice;
+  return { choice, say:escLine(plainLine(j.say).slice(0,40)) };
+}
 async function aiTurn(p){
   const leading = G.lastPlayer===p.idx || !G.lastMove;
   let opts = generateAllMoves(p.hand);
@@ -797,12 +823,12 @@ async function aiTurn(p){
   const others=G.players.filter(x=>x.idx!==p.idx).map(x=>`${x.name}(${x.role}，剩${x.hand.length}張)`).join("、");
   const optLines = options.map((m,i)=>`${i+1}. ${moveDesc(m)}`).join("\n");
   const passLine = leading ? "" : "0. 不出/過\n";
-  const lastStr = (leading||!G.lastMove) ? "你是先手，可任意出牌。" : `上一手是 ${G.players[G.lastPlayer].name} 打出的 ${moveDesc(G.lastMove)}，你要壓過它或不出。`;
+  const lastStr = (leading||!G.lastMove) ? "你是先手，可任意出牌。" : `上一手是${sideOf(p,G.players[G.lastPlayer])} ${G.players[G.lastPlayer].name} 打出的 ${moveDesc(G.lastMove)}，你要壓過它或不出。`;
   const myHand = sortHand(p.hand).map(c=>rankLabel(c.rank)).join(" ");
 
   const rule =
 `【鬥地主對局】你是「${p.name}」，身份：${p.role}。和你同桌的還有：${others}。
-現在輪到你出牌。請保持你的人物性格，先用一句很短的口語吐槽/評論當前牌局（8~26字，符合你平時說話的語氣，可以損人、可以得意、可以裝弱），再選一個出牌編號。
+現在輪到你出牌。請保持你的人物性格，先選好一個出牌編號，再配合這一手說一句很短的口語吐槽/評論（8~26字，符合你平時說話的語氣，可以損人、可以得意、可以裝弱）。
 策略提示：地主要儘快走完手牌；兩個農民要配合夾擊地主，別壓自己隊友。手牌少的人優先出小牌跑牌；該留炸彈/王炸時別亂炸。
 你的手牌（${p.hand.length}張）：${myHand}
 ${lastStr}
@@ -818,7 +844,7 @@ ${passLine}${optLines}
   } else {
     const persona = p.npcPersona || "一個愛開玩笑的牌友";
     const res=await Host.callGlobal({ messages:[
-      {role:"system",content:`你是這個鬥地主小遊戲裡的一位系統牌友，名字叫「${p.name}」，性格：${persona}。你不是真實角色，只是臨時陪玩的 NPC。${rule}`},
+      {role:"system",content:`你是這個鬥地主小遊戲裡的一位系統牌友，名字叫「${p.name}」，性格：${persona}。你不是真實角色，只是臨時陪玩的 NPC。吐槽一律使用台灣繁體中文。${rule}`},
       {role:"user",content:"請按規則出牌並吐槽。"}
     ]});
     raw=res&&res.content;
@@ -827,12 +853,7 @@ ${passLine}${optLines}
   hideBubble(p.idx);
 
   let choice=null, say="";
-  if(raw){
-    try{
-      const j=JSON.parse(String(raw).replace(/```json|```/g,"").trim().replace(/^[^{]*/,"").replace(/[^}]*$/,""));
-      choice=j.choice; say=(j.say||"").toString().slice(0,40);
-    }catch(e){ /* 解析失敗走兜底 */ }
-  }
+  if(raw) ({choice,say}=readPlay(raw));
 
   let move;
   if(choice===0 && !leading){ move={type:"pass"}; }
@@ -844,6 +865,7 @@ ${passLine}${optLines}
   p._lastSay = say || (move.type==="pass" ? randPass() : "");
   await applyMoveAI(p.idx, move, say);
 }
+function sideOf(me,other){ return me.role===other.role ? "你的隊友" : "你的對手"; }
 function randPass(){ const a=["這把我先看看","壓不過啊…","過過過","你們打吧","留著炸你們"]; return a[Math.floor(Math.random()*a.length)]; }
 
 // AI 版 applyMove（不遞迴 stepLoop，由外層迴圈推進）
@@ -908,7 +930,7 @@ async function biddingPhase(){
   G.phase="playing";
 
   // 揭示底牌
-  const dp=$("dipai"); dp.querySelectorAll(".card").forEach(e=>e.remove());
+  const dp=$("dipai"); dp.querySelectorAll(".card,.cback").forEach(e=>e.remove());
   G.bottomCards.forEach((c,i)=>{ const el=cardEl(c,true); el.classList.add("deal-anim"); el.style.animationDelay=(i*0.1)+"s"; dp.appendChild(el); });
 
   renderSeats(); renderHand(); renderHud(); renderTurn();
@@ -938,6 +960,14 @@ function humanBid(currentBest){
 /* =========================================================
    結算
    ========================================================= */
+// 寫進角色記憶的那段：只寫這局真的發生的事（誰當什麼、誰贏、幾分、贏家說的那句）
+function gameSummary(players, landlordWon, base, mult, speakerName, closing){
+  const human=players[0];
+  const others=players.slice(1).map(p=>`${p.name}(${p.role})`).join("、");
+  const winners=players.filter(p=>(p.role==="地主")===landlordWon).map(p=>p.name).join("、");
+  return `${human.name}和${others}玩了一局鬥地主，${human.name}當${human.role}，最後${landlordWon?"地主":"農民"}勝，贏的是${winners}（底分${base}×倍數${mult}=${base*mult}分）。${closing?`打完${speakerName}說「${closing}」。`:""}`;
+}
+
 async function endGame(winnerIdx){
   if(G.over) return; G.over=true; G.phase="over";
   renderTurn(); $("actions").innerHTML="";
@@ -950,13 +980,13 @@ async function endGame(winnerIdx){
 
   // 結束吐槽（贏家或地主說一句）
   const speaker = G.players.find(p=>p.idx===winnerIdx) ;
-  let closing="";
+  let closing="", closingRaw="";
   try{
     if(speaker && speaker.charId && speaker.pkg){
       const r=await Host.callLLM({characterId:speaker.charId, messages:[...(speaker.pkg.messages||[]),
-        {role:"system",content:`鬥地主剛剛結束，${landlordWon?"地主贏了":"農民贏了"}，你是贏家「${speaker.name}」。用你的人物語氣說一句很短的勝利/收尾的話（10~30字），對${human.name}說。只輸出這句話。`},
+        {role:"system",content:`鬥地主剛剛結束，${landlordWon?"地主贏了":"農民贏了"}。你是「${speaker.name}」，這局當${speaker.role}，贏了；${human.name}當${human.role}，${humanWon?"跟你同一邊，也贏了":"輸了"}。用你的人物語氣說一句很短的勝利/收尾的話（10~30字），對${human.name}說。只輸出這句話。`},
         {role:"user",content:"說一句收尾的話。"}]});
-      closing=(r&&r.content)?String(r.content).slice(0,50):"";
+      closingRaw=plainLine(r&&r.content).slice(0,50); closing=escLine(closingRaw);
     }
   }catch(e){}
 
@@ -964,12 +994,7 @@ async function endGame(winnerIdx){
   const realChars=G.players.filter(p=>p.charId);
   if(realChars.length){
     const charIds=realChars.map(p=>p.charId);
-    const names=realChars.map(p=>`${p.name}(${p.role})`).join("、");
-    const resultText = humanWon
-      ? `${human.name}贏了，${realChars.filter(p=>p.role!==(humanIsLandlord?"地主":"農民")||p.role!==human.role).map(p=>p.name).join("、")}這邊沒跑掉。`
-      : `${human.name}輸了。`;
-    const sideText = landlordWon ? "地主勝" : "農民勝";
-    const summary = `${human.name}和${names}玩了一局鬥地主，${human.name}當${humanIsLandlord?"地主":"農民"}，最後${sideText}（底分${G.baseScore}×倍數${G.multiplier}=${finalScore}分）。${realChars.map(p=>`${p.name}打牌時${p.role==="地主"?"獨挑大梁":"配合默契"}`).join("，")}。${humanWon?`${human.name}贏得很開心`:`${human.name}有點不服氣，說下次再戰`}。`;
+    const summary = gameSummary(G.players, landlordWon, G.baseScore, G.multiplier, speaker&&speaker.name, closingRaw);
     await Host.record({ characterIds:charIds, summary });
   }
 
@@ -1043,7 +1068,7 @@ async function setupNewGame(){
   G.bottomCards=deck.slice(51,54);
 
   // 底牌佔位（背面）
-  const dp=$("dipai"); dp.querySelectorAll(".card").forEach(e=>e.remove());
+  const dp=$("dipai"); dp.querySelectorAll(".card,.cback").forEach(e=>e.remove());
   for(let i=0;i<3;i++){ const b=document.createElement("div"); b.className="cback"; b.style.width="34px"; b.style.height="48px"; if(i>0) b.style.marginLeft="-10px"; dp.appendChild(b); }
 
   renderSeats(); renderHand(); renderHud();
@@ -1072,15 +1097,20 @@ async function tryResume(save){
     G.phase="playing"; G.turn=save.turn; G.landlord=save.landlord;
     G.baseScore=save.baseScore; G.multiplier=save.multiplier;
     G.lastPlayer=save.lastPlayer; G.lastMove=save.lastMove; G.bottomCards=save.bottomCards||[];
+    // 存檔都是出完牌才存的，輪到的是下一家；不然剛出過的那位會再出一次（還多叫一次模型）
+    if(G.lastMove) G.turn=(G.turn+1)%3;
     G.over=false;
     G.players=save.players.map(p=>({...p, pkg:null, _lastSay:""}));
     for(const p of G.players){ if(p.charId){ p.pkg=await Host.light(p.charId); } }
     show("game");
     await Host.titleBar({ material:"glass", buttonBackground:"rgba(8,40,28,.6)", buttonColor:"#f1c45a", buttonBorderColor:"rgba(241,196,90,.35)", buttonRadius:"999px", iconOpacity:1 });
     // 底牌顯示
-    const dp=$("dipai"); dp.querySelectorAll(".card").forEach(e=>e.remove());
+    const dp=$("dipai"); dp.querySelectorAll(".card,.cback").forEach(e=>e.remove());
     G.bottomCards.forEach(c=>{ dp.appendChild(cardEl(c,true)); });
     renderSeats(); renderHand(); renderHud(); renderTurn(); clearPlays();
+    if(G.lastMove) renderPlay(G.lastPlayer,G.lastMove);
+    const won=G.players.findIndex(p=>p.hand.length===0);
+    if(won>=0) return await endGame(won);
     await wait(300);
     await stepLoop();
   }catch(e){ setupNewGame(); }

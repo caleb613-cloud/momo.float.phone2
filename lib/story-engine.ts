@@ -22,11 +22,13 @@ import { describeScheduleNow } from "./schedule-now";
 import { characterWeekStart, scheduleTimeZoneOf } from "./char-routine";
 import { parseStoryResponse } from "./story-parser";
 import { STORY_PARSER_VERSION } from "./story-parser";
-import { loadStoryMessages, loadStorySessions, replaceStoryMessages, resolveActiveStorySchemes, upgradeStoryProsePrompt, type StoryCharacterSettings, type StoryMessage } from "./story-storage";
+import { loadStoryMessages, loadStorySessions, replaceStoryMessages, resolveActiveStorySchemes, upgradeStoryProsePrompt, upgradeStoryTailPrompt, type StoryCharacterSettings, type StoryMessage } from "./story-storage";
 import type { ChatMessage } from "./chat-storage";
 import { MacroEngine } from "./macro-engine";
 import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
+import { foldDroppedTurns, storyTurnNotes } from "./story-continuity";
+import { resolveContextRangeMode } from "./context-range";
 import { fillCardNames } from "./user-macro";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
 
@@ -120,8 +122,8 @@ function buildStorySettingsPrompt(settings: StoryCharacterSettings | undefined):
     proseStyle?.prompt?.trim() ? "" : (settings.proseStylePrompt?.trim() || ""),
     settings.extraPrompt?.trim() || "",
     ...(settings.customPromptEntries || []).filter((item) => item.enabled && item.content.trim()).map((item) => `專屬條目【${item.name || "未命名"}】：${item.content.trim()}`),
-    status?.prompt?.trim() || "",
-    theater?.prompt?.trim() || "",
+    upgradeStoryTailPrompt(status?.prompt?.trim() || ""),
+    upgradeStoryTailPrompt(theater?.prompt?.trim() || ""),
   ].filter(Boolean).join("\n");
 }
 
@@ -324,7 +326,19 @@ async function buildStoryPromptMessages(
       history: historyMessages,
       afterTimestamp: storyMemory?.inheritRecentMemory === false ? storyMemory.startedAt : undefined,
     });
-  const { recentBlocks, truncatedHistory, unifiedRecentItems } = context;
+  // 超過短期範圍、整段送不到的前文：換成那幾段自己的劇情摘要（總量照她設的上限；自訂「最近幾則」時照她的，不補）
+  const summaries = new Map(history.map((message) => [message.id, message.storySummary]));
+  const folded = resolveContextRangeMode(memConfig) === "manual" ? null : foldDroppedTurns({
+    history: historyMessages,
+    kept: context.truncatedHistory,
+    items: context.unifiedRecentItems,
+    budget: memConfig.shortTermTokenBudget,
+    summaryOf: (message) => summaries.get(message.id),
+    title: "【這個劇情更早發生過的事（摘要，舊到新）】",
+  });
+  const truncatedHistory = folded?.kept ?? context.truncatedHistory;
+  const unifiedRecentItems = folded?.items ?? context.unifiedRecentItems;
+  const recentBlocks = folded?.block && !unifiedRecentItems.length ? [...context.recentBlocks, { tag: "recent_events", content: folded.block }] : context.recentBlocks;
   // 短期時間線裡劇情只有每輪摘要、沒有她寫的話；世界書關鍵字與想起記憶要看到這段劇情最近幾則（含她剛寫的）
   const storyScan = historyMessages.slice(-STORY_SCAN_MESSAGES).map((message) => message.content).join("\n");
   const wbActivationContext = independent
@@ -404,6 +418,17 @@ async function buildStoryPromptMessages(
   const activeProse = resolveActiveStorySchemes(settings).proseStyle;
   const allowInner = !/不用\s*\*心聲\*/.test(upgradeStoryProsePrompt(activeProse?.prompt ?? ""));
   messages.push({ role: "system", content: storyVoiceFormatPrompt(allowInner) });
+  // 接續：前文用過的描述不再寫、從上一段的狀態接、只按繼續時由角色往前推進
+  const names = { char: participantCharacters.length > 1 ? "在場的角色" : character.name, user: userIdentity?.name ?? "使用者" };
+  const continuity = storyTurnNotes({
+    turns: truncatedHistory,
+    names,
+    others: participantCharacters.map((item) => item.name),
+    persona: participantCharacters.length > 1 ? "" : [character.persona, character.personality].filter(Boolean).join("\n"),
+    who: participantCharacters.length > 1 ? "在場的人" : "兩人",
+    yieldTo: "上面的文風方案或專屬條目有另外要求時，以那邊為準。",
+  });
+  if (continuity) messages.push({ role: "system", content: continuity });
   // 每輪貼在最後的寫法提醒：所有文風都套（第三人稱、稱呼、分段對白、配角、換詞、只寫發生過的）
   messages.push({
     role: "system",

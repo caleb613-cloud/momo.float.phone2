@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { NativeTimelineEntry } from "@/lib/short-term-assembler";
 import { buildTwoLevelMomentThreads } from "@/lib/moments-comment-threading";
 import { readableMoneyTags } from "@/lib/chat-tag-display";
-import { findStickerByName } from "@/lib/sticker-data";
+import { loadCharacters } from "@/lib/character-storage";
+import { stripInnerTags } from "@/lib/hidden-blocks";
+import { withoutStickerTags } from "@/lib/memory-timeline-text";
+import { OwnCSS, useOwnCSS, useOwnInk, useOwnText, type InkSpot } from "@/components/ui/own-css";
+import { MemoryText } from "./memory-sticker";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
 
 /* ================================================================
@@ -46,6 +50,7 @@ type ParsedGroupChat = {
     isUser: boolean;
     groupName: string;
     message: string;
+    innerMonologue?: string;
 };
 
 type MomentComment = {
@@ -102,7 +107,23 @@ type TimelineCluster = {
    Content parsers — extract structured data from pre-formatted strings
    ================================================================ */
 
+/** 舊紀錄裡的內心標籤不顯示，字留著 */
 function parseEntry(evt: NativeTimelineEntry, userName: string): ParsedEntry | null {
+    const entry = readEntry(evt, userName);
+    if (!entry) return null;
+    if (entry.type === "moments") {
+        return { ...entry, content: stripInnerTags(entry.content), comments: entry.comments.map(c => ({ ...c, content: stripInnerTags(c.content) })) };
+    }
+    return { ...entry, message: stripInnerTags(entry.message) };
+}
+
+/** 內心用「（內心：…）」接在最後的，拆出來放在下面一行 */
+function splitInner(raw: string): { message: string; innerMonologue?: string } {
+    const inner = raw.match(/^([\s\S]*?)\n[（(]內心[：:]\s?([\s\S]+?)[）)]\s*$/);
+    return { message: readableMoneyTags(inner ? inner[1] : raw), innerMonologue: inner ? inner[2] : undefined };
+}
+
+function readEntry(evt: NativeTimelineEntry, userName: string): ParsedEntry | null {
     const content = evt.content;
 
     // System message: [私聊 ...] message
@@ -133,16 +154,13 @@ function parseEntry(evt: NativeTimelineEntry, userName: string): ParsedEntry | n
     if (evt.sourceApp === "chat" && evt.sourceDetail !== "group") {
         const m = content.match(/^\[私聊(?: [^\]]+)?\] (.+?): ([\s\S]*)$/);
         if (m) {
-            const raw = m[2];
-            const inner = raw.match(/^([\s\S]*?)\n[（(]內心[：:]\s?([\s\S]+?)[）)]\s*$/);
             return {
                 type: "chat",
                 id: evt.id,
                 timestamp: evt.timestamp,
                 sender: m[1],
                 isUser: m[1] === userName,
-                message: readableMoneyTags(inner ? inner[1] : raw),
-                innerMonologue: inner ? inner[2] : undefined,
+                ...splitInner(m[2]),
             };
         }
     }
@@ -158,7 +176,7 @@ function parseEntry(evt: NativeTimelineEntry, userName: string): ParsedEntry | n
                 groupName: m[1],
                 sender: m[2],
                 isUser: m[2] === userName,
-                message: readableMoneyTags(m[3]),
+                ...splitInner(m[3]),
             };
         }
     }
@@ -326,7 +344,7 @@ function buildCluster(entries: ParsedEntry[]): TimelineCluster {
 
     // Pick 2-3 random excerpts, truncated, strip inner monologue
     const cleaned = pool
-        .map(s => s.replace(/\n?\(內心[:：].+?\)$/, "").replace(/\[表情包:[^\]]*\]/g, "").trim())
+        .map(s => withoutStickerTags(s.replace(/\n?\(內心[:：].+?\)$/, "")).trim())
         .filter(s => s && !/^\[(?:圖片|語音|影片|紅包|轉賬|位置)\]$/.test(s) && !/^\[音樂[:：]/.test(s) && !/^\[音樂分享[:：]/.test(s));
     const shuffled = [...cleaned].sort(() => Math.random() - 0.5);
     const excerpts = shuffled.slice(0, Math.min(3, shuffled.length)).map(s =>
@@ -354,23 +372,6 @@ function fmtClusterTime(startTime: string, endTime: string): string {
     const st = `${pad(s.getHours())}:${pad(s.getMinutes())}`;
     const et = `${pad(e.getHours())}:${pad(e.getMinutes())}`;
     return st === et ? st : `${st} - ${et}`;
-}
-
-function renderWithStickers(text: string) {
-    const parts = text.split(/(\[表情[：:][^\]]+\])/g);
-    if (parts.length === 1) return text;
-    return parts.map((part, i) => {
-        const m = part.match(/^\[表情[：:]([^\]]+)\]$/);
-        if (m) {
-            const sticker = findStickerByName(m[1]);
-            if (sticker?.stickerUrl) {
-                // eslint-disable-next-line @next/next/no-img-element
-                return <img key={i} src={sticker.stickerUrl} alt={m[1]} style={{ display: "inline-block", width: 48, height: 48, verticalAlign: "middle" }} />;
-            }
-            return sticker?.emoji || `[${m[1]}]`;
-        }
-        return part;
-    });
 }
 
 function MomentMemoryPhoto({ photoUrl, photoDescription }: { photoUrl?: string; photoDescription?: string }) {
@@ -443,7 +444,9 @@ function formatClusterDate(cluster: TimelineCluster): string {
    Inline detail — renders the former modal content inside cards
    ================================================================ */
 
-function ClusterDetail({ cluster }: { cluster: TimelineCluster }) {
+function ClusterDetail({ cluster, characterId }: { cluster: TimelineCluster; characterId?: string }) {
+    const idOf = useMemo(() => new Map(loadCharacters().map(c => [c.name, c.id])), []);
+    const words = (text: string, speaker?: string) => <MemoryText text={text} characterIds={[speaker ? idOf.get(speaker) : undefined, characterId]} />;
     return (
         <div className="mem-tl-card-detail" onClick={(event) => event.stopPropagation()}>
             {(() => {
@@ -472,7 +475,7 @@ function ClusterDetail({ cluster }: { cluster: TimelineCluster }) {
                                     if (entry.type === "system") {
                                         return (
                                             <div key={entry.id} className="mem-tl-system">
-                                                <span>{entry.message}</span>
+                                                <span>{words(entry.message)}</span>
                                             </div>
                                         );
                                     }
@@ -517,9 +520,9 @@ function ClusterDetail({ cluster }: { cluster: TimelineCluster }) {
                                                 <span className="mem-tl-bubble-ts">{fmtTime(e.timestamp)}</span>
                                             </span>
                                             <div className="mem-tl-bubble-body">
-                                                <p className="mem-tl-bubble-text">{renderWithStickers(e.message)}</p>
-                                                {"innerMonologue" in e && e.innerMonologue && (
-                                                    <p className="mem-tl-bubble-inner">{e.innerMonologue}</p>
+                                                <p className="mem-tl-bubble-text">{words(e.message, e.sender)}</p>
+                                                {e.innerMonologue && (
+                                                    <p className="mem-tl-bubble-inner">{words(e.innerMonologue, e.sender)}</p>
                                                 )}
                                             </div>
                                         </div>
@@ -532,7 +535,7 @@ function ClusterDetail({ cluster }: { cluster: TimelineCluster }) {
                                 return (
                                     <div className="mem-tl-system" style={{ padding: "8px 12px", background: "color-mix(in srgb, var(--c-icon-active) 6%, transparent)", borderRadius: 8, border: "1px solid color-mix(in srgb, var(--c-icon-active) 12%, transparent)" }}>
                                         <span className="ui-status-tag" data-variant="action" style={{ marginRight: 6, fontSize: "calc(10px*var(--app-text-scale,1))" }}>{entry.label}</span>
-                                        <span className="mem-tl-projection-text">{entry.message}</span>
+                                        <span className="mem-tl-projection-text">{words(entry.message)}</span>
                                         <span className="mem-tl-bubble-ts" style={{ marginLeft: 6 }}>{fmtTime(entry.timestamp)}</span>
                                     </div>
                                 );
@@ -547,7 +550,7 @@ function ClusterDetail({ cluster }: { cluster: TimelineCluster }) {
                                             <span className="mem-tl-moment-author">{entry.author}</span>
                                             <span className="mem-tl-bubble-ts">{fmtTime(entry.timestamp)}</span>
                                         </div>
-                                        <p className="mem-tl-moment-text">{entry.content}</p>
+                                        <p className="mem-tl-moment-text">{words(entry.content, entry.author)}</p>
                                         {entry.location && <span className="mem-tl-moment-loc">{entry.location}</span>}
                                         <MomentMemoryPhoto
                                             photoUrl={entry.photoUrl}
@@ -569,7 +572,7 @@ function ClusterDetail({ cluster }: { cluster: TimelineCluster }) {
                                                             {!root.replyToAuthorName && (
                                                                 <span className="mem-tl-moment-cmt-action">評論:</span>
                                                             )}
-                                                            <span className="mem-tl-moment-cmt-text">{root.content}</span>
+                                                            <span className="mem-tl-moment-cmt-text">{words(root.content, root.author)}</span>
                                                             <span className="mem-tl-bubble-ts">{fmtMomentCommentTime(root)}</span>
                                                         </div>
                                                         {replies.length > 0 && (
@@ -587,7 +590,7 @@ function ClusterDetail({ cluster }: { cluster: TimelineCluster }) {
                                                                         {!reply.replyToAuthorName && (
                                                                             <span className="mem-tl-moment-cmt-action">評論:</span>
                                                                         )}
-                                                                        <span className="mem-tl-moment-cmt-text">{reply.content}</span>
+                                                                        <span className="mem-tl-moment-cmt-text">{words(reply.content, reply.author)}</span>
                                                                         <span className="mem-tl-bubble-ts">{fmtMomentCommentTime(reply)}</span>
                                                                     </div>
                                                                 ))}
@@ -616,15 +619,25 @@ function ClusterDetail({ cluster }: { cluster: TimelineCluster }) {
 type Props = {
     events: NativeTimelineEntry[];
     userName: string;
+    characterId?: string;
     activeTags?: ReadonlySet<string>;
 };
+
+// 使用者自己的主題色和自訂 CSS，判斷跟聊天室同一套（data-own）
+const INK_SPOTS: Record<string, InkSpot> = {
+    card: { at: [], paint: "card" },
+    self: { at: [], paint: "bubble-self" },
+    other: { at: [], paint: "bubble-other" },
+};
+/** 全域 CSS 只取變數：其他規則原本就會生效，不用再加權一次 */
+const onlyVars = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{([^{}]*)\}/g, (_, body: string) => `{${(body.match(/--c-[\w-]+\s*:[^;}]+/g) ?? []).join(";")}}`);
 
 const EMPTY_ACTIVE_TAGS: ReadonlySet<string> = new Set<string>();
 
 // 每批渲染的簇數：全部一次性渲染會在重資料賬號上把 DOM 撐爆
 const CLUSTER_PAGE_SIZE = 30;
 
-export function MemoryTimeline({ events, userName, activeTags = EMPTY_ACTIVE_TAGS }: Props) {
+export function MemoryTimeline({ events, userName, characterId, activeTags = EMPTY_ACTIVE_TAGS }: Props) {
     const [expandedClusterId, setExpandedClusterId] = useState<string | null>(null);
     const [visibleCount, setVisibleCount] = useState(CLUSTER_PAGE_SIZE);
 
@@ -637,6 +650,11 @@ export function MemoryTimeline({ events, userName, activeTags = EMPTY_ACTIVE_TAG
         const parsed = filteredEvents.map(e => parseEntry(e, userName)).filter((e): e is ParsedEntry => e !== null);
         return clusterByTimeGap(parsed);
     }, [filteredEvents, userName]);
+
+    const listRef = useRef<HTMLDivElement>(null);
+    const ownCSS = useOwnCSS();
+    const own = useMemo(() => ({ theme: ownCSS.theme, global: onlyVars(ownCSS.global) }), [ownCSS]);
+    useOwnInk(listRef, useOwnText(own), INK_SPOTS, clusters.length > 0);
 
     // 切換角色/標籤頁/篩選標籤時回到首屏
     useEffect(() => {
@@ -664,7 +682,8 @@ export function MemoryTimeline({ events, userName, activeTags = EMPTY_ACTIVE_TAG
                     目前篩選條件下暫無事件，換個標籤試試。
                 </p>
             ) : (
-            <div className="mem-tl mem-tl-cards">
+            <div className="mem-tl mem-tl-cards" ref={listRef}>
+                <OwnCSS own={own} scope=".mem-tl" />
                 {clusters.slice(0, visibleCount).map((cluster) => {
                     const expanded = expandedClusterId === cluster.id;
                     return (
@@ -673,11 +692,8 @@ export function MemoryTimeline({ events, userName, activeTags = EMPTY_ACTIVE_TAG
                             className={`g-card mem-tl-card${expanded ? " is-expanded" : ""}`}
                             onClick={() => setExpandedClusterId(expanded ? null : cluster.id)}
                         >
-                            <span className="ts-10 font-bold uppercase tracking-widest" style={{
-                                color: "var(--c-danger)", opacity: 0.6, position: "absolute", right: 12, top: 12
-                            }}>REPORT</span>
                             <div className="flex justify-between items-center pb-2 mb-2" style={{ borderBottom: "1px dashed var(--c-panel-border)" }}>
-                                <span className="ts-11 text-secondary" style={{ letterSpacing: "1px" }}>[ DATE: {formatClusterDate(cluster)} ]</span>
+                                <span className="ts-11 text-secondary" style={{ letterSpacing: "1px" }}>{formatClusterDate(cluster)}</span>
                             </div>
                             <div className="mem-tl-card-head">
                                 <div className="mem-tl-tags">
@@ -688,7 +704,7 @@ export function MemoryTimeline({ events, userName, activeTags = EMPTY_ACTIVE_TAG
                                 <span className="mem-tl-card-count">{cluster.entryCount} 條記錄</span>
                             </div>
                             {expanded ? (
-                                <ClusterDetail cluster={cluster} />
+                                <ClusterDetail cluster={cluster} characterId={characterId} />
                             ) : (
                                 <div className="mem-tl-card-excerpts">
                                     {cluster.excerpts.length > 0 ? cluster.excerpts.map((ex, i) => (

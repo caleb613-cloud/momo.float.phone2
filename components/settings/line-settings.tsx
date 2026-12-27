@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, type ChangeEvent } from "react";
+import { useState, useEffect, useRef, type ChangeEvent } from "react";
 import { Plus, Trash2, Wifi, WifiOff, AlertCircle, MessageSquare, Loader2, RefreshCw, Copy, Check } from "lucide-react";
 import {
     loadLineBots,
@@ -37,6 +37,7 @@ export function LineSettings() {
     const [serverConfig, setServerConfig] = useState<LineServerConfigSnapshot | null>(null);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
+    const noticeRef = useRef<HTMLDivElement | null>(null);
     const [copied, setCopied] = useState(false);
 
     // 新增流程
@@ -93,14 +94,18 @@ export function LineSettings() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // 提示在頁首：按鈕在下面時捲過去，才看得到結果
+    useEffect(() => {
+        if (notice) noticeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }, [notice]);
+
     const notifyChange = () => {
         window.dispatchEvent(new CustomEvent("line-config-changed"));
     };
 
     const openAdd = () => {
         const list = loadCharacters();
-        const def = list.find(c => c.name === "夏以晝") || list[0];
-        setNewCharacterId(def?.id || "");
+        setNewCharacterId(list[0]?.id || "");
         setNewToken("");
         setAddError("");
         setAddOpen(true);
@@ -160,6 +165,8 @@ export function LineSettings() {
     };
 
     const handleResetOwner = async () => {
+        // 不管成功失敗都先關確認視窗，結果看頁面上的提示
+        setConfirmResetOwner(false);
         const active = loadLineBots().find(b => b.enabled && b.channelAccessToken.trim());
         if (!active) { setNotice({ ok: false, text: "請先新增並啟用 LINE Bot。" }); return; }
         setBusy("reset-owner");
@@ -168,7 +175,6 @@ export function LineSettings() {
             const ok = await resetLineOwnerRemote(active.channelAccessToken);
             if (!ok) throw new Error("重設失敗，請檢查 Vercel 環境變數與 Supabase 是否設定好。");
             setNotice({ ok: true, text: "擁有者已清除，下一位傳訊的人會重新鎖定為擁有者。" });
-            setConfirmResetOwner(false);
             await refreshServer();
         } catch (err) {
             setNotice({ ok: false, text: err instanceof Error ? err.message : String(err) });
@@ -215,7 +221,7 @@ export function LineSettings() {
             </div>
 
             {notice && (
-                <div style={{ marginBottom: 12 }}>
+                <div ref={noticeRef} style={{ marginBottom: 12 }}>
                     <Alert variant={notice.ok ? "success" : "danger"}>{notice.text}</Alert>
                 </div>
             )}
@@ -307,7 +313,7 @@ export function LineSettings() {
             {bots.length === 0 ? (
                 <div className="settings-paper" style={{ marginBottom: 16 }}>
                     <span className="menu-label font-semibold">還沒有 LINE Bot</span>
-                    <span className="menu-desc max-w-[240px]">通過 LINE 官方 Messaging API，讓 AI 角色以 LINE Bot 身份回覆訊息。</span>
+                    <span className="menu-desc max-w-[240px]">透過 LINE 官方 Messaging API，讓 AI 角色以 LINE Bot 身份回覆訊息。</span>
                     <div style={{ marginTop: 10 }}>
                         <button type="button" className="ui-btn ui-btn-primary" onClick={openAdd}>
                             <Plus size={16} /> 新增 Bot
@@ -345,7 +351,7 @@ export function LineSettings() {
             )}
 
             {/* 注意事項 */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div className="settings-note" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <span className="menu-desc !mt-0">· 手機 App 開著時才會回覆；關掉後訊息會排進佇列，下次開 App 再回（replyToken 只有 1 分鐘，晚回的改走 Push，會吃每月免費 200 則額度）。</span>
                 <span className="menu-desc !mt-0">· LINE 對話與手機裡同一角色的聊天共用同一份記憶；在 LINE 上他記得手機裡的事，反過來也一樣。</span>
                 <span className="menu-desc !mt-0">· v1 只回文字；他發的圖片／語音在 LINE 上會變成文字描述，圖片本體在手機聊天記錄裡看得到。</span>
@@ -389,7 +395,7 @@ export function LineSettings() {
             {confirmDeleteId && (
                 <ConfirmDialog
                     title="確認刪除？"
-                    message="刪除此 Bot 配置？聊天記錄不會刪除。"
+                    message="刪除此 Bot 設定？聊天記錄不會刪除。"
                     confirmLabel="確認刪除"
                     icon={AlertCircle}
                     variant="danger"

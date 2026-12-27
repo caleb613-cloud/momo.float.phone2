@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BUILTIN_PRESET_VERSION, createBuiltinPreset } from "../../lib/builtin-preset";
 import { adaptPresetFactoryText, TURN_TYPO_FIXED_LINES } from "../../lib/preset-factory-compat";
+import { adaptCheckPhoneFactoryText, collectCheckPhoneFactoryLines, toCurrentCheckPhoneWording } from "../../lib/checkphone-factory-compat";
 import { DEFAULT_CHAT_BILINGUAL_PROMPT, normalizeStoredBilingualPrompt } from "../../lib/bilingual-prompt-defaults";
 
 const old = (text: string) => text.split("輪回覆").join("輪迴復");
@@ -12,13 +13,19 @@ const fixed = createBuiltinPreset().prompts.filter(p => p.content.includes("輪�
 test("出廠內容沒有錯字，相容表和出廠原文逐行對得上", () => {
     const lines = new Set(createBuiltinPreset().prompts.flatMap(p => p.content.split("\n")));
     assert.ok([...lines].every(line => !line.includes("輪迴復")));
-    for (const line of TURN_TYPO_FIXED_LINES) assert.ok(lines.has(line), line.slice(0, 40));
-    assert.deepEqual([...lines].filter(line => line.includes("輪回覆")).filter(line => !TURN_TYPO_FIXED_LINES.includes(line)), []);
+    // 查手機那幾行後來又改了用語（評論→留言），錯字表仍指向改用語前的原文，再由查手機的相容表接手
+    const known = new Set(TURN_TYPO_FIXED_LINES.flatMap(line => [line, toCurrentCheckPhoneWording(line)]));
+    for (const line of TURN_TYPO_FIXED_LINES.filter(line => !line.includes("【評論要求】"))) assert.ok(lines.has(line) || lines.has(toCurrentCheckPhoneWording(line)), line.slice(0, 40));
+    assert.deepEqual([...lines].filter(line => line.includes("輪回覆")).filter(line => !known.has(line)), []);
 });
 
 test("沒改過的舊預設副本組裝時換成新字；不升版，所以不會整份重寫", () => {
     assert.ok(fixed.length > 0);
-    for (const prompt of fixed) assert.equal(adaptPresetFactoryText(old(prompt.content)), adaptPresetFactoryText(prompt.content), prompt.identifier);
+    for (const prompt of fixed.filter(p => !p.content.includes("<checkphone_"))) assert.equal(adaptPresetFactoryText(old(prompt.content)), adaptPresetFactoryText(prompt.content), prompt.identifier);
+    // 查手機：錯字版 → 改用語前 → 現在
+    const factory = collectCheckPhoneFactoryLines(createBuiltinPreset().prompts.map(p => p.content));
+    const cp = TURN_TYPO_FIXED_LINES.find(line => line.startsWith("- #補充動態"))!;
+    assert.ok(adaptCheckPhoneFactoryText(`<checkphone_chat_instruction>\n${old(cp)}\n</checkphone_chat_instruction>`, factory).includes(`\n${toCurrentCheckPhoneWording(cp)}\n`));
     assert.equal(BUILTIN_PRESET_VERSION, 266);
 });
 

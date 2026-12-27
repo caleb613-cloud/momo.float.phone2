@@ -38,8 +38,8 @@ export type CoCreateToolResult = {
 const MAX_TOOL_RESULT_LENGTH = 12000;
 
 export const COCREATE_TOOL_DEFINITIONS = [
-  { name: "檢視", label: "檢視", category: "read",  description: "讀取章節、角色、關係檔案、筆記本；帶 keyword 時檢索。" },
-  { name: "追加", label: "追加", category: "write", description: "在正文 / 筆記本 / 關係檔案末尾追加文本。" },
+  { name: "檢視", label: "檢視", category: "read",  description: "讀取章節、角色、關係檔案、筆記本；也能用關鍵字搜尋。" },
+  { name: "追加", label: "追加", category: "write", description: "在正文 / 筆記本 / 關係檔案末尾接著寫。" },
   { name: "編輯", label: "編輯", category: "write", description: "精準替換或整體覆寫；path 不存在時按 new 建立。" },
   { name: "刪除", label: "刪除", category: "write", description: "刪除整章 / 整個角色；或清空筆記本 / 關係檔案。" },
   { name: "切換", label: "切換", category: "write", description: "把指定章節設為當前編輯章節。" },
@@ -754,7 +754,7 @@ function runSearch(ctx: HandlerCtx, resolved: ResolvedPath, keyword: string, arg
 function handle追加(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOutput {
   const path = stringArg(args, ["path", "目標", "位置"], 200);
   if (!path) return { session: ctx.session, result: fail("追加", "缺少 path。") };
-  const content = stringArg(args, ["content", "text", "正文", "內容"], 12000);
+  const content = stringArg(args, ["content", "text", "正文", "內容"], 60000);
   if (!content) return { session: ctx.session, result: fail("追加", "缺少 content。") };
   const resolved = resolvePath(ctx.session, path);
   if (resolved.kind === "invalid") return { session: ctx.session, result: fail("追加", resolved.reason) };
@@ -786,7 +786,7 @@ function handle編輯(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOu
   const resolved = resolvePath(ctx.session, path);
   if (resolved.kind === "invalid") return { session: ctx.session, result: fail("編輯", resolved.reason) };
 
-  const newValue = stringArg(args, ["new", "newText", "content", "value", "新文", "新內容"], 30000);
+  const newValue = stringArg(args, ["new", "newText", "content", "value", "新文", "新內容"], 60000);
   const oldValue = optionalStringArg(args, ["old", "oldText", "findText", "原文"], 6000);
   const explicitTitle = cleanInline(args["title"] ?? args["標題"], 80) || undefined;
 
@@ -1330,7 +1330,8 @@ export function executeCoCreateToolCalls(
   return {
     session: working,
     results,
-    resultContent: cleanText(resultContent, MAX_TOOL_RESULT_LENGTH * 2),
+    // 讀長章節時不切掉結尾和最後的「下一步」指示
+    resultContent: cleanText(resultContent, MAX_TOOL_RESULT_LENGTH * 10),
     notices: results.map((result) => result.notice),
   };
 }
@@ -1484,6 +1485,9 @@ export function rollbackCoCreateRevision(
 // Parser (JSON-only inline syntax)
 // ─────────────────────────────────────────────────────────────────────────────
 
+export const CUT_ACTION_NOTE = "（寫到一半停了，這一段還沒存進作品；請再說一次接著寫。）";
+const CUT_ACTION_RE = /\[[^\[\]\n]{0,40}?(?:執行動作|工具呼叫)\s*[:：][^\[\]\n]{1,20}?[({（][\s\S]*$/;
+
 export function parseCoCreateToolCalls(text: string): { cleanText: string; toolCalls: CoCreateToolCall[] } {
   const flow = parseCoCreateToolFlow(text);
   return { cleanText: flow.cleanText, toolCalls: flow.toolCalls };
@@ -1503,7 +1507,10 @@ export function parseCoCreateToolFlow(text: string): {
     const startToken = findActionToken(text, cursor);
     if (!startToken) break;
 
-    const before = text.slice(lastIndex, startToken.start).replace(/\n{3,}/g, "\n\n").trim();
+    // 動作外面多包的 ``` 不是正文
+    const fence = text.slice(lastIndex, startToken.start).match(/\n?```[\w-]*[ \t]*\n?\s*$/);
+    const closing = fence ? text.slice(startToken.end).match(/^\s*```/) : null;
+    const before = text.slice(lastIndex, fence && closing ? startToken.start - fence[0].length : startToken.start).replace(/\n{3,}/g, "\n\n").trim();
     if (before) segments.push({ type: "text", content: before });
 
     const block = text.slice(startToken.start, startToken.end);
@@ -1514,10 +1521,14 @@ export function parseCoCreateToolFlow(text: string): {
     } else {
       segments.push({ type: "text", content: block });
     }
-    lastIndex = startToken.end;
-    cursor = startToken.end;
+    lastIndex = startToken.end + (closing?.[0].length ?? 0);
+    cursor = lastIndex;
   }
-  const after = text.slice(lastIndex).replace(/\n{3,}/g, "\n\n").trim();
+  let rest = text.slice(lastIndex);
+  // 動作寫到一半就斷：沒有做成，不把那串指令留在畫面上
+  const cutAction = rest.search(CUT_ACTION_RE);
+  if (cutAction >= 0) rest = `${rest.slice(0, cutAction).replace(/```[\w-]*\s*$/, "").trimEnd()}\n\n${CUT_ACTION_NOTE}`;
+  const after = rest.replace(/\n{3,}/g, "\n\n").trim();
   if (after) segments.push({ type: "text", content: after });
 
   const cleanText = segments

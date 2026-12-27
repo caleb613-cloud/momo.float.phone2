@@ -52,6 +52,7 @@ import { assemblePromptPayload, type LLMMessage, type AssemblerInput } from "./l
 import type { RegexConfig } from "./settings-types";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { parseActionTags, dispatchActions } from "./action-parser";
+import { extractHiddenBlocks } from "./hidden-blocks";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
 import { getCustomStickerNames, getCustomStickerExample } from "./custom-sticker-storage";
@@ -65,7 +66,7 @@ import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { loadRealWorldSettings } from "./real-world/types";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { DEFAULT_MOMENTS_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./bilingual-prompt-defaults";
-import { generateImageFromConfiguredApi } from "./image-generation-service";
+import { describeEmptyImageResult, generateImageFromConfiguredApi } from "./image-generation-service";
 import { isAbortError, throwIfAborted } from "./abort-utils";
 import { normalizeSimplifiedText } from "./simplified-normalizer";
 import { getChatImageFromIndexedDB, saveChatImageToIndexedDB } from "./chat-asset-storage";
@@ -154,12 +155,14 @@ let immediatePostRunning = false;
 async function processImmediatePostQueue() {
     if (immediatePostRunning) return;
     immediatePostRunning = true;
+    let missed = 0;
     while (immediatePostQueue.length > 0) {
         const id = immediatePostQueue.shift()!;
         isGenerating = true;
         try {
-            await triggerAIPost(id);
+            if (!await triggerAIPost(id)) missed += 1;
         } catch (err) {
+            missed += 1;
             console.error("[Moments] Immediate post error:", err);
         } finally {
             isGenerating = false;
@@ -169,7 +172,7 @@ async function processImmediatePostQueue() {
     // Notify UI globally
     if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("moments-immediate-post-done"));
-        window.dispatchEvent(new CustomEvent("global-notice", { detail: "朋友圈發帖完成" }));
+        window.dispatchEvent(new CustomEvent("global-notice", { detail: missed ? `有 ${missed} 則朋友圈沒寫成，想要的話再按一次` : "朋友圈發帖完成" }));
     }
 }
 
@@ -357,18 +360,19 @@ async function resolveAssemblerInput(
 
 // ── AI Post Generation ──
 
-async function triggerAIPost(characterId: string): Promise<void> {
+/** 回傳有沒有真的寫出一則（重複內容不算沒寫成） */
+async function triggerAIPost(characterId: string): Promise<boolean> {
     isGenerating = true;
     // Always update schedule first to prevent retry storms on failure
     updateScheduleAfterPost(characterId);
     try {
         const resolved = await resolveAssemblerInput(characterId, "post", [], true);
-        if (!resolved) return;
+        if (!resolved) return false;
 
         const { input, apiConfig, preset, character } = resolved;
         if (!apiConfig) {
             console.warn("[Moments] No API config for", character.name);
-            return;
+            return false;
         }
 
         // Assemble prompt via shared pipeline
@@ -392,17 +396,19 @@ async function triggerAIPost(characterId: string): Promise<void> {
             input.appTags,
             input.userIdentity?.name,
         );
-        if (!responseText) return;
+        if (!responseText) return false;
 
         // Extract cross-engine actions before moments-specific parsing
-        const { cleanText: postText, actions } = parseActionTags(responseText);
+        const { cleanText: postText, actions } = parseActionTags(closeMomentBlock(responseText));
         if (actions.length > 0) {
             dispatchActions(actions, { characterId, sourceEngine: "moments" })
                 .catch(err => console.warn("[Moments] Action dispatch failed:", err));
         }
+        // [朋友圈] 區塊已經由動作發出去了；區塊外多寫的話不再變成第二則
+        if (actions.some(action => action.type === "朋友圈")) return true;
 
         const parsed = parseMomentPostResponse(postText);
-        if (!parsed) return;
+        if (!parsed) return false;
 
         // 內容去重：生圖前先判重，命中直接丟棄（防止同一內容經多路徑重複入庫）
         if (findRecentDuplicateMomentPost({
@@ -412,7 +418,7 @@ async function triggerAIPost(characterId: string): Promise<void> {
             photoDescription: parsed.photoDescription,
         })) {
             console.warn(`[Moments] SKIP duplicate AI post from ${character.name}`);
-            return;
+            return true;
         }
 
         const contacts = loadChatContacts();
@@ -430,7 +436,7 @@ async function triggerAIPost(characterId: string): Promise<void> {
         });
         if (!post) {
             console.warn(`[Moments] SKIP duplicate AI post from ${character.name}`);
-            return;
+            return true;
         }
 
         if (parsed.photoDescription) {
@@ -445,6 +451,7 @@ async function triggerAIPost(characterId: string): Promise<void> {
         dispatchMomentsUpdated();
         // Character's post → NPC reactions (not other main characters)
         generateNPCReactions(post, character);
+        return true;
 
     } finally {
         isGenerating = false;
@@ -539,7 +546,7 @@ async function generateNPCReactionsViaLLM(
     // 簡體 NPC 標籤（[NPC点赞]/[NPC评论]、回复）先正規化為繁體，否則讚／留言靜默消失。
     // 動作標籤（[訊息]/[群訊息]…）同時剝掉再解析：NPC 回應不派發動作，
     // 夾帶的動作不得存進留言（顯示層另有防禦，此處保證新留言不再存壞）。
-    const responseText = parseActionTags(normalizeSimplifiedText(rawResponse)).cleanText;
+    const responseText = parseActionTags(normalizeSimplifiedText(rawResponse), { ignoreHeader: OWN_REPLY_HEADER_RE }).cleanText;
 
     const chars = loadCharacters();
     const userDisplayName = getUserName(character.id);
@@ -587,9 +594,9 @@ async function generateNPCReactionsViaLLM(
     };
 
     // Parse NPC likes
-    const likeMatch = responseText.match(/\[NPC點贊\]\s*([\s\S]*?)\s*\[\/NPC點贊\]/);
+    const likeMatch = npcBlock(responseText, "點[贊讚]");
     if (likeMatch) {
-        const likeNames = likeMatch[1].split(/[,，]/).map(n => n.trim()).filter(Boolean);
+        const likeNames = likeMatch.split(/[,，、\n]/).map(n => n.trim()).filter(Boolean);
         const posts = loadMomentPosts();
         const p = posts.find(pp => pp.id === post.id);
         if (p) {
@@ -607,8 +614,7 @@ async function generateNPCReactionsViaLLM(
     }
 
     // Parse NPC comments (supports "暱稱: 內容" and "暱稱 回覆 被回覆者: 內容")
-    const commentMatch = responseText.match(/\[NPC評論\]\s*([\s\S]*?)\s*\[\/NPC評論\]/);
-    const commentBlock = commentMatch ? commentMatch[1] : "";
+    const commentBlock = npcBlock(responseText, "評論");
 
     const npcCommentsCreated: MomentComment[] = [];
 
@@ -838,13 +844,13 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
     if (!responseText) return false;
 
     // Extract cross-engine actions before comment-specific parsing
-    const { cleanText: commentText, actions } = parseActionTags(responseText);
+    const { cleanText: commentText, actions } = parseActionTags(responseText, { ignoreHeader: OWN_REPLY_HEADER_RE });
     if (actions.length > 0) {
         dispatchActions(actions, { characterId: character.id, sourceEngine: "moments" })
             .catch(err => console.warn("[Moments] Action dispatch failed:", err));
     }
 
-    const cleaned = commentText
+    const cleaned = extractHiddenBlocks(commentText).cleaned
         .replace(/\[評論\]|\[\/評論\]/g, "")
         .replace(/^["\s]+|["\s]+$/g, "")
         .trim();
@@ -966,7 +972,7 @@ async function generateTargetedNPCReply(
             .catch(err => console.warn("[Moments] NPC reply action dispatch failed:", err));
     }
 
-    const cleaned = cleanText
+    const cleaned = extractHiddenBlocks(cleanText).cleaned
         .replace(/^["\s]+|["\s]+$/g, "")
         .trim();
 
@@ -1063,7 +1069,7 @@ async function triggerCharacterReply(
     }
 
     // Extract cross-engine actions before reply-specific parsing
-    const { cleanText: replyText, actions } = parseActionTags(scoped.rest);
+    const { cleanText: replyText, actions } = parseActionTags(scoped.rest, { ignoreHeader: OWN_REPLY_HEADER_RE });
     if (actions.length > 0) {
         dispatchActions(actions, { characterId, sourceEngine: "moments" })
             .catch(err => console.warn("[Moments] Action dispatch failed:", err));
@@ -1075,7 +1081,7 @@ async function triggerCharacterReply(
     }
 
     // Match [回覆 暱稱] 內容（沒有結尾標籤的舊寫法）
-    const replyPattern = /\[回覆\s+(.+?)\]\s*(.+?)(?=\[\/回覆|\[回覆|$)/g;
+    const replyPattern = /\[回覆\s+(.+?)\]\s*([\s\S]+?)(?=\[\/回覆|\[回覆|$)/g;
     let match: RegExpExecArray | null;
 
     while ((match = replyPattern.exec(replyText)) !== null) {
@@ -1245,6 +1251,21 @@ export function onUserComment(postId: string): void {
 
 // ── Response Parser ──
 
+/** 這則朋友圈自己的 [回覆 暱稱]、[評論]：由這裡處理，不當成跨 App 動作（帶引號的片段才是） */
+const OWN_REPLY_HEADER_RE = /^(?:評論|回覆\s+[^"\s].*)$/;
+
+/** [NPC點贊]、[NPC評論] 區塊的內容；漏寫收尾就到下一個 NPC 區塊或結尾 */
+export function npcBlock(text: string, name: string): string {
+    const match = text.match(new RegExp(`\\[NPC${name}\\]\\s*([\\s\\S]*?)\\s*(?:\\[/NPC|\\[NPC|$)`));
+    return match ? match[1].trim() : "";
+}
+
+/** 發文時整份回覆就是那一則：漏寫 [/朋友圈] 就補在最後，空行後面的字不會掉 */
+export function closeMomentBlock(text: string): string {
+    const normalized = normalizeSimplifiedText(text);
+    return /\[朋友圈\]/.test(normalized) && !/\[\/朋友圈\]/.test(normalized) ? `${text.trimEnd()}\n[/朋友圈]` : text;
+}
+
 export function parseMomentPostResponse(rawText: string): {
     content: string;
     photoDescription?: string;
@@ -1253,7 +1274,8 @@ export function parseMomentPostResponse(rawText: string): {
     // 簡體 [照片:使用参考图] 等先正規化，否則參考圖生成被靜默關掉。
     rawText = normalizeSimplifiedText(rawText);
     const blockMatch = rawText.match(/\[朋友圈\]\s*([\s\S]*?)\s*\[\/朋友圈\]/);
-    const text = blockMatch ? blockMatch[1] : rawText;
+    // 照片標記寫到一半就停（少了右括號）：補上，描述不會露在貼文裡
+    const text = (blockMatch ? blockMatch[1] : rawText).replace(/\[照片[:：][^\]\n]*(?=\n|$)(?![\s\S]*\])/g, "$&]");
 
     const explicitPhotoMatch = text.match(/\[照片[:：]\s*(使用參考圖|不使用參考圖)\s*[:：]\s*([\s\S]*?)\]/);
     const legacyPhotoMatch = explicitPhotoMatch ? null : text.match(/\[照片[:：]\s*([\s\S]*?)\]/);
@@ -1300,7 +1322,7 @@ export function attachMomentPhotoInBackground(
             aborted = isAbortError(error);
             errorMessage = error instanceof Error ? error.message : String(error);
         }
-        const reason = errorMessage || "生圖配置未啟用或生成失敗";
+        const reason = errorMessage || "沒有拿到圖片，再試一次";
         updateMomentPost(postId, photoUrl
             ? { photoUrl, photoGenerationStatus: "generated", photoGenerationError: undefined }
             : { photoGenerationStatus: "failed", photoGenerationError: reason });
@@ -1322,7 +1344,7 @@ export async function generateMomentPhotoUrl(
     characterId: string,
     useReferenceImage: boolean,
     signal?: AbortSignal,
-): Promise<string | undefined> {
+): Promise<string> {
     try {
         throwIfAborted(signal);
         const generated = await generateImageFromConfiguredApi({
@@ -1333,14 +1355,14 @@ export async function generateMomentPhotoUrl(
             signal,
         });
         throwIfAborted(signal);
-        if (!generated) return undefined;
+        if (!generated) throw new Error(describeEmptyImageResult(characterId, "moments"));
         const assetId = await saveChatImageToIndexedDB(generated.blob);
         throwIfAborted(signal);
         return `asset://${assetId}`;
     } catch (error) {
-        if (isAbortError(error)) throw error;
-        console.warn("[Moments] Image generation failed:", error);
-        return undefined;
+        // 原因往外丟，提示才說得出是哪裡失敗（以前吞掉，一律顯示同一句）
+        if (!isAbortError(error)) console.warn("[Moments] Image generation failed:", error);
+        throw error;
     }
 }
 

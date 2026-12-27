@@ -2,6 +2,7 @@
 
 import { Mail as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, Paperclip, RefreshCw, Star, Trash2, Menu, Edit2, Mail, Video, Archive, MoreVertical, ChevronDown, CornerUpLeft, CornerUpRight, Smile } from "lucide-react";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -63,6 +64,7 @@ function getEmailListPlainText(text: string): string {
 export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPageProps) {
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneEmailPayload> | null>(null);
   const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null);
+  const listRef = useScrollReturn("list");
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "email", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
@@ -208,7 +210,7 @@ export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPagePr
             </div>
           </header>
 
-          <div className="cp-email-list-container">
+          <div ref={listRef} className="cp-email-list-container">
             {payload ? <div className="cp-email-list-label">主要</div> : null}
 
             {loading && (

@@ -1,6 +1,7 @@
 // lib/future-letters.ts — 寫給未來的信：角色自己挑寄達日，到那天以私聊訊息送到。
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
+import { noticeLlmCut } from "./llm-cut";
 import { loadCharacters } from "./character-storage";
 import { createOrGetSession, pushChatMessage } from "./chat-storage";
 import { APP_NO_INVENTED_HISTORY_RULE, buildAppWorldSetting, formatUserIdentityLines, loadAppMemories, recentPrivateChatLines } from "./app-character-context";
@@ -136,6 +137,19 @@ async function buildLetterBackground(
   ].filter(Boolean).join("\n\n");
 }
 
+/** 他最近寫給使用者的幾封信（標題和開頭），讓新的一封不要重複；沒寫過回空。 */
+function recentOwnLetters(characterId: string): string {
+  return loadFutureLetters()
+    .filter(l => l.characterId === characterId && !isUserLetter(l) && l.body)
+    .sort((a, b) => b.writtenAt.localeCompare(a.writtenAt))
+    .slice(0, 3)
+    .map(l => {
+      const body = l.body.replace(/\s+/g, " ").trim();
+      return `- ${formatWrittenDate(l.writtenAt)}「${l.title.slice(0, 40)}」：${body.slice(0, 80)}${body.length > 80 ? "…" : ""}`;
+    })
+    .join("\n");
+}
+
 export type WriteLetterResult = { ok: true; letter: FutureLetter; /** 寫到長度上限就停了，結尾可能沒收完 */ cut?: boolean } | { ok: false; error: string };
 
 export async function writeFutureLetter(characterId: string, userNote?: string): Promise<WriteLetterResult> {
@@ -177,6 +191,8 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
   );
 
   const userParts = [recent ? `最近的對話：\n${recent}` : "（最近沒有對話）"];
+  const written = recentOwnLetters(characterId);
+  if (written) userParts.push(`你最近寫給${userName}的信（這封不要重複一樣的內容、開頭和標題）：\n${written}`);
   if (userNote?.trim()) userParts.push(`${userName}想跟你說的話：${userNote.trim()}`);
   userParts.push("請開始寫信。");
 
@@ -311,8 +327,9 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void): Promi
     ],
     { temperature: 0.9, max_tokens: 1200, label: character.name },
   );
-  const text = result.content?.trim();
+  const text = result.content?.replace(/^\s*```[a-z]*[ \t]*$/gim, "").trim();
   if (!text) throw new Error(result.error || "這次沒寫成，再試一次");
+  noticeLlmCut(result.finishReason, "letters");
   return text;
 }
 

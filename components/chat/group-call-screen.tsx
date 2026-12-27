@@ -5,6 +5,7 @@ import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestC
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
 import { generateGroupChatCompletion } from "@/lib/group-chat-engine";
 import { parseAIResponse } from "@/lib/rich-message-parser";
+import { CALL_NO_SPEECH_NOTICE } from "@/lib/hidden-blocks";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
 import { createSTTSession, type STTSession } from "@/lib/stt-service";
@@ -18,6 +19,8 @@ import type { Character } from "@/lib/character-types";
 import { useCallKeyboardOffsetStyle } from "./use-call-keyboard-offset";
 import { isAndroidBrowser, isIOSDevice } from "./voice-input-platform";
 import { CallVolumeControl } from "./call-volume-control";
+import { CALL_PHOTO, CallPhoto, CallSky, useCallSides } from "./call-sky";
+import { usePhotoTone } from "./use-photo-tone";
 import { startIncomingCallVibration } from "@/lib/call-vibration";
 import { useCallScreenSounds } from "@/lib/chat-sound";
 
@@ -88,6 +91,9 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
     const stateRef = useRef<string>("CONNECTING");
     const interimTextRef = useRef<string>("");
     const subtitleScrollRef = useRef<HTMLDivElement>(null);
+    // 天空和淡玻璃（styles/chat-call-art.css）；自己設了通話背景就用那張圖
+    const rootRef = useRef<HTMLDivElement>(null);
+    useCallSides(rootRef);
     const messagesRef = useRef<ChatMessage[]>([]);
     const userNameRef = useRef<string>("你");
     const userAvatarRef = useRef<string | null>(null);
@@ -123,6 +129,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
 
     // ── Resolve single voice background ──
     const [voiceBgResolved, setVoiceBgResolved] = useState<string | null>(null);
+    usePhotoTone(rootRef, isVideo ? null : voiceBgResolved, CALL_PHOTO);
     useEffect(() => {
         if (!session.voiceBackground) { setVoiceBgResolved(null); return; }
         if (session.voiceBackground.startsWith("data:") || session.voiceBackground.startsWith("http")) {
@@ -211,7 +218,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             case "CONNECTING": return initiator === "character" ? "來電..." : "正在呼叫...";
             case "IDLE": return isMuted && !holdToTalk ? "已靜音" : (holdToTalk && inputMode === "voice" ? "按住麥克風說話" : "通話中");
             case "USER_SPEAKING": return holdToTalk ? "鬆開傳送" : "正在聆聽...";
-            case "PROCESSING": return holdToTalk && holdInput.recState === "transcribing" ? "識別中..." : "對方正在思考...";
+            case "PROCESSING": return holdToTalk && holdInput.recState === "transcribing" ? "辨識中..." : "對方正在思考...";
             case "AI_SPEAKING": return "對方正在說話...";
             case "ENDED": return "通話已結束";
         }
@@ -237,6 +244,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             });
             if (stateRef.current === "ENDED") return;
 
+            let spoke = false;
             for (const r of results) {
                 if (stateRef.current === "ENDED") return;
 
@@ -265,6 +273,8 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                     senderName: r.characterName,
                 });
                 messagesRef.current = [...messagesRef.current, aiMsg];
+                if (!displayText) continue; // 只有心裡的想法：不出空白字幕
+                spoke = true;
 
                 setSubtitles(prev => [...prev, {
                     id: aiMsg.id, role: "assistant",
@@ -294,7 +304,10 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 setSpeakingCharId(null);
             }
 
-            if (stateRef.current !== "ENDED") setCallState("IDLE");
+            if (stateRef.current !== "ENDED") {
+                if (!spoke) setSubtitles(prev => [...prev, { id: `none-${Date.now()}`, role: "assistant", text: CALL_NO_SPEECH_NOTICE }]);
+                setCallState("IDLE");
+            }
         } catch (error: any) {
             console.error("[GroupCall] Error:", error);
             if (stateRef.current !== "ENDED") {
@@ -646,7 +659,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 </button>
             );
         }
-        return <div className="ts-14 opacity-70">通話已結束</div>;
+        return <div className="call-ended ts-14 opacity-70">通話已結束</div>;
     };
 
     // ── VIDEO MODE RENDER ───────────────────────────
@@ -657,7 +670,8 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
         const cols = totalSlots <= 2 ? 1 : totalSlots <= 6 ? 2 : 3;
 
         return (
-            <div className="gcall-video-root voicecall-controls call-keyboard-shift" style={keyboardOffsetStyle}>
+            <div ref={rootRef} className="gcall-video-root voicecall-controls call-keyboard-shift" data-call-art="sky" style={keyboardOffsetStyle}>
+                <CallSky />
                 <CallVolumeControl />
                 {/* Video grid */}
                 <div
@@ -680,7 +694,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                                     />
                                 ) : (
                                     <div className="gcall-video-tile-fallback">
-                                        <span className="ts-40 opacity-60">{char.name?.[0] || "?"}</span>
+                                        <span className="gcall-tile-initial ts-40 opacity-60">{char.name?.[0] || "?"}</span>
                                     </div>
                                 ))}
                                 <div className="gcall-video-tile-name videocall-name">{char.name}</div>
@@ -752,11 +766,13 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
 
     // ── VOICE MODE RENDER ───────────────────────────
     return (
-        <div className="gcall-root call-bg-default call-keyboard-shift"
+        <div ref={rootRef} className="gcall-root call-bg-default call-keyboard-shift"
+            data-call-art={voiceBgResolved ? "photo" : session.voiceBackground ? "own" : "sky"}
             {...(inputMode === "text" && callState !== "CONNECTING" && callState !== "ENDED" ? { "data-text-input": "" } : {})}
-            style={voiceBgResolved ? { ...keyboardOffsetStyle, background: `url(${voiceBgResolved}) center/cover no-repeat` } : keyboardOffsetStyle}
+            style={keyboardOffsetStyle}
         >
-            <div className="call-overlay" {...(voiceBgResolved ? { "data-has-image": "" } : {})} />
+            {voiceBgResolved ? <CallPhoto url={voiceBgResolved} /> : !session.voiceBackground && <CallSky />}
+            <div className="call-overlay" />
 
             <CallVolumeControl />
 

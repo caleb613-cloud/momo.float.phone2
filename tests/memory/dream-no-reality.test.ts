@@ -43,7 +43,7 @@ test("前文寫過也不延續；背景說明標成不寫進正文；限制還�
   const messages = build(false, [turn("char")], { kind: "continue" }, "- 背景一句");
   assert.match(messages[0].content, /前文如果寫過，從這一段起不要延續/);
   assert.match(messages[0].content, /不要寫進正文）\n- 背景一句/);
-  assert.match(messages[0].content, /不要編造使用者乙以前做過或說過的事/);
+  assert.match(messages[0].content, /禁止說成使用者乙真的做過或說過/);
   assert.match(messages[messages.length - 1].content, /不說破/);
 });
 

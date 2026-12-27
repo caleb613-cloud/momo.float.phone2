@@ -1,6 +1,7 @@
 // lib/map-storage.ts
 // RPG Map Mode — IndexedDB storage
 
+import { upgradeDMPrompt } from "./map-prompt-compat";
 import Dexie from "dexie";
 import { DurableTable, readWithReopen } from "./durable-table";
 import type { MapWorld, GameSave, CharacterAgent, StoryDirector, CharStats } from "./map-types";
@@ -306,7 +307,11 @@ export function loadDMPrompts(): Record<DMPromptKey, string> {
   if (typeof window === "undefined") return { scene: "", resolve: "", worldGen: "", ending: "" };
   try {
     const raw = kvGet(DM_PROMPT_STORAGE_KEY);
-    if (raw) return { scene: "", resolve: "", worldGen: "", ending: "", ...JSON.parse(raw) };
+    if (raw) {
+      const saved = { scene: "", resolve: "", worldGen: "", ending: "", ...JSON.parse(raw) } as Record<DMPromptKey, string>;
+      for (const key of ["scene", "resolve", "worldGen", "ending"] as const) saved[key] = upgradeDMPrompt(String(saved[key] ?? ""));
+      return saved;
+    }
   } catch { /* ignore */ }
   return { scene: "", resolve: "", worldGen: "", ending: "" };
 }

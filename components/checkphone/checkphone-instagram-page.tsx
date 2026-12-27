@@ -2,6 +2,7 @@
 
 import { Camera as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import {
   Bookmark,
@@ -74,6 +75,7 @@ function getInstagramInitial(name: string): string {
 export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagramPageProps) {
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneInstagramPayload> | null>(null);
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
+  const listRef = useScrollReturn(selectedPostId ? null : "list");
   const [commentSheetPostId, setCommentSheetPostId] = useState<string | null>(null);
   const [selectedHighlightId, setSelectedHighlightId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -234,7 +236,7 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
         </div>
       )}
 
-      <div className={`cp-instagram-body ${activePost ? "cp-instagram-body--feed" : ""}`}>
+      <div ref={listRef} className={`cp-instagram-body ${activePost ? "cp-instagram-body--feed" : ""}`}>
         {!loaded && <div className="cp-instagram-status">正在同步主頁...</div>}
 
         {loaded && !payload && !loading && (

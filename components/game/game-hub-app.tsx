@@ -51,6 +51,16 @@ import { useAccount } from "@/lib/account-context";
 import { OnlineRoomConnection, onlineCloudApi } from "@/lib/online-room-client";
 import { getGameBuiltinTemplate } from "@/lib/game-builtins";
 import { submitContentReport } from "@/lib/moderation-client";
+import {
+  assertChosenCharacters,
+  assertGameAbility,
+  gameAbilityLabel,
+  gameFrameSandbox,
+  needsWorkshopPermission,
+  WORKSHOP_DRAFT_ID_PREFIX,
+  workshopGameAbilities,
+  type GameAbility,
+} from "@/lib/game-access";
 import { buildGameRolePackage, callGameLLM } from "@/lib/game-engine";
 import { describeCallLimit, gameBridgeTimeoutMs, GAME_EVENT_LIMIT, GAME_EVENT_SUMMARY_MAX, GAME_LLM_LIMIT, gameEventLimiter, gameLlmLimiter, runWithCallLimit } from "@/lib/app-call-limiter";
 import { downloadFile } from "@/lib/download-utils";
@@ -64,6 +74,7 @@ import {
   loadGameDrafts,
   loadGameSave,
   loadGameState,
+  grantGameAbilities,
   markGamePlayed,
   parseGameRoleSlots,
   recordGameProjectionEvent,
@@ -89,6 +100,7 @@ import type {
   GameTemplateDraft,
 } from "@/lib/game-types";
 import { loadCharacters } from "@/lib/character-storage";
+import { useReturnScroll } from "@/lib/use-return-scroll";
 import type { Character } from "@/lib/character-types";
 import type { LLMMessage } from "@/lib/llm-prompt-assembler";
 import { resolveUserIdentity } from "@/lib/settings-storage";
@@ -109,6 +121,8 @@ type RuntimeSession = {
   game: GameInstalledItem;
   stage: RuntimeStage;
   advancedAllowed: boolean;
+  /** 工坊遊戲這局能用的事 */
+  granted: GameAbility[];
   assignments: GameRoleAssignment[];
   titleBar: RuntimeTitleBarConfig;
   desk: GameCallDesk;
@@ -538,7 +552,7 @@ ${body}
     getRoleSlots: function(){ return request('getRoleSlots'); },
     submitRoleAssignments: function(assignments){ return request('submitRoleAssignments', assignments || {}); },
     cancelRoleSelection: function(){ return request('cancelRoleSelection'); },
-    getRoleLightPackage: function(target){ return request('getRolePackage', { target: target, mode: 'light' }); },
+    getRoleLightPackage: function(target, options){ return request('getRolePackage', { target: target, mode: 'light', recent: !!(options && options.recent) }); },
     getRoleFullPackage: function(target){ return request('getRolePackage', { target: target, mode: 'full' }); },
     getPlayerProfile: function(){ return request('getPlayerProfile'); },
     callLLM: function(payload){ return request('callLLM', payload || {}); },
@@ -562,7 +576,7 @@ ${body}
 function GameIframe({
   html,
   title,
-  allowExternalControl,
+  sandbox,
   paused,
   hidden,
   onBridgeRequest,
@@ -570,7 +584,7 @@ function GameIframe({
 }: {
   html: string;
   title: string;
-  allowExternalControl: boolean;
+  sandbox: string;
   /** 她不在：計時、動畫、聲音停住 */
   paused: boolean;
   /** 回來時先問權限，問完才露出來 */
@@ -685,7 +699,7 @@ function GameIframe({
       ref={iframeRef}
       title={title}
       className="game-hub-frame"
-      sandbox={allowExternalControl ? "allow-scripts allow-same-origin" : "allow-scripts"}
+      sandbox={sandbox}
       allow="autoplay"
       onLoad={syncHostedSafeArea}
       style={hidden ? { display: "none" } : undefined}
@@ -1341,7 +1355,10 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       return;
     }
     if (kept) dropSession(kept.key);
-    const nextStage = item.templateSnapshot.allowExternalControl
+    const abilities = workshopGameAbilities(item.templateSnapshot);
+    const askFirst = item.templateSnapshot.allowExternalControl
+      || needsWorkshopPermission(item.templateSnapshot, item.grantedAbilities);
+    const nextStage = askFirst
       ? "permission"
       : item.templateSnapshot.roleSlots.length > 0 ? "picker" : "game";
     const key = `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -1350,6 +1367,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       game: item,
       stage: nextStage,
       advancedAllowed: false,
+      granted: askFirst ? [] : abilities,
       assignments: item.roleAssignments,
       titleBar: DEFAULT_RUNTIME_TITLE_BAR,
       desk: createGameCallDesk(() => handleDeskChange(key)),
@@ -1437,8 +1455,10 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
   }
 
   function reopenSession(key: string): void {
-    patchSession(key, { returnStep: "permission" });
     activateSession(key);
+    // 工坊遊戲允許過就記住了，回來直接接著玩
+    if (sessionsRef.current.some(session => session.key === key && session.held && session.granted.length > 0)) continueHeldSession(key);
+    else patchSession(key, { returnStep: "permission" });
   }
 
   /** 回來了：計時、動畫接著走，停著的呼叫這時才送 */
@@ -1453,16 +1473,25 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     if (session.leftRoom) postGameEvent("room.closed", { reason: "connection_lost" });
   }
 
+  function continueHeldSession(key: string): void {
+    const session = sessionsRef.current.find(item => item.key === key);
+    if (!session) return;
+    if (session.desk.failures().length > 0) patchSession(key, { returnStep: "failed" });
+    else wakeSession(key);
+  }
+
   function confirmAdvancedPermission(): void {
     const session = sessionsRef.current.find(item => item.key === activeKeyRef.current);
     if (!session) return;
     if (session.held) {
-      if (session.desk.failures().length > 0) patchSession(session.key, { returnStep: "failed" });
-      else wakeSession(session.key);
+      continueHeldSession(session.key);
       return;
     }
     const nextStage = session.game.templateSnapshot.roleSlots.length > 0 ? "picker" : "game";
-    patchSession(session.key, { advancedAllowed: true, stage: nextStage });
+    const template = session.game.templateSnapshot;
+    const granted = workshopGameAbilities(template);
+    patchSession(session.key, { advancedAllowed: template.allowExternalControl, granted, stage: nextStage });
+    if (granted.length > 0) setState(grantGameAbilities(session.game.localId, granted));
     if (nextStage === "game" && !isPreviewGame(session.game.localId)) setState(markGamePlayed(session.game.localId));
   }
 
@@ -1557,6 +1586,26 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     setMainView("studio");
   }
 
+  // 打開編輯頁時的內容；離開時跟它不一樣，就是改了還沒存
+  const creatorBaseRef = useRef<GameTemplateDraft | null>(null);
+  useEffect(() => {
+    creatorBaseRef.current = creatorPageOpen ? draft : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只記打開那一刻的內容
+  }, [creatorPageOpen]);
+
+  function leaveCreatorPage(): void {
+    if (creatorBaseRef.current && JSON.stringify(creatorBaseRef.current) !== JSON.stringify(draft)) {
+      setConfirmTask({
+        title: "還沒存草稿，要離開嗎？",
+        message: "這次改的內容會不見。想留著就先按「取消」，再按「存草稿」。",
+        confirmLabel: "不存，離開",
+        run: closeCreatorPage,
+      });
+      return;
+    }
+    closeCreatorPage();
+  }
+
   function closeCreatorPage(): void {
     setCreatorPageOpen(false);
     setCreatorGuideOpen(false);
@@ -1570,6 +1619,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     const tags = parseAllowedGameTags(draft.tagsText);
     const normalizedDraft = { ...draft, tagsText: (tags.length > 0 ? tags : ["互動"]).join(" ") };
     setDraft(normalizedDraft);
+    creatorBaseRef.current = normalizedDraft;
     setDrafts(current => {
       const existing = current.find(item => item.id === id);
       // 編輯已釋出遊戲時存草稿：寫入關聯，草稿標籤顯示「已釋出」，之後釋出即同步更新原條目
@@ -1705,7 +1755,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       await navigator.clipboard.writeText(GAME_CREATOR_GUIDE_MD);
       showNotice("success", "製作說明已複製");
     } catch {
-      showNotice("error", "複製失敗，請手動選擇文本複製");
+      showNotice("error", "複製失敗，請手動選擇文字複製");
     }
   }
 
@@ -1827,13 +1877,19 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
   function localTestDraft(): void {
     try {
       const now = new Date().toISOString();
-      const template = { ...createTemplateFromDraft(draft, state, editingTemplate), source: "local" as const, updatedAt: now };
+      const template = {
+        ...createTemplateFromDraft(draft, state, editingTemplate),
+        source: "local" as const,
+        updatedAt: now,
+        ...(editingDraftId?.startsWith(WORKSHOP_DRAFT_ID_PREFIX) ? { workshopGame: true } : {}),
+      };
       // 穩定 key：優先用草稿 id；若是未儲存的新草稿，先存草稿再測，保證重複測試冪等
       let draftId = editingDraftId;
       if (!draftId) {
         draftId = createDraftId();
         const title = draft.title.trim() || "未命名遊戲";
         setEditingDraftId(draftId);
+        creatorBaseRef.current = draft;
         setDrafts(current => saveGameDrafts([{ id: draftId as string, title, draft, importedFrom: editingImportedFrom || undefined, createdAt: now, updatedAt: now }, ...current]));
       }
       const result = upsertLocalTestGame(draftId, template);
@@ -2140,17 +2196,14 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     if (desk?.isAway() && action !== "callLLM" && action !== "callGlobalLLM" && !gameActionAllowedWhileAway(action)) await desk.untilBack();
     const session = findSession();
     if (!session || !desk) throw new Error("遊戲未啟動。");
-    const { game: runtimeGame, advancedAllowed, assignments: runtimeAssignments } = session;
+    const { game: runtimeGame, assignments: runtimeAssignments } = session;
     const template = runtimeGame.templateSnapshot;
     const characters = loadCharacters();
     const characterById = new Map(characters.map(character => [character.id, character]));
     const assignments = runtimeAssignments;
     const map = assignmentMap(assignments);
-    const ensureAdvancedAccess = () => {
-      if (!template.allowExternalControl || !advancedAllowed) {
-        throw new Error("該遊戲未獲得高階遊戲權限，不能讀取角色包、呼叫模型或寫入遊戲記憶。");
-      }
-    };
+    const ensureAccess = (ability: GameAbility) => assertGameAbility(template, session, ability);
+    const ensureChosen = (ids: string[]) => assertChosenCharacters(template, assignments.flatMap(item => item.characterIds), ids);
 
     if (action.startsWith("room.") || action.startsWith("cloud.")) {
       const namespace = `game:${template.id}`;
@@ -2317,7 +2370,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     }
 
     if (action === "getRolePackage") {
-      ensureAdvancedAccess();
+      ensureAccess("role");
       const record = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
       const target = String(record.target || "");
       const mode: GameRolePackageMode = record.mode === "full" ? "full" : "light";
@@ -2331,16 +2384,18 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         ids = [target];
       }
       if (ids.length === 0) throw new Error(`沒有找到角色槽位或角色：${target}`);
+      ensureChosen(ids);
       const packages = await Promise.all(ids.map(characterId => buildGameRolePackage({
         characterId,
         slotId: fromSlot ? target : undefined,
         mode,
+        recent: record.recent === true,
       })));
       return packages.length === 1 ? packages[0] : packages;
     }
 
     if (action === "callLLM") {
-      ensureAdvancedAccess();
+      ensureAccess("model");
       const record = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
       const messages = parseBridgeMessages(record.messages);
       const requestedCharacterId = typeof record.characterId === "string" ? record.characterId : "";
@@ -2354,7 +2409,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     }
 
     if (action === "callGlobalLLM") {
-      ensureAdvancedAccess();
+      ensureAccess("model");
       const record = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
       const messages = parseBridgeMessages(record.messages);
       return await tellIfFailed(desk.run(({ signal, markSent }) => runWithCallLimit(gameLlmLimiter, GAME_LLM_LIMIT, runtimeGame.localId, () => (
@@ -2363,7 +2418,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     }
 
     if (action === "recordGameEvent") {
-      ensureAdvancedAccess();
+      ensureAccess("memory");
       if (isPreviewGame(runtimeGame.localId)) {
         return { ok: true, recorded: 0, preview: true };
       }
@@ -2381,6 +2436,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       if (characterIds.length === 0) throw new Error("recordGameEvent 至少需要一個角色 ID。");
       const unknownIds = characterIds.filter(id => !characterById.has(id));
       if (unknownIds.length > 0) throw new Error(`recordGameEvent 找不到角色：${unknownIds.join(", ")}`);
+      ensureChosen(characterIds);
       const playerIdentity = resolveUserIdentity(undefined, "game");
       const playerName = playerIdentity?.name?.trim() || state.displayName || "玩家";
       const existingEventIds = new Set((loadGameState().gameEvents ?? []).map(item => item.id));
@@ -3014,13 +3070,15 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
   const browseShowing = mainView === "hall" && Boolean(hallBrowse) && !selectedTemplate && !creatorPageOpen;
   const view = selectedTemplate ? "detail" : creatorPageOpen ? "creator" : browseShowing ? "browse" : mainView;
 
+  const mainScroll = useReturnScroll<HTMLElement>(browseShowing || (mainView === "hall" && hallBrowse) ? "browse" : mainView, Boolean(selectedTemplate) || creatorPageOpen);
+
   return (
     <div className="game-hub-root" data-view={view}>
       <header className="game-hub-header">
         <button
           type="button"
           aria-label={selectedTemplate ? "返回上一頁" : creatorPageOpen ? "返回創作工坊" : browseShowing ? "返回遊戲大廳" : "返回桌面"}
-          onClick={selectedTemplate ? closeTemplateDetails : creatorPageOpen ? closeCreatorPage : browseShowing ? closeHallBrowse : onClose}
+          onClick={selectedTemplate ? closeTemplateDetails : creatorPageOpen ? leaveCreatorPage : browseShowing ? closeHallBrowse : onClose}
         >
           <ChevronLeft size={22} strokeWidth={2.5} />
         </button>
@@ -3047,7 +3105,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         )}
       </header>
 
-      <main key={view} className={`game-hub-scroll ${creatorPageOpen || selectedTemplate ? "game-hub-scroll--page" : ""} ${selectedTemplate ? "game-hub-scroll--detail" : ""}`}>
+      <main key={view} ref={mainScroll} className={`game-hub-scroll ${creatorPageOpen || selectedTemplate ? "game-hub-scroll--page" : ""} ${selectedTemplate ? "game-hub-scroll--detail" : ""}`}>
         {selectedTemplate ? renderTemplateDetailPage(selectedTemplate) : null}
 
         {hallShowing ? (
@@ -3689,7 +3747,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
               </button>
             </div>
             <p className="game-delete-copy">
-              是否刪除“{deleteCollectionTarget.name}”收藏夾分類及裡面的遊戲？
+              是否刪除「{deleteCollectionTarget.name}」收藏夾分類及裡面的遊戲？
               {deleteCollectionTarget.games.length > 0 ? ` 確定後會一併從收藏櫃中刪除 ${deleteCollectionTarget.games.length} 個遊戲。` : ""}
             </p>
             <div className="game-modal-actions">
@@ -3796,7 +3854,8 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         const isActive = session.key === activeKey;
         const askingAgain = session.held && session.returnStep === "permission";
         const askPermission = session.stage === "permission" || askingAgain;
-        const allowExternal = Boolean(session.game.templateSnapshot.allowExternalControl && session.advancedAllowed);
+        const sandbox = gameFrameSandbox(session.game.templateSnapshot, session.advancedAllowed);
+        const abilities = askPermission ? workshopGameAbilities(session.game.templateSnapshot) : [];
         return (
         <div key={session.key} className={isActive ? "game-runtime-layer" : undefined} style={isActive ? undefined : { display: "none" }}>
           <div className="motion-curtain" data-way="lids" aria-hidden="true" />
@@ -3822,9 +3881,20 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
             {askPermission ? (
               <div className="game-permission">
                 <ShieldAlert size={34} />
-                <h2>高階遊戲權限確認</h2>
-                <p>該遊戲使用高階遊戲權限，可能控制目前頁面顯示、播放音訊、訪問本地頁面資料、讀取你選擇角色的提示詞包，並把關鍵遊戲結果寫入角色記憶。請僅執行可信作者的遊戲。</p>
-                <span>本次授權只對目前開啟的遊戲生效；關閉後再次開啟仍會重新詢問。</span>
+                {abilities.length > 0 ? (
+                  <>
+                    <h2>這個遊戲需要你的允許</h2>
+                    <p>按下允許後，它可以：</p>
+                    {abilities.map(ability => <p key={ability}>{gameAbilityLabel(session.game.templateSnapshot, ability)}</p>)}
+                    <span>允許一次就會記住，多用到別的才再問。</span>
+                  </>
+                ) : (
+                  <>
+                    <h2>高階遊戲權限確認</h2>
+                    <p>該遊戲使用高階遊戲權限，可能控制目前頁面顯示、播放音訊、訪問本地頁面資料、讀取你選擇角色的提示詞包，並把關鍵遊戲結果寫入角色記憶。請僅執行可信作者的遊戲。</p>
+                    <span>本次授權只對目前開啟的遊戲生效；關閉後再次開啟仍會重新詢問。</span>
+                  </>
+                )}
                 <div className="game-permission-actions">
                   <button type="button" onClick={closeRuntime}>取消</button>
                   <button type="button" className="is-primary" onClick={confirmAdvancedPermission}>允許並繼續</button>
@@ -3837,7 +3907,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
                 key={`${session.game.localId}-picker-${session.advancedAllowed ? "advanced" : "safe"}`}
                 title={`${session.game.templateSnapshot.title} 角色選擇`}
                 html={session.game.templateSnapshot.pickerHtml}
-                allowExternalControl={allowExternal}
+                sandbox={sandbox}
                 paused={session.held}
                 hidden={askingAgain}
                 onBridgeRequest={(action, payload, rearm) => handleBridgeRequest(session.key, action, payload, rearm)}
@@ -3849,7 +3919,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
                 key={`${session.game.localId}-game-${session.advancedAllowed ? "advanced" : "safe"}`}
                 title={`${session.game.templateSnapshot.title} 遊戲`}
                 html={session.game.templateSnapshot.gameHtml}
-                allowExternalControl={allowExternal}
+                sandbox={sandbox}
                 paused={session.held}
                 hidden={askingAgain}
                 onBridgeRequest={(action, payload, rearm) => handleBridgeRequest(session.key, action, payload, rearm)}

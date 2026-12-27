@@ -2,6 +2,7 @@
 
 import { Music2 as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { Bookmark, ChevronLeft, Clock3, Heart, House, Music2, RefreshCw, Trash2, UserRound, Disc3, Pause, Shuffle, SkipBack, SkipForward, ListMusic } from "lucide-react";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -264,6 +265,7 @@ function MusicPlaylistCard({
 export function CheckPhoneMusicPage({ character, onBack }: CheckPhoneMusicPageProps) {
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneMusicPayload> | null>(null);
   const [selectedTab, setSelectedTab] = useState<MusicTabId>("home");
+  const listRef = useScrollReturn(selectedTab);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const [innerFloats, setInnerFloats] = useState<MusicInnerFloat[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -472,7 +474,7 @@ export function CheckPhoneMusicPage({ character, onBack }: CheckPhoneMusicPagePr
 
         {payload && !activePlaylist && (
           <>
-            <div className="cp-music-scroll">
+            <div ref={listRef} className="cp-music-scroll">
               {selectedTab === "home" && (
                 <section className="cp-music-home">
                   {nowPlayingTrack && (

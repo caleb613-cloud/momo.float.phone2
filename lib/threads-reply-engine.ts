@@ -4,6 +4,7 @@
 // API 沿用角色的聊天繫結，使用者身分沒另綁就用預設身分，記憶用既有的檢索（以貼文內容為查詢），另帶世界書與最近的私聊。
 
 import { simpleLLMCall } from "./api-helpers";
+import { noticeLlmCut } from "./llm-cut";
 import { loadCharacters } from "./character-storage";
 import { buildAppRealWorldBlock, resolveAiSelfModelName } from "./real-world/prompt";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
@@ -13,11 +14,13 @@ import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdenti
 import { APP_NO_INVENTED_HISTORY_RULE, buildAppWorldSetting, formatUserIdentityLines, recentPrivateChatLines } from "./app-character-context";
 import type { ThreadsPost, ThreadsReply } from "./threads-client";
 import { fillCardNames } from "./user-macro";
+import { userTimeText } from "./user-now-text";
 
 const MAX_REPLY_CHARS = 280;
 
-function cleanReply(text: string, name: string): string {
-  let out = text.trim();
+export function cleanReply(text: string, name: string): string {
+  // 模型偶爾整段包一層程式碼框
+  let out = text.replace(/^\s*```[a-z]*[ \t]*$/gim, "").trim();
   // 去掉模型常加的「角色名：」前綴與成對引號
   if (name && (out.startsWith(`${name}：`) || out.startsWith(`${name}:`))) {
     out = out.slice(name.length + 1).trim();
@@ -77,6 +80,9 @@ export async function generateThreadsReply(
     userName,
     modelName: resolveAiSelfModelName(character.id) || apiConfig.defaultModel,
   });
+  // 貼文可能是幾天前發的：附上發文與現在的時間，免得隔了兩天還叫她「今天早點睡」
+  const postedAt = userTimeText(post.timestamp ?? "");
+  const nowText = userTimeText();
   const systemPrompt = [
     `你是「${name}」。請完全以「${name}」的身分、語氣和你們的關係，回覆${userName}在脆（Threads）上發的一篇貼文。`,
     ...(realWorld ? ["", realWorld] : []),
@@ -95,6 +101,7 @@ export async function generateThreadsReply(
     "- 針對貼文內容回應，可以帶入你們之間的記憶",
     `- ${APP_NO_INVENTED_HISTORY_RULE}`,
     "- 不要重複別人已經說過的話",
+    ...(nowText ? ["- 留意現在的時間和發文隔了多久：貼文說的「今天」「明天」以發文那天為準，已經過了的事不要當成還沒發生"] : []),
     "- 只輸出留言正文，不要加名字、引號、標題或動作描寫",
   ].join("\n");
 
@@ -102,13 +109,14 @@ export async function generateThreadsReply(
     apiConfig,
     [
       { role: "system", content: systemPrompt },
-      { role: "user", content: `${userName}的貼文：\n${postText}` },
+      { role: "user", content: [`${userName}的貼文：\n${postText}`, ...(nowText ? [`${postedAt ? `發文時間：${postedAt}\n` : ""}現在時間：${nowText}`] : [])].join("\n\n") },
     ],
     { temperature: 0.9, max_tokens: 4096 },
   );
   if (result.error || !result.content) throw new Error(result.error || "模型回傳了空內容，請重試。");
   const text = cleanReply(result.content, name);
   if (!text) throw new Error("模型回傳了空內容，請重試。");
+  noticeLlmCut(result.finishReason, "threads");
 
   return {
     id: `thr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,

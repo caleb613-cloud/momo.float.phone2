@@ -13,6 +13,7 @@ import {
   normalizeNovelAiScale,
   normalizeNovelAiSteps,
 } from "@/lib/novelai-image-config";
+import { GOOGLE_NATIVE_BASE_URL, buildGoogleImageRequest, isGoogleImageBaseUrl, parseGoogleImageResponse } from "@/lib/google-image-api";
 
 export const maxDuration = 120;
 
@@ -25,6 +26,8 @@ type ImageGenerationRequest = {
   size?: string;
   quality?: string;
   referenceImageDataUrl?: string;
+  /** 兩張以上才用這個，順序跟提示詞裡的「第幾張」一致 */
+  referenceImageDataUrls?: string[];
   // NovelAI 專屬引數
   negativePrompt?: string;
   steps?: number;
@@ -95,6 +98,10 @@ function extractFromObject(data: unknown): ExtractedImage | null {
     const value = record[key];
     if (typeof value === "string" && /^https?:\/\//i.test(value.trim())) {
       return { kind: "url", url: value.trim(), revisedPrompt };
+    }
+    // 有的服務把圖直接放在 url 欄位裡
+    if (typeof value === "string" && /^data:image\//i.test(value.trim())) {
+      return { kind: "b64", ...cleanBase64(value), revisedPrompt };
     }
     if (value && typeof value === "object") {
       const nested = (value as Record<string, unknown>).url;
@@ -301,26 +308,40 @@ async function runImageGeneration(input: ImageGenerationRequest): Promise<{ stat
     const baseUrl = input.baseUrl?.trim();
     const model = input.model?.trim();
     const prompt = input.prompt?.trim();
-    const hasReference = Boolean(input.referenceImageDataUrl?.trim());
+    const references = (Array.isArray(input.referenceImageDataUrls) && input.referenceImageDataUrls.length > 0
+      ? input.referenceImageDataUrls
+      : [input.referenceImageDataUrl]).filter((item): item is string => typeof item === "string" && Boolean(item.trim()));
+    const hasReference = references.length > 0;
 
     if (!apiKey) return { status: 400, body: { error: "缺少 API Key" } };
     if (!baseUrl) return { status: 400, body: { error: "缺少 Base URL" } };
     if (!model) return { status: 400, body: { error: "缺少模型名" } };
     if (!prompt) return { status: 400, body: { error: "缺少提示詞" } };
 
-    const url = buildImageUrl(baseUrl, hasReference ? "edits" : "generations");
-    const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
+    let url = buildImageUrl(baseUrl, hasReference ? "edits" : "generations");
+    let headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
     let body: BodyInit;
+    const google = hasReference && isGoogleImageBaseUrl(baseUrl)
+      ? buildGoogleImageRequest({ apiKey, model, prompt, size: input.size, referenceImageDataUrls: references })
+      : null;
 
-    if (hasReference) {
-      const converted = dataUrlToBlob(input.referenceImageDataUrl || "");
-      if (!converted) return { status: 400, body: { error: "參考圖格式無效" } };
+    if (google) {
+      url = `${GOOGLE_NATIVE_BASE_URL}${google.path}`;
+      headers = google.headers;
+      body = google.body;
+    } else if (hasReference) {
       const form = new FormData();
       form.set("model", model);
       form.set("prompt", prompt);
       if (input.size && input.size !== "auto") form.set("size", input.size);
       if (input.quality && input.quality !== "auto") form.set("quality", input.quality);
-      form.append("image", converted.blob, `reference.${converted.mimeType.split("/")[1] || "png"}`);
+      for (const [index, reference] of references.entries()) {
+        const converted = dataUrlToBlob(reference);
+        if (!converted) return { status: 400, body: { error: "參考圖格式無效" } };
+        const extension = converted.mimeType.split("/")[1] || "png";
+        if (references.length === 1) form.append("image", converted.blob, `reference.${extension}`);
+        else form.append("image[]", converted.blob, `reference-${index + 1}.${extension}`);
+      }
       body = form;
     } else {
       headers["Content-Type"] = "application/json";
@@ -353,6 +374,7 @@ async function runImageGeneration(input: ImageGenerationRequest): Promise<{ stat
     }
 
     const json = await res.json();
+    if (google) return { status: 200, body: parseGoogleImageResponse(json) };
     const extracted = extractFromObject(json);
     if (!extracted) {
       return { status: 502, body: { error: `生圖 API 返回中沒有找到圖片欄位：${JSON.stringify(Object.keys(json || {})).slice(0, 200)}` } };

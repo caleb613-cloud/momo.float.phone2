@@ -3071,7 +3071,9 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 .xhs-detail-comment-section .cp-xhs-comment-content strong { color: var(--c-icon-active); }
 .xhs-app .cp-xhs-note-detail-time,
 .xhs-detail-comment-section :is(.cp-xhs-comment-count, .cp-xhs-comment-reply-label, .xhs-comment-time),
-.xhs-detail-comment-section .xhs-comment-actions button:not(.is-active) { color: var(--c-text); }
+.xhs-detail-comment-section .xhs-comment-actions button:not(.is-active),
+.xhs-video-comment-list :is(.cp-xhs-comment-reply-label, .xhs-comment-time),
+.xhs-video-comment-list .xhs-comment-actions button:not(.is-active) { color: var(--c-text); }
 .xhs-detail-comment-section .cp-xhs-comment-card--depth-1 {
   border-inline-start: 2px solid var(--ui-hairline);
   padding-inline-start: 10px;
@@ -3129,12 +3131,9 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 .xhs-app .cp-xhs-thread-title-block strong { color: var(--c-text-title); }
 .xhs-app .cp-xhs-thread-messages { background: var(--xhs-wash); }
 .xhs-app .cp-xhs-chat-time { color: var(--c-text); }
-.xhs-app .is-incoming .cp-xhs-chat-content p { color: var(--c-text-title); background: var(--c-panel); }
+.xhs-app .is-incoming .cp-xhs-chat-content p { color: var(--c-text-title); background: var(--c-input); }
+.xhs-app .is-outgoing .cp-xhs-chat-content p { color: var(--c-text-title); background: var(--xhs-bubble-mine); }
 .xhs-app .cp-xhs-profile-actions { flex-wrap: wrap; }
-/* 這三格沒有動作，不畫成按鈕 */
-.xhs-app .cp-xhs-profile-tools div { background: none; border: 0; padding: 0; min-height: 0; justify-content: flex-start; }
-.xhs-app .cp-xhs-profile-tools strong { white-space: normal; text-wrap: balance; }
-.xhs-app .cp-xhs-profile-tools span { display: block; color: rgb(255 255 255 / 78%); }
 @media (max-width: 360px) {
   .xhs-app .cp-xhs-profile-stats { width: 100%; justify-content: space-around; }
   .xhs-app .cp-xhs-profile-edit { flex: 1; }
@@ -3146,10 +3145,10 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   background: var(--c-page-body-bg);
 }
 .xhs-app .cp-xhs-profile-hero:not([data-custom-cover]) :is(
-  .cp-xhs-profile-meta h3,.cp-xhs-profile-bio p,.cp-xhs-profile-stats strong,.cp-xhs-profile-tools strong
+  .cp-xhs-profile-meta h3,.cp-xhs-profile-bio p,.cp-xhs-profile-stats strong
 ) { color: var(--c-text-title); }
 .xhs-app .cp-xhs-profile-hero:not([data-custom-cover]) :is(
-  .cp-xhs-profile-meta,.cp-xhs-profile-stats,.cp-xhs-profile-tools
+  .cp-xhs-profile-meta,.cp-xhs-profile-stats
 ) span { color: var(--xhs-muted); }
 .xhs-app .cp-xhs-profile-hero:not([data-custom-cover]) :is(.cp-xhs-profile-edit,.cp-xhs-profile-settings) {
   color: var(--c-text);
@@ -3206,6 +3205,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   --ui-hairline: rgb(78 57 47 / 12%);
   --xhs-muted: #776a65;
   --xhs-heart: #df7468;
+  --xhs-bubble-mine: #f6dcd7;
   --xhs-tab-accent: #ed8375;
   --xhs-wash: var(--c-page-body-bg);
   --ui-sky: var(--xhs-heart);
@@ -3225,6 +3225,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   --c-input: #493f3e;
   --ui-hairline: rgb(255 238 224 / 14%);
   --xhs-heart: #ef9388;
+  --xhs-bubble-mine: #6d4a46;
   --xhs-tab-accent: #ef9388;
   color-scheme: dark;
 }
@@ -3334,7 +3335,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 }
 .xhs-app .xhs-settings-toggle-row .ui-toggle[data-checked] { background: var(--xhs-heart); }
 .xhs-app .xhs-settings-edit-participants button.is-selected > em { color: var(--xhs-heart); }
-.xhs-app .xhs-settings-edit-participants button.is-selected { box-shadow: 0 0 0 1px var(--xhs-heart); }
+.xhs-app .xhs-upload-change-btn { color: var(--xhs-muted); }
 .xhs-app :is(input,textarea) { caret-color: var(--xhs-heart); }
 .xhs-app .cp-xhs-action-btn.is-liked { color: var(--xhs-heart); }
 .xhs-app .cp-xhs-profile-tabs button.is-active { color: var(--c-text-title); font-weight: 400; }
@@ -3381,7 +3382,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
     color: var(--c-text-title);
     border-color: var(--ui-hairline);
   }
-  & :is(.cp-xhs-thread-inputbar,.xhs-message-detail-thumb,.xhs-video-comments-sheet .xhs-comment-input-row,.xhs-video-comment-composer .xhs-comment-input-row textarea) {
+  & :is(.cp-xhs-thread-inputbar,.xhs-message-detail-thumb,.xhs-video-comment-composer.is-expanded .xhs-comment-input-row textarea) {
     background: var(--c-input);
     color: var(--c-text-title);
     border-color: var(--ui-hairline);
@@ -3394,9 +3395,29 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   & .xhs-comment-input-row button { color: var(--xhs-heart); }
   & :is(.cp-xhs-thread-inputbar,.xhs-comment-input-row) button:disabled { color: var(--xhs-muted); }
   & .xhs-message-detail-thumb { box-shadow: inset 0 0 0 1px var(--ui-hairline); }
+  /* 寫留言的字、表情和 @ 名單的格子跟著變深；格子底色和旁邊的輸入框同一個 */
+  & :is(.xhs-detail-input-box,.xhs-comment-input-row) textarea { color: var(--c-text-title); }
+  & :is(.xhs-dm-emoji-panel,.xhs-comment-emoji-panel,.xhs-comment-mention-panel) button { background: var(--c-input); color: var(--c-text-title); }
+  & .xhs-comment-input-row { border-color: var(--ui-hairline); }
+  & :is(.xhs-reply-target button,.xhs-publish-tag-input span,.xhs-profile-edit-gender button.is-active,.cp-xhs-action-btn.is-saved) { color: var(--xhs-heart); }
 }
 
 /* 只在小紅書內預留可點範圍，輸入時由現有鍵盤佈局接手。 */
 .xhs-app { --xhs-bottom: max(34px, var(--home-bar, env(safe-area-inset-bottom, 0px))); }
 .xhs-app:has(:read-write:focus) { --xhs-bottom: 0px; }
 .xhs-app .xhs-tabbar { padding-bottom: max(12px, var(--xhs-bottom)); }
+
+/* 性別符號置中，按鈕跟旁邊的欄位同高 */
+.xhs-app .xhs-profile-edit-gender button {
+  position: relative; padding: 0; height: auto; min-height: calc(var(--art-body) * 1.6 + 18px);
+}
+.xhs-app .xhs-profile-edit-gender button::after { content: ""; position: absolute; inset: -2px 0; }
+/* 個人頁分頁：底線在字的下面 */
+.xhs-app .cp-xhs-profile-tabs button { min-height: 44px; }
+.xhs-app .cp-xhs-profile-tabs button.is-active::after { bottom: 4px; height: 2px; }
+/* 發布新筆記的三個欄位：跟編輯資料同一種圓角底 */
+.xhs-app .xhs-publish-sheet :is(.xhs-publish-title-input, .xhs-publish-body-input, .xhs-publish-tag-input) {
+  box-sizing: border-box; padding: 9px 13px; border: 0; border-radius: 11px; background: var(--c-input);
+}
+.xhs-app .xhs-publish-sheet :is(.xhs-publish-title-input, .xhs-publish-tag-input) { min-height: 44px; }
+.xhs-app .xhs-publish-sheet .xhs-publish-tag-input input { min-width: 0; min-height: 26px; padding: 0; background: transparent; }

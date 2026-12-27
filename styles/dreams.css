@@ -70,7 +70,9 @@
 .dream-empty, .dreams-empty { text-align: center; font: 400 15px/2 var(--dream-title); margin: 36px 0; }
 .dreams-empty { margin: auto; padding: 24px; }
 .dream-loading, .dream-error { font-size: var(--small); text-align: center; padding: 12px; }
-.dreams-app:has(.dream-loading) .dream-sky, .dream-writer:has(.dream-loading)::before { animation: dream-wait 18s ease-in-out both; }
+/* 等的時候雲慢慢飄開，寫好了再慢慢飄回來。只動位置：亮度一直是那一頁平常的，也不會跳一下 */
+.dreams-app .dream-sky, .dreams-app .dream-writer::before { transition: transform .44s ease-out, translate 3s ease-in-out, scale 3s ease-in-out; }
+.dreams-app:has(.dream-loading) .dream-sky, .dreams-app .dream-writer:has(.dream-loading)::before { translate: 6% 0; scale: 1.08; transition-duration: .44s, 18s, 18s; }
 /* 看夢永遠是夜裡；寫夢跟著深淺色（淺色沿用首頁的天空和字色）。 */
 .dream-stage, [data-float-dark]:where([data-float-theme="dark"]) .dream-writer {
   --sky: var(--midnight);
@@ -136,9 +138,13 @@
 .dream-writer-start { margin-block: auto; display: flex; flex-direction: column; gap: 16px; text-align: center; }
 .dream-writer-start .dream-btn { align-self: center; }
 .dream-writer .dream-input { width: 100%; padding: 14px 0; resize: none; background: transparent; color: var(--ink); border: 0; border-bottom: 1px solid var(--quiet); border-radius: 0; font: 400 16px/1.9 var(--dream-title); }
+/* 聚焦：不要外框，只有下面那條線亮起來 */
+.dream-writer .dream-input:focus { outline: none; border-bottom-color: var(--ink); }
 .dream-input::placeholder { color: var(--quiet); opacity: 1; }
 .dream-prose { display: flex; flex-direction: column; gap: 20px; font: 400 calc(16px * var(--app-text-scale,1))/2 var(--dream-title); }
-.dream-prose-user { padding: 0 12px; border-left: 1px solid var(--quiet); }
+/* 她寫的那幾句：跟內文同一個顏色往天空淡一階（內文換色就跟著換），左邊的線同色。淺色的雲比較灰，淡少一點才讀得清楚 */
+.dream-prose-user { padding: 0 12px; color: color-mix(in srgb, currentColor var(--hers, 82%), var(--sky)); border-left: 1px solid currentColor; }
+[data-float-dark]:where([data-float-theme="dark"]) .dream-prose { --hers: 74%; }
 .dream-prose-seed, .dream-wake-divider { text-align: center; color: var(--quiet); font-size: var(--small); }
 .dream-prose-char p { margin-bottom: 14px; text-indent: 2em; }
 .dream-writer-bar { flex-shrink: 0; padding: 10px 16px calc(14px + var(--home-bar, 0px)); }
@@ -152,7 +158,6 @@
 @keyframes dream-sink { 0% { opacity: 1; transform: scale(1.02); } 100% { opacity: 0; transform: scale(1.36) translateY(-12%); } }
 @keyframes dream-join { from { transform: translateX(var(--from,-61%)); } }
 @keyframes dream-drift { from { transform: translateX(-7%); } to { transform: translateX(7%); } }
-@keyframes dream-wait { 0% { transform: translateX(-6%); } 50% { opacity: .31; transform: translateX(7%) scale(1.1); } 100% { transform: translateX(-2%); } }
 @keyframes dream-light { to { opacity: 0; transform: translateY(70%); } }
 @keyframes dream-caption { from { opacity: 0; transform: translateY(26px); } }
 @keyframes dream-recall { from { opacity: 0; transform: translateX(-20px); } }
@@ -163,4 +168,44 @@
 @media (prefers-reduced-motion: reduce) {
   .dreams-app :is(.dream-descent,.dream-dawn) { display: none; }
   .dreams-app *, .dreams-app *::before { animation: none !important; transition: none !important; }
+}
+
+/* ── 使用者自己的顏色 ──
+   data-own 和 --own-* 由 components/ui/own-css.tsx 寫在 .dreams-app 上；完全沒自訂的人沒有這個記號，下面都不生效。
+   天空一直留著，直接壓在天空上的字維持天空色；夢的清單墊一張使用者的卡片；彈窗的底本來就跟著主題，字照底選看得清楚的。 */
+.dreams-app[data-own]:not(#_) .page-body { color: var(--ink); }
+.dreams-app[data-own~="page"]:not(#_) :is(.dreams-chars, .dream-body, .dreams-empty) { --ink: var(--own-ink-page); --quiet: var(--own-soft-page); color: var(--ink); }
+.dreams-app[data-own~="head"]:not(#_) .page-header { --ink: var(--own-ink-head); }
+.dreams-app[data-own~="veil-light"]:not(#_) { --dream-card: rgb(248 249 252 / 66%); }
+.dreams-app[data-own~="veil-dark"]:not(#_) { --dream-card: rgb(12 20 34 / 56%); }
+.dreams-app[data-own~="var-card"]:not(#_) { --dream-card: var(--own-card); }
+.dreams-app[data-own~="card"]:not(#_) { --dream-card: var(--own-paint-card); }
+.dreams-app[data-own~="var-text-title"]:not(#_) :is(.dream-list, .dream-empty) { --ink: var(--own-text-title); --quiet: var(--own-text, var(--own-text-title)); }
+.dreams-app[data-own~="card"]:not(#_) :is(.dream-list, .dream-empty) { --ink: var(--own-ink-card); --quiet: var(--own-soft-card); }
+.dreams-app:is([data-own~="var-text-title"], [data-own~="card"]):not(#_) {
+  :is(.dream-list, .dream-empty) {
+    margin-inline: -14px;
+    padding-inline: 14px;
+    border-radius: 18px;
+    background: var(--dream-card);
+    box-shadow: inset 0 0 0 1px var(--own-card-border, color-mix(in srgb, var(--ink) 14%, transparent));
+    color: var(--ink);
+  }
+  .dream-list { padding-right: 4px; }
+  .dream-empty { margin-block: 14px 26px; padding-block: 16px; }
+  .dream-item { opacity: 1; }
+  .dream-item:first-child { border-top-color: transparent; }
+  .dream-item-meta, .dream-details { color: var(--quiet); }
+  .dream-more { color: var(--own-icon, var(--quiet)); }
+  .dream-item-delete { color: color-mix(in srgb, #e5484d 62%, var(--ink)); }
+}
+/* 主題設的卡片顏色：一層淡淡的主題色，雲直接透過來；多厚、字用什麼顏色由 components/ui/theme-frost.ts 算 */
+.dreams-app[data-frost~="card"]:not(#_) {
+  --dream-card: var(--frost-card);
+  :is(.dream-list, .dream-empty) { --ink: var(--frost-card-ink-clouds); --quiet: var(--frost-card-soft-clouds); .dream-more { color: var(--quiet); } }
+}
+.dreams-app[data-own~="panel"]:not(#_) .modal-dialog { --c-text-title: var(--own-ink-panel); --c-text: var(--own-soft-panel); color: var(--own-ink-panel); .ui-btn:not(.ui-btn-danger) { color: var(--own-icon-active, var(--own-ink-panel)); } }
+.dreams-app[data-own~="var-icon-active"]:not(#_) {
+  :is(.dreams-char[aria-selected="true"], .dream-seg-btn[data-active="true"]) { text-decoration-color: var(--own-icon-active); }
+  :is(.dream-enter, .dream-btn-primary) { border-color: var(--own-icon-active); }
 }

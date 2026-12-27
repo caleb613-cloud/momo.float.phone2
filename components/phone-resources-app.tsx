@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Brain, Filter, MoreHorizontal, Sparkles } from "lucide-react";
-import { MemoryBankPage } from "./memory/memory-bank-page";
+import { MemoryBankPage, type MemoryTab } from "./memory/memory-bank-page";
 import { VnAssetPage } from "./vn/vn-asset-page";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadMemoryEntries } from "@/lib/memory-storage";
@@ -30,9 +30,9 @@ const RESOURCE_MENU: Omit<FeaturedCardItem, "onClick">[] = [
     },
 ];
 
-type RecentEntry = { id: string; characterId: string; name: string; content: string; date: string };
+type RecentEntry = { id: string; characterId: string; name: string; content: string; date: string; tab: MemoryTab };
 
-function RecentMemories({ onOpen }: { onOpen: (id: string) => void }) {
+function RecentMemories({ onOpen }: { onOpen: (id: string, tab: MemoryTab) => void }) {
     const [items, setItems] = useState<RecentEntry[] | null>(null);
     const [failed, setFailed] = useState(false);
     useEffect(() => {
@@ -44,7 +44,7 @@ function RecentMemories({ onOpen }: { onOpen: (id: string) => void }) {
                 if (closed) return;
                 const entries = await loadMemoryEntries(character.id, { strict: true });
                 for (const entry of entries.filter(e => e.type !== "cognition" && e.content.trim()).slice(-5)) {
-                    recent.push({ id: entry.id, characterId: character.id, name: character.name, content: entry.content, date: entry.createdAt });
+                    recent.push({ id: entry.id, characterId: character.id, name: character.name, content: entry.content, date: entry.createdAt, tab: entry.type === "core" ? "core" : "long" });
                 }
                 recent.sort((a, b) => b.date.localeCompare(a.date));
                 recent.length = Math.min(5, recent.length);
@@ -63,7 +63,7 @@ function RecentMemories({ onOpen }: { onOpen: (id: string) => void }) {
                     : !items ? <p role="status">正在讀取記憶…</p>
                     : !items.length ? <p>還沒有記憶。整理過的長期與核心記憶會出現在這裡。</p>
                     : items.map(item => (
-                        <button key={item.id} type="button" onClick={() => onOpen(item.characterId)}>
+                        <button key={item.id} type="button" onClick={() => onOpen(item.characterId, item.tab)}>
                             <strong>{item.name}</strong>
                             <time dateTime={item.date}>{new Date(item.date).toLocaleDateString("zh-TW")}</time>
                             <span>{item.content}</span>
@@ -74,12 +74,15 @@ function RecentMemories({ onOpen }: { onOpen: (id: string) => void }) {
     );
 }
 
-export function PhoneResourcesApp({ onClose, onNotice, initialPage }: { onClose: () => void; onNotice?: (msg: string) => void; initialPage?: ResourceSubPage }) {
+export function PhoneResourcesApp({ onClose, onNotice, initialPage, onBackFromVnAssets }: { onClose: () => void; onNotice?: (msg: string) => void; initialPage?: ResourceSubPage; onBackFromVnAssets?: () => void }) {
     const [currentPage, setCurrentPage] = useState<ResourceSubPage>(initialPage ?? "main");
     const [memoryView, setMemoryView] = useState<MemoryView>("list");
     const [prevMemoryView, setPrevMemoryView] = useState<MemoryView>("list");
     const [memoryCharId, setMemoryCharId] = useState<string>("");
     const [memoryCharName, setMemoryCharName] = useState<string>("");
+    /** 從首頁「最近的記憶」直接進某位角色：返回要回首頁，不是沒去過的記憶庫清單 */
+    const [memoryFromMain, setMemoryFromMain] = useState(false);
+    const [memoryOpenTab, setMemoryOpenTab] = useState<MemoryTab>("short");
     const [memoryFilterOpen, setMemoryFilterOpen] = useState(false);
     const [memoryFilterState, setMemoryFilterState] = useState({ visible: false, activeCount: 0 });
 
@@ -100,16 +103,19 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage }: { onClose:
         if (currentPage === "memory") {
             if (memoryView === "settings") {
                 setMemoryView(prevMemoryView);
-            } else if (memoryView === "detail") {
+            } else if (memoryView === "detail" && !memoryFromMain) {
                 setMemoryView("list");
             } else {
                 setCurrentPage("main");
+                setMemoryFromMain(false);
+                setMemoryOpenTab("short");
                 setMemoryView("list");
                 setMemoryCharId("");
                 setMemoryCharName("");
             }
         } else if (currentPage === "vn_assets") {
-            setCurrentPage("main");
+            if (onBackFromVnAssets) onBackFromVnAssets();
+            else setCurrentPage("main");
         } else if (currentPage !== "main") {
             setCurrentPage("main");
         } else {
@@ -140,7 +146,7 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage }: { onClose:
         <PageShell
             title={title}
             onBack={handleBack}
-            className={currentPage === "memory" && memoryView === "detail" ? "mem-detail" : undefined}
+            className={currentPage === "memory" && memoryView === "detail" ? "mem-detail" : currentPage === "vn_assets" ? "vna-host" : undefined}
             rightAction={showSettingsIcon ? (
                 <div className="memory-header-actions">
                     {showMemoryFilterIcon ? (
@@ -190,7 +196,7 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage }: { onClose:
                                 ))}
                             </div>
                         </div>
-                        <RecentMemories onOpen={id => { handleSelectChar(id); setCurrentPage("memory"); }} />
+                        <RecentMemories onOpen={(id, tab) => { handleSelectChar(id); setMemoryOpenTab(tab); setMemoryFromMain(true); setCurrentPage("memory"); }} />
                     </div>
                 )}
 
@@ -202,6 +208,7 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage }: { onClose:
                     <MemoryBankPage
                         view={memoryView}
                         selectedCharId={memoryCharId}
+                        openTab={memoryOpenTab}
                         onSelectChar={handleSelectChar}
                         onNotice={onNotice}
                         filterOpen={memoryFilterOpen}

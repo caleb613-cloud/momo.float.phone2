@@ -3,16 +3,19 @@
 
 import type { WorldSkeleton, WorldSkeletonInput, EventScene, GameSave, WorldNPC, QuestLine, EncounterSeed, CharacterAgent, AgentDecision, RichRegion, Declaration, CharStats } from "./map-types";
 import { nextPaint } from "./next-paint";
+import { usedPhrasesNote } from "./story-continuity";
 import { extractJSON } from "./map-json-extract";
 import { STAT_LABELS, ALL_STATS } from "./map-types";
 import { simpleLLMCall } from "./api-helpers";
-import { parseDmScene, parseEnding } from "./map-dm-parse";
+import { parseCompanionReply, parseDmScene, parseEnding } from "./map-dm-parse";
+import { unwrapModelFence } from "./model-wrap";
 import { runGenerationOnce } from "./generation-runs";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
 import type { ApiConfig } from "./settings-types";
 import { loadCharacters } from "./character-storage";
 import { resolveBinding, loadBindingConfig, loadPresets, loadWorldBooks, loadRegexes, resolveUserIdentity, loadApiConfigs } from "./settings-storage";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
+import { ADVENTURE_DM_MEET_LINE } from "./story-meet";
 import { retrieveMemoriesForPrompt, retrieveCoreMemoriesForPrompt } from "./memory-service";
 import { formatLongTermMemories, formatCoreMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
@@ -22,7 +25,7 @@ import { characterWeekStart } from "./char-routine";
 import { estimateTokens } from "./token-counter";
 import { loadAdventureInteractionConfig, loadDMTokenConfig } from "./map-storage";
 import { DEFAULT_ADVENTURE_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./bilingual-prompt-defaults";
-import { normalizeUserNameToMacro, renderUserNameMacro } from "./user-macro";
+import { fillCardNames, normalizeUserNameToMacro, renderUserNameMacro } from "./user-macro";
 
 // ── Debug log (set by map-view to capture prompts/responses) ──
 let _debugCallback: ((type: string, content: string) => void) | null = null;
@@ -67,7 +70,7 @@ function getActivePrompt(key: "scene" | "resolve" | "worldGen" | "ending", defau
 
 // ── 1. Generate World Skeleton ──
 
-export const DEFAULT_WORLD_GEN_PROMPT = `你是RPG世界架構師兼DM。使用者描述世界觀，你設計完整世界。
+export const DEFAULT_WORLD_GEN_PROMPT = `你是RPG世界架構師兼DM。使用者描述世界觀，你設計完整世界。所有文字一律用台灣繁體中文。[英文名]、[id]、[地理]、[NPC角色]、[偶遇情緒]這類欄位照示例寫英文。
 
 核心規則：NPC、支線任務、偶遇事件必須綁定到具體的節點（L2或L3），不是籠統的區域。
 
@@ -235,7 +238,9 @@ function parseWorldRegionBlock(body: string): Record<string, unknown> {
 }
 
 function parseWorldTagged(text: string): Record<string, unknown> {
-  const src = text.replace(/```[a-zA-Z]*\s*/g, "").replace(/```/g, "").replace(/\r/g, "").trim();
+  const src = text.replace(/```[a-zA-Z]*\s*/g, "").replace(/```/g, "").replace(/\r/g, "")
+    // 標題、欄位名被加粗（# **區域1**、**[名稱]**）也認得
+    .replace(/^(\s*#+[ \t]*)\*\*(.+?)\*\*[ \t]*$/gm, "$1$2").replace(/^(\s*)\*\*(\[[^\]\n]+\])\*\*/gm, "$1$2").trim();
   const topRe = /^#(?!#)\s*(.+?)\s*$/gm;
   const heads = [...src.matchAll(topRe)];
   const preamble = heads.length && heads[0].index !== undefined ? src.slice(0, heads[0].index) : src;
@@ -306,7 +311,8 @@ export async function generateWorldSkeleton(
     }
   }
 
-  const userMsg = `世界描述：${userDescription}\n\n同行角色：\n${companionDescriptions.map((d, i) => `${i + 1}. ${d}`).join("\n")}`;
+  const party = companionDescriptions.map(name => name.trim()).filter(Boolean);
+  const userMsg = `世界描述：${userDescription}${party.length ? `\n\n同行角色（玩家的隊友，不要寫成NPC）：\n${party.map((d, i) => `${i + 1}. ${d}`).join("\n")}` : ""}`;
 
   const result = await simpleLLMCall(apiConfig, [
     { role: "system", content: prompt },
@@ -454,13 +460,14 @@ export async function generateWorldSkeleton(
 
 // ── 2a. DM Scene — generates narration + NPC lines + choices (DM knows secrets) ──
 
-export const DEFAULT_DM_SCENE_PROMPT = `你是RPG世界的DM。你控制旁白和NPC，不替隊伍成員說話。平等對待所有隊員，所有成員都用名字稱呼。
+export const DEFAULT_DM_SCENE_PROMPT = `你是RPG世界的DM。你控制旁白和NPC，不替隊伍成員說話。平等對待所有隊員，旁白裡所有成員都用名字稱呼。所有文字一律用台灣繁體中文。
 
 職責：描述場景、扮演NPC、推進劇情、埋伏筆、給玩家選項。
 
 【人稱規則·重要】
-- 使用者也是隊伍成員之一，必須用 {{user}} 稱呼使用者，不要用"你"或"你們"指代使用者。
-- narration、npc_lines.text、choices.label、journal、world_events 這些會展示或傳給角色AI的文本，都必須使用 {{user}}。
+- 使用者也是隊伍成員之一，旁白必須用 {{user}} 稱呼使用者，不要用"你"或"你們"指代使用者。
+- narration、choices.label、journal、world_events 這些會展示或傳給角色AI的文本，都必須使用 {{user}}。
+- npc_lines.text 是NPC說出口的話：第一次見面的NPC不會知道隊員的名字，用"客人"、"旅人"、"你們"這類稱呼；認識之後才叫名字。
 - stat_check.who 和 move_to 物件鍵如果指向使用者，也使用 {{user}}。
 - 需要指代全隊時，寫"隊伍"、"眾人"或列出名字，不要寫"你們"。
 
@@ -483,7 +490,7 @@ export const DEFAULT_DM_SCENE_PROMPT = `你是RPG世界的DM。你控制旁白�
 【位置更新】如果劇情中隊伍移動到了新地點，move_to必須填寫目的地節點名（從地圖節點中選）。不填則位置不變。
 
 【屬性檢定】選項可以帶stat_check，系統會抽一個人擲D100（≤屬性值=成功），你在下一輪根據成敗描述結果。
-- 指定誰擲：stat_check里加who欄位，如{"stat":"cha","who":"{{user}}"}或{"stat":"str","who":"謝長安"}——用於只適合特定人的行動
+- 指定誰擲：stat_check裡加who欄位（只能填隊伍成員的名字），如{"stat":"cha","who":"{{user}}"}——用於只適合特定人的行動
 - 不指定who：系統隨機抽一個人擲——此時選項描述必須是全隊通用的（如"小心前進"），不能寫只適合某個人的行動（如"保持名媛姿態"）
 
 【旁白排版】
@@ -554,7 +561,69 @@ function truncateByTokenBudget(items: string[], budget: number): string[] {
   return items;
 }
 
-function buildDMUserMsg(ctx: DMContext): string {
+/**
+ * 旁白與 NPC 寫過的描述不再寫。對話歷史一行一則：她和隊員說的話、宣言、擲骰結果都不算。
+ * 往哪裡走照她選的，這裡只管用詞。
+ */
+function dmUsedNote(ctx: DMContext): string {
+  const player = dmPlayerName(ctx);
+  const party = [player, ...ctx.companionNames];
+  const lines = (ctx.previousDialogue ?? "").split("\n").map(line => line.trim())
+    .filter(line => line.length >= 12 && !/D100\s*=/.test(line) && !party.some(name => line.startsWith(name)));
+  const used = usedPhrasesNote({ texts: lines.slice(-200), names: { char: "", user: player }, others: [...ctx.companionNames, ctx.npcName ?? "", ...(ctx.director?.keyNpcsMet ?? [])] });
+  return used ? `\n# 旁白用詞\n${used}\n只管 narration 和 npc_lines 的文字；道具名、地名、任務名、選項與數值照常寫。` : "";
+}
+
+/** 擲骰、扣血、選項格式：寫結局用不到，只在開場與裁定送 */
+function dmRulesBlock(ctx: DMContext): string {
+  const mate = ctx.companionNames[0];
+  return `# 規則
+屬性：力量str/體質con/敏捷dex/智力int/感知per/魅力cha/運氣lck（1-100）。屬性成長由系統自動處理，DM不要在gained裡加屬性。
+HP：生命值。DM根據劇情在lost裡扣HP，格式"HP-15"（玩家）${mate ? `或"${mate}:HP-10"（角色）` : ""}。
+屬性扣減：受傷扣體質、驚嚇扣感知等，格式如"體質-5"${mate ? `或"${mate}:力量-3"` : ""}。
+
+擲骰判定結果（系統自動判定，DM必須嚴格遵守）：
+- 大成功：任務超額完成，獲得額外獎勵或意外發現
+- 困難成功：任務勉強完成，可能有小代價
+- 成功：任務正常完成
+- 失敗：任務未完成，可能受傷扣HP、丟失物品、暴露位置
+- 大失敗：嚴重後果——重傷（扣大量HP）、物品損壞、觸發危險
+【重要】屬性檢定時，系統會隨機選隊伍中一個人擲骰，結果代表整個隊伍的判定。根據擲骰結果（成功/失敗/大成功/大失敗）描述該行動對所有人的影響。
+
+選項設計：
+- 屬性判定：stat_check，如{"stat":"dex"}
+- 物品要求：requires，如{"label":"用鑰匙開門","requires":"古老鑰匙"}
+journal欄位：用第三人稱記錄（用 {{user}} 而不是"我"或"你"）。
+`;
+}
+
+/** 寫結局要照玩家真的做過的選擇：帶最近幾個 */
+function endingChoices(ctx: DMContext): string {
+  const choices = (ctx.keyChoices ?? []).filter(Boolean).slice(-20);
+  return choices.length ? `玩家做過的選擇：${choices.join("；")}\n` : "";
+}
+
+/** 主持人看不到角色卡：每個同伴帶一小段（優先用簡介），不然會叫他去認自己身上的東西。能不能見面那類句子不帶，冒險裡一律見得到。 */
+const COMPANION_BRIEF_MAX = 120;
+function companionBriefs(ctx: DMContext): string {
+  if (!ctx.companionNames.length) return "";
+  const characters = loadCharacters();
+  return ctx.companionNames.flatMap(name => {
+    const card = characters.find(c => c.name === name);
+    const full = card ? fillCardNames(card.briefPersona?.trim() || [card.persona, card.personality].filter(Boolean).join("\n"), name, ctx.playerName) : "";
+    const parts = (full.match(/[^。！？\n]+[。！？]?/g) ?? []).map(part => part.replace(/【[^】]*】/g, "").trim())
+      .filter(part => part && !/見面|見不到|見得到|碰不到|跨世界|另一個世界|不同世界|時空|隔著|手機|訊息/.test(part));
+    let brief = "";
+    for (const part of parts) {
+      if ((brief + part).length > COMPANION_BRIEF_MAX) break;
+      brief += /[。！？]$/.test(part) ? part : `${part}；`;
+    }
+    brief = (brief || (parts[0] ?? "").slice(0, COMPANION_BRIEF_MAX)).replace(/；$/, "");
+    return brief ? [`\n- ${name}：${brief}`] : [];
+  }).join("");
+}
+
+function buildDMUserMsg(ctx: DMContext, ending = false): string {
   const dm = ctx.dmDossier;
   const dir = ctx.director;
   const sqStatus = ctx.sideQuestStatus || {};
@@ -637,14 +706,15 @@ ${(ctx.mainQuestStages || []).map((s, i) => {
 
   return `# 世界：${ctx.worldLore}
 ${mapBlock}
-${dmBlock}${dirBlock}${questBlock}${pacingHint}
+${dmBlock}${dirBlock}${questBlock}${ending ? "" : pacingHint}
 
 # 當前場景
 地點：${ctx.currentLocation} · ${ctx.gameTime}
 事件：${ctx.eventType} — ${ctx.eventBrief}
 ${ctx.npcName ? `NPC：${ctx.npcName}（${ctx.npcPersonality}）` : ""}
-隊伍成員：{{user}}、${ctx.companionNames.join("、") || "無"}
-（{{user}}是使用者。所有輸出裡指代使用者都必須寫"{{user}}"，不要寫"你"或"你們"；其餘成員也用名字。不替任何成員說話。需要指代全隊時寫"隊伍"或"眾人"。）
+隊伍成員：${["{{user}}", ...ctx.companionNames].join("、")}${companionBriefs(ctx)}
+（{{user}}是使用者。除了NPC說出口的話，指代使用者都必須寫"{{user}}"，不要寫"你"或"你們"；其餘成員也用名字。不替任何成員說話。需要指代全隊時寫"隊伍"或"眾人"。）
+${ADVENTURE_DM_MEET_LINE}
 
 # 隊伍狀態
 ${ctx.partyStatus ? `HP：${ctx.partyStatus.hp}/${ctx.partyStatus.maxHp}
@@ -652,26 +722,9 @@ ${ctx.partyStatus ? `HP：${ctx.partyStatus.hp}/${ctx.partyStatus.maxHp}
 玩家屬性：${ctx.partyStatus.playerStats ? formatStats(ctx.partyStatus.playerStats) : "?"}
 ${ctx.partyStatus.companions.map(c => `${c.name}：好感${c.affinity} ${formatStats(c.stats)}${c.status ? ` [${c.status}]` : ""}`).join("；")}` : "無資料"}
 
-# 規則
-屬性：力量str/體質con/敏捷dex/智力int/感知per/魅力cha/運氣lck（1-100）。屬性成長由系統自動處理，DM不要在gained里加屬性。
-HP：生命值。DM根據劇情在lost里扣HP，格式"HP-15"（玩家）或"小雪:HP-10"（角色）。
-屬性扣減：受傷扣體質、驚嚇扣感知等，格式如"體質-5"或"小雪:力量-3"。
-
-擲骰判定結果（系統自動判定，DM必須嚴格遵守）：
-- 大成功：任務超額完成，獲得額外獎勵或意外發現
-- 困難成功：任務勉強完成，可能有小代價
-- 成功：任務正常完成
-- 失敗：任務未完成，可能受傷扣HP、丟失物品、暴露位置
-- 大失敗：嚴重後果——重傷（扣大量HP）、物品損壞、觸發危險
-【重要】屬性檢定時，系統會隨機選隊伍中一個人擲骰，結果代表整個隊伍的判定。根據擲骰結果（成功/失敗/大成功/大失敗）描述該行動對所有人的影響。
-
-選項設計：
-- 屬性判定：stat_check，如{"stat":"dex","min":40}
-- 物品要求：requires，如{"label":"用鑰匙開門","requires":"古老鑰匙"}
-journal欄位：用第三人稱記錄（用 {{user}} 而不是"我"或"你"）。
-日誌：${truncateByTokenBudget(ctx.recentJournal, tokenConfig.journalTokenBudget).join("；")}
+${ending ? endingChoices(ctx) : dmRulesBlock(ctx)}日誌：${truncateByTokenBudget(ctx.recentJournal, tokenConfig.journalTokenBudget).join("；")}
 ${ctx.previousDialogue ? `\n對話歷史：\n${truncateByTokenBudget(ctx.previousDialogue.split("\n"), tokenConfig.dialogueTokenBudget).join("\n")}` : ""}
-${ctx.declarations?.length ? `\n# 本輪宣告\n${ctx.declarations.map(d => `${d.speaker}：\n  說：「${d.speech}」\n  做：${d.action}`).join("\n\n")}` : ""}`;
+${ctx.declarations?.length ? `\n# 本輪宣告\n${ctx.declarations.map(d => `${d.speaker}：\n  說：「${d.speech}」\n  做：${d.action}`).join("\n\n")}` : ""}${dmUsedNote(ctx)}`;
 }
 
 export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneResult> {
@@ -696,7 +749,8 @@ export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMS
     return parseDmScene(result.content, result.wasTruncated);
   } catch (e) {
     console.error("[DM] JSON parse failed. Raw:", result.content.slice(0, 500));
-    throw new Error(`DM返回格式錯誤: ${(e as Error).message}\n原文前200字: ${result.content.slice(0, 200)}`);
+    // 原文在除錯記錄裡；畫面上只說結果，不把程式碼倒出來
+    throw new Error("這一輪的回覆格式不對，讀不出來，再試一次。");
   }
 }
 
@@ -749,6 +803,9 @@ export async function characterReact(
     const history = [{ id: "adv_scene", sessionId: "", role: "user" as const, content: historyContent, status: "sent" as const, createdAt: new Date().toISOString() }];
 
     const llmMessages = assemblePromptPayload({
+      // 一起玩的故事：本體角色也照故事寫，不套「不寫動作、不能見面」那幾句
+      imaginative: true,
+      storyMeet: "adventure",
       character, history, preset, worldBooks, regexes, userIdentity, appId: "adventure",
       chatBilingualInstruction: buildAdventureCharacterBilingualInstruction(
         adventureConfig.bilingualTranslationEnabled === true,
@@ -765,11 +822,12 @@ export async function characterReact(
 
     // Try JSON parse first, fallback to plain text
     try {
-      const p = JSON.parse(extractJSON(rawOutput));
-      return { speaker: character.name, text: p.text || "……", emotion: p.emotion || "neutral", action: p.action || undefined };
+      const p = parseCompanionReply(rawOutput);
+      if (!p) throw new Error("不是 JSON");
+      return { speaker: character.name, text: String(p.text || "……"), emotion: String(p.emotion || "neutral"), action: p.action ? String(p.action) : undefined };
     } catch {
       // If not JSON, use raw text as dialogue
-      return { speaker: character.name, text: rawOutput.slice(0, 300), emotion: "neutral" };
+      return { speaker: character.name, text: unwrapModelFence(rawOutput).slice(0, 300), emotion: "neutral" };
     }
   } catch (e) {
     console.warn("[characterReact] Error:", e);
@@ -881,7 +939,8 @@ export async function companionDeclare(
     if (!rawOutput) return { speaker: character.name, speech: "……", action: "沉默不動", emotion: "neutral", failed: true, failReason: "模型回了空白" };
 
     try {
-      const p = JSON.parse(extractJSON(rawOutput));
+      const p = parseCompanionReply(rawOutput);
+      if (!p) throw new Error("不是 JSON");
       return {
         speaker: character.name,
         speech: String(p.speech || p.text || "……"),
@@ -891,7 +950,11 @@ export async function companionDeclare(
       };
     } catch {
       // Fallback: parse RP-style "(動作)臺詞" or "*動作*臺詞" format
-      const text = rawOutput.slice(0, 1500).trim();
+      // 太長時停在句尾，不切在半句
+      const plain = unwrapModelFence(rawOutput);
+      const head = plain.slice(0, 1500);
+      const end = Math.max(...["。", "！", "？", "」", "\n"].map(mark => head.lastIndexOf(mark)));
+      const text = (plain.length > 1500 && end > 600 ? head.slice(0, end + 1) : head).trim();
       const rpMatch = text.match(/^[（(](.+?)[）)](.+)/s) || text.match(/^\*(.+?)\*(.+)/s);
       if (rpMatch) {
         return { speaker: character.name, speech: rpMatch[2].trim(), action: rpMatch[1].trim(), emotion: "neutral" };
@@ -972,6 +1035,9 @@ async function buildCompanionDeclarePromptPayload(
   const scheduleSummary = buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId));
 
   const llmMessages = assemblePromptPayload({
+    // 一起玩的故事：本體角色也照故事寫，不套「不寫動作、不能見面」那幾句
+    imaginative: true,
+    storyMeet: "adventure",
     character, history: truncatedHistory, preset, worldBooks, regexes, userIdentity, appId: "adventure",
     longTermMemories, coreMemories, scheduleSummary,
     recentBlocks, unifiedRecentItems, worldBookActivationContext: wbActivationContext,
@@ -1010,7 +1076,7 @@ export async function previewAdventureCompanionPromptPayload(
 
 // ── 2f. DM Resolve — resolves all declarations together ──
 
-export const DEFAULT_DM_RESOLVE_PROMPT = `你是RPG世界的DM。這是裁定階段——所有隊員已宣言本輪行動。平等對待所有隊員，所有成員都用名字稱呼。
+export const DEFAULT_DM_RESOLVE_PROMPT = `你是RPG世界的DM。這是裁定階段——所有隊員已宣言本輪行動。平等對待所有隊員，旁白裡所有成員都用名字稱呼。所有文字一律用台灣繁體中文。
 
 你需要：
 1. 根據每個人的宣言描述結果（成功/失敗/意外後果）
@@ -1022,8 +1088,9 @@ export const DEFAULT_DM_RESOLVE_PROMPT = `你是RPG世界的DM。這是裁定階
 注意：每個角色的宣言只是"意圖"，實際結果由你裁定。你要把所有人的行動編織成一段連貫的敘事。
 
 【人稱規則·重要】
-- 使用者也是隊伍成員之一，必須用 {{user}} 稱呼使用者，不要用"你"或"你們"指代使用者。
-- narration、npc_lines.text、choices.label、journal、world_events 這些會展示或傳給角色AI的文本，都必須使用 {{user}}。
+- 使用者也是隊伍成員之一，旁白必須用 {{user}} 稱呼使用者，不要用"你"或"你們"指代使用者。
+- narration、choices.label、journal、world_events 這些會展示或傳給角色AI的文本，都必須使用 {{user}}。
+- npc_lines.text 是NPC說出口的話：第一次見面的NPC不會知道隊員的名字，用"客人"、"旅人"、"你們"這類稱呼；認識之後才叫名字。
 - stat_check.who 和 move_to 物件鍵如果指向使用者，也使用 {{user}}。
 - 需要指代全隊時，寫"隊伍"、"眾人"或列出名字，不要寫"你們"。
 
@@ -1037,12 +1104,12 @@ export const DEFAULT_DM_RESOLVE_PROMPT = `你是RPG世界的DM。這是裁定階
 
 【位置更新】move_to欄位：
 - 全員一起移動 → 字串："酒吧"
-- 分頭行動 → 物件：{"{{user}}":"酒吧","謝長安":"廢棄磨坊"}（使用者也用 {{user}}，其他用角色名）
+- 分頭行動 → 物件：{"{{user}}":"酒吧"}（使用者用 {{user}}；其他隊員照樣各寫一項，用隊員的名字）
 - 沒人移動 → 留空""
 - 如果隊伍分散在不同地點，narration中按地點分段描述各自的經歷。
 
 【屬性檢定】選項可以帶stat_check，系統會抽一個人擲D100（≤屬性值=成功），你在下一輪根據成敗描述結果。
-- 指定誰擲：stat_check里加who，如{"stat":"cha","who":"{{user}}"}——用於只適合特定人的行動
+- 指定誰擲：stat_check裡加who（只能填隊伍成員的名字），如{"stat":"cha","who":"{{user}}"}——用於只適合特定人的行動
 - 不指定who：隨機抽人擲——選項描述必須全隊通用
 
 【旁白排版】
@@ -1052,7 +1119,7 @@ export const DEFAULT_DM_RESOLVE_PROMPT = `你是RPG世界的DM。這是裁定階
 【完結判定】當你覺得故事已經完美收束時，設ending:true。不要在劇情高潮時突然結束，要讓故事自然落幕。
 
 只輸出JSON：
-{"narration":"火光在牆上跳了兩下，照得每個人的神情都忽明忽暗。\\n\\n隊伍各自的行動在同一刻撞在一起，讓原本僵持的局勢突然鬆動。\\n\\n門外傳來的腳步聲，說明新的變化已經逼近。","npc_lines":[{"speaker":"NPC名","text":"臺詞"}],"situation":"新局勢描述","choices":[{"label":"保持警惕前進","stat_check":{"stat":"per"}},{"label":"{{user}}優雅地周旋","stat_check":{"stat":"cha","who":"{{user}}"}},{"label":"直接離開"}],"journal":"日誌","gained":["獲得物品"],"lost":["失去物品"],"advance":false,"ending":false,"move_to":"節點名 或 {\"{{user}}\":\"節點名\",\"角色名\":\"節點名\"}","world_events":["世界各處事件"]}`;
+{"narration":"火光在牆上跳了兩下，照得每個人的神情都忽明忽暗。\\n\\n隊伍各自的行動在同一刻撞在一起，讓原本僵持的局勢突然鬆動。\\n\\n門外傳來的腳步聲，說明新的變化已經逼近。","npc_lines":[{"speaker":"NPC名","text":"臺詞"}],"situation":"新局勢描述","choices":[{"label":"保持警惕前進","stat_check":{"stat":"per"}},{"label":"{{user}}優雅地周旋","stat_check":{"stat":"cha","who":"{{user}}"}},{"label":"直接離開"}],"journal":"日誌","gained":["獲得物品"],"lost":["失去物品"],"advance":false,"ending":false,"move_to":"","world_events":["世界各處事件"]}`;
 
 async function dmResolve(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneResult> {
   const userMsg = buildDMUserMsg(ctx);
@@ -1075,7 +1142,8 @@ async function dmResolve(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneR
   try {
     return parseDmScene(result.content, result.wasTruncated);
   } catch (e) {
-    throw new Error(`DM裁決格式錯誤: ${(e as Error).message}\n原文前200字: ${result.content.slice(0, 200)}`);
+    // 原文在除錯記錄裡；畫面上只說結果，不把程式碼倒出來
+    throw new Error("這一輪的回覆格式不對，讀不出來，再試一次。");
   }
 }
 
@@ -1354,7 +1422,7 @@ export function executeAgentAction(
 // Ending Generation — epilogue when main quest is completed
 // ══════════════════════════════════════════════════════════════
 
-export const DEFAULT_DM_ENDING_PROMPT = `你是RPG世界的DM。主線任務已全部完成，現在要為這個故事寫結局。
+export const DEFAULT_DM_ENDING_PROMPT = `你是RPG世界的DM。主線任務已全部完成，現在要為這個故事寫結局。所有文字一律用台灣繁體中文。
 
 根據[密檔]中的endgame設定、玩家的選擇、NPC的關係變化，寫出一個完整的結局。
 
@@ -1379,7 +1447,7 @@ export type EndingResult = {
 };
 
 export async function generateEnding(ctx: DMContext, apiConfig: ApiConfig): Promise<EndingResult> {
-  const userMsg = buildDMUserMsg(ctx);
+  const userMsg = buildDMUserMsg(ctx, true);
   const endingPrompt = getActivePrompt("ending", DEFAULT_DM_ENDING_PROMPT);
   const playerName = dmPlayerName(ctx);
   const messages = [
@@ -1398,7 +1466,8 @@ export async function generateEnding(ctx: DMContext, apiConfig: ApiConfig): Prom
   try {
     return parseEnding(result.content);
   } catch (e) {
-    throw new Error(`結局格式錯誤: ${(e as Error).message}`);
+    console.error("[DM] 結局讀不出來", e);
+    throw new Error("結局的格式不對，讀不出來，再試一次。");
   }
 }
 
@@ -1439,7 +1508,7 @@ async function writeAdventureSummary(
   const prompt = [
     customPrompt?.trim() || config.prompt?.trim() || DEFAULT_ADVENTURE_SUMMARY_PROMPT,
     "",
-    "額外硬性要求：凡是指代玩家/使用者本人時，必須寫成 {{user}}，不要寫具體姓名。",
+    "額外硬性要求：凡是指代玩家/使用者本人時，必須寫成 {{user}}，不要寫具體姓名。所有文字一律用台灣繁體中文。",
   ].join("\n");
 
   const journalText = save.journal.map(j => `[${j.timestamp}] ${j.locationName}: ${j.text}`).join("\n");
@@ -1452,7 +1521,7 @@ async function writeAdventureSummary(
 
   if (!result.content) throw new Error(`總結生成失敗: ${result.error || "空內容"}`);
 
-  const summary = normalizeUserNameToMacro(result.content.trim(), summaryUserName);
+  const summary = normalizeUserNameToMacro(unwrapModelFence(result.content).trim(), summaryUserName);
 
   // Save (overwrite previous)
   saveAdventureSummary(save.worldId, {

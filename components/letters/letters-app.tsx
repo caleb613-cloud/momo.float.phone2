@@ -2,7 +2,7 @@
 // 資料與聊天資訊頁的「寫給未來的信」同一份（float_future_letters_v1），這裡只是換個集中的入口。
 "use client";
 
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { LetterReader, LetterSeal } from "./letter-envelope";
 import { EnvelopeDate, EnvelopeFrame, EnvelopePhoto, LetterCloth, LetterScene, preloadLetterScene } from "./letter-scene";
@@ -11,6 +11,7 @@ import { isOpened, isSealed, isUnread, isWaiting, letterTitle, penDate, zhDate, 
 import { ConfirmDialog } from "@/components/ui/modal";
 import { PageShell } from "@/components/ui/page-shell";
 import { loadCharacters } from "@/lib/character-storage";
+import { characterHandwritingFamily } from "@/lib/handwriting";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { subscribeGenerationRuns } from "@/lib/generation-runs";
 import {
@@ -234,7 +235,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
                     <button type="button" className="letters-row" data-unread={isUnread(l) || undefined} onClick={act.run}>
                       <span className="letters-row-who">
                         {asReply ? `${nameOf(l)}　回信給我` : mine ? `我　寄給${nameOf(l)}` : `${nameOf(l)}　寄給我`}
-                        <time dateTime={(asReply ? l.replyAt : undefined) ?? l.writtenAt}>{penDate((asReply ? l.replyAt : undefined) ?? l.writtenAt)}</time>
+                        <time style={mine && !asReply ? undefined : { fontFamily: characterHandwritingFamily(l.characterId) }} dateTime={(asReply ? l.replyAt : undefined) ?? l.writtenAt}>{penDate((asReply ? l.replyAt : undefined) ?? l.writtenAt)}</time>
                       </span>
                       <strong>{asReply ? `${nameOf(l)}的回信` : letterTitle(l, nameOf(l))}</strong>
                       {tab === "sent" && <span className="letters-row-text">{l.body}</span>}
@@ -283,7 +284,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
       rightAction={<button type="button" className="letters-box-btn" onClick={() => setView({ kind: "box", tab: "waiting" })}>信箱</button>}
     >
       <EnvelopePhoto />
-      <EnvelopeFrame><EnvelopeDate date={sentAt} /></EnvelopeFrame>
+      <EnvelopeFrame><EnvelopeDate date={sentAt} hand={featured && (!mine || reply) ? characterHandwritingFamily(featured.characterId) : undefined} /></EnvelopeFrame>
       {ready && (
         <div className="letters-front">
           {featured && act ? (
@@ -342,14 +343,18 @@ function CharTabs({ chars, value, onChange, label, badge }: {
   label: string;
   badge?: (id: string) => number;
 }) {
+  // 只在換人時把那一格捲進來；每次重畫都捲，整頁會被拉回最上面
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    row.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [value]);
   return (
-    <div className="letters-chars" role="tablist" aria-label={label}>
+    <div ref={row} className="letters-chars" role="tablist" aria-label={label}>
       {chars.map(c => {
         const n = c.id && badge ? badge(c.id) : 0;
         return (
           <button
             key={c.id}
-            ref={el => { if (el && c.id === value) el.scrollIntoView({ block: "nearest", inline: "nearest" }); }}
             type="button"
             role="tab"
             aria-selected={c.id === value}

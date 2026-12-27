@@ -25,6 +25,7 @@ import { ModerationCenter } from "./settings/moderation-center";
 import { AgentComputerSettings } from "./settings/agent-computer-settings";
 import { fetchIsAdmin } from "@/lib/moderation-client";
 import { PageShell } from "./ui/page-shell";
+import { useHomeGlass } from "./ui/use-home-glass";
 import { RealWorldApp } from "@/components/real-world/real-world-app";
 import { OfflinePushSettingsPage } from "@/components/chat/user-profile-panel";
 import { GlassIcon } from "./ui/glass-icon";
@@ -77,8 +78,8 @@ const SETTINGS_MENU = [
     { id: "regex", icon: Database, label: "正則規則", desc: "自動替換文字" },
     { id: "data", icon: Layers, label: "資料管理", desc: "備份、匯入與清理空間" },
     { id: "binding", icon: Link2, label: "API 套用規則", desc: "哪個角色、哪個 App 用哪組 API 與預設" },
-    { id: "notification", icon: Bell, label: "通知", desc: "提示音、離線推送、後台保活" },
-    { id: "cloud", icon: CloudUpload, label: "雲服務部署", desc: "備份 / 微信 / 推送一站配置" },
+    { id: "notification", icon: Bell, label: "通知", desc: "提示音、離線推送、背景保活" },
+    { id: "cloud", icon: CloudUpload, label: "雲服務部署", desc: "備份 / 微信 / 推送一站設定" },
     { id: "weixin", icon: MessageSquare, label: "微信接入", desc: "iLink Bot" },
     { id: "line", icon: MessageSquare, label: "LINE 接入", desc: "LINE Bot" },
     { id: "toolbox", icon: Wrench, label: "聊天工具箱", desc: "外部工具呼叫" },
@@ -127,12 +128,20 @@ const logoutIconStyle = {
 
 export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
     const [currentPage, setCurrentPage] = useState<SubPage>("main");
+    /** 一路走過的頁，返回時照這個退；每頁記住離開時捲到哪 */
+    const trailRef = useRef<Array<{ page: SubPage; top: number }>>([]);
+    const restoreTop = useRef(0);
     const [subpageTitle, setSubpageTitle] = useState<string | null>(null);
     const [subpageRightActions, setSubpageRightActions] = useState<Record<string, ReactNode>>({});
     const [overrideBack, setOverrideBack] = useState<(() => void) | null>(null);
     const [promptViewerEnabled, setPromptViewerEnabled] = useState(false);
     const [quickActionEnabled, setQuickActionEnabled] = useState(false);
     const [floatingDockEnabled, setFloatingDockEnabled] = useState(false);
+    // 從內頁回來時首頁從左邊滑回；第一次打開不播
+    const leftHome = useRef(false);
+    if (currentPage !== "main") leftHome.current = true;
+    // 背景與玻璃；現實世界自己會掛（桌面也能直接打開），打開它時這裡先放手
+    useHomeGlass(currentPage !== "realworld");
     // 角色電腦：施工中彈窗（返回 / 仍要看看）
     const pageBodyRef = useRef<HTMLDivElement | null>(null);
 
@@ -214,13 +223,34 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         });
     }, []);
 
+    const currentPageRef = useRef(currentPage);
+    currentPageRef.current = currentPage;
+
+    /** 往下一頁走：記住現在這頁和捲動位置 */
+    const openPage = useCallback((page: SubPage) => {
+        const from = currentPageRef.current;
+        if (page === from) return;
+        trailRef.current.push({ page: from, top: pageBodyRef.current?.scrollTop ?? 0 });
+        restoreTop.current = 0;
+        setSubpageTitle(null);
+        setOverrideBack(null);
+        setCurrentPage(page);
+    }, []);
+
+    /** 回上一頁；直接從外面打開內頁的，退回設定首頁 */
+    const goBack = useCallback(() => {
+        const previous = trailRef.current.pop() ?? { page: "main" as SubPage, top: 0 };
+        restoreTop.current = previous.top;
+        setSubpageTitle(null);
+        setOverrideBack(null);
+        setCurrentPage(previous.page);
+    }, []);
+
     const handleBack = () => {
         if (overrideBack) {
             overrideBack();
         } else if (currentPage !== "main") {
-            setCurrentPage("main");
-            setSubpageTitle(null);
-            setOverrideBack(null);
+            goBack();
         } else {
             onClose();
         }
@@ -249,7 +279,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         const item = id === "realworld" ? REAL_WORLD_ITEM : SETTINGS_MENU.find(entry => entry.id === id)!;
         const Icon = item.icon;
         return (
-            <button key={id} type="button" className="menu-item settings-row settings-row-link" onClick={() => setCurrentPage(id as SubPage)}>
+            <button key={id} type="button" className="menu-item settings-row settings-row-link" onClick={() => openPage(id as SubPage)}>
                 <span className="settings-row-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.75} /></span>
                 <span className="settings-tools-menu-copy">
                     <span className="menu-label">{item.label}</span>
@@ -294,11 +324,11 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
             case "binding":
                 return <BindingManager />;
             case "notification":
-                return <NotificationSettings onNotice={onNotice} onOpenPage={setCurrentPage} />;
+                return <NotificationSettings onNotice={onNotice} onOpenPage={openPage} />;
             case "cloud":
                 return <CloudServicesPage />;
             case "weixin":
-                return <WeixinSettings onOpenCloudServices={() => setCurrentPage("cloud")} />;
+                return <WeixinSettings onOpenCloudServices={() => openPage("cloud")} />;
             case "line":
                 return <LineSettings />;
             case "toolbox":
@@ -317,7 +347,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
     };
 
     useLayoutEffect(() => {
-        pageBodyRef.current?.scrollTo({ top: 0, left: 0, behavior: "auto" });
+        pageBodyRef.current?.scrollTo({ top: restoreTop.current, left: 0, behavior: "auto" });
     }, [currentPage]);
 
     // Check for pending mascot navigation mode on mount (stored by desktop-shell)
@@ -343,37 +373,39 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         const onMode = (e: Event) => {
             const { mode } = (e as CustomEvent).detail ?? {};
             if (mode && SETTINGS_MENU.some(m => m.id === mode)) {
-                setCurrentPage(mode as SubPage);
+                // 設定已經開著、直接換頁：把「下次開到這頁」的記號清掉，不然下次打開設定會跳過首頁
+                sessionStorage.removeItem("mascot-settings-mode");
+                openPage(mode as SubPage);
             }
         };
         window.addEventListener("mascot-navigate-mode", onMode);
         return () => window.removeEventListener("mascot-navigate-mode", onMode);
-    }, []);
+    }, [openPage]);
 
     // Listen for internal settings tab navigation (e.g. mascot "修改繫結" button)
     useEffect(() => {
         const onNav = (e: Event) => {
             const { page } = (e as CustomEvent).detail ?? {};
-            if (page) setCurrentPage(page as SubPage);
+            if (page) openPage(page as SubPage);
         };
         window.addEventListener("settings-navigate", onNav);
         return () => window.removeEventListener("settings-navigate", onNav);
-    }, []);
+    }, [openPage]);
 
     // 現實世界（含時間感知）在設定裡打開，返回回設定首頁；桌面 App 開的是同一頁
     if (currentPage === "push") {
         // 整頁顯示：放在設定內層的捲動區裡會被裁掉，點了像沒反應
-        return <OfflinePushSettingsPage paper onBack={() => setCurrentPage("notification")} />;
+        return <OfflinePushSettingsPage paper onBack={goBack} />;
     }
     if (currentPage === "realworld") {
-        return <RealWorldApp onClose={() => setCurrentPage("main")} />;
+        return <RealWorldApp onClose={goBack} />;
     }
 
     return (
         <SettingsContext.Provider value={{ setSubpageTitle, setOverrideBack, setSubpageRightAction }}>
             <PageShell className="settings-shell" title={title} onBack={handleBack} rightAction={currentPage !== "main" ? subpageRightActions[currentPage] : undefined} bodyRef={pageBodyRef}>
                 {currentPage === "main" && (
-                    <div className="page-menu settings-main-menu">
+                    <div className="page-menu settings-main-menu" data-back={leftHome.current ? "" : undefined}>
                         {!selfHostedMode && (
                             <button type="button" className="settings-account-card" onClick={() => setAccountSheetOpen(true)}>
                                 <span className="settings-account-avatar"><GlassIcon name="account" /></span>
@@ -427,11 +459,11 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                             <div className="menu-group settings-paper">
                                 {toggleRow(FileText, "提示詞檢視器", "顯示懸浮按鈕，檢視目前提示詞", promptViewerEnabled, handlePromptViewerChange)}
                                 {isAdmin ? (
-                                    <button type="button" className="menu-item settings-row settings-row-link" onClick={() => setCurrentPage("moderation")}>
+                                    <button type="button" className="menu-item settings-row settings-row-link" onClick={() => openPage("moderation")}>
                                         <span className="settings-row-icon" aria-hidden="true"><Activity size={19} strokeWidth={1.75} /></span>
                                         <span className="settings-tools-menu-copy">
                                             <span className="menu-label">管理中心</span>
-                                            <span className="menu-desc settings-tools-menu-desc">舉報佇列、應用審核與使用者封禁</span>
+                                            <span className="menu-desc settings-tools-menu-desc">檢舉、App 審核與使用者停權</span>
                                         </span>
                                         <ChevronRight size={16} className="settings-account-chevron" aria-hidden="true" />
                                     </button>

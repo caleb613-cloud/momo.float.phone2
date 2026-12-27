@@ -5,12 +5,20 @@ import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity 
 import { buildAiSelfIdentityLines, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { fillCardNames } from "./user-macro";
 
+/** 模型偶爾把短句包在 ``` 裡：只取框裡的字，沒收尾（被截斷）也一樣；沒包框就原樣。 */
+export function unwrapCodeFence(text: string): string {
+  const fence = text.match(/```[ \t]*(?:[a-z]+[ \t]*(?=\r?\n))?([\s\S]*?)(?:```|$)/i);
+  return (fence && fence[1].trim() ? fence[1] : text.replace(/```/g, "")).trim();
+}
+
 export async function generateCompanionText(
   characterId: string,
   situation: (userName: string) => string,
   userPrompt: string,
   maxChars: number,
   maxTokens: number,
+  /** 額外的背景（現在時間、使用者資料、世界觀）；沒給就不帶 */
+  context?: (userName: string) => string,
 ): Promise<string | null> {
   const character = loadCharacters().find(c => c.id === characterId);
   if (!character) return null;
@@ -24,6 +32,7 @@ export async function generateCompanionText(
     `你是「${character.name}」。`,
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
+    context?.(userName) ?? "",
     situation(userName),
     `用你自己的口吻，繁體中文（台灣用語），不超過 ${maxChars} 個字，不要引號、不要動作描寫、不要多餘說明。`,
   );
@@ -36,7 +45,7 @@ export async function generateCompanionText(
       ],
       { temperature: 0.9, max_tokens: maxTokens, label: character.name },
     );
-    const text = result.content?.replace(/\r/g, "").trim() ?? "";
+    const text = unwrapCodeFence(result.content?.replace(/\r/g, "") ?? "");
     if (!text) return null;
     return text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text;
   } catch {

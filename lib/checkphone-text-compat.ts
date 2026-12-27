@@ -2,21 +2,64 @@
  * 查手機新舊文字相容：模板標籤改成台灣用語後，解析時仍要讀得懂舊寫法與已存資料；
  * 舊版英文約束（使用者沒改過時）送出前換成台灣繁體版。純函式，方便測試。
  */
+import { formatChatUiTime } from "./chat-time";
 
 // 標籤寫法 → 程式內部用的鍵名。舊模板／舊資料的寫法也換到同一個鍵，兩種都認得。
 const TAGGED_FIELD_KEY_ALIASES: Array<[RegExp, string]> = [
   [/類型/g, "型別"],
   [/回覆對象/g, "回覆物件"],
+  // 「發送者／發送方」「帳戶」「用戶名」「貼文」是台灣常見寫法，模型常自己這樣寫，跟模板的標籤都認。
+  [/發送/g, "傳送"],
   [/傳送者/g, "傳送人"],
+  [/帳戶/g, "賬戶"],
+  [/用戶名稱?/g, "使用者名稱"],
+  [/貼文/g, "帖子"],
   [/^對話串ID$/, "執行緒ID"],
   // 舊模板寫「賬號」（OpenCC 誤譯），現在統一讀「帳號」。
   [/賬號/g, "帳號"],
+  // 「點讚」「點贊」都認（點讚量、評論N點讚量、點讚通知、獲讚、已讚…）；只換標籤名，正文不經過這裡。
+  [/讚/g, "贊"],
+  // 模板改叫「留言」「信箱」「寄件人」後，舊寫法照樣讀得到。
+  [/留言/g, "評論"],
+  [/信箱/g, "郵箱"],
+  [/寄件人/g, "發件人"],
 ];
+
+/** 「回覆對象」的值：評論2、留言 2 或只寫 2，讀成編號；讀不出回 NaN。 */
+export function parseReplyTargetNumber(value: string): number {
+  return Number(/^(?:(?:評論|留言)\s*)?(\d+)$/.exec(value.trim())?.[1] ?? NaN);
+}
 
 export function applyTaggedFieldKeyAliases(key: string): string {
   let normalized = key;
   for (const [pattern, alias] of TAGGED_FIELD_KEY_ALIASES) normalized = normalized.replace(pattern, alias);
   return normalized;
+}
+
+/** 備忘錄、相簿、閱讀的時間：完整日期換算成「昨天 21:14」這種顯示；舊資料存的「今天 21:14」原樣顯示。 */
+export function formatCheckPhoneTimeLabel(label: string): string {
+  return /^\s*\d{4}-\d{1,2}-\d{1,2}[T\s]\d/.test(label) ? formatChatUiTime(label.trim()) || label : label;
+}
+
+/** 段落標題行的台灣寫法換成程式認得的鍵：#貼文、##貼文1、#帳戶1。只換整行都是標題的，正文不動；等長替換。 */
+export function normalizeCheckPhoneHeadings(source: string): string {
+  return source.replace(/^(#+[ \t]*)(回覆|發布|釋出)?(貼文|帳戶)([ \t]*\d*[ \t]*)$/gm, (_line, mark: string, verb: string | undefined, word: string, order: string) =>
+    `${mark}${verb === "發布" ? "釋出" : verb ?? ""}${word === "貼文" ? "帖子" : "賬戶"}${order}`);
+}
+
+/** 回覆被截斷時，最後一行可能只剩半個標籤（「[訊息5正」「#補充會」）；拿掉，免得黏進上一個欄位的內容。 */
+export function dropCutTrailingLabel(source: string): string {
+  const text = source.replace(/\n[ \t]*`{1,3}[ \t]*$/, "").trimEnd();
+  const at = text.lastIndexOf("\n");
+  if (at < 0) return text;
+  const last = text.slice(at + 1).trim();
+  if (/^\[[^\]]{0,14}$/.test(last)) return text.slice(0, at).trimEnd();
+  // 正文也可能用「#標籤」收尾，所以只拿掉跟前面段落標題開頭相同、又沒寫完的那種。
+  const half = last.match(/^(#+)[ \t]*([^\d\s#]{0,12})$/);
+  if (!half) return text;
+  const headings = text.slice(0, at).match(/^#+[ \t]*[^\d\s#]+[ \t]*\d+[ \t]*$/gm) ?? [];
+  const cut = !half[2] || headings.some(line => line.replace(/^#+[ \t]*/, "").startsWith(half[2]));
+  return cut ? text.slice(0, at).trimEnd() : text;
 }
 
 const LEGACY_USER_FACT_GUARD_PATTERN =
