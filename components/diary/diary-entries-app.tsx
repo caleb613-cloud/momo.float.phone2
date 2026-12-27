@@ -813,6 +813,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
           entry={latest(activeEntry)}
           avatar={avatarOf(activeEntry)}
           onPhoto={anchor => setPhotoMenu({ entryId: activeEntry.id, anchor })}
+          onDelete={() => setDeleteCandidateEntry(activeEntry)}
           onClose={() => setActiveEntry(null)}
         />
       ) : null}
@@ -822,29 +823,16 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       ) : null}
 
       {deleteCandidateEntry ? (
-        <div
-          className="nw-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="diary-entry-delete-title"
-          onClick={() => setDeleteCandidateEntry(null)}
-        >
-          <section className="nw-delete-confirm" onClick={event => event.stopPropagation()}>
-            <div className="nw-delete-confirm-icon">
-              <Trash2 size={22} strokeWidth={1.3} />
-            </div>
-            <h2 id="diary-entry-delete-title">刪除日記</h2>
-            <p>這篇日記會被刪除，對應的短期記憶事件也會消失。</p>
-            <div>
-              <button type="button" className="nw-secondary-btn" onClick={() => setDeleteCandidateEntry(null)}>取消</button>
-              <button type="button" className="nw-danger-btn" onClick={() => deleteEntry(deleteCandidateEntry)}>
-                <span className="note-wall-primary-content">
-                  <span>刪除</span>
-                </span>
-              </button>
-            </div>
-          </section>
-        </div>
+        <ConfirmDialog
+          title="刪除日記"
+          message="這篇日記會被刪除，對應的短期記憶事件也會消失。"
+          icon={Trash2}
+          confirmLabel="刪除"
+          variant="danger"
+          dialogClassName="diary-mist-dialog"
+          onConfirm={() => deleteEntry(deleteCandidateEntry)}
+          onCancel={() => setDeleteCandidateEntry(null)}
+        />
       ) : null}
 
       <div
@@ -1385,10 +1373,11 @@ function LeafSignature({ children }: { children: ReactNode }) {
   return <p ref={ref} className="diary-leaf-sign" data-sign={state}><span>{children}</span></p>;
 }
 
-function DiaryEntryDetail({ entry, avatar, onPhoto, onClose }: {
+function DiaryEntryDetail({ entry, avatar, onPhoto, onDelete, onClose }: {
   entry: DiaryEntry;
   avatar: string;
   onPhoto: (anchor: DOMRect) => void;
+  onDelete: () => void;
   onClose: () => void;
 }) {
   const [scrolled, setScrolled] = useState(false);
@@ -1396,7 +1385,15 @@ function DiaryEntryDetail({ entry, avatar, onPhoto, onClose }: {
   return (
     <div className="diary-reader" role="dialog" aria-modal="true" aria-label={entry.title}>
       <ArtBackdrop src={DIARY_SKY} darkSrc={DIARY_SKY_DARK} tone="#a3bbe4" />
-      <PageShell title={`${entry.characterName}的日記`} onBack={onClose}>
+      <PageShell
+        title={`${entry.characterName}的日記`}
+        onBack={onClose}
+        rightAction={
+          <button type="button" className="diary-icon-btn" aria-label="刪除這篇日記" onClick={onDelete}>
+            <Trash2 size={21} strokeWidth={1.3} />
+          </button>
+        }
+      >
         <article className="diary-leaf" data-hand="" style={authorHandStyle(entry.characterId)}>
           <div className="diary-leaf-scroll" onScroll={event => setScrolled(event.currentTarget.scrollTop > 1)}>
             <div className="diary-leaf-text diary-lined">
