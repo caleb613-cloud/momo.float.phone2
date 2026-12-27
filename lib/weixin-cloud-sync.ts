@@ -1,3 +1,4 @@
+import { settleSessionMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
 import type { ChatMessage, ChatSession } from "./chat-storage";
 import {
@@ -1713,6 +1714,7 @@ export async function pullWeixinCloudMessagesFromCloud(
   }
 
   for (const sessionId of touchedSessionIds) {
+    settleSessionMemory(sessionId);
     reindexSessionMessageOrdersByTime(sessionId);
   }
   result.sessionIds = Array.from(touchedSessionIds);

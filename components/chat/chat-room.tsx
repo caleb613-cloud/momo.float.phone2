@@ -19,6 +19,7 @@ import { installChatDraftKeeper } from "@/lib/chat-draft-keeper";
 import { callNoticeText, startsAfterBreak } from "@/lib/call-notice";
 import { loadFutureLetters, markEnvelopeOpened, type FutureLetter } from "@/lib/future-letters";
 import { LetterReader } from "@/components/letters/letter-envelope";
+import { settleChatMemory } from "@/lib/chat-memory-settle";
 import { isRepeatedInnerThought } from "@/lib/chat-alive";
 import { dropCrossWorldMoneyParts } from "@/lib/real-world/money";
 import { requestAutoScheduleSoon } from "@/lib/auto-schedule";
@@ -3857,6 +3858,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 journal.received(flattenCompletionResult(cr));
                 const result = await saveReplyKeepingRaw(flattenCompletionResult(cr), { ...generationGuard, reasoningText: capturedReasoning, instantReveal: isSessionStreamingEnabled(session, true) });
                 if (!isCurrentGeneration()) return;
+                settleChatMemory(session.contactId);
                 scheduleFollowUp(session.id, 0, result.stateValues);
                 handleCallTrigger(result.triggerCall);
                 shouldRunDeclineReply = Boolean(result.hasDecline);
@@ -4429,6 +4431,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     },
                 });
                 if (!isCurrentGeneration()) return;
+                settleChatMemory(session.contactId);
 
                 if (lastSendResult) {
                     scheduleFollowUp(session.id, 0, lastSendResult.stateValues);
@@ -4937,6 +4940,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 unfinished: Boolean(result.interrupted || result.cut),
                 });
                 setOfflineTurns(prev => [...prev, saved]);
+                if (!session.isGroup) settleChatMemory(session.contactId, 2);
             } catch (error: any) {
                 if (!isCurrentOfflineRun() || isAbortLikeError(error)) return;
                 if (offlineTextInputRef.current) offlineTextInputRef.current.setText(currentText);
@@ -5106,6 +5110,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 unfinished: Boolean(result.interrupted || result.cut),
             });
             setOfflineTurns([...baseTurns, saved]);
+            if (!session.isGroup) settleChatMemory(session.contactId, 2);
         } catch (error: any) {
             if (!isCurrentOfflineRun() || isAbortLikeError(error)) return;
             showChatToast(error instanceof GenerationBusyError ? error.message : `線下重試失敗，原本那段放回來了：${explainRequestFailure(error)}`, 5000);

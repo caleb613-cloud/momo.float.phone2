@@ -5,6 +5,7 @@
  * Messages are saved to storage; UI is notified via CustomEvent.
  */
 
+import { settleSessionMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
 import {
     getActiveChatSessionId,
@@ -403,6 +404,7 @@ async function saveBackgroundCompletionRounds(
             stateValues = result.stateValues;
         }
     }
+    settleSessionMemory(sessionId);
     return { hasVisible, newCount, stateValues };
 }
 

@@ -1,6 +1,7 @@
 // lib/generation-recovery.ts — 開啟 App 時，把上次生成到一半就被關掉的回覆接回來。
 // 只存已經收到的字、只交還她寫的內容；不重新送出（API 按次計費），要不要再要一次由她決定。
 
+import { settleSessionMemory } from "./chat-memory-settle";
 import { appendChatOfflineTurn, loadChatOfflineTurns, parseOfflineResponse } from "./chat-offline-storage";
 import { PARTIAL_REPLY_NOTICE, keepPartialOffline } from "./chat-engine";
 import { loadCharacters } from "./character-storage";
@@ -138,8 +139,14 @@ export async function recoverInterruptedGenerations(): Promise<number> {
             }
             const session = loadChatSessions().find(item => item.id === entry.ownerId);
             if (!session) continue;
-            if (entry.kind === "offline") recoverOffline(entry);
-            else await recoverChat(entry, session);
+            if (entry.kind === "offline") {
+                const before = loadChatOfflineTurns(entry.ownerId).length;
+                recoverOffline(entry);
+                if (loadChatOfflineTurns(entry.ownerId).length > before) settleSessionMemory(session.id, 2);
+            } else {
+                await recoverChat(entry, session);
+                settleSessionMemory(session.id);
+            }
         } catch (error) {
             console.warn("[GenerationRecovery] 接不回來:", entry.key, error);
         }

@@ -64,7 +64,7 @@ import { extractFinishReason } from "./api-helpers";
 import { fetchLlmPayload } from "./llm-http";
 import { trimPartialReply } from "./generation-journal";
 import { askAboutLetter } from "./future-letters";
-import { loadMemoryConfig, incrementEventCounter } from "./memory-storage";
+import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { recordMemoryUsage } from "./memory-usage-log";
 import { buildListenTogetherBlock, getListenTogetherNow, isListenTogetherOff } from "./music-lyrics";
@@ -72,7 +72,6 @@ import { recordListenTogether } from "./cross-app-timeline";
 import { buildWatchTogetherBlock } from "./watch-together";
 import { MEMORY_USE_NOTE, formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadAllGroupTopics, memberTopicLines } from "./group-topic-boxes";
-import { maybeRunSummarization } from "./memory-summarizer";
 import { prepareShortTermContext, summarizedMark } from "./short-term-assembler";
 import { foldDroppedTurns, storyTurnNotes } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
@@ -3649,17 +3648,7 @@ async function generateChatCompletionCore(
         }
     }
 
-    // Memory: increment event counter + check if summarization needed (non-blocking)
-    (async () => {
-        try {
-            incrementEventCounter(character.id); // user message
-            incrementEventCounter(character.id); // AI reply
-            await maybeRunSummarization(character.id, character.name);
-        } catch (err) {
-            console.warn("[ChatEngine] Memory counter/summarization failed:", err);
-        }
-    })();
-
+    // 要不要整理記憶由存訊息的那一邊在存好之後看（chat-memory-settle）：這裡還沒存，數出來會少一輪
     return { parts };
 }
 

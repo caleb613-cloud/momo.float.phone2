@@ -1,5 +1,6 @@
 "use client";
 
+import { settleSessionMemory } from "@/lib/chat-memory-settle";
 import { useMinuteClock, useVisibleInterval } from "@/lib/use-visible-timer";
 import { Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
@@ -4576,6 +4577,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                               if (p.mediaType === "voice_call" || p.mediaType === "video_call") continue;
                               pushChatMessage({ sessionId: sid, role: "assistant", content: p.content, mediaType: p.mediaType, mediaData: p.mediaData });
                             }
+                            settleSessionMemory(sid);
                             scheduleFollowUp(sid, 0, stateValues);
                           }).catch(() => {}).finally(() => {
                             kvRemove("chat-generating:" + sid);

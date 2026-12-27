@@ -7,6 +7,7 @@
 // 圖片／語音等富媒體在 LINE 上以文字描述代替（LINE 圖片訊息要公開網址，v1 不做）。
 // 對方傳來的圖片：經服務端取回、壓縮後照手機傳圖存進聊天，看得懂圖的模型就看得到。
 
+import { settleChatMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
 import { type LineBotConfig, saveLineServerConfig } from "./line-storage";
 import { createOrGetSession, loadChatMessages, loadChatSessions, pushChatMessage, getLatestCharacterStateValues } from "./chat-storage";
@@ -379,6 +380,7 @@ async function handleIncomingLineMessage(
         }
         notifyUI(session.id);
         // 與手機內私聊回覆後相同的背景收尾（心情、日程花費結算），各自有開關與節流
+        settleChatMemory(bot.characterId);
         void assessMood(bot.characterId, session.id);
         void settleCharWalletSchedule(bot.characterId);
 
