@@ -19,7 +19,8 @@ import {
 } from "@/lib/reading-storage";
 import { steadyTap } from "@/lib/steady-tap";
 import { usePageDraft } from "@/lib/use-page-draft";
-import { generateAnnotationBatch, generateReadingChat, parseReadingDiscussResponse, type ReadingDiscussAction, type ReadingDiscussContext } from "@/lib/reading-engine";
+import { generateAnnotationBatch, generateReadingChat, parseReadingDiscussResponse,
+    allowedDiscussActions, type ReadingDiscussAction, type ReadingDiscussContext } from "@/lib/reading-engine";
 import { loadChatMessages, pushChatMessage, deleteChatMessage, editChatMessage, loadChatContacts, createOrGetSession, isReadingDiscussMessage, hydrateChatStorage } from "@/lib/chat-storage";
 import type { ChatMessage, ChatSession } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
@@ -1504,7 +1505,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             chapterContent,
             annotations: contextAnnotations,
             focusChapterIndex,
-            focusParagraphCount: (sourceChapters[focusChapterIndex] ?? chapters[focusChapterIndex])?.paragraphs.length,
+            paragraphIndexes: [...paragraphSet],
         };
     }, [annotations, book.title, chapterIndex, chapters, currentChapter?.title, isPdf, isScrollMode, pdfCurrentPage, scrollFraction, txtPage, txtPages]);
 
@@ -1579,17 +1580,16 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         }
     };
 
-    const applyDiscussActions = useCallback(async (actions: ReadingDiscussAction[], context?: ReadingDiscussContext) => {
+    const applyDiscussActions = useCallback(async (requested: ReadingDiscussAction[], context: ReadingDiscussContext) => {
         if (!currentChapter || !companionId || !companion) return;
 
         // 用討論時實際聚焦的章節；PDF 一頁跨兩章時，畫面上的章節不一定是模型看到的那章。
-        const targetChapterIndex = context?.focusChapterIndex ?? chapterIndex;
-        const paragraphCount = context?.focusParagraphCount ?? currentChapter.paragraphs.length;
+        const targetChapterIndex = context.focusChapterIndex ?? chapterIndex;
+        const actions = allowedDiscussActions(requested, context, companionId);
         let nextAnnotations = annotations;
 
         for (const action of actions) {
             if (action.type === "add_annotation") {
-                if (action.paragraphIndex < 0 || action.paragraphIndex >= paragraphCount) continue;
                 const annotation: ReadingAnnotation = {
                     id: `ra_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
                     bookId: book.id,
@@ -1605,7 +1605,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 continue;
             }
 
-            const target = nextAnnotations.find((annotation) => annotation.id === action.annotationId && annotation.chapterIndex === targetChapterIndex);
+            const target = nextAnnotations.find((annotation) => annotation.id === action.annotationId && annotation.chapterIndex === targetChapterIndex && annotation.characterId === companionId);
             if (!target) continue;
 
             if (action.type === "delete_annotation") {

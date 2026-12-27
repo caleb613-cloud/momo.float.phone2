@@ -764,7 +764,7 @@ ${ctx.partyStatus.companions.map(c => `${c.name}：好感${c.affinity} ${formatS
 
 ${ending ? endingChoices(ctx) : dmRulesBlock(ctx)}日誌：${truncateByTokenBudget(ctx.recentJournal, tokenConfig.journalTokenBudget).join("；")}
 ${ctx.previousDialogue ? `\n對話歷史：\n${truncateByTokenBudget(ctx.previousDialogue.split("\n"), tokenConfig.dialogueTokenBudget).join("\n")}` : ""}
-${ctx.declarations?.length ? `\n# 本輪宣告\n${ctx.declarations.map(d => `${d.speaker}：\n  說：「${d.speech}」\n  做：${d.action}`).join("\n\n")}` : ""}${dmUsedNote(ctx)}`;
+${ctx.declarations?.length ? `\n# 本輪宣告\n${ctx.declarations.map(d => [`${d.speaker}：`, d.speech ? `  說：「${d.speech}」` : "", d.action ? `  做：${d.action}` : ""].filter(Boolean).join("\n")).join("\n\n")}` : ""}${dmUsedNote(ctx)}`;
 }
 
 /** 故事裡只說白話的原因；模型名稱、finish 這些留在除錯記錄 */

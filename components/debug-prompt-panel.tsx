@@ -540,6 +540,7 @@ export function DebugPromptPanel() {
                             chapter.paragraphs.map((paragraph, index) => `[${index + 1}] ${paragraph}`).join("\n\n"),
                         ].join("\n"),
                         annotations,
+                        paragraphIndexes: chapter.paragraphs.map((_, index) => index),
                     }, extraCharacterId);
                 } else {
                     result = await previewReadingAnnotationPrompt(book, chapter, annotations, extraCharacterId);

@@ -784,9 +784,29 @@ export async function answerStrategyQuiz(game: StrategyGame, input: { question: 
     return answeredRounds(next) >= next.totalRounds ? finishStrategyGame(next) : next;
 }
 
-/** 這局猜中幾題 */
-export function quizHits(game: StrategyGame): number {
-    return game.rounds.filter(r => r.guess !== undefined && r.guess === r.picked).length;
+/** 這局猜中、猜錯、跳過沒猜各幾題；畫面和結局都用這一份 */
+export function quizTally(game: Pick<StrategyGame, "rounds">): { hits: number; misses: number; skips: number } {
+    const answered = game.rounds.filter(r => r.picked !== undefined);
+    const guessed = answered.filter(r => r.guess !== undefined && r.guess !== null);
+    const hits = guessed.filter(r => r.guess === r.picked).length;
+    return { hits, misses: guessed.length - hits, skips: answered.length - guessed.length };
+}
+
+export function quizTallyText(game: Pick<StrategyGame, "rounds">): string {
+    const { hits, misses, skips } = quizTally(game);
+    return `猜中 ${hits}・猜錯 ${misses}・跳過 ${skips}`;
+}
+
+const letterOf = (index: number) => "ABC"[index] ?? "";
+
+/** 結局用的題目紀錄：她猜了什麼一起寫 */
+function quizStory(u: string, rounds: StrategyRound[]): string {
+    return rounds.map((r, i) => {
+        const guess = r.guess === undefined || r.guess === null ? `${u}這題跳過沒猜`
+            : r.guess === r.picked ? `${u}猜中了`
+                : `${u}猜 ${letterOf(r.guess)}「${r.quizOptions?.[r.guess]?.text ?? ""}」，沒猜中`;
+        return `第 ${i + 1} 題：${r.question}\n你選了：${r.quizOptions?.[r.picked ?? 0]?.text ?? ""}（${r.reason ?? ""}）\n${guess}`;
+    }).join("\n\n");
 }
 
 // ── 結局 ──
@@ -817,7 +837,7 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
     const last = game.rounds[game.rounds.length - 1];
     const pendingStory = game.mode !== "quiz" && last?.choice !== undefined && last.delta === undefined;
     const story = game.mode === "quiz"
-        ? game.rounds.map((r, i) => `第 ${i + 1} 題：${r.question}\n你選了：${r.quizOptions?.[r.picked ?? 0]?.text ?? ""}（${r.reason ?? ""}）`).join("\n\n")
+        ? quizStory(u, game.rounds)
         : strategyTranscript(u, game.rounds);
     const maxGain = maxGainOf(game);
     const { content: raw, cut } = await call(
@@ -826,6 +846,7 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
             ...(game.fromZero ? fromZeroEnding(brief, game, pendingStory) : [
                 `「攻略本」這一局結束了，由你來寫結局。心動值高就圓滿一點，低就留點遺憾，但都要溫柔、像${brief.character.name}。`,
             ]),
+            game.mode === "world" ? `故事發生在「${game.world || "都市"}」的遊戲世界，這個世界的規則和限制到結局都照舊，禁止寫出違反的情節。` : "",
             ...strategyNarrationRules(brief),
             pendingStory ? `先評估${u}最後的回應（-10 到 +${maxGain}）。` : "",
             "輸出格式嚴格如下：",
@@ -834,7 +855,7 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
             "【正文】300～500 字的結局，分成幾個段落",
             `【評語】一句${brief.character.name}對這局的真心話（用他自己的口吻對${u}說）`,
         ].filter(Boolean).join("\n"),
-        `目前心動值 ${game.affection}/100。${game.mode === "quiz" ? `${u}猜中 ${quizHits(game)} 題。` : ""}\n\n${story}`,
+        `目前心動值 ${game.affection}/100。${game.mode === "quiz" ? `${u}猜你會選哪個：${quizTallyText(game)}。跳過的不算猜錯。` : ""}\n\n${story}`,
     );
     const out = parseEndingOutput(raw, maxGain);
     if (!out) throw new Error("結局沒寫成，再試一次");
