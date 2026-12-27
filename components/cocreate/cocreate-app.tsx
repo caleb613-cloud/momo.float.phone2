@@ -188,6 +188,9 @@ const COCREATE_MARKDOWN_COMPONENTS = {
   ),
 } as any;
 
+/** 打開作品時先畫最後幾段 */
+const FIRST_ROWS = 24;
+
 // 內容沒變就不重算：打字、選單開關時長稿不用整份重新解析
 const CoCreateMarkdown = memo(function CoCreateMarkdown({ content, className }: { content: string; className?: string }) {
   const cleaned = content.replace(/\n{3,}/g, "\n\n").trim();
@@ -710,6 +713,27 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     flush();
     return rows;
   }, [visibleMessages]);
+  // 幾百段的章節：先畫最後幾段讓人馬上看得到，前文接著補上；全文照樣都在
+  const [earlierRowsFor, setEarlierRowsFor] = useState("");
+  const rowsKey = `${session.id}:${session.activeChapterId ?? ""}`;
+  const earlierReady = messageRows.length <= FIRST_ROWS || earlierRowsFor === rowsKey;
+  const shownRows = earlierReady ? messageRows : messageRows.slice(-FIRST_ROWS);
+  const earlierHeightRef = useRef(0);
+  useEffect(() => {
+    if (earlierReady || view !== "write") return;
+    const timer = window.setTimeout(() => {
+      const el = scrollRef.current;
+      earlierHeightRef.current = el ? el.scrollHeight - el.scrollTop : 0;
+      setEarlierRowsFor(rowsKey);
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [earlierReady, rowsKey, view]);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    // 前文補在上面，眼前看的那段不動
+    if (el && earlierReady && earlierHeightRef.current) el.scrollTop = el.scrollHeight - earlierHeightRef.current;
+    earlierHeightRef.current = 0;
+  }, [earlierReady]);
   const firstAssistantMessageIds = useMemo(() => {
     const ids = new Set<string>();
     let waitingForAssistant = false;
@@ -2122,7 +2146,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                 </aside>
               )}
 
-              {messageRows.map(({ message, steps }) => {
+              {shownRows.map(({ message, steps }) => {
                 if (message.mode === "chapter") {
                   return (
                     <article key={message.id} data-cc-msg={message.id} className="cocreate-chapter-card">

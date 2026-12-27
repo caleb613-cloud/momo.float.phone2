@@ -198,6 +198,11 @@ export function parseGroupChatResponse(
             const loose = line.match(loosePattern);
             if (loose && nameToId.has(loose[1])) match = loose;
         }
+        // 少了括號的「名字：」：行首剛好對到群裡唯一一位才算換人
+        if (!match) {
+            const bare = names.filter(name => line.startsWith(name) && /^\s*[:：]/.test(line.slice(name.length)));
+            if (bare.length === 1) match = line.match(new RegExp(`^(${bare[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})\\s*[:：]\\s*`));
+        }
         if (match) {
             const name = match[1].trim();
             const rest = line.slice(match[0].length);
@@ -233,6 +238,8 @@ export function parseGroupChatResponse(
     for (let i = 0; i < rawResults.length; i += 1) {
         const current = rawResults[i];
         const next = rawResults[i + 1];
+        // 同一次回覆裡緊鄰、同一位說的一字不差：只留一則
+        if (next && next.characterId === current.characterId && next.responseText === current.responseText) continue;
         if (
             next &&
             current.characterId === next.characterId &&
@@ -1449,7 +1456,7 @@ export async function generateGroupOfflineChatCompletion(
     // 不重發完整 llmMessages：長對話下 token/延遲成本高，且摘要本來就只針對本輪關鍵事件。
     // 會話裡關了「摘要自動補提」就不再多發這一次請求：漏了就漏了，只調一次 API
     // 斷線只收到一部分時也不補：正文本來就不完整，網路又剛出事
-    const MAX_SUMMARY_RETRY = session.offlineSummaryRetry === false || interrupted ? 0 : 2;
+    const MAX_SUMMARY_RETRY = session.offlineSummaryRetry === false || interrupted ? 0 : 1;
     const lastUserMessage = [...llmMessages].reverse().find(m => m.role === "user");
     for (let attempt = 0; attempt < MAX_SUMMARY_RETRY; attempt += 1) {
         if (parsed.summary.trim()) break;

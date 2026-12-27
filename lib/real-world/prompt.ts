@@ -9,8 +9,8 @@ import { AI_SELF_HANDOFF_LINE, buildAiSelfProfileLine } from "./self-profile";
 import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldSettings, type WorldView, type MeetMode } from "./types";
 import { buildRelationshipLine, describeMeetMode, getMeetMode } from "./relationship";
 import { canSendRealMoney, crossWorldMoneyLine, moneyGapText } from "./money";
-import { rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
-import { awayFromHome, buildUserLocationLine, locatedWeatherCity, locationVisibleTo, type LocationResult } from "./location";
+import { describeWeather, rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
+import { awayFromHome, buildUserLocationLine, homeWeatherCity, locatedWeatherCity, locationShare, locationVisibleTo, userPlaceLabel, type LocationResult } from "./location";
 import { isFuturePromptNow, resolvePromptNow } from "@/lib/prompt-now";
 
 const STALE_MS = 3 * 60 * 60 * 1000;
@@ -65,17 +65,17 @@ function localTime(timeZone: string, now: Date): string {
 
 /** 依數字預先算好的一句白話提示（簡單門檻），沒有特別狀況就回空。 */
 function weatherTip(w: WeatherEntry): string {
-  if (rainChanceAhead(w).pct >= 50 || /雨/.test(w.text)) return "可能下雨，出門記得帶傘";
-  if (w.feelsC <= 10 || (w.maxC - w.minC >= 12 && w.feelsC <= 14)) return "偏冷，多穿一點";
-  if (w.feelsC >= 33 || w.maxC >= 35) return "很熱，多喝水、注意防曬";
+  if ((rainChanceAhead(w)?.pct ?? 0) >= 50 || /雨/.test(w.text)) return "可能下雨，出門記得帶傘";
+  const has = (value: number) => Number.isFinite(value);
+  if (has(w.feelsC) && (w.feelsC <= 10 || (w.maxC - w.minC >= 12 && w.feelsC <= 14))) return "偏冷，多穿一點";
+  if ((has(w.feelsC) && w.feelsC >= 33) || (has(w.maxC) && w.maxC >= 35)) return "很熱，多喝水、注意防曬";
   return "";
 }
 
 function weatherText(label: string, who: string, w: WeatherEntry | null): string {
   if (!w || Date.now() - w.fetchedAt > STALE_MS) return "";
   const tip = weatherTip(w);
-  const rain = rainChanceAhead(w);
-  return `${who}（${label}）：${w.text} ${w.tempC}°C，體感 ${w.feelsC}°C，今天 ${w.minC}–${w.maxC}°C，${rain.label}降雨機率 ${rain.pct}%${tip ? `。提示：${tip}` : ""}`;
+  return `${who}${label ? `（${label}）` : "的天氣"}：${describeWeather(w)}${tip ? `。提示：${tip}` : ""}`;
 }
 
 const WEATHER_MENTION_GUIDE = "天氣怎麼提：只在對方要出門、話題聊到天氣，或天氣明顯特別（下雨、驟冷、酷熱）時才自然帶一句；其他時候不要主動提天氣。";
@@ -179,9 +179,12 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
   // 只用這一輪取得的位置（chat-engine 每輪重新定位），不讀記憶體裡可能過時的結果
   const turnLocation = canSeeLocation ? input.location ?? null : null;
   const located = canSeeLocation ? locatedWeatherCity(s, turnLocation) : "";
-  const userCity = located || s.user.city;
-  const away = canSeeLocation && awayFromHome(s, turnLocation).away;
-  const userLabel = (away ? "" : s.user.virtualName) || userCity;
+  const userCity = located || (canSeeLocation ? homeWeatherCity(s) : s.user.city);
+  // 定位到的城市只有開了「現在在哪裡」、又不在隱藏地點時才寫得出來；有虛擬地名時，離開平常的城市才寫
+  const showLocated = !!located && turnLocation?.kind === "place" && locationShare(s).where && (!s.user.virtualName || awayFromHome(s, turnLocation).away);
+  const userLabel = showLocated ? located : userPlaceLabel(s);
+  // 天氣照查，不能寫的城市就不寫是哪裡
+  const weatherLabel = showLocated ? located : s.user.virtualName || (userCity === s.user.city ? userPlaceLabel(s) : "");
   const locLine = canSeeLocation ? buildUserLocationLine(s, input.characterId, userName, turnLocation, now.getTime()) : "";
   // 定位已經寫了「在○○一帶」（同一個地方）就不再另寫一行所在地
   if (userLabel && !(locLine && locLine.startsWith(`${userName}現在的定位：在${userLabel}`))) live.push(`${userName}所在地：${userLabel}`);
@@ -196,14 +199,15 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
     else if (view === "parallel") live.push("你所在地：你的世界（不要說出真實城市）");
   }
 
+  const beforeWeather = live.length;
   if (s.weatherEnabled && !future && !weatherCompanionActive()) {
-    const uw = userCity ? weatherText(userLabel, `${userName}那邊`, readWeatherCache(userCity)) : "";
+    const uw = userCity ? weatherText(weatherLabel, `${userName}那邊`, readWeatherCache(userCity)) : "";
     if (uw) live.push(uw);
     if (!aiSelf && ch?.city && charLabel) {
       const cw = weatherText(charLabel, "你這邊", readWeatherCache(ch.city));
       if (cw) live.push(cw);
     }
-    if (live.some(l => l.includes("降雨機率"))) live.push(WEATHER_MENTION_GUIDE);
+    if (live.length > beforeWeather) live.push(WEATHER_MENTION_GUIDE);
   }
 
   if (s.holidaysEnabled && timeAware) {
@@ -304,7 +308,7 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
   }
   // 使用者自己的所在地與天氣（私聊一直有，群聊以前只列成員）；群聊不帶即時定位，只用設定的城市
   if (lines.length) {
-    const userPlace = s.user?.virtualName || s.user?.city || "";
+    const userPlace = s.location ? userPlaceLabel(s) : s.user?.virtualName || s.user?.city || "";
     const userParts: string[] = [];
     if (userPlace) userParts.push(`所在地 ${userPlace}`);
     if (s.weatherEnabled && !future && !weatherCompanionActive() && s.user?.city && userPlace) {

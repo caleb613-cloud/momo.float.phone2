@@ -1820,3 +1820,9 @@ html[data-float-theme="dark"][data-float-dark] .phone-shell:has(.story-app-shell
   --c-story-drawer-top: rgb(220 206 185 / 78%); --c-story-drawer-border: rgb(40 26 16 / 24%); --c-story-text: #17120e; --c-story-sub: #3f352c;
 }
 .phone-shell:has(.story-css-page) .css-scheme-overlay input::placeholder { color: var(--c-story-sub, #66686c); opacity: 1; }
+
+/* 短而寬的螢幕：底圖的書頁會頂到標題列後面，深色的標題和箭頭改用書頁上的墨色 */
+@media (min-aspect-ratio: 1/2) {
+  html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"],
+  .story-app-shell[data-art="on"][data-story-theme="night"] { --story-header-ink: #17120e; }
+}
