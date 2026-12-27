@@ -3641,3 +3641,11 @@
   justify-content: center;
   background: var(--ui-sky);
 }
+
+/* 只管「頭像」兩個字：淺字墊一小塊深底，深淺兩色都看得清楚；圓底不變 */
+.wg-pc-avatar-mock .wg-upload-hint {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #142342 72%, transparent);
+  color: #fff;
+}
