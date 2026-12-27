@@ -224,6 +224,7 @@ async function buildVnPromptMessages(
     names: { char: character.name, user: userName },
     persona: [character.persona, character.personality].filter(Boolean).join("\n"),
     latest: [...truncatedHistory].reverse().find(message => message.role === "user")?.content,
+    userTexts: historyMessages.filter(message => message.role === "user").map(message => message.content),
   });
   if (used) messages.push({ role: "system", content: `${used}\n輸出格式、可用場景和立繪名照上面的規定，不受這份清單影響。` });
   return messages;

@@ -386,9 +386,10 @@ async function buildStoryPromptMessages(
     regexes,
     userIdentity,
     appId: "story",
-    scheduleSummary: buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId, now)),
+    // 獨立分線只用局內的事：這週行程和現在在做什麼都不帶
+    scheduleSummary: independent ? "" : buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId, now)),
     // 跟私聊、群聊同一句：空檔時也寫剛結束什麼、人在哪、接下來什麼，不只寫「無」
-    currentSchedule: describeScheduleNow(characterId, now, scheduleTimeZoneOf(characterId)),
+    currentSchedule: independent ? "不帶入，照這條分線裡寫的" : describeScheduleNow(characterId, now, scheduleTimeZoneOf(characterId)),
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     worldBookActivationContext: wbActivationContext,
@@ -427,6 +428,7 @@ async function buildStoryPromptMessages(
   const names = { char: participantCharacters.length > 1 ? "在場的角色" : character.name, user: userIdentity?.name ?? "使用者" };
   const continuity = storyTurnNotes({
     turns: truncatedHistory,
+    userTexts: historyMessages.filter((message) => message.role === "user").map((message) => message.content),
     names,
     others: participantCharacters.map((item) => item.name),
     persona: participantCharacters.length > 1 ? "" : [character.persona, character.personality].filter(Boolean).join("\n"),

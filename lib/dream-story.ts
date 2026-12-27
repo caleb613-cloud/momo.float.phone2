@@ -349,6 +349,7 @@ export function buildDreamStoryMessages(
     names,
     persona: [ctx.character?.persona, ctx.character?.personality].filter(Boolean).join("\n"),
     latest: action.kind === "user" ? action.text : "",
+    userTexts: [story.seed, ...story.turns.filter(t => t.role === "user").map(t => t.text)],
   });
   const join = written.length ? storyJoinNote(written[written.length - 1]) : "";
   const withNotes = (...parts: string[]) => parts.filter(Boolean).join("\n\n");
