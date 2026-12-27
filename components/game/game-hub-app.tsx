@@ -61,7 +61,7 @@ import {
   workshopGameAbilities,
   type GameAbility,
 } from "@/lib/game-access";
-import { buildGameRolePackage, callGameLLM } from "@/lib/game-engine";
+import { buildGameRolePackage, callGameLLM, gameRelationsOf } from "@/lib/game-engine";
 import { describeCallLimit, gameBridgeTimeoutMs, GAME_EVENT_LIMIT, GAME_EVENT_SUMMARY_MAX, GAME_LLM_LIMIT, gameEventLimiter, gameLlmLimiter, runWithCallLimit } from "@/lib/app-call-limiter";
 import { downloadFile } from "@/lib/download-utils";
 import {
@@ -2335,6 +2335,8 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         name: character.name,
         avatar: character.avatar || "",
         subtitle: character.personality?.split(/\n/)[0]?.slice(0, 42) || "",
+        // 只給內建的真心話大冒險：主持人要照關係出題
+        ...(template.id === "builtin_game_truth_or_dare" ? { relations: gameRelationsOf(character.id) } : {}),
       }));
     }
 

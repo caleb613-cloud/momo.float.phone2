@@ -1267,6 +1267,8 @@ export function prepareShortTermContext(
         includeDirectChatEntries?: boolean;
         /** 呼叫端只用 wbActivationContext／recallEvents（時間軸尾端）：私聊只產生尾端幾筆，其餘回傳欄位不完整，不要拿來用。 */
         activationOnly?: boolean;
+        /** 其他 App 的近況最多帶最新幾筆，把預算留給目前這份對話（共創）。不給就照預算全帶。 */
+        maxOtherEvents?: number;
         /** 只讀取該時間之後的跨應用最近事件；劇情分線用它隔離建立前的短期記憶。 */
         afterTimestamp?: string;
         timeAware?: boolean;
@@ -1464,8 +1466,12 @@ export function prepareShortTermContext(
 
     const pool: PoolItem[] = [];
     const entryMeta = new Map<string, { entry: NativeTimelineEntry; sourceTag: string }>();
+    const newestIds = options?.maxOtherEvents === undefined ? null : new Set(
+        raw.flatMap(r => r.entries).sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, options.maxOtherEvents).map(e => e.id),
+    );
     for (const r of raw) {
         for (const e of r.entries) {
+            if (newestIds && !newestIds.has(e.id)) continue;
             entryMeta.set(e.id, { entry: e, sourceTag: r.tag });
             pool.push({ kind: "entry", timestamp: e.timestamp, tokens: estimateTokens(e.content) + 4, entryId: e.id, sourceTag: r.tag });
         }
