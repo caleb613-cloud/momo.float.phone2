@@ -16,7 +16,7 @@ import { buildAppRealWorldBlock, resolveAiSelfModelName } from "./real-world/pro
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { buildRelationshipLine } from "./real-world/relationship";
 import { buildAppWorldSetting } from "./app-character-context";
-import { buildDreamWakeReality, dreamWakeRules, DREAM_WAKE_MAX_CHARS } from "./dream-wake";
+import { buildDreamWakeReality, dreamWakeMaxChars, dreamWakeRules } from "./dream-wake";
 import { fillCardNames } from "./user-macro";
 import { loadCharacterWorldGroups } from "./character-world-storage";
 import { LLM_CUT_MESSAGES, llmCutReason } from "./llm-cut";
@@ -207,7 +207,7 @@ export function cleanWakeStory(raw: string, cut = false): string {
   if (cut && !SENTENCE_END.test(text)) text = text.replace(/[^。！？!?…」』）)]*$/, "");
   const length = text.replace(/\s/g, "").length;
   if (length < 20 || (length < 60 && !SENTENCE_END.test(text))) return "";
-  const limit = Math.round(DREAM_WAKE_MAX_CHARS * 1.6);
+  const limit = Math.round(dreamWakeMaxChars() * 1.6);
   if (text.length > limit) {
     const cut = text.slice(0, limit);
     const end = Math.max(cut.lastIndexOf("。"), cut.lastIndexOf("」"), cut.lastIndexOf("！"), cut.lastIndexOf("？"));

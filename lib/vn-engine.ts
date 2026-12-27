@@ -1,3 +1,4 @@
+import { lengthLimitRule } from "./length-limits";
 import { loadCharacters } from "./character-storage";
 import { foldDroppedTurns, storyProseOf, usedPhrasesNote } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
@@ -227,6 +228,8 @@ async function buildVnPromptMessages(
     userTexts: historyMessages.filter(message => message.role === "user").map(message => message.content),
   });
   if (used) messages.push({ role: "system", content: `${used}\n輸出格式、可用場景和立繪名照上面的規定，不受這份清單影響。` });
+  const ownLength = lengthLimitRule("vn", "這一輪的旁白加臺詞（不含格式標籤）", userName);
+  if (ownLength) messages.push({ role: "system", content: ownLength });
   return messages;
 }
 

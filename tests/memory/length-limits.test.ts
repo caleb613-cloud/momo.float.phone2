@@ -1,0 +1,63 @@
+// 生成字數：沒填時提示詞跟原本一樣，填了才換
+import test, { beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { effectiveLengthLimit, LENGTH_APPS, lengthLimitRule, lengthLimitText, lengthTokenCap, saveLengthLimit } from "../../lib/length-limits";
+import { buildOfflineTurnReminder } from "../../lib/chat-offline-bridge";
+import { dreamStoryWritingRules } from "../../lib/dream-story";
+import { letterLengthRule } from "../../lib/future-letters";
+import { dreamWakeRules } from "../../lib/dream-wake";
+import { cleanWakeStory } from "../../lib/dream-theatre";
+import { storyRules } from "../../lib/strategy-book";
+
+beforeEach(() => { for (const app of LENGTH_APPS) saveLengthLimit(app.id, {}); });
+const offline = () => buildOfflineTurnReminder({ charName: "角色", userName: "你", novel: true, rand: () => 0 });
+const wake = () => dreamWakeRules({ char: "角色", user: "你" }, false, undefined, true).join("\n");
+const strategy = () => storyRules({ character: { name: "角色" }, userName: "你" } as never, { mode: "world", world: "都市" });
+const dream = () => dreamStoryWritingRules("inner", { char: "角色", user: "你" }).join("\n");
+
+test("沒填：什麼都不加，照原本的字數", () => {
+  for (const app of LENGTH_APPS) assert.equal(lengthLimitRule(app.id, "正文"), "");
+  assert.match(offline(), /1000 字左右是起點/);
+  assert.match(dream(), /1000 字左右為準/);
+  assert.match(letterLengthRule("你", 100, 400), /100～400/);
+  assert.equal(lengthTokenCap("letters", 1200), 1200);
+});
+
+test("填了：換成自己的字數，原本的不再出現在最後的提醒", () => {
+  saveLengthLimit("offline", { minChars: 300, maxChars: 600 });
+  saveLengthLimit("dream", { maxChars: 700 });
+  saveLengthLimit("letters", { minChars: 800, maxChars: 1500 });
+  assert.match(offline(), /300～600 字/);
+  assert.doesNotMatch(offline(), /1000 字/);
+  assert.match(dream(), /最多 700 字/);
+  assert.match(letterLengthRule("你", 100, 400), /800～1500 字/);
+  assert.ok(lengthTokenCap("letters", 1200) > 3000);
+});
+
+test("只填一格、超出範圍、最高比最低小", () => {
+  saveLengthLimit("vn", { minChars: 200 });
+  assert.equal(lengthLimitText("vn"), "至少 200 字");
+  saveLengthLimit("vn", { minChars: 0, maxChars: 99999 });
+  assert.deepEqual(effectiveLengthLimit("vn"), { minChars: 50, maxChars: 10000 });
+  saveLengthLimit("vn", { minChars: 900, maxChars: 300 });
+  assert.equal(lengthLimitText("vn"), "900 字左右");
+});
+
+test("她這一輪講的長短最優先，填的數字排第二", () => {
+    for (const app of ["offline", "strategy", "dream", "letters", "blackmarket"] as const) saveLengthLimit(app, { minChars: 300, maxChars: 600 });
+    const text = offline();
+    assert.ok(text.indexOf("長短先看你這一輪有沒有交代") >= 0 && text.indexOf("長短先看你這一輪有沒有交代") < text.indexOf("300～600 字"));
+    assert.match(text, /上一行沒有交代時才照這條/);
+    assert.match(strategy(), /這一輪寫明要多長就照你的，沒寫明每段寫300～600 字/);
+    assert.match(dream(), /寫明要多長、幾句，就照那個寫；沒有寫明，每輪寫300～600 字/);
+    assert.match(letterLengthRule("你", 100, 400), /先照你交代的，沒交代就寫300～600 字/);
+    assert.match(lengthLimitRule("blackmarket", "正文", "你"), /先看你這一輪有沒有交代/);
+    assert.match(wake(), /沒有寫明才是 300～600 字/);
+});
+
+test("夢醒那段填長一點，收到後不會被切掉", () => {
+    const story = `${"他坐在床邊看著窗外。".repeat(150)}`;
+    assert.ok(cleanWakeStory(story).length < story.length);
+    saveLengthLimit("dream", { minChars: 1000, maxChars: 2000 });
+    assert.equal(cleanWakeStory(story).length, story.length);
+});
