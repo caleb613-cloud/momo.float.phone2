@@ -22,7 +22,8 @@ import { DeletedCharacterMemories } from "./deleted-character-memories";
 import { CalibrateSheet } from "./calibrate-sheet";
 import { memoryDateLabel } from "@/lib/memory-injector";
 import { RescoreRow } from "./rescore-row";
-import { EmbeddingApiRow, EmbeddingSetupHint, useEmbeddingSetup } from "./embedding-api-row";
+import { EmbeddingSetupHint, useEmbeddingSetup } from "./embedding-api-row";
+import { MemoryApiPanel } from "./memory-api-panel";
 import { embeddingSetupUsable } from "@/lib/embedding-setup";
 import { SummaryTierRow } from "./summary-tier-row";
 import { ContextRangeRow } from "./context-range-row";
@@ -2151,6 +2152,8 @@ export function MemoryBankPage({
                     />
                 ) : null}
 
+                <MemoryApiPanel onChanged={embeddingSetup.refresh} />
+
                 {/* Memory source filter — one entry row, full picker lives in a bottom sheet */}
                 <p className="menu-group-desc mx-2">記憶來源</p>
                 <div className="menu-group">
@@ -2251,7 +2254,6 @@ export function MemoryBankPage({
                             }} />
                         </div>
                     </div>
-                    <EmbeddingApiRow setup={embeddingSetup.setup} apiConfigs={embeddingSetup.apiConfigs} onChanged={embeddingSetup.refresh} />
                     <div className="menu-item">
                         <MemorySettingsIcon icon={Search} color={BINDING_ACCENTS.embedding} />
                         <div className="menu-label-group">
