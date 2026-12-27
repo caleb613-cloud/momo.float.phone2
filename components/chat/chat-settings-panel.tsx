@@ -44,6 +44,7 @@ import { triggerDeleteFriendReaction } from "@/lib/friend-request-engine";
 import { loadCharacters, saveCharacters } from "@/lib/character-storage";
 import { isAgentComputerConfigured } from "@/lib/agent-computer";
 import { CharacterComputerPage } from "./character-computer-page";
+import { ChatHistoryRoom } from "./chat-history-room";
 import { ChatInfoSky } from "./chat-info-sky";
 import { resolveUserIdentity, loadApiConfigs, loadBindingConfig, loadPresets, resolveBinding } from "@/lib/settings-storage";
 import { sendLLMRequest } from "@/lib/chat-engine";
@@ -230,6 +231,8 @@ const SEARCH_RESULT_LIMIT = 80;
 const SEARCH_TEXT_SCAN_LIMIT = 20_000;
 const SEARCH_SCAN_CHUNK_SIZE = 120;
 
+/** 轉帳、紅包、代付有接「看詳情」才會畫成聊天室那種卡片；這裡點下去由外層帶去那則訊息 */
+const SHOW_CARD_ONLY = () => {};
 const SEARCH_MEDIA_BUBBLE_TYPES = new Set<SearchResultMediaType>([
     "sticker",
     "red_packet",
@@ -1016,12 +1019,14 @@ export function ChatSettingsPanel({
                 ) : (
                     <div className="chat-msg-wrapper" data-role={resultRole}>
                         {resultRole === "assistant" && (
-                            <div className="chat-msg-avatar w-[40px] h-[40px] rounded-[20px] bg-[var(--c-page-body-bg)] shrink-0 flex items-center justify-center overflow-hidden">
-                                {senderChar?.avatar ? (
-                                    <img src={senderChar.avatar} className="w-full h-full object-cover" alt="" />
-                                ) : (
-                                    <ChatFallbackAvatar />
-                                )}
+                            <div className="chat-msg-avatar flex flex-col items-center gap-1 shrink-0">
+                                <div className="w-[40px] h-[40px] rounded-[20px] bg-[var(--c-input)] overflow-hidden">
+                                    {senderChar?.avatar ? (
+                                        <img src={senderChar.avatar} className="w-full h-full object-cover" alt="" />
+                                    ) : (
+                                        <ChatFallbackAvatar />
+                                    )}
+                                </div>
                             </div>
                         )}
                         <div className={`chat-msg-content-wrap flex flex-col min-w-0 max-w-[70%] ${isStandaloneHtmlPreview ? "chat-msg-content-wrap-html" : ""}`}>
@@ -1049,26 +1054,19 @@ export function ChatSettingsPanel({
                                 className={`chat-bubble-role-${bubbleRole} ${isMediaBubble ? "chat-bubble-media" : ""} ${isStandaloneHtmlPreview ? "chat-bubble-html-preview" : ""} ${msg.mediaType === "music_share" ? "chat-bubble-music-share" : ""} ${msg.mediaType === "gift" || msg.mediaType === "image" || isStandaloneHtmlPreview ? "rounded-none" : "rounded-md"} break-words relative cursor-pointer select-none`}
                                 data-ui={bubbleRole === "user" ? "bubble-user" : "bubble-bot"}
                                 data-msg-id={msg.id}
+                                data-media={msg.mediaType}
                             >
                                 <MessageBubble
                                     msg={msg}
                                     charName={senderChar?.name}
                                     userName={userIdentity?.name || "你"}
                                     groupSize={session.isGroup ? (session.participantIds?.length || 0) + (session.isSpectator ? 0 : 1) : undefined}
+                                    onShowDetail={SHOW_CARD_ONLY}
                                     characterId={msg.senderCharacterId || session.contactId}
                                     defaultTranslationExpanded={session.collapseBilingualTranslation !== false ? false : true}
                                 />
                             </div>
                         </div>
-                        {resultRole === "user" && (
-                            <div className="chat-msg-avatar w-[40px] h-[40px] rounded-[20px] bg-[var(--c-page-body-bg)] shrink-0 flex items-center justify-center overflow-hidden">
-                                {effectiveUserAvatar ? (
-                                    <img src={effectiveUserAvatar} alt="Me" className="w-full h-full object-cover rounded-[20px]" />
-                                ) : (
-                                    <ChatFallbackAvatar />
-                                )}
-                            </div>
-                        )}
                     </div>
                 )}
             </div>
@@ -2158,7 +2156,7 @@ export function ChatSettingsPanel({
                                     <span className="menu-desc">無相關聊天記錄</span>
                                 </div>
                             )}
-                            {displayedSearchMessages.map(renderSearchMessage)}
+                            {displayedSearchMessages.length > 0 && <ChatHistoryRoom sessionId={session.id}>{displayedSearchMessages.map(renderSearchMessage)}</ChatHistoryRoom>}
                             {!searchMode && searchHasMore && (
                                 <button
                                     type="button"

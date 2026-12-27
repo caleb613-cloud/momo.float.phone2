@@ -118,17 +118,15 @@ body:has(.phone-shell:is([data-custom-font], [data-font-weight="700"])) .chat-in
 .chat-info-root .chat-info-sky .screen-fx-pill-btn { background: rgb(255 255 255 / 12%); color: var(--sky-paper); font-weight: var(--float-weight, 400); }
 .chat-info-root .chat-info-sky .screen-fx-cta { box-shadow: inset 0 0 0 .6px var(--sky-rim); font-family: var(--float-art-serif); font-weight: 400; letter-spacing: .06em; background: var(--sky-fill, rgb(255 255 255 / 20%)); color: var(--sky-paper); }
 
-/* ── 查詢聊天記錄：泡泡跟聊天室同一組 ── */
-.chat-info-root .chat-info-sky .chat-info-sub .chat-sys-msg { background: rgb(255 255 255 / 16%); color: var(--sky-paper); }
-.chat-info-root .chat-info-sky .chat-info-sub .chat-bubble-role-assistant:not(.chat-bubble-media) { border: .6px solid var(--sky-rim); background: rgb(255 255 255 / 18%); color: var(--sky-paper); box-shadow: none; }
-.chat-info-root .chat-info-sky .chat-info-sub .chat-bubble-role-user:not(.chat-bubble-media) { background: rgb(200 215 238 / 86%); color: #14203a; text-shadow: none; box-shadow: none; }
+/* ── 查詢聊天記錄：訊息外面包一層跟聊天室一樣的外層（components/chat/chat-history-room.tsx），
+   泡泡、卡片、頭像直接吃聊天室的樣式，這裡只拿掉聊天室的版面：不自己捲、不鋪底、左右貼齊螢幕邊 ── */
+.chat-room-wrapper.chat-room-wrapper.chat-history-room { display: block; position: static; margin-inline: -16px; background: none !important; }
+.chat-room-wrapper.chat-room-wrapper.chat-history-room > .page-body { display: flex; flex-direction: column; gap: 16px; position: static; height: auto; min-height: 0; margin: 0; padding: 0; overflow: visible; background: none !important; -webkit-mask-image: none; mask-image: none; }
+/* 泡泡旁邊沒有時間欄，不留那一欄的間隔 */
+.chat-history-room.chat-history-room .chat-msg-content-wrap { column-gap: 0 !important; }
 .chat-info-root .chat-info-sky .chat-info-sub .ui-empty { margin-top: 12px; }
-/* 語音條的圖示和秒數跟自己泡泡的深字同色，不吃整頁的淺字 */
-.chat-info-root .chat-info-sky .chat-info-sub .chat-bubble-role-user:not(.chat-bubble-media) { --c-icon: #33425f; --c-icon-active: #234c86; }
-/* 這裡的泡泡旁邊沒有時間欄，不分兩欄，長句才不會蓋到頭像 */
-.chat-info-root .chat-info-sky .chat-info-sub .chat-msg-wrapper > .chat-msg-content-wrap:has(> [data-msg-id]) { display: flex; max-width: 70%; }
 /* 淺色：字是深的，壓到暗雲要有卡片那層霧藍墊著 */
-:root:not([data-float-theme="dark"]) .chat-info-root:not([data-photo], [data-own]) .chat-info-sky .chat-info-sub :is(.chat-sys-msg, .chat-bubble-role-assistant:not(.chat-bubble-media), .theme-section-page > .ui-textarea) { background: var(--sky-glass) !important; }
+:root:not([data-float-theme="dark"]) .chat-info-root:not([data-photo], [data-own]) .chat-info-sky .chat-info-sub .theme-section-page > .ui-textarea { background: var(--sky-glass) !important; }
 
 /* ── 開頁：內容淡入、輕輕往上 ── */
 @media (prefers-reduced-motion: no-preference) {
