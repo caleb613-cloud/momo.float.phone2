@@ -93,6 +93,7 @@ import { approveMemoryWriteRequest } from "@/lib/tool-executor";
 import type { MemoryWriteRequest, ToolResult } from "@/lib/tool-executor";
 import { formatBubbleTime, formatChatUiTime, formatDayStamp } from "@/lib/chat-time";
 import { muteBeautyPackChat, trackRoomWidth } from "@/lib/chat-room-art";
+import { trackBubbleFit } from "@/lib/bubble-fit";
 import { trackRoomMotion } from "@/lib/chat-room-motion";
 import { parseActionTags } from "@/lib/action-parser";
 import { kvGet, kvSet, kvRemove } from "@/lib/kv-db";
@@ -1640,6 +1641,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (!roomArt || active === false || !wrapperRef.current) return;
         return trackRoomWidth(wrapperRef.current);
     }, [roomArt, active, chatPortalTarget]);
+    // 換行的泡泡縮到最長那一行，右邊不留空。線上、線下換頁時清單會換掉，跟著重掛
+    useLayoutEffect(() => {
+        const list = wrapperRef.current?.querySelector<HTMLElement>(":scope > .page-body");
+        if (active === false || offlineMode || !list) return;
+        return trackBubbleFit(list);
+    }, [active, offlineMode, chatPortalTarget]);
     // 新訊息進場、送出的動效
     useEffect(() => {
         if (active === false || !wrapperRef.current) return;

@@ -363,10 +363,10 @@ html:root:root .chat-room-wrapper[data-room-art] {
     & .page-back-btn svg.lucide-ellipsis { width: 26.4px; height: 26.4px; stroke-width: 1.3; fill: currentColor; }
     & .page-header-right svg.lucide-clock { width: 21.2px; height: 21.2px; stroke-width: 1.7; translate: 5.2px .6px; }
     & .chat-thread-title { gap: 11.5px; translate: -1.4px 0; }
-    & .chat-thread-name { font-size: calc(19.6px * var(--app-text-scale, 1)); line-height: 1.3; }
-    & .chat-typing-indicator.chat-presence.chat-presence.chat-presence.chat-presence { font-size: calc(12.8px * var(--app-text-scale, 1)) !important; font-weight: 400; }
+    & .chat-thread-name { font-size: calc(17px * var(--app-text-scale, 1)); line-height: 1.3; }
+    & .chat-typing-indicator.chat-presence.chat-presence.chat-presence.chat-presence { font-size: calc(11.2px * var(--app-text-scale, 1)) !important; font-weight: 400; }
     & .chat-presence:is([data-status="online"], [data-status="rest"], [data-status="sleep"]) .chat-presence-dot { background: var(--room-title-sub); opacity: .92; }
-    & .chat-presence-dot { margin-right: 5px; translate: 0 0; }
+    & .chat-presence-dot { width: 5px; height: 5px; margin-right: 4.5px; translate: 0 0; }
     & .chat-thread-title .chat-typing-indicator { translate: -1.6px -2px; }
   }
   & > .page-body {
