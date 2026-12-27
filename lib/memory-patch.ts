@@ -41,6 +41,9 @@ export function userEditMeta(source: MemoryEntry, contentChanged: boolean, nowIs
 }
 
 /** 內容最後一次被改（糾正、校準、手動編輯）是什麼時候；沒改過回空字串。 */
+/** 提煉核心時照這個排：記下的時間，之後改過內容就用改的時間 */
+export const coreOrder = (entry: MemoryEntry): string => { const changed = contentChangedAt(entry); return changed > entry.createdAt ? changed : entry.createdAt; };
+
 export function contentChangedAt(entry: MemoryEntry): string {
     const meta = entry.metadata ?? {};
     const lastAt = (list: unknown) => Array.isArray(list)

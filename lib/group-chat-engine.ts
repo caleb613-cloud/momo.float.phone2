@@ -1,7 +1,10 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
-import { missingSummaryRequest } from "./round-summary";
+import { summarizedMark } from "./short-term-assembler";
+import { missingSummaryRequest, privateSummaries } from "./round-summary";
+import { foldDroppedTurns, keptWords } from "./story-continuity";
+import { resolveContextRangeMode } from "./context-range";
 import { storyTurnNotes } from "./story-continuity";
 import { buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, existingChatMessageIds, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
@@ -508,10 +511,10 @@ async function buildGroupChatPromptMessages(
     const annotatedHistory = applyGroupRetractions(annotateGroupHistory(history, participantIds, userName),
         message => message.role === "user" ? userName : charMap.get(message.senderCharacterId || "")?.name || message.senderName || "");
     const {
-        truncatedHistory: truncatedAnnotatedHistory,
+        truncatedHistory: fittingHistory,
         wbActivationContext,
         wbCrossAppContext,
-        unifiedRecentItems,
+        unifiedRecentItems: fittingItems,
         memberPrivate,
     } = prepareGroupShortTermContext(participantIds, annotatedHistory, {
         userName,
@@ -523,6 +526,22 @@ async function buildGroupChatPromptMessages(
         // 旁觀群：使用者不在群裡，成員不帶自己和使用者的私聊區段
         includeMemberPrivate: !session.isSpectator,
     });
+    // 群聊線下：超過短期範圍、整段送不到的那幾輪換成它們自己的摘要（跟私聊線下同一套）
+    const offlineTag = preset?.story_summary_tag?.trim() || "summary";
+    const summarizedAt = isOfflineMode ? summarizedMark(participantIds) : null;
+    const covered = (msg: ChatMessage) => Boolean(summarizedAt && msg.createdAt <= summarizedAt);
+    const folded = isOfflineMode && resolveContextRangeMode(loadMemoryConfig()) !== "manual" ? foldDroppedTurns({
+        history: annotatedHistory,
+        kept: fittingHistory,
+        items: fittingItems,
+        budget: loadMemoryConfig().shortTermTokenBudget,
+        summaryOf: msg => msg.role !== "assistant" || covered(msg) ? undefined
+            : [parseOfflineResponse(msg.content, offlineTag).summary, ...privateSummaries(msg.content, offlineTag).map(item => `（只有${item.who.join("、")}知道，其他人不知情）${item.text}`)].filter(Boolean).join(" "),
+        quoteOf: msg => covered(msg) ? undefined : keptWords({ role: msg.role, content: msg.content.replace(/^\[[^\]]*\][:：]\s*/, "") }, userName),
+        title: "【這次線下更早發生過的事（摘要，舊到新）】",
+    }) : null;
+    const truncatedAnnotatedHistory = folded?.kept ?? fittingHistory;
+    const unifiedRecentItems = folded?.items ?? fittingItems;
     const promptHistory = applyVisionImagePromptLimit(
         truncatedAnnotatedHistory.map(msg => ({ ...msg })),
         resolveVisionImagePromptLimit(session),

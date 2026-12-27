@@ -180,7 +180,8 @@ test("總結輸出：陣列裡有東西卻一條都用不了算解析失敗；�
     assert.deepEqual(parseSummaryItems("[]"), []);
     assert.equal(parseSummaryItems('[{"text":"欄位名不對"},{"memory":"也不對"}]'), null);
     assert.equal(parseSummaryItems('[{"content":""}]'), null);
-    assert.equal(parseSummaryItems('[{"content":"有一條能用"},{"text":"x"}]')!.length, 1);
+    // 同一份裡有寫對的，寫錯欄位名的那條也收（以前會默默漏掉）
+    assert.deepEqual(parseSummaryItems('[{"content":"有一條能用"},{"text":"x"}]')!.map(item => item.content), ["有一條能用", "x"]);
 });
 
 test("重要度刻度一整批判斷：有小數或 0 就是 0～1，全是 1～5 整數才是 1～5", () => {

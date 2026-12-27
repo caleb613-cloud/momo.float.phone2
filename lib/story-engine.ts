@@ -15,7 +15,7 @@ import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
 import { loadMemoryConfig } from "./memory-storage";
 import { embedContextQuery, retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
-import { OTHER_MEMORY_MAX_CHARACTERS, formatCoreMemories, formatLongTermMemories, formatOtherCharacterMemories, otherMemoryConfig } from "./memory-injector";
+import { OTHER_MEMORY_MAX_CHARACTERS, OTHER_PROMISE_BUDGET, formatCoreMemories, formatLongTermMemories, formatOtherCharacterMemories, otherMemoryConfig } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { describeScheduleNow } from "./schedule-now";
@@ -30,7 +30,7 @@ import { MacroEngine } from "./macro-engine";
 import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
 import { STORY_HABIT_LINE } from "./story-meet";
-import { foldDroppedTurns, storyTurnNotes } from "./story-continuity";
+import { currentSummary, foldDroppedTurns, keptWords, storyTurnNotes } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { fillCardNames } from "./user-macro";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
@@ -339,13 +339,14 @@ async function buildStoryPromptMessages(
       afterTimestamp: storyMemory?.inheritRecentMemory === false ? storyMemory.startedAt : undefined,
     });
   // 超過短期範圍、整段送不到的前文：換成那幾段自己的劇情摘要（總量照她設的上限；自訂「最近幾則」時照她的，不補）
-  const summaries = new Map(history.map((message) => [message.id, message.storySummary]));
+  const summaries = new Map(history.map((message) => [message.id, message.role === "assistant" ? currentSummary(message) : undefined]));
   const folded = resolveContextRangeMode(memConfig) === "manual" ? null : foldDroppedTurns({
     history: historyMessages,
     kept: context.truncatedHistory,
     items: context.unifiedRecentItems,
     budget: memConfig.shortTermTokenBudget,
     summaryOf: (message) => summaries.get(message.id),
+    quoteOf: (message) => keptWords(message, userIdentity?.name ?? "使用者"),
     title: "【這個劇情更早發生過的事（摘要，舊到新）】",
   });
   const truncatedHistory = folded?.kept ?? context.truncatedHistory;
@@ -366,7 +367,7 @@ async function buildStoryPromptMessages(
     .map((id) => characterById.get(id))
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
   const others = participantCharacters.filter((item) => item.id !== characterId).slice(0, OTHER_MEMORY_MAX_CHARACTERS);
-  let otherMemories: Array<{ name: string; memories: Awaited<ReturnType<typeof retrieveMemoriesForPrompt>>; timeZone?: string }> = [];
+  let otherMemories: Array<{ name: string; memories: Awaited<ReturnType<typeof retrieveMemoriesForPrompt>>; timeZone?: string; promises?: Awaited<ReturnType<typeof retrieveCoreMemoriesForPrompt>> }> = [];
   if (!independent) {
     const otherConfig = otherMemoryConfig(memConfig, others.length);
     // 大家查的是同一段原文：查詢向量算一次共用
@@ -377,9 +378,11 @@ async function buildStoryPromptMessages(
       retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
       ...others.map((other) => retrieveMemoriesForPrompt(other.id, wbActivationContext, otherConfig, { sharedQueryEmbedding }).catch(() => [])),
     ]);
+    // 其他人自己的便利貼和約定也要帶：排第二的角色不能忘記他明天要做的事（只讀本機）
+    const promises = await Promise.all(others.map((other) => retrieveCoreMemoriesForPrompt(other.id, { ...memConfig, coreMemoryTokenBudget: Math.min(memConfig.coreMemoryTokenBudget, OTHER_PROMISE_BUDGET) }, undefined, true).catch(() => [])));
     memories = main as typeof memories;
     coreMemories = core as typeof coreMemories;
-    otherMemories = others.map((other, i) => ({ name: other.name, memories: (rest[i] ?? []) as NonNullable<typeof memories>, timeZone: other.timeZone }));
+    otherMemories = others.map((other, i) => ({ name: other.name, memories: (rest[i] ?? []) as NonNullable<typeof memories>, timeZone: other.timeZone, promises: promises[i] }));
   }
 
   const now = new Date();
@@ -523,6 +526,8 @@ export function rebuildStorySessionRenderCache(characterId: string, sessionId: s
       ...message,
       renderedContent: parsed.renderedText,
       storySummary: parsed.summaryText || message.storySummary,
+      // 她把摘要也改了：新的這份作數
+      ...(message.summaryStale && parsed.summaryText && parsed.summaryText !== message.storySummary ? { summaryStale: undefined } : {}),
       regexSignature,
       parserVersion,
     };
