@@ -5,8 +5,8 @@ import type { ThemeProfile } from "@/lib/theme-types";
 import { SURFACES, type Surface } from "@/lib/desktop-appearance";
 import { parseAnyColor, type Rgba } from "@/lib/top-color";
 import {
-  chooseInks, cover, crop, glyphHalo, haloNeed, HALOS, INKS, layPhoto, MIST, readWallpaper, renderScreen, soften, STAY, textHalo,
-  type Box, type Ink, type InkUnit, type PhotoCopy, type Pixels, type Rgb,
+  chooseInks, cover, crop, glyphHalo, haloNeed, HALOS, INKS, layPhoto, MIST, readWallpaper, renderScreen, soften, softGlyph, softText, spreadLevels, STAY, textHalo, VEIL,
+  type Box, type HaloStyle, type Ink, type InkUnit, type PhotoCopy, type Pixels, type Rgb,
 } from "@/lib/wallpaper-ink";
 import "./wallpaper-ink.css";
 
@@ -205,8 +205,26 @@ function paint(shell: HTMLElement, screen: Pixels, theme: ThemeProfile, vars: Re
   const cast = () => {
     const levels = new Map<string, number>();
     for (const { scope, ink, need } of chosen) levels.set(scope + ink, Math.max(levels.get(scope + ink) ?? 0, need));
-    for (const { target, part, ink, scope, glass } of chosen) {
+    const style = (new URLSearchParams(window.location.search).get("halo") ?? "now") as HaloStyle;
+    const wide = shell.clientWidth / 4;
+    const veil = new Map<Chosen, number>();
+    if (style !== "now") for (const [key, top] of levels) {
+      const group = chosen.filter(one => one.scope + one.ink === key);
+      const base = Math.min(VEIL, top);
+      const byPage = new Map<Element | null, Chosen[]>();
+      for (const one of group) { const page = one.target.closest(".icon-grid, .folder-page"); byPage.set(page, [...byPage.get(page) ?? [], one]); }
+      for (const list of byPage.values()) {
+        // 圖示和它的名稱一起看，不會圖示淡名稱深
+        const spots = list.map(one => { const box = boxOf(one.target); return { x: box.x + box.width / 2, y: box.y + box.height / 2, need: Math.max(...list.filter(other => other.target === one.target).map(other => other.need)) }; });
+        const levelsHere = style === "B" ? spreadLevels(spots, base, wide * 0.8) : spots.map(() => base);
+        list.forEach((one, at) => veil.set(one, levelsHere[at]));
+      }
+    }
+    if (style !== "now" || window.location.search.includes("halo=")) console.info("字影", style, JSON.stringify([...levels].map(([key, top]) => [key, +top.toFixed(2), chosen.filter(one => one.scope + one.ink === key).map(one => +one.need.toFixed(2) + (veil.has(one) ? "→" + veil.get(one)!.toFixed(2) : ""))])));
+    for (const one of chosen) {
+      const { target, part, ink, scope, glass } = one;
       const need = levels.get(scope + ink)!;
+      const soft = veil.get(one);
       // 本來的白字就夠清楚：完全照原樣
       if (ink === "light" && need <= 0) continue;
       if (glass) {
@@ -222,7 +240,7 @@ function paint(shell: HTMLElement, screen: Pixels, theme: ThemeProfile, vars: Re
         at.marks["data-wallpaper-glyph"] = ink;
         if (need > 0) {
           at.marks["data-wallpaper-glyph-halo"] = "";
-          at.vars["--wallpaper-glyph-halo"] = glyphHalo(ink, need);
+          at.vars["--wallpaper-glyph-halo"] = soft === undefined ? glyphHalo(ink, need) : softGlyph(ink, soft);
         }
         continue;
       }
@@ -236,7 +254,7 @@ function paint(shell: HTMLElement, screen: Pixels, theme: ThemeProfile, vars: Re
         }
       } else if (part.ink === "text" || !ownShadow) {
         at.marks["data-wallpaper-halo"] = "";
-        at.vars["--wallpaper-halo"] = textHalo(ink, need, part.weight);
+        at.vars["--wallpaper-halo"] = soft === undefined ? textHalo(ink, need, part.weight) : softText(ink, soft, part.weight);
       }
     }
   };

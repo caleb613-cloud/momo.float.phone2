@@ -242,6 +242,38 @@ const layer = (need: number, strength: number) => -Math.log(1 - Math.min(0.95, n
 const SOFT_TEXT = [[0.5, 4, 1], [0.5, 4, 1], [1, 6, 1], [1, 6, 1], [1, 9, 1], [1, 9, 1], [2, 14, 1], [0, 20, 0.7]];
 const SOFT_GLYPH = [[0.5, 2, 1], [0.5, 2, 1], [1, 4, 1], [1, 6, 0.7]];
 
+/* ── 淡的字影（試做，等 Amber 選 A 或 B；網址加 ?halo=A 或 B 才會用） ── */
+
+export type HaloStyle = "now" | "A" | "B";
+/** 整頁共用的那一層最濃到這裡 */
+export const VEIL = 0.45;
+/** B：真的看不清楚的才往上加，最濃到這裡 */
+export const VEIL_MORE = 0.9;
+/** 缺這麼多以上才算真的看不清楚 */
+const HARD = 0.36;
+const VEIL_TEXT = [[1, 7, 1], [1, 13, 1], [2, 20, 0.8]];
+const VEIL_GLYPH = [[1, 6, 0.8], [1, 13, 1]];
+/** 超過共用那一層的部分，疊在裡面一點，一樣是散開的 */
+const MORE_TEXT = [[0, 5, 1.5], [1, 9, 1.8]];
+const MORE_GLYPH = [[0, 4, 1.3], [1, 8, 1.2]];
+
+export function softText(ink: Ink, level: number, weight: "name" | "date" | "clock" = "name"): string {
+  const alpha = level * { name: 1, date: 0.7, clock: 0.45 }[weight];
+  const base = Math.min(VEIL, alpha);
+  const more = alpha > VEIL ? MORE_TEXT.map(([down, blur, part]) => [down, blur, part * (alpha - VEIL)]) : [];
+  return [...VEIL_TEXT.map(([down, blur, part]) => [down, blur, part * base]), ...more].map(([down, blur, part]) => `0 ${down}px ${blur}px ${rgb(HALOS[ink], part)}`).join(", ");
+}
+export function softGlyph(ink: Ink, level: number): string {
+  const base = Math.min(VEIL, level);
+  const more = level > VEIL ? MORE_GLYPH.map(([down, blur, part]) => [down, blur, part * (level - VEIL)]) : [];
+  return [...more, ...VEIL_GLYPH.map(([down, blur, part]) => [down, blur, part * base])].map(([down, blur, part]) => `drop-shadow(0 ${down}px ${blur}px ${rgb(HALOS[ink], part)})`).join(" ");
+}
+/** B：每個位置要多濃。旁邊有看不清楚的，自己也跟著深一點點，交界就不會一個重一個輕 */
+export function spreadLevels(spots: { x: number; y: number; need: number }[], base: number, reach: number): number[] {
+  const extra = spots.map(({ need }) => Math.max(0, Math.min(1, (need - HARD) / (0.58 - HARD))) * (VEIL_MORE - base));
+  return spots.map(({ x, y }) => base + Math.max(0, ...spots.map((other, at) => extra[at] * Math.exp(-(((x - other.x) ** 2 + (y - other.y) ** 2) / (2 * reach ** 2))))));
+}
+
 /** 柔柔散開的陰影，不描邊。筆畫越粗疊得越黑，日期和大時鐘要調淡，看起來才跟名稱一樣濃 */
 export function textHalo(ink: Ink, need: number, weight: "name" | "date" | "clock" = "name"): string {
   if (need <= 0) return "none";
