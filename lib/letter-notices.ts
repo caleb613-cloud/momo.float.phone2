@@ -51,10 +51,11 @@ export function receivedLetterNote(userName: string, body: string, writtenOn: st
 }
 
 /** 他記得自己寫過、寄出過；收到沒是她的事 */
-export function writtenLetterNote(userName: string, letter: { title?: string; body: string; reply: boolean; writtenOn: string }): string {
+export function writtenLetterNote(userName: string, letter: { title?: string; body: string; reply: boolean; writtenOn: string; /** 他自己想寫的，她不知道有這封 */ own?: boolean }): string {
   return [
     `你在 ${letter.writtenOn} 寫了一封${letter.reply ? "回信" : "信"}寄給${userName}${letter.title ? `，標題「${letter.title}」` : ""}。你在信裡寫：`,
     `「${letter.body}」`,
+    ...(letter.own ? [`這封是你自己想寫的，${userName}事先不知道。禁止先說或暗示你寫了信；${userName}問起就照個性回，在${userName}自己說出信裡寫了什麼以前，禁止透露內容。`] : []),
     `${userName}收到沒、拆了沒、讀了沒，你都不知道，也禁止從日期推論。${userName}自己提起以前，禁止在聊天裡先講信的內容，禁止說得像知道已經收到。整理記憶時只記你寫過、寄出過和信的內容，禁止寫${userName}已經收到或讀過。`,
   ].join("\n");
 }

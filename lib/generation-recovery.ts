@@ -12,6 +12,7 @@ import { giveBackInput, takeInterruptedGenerations, trimPartialReply, type Gener
 import { parseGroupChatResponse } from "./group-chat-engine";
 import { cancelBailoutKey } from "./push-bailout-client";
 import { isPersonalPushCloudActive } from "./personal-push-cloud";
+import { takeLetterFromReply } from "./letter-tag";
 import { recoverBatchText } from "./calendar-batch";
 import { saveScheduleText } from "./calendar-engine";
 
@@ -59,7 +60,8 @@ async function saveSegment(sessionId: string, segment: Segment, createdAt: numbe
 
 async function recoverChat(entry: GenerationJournalEntry, session: ChatSession): Promise<void> {
     const complete = entry.receivedAt !== undefined;
-    const text = complete ? entry.text : trimPartialReply(entry.text);
+    // 夾著的信沒收完就不算，也不能露在泡泡或可以改的原文裡
+    const text = takeLetterFromReply(complete ? entry.text : trimPartialReply(entry.text), { asked: !session.isGroup }).cleaned;
     const baseAt = entry.receivedAt ?? entry.startedAt + 1_000;
     const notice = (content: string) => pushChatMessage({ sessionId: session.id, role: "system", content, mediaType: "tool_notice", createdAt: new Date(baseAt - 1).toISOString() });
     const needNotice = (!complete || entry.partial === true)
