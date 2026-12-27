@@ -466,6 +466,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_story_groups_v1",
           "ai_phone_story_novel_schemes_added_v1",
           "story-active-page-map-v1",
+          "story-hide-spoilers-v1",
           "story-last-active-character-id",
           "story-last-active-target-v1",
           "map_adventure_interaction_config_v1",

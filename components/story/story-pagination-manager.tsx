@@ -12,7 +12,9 @@ import {
 import { Avatar } from "@/components/ui/primitives";
 import type { Character } from "@/lib/character-types";
 import { StoryClothCover } from "./story-cloth-cover";
-import type { StoryGroup, StorySession } from "@/lib/story-storage";
+import { StoryScriptCover } from "./story-script-pages";
+import { storyEndingIndex } from "@/lib/story-file";
+import { loadStoryMessages, type StoryGroup, type StorySession } from "@/lib/story-storage";
 import { fileToUserAvatarDataUrl } from "@/lib/user-avatar-image";
 
 export type StoryBranchCreateInput = {
@@ -110,6 +112,14 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
     props.onGroupCreate(selectedCharacterIds, groupName.trim() || fallbackName || "多人劇情");
     setGroupModalOpen(false);
   };
+
+  // 收進書架的：結局那一段被刪掉或重寫就不算走完，不放在這裡
+  const shelf = useMemo(() => (catalogOpen ? props.sessions : []).flatMap((session) => {
+    if (!session.shelvedAt || !session.script) return [];
+    const turns = loadStoryMessages(session.id);
+    const at = storyEndingIndex(turns);
+    return at < 0 ? [] : [{ session, ending: turns[at].ending!.title }];
+  }), [catalogOpen, props.sessions]);
 
   const createBranch = () => {
     const name = branchName.trim();
@@ -259,6 +269,20 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
                 </div>
               </div>
             </section>
+
+            {shelf.length ? (
+              <section className="story-directory story-ended-shelf">
+                <div className="story-directory-head"><h2>書架</h2></div>
+                <div>
+                  {shelf.map(({ session, ending }) => (
+                    <button key={session.id} type="button" onClick={() => { props.onSessionSelect(session.id); setCatalogOpen(false); }}>
+                      <StoryScriptCover bookId={session.script!.bookId} theme={mainSession?.uiPrefs?.theme || "paper"} titled />
+                      <span>{ending}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
 
             <section className="story-directory">
               <div className="story-directory-head">

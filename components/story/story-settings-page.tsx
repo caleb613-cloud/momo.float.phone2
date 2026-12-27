@@ -34,6 +34,8 @@ type StorySettingsPageProps = {
   activeSessionId: string;
   userName: string;
   uiPrefs: StoryUiPrefs;
+  hideSpoilers: boolean;
+  onHideSpoilersChange: (hide: boolean) => void;
   settings: StoryCharacterSettings;
   /** 公用方案倉庫：文風/狀態列/小劇場/快捷輸入方案的定義（所有角色共享）。 */
   schemeRepo: StorySchemeRepository;
@@ -571,6 +573,10 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
           </div>
           <label className="story-settings-field"><span>使用者人稱</span><select value={normalized.userPerspective} onChange={(event) => patchSettings({ userPerspective: event.target.value as StoryCharacterSettings["userPerspective"] })}><option value="second">第二人稱“你”</option><option value="third">第三人稱“TA”</option><option value="username">使用使用者名稱“{props.userName}”</option></select></label>
           <ProseStyleEditor schemes={repo.proseStyleSchemes} activeId={normalized.activeProseStyleSchemeId!} onChange={(proseStyleSchemes, activeProseStyleSchemeId) => { patchRepo({ proseStyleSchemes }); patchSettings({ activeProseStyleSchemeId }); }} />
+        </SettingCard>
+
+        <SettingCard title="會劇透的內容">
+          <ToggleRow title="顯示會劇透的內容" detail="關掉後，選單裡的「他現在以為的」和故事檔案的「還沒解開的事」都會藏起來" checked={!props.hideSpoilers} onChange={(value) => props.onHideSpoilersChange(!value)} />
         </SettingCard>
 
         <SettingCard title="語音與播放">

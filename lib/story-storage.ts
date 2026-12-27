@@ -3,6 +3,8 @@ import Dexie from "dexie";
 import { DurableTable, readWithReopen } from "./durable-table";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { hydrateKvDb, kvGet, kvSet, registerKvMigration } from "./kv-db";
+import type { StoryEnding, StoryFileEdit, StoryFileOp } from "./story-file";
+import type { StoryScriptState } from "./story-scripts";
 import { noteLateMessage } from "./late-messages";
 
 export type StoryUiPrefs = {
@@ -440,6 +442,12 @@ export type StorySession = {
   uiPrefs?: StoryUiPrefs;
   /** 劇情 APP 專屬設定；每個角色的唯一會話各自獨立儲存。 */
   settings?: StoryCharacterSettings;
+  /** 這條分線選的劇本（lib/story-scripts.ts）；自由開始的沒有 */
+  script?: StoryScriptState;
+  /** 故事檔案裡使用者自己改、補、刪的（lib/story-file.ts） */
+  fileEdits?: StoryFileEdit[];
+  /** 走到結局後收進書架的時間 */
+  shelvedAt?: string;
   lastMessageId?: string;
   lastMessagePreview?: string;
   lastMessageAt?: string;
@@ -459,6 +467,10 @@ export type StoryMessage = {
   createdAt: string;
   /** 模型寫到一半停了（length／safety／other）：段落下方顯示原因與「接著寫」 */
   cut?: "length" | "safety" | "gemini_safety" | "other";
+  /** 這一段回覆帶的故事檔案變動、他那邊、結局；跟著這一段一起刪、一起還原 */
+  fileOps?: StoryFileOp[];
+  hisSide?: string;
+  ending?: StoryEnding;
 };
 
 export type StoryProjectionEntry = {
@@ -486,6 +498,12 @@ const messageWrites = new DurableTable<StoryMessage>(storyDb, storyDb.messages, 
 
 const STORY_GROUPS_KEY = "ai_phone_story_groups_v1";
 registerKvMigration(STORY_GROUPS_KEY);
+
+/** 「顯示會劇透的內容」：預設顯示，只在關掉時存一筆；所有劇情共用 */
+const STORY_HIDE_SPOILERS_KEY = "story-hide-spoilers-v1";
+registerKvMigration(STORY_HIDE_SPOILERS_KEY);
+export const loadStoryHideSpoilers = (): boolean => kvGet(STORY_HIDE_SPOILERS_KEY) === "1";
+export const saveStoryHideSpoilers = (hide: boolean): void => kvSet(STORY_HIDE_SPOILERS_KEY, hide ? "1" : "");
 
 let _hydrated = false;
 let _sessionsCache: StorySession[] = [];
@@ -799,6 +817,7 @@ export type CreateStorySessionOptions = {
   branchOrder?: number;
   inheritRecentMemory?: boolean;
   independentStory?: boolean;
+  script?: StoryScriptState;
   baseSession?: StorySession;
 };
 
@@ -845,6 +864,7 @@ export function createOrGetStorySession(characterId: string, options: CreateStor
     inheritRecentMemory: branchId === "main" ? true : Boolean(options.inheritRecentMemory),
     inheritRecentMemoryLocked: branchId !== "main" && Boolean(options.inheritRecentMemory),
     independentStory: branchId === "main" ? false : Boolean(options.independentStory),
+    ...(options.script ? { script: options.script } : {}),
     createdAt: now,
     updatedAt: now,
     foldTags: base?.foldTags ?? "think,thinking,story_status,story_theater",

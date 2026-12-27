@@ -68,6 +68,8 @@ import {
   getStorySessionOwnerKey,
   hydrateStoryStorage,
   loadStoryGroups,
+  loadStoryHideSpoilers,
+  saveStoryHideSpoilers,
   loadStoryMessages,
   loadStorySessions,
   loadStorySessionsForOwner,
@@ -108,6 +110,9 @@ import {
 } from "@/lib/tts-service";
 import { GENERATION_OTHER_TAB_MESSAGE, GenerationBusyError, claimAcrossTabs, isAccidentalStop } from "@/lib/generation-runs";
 import { StoryClothCover } from "./story-cloth-cover";
+import { StoryScriptCover, StoryScriptPages, type StorySheet } from "./story-script-pages";
+import { splitStoryAsides } from "@/lib/story-file";
+import { storyScriptBook, storyScriptOpening, type StoryScriptState } from "@/lib/story-scripts";
 import { beginGenerationJournal, takeRecoveredInput } from "@/lib/generation-journal";
 
 type StoryAppProps = {
@@ -640,6 +645,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const [cssFromSettings, setCssFromSettings] = useState(false);
   const [quickStoryOpen, setQuickStoryOpen] = useState(false);
   const [quickStoryIndependent, setQuickStoryIndependent] = useState(false);
+  // 選劇本、他現在以為的、故事檔案、結局
+  const [sheet, setSheet] = useState<StorySheet | null>(null);
+  const [hideSpoilers, setHideSpoilers] = useState(loadStoryHideSpoilers);
   const [playingVoiceSegmentId, setPlayingVoiceSegmentId] = useState<string | null>(null);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [voiceSequenceProgress, setVoiceSequenceProgress] = useState({ current: 0, total: 0 });
@@ -1405,7 +1413,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
         const content = cleanStoryTextForExport(message.renderedContent || message.rawContent);
         if (!content) return "";
         const speaker = message.role === "assistant" ? storyDisplayName : message.role === "user" ? (userIdentity?.name || "我") : "旁白";
-        return `${speaker}\n${content}`;
+        const him = message.hisSide ? `\n\n他那邊\n${message.hisSide}` : "";
+        const end = message.ending ? `\n\n結局：${message.ending.title}\n${message.ending.text}` : "";
+        return `${speaker}\n${content}${him}${end}`;
       })
       .filter(Boolean);
     return [includeBookTitle ? `《${storyDisplayName}》` : "", chapterTitle, "", ...rows].filter((item, index) => index !== 0 || Boolean(item)).join("\n\n");
@@ -1439,6 +1449,40 @@ export function StoryApp({ onClose }: StoryAppProps) {
     const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
     void downloadFile(blob, `${safeStoryFilename(storyDisplayName)}-全部劇情.txt`)
       .catch((error) => alert(error instanceof Error ? error.message : "匯出失敗"));
+  }
+
+  function changeHideSpoilers(hide: boolean) {
+    saveStoryHideSpoilers(hide);
+    setHideSpoilers(hide);
+  }
+
+  /** 這一段寫到結局：還在看這條劇情就打開結局頁 */
+  function openEndingIfAny(sessionId: string, message: StoryMessage) {
+    if (message.ending && activeSessionIdRef.current === sessionId) setSheet({ kind: "ending", messageId: message.id });
+  }
+
+  function handleScriptStart(script: StoryScriptState) {
+    if (!activeOwnerId || !activeCharacterId) return;
+    const now = new Date().toISOString();
+    const title = script.bookId === "custom" ? "我的劇本" : storyScriptBook(script.bookId)?.title ?? "劇本";
+    // 同一本再玩一次：書名後面加次數，目錄才分得出來
+    const times = loadStorySessionsForOwner(activeOwnerType, activeOwnerId).filter((item) => item.script?.bookId === script.bookId).length;
+    if (currentSession) updateStorySession(currentSession.id, { endedAt: now });
+    const session = createOrGetStorySession(activeCharacterId, {
+      ownerType: activeOwnerType,
+      ownerId: activeOwnerId,
+      participantIds: activeGroup?.characterIds || [activeCharacterId],
+      branchId: `script_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      branchName: times ? `${title}・${times + 1}` : title,
+      inheritRecentMemory: false,
+      // 劇本裡的過去是另外寫的：不帶、也不寫進角色記憶
+      independentStory: true,
+      script,
+      baseSession: ownerMainSession || currentSession || undefined,
+    });
+    const next = updateStorySession(session.id, { autoStartPrompt: storyScriptOpening(script, storyDisplayName), autoStartRequestedAt: now }) || session;
+    setSheet(null);
+    activateStorySession(next);
   }
 
   function handleQuickStoryCreate() {
@@ -1612,6 +1656,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
         sessionFoldTags: currentSession?.foldTags,
         sessionContextExcludedTags: currentSession?.contextExcludedTags,
         settings: currentSession?.settings,
+        script: currentSession?.script,
+        fileEdits: currentSession?.fileEdits,
         floatingChatContext,
         participantIds: currentSession?.participantIds || [characterId],
         storyMemory: {
@@ -1631,10 +1677,14 @@ export function StoryApp({ onClose }: StoryAppProps) {
         regexSignature: result.regexSignature,
         parserVersion: result.parserVersion,
         ...(result.cut ? { cut: result.cut } : {}),
+        ...(result.fileOps ? { fileOps: result.fileOps } : {}),
+        ...(result.hisSide ? { hisSide: result.hisSide } : {}),
+        ...(result.ending ? { ending: result.ending } : {}),
       });
       if (activeSessionIdRef.current === sessionId) {
         setMessages(loadStoryMessages(sessionId)); // 按會話從儲存重讀，杜絕跨會話串訊息
       }
+      openEndingIfAny(sessionId, assistantMessage);
       setStorageVersion((value) => value + 1);
 
       const memoryCharacterIds = currentSession?.participantIds?.length ? currentSession.participantIds : [characterId];
@@ -1705,6 +1755,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
       sessionFoldTags: session.foldTags,
       sessionContextExcludedTags: session.contextExcludedTags,
       settings: session.settings,
+      script: session.script,
+      fileEdits: session.fileEdits,
       floatingChatContext,
       participantIds: session.participantIds || [characterId],
       storyMemory: {
@@ -1715,7 +1767,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       signal: generationRun.controller.signal,
     }).then((result) => {
       if (!isCurrentGeneration()) return;
-      pushStoryMessage({
+      const assistantMessage = pushStoryMessage({
         sessionId,
         role: "assistant",
         rawContent: result.rawText,
@@ -1724,8 +1776,12 @@ export function StoryApp({ onClose }: StoryAppProps) {
         regexSignature: result.regexSignature,
         parserVersion: result.parserVersion,
         ...(result.cut ? { cut: result.cut } : {}),
+        ...(result.fileOps ? { fileOps: result.fileOps } : {}),
+        ...(result.hisSide ? { hisSide: result.hisSide } : {}),
+        ...(result.ending ? { ending: result.ending } : {}),
       });
       if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
+      openEndingIfAny(sessionId, assistantMessage);
       setStorageVersion((value) => value + 1);
 
       if (!session.independentStory) {
@@ -2071,6 +2127,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
         sessionFoldTags: currentSession?.foldTags,
         sessionContextExcludedTags: currentSession?.contextExcludedTags,
         settings: currentSession?.settings,
+        script: currentSession?.script,
+        fileEdits: currentSession?.fileEdits,
         floatingChatContext,
         participantIds: currentSession?.participantIds || [characterId],
         storyMemory: {
@@ -2087,8 +2145,12 @@ export function StoryApp({ onClose }: StoryAppProps) {
         rawContent: result.rawText, renderedContent: result.renderedText,
         storySummary: result.storySummary, regexSignature: result.regexSignature, parserVersion: result.parserVersion,
         ...(result.cut ? { cut: result.cut } : {}),
+        ...(result.fileOps ? { fileOps: result.fileOps } : {}),
+        ...(result.hisSide ? { hisSide: result.hisSide } : {}),
+        ...(result.ending ? { ending: result.ending } : {}),
       });
       if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
+      openEndingIfAny(sessionId, assistantMessage);
       setStorageVersion(v => v + 1);
     } catch (error) {
       if (!isCurrentGeneration() || isAbortLikeError(error)) return;
@@ -2190,6 +2252,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
           activeSessionId={activeSessionId}
           userName={userIdentity?.name || "使用者"}
           uiPrefs={uiPrefs}
+          hideSpoilers={hideSpoilers}
+          onHideSpoilersChange={changeHideSpoilers}
           settings={storySettings}
           schemeRepo={schemeRepo}
           boundPreset={boundPreset}
@@ -2348,10 +2412,15 @@ export function StoryApp({ onClose }: StoryAppProps) {
                     : message.role === "assistant"
                       ? (currentCharacter.avatar || undefined)
                       : undefined;
+                  // 她用括號寫的是場外補充：置中小字，不算她說的話；整則都是時不放名字
+                  const parts = message.role === "user" ? splitStoryAsides(message.rawContent) : [];
+                  const hasAside = parts.some((part) => part.aside);
+                  const onlyAside = hasAside && parts.every((part) => part.aside) && editingMessageId !== message.id;
                   return (
                     <article
                       key={message.id}
                       className="story-row"
+                      data-aside={onlyAside ? "" : undefined}
                       data-role={message.role}
                       data-story-message-id={message.id}
                       data-fresh={isFreshMessage(message.createdAt) ? "" : undefined}
@@ -2365,7 +2434,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
                         setActiveMessageId(message.id);
                       }}
                     >
-                      {message.role !== "system" ? (
+                      {message.role !== "system" && !onlyAside ? (
                         <div className="story-msg-head">
                           <div className="story-avatar-wrap">
                             <Avatar src={avatarUrl} name={speakerName} size="md" />
@@ -2401,6 +2470,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
                                 <button onClick={handleStoryEditSave} className="story-inline-edit-btn story-inline-edit-btn-save">儲存</button>
                               </div>
                             </div>
+                          ) : hasAside ? parts.map((part, index) => part.aside
+                            ? <div key={index} className="story-aside">{part.text}</div>
+                            : <StoryHtmlRenderer key={index} content={part.text} messageId={message.id} serifIframeFallback />
                           ) : (
                             <StoryHtmlRenderer
                               content={message.renderedContent || message.rawContent}
@@ -2442,6 +2514,17 @@ export function StoryApp({ onClose }: StoryAppProps) {
                           return shellInnerRef.current ? createPortal(menu, shellInnerRef.current) : menu;
                         })()}
                       </div>
+                      {message.hisSide ? (
+                        <section className="story-him">
+                          <h3>他那邊</h3>
+                          {message.hisSide.split(/\n+/).map((line, index) => <p key={index}>{line}</p>)}
+                        </section>
+                      ) : null}
+                      {message.ending ? (
+                        <button type="button" className="story-end-line" onPointerDown={(e) => e.stopPropagation()} onClick={() => setSheet({ kind: "ending", messageId: message.id })}>
+                          <small>結局</small><span>{message.ending.title}</span>
+                        </button>
+                      ) : null}
                       {message.role === "assistant" && message.cut && !isGenerating && message.id === visibleMessages[visibleMessages.length - 1]?.id ? (
                         <div className="story-cut" role="status" onPointerDown={(e) => e.stopPropagation()}>
                           <span>{LLM_CUT_MESSAGES[message.cut]}，這段還沒寫完。</span>
@@ -2487,6 +2570,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
             <p><strong>{userIdentity?.name || "我"}、{storyDisplayName}</strong><span>{messages.length} 則訊息 · {storyStatus}</span></p>
             <button type="button" role="menuitem" onClick={() => openSettings("cast")}>選擇角色</button>
             <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setQuickStoryOpen(true); }}>新劇情</button>
+            {hideSpoilers ? null : <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setSheet({ kind: "know" }); }}>他現在以為的</button>}
+            <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setSheet({ kind: "file" }); }}>故事檔案</button>
             <button type="button" role="menuitem" onClick={() => openSettings("all")}>劇情設定</button>
           </div>
         </div>
@@ -2578,8 +2663,13 @@ export function StoryApp({ onClose }: StoryAppProps) {
         <div className="story-dialog-backdrop story-quick-story-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setQuickStoryOpen(false);
         }}>
-          <section className="story-dialog story-quick-story-dialog" role="dialog" aria-modal="true" aria-label="快捷進入新劇情">
-            <header><strong>快捷進入新劇情</strong><button type="button" onClick={() => setQuickStoryOpen(false)}><XMarkIcon width={16} /></button></header>
+          <section className="story-dialog story-quick-story-dialog" role="dialog" aria-modal="true" aria-label="新劇情">
+            <header><strong>新劇情</strong><button type="button" onClick={() => setQuickStoryOpen(false)}><XMarkIcon width={16} /></button></header>
+            <button type="button" className="story-script-entry" onClick={() => { setQuickStoryOpen(false); setSheet({ kind: "scripts" }); }}>
+              <StoryScriptCover bookId="second-chance" theme={uiPrefs.theme || "paper"} />
+              <span><strong>選劇本</strong><small>挑一個開頭，會慢慢走到結局</small></span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+            </button>
             <p className="story-quick-story-question">是否結束目前劇情，快捷進入新劇情？</p>
             <p className="story-settings-note">新分線會按目前時間自動命名，之後可在劇情目錄中修改。</p>
             <label className="story-settings-toggle-row">
@@ -2590,6 +2680,26 @@ export function StoryApp({ onClose }: StoryAppProps) {
           </section>
         </div>
       ) : null}
+
+      <StoryScriptPages
+        sheet={sheet}
+        onSheet={setSheet}
+        session={currentSession}
+        messages={messages}
+        theme={uiPrefs.theme || "paper"}
+        showArt={showBookArt}
+        wallpaper={uiPrefs.wallpaper}
+        style={storyShellStyle}
+        hideSpoilers={hideSpoilers}
+        onHideSpoilers={() => changeHideSpoilers(true)}
+        onEdits={(fileEdits) => applySessionUpdates({ fileEdits })}
+        onStart={handleScriptStart}
+        onShelve={() => applySessionUpdates({ shelvedAt: new Date().toISOString() })}
+        onContinue={() => {
+          const last = [...messages].reverse().find((message) => message.role !== "system");
+          if (last && !isGenerating) void handleStoryRetry(last.id, true);
+        }}
+      />
 
       {pendingDelete && (
         <ConfirmDialog
