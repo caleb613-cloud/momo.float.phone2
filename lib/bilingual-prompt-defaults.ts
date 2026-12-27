@@ -37,6 +37,9 @@ export const DEFAULT_GROUP_CHAT_BILINGUAL_PROMPT = [
   "- **不改變協議頭**：只在 [角色名]: 後面的正文內部使用雙語格式，不要改動 [角色名]: 字首",
 ].join("\n");
 
+/** 長文才有：全域的「一律繁體中文」跟保留原文看起來打架，講清楚哪個先 */
+const LONG_BILINGUAL_KEEP = "- 「一律使用繁體中文」不包含這裡的原文：非中文的發言保留完整原文，後面再接譯文，禁止只給譯文。";
+
 export const DEFAULT_OFFLINE_CHAT_BILINGUAL_PROMPT = [
   "【線下雙語規則（僅非中文角色對白使用，中文對白忽略此規則）】",
   "- 只對 <content> 中角色直接說出口的對白生效。",
@@ -45,6 +48,7 @@ export const DEFAULT_OFFLINE_CHAT_BILINGUAL_PROMPT = [
   "- 使用雙語格式的對白必須作為獨立段落輸出，前後用空行與旁白隔開；不要把旁白和“原文|譯文”混在同一段。",
   "- 如果對白本來就是中文，正常輸出中文，不要新增 |譯文。",
   "- 不要改動 <content>、摘要 XML 標籤或其他結構標籤。",
+  LONG_BILINGUAL_KEEP,
 ].join("\n");
 
 export const DEFAULT_GROUP_OFFLINE_CHAT_BILINGUAL_PROMPT = [
@@ -55,6 +59,7 @@ export const DEFAULT_GROUP_OFFLINE_CHAT_BILINGUAL_PROMPT = [
   "- 使用雙語格式的對白必須作為獨立段落輸出，前後用空行與旁白或其他動作隔開；不要把旁白和“原文|譯文”混在同一段。",
   "- 不要為了雙語恢復 [角色名]: 群聊氣泡格式；仍然遵守線下連續敘事和 XML 輸出格式。",
   "- 中文對白正常輸出，不要新增 |譯文；不要改動 XML 標籤。",
+  LONG_BILINGUAL_KEEP,
 ].join("\n");
 
 export const DEFAULT_MOMENTS_BILINGUAL_PROMPT = [
@@ -81,6 +86,7 @@ export const DEFAULT_VN_BILINGUAL_PROMPT = [
   "- **中文正常輸出無需譯文**：如果對白臺詞是中文，直接正常輸出，不要新增譯文",
   "- **非中文譯文輸出規則**：如果對白臺詞使用非中文語言，則臺詞部分必須使用“原文|對應的繁體中文譯文”的格式輸出，格式為：角色名|\"原文|對應的繁體中文譯文\"",
   "- **不可改動協議頭**：不要改動 <scene>、角色名|、引號、bg、sprite、<options> 等結構",
+  LONG_BILINGUAL_KEEP,
 ].join("\n");
 
 export const DEFAULT_ADVENTURE_BILINGUAL_PROMPT = [
@@ -89,6 +95,7 @@ export const DEFAULT_ADVENTURE_BILINGUAL_PROMPT = [
   "- **中文無需譯文**：如果 speech 是中文，直接正常輸出，不要新增譯文。",
   "- **非中文譯文格式**：如果 speech 使用非中文語言，則 speech 使用“原文|對應的繁體中文譯文”的格式輸出，必須有|分割。",
   "- **json結構不變**：必須嚴格保持 JSON 結構和欄位名不變",
+  LONG_BILINGUAL_KEEP,
 ].join("\n");
 
 /** 舊版出廠預設的譯文目標是簡體中文，或帶著錯字「輪迴復」；讀取時若儲存值仍等於舊版原文，換成現行預設（不回寫儲存資料）。 */
@@ -101,8 +108,10 @@ export function normalizeStoredBilingualPrompt(stored: string | undefined, defau
   if (!prompt) return defaultPrompt;
   const norm = (t: string) => t.replace(/\r\n/g, "\n").trim();
   const withTypo = (t: string) => t.split("輪回覆").join("輪迴復");
-  const legacy = toLegacyFactoryPrompt(defaultPrompt);
-  return [legacy, withTypo(legacy), withTypo(defaultPrompt)].some(old => norm(old) === norm(prompt)) ? defaultPrompt : prompt;
+  // 長文那幾份後來多了一行：存過的上一版出廠也算沒改過
+  const versions = [defaultPrompt, defaultPrompt.replace(`\n${LONG_BILINGUAL_KEEP}`, "")];
+  const old = versions.flatMap(text => [text, toLegacyFactoryPrompt(text)]).flatMap(text => [text, withTypo(text)]);
+  return old.some(text => norm(text) === norm(prompt)) ? defaultPrompt : prompt;
 }
 
 export function resolveBilingualPrompt(enabled: boolean, customPrompt: string | undefined, defaultPrompt: string): string {

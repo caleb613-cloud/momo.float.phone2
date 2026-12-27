@@ -148,6 +148,18 @@ export function recentDreamLines(characterId: string, before?: { id: string; cre
   ];
 }
 
+const WAKE_HEAD = 70, WAKE_TAIL = 40;
+/** 上一次醒來寫的那段（節錄開頭和結尾）；before 同上。沒有回空字串 */
+export function lastDreamWake(characterId: string, before?: { id: string; createdAt: number }): string {
+  const mine = (item: Record<string, unknown>) => item.characterId === characterId && (!before || (item.id !== before.id && (Number(item.createdAt) || 0) <= before.createdAt));
+  const wakes = [
+    ...readList(DREAMS_KEY).filter(mine).map(d => ({ at: Number(d.createdAt) || 0, text: String(d.wakeStory ?? "") })),
+    ...readList(DREAM_STORIES_KEY).filter(mine).map(s => ({ at: Number(s.createdAt) || 0, text: String(list(s.turns).find(t => t?.role === "wake")?.text ?? "") })),
+  ].map(wake => ({ ...wake, text: wake.text.replace(/\s+/g, " ").trim() })).filter(wake => wake.text);
+  const text = wakes.sort((a, b) => b.at - a.at)[0]?.text ?? "";
+  return text.length > WAKE_HEAD + WAKE_TAIL ? `${text.slice(0, WAKE_HEAD)}…${text.slice(-WAKE_TAIL)}` : text;
+}
+
 type Names = { char: string; user: string };
 
 /** 這場夢照誰的：抽到的方向、她寫的主題，或（舊的夢）前文 */

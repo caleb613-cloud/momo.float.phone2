@@ -236,10 +236,27 @@ export const OFFLINE_FOCUS_HINTS = [
 /** 兩人站在一起、或要接使用者動作才寫得出來的切入點：不能見面、使用者不在場時不抽 */
 const TOGETHER_HINT = /兩人之間|\{user\}/;
 
-function offlineFocusHintText(charName: string, userName: string, rand: () => number, apart = false): string {
+// 切入點照這段線下已經寫了幾段輪流，相鄰兩段不會一樣；同一段重寫時再避開剛用過的那個。不另外存東西
+type OfflineFocusTurn = { at: number; last?: string };
+const lastFocus = new Map<string, string>();
+export function offlineFocusTurn(sessionId: string): OfflineFocusTurn {
+  const start = Array.from(sessionId).reduce((sum, ch) => sum + (ch.codePointAt(0) ?? 0), 0);
+  return { at: start + loadChatOfflineTurns(sessionId).length, last: lastFocus.get(sessionId) };
+}
+const FOCUS_LEAD = "- 切入點（換個角度寫，不用硬套）：";
+/** 真的要送出時才記（預覽不記）：下一輪就不會再抽到同一個 */
+export function noteOfflineFocus(sessionId: string, messages: ReadonlyArray<{ content: unknown }>, charName: string, userName: string): void {
+  const line = messages.flatMap(m => (typeof m.content === "string" && m.content.includes(FOCUS_LEAD) ? m.content.split("\n") : [])).filter(x => x.startsWith(FOCUS_LEAD)).pop();
+  const used = line && OFFLINE_FOCUS_HINTS.find(hint => line === FOCUS_LEAD + fillFocus(hint, charName, userName));
+  if (used) lastFocus.set(sessionId, used);
+}
+const fillFocus = (hint: string, charName: string, userName: string) => hint.replace(/\{char\}/g, charName).replace(/\{user\}/g, userName);
+
+function offlineFocusHintText(charName: string, userName: string, rand: () => number, apart = false, turn?: OfflineFocusTurn): string {
   const hints = apart ? OFFLINE_FOCUS_HINTS.filter(hint => !TOGETHER_HINT.test(hint)) : OFFLINE_FOCUS_HINTS;
-  const idx = Math.min(hints.length - 1, Math.floor(rand() * hints.length));
-  return hints[Math.max(0, idx)].replace(/\{char\}/g, charName).replace(/\{user\}/g, userName);
+  let idx = turn ? turn.at % hints.length : Math.min(hints.length - 1, Math.floor(rand() * hints.length));
+  if (turn && hints[idx] === turn.last) idx = (idx + 1) % hints.length;
+  return fillFocus(hints[Math.max(0, idx)], charName, userName);
 }
 
 export function pickOfflineFocusHint(charName: string, userName: string, rand: () => number = Math.random): string {
@@ -266,6 +283,8 @@ export type OfflineTurnReminderInput = {
   /** 不能見面：不給「兩人之間的距離」這類站在一起的切入點 */
   noMeeting?: boolean;
   rand?: () => number;
+  /** 輪到哪一個切入點（offlineFocusTurn）；沒給就隨機 */
+  focus?: OfflineFocusTurn;
 };
 
 export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): string {
@@ -297,7 +316,7 @@ export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): strin
   lines.push(absent
     ? `- ${userName}不在場：禁止寫${userName}出現、說話或被誰察覺；鏡頭跟著在場的成員，寫他們彼此之間的事。`
     : `- ${userName}的言行只照${userName}實際寫的，不編${userName}沒說、沒做、沒遇到的事。`);
-  if (novel) lines.push(`- 切入點（換個角度寫，不用硬套）：${offlineFocusHintText(group ? "角色們" : charName, userName, input.rand ?? Math.random, absent || input.noMeeting === true)}`);
+  if (novel) lines.push(`${FOCUS_LEAD}${offlineFocusHintText(group ? "角色們" : charName, userName, input.rand ?? Math.random, absent || input.noMeeting === true, input.focus)}`);
   return lines.join("\n");
 }
 
