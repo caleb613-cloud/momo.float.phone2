@@ -24,7 +24,7 @@ import { normalizeScriptForMatch } from "./simplified-normalizer";
 import { buildAiSelfStableBlock, buildRealWorldPromptBlock, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { adaptChatOutputRules, adaptFactoryTone } from "./chat-alive";
 import { adaptPresetFactoryText } from "./preset-factory-compat";
-import { buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
+import { buildStoryHabitBlock, buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
 import { activationItemsFor, entryInScenes, scenesForTags } from "./worldbook-scenes";
 import { chainWorldBookEntries } from "./worldbook-chain";
@@ -1182,7 +1182,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
     if (input.storyMeet) {
         blocks.push({
-            text: buildStoryMeetBlock(input.storyMeet, resolvedUserName),
+            text: [buildStoryMeetBlock(input.storyMeet, resolvedUserName), buildStoryHabitBlock(input.storyMeet)].filter(Boolean).join("\n\n"),
             role: "system",
             depth: 0,
             order: 6,

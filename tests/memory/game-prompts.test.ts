@@ -121,6 +121,18 @@ test("鬥地主：先選牌再說話，分得出隊友和對手；系統牌友�
     assert.ok(mate.includes("先選好一個出牌編號，再配合這一手說") && !mate.includes("再選一個出牌編號"));
 });
 
+test("鬥地主：會拆三張、對子的選項有標，選了照樣出得去；不會拆的不標", async () => {
+    const g = ddz({ host: '{"choice":2,"say":"收下。"}' });
+    const card = (id: number, rank: number) => ({ id, rank, suit: "♠" });
+    g.t.G.players[2].hand = [card(11, 6), card(12, 7), card(13, 7), card(14, 7), card(15, 9), card(16, 9), card(17, 16), card(18, 17)];
+    await g.t.aiTurn(g.t.G.players[2]);
+    assert.equal(g.calls.length, 1);
+    const lines = textOf(g.calls[0]).split("\n").filter(l => /^\d+\. /.test(l));
+    assert.ok(lines.includes("1. 單[6]") && lines.includes("2. 單[7]（會拆三張）") && lines.includes("3. 單[9]（會拆對子）"), lines.join("|"));
+    assert.ok(lines.some(l => /王炸\[[^\]]+\]$/.test(l)), "整副王炸不標");
+    assert.equal(g.t.G.players[2].hand.filter((c: { rank: number }) => c.rank === 7).length, 2);
+});
+
 test("鬥地主收尾：寫明兩人的身份與輸贏；記憶只寫真的發生的事", async () => {
     const g = ddz({ char: "走吧，下一局。" });
     await g.t.endGame(1);

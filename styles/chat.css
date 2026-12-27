@@ -7531,14 +7531,6 @@
   background: var(--chat-sent);
 }
 .chat-room-wrapper[data-has-bg-image] [data-msg-id]:not(.chat-bubble-media) { box-shadow: var(--ui-shadow-card); }
-/* 查詢聊天記錄在聊天室外面，拿不到上面的變數：自己的泡泡用同一組顏色 */
-.chat-settings-layer .chat-bubble-role-user:where(:not(.chat-bubble-media)) {
-  background: color-mix(in srgb, var(--c-panel) 90%, black);
-  color: var(--c-text-title);
-}
-:where([data-float-theme="dark"][data-float-dark]) .chat-settings-layer .chat-bubble-role-user:where(:not(.chat-bubble-media)) {
-  background: var(--c-bubble-self);
-}
 /* Keep the original voice bubble surface around the playback controls. */
 .chat-room-wrapper [data-media="audio"] {
   border-radius: 22px;

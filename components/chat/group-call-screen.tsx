@@ -362,7 +362,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                     else { setInterimText(""); setCallState("IDLE"); }
                 }
             },
-        }, "zh-CN");
+        }, "zh-TW");
 
         sttRef.current = stt;
         if (stt.isSupported) stt.start();

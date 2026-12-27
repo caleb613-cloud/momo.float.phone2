@@ -288,9 +288,6 @@ html:root:root:root .chat-info-root[data-photo] .chat-list-page.chat-info-sky {
   & select option { background: var(--photo-solid); color: var(--photo-ink); }
   & .modal-overlay::before { content: none; }
   & .modal-overlay :is(.modal-dialog, .modal-sheet, .chat-info-sheet) { border-color: var(--photo-line); background: var(--photo-tint) !important; }
-  & .chat-info-sub .chat-sys-msg { background: var(--photo-pill); }
-  & .chat-info-sub .chat-bubble-role-assistant:not(.chat-bubble-media) { background: var(--photo-tint); }
-  & .chat-info-sub .chat-bubble-role-user:not(.chat-bubble-media) { background: rgb(206 220 243 / 88%); }
   & .css-scheme-overlay > .modal-dialog { --scheme-top: 22cqh; }
   & .letter-overlay { text-shadow: none; }
 }

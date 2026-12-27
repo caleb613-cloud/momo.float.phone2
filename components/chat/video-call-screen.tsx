@@ -537,7 +537,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     else { setInterimText(""); setCallState("IDLE"); }
                 }
             },
-        }, "zh-CN");
+        }, "zh-TW");
 
         sttRef.current = stt;
         if (stt.isSupported) stt.start();
