@@ -21,7 +21,7 @@ import { buildDreamWakeReality, dreamWakeMaxChars, dreamWakeRules } from "./drea
 import { fillCardNames } from "./user-macro";
 import { loadCharacterWorldGroups } from "./character-world-storage";
 import { LLM_CUT_MESSAGES, llmCutReason } from "./llm-cut";
-import { DREAMS_KEY, DREAM_ADULT_RULE, dreamCastLines, dreamOddnessLines, dreamOddnessShort, dreamDirectionLabel, dreamDirectionLines, dreamIdentityRule, drawDreamPlan, dreamChatUse, recentDreamLines, type DreamCast, type DreamChatUse, type DreamDirection, type DreamOddness, type DreamPlan } from "./dream-variety";
+import { DREAMS_KEY, DREAM_ADULT_RULE, dreamCastLines, dreamOddnessLines, dreamOddnessShort, dreamDirectionLabel, dreamDirectionLines, dreamIdentityRule, drawDreamPlan, dreamChatUse, lastDreamWake, recentDreamLines, type DreamCast, type DreamChatUse, type DreamDirection, type DreamOddness, type DreamPlan } from "./dream-variety";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
 
 export { DREAMS_KEY };
@@ -415,7 +415,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
   const wakeRules = [
     ...(wakeReality ? [wakeReality, ""] : []),
     ...(ctx.mood ? [ctx.mood, ""] : []),
-    ...dreamWakeRules({ char: name, user: userName }, false, plan.cast),
+    ...dreamWakeRules({ char: name, user: userName }, false, plan.cast, false, lastDreamWake(character.id)),
     "- 用小說筆法，貼近你的性格；這段不受上面「不要說夢裡、我夢到」的限制，可以寫他意識到那是一場夢。",
     DREAM_PEEK_WAKE_FOCUS[style],
   ];

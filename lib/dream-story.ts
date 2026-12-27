@@ -34,6 +34,7 @@ import {
   normalizeDreamOddness,
   drawDreamPlan,
   normalizeDreamDirection,
+  lastDreamWake,
   recentDreamLines,
   type DreamBasis,
   type DreamCast,
@@ -214,7 +215,11 @@ export const DREAM_STYLE_FOCUS: Record<OfflineStyle, string> = {
   action: "- **這場夢側重看得見的**：以{{char}}的動作、表情、語氣、停頓、手邊的東西和場景變化為主，情緒從這些細節裡透出來；內心只佔一小部分（大約一兩成），用一兩句點到為止，不大段剖白。",
 };
 
-export function dreamStyleReminder(style: OfflineStyle, name: string): string {
+export function dreamStyleReminder(style: OfflineStyle, name: string, awake = false): string {
+  // 醒來只有他一個人：不提對白
+  if (awake) return normalizeOfflineStyle(style) === "inner"
+    ? `（寫法提醒：這一段${name}獨處，側重內心：心理活動、沒說出口的念頭和情緒拉扯要佔一半左右，穿插在動作和感官裡。）`
+    : `（寫法提醒：這一段${name}獨處，側重看得見的：動作、神情和場景為主，內心只用一兩句點到。）`;
   return normalizeOfflineStyle(style) === "inner"
     ? `（寫法提醒：這一段側重${name}的內心：心理活動、沒說出口的念頭和情緒拉扯要佔一半左右，每個動作與對白都帶出他心裡的那一層。）`
     : `（寫法提醒：這一段側重看得見的：動作、神情、語氣和場景為主，${name}的內心只用一兩句點到。）`;
@@ -257,7 +262,7 @@ function isWakeTurn(story: DreamStory, action: DreamStoryAction): boolean {
 
 /** 組裝一輪的訊息（純函式，方便測試）。整場夢都帶上，真的太長才從最舊的縮；這一輪她寫的內容放在最後一則。 */
 export function buildDreamStoryMessages(
-  ctx: Pick<DreamContext, "name" | "userName" | "realWorld"> & Partial<DreamContext> & { wakeReality?: string; recentDreams?: string[] },
+  ctx: Pick<DreamContext, "name" | "userName" | "realWorld"> & Partial<DreamContext> & { wakeReality?: string; recentDreams?: string[]; lastWake?: string },
   story: DreamStory,
   action: DreamStoryAction,
 ): Array<{ role: "system" | "user" | "assistant"; content: string }> {
@@ -321,7 +326,7 @@ export function buildDreamStoryMessages(
     ...(ctx.wakeReality ? ["", ctx.wakeReality] : []),
     ...(ctx.mood ? ["", ctx.mood] : []),
     "",
-    ...dreamWakeRules({ char: name, user: userName }, story.aware === true, cast, true),
+    ...dreamWakeRules({ char: name, user: userName }, story.aware === true, cast, true, ctx.lastWake),
     "- 筆法照上面的寫法（內心／動作側重、人稱、分段），但篇幅改照這裡說的長短。",
     "只輸出醒來這一段的正文。",
   ].join("\n");
@@ -378,7 +383,7 @@ export function buildDreamStoryMessages(
   }
   // 側重提醒放在最後一則（離生成最近，世界書與角色卡的寫作指示都在前面）
   const last = messages[messages.length - 1];
-  const reminder = [awake ? "" : dreamDirectionReminder(basis, opened), merged ? mergeHouseProse(dreamStyleReminder(story.style, name)) : dreamStyleReminder(story.style, name), dreamProseReminder(names, awake, merged)].filter(Boolean).join("\n");
+  const reminder = [awake ? "" : dreamDirectionReminder(basis, opened), merged ? mergeHouseProse(dreamStyleReminder(story.style, name, awake)) : dreamStyleReminder(story.style, name, awake), dreamProseReminder(names, awake, merged)].filter(Boolean).join("\n");
   if (last.role === "user") last.content += `\n${reminder}`;
   else messages.push({ role: "user", content: reminder });
   return messages;
@@ -413,7 +418,7 @@ export async function generateDreamStoryTurn(story: DreamStory, action: DreamSto
     : action.kind === "wake" || wakingResume
       ? buildDreamWakeReality({ characterId: story.characterId, name: ctx.name, userName: ctx.userName, timeZone: ctx.character.timeZone, ...(wakingResume ? { now: new Date(lastTurn.at) } : {}) })
       : undefined;
-  const messages = buildDreamStoryMessages({ ...ctx, wakeReality, recentDreams: recentDreamLines(story.characterId, story) }, story, action);
+  const messages = buildDreamStoryMessages({ ...ctx, wakeReality, recentDreams: recentDreamLines(story.characterId, story), ...(action.kind === "wake" || wakingResume ? { lastWake: lastDreamWake(story.characterId, story) } : {}) }, story, action);
   // 不設輸出上限（跟私聊一樣交給 API 自己的上限）：Gemini 等會把思考算進上限，設 4096 時內心寫得多就會寫到一半被切
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), DREAM_STORY_TIMEOUT_MS);

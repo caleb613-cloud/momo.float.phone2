@@ -108,7 +108,7 @@ const INNER_THOUGHT_RULE_AI_SELF = "[內心] 只寫你身為 AI 此刻真實的�
 import { buildToneSamplesBlock } from "./real-world/tone-samples";
 import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, normalizeTimeZone, type CharacterTimeContext } from "./character-time";
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
-import { buildOfflineBridgeMessages, buildOfflineTurnReminder, offlineNoMeeting, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
+import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, offlineNoMeeting, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { buildOpenerHint, buildRhythmHint } from "./chat-rhythm";
 import { todayLines } from "./date-anchors";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
@@ -2295,6 +2295,7 @@ export function renderPrivateChatTailSection(
                 novel,
                 factoryLength: state.llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)),
                 noMeeting,
+                focus: offlineFocusTurn(ctx.session.id),
             })];
         }
         case "now": {
@@ -2893,6 +2894,7 @@ export async function generateOfflineChatCompletion(
             excludeOfflineSessionId: session.id,
         },
     );
+    noteOfflineFocus(session.id, llmMessages, character.name, userIdentity?.name?.trim() || "對方");
     const summaryTag = preset?.story_summary_tag?.trim() || "summary";
     const thinkingTag = preset?.thinking_tag?.trim() || "thinking";
     const offlineTagEnabled = preset?.offline_thinking_enabled === true;

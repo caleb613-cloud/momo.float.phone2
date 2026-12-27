@@ -5,15 +5,19 @@ import { WHO_DOES_WHAT_RULE } from "./who-does-what";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
 import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
 
-/** story 線下、劇情、攻略本、黑市小劇場、漫卷；dream 夢境（沒有「重要的時刻」）；first 日記與信；interview 專訪；cocreate 共創；base 其他長文（冒險、特調） */
-export type HouseProseKind = "base" | "story" | "dream" | "first" | "interview" | "cocreate";
+/** story 線下、劇情、攻略本、黑市小劇場、漫卷；dream 夢境（沒有「重要的時刻」）；first 時光信；diary 日記；interview 專訪；cocreate 共創；base 其他長文（冒險、特調） */
+export type HouseProseKind = "base" | "story" | "dream" | "first" | "diary" | "interview" | "cocreate";
 
 /** 這本世界書就是同一套文風：綁了就不再送內建的第一、二部分 */
 export const PROSE_BOOK_ID = "wb-float-20";
 export const HOUSE_PROSE_LEAD = "【內建文風】角色設定、世界設定、使用者自己寫的提示詞，和上下文規定的輸出格式、篇幅、人稱都優先。使用者在 App 裡選的文風或寫法，在節奏、內心和動作的比重、對白多寡、輕重上優先。跟下面衝突時照它們的；但下面每一條「禁止」、禁用套話、禁用 AI 腔、不代寫使用者、不重複比喻，選了哪種寫法都照樣有效。";
 
+const STYLE_NOVEL = "像台灣出版的小說或散文";
+/** 日記：正面的引導換成寫給自己，底下的禁止照舊 */
+const STYLE_DIARY = "像他寫給自己看的日記，細節從他會注意的小事取，長短和口氣照他平常的習慣";
+
 const COMMON = [
-  "【文風】寫得細膩、具體、有畫面，像台灣出版的小說或散文。只管文字，不改角色的性格、口吻和關係。",
+  `【文風】寫得細膩、具體、有畫面，${STYLE_NOVEL}。只管文字，不改角色的性格、口吻和關係。`,
   "- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。",
   "- 重要的地方寫細，過場一兩句帶過，禁止每段一樣濃。",
   "- 內容要往下走，禁止把上一段換句話再說一次。",
@@ -86,6 +90,8 @@ const SENSE_TALK = [
   "- 對方笑著照做、配合、吐槽，多半是在鬧著玩。先分清楚是玩笑還是認真，禁止拿對方的配合當成對方認同，或當成自己說對了的證明。",
   "- 回話前先看清楚這句在回哪一句、剛剛是誰先說的、誰做了什麼，禁止把自己說過的話算到對方頭上。",
 ].join("\n");
+/** 只給故事類：夢裡的安排照夢的規矩，日記和信不在當下約定事情 */
+const SENSE_HELP = "- 約定要靠別人幫忙才成立時，那個人得在設定或前文裡真的答應過；禁止臨時編一個已經答應幫忙的人，還沒問的就說要去問。";
 // 夢境的提示詞不能點破這是夢：只說人的話和反應要說得通，場景怎麼變照那邊的規矩
 const SENSE_DREAM = [
   "【合常理】",
@@ -135,7 +141,7 @@ export const PROSE_SECTIONS: ReadonlyArray<{ id: ProseSection; label: string; wh
   { id: "cocreate", label: "共創", where: "一起寫的作品正文" },
 ];
 export const PROSE_DEFAULTS: Record<ProseSection, string> = {
-  common: [COMMON, PEOPLE, SENSE_BASE, SENSE_TALK].join("\n"),
+  common: [COMMON, PEOPLE, SENSE_BASE, SENSE_TALK, SENSE_HELP].join("\n"),
   fiction: [FICTION, MOMENTS, RHYTHM].join("\n"),
   first: FIRST, interview: INTERVIEW, cocreate: COCREATE,
 };
@@ -182,11 +188,12 @@ export function sendsHouseBase(books: readonly Book[] = []): boolean {
 export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { canReply = true }: { canReply?: boolean } = {}): string {
   if (!houseProseEnabled()) return "";
   const base = sendsHouseBase(books);
-  const fiction = kind === "story" || kind === "dream", alone = kind === "first" || kind === "interview";
+  const fiction = kind === "story" || kind === "dream", diary = kind === "diary", alone = kind === "first" || diary || kind === "interview";
   const defaults = DEFAULT_BLOCKS();
   // 某一種 App 只帶半段的，她沒改過才換成那半段；改過就照她寫的整段送
   const variant = (block: { head: string; text: string }): string => {
     if (block.text !== defaults.get(block.head)) return canReply ? block.text : block.text.split("\n").filter(line => line !== WAIT).join("\n");
+    if (block.head === "文風" && diary) return block.text.replace(STYLE_NOVEL, STYLE_DIARY);
     if (block.head === "像真的人" && alone) return PEOPLE_ALONE;
     if (block.head === "合常理") return kind === "dream" ? `${SENSE_DREAM}\n${SENSE_TALK}` : alone ? SENSE_BASE : block.text;
     if (block.head === "重要的時刻" && !canReply) return block.text.split("\n").filter(line => line !== WAIT).join("\n");
@@ -201,7 +208,7 @@ export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { 
     ...common.filter(block => people.has(block.head) && (fiction || alone)),
     ...story.filter(block => block.head === "重要的時刻" && kind === "story"),
     ...story.filter(block => base && block.head === "節奏"),
-    ...(alone || kind === "cocreate" ? blocks(proseText(kind as ProseSection)) : []),
+    ...(alone || kind === "cocreate" ? blocks(proseText(diary ? "first" : kind as ProseSection)) : []),
   ].map(variant).filter(text => text.trim());
   return parts.length ? [HOUSE_PROSE_LEAD, ...parts].join("\n") : "";
 }
@@ -211,7 +218,7 @@ export function houseProseKindForTags(tags: readonly string[]): HouseProseKind |
   const has = (tag: string) => tags.includes(tag);
   if ((has("chat") || has("group_chat")) && has("offline")) return "story";
   if (["story", "vn", "black_market_theater"].includes(tags[0])) return "story";
-  if (has("diary") && has("entries")) return "first";
+  if (has("diary") && has("entries")) return "diary";
   if (has("interview_magazine")) return "interview";
   if (has("cocreate") && has("write")) return "cocreate";
   return null;

@@ -22,6 +22,7 @@ import { describeScheduleNow } from "./schedule-now";
 import { characterWeekStart, scheduleTimeZoneOf } from "./char-routine";
 import { parseStoryResponse } from "./story-parser";
 import { STORY_PARSER_VERSION } from "./story-parser";
+import { STORY_TAIL_TAGS } from "./story-tail";
 import { loadStoryMessages, loadStorySessions, replaceStoryMessages, resolveActiveStorySchemes,
   effectiveStorySettings, upgradeStoryProsePrompt, upgradeStoryTailPrompt, type StoryCharacterSettings, type StoryMessage } from "./story-storage";
 import type { ChatMessage } from "./chat-storage";
@@ -108,6 +109,13 @@ function selectStoryPresetPrompts(preset: PresetConfig | null, selectedIds?: str
   };
 }
 
+/** 有狀態列或小劇場時，把這一局的欄位順序講一次（輸出格式的範本只有兩欄）。自己寫了別的位置的方案照她的，不加 */
+function storyFieldOrder(tails: readonly string[]): string {
+  const on = tails.map((prompt, i) => ({ prompt, tag: STORY_TAIL_TAGS[i] })).filter(({ prompt }) => prompt);
+  if (!on.length || on.some(({ prompt, tag }) => !prompt.startsWith(`在 </content> 之後、<summary> 之前輸出 <${tag}>`))) return "";
+  return `這一局的欄位順序：${["content", ...on.map(({ tag }) => tag), "summary"].map(tag => `<${tag}>`).join(" → ")}，每個都要寫。`;
+}
+
 /** 沒進設定頁按過儲存的，也照畫面顯示的預設送 */
 export function buildStorySettingsPrompt(value: StoryCharacterSettings | undefined): string {
   const settings = effectiveStorySettings(value);
@@ -117,6 +125,7 @@ export function buildStorySettingsPrompt(value: StoryCharacterSettings | undefin
   // 怎麼稱呼使用者（第二／第三人稱、名字）由貼在最後的「這一輪的寫法」講一次，這裡不重複
   // 方案定義統一存於公用倉庫，角色設定只帶“啟用哪一個”的 id
   const { proseStyle, status, theater } = resolveActiveStorySchemes(settings);
+  const tails = [status, theater].map(scheme => upgradeStoryTailPrompt(scheme?.prompt?.trim() || ""));
   return [
     "# 當前劇情 APP 專屬生成設定",
     `正文長度以 ${minChars}—${maxChars} 字為目標；不得為了湊字數重複內容。`,
@@ -125,8 +134,8 @@ export function buildStorySettingsPrompt(value: StoryCharacterSettings | undefin
     proseStyle?.prompt?.trim() ? "" : (settings.proseStylePrompt?.trim() || ""),
     settings.extraPrompt?.trim() || "",
     ...(settings.customPromptEntries || []).filter((item) => item.enabled && item.content.trim()).map((item) => `專屬條目【${item.name || "未命名"}】：${item.content.trim()}`),
-    upgradeStoryTailPrompt(status?.prompt?.trim() || ""),
-    upgradeStoryTailPrompt(theater?.prompt?.trim() || ""),
+    ...tails,
+    storyFieldOrder(tails),
   ].filter(Boolean).join("\n");
 }
 
