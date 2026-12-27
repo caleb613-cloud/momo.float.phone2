@@ -30,6 +30,7 @@ import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { getCustomStickerExample, getCustomStickerNames } from "./custom-sticker-storage";
 import { previewMessagesForApi, sendLLMRequest, sendLLMStreamRequest, type ChatEngineError } from "./chat-engine";
+import { isCharacterGone } from "./gone";
 import { buildCalendarScheduleMarker, cleanScheduleTitle, formatCalendarScheduleItemForPrompt, loadCalendarWeekPlan, cloneWeekPlanWithManualEdits, normalizeGeneratedScheduleItems, zonedWallClock } from "./calendar-storage";
 import { kvGet, kvSet } from "./kv-db";
 import { llmCutReason } from "./llm-cut";
@@ -587,6 +588,7 @@ export async function generateWeeklyCalendarSchedule(
 
 /** 把模型寫的日程存進這幾天；沒寫到的日子保留原本的條目。 */
 export function saveScheduleText(ownerId: string, weekStart: string, dates: readonly string[], rawText: string, cut: boolean): { items: CalendarScheduleItem[]; incomplete: string[] } {
+  if (isCharacterGone(ownerId)) return { items: [], incomplete: [...dates] }; // 等的時候他被刪了
   const items = dropFalsePromises(parseScheduleLines(rawText, dates), loadUserPlanContext(ownerId));
   if (items.length === 0) return { items: [], incomplete: [...dates] };
   const incomplete = findIncompleteScheduleDates(rawText, items, dates, cut);

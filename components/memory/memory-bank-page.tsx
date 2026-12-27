@@ -5,6 +5,7 @@ import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileTex
 import { ConfirmDialog } from "@/components/ui/modal";
 import { getMemoryEventSourceTag, MEMORY_SOURCE_TAG_ORDER, MemoryTimeline } from "./memory-timeline";
 import { Toggle } from "@/components/ui/form";
+import { useTabScroll } from "./use-tab-scroll";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
 import type { MemoryEntry, MemoryConfig } from "@/lib/memory-types";
@@ -57,6 +58,7 @@ import { boxMemberIds, isBox } from "@/lib/memory-boxes";
 import { userEditMeta } from "@/lib/memory-patch";
 import { compareByMemoryTime, isDateKey, memoryDateKey, memoryShortDateRange, refreshBoxTimeSpan, withMemoryDate } from "@/lib/memory-date-edit";
 import { getSystemTimeZone, normalizeTimeZone } from "@/lib/character-time";
+import { dismissedUndo, dismissUndo } from "@/lib/dismissed-undo";
 import { deleteWithBackup, lastDeleteRecord, restoreDeleted, type DeleteRecord } from "@/lib/memory-delete-backup";
 import { integrateBox } from "@/lib/memory-box-runner";
 import { MEMORY_BUSY_MESSAGE, unboxBoxes } from "@/lib/memory-unbox-runner";
@@ -326,7 +328,11 @@ export function MemoryBankPage({
     const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
     const [lastDelete, setLastDelete] = useState<DeleteRecord | null>(null);
     /** 這次開著時收起的那筆復原提示（換角色或重新整理後再出現） */
-    const [hiddenDeleteId, setHiddenDeleteId] = useState<string | null>(null);
+    // 按叉收起的是哪一次：每個角色各記一份，重進也不再出現
+    const [hiddenDeletes, setHiddenDeletes] = useState<Record<string, string>>({});
+    const undoPlace = `memory:${selectedCharId}`;
+    const hiddenDeleteId = hiddenDeletes[undoPlace] ?? dismissedUndo(undoPlace);
+    const setHiddenDeleteId = (id: string) => { dismissUndo(undoPlace, id); setHiddenDeletes(prev => ({ ...prev, [undoPlace]: id })); };
     const [restoringDelete, setRestoringDelete] = useState(false);
     /** 對話校準：正在校準的那條，與上一次校準（可以復原） */
     const [calibrating, setCalibrating] = useState<MemoryEntry | null>(null);
@@ -519,6 +525,8 @@ export function MemoryBankPage({
         setCalibrating(null);
     }, [selectedCharId]);
 
+    const tabScrollRef = useTabScroll(view === "list" ? undefined : selectedCharId, activeTab, view === "detail", !loading);
+
     // 換分頁或換角色時離開多選
     useEffect(() => {
         setSelectMode(false);
@@ -569,7 +577,6 @@ export function MemoryBankPage({
             setEntryMenuId(null);
             exitSelectMode();
             setLastDelete(lastDeleteRecord(selectedCharId) ?? null);
-            setHiddenDeleteId(null);
             loadCharacterList();
             showNotice(`已刪除 ${targets.length} 條，可以復原`);
         } catch (error) {
@@ -1413,7 +1420,7 @@ export function MemoryBankPage({
         return (
             <div className="flex flex-col absolute inset-0 overflow-hidden" style={{ padding: "0 16px" }}>
                 {/* Content */}
-                <div className="memory-detail-scroll flex-1 overflow-y-auto flex flex-col gap-2 min-h-0">
+                <div ref={tabScrollRef} className="memory-detail-scroll flex-1 overflow-y-auto flex flex-col gap-2 min-h-0">
                     <MemoryDetailBoundary>
                     {loading ? (
                         <p className="text-center ts-14 mt-10 text-secondary">

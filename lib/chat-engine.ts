@@ -63,6 +63,11 @@ import { setDebugPromptSnapshot, type DebugPromptSnapshot } from "./debug-store"
 import { extractFinishReason } from "./api-helpers";
 import { fetchLlmPayload } from "./llm-http";
 import { trimPartialReply } from "./generation-journal";
+import { askAboutLetter } from "./future-letters";
+import { HIS_LETTER_MARK, hisLetterOffer, keepHisLetter } from "./his-letters";
+import { takeLetterFromReply, type LetterInReply } from "./letter-tag";
+import { overusedTopics, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic } from "./rested-topics";
+import { coolingLines, coolingPlans, promisedPlans, type CoolingPlan } from "./plan-cooldown";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { recordMemoryUsage } from "./memory-usage-log";
@@ -93,7 +98,7 @@ import { composeRealWorldMessage, dropLinesAlreadySent, insertRealWorldMessage }
 import { isFuturePromptNow, resolvePromptNow } from "./prompt-now";
 import { buildPersonaAnchor, countRecentApologies } from "./persona-anchor";
 import { buildMoodPromptLine } from "./mood-tracker";
-import { buildGoalsPromptLine } from "./char-goals";
+import { buildGoalsPromptLine, loadCharGoals } from "./char-goals";
 import { buildWalletPromptLine } from "./char-wallet";
 
 // 語音、視訊通話的格式段落沒有寫 [內心]…[/內心] 的樣子，只有這一行提到 [內心]：不講收尾，模型就會漏寫
@@ -425,6 +430,8 @@ type ChatPromptBuildOptions = {
      * 都是組裝當下的資訊，到時候早就不準，不帶。
      */
     snapshotForLater?: boolean;
+    /** 聊天室裡回她訊息的那一次：條件符合時附上「可以寫信」那一小段（見 his-letters） */
+    mayWriteLetter?: boolean;
 };
 
 function matchesPromptProfileRef(prompt: { identifier: string; name?: string }, refs: Set<string>): boolean {
@@ -540,7 +547,7 @@ function isRealUserHistoryMessage(message: ChatMessage): boolean {
 /** history 末尾是工具流程訊息（工具結果/工具通知/記憶寫入請求）→ 當前處於同一次生成的工具迴圈中段。 */
 function isToolFlowHistoryMessage(message: ChatMessage): boolean {
     return message.mediaType === "tool_result"
-        || message.mediaType === "tool_notice"
+        || (message.mediaType === "tool_notice" && !message.mediaData?.letterEvent)
         || message.mediaType === "memory_write_request";
 }
 
@@ -2111,7 +2118,7 @@ export function buildPrivateChatRealWorldParts(input: {
 export type PrivateChatTailKey =
     | "blacklist" | "meetingInvite" | "remark" | "realWorld" | "pins" | "offlineReminder"
     | "now" | "innerCarry" | "innerRule" | "goals" | "wallet" | "mood" | "offlineBridge"
-    | "rhythm" | "opener" | "followUp" | "proactiveFollowUp" | "personaAnchor";
+    | "rhythm" | "opener" | "followUp" | "proactiveFollowUp" | "hisLetter" | "restedTopics" | "personaAnchor";
 
 /** 會隨「現在」或最新幾則聊天改變的段落：微信雲端回覆不能在同步那一刻寫死，改成到點再挑對應時段的版本。 */
 export const PRIVATE_CHAT_TAIL_TIMED_KEYS: readonly PrivateChatTailKey[] = ["now", "innerCarry", "mood", "offlineBridge", "opener", "followUp"];
@@ -2129,6 +2136,8 @@ export type PrivateChatTailContext = {
     resolvedAppId: string;
     /** 貼在最新訊息旁的便利貼（私聊才有；null＝留在開頭的核心記憶裡或沒有） */
     pins: string | null;
+    /** 這次想起的長期記憶（送出的那份文字）：看哪些約定今天已經主動提過 */
+    memories?: string;
     realWorldLines: string[];
     realWorldBlocks: string[];
     nowRealityLines: string[];
@@ -2136,9 +2145,60 @@ export type PrivateChatTailContext = {
     proactiveTurn: boolean;
     /** 語音、視訊通話：回覆會唸出來，不帶邀請卡、備註標記這些要輸出標記的段落（[內心] 照帶，通話畫面會收起來） */
     isCall?: boolean;
+    /** 她傳了訊息、他本來就要回的那一次：可以順便寫一封信 */
+    mayWriteLetter?: boolean;
 };
 
 type PrivateChatTailState = { llmMessages: LLMMessage[]; realWorldMessage: string };
+
+/** 她說過不要再提、還沒自己提起的事（同一次組裝只看一次歷史） */
+const restedByContext = new WeakMap<ChatMessage[], RestedTopic[]>();
+function restedFor(ctx: PrivateChatTailContext): RestedTopic[] {
+    const known = restedByContext.get(ctx.history);
+    if (known) return known;
+    const rested = updateRestedTopics([ctx.character.id], ctx.history);
+    restedByContext.set(ctx.history, rested);
+    return rested;
+}
+
+const pinItems = (pins: string) => pins.replace(/^【近期要記得】/, "").split("；").reduce<string[]>((items, part) => {
+    // 日期說明裡也有「；」：括號還沒收的接回前一條
+    const last = items.at(-1);
+    if (last && (last.match(/（/g)?.length ?? 0) > (last.match(/）/g)?.length ?? 0)) items[items.length - 1] = `${last}；${part}`;
+    else if (part.trim()) items.push(part);
+    return items;
+}, []);
+/** 名字、稱呼、人設本來就有的詞不算「一件事」 */
+const topicSkip = (ctx: PrivateChatTailContext) => [ctx.character.name, ctx.userIdentity?.name?.trim() ?? "", ctx.session.alias ?? "", ctx.session.characterRemarkForUser ?? "", ctx.character.persona ?? "", ctx.character.personality ?? ""];
+/** 今天已經主動提過、這次先放著的約定（同一次組裝只算一次） */
+const coolingByHistory = new WeakMap<ChatMessage[], Map<string, CoolingPlan[]>>();
+function coolingFor(ctx: PrivateChatTailContext): CoolingPlan[] {
+    // 微信雲端回覆會把同一段聊天按時段重算很多次：同一天的只算一次
+    const byDay = coolingByHistory.get(ctx.history) ?? new Map<string, CoolingPlan[]>();
+    coolingByHistory.set(ctx.history, byDay);
+    const key = `${new Date(ctx.now.getTime() - 5 * 3_600_000).toDateString()}|${ctx.isOfflineMode}|${ctx.pins ?? ""}`;
+    const known = byDay.get(key);
+    if (known) return known;
+    let plans: CoolingPlan[] = [];
+    try {
+        const { goals } = ctx.aiSelf ? { goals: [] } : loadCharGoals(ctx.character.id);
+        plans = coolingPlans({
+            characterId: ctx.character.id,
+            plans: [
+                ...(ctx.pins ? pinItems(ctx.pins) : []).map(text => ({ text, loose: true })),
+                ...promisedPlans(ctx.memories ?? ""),
+                ...goals.map(goal => ({ text: goal.text })),
+            ],
+            history: ctx.history,
+            now: ctx.now.getTime(),
+            timeZone: normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(),
+            skip: topicSkip(ctx),
+            offline: ctx.isOfflineMode,
+        });
+    } catch { /* 讀不到就照常 */ }
+    byDay.set(key, plans);
+    return plans;
+}
 
 /** 算出某一段的內容（可能多則或沒有）。微信雲端按時段重算 PRIVATE_CHAT_TAIL_TIMED_KEYS 也走這裡。 */
 export function renderPrivateChatTailSection(
@@ -2150,7 +2210,24 @@ export function renderPrivateChatTailSection(
     const historyForPrompt = ctx.history;
     const now = ctx.now;
     const userName = userIdentity?.name?.trim() || "對方";
+    // 她說過不要提的事：其他段落也不再帶到（上一輪內心、接續、目標）
+    const quiet = (text: string) => restedFor(ctx).some(item => text.includes(item.word)) || coolingFor(ctx).some(plan => plan.words.some(word => text.includes(word))) ? [] : [text];
     switch (key) {
+        case "restedTopics": {
+            const rested = restedFor(ctx);
+            const cooling = coolingFor(ctx);
+            // 線下一段很長，用過的詞另外有「前文用過的不再寫」管，這裡只帶她說過的
+            const skip = topicSkip(ctx);
+            const covered = (word: string) => cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item)));
+            const overused = ctx.isOfflineMode ? [] : overusedTopics(historyForPrompt, skip).filter(word => !covered(word));
+            const inner = ctx.isOfflineMode ? [] : repeatedInnerTopics(historyForPrompt, skip);
+            const lines = [
+                ...restedTopicLines(rested, overused, userName),
+                ...coolingLines(cooling.filter(plan => !rested.some(item => plan.words.some(word => word.includes(item.word) || item.word.includes(word)))), userName),
+                ...(inner.length ? [`你最近幾輪的內心都繞著${inner.map(word => `「${word}」`).join("、")}：這一輪的 [內心] 禁止再寫這件事，寫你此刻別的念頭。`] : []),
+            ];
+            return lines.length ? [`### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}`] : [];
+        }
         case "blacklist":
             // 當前狀態用一條直白提示兜底；具體拉黑/解除事件已寫入私聊短期記憶。
             return session.isBlacklisted
@@ -2176,8 +2253,15 @@ export function renderPrivateChatTailSection(
         case "realWorld":
             // 由 appendPrivateChatTail 放（要看前面已經講過的行、放在此刻段前）
             return [];
-        case "pins":
-            return ctx.pins !== null ? [`### 便利貼（這幾天要放在心上，自然帶到就好，不用每句都提；已經做完、取消或改期的，禁止再催，照聊天裡最新的說法）\n${ctx.pins}`] : [];
+        case "pins": {
+            if (ctx.pins === null) return [];
+            // 今天主動提過的那幾條先不貼在最新訊息旁邊；他知道這件事，由「先不要提的事」交代
+            const cooling = coolingFor(ctx);
+            const items = pinItems(ctx.pins);
+            const left = items.filter(item => !cooling.some(plan => plan.words.some(word => item.includes(word))));
+            const pins = left.length === items.length ? ctx.pins : left.length ? `【近期要記得】${left.join("；")}` : "";
+            return pins ? [`### 便利貼（這幾天的事，知道就好：被問到、時間快到，或話題剛好講到才說，禁止每次開口都帶到；已經做完、取消或改期的，禁止再催，照聊天裡最新的說法）\n${pins}`] : [];
+        }
         case "offlineReminder": {
             // 線下：貼在最新訊息旁的寫法提醒。人稱、稱呼、只寫發生過的每輪都帶（含本體與改過格式的人）；
             // 小說筆法規則在時（本體以外、出廠格式或按過「加進去」）再帶篇幅、對白、換詞與隨機切入點
@@ -2203,8 +2287,9 @@ export function renderPrivateChatTailSection(
         }
         case "now": {
             const realWorld = loadRealWorldSettings();
+            const letterLine = askAboutLetter(character.id, userName, now.getTime());
             if (!resolvePromptTimeAware(loadChatAppSettings().timeAware)) {
-                return [buildCareLines(userName, realWorld.user.rhythm, historyForPrompt).join("\n")];
+                return [[...buildCareLines(userName, realWorld.user.rhythm, historyForPrompt), ...(letterLine ? [letterLine] : [])].join("\n")];
             }
             const userTz = normalizeTimeZone(realWorld.user.timeZone) || getSystemTimeZone();
             const routine = aiSelf ? null : loadCharRoutine(character.id);
@@ -2224,19 +2309,20 @@ export function renderPrivateChatTailSection(
             // 此刻／現實：現在幾點、作息之外，所在地、天氣、節假日也放在這裡，緊貼最新訊息
             const reality = ctx.nowRealityLines.map(line => `- ${line}`).join("\n");
             const merged = nowBlock && reality ? `${nowBlock}\n${reality}` : (nowBlock || (reality ? `### 現實\n${reality}` : ""));
+            if (letterLine) return [merged ? `${merged}\n- ${letterLine}` : letterLine];
             return merged ? [merged] : [];
         }
         case "innerCarry": {
             if (ctx.statusRegionMode !== "native") return [];
             const carry = buildInnerThoughtCarryLine(historyForPrompt);
-            return carry ? [carry] : [];
+            return carry ? quiet(carry) : [];
         }
         case "innerRule":
             // 內心想法寫什麼：生活型角色以自己的事為主，本體只寫真實的想法和感受
             return ctx.statusRegionMode === "native" ? [(aiSelf ? INNER_THOUGHT_RULE_AI_SELF : INNER_THOUGHT_RULE) + (ctx.isCall ? INNER_THOUGHT_CLOSE_RULE : "")] : [];
         case "goals": {
             const goalsLine = aiSelf ? "" : buildGoalsPromptLine(character.id);
-            return goalsLine ? [goalsLine] : [];
+            return goalsLine ? quiet(goalsLine) : [];
         }
         case "wallet": {
             const walletLine = aiSelf ? "" : buildWalletPromptLine(character.id);
@@ -2272,12 +2358,20 @@ export function renderPrivateChatTailSection(
         case "followUp": {
             // 接續上次：隔了一段時間她才回來，空白前她說過要去做的事，可以問後來怎麼樣（便利貼已記著的不重複）
             const followUp = buildFollowUpLine(historyForPrompt, userName, ctx.pins ?? "");
-            return followUp ? [followUp] : [];
+            return followUp ? quiet(followUp) : [];
         }
         case "proactiveFollowUp": {
             if (!ctx.proactiveTurn) return [];
             const proactiveFollowUp = buildProactiveFollowUpLine(historyForPrompt, userName, now.getTime(), ctx.pins ?? "");
-            return proactiveFollowUp ? [proactiveFollowUp] : [];
+            return proactiveFollowUp ? quiet(proactiveFollowUp) : [];
+        }
+        case "hisLetter": {
+            if (!ctx.mayWriteLetter || ctx.proactiveTurn || ctx.isCall) return [];
+            const offer = hisLetterOffer(character.id, userName, {
+                his: [character.persona, character.personality].filter(Boolean).join("\n"),
+                hers: [userIdentity?.bio, userIdentity?.customSettings].filter(Boolean).join("\n"),
+            }, now.getTime());
+            return offer ? [offer] : [];
         }
         case "personaAnchor":
             // 回話前的人設提醒：緊貼最新訊息，從角色卡與關係設定自動摘
@@ -2332,7 +2426,10 @@ export function appendPrivateChatTail(
     }
     // 便利貼放在現實世界之後、線下每輪提醒與此刻之前（每輪提醒要在最後）
     emit("pins");
-    if (!session.isGroup && isOfflineMode) emit("offlineReminder");
+    if (!session.isGroup && isOfflineMode) {
+        emit("restedTopics");
+        emit("offlineReminder");
+    }
     if (onlineChat) {
         // 活人感：緊貼最新訊息的「此刻」與上一輪內心；只讀已載入的歷史與本機設定，不增加請求
         try {
@@ -2356,9 +2453,22 @@ export function appendPrivateChatTail(
             emit("proactiveFollowUp");
         } catch { /* 接續提示失敗不影響回覆 */ }
         try {
+            emit("hisLetter");
+        } catch { /* 寫信那段失敗不影響回覆 */ }
+        try {
+            emit("restedTopics");
+        } catch { /* 先不要提的事讀不到不影響回覆 */ }
+        try {
             emit("personaAnchor");
         } catch { /* 提醒失敗不影響回覆 */ }
     }
+}
+
+/** 他之前自己約好要傳的：想說的那件事她後來喊停了，就照常找她、不帶那件（使用者自己預約的不動） */
+function wakeIntentFor(characterId: string, options: ChatPromptBuildOptions | undefined, history: ChatMessage[]): string | undefined {
+    const intent = options?.timedWakeIntent;
+    if (!intent || !options?.appTags?.includes("timed_wake")) return intent;
+    return updateRestedTopics([characterId], history).some(item => intent.includes(item.word)) ? "想跟對方說說話，聊別的事" : intent;
 }
 
 export async function buildChatPromptMessages(
@@ -2577,7 +2687,7 @@ export async function buildChatPromptMessages(
         followUpCount: options?.followUpCount,
         followUpDelay: options?.followUpDelay,
         timedWakeElapsedMinutes: options?.timedWakeElapsedMinutes,
-        timedWakeIntent: options?.timedWakeIntent,
+        timedWakeIntent: wakeIntentFor(character.id, options, history),
         periodCareContext: options?.periodCareContext,
         scheduleSummary,
         currentSchedule,
@@ -2620,6 +2730,7 @@ export async function buildChatPromptMessages(
         character,
         userIdentity,
         history: historyForPrompt,
+        memories: longTermMemories,
         now,
         aiSelf,
         characterEra,
@@ -2633,6 +2744,9 @@ export async function buildChatPromptMessages(
         statusRegionMode: statusRegionCfg.mode,
         proactiveTurn,
         isCall: effectiveAppTags?.some(tag => tag === "voice" || tag === "video") === true,
+        // 最後說話的是她才算在回她：點生成續寫、系統事件觸發的都不附
+        mayWriteLetter: options?.mayWriteLetter === true && !promptProfile
+            && historyForPrompt.filter(message => message.role === "user" || message.role === "assistant").slice(-1).some(isRealUserHistoryMessage),
     };
     appendPrivateChatTail(llmMessages, privateTail);
     if (avatarChangeIntent) {
@@ -2872,9 +2986,10 @@ async function generateNativeChatCompletion(
         options?: ChatPromptBuildOptions & { signal?: AbortSignal };
         callbacks?: ChatCompletionCallbacks;
         bailoutRef: ReplyBailoutRef;
+        letters: ReplyLetterBox;
     },
 ): Promise<ChatCompletionResult> {
-    const { session, llmMessages, character, config, preset, regexes, userIdentity, options, callbacks, bailoutRef } = params;
+    const { session, llmMessages, character, config, preset, regexes, userIdentity, options, callbacks, bailoutRef, letters } = params;
     const enabledTools = getEnabledTools(options?.appId ?? "chat");
     const requestAppTags = mergeAppTags(options?.appTags, options?.promptProfile?.appTags, options?.appId ?? "chat");
     const persistedSession = loadChatSessions().find(item => item.id === session.id);
@@ -2961,7 +3076,7 @@ async function generateNativeChatCompletion(
             displayContent = stripOnlineThinkingTag(displayContent, onlineThinkingTag);
         }
         // 剔除預設配置的文本片段（<思考結束> 等殘留標籤）
-        displayContent = stripPresetTexts(displayContent, preset);
+        displayContent = letters.take(stripPresetTexts(displayContent, preset), requestMessages);
 
         const { cleanText: afterActionStrip, actions } = parseActionTags(displayContent);
         if (actions.length > 0) {
@@ -3025,7 +3140,7 @@ async function generateNativeChatCompletion(
                             ? `__FLOAT_SHORTCUT_IMAGE_${command.id}__`
                             : undefined;
                         const snapshotMessages: LlmRequestMessage[] = [
-                            ...requestMessages,
+                            ...withoutLetterOffer(requestMessages),
                             {
                                 role: "assistant",
                                 content: assistantForToolContext,
@@ -3193,6 +3308,29 @@ async function generateNativeChatCompletion(
     return { parts };
 }
 
+/** 「可以寫信」那段只給手機上這次回覆：雲端代回、捷徑接續的那份拿掉，那邊收不了信 */
+const isLetterOffer = (message: { role: string; content: unknown }) => message.role === "system" && typeof message.content === "string" && message.content.startsWith(HIS_LETTER_MARK);
+const withoutLetterOffer = <T extends { role: string; content: unknown }>(messages: readonly T[]): T[] => messages.filter(message => !isLetterOffer(message));
+
+/** 這次回覆裡夾著的信：文字一進來就拿掉，整次回完才收進時光信；一次最多一封。 */
+type ReplyLetterBox = { take: <T extends { role: string; content: unknown }>(text: string, messages: T[]) => string; letter: LetterInReply | null };
+function createReplyLetterBox(asked: boolean): ReplyLetterBox {
+    const box: ReplyLetterBox = {
+        letter: null,
+        take: (text, messages) => {
+            if (!asked) return text;
+            const { cleaned, letter, found } = takeLetterFromReply(text, { asked });
+            if (!found) return text;
+            box.letter ??= letter;
+            // 已經寫過（或寫壞了）：用工具接著說的那幾輪不再請他寫
+            const at = messages.findIndex(isLetterOffer);
+            if (at >= 0) messages.splice(at, 1);
+            return cleaned;
+        },
+    };
+    return box;
+}
+
 type ReplyBailoutRef = {
     current: { settle: () => void } | null;
     closed: boolean;
@@ -3312,7 +3450,7 @@ async function generateChatCompletionCore(
         // 900KB 上限（app/api/push/jobs/route.ts），一撞就是整條兜底掛不上、
         // 靜默丟掉離線回覆——為了第二輪續跑賠掉第一輪，不划算。冷場重連與定時
         // 喚醒是低頻任務，那兩條照常掛續跑。
-        const bailoutMessages = [...llmMessages];
+        const bailoutMessages = withoutLetterOffer(llmMessages);
         // 這條路徑不掛續跑（見上），所以也不能向角色承諾第二輪
         maybeAppendShortcutCapability(bailoutMessages, { continuationAvailable: false });
         void import("./push-bailout-client").then(async mod => {
@@ -3333,8 +3471,20 @@ async function generateChatCompletionCore(
         }).catch(() => undefined);
     }
 
+    const letters = createReplyLetterBox(llmMessages.some(isLetterOffer));
+    // 收信放在整次回完之後：中途停止或失敗就當沒寫；只有信、沒有說話的也不收
+    const finish = (result: ChatCompletionResult): ChatCompletionResult => {
+        if (!letters.letter || options?.signal?.aborted) return result;
+        if (!flattenCompletionResult(result).trim()) {
+            callbacks?.onToolNotice?.("⚠️ 這次沒有收到他說的話，可以再按一次生成（會再算一次）");
+            return result;
+        }
+        try { keepHisLetter(character.id, letters.letter); } catch (err) { console.warn("[ChatEngine] letter not kept:", err); }
+        return result;
+    };
+
     if (toolsEnabled && nativeToolProtocolForConfig(config) && getEnabledTools(options?.appId ?? "chat").length > 0) {
-        return generateNativeChatCompletion({
+        return finish(await generateNativeChatCompletion({
             session,
             llmMessages,
             character,
@@ -3345,7 +3495,8 @@ async function generateChatCompletionCore(
             options,
             callbacks,
             bailoutRef,
-        });
+            letters,
+        }));
     }
 
     // ── Tool calling loop with real-time callbacks ──
@@ -3415,7 +3566,7 @@ async function generateChatCompletionCore(
             filteredOutput = stripOnlineThinkingTag(filteredOutput, onlineThinking.tag);
         }
         // 剔除預設配置的文本片段（<思考結束> 等殘留標籤），不進入訊息/提示詞
-        filteredOutput = stripPresetTexts(filteredOutput, preset);
+        filteredOutput = letters.take(stripPresetTexts(filteredOutput, preset), llmMessages);
 
         // Parse actions (朋友圈 etc) — strip from display text but keep tool tags
         const { cleanText: afterActionStrip, actions } = parseActionTags(filteredOutput);
@@ -3514,7 +3665,7 @@ async function generateChatCompletionCore(
                         const imageMarker = wantsImage && config.enableImageRecognition
                             ? `__FLOAT_SHORTCUT_IMAGE_${command.id}__`
                             : undefined;
-                        const snapshotMessages = [...llmMessages];
+                        const snapshotMessages = [...llmMessages]; // 位置照原本的算，送出前才拿掉寫信那段
                         const insertions: LLMMessage[] = [
                             { role: "assistant", content: assistantForToolContext, _debugMeta: { _fromHistory: true } },
                             { role: "user", content: resultMarker, _debugMeta: { _fromHistory: true } },
@@ -3528,7 +3679,7 @@ async function generateChatCompletionCore(
                             style: "text",
                             resultMarker,
                             imageMarker,
-                            request: buildProviderRequest(config, preset, toLlmRequestMessages(snapshotMessages)),
+                            request: buildProviderRequest(config, preset, toLlmRequestMessages(withoutLetterOffer(snapshotMessages))),
                             session,
                             character,
                             userName: userIdentity?.name,
@@ -3631,7 +3782,7 @@ async function generateChatCompletionCore(
                         finalOutput = stripOnlineThinkingTag(finalOutput, onlineThinking.tag);
                     }
                     // 剔除預設配置的文本片段（<思考結束> 等殘留標籤）
-                    finalOutput = stripPresetTexts(finalOutput, preset);
+                    finalOutput = letters.take(stripPresetTexts(finalOutput, preset), llmMessages);
                     await callbacks?.onTextPart?.(finalOutput);
                     parts.push({ text: finalOutput });
                     if (bailoutRef.shortcutHandles.length > 0) bailoutRef.shortcutCompleted = true;
@@ -3646,7 +3797,7 @@ async function generateChatCompletionCore(
     }
 
     // 要不要整理記憶由存訊息的那一邊在存好之後看（chat-memory-settle）：這裡還沒存，數出來會少一輪
-    return { parts };
+    return finish({ parts });
 }
 
 /**

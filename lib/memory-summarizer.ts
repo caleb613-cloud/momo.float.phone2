@@ -2,6 +2,7 @@
 // Auto-summarization engine: summarizes short-term events into long-term memories.
 // Trigger: every N events (configurable). Short-term events are NOT deleted after summarization.
 
+import { NO_MATERIAL_MESSAGE } from "./memory-types";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
 import type { MemoryEntry } from "./memory-types";
 import { isAnotherTime, memoryEventDateKey, resolveItemDate } from "./memory-event-time";
@@ -34,6 +35,8 @@ import { consolidateRooms } from "./memory-consolidation";
 import { findTopicOverlap } from "./group-topic-share";
 import { changedMessages, settleChangedMessages, type ChangedMessage } from "./changed-messages";
 import { buildReviseRecord, parseRevisions, planRevisions, resolveRevisions, revisionSection, saveReviseRecords, sourceIds, sourceMessagesOf, withSources } from "./memory-revise";
+import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
+import { existingChatMessageIds } from "./chat-storage";
 import { clearLateMessages, lateMessageIds, setSummarizingUntil } from "./late-messages";
 import { STUCK_LEVELS, addSkipped, countRescueCall, loadStuck, nextStuck, removeSkipped, rescueCallsLeft, saveStuck } from "./memory-stuck";
 import { SUMMARY_BACKOFF_KEY, clearBackoff, inBackoff, loadBackoff, noteBackoffReason, recordBackoffFailure } from "./memory-backoff";
@@ -225,16 +228,22 @@ async function summarizeChunk(
         rooms: () => MEMORY_ROOMS.map(room => `${room.id}（${room.label}：${room.hint}）`).join("、"),
         moods: () => MEMORY_MOODS.join("、"),
     };
+    // 自訂提示詞沒放 {{events}}：接在後面一起送，不然模型沒看到聊天也會編出一份，這批還會被當成整理過
+    const events = /\{\{events\}\}/i.test(promptTemplate) ? "" : `\n\n【這次要整理的事件記錄】\n${eventsText}`;
     const summaryPrompt = promptTemplate
         .replace(/\{\{(\w+)\}\}/g, (macro, name: string) => slots[name.toLowerCase()]?.() ?? macro)
+        + events
         + appendix
         // 相對時間換成實際日期（事件有帶時間才給）
         + (context.timeAware ? buildSummaryTimeGuide(chunk, context.timeZone) : "")
         + MEMORY_WRITING_RULES
         + revisionSection(revisions);
+    if (!eventsText.trim() || !summaryPrompt.includes(eventsText)) return { success: false, error: NO_MATERIAL_MESSAGE };
     // 一律要求拆成多條（自訂的舊式提示詞由補充要求補上格式）；舊式提示詞的結果解析不出來時，照舊存成一段。
     const legacyParagraph = !/json/i.test(promptTemplate);
 
+    const sourcesBefore = existingChatMessageIds(chunk.map(entry => entry.id));
+    const removedSources = () => { const left = existingChatMessageIds(sourcesBefore); return new Set([...sourcesBefore].filter(id => !left.has(id))); };
     // Call LLM for summarization — compatible with all providers
     // label 用於在「底層呼叫大模型日誌」中標識這是記憶總結呼叫
     const result = await simpleLLMCall(
@@ -242,6 +251,9 @@ async function summarizeChunk(
         [{ role: "user", content: summaryPrompt }],
         { temperature: 0.3, label: `記憶總結·${characterName}` },
     );
+
+    if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
+    if (sourcesBefore.size > 0 && sourcesBefore.size === chunk.length && removedSources().size === sourcesBefore.size) return { success: false, error: SOURCES_GONE_MESSAGE };
 
     if (!result.content) {
         return { success: false, error: result.error || "LLM 返回了空內容", unusable: CONTENT_STATUSES.has(result.status ?? 0) };
@@ -369,7 +381,10 @@ async function summarizeChunk(
         };
     };
     const pinFromOf = (item: SummaryItem) => Date.parse(resolveItemDate(item.date, earliest, latest, context.timeZone)?.eventAt ?? latest);
+    const removedMeanwhile = removedSources();
     for (const [index, item] of items.entries()) {
+        // 完全來自剛被刪掉的那幾則：不存，也不拿去糾正或補到舊記憶（編號照留，別條會用到）
+        if (sources[index].length > 0 && sources[index].every(id => removedMeanwhile.has(id))) continue;
         // 糾正舊記憶：補一行「日期 糾正：…」並重算向量；手動記憶不改，一批最多 2 條
         const target = item.correct ? related[Number(item.correct.replace(/^M/i, "")) - 1] : undefined;
         if (target && corrections < MAX_CORRECTIONS_PER_BATCH && !isUserMemory(target)) {
@@ -460,6 +475,16 @@ async function summarizeChunk(
         batchIds.set(index, entry.id);
         toSave.push(entry);
     }
+    // 等的這段時間角色或聊天被刪了：他不在就都不存；只剩幾則不見的，只丟掉完全來自那幾則的
+    if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
+    const removed = removedSources();
+    if (removed.size > 0) {
+        if (removed.size === chunk.length) return { success: false, error: SOURCES_GONE_MESSAGE };
+        for (let i = toSave.length - 1; i >= 0; i -= 1) {
+            const from = sourceIds(toSave[i]);
+            if (from.length > 0 && from.every(id => removed.has(id))) toSave.splice(i, 1);
+        }
+    }
     // 寫入失敗時不推進水位線、不重置計數：下次觸發會重新總結這批（重複的會被合併，不會變兩份）。
     try {
         // 文字合併的備份先寫好才寫記憶；備份寫不進去就整批下次重試，不會併了卻沒有備份
@@ -511,6 +536,9 @@ async function summarizeChunk(
     return { success: true, saved: toSave, merged: touched.size, latest };
 }
 
+/** 整批來源在等模型時都被刪了：不存、不推進度、不記失敗 */
+export const SOURCES_GONE_MESSAGE = "這段聊天剛被刪掉，這次整理的結果沒有存";
+
 /** Per-character lock to prevent concurrent summarization. */
 const summarizingSet = new Set<string>();
 
@@ -523,7 +551,7 @@ export async function maybeRunSummarization(
     characterName: string
 ): Promise<void> {
     const config = loadMemoryConfig();
-    if (!config.autoSummarizeEnabled) return;
+    if (!config.autoSummarizeEnabled || isCharacterGone(characterId)) return;
 
     if (summarizingSet.has(characterId)) return;
     // 上次真的失敗了：冷卻中先不自動重跑

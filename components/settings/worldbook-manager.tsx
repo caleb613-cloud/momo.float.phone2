@@ -33,7 +33,8 @@ import {
     saveWorldBookGroups,
     type WorldBookGroup,
 } from "@/lib/worldbook-groups";
-import { deleteWorldBooks, describeWorldBookBindings, loadWorldBookDeleteRecords, restoreWorldBooks, type WorldBookDeleteRecord } from "@/lib/worldbook-delete-backup";
+import { dismissedUndo, dismissUndo } from "@/lib/dismissed-undo";
+import { deleteWorldBooks, describeWorldBookBindings, loadWorldBookDeleteRecords, purgeWorldBookDeletes, WORLD_BOOK_DELETE_DAYS, restoreWorldBooks, type WorldBookDeleteRecord } from "@/lib/worldbook-delete-backup";
 import { toSillyTavernWorldBook } from "@/lib/sillytavern-worldbook";
 import { WorldBookDocxPreview } from "./worldbook-docx-preview";
 import { BindingUsageLine } from "./binding-usage-line";
@@ -73,6 +74,9 @@ function HitToggle({ checked, onChange, label }: { checked: boolean; onChange: (
     );
 }
 
+const UNDO_PLACE = "worldbook";
+const deletedLabel = (record: WorldBookDeleteRecord) => `${new Date(record.at).getMonth() + 1}/${new Date(record.at).getDate()} 刪了 ${record.books.length} 本世界書`;
+
 export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {}) {
     const [books, setBooks] = useState<WorldBookConfig[]>([]);
     const [activeBookId, setActiveBookId] = useState<string>("");
@@ -92,8 +96,11 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
     const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
     const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
     const [batchBusy, setBatchBusy] = useState(false);
-    const [lastDelete, setLastDelete] = useState<WorldBookDeleteRecord | null>(() => loadWorldBookDeleteRecords().at(-1) ?? null);
-    const [undoHidden, setUndoHidden] = useState(false);
+    const [lastDelete, setLastDelete] = useState<WorldBookDeleteRecord | null>(() => purgeWorldBookDeletes().at(-1) ?? null);
+    // 按叉收起的是哪一次：記在這台裝置，重進也不再出現；之後又刪了新的才會再出現
+    const [dismissedId, setDismissedId] = useState(() => dismissedUndo(UNDO_PLACE));
+    const undoHidden = lastDelete?.id === dismissedId;
+    const hideUndo = (id: string) => { dismissUndo(UNDO_PLACE, id); setDismissedId(id); };
     const exitSelectMode = useCallback(() => {
         setSelectMode(false);
         setSelectedIds(new Set());
@@ -418,7 +425,6 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             setViewMode("list");
             setActiveBookId(remaining[0]?.id ?? "");
             if (record) setLastDelete(record);
-            setUndoHidden(false);
         } catch {
             setImportError(DELETE_BACKUP_FAILED);
         } finally {
@@ -435,7 +441,6 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             setBooks(remaining);
             if (selectedIds.has(activeBookId)) setActiveBookId(remaining[0]?.id ?? "");
             if (record) setLastDelete(record);
-            setUndoHidden(false);
             exitSelectMode();
         } catch {
             setImportError(DELETE_BACKUP_FAILED);
@@ -449,10 +454,19 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         const { books: next } = restoreWorldBooks(lastDelete.id);
         setBooks(next);
         if (!activeBookId) setActiveBookId(next[0]?.id ?? "");
-        setLastDelete(loadWorldBookDeleteRecords().at(-1) ?? null);
+        const older = loadWorldBookDeleteRecords().at(-1) ?? null;
+        setLastDelete(older);
         // 更早的刪除不會自己跳出來，免得誤按
-        setUndoHidden(true);
+        if (older) hideUndo(older.id);
     };
+
+    // 收起之後，多選裡（一本都不剩時在空白頁）還按得到
+    const restoreButton = (
+        <button type="button" className="mem-select-btn" onClick={() => { handleRestore(); exitSelectMode(); }}>
+            <RotateCcw size={14} strokeWidth={1.8} />
+            <span>復原刪除</span>
+        </button>
+    );
 
     const bookDeleteMessage = (ids: ReadonlySet<string>) => {
         const picked = books.filter(book => ids.has(book.id));
@@ -462,7 +476,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             const notes = [places.length ? `正掛在：${places.join("、")}` : "", group ? `分組：${group.name}` : ""].filter(Boolean);
             return `・${book.name || "未命名"}${notes.length ? `（${notes.join("；")}）` : ""}`;
         });
-        return `${lines.join("\n")}\n\n刪除後可以按「復原刪除」放回來，內容、分組、開關和掛的地方都會回來。只留最近 3 次。`;
+        return `${lines.join("\n")}\n\n刪除後可以按「復原刪除」放回來，內容、分組、開關和掛的地方都會回來。備份留 ${WORLD_BOOK_DELETE_DAYS} 天、最近 3 次，之後會自動清掉。`;
     };
 
     // 批次匯入：逐檔處理、檔間讓出主執行緒；全部處理完只寫入一次。
@@ -844,16 +858,14 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                             </div>
                         )}
                     </div>
-                    {lastDelete && !undoHidden && !selectMode && (
+                    {/* 收起之後平常不出現，按「多選」時還在這裡 */}
+                    {lastDelete && undoHidden === selectMode && (
                         <div className="mem-undo-bar !mt-0" role="status">
-                            <span className="mem-undo-text">{`${new Date(lastDelete.at).getMonth() + 1}/${new Date(lastDelete.at).getDate()} 刪了 ${lastDelete.books.length} 本世界書`}</span>
-                            <button type="button" className="mem-select-btn" onClick={handleRestore}>
-                                <RotateCcw size={14} strokeWidth={1.8} />
-                                <span>復原刪除</span>
-                            </button>
-                            <button type="button" className="mem-undo-close" aria-label="收起" onClick={() => setUndoHidden(true)}>
+                            <span className="mem-undo-text">{deletedLabel(lastDelete)}</span>
+                            {restoreButton}
+                            {!selectMode && <button type="button" className="mem-undo-close" aria-label="收起" onClick={() => hideUndo(lastDelete.id)}>
                                 <X size={16} />
-                            </button>
+                            </button>}
                         </div>
                     )}
 
@@ -869,6 +881,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                             <button onClick={addBook} className="ui-btn ui-btn-primary mt-2">
                                 <Plus size={16} /> 新增世界書
                             </button>
+                            {lastDelete && undoHidden && restoreButton}
                         </div>
                     ) : (
                         groups.length === 0 ? renderBookGrid(books) : (

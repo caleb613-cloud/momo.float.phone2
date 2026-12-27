@@ -21,6 +21,7 @@ import {
 import { AuthorSignature, authorHandStyle, noteCharacterId, noteFontKey, noteFontStyle } from "./diary-hand";
 import { useLeaveMotion } from "./diary-motion";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
+import { isCharacterGone } from "@/lib/gone";
 import { generateNoteWallCharacterNote, generateNoteWallCharacterReplies } from "@/lib/notewall-engine";
 import { getNoteWallLocalUserId, loadNoteWallTimerSettings, saveNoteWallTimerSettings } from "@/lib/notewall-local";
 import { recordNoteWallCommentEvent, recordNoteWallNoteEvent } from "@/lib/notewall-memory";
@@ -763,6 +764,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
       const failedNames: string[] = [];
 
       for (const result of generatedResults) {
+        if (isCharacterGone(result.character.id)) continue; // 等的時候他被刪了：不貼、不算失敗
         if (result.status === "rejected") {
           failedNames.push(result.character.name);
           continue;
@@ -864,6 +866,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
       const failedNames: string[] = [];
 
       for (const result of replyResults) {
+        if (isCharacterGone(result.character.id)) continue;
         if (result.status === "rejected") {
           failedNames.push(result.character.name);
           continue;

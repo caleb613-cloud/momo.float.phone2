@@ -1,6 +1,6 @@
 "use client";
 
-// 角色主動約你出門的卡片：掛在邀約訊息下方，狀態讀自 float_invites_v1。
+// 角色主動約你的卡片：掛在邀約訊息下方，狀態讀自 float_invites_v1。
 import { useEffect, useState } from "react";
 import {
   FLOAT_INVITES_UPDATED_EVENT,

@@ -427,9 +427,9 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                             <h3 className="settings-menu-section-title">模型與 API</h3>
                             <div className="menu-group settings-paper">
                                 {linkRow("api", status.api)}
-                                {linkRow("binding")}
                                 {linkRow("voice", status.voice)}
                                 {linkRow("imageGeneration")}
+                                {linkRow("binding")}
                             </div>
                         </section>
                         <section className="settings-section">

@@ -16,6 +16,7 @@ import { stripActionShells } from "./action-parser";
 import { stripTextToolDirectives } from "./text-tool-protocol";
 import { splitChatLines, splitParagraphs } from "./chat-bubble-split";
 import { extractHiddenBlock } from "./hidden-blocks";
+import { stripLetterFromReply } from "./letter-tag";
 import {
     formatCustomAppDirectiveSummary,
     getCustomAppDirectiveSyntaxHead,
@@ -705,7 +706,7 @@ export function parseAIResponse(rawText: string, previousState: StateValue[], op
 
     // 2. Extract display-only status panel, then inner monologue
     //    簡體、全形括號、收尾寫錯或漏寫都在這裡認（規則見 hidden-blocks.ts）
-    const status = extractHiddenBlock(actionCleaned, "status");
+    const status = extractHiddenBlock(stripLetterFromReply(actionCleaned), "status");
     const mono = extractHiddenBlock(status.cleaned, "inner");
 
     // 2.1. Collapse residual blank lines left by tag extraction

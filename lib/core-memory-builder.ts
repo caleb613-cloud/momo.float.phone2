@@ -1,4 +1,6 @@
+import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import type { MemoryEntry } from "./memory-types";
+import { NO_MATERIAL_MESSAGE } from "./memory-types";
 import { unwrapModelFence } from "./model-wrap";
 import { DEFAULT_CORE_MEMORY_PROMPT } from "./memory-types";
 import {
@@ -162,8 +164,12 @@ async function runCoreMemoryPipelineInner(
         .replace(/\{\{previousCore\}\}/gi, () => previousCore)
         .replace(/\{\{events\}\}/gi, () => eventsForPrompt)
         .replace(/\{\{longTermMemories\}\}/gi, () => eventsForPrompt)
+        // 自訂提示詞沒放記憶的位置：接在後面一起送，不然模型沒看到材料也會寫出一版核心
+        + (/\{\{(?:events|longTermMemories)\}\}/i.test(promptTemplate) ? "" : `\n\n${eventsForPrompt === datedText ? `【新增的長期記憶】\n${datedText}` : eventsForPrompt}`)
         + MEMORY_WRITING_RULES
         + coreRetractedSection(coreBefores, "目前的核心記憶");
+
+    if (!entries.length || !prompt.includes(datedText)) return { success: false, error: NO_MATERIAL_MESSAGE };
 
     const result = await simpleLLMCall(
         apiConfig,
@@ -171,6 +177,7 @@ async function runCoreMemoryPipelineInner(
         { temperature: 0.3, label: `核心記憶·${characterName}` },
     );
 
+    if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     if (!result.content) {
         return { success: false, error: result.error || "核心記憶總結失敗" };
     }
@@ -220,6 +227,7 @@ async function runCoreMemoryPipelineInner(
             coreVersion: nextCoreVersion(coreEntries),
         },
     };
+    if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     if (!(await saveMemoryEntry(coreEntry))) return { success: false, error: "記憶資料庫打不開，核心記憶沒有變動" };
     // 新版本取代舊版：只留最近幾版可回看；手動、改過的與舊資料不動。
     await deleteMemoryEntries(coreVersionsToPrune([...coreEntries, coreEntry]));

@@ -7,6 +7,7 @@ import {
   loadDiaryEntryTimerSettings,
   saveDiaryEntryTimerSettings,
 } from "./diary-entry-storage";
+import { isCharacterGone, isCharacterGoneError } from "./gone";
 import { planDiaryTimer, stampDiaryTimer } from "./diary-entry-timer-plan";
 
 const CHECK_INTERVAL_MS = 60_000;
@@ -48,6 +49,7 @@ export async function runDiaryEntryTimerCheck(): Promise<void> {
 
   try {
     for (const character of characters.filter(item => due.includes(item.id))) {
+      if (isCharacterGone(character.id)) continue;
       // 寫到一半關掉定時或取消這位角色：後面的不寫
       const latest = loadDiaryEntryTimerSettings();
       if (!planDiaryTimer(latest, allIds, now).due.includes(character.id)) continue;
@@ -71,6 +73,7 @@ export async function runDiaryEntryTimerCheck(): Promise<void> {
         if (draft.cut) cutNames.push(character.name);
         createdNames.push(character.name);
       } catch (error) {
+        if (isCharacterGoneError(error)) continue; // 等的時候他被刪了：不寫、不通知
         failedNames.push(character.name);
         console.warn("[DiaryEntryTimer] failed to generate diary entry:", character.name, error);
       }

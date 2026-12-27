@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useReducer, forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ChatSession, ChatMessage, CHAT_APP_SETTINGS_UPDATED_EVENT, CHAT_INITIAL_VISIBLE_MESSAGE_COUNT, CHAT_LOAD_MORE_MESSAGE_COUNT, CHAT_REQUEST_REPLY_EVENT, loadChatAppSettings, loadChatMessages, loadChatContacts, loadChatSessions, saveChatSessions, pushChatMessage, updateChatMessage, deleteChatMessage, deleteChatMessagesFrom, deleteChatMessagesByIds, listChatMessagesToDelete, retractChatMessage, editChatMessage, updateMessageMediaData, replaceResponseBatchWithParts, replaceGroupResponseRound, isReadingDiscussMessage, isSystemInstructionMessage, getSystemInstructionDisplayContent, createResponseBatchId, createResponseRoundId, getLatestStateValues, getLatestCharacterStateValues, compareChatMessages, isSessionStreamingEnabled, resolveChatBackgroundImage, resolveChatUserAvatar } from "@/lib/chat-storage";
 import { cleanStreamText, splitStreamPreviewSegments, stripLiteralTexts, stripXmlTagBlocks } from "@/lib/stream-preview";
 import { withHiddenBlocksFolded } from "@/lib/hidden-blocks";
@@ -17,7 +17,12 @@ import { sameRowDeps } from "@/lib/chat-row-deps";
 import { CrashBoundary } from "@/components/crash-boundary";
 import { installChatDraftKeeper } from "@/lib/chat-draft-keeper";
 import { callNoticeText, startsAfterBreak } from "@/lib/call-notice";
+import { loadFutureLetters, markEnvelopeOpened, type FutureLetter } from "@/lib/future-letters";
+import { withdrawHisLetters } from "@/lib/his-letters";
+import { LetterReader } from "@/components/letters/letter-envelope";
 import { settleChatMemory } from "@/lib/chat-memory-settle";
+import { isMessageUnsaved } from "@/lib/chat-db";
+import { UNSAVED_CHANGED_EVENT } from "@/lib/durable-table";
 import { isRepeatedInnerThought } from "@/lib/chat-alive";
 import { dropCrossWorldMoneyParts } from "@/lib/real-world/money";
 import { requestAutoScheduleSoon } from "@/lib/auto-schedule";
@@ -349,6 +354,7 @@ function reasoningPreviewLine(text: string): string {
 }
 
 function isHiddenChatFlowMessage(msg: ChatMessage, displayContent?: string): boolean {
+    if (msg.mediaData?.letterEvent === "wrote") return true;
     if (msg.mediaType === "tool_result" || msg.mediaType === "tool_call") return true;
     return !isChatVisualMedia(msg)
         && !getChatFlowVisibleContent(msg, displayContent)
@@ -3821,6 +3827,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     {
                         appTags: theaterMode ? ["chat"] : ["chat", "text"],
                         signal: generationRun.controller.signal,
+                        mayWriteLetter: !theaterMode,
                     },
                     {
                         onReasoning: (t) => { capturedReasoning = t; },
@@ -4332,6 +4339,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 const result = await generateChatCompletion(session, latestMessages, {
                     appTags: theaterMode ? ["chat"] : ["chat", "text"],
                     signal: generationRun.controller.signal,
+                    mayWriteLetter: !theaterMode,
                 }, {
                     onReasoning: (t) => { pendingReasoning = t; },
                     onInterrupted: () => {
@@ -5139,6 +5147,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
         const contextMessages = messages.slice(0, msgIndex);
 
+        // 那次回覆夾著的信也當沒寫過
+        if (!session.isGroup) withdrawHisLetters(session.contactId, messages[msgIndex].createdAt);
         // Delete this message and everything after it
         deleteChatMessagesFrom(msgId);
         setMessages(prev => prev.slice(0, msgIndex));
@@ -5925,16 +5935,26 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         return { groups, memberSet };
     }, [projectedMessages]);
 
+    // 信的小字點一下就打開那封信
+    const [openedLetter, setOpenedLetter] = useState<{ letter: FutureLetter; kind: "letter" | "reply" | "sent"; opening: boolean } | null>(null);
+    const openLetter = (msg: ChatMessage) => {
+        const letter = loadFutureLetters().find(item => item.id === msg.mediaData?.letterId);
+        const event = msg.mediaData?.letterEvent;
+        const kind = event === "reply" || event === "letter" ? event : "sent";
+        if (!letter || (kind === "reply" && !letter.reply)) { showChatToast("找不到這封信，可能已經刪掉了"); return; }
+        setOpenedLetter({ letter, kind, opening: kind === "reply" ? letter.replyOpened === false : kind === "letter" && letter.opened === false });
+    };
+
     // 訊息列的事件處理：沒重畫的列也要拿到最新的處理函式（例如多選模式的判斷），
     // 所以列裡一律呼叫這組固定參照，它再轉給本次渲染的版本。
     const rowEventHandlersRef = useRef({
         handleMessagePointerDown, handleMessagePointerUp, handleMessagePointerCancel, openMessageContextMenu,
-        handleApproveMemoryWrite, handleIgnoreMemoryWrite, sendRichMessage,
+        handleApproveMemoryWrite, handleIgnoreMemoryWrite, sendRichMessage, openLetter,
     });
     useLayoutEffect(() => {
         rowEventHandlersRef.current = {
             handleMessagePointerDown, handleMessagePointerUp, handleMessagePointerCancel, openMessageContextMenu,
-            handleApproveMemoryWrite, handleIgnoreMemoryWrite, sendRichMessage,
+            handleApproveMemoryWrite, handleIgnoreMemoryWrite, sendRichMessage, openLetter,
         };
     });
     const rowEvents = useMemo(() => ({
@@ -5945,9 +5965,16 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         handleApproveMemoryWrite: (msg: ChatMessage) => rowEventHandlersRef.current.handleApproveMemoryWrite(msg),
         handleIgnoreMemoryWrite: (msg: ChatMessage) => rowEventHandlersRef.current.handleIgnoreMemoryWrite(msg),
         sendRichMessage: (...args: Parameters<typeof sendRichMessage>) => rowEventHandlersRef.current.sendRichMessage(...args),
+        openLetter: (msg: ChatMessage) => rowEventHandlersRef.current.openLetter(msg),
     }), []);
     // 長按開選單的那一列每次都重畫（選單裡的處理函式要是最新的）
     const activeRowRenderToken = {};
+    // 有訊息沒存進手機、或後來補存好了：標出來的那幾列要跟著變
+    const [, noteUnsaved] = useReducer((count: number) => count + 1, 0);
+    useEffect(() => {
+        window.addEventListener(UNSAVED_CHANGED_EVENT, noteUnsaved);
+        return () => window.removeEventListener(UNSAVED_CHANGED_EVENT, noteUnsaved);
+    }, []);
     // 「昨天」這類日期標籤過了午夜要換字
     const chatTimeDayKey = useTodayKey();
     const dayStamps = useMemo(() => dayStampRows(projectedMessages.flatMap((msg, index) => {
@@ -6625,7 +6652,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         msg.role === "user" && !!replyHold && Date.parse(msg.createdAt) >= replyHold.sinceMs,
                         session.isGroup ? session : null, session.isGroup, session.contactId, session.collapseBilingualTranslation,
                         character, userIdentity, effectiveUserAvatar, groupCharMap, renderDisplayText, showTokenUsage,
-                        statusRegionCfg.renderHtml, chatTimeDayKey,
+                        statusRegionCfg.renderHtml, chatTimeDayKey, isMessageUnsaved(getStoredActionMessageId(msg)),
                     ];
 
                     return (
@@ -6670,6 +6697,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                         onPointerUp={(e) => {
                                             const wasLongPress = longPressTriggeredRef.current;
                                             rowEvents.handleMessagePointerUp(e);
+                                            if (msg.mediaData?.letterEvent && !wasLongPress && e.button === 0) rowEvents.openLetter(msg);
                                             if (blacklistEvent && !wasLongPress) {
                                                 setExpandedBlacklistEventIds(prev => {
                                                     const next = new Set(prev);
@@ -6689,7 +6717,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                             }
                                         }}
                                         onContextMenu={(e) => { e.preventDefault(); rowEvents.openMessageContextMenu(msg.id, { x: e.clientX, y: e.clientY }); }}
-                                        className={isCompactSystemInstruction
+                                        className={msg.mediaData?.letterEvent
+                                            ? "chat-sys-msg chat-day-stamp chat-letter-note relative cursor-pointer"
+                                            : isCompactSystemInstruction
                                             ? "chat-sys-msg break-all max-w-[90%] relative cursor-pointer"
                                             : isSystemInstruction
                                             ? "chat-system-instruction-card relative cursor-pointer"
@@ -6701,7 +6731,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                             }`}
                                         {...(activeMessageId === msg.id ? { "data-active": "" } : {})}
                                     >
-                                        {isCompactSystemInstruction ? (
+                                        {msg.mediaData?.letterEvent ? (
+                                            <span className="chat-letter-note-text">{getSystemInstructionDisplayContent(msg.content)}</span>
+                                        ) : isCompactSystemInstruction ? (
                                             <span>{getSystemInstructionDisplayContent(msg.content)}</span>
                                         ) : isSystemInstruction ? (
                                             <SystemInstructionCard content={msg.content} />
@@ -6740,7 +6772,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                     : msg.content.startsWith("⚠️") ? <span className="chat-error-text"><ErrorText text={msg.content} /></span> : formatSysMsgForUI(msg.content, msg)}
                                             </>
                                         )}
-                                        {activeMessageId === msg.id && renderSystemContextMenu(msg)}
+                                        {activeMessageId === msg.id && (msg.mediaData?.letterEvent
+                                            ? renderDeleteOnlyContextMenu(() => handleDeleteMessage(getStoredActionMessageId(msg)), () => startMultiSelectFromMessage(msg))
+                                            : renderSystemContextMenu(msg))}
                                     </div>
                                 ) : msg.isRetracted ? (
                                     <div
@@ -6908,6 +6942,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 )}
                             </div>
                             {/* 模擬拉黑：拒收提示（仿微信灰字，靠角色一側） */}
+                            {isMessageUnsaved(getStoredActionMessageId(msg)) && (
+                                <div className="chat-msg-rejected-note" data-side={msg.role === "user" ? "self" : undefined}>還沒存進手機，先別關掉</div>
+                            )}
                             {msg.role === "assistant" && msg.status === "rejected" && (
                                 <div className="chat-msg-rejected-note">訊息已發出，但被對方拒收了</div>
                             )}
@@ -7626,6 +7663,17 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             )}
 
             {/* Chat toast notification (overlay, does not affect layout) */}
+            {openedLetter && (
+                <LetterReader
+                    letter={openedLetter.letter}
+                    kind={openedLetter.kind}
+                    opening={openedLetter.opening}
+                    onClose={() => {
+                        if (openedLetter.kind !== "sent") markEnvelopeOpened(openedLetter.letter.id, openedLetter.kind);
+                        setOpenedLetter(null);
+                    }}
+                />
+            )}
             {chatToast && (
                 <div className="chat-toast-overlay">
                     <div className="wp-toast chat-toast-floating">

@@ -3,6 +3,7 @@
 // 每次整理全量重寫並淘汰舊條目；使用者手動修正的條目原樣保留，不會被整理蓋掉。
 // 每塊存成記憶資料庫裡一筆 type: "cognition" 的記錄，跟著記憶一起備份與還原。
 
+import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
 import type { CognitionBlockId, MemoryEntry } from "./memory-types";
 import { COGNITION_BLOCKS, DEFAULT_COGNITION_PROMPT } from "./memory-types";
@@ -313,6 +314,7 @@ export async function rewriteCognition(
         [{ role: "user", content: prompt }],
         { temperature: 0.2, label: `常駐認知·${characterName}` },
     );
+    if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     if (!result.content) return { success: false, error: result.error || "常駐認知整理失敗" };
     if (result.wasTruncated) return { success: false, error: "常駐認知整理結果疑似被截斷，已保留原清單" };
 
@@ -373,6 +375,7 @@ export async function rewriteCognition(
         }
         if (nextProfile || touched) nextProfile = clean;
     }
+    if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     // 先留底再動
     await saveReviseRecords(characterId, records);
     for (const { block, items } of writes) await saveCognitionBlock(characterId, block, items);

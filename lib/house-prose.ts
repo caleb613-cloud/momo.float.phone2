@@ -1,7 +1,7 @@
 // lib/house-prose.ts — 內建文風：每個會生成長文的 App 預設都帶的一份寫法，只寫在這裡，各 App 照種類組合。
 // 線上聊天和通話不帶。設定 › 預設的「內建文風」可以關（存在 ChatAppSettings，跟著備份）。
 // 綁了「20-文風校正」世界書時，內建的第一、二部分不送，其他照送。
-import { loadChatAppSettings } from "./chat-storage";
+import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
 import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
 
 /** story 線下、劇情、攻略本、黑市小劇場、漫卷；dream 夢境（沒有「重要的時刻」）；first 日記與信；interview 專訪；cocreate 共創；base 其他長文（冒險、特調） */
@@ -9,7 +9,7 @@ export type HouseProseKind = "base" | "story" | "dream" | "first" | "interview" 
 
 /** 這本世界書就是同一套文風：綁了就不再送內建的第一、二部分 */
 export const PROSE_BOOK_ID = "wb-float-20";
-const LEAD = "【內建文風】角色設定、世界設定、使用者自己寫的提示詞，和上下文規定的輸出格式、篇幅、人稱都優先；跟下面衝突時照它們的。";
+export const HOUSE_PROSE_LEAD = "【內建文風】角色設定、世界設定、使用者自己寫的提示詞，和上下文規定的輸出格式、篇幅、人稱都優先。使用者在 App 裡選的文風或寫法，在節奏、內心和動作的比重、對白多寡、輕重上優先。跟下面衝突時照它們的；但下面每一條「禁止」、禁用套話、禁用 AI 腔、不代寫使用者、不重複比喻，選了哪種寫法都照樣有效。";
 
 const COMMON = [
   "【文風】寫得細膩、具體、有畫面，像台灣出版的小說或散文。只管文字，不改角色的性格、口吻和關係。",
@@ -42,6 +42,7 @@ const FICTION = [
   "【貼著人寫】一段只跟著一個人的感受走，人稱照當下指定的。",
   "- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事。",
   "- 別人的心情只能從說的話、表情、動作看出來。他可以猜，也可以猜錯，禁止旁白替他確認答案。",
+  "- 場景需要換到別人的視角時，另起一段，讓人看得出是誰的感受；角色只知道他看到、聽到或合理推測的，禁止知道別人沒說出口的心思。",
   "- 禁止代寫使用者的想法、決定和沒說過的話。",
   "- 敘述帶著他的口氣和偏心，讓人認得出是他。他想岔了，也照他相信的寫。",
   "- 念頭混在動作和對話裡，可以跳、可以好笑，禁止每隔幾句插一段心理分析，禁止旁白解釋動機。",
@@ -71,6 +72,22 @@ const PEOPLE = [
   "- 誤會要有根據，使用者說清楚了就要聽進去，禁止故意聽不懂來拖戲。",
   "- 禁止用車禍、重病、綁架或突然出現的壞人硬推劇情，除非設定或使用者寫了。",
   "- 使用者明確說停或不要時，一律停下，禁止用「個性如此」當理由。",
+].join("\n");
+
+const SENSE_BASE = [
+  "【合常理】",
+  "- 說的話、給的理由、前因後果都要符合現實邏輯：東西的用途、身體的感覺、天氣、時間、距離，照真實生活的常理。禁止編不成立的因果，逗人、撩人時也一樣，要逗就用說得通的話逗。",
+  "- 設定裡明寫的特殊能力、科技和世界規則照設定；設定沒寫的，一律照現實。",
+].join("\n");
+const SENSE_TALK = [
+  "- 前面說錯了，被指出來就順著改口，禁止硬拗。",
+  "- 對方笑著照做、配合、吐槽，多半是在鬧著玩。先分清楚是玩笑還是認真，禁止拿對方的配合當成對方認同，或當成自己說對了的證明。",
+  "- 回話前先看清楚這句在回哪一句、剛剛是誰先說的、誰做了什麼，禁止把自己說過的話算到對方頭上。",
+].join("\n");
+// 夢境的提示詞不能點破這是夢：只說人的話和反應要說得通，場景怎麼變照那邊的規矩
+const SENSE_DREAM = [
+  "【合常理】",
+  "- 場景、地點和身分照這裡的規矩變。人說的話、給的理由和反應要說得通：東西的用途、身體的感覺照平常的道理，禁止編不成立的因果，逗人、撩人時也一樣。",
 ].join("\n");
 
 // 日記、信、專訪：不是當面一來一往，跟使用者互動的那幾條不放
@@ -103,6 +120,52 @@ const COCREATE = [
   "- 使用者的文字用了上面禁止的詞，那是使用者的風格，接著寫就好，不要改掉使用者寫的。",
 ].join("\n");
 
+const MOMENTS = ["【重要的時刻】", ONCE, WAIT].join("\n");
+
+// ── 使用者看得到、改得到的五段 ─────────────────────────────
+
+export type ProseSection = "common" | "fiction" | "first" | "interview" | "cocreate";
+export const PROSE_SECTIONS: ReadonlyArray<{ id: ProseSection; label: string; where: string; note?: string }> = [
+  { id: "common", label: "共用", where: "每個長文 App 都帶", note: "日記、信和專訪不是當面一來一往，「像真的人」只帶前半，「合常理」只帶前三行；共創、冒險和特調不帶這兩段。綁了「20-文風校正」世界書時，只送「像真的人」和「合常理」。" },
+  { id: "fiction", label: "線下和劇情", where: "線下、劇情、夢境、攻略本、黑市小劇場、漫卷", note: "夢境不帶「重要的時刻」。綁了「20-文風校正」世界書時，只送「重要的時刻」。" },
+  { id: "first", label: "日記和信", where: "日記、時光信" },
+  { id: "interview", label: "專訪", where: "在場" },
+  { id: "cocreate", label: "共創", where: "一起寫的作品正文" },
+];
+export const PROSE_DEFAULTS: Record<ProseSection, string> = {
+  common: [COMMON, PEOPLE, SENSE_BASE, SENSE_TALK].join("\n"),
+  fiction: [FICTION, MOMENTS, RHYTHM].join("\n"),
+  first: FIRST, interview: INTERVIEW, cocreate: COCREATE,
+};
+
+/** 她改過的那一段；沒改過回 undefined。空字串是她清空了，那段就不送 */
+export function editedProse(section: ProseSection): string | undefined {
+  const text = loadChatAppSettings().houseProseText?.[section];
+  return typeof text === "string" && text !== PROSE_DEFAULTS[section] ? text : undefined;
+}
+export const proseText = (section: ProseSection): string => editedProse(section) ?? PROSE_DEFAULTS[section];
+/** 存一段；null 或跟原本一樣就是恢復，之後跟著更新走 */
+export function saveProse(section: ProseSection, text: string | null): void {
+  const settings = loadChatAppSettings();
+  const next = { ...settings.houseProseText };
+  if (text === null || text === PROSE_DEFAULTS[section]) delete next[section];
+  else next[section] = text.trim() ? text : "";
+  const { houseProseText: _old, ...rest } = settings;
+  saveChatAppSettings(Object.keys(next).length ? { ...rest, houseProseText: next } : rest);
+}
+
+/** 照【標題】切成一塊一塊；第一個標題前面的字自成一塊 */
+function blocks(text: string): Array<{ head: string; text: string }> {
+  const out: Array<{ head: string; text: string }> = [];
+  for (const line of text.split("\n")) {
+    const head = /^【([^】]+)】/.exec(line)?.[1];
+    if (head !== undefined || !out.length) out.push({ head: head ?? "", text: line });
+    else out[out.length - 1].text += `\n${line}`;
+  }
+  return out.filter(block => block.text.trim());
+}
+const DEFAULT_BLOCKS = () => new Map([...blocks(PROSE_DEFAULTS.common), ...blocks(PROSE_DEFAULTS.fiction)].map(block => [block.head, block.text]));
+
 export function houseProseEnabled(): boolean {
   return loadChatAppSettings().houseProse !== false;
 }
@@ -117,12 +180,28 @@ export function sendsHouseBase(books: readonly Book[] = []): boolean {
 export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { canReply = true }: { canReply?: boolean } = {}): string {
   if (!houseProseEnabled()) return "";
   const base = sendsHouseBase(books);
-  const extra = kind === "first" ? FIRST : kind === "interview" ? INTERVIEW : kind === "cocreate" ? COCREATE : "";
-  const fiction = kind === "story" || kind === "dream";
-  const people = fiction ? PEOPLE : kind === "first" || kind === "interview" ? PEOPLE_ALONE : "";
-  const moments = kind === "story" ? ["【重要的時刻】", ONCE, ...(canReply ? [WAIT] : [])].join("\n") : "";
-  const parts = [base ? COMMON : "", base && fiction ? FICTION : "", people, moments, base && fiction ? RHYTHM : "", extra].filter(Boolean);
-  return parts.length ? [LEAD, ...parts].join("\n") : "";
+  const fiction = kind === "story" || kind === "dream", alone = kind === "first" || kind === "interview";
+  const defaults = DEFAULT_BLOCKS();
+  // 某一種 App 只帶半段的，她沒改過才換成那半段；改過就照她寫的整段送
+  const variant = (block: { head: string; text: string }): string => {
+    if (block.text !== defaults.get(block.head)) return canReply ? block.text : block.text.split("\n").filter(line => line !== WAIT).join("\n");
+    if (block.head === "像真的人" && alone) return PEOPLE_ALONE;
+    if (block.head === "合常理") return kind === "dream" ? `${SENSE_DREAM}\n${SENSE_TALK}` : alone ? SENSE_BASE : block.text;
+    if (block.head === "重要的時刻" && !canReply) return block.text.split("\n").filter(line => line !== WAIT).join("\n");
+    return block.text;
+  };
+  const people = new Set(["像真的人", "合常理"]);
+  const common = blocks(proseText("common"));
+  const story = fiction ? blocks(proseText("fiction")) : [];
+  const parts = [
+    ...common.filter(block => base && !people.has(block.head)),
+    ...story.filter(block => base && block.head !== "重要的時刻" && block.head !== "節奏"),
+    ...common.filter(block => people.has(block.head) && (fiction || alone)),
+    ...story.filter(block => block.head === "重要的時刻" && kind === "story"),
+    ...story.filter(block => base && block.head === "節奏"),
+    ...(alone || kind === "cocreate" ? blocks(proseText(kind as ProseSection)) : []),
+  ].map(variant).filter(text => text.trim());
+  return parts.length ? [HOUSE_PROSE_LEAD, ...parts].join("\n") : "";
 }
 
 /** 走預設組提示詞的 App：從標籤認出是哪一種；線上聊天、通話、短內容回 null */
@@ -138,15 +217,16 @@ export function houseProseKindForTags(tags: readonly string[]): HouseProseKind |
 
 // 出廠寫法裡跟內建文風重複或打架的句子：內建文風有送時換成合併後的，不送兩份；使用者改過的對不上，照原樣。
 // 用到才組：這個檔和 chat-offline-bridge 互相間接引用，一載入就讀會讀不到
-const merges = (): ReadonlyArray<readonly [string, string]> => [
-  [`${OFFLINE_WRITING_RULES[2]}\n`, ""],
-  [`${OFFLINE_CONCRETE_RULE}\n`, ""],
-  [OFFLINE_WRITING_RULES[2], ""],
-  [OFFLINE_CONCRETE_RULE, ""],
-  [OFFLINE_NOVEL_RULES[1], OFFLINE_NOVEL_RULES[1].replace("**節奏**：動作用短句推，情緒落下時句子放長、停一拍；", "**場面連貫**：")],
-  ["每一個動作、每一句對白前後，都寫出他心裡的那一層（例如嘴上說的和心裡想的不一樣）。", "念頭混在動作和對白裡寫，嘴上說的和心裡想的可以不一樣。"],
-  ["，每個動作與對白都帶出他心裡的那一層。", "，混在動作和對白裡寫。"],
+const merges = (): ReadonlyArray<readonly [ProseSection, string, string]> => [
+  ["common", `${OFFLINE_WRITING_RULES[2]}\n`, ""],
+  ["common", `${OFFLINE_CONCRETE_RULE}\n`, ""],
+  ["common", OFFLINE_WRITING_RULES[2], ""],
+  ["common", OFFLINE_CONCRETE_RULE, ""],
+  ["fiction", OFFLINE_NOVEL_RULES[1], OFFLINE_NOVEL_RULES[1].replace("**節奏**：動作用短句推，情緒落下時句子放長、停一拍；", "**場面連貫**：")],
+  ["fiction", "每一個動作、每一句對白前後，都寫出他心裡的那一層（例如嘴上說的和心裡想的不一樣）。", "念頭混在動作和對白裡寫，嘴上說的和心裡想的可以不一樣。"],
+  ["fiction", "，每個動作與對白都帶出他心裡的那一層。", "，混在動作和對白裡寫。"],
 ];
+/** 內建那一段她改過（或清空）就不換：不然兩邊都沒有那條 */
 export function mergeHouseProse(text: string): string {
-  return merges().reduce((out, [from, to]) => (out.includes(from) ? out.split(from).join(to) : out), text);
+  return merges().reduce((out, [section, from, to]) => (editedProse(section) === undefined && out.includes(from) ? out.split(from).join(to) : out), text);
 }

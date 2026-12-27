@@ -6,6 +6,7 @@ import { BookBookmark, DotsThree } from "@phosphor-icons/react";
 
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
+import { isCharacterGone, isCharacterGoneError } from "@/lib/gone";
 import { generateDiaryEntryForCharacter } from "@/lib/diary-entry-engine";
 import { useDiaryGenerating } from "@/lib/diary-generating-tracker";
 import {
@@ -120,6 +121,20 @@ function getEntryMarkers(entry: DiaryEntry): string[] {
   ].map(item => item.trim()).filter(Boolean))).slice(0, 4);
 }
 
+const DIARY_PAGE = 60;
+/** 列表最下面的記號：快捲到時多列一頁 */
+function MoreEntries({ onReach }: { onReach: () => void }) {
+  const mark = useRef<HTMLDivElement | null>(null);
+  const reach = useRef(onReach);
+  reach.current = onReach;
+  useEffect(() => {
+    const watcher = new IntersectionObserver(items => { if (items.some(item => item.isIntersecting)) reach.current(); }, { rootMargin: "600px" });
+    if (mark.current) watcher.observe(mark.current);
+    return () => watcher.disconnect();
+  }, []);
+  return <div ref={mark} aria-hidden="true" style={{ height: 1 }} />;
+}
+
 function DiaryWritingStatus({ label = "寫入中" }: { label?: string }) {
   return (
     <span className="diary-writing-status" aria-label={label}>
@@ -147,6 +162,9 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
   /** 首頁攤開的是哪一本；沒選過就是最新一篇那本 */
   const [homeBookId, setHomeBookId] = useState<string | null>(null);
   const [activeCharacterId, setActiveCharacterId] = useState<string | null>(null);
+  /** 一次先列幾篇；捲到底再多列一些，寫很多篇也不會卡 */
+  const [listed, setListed] = useState(DIARY_PAGE);
+  useEffect(() => { setListed(DIARY_PAGE); }, [activeCharacterId]);
   const [localGeneratingIds, setGeneratingCharacterIds] = useState<string[]>([]);
   const [diaryFontAssetId, setDiaryFontAssetId] = useState<string | null>(() => loadDiaryEntryFontAssetId());
   const [diaryFontDataUrl, setDiaryFontDataUrl] = useState<string | null>(null);
@@ -318,6 +336,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
             draft: await generateDiaryEntryForCharacter(character.id, baseEntries, trigger),
           };
         } catch (error) {
+          if (isCharacterGoneError(error)) return null; // 等的時候他被刪了：不寫、不通知
           return { status: "rejected" as const, character, reason: explainRequestFailure(error) };
         }
       }));
@@ -326,6 +345,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       const failedNames: string[] = [];
       let failReason = "";
       for (const result of results) {
+        if (!result || isCharacterGone(result.character.id)) continue;
         if (result.status === "rejected") {
           failedNames.push(result.character.name);
           failReason ||= result.reason;
@@ -355,7 +375,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
         notify(createdEntries[0].cut ? `${createdEntries[0].characterName}的日記沒寫完，先留著半篇。` : `${createdEntries[0].characterName} 寫了一篇日記。`);
       } else if (createdEntries.length > 0) {
         notify(`已生成 ${createdEntries.length} 篇日記${createdEntries.some(entry => entry.cut) ? `，${createdEntries.filter(entry => entry.cut).map(entry => entry.characterName).join("、")}的沒寫完` : ""}${failedNames.length ? `，${failedNames.length} 個失敗` : ""}。`);
-      } else {
+      } else if (failedNames.length || results.some(Boolean)) {
         notify(failedNames.length ? `${failedNames.join("、")}的日記沒寫成：${failReason || "再試一次"}` : "日記生成失敗。");
       }
       return createdEntries.length > 0;
@@ -692,7 +712,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
           <>
             <p className="diary-list-caption">共 {activeBook.entries.length} 篇手寫日常</p>
             <div className="diary-entry-list">
-              {activeBook.entries.map(entry => (
+              {activeBook.entries.slice(0, listed).map(entry => (
                 <DiaryEntryCard
                   key={entry.id}
                   entry={entry}
@@ -712,6 +732,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
                   }}
                 />
               ))}
+              {activeBook.entries.length > listed && <MoreEntries key={listed} onReach={() => setListed(count => count + DIARY_PAGE)} />}
             </div>
           </>
         ) : (

@@ -25,7 +25,9 @@ const RESERVED_LOCAL_STORAGE_KEYS = [
 // "未部署"，再粘 Access Token 又會走新建專案而連不回原來的桶。所以本地檔案
 // 單獨帶上它（見 backup.ts 的 includeCloudCredentials），雲端備份照舊不帶。
 export const CLOUD_CREDENTIAL_KV_KEYS = ["ai_phone_cloud_backup_config_v1"];
+const MEMORY_DEVICE_KEYS = ["float_memory_summary_backoff_v1", "float_memory_core_backoff_v1"];
 const KV_BACKUP_EXCLUDED_KEYS = [
+  ...MEMORY_DEVICE_KEYS,
   ...CLOUD_CREDENTIAL_KV_KEYS,
   "ai_phone_cloud_backup_state_v1",
   // 脆（Threads）權杖屬於裝置憑證，不進備份
@@ -34,6 +36,8 @@ const KV_BACKUP_EXCLUDED_KEYS = [
   "float_embedding_cooldown_v1",
   // 記憶庫首頁「設向量 API」提示收起了：這台裝置的偏好
   "float_embedding_hint_dismissed_v1",
+  // 「復原刪除」那一列收起的是哪一次：這台裝置的偏好
+  "float_undo_dismissed_v1",
 ];
 
 // ⚠️ CONTRACT: this list is the single source of truth for BOTH the data
@@ -61,6 +65,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_ball_style_v1",
           "ai_phone_followup_schedules_v1",
           "float_future_letters_v1",
+          "float_his_letters_v1",
           "float_invites_v1",
           "float_invite_prefs_v1",
           "float_auto_schedule_prefs_v1",
@@ -88,6 +93,8 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "chat_plugin_errors_v1",
           "chat_plugins_safe_mode",
           "float_reply_hold_v1",
+          "float_rested_topics_v1",
+          "float_plan_cooldown_v1",
           "float_reply_wake_v1",
           "float_invite_state_v1",
           "float_auto_schedule_state_v1",
@@ -272,7 +279,9 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       {
         type: "kv",
         label: "記憶配置與計數",
-        keys: ["ai_phone_memory_config_v1", "ai_phone_memory_config_v1_pre_v2", "float_memory_recall_stats_v1", "float_memory_digest_backup_v1", "float_memory_links_v1", "float_memory_style_v1", "float_memory_temperament_v1", "float_group_topics_v1", "float_listen_together_v1", "float_dreams_v1", "float_dream_stories_v1", "float_char_mood_v1", "float_memory_usage_log_v1", "float_late_messages_v1", "float_changed_messages_v1", "float_core_retracted_v1", "float_memory_maintenance_v1", "float_memory_summary_backoff_v1", "float_memory_core_backoff_v1", "float_memory_stuck_v1", "float_memory_skipped_v1", "float_hotnews_reads_v1", "float_music_recent_v1"],
+        keys: ["ai_phone_memory_config_v1", "ai_phone_memory_config_v1_pre_v2", "float_memory_recall_stats_v1", "float_memory_digest_backup_v1", "float_memory_links_v1", "float_memory_style_v1", "float_memory_temperament_v1", "float_group_topics_v1", "float_listen_together_v1", "float_dreams_v1", "float_dream_stories_v1", "float_char_mood_v1", "float_memory_usage_log_v1", "float_late_messages_v1", "float_changed_messages_v1", "float_core_retracted_v1", "float_memory_maintenance_v1", "float_memory_stuck_v1", "float_memory_skipped_v1", "float_hotnews_reads_v1", "float_music_recent_v1"],
+        // 整理失敗的次數和下次重試時間：換了手機就不算數
+        deviceKeys: MEMORY_DEVICE_KEYS,
         prefixes: [
           "ai_phone_mem_evt_count_",
           "ai_phone_mem_last_sum_",
@@ -483,7 +492,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "mixology_profile_v1",
           "mixology_connectors_v1",
         ],
-        prefixes: ["ai_phone_checkphone_unread_", "map_world_theme_", "map_adventure_summary_", "ai_phone_black_market_theater_events_"],
+        prefixes: ["ai_phone_diary_entries_old_", "ai_phone_checkphone_unread_", "map_world_theme_", "map_adventure_summary_", "ai_phone_black_market_theater_events_"],
       },
       { type: "localStorage", label: "棲所生圖開關", keys: ["dwelling_image_gen_enabled"] },
     ],
@@ -511,6 +520,7 @@ export const UNCLASSIFIED_CACHE_KEYS: Record<string, string> = {
   float_prompt_split_v1: "提示詞長度統計",
   ai_phone_bg_retry_v1: "背景重試佇列",
   float_calendar_auto_attempt_v1: "今天自動排過哪幾週",
+  float_letter_claims_v1: "兩個分頁同時開時，哪封信剛送過、誰剛主動寫過信（過幾天就失效）",
   "float_generation_journal_v1:": "生成到一半的底稿，收完就刪",
   ai_phone_hot_news_digest_v1: "熱點摘要快取",
   float_now_cache_v2: "在場畫面快取",

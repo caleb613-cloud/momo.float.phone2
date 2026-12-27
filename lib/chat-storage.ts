@@ -111,6 +111,9 @@ export type StateValue = { name: string; value: number };
 export type NativeToolCallRecord = { id: string; name: string; args: Record<string, unknown>; thoughtSignature?: string };
 export type NativeToolResultRecord = { toolCallId: string; name: string; content: string };
 
+/** 時光信的動靜：她寄出／送到他手上／他回信送到／他寄來的信送到／他寫好寄出（畫面上沒有這一行） */
+export type LetterEvent = "sent" | "arrived" | "reply" | "letter" | "wrote";
+
 export type ChatMessage = {
     id: string;
     sessionId: string;
@@ -280,6 +283,9 @@ export type ChatMessage = {
         compactSystemInstruction?: boolean;
         /** 該內部系統事件需要作為私聊短期事件進入統一記憶時間線。 */
         shortTermMemoryEvent?: boolean;
+        /** 時光信在私聊留下的那行小字（見 letter-notices） */
+        letterEvent?: LetterEvent;
+        letterId?: string;
     };
     isTyping?: boolean; // temporary flag for UI rendering
     statusPanel?: string; // AI display-only status content from [狀態列] tags
@@ -377,6 +383,8 @@ export type ChatAppSettings = {
     taiwanPhrasing?: boolean;
     /** 內建文風：會生成長文的 App 預設都帶（預設開；沒存過＝開），見 lib/house-prose.ts */
     houseProse?: boolean;
+    /** 內建文風她改過的段落（沒改過的不存，跟著更新走；空字串＝那段不送） */
+    houseProseText?: Partial<Record<"common" | "fiction" | "first" | "interview" | "cocreate", string>>;
     showTokenUsage?: boolean; // 本體角色回覆下方的模型名後面加顯示 token 數（預設關）；設定在「API 設定」的用量紀錄
 };
 
@@ -608,6 +616,7 @@ export function getChatMessagePreview(msg: ChatMessage): string {
     if (msg.mediaType === "tool_result" || msg.mediaType === "tool_call") return "";
     if (msg.mediaType === "quote" && msg.content) return msg.content;
     if (msg.mediaType === "music_notify") return msg.content;
+    if (msg.mediaData?.letterEvent) return getSystemInstructionDisplayContent(msg.content);
     if (msg.mediaType === "memory_write_request") {
         const status = msg.mediaData?.memoryRequestStatus;
         if (status === "approved") return "[已寫入長期記憶]";
@@ -717,6 +726,7 @@ function hasPreviewText(text: string | undefined): boolean {
 
 function isSessionPreviewCandidate(msg: ChatMessage): boolean {
     if (isReadingDiscussMessage(msg)) return false;
+    if (msg.mediaData?.letterEvent) return msg.mediaData.letterEvent !== "wrote";
     if (msg.mediaType === "tool_result" || msg.mediaType === "tool_call") return false;
     if (msg.mediaType === "tool_notice") return false;
     if (msg.mediaType === "memory_write_request") return false;
@@ -1496,7 +1506,21 @@ export function createGroupSession(groupName: string, participantIds: string[], 
     return newSession;
 }
 
+/** 這次打開 App 之後刪掉的會話：還在跑的生成不能再往裡面寫 */
+const _deletedSessionIds = new Set<string>();
+/** 會話刪掉了（名單裡也沒有）；備份還原回來的不算 */
+export function isChatSessionGone(sessionId: string): boolean {
+    return _deletedSessionIds.has(sessionId) && !_sessionsCache.some(session => session.id === sessionId);
+}
+
+/** 這些編號裡，現在還在的線上訊息 */
+export function existingChatMessageIds(ids: Iterable<string>): Set<string> {
+    const wanted = new Set(ids);
+    return new Set(_messagesCache.filter(message => wanted.has(message.id)).map(message => message.id));
+}
+
 export function deleteChatSession(sessionId: string) {
+    _deletedSessionIds.add(sessionId);
     const sessions = loadChatSessions();
     const filtered = sessions.filter(s => s.id !== sessionId);
     saveChatSessions(filtered);
@@ -1546,6 +1570,11 @@ export function createToolExecutionId(): string {
     return `toolrun_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** 他的信送到她手上：跟他傳來的訊息一樣算未讀、有提示音 */
+export function isLetterFromHim(msg: Pick<ChatMessage, "mediaData">): boolean {
+    return msg.mediaData?.letterEvent === "reply" || msg.mediaData?.letterEvent === "letter";
+}
+
 // 私聊新存了幾則（還沒算進「多久整理一次記憶」的）：每個角色一份，只在這次開著時有用，重開後會整個重數
 const _savedSinceSettle = new Map<string, { total: number; replies: number }>();
 const NOT_A_CHAT_LINE = new Set(["tool_call", "tool_result", "tool_notice", "memory_write_request", "reading_discuss"]);
@@ -1568,12 +1597,14 @@ export function takeSavedMessageCount(characterId: string, always = false): numb
 }
 
 export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "status"> & {
+    /** 同一件事固定同一個編號時才給（重複存也只有一則） */
+    id?: string;
     status?: ChatMessageStatus;
     createdAt?: string;
 }): ChatMessage {
     let newMsg: ChatMessage = {
         ...msg,
-        id: createMessageId(),
+        id: msg.id || createMessageId(),
         createdAt: msg.createdAt || new Date().toISOString(),
         order: getNextMessageOrder(msg.sessionId),
         status: msg.status || "sent"
@@ -1596,6 +1627,9 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
         }
     }
 
+    // 等回覆的時候這個聊天室被刪了：這則不存，也不會多出未讀或記憶計數
+    if (isChatSessionGone(newMsg.sessionId)) return newMsg;
+
     _messagesCache.push(newMsg);
     noteMessageAppended(newMsg);
     dbPutMessage(newMsg);
@@ -1613,9 +1647,10 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
         const target = _sessionsCache[sessIdx];
         target.lastMessageId = newMsg.id;
         if (preview) target.lastMessagePreview = preview;
-        target.updatedAt = newMsg.createdAt;
+        // 信照送達的時刻記，可能比最後一次聊天早：清單順序不倒退
+        if (!newMsg.mediaData?.letterEvent || newMsg.createdAt > target.updatedAt) target.updatedAt = newMsg.createdAt;
         if (
-            newMsg.role === "assistant"
+            (newMsg.role === "assistant" || isLetterFromHim(newMsg))
             && (_activeChatSessionId !== newMsg.sessionId
                 || (typeof document !== "undefined" && document.visibilityState !== "visible"))
         ) {
@@ -1659,6 +1694,8 @@ function _sessionsForLate(sessionId: string): string[] {
 export function upsertImportedChatMessage(msg: ChatMessage): { message: ChatMessage; inserted: boolean } {
     const existing = _messagesCache.find(item => item.id === msg.id);
     if (existing) return { message: existing, inserted: false };
+    // 聊天室已經刪掉：雲端晚到的那則不收
+    if (isChatSessionGone(msg.sessionId)) return { message: msg, inserted: false };
 
     const newMsg: ChatMessage = {
         ...msg,
@@ -2166,7 +2203,7 @@ function isToolHistoryMessage(msg: ChatMessage): boolean {
     return msg.role === "tool"
         || msg.mediaType === "tool_call"
         || msg.mediaType === "tool_result"
-        || msg.mediaType === "tool_notice"
+        || (msg.mediaType === "tool_notice" && !msg.mediaData?.letterEvent)
         || !!msg.nativeToolResult;
 }
 

@@ -4,6 +4,7 @@ import { nextPaint } from "./next-paint";
 import { recordAppRecall } from "./memory-usage-log";
 import type { Character } from "./character-types";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
+import { assertCharacterHere } from "./gone";
 import { llmCutReason } from "./llm-cut";
 import { resolveAiSelfModelName } from "./real-world/prompt";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
@@ -123,6 +124,7 @@ export async function generateDiaryEntryForCharacter(
       { characterName: `日記:${resolved.character.name}`, userName: resolved.userName },
       { appId: "diary", appTags: ["diary", "entries"], onFinishReason: reason => { finish = reason; } },
     );
+    assertCharacterHere(characterId);
     return parseDiaryEntryContent(raw, Boolean(llmCutReason(finish)));
   } finally {
     endDiaryGeneration(characterId);

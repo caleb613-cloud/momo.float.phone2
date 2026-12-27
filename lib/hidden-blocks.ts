@@ -1,5 +1,5 @@
 // lib/hidden-blocks.ts
-// [內心]…[/內心]、[狀態列]…[/狀態列] 不給人看的區塊：全站共用的收法。零依賴，雲函式與測試都能用。
+// [內心]…[/內心]、[狀態列]…[/狀態列] 不給人看的區塊：全站共用的收法。不碰瀏覽器，雲函式與測試都能用。
 //
 // 模型常漏寫收尾、寫錯收尾，或用全形括號、簡體、冒號寫法。收法：
 //   1. 有收尾：照收尾收，中間幾段都算。
@@ -8,6 +8,8 @@
 //      正文從下一行開始；分不出來時寧可少收一行想法，也不吃掉真正說出口的話。
 //      狀態列多收後面緊接著的「欄位：內容」行。
 //   4. 生成途中還沒等到收尾：從開頭標記起全部先不顯示，等寫完再照 1～3 收。
+
+import { stripLetterFromReply } from "./letter-tag";
 
 export type HiddenBlockKind = "inner" | "status";
 
@@ -187,9 +189,9 @@ export function extractHiddenBlock(text: string, kind: HiddenBlockKind, streamin
     return { cleaned: out.trim(), content: blocks.join("\n\n"), unclosed };
 }
 
-/** 兩種一起抽（狀態列先、內心後），並清掉剩下的空行 */
+/** 兩種一起抽（狀態列先、內心後），夾著的信也拿掉，並清掉剩下的空行 */
 export function extractHiddenBlocks(text: string, streaming = false): { cleaned: string; statusPanel: string; innerMonologue: string; unclosed: boolean } {
-    const status = extractHiddenBlock(text, "status", streaming);
+    const status = extractHiddenBlock(stripLetterFromReply(text, streaming), "status", streaming);
     const inner = extractHiddenBlock(status.cleaned, "inner", streaming);
     return { cleaned: inner.cleaned, statusPanel: status.content, innerMonologue: inner.content, unclosed: status.unclosed || inner.unclosed };
 }
@@ -214,7 +216,7 @@ export function stripInnerTags(text: string): string {
 /** 生成途中的預覽：藏住沒收尾的區塊，連只到一半的標記（[內、[/內心）也不露出來 */
 export function stripHiddenBlocksForStream(text: string): string {
     return extractHiddenBlocks(text, true).cleaned
-        .replace(/[\[［【<＜]\s*[/／\\]?\s*(?:[內内狀状][^\]］】>＞\n]{0,8})?$/, "");
+        .replace(/[\[［【<＜]\s*[/／\\]?\s*(?:[內内狀状寄信][^\]］】>＞\n]{0,8})?$/, "");
 }
 
 /** 這個名字是不是內心／狀態列（群聊的 [名字]: 不能把它當成角色） */

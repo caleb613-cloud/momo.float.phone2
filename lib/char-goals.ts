@@ -1,6 +1,7 @@
 // lib/char-goals.ts — 角色自己的目標：長期、中期、短期各幾條，達成的留成「做到過的事」。
 // 日程生成時讀它，每天排 0～2 項相關的事；私聊時當成他自己的生活背景（不是要一直講）。
 // 不改人設原文：達成的事另外記，提示詞裡接在人設後面。跟備份走（聊天設定與待處理狀態）。
+import { isCharacterGone } from "./gone";
 import { kvGet, kvSet } from "./kv-db";
 import { loadCharacters } from "./character-storage";
 import { simpleLLMCall } from "./api-helpers";
@@ -143,6 +144,7 @@ export async function suggestCharGoals(characterId: string): Promise<number> {
       { role: "system", content: system },
       { role: "user", content: "請輸出。" },
     ], { temperature: 0.8, max_tokens: 300, label: `${character.name}・目標` });
+    if (isCharacterGone(characterId)) return 0;
     let added = 0;
     const lines = (result.content ?? "").split(/\r?\n/);
     // 寫到一半就停：最後一行只有半句，不收

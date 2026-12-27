@@ -2,6 +2,7 @@
 // 背景整理失敗後的冷卻：失敗一次記一次，5 分鐘起每次加倍、最長 6 小時才自動再試；成功就清掉。
 // 只是這台裝置上的狀態，不進備份。手動按「現在整理」不受限。
 
+import { isCharacterGone } from "./gone";
 import { kvGet, kvSet } from "./kv-db";
 import { withoutSecrets } from "./plain-error";
 
@@ -41,6 +42,7 @@ export function loadBackoff(key: string, id: string): BackoffState | undefined {
 const reason = (error?: string) => error?.trim() ? { error: withoutSecrets(error.trim()).slice(0, 200) } : {};
 
 export function recordBackoffFailure(key: string, id: string, now = Date.now(), error?: string): void {
+    if (isCharacterGone(id)) return; // 刪掉的角色不留失敗紀錄
     const all = readAll(key);
     all[id] = { failures: (all[id]?.failures ?? 0) + 1, lastAttemptAt: now, ...reason(error) };
     kvSet(key, JSON.stringify(all));

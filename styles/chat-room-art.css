@@ -405,7 +405,7 @@ html:root:root .chat-room-wrapper[data-room-art] {
     & .chat-bubble-role-assistant:not(.chat-bubble-media, [data-media="audio"]) { max-width: calc(var(--room-width, 100vw) * .76 - var(--room-lead) - var(--room-face) - var(--room-face-gap)); }
     & .chat-bubble-role-user:not(.chat-bubble-media, [data-media="audio"]) { max-width: calc(var(--room-width, 100vw) * .7 - var(--room-trail)); }
     & .chat-msg-content-wrap:has(> [data-ui="bubble-user"]:not(.chat-bubble-media, [data-media="audio"], [data-media="meeting_invite"])) { max-width: 100%; }
-    & span.chat-sys-msg { margin-bottom: -2.3px; padding: 2.6px 10px; border-radius: 999px; font-size: calc(11px * var(--app-text-scale, 1)); }
+    & :is(span.chat-sys-msg, .chat-letter-note) { margin-bottom: -2.3px; padding: 2.6px 10px; border-radius: 999px; font-size: calc(11px * var(--app-text-scale, 1)); }
   }
   & > .chat-input-bar .chat-input-actions svg { stroke-width: 1.5; }
 }
@@ -463,6 +463,9 @@ html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"] {
   /* 標題列往下淡出一截，最上面那顆日期往下讓一點 */
   & > .page-body > :first-child { margin-top: 14px; }
 }
+/* 信的動靜：跟日期同一顆，名字再長也只有一行 */
+.chat-letter-note { max-width: 82%; white-space: nowrap; }
+.chat-letter-note-text { display: block; overflow: hidden; text-overflow: ellipsis; }
 /* 浮著的那顆壓在訊息上面：薄薄一層玻璃，後面的字糊掉而不是切掉 */
 html:root:root:root:root:root .chat-room-wrapper[data-room-art] > .chat-day-float > .chat-day-stamp.chat-day-stamp.chat-sys-msg {
   background: color-mix(in srgb, var(--room-shade) var(--float-shade, 58%), transparent);
