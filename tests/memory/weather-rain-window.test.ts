@@ -26,13 +26,13 @@ test("下午 13:23 不再報整天最大值 76%，只看接下來 6 小時", () 
 test("清晨要下雨時照樣報高", () => {
   const now = dayStart + 2 * H + 10 * 60 * 1000;
   const rainHourly = parseRainHourly(hourly, now);
-  assert.equal(rainChanceAhead(base({ rainHourly }), now).pct, 76);
+  assert.equal(rainChanceAhead(base({ rainHourly }), now)!.pct, 76);
 });
 
 test("時間不受快取影響：抓取後過 3 小時，視窗跟著現在走", () => {
   const fetched = dayStart + 4 * H;
   const rainHourly = parseRainHourly(hourly, fetched);
-  assert.equal(rainChanceAhead(base({ rainHourly }), dayStart + 13 * H).pct, 25);
+  assert.equal(rainChanceAhead(base({ rainHourly }), dayStart + 13 * H)!.pct, 25);
 });
 
 test("舊快取（沒有逐小時）標成今天最高；氣象署照用它的時段", () => {
