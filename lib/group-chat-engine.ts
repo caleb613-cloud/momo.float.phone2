@@ -112,7 +112,7 @@ import { buildGroupContinuationPrompt, isGroupContinuation } from "./group-conti
 import { loadRealWorldSettings } from "./real-world/types";
 import { buildAiSelfGroupBlock, buildRealWorldGroupBlock, isAiSelfCharacter } from "./real-world/prompt";
 import { buildRelationshipGroupBlock } from "./real-world/relationship";
-import { buildMemberPrivateSection } from "./group-private-gap";
+import { GROUP_SHARED_PAST_RULE, buildMemberPrivateSection } from "./group-private-gap";
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
 
@@ -663,6 +663,7 @@ async function buildGroupChatPromptMessages(
             )),
         ].filter(Boolean).join("\n\n"),
     });
+    if (activeAppTags.includes("group_chat")) llmMessages.push({ role: "system", content: GROUP_SHARED_PAST_RULE });
     // 她說過不要再提的事、哪個成員最近一直重複同一件事：私聊、群聊、線下都帶
     if (!session.isSpectator && activeAppTags.includes("group_chat")) {
         try {
@@ -689,7 +690,7 @@ async function buildGroupChatPromptMessages(
         try {
             const user = loadRealWorldSettings().user;
             careLines = buildCareLines(userName, user.rhythm, history);
-            if (groupNowBlock) careLines.unshift(...todayLines({ now, userTimeZone: normalizeTimeZone(user.timeZone) || getSystemTimeZone(), userName, onlyUser: true }));
+            if (resolvePromptTimeAware(loadChatAppSettings().timeAware)) careLines.unshift(...todayLines({ now, userTimeZone: normalizeTimeZone(user.timeZone) || getSystemTimeZone(), userName, onlyUser: true }));
         } catch { /* 讀不到就略過 */ }
     }
     const careText = careLines.map(l => `- ${l}`).join("\n");

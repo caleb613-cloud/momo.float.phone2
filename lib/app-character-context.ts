@@ -81,14 +81,15 @@ export function appWorldBooks(characterId: string, appId: string): Array<{ id: s
 }
 
 /** 核心記憶與照 query 想起的記憶（記憶引擎原本的檢索，不改排序與條數）。 */
-export async function loadAppMemories(characterId: string, query: string): Promise<{ core: string; recalled: string }> {
+/** asOf：當成是那個時刻，之後才發生、才記下的都不帶 */
+export async function loadAppMemories(characterId: string, query: string, asOf?: number): Promise<{ core: string; recalled: string }> {
     try {
         const config = loadMemoryConfig();
         const [core, recalled] = await Promise.all([
-            retrieveCoreMemoriesForPrompt(characterId, config),
-            retrieveMemoriesForPrompt(characterId, query, config),
+            retrieveCoreMemoriesForPrompt(characterId, config, asOf),
+            retrieveMemoriesForPrompt(characterId, query, config, asOf === undefined ? undefined : { asOf }),
         ]);
-        return { core: formatCoreMemories(core), recalled: formatLongTermMemories(recalled) };
+        return { core: formatCoreMemories(core, asOf), recalled: formatLongTermMemories(recalled, asOf === undefined ? {} : { now: asOf }) };
     } catch {
         return { core: "", recalled: "" };
     }

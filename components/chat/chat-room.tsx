@@ -6722,8 +6722,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                         onPointerDown={(e) => { e.stopPropagation(); rowEvents.handleMessagePointerDown(e, msg.id); }}
                                         onPointerUp={(e) => {
                                             const wasLongPress = longPressTriggeredRef.current;
+                                            const tapped = startPosRef.current !== null; // 按下和放開都在這一行才算點
                                             rowEvents.handleMessagePointerUp(e);
-                                            if (msg.mediaData?.letterEvent && !wasLongPress && e.button === 0) rowEvents.openLetter(msg);
+                                            if (msg.mediaData?.letterEvent && tapped && !wasLongPress && e.button === 0) rowEvents.openLetter(msg);
                                             if (blacklistEvent && !wasLongPress) {
                                                 setExpandedBlacklistEventIds(prev => {
                                                     const next = new Set(prev);

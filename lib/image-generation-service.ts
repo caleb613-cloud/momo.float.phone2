@@ -965,6 +965,7 @@ async function runImageGeneration(
       return text ? [{ name: featureName(id), text }] : [];
     }),
     photographerName: cast.photographerId && nameOf(cast.photographerId),
+    peopleInFrame: cast.kind === "named",
   });
 
   const send = openaiSettings.requestMode === "direct" ? generateImageDirect : generateImageViaServerOrProxy;

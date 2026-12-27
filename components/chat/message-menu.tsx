@@ -89,6 +89,7 @@ export function MessageMenu({ items }: { items: MessageMenuItem[] }) {
                     aria-label="訊息選單"
                     className="ctx-menu msg-menu"
                     onPointerDown={event => event.stopPropagation()}
+                    onPointerUp={event => event.stopPropagation()}
                     onClick={event => event.stopPropagation()}
                 >
                     {sorted.map(item => (

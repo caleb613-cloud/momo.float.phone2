@@ -180,8 +180,10 @@ async function buildLetterBackground(
   identity: ReturnType<typeof resolveUserIdentity>,
   names: { char: string; user: string },
   query: string,
+  /** 寫信的那個時刻；補寫以前的信時，之後才知道的事都不帶 */
+  asOf?: number,
 ): Promise<string> {
-  const { core, recalled } = await loadAppMemories(characterId, query.slice(-600) || "信");
+  const { core, recalled } = await loadAppMemories(characterId, query.slice(-600) || "信", asOf);
   const world = buildAppWorldSetting(characterId, "letters", [query, core, recalled].filter(Boolean).join("\n"), names);
   const idLines = formatUserIdentityLines(identity, names.user);
   return [
@@ -409,7 +411,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void, writte
   // 他寫信那時還沒發生的對話不帶（隔幾天才開 App 補送時）
   const recent = recentPrivateChatLines(letter.characterId, names, 12, 160, writtenAt.toISOString());
   // 想起的記憶照信的內容找（信裡提到的事），再加最近的私聊
-  const background = await buildLetterBackground(letter.characterId, identity, names, [letter.body, recent].join("\n"));
+  const background = await buildLetterBackground(letter.characterId, identity, names, [letter.body, recent].join("\n"), writtenAt.getTime() < Date.now() ? writtenAt.getTime() : undefined);
 
   const systemLines: string[] = [];
   systemLines.push(
