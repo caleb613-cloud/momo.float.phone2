@@ -213,8 +213,9 @@ export function LineSettings() {
 
     return (
         <div>
+            <section className="settings-section" style={{ marginBottom: 14 }}>
             <p className="settings-menu-section-title">LINE Bot</p>
-            <div className="menu-desc !mt-0" style={{ marginBottom: 12 }}>
+            <div className="menu-desc !mt-0">
                 用 LINE 官方 Messaging API 讓 AI 角色以 LINE Bot 身份回覆訊息。
                 一台小手機一個 Bot、吃同一台手機的記憶；別人部署是別人獨立的 Bot，互不相通。
                 只有擁有者（白名單）能用。
@@ -227,7 +228,7 @@ export function LineSettings() {
             )}
 
             {/* 伺服器狀態 */}
-            <div className="settings-paper" style={{ marginBottom: 16 }}>
+            <div className="settings-paper">
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span className="menu-label font-medium">伺服器狀態</span>
                     <button
@@ -268,9 +269,10 @@ export function LineSettings() {
                 </div>
                 <span className="menu-desc !mt-0">webhook 要先在 LINE Developers 設好並按 Verify 通過，上面三項才會全打勾。</span>
             </div>
+            </section>
 
             {/* 擁有者與白名單 */}
-            <div className="settings-paper" style={{ marginBottom: 16 }}>
+            <div className="settings-paper" style={{ marginBottom: 14 }}>
                 <span className="menu-label font-medium">擁有者與白名單</span>
                 <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6 }}>
                     <span className="menu-desc !mt-0">
@@ -311,7 +313,7 @@ export function LineSettings() {
 
             {/* Bot 列表 */}
             {bots.length === 0 ? (
-                <div className="settings-paper" style={{ marginBottom: 16 }}>
+                <div className="settings-paper" style={{ marginBottom: 14 }}>
                     <span className="menu-label font-semibold">還沒有 LINE Bot</span>
                     <span className="menu-desc max-w-[240px]">透過 LINE 官方 Messaging API，讓 AI 角色以 LINE Bot 身份回覆訊息。</span>
                     <div style={{ marginTop: 10 }}>
@@ -321,7 +323,7 @@ export function LineSettings() {
                     </div>
                 </div>
             ) : (
-                <div className="settings-paper" style={{ marginBottom: 16 }}>
+                <div className="settings-paper" style={{ marginBottom: 14 }}>
                     {bots.map(bot => {
                         const char = characters.find(c => c.id === bot.characterId);
                         const status = getLineBotStatus(bot.id);

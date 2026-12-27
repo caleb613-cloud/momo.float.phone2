@@ -7,9 +7,9 @@ import { ViewportLogViewer } from "../viewport-diagnostic";
 export function AboutDeclaration() {
     const [showViewportLog, setShowViewportLog] = useState(false);
     return (
-        <div className="flex flex-col gap-5 h-full">
-            <p className="card-section-label m-0 mx-2">免責宣告</p>
-
+        <div className="flex flex-col gap-[14px] h-full">
+            <section className="settings-section">
+            <p className="settings-menu-section-title">免責宣告</p>
             <div className="g-card">
                 <div className="flex items-start gap-3">
                     <ShieldAlert size={20} className="shrink-0 mt-0.5 text-[var(--c-warning)]" />
@@ -32,16 +32,17 @@ export function AboutDeclaration() {
                 </div>
             </div>
 
-            <p className="card-section-label m-0 mx-2">相關資訊</p>
+            </section>
 
-            <div className="flex flex-col gap-2">
+            <section className="settings-section">
+                <p className="settings-menu-section-title">相關資訊</p>
                 <button type="button" className="g-card flex-row items-center" onClick={() => setShowViewportLog(true)}>
                     <Ruler size={20} className="shrink-0 text-[var(--c-icon-active)]" />
                     <span className="menu-label flex-1">查看畫面量測紀錄</span>
                     <span className="menu-desc !mt-0">底部白條時看這裡</span>
                 </button>
                 {showViewportLog && <ViewportLogViewer onClose={() => setShowViewportLog(false)} />}
-            </div>
+            </section>
 
         </div>
     );

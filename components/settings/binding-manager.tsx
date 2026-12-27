@@ -682,7 +682,7 @@ export function BindingManager() {
         const compactFields: BindingField[] = options?.includeRegex === false
             ? ["presetId", "worldBookIds"]
             : ["presetId", "worldBookIds", "regexIds"];
-        const renderBindingCard = (field: BindingField, variant: "large" | "small" | "wide") => {
+        const renderBindingCard = (field: BindingField) => {
             const display = getSlotFieldDisplay(slot, field, emptyText);
             const valueClassName = [
                 "binding-choice-value",
@@ -693,14 +693,14 @@ export function BindingManager() {
                 <button
                     key={field}
                     type="button"
-                    className={`binding-choice-card binding-choice-card-global binding-choice-card-${variant}`}
+                    className={`binding-choice-card binding-choice-card-global binding-choice-card-wide`}
                     onClick={() => {
                         reloadData();
                         onOpenField(field);
                     }}
                 >
                     <span className="binding-card-main">
-                        {renderBindingFieldIcon(field, variant === "wide" ? 23 : 20)}
+                        {renderBindingFieldIcon(field, 23)}
                         <span className="binding-card-copy">
                             <span className="binding-choice-label">{getBindingFieldLabel(field)}</span>
                             <span className="binding-choice-desc">{getBindingFieldDescription(field)}</span>
@@ -715,14 +715,8 @@ export function BindingManager() {
         };
 
         return (
-            <div className="binding-global-grid">
-                <div className="binding-global-primary-row" data-count={primaryFields.length}>
-                    {primaryFields.map(field => renderBindingCard(field, "large"))}
-                </div>
-                <div className="binding-global-compact-row" data-count={compactFields.length}>
-                    {compactFields.map(field => renderBindingCard(field, "small"))}
-                </div>
-                {renderBindingCard("userIdentityId", "wide")}
+            <div className="flex flex-col">
+                {[...primaryFields, ...compactFields, "userIdentityId" as const].map(renderBindingCard)}
             </div>
         );
     };
@@ -1032,13 +1026,13 @@ export function BindingManager() {
     };
 
     return (
-        <div className="flex flex-col gap-[24px]">
+        <div className="flex flex-col gap-[14px]">
             {/* Level 1: Global defaults + character action */}
             {level === "global" && (
                 <>
-                    <section className="flex flex-col gap-3">
-                        <div className="flex items-center justify-between gap-3">
-                            <div className="flex min-w-0 flex-col gap-0.5"><p className="settings-menu-section-title">全域預設</p><p className="binding-priority-note">所有角色與 App 預設用這組，沒另外設定就走這裡。</p></div>
+                    <section className="settings-section">
+                        <div className="settings-section-head">
+                            <p className="settings-menu-section-title">全域預設</p>
                             <button
                                 type="button"
                                 onClick={() => setShowCharacterPicker(true)}
@@ -1048,10 +1042,11 @@ export function BindingManager() {
                                 為角色單獨設定
                             </button>
                         </div>
+                        <p className="binding-priority-note">所有角色與 App 預設用這組，沒另外設定就走這裡。</p>
                         {renderGlobalSlotCards()}
                     </section>
 
-                    <section className="flex flex-col gap-3">
+                    <section className="settings-section">
                         <div className="flex flex-col gap-0.5"><p className="settings-menu-section-title">哪個 App 用哪組 API</p><p className="binding-priority-note">讓個別 App 不用全域預設，改用自己指定的組合。</p></div>
                         <div className="binding-aux-select">
                             <button
@@ -1085,9 +1080,9 @@ export function BindingManager() {
                         </div>
                     </section>
 
-                    <section className="flex flex-col gap-3">
+                    <section className="settings-section">
                         <div className="flex flex-col gap-0.5"><p className="settings-menu-section-title">幕後小幫手 API</p><p className="binding-priority-note">背景工作（整理記憶、翻譯等）用的 API，不選就用全域預設；向量和重排序不選就不用。</p></div>
-                        <div className="flex flex-col gap-3">
+                        <div className="flex flex-col">
                             {renderAuxSelect("memorySummaryApiConfigId", "記憶總結 API")}
                             {renderAuxSelect("embeddingApiConfigId", "向量召回 API")}
                             {renderAuxSelect("rerankApiConfigId", "重排序 API")}
@@ -1105,7 +1100,7 @@ export function BindingManager() {
 
             {/* Level 2: Global APP list */}
             {level === "app-list" && (
-                <section className="flex flex-col gap-3">
+                <section className="settings-section">
                     <p className="binding-priority-note">文字 API：角色在此 App ＞ App ＞ 角色預設 ＞ 全域。其他項目：角色 ＞ App ＞ 全域。</p>
                     <div className="binding-app-grid">
                         {appOverrideEntries.map(app => {
@@ -1144,12 +1139,12 @@ export function BindingManager() {
             {/* Level 2: Character binding details */}
             {level === "character" && (
                 <>
-                    <section className="flex flex-col gap-3">
+                    <section className="settings-section">
                         <div className="flex flex-col gap-0.5"><p className="settings-menu-section-title">這個角色的預設</p><p className="binding-priority-note">只對這個角色生效，優先於全域預設。</p></div>
                         {renderCharacterSlotCards()}
                     </section>
 
-                    <section className="flex flex-col gap-3">
+                    <section className="settings-section">
                         <div className="flex flex-col gap-0.5"><p className="settings-menu-section-title">各 App 用哪組 API</p><p className="binding-priority-note">這個角色在個別 App 裡另用的組合。</p></div>
                         <div className="binding-app-grid">
                             {appOverrideEntries.map(app => {
@@ -1195,7 +1190,7 @@ export function BindingManager() {
             {/* Level 3: App binding */}
             {level === "app" && (
                 <>
-                    <section className="flex flex-col gap-3">
+                    <section className="settings-section">
                         <div className="flex flex-col gap-1">
                             <p className="settings-menu-section-title">這個 App 使用的設定</p>
                             <p className="binding-priority-note">文字 API：角色在此 App ＞ App ＞ 角色預設 ＞ 全域。其他項目：角色 ＞ App ＞ 全域。沒設的跟上一層。</p>

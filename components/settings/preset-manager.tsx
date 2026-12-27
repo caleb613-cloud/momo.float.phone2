@@ -1183,7 +1183,8 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                         </>
                                     )}
                                 </div>
-                                <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-[var(--c-text-title)]">預設資訊</h2>
+                                <section className="settings-section">
+                                <h2 className="settings-menu-section-title">預設資訊</h2>
                                 <div className="ui-entry-card" style={{ cursor: "default" }}>
                                         <div className="flex flex-col gap-2">
                                             <div className="flex justify-between items-center">
@@ -1429,6 +1430,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                             )}
                                         </div>
                                 </div>
+                                </section>
 
                                 {/* 套用新排列：只搬行程與想起的記憶到聊天紀錄後 */}
                                 {(() => {
@@ -1452,10 +1454,10 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                 })()}
 
                                 {/* Prompts Section */}
-                                <div className="flex flex-col gap-4 mt-3">
-                                    <div className="mx-2 mb-0 mt-2 flex items-center justify-between">
+                                <section className="settings-section">
+                                    <div className="settings-section-head">
                                         <div className="flex items-center gap-2">
-                                            <h2 className="ts-20 font-bold leading-none text-[var(--c-text-title)]">提示詞條目（{preset.prompts?.length || 0}）</h2>
+                                            <h2 className="settings-menu-section-title">提示詞條目（{preset.prompts?.length || 0}）</h2>
                                             <button
                                                 type="button"
                                                 onClick={() => setAppFilterOpen(true)}
@@ -1949,7 +1951,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                         <Plus size={15} strokeWidth={1.8} />
                                         新增條目
                                     </button>
-                                </div>
+                                </section>
                             </div>
                         )
                     })}

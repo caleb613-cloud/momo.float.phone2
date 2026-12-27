@@ -972,7 +972,8 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
 
                             <BindingUsageLine labels={usageLabels} />
 
-                            <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-[var(--c-text-title)]">世界書資訊</h2>
+                            <section className="settings-section">
+                            <h2 className="settings-menu-section-title">世界書資訊</h2>
                             <div className="ui-entry-card" style={{ cursor: "default" }}>
                                 <div className="flex flex-col gap-2">
                                     <label className="menu-label ts-13 font-semibold ml-1">世界書名稱</label>
@@ -1035,10 +1036,11 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                     />
                                 </div>
                             </div>
+                            </section>
 
                             {/* Entries Section */}
-                            <div className="flex flex-col gap-4 mt-2">
-                            <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-[var(--c-text-title)]">世界書條目（{activeBook.entries?.length || 0}）</h2>
+                            <section className="settings-section">
+                            <h2 className="settings-menu-section-title">世界書條目（{activeBook.entries?.length || 0}）</h2>
 
                             {/* Entry Cards */}
                             <div className="flex flex-col gap-2">
@@ -1397,7 +1399,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                 <Plus size={15} strokeWidth={1.8} />
                                 新增條目
                             </button>
-                            </div>
+                            </section>
                         </div>
                     )}
                 </>

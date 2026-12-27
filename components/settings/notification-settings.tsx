@@ -29,17 +29,16 @@ export function NotificationSettings({ onNotice, onOpenPage }: NotificationSetti
     };
 
     return (
-        <div className="flex flex-col gap-4">
-            <section className="flex flex-col gap-2">
+        <div className="flex flex-col gap-[14px]">
+            <section className="settings-section">
                 <p className="settings-menu-section-title">提示音與橫幅</p>
-                <p className="menu-desc">收到新訊息、送出訊息、來電時的聲音與桌面橫幅。</p>
                 <ChatSoundsSection />
                 <div className="menu-group">
                     <BrowserNotificationRow />
                 </div>
             </section>
 
-            <section className="flex flex-col gap-2">
+            <section className="settings-section">
                 <p className="settings-menu-section-title">關掉 App 也能收到</p>
                 <div className="menu-group">
                     <button type="button" className="menu-item w-full text-left" onClick={() => onOpenPage("push")}>
@@ -63,9 +62,8 @@ export function NotificationSettings({ onNotice, onOpenPage }: NotificationSetti
                 </div>
             </section>
 
-            <section className="flex flex-col gap-2">
-                <p className="settings-menu-section-title">其他通道</p>
-                <p className="menu-desc">把訊息轉到其他聊天軟體收。</p>
+            <section className="settings-section">
+                <p className="settings-menu-section-title">轉到其他聊天軟體</p>
                 <div className="menu-group">
                     <button type="button" className="menu-item w-full text-left" onClick={() => onOpenPage("weixin")}>
                         <MessageSquare size={20} className="text-[var(--c-icon)]" />
