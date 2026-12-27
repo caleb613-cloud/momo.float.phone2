@@ -7531,6 +7531,8 @@
   background: var(--chat-sent);
 }
 .chat-room-wrapper[data-has-bg-image] [data-msg-id]:not(.chat-bubble-media) { box-shadow: var(--ui-shadow-card); }
+/* 泡泡縮到最長那一行之後，差兩三個字的行平均撐滿，右邊才不會空（lib/bubble-fit.ts） */
+.chat-room-wrapper [data-fit="full"] { text-align: justify; text-justify: inter-character; }
 /* Keep the original voice bubble surface around the playback controls. */
 .chat-room-wrapper [data-media="audio"] {
   border-radius: 22px;

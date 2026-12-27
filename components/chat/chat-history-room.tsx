@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { trackBubbleFit } from "@/lib/bubble-fit";
 import { trackRoomWidth } from "@/lib/chat-room-art";
 
 /** 聊天室外層上的記號：使用者的顏色、背景圖的玻璃種類。柔焦底（data-photo-mist）要跟桌布對位置，這裡不帶 */
@@ -34,7 +35,8 @@ export function ChatHistoryRoom({ sessionId, children }: { sessionId: string; ch
         if (room) observer.observe(room, { attributes: true, attributeFilter: [...MARKS, "style"] });
         observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-float-theme", "data-float-dark"] });
         const stop = trackRoomWidth(el);
-        return () => { observer.disconnect(); stop(); };
+        const stopFit = trackBubbleFit(el);
+        return () => { observer.disconnect(); stop(); stopFit(); };
     }, [sessionId]);
     return (
         <div ref={ref} className={`session-${sessionId} chat-room-wrapper chat-history-room`} data-room-art="">
