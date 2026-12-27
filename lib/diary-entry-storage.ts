@@ -1,4 +1,4 @@
-import { kvGet, kvKeysWithPrefix, kvRemove, kvSet, registerKvMigration } from "./kv-db";
+import { kvGet, kvKeysWithPrefix, kvRemove, kvSet, kvSetAsync, registerKvMigration } from "./kv-db";
 import {
   DEFAULT_DIARY_ENTRY_TIMER_SETTINGS,
   type DiaryEntry,
@@ -256,11 +256,51 @@ export function loadDiaryEntries(): DiaryEntry[] {
 /** 存整份清單：清單裡沒有的就是刪掉了。只重寫內容有變的那幾段 */
 export function saveDiaryEntries(entries: DiaryEntry[]): void {
   if (typeof window === "undefined") return;
+  const { normalized, old, recent } = planDiarySave(entries);
+  const before = photoIds(loadDiaryEntries());
+  for (const [part, raw] of old) if (raw === null) kvRemove(`${OLD_PREFIX}${part}`); else kvSet(`${OLD_PREFIX}${part}`, raw);
+  kvSet(ENTRIES_KEY, recent);
+  // 換掉照片、刪日記：沒有任何一篇再用的照片一起刪
+  const kept = photoIds(normalized);
+  for (const id of before) if (!kept.has(id)) void deleteThemeAsset(id).catch(() => undefined);
+}
+
+export const isDiaryEntriesKey = (key: string): boolean => key === ENTRIES_KEY || key.startsWith(OLD_PREFIX);
+
+/**
+ * 匯入備份裡的日記（可能只有其中一段）：照日記 id 合進手機上的，同一篇只留一份，手機上多的留著。
+ * 等真的寫完才回來。回傳新增、覆蓋幾篇；內容讀不出來回 null，什麼都不動。
+ */
+export async function mergeImportedDiaries(raw: string, overwrite: boolean): Promise<{ added: number; replaced: number } | null> {
+  let incoming: DiaryEntry[];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    incoming = parsed.map(normalizeDiaryEntry).filter((entry): entry is DiaryEntry => Boolean(entry));
+    if (parsed.length > 0 && incoming.length === 0) return null;
+  } catch { return null; }
+  const all = new Map(loadDiaryEntries().map(entry => [entry.id, entry]));
+  let added = 0, replaced = 0;
+  for (const entry of incoming) {
+    if (!all.has(entry.id)) added += 1;
+    else if (overwrite) replaced += 1;
+    else continue;
+    all.set(entry.id, entry);
+  }
+  if (added + replaced > 0) {
+    const { old, recent } = planDiarySave([...all.values()]);
+    for (const [part, text] of old) if (text === null) kvRemove(`${OLD_PREFIX}${part}`); else await kvSetAsync(`${OLD_PREFIX}${part}`, text);
+    await kvSetAsync(ENTRIES_KEY, recent);
+  }
+  return { added, replaced };
+}
+
+/** 每一段要寫成什麼。old：舊的那幾段（null＝整段拿掉，內容沒變的不列） */
+function planDiarySave(entries: DiaryEntry[]): { normalized: DiaryEntry[]; old: Array<[string, string | null]>; recent: string } {
   const normalized = [...new Map(entries
     .map(normalizeDiaryEntry)
     .filter((entry): entry is DiaryEntry => Boolean(entry))
     .map(entry => [entry.id, entry] as const)).values()].sort(newestFirst);
-  const before = photoIds(loadDiaryEntries());
   const left = new Map(normalized.map(entry => [entry.id, entry]));
   const recentIds = new Set(readSegment(ENTRIES_KEY).map(entry => entry.id));
   const segments = oldSegmentKeys();
@@ -274,15 +314,12 @@ export function saveDiaryEntries(entries: DiaryEntry[]): void {
   let last = Number(segments.at(-1)?.slice(OLD_PREFIX.length) ?? 0);
   while (recent.length > RECENT_MAX) writes.push([String(last += 1).padStart(4, "0"), recent.splice(-SEGMENT_SIZE)]);
   // 先寫舊的那幾段再寫最近的：中途被關掉只會重複，不會少
+  const out: Array<[string, string | null]> = [];
   for (const [part, list] of writes) {
-    if (!list.length) { kvRemove(`${OLD_PREFIX}${part}`); continue; }
-    const raw = JSON.stringify(list);
-    if (kvGet(`${OLD_PREFIX}${part}`) !== raw) kvSet(`${OLD_PREFIX}${part}`, raw);
+    const raw = list.length ? JSON.stringify(list) : null;
+    if (kvGet(`${OLD_PREFIX}${part}`) !== raw) out.push([part, raw]);
   }
-  kvSet(ENTRIES_KEY, JSON.stringify(recent));
-  // 換掉照片、刪日記：沒有任何一篇再用的照片一起刪
-  const kept = photoIds(normalized);
-  for (const id of before) if (!kept.has(id)) void deleteThemeAsset(id).catch(() => undefined);
+  return { normalized, old: out, recent: JSON.stringify(recent) };
 }
 
 function photoIds(entries: DiaryEntry[]): Set<string> {

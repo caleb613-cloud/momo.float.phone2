@@ -21,6 +21,7 @@ import {
   type MediaResolver,
 } from "./serializers";
 import { openExistingIndexedDb } from "../idb-open";
+import { isDiaryEntriesKey, mergeImportedDiaries } from "../diary-entry-storage";
 import { kvEntries, kvGet, kvRemove, kvSetAsync } from "../kv-db";
 import { keepExistingMedia, keepExistingMediaInString } from "./keep-media";
 
@@ -686,6 +687,16 @@ export async function importSource(
       try {
         const existing = kvGet(record.key);
         const restored = await deserializeStorageString(record.value, resolver);
+        // 日記分成好幾段存，舊備份還放在兩個分類：照每一篇的 id 合，不是整段蓋掉
+        if (isDiaryEntriesKey(record.key)) {
+          const merged = await mergeImportedDiaries(restored, overwrite);
+          if (merged) {
+            if (existing === null && merged.added > 0) result.added += 1;
+            else if (merged.added + merged.replaced > 0) result.overwritten += 1;
+            else result.skipped += 1;
+            continue;
+          }
+        }
         const incoming = keepMedia ? keepExistingMediaInString(restored, existing) : restored;
         const exists = existing !== null;
         if (!exists) {

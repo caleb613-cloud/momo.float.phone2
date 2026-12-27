@@ -158,6 +158,8 @@ export type BackupManifest = {
   mediaExcluded?: boolean;
   /** Dynamic chat/moments images are limited to this many recent days. */
   dynamicImageDays?: 3 | 7;
+  /** 日記全部在「內容應用」；沒有這欄的舊備份，最早的幾段放在「創作與玩法」 */
+  diaryTogether?: true;
 };
 
 export type BackupEnvelope = {

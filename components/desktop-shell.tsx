@@ -6,6 +6,7 @@ import { Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutE
 
 import { updateStatusBarTone } from "@/lib/bg-tone";
 import { useWallpaperInk } from "@/components/use-wallpaper-ink";
+import { SavingGuard } from "@/components/saving-guard";
 import { NoticeMount } from "@/components/notice-mount";
 import { startDiaryEntryTimerService, stopDiaryEntryTimerService } from "@/lib/diary-entry-timer-service";
 import { startFollowUpService, stopFollowUpService } from "@/lib/follow-up-service";
@@ -4322,6 +4323,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
   return (
     <>
       <CrashBoundary name="天氣排程" fallback={null}><RealWorldWeatherScheduler /></CrashBoundary>
+      <CrashBoundary name="還在存的提醒" fallback={null}><SavingGuard /></CrashBoundary>
       <CrashBoundary name="時光信排程" fallback={null}><FutureLettersScheduler /></CrashBoundary>
       <CrashBoundary name="邀約排程" fallback={null}><FloatInvitesScheduler /></CrashBoundary>
       <CrashBoundary name="日程排程" fallback={null}><AutoScheduleScheduler /></CrashBoundary>

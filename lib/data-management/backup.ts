@@ -5,6 +5,7 @@ import { CLOUD_CREDENTIAL_KV_KEYS, DATA_MODULES, getDataModule } from "./modules
 import { clearSource, exportSource, importSource, inspectSource } from "./idb";
 import { markRestorePending } from "./restore-pending";
 import { ensureNoPendingWrites, waitForWrites } from "../durable-table";
+import { isDiaryEntriesKey } from "../diary-entry-storage";
 import { unsavedMessageCount } from "../chat-db";
 import { resetAllLinkBackfill } from "../memory-links";
 import { createMediaCollector, estimateValueBytes, utf8Bytes, type MediaCollector, type MediaResolver } from "./serializers";
@@ -339,6 +340,7 @@ async function buildEnvelope(moduleIds?: DataModuleId[], options: BackupOptions 
     modules: manifestModules,
     totalBytes: manifestModules.reduce((sum, item) => sum + item.bytes, 0),
     totalRecords: manifestModules.reduce((sum, item) => sum + item.records, 0),
+    diaryTogether: true,
     ...(options.excludeMedia ? { mediaExcluded: true } : {}),
     ...(!options.excludeMedia && options.dynamicImageDays ? { dynamicImageDays: options.dynamicImageDays } : {}),
   };
@@ -443,6 +445,7 @@ export async function createBackupBlob(moduleIds?: DataModuleId[], options: Back
     modules: manifestModules,
     totalBytes,
     totalRecords,
+    diaryTogether: true,
     ...(unsaved > 0 ? { unsaved: { records: unsaved, messages: unsavedMessages } } : {}),
     ...(options.excludeMedia ? { mediaExcluded: true } : {}),
     ...(!options.excludeMedia && options.dynamicImageDays ? { dynamicImageDays: options.dynamicImageDays } : {}),
@@ -587,6 +590,18 @@ export class BackupIncompleteError extends Error {
 export const describeBackupGaps = (gaps: BackupGap[]): string =>
   gaps.map(gap => `「${gap.label}」應該有 ${gap.expected} 筆，檔案裡${gap.found ? `只有 ${gap.found} 筆` : "沒有"}`).join("；");
 
+/** 都真的寫進手機了才算完成；寫不進去的講清楚 */
+export async function settleAfterBulk(errors: string[]): Promise<void> {
+  const left = await waitForWrites();
+  if (left > 0) errors.push(`還有 ${left} 筆沒存進手機（多半是空間滿了），先別關掉，清出空間後再試一次`);
+}
+
+const moduleIdOf = (fileName: string) => fileName.split("/")[1]?.replace(/\.json$/, "") as DataModuleId;
+const onlyDiaries = (payload: ModulePayload): ModulePayload => ({
+  ...payload,
+  sources: payload.sources.flatMap(source => source.type === "kv" ? [{ ...source, records: source.records.filter(record => isDiaryEntriesKey(record.key)) }] : []),
+});
+
 export async function importBackupBlob(blob: Blob, moduleIds?: DataModuleId[], options: ImportOptions = {}): Promise<ImportResult> {
   const zip = await openBackupZip(blob);
   const manifestFile = zip.file("manifest.json");
@@ -618,24 +633,31 @@ export async function importBackupBlob(blob: Blob, moduleIds?: DataModuleId[], o
     return media;
   };
 
+  // 舊備份把日記最早的幾段放在「創作與玩法」：只匯入「內容應用」時也要從那邊拿日記，其他的不碰
+  const oldDiaryFile = (name: string) => !manifest.diaryTogether && Boolean(selected?.has("apps")) && moduleIdOf(name) === "creative";
+
   // Process modules one at a time — never hold every module's parsed JSON at once
   // (the all-at-once parse of base64-laden modules is what OOM-crashed mobile WebKit).
   const fileNames = Object.keys(zip.files).filter((name) => name.startsWith("modules/") && name.endsWith(".json"));
   for (const fileName of fileNames) {
     const file = zip.file(fileName);
     if (!file) continue;
+    if (selected && !selected.has(moduleIdOf(fileName)) && !oldDiaryFile(fileName)) continue;
     let modulePayload: ModulePayload;
     try {
       const parsed = JSON.parse(await file.async("string")) as unknown;
       if (!isModulePayload(parsed)) throw new Error("資料結構損壞");
       modulePayload = parsed;
     } catch {
-      const moduleId = fileName.split("/")[1]?.replace(/\.json$/, "") as DataModuleId;
-      if (selected && !selected.has(moduleId)) continue;
+      const moduleId = moduleIdOf(fileName);
+      if (selected && !selected.has(moduleId) && !oldDiaryFile(fileName)) continue;
       total.errors.push(`「${getDataModule(moduleId)?.label ?? moduleId}」有一份內容在備份檔裡已經損壞`);
       continue;
     }
-    if (selected && !selected.has(modulePayload.moduleId)) continue;
+    if (selected && !selected.has(modulePayload.moduleId)) {
+      if (!oldDiaryFile(fileName)) continue;
+      modulePayload = onlyDiaries(modulePayload);
+    }
     for (const sourcePayload of modulePayload.sources) {
       markRestorePending(true);
       const result = await importSource(sourcePayload, Boolean(options.overwrite), resolver, undefined, keepMedia);
@@ -652,6 +674,7 @@ export async function importBackupBlob(blob: Blob, moduleIds?: DataModuleId[], o
 
   // 記憶換了一批：記憶連結的補建從頭來，正在跑的放棄（連結本身不動）
   if (!selected || selected.has("memory")) resetAllLinkBackfill();
+  await settleAfterBulk(total.errors);
   markRestorePending(false);
 
   return total;
@@ -669,6 +692,7 @@ export async function clearModules(moduleIds: DataModuleId[]): Promise<ClearResu
       total.errors.push(...result.errors);
     }
   }
+  await settleAfterBulk(total.errors);
 
   return total;
 }

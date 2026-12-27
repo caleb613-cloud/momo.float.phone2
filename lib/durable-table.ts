@@ -57,19 +57,36 @@ const BUSY_ROWS = 20;
 export const UNSAVED_CHANGED_EVENT = "storage-unsaved-changed";
 const announce = () => { if (typeof window !== "undefined" && typeof CustomEvent !== "undefined") window.dispatchEvent?.(new CustomEvent(UNSAVED_CHANGED_EVENT)); };
 
+/** 開始有一大批在寫、或都寫完了 */
+export const WRITES_BUSY_EVENT = "storage-writes-busy";
+let _activeRows = 0;
+const announceBusy = () => { if (typeof window !== "undefined" && typeof CustomEvent !== "undefined") window.dispatchEvent?.(new CustomEvent(WRITES_BUSY_EVENT)); };
+
 function track<R>(rows: number, work: Promise<R>): Promise<R> {
     _active.set(work, rows);
-    const done = () => { _active.delete(work); };
+    const wasBusy = hasBusyWrites();
+    _activeRows += rows;
+    const done = () => {
+        _active.delete(work);
+        const before = hasBusyWrites();
+        _activeRows -= rows;
+        if (before && !hasBusyWrites()) announceBusy();
+    };
     work.then(done, done);
-    if (rows >= BUSY_ROWS) listenOnce();
+    // 看全部加起來：一筆一筆寫了很多也是一大批
+    if (hasBusyWrites()) {
+        listenOnce();
+        if (!wasBusy) announceBusy();
+    }
     return work;
 }
 
+/** 正在寫的加起來是一大批 */
+export const hasBusyWrites = (): boolean => _activeRows >= BUSY_ROWS;
+
 /** 還有一大批在寫，或有沒寫進去的：這時離開會少資料 */
 export function hasUnfinishedWrites(): boolean {
-    let rows = 0;
-    for (const count of _active.values()) rows += count;
-    return rows >= BUSY_ROWS || _dirty.size > 0;
+    return hasBusyWrites() || _dirty.size > 0;
 }
 
 /** 等正在寫的都寫完、欠著的補一次。回還是寫不進去的筆數（0＝都存好了）。 */
@@ -81,9 +98,7 @@ export async function waitForWrites(timeoutMs = 60_000): Promise<number> {
         clearTimeout(timer);
     }
     if (_dirty.size > 0) await retryPendingWrites();
-    let rows = 0;
-    for (const count of _active.values()) rows += count;
-    return pendingWriteCount() + rows;
+    return pendingWriteCount() + _activeRows;
 }
 
 function listenOnce(): void {
