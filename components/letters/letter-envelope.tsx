@@ -116,7 +116,8 @@ export function LetterReader({ letter, kind, onClose, closeLabel = "收好", ope
   const isReply = kind === "reply";
   const isSent = kind === "sent";
   const writtenIso = isReply ? letter.replyAt ?? letter.deliveredAt ?? letter.writtenAt : letter.writtenAt;
-  const hand = isSent ? undefined : { fontFamily: characterHandwritingFamily(letter.characterId) };
+  const family = isSent ? undefined : characterHandwritingFamily(letter.characterId);
+  const hand = family ? { fontFamily: family } : undefined;
   return (
     <div
       ref={overlay}
@@ -132,7 +133,7 @@ export function LetterReader({ letter, kind, onClose, closeLabel = "收好", ope
     >
       {phase !== "read" && arrival && <><i className="new-letter-veil" /><i className="new-letter-hush" /></>}
       {showsPaper && <LetterCloth />}
-      {phase !== "read" && <NewLetter date={penDate(writtenIso)} />}
+      {phase !== "read" && <NewLetter date={penDate(writtenIso)} hand={family} />}
       {arrival && !showsPaper && (
         <>
           <button type="button" className="new-letter-hit" aria-label="拆開信" disabled={phase === "tuck"} onClick={open} />
@@ -145,7 +146,7 @@ export function LetterReader({ letter, kind, onClose, closeLabel = "收好", ope
       )}
       {showsPaper && <div className="letter-scroll">
         <article className="letter-paper">
-          <time className="letter-pen-date" dateTime={formatWrittenDate(writtenIso)}>{penDate(writtenIso)}</time>
+          <time className="letter-pen-date" style={hand} dateTime={formatWrittenDate(writtenIso)}>{penDate(writtenIso)}</time>
           <header className="letter-head">
             <h2 className="letter-title">{isReply ? `${name}的回信` : isSent ? `給${name}` : letter.title || `${name}的信`}</h2>
             {!isReply && (
