@@ -109,7 +109,7 @@ export async function simpleLLMCall(
     messages: { role: string; content: string }[],
     options?: { temperature?: number; max_tokens?: number; signal?: AbortSignal; label?: string },
     /** status：對方回的 HTTP 狀態（連不上就沒有） */
-): Promise<{ content: string | null; error?: string; finishReason?: string; wasTruncated?: boolean; status?: number }> {
+): Promise<{ content: string | null; error?: string; finishReason?: string; wasTruncated?: boolean; status?: number; rawError?: string }> {
     const baseUrl = determineBaseUrl(config);
     if (!baseUrl || !config.apiKey) {
         return { content: null, error: baseUrl ? MISSING_API_KEY_MESSAGE : MISSING_API_URL_MESSAGE };
@@ -215,7 +215,7 @@ export async function simpleLLMCall(
                 rawResponse: `[API 錯誤 ${res.status}] ${errText.slice(0, 2000)}`,
             });
             const rawError = `API 錯誤 ${res.status}: ${errText.slice(0, 2000)}`;
-            return { content: null, error: explainProviderError(rawError) ?? rawError.slice(0, 220), status: res.status };
+            return { content: null, error: explainProviderError(rawError) ?? rawError.slice(0, 220), status: res.status, rawError };
         }
 
         const data = stream ? await readLlmJson(res, kind, key, signal) : await res.json();

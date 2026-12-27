@@ -1,5 +1,6 @@
 // lib/chat-engine.ts
 
+import { missingSummaryRequest } from "./round-summary";
 import { geminiBlockedMessage, isGeminiSafetyReason } from "./gemini-safety";
 import { createSseJsonParser } from "./sse-json";
 import { LlmStreamBrokenError, canStream, notePlainResult, noteStreamRejected, readLlmJson, streamKey } from "./llm-stream-collect";
@@ -2824,7 +2825,7 @@ export async function generateOfflineChatCompletion(
             { role: "assistant", content: rawOutput },
             {
                 role: "user",
-                content: `剛才的回覆裡沒有輸出 <${summaryTag}> 摘要。請只針對上面這段對話的關鍵事件補一段第三人稱摘要，嚴格按以下格式輸出，不要輸出任何其他內容：\n<${summaryTag}>一句話摘要</${summaryTag}>`,
+                content: missingSummaryRequest(summaryTag, character.name, userIdentity?.name || "使用者"),
             },
         ];
         throwIfAborted(options?.signal);

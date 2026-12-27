@@ -4,6 +4,7 @@
 // 讓手動總結擺在看得到的地方，並說清楚還有幾則沒整理、這次會整理到哪。
 import { useMemo, useState } from "react";
 import { ChevronRight, Gem, ListFilter, MessageSquareText, Sparkles, X } from "lucide-react";
+import { backoffUntil, type BackoffState } from "@/lib/memory-backoff";
 import {
     MIN_SUMMARY_EVENTS,
     canAdvanceWatermark,
@@ -46,12 +47,31 @@ function sinceText(iso: string | null): string {
     return shortDate(iso);
 }
 
+function momentText(iso: string): string {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "";
+    return `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+/** 上次沒成功的原因，和自動什麼時候再試；成功後就沒有 */
+function failureText(failure: BackoffState | undefined, isLong: boolean, autoOn: boolean): string {
+    if (!failure?.error) return "";
+    const until = backoffUntil(failure);
+    const again = !autoOn ? "" : until ? `・${momentText(new Date(until).toISOString())} 後自動再試` : "・下次回覆後自動再試";
+    return `上次${isLong ? "整理" : "提煉"}沒成功：${failure.error.replace(/[。.\s]+$/, "")}${again}`;
+}
+
 type CardProps = {
     variant: "long" | "core";
     /** 還沒整理的數量；null＝還在算 */
     pending: number | null;
     oldestPending?: string;
+    /** 整理到哪一則（那一則的時間） */
     lastAt: string | null;
+    /** 真正整理完的時間；舊資料沒有 */
+    doneAt: string | null;
+    /** 上次沒成功的紀錄 */
+    failure?: BackoffState;
     autoOn: boolean;
     every: number;
     busy: boolean;
@@ -59,7 +79,7 @@ type CardProps = {
     onPickRange?: () => void;
 };
 
-export function SummarizeCard({ variant, pending, oldestPending, lastAt, autoOn, every, busy, onRun, onPickRange }: CardProps) {
+export function SummarizeCard({ variant, pending, oldestPending, lastAt, doneAt, failure, autoOn, every, busy, onRun, onPickRange }: CardProps) {
     const isLong = variant === "long";
     const unit = isLong ? "則" : "條";
     const minNeeded = isLong ? MIN_SUMMARY_EVENTS : 1;
@@ -72,7 +92,10 @@ export function SummarizeCard({ variant, pending, oldestPending, lastAt, autoOn,
                 ? (isLong ? `還有 ${pending} 則沒整理` : `有 ${pending} 條還沒提煉`)
                 : `還有 ${pending} ${unit}，滿 ${minNeeded} ${unit}才能整理`;
     const sub = isLong && ready && oldestPending ? `從 ${shortDate(oldestPending)} 起` : "";
-    const lastText = lastAt ? `上次${isLong ? "整理" : "提煉"} ${sinceText(lastAt)}` : `還沒${isLong ? "整理" : "提煉"}過`;
+    const verb = isLong ? "整理" : "提煉";
+    const lastText = doneAt ? `上次${verb} ${sinceText(doneAt)}`
+        : lastAt ? `${verb}到 ${momentText(lastAt)} 的${isLong ? "訊息" : "記憶"}` : `還沒${verb}過`;
+    const failed = failureText(failure, isLong, autoOn);
     const autoText = autoOn ? `自動：每 ${every} ${unit}` : `自動${isLong ? "整理" : "提煉"}已關`;
     return (
         <section className="mem-sum-card" data-ready={ready ? "" : undefined} aria-label={isLong ? "整理成長期記憶" : "提煉核心記憶"}>
@@ -87,6 +110,7 @@ export function SummarizeCard({ variant, pending, oldestPending, lastAt, autoOn,
                         {sub ? <span className="mem-sum-sub">{sub}</span> : null}
                     </span>
                     <span className="mem-sum-meta">{lastText}・{autoText}</span>
+                    {failed ? <span className="mem-sum-meta mem-sum-failed">{failed}</span> : null}
                 </div>
             </div>
             <div className="mem-sum-actions">

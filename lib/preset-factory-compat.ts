@@ -2,6 +2,7 @@
 // 使用者的內建預設副本存在本機，升版會覆蓋自訂內容，所以不升版：
 // 組裝時若副本裡的行仍與舊版出廠原文逐字相同，才在記憶體中換成新版；
 // 改過的行對不上就原樣保留，也不回寫儲存資料。新使用者直接拿到新原文（builtin-preset 引用這裡的常數）。
+import { LEGACY_ROUND_SUMMARY_RULES } from "./round-summary";
 
 // ── 朋友圈留言：照設定的關係，同群、同世界的人算認識 ──────────────────────
 export const LEGACY_MOMENTS_COMMENT_RELATION_LINE =
@@ -462,6 +463,8 @@ export function adaptStoryAppFactoryText(content: string): string {
 }
 
 /** 組裝時對任何條目呼叫：只換仍與舊版出廠原文逐字相同的部分，沒命中原樣回傳。 */
-export function adaptPresetFactoryText(content: string): string {
+export function adaptPresetFactoryText(raw: string): string {
+    let content = raw;
+    for (const [legacy, fresh] of LEGACY_ROUND_SUMMARY_RULES) content = swap(content, legacy, fresh);
     return swap(adaptDiaryFactoryText(adaptStoryAppFactoryText(adaptXiaohongshuFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content)))))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
 }

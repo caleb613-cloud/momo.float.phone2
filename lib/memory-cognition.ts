@@ -3,6 +3,7 @@
 // 每次整理全量重寫並淘汰舊條目；使用者手動修正的條目原樣保留，不會被整理蓋掉。
 // 每塊存成記憶資料庫裡一筆 type: "cognition" 的記錄，跟著記憶一起備份與還原。
 
+import { MEMORY_WRITING_RULES } from "./plain-talk";
 import type { CognitionBlockId, MemoryEntry } from "./memory-types";
 import { COGNITION_BLOCKS, DEFAULT_COGNITION_PROMPT } from "./memory-types";
 import { loadMemoryEntriesByType, saveMemoryEntry } from "./memory-storage";
@@ -304,6 +305,7 @@ export async function rewriteCognition(
         .replace(/\{\{char\}\}/gi, characterName)
         .replace(/\{\{blocks\}\}/gi, () => `${describeBlocks(state)}\n${describeProfile(profile)}`)
         .replace(/\{\{events\}\}/gi, () => newMemoriesText)
+        + MEMORY_WRITING_RULES
         + coreRetractedSection(retracted.befores, "清單和側寫");
 
     const result = await simpleLLMCall(

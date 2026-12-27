@@ -2,6 +2,7 @@
 // Auto-summarization engine: summarizes short-term events into long-term memories.
 // Trigger: every N events (configurable). Short-term events are NOT deleted after summarization.
 
+import { MEMORY_WRITING_RULES } from "./plain-talk";
 import type { MemoryEntry } from "./memory-types";
 import { isAnotherTime, memoryEventDateKey, resolveItemDate } from "./memory-event-time";
 import { isUserMemory } from "./memory-patch";
@@ -13,11 +14,10 @@ import {
     loadMemoryEntries,
     patchMemoryEntry,
     saveMemoryBatch,
-    getEventCounter,
+    markSummaryDone,
     resetEventCounter,
     getLastSummarizedTimestamp,
     setLastSummarizedTimestamp,
-    incrementCoreMemoryCounter,
 } from "./memory-storage";
 import { loadBindingConfig, loadWorldBooks, resolveAuxiliaryApiConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { isWorldBookEntryActivated } from "./llm-prompt-assembler";
@@ -36,7 +36,8 @@ import { changedMessages, settleChangedMessages, type ChangedMessage } from "./c
 import { buildReviseRecord, parseRevisions, planRevisions, resolveRevisions, revisionSection, saveReviseRecords, sourceIds, sourceMessagesOf, withSources } from "./memory-revise";
 import { clearLateMessages, lateMessageIds, setSummarizingUntil } from "./late-messages";
 import { STUCK_LEVELS, addSkipped, countRescueCall, loadStuck, nextStuck, removeSkipped, rescueCallsLeft, saveStuck } from "./memory-stuck";
-import { SUMMARY_BACKOFF_KEY, clearBackoff, inBackoff, loadBackoff, recordBackoffFailure } from "./memory-backoff";
+import { SUMMARY_BACKOFF_KEY, clearBackoff, inBackoff, loadBackoff, noteBackoffReason, recordBackoffFailure } from "./memory-backoff";
+import { isSummaryDue } from "./memory-pending";
 import { isBox } from "./memory-boxes";
 import { placeIntoBoxes } from "./memory-box-runner";
 import { loadRecallStats } from "./memory-dynamics";
@@ -229,6 +230,7 @@ async function summarizeChunk(
         + appendix
         // 相對時間換成實際日期（事件有帶時間才給）
         + (context.timeAware ? buildSummaryTimeGuide(chunk, context.timeZone) : "")
+        + MEMORY_WRITING_RULES
         + revisionSection(revisions);
     // 一律要求拆成多條（自訂的舊式提示詞由補充要求補上格式）；舊式提示詞的結果解析不出來時，照舊存成一段。
     const legacyParagraph = !/json/i.test(promptTemplate);
@@ -513,8 +515,7 @@ async function summarizeChunk(
 const summarizingSet = new Set<string>();
 
 /**
- * Check if summarization should run based on event counter, then execute.
- * Trigger: counter >= summarizationEventInterval.
+ * 還沒整理的則數滿 summarizationEventInterval 就整理（跟記憶庫卡片同一個數字，見 memory-pending）。
  * API config is resolved from auxiliary binding (global, not per-character).
  */
 export async function maybeRunSummarization(
@@ -524,12 +525,11 @@ export async function maybeRunSummarization(
     const config = loadMemoryConfig();
     if (!config.autoSummarizeEnabled) return;
 
-    const counter = getEventCounter(characterId);
-    if (counter < config.summarizationEventInterval) return;
+    if (summarizingSet.has(characterId)) return;
     // 上次真的失敗了：冷卻中先不自動重跑
     if (inBackoff(loadBackoff(SUMMARY_BACKOFF_KEY, characterId), Date.now())) return;
+    if (!isSummaryDue(characterId, config.summarizationEventInterval)) return;
 
-    if (summarizingSet.has(characterId)) return;
     await runSummarizationPipeline(characterId, characterName, { auto: true });
 }
 
@@ -571,7 +571,7 @@ export async function runSummarizationPipeline(
             { success: false, error: "正在整理這個角色的記憶，請稍後再試" });
     } catch (error) {
         // 中途丟錯也算失敗：記下來，自動整理先冷卻
-        recordBackoffFailure(SUMMARY_BACKOFF_KEY, characterId);
+        recordBackoffFailure(SUMMARY_BACKOFF_KEY, characterId, Date.now(), error instanceof Error ? error.message : String(error));
         throw error;
     } finally {
         setSummarizingUntil(characterId, null);
@@ -610,6 +610,7 @@ async function runSummarizationPipelineInner(
     // Resolve API from auxiliary binding
     const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId");
     if (!apiConfig) {
+        noteBackoffReason(SUMMARY_BACKOFF_KEY, characterId, NO_API_MESSAGE);
         return { success: false, error: NO_API_MESSAGE };
     }
 
@@ -617,8 +618,9 @@ async function runSummarizationPipelineInner(
     try {
         await recoverProgress(characterId);
     } catch (error) {
-        recordBackoffFailure(SUMMARY_BACKOFF_KEY, characterId);
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
+        const message = error instanceof Error ? error.message : String(error);
+        recordBackoffFailure(SUMMARY_BACKOFF_KEY, characterId, Date.now(), message);
+        return { success: false, error: message };
     }
     const watermark = getLastSummarizedTimestamp(characterId);
     const afterTimestamp = options?.force
@@ -728,10 +730,13 @@ async function runSummarizationPipelineInner(
     }
     if (options?.skippedId && !firstError) removeSkipped(characterId, options.skippedId);
     if (firstError && toSave.length === 0 && mergedCount === 0 && !advanced) {
-        recordBackoffFailure(SUMMARY_BACKOFF_KEY, characterId);
+        recordBackoffFailure(SUMMARY_BACKOFF_KEY, characterId, Date.now(), firstError);
         return { success: false, error: firstError };
     }
     clearBackoff(SUMMARY_BACKOFF_KEY, characterId);
+    // 只整理了一部分：剩下的還滿著，先冷卻一下，不要下一則回覆馬上又跑
+    if (firstError) recordBackoffFailure(SUMMARY_BACKOFF_KEY, characterId, Date.now(), firstError);
+    markSummaryDone(characterId, "long");
     // 沒推進進度的手動範圍不算消化掉自動整理的累積
     if (resetCounter) resetEventCounter(characterId);
 
@@ -757,7 +762,6 @@ async function runSummarizationPipelineInner(
 
     // 這次什麼都沒新增或合併（模型說沒有可記的）：不用觸發核心記憶與消化
     if (toSave.length || mergedCount) {
-        incrementCoreMemoryCounter(characterId);
         await maybeRunCoreMemoryPipeline(characterId, characterName);
         try {
             await maybeRunDigest(characterId, characterName);
