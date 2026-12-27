@@ -115,6 +115,31 @@ function normalizeBlocks(value: unknown, fallbackBody: string): DiaryEntryBlock[
     : [];
 }
 
+function blockLength(block: DiaryEntryBlock): number {
+  if (block.type === "correction") return Math.max(block.text.length, block.replacement?.length ?? 0);
+  if (block.type === "image") return block.description.length;
+  if (block.type === "todo") return block.items.reduce((sum, item) => sum + item.text.length, 0);
+  return block.text.length;
+}
+
+/**
+ * 手記要顯示的段落。回覆寫到一半被截斷時，分段會比正文短一大截，這時改顯示收到的完整正文（圖片段留著）；
+ * 舊資料只有 body 沒有 blocks 也走這裡。只影響顯示，不改存檔。
+ */
+export function readableDiaryBlocks(entry: { body: string; blocks: DiaryEntryBlock[] }): DiaryEntryBlock[] {
+  const { blocks } = entry;
+  const body = entry.body.trim();
+  if (blocks.length > 0) {
+    const shown = blocks.reduce((sum, block) => sum + blockLength(block), 0);
+    if (body.length - shown < 20 || shown > body.length * 0.8) return blocks;
+  }
+  const paragraphs = body.split(/\n+/).map(text => text.trim()).filter(Boolean);
+  return [
+    ...(paragraphs.length ? paragraphs : [body]).map((text): DiaryEntryBlock => ({ type: "paragraph", text })),
+    ...blocks.filter(block => block.type === "image"),
+  ];
+}
+
 export function parseDiaryEntryContent(content: string): ParsedDiaryEntry {
   const trimmed = content.trim();
   const parsed = parseLlmJson(trimmed);
