@@ -454,6 +454,47 @@ function parseProof(value: unknown): ProofRef[] {
 }
 
 /**
+ * 一條的內容。同一份裡有的寫對、有的把欄位名寫成 text 這類：寫錯的也收。
+ * 整份都寫錯就不猜，照舊當成讀不懂、下次重來。
+ */
+function itemText(raw: unknown, loose: boolean): string {
+    if (typeof raw === "string") return loose ? raw.trim() : "";
+    if (!raw || typeof raw !== "object") return "";
+    const record = raw as Record<string, unknown>;
+    for (const key of loose ? ["content", "text", "memory", "內容", "記憶"] : ["content"]) if (typeof record[key] === "string" && (record[key] as string).trim()) return (record[key] as string).trim();
+    return "";
+}
+
+const someRight = (data: readonly unknown[]) => data.some(raw => itemText(raw, false));
+
+/** 模型回的裡面有幾條讀不出內容（空的 {} 不算） */
+export function countUnreadableItems(text: string): number {
+    const data = extractJson(text, "[");
+    return Array.isArray(data) ? data.filter(raw => raw && typeof raw === "object" && Object.keys(raw).length > 0 && typeof (raw as Record<string, unknown>).revise !== "string" && !itemText(raw, true)).length : 0;
+}
+
+/** 記憶庫編輯一條最多幾個字 */
+export const MEMORY_ITEM_MAX_CHARS = 3000;
+/** 太長的一條照句子拆開：第一段留在原位（別條用序號指它），後面的接在最後 */
+export function splitLongItems(items: SummaryItem[], max = MEMORY_ITEM_MAX_CHARS): SummaryItem[] {
+    const extra: SummaryItem[] = [];
+    const first = items.map(item => {
+        if (item.content.length <= max) return item;
+        const parts: string[] = [];
+        for (const sentence of item.content.match(/[^。！？!?\n]+[。！？!?」』]*\n*|\n+/g) ?? [item.content]) for (let rest = sentence; rest;) {
+            const last = parts.length - 1;
+            if (last >= 0 && parts[last].length + rest.length <= max) { parts[last] += rest; break; }
+            parts.push(rest.slice(0, max));
+            rest = rest.slice(max);
+        }
+        const { correct: _correct, sameEvent: _same, sameEventNew: _sameNew, eventTitle: _title, ...shared } = item;
+        extra.push(...parts.slice(1).map(part => ({ ...shared, content: part.trim() })).filter(part => part.content));
+        return { ...item, content: parts[0].trim() };
+    });
+    return [...first, ...extra];
+}
+
+/**
  * 解析總結模型輸出的 JSON 陣列。整段解析不出來回傳 null（呼叫端整批不入庫）；
  * 個別欄位不合規就修正或略過該條。陣列是空的才代表「沒有可記的」（回傳 []）；
  * 陣列裡有東西卻一條都用不了（欄位名不對、抓錯陣列）也算解析失敗，回傳 null，免得那段事件被跳過。
@@ -462,15 +503,15 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
     const data = extractJson(text, "[");
     if (!Array.isArray(data)) return null;
     const scale = importanceScaleOf(data.map(raw => raw && typeof raw === "object" ? (raw as Record<string, unknown>).importance : undefined));
+    const loose = someRight(data);
     const items: SummaryItem[] = [];
     // 模型寫的「#2」照它輸出的順序數；中間略過空白的條目時要換算
     const itemNo = new Map<number, number>();
     let revisions = 0;
     for (const [rawIndex, raw] of data.entries()) {
-        if (!raw || typeof raw !== "object") continue;
-        const record = raw as Record<string, unknown>;
+        const content = itemText(raw, loose);
+        const record = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
         if (typeof record.revise === "string") { revisions++; continue; }
-        const content = typeof record.content === "string" ? record.content.trim() : "";
         if (!content) continue;
         const importance = importanceFromLevel(record.importance, scale);
         const category = typeof record.category === "string" && isMemoryCategory(record.category.trim())

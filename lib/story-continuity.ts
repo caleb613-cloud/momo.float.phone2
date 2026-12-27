@@ -352,6 +352,25 @@ export function storyTurnNotes(input: StoryTurnNotesInput): string {
 type FoldItem = { kind: "event"; timestamp: string; text: string } | { kind: "history"; timestamp: string; historyIndex: number };
 const FOLD_SHARE = 0.1;
 const FOLD_KEEP_RECENT = 8;
+const FOLD_QUOTE_SHARE = 0.4;
+
+/** 改口、作廢、約定、交代以後怎麼做：摘要漏了這種，之後就會照舊的走 */
+const LASTING = /更正|作廢|取消|不算數|改成|改為|改到|改在|改約|換成|不要再|別再|以後|從現在起|記住|記好|約好|說好|答應|一言為定|不准|禁止|暗號|密碼/;
+/** 前文塞不下時要留原話的那幾句。all：她說的每一句都留（漫卷：選了哪個選項） */
+export function keptWords(message: { role?: string; content: string }, userName: string, all = false): string | undefined {
+  if (message.role !== "user") return undefined;
+  const text = message.content.replace(/\s+/g, " ").trim();
+  if (!text || isStoryContinueOnly(text) || (!all && !LASTING.test(text))) return undefined;
+  return `${userName}說：「${text.length > 160 ? `${text.slice(0, 80)}…${text.slice(-78)}` : text}」`;
+}
+
+/**
+ * 這一段現在還作數的摘要。她改過正文、摘要沒有跟著改（summaryStale，改的時候記下）：
+ * 存著的那份是舊版的事，改用現在這份正文的結尾。
+ */
+export function currentSummary(message: { rawContent: string; storySummary?: string; summaryStale?: boolean }): string {
+  return message.summaryStale ? storyTail(storyProseOf(message.rawContent), 600) : message.storySummary?.trim() ?? "";
+}
 
 /**
  * 前文超過她設定的短期範圍時，最舊的會整段不見。這裡把不見的那幾段換成它們自己的摘要放回最前面，
@@ -364,6 +383,8 @@ export function foldDroppedTurns<M extends { id: string; content: string; create
   items: I[];
   budget: number;
   summaryOf: (message: M) => string | undefined;
+  /** 一定要先留的原話（她改口、作廢、約定；見 keptWords），最多占四成 */
+  quoteOf?: (message: M) => string | undefined;
   /** 每一條摘要最多幾個字（留結尾） */
   lineMax?: number;
   title: string;
@@ -377,17 +398,25 @@ export function foldDroppedTurns<M extends { id: string; content: string; create
   let from = 0;
   const blockFor = (limit: number): string => {
     const gone = input.history.filter(message => !keptIds.has(message.id));
-    const lines: string[] = [];
-    let used = estimateTokens(input.title) + 8;
-    for (let i = gone.length - 1; i >= 0; i -= 1) {
-      const line = storyTail((input.summaryOf(gone[i]) ?? "").replace(/\s+/g, " "), input.lineMax ?? 240);
-      if (!line || lines.includes(`- ${line}`)) continue;
-      const cost = estimateTokens(line) + 2;
-      if (used + cost > limit) break;
-      lines.unshift(`- ${line}`);
-      used += cost;
-    }
-    return lines.length ? `${input.title}\n${lines.join("\n")}` : "";
+    const lines = new Map<number, string>();
+    const said = new Set<string>();
+    const head = estimateTokens(input.title) + 8;
+    let used = head;
+    // 先放她的原話（新的先，最多四成），再放摘要（新的先）；最後照發生的順序排
+    const fill = (pick: (message: M) => string, order: number, room: number) => {
+      for (let i = gone.length - 1; i >= 0; i -= 1) {
+        const line = pick(gone[i]);
+        if (!line || said.has(line)) continue;
+        const cost = estimateTokens(line) + 2;
+        if (used + cost > room) break;
+        said.add(line);
+        lines.set(i * 2 + order, `- ${line}`);
+        used += cost;
+      }
+    };
+    if (input.quoteOf) fill(message => input.quoteOf!(message) ?? "", 0, head + Math.floor((limit - head) * FOLD_QUOTE_SHARE));
+    fill(message => storyTail((input.summaryOf(message) ?? "").replace(/\s+/g, " "), input.lineMax ?? 240), 1, limit);
+    return lines.size ? `${input.title}\n${[...lines].sort((a, b) => a[0] - b[0]).map(item => item[1]).join("\n")}` : "";
   };
   const limit = Math.floor(input.budget * FOLD_SHARE);
   let block = blockFor(limit);

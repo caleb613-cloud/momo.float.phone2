@@ -2,6 +2,9 @@
 // 記憶整理的「現況」：還有幾則沒整理、上次整理到哪、手動整理一段範圍時會不會推進進度。
 // 純函式，給記憶庫頁的「立即整理」卡片與總結管線共用，不呼叫模型、不寫資料。
 
+import { coreOrder } from "./memory-patch";
+import type { MemoryEntry } from "./memory-types";
+
 /** 手動整理的範圍：接著上次、最近 N 天、全部歷史 */
 export type SummarizeRange = "auto" | "all" | number;
 
@@ -94,9 +97,9 @@ export function buildSummaryStatus(
     return { pending: pendingEntries.length, oldestPending, watermark, rangeCounts, rangeKeepsProgress };
 }
 
-/** 核心記憶：上次提煉之後新增了幾條長期記憶 */
-export function countPendingForCore(longTerm: Array<{ createdAt: string }>, lastCoreAt: string | null): number {
-    return lastCoreAt ? longTerm.filter(entry => entry.createdAt > lastCoreAt).length : longTerm.length;
+/** 核心記憶：上次提煉之後新增、或改過內容的長期記憶有幾條（跟真正提煉時同一個算法） */
+export function countPendingForCore(longTerm: ReadonlyArray<Pick<MemoryEntry, "createdAt"> & Partial<MemoryEntry>>, lastCoreAt: string | null): number {
+    return lastCoreAt ? longTerm.filter(entry => coreOrder(entry as MemoryEntry) > lastCoreAt).length : longTerm.length;
 }
 
 /** 一批最多幾則、最多約幾個字；兩個上限先到先切 */

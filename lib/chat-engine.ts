@@ -79,7 +79,7 @@ import { buildWatchTogetherBlock } from "./watch-together";
 import { MEMORY_USE_NOTE, formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadAllGroupTopics, memberTopicLines } from "./group-topic-boxes";
 import { prepareShortTermContext, summarizedMark } from "./short-term-assembler";
-import { foldDroppedTurns, storyTurnNotes } from "./story-continuity";
+import { foldDroppedTurns, keptWords, storyTurnNotes } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { nextPaint } from "./next-paint";
 import { parseActionTags, dispatchActions } from "./action-parser";
@@ -2624,6 +2624,7 @@ export async function buildChatPromptMessages(
             items: shortTerm.unifiedRecentItems,
             budget: memConfig.shortTermTokenBudget,
             summaryOf: msg => msg.role === "assistant" && !(summarizedAt && msg.createdAt <= summarizedAt) ? offlineSummaryRx.exec(msg.content)?.[2] : undefined,
+            quoteOf: msg => summarizedAt && msg.createdAt <= summarizedAt ? undefined : keptWords(msg, userIdentity?.name ?? "使用者"),
             title: "【這次線下更早發生過的事（摘要，舊到新）】",
         })
         : null;

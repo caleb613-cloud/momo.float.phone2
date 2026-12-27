@@ -6,7 +6,7 @@ import { loadMemoryEntries, loadMemoryEntriesByType } from "./memory-storage";
 import { resolveAuxiliaryApiConfig, resolveRerankApiConfig } from "./settings-storage";
 import { generateEmbedding, generateEmbeddings, resolveEmbeddingModel } from "./memory-embedding";
 import { buildEventRecallQuery, buildRecallQuery, dateBoosts, entityHits } from "./memory-recall-query";
-import { baselinePoint, isPinned, pickRumination, recentEmotion, ruminationChance, type EmotionPoint } from "./memory-rooms";
+import { baselinePoint, isPinned, pinnedUntilOf, pickRumination, recentEmotion, ruminationChance, type EmotionPoint } from "./memory-rooms";
 import { RERANK_CANDIDATES, isRerankReady, requestRerank, orderAfterRerank, takeWithinBudget } from "./memory-rerank";
 import { expandRecalledBoxes, recallPool } from "./memory-boxes";
 
@@ -116,7 +116,9 @@ export async function retrieveMemoriesForPrompt(
     const loaded = knownBy(withoutRetracted((await loadEntriesForPrompt(characterId)).filter(entry => entry.type === "long_term"), changedMessages(characterId), true), options?.asOf);
     // 連結功能上線前的舊記憶：閒下來時一小批一小批補連結（只寫連結，不改記憶）
     scheduleLinkBackfill(characterId, loaded, { reload: () => loadMemoryEntriesByType(characterId, "long_term") });
-    const allLongTerm = loaded.filter(entry => !isPinned(entry, now));
+    // 核心那邊擠不下的便利貼，照一般記憶想起
+    const shown = shownPins(loaded, now, config.coreMemoryTokenBudget);
+    const allLongTerm = loaded.filter(entry => !shown.has(entry.id));
     // 事件盒：整合過的盒代表整盒參與排序，被想起時再展開盒裡最相關的幾條
     const longTermEntries = recallPool(allLongTerm);
     if (longTermEntries.length === 0) return [];
@@ -259,12 +261,15 @@ export async function retrieveCoreMemoriesForPrompt(
     config: MemoryConfig,
     /** 當成是這個時刻（補寫以前的信）；不給就是現在 */
     asOf?: number,
+    /** 只要便利貼和還沒兌現的約定（多人劇情裡的其他人） */
+    promisesOnly = false,
 ): Promise<MemoryEntry[]> {
     const entries = knownBy(withoutRetracted(await loadEntriesForPrompt(characterId), changedMessages(characterId), true), asOf);
     const coreEntries = selectActiveCoreEntries(entries.filter(entry => entry.type === "core"));
     const cognition = cognitionEntriesForPrompt(entries.filter(entry => entry.type === "cognition"));
     const now = asOf ?? Date.now();
-    const pinned = entries.filter(entry => entry.type === "long_term" && isPinned(entry, now))
+    const shown = shownPins(entries, now, config.coreMemoryTokenBudget);
+    const pinned = entries.filter(entry => shown.has(entry.id))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     if (pinned.length > 0) {
         cognition.push({
@@ -275,6 +280,7 @@ export async function retrieveCoreMemoriesForPrompt(
             metadata: { pinnedEntries: pinned.map(entry => ({ id: entry.id, content: entry.content })) },
         });
     }
+    if (promisesOnly) return fillByBudget(cognition.filter(entry => isPinsDigestEntry(entry) || entry.metadata?.block === "promises").reverse(), config.coreMemoryTokenBudget);
     if (coreEntries.length === 0 && cognition.length === 0) return [];
 
     const sorted = [...coreEntries].sort((a, b) => {
@@ -291,9 +297,25 @@ export async function retrieveCoreMemoriesForPrompt(
     return picked[0] === pinsEntry ? [...picked.slice(1), pinsEntry] : picked;
 }
 
+/** 這次放得進核心區的便利貼：一張一張算，快到期的先放；放不下的不會連累其他張 */
+function shownPins(entries: MemoryEntry[], now: number, budget: number): Set<string> {
+    const pins = entries.filter(entry => entry.type === "long_term" && isPinned(entry, now))
+        .sort((a, b) => (pinnedUntilOf(a) ?? 0) - (pinnedUntilOf(b) ?? 0) || a.createdAt.localeCompare(b.createdAt));
+    const shown = new Set<string>();
+    let used = estimateTokens("【近期要記得】") + 4;
+    for (const entry of pins) {
+        const cost = estimateTokens(`${pinTextForPrompt(entry, now)}；`);
+        if (used + cost > budget) continue;
+        shown.add(entry.id);
+        used += cost;
+    }
+    return shown;
+}
+
 /** 便利貼說到「明天、下週三、12/29」時，附上算好的日期和還有幾天；隔天起再附記下的日子。只改送出的文字，不改存檔。 */
 export function pinTextForPrompt(entry: MemoryEntry, now: number): string {
-    const at = new Date(entry.createdAt);
+    // 她改過日期的，照改過的那天算「明天」
+    const at = new Date(entry.metadata?.dateEditedAt && typeof entry.metadata.eventAt === "string" ? entry.metadata.eventAt : entry.createdAt);
     if (!Number.isFinite(at.getTime())) return entry.content;
     const zone = normalizeTimeZone(loadCharacters().find(character => character.id === entry.characterId)?.timeZone) || getSystemTimeZone();
     const days = dayNote(entry.content, at, new Date(now), zone);
