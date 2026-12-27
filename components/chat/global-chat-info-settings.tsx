@@ -264,7 +264,7 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
             <PageShell title="邀請見面卡片 CSS 樣式" onBack={meetingGuard.back} className="absolute inset-0 z-[110]">
                 {meetingGuard.dialog}
                 <div className="theme-section-page flex flex-col gap-3">
-                    <div className="menu-group">
+                    <div className="menu-group shrink-0">
                         <div className="menu-item">
                             <div className="menu-label-group"><span className="menu-label">啟用自訂卡片</span><span className="menu-desc">關閉時使用 Float 預設邀請卡片</span></div>
                             <Toggle checked={draftMeetingInvite.mode === "custom"} onChange={checked => setDraftMeetingInvite(current => ({ ...current, mode: checked ? "custom" : "native" }))} />
@@ -281,7 +281,7 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
                         </div>
                         <textarea className="ui-textarea font-mono ts-12" style={{ minHeight: 100, resize: "vertical" }} value={draftMeetingInvite.previewRaw} onChange={event => setDraftMeetingInvite(current => ({ ...current, previewRaw: event.target.value }))} placeholder="可編輯的範例資料" />
                         {meetingPreviewHtml.trim() ? (
-                            <div className="rounded-2xl border border-[var(--c-card-border)] p-3" style={{ maxHeight: "55vh", overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
+                            <div className="shrink-0 rounded-2xl border border-[var(--c-card-border)] p-3" style={{ maxHeight: "55vh", overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
                                 <CustomStatusFrame html={meetingPreviewHtml} raw={draftMeetingInvite.previewRaw} kind="meeting" title="邀請見面卡片預覽" />
                             </div>
                         ) : null}
@@ -309,7 +309,7 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
             <PageShell title="全域私聊狀態列" onBack={statusGuard.back} className="absolute inset-0 z-[110]">
                 {statusGuard.dialog}
                 <div className="theme-section-page flex flex-col gap-3">
-                    <div className="menu-group">
+                    <div className="menu-group shrink-0">
                         <div className="menu-item">
                             <div className="menu-label-group"><span className="menu-label">啟用自訂狀態列</span><span className="menu-desc">關閉時使用 Float 原生狀態列</span></div>
                             <Toggle checked={draftStatus.mode === "custom"} onChange={checked => setDraftStatus(current => ({ ...current, mode: checked ? "custom" : "native" }))} />
