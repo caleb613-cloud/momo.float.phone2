@@ -11,6 +11,7 @@ import {
     LEGACY_SPLIT_SUMMARIZATION_PROMPT,
     LEGACY_FIRST_PERSON_SUMMARIZATION_PROMPT,
     LEGACY_ROOM_SUMMARIZATION_PROMPT,
+    LEGACY_SHORT_SUMMARIZATION_PROMPT,
 } from "./memory-types";
 import { kvGet, kvSet, registerKvMigration, registerDynamicPrefix } from "./kv-db";
 import { openIndexedDbAtLeast } from "./idb-open";
@@ -497,7 +498,7 @@ export function loadMemoryConfig(): MemoryConfig {
             // 還是上一版預設（第三人稱拆條）就改用新版預設；只在讀取時換，不改寫已存設定
             const storedPrompt = merged.summarizationPrompt?.trim();
             if (storedPrompt === LEGACY_SPLIT_SUMMARIZATION_PROMPT.trim() || storedPrompt === LEGACY_FIRST_PERSON_SUMMARIZATION_PROMPT.trim()
-                || storedPrompt === LEGACY_ROOM_SUMMARIZATION_PROMPT.trim()) {
+                || storedPrompt === LEGACY_ROOM_SUMMARIZATION_PROMPT.trim() || storedPrompt === LEGACY_SHORT_SUMMARIZATION_PROMPT.trim()) {
                 merged.summarizationPrompt = DEFAULT_SUMMARIZATION_PROMPT;
             }
             return merged;
