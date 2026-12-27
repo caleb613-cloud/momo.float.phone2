@@ -1,6 +1,6 @@
 import { lengthLimitRule } from "./length-limits";
 import { loadCharacters } from "./character-storage";
-import { foldDroppedTurns, storyProseOf, usedPhrasesNote } from "./story-continuity";
+import { foldDroppedTurns, keptWords, storyProseOf, storyTail, usedPhrasesNote } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { nextPaint } from "./next-paint";
 import {
@@ -173,10 +173,16 @@ async function buildVnPromptMessages(
     budget: memConfig.shortTermTokenBudget,
     summaryOf: message => {
       const chapter = chapters[chapterOf.get(message.id) ?? -1];
-      return chapter?.archived && chapter.summaryContent ? chapter.summaryContent.replace(/<[^>]+>/g, " ") : undefined;
+      if (chapter?.archived) return chapter.summaryContent ? chapter.summaryContent.replace(/<[^>]+>/g, " ") : undefined;
+      // 還在寫的這一章沒有總結：留那一段開頭和結尾的幾句，線索才接得上
+      if (message.role !== "assistant") return undefined;
+      const prose = storyProseOf(message.content).replace(/\s+/g, " ");
+      return prose.length > 130 ? `${prose.slice(0, 70)}${storyTail(prose.slice(70), 60)}` : prose;
     },
+    // 選項要選了才算數：她選過、說過的都留
+    quoteOf: message => chapters[chapterOf.get(message.id) ?? -1]?.archived ? undefined : keptWords(message, userIdentity?.name ?? "使用者", true),
     lineMax: 600,
-    title: "【前面幾章發生過的事（章節總結，舊到新）】",
+    title: "【前面幾章發生過的事（章節總結，還在寫的這章留前段），舊到新】",
   });
   const truncatedHistory = folded?.kept ?? shortTerm.truncatedHistory;
   const unifiedRecentItems = folded?.items ?? shortTerm.unifiedRecentItems;

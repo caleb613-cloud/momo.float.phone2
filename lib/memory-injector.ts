@@ -163,6 +163,8 @@ export const OTHER_MEMORY_MAX_CHARACTERS = 4;
 
 /** 其他在場角色每人最多想起幾條（多人同場時每個角色照一般的條數各自想起，最多 15 條） */
 export const OTHER_MEMORY_MAX_ITEMS = 15;
+/** 每位其他在場角色的便利貼和約定最多幾 token */
+export const OTHER_PROMISE_BUDGET = 400;
 /** 其他在場角色每人至少分到的 token 預算 */
 export const OTHER_MEMORY_MIN_BUDGET = 300;
 
@@ -180,10 +182,10 @@ export function otherMemoryConfig(config: MemoryConfig, count: number): MemoryCo
 }
 
 /** 多人劇情：其他在場角色各自想起的事，每人一小段。 */
-export function formatOtherCharacterMemories(list: Array<{ name: string; memories: MemoryEntry[]; timeZone?: string }>, now = Date.now()): string {
+export function formatOtherCharacterMemories(list: Array<{ name: string; memories: MemoryEntry[]; timeZone?: string; /** 他自己的便利貼和約定 */ promises?: MemoryEntry[] }>, now = Date.now()): string {
     const blocks = list
-        .filter(item => item.memories.length > 0)
-        .map(item => `【${item.name}】\n${formatLongTermMemories(item.memories, { now, timeZone: item.timeZone ?? null })}`);
+        .filter(item => item.memories.length > 0 || item.promises?.length)
+        .map(item => `【${item.name}】\n${[item.promises?.length ? formatCoreMemories(item.promises, now) : "", item.memories.length ? formatLongTermMemories(item.memories, { now, timeZone: item.timeZone ?? null }) : ""].filter(Boolean).join("\n")}`);
     return blocks.length ? `# 其他在場角色記得的事\n各自只知道自己記得的，不要互相轉述：\n${blocks.join("\n")}` : "";
 }
 

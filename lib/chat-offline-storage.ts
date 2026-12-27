@@ -1,5 +1,6 @@
-import { ROUND_SUMMARY_MAX, clipAtSentence } from "./round-summary";
+import { ROUND_SUMMARY_MAX, clipAtSentence, privateSummaries, withoutPrivateSummaries } from "./round-summary";
 import { loadChatSessions } from "./chat-storage";
+import { loadCharacters } from "./character-storage";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 
@@ -179,6 +180,7 @@ export function loadChatOfflineProjectionEntries(
         return session.contactId === characterId;
     });
 
+    const name = loadCharacters().find(item => item.id === characterId)?.name ?? "";
     const entries: ChatOfflineProjectionEntry[] = [];
     for (const session of sessions) {
         for (const turn of loadChatOfflineTurns(session.id)) {
@@ -186,12 +188,15 @@ export function loadChatOfflineProjectionEntries(
             const summaryText = compactProjectionText(turn.summary, ROUND_SUMMARY_MAX);
             if (!summaryText) continue;
             const ts = formatChatTimestamp(turn.createdAt);
+            // 只有部分人知道的事：只給名單上的人
+            const mine = session.isGroup ? privateSummaries(turn.rawText, turn.summaryTag || "summary").filter(item => name && item.who.includes(name))
+                .map(item => `（只有${item.who.join("、")}知道，其他人不知情）${compactProjectionText(item.text, ROUND_SUMMARY_MAX)}`) : [];
             entries.push({
                 id: `chat_offline_projection_${turn.id}`,
                 sessionId: session.id,
                 ...(session.isGroup ? { groupSessionId: session.id } : {}),
                 timestamp: turn.createdAt,
-                content: `[事件 ${ts}] ${summaryText}`,
+                content: [`[事件 ${ts}] ${summaryText}`, ...mine].join("\n"),
             });
         }
     }
@@ -242,8 +247,8 @@ export function parseOfflineResponse(rawText: string, summaryTag: string): Parse
     }
     return {
         rawText: trimmed,
-        content: content.trim(),
-        summary: summary.trim(),
+        content: withoutPrivateSummaries(content),
+        summary: withoutPrivateSummaries(summary),
         summaryTag: effectiveSummaryTag,
     };
 }

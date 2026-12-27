@@ -10,7 +10,7 @@ import { isAnotherTime, memoryEventDateKey, resolveItemDate } from "./memory-eve
 import { isUserMemory } from "./memory-patch";
 import { filterActiveWorldBooks } from "./worldbook-groups";
 import { DEFAULT_SUMMARIZATION_PROMPT, MEMORY_CATEGORIES } from "./memory-types";
-import { extractJson, findDuplicate, mergeDuplicateInto, normalizeForDedup, parseSummaryItems, pickRelatedForSummary, type SummaryItem } from "./memory-scoring";
+import { extractJson, findDuplicate, mergeDuplicateInto, normalizeForDedup, countUnreadableItems, splitLongItems, parseSummaryItems, pickRelatedForSummary, type SummaryItem } from "./memory-scoring";
 import {
     loadMemoryConfig,
     loadMemoryEntries,
@@ -161,7 +161,8 @@ export function sameEventMeta(item: SummaryItem, related: MemoryEntry[], batchId
 }
 
 type ChunkResult =
-    | { success: true; saved: MemoryEntry[]; merged: number; latest: string }
+    /** unread：有幾條讀不出內容，其他的已經存好 */
+    | { success: true; saved: MemoryEntry[]; merged: number; latest: string; unread?: number }
     /** unusable：模型回了但用不了（空的、截斷、讀不懂、說太長或不收），換小一點的一段可能就好；其他失敗（斷網、限流、存不進去）不算 */
     | { success: false; error: string; unusable?: boolean };
 
@@ -275,7 +276,9 @@ async function summarizeChunk(
 
     // 舊式提示詞（沒要 JSON）回的不是 JSON 陣列時才照舊存成一段；是陣列卻解析不出可用的條目就算失敗
     const looksLikeJson = /^\s*(?:```|\[\s*[{\]]|\{\s*")/.test(result.content);
-    const items = parseSummaryItems(result.content)
+    const unread = countUnreadableItems(result.content);
+    const parsedItems = parseSummaryItems(result.content);
+    const items = (parsedItems && splitLongItems(parsedItems))
         ?? (legacyParagraph && !looksLikeJson && !Array.isArray(extractJson(result.content, "[")) ? [{ content: result.content.trim(), importance: 0.8, category: undefined, tags: [] as string[] }] : null);
     if (!items) {
         return { success: false, error: "記憶總結結果無法解析，已取消入庫，請稍後重試", unusable: true };
@@ -289,7 +292,7 @@ async function summarizeChunk(
     if (items.length === 0 && revised.edits.length === 0) {
         settleChangedMessages(characterId, [...revisions.nothing, ...revised.done], revised.retry);
         // 模型判斷這段沒有值得記的：算整理過了，推進水位，不要每傳一則就重跑整批
-        return { success: true, saved: [], merged: 0, latest };
+        return { success: true, saved: [], merged: 0, latest, ...(unread ? { unread } : {}) };
     }
 
     // Determine sourceApp: use the most common source among summarized entries
@@ -542,7 +545,7 @@ async function summarizeChunk(
         return { success: false, error: `記憶寫入失敗，這批內容會在下次自動重試（${error instanceof Error ? error.message : String(error)}）` };
     }
 
-    return { success: true, saved: toSave, merged: touched.size, latest };
+    return { success: true, saved: toSave, merged: touched.size, latest, ...(unread ? { unread } : {}) };
 }
 
 /** 整批來源在等模型時都被刪了：不存、不推進度、不記失敗 */
@@ -721,6 +724,8 @@ async function runSummarizationPipelineInner(
     const accept = (chunk: NativeTimelineEntry[], result: Extract<ChunkResult, { success: true }>) => {
         toSave.push(...result.saved);
         mergedCount += result.merged;
+        // 有幾條讀不出來：進度照走，這一段記進「略過的」，她可以再整理一次（重複的會併掉）
+        if (result.unread) addSkipped(characterId, { from: chunk[0].timestamp, to: chunk[chunk.length - 1].timestamp, count: chunk.length, reason: `模型寫的有 ${result.unread} 條讀不出內容，其他的已經存好` });
         clearLateMessages(characterId, chunk.map(entry => entry.id));
         // 每批成功就推進水位線：中途失敗時，已整理的不會重做；只往後推，不倒退
         if (advanceWatermark) {

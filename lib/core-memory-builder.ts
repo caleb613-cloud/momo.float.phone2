@@ -25,7 +25,7 @@ import { isBox } from "./memory-boxes";
 import { withTabLock } from "./memory-busy";
 import { changedMessages, coreRetracted, updateCoreRetracted } from "./changed-messages";
 import { MAX_CORE_RETRACTED, buildScrubRecord, coreRetractedSection, saveReviseRecords, scrubRetracted, withoutRetracted } from "./memory-revise";
-import { contentChangedAt } from "./memory-patch";
+import { contentChangedAt, coreOrder } from "./memory-patch";
 import { memoryEventDateKey } from "./memory-event-time";
 import { loadCharacters } from "./character-storage";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
@@ -242,17 +242,17 @@ async function runCoreMemoryPipelineInner(
         .map(entry => `- ${entry.content}`)
         .join("\n");
     // 上次認知那次失敗了：從那時起的記憶一起補給它
+    const processed = new Set(entries.map(entry => entry.id));
     const behind = options?.force ? null : getCognitionBehind(characterId);
-    const cognitionText = behind === null ? eventsText : selectForCoreRun(allLongTermEntries.filter(entry => changedSince(entry, behind || undefined)))
+    const progress = allLongTermEntries.filter(entry => processed.has(entry.id)).reduce((max, entry) => { const at = coreOrder(entry); return at > max ? at : max; }, latest);
+    const catchUp = behind === null ? [] : selectForCoreRun(allLongTermEntries.filter(entry => changedSince(entry, behind || undefined) && coreOrder(entry) <= progress));
+    const cognitionText = behind === null ? eventsText : [...catchUp]
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         .map(entry => `- ${entry.content}`)
         .join("\n");
 
-    // 進度：這批最晚的建立時間；被糾正的用糾正的時間，下次才不會又算一遍
-    const processed = new Set(entries.map(entry => entry.id));
-    const progress = allLongTermEntries
-        .filter(entry => processed.has(entry.id) && entry.createdAt <= (afterTimestamp ?? ""))
-        .reduce((max, entry) => { const at = contentChangedAt(entry); return at > max ? at : max; }, latest);
+    // 進度：這批最晚的那條（被糾正的用糾正的時間）。放不下的都比它晚，下一次接著讀
+    const caughtUp = catchUp.length ? coreOrder(catchUp[catchUp.length - 1]) : progress;
     // 核心已經存好了：先記進度、認知先當成還沒整理，等認知時頁面被關掉，下次只補認知，不會整份重跑
     setCognitionBehind(characterId, behind ?? afterTimestamp ?? "");
     setLastCoreSummarizedTimestamp(characterId, progress);
@@ -261,7 +261,8 @@ async function runCoreMemoryPipelineInner(
     }
     const cognition = await rewriteCognition(characterId, characterName, cognitionText, reconfirmedText, { befores: retracted.map(item => item.before), support });
     if (cognition.success) {
-        setCognitionBehind(characterId, null);
+        // 補的那份也放不下的，下次再補
+        setCognitionBehind(characterId, caughtUp < progress ? caughtUp : null);
         updateCoreRetracted(characterId, item => handled.has(item.id) && item.coreDone ? null : item);
     }
     else console.warn("[CoreMemory] Cognition rewrite skipped:", cognition.error);
