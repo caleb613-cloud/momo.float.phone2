@@ -57,6 +57,7 @@ import { boxMemberIds, isBox } from "@/lib/memory-boxes";
 import { userEditMeta } from "@/lib/memory-patch";
 import { compareByMemoryTime, isDateKey, memoryDateKey, memoryShortDateRange, refreshBoxTimeSpan, withMemoryDate } from "@/lib/memory-date-edit";
 import { getSystemTimeZone, normalizeTimeZone } from "@/lib/character-time";
+import { dismissedUndo, dismissUndo } from "@/lib/dismissed-undo";
 import { deleteWithBackup, lastDeleteRecord, restoreDeleted, type DeleteRecord } from "@/lib/memory-delete-backup";
 import { integrateBox } from "@/lib/memory-box-runner";
 import { MEMORY_BUSY_MESSAGE, unboxBoxes } from "@/lib/memory-unbox-runner";
@@ -326,7 +327,11 @@ export function MemoryBankPage({
     const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
     const [lastDelete, setLastDelete] = useState<DeleteRecord | null>(null);
     /** 這次開著時收起的那筆復原提示（換角色或重新整理後再出現） */
-    const [hiddenDeleteId, setHiddenDeleteId] = useState<string | null>(null);
+    // 按叉收起的是哪一次：每個角色各記一份，重進也不再出現
+    const [hiddenDeletes, setHiddenDeletes] = useState<Record<string, string>>({});
+    const undoPlace = `memory:${selectedCharId}`;
+    const hiddenDeleteId = hiddenDeletes[undoPlace] ?? dismissedUndo(undoPlace);
+    const setHiddenDeleteId = (id: string) => { dismissUndo(undoPlace, id); setHiddenDeletes(prev => ({ ...prev, [undoPlace]: id })); };
     const [restoringDelete, setRestoringDelete] = useState(false);
     /** 對話校準：正在校準的那條，與上一次校準（可以復原） */
     const [calibrating, setCalibrating] = useState<MemoryEntry | null>(null);
@@ -569,7 +574,6 @@ export function MemoryBankPage({
             setEntryMenuId(null);
             exitSelectMode();
             setLastDelete(lastDeleteRecord(selectedCharId) ?? null);
-            setHiddenDeleteId(null);
             loadCharacterList();
             showNotice(`已刪除 ${targets.length} 條，可以復原`);
         } catch (error) {
