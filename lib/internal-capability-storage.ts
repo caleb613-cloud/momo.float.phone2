@@ -1,3 +1,4 @@
+import { NOTE_WALL_UI_ENABLED } from "./feature-flags";
 import type { InternalCapabilityConfig } from "./settings-types";
 import { isAgentComputerConfigured, isContainerComputer } from "./agent-computer";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
@@ -1294,6 +1295,8 @@ export function getEnabledInternalCapabilities(appId?: string): InternalCapabili
     if (appId !== "chat" && appId !== "group_chat") return [];
     return loadInternalCapabilities().filter(item => {
         if (!item.enabled || item.mode === "off") return false;
+        // 便籤牆這一版沒有開放：設定留著，不送給模型
+        if (item.id === NOTE_WALL_CAPABILITY_ID && !NOTE_WALL_UI_ENABLED) return false;
         // 角色電腦是可插拔模組：沒連線就不注入，模型完全看不見
         if (item.id === AGENT_COMPUTER_CAPABILITY_ID && !isAgentComputerConfigured()) return false;
         return true;

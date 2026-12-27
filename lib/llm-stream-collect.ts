@@ -9,6 +9,7 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { LlmProviderKind } from "./llm-provider-adapter";
 import { parseProviderStreamDelta } from "./llm-provider-adapter";
+import { isStreamRejection } from "./provider-error-text";
 import { createSseJsonParser } from "./sse-json";
 
 type Json = Record<string, unknown>;
@@ -55,10 +56,8 @@ function rememberPlain(key: string): void {
 
 /** 串流請求被拒收。429、5xx、金鑰錯這些跟串流無關，不記 */
 export function noteStreamRejected(key: string, status: number, errorText: string): void {
-    if (![400, 404, 405, 415, 422, 501].includes(status)) return;
+    if (!isStreamRejection(status, errorText)) return;
     const aboutStream = /stream|sse/i.test(errorText);
-    // 圖片、內容太長、模型名稱這些錯，換傳法也沒用
-    if (!aboutStream && /image|vision|圖片|图片|context|token|model/i.test(errorText)) return;
     rejected.set(key, status === 404 || status === 405 || status === 501 || aboutStream);
 }
 

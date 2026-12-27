@@ -27,6 +27,10 @@ import { fillCardNames } from "@/lib/user-macro";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import {
     CALENDAR_MANAGEMENT_CAPABILITY_ID,
+    REALITY_BRIDGE_CAPABILITY_ID,
+    MEMORY_WRITE_CAPABILITY_ID,
+    SEND_FILE_CAPABILITY_ID,
+    TIMED_WAKE_CAPABILITY_ID,
     AGENT_COMPUTER_CAPABILITY_ID,
     LOCAL_DATA_LIBRARY_CAPABILITY_ID,
     loadInternalCapabilities,
@@ -35,6 +39,7 @@ import {
     NOTE_WALL_CAPABILITY_ID,
     TOOLBOX_MANAGEMENT_CAPABILITY_ID,
 } from "@/lib/internal-capability-storage";
+import { NOTE_WALL_UI_ENABLED } from "@/lib/feature-flags";
 import { discoverMcpTools, startMcpOAuth } from "@/lib/tool-executor";
 import { explainMcpDiscoverError, mergeDraftIntoList, parameterSchemaProblem, pickMcpOAuthFields } from "@/lib/toolbox-draft";
 import { getMaxToolRounds, loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
@@ -103,6 +108,21 @@ function customAppToolVisibilityLabel(tool: CustomAppToolEntry): string {
 function isCustomAppToolEnabled(tool: CustomAppToolEntry): boolean {
     return tool.enabled !== false;
 }
+
+/** 畫面上的一句白話；送給模型的說明照原本的，不受影響 */
+const PLAIN_TOOL_DESC: Record<string, string> = {
+    builtin_web_search: "上網搜尋，不用填金鑰",
+    builtin_web_reader: "打開你貼的連結，讀裡面的內容",
+    [REALITY_BRIDGE_CAPABILITY_ID]: "看你手機的電量、健康資料，也能執行你登記的捷徑",
+    [MEMORY_WRITE_CAPABILITY_ID]: "聊到重要的事當場記住。平常有自動整理，可以不開",
+    [NOTE_WALL_CAPABILITY_ID]: "在公共便籤牆貼便籤",
+    [MUSIC_CONTROL_CAPABILITY_ID]: "看你的歌單，幫你放歌、換歌",
+    [CALENDAR_MANAGEMENT_CAPABILITY_ID]: "看和改他自己的行程",
+    [SEND_FILE_CAPABILITY_ID]: "把網路上的圖片、音檔、影片傳給你",
+    [LOCAL_DATA_LIBRARY_CAPABILITY_ID]: "讀得到小手機裡的資料，包括你跟其他角色的聊天",
+    [TOOLBOX_MANAGEMENT_CAPABILITY_ID]: "自己做新工具，也能改他自己做的；你做的不會動",
+    [TIMED_WAKE_CAPABILITY_ID]: "跟你說好過一會兒，時間到了主動找你",
+};
 
 export function ToolboxSettings() {
     const { setSubpageRightAction } = useContext(SettingsContext);
@@ -957,7 +977,7 @@ export function ToolboxSettings() {
                                         {t.builtIn && <span className="ui-badge shrink-0" data-variant="success">內建</span>}
                                         {t.createdBy === "ai" && <span className="ui-badge shrink-0">AI</span>}
                                     </div>
-                                    <span className="menu-desc !mt-0 truncate">{show(t.description) || "未設定"}</span>
+                                    <span className="menu-desc !mt-0 truncate">{PLAIN_TOOL_DESC[t.id] ?? (show(t.description) || "未設定")}</span>
                                 </div>
                             </button>
                             <div className="flex items-center gap-3 shrink-0">
@@ -1014,7 +1034,7 @@ export function ToolboxSettings() {
                                                         {t.builtIn && <span className="ui-badge shrink-0" data-variant="success">內建</span>}
                                                         {t.createdBy === "ai" && <span className="ui-badge shrink-0">AI</span>}
                                                     </div>
-                                                    <span className="menu-desc !mt-0 truncate">{show(t.description) || "未設定"}</span>
+                                                    <span className="menu-desc !mt-0 truncate">{PLAIN_TOOL_DESC[t.id] ?? (show(t.description) || "未設定")}</span>
                                                 </div>
                                             </button>
                                             <div className="flex items-center gap-3 shrink-0">
@@ -1072,7 +1092,7 @@ export function ToolboxSettings() {
                                         {t.createdBy === "ai" && <span className="ui-badge shrink-0">AI</span>}
                                         <span className="ui-badge shrink-0">{t.steps.length} 步</span>
                                     </div>
-                                    <span className="menu-desc !mt-0 truncate">{show(t.description) || "未設定"}</span>
+                                    <span className="menu-desc !mt-0 truncate">{PLAIN_TOOL_DESC[t.id] ?? (show(t.description) || "未設定")}</span>
                                 </div>
                             </button>
                             <div className="flex items-center gap-3 shrink-0">
@@ -1146,7 +1166,7 @@ export function ToolboxSettings() {
                                                             {t.createdBy === "ai" && <span className="ui-badge shrink-0">AI</span>}
                                                             <span className="ui-badge shrink-0">{t.steps.length} 步</span>
                                                         </div>
-                                                        <span className="menu-desc !mt-0 truncate">{show(t.description) || "未設定"}</span>
+                                                        <span className="menu-desc !mt-0 truncate">{PLAIN_TOOL_DESC[t.id] ?? (show(t.description) || "未設定")}</span>
                                                     </div>
                                                 </button>
                                                 <div className="flex items-center gap-3 shrink-0">
@@ -1172,17 +1192,18 @@ export function ToolboxSettings() {
             <div className="settings-section-head">
                 <p className="settings-menu-section-title">內建能力</p>
             </div>
+            <span className="menu-desc">開著不會多花；他真的用到工具的那則回覆，每用一輪多一次 API。</span>
 
             <div className="flex flex-col gap-2">
                 {/* 角色電腦的開關收進 設定 → 角色電腦，與小坊的開關放在一處 */}
-                {internalCapabilities.filter(item => item.id !== AGENT_COMPUTER_CAPABILITY_ID).map(item => {
+                {internalCapabilities.filter(item => item.id !== AGENT_COMPUTER_CAPABILITY_ID && (NOTE_WALL_UI_ENABLED || item.id !== NOTE_WALL_CAPABILITY_ID)).map(item => {
                     const summary = (
                         <div className="flex-1 flex flex-col gap-1 min-w-0">
                             <div className="flex items-center gap-[6px] min-w-0">
                                 <span className="menu-label truncate min-w-0">{show(item.name)}</span>
                                 <span className="ui-badge shrink-0">內建</span>
                             </div>
-                            <span className="menu-desc !mt-0 truncate">{show(item.description)}</span>
+                            <span className="menu-desc !mt-0 !whitespace-normal">{PLAIN_TOOL_DESC[item.id] ?? show(item.description)}</span>
                         </div>
                     );
 
@@ -1410,16 +1431,12 @@ export function ToolboxSettings() {
                     return (
                         <ContentDialog title={title} confirmLabel="完成" onConfirm={onConfirm} onCancel={onCancel}>
                             <div className="flex flex-col gap-3">
-                                <span className="menu-desc">{show(editRest.description)}</span>
+                                <span className="menu-desc">{PLAIN_TOOL_DESC[editRest.id] ?? show(editRest.description)}</span>
                                 {apiKeyField && (
                                 <div className="flex flex-col gap-1">
                                     <label className="menu-desc ml-1">API Key</label>
                                     <Input type="password" value={editRest.fixedParams?.[apiKeyField] ?? ""} placeholder="填入你的 API Key"
                                         onChange={e => setR({ fixedParams: { ...editRest.fixedParams, [apiKeyField]: e.target.value } })} />
-                                    <span className="menu-desc ml-1">
-                                        {editRest.id === "builtin_weather" && "可不填：沒填時用內建天氣（跟現實世界同一套）"}
-                                        {editRest.id === "builtin_search" && "去 tavily.com 免費註冊取得"}
-                                    </span>
                                 </div>
                                 )}
                                 {editRest.id !== "builtin_web_search" && editRest.id !== "builtin_web_reader" && (
