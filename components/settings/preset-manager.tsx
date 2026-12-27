@@ -1,5 +1,6 @@
 "use client";
 
+import { HouseProseRow } from "./house-prose-row";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
 import { Plus, Upload, Download, Trash2, RotateCcw, ChevronLeft, ChevronDown, GripVertical, MessageSquare, AlertCircle, Maximize2, Copy, Replace, CheckSquare, Check, Filter, MoreHorizontal } from "lucide-react";
 import {
@@ -1094,6 +1095,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                     <div className="flex items-center">
                         <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">預設</h2>
                     </div>
+                    <HouseProseRow />
 
                     {presets.length === 0 ? (
                         <div className="ui-empty mt-5">

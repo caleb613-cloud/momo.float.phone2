@@ -1,5 +1,6 @@
 import { unwrapModelFence } from "./model-wrap";
 import { llmCutReason } from "./llm-cut";
+import { houseProse } from "./house-prose";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { looksLikeJson, parseLlmJson } from "./llm-json";
 import { nextPaint } from "./next-paint";
@@ -834,6 +835,7 @@ export async function composeInterviewArticle(params: {
     buildHostSystemPrompt(context, [
       "當前任務：以主編視角將採訪實錄整理成中文雜誌專欄。",
       "你不新增使用者事實，不編造參考材料以外的背景。",
+      houseProse("interview", context.guests.flatMap((guest) => filterActiveWorldBooks(guest.worldBooks))),
     ]),
     [
       briefing,

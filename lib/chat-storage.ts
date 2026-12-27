@@ -375,6 +375,8 @@ export type ChatAppSettings = {
     floatingDockEnabled?: boolean; // 懸浮球貼邊半隱藏收攏模式（預設關）
     /** 台灣繁中用語：提示詞加一句用台灣繁體與慣用語（預設開；沒存過＝開） */
     taiwanPhrasing?: boolean;
+    /** 內建文風：會生成長文的 App 預設都帶（預設開；沒存過＝開），見 lib/house-prose.ts */
+    houseProse?: boolean;
     showTokenUsage?: boolean; // 本體角色回覆下方的模型名後面加顯示 token 數（預設關）；設定在「API 設定」的用量紀錄
 };
 

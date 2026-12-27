@@ -2,6 +2,8 @@
 // 一次模型呼叫，輸出固定的「行首標籤」純文字，再由寬鬆的解析器拆成片段。
 // API／使用者身分／記憶的取法照 threads-reply-engine；只存本機，進備份（記憶模組）。
 import { PLAIN_TALK_RULE } from "./plain-talk";
+import { houseProse } from "./house-prose";
+import { appWorldBooks } from "./app-character-context";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
@@ -406,6 +408,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
   const wakeReality = buildDreamWakeReality({ characterId: character.id, name, userName, timeZone: character.timeZone });
   const names = { char: name, user: userName };
   const oddness = plan.oddness!;
+  const house = houseProse("dream", appWorldBooks(characterId, "dreams"));
   const planLines = [...dreamDirectionLines({ direction }, names), "", ...dreamOddnessLines(plan, names), "", ...dreamCastLines(plan, names)];
   const recentDreams = recentDreamLines(character.id);
   const wakeRules = [
@@ -422,6 +425,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
     ...dreamMaterialLines(ctx),
     "",
     PLAIN_TALK_RULE,
+    ...(house ? ["", house] : []),
     "",
     ...planLines,
     ...(recentDreams.length ? ["", ...recentDreams] : []),
@@ -488,7 +492,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
           ]
         : ["只輸出醒來這一段的正文：台灣繁體中文，不要標題、標籤或說明。"];
       const extra = await simpleLLMCall(apiConfig, [
-        { role: "system", content: [`你是「${name}」。`, ...(realWorld ? ["", realWorld] : []), "", `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`, "", PLAIN_TALK_RULE, ...(unfinished ? ["", ...planLines, "", dreamIdentityRule(plan, names)] : []), "", DREAM_ADULT_RULE, "", "醒來那段的寫法：", ...wakeRules, "", ...output].join("\n") },
+        { role: "system", content: [`你是「${name}」。`, ...(realWorld ? ["", realWorld] : []), "", `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`, "", PLAIN_TALK_RULE, ...(house ? ["", house] : []), ...(unfinished ? ["", ...planLines, "", dreamIdentityRule(plan, names)] : []), "", DREAM_ADULT_RULE, "", "醒來那段的寫法：", ...wakeRules, "", ...output].join("\n") },
         { role: "user", content: `你剛做了這場夢（醒來後只剩殘影）${unfinished ? "，結尾還沒寫完" : ""}：\n${dreamText}\n\n${moodMissing ? "" : `夢的情緒：${parsed.wake.label}\n`}請${unfinished ? "把夢收住，再" : ""}寫${name}醒來之後。` },
       ], { temperature: 0.95, label: `${name}・夢醒` });
       if (!extra.error && extra.content) {

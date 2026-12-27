@@ -4,6 +4,7 @@
 // 每一步都是「模型回來、解析成功」才寫進存檔，失敗不改心動值也不推進回合。
 
 import { PLAIN_TALK_RULE } from "./plain-talk";
+import { houseProse } from "./house-prose";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
 import type { Character } from "./character-types";
@@ -418,11 +419,13 @@ const STORY_MAX_TOKENS = 8192;
 
 type Reply = { content: string; cut?: LlmCut };
 
-async function call(brief: Brief, system: string, user: string, maxTokens = STORY_MAX_TOKENS): Promise<Reply> {
+async function call(brief: Brief, system: string, user: string, maxTokens = STORY_MAX_TOKENS, prose: "scene" | "ending" | "none" = "scene"): Promise<Reply> {
+    // 攻略本不讀世界書，內建文風照送；出題不是長文，不帶
+    const house = prose === "none" ? "" : houseProse("story", [], { canReply: prose === "scene" });
     const result = await simpleLLMCall(
         brief.apiConfig,
         [
-            { role: "system", content: `${brief.background}\n\n${PLAIN_TALK_RULE}\n\n${system}` },
+            { role: "system", content: `${brief.background}\n\n${PLAIN_TALK_RULE}\n\n${house ? `${house}\n\n` : ""}${system}` },
             { role: "user", content: user },
         ],
         { temperature: 0.9, max_tokens: maxTokens, label: `攻略本:${brief.character.name}` },
@@ -759,6 +762,7 @@ export async function draftStrategyQuiz(characterId: string): Promise<{ question
         ].join("\n"),
         "出一題。",
         800,
+        "none",
     );
     const out = parseQuizDraft(raw);
     if (!out) throw new Error("這次沒出好，再試一次");
@@ -783,6 +787,7 @@ export async function answerStrategyQuiz(game: StrategyGame, input: { question: 
         ].join("\n"),
         `【題目】${question}\nA. ${options[0].text}\nB. ${options[1].text}\nC. ${options[2].text}`,
         600,
+        "none",
     );
     const pick = parseQuizPick(raw);
     if (!pick) throw new Error("他這次沒選好，再試一次");
@@ -864,6 +869,8 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
             `【評語】一句${brief.character.name}對這局的真心話（用他自己的口吻對${u}說）`,
         ].filter(Boolean).join("\n"),
         `目前心動值 ${game.affection}/100。${game.mode === "quiz" ? `${u}猜你會選哪個：${quizTallyText(game)}。跳過的不算猜錯。` : ""}\n\n${story}`,
+        STORY_MAX_TOKENS,
+        "ending",
     );
     const out = parseEndingOutput(raw, maxGain);
     if (!out) throw new Error("結局沒寫成，再試一次");

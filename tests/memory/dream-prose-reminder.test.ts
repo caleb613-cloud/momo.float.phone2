@@ -21,7 +21,7 @@ test("寫一場夢：開場、她寫一步、繼續、接著寫，最後都帶�
     [[turn("char", { cut: "length" })], { kind: "resume" }],
   ] as Array<[DreamStoryTurn[], DreamStoryAction]>) {
     const text = last(turns, action);
-    assert.ok(text.endsWith(dreamProseReminder({ char: "角色甲", user: "使用者乙" })), action.kind);
+    assert.ok(text.endsWith(dreamProseReminder({ char: "角色甲", user: "使用者乙" }, false, true)), action.kind);
     assert.match(text, /使用者乙說停或明顯抗拒時就停下來/);
     assert.match(text, /以世界設定為準/);
   }

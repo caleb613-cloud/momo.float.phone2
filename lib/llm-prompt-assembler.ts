@@ -1,6 +1,7 @@
 // lib/llm-prompt-assembler.ts
 
 import { PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
+import { houseProse, houseProseKindForTags, mergeHouseProse, sendsHouseBase } from "./house-prose";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
 import { Character } from "./character-types";
 import { estimateTokens } from "./token-counter";
@@ -715,6 +716,11 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         marker: "TraditionalOutput",
     });
     // 緊接在聊天紀錄後面：前文講過的說法才不會一直學下去
+    // 內建文風：長文才帶；有送時，出廠寫法裡重複的那幾句換成合併後的
+    const houseKind = houseProseKindForTags(activeTags);
+    const house = houseKind ? houseProse(houseKind, worldBooks) : "";
+    const mergeProse = houseKind === "story" && sendsHouseBase(worldBooks) ? mergeHouseProse : (text: string) => text;
+    if (house) blocks.push({ text: house, role: "system", depth: 0, order: -2, marker: "HouseProse" });
     if (wantsPlainTalk(activeTags)) blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const timeAware = resolveTimeAware(input.timeAware);
     const promptTimeContext = input.timeContext ?? buildCharacterTimeContext(aiSelf ? undefined : character.timeZone, input.now === undefined ? undefined : new Date(input.now));
@@ -895,7 +901,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
             // Expand macros in prompt content
             const charIsAiSelf = isAiSelfCharacter(character.id);
-            let content = engine.expand(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, adaptPresetFactoryText(adaptFactoryTone(p.content)), charIsAiSelf), character.id, charIsAiSelf, input.offlineStyle), character.id));
+            let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, adaptPresetFactoryText(adaptFactoryTone(p.content)), charIsAiSelf), character.id, charIsAiSelf, input.offlineStyle), character.id)));
             content = postProcessTrim(content).trim();
             if (!content) continue;
 
@@ -2061,6 +2067,11 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         order: 0,
         marker: "TraditionalOutput",
     });
+    const groupBooks = members.flatMap(member => member.worldBooks ?? []);
+    const houseKind = houseProseKindForTags(activeTags);
+    const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator") }) : "";
+    const mergeProse = houseKind === "story" && sendsHouseBase(groupBooks) ? mergeHouseProse : (text: string) => text;
+    if (house) blocks.push({ text: house, role: "system", depth: 0, order: -2, marker: "HouseProse" });
     blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 
@@ -2370,7 +2381,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 continue;
             }
 
-            let content = groupEngine.expand(adaptGroupOfflineFormatRules(p.identifier, adaptPresetFactoryText(p.content), input.offlineStyle));
+            let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, adaptPresetFactoryText(p.content), input.offlineStyle)));
             content = postProcessTrim(content).trim();
             if (!content) continue;
 
