@@ -89,6 +89,7 @@ function ImpressionProfileCard({ characterId, onNotice }: { characterId: string;
         }
     };
     return (
+        <>
         <div className="g-card memory-report-card mem-profile-card">
             <div className="mem-report-head">
                 <span className="ts-12" style={{ fontWeight: 700 }}>對你的側寫</span>
@@ -132,6 +133,7 @@ function ImpressionProfileCard({ characterId, onNotice }: { characterId: string;
                     {showPrevious ? <div className="mem-profile-previous"><ProfileFields profile={previous.profile} /></div> : null}
                 </>
             ) : null}
+        </div>
             {clearing ? (
                 <ConfirmDialog
                     title={`清空「${PROFILE_FIELDS.find(field => field.id === clearing)!.label}」？`}
@@ -143,7 +145,7 @@ function ImpressionProfileCard({ characterId, onNotice }: { characterId: string;
                     onCancel={() => setClearing(null)}
                 />
             ) : null}
-        </div>
+        </>
     );
 }
 
