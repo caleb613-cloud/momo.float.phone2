@@ -11,6 +11,8 @@ import {
   SLOW_LETTER_DELAYS,
   SLOW_LETTER_MAX_CHARS,
   deleteFutureLetter,
+  finishSlowLetterReply,
+  isLetterReplyCut,
   isLetterReplyStuck,
   isUserLetter,
   loadFutureLetters,
@@ -74,10 +76,10 @@ export function FutureLettersSection({ characterId, accent }: {
   // 回信寫完、沒寫成時，下面那一列跟著變
   useEffect(() => subscribeGenerationRuns(redraw), []);
 
-  const handleReply = async (id: string) => {
+  const handleReply = async (id: string, finish = false) => {
     setSlowError("");
     try {
-      await writeSlowLetterReply(id);
+      await (finish ? finishSlowLetterReply(id) : writeSlowLetterReply(id));
     } catch (err) {
       setSlowError(err instanceof Error ? err.message : "這次沒寫成，再試一次");
     }
@@ -213,12 +215,15 @@ export function FutureLettersSection({ characterId, accent }: {
             <div className="menu-label-group">
               <span className="menu-label">你寄的慢信</span>
               <span className="menu-desc">
-                {letter.delivered ? `${letter.deliverOn} 已送到${isLetterReplyStuck(letter) ? "，回信沒寫成" : letter.replyPending ? "，等他回信" : letter.reply ? "，他回信了" : ""}` : `${letter.deliverOn} 送到`}
+                {letter.delivered ? `${letter.deliverOn} 已送到${isLetterReplyStuck(letter) ? "，回信沒寫成" : letter.replyPending ? "，等他回信" : letter.reply ? `，他回信了${isLetterReplyCut(letter) ? "，信沒寫完" : letter.replyCut ? "，正在寫完" : ""}` : ""}` : `${letter.deliverOn} 送到`}
               </span>
             </div>
             <div className="menu-right">
               {isLetterReplyStuck(letter) && (
                 <button type="button" className="ui-btn ui-btn-ghost" onClick={() => void handleReply(letter.id)}>請他再回</button>
+              )}
+              {isLetterReplyCut(letter) && (
+                <button type="button" className="ui-btn ui-btn-ghost" onClick={() => void handleReply(letter.id, true)}>請他寫完</button>
               )}
               {letter.reply && (
                 <button type="button" className="ui-btn ui-btn-ghost" onClick={() => setReadTarget({ letter, kind: "reply" })}>讀回信</button>

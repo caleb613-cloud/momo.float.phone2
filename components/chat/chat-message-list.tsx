@@ -3,13 +3,13 @@
 import React, { useState, useEffect, useSyncExternalStore } from "react";
 import { MessageCircle, Pin, UserPlus, Users, X } from "lucide-react";
 import { ComposeLineIcon, SearchLineIcon } from "./chat-art-icons";
-import { CHAT_MESSAGE_PUSHED_EVENT, loadChatSessions, loadChatContacts, ChatSession, createOrGetSession, createGroupSession, pushChatMessage, addChatContact, loadChatMessages, getLastVisibleSessionMessage, getChatMessagePreview } from "@/lib/chat-storage";
+import { CHAT_MESSAGE_PUSHED_EVENT, loadChatSessions, loadChatContacts, ChatSession, createOrGetSession, createGroupSession, pushChatMessage, getLastVisibleSessionMessage, getChatMessagePreview } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
 import { Character } from "@/lib/character-types";
 import { resolveUserIdentity, USER_IDENTITIES_UPDATED_EVENT } from "@/lib/settings-storage";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
-import { clearRequestsForCharacter, dispatchFriendRequestUpdated } from "@/lib/friend-request-storage";
+import { addFriend } from "@/lib/add-friend";
 import { UserProfilePanel } from "./user-profile-panel";
 import { useChatEntrance } from "./use-chat-entrance";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
@@ -471,50 +471,9 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                             <div className="flex flex-col gap-3">
                                 <button
                                     onClick={() => {
-                                        // 1. Add to contacts
-                                        addChatContact(searchResult.id);
-                                        clearRequestsForCharacter(searchResult.id);
-                                        dispatchFriendRequestUpdated();
-                                        // 2. Create or get session
-                                        const newSession = createOrGetSession(searchResult.id);
-
-                                        // Check if re-adding (session already has messages)
-                                        const isReAdd = loadChatMessages(newSession.id).length > 0;
-
-                                        // Resolve character-bound user identity
-                                        const charIdentity = resolveUserIdentity(searchResult.id, "chat");
-                                        const userName = charIdentity?.name || identity?.name || "你";
-
-                                        // 3. Insert system message(s)
-                                        if (isReAdd) {
-                                            // Re-add: single message with both lines for memory
-                                            const charName = searchResult.name || "使用者";
-                                            pushChatMessage({
-                                                sessionId: newSession.id,
-                                                role: "system",
-                                                content: `${userName}向${charName}發起了好友申請\n${charName}通過了好友申請`,
-                                                status: "sent"
-                                            });
-                                            // Set flag to trigger AI reply on chat room mount
-                                            kvSet(PENDING_REPLY_PREFIX + newSession.id, "1");
-                                        } else {
-                                            pushChatMessage({
-                                                sessionId: newSession.id,
-                                                role: "system",
-                                                content: `${userName}已添加了${searchResult.name || "使用者"}，現在可以開始聊天了。`,
-                                                status: "sent"
-                                            });
-                                        }
-
-                                        // 4. Insert user greeting message if any
-                                        if (greetingText.trim()) {
-                                            pushChatMessage({
-                                                sessionId: newSession.id,
-                                                role: "user",
-                                                content: greetingText.trim(),
-                                                status: "sent"
-                                            });
-                                        }
+                                        const { session: newSession, readded } = addFriend(searchResult.id, { greeting: greetingText, fallbackUserName: identity?.name });
+                                        // 重新加回來的：進聊天室後他會先回一句
+                                        if (readded) kvSet(PENDING_REPLY_PREFIX + newSession.id, "1");
 
                                         // 6. Open Chat
                                         setSessions(loadChatSessions());

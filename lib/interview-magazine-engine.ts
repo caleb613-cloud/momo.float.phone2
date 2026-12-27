@@ -1,5 +1,6 @@
 import { unwrapModelFence } from "./model-wrap";
 import { llmCutReason } from "./llm-cut";
+import { PLAIN_TALK_RULE } from "./plain-talk";
 import { looksLikeJson, parseLlmJson } from "./llm-json";
 import { nextPaint } from "./next-paint";
 
@@ -471,6 +472,7 @@ function buildHostSystemPrompt(context: InterviewContext, lines: string[]): stri
     expandInterviewPromptMacros(loadInterviewHostPrompt(), context),
     "",
     ...lines,
+    PLAIN_TALK_RULE,
     "所有文字都用台灣繁體中文，用詞照台灣習慣。",
     "輸出必須是 JSON，不要 markdown，不要解釋。",
   ].join("\n");

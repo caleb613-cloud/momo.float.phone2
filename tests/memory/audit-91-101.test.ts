@@ -29,7 +29,8 @@ test("94 日曆：手動的 ID、地點、來源都留著，同名的生成項�
     cal.saveCalendarWeekPlan({ id: "p", ownerType: "character", ownerId: id, weekStart: week, updatedAt: "", items: [item({ id: "mine" })] } as never);
     const gen = (...items: object[]) => cal.cloneWeekPlanWithManualEdits("character", id, week, items.map((o, i) => item({ id: `g${i}`, source: "generated", location: "北城醫院", ...o })), ["2026-12-27"]).items;
     assert.deepEqual(gen({}, { startTime: "22:10", endTime: "22:40" }, { startTime: "08:00", endTime: "08:30", title: "早餐" }).map(i => [i.id, i.location, i.source]).sort(), [["g2", "北城醫院", "generated"], ["mine", "港口診所", "manual"]]);
-    assert.deepEqual(gen({ title: "讀小說" }).map(i => i.id).sort(), ["g0", "mine"]);
+    // 152：不同名但同一段時間的，也以手動的為準（以前兩個都留，同一個人會同時在兩個地方）
+    assert.deepEqual(gen({ title: "讀小說" }).map(i => i.id), ["mine"]);
     assert.ok(gen({ startTime: "10:00", endTime: "10:30" }).some(i => i.id === "g0"), "同名但完全不同時間的不算同一件");
 });
 

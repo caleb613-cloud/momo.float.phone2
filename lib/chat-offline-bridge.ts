@@ -278,6 +278,8 @@ export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): strin
       ? `- 第三人稱敘事：${who}用名字或他／她，不寫成「我」；對白照成員平常怎麼稱呼彼此。`
       : `- 第三人稱敘事：${who}用名字或他／她，不寫成「我」；${userName}用名字${third ? `或「${third}」` : ""}，敘述裡不用「你」「妳」；對白裡當面叫${userName}時一律寫「${second}」。`,
   ];
+  // 她這一輪講了長短就照她的；沒講的時候跟以前一樣
+  if (!absent) lines.push(`- 長短先看${userName}這一輪有沒有交代：寫明要多長、幾句或幾個字，就照那個寫，其他地方的篇幅和對白句數這一輪都不算，禁止補長；沒有交代，才照規定的篇幅。`);
   if (novel) {
     lines.push(
       input.factoryLength === false
