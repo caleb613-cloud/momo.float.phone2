@@ -13,6 +13,7 @@ import {
   readCharacterJsonFromPng,
   saveCharacters,
   loadBackgroundItems,
+  hasSavedBackgroundItems,
   saveBackgroundItems,
   type CharacterImportData,
 
@@ -614,7 +615,8 @@ function CharListView({
       onUpdateChars(newChars);
     }
 
-    if (bgItems && bgItems.length === 0 && characters.length > 0) {
+    // 只有從沒放過道具的照片牆才幫忙佈置；自己丟光的不要再長回來
+    if (bgItems && bgItems.length === 0 && characters.length > 0 && !hasSavedBackgroundItems()) {
       const newBgItems = [];
       const numItems = Math.max(15, characters.length * 4);
       for (let i = 0; i < numItems; i++) {
@@ -664,6 +666,7 @@ function CharListView({
       // Exiting edit mode → persist pan + zoom position（按當前世界）
       try { kvSet(worldPanKey(currentWorldId), JSON.stringify(pan)); } catch { }
       setLinkFromId(null);
+      setPendingBgType(null); // 選了道具還沒放就離開：不要下次回來還在等著放
     }
     setIsEditing(!isEditing);
   }
@@ -1401,7 +1404,7 @@ function CharListView({
 
             {worldBgItems.map(item => (
               <DraggableNode
-                key={item.id} id={item.id} x={item.x} y={item.y} rot={item.rot} zIndex={item.zIndex}
+                key={item.id} id={item.id} x={item.x} y={item.y} rot={item.rot} zIndex={Math.min(item.zIndex, 99)} // 照片從 100 起跳：角色多、道具也多時不能蓋住照片
                 onDragEnd={handleDragEndBg} isEditing={isEditing}
                 onDeleteIntent={(id) => setDeleteConfirm({ id, type: 'bg' })}
                 trashBinRef={trashBinRef}

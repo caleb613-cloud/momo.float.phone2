@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   ArrowRight,
   ArrowUp,
@@ -206,6 +206,8 @@ export function InterviewMagazineApp({ onClose }: Props) {
   const composeRunRef = useRef(0);
   const resumeActionRef = useRef<InterviewResumeAction | null>(null);
   const interviewRunRef = useRef(0);
+  /** 首頁離開前捲到哪裡，看完一期回來接著看 */
+  const homeScrollRef = useRef(0);
 
   useEffect(() => {
     setIssues(loadInterviewIssues());
@@ -735,6 +737,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
       setComposeFailed(true);
       setPhase("error");
     }
+      homeScrollRef.current = 0;
   };
 
   const cancelGenerating = () => {
@@ -833,6 +836,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
             }}
             onDeleteDraft={removeDraft}
             onDeleteIssue={removeIssue}
+            scrollMemory={homeScrollRef}
           />
         )}
     </div>
@@ -1025,6 +1029,7 @@ function HomeScreen({
   drafts: InterviewDraft[];
   onClose: () => void;
   onNewIssue: () => void;
+  scrollMemory,
   onOpenDraft: (draft: InterviewDraft) => void;
   onOpenIssue: (issue: InterviewIssue) => void;
   onDeleteDraft: (draftId: string) => void;
@@ -1034,6 +1039,7 @@ function HomeScreen({
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [pendingDeleteDraft, setPendingDeleteDraft] = useState<InterviewDraft | null>(null);
   const [pendingDeleteIssue, setPendingDeleteIssue] = useState<InterviewIssue | null>(null);
+  scrollMemory: RefObject<number>;
   const backIssuesRef = useRef<HTMLElement | null>(null);
   const homeBodyRef = useRef<HTMLDivElement | null>(null);
   const scrollState = useScrollState(homeBodyRef, 0.56, draftsOpen);
@@ -1048,6 +1054,12 @@ function HomeScreen({
       introPlayedFor = coverKey;
       setIntro(true);
     }
+  const keepScroll = () => { scrollMemory.current = homeBodyRef.current?.scrollTop ?? 0; };
+  useLayoutEffect(() => {
+    if (draftsOpen || !homeBodyRef.current || !scrollMemory.current) return;
+    homeBodyRef.current.scrollTop = scrollMemory.current;
+    scrollMemory.current = 0;
+  }, [draftsOpen, scrollMemory]);
     const timer = window.setTimeout(() => setIntro(false), 1800);
     return () => window.clearTimeout(timer);
   }, [coverKey]);
@@ -1068,7 +1080,7 @@ function HomeScreen({
   return (
     <>
       {draftsOpen ? (
-        <PageShell className="interview-inner" title={<Wordmark />} onBack={() => setDraftsOpen(false)}>
+        <PageShell key="drafts" className="interview-inner" title={<Wordmark />} onBack={() => setDraftsOpen(false)}>
           <div className="interview-sheet">
             <Opening label="錄音室" side={`${drafts.length} 則`} />
             <CoverTitle text="未完成錄製" />
@@ -1109,10 +1121,11 @@ function HomeScreen({
           rightAction={<IconButton label="目錄" onClick={() => setContentsOpen(true)}><Menu size={20} strokeWidth={1.2} /></IconButton>}
           footer={(
             <footer className="interview-foot interview-home-foot">
-              <button type="button" className="interview-foot-link" onClick={() => setDraftsOpen(true)}>
+              <button type="button" className="interview-foot-link" onClick={() => { keepScroll(); setDraftsOpen(true); }}>
                 未完成錄製{drafts.length > 0 ? <em>{drafts.length}</em> : null}<ChevronRight size={16} strokeWidth={1.4} aria-hidden="true" />
               </button>
               {backIssues.length > 0 ? (
+          key="home"
                 <button type="button" className="interview-foot-link" onClick={scrollToBackIssues}>
                   往下看其他期<ChevronDown size={16} strokeWidth={1.3} aria-hidden="true" />
                 </button>
@@ -1163,7 +1176,7 @@ function HomeScreen({
               <ul className="interview-rows">
                 {backIssues.map((issue) => (
                   <li key={issue.id}>
-                    <button type="button" className="interview-row" onClick={() => onOpenIssue(issue)}>
+                    <button type="button" className="interview-row" onClick={() => { keepScroll(); onOpenIssue(issue); }}>
                       <small className="interview-row-meta">
                         <SmallCaps>NO. {issueNo(issue.issueNumber)}</SmallCaps>
                         <span>{issue.theme}</span>
@@ -1196,13 +1209,13 @@ function HomeScreen({
               <button type="button" className="interview-drawer-link" onClick={onNewIssue}>
                 新的一期<SmallCaps>{`NO. ${issueNo(nextIssueNumber)}`}</SmallCaps>
               </button>
-              <button type="button" className="interview-drawer-link" onClick={() => { setContentsOpen(false); setDraftsOpen(true); }}>
+              <button type="button" className="interview-drawer-link" onClick={() => { setContentsOpen(false); keepScroll(); setDraftsOpen(true); }}>
                 未完成錄製<SmallCaps>{drafts.length} 則</SmallCaps>
               </button>
               <Strip left="各期專訪" right={`${issues.length} 期`} />
               {issues.length === 0 ? <p className="interview-none">還沒有往期專訪</p> : null}
               {issues.map((issue) => (
-                <button type="button" key={issue.id} className="interview-drawer-issue" onClick={() => { setContentsOpen(false); onOpenIssue(issue); }}>
+                <button type="button" key={issue.id} className="interview-drawer-issue" onClick={() => { setContentsOpen(false); keepScroll(); onOpenIssue(issue); }}>
                   <SmallCaps>{issueNo(issue.issueNumber)}</SmallCaps>
                   <span>
                     <strong>{issue.article.title || issue.theme}</strong>
