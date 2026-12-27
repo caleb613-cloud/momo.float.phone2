@@ -1,7 +1,7 @@
 // lib/house-prose.ts — 內建文風：每個會生成長文的 App 預設都帶的一份寫法，只寫在這裡，各 App 照種類組合。
 // 線上聊天和通話不帶。設定 › 預設的「內建文風」可以關（存在 ChatAppSettings，跟著備份）。
 // 綁了「20-文風校正」世界書時，內建的第一、二部分不送，其他照送。
-import { WHO_DOES_WHAT_RULE } from "./who-does-what";
+import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
 import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
 
@@ -15,6 +15,8 @@ export const HOUSE_PROSE_LEAD = "【內建文風】角色設定、世界設定�
 const STYLE_NOVEL = "像台灣出版的小說或散文";
 /** 日記：正面的引導換成寫給自己，底下的禁止照舊 */
 const STYLE_DIARY = "像他寫給自己看的日記，細節從他會注意的小事取，長短和口氣照他平常的習慣";
+/** 信：同樣只換正面的引導 */
+const STYLE_LETTER = "像他寫給收信那個人的信，細節從他會注意的小事取，長短和口氣照他平常的習慣";
 
 const COMMON = [
   `【文風】寫得細膩、具體、有畫面，${STYLE_NOVEL}。只管文字，不改角色的性格、口吻和關係。`,
@@ -91,7 +93,7 @@ const SENSE_TALK = [
   "- 回話前先看清楚這句在回哪一句、剛剛是誰先說的、誰做了什麼，禁止把自己說過的話算到對方頭上。",
 ].join("\n");
 /** 只給故事類：夢裡的安排照夢的規矩，日記和信不在當下約定事情 */
-const SENSE_HELP = "- 約定要靠別人幫忙才成立時，那個人得在設定或前文裡真的答應過；禁止臨時編一個已經答應幫忙的人，還沒問的就說要去問。";
+const SENSE_HELP = `- ${HELPER_RULE}`;
 // 夢境的提示詞不能點破這是夢：只說人的話和反應要說得通，場景怎麼變照那邊的規矩
 const SENSE_DREAM = [
   "【合常理】",
@@ -193,7 +195,7 @@ export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { 
   // 某一種 App 只帶半段的，她沒改過才換成那半段；改過就照她寫的整段送
   const variant = (block: { head: string; text: string }): string => {
     if (block.text !== defaults.get(block.head)) return canReply ? block.text : block.text.split("\n").filter(line => line !== WAIT).join("\n");
-    if (block.head === "文風" && diary) return block.text.replace(STYLE_NOVEL, STYLE_DIARY);
+    if (block.head === "文風" && (diary || kind === "first")) return block.text.replace(STYLE_NOVEL, diary ? STYLE_DIARY : STYLE_LETTER);
     if (block.head === "像真的人" && alone) return PEOPLE_ALONE;
     if (block.head === "合常理") return kind === "dream" ? `${SENSE_DREAM}\n${SENSE_TALK}` : alone ? SENSE_BASE : block.text;
     if (block.head === "重要的時刻" && !canReply) return block.text.split("\n").filter(line => line !== WAIT).join("\n");

@@ -479,11 +479,11 @@ export function maxGainOf(game: Pick<StrategyGame, "fromZero" | "totalRounds">):
 
 type People = Pick<Brief, "character" | "userName" | "userGender">;
 
-/** 從零開始追：陌生人、不能提的過去、怎麼出招。小說與遊戲世界共用 */
 /** 明確說不交往：分數再高也不算數 */
 const refusalRule = ({ character: { name: c }, userName: u }: People): string =>
     `- ${u}明確說不想交往、要${c}別再追時，追求就到這裡結束，後面的階段都不算：之後只寫${c}怎麼接受、怎麼道別，禁止再出招；${u}自己改口才算數。`;
 
+/** 從零開始追：陌生人、不能提的過去、怎麼出招。小說與遊戲世界共用 */
 function fromZeroRules(brief: People, game: Pick<StrategyGame, "mode" | "world">): string[] {
     const c = brief.character.name;
     const u = brief.userName;
@@ -836,7 +836,6 @@ function quizStory(u: string, rounds: StrategyRound[]): string {
 
 // ── 結局 ──
 
-/** 從零開始的局：結局老實照心動值，沒追到就是沒追到 */
 /** 結局：先看有沒有明確拒絕，再看分數 */
 const refusalEnding = ({ character: { name: c }, userName: u }: People): string =>
     `先看${u}最後的回應：明確拒絕交往時，不管幾分都沒有在一起，標題、正文、評語都禁止寫成在一起；分數只影響${c}的心情和怎麼道別。`;
@@ -879,6 +878,7 @@ export function saysTogether(ending: Pick<StrategyEnding, "title" | "text" | "co
     return [ending.title, ending.text, ending.comment].some(part => (part.match(/[^。！？!?\n]+/g) ?? []).some(sentence => TOGETHER.test(sentence) && !NOT_TOGETHER.test(sentence)));
 }
 
+/** 從零開始的局：結局老實照心動值，沒追到就是沒追到 */
 function fromZeroEnding(brief: People, game: StrategyGame, pending: boolean): string[] {
     const c = brief.character.name;
     const u = brief.userName;

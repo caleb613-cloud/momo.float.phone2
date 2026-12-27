@@ -172,18 +172,18 @@ test("332 劇情照開著的方案列出欄位順序；沒開、自己寫位置�
   put("在最前面輸出 <story_status>。", ""); assert.doesNotMatch(buildStorySettingsPrompt(undefined), /欄位順序/);
   saveStorySchemeRepository(repo);
 });
-test("333 日記換成寫給自己，禁止照留；信一字不變", () => {
+test("333 日記寫給自己、信寫給收信的人，禁止照留", () => {
   assert.equal(houseProseKindForTags(["diary", "entries"]), "diary");
   const letter = houseProse("first"), diary = houseProse("diary");
-  assert.match(letter, /像台灣出版的小說或散文/); assert.doesNotMatch(letter, /寫給自己看的日記/);
+  assert.match(letter, /像他寫給收信那個人的信/); assert.doesNotMatch(letter, /寫給自己看的日記|像台灣出版的小說或散文/);
   assert.match(diary, /寫給自己看的日記/); assert.doesNotMatch(diary, /像台灣出版的小說或散文/);
   assert.deepEqual(diary.split("\n").slice(2), letter.split("\n").slice(2), "只換第一行的引導");
   saveProse("first", "【私人書寫】用條列。");
   assert.ok(houseProse("diary").includes("用條列") && houseProse("first").includes("用條列"), "改過的那一段兩邊都用");
   saveProse("first", null);
 });
-test("335 長文雙語寫清楚保留原文；聊天等共用的不動；上一版出廠換新、自己改的不動", () => {
-  const long = [bi.DEFAULT_OFFLINE_CHAT_BILINGUAL_PROMPT, bi.DEFAULT_GROUP_OFFLINE_CHAT_BILINGUAL_PROMPT, bi.DEFAULT_VN_BILINGUAL_PROMPT, bi.DEFAULT_ADVENTURE_BILINGUAL_PROMPT];
+test("335 雙語寫清楚保留原文，聊天、群聊、朋友圈、閱讀、小紅書也有；上一版出廠換新、自己改的不動", () => {
+  const long = [bi.DEFAULT_OFFLINE_CHAT_BILINGUAL_PROMPT, bi.DEFAULT_GROUP_OFFLINE_CHAT_BILINGUAL_PROMPT, bi.DEFAULT_VN_BILINGUAL_PROMPT, bi.DEFAULT_ADVENTURE_BILINGUAL_PROMPT, bi.DEFAULT_CHAT_BILINGUAL_PROMPT, bi.DEFAULT_GROUP_CHAT_BILINGUAL_PROMPT, bi.DEFAULT_MOMENTS_BILINGUAL_PROMPT, bi.DEFAULT_READING_BILINGUAL_PROMPT, bi.DEFAULT_XIAOHONGSHU_BILINGUAL_PROMPT];
   for (const text of long) {
     assert.match(text, /禁止只給譯文。$/);
     const old = text.split("\n").slice(0, -1).join("\n");
@@ -192,5 +192,5 @@ test("335 長文雙語寫清楚保留原文；聊天等共用的不動；上一�
     assert.equal(bi.resolveBilingualPrompt(true, `${old}\n- 我自己加的`, text), `${old}\n- 我自己加的`);
     assert.equal(bi.resolveBilingualPrompt(false, old, text), "");
   }
-  for (const text of [bi.DEFAULT_CHAT_BILINGUAL_PROMPT, bi.DEFAULT_GROUP_CHAT_BILINGUAL_PROMPT, bi.DEFAULT_MOMENTS_BILINGUAL_PROMPT, bi.DEFAULT_READING_BILINGUAL_PROMPT, bi.DEFAULT_CHECKPHONE_BILINGUAL_PROMPT]) assert.doesNotMatch(text, /禁止只給譯文/);
+  assert.doesNotMatch(bi.DEFAULT_CHECKPHONE_BILINGUAL_PROMPT, /禁止只給譯文/);
 });
