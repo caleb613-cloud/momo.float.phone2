@@ -54,6 +54,8 @@ export type FutureLetter = {
   replyCut?: true;
   /** 回信還沒在桌面打開 */
   replyOpened?: boolean;
+  /** 他自己想寫的（夾在聊天回覆裡），不是她請他寫的 */
+  own?: true;
   /** 他的信（或回信）送到了，她還沒提起、他也還沒問過 */
   unspoken?: true;
 };
@@ -285,7 +287,7 @@ function noteWritten(letter: FutureLetter): void {
   const body = reply ? letter.reply ?? letter.replyDraft ?? "" : letter.body;
   tryNotice(() => pushLetterNotice({
     characterId: letter.characterId, letterId: letter.id, event: "wrote", name: characterName(letter.characterId), at,
-    told: writtenLetterNote(userNameFor(letter.characterId), { title: reply ? undefined : letter.title, body, reply, writtenOn: describeMoment(at, characterLetterZone(letter.characterId)) }),
+    told: writtenLetterNote(userNameFor(letter.characterId), { title: reply ? undefined : letter.title, body, reply, own: letter.own, writtenOn: describeMoment(at, characterLetterZone(letter.characterId)) }),
   }));
 }
 function tryNotice(push: () => void): void {
@@ -293,7 +295,15 @@ function tryNotice(push: () => void): void {
 }
 
 export function deleteFutureLetter(id: string): void {
-  saveFutureLetters(loadFutureLetters().filter(l => l.id !== id));
+  removeLetters([id]);
+}
+export function removeLetters(ids: readonly string[]): void {
+  saveFutureLetters(loadFutureLetters().filter(l => !ids.includes(l.id)));
+}
+/** 他夾在聊天回覆裡的那封：收進時光信，記住自己寫過 */
+export function addOwnLetter(letter: FutureLetter): void {
+  saveFutureLetters([...loadFutureLetters(), letter]);
+  noteWritten(letter);
 }
 
 export function markFutureLetterPeeked(id: string): void {
@@ -464,7 +474,7 @@ export function writeSlowLetterReply(id: string): Promise<void> {
     if (!target || !target.replyPending) return;
     // 真的要送出去才記次數：還沒設好 API 不算，設好之後照樣會自動回
     const reply = await writeReplyLetter(target, () => {
-      claimOnce(id, "reply");
+      claimLetter(id, "reply");
       saveFutureLetters(loadFutureLetters().map(l => l.id === id ? { ...l, replyTries: (l.replyTries ?? 0) + 1 } : l));
     });
     const all = loadFutureLetters();
@@ -531,16 +541,23 @@ export function finishSlowLetterReply(id: string): Promise<void> {
 const CLAIM_KEY = "float_letter_claims_v1";
 /** 過了這麼久還沒看到結果，就當另一邊沒做成（寫到一半被關掉），可以再送 */
 const CLAIM_TTL_MS = 6 * 60 * 60_000;
+/** 他主動寫的那封：七天內只能一封，另一個分頁要一直看得到 */
+const OWN_CLAIM_TTL_MS = 7 * 24 * 60 * 60_000;
+type ClaimStep = "deliver" | "reply" | "own";
 function readClaims(): Record<string, number> {
   try {
     const saved: unknown = JSON.parse(window.localStorage.getItem(CLAIM_KEY) ?? "{}");
-    const recent = Object.entries(saved && typeof saved === "object" ? saved : {}).filter(([, at]) => Date.now() - Number(at) < CLAIM_TTL_MS);
+    const recent = Object.entries(saved && typeof saved === "object" ? saved : {}).filter(([key, at]) => Date.now() - Number(at) < (key.startsWith("own:") ? OWN_CLAIM_TTL_MS : CLAIM_TTL_MS));
     return Object.fromEntries(recent.map(([key, at]) => [key, Number(at)]));
   } catch { return {}; }
 }
-const claimedElsewhere = (id: string, step: "deliver" | "reply"): boolean => `${step}:${id}` in readClaims();
-function claimOnce(id: string, step: "deliver" | "reply"): void {
-  try { window.localStorage.setItem(CLAIM_KEY, JSON.stringify({ ...readClaims(), [`${step}:${id}`]: Date.now() })); } catch { /* 存不了就照舊 */ }
+const claimedElsewhere = (id: string, step: ClaimStep): boolean => `${step}:${id}` in readClaims();
+export const letterClaimedAt = (id: string, step: ClaimStep): number => readClaims()[`${step}:${id}`] ?? NaN;
+export function claimLetter(id: string, step: ClaimStep, at = Date.now()): void {
+  try { window.localStorage.setItem(CLAIM_KEY, JSON.stringify({ ...readClaims(), [`${step}:${id}`]: at })); } catch { /* 存不了就照舊 */ }
+}
+export function releaseLetterClaim(id: string, step: ClaimStep): void {
+  try { const { [`${step}:${id}`]: _gone, ...rest } = readClaims(); window.localStorage.setItem(CLAIM_KEY, JSON.stringify(rest)); } catch { /* 存不了就照舊 */ }
 }
 
 const needsAutoReply = (l: FutureLetter) => isUserLetter(l) && l.delivered && !!l.replyPending && !(l.replyTries ?? 0) && !claimedElsewhere(l.id, "reply");
@@ -583,7 +600,7 @@ export function deliverDueFutureLetters(now = Date.now()): number {
       letter.deliverOn = letterArrivalDay(letter);
       letter.delivered = true;
       letter.deliveredAt = arrival.toISOString();
-      claimOnce(id, "deliver");
+      claimLetter(id, "deliver");
       const fromUser = isUserLetter(letter);
       if (fromUser) {
         letter.replyPending = true;

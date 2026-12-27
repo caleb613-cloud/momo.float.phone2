@@ -2,9 +2,9 @@
 
 // 私聊聊天資訊 → 寫給未來的信。請角色寫信、角色自己挑寄達日，到那天以私聊訊息送到。
 import { useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
-import { Mail, Send, Trash2 } from "lucide-react";
+import { Mail, MailOpen, Send, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
-import { Input, Textarea } from "@/components/ui/form";
+import { Input, Textarea, Toggle } from "@/components/ui/form";
 import {
   FUTURE_LETTERS_UPDATED_EVENT,
   SLOW_LETTER_DEFAULT_DELAY,
@@ -25,6 +25,7 @@ import {
   writeSlowLetterReply,
   type FutureLetter,
 } from "@/lib/future-letters";
+import { isHisLettersOn, setHisLettersOn } from "@/lib/his-letters";
 import { LetterReader } from "@/components/letters/letter-envelope";
 import { isGenerationRunning, runGenerationOnce, subscribeGenerationRuns } from "@/lib/generation-runs";
 import { useGenerationFailure, useGenerationRunning } from "@/lib/use-generation-running";
@@ -36,6 +37,8 @@ export function FutureLettersSection({ characterId, accent }: {
   accent: string;
 }) {
   const [letters, setLetters] = useState<FutureLetter[]>([]);
+  const [hisLetters, setHisLetters] = useState(true);
+  useEffect(() => setHisLetters(isHisLettersOn(characterId)), [characterId]);
   const [note, setNote] = useState("");
   const runKey = `letter:${characterId}`;
   const writing = useGenerationRunning(runKey);
@@ -124,6 +127,18 @@ export function FutureLettersSection({ characterId, accent }: {
     <>
       <div className="px-4 pt-3 pb-2 ts-12 font-medium text-[var(--c-text-title)] opacity-80">寫給未來的信</div>
       <div className="menu-group">
+        <div className="menu-item">
+          <span className="chat-info-icon" style={{ "--icon-color": accent } as CSSProperties}>
+            <MailOpen size={22} strokeWidth={1.75} />
+          </span>
+          <div className="menu-label-group">
+            <span className="menu-label">他會主動寫信給你</span>
+            <span className="menu-desc">一週最多一封，不多用 API</span>
+          </div>
+          <div className="menu-right">
+            <Toggle checked={hisLetters} onChange={on => { setHisLetters(on); setHisLettersOn(characterId, on); }} />
+          </div>
+        </div>
         <div className="menu-item">
           <span className="chat-info-icon" style={{ "--icon-color": accent } as CSSProperties}>
             <Mail size={22} strokeWidth={1.75} />
