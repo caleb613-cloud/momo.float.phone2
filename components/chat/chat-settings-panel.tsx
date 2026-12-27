@@ -1158,7 +1158,7 @@ export function ChatSettingsPanel({
                         <ChatInfoIcon icon={Download} color={BINDING_ACCENTS.preset} />
                         <div className="menu-label-group">
                             <span className="menu-label">匯出聊天記錄</span>
-                            <span className="menu-desc">匯出目前會話訊息及本地媒體</span>
+                            <span className="menu-desc">匯出這個聊天的訊息和裝置上的媒體</span>
                         </div>
                     </button>
                     <button className="menu-item" onClick={() => chatRecordImportRef.current?.click()} disabled={chatTransferBusy}>
@@ -1348,8 +1348,8 @@ export function ChatSettingsPanel({
                         <div className="menu-item">
                             <ChatInfoIcon icon={Ban} color="#e5484d" />
                             <div className="menu-label-group">
-                                <span className="menu-label">拉黑 TA</span>
-                                <span className="menu-desc">拉黑後 TA 會知道被你拉黑並做出反應；TA 發的訊息會被你拒收（TA 的訊息旁顯示紅色驚嘆號），你的訊息不受影響</span>
+                                <span className="menu-label">封鎖對方</span>
+                                <span className="menu-desc">封鎖後對方會知道並做出反應；對方傳的訊息會被拒收（旁邊有紅色驚嘆號），你的訊息不受影響</span>
                             </div>
                             <div className="menu-right">
                                 <Toggle checked={isBlacklisted} onChange={handleToggleBlacklist} />
@@ -1620,7 +1620,7 @@ export function ChatSettingsPanel({
                     <FloatInviteSection characterId={session.contactId} accent={BINDING_ACCENTS.memory} />
                 )}
                 {!session.isGroup && (
-                    <AutoScheduleSection characterId={session.contactId} accent={BINDING_ACCENTS.memory} />
+                    <AutoScheduleSection characterId={session.contactId} sessionId={session.id} accent={BINDING_ACCENTS.memory} />
                 )}
                 {!session.isGroup && (
                     <PeekPhoneSection characterId={session.contactId} accent={BINDING_ACCENTS.memory} />
@@ -1721,7 +1721,7 @@ export function ChatSettingsPanel({
                     <button className="menu-item" onClick={() => setShowConfirmClearTools(true)}>
                         <ChatInfoIcon icon={Code} color="var(--c-danger)" />
                         <div className="menu-label-group">
-                            <span className="menu-label menu-label-danger">清理原生tool呼叫歷史——防報錯</span>
+                            <span className="menu-label menu-label-danger">清除工具呼叫記錄</span>
                             <span className="menu-desc">切換到文本協議 API 前使用</span>
                         </div>
                     </button>

@@ -326,7 +326,7 @@ export async function generateWorldSkeleton(
     throw err;
   };
 
-  if (!result.content) failWorldGen(result.error || "LLM 返回為空（沒有任何輸出）", "");
+  if (!result.content) failWorldGen(result.error || "模型沒有寫出任何內容，請再試一次", "");
   if (result.wasTruncated) console.warn("[WorldGen] Output was truncated");
   const rawOutput = result.content as string;
   onRaw?.(rawOutput, result.wasTruncated === true);
@@ -338,10 +338,11 @@ export async function generateWorldSkeleton(
   try {
     parsed = parseWorldTagged(rawOutput);
   } catch (e) {
-    failWorldGen(`解析失敗：${(e as Error).message}`, rawOutput);
+    console.warn("[WorldGen] parse failed", e);
+    failWorldGen("這次寫出來的內容讀不懂，請再試一次", rawOutput);
   }
   if (!Array.isArray(parsed.regions) || parsed.regions.length === 0) {
-    failWorldGen("解析失敗：沒有解析到任何「#區域」（模型可能沒按標籤格式輸出）", rawOutput);
+    failWorldGen("缺少區域資料，請再試一次", rawOutput);
   }
 
   // Parse rich regions (nodes with NPC/quest/encounter bindings)

@@ -4044,7 +4044,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "如果同場還有其他嘉賓，可以自然承接他們已經說過的話，但不要替他們回答。",
                     "可以具體、含蓄、鋒利、遲疑或反問，但不要客套。",
                     "不要代替主持人或{{user}}說話，不要輸出舞臺格式、JSON、標題或字首。",
-                    "回答長度控制在 60-160 箇中文字；如果問題很尖銳，可以短一點，但必須有細節。",
+                    "回答長度控制在 60-160 個中文字；如果問題很尖銳，可以短一點，但必須有細節。",
                     "</interview_answer_instruction>",
                 ].join("\n"),
                 injection_position: 0,

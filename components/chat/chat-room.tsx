@@ -10,6 +10,7 @@ import { parseAIResponse, type ParsedMessagePart } from "@/lib/rich-message-pars
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { isKnownStickerLabel } from "@/lib/sticker-data";
 import { translateReasoningText } from "@/lib/reasoning-translate";
+import { isReturningToChatInfo } from "@/lib/chat-info-return";
 import { findMemoryUsageForMessage, type MemoryUsageRecord } from "@/lib/memory-usage-log";
 import { MemoryUsageSheet } from "@/components/memory/memory-usage-sheet";
 import { sameRowDeps } from "@/lib/chat-row-deps";
@@ -1344,7 +1345,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const [showPlusMenu, setShowPlusMenu] = useState(false);
     const [customPlusActions, setCustomPlusActions] = useState<RegisteredCustomAppChatPlusAction[]>(() => loadCustomAppChatPlusActions());
     const [activeCustomChatPlus, setActiveCustomChatPlus] = useState<ActiveCustomChatPlus | null>(null);
-    const [showSettings, setShowSettings] = useState(false);
+    const [showSettings, setShowSettings] = useState(() => isReturningToChatInfo(session.id));
     const [showVoiceCall, setShowVoiceCall] = useState(false);
     const [showVideoCall, setShowVideoCall] = useState(false);
     const [callMinimized, setCallMinimized] = useState(false);
@@ -1578,12 +1579,16 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     }, [reasoningSheetText]);
     const handleTranslateReasoning = async () => {
         if (!reasoningSheetText || reasoningTranslating) return;
-        if (reasoningTranslation) { setReasoningTranslation(null); setReasoningViewMode("both"); return; }
+        if (reasoningTranslation) { setReasoningTranslation(null); setReasoningTranslateError(null); setReasoningViewMode("both"); return; }
         setReasoningTranslating(true);
         setReasoningTranslateError(null);
         try {
             const result = await translateReasoningText(reasoningSheetText);
-            if (result.content) { setReasoningTranslation(result.content); setReasoningViewMode("both"); }
+            if (result.content) {
+                setReasoningTranslation(result.content);
+                setReasoningViewMode("both");
+                if (result.cut) setReasoningTranslateError("譯文沒寫完；收起來再按一次翻譯，會重翻（再算一次）");
+            }
             else setReasoningTranslateError(result.error || "翻譯失敗，請重試");
         } catch {
             setReasoningTranslateError("翻譯失敗，請重試");
@@ -6907,15 +6912,15 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                             <div className="chat-blacklist-event-content">
                                                 <span className="chat-blacklist-event-summary">
                                                     {blacklistEvent === "block"
-                                                        ? `${msg.mediaData?.blacklistCharacterName || character?.name || "對方"}被你拉黑了`
-                                                        : `你解除了對${msg.mediaData?.blacklistCharacterName || character?.name || "對方"}的拉黑`}
+                                                        ? `${msg.mediaData?.blacklistCharacterName || character?.name || "對方"}被你封鎖了`
+                                                        : `你解除了對${msg.mediaData?.blacklistCharacterName || character?.name || "對方"}的封鎖`}
                                                 </span>
                                                 {isBlacklistEventExpanded && (
                                                     <span className="chat-blacklist-event-detail">
                                                         <span>時間：{formatChatUiTime(msg.createdAt)}</span>
                                                         <span>{blacklistEvent === "block"
-                                                            ? `${msg.mediaData?.blacklistUserName || userIdentity?.name || "使用者"}把${msg.mediaData?.blacklistCharacterName || character?.name || "對方"}私聊拉黑了，${msg.mediaData?.blacklistCharacterName || character?.name || "對方"}發出的訊息會被拒收`
-                                                            : `${msg.mediaData?.blacklistUserName || userIdentity?.name || "使用者"}解除了對${msg.mediaData?.blacklistCharacterName || character?.name || "對方"}的私聊拉黑，${msg.mediaData?.blacklistCharacterName || character?.name || "對方"}發出的訊息恢復正常接收`}</span>
+                                                            ? `${msg.mediaData?.blacklistUserName || userIdentity?.name || "使用者"}把${msg.mediaData?.blacklistCharacterName || character?.name || "對方"}封鎖了，${msg.mediaData?.blacklistCharacterName || character?.name || "對方"}發出的訊息會被拒收`
+                                                            : `${msg.mediaData?.blacklistUserName || userIdentity?.name || "使用者"}解除了對${msg.mediaData?.blacklistCharacterName || character?.name || "對方"}的封鎖，${msg.mediaData?.blacklistCharacterName || character?.name || "對方"}發出的訊息恢復正常接收`}</span>
                                                     </span>
                                                 )}
                                             </div>

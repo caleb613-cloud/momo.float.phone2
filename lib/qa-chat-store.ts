@@ -774,6 +774,13 @@ export async function sendQaMessage(
                 },
             },
         });
+        // 沒有字、也沒有用工具：當成沒收到，留下可重試的提示；空白那則不留在上下文裡
+        if (!streamedContent.trim() && toolStatuses.length === 0 && !stagedCommit) {
+            streamedContent = "";
+            segments = [];
+            updateSession(sessionId, (s) => ({ ...s, context: sessionContext(s).filter((entry) => !(entry.turn === assistantMsg.id && entry.role === "assistant" && !entry.content.trim() && !entry.toolCalls?.length)) }));
+            throw new Error("這次沒有收到內容，請再試一次");
+        }
         paintAssistant(
             {
                 content: streamedContent,

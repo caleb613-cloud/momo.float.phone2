@@ -19,6 +19,9 @@ import {
 } from "./mascot-tools";
 import { isMascotPanelOpen } from "./mascot-state";
 
+/** 整輪沒有字也沒有做成任何事時顯示的一句 */
+const MASCOT_BLANK_REPLY = "這次沒有收到回覆，再傳一次試試";
+
 const MASCOT_DB_NAME = "AiPhoneMascotDB";
 const MASCOT_DB_VERSION = 2;
 const MASCOT_CHAT_STORE = "chat";
@@ -544,6 +547,7 @@ export async function generateMascotReply({
         characterBackupIds: new Set<string>(),
     };
 
+    let gotSomething = false; // 有寫出字、或有工具做成，才算完成
     try {
         for (let round = 0; round < MAX_ROUNDS; round += 1) {
             if (abortRequested) break;
@@ -606,11 +610,13 @@ export async function generateMascotReply({
             );
             if (streamedDisplay) await paintStream(true);
 
-            const displayReply = response.reply.join("\n");
+            const displayReply = response.reply.join("\n").trim();
+            if (displayReply) gotSomething = true;
+            const blank = !displayReply && !gotSomething && response.toolCalls.length === 0 && response.toolFetches.length === 0;
             const assistantMsg: MascotMsg = {
                 role: "mascot",
                 text: response.rawAssistant,
-                displayText: displayReply || (response.toolCalls.length > 0 || response.toolFetches.length > 0 ? "（呼叫工具中...）" : "（無內容）"),
+                displayText: displayReply || (response.toolCalls.length > 0 || response.toolFetches.length > 0 ? "（呼叫工具中...）" : blank ? MASCOT_BLANK_REPLY : "（無內容）"),
                 createdAt: new Date().toISOString(),
             };
             if (response.protocol === "native" && response.nativeToolCalls && response.nativeToolCalls.length > 0) {
@@ -691,6 +697,7 @@ export async function generateMascotReply({
                     // 複用同一上下文，確保多輪工具呼叫共享角色備份狀態。
                     toolCtx.history = workingMessages;
                     const result = await executeMascotToolCall(call, toolCtx);
+                    if (result.success) gotSomething = true;
                     if (result.success) mascotFillField({ field: call.name, value: result.data || "" });
 
                     const resultText = result.success ? (result.data || "完成") : (result.error || "未知錯誤");
@@ -720,7 +727,7 @@ export async function generateMascotReply({
             publishMessages([...workingMessages, { role: "user", text: "[使用者中止了操作]", hidden: false, createdAt: new Date().toISOString() }]);
         }
         if (!isMascotPanelOpen() && typeof window !== "undefined") {
-            window.dispatchEvent(new CustomEvent("global-notice", { detail: abortRequested ? "操作已中止" : "AI助手已完成操作 ✓" }));
+            window.dispatchEvent(new CustomEvent("global-notice", { detail: abortRequested ? "操作已中止" : gotSomething ? "AI助手已完成操作 ✓" : "AI助手這次沒有回覆，再傳一次試試" }));
         }
     } catch (err) {
         if ((err as Error).name !== "AbortError" && !abortRequested) {

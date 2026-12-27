@@ -293,7 +293,7 @@ function MascotInfoPanel({
                     >
                         <MascotInfoIcon color="var(--c-danger)"><Code size={22} strokeWidth={1.75} /></MascotInfoIcon>
                         <div className="menu-label-group">
-                            <span className="menu-label menu-label-danger">清理原生tool呼叫歷史——防報錯</span>
+                            <span className="menu-label menu-label-danger">清除工具呼叫記錄</span>
                             <span className="menu-desc">
                                 {chat.isThinking ? "AI助手執行中，完成後再清理" : "切換到文本協議 API 前使用"}
                             </span>

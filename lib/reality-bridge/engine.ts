@@ -1,5 +1,7 @@
 "use client";
 
+import { unwrapModelFence } from "../model-wrap";
+import { NO_API_MESSAGE } from "../provider-error-text";
 import { simpleLLMCall } from "../api-helpers";
 import { loadApiConfigs, resolveAuxiliaryApiConfig, resolveUserIdentity } from "../settings-storage";
 import { loadCharacters } from "../character-storage";
@@ -62,24 +64,28 @@ function expandBridgeMacros(text: string, characterId?: string): string {
   }
 }
 
-async function processText(rule: BridgeRule, item: BridgeItem): Promise<string> {
+const BRIDGE_AI_BLANK = "AI 沒有給出加工結果，後面的動作都沒有做";
+
+/** 加工失敗（AI 回空白、沒設定 API）一律丟錯，由呼叫方停下來：原文可能有店名、卡號，不能當成加工結果往下送 */
+async function processText(rule: BridgeRule, item: BridgeItem): Promise<{ text: string; cut?: boolean }> {
   const mode = rule.process?.mode ?? "raw";
   if (mode === "template" && rule.process.template) {
-    return fillTemplate(rule.process.template, item).slice(0, 4000);
+    return { text: fillTemplate(rule.process.template, item).slice(0, 4000) };
   }
   if (mode === "ai" && rule.process.prompt) {
     const config = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") ?? loadApiConfigs()[0];
-    if (config) {
-      const prompt = fillTemplate(rule.process.prompt, item);
-      const result = await simpleLLMCall(config, [
-        { role: "system", content: "你是「現實橋」的資料加工器。按使用者指令處理資料，只輸出處理結果本身，不要解釋。" },
-        { role: "user", content: prompt + "\n\n資料內容：" + item.payload },
-      ], { temperature: 0.5 });
-      const text = (result.content ?? "").trim();
-      if (text) return text.slice(0, 4000);
-    }
+    if (!config) throw new Error(`${NO_API_MESSAGE}。後面的動作都沒有做`);
+    const prompt = fillTemplate(rule.process.prompt, item);
+    const result = await simpleLLMCall(config, [
+      { role: "system", content: "你是「現實橋」的資料加工器。按使用者指令處理資料，只輸出處理結果本身，不要解釋。" },
+      // 指令裡已經用 {payload} 放了資料，就不再附一次
+      { role: "user", content: rule.process.prompt.includes("{payload}") ? prompt : prompt + "\n\n資料內容：" + item.payload },
+    ], { temperature: 0.5 });
+    const text = unwrapModelFence(result.content ?? "").trim();
+    if (!text) throw new Error(result.error ? `${result.error}。後面的動作都沒有做` : BRIDGE_AI_BLANK);
+    return { text: text.slice(0, 4000), cut: result.wasTruncated === true };
   }
-  return item.payload;
+  return { text: item.payload };
 }
 
 /** 廣播 bridge.data 事件給已訂閱的自定義 APP（規則動作與「允許自定義APP訂閱」總開關共用） */
@@ -373,6 +379,7 @@ export async function processBridgeItem(item: BridgeItem): Promise<BridgeFeedEnt
     actions: [],
     receivedAt: new Date().toISOString(),
   };
+  let processFailed = false;
   for (const rule of rules) {
     // 觸發間隔：間隔內再次收到同訊號，只存檔不執行（避免反覆開啟某 APP 時刷屏）
     const cooldownMs = Math.max(0, Number(rule.cooldownMinutes) || 0) * 60_000;
@@ -382,8 +389,9 @@ export async function processBridgeItem(item: BridgeItem): Promise<BridgeFeedEnt
     }
     try {
       markBridgeRuleRun(rule.id);
-      const text = await processText(rule, item);
+      const { text, cut } = await processText(rule, item).catch(error => { processFailed = true; throw error; });
       if (text !== item.payload) entry.processed = text.slice(0, 2000);
+      if (cut) entry.actions.push("加工結果沒寫完");
       entry.actions.push(...await runActions(rule, item, text));
     } catch (err) {
       entry.error = err instanceof Error ? err.message : String(err);
@@ -393,7 +401,8 @@ export async function processBridgeItem(item: BridgeItem): Promise<BridgeFeedEnt
   // 「允許自定義APP訂閱」總開關：不管有沒有命中規則，每條資料都廣播一次
   // （規則動作已廣播過則不重複；加工文本取最後一次加工結果）
   if (loadBridgeSettings().broadcastToApps && !entry.actions.includes(BROADCAST_ACTION_NOTE)) {
-    broadcastBridgeItemToApps(item, entry.processed ?? item.payload);
+    // 加工失敗時 processed 給空字串，不拿原文頂替
+    broadcastBridgeItemToApps(item, entry.processed ?? (processFailed ? "" : item.payload));
     entry.actions.push(BROADCAST_ACTION_NOTE);
   }
   if (rules.length === 0 && entry.actions.length === 0) entry.actions.push("僅存檔（無匹配規則）");

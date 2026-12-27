@@ -108,13 +108,16 @@ test("裁切只留看得到的，模糊不改平均亮度", () => {
     assert.ok(soft.data[9 * 3] > 60 && soft.data[9 * 3] < 128);
 });
 
-test("不需要就沒有字影，需要越多越濃", () => {
+test("不需要就沒有字影；要的話是淡影，再亮也有上限", () => {
     assert.equal(textHalo("light", 0), "none");
     assert.equal(glyphHalo("dark", 0), "none");
     const alpha = (value: string) => Number(/\/ ([\d.]+)\)/.exec(value)?.[1]);
     assert.ok(alpha(textHalo("light", 0.2)) < alpha(textHalo("light", 0.5)));
     assert.ok(alpha(glyphHalo("light", 0.2)) < alpha(glyphHalo("light", 0.5)));
     assert.match(textHalo("dark", 0.3), /255 255 255/);
+    assert.equal(textHalo("light", 0.6), textHalo("light", 1));
+    assert.equal(glyphHalo("light", 0.6), glyphHalo("light", 1));
+    for (const value of [textHalo("light", 1), glyphHalo("light", 1)]) for (const [, each] of value.matchAll(/\/ ([\d.]+)\)/g)) assert.ok(Number(each) <= 0.45);
 });
 
 test("桌布不透明度：新的預設 100%，存過的數值照舊", () => {

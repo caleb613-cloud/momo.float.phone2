@@ -1,3 +1,4 @@
+import { unwrapModelFence } from "./model-wrap";
 import { looksLikeJson, parseLlmJson } from "./llm-json";
 import { nextPaint } from "./next-paint";
 
@@ -440,6 +441,7 @@ function buildHostSystemPrompt(context: InterviewContext, lines: string[]): stri
     expandInterviewPromptMacros(loadInterviewHostPrompt(), context),
     "",
     ...lines,
+    "所有文字都用台灣繁體中文，用詞照台灣習慣。",
     "輸出必須是 JSON，不要 markdown，不要解釋。",
   ].join("\n");
 }
@@ -511,12 +513,12 @@ export async function generateHostQuestion(params: {
       briefing,
       "",
       params.target === "character"
-        ? `請提出下一問，提問物件需要是本期嘉賓之一。預設可問：${targetLabel}。`
-        : `請提出下一問，提問物件：${targetLabel}。`,
-      "- 問題必須自然承接上一輪迴答。",
+        ? `請提出下一問，提問對象需要是本期嘉賓之一。預設可問：${targetLabel}。`
+        : `請提出下一問，提問對象：${targetLabel}。`,
+      "- 問題必須自然承接上一輪回答。",
       "- 30-70 字。",
       "- 避免“你怎麼看”“有什麼感受”這類泛問。",
-      params.target === "user" ? "- 向用戶提問時，要把嘉賓剛才的話轉成使用者可回應的個人經驗或判斷。" : "- 向嘉賓提問時，要把使用者剛才的話拋回給嘉賓，製造真正的對談。",
+      params.target === "user" ? "- 向使用者提問時，要把嘉賓剛才的話轉成使用者可回應的個人經驗或判斷。" : "- 向嘉賓提問時，要把使用者剛才的話拋回給嘉賓，製造真正的對談。",
       params.target === "character" ? `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${context.guestNames.join("、")}。` : "",
       "",
       params.target === "character"
@@ -608,7 +610,10 @@ export async function generateCharacterInterviewAnswer(params: {
     { appId: INTERVIEW_MAGAZINE_APP_ID, appTags: ["interview_magazine", "answer"] },
   );
 
-  return cleanText(raw, 1000) || "（沉默了一會兒）這個問題，我需要從一個很小的地方說起。";
+  const answer = unwrapModelFence(raw);
+  // 照主持人的格式回（一段 JSON）就不是嘉賓的話：說沒答成，讓她重試
+  if (/^\s*\{[\s\S]*"(?:question|intro|targetGuest)"\s*:/.test(answer)) throw new ChatEngineError("嘉賓這次沒有好好回答，請再試一次。");
+  return cleanText(answer, 1000) || "（沉默了一會兒）這個問題，我需要從一個很小的地方說起。";
 }
 
 export async function previewInterviewMagazinePromptPayload(params: {
@@ -679,8 +684,8 @@ export async function previewInterviewMagazinePromptPayload(params: {
         content: [
           briefing,
           "",
-          `請提出下一問，提問物件需要是本期嘉賓之一。預設可問：${fallbackGuest.character.name}。`,
-          "- 問題必須自然承接上一輪迴答。",
+          `請提出下一問，提問對象需要是本期嘉賓之一。預設可問：${fallbackGuest.character.name}。`,
+          "- 問題必須自然承接上一輪回答。",
           "- 30-70 字。",
           "- 避免“你怎麼看”“有什麼感受”這類泛問。",
           "- 向嘉賓提問時，要把使用者剛才的話拋回給嘉賓，製造真正的對談。",

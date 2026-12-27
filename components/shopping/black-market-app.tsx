@@ -69,6 +69,7 @@ import { resolveUserIdentity } from "@/lib/settings-storage";
 import type { BlackMarketOwnedTheater, BlackMarketRenderRule, BlackMarketSceneSession, BlackMarketState, BlackMarketTheaterProjectionEntry, BlackMarketTheaterTemplate } from "@/lib/black-market-types";
 import { IFRAME_ERROR_CAPTURE_SCRIPT } from "@/lib/qa-iframe-error-bridge";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
+import { connectionErrorText } from "@/lib/connection-error-text";
 
 type BlackMarketAppProps = {
   onClose: () => void;
@@ -1541,9 +1542,10 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       setCommunityTheaters(theaters);
       if (showResult) showNotice("success", theaters.length > 0 ? `同步 ${theaters.length} 份夜間檔案` : "共享市場暫時為空");
     } catch (err) {
-      const message = err instanceof Error ? err.message : "共享市場暫時不可用";
+      const message = connectionErrorText(err) ?? (err instanceof Error ? err.message : "共享市場暫時不可用");
+      // 第一次用視窗說，同一個原因再發生時才用底下的提示，不兩個一起跳
+      if (showResult && dismissedCommunityErrorRef.current === message) showNotice("error", message);
       setCommunityError(message);
-      if (showResult) showNotice("error", message);
     } finally {
       setCommunityLoading(false);
     }
@@ -2683,7 +2685,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
             </div>
             <div className="cp-black-market-confirm-body">
               <div className="cp-black-market-confirm-code">EXTERNAL_CONTROL_REQUEST</div>
-              <p>該小劇場使用高階自由畫布，可能控制目前頁面顯示、播放音訊、訪問本地頁面資料。請僅啟封可信作者的作品。是否允許？</p>
+              <p>該小劇場使用高階自由畫布，可能控制目前頁面顯示、播放音訊、存取這部裝置上的頁面資料。請僅啟封可信作者的作品。是否允許？</p>
               <span>本次授權只對目前開啟的小劇場生效；關閉後再次開啟仍會重新詢問。</span>
             </div>
             <div className="cp-black-market-modal-actions cp-black-market-confirm-actions">

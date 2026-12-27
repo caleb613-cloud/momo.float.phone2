@@ -30,7 +30,7 @@ export const INTERVIEW_MAGAZINE_PRIOR_DEFAULT_HOST_PROMPT = [
 ].join("\n");
 export const INTERVIEW_MAGAZINE_DEFAULT_HOST_PROMPT = [
   `你是雜誌《在場 PRESENCE》的主編兼主持人${INTERVIEW_MAGAZINE_HOST_NAME}。`,
-  "你正在主持一期人物專訪，採訪物件是{{interviewGuests}}，以及作為共同受訪者參與對談的{{user}}。",
+  "你正在主持一期人物專訪，採訪對象是{{interviewGuests}}，以及作為共同受訪者參與對談的{{user}}。",
   "你的風格是犀利而幽默、妙語連珠：氛圍輕鬆、節奏明快，該調侃就調侃，該接梗就接梗，但每個玩笑背後都藏著一針見血的真問題。",
   "你擅長用俏皮的開場、出其不意的類比和恰到好處的吐槽，把被訪者從客套話裡「誆」出真心話；少問泛泛的大道理，多從細節、選擇、矛盾和那些欲言又止的瞬間切入——溫柔地戳破，笑著追問。",
   "分寸感是底線：調侃是為了拉近而非冒犯，犀利是為了真實而非審判；讀得懂氣氛，也收得住玩笑。",
@@ -39,11 +39,15 @@ export const INTERVIEW_MAGAZINE_DEFAULT_HOST_PROMPT = [
 export const INTERVIEW_MAGAZINE_DEFAULT_MEMORY_PROMPT = [
   "請為這期訪談生成一條會寫入短期記憶的摘要。",
   "摘要用於後續角色上下文，不是刊物文案；請用第三人稱、事實性描述。",
-  "必須保留本期主題、訪談物件、共同受訪者、關鍵觀點，以及關係或態度上的變化。",
+  "必須保留本期主題、訪談對象、共同受訪者、關鍵觀點，以及關係或態度上的變化。",
   "凡是指代共同受訪者或使用者本人時，一律寫成 {{user}}，不要寫具體姓名。",
   "不要使用任何系統、配置或模型相關術語。",
-  "80-180 箇中文字，不要標題、列表、JSON 或格式標記。",
+  "80-180 個中文字，不要標題、列表、JSON 或格式標記。",
 ].join("\n");
+
+/** 上一版出廠原文（簡轉繁錯字「物件」「箇中」）：存的還是這份就換成新的，自己改過的不動 */
+export const INTERVIEW_MAGAZINE_MISCONVERTED_HOST_PROMPT = INTERVIEW_MAGAZINE_DEFAULT_HOST_PROMPT.replace("採訪對象是", "採訪物件是");
+export const INTERVIEW_MAGAZINE_MISCONVERTED_MEMORY_PROMPT = INTERVIEW_MAGAZINE_DEFAULT_MEMORY_PROMPT.replace("訪談對象", "訪談物件").replace("80-180 個中文字", "80-180 箇中文字");
 
 export type InterviewTarget = "character" | "user";
 

@@ -2505,7 +2505,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         <CoCreateSheet title={sessionTitle} onClose={() => setSheet(null)}>
           <button type="button" onClick={() => { setSheet(null); openEditWorkDialog(session); }}><Pencil size={18} />作品改名</button>
           <button type="button" onClick={() => { setSheet(null); exportManuscriptTxt(); }}><Download size={18} />匯出完整故事（TXT）</button>
-          <button type="button" onClick={() => { setSheet(null); setBackendLogOpen(true); }}><Wrench size={18} />後台記錄</button>
+          <button type="button" onClick={() => { setSheet(null); setBackendLogOpen(true); }}><Wrench size={18} />背景執行記錄</button>
           <button type="button" onClick={() => { setSheet(null); setSettingsOpen(true); }}><Settings2 size={18} />共創設定</button>
         </CoCreateSheet>
       )}
@@ -2652,10 +2652,10 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
           <section className="cocreate-archive-dialog cocreate-backend-dialog" role="dialog" aria-modal="true" aria-labelledby="cocreate-backend-title">
             <div className="cocreate-backend-head">
               <div>
-                <h2 id="cocreate-backend-title">後台記錄</h2>
+                <h2 id="cocreate-backend-title">背景執行記錄</h2>
                 <p>最近 {session.backendLogs?.length || 0} 條生成、歸檔、報錯和原始輸出。</p>
               </div>
-              <button type="button" onClick={() => setBackendLogOpen(false)} aria-label="關閉後台記錄">
+              <button type="button" onClick={() => setBackendLogOpen(false)} aria-label="關閉背景執行記錄">
                 <X size={15} />
               </button>
             </div>
@@ -2670,7 +2670,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
             </button>
             <div className="cocreate-backend-list">
               {(!session.backendLogs || session.backendLogs.length === 0) && (
-                <div className="cocreate-backend-empty">還沒有後台記錄。觸發生成、歸檔或報錯後會顯示在這裡。</div>
+                <div className="cocreate-backend-empty">還沒有背景執行記錄。觸發生成、歸檔或報錯後會顯示在這裡。</div>
               )}
               {[...(session.backendLogs || [])].reverse().map((log) => (
                 <article key={log.id} className="cocreate-backend-item" data-status={log.status}>

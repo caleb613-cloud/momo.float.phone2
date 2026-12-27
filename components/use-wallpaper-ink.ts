@@ -201,7 +201,7 @@ function paint(shell: HTMLElement, screen: Pixels, theme: ThemeProfile, vars: Re
       for (const part of parts) chosen.push({ target, part, ink, scope, glass: shaded, need: misty ? part.mist ?? part.need[ink] : part.need[ink] });
     }
   };
-  /** 同一群、同一種字色用同一組字影，濃度看最需要的那個，不會有的重有的沒有 */
+  /** 同一群、同一種字色用同一組淡字影，不會有的重有的沒有；最濃到 VEIL */
   const cast = () => {
     const levels = new Map<string, number>();
     for (const { scope, ink, need } of chosen) levels.set(scope + ink, Math.max(levels.get(scope + ink) ?? 0, need));

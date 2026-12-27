@@ -22,6 +22,7 @@ import { measureDreamReadPosition, resolveDreamReadPosition, saveDreamReadPositi
 import { ErrorText } from "@/components/ui/error-text";
 import { getGenerationNote, isGenerationRunning, runGenerationOnce, takeGenerationFailure } from "@/lib/generation-runs";
 import { useGenerationRunning } from "@/lib/use-generation-running";
+import { usePageDraft } from "@/lib/use-page-draft";
 import { GENERATION_INPUT_RECOVERED_EVENT, beginGenerationJournal, giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
 
 type Props = {
@@ -37,7 +38,8 @@ const STYLES: OfflineStyle[] = ["inner", "action"];
 /** 寫一場夢：開頭可給主題或第一句（或留空），之後每輪她寫一步、或按「繼續」讓夢自己往下。 */
 export function DreamWriter({ characterId, characterName, story: initial, onClose }: Props) {
     const [story, setStory] = useState<DreamStory | null>(initial);
-    const [seed, setSeed] = useState("");
+    // 還沒開始就返回，主題留著（每個角色分開，開始後清掉）
+    const [seed, setSeed] = usePageDraft<string>(`dream-seed:${characterId}`, "");
     // 新的一場照夢境劇場上次選的；打開舊的照那場自己的
     const [style, setStyle] = useState<OfflineStyle>(() => initial?.style ?? loadDreamStyle());
     // 他知不知道這是夢：開場選，開始後固定
@@ -265,6 +267,7 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
             const next = await runGenerationOnce(runKey, () => generateDreamStoryTurn(base, action), base.id);
             setStory(next);
             if (action.kind === "user") setInput("");
+            if (base.turns.length === 0) setSeed("");
         } catch (e) {
             if (!mountedRef.current && written) giveBackInput(inputKey, written);
             setError(e instanceof Error ? e.message : DREAM_STORY_FAIL_MESSAGE);

@@ -1882,8 +1882,8 @@ function WallpaperPage({
       {/* Bottom toast */}
       {toast && <div className="wp-toast">{toast}</div>}
 
-      {/* Delete confirmation dialog */}
-      {confirmDeleteId && (
+      {/* 這一頁在半屏面板裡，視窗掛在裡面會被面板裁掉按鈕：掛到手機外框 */}
+      {confirmDeleteId && createPortal(
         <ConfirmDialog
           title="確定要刪除這張桌布嗎？"
           message="刪除桌布後無法恢復。是否繼續？"
@@ -1893,7 +1893,8 @@ function WallpaperPage({
           cancelLabel="取消"
           onConfirm={handleDeleteConfirm}
           onCancel={handleDeleteCancel}
-        />
+        />,
+        document.querySelector(".phone-shell") ?? document.body,
       )}
     </div>
   );

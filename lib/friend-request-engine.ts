@@ -153,7 +153,8 @@ async function generateAndStoreFriendRequest(
         const aiResponse = flattenCompletionResult(await generateChatCompletion(
             session,
             augmented,
-            { appId: "chat" },
+            // API 照聊天的設定；提示詞用「加好友反應」那一則（少了標籤會變成一般聊天，角色不知道要選申請還是放棄）
+            { appId: "chat", appTags: ["add_friend"] },
         ));
 
         // Parse AI response: look for [新增好友]message or 放棄
@@ -187,29 +188,14 @@ async function generateAndStoreFriendRequest(
     }
 }
 
-function parseAddFriendResponse(text: string): { action: "add" | "abandon"; message?: string } {
+export function parseAddFriendResponse(text: string): { action: "add" | "abandon"; message?: string } {
     // Match [新增好友]message content
     const addMatch = text.match(/\[新增好友\]([\s\S]*?)(?:\[\/新增好友\]|$)/);
     if (addMatch) {
-        return { action: "add", message: addMatch[1].trim() };
+        const message = extractHiddenBlocks(addMatch[1]).cleaned.replace(/`{3,}/g, "").trim();
+        return message ? { action: "add", message } : { action: "abandon" };
     }
 
-    // Check for 放棄 keyword
-    if (text.includes("放棄")) {
-        return { action: "abandon" };
-    }
-
-    // Fallback: if the response doesn't match either format, treat entire response as friend request
-    // (AI didn't follow format strictly)
-    const cleaned = extractHiddenBlocks(text).cleaned
-        .replace(/\[好感度[^\]]*\]/g, "")
-        .replace(/\[[^\]]*值[^\]]*\]/g, "")
-        .trim();
-
-    if (cleaned.length >= 5 && cleaned.length < 200) {
-        return { action: "add", message: cleaned };
-    }
-
-    // Give up if we can't parse
+    // 明確寫了 [新增好友] 才算申請；寫「放棄」或沒照格式回的都不建立，免得一句閒聊變成好友申請
     return { action: "abandon" };
 }

@@ -1,13 +1,13 @@
 /**
  * 思維鏈翻譯：呼叫繫結的「思維鏈翻譯 API」（未設定時回退全域性預設 API）
- * 把思考過程文本翻譯成簡體中文。帶記憶體級快取，避免重複請求計費。
+ * 把思考過程文本翻譯成台灣繁體中文。帶記憶體級快取，避免重複請求計費。
  */
 import { resolveAuxiliaryApiConfig } from "./settings-storage";
 import { simpleLLMCall } from "./api-helpers";
 import { NO_API_MESSAGE } from "./provider-error-text";
 
 const TRANSLATE_INSTRUCTION = [
-    "你是專業翻譯。把下面【待翻譯內容】裡的文字忠實翻譯成自然、地道的簡體中文。",
+    "你是專業翻譯。把下面【待翻譯內容】裡的文字忠實翻譯成自然的台灣繁體中文，用詞照台灣習慣。",
     "",
     "鐵律（最重要，違反即失敗）：",
     "- 這是「翻譯」，不是「改寫」「續寫」或「表演」。原文表達什麼意思，就譯成什麼意思，逐句對應。",
@@ -31,7 +31,7 @@ const CACHE_MAX = 50;
 export async function translateReasoningText(
     text: string,
     options?: { signal?: AbortSignal },
-): Promise<{ content?: string; error?: string }> {
+): Promise<{ content?: string; error?: string; /** 寫到一半停了：沒進快取，再按一次會重翻 */ cut?: boolean }> {
     const trimmed = (text || "").trim();
     if (!trimmed) return { error: "沒有可翻譯的內容" };
 
@@ -55,6 +55,7 @@ export async function translateReasoningText(
             return { error: result.error || "翻譯失敗，請重試" };
         }
 
+        if (result.wasTruncated) return { content: result.content.trim(), cut: true };
         if (cache.size >= CACHE_MAX) {
             const oldest = cache.keys().next().value;
             if (oldest !== undefined) cache.delete(oldest);

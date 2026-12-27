@@ -326,7 +326,7 @@ export default function MusicApp({ onClose }: Props) {
                     </button>
                 </div>
                 <div className="music-header-title">
-                    {dailyView ? "每日推薦" : activePlaylist && tab === "recommend" ? "歌單詳情" : tab === "recommend" ? "" : tab === "search" ? "搜尋" : tab === "mine" ? "我的" : "本地音樂"}
+                    {dailyView ? "每日推薦" : activePlaylist && tab === "recommend" ? "歌單詳情" : tab === "recommend" ? "" : tab === "search" ? "搜尋" : tab === "mine" ? "我的" : "裝置上的音樂"}
                 </div>
                 <div className="music-header-right">
                     {tab === "local" && (
@@ -430,7 +430,7 @@ export default function MusicApp({ onClose }: Props) {
                     <button
                         className="music-fab-add"
                         onClick={() => fileInputRef.current?.click()}
-                        title="新增本地音樂"
+                        title="新增裝置上的音樂"
                         style={{ bottom: player.currentTrack ? "calc(var(--music-tabs) + 72px)" : "calc(var(--music-tabs) + 16px)" }}
                     >
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1739,7 +1739,7 @@ function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: ()
 
             <div className="music-settings-body">
                 <div className="music-settings-section">
-                    <div className="music-settings-label">網易雲 API 地址</div>
+                    <div className="music-settings-label">網易雲 API 網址</div>
                     <div className="music-settings-hint">預設使用公共服務，也可以改成自己的 NeteaseCloudMusicApi 地址</div>
                     <input
                         className="music-settings-input"

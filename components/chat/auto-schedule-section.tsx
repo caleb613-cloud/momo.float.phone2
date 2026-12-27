@@ -2,7 +2,7 @@
 
 // 他的每一天：自動排日程與作息放在「現實世界 → 角色」頁；聊天資訊只留一列指過去，加上目標、錢包。
 // 本體角色與沒綁日曆 API 的角色不顯示自動排日程。
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { CalendarDays, ChevronRight, Globe } from "lucide-react";
 import { setCharacterDeepLink } from "@/lib/character-deeplink";
 import { mascotNavigate } from "@/lib/mascot-events";
@@ -12,6 +12,7 @@ import { CharWalletSection } from "@/components/chat/char-wallet-section";
 import { loadCharacters } from "@/lib/character-storage";
 import { isAiSelfCharacter } from "@/lib/real-world/prompt";
 import { Toggle } from "@/components/ui/form";
+import { isReturningToChatInfo, rememberChatInfo, takeChatInfoScroll } from "@/lib/chat-info-return";
 import {
   AUTO_SCHEDULE_UPDATED_EVENT,
   canAutoSchedule,
@@ -20,8 +21,16 @@ import {
   setAutoScheduleEnabled,
 } from "@/lib/auto-schedule";
 
-export function AutoScheduleSection({ characterId, accent, mode = "chatinfo" }: { characterId: string; accent: string; mode?: "chatinfo" | "realworld" }) {
+export function AutoScheduleSection({ characterId, sessionId, accent, mode = "chatinfo" }: { characterId: string; /** 聊天資訊頁帶進來，從現實世界返回時回到這裡 */ sessionId?: string; accent: string; mode?: "chatinfo" | "realworld" }) {
   const [enabled, setEnabled] = useState<boolean>(() => isAutoScheduleEnabled(characterId));
+  const linkRef = useRef<HTMLButtonElement>(null);
+  // 從現實世界返回：捲回剛才那一列
+  useLayoutEffect(() => {
+    if (!sessionId || !isReturningToChatInfo(sessionId)) return;
+    const top = takeChatInfoScroll();
+    const page = linkRef.current?.closest(".page-body");
+    if (page && top !== null) page.scrollTop = top;
+  }, [sessionId]);
 
   useEffect(() => {
     const refresh = () => setEnabled(isAutoScheduleEnabled(characterId));
@@ -41,7 +50,11 @@ export function AutoScheduleSection({ characterId, accent, mode = "chatinfo" }: 
       <>
         <div className="px-4 pt-3 pb-2 ts-12 font-medium text-[var(--c-text-title)] opacity-80">他的每一天</div>
         <div className="menu-group">
-          <button type="button" className="menu-item w-full text-left char-realworld-link" onClick={() => { setCharacterDeepLink("realworld", characterId); mascotNavigate("realworld"); }}>
+          <button type="button" className="menu-item w-full text-left char-realworld-link" ref={linkRef} onClick={event => {
+            if (sessionId) rememberChatInfo(sessionId, event.currentTarget.closest(".page-body")?.scrollTop ?? 0);
+            setCharacterDeepLink("realworld", characterId);
+            mascotNavigate("realworld");
+          }}>
             <span className="chat-info-icon" style={{ "--icon-color": accent } as CSSProperties}>
               <Globe size={22} strokeWidth={1.75} />
             </span>

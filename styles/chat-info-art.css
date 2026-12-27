@@ -199,6 +199,11 @@ body:has(.phone-shell[data-ui-motion="off"]) .chat-info-root :is(.modal-overlay,
   text-shadow: 0 0 1.5px rgb(18 20 26 / 95%), 0 0 4px rgb(18 20 26 / 85%), 0 0 10px rgb(18 20 26 / 70%);
 }
 [data-float-theme="dark"][data-float-dark="app"] .chat-info-root:where(:not([data-photo-tone="light"])) .chat-info-sky .modal-overlay:not(.letter-overlay) .ui-btn:not(:disabled) { background-image: linear-gradient(90deg, rgb(18 20 26 / 12%), rgb(18 20 26 / 34%) 36% 64%, rgb(18 20 26 / 12%)); }
+/* 匯入其他平台：說明字正好壓在地平線亮光上，整塊底用 AI 助手資訊彈窗（chat-sheets-art.css）那層深色，字後面就不用暗暈 */
+[data-float-theme="dark"][data-float-dark="app"] .chat-info-root:where(:not([data-photo-tone="light"])) .chat-info-sky .chat-text-import.chat-text-import {
+  background: linear-gradient(rgb(24 29 37 / 46%), rgb(24 29 37 / 46%)), var(--sky-panel);
+  & :is(.modal-title, .modal-body, p, .menu-desc, .menu-label, .ui-input, .ui-btn) { text-shadow: none !important; }
+}
 /* 小螢幕的長彈窗停在標題列下面，不蓋到標題 */
 .chat-info-root .chat-info-sky .modal-overlay :is(.modal-sheet, .chat-info-sheet, .screen-fx-sheet) { max-height: calc(100% - var(--sky-head) - 6px); }
 /* 雙語提示詞很高，小螢幕會疊到標題：標題先收起來 */

@@ -1,4 +1,4 @@
-// 使用者自己的照片當桌布時，桌面每個字看它後面那一塊選深字或淺字；都不夠清楚才加剛好夠的字影。
+// 使用者自己的照片當桌布時，桌面每個字看它後面那一塊選深字或淺字；都不夠清楚才加一層淡字影。
 // 亮度、對比和「放在看得到的位置上取樣」跟 #283 的 lib/photo-tone.ts 同一套做法；
 // 那邊是一整頁選一種玻璃，這邊是每個字各看各的，所以另外一份。照片本身不動。
 // 量位置、寫回畫面在 components/use-wallpaper-ink.ts。
@@ -236,22 +236,22 @@ export function layPhoto(pixels: Pixels, photo: PhotoCopy, opacity: number): Pix
 /* ── 字影 ── */
 
 const rgb = (color: Rgb, alpha: number) => `rgb(${color.join(" ")} / ${Math.round(Math.min(1, alpha) * 100) / 100})`;
-/** 要蓋到 need 那麼濃，每一層該多濃。係數是實際畫出來、量筆畫外圍一像素得到的 */
-const layer = (need: number, strength: number) => -Math.log(1 - Math.min(0.95, need)) / strength;
-/** 往外散開的幾層：往下多少、糊多開、多濃。近的地方不留邊，遠的地方慢慢淡掉 */
-const SOFT_TEXT = [[0.5, 4, 1], [0.5, 4, 1], [1, 6, 1], [1, 6, 1], [1, 9, 1], [1, 9, 1], [2, 14, 1], [0, 20, 0.7]];
-const SOFT_GLYPH = [[0.5, 2, 1], [0.5, 2, 1], [1, 4, 1], [1, 6, 0.7]];
+/** 整頁共用同一層淡影，最濃到這裡；照片再亮也不往上加，才不會變成一圈黑邊 */
+export const VEIL = 0.45;
+/** 往外散開的幾層：往下多少、糊多開、多濃 */
+const SOFT_TEXT = [[1, 7, 1], [1, 13, 1], [2, 20, 0.8]];
+const SOFT_GLYPH = [[1, 6, 0.8], [1, 13, 1]];
 
-/** 柔柔散開的陰影，不描邊。筆畫越粗疊得越黑，日期和大時鐘要調淡，看起來才跟名稱一樣濃 */
+/** 柔柔散開的陰影，不描邊。筆畫越粗看起來越黑，日期和大時鐘要調淡，才跟名稱一樣濃 */
 export function textHalo(ink: Ink, need: number, weight: "name" | "date" | "clock" = "name"): string {
   if (need <= 0) return "none";
-  const alpha = layer(need, { name: 0.8, date: 1.2, clock: 1.9 }[weight]);
+  const alpha = Math.min(VEIL, need) * { name: 1, date: 0.7, clock: 0.45 }[weight];
   return SOFT_TEXT.map(([down, blur, part]) => `0 ${down}px ${blur}px ${rgb(HALOS[ink], alpha * part)}`).join(", ");
 }
 
 /** 線條圖示用的同一種陰影 */
 export function glyphHalo(ink: Ink, need: number): string {
   if (need <= 0) return "none";
-  const alpha = layer(need, 1);
+  const alpha = Math.min(VEIL, need);
   return SOFT_GLYPH.map(([down, blur, part]) => `drop-shadow(0 ${down}px ${blur}px ${rgb(HALOS[ink], alpha * part)})`).join(" ");
 }

@@ -901,7 +901,7 @@ export function ToolboxSettings() {
             <div className="ui-group-card !flex-row !items-center">
                 <div className="flex-1 flex flex-col gap-1 min-w-0">
                     <span className="menu-label">工具輪數上限</span>
-                    <span className="menu-desc !mt-0 !whitespace-normal">單條訊息最多進行幾輪工具呼叫（每輪一次模型請求，輪內條數不限）。要連續處理的任務（如角色電腦跑命令）可調高</span>
+                    <span className="menu-desc !mt-0 !whitespace-normal">每則訊息最多進行幾輪工具呼叫（每輪一次模型請求，輪內次數不限）。要連續處理的任務（如角色電腦跑命令）可調高</span>
                 </div>
                 <div className="shrink-0 w-[112px]">
                     <Select

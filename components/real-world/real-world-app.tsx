@@ -1,6 +1,7 @@
 // components/real-world/real-world-app.tsx — 現實世界：所在地、時區、天氣、節假日與角色世界觀。
 "use client";
 
+import { returnToChatInfo, takeChatInfoOrigin } from "@/lib/chat-info-return";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PageShell } from "@/components/ui/page-shell";
 import { useHomeGlass } from "@/components/ui/use-home-glass";
@@ -96,6 +97,8 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
   const pending = useRef<RealWorldSettings | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
+  /** 從聊天資訊點進來的：返回直接回那間聊天 */
+  const chatOrigin = useRef<ReturnType<typeof takeChatInfoOrigin>>(null);
 
   useEffect(() => {
     try {
@@ -104,7 +107,11 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
       // 最近聊天的角色排最前面，其餘維持原順序
       setChars([...list.filter(c => c.id === recentId), ...list.filter(c => c.id !== recentId)]);
       const linked = consumeCharacterDeepLink("realworld");
-      if (linked && list.some(c => c.id === linked)) setOpenId(linked);
+      const origin = takeChatInfoOrigin();
+      if (linked && list.some(c => c.id === linked)) {
+        setOpenId(linked);
+        chatOrigin.current = origin;
+      }
     } catch { /* ignore */ }
     setImported(findImportedWeatherApp());
     setCompanion(isWeatherCompanionPluginActive());
@@ -172,7 +179,7 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
   if (openChar) {
     const cfg = settings.characters[openChar.id] ?? defaultRealWorldCharacter();
     return (
-      <PageShell title={openChar.name} onBack={() => { flush(); setOpenId(null); }}>
+      <PageShell title={openChar.name} onBack={() => { flush(); if (chatOrigin.current) returnToChatInfo(chatOrigin.current); else setOpenId(null); }}>
         <div ref={bodyRef} className="rw-body">
           <div className="rw-card">
             <h3 className="rw-title">世界觀</h3>
