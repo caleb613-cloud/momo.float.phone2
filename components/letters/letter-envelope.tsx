@@ -2,7 +2,7 @@
 
 // components/letters/letter-envelope.tsx
 // 桌面信封：角色寄來的信、慢信的回信送到後，回到桌面會飄下一封信，點信封拆開讀，看完收好。
-// 收好的信在聊天資訊「寫給未來的信」裡隨時能再讀（LetterReader 共用）。
+// 收好的信在時光信 App 裡隨時能再讀（LetterReader 共用）。
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { CharacterSignature } from "@/components/ui/character-signature";

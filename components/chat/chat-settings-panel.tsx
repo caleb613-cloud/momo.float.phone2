@@ -60,7 +60,6 @@ import { OfflineRulesUpdateItem } from "./offline-rules-update-item";
 import { MoodTrackItem } from "./mood-track-item";
 import { GroupTopicItem } from "./group-topic-item";
 import { SessionChatSoundsSection } from "@/components/chat/session-chat-sounds";
-import { FutureLettersSection } from "@/components/chat/future-letters-section";
 import { FloatInviteSection } from "@/components/chat/float-invite-section";
 import { AutoScheduleSection } from "@/components/chat/auto-schedule-section";
 import { PeekPhoneSection } from "@/components/chat/peek-phone-section";
@@ -1613,10 +1612,6 @@ export function ChatSettingsPanel({
                     </>
                 )}
 
-                {/* 寫給未來的信：請角色寫信，他自己挑寄達日 */}
-                {!session.isGroup && (
-                    <FutureLettersSection characterId={session.contactId} accent={BINDING_ACCENTS.memory} />
-                )}
                 {!session.isGroup && (
                     <FloatInviteSection characterId={session.contactId} accent={BINDING_ACCENTS.memory} />
                 )}

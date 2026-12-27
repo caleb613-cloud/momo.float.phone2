@@ -290,6 +290,10 @@
 .letters-days [aria-checked="true"] { color: var(--lt-ink); }
 .letters-days [aria-checked="true"] span { box-shadow: 0 var(--lt-hair) 0 var(--lt-edge); }
 .letters-write > .letter-pill { margin-top: 16px; }
+.letters-auto { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; padding-top: 16px; box-shadow: inset 0 var(--lt-hair) 0 var(--lt-edge); color: var(--lt-ink); font-size: calc(14px * var(--app-text-scale, 1)); }
+.letters-auto .ui-toggle { flex: none; background: var(--lt-line); }
+.letters-auto .ui-toggle[data-checked] { background: var(--lt-seal); }
+.letters-auto small { display: block; margin-top: 4px; font-size: calc(12px * var(--app-text-scale, 1)); color: var(--lt-soft); }
 
 /* ── 讀信：一整頁信紙 ── */
 .letter-overlay.letter-reading { display: block; padding: 0; background: var(--lt-cloth); animation: letters-fade 220ms ease-out; }

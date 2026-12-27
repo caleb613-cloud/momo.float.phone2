@@ -15,6 +15,7 @@ import { entryInScenes } from "./worldbook-scenes";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { fillCardNames } from "./user-macro";
 import { describeRoutine, loadCharRoutine, REGULARITY_LABEL } from "./char-routine";
+import { isCharacterGone } from "./gone";
 import { cloneWeekPlanWithManualEdits, loadCalendarWeekPlan } from "./calendar-storage";
 import { formatIsoDate, getWeekStartIso, getWeekdayLabel, parseIsoDate, timeToMinutes } from "./calendar-utils";
 import {
@@ -305,6 +306,7 @@ function saveBatchText(members: readonly SavedMember[], weekStart: string, text:
   const parts = splitBatchOutput(text, members.length);
   const lastWritten = parts.reduce((last, part, i) => (part ? i : last), -1);
   return members.map((member, i) => {
+    if (isCharacterGone(member.character.id)) return { items: [], incomplete: [...member.dates] }; // 等的時候他被刪了
     const mine = parts[i];
     // 這裡不排跟使用者的約定：模型多加的標記一律拿掉
     const items = parseScheduleLines(mine, member.dates).map(({ kind: _kind, agreed: _agreed, ...item }) => item);

@@ -1,5 +1,5 @@
 // components/letters/letters-app.tsx — 時光信：他寫給你的信、你寄給他的慢信，寫信寄信都在這裡。
-// 資料與聊天資訊頁的「寫給未來的信」同一份（float_future_letters_v1），這裡只是換個集中的入口。
+// 所有的信都在這裡（float_future_letters_v1）；聊天資訊只留「他會主動寫信給你」的開關。
 "use client";
 
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";

@@ -5,6 +5,7 @@
 // - wrote（他寫好寄出）畫面上沒有這一行，只讓他記得自己寫過什麼；她收到沒他不會知道。
 import { loadChatMessages, loadChatSessions, createOrGetSession, pushChatMessage, updateChatMessage, type ChatMessage, type LetterEvent } from "./chat-storage";
 import { loadChatOfflineTurns } from "./chat-offline-storage";
+import { isCharacterGone } from "./gone";
 import { nextDay, zonedDay } from "./letter-post";
 
 /** 同一封信的同一件事只有一個編號：兩個分頁、還原備份都不會多出一行 */
@@ -24,6 +25,8 @@ export function pushLetterNotice(input: { characterId: string; letterId: string;
     event === "wrote" ? "" : event === "sent" && input.answering ? "你回信了" : LINE[event](name),
     told ? `<hidden-system>\n${told.replace(/<\/?hidden-system>/gi, "")}\n</hidden-system>` : "",
   ].filter(Boolean).join("\n");
+  // 角色刪掉了：不為了一行小字把私聊重新建起來
+  if (isCharacterGone(characterId)) return;
   const session = createOrGetSession(characterId);
   if (loadChatMessages(session.id).some(message => message.id === id)) {
     // 寫到一半的回信後來寫完了：他記得的是完整的那封
@@ -51,10 +54,11 @@ export function receivedLetterNote(userName: string, body: string, writtenOn: st
 }
 
 /** 他記得自己寫過、寄出過；收到沒是她的事 */
-export function writtenLetterNote(userName: string, letter: { title?: string; body: string; reply: boolean; writtenOn: string }): string {
+export function writtenLetterNote(userName: string, letter: { title?: string; body: string; reply: boolean; writtenOn: string; /** 他自己想寫的，她不知道有這封 */ own?: boolean }): string {
   return [
     `你在 ${letter.writtenOn} 寫了一封${letter.reply ? "回信" : "信"}寄給${userName}${letter.title ? `，標題「${letter.title}」` : ""}。你在信裡寫：`,
     `「${letter.body}」`,
+    ...(letter.own ? [`這封是你自己想寫的，${userName}事先不知道。禁止先說或暗示你寫了信；${userName}問起就照個性回，在${userName}自己說出信裡寫了什麼以前，禁止透露內容。`] : []),
     `${userName}收到沒、拆了沒、讀了沒，你都不知道，也禁止從日期推論。${userName}自己提起以前，禁止在聊天裡先講信的內容，禁止說得像知道已經收到。整理記憶時只記你寫過、寄出過和信的內容，禁止寫${userName}已經收到或讀過。`,
   ].join("\n");
 }

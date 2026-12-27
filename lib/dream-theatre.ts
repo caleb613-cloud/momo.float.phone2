@@ -1,6 +1,7 @@
 // lib/dream-theatre.ts — 夢境劇場：偷看角色一場已經忘掉的夢。
 // 一次模型呼叫，輸出固定的「行首標籤」純文字，再由寬鬆的解析器拆成片段。
 // API／使用者身分／記憶的取法照 threads-reply-engine；只存本機，進備份（記憶模組）。
+import { assertCharacterHere } from "./gone";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
 import { appWorldBooks } from "./app-character-context";
@@ -463,6 +464,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
     ],
     { temperature: 1, label: `${name}・夢境劇場` },
   );
+  assertCharacterHere(character.id);
   if (result.error || !result.content) throw new Error(result.error || DREAM_FAIL_MESSAGE);
   const cut = llmCutReason(result.finishReason);
   let parsed: ReturnType<typeof parseDreamOutput>;

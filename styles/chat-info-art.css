@@ -76,8 +76,8 @@ body:has(.phone-shell:is([data-custom-font], [data-font-weight="700"])) .chat-in
 .chat-info-root .chat-info-sky .chat-sound-mode { border: .6px solid var(--sky-rim); background: rgb(255 255 255 / 7%); }
 .chat-info-root .chat-info-sky :is(.chat-sound-mode button, .screen-fx-tabs button) { color: var(--sky-muted); font-family: var(--sky-sans); font-weight: var(--float-weight, 400); opacity: .78; }
 .chat-info-root .chat-info-sky :is(.chat-sound-mode button.is-active, .screen-fx-tabs button[data-active]) { background: var(--sky-fill, rgb(255 255 255 / 20%)); color: var(--sky-paper); box-shadow: none; opacity: 1; }
-.chat-info-root .chat-info-sky :is(.float-invite-intervals, .future-letters-slow-delays) .ui-btn-ghost { opacity: .78; }
-.chat-info-root .chat-info-sky :is(.chat-sound-mode button.is-active, .screen-fx-tabs button[data-active], .float-invite-intervals .ui-btn-primary, .future-letters-slow-delay.ui-btn-primary)::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--info-on); vertical-align: middle; }
+.chat-info-root .chat-info-sky .float-invite-intervals .ui-btn-ghost { opacity: .78; }
+.chat-info-root .chat-info-sky :is(.chat-sound-mode button.is-active, .screen-fx-tabs button[data-active], .float-invite-intervals .ui-btn-primary)::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--info-on); vertical-align: middle; }
 
 /* ── 彈窗：中間的、底部的都是同一種淡玻璃；整頁都是這片天空，沒有懸浮分頁要讓 ── */
 :root:not([data-float-theme="dark"]) .chat-info-root .chat-info-sky .modal-overlay::before { --mo-soft: linear-gradient(transparent 100px, #000 124px); }

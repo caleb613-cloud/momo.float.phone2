@@ -5,6 +5,7 @@ import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileTex
 import { ConfirmDialog } from "@/components/ui/modal";
 import { getMemoryEventSourceTag, MEMORY_SOURCE_TAG_ORDER, MemoryTimeline } from "./memory-timeline";
 import { Toggle } from "@/components/ui/form";
+import { useTabScroll } from "./use-tab-scroll";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
 import type { MemoryEntry, MemoryConfig } from "@/lib/memory-types";
@@ -523,6 +524,8 @@ export function MemoryBankPage({
         setLastCalibration(null);
         setCalibrating(null);
     }, [selectedCharId]);
+
+    const tabScrollRef = useTabScroll(view === "list" ? undefined : selectedCharId, activeTab, view === "detail", !loading);
 
     // 換分頁或換角色時離開多選
     useEffect(() => {
@@ -1417,7 +1420,7 @@ export function MemoryBankPage({
         return (
             <div className="flex flex-col absolute inset-0 overflow-hidden" style={{ padding: "0 16px" }}>
                 {/* Content */}
-                <div className="memory-detail-scroll flex-1 overflow-y-auto flex flex-col gap-2 min-h-0">
+                <div ref={tabScrollRef} className="memory-detail-scroll flex-1 overflow-y-auto flex flex-col gap-2 min-h-0">
                     <MemoryDetailBoundary>
                     {loading ? (
                         <p className="text-center ts-14 mt-10 text-secondary">

@@ -383,6 +383,8 @@ export type ChatAppSettings = {
     taiwanPhrasing?: boolean;
     /** 內建文風：會生成長文的 App 預設都帶（預設開；沒存過＝開），見 lib/house-prose.ts */
     houseProse?: boolean;
+    /** 內建文風她改過的段落（沒改過的不存，跟著更新走；空字串＝那段不送） */
+    houseProseText?: Partial<Record<"common" | "fiction" | "first" | "interview" | "cocreate", string>>;
     showTokenUsage?: boolean; // 本體角色回覆下方的模型名後面加顯示 token 數（預設關）；設定在「API 設定」的用量紀錄
 };
 
@@ -1504,7 +1506,21 @@ export function createGroupSession(groupName: string, participantIds: string[], 
     return newSession;
 }
 
+/** 這次打開 App 之後刪掉的會話：還在跑的生成不能再往裡面寫 */
+const _deletedSessionIds = new Set<string>();
+/** 會話刪掉了（名單裡也沒有）；備份還原回來的不算 */
+export function isChatSessionGone(sessionId: string): boolean {
+    return _deletedSessionIds.has(sessionId) && !_sessionsCache.some(session => session.id === sessionId);
+}
+
+/** 這些編號裡，現在還在的線上訊息 */
+export function existingChatMessageIds(ids: Iterable<string>): Set<string> {
+    const wanted = new Set(ids);
+    return new Set(_messagesCache.filter(message => wanted.has(message.id)).map(message => message.id));
+}
+
 export function deleteChatSession(sessionId: string) {
+    _deletedSessionIds.add(sessionId);
     const sessions = loadChatSessions();
     const filtered = sessions.filter(s => s.id !== sessionId);
     saveChatSessions(filtered);
@@ -1611,6 +1627,9 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
         }
     }
 
+    // 等回覆的時候這個聊天室被刪了：這則不存，也不會多出未讀或記憶計數
+    if (isChatSessionGone(newMsg.sessionId)) return newMsg;
+
     _messagesCache.push(newMsg);
     noteMessageAppended(newMsg);
     dbPutMessage(newMsg);
@@ -1675,6 +1694,8 @@ function _sessionsForLate(sessionId: string): string[] {
 export function upsertImportedChatMessage(msg: ChatMessage): { message: ChatMessage; inserted: boolean } {
     const existing = _messagesCache.find(item => item.id === msg.id);
     if (existing) return { message: existing, inserted: false };
+    // 聊天室已經刪掉：雲端晚到的那則不收
+    if (isChatSessionGone(msg.sessionId)) return { message: msg, inserted: false };
 
     const newMsg: ChatMessage = {
         ...msg,

@@ -18,6 +18,7 @@ import { CrashBoundary } from "@/components/crash-boundary";
 import { installChatDraftKeeper } from "@/lib/chat-draft-keeper";
 import { callNoticeText, startsAfterBreak } from "@/lib/call-notice";
 import { loadFutureLetters, markEnvelopeOpened, type FutureLetter } from "@/lib/future-letters";
+import { withdrawHisLetters } from "@/lib/his-letters";
 import { LetterReader } from "@/components/letters/letter-envelope";
 import { settleChatMemory } from "@/lib/chat-memory-settle";
 import { isMessageUnsaved } from "@/lib/chat-db";
@@ -3826,6 +3827,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     {
                         appTags: theaterMode ? ["chat"] : ["chat", "text"],
                         signal: generationRun.controller.signal,
+                        mayWriteLetter: !theaterMode,
                     },
                     {
                         onReasoning: (t) => { capturedReasoning = t; },
@@ -4337,6 +4339,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 const result = await generateChatCompletion(session, latestMessages, {
                     appTags: theaterMode ? ["chat"] : ["chat", "text"],
                     signal: generationRun.controller.signal,
+                    mayWriteLetter: !theaterMode,
                 }, {
                     onReasoning: (t) => { pendingReasoning = t; },
                     onInterrupted: () => {
@@ -5144,6 +5147,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
         const contextMessages = messages.slice(0, msgIndex);
 
+        // 那次回覆夾著的信也當沒寫過
+        if (!session.isGroup) withdrawHisLetters(session.contactId, messages[msgIndex].createdAt);
         // Delete this message and everything after it
         deleteChatMessagesFrom(msgId);
         setMessages(prev => prev.slice(0, msgIndex));

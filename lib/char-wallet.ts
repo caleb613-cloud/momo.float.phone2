@@ -2,6 +2,7 @@
 // 收入支出跟著行程走：做完的行程用輔助 API 估一次花了／賺了多少（批次、有節流）；
 // 聊天裡他收下妳的紅包、轉帳就進帳，妳收下他的、他替妳代付就扣錢。
 // 只記他的錢，跟妳自己的錢包（wallet-storage）分開。跟備份走（聊天設定與待處理狀態）。
+import { isCharacterGone } from "./gone";
 import { kvGet, kvSet } from "./kv-db";
 import { loadCharacters } from "./character-storage";
 import { simpleLLMCall } from "./api-helpers";
@@ -176,7 +177,7 @@ export async function settleCharWalletSchedule(characterId: string, now: Date = 
       entries.push({ id: newId(), at: itemEndsAt(it, now, tz).getTime(), title: (m[3]?.trim() || it.title).slice(0, 30), amount, source: "schedule" });
     }
     const cur = loadCharWallet(characterId);
-    if (!cur.enabled || cur.balance == null) return;
+    if (!cur.enabled || cur.balance == null || isCharacterGone(characterId)) return;
     const missed: Record<string, number> = {};
     for (const item of asked) if (!answered.has(item.id)) missed[item.id] = (cur.missed?.[item.id] ?? 0) + 1;
     const closed = asked.filter(item => answered.has(item.id) || missed[item.id] >= SETTLE_TRIES).map(item => item.id);

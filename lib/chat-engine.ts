@@ -64,6 +64,8 @@ import { extractFinishReason } from "./api-helpers";
 import { fetchLlmPayload } from "./llm-http";
 import { trimPartialReply } from "./generation-journal";
 import { askAboutLetter } from "./future-letters";
+import { HIS_LETTER_MARK, hisLetterOffer, keepHisLetter } from "./his-letters";
+import { takeLetterFromReply, type LetterInReply } from "./letter-tag";
 import { overusedTopics, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic } from "./rested-topics";
 import { coolingLines, coolingPlans, promisedPlans, type CoolingPlan } from "./plan-cooldown";
 import { loadMemoryConfig } from "./memory-storage";
@@ -428,6 +430,8 @@ type ChatPromptBuildOptions = {
      * 都是組裝當下的資訊，到時候早就不準，不帶。
      */
     snapshotForLater?: boolean;
+    /** 聊天室裡回她訊息的那一次：條件符合時附上「可以寫信」那一小段（見 his-letters） */
+    mayWriteLetter?: boolean;
 };
 
 function matchesPromptProfileRef(prompt: { identifier: string; name?: string }, refs: Set<string>): boolean {
@@ -2114,7 +2118,7 @@ export function buildPrivateChatRealWorldParts(input: {
 export type PrivateChatTailKey =
     | "blacklist" | "meetingInvite" | "remark" | "realWorld" | "pins" | "offlineReminder"
     | "now" | "innerCarry" | "innerRule" | "goals" | "wallet" | "mood" | "offlineBridge"
-    | "rhythm" | "opener" | "followUp" | "proactiveFollowUp" | "restedTopics" | "personaAnchor";
+    | "rhythm" | "opener" | "followUp" | "proactiveFollowUp" | "hisLetter" | "restedTopics" | "personaAnchor";
 
 /** 會隨「現在」或最新幾則聊天改變的段落：微信雲端回覆不能在同步那一刻寫死，改成到點再挑對應時段的版本。 */
 export const PRIVATE_CHAT_TAIL_TIMED_KEYS: readonly PrivateChatTailKey[] = ["now", "innerCarry", "mood", "offlineBridge", "opener", "followUp"];
@@ -2141,6 +2145,8 @@ export type PrivateChatTailContext = {
     proactiveTurn: boolean;
     /** 語音、視訊通話：回覆會唸出來，不帶邀請卡、備註標記這些要輸出標記的段落（[內心] 照帶，通話畫面會收起來） */
     isCall?: boolean;
+    /** 她傳了訊息、他本來就要回的那一次：可以順便寫一封信 */
+    mayWriteLetter?: boolean;
 };
 
 type PrivateChatTailState = { llmMessages: LLMMessage[]; realWorldMessage: string };
@@ -2359,6 +2365,14 @@ export function renderPrivateChatTailSection(
             const proactiveFollowUp = buildProactiveFollowUpLine(historyForPrompt, userName, now.getTime(), ctx.pins ?? "");
             return proactiveFollowUp ? quiet(proactiveFollowUp) : [];
         }
+        case "hisLetter": {
+            if (!ctx.mayWriteLetter || ctx.proactiveTurn || ctx.isCall) return [];
+            const offer = hisLetterOffer(character.id, userName, {
+                his: [character.persona, character.personality].filter(Boolean).join("\n"),
+                hers: [userIdentity?.bio, userIdentity?.customSettings].filter(Boolean).join("\n"),
+            }, now.getTime());
+            return offer ? [offer] : [];
+        }
         case "personaAnchor":
             // 回話前的人設提醒：緊貼最新訊息，從角色卡與關係設定自動摘
             return [buildPersonaAnchor({
@@ -2438,6 +2452,9 @@ export function appendPrivateChatTail(
             emit("followUp");
             emit("proactiveFollowUp");
         } catch { /* 接續提示失敗不影響回覆 */ }
+        try {
+            emit("hisLetter");
+        } catch { /* 寫信那段失敗不影響回覆 */ }
         try {
             emit("restedTopics");
         } catch { /* 先不要提的事讀不到不影響回覆 */ }
@@ -2727,6 +2744,9 @@ export async function buildChatPromptMessages(
         statusRegionMode: statusRegionCfg.mode,
         proactiveTurn,
         isCall: effectiveAppTags?.some(tag => tag === "voice" || tag === "video") === true,
+        // 最後說話的是她才算在回她：點生成續寫、系統事件觸發的都不附
+        mayWriteLetter: options?.mayWriteLetter === true && !promptProfile
+            && historyForPrompt.filter(message => message.role === "user" || message.role === "assistant").slice(-1).some(isRealUserHistoryMessage),
     };
     appendPrivateChatTail(llmMessages, privateTail);
     if (avatarChangeIntent) {
@@ -2966,9 +2986,10 @@ async function generateNativeChatCompletion(
         options?: ChatPromptBuildOptions & { signal?: AbortSignal };
         callbacks?: ChatCompletionCallbacks;
         bailoutRef: ReplyBailoutRef;
+        letters: ReplyLetterBox;
     },
 ): Promise<ChatCompletionResult> {
-    const { session, llmMessages, character, config, preset, regexes, userIdentity, options, callbacks, bailoutRef } = params;
+    const { session, llmMessages, character, config, preset, regexes, userIdentity, options, callbacks, bailoutRef, letters } = params;
     const enabledTools = getEnabledTools(options?.appId ?? "chat");
     const requestAppTags = mergeAppTags(options?.appTags, options?.promptProfile?.appTags, options?.appId ?? "chat");
     const persistedSession = loadChatSessions().find(item => item.id === session.id);
@@ -3055,7 +3076,7 @@ async function generateNativeChatCompletion(
             displayContent = stripOnlineThinkingTag(displayContent, onlineThinkingTag);
         }
         // 剔除預設配置的文本片段（<思考結束> 等殘留標籤）
-        displayContent = stripPresetTexts(displayContent, preset);
+        displayContent = letters.take(stripPresetTexts(displayContent, preset), requestMessages);
 
         const { cleanText: afterActionStrip, actions } = parseActionTags(displayContent);
         if (actions.length > 0) {
@@ -3119,7 +3140,7 @@ async function generateNativeChatCompletion(
                             ? `__FLOAT_SHORTCUT_IMAGE_${command.id}__`
                             : undefined;
                         const snapshotMessages: LlmRequestMessage[] = [
-                            ...requestMessages,
+                            ...withoutLetterOffer(requestMessages),
                             {
                                 role: "assistant",
                                 content: assistantForToolContext,
@@ -3287,6 +3308,29 @@ async function generateNativeChatCompletion(
     return { parts };
 }
 
+/** 「可以寫信」那段只給手機上這次回覆：雲端代回、捷徑接續的那份拿掉，那邊收不了信 */
+const isLetterOffer = (message: { role: string; content: unknown }) => message.role === "system" && typeof message.content === "string" && message.content.startsWith(HIS_LETTER_MARK);
+const withoutLetterOffer = <T extends { role: string; content: unknown }>(messages: readonly T[]): T[] => messages.filter(message => !isLetterOffer(message));
+
+/** 這次回覆裡夾著的信：文字一進來就拿掉，整次回完才收進時光信；一次最多一封。 */
+type ReplyLetterBox = { take: <T extends { role: string; content: unknown }>(text: string, messages: T[]) => string; letter: LetterInReply | null };
+function createReplyLetterBox(asked: boolean): ReplyLetterBox {
+    const box: ReplyLetterBox = {
+        letter: null,
+        take: (text, messages) => {
+            if (!asked) return text;
+            const { cleaned, letter, found } = takeLetterFromReply(text, { asked });
+            if (!found) return text;
+            box.letter ??= letter;
+            // 已經寫過（或寫壞了）：用工具接著說的那幾輪不再請他寫
+            const at = messages.findIndex(isLetterOffer);
+            if (at >= 0) messages.splice(at, 1);
+            return cleaned;
+        },
+    };
+    return box;
+}
+
 type ReplyBailoutRef = {
     current: { settle: () => void } | null;
     closed: boolean;
@@ -3406,7 +3450,7 @@ async function generateChatCompletionCore(
         // 900KB 上限（app/api/push/jobs/route.ts），一撞就是整條兜底掛不上、
         // 靜默丟掉離線回覆——為了第二輪續跑賠掉第一輪，不划算。冷場重連與定時
         // 喚醒是低頻任務，那兩條照常掛續跑。
-        const bailoutMessages = [...llmMessages];
+        const bailoutMessages = withoutLetterOffer(llmMessages);
         // 這條路徑不掛續跑（見上），所以也不能向角色承諾第二輪
         maybeAppendShortcutCapability(bailoutMessages, { continuationAvailable: false });
         void import("./push-bailout-client").then(async mod => {
@@ -3427,8 +3471,20 @@ async function generateChatCompletionCore(
         }).catch(() => undefined);
     }
 
+    const letters = createReplyLetterBox(llmMessages.some(isLetterOffer));
+    // 收信放在整次回完之後：中途停止或失敗就當沒寫；只有信、沒有說話的也不收
+    const finish = (result: ChatCompletionResult): ChatCompletionResult => {
+        if (!letters.letter || options?.signal?.aborted) return result;
+        if (!flattenCompletionResult(result).trim()) {
+            callbacks?.onToolNotice?.("⚠️ 這次沒有收到他說的話，可以再按一次生成（會再算一次）");
+            return result;
+        }
+        try { keepHisLetter(character.id, letters.letter); } catch (err) { console.warn("[ChatEngine] letter not kept:", err); }
+        return result;
+    };
+
     if (toolsEnabled && nativeToolProtocolForConfig(config) && getEnabledTools(options?.appId ?? "chat").length > 0) {
-        return generateNativeChatCompletion({
+        return finish(await generateNativeChatCompletion({
             session,
             llmMessages,
             character,
@@ -3439,7 +3495,8 @@ async function generateChatCompletionCore(
             options,
             callbacks,
             bailoutRef,
-        });
+            letters,
+        }));
     }
 
     // ── Tool calling loop with real-time callbacks ──
@@ -3509,7 +3566,7 @@ async function generateChatCompletionCore(
             filteredOutput = stripOnlineThinkingTag(filteredOutput, onlineThinking.tag);
         }
         // 剔除預設配置的文本片段（<思考結束> 等殘留標籤），不進入訊息/提示詞
-        filteredOutput = stripPresetTexts(filteredOutput, preset);
+        filteredOutput = letters.take(stripPresetTexts(filteredOutput, preset), llmMessages);
 
         // Parse actions (朋友圈 etc) — strip from display text but keep tool tags
         const { cleanText: afterActionStrip, actions } = parseActionTags(filteredOutput);
@@ -3608,7 +3665,7 @@ async function generateChatCompletionCore(
                         const imageMarker = wantsImage && config.enableImageRecognition
                             ? `__FLOAT_SHORTCUT_IMAGE_${command.id}__`
                             : undefined;
-                        const snapshotMessages = [...llmMessages];
+                        const snapshotMessages = [...llmMessages]; // 位置照原本的算，送出前才拿掉寫信那段
                         const insertions: LLMMessage[] = [
                             { role: "assistant", content: assistantForToolContext, _debugMeta: { _fromHistory: true } },
                             { role: "user", content: resultMarker, _debugMeta: { _fromHistory: true } },
@@ -3622,7 +3679,7 @@ async function generateChatCompletionCore(
                             style: "text",
                             resultMarker,
                             imageMarker,
-                            request: buildProviderRequest(config, preset, toLlmRequestMessages(snapshotMessages)),
+                            request: buildProviderRequest(config, preset, toLlmRequestMessages(withoutLetterOffer(snapshotMessages))),
                             session,
                             character,
                             userName: userIdentity?.name,
@@ -3725,7 +3782,7 @@ async function generateChatCompletionCore(
                         finalOutput = stripOnlineThinkingTag(finalOutput, onlineThinking.tag);
                     }
                     // 剔除預設配置的文本片段（<思考結束> 等殘留標籤）
-                    finalOutput = stripPresetTexts(finalOutput, preset);
+                    finalOutput = letters.take(stripPresetTexts(finalOutput, preset), llmMessages);
                     await callbacks?.onTextPart?.(finalOutput);
                     parts.push({ text: finalOutput });
                     if (bailoutRef.shortcutHandles.length > 0) bailoutRef.shortcutCompleted = true;
@@ -3740,7 +3797,7 @@ async function generateChatCompletionCore(
     }
 
     // 要不要整理記憶由存訊息的那一邊在存好之後看（chat-memory-settle）：這裡還沒存，數出來會少一輪
-    return { parts };
+    return finish({ parts });
 }
 
 /**

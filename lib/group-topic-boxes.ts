@@ -305,7 +305,7 @@ export async function runGroupTopicBatch(
     groupName: string,
     lines: TopicLine[],
     call: (prompt: string) => Promise<{ content: string | null; error?: string; wasTruncated?: boolean }>,
-    options: { manual?: boolean; now?: () => number } = {},
+    options: { manual?: boolean; now?: () => number; /** 群和這批訊息都還在；不在就丟掉結果，不寫入、不記失敗 */ alive?: (ids: readonly string[]) => boolean } = {},
 ): Promise<{ added: number; error?: string; running?: boolean; boxes?: TopicBox[] }> {
     if (running.has(groupId)) return { added: 0, running: true };
     const clock = options.now ?? Date.now;
@@ -321,7 +321,9 @@ export async function runGroupTopicBatch(
     }
     const batch = plan.batch;
     running.add(groupId);
+    const gone = () => options.alive ? !options.alive(batch.map(line => line.id)) : false;
     const fail = (error: string) => {
+        if (gone()) return { added: 0 };
         const latest = loadGroupTopics(groupId);
         writeGroupTopics(groupId, { ...latest, lastAttemptAt: clock(), failures: (latest.failures ?? 0) + 1 });
         return { added: 0, error };
@@ -333,6 +335,7 @@ export async function runGroupTopicBatch(
         } catch (err) {
             return fail(err instanceof Error ? err.message : String(err));
         }
+        if (gone()) return { added: 0 };
         if (!result.content || result.wasTruncated) return fail(result.error || "整理結果被截斷");
         const now = clock();
         const boxes = parseTopicBoxes(result.content, batch, now, () => `gtopic_${now}_${Math.random().toString(36).slice(2, 8)}`);

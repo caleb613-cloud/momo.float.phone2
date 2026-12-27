@@ -1,6 +1,6 @@
 "use client";
 
-import { HouseProseRow } from "./house-prose-row";
+import { HouseProsePage, HouseProseRow } from "./house-prose-row";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
 import { Plus, Upload, Download, Trash2, RotateCcw, ChevronLeft, ChevronDown, GripVertical, MessageSquare, AlertCircle, Maximize2, Copy, Replace, CheckSquare, Check, Filter, MoreHorizontal } from "lucide-react";
 import {
@@ -290,7 +290,7 @@ const AutoResizeTextarea = ({ value, onChange, placeholder, style, rows = 1, cla
 export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) {
     const [presets, setPresets] = useState<PresetConfig[]>([]);
     const [editingId, setEditingId] = useState<string | null>(null);
-    const [viewMode, setViewMode] = useState<"list" | "detail">("list");
+    const [viewMode, setViewMode] = useState<"list" | "detail" | "prose">("list");
     const [editingPromptId, setEditingPromptId] = useState<string | null>(null);
     const [confirmExportId, setConfirmExportId] = useState<string | null>(null);
     const [confirmResetId, setConfirmResetId] = useState<string | null>(null);
@@ -402,6 +402,9 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             setOverrideBack(() => () => setViewMode("list"));
             const target = presets.find(p => p.id === editingId);
             setSubpageTitle(target?.name || "預設詳情");
+        } else if (viewMode === "prose") {
+            setOverrideBack(() => () => setViewMode("list"));
+            setSubpageTitle("內建文風");
         } else {
             setOverrideBack(null);
             setSubpageTitle(null);
@@ -1090,12 +1093,12 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         <div ref={containerRef} className="flex flex-col gap-[24px] h-full">
             <input type="file" accept=".json" className="hidden" ref={fileInputRef} onChange={handleImport} />
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
-            {viewMode === "list" ? (
+            {viewMode === "prose" ? <HouseProsePage /> : viewMode === "list" ? (
                 <>
                     <div className="flex items-center">
                         <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">預設</h2>
                     </div>
-                    <HouseProseRow />
+                    <HouseProseRow onOpen={() => setViewMode("prose")} />
 
                     {presets.length === 0 ? (
                         <div className="ui-empty mt-5">
