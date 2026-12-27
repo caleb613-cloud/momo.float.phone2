@@ -1,3 +1,4 @@
+import { NOTE_WALL_UI_ENABLED } from "./feature-flags";
 import { CUSTOM_APP_CREATOR_GUIDE_MD } from "./custom-app-creator-guide";
 import { GAME_CREATOR_GUIDE_MD } from "./game-creator-guide";
 import { CHAT_PLUGIN_FULL_DOC } from "./chat-plugin-docs";
@@ -13,7 +14,8 @@ const QA_BASE_KNOWLEDGE_LINES = [
   "## 功能版圖",
   "- 模擬聊天：私聊 / 群聊 / 朋友圈 / 語音訊息 / 轉帳紅包卡片，AI 角色有作息、記憶和長期關係",
   "- 創作系統：角色卡、世界書、預設、正則、獨家特調（調酒式角色扮演的材料與配方）；桌面 AI 助手「小卷」可以幫使用者建立和修改這些內容（使用者想創作角色/世界書/預設/正則/特調材料或調整桌面美化時，應引導他去找小卷）",
-  "- 劇情玩法：劇情模式、視覺小說（漫卷）、查手機、訪談（在場）、地圖冒險、手記、便籤牆",
+  "- 劇情玩法：劇情模式、視覺小說（漫卷）、查手機、訪談（在場）、地圖冒險、手記" + (NOTE_WALL_UI_ENABLED ? "、便籤牆" : ""),
+  ...(NOTE_WALL_UI_ENABLED ? [] : ["- 這一版關著、畫面上沒有入口的：便籤牆。問到就直說目前沒有開放，禁止教人去找入口"]),
   "- 擴充套件生態：應用市場（用 SDK 寫自訂 APP）、遊戲大廳、黑市劇場、內建小遊戲",
   "- 多媒體：AI 生圖、Minimax 語音合成、網易雲線上音樂（需自配 API）、3D 世界搭建（築境，需 Tripo key）",
   "- 桌面美化：主題、桌布、貼紙小工具、自訂 CSS，支援 PWA 安裝到手機桌面",
@@ -28,12 +30,12 @@ const QA_BASE_KNOWLEDGE_LINES = [
   "- 回覆被截斷：檢查模型的最大輸出 token 設定與預設的設定。",
   "- 資料都存在瀏覽器本地（IndexedDB）：清除瀏覽器資料就會不見，建議定期在設定裡備份匯出；換裝置需匯出/匯入。",
   "- 部署：可部署到 Netlify / Vercel，選 main 分支，在平台後台設定環境變數 NEXT_PUBLIC_SELF_HOSTED_MODE=true（單機模式，跳過帳號門禁）。",
-  "- 雲端功能（帳號、便籤牆、遊戲大廳、應用市場、黑市等）需要自建 Supabase 並執行 docs/ 下對應的建表腳本。",
+  "- 雲端功能（帳號、" + (NOTE_WALL_UI_ENABLED ? "便籤牆、" : "") + "遊戲大廳、應用市場、黑市等）需要自建 Supabase 並執行 docs/ 下對應的建表腳本。",
   "",
   "## 環境變數速查（全部可選，除單機模式開關）",
   "- NEXT_PUBLIC_SELF_HOSTED_MODE：true=單機模式（自部署推薦）；false=啟用帳號/啟用碼門禁（需 Supabase）",
   "- SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY：自建 Supabase，雲端功能必填（服務端專用）",
-  "- NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY：便籤牆即時更新與多人連線",
+  "- NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY：" + (NOTE_WALL_UI_ENABLED ? "便籤牆即時更新與" : "") + "多人連線",
   "- NEXT_PUBLIC_IMAGE_GEN_PROXY_URL：通用生圖代理網址",
   "- NEXT_PUBLIC_DEFAULT_NETEASE_API_BASE：網易雲音樂 API 網址（需自行部署相容實例）",
   "- 注意：NEXT_PUBLIC_* 變數會打包進瀏覽器程式碼完全公開，私鑰絕不能放進去。",

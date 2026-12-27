@@ -144,7 +144,10 @@ export async function suggestCharGoals(characterId: string): Promise<number> {
       { role: "user", content: "請輸出。" },
     ], { temperature: 0.8, max_tokens: 300, label: `${character.name}・目標` });
     let added = 0;
-    for (const line of (result.content ?? "").split(/\r?\n/)) {
+    const lines = (result.content ?? "").split(/\r?\n/);
+    // 寫到一半就停：最後一行只有半句，不收
+    if (result.wasTruncated) lines.pop();
+    for (const line of lines) {
       const m = line.match(/^\s*[-•*]?\s*(長期|中期|短期)\s*[:：]\s*(.+)$/);
       if (!m) continue;
       const term = (Object.keys(GOAL_TERM_LABEL) as GoalTerm[]).find(t => GOAL_TERM_LABEL[t] === m[1]);

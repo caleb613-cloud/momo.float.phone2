@@ -312,6 +312,7 @@ export async function summarizeVnChapter(
   if (result.error || !result.content) {
     throw new ChatEngineError(result.error || "章節總結生成失敗");
   }
+  if (result.wasTruncated) throw new ChatEngineError("總結沒收完整，這次沒有存，可以再按一次");
 
   // 存成記憶的只要文字：外層的 ``` 和 <content> 不要
   return unwrapModelFence(result.content).replace(/<\/?(?:content|scene|summary)\b[^>]*>/gi, "").trim();
