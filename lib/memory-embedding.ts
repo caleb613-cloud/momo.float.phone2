@@ -1,6 +1,7 @@
 // lib/memory-embedding.ts
 // Embedding generation + vector/keyword search for memory retrieval.
 
+import { withoutSecrets } from "./plain-error";
 import type { ApiConfig } from "./settings-types";
 import type { MemoryEntry, MemorySearchResult } from "./memory-types";
 import { determineBaseUrl, buildRequestHeaders } from "./api-helpers";
@@ -112,7 +113,7 @@ async function requestOneEmbedding(
 ): Promise<number[] | null> {
     const fail = (message: string): null => {
         if (options.throwOnError) throw new Error(message);
-        console.warn("[MemoryEmbedding]", message);
+        console.warn("[MemoryEmbedding]", withoutSecrets(message, apiConfig.apiKey));
         return null;
     };
     const controller = new AbortController();
@@ -140,7 +141,7 @@ async function requestOneEmbedding(
         return embedding;
     } catch (err) {
         if (options.throwOnError) throw err;
-        console.warn("[MemoryEmbedding] fetch error:", err);
+        console.warn("[MemoryEmbedding] fetch error:", withoutSecrets(err instanceof Error ? err.message : String(err), apiConfig.apiKey));
         return null;
     } finally {
         clearTimeout(timer);
