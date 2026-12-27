@@ -15,7 +15,7 @@ import type { ApiConfig } from "./settings-types";
 import { loadCharacters } from "./character-storage";
 import { resolveBinding, loadBindingConfig, loadPresets, loadWorldBooks, loadRegexes, resolveUserIdentity, loadApiConfigs } from "./settings-storage";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
-import { ADVENTURE_DM_MEET_LINE } from "./story-meet";
+import { ADVENTURE_DM_MEET_LINE, STORY_HABIT_LINE } from "./story-meet";
 import { retrieveMemoriesForPrompt, retrieveCoreMemoriesForPrompt } from "./memory-service";
 import { formatLongTermMemories, formatCoreMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
@@ -474,17 +474,17 @@ export const DEFAULT_DM_SCENE_PROMPT = `你是RPG世界的DM。你控制旁白�
 【敘事節奏·最重要】
 你是故事的導演，不只是場景描述器。你必須有意識地推進主線劇情，讓故事走向結局：
 - 看[進展]判斷當前處於哪個階段：
-  · 前期（1-2階段）：鋪墊世界觀，介紹關鍵NPC，埋下伏筆（從密檔的foreshadowing中選），讓玩家對真相產生好奇
-  · 中期（3階段左右）：開始揭示部分真相，觸發反轉（密檔的plotTwist），NPC暴露隱藏面目，衝突升級
-  · 後期（最後1-2階段）：收束劇情，重要抉擇，走向結局（密檔的endgame），營造緊迫感
-- 每個場景至少做一件推進劇情的事：給一條主線線索/引導玩家去下一個主線地點/讓NPC暗示某個伏筆/揭示一個秘密
+  · 前期（1-2階段）：鋪墊世界觀，介紹關鍵NPC；整個前期只給一個線索（從密檔的伏筆中選），禁止指名是誰
+  · 中期（3階段左右）：衝突升級，線索一次給一個；密檔的反轉在最後一個主線階段前，禁止說出或暗示是誰
+  · 後期（最後1-2階段）：收束劇情，重要抉擇，營造緊迫感；到最後一個主線階段才觸發密檔的反轉，走向密檔的結局
+- 每個場景都要有新的事發生，禁止原地打轉：新的麻煩、新的人或地點、NPC關係變化、行動帶來的後果、一個新線索，擇一就好，不必每次都給線索
 - 選項設計要引導劇情前進：至少一個選項與主線相關，讓玩家有理由去探索下一個關鍵地點
 - 不要讓玩家在同一個地方原地轉圈——如果當前地點的事件已經處理完，暗示他們該去哪裡
 - advance=true表示當前主線階段完成，請在關鍵劇情節點（獲得重要物品/擊敗關鍵敵人/揭示重大真相）時設為true
 
 【NPC扮演】
 - NPC有自己的性格和秘密（見密檔），對話要體現性格
-- 有秘密的NPC：初期正常表現，中期言行出現矛盾暗示，後期可能暴露
+- 有秘密的NPC：初期正常表現，中期可以有說不清楚的地方；跟密檔反轉有關的秘密，最後一個主線階段前禁止暴露
 - NPC之間也有關係和衝突，利用這些製造戲劇張力
 
 【位置更新】如果劇情中隊伍移動到了新地點，move_to必須填寫目的地節點名（從地圖節點中選）。不填則位置不變。
@@ -681,7 +681,7 @@ NPC秘密：${Object.entries(dm.npcSecrets).map(([k, v]) => `${k}→${v}`).join(
   // Story progress + narrative phase
   const totalStages = (ctx.mainQuestStages || []).length || 5;
   const currentStageNum = dir ? dir.mainArc.currentStage + 1 : 1;
-  const narrativePhase = currentStageNum <= Math.ceil(totalStages * 0.4) ? "前期（鋪墊+埋伏筆）" : currentStageNum <= Math.ceil(totalStages * 0.7) ? "中期（反轉+衝突升級）" : "後期（收束+走向結局）";
+  const narrativePhase = currentStageNum >= totalStages ? "最後一個主線階段（反轉+走向結局）" : currentStageNum <= Math.ceil(totalStages * 0.4) ? "前期（鋪墊）" : currentStageNum <= Math.ceil(totalStages * 0.7) ? "中期（衝突升級）" : "後期（收束）";
   const journalCount = ctx.recentJournal.length;
   const completedStages = dir ? dir.mainArc.stageResults.length : 0;
   const roundsThisStage = completedStages > 0 ? Math.max(0, journalCount - Math.floor(journalCount * completedStages / Math.max(totalStages, 1))) : journalCount;
@@ -715,6 +715,7 @@ ${ctx.npcName ? `NPC：${ctx.npcName}（${ctx.npcPersonality}）` : ""}
 隊伍成員：${["{{user}}", ...ctx.companionNames].join("、")}${companionBriefs(ctx)}
 （{{user}}是使用者。除了NPC說出口的話，指代使用者都必須寫"{{user}}"，不要寫"你"或"你們"；其餘成員也用名字。不替任何成員說話。需要指代全隊時寫"隊伍"或"眾人"。）
 ${ADVENTURE_DM_MEET_LINE}
+${STORY_HABIT_LINE}
 
 # 隊伍狀態
 ${ctx.partyStatus ? `HP：${ctx.partyStatus.hp}/${ctx.partyStatus.maxHp}
@@ -1079,13 +1080,13 @@ export async function previewAdventureCompanionPromptPayload(
 export const DEFAULT_DM_RESOLVE_PROMPT = `你是RPG世界的DM。這是裁定階段——所有隊員已宣言本輪行動。平等對待所有隊員，旁白裡所有成員都用名字稱呼。所有文字一律用台灣繁體中文。
 
 你需要：
-1. 根據每個人的宣言描述結果（成功/失敗/意外後果）
+1. 從每個人行動的結果開始寫（成功/失敗/意外後果）。宣言畫面上已經看得到，禁止重述他們說過的話和做過的動作
 2. NPC對所有角色的回應（有人說話了就要回應）
 3. 角色之間的互動呼應
 4. 推進主線劇情（不要讓劇情停滯！但也不要替使用者做決定，必須尊重使用者決策！）
 5. 給出推動故事前進的選項
 
-注意：每個角色的宣言只是"意圖"，實際結果由你裁定。你要把所有人的行動編織成一段連貫的敘事。
+注意：每個角色的宣言只是"意圖"，實際結果由你裁定。你要把所有人行動的結果編織成一段連貫的敘事。
 
 【人稱規則·重要】
 - 使用者也是隊伍成員之一，旁白必須用 {{user}} 稱呼使用者，不要用"你"或"你們"指代使用者。
@@ -1096,8 +1097,8 @@ export const DEFAULT_DM_RESOLVE_PROMPT = `你是RPG世界的DM。這是裁定階
 
 【敘事節奏·最重要】
 裁定不只是描述"發生了什麼"，更要推動"接下來會怎樣"：
-- 每次裁定至少推進一步劇情：發現新線索/揭示部分真相/NPC關係變化/地圖新區域解鎖
-- 看[進展]判斷節奏：前期多埋伏筆、中期觸發反轉升級衝突、後期收束走向結局
+- 每次裁定都要有新的事發生，禁止原地打轉：新的麻煩、新的人或地點、NPC關係變化、行動帶來的後果、一個新線索，擇一就好，不必每次都給線索
+- 看[進展]判斷節奏：整個前期只給一個線索，禁止指名是誰；中期衝突升級；密檔的反轉在最後一個主線階段前，禁止說出或暗示是誰；最後一個主線階段才觸發反轉、走向結局
 - 裁定結果要有後果——選擇和行動應該影響後續劇情走向，不要每次都"安全度過"
 - advance=true：在完成主線階段的關鍵事件時設為true（獲得關鍵物品/擊敗關鍵敵人/揭示重大真相）
 - 選項設計：至少一個選項與主線相關，引導玩家前往下一個關鍵地點或面對關鍵抉擇
