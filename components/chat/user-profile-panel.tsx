@@ -740,7 +740,7 @@ function ApiLogViewer({ onBack }: { onBack: () => void }) {
                                             <div className="menu-label-group">
                                                 <div className="flex items-center gap-2 flex-wrap">
                                                     {log.characterName && (
-                                                        <span className="ts-11 font-semibold text-white bg-[var(--c-icon-active)] rounded-[4px] px-[6px] py-[1px] shrink-0">
+                                                        <span className="ts-11 font-semibold text-[var(--c-on-active,#fff)] bg-[var(--c-icon-active)] rounded-[4px] px-[6px] py-[1px] shrink-0">
                                                             {log.characterName}
                                                         </span>
                                                     )}
