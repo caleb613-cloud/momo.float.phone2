@@ -24,3 +24,9 @@ test("服務把金鑰寫在錯誤裡：回傳、呼叫紀錄和主控台都看�
         if (oldWindow === undefined) delete g.window;
     }
 });
+
+test("遮網址時不吃掉 JSON 裡跳脫引號前的反斜線，後面的說明照樣讀得到", async () => {
+    const { withoutSecrets } = await import("../../lib/plain-error");
+    const raw = JSON.stringify({ error: { message: 'see "https://api.test/v1/help?key=abcdefghijkl" for quota' } });
+    assert.deepEqual(JSON.parse(withoutSecrets(raw)), { error: { message: 'see "api.test" for quota' } });
+});

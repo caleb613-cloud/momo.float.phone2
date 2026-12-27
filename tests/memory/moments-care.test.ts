@@ -75,3 +75,12 @@ test("路人留言：只有合常理和誰對誰做，不帶你們的約定", ()
   assert.ok(text.includes(WHO_DOES_WHAT_RULE) && text.includes("現實邏輯"));
   assert.doesNotMatch(text, /約好的事|花轎/);
 });
+
+test("排日程也帶誰對誰做；沒回答的提議不記成喜歡或約好，五條寫記憶的路都帶", async () => {
+  const { buildUserPlanRules } = await import("../../lib/calendar-engine");
+  assert.ok(buildUserPlanRules("小滿").includes(WHO_DOES_WHAT_RULE) && buildUserPlanRules("小滿", false).includes(WHO_DOES_WHAT_RULE));
+  const { MEMORY_WRITING_RULES } = await import("../../lib/plain-talk");
+  assert.match(MEMORY_WRITING_RULES, /我提議、我問、我邀請，對方沒回答的，禁止記成對方喜歡、對方答應或我們約好/);
+  const { readFileSync } = await import("node:fs");
+  for (const file of ["memory-summarizer", "core-memory-builder", "memory-cognition", "memory-box-runner", "memory-digest"]) assert.match(readFileSync(`lib/${file}.ts`, "utf8"), /\+ MEMORY_WRITING_RULES/, file);
+});

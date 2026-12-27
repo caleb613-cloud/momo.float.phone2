@@ -796,7 +796,7 @@
     dare: ["用播報新聞的語氣，介紹桌上離你最近的一樣東西。","模仿一種動物的叫聲，讓大家猜是什麼。","閉上眼睛，說出在場每個人今天穿的顏色。","用三個詞形容今晚的氣氛，不能用「好玩」。","把手邊的東西疊起來，撐住五秒不能倒。","用唱的說出你今天吃了什麼。","做一個慢動作的喝水，要讓大家看得出來你很渴。","說一段繞口令，舌頭打結就重來一次。","幫這張桌子取一個店名，再喊一句開店口號。","背對大家比一個手勢，讓大家猜意思。"]
   };
   function neutralPrompt(type){
-    const used = new Set([...S.log.map(e=>e.prompt),...S.seen]);
+    const used = new Set([...S.log.map(e=>e.prompt),...(S.seen||[])]);
     const pool = NEUTRAL_PROMPTS[type], fresh = pool.filter(q=> !used.has(q));
     const from = fresh.length ? fresh : pool;
     return from[Math.floor(Math.random()*from.length)];
