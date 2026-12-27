@@ -353,7 +353,7 @@ export function LineSettings() {
             )}
 
             {/* 注意事項 */}
-            <div className="settings-note" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div className="settings-paper" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <span className="menu-desc !mt-0">· 手機 App 開著時才會回覆；關掉後訊息會排進佇列，下次開 App 再回（replyToken 只有 1 分鐘，晚回的改走 Push，會吃每月免費 200 則額度）。</span>
                 <span className="menu-desc !mt-0">· LINE 對話與手機裡同一角色的聊天共用同一份記憶；在 LINE 上他記得手機裡的事，反過來也一樣。</span>
                 <span className="menu-desc !mt-0">· v1 只回文字；他發的圖片／語音在 LINE 上會變成文字描述，圖片本體在手機聊天記錄裡看得到。</span>

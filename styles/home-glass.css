@@ -338,7 +338,7 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .p
   :is(.settings-inner, .page-header) { --hg-bare: var(--hg-paper); --hg-pick: var(--mist-on); }
   .settings-inner :is(.app-card, .g-card, .menu-group, .ui-group-card, .ui-config-card, .ui-entry-card, .ui-collapsible, .binding-choice-card, .binding-aux-select, .binding-detail-card, .settings-paper, .settings-section, .ui-empty, .data-danger-alert, .modal-overlay, .viewport-log-overlay) { --hg-bare: transparent; --hg-pick: var(--mist-fill); }
   .settings-inner :is(.ui-empty, .data-danger-alert.data-danger-alert) { border-radius: 22px; background: var(--hg-paper); }
-  .settings-inner :is(.ui-entry-card[data-active="true"], .ui-entry-card[data-app-match="1"], .ui-config-card[data-selected="true"]) { background: linear-gradient(var(--hg-pick), var(--hg-pick)) var(--hg-paper); }
+  .settings-inner :is(.ui-entry-card[data-active="true"], .ui-entry-card[data-app-match="1"], .ui-config-card[data-selected="true"]):not(.settings-section *) { background: linear-gradient(var(--hg-pick), var(--hg-pick)) var(--hg-paper); }
   :is(.settings-inner, .page-header) :is(.settings-pill, .ui-btn, .mem-select-btn, button[data-hg-chip]):not(.is-primary, .ui-btn-primary, .ui-btn-action, .ui-btn-success, .pick-one, [data-hg-chip="on"]) { background-color: var(--hg-bare); }
 
   .settings-inner :is(.card-section-label, .binding-priority-note, .ui-empty-compact, h2.ts-20, .settings-note, div.menu-desc.text-center, button.menu-desc), .settings-inner > .menu-group-desc {
@@ -426,7 +426,7 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .p
     background: transparent;
     box-shadow: none;
   }
-  .settings-inner .ui-entry-card[data-active="true"], .settings-inner .ui-entry-card[data-app-match="1"], .settings-inner .ui-config-card[data-selected="true"] {
+  .settings-inner :is(.ui-entry-card[data-active="true"], .ui-entry-card[data-app-match="1"], .ui-config-card[data-selected="true"]):not(.settings-section *) {
     border-color: var(--hg-pick-edge);
     outline: 0;
     background: var(--hg-pick);
@@ -678,9 +678,10 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .p
   .gap-2:has(> :is(.ui-group-card, .ui-entry-card, .ui-swipe-wrap)) { gap: 0; }
   .menu-group.p-4 { padding-block: 12px; }
   .ui-swipe-wrap { border-radius: 0; }
-  .ui-entry-card:is([data-active="true"], [data-app-match="1"]) { margin-inline: -10px; padding-inline: 10px; border-radius: 14px; background: var(--hg-pick); }
+  /* 展開的條目不另外墊底，只靠分隔線；篩選對上的才上色 */
+  .ui-entry-card[data-app-match="1"] { margin-inline: -10px; padding-inline: 10px; border-radius: 14px; background: var(--hg-pick); }
   /* 左滑那層會裁掉凸出去的部分，由它往外讓 */
-  .ui-swipe-wrap:has(.ui-entry-card:is([data-active="true"], [data-app-match="1"])) { margin-inline: -10px; border-radius: 14px; .ui-entry-card { margin-inline: 0; } }
+  .ui-swipe-wrap:has(.ui-entry-card[data-app-match="1"]) { margin-inline: -10px; border-radius: 14px; .ui-entry-card { margin-inline: 0; } }
 
   .menu-item { min-height: 60px; padding: 10px 0; gap: 14px; }
   .menu-item:has(> :is(svg, .card-icon, .chat-contact-avatar):first-child) { --row-text: 34px; }

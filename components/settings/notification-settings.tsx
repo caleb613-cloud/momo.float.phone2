@@ -53,7 +53,7 @@ export function NotificationSettings({ onNotice, onOpenPage }: NotificationSetti
                         <Smartphone size={20} className="text-[var(--c-icon)]" />
                         <div className="menu-label-group">
                             <span className="menu-label">背景保活</span>
-                            <span className="menu-desc">切到背景時盡量保持執行，主動訊息不中斷</span>
+                            <span className="menu-desc">切到背景時盡量不中斷主動訊息</span>
                         </div>
                         <div className="menu-right">
                             <Toggle checked={keepAlive} onChange={handleKeepAliveChange} />
