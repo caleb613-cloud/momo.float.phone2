@@ -1836,7 +1836,7 @@ html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-story-theme
   --story-slip-ink: #17120e;
   --story-slip-sub: #3f352c;
 }
-.story-script-cover { position: relative; display: block; flex: none; width: 120px; aspect-ratio: 420 / 640; container-type: inline-size; }
+.story-script-cover { position: relative; display: block; flex: none; width: 120px; aspect-ratio: 420 / 640; container-type: inline-size; filter: drop-shadow(1px 2px 3px rgb(40 44 60 / 26%)); }
 .story-script-cover img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .story-script-cover > span { position: absolute; top: 0; left: 7%; right: 0; height: 21%; display: grid; place-items: center; font: var(--float-weight, 400) 12.1cqw/1 var(--story-font); letter-spacing: .16em; padding-left: .16em; color: var(--story-foil-ink, var(--story-on-ribbon)); }
 
@@ -1873,6 +1873,7 @@ html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-story-theme
 .story-sheet-foot button[data-on] { background: var(--story-ribbon); color: var(--story-on-ribbon); box-shadow: none; }
 .story-sheet-foot button:disabled { opacity: .6; }
 .story-sheet-foot button:active { opacity: .72; }
+html[data-float-theme="dark"][data-float-dark] .story-sheet[data-art="on"][data-story-theme="paper"] .story-sheet-foot button[data-on], .story-sheet[data-art="on"][data-story-theme="night"] .story-sheet-foot button[data-on] { background: color-mix(in srgb, var(--story-ink) 13%, transparent); }
 /* 新劇情視窗裡的「選劇本」 */
 .story-dialog .story-script-entry { width: 100%; display: flex; align-items: center; gap: 12px; padding: 0 0 14px; margin: 0 0 13px; border: 0; border-bottom: 1px solid var(--story-rule); background: none; color: var(--story-caption); text-align: left; font-family: var(--story-font); font-weight: var(--float-weight, 400); }
 .story-script-entry .story-script-cover { width: 36px; }
@@ -1900,11 +1901,16 @@ button.story-sheet-line:active { opacity: .65; }
 .story-sheet-edit button[data-on] { color: var(--story-ink); }
 .story-sheet-edit button:disabled { opacity: .5; }
 .story-sheet-hide { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--story-line); display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: calc(14px * var(--app-text-scale, 1)); letter-spacing: .04em; color: var(--story-ink); }
-.story-sheet-hide small { display: block; margin-top: 2px; font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.5; color: var(--story-caption); }
+.story-sheet-hide small { display: block; margin-top: 2px; text-wrap: balance; font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.5; color: var(--story-caption); }
 .story-sheet-none + .story-sheet-hide, .story-sheet-line + .story-sheet-hide { margin-top: auto; }
 .story-file-paper { position: absolute; inset: calc(var(--story-header-h) + 2px) 0 0; z-index: 0; pointer-events: none; border: solid transparent; border-width: 60px 26px 22px 22px; border-image: var(--story-file-art) 162 70 60 60 fill / 60px 26px 22px 22px stretch; }
 .story-sheet[data-sheet="file"] .story-stage { --story-text-top: calc(var(--story-header-h) + 12px); padding: 0 44px; }
 .story-sheet[data-sheet="file"] .story-stage-inner { padding-top: calc(var(--story-text-top) + 40px); }
+
+/* 自己設了背景又是深色時，外面是淺色字；檔案是寫在紙上，字照紙的深淺 */
+.story-sheet[data-art="off"][data-sheet="file"] .story-stage { --story-ink: var(--story-slip-ink); --story-caption: var(--story-slip-sub); --story-placeholder: var(--story-slip-sub); --story-line: color-mix(in srgb, var(--story-slip-ink) 34%, transparent); --c-story-accent: var(--story-slip-ink); }
+/* 檔案夾放在桌面上：底圖放大到只看得到桌面，不露出後面那本書 */
+.story-sheet[data-sheet="file"] .art-backdrop { background-size: 145% auto; background-position: center top; }
 
 /* 結局：書頁在圖上偏右一點，左右都讓開 */
 .story-sheet[data-sheet="ending"] .story-stage { --story-text-top: calc(var(--story-header-h) + 20px); padding: 0 62px 0 70px; }
@@ -1913,6 +1919,7 @@ button.story-sheet-line:active { opacity: .65; }
 .story-ending h1 { margin: 12px 0 0; font: var(--float-weight, 400) calc(26px * var(--app-text-scale, 1))/1.4 var(--story-font); letter-spacing: .12em; padding-left: .12em; color: var(--story-ink); text-wrap: balance; }
 .story-ending hr { width: 34px; height: 1px; border: 0; margin: 24px auto 22px; background: var(--story-caption); }
 .story-ending p { margin: 0 0 12px; font-size: calc(15.5px * var(--app-text-scale, 1)); line-height: 1.85; letter-spacing: .07em; color: var(--story-narration); text-wrap: balance; }
+.story-ending p span { display: inline-block; }
 .story-sheet[data-sheet="ending"][data-art="on"] .story-sheet-foot { grid-template-columns: 1fr 1.45fr; padding: 0 44px 168px 52px; }
 
 /* 他那邊：書裡夾的另一張紙。內容多長紙就多長，撕邊和折角不變形 */
@@ -1923,8 +1930,8 @@ button.story-sheet-line:active { opacity: .65; }
 /* 便條：傳來的訊息、看到的動態 */
 .story-richtext .story-slip { position: relative; isolation: isolate; width: 86%; box-sizing: border-box; margin: 24px auto; padding: 20px 24px 22px; transform: rotate(-1.1deg); color: var(--story-slip-ink); text-indent: 0; }
 .story-richtext .story-slip::before { content: ""; position: absolute; inset: -4px -6px -9px; z-index: -1; border: solid transparent; border-width: 20px 32px 32px 20px; border-image: var(--story-slip-art) 42 64 64 42 fill / 20px 32px 32px 20px stretch; }
-.story-richtext .story-slip small { display: block; font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .05em; color: var(--story-slip-sub); }
-.story-richtext .story-slip p { margin: 6px 0 0; text-indent: 0; font-size: calc(15.5px * var(--app-text-scale, 1)); line-height: 1.75; letter-spacing: .06em; color: inherit; }
+.story-richtext .story-slip small { display: block; font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .05em; margin-bottom: 6px; color: var(--story-slip-sub); }
+.story-richtext .story-slip p { margin: 0; text-indent: 0; font-size: calc(15.5px * var(--app-text-scale, 1)); line-height: 1.75; letter-spacing: .06em; color: inherit; }
 /* 場外補充 */
 .story-aside { margin: 14px 0; text-align: center; white-space: pre-wrap; font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.7; letter-spacing: .08em; color: var(--story-caption); }
 .story-aside:first-child { margin-top: 0; } .story-aside:last-child { margin-bottom: 0; }
@@ -1937,5 +1944,5 @@ button.story-sheet-line:active { opacity: .65; }
 .story-ended-shelf h2 { margin: 0 0 12px; }
 .story-ended-shelf > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
 .story-ended-shelf button { min-width: 0; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 7px; font: var(--float-weight, 400) calc(12.5px * var(--app-text-scale, 1))/1.45 var(--story-font); letter-spacing: .03em; color: var(--story-ink); text-align: center; }
-.story-ended-shelf .story-script-cover { width: 84px; }
+.story-ended-shelf .story-script-cover { width: 96px; }
 @media (prefers-reduced-motion: reduce) { .story-sheet.story-sheet { animation: none; } }

@@ -2694,7 +2694,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         onHideSpoilers={() => changeHideSpoilers(true)}
         onEdits={(fileEdits) => applySessionUpdates({ fileEdits })}
         onStart={handleScriptStart}
-        onShelve={() => applySessionUpdates({ shelvedAt: new Date().toISOString() })}
+        onShelve={() => applySessionUpdates({ shelvedAt: currentSession.shelvedAt ? undefined : new Date().toISOString() })}
         onContinue={() => {
           const last = [...messages].reverse().find((message) => message.role !== "system");
           if (last && !isGenerating) void handleStoryRetry(last.id, true);

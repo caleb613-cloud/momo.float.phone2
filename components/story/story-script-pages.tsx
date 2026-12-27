@@ -58,7 +58,7 @@ function KnowPage({ items, onHide }: { items: StoryFileItem[]; onHide: () => voi
       <h2>還沒解開的事</h2>
       {open.length ? open.map((item) => <p key={item.id} className="story-sheet-line">{item.done ? <s>{item.text}</s> : item.text}</p>)
         : <p className="story-sheet-none">目前沒有。</p>}
-      <label className="story-sheet-hide">
+      <label className="story-sheet-hide story-settings-toggle-row">
         <span>顯示會劇透的內容<small>關掉後，這一頁和故事檔案的「還沒解開的事」都會藏起來。想看再到劇情設定打開。</small></span>
         <input type="checkbox" checked onChange={onHide} />
       </label>
@@ -81,7 +81,7 @@ function FilePage({ items, edits, hideSpoilers, onEdits }: { items: StoryFileIte
     <div className="story-sheet-edit" key="editor">
       <GrowField autoFocus label={editing.item ? "修改這條" : "補一條"} value={editing.text} placeholder={editing.item ? undefined : STORY_FILE_SECTIONS.find((section) => section.kind === editing.kind)?.add}
         onChange={(text) => setEditing({ ...editing, text })} />
-      <div>
+      <div onMouseDown={(event) => event.preventDefault()}>
         {editing.item ? <button type="button" onClick={() => done(null)}>刪掉這條</button> : null}
         <button type="button" onClick={() => setEditing(null)}>取消</button>
         <button type="button" data-on="" disabled={!editing.text.trim()} onClick={() => done(editing.text)}>{editing.item ? "改好了" : "補好了"}</button>
@@ -200,11 +200,12 @@ export function StoryScriptPages({ sheet, onSheet, session, messages, theme, sho
         <small>結局</small>
         <h1>{ending.title}</h1>
         <hr />
-        {ending.text.split("\n").map((line, index) => <p key={index}>{line}</p>)}
+        {/* 一個短句一塊：換行只換在標點後面，不把詞拆開 */}
+        {ending.text.split("\n").map((line, index) => <p key={index}>{line.split(/(?<=[，。；？！、])/).map((part, i) => <span key={i}>{part}</span>)}</p>)}
       </div>
     );
     foot = <>
-      <button type="button" disabled={Boolean(session.shelvedAt)} onClick={onShelve}>{session.shelvedAt ? "在書架上了" : "收進書架"}</button>
+      <button type="button" aria-pressed={Boolean(session.shelvedAt)} onClick={onShelve}>{session.shelvedAt ? "移出書架" : "收進書架"}</button>
       <button type="button" data-on="" onClick={() => { onSheet(null); if (isLast) onContinue(); }}>{isLast ? "接著寫之後的日子" : "回到故事"}</button>
     </>;
   }
@@ -242,7 +243,8 @@ export function StoryScriptPages({ sheet, onSheet, session, messages, theme, sho
           </div>
         </div>
         <div className="story-stage" key={sheet.kind === "script" ? sheet.bookId : sheet.kind}><div className="story-stage-inner">{body}</div></div>
-        {foot ? <div className="story-sheet-foot">{foot}</div> : null}
+        {/* 還在打字就按：先不收鍵盤，不然按鈕會跟著移動、點空 */}
+        {foot ? <div className="story-sheet-foot" onPointerDown={(event) => event.preventDefault()} onMouseDown={(event) => event.preventDefault()}>{foot}</div> : null}
       </div>
     </div>
   );

@@ -171,6 +171,7 @@ export function storyScriptPrompt(script: StoryScriptState, names: { char: strin
     `# 劇本《${book.title}》`,
     book.premise,
     ...filled.filter(item => item.value).map(item => `- ${label(item.field)}：${item.value}`),
+    filled.some(item => item.value) ? `- 上面填的是${user}自己寫的：「我」是${user}，「他」是${char}。` : "",
     empty.length ? `- 沒寫的由你依角色卡和上面寫好的補上：${empty.join("、")}。要說得通，開場後就固定，記進故事檔案，之後禁止改。` : "",
     script.dice?.length ? `- 開場的時候：${script.dice.join("、")}。跟上面寫好的衝突時照上面的。` : "",
     `- 步調${storyPace(script.pace).rule}`,
