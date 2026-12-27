@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ChatSession, ChatMessage, CHAT_APP_SETTINGS_UPDATED_EVENT, CHAT_INITIAL_VISIBLE_MESSAGE_COUNT, CHAT_LOAD_MORE_MESSAGE_COUNT, CHAT_REQUEST_REPLY_EVENT, loadChatAppSettings, loadChatMessages, loadChatContacts, loadChatSessions, saveChatSessions, pushChatMessage, updateChatMessage, deleteChatMessage, deleteChatMessagesFrom, deleteChatMessagesByIds, listChatMessagesToDelete, retractChatMessage, editChatMessage, updateMessageMediaData, replaceResponseBatchWithParts, replaceGroupResponseRound, isReadingDiscussMessage, isSystemInstructionMessage, getSystemInstructionDisplayContent, createResponseBatchId, createResponseRoundId, getLatestStateValues, getLatestCharacterStateValues, compareChatMessages, isSessionStreamingEnabled, resolveChatBackgroundImage, resolveChatUserAvatar } from "@/lib/chat-storage";
 import { cleanStreamText, splitStreamPreviewSegments, stripLiteralTexts, stripXmlTagBlocks } from "@/lib/stream-preview";
 import { withHiddenBlocksFolded } from "@/lib/hidden-blocks";
@@ -688,6 +688,20 @@ function normalizeCustomPanelHeight(value: unknown): string | undefined {
     return undefined;
 }
 
+/** 打到一半的字記在聊天室：多選、切換線下時輸入列會整個換掉，收起來前先記著，回來再放回去（送出後是空的，就不會再出現） */
+function useKeptDraft(textareaRef: RefObject<HTMLTextAreaElement | null>, draftRef: RefObject<string>) {
+    useLayoutEffect(() => {
+        const ta = textareaRef.current;
+        if (!ta) return;
+        if (draftRef.current) {
+            ta.value = draftRef.current;
+            ta.style.height = "auto";
+            ta.style.height = Math.min(ta.scrollHeight, 120) + "px";
+        }
+        return () => { draftRef.current = ta.value; };
+    }, [textareaRef, draftRef]);
+}
+
 const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     characterName: string;
     characterId: string;
@@ -719,7 +733,9 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onStopGeneration: () => void;
     onTriggerAIResponse: () => void;
 	onSendSticker: (name: string, url?: string) => void;
+    draftRef: RefObject<string>;
 }>(function ChatTextInputBar({
+    draftRef,
     characterName,
     characterId,
     stickerCharacterIds,
@@ -754,8 +770,9 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     // Fix D：非受控 textarea。inputText 只剩「鏡像」：供聯想 query、送出按鈕
     // disabled、title 讀取；真正的文字以 textarea DOM 為準，打字期間 React
     // 不再把 state 餵回 .value，注音組字不會被重渲染打斷。
-    const [inputText, setInputText] = useState("");
+    const [inputText, setInputText] = useState(() => draftRef.current);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    useKeptDraft(textareaRef, draftRef);
     const composingRef = useRef(false);
     const pendingAppendRef = useRef<string[]>([]);
     // 表情包搜尋聯想：ESC/失焦置 true 隱藏，輸入變化重新開啟
@@ -1082,7 +1099,9 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     /** 線下寫法；本體私聊不顯示切換（傳 null） */
     offlineStyle: OfflineStyle | null;
     onToggleOfflineStyle: () => void;
+    draftRef: RefObject<string>;
 }>(function OfflineTextInputBar({
+    draftRef,
     offlineStyle,
     onToggleOfflineStyle,
     isOfflineGenerating,
@@ -1095,9 +1114,10 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     onSendText,
     onStopGeneration,
 }, ref) {
-    const [inputText, setInputText] = useState("");
-    const inputTextRef = useRef("");
+    const [inputText, setInputText] = useState(() => draftRef.current);
+    const inputTextRef = useRef(inputText);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    useKeptDraft(textareaRef, draftRef);
     // Fix D：與線上輸入列同樣的非受控寫法（inputText 只剩鏡像）。
     const composingRef = useRef(false);
     const pendingAppendRef = useRef<string[]>([]);
@@ -1345,6 +1365,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // Emoji panel
     const [showEmojiPanel, setShowEmojiPanel] = useState(false);
     const [showStickerPanel, setShowStickerPanel] = useState(false);
+    const draftRef = useRef("");
     const chatTextInputRef = useRef<ChatTextInputHandle | null>(null);
     const offlineTextInputRef = useRef<OfflineTextInputHandle | null>(null);
     // 退到背景或重新整理時，打到一半的字先存起來
@@ -1525,6 +1546,21 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // 刪除／刪除以下／重試以下：先記著要刪哪則，確認視窗按下去才真的刪
     const [deleteRequest, setDeleteRequest] = useState<{ kind: ChatDeleteKind; id: string; callMessages?: ChatMessage[] } | null>(null);
     const [expandedMonologueId, setExpandedThinkingId] = useState<string | null>(null);
+    // 最下面那則按愛心展開時，卡片會整張長在輸入列後面，看起來像按了沒反應：往上帶到看得見
+    useEffect(() => {
+        if (!expandedMonologueId) return;
+        const frame = requestAnimationFrame(() => {
+            const box = scrollRef.current;
+            const card = [...(box?.querySelectorAll(".chat-thought-card, .chat-status-bare") ?? [])].at(-1);
+            if (!box || !card) return;
+            const view = box.getBoundingClientRect();
+            const rect = card.getBoundingClientRect();
+            const inputTop = wrapperRef.current?.querySelector('[data-ui="input"]')?.getBoundingClientRect().top ?? view.bottom;
+            const hidden = rect.bottom + 12 - Math.min(view.bottom, inputTop);
+            if (hidden > 0) box.scrollTop += Math.min(hidden, Math.max(0, rect.top - view.top - 120));
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [expandedMonologueId]);
     // 思維鏈底部彈窗：存當前檢視的 reasoning 文本，null = 關閉
     const [reasoningSheetText, setReasoningSheetText] = useState<string | null>(null);
     // 思維鏈翻譯（彈窗內點選翻譯按鈕生成，切換彈窗內容時重置）
@@ -2939,7 +2975,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 const body = msg.content.trim()
                     || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image" && msg.mediaData?.label
                         ? `發了一張照片: ${msg.mediaData.label}`
-                        : (msg.mediaType ? "發來一條訊息" : ""));
+                        : (msg.mediaType ? "傳來一則訊息" : ""));
                 dispatchChatMessageNotice({
                     sessionId: session.id,
                     senderName: session.groupName || "群聊",
@@ -6219,7 +6255,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             const deletedCount = deleteChatMessagesByIds(session.id, multiDeleteTargetIds);
             syncMessagesFromStorage();
             cancelMultiSelect();
-            if (deletedCount > 0) showChatToast(`已刪除 ${deletedCount} 條歷史`);
+            if (deletedCount > 0) showChatToast(`已刪除 ${deletedCount} 則紀錄`);
         });
     };
 
@@ -6908,7 +6944,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                         className="chat-sys-msg mx-auto relative cursor-pointer"
                                         {...(activeMessageId === msg.id ? { "data-active": "" } : {})}
                                     >
-                                        {msg.role === "user" ? "你" : (character?.name || "對方")}收回了一則訊息
+                                        {msg.role === "user" ? "你" : ((session.isGroup ? msg.senderName : character?.name) || "對方")}收回了一則訊息
                                         {activeMessageId === msg.id && renderDeleteOnlyContextMenu(() => handleDeleteMessage(getStoredActionMessageId(msg)), () => startMultiSelectFromMessage(msg))}
                                     </div>
                                 ) : (
@@ -7195,11 +7231,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         <X size={20} strokeWidth={1.8} />
                     </button>
                     <div className="chat-multi-select-summary">
-                        <strong>已選 {selectedMessageIds.size} 條</strong>
+                        <strong>已選 {selectedMessageIds.size} 則</strong>
                         <span>
                             {multiDeleteTargetIds.length > selectedMessageIds.size
-                                ? `實際刪除 ${multiDeleteTargetIds.length} 條，含隱藏歷史`
-                                : `實際刪除 ${multiDeleteTargetIds.length} 條`}
+                                ? `實際刪除 ${multiDeleteTargetIds.length} 則，含看不到的紀錄`
+                                : `實際刪除 ${multiDeleteTargetIds.length} 則`}
                         </span>
                     </div>
                     <button
@@ -7217,6 +7253,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 <OfflineTextInputBar
                     key={session.id}
                     ref={offlineTextInputRef}
+                    draftRef={draftRef}
                     isOfflineGenerating={isOfflineGenerating}
                     isSpectator={!!session.isGroup && !!session.isSpectator}
                     showEmojiPanel={showEmojiPanel}
@@ -7232,6 +7269,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             ) : (
             <ChatTextInputBar
                 ref={chatTextInputRef}
+                draftRef={draftRef}
                 characterName={character?.name || "對方"}
                 characterId={session.contactId}
 	                stickerCharacterIds={session.isGroup ? session.participantIds : undefined}
@@ -7268,7 +7306,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             {showConfirmMultiDelete && (
                 <RoomSheet>
                 <ConfirmDialog
-                    title="刪除選中訊息？"
+                    title="刪除選取的訊息？"
                     message={
                         multiDeleteTargetIds.length > selectedMessageIds.size
                             ? `會刪除已選訊息，連同它們之間看不到的紀錄，共 ${multiDeleteTargetIds.length} 則，刪除後無法復原。`
@@ -7756,7 +7794,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         <div className="flex flex-col items-center gap-2 text-center">
                             <h3 className="modal-title">正在刪除雲端記錄</h3>
                             <p className="menu-desc !mt-0">
-                                正在刪除 {cloudDeletePending.count} 條微信雲端記錄，請不要關閉頁面。
+                                正在刪除 {cloudDeletePending.count} 則微信雲端記錄，請不要關閉頁面。
                             </p>
                             <p className="menu-desc !mt-0">
                                 超過 {Math.round(WEIXIN_CLOUD_DELETE_TIMEOUT_MS / 1000)} 秒未完成會自動判定失敗。

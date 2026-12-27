@@ -993,7 +993,14 @@ async function resolveNoteImageDataUrl(note: XiaohongshuNote): Promise<string | 
   }
 }
 
-export function formatXiaohongshuFeedContext(notes: XiaohongshuNote[]): string {
+/** 角色在這篇已經留過的話（取最近三則；評論區只列前八則，可能看不到自己的） */
+function ownCommentLine(note: XiaohongshuNote, characterId?: string): string {
+  if (!characterId) return "";
+  const own = note.comments.filter(comment => comment.authorType === "character" && comment.authorId === characterId && comment.text.trim()).slice(-3);
+  return own.length ? `[你在這篇留過的話]${own.map(comment => `「${comment.text.trim().slice(0, 120)}」`).join("")}（禁止再用同一個玩笑或同一個說法）` : "";
+}
+
+export function formatXiaohongshuFeedContext(notes: XiaohongshuNote[], characterId?: string): string {
   if (notes.length === 0) return "暫無小紅書筆記。";
   return notes
     .slice(0, 30)
@@ -1023,13 +1030,14 @@ export function formatXiaohongshuFeedContext(notes: XiaohongshuNote[]): string {
         `[評論數]${note.commentCount}`,
         "已有評論：",
         comments.length ? comments.join("\n") : "  暫無評論",
+        ownCommentLine(note, characterId),
       ].filter(Boolean).join("\n");
     })
     .join("\n\n");
 }
 
-export function formatXiaohongshuUserPostContext(note: XiaohongshuNote): string {
-  return formatXiaohongshuFeedContext([note]);
+export function formatXiaohongshuUserPostContext(note: XiaohongshuNote, characterId?: string): string {
+  return formatXiaohongshuFeedContext([note], characterId);
 }
 
 function formatCommentLine(comment: XiaohongshuComment, comments: XiaohongshuComment[]): string {
@@ -1296,10 +1304,10 @@ export async function generateXiaohongshuCharacterActivity(
   const userNames = getUserXiaohongshuNamesFromNotes(notes);
   const context = userNames.length > 0
     ? prependXiaohongshuUserIdentityHint(
-        formatXiaohongshuFeedContext(notes),
+        formatXiaohongshuFeedContext(notes, characterId),
         buildXiaohongshuUserIdentityHint({ characterId, xiaohongshuNames: userNames }),
       )
-    : formatXiaohongshuFeedContext(notes);
+    : formatXiaohongshuFeedContext(notes, characterId);
   const resolved = await resolveCharacterAssemblerInput(characterId, ["xiaohongshu", "activity"], {
     feedContext: context,
   }, settings);
@@ -1322,7 +1330,7 @@ export async function generateXiaohongshuCharacterReactionToUserPost(
   settings?: XiaohongshuSettings,
 ): Promise<ParsedXiaohongshuCharacterReaction | null> {
   const context = prependXiaohongshuUserIdentityHint(
-    formatXiaohongshuUserPostContext(note),
+    formatXiaohongshuUserPostContext(note, characterId),
     buildXiaohongshuUserIdentityHint({ characterId, xiaohongshuNames: getUserXiaohongshuNamesFromNote(note) }),
   );
   const resolved = await resolveCharacterAssemblerInput(characterId, ["xiaohongshu", "reaction"], {

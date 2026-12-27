@@ -53,3 +53,7 @@
   /* 小字不再打淡，霧藍底上才看得清楚 */
   & .page-body :is(.opacity-40, .opacity-50, .opacity-60, .opacity-70) { opacity: 1; }
 }
+
+/* 圖集的新增、批次、改名、刪除彈窗：跟主頁其他彈窗同一塊玻璃（styles/chat-list.css）。後面那頁退淡；沒填好的按鈕看得出不能按 */
+.chat-list-page:has(> .modal-overlay) .chat-sticker-page > .page-body { opacity: var(--sky-behind, .25); }
+.chat-list-page:has(.chat-sticker-page) > .modal-overlay .ui-btn:disabled { opacity: .42; }

@@ -1,6 +1,6 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { ShoppingCategory, ShoppingSearchResult, ShoppingShippingEvent, ShoppingState } from "./shopping-types";
-import { currentShoppingCategoryTitle, DEFAULT_SHOPPING_REFRESH_PROMPT, DEFAULT_SHOPPING_SEARCH_PROMPT, SHOPPING_RECOMMENDATION_CATEGORIES, upgradeShoppingRefreshPrompt } from "./shopping-engine";
+import { currentShoppingCategoryTitle, DEFAULT_SHOPPING_REFRESH_PROMPT, DEFAULT_SHOPPING_SEARCH_PROMPT, SHOPPING_RECOMMENDATION_CATEGORIES, upgradeShoppingRefreshPrompt, upgradeShoppingWording } from "./shopping-engine";
 
 const SHOPPING_STATE_KEY = "ai_phone_shopping_state_v1";
 export const SHOPPING_STATE_UPDATED_EVENT = "shopping-state-updated";
@@ -27,7 +27,7 @@ function normalizeRefreshPrompt(value: unknown): string {
 }
 
 function normalizeSearchPrompt(value: unknown): string {
-  return cleanText(value, 12000) || DEFAULT_SHOPPING_SEARCH_PROMPT;
+  return upgradeShoppingWording(cleanText(value, 12000)) || DEFAULT_SHOPPING_SEARCH_PROMPT;
 }
 
 function normalizeDeliveryMinutes(value: unknown, fallback: number): number {
