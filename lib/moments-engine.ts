@@ -54,6 +54,7 @@ import type { RegexConfig } from "./settings-types";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { parseActionTags, dispatchActions } from "./action-parser";
 import { extractHiddenBlocks } from "./hidden-blocks";
+import { isCharacterGone } from "./gone";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
 import { getCustomStickerNames, getCustomStickerExample } from "./custom-sticker-storage";
@@ -397,7 +398,7 @@ async function triggerAIPost(characterId: string): Promise<boolean> {
             input.appTags,
             input.userIdentity?.name,
         );
-        if (!responseText) return false;
+        if (!responseText || isCharacterGone(characterId)) return false;
 
         // Extract cross-engine actions before moments-specific parsing
         const { cleanText: postText, actions } = parseActionTags(closeMomentBlock(responseText));
@@ -1045,7 +1046,7 @@ async function triggerCharacterReply(
         input.appTags,
         input.userIdentity?.name,
     );
-    if (!responseText) return false;
+    if (!responseText || isCharacterGone(characterId)) return false;
 
     // 預設格式 [回覆 "評論片段"]內容[/回覆]：先對到這一條朋友圈的評論，不交給通用動作到所有朋友圈裡找
     const scopedComments = [...visibleExistingComments, ...visibleNewComments.filter(c => !visibleExistingComments.some(e => e.id === c.id))];

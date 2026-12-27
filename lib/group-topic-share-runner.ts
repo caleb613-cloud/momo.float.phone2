@@ -9,6 +9,8 @@ import { resolveAuxiliaryApiConfig } from "./settings-storage";
 import { generateEmbeddings, resolveEmbeddingModel } from "./memory-embedding";
 import { addLinks, buildAutoLinks } from "./memory-links";
 import { isMemoryBusy } from "./memory-busy";
+import { loadChatSessions } from "./chat-storage";
+import { isCharacterGone } from "./gone";
 
 export async function shareTopicsToMembers(group: { id: string; name: string }, memberIds: string[], boxes: TopicBox[]): Promise<number> {
     if (boxes.length === 0 || memberIds.length === 0) return 0;
@@ -25,6 +27,10 @@ export async function shareTopicsToMembers(group: { id: string; name: string }, 
     let added = 0;
     const now = Date.now();
     for (const memberId of memberIds) {
+        // 算向量、存前一位的時候群被刪、這位被刪或退群：不收
+        const members = loadChatSessions().find(session => session.id === group.id)?.participantIds;
+        if (!members) return added;
+        if (!members.includes(memberId) || isCharacterGone(memberId)) continue;
         // 這個角色正在整理記憶就先跳過，下次整理到新話題時不會補這一盒，但不會跟整理打架
         if (isMemoryBusy(memberId)) continue;
         const existing = await loadMemoryEntriesByType(memberId, "long_term");

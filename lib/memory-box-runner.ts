@@ -2,6 +2,7 @@
 // 事件盒的讀寫：長期總結後把新記憶收進盒、盒滿 4 條（之後每多 4 條、封盒時）整合成一段經過；記憶庫可手動重新整合。
 // 整合失敗時盒照樣存在，只是還沒有經過，盒裡的記憶照常各自被想起。
 
+import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
 import type { MemoryEntry } from "./memory-types";
 import { loadMemoryConfig, loadMemoryEntriesByType, patchMemoryEntry, saveMemoryBatch } from "./memory-storage";
@@ -64,6 +65,7 @@ async function integrateBoxInner(characterId: string, characterName: string, box
         [{ role: "user", content: buildIntegratePrompt(characterName, [...members], previous, timeZone) + MEMORY_WRITING_RULES }],
         { temperature: 0.3, label: `事件盒整合·${characterName}` },
     );
+    if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     const text = result.content?.trim().replace(/^```[a-z]*\s*|```$/g, "").trim();
     if (!text) return { success: false, error: result.error || "整合失敗" };
     if (result.wasTruncated) return { success: false, error: "整合結果疑似被截斷，盒子沒有變動" };
@@ -80,6 +82,7 @@ async function integrateBoxInner(characterId: string, characterName: string, box
     if (members.some(member => !latest.has(member.id) || latest.get(member.id)!.content !== member.content)) {
         return { success: false, error: "盒裡的記憶剛被改過，請再整合一次" };
     }
+    if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     const saved = await patchMemoryEntry(boxId, current => {
         if (!isBox(current) || current.content !== box.content) return null;
         const metadata: Record<string, unknown> = {

@@ -5,6 +5,7 @@
 // - wrote（他寫好寄出）畫面上沒有這一行，只讓他記得自己寫過什麼；她收到沒他不會知道。
 import { loadChatMessages, loadChatSessions, createOrGetSession, pushChatMessage, updateChatMessage, type ChatMessage, type LetterEvent } from "./chat-storage";
 import { loadChatOfflineTurns } from "./chat-offline-storage";
+import { isCharacterGone } from "./gone";
 import { nextDay, zonedDay } from "./letter-post";
 
 /** 同一封信的同一件事只有一個編號：兩個分頁、還原備份都不會多出一行 */
@@ -24,6 +25,8 @@ export function pushLetterNotice(input: { characterId: string; letterId: string;
     event === "wrote" ? "" : event === "sent" && input.answering ? "你回信了" : LINE[event](name),
     told ? `<hidden-system>\n${told.replace(/<\/?hidden-system>/gi, "")}\n</hidden-system>` : "",
   ].filter(Boolean).join("\n");
+  // 角色刪掉了：不為了一行小字把私聊重新建起來
+  if (isCharacterGone(characterId)) return;
   const session = createOrGetSession(characterId);
   if (loadChatMessages(session.id).some(message => message.id === id)) {
     // 寫到一半的回信後來寫完了：他記得的是完整的那封

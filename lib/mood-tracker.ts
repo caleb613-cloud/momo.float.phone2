@@ -3,6 +3,7 @@
 // 內心和好感度、焦慮值等狀態值由回覆本身的狀態列產生（內心獨白卡片），這裡只讀不另寫一份。
 // 只是狀態，不是台詞；不寫進聊天紀錄或記憶。裝置狀態，不進備份。
 // 評估時會帶幾條相關的舊記憶（見 memory-mood-context，最多 240 字），只讀不寫。
+import { isCharacterGone } from "./gone";
 import { kvGet, kvSet } from "./kv-db";
 import { loadChatMessages } from "./chat-storage";
 import { loadCharacters } from "./character-storage";
@@ -110,7 +111,7 @@ export async function assessMood(characterId: string, sessionId: string): Promis
       { role: "user", content: `最近的對話：\n${lines.join("\n")}` },
     ], { temperature: 0.7, max_tokens: 60, label: `${character.name}・心情` });
     const parsed = parseMoodOutput(result.content ?? "");
-    if (!parsed) return;
+    if (!parsed || isCharacterGone(characterId)) return;
     // 慢慢漂移：新判斷只佔四成
     const target = parsed.baseline == null ? prevBase : Math.max(-3, Math.min(3, parsed.baseline));
     const baseline = Math.round((prevRaw * 0.6 + target * 0.4) * 10) / 10;

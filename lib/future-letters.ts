@@ -6,6 +6,7 @@ import { llmCutReason, llmResumeInstruction, noticeLlmCut } from "./llm-cut";
 import { joinResume, resumeAddition } from "./dream-story";
 import { loadCharacters } from "./character-storage";
 import { askAboutLetterLine, canAskFrom, hisLetterCameUp, pushLetterNotice, receivedLetterNote, toldNotToAsk, writtenLetterNote } from "./letter-notices";
+import { isCharacterGone } from "./gone";
 import { houseProse } from "./house-prose";
 import { APP_NO_INVENTED_HISTORY_RULE, appWorldBooks, buildAppWorldSetting, formatUserIdentityLines, loadAppMemories, recentPrivateChatLines } from "./app-character-context";
 import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
@@ -467,6 +468,8 @@ export function writeSlowLetterReply(id: string): Promise<void> {
       claimOnce(id, "reply");
       saveFutureLetters(loadFutureLetters().map(l => l.id === id ? { ...l, replyTries: (l.replyTries ?? 0) + 1 } : l));
     });
+    // 等的時候他被刪了：回信不留；她寄的那封照舊留在信箱
+    if (isCharacterGone(target.characterId)) return;
     const all = loadFutureLetters();
     const letter = all.find(l => l.id === id);
     if (!letter || !letter.replyPending) return;
@@ -484,7 +487,7 @@ export function writeSlowLetterReply(id: string): Promise<void> {
 
 /** 到了時刻的回信送到：放進信箱，私聊提示一句 */
 export function postDueReplies(now = Date.now()): number {
-  const due = loadFutureLetters().filter(l => isReplyOnTheWay(l) && !(Date.parse(l.replyDueAt ?? "") > now));
+  const due = loadFutureLetters().filter(l => isReplyOnTheWay(l) && !isCharacterGone(l.characterId) && !(Date.parse(l.replyDueAt ?? "") > now));
   for (const { id } of due) {
     const all = loadFutureLetters();
     const letter = all.find(l => l.id === id);

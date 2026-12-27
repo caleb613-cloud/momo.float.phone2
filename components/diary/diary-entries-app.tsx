@@ -6,6 +6,7 @@ import { BookBookmark, DotsThree } from "@phosphor-icons/react";
 
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
+import { isCharacterGone, isCharacterGoneError } from "@/lib/gone";
 import { generateDiaryEntryForCharacter } from "@/lib/diary-entry-engine";
 import { useDiaryGenerating } from "@/lib/diary-generating-tracker";
 import {
@@ -335,6 +336,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
             draft: await generateDiaryEntryForCharacter(character.id, baseEntries, trigger),
           };
         } catch (error) {
+          if (isCharacterGoneError(error)) return null; // 等的時候他被刪了：不寫、不通知
           return { status: "rejected" as const, character, reason: explainRequestFailure(error) };
         }
       }));
@@ -343,6 +345,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       const failedNames: string[] = [];
       let failReason = "";
       for (const result of results) {
+        if (!result || isCharacterGone(result.character.id)) continue;
         if (result.status === "rejected") {
           failedNames.push(result.character.name);
           failReason ||= result.reason;
@@ -372,7 +375,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
         notify(createdEntries[0].cut ? `${createdEntries[0].characterName}的日記沒寫完，先留著半篇。` : `${createdEntries[0].characterName} 寫了一篇日記。`);
       } else if (createdEntries.length > 0) {
         notify(`已生成 ${createdEntries.length} 篇日記${createdEntries.some(entry => entry.cut) ? `，${createdEntries.filter(entry => entry.cut).map(entry => entry.characterName).join("、")}的沒寫完` : ""}${failedNames.length ? `，${failedNames.length} 個失敗` : ""}。`);
-      } else {
+      } else if (failedNames.length || results.some(Boolean)) {
         notify(failedNames.length ? `${failedNames.join("、")}的日記沒寫成：${failReason || "再試一次"}` : "日記生成失敗。");
       }
       return createdEntries.length > 0;

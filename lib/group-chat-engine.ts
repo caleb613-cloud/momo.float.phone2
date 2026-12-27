@@ -4,7 +4,7 @@
 import { missingSummaryRequest } from "./round-summary";
 import { storyTurnNotes } from "./story-continuity";
 import { buildOfflineTurnReminder, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
-import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
+import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, existingChatMessageIds, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 import type { ApiConfig, PresetConfig, RegexConfig } from "./settings-types";
 import { loadCharacters } from "./character-storage";
@@ -344,14 +344,17 @@ export async function runGroupTopicBoxes(session: ChatSession, userName?: string
     const lines = groupTopicLines(loadChatMessages(session.id), session.participantIds || [], userName, after);
     const result = await runGroupTopicBatch(session.id, session.groupName || "群聊", lines,
         prompt => simpleLLMCall(apiConfig, [{ role: "user", content: prompt }], { temperature: 0.3, label: `群聊話題·${session.groupName || "群聊"}` }),
-        options);
+        {
+            ...options,
+            alive: ids => loadChatSessions().some(item => item.id === session.id) && existingChatMessageIds(ids).size === new Set(ids).size,
+        });
     // 新話題也收進每位成員自己的記憶（重複的不收）；記憶來源關掉群聊或關掉自動整理時不收；失敗不影響
     const memConfig = loadMemoryConfig();
     if (result.boxes?.length && memConfig.autoSummarizeEnabled && isShortTermSourceAllowed(memConfig.shortTermAllowedSources, "group_chat")) {
         try {
-            // 成員以現在的群為準（整理期間可能有人退群）
-            const current = loadChatSessions().find(item => item.id === session.id) ?? session;
-            await shareTopicsToMembers({ id: session.id, name: current.groupName || session.groupName || "群聊" }, current.participantIds || [], result.boxes);
+            // 成員以現在的群為準（整理期間可能有人退群）；群已經不在就不發給任何人，不退回舊名單
+            const current = loadChatSessions().find(item => item.id === session.id);
+            if (current) await shareTopicsToMembers({ id: session.id, name: current.groupName || session.groupName || "群聊" }, current.participantIds || [], result.boxes);
         } catch (err) {
             console.warn("[GroupChat] Topic share skipped:", err);
         }
