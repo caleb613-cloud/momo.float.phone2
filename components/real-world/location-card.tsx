@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/modal";
 import {
   captureZoneCenter,
   formatPlace,
+  getLocationHistory,
   getLocationResult,
   LOCATION_UPDATED_EVENT,
   refreshUserLocation,
@@ -35,6 +36,17 @@ function describeResult(r: LocationResult | null, loc: UserLocationSettings, vir
   return `角色會看到：在${formatPlace(r, loc.precision)}一帶`;
 }
 
+const clock = (at: number) => new Date(at).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** 最近一次成功的時間；之後又失敗過才補上失敗的原因 */
+function describeHistory(): string {
+  const { successAt, failure } = getLocationHistory();
+  return [
+    successAt ? `最近成功 ${clock(successAt)}` : "",
+    failure && failure.at > successAt ? `最近失敗 ${clock(failure.at)}：${failure.reason}` : "",
+  ].filter(Boolean).join("；");
+}
+
 export function LocationCard({ settings, chars, update, flush }: {
   settings: RealWorldSettings;
   chars: CharLite[];
@@ -43,6 +55,7 @@ export function LocationCard({ settings, chars, update, flush }: {
 }) {
   const loc = settings.location;
   const [result, setResult] = useState<LocationResult | null>(() => getLocationResult());
+  const [history, setHistory] = useState(describeHistory);
   const [busy, setBusy] = useState(false);
   const [zoneName, setZoneName] = useState("家");
   const [zoneRadius, setZoneRadius] = useState<number>(500);
@@ -50,7 +63,7 @@ export function LocationCard({ settings, chars, update, flush }: {
   const [deletingZone, setDeletingZone] = useState<{ id: string; name: string } | null>(null);
 
   useEffect(() => {
-    const onUpdate = () => setResult(getLocationResult());
+    const onUpdate = () => { setResult(getLocationResult()); setHistory(describeHistory()); };
     window.addEventListener(LOCATION_UPDATED_EVENT, onUpdate);
     return () => window.removeEventListener(LOCATION_UPDATED_EVENT, onUpdate);
   }, []);
@@ -114,6 +127,7 @@ export function LocationCard({ settings, chars, update, flush }: {
             <span className="rw-preview rw-location-status-text">{busy ? "定位中…" : describeResult(result, loc, settings.user.virtualName)}</span>
             <button type="button" className="rw-btn rw-btn-ghost" disabled={busy} onClick={() => { flush(); void relocate(); }}>重新定位</button>
           </div>
+          {history && <p className="rw-hint">{history}</p>}
 
           <div className="rw-field">
             <span className="rw-label">要說到多細</span>
