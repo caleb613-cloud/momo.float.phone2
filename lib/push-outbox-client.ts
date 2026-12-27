@@ -1,6 +1,7 @@
 // 離線推送·回端合併：App 開啟/回前臺時拉取服務端生成的原始輸出，
 // 用客戶端同一條解析管線（輸出正則 → parseAndSaveResponse）落進聊天記錄。
 
+import { settleSessionMemory } from "./chat-memory-settle";
 import { parseAndSaveResponse, scheduleFollowUp } from "./follow-up-service";
 import { applyOutputRegex } from "./llm-prompt-assembler";
 import type { RegexConfig } from "./settings-types";
@@ -146,6 +147,7 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                                         createdAt: bridgeMeta.screenChatAssistantAt,
                                     },
                                 );
+                                settleSessionMemory(replySessionId);
                                 if (hasVisible && newCount < 10) scheduleFollowUp(replySessionId, newCount, stateValues);
                             }
                             if (bridgeMeta.screenChat === true) reindexSessionMessageOrdersByTime(replySessionId);
@@ -254,6 +256,7 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                         existingMessages,
                         { silent: options?.silent !== false, ...(shortcutMarker ? { shortcutMarker } : {}) },
                     );
+                    settleSessionMemory(sessionId);
                     if (hasVisible && newCount < 10) scheduleFollowUp(sessionId, newCount, stateValues);
                     clearTimedWakeIfHandled(entry.trigger_key);
                     consumedIds.push(entry.id);

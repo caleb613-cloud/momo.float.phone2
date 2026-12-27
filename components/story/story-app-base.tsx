@@ -1,4 +1,5 @@
 "use client";
+import { settleSessionMemory } from "@/lib/chat-memory-settle";
 import { LLM_CUT_MESSAGES, llmResumeInstruction } from "@/lib/llm-cut";
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -1806,6 +1807,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
           const visible = part.content.trim() || part.mediaData?.label || (part.mediaType ? `[${part.mediaType}]` : "");
           if (visible) replyLines.push(`${characterName}：${visible}`);
         });
+        settleSessionMemory(chatSession.id);
       }
 
       const stamp = new Date().toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
