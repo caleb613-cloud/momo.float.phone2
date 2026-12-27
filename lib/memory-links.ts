@@ -459,6 +459,8 @@ export type Temperament = {
     style?: AssociationStyle;
     /** 消化時推斷的反芻傾向（0～1） */
     rumination?: number;
+    /** 照人設哪一段判斷的（舊資料沒有） */
+    reason?: string;
     /** 推斷的時間（ISO） */
     inferredAt?: string;
     /** 最後一次在消化時問過的時間（ISO），模型沒給也記 */
@@ -490,6 +492,7 @@ export function loadTemperament(characterId: string): Temperament {
     return {
         ...(isAssociationStyle(record.style) ? { style: record.style } : {}),
         ...(clampTendency(record.rumination) !== undefined ? { rumination: clampTendency(record.rumination) } : {}),
+        ...(typeof record.reason === "string" && record.reason ? { reason: record.reason } : {}),
         ...(typeof record.inferredAt === "string" ? { inferredAt: record.inferredAt } : {}),
         ...(typeof record.attemptedAt === "string" ? { attemptedAt: record.attemptedAt } : {}),
         ...(clampTendency(record.manualRumination) !== undefined ? { manualRumination: clampTendency(record.manualRumination) } : {}),
@@ -501,13 +504,15 @@ function saveTemperament(characterId: string, next: Temperament): void {
 }
 
 /** 消化推斷出來的個性（手動設定的不動）。 */
-export function saveInferredTemperament(characterId: string, inferred: { style?: AssociationStyle; rumination?: number }, at = Date.now()): void {
+export function saveInferredTemperament(characterId: string, inferred: { style?: AssociationStyle; rumination?: number; reason?: string }, at = Date.now()): void {
     const current = loadTemperament(characterId);
     const rumination = clampTendency(inferred.rumination);
     saveTemperament(characterId, {
         ...current,
         ...(inferred.style ? { style: inferred.style } : {}),
         ...(rumination !== undefined ? { rumination } : {}),
+        // 重新判斷沒附說明時，不留著上次的
+        reason: inferred.reason,
         inferredAt: new Date(at).toISOString(),
     });
 }

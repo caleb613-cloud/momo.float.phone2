@@ -1,0 +1,9 @@
+/* 記憶設定的首頁和子頁（components/memory/memory-bank-page.tsx） */
+.mem-tier-chips { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mem-tier-custom { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--c-text); font-size: calc(13px * var(--app-text-scale, 1)); & input { width: 72px; min-height: 0; height: auto; padding: 5px 8px; text-align: center; } }
+.mem-prompt-fold {
+  & > summary { cursor: pointer; list-style: none; &::-webkit-details-marker { display: none; } & > svg { transition: transform .2s; } }
+  &[open] > summary > svg { transform: rotate(90deg); }
+}
+.mem-source-page { padding: 6px 16px; }
+.memory-settings-menu .mem-set-title { margin: 0; padding: 14px 18px 2px; color: var(--c-text); font: var(--float-weight, 400) calc(13px * var(--app-text-scale, 1))/1.4 var(--float-art-serif); letter-spacing: .08em; }

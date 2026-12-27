@@ -451,7 +451,7 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
     for (const [rawIndex, raw] of data.entries()) {
         if (!raw || typeof raw !== "object") continue;
         const record = raw as Record<string, unknown>;
-        if (typeof record.revise === "string") { revisions++; continue; }
+        if (typeof record.revise === "string" || "temperament" in record) { revisions++; continue; }
         const content = typeof record.content === "string" ? record.content.trim() : "";
         if (!content) continue;
         const importance = importanceFromLevel(record.importance, scale);

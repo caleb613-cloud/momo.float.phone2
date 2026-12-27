@@ -4,6 +4,7 @@
 
 import { NO_MATERIAL_MESSAGE } from "./memory-types";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
+import { firstTemperamentSection, temperamentFromSummary } from "./memory-temperament";
 import type { MemoryEntry } from "./memory-types";
 import { isAnotherTime, memoryEventDateKey, resolveItemDate } from "./memory-event-time";
 import { isUserMemory } from "./memory-patch";
@@ -30,7 +31,7 @@ import { simpleLLMCall } from "./api-helpers";
 import { maybeRunCoreMemoryPipeline } from "./core-memory-builder";
 import { maybeRunDigest } from "./memory-digest";
 import { MEMORY_MOODS, MEMORY_ROOMS } from "./memory-rooms";
-import { addLinks, buildAutoLinks } from "./memory-links";
+import { addLinks, buildAutoLinks, loadTemperament, saveInferredTemperament } from "./memory-links";
 import { consolidateRooms } from "./memory-consolidation";
 import { findTopicOverlap } from "./group-topic-share";
 import { changedMessages, settleChangedMessages, type ChangedMessage } from "./changed-messages";
@@ -230,6 +231,8 @@ async function summarizeChunk(
     };
     // 自訂提示詞沒放 {{events}}：接在後面一起送，不然模型沒看到聊天也會編出一份，這批還會被當成整理過
     const events = /\{\{events\}\}/i.test(promptTemplate) ? "" : `\n\n【這次要整理的事件記錄】\n${eventsText}`;
+    // 還沒判斷過記憶個性：這一次順便問，不另外呼叫；沒有人設就等消化時再說
+    const askTemperament = Boolean(context.persona.trim()) && !loadTemperament(characterId).inferredAt;
     const summaryPrompt = promptTemplate
         .replace(/\{\{(\w+)\}\}/g, (macro, name: string) => slots[name.toLowerCase()]?.() ?? macro)
         + events
@@ -237,6 +240,7 @@ async function summarizeChunk(
         // 相對時間換成實際日期（事件有帶時間才給）
         + (context.timeAware ? buildSummaryTimeGuide(chunk, context.timeZone) : "")
         + MEMORY_WRITING_RULES
+        + (askTemperament ? firstTemperamentSection() : "")
         + revisionSection(revisions);
     if (!eventsText.trim() || !summaryPrompt.includes(eventsText)) return { success: false, error: NO_MATERIAL_MESSAGE };
     // 一律要求拆成多條（自訂的舊式提示詞由補充要求補上格式）；舊式提示詞的結果解析不出來時，照舊存成一段。
@@ -262,6 +266,11 @@ async function summarizeChunk(
     if (result.wasTruncated) {
         console.warn("[MemorySummarizer] Summary generation truncated:", result.finishReason);
         return { success: false, error: "記憶總結結果疑似被截斷，已取消入庫，請稍後重試或提高模型輸出上限", unusable: true };
+    }
+
+    if (askTemperament) {
+        const temperament = temperamentFromSummary(result.content);
+        if (temperament) try { saveInferredTemperament(characterId, temperament); } catch { /* 下次再問 */ }
     }
 
     // 舊式提示詞（沒要 JSON）回的不是 JSON 陣列時才照舊存成一段；是陣列卻解析不出可用的條目就算失敗

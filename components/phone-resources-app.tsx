@@ -98,9 +98,10 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onBackFromVn
         if (initialPage) setCurrentPage(initialPage);
     }, [initialPage]);
 
+    const [memorySettingsTitle, setMemorySettingsTitle] = useState("記憶設定");
     const memoryBackRef = useRef<(() => void) | null>(null);
     const handleBack = () => {
-        if (currentPage === "memory" && memoryView === "detail" && memoryBackRef.current) { memoryBackRef.current(); return; }
+        if (currentPage === "memory" && (memoryView === "detail" || memoryView === "settings") && memoryBackRef.current) { memoryBackRef.current(); return; }
         setMemoryFilterOpen(false);
         if (currentPage === "memory") {
             if (memoryView === "settings") {
@@ -135,7 +136,7 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onBackFromVn
 
     const title = currentPage === "main" ? "資源庫"
         : currentPage === "memory"
-            ? (memoryView === "settings" ? "記憶設定"
+            ? (memoryView === "settings" ? memorySettingsTitle
                 : memoryView === "detail" ? (memoryCharName || "記憶詳情")
                     : "記憶庫")
             : currentPage === "vn_assets" ? "漫卷資源"
@@ -214,6 +215,7 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onBackFromVn
                         openTab={memoryOpenTab}
                         onSelectChar={handleSelectChar}
                         onNotice={onNotice}
+                        onSettingsTitle={setMemorySettingsTitle}
                         filterOpen={memoryFilterOpen}
                         onFilterOpenChange={handleMemoryFilterOpenChange}
                         onFilterStateChange={handleMemoryFilterStateChange}

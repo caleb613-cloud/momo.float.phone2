@@ -23,7 +23,8 @@ import { extractJson, importanceFromLevel, importanceScaleOf, normalizeForDedup 
 import { generateEmbedding, prefetchEmbeddings, resolveEmbeddingModel } from "./memory-embedding";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { hopeStateOf, isPinned, roomOf, unresolvedStateOf, memoryRoomLabel } from "./memory-rooms";
-import { ASSOCIATION_STYLES, addLinks, buildAutoLinks, isAssociationStyle, linkKey, loadTemperament, saveInferredTemperament, saveTemperamentAttempt, type AssociationStyle, type LinkMap } from "./memory-links";
+import { addLinks, buildAutoLinks, linkKey, loadTemperament, saveInferredTemperament, saveTemperamentAttempt, type LinkMap } from "./memory-links";
+import { parseTemperament, temperamentSection, type InferredTemperament } from "./memory-temperament";
 import { loadCharacters } from "./character-storage";
 import { markMemoryBusy, unmarkMemoryBusy, withTabLock } from "./memory-busy";
 import { loadCognitionState, saveCognitionBlock, type CognitionItem } from "./memory-cognition";
@@ -192,15 +193,6 @@ export function needsTemperament(inferredAt: string | undefined, now: number, at
     return !Number.isFinite(at) || now - at >= TEMPERAMENT_REFRESH_DAYS * DAY_MS;
 }
 
-function temperamentSection(persona: string): string {
-    const styles = ASSOCIATION_STYLES.map(style => `${style.id}（${style.label}：${style.hint}）`).join("、");
-    return `
-關於我的個性（照這段人設判斷，不要寫成記憶）：
-${persona.slice(0, 1200) || "（沒有）"}
-- temperament：照人設判斷我想事情的方式。style 只能從這些選一個：${styles}；rumination 是 0 到 1 的小數，我有多容易反覆想起放不下的事（0～0.2 灑脫、0.3～0.5 一般、0.6～0.8 容易糾結、0.9～1 很執著）
-`;
-}
-
 export function buildDigestPrompt(characterName: string, material: DigestMaterial, options?: { persona?: string; timeZone?: string }): string {
     const dayOf = (entry: MemoryEntry) => day(entry, options?.timeZone);
     const askTemperament = options?.persona !== undefined;
@@ -241,7 +233,7 @@ ${pins ? `\n貼在便利貼上、近期要記得的事：\n${pins}\n` : ""}${ask
 - from 寫依據的經歷代號
 
 只輸出 JSON 物件，不要其他文字或程式碼框：
-{"unresolved":[{"id":"A1","action":"keep","note":"…"}],"hopes":[{"id":"H1","action":"keep","note":"…"}],"pins":[{"id":"P1","action":"keep"}],"worry":[{"content":"…","importance":3,"tags":["…"],"from":["E2"]}],"aspire":[{"content":"…","importance":3,"tags":["…"],"from":["E4"]}],"distill":[{"text":"…","block":"impression","from":["E1","E5"]}],"causes":[["E1","E3"]],"insight":""${askTemperament ? ',"temperament":{"style":"story","rumination":0.3}' : ""}}`;
+{"unresolved":[{"id":"A1","action":"keep","note":"…"}],"hopes":[{"id":"H1","action":"keep","note":"…"}],"pins":[{"id":"P1","action":"keep"}],"worry":[{"content":"…","importance":3,"tags":["…"],"from":["E2"]}],"aspire":[{"content":"…","importance":3,"tags":["…"],"from":["E4"]}],"distill":[{"text":"…","block":"impression","from":["E1","E5"]}],"causes":[["E1","E3"]],"insight":""${askTemperament ? ',"temperament":{"style":"story","rumination":0.3,"reason":"…"}' : ""}}`;
 }
 
 type Action<T extends string> = { id: string; action: T; note: string };
@@ -256,20 +248,8 @@ export type DigestOutput = {
     causes: Array<[string, string]>;
     insight: string;
     /** 照人設推斷的個性（有問才有） */
-    temperament?: { style?: AssociationStyle; rumination?: number };
+    temperament?: InferredTemperament;
 };
-
-function parseTemperament(value: unknown): DigestOutput["temperament"] {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-    const record = value as Record<string, unknown>;
-    const style = typeof record.style === "string" && isAssociationStyle(record.style.trim()) ? record.style.trim() as AssociationStyle : undefined;
-    const num = Number(record.rumination ?? record.ruminationTendency);
-    const rumination = record.rumination !== undefined || record.ruminationTendency !== undefined
-        ? (Number.isFinite(num) ? Math.round(Math.max(0, Math.min(1, num)) * 10) / 10 : undefined)
-        : undefined;
-    if (!style && rumination === undefined) return undefined;
-    return { ...(style ? { style } : {}), ...(rumination !== undefined ? { rumination } : {}) };
-}
 
 function strings(value: unknown): string[] {
     return Array.isArray(value) ? value.map(item => String(item).trim()).filter(Boolean) : [];
