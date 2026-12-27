@@ -11,6 +11,7 @@ import { CHAT_OPEN_SESSION_EVENT, dispatchOpenAddContact } from "@/lib/chat-noti
 import { ContactCardGenerateFlow } from "@/components/chat/contact-card-generate-flow";
 import { MediaPreviewOverlay } from "@/components/chat/media-preview-overlay";
 import { findStickerByName } from "@/lib/sticker-data";
+import { StickerImage } from "./sticker-image";
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { detectSpeechEmotion } from "@/lib/voice-emotion";
 import { isInvisibleOrWhitespaceOnly } from "@/lib/rich-message-parser";
@@ -368,7 +369,7 @@ function buildChatHtmlDocument(html: string, inline = false): string {
                 var b=document.body;
                 if(!b)return;
                 var h=Math.max(Math.ceil(b.getBoundingClientRect().height),b.scrollHeight||0,80);
-                window.parent.postMessage({type:"_chat_inline_html_resize",h:h},"*");
+                window.parent.postMessage({type:"_chat_inline_html_resize",h:h,w:Math.max(b.scrollWidth||0,document.documentElement.scrollWidth||0)},"*");
             };
             window.addEventListener("load",send);
             if(window.ResizeObserver&&document.body){new ResizeObserver(function(){n=0;send();}).observe(document.body);}
@@ -394,12 +395,17 @@ function ChatHtmlInlineFrame({
 }) {
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const [height, setHeight] = useState(240);
+    // 自己寫死寬度、比泡泡寬的卡片：照原寬排好再等比縮進來（只量一次，免得寬度互相追著跑）
+    const [fit, setFit] = useState<{ width: number; scale: number } | null>(null);
+    const fitChecked = useRef(false);
     const [expanded, setExpanded] = useState(false);
     const allowFullscreen = variant !== "offline";
     const srcDoc = useMemo(() => buildChatHtmlDocument(html, true), [html]);
 
     useEffect(() => {
         setHeight(240);
+        setFit(null);
+        fitChecked.current = false;
     }, [srcDoc]);
 
     useEffect(() => {
@@ -408,6 +414,12 @@ function ChatHtmlInlineFrame({
             if (iframeRef.current && e.source !== iframeRef.current.contentWindow) return;
             if (e.data.type === "_chat_inline_html_resize" && typeof e.data.h === "number") {
                 setHeight(Math.max(80, Math.ceil(e.data.h)));
+                const frame = iframeRef.current;
+                if (frame?.closest(".chat-bubble-html-preview") && frame.clientWidth && !fitChecked.current) {
+                    fitChecked.current = true;
+                    const width = Math.min(Number(e.data.w) || 0, 960);
+                    if (width > frame.clientWidth + 4) setFit({ width, scale: frame.clientWidth / width });
+                }
             }
             if (e.data.type === "_chat_action" && typeof e.data.text === "string") {
                 onActionSelect?.(e.data.text);
@@ -418,13 +430,16 @@ function ChatHtmlInlineFrame({
     }, [onActionSelect]);
 
     return (
-        <div className="chat-html-inline" data-chat-html-inline="" data-variant={variant}>
+        <div className="chat-html-inline" data-chat-html-inline="" data-variant={variant}
+            style={fit ? { height: `min(${Math.round(height * fit.scale)}px, 36vh, 340px)` } : undefined}>
             <iframe
                 ref={iframeRef}
                 className="chat-html-inline-frame"
                 srcDoc={srcDoc}
                 title="AI 生成互動內容"
-                style={{ height }}
+                style={fit
+                    ? { height, width: fit.width, maxWidth: "none", maxHeight: `calc(min(36vh, 340px) / ${fit.scale})`, transform: `scale(${fit.scale})`, transformOrigin: "0 0" }
+                    : { height }}
             />
             {allowFullscreen ? (
                 <button
@@ -1750,16 +1765,7 @@ function StickerBubble({ msg, characterId }: { msg: ChatMessage; characterId?: s
 
     const imgUrl = d?.stickerUrl || resolvedUrl;
     if (imgUrl) {
-        return (
-            <div className="chat-sticker chat-sticker-image sticker-bounce p-1">
-                <img
-                    src={imgUrl}
-                    alt={label || "表情包"}
-                    className="w-[120px] h-[120px] object-contain"
-                    style={{ WebkitTouchCallout: 'none', userSelect: 'none', pointerEvents: 'none' }}
-                />
-            </div>
-        );
+        return <StickerImage key={imgUrl} url={imgUrl} label={label || "表情包"} />;
     }
     // 2. Fallback: look up emoji from built-in sticker data
     const matched = label ? findStickerByName(label) : undefined;

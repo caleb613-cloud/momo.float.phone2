@@ -7569,7 +7569,6 @@
 .chat-msg-time-user { align-self: flex-end; }
 .chat-msg-time-assistant { align-self: flex-start; }
 .chat-msg-receipt { display: flex; align-items: center; gap: 3px; font-size: calc(11px * var(--app-text-scale, 1)); }
-.chat-msg-receipt .chat-msg-avatar { width: 14px; height: 14px; border-radius: 50%; object-fit: cover; }
 /* Let the timestamp take its own column instead of positioning it beyond
    the bubble. Cards and narrow phones keep the full width for content. */
 @media (min-width: 360px) {
