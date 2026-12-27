@@ -54,7 +54,7 @@ export const STORY_SCRIPT_BOOKS: readonly StoryScriptBook[] = [
     premise: "兩人立場相反，各有道理，誰都不是壞人。交手久了反而最看得懂對方，立場和心意要拉扯，禁止突然就不計較。",
     fields: [
       { id: "sides", label: "我們各站在哪一邊", hint: "兩間搶同一個案子的事務所" },
-      { id: "grudge", label: "結下過什麼樑子", hint: "他搶走我準備三個月的提案" },
+      { id: "grudge", label: "結過什麼仇", hint: "他搶走我準備三個月的提案" },
       { id: "forced", label: "這次為什麼得一起", hint: "被派去同一個展覽" },
       FEEL("不服氣，又有點佩服"), SECRET("那次檢舉不是我寫的"),
     ],
