@@ -24,7 +24,7 @@ export function RelationLinkDialog({
     onConfirm(label.trim());
   };
   return (
-    <div className="wt-modal" onClick={onCancel}>
+    <div className="wt-modal" onClick={label.trim() ? undefined : onCancel}>
       <div className="wt-paper" onClick={e => e.stopPropagation()}>
         <div className="wt-paper-kicker">拉一條關係線</div>
         <div className="wt-relation-row">
@@ -37,7 +37,7 @@ export function RelationLinkDialog({
           className="wt-paper-input"
           value={label}
           onChange={e => setLabel(e.target.value)}
-          onKeyDown={e => { if (e.key === "Enter") submit(); }}
+          onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) submit(); }}
           placeholder="如：哥哥 / 宿敵 / 上司"
         />
         <div className="wt-paper-actions">

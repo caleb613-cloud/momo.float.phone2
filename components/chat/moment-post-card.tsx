@@ -193,6 +193,12 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
         setEditingPostOpen(true);
     };
 
+    // 改過就不因為點到視窗外面而關掉，免得改到一半不見（取消照舊）
+    const postDraftDirty = postContentDraft !== post.content
+        || postPhotoDescDraft !== (post.photoDescription || "")
+        || postUseReferenceDraft !== (post.photoUseReferenceImage === true)
+        || postLocationDraft !== (post.location || "");
+
     const handlePostEditSave = () => {
         const content = postContentDraft.trim();
         if (!content) return;
@@ -432,7 +438,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                 />
             )}
             {showPhotoPromptEditor && typeof document !== "undefined" && createPortal(
-                <div className={`modal-overlay ${modalClassName}`} data-ui="modal" onClick={() => setShowPhotoPromptEditor(false)}>
+                <div className={`modal-overlay ${modalClassName}`} data-ui="modal" onClick={() => { if (photoPromptDraft === (post.photoDescription?.trim() || "")) setShowPhotoPromptEditor(false); }}>
                     <div className="modal-dialog feed-post-photo-prompt-dialog" data-ui="modal-dialog" onClick={e => e.stopPropagation()}>
                         <div className="modal-header" data-ui="modal-header">
                             <h3 className="modal-title">重新生成圖片</h3>
@@ -484,7 +490,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
             )}
 
             {editingPostOpen && typeof document !== "undefined" && createPortal(
-                <div className={`modal-overlay ${modalClassName}`} data-ui="modal" onClick={() => setEditingPostOpen(false)}>
+                <div className={`modal-overlay ${modalClassName}`} data-ui="modal" onClick={() => { if (!postDraftDirty) setEditingPostOpen(false); }}>
                     <div className="modal-dialog feed-post-edit-dialog" data-ui="modal-dialog" onClick={e => e.stopPropagation()}>
                         <div className="modal-header" data-ui="modal-header">
                             <h3 className="modal-title">編輯貼文</h3>
@@ -537,7 +543,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
             )}
 
             {editingComment && typeof document !== "undefined" && createPortal(
-                <div className={`modal-overlay ${modalClassName}`} data-ui="modal" onClick={() => setEditingComment(null)}>
+                <div className={`modal-overlay ${modalClassName}`} data-ui="modal" onClick={() => { if (commentDraft === editingComment.content) setEditingComment(null); }}>
                     <div className="modal-dialog feed-post-edit-dialog" data-ui="modal-dialog" onClick={e => e.stopPropagation()}>
                         <div className="modal-header" data-ui="modal-header">
                             <h3 className="modal-title">編輯留言</h3>
@@ -570,7 +576,8 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                 modalHome(),
             )}
 
-            {deleteCommentTarget && (
+            {/* 不能留在貼文裡：開彈窗時貼文會退淡，彈窗會跟著一起變淡 */}
+            {deleteCommentTarget && createPortal(
                 <ConfirmDialog
                     title="刪除這則留言？"
                     message={(() => {
@@ -585,7 +592,8 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                     cancelLabel="取消"
                     onConfirm={handleConfirmCommentDelete}
                     onCancel={() => setDeleteCommentTarget(null)}
-                />
+                />,
+                document.querySelector(".moments-art") ?? document.body, // 跟刪貼文的視窗同一層、同一個樣子
             )}
 
             {/* Timestamp + action buttons */}

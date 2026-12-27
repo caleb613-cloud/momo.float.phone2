@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   ArrowRight,
   ArrowUp,
@@ -206,6 +206,8 @@ export function InterviewMagazineApp({ onClose }: Props) {
   const composeRunRef = useRef(0);
   const resumeActionRef = useRef<InterviewResumeAction | null>(null);
   const interviewRunRef = useRef(0);
+  /** 首頁離開前捲到哪裡，看完一期回來接著看 */
+  const homeScrollRef = useRef(0);
 
   useEffect(() => {
     setIssues(loadInterviewIssues());
@@ -330,6 +332,15 @@ export function InterviewMagazineApp({ onClose }: Props) {
     setActiveDraftId(draft.id);
     return draft;
   };
+
+  // 錄到哪就先存到哪：切去別的 App、被系統收掉時，已經說過的話不會不見（按 X 離開也是存這一份）
+  const keepRecordingRef = useRef<(closing?: boolean) => void>(() => {});
+  keepRecordingRef.current = (closing = false) => {
+    if (screen === "interview" && (closing || messages.length > 0)) persistCurrentDraft();
+    if (closing) stopInterviewRun();
+  };
+  useEffect(() => { keepRecordingRef.current(); }, [messages, phase, screen]);
+  useEffect(() => () => keepRecordingRef.current(true), []);
 
   const inferDraftResumeAction = (draft: InterviewDraft): InterviewResumeAction | null => {
     const action = draft.resumeAction as InterviewResumeAction | null | undefined;
@@ -726,6 +737,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
         setActiveDraftId(null);
       }
       clearResumeAction();
+      homeScrollRef.current = 0;
       setActiveIssue(issue);
       setScreen("article");
     } catch (err) {
@@ -824,6 +836,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
           <HomeScreen
             issues={issues}
             drafts={drafts}
+            scrollMemory={homeScrollRef}
             onClose={onClose}
             onNewIssue={() => setScreen("setup")}
             onOpenDraft={openDraft}
@@ -924,7 +937,9 @@ function ActionBar({ label, icon, note, disabled, strong, onClick }: {
   );
 }
 
-function DeleteDialog({ title, message, closing, onCancel, onConfirm }: {
+function DeleteDialog({ title, message, closing, confirmLabel = "刪除", cancelLabel = "取消", onCancel, onConfirm }: {
+  confirmLabel?: string;
+  cancelLabel?: string;
   closing: boolean;
   title: string;
   message: string;
@@ -937,8 +952,8 @@ function DeleteDialog({ title, message, closing, onCancel, onConfirm }: {
         <h2>{title}</h2>
         <p>{message}</p>
         <footer>
-          <button type="button" onClick={onCancel}>取消</button>
-          <button type="button" className="interview-danger" onClick={onConfirm}>刪除</button>
+          <button type="button" onClick={onCancel}>{cancelLabel}</button>
+          <button type="button" className="interview-danger" onClick={onConfirm}>{confirmLabel}</button>
         </footer>
       </div>
     </div>
@@ -1014,6 +1029,7 @@ function IssueCredits({ guests, user }: { guests: string; user?: string }) {
 function HomeScreen({
   issues,
   drafts,
+  scrollMemory,
   onClose,
   onNewIssue,
   onOpenDraft,
@@ -1023,6 +1039,7 @@ function HomeScreen({
 }: {
   issues: InterviewIssue[];
   drafts: InterviewDraft[];
+  scrollMemory: RefObject<number>;
   onClose: () => void;
   onNewIssue: () => void;
   onOpenDraft: (draft: InterviewDraft) => void;
@@ -1037,6 +1054,12 @@ function HomeScreen({
   const backIssuesRef = useRef<HTMLElement | null>(null);
   const homeBodyRef = useRef<HTMLDivElement | null>(null);
   const scrollState = useScrollState(homeBodyRef, 0.56, draftsOpen);
+  const keepScroll = () => { scrollMemory.current = homeBodyRef.current?.scrollTop ?? 0; };
+  useLayoutEffect(() => {
+    if (draftsOpen || !homeBodyRef.current || !scrollMemory.current) return;
+    homeBodyRef.current.scrollTop = scrollMemory.current;
+    scrollMemory.current = 0;
+  }, [draftsOpen, scrollMemory]);
   const drawer = useExit(contentsOpen ? true : null);
   const draftDialog = useExit(pendingDeleteDraft);
   const issueDialog = useExit(pendingDeleteIssue);
@@ -1068,7 +1091,7 @@ function HomeScreen({
   return (
     <>
       {draftsOpen ? (
-        <PageShell className="interview-inner" title={<Wordmark />} onBack={() => setDraftsOpen(false)}>
+        <PageShell key="drafts" className="interview-inner" title={<Wordmark />} onBack={() => setDraftsOpen(false)}>
           <div className="interview-sheet">
             <Opening label="錄音室" side={`${drafts.length} 則`} />
             <CoverTitle text="未完成錄製" />
@@ -1102,6 +1125,7 @@ function HomeScreen({
         </PageShell>
       ) : (
         <PageShell
+          key="home"
           className={`interview-home ${intro ? "is-intro" : ""} ${scrollState}`}
           bodyRef={homeBodyRef}
           title={<Wordmark />}
@@ -1109,7 +1133,7 @@ function HomeScreen({
           rightAction={<IconButton label="目錄" onClick={() => setContentsOpen(true)}><Menu size={20} strokeWidth={1.2} /></IconButton>}
           footer={(
             <footer className="interview-foot interview-home-foot">
-              <button type="button" className="interview-foot-link" onClick={() => setDraftsOpen(true)}>
+              <button type="button" className="interview-foot-link" onClick={() => { keepScroll(); setDraftsOpen(true); }}>
                 未完成錄製{drafts.length > 0 ? <em>{drafts.length}</em> : null}<ChevronRight size={16} strokeWidth={1.4} aria-hidden="true" />
               </button>
               {backIssues.length > 0 ? (
@@ -1163,7 +1187,7 @@ function HomeScreen({
               <ul className="interview-rows">
                 {backIssues.map((issue) => (
                   <li key={issue.id}>
-                    <button type="button" className="interview-row" onClick={() => onOpenIssue(issue)}>
+                    <button type="button" className="interview-row" onClick={() => { keepScroll(); onOpenIssue(issue); }}>
                       <small className="interview-row-meta">
                         <SmallCaps>NO. {issueNo(issue.issueNumber)}</SmallCaps>
                         <span>{issue.theme}</span>
@@ -1172,7 +1196,7 @@ function HomeScreen({
                       <span className="interview-row-text">{issue.article.subtitle}</span>
                       <small>{getIssueParticipantText(issue)}</small>
                     </button>
-                    <button type="button" className="interview-trash" aria-label={`刪除這期刊物：${issue.article.title}`} onClick={() => setPendingDeleteIssue(issue)}>
+                    <button type="button" className="interview-trash" aria-label={`刪除這期刊物：${issue.article.title || issue.theme}`} onClick={() => setPendingDeleteIssue(issue)}>
                       <Trash2 size={17} strokeWidth={1.3} />
                     </button>
                   </li>
@@ -1196,13 +1220,13 @@ function HomeScreen({
               <button type="button" className="interview-drawer-link" onClick={onNewIssue}>
                 新的一期<SmallCaps>{`NO. ${issueNo(nextIssueNumber)}`}</SmallCaps>
               </button>
-              <button type="button" className="interview-drawer-link" onClick={() => { setContentsOpen(false); setDraftsOpen(true); }}>
+              <button type="button" className="interview-drawer-link" onClick={() => { setContentsOpen(false); keepScroll(); setDraftsOpen(true); }}>
                 未完成錄製<SmallCaps>{drafts.length} 則</SmallCaps>
               </button>
               <Strip left="各期專訪" right={`${issues.length} 期`} />
               {issues.length === 0 ? <p className="interview-none">還沒有往期專訪</p> : null}
               {issues.map((issue) => (
-                <button type="button" key={issue.id} className="interview-drawer-issue" onClick={() => { setContentsOpen(false); onOpenIssue(issue); }}>
+                <button type="button" key={issue.id} className="interview-drawer-issue" onClick={() => { setContentsOpen(false); keepScroll(); onOpenIssue(issue); }}>
                   <SmallCaps>{issueNo(issue.issueNumber)}</SmallCaps>
                   <span>
                     <strong>{issue.article.title || issue.theme}</strong>
@@ -1230,7 +1254,7 @@ function HomeScreen({
         <DeleteDialog
           closing={issueDialog.closing}
           title="刪除這期刊物？"
-          message={`《${issueDialog.shown.article.title}》將從往期中移除，刪除後無法恢復。`}
+          message={`《${issueDialog.shown.article.title || issueDialog.shown.theme}》將從往期中移除，刪除後無法恢復。`}
           onCancel={() => setPendingDeleteIssue(null)}
           onConfirm={() => { if (!pendingDeleteIssue) return; onDeleteIssue(pendingDeleteIssue.id); setPendingDeleteIssue(null); }}
         />
@@ -1275,15 +1299,19 @@ function SetupScreen({
   const [promptEditorOpen, setPromptEditorOpen] = useState(false);
   const [draftHostPrompt, setDraftHostPrompt] = useState(hostPrompt);
   const [draftMemoryPrompt, setDraftMemoryPrompt] = useState(memoryPrompt);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const discardDialog = useExit(confirmDiscard ? true : null);
+  const promptsDirty = draftHostPrompt !== hostPrompt || draftMemoryPrompt !== memoryPrompt;
   const ready = characters.length > 0 && selectedCharacterIds.length > 0 && theme.trim().length > 0;
   const missing = selectedCharacterIds.length === 0 ? "先選一位嘉賓" : !theme.trim() ? "先寫下主題" : undefined;
 
   if (promptEditorOpen) {
     return (
+      <>
       <PageShell
         className="interview-inner"
         title={<Wordmark />}
-        onBack={() => setPromptEditorOpen(false)}
+        onBack={() => { if (promptsDirty) setConfirmDiscard(true); else setPromptEditorOpen(false); }}
         footer={(
           <footer className="interview-foot">
             <ActionBar
@@ -1310,6 +1338,18 @@ function SetupScreen({
           </label>
         </div>
       </PageShell>
+      {discardDialog.shown && (
+        <DeleteDialog
+          closing={discardDialog.closing}
+          title="確定要放棄編輯嗎？"
+          message="改過的內容還沒儲存，離開後就沒有了。"
+          confirmLabel="放棄更改"
+          cancelLabel="繼續編輯"
+          onCancel={() => setConfirmDiscard(false)}
+          onConfirm={() => { setConfirmDiscard(false); setPromptEditorOpen(false); }}
+        />
+      )}
+      </>
     );
   }
 

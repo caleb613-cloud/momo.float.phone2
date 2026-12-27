@@ -8,6 +8,8 @@ import { addMomentPost } from "@/lib/moments-storage";
 import { onUserPost } from "@/lib/moments-engine";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { saveChatImageToIndexedDB, getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
+import { ConfirmDialog } from "@/components/ui/modal";
+import { AlertCircle } from "lucide-react";
 import { ChatFallbackAvatar } from "./chat-fallback-avatar";
 
 type Props = {
@@ -131,6 +133,10 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
                 });
             }, "image/jpeg", 0.8);
         };
+        img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            window.dispatchEvent(new CustomEvent("global-notice", { detail: "這張圖片讀不出來，請換一張" }));
+        };
         img.src = objectUrl;
         e.target.value = "";
     };
@@ -144,15 +150,8 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
     };
 
     const handleConfirmLocation = () => {
-        if (locationDraft.trim()) {
-            setLocation(locationDraft.trim());
-        }
+        setLocation(locationDraft.trim()); // 清空再按確定＝不放地點
         setShowLocation(false);
-    };
-
-    const handleRemoveLocation = () => {
-        setLocation("");
-        setLocationDraft("");
     };
 
     const handleRemoveMention = (charId: string) => {
@@ -164,7 +163,7 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
     };
 
     const handlePublish = () => {
-        if (!text.trim()) return;
+        if (!canPublish) return;
 
         // Build content with @mentions appended
         let content = text.trim();
@@ -188,7 +187,8 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
             photoUrl: photoAssetId ? `asset://${photoAssetId}` : undefined,
             photoDescription: photoDesc.trim() || undefined,
             visibility: visibleCharIds,
-            location: location || undefined,
+            // 地點那一欄還開著：沒按確定也算數
+            location: (showLocation ? locationDraft.trim() : location) || undefined,
         });
 
         if (post) {
@@ -197,13 +197,20 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
         onPublished();
     };
 
-    const canPublish = text.trim().length > 0;
+    // 圖片還在存的時候先不能發，免得發出去沒有圖
+    const canPublish = text.trim().length > 0 && !(photoPreview && !photoAssetId);
+    const [confirmDiscard, setConfirmDiscard] = useState(false);
+    const requestClose = () => {
+        if (text.trim() || photoPreview || location || (showLocation && locationDraft.trim())) setConfirmDiscard(true);
+        else onClose();
+    };
 
     // Get char name/avatar helpers
     const getCharName = (charId: string) => chars.find(c => c.id === charId)?.name ?? "未知";
 
     return (
-        <div className="modal-overlay" data-ui="modal" role="presentation" onClick={onClose}>
+        <>
+        <div className="modal-overlay" data-ui="modal" role="presentation" onClick={requestClose}>
             <div
                 className="compose-modal"
                 data-ui="modal-dialog"
@@ -213,7 +220,7 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
                 onClick={e => e.stopPropagation()}
             >
                 <div className="compose-modal-header">
-                    <button onClick={onClose} className="compose-header-icon" aria-label="取消">
+                    <button onClick={requestClose} className="compose-header-icon" aria-label="取消">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                             <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
                         </svg>
@@ -289,7 +296,7 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
                                 value={locationDraft}
                                 onChange={e => setLocationDraft(e.target.value)}
                                 placeholder="輸入地點名稱..."
-                                onKeyDown={e => { if (e.key === "Enter") handleConfirmLocation(); }}
+                                onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) handleConfirmLocation(); }}
                             />
                             <button className="compose-inline-btn" onClick={handleConfirmLocation}>確定</button>
                         </div>
@@ -389,5 +396,18 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
                 </div>
             </div>
         </div>
+        {confirmDiscard && (
+            <ConfirmDialog
+                title="不發了嗎？"
+                message="寫好的內容還沒發出去，離開後就沒有了。"
+                icon={AlertCircle}
+                variant="danger"
+                confirmLabel="不發了"
+                cancelLabel="繼續寫"
+                onConfirm={onClose}
+                onCancel={() => setConfirmDiscard(false)}
+            />
+        )}
+        </>
     );
 }
