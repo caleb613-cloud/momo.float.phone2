@@ -7,7 +7,7 @@ import { assembleGroupPromptPayload, assemblePromptPayload } from "../../lib/llm
 import { createBuiltinPreset } from "../../lib/builtin-preset";
 import { loadChatAppSettings, saveChatAppSettings } from "../../lib/chat-storage";
 import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } from "../../lib/chat-offline-bridge";
-import { houseProse, mergeHouseProse, PROSE_BOOK_ID } from "../../lib/house-prose";
+import { editedProse, houseProse, HOUSE_PROSE_LEAD, mergeHouseProse, PROSE_BOOK_ID, PROSE_DEFAULTS, saveProse } from "../../lib/house-prose";
 import { buildDreamStoryMessages, newDreamStory } from "../../lib/dream-story";
 
 const PARTS = { 一: "【禁用套話】", 二: "【貼著人寫】", 人: "【像真的人】", 次: "【重要的時刻】", 三: "【私人書寫】", 四: "【專訪】", 五: "【一起寫作品】" };
@@ -127,4 +127,58 @@ test("像真的人：日記、信、專訪只有前四條適用的；重要的�
   assert.doesNotMatch(spectator, /寫到那裡就停，禁止替使用者回答/);
   assert.doesNotMatch(houseProse("dream"), /只發生一次|寫到那裡就停/);
   assert.match(readFileSync("lib/strategy-book.ts", "utf8"), /STORY_MAX_TOKENS,\r?\n\s+"ending"/);
+});
+
+test("自己改一段：下一次就送改過的、其他段不變；恢復後跟原本一字不差；跟原本一樣就不算改過", () => {
+  turn(undefined);
+  const before = houseProse("story");
+  saveProse("fiction", PROSE_DEFAULTS.fiction.replace("- 結尾停在一個畫面、一個動作或一句話上。", "- 結尾留一句對白。"));
+  const edited = one(["chat", "offline"]);
+  assert.match(edited, /結尾留一句對白/); assert.doesNotMatch(edited, /結尾停在一個畫面/);
+  assert.equal(partsOf(edited), "一二人次");
+  assert.equal(houseProse("first"), houseProse("first")); assert.doesNotMatch(houseProse("first"), /結尾留一句對白/);
+  saveProse("fiction", PROSE_DEFAULTS.fiction);
+  assert.equal(editedProse("fiction"), undefined);
+  assert.equal(loadChatAppSettings().houseProseText, undefined, "恢復之後不留舊的一份，之後跟著更新走");
+  assert.equal(houseProse("story"), before);
+});
+
+test("清空一段就不送那段；改過的那段，出廠寫法裡對應的句子不換掉，不會兩邊都沒有", () => {
+  turn(undefined);
+  saveProse("fiction", "");
+  const text = one(["chat", "offline"]);
+  assert.equal(partsOf(text), "一人");
+  assert.match(text, /\*\*節奏\*\*：動作用短句推/, "節奏那條留在原本的地方");
+  assert.doesNotMatch(text, /\*\*寫具體的\*\*/, "共用那段沒改，套話照樣合併");
+  saveProse("fiction", null); saveProse("common", "【文風】我自己寫的。");
+  const mine = one(["chat", "offline"]);
+  assert.match(mine, /我自己寫的/); assert.match(mine, /\*\*寫具體的\*\*/);
+  assert.equal(mine.split("我自己寫的").length, 2);
+  saveProse("common", null);
+});
+
+test("關掉開關時改過的還在、不送；綁了文風世界書照舊只送其他部分；存檔讀得回來", () => {
+  turn(undefined);
+  saveProse("common", `${PROSE_DEFAULTS.common}\n- 我加的一條。`);
+  assert.match(houseProse("story"), /我加的一條/);
+  assert.match(houseProse("first"), /我加的一條/, "改過的那塊整塊照送");
+  const withBook = one(["story"], BOOK);
+  assert.equal(partsOf(withBook), "人次");
+  turn(false);
+  assert.equal(houseProse("story"), "");
+  turn(undefined);
+  assert.match(houseProse("story"), /我加的一條/);
+  const saved = JSON.parse(JSON.stringify(loadChatAppSettings()));
+  saveProse("common", null); assert.doesNotMatch(houseProse("story"), /我加的一條/);
+  saveChatAppSettings(saved); assert.match(houseProse("story"), /我加的一條/, "備份還原回來");
+  saveProse("common", null);
+});
+
+test("開頭那句：App 裡選的寫法在比重上優先，禁止的條文選哪種都有效；攻略本結局不叫他停下來等", () => {
+  assert.match(HOUSE_PROSE_LEAD, /App 裡選的文風或寫法[^。]*優先[\s\S]*每一條「禁止」[^。]*都照樣有效/);
+  for (const kind of ["base", "story", "dream", "first", "interview", "cocreate"] as const) assert.equal(houseProse(kind).split(HOUSE_PROSE_LEAD).length, 2, kind);
+  assert.doesNotMatch(houseProse("story", [], { canReply: false }), /寫到那裡就停/);
+  saveProse("fiction", `${PROSE_DEFAULTS.fiction}\n- 多一條。`);
+  assert.doesNotMatch(houseProse("story", [], { canReply: false }), /寫到那裡就停/);
+  saveProse("fiction", null);
 });

@@ -383,6 +383,8 @@ export type ChatAppSettings = {
     taiwanPhrasing?: boolean;
     /** 內建文風：會生成長文的 App 預設都帶（預設開；沒存過＝開），見 lib/house-prose.ts */
     houseProse?: boolean;
+    /** 內建文風她改過的段落（沒改過的不存，跟著更新走；空字串＝那段不送） */
+    houseProseText?: Partial<Record<"common" | "fiction" | "first" | "interview" | "cocreate", string>>;
     showTokenUsage?: boolean; // 本體角色回覆下方的模型名後面加顯示 token 數（預設關）；設定在「API 設定」的用量紀錄
 };
 
