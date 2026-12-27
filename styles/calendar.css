@@ -664,6 +664,27 @@
   font-weight: 600;
 }
 
+/* 名字長的節日分兩行：字小一點，兩行剛好放進原本的格子；小點移到日期數字下面，不佔高度 */
+.phone-shell .calendar-app-shell .calendar-month-cell .calendar-month-holiday[data-lines="2"] {
+  font-size: calc(9px * var(--app-text-scale, 1));
+  line-height: 1.1;
+  overflow: visible;
+  text-align: center;
+}
+
+.calendar-month-holiday[data-lines="2"] > span {
+  display: block;
+}
+
+.calendar-month-cell:has(> .calendar-month-holiday[data-lines="2"]) {
+  position: relative;
+}
+
+.calendar-month-holiday[data-lines="2"] + .calendar-month-dots {
+  position: absolute;
+  top: 28px;
+}
+
 .calendar-month-dots {
   min-height: 5px;
   display: flex;

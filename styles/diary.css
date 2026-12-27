@@ -2883,6 +2883,30 @@
   font-weight: 400;
 }
 .diary-app .modal-footer .ui-btn-ghost { border-color: var(--dy-divide); color: var(--dy-ink); }
+/* 閱讀頁右上的刪除：按得到的範圍 44px，不把標題列撐高 */
+.diary-reader .page-header .diary-icon-btn { margin-block: -2px; }
+/* 刪除日記：共用確認窗配霧藍玻璃。淺色用 styles/tokens.css 的 --mist-*，深色跟設定的確認窗同一個顏色，紙面比較亮所以厚一點 */
+.diary-app .modal-dialog.diary-mist-dialog {
+  --dy-glass: var(--mist-sheet);
+  --dy-glass-edge: var(--mist-rim);
+  --dy-glass-ink: var(--mist-ink);
+  --dy-glass-soft: var(--mist-soft);
+  --dy-glass-divide: var(--mist-edge);
+  --dy-glass-danger: var(--mist-danger);
+  border-radius: 26px;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+:where([data-float-theme="dark"][data-float-dark]) .diary-app .modal-dialog.diary-mist-dialog {
+  --dy-glass: rgb(36 42 56 / 92%);
+  --dy-glass-edge: rgb(255 255 255 / 20%);
+  --dy-glass-ink: rgb(238 241 248);
+  --dy-glass-soft: rgb(216 221 232);
+  --dy-glass-divide: rgb(255 255 255 / 34%);
+  --dy-glass-danger: #ffb4ae;
+}
+.diary-app .modal-overlay .diary-mist-dialog .modal-footer .ui-btn.ui-btn-danger { border-color: color-mix(in srgb, var(--c-danger) 52%, transparent); background: none; color: var(--c-danger); }
+.diary-app .diary-mist-dialog .ui-icon-circle[data-variant="danger"] { color: var(--c-danger); }
 :is(.diary-app, .note-wall-app) .nw-delete-confirm .nw-danger-btn { border: 1px solid color-mix(in srgb, var(--c-danger) 42%, transparent); background: none; color: var(--c-danger); }
 :is(.diary-app, .note-wall-app) .nw-delete-confirm-icon { background: none; }
 :is(.diary-app, .note-wall-app) .nw-delete-confirm .nw-secondary-btn { border: 1px solid var(--dy-divide); background: none; color: var(--dy-ink); }
