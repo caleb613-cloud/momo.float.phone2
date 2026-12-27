@@ -268,16 +268,16 @@ export function saveDiaryEntries(entries: DiaryEntry[]): void {
   for (const key of segments) {
     if (readSegment(key).length === 0 && parsedSegments.get(key)?.broken) continue;
     const kept = readSegment(key).flatMap(entry => { const now = recentIds.has(entry.id) ? undefined : left.get(entry.id); if (now) left.delete(entry.id); return now ? [now] : []; });
-    writes.push([key, kept]);
+    writes.push([key.slice(OLD_PREFIX.length), kept]);
   }
   const recent = [...left.values()].sort(newestFirst);
   let last = Number(segments.at(-1)?.slice(OLD_PREFIX.length) ?? 0);
-  while (recent.length > RECENT_MAX) writes.push([`${OLD_PREFIX}${String(last += 1).padStart(4, "0")}`, recent.splice(-SEGMENT_SIZE)]);
+  while (recent.length > RECENT_MAX) writes.push([String(last += 1).padStart(4, "0"), recent.splice(-SEGMENT_SIZE)]);
   // 先寫舊的那幾段再寫最近的：中途被關掉只會重複，不會少
-  for (const [key, list] of writes) {
-    if (!list.length) { kvRemove(key); continue; }
+  for (const [part, list] of writes) {
+    if (!list.length) { kvRemove(`${OLD_PREFIX}${part}`); continue; }
     const raw = JSON.stringify(list);
-    if (kvGet(key) !== raw) kvSet(key, raw);
+    if (kvGet(`${OLD_PREFIX}${part}`) !== raw) kvSet(`${OLD_PREFIX}${part}`, raw);
   }
   kvSet(ENTRIES_KEY, JSON.stringify(recent));
   // 換掉照片、刪日記：沒有任何一篇再用的照片一起刪
