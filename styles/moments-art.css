@@ -242,6 +242,8 @@
   /* 發文面板：圓角跟其他彈窗一樣；內容在圓角邊緣淡出，捲到底時名單的名字完整露出，底下留一點空 */
   .moments-art :is(.compose-modal, .modal-dialog, .feed-comment-modal-dialog), body > .moments-modal > .modal-dialog { border-radius: 26px; }
   .moments-art .compose-nav-list { border-bottom: 0; }
+  /* 名字長的不把整排撐出去 */
+  .moments-art .chat-contact-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   /* 小螢幕的發文面板會壓到標題一半，先收起標題 */
   @media (max-height: 740px) { .moments-art:has(.compose-modal) > .page-header .page-title { visibility: hidden; } }
   /* 矮螢幕：彈窗夾在標題列和懸浮分頁中間，不切到標題 */

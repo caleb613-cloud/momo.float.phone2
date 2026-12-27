@@ -1185,7 +1185,7 @@ function HomeScreen({
                       <span className="interview-row-text">{issue.article.subtitle}</span>
                       <small>{getIssueParticipantText(issue)}</small>
                     </button>
-                    <button type="button" className="interview-trash" aria-label={`刪除這期刊物：${issue.article.title}`} onClick={() => setPendingDeleteIssue(issue)}>
+                    <button type="button" className="interview-trash" aria-label={`刪除這期刊物：${issue.article.title || issue.theme}`} onClick={() => setPendingDeleteIssue(issue)}>
                       <Trash2 size={17} strokeWidth={1.3} />
                     </button>
                   </li>
@@ -1243,7 +1243,7 @@ function HomeScreen({
         <DeleteDialog
           closing={issueDialog.closing}
           title="刪除這期刊物？"
-          message={`《${issueDialog.shown.article.title}》將從往期中移除，刪除後無法恢復。`}
+          message={`《${issueDialog.shown.article.title || issueDialog.shown.theme}》將從往期中移除，刪除後無法恢復。`}
           onCancel={() => setPendingDeleteIssue(null)}
           onConfirm={() => { if (!pendingDeleteIssue) return; onDeleteIssue(pendingDeleteIssue.id); setPendingDeleteIssue(null); }}
         />

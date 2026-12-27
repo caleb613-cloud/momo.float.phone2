@@ -685,7 +685,7 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
 .char-quick-list .cs-thumb { width: 30px; height: 30px; border-radius: 7px; }
 .char-app .char-relation-tag { max-width: 180px; padding: 3px 10px; border: 1px solid rgb(214 225 250 / 40%); border-radius: 99px; background: rgb(38 48 82 / 86%); color: #f5f7fc; font-size: var(--cs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :where([data-float-theme="dark"][data-float-dark="app"]) .char-app .char-relation-tag { border-color: rgb(255 255 255 / 34%); background: rgb(44 50 58 / 88%); }
-.char-app .char-polaroid-text { font: 400 14px var(--float-art-serif); white-space: normal; overflow-wrap: anywhere; }
+.char-app .char-polaroid-text { font: 400 14px var(--float-art-serif); }
 .char-app .char-bg-item { --c-panel: #f8f8fb; --c-page-body-bg: #eef1f7; --c-text-title: #2a3350; --c-text: #566079; --c-input-border: #8a94ac; color-scheme: light; }
 .char-app .char-infinite-canvas .char-bg-item :is(strong, div, li) { font-size: calc(11px * var(--app-text-scale, 1)); }
 

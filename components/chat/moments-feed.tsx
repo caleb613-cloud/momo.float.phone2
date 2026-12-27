@@ -473,6 +473,10 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                 }).catch(err => noticeSaveError(err, "封面"));
             }, "image/jpeg", 0.8);
         };
+        img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            window.dispatchEvent(new CustomEvent("global-notice", { detail: "這張圖片讀不出來，請換一張" }));
+        };
         img.src = objectUrl;
         // Reset so same file can be re-selected
         e.target.value = "";

@@ -133,6 +133,10 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
         };
         img.src = objectUrl;
         e.target.value = "";
+        img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            window.dispatchEvent(new CustomEvent("global-notice", { detail: "這張圖片讀不出來，請換一張" }));
+        };
     };
 
     const handleRemovePhoto = () => {
