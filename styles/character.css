@@ -361,8 +361,9 @@
 .char-app:has(.cs-scrim[data-top]) :is(.cs-head-btn, .cs-head-text) { opacity: 0; }
 /* 配角那張高的視窗會壓到下面那排角色，跟底部面板一樣把那排退淡 */
 .char-app:has(> .wt-modal) .cs-rail { opacity: .16; }
-/* 世界名稱剛好在視窗標題後面，深色面板會透出一團白：跟上方面板一樣收起來 */
-.char-app:has(> .wt-modal) .cs-world { opacity: 0; }
+/* 視窗後面的世界名稱、角色名字、開始聊天：深色面板會透出一團白，跟上方面板一樣收起來；大字照片被蓋住的那段也不透 */
+.char-app:has(> .wt-modal) .cs-home :is(.cs-world, .cs-name, .cs-chat) { opacity: 0; }
+[data-float-theme="dark"][data-float-dark="app"] .char-app.char-app:has(> .wt-modal) .cs-stage { --cs-under: 0; }
 /* 深色的面板比較透：時區面板後面的大字照片退淡，提示才讀得到 */
 [data-float-theme="dark"][data-float-dark="app"] .char-app:has(.cs-scrim[data-top]) .cs-hero > .cs-portrait { opacity: .16; }
 /* 淺色面板跟卡片同一種淡玻璃，字照位置換深字、白字（見「天空上和雲海上的字」）；深色只在地平線附近墊一層暗。
