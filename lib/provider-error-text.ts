@@ -59,7 +59,14 @@ function providerDetail(raw: string): string {
 
 /** 串流請求是不是被「這個服務不收串流」擋下（還沒開始寫、不算錢）。其他錯誤都不能自動改用一般請求再送，會多扣一次。 */
 export function isStreamingUnsupportedError(error: unknown): boolean {
-    return /API (?:Tool )?Stream (?:Error )?(?:400|404|405|415|422|501)\b/.test(rawErrorMessage(error));
+    const found = /API (?:Tool )?Stream (?:Error )?(\d{3})\b([\s\S]*)/.exec(rawErrorMessage(error));
+    return !!found && isStreamRejection(Number(found[1]), found[2]);
+}
+
+/** 這個拒收跟串流有關嗎：內容太長、圖片、模型名稱這些錯，換傳法也沒用，只會多扣一次 */
+export function isStreamRejection(status: number, text: string): boolean {
+    if (![400, 404, 405, 415, 422, 501].includes(status)) return false;
+    return /stream|sse/i.test(text) || !/image|vision|圖片|图片|context|token|model|too long|過長|过长|太長/i.test(text);
 }
 
 /**

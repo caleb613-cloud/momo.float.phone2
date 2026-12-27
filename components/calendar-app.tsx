@@ -1052,8 +1052,8 @@ export function PhoneCalendarApp({
             </div>
             <div className="calendar-confirm-desc">
               {autoGenerateEnabled
-                ? "這個開關所有角色共用。關閉後，打開誰的日曆都不會自動排這一週。"
-                : "這個開關所有角色共用。開啟後，打開哪位角色的日曆、那一週還沒有行程，就會自動排，每次都會用到 API。同一位的同一週，一天最多自動排一次。"}
+                ? "這個開關所有角色共用。關閉後，打開誰的日曆都不會自動排這一週。角色自己的「自動排他的每一天」是另一個開關，在現實世界 › 角色，要另外關。"
+                : "這個開關所有角色共用。開啟後，打開哪位角色的日曆、那一週還沒有行程，就會自動排，每次都會用到 API。同一位的同一週，一天最多自動排一次。角色自己的「自動排他的每一天」在現實世界 › 角色，兩個分開算。"}
             </div>
             <div className="calendar-confirm-footer">
               <button type="button" className="calendar-block-btn" data-variant="ghost" onClick={() => setShowAutoConfirm(false)}>取消</button>

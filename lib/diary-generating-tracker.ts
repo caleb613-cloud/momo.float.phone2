@@ -21,6 +21,8 @@ export function beginDiaryGeneration(characterId: string): void {
   emit();
 }
 
+export const isDiaryGenerating = (characterId: string): boolean => inFlight.has(characterId);
+
 export function endDiaryGeneration(characterId: string): void {
   inFlight.delete(characterId);
   emit();
