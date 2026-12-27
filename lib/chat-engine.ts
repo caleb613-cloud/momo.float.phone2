@@ -2,6 +2,7 @@
 
 import { geminiBlockedMessage, isGeminiSafetyReason } from "./gemini-safety";
 import { createSseJsonParser } from "./sse-json";
+import { LlmStreamBrokenError, canStream, notePlainResult, noteStreamRejected, readLlmJson, streamKey } from "./llm-stream-collect";
 import { maybeAppendShortcutCapability } from "./offline-shortcut-capability";
 import { loadCharacters } from "./character-storage";
 import { buildScreenEffectPromptHint } from "./chat-screen-effects";
@@ -948,6 +949,8 @@ export async function sendLLMStreamRequest(
         const response = await fetchLlmPayload(request, { signal: llmAbort.signal });
         if (!response.ok) {
             const errorText = await response.text();
+            // 呼叫方接著改用一般請求時，那一次不要再開串流
+            noteStreamRejected(streamKey(request.url, config.defaultModel), response.status, errorText);
             throw new ChatEngineError(`API Stream Error ${response.status}: ${errorText}`);
         }
         // 流式路徑收集思維鏈原文：readSseStream 只通過 onReasoningDelta 回撥透傳，
@@ -1047,7 +1050,11 @@ export async function sendLLMRequest(
     if (options?.onSend && options.signal?.aborted) throw new ChatEngineError("已取消，沒有送出。");
     const effectivePreset = afterPlugins.preset;
     const requestMessages = toLlmRequestMessages(afterPlugins.messages);
-    const request = buildProviderRequest(config, effectivePreset, requestMessages);
+    // 邊收邊等：iPhone 太久收不到資料會切斷（見 llm-stream-collect.ts）。回傳的內容、時機跟以前一樣
+    let request = buildProviderRequest(config, effectivePreset, requestMessages);
+    const transportKey = streamKey(request.url, config.defaultModel);
+    const stream = canStream(transportKey);
+    if (stream) request = buildProviderRequest(config, effectivePreset, requestMessages, { stream: true });
     publishDebugPromptSnapshot({ request, config, preset: effectivePreset, meta, options, requestKind: "completion" });
     const requestBodyJson = JSON.stringify(request.body);
     const requestBodySize = requestBodyJson.length;
@@ -1086,10 +1093,13 @@ export async function sendLLMRequest(
 
         if (!response.ok) {
             const errorText = await response.text();
+            if (stream) noteStreamRejected(transportKey, response.status, errorText);
+            else notePlainResult(transportKey, false);
             throw new ChatEngineError(`API Error ${response.status}: ${errorText}`);
         }
 
-        const data = await response.json();
+        const data = stream ? await readLlmJson(response, request.providerKind, transportKey, llmAbort.signal) : await response.json();
+        if (!stream) notePlainResult(transportKey, true);
         const parsed = parseProviderResponse(request.providerKind, data);
         let rawOutput = parsed.content || "";
         try { options?.onFinishReason?.(extractFinishReason(data)); } catch { /* 回撥出錯不影響主流程 */ }
@@ -1158,6 +1168,7 @@ export async function sendLLMRequest(
         if (error instanceof DOMException && (error as DOMException).name === "AbortError") {
             throw new ChatEngineError("AI 回覆超時（500秒），請重試。");
         }
+        if (error instanceof LlmStreamBrokenError) throw new ChatEngineError(error.message);
         if (error instanceof ChatEngineError) throw error;
         const detail = error instanceof Error ? error.message : String(error);
         throw new ChatEngineError(

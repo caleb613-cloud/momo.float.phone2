@@ -36,6 +36,7 @@ import { BottomSheet, ConfirmDialog, TextExpandModal } from "@/components/ui/mod
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
 import { notifyMascotPageContext } from "@/lib/mascot-events";
 import { useTouchSort } from "@/lib/use-touch-sort";
+import { resolveGroupDrop } from "@/lib/preset-drag";
 
 // ── Tag helpers for backward compat (tags[] > featureTag + followUpOnly) ──
 function getPromptTags(p: Prompt): string[] {
@@ -719,19 +720,30 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         if (!preset) return;
         const fromRenderItem = promptRenderItems[fromRenderIndex];
         const toRenderItem = promptRenderItems[toRenderIndex];
-        if (fromRenderItem?.type !== "item" || toRenderItem?.type !== "item") return;
+        if (fromRenderItem?.type !== "item" || !toRenderItem) return;
 
         // DOM 索引來自當前篩選/摺疊檢視；先按 identifier 映射回完整順序，避免拖錯條目。
         const displayed = buildDisplayedPrompts(preset);
         const fromIndex = displayed.findIndex(prompt => prompt.identifier === fromRenderItem.prompt.identifier);
-        const toIndex = displayed.findIndex(prompt => prompt.identifier === toRenderItem.prompt.identifier);
-        if (fromIndex < 0 || toIndex < 0) return;
+        if (fromIndex < 0) return;
         const dragged = displayed[fromIndex];
-
-        let newDisplayed: Prompt[];
         const isBulk = selectMode
             && actionableSelectedIds.size > 1
             && actionableSelectedIds.has(dragged.identifier);
+        // 放在折疊行或組標題上：換算成完整順序裡的位置，不然這次拖曳會整個不見
+        const toIndex = toRenderItem.type === "item"
+            ? displayed.findIndex(prompt => prompt.identifier === toRenderItem.prompt.identifier)
+            : resolveGroupDrop(
+                promptRenderItems,
+                fromRenderIndex,
+                toRenderIndex,
+                displayed,
+                fromIndex,
+                prompt => (isBulk ? actionableSelectedIds.has(prompt.identifier) : prompt.identifier === dragged.identifier),
+            );
+        if (toIndex < 0) return;
+
+        let newDisplayed: Prompt[];
         if (isBulk) {
             // 整組選中條目一起移動（選中集內部相對順序保持不變）
             const selected = displayed.filter(p => actionableSelectedIds.has(p.identifier));
