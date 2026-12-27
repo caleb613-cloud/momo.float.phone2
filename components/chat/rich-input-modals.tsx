@@ -263,8 +263,8 @@ export function TextPhotoModal({ onSend, onClose }: TextPhotoModalProps) {
         <div className="modal-overlay" onClick={onClose}>
             <div onClick={e => e.stopPropagation()} className="modal-dialog">
                 <div className="ts-16 font-semibold text-center text-[var(--c-text)]">文字圖片</div>
-                <div className="w-full h-[100px] rounded-xl flex items-center justify-center ui-placeholder-gradient">
-                    <span className="ts-13 text-[var(--c-text)] opacity-60 px-4 text-center leading-relaxed">
+                <div className="w-full h-[100px] rounded-xl flex overflow-y-auto ui-placeholder-gradient">
+                    <span className="ts-13 text-[var(--c-text)] opacity-60 px-4 m-auto min-w-0 break-words text-center leading-relaxed">
                         {text.trim() || "輸入文字，生成圖片"}
                     </span>
                 </div>
