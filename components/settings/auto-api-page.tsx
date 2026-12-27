@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AppWindow, BookOpen, Bell, Brain, CalendarDays, CalendarSync, ChevronDown, Cloud, HeartHandshake, HeartPulse, Images, MailOpen, MapPin, MessageCircleMore, PauseCircle, Wallet, type LucideIcon } from "lucide-react";
 import { Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { DayRange, type DayRangeValue } from "@/components/settings/day-range";
 import { NumberField } from "@/components/settings/number-field";
 import { commonValue, isAutoApiPaused, listAutoApiFeatures, loadAutoMemory, saveAutoMemory, setAutoApiPaused, type AutoApiFeature } from "@/lib/auto-api";
 
@@ -18,7 +19,8 @@ const GROUPS = [
     { id: "reply", title: "每次回覆之後" },
 ] as const;
 
-type Ask = { feature: AutoApiFeature; value: number; common: number; others: number };
+type Ask = { feature: AutoApiFeature; value: number; common: number; others: number; range?: DayRangeValue };
+const sameRange = (a: DayRangeValue, b: DayRangeValue) => a.min === b.min && a.max === b.max;
 
 export function AutoApiPage() {
     const [features, setFeatures] = useState(listAutoApiFeatures);
@@ -28,7 +30,14 @@ export function AutoApiPage() {
     const [ask, setAsk] = useState<Ask | null>(null);
     const refresh = () => setFeatures(listAutoApiFeatures());
 
-    const apply = ({ feature, value, common }: Ask, everyone: boolean) => {
+    const apply = ({ feature, value, common, range }: Ask, everyone: boolean) => {
+        if (range) {
+            const people = (feature.people ?? []).filter(person => everyone || sameRange(feature.range!.of(person.id), feature.range!.common));
+            feature.range!.set(people.map(person => person.id), range);
+            setAsk(null);
+            refresh();
+            return;
+        }
         for (const person of feature.people ?? []) if (everyone || person.value === common) feature.setPerson?.(person.id, value);
         setAsk(null);
         refresh();
@@ -39,6 +48,11 @@ export function AutoApiPage() {
         if (people.every(person => person.value === value)) return;
         const common = commonValue(people);
         setAsk({ feature, value, common, others: people.filter(person => person.value !== common).length });
+    };
+    const askRange = (feature: AutoApiFeature, range: DayRangeValue) => {
+        const people = feature.people ?? [], { of, common } = feature.range!;
+        if (people.every(person => sameRange(of(person.id), range))) return;
+        setAsk({ feature, value: 1, common: 0, range, others: people.filter(person => !sameRange(of(person.id), common)).length });
     };
     const say = (feature: AutoApiFeature, value: number) => value === 0 ? "關閉" : feature.days ? `${value} 天一次` : "打開";
 
@@ -80,13 +94,16 @@ export function AutoApiPage() {
                                 </span>
                             </div>
                         )}
+                        {people.length > 1 && feature.range && common > 0 && <div className="auto-api-range"><DayRange value={feature.range.common} limit={feature.range.max} onCommit={range => askRange(feature, range)} /></div>}
                         {people.map(person => (
-                            <div key={person.id} className="auto-api-line">
-                                <span className="auto-api-name">{person.name}{people.length > 1 && person.value !== common && <em>另外設定</em>}</span>
+                            <div key={person.id} className="auto-api-person"><div className="auto-api-line">
+                                <span className="auto-api-name">{person.name}{people.length > 1 && (person.value !== common || (person.value > 0 && feature.range && !sameRange(feature.range.of(person.id), feature.range.common))) && <em>另外設定</em>}</span>
                                 <span className="auto-api-value">
                                     {feature.days && person.value > 0 && <span className="auto-api-number"><NumberField integer value={person.value} min={1} max={feature.days.max} onCommit={value => { feature.setPerson?.(person.id, value); refresh(); }} />天一次</span>}
                                     <Toggle checked={person.value > 0} label={`${person.name}${feature.name}`} onChange={next => { feature.setPerson?.(person.id, next ? feature.days?.preset ?? 1 : 0); refresh(); }} />
                                 </span>
+                            </div>
+                            {feature.range && person.value > 0 && <div className="auto-api-range"><DayRange value={feature.range.of(person.id)} limit={feature.range.max} onCommit={range => { feature.range!.set([person.id], range); refresh(); }} /></div>}
                             </div>
                         ))}
                         {feature.where && <p className="auto-api-where">在「{feature.where}」設定</p>}
@@ -132,10 +149,10 @@ export function AutoApiPage() {
             </section>
             {ask && (
                 <ConfirmDialog
-                    title={`全部改成${ask.value > 0 && ask.feature.days ? " " : ""}${say(ask.feature, ask.value)}？`}
-                    message={`「${ask.feature.name}」會改到 ${ask.feature.people!.filter(person => person.value !== ask.value).length} 位角色。${ask.others ? `其中 ${ask.others} 位你另外設定過。` : ""}`}
+                    title={ask.range ? `全部改成 ${ask.range.min}～${ask.range.max} 天一次？` : `全部改成${ask.value > 0 && ask.feature.days ? " " : ""}${say(ask.feature, ask.value)}？`}
+                    message={`「${ask.feature.name}」會改到 ${ask.feature.people!.filter(person => ask.range ? !sameRange(ask.feature.range!.of(person.id), ask.range) : person.value !== ask.value).length} 位角色。${ask.others ? `其中 ${ask.others} 位你另外設定過。` : ""}`}
                     confirmLabel="全部一起改"
-                    extraAction={ask.others && ask.common !== ask.value ? { label: `留著另外設定的 ${ask.others} 位`, onClick: () => apply(ask, false) } : undefined}
+                    extraAction={ask.others && (ask.range || ask.common !== ask.value) ? { label: `留著另外設定的 ${ask.others} 位`, onClick: () => apply(ask, false) } : undefined}
                     onConfirm={() => apply(ask, true)}
                     onCancel={() => setAsk(null)}
                 />

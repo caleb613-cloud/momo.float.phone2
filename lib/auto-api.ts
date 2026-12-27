@@ -13,8 +13,8 @@ import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { loadCalendarConfig, saveCalendarConfig } from "./calendar-storage";
 import { loadMemoryConfig, saveMemoryConfig } from "./memory-storage";
 import { loadMenstrualConfig, saveMenstrualConfig } from "./menstrual-storage";
-import { frequencyIntervalHours, getAutoPostFrequency, isAutoPostEnabled, setAutoPostEnabledPatch } from "./moments-autopost";
-import { loadMomentsConfig, saveMomentsConfig } from "./moments-storage";
+import { MOMENTS_POST_DAYS_MAX, commonPostDays, getAutoPostDays, isAutoPostEnabled, type MomentsPostDays } from "./moments-autopost";
+import { loadMomentsConfig, saveAutoPostDays, saveAutoPostEnabled } from "./moments-storage";
 import { getMoodState, setMoodTrackEnabled } from "./mood-tracker";
 import { loadCloudDailyCap, saveCloudDailyCap } from "./push-cloud-cap";
 import { isAiSelfCharacter } from "./real-world/prompt";
@@ -44,6 +44,8 @@ export type AutoApiFeature = {
   setPerson?: (id: string, value: number) => void;
   /** 開的時候填幾天一次 */
   days?: { max: number; preset: number };
+  /** 開的時候填最少、最多幾天一次 */
+  range?: { max: number; of: (id: string) => MomentsPostDays; common: MomentsPostDays; set: (ids: string[], days: MomentsPostDays) => boolean };
   /** 一個數字的設定 */
   number?: { label: string; unit: string; value: number; min: number; max: number; set: (value: number) => void };
   /** 整個開關；沒有就是看每個角色 */
@@ -53,7 +55,8 @@ export type AutoApiFeature = {
 };
 
 const DAY_HOURS = 24;
-const perWeek = (times: number) => `最多約每週 ${Math.max(1, Math.ceil(times))} 次`;
+/** 不到一週一次的改用月說，不然 30 天一次也會寫成每週 1 次 */
+const perWeek = (times: number) => times >= 1 ? `最多約每週 ${Math.ceil(times)} 次` : `最多約每月 ${Math.max(1, Math.ceil(times * 30 / 7))} 次`;
 const none = "目前不會用";
 
 export function listAutoApiFeatures(): AutoApiFeature[] {
@@ -72,7 +75,7 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
   const wallets = people(id => loadCharWallet(id).enabled ? 1 : 0, id => !isAiSelfCharacter(id));
   const moments = loadMomentsConfig();
   const posts = people(id => isAutoPostEnabled(moments, id) ? 1 : 0);
-  const postTimes = posts.filter(p => p.value).reduce((sum, p) => sum + 7 * DAY_HOURS / Math.max(1, frequencyIntervalHours(moments, getAutoPostFrequency(moments, p.id)).min), 0);
+  const postTimes = posts.filter(p => p.value).reduce((sum, p) => sum + 7 / getAutoPostDays(moments, p.id).min, 0);
   const diary = loadDiaryEntryTimerSettings();
   const allIds = characters.map(c => c.id);
   const diaryIds = diary.enabled ? resolveDiaryTimerIds(diary, allIds) : [];
@@ -100,7 +103,7 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
     } },
     { id: "cloud", group: "reach", name: "關著 App 時的上限", desc: "到上限，當天就不再傳", on: true, status: `${cap} 次`, cost: `一天最多 ${cap} 次`, number: { label: "一天最多", unit: "次", value: cap, min: 10, max: 2000, set: value => { saveCloudDailyCap(value); } } },
 
-    { id: "moments", group: "life", name: "自動發朋友圈", desc: "隔一陣子自己發一則動態", ...each(posts), cost: postTimes ? `${perWeek(postTimes)}，底下的留言另外算` : "只有你發文時，留言會用", people: posts, setPerson: (id, value) => { const now = loadMomentsConfig(); saveMomentsConfig({ ...now, ...setAutoPostEnabledPatch(now, id, value > 0) }); } },
+    { id: "moments", group: "life", name: "自動發朋友圈", desc: "隔一陣子自己發一則動態", ...each(posts), cost: postTimes ? `${perWeek(postTimes)}，底下的留言另外算` : "只有你發文時，留言會用", people: posts, setPerson: (id, value) => saveAutoPostEnabled(id, value > 0), range: { max: MOMENTS_POST_DAYS_MAX, of: id => getAutoPostDays(moments, id), common: commonPostDays(posts.map(p => getAutoPostDays(moments, p.id))), set: saveAutoPostDays } },
     { id: "diary", group: "life", name: "定時寫日記", desc: `每 ${diary.intervalHours} 小時寫一篇`, ...each(diaries), cost: diaryIds.length ? perWeek(diaryIds.length * 7 * DAY_HOURS / diary.intervalHours) : none, people: diaries, setPerson: (id, value) => {
       const now = loadDiaryEntryTimerSettings();
       const ids = now.enabled ? resolveDiaryTimerIds(now, allIds).filter(item => item !== id) : [];
