@@ -175,7 +175,8 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
     background ? `\n${background}\n` : "",
-    `現在你要寫一封信，寄給未來的${userName}（也是寫給你們之後的關係）。用你自己的口吻，繁體中文（台灣用語），150～500 字。`,
+    `現在你要寫一封信，寄給未來的${userName}（也是寫給你們之後的關係）。用你自己的口吻，繁體中文（台灣用語）。`,
+    letterLengthRule(userName, 150, 500),
     APP_NO_INVENTED_HISTORY_RULE,
     `今天（${userName}那邊）是 ${today}。請依信的內容自己挑一個寄達日，必須在今天起 3 天到 1 年之間，挑得有道理（例如一個之後的節點、或剛好想起這封信的時候）。`,
     "輸出格式嚴格如下，不要加任何其他說明或程式碼框：",
@@ -290,6 +291,11 @@ export function letterReceivedLine(letter: Pick<FutureLetter, "deliveredAt" | "d
   return received >= today ? `今天（${today}）你才收到。現在請寫一封回信。` : `你在 ${received} 收到。今天是 ${today}，現在請寫一封回信。`;
 }
 
+/** 信的長短：使用者交代的優先，再來是角色平常說話的長短；範圍只是一般情況的參考，上限不變 */
+export function letterLengthRule(userName: string, min: number, max: number): string {
+  return `長短先照${userName}交代的，沒交代就照你平常說話的長短：一般 ${min}～${max} 字，話少或${userName}說不用多時可以更短，最多 ${max} 字；禁止為了湊字數補感想或往事。`;
+}
+
 /** 角色回信：口吻貼角色、本體角色帶身分說明，100～400 字。 */
 async function writeReplyLetter(letter: FutureLetter, onSend: () => void): Promise<string> {
   const character = loadCharacters().find(c => c.id === letter.characterId);
@@ -311,7 +317,8 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void): Promi
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
     background ? `\n${background}\n` : "",
-    `${userName}在 ${formatWrittenDate(letter.writtenAt)} 寄了一封慢信給你，${letterReceivedLine(letter)}用你自己的口吻，繁體中文（台灣用語），100～400 字，回應信裡的內容。`,
+    `${userName}在 ${formatWrittenDate(letter.writtenAt)} 寄了一封慢信給你，${letterReceivedLine(letter)}用你自己的口吻，繁體中文（台灣用語），回應信裡的內容。`,
+    letterLengthRule(userName, 100, 400),
     APP_NO_INVENTED_HISTORY_RULE,
     "只輸出回信正文，不要標題、不要說明、不要程式碼框。",
     appRealWorldSection({

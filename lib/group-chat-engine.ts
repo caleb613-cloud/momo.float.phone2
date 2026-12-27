@@ -2,7 +2,7 @@
 // Group chat engine: single API call for all characters.
 
 import { storyTurnNotes } from "./story-continuity";
-import { buildOfflineTurnReminder, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
+import { buildOfflineTurnReminder, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 import type { ApiConfig, PresetConfig, RegexConfig } from "./settings-types";
@@ -15,6 +15,7 @@ import { buildChatPluginPromptFragments } from "./chat-plugin-storage";
 import {
     sendLLMRequest,
     sendLLMStreamRequest,
+    closeCutOffline,
     keepPartialOffline,
     keepPartialReply,
     sendLLMToolRequest,
@@ -95,6 +96,7 @@ import { parseToolCalls, parseToolFetches, executeToolCalls, formatToolResults, 
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { isHiddenBlockName } from "./hidden-blocks";
 import { buildGroupRosterMacro } from "./group-admin";
+import type { LlmCut } from "./llm-cut";
 import { parseOfflineResponse, extractThinkingTag, type ParsedOfflineResponse } from "./chat-offline-storage";
 import { buildProviderRequest, nativeToolProtocolForConfig, toLlmRequestMessages, type LlmRequestMessage, type LlmToolCall } from "./llm-provider-adapter";
 import type { DebugPromptSnapshot } from "./debug-store";
@@ -689,7 +691,7 @@ async function buildGroupChatPromptMessages(
             yieldTo: "上面的群聊線下格式另有要求時，以那邊為準。",
         });
         if (continuity) llmMessages.push({ role: "system", content: continuity });
-        llmMessages.push({ role: "system", content: buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, group: true, userAbsent: session.isSpectator }) });
+        llmMessages.push({ role: "system", content: buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, factoryLength: llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)), group: true, userAbsent: session.isSpectator }) });
     }
     // 沒打字就生成：線上群聊讓成員自己聊（不看「防止空生成亂說」開關）；線下與自訂 App 照舊
     if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat")) {
@@ -1342,6 +1344,8 @@ export type GroupOfflineChatCompletionResult = ParsedOfflineResponse & {
     presetName: string;
     /** 收到一半斷線，正文只有前面那段 */
     interrupted?: boolean;
+    /** 寫到長度上限或被過濾停住，正文沒寫完 */
+    cut?: LlmCut;
 };
 
 export async function generateGroupOfflineChatCompletion(
@@ -1362,6 +1366,7 @@ export async function generateGroupOfflineChatCompletion(
     const thinkingTag = preset?.thinking_tag?.trim() || "thinking";
     const offlineTagEnabled = preset?.offline_thinking_enabled === true;
     let reasoning = "";
+    let finishReason: string | undefined;
     const meta = { characterName: `群聊:${session.groupName || "群聊"}` };
     const requestOptions = {
         appId: "group_chat",
@@ -1369,6 +1374,7 @@ export async function generateGroupOfflineChatCompletion(
         debugSessionId: session.id,
         signal: options?.signal,
         onReasoning: (t: string) => { reasoning = t; },
+        onFinishReason: (reason: string | undefined) => { finishReason = reason; },
     };
     let rawOutput: string;
     let interrupted = false;
@@ -1379,6 +1385,7 @@ export async function generateGroupOfflineChatCompletion(
             debugSessionId: session.id,
             signal: options?.signal,
             keepPartial: true,
+            onFinishReason: requestOptions.onFinishReason,
         }, {
             onDelta: (text) => options.onStreamDelta?.(text),
             onReasoningDelta: (t) => { reasoning += t; },
@@ -1390,6 +1397,8 @@ export async function generateGroupOfflineChatCompletion(
     }
     // 剔除預設配置的文本片段（<思考結束> 等殘留標籤），不進入記錄/提示詞
     rawOutput = stripPresetTexts(rawOutput, preset);
+    let cut: LlmCut | undefined;
+    if (!interrupted) ({ text: rawOutput, cut } = closeCutOffline(rawOutput, finishReason, thinkingTag));
     let parsed = parseOfflineResponse(rawOutput, summaryTag);
     // 思維鏈：預設開啟「線下標籤解析」時從正文提取 <thinking> 標籤；關閉時走模型原生 reasoning（官方預設行為）
     if (offlineTagEnabled) {
@@ -1427,7 +1436,7 @@ export async function generateGroupOfflineChatCompletion(
         // 補提請求不帶 onReasoning：避免用補提請求的思維鏈覆蓋主請求已累積的完整思維鏈
         let retryRaw: string;
         try {
-            retryRaw = stripPresetTexts(await sendLLMRequest(config, preset, retryMessages, regexes, meta, { ...requestOptions, onReasoning: undefined }), preset);
+            retryRaw = stripPresetTexts(await sendLLMRequest(config, preset, retryMessages, regexes, meta, { ...requestOptions, onReasoning: undefined, onFinishReason: () => {} }), preset);
         } catch (error) {
             // 補摘要失敗不能把已經收到的正文一起丟掉；也不再補第二次
             throwIfAborted(options?.signal);
@@ -1452,6 +1461,7 @@ export async function generateGroupOfflineChatCompletion(
         presetName: preset?.name || "內建預設",
         reasoning: reasoning || undefined,
         ...(interrupted ? { interrupted } : {}),
+        ...(cut ? { cut } : {}),
     };
 }
 

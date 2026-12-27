@@ -106,7 +106,7 @@ function recoverOffline(entry: GenerationJournalEntry): void {
         if (entry.input) giveBackInput(entry.key, entry.input);
         return;
     }
-    appendChatOfflineTurn({ sessionId: entry.ownerId, userContent: entry.input ?? "", assistantContent: content, summary: "", summaryTag: "summary", rawText });
+    appendChatOfflineTurn({ sessionId: entry.ownerId, userContent: entry.input ?? "", assistantContent: content, summary: "", summaryTag: "summary", rawText, unfinished: true });
     giveBackInput(`offline-note:${entry.ownerId}`, "1");
 }
 

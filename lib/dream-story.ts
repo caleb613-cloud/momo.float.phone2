@@ -9,7 +9,7 @@ import {
   OFFLINE_NOVEL_RULES,
   OFFLINE_WRITING_RULES,
   normalizeOfflineStyle,
-  offlineStyleTokenText,
+  dreamStyleTokenText,
   type OfflineStyle,
 } from "./chat-offline-bridge";
 import { buildDreamWakeReality, dreamWakeRules, DREAM_WAKE_MAX_CHARS, DREAM_WAKE_MIN_CHARS } from "./dream-wake";
@@ -210,7 +210,7 @@ export function dreamStoryWritingRules(style: OfflineStyle, names: { char: strin
   return [
     "- **篇幅**：每輪以 1000 字左右為準，分成幾個段落，很重要的場面可以稍微超過一些；不重複前文、不硬湊字數。",
     ...OFFLINE_NOVEL_RULES,
-    ...offlineStyleTokenText(style).split("\n"),
+    ...dreamStyleTokenText(style).split("\n"),
     ...OFFLINE_WRITING_RULES.slice(1),
     DREAM_STYLE_FOCUS[normalizeOfflineStyle(style)],
   ].map(rule => fill(rule, names.char, names.user));

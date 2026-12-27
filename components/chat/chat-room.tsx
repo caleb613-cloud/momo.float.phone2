@@ -394,6 +394,7 @@ const EMPTY_GROUP_REPLY_NOTICE = "⚠️ 這次的回覆沒有一段對得上群
 /** 線下那輪結束（成功或失敗）：離開過再回來的畫面靠這個重新載入 */
 const OFFLINE_GENERATION_DONE_EVENT = "chat-offline-generation-done";
 
+const CUT_OFFLINE_MESSAGE = "這段沒寫完就停了，先留住前面；可以接著傳「繼續」，或把預設裡的回覆長度上限調高";
 const PARTIAL_OFFLINE_MESSAGE = "收到一半斷線了，先留住前面那段；長按可以重試（會再算一次）";
 
 const activeGenerationRuns = new Map<string, ActiveGenerationRun>();
@@ -4981,7 +4982,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 if (result.interrupted) {
                     journal.markPartial();
                     showChatToast(PARTIAL_OFFLINE_MESSAGE, 6000);
-                } else if (!result.summary.trim()) showChatToast(`未提取到 <${result.summaryTag}> 摘要`);
+                } else if (result.cut) showChatToast(CUT_OFFLINE_MESSAGE, 6000);
+                else if (!result.summary.trim()) showChatToast(`未提取到 <${result.summaryTag}> 摘要`);
                 const saved = appendChatOfflineTurn({
                     sessionId: session.id,
                     userContent: currentText,
@@ -4992,6 +4994,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     reasoningText: result.reasoning,
                     thinkingText: result.thinking,
                     thinkingTag: result.thinkingTag,
+                unfinished: Boolean(result.interrupted || result.cut),
                 });
                 setOfflineTurns(prev => [...prev, saved]);
             } catch (error: any) {
@@ -5057,6 +5060,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             rawText: parsed.rawText,
             thinkingText: editedThinking,
             thinkingTag: editedThinking !== undefined ? turn.thinkingTag : undefined,
+            unfinished: undefined,
         });
         if (updated) setOfflineTurns(prev => prev.map(item => item.id === updated.id ? updated : item));
         setEditingOfflineTarget(null);
@@ -5146,6 +5150,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             const assistantContent = result.content.trim() || result.rawText.trim();
             if (!assistantContent) throw new Error("AI 沒有返回線下正文");
             if (result.interrupted) showChatToast(PARTIAL_OFFLINE_MESSAGE, 6000);
+            else if (result.cut) showChatToast(CUT_OFFLINE_MESSAGE, 6000);
             else if (!result.summary.trim()) showChatToast(`未提取到 <${result.summaryTag}> 摘要`);
             savedRetry = true;
             const saved = appendChatOfflineTurn({
@@ -5158,6 +5163,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 reasoningText: result.reasoning,
                 thinkingText: result.thinking,
                 thinkingTag: result.thinkingTag,
+                unfinished: Boolean(result.interrupted || result.cut),
             });
             setOfflineTurns([...baseTurns, saved]);
         } catch (error: any) {
@@ -6563,6 +6569,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                             defaultExpanded={session.collapseBilingualTranslation !== false ? false : true}
                                         />
                                     </div>
+                                    {turn.unfinished && <div className="chat-offline-time">這段沒寫完</div>}
                                     {turn.summary.trim() && (
                                         <details className="chat-offline-summary-fold">
                                             {/* 本輪寫進短期記憶的事件摘要：收合顯示，方便核對與編輯 */}
