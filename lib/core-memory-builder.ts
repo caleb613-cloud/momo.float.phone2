@@ -1,4 +1,5 @@
 import type { MemoryEntry } from "./memory-types";
+import { unwrapModelFence } from "./model-wrap";
 import { DEFAULT_CORE_MEMORY_PROMPT } from "./memory-types";
 import {
     loadMemoryConfig,
@@ -161,11 +162,13 @@ async function runCoreMemoryPipelineInner(
         return { success: false, error: "核心記憶總結結果疑似被截斷，已取消入庫，請稍後重試" };
     }
 
-    if (!result.content.trim()) {
+    // 整份包在 ``` 裡的先拆掉；拆完是空的就不動舊版
+    const written = unwrapModelFence(result.content).trim();
+    if (!written) {
         return { success: false, error: "核心記憶總結結果為空" };
     }
     // 模型沒拿乾淨的在這裡拿掉；整份都是收回的內容就只留這次新增的記憶
-    const summary = scrubRetracted(result.content.trim(), coreBefores, support).text || eventsText;
+    const summary = scrubRetracted(written, coreBefores, support).text || eventsText;
 
     const now = new Date().toISOString();
     const dropped = scrubRetracted(previousText, coreBefores, support).removed;

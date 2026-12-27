@@ -973,6 +973,8 @@ export async function generateCoCreateChapterAutoArchive(
   }
 
   const raw = unwrapModelFence(result.content);
+  // 摘要收好、短評才斷的照收；摘要本身斷掉的不存
+  if (result.wasTruncated && !/<\/chapter_summary>/i.test(raw)) throw new CoCreateCutError("這一章的摘要沒收完整，先不存；這一章再改過就會重寫一次。");
   const summary = cleanText(extractXmlTag(raw, "chapter_summary"), 1500)
     || cleanText(stripArchiveXml(raw), 1500);
   // 短評寫到一半就斷：有寫到的留著
@@ -992,6 +994,9 @@ export async function generateCoCreateChapterAutoArchive(
 // ─────────────────────────────────────────────────────────────────────────────
 // Session memory summary (bypasses preset) — uses memory-summary API binding
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** 摘要寫到一半就停了：要跟使用者說，也不要馬上自動再送一次 */
+export class CoCreateCutError extends ChatEngineError {}
 
 export type CoCreateSessionMemoryResult = {
   memory: string;
@@ -1063,6 +1068,7 @@ export async function generateCoCreateSessionMemory(
   if (!result.content) {
     throw new ChatEngineError(result.error || "會話記憶總結失敗：模型返回空內容。");
   }
+  if (result.wasTruncated) throw new ChatEngineError("會話記憶沒收完整，這次沒有存，對話還在，可以再總結一次。");
 
   return {
     memory: cleanText(unwrapModelFence(result.content), 1200),

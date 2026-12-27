@@ -167,6 +167,15 @@ function recentPublicLines(member: Member, userNames: readonly string[]): string
   return lines.sort().slice(-14);
 }
 
+const clock = (minute: number): string => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+/** 第一天是今天、而且已經過了一段：只排剩下的時段 */
+const fromNow = (member: Member): boolean => member.dates[0] === member.today && member.nowMinute > 6 * 60;
+/** 例子的時間也落在剩下的時段裡 */
+const lateExample = (nowMinute: number): string => {
+  const start = Math.min(Math.ceil((nowMinute + 1) / 10) * 10, 23 * 60 + 40);
+  return `${clock(start)}|${clock(Math.min(start + 30, 23 * 60 + 59))}|住處|🧺|把晾乾的衣服收進來摺好|空閒|順手把桌面擦了`;
+};
+
 /** 「使用者」指的是誰：人設裡寫的是她的名字，不講清楚會被當成另一個人排進日程。 */
 const userIsLine = (name: string): string => (name === "使用者" ? "" : `使用者就是「${name}」，人設、世界設定裡寫到${name}都是同一個人。`);
 
@@ -206,7 +215,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
       `【${codeOf(i)}】${character.name}`,
       allUserNames.length > 1 ? userIsLine(userNameOf(member)) : "",
       `要排的日子：${dates.map(date => `${date}（${getWeekdayLabel(date)}）`).join("、")}`,
-      dates[0] === member.today && member.nowMinute > 6 * 60 ? `今天從 ${String(Math.floor(member.nowMinute / 60)).padStart(2, "0")}:${String(member.nowMinute % 60).padStart(2, "0")} 之後開始排，稍早的不用寫。` : "",
+      fromNow(member) ? `今天從 ${clock(member.nowMinute)} 之後開始排，稍早的不用寫。` : "",
       `人設（只有${character.name}自己知道，不能寫進別人的日程）：\n${personas[i] || "（沒有）"}`,
       ownBook ? `他的世界設定（同樣只給他用）：\n${ownBook}` : "",
       routine ? `作息習慣（大概）：${describeRoutine(routine)}（規律程度：${REGULARITY_LABEL[routine.regularity]}）` : "",
@@ -229,7 +238,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
   const user = [
     `請替這 ${members.length} 個人排日程，每個人把自己「要排的日子」全部排完再換下一個人。`,
     scheduleLineFormat("代號|"),
-    `例：${codeOf(0)}|${members[0].dates[0]}|${getWeekdayLabel(members[0].dates[0])}|07:10|07:40|住處|🍳|煎蛋配吐司|空閒|順手把昨天的碗洗了`,
+    `例：${codeOf(0)}|${members[0].dates[0]}|${getWeekdayLabel(members[0].dates[0])}|${fromNow(members[0]) ? lateExample(members[0].nowMinute) : "07:10|07:40|住處|🍳|煎蛋配吐司|空閒|順手把昨天的碗洗了"}`,
     ...SCHEDULE_ITEM_RULES,
     // 這裡沒帶最近的對話，不叫他參考
     ...CALENDAR_ALIVE_RULES.map(rule => rule.replace("目前的關係和最近聊天的內容", "目前的關係")),
@@ -239,7 +248,9 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     // 沒設名字（只有「使用者」）就不寫；每個人對她的稱呼不同時寫在各自那段
     ...(sharedUserLine ? [sharedUserLine] : []),
     "這裡沒有他們跟使用者最近的對話：禁止排任何需要使用者一起參與的事（見面、一起打遊戲、通話），禁止寫使用者答應、說過或做過什麼，也禁止加【見面約定】【約好】。他自己單方面的小事可以偶爾有（想到對方、買東西給對方、想傳訊息給對方）。",
-    "每個人每一天排 8～14 條（含吃飯與移動），從起床到睡覺；最後一個人、最後一天也要跟第一個人第一天一樣細。睡覺條目事項就寫「睡覺」。",
+    (members.some(fromNow)
+      ? "完整的一天排 8～14 條（含吃飯與移動），從起床到睡覺；資料裡寫了「今天從幾點之後開始排」的人，今天只從那個時間排到睡覺，條數照剩下的時間減少，禁止補寫更早的時段；"
+      : "每個人每一天排 8～14 條（含吃飯與移動），從起床到睡覺；") + "最後一個人、最後一天也要跟第一個人第一天一樣細。睡覺條目事項就寫「睡覺」。",
     `某個人排到最後一天還有事情沒做完，另起一行寫「代號|未完：簡短描述」，每人最多 3 行；沒有就不寫。`,
     `全部的人都排完後，最後單獨一行寫「${SCHEDULE_DONE_MARK}」。`,
   ].join("\n");

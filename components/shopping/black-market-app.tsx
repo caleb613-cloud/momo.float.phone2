@@ -1407,10 +1407,19 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     }
   }
 
+  // 自己送出時捲到新訊息；回覆來時人還在底部才跟著捲，往上翻舊的不拉走
+  const sceneFlowRef = useRef<HTMLDivElement>(null);
+  const sceneAtBottomRef = useRef(false);
+  useLayoutEffect(() => {
+    const flow = sceneFlowRef.current;
+    if (flow && sceneAtBottomRef.current) flow.scrollTop = flow.scrollHeight;
+  }, [activeScene?.messages.length, sceneBusy]);
+
   async function handleSceneSubmit(text?: string): Promise<void> {
     const content = (text ?? sceneInput).trim();
     if (!activeScene || activeScene.status !== "active" || !content || sceneBusy) return;
     const submittedSessionId = activeScene.id;
+    sceneAtBottomRef.current = true;
 
     const editingId = text === undefined ? editingSceneMessageId : null;
     if (editingId) {
@@ -2827,7 +2836,14 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                     </button>
                   </div>
                 </div>
-                <div className="cp-black-market-scene-flow">
+                <div
+                  className="cp-black-market-scene-flow"
+                  ref={sceneFlowRef}
+                  onScroll={event => {
+                    const flow = event.currentTarget;
+                    sceneAtBottomRef.current = flow.scrollHeight - flow.clientHeight - flow.scrollTop < 60;
+                  }}
+                >
                   {externalCanvasAllowed && launchOwnedTheater.templateSnapshot.allowExternalControl ? (
                     <div id="black-market-creator-layer" className="cp-black-market-creator-layer" />
                   ) : null}

@@ -53,6 +53,10 @@ export function SelfProfileCard({ characterId }: { characterId: string }) {
         setMsg(r.error ? `沒寫成功：${r.error}` : "他這次沒有回應，請稍後再試");
         return;
       }
+      if (r.wasTruncated) {
+        setMsg("這次沒收完整，原本的檔案沒有動，可以再試一次");
+        return;
+      }
       const next = out.slice(0, AI_SELF_PROFILE_MAX);
       setText(next);
       commit(next);

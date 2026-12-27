@@ -457,7 +457,7 @@ export function strategyNarrationRules(brief: Pick<Brief, "character" | "userNam
     const u = brief.userName;
     const { third, second } = userPronouns(brief.userGender);
     return [
-        `- 第三人稱敘事：你是執筆的作者，${c}用名字或他／她，不寫成「我」；${u}用名字${third ? `或「${third}」` : ""}，敘述裡不用「你」「妳」；對白裡${c}當面叫${u}時一律寫「${second}」。`,
+        `- 第三人稱敘事：你是執筆的作者，${c}用名字或他／她，不寫成「我」；${u === NO_NAME ? `旁白提到${u}就寫「${u}」` : `${u}用名字`}${third ? `或「${third}」` : ""}，敘述裡不用「你」「妳」；對白裡${c}當面叫${u}時一律寫「${second}」。`,
         `- 光影、聲音、溫度、場景裡的物件和${c}的動作、神情、對白交織著寫；先寫清楚他做了什麼、現場因此有什麼改變，再挑一個瞬間放慢寫特寫。`,
         "- 段落分明、標點正確；對白另起一段、用「」。",
         `- 場上${u}以外的配角可以說話、行動。`,
@@ -820,7 +820,7 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
         ? game.rounds.map((r, i) => `第 ${i + 1} 題：${r.question}\n你選了：${r.quizOptions?.[r.picked ?? 0]?.text ?? ""}（${r.reason ?? ""}）`).join("\n\n")
         : strategyTranscript(u, game.rounds);
     const maxGain = maxGainOf(game);
-    const { content: raw } = await call(
+    const { content: raw, cut } = await call(
         brief,
         [
             ...(game.fromZero ? fromZeroEnding(brief, game, pendingStory) : [
@@ -838,6 +838,8 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
     );
     const out = parseEndingOutput(raw, maxGain);
     if (!out) throw new Error("結局沒寫成，再試一次");
+    // 停在半路的不當成結局：這一局照樣留著，可以再寫一次
+    if (cut && !endsClean(out.comment)) throw new Error("結局沒收完整，這一局先留著，可以再寫一次");
     let affection = game.affection;
     const rounds = [...game.rounds];
     if (pendingStory) {
