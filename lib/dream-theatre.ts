@@ -1,6 +1,7 @@
 // lib/dream-theatre.ts — 夢境劇場：偷看角色一場已經忘掉的夢。
 // 一次模型呼叫，輸出固定的「行首標籤」純文字，再由寬鬆的解析器拆成片段。
 // API／使用者身分／記憶的取法照 threads-reply-engine；只存本機，進備份（記憶模組）。
+import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
@@ -360,6 +361,8 @@ export async function generateDream(characterId: string, style: "inner" | "actio
     "",
     ...dreamMaterialLines(ctx),
     "",
+    PLAIN_TALK_RULE,
+    "",
     ...dreamDirectionLines({ direction }, names),
     ...(recentDreams.length ? ["", ...recentDreams] : []),
     "",
@@ -403,7 +406,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
     try {
       const dreamText = parsed.fragments.filter(f => f.type !== "blank").map(f => (f.speaker ? `${f.speaker}：` : "") + f.lines.join(" ")).join("\n");
       const extra = await simpleLLMCall(apiConfig, [
-        { role: "system", content: [`你是「${name}」。`, ...(realWorld ? ["", realWorld] : []), "", `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`, "", "寫法：", ...wakeRules, "", "只輸出醒來這一段的正文：台灣繁體中文，不要標題、標籤或說明。"].join("\n") },
+        { role: "system", content: [`你是「${name}」。`, ...(realWorld ? ["", realWorld] : []), "", `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`, "", PLAIN_TALK_RULE, "", "寫法：", ...wakeRules, "", "只輸出醒來這一段的正文：台灣繁體中文，不要標題、標籤或說明。"].join("\n") },
         { role: "user", content: `你剛做了這場夢（醒來後只剩殘影）：\n${dreamText}\n\n夢的情緒：${parsed.wake.label}\n請寫${name}醒來之後。` },
       ], { temperature: 0.95, label: `${name}・夢醒` });
       const story = extra.error ? "" : cleanWakeStory(extra.content || "");

@@ -1,5 +1,6 @@
 "use client";
 
+import { PLAIN_TALK_RULE } from "@/lib/plain-talk";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { canvasToSmallDataUrl } from "@/lib/canvas-encode";
 import {
@@ -822,7 +823,7 @@ export function ChatSettingsPanel({
             const promptMessages: Parameters<typeof sendLLMRequest>[2] = [
                 {
                     role: "system",
-                    content: `你是${charLabel}。\n\n【角色人設】\n${character?.persona?.trim() || "未填寫"}`,
+                    content: `你是${charLabel}。\n\n【角色人設】\n${character?.persona?.trim() || "未填寫"}\n\n${PLAIN_TALK_RULE}`,
                 },
                 ...historyMessages,
                 {

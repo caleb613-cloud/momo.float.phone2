@@ -4,6 +4,7 @@
 //   2. 沒在聊 → 照日曆裡他這時段的日程和作息（睡覺、忙、上班就寫那個）；
 //   3. 只有最後一次互動是線下／劇情、而且你們能見面時，才寫見面之後的樣子。
 // 不引用或改寫他說過的話；寫完整一兩句，不硬切成半句。快取以最後一則訊息為準。
+import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
@@ -279,6 +280,7 @@ export async function getNowMoment(characterId: string, force = false): Promise<
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
     `輸出兩行，繁體中文（台灣用語）：第一行以「此刻：」開頭，用第三人稱寫他此刻在哪、在做什麼、什麼狀態，一到兩句完整的句子，${NOW_LINE_MAX} 字以內；第二行以「心情：」開頭，用 25 字內描述他現在的心情（例：有點累，但想到對方就心軟；不是台詞）。`,
     "絕對不要引用、轉述或改寫他說過的任何台詞和對話內容，不要引號，不要寫他心裡的對白；只寫看得到的狀態與動作。",
+    PLAIN_TALK_RULE,
     "照他的人設與性格，不要寫成卑微討好、低聲下氣。不要寫和當下情境矛盾的悠閒活動。",
     texting || (afterMeet && !holding) ? "" : "線上沒在見面時，不要寫你們正在見面或剛約會的場景。",
     mode,
