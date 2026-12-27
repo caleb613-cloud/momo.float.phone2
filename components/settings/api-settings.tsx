@@ -69,7 +69,7 @@ export function ApiSettings() {
     const [isFetching, setIsFetching] = useState<Record<string, boolean>>({});
     const [fetchedModels, setFetchedModels] = useState<Record<string, string[]>>({});
     const [isTesting, setIsTesting] = useState<Record<string, boolean>>({});
-    const [testResult, setTestResult] = useState<Record<string, { success: boolean; message: string }>>({});
+    const [testResult, setTestResult] = useState<Record<string, { success: boolean; notice?: boolean; message: string }>>({});
     const [braveSearchKey, setBraveSearchKey] = useState("");
     const [braveKeySaved, setBraveKeySaved] = useState(false);
 
@@ -224,7 +224,7 @@ export function ApiSettings() {
                 throw new Error("服務商沒有給模型清單，直接輸入模型名稱就好");
             }
             setFetchedModels(prev => ({ ...prev, [config.id]: modelNames }));
-            setTestResult(prev => ({ ...prev, [config.id]: { success: modelNames.length > 0, message: modelNames.length === 0
+            setTestResult(prev => ({ ...prev, [config.id]: { success: modelNames.length > 0, notice: modelNames.length > 0 && Boolean(config.defaultModel) && !modelNames.includes(config.defaultModel), message: modelNames.length === 0
                 ? "服務商沒有給模型清單，直接輸入模型名稱就好"
                 : config.defaultModel && !modelNames.includes(config.defaultModel)
                     ? `拿到 ${modelNames.length} 個模型，但「${config.defaultModel}」不在裡面，請重選`
@@ -515,8 +515,8 @@ export function ApiSettings() {
                                         </div>
 
                                         {testResult[config.id] && testResult[config.id].message && (
-                                            <Alert variant={testResult[config.id].success ? "success" : "danger"}>
-                                                {testResult[config.id].success
+                                            <Alert variant={testResult[config.id].notice ? "warning" : testResult[config.id].success ? "success" : "danger"}>
+                                                {testResult[config.id].success && !testResult[config.id].notice
                                                     ? <Check size={16} className="mt-[2px] shrink-0" />
                                                     : <AlertCircle size={16} className="mt-[2px] shrink-0" />}
                                                 <span className="break-all leading-[1.5]">{testResult[config.id].message}</span>

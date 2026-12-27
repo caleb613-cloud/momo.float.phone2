@@ -840,7 +840,7 @@ export function MemoryBankPage({
     const saveSummaryTier = (id: SummaryTierId) => {
         const tier = SUMMARY_TIERS.find(item => item.id === id);
         if (!tier) return;
-        const next = { ...config, summarizedRawTail: tier.keep, summarizationEventInterval: tier.every };
+        const next = { ...config, summarizationEventInterval: tier.every };
         setConfig(next);
         saveMemoryConfig(next);
     };

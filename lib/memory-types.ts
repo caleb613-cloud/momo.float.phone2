@@ -101,13 +101,13 @@ export function isShortTermSourceAllowed(
 }
 
 /**
- * 整理節奏三檔：保留最近幾則原文給 AI 直接讀（keep），每累積幾則整理一次（every）。
- * 只是幫忙一次設好兩個數字；設定裡存的還是 summarizedRawTail 與 summarizationEventInterval。
+ * 整理節奏三檔：每累積幾則整理一次（every）。只改 summarizationEventInterval；
+ * 保留最近幾則原文（summarizedRawTail）是另一個設定，不跟著變。
  */
 export const SUMMARY_TIERS = [
-    { id: "relaxed", keep: 200, every: 100, label: "寬鬆" },
-    { id: "standard", keep: 100, every: 50, label: "標準" },
-    { id: "tight", keep: 50, every: 20, label: "精簡" },
+    { id: "relaxed", every: 100, label: "寬鬆" },
+    { id: "standard", every: 50, label: "標準" },
+    { id: "tight", every: 20, label: "精簡" },
 ] as const;
 
 export type SummaryTierId = (typeof SUMMARY_TIERS)[number]["id"];
@@ -115,10 +115,9 @@ export type SummaryTierId = (typeof SUMMARY_TIERS)[number]["id"];
 /** 沒設定時保留的原文則數 */
 export const DEFAULT_SUMMARIZED_RAW_TAIL = 30;
 
-/** 目前設定符合哪一檔；兩個數字都對上才算，否則是自訂（回傳 null）。 */
-export function matchSummaryTier(config: Pick<MemoryConfig, "summarizationEventInterval" | "summarizedRawTail">): SummaryTierId | null {
-    const keep = config.summarizedRawTail ?? DEFAULT_SUMMARIZED_RAW_TAIL;
-    return SUMMARY_TIERS.find(tier => tier.keep === keep && tier.every === config.summarizationEventInterval)?.id ?? null;
+/** 目前是哪一檔，只看則數；不是 100／50／20 就是自訂（回傳 null）。 */
+export function matchSummaryTier(config: Pick<MemoryConfig, "summarizationEventInterval">): SummaryTierId | null {
+    return SUMMARY_TIERS.find(tier => tier.every === config.summarizationEventInterval)?.id ?? null;
 }
 
 export type MemorySearchResult = {
