@@ -81,7 +81,7 @@ export function SessionChatSoundsSection({ session, accent, onUpdate }: {
         void previewChatSound("newMessage", session);
         dispatchChatMessageNotice({
             sessionId: session.id,
-            body: "【提示音測試】模擬收到一條新訊息",
+            body: "【提示音測試】模擬收到一則新訊息",
             isTest: true,
         });
     };
@@ -146,8 +146,8 @@ export function SessionChatSoundsSection({ session, accent, onUpdate }: {
                                                 onReset={() => clearSubToggle(kind, "muteActiveChat")}
                                             />
                                             <SubToggle
-                                                label="多條訊息只通知1次"
-                                                desc="同一角色連續多條訊息只在第一條時播放"
+                                                label="多則訊息只通知1次"
+                                                desc="同一角色連續多則訊息只在第一則時播放"
                                                 checked={own.notifyOncePerBurst ?? globalConfig.notifyOncePerBurst ?? false}
                                                 explicit={own.notifyOncePerBurst !== undefined}
                                                 onChange={checked => changeSound(kind, { notifyOncePerBurst: checked })}
@@ -159,7 +159,7 @@ export function SessionChatSoundsSection({ session, accent, onUpdate }: {
                                                 <button className="ui-btn ui-btn-outline chat-sound-file-btn" onClick={testNewMessageNotice}>
                                                     <BellRing size={14} /> 測試彈窗
                                                 </button>
-                                                <span className="chat-sound-source">模擬該角色發來一條新訊息：彈通知橫幅並播放音效</span>
+                                                <span className="chat-sound-source">模擬該角色傳來一則新訊息：彈通知橫幅並播放音效</span>
                                             </div>
                                         ) : null}
                                     </>

@@ -573,7 +573,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                     }
                 }
             },
-        }, "zh-CN");
+        }, "zh-TW");
 
         sttRef.current = stt;
 

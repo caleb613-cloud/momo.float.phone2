@@ -554,7 +554,7 @@ function resolvePendingAvatarRecommendation(message: ChatMessage): void {
 // ── Media Preview Map ─────────────────────────
 const MEDIA_PREVIEW_MAP: Record<string, string> = {
     image: "[圖片]", audio: "[語音]", video: "[影片]",
-    red_packet: "[紅包]", transfer: "[轉賬]", location: "[位置]",
+    red_packet: "[紅包]", transfer: "[轉帳]", location: "[位置]",
     poke: "[拍了拍你]", sticker: "[表情]", quote: "[引用]", dice: "[擲骰子]",
     gift: "[禮物]",
     contact_card: "[名片]",

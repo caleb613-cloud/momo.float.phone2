@@ -233,7 +233,7 @@ export const DEFAULT_XIAOHONGSHU_PROFILE: XiaohongshuUserProfile = {
 };
 
 /** 網友一律台灣口吻：每個會寫到網友的請求都帶這一句，存著舊提示詞或自己寫提示詞的人也一樣 */
-const NETIZEN_TONE = "暱稱、標題、正文、評論和私信都照台灣人平常在網路上講話的口吻和用詞寫，例如「笑死」「真的假的」「敲碗後續」「求店名」「被推坑」（只示範語感，禁止每則都套）。禁止用大陸網路用語，例如「絕絕子」「家人們」「集美」「寶子」「種草」「拔草」「蹲後續」「YYDS」。";
+const NETIZEN_TONE = "暱稱、標題、正文、評論和私信都照台灣人平常在網路上講話的口吻和用詞寫。每則留言的開頭、句型和口氣都要不一樣，禁止兩則用同一種說法。禁止用大陸網路用語，例如「絕絕子」「家人們」「集美」「寶子」「種草」「拔草」「蹲後續」「YYDS」。";
 export const XIAOHONGSHU_NPC_TONE_LINE = `網友口吻：網友都是台灣人，${NETIZEN_TONE}上面的提示詞另外指定了口吻的，照提示詞。`;
 /** 角色入口裡只管路人；角色自己怎麼說話照人設 */
 export const XIAOHONGSHU_PASSERBY_TONE_LINE = `路人口吻：你寫到的路人網友都是台灣人，${NETIZEN_TONE}這只管路人；你自己說話照你的人設，不受影響。`;
