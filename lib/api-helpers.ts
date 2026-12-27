@@ -5,6 +5,7 @@
 import { geminiBlockedMessage, geminiSafetySettings, isGeminiSafetyReason } from "./gemini-safety";
 import type { ApiConfig } from "./settings-types";
 import { pushApiLog } from "./api-log-store";
+import { withoutSecrets } from "./plain-error";
 import { noteLlmRequest } from "./llm-activity";
 import { LlmStreamBrokenError, canStream, notePlainResult, noteStreamRejected, readLlmJson, streamKey } from "./llm-stream-collect";
 import type { LlmProviderKind } from "./llm-provider-adapter";
@@ -203,9 +204,11 @@ export async function simpleLLMCall(
             : await fetch(fetchUrl, { method: "POST", headers, body, signal });
 
         if (!res.ok) {
-            const errText = await res.text().catch(() => "");
-            if (stream) noteStreamRejected(key, res.status, errText);
+            const errRaw = await res.text().catch(() => "");
+            if (stream) noteStreamRejected(key, res.status, errRaw);
             else notePlainResult(key, false);
+            // 有的服務會把收到的金鑰寫在錯誤裡：進記錄和畫面前先遮掉
+            const errText = withoutSecrets(errRaw, config.apiKey);
             console.warn("[simpleLLMCall] API error:", res.status, errText.slice(0, 300));
             pushApiLog({
                 characterName: options?.label,
@@ -241,16 +244,17 @@ export async function simpleLLMCall(
 
         return { content, finishReason, wasTruncated };
     } catch (err) {
-        console.warn("[simpleLLMCall] fetch error:", err);
+        const failText = withoutSecrets(err instanceof Error ? err.message : String(err), config.apiKey);
+        console.warn("[simpleLLMCall] fetch error:", failText);
         pushApiLog({
             characterName: options?.label,
             source: "background",
             model: config.defaultModel,
             messages: messages.map(m => ({ role: m.role, content: m.content })),
-            rawResponse: `[請求失敗] ${err instanceof Error ? err.message : String(err)}`,
+            rawResponse: `[請求失敗] ${failText}`,
         });
         if (err instanceof LlmStreamBrokenError) return { content: null, error: err.message };
-        return { content: null, error: explainProviderError(err) ?? `請求失敗: ${err instanceof Error ? err.message : String(err)}` };
+        return { content: null, error: explainProviderError(err) ?? `請求失敗: ${failText}` };
     } finally {
         if (hangTimer) clearTimeout(hangTimer);
     }
