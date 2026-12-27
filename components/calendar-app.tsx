@@ -876,6 +876,7 @@ export function PhoneCalendarApp({
                   <label className="menu-desc ml-1">週期長度</label>
                   <Input
                     type="number"
+                    className="num-field"
                     min={21}
                     max={60}
                     value={menstrualDraft.cycleLength}
@@ -886,6 +887,7 @@ export function PhoneCalendarApp({
                   <label className="menu-desc ml-1">經期天數</label>
                   <Input
                     type="number"
+                    className="num-field"
                     min={2}
                     max={10}
                     value={menstrualDraft.periodLength}

@@ -1377,8 +1377,7 @@ export function ChatSettingsPanel({
                                 max={MAX_VISION_IMAGE_PROMPT_LIMIT}
                                 value={visionImagePromptLimit}
                                 onChange={e => updateVisionImagePromptLimit(e.target.value)}
-                                className="ui-input h-8 text-center"
-                                style={{ width: 56, flex: "none" }}
+                                className="ui-input num-field"
                             />
                             <button
                                 type="button"
