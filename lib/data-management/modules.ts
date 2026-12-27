@@ -510,6 +510,7 @@ export const UNCLASSIFIED_CACHE_KEYS: Record<string, string> = {
   float_prompt_split_v1: "提示詞長度統計",
   ai_phone_bg_retry_v1: "背景重試佇列",
   float_calendar_auto_attempt_v1: "今天自動排過哪幾週",
+  float_letter_claims_v1: "兩個分頁同時開時，哪封信剛送過（幾小時就失效）",
   "float_generation_journal_v1:": "生成到一半的底稿，收完就刪",
   ai_phone_hot_news_digest_v1: "熱點摘要快取",
   float_now_cache_v2: "在場畫面快取",

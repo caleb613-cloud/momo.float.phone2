@@ -680,7 +680,10 @@ export async function buildWeixinCloudRuntimeSnapshot(
 
   const session = createOrGetSession(character.id);
   const messageLimit = Math.max(10, Math.min(300, Math.floor(options?.messageLimit ?? DEFAULT_MESSAGE_LIMIT)));
-  const messages = loadChatMessages(session.id, messageLimit).map(cloneMessageForCloud);
+  const messages = loadChatMessages(session.id, messageLimit)
+    // 她寄信、收信的小字只給她看，不放進他讀的紀錄
+    .filter(message => !(message.mediaData?.letterEvent && message.mediaType === "tool_notice"))
+    .map(cloneMessageForCloud);
 
   const bindings = loadBindingConfig();
   const bindingSlot = resolveBinding(bindings, character.id, "chat");

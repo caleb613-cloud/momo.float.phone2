@@ -17,6 +17,8 @@ import { sameRowDeps } from "@/lib/chat-row-deps";
 import { CrashBoundary } from "@/components/crash-boundary";
 import { installChatDraftKeeper } from "@/lib/chat-draft-keeper";
 import { callNoticeText, startsAfterBreak } from "@/lib/call-notice";
+import { loadFutureLetters, markEnvelopeOpened, type FutureLetter } from "@/lib/future-letters";
+import { LetterReader } from "@/components/letters/letter-envelope";
 import { settleChatMemory } from "@/lib/chat-memory-settle";
 import { isRepeatedInnerThought } from "@/lib/chat-alive";
 import { dropCrossWorldMoneyParts } from "@/lib/real-world/money";
@@ -349,6 +351,7 @@ function reasoningPreviewLine(text: string): string {
 }
 
 function isHiddenChatFlowMessage(msg: ChatMessage, displayContent?: string): boolean {
+    if (msg.mediaData?.letterEvent === "wrote") return true;
     if (msg.mediaType === "tool_result" || msg.mediaType === "tool_call") return true;
     return !isChatVisualMedia(msg)
         && !getChatFlowVisibleContent(msg, displayContent)
@@ -5925,16 +5928,26 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         return { groups, memberSet };
     }, [projectedMessages]);
 
+    // 信的小字點一下就打開那封信
+    const [openedLetter, setOpenedLetter] = useState<{ letter: FutureLetter; kind: "letter" | "reply" | "sent"; opening: boolean } | null>(null);
+    const openLetter = (msg: ChatMessage) => {
+        const letter = loadFutureLetters().find(item => item.id === msg.mediaData?.letterId);
+        const event = msg.mediaData?.letterEvent;
+        const kind = event === "reply" || event === "letter" ? event : "sent";
+        if (!letter || (kind === "reply" && !letter.reply)) { showChatToast("找不到這封信，可能已經刪掉了"); return; }
+        setOpenedLetter({ letter, kind, opening: kind === "reply" ? letter.replyOpened === false : kind === "letter" && letter.opened === false });
+    };
+
     // 訊息列的事件處理：沒重畫的列也要拿到最新的處理函式（例如多選模式的判斷），
     // 所以列裡一律呼叫這組固定參照，它再轉給本次渲染的版本。
     const rowEventHandlersRef = useRef({
         handleMessagePointerDown, handleMessagePointerUp, handleMessagePointerCancel, openMessageContextMenu,
-        handleApproveMemoryWrite, handleIgnoreMemoryWrite, sendRichMessage,
+        handleApproveMemoryWrite, handleIgnoreMemoryWrite, sendRichMessage, openLetter,
     });
     useLayoutEffect(() => {
         rowEventHandlersRef.current = {
             handleMessagePointerDown, handleMessagePointerUp, handleMessagePointerCancel, openMessageContextMenu,
-            handleApproveMemoryWrite, handleIgnoreMemoryWrite, sendRichMessage,
+            handleApproveMemoryWrite, handleIgnoreMemoryWrite, sendRichMessage, openLetter,
         };
     });
     const rowEvents = useMemo(() => ({
@@ -5945,6 +5958,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         handleApproveMemoryWrite: (msg: ChatMessage) => rowEventHandlersRef.current.handleApproveMemoryWrite(msg),
         handleIgnoreMemoryWrite: (msg: ChatMessage) => rowEventHandlersRef.current.handleIgnoreMemoryWrite(msg),
         sendRichMessage: (...args: Parameters<typeof sendRichMessage>) => rowEventHandlersRef.current.sendRichMessage(...args),
+        openLetter: (msg: ChatMessage) => rowEventHandlersRef.current.openLetter(msg),
     }), []);
     // 長按開選單的那一列每次都重畫（選單裡的處理函式要是最新的）
     const activeRowRenderToken = {};
@@ -6670,6 +6684,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                         onPointerUp={(e) => {
                                             const wasLongPress = longPressTriggeredRef.current;
                                             rowEvents.handleMessagePointerUp(e);
+                                            if (msg.mediaData?.letterEvent && !wasLongPress && e.button === 0) rowEvents.openLetter(msg);
                                             if (blacklistEvent && !wasLongPress) {
                                                 setExpandedBlacklistEventIds(prev => {
                                                     const next = new Set(prev);
@@ -6689,7 +6704,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                             }
                                         }}
                                         onContextMenu={(e) => { e.preventDefault(); rowEvents.openMessageContextMenu(msg.id, { x: e.clientX, y: e.clientY }); }}
-                                        className={isCompactSystemInstruction
+                                        className={msg.mediaData?.letterEvent
+                                            ? "chat-sys-msg chat-day-stamp chat-letter-note relative cursor-pointer"
+                                            : isCompactSystemInstruction
                                             ? "chat-sys-msg break-all max-w-[90%] relative cursor-pointer"
                                             : isSystemInstruction
                                             ? "chat-system-instruction-card relative cursor-pointer"
@@ -6701,7 +6718,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                             }`}
                                         {...(activeMessageId === msg.id ? { "data-active": "" } : {})}
                                     >
-                                        {isCompactSystemInstruction ? (
+                                        {msg.mediaData?.letterEvent ? (
+                                            <span className="chat-letter-note-text">{getSystemInstructionDisplayContent(msg.content)}</span>
+                                        ) : isCompactSystemInstruction ? (
                                             <span>{getSystemInstructionDisplayContent(msg.content)}</span>
                                         ) : isSystemInstruction ? (
                                             <SystemInstructionCard content={msg.content} />
@@ -6740,7 +6759,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                     : msg.content.startsWith("⚠️") ? <span className="chat-error-text"><ErrorText text={msg.content} /></span> : formatSysMsgForUI(msg.content, msg)}
                                             </>
                                         )}
-                                        {activeMessageId === msg.id && renderSystemContextMenu(msg)}
+                                        {activeMessageId === msg.id && (msg.mediaData?.letterEvent
+                                            ? renderDeleteOnlyContextMenu(() => handleDeleteMessage(getStoredActionMessageId(msg)), () => startMultiSelectFromMessage(msg))
+                                            : renderSystemContextMenu(msg))}
                                     </div>
                                 ) : msg.isRetracted ? (
                                     <div
@@ -7626,6 +7647,17 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             )}
 
             {/* Chat toast notification (overlay, does not affect layout) */}
+            {openedLetter && (
+                <LetterReader
+                    letter={openedLetter.letter}
+                    kind={openedLetter.kind}
+                    opening={openedLetter.opening}
+                    onClose={() => {
+                        if (openedLetter.kind !== "sent") markEnvelopeOpened(openedLetter.letter.id, openedLetter.kind);
+                        setOpenedLetter(null);
+                    }}
+                />
+            )}
             {chatToast && (
                 <div className="chat-toast-overlay">
                     <div className="wp-toast chat-toast-floating">

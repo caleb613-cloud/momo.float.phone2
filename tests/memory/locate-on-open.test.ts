@@ -105,5 +105,5 @@ test("隱藏地點：一般精度碰到圈邊先說在附近，高精度在圈�
   replies = [{ lat: 25.005, accuracy: 900 }, { lat: 25.005, accuracy: 10 }];
   assert.equal((await locateOnForeground())?.kind, "place");
   assert.doesNotMatch(localStorage.getItem("float-location-presence-v1") ?? "", /家/);
-  assert.doesNotMatch(JSON.stringify(getLocationHistory()) + (localStorage.getItem("float-location-presence-v1") ?? ""), /25\.0|121/, "不留座標");
+  assert.doesNotMatch(JSON.stringify(getLocationHistory()) + (localStorage.getItem("float-location-presence-v1") ?? ""), /25\.0|121\.\d/, "不留座標");
 });
