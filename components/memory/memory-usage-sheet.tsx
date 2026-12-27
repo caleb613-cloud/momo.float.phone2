@@ -108,7 +108,9 @@ export function MemoryUsageSheet({ record, onClose }: { record: MemoryUsageRecor
   const saveContent = async (id: string) => {
     const content = draft.trim();
     if (!content) { setError(id, "記憶內容不能為空"); return; }
-    if (content.length > CONTENT_LIMIT) { setError(id, `記憶內容過長，請控制在 ${CONTENT_LIMIT} 字以內`); return; }
+    // 以前就存得比較長的，不比原本長就能存
+    const limit = Math.max(CONTENT_LIMIT, entries[id]?.content.trim().length ?? 0);
+    if (content.length > limit) { setError(id, `記憶內容過長，請控制在 ${limit} 字以內`); return; }
     const ok = await persist(id, async source => {
       const changed = source.content.trim() !== content;
       const embedding = source.type === "long_term"
