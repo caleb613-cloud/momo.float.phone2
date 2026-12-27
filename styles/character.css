@@ -359,6 +359,10 @@
 /* 首頁開小彈窗時，名字和按鈕退淡，不會從玻璃邊緣透出一半的字；貼上方的面板會蓋住標題列的按鈕，直接收起 */
 .char-app:has(> .wt-modal, .modal-overlay) .cs-home :is(.cs-name, .cs-chat) { opacity: .3; }
 .char-app:has(.cs-scrim[data-top]) :is(.cs-head-btn, .cs-head-text) { opacity: 0; }
+/* 配角那張高的視窗會壓到下面那排角色，跟底部面板一樣把那排退淡 */
+.char-app:has(> .wt-modal) .cs-rail { opacity: .16; }
+/* 深色的面板比較透：時區面板後面的大字照片退淡，提示才讀得到 */
+[data-float-theme="dark"][data-float-dark="app"] .char-app:has(.cs-scrim[data-top]) .cs-hero > .cs-portrait { opacity: .16; }
 /* 淺色面板跟卡片同一種淡玻璃，字照位置換深字、白字（見「天空上和雲海上的字」）；深色只在地平線附近墊一層暗。
    --cs-hz：地平線在面板裡的高度。底部面板從下緣算，貼上方的從上緣算，小彈窗置中從中間算 */
 @media (min-width: 501px) { .char-app { --cs-up: 8dvh; } }
@@ -1161,8 +1165,15 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
 .wt-paper-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
 .wt-paper-spacer { flex: 1; }
 .wt-paper-actions .wt-paper-confirm { flex: 1 0 100%; } /* 確認的話自己一行，按鈕留在同一排 */
-.wt-paper input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: #c9d8f8; }
-.wt-paper label:has(> input[type="checkbox"]) { min-height: 44px; }
+.wt-paper-split { display: flex; flex-direction: column; overflow: hidden; }
+.wt-paper-split > :is(.wt-paper-kicker, .wt-paper-foot) { flex: none; }
+.wt-paper-scroll { flex: 0 1 auto; min-height: 0; margin-inline: -4px; padding: 0 4px 14px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(#000 calc(100% - 14px), transparent); mask-image: linear-gradient(#000 calc(100% - 14px), transparent); }
+.wt-paper-scroll::-webkit-scrollbar { display: none; }
+.wt-paper-split .wt-paper-actions { margin-top: 8px; }
+.wt-paper-check { font-family: var(--cs-sans); display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--c-text); font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.5; }
+/* 勾選框跟設定、劇情同一種（styles/home-glass.css、story.css） */
+.wt-paper input[type="checkbox"] { -webkit-appearance: none; appearance: none; flex: none; width: 18px; height: 18px; margin: 0; border: 1px solid color-mix(in srgb, var(--c-text) 80%, transparent); border-radius: 5px; background: transparent center / 13px no-repeat; }
+.wt-paper input[type="checkbox"]:checked { background-color: #c9d8f8; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2314203c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.4 6.4 5 8.9 9.7 3.5'/%3E%3C/svg%3E"); }
 .wt-btn { min-height: 44px; padding: 6px 18px; border-radius: 99px; border: 1px solid var(--cs-edge); color: var(--c-text-title); font-size: calc(14px * var(--app-text-scale, 1)); }
 .wt-paper .wt-btn[aria-pressed] { padding-inline: 4px; border-color: transparent; color: rgb(255 255 255 / 80%); }
 .wt-paper .wt-btn[aria-pressed="true"] { color: #fff; background: linear-gradient(currentColor, currentColor) center calc(100% - 7px) / 20px 1px no-repeat; }
