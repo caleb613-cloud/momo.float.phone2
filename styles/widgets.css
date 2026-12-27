@@ -3641,3 +3641,6 @@
   justify-content: center;
   background: var(--ui-sky);
 }
+
+/* 深色的圓底是淺灰藍，「頭像」兩個字改用深色；淺色照舊 */
+[data-float-theme="dark"] .wg-pc-avatar-mock .wg-upload-hint { color: var(--ui-base-page); }
