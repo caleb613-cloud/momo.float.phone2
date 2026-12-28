@@ -647,8 +647,8 @@
           min-height: 44px;
           max-height: 106px;
           /* 看得到的框上下各矮 7px：這一截（多 2px 空隙）用透明邊框墊著，捲動的字就停在框裡，不會壓到框線 */
-          border: 0 solid transparent;
-          border-width: 9px 0;
+          border: 0 solid transparent !important; /* 聚焦時別處會換邊框顏色 */
+          border-width: 9px 0 !important;
           outline: none;
           resize: none;
           overflow-y: auto;
