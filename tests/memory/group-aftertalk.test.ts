@@ -8,6 +8,7 @@ import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 import { addChatContact, deleteChatMessage, loadChatMessages, loadChatSessions, pushChatMessage, retractChatMessage, saveChatSessions, setActiveChatSessionId } from "../../lib/chat-storage";
 import { createBackupBlob, importBackupBlob } from "../../lib/data-management/backup";
 import { BACKUP_EXCLUDED_KV_KEYS, DATA_MODULES } from "../../lib/data-management/modules";
+import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { runGroupAftertalk } from "../../lib/follow-up-service";
 import { AFTERTALK_RULES, GROUP_AFTERTALK_KEY, aftertalkUses, buildAftertalkPrompt, getAftertalkCap, isAftertalkOn, markAftertalkUsed, planAftertalk, setAftertalkCap, setAftertalkOn } from "../../lib/group-aftertalk";
 import { kvGet, kvRemove, kvSet } from "../../lib/kv-db";
@@ -209,4 +210,16 @@ test("提示詞只有規則：沒有可以照抄的例句", () => {
   const text = buildAftertalkPrompt({ groupName: "群", userName: "小滿", lines: [] });
   assert.ok(!/例如|比如|像是「|例：/.test(text));
   assert.deepEqual(text.match(/「[^」]*」/g), ["「群」"]);
+});
+
+test("這一輪不叫他從上次私聊沒下文的事開口；一般主動訊息照舊", async () => {
+  const s = scene(), session = loadChatSessions().find(item => item.id === s.as)!;
+  const ago = (hours: number) => new Date(Date.now() - hours * 60 * MIN).toISOString();
+  const history = [{ id: "u", sessionId: s.as, role: "user", content: "明天帶傘", createdAt: ago(5) }, { id: "c", sessionId: s.as, role: "assistant", content: "好", createdAt: ago(4.9) }] as never;
+  const text = async (options: object) => JSON.stringify((await buildChatPromptMessages(session, history, { appTags: ["chat", "text"], ...options } as never)).llmMessages);
+  const line = /主動找[^。]{1,12}時可以從這裡開口/;
+  assert.match(await text({ appTags: ["chat", "text", "followup"], followUpCount: 1 }), line);
+  const group = await text({ appTags: ["chat", "text", "group_aftertalk"], groupAftertalk: "群裡剛聊完" });
+  assert.doesNotMatch(group, line);
+  assert.ok(group.includes("群裡剛聊完") && group.includes("明天帶傘"), "私聊紀錄本身還在");
 });
