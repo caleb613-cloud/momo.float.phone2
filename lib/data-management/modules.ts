@@ -587,7 +587,8 @@ export const DATA_MODULES: DataModuleDefinition[] = [
         excludeKeys: [...ownedKvKeys, ...KV_BACKUP_EXCLUDED_KEYS],
         excludePrefixes: ownedKvPrefixes,
       },
-      { type: "localStorage", label: "瀏覽器遺留快取", includeAll: true, excludeKeys: [...RESERVED_LOCAL_STORAGE_KEYS, ...ownedLocalStorageKeys, ...KV_BACKUP_EXCLUDED_KEYS] },
+      // 還沒存進資料庫的暫存（lib/durable-table.ts）：不進備份，清快取也不能刪
+      { type: "localStorage", label: "瀏覽器遺留快取", includeAll: true, excludePrefixes: ["float_rescue_v1:"], excludeKeys: [...RESERVED_LOCAL_STORAGE_KEYS, ...ownedLocalStorageKeys, ...KV_BACKUP_EXCLUDED_KEYS] },
     ],
   },
 ];

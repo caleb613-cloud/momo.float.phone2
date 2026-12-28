@@ -15,8 +15,43 @@ const QUICK_RETRY_MS = 300;
 const RETRY_MIN_MS = 10_000;
 const RETRY_MAX_MS = 60_000;
 
+// ── 還沒存進資料庫的，另外留一份在 localStorage ──
+// 資料庫卡死時補寫也進不去，這時關掉就不見了。每一筆自己一個鍵，確定存好就拿掉；下次打開先接回來。
+export const RESCUE_PREFIX = "float_rescue_v1:";
+const RESCUE_ITEM_MAX = 800_000;
+const RESCUE_TOTAL_MAX = 2_000_000;
+/** 寫了這麼久還沒好，就先留一份 */
+const RESCUE_AFTER_MS = 1_500;
+const store = (): Storage | null => { try { return typeof window !== "undefined" ? window.localStorage ?? null : null; } catch { return null; } };
+const rescueKeys = (prefix: string): string[] => {
+    const box = store(), keys: string[] = [];
+    for (let i = 0; box && i < box.length; i += 1) { const key = box.key(i); if (key?.startsWith(prefix)) keys.push(key); }
+    return keys;
+};
+/** 圖檔這種不能變成文字的不留 */
+const asText = (value: unknown): string | null => {
+    try {
+        return JSON.stringify(value, (_key, part) => {
+            if ((typeof Blob !== "undefined" && part instanceof Blob) || part instanceof ArrayBuffer || ArrayBuffer.isView(part)) throw new Error("binary");
+            return part;
+        });
+    } catch { return null; }
+};
+const _tables = new Map<Dexie, Set<DurableTable<never>>>();
+const _restored = new Map<Dexie, Promise<void>>();
+/** 上次沒存進去的先寫回資料庫，再讀。同一次打開只做一次 */
+export function restoreRescued(db: Dexie): Promise<void> {
+    let work = _restored.get(db);
+    if (!work) {
+        work = (async () => { for (const table of _tables.get(db) ?? []) await table.restoreRescued(); })();
+        _restored.set(db, work);
+    }
+    return work;
+}
+
 /** 讀取前先確定連得上；連線被系統關掉時重開再讀，還是不行才丟錯。不會把讀不到當成沒有資料。 */
 export async function readWithReopen<R>(db: Dexie, read: () => Promise<R>, delays: number[] = [150, 600]): Promise<R> {
+    await restoreRescued(db);
     for (let attempt = 0; ; attempt += 1) {
         try {
             return await read();
@@ -104,6 +139,7 @@ function track<R>(rows: number, work: Promise<R>): Promise<R> {
     _active.set(work, rows);
     const wasBusy = hasBusyWrites();
     _activeRows += rows;
+    listenOnce();
     const done = () => {
         _active.delete(work);
         const before = hasBusyWrites();
@@ -154,6 +190,8 @@ function listenOnce(): void {
         event.returnValue = "";
     });
     // 切到背景前、回到前景後各補一次：iPhone 常在背景把連線關掉
+    if (typeof window !== "undefined") window.addEventListener?.("pagehide", rescueAll);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) rescueAll(); });
     document.addEventListener("visibilitychange", () => { if (_dirty.size > 0) void retryPendingWrites(); });
 }
 
@@ -162,6 +200,11 @@ export function pendingWriteCount(): number {
     let total = 0;
     for (const table of _dirty) total += table.pendingCount;
     return total;
+}
+
+/** 要離開畫面了：還沒存好的每一筆都先留一份 */
+function rescueAll(): void {
+    for (const tables of _tables.values()) for (const table of tables) table.rescue();
 }
 
 /** 立刻補寫一次。 */
@@ -193,6 +236,7 @@ export async function ensureNoPendingWrites(): Promise<void> {
     if (_dirty.size === 0 && _active.size === 0) return;
     const left = await waitForWrites();
     if (left > 0) throw new Error(`還有 ${left} 筆變更沒存進手機（多半是空間滿了），先清出空間再還原`);
+    for (const key of rescueKeys(RESCUE_PREFIX)) store()?.removeItem(key);
 }
 
 export class DurableTable<T> {
@@ -213,7 +257,57 @@ export class DurableTable<T> {
         private readonly table: Dexie.Table<T, string>,
         private readonly keyOf: (value: T) => string,
         private readonly onSaved?: (key: string) => void,
-    ) {}
+    ) {
+        _tables.set(db, (_tables.get(db) ?? new Set()).add(this as unknown as DurableTable<never>));
+    }
+
+    /** 還沒確定存好的，每一筆最新的那份 */
+    private open = new Map<string, Op<T>>();
+    private get rescueName(): string { return `${RESCUE_PREFIX}${this.db.name}:${this.table.name}:`; }
+
+    rescue(): void {
+        const box = store();
+        if (!box || this.open.size === 0) return;
+        let room = RESCUE_TOTAL_MAX;
+        // 新的先留：放不下時少的是最早的
+        for (const [key, op] of [...this.open].reverse()) {
+            const text = op.type === "put" ? asText(op.value) : null;
+            if (op.type === "put" && (text === null || text.length > RESCUE_ITEM_MAX || text.length > room)) {
+                // 留不下新的，舊的那份也不能留著，下次會接回舊的
+                box.removeItem(this.rescueName + key);
+                continue;
+            }
+            room -= text?.length ?? 0;
+            try { box.setItem(this.rescueName + key, op.type === "put" ? `p${text}` : "d"); } catch { box.removeItem(this.rescueName + key); }
+        }
+    }
+
+    private saved(ops: Array<[string, Op<T>]>, whole = false): void {
+        for (const [key, op] of ops) if (this.open.get(key) === op) this.open.delete(key);
+        const box = store();
+        if (!box) return;
+        const names = whole || ops.length > 200 ? rescueKeys(this.rescueName) : ops.map(([key]) => this.rescueName + key);
+        for (const name of names) if (!this.open.has(name.slice(this.rescueName.length))) box.removeItem(name);
+    }
+
+    async restoreRescued(): Promise<void> {
+        const box = store();
+        const names = rescueKeys(this.rescueName);
+        if (!box || names.length === 0) return;
+        const ops: Array<[string, Op<T>]> = [];
+        for (const name of names) {
+            const raw = box.getItem(name) ?? "", key = name.slice(this.rescueName.length);
+            if (this.open.has(key)) continue;
+            if (raw === "d") { ops.push([key, { type: "delete" }]); continue; }
+            try { ops.push([key, { type: "put", value: JSON.parse(raw.slice(1)) as T }]); } catch { box.removeItem(name); }
+        }
+        await this.write(ops).catch(() => undefined);
+    }
+
+    /** 還沒寫進去的值（讀出來的那份要用這個蓋上去） */
+    unsaved(): Array<[string, T | null]> {
+        return [...this.pending].map(([key, op]) => [key, op.type === "put" ? op.value : null]);
+    }
 
     get pendingCount(): number {
         return this.pending.size + (this.keep && this.pending.size === 0 ? 1 : 0);
@@ -247,13 +341,15 @@ export class DurableTable<T> {
         const ops = values.map(value => [this.keyOf(value), { type: "put", value }] as [string, Op<T>]);
         this.pending.clear();
         this.keep = null;
-        for (const [key, op] of ops) this.latest.set(key, { seq, op });
+        this.open.clear();
+        for (const [key, op] of ops) { this.latest.set(key, { seq, op }); this.open.set(key, op); }
         this.inFlight += 1;
         try {
             await this.guarded(this.db.transaction("rw", this.table, async () => {
                 await this.table.clear();
                 await this.table.bulkPut(values);
             }), ops, true);
+            this.saved(ops, true);
             for (const [key] of ops) this.onSaved?.(key);
             this.settle();
         } catch (err) {
@@ -275,12 +371,17 @@ export class DurableTable<T> {
         const seq = ++this.seq;
         for (const [key, op] of ops) {
             this.latest.set(key, { seq, op });
+            this.open.delete(key);
+            this.open.set(key, op);
             this.pending.delete(key);
             if (op.type === "put") this.keep?.add(key);
         }
         this.inFlight += 1;
         try {
+            // 已經有存不進去的：新的這筆也先留一份
+            if (this.pending.size > 0 || this.stalled > 0) this.rescue();
             await this.guarded(this.run(ops), ops, false);
+            this.saved(ops);
             for (const [key] of ops) this.onSaved?.(key);
             this.settle();
         } catch (err) {
@@ -294,6 +395,10 @@ export class DurableTable<T> {
 
     /** 卡住太久就當成失敗；後來才寫成的，不能讓它蓋掉更新的那份 */
     private guarded(work: Promise<unknown>, ops: Array<[string, Op<T>]>, whole: boolean): Promise<unknown> {
+        const early = setTimeout(() => this.rescue(), RESCUE_AFTER_MS);
+        (early as { unref?: () => void }).unref?.();
+        const stop = () => clearTimeout(early);
+        work.then(stop, stop);
         return orStall(work, ops.length, ok => {
             this.stalled -= 1;
             if (ok) this.arrivedLate(new Map(ops), whole);
@@ -305,6 +410,7 @@ export class DurableTable<T> {
     }
 
     private arrivedLate(written: Map<string, Op<T>>, whole: boolean): void {
+        this.saved([...written]);
         for (const [key, op] of written) if (this.pending.get(key) === op) { this.pending.delete(key); this.onSaved?.(key); }
         // 整批替換會先清空：後來才寫的每一筆都要再補一次，不只重複的那幾筆
         for (const [key, { op }] of this.latest) {
@@ -353,9 +459,11 @@ export class DurableTable<T> {
         // 沒有 IndexedDB 的環境（伺服器、測試）留著也沒用
         if (isIndexedDbMissing(err)) {
             this.pending.clear();
+            this.open.clear();
             this.keep = null;
         }
         this.settle();
+        this.rescue();
         if (this.pending.size === 0 && !this.keep) return;
         _dirty.add(this as unknown as DurableTable<never>);
         announce();
@@ -393,6 +501,7 @@ export class DurableTable<T> {
                     if (puts.length > 0) await this.table.bulkPut(puts);
                 }), ops, false);
                 if (this.keep === keep) this.keep = null;
+                this.saved(ops);
                 for (const [key, op] of ops) if (this.pending.get(key) === op) { this.pending.delete(key); this.onSaved?.(key); }
             } catch (err) {
                 if (classifyStorageError(err) === "unavailable") {
@@ -439,7 +548,7 @@ export class DurableTable<T> {
             } catch (err) {
                 // 內容本身存不了（不是空間也不是連線），再試也一樣，不一直卡著
                 if (classifyStorageError(err) === "other") {
-                    if (this.pending.get(key) === op) this.pending.delete(key);
+                    if (this.pending.get(key) === op) { this.pending.delete(key); this.saved([[key, op]]); }
                 } else {
                     failures += 1;
                 }

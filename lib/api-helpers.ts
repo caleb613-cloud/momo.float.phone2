@@ -2,6 +2,7 @@
 // Unified API helpers — single source of truth for provider URL resolution,
 // request headers, and response parsing. All LLM-calling modules should use these.
 
+import { savingBlocked } from "./save-gate";
 import { geminiBlockedMessage, geminiSafetySettings, isGeminiSafetyReason } from "./gemini-safety";
 import type { ApiConfig } from "./settings-types";
 import { pushApiLog } from "./api-log-store";
@@ -115,6 +116,8 @@ export async function simpleLLMCall(
     if (!baseUrl || !config.apiKey) {
         return { content: null, error: baseUrl ? MISSING_API_KEY_MESSAGE : MISSING_API_URL_MESSAGE };
     }
+    const blocked = savingBlocked();
+    if (blocked) return { content: null, error: blocked };
 
     const headers = buildRequestHeaders(config, baseUrl);
     const temperature = options?.temperature ?? 0.7;

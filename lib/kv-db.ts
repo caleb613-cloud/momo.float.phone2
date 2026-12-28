@@ -143,6 +143,12 @@ export function hydrateKvDb(): Promise<void> {
             _stored.set(key, value);
         }
 
+        // 上次沒存進去、這次也還寫不進去的：畫面照新的那份
+        for (const [key, entry] of kvWrites.unsaved()) {
+            _stored.delete(key);
+            if (entry) _cache.set(key, entry.value); else _cache.delete(key);
+        }
+
         // Migrate from localStorage
         const batch: { key: string; value: string }[] = [];
         const removeKeys = new Set<string>();
