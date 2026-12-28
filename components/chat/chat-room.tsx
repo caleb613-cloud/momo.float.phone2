@@ -7102,7 +7102,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     </div>
                 )}
                 {/* Scroll anchor: browser keeps this in view when content above changes height */}
-                <div className="chat-reply-version-anchor" style={{ overflowAnchor: 'auto', height: versionView ? 9 : 1 }}>
+                <div className="chat-reply-version-anchor" style={{ overflowAnchor: 'auto', ...(versionView ? { height: 8, flexShrink: 0 } : { height: 1 }) }}>
                     {versionView && <ReplyVersionPager view={versionView} onChange={showReplyVersion} onLocked={lock => showChatToast(VERSION_LOCK_TEXT[lock], 4000)} />}
                 </div>
             </div>
