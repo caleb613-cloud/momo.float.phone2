@@ -469,16 +469,21 @@ export const BACK_TO_CHAT_HINT_NO_MEET = "現在回到傳訊息：用聊天訊�
 /** 劇情 App 是一起寫的故事：可以聊起，但不是真的發生過 */
 export const BACK_TO_CHAT_HINT_STORY = "現在回到傳訊息：用聊天訊息說話，不要寫動作或旁白；剛剛的劇情是你們一起寫的故事，可以聊起，但不是真的發生過。";
 
-// 只在線下記錄的原始字串變動時才重新解析
-const recentCache = new Map<string, { raw: string; turns: ChatOfflineTurn[] }>();
-function recentOfflineTurns(sessionId: string): ChatOfflineTurn[] {
+// 只在線下記錄的原始字串變動、或時間跨過下一則的時刻時才重新解析
+const recentCache = new Map<string, { raw: string; turns: ChatOfflineTurn[]; from: number; until: number }>();
+/** 最近幾輪；時間還沒到的（時鐘校正前留下的）不算 */
+function recentOfflineTurns(sessionId: string, nowMs: number): ChatOfflineTurn[] {
   let raw = "";
   try { raw = kvGet(`ai_phone_chat_offline_turns:${sessionId}`) || ""; } catch { return []; }
   if (!raw) return [];
   const hit = recentCache.get(sessionId);
-  if (hit && hit.raw === raw) return hit.turns;
-  const turns = loadChatOfflineTurns(sessionId).slice(-TURNS_SCAN);
-  recentCache.set(sessionId, { raw, turns });
+  if (hit && hit.raw === raw && !(nowMs < hit.from) && !(nowMs >= hit.until)) return hit.turns;
+  const all = loadChatOfflineTurns(sessionId);
+  const timeAt = (i: number) => Date.parse(all[i]?.createdAt ?? "");
+  let end = all.length;
+  while (end > 0 && timeAt(end - 1) > nowMs) end -= 1;
+  const turns = all.slice(Math.max(0, end - TURNS_SCAN), end);
+  recentCache.set(sessionId, { raw, turns, from: timeAt(end - 1), until: timeAt(end) });
   return turns;
 }
 
@@ -490,8 +495,13 @@ function plain(text: string): string {
     .trim();
 }
 
+// 截短時不把一個表情符號切成兩半
+const headOf = (text: string, max: number) => text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+const tailOf = (text: string, max: number) => text.slice(-max).replace(/^[\uDC00-\uDFFF]/, "");
+
+/** 他最近一次說話的時間；從最新往回找到就停 */
 function lastAssistantTime(history: ChatMessage[]): number {
-  for (let i = history.length - 1; i >= 0 && i >= history.length - 40; i -= 1) {
+  for (let i = history.length - 1; i >= 0; i -= 1) {
     const m = history[i];
     if (m.role === "assistant" && m.createdAt) {
       const t = new Date(m.createdAt).getTime();
@@ -529,8 +539,8 @@ function storyProse(m: { rawContent: string }): string {
   return text;
 }
 
-function chatOfflineScene(sessionId: string): Scene | null {
-  const turns = recentOfflineTurns(sessionId);
+function chatOfflineScene(sessionId: string, nowMs: number): Scene | null {
+  const turns = recentOfflineTurns(sessionId, nowMs);
   if (!turns.length) return null;
   const at = new Date(turns[turns.length - 1].createdAt).getTime();
   if (!Number.isFinite(at)) return null;
@@ -541,13 +551,15 @@ function chatOfflineScene(sessionId: string): Scene | null {
   return { at, source: "線下", group: false, lines };
 }
 
-function storyScene(characterId: string | undefined): Scene | null {
+function storyScene(characterId: string | undefined, nowMs: number): Scene | null {
   if (!characterId) return null;
   const scene = loadRecentStorySceneForBridge(characterId, TURNS_SCAN * 2);
   if (!scene) return null;
-  const at = new Date(scene.messages[scene.messages.length - 1].createdAt).getTime();
+  const messages = scene.messages.filter((m) => !(Date.parse(m.createdAt) > nowMs));
+  if (!messages.length) return null;
+  const at = new Date(messages[messages.length - 1].createdAt).getTime();
   if (!Number.isFinite(at)) return null;
-  return { at, source: "劇情", group: scene.group, lines: scene.messages.map((m) => ({ role: m.role, text: storyProse(m) })) };
+  return { at, source: "劇情", group: scene.group, lines: messages.map((m) => ({ role: m.role, text: storyProse(m) })) };
 }
 
 /**
@@ -557,7 +569,7 @@ function storyScene(characterId: string | undefined): Scene | null {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function lastOfflineSceneAt(sessionId: string, characterId?: string): number {
   try {
-    return chatOfflineScene(sessionId)?.at ?? 0;
+    return chatOfflineScene(sessionId, Date.now())?.at ?? 0;
   } catch {
     return 0;
   }
@@ -566,8 +578,8 @@ export function lastOfflineSceneAt(sessionId: string, characterId?: string): num
 /** 回傳要附在最新訊息附近的系統段落（0～2 段）。
  *  只取這個角色「最近一次」使用者也在場的見面場景（聊天線下或劇情 App，誰新用誰），同一段不重複注入。 */
 export function buildOfflineBridgeMessages(input: OfflineBridgeInput): string[] {
-  const a = chatOfflineScene(input.sessionId);
-  const b = storyScene(input.characterId);
+  const a = chatOfflineScene(input.sessionId, input.now.getTime());
+  const b = storyScene(input.characterId, input.now.getTime());
   const scene = a && b ? (b.at > a.at ? b : a) : (a || b);
   if (!scene) return [];
   const age = input.now.getTime() - scene.at;
@@ -582,12 +594,17 @@ export function buildOfflineBridgeMessages(input: OfflineBridgeInput): string[] 
     const { role, text } = scene.lines[i];
     if (!text) continue;
     let line: string;
+    const room = PROSE_MAX_CHARS - used;
     if (role === "user") {
-      line = `${input.userName}：${text.length > USER_LINE_MAX ? `${text.slice(0, USER_LINE_MAX)}…` : text}`;
+      const prefix = `${input.userName}：`;
+      line = prefix + (text.length > USER_LINE_MAX ? `${headOf(text, USER_LINE_MAX)}…` : text);
+      if (line.length > room) {
+        if (room <= prefix.length + 20) break;
+        line = `${prefix}${headOf(text, room - prefix.length - 1)}…`;
+      }
     } else {
-      const room = PROSE_MAX_CHARS - used;
       if (charPrefix.length + text.length <= room) line = charPrefix + text;
-      else if (room > charPrefix.length + 20) line = `${charPrefix}…${text.slice(-(room - charPrefix.length - 1))}`;
+      else if (room > charPrefix.length + 20) line = `${charPrefix}…${tailOf(text, room - charPrefix.length - 1)}`;
       else break;
     }
     chunks.unshift(line);

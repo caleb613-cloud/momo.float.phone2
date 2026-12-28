@@ -70,6 +70,11 @@ function normalizeTurn(value: unknown): ChatOfflineTurn | null {
     };
 }
 
+/** 按實際時刻排：匯入的資料可能混用 Z 和 +08:00 兩種寫法。認不出的時間照舊比字面 */
+function byTurnTime(a: ChatOfflineTurn, b: ChatOfflineTurn): number {
+    return Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.createdAt.localeCompare(b.createdAt);
+}
+
 export function loadChatOfflineTurns(sessionId: string): ChatOfflineTurn[] {
     try {
         const raw = kvGet(storageKey(sessionId));
@@ -78,7 +83,7 @@ export function loadChatOfflineTurns(sessionId: string): ChatOfflineTurn[] {
         return parsed
             .map(normalizeTurn)
             .filter((turn): turn is ChatOfflineTurn => Boolean(turn))
-            .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+            .sort(byTurnTime);
     } catch {
         return [];
     }

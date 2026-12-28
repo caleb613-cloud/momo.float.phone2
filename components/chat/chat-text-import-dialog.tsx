@@ -44,7 +44,8 @@ export function ChatTextImportDialog({
             for (const s of next.speakers) {
                 defaults[s.name] = s.name === characterName ? "character" : s.name === userName ? "me" : "skip";
             }
-            setParsed(next);
+            // 對得上名字的排前面：只列得出前幾位，預選的一定要看得到、改得了
+            setParsed({ ...next, speakers: [...next.speakers].sort((a, b) => Number(defaults[b.name] !== "skip") - Number(defaults[a.name] !== "skip")) });
             setRoles(defaults);
             if (next.lines.length === 0) setResult({ success: false, message: "找不到「名字：內容」格式的行" });
         } finally {
@@ -53,9 +54,11 @@ export function ChatTextImportDialog({
         }
     };
 
-    const keptCount = parsed
-        ? parsed.lines.filter(l => roles[l.speaker] === "me" || roles[l.speaker] === "character").length
-        : 0;
+    // 跟真正匯入時一樣：空白的不算
+    const kept = parsed
+        ? parsed.lines.filter(l => (roles[l.speaker] === "me" || roles[l.speaker] === "character") && l.content.trim())
+        : [];
+    const keptCount = kept.length;
 
     const runImport = async () => {
         if (!parsed || busy) return;
@@ -75,9 +78,7 @@ export function ChatTextImportDialog({
         }
     };
 
-    const preview = parsed
-        ? parsed.lines.filter(l => roles[l.speaker] === "me" || roles[l.speaker] === "character").slice(0, 5)
-        : [];
+    const preview = kept.slice(0, 5);
 
     return (
         <div className="modal-overlay" data-ui="modal" onClick={busy ? undefined : onClose}>

@@ -155,7 +155,8 @@ export function clearStatusRegionConfig(sessionId: string): void {
 export function saveStatusRegionConfig(sessionId: string, config: StatusRegionConfig): void {
     if (typeof window === "undefined") return;
     const all = loadAll();
-    if (config.mode === "native" && !config.contract.trim() && !config.renderHtml.trim()) {
+    // 全域那份存成原生等於沒設定；單一聊天明確選原生要留著，才蓋得過全域（恢復全域走 clearStatusRegionConfig）
+    if (sessionId === GLOBAL_CHAT_STATUS_REGION_ID && config.mode === "native" && !config.contract.trim() && !config.renderHtml.trim()) {
         delete all[sessionId];
     } else {
         all[sessionId] = config;

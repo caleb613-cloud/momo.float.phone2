@@ -44,6 +44,7 @@ import type { MemoryConfig, MemoryEntry } from "./memory-types";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { MEMORY_USE_NOTE, formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext, type RecentBlock, type UnifiedRecentItem } from "./short-term-assembler";
+import { retractedSeen } from "./retracted-messages";
 import { applyEditRegex, assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
 import { MacroEngine } from "./macro-engine";
 import {
@@ -1282,7 +1283,10 @@ function buildWeixinCloudWorldBookActivationContext(
   context: WeixinCloudPromptContext,
   history: ChatMessage[],
 ): string {
+  const seen = retractedSeen(history);
   const recentHistory = history
+    // 沒讀到就收回的字不拿來觸發（和私聊、群聊同一套）
+    .map((message, index) => (message.isRetracted && !seen[index] ? { ...message, content: "" } : message))
     // 烘焙模板時歷史末尾掛著一串深度哨兵，不能讓它們頂掉真正的近期對話，
     // 否則世界書關鍵詞啟用會在最關鍵的最近 10 條上什麼都匹配不到。
     .filter(message => !isWeixinCloudDepthSlotMessage(message))
