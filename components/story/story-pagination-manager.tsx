@@ -25,7 +25,7 @@ export type StoryBranchCreateInput = {
 };
 
 type StoryPaginationManagerProps = {
-  view: "all" | "cast" | "catalog";
+  view: "cast" | "catalog";
   onClose: () => void;
   characters: Character[];
   /** 選單只列這些人（角色顯示的順序，隱藏的不在） */
@@ -204,7 +204,7 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
                       if (next) props.onGroupRename(group.id, next);
                     }}>改名</button>
                     <button type="button" aria-label={`刪除${group.name}`} onClick={() => {
-                      if (window.confirm(`刪除“${group.name}”及其全部劇情分頁？此操作不可恢復。`)) props.onGroupDelete(group.id);
+                      if (window.confirm(`刪除「${group.name}」和它的全部劇情分頁？無法復原。`)) props.onGroupDelete(group.id);
                     }}><TrashIcon width={16} /></button>
                   </div>
                 </div>
@@ -230,30 +230,10 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
       </section>
       </>}
 
-      {props.view === "all" ? <section className="story-settings-card">
-        <div className="story-settings-card-head">
-          <div><h2>劇情分頁設定</h2><p>主線固定為第一章；分線擁有各自獨立的訊息進度</p></div>
-        </div>
-        <div className="story-pagination-summary">
-          <button
-            type="button"
-            data-active={(activeSession?.branchId || "main") === "main" ? "true" : undefined}
-            onClick={() => mainSession && props.onSessionSelect(mainSession.id)}
-          >
-            <span><strong>主線劇情</strong><small>預設 · 不可刪除</small></span>
-            <ChevronRightIcon width={16} />
-          </button>
-          <button type="button" onClick={() => setCatalogOpen(true)}>
-            <span><strong>分線劇情</strong><small>{Math.max(0, props.sessions.length - 1)} 條分線 · 開啟目錄管理</small></span>
-            <ChevronRightIcon width={16} />
-          </button>
-        </div>
-      </section> : null}
-
       {catalogOpen ? (
         <div className="story-catalog-overlay">
           <header className="story-settings-header">
-            <button type="button" onClick={closeCatalog} aria-label={props.view === "catalog" ? "返回劇情" : "返回劇情設定"}><ChevronLeftIcon width={21} /></button>
+            <button type="button" onClick={closeCatalog} aria-label="返回劇情"><ChevronLeftIcon width={21} /></button>
             <strong>劇情目錄</strong>
             <span />
           </header>

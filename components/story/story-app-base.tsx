@@ -683,7 +683,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const [cssFromSettings, setCssFromSettings] = useState(false);
   const [quickStoryOpen, setQuickStoryOpen] = useState(false);
   const [quickStoryIndependent, setQuickStoryIndependent] = useState(false);
-  // 選劇本、他現在以為的、故事檔案、結局
+  // 選劇本、故事檔案、結局
   const [sheet, setSheet] = useState<StorySheet | null>(null);
   const [hideSpoilers, setHideSpoilers] = useState(loadStoryHideSpoilers);
   const [playingVoiceSegmentId, setPlayingVoiceSegmentId] = useState<string | null>(null);
@@ -2650,7 +2650,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
             <p><strong>{userIdentity?.name || "我"}、{storyDisplayName}</strong><span>{messages.length} 則訊息 · {storyStatus}</span></p>
             <button type="button" role="menuitem" onClick={() => openSettings("cast")}>選擇角色</button>
             <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setQuickStoryOpen(true); }}>新劇情</button>
-            {hideSpoilers ? null : <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setSheet({ kind: "know" }); }}>他現在以為的</button>}
             <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setSheet({ kind: "file" }); }}>故事檔案</button>
             <button type="button" role="menuitem" onClick={() => openSettings("all")}>劇情設定</button>
           </div>
@@ -2776,7 +2775,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
         wallpaper={uiPrefs.wallpaper}
         style={storyShellStyle}
         hideSpoilers={hideSpoilers}
-        onHideSpoilers={() => changeHideSpoilers(true)}
         onEdits={(fileEdits) => applySessionUpdates({ fileEdits })}
         onWorld={applySessionUpdates}
         onStart={handleScriptStart}
@@ -2819,7 +2817,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       {cssModalOpen && (
         <div className="story-settings-page story-css-page">
           <header className="story-settings-header">
-            <button type="button" onClick={() => { setCssModalOpen(false); if (cssFromSettings) openSettings("all"); }} aria-label={cssFromSettings ? "返回劇情設定" : "返回劇情"}><LineIcon name="back" /></button>
+            <button type="button" onClick={() => { setCssModalOpen(false); if (cssFromSettings) openSettings("advanced"); }} aria-label={cssFromSettings ? "返回進階" : "返回劇情"}><LineIcon name="back" /></button>
             <strong>頁面樣式</strong>
             <span />
           </header>
