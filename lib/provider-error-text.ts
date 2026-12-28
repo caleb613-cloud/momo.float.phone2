@@ -1,4 +1,5 @@
 // 廠商錯誤訊息可能是簡體、繁體或 OpenCC 轉過的寫法；比對關鍵字前先統一成同一種。
+import { THINKING_REJECTED_TEXT, isThinkingRejection } from "./thinking-level";
 
 const CHAR_MAP: Record<string, string> = {
     参: "參", 数: "數", 当: "當", 请: "請", 体: "體", 图: "圖", 视: "視", 觉: "覺",
@@ -66,6 +67,8 @@ export function isStreamingUnsupportedError(error: unknown): boolean {
 /** 這個拒收跟串流有關嗎：內容太長、圖片、模型名稱這些錯，換傳法也沒用，只會多扣一次 */
 export function isStreamRejection(status: number, text: string): boolean {
     if (![400, 404, 405, 415, 422, 501].includes(status)) return false;
+    // 推理強度被拒：換傳法再送也一樣，只會多扣一次
+    if (isThinkingRejection(status, text)) return false;
     return /stream|sse/i.test(text) || !/image|vision|圖片|图片|context|token|model|too long|過長|过长|太長/i.test(text);
 }
 
@@ -88,6 +91,7 @@ export function explainProviderError(error: unknown, full = false): string | nul
     const status = Number(/(?:Error|錯誤|HTTP|status)[^\d\n]{0,3}([1-5]\d{2})\b/i.exec(text)?.[1] ?? 0);
     if (status >= 400) {
         const tail = `（${status}）`;
+        if (isThinkingRejection(status, text)) return `${THINKING_REJECTED_TEXT}${tail}`;
         if (/insufficient[_ ]?(?:quota|balance|user[_ ]quota|credit)|exceeded your current quota|credit balance|billing|餘額|餘额|余额|欠費|欠费|額度不足|额度不足/i.test(text) || status === 402) {
             return `帳號額度用完了，到服務商那邊儲值，或到「API 設定」換一組${tail}`;
         }

@@ -1,6 +1,7 @@
 "use client";
 
 import { withoutSecrets } from "@/lib/plain-error";
+import { THINKING_LEVELS, normalizeThinkingLevel, thinkingLevelProblem } from "@/lib/thinking-level";
 import { GEMINI_SAFETY_OPTIONS, normalizeGeminiSafetyThreshold } from "@/lib/gemini-safety";
 import { useState, useEffect, useCallback, useContext } from "react";
 import { Plus, RefreshCw, Rss, AlertCircle, FileEdit, Trash2, X, Check, List } from "lucide-react";
@@ -540,6 +541,25 @@ export function ApiSettings() {
                                                 />
                                             </span>
                                         </div>
+
+                                        {!isEmbeddingModelName(config.defaultModel) && (
+                                            <div className="flex flex-col gap-1 mt-2">
+                                                <label className="menu-desc ml-1" htmlFor={`thinking-${config.id}`}>推理強度</label>
+                                                <select
+                                                    id={`thinking-${config.id}`}
+                                                    value={config.thinkingLevel ?? ""}
+                                                    onChange={(e) => updateConfig(config.id, { thinkingLevel: normalizeThinkingLevel(e.target.value) })}
+                                                    className="ui-select"
+                                                >
+                                                    <option value="">自動（照模型原本的）</option>
+                                                    {THINKING_LEVELS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                                </select>
+                                                <span className="menu-desc ml-1 whitespace-normal leading-[1.45]">
+                                                    {(config.thinkingLevel && thinkingLevelProblem(config, config.thinkingLevel))
+                                                        || "回覆前先想多久。選高會想得比較久，回覆變慢、用量也變多。用這一組的地方都會照這個。"}
+                                                </span>
+                                            </div>
+                                        )}
 
                                         {config.provider === "Google" && (
                                             <div className="flex flex-col gap-1 mt-2">
