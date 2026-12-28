@@ -2130,7 +2130,7 @@ export function buildPrivateChatRealWorldParts(input: {
             } catch { /* 一起看段落失敗不影響回覆 */ }
         }
         try {
-            realWorldBlocks.push(buildTaiwanPhrasingLine());
+            realWorldBlocks.push(buildTaiwanPhrasingLine(input.isOfflineMode));
             realWorldBlocks.push(buildCharLanguageLine(character.id));
         } catch { /* 用語段落失敗不影響回覆 */ }
     }

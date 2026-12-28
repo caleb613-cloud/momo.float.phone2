@@ -662,7 +662,7 @@ async function buildGroupChatPromptMessages(
         timeContext: groupTimeContext,
         memberTimeContexts,
         aiSelfNote: [
-            buildTaiwanPhrasingLine(),
+            buildTaiwanPhrasingLine(isOfflineMode),
             buildGroupCharLanguageLine(members.map(m => ({ id: m.character.id, name: m.character.name }))),
             buildAiSelfGroupBlock(members.map(m => ({ id: m.character.id, name: m.character.name }))),
             // 每位成員一行所在地／天氣／世界觀（只讀快取，不逐一查天氣）

@@ -3,6 +3,7 @@
 // 出題（和改版前開的舊局）照舊：角色設定＋核心記憶＋相關記憶＋最近私聊。API 用角色的聊天繫結。
 // 每一步都是「模型回來、解析成功」才寫進存檔，失敗不改心動值也不推進回合。
 
+import { toneRule } from "./tone-rule";
 import { recentPrivateChatLines } from "./app-character-context";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
@@ -466,7 +467,7 @@ async function call(brief: Brief, system: string, user: string, maxTokens = STOR
     const result = await simpleLLMCall(
         brief.apiConfig,
         [
-            { role: "system", content: `${brief.background}\n\n${PLAIN_TALK_RULE}\n\n${house ? `${house}\n\n` : ""}${system}` },
+            { role: "system", content: `${brief.background}\n\n${[PLAIN_TALK_RULE, toneRule(house)].filter(Boolean).join("\n")}\n\n${house ? `${house}\n\n` : ""}${system}` },
             { role: "user", content: user },
         ],
         { temperature: 0.9, max_tokens: prose === "none" ? maxTokens : lengthTokenCap("strategy", maxTokens), label: `攻略本:${brief.character.name}` },

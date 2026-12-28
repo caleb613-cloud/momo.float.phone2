@@ -1,6 +1,7 @@
 // lib/map-rpg-engine.ts
 // RPG Map Mode — LLM integration for world generation + event expansion
 
+import { withTone } from "./tone-rule";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
 import { appStyle, appStyleRule } from "./app-styles";
@@ -784,7 +785,7 @@ export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMS
   const scenePrompt = getActivePrompt("scene", DEFAULT_DM_SCENE_PROMPT);
   const playerName = dmPlayerName(ctx);
   const messages = [
-    { role: "system", content: `${renderUserNameMacro(scenePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, houseProse("base"), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
+    { role: "system", content: `${renderUserNameMacro(scenePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, ...withTone(houseProse("base")), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
     { role: "user", content: renderUserNameMacro(userMsg, playerName) },
   ];
   dmLog("DM場景·傳送", formatDebugMessages(messages, apiConfig));
@@ -1178,7 +1179,7 @@ async function dmResolve(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneR
   const resolvePrompt = getActivePrompt("resolve", DEFAULT_DM_RESOLVE_PROMPT);
   const playerName = dmPlayerName(ctx);
   const messages = [
-    { role: "system", content: `${renderUserNameMacro(resolvePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, houseProse("base"), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
+    { role: "system", content: `${renderUserNameMacro(resolvePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, ...withTone(houseProse("base")), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
     { role: "user", content: renderUserNameMacro(userMsg, playerName) },
   ];
   dmLog("DM裁決·傳送", formatDebugMessages(messages, apiConfig));
@@ -1503,7 +1504,7 @@ export async function generateEnding(ctx: DMContext, apiConfig: ApiConfig): Prom
   const endingPrompt = getActivePrompt("ending", DEFAULT_DM_ENDING_PROMPT);
   const playerName = dmPlayerName(ctx);
   const messages = [
-    { role: "system", content: `${renderUserNameMacro(endingPrompt, playerName)}\n\n${[PLAIN_TALK_RULE, houseProse("base"), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
+    { role: "system", content: `${renderUserNameMacro(endingPrompt, playerName)}\n\n${[PLAIN_TALK_RULE, ...withTone(houseProse("base")), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
     { role: "user", content: renderUserNameMacro(userMsg, playerName) },
   ];
 

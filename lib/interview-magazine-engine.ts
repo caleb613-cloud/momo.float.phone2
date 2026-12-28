@@ -1,4 +1,5 @@
 import { effectiveLengthLimit, LENGTH_MAX, lengthLimitText } from "./length-limits";
+import { toneRule } from "./tone-rule";
 import { unwrapModelFence } from "./model-wrap";
 import { llmCutReason } from "./llm-cut";
 import { houseProse } from "./house-prose";
@@ -484,6 +485,7 @@ function buildHostSystemPrompt(context: InterviewContext, lines: string[]): stri
     "",
     ...lines,
     PLAIN_TALK_RULE,
+    ...[toneRule(lines.join("\n"))].filter(Boolean),
     "所有文字都用台灣繁體中文，用詞照台灣習慣。",
     "輸出必須是 JSON，不要 markdown，不要解釋。",
   ].join("\n");
