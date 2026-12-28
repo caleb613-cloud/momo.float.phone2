@@ -2590,7 +2590,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // 狀態每次都看存著的，避免 processGroupParts 迴圈裡好幾個人領取時用到舊的
     const handleGroupMoneyAction = (kind: "red_packet" | "transfer", accept: boolean, claimerName: string, claimerId: string | undefined, ownerName?: string, seen: readonly ChatMessage[] = messages) => {
         // 只有群裡的角色能碰錢：路人、不在群裡的名字都不算
-        if (!groupCharacters.some(item => item.name === claimerName)) return;
+        if (!groupCharacters.some(item => claimerId ? item.id === claimerId : item.name === claimerName)) return;
         const target = findGroupMoney(seen, kind, { claimer: claimerName, claimerId, owner: ownerName, senderOf: moneySenderOf });
         if (!target) return;
         const change = kind === "transfer" ? settleTransfer(target, accept)
