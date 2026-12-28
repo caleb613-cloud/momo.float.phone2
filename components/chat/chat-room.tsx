@@ -1,8 +1,8 @@
 "use client";
 
 import { loadFollowUpSchedule } from "@/lib/chat-storage";
-import { beginRegenerate, finishRegenerate, replyVersionView, switchReplyVersion } from "@/lib/reply-versions";
-import { ReplyVersionPager, VERSION_LOCK_TEXT } from "./reply-version-pager";
+import { beginRegenerate, finishRegenerate, replyVersionFor, switchReplyVersion, type ReplyVersionView } from "@/lib/reply-versions";
+import { VERSION_LOCK_TEXT } from "@/lib/reply-versions-store";
 import { saveFutureLetters } from "@/lib/future-letters";
 import { useReducer, forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { ChatSession, ChatMessage, CHAT_APP_SETTINGS_UPDATED_EVENT, CHAT_INITIAL_VISIBLE_MESSAGE_COUNT, CHAT_LOAD_MORE_MESSAGE_COUNT, CHAT_REQUEST_REPLY_EVENT, loadChatAppSettings, loadChatMessages, loadChatContacts, loadChatSessions, saveChatSessions, pushChatMessage, updateChatMessage, deleteChatMessage, deleteChatMessagesFrom, deleteChatMessagesByIds, listChatMessagesToDelete, retractChatMessage, editChatMessage, updateMessageMediaData, replaceResponseBatchWithParts, replaceGroupResponseRound, isReadingDiscussMessage, isSystemInstructionMessage, getSystemInstructionDisplayContent, createResponseBatchId, createResponseRoundId, getLatestStateValues, getLatestCharacterStateValues, compareChatMessages, isSessionStreamingEnabled, resolveChatBackgroundImage, resolveChatUserAvatar } from "@/lib/chat-storage";
@@ -103,7 +103,7 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import { ListenTogetherChip } from "./listen-together-chip";
 import { WatchTogetherView } from "./watch-together-view";
 import { NowMomentChip } from "./now-moment-chip";
-import { AlertCircle, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
 import { MessageMenu, type MessageMenuItem } from "./message-menu";
 import { setDebugChatState } from "@/lib/debug-store";
 import { setChatActive } from "@/lib/music-action-queue";
@@ -4453,22 +4453,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     /** 猶豫時打到一半停一下：「正在輸入」先消失再出現 */
     const typingShown = (isGenerating || Boolean(revealState)) && revealState?.typing !== false;
     const replyHold = useReplyHold(session.id);
-    // 重新生成的版本切換：正在回、線下、多選時不顯示
-    const [versionTick, refreshVersions] = useReducer((n: number) => n + 1, 0);
-    const versionView = useMemo(
-        () => isGenerating || revealState || offlineMode || isMultiSelectMode ? null : replyVersionView(session.id),
-        // messages 變了（切換、接著聊、刪除）就重看
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [messages, versionTick, isGenerating, revealState, offlineMode, isMultiSelectMode, session.id],
-    );
-
-    // 那排出現時最後一則下面多 8px：本來停在最底就跟著往上，往上翻舊訊息時不動
-    const versionShown = Boolean(versionView);
-    useLayoutEffect(() => {
-        const el = scrollRef.current;
-        if (versionShown && el && el.scrollHeight - el.scrollTop - el.clientHeight <= 24) el.scrollTop = el.scrollHeight;
-    }, [versionShown]);
-
     // 收起鍵盤（或關掉表情/加號面板）並安靜 N 秒後自動觸發回覆，
     // 等價於替使用者點一次「觸發回覆」。判定全在 hook 內部，配置關掉後與手動模式一致。
     useKeyboardDismissAutoSend(wrapperRef, {
@@ -5139,19 +5123,20 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         });
         // 沒有拿到新的回覆（斷線、沒設定 API、按了停止）：原本那則放回來
         const ended = finishRegenerate(session.id);
-        refreshVersions();
         if (ended !== "restored") return;
         const letters = loadFutureLetters(), kept = new Set(letters.map(l => l.id)), lost = lettersBefore.filter(l => l.characterId === session.contactId && !kept.has(l.id));
         if (lost.length) saveFutureLetters([...letters, ...lost]);
         syncMessagesFromStorage();
     };
 
-    /** 左右切換重新生成的版本：只換聊天紀錄，不打 API */
-    const showReplyVersion = (to: number) => {
+    /** 換成重新生成留下的另一版，一版一版輪著換：只換聊天紀錄，不打 API */
+    const showNextReplyVersion = ({ index, count, lock }: ReplyVersionView) => {
+        if (lock) { showChatToast(VERSION_LOCK_TEXT[lock], 4000); return; }
+        const to = (index + 1) % count;
         const hadFollowUp = loadFollowUpSchedule(session.id) !== null;
-        if (!switchReplyVersion(session.id, to)) { refreshVersions(); return; }
+        if (!switchReplyVersion(session.id, to)) return;
         syncMessagesFromStorage();
-        refreshVersions();
+        showChatToast(`第 ${to + 1} 版，共 ${count} 版`);
         // 排好的追問、雲端那份帶的是剛才那版：撤掉，照現在這版重排
         cancelFollowUp(session.id);
         if (hadFollowUp && !session.isGroup) scheduleFollowUp(session.id, 0, getLatestCharacterStateValues(session.contactId));
@@ -5722,6 +5707,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         });
         const usage = m.role === "assistant" ? findMemoryUsageForMessage(session.id, m.createdAt, session.isGroup ? m.senderCharacterId : undefined) : null;
         if (usage) items.push({ key: "memory", label: "用到的記憶", title: `用到的記憶（${usage.items.length}）`, count: usage.items.length, icon: <Brain />, onSelect: () => { setMemoryUsageRecord(usage); close(); } });
+        const version = m.role === "assistant" && !isGenerating && !revealState && !offlineMode ? replyVersionFor(session.id, storedMessageId) : null;
+        if (version) items.push({
+            key: "version", label: "換版本", icon: <ArrowLeftRight />, dim: Boolean(version.lock),
+            title: `換版本（第 ${version.index + 1} 版，共 ${version.count} 版${version.lock ? "，不能切換" : ""}）`,
+            onSelect: () => { close(); showNextReplyVersion(version); },
+        });
         // 聊天外掛註冊的訊息操作
         for (const action of getChatPluginRuntime().getMessageActions(m)) items.push({
             key: `${action.pluginId}:${action.id}`, label: action.label, icon: <Blocks />,
@@ -7102,9 +7093,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     </div>
                 )}
                 {/* Scroll anchor: browser keeps this in view when content above changes height */}
-                <div className="chat-reply-version-anchor" style={{ overflowAnchor: 'auto', ...(versionView ? { height: 8, flexShrink: 0 } : { height: 1 }) }}>
-                    {versionView && <ReplyVersionPager view={versionView} onChange={showReplyVersion} onLocked={lock => showChatToast(VERSION_LOCK_TEXT[lock], 4000)} />}
-                </div>
+                <div style={{ overflowAnchor: 'auto', height: 1 }} />
             </div>
 
             {/* Input Bar — absolute at bottom, same layer as header */}

@@ -2,7 +2,7 @@
 import { newChar, setModel, calls } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MAX_REPLY_VERSIONS, beginRegenerate, finishRegenerate, replyVersionView, settleInterruptedRegenerations, switchReplyVersion } from "../../lib/reply-versions";
+import { MAX_REPLY_VERSIONS, beginRegenerate, finishRegenerate, replyVersionFor, replyVersionView, settleInterruptedRegenerations, switchReplyVersion } from "../../lib/reply-versions";
 import { REPLY_VERSIONS_PREFIX, noteReplyAction, readReplyVersions } from "../../lib/reply-versions-store";
 import { clearOnlineChatMessages, deleteChatMessage, deleteChatSession, editChatMessage, getLatestCharacterStateValues, loadChatMessages, loadChatSessions, pushChatMessage, retractChatMessage, saveChatSessions, updateMessageMediaData, type ChatMessage } from "../../lib/chat-storage";
 import { buildChatPromptMessages, generateChatCompletion } from "../../lib/chat-engine";
@@ -54,6 +54,16 @@ test("連續重新生成：一次好幾則整組換，切換不打 API，清單�
     switchReplyVersion(sid, 2);
     assert.deepEqual(texts(sid), ["你在嗎", "第三版甲", "第三版乙"]);
     assert.equal(switchReplyVersion(sid, 3), false);
+});
+
+test("長按哪幾則有「換版本」：最後那一輪的每一則都有，前面的、只有一版、接著聊之後都沒有", async () => {
+    const { sid } = newChar();
+    await ask(sid); await answer(sid, "上一輪"); await ask(sid, "再問"); await answer(sid, "舊");
+    assert.equal(replyVersionFor(sid, last(sid).id), null, "只有一版");
+    await again(sid, "新甲\n\n新乙");
+    assert.deepEqual(loadChatMessages(sid).map(item => replyVersionFor(sid, item.id)?.count ?? 0), [0, 0, 0, 2, 2]);
+    await ask(sid, "接著聊");
+    assert.ok(loadChatMessages(sid).every(item => replyVersionFor(sid, item.id) === null));
 });
 
 test("切完接著聊：順序對、舊的那輪固定；把後來那則刪掉又可以切；下一輪重來只留新的那輪", async () => {

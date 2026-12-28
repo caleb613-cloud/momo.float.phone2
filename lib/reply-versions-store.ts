@@ -16,6 +16,11 @@ const KEEP_ACTIONS = 20;
 
 /** 不能切換的原因 */
 export type VersionLock = "action" | "memory" | "cloud";
+export const VERSION_LOCK_TEXT: Record<VersionLock, string> = {
+    action: "這輪他有做別的事（收錢、寄信這類），不能切換",
+    memory: "這輪已經整理進記憶，不能切換",
+    cloud: "這個聊天有接微信，不能切換",
+};
 export type ReplyVersion = {
     messages: ChatMessage[];
     /** 這一版從什麼時候開始算（之後做的事算它的） */

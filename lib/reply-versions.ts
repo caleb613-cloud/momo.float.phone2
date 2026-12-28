@@ -184,6 +184,13 @@ export function replyVersionView(sessionId: string): ReplyVersionView | null {
     return open && { index: open.group.current, count: open.group.versions.length, ...(open.lock ? { lock: open.lock } : {}) };
 }
 
+/** 長按這一則時能不能換版本：這則要在最後那一輪裡 */
+export function replyVersionFor(sessionId: string, messageId: string): ReplyVersionView | null {
+    const saved = readReplyVersions(sessionId);
+    const message = saved && loadChatMessages(sessionId).find(item => item.id === messageId);
+    return message && ownsMessage(saved.versions[saved.current], message) ? replyVersionView(sessionId) : null;
+}
+
 /** 換成第幾版。不打 API、不重做動作；不能切就什麼都不動。 */
 export function switchReplyVersion(sessionId: string, to: number): boolean {
     const open = openGroup(sessionId);
