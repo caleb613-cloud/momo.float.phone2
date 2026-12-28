@@ -157,13 +157,13 @@ test("聊天室：圍觀、禁言也能停止；收回的代付不結、不在�
   const pay = (name: string, isRetracted = false) => {
     let settled = 0;
     localFn("components/chat/chat-room.tsx", "handleGroupPaymentRequestAction", { session, groupCharacters, userIdentity: { name: "小晴" }, getMsgSender: () => "小晴", setMessages() {}, updateMessageMediaData() {}, buildAssistantActionEditMeta: () => ({}), pushChatMessage: (m: Any) => m,
-      loadChatMessages: () => [{ id: "m", role: "user", isRetracted, mediaType: "payment_request", mediaData: { status: "pending" } }], settleShoppingPaymentRequest: () => { settled += 1; } })("accept", name, "小晴");
+      messages: [], findGroupMoney: () => isRetracted ? undefined : { id: "m", role: "user", mediaType: "payment_request", mediaData: { status: "pending" } }, settleShoppingPaymentRequest: () => { settled += 1; } })("accept", name, "小晴");
     return settled;
   };
   assert.deepEqual([pay("甲"), pay("甲", true), pay("路過的")], [1, 0, 0]);
   const claim = (name: string) => {
     let claimed = 0;
-    localFn("components/chat/chat-room.tsx", "handleGroupMoneyAction", { session, groupCharacters, loadChatMessages: () => [], findGroupMoney: () => ({ id: "m" }), moneySenderOf: () => "小晴", moneyEligibleCount: () => 1, claimRedPacket: () => { claimed += 1; return null; } })("red_packet", true, name);
+    localFn("components/chat/chat-room.tsx", "handleGroupMoneyAction", { session, groupCharacters, messages: [], findGroupMoney: () => ({ id: "m" }), moneySenderOf: () => "小晴", moneyEligibleCount: () => 1, claimRedPacket: () => { claimed += 1; return null; } })("red_packet", true, name);
     return claimed;
   };
   assert.deepEqual([claim("甲"), claim("路過的")], [1, 0]);
@@ -226,4 +226,11 @@ test("沒被看到就收回的不擋續聊；未來的時間不當成剛聊過�
     const there = storage.loadChatSessions().find(item => item.id === s.g.id)!.groupExtras!.some(item => item.name === "旅人");
     assert.deepEqual([added, there, Boolean(error)], full ? [0, false, true] : [1, true, false]);
   }
+});
+
+test("群裡收回的代付：找不到可以結的那筆", async () => {
+  const { isMoneyOpen } = await import("../../lib/chat-money");
+  const card = { id: "m", role: "user", mediaType: "payment_request", mediaData: { status: "pending" } };
+  assert.equal(isMoneyOpen(card as never), true);
+  assert.equal(isMoneyOpen({ ...card, isRetracted: true } as never), false);
 });
