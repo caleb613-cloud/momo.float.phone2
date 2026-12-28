@@ -13,6 +13,7 @@ import { cosine } from "./memory-scoring";
 import { memoryTimeRange } from "./memory-recall-query";
 import { contentChangedAt } from "./memory-patch";
 import { zonedDateKey } from "./memory-time-anchor";
+import { compareTime } from "./time-order";
 
 /** 盒裡記憶事情發生的起訖（各自記下的那段時間取最早、最晚），沒有就回傳空字串。 */
 export function boxTimeSpan(members: MemoryEntry[]): string {
@@ -73,16 +74,19 @@ export function isIntegrated(box: MemoryEntry): boolean {
 /**
  * 盒的經過過期了：整合之後，盒裡有記憶被刪掉、糾正或手動改過，經過裡寫的還是舊的。
  * 過期的盒不拿經過出來講，盒裡的記憶各自參與，直到下次整合。她親手改過經過的，以她寫的為準。
+ * 整合時的記憶一條都對不上、或比整合時少（拆盒後刪過再復原的），也算過期。
  */
 export function isStaleBox(box: MemoryEntry, byId: ReadonlyMap<string, MemoryEntry>): boolean {
     if (!isIntegrated(box)) return false;
     // 早期的盒沒記整合時間：用盒最後更新的時間
     const integratedAt = typeof box.metadata?.integratedAt === "string" ? box.metadata.integratedAt : box.updatedAt ?? "";
     const edited = typeof box.metadata?.contentEditedAt === "string" ? box.metadata.contentEditedAt : "";
-    if (edited && edited > integratedAt) return false;
-    return integratedIdsOf(box).some(id => {
+    if (edited && compareTime(edited, integratedAt) > 0) return false;
+    const told = integratedIdsOf(box);
+    if (told.length === 0 || told.length < Number(box.metadata?.integratedMembers ?? 0)) return true;
+    return told.some(id => {
         const member = byId.get(id);
-        return !member || (integratedAt !== "" && contentChangedAt(member) > integratedAt);
+        return !member || (integratedAt !== "" && compareTime(contentChangedAt(member), integratedAt) > 0);
     });
 }
 
@@ -250,7 +254,7 @@ ${lines}
 }
 
 /** 想起時用的候選：沒整合過的盒不參與（盒裡的記憶各自參與）；整合過的盒代表整盒，盒裡的記憶不各自參與。 */
-function integratedIdsOf(box: MemoryEntry): string[] {
+export function integratedIdsOf(box: MemoryEntry): string[] {
     const ids = box.metadata?.integratedIds;
     if (Array.isArray(ids)) return ids.filter((id): id is string => typeof id === "string");
     // 舊盒沒有記錄：照整合時的成員數取前幾個（成員是依加入順序排的）
@@ -303,7 +307,7 @@ export function expandRecalledBoxes(
 
 /** 想起時展開：盒裡跟查詢最像（沒有向量就最重要）的最多 3 條。 */
 export function expandBox(box: MemoryEntry, all: Map<string, MemoryEntry>, queryEmbedding: number[] | null, pickedIds: Set<string>, max = 3): MemoryEntry[] {
-    const members = boxMemberIds(box).map(id => all.get(id)).filter((e): e is MemoryEntry => Boolean(e) && !pickedIds.has(e!.id));
+    const members = [...new Set(boxMemberIds(box))].map(id => all.get(id)).filter((e): e is MemoryEntry => Boolean(e) && !pickedIds.has(e!.id));
     const score = (entry: MemoryEntry) => queryEmbedding && entry.embedding?.length ? cosine(queryEmbedding, entry.embedding) : entry.importance;
     return members.sort((a, b) => score(b) - score(a)).slice(0, max);
 }

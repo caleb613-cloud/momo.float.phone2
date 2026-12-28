@@ -865,11 +865,11 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     }), [appendText, clearDraft]);
 
     const handleSubmit = () => {
-        if (inputLocked) return;
         if (isGenerating) {
             onStopGeneration();
             return;
         }
+        if (inputLocked) return;
         // 組字期間 Enter／送出不動作（組字結束後使用者可再按一次）。
         if (composingRef.current) return;
         const trimmed = readDraft().trim();
@@ -2574,8 +2574,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     // 每次都從存著的讀，避免 processGroupParts 迴圈裡好幾個人領取時用到舊的
     const handleGroupMoneyAction = (kind: "red_packet" | "transfer", accept: boolean, claimerName: string, ownerName?: string) => {
-        // 路人不能碰錢，角色替他寫也不算
-        if (groupExtrasOf(session).some(item => item.name === claimerName)) return;
+        // 只有群裡的角色能碰錢：路人、不在群裡的名字都不算
+        if (!groupCharacters.some(item => item.name === claimerName)) return;
         const target = findGroupMoney(loadChatMessages(session.id), kind, { claimer: claimerName, owner: ownerName, senderOf: moneySenderOf });
         if (!target) return;
         const change = kind === "transfer" ? settleTransfer(target, accept)
@@ -2586,10 +2586,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     };
 
     const handleGroupPaymentRequestAction = (action: "accept" | "decline", claimerName: string, ownerName?: string) => {
-        if (groupExtrasOf(session).some(item => item.name === claimerName)) return;
+        if (!groupCharacters.some(item => item.name === claimerName)) return;
         const freshMessages = loadChatMessages(session.id);
         const targetMsg = [...freshMessages].reverse().find(m => {
-            if (m.mediaType !== "payment_request" || m.mediaData?.status !== "pending") return false;
+            if (m.mediaType !== "payment_request" || m.isRetracted || m.mediaData?.status !== "pending") return false;
             if (!ownerName) return true;
             const sender = m.mediaData?.paymentRequesterName || m.mediaData?.senderName || getMsgSender(m);
             return sender === ownerName;

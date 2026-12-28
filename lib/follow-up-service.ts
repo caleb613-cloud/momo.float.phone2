@@ -6,7 +6,7 @@
  */
 
 import { isAutoApiPaused } from "./auto-api-pause";
-import { aftertalkPromptFor, markAftertalkUsed, planAftertalk, unmarkAftertalkUsed, type AftertalkPlan } from "./group-aftertalk";
+import { aftertalkPromptFor, isAftertalkWanted, markAftertalkUsed, planAftertalk, unmarkAftertalkUsed, type AftertalkPlan } from "./group-aftertalk";
 import { settleSessionMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
 import {
@@ -982,8 +982,8 @@ async function fireGroupAftertalk(plan: AftertalkPlan, now: number): Promise<boo
         const latestMessages = loadChatMessages(sessionId);
         // 不給工具：用了工具會多送好幾次
         const rounds = await generateBackgroundCompletionRounds(session, latestMessages, { appTags: ["chat", "text", "group_aftertalk"], groupAftertalk, toolsAllowed: false });
-        // 等的時候她先來私聊、按了停止、角色刪了：這則就不傳了
-        if (isBackgroundGenerationCancelled(sessionId) || lastUserId() !== before || isCharacterGone(characterId)) return false;
+        // 等的時候她先來私聊、按了停止、關掉開關、改成圍觀、角色刪了：這則就不傳了
+        if (isBackgroundGenerationCancelled(sessionId) || lastUserId() !== before || isCharacterGone(characterId) || !isAftertalkWanted(plan)) return false;
         const { hasVisible } = await saveBackgroundCompletionRounds(rounds, sessionId, 0, undefined, latestMessages, { wordsOnly: true });
         // 不接著排追問：說好一次只用 1 次
         return hasVisible;

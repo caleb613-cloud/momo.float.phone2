@@ -5,31 +5,34 @@
 // - 新記憶之間、新舊記憶之間照平常的規則建連結
 // API：角色私聊綁的 API，沒有就用記憶總結 API。
 
+import { clipText } from "./clip-text";
+import { isCharacterGoneError } from "./gone";
+import { isDateKey } from "./memory-date-edit";
 import { coreOrder } from "./memory-patch";
 import type { MemoryEntry } from "./memory-types";
+import { compareTime } from "./time-order";
 import { eventAtForDateKey, isAnotherTime } from "./memory-event-time";
 import { getSystemTimeZone } from "./character-time";
 import { MEMORY_CATEGORIES } from "./memory-types";
 import { MEMORY_MOODS, MEMORY_ROOMS } from "./memory-rooms";
-import { extractJson, findDuplicate, parseSummaryItems, type SummaryItem } from "./memory-scoring";
+import { findDuplicate, parseSummaryItems, safeCutAt, type SummaryItem } from "./memory-scoring";
 
 export const IMPORT_MAX_CHARS = 50_000;
 /** 一批最多這麼多字，太長模型容易漏或截斷 */
 export const IMPORT_CHUNK_CHARS = 4_000;
 export const IMPORT_ORIGIN = "import";
 
-/** 清理貼上的文字：統一換行、拿掉零寬字元與行尾空白、空行最多留一行，最多 5 萬字。 */
+/** 清理貼上的文字：統一換行、拿掉零寬字元（表情裡連著用的留著）與行尾空白、空行最多留一行，最多 5 萬字。 */
 export function cleanImportText(raw: string): string {
-    return raw
+    return clipText(raw
         .replace(/\r\n?/g, "\n")
-        .replace(/[\u200B-\u200D\uFEFF\u2060]/g, "")
+        .replace(/(\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*\u200D(?=\p{Extended_Pictographic}))|[\u200B-\u200D\uFEFF\u2060]/gu, "$1")
         .replace(/\t/g, " ")
         .split("\n")
         .map(line => line.replace(/[ \u3000]+$/g, ""))
         .join("\n")
         .replace(/\n{3,}/g, "\n\n")
-        .trim()
-        .slice(0, IMPORT_MAX_CHARS);
+        .trim(), IMPORT_MAX_CHARS);
 }
 
 /** 按段落切批；一段本身太長時再按行、最後按字數切。每批不超過 size 字。 */
@@ -39,7 +42,11 @@ export function chunkImportText(text: string, size = IMPORT_CHUNK_CHARS): string
         if (part.length <= size) { pieces.push(part); return; }
         const lines = part.split("\n");
         if (lines.length > 1) { lines.forEach(pushLong); return; }
-        for (let i = 0; i < part.length; i += size) pieces.push(part.slice(i, i + size));
+        for (let rest = part; rest;) {
+            const cut = safeCutAt(rest, size);
+            pieces.push(rest.slice(0, cut));
+            rest = rest.slice(cut);
+        }
     };
     text.split(/\n\s*\n/).map(part => part.trim()).filter(Boolean).forEach(pushLong);
     const chunks: string[] = [];
@@ -82,16 +89,12 @@ export type ImportItem = SummaryItem & { date?: string };
 export function parseImportItems(text: string): ImportItem[] | null {
     const items = parseSummaryItems(text);
     if (!items) return null;
-    const raw = extractJson(text, "[");
-    const records = Array.isArray(raw) ? raw.filter(item => item && typeof item === "object" && typeof (item as Record<string, unknown>).content === "string" && ((item as Record<string, unknown>).content as string).trim()) : [];
-    return items.map((item, i) => {
-        const date = String((records[i] as Record<string, unknown> | undefined)?.date ?? "").trim();
-        const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date));
+    return items.map(item => {
         // 搬家不設便利貼、不糾正舊記憶
         const clean: ImportItem = { content: item.content, importance: item.importance, category: item.category, tags: item.tags };
         if (item.room) clean.room = item.room;
         if (item.mood) clean.mood = item.mood;
-        if (valid) clean.date = date;
+        if (item.date && isDateKey(item.date)) clean.date = item.date;
         return clean;
     });
 }
@@ -153,13 +156,17 @@ export function planImportRemoval(entries: MemoryEntry[], importId: string): Imp
     const boxUpdates: MemoryEntry[] = [];
     for (const entry of entries) {
         if (entry.metadata?.origin !== "box" || removed.has(entry.id)) continue;
-        const memberIds = Array.isArray(entry.metadata.memberIds) ? entry.metadata.memberIds.map(String) : [];
-        if (!memberIds.some(id => removed.has(id))) continue;
-        const metadata: Record<string, unknown> = { ...entry.metadata, memberIds: memberIds.filter(id => !removed.has(id)) };
-        // integratedIds 照留：整合的經過裡還寫著被移除的事，靠它認出經過已經過期（見 isStaleBox）
-        boxUpdates.push({ ...entry, metadata });
+        const next = withoutBoxMembers(entry, removed);
+        if (next) boxUpdates.push(next);
     }
     return { deleteIds, kept: batch.length - deleteIds.length, boxUpdates };
+}
+
+/** 從盒的成員裡拿掉這幾條；本來就沒有的回 null。integratedIds 照留：整合的經過裡還寫著被移除的事，靠它認出經過已經過期（見 isStaleBox） */
+export function withoutBoxMembers(box: MemoryEntry, removed: ReadonlySet<string>): MemoryEntry | null {
+    const memberIds = Array.isArray(box.metadata?.memberIds) ? box.metadata.memberIds.map(String) : [];
+    if (!memberIds.some(id => removed.has(id))) return null;
+    return { ...box, metadata: { ...box.metadata, memberIds: memberIds.filter(id => !removed.has(id)) } };
 }
 
 /** 記憶裡有哪幾次搬家（新的在前）。 */
@@ -189,7 +196,7 @@ export function selectForCoreRun(entries: MemoryEntry[], maxImports = CORE_IMPOR
     const keepImports = new Set([...imported].sort((a, b) => b.importance - a.importance).slice(0, maxImports).map(entry => entry.id));
     const pool = entries
         .filter(entry => !isImported(entry) || isConfirmedOutsideImport(entry) || keepImports.has(entry.id))
-        .sort((a, b) => coreOrder(a).localeCompare(coreOrder(b)));
+        .sort((a, b) => compareTime(coreOrder(a), coreOrder(b)));
     const out: MemoryEntry[] = [];
     let used = 0;
     for (const entry of pool) {
@@ -204,7 +211,7 @@ export function selectForCoreRun(entries: MemoryEntry[], maxImports = CORE_IMPOR
 
 export type ImportProgress = { done: number; total: number; added: number };
 
-export type ImportResult = { success: boolean; added: number; failedParts: number; importId: string; error?: string };
+export type ImportResult = { success: boolean; added: number; failedParts: number; importId: string; error?: string; /** 沒整理成功的那幾批原文，留給使用者再試 */ failedText?: string };
 
 type ImportDeps = {
     call: (prompt: string, label: string) => Promise<{ content: string | null; error?: string; wasTruncated?: boolean }>;
@@ -234,6 +241,7 @@ export async function runMemoryImport(
     const known: Array<{ content: string; embedding?: number[] }> = [...existing];
     const added: MemoryEntry[] = [];
     let failedParts = 0;
+    const failedChunks: string[] = [];
     let firstError: string | undefined;
     onProgress?.({ done: 0, total: chunks.length, added: 0 });
     for (const [i, chunk] of chunks.entries()) {
@@ -241,6 +249,7 @@ export async function runMemoryImport(
         const items = result.content && !result.wasTruncated ? parseImportItems(result.content) : null;
         if (!items) {
             failedParts++;
+            failedChunks.push(chunk);
             firstError ??= result.error || (result.wasTruncated ? "結果被截斷" : "結果無法解析");
         } else {
             for (const [index, item] of items.entries()) {
@@ -252,11 +261,15 @@ export async function runMemoryImport(
                 // 等向量的時候可能過了好幾秒：時間照存進去的這一刻
                 entry.createdAt = entry.updatedAt = new Date(now()).toISOString();
                 let saveError = "";
-                try { if (!(await deps.save(entry))) saveError = "記憶資料庫打不開"; } catch (error) { saveError = `記憶寫入失敗（${error instanceof Error ? error.message : String(error)}）`; }
+                try { if (!(await deps.save(entry))) saveError = "記憶資料庫打不開"; } catch (error) {
+                    // 角色剛被刪掉：整個停下來，後面的不再送、連結也不建
+                    if (isCharacterGoneError(error)) throw error;
+                    saveError = `記憶寫入失敗（${error instanceof Error ? error.message : String(error)}）`;
+                }
                 if (saveError) {
                     // 已經存好的照留，連結也補上
                     if (added.length && deps.afterSave) try { await deps.afterSave(added, existing); } catch { /* 連結之後會補 */ }
-                    return { success: added.length > 0, added: added.length, failedParts: failedParts + chunks.length - i, importId, error: saveError };
+                    return { success: added.length > 0, added: added.length, failedParts: failedParts + chunks.length - i, importId, error: saveError, failedText: [...failedChunks, ...chunks.slice(i)].join("\n\n") };
                 }
                 known.push(entry);
                 added.push(entry);
@@ -268,5 +281,5 @@ export async function runMemoryImport(
         try { await deps.afterSave(added, existing); } catch (error) { console.warn("[MemoryImport] links skipped:", error); }
     }
     if (failedParts === chunks.length) return { success: false, added: 0, failedParts, importId, error: firstError };
-    return { success: true, added: added.length, failedParts, importId, ...(firstError ? { error: firstError } : {}) };
+    return { success: true, added: added.length, failedParts, importId, ...(firstError ? { error: firstError, failedText: failedChunks.join("\n\n") } : {}) };
 }

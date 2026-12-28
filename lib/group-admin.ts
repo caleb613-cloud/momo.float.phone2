@@ -134,7 +134,7 @@ export function canGroupAdminAct(
             // Target must be an existing character not already in the group
             if (targetKey === GROUP_SELF_KEY) return false;
             if ((session.participantIds || []).includes(targetKey)) return false;
-            return true;
+            return loadCharacters().some(c => c.id === targetKey);
         }
         default:
             return false;
@@ -143,7 +143,7 @@ export function canGroupAdminAct(
 
 // ── Name resolution ────────────────────────────────────
 
-/** Resolve a display name from AI output to a member key. Returns null if unknown. */
+/** Resolve a display name from AI output to a member key. Returns null if unknown，或同名分不清是哪一位。 */
 export function resolveGroupMemberKeyByName(
     session: ChatSession,
     name: string,
@@ -152,17 +152,14 @@ export function resolveGroupMemberKeyByName(
 ): string | null {
     const trimmed = name.trim();
     if (!trimmed) return null;
-    if (trimmed === userName || trimmed === "你") return GROUP_SELF_KEY;
-    const chars = loadCharacters();
-    const inGroup = (session.participantIds || [])
-        .map(id => chars.find(c => c.id === id))
-        .find(c => c && c.name === trimmed);
-    if (inGroup) return inGroup.id;
-    if (options?.includeOutsiders) {
-        const outsider = chars.find(c => c.name === trimmed);
-        if (outsider) return outsider.id;
-    }
-    return null;
+    if (trimmed === "你") return GROUP_SELF_KEY;
+    const named = loadCharacters().filter(c => c.name === trimmed);
+    const inGroup = named.filter(c => session.participantIds?.includes(c.id));
+    const isUser = trimmed === userName;
+    if (inGroup.length + Number(isUser) > 1) return null;
+    if (isUser) return GROUP_SELF_KEY;
+    if (inGroup.length) return inGroup[0].id;
+    return options?.includeOutsiders && named.length === 1 ? named[0].id : null;
 }
 
 export function getGroupMemberDisplayName(key: string, userName: string): string {
@@ -225,12 +222,16 @@ export function buildGroupAdminBracketText(
  * Returns the updated fields (also merged into the passed session object).
  */
 export function applyGroupAdminAction(
-    session: ChatSession,
+    shown: ChatSession,
     action: GroupAdminAction,
     actorKey: string,
     targetKey: string,
     muteMinutes?: number,
 ): Partial<ChatSession> {
+    // 照存著的那份改：畫面手上的可能是舊的，照舊的寫會蓋掉別處剛改的成員
+    const sessions = loadChatSessions();
+    const idx = sessions.findIndex(s => s.id === shown.id);
+    const session = sessions[idx] ?? shown;
     const updates: Partial<ChatSession> = {};
     switch (action) {
         case "transfer_owner": {
@@ -264,10 +265,8 @@ export function applyGroupAdminAction(
         }
         case "invite": {
             const ids = session.participantIds || [];
-            if (!ids.includes(targetKey)) {
-                updates.memberChanges = noteMemberChange(session, targetKey, "join", new Date().toISOString());
-                updates.participantIds = [...ids, targetKey];
-            }
+            updates.memberChanges = noteMemberChange(session, targetKey, "join", new Date().toISOString());
+            updates.participantIds = ids.includes(targetKey) ? ids : [...ids, targetKey];
             break;
         }
         case "mute": {
@@ -283,20 +282,20 @@ export function applyGroupAdminAction(
         }
     }
 
-    const sessions = loadChatSessions();
-    const idx = sessions.findIndex(s => s.id === session.id);
     if (idx !== -1) {
-        sessions[idx] = { ...sessions[idx], ...updates };
+        sessions[idx] = { ...session, ...updates };
         saveChatSessions(sessions);
     }
-    Object.assign(session, updates);
+    Object.assign(shown, updates);
     return updates;
 }
 
 /** Drop expired mute entries from storage (passive expiry). */
 export function pruneExpiredGroupMutes(session: ChatSession): void {
-    const mutes = session.groupMutes;
-    if (!mutes) return;
+    if (!session.groupMutes) return;
+    const sessions = loadChatSessions();
+    const idx = sessions.findIndex(s => s.id === session.id);
+    const mutes = sessions[idx]?.groupMutes ?? session.groupMutes;
     const now = Date.now();
     const active: Record<string, string> = {};
     let changed = false;
@@ -306,8 +305,6 @@ export function pruneExpiredGroupMutes(session: ChatSession): void {
         else changed = true;
     }
     if (!changed) return;
-    const sessions = loadChatSessions();
-    const idx = sessions.findIndex(s => s.id === session.id);
     if (idx !== -1) {
         sessions[idx] = { ...sessions[idx], groupMutes: active };
         saveChatSessions(sessions);

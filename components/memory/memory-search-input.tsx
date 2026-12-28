@@ -18,6 +18,11 @@ export function MemorySearchInput({ value, onCommit }: { value: string; onCommit
     // 外面改了（不是這裡交出去的字）才跟著換
     useEffect(() => {
         if (value === committed.current) return;
+        // 還沒送出的舊字不要了，免得晚一步又蓋回來
+        if (timer.current) {
+            clearTimeout(timer.current);
+            timer.current = null;
+        }
         committed.current = value;
         setText(value);
     }, [value]);

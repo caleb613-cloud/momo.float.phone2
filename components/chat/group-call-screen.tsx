@@ -86,6 +86,11 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
 
     const sttRef = useRef<STTSession | null>(null);
     const audioAbortRef = useRef<(() => void) | null>(null);
+    // 稍後才跑的（重新聆聽）要看當下的開關，不能看當時記住的
+    const micOffRef = useRef(false);
+    micOffRef.current = isMuted || inputMode !== "voice";
+    /** 這通電話的結束紀錄寫過了 */
+    const endedRef = useRef(false);
     const timerRef = useRef<NodeJS.Timeout | null>(null);
     const callStartRef = useRef<number>(0);
     const stateRef = useRef<string>("CONNECTING");
@@ -180,8 +185,8 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
 
         const lastMsg = messagesRef.current[messagesRef.current.length - 1];
         const initRole = initiator === "character" ? "assistant" : "user";
-        if (!lastMsg || !(lastMsg.content.includes(`發起了${callTypeLabel}`))) {
-            const callMsg = `[我向群聊發起了${callTypeLabel}]`;
+        const callMsg = `[我向群聊發起了${callTypeLabel}]`;
+        if (lastMsg?.content !== callMsg) {
             const initCharId = initiator === "character" ? characters.find(c => c.name === initiatorName)?.id : undefined;
             const sysMsg = pushChatMessage({
                 sessionId: session.id, role: initRole, content: callMsg,
@@ -226,6 +231,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
 
     // ── Conversation turn ────────────────────────────
     const runConversationTurn = useCallback(async (userText?: string) => {
+        if (stateRef.current === "ENDED") return; // 掛斷後才轉寫好的，不送
         if (userText) {
             const userMsg = pushChatMessage({
                 sessionId: session.id, role: "user", content: userText,
@@ -351,7 +357,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             onNoSpeech: () => {
                 sttRef.current = null;
                 if (stateRef.current === "IDLE" || stateRef.current === "USER_SPEAKING") {
-                    setTimeout(() => { if (stateRef.current === "IDLE") startListening(); }, 300);
+                    setTimeout(() => { if (stateRef.current === "IDLE" && !micOffRef.current) startListening(); }, 300);
                 }
             },
             onEnd: () => {
@@ -423,6 +429,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
         },
         onTranscript: (text) => { void runConversationTurn(text); },
         onError: (message) => {
+            if (stateRef.current === "ENDED") return;
             setSubtitles(prev => [...prev, { id: `stt-err-${Date.now()}`, role: "assistant", text: `⚠️ ${message}` }]);
             if (stateRef.current === "USER_SPEAKING" || stateRef.current === "PROCESSING") {
                 setCallState("IDLE");
@@ -431,18 +438,28 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
     });
 
     // ── Hangup ──────────────────────────────────────
+    /** 結束紀錄一通只寫一次 */
+    const noteEnd = (seconds: number) => {
+        if (endedRef.current) return;
+        endedRef.current = true;
+        pushChatMessage({
+            sessionId: session.id, role: "user",
+            content: `[我結束通話了群${callTypeLabel}](時長 ${formatTime(seconds)})`,
+        });
+    };
+
     const handleHangup = useCallback(() => {
+        if (endedRef.current) return;
+        stateRef.current = "ENDED";
         setCallState("ENDED");
         if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
         if (audioAbortRef.current) { audioAbortRef.current(); audioAbortRef.current = null; }
         if (window.speechSynthesis) window.speechSynthesis.cancel();
 
-        pushChatMessage({
-            sessionId: session.id, role: "user",
-            content: `[我結束通話了群${callTypeLabel}](時長 ${formatTime(callDuration)})`,
-        });
+        noteEnd(callDuration);
 
         setTimeout(() => onEnd(), 1500);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [session.id, callDuration, onEnd, callTypeLabel]);
 
     // 通話音訊會話 + 解除安裝兜底：不經結束通話鍵退出時釋放識別與在途播放，
@@ -454,7 +471,10 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
             if (audioAbortRef.current) { audioAbortRef.current(); audioAbortRef.current = null; }
             setCallAudioSessionActive(false);
+            // 接通後沒按掛斷就離開（返回、切走）：補上結束紀錄
+            if (hasConnectedRef.current) noteEnd(callStartRef.current ? Math.floor((Date.now() - callStartRef.current) / 1000) : 0);
         };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // ── Control buttons (shared between voice and video) ──

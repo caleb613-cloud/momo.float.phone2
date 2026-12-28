@@ -44,13 +44,13 @@ export function groupGapBeforeLatestUserTurn(history: Array<Pick<ChatMessage, "r
     return Number.isFinite(gap) && gap > 0 ? gap : null;
 }
 
-/** 每位成員最後一次在群裡說話的時間（毫秒）。 */
-export function lastSpokeAt(history: Array<Pick<ChatMessage, "role" | "createdAt" | "senderCharacterId">>): Map<string, number> {
+/** 每位成員最後一次在群裡說話的時間（毫秒）；比 now 還晚的不算。 */
+export function lastSpokeAt(history: Array<Pick<ChatMessage, "role" | "createdAt" | "senderCharacterId">>, now = Infinity): Map<string, number> {
     const out = new Map<string, number>();
     for (const m of history) {
         if (m.role !== "assistant" || !m.senderCharacterId) continue;
         const at = new Date(m.createdAt).getTime();
-        if (Number.isFinite(at) && at > (out.get(m.senderCharacterId) ?? 0)) out.set(m.senderCharacterId, at);
+        if (Number.isFinite(at) && at <= now && at > (out.get(m.senderCharacterId) ?? 0)) out.set(m.senderCharacterId, at);
     }
     return out;
 }
@@ -65,7 +65,7 @@ export function describeMemberNow(member: GroupNowMember, now: Date, spokeAt?: n
     };
     if (state.kind === "sleep") {
         // 剛在群裡說過話：還醒著，不會聊到一半睡著
-        if (spokeAt && now.getTime() - spokeAt <= AWAKE_AFTER_SPEAKING_MS) return "已經過了平常睡覺的時間，但剛還在群裡聊，還醒著";
+        if (spokeAt && spokeAt <= now.getTime() && now.getTime() - spokeAt <= AWAKE_AFTER_SPEAKING_MS) return "已經過了平常睡覺的時間，但剛還在群裡聊，還醒著";
         return `照作息在睡覺${until(state.endsAt)}；睡著的人通常不會出聲，被吵醒才可能冒一句`;
     }
     if (state.kind === "busy") return `正在忙（${state.label}${until(state.endsAt)}），${state.dnd ? "沒辦法看手機" : "只能抽空看手機"}`;
@@ -83,7 +83,7 @@ export function buildGroupNowBlock(input: {
     const gap = groupGapBeforeLatestUserTurn(input.history);
     const plain = gap ? describeGapPlain(gap) : "";
     if (plain) lines.push(`距離群裡上一則訊息隔了${plain}；自然接上，不必特別提。`);
-    const spoke = lastSpokeAt(input.history);
+    const spoke = lastSpokeAt(input.history, input.now.getTime());
     const states = input.members
         .map(m => ({ name: m.name, text: describeMemberNow(m, input.now, spoke.get(m.id)) }))
         .filter(item => item.text);

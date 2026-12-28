@@ -398,6 +398,9 @@ export function importanceScaleOf(values: unknown[]): ImportanceScale {
     return numbers.some(n => n === 0 || !Number.isInteger(n) || n < 1) ? "unit" : "level";
 }
 
+/** 拿掉結尾多的逗號；引號裡的正文（可能剛好寫著「[蘋果,]」）不動 */
+const dropTrailingCommas = (json: string) => json.replace(/"[^"\\]*(?:\\[\s\S][^"\\]*)*"|,\s*(?=[\]}])/g, match => match[0] === '"' ? match : "");
+
 /** 從模型輸出裡挖出 JSON（容忍程式碼框、前後多餘文字、結尾多一個逗號）。 */
 export function extractJson(text: string, open: "[" | "{"): unknown {
     const close = open === "[" ? "]" : "}";
@@ -410,7 +413,7 @@ export function extractJson(text: string, open: "[" | "{"): unknown {
     // 前面的說明裡也有方括號（例如提到 [M3]）：改從真的像物件陣列的地方開始
     const list = open === "[" ? body.search(/\[\s*\{/) : -1;
     if (list > 0) candidates.push(body.slice(list));
-    for (const candidate of candidates.flatMap(text => [text, text.replace(/,\s*([\]}])/g, "$1")])) {
+    for (const candidate of candidates.flatMap(text => [text, dropTrailingCommas(text)])) {
         try {
             return JSON.parse(candidate);
         } catch { /* try next */ }
@@ -481,6 +484,20 @@ export function countUnreadableItems(text: string): number {
     return Array.isArray(data) ? data.filter(raw => raw && typeof raw === "object" && Object.keys(raw).length > 0 && typeof (raw as Record<string, unknown>).revise !== "string" && !("temperament" in raw) && !itemText(raw, true)).length : 0;
 }
 
+/** 清單裡的文字：只收字串和數字，空的、物件這類不轉成字 */
+const textList = (value: unknown): string[] => Array.isArray(value)
+    ? Array.from(new Set(value.filter(item => typeof item === "string" || typeof item === "number").map(item => String(item).trim()).filter(Boolean)))
+    : [];
+
+/** 前 max 個字切在哪裡：剛好在一顆表情（含連起來的）中間就往前移，不留半個字元 */
+export function safeCutAt(text: string, max: number): number {
+    if (text.length <= max) return text.length;
+    const joined = (at: number) => /^(?:[\uDC00-\uDFFF\u200D\uFE0F]|\uD83C[\uDFFB-\uDFFF])/.test(text.slice(at, at + 2)) || text[at - 1] === "\u200D";
+    let at = max;
+    while (at > 0 && joined(at)) at--;
+    return at || max;
+}
+
 /** 記憶庫編輯一條最多幾個字 */
 export const MEMORY_ITEM_MAX_CHARS = 3000;
 /** 太長的一條照句子拆開：第一段留在原位（別條用序號指它），後面的接在最後 */
@@ -492,8 +509,9 @@ export function splitLongItems(items: SummaryItem[], max = MEMORY_ITEM_MAX_CHARS
         for (const sentence of item.content.match(/[^。！？!?\n]+[。！？!?」』]*\n*|\n+/g) ?? [item.content]) for (let rest = sentence; rest;) {
             const last = parts.length - 1;
             if (last >= 0 && parts[last].length + rest.length <= max) { parts[last] += rest; break; }
-            parts.push(rest.slice(0, max));
-            rest = rest.slice(max);
+            const cut = safeCutAt(rest, max);
+            parts.push(rest.slice(0, cut));
+            rest = rest.slice(cut);
         }
         const { correct: _correct, sameEvent: _same, sameEventNew: _sameNew, eventTitle: _title, ...shared } = item;
         extra.push(...parts.slice(1).map(part => ({ ...shared, content: part.trim() })).filter(part => part.content));
@@ -525,9 +543,7 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
         const category = typeof record.category === "string" && isMemoryCategory(record.category.trim())
             ? record.category.trim() as MemoryCategory
             : undefined;
-        const tags = Array.isArray(record.tags)
-            ? Array.from(new Set(record.tags.map(tag => String(tag).trim()).filter(Boolean))).slice(0, 5)
-            : [];
+        const tags = textList(record.tags).slice(0, 5);
         const room = typeof record.room === "string" && isMemoryRoom(record.room.trim()) ? record.room.trim() as MemoryRoom : undefined;
         const mood = typeof record.mood === "string" && isMemoryMood(record.mood.trim()) ? record.mood.trim() as MemoryMood : undefined;
         const pin = Math.round(Number(record.pin_days ?? record.pinDays));
@@ -539,9 +555,7 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
         // 只能指向這條前面、真的有收進來的條目
         const sameEventNew = Number.isInteger(newIdx) && newIdx <= rawIndex ? itemNo.get(newIdx) : undefined;
         const date = typeof record.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(record.date.trim()) ? record.date.trim() : undefined;
-        const entities = Array.isArray(record.entities)
-            ? Array.from(new Set(record.entities.map(name => String(name).trim()).filter(name => name.length > 0 && name.length <= 20))).slice(0, 12)
-            : [];
+        const entities = textList(record.entities).filter(name => name.length <= 20).slice(0, 12);
         const about = typeof record.about_user === "boolean" ? record.about_user : /^(?:true|false)$/i.test(String(record.about_user ?? "")) ? /true/i.test(String(record.about_user)) : undefined;
         const proof = parseProof(record.proof);
         const eventTitle = (sameEvent || sameEventNew) && typeof record.event === "string" ? record.event.replace(/\s+/g, " ").trim().slice(0, 16) : "";
@@ -580,7 +594,7 @@ export function parseCognitionSources(text: string): Map<string, string[]> | nul
     return found.size ? found : null;
 }
 
-/** 解析常駐認知層輸出：{ blockId: string[] }。沒給或格式不對的區塊不列（呼叫端維持原樣），明確給 [] 才是清空；一塊都沒有回傳 null。 */
+/** 解析常駐認知層輸出：{ blockId: string[] }。沒給或格式不對的區塊不列（呼叫端維持原樣），明確給 []（或只有空白字串）才是清空，有東西卻一條都讀不懂也維持原樣；一塊都沒有回傳 null。 */
 export function parseCognitionBlocks(text: string, blockIds: readonly string[]): Partial<Record<string, string[]>> | null {
     const data = extractJson(text, "{");
     if (!data || typeof data !== "object" || Array.isArray(data)) return null;
@@ -588,7 +602,10 @@ export function parseCognitionBlocks(text: string, blockIds: readonly string[]):
     const result: Partial<Record<string, string[]>> = {};
     for (const id of blockIds) {
         const value = record[id];
-        if (Array.isArray(value)) result[id] = value.map(cognitionText).filter(Boolean);
+        if (!Array.isArray(value)) continue;
+        const lines = value.map(cognitionText).filter(Boolean);
+        const blank = (item: unknown) => typeof (item && typeof item === "object" ? (item as Record<string, unknown>).text : item) === "string";
+        if (lines.length || value.every(blank)) result[id] = lines;
     }
     return Object.keys(result).length > 0 ? result : null;
 }

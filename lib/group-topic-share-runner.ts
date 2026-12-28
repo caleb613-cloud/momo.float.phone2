@@ -37,11 +37,13 @@ export async function shareTopicsToMembers(group: { id: string; name: string }, 
         if (isMemoryBusy(memberId)) continue;
         const existing = await loadMemoryEntriesByType(memberId, "long_term");
         const fresh = [];
-        const current = loadChatSessions().find(session => session.id === group.id);
         const name = loadCharacters().find(item => item.id === memberId)?.name ?? "";
         for (const [i, box] of boxes.entries()) {
+            // 讀他的記憶、存前一盒的時候群被刪、他被刪或退群：不收
+            const current = loadChatSessions().find(session => session.id === group.id);
+            if (!current?.participantIds?.includes(memberId) || isCharacterGone(memberId)) break;
             // 那段聊天他不在群裡：不收進他的記憶
-            if (current && !sawTopic(current, memberId, name, box)) continue;
+            if (!sawTopic(current, memberId, name, box)) continue;
             const entry = topicToMemberMemory(box, { id: memberId }, group, [...existing, ...fresh], {
                 now,
                 embedding: vectors[i] ?? undefined,
