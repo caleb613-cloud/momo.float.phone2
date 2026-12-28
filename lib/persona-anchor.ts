@@ -9,8 +9,16 @@ import { loadRealWorldSettings, WORLD_VIEWS } from "./real-world/types";
 import { WORLD_SETTING_PRIORITY_LINE } from "./world-setting-priority";
 
 const WHO_MAX = 100;
-const STYLE_MAX = 60;
-const STYLE_WORDS = /說話|口吻|語氣|口頭禪|講話|用詞|自稱|稱呼/;
+const STYLE_MAX = 100;
+const STYLE_WORDS = /說話|口吻|語氣|口頭禪|講話|用詞|自稱|稱呼|小名|暱稱|綽號/;
+/** 講的是他怎麼對使用者說話 */
+const TO_USER = /[她妳你]|使用者|戀人|情人|愛人|伴侶|女友|女朋友|男友|男朋友|老婆|妻子|老公|丈夫|親近的人|喜歡的人|在意的人|心上人/;
+/** 「她媽媽」「妳同事」說的是別人 */
+const HER_PEOPLE = /[她妳你]的?(?:家人|父母|爸爸?|媽媽?|父親|母親|兄弟|姊姊?|妹妹?|哥哥?|弟弟?|朋友|同事|老闆|老師|同學)/g;
+/** 只講他怎麼對別人說話 */
+const TO_OTHERS = /(?:對|跟|和|向|面對|在)[^，,；;]{0,6}(?:陌生人|外人|別人|旁人|其他人|下屬|部下|屬下|手下|上司|老闆|同事|客戶|客人|敵人|對手|長輩|晚輩|家人|父母|爸爸?|媽媽?|父親|母親|兄弟|姊姊?|妹妹?|哥哥?|弟弟?|朋友|老師|學生|病人|粉絲|記者|小孩|孩子|動物)/;
+/** 只在某種時候才那樣說話：平常不是，拿來提醒會帶偏 */
+const ONLY_WHEN = /(?:時候?|之後|以後|起來|場合|狀態下)(?:[，,會就才也都]|說話|講話|語氣|$)|^(?:如果|一旦|只有|當)/;
 
 function fillMacros(text: string, charName: string, userName: string): string {
     return text.replace(/\{\{\s*char\s*\}\}/gi, charName).replace(/\{\{\s*user\s*\}\}/gi, userName);
@@ -32,13 +40,22 @@ function whoLine(character: Character, userName: string): string {
     return clip(fillMacros(firstPara, character.name, userName), WHO_MAX);
 }
 
-/** 說話方式：先找人設裡講口吻的那一行，再補語言設定。 */
+/** 說話方式：從人設原文挑講口吻的句子，只講別人、只在某種時候的不算；再補語言設定。 */
 function styleLine(character: Character, userName: string, who: string): string {
     const parts: string[] = [];
-    const sentences = [character.personality ?? "", character.persona ?? ""].join("\n").split(/[\n。！？]+/);
-    const hit = sentences.find(l => STYLE_WORDS.test(l));
-    const filled = hit ? fillMacros(hit.replace(/^[\s\-*#•]+/, ""), character.name, userName).trim() : "";
-    if (filled && !who.includes(filled)) parts.push(clip(filled, STYLE_MAX));
+    // 引號裡的句號、問號不斷句：口頭禪要整句留著
+    const sentences = ([character.personality ?? "", character.persona ?? ""].join("\n").match(/(?:「[^」\n]*」|[^\n。！？])+/g) ?? [])
+        .map(line => fillMacros(line.replace(/^[\s\-*#•]+/, ""), character.name, userName).trim())
+        .filter(line => STYLE_WORDS.test(line) && !who.includes(line));
+    const toUser = sentences.filter(line => { const own = line.replace(HER_PEOPLE, "家人"); return TO_USER.test(own) || own.includes(userName); });
+    const usual = sentences.filter(line => !toUser.includes(line) && !TO_OTHERS.test(line) && !ONLY_WHEN.test(line));
+    // 怎麼對使用者說話的排前面；整句放得下才放，不切半句
+    const picked: string[] = [];
+    for (const line of [...new Set([...toUser.slice(0, 2), ...usual.slice(0, 2)])]) {
+        if (!picked.length) picked.push(clip(line, STYLE_MAX));
+        else if ([...picked, line].join("。").length <= STYLE_MAX) picked.push(line);
+    }
+    if (picked.length) parts.push(picked.length > 1 ? `${picked.join("。")}。` : picked[0]);
     const lang = buildCharLanguageLine(character.id);
     if (lang) parts.push(lang.split("。")[0] + "。");
     return parts.join(" ");

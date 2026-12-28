@@ -313,7 +313,8 @@
     },
     async save(d){ if(has("saveGame")){ try{ return await HOST.saveGame(d); }catch(e){} } },
     async load(){ if(has("loadGame")){ try{ return await HOST.loadGame(); }catch(e){} } return null; },
-    async record(d){ if(has("recordGameEvent")){ try{ return await HOST.recordGameEvent(d); }catch(e){} } else { console.log("[recordGameEvent]",d); } },
+    /* 真的寫進去才回 true */
+    async record(d){ if(!has("recordGameEvent")){ console.log("[recordGameEvent]",d); return true; } try{ const r=await HOST.recordGameEvent(d); return !(r&&r.ok===false); }catch(e){ return false; } },
     async setTitleBar(d){ if(has("setTitleBar")){ try{ return await HOST.setTitleBar(d); }catch(e){} } },
     async close(){ if(has("closeGame")){ try{ return await HOST.closeGame(); }catch(e){} } }
   };
@@ -333,6 +334,7 @@
     log: [],               // {targetName,type,prompt,answer,reactorName,reaction}
     busy: false,
     recorded: false,
+    eventId: "",           // 這一局的編號：重試寫記憶時同一局只記一次
     lastTargetIdx: -1,
     skipped: false,        // 剛跳過一題，還沒轉下一次
     seen: [],              // 這局看過的題目（含換掉、跳過的），出題時避開
@@ -432,7 +434,7 @@
     renderSeats();
     S.round = 0;
     S.log = [];
-    S.recorded = false;
+    S.recorded = false; S.eventId = newEventId();
     S.pending = null;
     S.skipped = false; S.seen = [];
     S.lastTargetIdx = -1;
@@ -440,7 +442,10 @@
     persist();
   }
 
+  function newEventId(){ return "tod_"+Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
+
   function resumeGame(saved){
+    S.eventId = saved.eventId || newEventId();
     S.chosen = saved.chosen||[]; S.player = saved.player||S.player; S.seats = saved.seats;
     S.round = saved.round||0; S.log = saved.log||[]; S.recorded = false; S.lastTargetIdx = -1;
     S.pending = saved.pending||null; S.skipped = !!saved.skipped; S.seen = saved.seen||[];
@@ -851,6 +856,12 @@
     </div>`;
 
     const answer = await charSpeak(target, type, prompt);
+    if(!answer){
+      area.querySelector(".body").innerHTML = `<div class="nm">${esc(target.name)}</div><div class="txt" style="color:var(--muted)">這句沒有傳過來 <button class="quiet-link" id="againSpeak">再試一次</button></div>`;
+      $("againSpeak").addEventListener("click", ()=>{ $("turnActions").innerHTML=""; renderCharAnswer(target,type,prompt); });
+      renderTurnActions(target,type,prompt,"","","");
+      return;
+    }
     S.pending = {target,type,prompt,answer}; persist();
     area.querySelector(".body").innerHTML =
       `<div class="nm">${esc(target.name)}</div><div class="txt">${esc(answer)}</div>`;
@@ -867,8 +878,9 @@
         <div class="loading"><span class="dots"><i></i><i></i><i></i></span></div></div>`;
       area.appendChild(rb);
       reaction = await charReact(reactor, target, type, prompt, answer);
+      if(!reaction) reactorName = "";
       S.pending = {target,type,prompt,answer,reactorName,reaction}; persist();
-      rb.querySelector(".body").innerHTML=`<div class="nm">${esc(reactor.name)}</div><div class="txt">${esc(reaction)}</div>`;
+      if(!reaction) rb.remove(); else rb.querySelector(".body").innerHTML=`<div class="nm">${esc(reactor.name)}</div><div class="txt">${esc(reaction)}</div>`;
     }
 
     renderTurnActions(target,type,prompt,answer,reactorName,reaction);
@@ -937,12 +949,8 @@
           {role:"user",content:`${type==="truth"?"真心話問題":"大冒險任務"}：${prompt}`}
         ]
       });
-      const txt=plainLine(r&&r.content);
-      return txt || fallbackSpeak(type);
-    }catch(e){ return fallbackSpeak(type); }
-  }
-  function fallbackSpeak(type){
-    return type==="truth" ? "……讓我想想該怎麼說。這種事，本來是不打算告訴別人的。" : "好吧，既然抽到了，我就做給你們看——別笑。";
+      return plainLine(r&&r.content);
+    }catch(e){ return ""; } // 沒收到就是沒說，不替他編一句
   }
 
   async function charReact(reactor, target, type, prompt, answer){
@@ -957,8 +965,8 @@
         ]
       });
       const txt=plainLine(r&&r.content);
-      return txt || "哦——這個回答有意思。";
-    }catch(e){ return "哦——這個回答有意思。"; }
+      return txt;
+    }catch(e){ return ""; }
   }
 
   /* ============ 收尾一個回合 ============ */
@@ -979,8 +987,9 @@
       area.appendChild(rb);
       $("turnActions").innerHTML="";
       reaction = await charReact(reactor, {name:S.player.name}, type, prompt, answer);
+      if(!reaction) reactorName = "";
       S.pending = {target,type,prompt,answer,reactorName,reaction}; persist();
-      rb.querySelector(".body").innerHTML=`<div class="nm">${esc(reactor.name)}</div><div class="txt">${esc(reaction)}</div>`;
+      if(!reaction) rb.remove(); else rb.querySelector(".body").innerHTML=`<div class="nm">${esc(reactor.name)}</div><div class="txt">${esc(reaction)}</div>`;
     }
     renderTurnActions(target,type,prompt,answer,reactorName,reaction);
   }
@@ -990,6 +999,8 @@
     renderIdle();
   }
   function commitSilently(target,type,prompt,answer,reactorName,reaction){
+    // 他的回答沒傳過來：這一輪不算發生過，不進回顧和記憶
+    if(target.type!=="me" && type!=="match" && !answer){ S.pending = null; persist(); return; }
     S.log.push({
       targetName: target.type==="me"? S.player.name : target.name,
       isPlayer: target.type==="me",
@@ -1017,7 +1028,7 @@
   function persist(){
     API.save({
       chosen:S.chosen, player:S.player, seats:S.seats,
-      round:S.round, log:S.log, recorded:S.recorded, pending:S.pending, skipped:S.skipped, seen:S.seen.slice(-20), v:1
+      round:S.round, log:S.log, recorded:S.recorded, eventId:S.eventId, pending:S.pending, skipped:S.skipped, seen:S.seen.slice(-20), v:1
     });
   }
 
@@ -1026,10 +1037,7 @@
     if(S.busy) return;
     show("screen-end");
     renderRecap();
-    if(!S.recorded){
-      S.recorded=true;
-      await writeMemory();
-    }
+    if(!S.recorded) await writeMemory();
   }
 
   function renderRecap(){
@@ -1051,8 +1059,17 @@
     const ids = S.chosen.map(c=>c.id);
     if(!ids.length){ $("memoNote").textContent=""; return; }
     const summary = buildSummary();
+    const eventId = S.eventId;
+    S.recorded = true;
     $("memoNote").textContent = "正在把今晚寫進記憶…";
-    await API.record({ characterIds: ids, summary });
+    const saved = await API.record({ characterIds: ids, summary, eventId });
+    if(S.eventId!==eventId) return; // 等的時候已經開了新的一局
+    if(!saved){
+      S.recorded = false; persist();
+      $("memoNote").innerHTML = '今晚還沒寫進他們的記憶 <button class="quiet-link" id="againMemo">再試一次</button>';
+      $("againMemo").addEventListener("click", ()=>{ if(!S.recorded) writeMemory(); });
+      return;
+    }
     $("memoNote").textContent = `已把今晚寫進 ${S.chosen.map(c=>c.name).join("、")} 的記憶`;
     persist();
   }
@@ -1114,7 +1131,7 @@
 
   /* ============ 再來一局 ============ */
   function resetForReplay(){
-    S.round=0; S.log=[]; S.recorded=false; S.pending=null; S.skipped=false; S.seen=[]; S.lastTargetIdx=-1; curRotation=0;
+    S.round=0; S.log=[]; S.recorded=false; S.eventId=newEventId(); S.pending=null; S.skipped=false; S.seen=[]; S.lastTargetIdx=-1; curRotation=0;
     $("bottleWrap").style.transition="none";
     $("bottleWrap").style.transform="translate(-50%,-50%) rotate(0deg)";
     requestAnimationFrame(()=>{ $("bottleWrap").style.transition=""; });

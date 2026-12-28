@@ -1,5 +1,6 @@
 "use client";
 import { groupSpeakBlock } from "@/lib/group-admin";
+import { storyPhoneGroup, type StoryPhonePick } from "@/lib/story-phone-group";
 import { isReadingDiscussMessage } from "@/lib/chat-storage";
 import { withActorName, withDeliveryNote } from "@/lib/chat-line-notes";
 import { directMessageBody, isPromptHiddenChatMessage } from "@/lib/short-term-assembler";
@@ -85,6 +86,7 @@ import {
   STORY_SCHEME_REPO_EVENT,
   deleteStoryMessage,
   deleteStoryMessagesFrom,
+  loadStoryMessagesFrom,
   replaceStoryMessages,
   editStoryMessage,
   type StoryMessage,
@@ -617,7 +619,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const [settingsView, setSettingsView] = useState<StorySettingsView>("all");
   const [moreOpen, setMoreOpen] = useState(false);
   const [floatingPhoneOpen, setFloatingPhoneOpen] = useState(false);
-  const [floatingGroupSessionId, setFloatingGroupSessionId] = useState("");
+  const [floatingGroupPick, setFloatingGroupPick] = useState<StoryPhonePick | null>(null);
   const [floatingChatDraft, setFloatingChatDraft] = useState("");
   const [floatingChatGenerating, setFloatingChatGenerating] = useState(false);
   const [floatingChatVersion, setFloatingChatVersion] = useState(0);
@@ -738,13 +740,10 @@ export function StoryApp({ onClose }: StoryAppProps) {
     : [], [activeGroup, floatingChatVersion]);
   const floatingChatSession = useMemo(() => {
     if (!activeCharacterId) return null;
-    if (activeGroup) {
-      const selected = floatingGroupChatCandidates.find((item) => item.id === floatingGroupSessionId);
-      if (selected) return selected;
-      return floatingGroupChatCandidates.find((item) => activeGroup.characterIds.every((id) => item.participantIds?.includes(id))) || floatingGroupChatCandidates[0] || null;
-    }
+    if (activeGroup) return storyPhoneGroup(activeGroup, floatingGroupChatCandidates, floatingGroupPick);
     return loadChatSessions().find((item) => item.contactId === activeCharacterId && !item.isGroup) || null;
-  }, [activeCharacterId, activeGroup, floatingChatVersion, floatingGroupChatCandidates, floatingGroupSessionId]);
+  }, [activeCharacterId, activeGroup, floatingChatVersion, floatingGroupChatCandidates, floatingGroupPick]);
+  const floatingPhoneHint = floatingGroupChatCandidates.length ? "先在上面選一個群聊" : "若沒有群聊建議先建一個群聊";
   const floatingChatMessages = useMemo(() => floatingChatSession
     ? loadChatMessages(floatingChatSession.id).filter((item) => (item.role === "user" || item.role === "assistant") && !item.isRetracted && !isPromptHiddenChatMessage(item) && !isReadingDiscussMessage(item)).slice(-30)
     : [], [floatingChatSession, floatingChatVersion]);
@@ -769,16 +768,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
       return next;
     });
   }, []);
-
-  useEffect(() => {
-    if (!activeGroup) {
-      setFloatingGroupSessionId("");
-      return;
-    }
-    if (floatingGroupSessionId && floatingGroupChatCandidates.some((item) => item.id === floatingGroupSessionId)) return;
-    const matching = floatingGroupChatCandidates.find((item) => activeGroup.characterIds.every((id) => item.participantIds?.includes(id)));
-    setFloatingGroupSessionId(matching?.id || floatingGroupChatCandidates[0]?.id || "");
-  }, [activeGroup?.id, floatingGroupChatCandidates, floatingGroupSessionId]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -1828,7 +1817,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       const chatSession = activeGroup ? floatingChatSession : createOrGetSession(characterId);
       if (!chatSession) throw new Error("若沒有群聊建議先建一個群聊");
       // 圍觀群、被禁言：跟聊天室一樣不能說話，寫好的字留著
-      const blocked = groupSpeakBlock(chatSession);
+      const blocked = groupSpeakBlock(chatSession).replace("，只能點生成", ""); // 小手機裡沒有生成鈕
       if (blocked) { setFloatingChatDraft(text); throw new Error(blocked); }
       pushChatMessage({ sessionId: chatSession.id, role: "user", content: text, origin: "story_floating_phone" });
       setFloatingChatVersion((value) => value + 1);
@@ -2002,10 +1991,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
   /** 會刪掉段落的先問；重試最後一段不動到別段，直接重寫 */
   function askStoryDelete(kind: "one" | "from" | "retry", msgId: string) {
     setActiveMessageId(null);
-    const stored = loadStoryMessages(activeSessionId);
-    const target = stored.find(m => m.id === msgId);
+    const from = loadStoryMessagesFrom(activeSessionId, msgId);
+    const target = from[0];
     if (!target) return;
-    const from = stored.filter(m => m.createdAt >= target.createdAt);
     // 後面只剩失敗訊息時，重試不會刪到內容，不用問
     const loses = from.some(m => m.id !== msgId && !isStoryFailureNotice(m));
     if (kind === "retry" && !loses) { void handleStoryRetry(msgId); return; }
@@ -2099,15 +2087,18 @@ export function StoryApp({ onClose }: StoryAppProps) {
       : messages.slice(0, msgIndex);
     const firstDiscardedMessage = messages[contextMessages.length];
     const discarded = firstDiscardedMessage
-      ? loadStoryMessages(sessionId).filter((message) => message.createdAt >= firstDiscardedMessage.createdAt && !isStoryFailureNotice(message))
+      ? loadStoryMessagesFrom(sessionId, firstDiscardedMessage.id).filter((message) => !isStoryFailureNotice(message))
       : [];
+    const discardedIds = new Set(firstDiscardedMessage ? loadStoryMessagesFrom(sessionId, firstDiscardedMessage.id).map((message) => message.id) : []);
+    const keptIds = new Set(loadStoryMessages(sessionId).filter((message) => !discardedIds.has(message.id)).map((message) => message.id));
     let savedRetry = false;
     setFailedRewrite(null);
     // 沒重寫成（失敗或按了停止）：原本那幾段放回來，不會兩頭空
     const restoreDiscarded = () => {
       if (savedRetry || discarded.length === 0) return;
       const rest = loadStoryMessages(sessionId);
-      if (rest.some((message) => message.createdAt >= discarded[0].createdAt)) return;
+      // 這段時間又寫了新的，就不把舊的塞回去
+      if (rest.some((message) => !keptIds.has(message.id))) return;
       replaceStoryMessages(sessionId, [...rest, ...discarded]);
       if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
     };
@@ -2640,7 +2631,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
             <header><button type="button" onClick={() => setFloatingPhoneOpen(false)}><XMarkIcon width={15} /></button><div><Avatar src={storyAvatar || undefined} name={storyDisplayName} size="sm" /><strong>{activeGroup ? (floatingChatSession?.groupName || "選擇群聊") : currentCharacter.name}</strong></div><span /></header>
             {activeGroup ? (
               floatingGroupChatCandidates.length ? (
-                <label className="story-mini-phone-group-select"><span>懸浮小手機群聊</span><select value={floatingChatSession?.id || ""} onChange={(event) => setFloatingGroupSessionId(event.target.value)}>{floatingGroupChatCandidates.map((item) => <option key={item.id} value={item.id}>{item.groupName || "未命名群聊"}</option>)}</select></label>
+                <label className="story-mini-phone-group-select"><span>懸浮小手機群聊</span><select value={floatingChatSession?.id || ""} onChange={(event) => setFloatingGroupPick({ storyGroupId: activeGroup.id, sessionId: event.target.value })}>{floatingChatSession ? null : <option value="" disabled>選一個群聊</option>}{floatingGroupChatCandidates.map((item) => <option key={item.id} value={item.id}>{item.groupName || "未命名群聊"}</option>)}</select></label>
               ) : <p className="story-mini-phone-group-empty">若沒有群聊建議先建一個群聊</p>
             ) : null}
             <div className="story-mini-phone-messages" ref={miniPhoneScrollRef}>
@@ -2649,7 +2640,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
                   <small>{message.role === "user" ? (userIdentity?.name || "我") : (message.senderName || currentCharacter.name)} · {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
                   <p>{message.content || message.mediaData?.label || (message.mediaType ? `[${message.mediaType}]` : "")}</p>
                 </div>
-              )) : <p className="story-mini-phone-empty">{activeGroup && !floatingChatSession ? "若沒有群聊建議先建一個群聊" : "還沒有線上聊天記錄"}</p>}
+              )) : <p className="story-mini-phone-empty">{activeGroup && !floatingChatSession ? floatingPhoneHint : "還沒有線上聊天記錄"}</p>}
               {floatingChatGenerating ? <div className="story-mini-phone-typing"><i /><i /><i /></div> : null}
             </div>
             <div className="story-mini-phone-composer">
@@ -2663,7 +2654,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
                     void handleFloatingChatSend();
                   }
                 }}
-                placeholder={activeGroup && !floatingChatSession ? "若沒有群聊建議先建一個群聊" : "發訊息…"}
+                placeholder={activeGroup && !floatingGroupChatCandidates.length ? floatingPhoneHint : "發訊息…"}
                 disabled={floatingChatGenerating || Boolean(activeGroup && !floatingChatSession)}
               />
               <button type="button" onClick={() => { void handleFloatingChatSend(); }} disabled={!floatingChatDraft.trim() || floatingChatGenerating || Boolean(activeGroup && !floatingChatSession)} aria-label="傳送訊息">

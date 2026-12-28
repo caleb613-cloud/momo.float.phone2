@@ -1,4 +1,4 @@
-// lib/worldbook-chain.ts — 世界書連鎖觸發：觸發的條目展開後的文字，再比對一輪其他條目（夢境、劇情、線下用）。
+// lib/worldbook-chain.ts — 世界書連鎖觸發：觸發的條目展開後的文字，再比對一輪其他條目（夢境、劇情、線下用；其他地方只帶開了「每個地方都有效」的，見 chainForPlace）。
 // 例：A 條目 {{random::晴天::雨天}} 抽到「雨天」，就帶出以「雨天」當關鍵字的 B 條目。只多一輪，不無限遞迴。
 import type { MacroEngine } from "./macro-engine";
 import type { WorldBookEntry } from "./settings-types";
@@ -34,6 +34,7 @@ export function chainWorldBookEntries(
   candidates: readonly WorldBookEntry[],
   engine: Pick<MacroEngine, "expand">,
   matches: (entry: WorldBookEntry, text: string) => boolean,
+  maxChars = Infinity,
 ): WorldBookEntry[] {
   const roll = (entry: WorldBookEntry): WorldBookEntry =>
     hasRandomMacro(entry.content ?? "") ? { ...entry, content: rollRandomMacros(entry.content, engine) } : entry;
@@ -45,13 +46,37 @@ export function chainWorldBookEntries(
   if (!source.trim()) return first;
   const used = new Set<WorldBookEntry>(activated);
   const chained: WorldBookEntry[] = [];
+  let left = maxChars;
   for (const entry of candidates) {
     if (chained.length >= WORLD_BOOK_CHAIN_LIMIT) break;
     if (used.has(entry) || entry.constant || entry.excludeRecursion === true || !entry.content?.trim()) continue;
     // 連鎖只看展開出來的文字，不看「最近幾則」的範圍
     if (!matches({ ...entry, scanDepth: undefined }, source)) continue;
+    const rolled = roll(entry);
+    // 太長的跳過，短的還放得下就放；不從中間切
+    if (rolled.content.length > left) continue;
+    left -= rolled.content.length;
     used.add(entry);
-    chained.push(roll(entry));
+    chained.push(rolled);
   }
   return [...first, ...chained];
+}
+
+/** 線上聊天、日記等地方連鎖帶出來的，加起來最多幾個字 */
+export const WORLD_BOOK_CHAIN_EVERYWHERE_CHARS = 4000;
+
+/**
+ * full：夢境、劇情、線下，照舊全部可以連鎖。其他地方只有開了「每個地方都有效」的條目會被帶出來；
+ * 一條都沒開就原樣回傳，跟沒有連鎖時完全一樣。
+ */
+export function chainForPlace(
+  full: boolean,
+  activated: WorldBookEntry[],
+  candidates: readonly WorldBookEntry[],
+  engine: Pick<MacroEngine, "expand">,
+  matches: (entry: WorldBookEntry, text: string) => boolean,
+): WorldBookEntry[] {
+  if (full) return chainWorldBookEntries(activated, candidates, engine, matches);
+  const open = candidates.filter(entry => entry.chainEverywhere === true);
+  return open.length ? chainWorldBookEntries(activated, open, engine, matches, WORLD_BOOK_CHAIN_EVERYWHERE_CHARS) : activated;
 }

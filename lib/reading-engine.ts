@@ -1,6 +1,7 @@
 // lib/reading-engine.ts — LLM integration for Reading feature.
 // All prompts go through the preset system via assemblePromptPayload. No extra message push.
 
+import { NO_API_MESSAGE } from "./provider-error-text";
 import { unwrapModelFence } from "./model-wrap";
 import type { Book, BookChapter, ReadingAnnotation } from "./reading-types";
 import type { ChatSession } from "./chat-storage";
@@ -455,7 +456,7 @@ export async function generateReadingChat(
         annotationHistory: formatAnnotationActionContext(context.annotations, characterId),
         history,
     });
-    if (!resolved) return null;
+    if (!resolved) throw new Error(NO_API_MESSAGE);
 
     const { input, apiConfig, preset } = resolved;
     const llmMessages = assemblePromptPayload(input);
@@ -468,7 +469,7 @@ export async function generateReadingChat(
         input.appTags,
         input.userIdentity?.name,
     );
-    if (!responseText) return null;
+    if (!responseText) throw new Error("這次沒有收到回覆");
 
     // Return raw text — caller is responsible for parsing and saving (like chat-room's splitAndSaveAIMessages)
     return responseText;

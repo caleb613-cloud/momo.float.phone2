@@ -1144,7 +1144,7 @@ export function ChatSettingsPanel({
                         <ChatInfoIcon icon={Download} color={BINDING_ACCENTS.preset} />
                         <div className="menu-label-group">
                             <span className="menu-label">匯出聊天記錄</span>
-                            <span className="menu-desc">匯出這個聊天的訊息和裝置上的媒體</span>
+                            <span className="menu-desc">匯出這個聊天的訊息和裝置上的媒體，收回過的原文也會在檔案裡</span>
                         </div>
                     </button>
                     <button className="menu-item" onClick={() => chatRecordImportRef.current?.click()} disabled={chatTransferBusy}>

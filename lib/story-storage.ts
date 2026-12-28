@@ -1023,6 +1023,22 @@ export function updateStorySession(sessionId: string, updates: Partial<StorySess
   return next;
 }
 
+const storyPreview = (message: StoryMessage) => (message.renderedContent || message.rawContent).replace(/\s+/g, " ").trim().slice(0, 64);
+
+/** 刪掉、改掉最後一則以後，會話記的「最後一則」跟著換；不動更新時間，清單的先後不變 */
+function syncLastStoryMessage(sessionId: string): void {
+  const session = _sessionsCache.find((item) => item.id === sessionId);
+  if (!session) return;
+  const last = loadStoryMessages(sessionId).at(-1);
+  if (session.lastMessageId === last?.id && (!last || session.lastMessagePreview === storyPreview(last))) return;
+  updateStorySession(sessionId, {
+    lastMessageId: last?.id,
+    lastMessagePreview: last ? storyPreview(last) : "",
+    lastMessageAt: last?.createdAt,
+    updatedAt: session.updatedAt,
+  });
+}
+
 export function pushStoryMessage(
   input: Omit<StoryMessage, "id" | "createdAt">
 ): StoryMessage {
@@ -1034,11 +1050,9 @@ export function pushStoryMessage(
   _messagesCache.push(message);
   messageWrites.put(message).catch(() => undefined);
 
-  const previewSource = message.renderedContent || message.rawContent;
-  const preview = previewSource.replace(/\s+/g, " ").trim().slice(0, 64);
   updateStorySession(message.sessionId, {
     lastMessageId: message.id,
-    lastMessagePreview: preview,
+    lastMessagePreview: storyPreview(message),
     lastMessageAt: message.createdAt,
     updatedAt: message.createdAt,
   });
@@ -1063,19 +1077,26 @@ export function saveStoryLaunchTarget(session: StorySession): void {
 
 /** Delete a single story message */
 export function deleteStoryMessage(messageId: string): void {
+    const sessionId = _messagesCache.find(m => m.id === messageId)?.sessionId;
     _messagesCache = _messagesCache.filter(m => m.id !== messageId);
     messageWrites.deleteMany([messageId]).catch(() => undefined);
+    if (sessionId) syncLastStoryMessage(sessionId);
 }
 
-/** Delete a message and all messages after it (by createdAt in same session) */
+/** 「刪除以下」會動到的：照畫面的先後，這一則和它後面的。這個會話裡沒有這一則就是空的 */
+export function loadStoryMessagesFrom(sessionId: string, messageId: string): StoryMessage[] {
+    const all = loadStoryMessages(sessionId);
+    const start = all.findIndex(m => m.id === messageId);
+    return start < 0 ? [] : all.slice(start);
+}
+
+/** Delete a message and all messages after it (display order, same session) */
 export function deleteStoryMessagesFrom(sessionId: string, messageId: string): void {
-    const msg = _messagesCache.find(m => m.id === messageId);
-    if (!msg) return;
-    const idsToDelete = _messagesCache
-        .filter(m => m.sessionId === sessionId && m.createdAt >= msg.createdAt)
-        .map(m => m.id);
-    _messagesCache = _messagesCache.filter(m => !idsToDelete.includes(m.id));
-    messageWrites.deleteMany(idsToDelete).catch(() => undefined);
+    const ids = new Set(loadStoryMessagesFrom(sessionId, messageId).map(m => m.id));
+    if (!ids.size) return;
+    _messagesCache = _messagesCache.filter(m => !ids.has(m.id));
+    messageWrites.deleteMany([...ids]).catch(() => undefined);
+    syncLastStoryMessage(sessionId);
 }
 
 const pairs = (text: string) => { const key = text.replace(/[\s\p{P}\p{S}]+/gu, ""); return new Set(Array.from({ length: Math.max(0, key.length - 1) }, (_, i) => key.slice(i, i + 2))); };
@@ -1090,10 +1111,11 @@ export function editStoryMessage(messageId: string, newRawContent: string): void
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx === -1) return;
     const before = _messagesCache[idx];
-    // 改掉的字摘要裡也有（紅磚改成白榕）：存著的摘要是舊版的事，先標起來。改錯字、潤句子不影響
+    // 改掉的字摘要裡也有（紅磚改成白榕）：存著的摘要是舊版的事，先標起來。改錯字、潤句子不影響。
+    // 標過的一直標著，重新摘要才拿掉：再改一次不會讓舊摘要又算數
     const summary = before.storySummary?.trim() ?? "";
-    const stale = before.role === "assistant" && Boolean(summary) && newRawContent !== before.rawContent
-        && dropsWordsOf(summary, storyProseOf(before.rawContent), storyProseOf(newRawContent));
+    const stale = before.role === "assistant" && Boolean(summary) && (before.summaryStale || (newRawContent !== before.rawContent
+        && dropsWordsOf(summary, storyProseOf(before.rawContent), storyProseOf(newRawContent))));
     _messagesCache[idx] = {
         ...before,
         summaryStale: stale || undefined,
@@ -1103,6 +1125,7 @@ export function editStoryMessage(messageId: string, newRawContent: string): void
         parserVersion: undefined,
     };
     messageWrites.put(_messagesCache[idx]).catch(() => undefined);
+    syncLastStoryMessage(before.sessionId);
 }
 
 export function replaceStoryMessages(sessionId: string, messages: StoryMessage[]): void {

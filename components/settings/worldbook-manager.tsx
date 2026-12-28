@@ -686,6 +686,8 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             ...(obj.matchWholeWords === true ? { matchWholeWords: true } : {}),
             ...(typeof obj.excludeRecursion === "boolean" ? { excludeRecursion: obj.excludeRecursion } : {}),
             ...(typeof obj.preventRecursion === "boolean" ? { preventRecursion: obj.preventRecursion } : {}),
+            ...(obj.chainEverywhere === true ? { chainEverywhere: true } : {}),
+            ...(obj.hiddenFromChar === true ? { hiddenFromChar: true } : {}),
             ...(sanitizeWorldBookScenes(obj.scenes) ? { scenes: sanitizeWorldBookScenes(obj.scenes) } : {}),
         };
     };
@@ -1156,6 +1158,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                 {entry.constant && <span className="ui-status-tag" data-variant="warning">常駐啟用</span>}
                                                                 {entry.use_regex && !entry.constant && <span className="ui-status-tag" data-variant="action">正則觸發</span>}
                                                                 {!entry.constant && !entry.use_regex && <span className="ui-status-tag" data-variant="success">關鍵字觸發</span>}
+                                                                {entry.hiddenFromChar && <span className="ui-status-tag">他還不知道</span>}
                                                                 {entry.disable && <span className="ui-status-tag">已停用</span>}
                                                             </div>
                                                         </div>
@@ -1260,10 +1263,15 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                         內容可以觸發其他條目
                                                                     </label>
                                                                     <label className="ui-checkbox-label">
-                                                                        <input type="checkbox" checked={!!entry.excludeRecursion} onChange={(e) => updateEntry(entry.uid, { excludeRecursion: e.target.checked || undefined })} />
+                                                                        <input type="checkbox" checked={!!entry.excludeRecursion} onChange={(e) => updateEntry(entry.uid, { excludeRecursion: e.target.checked || undefined, ...(e.target.checked ? { chainEverywhere: undefined } : {}) })} />
                                                                         不被其他條目觸發
                                                                     </label>
+                                                                    <label className="ui-checkbox-label">
+                                                                        <input type="checkbox" checked={!!entry.chainEverywhere} onChange={(e) => updateEntry(entry.uid, { chainEverywhere: e.target.checked || undefined, ...(e.target.checked ? { excludeRecursion: undefined } : {}) })} />
+                                                                        每個地方都有效
+                                                                    </label>
                                                                 </div>
+                                                                <span className="col-span-full menu-desc">每個地方都有效：私聊、群聊、日記也會由其他條目帶出這條，那一條要勾「內容可以觸發其他條目」。沒勾只在夢境、劇情、線下</span>
                                                             </div>
                                                         )}
 
@@ -1298,6 +1306,14 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                 })}
                                                             </div>
                                                             <span className="menu-desc">記憶與整理：整理長期記憶時一起參考這條（預設不帶）</span>
+                                                        </div>
+
+                                                        <div className="flex flex-col gap-1">
+                                                            <label className="ui-checkbox-label">
+                                                                <input type="checkbox" checked={!!entry.hiddenFromChar} onChange={(e) => updateEntry(entry.uid, { hiddenFromChar: e.target.checked || undefined })} />
+                                                                他還不知道
+                                                            </label>
+                                                            <span className="menu-desc">勾著時這條完全不會給他，哪裡都一樣。取消就是揭露，之後照一般條目</span>
                                                         </div>
 
                                                         <div className="grid grid-cols-2 gap-3">

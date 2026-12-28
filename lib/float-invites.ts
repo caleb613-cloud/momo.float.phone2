@@ -20,6 +20,7 @@ import { retrieveCoreMemoriesForPrompt } from "./memory-service";
 import { loadMemoryConfig } from "./memory-storage";
 import { characterRestingAt } from "./proactive-timing";
 import { fillCardNames } from "./user-macro";
+import { exampleDialogueSection } from "./example-dialogue";
 import { readSpokenTime } from "./spoken-time";
 
 export const FLOAT_INVITES_KEY = "float_invites_v1";
@@ -303,6 +304,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     `你是「${character.name}」。`,
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
+    exampleDialogueSection(character, userName),
     ask,
     ...(await inviteContextLines(characterId, now, userName)),
     PLAIN_TALK_RULE,

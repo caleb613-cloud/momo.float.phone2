@@ -9,8 +9,12 @@ export function parseLooseDate(value: string, now = new Date()): Date {
     const short = /^\s*(\d{1,2})[-/.月](\d{1,2})日?(?:[\sT]+(\d{1,2})[:：](\d{2}))?\s*$/.exec(String(value));
     if (!short) return new Date(value);
     const at = (year: number) => new Date(year, Number(short[1]) - 1, Number(short[2]), Number(short[3] ?? 0), Number(short[4] ?? 0));
-    const date = at(now.getFullYear());
-    return date.getTime() > now.getTime() + 86400000 ? at(now.getFullYear() - 1) : date;
+    // 2 月 29 日往回找最近有這一天的那年；哪一年都沒有的日期（2/30）就是無效
+    for (let year = now.getFullYear(); year > now.getFullYear() - 9; year -= 1) {
+        const date = at(year);
+        if (date.getDate() === Number(short[2]) && date.getMonth() === Number(short[1]) - 1 && date.getTime() <= now.getTime() + 86400000) return date;
+    }
+    return new Date(Number.NaN);
 }
 
 export function formatChatUiTime(dateStr: string): string {
@@ -21,7 +25,9 @@ export function formatChatUiTime(dateStr: string): string {
     const hhmm = `${padTwo(date.getHours())}:${padTwo(date.getMinutes())}`;
 
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const yesterdayStart = new Date(todayStart.getTime() - 86400000);
+    // 照日曆往回數：換夏令時間那天不是 24 小時
+    const dayBefore = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+    const yesterdayStart = dayBefore(1);
 
     if (date.getTime() >= todayStart.getTime()) {
         return hhmm;
@@ -30,7 +36,7 @@ export function formatChatUiTime(dateStr: string): string {
         return `昨天 ${hhmm}`;
     }
 
-    const sevenDaysAgo = new Date(todayStart.getTime() - 6 * 86400000);
+    const sevenDaysAgo = dayBefore(6);
     if (date.getTime() >= sevenDaysAgo.getTime()) {
         return `${WEEKDAY_NAMES[date.getDay()]} ${hhmm}`;
     }

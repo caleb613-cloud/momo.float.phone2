@@ -79,12 +79,32 @@ export function isWorldBookActive(book: Pick<WorldBookConfig, "enabled" | "group
     return !group || group.enabled !== false;
 }
 
-/** 拿掉整本關閉或所在分組關閉的書。全部都開著時回傳原陣列，不多配置。 */
-export function filterActiveWorldBooks<T extends Pick<WorldBookConfig, "enabled" | "groupId">>(
+const isHidden = (entry: { hiddenFromChar?: boolean }): boolean => entry.hiddenFromChar === true;
+
+/**
+ * 拿掉「他還不知道」的條目；那本書沒有別條可用時整本拿掉，書名也不留下來當提示。
+ * 每個把世界書送給模型的地方都要先經過 filterActiveWorldBooks（或這裡），漏一個就是洩漏。
+ */
+export function withoutHiddenEntries<T extends { entries?: WorldBookConfig["entries"] }>(books: T[]): T[] {
+    if (!books.some(book => book.entries?.some(isHidden))) return books;
+    return books.flatMap(book => {
+        if (!book.entries?.some(isHidden)) return [book];
+        const entries = book.entries.filter(entry => !isHidden(entry));
+        return entries.some(entry => !entry.disable) ? [{ ...book, entries }] : [];
+    });
+}
+
+/** 哪些條目是「他還不知道」：存檔前後不一樣，雲端先備好的提示詞就要重做 */
+export const hiddenEntriesKey = (books: readonly WorldBookConfig[]): string =>
+    books.flatMap(book => (book.entries ?? []).filter(isHidden).map(entry => `${book.id}:${entry.uid}`)).join("|");
+export const HIDDEN_ENTRIES_CHANGED_EVENT = "worldbook-hidden-entries-changed";
+
+/** 送給模型前一律先過這裡：拿掉整本關閉、所在分組關閉的書，和「他還不知道」的條目。沒有要拿的就回傳原陣列，不多配置。 */
+export function filterActiveWorldBooks<T extends Pick<WorldBookConfig, "enabled" | "groupId"> & { entries?: WorldBookConfig["entries"] }>(
     books: T[],
     groups: WorldBookGroup[] = loadWorldBookGroups(),
 ): T[] {
     if (!books || books.length === 0) return books;
     const anyOff = books.some(book => !isWorldBookActive(book, groups));
-    return anyOff ? books.filter(book => isWorldBookActive(book, groups)) : books;
+    return withoutHiddenEntries(anyOff ? books.filter(book => isWorldBookActive(book, groups)) : books);
 }

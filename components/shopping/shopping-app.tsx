@@ -31,7 +31,7 @@ import { BlackMarketApp } from "@/components/shopping/black-market-app";
 import { buildShoppingArtIndex, findShoppingArt, shoppingArtCrop, type ShoppingArt } from "@/components/shopping/shopping-art";
 import { ConfirmDialog } from "@/components/ui";
 import { PageShell } from "@/components/ui/page-shell";
-import { displayShoppingAmount, displayShoppingPrice } from "@/lib/shopping-price-display";
+import { displayShoppingAmount, displayShoppingPrice, shoppingQuantityOf, shoppingTotal } from "@/lib/shopping-price-display";
 import { SHOPPING_CURRENCY_PATTERN } from "@/lib/shopping-currency";
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { loadCharacters } from "@/lib/character-storage";
@@ -120,19 +120,6 @@ const SHOPPING_SECTION_SEARCH_PLACEHOLDERS: Record<ShoppingSectionSearchTabId, s
 
 function isShoppingSectionSearchTab(tab: ShoppingTabId): tab is ShoppingSectionSearchTabId {
   return tab !== "home";
-}
-
-function parseShoppingAmount(label: string): number {
-  const match = label.replace(/[¥￥元,\s]/g, "").match(/-?\d+(?:\.\d+)?/);
-  const amount = match ? Number(match[0]) : 0;
-  return Number.isFinite(amount) ? amount : 0;
-}
-
-function parseShoppingQuantity(label?: string): number {
-  const match = label?.match(/\d+/);
-  if (!match) return 1;
-  const quantity = Number(match[0]);
-  return Number.isFinite(quantity) && quantity >= 0 ? Math.round(quantity) : 1;
 }
 
 function formatShoppingAmount(amount: number): string {
@@ -641,10 +628,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
   );
 
   const cartTotals = useMemo(() => {
-    const orderAmount = state.cartItems.reduce(
-      (sum, item) => sum + parseShoppingAmount(item.priceLabel) * parseShoppingQuantity(item.quantityLabel),
-      0,
-    );
+    const orderAmount = shoppingTotal(state.cartItems);
     return { orderAmount, totalPayment: orderAmount };
   }, [state.cartItems]);
   const selectedPaymentSource = useMemo(
@@ -934,7 +918,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
         ...current,
         cartItems: exists
           ? current.cartItems.map(cartItem => cartItem.id === item.id
-            ? { ...cartItem, quantityLabel: cartQuantityLabel(parseShoppingQuantity(cartItem.quantityLabel) + 1) }
+            ? { ...cartItem, quantityLabel: cartQuantityLabel(shoppingQuantityOf(cartItem.quantityLabel) + 1) }
             : cartItem)
           : [productAsCartItem(item), ...current.cartItems],
       };
@@ -963,10 +947,10 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
       cartItems: current.cartItems
         .map(item => {
           if (item.id !== itemId) return item;
-          const quantity = parseShoppingQuantity(item.quantityLabel) + delta;
+          const quantity = shoppingQuantityOf(item.quantityLabel) + delta;
           return { ...item, quantityLabel: cartQuantityLabel(quantity) };
         })
-        .filter(item => parseShoppingQuantity(item.quantityLabel) > 0),
+        .filter(item => shoppingQuantityOf(item.quantityLabel) > 0),
     }));
   }
 
@@ -1442,7 +1426,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               {state.cartItems.length === 0 ? renderEmpty(ShoppingCart, "購物車是空的") : null}
               {state.cartItems.length > 0 && filteredCartItems.length === 0 ? renderEmpty(null, "沒有找到相關購物車商品") : null}
               {filteredCartItems.map(item => {
-                const quantity = parseShoppingQuantity(item.quantityLabel);
+                const quantity = shoppingQuantityOf(item.quantityLabel);
                 return (
                   <div
                     key={item.id}
@@ -1607,7 +1591,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                     <strong className="shop-name"><CheckPhoneBilingualText text={item.title} tone="shopping" /></strong>
                     <span className="shop-row-foot">
                       <span className="shop-price">{displayShoppingPrice(item.priceLabel)}</span>
-                      <span className="shop-sub">x {parseShoppingQuantity(item.quantityLabel)}</span>
+                      <span className="shop-sub">x {shoppingQuantityOf(item.quantityLabel)}</span>
                     </span>
                   </span>
                 </button>
@@ -1664,7 +1648,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               <p className="shop-price-summary shop-note">
                 <span>{selectedProduct.tagLabel}</span>
                 {selectedCartItem && (
-                  <span aria-live="polite"><ShoppingCart size={14} strokeWidth={1.3} />購物車內 {parseShoppingQuantity(selectedCartItem.quantityLabel)} 件</span>
+                  <span aria-live="polite"><ShoppingCart size={14} strokeWidth={1.3} />購物車內 {shoppingQuantityOf(selectedCartItem.quantityLabel)} 件</span>
                 )}
               </p>
               <h3>{selectedProduct.detailLabel || "商品說明"}</h3>

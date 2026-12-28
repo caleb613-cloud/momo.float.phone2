@@ -186,16 +186,16 @@ export function deleteVnMessage(messageId: string): void {
   messageWrites.deleteMany([messageId]).catch(() => undefined);
 }
 
-/** 「刪除以下」會刪掉的訊息（含這則；後面章節的也算） */
+/** 「刪除以下」會刪掉的訊息：照畫面的先後，這則和它後面的（後面章節的也算）；這個會話沒有這則就是空的 */
 export function loadVnMessagesFrom(sessionId: string, messageId: string): VnMessage[] {
-  const msg = _messagesCache.find((m) => m.id === messageId);
-  if (!msg) return [];
-  return _messagesCache.filter((m) => m.sessionId === sessionId && m.createdAt >= msg.createdAt);
+  const all = loadVnMessages(sessionId);
+  const start = all.findIndex((m) => m.id === messageId);
+  return start < 0 ? [] : all.slice(start);
 }
 
 /** 重寫失敗時把剛拿掉的訊息原樣放回 */
 export function restoreVnMessages(messages: VnMessage[]): void {
-  const missing = messages.filter((message) => !_messagesCache.some((m) => m.id === message.id));
+  const missing = messages.filter((message, i) => !_messagesCache.some((m) => m.id === message.id) && messages.findIndex((m) => m.id === message.id) === i);
   _messagesCache.push(...missing);
   messageWrites.putMany(missing).catch(() => undefined);
 }
