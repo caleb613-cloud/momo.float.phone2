@@ -10,7 +10,7 @@ import { ArtPiece, BookCover, BookSpine, wallSpot } from "./reading-book";
 import { prefersStill } from "./reading-book-flight";
 import { useNight } from "./reading-night";
 import { arrangeBooks, bookBuild, BOOKEND_ART, OPEN_BOOK_ART, tallestBook } from "./reading-book-art";
-import { loadBooks, addBook, deleteBook, saveChapters, loadProgress, saveRawFile } from "@/lib/reading-storage";
+import { loadBooks, addBook, countBookNotes, deleteBook, saveChapters, loadProgress, saveRawFile } from "@/lib/reading-storage";
 import { decodeTxtArrayBuffer, parseTxtContent, parseEpubFile, NO_TEXT_IN_BOOK, PDF_PAGES_PER_CHAPTER, type ParsedBook } from "@/lib/reading-parser";
 import { loadReadingInteractionConfig } from "@/lib/reading-storage";
 import type { Book, BookChapter } from "@/lib/reading-types";
@@ -446,7 +446,10 @@ export function ReadingShelf({ active, takenId, onOpenBook: openBook, onClose, a
     };
 
     const handleDelete = async (bookId: string) => {
-        if (deletingRef.current || !confirm("確定刪除這本書嗎？")) return;
+        if (deletingRef.current) return;
+        const count = await countBookNotes(bookId).catch(() => null);
+        const along = count ? [count.marks ? `自己的 ${count.marks} 則書籤、劃線和批註` : "", count.notes ? `角色寫的 ${count.notes} 則批註` : ""].filter(Boolean) : ["自己的書籤、劃線和批註", "角色寫的批註"];
+        if (deletingRef.current || !confirm(along.length ? `確定刪除這本書嗎？\n${along.join("、")}會一起刪掉，無法復原。` : "確定刪除這本書嗎？")) return;
         deletingRef.current = true;
         try {
             await deleteBook(bookId);
