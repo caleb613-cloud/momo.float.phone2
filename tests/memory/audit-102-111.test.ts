@@ -30,7 +30,7 @@ test("103 攻略本：自己寫的世界觀先決定能不能說話和時段；�
     assert.match(mute, /禁止寫出對白/); assert.match(mute, /不能說話時只寫動作/);
     for (const game of [{ mode: "world", world: STRATEGY_WORLDS[0] }, { mode: "story" }]) {
         const plain = storyRules(brief, game as never);
-        assert.doesNotMatch(plain, /不能說話/); assert.match(plain, /對白約 4–7 句/); assert.match(plain, /一個具體動作加一句話（話用「」），稱呼/);
+        assert.doesNotMatch(plain, /不能說話/); assert.match(plain, /對白約 4–7 句/); assert.match(plain, /可以只說話、只做一件事，或兩個都有/);
     }
 });
 

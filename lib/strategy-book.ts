@@ -540,9 +540,11 @@ function fromZeroRules(brief: People, game: Pick<StrategyGame, "mode" | "world">
         `- ${u}也還不認識${c}：${c}說出自己的名字之前，選項的對白禁止叫他的名字。`,
         `- ${c}只知道這一局裡看到、聽到的事，禁止說出${u}沒透露過的背景、習慣或喜好。`,
         `${c}怎麼追：`,
-        "- 每一段用一個具體的招：一個看得見的行動，從他的性格、身分和眼前的場景長出來，讓兩人的關係比上一段往前一點。禁止只靠說好聽的話。",
-        `- 先接住${u}上一個回應，再出這一段的招；那個回應要真的影響他怎麼做。`,
-        "- 禁止重複用過的招；換個地點、換個說法但做同一件事也算重複。",
+        `- 每一段先有一件兩人之間真的在發生的事：眼前的麻煩、工作、天氣、路人，或上一段留下的事。${c}的在意從他怎麼處理這件事裡露出來，可以很小，也可以他自己沒察覺。禁止只靠說好聽的話。`,
+        `- 先接住${u}上一個回應，再往下寫；那個回應要真的影響他怎麼做。`,
+        "- 禁止重複他做過的事；換個地點、換個說法但做同一件事也算重複。",
+        "- 禁止為了撩人安排巧合或製造事件，禁止旁白點明他在出招、試探或盤算。",
+        "- 禁止每一段都收在一句漂亮話，禁止把相遇那件事的梗一直拿出來講。",
         `- ${u}冷淡、拒絕或躲開時，他這一段先退一步：停下來、留出距離、尊重${u}的意思，之後才換別的方式。禁止糾纏、逼問、強行碰觸、拿人情要求回報，禁止把拒絕當成害羞。`,
         refusalRule(brief),
         "寫法：",
@@ -585,11 +587,11 @@ const STAGES = [
 /** 低於這個值就算進度落後，親近程度往回收 */
 const STAGE_FLOOR = [0, 8, 25, 45];
 
-/** 依總回合數分成四個階段；第一回一定是認識，最後一回一定是心動 */
+/** 認識只佔第一回；其餘回合平均分給試探、靠近、心動，最後一回一定是心動 */
 export function courtshipStage(round: number, total: number): number {
     if (round <= 1) return 0;
     if (round >= total) return STAGES.length - 1;
-    return Math.max(0, Math.ceil(round / total * STAGES.length) - 1);
+    return 1 + Math.floor((round - 2) * (STAGES.length - 1) / (total - 1));
 }
 
 function stageLines(brief: People, game: Pick<StrategyGame, "totalRounds">, round: number, affection: number): string {
@@ -659,6 +661,17 @@ export const strategyEndingLength = (user: string): string => { const own = leng
 /** 她自己寫的世界觀（不是內建那幾種） */
 const isCustomWorld = (game: Pick<StrategyGame, "mode" | "world">): boolean => game.mode === "world" && !!game.world && !STRATEGY_WORLDS.includes(game.world);
 
+/** 三個選項：她當下真的會有的反應，不是替她演 */
+function choiceRules({ userName: u }: People, customWorld: boolean): string[] {
+    return [
+        `接著給${u}三個可能的反應，寫一般人在這個當下真的會說、會做的：`,
+        `- 說出來的話要口語，像台灣人平常講話，用「」；可以只說話、只做一件事，或兩個都有。每個約 10～35 字，三個長短可以不同。${customWorld ? "世界觀不能說話時只寫動作，三個動作的意思要分得出來。" : ""}`,
+        `- 三個的差別在${u}想怎麼做，看完能猜到接下來會不一樣。其中至少一個是普通、沒有曖昧的反應。`,
+        `- 禁止文藝腔、雙關和機智的回嘴，禁止替${u}說出心動或寫${u}的內心，禁止每個都帶輕輕、微微、挑眉、抿唇這類動作，禁止三個其實是同一個意思。`,
+        "- 稱呼照上面的規則。三個都要寫，禁止省略或留空。",
+    ];
+}
+
 export function storyRules(brief: People, game: Pick<StrategyGame, "mode" | "world"> & Partial<Pick<StrategyGame, "fromZero" | "totalRounds" | "afterFrom">>): string {
     const c = brief.character.name;
     const u = brief.userName;
@@ -675,11 +688,13 @@ export function storyRules(brief: People, game: Pick<StrategyGame, "mode" | "wor
         // 自己寫的世界觀可能不能說話、不能寫字，或限定時段；內建的幾種照原本
         customWorld ? "- 這個世界觀先決定兩人能怎麼溝通、現在是什麼時段。世界觀寫了不能說話、不能出聲或不能寫字時，劇情和三個選項都照它，改用動作、表情、手勢，禁止寫出對白，下面的對白句數和「一句話」這時不適用。" : "",
         `- ${strategyLength(u) || "每段約 500～800 字"}，分成幾個段落；對白約 4–7 句。寫到一個等著對方回應的時刻就停。`,
-        `接著給${u}三個可能的反應，走向要不同（例如接受、試探、閃躲）。每個 25～60 字：${u}的一個具體動作加一句話（話用「」）${customWorld ? "；世界觀不能說話時只寫動作，三個動作的意思要分得出來" : ""}，稱呼照上面的規則。三個都要寫，禁止省略或留空。`,
+        game.afterFrom !== undefined ? "" : "- 每一段結束時，兩人的處境或關係要有看得見的變化。上一段的場景寫完就往前走，可以直接到隔天、幾天後或下一次見面，用一句帶過。",
+        "- 禁止整段停在同一個瞬間，禁止重講上一段，禁止用大段風景或心理拖時間。",
+        ...choiceRules(brief, customWorld),
         ...extraRules(brief),
         "輸出格式嚴格如下，不要加其他說明：",
         `【心動】+數字或-數字（只在${u}剛回應過時寫：判斷這個回應代表${u}對${c}多心動，-10 到 +${maxGainOf({ fromZero: game.fromZero, totalRounds: game.totalRounds ?? 8, afterFrom: game.afterFrom })} 的整數；第一段不用寫）`,
-        game.afterFrom !== undefined ? "【招】這一段寫的是哪件事，20 字以內" : game.fromZero ? `【招】這一段${c}用的招，20 字以內` : "",
+        game.afterFrom !== undefined ? "【招】這一段寫的是哪件事，20 字以內" : game.fromZero ? `【招】這一段${c}做的事，20 字以內` : "",
         "【劇情】",
         "這一段",
         "【選項】",
@@ -752,7 +767,7 @@ function nextPrompt(brief: Brief, game: StrategyGame, note = ""): string {
         gameTranscript(brief.userName, game),
         innerLines(brief, game),
         game.fromZero && !after ? stageLines(brief, game, done + 1, game.affection) : "",
-        moves.length ? `【${after ? "寫過的事" : "用過的招"}，禁止重複】\n${moves.map(m => `- ${m}`).join("\n")}` : "",
+        moves.length ? `【${after ? "寫過的事" : "他做過的事"}，禁止重複】\n${moves.map(m => `- ${m}`).join("\n")}` : "",
         after && game.rounds.length === game.afterFrom
             ? `接著寫結局之後的第一段${note}。離結局過了多久由你決定，開頭帶到就好。這一段不用寫【心動】。`
             : `先評估${brief.userName}剛才的回應，再寫下一段${note}。`,
@@ -884,7 +899,7 @@ export async function retryStrategyOptions(game: StrategyGame): Promise<Strategy
         gameTranscript(brief.userName, game),
         resume
             ? `${llmResumeInstruction(scene)}\n這次只輸出【劇情】（只有接下去的部分）和【選項】，禁止寫其他標籤。`
-            : "最後一段的正文已經寫好，只差選項。這次只輸出【選項】和 A、B、C 三個選項，接在那段的最後一刻，禁止重寫或接著寫劇情。",
+            : "最後一段的正文已經寫好，只差選項。這次只輸出【選項】和 A、B、C 三個選項，接在那段的最後一刻，禁止重寫或接著寫劇情。選項照上面三個反應的規則寫。",
     ].join("\n\n"));
     const more = resume ? parseSceneOutput(reply.content) : null;
     const nextScene = !more ? scene : more.scene.startsWith(scene) ? more.scene : `${scene}${more.scene}`;
@@ -1039,6 +1054,16 @@ function fromZeroEnding(brief: People, game: StrategyGame, pending: boolean): st
     ];
 }
 
+/** 結局這一場怎麼寫：兩個人都在，用這局發生過的事收尾 */
+function endingSceneRules({ character: { name: c }, userName: u }: People, game: Pick<StrategyGame, "mode">): string[] {
+    return [
+        `- 結局是一場兩個人都在場的戲，有真的互動和對話；禁止寫成${c}自己離開後的獨白或回想。`,
+        game.mode === "quiz" ? "- 用這局出過的題和你們的答案收尾，禁止一題一題重講。" : `- ${u}最後的回應要真的影響這場戲怎麼走。用這局具體發生過的事收尾，禁止重述上一段。`,
+        "- 沒在一起時，也要停在一個具體的東西、動作或約定上，禁止「只是時間早晚」這類空話。",
+        `- ${u}說過、做過的只用這局裡${u}選的、寫的，禁止編新的。可以寫${u}在場；${u}的反應沒有依據時就留白，不寫${u}怎麼想。`,
+    ];
+}
+
 export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGame> {
     if (game.status === "ended") return game;
     if (game.afterFrom !== undefined) return restStrategyGame(game);
@@ -1059,13 +1084,14 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
             ]),
             game.mode === "world" ? `故事發生在「${game.world || "都市"}」的遊戲世界，這個世界的規則和限制到結局都照舊，禁止寫出違反的情節。` : "",
             ...strategyNarrationRules(brief),
+            ...endingSceneRules(brief, game),
             game.mode === "quiz" ? "" : styleRule(game),
             pendingStory ? `先評估${u}最後的回應（-10 到 +${maxGain}）。` : "",
             "輸出格式嚴格如下：",
             pendingStory ? "【心動】+數字或-數字" : "",
             "【結局】一句短標題",
             `【正文】${strategyEndingLength(u)}的結局，分成幾個段落`,
-            `【評語】一句${brief.character.name}對這局的真心話（用他自己的口吻對${u}說）`,
+            `【評語】一句${brief.character.name}對${u}說的真心話，用他自己的口吻，要接得上上面結局的情況`,
         ].filter(Boolean).join("\n"),
         `目前心動值 ${game.affection}/100。${game.mode === "quiz" ? `${u}猜你會選哪個：${quizTallyText(game)}。跳過的不算猜錯。` : ""}\n\n${story}`,
         STORY_MAX_TOKENS,

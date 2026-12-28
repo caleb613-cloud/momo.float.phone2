@@ -140,7 +140,7 @@ test("攻略本：每個世界與小說玩法都要第三人稱、篇幅變長�
     assert.match(rules, /一律寫「妳」/);
     assert.match(rules, /500～800 字/);
     assert.match(rules, /4–7 句/);
-    assert.match(rules, /每個 25～60 字/);
+    assert.match(rules, /每個約 10～35 字/); assert.match(rules, /至少一個是普通、沒有曖昧的反應/); assert.match(rules, /禁止文藝腔、雙關和機智的回嘴/); assert.doesNotMatch(rules, /接受、試探、閃躲/);
     assert.ok(!/150～300/.test(rules));
   }
 });
