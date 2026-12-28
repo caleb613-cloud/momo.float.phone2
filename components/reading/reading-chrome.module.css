@@ -190,7 +190,7 @@
   font-family: var(--rd-face-small);
   font-weight: var(--float-weight, 400);
 }
-.chrome.chrome :is(:global(.reading-settings-heading span), :global(.reading-settings-label > span), :global(.reading-settings-label-inline), :global(.reading-settings-toggle-label), :global(.modal-overlay .ui-slider-label), :global(.reading-option-card-label), :global(.reading-reset-float-btn), :global(.modal-overlay .ui-btn), :global(.modal-overlay .ui-btn span), :global(.reading-footer-text-btn), :global(.reading-nav-title), :global(.reading-nav-chapter-name), :global(.reading-footnote-popover-label), :global(.reading-loading-title), :global(.chat-contact-name), :global(.ctx-menu-btn)) {
+.chrome.chrome :is(:global(.reading-settings-heading span), :global(.reading-settings-label > span), :global(.reading-settings-label-inline), :global(.reading-settings-toggle-label), :global(.modal-overlay .ui-slider-label), :global(.reading-option-card-label), :global(.reading-reset-float-btn), :global(.modal-overlay .ui-btn), :global(.modal-overlay .ui-btn span), :global(.reading-footer-text-btn), :global(.reading-nav-title), :global(.reading-nav-chapter-name), :global(.reading-footnote-popover-label), :global(.reading-loading-title), :global(.chat-contact-name), :global(.ctx-menu-btn), :global(.reading-settings-close), :global(.reading-settings-done), :global(.reading-settings-choice)) {
   font-family: var(--rd-face);
   font-weight: var(--float-weight, 400);
 }
@@ -213,3 +213,12 @@
 /* 內頁的筆畫跟書架同一個厚度，只在亮底補 */
 :global(:root:not([data-float-dark="app"])) .chrome.chrome :is(:global(.modal-title), :global(.reading-settings-heading span), :global(.reading-nav-title), :global(.reading-nav-chapter-name), :global(.reading-option-card-label), :global(.reading-settings-label > span), :global(.reading-settings-label-inline), :global(.reading-settings-toggle-label), :global(.modal-overlay .ui-slider-label)) { -webkit-text-stroke: .2px currentColor; }
 :global(:root:not([data-float-dark="app"])) .chrome :is(:global(.reading-settings-inline-note), :global(.reading-option-card-desc), :global(.reading-nav-chapter-meta), :global(.reading-nav-chapter-count), :global(.reading-footer-icon-btn span), :global(.modal-overlay .ui-slider-value), :global(.reading-bg-preview)) { -webkit-text-stroke: .15px currentColor; }
+
+/* ── 閱讀設定：從底部出來，後面的書頁看得到、不壓暗 ── */
+.chrome :global(.modal-overlay.reading-settings-overlay) { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.chrome :global(.reading-settings-overlay .modal-sheet) { max-height: min(52%, 420px); background: var(--rd-paper); color: var(--rd-ink); box-shadow: 0 -8px 28px rgb(var(--rd-drop) / 20%); }
+.chrome :global(.reading-settings-overlay .modal-header) { padding: 4px 8px; border-bottom: 0; }
+.chrome :global(.reading-settings-overlay .modal-body) { flex: 1; min-height: 0; padding: 2px 20px 16px; overflow: hidden auto; overscroll-behavior: contain; }
+.chrome.chrome :is(:global(.reading-settings-close), :global(.reading-settings-done)) { min-width: 60px; min-height: 44px; border: 0; background: none; cursor: pointer; color: var(--rd-ink); font-size: calc(14px * var(--app-text-scale, 1)); letter-spacing: .04em; }
+.chrome.chrome :global(.reading-settings-done) { color: var(--rd-green); }
+.chrome.chrome :global(.reading-settings-fold) { display: flex; align-items: center; gap: 4px; padding: 0; color: inherit; font-size: inherit; }

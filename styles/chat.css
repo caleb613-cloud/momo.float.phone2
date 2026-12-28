@@ -4977,7 +4977,7 @@
   text-align-last: left;
 }
 .reading-line-gap {
-  height: 20px;
+  height: var(--reading-paragraph-gap, 20px);
   flex: 0 0 auto;
 }
 .reading-page-container {
@@ -5264,8 +5264,10 @@
   touch-action: pan-y;
 }
 .reading-scroll-block {
-  margin-bottom: 14px;
+  margin-bottom: var(--reading-paragraph-gap, 14px);
 }
+/* 內容變動時由閱讀器照字放回原位，瀏覽器不要再補一次 */
+.reading-page-margin { padding-inline: var(--reading-page-margin, 16px); overflow-anchor: none; }
 
 .chat-bilingual-prompt-dialog {
   width: min(520px, 88vw);
@@ -7887,12 +7889,12 @@
   writing-mode: var(--reading-writing-mode, vertical-rl);
   height: 100%;
   min-height: 0;
-  padding: 6px 12px;
+  padding: max(6px, calc(var(--reading-page-margin, 16px) - 10px)) 12px; /* 上下不再縮，字才不會更靠近底部橫條 */
   touch-action: pan-x;
 }
 .reading-vertical .reading-scroll-block {
   margin-bottom: 0;
-  margin-left: 14px;
+  margin-left: var(--reading-paragraph-gap, 14px);
 }
 .reading-vertical .reading-line {
   text-align: start;
