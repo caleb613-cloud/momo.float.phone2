@@ -8,6 +8,8 @@ import { flattenCompletionResult } from "../../lib/chat-engine";
 import * as lines from "../../lib/chat-line-notes";
 import { clipText } from "../../lib/clip-text";
 import * as runs from "../../lib/generation-runs";
+import { groupVoiceQuotes } from "../../lib/story-voice-groups";
+import { userPronouns } from "../../lib/user-pronouns";
 import { groupSpeakBlock } from "../../lib/group-admin";
 import * as kv from "../../lib/kv-db";
 import * as cuts from "../../lib/llm-cut";
@@ -48,7 +50,7 @@ async function open(over: { reply?: () => Promise<unknown>; say?: string; hydrat
         "@/lib/llm-cut": cuts, "@/lib/rich-message-parser": { parseAIResponse }, "@/lib/chat-line-notes": lines, "@/lib/short-term-assembler": assembler, "@/lib/group-admin": { groupSpeakBlock }, "@/lib/generation-runs": { ...runs, claimAcrossTabs: async () => () => {} },
         "@/lib/story-engine": { getStoryRenderSignature: () => ({ regexSignature: "r", parserVersion: 10, regexes: [] }), rebuildStorySessionRenderCache: (_: string, id: string) => story.loadStoryMessages(id), generateStoryCompletion: (...args: unknown[]) => { env.calls.push(args); return env.reply(); } },
         "@/lib/chat-engine": { generateChatCompletion: async () => { await env.wait; return { parts: [{ text: env.say }] }; }, flattenCompletionResult }, "@/lib/generation-journal": { beginGenerationJournal: () => ({ end() {} }), takeRecoveredInput: () => null },
-        "@/lib/memory-summarizer": { maybeRunSummarization: async () => {} }, "@/lib/download-utils": { downloadFile: async (blob: Blob) => { env.exports.push(blob); } }, "@/lib/use-page-draft": drafts,
+        "@/lib/memory-summarizer": { maybeRunSummarization: async () => {} }, "@/lib/download-utils": { downloadFile: async (blob: Blob) => { env.exports.push(blob); } }, "@/lib/use-page-draft": drafts, "@/lib/user-pronouns": { userPronouns },
     }, { window: page, document: page, requestAnimationFrame: () => 0 });
     const draw = (): Node[] => ui.render({ onClose() {} });
     draw(); await tick(); draw();
@@ -241,6 +243,7 @@ test("書頁：標籤裡、強調裡、場景裡的對白都看得到，錢號�
     const { marked } = await import("marked");
     const html = (content: string, voice = true) => {
         const render = localFn("components/ui/story-html-renderer.tsx", "MarkdownSegment", {
+            groupVoiceQuotes,
             useMemo: (make: () => unknown) => make(), useRef: () => ({ current: null }), useEffect() {}, useLayoutEffect() {}, marked, isSafeTag: (tag: string) => /^(?:div|p|b|em|span|small|aside|br)$/i.test(tag), scopeStyles: (x: string) => x, markStyledTags: (x: string) => x,
             escapeHtmlAttribute: (x: string) => x.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"), encodeSpoken: localFn("components/ui/story-html-renderer.tsx", "encodeSpoken"), parseLegacyStoryVoiceMarker: (text: string) => ({ text }),
             exports: {}, require: () => ({ jsx: (_: unknown, p: object) => p, jsxs: (_: unknown, p: object) => p }),
