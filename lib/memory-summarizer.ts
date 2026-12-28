@@ -397,7 +397,7 @@ async function summarizeChunk(
             mergedTarget,
             item,
             timeSpan: String(alone.timeSpan ?? `${earliest} ~ ${latest}`),
-            extra: Object.fromEntries(["eventAt", "pinnedUntil", "sourceSessionIds", "sourceMessageIds", "batchId"].filter(key => alone[key] !== undefined).map(key => [key, alone[key]])),
+            extra: Object.fromEntries(["eventAt", "pinnedUntil", "sourceSessionIds", "sourceMessageIds", "batchId", "proof", "fiction"].filter(key => alone[key] !== undefined).map(key => [key, alone[key]])),
             sourceApp: dominantSource as MemoryEntry["sourceApp"],
             now: Date.parse(now),
         }));

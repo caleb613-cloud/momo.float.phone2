@@ -181,7 +181,7 @@ export function annotateGroupHistory(
 }
 
 /** 行首【…】：裡常見的小標題，是上一位自己寫的，不是換人 */
-const LINE_LABEL = /^(?:重點|注意|公告|通知|提醒|備註|附註|補充|結論|總結|標題|主題|時間|日期|地點|場景|旁白|第.{1,4})|\d/;
+const LINE_LABEL = /^(?:重點|注意|公告|通知|提醒|備註|附註|補充|結論|總結|標題|主題|時間|日期|地點|場景|旁白|今日|今天|明天|昨天|本週|第.{1,4})|(?:菜單|清單|名單|規則|行程|活動|步驟|公約|預告|問題|答案|選項|心情|進度|結果|計畫|推薦)$|\d/;
 function isOtherSpeaker(line: string, name: string): boolean {
     if (LINE_LABEL.test(name)) return false;
     return /^\s*[［【]/.test(line) || loadCharacters().some(item => item.name === name);
