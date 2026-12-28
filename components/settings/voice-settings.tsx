@@ -9,6 +9,7 @@ import { loadVoiceConfigs, saveVoiceConfigs } from "@/lib/settings-storage";
 import { commitDraft, patchById } from "@/lib/settings-drafts";
 import { describeDeleteImpact } from "@/lib/settings-delete-notice";
 import { synthesizeSpeech } from "@/lib/tts-service";
+import { fetchVoiceModels, voiceModelOptions } from "@/lib/voice-models";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { Toggle, Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/feedback";
@@ -49,19 +50,6 @@ const DEFAULT_VOICE_CONFIGS: VoiceApiConfig[] = [
         enableSTT: true,
         enableTTS: true,
     }
-];
-
-const OPENAI_MODEL_IDS = ["tts-1", "tts-1-hd"];
-
-const DEFAULT_MINIMAX_MODELS = [
-    { id: "speech-2.8-hd", name: "speech-2.8-hd" },
-    { id: "speech-2.8-turbo", name: "speech-2.8-turbo" },
-    { id: "speech-2.6-hd", name: "speech-2.6-hd" },
-    { id: "speech-2.6-turbo", name: "speech-2.6-turbo" },
-    { id: "speech-02-hd", name: "speech-02-hd" },
-    { id: "speech-02-turbo", name: "speech-02-turbo" },
-    { id: "speech-01-hd", name: "speech-01-hd" },
-    { id: "speech-01-turbo", name: "speech-01-turbo (速度快/價效比高)" },
 ];
 
 const MINIMAX_LANGUAGE_OPTIONS = [
@@ -258,6 +246,9 @@ export function VoiceSettings() {
     const [isFetching, setIsFetching] = useState<Record<string, boolean>>({});
     const [fetchedVoices, setFetchedVoices] = useState<Record<string, VoiceOption[]>>({});
     const [fetchError, setFetchError] = useState<Record<string, string>>({});
+    const [modelsBusy, setModelsBusy] = useState(false);
+    /** 更新模型清單的結果；換一個方案編輯就清掉 */
+    const [modelNote, setModelNote] = useState<{ variant: "success" | "warning" | "danger"; text: string } | null>(null);
 
     // Load from localStorage on mount
     useEffect(() => {
@@ -294,14 +285,16 @@ export function VoiceSettings() {
         };
         setIsNewConfig(true);
         setDraftHint("");
+        setModelNote(null);
         setDraft(newConfig);
     }, []);
 
     const openEditor = (config: VoiceApiConfig) => {
         setIsNewConfig(false);
         setDraftHint("");
+        setModelNote(null);
         // 自己填的 ID 不在清單裡時直接開輸入框，看得到也改得了
-        const models = config.provider === "OpenAI" ? OPENAI_MODEL_IDS : DEFAULT_MINIMAX_MODELS.map(model => model.id);
+        const models = voiceModelOptions(config).map(model => model.id);
         const voices = voiceOptionsForConfig(config, fetchedVoices).map(voice => voice.id);
         setManualModelIds(prev => ({ ...prev, [config.id]: Boolean(config.model) && !models.includes(config.model!) }));
         setManualVoiceIds(prev => ({ ...prev, [config.id]: Boolean(config.defaultVoice) && !voices.includes(config.defaultVoice) }));
@@ -368,6 +361,7 @@ export function VoiceSettings() {
                 baseUrl: "https://api.openai.com/v1",
                 model: "tts-1",
                 defaultVoice: "alloy",
+                customModels: undefined,
             });
             setManualModelIds(prev => ({ ...prev, [id]: true }));
             setManualVoiceIds(prev => ({ ...prev, [id]: false }));
@@ -380,6 +374,7 @@ export function VoiceSettings() {
             model: wasMinimax ? (current?.model || "speech-2.8-turbo") : "speech-2.8-turbo",
             defaultVoice: wasMinimax ? (current?.defaultVoice || "male-qn-qingse") : "male-qn-qingse",
             speechSpeed: wasMinimax ? (current?.speechSpeed ?? DEFAULT_SPEECH_SPEED) : DEFAULT_SPEECH_SPEED,
+            ...(wasMinimax ? {} : { customModels: undefined }),
         });
         if (!wasMinimax) {
             setManualModelIds(prev => ({ ...prev, [id]: false }));
@@ -566,6 +561,30 @@ export function VoiceSettings() {
         }
     };
 
+    /** 按了才連線。只換清單，選好的模型不動；問不到就留著原本的 */
+    const updateModels = async (config: VoiceApiConfig) => {
+        setModelsBusy(true);
+        setModelNote(null);
+        try {
+            const models = await fetchVoiceModels(config);
+            const now = draftRef.current;
+            // 等的時候關掉、換了別家或改了網址：這份不算
+            if (now?.id !== config.id || now.provider !== config.provider || now.baseUrl !== config.baseUrl) return;
+            if (models.length === 0) {
+                setModelNote({ variant: "warning", text: "服務商沒有列出語音模型，清單維持原本的。知道名稱可以選「手動輸入」" });
+                return;
+            }
+            const known = voiceModelOptions(now).map(model => model.id), added = models.filter(id => !known.includes(id)).length;
+            updateConfig(config.id, { customModels: models });
+            setManualModelIds(prev => ({ ...prev, [config.id]: false }));
+            setModelNote({ variant: "success", text: `${added ? `多了 ${added} 個模型` : "已經是最新的"}，你選的沒有動` });
+        } catch (error) {
+            if (draftRef.current?.id === config.id) setModelNote({ variant: "danger", text: `${error instanceof Error ? error.message : "沒有更新成功"}，清單維持原本的` });
+        } finally {
+            setModelsBusy(false);
+        }
+    };
+
     const togglePreview = async (config: VoiceApiConfig) => {
         const turn = ++previewTurn.current;
         if (playingVoiceId === config.id) {
@@ -615,6 +634,65 @@ export function VoiceSettings() {
             alert(`語音測試失敗: ${msg}`);
             setPlayingVoiceId(null);
         }
+    };
+
+    const modelField = (config: VoiceApiConfig) => {
+        const options = voiceModelOptions(config);
+        return (
+            <div className="flex flex-col gap-1">
+                <label className="menu-desc ml-1">語音模型</label>
+                <div className="flex flex-col gap-2">
+                    {manualModelIds[config.id] ? (
+                        <div className="flex gap-2">
+                            <Input
+                                type="text"
+                                value={config.model || ""}
+                                onChange={(e) => updateConfig(config.id, { model: e.target.value })}
+                                placeholder="手動輸入模型 ID"
+                                className="flex-1"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setManualModelIds(prev => ({ ...prev, [config.id]: false }))}
+                                className="ui-icon-btn"
+                                aria-label="返回模型下拉選擇"
+                                title="返回模型下拉選擇"
+                            >
+                                <List size={20} />
+                            </button>
+                        </div>
+                    ) : (
+                        <select
+                            value={config.model || "__manual__"}
+                            onChange={(e) => {
+                                if (e.target.value === "__manual__") {
+                                    setManualModelIds(prev => ({ ...prev, [config.id]: true }));
+                                    return;
+                                }
+                                updateConfig(config.id, { model: e.target.value });
+                            }}
+                            className="ui-select"
+                        >
+                            {config.model && !options.some(m => m.id === config.model) && <option value={config.model}>{config.model}（自己填的）</option>}
+                            {options.map(model => (
+                                <option key={model.id} value={model.id}>{model.name}</option>
+                            ))}
+                            <option value="__manual__">手動輸入…</option>
+                        </select>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => void updateModels(config)}
+                        disabled={modelsBusy}
+                        className="ui-btn ui-btn-soft-action w-full"
+                    >
+                        <RefreshCw size={16} className={modelsBusy ? "animate-spin" : ""} />
+                        {modelsBusy ? "更新中…" : "更新模型清單"}
+                    </button>
+                    {modelNote && <Alert variant={modelNote.variant}>{modelNote.text}</Alert>}
+                </div>
+            </div>
+        );
     };
 
     if (!isLoaded) return null;
@@ -751,46 +829,7 @@ export function VoiceSettings() {
                                                         placeholder="https://api.openai.com/v1"
                                                     />
                                                 </div>
-                                                <div className="flex flex-col gap-1">
-                                                    <label className="menu-desc ml-1">語音模型</label>
-                                                    {manualModelIds[config.id] ? (
-                                                        <div className="flex gap-2">
-                                                            <Input
-                                                                type="text"
-                                                                value={config.model || ""}
-                                                                onChange={(e) => updateConfig(config.id, { model: e.target.value })}
-                                                                placeholder="手動輸入模型 ID"
-                                                                className="flex-1"
-                                                            />
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setManualModelIds(prev => ({ ...prev, [config.id]: false }))}
-                                                                className="ui-icon-btn"
-                                                                aria-label="返回模型下拉選擇"
-                                                                title="返回模型下拉選擇"
-                                                            >
-                                                                <List size={20} />
-                                                            </button>
-                                                        </div>
-                                                    ) : (
-                                                        <select
-                                                            value={config.model || "__manual__"}
-                                                            onChange={(e) => {
-                                                                if (e.target.value === "__manual__") {
-                                                                    setManualModelIds(prev => ({ ...prev, [config.id]: true }));
-                                                                    return;
-                                                                }
-                                                                updateConfig(config.id, { model: e.target.value });
-                                                            }}
-                                                            className="ui-select"
-                                                        >
-                                                            {config.model && !OPENAI_MODEL_IDS.includes(config.model) && <option value={config.model}>{config.model}（自己填的）</option>}
-                                                            <option value="tts-1">tts-1</option>
-                                                            <option value="tts-1-hd">tts-1-hd</option>
-                                                            <option value="__manual__">手動輸入…</option>
-                                                        </select>
-                                                    )}
-                                                </div>
+                                                {modelField(config)}
                                                 <div className="flex flex-col gap-1">
                                                     <label className="menu-desc ml-1">識別模型</label>
                                                     <Input
@@ -862,49 +901,7 @@ export function VoiceSettings() {
                                                         ))}
                                                     </select>
                                                 </div>
-                                                <div className="flex flex-col gap-1">
-                                                    <label className="menu-desc ml-1">語音模型</label>
-                                                    <div className="flex flex-col gap-2">
-                                                        {manualModelIds[config.id] ? (
-                                                            <div className="flex gap-2">
-                                                                <Input
-                                                                    type="text"
-                                                                    value={config.model || ""}
-                                                                    onChange={(e) => updateConfig(config.id, { model: e.target.value })}
-                                                                    placeholder="手動輸入模型 ID"
-                                                                    className="flex-1"
-                                                                />
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setManualModelIds(prev => ({ ...prev, [config.id]: false }))}
-                                                                    className="ui-icon-btn"
-                                                                    aria-label="返回模型下拉選擇"
-                                                                    title="返回模型下拉選擇"
-                                                                >
-                                                                    <List size={20} />
-                                                                </button>
-                                                            </div>
-                                                        ) : (
-                                                            <select
-                                                                value={config.model || "__manual__"}
-                                                                onChange={(e) => {
-                                                                    if (e.target.value === "__manual__") {
-                                                                        setManualModelIds(prev => ({ ...prev, [config.id]: true }));
-                                                                        return;
-                                                                    }
-                                                                    updateConfig(config.id, { model: e.target.value });
-                                                                }}
-                                                                className="ui-select"
-                                                            >
-                                                                {config.model && !DEFAULT_MINIMAX_MODELS.some(m => m.id === config.model) && <option value={config.model}>{config.model}（自己填的）</option>}
-                                                                {DEFAULT_MINIMAX_MODELS.map(model => (
-                                                                    <option key={model.id} value={model.id}>{model.name}</option>
-                                                                ))}
-                                                                <option value="__manual__">手動輸入…</option>
-                                                            </select>
-                                                        )}
-                                                    </div>
-                                                </div>
+                                                {modelField(config)}
                                             </>
                                         )}
 
