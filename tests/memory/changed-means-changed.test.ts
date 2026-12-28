@@ -39,12 +39,12 @@ const mine = (id: string) => loadTimedWakeSchedules().filter(item => item.charac
 test("304 改期：提醒一起往後移、目的寫明現在的時間地點；只改一次", () => {
   const { id } = newChar(); plan(id); const before = wake(id);
   assert.equal(before.plan?.id, `p_${id}`);
-  assert.deepEqual(syncPlanWakes(), { removed: [], moved: [] });
+  assert.deepEqual(syncPlanWakes(), { removed: [], held: [], moved: [] });
   plan(id, { startTime: "20:00", endTime: "21:00", location: "岬角廣場" });
   assert.equal(syncPlanWakes().moved.length, 1);
   assert.equal(mine(id)[0].fireAt, before.fireAt + 2 * HOUR);
   assert.match(wakeIntentText(mine(id)[0]), /現在是 \d+\/\d+ 20:00，岬角廣場；以這個為準/);
-  assert.deepEqual(syncPlanWakes(), { removed: [], moved: [] });
+  assert.deepEqual(syncPlanWakes(), { removed: [], held: [], moved: [] });
 });
 
 test("304 取消：提醒拿掉，不會送、不花請求；沒對應到約定的照常", () => {

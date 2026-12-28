@@ -32,6 +32,8 @@ export type CalendarScheduleItem = {
   availability?: CalendarAvailability;
   /** 一小段細節：在做什麼、怎麼去（交通方式）。舊條目沒有這欄。 */
   detail?: string;
+  /** 她說取消了（哪一則訊息、什麼時候）；留在日曆上、不當成要做的事。她說沒取消就拿掉這個標記 */
+  cancelled?: { id: string; at: string };
   createdAt: string;
   updatedAt: string;
 };

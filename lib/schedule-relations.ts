@@ -126,7 +126,7 @@ export function buildRelatedScheduleLines(characterId: string, weekStart: string
   const others: string[] = [];
   for (const person of findScheduleRelatedCharacters(characterId, weekStart)) {
     const items = (loadCalendarWeekPlan("character", person.id, weekStart)?.items ?? [])
-      .filter(item => wanted.has(item.date) && item.kind !== "meetup" && !item.agreed && !userNames.some(name => mentions(`${item.title} ${item.location}`, name)));
+      .filter(item => wanted.has(item.date) && !item.cancelled && item.kind !== "meetup" && !item.agreed && !userNames.some(name => mentions(`${item.title} ${item.location}`, name)));
     for (const item of items) {
       const when = `${item.date} ${item.startTime}-${item.endTime} ${person.name.trim()}`;
       if (isTogetherItem(itemText(item), selfName)) shared.push(`${when}：${item.title.slice(0, 40)}${item.location ? ` @${item.location.slice(0, 20)}` : ""}`);

@@ -5,7 +5,7 @@ import { findChatSessionById, loadChatAppSettings, type ChatSession } from "./ch
 
 export type ReplyCountSettings = { limited?: boolean; min?: number; max?: number };
 export const REPLY_COUNT_LIMIT = 20;
-const DEFAULT = { min: 1, max: 3 };
+const DEFAULT = { min: 1, max: 6 };
 
 /** 存著的不管缺什麼、寫壞什麼，都變成能用的一份 */
 export function normalizeReplyCount(raw: unknown): Required<ReplyCountSettings> {

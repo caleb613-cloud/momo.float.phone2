@@ -69,7 +69,7 @@ import { trimPartialReply } from "./generation-journal";
 import { askAboutLetter } from "./future-letters";
 import { HIS_LETTER_MARK, hisLetterOffer, keepHisLetter } from "./his-letters";
 import { takeLetterFromReply, type LetterInReply } from "./letter-tag";
-import { overusedTopics, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic } from "./rested-topics";
+import { overusedTopics, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
 import { coolingLines, coolingPlans, promisedPlans, type CoolingPlan } from "./plan-cooldown";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
@@ -95,6 +95,8 @@ import { getActiveAppTags } from "./content-tag-utils";
 import { isNeteaseConfigured, getUserPlaylists, getPlaylistTracks, checkLoginStatus, loadMusicApiConfig } from "./music-service";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { describeScheduleNow } from "./schedule-now";
+import { settleCancelledPlans } from "./cancelled-plans";
+import { CORRECTION_TITLE, correctionLines, hitsIn, urgesCancelled } from "./her-corrections";
 import { buildRealWorldPromptParts, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { locationForTurn } from "./real-world/location";
 import { composeRealWorldMessage, dropLinesAlreadySent, insertRealWorldMessage } from "./real-world/chat-hint";
@@ -102,6 +104,7 @@ import { isFuturePromptNow, resolvePromptNow } from "./prompt-now";
 import { buildPersonaAnchor, countRecentApologies } from "./persona-anchor";
 import { buildMoodPromptLine } from "./mood-tracker";
 import { buildGoalsPromptLine, loadCharGoals } from "./char-goals";
+import { buildLifePromptLine } from "./char-life";
 import { buildWalletPromptLine } from "./char-wallet";
 
 // 語音、視訊通話的格式段落沒有寫 [內心]…[/內心] 的樣子，只有這一行提到 [內心]：不講收尾，模型就會漏寫
@@ -2172,7 +2175,7 @@ export function buildPrivateChatRealWorldParts(input: {
 export type PrivateChatTailKey =
     | "blacklist" | "meetingInvite" | "remark" | "realWorld" | "pins" | "offlineReminder"
     | "now" | "innerCarry" | "innerRule" | "goals" | "wallet" | "mood" | "offlineBridge"
-    | "rhythm" | "opener" | "followUp" | "proactiveFollowUp" | "hisLetter" | "restedTopics" | "personaAnchor";
+    | "rhythm" | "opener" | "followUp" | "proactiveFollowUp" | "hisLetter" | "restedTopics" | "corrections" | "personaAnchor";
 
 /** 會隨「現在」或最新幾則聊天改變的段落：微信雲端回覆不能在同步那一刻寫死，改成到點再挑對應時段的版本。 */
 export const PRIVATE_CHAT_TAIL_TIMED_KEYS: readonly PrivateChatTailKey[] = ["now", "innerCarry", "mood", "offlineBridge", "opener", "followUp"];
@@ -2205,6 +2208,9 @@ export type PrivateChatTailContext = {
     mayWriteLetter?: boolean;
     /** 不知道幾點才會送出的快照：畫面上那句「此刻」不帶 */
     noLiveNow?: boolean;
+
+    /** 她最新這句就是在更正、取消（見 her-corrections）；沒有就不帶 */
+    corrections?: string[];
 };
 
 type PrivateChatTailState = { llmMessages: LLMMessage[]; realWorldMessage: string };
@@ -2239,13 +2245,14 @@ function coolingFor(ctx: PrivateChatTailContext): CoolingPlan[] {
     if (known) return known;
     let plans: CoolingPlan[] = [];
     try {
-        const { goals } = ctx.aiSelf ? { goals: [] } : loadCharGoals(ctx.character.id);
+        const { goals, events = [] } = ctx.aiSelf ? { goals: [] } : loadCharGoals(ctx.character.id);
         plans = coolingPlans({
             characterId: ctx.character.id,
             plans: [
                 ...(ctx.pins ? pinItems(ctx.pins) : []).map(text => ({ text, loose: true })),
                 ...promisedPlans(ctx.memories ?? ""),
                 ...goals.map(goal => ({ text: goal.text })),
+                ...events.map(event => ({ text: event.what })),
             ],
             history: ctx.history,
             now: ctx.now.getTime(),
@@ -2276,8 +2283,10 @@ export function renderPrivateChatTailSection(
     const now = ctx.now;
     const userName = userIdentity?.name?.trim() || "對方";
     // 她說過不要提的事：其他段落也不再帶到（上一輪內心、接續、目標）
-    const quiet = (text: string) => restedFor(ctx).some(item => text.includes(item.word)) || coolingFor(ctx).some(plan => plan.words.some(word => text.includes(word))) ? [] : [text];
+    const quiet = (text: string) => restedFor(ctx).some(item => text.includes(item.word)) || coolingFor(ctx).some(plan => plan.words.some(word => text.includes(word))) || urgesCancelled(character.id, text, now.getTime()) ? [] : [text];
     switch (key) {
+        case "corrections":
+            return ctx.corrections?.length ? [`${CORRECTION_TITLE(userName)}\n${ctx.corrections.map(line => `- ${line}`).join("\n")}`] : [];
         case "restedTopics": {
             const rested = restedFor(ctx);
             const cooling = coolingFor(ctx);
@@ -2396,7 +2405,9 @@ export function renderPrivateChatTailSection(
             return ctx.statusRegionMode === "native" ? [(aiSelf ? INNER_THOUGHT_RULE_AI_SELF : INNER_THOUGHT_RULE) + (ctx.isCall ? INNER_THOUGHT_CLOSE_RULE : "")] : [];
         case "goals": {
             const goalsLine = aiSelf ? "" : buildGoalsPromptLine(character.id);
-            return goalsLine ? quiet(goalsLine) : [];
+            // 他自己的事分開放：其中一段剛好講到先不提的，另一段照樣在
+            const lifeLine = aiSelf ? "" : buildLifePromptLine(character.id, "chat", ctx.now.getTime(), ctx.history);
+            return [goalsLine, lifeLine].filter(Boolean).flatMap(quiet);
         }
         case "wallet": {
             const walletLine = aiSelf ? "" : buildWalletPromptLine(character.id);
@@ -2504,6 +2515,7 @@ export function appendPrivateChatTail(
     emit("pins");
     if (!session.isGroup && isOfflineMode) {
         emit("restedTopics");
+        emit("corrections");
         emit("offlineReminder");
     }
     if (onlineChat) {
@@ -2534,6 +2546,7 @@ export function appendPrivateChatTail(
         try {
             emit("restedTopics");
         } catch { /* 先不要提的事讀不到不影響回覆 */ }
+        emit("corrections");
         try {
             emit("personaAnchor");
         } catch { /* 提醒失敗不影響回覆 */ }
@@ -2690,8 +2703,14 @@ export async function buildChatPromptMessages(
         }
     }
 
+    // 他先開口的這一輪（冷場重連、追問、稍後聯絡、固定時間、經期關心）：不接「點生成續寫」的防胡言亂語提示，改帶接續她上次說要做的事
+    const proactiveTurn = (options?.followUpCount ?? 0) > 0
+        || options?.timedWakeElapsedMinutes != null
+        || Boolean(options?.periodCareContext)
+        || Boolean(options?.groupAftertalk)
+        || (effectiveAppTags ?? []).some(tag => tag === "idle_wake" || tag === "timed_wake" || tag === "user_timed_wake" || tag === "period_care");
     const [memResults, coreResults, musicLocal, musicCloud] = await Promise.all([
-        retrieveMemoriesForPrompt(character.id, wbActivationContext, memConfig, { history: historyForPrompt, participantNames: [character.name, userIdentity?.name] }).catch(() => null),
+        retrieveMemoriesForPrompt(character.id, wbActivationContext, memConfig, { history: historyForPrompt, participantNames: [character.name, userIdentity?.name], answeringNow: !proactiveTurn && !options?.snapshotForLater }).catch(() => null),
         retrieveCoreMemoriesForPrompt(character.id, memConfig).catch(() => null),
         buildMusicLocalMacro(),
         buildMusicCloudMacro(),
@@ -2704,6 +2723,8 @@ export async function buildChatPromptMessages(
     const pinsNearLatest = !session.isGroup && resolvedAppId === "chat" && Boolean(pinsEntry);
     const coreMemories = coreResults ? formatCoreMemories(pinsNearLatest ? coreResults.filter(entry => entry !== pinsEntry) : coreResults) : "";
     recordMemoryUsage(session.id, character.id, memResults, coreResults);
+    // 她說取消了的約定，他自己排的那項先標成已取消，下面讀到的日程才是新的
+    settleCancelledPlans(character.id);
     const scheduleSummary = aiSelf ? "" : buildCalendarScheduleMarker("character", character.id, characterWeekStart(character.id, now));
     const currentSchedule = privateChatCurrentSchedule(character.id, now, { aiSelf, hasNowBlock });
     const musicOnlineHint = isNeteaseConfigured() ? "- 你可以推薦任何歌曲，系統會線上搜尋並播放。不侷限於使用者本地音樂庫。\n" : "\n";
@@ -2755,12 +2776,6 @@ export async function buildChatPromptMessages(
         )
         : "";
 
-    // 他先開口的這一輪（冷場重連、追問、稍後聯絡、固定時間、經期關心）：不接「點生成續寫」的防胡言亂語提示，改帶接續她上次說要做的事
-    const proactiveTurn = (options?.followUpCount ?? 0) > 0
-        || options?.timedWakeElapsedMinutes != null
-        || Boolean(options?.periodCareContext)
-        || Boolean(options?.groupAftertalk)
-        || (effectiveAppTags ?? []).some(tag => tag === "idle_wake" || tag === "timed_wake" || tag === "user_timed_wake" || tag === "period_care");
     const llmMessages = assemblePromptPayload({
         character,
         history: promptHistory,
@@ -2830,6 +2845,7 @@ export async function buildChatPromptMessages(
         nowRealityLines,
         statusRegionMode: statusRegionCfg.mode,
         proactiveTurn,
+        corrections: session.isGroup || proactiveTurn || options?.snapshotForLater || promptProfile ? [] : correctionLines(historyForPrompt, character.id, hitsIn(character.id, [...(memResults ?? []), ...(coreResults ?? [])])),
         groupAftertalk: Boolean(options?.groupAftertalk),
         noLiveNow: Boolean(options?.snapshotForLater),
         isCall: effectiveAppTags?.some(tag => tag === "voice" || tag === "video") === true,
@@ -2837,6 +2853,8 @@ export async function buildChatPromptMessages(
         mayWriteLetter: options?.mayWriteLetter === true && !promptProfile
             && historyForPrompt.filter(message => message.role === "user" || message.role === "assistant").slice(-1).some(isRealUserHistoryMessage),
     };
+    // 晚點才送的訊息早就備好了，裡面還是舊的約定：重新準備（只重傳，不呼叫模型）
+    if (privateTail.corrections?.length && typeof window !== "undefined" && typeof CustomEvent !== "undefined") window.dispatchEvent?.(new CustomEvent(RESTED_TOPICS_CHANGED_EVENT, { detail: { characterIds: [character.id] } }));
     if (options?.groupAftertalk) llmMessages.push({ role: "user", content: options.groupAftertalk });
     if (proactiveTurn) markScheduleNotUser(llmMessages, userIdentity?.name?.trim() || "對方");
     if (options?.paceMarks && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {

@@ -1,3 +1,4 @@
+import { contentWithNotes } from "./memory-how-known";
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import type { MemoryEntry } from "./memory-types";
 import { NO_MATERIAL_MESSAGE } from "./memory-types";
@@ -43,6 +44,8 @@ type CoreTimelineItem = {
     id: string;
     timestamp: string;
     content: string;
+    /** 給模型看的：帶上怎麼知道的、後來改了沒有 */
+    shown: string;
     sourceApp: MemoryEntry["sourceApp"];
     sourceSessionIds: string[];
 };
@@ -52,7 +55,7 @@ function formatCoreTimelineForSummarization(
 ): { eventsText: string; earliest: string; latest: string; count: number } | null {
     if (entries.length === 0) return null;
     return {
-        eventsText: entries.map(entry => `- ${entry.content}`).join("\n"),
+        eventsText: entries.map(entry => `- ${entry.shown}`).join("\n"),
         earliest: entries[0].timestamp,
         latest: entries[entries.length - 1].timestamp,
         count: entries.length,
@@ -121,6 +124,7 @@ async function runCoreMemoryPipelineInner(
             id: entry.id,
             timestamp: entry.createdAt,
             content: entry.content,
+            shown: contentWithNotes(entry),
             sourceApp: entry.sourceApp,
             sourceSessionIds: Array.isArray(entry.metadata?.sourceSessionIds)
                 ? entry.metadata.sourceSessionIds.map(String)
@@ -146,7 +150,7 @@ async function runCoreMemoryPipelineInner(
         return entry.metadata?.origin === "import" && !entry.metadata.timeSpan && !entry.metadata.eventAt ? "" : memoryEventDateKey(entry, timeZone);
     };
     const days = entries.map(entry => dayOf(entry.id)).filter(Boolean).sort();
-    const datedText = `${CORE_DATE_NOTE}\n${entries.map(entry => `- ${dayOf(entry.id) || "以前（沒寫日期）"}：${entry.content}`).join("\n")}`;
+    const datedText = `${CORE_DATE_NOTE}\n${entries.map(entry => `- ${dayOf(entry.id) || "以前（沒寫日期）"}：${entry.shown}`).join("\n")}`;
     const previousText = previousCoreText(coreEntries);
     const previousCore = previousText || "（尚無）";
     // 收回的訊息：附在這次一起處理，不另外呼叫。別的記憶也提到的照留
@@ -249,7 +253,7 @@ async function runCoreMemoryPipelineInner(
     const reconfirmedText = allLongTermEntries
         .filter(entry => afterTimestamp && !changedSince(entry, afterTimestamp)
             && typeof entry.metadata?.confirmedAt === "string" && entry.metadata.confirmedAt > afterTimestamp)
-        .map(entry => `- ${entry.content}`)
+        .map(entry => `- ${contentWithNotes(entry)}`)
         .join("\n");
     // 上次認知那次失敗了：從那時起的記憶一起補給它
     const processed = new Set(entries.map(entry => entry.id));
@@ -258,7 +262,7 @@ async function runCoreMemoryPipelineInner(
     const catchUp = behind === null ? [] : selectForCoreRun(allLongTermEntries.filter(entry => changedSince(entry, behind || undefined) && coreOrder(entry) <= progress));
     const cognitionText = behind === null ? eventsText : [...catchUp]
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-        .map(entry => `- ${entry.content}`)
+        .map(entry => `- ${contentWithNotes(entry)}`)
         .join("\n");
 
     // 進度：這批最晚的那條（被糾正的用糾正的時間）。放不下的都比它晚，下一次接著讀

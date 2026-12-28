@@ -15,7 +15,7 @@ const patch = (sid: string, over: Partial<ChatSession>) => saveChatSessions(load
 test("設定：沒存過不限；寫壞的不會壞；單獨改的只管那個聊天；存檔再讀回來一樣", () => {
     const { sid } = newChar();
     setGlobal(undefined);
-    assert.deepEqual(replyCountOf(findChatSessionById(sid)), { limited: false, min: 1, max: 3 });
+    assert.deepEqual(replyCountOf(findChatSessionById(sid)), { limited: false, min: 1, max: 6 });
     assert.equal(buildReplyCountRule(sid), "");
     assert.deepEqual(normalizeReplyCount({ limited: "yes", min: 9, max: 2 }), { limited: false, min: 9, max: 9 });
     assert.deepEqual(normalizeReplyCount({ limited: true, min: -4, max: 999 }), { limited: true, min: 1, max: 20 });
@@ -77,4 +77,18 @@ test("超過最多：全部留著、只呼叫一次；群聊寫明各算各的",
     try { await generateGroupChatCompletion(findChatSessionById(gid)!, loadChatMessages(gid), undefined, { paceMarks: true, skipMemorySummarization: true }); }
     finally { globalThis.fetch = realFetch; setGlobal(undefined); }
     assert.ok(prompt.includes(buildReplyCountRule(gid, true) || "每位開口的成員各自傳 1 到 2 則"));
+});
+
+test("跟模擬打字無關：開著、關著、一次全部出來，設了就帶；關著時不會多帶節奏那段", async () => {
+    const { sid } = newChar();
+    pushChatMessage({ sessionId: sid, role: "user", content: "你在嗎" });
+    const build = async () => (await buildChatPromptMessages(findChatSessionById(sid)!, loadChatMessages(sid), { now: Date.now(), noLiveLocation: true, appTags: ["chat", "text"], paceMarks: true } as never)).llmMessages.map(item => String(item.content)).join("\n");
+    setGlobal({ limited: true, min: 1, max: 6 });
+    for (const typingSpeed of [undefined, { simulate: true }, { allAtOnce: true }]) {
+        patch(sid, { typingSpeed });
+        const text = await build();
+        assert.equal(text.split("這次回覆一共傳 1 到 6 則訊息").length, 2);
+        assert.equal(/### 傳訊息的節奏/.test(text), typingSpeed?.simulate === true);
+    }
+    setGlobal(undefined);
 });

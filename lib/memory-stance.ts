@@ -95,6 +95,8 @@ export const answerOf = (text: string): "yes" | "no" | "" => NO.test(text) ? "no
 export const AGREED = /答應|同意|約好|說好|講好|約定/;
 const DATES = /(?:[上下這]個?)?(?:週|周|星期|禮拜)[一二三四五六日天末]|今天|明天|後天|昨天|今晚|明晚|早上|上午|中午|下午|晚上|\d+[月日號點\/:]\d*/g;
 export const withoutDates = (text: string): string => text.replace(DATES, "|");
+/** 兩句（日期不算）最長有幾個字一樣 */
+export const sharedLength = (a: string, b: string): number => Math.max(0, ...clausesOf(withoutDates(a).replace(/\|/g, "，")).flatMap(one => clausesOf(withoutDates(b).replace(/\|/g, "，")).map(other => longestRun(one, other)?.text.length ?? 0)));
 /** 除了日期，還有沒有講到同一件事 */
 export const sharesMatter = (a: string, b: string): boolean => clausesOf(withoutDates(a).replace(/\|/g, "，")).some(one => clausesOf(withoutDates(b).replace(/\|/g, "，")).some(other => longestRun(one, other) !== null));
 

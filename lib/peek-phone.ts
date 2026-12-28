@@ -1,5 +1,6 @@
 // lib/peek-phone.ts — 他查你的手機：角色翻看使用者在 Float 內「勾選過」的生活片段並反應。
 // 只在使用者手動按下時執行一次模型呼叫；只讀既有本機資料的短摘要，不含其他角色的聊天、記憶、金鑰。
+import { cancelledPlanItems } from "./her-corrections";
 import { toneRule } from "./tone-rule";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
@@ -153,7 +154,7 @@ export function upcomingItems<T extends PlannedItem>(items: T[], now: Date): T[]
 }
 
 /** 各來源的短摘要；沒資料的來源不回傳（也就不會出現在可選 app 內）。 */
-export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date = new Date()): Partial<Record<PeekSourceId, string>> {
+export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date = new Date(), /** 誰在看：跟他說過取消的不列 */ characterId = ""): Partial<Record<PeekSourceId, string>> {
   const out: Partial<Record<PeekSourceId, string>> = {};
   for (const id of sources) {
     try {
@@ -170,7 +171,9 @@ export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date
       } else if (id === "calendar") {
         const plans = [getWeekStartIso(now), getWeekStartIso(new Date(now.getTime() + 7 * 86400000))]
           .map(w => loadCalendarWeekPlan("user", "self", w));
-        const items = upcomingItems(plans.flatMap(p => p?.items ?? []), now).slice(0, 4)
+        const coming = upcomingItems(plans.flatMap(p => p?.items ?? []), now);
+        const off = new Set(characterId ? cancelledPlanItems(characterId, coming, now.getTime()) : []);
+        const items = coming.filter(item => !off.has(item)).slice(0, 4)
           .map(i => `${i.date.slice(5)} ${i.startTime} ${clip(i.title, 16)}`);
         if (items.length) out.calendar = `接下來的行程：${items.join("；")}`;
       } else if (id === "ledger") {
@@ -230,7 +233,7 @@ export type PeekGenResult =
 export async function generatePeek(characterId: string, now: Date = new Date()): Promise<PeekGenResult> {
   const prefs = getPeekPrefs(characterId);
   if (!prefs.enabled || !canPeek(characterId)) return { ok: false, reason: "failed" };
-  const summaries = collectPeekSummaries(prefs.sources, now);
+  const summaries = collectPeekSummaries(prefs.sources, now, characterId);
   const available = PEEK_SOURCE_IDS.filter(id => summaries[id]);
   if (!available.length) return { ok: false, reason: "empty" };
 

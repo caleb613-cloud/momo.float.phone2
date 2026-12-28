@@ -9,18 +9,18 @@ import { ConfirmDialog } from "@/components/ui/modal";
 import {
   addCharGoal,
   CHAR_GOALS_EVENT,
-  completeCharGoal,
   GOAL_TERM_LABEL,
   GOAL_TERMS,
   goalsSummary,
   loadCharGoals,
   removeAchievement,
-  removeCharGoal,
   suggestCharGoals,
   updateCharGoal,
   type CharGoals,
   type GoalTerm,
 } from "@/lib/char-goals";
+import { completeGoalWithLife, LIFE_STATE_LABEL, lifeForDisplay, removeGoalWithLife, removeLifeEvent } from "@/lib/char-life";
+import { CALENDAR_UPDATED_EVENT } from "@/lib/calendar-storage";
 
 const TERM_HINT: Record<GoalTerm, string> = { long: "一兩年以上", mid: "幾個月", short: "這幾週" };
 
@@ -35,7 +35,8 @@ export function CharGoalsSection({ characterId, accent }: { characterId: string;
   const [drafts, setDrafts] = useState<Record<GoalTerm, string>>({ long: "", mid: "", short: "" });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  const [removing, setRemoving] = useState<{ id: string; text: string; achieved: boolean } | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; text: string; achieved: boolean; life?: boolean } | null>(null);
+  const [life, setLife] = useState<ReturnType<typeof lifeForDisplay>>([]);
 
   useEffect(() => {
     const refresh = () => setData(loadCharGoals(characterId));
@@ -43,6 +44,19 @@ export function CharGoalsSection({ characterId, accent }: { characterId: string;
     window.addEventListener(CHAR_GOALS_EVENT, refresh);
     return () => window.removeEventListener(CHAR_GOALS_EVENT, refresh);
   }, [characterId]);
+
+  // 他自己的事：打開才對日程和聊天
+  useEffect(() => {
+    if (!open) return;
+    const refresh = () => setLife(lifeForDisplay(characterId));
+    refresh();
+    window.addEventListener(CHAR_GOALS_EVENT, refresh);
+    window.addEventListener(CALENDAR_UPDATED_EVENT, refresh);
+    return () => {
+      window.removeEventListener(CHAR_GOALS_EVENT, refresh);
+      window.removeEventListener(CALENDAR_UPDATED_EVENT, refresh);
+    };
+  }, [characterId, open]);
 
   const add = (term: GoalTerm) => {
     if (addCharGoal(characterId, term, drafts[term])) setDrafts(d => ({ ...d, [term]: "" }));
@@ -89,7 +103,7 @@ export function CharGoalsSection({ characterId, accent }: { characterId: string;
                       aria-label={`${GOAL_TERM_LABEL[term]}目標`}
                       onBlur={e => { if (e.target.value.trim() && e.target.value !== g.text) updateCharGoal(characterId, g.id, e.target.value); }}
                     />
-                    <button type="button" className="char-goals-icon-btn char-goals-done" aria-label="做到了" onClick={() => completeCharGoal(characterId, g.id)}>
+                    <button type="button" className="char-goals-icon-btn char-goals-done" aria-label="做到了" onClick={() => completeGoalWithLife(characterId, g.id)}>
                       <Check size={18} />
                     </button>
                     <button type="button" className="char-goals-icon-btn" aria-label="刪除" onClick={() => setRemoving({ id: g.id, text: g.text, achieved: false })}>
@@ -116,6 +130,24 @@ export function CharGoalsSection({ characterId, accent }: { characterId: string;
             </button>
           )}
           {msg && <div className="ts-12 opacity-65">{msg}</div>}
+          {life.length > 0 && (
+            <div className="char-goals-term">
+              <div className="char-goals-term-title">他自己的事<span>排日程時一起往下走</span></div>
+              {life.map(event => (
+                <div key={event.id} className="char-goals-row char-goals-life">
+                  <div className="char-goals-achieved-text">
+                    {event.what}<span className="ts-12 opacity-55">{event.status}</span>
+                    {event.steps.map(step => (
+                      <p key={step.id}>{Number(step.date.slice(5, 7))}/{Number(step.date.slice(8))}　{step.text}（{LIFE_STATE_LABEL[step.state]}）{step.toldAt ? "，跟你說過" : ""}</p>
+                    ))}
+                  </div>
+                  <button type="button" className="char-goals-icon-btn" aria-label="刪除" onClick={() => setRemoving({ id: event.id, text: event.what, achieved: false, life: true })}>
+                    <X size={18} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {data.achieved.length > 0 && (
             <div className="char-goals-term">
               <div className="char-goals-term-title">做到過的事</div>
@@ -135,13 +167,14 @@ export function CharGoalsSection({ characterId, accent }: { characterId: string;
     </div>
     {removing && (
       <ConfirmDialog
-        title={removing.achieved ? "刪除這件做到過的事？" : "刪除這個目標？"}
+        title={removing.life ? "刪除這件事？" : removing.achieved ? "刪除這件做到過的事？" : "刪除這個目標？"}
         message={`「${removing.text}」刪除後無法復原。`}
         variant="danger"
         confirmLabel="刪除"
         onConfirm={() => {
-          if (removing.achieved) removeAchievement(characterId, removing.id);
-          else removeCharGoal(characterId, removing.id);
+          if (removing.life) removeLifeEvent(characterId, removing.id);
+          else if (removing.achieved) removeAchievement(characterId, removing.id);
+          else removeGoalWithLife(characterId, removing.id);
           setRemoving(null);
         }}
         onCancel={() => setRemoving(null)}

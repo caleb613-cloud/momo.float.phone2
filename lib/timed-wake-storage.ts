@@ -18,7 +18,11 @@ export type TimedWakeSchedule = {
     plan?: { id: string; date: string; startTime: string; location: string };
     /** 那筆約定後來改過時間或地點 */
     planMoved?: true;
+    /** 她說那件事取消了：留著、不送；她說沒取消就恢復 */
+    cancelled?: { id: string; at: string };
 };
+/** 取消的留多久（過了原本的時間之後） */
+const KEEP_CANCELLED_MS = 30 * 86_400_000;
 
 export function makeTimedWakeId(sessionId: string): string {
     return `timed_wake_${sessionId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -43,7 +47,7 @@ function saveTimedWakeSchedules(schedules: TimedWakeSchedule[]): void {
 
 export function saveTimedWakeSchedule(schedule: TimedWakeSchedule): void {
     const all = loadTimedWakeSchedules();
-    const next = all.filter(item => item.sessionId !== schedule.sessionId);
+    const next = all.filter(item => item.cancelled ? item.fireAt > Date.now() - KEEP_CANCELLED_MS : item.sessionId !== schedule.sessionId);
     next.push(schedule);
     saveTimedWakeSchedules(next);
 }

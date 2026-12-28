@@ -2417,6 +2417,8 @@
 }
 
 /* ── 見面約定 / 主頁最近日程卡 ── */
+.calendar-tl-event[data-cancelled="true"] { opacity: 0.72; }
+
 .calendar-tl-event[data-kind="meetup"] {
   border-left-color: var(--c-calendar-today);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-calendar-today) 46%, transparent);
