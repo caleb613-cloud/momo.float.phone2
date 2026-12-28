@@ -6,6 +6,7 @@ import Dexie from "dexie";
 import { loadChatMessages, pushChatMessage, saveChatSessions } from "../../lib/chat-storage";
 import { generateDiaryPhoto, isDiaryImageReady } from "../../lib/diary-photo";
 import type { DiaryEntry } from "../../lib/diary-entry-types";
+import { saveDiaryEntries } from "../../lib/diary-entry-storage";
 import { createPendingChatGeneratedImageData, generateAndApplyChatGeneratedImage } from "../../lib/generated-image-retry";
 import { explainImageGenerationGap, generateImageFromConfiguredApi } from "../../lib/image-generation-service";
 import { kvRemove } from "../../lib/kv-db";
@@ -140,6 +141,7 @@ test("每個入口都走影像頁那套，一次只打一次：私聊、群聊�
     assert.equal(calls.length, 3);
     assert.match(await generateMomentPhotoUrl("窗邊的貓", "c_a", false), /^asset:\/\//);
     assert.equal(isDiaryImageReady("c_a"), true);
+    saveDiaryEntries([diary]);
     assert.equal(await generateDiaryPhoto(diary), null);
     assert.deepEqual(used(), Array(5).fill("one"));
     // 群聊自己選過規則就照群聊的，私聊不受影響

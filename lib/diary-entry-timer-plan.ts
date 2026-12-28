@@ -12,12 +12,12 @@ export function resolveDiaryTimerIds(settings: DiaryEntryTimerSettings, allIds: 
   return Array.from(new Set(settings.characterIds)).filter(id => allIds.includes(id));
 }
 
-function lastRunMs(settings: DiaryEntryTimerSettings, id: string): number {
-  return new Date(settings.lastRunAtByCharacter[id] ?? "").getTime() || 0;
-}
+/** 沒寫過、讀不出來是 NaN */
+const lastRunMs = (settings: DiaryEntryTimerSettings, id: string): number => Date.parse(settings.lastRunAtByCharacter[id] ?? "");
+const started = (settings: DiaryEntryTimerSettings, id: string): boolean => !Number.isNaN(lastRunMs(settings, id));
 
 function isOverdue(settings: DiaryEntryTimerSettings, id: string, now: number): boolean {
-  return now - lastRunMs(settings, id) >= Math.max(1, settings.intervalHours) * HOUR_MS;
+  return now - (lastRunMs(settings, id) || 0) >= Math.max(1, settings.intervalHours) * HOUR_MS;
 }
 
 /** due：間隔到了要寫的；unstarted：還沒開始計時的（例如開著定時又新增角色），從現在起算，不立刻寫 */
@@ -25,8 +25,8 @@ export function planDiaryTimer(settings: DiaryEntryTimerSettings, allIds: string
   if (!settings.enabled) return { due: [], unstarted: [] };
   const ids = resolveDiaryTimerIds(settings, allIds);
   return {
-    due: ids.filter(id => lastRunMs(settings, id) && isOverdue(settings, id, now)),
-    unstarted: ids.filter(id => !lastRunMs(settings, id)),
+    due: ids.filter(id => started(settings, id) && isOverdue(settings, id, now)),
+    unstarted: ids.filter(id => !started(settings, id)),
   };
 }
 

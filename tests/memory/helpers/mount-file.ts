@@ -24,7 +24,7 @@ export function mountFile(file: string, name: string, modules: Record<string, un
     const blank = new Proxy({}, { get: () => () => undefined });
     const js = ts.transpileModule(readFileSync(file, "utf8"), { fileName: file, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
     const out: Record<string, any> = {};
-    Function("exports", "require", ...Object.keys(globals), js)(out, (id: string) => known[id] ?? blank, ...Object.values(globals));
+    Function("exports", "require", ...Object.keys(globals), `${js}\nif (!exports.${name} && typeof ${name} !== "undefined") exports.${name} = ${name};`)(out, (id: string) => known[id] ?? blank, ...Object.values(globals));
     const flat = (tree: unknown): El[] => Array.isArray(tree) ? tree.flatMap(flat) : tree && typeof tree === "object" && "props" in tree ? [tree as El, ...flat((tree as El).props.children)] : [];
     return {
         out,
