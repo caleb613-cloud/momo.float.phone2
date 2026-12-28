@@ -4,8 +4,8 @@ import { Fragment, useState, useEffect, useCallback, useRef, useMemo, memo } fro
 import { findCustomStickerByName, resolveCustomStickerUrl } from "@/lib/custom-sticker-storage";
 import { isMediaStoreRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
-import { claimRedPacket, declineRedPacket, settleTransfer } from "@/lib/chat-money";
-import { ChatMessage, createOrGetSession, loadChatAppSettings, resolveMeetingInviteCardConfig, updateMessageMediaData } from "@/lib/chat-storage";
+import { claimRedPacket, declineRedPacket, settlePaymentRequest, settleTransfer } from "@/lib/chat-money";
+import { ChatMessage, createOrGetSession, loadChatAppSettings, resolveMeetingInviteCardConfig } from "@/lib/chat-storage";
 import { resolveContactCard } from "@/lib/contact-card";
 import { loadCharacters } from "@/lib/character-storage";
 import { CHAT_OPEN_SESSION_EVENT, dispatchOpenAddContact } from "@/lib/chat-notification-events";
@@ -31,10 +31,9 @@ import { hasCharacterReferenceImage } from "@/lib/image-generation-service";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { RoomSheetPortal } from "./room-sheet";
 import { ScanPayCard } from "@/components/chat/scan-pay-card";
-import { payWithWalletBalance } from "@/lib/wallet-storage";
 import { findChatSessionById } from "@/lib/chat-storage";
 import { resolveSessionCurrency } from "@/lib/currency";
-import { formatShoppingPaymentRequestHistory } from "@/lib/shopping-payment-request";
+import { formatShoppingPaymentAmountForHistory, formatShoppingPaymentRequestHistory } from "@/lib/shopping-payment-request";
 import { toCustomAppIconId } from "@/lib/custom-app-types";
 import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import { CustomStatusFrame } from "@/components/chat/custom-status-frame";
@@ -878,7 +877,7 @@ function TransferBubble({ msg, charName, userName, onShowDetail }: {
                 tone={isDeclined ? "declined" : isReceived ? "complete" : "pending"}
                 onOpen={openDetail}
             >
-                <strong className="chat-transaction-amount">{money}{d?.amount?.toFixed(2)}</strong>
+                <strong className="chat-transaction-amount">{money}{amountText(d?.amount)}</strong>
                 <span>{d?.label || "轉帳"}</span>
                 {d?.recipientName && <span>轉給 {d.recipientName}</span>}
             </TransactionCard>
@@ -897,7 +896,7 @@ function TransferBubble({ msg, charName, userName, onShowDetail }: {
             <div className={`chat-transfer-body p-4 flex items-center gap-3 ${bgClass}`}>
                 <div className="ts-28 shrink-0"><ArrowLeftRight size={24} /></div>
                 <div className="flex-1">
-                    <div className="text-white ts-24 font-bold">{money}{d?.amount?.toFixed(2)}</div>
+                    <div className="text-white ts-24 font-bold">{money}{amountText(d?.amount)}</div>
                     <div className="ts-13 mt-0.5 ui-text-white-85">{d?.label || "轉帳"}</div>
                 </div>
             </div>
@@ -928,7 +927,7 @@ function PaymentRequestBubble({ msg, charName, userName, onShowDetail }: {
     const isPaid = status === "paid";
     const isDeclined = status === "declined";
     const requester = msg.role === "user" ? (userName || "你") : (msg.senderName || charName || "對方");
-    const amount = typeof d?.amount === "number" ? d.amount.toFixed(2) : d?.paymentRequestAmountLabel || "0.00";
+    const amount = typeof d?.amount === "number" ? amountText(d.amount) : d?.paymentRequestAmountLabel || "0.00";
     const itemsText = d?.paymentRequestItemsText || (d?.paymentRequestItems || [])
         .map(item => `${item.title}/${item.detail}/${item.priceLabel}/${item.quantityLabel}`)
         .join("; ");
@@ -1803,6 +1802,9 @@ function QuoteBubble({ msg, displayContent, defaultTranslationExpanded = false }
 }
 
 
+/** 卡片上的金額：跟錢包一樣進位到分，看到多少就是扣多少 */
+const amountText = (amount?: number) => amount == null ? undefined : formatShoppingPaymentAmountForHistory(amount);
+
 // ── Media Detail Modal (red packet / transfer) ─────────────────────────────
 
 interface MediaDetailModalProps {
@@ -1869,50 +1871,19 @@ export function MediaDetailModal({ msg, userName, eligible, onAccept, onClose }:
     const handleTransferAccept = () => settle(true);
     const handleTransferDecline = () => settle(false);
 
-    const handlePaymentRequestAccept = () => {
-        const amount = Number(d?.amount ?? d?.paymentRequestAmountLabel ?? 0);
-        const safeAmount = Number.isFinite(amount) ? Math.max(0, Math.round(amount * 100) / 100) : 0;
-        if (safeAmount <= 0) {
-            setPaymentError("金額無效，無法代付。");
-            return;
-        }
-        const result = payWithWalletBalance({
-            amount: safeAmount,
-            title: "代付",
-            detail: formatShoppingPaymentRequestHistory({
-                amount: safeAmount,
-                amountLabel: d?.paymentRequestAmountLabel,
-                items: d?.paymentRequestItems,
-                itemsText: d?.paymentRequestItemsText,
-            }),
-            category: "代付",
-            relatedOrderId: d?.shoppingOrderId,
-        });
-        if (!result.ok || !result.transaction) {
-            setPaymentError(result.error ?? "餘額不足，無法代付。");
-            return;
-        }
-        const updatedData = {
-            ...d,
-            status: "paid" as const,
-            paymentResolvedAt: new Date().toISOString(),
-            paymentPayerName: userName,
-            paymentWalletTransactionId: result.transaction.id,
-        };
-        updateMessageMediaData(msg.id, updatedData);
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}接受了${senderDisplay}的代付請求`, "accept_payment_request");
+    const settlePayment = (accept: boolean) => {
+        const change = settlePaymentRequest(msg, accept, userName, formatShoppingPaymentRequestHistory({
+            amount: d?.amount,
+            amountLabel: d?.paymentRequestAmountLabel,
+            items: d?.paymentRequestItems,
+            itemsText: d?.paymentRequestItemsText,
+        }));
+        if (!change) { onClose(); return; }
+        if ("error" in change) { setPaymentError(change.error); return; }
+        onAccept({ ...msg, mediaData: change.data }, `${userName}${accept ? "接受" : "拒絕"}了${senderDisplay}的代付請求`, accept ? "accept_payment_request" : "decline_payment_request");
     };
-
-    const handlePaymentRequestDecline = () => {
-        const updatedData = {
-            ...d,
-            status: "declined" as const,
-            paymentResolvedAt: new Date().toISOString(),
-            paymentPayerName: userName,
-        };
-        updateMessageMediaData(msg.id, updatedData);
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}拒絕了${senderDisplay}的代付請求`, "decline_payment_request");
-    };
+    const handlePaymentRequestAccept = () => settlePayment(true);
+    const handlePaymentRequestDecline = () => settlePayment(false);
 
     // Gradient class
     const gradientClass = isRedPacket ? "bg-redpacket-gradient" : isTransfer ? "bg-transfer-gradient" : "bg-transfer-gradient";
@@ -1942,7 +1913,7 @@ export function MediaDetailModal({ msg, userName, eligible, onAccept, onClose }:
         .map(item => `${item.title}/${item.detail}/${item.priceLabel}/${item.quantityLabel}`)
         .join("; ");
     const modalAmountText = typeof d?.amount === "number" && Number.isFinite(d.amount)
-        ? d.amount.toFixed(2)
+        ? amountText(d.amount)
         : String(d?.paymentRequestAmountLabel || "0.00");
 
     return (

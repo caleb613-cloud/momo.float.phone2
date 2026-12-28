@@ -109,8 +109,9 @@ export function RedPacketModal({ mode, isGroup, currencySymbol = "$", onSend, on
     // Brand-specific colors: WeChat red packet / transfer (CSS variables)
     const color = isRedPacket ? "var(--c-redpacket)" : "var(--c-transfer)";
 
+    const badCount = isRedPacket && isGroup && !/^\d*$/.test(count);
     const cnt = isRedPacket ? (isGroup ? Math.max(1, parseInt(count, 10) || 1) : 1) : undefined;
-    const money = parseMoneyInput(amount, cnt);
+    const money = badCount ? { amount: 0, error: "個數只能填整數" } : parseMoneyInput(amount, cnt);
 
     const handleSend = () => {
         if (!money.amount) return;
@@ -147,7 +148,7 @@ export function RedPacketModal({ mode, isGroup, currencySymbol = "$", onSend, on
                             >{currencySymbol}</span>
                             <input
                                 value={amount}
-                                onChange={e => setAmount(plainDigits(e.target.value).replace(/[^0-9.]/g, ""))}
+                                onChange={e => setAmount(plainDigits(e.target.value))}
                                 placeholder="0.00"
                                 type="text"
                                 inputMode="decimal"
@@ -162,7 +163,7 @@ export function RedPacketModal({ mode, isGroup, currencySymbol = "$", onSend, on
                             <div className="ts-12 text-[var(--c-icon)] mb-1.5">個數</div>
                             <input
                                 value={count}
-                                onChange={e => setCount(plainDigits(e.target.value).replace(/[^0-9]/g, ""))}
+                                onChange={e => setCount(plainDigits(e.target.value))}
                                 placeholder="1"
                                 type="text"
                                 inputMode="numeric"
