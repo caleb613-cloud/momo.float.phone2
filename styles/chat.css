@@ -7610,6 +7610,38 @@
   pointer-events: none;
 }
 .chat-msg-time-user { align-self: flex-end; }
+/* 重新生成的版本：貼在最後一則泡泡下面、離輸入列那 16px 裡，不佔高度 */
+.chat-reply-version-anchor { position: relative; }
+.chat-reply-version.chat-reply-version {
+  position: absolute;
+  left: var(--version-left, 48px);
+  bottom: 2px;
+  gap: 0;
+  padding: 0;
+  line-height: 13px;
+  white-space: nowrap;
+  & > button {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 13px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    pointer-events: auto;
+    /* 能點的範圍比字大：上下各多一點，左右往外 */
+    &::after { content: ""; position: absolute; inset: -9px -10px; }
+    &:first-child:not(:last-child)::after { right: 0; left: -18px; }
+    &:last-child:not(:first-child)::after { left: 0; right: -22px; }
+    & > svg { width: 13px; height: 13px; stroke-width: 1.75; }
+    &:disabled { opacity: .35; }
+  }
+  & > span { padding-inline: 3px; }
+  &[data-locked] > button { opacity: .75; }
+}
 .chat-msg-time-assistant { align-self: flex-start; }
 .chat-msg-receipt { display: flex; align-items: center; gap: 3px; font-size: calc(11px * var(--app-text-scale, 1)); }
 /* Let the timestamp take its own column instead of positioning it beyond

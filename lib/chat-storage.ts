@@ -3,6 +3,7 @@
 import { DELETED_PREVIEW } from "./chat-line-notes";
 import { noteLateMessage } from "./late-messages";
 import { noteChangedMessage } from "./changed-messages";
+import { clearReplyVersions, forgetReplyVersions } from "./reply-versions-store";
 import {
     chatDb,
     initChatDb,
@@ -1561,6 +1562,7 @@ export function deleteChatSession(sessionId: string) {
     const filtered = sessions.filter(s => s.id !== sessionId);
     saveChatSessions(filtered);
     dbDeleteSession(sessionId);
+    clearReplyVersions(sessionId);
     clearChatSessionMessages(sessionId); // Cleanup associated messages
     // 群聊的公共話題盒一起刪；順便清掉已不存在的群留下的
     removeGroupTopics(sessionId, filtered.map(s => s.id));
@@ -1570,6 +1572,7 @@ export function deleteChatSession(sessionId: string) {
 // 兩邊的 order 序號各自從 0 起，直接混排會串位，挪完後按時間重排目標會話。
 export function reassignChatSessionMessages(fromSessionId: string, toSessionId: string): number {
     if (fromSessionId === toSessionId) return 0;
+    clearReplyVersions(fromSessionId);
     const changed: ChatMessage[] = [];
     _messagesCache = _messagesCache.map(message => {
         if (message.sessionId !== fromSessionId) return message;
@@ -2074,6 +2077,7 @@ export function deleteChatMessage(messageId: string) {
         saveChatSessions(sessions);
     }
 
+    forgetReplyVersions(sessionId, deletedMessages);
     dispatchDeletedMessages(deletedMessages);
 }
 
@@ -2141,8 +2145,31 @@ export function deleteChatMessagesFrom(messageId: string): ChatMessage[] {
     }
 
     syncDeletedQuotes(sessionId, deletedIds);
+    forgetReplyVersions(sessionId, deletedMessages);
     dispatchDeletedMessages(deletedMessages);
     return deletedMessages;
+}
+
+/** 重新生成的版本切換：拿掉 removeIds，換上 add，接在同一個位置（都在最後一輪）。內容沒有新增，不算未讀、不通知。 */
+export function swapChatMessages(sessionId: string, removeIds: readonly string[], add: readonly ChatMessage[]): void {
+    const incoming = new Set(add.map(m => m.id));
+    const leaving = new Set(removeIds);
+    const kept = new Map(_messagesCache.filter(m => incoming.has(m.id) && !leaving.has(m.id)).map(m => [m.id, m.order]));
+    _messagesCache = _messagesCache.filter(m => !incoming.has(m.id) && !(m.sessionId === sessionId && leaving.has(m.id)));
+    let order = getNextMessageOrder(sessionId);
+    const placed = [...add].sort(compareChatMessages).map(m => ({ ...m, sessionId, order: kept.get(m.id) ?? order++ }));
+    _messagesCache = [..._messagesCache, ...placed];
+    markMessagesChanged();
+    dbPutMessages(placed);
+    dbDeleteMessagesByIds(removeIds.filter(id => !incoming.has(id)));
+    const lastMsg = getLastVisibleSessionMessage(sessionId);
+    const sessions = loadChatSessions();
+    const session = sessions.find(s => s.id === sessionId);
+    if (session && lastMsg) {
+        session.lastMessageId = lastMsg.id;
+        session.lastMessagePreview = getChatMessagePreview(lastMsg);
+        saveChatSessions(sessions);
+    }
 }
 
 export function deleteChatMessagesByIds(sessionId: string, messageIds: string[]): number {
@@ -2177,6 +2204,7 @@ export function deleteChatMessagesByIds(sessionId: string, messageIds: string[])
     }
 
     syncDeletedQuotes(sessionId, deletedIds);
+    forgetReplyVersions(sessionId, deletedMessages);
     dispatchDeletedMessages(deletedMessages);
     return deletedIds.length;
 }
@@ -2250,10 +2278,12 @@ export function retractChatMessage(messageId: string, { maybeSent = false }: { m
 
 /** 「清空線上聊天記錄」：只清普通聊天，共讀的討論留著（在那本書裡看得到） */
 export function clearOnlineChatMessages(sessionId: string): number {
+    clearReplyVersions(sessionId);
     return deleteChatMessagesByIds(sessionId, _messagesCache.filter(m => m.sessionId === sessionId && !isReadingDiscussMessage(m)).map(m => m.id));
 }
 
 export function clearChatSessionMessages(sessionId: string) {
+    clearReplyVersions(sessionId);
     const deletedMessages = _messagesCache.filter(m => m.sessionId === sessionId);
     _messagesCache = _messagesCache.filter(m => m.sessionId !== sessionId);
     dbDeleteMessagesBySession(sessionId, deletedMessages.map(m => m.id));
