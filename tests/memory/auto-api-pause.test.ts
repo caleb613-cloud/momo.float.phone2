@@ -135,13 +135,13 @@ test("108 現實橋：暫停時自動收到的先留著，不送 AI；恢復後�
 test("109 朋友圈：暫停時他自己貼文底下排好的互動先等；回她貼文的照常；恢復後只跑一次", async () => {
   const { id } = newChar(); addChatContact(id);
   const moments = await import("../../lib/moments-engine"), store = await import("../../lib/moments-storage");
-  const at = new Date().toISOString(), once = async () => { moments.startMomentsService(); await wait(200); moments.stopMomentsService(); };
+  const at = new Date().toISOString(), once = async (left: number) => { moments.startMomentsService(); await wait(100); for (let i = 0; i < 200 && store.loadPendingReactions().length > left; i++) await wait(20); moments.stopMomentsService(); };
   store.saveMomentPosts([{ id: "his", authorType: "character", authorId: id, content: "藍莓花開了", images: [], visibility: [id], likes: [], createdAt: at }, { id: "hers", authorType: "user", authorId: "u", content: "我的貼文", images: [], visibility: [id], likes: [], createdAt: at }] as never);
   for (const task of store.loadPendingReactions()) store.removePendingReaction(task.id);
   store.addPendingReaction({ type: "npc_reaction", postId: "his", characterId: id, fireAt: 0 });
   setModel(() => "[NPC評論]\n路人: 好看\n[/NPC評論]"); setAutoApiPaused(true);
-  await once(); assert.equal(calls.length, 0); assert.equal(store.loadPendingReactions().length, 1);
+  await once(1); assert.equal(calls.length, 0); assert.equal(store.loadPendingReactions().length, 1);
   store.addPendingReaction({ type: "ai_comment", postId: "hers", characterId: id, fireAt: 0 });
-  await once(); assert.equal(calls.length, 1, "回她的照常"); calls.length = 0;
-  setAutoApiPaused(false); await once(); await once(); assert.equal(calls.length, 1); assert.equal(store.loadPendingReactions().length, 0);
+  await once(1); assert.equal(calls.length, 1, "回她的照常"); calls.length = 0;
+  setAutoApiPaused(false); await once(0); await once(0); assert.equal(calls.length, 1); assert.equal(store.loadPendingReactions().length, 0);
 });
