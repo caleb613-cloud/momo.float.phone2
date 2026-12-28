@@ -1,5 +1,5 @@
 // lib/settings-delete-notice.ts — 刪設定前先說清楚：這一筆正在用嗎？刪掉後會改用哪一個？
-// 說的話要跟實際的後備規則一致：API 換成下一組填齊的、預設回到內建、身份用清單第一個、語音沒有後備。
+// 說的話要跟實際的後備規則一致：API 換成下一組填齊的、預設回到內建、身份先用全域選的、沒有才用清單第一個、語音沒有後備。
 import type { BindingConfig, BindingSlot } from "./settings-types";
 import { loadApiConfigs, loadBindingConfig, loadPresets, loadUserIdentities, pickGlobalApiConfigId, resolveBinding } from "./settings-storage";
 
@@ -32,7 +32,7 @@ export function describeDeleteImpact(kind: DeletableSetting, id: string): string
     // 沒選過身份時，實際用的就是清單第一個
     if (!config.globalDefaults.userIdentityId && identities[0]?.id === id) inUse = true;
     if (!inUse) return "";
-    const next = identities.find(item => item.id !== id);
+    const next = identities.find(item => item.id !== id && item.id === config.globalDefaults.userIdentityId) ?? identities.find(item => item.id !== id);
     return next ? `目前正在用，刪掉後會改用「${next.name || "未命名身份"}」。` : "目前正在用，刪掉後就沒有身份可用了。";
   }
 

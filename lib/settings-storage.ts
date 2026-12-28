@@ -1403,7 +1403,9 @@ export function resolveUserIdentity(characterId?: string, appId?: string): UserI
     const config = loadBindingConfig();
     const resolved = appId ? resolveAppBinding(config, characterId, appId) : resolveBinding(config, characterId);
     if (resolved.userIdentityId) {
-        return identities.find(i => i.id === resolved.userIdentityId) || identities[0];
+        // 指定的那張刪掉了：用全域選的那張（開過套用規則頁、清掉失效的之後也是它），全域也沒有才用第一張
+        return identities.find(i => i.id === resolved.userIdentityId)
+            || identities.find(i => i.id === config.globalDefaults.userIdentityId) || identities[0];
     }
     return identities[0];
 }

@@ -564,8 +564,9 @@ export function ImageGenerationSettings() {
     const hasReference = (character: Character) => Boolean(referencePreviews[character.id]) && settings.characterReferences?.[character.id]?.enabled !== false;
     const testReferenceCharacter = settings.provider === "novelai" ? undefined
         : selectedCharacter && hasReference(selectedCharacter) ? selectedCharacter
-        // 選到的人有圖但關掉了：不偷偷換成別人的去測
-        : selectedCharacter && referencePreviews[selectedCharacter.id] ? undefined : characters.find(hasReference);
+        : characters.find(hasReference);
+    /** 選到的人有圖但關掉了：不偷偷換成別人的去測 */
+    const referenceTurnedOff = selectedCharacter && testReferenceCharacter !== selectedCharacter && referencePreviews[selectedCharacter.id] ? selectedCharacter : undefined;
     const characterListOverflows = characterScrollMetrics.scrollHeight > characterScrollMetrics.clientHeight + 1;
     const characterScrollThumbPercent = characterListOverflows
         ? Math.max(14, characterScrollMetrics.clientHeight / characterScrollMetrics.scrollHeight * 100)
@@ -996,7 +997,9 @@ export function ImageGenerationSettings() {
                     {testReferenceCharacter && (
                         <button
                             type="button"
-                            onClick={() => testGeneration(testReferenceCharacter)}
+                            onClick={() => referenceTurnedOff
+                                ? setStatus({ success: false, message: `「${referenceTurnedOff.name}」的參考圖關著，先打開再測。` })
+                                : testGeneration(testReferenceCharacter)}
                             disabled={testing !== null}
                             className="ui-btn ui-btn-ghost flex-1"
                         >

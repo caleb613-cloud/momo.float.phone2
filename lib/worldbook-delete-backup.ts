@@ -65,8 +65,13 @@ export function labelBindings(refs: readonly SlotRef[], names: ReadonlyMap<strin
     const name = names.get(characterId);
     return name ? [app ? `${name}的${app}` : name] : [];
   });
-  return [...new Set(labels)];
+  // 兩個人同名時要看得出是兩個人
+  return [...new Set(labels)].map(label => {
+    const people = new Set(refs.filter(({ characterId, appId }) => characterId && names.has(characterId) && labelOf(names.get(characterId)!, appId) === label).map(ref => ref.characterId));
+    return people.size > 1 ? `${label}（${people.size} 位同名）` : label;
+  });
 }
+const labelOf = (name: string, appId?: string): string => appId ? `${name}的${(CONTENT_APP_LABELS as Record<string, string>)[appId] ?? appId}` : name;
 
 /** 給確認框看：這本書掛在哪裡（不重複） */
 export function describeWorldBookBindings(bookId: string): string[] {
@@ -86,13 +91,21 @@ export async function deleteWorldBooks(bookIds: readonly string[], write: typeof
     books: picked,
     bindings: findWorldBookBindings(loadBindingConfig(), ids),
   };
-  const previous = kvGet(WORLD_BOOK_DELETE_KEY);
   try {
     await write(WORLD_BOOK_DELETE_KEY, JSON.stringify([...loadWorldBookDeleteRecords(), record].slice(-WORLD_BOOK_DELETE_KEEP)));
   } catch (error) {
-    if (previous === null) kvRemove(WORLD_BOOK_DELETE_KEY);
-    else kvSet(WORLD_BOOK_DELETE_KEY, previous);
+    // 只拿掉這一次的：等的時候別的刪除可能已經成功留了紀錄
+    const others = loadWorldBookDeleteRecords().filter(item => item.id !== record.id);
+    if (others.length === 0) kvRemove(WORLD_BOOK_DELETE_KEY);
+    else kvSet(WORLD_BOOK_DELETE_KEY, JSON.stringify(others));
     throw error;
+  }
+  // 備份寫的時候書又改過：備份換成最後的樣子再刪
+  const latest = new Map(loadWorldBooks().map(book => [book.id, book]));
+  const books = record.books.map(item => ({ ...item, book: latest.get(item.book.id) ?? item.book }));
+  if (JSON.stringify(books) !== JSON.stringify(record.books)) {
+    record.books = books;
+    kvSet(WORLD_BOOK_DELETE_KEY, JSON.stringify(loadWorldBookDeleteRecords().map(item => item.id === record.id ? record : item)));
   }
   const remaining = loadWorldBooks().filter(book => !ids.has(book.id));
   saveWorldBooks(remaining);
@@ -127,13 +140,17 @@ export function restoreWorldBooks(recordId: string): { books: WorldBookConfig[];
   const books = loadWorldBooks();
   if (!record) return { books, restored: 0 };
   let restored = 0;
+  /** 真的放回來的、或原封不動還在的才掛回去；同編號但內容已經是另一本的不替她掛 */
+  const same = new Set<string>();
   for (const { index, book } of [...record.books].sort((a, b) => a.index - b.index)) {
-    if (books.some(item => item.id === book.id)) continue;
+    const present = books.find(item => item.id === book.id);
+    if (!present || JSON.stringify(present) === JSON.stringify(book)) same.add(book.id);
+    if (present) continue;
     books.splice(Math.min(index, books.length), 0, book);
     restored++;
   }
   saveWorldBooks(books);
-  saveBindingConfig(restoreBindings(loadBindingConfig(), record.bindings, new Set(loadCharacters().map(character => character.id))));
+  saveBindingConfig(restoreBindings(loadBindingConfig(), record.bindings.filter(item => same.has(item.bookId)), new Set(loadCharacters().map(character => character.id))));
   kvSet(WORLD_BOOK_DELETE_KEY, JSON.stringify(records.filter(item => item.id !== record.id)));
   return { books, restored };
 }
