@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadingAnnotationMenu, type AnnotationPress } from "@/components/reading/reading-annotation-menu";
 import { plainDigits } from "@/lib/number-draft";
 import { Fragment, useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from "react";
 import { Bot, ChevronDown, ChevronRight, Languages, Menu, Minus, PenLine, Rocket, SendHorizontal, X, ZoomIn } from "lucide-react";
@@ -310,7 +311,9 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     const [editingDiscussMessage, setEditingDiscussMessage] = useState<ChatMessage | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<{ kind: "annotation" | "message"; id: string } | null>(null);
     const [editingDiscussContent, setEditingDiscussContent] = useState("");
-    const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
+    const [annotationMenu, setAnnotationMenu] = useState<AnnotationPress | null>(null);
+    /** 這一次按著已經叫出選單：放開時不翻頁、也不當成點一下 */
+    const annotationPressRef = useRef<{ x: number; y: number; opened: boolean } | null>(null);
     const [activeFootnote, setActiveFootnote] = useState<ChapterFootnote | null>(null);
     const [annotationTranslationOverrides, setAnnotationTranslationOverrides] = useState<Record<string, boolean>>({});
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -503,18 +506,30 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             key={annotation.id}
             className="reading-annotation reading-annotation-interactive"
             data-no-nav="true"
-            onPointerDown={() => {
+            data-annotation-id={annotation.id}
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={(e) => {
+                if (e.pointerType === "mouse" && e.button !== 0) return;
+                const press = { x: e.clientX, y: e.clientY, opened: false };
+                annotationPressRef.current = press;
+                if (longPressTimer.current) clearTimeout(longPressTimer.current);
                 longPressTimer.current = setTimeout(() => {
+                    press.opened = true;
                     setActiveMessageId(null);
-                    setActiveAnnotationId(annotation.id);
+                    setAnnotationMenu({ id: annotation.id, x: press.x, y: press.y });
                 }, 500);
+            }}
+            onPointerMove={(e) => {
+                const press = annotationPressRef.current;
+                if (press && !press.opened && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10 && longPressTimer.current) clearTimeout(longPressTimer.current);
             }}
             onPointerUp={() => { if (longPressTimer.current) clearTimeout(longPressTimer.current); }}
             onPointerCancel={() => { if (longPressTimer.current) clearTimeout(longPressTimer.current); }}
             onPointerLeave={() => { if (longPressTimer.current) clearTimeout(longPressTimer.current); }}
             onClick={(e) => {
                 e.stopPropagation();
-                if (activeAnnotationId && activeAnnotationId !== annotation.id) setActiveAnnotationId(null);
+                if (annotationPressRef.current?.opened) { annotationPressRef.current.opened = false; return; }
+                setAnnotationMenu(null);
             }}
         >
             <span className="reading-annotation-name">{annotation.characterName}</span>
@@ -524,25 +539,6 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 expanded={isAnnotationTranslationExpanded(annotation.id)}
                 onToggle={() => handleAnnotationTranslationToggle(annotation.id)}
             />
-            {activeAnnotationId === annotation.id && (
-                <div className="ctx-menu reading-annotation-menu" onClick={(e) => e.stopPropagation()}>
-                    <button
-                        onClick={() => {
-                            copyToClipboard(annotation.content);
-                            setActiveAnnotationId(null);
-                        }}
-                        className="ctx-menu-btn"
-                    >
-                        複製
-                    </button>
-                    <button
-                        onClick={() => requestDeleteAnnotation(annotation.id)}
-                        className="ctx-menu-btn ctx-menu-btn-danger"
-                    >
-                        刪除
-                    </button>
-                </div>
-            )}
         </div>
     );
 
@@ -1108,7 +1104,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         readingMessagePressStartRef.current = { x: event.clientX, y: event.clientY };
         if (longPressTimer.current) clearTimeout(longPressTimer.current);
         longPressTimer.current = setTimeout(() => {
-            setActiveAnnotationId(null);
+            setAnnotationMenu(null);
             setActiveMessageId(msg.id);
             setReadingMessageMenu({ messageId: msg.id, x: event.clientX, y: event.clientY });
             longPressTimer.current = undefined;
@@ -1199,12 +1195,12 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     const handleDeleteReadingAnnotation = useCallback(async (annotationId: string) => {
         await deleteAnnotation(annotationId);
         setAnnotations((prev) => prev.filter((annotation) => annotation.id !== annotationId));
-        setActiveAnnotationId(null);
+        setAnnotationMenu(null);
     }, []);
 
     // 批註選單的「刪除」先問過才刪
     const requestDeleteAnnotation = useCallback((annotationId: string) => {
-        setActiveAnnotationId(null);
+        setAnnotationMenu(null);
         setDeleteTarget({ kind: "annotation", id: annotationId });
     }, []);
 
@@ -1267,9 +1263,9 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         const target = e.target as HTMLElement | null;
         if (!target) return;
         if (target.closest("button, input, select, textarea, a, [data-no-nav='true']")) return;
-        if (activeMessageId || activeAnnotationId) {
+        if (activeMessageId || annotationMenu) {
             setActiveMessageId(null);
-            setActiveAnnotationId(null);
+            setAnnotationMenu(null);
             return;
         }
 
@@ -2264,12 +2260,18 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         }
     }, [isScrollMode, chapterIndex, windowChapters, chaptersLoaded, annotations, txtLayoutVersion, book.id]);
 
+    const annotationSwipeRef = useRef(false);
+    useEffect(() => { if (annotationMenu) annotationSwipeRef.current = true; }, [annotationMenu]);
+
     // Swipe handlers for TXT
     const handleTouchStart = (e: React.TouchEvent) => {
+        annotationSwipeRef.current = false;
         touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     };
 
     const handleTouchEnd = (e: React.TouchEvent) => {
+        // 長按叫出選單後手指滑開才放：不算翻頁
+        if (annotationSwipeRef.current) return;
         const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
         const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
         if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
@@ -2390,8 +2392,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                             onCurrentPage={setPdfCurrentPage}
                             jumpToPage={pdfJumpPage}
                             onJumpComplete={handlePdfJumpComplete}
-                            onCopyAnnotation={copyToClipboard}
-                            onDeleteAnnotation={requestDeleteAnnotation}
+                            onAnnotationMenu={setAnnotationMenu}
                             zoom={readingConfig.pdfZoom ?? 1}
                             preloadRadius={readingConfig.pdfPreloadRadius ?? 3}
                             preloadEnabled={readingConfig.pdfPreloadEnabled !== false}
@@ -2493,6 +2494,19 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
 
                 {isPdf && <div className="h-[88px]" />}
             </div>
+
+            {annotationMenu && (
+                <ReadingAnnotationMenu
+                    press={annotationMenu}
+                    onCopy={() => {
+                        const annotation = annotations.find((item) => item.id === annotationMenu.id);
+                        if (annotation) copyToClipboard(annotation.content);
+                        setAnnotationMenu(null);
+                    }}
+                    onDelete={() => requestDeleteAnnotation(annotationMenu.id)}
+                    onClose={() => setAnnotationMenu(null)}
+                />
+            )}
 
             {/* Immersive Page Number */}
             <span className={`reading-immersive-page ${immersive ? 'opacity-35' : 'opacity-0'}`}>
@@ -2691,7 +2705,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                             </div>
                             <div ref={chatListRef} className="reading-chat-float-body" onClick={() => {
                                 if (activeMessageId || readingMessageMenu) closeReadingMessageMenu();
-                                if (activeAnnotationId) setActiveAnnotationId(null);
+                                if (annotationMenu) setAnnotationMenu(null);
                             }} onScroll={() => {
                                 if (readingMessageMenu) closeReadingMessageMenu();
                             }}>
@@ -2709,7 +2723,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                                             e.preventDefault();
                                             e.stopPropagation();
                                             cancelReadingMessageLongPress();
-                                            setActiveAnnotationId(null);
+                                            setAnnotationMenu(null);
                                             setActiveMessageId(msg.id);
                                             setReadingMessageMenu({ messageId: msg.id, x: e.clientX, y: e.clientY });
                                         }}
