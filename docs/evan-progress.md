@@ -2620,7 +2620,7 @@ Amber：「我覺得劇情走向太刻意、太慢，然後我的選擇也不自
 
 ## 私聊查錯第三批：剩下的中、低（分支 `evan/private-fixes`）
 
-範圍內剩下 186 項都是現在會錯：162 項已修，24 項會動到輸入列、提示詞、世界書、記憶或呼叫次數，只列在最後沒有改。測試：`tests/memory/private-mid-text.test.ts`、`private-mid-state.test.ts`、`private-mid-screen.test.ts`、`private-mid-request.test.ts`。
+範圍內剩下 186 項：161 項現在會錯、已修；P55 第一批改完就已經是好的；24 項會動到輸入列、提示詞、世界書、記憶或呼叫次數，只列在最後沒有改。測試：`tests/memory/private-mid-text.test.ts`、`private-mid-state.test.ts`、`private-mid-screen.test.ts`、`private-mid-request.test.ts`。
 
 | 編號 | 原因 | 怎麼修 | 影響哪裡 | 可能弄壞什麼、怎麼確認 |
 |---|---|---|---|---|
