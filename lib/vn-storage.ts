@@ -1,6 +1,8 @@
 import Dexie from "dexie";
-import { DurableTable, readWithReopen } from "./durable-table";
+import { DurableTable, readWithReopen, waitForWrites } from "./durable-table";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
+import { findVnChapter, nextVnChapterIndex, withoutVnChapters } from "./vn-chapter";
+import { markVnDeleted, readVnDeleted, VN_DELETED_KEY, type VnDeleted } from "./vn-deleted";
 import type { VnSession, VnMessage, VnChapterMeta, VnLayoutPrefs, VnBeat, VnFrameAudio } from "./vn-types";
 export type { VnSession, VnMessage, VnChapterMeta, VnLayoutPrefs, VnBeat };
 
@@ -31,6 +33,77 @@ const configWrites = new DurableTable<{ key: string; value: string }>(vnDb, vnDb
 let _hydrated = false;
 let _sessionsCache: VnSession[] = [];
 let _messagesCache: VnMessage[] = [];
+
+// ── 刪掉的不再出現 ──
+
+const _listeners = new Set<() => void>();
+let _version = 0;
+function emitVnChange(): void {
+  _version += 1;
+  // 畫面畫到一半也可能走到這裡，等這一輪畫完再通知
+  queueMicrotask(() => { for (const listener of [..._listeners]) listener(); });
+}
+
+/** 刪除（這裡或別的分頁）之後重畫 */
+export function subscribeVnStorage(listener: () => void): () => void {
+  const onStorage = (event: StorageEvent) => { if (event.key === null || event.key === VN_DELETED_KEY) dropDeleted(); };
+  _listeners.add(listener);
+  if (typeof window !== "undefined") window.addEventListener?.("storage", onStorage);
+  return () => {
+    _listeners.delete(listener);
+    if (typeof window !== "undefined") window.removeEventListener?.("storage", onStorage);
+  };
+}
+export const getVnStorageVersion = (): number => _version;
+
+const isGone = (gone: VnDeleted, sessionId: string, chapterIndex: number): boolean =>
+  gone.sessions.includes(sessionId) || gone.chapters.some((chapter) => chapter.sessionId === sessionId && chapter.index === chapterIndex);
+
+/** 這一章（或整篇）已經刪掉了：晚到的內容不要存 */
+export function isVnChapterGone(sessionId: string, chapterIndex: number): boolean {
+  return isGone(dropDeleted(), sessionId, chapterIndex);
+}
+
+const lastMessageOf = (sessionId: string): Pick<VnSession, "lastMessageId" | "lastMessagePreview"> => {
+  const last = _messagesCache.filter((m) => m.sessionId === sessionId).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1);
+  return { lastMessageId: last?.id, lastMessagePreview: last && previewOf(last) };
+};
+const previewOf = (message: VnMessage): string => message.rawContent.replace(/\s+/g, " ").trim().slice(0, 64);
+
+let _dropped: VnDeleted | null = null;
+/**
+ * 每次讀寫前先把刪掉的拿掉：別的分頁剛刪的，這裡手上的舊資料不會再存回去。
+ * clean＝連存著的一起清，只有刪除的這一頁和重新打開時做；別的分頁手上可能是舊的，存回去會蓋掉人家新寫的。
+ */
+function dropDeleted(clean = false): VnDeleted {
+  const gone = readVnDeleted();
+  if (gone === _dropped && !clean) return gone;
+  _dropped = gone;
+  if (!gone.sessions.length && !gone.chapters.length) return gone;
+  const sessionIds = new Set(gone.sessions);
+  const chapterIds = new Set(gone.chapters.map((chapter) => chapter.id));
+  const before = _messagesCache;
+  const messages = before.filter((m) => !isGone(gone, m.sessionId, m.chapterIndex));
+  const lost = messages.length < before.length ? before.filter((m) => isGone(gone, m.sessionId, m.chapterIndex)).map((m) => m.id) : [];
+  if (lost.length) _messagesCache = messages;
+  const sessions: VnSession[] = [];
+  const lostSessions: string[] = [];
+  const changed: VnSession[] = [];
+  for (const session of _sessionsCache) {
+    if (sessionIds.has(session.id)) { lostSessions.push(session.id); continue; }
+    const next = withoutVnChapters(session, chapterIds, before.filter((m) => m.sessionId === session.id));
+    const item = next === session ? session : { ...next, ...lastMessageOf(session.id) };
+    if (item !== session) changed.push(item);
+    sessions.push(item);
+  }
+  if (!lost.length && !lostSessions.length && !changed.length) return gone;
+  _sessionsCache = sessions;
+  // 還欠著沒存進去的舊內容一定要換掉，不然補寫時又冒出來
+  sessionWrites.change(changed.filter((item) => clean || sessionWrites.isPending(item.id)), lostSessions.filter((id) => clean || sessionWrites.isPending(id))).catch(() => undefined);
+  messageWrites.deleteMany(lost.filter((id) => clean || messageWrites.isPending(id))).catch(() => undefined);
+  emitVnChange();
+  return gone;
+}
 
 function generateId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -115,19 +188,24 @@ export async function hydrateVnStorage(): Promise<void> {
   }
   if (_hydrated) return;
   _messagesCache = messages;
-  const normalized = normalizeVnSessions(sessions);
+  // 上次刪到一半就關掉：接著刪完
+  _sessionsCache = sessions;
+  dropDeleted(true);
+  const normalized = normalizeVnSessions(_sessionsCache);
   _sessionsCache = normalized.items;
   if (normalized.changed) persistVnSessionsSnapshot(normalized.items);
   _hydrated = true;
 }
 
 export function loadVnSessions(): VnSession[] {
+  dropDeleted();
   const normalized = normalizeVnSessions(_sessionsCache);
   if (normalized.changed) _sessionsCache = normalized.items;
   return [..._sessionsCache].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export function createOrGetVnSession(characterId: string): VnSession {
+  dropDeleted();
   const normalized = normalizeVnSessions(_sessionsCache);
   if (normalized.changed) {
     _sessionsCache = normalized.items;
@@ -149,12 +227,14 @@ export function createOrGetVnSession(characterId: string): VnSession {
 }
 
 export function loadVnMessages(sessionId: string): VnMessage[] {
+  dropDeleted();
   return _messagesCache
     .filter((m) => m.sessionId === sessionId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 export function loadVnMessagesForChapter(sessionId: string, chapterIndex: number): VnMessage[] {
+  dropDeleted();
   return _messagesCache
     .filter((m) => m.sessionId === sessionId && m.chapterIndex === chapterIndex)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -168,10 +248,11 @@ export function pushVnMessage(
     id: generateId("vn_msg"),
     createdAt: new Date().toISOString(),
   };
+  if (isVnChapterGone(message.sessionId, message.chapterIndex)) return message;
   _messagesCache.push(message);
   messageWrites.put(message).catch(() => undefined);
 
-  const preview = message.rawContent.replace(/\s+/g, " ").trim().slice(0, 64);
+  const preview = previewOf(message);
   updateVnSession(message.sessionId, {
     lastMessageId: message.id,
     lastMessagePreview: preview,
@@ -195,7 +276,8 @@ export function loadVnMessagesFrom(sessionId: string, messageId: string): VnMess
 
 /** 重寫失敗時把剛拿掉的訊息原樣放回 */
 export function restoreVnMessages(messages: VnMessage[]): void {
-  const missing = messages.filter((message, i) => !_messagesCache.some((m) => m.id === message.id) && messages.findIndex((m) => m.id === message.id) === i);
+  const gone = dropDeleted();
+  const missing = messages.filter((message, i) => !isGone(gone, message.sessionId, message.chapterIndex) && !_messagesCache.some((m) => m.id === message.id) && messages.findIndex((m) => m.id === message.id) === i);
   _messagesCache.push(...missing);
   messageWrites.putMany(missing).catch(() => undefined);
 }
@@ -208,6 +290,7 @@ export function deleteVnMessagesFrom(sessionId: string, messageId: string): void
 }
 
 export function editVnMessage(messageId: string, newRawContent: string): void {
+  dropDeleted();
   const idx = _messagesCache.findIndex((m) => m.id === messageId);
   if (idx === -1) return;
   _messagesCache[idx] = {
@@ -222,6 +305,7 @@ export function updateVnMessageFrameAudio(
   frameIndex: number,
   audio: VnFrameAudio,
 ): VnMessage | null {
+  dropDeleted();
   const idx = _messagesCache.findIndex((m) => m.id === messageId);
   if (idx === -1) return null;
   const frameAudio = {
@@ -237,6 +321,7 @@ export function updateVnMessageFrameAudio(
 }
 
 function updateVnSession(sessionId: string, updates: Partial<VnSession>): VnSession | null {
+  dropDeleted();
   const idx = _sessionsCache.findIndex((s) => s.id === sessionId);
   if (idx === -1) return null;
   const next: VnSession = {
@@ -253,22 +338,21 @@ export function saveVnLayoutPrefs(sessionId: string, prefs: VnLayoutPrefs): void
   updateVnSession(sessionId, { layoutPrefs: prefs });
 }
 
-export function updateChapterBeats(sessionId: string, chapterIndex: number, beats: VnBeat[]): void {
+function updateVnChapter(sessionId: string, chapterIndex: number, update: (chapter: VnChapterMeta) => Partial<VnChapterMeta> | null): void {
+  dropDeleted();
   const session = _sessionsCache.find((s) => s.id === sessionId);
-  if (!session) return;
-  const chapters = [...session.chapters];
-  if (!chapters[chapterIndex]) return;
-  chapters[chapterIndex] = { ...chapters[chapterIndex], beats };
-  updateVnSession(sessionId, { chapters });
+  const chapter = session && findVnChapter(session, chapterIndex);
+  const updates = chapter && update(chapter);
+  if (!session || !updates) return;
+  updateVnSession(sessionId, { chapters: session.chapters.map((item) => (item === chapter ? { ...item, ...updates } : item)) });
+}
+
+export function updateChapterBeats(sessionId: string, chapterIndex: number, beats: VnBeat[]): void {
+  updateVnChapter(sessionId, chapterIndex, () => ({ beats }));
 }
 
 export function setActiveBeatIndex(sessionId: string, chapterIndex: number, beatIndex: number): void {
-  const session = _sessionsCache.find((s) => s.id === sessionId);
-  if (!session) return;
-  const chapters = [...session.chapters];
-  if (!chapters[chapterIndex]) return;
-  chapters[chapterIndex] = { ...chapters[chapterIndex], activeBeatIndex: beatIndex };
-  updateVnSession(sessionId, { chapters });
+  updateVnChapter(sessionId, chapterIndex, () => ({ activeBeatIndex: beatIndex }));
 }
 
 export function formatBeatsForPrompt(chapter: VnChapterMeta): { beatsList: string; currentBeat: string } {
@@ -291,10 +375,11 @@ export function startNewChapter(
   title: string,
   subtitle?: string
 ): VnChapterMeta | null {
+  dropDeleted();
   const session = _sessionsCache.find((s) => s.id === sessionId);
   if (!session) return null;
 
-  const index = session.chapters.length;
+  const index = nextVnChapterIndex(session, _messagesCache.filter((m) => m.sessionId === sessionId));
   const chapter: VnChapterMeta = {
     id: generateId("vn_ch"),
     index,
@@ -308,30 +393,14 @@ export function startNewChapter(
   updateVnSession(sessionId, {
     chapters: updatedChapters,
     activeChapterIndex: index,
+    nextChapterIndex: index + 1,
   });
 
   return chapter;
 }
 
 export function archiveChapter(sessionId: string, chapterIndex: number): void {
-  const session = _sessionsCache.find((s) => s.id === sessionId);
-  if (!session) return;
-
-  const chapters = [...session.chapters];
-  const ch = chapters[chapterIndex];
-  if (!ch) return;
-
-  // Find last message in this chapter
-  const chapterMessages = loadVnMessagesForChapter(sessionId, chapterIndex);
-  const lastMsg = chapterMessages[chapterMessages.length - 1];
-
-  chapters[chapterIndex] = {
-    ...ch,
-    archived: true,
-    endMessageId: lastMsg?.id,
-  };
-
-  updateVnSession(sessionId, { chapters });
+  updateVnChapter(sessionId, chapterIndex, () => ({ archived: true, endMessageId: loadVnMessagesForChapter(sessionId, chapterIndex).at(-1)?.id }));
 }
 
 export function updateChapterSummary(
@@ -339,20 +408,7 @@ export function updateChapterSummary(
   chapterIndex: number,
   summary: string
 ): void {
-  const session = _sessionsCache.find((s) => s.id === sessionId);
-  if (!session) return;
-
-  const chapters = [...session.chapters];
-  const ch = chapters[chapterIndex];
-  if (!ch) return;
-
-  chapters[chapterIndex] = {
-    ...ch,
-    summaryContent: summary,
-    summaryTimestamp: new Date().toISOString(),
-  };
-
-  updateVnSession(sessionId, { chapters });
+  updateVnChapter(sessionId, chapterIndex, () => ({ summaryContent: summary, summaryTimestamp: new Date().toISOString() }));
 }
 
 export function updateChapterStartMessageId(
@@ -360,15 +416,77 @@ export function updateChapterStartMessageId(
   chapterIndex: number,
   messageId: string
 ): void {
-  const session = _sessionsCache.find((s) => s.id === sessionId);
-  if (!session) return;
+  updateVnChapter(sessionId, chapterIndex, (chapter) => (chapter.startMessageId ? null : { startMessageId: messageId }));
+}
 
-  const chapters = [...session.chapters];
-  const ch = chapters[chapterIndex];
-  if (!ch || ch.startMessageId) return;
+// ── 刪一章、刪整篇 ──
 
-  chapters[chapterIndex] = { ...ch, startMessageId: messageId };
-  updateVnSession(sessionId, { chapters });
+/** 視窗上寫的那一份：按確認時要跟存著的一模一樣才刪 */
+export type VnDeleteScope = {
+  characterId: string;
+  /** 只刪這一章；沒有就是整篇 */
+  chapterId?: string;
+  sessionIds: string[];
+  /** 第幾章（從 1 起）和章名，刪一章時才有 */
+  position?: number;
+  title?: string;
+  chapters: number;
+  messages: number;
+  /** 整理過總結的章：可能已經寫進長期記憶 */
+  summarized: boolean;
+  stamp: string;
+};
+
+function vnDeleteScope(characterId: string, chapterId?: string): VnDeleteScope | null {
+  dropDeleted();
+  const sessions = _sessionsCache.filter((session) => session.characterId === characterId && (!chapterId || session.chapters.some((chapter) => chapter.id === chapterId)));
+  const chapters = sessions.flatMap((session) => session.chapters.map((chapter, position) => ({ chapter, position, sessionId: session.id })))
+    .filter((item) => !chapterId || item.chapter.id === chapterId);
+  if (!chapters.length) return null;
+  const ids = _messagesCache.filter((m) => sessions.some((session) => session.id === m.sessionId)
+    && (!chapterId || chapters.some((item) => item.sessionId === m.sessionId && item.chapter.index === m.chapterIndex))).map((m) => m.id).sort();
+  return {
+    characterId,
+    chapterId,
+    sessionIds: sessions.map((session) => session.id),
+    ...(chapterId ? { position: chapters[0].position + 1, title: chapters[0].chapter.title } : {}),
+    chapters: chapters.length,
+    messages: ids.length,
+    summarized: chapters.some((item) => Boolean(item.chapter.summaryContent)),
+    stamp: JSON.stringify([chapters.map((item) => [item.sessionId, item.chapter.id, item.position]), ids]),
+  };
+}
+
+/** 讀現在真的存著的（別的分頁剛寫的也算），再算會刪掉什麼。讀不到會丟錯；已經沒有了回 null */
+export async function readVnDeleteScope(characterId: string, chapterId?: string): Promise<VnDeleteScope | null> {
+  await waitForWrites(4_000);
+  const [sessions, messages] = await readWithReopen(vnDb, async () => {
+    const rows = await vnDb.sessions.where("characterId").equals(characterId).toArray();
+    return [rows, await vnDb.messages.where("sessionId").anyOf(rows.map((row) => row.id)).toArray()] as const;
+  });
+  // 還沒存進去的以手上的為準
+  const latest = <T extends { id: string }>(rows: readonly T[], unsaved: Array<[string, T | null]>, mine: (row: T) => boolean): T[] => {
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    for (const [id, row] of unsaved) { if (row && mine(row)) byId.set(id, row); else byId.delete(id); }
+    return [...byId.values()];
+  };
+  const mySessions = latest(sessions, sessionWrites.unsaved(), (row) => row.characterId === characterId);
+  const ids = new Set([...mySessions, ..._sessionsCache.filter((row) => row.characterId === characterId)].map((row) => row.id));
+  _sessionsCache = [..._sessionsCache.filter((row) => row.characterId !== characterId), ...mySessions];
+  _messagesCache = [..._messagesCache.filter((row) => !ids.has(row.sessionId)), ...latest(messages, messageWrites.unsaved(), (row) => ids.has(row.sessionId))];
+  dropDeleted(true);
+  emitVnChange();
+  return vnDeleteScope(characterId, chapterId);
+}
+
+/** 跟視窗上那一份不一樣就不刪，回 false。角色、立繪、場景、主題、寫法設定都不在這裡面 */
+export function deleteVnScope(scope: VnDeleteScope): boolean {
+  if (vnDeleteScope(scope.characterId, scope.chapterId)?.stamp !== scope.stamp) return false;
+  const chapters = _sessionsCache.filter((session) => scope.sessionIds.includes(session.id))
+    .flatMap((session) => session.chapters.filter((chapter) => chapter.id === scope.chapterId).map((chapter) => ({ id: chapter.id, sessionId: session.id, index: chapter.index })));
+  markVnDeleted(scope.chapterId ? [] : scope.sessionIds, chapters);
+  dropDeleted(true);
+  return true;
 }
 
 export type VnProjectionEntry = {
@@ -390,6 +508,7 @@ export function loadVnProjectionEntries(
   characterId: string,
   options?: { afterTimestamp?: string }
 ): VnProjectionEntry[] {
+  dropDeleted();
   const session = _sessionsCache.find((s) => s.characterId === characterId);
   if (!session) return [];
 
