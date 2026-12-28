@@ -1170,7 +1170,7 @@
 .ctx-menu {
   background: var(--ctx-menu-bg, #2c2c2c);
   border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  box-shadow: var(--ctx-menu-shadow, 0 4px 12px rgba(0,0,0,0.15));
   z-index: 50;
   white-space: nowrap;
 }
@@ -1199,7 +1199,7 @@
 .ctx-menu-btn {
   background: transparent;
   border: none;
-  color: #fff;
+  color: var(--ctx-menu-ink, #fff);
   padding: 0 12px;
   font-size: calc(12.6px*var(--app-text-scale,1));
   cursor: pointer;
@@ -1211,7 +1211,7 @@
   color: color-mix(in srgb, var(--ui-light) 78%, var(--ctx-menu-bg, #2c2c2c));
 }
 .ctx-menu-btn:not(:last-of-type) {
-  border-right: 1px solid rgba(255,255,255,0.1);
+  border-right: 1px solid var(--ctx-menu-line, rgba(255,255,255,0.1));
 }
 .ctx-menu-triangle {
   border-left: 6px solid transparent;

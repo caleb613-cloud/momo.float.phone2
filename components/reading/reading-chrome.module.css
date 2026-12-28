@@ -19,6 +19,11 @@
   --rd-danger: #a8483f;
   --rd-drop: 74 57 41;
   --system-scrim: rgb(74 64 52 / 20%);
+  /* 長按出來的小選單：跟彈窗同一張紙，細邊加影子，浮在正文上 */
+  --ctx-menu-bg: var(--rd-paper);
+  --ctx-menu-ink: var(--rd-ink);
+  --ctx-menu-line: var(--rd-line);
+  --ctx-menu-shadow: 0 0 0 1px var(--rd-line), 0 6px 20px rgb(var(--rd-drop) / 24%);
   /* 劃線的淡色 */
   --rd-hl-apricot: color-mix(in srgb, var(--ui-apricot) 34%, transparent);
   --rd-hl-sage: color-mix(in srgb, var(--ui-sage) 38%, transparent);
@@ -39,12 +44,15 @@
   --rd-danger: #f0a898;
   --rd-drop: 8 6 4;
   --system-scrim: rgb(8 6 4 / 62%);
+  /* 夜晚比頁面亮一點 */
+  --ctx-menu-bg: var(--rd-paper-raised);
+  --ctx-menu-shadow: 0 0 0 1px var(--rd-line), 0 6px 20px rgb(var(--rd-drop) / 50%);
   --rd-hl-apricot: color-mix(in srgb, var(--ui-apricot) 40%, transparent);
   --rd-hl-sage: color-mix(in srgb, var(--ui-sage) 42%, transparent);
   --rd-hl-sky: color-mix(in srgb, color-mix(in srgb, var(--ui-sky) 62%, var(--ui-sage)) 42%, transparent);
   --rd-hl-rose: color-mix(in srgb, var(--ui-rose) 40%, transparent);
 }
-.chrome :is(:global(.modal-overlay), :global(.reading-footer), :global(.reading-nav-drawer), :global(.reading-footnote-popover), :global(.reading-char-picker), :global(.reading-debug-card), :global(.reading-status-float), :global(.reading-annotation-menu)) {
+.chrome :is(:global(.modal-overlay), :global(.reading-footer), :global(.reading-nav-drawer), :global(.reading-footnote-popover), :global(.reading-char-picker), :global(.reading-debug-card), :global(.reading-status-float), :global(.reading-annotation-menu), :global(.reading-chat-context-menu)) {
   --c-panel: var(--rd-paper);
   --c-card: var(--rd-paper-raised);
   --c-input: var(--rd-paper-raised);
