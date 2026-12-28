@@ -33,6 +33,7 @@ import { adaptPresetFactoryText } from "./preset-factory-compat";
 import { buildStoryHabitBlock, buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
 import { activationItemsFor, entryInScenes, scenesForTags } from "./worldbook-scenes";
+import { exampleDialogueSection } from "./example-dialogue";
 import { chainForPlace } from "./worldbook-chain";
 
 export type LLMMessageRole = "system" | "user" | "assistant" | "tool";
@@ -474,7 +475,7 @@ function getMarkerContent(
 ): string | null {
     switch (identifier) {
         case "charDescription":
-            return `You are ${character.name}.\n${character.persona}`;
+            return [`You are ${character.name}.\n${character.persona}`, exampleDialogueSection(character)].filter(Boolean).join("\n\n");
         case "charPersonality":
             return character.personality?.trim() || null;
         case "personaDescription":

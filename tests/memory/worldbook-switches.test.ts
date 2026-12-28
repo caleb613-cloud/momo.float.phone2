@@ -149,6 +149,7 @@ test("匯出匯入、角色卡帶著走、舊資料沒有欄位", () => {
 });
 
 test("改成他還不知道、又取消：都會說一聲，雲端先備好的才會重做；改別的不會", () => {
+  book([{ uid: "0", content: "零" }]);
   let told = 0; const on = () => { told += 1; }; window.addEventListener(HIDDEN_ENTRIES_CHANGED_EVENT, on);
   book([{ uid: "1", content: "一" }]); assert.equal(told, 0);
   book([{ uid: "1", content: "一", hiddenFromChar: true }]); assert.equal(told, 1);
