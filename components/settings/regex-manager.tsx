@@ -220,6 +220,8 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
     const [groupTestOpen, setGroupTestOpen] = useState(false);
     const [groupTestInput, setGroupTestInput] = useState("");
     const [groupTestExpandStep, setGroupTestExpandStep] = useState<number | null>(null);
+    // 換一組看：上一組貼的測試文字不帶過來
+    useEffect(() => { setGroupTestInput(""); setGroupTestExpandStep(null); }, [activeGroupId]);
     const [importError, setImportError] = useState<string | null>(null);
     const [customApps, setCustomApps] = useState<InstalledCustomApp[]>([]);
 

@@ -31,6 +31,7 @@ import {
     NOVELAI_NOISE_SCHEDULE_OPTIONS,
     NOVELAI_RESOLUTION_OPTIONS,
     NOVELAI_SAMPLER_OPTIONS,
+    isValidNovelAiModel,
 } from "@/lib/novelai-image-config";
 
 const SIZE_OPTIONS = ["auto", "1024x1024", "1024x1536", "1536x1024"];
@@ -49,7 +50,8 @@ const SIZE_RATIO_HINTS: Record<string, string> = {
 
 // Remove any auto-appended ratio hint line(s), preserving the user's own text.
 function stripRatioHint(text: string): string {
-    return text.replace(new RegExp(`\\s*${RATIO_HINT_MARKER}[^\\n]*`, "g"), "").replace(/\s+$/, "");
+    // 只認自己佔一整行的；寫在句子中間的是她自己的話
+    return text.replace(new RegExp(`(^|\\s*\\n)[ \\t]*${RATIO_HINT_MARKER}[^\\n]*`, "g"), "").replace(/\s+$/, "");
 }
 
 // Return the prompt with the ratio hint for `size` appended (replacing any
@@ -91,6 +93,7 @@ export function ImageGenerationSettings() {
     const [cropViewport, setCropViewport] = useState({ width: 0, height: 0 });
     const cropContainerRef = useRef<HTMLDivElement | null>(null);
     const cropDragRef = useRef<{ pointerId: number; startX: number; startY: number; cropX: number; cropY: number } | null>(null);
+    const referencePickRef = useRef<Record<string, number>>({});
     const characterListRef = useRef<HTMLDivElement | null>(null);
     const characterScrollDragRef = useRef<{
         pointerId: number;
@@ -148,7 +151,8 @@ export function ImageGenerationSettings() {
             : loadedPresets[0].id;
         const loadedActivePreset = loadedPresets.find(preset => preset.id === loadedActiveId) || loadedPresets[0];
         const syncedExtra = withRatioHint(loadedActivePreset.extraPrompt, loadedActivePreset.size);
-        if (syncedExtra !== loadedActivePreset.extraPrompt) {
+        // 只有還沒存過任何設定時才補；存過的照她留下的，刪掉的那句不加回去
+        if (!loaded.openaiPresets?.length && syncedExtra !== loadedActivePreset.extraPrompt) {
             const nextPresets = loadedPresets.map(preset => preset.id === loadedActiveId
                 ? { ...preset, extraPrompt: syncedExtra }
                 : preset);
@@ -334,14 +338,19 @@ export function ImageGenerationSettings() {
             return;
         }
         setIsFetchingModels(true);
+        const { apiKey, baseUrl } = activeOpenAiPreset;
+        // 等的時候換了網址、金鑰或方案：這份清單不是現在這組的
+        const sameEndpoint = () => { const now = loadImageGenerationSettings(); return now.apiKey === apiKey && now.baseUrl === baseUrl; };
         try {
             const fetched = await fetchImageGenerationModels(activeOpenAiPreset);
+            if (!sameEndpoint()) return;
             setModels(fetched);
             setStatus({
                 success: true,
                 message: fetched.length > 0 ? `已抓取 ${fetched.length} 個模型。` : "介面返回為空，可手動填寫模型名。",
             });
         } catch (err) {
+            if (!sameEndpoint()) return;
             setModels([]);
             setStatus({ success: false, message: redactImageSecrets(err instanceof Error ? err.message : String(err), settings) });
         } finally {
@@ -356,14 +365,18 @@ export function ImageGenerationSettings() {
             return;
         }
         setIsFetchingNaiModels(true);
+        const sentToken = naiSettings.apiKey;
+        const sameToken = () => loadImageGenerationSettings().novelai?.apiKey === sentToken;
         try {
-            const fetched = await fetchNovelAiModels(naiSettings.apiKey);
+            const fetched = await fetchNovelAiModels(sentToken);
+            if (!sameToken()) return;
             setNaiModels(fetched);
             setNaiTokenStatus({
                 success: true,
                 message: `NovelAI Token 有效，已載入 ${fetched.length} 個常用模型。`,
             });
         } catch (err) {
+            if (!sameToken()) return;
             setNaiTokenStatus({ success: false, message: redactImageSecrets(err instanceof Error ? err.message : String(err), settings) });
         } finally {
             setIsFetchingNaiModels(false);
@@ -372,6 +385,12 @@ export function ImageGenerationSettings() {
 
     const testGeneration = async (reference?: Character) => {
         setStatus(null);
+        // 名稱不合規則時存的是出廠那個：先說，不拿別的模型去測
+        const typedModel = naiSettings.activePreset.model.trim();
+        if (loadImageGenerationSettings().provider === "novelai" && typedModel && !isValidNovelAiModel(typedModel)) {
+            setStatus({ success: false, message: `沒有「${typedModel}」這種模型名稱，只能用英文、數字和 - . _。改好再測。` });
+            return;
+        }
         setTesting(reference ? "reference" : "plain");
         setTestPreviewUrl(null); // 失敗時不留上一次成功的圖
         // iPhone 按按鈕不會讓欄位失焦：先讓剛打的數字存好，再拿存檔測試，跟聊天實際用的一樣
@@ -391,9 +410,10 @@ export function ImageGenerationSettings() {
             if (!result) throw new Error("沒有拿到圖片，請檢查設定後再試一次。");
             if (testPreviewUrl) URL.revokeObjectURL(testPreviewUrl);
             setTestPreviewUrl(URL.createObjectURL(result.blob));
+            const switched = loadImageGenerationSettings().provider !== settings.provider ? "換引擎前測的：" : "";
             if (reference && !result.usedReferenceImage) setStatus({ success: false, message: `讀不到「${reference.name}」的參考圖，這張沒有帶到；重新選一次參考圖再試。` });
-            else if (reference) setStatus({ success: true, message: `測試成功，帶了「${reference.name}」的參考圖。` });
-            else setStatus({ success: true, message: testReferenceCharacter ? "測試生圖成功，這次沒有帶參考圖。" : "測試生圖成功。" });
+            else if (reference) setStatus({ success: true, message: `${switched}測試成功，帶了「${reference.name}」的參考圖。` });
+            else setStatus({ success: true, message: switched + (testReferenceCharacter ? "測試生圖成功，這次沒有帶參考圖。" : "測試生圖成功。") });
         } catch (err) {
             setStatus({ success: false, message: err instanceof Error ? err.message : String(err) });
         } finally {
@@ -403,20 +423,26 @@ export function ImageGenerationSettings() {
 
     const uploadReference = async (characterId: string, file: File) => {
         setReferenceError(null);
+        // 同一個角色又選了一張：以最後選的為準
+        const pick = (referencePickRef.current[characterId] ?? 0) + 1;
+        referencePickRef.current[characterId] = pick;
         let assetId: string;
         try {
             await assertImageReadable(file);
             assetId = await saveChatImageToIndexedDB(file);
         } catch (error) {
-            setReferenceError({ characterId, message: describeAssetSaveError(error, "這張圖讀不了，換一張試試") });
+            if (referencePickRef.current[characterId] === pick) setReferenceError({ characterId, message: describeAssetSaveError(error, "這張圖讀不了，換一張試試") });
             return;
         }
-        const current = settings.characterReferences?.[characterId];
+        if (referencePickRef.current[characterId] !== pick) return;
+        // 讀圖要一會兒：照最新存著的改，這中間打的特徵、關掉的開關、別人的圖都不動
+        const latest = loadImageGenerationSettings();
+        const current = latest.characterReferences?.[characterId];
         const faceCrop = current?.faceCrop || { x: 0.27, y: 0.12, size: 0.46 };
         persist({
-            ...settings,
+            ...latest,
             characterReferences: {
-                ...(settings.characterReferences || {}),
+                ...(latest.characterReferences || {}),
                 [characterId]: {
                     ...current,
                     assetId,
@@ -537,7 +563,9 @@ export function ImageGenerationSettings() {
     // 用下面選到的角色測參考圖；他沒有就用第一個有的。NovelAI 不讀參考圖
     const hasReference = (character: Character) => Boolean(referencePreviews[character.id]) && settings.characterReferences?.[character.id]?.enabled !== false;
     const testReferenceCharacter = settings.provider === "novelai" ? undefined
-        : selectedCharacter && hasReference(selectedCharacter) ? selectedCharacter : characters.find(hasReference);
+        : selectedCharacter && hasReference(selectedCharacter) ? selectedCharacter
+        // 選到的人有圖但關掉了：不偷偷換成別人的去測
+        : selectedCharacter && referencePreviews[selectedCharacter.id] ? undefined : characters.find(hasReference);
     const characterListOverflows = characterScrollMetrics.scrollHeight > characterScrollMetrics.clientHeight + 1;
     const characterScrollThumbPercent = characterListOverflows
         ? Math.max(14, characterScrollMetrics.clientHeight / characterScrollMetrics.scrollHeight * 100)
@@ -1257,7 +1285,7 @@ export function ImageGenerationSettings() {
                     cancelLabel="取消"
                     onCancel={() => setCropCharacterId(null)}
                     onConfirm={() => {
-                        updateCharacterReference(cropCharacterId, { faceCrop: cropDraft, enabled: true });
+                        updateCharacterReference(cropCharacterId, { faceCrop: cropDraft });
                         setCropCharacterId(null);
                     }}
                 >

@@ -228,6 +228,10 @@ export function VoiceSettings() {
     /** 新增時漏填的提醒；看過再按一次打勾就照存 */
     const [draftHint, setDraftHint] = useState("");
     const [isNewConfig, setIsNewConfig] = useState(false);
+    /** 打開時這個方案真的存在：之後不見了就是在別處被刪 */
+    const openedStoredRef = useRef(false);
+    /** 編輯中換服務商：各家填的金鑰分開記，換回來還在。只在這個視窗裡，不存 */
+    const otherKeysRef = useRef<Record<string, string>>({});
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
     const [cloneTargetId, setCloneTargetId] = useState<string | null>(null);
@@ -239,6 +243,7 @@ export function VoiceSettings() {
     const [manualVoiceIds, setManualVoiceIds] = useState<Record<string, boolean>>({});
     const [isLoaded, setIsLoaded] = useState(false);
     const audioRef = useRef<HTMLAudioElement | null>(null);
+    const audioUrlRef = useRef("");
     /** 每按一次試聽或暫停就換號；等到聲音時號碼不同就不播 */
     const previewTurn = useRef(0);
 
@@ -256,17 +261,17 @@ export function VoiceSettings() {
         const loaded = normalizeVoiceConfigs(stored);
         if (loaded.length > 0) {
             setConfigs(loaded);
-            if (loaded.length !== stored.length) saveVoiceConfigs(loaded);
         } else {
             setConfigs(DEFAULT_VOICE_CONFIGS);
-            saveVoiceConfigs(DEFAULT_VOICE_CONFIGS);
+            saveVoiceConfigs([...DEFAULT_VOICE_CONFIGS, ...stored]);
         }
         setIsLoaded(true);
     }, []);
 
     const persist = useCallback((newConfigs: VoiceApiConfig[]) => {
         setConfigs(newConfigs);
-        saveVoiceConfigs(newConfigs);
+        // 這一頁不認得的舊類型不顯示，但不能順手刪掉
+        saveVoiceConfigs([...newConfigs, ...loadVoiceConfigs().filter(config => !SUPPORTED_VOICE_PROVIDERS.has(config.provider))]);
     }, []);
 
     const addConfig = useCallback(() => {
@@ -284,6 +289,8 @@ export function VoiceSettings() {
             enableTTS: true,
         };
         setIsNewConfig(true);
+        openedStoredRef.current = false;
+        otherKeysRef.current = {};
         setDraftHint("");
         setModelNote(null);
         setDraft(newConfig);
@@ -291,6 +298,8 @@ export function VoiceSettings() {
 
     const openEditor = (config: VoiceApiConfig) => {
         setIsNewConfig(false);
+        openedStoredRef.current = loadVoiceConfigs().some(item => item.id === config.id);
+        otherKeysRef.current = {};
         setDraftHint("");
         setModelNote(null);
         // 自己填的 ID 不在清單裡時直接開輸入框，看得到也改得了
@@ -313,7 +322,13 @@ export function VoiceSettings() {
             setDraftHint("先填 API Key，到服務商網站複製過來。要先存起來就再按一次右上角打勾");
             return;
         }
-        persist(commitDraft(normalizeVoiceConfigs(loadVoiceConfigs()), draft));
+        const latest = normalizeVoiceConfigs(loadVoiceConfigs());
+        // 編輯到一半，這個方案在別處被刪掉了：先說一聲，不直接帶著金鑰放回去
+        if (openedStoredRef.current && !draftHint && !latest.some(item => item.id === draft.id)) {
+            setDraftHint("這個方案已經在別的地方刪掉了。要重新存回來就再按一次右上角打勾");
+            return;
+        }
+        persist(commitDraft(latest, draft));
         closeEditor();
     };
 
@@ -339,25 +354,39 @@ export function VoiceSettings() {
      * 同步或複製音色等完才寫：只動音色欄，等待中改的名稱和 Key 不會被蓋回。
      * 視窗還開著就放進草稿；已經打勾存了就補到存好的那一筆。
      */
-    const applyVoices = (id: string, voices: VoiceOption[], defaultVoice?: string) => {
+    /** 送出時的那個帳戶：服務商、網址、金鑰都一樣才算同一個 */
+    const sameAccount = (a: VoiceApiConfig | null | undefined, b: VoiceApiConfig) => Boolean(a) && a!.provider === b.provider && (a!.baseUrl || "") === (b.baseUrl || "") && a!.apiKey.trim() === b.apiKey.trim();
+    const applyVoices = (sent: VoiceApiConfig, voices: VoiceOption[], defaultVoice?: string): boolean => {
+        const id = sent.id;
         const merge = (config: VoiceApiConfig): Partial<VoiceApiConfig> => ({
             customVoices: uniqueOptions([...voices, ...(config.customVoices || [])]),
             ...(defaultVoice ? { defaultVoice } : {}),
         });
         if (draftRef.current?.id === id) {
+            if (!sameAccount(draftRef.current, sent)) return false;
             setDraft(prev => prev?.id === id ? { ...prev, ...merge(prev) } : prev);
-            return;
+            return true;
         }
         const latest = normalizeVoiceConfigs(loadVoiceConfigs());
         const stored = latest.find(config => config.id === id);
-        if (stored) persist(patchById(latest, id, merge(stored)));
+        // 取消掉的試填金鑰問回來的，不算進原本那個方案
+        if (!stored || !sameAccount(stored, sent)) return false;
+        persist(patchById(latest, id, merge(stored)));
+        return true;
     };
 
     const updateProvider = (id: string, providerOption: string) => {
         const current = draft;
+        const nextProvider = providerOption === "OpenAI" ? "OpenAI" : "Minimax";
+        let apiKey = current?.apiKey ?? "";
+        if (current && current.provider !== nextProvider) {
+            otherKeysRef.current[current.provider] = current.apiKey;
+            apiKey = otherKeysRef.current[nextProvider] ?? "";
+        }
         if (providerOption === "OpenAI") {
             updateConfig(id, {
                 provider: "OpenAI",
+                apiKey,
                 baseUrl: "https://api.openai.com/v1",
                 model: "tts-1",
                 defaultVoice: "alloy",
@@ -370,6 +399,7 @@ export function VoiceSettings() {
         const wasMinimax = current?.provider === "Minimax";
         updateConfig(id, {
             provider: "Minimax",
+            apiKey,
             baseUrl: providerOption === "MinimaxGlobal" ? GLOBAL_MINIMAX_BASE_URL : DEFAULT_MINIMAX_BASE_URL,
             model: wasMinimax ? (current?.model || "speech-2.8-turbo") : "speech-2.8-turbo",
             defaultVoice: wasMinimax ? (current?.defaultVoice || "male-qn-qingse") : "male-qn-qingse",
@@ -440,6 +470,10 @@ export function VoiceSettings() {
             return;
         }
 
+        if (cloneFile.size === 0) {
+            setCloneError("這個音訊檔是空的，換一個再試");
+            return;
+        }
         if (cloneFile.size > 20 * 1024 * 1024) {
             setCloneError("音訊檔案超過 20MB,請壓縮後再試(30 秒左右的乾淨人聲即可)");
             return;
@@ -492,13 +526,14 @@ export function VoiceSettings() {
             if (!cloneResponse.ok || cloneRespError) {
                 throw new Error(cloneRespError || `複製失敗 (HTTP ${cloneResponse.status}) ${cloneText.slice(0, 200)}`);
             }
+            if (!cloneData) throw new Error("服務商回的內容讀不出來，不確定有沒有複製成功。先按「同步」看清單裡有沒有");
             const nextVoiceId = voiceId;
             const clonedVoice: VoiceOption = {
                 id: nextVoiceId,
                 name: `克隆音色 (${nextVoiceId})`,
                 createdAt: Date.now(),
             };
-            applyVoices(config.id, [clonedVoice], nextVoiceId);
+            applyVoices(config, [clonedVoice], nextVoiceId);
             setFetchedVoices(prev => {
                 const current = prev[config.id] || [];
                 return {
@@ -538,13 +573,14 @@ export function VoiceSettings() {
                         baseUrl: config.baseUrl || DEFAULT_MINIMAX_BASE_URL,
                     }),
                 });
-                const data = await response.json().catch(() => ({}));
+                const data = await response.json().catch(() => null);
                 if (!response.ok) {
-                    throw new Error(data.message || serverErrorText(data.error, response.status));
+                    throw new Error(data?.message || serverErrorText(data?.error, response.status));
                 }
+                if (!data) throw new Error("回來的內容讀不出來，再同步一次");
                 const clonedVoices = Array.isArray(data.voices) ? data.voices as VoiceOption[] : [];
                 const nextCustomVoices = uniqueOptions([...clonedVoices, ...(config.customVoices || [])]);
-                applyVoices(config.id, clonedVoices);
+                if (!applyVoices(config, clonedVoices)) return;
                 setFetchedVoices(prev => ({ ...prev, [config.id]: nextCustomVoices }));
 
             } else if (config.provider === "OpenAI") {
@@ -569,7 +605,7 @@ export function VoiceSettings() {
             const models = await fetchVoiceModels(config);
             const now = draftRef.current;
             // 等的時候關掉、換了別家或改了網址：這份不算
-            if (now?.id !== config.id || now.provider !== config.provider || now.baseUrl !== config.baseUrl) return;
+            if (now?.id !== config.id || now.provider !== config.provider || now.baseUrl !== config.baseUrl || now.apiKey !== config.apiKey) return;
             if (models.length === 0) {
                 setModelNote({ variant: "warning", text: "服務商沒有列出語音模型，清單維持原本的。知道名稱可以選「手動輸入」" });
                 return;
@@ -585,21 +621,30 @@ export function VoiceSettings() {
         }
     };
 
+    const stopAudio = () => {
+        if (audioRef.current) {
+            audioRef.current.onended = null;
+            audioRef.current.onerror = null;
+            audioRef.current.pause();
+            audioRef.current = null;
+        }
+        if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+        audioUrlRef.current = "";
+    };
+    // 離開這一頁：正在播的停掉，還在合成的回來也不播
+    const stopAudioRef = useRef(stopAudio);
+    stopAudioRef.current = stopAudio;
+    useEffect(() => () => { previewTurn.current += 1; stopAudioRef.current(); }, []);
+
     const togglePreview = async (config: VoiceApiConfig) => {
         const turn = ++previewTurn.current;
         if (playingVoiceId === config.id) {
-            if (audioRef.current) {
-                audioRef.current.pause();
-                audioRef.current = null;
-            }
+            stopAudio();
             setPlayingVoiceId(null);
             return;
         }
 
-        if (audioRef.current) {
-            audioRef.current.pause();
-            audioRef.current = null;
-        }
+        stopAudio();
 
         setPlayingVoiceId(config.id);
 
@@ -617,19 +662,21 @@ export function VoiceSettings() {
 
             const audio = new Audio(url);
             audioRef.current = audio;
+            audioUrlRef.current = url;
             audio.onended = () => {
+                stopAudio();
                 setPlayingVoiceId(null);
-                audioRef.current = null;
-                URL.revokeObjectURL(url);
             };
             audio.onerror = () => {
+                previewTurn.current += 1;
+                stopAudio();
                 setPlayingVoiceId(null);
-                audioRef.current = null;
-                URL.revokeObjectURL(url);
+                alert("語音播不出來，再按一次試聽");
             };
             await audio.play();
         } catch (e: unknown) {
             if (previewTurn.current !== turn) return;
+            stopAudio();
             const msg = e instanceof Error ? e.message : String(e);
             alert(`語音測試失敗: ${msg}`);
             setPlayingVoiceId(null);
