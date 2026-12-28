@@ -3,6 +3,7 @@
 import { PLAIN_TALK_RULE } from "@/lib/plain-talk";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { canvasToSmallDataUrl } from "@/lib/canvas-encode";
+import { searchHaystackOf, searchTextOf } from "@/lib/chat-search-text";
 import {
     CHAT_INITIAL_VISIBLE_MESSAGE_COUNT,
     CHAT_LOAD_MORE_MESSAGE_COUNT,
@@ -268,7 +269,7 @@ const SEARCH_ACTION_MEDIA_TYPES = new Set<SearchResultMediaType>([
 ]);
 
 function getSearchResultRole(msg: ChatMessage): SearchResultRole {
-    if (msg.role === "system" || (msg.mediaType && SEARCH_ACTION_MEDIA_TYPES.has(msg.mediaType))) return "system";
+    if (msg.role === "system" || msg.isRetracted || (msg.mediaType && SEARCH_ACTION_MEDIA_TYPES.has(msg.mediaType))) return "system";
     return msg.role === "user" ? "user" : "assistant";
 }
 
@@ -283,29 +284,10 @@ function isSearchHiddenMessage(msg: ChatMessage): boolean {
 
 function isSearchVisibleMessage(msg: ChatMessage): boolean {
     if (isSearchHiddenMessage(msg)) return false;
+    if (msg.isRetracted) return true;
     if (msg.mediaType && SEARCH_VISUAL_MEDIA_TYPES.has(msg.mediaType)) return true;
     if (msg.statusPanel || msg.innerMonologue) return true;
-    return Boolean(getSearchResultText(msg));
-}
-
-function getSearchResultText(msg: ChatMessage): string {
-    return (msg.content.trim() || getChatMessagePreview(msg)).trim();
-}
-
-function clipSearchText(value: unknown): string {
-    return String(value ?? "").slice(0, SEARCH_TEXT_SCAN_LIMIT);
-}
-
-function getSearchHaystack(msg: ChatMessage): string {
-    return [
-        clipSearchText(msg.content),
-        clipSearchText(getChatMessagePreview(msg)),
-        clipSearchText(msg.mediaData?.label),
-        clipSearchText(msg.mediaData?.musicTitle),
-        clipSearchText(msg.mediaData?.xiaohongshuTitle),
-        clipSearchText(msg.mediaData?.giftName),
-        clipSearchText(msg.senderName),
-    ].filter(Boolean).join("\n");
+    return Boolean(searchTextOf(msg));
 }
 
 function ChatInfoIcon({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
@@ -584,7 +566,7 @@ export function ChatSettingsPanel({
                 for (; index >= 0 && results.length < SEARCH_RESULT_LIMIT && performance.now() < until; index -= 1) {
                     const msg = msgs[index];
                     if (!isSearchVisibleMessage(msg)) continue;
-                    const haystack = getSearchHaystack(msg);
+                    const haystack = searchHaystackOf(msg, SEARCH_TEXT_SCAN_LIMIT);
                     if (haystack && haystack.toLowerCase().includes(needle)) results.push(msg);
                 }
 
@@ -1018,7 +1000,7 @@ export function ChatSettingsPanel({
                         >
                             {msg.mediaType === "poke"
                                 ? <MessageBubble msg={msg} charName={senderChar?.name} userName={userIdentity?.name || "你"} characterId={msg.senderCharacterId || session.contactId} />
-                                : getSearchResultText(msg)}
+                                : searchTextOf(msg)}
                         </div>
                     </div>
                 ) : (

@@ -5,7 +5,7 @@
 
 export type ScopedComment = { id: string; content: string; createdAt: string };
 
-const QUOTES = /[\u201C\u201D\u2018\u2019\u300C\u300D]/g;
+const QUOTES = /[\u201C\u201D\u2018\u2019\u300C\u300D\u300E\u300F'＂＇]/g;
 const normalize = (s: string) => s.replace(QUOTES, "\"").replace(/\s+/g, " ").trim();
 const unwrap = (s: string) => {
     const t = normalize(s);
@@ -31,7 +31,8 @@ export function resolveScopedComment<T extends ScopedComment>(target: string, co
     const prefer = new Set(preferIds);
     const newestFirst = [...comments].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const ordered = [...newestFirst.filter(c => prefer.has(c.id)), ...newestFirst.filter(c => !prefer.has(c.id))];
-    return ordered.find(c => normalize(c.content).includes(key)) ?? null;
+    // 一模一樣的那則優先：「好」不該接到「不好」
+    return ordered.find(c => unwrap(c.content) === key) ?? ordered.find(c => normalize(c.content).includes(key)) ?? null;
 }
 
 /**
@@ -46,7 +47,7 @@ export function extractScopedReplies<T extends ScopedComment>(
 ): { rest: string; replies: Array<{ comment: T; content: string }>; dropped: number } {
     const replies: Array<{ comment: T; content: string }> = [];
     let dropped = 0;
-    const pattern = /\[(?:回覆|回复)\s*((?:["“”「」『』][^\]\n]*["“”「」『』])|\[?c\d+\]?)\s*\]([\s\S]*?)\[\/(?:回覆|回复)\]/gi;
+    const pattern = /\[(?:回覆|回复)\s*((?:["“”‘’'「」『』＂＇][^\]\n]*["“”‘’'「」『』＂＇])|\[?c\d+\]?)\s*\]([\s\S]*?)\[\/(?:回覆|回复)\]/gi;
     const rest = text.replace(pattern, (_all, target: string, body: string) => {
         const content = body.trim();
         const comment = content ? resolveScopedComment(target, comments, preferIds) : null;

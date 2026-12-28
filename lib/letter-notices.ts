@@ -79,10 +79,15 @@ const NOT_A_LETTER = /相信|微信|簡訊|短信|電信|自信|迷信|誠信|�
 const HERS_FROM_HER = /(?:我|剛)(?:有|剛|又|也|才)?(?:寄|寫)(?:了|過|的)?(?:給你的|一封)?信(?:給你)?|(?:寄|寫)(?:了)?(?:一封)?信給你|我的(?:慢)?信|給你的信/g;
 const HERS_FROM_HIM = /(?:你|妳)(?:寄|寫)?(?:來|給我)?的(?:慢)?信/g;
 
+/** 別人寄的、公事的信：不是在說他寄的那封 */
+const OTHER_MAIL = /(?:銀行|學校|公司|法院|政府|醫院|電信|保險|房東|客戶|老闆|老師|同事|朋友|媽媽|爸爸|家裡|國稅局|郵局)[^，,。！？!?\n]{0,6}信(?:件|函)?|(?:錄取|通知|推薦|介紹|辭職|求職|感謝|確認|催繳|存證|電子|垃圾|廣告)(?:通知)?的?信(?:件|函)?|信件/g;
+/** 他問她收到寄的東西沒，沒說「信」字也算問過了 */
+const ASKED_ARRIVED = /寄(?:出去|過去|給|去給|的)[^。！？!?\n]{0,14}(?:收到|拿到|看|到了?[沒嗎])|收到了?[沒嗎]|有沒有收到/;
+
 export function mentionsHisLetter(text: string, speaker: "user" | "character"): boolean {
   // 拿掉這些之後還有「信」字，說的就是他寄的那封：「信有收到嗎」「妳看了沒，那封信」都算
-  const rest = text.replace(NOT_A_LETTER, "").replace(speaker === "user" ? HERS_FROM_HER : HERS_FROM_HIM, "");
-  return rest.includes("信") || (speaker === "user" ? /那封|[你他]寄(?:來|給我)?的/ : /那封|寄(?:給|去給)[你妳]的/).test(rest);
+  const rest = text.replace(OTHER_MAIL, "").replace(NOT_A_LETTER, "").replace(speaker === "user" ? HERS_FROM_HER : HERS_FROM_HIM, "");
+  return rest.includes("信") || (speaker === "character" && ASKED_ARRIVED.test(rest)) || (speaker === "user" ? /那封|[你他]寄(?:來|給我)?的/ : /那封|寄(?:給|去給)[你妳]的/).test(rest);
 }
 
 /** 這個時刻之後，私聊、群聊、線下有沒有人提過他寄的信 */

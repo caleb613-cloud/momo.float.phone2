@@ -105,7 +105,7 @@ test("「回覆評論N」對到本次第 N 條，不是筆記原本的第 N 條"
 });
 
 test("對不上的本次編號改掛 fallback；真實 ID 原樣保留", () => {
-    const plan = planXiaohongshuCommentIds("n1", [], [
+    const plan = planXiaohongshuCommentIds("n1", ["xhs_comment_real"], [
         // 第 1 條被剪掉了，第 2 條仍寫「回覆評論1」
         { localNumber: 2, replyToCommentId: toGeneratedCommentRef(1) },
         { localNumber: 3, replyToCommentId: "xhs_comment_real" },

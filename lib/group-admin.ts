@@ -68,6 +68,14 @@ export function formatMuteRemainingLabel(ms: number): string {
     return `${Math.max(totalMinutes, 1)}分鐘`;
 }
 
+/** 她現在不能在這個群發言的原因；能說就回空字串。聊天室和劇情裡的小手機都看這裡 */
+export function groupSpeakBlock(session: ChatSession): string {
+    if (!session.isGroup) return "";
+    if (session.isSpectator) return "圍觀群不能發言，只能點生成";
+    const muteMs = getGroupMuteRemainingMs(session, GROUP_SELF_KEY);
+    return muteMs > 0 ? `你已被禁言，剩餘${formatMuteRemainingLabel(muteMs)}` : "";
+}
+
 // ── Permission matrix ──────────────────────────────────
 
 /**

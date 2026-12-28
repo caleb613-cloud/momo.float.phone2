@@ -112,7 +112,7 @@ export async function getLedgerRecap(month: string, characterId: string, summary
   const facts = recapFacts(month, summary, budget);
   const text = await generateCompanionText(
     characterId,
-    userName => `${userName}在記帳，這是他這個月的收支彙總：${facts}請你用角色的口吻對這個月的花費做簡短的回顧與提醒，不要編造沒給的細節。`,
+    userName => `${userName}在記帳，本月的收支彙總：${facts}請你用角色的口吻對這個月的花費做簡短的回顧與提醒，不要編造沒給的細節。`,
     "請說月底回顧。",
     LEDGER_RECAP_MAX,
     400,

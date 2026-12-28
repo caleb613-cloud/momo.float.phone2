@@ -1,4 +1,5 @@
 "use client";
+import { groupSpeakBlock } from "@/lib/group-admin";
 import { isReadingDiscussMessage } from "@/lib/chat-storage";
 import { withActorName, withDeliveryNote } from "@/lib/chat-line-notes";
 import { directMessageBody, isPromptHiddenChatMessage } from "@/lib/short-term-assembler";
@@ -1826,6 +1827,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
       await hydrateChatStorage();
       const chatSession = activeGroup ? floatingChatSession : createOrGetSession(characterId);
       if (!chatSession) throw new Error("若沒有群聊建議先建一個群聊");
+      // 圍觀群、被禁言：跟聊天室一樣不能說話，寫好的字留著
+      const blocked = groupSpeakBlock(chatSession);
+      if (blocked) { setFloatingChatDraft(text); throw new Error(blocked); }
       pushChatMessage({ sessionId: chatSession.id, role: "user", content: text, origin: "story_floating_phone" });
       setFloatingChatVersion((value) => value + 1);
 

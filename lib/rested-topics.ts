@@ -25,7 +25,10 @@ export const spokenText = (text: string) => text.replace(/\[(內心|狀態列)\]
 
 // ── 她說不要再提 ─────────────────────────────
 
-const STOP = /(?:可不可以|可以|能不能|拜託|請)?(?:不要|別|不准|不許|不用|禁止|不想)((?:再|又|一直|老是|總是|每次|每句|都|整天|一天到晚|動不動就?|跟我|給我|聽你)*)(說|提|講|聊|\u5538|扯)(?:到|起)?/;
+const STOP = /(?:可不可以|可以|能不能|拜託|請)?(?:不要|別|不准|不許|不用|禁止|不想)((?:再|又|一直|老是|總是|每次|每句|都|整天|一天到晚|動不動就?|跟我|給我|聽你)*)(提醒我?|叫我|催我|(?:說|提|講|聊|\u5538|扯)(?:到|起)?)/;
+/** 「我沒說不要再提」：在否認說過，不是叫他停 */
+const DENIES = /(?:沒有?|不是|從來沒|哪有)(?:在)?(?:說|叫|要|講|讓)?(?:你|過)?(?:你)?$/;
+const NUDGE = /^(?:提醒|叫我|催我)/;
 const EDGE = /^(?:那個|這個|什麼|關於|有關|你的|我們的|了)+|(?:的事情|這件事|那件事|的事|這種話|這些|那些|可以嗎|好不好|好嗎|行嗎|了|啦|啊|嗎|喔|哦|欸|吧|嘛|呢|的)+$/g;
 const NOT_A_TOPIC = /^(?:話|謊|謊話|髒話|廢話|出去|出來|不|沒|人|我|你|妳|他|她|它|這|那|別的|太多|下去|不行|不用|不要|沒事|對不起|抱歉|謝謝|晚安)?$/;
 const tidy = (text: string) => { let out = text.trim(), last = ""; while (out !== last) { last = out; out = out.replace(EDGE, "").trim(); } return out; };
@@ -34,14 +37,14 @@ const tidy = (text: string) => { let out = text.trim(), last = ""; while (out !=
 export function askedToStop(text: string, recent: string[]): string | null {
   for (const clause of text.split(/[，,。.！!？?\n；;～~]+/)) {
     const m = STOP.exec(clause);
-    if (!m) continue;
-    const strong = m[1] !== "" || m[2] === "提";
+    if (!m || DENIES.test(clause.slice(0, m.index).trim())) continue;
+    const strong = m[1] !== "" || /^提(?!醒)/.test(m[2]);
     const after = tidy(clause.slice(m.index + m[0].length)), before = tidy(clause.slice(0, m.index));
     const word = [after, before].find(item => item.length <= 12 && !NOT_A_TOPIC.test(item));
     const mentioned = (item: string) => recent.some(line => line.includes(item));
     if (word && (strong || mentioned(word))) return word;
     // 「不要再說了」沒說是哪件事：用他最近一直重複的那件
-    if (!word && m[1] !== "") return repeatedWords(recent.slice(-6).map(line => [line]), 3)[0] ?? null;
+    if (!word && m[1] !== "" && !NUDGE.test(m[2])) return repeatedWords(recent.slice(-6).map(line => [line]), 3)[0] ?? null;
   }
   return null;
 }
@@ -51,7 +54,9 @@ const COMPLAINT = /(?:又|還|一直|老是|總是|怎麼|幹嘛|幹麻|為什�
 /** 她自己開口要聊：問它、講它的安排或感受、叫他說 */
 const WANTS = /(?:可以|想|來|我們|跟我|陪我|繼續|再)[^，,。！？!?\n]{0,6}(?:說|講|談|聊|問|看|弄|辦|準備|開始)|什麼時候|幾點|哪天|哪裡|怎麼(?:辦|弄|準備)|準備|期待|好想|我(?:決定|喜歡|覺得|記得|夢到|剛剛?想)|告訴我|幫我/;
 /** 她這句是不是真的又想聊那件事了；只是提到、拿來抱怨或反問都不算 */
-export function reopensTopic(text: string, word: string): boolean {
+export function reopensTopic(full: string, word: string): boolean {
+  // 「不想聊工作，想聊搬家」：不想聊的那半句說的是別件事，不算在這件頭上
+  const text = full.split(/(?<=[，,。.！!？?\n；;～~])/).filter(part => part.includes(word) || !STOP.test(part)).join("");
   if (!text.includes(word)) return false;
   const quoted = new RegExp(`[「『“"']${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(text);
   return !quoted && !COMPLAINT.test(text) && WANTS.test(text);
@@ -71,9 +76,8 @@ export function updateRestedTopics(characterIds: string[], history: readonly Lin
     if (word) {
       const old = topics.get(word);
       if (!old || line.createdAt > old.at) topics.set(word, { word, said: text.replace(/\s+/g, " ").trim().slice(0, 40), at: line.createdAt });
-      continue;
     }
-    for (const [key, item] of topics) if (line.createdAt > item.at && reopensTopic(text, key)) topics.delete(key);
+    for (const [key, item] of topics) if (key !== word && line.createdAt > item.at && reopensTopic(text, key)) topics.delete(key);
   }
   const next = [...topics.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(-KEEP);
   if (JSON.stringify(next) !== JSON.stringify([...new Map(saved.map(item => [item.word, item])).values()])) {

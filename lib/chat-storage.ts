@@ -623,7 +623,7 @@ export function getChatMessagePreview(msg: ChatMessage): string {
     const resolveUserName = () => { try { return resolveUserIdentity()?.name; } catch { return undefined; } };
     const toYou = (text: string) => {
         const userName = resolveUserName();
-        return userName ? text.replace(new RegExp(userName, "g"), "你") : text;
+        return userName ? text.split(userName).join("你") : text;
     };
 
     // Retracted: "你/對方撤回了一條訊息"
