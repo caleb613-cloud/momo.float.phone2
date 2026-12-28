@@ -1,5 +1,6 @@
 // lib/llm-prompt-assembler.ts
 
+import { readRegexKey, splitRegexKeys } from "./sillytavern-worldbook";
 import { toneRule } from "./tone-rule";
 import { isShortTermSourceAllowed } from "./memory-types";
 import { loadMemoryConfig } from "./memory-storage";
@@ -1522,10 +1523,10 @@ export function buildWorldBookScan(
 
 /**
  * 拆關鍵字：一般關鍵字的半形逗號、全形逗號、頓號都算分隔（中文輸入法常打出「，」「、」）；
- * 正規式關鍵字只認半形逗號，免得拆壞 {1,3} 這類寫法。
+ * 正規式關鍵字只認半形逗號，{1,3} 裡的和跳脫過的不拆。
  */
 export function splitWorldBookKeys(raw: string | undefined, useRegex = false): string[] {
-    return (raw ?? "").split(useRegex ? "," : /[,，、]/).map(k => k.trim()).filter(Boolean);
+    return useRegex ? splitRegexKeys(raw ?? "") : (raw ?? "").split(/[,，、]/).map(k => k.trim()).filter(Boolean);
 }
 
 /** 比對前統一字形：全形英數轉半形（ＡＢＣ１２３ → ABC123），再簡繁正規化。 */
@@ -1538,7 +1539,8 @@ function matchWorldBookKey(key: string, ctx: string, lowerCtx: string, useRegex:
     const k = useRegex ? normalizeScriptForMatch(key) : normalizeForWorldBookMatch(key);
     if (useRegex) {
         try {
-            return new RegExp(k, caseSensitive ? "" : "i").test(ctx);
+            const { source, flags } = readRegexKey(k);
+            return new RegExp(source, `${caseSensitive ? "" : "i"}${flags}`).test(ctx);
         } catch {
             return false;
         }
