@@ -252,7 +252,8 @@ export default function MusicPlayer() {
     }, [player]);
 
     const [liked, setLiked] = useState(false);
-    const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
+    /** 正在替哪一首選歌單；選的時候換歌了，收藏的還是按喜歡那一首 */
+    const [pickerSongId, setPickerSongId] = useState<number | null>(null);
     const [playlists, setPlaylists] = useState<NeteasePlaylist[]>([]);
     const [loadingPlaylists, setLoadingPlaylists] = useState(false);
     const [addResult, setAddResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -276,7 +277,7 @@ export default function MusicPlayer() {
         if (newLiked) {
             // For Netease tracks, open playlist picker to add to a playlist
             if (isNeteaseTrack && isNeteaseConfigured()) {
-                setShowPlaylistPicker(true);
+                setPickerSongId(neteaseId);
                 setLoadingPlaylists(true);
                 getUserPlaylists().then(p => { setPlaylists(p); setLoadingPlaylists(false); });
             }
@@ -294,14 +295,14 @@ export default function MusicPlayer() {
     }, [liked, player.currentTrack, isNeteaseTrack, neteaseId]);
 
     const handleAddToPlaylist = useCallback(async (playlist: NeteasePlaylist) => {
-        if (!neteaseId) return;
-        const result = await addTracksToPlaylist(playlist.id, [neteaseId]);
+        if (!pickerSongId) return;
+        const result = await addTracksToPlaylist(playlist.id, [pickerSongId]);
         if (result.ok) {
-            recordTrackPlaylist(neteaseId, playlist.id);
+            recordTrackPlaylist(pickerSongId, playlist.id);
         }
         setAddResult(result);
-        setShowPlaylistPicker(false);
-    }, [neteaseId]);
+        setPickerSongId(null);
+    }, [pickerSongId]);
 
     const openShareViaChat = useCallback(() => {
         if (!player.currentTrack) return;
@@ -646,12 +647,12 @@ export default function MusicPlayer() {
             )}
 
             {/* Playlist picker overlay */}
-            {showPlaylistPicker && (
-                <div className="music-playlist-picker-overlay" onClick={() => setShowPlaylistPicker(false)}>
+            {pickerSongId !== null && (
+                <div className="music-playlist-picker-overlay" onClick={() => setPickerSongId(null)}>
                     <div className="music-playlist-picker" onClick={e => e.stopPropagation()}>
                         <div className="music-playlist-picker-header">
                             <span>收藏到歌單</span>
-                            <button className="music-playlist-picker-close" onClick={() => setShowPlaylistPicker(false)}>
+                            <button className="music-playlist-picker-close" onClick={() => setPickerSongId(null)}>
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
                             </button>
                         </div>
