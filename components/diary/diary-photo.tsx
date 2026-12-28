@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Check, ImagePlus, Sparkles, UserRound } from "lucide-react";
 
 import type { DiaryEntry } from "@/lib/diary-entry-types";
-import { explainDiaryImageGap, resetDiaryPhoto, uploadDiaryPhoto, generateDiaryPhoto, useDiaryPhotoJob, useDiaryPhotoSrc } from "@/lib/diary-photo";
+import { DIARY_GONE_MESSAGE, explainDiaryImageGap, resetDiaryPhoto, uploadDiaryPhoto, generateDiaryPhoto, useDiaryPhotoJob, useDiaryPhotoSrc } from "@/lib/diary-photo";
 import { ErrorText } from "@/components/ui/error-text";
 import { describeAssetSaveError } from "@/lib/theme-storage";
 
@@ -60,7 +60,7 @@ export function DiaryPhotoMenu({ entry, anchor, onClose, onNotice }: {
     if (!file || saving) return;
     setSaving(true);
     try {
-      await uploadDiaryPhoto(entry.id, file);
+      if (!await uploadDiaryPhoto(entry.id, file)) onNotice(DIARY_GONE_MESSAGE);
       onClose();
     } catch (error) {
       onNotice(describeAssetSaveError(error));
@@ -73,7 +73,7 @@ export function DiaryPhotoMenu({ entry, anchor, onClose, onNotice }: {
     if (gap) { setSettingsGap(gap); return; }
     onClose();
     onNotice("開始生成照片，可以先去別的地方");
-    void generateDiaryPhoto(entry).then(error => onNotice(error ? `照片沒有生成：${error}。原本的照片還在` : "照片夾好了"));
+    void generateDiaryPhoto(entry).then(error => onNotice(error === DIARY_GONE_MESSAGE ? error : error ? `照片沒有生成：${error}。原本的照片還在` : "照片夾好了"));
   };
 
   return (

@@ -128,18 +128,20 @@ type PeriodCareCharacterOption = {
 function buildPeriodCareCharacterOptions(): PeriodCareCharacterOption[] {
   const characters = loadCharacters();
   const characterById = new Map(characters.map(char => [char.id, char]));
+  // 照真正的時刻比：同一刻在不同時區寫出來的字不一樣
+  const at = (time: string) => Date.parse(time) || 0;
   const latestSessionByCharacter = new Map<string, ReturnType<typeof loadChatSessions>[number]>();
   for (const session of loadChatSessions()) {
     if (session.isGroup) continue;
     const character = characterById.get(session.contactId);
     if (!character) continue;
     const existing = latestSessionByCharacter.get(session.contactId);
-    if (!existing || session.updatedAt > existing.updatedAt) {
+    if (!existing || at(session.updatedAt) > at(existing.updatedAt)) {
       latestSessionByCharacter.set(session.contactId, session);
     }
   }
   // 經期關心是自動的設定：在日曆隱藏的人也列，才關得掉
-  const recentFirst = Array.from(latestSessionByCharacter.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const recentFirst = Array.from(latestSessionByCharacter.values()).sort((a, b) => at(b.updatedAt) - at(a.updatedAt));
   return (hasCustomOrder() ? orderByCharacter(recentFirst, session => session.contactId) : recentFirst)
     .map(session => {
       const character = characterById.get(session.contactId)!;
@@ -164,11 +166,10 @@ export function PhoneCalendarApp({
   onClose: () => void;
   onNotice?: (text: string) => void;
 }) {
-  const todayIso = formatIsoDate(new Date());
   const [owners, setOwners] = useState<OwnerOption[]>(() => buildOwnerOptions());
   const [selectedKey, setSelectedKey] = useState<string>(() => owners[0]?.key ?? "user:me");
   const [view, setView] = useState<"month" | "detail">("month");
-  const [selectedDate, setSelectedDate] = useState<string>(todayIso);
+  const [selectedDate, setSelectedDate] = useState<string>(() => formatIsoDate(new Date()));
   const [detailKey, setDetailKey] = useState(0);
   const [ownerPlans, setOwnerPlans] = useState<CalendarWeekPlan[]>([]);
   const [config, setConfig] = useState(() => loadCalendarConfig());
@@ -236,6 +237,15 @@ export function PhoneCalendarApp({
     () => owners.find(owner => owner.key === selectedKey) ?? owners[0] ?? null,
     [owners, selectedKey],
   );
+  // 角色照他自己的時區，「今天」「現在」才標得對
+  const ownerNow = () => {
+    const wall = selectedOwner?.ownerType === "character" ? zonedWallClock(new Date(), scheduleTimeZoneOf(selectedOwner.ownerId)) : new Date();
+    return { date: formatIsoDate(wall), minute: wall.getHours() * 60 + wall.getMinutes() };
+  };
+  const todayIso = ownerNow().date;
+  // 等回覆的時候可能切到別人：回來時讀現在看著的那位
+  const shownOwnerRef = useRef(selectedOwner);
+  shownOwnerRef.current = selectedOwner;
   const weekStart = useMemo(() => getWeekStartIso(parseIsoDate(selectedDate)), [selectedDate]);
   // 有彈窗開著時，背後的月曆／行程頁設 inert：點不到、Tab 也跳不進去
   const [showBatch, setShowBatch] = useState(false);
@@ -297,8 +307,8 @@ export function PhoneCalendarApp({
   const allHidden = useMemo(() => allHiddenIn("calendar", loadCharacters().map(item => item.id)), [owners]);
 
   const refreshPlans = () => {
-    if (!selectedOwner) return;
-    setOwnerPlans(loadOwnerCalendarPlans(selectedOwner.ownerType, selectedOwner.ownerId));
+    const shown = shownOwnerRef.current;
+    if (shown) setOwnerPlans(loadOwnerCalendarPlans(shown.ownerType, shown.ownerId));
   };
 
   useEffect(() => {
@@ -334,9 +344,9 @@ export function PhoneCalendarApp({
       .find(plan => plan.weekStart === weekStart);
     if (existing && existing.items.length > 0) return;
     // 月曆頁只自動排這一週：翻月、點日期看看時不能順便花呼叫；要排別週請打開那週的時間軸或按「排這一週」
-    if (view === "month" && weekStart !== getWeekStartIso(new Date())) return;
+    if (view === "month" && weekStart !== getWeekStartIso(parseIsoDate(todayIso))) return;
     // 翻到已經過完的週：不補排
-    if (remainingWeekDates(weekStart, formatIsoDate(new Date())).length === 0) return;
+    if (remainingWeekDates(weekStart, todayIso).length === 0) return;
     void (async () => {
       autoAttemptedRef.current.add(autoKey);
       noteAutoAttempt(autoKey);
@@ -357,6 +367,7 @@ export function PhoneCalendarApp({
   const openNewDraft = (date: string) => {
     const base = createDefaultScheduleDraft(date);
     setEditingItem({
+      ownerKey: selectedOwner?.key,
       date: base.date,
       startTime: base.startTime,
       endTime: base.endTime,
@@ -369,6 +380,7 @@ export function PhoneCalendarApp({
   const openEditItem = (item: CalendarScheduleItem) => {
     setEditingItem({
       id: item.id,
+      ownerKey: selectedOwner?.key,
       date: item.date,
       endDate: item.date,
       originalDate: item.date,
@@ -384,6 +396,16 @@ export function PhoneCalendarApp({
 
   const handleSaveDraft = () => {
     if (!selectedOwner || !editingItem) return;
+    if (editingItem.ownerKey !== selectedOwner.key) {
+      onNotice?.("這個角色現在不在日曆裡，沒有儲存");
+      return;
+    }
+    // 照現在存著的那筆改：打開之後可能在別處改過、刪掉了
+    const original = editingItem.id ? loadOwnerCalendarPlans(selectedOwner.ownerType, selectedOwner.ownerId).flatMap(plan => plan.items).find(item => item.id === editingItem.id) : undefined;
+    if (editingItem.id && !original) {
+      onNotice?.("這筆行程已經在別處刪掉了，沒有儲存；要留的話請另外新增");
+      return;
+    }
     const error = validateScheduleDraft(editingItem);
     if (error) {
       onNotice?.(error);
@@ -402,14 +424,13 @@ export function PhoneCalendarApp({
     }
     const firstWeekStart = getWeekStartIso(parseIsoDate(startDate));
     // 跨周移動：先從原來的周刪除
-    if (editingItem.id && editingItem.originalDate) {
-      const originalWeekStart = getWeekStartIso(parseIsoDate(editingItem.originalDate));
+    if (editingItem.id && original) {
+      const originalWeekStart = getWeekStartIso(parseIsoDate(original.date));
       if (originalWeekStart !== firstWeekStart) {
         deleteCalendarScheduleItem(selectedOwner.ownerType, selectedOwner.ownerId, originalWeekStart, editingItem.id);
       }
     }
     // 她只改了時間或地點：忙不忙、約好的標記、細節要跟著留下（狀態和晚點回覆都看它）
-    const original = editingItem.id ? ownerPlans.flatMap(plan => plan.items).find(item => item.id === editingItem.id) : undefined;
     const extras = carryScheduleExtras(original, editingItem);
     // 多天：第一天沿用原 id（編輯場景），其餘每天各生成一條獨立行程
     for (let offset = 0; offset < dayCount; offset++) {
@@ -442,8 +463,12 @@ export function PhoneCalendarApp({
 
   const handleDeleteItem = () => {
     if (!selectedOwner || !editingItem?.id) return;
-    const targetWeekStart = getWeekStartIso(parseIsoDate(editingItem.originalDate || editingItem.date));
-    const original = ownerPlans.flatMap(plan => plan.items).find(item => item.id === editingItem.id);
+    if (editingItem.ownerKey !== selectedOwner.key) {
+      onNotice?.("這個角色現在不在日曆裡，沒有刪除");
+      return;
+    }
+    const original = loadOwnerCalendarPlans(selectedOwner.ownerType, selectedOwner.ownerId).flatMap(plan => plan.items).find(item => item.id === editingItem.id);
+    const targetWeekStart = getWeekStartIso(parseIsoDate(original?.date || editingItem.originalDate || editingItem.date));
     deleteCalendarScheduleItem(selectedOwner.ownerType, selectedOwner.ownerId, targetWeekStart, editingItem.id);
     const together = original && selectedOwner.ownerType === "character" ? syncSharedSchedule(selectedOwner.ownerId, original, null) : [];
     setEditingItem(null);
@@ -508,7 +533,7 @@ export function PhoneCalendarApp({
       return;
     }
     const savedConfig = saveMenstrualConfig({
-      ...menstrualConfig,
+      ...loadMenstrualConfig(),
       cycleLength,
       periodLength,
       periodCareEnabled: menstrualDraft.periodCareEnabled,
@@ -522,7 +547,7 @@ export function PhoneCalendarApp({
   };
 
   const canCancelSelectedStart = menstrualSummary.currentPeriodStartDate === selectedDate && !menstrualSummary.todayFinished;
-  const canStartSelected = !menstrualSummary.todayStarted && !menstrualSummary.isPeriodActive;
+  const canStartSelected = !menstrualSummary.todayStarted && !menstrualSummary.isOngoing && !menstrualSummary.inRecord;
   const canCancelSelectedFinish = menstrualSummary.todayFinished;
   const canFinishSelected =
     menstrualSummary.isPeriodActive &&
@@ -556,7 +581,7 @@ export function PhoneCalendarApp({
         <button type="button" className="calendar-cycle-undo" aria-label="撤銷經期走了" onClick={() => {
           const result = cancelFinishCurrentPeriod(selectedDate);
           if (!result.restored) {
-            onNotice?.("這一天還沒有記錄經期走了");
+            onNotice?.(result.blocked ? "後來已經記了新的經期，要先撤銷新的那筆" : "這一天還沒有記錄經期走了");
             return;
           }
           setMenstrualConfig(result.config);
@@ -612,11 +637,6 @@ export function PhoneCalendarApp({
     </>
   );
 
-  // 角色照他自己的時區，「現在」才標得對
-  const ownerNow = () => {
-    const wall = selectedOwner?.ownerType === "character" ? zonedWallClock(new Date(), scheduleTimeZoneOf(selectedOwner.ownerId)) : new Date();
-    return { date: formatIsoDate(wall), minute: wall.getHours() * 60 + wall.getMinutes() };
-  };
   const planContext = useMemo(
     () => (selectedOwner?.ownerType === "character" ? loadUserPlanContext(selectedOwner.ownerId) : NO_USER_PLAN_CONTEXT),
     [selectedOwner],
@@ -671,6 +691,7 @@ export function PhoneCalendarApp({
             onAdd={openNewDraft}
             onEditItem={openEditItem}
             isPromise={isPromise}
+            ownerNow={ownerNow}
           />
         )}
 
@@ -777,7 +798,7 @@ export function PhoneCalendarApp({
                   className="calendar-theme-option"
                   data-active={config.theme === theme.id ? "true" : undefined}
                   onClick={() => {
-                    const nextConfig = { ...config, theme: theme.id };
+                    const nextConfig = { ...loadCalendarConfig(), theme: theme.id };
                     setConfig(nextConfig);
                     saveCalendarConfig(nextConfig);
                   }}
@@ -846,7 +867,7 @@ export function PhoneCalendarApp({
                   className="calendar-days-option"
                   data-active={config.daysPerPage === n ? "true" : undefined}
                   onClick={() => {
-                    const nextConfig = { ...config, daysPerPage: n };
+                    const nextConfig = { ...loadCalendarConfig(), daysPerPage: n };
                     setConfig(nextConfig);
                     saveCalendarConfig(nextConfig);
                     setShowDaysPanel(false);
@@ -1077,7 +1098,7 @@ export function PhoneCalendarApp({
                 data-variant="primary"
                 onClick={() => {
                   const next = !autoGenerateEnabled;
-                  const nextConfig = { ...config, autoGenerateEnabled: next };
+                  const nextConfig = { ...loadCalendarConfig(), autoGenerateEnabled: next };
                   setConfig(nextConfig);
                   saveCalendarConfig(nextConfig);
                   setShowAutoConfirm(false);

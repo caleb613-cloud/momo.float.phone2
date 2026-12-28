@@ -33,7 +33,7 @@ import { prepareShortTermContext } from "./short-term-assembler";
 import { getCustomStickerExample, getCustomStickerNames } from "./custom-sticker-storage";
 import { previewMessagesForApi, sendLLMRequest, sendLLMStreamRequest, type ChatEngineError } from "./chat-engine";
 import { isCharacterGone } from "./gone";
-import { buildCalendarScheduleMarker, cleanScheduleTitle, formatCalendarScheduleItemForPrompt, loadCalendarWeekPlan, cloneWeekPlanWithManualEdits, normalizeGeneratedScheduleItems, yieldToManualItems, zonedWallClock } from "./calendar-storage";
+import { buildCalendarScheduleMarker, cleanScheduleTitle, formatCalendarScheduleItemForPrompt, loadCalendarWeekPlan, cloneWeekPlanWithManualEdits, replaceCalendarWeekItems, normalizeGeneratedScheduleItems, yieldToManualItems, zonedWallClock } from "./calendar-storage";
 import { kvGet, kvSet } from "./kv-db";
 import { llmCutReason } from "./llm-cut";
 import { getTaiwanHoliday } from "./taiwan-holidays";
@@ -295,7 +295,9 @@ export function parseScheduleLines(rawText: string, dates: readonly string[]): C
       if (endTime !== "00:00") spillEnd = endTime;
       endTime = "23:59";
     }
-    if (!isCalendarTimeRangeAllowed(startTime, endTime)) continue;
+    // 23:59 開始的：當天沒有時間可放，隔天那段照留
+    const fits = isCalendarTimeRangeAllowed(startTime, endTime);
+    if (!fits && !spillEnd) continue;
 
     const location = parts[4] === "無" ? "" : parts[4];
     // 新格式第 6 段為 emoji（YYYY-MM-DD|周幾|開始|結束|地點|emoji|事項）；
@@ -343,7 +345,7 @@ export function parseScheduleLines(rawText: string, dates: readonly string[]): C
     if (spillEnd && wanted.has(spillDate)) {
       parsed.push({ date: spillDate, startTime: "00:00", endTime: spillEnd, location, title, emoji, kind, agreed, availability, detail, spill: true });
     }
-    parsed.push({
+    if (fits) parsed.push({
       date,
       startTime,
       endTime,
@@ -357,7 +359,10 @@ export function parseScheduleLines(rawText: string, dates: readonly string[]): C
     });
   }
 
-  return joinSpill(normalizeGeneratedScheduleItems(parsed.filter(item => !item.spill)), normalizeGeneratedScheduleItems(parsed.filter(item => item.spill)));
+  // 同一件事寫了兩行的只留一行
+  const seen = new Set<string>();
+  const unique = parsed.filter(item => { const key = [item.spill, item.date, item.startTime, item.endTime, plainTitle(item.title)].join("|"); return seen.has(key) ? false : (seen.add(key), true); });
+  return joinSpill(normalizeGeneratedScheduleItems(unique.filter(item => !item.spill)), normalizeGeneratedScheduleItems(unique.filter(item => item.spill)));
 }
 
 const plainTitle = (title: string) => title.replace(/繼續|接著|[\s\p{P}]/gu, "");
@@ -380,9 +385,34 @@ function joinSpill(own: CalendarScheduleItem[], spilt: CalendarScheduleItem[]): 
   for (const item of spilt) {
     const others = [...midnight.filter(other => other.date === item.date), ...kept.filter(other => other.date === item.date)];
     if (others.some(other => other.startTime === "00:00" && sameActivity(other, item))) continue;
-    kept.push(...yieldToManualItems([item], midnight));
+    // 半夜裡排的別件事（一點值班）也要讓開，同一個時間只做一件
+    kept.push(...yieldToManualItems([item], written.filter(other => other.date === item.date)));
   }
   return sortScheduleItems([...kept, ...written]);
+}
+
+/** 只有從前一晚接過來的那段、模型自己沒寫到的日子：不算排過 */
+function spillOnlyDates(rawText: string, items: readonly CalendarScheduleItem[]): Set<string> {
+  const written = new Set([...rawText.matchAll(/(\d{4}-\d{2}-\d{2})\s*\|/g)].map(match => match[1]));
+  return new Set(written.size ? items.map(item => item.date).filter(date => !written.has(date)) : []);
+}
+
+/**
+ * 換掉這幾天的 AI 條目，回傳真的加進去的。
+ * 整天都被手動的、保留的擋掉，或只有前一晚接過來的那段時，那天原本的照留，不會變成空的。
+ */
+export function saveGeneratedDays(ownerId: string, weekStart: string, items: CalendarScheduleItem[], dates: readonly string[], rawText: string, keptIds: ReadonlySet<string> = new Set()): CalendarScheduleItem[] {
+  const before = loadCalendarWeekPlan("character", ownerId, weekStart)?.items ?? [];
+  const isOld = (item: CalendarScheduleItem) => item.source !== "manual" && !item.cancelled && !keptIds.has(item.id);
+  const spillOnly = spillOnlyDates(rawText, items);
+  const usable = dates.filter(date => !(spillOnly.has(date) && before.some(item => item.date === date && isOld(item))));
+  const oldIds = new Set(before.map(item => item.id));
+  const after = cloneWeekPlanWithManualEdits("character", ownerId, weekStart, items, usable).items;
+  const added = after.filter(item => item.source !== "manual" && !item.cancelled && !oldIds.has(item.id) && usable.includes(item.date));
+  const emptied = usable.filter(date => !added.some(item => item.date === date));
+  const back = before.filter(item => emptied.includes(item.date) && isOld(item) && !after.some(other => other.id === item.id));
+  if (back.length) replaceCalendarWeekItems("character", ownerId, weekStart, [...after, ...back]);
+  return added;
 }
 
 /**
@@ -390,7 +420,8 @@ function joinSpill(own: CalendarScheduleItem[], spilt: CalendarScheduleItem[]): 
  * 沒有收尾記號時，只有後面還缺日子、或最後一天傍晚前就停了，才算斷掉（有的模型只是忘了寫記號）。
  */
 export function findIncompleteScheduleDates(rawText: string, items: readonly CalendarScheduleItem[], dates: readonly string[], cut = false): string[] {
-  const missing = dates.filter(date => !items.some(item => item.date === date));
+  const spillOnly = spillOnlyDates(rawText, items);
+  const missing = dates.filter(date => spillOnly.has(date) || !items.some(item => item.date === date));
   const present = dates.filter(date => !missing.includes(date));
   const last = present[present.length - 1];
   if (!last || (!cut && rawText.includes(SCHEDULE_DONE_MARK))) return missing;
@@ -399,7 +430,7 @@ export function findIncompleteScheduleDates(rawText: string, items: readonly Cal
   const laterMissing = missing.some(date => date > last);
   const stoppedEarly = lastEnd < 18 * 60;
   return cut || (laterMissing && lastEnd < 21 * 60) || (dates.length > 1 && stoppedEarly)
-    ? dates.filter(date => missing.includes(date) || (date === last && (stoppedEarly || lastEnd < 21 * 60)))
+    ? dates.filter(date => missing.includes(date) || (date === last && (stoppedEarly || lastEnd < 21 * 60 || (cut && lastEnd === 21 * 60))))
     : missing;
 }
 
@@ -507,7 +538,8 @@ export function generateTodayCalendarSchedule(
   ownerId: string,
   options: { ask?: boolean } = {},
 ) {
-  const now = new Date();
+  // 照他那邊的今天，不是手機的
+  const now = ownerType === "character" ? ownerToday(ownerId) : new Date();
   return generateWeeklyCalendarSchedule(ownerType, ownerId, getWeekStartIso(now), formatIsoDate(now), options);
 }
 
@@ -554,10 +586,10 @@ export async function requestScheduleText(resolved: Pick<CalendarAssemblerResolv
   const meta = { characterName: `日曆:${resolved.ownerName}` };
   const options = { appId: "calendar", appTags: ["calendar"] };
   if (long) {
-    let received = "";
+    let received = "", ended: string | undefined;
     try {
-      const result = await sendLLMStreamRequest(resolved.apiConfig, preset, messages, resolved.regexes, meta, options, { onDelta: text => { received += text; onText?.(text); } });
-      return { text: result.content, cut: false };
+      const result = await sendLLMStreamRequest(resolved.apiConfig, preset, messages, resolved.regexes, meta, { ...options, onFinishReason: reason => { ended = reason; } }, { onDelta: text => { received += text; onText?.(text); } });
+      return { text: result.content, cut: result.interrupted === true || llmCutReason(ended) === "length" };
     } catch (error) {
       if (received.trim()) return { text: received, cut: true };
       // 只有「這個服務不收串流」才改用一般請求；其他錯誤照樣回報，不多花一次
@@ -597,15 +629,16 @@ export async function generateWeeklyCalendarSchedule(
     let calls = 0;
     const first = await generateScheduleDates(ownerId, weekStart, dates, { useOutline: !!onlyDate || options.useOutline === true, today });
     calls += first.calls;
-    if (first.items.length === 0) return { success: false, error: first.error ?? "日曆生成結果為空，或格式無法解析。", calls };
+    if (first.items.length === 0 && !first.blocked) return { success: false, error: first.error ?? "日曆生成結果為空，或格式無法解析。", calls };
     let items = first.items;
     let missing = first.incomplete;
-    if (missing.length > 0 && !onlyDate && !isPageClosing()) {
+    if (missing.length > 0 && !onlyDate && !isPageClosing() && !isCharacterGone(ownerId)) {
       const second = await generateScheduleDates(ownerId, weekStart, missing, { useOutline: true, today });
       calls += second.calls;
       items = [...items.filter(item => !second.items.some(next => next.date === item.date)), ...second.items];
       missing = second.items.length > 0 ? second.incomplete : missing;
     }
+    if (items.length === 0) return { success: false, error: "排出來的都跟手動加的行程同一個時間，沒有新增；原本的沒動", calls };
     return { success: true, items, calls, ...(missing.length > 0 ? { missingDates: missing } : {}) };
   } finally {
     releaseTab?.();
@@ -614,19 +647,21 @@ export async function generateWeeklyCalendarSchedule(
 }
 
 /** 把模型寫的日程存進這幾天；沒寫到的日子保留原本的條目。 */
-export function saveScheduleText(ownerId: string, weekStart: string, dates: readonly string[], rawText: string, cut: boolean, /** 寫提示詞那時的「事1、目標1」是哪幾件 */ refs?: Pick<LifeSnapshot, "ongoing" | "goals">): { items: CalendarScheduleItem[]; incomplete: string[] } {
+export function saveScheduleText(ownerId: string, weekStart: string, dates: readonly string[], rawText: string, cut: boolean, /** 寫提示詞那時的「事1、目標1」是哪幾件 */ refs?: Pick<LifeSnapshot, "ongoing" | "goals">): { items: CalendarScheduleItem[]; incomplete: string[]; /** 有寫出來，但一筆都放不進去 */ blocked?: true } {
   if (isCharacterGone(ownerId)) return { items: [], incomplete: [...dates] }; // 等的時候他被刪了
   const items = dropFalsePromises(parseScheduleLines(rawText, dates), loadUserPlanContext(ownerId));
   if (items.length === 0) return { items: [], incomplete: [...dates] };
   const incomplete = findIncompleteScheduleDates(rawText, items, dates, cut);
   const done = dates.filter(date => items.some(item => item.date === date));
   const life = { ...snapshotLife(ownerId), ...refs };
-  cloneWeekPlanWithManualEdits("character", ownerId, weekStart, items, done);
+  const added = saveGeneratedDays(ownerId, weekStart, items, done, rawText);
   saveLifeProgress(ownerId, weekStart, done, stripCodeFences(rawText), life, { keepOld: cut || dates.length === 1, userNames: loadUserPlanContext(ownerId).names });
   // 只寫到一半的那天先留著，但不算排細，之後會再補
-  markScheduleDaysRefined(ownerId, dates.length === 1 ? done : done.filter(date => !incomplete.includes(date)));
-  saveScheduleThreads(ownerId, done[done.length - 1], parseThreadLines(stripCodeFences(rawText)));
-  return { items, incomplete };
+  markScheduleDaysRefined(ownerId, done.filter(date => !incomplete.includes(date)));
+  // 沒寫完就停的看不到「未完」那幾行：不能當成都了結了
+  const threads = parseThreadLines(stripCodeFences(rawText));
+  if (threads.length > 0 || incomplete.length === 0) saveScheduleThreads(ownerId, done[done.length - 1], threads);
+  return { items: added, incomplete, ...(added.length === 0 ? { blocked: true as const } : {}) };
 }
 
 /** 呼叫一次模型排這幾天並存起來；失敗或沒排到的日子保留原本的條目。 */
@@ -635,7 +670,7 @@ async function generateScheduleDates(
   weekStart: string,
   dates: readonly string[],
   opts: { useOutline: boolean; today: string },
-): Promise<{ items: CalendarScheduleItem[]; incomplete: string[]; calls: number; error?: string }> {
+): Promise<{ items: CalendarScheduleItem[]; incomplete: string[]; calls: number; error?: string; blocked?: true }> {
   const ownerType = "character" as const;
   let calls = 0;
   try {

@@ -13,11 +13,11 @@ import { getTaiwanHoliday } from "@/lib/taiwan-holidays";
 const WEEKDAY_CN = ["日", "一", "二", "三", "四", "五", "六"];
 const WEEK_LABEL = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
 const HOUR_H = CALENDAR_HOUR_HEIGHT;
-const DAY_MS = 86400000;
 const STRIP_RADIUS = 8;   // 周條 ±8 周
 const DAY_RADIUS = 21;    // 時間軸 ±21 天（7 天/頁時也夠滑三頁，且整週對齊）
 
-const addDaysIso = (iso: string, n: number) => formatIsoDate(new Date(parseIsoDate(iso).getTime() + n * DAY_MS));
+// 照日期加，不用小時算：換日光節約那天不是 24 小時
+const addDaysIso = (iso: string, n: number) => { const d = parseIsoDate(iso); d.setDate(d.getDate() + n); return formatIsoDate(d); };
 const sundayStartOf = (iso: string) => {
   const d = parseIsoDate(iso);
   return addDaysIso(iso, -d.getDay());
@@ -37,6 +37,7 @@ export function CalendarDetailPage({
   onEditItem,
   onAdd,
   isPromise,
+  ownerNow,
 }: {
   initialDate: string;
   todayIso: string;
@@ -56,6 +57,8 @@ export function CalendarDetailPage({
   onEditItem: (item: CalendarScheduleItem) => void;
   /** 真的跟使用者約好的才標「見面約定」 */
   isPromise: (item: CalendarScheduleItem) => boolean;
+  /** 他那邊現在幾點（角色照自己的時區） */
+  ownerNow: () => { date: string; minute: number };
 }) {
   const [center, setCenter] = useState(initialDate);
   const [selectedIso, setSelectedIso] = useState(initialDate);
@@ -256,15 +259,11 @@ export function CalendarDetailPage({
   };
 
   // 當前時間紅線（每分鐘重新整理）
-  const [nowMinutes, setNowMinutes] = useState(() => {
-    const now = new Date();
-    return now.getHours() * 60 + now.getMinutes();
-  });
+  const [nowMinutes, setNowMinutes] = useState(() => ownerNow().minute);
+  const ownerNowRef = useRef(ownerNow);
+  ownerNowRef.current = ownerNow;
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      const now = new Date();
-      setNowMinutes(now.getHours() * 60 + now.getMinutes());
-    }, 60_000);
+    const timer = window.setInterval(() => setNowMinutes(ownerNowRef.current().minute), 60_000);
     return () => window.clearInterval(timer);
   }, []);
   const nowTop = (nowMinutes / 60) * HOUR_H;

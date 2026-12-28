@@ -8,6 +8,7 @@ import {
   getWeekdayLabel,
   isCalendarColorKey,
   isCalendarTimeRangeAllowed,
+  isRealIsoDate,
   normalizeTime,
   pickScheduleColorKey,
   sanitizeScheduleEmoji,
@@ -107,6 +108,7 @@ export function loadCalendarConfig(): CalendarConfig {
     const parsed = { ...DEFAULT_CALENDAR_CONFIG, ...JSON.parse(raw) } as CalendarConfig;
     parsed.theme = normalizeCalendarTheme(parsed.theme);
     parsed.daysPerPage = normalizeCalendarDaysPerPage(parsed.daysPerPage);
+    parsed.autoGenerateEnabled = parsed.autoGenerateEnabled === true;
     return parsed;
   } catch {
     return { ...DEFAULT_CALENDAR_CONFIG };
@@ -117,6 +119,9 @@ export function saveCalendarConfig(config: CalendarConfig): void {
   if (typeof window === "undefined") return;
   kvSet(CALENDAR_CONFIG_KEY, JSON.stringify(config));
 }
+
+/** 只有 AI 排的會把別的欄位併進標題；她自己打的「小滿|牙醫」照原樣 */
+const storedTitle = (item: CalendarScheduleItem): string => item.source === "manual" ? item.title : cleanScheduleTitle(item.title);
 
 export function loadCalendarWeekPlan(
   ownerType: CalendarOwnerType,
@@ -134,7 +139,7 @@ export function loadCalendarWeekPlan(
       .filter(item => isCalendarTimeRangeAllowed(item.startTime, item.endTime))
       .map(item => ({
         ...item,
-        title: cleanScheduleTitle(item.title),
+        title: storedTitle(item),
         weekday: item.weekday || getWeekdayLabel(item.date),
         colorKey: item.colorKey || pickScheduleColorKey(item.startTime),
       }))),
@@ -152,7 +157,7 @@ export function loadOwnerCalendarPlans(
       ...entry,
       items: sortScheduleItems((entry.items || [])
         .filter(item => isCalendarTimeRangeAllowed(item.startTime, item.endTime))
-        .map(item => ({ ...item, title: cleanScheduleTitle(item.title) }))),
+        .map(item => ({ ...item, title: storedTitle(item) }))),
     }))
     .sort((a, b) => a.weekStart.localeCompare(b.weekStart));
 }
@@ -225,8 +230,8 @@ export function upsertCalendarScheduleItem(
     id: item.id ?? `calendar_item_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     date: item.date,
     weekday: item.weekday || getWeekdayLabel(item.date),
-    startTime: item.startTime,
-    endTime: item.endTime,
+    startTime: normalizeTime(item.startTime) ?? item.startTime,
+    endTime: normalizeTime(item.endTime) ?? item.endTime,
     location: item.location.trim(),
     title: item.title.trim(),
     emoji: sanitizeScheduleEmoji(item.emoji),
@@ -323,12 +328,15 @@ function asideLines(ownerId: string, weekStart: string, context: UserPlanContext
   const promised = items.filter(item => (item.kind === "meetup" || item.agreed) && isUserPromise(item, context));
   const weekEnd = getWeekDates(weekStart)[6];
   const last = formatIsoDate(new Date(wall.getFullYear(), wall.getMonth(), wall.getDate() + LATER_DAYS));
-  const later = promised.filter(item => item.date > weekEnd && item.date <= last).slice(0, MAX_LATER_PROMISES);
+  const after = promised.filter(item => item.date > weekEnd && item.date <= last), off = (item: CalendarScheduleItem) => Boolean(item.cancelled || context.cancelled?.has(item.id));
+  const later = after.filter(item => !off(item)).slice(0, MAX_LATER_PROMISES), dropped = after.filter(off).slice(0, MAX_LATER_PROMISES);
+  const listed = (list: CalendarScheduleItem[]) => list.map(item => `${item.date} ${getWeekdayLabel(item.date)} ${item.startTime}-${item.endTime} @${item.location || "未定"} ${planTitle(item, context)}`).join("；");
   const nowClock = `${String(wall.getHours()).padStart(2, "0")}:${String(wall.getMinutes()).padStart(2, "0")}`;
   const over = promised.some(item => !item.cancelled && item.date >= weekStart && item.date <= weekEnd
     && (item.date < today || (item.date === today && item.endTime <= nowClock)));
   return [
-    ...(later.length ? [`之後已經約好的：${later.map(item => `${item.date} ${getWeekdayLabel(item.date)} ${item.startTime}-${item.endTime} @${item.location || "未定"} ${planTitle(item, context)}`).join("；")}`] : []),
+    ...(later.length ? [`之後已經約好的：${listed(later)}`] : []),
+    ...(dropped.length ? [`之後約過、已經取消的：${listed(dropped)}`] : []),
     ...formatScheduleChangeLines(loadScheduleChanges(ownerId, today, items), (title, id) => planTitle({ id, title }, context)),
     ...(over ? ["約好的時間已經過了的：有沒有真的做，看聊天和線下紀錄；沒提過就禁止說成已經一起做過，可以問對方。"] : []),
   ];
@@ -503,6 +511,7 @@ export function validateScheduleDraft(item: {
   const start = normalizeTime(item.startTime);
   const end = normalizeTime(item.endTime);
   if (!item.date || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) return "請選擇日期";
+  if (!isRealIsoDate(item.date)) return "沒有這一天，請重新選日期";
   if (!start || !end) return "請輸入正確的時間格式";
   if (start >= end) return "結束時間需要晚於開始時間";
   if (!item.title.trim()) return "請輸入事項";

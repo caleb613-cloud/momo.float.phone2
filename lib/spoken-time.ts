@@ -15,13 +15,14 @@ const PART = "凌晨|清晨|早上|上午|中午|下午|傍晚|晚上|今晚|明
 const NUM = "\\d{1,2}|[零〇一二兩三四五六七八九十]{1,3}";
 const MINUTES = "[二三四五]?十[一二三四五六七八九]?|零[一二三四五六七八九]";
 // 「晚上七點」；中間隔幾個字也算（「晚上我們七點」），隔著標點不算
-const TIME_RE = new RegExp(`(?:(${PART})[^，。！？、,.!?\\s\\d零〇一二兩三四五六七八九十]{0,6})?\\s*(?:(\\d{1,2})[:：](\\d{2})(?!\\d)|(${NUM})\\s*點(?!心|餐|歌|滴|名|頭|開)(?:\\s*(半|整|一刻|三刻)|\\s*(\\d{2}|${MINUTES})(?!\\d)|\\s*(\\d|[一二三四五六七八九])\\s*分(?!鐘))?)`, "g");
+const TIME_RE = new RegExp(`(?:(${PART})[^，。！？、,.!?\\s\\d零〇一二兩三四五六七八九十]{0,6})?\\s*(?<!\\d)(?:(\\d{1,2})[:：](\\d{2})(?!\\d)|(${NUM})\\s*點(?!心|餐|歌|滴|名|頭|開)(?:\\s*(半|整|一刻|三刻)|\\s*(\\d{2}|${MINUTES})(?!\\d)|\\s*(\\d|[一二三四五六七八九])\\s*分(?!鐘))?)`, "g");
 /** 後面接這些的是別件事的時間，不是約的時間 */
 const OTHER_EVENT_RE = /^\s*(?:半|多|左右|才|就|要|以前|以後|之前|之後)*\s*(?:下班|上班|下課|上課|放學|開會|會議|結束|起床|關門|打烊|截止)/;
 
 function to24(part: string | undefined, hour: number): number | null {
   if (hour > 23) return null;
-  if (hour > 12) return hour;
+  // 「上午 19:00」自己就對不上，不猜
+  if (hour > 12) return part && /凌晨|清晨|早上|上午/.test(part) ? null : hour;
   if (!part) return null;
   if (/凌晨|清晨|早上|上午/.test(part)) return hour === 12 ? (part === "凌晨" ? 0 : 12) : hour;
   if (part === "中午") return hour >= 11 ? hour : hour <= 2 ? hour + 12 : null;

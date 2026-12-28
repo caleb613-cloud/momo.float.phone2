@@ -36,6 +36,7 @@ function userConfiguredTimeZone(): string | undefined {
     const raw = kvGet(REAL_WORLD_KEY);
     if (raw !== cachedRealWorldRaw) {
       cachedRealWorldRaw = raw;
+      cachedUserTimeZone = undefined; // 讀壞了就當沒設，不接著用上一次的
       cachedUserTimeZone = raw ? normalizeTimeZone(JSON.parse(raw)?.user?.timeZone) : undefined;
     }
     return cachedUserTimeZone;
@@ -44,7 +45,8 @@ function userConfiguredTimeZone(): string | undefined {
   }
 }
 
-function readTimeZone(): string {
+/** 手機本身的時區 */
+export function readTimeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   } catch {

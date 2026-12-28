@@ -8,7 +8,9 @@ import { llmCutReason, llmResumeInstruction, noticeLlmCut } from "./llm-cut";
 import { joinResume, resumeAddition } from "./dream-story";
 import { loadCharacters } from "./character-storage";
 import { askAboutLetterLine, canAskFrom, hisLetterCameUp, pushLetterNotice, receivedLetterNote, removeLetterNotice, toldNotToAsk, writtenLetterNote } from "./letter-notices";
-import { isCharacterGone } from "./gone";
+import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
+import { compareTime } from "./time-order";
+import { halfWidthDigits } from "./number-draft";
 import { houseProse } from "./house-prose";
 import { APP_NO_INVENTED_HISTORY_RULE, appWorldBooks, buildAppWorldSetting, formatUserIdentityLines, loadAppMemories, recentPrivateChatLines } from "./app-character-context";
 import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
@@ -19,7 +21,7 @@ import { NO_API_MESSAGE } from "./provider-error-text";
 import { isGenerationRunning, runGenerationOnce } from "./generation-runs";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { loadRealWorldSettings } from "./real-world/types";
-import { describeMoment, letterArrival, replyArrival, replyMomentRule, replyWrittenAt, writingMomentRule, zonedDay } from "./letter-post";
+import { describeMoment, letterArrival, nextDay, replyArrival, replyMomentRule, replyWrittenAt, writingMomentRule, zonedDay } from "./letter-post";
 
 export const FUTURE_LETTERS_KEY = "float_future_letters_v1";
 export const FUTURE_LETTERS_UPDATED_EVENT = "future-letters-updated";
@@ -54,6 +56,8 @@ export type FutureLetter = {
   replyDueAt?: string;
   /** 他寫回信那天（他那邊的日期），印在信紙上 */
   replyDay?: string;
+  /** 他寫好回信的那一刻到了，私聊裡已經記下他寫過 */
+  replyNoted?: true;
   /** 回信寫到一半就停了：收到的字留著，她按「請他寫完」才接著寫 */
   replyCut?: true;
   /** 回信還沒在桌面打開 */
@@ -113,7 +117,8 @@ export function letterArrivesAt(letter: FutureLetter): Date {
 }
 /** 畫面上寫的寄達日：還在路上的照收信人那邊真正送到的那天，送到的照原本的 */
 export function letterArrivalDay(letter: FutureLetter): string {
-  return letter.delivered ? letter.deliverOn : zonedDay(letterArrivesAt(letter), recipientZone(letter));
+  const at = letterArrivesAt(letter);
+  return letter.delivered || Number.isNaN(at.getTime()) ? letter.deliverOn : zonedDay(at, recipientZone(letter));
 }
 /** 回信寫好了，還在路上 */
 export const isReplyOnTheWay = (letter: FutureLetter): boolean => isUserLetter(letter) && !letter.reply && !!letter.replyDraft;
@@ -153,18 +158,18 @@ export function parseLetterOutput(text: string, now: Date = new Date()): { deliv
   let title = "";
   for (let i = 0; i < Math.min(lines.length, 8); i += 1) {
     const line = lines[i].trim();
-    const dm = /^[【\[]?\s*寄達日\s*[】\]]?\s*[:：]\s*(.*)$/.exec(line);
+    const dm = /^[【\[]?\s*寄[達达]日\s*[】\]]?\s*[:：]\s*(.*)$/.exec(line);
     if (dm && dateIdx < 0) { dateIdx = i; rawDate = dm[1]; continue; }
-    const tm = /^[【\[]?\s*標題\s*[】\]]?\s*[:：]\s*(.*)$/.exec(line);
+    const tm = /^[【\[]?\s*(?:標題|标题)\s*[】\]]?\s*[:：]\s*(.*)$/.exec(line);
     if (tm && titleIdx < 0) { titleIdx = i; title = tm[1].trim(); }
   }
   const bodyStart = Math.max(dateIdx, titleIdx) + 1;
   const body = lines.slice(bodyStart).join("\n").trim();
   // 停在欄位名稱（「標題」）：還沒有正文，不能寄出
-  if (/^[【\[]?\s*(?:寄達日?|標題?)\s*[】\]]?$/.test(body)) return null;
+  if (/^[【\[]?\s*(?:寄[達达]?日?|標題?|标题?)\s*[】\]]?$/.test(body)) return null;
   if (!body) return null;
 
-  const dm = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})/.exec(rawDate);
+  const dm = /(?<!\d)(\d{4})\D+(\d{1,2})\D+(\d{1,2})(?!\d)/.exec(halfWidthDigits(rawDate));
   const parsed = dm ? parseLocalDate(`${dm[1]}-${dm[2].padStart(2, "0")}-${dm[3].padStart(2, "0")}`) : null;
   const min = addDays(now, MIN_DAYS);
   const max = addDays(now, MAX_DAYS);
@@ -182,12 +187,17 @@ async function buildLetterBackground(
   characterId: string,
   identity: ReturnType<typeof resolveUserIdentity>,
   names: { char: string; user: string },
-  query: string,
+  /** 近況（一則一行）和這次在說的事；找完記憶再問一次，等的時候收回的話就不在了 */
+  read: () => { recent: string; about: string },
   /** 寫信的那個時刻；補寫以前的信時，之後才知道的事都不帶 */
   asOf?: number,
+  /** 回慢信：先看信、再看近況 */
+  slowReply = false,
 ): Promise<string> {
-  const { core, recalled } = await loadAppMemories(characterId, query.slice(-600) || "信", asOf);
-  const world = buildAppWorldSetting(characterId, "letters", [query, core, recalled].filter(Boolean).join("\n"), names);
+  const queryOf = ({ recent, about }: ReturnType<typeof read>, aboutFirst: boolean) => (aboutFirst ? [about, recent] : [recent, about]).join("\n");
+  const { core, recalled } = await loadAppMemories(characterId, queryOf(read(), slowReply).slice(-600) || "信", asOf);
+  const now = read(), lines = [...now.recent.split("\n"), now.about].filter(line => line.trim());
+  const world = buildAppWorldSetting(characterId, "letters", [queryOf(now, slowReply), core, recalled].filter(Boolean).join("\n"), names, { recent: depth => lines.slice(-depth).join("\n") });
   const idLines = formatUserIdentityLines(identity, names.user);
   return [
     world ? `世界設定（參考）：\n${world}` : "",
@@ -201,7 +211,7 @@ async function buildLetterBackground(
 function recentOwnLetters(characterId: string): string {
   return loadFutureLetters()
     .filter(l => l.characterId === characterId && !isUserLetter(l) && l.body)
-    .sort((a, b) => b.writtenAt.localeCompare(a.writtenAt))
+    .sort((a, b) => compareTime(b.writtenAt, a.writtenAt))
     .slice(0, 3)
     .map(l => {
       const body = l.body.replace(/\s+/g, " ").trim();
@@ -223,10 +233,13 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
   const identity = resolveUserIdentity(characterId, "letters");
   const userName = identity?.name?.trim() || "對方";
   const names = { char: character.name, user: userName };
-  const recent = recentPrivateChatLines(characterId, names, 20);
-  const background = await buildLetterBackground(characterId, identity, names, [recent, userNote ?? ""].join("\n"));
+  const readRecent = () => recentPrivateChatLines(characterId, names, 20);
+  const background = await buildLetterBackground(characterId, identity, names, () => ({ recent: readRecent(), about: userNote ?? "" }));
+  if (isCharacterGone(characterId)) return { ok: false, error: CHARACTER_GONE_MESSAGE };
+  const recent = readRecent();
 
-  const today = localDateString();
+  // 她那邊的今天；寄達日也從這天算，寫到跨過半夜日子不會自己多一天
+  const today = zonedDay(new Date(), userLetterZone());
   const systemLines: string[] = [];
   systemLines.push(
     `你是「${character.name}」。`,
@@ -270,7 +283,8 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
     { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1500), label: character.name },
   );
   if (!result.content) return { ok: false, error: result.error || "這次沒寫成，晚點再試" };
-  const parsed = parseLetterOutput(result.content);
+  if (isCharacterGone(characterId)) return { ok: false, error: CHARACTER_GONE_MESSAGE }; // 等的時候他被刪了：不留
+  const parsed = parseLetterOutput(result.content, parseLocalDate(today) ?? new Date());
   if (!parsed) return { ok: false, error: "這次沒寫成，晚點再試" };
 
   const letter: FutureLetter = {
@@ -335,7 +349,7 @@ export function listUnopenedEnvelopes(): EnvelopeItem[] {
     if (isUserLetter(l) && l.reply && l.replyOpened === false) out.push({ letter: l, kind: "reply" });
   }
   const at = (e: EnvelopeItem) => (e.kind === "reply" ? e.letter.replyAt : e.letter.deliveredAt) ?? "";
-  return out.sort((a, b) => at(a).localeCompare(at(b)));
+  return out.sort((a, b) => compareTime(at(a), at(b)));
 }
 
 export function markEnvelopeOpened(id: string, kind: "letter" | "reply"): void {
@@ -348,6 +362,8 @@ export function markEnvelopeOpened(id: string, kind: "letter" | "reply"): void {
 }
 
 export function formatWrittenDate(iso: string): string {
+  // 只有日期的照原樣：當成時刻的話，在美洲會變成前一天
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : localDateString(d);
 }
@@ -362,7 +378,7 @@ export function sendSlowLetter(characterId: string, body: string, days: number, 
     id: `fl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     characterId,
     writtenAt: now.toISOString(),
-    deliverOn: localDateString(addDays(now, delay)),
+    deliverOn: nextDay(zonedDay(now, userLetterZone()), delay),
     title: "慢信",
     body: text,
     delivered: false,
@@ -377,8 +393,8 @@ export function sendSlowLetter(characterId: string, body: string, days: number, 
 /** 她看過他的信（或回信），之後還沒寄過信給他：這次寄的就是回信 */
 function isAnswering(characterId: string): boolean {
   const letters = loadFutureLetters().filter(l => l.characterId === characterId);
-  const read = letters.map(l => isUserLetter(l) ? (l.reply && l.replyOpened !== false ? l.replyAt : "") : (l.delivered && l.opened !== false ? l.deliveredAt : "")).filter(Boolean).sort().at(-1);
-  return !!read && !letters.some(l => isUserLetter(l) && l.writtenAt > read);
+  const read = letters.map(l => isUserLetter(l) ? (l.reply && l.replyOpened !== false ? l.replyAt : "") : (l.delivered && l.opened !== false ? l.deliveredAt : "")).filter((at): at is string => Boolean(at)).sort(compareTime).at(-1);
+  return !!read && !letters.some(l => isUserLetter(l) && compareTime(l.writtenAt, read) > 0);
 }
 
 /**
@@ -390,11 +406,11 @@ export function askAboutLetter(characterId: string, userName: string, now = Date
   if (!waiting.length) return "";
   const arrivedAt = (l: FutureLetter) => (isUserLetter(l) ? l.replyAt : l.deliveredAt) ?? "";
   const settled = new Set(waiting.filter(l => hisLetterCameUp(characterId, arrivedAt(l)) || toldNotToAsk(characterId, arrivedAt(l))
-    || loadFutureLetters().some(o => o.characterId === characterId && isUserLetter(o) && o.writtenAt > arrivedAt(l))).map(l => l.id));
+    || loadFutureLetters().some(o => o.characterId === characterId && isUserLetter(o) && compareTime(o.writtenAt, arrivedAt(l)) > 0)).map(l => l.id));
   if (settled.size) saveFutureLetters(loadFutureLetters().map(l => { if (!settled.has(l.id)) return l; const { unspoken: _done, ...rest } = l; return rest; }));
   const today = zonedDay(new Date(now), userLetterZone());
   const ask = waiting.filter(l => !settled.has(l.id) && arrivedAt(l) && canAskFrom(arrivedAt(l), userLetterZone()) <= today)
-    .sort((a, b) => arrivedAt(b).localeCompare(arrivedAt(a)))[0];
+    .sort((a, b) => compareTime(arrivedAt(b), arrivedAt(a)))[0];
   return ask ? askAboutLetterLine(userName, isUserLetter(ask)) : "";
 }
 
@@ -405,8 +421,9 @@ export function letterLengthRule(userName: string, min: number, max: number): st
   return `長短先照${userName}交代的，沒交代就照你平常說話的長短：一般 ${min}～${max} 字，話少或${userName}說不用多時可以更短，最多 ${max} 字；禁止為了湊字數補感想或往事。`;
 }
 
-/** 角色回信：口吻貼角色、本體角色帶身分說明，100～400 字。written：上次寫到一半的，從斷掉的地方接下去。 */
-async function writeReplyLetter(letter: FutureLetter, onSend: () => void, written = ""): Promise<{ text: string; cut: boolean }> {
+/** 角色回信：口吻貼角色、本體角色帶身分說明，100～400 字。written：上次寫到一半的，從斷掉的地方接下去。
+ * onSend：要送出前叫一次；回 false（信或角色在找記憶時刪掉了）就不送，回 null */
+async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, written = ""): Promise<{ text: string; cut: boolean } | null> {
   const character = loadCharacters().find(c => c.id === letter.characterId);
   if (!character) throw new Error("找不到這個角色");
   const slot = resolveAppBinding(loadBindingConfig(), letter.characterId, "letters");
@@ -418,9 +435,10 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void, writte
   const names = { char: character.name, user: userName };
   const { receivedAt, arrival, writtenAt } = replyMoments(letter);
   // 他寫信那時還沒發生的對話不帶（隔幾天才開 App 補送時）
-  const recent = recentPrivateChatLines(letter.characterId, names, 12, 160, writtenAt.toISOString());
+  const readRecent = () => recentPrivateChatLines(letter.characterId, names, 12, 160, writtenAt.toISOString());
   // 想起的記憶照信的內容找（信裡提到的事），再加最近的私聊
-  const background = await buildLetterBackground(letter.characterId, identity, names, [letter.body, recent].join("\n"), writtenAt.getTime() < Date.now() ? writtenAt.getTime() : undefined);
+  const background = await buildLetterBackground(letter.characterId, identity, names, () => ({ recent: readRecent(), about: letter.body }), writtenAt.getTime() < Date.now() ? writtenAt.getTime() : undefined, true);
+  const recent = readRecent();
 
   const systemLines: string[] = [];
   systemLines.push(
@@ -450,7 +468,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void, writte
     `收到的信：\n${letter.body}`,
     "請開始回信。",
   ];
-  onSend();
+  if (!onSend()) return null;
   const result = await simpleLLMCall(
     apiConfig,
     [
@@ -487,11 +505,13 @@ export function writeSlowLetterReply(id: string, options: { ask?: boolean } = {}
     if (!target || !target.replyPending) return;
     // 真的要送出去才記次數：還沒設好 API 不算，設好之後照樣會自動回
     const reply = await writeReplyLetter(target, () => {
+      if (isCharacterGone(target.characterId) || !loadFutureLetters().some(l => l.id === id && l.replyPending)) return false;
       claimLetter(id, "reply");
       saveFutureLetters(loadFutureLetters().map(l => l.id === id ? { ...l, replyTries: (l.replyTries ?? 0) + 1 } : l));
+      return true;
     });
     // 等的時候他被刪了：回信不留；她寄的那封照舊留在信箱
-    if (isCharacterGone(target.characterId)) return;
+    if (!reply || isCharacterGone(target.characterId)) return;
     const all = loadFutureLetters();
     const letter = all.find(l => l.id === id);
     if (!letter || !letter.replyPending) return;
@@ -502,14 +522,28 @@ export function writeSlowLetterReply(id: string, options: { ask?: boolean } = {}
     letter.replyDueAt = arrival.toISOString();
     letter.replyDay = zonedDay(writtenAt, characterLetterZone(letter.characterId));
     saveFutureLetters(all);
-    noteWritten(letter);
+    noteDueReplies();
     postDueReplies();
   }, undefined, options);
 }
 
+/** 他「寫好回信」的那一刻到了才在私聊記下他寫過；先生成好的這時候還沒寫，不能先讓他記得 */
+function noteDueReplies(now = Date.now()): void {
+  for (const { id } of loadFutureLetters().filter(l => isReplyOnTheWay(l) && !l.replyNoted && !isCharacterGone(l.characterId) && !(replyMoments(l).writtenAt.getTime() > now))) {
+    const all = loadFutureLetters(), letter = all.find(l => l.id === id);
+    if (!letter) continue;
+    letter.replyNoted = true;
+    saveFutureLetters(all);
+    noteWritten(letter);
+  }
+}
+
 /** 到了時刻的回信送到：放進信箱，私聊提示一句 */
 export function postDueReplies(now = Date.now()): number {
-  const due = loadFutureLetters().filter(l => isReplyOnTheWay(l) && !isCharacterGone(l.characterId) && !(Date.parse(l.replyDueAt ?? "") > now));
+  // 送達時刻存壞了：照這封信重新算一次，不會馬上送到，也不會永遠卡著
+  const dueAt = (l: FutureLetter) => { const at = Date.parse(l.replyDueAt ?? ""); return Number.isNaN(at) ? replyMoments(l).arrival.getTime() : at; };
+  noteDueReplies(now);
+  const due = loadFutureLetters().filter(l => isReplyOnTheWay(l) && !isCharacterGone(l.characterId) && !(dueAt(l) > now));
   for (const { id } of due) {
     const all = loadFutureLetters();
     const letter = all.find(l => l.id === id);
@@ -518,7 +552,7 @@ export function postDueReplies(now = Date.now()): number {
     if (letter.replyDraftCut) letter.replyCut = true;
     delete letter.replyDraft;
     delete letter.replyDraftCut;
-    letter.replyAt = letter.replyDueAt ?? new Date(now).toISOString();
+    letter.replyAt = new Date(Number.isNaN(dueAt(letter)) ? now : dueAt(letter)).toISOString();
     letter.replyOpened = false;
     letter.unspoken = true;
     saveFutureLetters(all);
@@ -539,7 +573,8 @@ export function finishSlowLetterReply(id: string): Promise<void> {
     const target = loadFutureLetters().find(l => l.id === id);
     if (!target?.reply || !target.replyCut) return;
     const written = target.reply;
-    const more = await writeReplyLetter(target, () => {}, written);
+    const more = await writeReplyLetter(target, () => !isCharacterGone(target.characterId) && loadFutureLetters().some(l => l.id === id && l.reply === written), written);
+    if (!more || isCharacterGone(target.characterId)) return;
     if (!/[\p{L}\p{N}]/u.test(resumeAddition(written, more.text))) throw new Error("這次沒有接下去，可以再按一次");
     const all = loadFutureLetters();
     const letter = all.find(l => l.id === id);

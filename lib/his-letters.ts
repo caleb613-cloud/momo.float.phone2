@@ -11,6 +11,8 @@ import { daysBetween, futureDaysIn } from "./date-anchors";
 import { FUTURE_LETTERS_UPDATED_EVENT, OWN_LETTER_DAYS_MAX, letterClaimedAt, letterLengthRule, claimLetter, loadFutureLetters, addOwnLetter, isUserLetter, releaseLetterClaim, removeLetters, userLetterZone, type FutureLetter } from "./future-letters";
 import { nextDay, zonedDay } from "./letter-post";
 import type { LetterInReply } from "./letter-tag";
+import { halfWidthDigits } from "./number-draft";
+import { compareTime } from "./time-order";
 
 export const HIS_LETTERS_KEY = "float_his_letters_v1";
 registerKvMigration(HIS_LETTERS_KEY);
@@ -75,11 +77,14 @@ const SPECIAL = "生日|紀念日|週年|周年|情人節";
 const SPECIAL_RE = new RegExp(SPECIAL);
 
 /** 資料裡寫的「生日：4月12日」「3/5 是紀念日」：今年過了就算明年 */
-function yearlyDays(text: string, today: string): Array<{ what: string; day: string }> {
+function yearlyDays(written: string, today: string): Array<{ what: string; day: string }> {
+  const text = halfWidthDigits(written), iso = "\\d{4}-(\\d{1,2})-(\\d{1,2})(?!\\d)";
   const date = "(\\d{1,2})\\s*(?:月|/)\\s*(\\d{1,2})\\s*[日號]?";
   const found = [
     ...text.matchAll(new RegExp(`(${SPECIAL})[^。；;\\n\\d]{0,6}(?:\\d{4}\\s*[年/-]\\s*)?${date}`, "g")),
     ...text.matchAll(new RegExp(`${date}[^。；;，,\\n\\d]{0,6}(${SPECIAL})`, "g")),
+    ...text.matchAll(new RegExp(`(${SPECIAL})[^。；;\\n\\d]{0,6}${iso}`, "g")),
+    ...text.matchAll(new RegExp(`${iso}[^。；;，,\\n\\d]{0,6}(${SPECIAL})`, "g")),
   ];
   return found.flatMap(m => {
     const [month, day] = /^\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[3]];
@@ -156,7 +161,7 @@ export function keepHisLetter(characterId: string, written: LetterInReply, now =
 
 /** 她重試那次回覆：那次夾著、還沒寄到的信也當沒寫過。已經送到或她偷看過的留著。 */
 export function withdrawHisLetters(characterId: string, since: string): void {
-  const gone = ownLetters(characterId).filter(l => !l.delivered && !l.peeked && l.writtenAt >= since);
+  const gone = ownLetters(characterId).filter(l => !l.delivered && !l.peeked && compareTime(l.writtenAt, since) >= 0);
   if (!gone.length) return;
   removeLetters(gone.map(l => l.id));
   releaseLetterClaim(characterId, "own");

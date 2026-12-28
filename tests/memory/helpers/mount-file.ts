@@ -15,6 +15,7 @@ export function mountFile(file: string, name: string, modules: Record<string, un
     const memo = (make: () => unknown, deps: unknown[]) => { const i = at++; if (!slots[i] || !same(deps, slots[i].deps)) slots[i] = { deps, value: make() }; return slots[i].value; };
     const react = {
         useId: () => "id",
+        useReducer: (fn: (state: unknown, action: unknown) => unknown, init: unknown) => { const i = at++; if (!(i in slots)) slots[i] = init; return [slots[i], (action: unknown) => { slots[i] = fn(slots[i], action); }]; },
         memo: (fn: unknown) => fn, forwardRef: (fn: unknown) => fn, startTransition: (fn: () => void) => fn(), useDeferredValue: (v: unknown) => v, useSyncExternalStore: (_: unknown, get: () => unknown) => get(), useEffect, useLayoutEffect: useEffect, useMemo: memo, useCallback: (fn: unknown, deps: unknown[]) => memo(() => fn, deps),
         useRef: (current: unknown) => slots[at++] ??= { current },
         useState: (init: unknown) => { const i = at++; if (!(i in slots)) slots[i] = typeof init === "function" ? (init as () => unknown)() : init; return [slots[i], (v: unknown) => { slots[i] = typeof v === "function" ? (v as (x: unknown) => unknown)(slots[i]) : v; }]; },
@@ -24,7 +25,7 @@ export function mountFile(file: string, name: string, modules: Record<string, un
     const blank = new Proxy({}, { get: () => () => undefined });
     const js = ts.transpileModule(readFileSync(file, "utf8"), { fileName: file, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
     const out: Record<string, any> = {};
-    Function("exports", "require", ...Object.keys(globals), js)(out, (id: string) => known[id] ?? blank, ...Object.values(globals));
+    Function("exports", "require", ...Object.keys(globals), js + (/^\w+$/.test(name) ? `\nif (!exports.${name} && typeof ${name} !== "undefined") exports.${name} = ${name};` : ""))(out, (id: string) => known[id] ?? blank, ...Object.values(globals));
     const flat = (tree: unknown): El[] => Array.isArray(tree) ? tree.flatMap(flat) : tree && typeof tree === "object" && "props" in tree ? [tree as El, ...flat((tree as El).props.children)] : [];
     return {
         out,

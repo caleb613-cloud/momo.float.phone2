@@ -6,6 +6,8 @@
 import { deleteChatMessagesByIds, loadChatMessages, loadChatSessions, createOrGetSession, pushChatMessage, updateChatMessage, type ChatMessage, type LetterEvent } from "./chat-storage";
 import { loadChatOfflineTurns } from "./chat-offline-storage";
 import { isCharacterGone } from "./gone";
+import { loadCharacters } from "./character-storage";
+import { compareTime } from "./time-order";
 import { nextDay, zonedDay } from "./letter-post";
 
 /** 同一封信的同一件事只有一個編號：兩個分頁、還原備份都不會多出一行 */
@@ -76,7 +78,7 @@ export function writtenLetterNote(userName: string, letter: { title?: string; bo
 /** 帶「信」字但不是在說信的詞 */
 const NOT_A_LETTER = /相信|微信|簡訊|短信|電信|自信|迷信|誠信|守信|通信|確信|堅信|輕信|威信|信(?:任|用|心|號|仰|念|息|義|徒|託|賴|奉|貸)|信不信|不信|[我你妳他她]信[我你妳他她]|信(?:了|得過)(?=[我你妳他她])/g;
 /** 她在說她自己寄的那封、他在說她寄來的那封，都不算提到他的信 */
-const HERS_FROM_HER = /(?:我|剛)(?:有|剛|又|也|才)?(?:寄|寫)(?:了|過|的)?(?:給你的|一封)?信(?:給你)?|(?:寄|寫)(?:了)?(?:一封)?信給你|我的(?:慢)?信|給你的信/g;
+const HERS_FROM_HER = /(?:我|剛)(?:有|剛|又|也|才)?(?:寄|寫)(?:了|過|的)?(?:給你的|一封)?信(?:給你)?|(?:寄|寫)(?:了)?(?:一封)?信給你|(?<!給)我的(?:慢)?信|給你的信/g;
 const HERS_FROM_HIM = /(?:你|妳)(?:寄|寫)?(?:來|給我)?的(?:慢)?信/g;
 
 /** 別人寄的、公事的信：不是在說他寄的那封 */
@@ -91,7 +93,11 @@ const HIS_FROM_HER = new RegExp(`那封|[你他]寄(?:來|給我)?的${NOT_OTHER
 /** 問的是別的東西收到沒，不算問過信 */
 const ASKED_OTHER = /(?:轉帳|匯款|紅包|包裹|禮物|衣服|快遞|外送|照片|圖片|檔案|訊息|驗證碼|薪水|錢)[^。！？!?\n]{0,14}(?:收到|拿到|看到?了?[沒嗎]|到了?[沒嗎])|(?:有沒有)?收到[^。！？!?\n]{0,8}(?:轉帳|匯款|紅包|包裹|禮物|衣服|快遞|外送|照片|圖片|檔案|訊息|驗證碼|薪水|錢)/g;
 
-export function mentionsHisLetter(text: string, speaker: "user" | "character"): boolean {
+/** 「你寫給我的信件」就是他的信，不是公事的信件 */
+const HIS_AS_MAIL = /((?:[你他]|我)(?:寫|寄)(?:來|給[我你妳])的(?:那封)?)信件/g;
+
+export function mentionsHisLetter(said: string, speaker: "user" | "character"): boolean {
+  const text = said.replace(HIS_AS_MAIL, "$1信");
   // 拿掉這些之後還有「信」字，說的就是他寄的那封：「信有收到嗎」「妳看了沒，那封信」都算
   const rest = text.replace(OTHER_MAIL, "").replace(NOT_A_LETTER, "").replace(speaker === "user" ? HERS_FROM_HER : HERS_FROM_HIM, "");
   return rest.includes("信") || (speaker === "character" && ASKED_ARRIVED.test(rest.replace(ASKED_OTHER, ""))) || (speaker === "user" ? HIS_FROM_HER : HIS_FROM_HIM).test(rest);
@@ -100,12 +106,17 @@ export function mentionsHisLetter(text: string, speaker: "user" | "character"): 
 /** 這個時刻之後，私聊、群聊、線下有沒有人提過他寄的信 */
 export function hisLetterCameUp(characterId: string, since: string): boolean {
   const heard = (text: string | undefined, speaker: "user" | "character") => Boolean(text && mentionsHisLetter(text, speaker));
+  const nameOf = (id: string) => loadCharacters().find(item => item.id === id)?.name?.trim() ?? "";
+  const mine = nameOf(characterId);
   for (const session of loadChatSessions()) {
+    // 群裡指名叫別人（「阿明，你的信收到了」）說的是那個人的信
+    const others = session.isGroup ? (session.participantIds ?? []).filter(id => id !== characterId).map(nameOf).filter(name => name.length >= 2 && name !== mine) : [];
+    const toSomeoneElse = (text: string | undefined) => Boolean(text && others.some(name => text.includes(name)) && !(mine && text.includes(mine)));
     if (session.isGroup ? !session.participantIds?.includes(characterId) : session.contactId !== characterId) continue;
-    const said = (m: ChatMessage) => m.createdAt > since && !m.isRetracted && !m.nativeToolCalls?.length && m.mediaType !== "tool_call"
-      && (m.role === "user" ? heard(m.content, "user") : m.role === "assistant" && (!session.isGroup || m.senderCharacterId === characterId) && heard(m.content, "character"));
+    const said = (m: ChatMessage) => compareTime(m.createdAt, since) > 0 && !m.isRetracted && !m.nativeToolCalls?.length && m.mediaType !== "tool_call"
+      && (m.role === "user" ? !toSomeoneElse(m.content) && heard(m.content, "user") : m.role === "assistant" && (!session.isGroup || m.senderCharacterId === characterId) && heard(m.content, "character"));
     if (loadChatMessages(session.id).some(said)) return true;
-    if (loadChatOfflineTurns(session.id).some(turn => turn.createdAt > since && (heard(turn.userContent, "user") || heard(turn.assistantContent, "character")))) return true;
+    if (loadChatOfflineTurns(session.id).some(turn => compareTime(turn.createdAt, since) > 0 && (heard(turn.userContent, "user") || heard(turn.assistantContent, "character")))) return true;
   }
   return false;
 }
@@ -113,7 +124,9 @@ export function hisLetterCameUp(characterId: string, since: string): boolean {
 /** 信到了之後她叫他別再問東問西：信也不問了 */
 export function toldNotToAsk(characterId: string, since: string): boolean {
   return loadChatSessions().some(session => !session.isGroup && session.contactId === characterId
-    && loadChatMessages(session.id).some(m => m.role === "user" && m.createdAt > since && !m.isRetracted && /(?:別|不要|不想你)(?:再|又|一直|老是)*問(?:了|我|東|這|那|啦)?/.test(m.content)));
+    && loadChatMessages(session.id).some(m => m.role === "user" && compareTime(m.createdAt, since) > 0 && !m.isRetracted
+      // 「不要問老闆薪水」是別件事
+      && /(?:別|不要|不想你)(?:再|又|一直|老是)*問(?=$|[了我東這那啦喔哦囉嘛吧啊信來，,。！!？?；;～~\s])/.test(m.content)));
 }
 
 /** 她那邊的隔天起才可以問 */

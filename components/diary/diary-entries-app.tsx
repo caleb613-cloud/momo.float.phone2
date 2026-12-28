@@ -37,6 +37,7 @@ import {
 } from "@/lib/diary-entry-storage";
 import type { DiaryEntry, DiaryEntryBlock, DiaryEntryTimerSettings, DiaryEntryTrigger } from "@/lib/diary-entry-types";
 import { readableDiaryBlocks } from "@/lib/diary-entry-utils";
+import { clipText } from "@/lib/clip-text";
 import { getThemeAssetDataUrl, saveThemeAssetFromBlob } from "@/lib/theme-storage";
 import { explainRequestFailure } from "@/lib/usage-log";
 import { loadMemoryConfig } from "@/lib/memory-storage";
@@ -106,9 +107,9 @@ function formatEntryTime(value: string): string {
   return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
 }
 
-function clipText(value: string, maxLength: number): string {
+function previewText(value: string, maxLength: number): string {
   const normalized = value.replace(/\s+/g, " ").trim();
-  return normalized.length > maxLength ? `${normalized.slice(0, maxLength)}...` : normalized;
+  return normalized.length > maxLength ? `${clipText(normalized, maxLength)}...` : normalized;
 }
 
 function blockPlainText(block: DiaryEntryBlock): string {
@@ -194,6 +195,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
   const entryMainRef = useRef<HTMLDivElement | null>(null);
   const entryTrashRef = useRef<HTMLDivElement | null>(null);
   const fontFileRef = useRef<HTMLInputElement | null>(null);
+  const fontTurnRef = useRef(0);
   const entryDragRef = useRef<DiaryEntryDragSession | null>(null);
   const entryDragClickSuppressedRef = useRef(false);
   const entryDragClickSuppressTimerRef = useRef<number | null>(null);
@@ -248,6 +250,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    const turn = fontTurnRef.current += 1;
 
     try {
       const assetId = await saveThemeAssetFromBlob(file, "font");
@@ -255,11 +258,14 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       if (!dataUrl) {
         throw new Error("字型資源沒有儲存成功");
       }
+      // 等的時候又選了別的、或按了恢復預設：以最後按的為準
+      if (turn !== fontTurnRef.current) return;
       saveDiaryEntryFontAssetId(assetId);
       setDiaryFontAssetId(assetId);
       setDiaryFontDataUrl(dataUrl);
       notify(`日記字型已上傳：${file.name}`);
     } catch (error) {
+      if (turn !== fontTurnRef.current) return;
       notify("日記字型上傳失敗：" + String(error));
     }
   }, [notify]);
@@ -271,6 +277,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
   }, []);
 
   const handleDiaryFontReset = useCallback(() => {
+    fontTurnRef.current += 1;
     saveDiaryEntryFontAssetId(null);
     saveDiaryEntryFontScale(1);
     setDiaryFontAssetId(null);
@@ -314,8 +321,13 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       refreshEntries();
       setSettings(loadDiaryEntryTimerSettings());
     };
+    const handleSettingsUpdated = () => setSettings(loadDiaryEntryTimerSettings());
     window.addEventListener(DIARY_ENTRIES_UPDATED_EVENT, handleEntriesUpdated);
-    return () => window.removeEventListener(DIARY_ENTRIES_UPDATED_EVENT, handleEntriesUpdated);
+    window.addEventListener(DIARY_ENTRY_TIMER_SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
+    return () => {
+      window.removeEventListener(DIARY_ENTRIES_UPDATED_EVENT, handleEntriesUpdated);
+      window.removeEventListener(DIARY_ENTRY_TIMER_SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
+    };
   }, [refreshEntries]);
 
   const resolveTargets = useCallback((characterIds: string[]): Character[] => {
@@ -380,6 +392,8 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
 
       if (createdEntries.length > 0) flipFromRef.current = shootSpread(spreadWrapRef.current);
       refreshEntries();
+      // 寫的時候離開又回來的話，畫面上的是另一個手記：也要跟著重讀
+      if (createdEntries.length > 0) window.dispatchEvent(new CustomEvent(DIARY_ENTRIES_UPDATED_EVENT));
       if (createdEntries.length === 1 && failedNames.length === 0) {
         notify(createdEntries[0].cut ? `${createdEntries[0].characterName}的日記沒寫完，先留著半篇。` : `${createdEntries[0].characterName} 寫了一篇日記。`);
       } else if (createdEntries.length > 0) {
@@ -561,6 +575,8 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
   const handleEntryPointerDown = useCallback((event: PointerEvent<HTMLButtonElement>, entry: DiaryEntry) => {
     if (!activeCharacterId) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    // 正拖著的時候第二根手指碰到：不換人，不然第一根放開時沒人收尾，整頁會捲不動
+    if (entryDragRef.current?.dragging) return;
     clearEntryDragTimer();
     const rect = event.currentTarget.getBoundingClientRect();
     const target = event.currentTarget;
@@ -663,8 +679,8 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
   const homeBook = books.find(book => book.characterId === homeBookId) ?? books[0] ?? null;
   const homeEntry = homeBook?.entries[0] ?? null;
   const avatarOf = (entry: DiaryEntry) => characters.find(character => character.id === entry.characterId)?.avatar ?? "";
-  /** 換照片之後列表會重讀，打開的那篇跟著拿新的 */
-  const latest = (entry: DiaryEntry) => entries.find(item => item.id === entry.id) ?? entry;
+  /** 換照片之後列表會重讀，打開的那篇跟著拿新的；在別處刪掉的就收起來 */
+  const openEntry = activeEntry ? entries.find(item => item.id === activeEntry.id) ?? null : null;
   const photoEntry = photoMenu ? entries.find(entry => entry.id === photoMenu.entryId) : undefined;
   const homeEntryId = homeEntry?.id;
   const flippedEntryRef = useRef(homeEntryId);
@@ -846,13 +862,13 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
         />
       ) : null}
 
-      {activeEntry ? (
+      {openEntry ? (
         <DiaryEntryDetail
-          entry={latest(activeEntry)}
-          avatar={avatarOf(activeEntry)}
-          onPhoto={anchor => setPhotoMenu({ entryId: activeEntry.id, anchor })}
-          onDelete={() => setDeleteCandidateEntry(activeEntry)}
-          onRetry={generatingCharacterIds.includes(activeEntry.characterId) ? undefined : () => { setActiveEntry(null); void generateForCharacters([activeEntry.characterId]); }}
+          entry={openEntry}
+          avatar={avatarOf(openEntry)}
+          onPhoto={anchor => setPhotoMenu({ entryId: openEntry.id, anchor })}
+          onDelete={() => setDeleteCandidateEntry(openEntry)}
+          onRetry={generatingCharacterIds.includes(openEntry.characterId) ? undefined : () => { setActiveEntry(null); void generateForCharacters([openEntry.characterId]); }}
           onClose={() => setActiveEntry(null)}
         />
       ) : null}
@@ -1057,7 +1073,7 @@ function DiaryEntryCardContent({ entry }: { entry: DiaryEntry }) {
     <>
       <time dateTime={entry.createdAt}>{formatEntryTime(entry.createdAt)}</time>
       <strong>{entry.title}</strong>
-      <span className="diary-entry-card-text">{clipText(preview || entry.body, 130)}</span>
+      <span className="diary-entry-card-text">{previewText(preview || entry.body, 130)}</span>
       {markers.length > 0 ? <span className="diary-entry-markers">{markers.join(" · ")}</span> : null}
     </>
   );
@@ -1184,13 +1200,15 @@ function DiaryEntryTimerSettingsPanel({ characters, settings, generatingCharacte
 
   const request = (patch: DiaryTimerPatch) => {
     setHint("");
-    if (addsDiaryTimerCalls(settings, patch, allIds)) setPending(patch);
+    // 照真正存著的那份比：別處可能剛改過
+    if (addsDiaryTimerCalls(loadDiaryEntryTimerSettings(), patch, allIds)) setPending(patch);
     else onChange(patch);
   };
 
   // 不會增加呼叫的間隔直接存；開著時縮短間隔要按「套用」再確認
   const settleHours = () => {
-    if (settings.enabled && hours < settings.intervalHours) return;
+    const saved = loadDiaryEntryTimerSettings();
+    if ((settings.enabled || saved.enabled) && hours < Math.max(settings.intervalHours, saved.intervalHours)) return;
     if (hours !== settings.intervalHours) onChange({ intervalHours: hours });
     setHoursDraft(String(hours));
   };
@@ -1304,7 +1322,9 @@ function DiaryEntryWritePanel({ characters, allHidden, generatingCharacterIds, o
   onGenerateMany: (characterIds: string[], trigger?: DiaryEntryTrigger) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const [selectedImmediateIds, setSelectedImmediateIds] = useState<string[]>([]);
+  const [picked, setSelectedImmediateIds] = useState<string[]>([]);
+  // 選了之後被隱藏、刪掉的不算，看不到的不會被叫去寫
+  const selectedImmediateIds = picked.filter(id => characters.some(character => character.id === id));
   const [confirming, setConfirming] = useState(false);
   const busy = confirming || generatingCharacterIds.length > 0;
   const [, refreshStyle] = useState(0);
@@ -1489,7 +1509,7 @@ function DiaryBlockView({ block, tail }: { block: DiaryEntryBlock; tail?: ReactN
   if (block.type === "correction") {
     return (
       <p className="diary-entry-correction">
-        <del>{block.text}</del>
+        {block.text !== block.replacement ? <del>{block.text}</del> : null}
         {block.replacement ? <ins>{block.replacement}</ins> : null}{tail}
       </p>
     );
