@@ -195,15 +195,15 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                 )}
 
                 {/* 已安裝外掛 */}
-                <div>
-                    <div className="settings-menu-section-title">已安裝外掛</div>
-                    <span className="menu-desc" style={{ margin: "6px 8px 12px", display: "flex", alignItems: "center", gap: 6 }}>
+                <div className="menu-group">
+                    <p className="menu-group-title">已安裝外掛</p>
+                    <span className="menu-group-desc" style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         <span style={{ width: 7, height: 7, borderRadius: 999, background: statusColor, flex: "0 0 auto" }} />
                         {statusText}
                     </span>
 
                     {plugins.length === 0 ? (
-                        <div className="menu-group">
+                        <div className="menu-group-part">
                             <div className="ui-empty">
                                 <Puzzle size={30} strokeWidth={1.2} />
                                 <div>
@@ -213,7 +213,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                             </div>
                         </div>
                     ) : (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                        <>
                             {plugins.map(p => {
                                 const errorCount = pluginErrors(p.manifest.id);
                                 const hasSettings = (p.manifest.settings?.length ?? 0) > 0;
@@ -221,7 +221,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                 const running = p.enabled && !safeMode && runtimeState.activeIds.includes(p.manifest.id);
                                 const notRunning = p.enabled && !safeMode && !running;
                                 return (
-                                    <div className="menu-group" key={p.manifest.id}>
+                                    <div className="menu-group-part" key={p.manifest.id}>
                                         {/* 頭部 */}
                                         <div className="menu-item" style={{ cursor: "default", alignItems: "flex-start" }}>
                                             <div className="menu-icon" style={iconWrap("#8b5cf6")}>
@@ -314,14 +314,14 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                     </div>
                                 );
                             })}
-                        </div>
+                        </>
                     )}
                 </div>
 
                 {/* 安裝 */}
-                <div>
-                    <div className="settings-menu-section-title">安裝外掛</div>
-                    <div className="menu-group" style={{ marginTop: 10 }}>
+                <div className="menu-group">
+                    <p className="menu-group-title">安裝外掛</p>
+                    <div className="menu-group-part">
                         <button className="menu-item" disabled={installing} onClick={() => { setHint(null); handlePickFile(); }}>
                             <div className="menu-icon" style={iconWrap("#38bdf8")}>
                                 <Download size={17} strokeWidth={1.6} />
@@ -330,7 +330,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                             <div className="menu-right"><ChevronRight size={16} /></div>
                         </button>
                         {hint && (
-                            <div style={{ padding: "10px 16px 0" }}>
+                            <div style={{ padding: "10px 16px 14px" }}>
                                 <span className="menu-desc" style={{ color: hint.ok ? "var(--c-success)" : "var(--c-danger)" }}>{hint.text}</span>
                             </div>
                         )}
@@ -339,9 +339,9 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                 </div>
 
                 {/* 執行日誌 */}
-                <div>
-                    <div className="settings-menu-section-title">執行日誌</div>
-                    <div className="menu-group" style={{ marginTop: 10 }}>
+                <div className="menu-group">
+                    <p className="menu-group-title">執行日誌</p>
+                    <div className="menu-group-part">
                         <button className="menu-item" onClick={() => setShowErrors(v => !v)}>
                             <div className="menu-icon" style={iconWrap("#94a3b8")}>
                                 <ScrollText size={17} strokeWidth={1.6} />
@@ -375,9 +375,9 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                 </div>
 
                 {/* 製作說明 */}
-                <div>
-                    <div className="settings-menu-section-title">製作說明</div>
-                    <div className="menu-group" style={{ marginTop: 10 }}>
+                <div className="menu-group">
+                    <p className="menu-group-title">製作說明</p>
+                    <div className="menu-group-part">
                         <button className="menu-item" onClick={() => setShowGuide(v => !v)}>
                             <div className="menu-icon" style={iconWrap("#f472b6")}>
                                 <FileText size={17} strokeWidth={1.6} />

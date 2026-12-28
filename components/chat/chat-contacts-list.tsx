@@ -559,8 +559,8 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                     )}
                     {isSendingAdd && addResult && (
                         <div className="page-menu">
-                            <p className="menu-group-desc mx-0">傳送好友申請</p>
                             <div className="menu-group">
+                                <p className="menu-group-title">傳送好友申請</p>
                                 <div className="menu-item !items-start">
                                     <textarea
                                         autoFocus

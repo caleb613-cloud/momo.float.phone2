@@ -39,7 +39,7 @@ function covered(a: string, b: string): number {
 }
 
 /** 事件那行的「[私聊 …] 名字: 」拿掉，只留說的話 */
-const spoken = (line: string) => line.replace(/^\s*\[[^\]]*\]\s*/, "").replace(/^[^:：\s]{1,20}[:：]\s*/, "").trim();
+export const spoken = (line: string) => line.replace(/^\s*\[[^\]]*\]\s*/, "").replace(/^[^:：\s]{1,20}[:：]\s*/, "").trim();
 
 /** 這條記憶是從這批的哪幾則來的（字詞重疊夠多的；都不夠就只取最像的那則；完全對不上就不記）。 */
 export function sourceMessagesOf(content: string, events: ReadonlyArray<{ id: string; content: string }>): string[] {

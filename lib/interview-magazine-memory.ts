@@ -79,7 +79,8 @@ export function recordInterviewMagazineProjectionEvent(input: RecordInterviewMag
   if (!input.issueId || characterIds.length === 0) return null;
 
   const userName = cleanText(input.userName, 80) || "共同受訪者";
-  const summary = normalizeUserNameToMacro(cleanText(input.summary, 1800), userName);
+  // 摘要照原文留：名字可能是別的詞或別人名字的一部分（小雨傘、小嵐），整批換掉會改到別人
+  const summary = cleanText(input.summary, 1800);
   if (!summary) return null;
 
   const timestamp = input.timestamp || new Date().toISOString();

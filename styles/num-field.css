@@ -24,3 +24,8 @@
 .num-field::-webkit-outer-spin-button, .num-field::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 /* 欄位名稱在上面、數字框在下面的：靠左放，不撐滿 */
 label > .num-field, .flex-col > .num-field { align-self: flex-start; }
+/* 最少 ＿ 天、最多 ＿ 天 */
+.day-range { display: inline-flex; flex-direction: column; gap: 4px; font-size: calc(13px * var(--app-text-scale, 1)); }
+.day-range-fields { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.day-range-fields > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.day-range-error { font-size: calc(12px * var(--app-text-scale, 1)); color: var(--c-danger); }

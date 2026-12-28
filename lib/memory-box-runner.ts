@@ -4,6 +4,7 @@
 
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
+import { memoryPeopleSection, memoryUserName } from "./memory-people";
 import type { MemoryEntry } from "./memory-types";
 import { loadMemoryConfig, loadMemoryEntriesByType, patchMemoryEntry, saveMemoryBatch } from "./memory-storage";
 import { markMemoryBusy, unmarkMemoryBusy } from "./memory-busy";
@@ -62,7 +63,7 @@ async function integrateBoxInner(characterId: string, characterName: string, box
     const timeZone = normalizeTimeZone(loadCharacters().find(item => item.id === characterId)?.timeZone) ?? getSystemTimeZone();
     const result = await simpleLLMCall(
         apiConfig,
-        [{ role: "user", content: buildIntegratePrompt(characterName, [...members], previous, timeZone) + MEMORY_WRITING_RULES }],
+        [{ role: "user", content: buildIntegratePrompt(characterName, [...members], previous, timeZone) + memoryPeopleSection(characterName, memoryUserName(characterId), "first") + "\n- 只能用上面已經有的內容，禁止新增關於使用者的事實。" + MEMORY_WRITING_RULES }],
         { temperature: 0.3, label: `事件盒整合·${characterName}` },
     );
     if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };

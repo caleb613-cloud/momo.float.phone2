@@ -19,24 +19,22 @@ import {
 export function FloatInviteSection({ characterId, accent }: { characterId: string; accent: string }) {
   const icon = { "--icon-color": accent } as CSSProperties;
   return (
-    <>
-      <div className="px-4 pt-3 pb-2 ts-12 font-medium text-[var(--c-text-title)] opacity-80">他會主動做的事</div>
-      <div className="menu-group">
-        {canInvite(characterId) && <InviteRow key={characterId} characterId={characterId} icon={icon} />}
-        <div className="menu-item">
-          <span className="chat-info-icon" style={icon}>
-            <MailOpen size={22} strokeWidth={1.75} />
-          </span>
-          <div className="menu-label-group">
-            <span className="menu-label">他會主動寫信給你</span>
-            <span className="menu-desc">一週最多一封，不多用 API</span>
-          </div>
-          <div className="menu-right">
-            <HisLettersToggle characterId={characterId} />
-          </div>
+    <div className="menu-group">
+      <p className="menu-group-title">他會主動做的事</p>
+      {canInvite(characterId) && <InviteRow key={characterId} characterId={characterId} icon={icon} />}
+      <div className="menu-item">
+        <span className="chat-info-icon" style={icon}>
+          <MailOpen size={22} strokeWidth={1.75} />
+        </span>
+        <div className="menu-label-group">
+          <span className="menu-label">他會主動寫信給你</span>
+          <span className="menu-desc">一週最多一封，不多用 API</span>
+        </div>
+        <div className="menu-right">
+          <HisLettersToggle characterId={characterId} />
         </div>
       </div>
-    </>
+    </div>
   );
 }
 

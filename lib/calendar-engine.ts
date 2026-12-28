@@ -481,9 +481,10 @@ async function resolveCalendarAssemblerInput(
 export function generateTodayCalendarSchedule(
   ownerType: CalendarOwnerType,
   ownerId: string,
+  options: { ask?: boolean } = {},
 ) {
   const now = new Date();
-  return generateWeeklyCalendarSchedule(ownerType, ownerId, getWeekStartIso(now), formatIsoDate(now));
+  return generateWeeklyCalendarSchedule(ownerType, ownerId, getWeekStartIso(now), formatIsoDate(now), options);
 }
 
 export type ScheduleGenerationResult = {
@@ -553,7 +554,7 @@ export async function generateWeeklyCalendarSchedule(
   ownerId: string,
   weekStart: string,
   onlyDate?: string,
-  options: { dates?: readonly string[]; useOutline?: boolean } = {},
+  options: { dates?: readonly string[]; useOutline?: boolean; /** 使用者自己按的：別的分頁在排時先問她 */ ask?: boolean } = {},
 ): Promise<ScheduleGenerationResult> {
   if (ownerType !== "character") {
     return { success: false, error: "使用者行程不支援 AI 生成，請手動填寫。" };
@@ -566,7 +567,7 @@ export async function generateWeeklyCalendarSchedule(
   if (dates.length === 0) return { success: false, error: "這一週已經過完了，過去的行程不會改動。" };
   if (generatingOwners.has(ownerId)) return { success: false, error: "正在排他的行程，等這次排完再按。" };
   beginOwnerSchedule(ownerId);
-  const releaseTab = await claimAcrossTabs(`calendar:${ownerId}`);
+  const releaseTab = await claimAcrossTabs(`calendar:${ownerId}`, { ask: options.ask });
   try {
     if (!releaseTab) return { success: false, error: "另一個分頁正在排他的行程，等它排完就好" };
     let calls = 0;

@@ -1,11 +1,13 @@
 // lib/character-delete-links.ts — 刪角色時一起拿掉「還會替他做事」的設定：冷場重連、定時日記、經期關心、專屬綁定。
 // 日記、作品、行程這些寫好的內容一律留著。
 import { loadDiaryEntryTimerSettings, saveDiaryEntryTimerSettings } from "./diary-entry-storage";
+import { clearUnproven } from "./memory-proof";
 import { loadIdleReconnectRules, removeIdleReconnectRule } from "./idle-reconnect-storage";
 import { loadMenstrualConfig, saveMenstrualConfig } from "./menstrual-storage";
 import { loadBindingConfig, saveBindingConfig } from "./settings-storage";
 
 export function clearDeletedCharacterRules(characterId: string): void {
+  clearUnproven(characterId);
   for (const rule of loadIdleReconnectRules()) if (rule.characterId === characterId) removeIdleReconnectRule(rule.id);
 
   const timer = loadDiaryEntryTimerSettings();

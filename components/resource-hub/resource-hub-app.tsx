@@ -1542,7 +1542,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                             </label>
                             {uploadFolder === CUSTOM_FOLDER && (
                                 <label>新分類名
-                                    <input className="rh-input" value={uploadFolderCustom} placeholder="例如：貼圖" onChange={e => setUploadFolderCustom(e.target.value)} />
+                                    <input className="rh-input" value={uploadFolderCustom} placeholder="例如：表情包" onChange={e => setUploadFolderCustom(e.target.value)} />
                                 </label>
                             )}
                             <div className="rh-form-field">

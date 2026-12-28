@@ -5,6 +5,9 @@
 import { NO_MATERIAL_MESSAGE } from "./memory-types";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
 import { firstTemperamentSection, temperamentFromSummary } from "./memory-temperament";
+import { memoryPeopleSection } from "./memory-people";
+import { userPronouns } from "./user-pronouns";
+import { addUnproven, asStory, checkProof, onlyFromStory, ownPart, proofCode, proofSection, sameScript, type ProofContext, type UnprovenMemory } from "./memory-proof";
 import type { MemoryEntry } from "./memory-types";
 import { isAnotherTime, memoryEventDateKey, resolveItemDate } from "./memory-event-time";
 import { isUserMemory } from "./memory-patch";
@@ -60,6 +63,8 @@ type SummaryContext = {
     persona: string;
     user: string;
     userName: string;
+    /** 她或他；沒設性別是空的 */
+    she: string;
     /** 角色那邊的時區（沒設就用使用者這邊的），事件時間與相對日期都照它算 */
     timeZone: string;
     /** 事件有沒有帶時間（聊天時間感知）；關掉時不做日期換算 */
@@ -80,6 +85,7 @@ function buildSummaryContext(characterId: string): SummaryContext {
         persona: persona,
         user: user,
         userName: identity?.name?.trim() || "使用者",
+        she: userPronouns(identity?.gender).third,
         timeZone: normalizeTimeZone(character?.timeZone) ?? getSystemTimeZone(),
         timeAware: resolvePromptTimeAware(),
     };
@@ -126,9 +132,10 @@ async function pickRelatedMemories(
 /** 劇情、漫卷、小劇場、共創、跑團寫進時間軸時帶的標記 */
 const FICTION_MARK = "故事情節，不是真的發生";
 
-export function buildSummaryAppendix(promptTemplate: string, relatedText: string, context: { persona?: string; user?: string; fiction?: boolean } = {}): string {
+export function buildSummaryAppendix(promptTemplate: string, relatedText: string, context: { persona?: string; user?: string; fiction?: boolean; reading?: boolean } = {}): string {
     const lines: string[] = [];
     if (context.fiction) lines.push(`事件記錄裡標了「${FICTION_MARK}」的，是一起寫或一起玩的故事：記成「我們一起寫／玩了什麼故事」，不要當成現實發生過的事；故事裡的事不要拿來糾正舊記憶。`);
+    if (context.reading) lines.push("前面標了「共讀《書名》」的，是一起看那本書時說的話：記成對那本書的看法，並寫出書名；書裡人物做的事、照書裡口氣講的話，禁止當成使用者自己現在的事。");
     if (!/\{\{persona\}\}/i.test(promptTemplate) && context.persona?.trim()) lines.push(`我是誰（人設摘要，用來判斷什麼值得記、用我的口吻記）：\n${context.persona.trim()}`);
     if (!/\{\{user\}\}/i.test(promptTemplate) && context.user?.trim()) lines.push(`對方的資料：\n${context.user.trim()}`);
     const hasRelated = /\{\{related\}\}/i.test(promptTemplate);
@@ -181,7 +188,7 @@ async function summarizeChunk(
     /** 整理過才收回或改過的訊息：跟這批一起送，不另外呼叫 */
     changes: ChangedMessage[] = [],
 ): Promise<ChunkResult> {
-    const formatted = formatTimelineForSummarization(chunk);
+    const formatted = formatTimelineForSummarization(chunk, { codeOf: proofCode });
     if (!formatted) return { success: false, error: "格式化事件資料失敗" };
 
     const { eventsText, earliest, latest } = formatted;
@@ -214,6 +221,7 @@ async function summarizeChunk(
             : withNames([personaText.trim(), lore() ? `世界設定：\n${lore()}` : ""].filter(Boolean).join("\n\n")),
         user: context.user,
         fiction: eventsText.includes(FICTION_MARK),
+        reading: chunk.some(entry => /^\[共讀《/.test(entry.content)),
     });
     // 一次掃完：換進去的內容（人設、聊天）裡就算有 {{…}} 或 $ 符號也原樣保留
     const spanTime = (iso: string) => (context.timeAware ? formatPromptTimestamp(iso, { timeZone: context.timeZone }).slice(1, -1) : "") || iso;
@@ -240,8 +248,10 @@ async function summarizeChunk(
         + appendix
         // 相對時間換成實際日期（事件有帶時間才給）
         + (context.timeAware ? buildSummaryTimeGuide(chunk, context.timeZone) : "")
+        + memoryPeopleSection(characterName, context.userName, "first")
         + MEMORY_WRITING_RULES
         + (askTemperament ? firstTemperamentSection() : "")
+        + proofSection(context.userName)
         + revisionSection(revisions);
     if (!eventsText.trim() || !summaryPrompt.includes(eventsText)) return { success: false, error: NO_MATERIAL_MESSAGE };
     // 一律要求拆成多條（自訂的舊式提示詞由補充要求補上格式）；舊式提示詞的結果解析不出來時，照舊存成一段。
@@ -288,6 +298,19 @@ async function summarizeChunk(
         const dayKeys = summaryDateKeys(chunk, context.timeZone);
         for (const item of items) item.content = annotateRelativeDays(item.content, dayKeys);
     }
+    // 核對出處：關於她的事找不到她說的話，就不存成她的事（只剩他自己的事的，存那部分）
+    const proofContext: ProofContext = { user: context.userName, she: context.she };
+    let proofs = checkProof(items, chunk, proofContext);
+    if (proofs.some(result => !result.ok)) proofs = checkProof(items, chunk, { ...proofContext, same: await sameScript() });
+    const refused = new Map<number, { reason: string; original: string }>();
+    const dropped = new Set<number>();
+    proofs.forEach((result, index) => {
+        if (result.ok) return;
+        const own = ownPart(items[index], proofContext);
+        refused.set(index, { reason: result.reason, original: items[index].content });
+        if (own) items[index] = { ...items[index], content: own, correct: undefined };
+        else dropped.add(index);
+    });
     const revised = resolveRevisions(revisions, revisions.targets.length ? parseRevisions(result.content) : new Map());
     if (items.length === 0 && revised.edits.length === 0) {
         settleChangedMessages(characterId, [...revisions.nothing, ...revised.done], revised.retry);
@@ -353,7 +376,18 @@ async function summarizeChunk(
     const batchIds = new Map<number, string>();
     // 新記憶的向量一次整批算好放進快取，下面逐條取時直接命中
     if (canEmbed) await prefetchEmbeddings([...items.filter(item => !item.correct).map(item => item.content), ...revised.edits.flatMap(edit => edit.content ? [edit.content] : [])], embeddingApiConfig!);
-    const sources = items.map(item => sourceMessagesOf(item.content, chunk));
+    const proofOf = (index: number) => { const result = proofs[index]; return result?.ok ? result.proof ?? [] : []; };
+    // 核對到的那幾則一定算來源，收回或改過時才跟得到
+    const sources = items.map((item, index) => Array.from(new Set([...sourceMessagesOf(item.content, chunk), ...proofOf(index).map(ref => ref.id)])));
+    // 只有故事當根據的：寫明是故事，不拿去糾正、也不併進現實的記憶
+    const story = new Set(items.flatMap((item, index) => onlyFromStory(item.content, sources[index], chunk) ? [index] : []));
+    for (const index of story) items[index] = { ...items[index], content: asStory(items[index].content), correct: undefined };
+    // 每條照自己對得上的紀錄歸來源；對不上的才照整批最多的那個
+    const sourceOf = (index: number) => {
+        const counts = new Map<string, number>();
+        for (const entry of chunk) if (sources[index].includes(entry.id)) counts.set(entry.sourceApp, (counts.get(entry.sourceApp) ?? 0) + 1);
+        return ([...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? dominantSource) as MemoryEntry["sourceApp"];
+    };
     const buildNew = (index: number, item: SummaryItem, embedding: number[] | undefined): MemoryEntry => {
         const itemDate = resolveItemDate(item.date, earliest, latest, context.timeZone);
         // 模型沒寫日期（或寫的離這批太遠）：當成這批最後發生的，補整理很久以前的聊天才不會變成今天的事
@@ -363,7 +397,7 @@ async function summarizeChunk(
         return {
             id: newId,
             characterId,
-            sourceApp: dominantSource as MemoryEntry["sourceApp"],
+            sourceApp: sourceOf(index),
             type: "long_term",
             content: item.content,
             embedding,
@@ -375,11 +409,13 @@ async function summarizeChunk(
             metadata: {
                 // 新版打分（1～5 正確換算）：重新評分舊記憶時不會再算到這條
                 scoreV: 2,
+                ...(story.has(index) ? { fiction: true } : {}),
                 summarizedEvents: chunk.length,
                 timeSpan: itemDate?.timeSpan ?? `${earliest} ~ ${latest}`,
                 eventAt,
                 ...(item.entities?.length ? { entities: item.entities } : {}),
                 ...(sources[index].length ? { sourceMessageIds: sources[index] } : {}),
+                ...(proofOf(index).length ? { proof: proofOf(index) } : {}),
                 sourceSessionIds,
                 batchId,
                 ...(item.room ? { room: item.room } : {}),
@@ -395,6 +431,7 @@ async function summarizeChunk(
     const pinFromOf = (item: SummaryItem) => Date.parse(resolveItemDate(item.date, earliest, latest, context.timeZone)?.eventAt ?? latest);
     const removedMeanwhile = removedSources();
     for (const [index, item] of items.entries()) {
+        if (dropped.has(index)) continue;
         // 完全來自剛被刪掉的那幾則：不存，也不拿去糾正或補到舊記憶（編號照留，別條會用到）
         if (sources[index].length > 0 && sources[index].every(id => removedMeanwhile.has(id))) continue;
         // 糾正舊記憶：補一行「日期 糾正：…」並重算向量；手動記憶不改，一批最多 2 條
@@ -434,7 +471,7 @@ async function summarizeChunk(
         // 同樣的經歷隔 3 天以上又發生：不是同一次，另存
         const itemDay = zonedDateKey(resolveItemDate(item.date, earliest, latest, context.timeZone)?.eventAt ?? latest, context.timeZone);
         const again = (entry: MemoryEntry) => isAnotherTime(item, itemDay, entry, context.timeZone);
-        const pool = existingLongTerm.filter(entry => entry.id !== target?.id && !again(entry));
+        const pool = existingLongTerm.filter(entry => entry.id !== target?.id && !again(entry) && (!story.has(index) || entry.metadata?.fiction === true));
         let embedding: number[] | undefined;
         if (canEmbed) {
             try {
@@ -545,6 +582,10 @@ async function summarizeChunk(
         return { success: false, error: `記憶寫入失敗，這批內容會在下次自動重試（${error instanceof Error ? error.message : String(error)}）` };
     }
 
+    addUnproven(characterId, [...refused].filter(([index]) => !(sources[index].length > 0 && sources[index].every(id => removedMeanwhile.has(id)))).map(([index, { reason, original }]): UnprovenMemory => {
+        const { proof: _proof, ...metadata } = buildNew(index, items[index], undefined).metadata ?? {};
+        return { id: `unproven_${Date.now()}_${index}`, at: now, reason, entry: { ...buildNew(index, { ...items[index], content: original }, undefined), metadata } };
+    }));
     return { success: true, saved: toSave, merged: touched.size, latest, ...(unread ? { unread } : {}) };
 }
 

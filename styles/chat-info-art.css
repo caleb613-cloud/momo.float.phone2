@@ -59,10 +59,7 @@ body:has(.phone-shell:is([data-custom-font], [data-font-weight="700"])) .chat-in
 .chat-info-root .chat-info-sky .chat-info-icon svg { color: var(--icon-paint, var(--sky-paper)) !important; stroke-width: 1.35; }
 .chat-info-root .chat-info-sky .chat-info-icon[style*="--c-danger"] { --icon-paint: var(--c-danger); }
 .chat-info-root .chat-info-sky .menu-right > svg { stroke-width: 1.4; }
-/* 分組的小標題 */
-.chat-info-root .chat-info-sky .page-menu > .ts-12.font-medium { padding: 14px 6px 8px; color: var(--sky-paper); font: var(--float-weight, 400) calc(14px * var(--app-text-scale, 1))/1.4 var(--sky-serif); letter-spacing: .04em; }
-.chat-info-root .chat-info-sky:not(:has(.modal-overlay)) .page-menu > .ts-12.font-medium { opacity: 1; }
-.chat-info-root .chat-info-sky .menu-group > .ts-12.opacity-70 { color: var(--sky-muted); font-family: var(--sky-sans); opacity: 1; }
+.chat-info-root .chat-info-sky :is(.menu-group, .menu-group-part) > .ts-12.opacity-70 { color: var(--sky-muted); font-family: var(--sky-sans); opacity: 1; }
 .chat-info-root .chat-info-sky .text-emerald-700 { color: var(--c-success); }
 .chat-info-root .chat-info-sky .text-red-600 { color: var(--c-danger); }
 
@@ -161,7 +158,9 @@ body:has(.phone-shell[data-ui-motion="off"]) .chat-info-sky .chat-info-sheet { a
 .chat-info-root .chat-info-sky .chat-sound-editor .ui-btn.p-0 { padding: 0; }
 .chat-info-root .chat-info-sky .chat-sound-editor .ui-input { min-height: 34px; border-radius: 999px; padding-inline: 14px; }
 .chat-info-root .chat-info-sky :is(.chat-sound-source, .chat-sound-or) { color: var(--sky-muted); font-family: var(--sky-sans); opacity: 1; }
-.chat-info-root .chat-info-sky :is(.chat-sound-subtoggles, .chat-sound-block + .chat-sound-block) { border-top: 1px solid var(--sky-line); }
+.chat-info-root .chat-info-sky .chat-sound-subtoggles { border-top: 1px solid var(--sky-line); }
+.chat-info-root .chat-info-sky .chat-sound-block + .chat-sound-block { border-top: 0; }
+.chat-info-root .chat-info-sky .chat-sound-block + .chat-sound-block::before { content: ""; display: block; margin-inline: 18px; border-top: 1px solid var(--sky-line); }
 .chat-info-root .chat-info-sky .chat-sound-subreset { background: rgb(255 255 255 / 10%); color: var(--sky-paper); opacity: 1; }
 
 /* ── 公共話題盒 ── */

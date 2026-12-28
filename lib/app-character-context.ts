@@ -5,11 +5,14 @@
 // 寫出來的東西和私聊裡發生過的事對不上。只讀本機資料；記憶檢索失敗不擋生成。
 
 import type { UserIdentity } from "@/components/settings/user-identity";
-import { createOrGetSession, getChatMessagePreview, loadChatMessages } from "./chat-storage";
+import { quoteHead, speakerRole, userSpeaker, withActorName, withDeliveryNote } from "./chat-line-notes";
+import { createOrGetSession, isReadingDiscussMessage, loadChatMessages } from "./chat-storage";
+import { directMessageBody, getReadingBookTitle, isPromptHiddenChatMessage } from "./short-term-assembler";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { loadMemoryConfig } from "./memory-storage";
-import { loadBindingConfig, loadWorldBooks, resolveAppBinding } from "./settings-storage";
+import { isShortTermSourceAllowed } from "./memory-types";
+import { loadBindingConfig, loadWorldBooks, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
 import { isWorldBookEntryActivated } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { chainWorldBookEntries } from "./worldbook-chain";
@@ -29,20 +32,39 @@ export function formatUserIdentityLines(identity: UserIdentity | null | undefine
     ].filter(Boolean);
 }
 
-/** 最近的私聊，一則一行「名字：內容」（撤回的不算）；沒有回空字串。before：只取這個時刻以前的。 */
-export function recentPrivateChatLines(characterId: string, names: { char: string; user: string }, limit: number, maxChars = 200, before?: string): string {
+/** 「哪些內容會記住」的私聊開關：關掉時，別的 App 都不自己去讀私聊（正在聊的那個聊天室不受影響） */
+export const privateChatShared = (): boolean => isShortTermSourceAllowed(loadMemoryConfig().shortTermAllowedSources, "chat");
+
+/**
+ * 最近的私聊給別的 App 讀的樣子（時光信、脆、夢境、攻略本共用一份，不各寫各的）：
+ * 語音帶文字稿、共讀標書名、通話寫清楚誰打給誰、被拒收的標明沒送到；撤回的、工具呼叫不帶。
+ * before：先照時間篩，再取最近幾則，補寫以前的信才讀得到當時的聊天。
+ */
+export function recentPrivateChat(characterId: string, names: { char: string; user: string }, limit: number, maxChars = 200, before?: string | number): Array<{ role: "user" | "assistant"; text: string }> {
+    if (!privateChatShared()) return [];
     try {
-        const session = createOrGetSession(characterId);
-        return loadChatMessages(session.id, limit * 2)
-            .filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted && !(before && m.createdAt > before))
-            .slice(-limit)
-            .map(m => `${m.role === "user" ? names.user : names.char}：${(getChatMessagePreview(m) || m.content || "").slice(0, maxChars)}`)
-            .filter(line => line.trim().length > 0)
-            .join("\n");
+        const until = before === undefined ? Infinity : typeof before === "number" ? before : Date.parse(before);
+        const user = userSpeaker(names.user, resolveUserIdentity(characterId, "chat")?.name, "私聊");
+        const nameOf = (role: string | undefined) => role === "user" ? user : role === "assistant" ? names.char : "";
+        const out: Array<{ role: "user" | "assistant"; text: string }> = [];
+        const messages = loadChatMessages(createOrGetSession(characterId).id);
+        for (let i = messages.length - 1; i >= 0 && out.length < limit; i -= 1) {
+            const msg = messages[i], role = speakerRole(msg);
+            if ((role !== "user" && role !== "assistant") || msg.isRetracted || isPromptHiddenChatMessage(msg)) continue;
+            if (msg.mediaType === "tool_call" || msg.mediaType === "tool_result" || Date.parse(msg.createdAt) > until) continue;
+            const body = withActorName(directMessageBody(msg), nameOf(role)).replace(/\s+/g, " ").trim();
+            if (!body) continue;
+            const place = isReadingDiscussMessage(msg) ? `（一起讀《${getReadingBookTitle(msg)}》時）` : "";
+            out.push({ role, text: withDeliveryNote(msg, `${nameOf(role)}${place}：${quoteHead(msg, nameOf)}${body.slice(0, maxChars)}`).replace(/\n/g, "") });
+        }
+        return out.reverse();
     } catch {
-        return "";
+        return [];
     }
 }
+
+/** 同上，一則一行；沒有回空字串 */
+export const recentPrivateChatLines = (...args: Parameters<typeof recentPrivateChat>): string => recentPrivateChat(...args).map(line => line.text).join("\n");
 
 /**
  * 這個 App 綁定的世界書（沒另綁就照角色預設、再沒有就全域）：停用的不讀、只在「其他 App」場合用的才算；
