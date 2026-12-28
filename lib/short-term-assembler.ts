@@ -3,6 +3,7 @@
 // a unified timeline. Replaces the old ShortTermEvent IndexedDB approach.
 // Used by: memory-bank-page (UI display), memory-summarizer (summarization input).
 
+import { extraSpeaker } from "./group-extras";
 import { lateMessageIds } from "./late-messages";
 import { getSystemInstructionPromptContent, isReadingDiscussMessage, isSystemInstructionMessage, loadChatSessions, loadChatMessages, type ChatMessage } from "./chat-storage";
 import { buildGroupAdminBracketText } from "./group-admin";
@@ -368,7 +369,7 @@ export function loadNativeTimeline(
         const messages = loadChatMessages(gs.id);
         // 進群前、離群後的內容他沒看到；拉他進群、移他出去的那則通知是他自己的事，留著
         const present = presenceIn(gs, messages, characterId, charName);
-        const speakerName = (id: string | undefined) => { const from = messages.find(m => m.id === id); return from ? chars.find(c => c.id === from.senderCharacterId)?.name || from.senderName || "" : ""; };
+        const speakerName = (id: string | undefined) => { const from = messages.find(m => m.id === id); return from ? extraSpeaker(from) ?? (chars.find(c => c.id === from.senderCharacterId)?.name || from.senderName || "") : ""; };
         const cut = cutReplyIds(messages);
         for (const msg of messages) {
             if (!present(msg.createdAt) && !(msg.mediaType === "group_admin_notice" && msg.mediaData?.adminTargetName === charName)) continue;
@@ -382,7 +383,8 @@ export function loadNativeTimeline(
             else if (isSystemInstructionMessage(msg)) sender = "系統指令";
             else if (msg.role === "system") continue; // skip system messages in group timeline
             // 以角色現在的名字為準（跟群聊本身的歷史一樣）；找不到角色才用存的名字
-            else sender = chars.find(c => c.id === msg.senderCharacterId)?.name || msg.senderName || "未知";
+            // 路人說的寫明是路人，整理記憶時才不會記成角色或使用者說的
+            else sender = extraSpeaker(msg) ?? (chars.find(c => c.id === msg.senderCharacterId)?.name || msg.senderName || "未知");
 
             const msgLabel = formatPromptEventLabel(groupLabel, msg.createdAt, timeAware, timestampOptions);
             let content = stripStateAndInnerForPrompt(msg.content || "");

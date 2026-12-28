@@ -102,6 +102,10 @@ const SENSE_DREAM = [
   "- 場景、地點和身分照這裡的規矩變。人說的話、給的理由和反應要說得通：東西的用途、身體的感覺照平常的道理，禁止編不成立的因果，逗人、撩人時也一樣。",
 ].join("\n");
 
+/** 每一種長文都帶，綁了文風世界書也帶 */
+export const CLOTHES_RULE = "- 角色穿什麼，照他的個性、職業、年代，和當下的場合、天氣來，場合換了就跟著換。設定或前文寫明穿著的照那個。除此之外，禁止預設白襯衫配西裝褲。";
+const CLOTHES = `【穿著】\n${CLOTHES_RULE}`;
+
 // 日記、信、專訪：不是當面一來一往，跟使用者互動的那幾條不放
 const PEOPLE_ALONE = [
   ...PEOPLE.split("\n").slice(0, 4),
@@ -138,14 +142,14 @@ const MOMENTS = ["【重要的時刻】", ONCE, WAIT].join("\n");
 
 export type ProseSection = "common" | "fiction" | "first" | "interview" | "cocreate";
 export const PROSE_SECTIONS: ReadonlyArray<{ id: ProseSection; label: string; where: string; note?: string }> = [
-  { id: "common", label: "共用", where: "每個長文 App 都帶", note: "日記、信和專訪不是當面一來一往，「像真的人」只帶前半，「合常理」只帶前三行；共創、冒險和特調不帶這兩段。綁了「20-文風校正」世界書時，只送「像真的人」和「合常理」。" },
+  { id: "common", label: "共用", where: "每個長文 App 都帶", note: "日記、信和專訪不是當面一來一往，「像真的人」只帶前半，「合常理」只帶前三行；共創、冒險和特調不帶這兩段。綁了「20-文風校正」世界書時，只送「穿著」「像真的人」和「合常理」。" },
   { id: "fiction", label: "線下和劇情", where: "線下、劇情、夢境、攻略本、黑市小劇場、漫卷", note: "夢境不帶「重要的時刻」。綁了「20-文風校正」世界書時，只送「重要的時刻」。" },
   { id: "first", label: "日記和信", where: "日記、時光信" },
   { id: "interview", label: "專訪", where: "在場" },
   { id: "cocreate", label: "共創", where: "一起寫的作品正文" },
 ];
 export const PROSE_DEFAULTS: Record<ProseSection, string> = {
-  common: [COMMON, PEOPLE, SENSE_BASE, SENSE_TALK, SENSE_HELP].join("\n"),
+  common: [COMMON, CLOTHES, PEOPLE, SENSE_BASE, SENSE_TALK, SENSE_HELP].join("\n"),
   fiction: [FICTION, MOMENTS, RHYTHM].join("\n"),
   first: FIRST, interview: INTERVIEW, cocreate: COCREATE,
 };
@@ -203,12 +207,13 @@ export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { 
     if (block.head === "重要的時刻" && !canReply) return block.text.split("\n").filter(line => line !== WAIT).join("\n");
     return block.text;
   };
-  const people = new Set(["像真的人", "合常理"]);
+  const people = new Set(["像真的人", "合常理"]), wear = (block: { head: string }) => block.head === "穿著";
   const common = blocks(proseText("common"));
   const story = fiction ? blocks(proseText("fiction")) : [];
   const parts = [
-    ...common.filter(block => base && !people.has(block.head)),
+    ...common.filter(block => base && !people.has(block.head) && !wear(block)),
     ...story.filter(block => base && block.head !== "重要的時刻" && block.head !== "節奏"),
+    ...common.filter(wear),
     ...common.filter(block => people.has(block.head) && (fiction || alone)),
     ...story.filter(block => block.head === "重要的時刻" && kind === "story"),
     ...story.filter(block => base && block.head === "節奏"),

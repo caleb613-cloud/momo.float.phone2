@@ -207,6 +207,8 @@ import { CHAR_LANGUAGE_PRESETS, loadCharLanguage, saveCharLanguage } from "@/lib
 import { ChatFallbackAvatar } from "./chat-fallback-avatar";
 import { MessageBubble, isStandaloneHtmlPreviewContent } from "./message-bubble";
 import { ScreenEffectSettingsModal } from "./screen-effect-settings-modal";
+import { GroupExtrasSection } from "./group-extras-section";
+import { groupExtrasOf, isGroupExtraId } from "@/lib/group-extras";
 
 type ChatSettingsPanelProps = {
     /** 使用者自己放的背景圖；有的話鋪這張，不鋪天空 */
@@ -982,7 +984,8 @@ export function ChatSettingsPanel({
     const renderSearchMessage = (msg: ChatMessage) => {
         const resultRole = getSearchResultRole(msg);
         const senderChar = session.isGroup && msg.senderCharacterId
-            ? characters.find(c => c.id === msg.senderCharacterId) || character
+            ? isGroupExtraId(msg.senderCharacterId) ? groupExtrasOf(session).find(item => item.id === msg.senderCharacterId) ?? { name: msg.senderName || "路人", avatar: undefined }
+                : characters.find(c => c.id === msg.senderCharacterId) || character
             : character;
         const senderName = msg.role === "user"
             ? "我"
@@ -1272,6 +1275,8 @@ export function ChatSettingsPanel({
                         )}
                     </div>
                 )}
+
+                {session.isGroup && <GroupExtrasSection key={session.id} session={session} accent={BINDING_ACCENTS.memory} pickAvatar={file => fileToAvatarDataUrl(file, 320)} />}
 
                 {/* 狀態列（狀態區）：原生開關 + 自定義契約/渲染。
                     群聊同樣支援：群回覆按 [角色名]: 切段後每段各自解析，

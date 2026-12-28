@@ -8513,3 +8513,11 @@ html[data-float-dark]:where([data-float-theme="dark"]) .chat-room-wrapper .chat-
 }
 html[data-float-dark]:where([data-float-theme="dark"]) .chat-room-wrapper .chat-input-bar .chat-input-textarea::placeholder { color: #bfcfe1; }
 html[data-float-dark]:where([data-float-theme="dark"]) .chat-room-wrapper .chat-input-bar .chat-input-actions .ui-bare-btn { color: #d6e9ff !important; }
+
+/* 群聊聊天資訊 → 路人 */
+.group-extra-edit { display: flex; flex-direction: column; gap: 10px; padding: 10px 18px 14px; color: var(--c-text-title); }
+.group-extra-edit-row { display: flex; align-items: center; gap: 12px; }
+.group-extra-face { flex: none; width: 44px; height: 44px; padding: 0; overflow: hidden; border: 0; border-radius: 50%; background: var(--c-input); }
+.group-extra-face img { width: 100%; height: 100%; object-fit: cover; }
+.group-extra-actions { display: flex; align-items: center; gap: 10px; & > span { flex: 1; } & .ui-link-btn { min-height: 44px; font-size: calc(13px * var(--app-text-scale, 1)); } }
+.group-extra-note { margin: 0; padding: 10px 18px 14px; color: var(--c-text); font-size: calc(12.5px * var(--app-text-scale, 1)); }

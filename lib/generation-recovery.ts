@@ -12,6 +12,7 @@ import { giveBackInput, takeInterruptedGenerations, trimPartialReply, type Gener
 import { parseGroupChatResponse } from "./group-chat-engine";
 import { cancelBailoutKey } from "./push-bailout-client";
 import { isPersonalPushCloudActive } from "./personal-push-cloud";
+import { onlyExtraWords, withExtras } from "./group-extras";
 import { takeLetterFromReply } from "./letter-tag";
 import { recoverBatchText } from "./calendar-batch";
 import { saveScheduleText } from "./calendar-engine";
@@ -83,7 +84,7 @@ async function recoverChat(entry: GenerationJournalEntry, session: ChatSession):
         return;
     }
     const nameToId = new Map(loadCharacters().filter(c => session.participantIds?.includes(c.id)).map(c => [c.name, c.id]));
-    const parts = parseGroupChatResponse(text, nameToId).filter(part => part.responseText.trim());
+    const parts = onlyExtraWords(parseGroupChatResponse(text, withExtras(nameToId, session))).filter(part => part.responseText.trim());
     if (parts.length === 0) {
         notice(INTERRUPTED_EMPTY_NOTICE);
         return;
