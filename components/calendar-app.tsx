@@ -1,5 +1,6 @@
 "use client";
 
+import { isAutoApiPaused } from "@/lib/auto-api-pause";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bot, Check, ChevronLeft, HeartPulse, Plus, Trash2, Users, Wand2, X } from "lucide-react";
 import { Avatar } from "./ui/primitives";
@@ -315,7 +316,7 @@ export function PhoneCalendarApp({
 
   // 每週自動生成（僅角色）
   useEffect(() => {
-    if (!selectedOwner || !autoGenerateEnabled || selectedOwner.ownerType !== "character" || isGenerating) return;
+    if (isAutoApiPaused() || !selectedOwner || !autoGenerateEnabled || selectedOwner.ownerType !== "character" || isGenerating) return;
     const autoKey = `${selectedOwner.ownerType}:${selectedOwner.ownerId}:${weekStart}`;
     // 今天自動排過這一週（成功或失敗）就不再自動送：重新打開日曆不會每次都多扣一次，要重排按「排這一週」
     if (autoAttemptedRef.current.has(autoKey) || hasAutoAttemptedToday(autoKey)) return;

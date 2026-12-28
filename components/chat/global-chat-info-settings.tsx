@@ -271,15 +271,21 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
                         </div>
                     </div>
                     {draftMeetingInvite.mode === "custom" ? <>
-                        <label className="ts-13 font-medium text-[var(--c-text-title)]">輸出契約</label>
-                        <textarea className="ui-textarea font-mono ts-12" style={{ minHeight: 130, resize: "vertical" }} value={draftMeetingInvite.contract} onChange={event => setDraftMeetingInvite(current => ({ ...current, contract: event.target.value }))} placeholder="告訴 AI 何時發起邀請，並列出卡片要填寫的 key=value 欄位" />
-                        <label className="ts-13 font-medium text-[var(--c-text-title)]">輸出渲染</label>
-                        <textarea className="ui-textarea font-mono ts-12" style={{ minHeight: 210, resize: "vertical" }} value={draftMeetingInvite.renderHtml} onChange={event => setDraftMeetingInvite(current => ({ ...current, renderHtml: event.target.value }))} placeholder="完整 HTML / CSS / JS；按鈕使用 data-meeting-action=accept 或 decline" />
-                        <div className="flex items-center justify-between gap-2">
-                            <label className="ts-13 font-medium text-[var(--c-text-title)]">預覽</label>
-                            <button type="button" className="ui-btn ui-btn-ghost h-11 w-11 p-0" onClick={() => setMeetingPreviewHtml(draftMeetingInvite.renderHtml)} aria-label="執行預覽" title="執行預覽"><Play size={15} /></button>
+                        <div className="menu-group menu-group-field">
+                            <p className="menu-group-title">輸出契約</p>
+                            <textarea className="ui-textarea font-mono ts-12" style={{ minHeight: 130, resize: "vertical" }} value={draftMeetingInvite.contract} onChange={event => setDraftMeetingInvite(current => ({ ...current, contract: event.target.value }))} placeholder="告訴 AI 何時發起邀請，並列出卡片要填寫的 key=value 欄位" />
                         </div>
-                        <textarea className="ui-textarea font-mono ts-12" style={{ minHeight: 100, resize: "vertical" }} value={draftMeetingInvite.previewRaw} onChange={event => setDraftMeetingInvite(current => ({ ...current, previewRaw: event.target.value }))} placeholder="可編輯的範例資料" />
+                        <div className="menu-group menu-group-field">
+                            <p className="menu-group-title">輸出渲染</p>
+                            <textarea className="ui-textarea font-mono ts-12" style={{ minHeight: 210, resize: "vertical" }} value={draftMeetingInvite.renderHtml} onChange={event => setDraftMeetingInvite(current => ({ ...current, renderHtml: event.target.value }))} placeholder="完整 HTML / CSS / JS；按鈕使用 data-meeting-action=accept 或 decline" />
+                        </div>
+                        <div className="menu-group menu-group-field">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="menu-group-title">預覽</p>
+                                <button type="button" className="ui-btn ui-btn-ghost h-11 w-11 p-0" onClick={() => setMeetingPreviewHtml(draftMeetingInvite.renderHtml)} aria-label="執行預覽" title="執行預覽"><Play size={15} /></button>
+                            </div>
+                            <textarea className="ui-textarea font-mono ts-12" style={{ minHeight: 100, resize: "vertical" }} value={draftMeetingInvite.previewRaw} onChange={event => setDraftMeetingInvite(current => ({ ...current, previewRaw: event.target.value }))} placeholder="可編輯的範例資料" />
+                        </div>
                         {meetingPreviewHtml.trim() ? (
                             <div className="shrink-0 rounded-2xl border border-[var(--c-card-border)] p-3" style={{ maxHeight: "55vh", overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
                                 <CustomStatusFrame html={meetingPreviewHtml} raw={draftMeetingInvite.previewRaw} kind="meeting" title="邀請見面卡片預覽" />
@@ -316,10 +322,14 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
                         </div>
                     </div>
                     {draftStatus.mode === "custom" && <>
-                        <label className="ts-13 font-medium text-[var(--c-text-title)]">輸出契約</label>
-                        <textarea className="ui-textarea font-mono ts-12" style={{ minHeight: 150, resize: "vertical" }} value={draftStatus.contract} onChange={event => setDraftStatus(current => ({ ...current, contract: event.target.value }))} placeholder="告訴 AI 狀態列需要輸出哪些欄位與格式" />
-                        <label className="ts-13 font-medium text-[var(--c-text-title)]">渲染 HTML</label>
-                        <textarea className="ui-textarea font-mono ts-12" style={{ minHeight: 220, resize: "vertical" }} value={draftStatus.renderHtml} onChange={event => setDraftStatus(current => ({ ...current, renderHtml: event.target.value }))} placeholder="完整 HTML / CSS / JS" />
+                        <div className="menu-group menu-group-field">
+                            <p className="menu-group-title">輸出契約</p>
+                            <textarea className="ui-textarea font-mono ts-12" style={{ minHeight: 150, resize: "vertical" }} value={draftStatus.contract} onChange={event => setDraftStatus(current => ({ ...current, contract: event.target.value }))} placeholder="告訴 AI 狀態列需要輸出哪些欄位與格式" />
+                        </div>
+                        <div className="menu-group menu-group-field">
+                            <p className="menu-group-title">渲染 HTML</p>
+                            <textarea className="ui-textarea font-mono ts-12" style={{ minHeight: 220, resize: "vertical" }} value={draftStatus.renderHtml} onChange={event => setDraftStatus(current => ({ ...current, renderHtml: event.target.value }))} placeholder="完整 HTML / CSS / JS" />
+                        </div>
                     </>}
                     <div className="flex gap-2 items-center">
                         <CSSSchemeBar target={STATUS_REGION_SCHEME_TARGET} currentCSS={statusPayload} onLoad={loadStatusPayload} />
@@ -390,8 +400,8 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
                         </div>
                     </div>
                 </div>
-                <div className="px-4 pt-3 pb-2 ts-12 font-medium text-[var(--c-text-title)] opacity-80">提示音</div>
                 <div className="menu-group">
+                    <p className="menu-group-title">提示音</p>
                     <button
                         type="button"
                         className="menu-item w-full text-left"

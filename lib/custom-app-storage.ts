@@ -961,6 +961,9 @@ function saveCustomAppTimelineForApp(appId: string, entries: CustomAppTimelineEn
   kvSet(`${CUSTOM_APP_TIMELINE_PREFIX}${id}`, JSON.stringify(normalized));
 }
 
+/** 現實橋寫時間線用的 App 代號 */
+export const BRIDGE_TIMELINE_ID = "reality_bridge";
+
 export function appendCustomAppTimelineEntry(
   app: Pick<InstalledCustomApp, "id" | "name">,
   input: {
@@ -1052,9 +1055,10 @@ export function loadCustomAppTimelineEntries(
   characterId?: string,
   options?: { afterTimestamp?: string },
 ): CustomAppTimelineEntry[] {
-  const installed = loadInstalledCustomApps();
-  const entries = installed.flatMap(app => loadCustomAppTimelineForApp(app.id));
+  // 現實橋是內建的，不在安裝清單裡；同一則也寫進聊天的，聊天那邊已經有了
+  const entries = [...new Set([BRIDGE_TIMELINE_ID, ...loadInstalledCustomApps().map(app => app.id)])].flatMap(id => loadCustomAppTimelineForApp(id));
   return entries
+    .filter(entry => entry.data?.alsoInChat !== true)
     .filter(entry => !characterId || entry.characterId === characterId)
     .filter(entry => !options?.afterTimestamp || entry.createdAt > options.afterTimestamp)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));

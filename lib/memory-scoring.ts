@@ -433,7 +433,25 @@ export type SummaryItem = {
     entities?: string[];
     /** 那件事的名稱（事件盒標題） */
     eventTitle?: string;
+    /** 核對出處（見 memory-proof）：有沒有寫到使用者的事、出處代號和原話、拿掉使用者的事之後剩下的 */
+    aboutUser?: boolean;
+    proof?: ProofRef[];
+    withoutUser?: string;
 };
+
+export type ProofRef = { code: string; quote: string };
+
+/** 出處：[["T3","原話"]]，也收 {id,quote} 和只有一組的寫法 */
+function parseProof(value: unknown): ProofRef[] {
+    if (!Array.isArray(value)) return [];
+    const list = value.length === 2 && value.every(item => typeof item === "string") ? [value] : value;
+    return list.flatMap((raw): ProofRef[] => {
+        const record = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+        const [code, quote] = Array.isArray(raw) ? raw : [record.id ?? record.code, record.quote ?? record.text];
+        const id = String(code ?? "").replace(/[\[\]\s]/g, "").toUpperCase();
+        return id && typeof quote === "string" && quote.trim() ? [{ code: id, quote: quote.trim() }] : [];
+    }).slice(0, 6);
+}
 
 /**
  * 一條的內容。同一份裡有的寫對、有的把欄位名寫成 text 這類：寫錯的也收。
@@ -516,15 +534,42 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
         const entities = Array.isArray(record.entities)
             ? Array.from(new Set(record.entities.map(name => String(name).trim()).filter(name => name.length > 0 && name.length <= 20))).slice(0, 12)
             : [];
+        const about = typeof record.about_user === "boolean" ? record.about_user : /^(?:true|false)$/i.test(String(record.about_user ?? "")) ? /true/i.test(String(record.about_user)) : undefined;
+        const proof = parseProof(record.proof);
         const eventTitle = (sameEvent || sameEventNew) && typeof record.event === "string" ? record.event.replace(/\s+/g, " ").trim().slice(0, 16) : "";
         items.push({ content, importance, category, tags, ...(room ? { room } : {}), ...(mood ? { mood } : {}), ...(pinDays ? { pinDays } : {}), ...(correct ? { correct } : {}),
             ...(sameEvent ? { sameEvent } : {}), ...(sameEventNew ? { sameEventNew } : {}), ...(eventTitle ? { eventTitle } : {}),
-            ...(date ? { date } : {}), ...(entities.length ? { entities } : {}) });
+            ...(date ? { date } : {}), ...(entities.length ? { entities } : {}),
+            ...(about === undefined ? {} : { aboutUser: about }), ...(proof.length ? { proof } : {}), ...(typeof record.without_user === "string" ? { withoutUser: record.without_user.trim() } : {}) });
         itemNo.set(rawIndex + 1, items.length);
     }
     // 只有跟著訊息改寫的（見 memory-revise）也算讀得懂：沒有新的要記
     if (data.length > revisions && items.length === 0) return null;
     return items;
+}
+
+/** 常駐認知的一條：字串，或 {text, from} */
+const cognitionText = (item: unknown): string => {
+    const text = item && typeof item === "object" ? (item as Record<string, unknown>).text : item;
+    return typeof text === "string" || typeof text === "number" ? String(text).trim() : "";
+};
+
+/** 常駐認知和側寫：每句（正規化後）標的來源代號。整份都沒標回 null */
+export function parseCognitionSources(text: string): Map<string, string[]> | null {
+    const data = extractJson(text, "{");
+    const found = new Map<string, string[]>();
+    const visit = (value: unknown) => {
+        if (Array.isArray(value)) { value.forEach(visit); return; }
+        if (!value || typeof value !== "object") return;
+        const record = value as Record<string, unknown>;
+        if (typeof record.text === "string" && record.from !== undefined) {
+            found.set(normalizeForDedup(record.text), (Array.isArray(record.from) ? record.from : [record.from]).map(id => String(id).replace(/[\[\]\s]/g, "").toUpperCase()));
+            return;
+        }
+        Object.values(record).forEach(visit);
+    };
+    visit(data);
+    return found.size ? found : null;
 }
 
 /** 解析常駐認知層輸出：{ blockId: string[] }。沒給或格式不對的區塊不列（呼叫端維持原樣），明確給 [] 才是清空；一塊都沒有回傳 null。 */
@@ -535,7 +580,7 @@ export function parseCognitionBlocks(text: string, blockIds: readonly string[]):
     const result: Partial<Record<string, string[]>> = {};
     for (const id of blockIds) {
         const value = record[id];
-        if (Array.isArray(value)) result[id] = value.map(item => String(item).trim()).filter(Boolean);
+        if (Array.isArray(value)) result[id] = value.map(cognitionText).filter(Boolean);
     }
     return Object.keys(result).length > 0 ? result : null;
 }

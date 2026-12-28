@@ -9,6 +9,7 @@ import { createOrGetSession, getChatMessagePreview, loadChatMessages } from "./c
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { loadMemoryConfig } from "./memory-storage";
+import { isShortTermSourceAllowed } from "./memory-types";
 import { loadBindingConfig, loadWorldBooks, resolveAppBinding } from "./settings-storage";
 import { isWorldBookEntryActivated } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
@@ -29,8 +30,12 @@ export function formatUserIdentityLines(identity: UserIdentity | null | undefine
     ].filter(Boolean);
 }
 
+/** 「哪些內容會記住」的私聊開關：關掉時，別的 App 都不自己去讀私聊（正在聊的那個聊天室不受影響） */
+export const privateChatShared = (): boolean => isShortTermSourceAllowed(loadMemoryConfig().shortTermAllowedSources, "chat");
+
 /** 最近的私聊，一則一行「名字：內容」（撤回的不算）；沒有回空字串。before：只取這個時刻以前的。 */
 export function recentPrivateChatLines(characterId: string, names: { char: string; user: string }, limit: number, maxChars = 200, before?: string): string {
+    if (!privateChatShared()) return "";
     try {
         const session = createOrGetSession(characterId);
         return loadChatMessages(session.id, limit * 2)

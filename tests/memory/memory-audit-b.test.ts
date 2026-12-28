@@ -51,7 +51,7 @@ test("113 前文塞不下：她改口、作廢的原話先留，照發生順序�
 
 test("116、118 整理：寫錯欄位名的那條也收；真的讀不出的記進略過的一段，其他照存；太長的照句子拆開", async () => {
   const { id, sid } = newChar();
-  for (const [i, text] of ["訂婚宴取消，我們分手了", "嗯", "杯子還你", "好", "再見", "再見"].entries()) pushChatMessage({ sessionId: sid, role: i % 2 ? "assistant" : "user", content: text, createdAt: iso(1 - i / 100) } as never);
+  for (const [i, text] of ["訂婚宴取消，我們分手了", "嗯", "我把白瓷杯還給你了", "好", "再見", "再見"].entries()) pushChatMessage({ sessionId: sid, role: i % 2 ? "assistant" : "user", content: text, createdAt: iso(1 - i / 100) } as never);
   const long = `${"我把收據放好。".repeat(470)}信封在第四格。`;
   setModel(prompt => kind(prompt) === "sum" ? JSON.stringify([{ content: "使用者把白瓷杯還給我" }, { text: "訂婚宴取消，我們分手了" }, { note: 1 }, { content: long }]) : "[]");
   const { runSummarizationPipeline } = await import("../../lib/memory-summarizer");
