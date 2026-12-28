@@ -1953,6 +1953,7 @@
 @container my-space (max-height: 200px) {
   .wg-ms-name { margin-block: 5px 4px; font-size: calc(14px * var(--app-text-scale, 1)); }
   .wg-ms-stat { padding-top: 6px; gap: 2px; }
+  .wg-ms-avatar .wg-upload-hint { width: 2em; white-space: normal; line-height: 1.2; } /* 圓變小：四個字排成兩行 */
 }
 
 /* ══════════════════════════════════════════
