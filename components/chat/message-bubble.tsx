@@ -14,7 +14,6 @@ import { MediaPreviewOverlay } from "@/components/chat/media-preview-overlay";
 import { findStickerByName } from "@/lib/sticker-data";
 import { StickerImage } from "./sticker-image";
 import { splitBilingualText } from "@/lib/bilingual-text";
-import { detectSpeechEmotion } from "@/lib/voice-emotion";
 import { isInvisibleOrWhitespaceOnly } from "@/lib/rich-message-parser";
 import ReactMarkdown from "react-markdown";
 import { plainBubbleLines } from "@/lib/plain-bubble-text";
@@ -2446,10 +2445,8 @@ function synthesizeVoiceForMessage(msgId: string, characterId: string, speechTex
         const { resolveVoiceConfig, synthesizeSpeech } = await import("@/lib/tts-service");
         const vc = resolveVoiceConfig(characterId);
         if (!vc) throw new Error("還沒設定語音 API");
-        // 按文字判斷情緒帶進合成：不傳 emotion 時 MiniMax 一律用 neutral，
-        // 聽起來平板僵硬。情緒對應表見 lib/voice-emotion.ts。
-        const emotion = detectSpeechEmotion(speechText);
-        const blob = await synthesizeSpeech(speechText, vc, { emotion });
+        // 跟電話一樣不指定情緒：MiniMax 會照文字自己選（見 lib/voice-emotion.ts）
+        const blob = await synthesizeSpeech(speechText, vc);
         if (!blob) throw new Error("合成失敗");
         const dataUrl = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
@@ -2459,7 +2456,7 @@ function synthesizeVoiceForMessage(msgId: string, characterId: string, speechTex
         });
         // 直接落庫（不依賴會話快取）——合成一次的音訊永久儲存，絕不重複計費
         const { persistMessageVoiceAudio } = await import("@/lib/chat-storage");
-        if (_voiceLatestText.get(msgId) === speechText) await persistMessageVoiceAudio(msgId, dataUrl, speechText, emotion);
+        if (_voiceLatestText.get(msgId) === speechText) await persistMessageVoiceAudio(msgId, dataUrl, speechText);
         return dataUrl;
     })();
     _voiceSynthInFlight.set(key, task);
@@ -2478,11 +2475,8 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
     const bilingual = splitBilingualText(text);
     const speechText = bilingual?.original || text;
     const synthesizedFromText = msg.mediaData?.synthesizedFromText;
-    // 情緒也要比對：舊音訊是 neutral 合成的（沒存 emotion），跟現在按文字
-    // 判斷出來的情緒對不上時重合成一次；重合成後會把 emotion 存起來，
-    // 之後再點就直接播，不會重複計費。
-    const emotion = detectSpeechEmotion(speechText);
-    const needsResynthesis = msg.role !== "user" && (synthesizedFromText !== speechText || msg.mediaData?.synthesizedEmotion !== emotion);
+    // 只有文字改過才重做；以前合成時用的情緒（synthesizedEmotion）不比，舊的照放，不多扣額度
+    const needsResynthesis = msg.role !== "user" && synthesizedFromText !== speechText;
     const duration = msg.mediaData?.voiceDuration || Math.max(2, Math.ceil(speechText.length / 4));
 
     const playSrc = (src: string) => {
@@ -2525,7 +2519,7 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
         setSynthFailed(false);
         synthesizeVoiceForMessage(msg.id, characterId, speechText)
             .then((dataUrl) => {
-                if (onUpdate && _voiceLatestText.get(msg.id) === speechText) onUpdate({ ...msg, mediaUrl: dataUrl, mediaData: { ...msg.mediaData, synthesizedFromText: speechText, synthesizedEmotion: emotion } });
+                if (onUpdate && _voiceLatestText.get(msg.id) === speechText) onUpdate({ ...msg, mediaUrl: dataUrl, mediaData: { ...msg.mediaData, synthesizedFromText: speechText } });
                 if (!mountedRef.current) return;
                 setSynthesizing(false);
                 playSrc(dataUrl);

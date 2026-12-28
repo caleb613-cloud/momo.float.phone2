@@ -343,6 +343,21 @@ export function adaptPhotoFactoryText(content: string): string {
     return usesNovelAi() ? text.split(PHOTO_SCENE_RULE).join("") : text;
 }
 
+// ── 語音條：說話要像在錄音，不寫成書面句子 ──────────
+const LEGACY_PRIVATE_VOICE_FORMAT = "【格式】[語音條:語音內容文字]（只寫說出口的話，禁止任何形式的動作描寫）";
+const LEGACY_GROUP_VOICE_FORMAT = "【格式】[角色名]: [語音條:語音內容文字]（只寫說出口的話，禁止任何形式的動作描寫）";
+export const PRIVATE_VOICE_FORMAT = `${LEGACY_PRIVATE_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照{{char}}的個性和當下心情，禁止寫成書面句子。`;
+export const GROUP_VOICE_FORMAT = `${LEGACY_GROUP_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照這個角色的個性和當下心情，禁止寫成書面句子。`;
+const LEGACY_VOICE_LINES: ReadonlyMap<string, string> = new Map([
+    [LEGACY_PRIVATE_VOICE_FORMAT, PRIVATE_VOICE_FORMAT],
+    [LEGACY_GROUP_VOICE_FORMAT, GROUP_VOICE_FORMAT],
+]);
+/** 語音條的說明：整行仍是舊出廠原文才換；改過的行不動 */
+export function adaptVoiceFactoryText(content: string): string {
+    if (!content || !content.includes("[語音條:")) return content;
+    return content.split("\n").map(line => LEGACY_VOICE_LINES.get(line) ?? line).join("\n");
+}
+
 // ── 小紅書用字：「點贊」→「點讚」、「回覆物件」→「回覆對象」──────────
 // 只換整行仍與舊出廠原文相同的；改過的行原樣送出，解析時兩種寫法都認。
 /** 舊出廠用字（用來比對，不能改） */
@@ -453,7 +468,14 @@ export function adaptXiaohongshuFactoryText(content: string): string {
 }
 
 // ── 劇情、漫卷、冒險、閱讀：錯字、大陸用語、前後打架的幾行 ──────────
+const SPOKEN_DIALOGUE_RULE = "對白要像真的說出口的話，語氣詞、停頓、長短照說話的人的人設和當下情緒；禁止把旁白的文學句子放進對白";
+const LEGACY_STORY_DIALOGUE_LINE = "- 允許人物對白和敘述混排，但整體必須保持自然流暢";
+const LEGACY_VN_DIALOGUE_LINE = "- 允許動作描寫、環境描寫、神態描寫作為旁白幀";
+export const STORY_DIALOGUE_LINE = `${LEGACY_STORY_DIALOGUE_LINE}；${SPOKEN_DIALOGUE_RULE}`;
+export const VN_DIALOGUE_LINE = `${LEGACY_VN_DIALOGUE_LINE}；${SPOKEN_DIALOGUE_RULE}`;
 const STORY_APP_FIXES: ReadonlyMap<string, string> = new Map([
+    [LEGACY_STORY_DIALOGUE_LINE, STORY_DIALOGUE_LINE],
+    [LEGACY_VN_DIALOGUE_LINE, VN_DIALOGUE_LINE],
     ["- <content> 中寫劇情正文，不要拆成多條微信短訊息", "- <content> 中寫劇情正文，不要拆成多條手機短訊息"],
     ["- 禁止輸出紅包、轉賬、表情包、拍一拍、名片、語音通話、視訊通話等聊天協議指令", "- 禁止輸出紅包、轉帳、表情包、拍一拍、名片、語音通話、視訊通話等聊天協議指令"],
     ["- 禁止把回覆寫成微信聊天那種一行一條的即時訊息格式", "- 禁止把回覆寫成手機聊天那種一行一條的即時訊息格式"],
@@ -488,5 +510,5 @@ export function adaptStoryAppFactoryText(content: string): string {
 export function adaptPresetFactoryText(raw: string): string {
     let content = raw;
     for (const [legacy, fresh] of LEGACY_ROUND_SUMMARY_RULES) content = swap(content, legacy, fresh);
-    return swap(adaptDiaryFactoryText(adaptStoryAppFactoryText(adaptXiaohongshuFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content)))))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
+    return swap(adaptDiaryFactoryText(adaptStoryAppFactoryText(adaptXiaohongshuFactoryText(adaptVoiceFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content))))))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
 }

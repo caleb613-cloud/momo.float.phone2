@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Wand2 } from "lucide-react";
 import type { DwellingRoom, DwellingFurniture, DwellingFurnitureItem } from "@/lib/dwelling-storage";
 import { resolveFurnitureMarker } from "@/lib/dwelling-engine";
+import { dwellingItemKey as ikey } from "@/lib/dwelling-storage";
 import { DWELLING_IMAGE_CANCELED_ERROR } from "@/lib/dwelling-image";
 
 export type DwellingRoomImageStatus = "ambient" | "generating" | "ready" | "failed";
@@ -30,8 +31,6 @@ type RoomViewProps = {
 const MK_X_MIN = 0.08, MK_X_MAX = 0.92, MK_Y_MIN = 0.24, MK_Y_MAX = 0.82;
 const LONG_PRESS_MS = 450;
 const LONG_PRESS_TOLERANCE = 10;
-
-function ikey(roomId: string, itemId: string) { return `${roomId}_${itemId}`; }
 
 function formatStageTime(): string {
     const d = new Date();

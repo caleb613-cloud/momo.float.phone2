@@ -12,6 +12,8 @@ import {
     loadDwellingLayout,
     saveDwellingLayout,
     clearDwellingData,
+    replaceDwellingData,
+    dwellingItemKey as itemKey,
     saveItemHtml,
     loadAllItemHtmlForChar,
     loadDwellingImageEnabled,
@@ -46,7 +48,13 @@ type CharState = {
     layout: DwellingLayout | null;
     isGenerating: boolean;
     error: string | null;
+    /** 不是生成失敗時的標題 */
+    errorTitle?: string;
     loaded: boolean;
+    /** 刪掉或整間重建一次就加一：之前送出、晚回來的探索看到不一樣就丟掉 */
+    version: number;
+    /** 正在刪或正在整間換掉：等它有結果再存別的，才不會把舊的存回去 */
+    swapping: Promise<void> | null;
     itemHtmlCache: Record<string, string>;
     loadingItemKeys: Set<string>;
     lastItemError: string | null;
@@ -72,11 +80,20 @@ const charStates = new Map<string, CharState>();
 
 function getCharState(charId: string): CharState {
     let s = charStates.get(charId);
-    if (!s) { s = { layout: null, isGenerating: false, error: null, loaded: false, itemHtmlCache: {}, loadingItemKeys: new Set(), lastItemError: null, imageErrors: {}, generatingImageRooms: new Set() }; charStates.set(charId, s); }
+    if (!s) { s = { layout: null, isGenerating: false, error: null, loaded: false, version: 0, swapping: null, itemHtmlCache: {}, loadingItemKeys: new Set(), lastItemError: null, imageErrors: {}, generatingImageRooms: new Set() }; charStates.set(charId, s); }
     return s;
 }
 
-function itemKey(roomId: string, itemId: string) { return `${roomId}_${itemId}`; }
+/** 刪除、整間重建：做的時候擋住其他存檔；成功才換版本 */
+async function swapHouse(cs: CharState, work: () => Promise<void>): Promise<void> {
+    const run = work().then(() => {
+        cs.version += 1;
+        cs.loadingItemKeys = new Set();
+    });
+    const settled = run.catch(() => undefined);
+    cs.swapping = settled;
+    try { await run; } finally { if (cs.swapping === settled) cs.swapping = null; }
+}
 
 /** mediaRef → object URL（會話級快取，圖不多，不主動 revoke） */
 const roomImageUrls = new Map<string, string>();
@@ -99,7 +116,8 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     const [activeRoomIdx, setActiveRoomIdx] = useState(0);
     const [, forceUpdate] = useState(0);
     const rerender = () => forceUpdate(n => n + 1);
-    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    /** 要刪誰的房間：按下時就記住，中途換了人也不會刪錯 */
+    const [deleteCharId, setDeleteCharId] = useState<string | null>(null);
     const [showRefreshConfirm, setShowRefreshConfirm] = useState(false);
     const [itemDetail, setItemDetail] = useState<ItemDetail | null>(null);
     const [imageEnabled, setImageEnabled] = useState(true);
@@ -127,7 +145,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
 
     useEffect(() => {
         if (visible) {
-            if (activeCharId) getCharState(activeCharId).error = null;
+            if (activeCharId) { const cs = getCharState(activeCharId); cs.error = null; cs.errorTitle = undefined; }
             rerender();
         }
     }, [visible, activeCharId]);
@@ -140,11 +158,14 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             for (const c of chars) {
                 const cs = getCharState(c.id);
                 if (cs.loaded) continue;
-                const cached = await loadDwellingLayout(c.id);
+                // 沒讀到的不當成沒有房間，點到他時再讀一次
+                const cached = await loadDwellingLayout(c.id).catch(() => undefined);
+                // 讀的時候已經有新的房間：不蓋掉
+                if (cached === undefined || cs.loaded) continue;
                 cs.loaded = true;
                 if (cached) {
                     cs.layout = cached.layout;
-                    cs.itemHtmlCache = readableItems(loadAllItemHtmlForChar(c.id));
+                    cs.itemHtmlCache = readableItems(loadAllItemHtmlForChar(c.id, cached.layout));
                 }
             }
             rerender();
@@ -159,44 +180,60 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         setActiveCharId(next);
         setActiveRoomIdx(0);
         setItemDetail(null);
+        // 開著的確認框問的是原本那位
+        setDeleteCharId(null);
+        setShowRefreshConfirm(false);
     }, [characters, allCharacters]);
 
     useEffect(() => {
-        if (!activeCharId) return;
+        // 收起來時不動；再打開時還沒讀到的重讀一次
+        if (!activeCharId || visible === false) return;
         const cs = getCharState(activeCharId);
         cs.error = null;
+        cs.errorTitle = undefined;
         if (cs.loaded) { rerender(); return; }
         let cancelled = false;
         (async () => {
-            const cached = await loadDwellingLayout(activeCharId);
-            if (cancelled) return;
-            cs.loaded = true;
-            if (cached) {
-                cs.layout = cached.layout;
-                cs.itemHtmlCache = readableItems(loadAllItemHtmlForChar(activeCharId));
+            try {
+                const cached = await loadDwellingLayout(activeCharId);
+                if (cancelled) return;
+                if (!cs.loaded) {
+                    cs.loaded = true;
+                    if (cached) {
+                        cs.layout = cached.layout;
+                        cs.itemHtmlCache = readableItems(loadAllItemHtmlForChar(activeCharId, cached.layout));
+                    }
+                }
+            } catch (err) {
+                if (cancelled) return;
+                cs.error = err instanceof Error ? err.message : "房間沒讀到";
+                cs.errorTitle = "讀取失敗";
             }
             rerender();
         })();
         return () => { cancelled = true; };
-    }, [activeCharId]);
+    }, [activeCharId, visible]);
 
     const doGenerate = useCallback(async (charId: string, mode: DwellingRefreshMode = "full") => {
         const cs = getCharState(charId);
+        if (cs.swapping) return;
         cs.isGenerating = true;
         cs.error = null;
+        cs.errorTitle = undefined;
         rerender();
 
-        // 先叫模型產生新佈局；成功才清掉舊的房子（含房間圖與物品詳情），失敗時舊資料原封不動。
-        const previousLayout = cs.layout;
+        // 先叫模型產生新佈局；存好新的才清掉舊的房子（含房間圖與物品詳情），失敗時舊資料原封不動。
         const result = await regenerateDwellingSafely({
             generate: () => generateDwellingLayout(charId, mode),
             commit: async (layout) => {
-                if (mode === "full") {
-                    for (const ref of collectRoomImageRefs(previousLayout)) void deleteMediaRef(ref);
-                    cs.imageErrors = {};
-                    await clearDwellingData(charId);
-                }
-                await saveDwellingLayout(charId, layout);
+                if (mode !== "full") { await saveDwellingLayout(charId, layout); return; }
+                const oldRefs = collectRoomImageRefs(cs.layout);
+                await swapHouse(cs, () => replaceDwellingData(charId, layout)).catch(err => {
+                    console.warn("[Dwelling] replace failed:", err);
+                    throw new Error(cs.layout ? "新的房間沒存成，原本的還在" : "新的房間沒存成");
+                });
+                for (const ref of oldRefs) void deleteMediaRef(ref);
+                cs.imageErrors = {};
             },
         }).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : "生成失敗" }));
         cs.isGenerating = false;
@@ -238,12 +275,19 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         await doGenerate(activeCharId, mode);
     }
 
-    async function handleDelete() {
-        if (!activeCharId) return;
-        const cs = getCharState(activeCharId);
-        if (cs.isGenerating) return;
+    async function handleDelete(charId: string) {
+        const cs = getCharState(charId);
+        if (cs.isGenerating || cs.swapping) return;
+        try {
+            await swapHouse(cs, () => clearDwellingData(charId));
+        } catch (err) {
+            console.warn("[Dwelling] delete failed:", err);
+            cs.error = "房間還在，再試一次";
+            cs.errorTitle = "沒有刪掉";
+            rerender();
+            return;
+        }
         for (const ref of collectRoomImageRefs(cs.layout)) void deleteMediaRef(ref);
-        await clearDwellingData(activeCharId);
         cs.layout = null;
         cs.itemHtmlCache = {};
         cs.error = null;
@@ -262,15 +306,19 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         if (!room) return;
         if (cs.generatingImageRooms.has(roomId)) return;
 
+        const version = cs.version;
         cs.generatingImageRooms.add(roomId);
         delete cs.imageErrors[roomId];
         rerender();
 
         const { assetId, error } = await generateDwellingRoomImage(charId, room);
+        const url = assetId ? await loadMediaObjectUrl(assetId) : null;
+        // 正在刪或重建：等有結果
+        while (cs.swapping) await cs.swapping;
         cs.generatingImageRooms.delete(roomId);
 
         // 生成期間佈局被重建/刪除：丟棄這張圖
-        if (cs.layout !== layout) {
+        if (cs.version !== version || cs.layout !== layout) {
             if (assetId) void deleteMediaRef(assetId);
             rerender();
             return;
@@ -280,7 +328,6 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             const old = room.imageAssetId;
             room.imageAssetId = assetId;
             if (old && old !== assetId) void deleteMediaRef(old);
-            const url = await loadMediaObjectUrl(assetId);
             if (url) roomImageUrls.set(assetId, url);
             await saveDwellingLayout(charId, layout);
         } else {
@@ -307,7 +354,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                 if (cancelled) return;
                 if (url) {
                     roomImageUrls.set(ref, url);
-                } else if (cs.layout && cs.layout.rooms.includes(room)) {
+                } else if (!cs.swapping && cs.layout && cs.layout.rooms.includes(room)) {
                     // 媒體已丟失：清掉引用，回氛圍底並允許重新生成
                     room.imageAssetId = undefined;
                     void saveDwellingLayout(activeCharId, cs.layout);
@@ -343,13 +390,17 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         if (!room) return;
 
         const key = itemKey(roomId, item.id);
-        if (cs.loadingItemKeys.has(key)) return; // already loading
+        if (cs.loadingItemKeys.has(key) || cs.swapping) return; // already loading
+        const version = cs.version;
         cs.loadingItemKeys.add(key);
         cs.lastItemError = null;
         rerender();
 
         const { html, error } = await generateItemHtml(charId, room.name, furniture.label, item.name, item.preview);
 
+        // 等的時候房間刪掉或整間重建了：這是舊房子的東西，不存也不打開
+        while (cs.swapping) await cs.swapping;
+        if (cs.version !== version) { rerender(); return; }
         cs.loadingItemKeys.delete(key);
         if (html) {
             cs.itemHtmlCache[key] = html;
@@ -404,7 +455,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                 <div className="dw-confirm-overlay">
                     <div className="dw-confirm-shade" onClick={() => { cs.error = null; cs.lastItemError = null; rerender(); }} />
                     <div className="dw-confirm-card">
-                        <div className="dw-confirm-title">{cs.error ? "生成失敗" : "探索失敗"}</div>
+                        <div className="dw-confirm-title">{cs.error ? cs.errorTitle ?? "生成失敗" : "探索失敗"}</div>
                         <div className="dw-confirm-msg dw-error-msg">{cs.error || cs.lastItemError}</div>
                         <div className="dw-confirm-actions">
                             <button className="dw-confirm-btn" onClick={() => { cs.error = null; cs.lastItemError = null; rerender(); }}>知道了</button>
@@ -435,7 +486,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                         <button className="dw-tab-action" onClick={() => setShowRefreshConfirm(true)} disabled={cs.isGenerating} title="重新生成">
                             <RefreshCw size={13} />
                         </button>
-                        <button className="dw-tab-action dw-tab-action-danger" onClick={() => setShowDeleteConfirm(true)} disabled={cs.isGenerating} title="刪除佈局">
+                        <button className="dw-tab-action dw-tab-action-danger" onClick={() => setDeleteCharId(activeCharId)} disabled={cs.isGenerating} title="刪除佈局">
                             <Trash2 size={13} />
                         </button>
                     </div>
@@ -457,7 +508,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                         onExploreItem={(furniture, item) => handleExploreItem(activeCharId!, activeRoom.id, furniture, item)}
                         onOpenItem={(furniture, item, html) => openItemDetail(activeRoom, furniture, item, html)}
                         onMoveMarker={(furnitureId, marker) => {
-                            if (!activeCharId || !cs.layout) return;
+                            if (!activeCharId || !cs.layout || cs.swapping) return;
                             const roomIdx = cs.layout.rooms.indexOf(activeRoom);
                             if (roomIdx < 0) return;
                             // 不可變更新：房間物件換新引用，RoomView 才會立即重算標註佈局
@@ -536,15 +587,15 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             )}
 
             {/* Delete confirm dialog */}
-            {showDeleteConfirm && (
+            {deleteCharId && (
                 <div className="dw-confirm-overlay">
-                    <div className="dw-confirm-shade" onClick={() => setShowDeleteConfirm(false)} />
+                    <div className="dw-confirm-shade" onClick={() => setDeleteCharId(null)} />
                     <div className="dw-confirm-card">
                         <div className="dw-confirm-title">要離開這裡嗎？</div>
                         <div className="dw-confirm-msg">房間裡的一切都會消失不見哦<br />包括已經探索過的物品</div>
                         <div className="dw-confirm-actions">
-                            <button className="dw-confirm-btn dw-confirm-btn-cancel" onClick={() => setShowDeleteConfirm(false)}>再想想</button>
-                            <button className="dw-confirm-btn dw-confirm-btn-danger" onClick={() => { setShowDeleteConfirm(false); handleDelete(); }}>揮手告別</button>
+                            <button className="dw-confirm-btn dw-confirm-btn-cancel" onClick={() => setDeleteCharId(null)}>再想想</button>
+                            <button className="dw-confirm-btn dw-confirm-btn-danger" onClick={() => { setDeleteCharId(null); void handleDelete(deleteCharId); }}>揮手告別</button>
                         </div>
                     </div>
                 </div>

@@ -379,7 +379,7 @@ export type StoryTurnReminderInput = {
   charName: string;
   userName: string;
   userGender?: string | null;
-  /** 劇情設定裡怎麼稱呼使用者，沒設是第二人稱 */
+  /** 劇情設定裡怎麼稱呼使用者，沒設是寫名字和她／他 */
   perspective?: "second" | "third" | "username";
   /** 文風允許寫內心（文風自己寫明不用 *心聲* 時才是 false；「小說・動作」只是內心寫得少） */
   allowInner: boolean;
@@ -392,11 +392,13 @@ export type StoryTurnReminderInput = {
 export function buildStoryTurnReminder(input: StoryTurnReminderInput): string {
   const { charName, userName, perspective, allowInner, multi } = input;
   const { third, second } = userPronouns(input.userGender);
+  // 前文是用「妳」寫的，改了設定之後下一段就要換過來
+  const switched = `前文如果用「你」「妳」寫${userName}，這一段直接改過來，禁止跟著前文寫。`;
   const userRef = perspective === "third"
-    ? `- 敘述裡${userName}照劇情設定用「TA」稱呼；對白裡當面叫${userName}時寫「${second}」。`
-    : perspective === "username"
-      ? `- 敘述裡${userName}用名字${third ? `或「${third}」` : ""}稱呼，不用「你」「妳」；對白裡當面叫${userName}時寫「${second}」。`
-      : `- 照劇情設定用第二人稱稱呼${userName}，一律寫「${second}」，不混用「你」「妳」。`;
+    ? `- 敘述裡${userName}照劇情設定用「TA」稱呼；對白裡當面叫${userName}時寫「${second}」。${switched}`
+    : perspective === "second"
+      ? `- 照劇情設定用第二人稱稱呼${userName}，一律寫「${second}」，不混用「你」「妳」。`
+      : `- 敘述裡${userName}用名字${third ? `或「${third}」` : ""}稱呼，禁止用「你」「妳」；對白裡當面叫${userName}時才寫「${second}」。${switched}`;
   return [
     "### 這一輪的寫法（劇情）",
     `- 第三人稱寫${multi ? "每個角色" : charName}：用名字或他／她，不寫成「我」；角色卡或世界書寫成第一人稱的，只當說話口吻參考。`,

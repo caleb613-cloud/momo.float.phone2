@@ -11,6 +11,7 @@ import { GROUP_FORMAT_STRICT_RULE, GROUP_FULL_EXAMPLE, GROUP_LENGTH_RULE, GROUP_
 import { NOTES_CONTENT_LINES } from "./no-copy-rule";
 import { ANNOTATION_REACT_RULE, DISCUSS_FOCUS_LINE } from "./reading-mood";
 import { GROUP_MOMENTS_PHOTO_RULE, GROUP_PHOTO_FORMAT, MOMENTS_ACTION_PHOTO_RULE, MOMENTS_PHOTO_RULE, PRIVATE_PHOTO_FORMAT } from "./preset-factory-compat";
+import { GROUP_VOICE_FORMAT, PRIVATE_VOICE_FORMAT, STORY_DIALOGUE_LINE, VN_DIALOGUE_LINE } from "./preset-factory-compat";
 import { CHAT_IMMERSION_LINE, CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_TIMING_RULE, CHAT_FULL_EXAMPLE, CHAT_STYLE_RULE, CHAT_HUMAN_FEEL_RULE, CHAT_OWN_PACE_RULE, CHAT_NO_EMPTY_WORDS_RULE, CHAT_NO_CATCHPHRASE_RULE, CHAT_NICKNAME_RULE, PROACTIVE_OPEN_RULE, PERIOD_CARE_RULE, NOTES_ROMANCE_RULE } from "./chat-alive";
 
 export const BUILTIN_PRESET_ID = "builtin_default_v1";
@@ -307,7 +308,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- <content> 中寫劇情正文，不要拆成多條手機短訊息",
                     "- <summary> 中寫本輪劇情摘要，用於 recent_story 和記憶提取",
                     "- 允許動作描寫、環境描寫、神態描寫、情緒變化和心理活動",
-                    "- 允許人物對白和敘述混排，但整體必須保持自然流暢",
+                    STORY_DIALOGUE_LINE,
                     "- 回覆要承接上一輪劇情，推動場景繼續向前發展",
                     "- 語言風格必須符合 {{char}} 的人設和當前情境",
                     "",
@@ -360,7 +361,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "{{chatBilingualInstruction}}",
                     "【寫作要求】",
                     "- 回覆承接上一輪劇情，推動場景繼續向前發展",
-                    "- 允許動作描寫、環境描寫、神態描寫作為旁白幀",
+                    VN_DIALOGUE_LINE,
                     "- 語言風格必須符合 {{char}} 的人設和當前情境",
                     "- 每次回覆輸出 3-8 幀，節奏自然",
                     "- 有可用立繪時，情緒變化就切換 sprite，從【可用立繪】中選擇合適的表情",
@@ -480,7 +481,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "使用表情包時，必須從以上可用表情包選取，不得自創任何表情包，否則前端無法渲染。如果表情包列表為空，不得使用表情包）",
                     "",
                     "### 語音條",
-                    "【格式】[語音條:語音內容文字]（只寫說出口的話，禁止任何形式的動作描寫）",
+                    PRIVATE_VOICE_FORMAT,
                     "",
                     "### 發起語音通話",
                     "【格式】[我向{{user}}發起了語音通話]",
@@ -1120,7 +1121,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "【格式】[角色名]: [引用:原文]回覆內容",
                     "",
                     "### 語音條",
-                    "【格式】[角色名]: [語音條:語音內容文字]（只寫說出口的話，禁止任何形式的動作描寫）",
+                    GROUP_VOICE_FORMAT,
                     "",
                     "### 表情包",
                     "【格式】[角色名]: [表情包:表情包名]（表情包名必須從以下列表中選用：{{customStickers}}；每個角色只能使用自己名下的表情包，若該角色名下為“無”，不得為該角色輸出表情包）",

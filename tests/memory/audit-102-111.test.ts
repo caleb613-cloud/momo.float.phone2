@@ -14,6 +14,10 @@ test("102 劇情：沒按過儲存也送出畫面上的預設；存過的照存�
     const { buildStorySettingsPrompt } = await import("../../lib/story-engine");
     const st = await import("../../lib/story-storage");
     const shown = st.effectiveStorySettings(undefined);
+    assert.equal(shown.userPerspective, "username", "沒選過就寫名字和她");
+    assert.equal(st.effectiveStorySettings({ userPerspective: "second" }).userPerspective, "second", "存過的不動");
+    const { storyVoiceFormatPrompt } = await import("../../lib/story-engine");
+    assert.match(storyVoiceFormatPrompt(true), /發出的聲音直接寫在敘述裡，禁止用任何引號包起來/);
     const text = buildStorySettingsPrompt(undefined);
     assert.doesNotMatch(text, /1500 字/, "字數改在最後那段講"); assert.match(text, /小說・內心/);
     assert.equal(text, buildStorySettingsPrompt(shown), "跟按過儲存的一樣");
