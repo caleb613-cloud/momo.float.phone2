@@ -2587,7 +2587,7 @@ Amber：「我覺得劇情走向太刻意、太慢，然後我的選擇也不自
 
 ## 私聊查錯第二批：其他的「高」（分支 `evan/private-fixes`）
 
-報告更新到 P375。範圍內剩下的 51 項「高」全部現在會錯，全部已修，順手把同一處的「中、低」一起修掉（表格括號裡）。測試：`tests/memory/private-calls.test.ts`、`private-late.test.ts`、`private-tools.test.ts`。
+報告更新到 P375。範圍內剩下的 50 項「高」全部現在會錯，全部已修，順手把同一處的「中、低」一起修掉（表格括號裡）。測試：`tests/memory/private-calls.test.ts`、`private-late.test.ts`、`private-tools.test.ts`。
 
 | 編號 | 原因 | 怎麼修 | 影響哪裡 | 可能弄壞什麼、怎麼確認 |
 |---|---|---|---|---|
