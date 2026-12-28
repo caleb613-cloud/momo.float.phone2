@@ -65,13 +65,17 @@ function collectMessageMediaCandidates(messages: ChatMessage[]): Array<{ ref: st
   return [...candidates].map(([ref, kind]) => ({ ref, kind }));
 }
 
-function replaceDeep(value: unknown, replacements: Map<string, string>): unknown {
-  if (typeof value === "string") return replacements.get(value) || value;
-  if (Array.isArray(value)) return value.map((item) => replaceDeep(item, replacements));
+/** 指到別則訊息的欄位（引用、接在哪則後面回） */
+const MESSAGE_ID_FIELD = /MessageIds?$/;
+
+/** 媒體換成新存的那份；訊息編號只換指到訊息的欄位，剛好長得一樣的內文不動 */
+function replaceDeep(value: unknown, media: Map<string, string>, ids: Map<string, string>, field = ""): unknown {
+  if (typeof value === "string") return (MESSAGE_ID_FIELD.test(field) ? ids.get(value) : field === "content" ? undefined : media.get(value)) || value;
+  if (Array.isArray(value)) return value.map((item) => replaceDeep(item, media, ids, field));
   if (!value || typeof value !== "object") return value;
   const output: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    output[key] = replaceDeep(entry, replacements);
+    output[key] = replaceDeep(entry, media, ids, key);
   }
   return output;
 }
@@ -147,15 +151,20 @@ export async function importChatRecordFile(
 
   const validMessages = parsed.messages.filter(isValidMessage);
   const sourceSessionId = parsed.session?.id || "";
-  const idReplacements = new Map<string, string>();
-  for (const message of validMessages) {
-    const nextId = sourceSessionId === targetSession.id
-      ? message.id
-      : `import_${targetSession.id}_${message.id}`;
-    idReplacements.set(message.id, nextId);
-  }
-  const allReplacements = new Map([...mediaReplacements, ...idReplacements]);
-  const baseOrder = loadChatMessages(targetSession.id).length;
+  const already = loadChatMessages(targetSession.id);
+  const sameRoom = sourceSessionId === targetSession.id;
+  const plainId = (id: string) => `import_${targetSession.id}_${id}`;
+  // 以前匯入過的編號沒帶來源聊天室：這份檔有任何一則對得上，就是同一份，照舊編號才不會重複
+  const earlier = new Map(already.map((message) => [message.id, message]));
+  const importedBefore = !sameRoom && validMessages.some((message) => {
+    const old = earlier.get(plainId(message.id));
+    return old && old.role === message.role && old.createdAt === message.createdAt && old.content === message.content;
+  });
+  const idReplacements = new Map(validMessages.map((message) => [
+    message.id,
+    sameRoom ? message.id : importedBefore || !sourceSessionId ? plainId(message.id) : plainId(`${sourceSessionId}_${message.id}`),
+  ]));
+  const baseOrder = already.length;
   let skipped = parsed.messages.length - validMessages.length;
   // 先在記憶體裡一次性完成全部欄位的改寫（媒體引用、訊息 ID、目標會話、
   // 順序號），再交給批次介面統一落庫。舊的逐條 upsert 路徑每條訊息都會
@@ -163,7 +172,7 @@ export async function importChatRecordFile(
   // 記錄就會凍結主執行緒、堆積上千個清表事務——那是匯入後「資料被清空、
   // 小手機變成初始狀態」的直接來源。
   const prepared = validMessages.map((source, index) => {
-    const replaced = replaceDeep(source, allReplacements) as ChatMessage;
+    const replaced = replaceDeep(source, mediaReplacements, idReplacements) as ChatMessage;
     return {
       ...replaced,
       id: idReplacements.get(source.id) || source.id,
