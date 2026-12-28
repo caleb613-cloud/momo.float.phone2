@@ -469,8 +469,8 @@ function pollSchedules() {
 
 /** 行程改了或取消：綁著的提醒跟著改，雲端那份也撤掉或重掛（不呼叫模型） */
 function followPlanChanges(now = Date.now()) {
-    const { removed, moved } = syncPlanWakes(now);
-    for (const wake of removed) cancelBailoutKey(`timedwake:${wake.id}`);
+    const { removed, held, moved } = syncPlanWakes(now);
+    for (const wake of [...removed, ...held]) cancelBailoutKey(`timedwake:${wake.id}`);
     if (moved.length) void import("./push-bailout-client").then(mod => { for (const wake of moved) void mod.armTimedWakeBailout(wake); }).catch(() => undefined);
 }
 
@@ -478,7 +478,7 @@ function pollTimedWakeSchedules(now: number) {
     followPlanChanges(now); // 送出前再對一次：取消的不花請求
     const schedules = loadTimedWakeSchedules();
     for (const sched of schedules) {
-        if (sched.fireAt > now) continue;
+        if (sched.fireAt > now || sched.cancelled) continue;
         if (timedWakeFiringSet.has(sched.id) || isForegroundReplying(sched.sessionId)) continue;
         if (now < scheduledOutboxGraceUntil) continue;
         console.log(`[TimedWake] Firing now for session=${sched.sessionId}`);

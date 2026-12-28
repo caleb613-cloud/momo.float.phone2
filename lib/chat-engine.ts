@@ -2264,7 +2264,7 @@ export function renderPrivateChatTailSection(
     const now = ctx.now;
     const userName = userIdentity?.name?.trim() || "對方";
     // 她說過不要提的事：其他段落也不再帶到（上一輪內心、接續、目標）
-    const quiet = (text: string) => restedFor(ctx).some(item => text.includes(item.word)) || coolingFor(ctx).some(plan => plan.words.some(word => text.includes(word))) || urgesCancelled(character.id, text, 0, now.getTime()) ? [] : [text];
+    const quiet = (text: string) => restedFor(ctx).some(item => text.includes(item.word)) || coolingFor(ctx).some(plan => plan.words.some(word => text.includes(word))) || urgesCancelled(character.id, text, now.getTime()) ? [] : [text];
     switch (key) {
         case "corrections":
             return ctx.corrections?.length ? [`${CORRECTION_TITLE(userName)}\n${ctx.corrections.map(line => `- ${line}`).join("\n")}`] : [];
@@ -2697,7 +2697,7 @@ export async function buildChatPromptMessages(
     const pinsNearLatest = !session.isGroup && resolvedAppId === "chat" && Boolean(pinsEntry);
     const coreMemories = coreResults ? formatCoreMemories(pinsNearLatest ? coreResults.filter(entry => entry !== pinsEntry) : coreResults) : "";
     recordMemoryUsage(session.id, character.id, memResults, coreResults);
-    // 她說取消了的約定，他自己排的那項先拿掉，下面讀到的日程才是新的
+    // 她說取消了的約定，他自己排的那項先標成已取消，下面讀到的日程才是新的
     settleCancelledPlans(character.id);
     const scheduleSummary = aiSelf ? "" : buildCalendarScheduleMarker("character", character.id, characterWeekStart(character.id, now));
     const currentSchedule = privateChatCurrentSchedule(character.id, now, { aiSelf, hasNowBlock });

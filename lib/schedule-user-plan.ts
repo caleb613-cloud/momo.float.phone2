@@ -17,7 +17,7 @@ export type UserPlanContext = {
   /** 她說取消了、日曆上還在的那幾項（見 her-corrections） */
   cancelled?: ReadonlySet<string>;
 };
-/** 她說取消了、但不是他排的那項，不能替她刪：只寫明 */
+/** 她說取消了的那項：留在日曆上，送給他看時寫明 */
 export const CANCELLED_PLAN_TAG = "【已經說取消了，禁止再催或當成要去】";
 export const NO_USER_PLAN_CONTEXT: UserPlanContext = { names: [], others: [], canMeet: true };
 
@@ -50,8 +50,8 @@ function scheduleUserNames(characterId: string): string[] {
 }
 
 /** 答應邀約時存的標題是「和你出門」（從他的角度寫）；給模型看要換成她的名字，不然「你」會被當成他自己 */
-export function planTitle(item: { id?: string; title: string }, context: UserPlanContext): string {
-  return `${bareTitle(item, context)}${item.id && context.cancelled?.has(item.id) ? CANCELLED_PLAN_TAG : ""}`;
+export function planTitle(item: { id?: string; title: string; cancelled?: unknown }, context: UserPlanContext): string {
+  return `${bareTitle(item, context)}${item.cancelled || (item.id && context.cancelled?.has(item.id)) ? CANCELLED_PLAN_TAG : ""}`;
 }
 function bareTitle(item: { id?: string; title: string }, context: UserPlanContext): string {
   if (!item.id?.startsWith("calendar_item_invite_")) return item.title;

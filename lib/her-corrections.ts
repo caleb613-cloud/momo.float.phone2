@@ -281,22 +281,42 @@ export function hitsIn(characterId: string, entries: readonly MemoryEntry[], now
   return item => from.has(item.id) || matchCorrection(item, claims, names).length > 0;
 }
 
-/** 日程那一項是不是她取消了的 */
-export function cancelledPlanItems<T extends { id: string; title: string; detail?: string; location: string; date: string; createdAt: string }>(characterId: string, items: readonly T[], now = Date.now()): T[] {
+type PlanItem = { id: string; title: string; detail?: string; location: string; date: string; createdAt: string };
+/** 行程、提醒上的取消標記：是哪一則說的 */
+export type CancelMark = { id: string; at: string };
+/** 日程裡她取消了的是哪幾項、哪一句說的 */
+export function matchCancelledPlans<T extends PlanItem>(characterId: string, items: readonly T[], now = Date.now()): Map<T, HerCorrection> {
+  const out = new Map<T, HerCorrection>();
   const found = recentCorrections(characterId, now).filter(item => item.kind === "cancel");
-  if (!found.length || !items.length) return [];
+  if (!found.length || !items.length) return out;
   const names = correctionNames(characterId);
   const claims = items.map(item => ({ item, text: `跟我約好${item.title}，${item.location}，${item.detail ?? ""}`, at: item.createdAt, plan: true, days: [item.date] }));
-  return [...new Set(found.flatMap(one => matchCorrection(one, claims, names).filter(claim => claim.item.date >= zonedDay(new Date(one.at), names.timeZone)).map(claim => claim.item)))];
+  for (const one of found) for (const claim of matchCorrection(one, claims, names)) if (claim.item.date >= zonedDay(new Date(one.at), names.timeZone)) out.set(claim.item, one);
+  return out;
+}
+export const cancelledPlanItems = <T extends PlanItem>(characterId: string, items: readonly T[], now = Date.now()): T[] => [...matchCancelledPlans(characterId, items, now).keys()];
+
+/** 標記說的那則後來不算取消了：她說沒取消、是開玩笑，改掉或收回那句。整則找不到（清掉聊天）不算，照舊當取消 */
+export function cancellationUndone(characterId: string, mark: CancelMark): boolean {
+  try {
+    for (const session of loadChatSessions()) {
+      if (session.isGroup ? !session.participantIds?.includes(characterId) : session.contactId !== characterId) continue;
+      const lines = loadChatMessages(session.id), at = lines.findIndex(line => line.id === mark.id);
+      // 從那句前面一點看到現在，聊再久都看得到後來的「沒取消」
+      if (at >= 0) return !correctionsIn(lines.slice(Math.max(0, at - 8))).some(item => item.id === mark.id);
+    }
+  } catch { /* 讀不到就照舊 */ }
+  return false;
 }
 
-/** 他打算主動說的那句，是不是在催已經取消的事 */
-export function urgesCancelled(characterId: string, intent: string, createdAt: number, now = Date.now(), day?: string): boolean {
+/** 他打算主動說的那句在催已經取消的事：是哪一句取消的 */
+export function cancellationOf(characterId: string, intent: string, createdAt: number, now = Date.now(), day?: string): HerCorrection | undefined {
   const found = recentCorrections(characterId, now).filter(item => item.kind === "cancel");
-  if (!found.length) return false;
+  if (!found.length) return undefined;
   const names = correctionNames(characterId), claim: Claim = { text: intent, at: new Date(createdAt).toISOString(), plan: true, ...(day ? { days: [day] } : {}) };
-  return found.some(item => matchCorrection(item, [claim], names).length > 0);
+  return found.filter(item => matchCorrection(item, [claim], names).length > 0).at(-1);
 }
+export const urgesCancelled = (characterId: string, intent: string, now = Date.now()): boolean => Boolean(cancellationOf(characterId, intent, 0, now));
 
 // ── 這一輪 ─────────────────────────────
 
@@ -345,15 +365,11 @@ export function markPastMemories(characterId: string, entries: readonly MemoryEn
   // 她後來說沒取消、收回那句：那則還在，但已經不算更正
   for (const entry of entries) {
     const mark = entry.metadata?.past as PastMark | undefined;
-    if (!mark || live.has(mark.id) || out.has(entry.id) || now - Date.parse(mark.at) >= KEEP_MS || !stillInReach(characterId, mark)) continue;
+    if (!mark || live.has(mark.id) || out.has(entry.id) || !cancellationUndone(characterId, mark)) continue;
     out.set(entry.id, current => { const { past, ...metadata } = (current.metadata ?? {}) as Record<string, unknown> & { past?: PastMark }; if (past?.unpinned) delete metadata.pinDone; return { ...current, metadata }; });
   }
   return out;
 }
-/** 那則還在看得到的範圍裡，才判斷得出「不算更正了」；聊久了捲出範圍的照舊算數 */
-const stillInReach = (characterId: string, mark: PastMark): boolean => loadChatSessions()
-  .filter(session => session.isGroup ? session.participantIds?.includes(characterId) : session.contactId === characterId)
-  .some(session => loadChatMessages(session.id, KEEP_LINES).some(line => line.id === mark.id));
 
 export type PastMark = { id: string; at: string; kind: HerCorrection["kind"]; scope: HerCorrection["scope"]; said: string; /** 便利貼是因為這次取消才拿下來的 */ unpinned?: true };
 export const pastMarkOf = (entry: MemoryEntry): PastMark | undefined => {

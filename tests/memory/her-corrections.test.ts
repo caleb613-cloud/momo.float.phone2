@@ -139,20 +139,20 @@ const later = (days: number) => { const at = new Date(Date.now() + days * DAY); 
 const plan = (id: string, title: string, over: object = {}, days = 2) => { const { date, week } = later(days); upsertCalendarScheduleItem("character", id, week, { id: `${id}_${title}`, date, startTime: "19:00", endTime: "21:00", location: "海邊", title, source: "generated", kind: "meetup", createdAt: new Date(Date.now() - DAY).toISOString(), ...over } as never); return week; };
 const titles = (id: string) => loadOwnerCalendarPlans("character", id).flatMap(item => item.items).map(item => item.title);
 
-test("取消約定：他自己排的行程拿掉、留下取消紀錄、綁著和沒綁的提醒都不送；她自己加的、自己預約的不刪", () => {
+test("取消約定：只動講到的那件，別的行程、別的提醒、她自己的都不動", () => {
     const { id, sid } = newChar();
     const week = plan(id, "和小滿看海"); plan(id, "自己健身", { kind: undefined }); plan(id, "跟小滿看海拍照", { source: "manual" });
     const wake = (key: string, over: object = {}) => saveTimedWakeSchedule({ id: key, sessionId: `${sid}_${key}`, characterId: id, fireAt: Date.now() + DAY, createdAt: Date.now() - DAY, delayMinutes: 60, intent: "提醒小滿要去看海", ...over } as never);
     wake("free"); wake("hers", { source: "user" }); wake("other", { intent: "問小滿作業寫完沒" });
     assert.deepEqual(syncPlanWakes().removed, []);
     say(sid, "看海取消了，那天要加班");
-    const { removed } = syncPlanWakes();
-    assert.deepEqual(removed.map(item => item.id), ["free"]);
-    assert.deepEqual(loadTimedWakeSchedules().filter(item => item.characterId === id).map(item => item.id).sort(), ["hers", "other"]);
-    assert.deepEqual(titles(id).sort(), ["自己健身", "跟小滿看海拍照"].sort());
+    const { held, removed } = syncPlanWakes();
+    assert.deepEqual([held.map(item => item.id), removed], [["free"], []]);
+    assert.deepEqual(loadTimedWakeSchedules().filter(item => item.characterId === id && !item.cancelled).map(item => item.id).sort(), ["hers", "other"]);
+    assert.deepEqual(titles(id).sort(), ["和小滿看海", "自己健身", "跟小滿看海拍照"].sort());
     const marker = buildCalendarScheduleMarker("character", id, week);
-    assert.match(marker, /和小滿看海：原本 .*已經取消/); assert.match(marker, /看海拍照【已經說取消了，禁止再催或當成要去】/);
-    assert.deepEqual(settleCancelledPlans(id), []);
+    assert.match(marker, /和小滿看海【已經說取消了/); assert.match(marker, /看海拍照【已經說取消了，禁止再催或當成要去】/);
+    assert.equal(settleCancelledPlans(id), false);
 });
 
 test("她行事曆上的不刪，只是不拿來寫信催", () => {

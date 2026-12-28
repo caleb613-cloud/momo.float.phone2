@@ -103,7 +103,7 @@ export function specialDaysAhead(characterId: string, userName: string, texts: {
     const items = loadOwnerCalendarPlans(owner, owner === "user" ? "self" : characterId).flatMap(plan => plan.items);
     const off = new Set(cancelledPlanItems(characterId, items.filter(item => item.date >= today), now));
     for (const item of items) {
-      if (off.has(item)) continue;
+      if (off.has(item) || item.cancelled) continue;
       if (item.kind === "meetup" || item.agreed) add(item.date, `你和${userName}約好的「${item.title}」`);
       else if (SPECIAL_RE.test(item.title)) add(item.date, `${whose}行事曆上的「${item.title}」`);
     }

@@ -661,7 +661,7 @@ async function generateScheduleDates(
       prevDate.setDate(prevDate.getDate() - back);
       const prev = formatIsoDate(prevDate);
       const dayItems = (loadCalendarWeekPlan(ownerType, ownerId, getWeekStartIso(prevDate))?.items ?? [])
-        .filter(item => item.date === prev)
+        .filter(item => item.date === prev && !item.cancelled)
         .sort((a, b) => a.startTime.localeCompare(b.startTime));
       for (const item of dayItems) {
         const title = item.title.replace(/^[\[【][^\]】]*[\]】]\s*/, "").slice(0, 24);

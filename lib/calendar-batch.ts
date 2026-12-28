@@ -319,7 +319,7 @@ function saveBatchText(members: readonly SavedMember[], weekStart: string, text:
     const done = member.dates.filter(date => items.some(item => item.date === date));
     const kept = oldItems(member, weekStart).filter(item => item.source !== "manual" && done.includes(item.date) && isKept(item, member));
     const hasPast = kept.some(item => item.date === member.today && timeToMinutes(item.endTime) <= member.nowMinute);
-    const overlapsKept = (item: CalendarScheduleItem) => kept.some(other => other.date === item.date && timeToMinutes(item.startTime) < timeToMinutes(other.endTime) && timeToMinutes(other.startTime) < timeToMinutes(item.endTime));
+    const overlapsKept = (item: CalendarScheduleItem) => kept.some(other => !other.cancelled && other.date === item.date && timeToMinutes(item.startTime) < timeToMinutes(other.endTime) && timeToMinutes(other.startTime) < timeToMinutes(item.endTime));
     const fresh = items.filter(item => !overlapsKept(item) && !(hasPast && item.date === member.today && timeToMinutes(item.endTime) <= member.nowMinute));
     cloneWeekPlanWithManualEdits("character", member.character.id, weekStart, [...kept, ...fresh], done);
     markScheduleDaysRefined(member.character.id, done.filter(date => !incomplete.includes(date)));

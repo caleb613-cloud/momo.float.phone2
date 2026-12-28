@@ -34,7 +34,7 @@ export function getScheduleNow(characterId: string, now: Date = new Date(), time
     const day = new Date(wall.getFullYear(), wall.getMonth(), wall.getDate() + offset);
     const date = formatIsoDate(day);
     return (loadCalendarWeekPlan("character", characterId, getWeekStartIso(day))?.items ?? [])
-      .filter(item => item.date === date)
+      .filter(item => item.date === date && !item.cancelled)
       .map(item => ({ item: visible(item), start: timeToMinutes(item.startTime) + offset * DAY, end: timeToMinutes(item.endTime) + offset * DAY }))
       .filter(entry => Number.isFinite(entry.start) && Number.isFinite(entry.end));
   }).sort((a, b) => a.start - b.start || a.end - b.end);
