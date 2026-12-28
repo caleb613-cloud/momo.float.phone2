@@ -56,6 +56,9 @@ import { usePageDraft } from "@/lib/use-page-draft";
 import { StoryHtmlRenderer, type StoryVoiceSegment } from "@/components/ui/story-html-renderer";
 import { StorySettingsPage, type StorySettingsView, STORY_DEFAULT_STATUS_RENDER, STORY_DEFAULT_THEATER_RENDER } from "@/components/story/story-settings-page";
 import { loadCharacters } from "@/lib/character-storage";
+import { allHiddenIn, visibleCharacters, visibleIdIn } from "@/lib/character-view";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { maybeRunSummarization } from "@/lib/memory-summarizer";
 import { incrementEventCounter } from "@/lib/memory-storage";
 import { loadBindingConfig, loadPresets, resolveBinding, resolveUserIdentity } from "@/lib/settings-storage";
@@ -72,6 +75,7 @@ import {
   getStorySessionOwnerKey,
   hydrateStoryStorage,
   loadStoryGroups,
+  storyJustLaunched,
   loadStoryHideSpoilers,
   saveStoryHideSpoilers,
   loadStoryMessages,
@@ -682,6 +686,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const autoStartedSessionIdsRef = useRef(new Set<string>());
 
   const characters = useMemo(() => loadCharacters(), []);
+  const pickable = useVisibleCharacters("story", characters);
   const userIdentity = useMemo(
     () => resolveUserIdentity(activeCharacterId, "story") ?? resolveUserIdentity(activeCharacterId) ?? resolveUserIdentity(),
     [activeCharacterId]
@@ -852,16 +857,19 @@ export function StoryApp({ onClose }: StoryAppProps) {
       const rememberedTarget = loadStoryActiveTarget();
       const rememberedCharacterId = kvGet(STORY_ACTIVE_CHARACTER_KEY) || "";
       const recentCharacterId = loadStorySessions()[0]?.characterId || "";
-      const initialChar = availableCharacters.some((item) => item.id === rememberedCharacterId)
+      const lastChar = availableCharacters.some((item) => item.id === rememberedCharacterId)
         ? rememberedCharacterId
         : availableCharacters.some((item) => item.id === recentCharacterId)
           ? recentCharacterId
-          : availableCharacters[0]?.id || "";
+          : "";
+      // 從聊天指名點進來的照開；其他時候隱藏的換到下一位
+      const launched = storyJustLaunched();
+      const initialChar = (launched ? lastChar : visibleIdIn("story", lastChar, availableCharacters)) || visibleCharacters("story", availableCharacters)[0]?.id || "";
       const rememberedGroup = rememberedTarget?.ownerType === "group"
         ? groups.find((group) => group.id === rememberedTarget.ownerId)
         : null;
       const groupPrimary = rememberedGroup?.characterIds.find((id) => availableCharacters.some((character) => character.id === id));
-      if (rememberedGroup && groupPrimary) {
+      if (rememberedGroup && groupPrimary && (launched || !allHiddenIn("story", rememberedGroup.characterIds))) {
         setActiveGroupId(rememberedGroup.id);
         setActiveCharacterId(groupPrimary);
         activateStorySession(resolveOwnerSession("group", rememberedGroup.id, groupPrimary, rememberedGroup.characterIds));
@@ -1349,8 +1357,10 @@ export function StoryApp({ onClose }: StoryAppProps) {
     const deletingActive = activeGroupId === groupId;
     deleteStoryGroup(groupId);
     if (deletingActive && activeCharacterId) {
+      const nextId = visibleIdIn("story", activeCharacterId, characters) || activeCharacterId;
       setActiveGroupId("");
-      activateStorySession(resolveOwnerSession("single", activeCharacterId, activeCharacterId, [activeCharacterId]));
+      setActiveCharacterId(nextId);
+      activateStorySession(resolveOwnerSession("single", nextId, nextId, [nextId]));
     } else {
       setStorageVersion((value) => value + 1);
     }
@@ -2212,7 +2222,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
     );
   }
 
-  if (characters.length === 0) {
+  if (characters.length === 0 || (!currentCharacter && pickable.length === 0)) {
     return (
       <div className="story-app-shell" data-story-theme="paper" data-art="on">
         <StoryBookArt theme="paper" />
@@ -2224,8 +2234,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
               <div className="story-empty story-empty-panel">
                 <BookOpenIcon width={30} height={30} opacity={0.45} />
                 <div>
-                  <div className="story-empty-title">還沒有角色卡</div>
-                  <div className="story-empty-desc">請先建立或匯入角色卡，再進入劇情 APP 開始故事。</div>
+                  <div className="story-empty-title">{characters.length ? "角色都隱藏了" : "還沒有角色卡"}</div>
+                  <div className="story-empty-desc"><NoOneHere hidden={characters.length > 0}>請先建立或匯入角色卡，再進入劇情 APP 開始故事。</NoOneHere></div>
                 </div>
                 <button className="story-empty-action" onClick={onClose}>
                   返回
@@ -2260,9 +2270,10 @@ export function StoryApp({ onClose }: StoryAppProps) {
         <StorySettingsPage
           view={settingsView}
           characters={characters}
+          pickable={pickable}
           activeCharacterId={activeCharacterId}
           activeGroupId={activeGroupId}
-          groups={storyGroups}
+          groups={storyGroups.filter((group) => group.id === activeGroupId || !allHiddenIn("story", group.characterIds))}
           ownerSessions={ownerSessions}
           activeSessionId={activeSessionId}
           userName={userIdentity?.name || "使用者"}

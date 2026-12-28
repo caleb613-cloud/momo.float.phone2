@@ -4,6 +4,8 @@ import { useMemo, useState, useRef, useLayoutEffect } from "react";
 import { ChevronDown, ImagePlus } from "lucide-react";
 import { BackIcon, MoreIcon } from "./vn-ui";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { DEFAULT_VN_SUMMARY_PROMPT } from "@/lib/vn-engine";
 import { DEFAULT_VN_BILINGUAL_PROMPT } from "@/lib/bilingual-prompt-defaults";
 import { loadMemoryConfig, saveMemoryConfig } from "@/lib/memory-storage";
@@ -46,7 +48,7 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
 
   const currentTheme = vnTheme || "default";
   const characters = useMemo(() => {
-    return loadCharacters().map((c) => ({
+    return visibleCharacters("vnmode", loadCharacters()).map((c) => ({
       id: c.id,
       name: c.name,
       subtitle: c.personality?.slice(0, 20) || undefined,
@@ -115,7 +117,7 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
         {characters.length > 0 && <p>{characters.length} 位角色 · 點選分鏡展開章節資訊</p>}
       </div>
       {characters.length === 0 ? (
-        <div className="vns-empty">請先建立角色</div>
+        <div className="vns-empty"><NoOneHere hidden={loadCharacters().length > 0}>請先建立角色</NoOneHere></div>
       ) : (
         <div className="vns-strips" ref={scrollRef}>
           {characters.map((char, index) => {

@@ -100,6 +100,9 @@ import type {
   GameTemplateDraft,
 } from "@/lib/game-types";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { ErrorText } from "@/components/ui/error-text";
+import { ALL_HIDDEN_MESSAGE } from "@/lib/provider-error-text";
 import { useReturnScroll } from "@/lib/use-return-scroll";
 import type { Character } from "@/lib/character-types";
 import type { LLMMessage } from "@/lib/llm-prompt-assembler";
@@ -2330,7 +2333,9 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     }
 
     if (action === "listAvailableCharacters") {
-      return characters.map(character => ({
+      const pickable = visibleCharacters("game", characters);
+      if (characters.length > 0 && pickable.length === 0) showNotice("error", ALL_HIDDEN_MESSAGE);
+      return pickable.map(character => ({
         id: character.id,
         name: character.name,
         avatar: character.avatar || "",
@@ -3458,7 +3463,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
 
       {notice ? (
         <div key={notice.id} className={`game-toast game-toast--${notice.tone}`} role="status">
-          {notice.text}
+          <ErrorText text={notice.text} comeBack />
         </div>
       ) : null}
 

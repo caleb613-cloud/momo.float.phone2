@@ -36,6 +36,9 @@ import type { Character } from "@/lib/character-types";
 import { usePageDraft } from "@/lib/use-page-draft";
 import { steadyTap } from "@/lib/steady-tap";
 import { loadCharacters } from "@/lib/character-storage";
+import { isHiddenIn, visibleCharacters } from "@/lib/character-view";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import {
   createCoCreateMessage,
   createDefaultCoCreateSettings,
@@ -455,7 +458,10 @@ function buildCastMember(form: CastFormState, existing?: CoCreateCastMember): Co
 }
 
 export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
+  /** 全部的人、原本的排列：補舊紀錄缺的搭檔、查名字都用它，不能換成顯示的順序 */
   const [characters, setCharacters] = useState<Character[]>([]);
+  const pickable = useVisibleCharacters("cocreate", characters);
+  const allHidden = pickable.length === 0 && characters.length > 0;
   const [library, setLibrary] = useState<CoCreateLibrary>({ activeSessionId: "", sessions: [], settings: createDefaultCoCreateSettings() });
   const [session, setSession] = useState<CoCreateSession>(() => createDefaultCoCreateSession());
   const [view, setView] = useState<ViewMode>("library");
@@ -528,6 +534,12 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   const readerBodyRef = useRef<HTMLElement | null>(null);
   const pendingReaderFocusRef = useRef<{ target: ChapterReaderEditTarget; point?: { x: number; y: number } } | null>(null);
 
+  /** 打開哪一本：正在寫的，搭檔隱藏了就換下一本看得到的；都沒有就先放一本空白的 */
+  const openSession = (from: CoCreateLibrary): CoCreateSession => {
+    const seen = from.sessions.filter((item) => !isHiddenIn("cocreate", item.partnerCharacterId));
+    return seen.find((item) => item.id === from.activeSessionId) || seen[0] || createDefaultCoCreateSession(visibleCharacters("cocreate", loadCharacters())[0]?.id || "");
+  };
+
   useEffect(() => {
     const loadedCharacters = loadCharacters();
     const fallbackPartnerId = loadedCharacters[0]?.id || "";
@@ -543,12 +555,10 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         settings: loadedLibrary.settings,
       })
       : loadedLibrary;
-    const activeSession = normalizedLibrary.sessions.find((item) => item.id === normalizedLibrary.activeSessionId)
-      || normalizedLibrary.sessions[0]
-      || createDefaultCoCreateSession(fallbackPartnerId);
     setCharacters(loadedCharacters);
     setLibrary(normalizedLibrary);
-    setSession(activeSession);
+    setSession(openSession(normalizedLibrary));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -837,8 +847,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       settings: nextSettings,
     });
     const activeSession = nextLibrary.sessions.find((item) => item.id === session.id)
-      || nextLibrary.sessions.find((item) => item.id === nextLibrary.activeSessionId)
-      || nextLibrary.sessions[0]
+      || nextLibrary.sessions.find((item) => item.id === nextLibrary.activeSessionId && !isHiddenIn("cocreate", item.partnerCharacterId))
+      || nextLibrary.sessions.find((item) => !isHiddenIn("cocreate", item.partnerCharacterId))
       || { ...session, settings: nextLibrary.settings };
     setLibrary(nextLibrary);
     sessionRef.current = activeSession;
@@ -940,6 +950,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   }
 
   function openNewWorkDialog(): void {
+    if (allHidden) return;
     setNewWorkTitle("");
     setNewWorkOpen(true);
     setError(null);
@@ -953,7 +964,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
 
   function createWork(): void {
     const title = newWorkTitle.trim() || `未命名共創 ${String(library.sessions.length + 1).padStart(2, "0")}`;
-    const created = createCoCreateSession(title, session.partnerCharacterId || characters[0]?.id || "");
+    const created = createCoCreateSession(title, pickable.some((item) => item.id === session.partnerCharacterId) ? session.partnerCharacterId : pickable[0]?.id || "");
     setSession(created);
     setLibrary(loadCoCreateLibrary(created.partnerCharacterId));
     setNewWorkOpen(false);
@@ -1010,9 +1021,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         await unlinkCoCreateLongTermMemoriesBySession(characterId, workDeleteTarget.id);
       }
       const nextLibrary = deleteCoCreateSession(workDeleteTarget.id, workDeleteTarget.partnerCharacterId || characters[0]?.id || "");
-      const nextSession = nextLibrary.sessions.find((item) => item.id === nextLibrary.activeSessionId)
-        || nextLibrary.sessions[0]
-        || createDefaultCoCreateSession(characters[0]?.id || "");
+      const nextSession = openSession(nextLibrary);
       setLibrary(nextLibrary);
       setSession(nextSession);
       setWorkDeleteTargetId(null);
@@ -1907,7 +1916,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   }
 
   const userAvatar = resolveChatUserAvatar(null, partner ? resolveUserIdentity(partner.id, COCREATE_APP_ID)?.avatarUrl : undefined);
-  const libraryWords = library.sessions.reduce((sum, item) => sum + item.chapters.reduce((count, chapter) => count + shownChapterWords(item, chapter), 0), 0);
+  const shownWorks = library.sessions.filter((item) => !isHiddenIn("cocreate", item.partnerCharacterId));
+  const libraryWords = shownWorks.reduce((sum, item) => sum + item.chapters.reduce((count, chapter) => count + shownChapterWords(item, chapter), 0), 0);
   const menuWork = workMenuId ? library.sessions.find((item) => item.id === workMenuId) || null : null;
   const menuMessage = messageMenuId ? visibleMessages.find((message) => message.id === messageMenuId) || null : null;
   const isBusy = isGenerating || isArchiving;
@@ -2016,7 +2026,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         <div className="cocreate-people">
           <p>
             <strong>作品庫</strong>
-            <small>{library.sessions.length} 本作品，共 {libraryWords.toLocaleString()} 字</small>
+            <small>{shownWorks.length} 本作品，共 {libraryWords.toLocaleString()} 字</small>
           </p>
         </div>
       ) : view !== "chapterReader" && (
@@ -2049,15 +2059,15 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         <i className="cocreate-paper-art" aria-hidden="true" />
         {view === "library" && (
           <section className="cocreate-scroll cocreate-library-panel">
-            {library.sessions.length === 0 ? (
+            {shownWorks.length === 0 ? (
               <div className="cocreate-blank">
-                <strong>還沒有作品</strong>
-                <p>建立一本小說，就能和共創搭檔開始寫作。</p>
-                <button type="button" className="cocreate-pill" onClick={openNewWorkDialog}>新增作品</button>
+                <strong>{allHidden ? "角色都隱藏了" : "還沒有作品"}</strong>
+                <p><NoOneHere hidden={allHidden}>建立一本小說，就能和共創搭檔開始寫作。</NoOneHere></p>
+                {allHidden ? null : <button type="button" className="cocreate-pill" onClick={openNewWorkDialog}>新增作品</button>}
               </div>
             ) : (
               <div className="cocreate-work-list motion-stack" aria-label="已有作品">
-                {library.sessions.map((item) => {
+                {shownWorks.map((item) => {
                   const itemPartner = characters.find((character) => character.id === item.partnerCharacterId);
                   const current = getActiveCoCreateChapter(item);
                   const doneChapters = item.chapters.filter((chapter) => Boolean(chapter.archivedAt)).length;
@@ -2210,7 +2220,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               <strong>共創搭檔</strong>
             </div>
             <div className="cocreate-partner-grid">
-              {characters.map((character) => (
+              {pickable.map((character) => (
                 <button
                   type="button"
                   key={character.id}
@@ -2225,8 +2235,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                 </button>
               ))}
             </div>
-            {characters.length === 0 && (
-              <div className="cocreate-empty">還沒有角色卡。請先在角色應用裡建立角色。</div>
+            {pickable.length === 0 && (
+              <div className="cocreate-empty"><NoOneHere hidden={allHidden}>還沒有角色卡。請先在角色應用裡建立角色。</NoOneHere></div>
             )}
             <p className="cocreate-note">搭檔會用該角色在「共創」綁定的 API、預設、世界書、使用者人設和歷史記憶。</p>
 

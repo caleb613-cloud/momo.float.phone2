@@ -4,6 +4,7 @@ import { memo, useCallback, useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Trash2, Plus, Smile, ImagePlus, Check, ChevronDown, ChevronRight, Info, Pencil, Sticker, Layers } from "lucide-react";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import type { Character } from "@/lib/character-types";
 import {
     loadStickerPacks,
@@ -36,7 +37,7 @@ const dialogHost = () => document.querySelector(".chat-sticker-page")?.closest("
 
 export function StickerManager({ onBack }: { onBack: () => void }) {
     const contactIds = new Set(loadChatContacts().map(c => c.characterId));
-    const characters = loadCharacters().filter(c => contactIds.has(c.id));
+    const characters = orderCharacters(loadCharacters()).filter(c => contactIds.has(c.id));
     const [packs, setPacks] = useState<StickerPack[]>([]);
     const [editingPack, setEditingPack] = useState<StickerPack | null>(null);
     const [showCreateDialog, setShowCreateDialog] = useState(false);
@@ -339,7 +340,7 @@ const StickerCard = memo(function StickerCard({
 // ── Pack Editor (sub-page) ──
 
 function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void }) {
-    const characters = loadCharacters();
+    const characters = orderCharacters(loadCharacters());
     const [currentPack, setCurrentPack] = useState(pack);
     const [urlMap, setUrlMap] = useState<Record<string, string>>({});
     const [assignedCharIds, setAssignedCharIds] = useState<string[]>([]);

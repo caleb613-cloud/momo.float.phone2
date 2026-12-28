@@ -13,6 +13,8 @@ import { RollingNumber } from "@/components/ui/rolling-number";
 import { useOwnPage } from "@/components/ui/use-own-page";
 import { SKY_LINE_BELOW, trackSkySides } from "@/lib/home-glass-sides";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { localDateString } from "@/lib/future-letters";
 import {
@@ -146,7 +148,7 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
     const d = loadLedger();
     setData(d);
     setBudgetText(d.budget > 0 ? String(d.budget) : "");
-    const list = loadCharacters().map(c => ({ id: c.id, name: c.name }));
+    const list = visibleCharacters("ledger", loadCharacters()).map(c => ({ id: c.id, name: c.name }));
     setChars(list);
     setCharId(pickDefaultCharacterId(list));
     setLoaded(true);
@@ -355,7 +357,7 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
         <section className="ledger-panel">
           <h3 className="ledger-heading">月底回顧</h3>
           {chars.length === 0 ? (
-            <p className="ledger-hint">還沒有角色，先到「角色」建一個</p>
+            <p className="ledger-hint"><NoOneHere hidden={loadCharacters().length > 0}>還沒有角色，先到「角色」建一個</NoOneHere></p>
           ) : (
             <select aria-label="月底回顧角色" className="ledger-input ledger-select" value={charId} onChange={e => setCharId(e.target.value)}>
               {chars.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}

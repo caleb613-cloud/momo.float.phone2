@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/modal";
 import { DayRange, type DayRangeValue } from "@/components/settings/day-range";
 import { NumberField } from "@/components/settings/number-field";
 import { commonValue, isAutoApiPaused, listAutoApiFeatures, loadAutoMemory, saveAutoMemory, setAutoApiPaused, type AutoApiFeature } from "@/lib/auto-api";
+import { orderCharacters } from "@/lib/character-view";
 import { AUTO_API_CLOUD_EVENT, autoApiCloudPending } from "@/lib/auto-api-pause";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -102,7 +103,7 @@ export function AutoApiPage() {
                         )}
                         {dayLimit && <p className="auto-api-limit">{dayLimit}</p>}
                         {people.length > 1 && feature.range && common > 0 && <div className="auto-api-range"><DayRange value={feature.range.common} limit={feature.range.max} onCommit={range => askRange(feature, range)} /></div>}
-                        {people.map(person => (
+                        {orderCharacters(people).map(person => (
                             <div key={person.id} className="auto-api-person"><div className="auto-api-line">
                                 <span className="auto-api-name"><span title={person.name}>{person.name}</span>{people.length > 1 && (person.value !== common || (person.value > 0 && feature.range && !sameRange(feature.range.of(person.id), feature.range.common))) && <em>另外設定</em>}</span>
                                 <span className="auto-api-value">

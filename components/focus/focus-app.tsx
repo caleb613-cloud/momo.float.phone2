@@ -9,6 +9,9 @@ import { OwnCSS, type InkSpot } from "@/components/ui/own-css";
 import { PageShell } from "@/components/ui/page-shell";
 import { useOwnPage } from "@/components/ui/use-own-page";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { useVisibleInterval } from "@/lib/use-visible-timer";
 import {
@@ -169,6 +172,8 @@ function Companion({ char, line }: { char: CharLite | undefined; line: string })
 
 export function FocusApp({ onClose }: { onClose: () => void }) {
   const [chars, setChars] = useState<CharLite[]>([]);
+  /** 選單只列看得到的；正在陪的那位照樣查得到（chars） */
+  const shown = useVisibleCharacters("focus", chars);
   const [charId, setCharId] = useState("");
   const [minutes, setMinutes] = useState(25);
   const [session, setSession] = useState<FocusSession | null>(null);
@@ -193,7 +198,8 @@ export function FocusApp({ onClose }: { onClose: () => void }) {
     const list = loadCharacters().map(c => ({ id: c.id, name: c.name, avatar: c.avatar }));
     setChars(list);
     const active = loadFocusSession();
-    setCharId(active?.characterId && list.some(c => c.id === active.characterId) ? active.characterId : pickDefaultCharacterId(list));
+    const pickable = visibleCharacters("focus", list);
+    setCharId(active?.characterId && pickable.some(c => c.id === active.characterId) ? active.characterId : pickDefaultCharacterId(pickable));
     if (active) setMinutes(active.phase === "focus" ? active.minutes : 25);
     refresh();
     window.addEventListener(FOCUS_UPDATED_EVENT, refresh);
@@ -281,14 +287,14 @@ export function FocusApp({ onClose }: { onClose: () => void }) {
               <div className="fcs-pick">
                 <UserRound size={22} strokeWidth={1} aria-hidden="true" />
                 <label htmlFor="fcs-companion">陪你的人</label>
-                {chars.length === 0 ? (
+                {shown.length === 0 && chars.length > 0 ? <span className="fcs-pick-empty"><NoOneHere hidden /></span> : chars.length === 0 ? (
                   <button type="button" className="fcs-pick-empty" onClick={() => goAndComeBack("characters")}>
                     還沒有角色，前往角色<ChevronRight size={15} strokeWidth={1.2} aria-hidden="true" />
                   </button>
                 ) : (
                   <>
                     <select id="fcs-companion" value={charId} onChange={e => setCharId(e.target.value)}>
-                      {chars.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      {shown.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
                     <ChevronDown className="fcs-pick-arrow" size={15} strokeWidth={1.2} aria-hidden="true" />
                   </>

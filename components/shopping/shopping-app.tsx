@@ -35,6 +35,8 @@ import { displayShoppingAmount, displayShoppingPrice } from "@/lib/shopping-pric
 import { SHOPPING_CURRENCY_PATTERN } from "@/lib/shopping-currency";
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import { createOrGetSession, pushChatMessage } from "@/lib/chat-storage";
 import {
@@ -994,7 +996,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
 
   function openPaymentRequestSheet() {
     if (state.cartItems.length === 0) return;
-    const targets = loadCharacters();
+    const targets = visibleCharacters("shopping", loadCharacters());
     setPaymentRequestTargets(targets);
     setSelectedPaymentRequestTargetId(targets[0]?.id ?? "");
     setPaymentRequestError(null);
@@ -1901,7 +1903,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
           <div className="shop-total"><span>代付金額</span><strong>{cartTotalLabel}</strong></div>
 
           {paymentRequestTargets.length === 0 ? (
-            <div className="shop-empty"><p>暫無可選擇的角色</p></div>
+            <div className="shop-empty"><p><NoOneHere hidden={loadCharacters().length > 0}>暫無可選擇的角色</NoOneHere></p></div>
           ) : (
             <div className="shop-choices">
               {paymentRequestTargets.map(target => {

@@ -15,6 +15,7 @@ import { permissionLabelWithContext } from "@/lib/custom-app-permission-labels";
 import { registerCustomAppToolExecutor, type CustomAppToolExecutorPayload } from "@/lib/custom-app-tool-runtime";
 import { updateInstalledCustomAppFromMarket } from "@/lib/custom-app-market-update";
 import { loadCharacters, withoutSignatureImage } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import { hydrateKvDb } from "@/lib/kv-db";
 import { ensureSettingsStorageHydrated } from "@/lib/settings-storage";
 import { getPwaHostedSafeArea, PWA_DISPLAY_MODE_CHANGED_EVENT } from "@/lib/pwa-display-mode";
@@ -1714,7 +1715,7 @@ export function CustomAppRunner({
 
     if (action === "characters.list") {
       requirePermission("characters.read");
-      return loadCharacters().map(character => ({
+      return orderCharacters(loadCharacters()).map(character => ({
         id: character.id,
         name: character.name,
         avatar: character.avatar,

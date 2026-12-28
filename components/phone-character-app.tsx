@@ -19,6 +19,7 @@ import {
 
   CHAR_BLOCKED_FIELDS,
 } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import { collectCharacterWorldBooks, readCardWorldBooks, restoreCharacterWorldBooks, type CardWorldBook } from "@/lib/character-worldbook-transfer";
 import { createWorldBook } from "@/lib/settings-storage";
 import { generateBriefPersonaText, isBriefPersonaStale } from "@/lib/brief-persona";
@@ -231,7 +232,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
   const [pendingPolaroidStyle, setPendingPolaroidStyle] = useState<number>(0);
   const [boardOpen, setBoardOpen] = useState(false);
   // 首頁停在哪位：一打開是最近聊過的
-  const [selectedId, setSelectedId] = useState(() => pickDefaultCharacterId(characters));
+  const [selectedId, setSelectedId] = useState(() => pickDefaultCharacterId(orderCharacters(characters)));
   // 新角色放好後提示「開始聊天」
   const [startChatChar, setStartChatChar] = useState<Character | null>(null);
 
@@ -501,6 +502,8 @@ function CharListView({
     ?? worldGroups[0];
   const memberSet = new Set(currentGroup?.memberIds ?? []);
   const worldCharacters = characters.filter(c => memberSet.has(c.id));
+  /** 選單用的先後（設定 › 角色顯示）；存檔的 characters 不照它排 */
+  const listedCharacters = orderCharacters(worldCharacters);
   const worldBgItems = (bgItems || []).filter(item => (item.worldId ?? DEFAULT_CHARACTER_WORLD_ID) === currentWorldId);
   const memberCounts = new Map(worldGroups.map(g => [g.id, g.memberIds.length]));
   const nameById = new Map(characters.map(c => [c.id, c.name || "未命名"]));
@@ -1242,7 +1245,7 @@ function CharListView({
   );
   /** 首頁的匯入／建立不先問照片牆比例，用正方，之後在編輯頁改 */
   const importFromHome = () => { setHomeSheet(null); pendingStyleRef.current = 0; fileRef.current?.click(); };
-  const selected = worldCharacters.find(c => c.id === selectedId) ?? worldCharacters[0];
+  const selected = listedCharacters.find(c => c.id === selectedId) ?? listedCharacters[0];
 
   return (
     <>
@@ -1261,7 +1264,7 @@ function CharListView({
         >
           <CharacterHome
             key={currentWorldId}
-            characters={worldCharacters}
+            characters={listedCharacters}
             worldName={currentGroup?.name ?? "預設世界"}
             selectedId={selected?.id ?? ""}
             onSelect={onSelectId}
@@ -1277,7 +1280,7 @@ function CharListView({
 
       {homeSheet === "search" && (
         <CharacterSearch
-          characters={characters}
+          characters={orderCharacters(characters)}
           worldGroups={worldGroups}
           onClose={() => setHomeSheet(null)}
           onPick={(char, worldId) => {
@@ -1362,7 +1365,7 @@ function CharListView({
           </span>
         ) : (
           <div key={currentWorldId} className="char-quick-list" role="group" aria-label="快速開啟角色卡">
-            {worldCharacters.map(character => (
+            {listedCharacters.map(character => (
               <button type="button" key={character.id} onClick={() => onSelect(character)}>
                 <span className="cs-thumb"><Portrait char={character} /></span>
                 <span>{character.name || "未命名"}</span>
@@ -1641,7 +1644,7 @@ function CharListView({
       {showNpcGen && (
         <NpcGeneratorSheet
           defaultId={boardOpen ? undefined : selected?.id}
-          characters={worldCharacters}
+          characters={listedCharacters}
           onClose={() => setShowNpcGen(false)}
           onConfirm={handleNpcGenerated}
         />

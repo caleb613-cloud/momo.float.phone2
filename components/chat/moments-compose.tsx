@@ -3,6 +3,7 @@
 import { noticeSaveError } from "@/lib/storage-health";
 import { useEffect, useState, useRef } from "react";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderByCharacter } from "@/lib/character-view";
 import { loadChatContacts } from "@/lib/chat-storage";
 import { addMomentPost } from "@/lib/moments-storage";
 import { onUserPost } from "@/lib/moments-engine";
@@ -57,7 +58,7 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
     const contacts = loadChatContacts();
     const chars = loadCharacters();
 
-    const enrichedContacts = contacts
+    const enrichedContacts = orderByCharacter(contacts, c => c.characterId)
         .map(c => ({ ...c, char: chars.find(ch => ch.id === c.characterId) }))
         .filter(c => c.char);
 

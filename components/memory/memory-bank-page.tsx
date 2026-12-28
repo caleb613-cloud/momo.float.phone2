@@ -7,6 +7,9 @@ import { getMemoryEventSourceTag, MEMORY_SOURCE_TAG_ORDER, MemoryTimeline } from
 import { Toggle } from "@/components/ui/form";
 import { useTabScroll } from "./use-tab-scroll";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { useCharacterView } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import type { MemoryEntry, MemoryConfig } from "@/lib/memory-types";
 import { DEFAULT_CORE_MEMORY_PROMPT, DEFAULT_MEMORY_CONFIG, DEFAULT_SUMMARIZATION_PROMPT, MEMORY_CATEGORIES, memoryCategoryLabel, isMemoryCategory, isShortTermSourceAllowed, type MemoryCategory } from "@/lib/memory-types";
@@ -392,6 +395,13 @@ export function MemoryBankPage({
     const disabledSourceCount = MEMORY_SOURCE_OPTIONS
         .filter(source => !isShortTermSourceAllowed(config.shortTermAllowedSources, source.key)).length;
 
+    const characterView = useCharacterView();
+    const pickable = useMemo(() => {
+        const infoOf = new Map(characters.map(info => [info.character.id, info]));
+        return visibleCharacters("resources", characters.map(info => info.character)).map(character => infoOf.get(character.id)!);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [characters, characterView]);
+
     // Resolve selected character object from ID
     const selectedChar = selectedCharId
         ? loadCharacters().find(c => c.id === selectedCharId) ?? null
@@ -451,6 +461,7 @@ export function MemoryBankPage({
         }
 
         if (isCancelled?.()) return;
+        // 沒自訂順序：有記憶的排前面（原本的樣子）
         setCharacters(infos);
 
         // 短期計數逐個非同步補齊：loadNativeTimeline 是全量組裝，重資料賬號
@@ -2503,7 +2514,8 @@ export function MemoryBankPage({
                     </p>
 
                     <div className="mem-picker-chips">
-                        {characters.map(({ character }) => (
+                        {pickable.length === 0 && characters.length > 0 ? <p className="mem-picker-hint"><NoOneHere hidden /></p> : null}
+                        {pickable.map(({ character }) => (
                             <button type="button"
                                 key={character.id}
                                 className="ui-chip"

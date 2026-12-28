@@ -1,5 +1,6 @@
 "use client";
 
+import { goAndComeBack } from "@/lib/mascot-events";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { Check, ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
@@ -101,8 +102,10 @@ function DeviceScreen({ device, now }: { device: CheckPhoneDevice | null; now: D
   );
 }
 
-export function CheckPhoneHome({ devices, index, onIndex, onEnter, onBack, onHistory, resting, children }: {
+export function CheckPhoneHome({ devices, allHidden, index, onIndex, onEnter, onBack, onHistory, resting, children }: {
   devices: CheckPhoneDevice[];
+  /** 有角色，只是都在這裡隱藏了 */
+  allHidden: boolean;
   index: number;
   onIndex: (index: number) => void;
   /** from：手機桌面從照片裡的螢幕位置放大到滿版的起點 */
@@ -245,8 +248,8 @@ export function CheckPhoneHome({ devices, index, onIndex, onEnter, onBack, onHis
           </div>
         ) : (
           <div className="cph-who">
-            <div className="cph-who-main"><div><strong>還沒有角色</strong><span className="cph-status">先到「角色」建一位</span></div></div>
-            <button type="button" className="cph-enter" onClick={() => window.dispatchEvent(new CustomEvent("open-app", { detail: { appId: "characters" } }))}>前往角色<ChevronRight size={17} strokeWidth={1.2} /></button>
+            <div className="cph-who-main"><div><strong>{allHidden ? "角色都隱藏了" : "還沒有角色"}</strong><span className="cph-status">{allHidden ? "到「角色顯示」打開" : "先到「角色」建一位"}</span></div></div>
+            <button type="button" className="cph-enter" onClick={() => allHidden ? goAndComeBack("settings", "characterView") : window.dispatchEvent(new CustomEvent("open-app", { detail: { appId: "characters" } }))}>{allHidden ? "去設定" : "前往角色"}<ChevronRight size={17} strokeWidth={1.2} /></button>
           </div>
         )}
         {device && (
