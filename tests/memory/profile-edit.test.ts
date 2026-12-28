@@ -6,7 +6,7 @@ import { cognitionEntriesForPrompt, loadProfile, profileEntryId, rewriteCognitio
 import { loadMemoryEntriesByType, saveMemoryEntry } from "../../lib/memory-storage";
 
 const rewrite = async (id: string, profile: Record<string, string>) => {
-  setModel(() => JSON.stringify({ user_now: ["最近在準備搬家"], profile }));
+  setModel(() => JSON.stringify({ user_now: [{ text: "最近在準備搬家", from: ["N1"] }], profile: Object.fromEntries(Object.entries(profile).map(([key, text]) => [key, { text, from: ["N1"] }])) }));
   assert.equal((await rewriteCognition(id, "阿澈", "- 她說這週開始打包")).success, true);
   return calls[0];
 };

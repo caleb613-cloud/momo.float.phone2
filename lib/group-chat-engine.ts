@@ -633,6 +633,7 @@ async function buildGroupChatPromptMessages(
             userName,
             lastAt: memberPrivate[m.character.id]?.lastAt ?? null,
             entries: memberPrivate[m.character.id]?.entries ?? [],
+            missed: memberPrivate[m.character.id]?.missed,
             nowMs: now.getTime(),
             timeAware: privateTimeAware,
         }),

@@ -18,6 +18,7 @@ import { MemorySearchInput } from "./memory-search-input";
 import { UnboxRow } from "./unbox-row";
 import { ReviseRow } from "./revise-row";
 import { SkippedRow } from "./skipped-row";
+import { UnprovenRow } from "./unproven-row";
 import { TextMergeRow } from "./text-merge-row";
 import { DeleteRestoreRow } from "./delete-restore-row";
 import { DeletedCharacterMemories } from "./deleted-character-memories";
@@ -1962,6 +1963,12 @@ export function MemoryBankPage({
                                     </div>
                                 </button>
                             ) : null}
+                            <UnprovenRow
+                                characterId={selectedCharId}
+                                onNotice={showNotice}
+                                onChanged={() => void loadDetailData(selectedCharId)}
+                                refreshKey={longTermEntries}
+                            />
                             <SkippedRow
                                 characterId={selectedCharId}
                                 characterName={selectedChar?.name ?? ""}

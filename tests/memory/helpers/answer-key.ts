@@ -183,9 +183,9 @@ export function readEvents(prompt: string, random: () => number): string {
     const out: Record<string, unknown>[] = [];
     let corrections = 0;
     for (const line of events.split("\n")) {
-        const match = line.match(/^- \[([^\]]*?)\s*\(?(\d{4}-\d{2}-\d{2})[^\]]*\]\s*(?:([^:：\s]{1,8})[:：]\s*)?(.+)$/);
+        const match = line.match(/^- \[(T\d+)\] \[([^\]]*?)\s*\(?(\d{4}-\d{2}-\d{2})[^\]]*\]\s*(?:([^:：\s]{1,8})[:：]\s*)?(.+)$/);
         if (!match) continue;
-        const [, label, date, speakerRaw, said] = match;
+        const [, proof, label, date, speakerRaw, said] = match;
         const inner = !speakerRaw || speakerRaw === self ? said.match(new RegExp(`^(${USER}|${Object.values(NAMES).join("|")})[:：]\\s*(.+)$`)) : null;
         const speaker = inner?.[1] ?? speakerRaw ?? self;
         const text = (inner?.[2] ?? said).trim();
@@ -205,7 +205,7 @@ export function readEvents(prompt: string, random: () => number): string {
             content: /劇情|故事/.test(label) ? `我們一起寫了一段故事：${content}` : content,
             importance: 2 + Math.floor(random() * 3),
             category: /喜歡|討厭|怕|過敏/.test(text) ? "preference" : /約|答應|說好|暗號/.test(text) ? "promise" : /哭|吵架/.test(text) ? "emotion" : "experience",
-            tags: [text.replace(/[，。]/g, "").slice(-3)], room: /喜歡|討厭|怕|生日|過敏/.test(text) ? "about_you" : "recent", mood: "calm", pin_days: 0, date: day(Math.min(0, when)).iso,
+            tags: [text.replace(/[，。]/g, "").slice(-3)], room: /喜歡|討厭|怕|生日|過敏/.test(text) ? "about_you" : "recent", mood: "calm", pin_days: 0, ...(process.env.KEY_SILENT ? {} : { about_user: speaker === USER, ...(speaker === USER ? { proof: [[proof, text.slice(0, 12)]] } : {}) }), date: day(Math.min(0, when)).iso,
             ...(changes && best && best.score > 0.25 && corrections++ < 2 ? { correct: best.code } : {}),
         });
     }
