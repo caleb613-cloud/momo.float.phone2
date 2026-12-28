@@ -4,7 +4,7 @@
 // 特調不走聊天預設/正則管線——一杯特調自帶全部提示詞，正文協議由 App 自有解析器處理。
 // API 走全域性預設介面配置（與角色繫結無關，特調對局是獨立世界）。
 
-import { withTone } from "../tone-rule";
+import { withToneLast } from "../tone-rule";
 import { PLAIN_TALK_RULE } from "../plain-talk";
 import { houseProse } from "../house-prose";
 import { ChatEngineError, sendLLMRequest, sendLLMStreamRequest } from "../chat-engine";
@@ -179,7 +179,7 @@ function buildMixMessages(
     lastReplyOverride?: string,
 ): LLMMessage[] {
     const messages: LLMMessage[] = [
-        { role: "system", content: [assembled.system, PLAIN_TALK_RULE, ...withTone(houseProse("base"))].filter(Boolean).join("\n\n"), _debugMeta: { marker: "mixology_system" } },
+        { role: "system", content: [assembled.system, PLAIN_TALK_RULE, houseProse("base")].filter(Boolean).join("\n\n"), _debugMeta: { marker: "mixology_system" } },
     ];
     const turns = limitMixTurns(session.turns, session.historyLimit);
     let lastAssistantIdx = -1;
@@ -211,7 +211,7 @@ function buildMixMessages(
             _debugMeta: { marker: "mixology_nudge" },
         });
     }
-    return messages;
+    return withToneLast(messages);
 }
 
 /** 開局：按方案快照建對局，開場白作為首條 assistant 訊息 */

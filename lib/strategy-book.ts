@@ -8,7 +8,7 @@ import { assertCharacterHere } from "./gone";
 import { clipText } from "./clip-text";
 import { compareTime } from "./time-order";
 import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
-import { toneRule } from "./tone-rule";
+import { toneAfter } from "./tone-rule";
 import { recentPrivateChatLines } from "./app-character-context";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
@@ -507,8 +507,8 @@ async function call(brief: Brief, system: string, user: string, maxTokens = STOR
     const result = await simpleLLMCall(
         brief.apiConfig,
         [
-            { role: "system", content: `${brief.background}\n\n${[PLAIN_TALK_RULE, toneRule(house)].filter(Boolean).join("\n")}\n\n${house ? `${house}\n\n` : ""}${system}` },
-            { role: "user", content: user },
+            { role: "system", content: `${brief.background}\n\n${PLAIN_TALK_RULE}\n\n${house ? `${house}\n\n` : ""}${system}` },
+            { role: "user", content: toneAfter(user) },
         ],
         { temperature: 0.9, max_tokens: prose === "none" ? maxTokens : lengthTokenCap("strategy", maxTokens), label: `攻略本:${brief.character.name}` },
     );

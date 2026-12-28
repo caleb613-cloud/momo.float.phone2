@@ -1,7 +1,7 @@
 // lib/dream-theatre.ts — 夢境劇場：偷看角色一場已經忘掉的夢。
 // 一次模型呼叫，輸出固定的「行首標籤」純文字，再由寬鬆的解析器拆成片段。
 // API／使用者身分／記憶的取法照 threads-reply-engine；只存本機，進備份（記憶模組）。
-import { toneRule } from "./tone-rule";
+import { toneAfter } from "./tone-rule";
 import { assertCharacterHere } from "./gone";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
@@ -423,7 +423,6 @@ export async function generateDream(characterId: string, style: "inner" | "actio
     ...dreamMaterialLines(ctx),
     "",
     PLAIN_TALK_RULE,
-    ...[toneRule(house)].filter(Boolean),
     ...(house ? ["", house] : []),
     "",
     ...planLines,
@@ -458,7 +457,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
     apiConfig,
     [
       { role: "system", content: systemPrompt },
-      { role: "user", content: `請寫出${name}剛忘掉的那場夢，方向是「${dreamDirectionLabel(direction)}」，每個片段都照這個方向；${dreamOddnessShort(oddness)}；${remembering ? "只圍著一件事，禁止把聊天重演一遍" : "禁止拿你們聊過的事當主題"}。${style === "inner" ? "這場夢側重他的內心：約一半的字幕是他沒說出口的念頭和情緒拉扯，故事照樣往前走。" : "這場夢側重看得見的畫面、動作與對白，內心只點到。"}` },
+      { role: "user", content: toneAfter(`請寫出${name}剛忘掉的那場夢，方向是「${dreamDirectionLabel(direction)}」，每個片段都照這個方向；${dreamOddnessShort(oddness)}；${remembering ? "只圍著一件事，禁止把聊天重演一遍" : "禁止拿你們聊過的事當主題"}。${style === "inner" ? "這場夢側重他的內心：約一半的字幕是他沒說出口的念頭和情緒拉扯，故事照樣往前走。" : "這場夢側重看得見的畫面、動作與對白，內心只點到。"}`) },
     ],
     { temperature: 1, label: `${name}・夢境劇場` },
   );
@@ -492,8 +491,8 @@ export async function generateDream(characterId: string, style: "inner" | "actio
           ]
         : ["只輸出醒來這一段的正文：台灣繁體中文，不要標題、標籤或說明。"];
       const extra = await simpleLLMCall(apiConfig, [
-        { role: "system", content: [`你是「${name}」。`, ...(realWorld ? ["", realWorld] : []), "", `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`, "", PLAIN_TALK_RULE, ...[toneRule(house)].filter(Boolean), ...(house ? ["", house] : []), ...(unfinished ? ["", ...planLines, "", dreamIdentityRule(plan, names)] : []), "", DREAM_ADULT_RULE, "", "醒來那段的寫法：", ...wakeRules, "", ...output].join("\n") },
-        { role: "user", content: `你剛做了這場夢（醒來後只剩殘影）${unfinished ? "，結尾還沒寫完" : ""}：\n${dreamText}\n\n${moodMissing ? "" : `夢的情緒：${parsed.wake.label}\n`}請${unfinished ? "把夢收住，再" : ""}寫${name}醒來之後。` },
+        { role: "system", content: [`你是「${name}」。`, ...(realWorld ? ["", realWorld] : []), "", `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`, "", PLAIN_TALK_RULE, ...(house ? ["", house] : []), ...(unfinished ? ["", ...planLines, "", dreamIdentityRule(plan, names)] : []), "", DREAM_ADULT_RULE, "", "醒來那段的寫法：", ...wakeRules, "", ...output].join("\n") },
+        { role: "user", content: toneAfter(`你剛做了這場夢（醒來後只剩殘影）${unfinished ? "，結尾還沒寫完" : ""}：\n${dreamText}\n\n${moodMissing ? "" : `夢的情緒：${parsed.wake.label}\n`}請${unfinished ? "把夢收住，再" : ""}寫${name}醒來之後。`) },
       ], { temperature: 0.95, label: `${name}・夢醒` });
       if (!extra.error && extra.content) {
         const extraCut = Boolean(llmCutReason(extra.finishReason));

@@ -56,6 +56,8 @@ test("主動路徑：角色卡、常駐世界書、核心記憶、便利貼（�
         const msgs = await proactive(name, EVENING);
         const text = all(msgs);
         assert.equal(count(text, XIA_PERSONA), 1, `${name}：角色卡一次`);
+        assert.equal(count(text, "兒化音"), 1, `${name}：用詞和口氣那條一次`);
+        assert.ok(textOf(msgs.at(-1)!).endsWith("人設真的這樣寫的照人設。"), `${name}：在整包最後`);
         assert.equal(count(text, CONST_WORLD), 1, `${name}：常駐世界書`);
         assert.equal(count(text, CONST_TIMELINE), 1, `${name}：常駐深度 4`);
         assert.ok(text.includes("【核心】小美怕打雷"), `${name}：核心記憶`);
