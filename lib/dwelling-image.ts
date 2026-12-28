@@ -57,7 +57,7 @@ export type DwellingRoomImageResult = { assetId: string | null; error?: string }
 
 const inflightByRoom = new Map<string, Promise<DwellingRoomImageResult>>();
 
-function roomKey(characterId: string, roomId: string) { return `${characterId}_${roomId}`; }
+function roomKey(characterId: string, roomId: string) { return JSON.stringify([characterId, roomId]); }
 
 export function isDwellingRoomImageGenerating(characterId: string, roomId: string): boolean {
     return inflightByRoom.has(roomKey(characterId, roomId));

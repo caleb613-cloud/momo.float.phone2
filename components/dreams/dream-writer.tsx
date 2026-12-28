@@ -20,7 +20,7 @@ import {
 
 import { measureDreamReadPosition, resolveDreamReadPosition, saveDreamReadPosition } from "@/lib/dream-read-position";
 import { ErrorText } from "@/components/ui/error-text";
-import { getGenerationNote, isGenerationRunning, runGenerationOnce, takeGenerationFailure } from "@/lib/generation-runs";
+import { claimAcrossTabs, getGenerationNote, isGenerationRunning, runGenerationOnce, takeGenerationFailure } from "@/lib/generation-runs";
 import { useGenerationRunning } from "@/lib/use-generation-running";
 import { usePageDraft } from "@/lib/use-page-draft";
 import { GENERATION_INPUT_RECOVERED_EVENT, beginGenerationJournal, giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
@@ -46,9 +46,12 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
     const [aware, setAware] = useState<boolean>(initial?.aware === true);
     const [input, setInput] = useState("");
     const started = Boolean(story && story.turns.length > 0);
+    const ended = isDreamStoryEnded(story);
     // 關掉這頁也會寫完存好；回來照樣看得到正在寫，不會再送一次
     const runKey = `dream-write:${characterId}`;
-    const inputKey = `dream:${characterId}`;
+    // 沒寫成的退回原本那一場；新的一場（主題）用角色記。跟底稿的名字同一個
+    const inputKeyOf = (id: string | undefined) => `dream:${id ?? characterId}`;
+    const inputKey = inputKeyOf(started ? story!.id : undefined);
     const busy = useGenerationRunning(runKey);
     const [waking, setWaking] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -75,6 +78,8 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
     // 沒收到就中斷（失敗、重新整理、被關掉）：她寫的放回輸入框
     useEffect(() => {
         const restore = () => {
+            // 沒有地方放的先留著
+            if (ended) return;
             const text = takeRecoveredInput(inputKey);
             if (text && started) setInput(current => current || text);
             else if (text) setSeed(current => current || text);
@@ -82,7 +87,7 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
         restore();
         window.addEventListener(GENERATION_INPUT_RECOVERED_EVENT, restore);
         return () => window.removeEventListener(GENERATION_INPUT_RECOVERED_EVENT, restore);
-    }, [inputKey, started]);
+    }, [inputKey, started, ended]);
     // 長按（或右鍵）一段 → 選單 → 編輯：比照私聊
     const [menuIndex, setMenuIndex] = useState<number | null>(null);
     const [editIndex, setEditIndex] = useState<number | null>(null);
@@ -159,7 +164,6 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
         if (hidden > 0) el.scrollTop += hidden;
     }, [editIndex]);
     const turnCount = story?.turns.length ?? 0;
-    const ended = isDreamStoryEnded(story);
     const lastCut = story?.turns[story.turns.length - 1]?.cut;
 
     // 生成完捲到新內容的開頭（段首對齊上方、留一點空間），不追到段尾；她自己滑過就不搶
@@ -260,17 +264,25 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
         }
         setError(null);
         const written = action.kind === "user" ? action.text.trim() : base.turns.length === 0 ? base.seed : "";
-        const journal = beginGenerationJournal("dream", characterId, written || undefined);
+        const ownerId = base.turns.length > 0 ? base.id : characterId;
         try {
-            const next = await runGenerationOnce(runKey, () => generateDreamStoryTurn(base, action), base.id);
+            const next = await runGenerationOnce(runKey, async () => {
+                // 輪到這頁寫了才留底稿，而且拿著底稿的鎖：別的分頁不會拿走，這頁也不會清到別頁的
+                const release = await claimAcrossTabs(inputKeyOf(ownerId));
+                const journal = release ? beginGenerationJournal("dream", ownerId, written || undefined) : null;
+                try {
+                    return await generateDreamStoryTurn(base, action);
+                } finally {
+                    journal?.end();
+                    release?.();
+                }
+            }, base.id);
             setStory(next);
             if (action.kind === "user") setInput("");
             if (base.turns.length === 0) setSeed("");
         } catch (e) {
-            if (!mountedRef.current && written) giveBackInput(inputKey, written);
+            if (!mountedRef.current && written) giveBackInput(inputKeyOf(ownerId), written);
             setError(e instanceof Error ? e.message : DREAM_STORY_FAIL_MESSAGE);
-        } finally {
-            journal.end();
         }
     }
 

@@ -6,6 +6,7 @@ import { assertCharacterHere } from "./gone";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
 import { appWorldBooks, privateChatShared, recentPrivateChat, recentPrivateChatLines } from "./app-character-context";
+import { keepUnreadableSave } from "./keep-unreadable";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
@@ -223,10 +224,11 @@ export function loadDreams(): Dream[] {
   try {
     const raw = kvGet(DREAMS_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? (parsed as Dream[]) : [];
-  } catch {
-    return [];
-  }
+    if (Array.isArray(parsed)) return parsed as Dream[];
+  } catch { /* 下面把原文留一份 */ }
+  // 讀不懂：原文另外留著，之後存新的夢才不會蓋掉
+  keepUnreadableSave(DREAMS_KEY);
+  return [];
 }
 
 function saveDreams(dreams: Dream[]): void {

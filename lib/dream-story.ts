@@ -7,7 +7,7 @@ import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse, mergeHouseProse, sendsHouseBase } from "./house-prose";
 import { appWorldBooks } from "./app-character-context";
 import { lengthLimitText } from "./length-limits";
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { kvGet, kvReload, kvSet, registerKvMigration } from "./kv-db";
 import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 import { simpleLLMCall } from "./api-helpers";
 import { LLM_CUT_MESSAGES, llmCutReason, llmResumeInstruction, type LlmCut } from "./llm-cut";
@@ -421,8 +421,12 @@ export function cleanDreamStoryOutput(raw: string): string {
  * 寫下一段夢：成功才存（她這輪寫的內容和角色的回應一起存），失敗不留半截。
  * 只寫夢境劇場自己的鍵，不碰聊天紀錄與記憶。
  */
-export async function generateDreamStoryTurn(story: DreamStory, action: DreamStoryAction): Promise<DreamStory> {
-  const before = loadDreamStories().find(s => s.id === story.id);
+export async function generateDreamStoryTurn(page: DreamStory, action: DreamStoryAction): Promise<DreamStory> {
+  // 別的頁面可能改過、寫過或刪過這場：從最新的存檔往下寫，不拿畫面手上的舊整份蓋回去
+  await kvReload(DREAM_STORIES_KEY);
+  const before = loadDreamStories().find(s => s.id === page.id);
+  if (page.turns.length > 0 && !before) throw new Error(DREAM_GONE);
+  const story: DreamStory = before ? { ...before, style: page.style } : page;
   if (action.kind === "user" && !action.text.trim()) throw new Error("先寫下在夢裡要做什麼、說什麼");
   const lastTurn = story.turns[story.turns.length - 1];
   if (action.kind === "resume" && !lastTurn?.cut) throw new Error("這段沒有斷掉");
@@ -456,20 +460,19 @@ export async function generateDreamStoryTurn(story: DreamStory, action: DreamSto
   const cut = dreamCutReason(result.finishReason);
 
   const now = Date.now();
-  // 寫的時候刪掉了就不寫回來；別段改過的字照改過的
+  // 寫的時候刪掉了就不寫回來；這段時間改過的字、多出來的段落照存著的
+  await kvReload(DREAM_STORIES_KEY);
   const stored = loadDreamStories().find(s => s.id === story.id);
   if (before && !stored) throw new Error(DREAM_GONE);
-  const turns: DreamStoryTurn[] = story.turns.map((t, i) => {
-    const now = stored?.turns[i];
-    return now && before?.turns[i] && now.text !== before.turns[i].text ? now : t;
-  });
+  const turns: DreamStoryTurn[] = [...(stored ?? story).turns];
   if (action.kind === "resume") {
     // 接在斷掉的那段後面（同一段），斷點的標記換成這次的結果
-    const prev = turns[turns.length - 1];
+    const at = story.turns.length - 1;
+    const prev = turns[at];
     // 只補了標點不算寫完：原本的斷點留著，她可以再按一次
     if (!/[\p{L}\p{N}]/u.test(resumeAddition(prev.text, text))) throw new Error("這次只補了標點，斷點還在，可以再按一次「接著寫」");
-    turns[turns.length - 1] = { ...prev, text: joinResume(prev.text, text), at: now, ...(prev.role === "wake" ? { reality: wakeReality } : {}), ...(cut ? { cut } : { cut: undefined }) };
-    if (!cut) delete turns[turns.length - 1].cut;
+    turns[at] = { ...prev, text: joinResume(prev.text, text), at: now, ...(prev.role === "wake" ? { reality: wakeReality } : {}), ...(cut ? { cut } : { cut: undefined }) };
+    if (!cut) delete turns[at].cut;
     const next: DreamStory = { ...story, turns, updatedAt: now };
     saveDreamStory(next);
     return next;
