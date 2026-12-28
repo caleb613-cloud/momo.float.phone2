@@ -1797,9 +1797,10 @@ button.story-book-cover { display: block; border: 0; }
 .story-app-shell.story-sheet { --story-page-left: 57.5px; --story-page-right: 55px; }
 html[data-float-theme="dark"][data-float-dark] .story-app-shell.story-sheet[data-story-theme="paper"], .story-app-shell.story-sheet[data-story-theme="night"] { --story-page-left: 50.5px; --story-page-right: 78px; --story-page-edge: var(--story-edge-night, 113px); }
 /* 夜晚的標題列：書頁上用墨色、書頁外用淺色；字跨在書頁上緣時從那條線分開 */
-html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"] > .story-shell-inner > .story-header [data-on="page"], .story-app-shell[data-art="on"][data-story-theme="night"] > .story-shell-inner > .story-header [data-on="page"] { color: #17120e; }
-html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"] > .story-shell-inner > .story-header [data-on="wall"], .story-app-shell[data-art="on"][data-story-theme="night"] > .story-shell-inner > .story-header [data-on="wall"] { color: #f3eee8; }
-html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"] > .story-shell-inner > .story-header :is(.story-aa-btn, .story-header-name, .story-running-title span, .story-running-title small), .story-app-shell[data-art="on"][data-story-theme="night"] > .story-shell-inner > .story-header :is(.story-aa-btn, .story-header-name, .story-running-title span, .story-running-title small) { background: linear-gradient(#f3eee8 var(--story-ink-split, 0px), #17120e var(--story-ink-split, 0px)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"]:not(.story-sheet) > .story-shell-inner > .story-header [data-on="page"], .story-app-shell[data-art="on"][data-story-theme="night"]:not(.story-sheet) > .story-shell-inner > .story-header [data-on="page"] { color: #17120e; }
+html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"]:not(.story-sheet) > .story-shell-inner > .story-header [data-on="wall"], .story-app-shell[data-art="on"][data-story-theme="night"]:not(.story-sheet) > .story-shell-inner > .story-header [data-on="wall"] { color: #f3eee8; }
+html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"]:not(.story-sheet) > .story-shell-inner > .story-header :is(.story-aa-btn, .story-header-name, .story-running-title span, .story-running-title small), .story-app-shell[data-art="on"][data-story-theme="night"]:not(.story-sheet) > .story-shell-inner > .story-header :is(.story-aa-btn, .story-header-name, .story-running-title span, .story-running-title small) { background: linear-gradient(#f3eee8 var(--story-ink-split, 0px), #17120e var(--story-ink-split, 0px)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"]:not(.story-sheet) > .story-shell-inner > .story-header .story-header-person, .story-app-shell[data-art="on"][data-story-theme="night"]:not(.story-sheet) > .story-shell-inner > .story-header .story-header-person { margin-top: calc(-1 * var(--story-head-lift, 0px)); }
 /* 內頁：爐火和椅背留在標題列後面，內容寫在下面的書頁上 */
 html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-story-theme="paper"] :is(.story-settings-page, .story-catalog-overlay),
 .story-app-shell[data-story-theme="night"] :is(.story-settings-page, .story-catalog-overlay) { background-color: #1a100d; }
@@ -1941,7 +1942,8 @@ button.story-sheet-line:active { opacity: .65; }
 .story-sheet-line small { display: block; font-size: calc(12.5px * var(--app-text-scale, 1)); letter-spacing: .04em; color: var(--story-caption); }
 .story-sheet-none { margin: 0; padding: 0 0 13px; font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.75; letter-spacing: .04em; color: var(--story-caption); }
 .story-sheet-edit { padding-bottom: 8px; }
-.story-sheet-body > .story-file-tabs { margin: -14px 0 10px; }
+.story-sheet-body > .story-file-tabs { margin: -14px 0 10px; column-gap: clamp(8px, 4.4vw, 18px); }
+.story-file-tabs button { white-space: nowrap; }
 .story-sheet .story-world-edit > .story-world-pick { flex-wrap: wrap; justify-content: flex-start; gap: 0 22px; }
 .story-world-pick button[aria-pressed="true"] { color: var(--story-ink); text-decoration: underline 1.5px var(--c-story-accent); text-underline-offset: 7px; }
 .story-world-edit .story-grow + .story-grow { margin-top: 6px; }

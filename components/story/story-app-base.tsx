@@ -332,9 +332,13 @@ function markStoryHeader(shell: HTMLElement, scale: number, top: number): void {
   const name = head.querySelector<HTMLElement>(".story-header-name");
   if (name) split(name, middle - 1 - name.offsetHeight / 2);
   const lines = head.querySelector<HTMLElement>(".story-running-title");
-  lines?.querySelectorAll<HTMLElement>("span, small").forEach((line) => {
-    split(line, middle - 6 + line.offsetTop - lines.offsetTop - lines.offsetHeight / 2);
-  });
+  if (!lines) return;
+  const linesTop = middle - 6 - lines.offsetHeight / 2;
+  // 最後一行剛好被書頁邊線劃過去時，整塊往上讓幾 px，停在線的上面
+  const over = linesTop + lines.offsetHeight - 1 - edgeAt(shell.clientWidth / 2);
+  const lift = over > 0 && over <= 8 ? over : 0;
+  head.style.setProperty("--story-head-lift", `${lift}px`);
+  lines.querySelectorAll<HTMLElement>("span, small").forEach((line) => split(line, linesTop - lift + line.offsetTop - lines.offsetTop));
 }
 /** 開書的翻頁只在這次打開 Float 的第一次播 */
 let storyBookOpened = false;
