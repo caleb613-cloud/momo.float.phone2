@@ -7,7 +7,7 @@ import { cleanText, requireAdminKey, VERIFY_BUCKET, type VerificationRequestRow 
 export async function GET(request: Request) {
   try {
     const config = getSupabaseServerConfig();
-    if (!config) return NextResponse.json({ ok: false, error: "服務端 Supabase 未配置。" }, { status: 503 });
+    if (!config) return NextResponse.json({ ok: false, error: "伺服器 Supabase 還沒設定。" }, { status: 503 });
     if (!requireAdminKey(request)) {
       return NextResponse.json({ ok: false, error: "管理金鑰不正確。" }, { status: 401 });
     }

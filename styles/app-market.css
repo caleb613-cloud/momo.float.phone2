@@ -142,7 +142,7 @@
 
 .app-market-title strong {
   font-size: calc(15.5px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   color: var(--am-text);
   letter-spacing: 0.01em;
 }
@@ -159,7 +159,7 @@
 .am-collection h1 {
   margin: 0;
   color: var(--am-text);
-  font-weight: 750;
+  font-weight: var(--float-weight, 400);
   font-size: calc(19px * var(--app-text-scale, 1));
 }
 .app-market-body > * { flex-shrink: 0; }
@@ -207,7 +207,7 @@
   border-bottom: 3px solid transparent;
 }
 .app-market-tab[data-active="true"] {
-  font-weight: 750;
+  font-weight: var(--float-weight, 400);
   border-color: currentColor;
   color: var(--am-accent);
   background: linear-gradient(transparent, var(--am-tint));
@@ -270,7 +270,7 @@
 .am-card-meta strong {
   color: var(--am-text);
   font-size: calc(15px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -379,7 +379,7 @@
   flex: 0 0 100%;
   font-size: calc(17px * var(--app-text-scale, 1));
   line-height: 1.35;
-  font-weight: 750;
+  font-weight: var(--float-weight, 400);
 }
 .am-list-author, .am-list-action small {
   color: var(--am-text-soft);
@@ -391,7 +391,7 @@
   gap: 4px;
   color: var(--am-accent);
   font-size: calc(11px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 .am-list-facts span { padding: 3px 7px; border-radius: 7px; background: var(--am-tint); }
 .am-list-text em {
@@ -419,7 +419,7 @@
   padding: 0 14px;
   border-radius: var(--ui-radius);
   font-size: calc(13px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 .am-pill-get, .am-pill-open { color: var(--am-surface); background: var(--am-accent); }
 .am-pill:disabled { opacity: .55; }
@@ -476,7 +476,7 @@
 .am-create-action strong {
   color: var(--am-text);
   font-size: calc(14px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   line-height: 1.25;
 }
 
@@ -512,7 +512,7 @@
   margin: 0;
   color: var(--am-text);
   font-size: calc(15px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0.01em;
 }
 
@@ -593,7 +593,7 @@
   justify-content: center;
   gap: 8px;
   font-size: calc(14px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   white-space: nowrap;
   letter-spacing: 0.01em;
 }
@@ -660,7 +660,7 @@
 .am-form-field > span {
   color: var(--am-text-soft);
   font-size: calc(12px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 .am-form-field input,
@@ -725,7 +725,7 @@
 .am-file-section-head strong {
   color: var(--am-text);
   font-size: calc(14px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 
 .am-file-section-head span {
@@ -742,7 +742,7 @@
   color: var(--am-accent-deep);
   background: var(--am-tint-strong);
   font-size: calc(12px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 
 .am-file-pick {
@@ -795,7 +795,7 @@
 .am-file-pick span {
   color: var(--am-text);
   font-size: calc(13px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 .am-file-pick em {
@@ -872,7 +872,7 @@
   color: var(--am-accent-deep);
   background: var(--am-neutral-fill);
   font-size: calc(12px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   white-space: nowrap;
 }
 
@@ -902,7 +902,7 @@
   color: var(--am-text);
   background: var(--am-tint-strong);
   font-size: calc(11px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   white-space: nowrap;
 }
 
@@ -931,7 +931,7 @@
   background: rgba(70, 170, 110, 0.12);
   font-style: normal;
   font-size: calc(11px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   white-space: nowrap;
 }
 
@@ -1006,7 +1006,7 @@
   background: var(--am-chip-bg, color-mix(in srgb, var(--am-accent) 8%, transparent));
   color: var(--am-accent-deep);
   font-size: calc(10.5px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   cursor: pointer;
 }
 
@@ -1080,7 +1080,7 @@
   min-width: 0;
   color: var(--am-text);
   font-size: calc(17px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -1112,7 +1112,7 @@
   display: block;
   color: var(--am-text);
   font-size: calc(17px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -1153,7 +1153,7 @@
 .app-market-inspection-grid strong {
   color: var(--am-text);
   font-size: calc(15px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1189,7 +1189,7 @@
   color: var(--am-text-ghost);
   background: rgba(53, 44, 61, 0.05);
   font-size: calc(12px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 .app-market-declaration-strip span[data-active="true"] {
@@ -1213,7 +1213,7 @@
   margin-bottom: 10px;
   color: var(--am-text-soft);
   font-size: calc(13px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 .app-market-permissions p,
@@ -1529,7 +1529,7 @@
   border: 0;
   border-radius: 12px;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1571,6 +1571,6 @@
 .app-market-app .am-list-row { --list-icon: 68px; grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
 .app-market-app .am-list-text { gap: 6px; }
 .app-market-app .am-list-text em { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.app-market-app .am-list-name-row strong { font-weight: 500; }
+.app-market-app .am-list-name-row strong { font-weight: var(--float-weight, 400); }
 .app-market-app .am-list-action { grid-column: 2; grid-row: 1; max-width: 74px; align-self: center; justify-content: center; }
 .app-market-app .am-list-action :is(.am-pill,.am-list-manage) { font-size: 13px; padding: 6px 12px; min-width: 60px; min-height: 34px; background: var(--ui-press); color: var(--am-accent); border-radius: var(--ui-radius-panel); }

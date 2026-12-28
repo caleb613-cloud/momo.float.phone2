@@ -66,6 +66,8 @@ export type MemoryConfig = {
     contextMessageLimit?: number;
     /** 上下文範圍改版的一次性遷移已做過（預算還是舊預設才換新預設，改過的不動） */
     contextRangeMigrated?: boolean;
+    /** 每次最多想起 12→20 條（字數預算 3000→5000）已經換過；之後再調回 12 不會又被改掉 */
+    recallLimitMigrated?: boolean;
     shortTermAllowedSources?: {
         chat?: boolean;
         group_chat?: boolean;
@@ -101,24 +103,26 @@ export function isShortTermSourceAllowed(
 }
 
 /**
- * 整理節奏三檔：保留最近幾則原文給 AI 直接讀（keep），每累積幾則整理一次（every）。
- * 只是幫忙一次設好兩個數字；設定裡存的還是 summarizedRawTail 與 summarizationEventInterval。
+ * 整理節奏三檔：每累積幾則整理一次（every）。只改 summarizationEventInterval；
+ * 保留最近幾則原文（summarizedRawTail）是另一個設定，不跟著變。
  */
 export const SUMMARY_TIERS = [
-    { id: "relaxed", keep: 200, every: 100, label: "寬鬆" },
-    { id: "standard", keep: 100, every: 50, label: "標準" },
-    { id: "tight", keep: 50, every: 20, label: "精簡" },
+    { id: "relaxed", every: 100, label: "寬鬆" },
+    { id: "standard", every: 50, label: "標準" },
+    { id: "tight", every: 20, label: "精簡" },
 ] as const;
 
 export type SummaryTierId = (typeof SUMMARY_TIERS)[number]["id"];
 
+/** 送出的內容裡沒有這次要整理的材料：不送，也不推進度 */
+export const NO_MATERIAL_MESSAGE = "提示詞裡沒有帶到這次要整理的內容，先沒有送出；請到「更多」把提示詞恢復預設，或加上 {{events}}";
+
 /** 沒設定時保留的原文則數 */
 export const DEFAULT_SUMMARIZED_RAW_TAIL = 30;
 
-/** 目前設定符合哪一檔；兩個數字都對上才算，否則是自訂（回傳 null）。 */
-export function matchSummaryTier(config: Pick<MemoryConfig, "summarizationEventInterval" | "summarizedRawTail">): SummaryTierId | null {
-    const keep = config.summarizedRawTail ?? DEFAULT_SUMMARIZED_RAW_TAIL;
-    return SUMMARY_TIERS.find(tier => tier.keep === keep && tier.every === config.summarizationEventInterval)?.id ?? null;
+/** 目前是哪一檔，只看則數；不是 100／50／20 就是自訂（回傳 null）。 */
+export function matchSummaryTier(config: Pick<MemoryConfig, "summarizationEventInterval">): SummaryTierId | null {
+    return SUMMARY_TIERS.find(tier => tier.every === config.summarizationEventInterval)?.id ?? null;
 }
 
 export type MemorySearchResult = {
@@ -246,6 +250,39 @@ export const LEGACY_ROOM_SUMMARIZATION_PROMPT = `你是{{char}}。把以下事�
 只輸出 JSON 陣列，不要其他文字或程式碼框：
 [{"content":"…","importance":3,"category":"daily","tags":["…"],"room":"recent","mood":"calm"}]`;
 
+/** 上一版預設（每條一律 20-80 字）。設定裡還是這段時改用新版預設。 */
+export const LEGACY_SHORT_SUMMARIZATION_PROMPT = `你是{{char}}。把以下事件記錄整理成你自己會記住的事，一件事一條，像在寫自己的日記。
+
+關於我自己（幫我理解用，不要寫成記憶）：
+{{persona}}
+
+關於對方（幫我理解用，不要寫成記憶）：
+{{user}}
+
+我之前記得的相關事（可能有記錯，或後來改變了）：
+{{related}}
+
+時間跨度：{{earliest}} 至 {{latest}}
+
+事件記錄：
+{{events}}
+
+要求：
+- 用第一人稱「我」寫，「我」就是{{char}}；對方用名字或「他／她」稱呼，照記錄裡的稱呼
+- 寫下發生了什麼，也可以帶一句我當時的感受；每條 20-80 字，能單獨看懂
+- 保留關鍵事實：名字、承諾與約定、情感變化、關係里程碑、對方分享的具體資訊（生日、喜好、習慣）
+- 不要寫空泛的日常寒暄，同一件事只寫一條，不要編造記錄裡沒有的事；之前已經記得的事不用再寫一次
+- importance：1（瑣碎）到 5（非常重要、長期影響關係）的整數
+- category 只能從這些分類代號選一個：{{categories}}
+- tags：1-3 個簡短關鍵詞（人名、地名、物品優先）
+- room：這件事放在心裡哪個房間，只能從這些代號選一個：{{rooms}}
+- mood：我記下這件事時的心情，只能從這些選一個：{{moods}}
+- pin_days：接下來幾天到一個月內要記得的事（考試、約會、出差、生病、等結果、截止日）填要記得的天數 1-30，其他填 0
+- 如果事件記錄清楚顯示上面某條舊記憶記錯了或已經改變，可以寫一條糾正：content 寫正確的現況，correct 填那條的代號（例如 "M3"）；最多 2 條，沒把握就不要糾正
+
+只輸出 JSON 陣列，不要其他文字或程式碼框：
+[{"content":"…","importance":3,"category":"daily","tags":["…"],"room":"recent","mood":"calm","pin_days":0}]`;
+
 /** 預設總結提示詞：以角色第一人稱寫成多條獨立記憶；看得到人設、對方資料與相關舊記憶，可糾正記錯的、可設便利貼。 */
 export const DEFAULT_SUMMARIZATION_PROMPT = `你是{{char}}。把以下事件記錄整理成你自己會記住的事，一件事一條，像在寫自己的日記。
 
@@ -265,7 +302,8 @@ export const DEFAULT_SUMMARIZATION_PROMPT = `你是{{char}}。把以下事件記
 
 要求：
 - 用第一人稱「我」寫，「我」就是{{char}}；對方用名字或「他／她」稱呼，照記錄裡的稱呼
-- 寫下發生了什麼，也可以帶一句我當時的感受；每條 20-80 字，能單獨看懂
+- 寫下發生了什麼，長短照重要度：importance 1 到 3 寫 20-80 字，可以帶一句我當時的感受；4 寫 60-140 字，寫清楚前因後果和我當時的感受；5 寫 100-200 字，寫完整的起因、經過、結果和我當時的感受
+- 每條都要能單獨看懂。寫長是把真的發生過的細節寫清楚，禁止為了湊長度補記錄裡沒有的事、重複同一句話或寫空話；記錄裡只有一點內容時，寫短就好
 - 保留關鍵事實：名字、承諾與約定、情感變化、關係里程碑、對方分享的具體資訊（生日、喜好、習慣）
 - 不要寫空泛的日常寒暄，同一件事只寫一條，不要編造記錄裡沒有的事；之前已經記得的事不用再寫一次
 - importance：1（瑣碎）到 5（非常重要、長期影響關係）的整數
@@ -347,14 +385,15 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
     autoBuildCoreEnabled: true,
     vectorRecallEnabled: true,
     maxLongTermEntries: 500,
-    summarizationEventInterval: 80,
+    summarizationEventInterval: 100,
     coreSummarizationInterval: 5,
     shortTermTokenBudget: 24000,
     coreMemoryTokenBudget: 100000,
-    longTermTokenBudget: 3000,
-    longTermRecallLimit: 12,
+    longTermTokenBudget: 5000,
+    longTermRecallLimit: 20,
     configVersion: 2,
     contextRangeMigrated: true,
+    recallLimitMigrated: true,
     summarizationPrompt: DEFAULT_SUMMARIZATION_PROMPT,
     coreMemoryPrompt: DEFAULT_CORE_MEMORY_PROMPT,
     vnSummaryPrompt: "",

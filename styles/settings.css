@@ -57,7 +57,7 @@
   background: var(--c-panel);
   color: var(--c-text-title);
   font-size: calc(12.5px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   white-space: nowrap;
   cursor: pointer;
   transition: transform 180ms var(--ease-default);
@@ -97,7 +97,7 @@
 /* ── 內頁：大標、段標 ── */
 .settings-inner h2 {
   font-style: normal;
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 .settings-inner h2.ts-28 {

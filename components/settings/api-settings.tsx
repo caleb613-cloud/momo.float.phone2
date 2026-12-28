@@ -1,5 +1,7 @@
 "use client";
 
+import { withoutSecrets } from "@/lib/plain-error";
+import { THINKING_LEVELS, normalizeThinkingLevel, thinkingLevelProblem } from "@/lib/thinking-level";
 import { GEMINI_SAFETY_OPTIONS, normalizeGeminiSafetyThreshold } from "@/lib/gemini-safety";
 import { useState, useEffect, useCallback, useContext } from "react";
 import { Plus, RefreshCw, Rss, AlertCircle, FileEdit, Trash2, X, Check, List } from "lucide-react";
@@ -46,9 +48,10 @@ function missingFieldMessage(config: ApiConfig): string | null {
 }
 
 /** 已經在 API 設定裡了，不用再叫人「到 API 設定」。 */
-function formErrorText(error: unknown): string {
-    const text = explainProviderError(error) ?? (error instanceof Error ? error.message : String(error));
-    return text.replace(/到「API 設定」檢查，/g, "").replace(/到「API 設定」/g, "");
+/** 看得到服務商給的完整說明；金鑰和完整網址先拿掉 */
+function formErrorText(error: unknown, key?: string): string {
+    const text = explainProviderError(error, true) ?? (error instanceof Error ? error.message : String(error));
+    return withoutSecrets(text, key).replace(/到「API 設定」檢查，/g, "").replace(/到「API 設定」/g, "");
 }
 
 export function ApiSettings() {
@@ -67,7 +70,7 @@ export function ApiSettings() {
     const [isFetching, setIsFetching] = useState<Record<string, boolean>>({});
     const [fetchedModels, setFetchedModels] = useState<Record<string, string[]>>({});
     const [isTesting, setIsTesting] = useState<Record<string, boolean>>({});
-    const [testResult, setTestResult] = useState<Record<string, { success: boolean; message: string }>>({});
+    const [testResult, setTestResult] = useState<Record<string, { success: boolean; notice?: boolean; message: string }>>({});
     const [braveSearchKey, setBraveSearchKey] = useState("");
     const [braveKeySaved, setBraveKeySaved] = useState(false);
 
@@ -222,13 +225,13 @@ export function ApiSettings() {
                 throw new Error("服務商沒有給模型清單，直接輸入模型名稱就好");
             }
             setFetchedModels(prev => ({ ...prev, [config.id]: modelNames }));
-            setTestResult(prev => ({ ...prev, [config.id]: { success: modelNames.length > 0, message: modelNames.length === 0
+            setTestResult(prev => ({ ...prev, [config.id]: { success: modelNames.length > 0, notice: modelNames.length > 0 && Boolean(config.defaultModel) && !modelNames.includes(config.defaultModel), message: modelNames.length === 0
                 ? "服務商沒有給模型清單，直接輸入模型名稱就好"
                 : config.defaultModel && !modelNames.includes(config.defaultModel)
                     ? `拿到 ${modelNames.length} 個模型，但「${config.defaultModel}」不在裡面，請重選`
                     : `拿到 ${modelNames.length} 個模型，從上面選一個` } }));
         } catch (error: unknown) {
-            setTestResult(prev => ({ ...prev, [config.id]: { success: false, message: formErrorText(error) } }));
+            setTestResult(prev => ({ ...prev, [config.id]: { success: false, message: formErrorText(error, config.apiKey) } }));
             setFetchedModels(prev => ({ ...prev, [config.id]: [] }));
         } finally {
             setIsFetching(prev => ({ ...prev, [config.id]: false }));
@@ -267,7 +270,7 @@ export function ApiSettings() {
                 { temperature: 0.2, max_tokens: 4096 },
             );
             if (result.error || !result.content) {
-                throw new Error(result.error || "模型回了空內容");
+                throw new Error(result.rawError || result.error || "模型回了空內容");
             }
             const reply = result.content.replace(/\s+/g, " ").trim();
             const preview = reply.length > 80 ? `${reply.slice(0, 80)}...` : reply;
@@ -276,7 +279,7 @@ export function ApiSettings() {
                 [config.id]: { success: true, message: `可以用了，模型回：${preview}` },
             }));
         } catch (error: unknown) {
-            setTestResult(prev => ({ ...prev, [config.id]: { success: false, message: formErrorText(error) } }));
+            setTestResult(prev => ({ ...prev, [config.id]: { success: false, message: formErrorText(error, config.apiKey) } }));
         } finally {
             setIsTesting(prev => ({ ...prev, [config.id]: false }));
         }
@@ -287,7 +290,7 @@ export function ApiSettings() {
     return (
         <div className="flex flex-col gap-6">
             <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">API 設定</h2>
+                <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">API 設定</h2>
             </div>
 
             {configs.length === 0 ? (
@@ -295,7 +298,7 @@ export function ApiSettings() {
                     <div className="ui-icon-circle">
                         <AlertCircle size={24} />
                     </div>
-                    <span className="menu-label font-semibold">沒有 API 設定</span>
+                    <span className="menu-label">沒有 API 設定</span>
                     <span className="menu-desc max-w-[240px]">
                         設定 API 金鑰和模型以連線到 AI 服務。
                     </span>
@@ -323,7 +326,7 @@ export function ApiSettings() {
                             }}
                         >
                             <div className="min-w-0 flex flex-col gap-1">
-                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
+                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
                                 <span className="menu-desc truncate">{!config.apiKey ? "還沒填 API Key" : config.defaultModel || "還沒選模型"}</span>
                             </div>
                             <div className="flex gap-2 shrink-0 items-center justify-end">
@@ -333,7 +336,8 @@ export function ApiSettings() {
                                         event.stopPropagation();
                                         openEditor(config);
                                     }}
-                                    className="ui-link-btn"
+                                    aria-label={`編輯 ${config.name || config.provider}`}
+                                    className="ui-link-btn api-card-icon"
                                 >
                                     <FileEdit size={18} />
                                 </button>
@@ -343,7 +347,8 @@ export function ApiSettings() {
                                         event.stopPropagation();
                                         setConfirmDeleteId(config.id);
                                     }}
-                                    className="ui-link-btn"
+                                    aria-label={`刪除 ${config.name || config.provider}`}
+                                    className="ui-link-btn api-card-icon"
                                     data-variant="danger"
                                 >
                                     <Trash2 size={18} />
@@ -355,7 +360,7 @@ export function ApiSettings() {
             )}
 
             <div className="ui-config-card flex flex-col gap-2" style={{ padding: "12px" }}>
-                <span className="text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">網頁搜尋 API（Brave Search）</span>
+                <span className="text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">網頁搜尋 API（Brave Search）</span>
                 <span className="menu-desc">小手機查網頁用的搜尋 API。免費方案每月 $5 額度，約 1000 次搜尋，到 brave.com/search/api 註冊後把 Key 貼在下面，儲存後立即生效。沒填時會改用免費網頁搜尋（常被搜尋引擎擋下）。</span>
                 <div className="flex flex-col gap-1">
                     <label className="menu-desc ml-1">Brave Search API Key</label>
@@ -456,15 +461,20 @@ export function ApiSettings() {
                                         </div>
 
                                         <div className="flex flex-col gap-1">
-                                            <label className="menu-desc ml-1">預設模型</label>
+                                            <div className="flex items-center justify-between">
+                                                <label className="menu-desc ml-1">預設模型</label>
+                                                {fetchedModels[config.id]?.length > 0 && (
+                                                    <button type="button" className="ui-link-btn ts-13" onClick={() => setManualModel(value => !value)}>
+                                                        {manualModel ? <List size={14} /> : <FileEdit size={14} />}
+                                                        <span className="ml-1">{manualModel ? "從列表選" : "手動輸入"}</span>
+                                                    </button>
+                                                )}
+                                            </div>
                                             <div className="flex gap-2">
                                                 {fetchedModels[config.id]?.length > 0 && !manualModel ? (
                                                     <select
                                                         value={config.defaultModel}
-                                                        onChange={(e) => {
-                                                            if (e.target.value === "__manual__") setManualModel(true);
-                                                            else updateConfig(config.id, { defaultModel: e.target.value });
-                                                        }}
+                                                        onChange={(e) => updateConfig(config.id, { defaultModel: e.target.value })}
                                                         className="ui-select flex-1"
                                                     >
                                                         <option value="">請選擇模型…</option>
@@ -474,7 +484,6 @@ export function ApiSettings() {
                                                         {fetchedModels[config.id].map(m => (
                                                             <option key={m} value={m}>{m}</option>
                                                         ))}
-                                                        <option value="__manual__">手動輸入…</option>
                                                     </select>
                                                 ) : (
                                                     <input
@@ -484,11 +493,6 @@ export function ApiSettings() {
                                                         placeholder="gpt-4o, claude-3-opus..."
                                                         className="ui-input flex-1"
                                                     />
-                                                )}
-                                                {fetchedModels[config.id]?.length > 0 && manualModel && (
-                                                    <button type="button" onClick={() => setManualModel(false)} className="ui-icon-btn" aria-label="返回模型下拉選擇" title="返回模型下拉選擇">
-                                                        <List size={20} />
-                                                    </button>
                                                 )}
                                             </div>
                                         </div>
@@ -514,8 +518,10 @@ export function ApiSettings() {
                                         </div>
 
                                         {testResult[config.id] && testResult[config.id].message && (
-                                            <Alert variant={testResult[config.id].success ? "success" : "danger"}>
-                                                <AlertCircle size={16} className="mt-[2px] shrink-0" />
+                                            <Alert variant={testResult[config.id].notice ? "warning" : testResult[config.id].success ? "success" : "danger"}>
+                                                {testResult[config.id].success && !testResult[config.id].notice
+                                                    ? <Check size={16} className="mt-[2px] shrink-0" />
+                                                    : <AlertCircle size={16} className="mt-[2px] shrink-0" />}
                                                 <span className="break-all leading-[1.5]">{testResult[config.id].message}</span>
                                             </Alert>
                                         )}
@@ -524,7 +530,7 @@ export function ApiSettings() {
                                             className="ui-toggle-row mt-2 overflow-visible"
                                             style={{ display: "block", position: "relative", height: "auto", flexShrink: 0, padding: "14px 76px 14px 16px" }}
                                         >
-                                            <span className="menu-label font-medium">啟用原生工具呼叫</span>
+                                            <span className="menu-label">啟用原生工具呼叫</span>
                                             <span className="menu-desc whitespace-normal break-words leading-[1.45]">
                                                 開啟後自動選擇該服務商可用的原生工具格式（目前：{getNativeToolProtocolLabel(config)}）；關閉後使用文字動作協議。
                                             </span>
@@ -535,6 +541,25 @@ export function ApiSettings() {
                                                 />
                                             </span>
                                         </div>
+
+                                        {!isEmbeddingModelName(config.defaultModel) && (
+                                            <div className="flex flex-col gap-1 mt-2">
+                                                <label className="menu-desc ml-1" htmlFor={`thinking-${config.id}`}>推理強度</label>
+                                                <select
+                                                    id={`thinking-${config.id}`}
+                                                    value={config.thinkingLevel ?? ""}
+                                                    onChange={(e) => updateConfig(config.id, { thinkingLevel: normalizeThinkingLevel(e.target.value) })}
+                                                    className="ui-select"
+                                                >
+                                                    <option value="">自動（照模型原本的）</option>
+                                                    {THINKING_LEVELS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                                </select>
+                                                <span className="menu-desc ml-1 whitespace-normal leading-[1.45]">
+                                                    {(config.thinkingLevel && thinkingLevelProblem(config, config.thinkingLevel))
+                                                        || "回覆前先想多久。選高會想得比較久，回覆變慢、用量也變多。用這一組的地方都會照這個。"}
+                                                </span>
+                                            </div>
+                                        )}
 
                                         {config.provider === "Google" && (
                                             <div className="flex flex-col gap-1 mt-2">
@@ -557,13 +582,13 @@ export function ApiSettings() {
                                         )}
 
                                         <div className="ui-toggle-row mt-2">
-                                            <span className="menu-label font-medium">啟用影像識別</span>
+                                            <span className="menu-label">啟用影像識別</span>
                                             <Toggle checked={config.enableImageRecognition} onChange={(v) => updateConfig(config.id, { enableImageRecognition: v })} />
                                         </div>
 
                                         <div className="ui-toggle-row mt-2">
                                             <span className="flex min-w-0 flex-col">
-                                                <span className="menu-label font-medium">防胡言亂語</span>
+                                                <span className="menu-label">防胡言亂語</span>
                                                 <span className="menu-desc">防止沒有使用者輸入時胡言亂語</span>
                                             </span>
                                             <Toggle

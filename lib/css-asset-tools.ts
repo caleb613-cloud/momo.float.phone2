@@ -1099,7 +1099,7 @@ export async function uploadCssAssetToImageHost(args: {
     const settings = loadImageGenerationSettings();
     const hosting = settings.imageHosting;
     if (!hosting.allowMascotUpload) {
-        return { name: "上傳圖床", success: false, error: "當前未允許小卷上傳圖床。請到 Image Generation 設定裡開啟「允許小卷上傳圖床」。" };
+        return { name: "上傳圖床", success: false, error: "目前未允許小卷上傳圖床。請到 Image Generation 設定裡開啟「允許小卷上傳圖床」。" };
     }
     if (hosting.provider !== "imgbb") {
         return { name: "上傳圖床", success: false, error: "圖床提供方還沒有選擇 ImgBB。" };
@@ -1119,7 +1119,7 @@ export async function uploadCssAssetToImageHost(args: {
         return {
             name: "上傳圖床",
             success: false,
-            error: `素材仍然太大：${currentKb}KB，當前上限 ${maxKb}KB。請先用「壓縮轉換素材」縮小尺寸或降低質量。`,
+            error: `素材仍然太大：${currentKb}KB，目前上限 ${maxKb}KB。請先用「壓縮轉換素材」縮小尺寸或降低畫質。`,
         };
     }
 

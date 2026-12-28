@@ -1,6 +1,7 @@
 // lib/memory-embedding.ts
 // Embedding generation + vector/keyword search for memory retrieval.
 
+import { withoutSecrets } from "./plain-error";
 import type { ApiConfig } from "./settings-types";
 import type { MemoryEntry, MemorySearchResult } from "./memory-types";
 import { determineBaseUrl, buildRequestHeaders } from "./api-helpers";
@@ -86,6 +87,11 @@ async function runLimited<T>(tasks: Array<() => Promise<T>>, limit: number): Pro
     return results;
 }
 
+/** Jina 官方的模型清單會帶「jina-ai/」開頭，送出時卻不收；只有打 api.jina.ai 時拿掉，其他服務商的前綴照留。 */
+export function jinaModelName(model: string, baseUrl: string): string {
+    return /^https?:\/\/api\.jina\.ai(?:[:/]|$)/i.test(baseUrl) ? model.replace(/^jina-ai\//i, "") : model;
+}
+
 function resolveEmbeddingTarget(apiConfig: ApiConfig): EmbeddingTarget | string {
     const model = resolveEmbeddingModel(apiConfig);
     if (!model) return "該配置無可用向量模型（預設模型名不像向量模型，服務商也無內建對映）";
@@ -95,7 +101,7 @@ function resolveEmbeddingTarget(apiConfig: ApiConfig): EmbeddingTarget | string 
     const url = baseUrl.endsWith("/embeddings")
         ? baseUrl
         : `${baseUrl.replace(/\/$/, "")}/embeddings`;
-    return { model, baseUrl, url, cooldownKey: embeddingCooldownKey(apiConfig.id, url, model) };
+    return { model: jinaModelName(model, baseUrl), baseUrl, url, cooldownKey: embeddingCooldownKey(apiConfig.id, url, model) };
 }
 
 /** 真的送一段文字出去（不看快取）。throwOnError 時失敗丟錯，否則回 null。 */
@@ -107,7 +113,7 @@ async function requestOneEmbedding(
 ): Promise<number[] | null> {
     const fail = (message: string): null => {
         if (options.throwOnError) throw new Error(message);
-        console.warn("[MemoryEmbedding]", message);
+        console.warn("[MemoryEmbedding]", withoutSecrets(message, apiConfig.apiKey));
         return null;
     };
     const controller = new AbortController();
@@ -135,7 +141,7 @@ async function requestOneEmbedding(
         return embedding;
     } catch (err) {
         if (options.throwOnError) throw err;
-        console.warn("[MemoryEmbedding] fetch error:", err);
+        console.warn("[MemoryEmbedding] fetch error:", withoutSecrets(err instanceof Error ? err.message : String(err), apiConfig.apiKey));
         return null;
     } finally {
         clearTimeout(timer);

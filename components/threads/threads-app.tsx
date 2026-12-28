@@ -6,9 +6,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AtSign, ChevronDown, CircleAlert, ExternalLink, Link2, LockKeyhole, MessageCircle, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { PageShell } from "@/components/ui/page-shell";
 import { loadCharacters } from "@/lib/character-storage";
+import { isHiddenIn, visibleCharacters } from "@/lib/character-view";
+import { useCharacterView } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import {
   THREADS_REPLIES_CHANGED_EVENT,
-  addThreadsReply,
+  addThreadsReply, isRepeatedReply,
   clearThreadsAuth,
   connectThreads,
   deleteThreadsReply,
@@ -173,7 +176,7 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
       setPickerPostId(null);
       return;
     }
-    setCharacters(loadCharacters().map(c => ({ id: c.id, name: c.name, avatar: c.avatar })));
+    setCharacters(visibleCharacters("threads", loadCharacters()).map(c => ({ id: c.id, name: c.name, avatar: c.avatar })));
     setPickerPostId(postId);
   };
 
@@ -188,11 +191,14 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
     if (isGenerationRunning(runKey)) return;
     try {
       await runGenerationOnce(runKey, async () => {
-        addThreadsReply(await generateThreadsReply(
+        const reply = await generateThreadsReply(
           post,
           character.id,
           repliesRef.current.filter(r => r.postId === post.id),
-        ));
+        );
+        // 跟他上一則一模一樣：不重複放，也不自己再打一次
+        if (isRepeatedReply(repliesRef.current, reply)) throw new Error(`${character.name}這次回的跟上一則一樣，沒有重複放。想再試就再請一次`);
+        addThreadsReply(reply);
       }, character.name);
     } catch (err) {
       if (mountedRef.current) setPostErrors(prev => ({ ...prev, [post.id]: errMsg(err, "回覆失敗，請稍後再試") }));
@@ -202,7 +208,8 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
   const removeReply = (id: string) => setReplies(deleteThreadsReply(id));
 
   const avatarOf = (characterId: string) => characters.find(c => c.id === characterId)?.avatar;
-  const knownCharacters = characters.length ? characters : loadCharacters();
+  const knownCharacters = loadCharacters();
+  useCharacterView();
 
   return (
     <PageShell
@@ -296,7 +303,7 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
 
             <ul className="threads-list motion-stack">
               {posts.map(post => {
-                const postReplies = replies.filter(r => r.postId === post.id);
+                const postReplies = replies.filter(r => r.postId === post.id && !isHiddenIn("threads", r.characterId));
                 const busyName = busyPosts[post.id];
                 return (
                   <li key={post.id} className="threads-card threads-post">
@@ -340,7 +347,7 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
                     {pickerPostId === post.id ? (
                       <div className="threads-picker" role="group" aria-label="選擇回覆角色">
                         {characters.length === 0 ? (
-                          <p className="threads-note">還沒有角色，先到「角色」建一個</p>
+                          <p className="threads-note"><NoOneHere hidden={knownCharacters.length > 0}>還沒有角色，先到「角色」建一個</NoOneHere></p>
                         ) : (
                           characters.map(c => (
                             <button

@@ -111,11 +111,11 @@ async function resolveNoteWallGeneration(
   const bindings = loadBindingConfig();
   const slot = resolveBinding(bindings, character.id, "diary");
   if (!slot.apiConfigId) {
-    throw new ChatEngineError(`未給「日記」綁定 ${character.name} 的 API 配置。`);
+    throw new ChatEngineError(`未給「日記」綁定 ${character.name} 的 API 設定。`);
   }
 
   const apiConfig = loadApiConfigs().find(entry => entry.id === slot.apiConfigId);
-  if (!apiConfig) throw new ChatEngineError(`找不到 ${character.name} 的 API 配置。`);
+  if (!apiConfig) throw new ChatEngineError(`找不到 ${character.name} 的 API 設定。`);
 
   const presets = loadPresets();
   let preset = slot.presetId ? presets.find(entry => entry.id === slot.presetId) ?? null : null;

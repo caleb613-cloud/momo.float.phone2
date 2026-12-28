@@ -134,6 +134,6 @@ test("核心記憶整理：搬來的最多取 20 條、整體有字數上限只�
     assert.ok(normal.every(e => picked.includes(e)));
     const big = Array.from({ length: 10 }, (_, i) => mem({ ageDays: 10 - i, content: "字".repeat(3000) }));
     const capped = selectForCoreRun(big);
-    assert.equal(capped.length, 3);
-    assert.equal(capped[capped.length - 1].id, big[9].id);
+    // 從最舊的開始放，放不下的留到下一次（以前取最新的，舊的就永遠沒讀到）
+    assert.deepEqual(capped.map(e => e.id), big.slice(0, 7).map(e => e.id));
 });

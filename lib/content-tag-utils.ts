@@ -13,6 +13,7 @@ const EXTRA_TAG_LABELS: Record<string, string> = {
     followup: "追發",
     timed_wake: "稍後主動聯絡",
     period_care: "經期關心",
+    group_aftertalk: "群聊後私下找你",
     text: "文字",
     voice: "語音",
     video: "影片",

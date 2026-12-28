@@ -1,12 +1,14 @@
 // components/real-world/real-world-app.tsx — 現實世界：所在地、時區、天氣、節假日與角色世界觀。
 "use client";
 
+import type { CSSProperties } from "react";
 import { returnToChatInfo, takeChatInfoOrigin } from "@/lib/chat-info-return";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PageShell } from "@/components/ui/page-shell";
 import { useHomeGlass } from "@/components/ui/use-home-glass";
 import { Toggle } from "@/components/ui/form";
 import { loadCharacters, saveCharacters } from "@/lib/character-storage";
+import { hasCustomOrder, orderCharacters } from "@/lib/character-view";
 import { MEET_OPTIONS, RELATION_OPTIONS, defaultMeetModeForView } from "@/lib/real-world/relationship";
 import { getMostRecentCharacterId } from "@/lib/recent-character";
 import { consumeCharacterDeepLink } from "@/lib/character-deeplink";
@@ -22,8 +24,9 @@ import {
 } from "@/lib/real-world/types";
 import { getAiSelfModelState } from "@/lib/real-world/ai-self-model";
 import { SelfProfileCard, ToneSamplesCard } from "./self-profile-cards";
-import { rainChanceAhead, readGeoCache, readWeatherCache, refreshRealWorldWeather } from "@/lib/real-world/weather";
-import { LocationCard } from "./location-card";
+import { readGeoCache, refreshRealWorldWeather } from "@/lib/real-world/weather";
+import { KnowPage, MyLocationCard, PrivacyCard, RwLink, useHereText, ZonesPage } from "./where-pages";
+import { myWeather, WeatherPage } from "./weather-page";
 import { AutoScheduleSection } from "@/components/chat/auto-schedule-section";
 import { loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
 import { savePushQuietHours } from "@/lib/push-client";
@@ -80,6 +83,9 @@ function TimeZoneSelect({ value, onChange, disabled }: { value: string; onChange
   );
 }
 
+type Page = "home" | "where" | "know" | "zones" | "weather" | "time" | "more";
+const PAGE_TITLES: Record<Exclude<Page, "home">, string> = { where: "我們在哪裡", know: "角色會知道什麼", zones: "隱藏地點", weather: "天氣", time: "時間與節日", more: "進階" };
+
 export function RealWorldApp({ onClose }: { onClose: () => void }) {
   const [settings, setSettings] = useState<RealWorldSettings>(() => loadRealWorldSettings());
   const [timeAware, setTimeAware] = useState<boolean>(() => loadChatAppSettings().timeAware !== false);
@@ -88,15 +94,15 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
   const [openId, setOpenId] = useState<string | null>(null);
   // 跟設定同一套；桌面也能直接打開這頁，所以自己掛
   useHomeGlass();
-  const [busy, setBusy] = useState(false);
-  const [refreshMsg, setRefreshMsg] = useState("");
+  const [page, setPage] = useState<Page>("home");
+  /** 每一頁各記各的捲動位置 */
+  const tops = useRef<Partial<Record<Page, number>>>({});
   const [, setTick] = useState(0);
   const [imported, setImported] = useState<ImportedWeatherInfo>({ found: false, cities: [], hasAuthCode: false });
   const [companion, setCompanion] = useState(false);
   const saveTimer = useRef<number | undefined>(undefined);
   const pending = useRef<RealWorldSettings | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const listScroll = useRef(0);
   /** 從聊天資訊點進來的：返回直接回那間聊天 */
   const chatOrigin = useRef<ReturnType<typeof takeChatInfoOrigin>>(null);
 
@@ -104,11 +110,12 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
     try {
       const recentId = getMostRecentCharacterId();
       const list = loadCharacters().map(c => ({ id: c.id, name: c.name, timeZone: c.timeZone ?? "" }));
-      // 最近聊天的角色排最前面，其餘維持原順序
-      setChars([...list.filter(c => c.id === recentId), ...list.filter(c => c.id !== recentId)]);
+      // 自訂過角色順序就照自訂的；沒有的話最近聊天的排最前面，其餘維持原順序
+      setChars(hasCustomOrder() ? orderCharacters(list) : [...list.filter(c => c.id === recentId), ...list.filter(c => c.id !== recentId)]);
       const linked = consumeCharacterDeepLink("realworld");
       const origin = takeChatInfoOrigin();
       if (linked && list.some(c => c.id === linked)) {
+        setPage("where");
         setOpenId(linked);
         chatOrigin.current = origin;
       }
@@ -152,29 +159,15 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
     } catch { /* ignore */ }
   };
 
-  const handleRefresh = async () => {
-    flush();
-    setBusy(true);
-    setRefreshMsg("");
-    try {
-      const r = await refreshRealWorldWeather({ force: true });
-      if (r.failed > 0) setRefreshMsg("有些城市暫時查不到，請確認城市名稱或稍後再試");
-      else if (r.updated === 0) setRefreshMsg("請先填入城市");
-      else setRefreshMsg("已更新");
-    } catch {
-      setRefreshMsg("更新失敗，請稍後再試");
-    }
-    setBusy(false);
-    setTick(t => t + 1);
-  };
-
-  const userWeather = settings.user.city ? readWeatherCache(settings.user.city) : null;
+  const hereText = useHereText(settings);
+  const open = (next: Page) => { tops.current[page] = bodyRef.current?.scrollTop ?? 0; setPage(next); };
+  const back = () => { flush(); setPage(page === "know" || page === "zones" ? "where" : "home"); };
   const openChar = openId ? chars.find(c => c.id === openId) : null;
   const openCharId = openChar?.id;
   // 兩頁共用同一個捲動區：點進角色從頂端開始，返回時回到剛才的位置
   useLayoutEffect(() => {
-    if (bodyRef.current) bodyRef.current.scrollTop = openCharId ? 0 : listScroll.current;
-  }, [openCharId]);
+    if (bodyRef.current) bodyRef.current.scrollTop = openCharId ? 0 : tops.current[page] ?? 0;
+  }, [openCharId, page]);
 
   if (openChar) {
     const cfg = settings.characters[openChar.id] ?? defaultRealWorldCharacter();
@@ -273,7 +266,7 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
               </div>
               <div className="rw-field">
                 <span className="rw-label">今年是第幾年</span>
-                <input className="rw-input" type="number" min={1} max={99999} value={cfg.eraYear > 0 ? cfg.eraYear + (new Date().getFullYear() - cfg.eraAnchor) : ""} placeholder="例：2391" onChange={e => { const n = Math.floor(Number(e.target.value)); updateChar(openChar.id, n > 0 ? { eraYear: Math.min(n, 99999), eraAnchor: new Date().getFullYear() } : { eraYear: 0, eraAnchor: 0 }); }} />
+                <input className="rw-input num-field" style={{ "--num-digits": 8 } as CSSProperties} type="number" min={1} max={99999} value={cfg.eraYear > 0 ? cfg.eraYear + (new Date().getFullYear() - cfg.eraAnchor) : ""} placeholder="例：2391" onChange={e => { const n = Math.floor(Number(e.target.value)); updateChar(openChar.id, n > 0 ? { eraYear: Math.min(n, 99999), eraAnchor: new Date().getFullYear() } : { eraYear: 0, eraAnchor: 0 }); }} />
                 <p className="rw-hint">明年會自動加一年</p>
               </div>
               <div className="rw-row">
@@ -293,152 +286,136 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
     );
   }
 
+  if (page !== "home") {
+    return (
+      <PageShell title={PAGE_TITLES[page]} onBack={back}>
+        <div ref={bodyRef} className="rw-body">
+          {page === "where" ? (
+            <>
+              <MyLocationCard settings={settings} update={update} flush={flush} cityHint={<FoundPlace city={settings.user.city} />} virtualHint={VIRTUAL_HINT} onOpenKnow={() => open("know")} onOpenZones={() => open("zones")} />
+            <div className="rw-card">
+              <h3 className="rw-title">角色</h3>
+              {chars.length === 0 && <p className="rw-hint">還沒有角色，先到「角色」建一個</p>}
+              {chars.map(c => {
+                const cfg = settings.characters[c.id];
+                const view = WORLD_VIEWS.find(v => v.id === (cfg?.worldView ?? "default"));
+                return (
+                  <button key={c.id} type="button" className="rw-char" onClick={() => { tops.current[page] = bodyRef.current?.scrollTop ?? 0; setOpenId(c.id); }}>
+                    <span>{c.name}</span>
+                    <span className="rw-char-sub">{[cfg?.virtualName || cfg?.city, view?.label].filter(Boolean).join("・")}</span>
+                  </button>
+                );
+              })}
+            </div>
+            </>
+          ) : null}
+          {page === "know" ? <KnowPage settings={settings} chars={chars} update={update} flush={flush} /> : null}
+          {page === "zones" ? <ZonesPage settings={settings} update={update} flush={flush} /> : null}
+          {page === "weather" ? <WeatherPage settings={settings} update={update} flush={flush} /> : null}
+          {page === "time" ? (
+            <>
+            <div className="rw-card">
+              <div className="rw-row">
+                <h3 className="rw-title">時間感知</h3>
+                <Toggle checked={timeAware} onChange={v => {
+                  setTimeAware(v);
+                  saveChatAppSettings({ ...loadChatAppSettings(), timeAware: v });
+                }} />
+              </div>
+              <p className="rw-hint">角色知道現在幾點、隔了多久，會照你們的作息說話；關掉後提示詞不帶任何現在幾點與節假日</p>
+            </div>
+              <div className="rw-card">
+              <div className="rw-field">
+                <span className="rw-label">時區</span>
+                <TimeZoneSelect value={settings.user.timeZone} onChange={v => update(s => ({ ...s, user: { ...s.user, timeZone: v } }))} />
+                <p className="rw-hint">{ZONE_HINT}</p>
+              </div>
+              <div className="rw-field">
+                <span className="rw-label">我的作息</span>
+                <select className="rw-input" value={settings.user.rhythm.mode} onChange={e => update(s => ({ ...s, user: { ...s.user, rhythm: { ...s.user.rhythm, mode: e.target.value as UserRhythmMode } } }))}>
+                  <option value="">不特別說明</option>
+                  <option value="regular">規律</option>
+                  <option value="night">夜貓子</option>
+                  <option value="flexible">不固定</option>
+                </select>
+                {settings.user.rhythm.mode === "regular" && (
+                  <div className="rw-row">
+                    <label className="rw-hint">幾點睡 <input className="rw-input" type="time" value={settings.user.rhythm.sleepAt} onChange={e => update(s => ({ ...s, user: { ...s.user, rhythm: { ...s.user.rhythm, sleepAt: e.target.value } } }))} /></label>
+                    <label className="rw-hint">幾點起 <input className="rw-input" type="time" value={settings.user.rhythm.wakeAt} onChange={e => update(s => ({ ...s, user: { ...s.user, rhythm: { ...s.user.rhythm, wakeAt: e.target.value } } }))} /></label>
+                  </div>
+                )}
+                <p className="rw-hint">{RHYTHM_HINT[settings.user.rhythm.mode] || "設了之後，角色不會照時鐘催你睡或吃飯"}</p>
+                {settings.user.rhythm.mode === "regular" && settings.user.rhythm.sleepAt && settings.user.rhythm.wakeAt && (
+                  <div className="rw-row">
+                    <button type="button" className="rw-btn" onClick={() => {
+                      savePushQuietHours(`${settings.user.rhythm.sleepAt}-${settings.user.rhythm.wakeAt}`);
+                      setQuietMsg(`推送安靜時段已設為 ${settings.user.rhythm.sleepAt}–${settings.user.rhythm.wakeAt}`);
+                    }}>把睡覺時間設成推送安靜時段</button>
+                    <span className="rw-hint">{quietMsg}</span>
+                  </div>
+                )}
+              </div>
+              </div>
+            <div className="rw-card">
+              <div className="rw-row">
+                <h3 className="rw-title">節假日</h3>
+                <Toggle checked={settings.holidaysEnabled} onChange={v => update(s => ({ ...s, holidaysEnabled: v }))} />
+              </div>
+              <p className="rw-hint">只認得台灣的國定假日，照你和角色各自所在地判斷；時間感知關掉時不帶</p>
+            </div>
+            </>
+          ) : null}
+          {page === "more" ? (
+            <>
+              <PrivacyCard />
+            <div className="rw-card">
+              <RwLink label="iOS 現實橋" status="用捷徑送手機資料進來" onClick={() => { flush(); mascotNavigate("realitybridge"); }} />
+            </div>
+
+            {imported.found && (
+              <div className="rw-card">
+                <h3 className="rw-title">匯入版天氣</h3>
+                <p className="rw-hint">
+                  找到匯入的天氣 App 資料：城市 {imported.cities.length ? imported.cities.join("、") : "沒有"}、氣象署授權碼 {imported.hasAuthCode ? "已找到" : "沒有"}
+                </p>
+                {settings.migratedFromImported && <p className="rw-hint">已帶進內建天氣，之後由這裡提供。匯入的天氣 App 沒有刪，確認沒問題後可以自己移除。</p>}
+                <div>
+                  <button type="button" className="rw-btn" onClick={() => {
+                    importWeatherAppData(imported);
+                    setSettings(loadRealWorldSettings());
+                      }}>帶入</button>
+                </div>
+              </div>
+            )}
+            {companion && (
+              <div className="rw-card">
+                <p className="rw-hint">天氣伴侶外掛還開著，內建天氣先不重複提供，確認城市帶過來後可到外掛管理解除安裝。</p>
+              </div>
+            )}
+            </>
+          ) : null}
+        </div>
+      </PageShell>
+    );
+  }
+
+  const weather = myWeather(settings);
   return (
     <PageShell title="現實世界" onBack={() => { flush(); onClose(); }}>
       <div ref={bodyRef} className="rw-body">
         <section className="rw-now" aria-label="此刻">
           <WorldTime />
-          <h2>{settings.user.virtualName || settings.user.city || "尚未設定地點"}</h2>
-          <p>{userWeather ? `${userWeather.text} · ${userWeather.tempC}°C` : "尚無天氣資料"}</p>
+          <h2>{hereText}</h2>
+          <p>{settings.weatherEnabled ? weather.line ? weather.short : weather.problem : "天氣還沒開"}</p>
         </section>
-        <div className="rw-card">
-          <div className="rw-row">
-            <h3 className="rw-title">時間感知</h3>
-            <Toggle checked={timeAware} onChange={v => {
-              setTimeAware(v);
-              saveChatAppSettings({ ...loadChatAppSettings(), timeAware: v });
-            }} />
-          </div>
-          <p className="rw-hint">角色知道現在幾點、隔了多久，會照你們的作息說話；關掉後提示詞不帶任何現在幾點與節假日</p>
+        <div className="rw-card rw-links">
+          <RwLink label="我們在哪裡" status={hereText} onClick={() => open("where")} />
+          <RwLink label="天氣" status={weather.short} onClick={() => open("weather")} />
+          <RwLink label="時間與節日" status={[timeAware ? "" : "時間感知關", settings.holidaysEnabled ? "節假日開" : ""].filter(Boolean).join("・") || "照手機時間"} onClick={() => open("time")} />
         </div>
-
-        <div className="rw-card">
-          <h3 className="rw-title">我這邊</h3>
-          <div className="rw-field">
-            <span className="rw-label">真實城市</span>
-            <input className="rw-input" value={settings.user.city} placeholder="例：東京" onChange={e => update(s => ({ ...s, user: { ...s.user, city: e.target.value } }))} />
-            <FoundPlace city={settings.user.city} />
-          </div>
-          <div className="rw-field">
-            <span className="rw-label">虛擬地名（選填）</span>
-            <input className="rw-input" value={settings.user.virtualName} placeholder="例：花圃區" onChange={e => update(s => ({ ...s, user: { ...s.user, virtualName: e.target.value } }))} />
-            <p className="rw-hint">{VIRTUAL_HINT}</p>
-          </div>
-          <div className="rw-field">
-            <span className="rw-label">時區</span>
-            <TimeZoneSelect value={settings.user.timeZone} onChange={v => update(s => ({ ...s, user: { ...s.user, timeZone: v } }))} />
-            <p className="rw-hint">{ZONE_HINT}</p>
-          </div>
-          <div className="rw-field">
-            <span className="rw-label">我的作息</span>
-            <select className="rw-input" value={settings.user.rhythm.mode} onChange={e => update(s => ({ ...s, user: { ...s.user, rhythm: { ...s.user.rhythm, mode: e.target.value as UserRhythmMode } } }))}>
-              <option value="">不特別說明</option>
-              <option value="regular">規律</option>
-              <option value="night">夜貓子</option>
-              <option value="flexible">不固定</option>
-            </select>
-            {settings.user.rhythm.mode === "regular" && (
-              <div className="rw-row">
-                <label className="rw-hint">幾點睡 <input className="rw-input" type="time" value={settings.user.rhythm.sleepAt} onChange={e => update(s => ({ ...s, user: { ...s.user, rhythm: { ...s.user.rhythm, sleepAt: e.target.value } } }))} /></label>
-                <label className="rw-hint">幾點起 <input className="rw-input" type="time" value={settings.user.rhythm.wakeAt} onChange={e => update(s => ({ ...s, user: { ...s.user, rhythm: { ...s.user.rhythm, wakeAt: e.target.value } } }))} /></label>
-              </div>
-            )}
-            <p className="rw-hint">{RHYTHM_HINT[settings.user.rhythm.mode] || "設了之後，角色不會照時鐘催你睡或吃飯"}</p>
-            {settings.user.rhythm.mode === "regular" && settings.user.rhythm.sleepAt && settings.user.rhythm.wakeAt && (
-              <div className="rw-row">
-                <button type="button" className="rw-btn" onClick={() => {
-                  savePushQuietHours(`${settings.user.rhythm.sleepAt}-${settings.user.rhythm.wakeAt}`);
-                  setQuietMsg(`推送安靜時段已設為 ${settings.user.rhythm.sleepAt}–${settings.user.rhythm.wakeAt}`);
-                }}>把睡覺時間設成推送安靜時段</button>
-                <span className="rw-hint">{quietMsg}</span>
-              </div>
-            )}
-          </div>
+        <div className="rw-card rw-links">
+          <RwLink label="進階" status="隱私說明、現實橋" onClick={() => open("more")} />
         </div>
-
-        <div className="rw-card">
-          <LocationCard settings={settings} chars={chars} update={update} flush={flush} />
-        </div>
-
-        <div className="rw-card">
-          <div className="rw-row">
-            <h3 className="rw-title">天氣</h3>
-            <Toggle checked={settings.weatherEnabled} onChange={v => update(s => ({ ...s, weatherEnabled: v }))} />
-          </div>
-          <p className="rw-hint">每半小時更新一次，像窗外看一眼</p>
-          {settings.weatherEnabled && (
-            <>
-              <div className="rw-preview">
-                {userWeather
-                  ? `${settings.user.virtualName || userWeather.resolvedName}：${userWeather.text} ${userWeather.tempC}°C，體感 ${userWeather.feelsC}°C，今天 ${userWeather.minC}–${userWeather.maxC}°C，${rainChanceAhead(userWeather).label}降雨機率 ${rainChanceAhead(userWeather).pct}%${userWeather.source === "cwa" ? "（氣象署）" : ""}`
-                  : "目前還沒有天氣資料"}
-              </div>
-              <div className="rw-row">
-                <button type="button" className="rw-btn" disabled={busy} onClick={() => void handleRefresh()}>{busy ? "更新中…" : "立即更新"}</button>
-                <span className="rw-hint">{refreshMsg}</span>
-              </div>
-              <div className="rw-field rw-cwa-field">
-                <span className="rw-label">氣象署授權碼（選填）</span>
-                <input className="rw-input" value={settings.cwaAuthCode ?? ""} placeholder="CWA-…" autoComplete="off" spellCheck={false}
-                  onChange={e => update(s => ({ ...s, cwaAuthCode: e.target.value.trim() }))} />
-                <p className="rw-hint">填了之後，台灣縣市的天氣改用中央氣象署預報；到氣象資料開放平台免費申請</p>
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="rw-card">
-          <div className="rw-row">
-            <h3 className="rw-title">節假日</h3>
-            <Toggle checked={settings.holidaysEnabled} onChange={v => update(s => ({ ...s, holidaysEnabled: v }))} />
-          </div>
-          <p className="rw-hint">只認得台灣的國定假日，照你和角色各自所在地判斷；時間感知關掉時不帶</p>
-        </div>
-
-        <div className="rw-card">
-          <h3 className="rw-title">角色</h3>
-          {chars.length === 0 && <p className="rw-hint">還沒有角色，先到「角色」建一個</p>}
-          {chars.map(c => {
-            const cfg = settings.characters[c.id];
-            const view = WORLD_VIEWS.find(v => v.id === (cfg?.worldView ?? "default"));
-            return (
-              <button key={c.id} type="button" className="rw-char" onClick={() => { listScroll.current = bodyRef.current?.scrollTop ?? 0; setOpenId(c.id); }}>
-                <span>{c.name}</span>
-                <span className="rw-char-sub">{[cfg?.virtualName || cfg?.city, view?.label].filter(Boolean).join("・")}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="rw-card">
-          <button type="button" className="rw-char" onClick={() => { flush(); mascotNavigate("realitybridge"); }}>
-            <span>iOS 現實橋</span>
-            <span className="rw-char-sub">用 iPhone 捷徑把手機上的資料送進來 ›</span>
-          </button>
-        </div>
-
-        {imported.found && (
-          <div className="rw-card">
-            <h3 className="rw-title">匯入版天氣</h3>
-            <p className="rw-hint">
-              找到匯入的天氣 App 資料：城市 {imported.cities.length ? imported.cities.join("、") : "沒有"}、氣象署授權碼 {imported.hasAuthCode ? "已找到" : "沒有"}
-            </p>
-            {settings.migratedFromImported && <p className="rw-hint">已帶進內建天氣，之後由這裡提供。匯入的天氣 App 沒有刪，確認沒問題後可以自己移除。</p>}
-            <div>
-              <button type="button" className="rw-btn" onClick={() => {
-                importWeatherAppData(imported);
-                setSettings(loadRealWorldSettings());
-                setRefreshMsg("已帶入");
-              }}>帶入</button>
-            </div>
-          </div>
-        )}
-        {companion && (
-          <div className="rw-card">
-            <p className="rw-hint">天氣伴侶外掛還開著，內建天氣先不重複提供，確認城市帶過來後可到外掛管理解除安裝。</p>
-          </div>
-        )}
-
       </div>
     </PageShell>
   );

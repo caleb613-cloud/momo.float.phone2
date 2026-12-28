@@ -1,5 +1,6 @@
 // lib/chat-storage.ts
 
+import { DELETED_PREVIEW } from "./chat-line-notes";
 import { noteLateMessage } from "./late-messages";
 import { noteChangedMessage } from "./changed-messages";
 import {
@@ -18,6 +19,8 @@ import { parseAIResponse } from "./rich-message-parser";
 import { withHiddenBlocksFolded } from "./hidden-blocks";
 import { normalizeSimplifiedText } from "./simplified-normalizer";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
+import type { TypingSpeedSettings } from "./typing-speed";
+import type { ReplyCountSettings } from "./reply-count";
 import { findUserAvatarChangeIntent, inferAvatarDecisionFromReply } from "./chat-avatar-intent";
 
 export const DEFAULT_VISION_IMAGE_PROMPT_LIMIT = 1;
@@ -79,6 +82,10 @@ export type ChatSession = {
     streamOnline?: boolean;
     /** 流式生成（線下）：開啟後該會話的線下 AI 回覆邊生成邊顯示（預設關，保持原整段請求行為） */
     streamOffline?: boolean;
+    /** 這個聊天室自己的打字速度（lib/typing-speed.ts）；沒有就跟聊天設定的一樣 */
+    typingSpeed?: TypingSpeedSettings;
+    /** 這個聊天室自己的回覆則數（lib/reply-count.ts）；沒有就跟聊天設定的一樣 */
+    replyCount?: ReplyCountSettings;
     /**
      * 線下摘要自動補提：模型沒寫 <summary> 時再發一次小請求讓它補。預設開；
      * 關掉就只調一次 API，那一輪沒摘要（不進短期記憶的事件流）。按次計費的介面想省一半呼叫時關它。
@@ -101,7 +108,11 @@ export type ChatSession = {
     groupAdminIds?: string[]; // characterId | "self"
     groupMutes?: Record<string, string>; // (characterId | "self") → mute expiry ISO
     allowAdminActionsOnUser?: boolean; // characters may kick/mute the user (default off)
+    /** 群裡的路人（lib/group-extras.ts）；沒有就跟以前一樣 */
+    groupExtras?: Array<{ id: string; name: string; intro: string; avatar?: string }>;
     isSpectator?: boolean; // 圍觀群：使用者不在群內，只能生成/線下
+    /** 成員進出的時間（lib/group-membership.ts）：進群前、離群後的內容不算他看過 */
+    memberChanges?: Array<{ id: string; type: "join" | "leave"; at: string }>;
 };
 
 export type ChatMessageStatus = "sending" | "sent" | "read" | "failed" | "rejected";
@@ -110,6 +121,9 @@ export type ChatMessageRole = "user" | "assistant" | "system" | "tool";
 export type StateValue = { name: string; value: number };
 export type NativeToolCallRecord = { id: string; name: string; args: Record<string, unknown>; thoughtSignature?: string };
 export type NativeToolResultRecord = { toolCallId: string; name: string; content: string };
+
+/** 時光信的動靜：她寄出／送到他手上／他回信送到／他寄來的信送到／他寫好寄出（畫面上沒有這一行） */
+export type LetterEvent = "sent" | "arrived" | "reply" | "letter" | "wrote";
 
 export type ChatMessage = {
     id: string;
@@ -125,6 +139,8 @@ export type ChatMessage = {
     toolExecutionId?: string; // Links visible tool attachments to their persisted tool result
     editableResponseText?: string; // Processed text shown in the reply editor
     isRetracted?: boolean;
+    /** 收回的時候他還沒回過話：這則從來沒交給他看，之後不管回幾次都不送內容 */
+    retractedUnseen?: boolean;
     mediaType?: "image" | "audio" | "video"
         | "red_packet" | "transfer" | "location"
         | "poke" | "sticker" | "quote" | "dice"
@@ -165,6 +181,7 @@ export type ChatMessage = {
         recipientId?: string;     // 轉賬收款人角色 ID
         recipientName?: string;   // 轉賬收款人顯示名
         claimedBy?: string[];     // 群紅包已領取人名列表
+        declinedBy?: string[];    // 群紅包退回的人名：他不能再領，其他人照樣可以
         claimedAmounts?: Record<string, number>; // 拼手氣紅包：每人領取金額
         walletTransactionId?: string; // 傳送紅包/轉賬時扣款流水
         walletRefundTransactionId?: string; // 被拒收/退回時退款流水
@@ -230,6 +247,8 @@ export type ChatMessage = {
         synthesizedFromText?: string; // 語音條當前音訊對應的合成文本
         synthesizedEmotion?: string; // 語音條當前音訊合成時用的情緒（MiniMax emotion；缺失表示 neutral 舊音訊，下次點播時重合成一次）
         memoryContent?: string;   // 記憶寫入內容
+        memoryCharacterId?: string;    // 誰想記的（群聊）
+        memoryCharacterName?: string;
         memoryReason?: string;    // 記憶寫入原因
         memoryImportance?: number;// 記憶寫入重要性
         memoryRequestStatus?: "pending" | "approved" | "ignored";
@@ -274,12 +293,17 @@ export type ChatMessage = {
         appTags?: string[];
         appHistoryText?: string;
         appHistoryRole?: ChatMessageRole;
+        /** 這張卡片的內容，同一次已經另外寫成一則文字；給角色看時只算那則 */
+        alsoAsText?: boolean;
         avatarRecommendationForCharacterId?: string;
         avatarRecommendationStatus?: "pending" | "accepted" | "declined";
         /** 內部系統事件只在聊天流裡顯示一條小橫條，不展示完整系統指令卡片。 */
         compactSystemInstruction?: boolean;
         /** 該內部系統事件需要作為私聊短期事件進入統一記憶時間線。 */
         shortTermMemoryEvent?: boolean;
+        /** 時光信在私聊留下的那行小字（見 letter-notices） */
+        letterEvent?: LetterEvent;
+        letterId?: string;
     };
     isTyping?: boolean; // temporary flag for UI rendering
     statusPanel?: string; // AI display-only status content from [狀態列] tags
@@ -375,6 +399,14 @@ export type ChatAppSettings = {
     floatingDockEnabled?: boolean; // 懸浮球貼邊半隱藏收攏模式（預設關）
     /** 台灣繁中用語：提示詞加一句用台灣繁體與慣用語（預設開；沒存過＝開） */
     taiwanPhrasing?: boolean;
+    /** 回覆出現的速度，全部聊天共用（lib/typing-speed.ts）；沒存過＝自然 */
+    typingSpeed?: TypingSpeedSettings;
+    /** 線上聊天一次回覆傳幾則，全部聊天共用（lib/reply-count.ts）；沒存過＝不限 */
+    replyCount?: ReplyCountSettings;
+    /** 內建文風：會生成長文的 App 預設都帶（預設開；沒存過＝開），見 lib/house-prose.ts */
+    houseProse?: boolean;
+    /** 內建文風她改過的段落（沒改過的不存，跟著更新走；空字串＝那段不送） */
+    houseProseText?: Partial<Record<"common" | "fiction" | "first" | "interview" | "cocreate", string>>;
     showTokenUsage?: boolean; // 本體角色回覆下方的模型名後面加顯示 token 數（預設關）；設定在「API 設定」的用量紀錄
 };
 
@@ -597,8 +629,12 @@ export function getSystemInstructionPromptContent(content: string): string {
 export function getChatMessagePreview(msg: ChatMessage): string {
     if (isReadingDiscussMessage(msg)) return "";
 
-    const userName = (() => { try { return resolveUserIdentity()?.name; } catch { return undefined; } })();
-    const toYou = (text: string) => userName ? text.replace(new RegExp(userName, "g"), "你") : text;
+    // 查名字要解析整份身分和綁定設定，一般文字訊息用不到：用到才查
+    const resolveUserName = () => { try { return resolveUserIdentity()?.name; } catch { return undefined; } };
+    const toYou = (text: string) => {
+        const userName = resolveUserName();
+        return userName ? text.split(userName).join("你") : text;
+    };
 
     // Retracted: "你/對方撤回了一條訊息"
     if (msg.isRetracted) return (msg.role === "user" ? "你" : "對方") + "撤回了一條訊息";
@@ -606,6 +642,7 @@ export function getChatMessagePreview(msg: ChatMessage): string {
     if (msg.mediaType === "tool_result" || msg.mediaType === "tool_call") return "";
     if (msg.mediaType === "quote" && msg.content) return msg.content;
     if (msg.mediaType === "music_notify") return msg.content;
+    if (msg.mediaData?.letterEvent) return getSystemInstructionDisplayContent(msg.content);
     if (msg.mediaType === "memory_write_request") {
         const status = msg.mediaData?.memoryRequestStatus;
         if (status === "approved") return "[已寫入長期記憶]";
@@ -651,6 +688,7 @@ export function getChatMessagePreview(msg: ChatMessage): string {
 
     // Poke: "你 拍了拍 XX" / "XX 拍了拍 你" (no brackets, user name → "你")
     if (msg.mediaType === "poke") {
+        const userName = resolveUserName();
         const sender = msg.mediaData?.pokeSender || (msg.role === "user" ? "你" : "對方");
         const target = msg.mediaData?.pokeTarget || (msg.role === "user" ? "對方" : "你");
         const dSender = (userName && sender === userName) ? "你" : sender;
@@ -684,6 +722,7 @@ export function getChatMessagePreview(msg: ChatMessage): string {
         const initiate = c.match(/\[我向(.+?)(?:發起了|发起了)((?:語音|语音|視訊|视频|影片)(?:通話|通话))\]/);
         if (initiate) {
             const target = initiate[1];
+            const userName = resolveUserName();
             if (userName && target === userName) return `對方發起了${normalizeSimplifiedText(initiate[2])}`;
             return `你發起了${normalizeSimplifiedText(initiate[2])}`;
         }
@@ -715,6 +754,7 @@ function hasPreviewText(text: string | undefined): boolean {
 
 function isSessionPreviewCandidate(msg: ChatMessage): boolean {
     if (isReadingDiscussMessage(msg)) return false;
+    if (msg.mediaData?.letterEvent) return msg.mediaData.letterEvent !== "wrote";
     if (msg.mediaType === "tool_result" || msg.mediaType === "tool_call") return false;
     if (msg.mediaType === "tool_notice") return false;
     if (msg.mediaType === "memory_write_request") return false;
@@ -1143,10 +1183,18 @@ function redirectMessagesToPreferredSessions(redirects: Map<string, string>): nu
     return changedMessages.length;
 }
 
+/** 下面兩輪整理會動到的訊息至少要符合這裡；條件只能比它們寬 */
+function mayBeLegacyToolMessage(message: ChatMessage): boolean {
+    if (message.mediaType === "tool_result") return !message.nativeToolResult && (message.role === "user" || message.role === "assistant");
+    return message.mediaType === "tool_notice" && message.role === "assistant" && Boolean(message.rawResponseText && message.responseBatchId);
+}
+
 function normalizeLegacyTextToolHistory(messages: ChatMessage[]): {
     items: ChatMessage[];
     changedMessages: ChatMessage[];
 } {
+    // 整理過的庫（平常每次開 App）沒有要改的舊格式：不必把全部訊息排一次序
+    if (!messages.some(mayBeLegacyToolMessage)) return { items: messages, changedMessages: [] };
     const byId = new Map(messages.map(message => [message.id, message]));
     const changed = new Map<string, ChatMessage>();
     const added: ChatMessage[] = [];
@@ -1494,7 +1542,21 @@ export function createGroupSession(groupName: string, participantIds: string[], 
     return newSession;
 }
 
+/** 這次打開 App 之後刪掉的會話：還在跑的生成不能再往裡面寫 */
+const _deletedSessionIds = new Set<string>();
+/** 會話刪掉了（名單裡也沒有）；備份還原回來的不算 */
+export function isChatSessionGone(sessionId: string): boolean {
+    return _deletedSessionIds.has(sessionId) && !_sessionsCache.some(session => session.id === sessionId);
+}
+
+/** 這些編號裡，現在還在的線上訊息 */
+export function existingChatMessageIds(ids: Iterable<string>): Set<string> {
+    const wanted = new Set(ids);
+    return new Set(_messagesCache.filter(message => wanted.has(message.id)).map(message => message.id));
+}
+
 export function deleteChatSession(sessionId: string) {
+    _deletedSessionIds.add(sessionId);
     const sessions = loadChatSessions();
     const filtered = sessions.filter(s => s.id !== sessionId);
     saveChatSessions(filtered);
@@ -1544,13 +1606,41 @@ export function createToolExecutionId(): string {
     return `toolrun_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** 他的信送到她手上：跟他傳來的訊息一樣算未讀、有提示音 */
+export function isLetterFromHim(msg: Pick<ChatMessage, "mediaData">): boolean {
+    return msg.mediaData?.letterEvent === "reply" || msg.mediaData?.letterEvent === "letter";
+}
+
+// 私聊新存了幾則（還沒算進「多久整理一次記憶」的）：每個角色一份，只在這次開著時有用，重開後會整個重數
+const _savedSinceSettle = new Map<string, { total: number; replies: number }>();
+const NOT_A_CHAT_LINE = new Set(["tool_call", "tool_result", "tool_notice", "memory_write_request", "reading_discuss"]);
+function noteSavedMessage(msg: ChatMessage): void {
+    if ((msg.role !== "user" && msg.role !== "assistant") || msg.nativeToolCalls?.length || NOT_A_CHAT_LINE.has(msg.mediaType ?? "")) return;
+    if (!msg.content?.trim() && !msg.mediaType) return;
+    const session = _sessionsCache.find(item => item.id === msg.sessionId);
+    if (!session || session.isGroup) return;
+    const seen = _savedSinceSettle.get(session.contactId) ?? { total: 0, replies: 0 };
+    seen.total += 1;
+    if (msg.role === "assistant") seen.replies += 1;
+    _savedSinceSettle.set(session.contactId, seen);
+}
+/** 拿走這個角色新存的則數；他還沒回過（這一輪沒成）就留著、回 0。always：線下那種不看他有沒有回 */
+export function takeSavedMessageCount(characterId: string, always = false): number {
+    const seen = _savedSinceSettle.get(characterId);
+    if (!seen || (!seen.replies && !always)) return 0;
+    _savedSinceSettle.delete(characterId);
+    return seen.total;
+}
+
 export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "status"> & {
+    /** 同一件事固定同一個編號時才給（重複存也只有一則） */
+    id?: string;
     status?: ChatMessageStatus;
     createdAt?: string;
 }): ChatMessage {
     let newMsg: ChatMessage = {
         ...msg,
-        id: createMessageId(),
+        id: msg.id || createMessageId(),
         createdAt: msg.createdAt || new Date().toISOString(),
         order: getNextMessageOrder(msg.sessionId),
         status: msg.status || "sent"
@@ -1573,9 +1663,13 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
         }
     }
 
+    // 等回覆的時候這個聊天室被刪了：這則不存，也不會多出未讀或記憶計數
+    if (isChatSessionGone(newMsg.sessionId)) return newMsg;
+
     _messagesCache.push(newMsg);
     noteMessageAppended(newMsg);
     dbPutMessage(newMsg);
+    noteSavedMessage(newMsg);
     // 補送的訊息帶的是原本該送出的時間、手機時間往回調過，都可能比整理進度還早
     noteLateMessage(_sessionsForLate(newMsg.sessionId), newMsg);
     resolvePendingAvatarRecommendation(newMsg);
@@ -1589,9 +1683,10 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
         const target = _sessionsCache[sessIdx];
         target.lastMessageId = newMsg.id;
         if (preview) target.lastMessagePreview = preview;
-        target.updatedAt = newMsg.createdAt;
+        // 信照送達的時刻記，可能比最後一次聊天早：清單順序不倒退
+        if (!newMsg.mediaData?.letterEvent || newMsg.createdAt > target.updatedAt) target.updatedAt = newMsg.createdAt;
         if (
-            newMsg.role === "assistant"
+            (newMsg.role === "assistant" || isLetterFromHim(newMsg))
             && (_activeChatSessionId !== newMsg.sessionId
                 || (typeof document !== "undefined" && document.visibilityState !== "visible"))
         ) {
@@ -1635,6 +1730,8 @@ function _sessionsForLate(sessionId: string): string[] {
 export function upsertImportedChatMessage(msg: ChatMessage): { message: ChatMessage; inserted: boolean } {
     const existing = _messagesCache.find(item => item.id === msg.id);
     if (existing) return { message: existing, inserted: false };
+    // 聊天室已經刪掉：雲端晚到的那則不收
+    if (isChatSessionGone(msg.sessionId)) return { message: msg, inserted: false };
 
     const newMsg: ChatMessage = {
         ...msg,
@@ -1648,6 +1745,7 @@ export function upsertImportedChatMessage(msg: ChatMessage): { message: ChatMess
     dbPutMessage(newMsg);
     const owner = _sessionsForLate(newMsg.sessionId);
     if (owner.length) noteLateMessage(owner, newMsg);
+    noteSavedMessage(newMsg);
 
     // 只有真正可能成為「最後一條可見訊息」時才做全量預覽重新整理：
     // loadChatSessions() 會遍歷全部會話並對整張訊息快取排序，逐條匯入
@@ -1980,9 +2078,40 @@ export function deleteChatMessage(messageId: string) {
 }
 
 /** Delete a message and all messages after it in the same session. */
-export function deleteChatMessagesFrom(messageId: string) {
+/** 把剛刪掉的放回原本的位置（重試沒有成功）；之後才加的提示排到它們後面 */
+export function restoreChatMessages(removed: readonly ChatMessage[]): void {
+    const have = new Set(_messagesCache.map(m => m.id));
+    const back = removed.filter(m => !have.has(m.id));
+    if (back.length === 0) return;
+    const sessionId = back[0].sessionId;
+    const orders = back.map(m => m.order).filter((order): order is number => typeof order === "number");
+    if (orders.length) {
+        const first = Math.min(...orders), shift = Math.max(...orders) - first + 1;
+        _messagesCache = _messagesCache.map(m => {
+            if (m.sessionId !== sessionId || typeof m.order !== "number" || m.order < first) return m;
+            const moved = { ...m, order: m.order + shift };
+            dbPutMessage(moved);
+            return moved;
+        });
+    }
+    _messagesCache = [..._messagesCache, ...back];
+    markMessagesChanged();
+    for (const message of back) dbPutMessage(message);
+    const lastMsg = getLastVisibleSessionMessage(sessionId);
+    const sessions = loadChatSessions();
+    const session = sessions.find(s => s.id === sessionId);
+    if (session && lastMsg) {
+        session.lastMessageId = lastMsg.id;
+        session.lastMessagePreview = getChatMessagePreview(lastMsg);
+        session.updatedAt = lastMsg.createdAt;
+        saveChatSessions(sessions);
+    }
+}
+
+/** 回傳刪掉的那幾則，沒成功時可以放回來 */
+export function deleteChatMessagesFrom(messageId: string): ChatMessage[] {
     const targetMsg = _messagesCache.find(m => m.id === messageId);
-    if (!targetMsg) return;
+    if (!targetMsg) return [];
     const sessionId = targetMsg.sessionId;
 
     const deletedMessages = expandToolExecutionDeleteSet(
@@ -2011,7 +2140,9 @@ export function deleteChatMessagesFrom(messageId: string) {
         saveChatSessions(sessions);
     }
 
+    syncDeletedQuotes(sessionId, deletedIds);
     dispatchDeletedMessages(deletedMessages);
+    return deletedMessages;
 }
 
 export function deleteChatMessagesByIds(sessionId: string, messageIds: string[]): number {
@@ -2045,8 +2176,15 @@ export function deleteChatMessagesByIds(sessionId: string, messageIds: string[])
         saveChatSessions(sessions);
     }
 
+    syncDeletedQuotes(sessionId, deletedIds);
     dispatchDeletedMessages(deletedMessages);
     return deletedIds.length;
+}
+
+/** 原訊息刪掉了：引用框裡也不留原文，提示詞才不會還帶著刪掉的那句 */
+function syncDeletedQuotes(sessionId: string, ids: readonly string[]): void {
+    const gone = new Set(ids);
+    for (const id of new Set(_messagesCache.filter(m => m.sessionId === sessionId && m.mediaData?.quoteMessageId && gone.has(m.mediaData.quoteMessageId)).map(m => m.mediaData!.quoteMessageId!))) syncQuotesOf(sessionId, id, DELETED_PREVIEW);
 }
 
 /** 引用了這則的訊息：引用框裡的字跟著改，不然畫面和提示詞都還留著改掉、收回前的原文 */
@@ -2085,12 +2223,15 @@ export function editChatMessage(messageId: string, newContent: string) {
     }
 }
 
-export function retractChatMessage(messageId: string) {
+/** maybeSent：收回時他正在回，這則可能已經送出去了，不能說他沒看到 */
+export function retractChatMessage(messageId: string, { maybeSent = false }: { maybeSent?: boolean } = {}) {
     const msgIdx = _messagesCache.findIndex(m => m.id === messageId);
     if (msgIdx !== -1) {
         const target = _messagesCache[msgIdx];
         noteChangedMessage(_sessionsForLate(target.sessionId), target, target.content?.trim() || target.mediaData?.label || "", null);
-        _messagesCache[msgIdx] = { ..._messagesCache[msgIdx], isRetracted: true };
+        const unseen = target.role === "user" && !maybeSent
+            && !_messagesCache.some((m, i) => m.sessionId === target.sessionId && m.role === "assistant" && (m.createdAt > target.createdAt || (m.createdAt === target.createdAt && i > msgIdx)));
+        _messagesCache[msgIdx] = { ..._messagesCache[msgIdx], isRetracted: true, ...(unseen ? { retractedUnseen: true } : {}) };
         markMessagesChanged();
         dbPutMessage(_messagesCache[msgIdx]);
         syncQuotesOf(_messagesCache[msgIdx].sessionId, messageId, "已撤回的訊息");
@@ -2105,6 +2246,11 @@ export function retractChatMessage(messageId: string) {
             saveChatSessions(sessions);
         }
     }
+}
+
+/** 「清空線上聊天記錄」：只清普通聊天，共讀的討論留著（在那本書裡看得到） */
+export function clearOnlineChatMessages(sessionId: string): number {
+    return deleteChatMessagesByIds(sessionId, _messagesCache.filter(m => m.sessionId === sessionId && !isReadingDiscussMessage(m)).map(m => m.id));
 }
 
 export function clearChatSessionMessages(sessionId: string) {
@@ -2141,7 +2287,7 @@ function isToolHistoryMessage(msg: ChatMessage): boolean {
     return msg.role === "tool"
         || msg.mediaType === "tool_call"
         || msg.mediaType === "tool_result"
-        || msg.mediaType === "tool_notice"
+        || (msg.mediaType === "tool_notice" && !msg.mediaData?.letterEvent)
         || !!msg.nativeToolResult;
 }
 
@@ -2741,6 +2887,9 @@ function getStateOwnerCharacterId(
     return session.contactId || null;
 }
 
+/** toISOString 的寫法（四位數年份、毫秒、Z） */
+const isPlainIsoTime = (value: string): boolean => value.length === 24 && value[23] === "Z" && value[10] === "T" && value[4] === "-";
+
 function isBeforeStateCutoff(
     msg: Pick<ChatMessage, "createdAt" | "id">,
     before?: Pick<ChatMessage, "createdAt" | "id">,
@@ -2759,16 +2908,19 @@ export function getLatestCharacterStateValues(
 ): StateValue[] {
     if (!characterId) return [];
     const sessionsById = new Map(loadChatSessions().map(session => [session.id, session]));
-    const candidates = _loadAllMessages()
-        .filter(msg => {
-            if (!isBeforeStateCutoff(msg, options?.before)) return false;
-            return getStateOwnerCharacterId(msg, sessionsById) === characterId;
-        })
-        .sort((a, b) => {
-            const timeDiff = getMessageTimeValue(b) - getMessageTimeValue(a);
-            if (timeDiff !== 0) return timeDiff;
-            return b.id.localeCompare(a.id);
-        });
+    // 每次回覆都會查：掃一遍記住最新的一則就好，不把全部訊息排序。先看是不是這個角色的，再解析時間
+    let latest: ChatMessage | null = null;
+    let latestTime = 0;
+    for (const msg of _loadAllMessages()) {
+        if (getStateOwnerCharacterId(msg, sessionsById) !== characterId) continue;
+        // 同樣寫法的時間比字串就分得出早晚，明顯較舊的不必解析
+        if (latest && latestTime > 0 && isPlainIsoTime(msg.createdAt) && isPlainIsoTime(latest.createdAt) && msg.createdAt < latest.createdAt) continue;
+        if (!isBeforeStateCutoff(msg, options?.before)) continue;
+        const time = getMessageTimeValue(msg);
+        if (latest && (time < latestTime || (time === latestTime && msg.id.localeCompare(latest.id) <= 0))) continue;
+        latest = msg;
+        latestTime = time;
+    }
 
-    return candidates[0]?.stateValues || [];
+    return latest?.stateValues || [];
 }

@@ -32,6 +32,10 @@ export type WorldBookEntry = {
     /** 連鎖觸發（夢境、劇情、線下）：不被其他條目觸發／不觸發其他條目。沒填＝匯入檔沒寫，用安全預設（見 lib/worldbook-chain.ts）。 */
     excludeRecursion?: boolean;
     preventRecursion?: boolean;
+    /** 每個地方都有效：線上私聊、群聊、日記等也會被其他條目帶出來；沒填只在夢境、劇情、線下連鎖。 */
+    chainEverywhere?: boolean;
+    /** 他還不知道：完全不送給模型，任何入口都不送（擋在 filterActiveWorldBooks）。拿掉就照一般條目。 */
+    hiddenFromChar?: boolean;
     /** 只在這些場合用；沒填＝除了記憶與整理以外都用（見 lib/worldbook-scenes.ts）。 */
     scenes?: WorldBookScene[];
 };
@@ -161,6 +165,9 @@ export type RegexConfig = SettingItemMeta & {
 };
 
 // --- ApiConfig (migrated from api-settings.tsx) ---
+/** 推理強度；沒有這欄＝自動（不送） */
+export type ThinkingLevel = "low" | "medium" | "high";
+
 export type ApiConfig = {
     id: string;
     name?: string;
@@ -172,6 +179,8 @@ export type ApiConfig = {
     enableImageRecognition: boolean;
     enableImageGeneration: boolean;
     preventEmptyGenerateRambling?: boolean;
+    /** 推理強度（lib/thinking-level.ts）；沒選＝自動，送出去的跟以前一樣 */
+    thinkingLevel?: ThinkingLevel;
     /** Gemini 原生協議的 safetySettings 門檻（官方 HarmBlockThreshold）；沒選＝維持原本的行為 */
     geminiSafetyThreshold?: "OFF" | "BLOCK_NONE" | "BLOCK_ONLY_HIGH" | "BLOCK_MEDIUM_AND_ABOVE" | "BLOCK_LOW_AND_ABOVE";
 };
@@ -193,6 +202,8 @@ export type VoiceApiConfig = {
     /** Minimax voice_setting.pitch（半音，±12）。預設保持舊行為（0，原聲）。 */
     speechPitch?: number;
     customVoices?: { id: string; name: string; createdAt?: number }[];
+    /** 上次按「更新模型清單」問到的語音模型 */
+    customModels?: string[];
     enableSTT: boolean;
     enableTTS: boolean;
 };

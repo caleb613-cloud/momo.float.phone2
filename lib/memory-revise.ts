@@ -39,7 +39,7 @@ function covered(a: string, b: string): number {
 }
 
 /** 事件那行的「[私聊 …] 名字: 」拿掉，只留說的話 */
-const spoken = (line: string) => line.replace(/^\s*\[[^\]]*\]\s*/, "").replace(/^[^:：\s]{1,20}[:：]\s*/, "").trim();
+export const spoken = (line: string) => line.replace(/^\s*\[[^\]]*\]\s*/, "").replace(/^[^:：\s]{1,20}[:：]\s*/, "").trim();
 
 /** 這條記憶是從這批的哪幾則來的（字詞重疊夠多的；都不夠就只取最像的那則；完全對不上就不記）。 */
 export function sourceMessagesOf(content: string, events: ReadonlyArray<{ id: string; content: string }>): string[] {
@@ -56,6 +56,12 @@ export function sourceIds(entry: Pick<MemoryEntry, "metadata">): string[] {
     return Array.isArray(ids) ? ids.map(String) : [];
 }
 
+/** 自動記憶、來源記得清楚，而且每一則來源都在這幾則裡 */
+export function onlyFrom(entry: MemoryEntry, ids: ReadonlySet<string>): boolean {
+    const own = sourceIds(entry);
+    return own.length > 0 && !entry.metadata?.sourceUnknown && !isUserMemory(entry) && own.every(id => ids.has(id));
+}
+
 /** 併進或糾正舊記憶時把新的來源補上；那條原本沒記來源的，標成還有別的來源（不能整條拿掉）。 */
 export function withSources(entry: MemoryEntry, ids: readonly string[]): MemoryEntry {
     if (ids.length === 0) return entry;
@@ -63,11 +69,21 @@ export function withSources(entry: MemoryEntry, ids: readonly string[]): MemoryE
     return { ...entry, metadata: { ...(entry.metadata ?? {}), sourceMessageIds: Array.from(new Set([...own, ...ids])).slice(-20), ...(own.length === 0 ? { sourceUnknown: true } : {}) } };
 }
 
-/** 收回、還沒處理完的訊息牽涉到的記憶：先不拿出來想起。 */
-export function withoutRetracted(entries: MemoryEntry[], changes: readonly ChangedMessage[]): MemoryEntry[] {
+/**
+ * 收回、還沒處理完的訊息牽涉到的記憶：先不拿出來想起。
+ * 改過還沒重新整理的：完全只來自那幾則的先不帶（原文已經是新的），還有別的來源的照帶；整理完就恢復。
+ * 後面這條只在組回覆時用（forReply）；核心整理、消化照舊讀得到，不會漏掉那條。
+ */
+export function withoutRetracted(entries: MemoryEntry[], changes: readonly ChangedMessage[], forReply = false): MemoryEntry[] {
+    if (changes.length === 0) return entries;
     const gone = new Set(changes.filter(change => change.after === null).map(change => change.id));
-    if (gone.size === 0) return entries;
-    return entries.filter(entry => isUserMemory(entry) || !sourceIds(entry).some(id => gone.has(id)));
+    const changed = new Set(changes.map(change => change.id));
+    return entries.filter(entry => {
+        if (isUserMemory(entry)) return true;
+        const ids = sourceIds(entry);
+        if (ids.some(id => gone.has(id))) return false;
+        return !forReply || !onlyFrom(entry, changed);
+    });
 }
 
 export type RevisionTask = { change: ChangedMessage; entries: MemoryEntry[] };

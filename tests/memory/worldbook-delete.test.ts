@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { saveCharacters } from "../../lib/character-storage";
 import { kvGet, kvRemove, kvSet } from "../../lib/kv-db";
 import { loadBindingConfig, loadWorldBooks, saveBindingConfig, saveWorldBooks } from "../../lib/settings-storage";
-import { deleteWorldBooks, describeWorldBookBindings, loadWorldBookDeleteRecords, restoreWorldBooks, WORLD_BOOK_DELETE_KEY } from "../../lib/worldbook-delete-backup";
+import { deleteWorldBooks, describeWorldBookBindings, loadWorldBookDeleteRecords, purgeWorldBookDeletes, restoreWorldBooks, WORLD_BOOK_DELETE_KEY } from "../../lib/worldbook-delete-backup";
 
 const write = async (key: string, value: string) => { kvSet(key, value); };
 const book = (id: string, over = {}) => ({ id, name: `書${id}`, description: "", createdAt: 1, updatedAt: 1, entries: [{ uid: `${id}-1`, content: "內容" }], ...over });
@@ -74,4 +74,34 @@ test("只留最近 3 次", async () => {
     setup();
     for (const id of ["a", "b", "c", "d"]) await deleteWorldBooks([id], write);
     assert.deepEqual(loadWorldBookDeleteRecords().map(item => item.books[0].book.id), ["b", "c", "d"]);
+});
+
+test("刪除備份滿 7 天自動清掉：第 6 天還在、滿 7 天清、日期壞的不動；現有世界書和綁定一本不少", async () => {
+    setup();
+    const { record } = await deleteWorldBooks(["a"], write);
+    const at = Date.parse(record!.at), DAY = 86_400_000;
+    const before = [JSON.stringify(loadWorldBooks()), JSON.stringify(loadBindingConfig())];
+    assert.equal(purgeWorldBookDeletes(at + 6 * DAY).length, 1);
+    kvSet(WORLD_BOOK_DELETE_KEY, JSON.stringify([{ ...record, id: "壞", at: "不是日期" }, { ...record, id: "舊" }, { ...record, id: "新", at: new Date(at + 5 * DAY).toISOString() }]));
+    assert.deepEqual(purgeWorldBookDeletes(at + 7 * DAY).map(item => item.id), ["壞", "新"], "三筆只有一筆過期");
+    assert.deepEqual(loadWorldBookDeleteRecords().map(item => item.id), ["壞", "新"]);
+    kvSet(WORLD_BOOK_DELETE_KEY, JSON.stringify([record]));
+    assert.equal(purgeWorldBookDeletes(at + 7 * DAY).length, 0);
+    assert.equal(kvGet(WORLD_BOOK_DELETE_KEY), null);
+    assert.deepEqual([JSON.stringify(loadWorldBooks()), JSON.stringify(loadBindingConfig())], before);
+});
+
+test("按叉收起：記住是哪一次，重進不再出現；新的一批照樣出現；各角色分開；不進備份", async () => {
+    const { dismissUndo, dismissedUndo, DISMISSED_UNDO_KEY } = await import("../../lib/dismissed-undo");
+    const { BACKUP_EXCLUDED_KV_KEYS } = await import("../../lib/data-management/modules");
+    setup();
+    const first = (await deleteWorldBooks(["a"], write)).record!;
+    dismissUndo("worldbook", first.id);
+    assert.equal(dismissedUndo("worldbook"), first.id);
+    assert.equal(loadWorldBookDeleteRecords().length, 1, "備份還在");
+    const second = (await deleteWorldBooks(["b"], write)).record!;
+    assert.notEqual(dismissedUndo("worldbook"), second.id);
+    dismissUndo("memory:x", "m1");
+    assert.deepEqual([dismissedUndo("memory:x"), dismissedUndo("memory:y"), dismissedUndo("worldbook")], ["m1", null, first.id]);
+    assert.ok(BACKUP_EXCLUDED_KV_KEYS.includes(DISMISSED_UNDO_KEY));
 });

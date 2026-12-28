@@ -136,7 +136,7 @@
   padding: 17px 16px;
   box-shadow: var(--rb-lift);
 }
-.rb-modal-title { font-size: 15px; font-weight: 800; }
+.rb-modal-title { font-size: 15px; font-weight: var(--float-weight, 400); }
 /* ── 三點彈窗、確認框 ── */
 .rb-glass-modal {
   max-width: 330px;
@@ -232,7 +232,7 @@
   font-size: 13px;
   color: var(--rb-ink);
 }
-.rb-card-title { font-size: 14px; font-weight: 800; display: block; margin-bottom: 4px; }
+.rb-card-title { font-size: 14px; font-weight: var(--float-weight, 400); display: block; margin-bottom: 4px; }
 .rb-icchip {
   width: 36px;
   height: 36px;
@@ -310,7 +310,7 @@
   background: none;
   color: var(--rb-sub);
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   flex: 1;
   min-width: 0;
   cursor: pointer;
@@ -319,16 +319,16 @@
 .rb-chip.active {
   background: var(--rb-card);
   color: var(--rb-ink);
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   box-shadow: 0 1px 2px rgba(23, 23, 28, 0.03), var(--rb-edge);
 }
-.rb-sect > b, .rb-sect > span:first-child { font-size: 14px; font-weight: 800; color: var(--rb-ink); }
+.rb-sect > b, .rb-sect > span:first-child { font-size: 14px; font-weight: var(--float-weight, 400); color: var(--rb-ink); }
 .rb-link {
   border: none;
   background: none;
   color: var(--rb-acc);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   cursor: pointer;
   min-height: 44px;
   padding: 0;
@@ -351,7 +351,7 @@
 .rb-empty > b {
   display: block;
   font-size: 16.5px;
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   color: var(--rb-ink);
   margin-bottom: 8px;
 }
@@ -378,7 +378,7 @@
   min-height: 44px;
   padding: 11px 16px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   /* 參考圖語言：主按鈕 = 黑色膠囊，紫色只做點綴 */
   background: var(--rb-ink);
   color: var(--rb-on-ink);
@@ -414,7 +414,7 @@
 }
 .rb-screen-chat-bind-hint {
   color: var(--rb-acc-text);
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 
 /* ── 首頁 · 問候 ── */
@@ -424,14 +424,14 @@
   justify-content: space-between;
   padding: 4px 4px 14px;
 }
-.rb-hello h3 { font-size: 30px; font-weight: 800; margin: 0; letter-spacing: 0.2px; }
+.rb-hello h3 { font-size: 30px; font-weight: var(--float-weight, 400); margin: 0; letter-spacing: 0.2px; }
 
 /* ── 橋接設定（三點彈窗內的開關行與頻率選擇） ── */
 .rb-main-row { display: flex; align-items: center; gap: 11px; }
 .rb-main-row + .rb-main-row,
 .rb-freq + .rb-main-row { margin-top: 16px; }
 .rb-modal-title + .rb-main-row { margin-top: 14px; }
-.rb-main-row b { font-size: 15px; font-weight: 800; display: block; }
+.rb-main-row b { font-size: 15px; font-weight: var(--float-weight, 400); display: block; }
 .rb-main-row p { font-size: 11.5px; color: var(--rb-sub); margin-top: 2px; line-height: 1.5; }
 .rb-main-text { flex: 1; min-width: 0; }
 .rb-freq { display: flex; gap: 5px; margin-top: 13px; }
@@ -441,13 +441,13 @@
   border-radius: 999px;
   padding: 6px 0;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   background: var(--rb-inset);
   color: var(--rb-ink);
   cursor: pointer;
   font-variant-numeric: tabular-nums;
 }
-.rb-freq button.sel { background: var(--rb-acc); color: var(--rb-on-ink); box-shadow: var(--rb-pick-lift); font-weight: 700; }
+.rb-freq button.sel { background: var(--rb-acc); color: var(--rb-on-ink); box-shadow: var(--rb-pick-lift); font-weight: var(--float-weight, 400); }
 
 /* ── 首頁 · 狀態磁貼 ── */
 .rb-tiles { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
@@ -458,7 +458,7 @@
   box-shadow: var(--rb-shadow), var(--rb-edge);
 }
 .rb-tile i { font-style: normal; font-size: 10.5px; color: var(--rb-sub); display: block; }
-.rb-tile b { display: block; font-size: 15px; font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.rb-tile b { display: block; font-size: 15px; font-weight: var(--float-weight, 400); margin-top: 6px; font-variant-numeric: tabular-nums; }
 .rb-tile b.ok { color: var(--rb-ok); }
 .rb-tile b.warn { color: var(--rb-warn); }
 
@@ -471,7 +471,7 @@
   border-radius: 999px;
   padding: 2.5px 9px;
   font-size: 10.5px;
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0;
 }
 .rb-time { font-size: 11px; color: var(--rb-sub); font-variant-numeric: tabular-nums; }
@@ -487,7 +487,7 @@
   background: var(--rb-ink);
   color: var(--rb-on-ink);
   font-size: 22px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   line-height: 1;
   cursor: pointer;
   box-shadow: var(--rb-shadow);
@@ -514,14 +514,14 @@
   cursor: pointer;
   transition: background 0.3s, color 0.3s, opacity 0.3s;
 }
-.rb-rcard b { font-size: 13.5px; font-weight: 800; line-height: 1.35; word-break: break-all; }
+.rb-rcard b { font-size: 13.5px; font-weight: var(--float-weight, 400); line-height: 1.35; word-break: break-all; }
 /* 停用的卡片：底淡一點、圖示變淡，字照樣看得清楚 */
 .rb-rcard.off { background: color-mix(in srgb, var(--rb-card) 66%, transparent); }
 .rb-rcard.off .rb-icchip { opacity: 0.55; }
 .rb-rtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
 .rb-fired-tag {
   font-size: 10px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   padding: 3px 8px;
   border-radius: 999px;
   background: var(--rb-acc-soft);
@@ -558,7 +558,7 @@
   align-items: center;
   gap: 9px;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   color: var(--rb-ink);
 }
 .rb-step i {
@@ -569,13 +569,13 @@
   background: var(--rb-acc);
   color: var(--rb-acc-ink);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
 }
-.rb-editor label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; color: var(--rb-sub); }
+.rb-editor label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: var(--float-weight, 400); color: var(--rb-sub); }
 .rb-editor select,
 .rb-editor input,
 .rb-editor textarea,
@@ -603,7 +603,7 @@
   margin-bottom: 6px;
   color: var(--rb-sub);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 .rb-schema-input {
   width: 100%;
@@ -629,7 +629,7 @@
   min-height: 44px;
   padding: 7px 0;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   background: none;
   color: var(--rb-sub);
   cursor: pointer;
@@ -637,7 +637,7 @@
 .rb-seg button.sel {
   background: var(--rb-acc);
   color: var(--rb-on-ink);
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   box-shadow: var(--rb-pick-lift);
 }
 .rb-check {
@@ -645,7 +645,7 @@
   align-items: center;
   gap: 9px !important;
   font-size: 13.5px !important;
-  font-weight: 700 !important;
+  font-weight: var(--float-weight, 400) !important;
   color: var(--rb-ink) !important;
 }
 .rb-check input[type="checkbox"] {
@@ -684,7 +684,7 @@
 }
 .rb-more summary {
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   color: var(--rb-sub);
   cursor: pointer;
   padding: 12px 0;
@@ -723,7 +723,7 @@
   background: none;
   color: var(--rb-danger);
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   cursor: pointer;
   padding: 8px 0 2px;
   align-self: center;
@@ -745,7 +745,7 @@
   align-items: center;
   justify-content: center;
   font-size: 12.5px;
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   font-style: normal;
 }
 .rb-wmark.done { background: var(--rb-acc-soft); color: var(--rb-ok); }
@@ -753,7 +753,7 @@
 .rb-wmark.todo { background: var(--rb-inset); color: var(--rb-sub); }
 .rb-wmark.extra { background: var(--rb-acc-soft); color: var(--rb-acc); }
 .rb-wbody { flex: 1; min-width: 0; }
-.rb-wbody > b { font-size: 14px; font-weight: 800; display: block; margin-bottom: 2px; }
+.rb-wbody > b { font-size: 14px; font-weight: var(--float-weight, 400); display: block; margin-bottom: 2px; }
 .rb-ol {
   list-style: decimal; /* 宿主全域性樣式清掉了 ol 序號，這裡必須顯式恢復 */
   padding-left: 20px;
@@ -774,7 +774,7 @@
   background: var(--rb-acc-soft);
   color: var(--rb-acc);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -847,7 +847,7 @@
 .rb-copy-field-value small {
   color: var(--rb-sub);
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 .rb-email-verified-value b {
   min-width: 0;
@@ -882,7 +882,7 @@
   color: var(--rb-ink);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11.5px;
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   line-height: 1.45;
 }
 .rb-copy-btn {
@@ -894,7 +894,7 @@
   color: var(--rb-acc);
   box-shadow: var(--rb-shadow);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   cursor: pointer;
   transition: background-color 180ms ease, color 180ms ease, transform 120ms ease;
 }
@@ -913,12 +913,12 @@
   font-size: 12px;
   line-height: 1.6;
 }
-.rb-k { color: var(--rb-sub); font-weight: 700; flex: 0 0 auto; }
-.rb-v { font-weight: 800; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.rb-k { color: var(--rb-sub); font-weight: var(--float-weight, 400); flex: 0 0 auto; }
+.rb-v { font-weight: var(--float-weight, 400); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .rb-kv .rb-v { min-width: 0; overflow-wrap: anywhere; }
 .rb-eg {
   font-size: 10px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--rb-acc-soft);
@@ -932,7 +932,7 @@
   border-radius: 6px;
   padding: 0 6px;
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 .rb-code {
   background: var(--rb-inset);
@@ -956,12 +956,31 @@
 }
 .rb-code .rb-copy {
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   padding: 5px 12px;
   border-radius: 999px;
   background: var(--rb-acc-soft);
   color: var(--rb-acc);
   flex: 0 0 auto;
+}
+.rb-code.is-example { cursor: default; border-style: dashed; }
+.rb-code.is-example .rb-copy { border: none; min-height: 32px; cursor: pointer; }
+.rb-cal-who { grid-column: 1 / -1; }
+.rb-copy-manual {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rb-line);
+  border-radius: 12px;
+  background: var(--rb-inset);
+  color: var(--rb-ink);
+  font-size: 16px;
+  line-height: 1.5;
+  word-break: break-all;
+  resize: none;
+  user-select: text;
+  -webkit-user-select: text;
 }
 .rb-outbox-mini { margin-top: 12px; border-top: 1px solid var(--rb-line); padding-top: 4px; }
 .rb-outbox-btns { display: flex; gap: 10px; margin-top: 10px; }
@@ -1004,7 +1023,7 @@
   background: var(--rb-inset);
   color: var(--rb-sub);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1026,7 +1045,7 @@
 .rb-wiz-label {
   text-align: center;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   color: var(--rb-sub);
   margin: 0;
 }
@@ -1051,7 +1070,7 @@
   border-radius: 14px;
   padding: 12px 14px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
 }
 .rb-wiz-ok svg { flex: 0 0 auto; width: 16px; height: 16px; color: var(--rb-ok); }
 .rb-wiz-warn {
@@ -1060,7 +1079,7 @@
   border-radius: 14px;
   padding: 12px 14px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
 }
 /* 行內可複製晶片（點選複製內容） */
 .rb-copychip {
@@ -1072,7 +1091,7 @@
   color: var(--rb-ink);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   padding: 2.5px 8px;
   border-radius: 7px;
   cursor: pointer;
@@ -1083,7 +1102,7 @@
   content: "複製";
   font-family: inherit;
   font-size: 10px;
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   color: var(--rb-acc);
 }
 .rb-copychip:active { transform: scale(0.94); background: var(--rb-line); }
@@ -1094,7 +1113,7 @@
   border-radius: 999px;
   padding: 8px 14px;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   background: var(--rb-inset);
   color: var(--rb-ink);
   cursor: pointer;
@@ -1171,7 +1190,7 @@
   background: var(--rb-danger-bg);
   color: var(--rb-danger);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   line-height: 1;
   cursor: pointer;
   transition: transform 0.15s ease;
@@ -1192,7 +1211,7 @@
   flex-direction: column;
   gap: 6px;
 }
-.rb-wiz-snapshot small { font-size: 11px; color: var(--rb-ok); font-weight: 700; }
+.rb-wiz-snapshot small { font-size: 11px; color: var(--rb-ok); font-weight: var(--float-weight, 400); }
 .rb-wiz-snapshot code {
   font-size: 12px;
   line-height: 1.6;

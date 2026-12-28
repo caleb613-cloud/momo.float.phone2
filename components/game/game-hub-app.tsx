@@ -61,7 +61,7 @@ import {
   workshopGameAbilities,
   type GameAbility,
 } from "@/lib/game-access";
-import { buildGameRolePackage, callGameLLM } from "@/lib/game-engine";
+import { buildGameRolePackage, callGameLLM, gameRelationsOf } from "@/lib/game-engine";
 import { describeCallLimit, gameBridgeTimeoutMs, GAME_EVENT_LIMIT, GAME_EVENT_SUMMARY_MAX, GAME_LLM_LIMIT, gameEventLimiter, gameLlmLimiter, runWithCallLimit } from "@/lib/app-call-limiter";
 import { downloadFile } from "@/lib/download-utils";
 import {
@@ -100,6 +100,9 @@ import type {
   GameTemplateDraft,
 } from "@/lib/game-types";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { ErrorText } from "@/components/ui/error-text";
+import { ALL_HIDDEN_MESSAGE } from "@/lib/provider-error-text";
 import { useReturnScroll } from "@/lib/use-return-scroll";
 import type { Character } from "@/lib/character-types";
 import type { LLMMessage } from "@/lib/llm-prompt-assembler";
@@ -511,7 +514,7 @@ ${body}
     delete pending[data.requestId];
     clearTimeout(item.timer);
     if (data.ok) item.resolve(data.result);
-    else item.reject(new Error(data.error || 'AiPhoneGame request failed'));
+    else item.reject(new Error(data.error || '遊戲這次沒有收到回應'));
   });
   var api = {
     on: function(eventName, handler){
@@ -941,7 +944,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       return {
         id: folder.id,
         name: folder.name,
-        description: folder.description || "自定義收藏夾",
+        description: folder.description || "自訂收藏夾",
         count: games.length,
         updatedAt: folder.updatedAt,
         games,
@@ -1109,7 +1112,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     const folder: GameCollectionFolder = {
       id: `collection_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
       name,
-      description: "自定義收藏夾",
+      description: "自訂收藏夾",
       colorA: colors[0],
       colorB: colors[1],
       gameIds: [],
@@ -2296,7 +2299,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         }
         return { ok: true };
       }
-      if (!current) throw new Error("目前沒有已連線的聯機房間，請先 room.create 或 room.join。");
+      if (!current) throw new Error("目前沒有已加入的連線房間，請先 room.create 或 room.join。");
       if (action === "room.report") {
         await submitContentReport({
           contentType: "online_room",
@@ -2326,15 +2329,19 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         gameRoomRef.current = null;
         return { ok: true };
       }
-      throw new Error(`未知聯機動作：${action}`);
+      throw new Error(`未知連線動作：${action}`);
     }
 
     if (action === "listAvailableCharacters") {
-      return characters.map(character => ({
+      const pickable = visibleCharacters("game", characters);
+      if (characters.length > 0 && pickable.length === 0) showNotice("error", ALL_HIDDEN_MESSAGE);
+      return pickable.map(character => ({
         id: character.id,
         name: character.name,
         avatar: character.avatar || "",
         subtitle: character.personality?.split(/\n/)[0]?.slice(0, 42) || "",
+        // 只給內建的真心話大冒險：主持人要照關係出題
+        ...(template.id === "builtin_game_truth_or_dare" ? { relations: gameRelationsOf(character.id) } : {}),
       }));
     }
 
@@ -2439,8 +2446,10 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       ensureChosen(characterIds);
       const playerIdentity = resolveUserIdentity(undefined, "game");
       const playerName = playerIdentity?.name?.trim() || state.displayName || "玩家";
-      const existingEventIds = new Set((loadGameState().gameEvents ?? []).map(item => item.id));
-      const fresh = characterIds.filter(characterId => !eventId || !existingEventIds.has(`${eventId}:${characterId}`));
+      // 編號是各個遊戲自己取的，不同遊戲可能一樣：這個遊戲記過的才算重複
+      const existingEventIds = new Set((loadGameState().gameEvents ?? []).filter(item => item.localGameId === runtimeGame.localId).map(item => item.id));
+      const eventKey = (characterId: string) => `${runtimeGame.localId}:${eventId}:${characterId}`;
+      const fresh = characterIds.filter(characterId => !eventId || !(existingEventIds.has(eventKey(characterId)) || existingEventIds.has(`${eventId}:${characterId}`)));
       if (fresh.length === 0) return { ok: true, recorded: 0, duplicate: true };
       const eventSlot = gameEventLimiter.tryAcquire(runtimeGame.localId);
       if (!eventSlot.ok) throw new Error(describeCallLimit(eventSlot.reason, GAME_EVENT_LIMIT));
@@ -2458,7 +2467,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
           characterName: character.name,
           playerName,
           summary,
-          eventId: eventId ? `${eventId}:${characterId}` : undefined,
+          eventId: eventId ? eventKey(characterId) : undefined,
         });
         nextState = result.state;
         if (result.entry) {
@@ -3248,14 +3257,14 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
               <>
                 {editingTemplate ? (
                   <div className="game-editing-banner">
-                    <span>MODIFYING</span>
+                    <span>修改中</span>
                     <strong>{editingTemplate.title}</strong>
                     <button type="button" onClick={closeCreatorPage}>取消修改</button>
                   </div>
                 ) : null}
                 {editingDraftId && !editingTemplate ? (
                   <div className="game-drafting-title">
-                    <span>DRAFTING</span>
+                    <span>草稿</span>
                     <strong>{draft.title.trim() || drafts.find(item => item.id === editingDraftId)?.title || "未命名草稿"}</strong>
                   </div>
                 ) : null}
@@ -3456,7 +3465,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
 
       {notice ? (
         <div key={notice.id} className={`game-toast game-toast--${notice.tone}`} role="status">
-          {notice.text}
+          <ErrorText text={notice.text} comeBack />
         </div>
       ) : null}
 
@@ -3473,7 +3482,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
           >
             <div className="game-modal-head">
               <div>
-                <span>PROFILE</span>
+                <span>個人資料</span>
               </div>
               <button type="button" aria-label="關閉" disabled={profileSaving} onClick={closeProfileEditor}>
                 <X size={18} />
@@ -3573,7 +3582,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
               </button>
             </div>
             <p className="game-delete-copy">{communityErrorDialog}</p>
-            <p className="game-delete-copy">本地草稿、已裝內容和本機測試不受影響；自部署未配置雲端市場時可通過「匯入檔案」使用本地內容。</p>
+            <p className="game-delete-copy">本機草稿、已裝內容和本機測試不受影響；自己架設還沒設定雲端市場時可以用「匯入檔案」使用本機內容。</p>
             <div className="game-modal-actions">
               <button type="button" onClick={() => setCommunityErrorDialog(null)}>知道了</button>
             </div>
@@ -3697,7 +3706,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
             <div className="game-modal-head">
               <div>
                 <span>DELETE</span>
-                <strong>刪除這條評論？</strong>
+                <strong>刪除這則評論？</strong>
               </div>
               <button type="button" aria-label="關閉" onClick={() => setCommentDeleteTarget(null)}>
                 <X size={18} />
@@ -3706,7 +3715,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
             <p className="game-delete-copy">
               刪除後不會再顯示在這個遊戲下面。
               {(commentsByGame[commentDeleteTarget.template.id] ?? []).some(item => item.parentId === commentDeleteTarget.comment.id)
-                ? " 這條評論下的回覆也會一起刪除。"
+                ? " 這則評論下的回覆也會一起刪除。"
                 : ""}
             </p>
             <div className="game-modal-actions">
@@ -3806,7 +3815,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
           >
             <div className="game-modal-head">
               <div>
-                <span>NEW COLLECTION</span>
+                <span>新建櫃子</span>
               </div>
               <button
                 type="button"

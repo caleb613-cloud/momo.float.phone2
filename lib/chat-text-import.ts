@@ -29,7 +29,7 @@ export type ChatTextRole = "me" | "character" | "skip";
 const CHUNK_SIZE = 500;
 // 行首時間：可選方括號，需含年月日與時分
 const TIME_PREFIX = /^\[?(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*/;
-// 說話者：20 字內、不含冒號；全數字視為時間而非名字
+// 說話者：20 字內、不含冒號；一兩位數字是時間或編號，三位以上才當成數字暱稱
 const SPEAKER_LINE = /^([^：:\s][^：:]{0,19})[：:][ \u3000]?(.*)$/;
 
 const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve));
@@ -48,7 +48,7 @@ function parseLine(raw: string): ParsedChatLine | null {
   const m = SPEAKER_LINE.exec(rest);
   if (!m) return null;
   const speaker = m[1].trim();
-  if (!speaker || /^\d+$/.test(speaker)) return null;
+  if (!speaker || /^\d{1,2}$/.test(speaker)) return null;
   return { speaker, content: m[2], time };
 }
 

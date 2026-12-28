@@ -15,13 +15,12 @@ import { DAY, NOW, mem } from "./helpers/factory";
 
 // ── 1. 整理節奏三檔 ──
 
-test("整理節奏：兩個數字都對上才算那一檔，原本的設定顯示自訂", () => {
-    assert.equal(matchSummaryTier(DEFAULT_MEMORY_CONFIG), null);
-    assert.equal(matchSummaryTier({ summarizationEventInterval: 100, summarizedRawTail: 200 }), "relaxed");
-    assert.equal(matchSummaryTier({ summarizationEventInterval: 50, summarizedRawTail: 100 }), "standard");
-    assert.equal(matchSummaryTier({ summarizationEventInterval: 20, summarizedRawTail: 50 }), "tight");
-    assert.equal(matchSummaryTier({ summarizationEventInterval: 20, summarizedRawTail: 100 }), null);
-    assert.equal(matchSummaryTier({ summarizationEventInterval: 20 }), null);
+test("整理節奏：只照則數算哪一檔，不是這三個就是自訂", () => {
+    // 只看則數；保留幾則原文是另一個設定
+    assert.equal(matchSummaryTier(DEFAULT_MEMORY_CONFIG), "relaxed");
+    assert.equal(matchSummaryTier({ ...DEFAULT_MEMORY_CONFIG, summarizationEventInterval: 50 }), "standard");
+    assert.equal(matchSummaryTier({ summarizationEventInterval: 20 }), "tight");
+    assert.equal(matchSummaryTier({ summarizationEventInterval: 80 }), null);
 });
 
 test("整理節奏：保留的原文則數照設定", () => {

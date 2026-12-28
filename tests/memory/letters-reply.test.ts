@@ -2,7 +2,7 @@
 import { calls, newChar, setModel } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deliverDueFutureLetters, isLetterReplyStuck, loadFutureLetters, parseLetterOutput, sendSlowLetter, writeFutureLetter, writeSlowLetterReply } from "../../lib/future-letters";
+import { deliverDueFutureLetters, finishSlowLetterReply, isLetterReplyCut, isLetterReplyStuck, loadFutureLetters, parseLetterOutput, sendSlowLetter, writeFutureLetter, writeSlowLetterReply } from "../../lib/future-letters";
 import { saveApiConfigs } from "../../lib/settings-storage";
 import { isGenerationRunning } from "../../lib/generation-runs";
 
@@ -29,6 +29,33 @@ test("慢信到期：自動回一次，沒寫成就停，不再自己重送；�
     assert.equal(isLetterReplyStuck(mine()), false);
     await writeSlowLetterReply(letterId); // 已經回過
     assert.equal(calls.length, 1);
+});
+
+test("慢信回信寫到一半：收到的字留著、看得到沒寫完；她按了才接著寫，接好就清掉", async () => {
+    const { id } = newChar();
+    const sent = sendSlowLetter(id, "櫃檯上的鑰匙還在嗎", 1, past);
+    const letterId = sent.ok ? sent.letter.id : "";
+    const mine = () => loadFutureLetters().find(l => l.id === letterId)!;
+    const half = "剛看見你的信。我把那封還放在櫃檯上的";
+    setModel(() => ({ truncated: half }));
+    for (let i = 0; i < 3; i += 1) { deliverDueFutureLetters(); await settle(letterId); }
+    assert.equal(calls.length, 1, "不自動再送");
+    assert.equal(mine().reply, half);
+    assert.equal(isLetterReplyCut(mine()), true);
+    assert.equal(isLetterReplyStuck(mine()), false);
+    assert.equal(JSON.parse(JSON.stringify(mine())).replyCut, true, "跟著信一起存，備份也帶");
+    setModel(() => ({ status: 500 }));
+    await assert.rejects(finishSlowLetterReply(letterId));
+    assert.deepEqual([mine().reply, isLetterReplyCut(mine())], [half, true], "沒寫成照原樣留著");
+    setModel(() => "上的鑰匙收進抽屜了。\n等你來拿。");
+    const running = finishSlowLetterReply(letterId);
+    assert.equal(isLetterReplyCut(mine()), false, "正在寫的時候不能再按");
+    await running;
+    assert.equal(calls.length, 1);
+    assert.equal(mine().reply, "剛看見你的信。我把那封還放在櫃檯上的鑰匙收進抽屜了。\n等你來拿。");
+    assert.equal(mine().replyCut, undefined);
+    await finishSlowLetterReply(letterId);
+    assert.equal(calls.length, 1, "寫完了就不再送");
 });
 
 test("還沒設 API 不算一次；設好後照樣自動回", async () => {

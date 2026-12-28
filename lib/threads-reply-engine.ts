@@ -3,6 +3,8 @@
 // 刻意不走聊天的預設組裝（預設、正則是聊天格式），用 simpleLLMCall 手動組提示詞；
 // API 沿用角色的聊天繫結，使用者身分沒另綁就用預設身分，記憶用既有的檢索（以貼文內容為查詢），另帶世界書與最近的私聊。
 
+import { toneRule } from "./tone-rule";
+import { PLAIN_TALK_RULE } from "./plain-talk";
 import { simpleLLMCall } from "./api-helpers";
 import { noticeLlmCut } from "./llm-cut";
 import { loadCharacters } from "./character-storage";
@@ -14,6 +16,7 @@ import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdenti
 import { APP_NO_INVENTED_HISTORY_RULE, buildAppWorldSetting, formatUserIdentityLines, recentPrivateChatLines } from "./app-character-context";
 import type { ThreadsPost, ThreadsReply } from "./threads-client";
 import { fillCardNames } from "./user-macro";
+import { exampleDialogueSection } from "./example-dialogue";
 import { userTimeText } from "./user-now-text";
 
 const MAX_REPLY_CHARS = 280;
@@ -89,12 +92,16 @@ export async function generateThreadsReply(
     "",
     `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`,
     ...(character.personality?.trim() ? ["", `【性格】\n${fillCardNames(character.personality, name, userName).trim()}`] : []),
+    ...(character.exampleDialogue?.trim() ? ["", exampleDialogueSection(character, userName)] : []),
     ...(worldSetting ? ["", `【世界設定（參考）】\n${worldSetting}`] : []),
     ...(identityLines.length ? ["", `【${userName}的資料】\n${identityLines.join("\n")}`] : []),
     ...(coreText ? ["", `【你對${userName}的核心記憶】\n${coreText}`] : []),
     ...(longTermText ? ["", `【和這篇貼文可能有關的記憶】\n${longTermText}`] : []),
     ...(recent ? ["", `【最近的私聊】\n${recent}`] : []),
     ...(others.length ? ["", `【這篇貼文底下已有的回覆】\n${others.join("\n")}`] : []),
+    "",
+    PLAIN_TALK_RULE,
+    toneRule(),
     "",
     "要求：",
     "- 像在脆上留言：口語、簡短，通常一到三句，不超過 120 字",

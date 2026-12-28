@@ -1,17 +1,21 @@
 // lib/peek-phone.ts — 他查你的手機：角色翻看使用者在 Float 內「勾選過」的生活片段並反應。
 // 只在使用者手動按下時執行一次模型呼叫；只讀既有本機資料的短摘要，不含其他角色的聊天、記憶、金鑰。
+import { cancelledPlanItems } from "./her-corrections";
+import { toneRule } from "./tone-rule";
+import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
 import { createOrGetSession, pushChatMessage } from "./chat-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { isAiSelfCharacter } from "./real-world/prompt";
-import { localDateString } from "./future-letters";
 import { loadLedger, monthKey, summarizeMonth } from "./ledger";
 import { dueWords, loadVocab } from "./vocab";
 import { loadCalendarWeekPlan } from "./calendar-storage";
 import { getWeekStartIso } from "./calendar-utils";
 import { fillCardNames } from "./user-macro";
+import { buildCompanionContext } from "./companion-context";
+import { meetingInviteAllowed } from "./world-setting-priority";
 
 export const PEEK_PREFS_KEY = "float_peek_prefs_v1";
 export const PEEK_HISTORY_KEY = "float_peek_history_v1";
@@ -26,6 +30,16 @@ export const PEEK_SAW_MAX = 30;
 export const PEEK_SAYS_MAX = 50;
 export const PEEK_CLOSING_MAX = 60;
 export const PEEK_FAIL_LINE = "他拿起手機又放下了（這次沒連上）";
+export const PEEK_REMOTE_FAIL_LINE = "畫面沒有分享成功（這次沒連上）";
+
+/** 不能見面：隔著螢幕分享畫面給他看 */
+export function isRemotePeek(characterId: string): boolean {
+  return !meetingInviteAllowed(characterId);
+}
+
+export function peekFailLine(characterId: string): string {
+  return isRemotePeek(characterId) ? PEEK_REMOTE_FAIL_LINE : PEEK_FAIL_LINE;
+}
 
 // 與 threads-client.ts / cross-app-timeline.ts 相同的 kv 鍵（只讀）。
 const THREADS_POSTS_KEY = "float_threads_posts_v1";
@@ -56,6 +70,8 @@ export type PeekRecord = {
   grabbed: boolean;
   steps: PeekStep[];
   closing: string;
+  /** 見不到面時是分享畫面，不是拿著手機 */
+  remote?: boolean;
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -118,8 +134,27 @@ function clip(value: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+/** 最少要看幾個：只有一個來源有內容時，一步就夠 */
+export function peekStepsMin(sourceCount: number): number {
+  return Math.min(PEEK_STEPS_MIN, Math.max(1, sourceCount));
+}
+
+type PlannedItem = { date: string; startTime: string; endTime?: string; title: string };
+
+/** 還沒結束的行程，照日期和時間由近到遠；跨過午夜的算到隔天 */
+export function upcomingItems<T extends PlannedItem>(items: T[], now: Date): T[] {
+  const endOf = (item: T) => {
+    const [y, mo, d] = item.date.split("-").map(Number);
+    const end = item.endTime || item.startTime;
+    const [h, mi] = (end || "23:59").split(":").map(Number);
+    return new Date(y, mo - 1, d + (end && end < item.startTime ? 1 : 0), h, mi).getTime();
+  };
+  return items.filter(item => endOf(item) > now.getTime())
+    .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`));
+}
+
 /** 各來源的短摘要；沒資料的來源不回傳（也就不會出現在可選 app 內）。 */
-export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date = new Date()): Partial<Record<PeekSourceId, string>> {
+export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date = new Date(), /** 誰在看：跟他說過取消的不列 */ characterId = ""): Partial<Record<PeekSourceId, string>> {
   const out: Partial<Record<PeekSourceId, string>> = {};
   for (const id of sources) {
     try {
@@ -134,10 +169,11 @@ export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date
           .map(p => `「${clip(p.text ?? "", 24)}」`);
         if (lines.length) out.threads = `最近發的脆：${lines.join("、")}`;
       } else if (id === "calendar") {
-        const today = localDateString(now);
         const plans = [getWeekStartIso(now), getWeekStartIso(new Date(now.getTime() + 7 * 86400000))]
           .map(w => loadCalendarWeekPlan("user", "self", w));
-        const items = plans.flatMap(p => p?.items ?? []).filter(i => i.date >= today).slice(0, 4)
+        const coming = upcomingItems(plans.flatMap(p => p?.items ?? []), now);
+        const off = new Set(characterId ? cancelledPlanItems(characterId, coming, now.getTime()) : []);
+        const items = coming.filter(item => !off.has(item)).slice(0, 4)
           .map(i => `${i.date.slice(5)} ${i.startTime} ${clip(i.title, 16)}`);
         if (items.length) out.calendar = `接下來的行程：${items.join("；")}`;
       } else if (id === "ledger") {
@@ -157,7 +193,7 @@ export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date
   return out;
 }
 
-/** 嚴格驗證模型輸出：app 必須在允許清單；步驟不足、缺結語就回 null。 */
+/** 嚴格驗證模型輸出：app 必須在允許清單、同一個只算一次；步驟不足、缺結語就回 null。 */
 export function parsePeekOutput(
   text: string,
   allowed: readonly PeekSourceId[],
@@ -178,7 +214,7 @@ export function parsePeekOutput(
   for (const raw of o.steps) {
     if (!raw || typeof raw !== "object") continue;
     const s = raw as Record<string, unknown>;
-    if (!isSourceId(s.app) || !allowed.includes(s.app)) continue;
+    if (!isSourceId(s.app) || !allowed.includes(s.app) || steps.some(step => step.app === s.app)) continue;
     const saw = typeof s.saw === "string" ? clip(s.saw, PEEK_SAW_MAX) : "";
     const says = typeof s.says === "string" ? clip(s.says, PEEK_SAYS_MAX) : "";
     if (!saw || !says) continue;
@@ -186,7 +222,7 @@ export function parsePeekOutput(
     if (steps.length >= PEEK_STEPS_MAX) break;
   }
   const closing = typeof o.closing === "string" ? clip(o.closing, PEEK_CLOSING_MAX) : "";
-  if (steps.length < PEEK_STEPS_MIN || !closing) return null;
+  if (steps.length < peekStepsMin(allowed.length) || !closing) return null;
   return { steps, closing };
 }
 
@@ -197,7 +233,7 @@ export type PeekGenResult =
 export async function generatePeek(characterId: string, now: Date = new Date()): Promise<PeekGenResult> {
   const prefs = getPeekPrefs(characterId);
   if (!prefs.enabled || !canPeek(characterId)) return { ok: false, reason: "failed" };
-  const summaries = collectPeekSummaries(prefs.sources, now);
+  const summaries = collectPeekSummaries(prefs.sources, now, characterId);
   const available = PEEK_SOURCE_IDS.filter(id => summaries[id]);
   if (!available.length) return { ok: false, reason: "empty" };
 
@@ -207,11 +243,19 @@ export async function generatePeek(characterId: string, now: Date = new Date()):
   if (!character || !apiConfig) return { ok: false, reason: "failed" };
 
   const userName = resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方";
+  const most = Math.min(PEEK_STEPS_MAX, available.length);
+  const stepsRule = most === 1
+    ? "你只能看下面列出的這一個 app，steps 只寫一步，"
+    : `你只能看下面列出的 app，依序挑 ${peekStepsMin(available.length)} 到 ${most} 個，每個 app 最多一步，`;
   const system = [
     `你是「${character.name}」。`,
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
-    `${userName}讓你拿著 TA 的手機翻看。你只能看下面列出的 app，依序挑 ${PEEK_STEPS_MIN} 到 ${PEEK_STEPS_MAX} 個，每個 app 最多一步，不要編造沒給的內容。`,
+    // 關係、稱呼、能不能見面，跟專注、背單字同一份
+    buildCompanionContext(characterId, userName, now),
+    PLAIN_TALK_RULE,
+    toneRule(),
+    `${isRemotePeek(characterId) ? `你和${userName}見不到面。${userName}隔著螢幕把手機畫面分享給你看，手機一直在${userName}手上；禁止說得像你拿著手機或人在旁邊。` : `${userName}讓你拿著 TA 的手機翻看。`}${stepsRule}不要編造沒給的內容。`,
     `每步：app 是下列代號之一（${available.join("、")}）；saw 是你注意到的重點（${PEEK_SAW_MAX} 字內）；says 是你用自己口吻說的反應（${PEEK_SAYS_MAX} 字內）。最後給一句收尾的話 closing（${PEEK_CLOSING_MAX} 字內）。`,
     "繁體中文（台灣用語）。只輸出 JSON，不要說明、不要程式碼框：",
     '{"steps":[{"app":"代號","saw":"…","says":"…"}],"closing":"…"}',
@@ -245,23 +289,25 @@ function pushToChat(characterId: string, role: "system" | "assistant", content: 
 
 /** 失敗時留一句平淡的話在聊天室。 */
 export function pushPeekFailure(characterId: string): void {
-  pushToChat(characterId, "system", PEEK_FAIL_LINE);
+  pushToChat(characterId, "system", peekFailLine(characterId));
 }
 
-/** 播完或被搶回：存歷史、聊天室只留不含細節的一句，沒被搶回才送他的收尾話。 */
+/** 播完或被搶回：存歷史、聊天室只留不含細節的一句，沒被搶回才送他的收尾話。被搶回的只存播過的，收尾不存。 */
 export function finishPeek(characterId: string, steps: PeekStep[], closing: string, grabbed: boolean): void {
+  const remote = isRemotePeek(characterId);
   savePeekRecord(characterId, {
     id: `peek_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     at: new Date().toISOString(),
     grabbed,
     steps,
-    closing,
+    closing: grabbed ? "" : closing,
+    ...(remote ? { remote } : {}),
   });
   if (grabbed) {
-    pushToChat(characterId, "system", "你把手機搶回來了");
+    pushToChat(characterId, "system", remote ? "你停止分享畫面了" : "你把手機搶回來了");
     return;
   }
   const apps = [...new Set(steps.map(s => PEEK_SOURCE_LABELS[s.app]))].join("、");
-  pushToChat(characterId, "system", `他看了你的手機（${apps}）`);
+  pushToChat(characterId, "system", remote ? `他看了你分享的畫面（${apps}）` : `他看了你的手機（${apps}）`);
   pushToChat(characterId, "assistant", closing);
 }

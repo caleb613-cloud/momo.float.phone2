@@ -153,7 +153,7 @@ async function buildCardImage(card: MixMaterial): Promise<Uint8Array> {
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("當前環境不支援畫布。");
+    if (!ctx) throw new Error("目前環境不支援畫布。");
     if (card.cover) {
         const img = await new Promise<HTMLImageElement>((resolve, reject) => {
             const el = new Image();

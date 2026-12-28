@@ -3,7 +3,7 @@ import { loadCharacters } from "./character-storage";
 import { buildCharacterTimeContext } from "./character-time";
 import { formatUserIdentityLines } from "./app-character-context";
 import { isAiSelfCharacter, buildRealWorldPromptParts } from "./real-world/prompt";
-import { crossWorldMoneyLine } from "./real-world/money";
+import { isMoneyLine } from "./real-world/money";
 import { buildRelationshipLine } from "./real-world/relationship";
 import { resolvePromptTimeAware } from "./prompt-time";
 import { resolveUserIdentity } from "./settings-storage";
@@ -23,7 +23,7 @@ export function buildCompanionContext(characterId: string, userName: string, now
     const world = isAiSelfCharacter(characterId)
       ? [buildRelationshipLine(characterId, userName)]
       : buildRealWorldPromptParts({ characterId, characterName: character?.name ?? "", userName }).stable
-        .filter(line => line !== crossWorldMoneyLine(userName));
+        .filter(line => !isMoneyLine(line));
     lines.push(...world.filter(Boolean));
   } catch { /* 讀不到設定不擋生成 */ }
   return lines.join("\n");

@@ -150,7 +150,7 @@ test("群聊隔離：他跟她約的事，共用段落只寫有私人安排；�
     mock.timers.setTime(NOW + 2 * 3_600_000);
     try {
         const later = all((await previewGroupPromptPayload(env.group as never, [] as never)).messages).replace(/<member name="夏以晝">[\s\S]*?<\/member>/g, "");
-        assert.ok(!later.includes("美術館") && !later.includes("看展") && later.includes("上一項：14:00-16:00 有私人安排（已經結束）"));
+        assert.ok(!later.includes("美術館") && !later.includes("看展") && !later.includes("上一項：") && later.includes("這個時段沒有排事"), "全群共用的只寫現在有沒有事，結束的、之後的留在他自己的區塊");
     } finally {
         mock.timers.setTime(NOW);
     }
@@ -161,7 +161,7 @@ test("排別人的日程：他跟她約好的線上活動、只叫後兩個字�
     put({ id: "p", date: "2026-12-24", title: "整理裝備" });
     put({ id: "q", date: "2026-12-24", startTime: "20:00", endTime: "21:00", title: "連線打遊戲", agreed: true });
     put({ id: "r", date: "2026-12-24", startTime: "21:00", endTime: "22:00", title: "挑禮物給小美" });
-    assert.ok(lines().includes("整理裝備"), "他們同一個群，看得到誰在忙什麼");
+    assert.ok(/夏以晝：忙/.test(lines()) && !lines().includes("整理裝備"), "他們同一個群，只知道對方那段時間在忙");
     assert.ok(!lines().includes("連線打遊戲") && !lines().includes("小美"));
 });
 

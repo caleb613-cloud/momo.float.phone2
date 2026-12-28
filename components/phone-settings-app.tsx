@@ -1,7 +1,9 @@
 "use client";
 
+import { LengthSettings } from "@/components/settings/length-settings";
+import { loadLengthLimits } from "@/lib/length-limits";
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, createContext, type CSSProperties, type ReactNode } from "react";
-import { Activity, Bell, Check, ChevronRight, CloudUpload, Database, FileText, Fingerprint, Globe, HardDrive, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MapPin, MessageSquare, Mic, PanelRightClose, UserCircle, Wrench, X, Zap } from "lucide-react";
+import { Activity, BatteryMedium, Bell, Check, ChevronRight, CloudUpload, Database, FileText, Fingerprint, Gauge, Globe, HardDrive, LetterText, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MapPin, MessageSquare, Mic, PanelRightClose, UserCircle, Users, Wrench, X, Zap } from "lucide-react";
 import { ConfirmDialog } from "./ui/modal";
 import { useAccount } from "@/lib/account-context";
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
@@ -9,6 +11,10 @@ import { changeAccountPassword } from "@/lib/account-client";
 import { ApiSettings } from "./settings/api-settings";
 import { VoiceSettings } from "./settings/voice-settings";
 import { ImageGenerationSettings } from "./settings/image-generation-settings";
+import { AutoApiPage } from "./settings/auto-api-page";
+import { CharacterViewPage } from "./settings/character-view-page";
+import { VIEW_APPS, hasCustomOrder, hiddenIdsIn } from "@/lib/character-view";
+import { isAutoApiPaused } from "@/lib/auto-api";
 import { PresetManager } from "./settings/preset-manager";
 import { WorldBookManager } from "./settings/worldbook-manager";
 import { RegexManager } from "./settings/regex-manager";
@@ -29,6 +35,7 @@ import { useHomeGlass } from "./ui/use-home-glass";
 import { RealWorldApp } from "@/components/real-world/real-world-app";
 import { OfflinePushSettingsPage } from "@/components/chat/user-profile-panel";
 import { GlassIcon } from "./ui/glass-icon";
+import { savePowerSave, usePowerSave } from "@/lib/power-save";
 import { FloatBallAppearance } from "./settings/float-ball-appearance";
 import { Toggle } from "./ui/form";
 import { loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
@@ -52,6 +59,7 @@ type SubPage =
     | "api"
     | "voice"
     | "imageGeneration"
+    | "autoApi"
     | "presets"
     | "worldbook"
     | "regex"
@@ -59,6 +67,8 @@ type SubPage =
     | "binding"
     | "notification"
     | "realworld"
+    | "length"
+    | "characterView"
     | "push"
     | "identity"
     | "cloud"
@@ -76,21 +86,24 @@ const SETTINGS_MENU = [
     { id: "presets", icon: Fingerprint, label: "預設", desc: "提示詞組合" },
     { id: "worldbook", icon: Globe, label: "世界書", desc: "世界觀設定" },
     { id: "regex", icon: Database, label: "正則規則", desc: "自動替換文字" },
+    { id: "length", icon: LetterText, label: "生成字數", desc: "線下、夢境、日記等一次寫多長" },
+    { id: "characterView", icon: Users, label: "角色顯示", desc: "先後順序、每個 App 看得到誰" },
     { id: "data", icon: Layers, label: "資料管理", desc: "備份、匯入與清理空間" },
+    { id: "autoApi", icon: Gauge, label: "主動功能", desc: "他會自己做的事，會自動用到 API" },
     { id: "binding", icon: Link2, label: "API 套用規則", desc: "哪個角色、哪個 App 用哪組 API 與預設" },
     { id: "notification", icon: Bell, label: "通知", desc: "提示音、離線推送、背景保活" },
     { id: "cloud", icon: CloudUpload, label: "雲服務部署", desc: "備份 / 微信 / 推送一站設定" },
     { id: "weixin", icon: MessageSquare, label: "微信接入", desc: "iLink Bot" },
     { id: "line", icon: MessageSquare, label: "LINE 接入", desc: "LINE Bot" },
     { id: "toolbox", icon: Wrench, label: "聊天工具箱", desc: "外部工具呼叫" },
-    { id: "agentComputer", icon: Laptop, label: "角色電腦", desc: "雲端小電腦（自部署）" },
+    { id: "agentComputer", icon: Laptop, label: "角色電腦", desc: "雲端小電腦（自己架設）" },
     { id: "identity", icon: UserCircle, label: "使用者身份", desc: "個人資訊" },
     { id: "about", icon: Info, label: "關於與宣告", desc: "版本與協議" },
 ] as const;
 
 const REAL_WORLD_ITEM = { id: "realworld", icon: MapPin, label: "現實世界", desc: "時間、所在地、天氣、節假日、作息" };
 
-type SettingsStatus = Partial<Record<"api" | "voice" | "identity" | "presets" | "worldbook" | "regex" | "notification" | "cloud", string>>;
+type SettingsStatus = Partial<Record<"api" | "voice" | "identity" | "presets" | "worldbook" | "regex" | "notification" | "cloud" | "length" | "autoApi" | "characterView", string>>;
 
 /** 首頁各列右側的目前狀態；只讀本機，讀不到就不顯示。 */
 function readSettingsStatus(): SettingsStatus {
@@ -103,7 +116,10 @@ function readSettingsStatus(): SettingsStatus {
         identity: read(() => resolveUserIdentity()?.name),
         presets: read(() => total(loadPresets().length, "組")),
         worldbook: read(() => total(loadWorldBooks().length, "本")),
+        autoApi: read(() => isAutoApiPaused() ? "暫停中" : undefined),
         regex: read(() => total(loadRegexes().length, "條")),
+        length: read(() => { const own = Object.keys(loadLengthLimits()).length; return own ? `${own} 個自訂` : undefined; }),
+        characterView: read(() => { const apps = VIEW_APPS.filter(app => hiddenIdsIn(app.id).length).length; return apps ? `${apps} 個 App 有隱藏` : hasCustomOrder() ? "自訂順序" : undefined; }),
         notification: read(() => typeof Notification === "undefined" ? undefined : Notification.permission === "granted" ? "已允許" : Notification.permission === "denied" ? "被擋住" : "還沒開"),
         cloud: read(() => {
             const at = Date.parse(loadCloudBackupState().lastCreatedAt ?? "");
@@ -274,6 +290,12 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         onNotice(next ? "已開啟懸浮球貼邊收攏" : "已關閉懸浮球貼邊收攏");
     }, [onNotice]);
 
+    const powerSave = usePowerSave();
+    const handlePowerSaveChange = (next: boolean) => {
+        if (!savePowerSave(next)) { onNotice("這台裝置存不了這個設定"); return; }
+        onNotice(next ? "已開啟省電模式" : "已關閉省電模式");
+    };
+
     /** 一列入口：圖示、名稱、說明、目前狀態（讀本機資料，不連網） */
     const linkRow = (id: typeof SETTINGS_MENU[number]["id"] | "realworld", status?: string) => {
         const item = id === "realworld" ? REAL_WORLD_ITEM : SETTINGS_MENU.find(entry => entry.id === id)!;
@@ -313,12 +335,18 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 return <VoiceSettings />;
             case "imageGeneration":
                 return <ImageGenerationSettings />;
+            case "autoApi":
+                return <AutoApiPage />;
             case "presets":
                 return <PresetManager isActive />;
             case "worldbook":
                 return <WorldBookManager isActive />;
             case "regex":
                 return <RegexManager isActive />;
+            case "characterView":
+                return <CharacterViewPage />;
+            case "length":
+                return <LengthSettings />;
             case "data":
                 return <DataManagement onNotice={onNotice} />;
             case "binding":
@@ -326,7 +354,15 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
             case "notification":
                 return <NotificationSettings onNotice={onNotice} onOpenPage={openPage} />;
             case "cloud":
-                return <CloudServicesPage />;
+                return <CloudServicesPage onOpenPage={page => {
+                    openPage(page);
+                    // 資料管理很長：直接捲到雲端備份那段
+                    if (page === "data") window.requestAnimationFrame(() => {
+                        // 停在平常第一段的位置，標題才不會被頂列蓋住
+                        const target = document.getElementById("data-cloud-backup"), first = target?.parentElement?.querySelector(".data-section");
+                        if (target && first) pageBodyRef.current?.scrollBy({ top: target.getBoundingClientRect().top - first.getBoundingClientRect().top, behavior: "auto" });
+                    });
+                }} />;
             case "weixin":
                 return <WeixinSettings onOpenCloudServices={() => openPage("cloud")} />;
             case "line":
@@ -420,21 +456,35 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                             <h3 className="settings-menu-section-title">模型與 API</h3>
                             <div className="menu-group settings-paper">
                                 {linkRow("api", status.api)}
-                                {linkRow("binding")}
                                 {linkRow("voice", status.voice)}
                                 {linkRow("imageGeneration")}
+                                {linkRow("binding")}
+                            </div>
+                        </section>
+                        <section className="settings-section">
+                            <h3 className="settings-menu-section-title">生成與主動</h3>
+                            <div className="menu-group settings-paper">
+                                {linkRow("presets", status.presets)}
+                                {linkRow("worldbook", status.worldbook)}
+                                {linkRow("regex", status.regex)}
+                                {linkRow("length", status.length)}
+                                {linkRow("autoApi", status.autoApi)}
                             </div>
                         </section>
                         <section className="settings-section">
                             <h3 className="settings-menu-section-title">角色與我</h3>
                             <div className="menu-group settings-paper">
                                 {linkRow("identity", status.identity)}
-                                {linkRow("presets", status.presets)}
-                                {linkRow("worldbook", status.worldbook)}
-                                {linkRow("regex", status.regex)}
                                 {linkRow("realworld")}
                                 {linkRow("toolbox")}
+                                {linkRow("characterView", status.characterView)}
                                 {linkRow("agentComputer")}
+                            </div>
+                        </section>
+                        <section className="settings-section">
+                            <h3 className="settings-menu-section-title">這台裝置</h3>
+                            <div className="menu-group settings-paper">
+                                {toggleRow(BatteryMedium, "省電模式", "停掉動畫和毛玻璃，保活與通知照常", powerSave, handlePowerSaveChange)}
                             </div>
                         </section>
                         {/* 微信、LINE 接入只放在「通知 › 轉到其他聊天軟體」 */}

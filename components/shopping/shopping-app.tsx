@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import "@/styles/shopping.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -30,10 +31,12 @@ import { BlackMarketApp } from "@/components/shopping/black-market-app";
 import { buildShoppingArtIndex, findShoppingArt, shoppingArtCrop, type ShoppingArt } from "@/components/shopping/shopping-art";
 import { ConfirmDialog } from "@/components/ui";
 import { PageShell } from "@/components/ui/page-shell";
-import { displayShoppingAmount, displayShoppingPrice } from "@/lib/shopping-price-display";
+import { displayShoppingAmount, displayShoppingPrice, shoppingQuantityOf, shoppingTotal } from "@/lib/shopping-price-display";
 import { SHOPPING_CURRENCY_PATTERN } from "@/lib/shopping-currency";
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import { createOrGetSession, pushChatMessage } from "@/lib/chat-storage";
 import {
@@ -119,19 +122,6 @@ const SHOPPING_SECTION_SEARCH_PLACEHOLDERS: Record<ShoppingSectionSearchTabId, s
 
 function isShoppingSectionSearchTab(tab: ShoppingTabId): tab is ShoppingSectionSearchTabId {
   return tab !== "home";
-}
-
-function parseShoppingAmount(label: string): number {
-  const match = label.replace(/[¥￥元,\s]/g, "").match(/-?\d+(?:\.\d+)?/);
-  const amount = match ? Number(match[0]) : 0;
-  return Number.isFinite(amount) ? amount : 0;
-}
-
-function parseShoppingQuantity(label?: string): number {
-  const match = label?.match(/\d+/);
-  if (!match) return 1;
-  const quantity = Number(match[0]);
-  return Number.isFinite(quantity) && quantity >= 0 ? Math.round(quantity) : 1;
 }
 
 function formatShoppingAmount(amount: number): string {
@@ -640,10 +630,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
   );
 
   const cartTotals = useMemo(() => {
-    const orderAmount = state.cartItems.reduce(
-      (sum, item) => sum + parseShoppingAmount(item.priceLabel) * parseShoppingQuantity(item.quantityLabel),
-      0,
-    );
+    const orderAmount = shoppingTotal(state.cartItems);
     return { orderAmount, totalPayment: orderAmount };
   }, [state.cartItems]);
   const selectedPaymentSource = useMemo(
@@ -652,7 +639,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
           id: WALLET_BALANCE_ACCOUNT_ID,
           title: "餘額支付",
           balance: getWalletBalance(walletState),
-          description: "紅包、轉賬也預設使用餘額",
+          description: "紅包、轉帳也預設使用餘額",
         }
       : (() => {
           const card = walletState.cards.find(item => item.id === selectedPaymentSourceId) ?? walletState.cards[0];
@@ -933,7 +920,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
         ...current,
         cartItems: exists
           ? current.cartItems.map(cartItem => cartItem.id === item.id
-            ? { ...cartItem, quantityLabel: cartQuantityLabel(parseShoppingQuantity(cartItem.quantityLabel) + 1) }
+            ? { ...cartItem, quantityLabel: cartQuantityLabel(shoppingQuantityOf(cartItem.quantityLabel) + 1) }
             : cartItem)
           : [productAsCartItem(item), ...current.cartItems],
       };
@@ -962,10 +949,10 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
       cartItems: current.cartItems
         .map(item => {
           if (item.id !== itemId) return item;
-          const quantity = parseShoppingQuantity(item.quantityLabel) + delta;
+          const quantity = shoppingQuantityOf(item.quantityLabel) + delta;
           return { ...item, quantityLabel: cartQuantityLabel(quantity) };
         })
-        .filter(item => parseShoppingQuantity(item.quantityLabel) > 0),
+        .filter(item => shoppingQuantityOf(item.quantityLabel) > 0),
     }));
   }
 
@@ -993,7 +980,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
 
   function openPaymentRequestSheet() {
     if (state.cartItems.length === 0) return;
-    const targets = loadCharacters();
+    const targets = visibleCharacters("shopping", loadCharacters());
     setPaymentRequestTargets(targets);
     setSelectedPaymentRequestTargetId(targets[0]?.id ?? "");
     setPaymentRequestError(null);
@@ -1441,7 +1428,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               {state.cartItems.length === 0 ? renderEmpty(ShoppingCart, "購物車是空的") : null}
               {state.cartItems.length > 0 && filteredCartItems.length === 0 ? renderEmpty(null, "沒有找到相關購物車商品") : null}
               {filteredCartItems.map(item => {
-                const quantity = parseShoppingQuantity(item.quantityLabel);
+                const quantity = shoppingQuantityOf(item.quantityLabel);
                 return (
                   <div
                     key={item.id}
@@ -1606,7 +1593,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                     <strong className="shop-name"><CheckPhoneBilingualText text={item.title} tone="shopping" /></strong>
                     <span className="shop-row-foot">
                       <span className="shop-price">{displayShoppingPrice(item.priceLabel)}</span>
-                      <span className="shop-sub">x {parseShoppingQuantity(item.quantityLabel)}</span>
+                      <span className="shop-sub">x {shoppingQuantityOf(item.quantityLabel)}</span>
                     </span>
                   </span>
                 </button>
@@ -1663,7 +1650,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               <p className="shop-price-summary shop-note">
                 <span>{selectedProduct.tagLabel}</span>
                 {selectedCartItem && (
-                  <span aria-live="polite"><ShoppingCart size={14} strokeWidth={1.3} />購物車內 {parseShoppingQuantity(selectedCartItem.quantityLabel)} 件</span>
+                  <span aria-live="polite"><ShoppingCart size={14} strokeWidth={1.3} />購物車內 {shoppingQuantityOf(selectedCartItem.quantityLabel)} 件</span>
                 )}
               </p>
               <h3>{selectedProduct.detailLabel || "商品說明"}</h3>
@@ -1790,11 +1777,13 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
             </>
           ) : (
             <>
-              <p className="shop-note">新訂單會在該範圍內自動到貨</p>
+              <p className="shop-note">新訂單會在該範圍內自動到貨，可填 1 到 10080 分鐘</p>
               <div className="shop-fields">
                 <label>
                   <span>最短到貨（分鐘）</span>
                   <input
+                    className="num-field"
+                    style={{ "--num-digits": 5 } as CSSProperties}
                     type="number"
                     min={1}
                     max={10080}
@@ -1805,6 +1794,8 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                 <label>
                   <span>最長到貨（分鐘）</span>
                   <input
+                    className="num-field"
+                    style={{ "--num-digits": 5 } as CSSProperties}
                     type="number"
                     min={1}
                     max={10080}
@@ -1836,7 +1827,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               {
                 id: WALLET_BALANCE_ACCOUNT_ID,
                 title: "餘額支付",
-                description: "紅包、轉賬預設使用餘額",
+                description: "紅包、轉帳預設使用餘額",
                 balance: getWalletBalance(walletState),
                 icon: <WalletCards size={20} strokeWidth={1.3} />,
               },
@@ -1896,7 +1887,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
           <div className="shop-total"><span>代付金額</span><strong>{cartTotalLabel}</strong></div>
 
           {paymentRequestTargets.length === 0 ? (
-            <div className="shop-empty"><p>暫無可選擇的角色</p></div>
+            <div className="shop-empty"><p><NoOneHere hidden={loadCharacters().length > 0}>暫無可選擇的角色</NoOneHere></p></div>
           ) : (
             <div className="shop-choices">
               {paymentRequestTargets.map(target => {

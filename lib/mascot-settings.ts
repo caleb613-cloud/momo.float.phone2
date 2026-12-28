@@ -1,7 +1,11 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
-import { MASCOT_PERSONA } from "./mascot-prompts";
+import { MASCOT_ADDRESS_LINE, MASCOT_OLD_ADDRESS_LINE, MASCOT_PERSONA } from "./mascot-prompts";
+import { resolveUserIdentity } from "./settings-storage";
+import { userPronouns } from "./user-pronouns";
 
 export const MASCOT_SETTINGS_KEY = "ai_phone_mascot_settings_v1";
+/** 開聊天時帶這個，直接進 AI 助手的對話 */
+export const MASCOT_SESSION_ID = "mascot";
 export const DEFAULT_MASCOT_DISPLAY_NAME = "AI助手";
 export const DEFAULT_MASCOT_AVATAR = "/mascot.png";
 
@@ -91,9 +95,20 @@ export function updateMascotSettings(updates: Partial<MascotSettings>): MascotSe
     return saveMascotSettings({ ...loadMascotSettings(), ...updates });
 }
 
+/** 照目前的使用者身份決定怎麼稱呼；沒填性別不猜 */
+function addressLine(): string {
+    const identity = resolveUserIdentity();
+    const name = identity?.name?.trim();
+    const { third } = userPronouns(identity?.gender);
+    if (third === "她") return MASCOT_OLD_ADDRESS_LINE;
+    if (third === "他") return `使用者是男性，稱呼使用者時可以${name ? `叫「${name}」，或` : ""}用"兄弟"等朋友間的稱呼，絕對不要用"小姐姐"等女性稱呼。`;
+    return `稱呼使用者時${name ? `叫「${name}」或` : ""}用「你」。使用者沒有填性別：禁止猜，禁止用"小姐姐""哥""兄弟"等帶性別的稱呼。`;
+}
+
 export function getMascotPersonaPrompt(): string {
-    const settings = loadMascotSettings();
-    return settings.personaPrompt.trim() || MASCOT_PERSONA;
+    const persona = loadMascotSettings().personaPrompt.trim() || MASCOT_PERSONA;
+    // 只換出廠的那一句；自己改寫過的照她寫的
+    return persona.replace(MASCOT_OLD_ADDRESS_LINE, MASCOT_ADDRESS_LINE).replace(MASCOT_ADDRESS_LINE, () => addressLine());
 }
 
 export async function resolveMascotImageRef(ref: string | undefined, fallback = DEFAULT_MASCOT_AVATAR): Promise<string> {

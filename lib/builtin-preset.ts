@@ -2,11 +2,12 @@
 // Factory function for the built-in default preset.
 // Contains all standard chat functionality entries that were previously hardcoded.
 
+import { GROUP_OFFLINE_SUMMARY_RULE, GROUP_OFFLINE_SUMMARY_SCOPE_RULE, OFFLINE_SUMMARY_RULE, OFFLINE_SUMMARY_SCOPE_RULE, STORY_SUMMARY_RULE } from "./round-summary";
 import type { PresetConfig } from "./settings-types";
 import { getCheckPhonePromptTags } from "./checkphone-config";
 import { OFFLINE_CONTENT_RULE, OFFLINE_EXAMPLE_SUMMARY, OFFLINE_WRITING_RULES, STORY_TAIL_PLACEMENT_RULE, STORY_XML_FIELDS_RULE } from "./chat-offline-bridge";
 import { CALENDAR_OUTPUT_RULES, CALENDAR_PLAN_LINE, DIARY_BODY_RULE, DIARY_JSON_EXAMPLE, DIARY_JSON_ONLY_RULE, DIARY_KIND_RULE, GROUP_OFFLINE_EXAMPLE, GROUP_VIDEO_CALL_EXAMPLE, GROUP_VOICE_CALL_EXAMPLE, MOMENTS_DM_EXAMPLE } from "./preset-factory-compat";
-import { GROUP_FORMAT_STRICT_RULE, GROUP_FULL_EXAMPLE, GROUP_LENGTH_RULE, GROUP_NO_ACTION_MARKS_RULE, GROUP_NO_TIME_RULE, GROUP_PAYMENT_REPLY_RULE, GROUP_PERSONA_RULE, GROUP_PHOTO_EXAMPLE, GROUP_REALISTIC_RULE, GROUP_TENSION_RULE, GROUP_TONE_RULE, GROUP_QUESTION_RULE, GROUP_WHO_SPEAKS_RULE, MOMENTS_COMMENT_RELATION_LINE, MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_TONE_RULE } from "./preset-factory-compat";
+import { GROUP_FORMAT_STRICT_RULE, GROUP_FULL_EXAMPLE, GROUP_LENGTH_RULE, GROUP_NO_ACTION_MARKS_RULE, GROUP_ORDER_VARY_RULE, GROUP_NO_TIME_RULE, GROUP_PAYMENT_REPLY_RULE, GROUP_PERSONA_RULE, GROUP_PHOTO_EXAMPLE, GROUP_REALISTIC_RULE, GROUP_SPECTATOR_ADVANCE_RULE, GROUP_TENSION_RULE, GROUP_TONE_RULE, GROUP_QUESTION_RULE, GROUP_WHO_SPEAKS_RULE, MOMENTS_COMMENT_RELATION_LINE, MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_TONE_RULE } from "./preset-factory-compat";
 import { GROUP_MOMENTS_PHOTO_RULE, GROUP_PHOTO_FORMAT, MOMENTS_ACTION_PHOTO_RULE, MOMENTS_PHOTO_RULE, PRIVATE_PHOTO_FORMAT } from "./preset-factory-compat";
 import { CHAT_IMMERSION_LINE, CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_TIMING_RULE, CHAT_FULL_EXAMPLE, CHAT_STYLE_RULE, CHAT_HUMAN_FEEL_RULE, CHAT_OWN_PACE_RULE, CHAT_NO_EMPTY_WORDS_RULE, CHAT_NO_CATCHPHRASE_RULE, CHAT_NICKNAME_RULE, PROACTIVE_OPEN_RULE, PERIOD_CARE_RULE, NOTES_ROMANCE_RULE } from "./chat-alive";
 
@@ -319,7 +320,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "【格式】",
                     "- 僅輸出 XML 本體，不要附加額外說明",
                     "- <content> 保留正常段落結構",
-                    "- <summary> 保持簡潔，概括關鍵事件、關係變化、情緒推進",
+                    STORY_SUMMARY_RULE,
                     "- 允許使用者通過正則對你的輸出再做進一步樣式轉換，因此不要主動刪除你自己輸出中的結構化文本",
                     "",
                     "【模板】",
@@ -353,7 +354,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- bg：場景名，必須從【可用場景】中選擇；每輪回覆的第一個 <scene> 必須寫明 bg，後續幀不寫則沿用",
                     "- sprite：立繪名，必須從【可用立繪】中選擇；每輪回覆的第一個 <scene> 必須寫明 sprite，後續幀不寫則沿用",
                     "- 角色名|\"臺詞\" = 對話，前面沒有角色名 = 旁白",
-                    "- <options>\"選項A\"|\"選項B\"</options> 需要使用者選擇時輸出",
+                    "- <options>\"選項A\"|\"選項B\"</options> 需要使用者選擇時輸出；選項裡說出口的話用「」包住，動作直接寫，不加「」",
                     "{{chatBilingualInstruction}}",
                     "【寫作要求】",
                     "- 回覆承接上一輪劇情，推動場景繼續向前發展",
@@ -635,7 +636,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "## 輸出硬性格式",
                     "- 必須只輸出兩個 XML 欄位：<content> 和 <{{offlineSummaryTag}}>。",
                     OFFLINE_CONTENT_RULE,
-                    "- <{{offlineSummaryTag}}> 中只寫本輪互動形成的一條事件總結，不要總結前文，不要羅列多條事件。",
+                    OFFLINE_SUMMARY_SCOPE_RULE,
                     "- 不要在 XML 外輸出任何解釋、標題、Markdown 或額外文本。",
                     "{{offlineBilingualInstruction}}",
                     "",
@@ -644,7 +645,7 @@ export function createBuiltinPreset(): PresetConfig {
                     ...OFFLINE_WRITING_RULES,
                     "- 禁止輸出紅包、轉賬、禮物、名片、拍一拍、引用、位置、照片、表情包、語音條、語音通話、視訊通話、工具呼叫或跨場景動作標籤。",
                     "- 禁止輸出 [好感度:X]、[內心]...[/內心]、[表情包:...] 等方括號協議或狀態標籤。",
-                    "- <{{offlineSummaryTag}}> 必須簡潔、事實化，適合寫入短期記憶事件流；不要寫成角色獨白。",
+                    OFFLINE_SUMMARY_RULE,
                     "",
                     "## 輸出示例",
                     "<content>{{char}}把手機扣在桌面上，抬眼看向{{user}}。窗外的雨聲把房間襯得很安靜，他停頓了片刻，終於把剛才沒有說出口的話慢慢講清楚。</content>",
@@ -1053,7 +1054,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- **順序不可機械化，角色的發言必須穿插回復，嚴禁機械順序發言，每次輸出前必須自檢，否則作廢**",
                     "A➡️B➡️A➡️C➡️C➡️B ➡️A 優於",
                     "A➡️A➡️B➡️B➡️C➡️C",
-                    "- **連續輪次的發言順序不得相同，每一輪的順序都必須發生變化**：尤其本輪第一個開口的角色不要和上一輪相同；穿插次序也要換。例如上一輪是 A➡️B➡️A➡️B➡️C，下一輪就要換成不同順序，如 C➡️A➡️B➡️A。每次輸出前對照上一輪自檢，若順序雷同必須重排。",
+                    GROUP_ORDER_VARY_RULE,
                     GROUP_TONE_RULE,
                     "- 話題自然延伸互動，聊天的主題可能是發散、拓展、非線形的，話題可以隨意穿插，體現群聊中多人互動的思維跳躍性。",
                     "- 去{{user}}中心化，可以表現出對{{user}}的關注，但不應僅以回應{{user}}為目標，互相之間應該接話、展開話題",
@@ -1235,7 +1236,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "## 輸出硬性格式",
                     "- 必須只輸出兩個 XML 欄位：<content> 和 <{{offlineSummaryTag}}>。",
                     "- <content> 中寫本輪群成員互動正文，可以包含多個角色的動作、對話、環境和氛圍，但必須是連續線下敘事文本。",
-                    "- <{{offlineSummaryTag}}> 中只寫本輪群體互動形成的一條共享事件總結，不要按角色分別總結，不要總結前文。",
+                    GROUP_OFFLINE_SUMMARY_SCOPE_RULE,
                     "- 不要在 XML 外輸出任何解釋、標題、Markdown 或額外文本。",
                     "{{offlineBilingualInstruction}}",
                     "",
@@ -1245,7 +1246,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- 每個角色的語氣、行為和資訊邊界必須符合各自人設。不要讓角色知道自己不應知道的資訊。",
                     "- 禁止輸出紅包、轉賬、禮物、名片、拍一拍、引用、位置、照片、表情包、語音條、語音通話、視訊通話、工具呼叫或跨場景動作標籤。",
                     "- 禁止輸出 [好感度:X]、[內心]...[/內心]、[表情包:...] 等方括號協議或狀態標籤。",
-                    "- <{{offlineSummaryTag}}> 必須簡潔、事實化，系統會把這一條共享事件寫入每個群成員的短期記憶事件流。",
+                    GROUP_OFFLINE_SUMMARY_RULE,
                     "",
                     "## 群像敘事原則",
                     "- 群聊線下模式不是多人平均出場，也不是群成員輪流彙報，而是以 {{user}} 為中心、有鏡頭焦點的群像小說片段。",
@@ -1327,7 +1328,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- 角色可以像平時背後聊起一個共同認識的人那樣自然談論{{user}}——吐槽、八卦、關心、議論都可以，但必須預設{{user}}看不到這些訊息，語氣毫無顧忌。",
                     "",
                     "## 推進原則",
-                    "- 本群沒有使用者發言，每輪由角色們自主推進：接著上一輪的話題聊、挑起新話題、翻舊賬、分享各自近況、發生摩擦都可以。",
+                    GROUP_SPECTATOR_ADVANCE_RULE,
                     "- 禁止原地寒暄或互相客套湊數；每輪都要讓關係、資訊或情緒有實際推進。",
                     "- 角色之間的私交、矛盾、聯盟按各自人設自然發酵，包括使用群管理操作互相制衡。",
                     "",
@@ -3838,7 +3839,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- 未變化的物品保持原有 ID，變化或新增的物品使用新 ID",
                     "- 每件傢俱 2~4 個物品",
                     "",
-                    "輸出完整 JSON（和原佈局相同格式），保持所有房間和傢俱的 id/name/description/icon/label/position 不變，只更新 items。",
+                    '輸出 JSON：{"rooms":[{"id":"原房間 id","furniture":[{"id":"原傢俱 id","items":[{"id":"物品 id","name":"物品名","preview":"一句話描述"}]}]}]}。每個房間和每件傢俱都要列出，items 寫更新後的全部物品（含沒變的）。禁止輸出房間和傢俱的其他欄位，那些會沿用原本的。',
                     "只輸出 JSON，不要其他內容。",
                     "</dwelling_layout_items_instruction>",
                 ].join("\n"),

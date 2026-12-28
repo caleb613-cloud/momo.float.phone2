@@ -1,5 +1,5 @@
 /* 私聊、群聊的輸入列單排：加號、定位、表情、貼圖、輸入框、送出、星星。AI 助手的聊天室不套。
-   數值照 Amber 手機上（美化包 v128）量到的：輸入框高 38、圖示 20、間距 8、底墊 44。
+   數值照 Amber 手機上（美化包 v128）量到的：圖示 20、間距 8。輸入框高 34、底墊 43 照 LINE。
    只排版面，DOM 順序和鍵盤、送出的程式都沒動；按鈕靠 data-key 認。
    力道跟 chat.css 原本的輸入列一樣、排在它後面，使用者自己的聊天 CSS 照樣蓋得過。 */
 .chat-viewport .chat-input-bar[data-one-row] {
@@ -8,7 +8,7 @@
   align-items: center;
   gap: 8px;
   /* 主畫面 App 切成 contain 之後 env() 會變 0，下限留 34px 讓開底部橫線 */
-  padding: 8px 12px calc(max(34px, env(safe-area-inset-bottom, 0px)) + 10px);
+  padding: 8px 12px calc(max(34px, env(safe-area-inset-bottom, 0px)) + 9px);
 }
 /* 鍵盤打開時容器底就是鍵盤上緣，不用再讓開底部橫線 */
 .chat-viewport[data-keyboard="open"] .chat-input-bar[data-one-row] { padding-bottom: 8px; }
@@ -25,11 +25,14 @@
   flex: 1 1 0%;
   width: auto;
   min-width: 0;
-  min-height: 38px;
-  padding: 6px 16px !important;
-  border-radius: 20px !important;
+  min-height: 34px;
+  padding: 4px 16px !important;
+  border-radius: 17px !important;
   font-size: calc(15.5px * var(--app-text-scale, 1));
 }
+/* 不能打字時的說明固定兩行小字：框的高度不變，320 寬也讀得完 */
+.chat-input-bar[data-one-row] .chat-input-textarea:disabled { line-height: 13px; }
+.chat-input-bar[data-one-row] .chat-input-textarea:disabled::placeholder { font-size: 11.5px; line-height: 13px; letter-spacing: 0; }
 /* 聚焦時至少 16px，iOS 才不會放大整頁 */
 .chat-input-bar[data-one-row] .chat-input-textarea:focus { font-size: max(16px, calc(15.5px * var(--app-text-scale, 1))); }
 

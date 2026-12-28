@@ -2,7 +2,7 @@
 
 // components/letters/letter-envelope.tsx
 // 桌面信封：角色寄來的信、慢信的回信送到後，回到桌面會飄下一封信，點信封拆開讀，看完收好。
-// 收好的信在聊天資訊「寫給未來的信」裡隨時能再讀（LetterReader 共用）。
+// 收好的信在時光信 App 裡隨時能再讀（LetterReader 共用）。
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { CharacterSignature } from "@/components/ui/character-signature";
@@ -12,6 +12,7 @@ import {
   FUTURE_LETTERS_UPDATED_EVENT,
   formatWrittenDate,
   isUserLetter,
+  letterArrivalDay,
   listUnopenedEnvelopes,
   markEnvelopeOpened,
   type EnvelopeItem,
@@ -115,7 +116,7 @@ export function LetterReader({ letter, kind, onClose, closeLabel = "收好", ope
   const { name } = senderName(letter.characterId);
   const isReply = kind === "reply";
   const isSent = kind === "sent";
-  const writtenIso = isReply ? letter.replyAt ?? letter.deliveredAt ?? letter.writtenAt : letter.writtenAt;
+  const writtenIso = isReply ? letter.replyDay ?? letter.replyAt ?? letter.deliveredAt ?? letter.writtenAt : letter.writtenAt;
   const family = isSent ? undefined : characterHandwritingFamily(letter.characterId);
   const hand = family ? { fontFamily: family } : undefined;
   return (
@@ -151,7 +152,7 @@ export function LetterReader({ letter, kind, onClose, closeLabel = "收好", ope
             <h2 className="letter-title">{isReply ? `${name}的回信` : isSent ? `給${name}` : letter.title || `${name}的信`}</h2>
             {!isReply && (
               <span className="letter-date">
-                {zhDate(letter.deliverOn)}{letter.delivered ? "寄到" : isSent ? "送到" : "才寄到，你先偷看了"}
+                {zhDate(letterArrivalDay(letter))}{letter.delivered ? "寄到" : isSent ? "送到" : "才寄到，你先偷看了"}
               </span>
             )}
           </header>
@@ -160,7 +161,7 @@ export function LetterReader({ letter, kind, onClose, closeLabel = "收好", ope
             <LetterSeal />
             {isSent
               ? <span className="letter-sign">我</span>
-              : <CharacterSignature className="letter-sign" characterId={letter.characterId} name={name} height={52} />}
+              : <CharacterSignature className="letter-sign" characterId={letter.characterId} name={name} height={31} />}
           </footer>
           {isReply && (
             <details className="letter-original">

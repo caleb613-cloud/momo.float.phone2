@@ -5,6 +5,7 @@ import "./market.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { hydrateKvDb, kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderByCharacter } from "@/lib/character-view";
 import { loadChatContacts } from "@/lib/chat-storage";
 import {
     checkImportFileForDestination,
@@ -418,7 +419,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
         // ChatSession.contactId 存的是「角色 id」（全倉 createOrGetSession 都傳角色 id，
         // chat-storage 也用它反查角色名）。這裡必須給 characterId，給 contact.id 會建出
         // 一個誰都匹配不上的游離會話，CSS 寫進去等於扔了。
-        return loadChatContacts().map(contact => ({
+        return orderByCharacter(loadChatContacts(), contact => contact.characterId).map(contact => ({
             contactId: contact.characterId,
             name: contact.nickname || characters.find(c => c.id === contact.characterId)?.name || "未知角色",
         }));
@@ -985,7 +986,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                     可以<b className="rh-build-hot">讓小坊將你的修改貢獻到公開倉庫哦～</b><br />
                                     float 很快會審核，感謝您的付出～
                                 </p>
-                                <div className="rh-build-note">需要自部署版本（有自己的 fork）</div>
+                                <div className="rh-build-note">需要自己架設版本（有自己的 fork）</div>
                             </div>
                             <div className="rh-build-wall-head">
                                 <span className="rh-build-wall-line" />
@@ -1725,7 +1726,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                             <TriangleAlert className="rh-dialog-icon" aria-hidden="true" size={28} strokeWidth={1.25} />
                             <span>
                                 {confirmTrusted.names.map(n => `「${n}」`).join("、")}的程式碼<b>不進沙盒，直接在你的對局頁面裡執行</b>：
-                                它能畫進正文、能自己聯網，也能讀寫這臺小手機上的資料（包括 API 配置與聊天記錄）。
+                                它能畫進正文、能自己聯網，也能讀寫這臺小手機上的資料（包括 API 設定與聊天記錄）。
                                 這和安裝聊天外掛是同一級別的信任，只在你信任作者時入櫃。
                             </span>
                         </div>
@@ -1745,7 +1746,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                         <div className="rh-dialog-body">
                             <TriangleAlert className="rh-dialog-icon" aria-hidden="true" size={28} strokeWidth={1.25} />
                             <span>
-                                外掛將與應用本身擁有<b>相同的能力</b>（包括訪問你的 API 配置與全部聊天資料），
+                                外掛將與應用本身擁有<b>相同的能力</b>（包括讀取你的 API 設定與全部聊天資料），
                                 且安裝後立即啟用。這是其他使用者上傳的程式碼，請只安裝你信任的來源。確認安裝嗎？
                             </span>
                         </div>
@@ -1774,7 +1775,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                             </p>
                             <p>
                                 <span className="rh-notice-no">2.</span>
-                                為了保護創作者權益，從資源集市匯入的他人作品，僅限於本地執行，
+                                為了保護創作者權益，從資源集市匯入的他人作品，僅限於本機執行，
                                 <b>不能將他人的作品發布市場</b>。
                             </p>
                         </div>
@@ -1879,7 +1880,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     background: var(--rh-title);
                     color: white;
                     font-size: calc(13px * var(--app-text-scale, 1));
-                    font-weight: 700;
+                    font-weight: var(--float-weight, 400);
                     user-select: none;
                     flex-shrink: 0;
                 }
@@ -1947,7 +1948,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 /* 忙碌態：按鈕裡的沙漏與文字並排居中 */
                 .rh-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
                 .rh-btn-primary, .rh-upload {
-                    font-weight: 700;
+                    font-weight: var(--float-weight, 400);
                     background: var(--rh-link);
                     color: var(--c-panel);
                 }
@@ -1973,7 +1974,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-tab[data-active] {
                     background: var(--c-panel);
                     color: var(--rh-link);
-                    font-weight: 700;
+                    font-weight: var(--float-weight, 400);
                     border-color: var(--rh-inset);
                     box-shadow: inset 0 -3px var(--rh-link);
                 }
@@ -2014,14 +2015,14 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-build { display: flex; flex-direction: column; gap: 12px; padding: 6px 2px; }
                 .rh-build-intro { padding: 14px 8px 6px; text-align: center; }
                 .rh-build-stickers { font-size: 19px; letter-spacing: 7px; margin-bottom: 8px; }
-                .rh-build-title { font-weight: 800; font-size: calc(16px * var(--app-text-scale, 1)); color: var(--rh-link); margin-bottom: 7px; }
+                .rh-build-title { font-weight: var(--float-weight, 400); font-size: calc(16px * var(--app-text-scale, 1)); color: var(--rh-link); margin-bottom: 7px; }
                 .rh-build-intro p { margin: 0; font-size: calc(12.5px * var(--app-text-scale, 1)); line-height: 1.9; color: var(--c-text-title); }
                 .rh-build-intro p b { color: var(--rh-link); }
                 .rh-build-intro p b.rh-build-hot { color: var(--rh-link); }
                 .rh-build-note { font-size: calc(11px * var(--app-text-scale, 1)); color: var(--c-text); margin-top: 7px; }
                 .rh-build-wall-head { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
                 .rh-build-wall-line { flex: 1; height: 0; border-top: 1px solid var(--c-text); box-shadow: 0 1px 0 var(--c-panel); }
-                .rh-build-wall-title { font-weight: 800; font-size: calc(13px * var(--app-text-scale, 1)); color: var(--rh-link); white-space: nowrap; }
+                .rh-build-wall-title { font-weight: var(--float-weight, 400); font-size: calc(13px * var(--app-text-scale, 1)); color: var(--rh-link); white-space: nowrap; }
                 .rh-build-wall-sub { text-align: center; font-size: calc(11px * var(--app-text-scale, 1)); color: var(--c-text); margin-top: -6px; }
                 .rh-build-wall { display: flex; flex-direction: column; gap: 8px; }
                 .rh-build-card {
@@ -2032,13 +2033,13 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 }
                 .rh-build-card-medal { font-size: 22px; line-height: 1; flex: none; }
                 .rh-build-card-main { flex: 1; min-width: 0; }
-                .rh-build-card-title { font-size: calc(12.5px * var(--app-text-scale, 1)); font-weight: 700; line-height: 1.5; color: var(--c-text-title); }
+                .rh-build-card-title { font-size: calc(12.5px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.5; color: var(--c-text-title); }
                 .rh-build-card-meta { display: flex; justify-content: space-between; align-items: baseline; font-size: calc(11px * var(--app-text-scale, 1)); margin-top: 4px; }
-                .rh-build-card-name { font-weight: 700; color: var(--rh-link); }
+                .rh-build-card-name { font-weight: var(--float-weight, 400); color: var(--rh-link); }
                 .rh-build-card-date { color: var(--c-text); }
                 .rh-folder-name {
                     font-size: calc(14px * var(--app-text-scale, 1));
-                    font-weight: 650;
+                    font-weight: var(--float-weight, 400);
                     line-height: 1.5;
                     color: var(--c-text-title);
                 }
@@ -2091,7 +2092,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-entry-title {
                     font-size: calc(15px * var(--app-text-scale, 1));
                     color: var(--rh-link);
-                    font-weight: 700;
+                    font-weight: var(--float-weight, 400);
                     text-decoration: underline;
                     word-break: break-all;
                 }
@@ -2152,7 +2153,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 }
                 .rh-detail2-title {
                     font-size: calc(19px * var(--app-text-scale, 1));
-                    font-weight: 700;
+                    font-weight: var(--float-weight, 400);
                     color: var(--c-text-title);
                     line-height: 1.4;
                     word-break: break-all;
@@ -2168,7 +2169,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-detail2-head-main { flex: 1; min-width: 0; }
                 .rh-detail2-author {
                     font-size: calc(12px * var(--app-text-scale, 1));
-                    font-weight: 700;
+                    font-weight: var(--float-weight, 400);
                     color: var(--rh-link);
                     overflow: hidden;
                     text-overflow: ellipsis;
@@ -2231,7 +2232,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     border: none;
                     padding: 0;
                     font-size: calc(14px * var(--app-text-scale, 1));
-                    font-weight: 700;
+                    font-weight: var(--float-weight, 400);
                     color: var(--rh-link);
                     cursor: pointer;
                     text-align: left;
@@ -2279,7 +2280,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-file-pick-btn { align-self: flex-start; }
                 .rh-key-danger {
                     color: var(--rh-link);
-                    font-weight: 800;
+                    font-weight: var(--float-weight, 400);
                     font-size: calc(14px * var(--app-text-scale, 1));
                     text-align: center;
                 }
@@ -2398,7 +2399,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 }
                 .rh-file-tile-ext {
                     font-size: calc(9px * var(--app-text-scale, 1));
-                    font-weight: 700;
+                    font-weight: var(--float-weight, 400);
                     color: var(--rh-link);
                     letter-spacing: 0.04em;
                 }
@@ -2419,13 +2420,13 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     border-top: 1px solid var(--c-panel);
                 }
                 .rh-action-half { flex: 1; padding: 8px 0; }
-                .rh-action-del { color: var(--c-text); font-weight: 700; padding: 8px 10px; }
+                .rh-action-del { color: var(--c-text); font-weight: var(--float-weight, 400); padding: 8px 10px; }
                 .rh-flower-btn { padding: 8px 8px; }
                 /* 我的貨攤：花數彙總行 */
                 .rh-stall-flowers {
                     padding: 8px 10px;
                     font-size: calc(12px * var(--app-text-scale, 1));
-                    font-weight: 700;
+                    font-weight: var(--float-weight, 400);
                     color: var(--rh-link);
                     background: var(--rh-selected);
                     border-bottom: 1px solid var(--ui-hairline);
@@ -2534,7 +2535,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-key-warning svg, .rh-key-danger svg { display: inline; vertical-align: -3px; }
                 .rh-notice-body { flex-direction: column; align-items: stretch; gap: 10px; line-height: 1.6; }
                 .rh-notice-body p { margin: 0; }
-                .rh-notice-no { font-weight: 700; margin-right: 2px; }
+                .rh-notice-no { font-weight: var(--float-weight, 400); margin-right: 2px; }
                 .rh-dialog-footer {
                     display: flex;
                     flex-wrap: wrap;
@@ -2546,7 +2547,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-import-filename {
                     padding: 8px 12px 0;
                     font-size: calc(12px * var(--app-text-scale, 1));
-                    font-weight: 700;
+                    font-weight: var(--float-weight, 400);
                     color: var(--c-text-title);
                     word-break: break-all;
                     line-height: 1.5;
@@ -2590,7 +2591,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 }
                 .rh-dest:active { background: var(--rh-link); }
                 .rh-dest:active .rh-dest-label, .rh-dest:active .rh-dest-hint { color: var(--c-panel); }
-                .rh-dest-label { font-size: calc(13px * var(--app-text-scale, 1)); color: var(--c-text-title); font-weight: 700; }
+                .rh-dest-label { font-size: calc(13px * var(--app-text-scale, 1)); color: var(--c-text-title); font-weight: var(--float-weight, 400); }
                 .rh-dest-hint { font-size: calc(11px * var(--app-text-scale, 1)); color: var(--c-text); }
                 .rh-form { flex-direction: column; align-items: stretch; gap: 8px; }
                 .rh-form label, .rh-form-field {
@@ -2614,7 +2615,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     cursor: pointer;
                 }
                 .rh-fmt-btn:active, .rh-fmt-btn[data-active] { border-color: var(--rh-inset); background: var(--rh-selected); }
-                .rh-fmt-bold { font-weight: 700; }
+                .rh-fmt-bold { font-weight: var(--float-weight, 400); }
                 .rh-sticker-panel {
                     display: grid;
                     grid-template-columns: repeat(8, 1fr);
@@ -2667,7 +2668,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     margin-bottom: 5px;
                 }
                 .rh-preview-title {
-                    font-weight: 700;
+                    font-weight: var(--float-weight, 400);
                     font-size: calc(14px * var(--app-text-scale, 1));
                     border-bottom: 1px solid var(--ui-hairline);
                     padding-bottom: 4px;

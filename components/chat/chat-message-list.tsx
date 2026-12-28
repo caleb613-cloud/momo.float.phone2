@@ -3,13 +3,14 @@
 import React, { useState, useEffect, useSyncExternalStore } from "react";
 import { MessageCircle, Pin, UserPlus, Users, X } from "lucide-react";
 import { ComposeLineIcon, SearchLineIcon } from "./chat-art-icons";
-import { CHAT_MESSAGE_PUSHED_EVENT, loadChatSessions, loadChatContacts, ChatSession, createOrGetSession, createGroupSession, pushChatMessage, addChatContact, loadChatMessages, getLastVisibleSessionMessage, getChatMessagePreview } from "@/lib/chat-storage";
+import { CHAT_MESSAGE_PUSHED_EVENT, loadChatSessions, loadChatContacts, ChatSession, createOrGetSession, createGroupSession, pushChatMessage, getLastVisibleSessionMessage, getChatMessagePreview } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderByCharacter, orderCharacters } from "@/lib/character-view";
 import { Character } from "@/lib/character-types";
 import { resolveUserIdentity, USER_IDENTITIES_UPDATED_EVENT } from "@/lib/settings-storage";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
-import { clearRequestsForCharacter, dispatchFriendRequestUpdated } from "@/lib/friend-request-storage";
+import { addFriend } from "@/lib/add-friend";
 import { UserProfilePanel } from "./user-profile-panel";
 import { useChatEntrance } from "./use-chat-entrance";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
@@ -92,6 +93,7 @@ function formatListTime(value: string): string {
 const NOT_LOADED: ChatSession[] = [];
 
 type ChatMessageListProps = {
+    initialTab?: "all" | "group";
     /** 清單讀到（或重讀）會話時交給外層，底部分頁列的未讀總數沿用這一份 */
     onSessionsLoaded?: (sessions: ChatSession[]) => void;
     onCloseApp: () => void;
@@ -100,7 +102,7 @@ type ChatMessageListProps = {
     onSelectMascot: () => void;
 };
 
-export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, onSelectMascot, onSessionsLoaded }: ChatMessageListProps) {
+export function ChatMessageList({ initialTab = "all", onCloseApp, activeSession, onSelectSession, onSelectMascot, onSessionsLoaded }: ChatMessageListProps) {
     const pageRef = React.useRef<HTMLDivElement>(null);
     const enter = useChatEntrance("messages", pageRef);
     // 分頁籤黏到標題列下面時才補一片天空遮住捲過去的列
@@ -118,7 +120,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
     useEffect(() => { if (sessions !== NOT_LOADED) onSessionsLoaded?.(sessions); }, [onSessionsLoaded, sessions]);
     const [listFilter, setListFilter] = useState("");
     const [isSearching, setIsSearching] = useState(false);
-    const [listTab, setListTab] = useState<"all" | "private" | "group">("all");
+    const [listTab, setListTab] = useState<"all" | "private" | "group">(initialTab);
     const [showPlusMenu, setShowPlusMenu] = useState(false);
     const plusMenuRef = React.useRef<HTMLSpanElement>(null);
     useEffect(() => {
@@ -391,7 +393,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
 
                             {/* 已有角色卡但還不在聯絡人裡的直接列出來，打字就即時篩 */}
                             <AddFriendCandidates
-                                characters={loadCharacters()}
+                                characters={orderCharacters(loadCharacters())}
                                 contactIds={new Set(loadChatContacts().map(c => c.characterId))}
                                 query={searchQuery}
                                 onPick={setSearchResult}
@@ -437,7 +439,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                                         )}
                                     </div>
                                     <div className="menu-label-group">
-                                        <div className="ts-18 font-bold text-[var(--c-text-title)] mb-1">{searchResult.name || "UNNAMED"}</div>
+                                        <div className="ts-18 text-[var(--c-text-title)] mb-1">{searchResult.name || "未命名"}</div>
                                         <div className="menu-desc">帳號：{searchResult.wechatID || searchResult.id}</div>
                                     </div>
                                 </div>
@@ -453,8 +455,8 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
 
                     {isSendingRequest && searchResult && (
                         <div className="page-menu">
-                            <p className="menu-group-desc mx-0">傳送好友申請</p>
                             <div className="menu-group">
+                                <p className="menu-group-title">傳送好友申請</p>
                                 <div className="menu-item !items-start">
                                     <textarea
                                         autoFocus
@@ -471,50 +473,9 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                             <div className="flex flex-col gap-3">
                                 <button
                                     onClick={() => {
-                                        // 1. Add to contacts
-                                        addChatContact(searchResult.id);
-                                        clearRequestsForCharacter(searchResult.id);
-                                        dispatchFriendRequestUpdated();
-                                        // 2. Create or get session
-                                        const newSession = createOrGetSession(searchResult.id);
-
-                                        // Check if re-adding (session already has messages)
-                                        const isReAdd = loadChatMessages(newSession.id).length > 0;
-
-                                        // Resolve character-bound user identity
-                                        const charIdentity = resolveUserIdentity(searchResult.id, "chat");
-                                        const userName = charIdentity?.name || identity?.name || "你";
-
-                                        // 3. Insert system message(s)
-                                        if (isReAdd) {
-                                            // Re-add: single message with both lines for memory
-                                            const charName = searchResult.name || "使用者";
-                                            pushChatMessage({
-                                                sessionId: newSession.id,
-                                                role: "system",
-                                                content: `${userName}向${charName}發起了好友申請\n${charName}通過了好友申請`,
-                                                status: "sent"
-                                            });
-                                            // Set flag to trigger AI reply on chat room mount
-                                            kvSet(PENDING_REPLY_PREFIX + newSession.id, "1");
-                                        } else {
-                                            pushChatMessage({
-                                                sessionId: newSession.id,
-                                                role: "system",
-                                                content: `${userName}已添加了${searchResult.name || "使用者"}，現在可以開始聊天了。`,
-                                                status: "sent"
-                                            });
-                                        }
-
-                                        // 4. Insert user greeting message if any
-                                        if (greetingText.trim()) {
-                                            pushChatMessage({
-                                                sessionId: newSession.id,
-                                                role: "user",
-                                                content: greetingText.trim(),
-                                                status: "sent"
-                                            });
-                                        }
+                                        const { session: newSession, readded } = addFriend(searchResult.id, { greeting: greetingText, fallbackUserName: identity?.name });
+                                        // 重新加回來的：進聊天室後他會先回一句
+                                        if (readded) kvSet(PENDING_REPLY_PREFIX + newSession.id, "1");
 
                                         // 6. Open Chat
                                         setSessions(loadChatSessions());
@@ -559,19 +520,19 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
             {mergePrompt && (
                 <div className="modal-overlay" onClick={() => setMergePrompt(null)}>
                     <div className="modal-dialog" onClick={e => e.stopPropagation()}>
-                        <span className="modal-header-title">檢測到相同角色的重複會話</span>
+                        <span className="modal-header-title">偵測到相同角色的重複對話</span>
                         <p className="ts-13 text-[var(--c-text)] opacity-80 mb-3">
-                            勾選要合併的組：聊天記錄（含線下）將併入最近活躍的會話，其餘重複會話被刪除；不勾選的組之後不再提醒。
+                            勾選要合併的組：聊天記錄（含線下）將併入最近活躍的對話，其餘重複對話被刪除；不勾選的組之後不再提醒。
                         </p>
                         <div className="flex flex-col gap-2 w-full max-h-[40vh] overflow-y-auto mb-3">
                             {mergePrompt.map(group => (
                                 <div key={group.signature} className="flex items-center gap-3 p-2 rounded-lg bg-[var(--c-input)]">
                                     <div className="flex-1 overflow-hidden">
-                                        <div className="ts-14 font-medium text-[var(--c-text-title)] truncate">
+                                        <div className="ts-14 text-[var(--c-text-title)] truncate">
                                             {group.isGroup ? "群聊 " : "單聊 "}{group.label}
                                         </div>
                                         <div className="ts-12 text-[var(--c-icon)] truncate">
-                                            {group.sessions.length} 個會話
+                                            {group.sessions.length} 個對話
                                             {group.isGroup ? ` · 成員：${group.memberNames.join("、")}` : ""}
                                         </div>
                                     </div>
@@ -673,8 +634,8 @@ function MascotSessionItem({
             </div>
             <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center gap-1">
                 <div className="flex justify-between items-center">
-                    <span className="ts-16 font-medium text-[var(--c-text-title)] truncate">{name}</span>
-                    <span className="chat-inbox-time ts-12 text-[var(--c-icon)] font-medium">AI</span>
+                    <span className="ts-16 text-[var(--c-text-title)] truncate">{name}</span>
+                    <span className="chat-inbox-time ts-12 text-[var(--c-icon)]">AI</span>
                 </div>
                 <div className="flex justify-between items-center gap-2">
                     <span className="ts-13 text-[var(--c-text)] opacity-80 truncate font-normal">
@@ -690,7 +651,7 @@ function ContactPicker({ onClose, onSelect }: { onClose: () => void; onSelect: (
     const contacts = loadChatContacts();
     const chars = loadCharacters();
 
-    const enrichedContacts = contacts
+    const enrichedContacts = orderByCharacter(contacts, c => c.characterId)
         .map(c => ({ ...c, char: chars.find(ch => ch.id === c.characterId) }))
         .filter(c => c.char) as (typeof contacts[number] & { char: Character })[];
 
@@ -776,10 +737,10 @@ function SessionItem({ session, onSelect, isPinned }: { session: ChatSession, on
             {isPinned && <span className="chat-inbox-pin"><Pin size={11} aria-label="已置頂" /></span>}
             <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center gap-1">
                 <div className="flex justify-between items-center">
-                    <span className="ts-16 font-medium text-[var(--c-text-title)] truncate">
-                        {isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || `User_${session.contactId.slice(-4)}`)}
+                    <span className="ts-16 text-[var(--c-text-title)] truncate">
+                        {isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || `使用者 ${session.contactId.slice(-4)}`)}
                     </span>
-                    <span className="chat-inbox-time ts-12 text-[var(--c-icon)] font-medium">
+                    <span className="chat-inbox-time ts-12 text-[var(--c-icon)]">
                         {formatListTime(displayTime)}
                     </span>
                 </div>

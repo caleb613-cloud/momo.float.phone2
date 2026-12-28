@@ -655,7 +655,7 @@ export function PhoneThemeApp({
             <div className="grid grid-cols-2 gap-8 py-1">
               <button
                 type="button"
-                className="inline-flex min-h-[74px] flex-col items-center justify-center gap-2 bg-transparent px-2 text-xs font-bold text-[var(--c-text-title)] transition-all active:scale-95 disabled:opacity-40"
+                className="inline-flex min-h-[74px] flex-col items-center justify-center gap-2 bg-transparent px-2 text-xs text-[var(--c-text-title)] transition-all active:scale-95 disabled:opacity-40"
                 onClick={() => importFileRef.current?.click()}
                 disabled={themeTransferBusy}
               >
@@ -666,7 +666,7 @@ export function PhoneThemeApp({
               </button>
               <button
                 type="button"
-                className="inline-flex min-h-[74px] flex-col items-center justify-center gap-2 bg-transparent px-2 text-xs font-bold text-[var(--c-text-title)] transition-all active:scale-95 disabled:opacity-40"
+                className="inline-flex min-h-[74px] flex-col items-center justify-center gap-2 bg-transparent px-2 text-xs text-[var(--c-text-title)] transition-all active:scale-95 disabled:opacity-40"
                 onClick={handleExportTheme}
                 disabled={themeTransferBusy}
               >
@@ -731,14 +731,14 @@ export function PhoneThemeApp({
                     <Bookmark size={18} strokeWidth={1.75} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="line-clamp-2 break-words ts-14 font-semibold text-[var(--c-text-title)]">{preset.name}</div>
+                    <div className="line-clamp-2 break-words ts-14 text-[var(--c-text-title)]">{preset.name}</div>
                     <div className="mt-0.5 ts-10 text-[var(--c-icon)]">
                       {new Date(preset.updatedAt).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                     </div>
                   </div>
                   <button
                     type="button"
-                    className="inline-flex h-9 min-w-[56px] shrink-0 items-center justify-center gap-1 rounded-xl px-2 ts-11 font-semibold transition active:scale-95 disabled:opacity-40"
+                    className="inline-flex h-9 min-w-[56px] shrink-0 items-center justify-center gap-1 rounded-xl px-2 ts-11 transition active:scale-95 disabled:opacity-40"
                     style={{ background: "var(--c-icon-active)", color: "var(--c-on-active)" }}
                     disabled={Boolean(presetBusyId)}
                     onClick={() => void handleApplyThemePreset(preset)}
@@ -833,7 +833,7 @@ export function PhoneThemeApp({
             </p>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text)" }}>{"頂部偏移"}</span>
-              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text-title)", fontWeight: 600 }}>{statusBarTop}px</span>
+              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text-title)", fontWeight: "var(--float-weight, 400)" }}>{statusBarTop}px</span>
             </div>
             <input
               type="range"
@@ -850,7 +850,7 @@ export function PhoneThemeApp({
               data-ui="slider"
             />
             <p style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--c-icon)", lineHeight: 1.4 }}>
-              {"調節狀態列文字和圖示的垂直位置，適配不同裝置。可設為負值上移（頂部空間偏大的瀏覽器如 Edge 適用）。點「重置」恢復預設值。"}
+              {"調節狀態列文字和圖示的垂直位置，配合不同裝置。可設為負值上移（頂部空間偏大的瀏覽器如 Edge 適用）。點「重置」恢復預設值。"}
             </p>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
               <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text)" }}>{"隱藏靈動島"}</span>
@@ -875,7 +875,7 @@ export function PhoneThemeApp({
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
               <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text)" }}>{"狀態列佔位上移"}</span>
-              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text-title)", fontWeight: 600 }}>{draft.statusBarDropPx ?? 0}px</span>
+              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text-title)", fontWeight: "var(--float-weight, 400)" }}>{draft.statusBarDropPx ?? 0}px</span>
             </div>
             <input
               type="range"
@@ -922,13 +922,14 @@ const COLOR_ITEMS: ColorItem[] = [
 
 /** Parse any CSS color string into { hex, alpha } */
 function parseColorAlpha(val: string): { hex: string; alpha: number } {
-  const rgbaMatch = val.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/);
+  const rgbaMatch = val.match(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*([\d.]+)(%?))?\s*\)/);
   if (rgbaMatch) {
     const r = Number(rgbaMatch[1]), g = Number(rgbaMatch[2]), b = Number(rgbaMatch[3]);
-    const a = rgbaMatch[4] !== undefined ? Number(rgbaMatch[4]) : 1;
+    const a = rgbaMatch[4] !== undefined ? Number(rgbaMatch[4]) / (rgbaMatch[5] ? 100 : 1) : 1;
     const hex = `#${[r, g, b].map(c => c.toString(16).padStart(2, "0")).join("")}`;
     return { hex, alpha: a };
   }
+  if (/^#[\da-f]{4}$/i.test(val)) return parseColorAlpha(`#${[...val.slice(1)].map(c => c + c).join("")}`);
   if (val.startsWith("#") && (val.length === 4 || val.length === 7 || val.length === 9)) {
     if (val.length === 9) {
       const a = parseInt(val.slice(7, 9), 16) / 255;
@@ -955,7 +956,11 @@ function readCurrentColors(): Record<string, string> {
     context.fillStyle = getComputedStyle(probe).color;
     context.fillRect(0, 0, 1, 1);
     const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
-    if (a) colors[key] = `rgba(${r}, ${g}, ${b}, ${Number((a / 255).toFixed(3))})`;
+    // 全透明也是她設定的顏色，照樣讀回來（色相從算好的值拿，畫布上會變黑）
+    if (!a) {
+      const { hex, alpha } = parseColorAlpha(getComputedStyle(probe).color);
+      if (alpha === 0) colors[key] = buildColor(hex, 0);
+    } else colors[key] = `rgba(${r}, ${g}, ${b}, ${Number((a / 255).toFixed(3))})`;
   }
   probe.remove();
   return colors;
@@ -1038,7 +1043,7 @@ function PalettePresetPage({
                     }}>
                     <div className="absolute inset-0" style={{ background: currentValue }} />
                   </div>
-                  <div className="ts-10 font-medium mt-1 text-center leading-tight truncate w-full">{seed.label}</div>
+                  <div className="ts-10 mt-1 text-center leading-tight truncate w-full">{seed.label}</div>
                 </div>
               );
             })}
@@ -1067,7 +1072,7 @@ function PalettePresetPage({
                     <span className="ui-slider-value">{Math.round(alpha * 100)}%</span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="ts-12 font-medium">{seed.label}</span>
+                    <span className="ts-12">{seed.label}</span>
                     <span className="ts-10 text-[var(--c-text)] font-mono">{seed.key}</span>
                   </div>
                 </div>
@@ -1079,7 +1084,7 @@ function PalettePresetPage({
       <div className="flex items-center gap-2 mt-4">
         <button
           type="button"
-          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
+          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
           onClick={() => { if (customCount) setConfirmReset(true); else handleReset(); }}
         >
           <RotateCcw size={15} strokeWidth={1.8} />
@@ -1087,7 +1092,7 @@ function PalettePresetPage({
         </button>
         <button
           type="button"
-          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-4 text-xs text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
           onClick={handleApplyAll}
         >
           <PaintBucket size={15} strokeWidth={1.8} />
@@ -1257,7 +1262,7 @@ function TextScalePage({
           <div className="mb-2 flex justify-end">
             <button
               type="button"
-              className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-black/10 bg-white/70 px-3 ts-11 font-medium text-[var(--c-text)] shadow-sm transition-all hover:bg-white active:scale-95 focus:outline-none"
+              className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-black/10 bg-white/70 px-3 ts-11 text-[var(--c-text)] shadow-sm transition-all hover:bg-white active:scale-95 focus:outline-none"
               onClick={() => setConfirmFontClear(true)}
               title="清除上傳字型"
             >
@@ -1646,7 +1651,7 @@ function IconSkinPage({
       {(Object.keys(activeSkins).length > 0 || draft.dockSkinAssetId) && (
         <button
           type="button"
-          className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
+          className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
           onClick={() => setConfirmResetAll(true)}
         >
           <RotateCcw size={15} strokeWidth={1.8} />
@@ -1952,7 +1957,7 @@ function WidgetManagerPage({
       <div className="flex flex-col gap-4">
         <div className="flex flex-col items-center justify-center pt-2 pb-4 border-b border-black/5">
           <button
-             className={`px-6 py-2.5 rounded-[20px] text-sm font-bold shadow-sm transition-all focus:outline-none ${(showStudio && !editingTemplate) ? 'bg-gray-200 text-gray-700 hover:bg-gray-300' : 'bg-black text-white hover:bg-gray-800 hover:shadow-md active:scale-95'}`}
+             className={`px-6 py-2.5 rounded-[20px] text-sm shadow-sm transition-all focus:outline-none ${(showStudio && !editingTemplate) ? 'bg-gray-200 text-gray-700 hover:bg-gray-300' : 'bg-black text-white hover:bg-gray-800 hover:shadow-md active:scale-95'}`}
              onClick={() => {
                if (showStudio && !editingTemplate) {
                  setShowStudio(false);
@@ -1964,7 +1969,7 @@ function WidgetManagerPage({
           >
             {(showStudio && !editingTemplate) ? "收起面板" : <><Plus size={16} strokeWidth={1.6} className="inline-block align-[-3px] mr-1" aria-hidden="true" />建立新元件</>}
           </button>
-          <p className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)] font-medium mt-3">建立和管理個性化桌面元件</p>
+          <p className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)] mt-3">建立和管理個性化桌面元件</p>
         </div>
         
         {/* 新建面板（頂部）。編輯已有元件改為在該元件下方就地展開。 */}
@@ -1988,7 +1993,7 @@ function WidgetManagerPage({
       <div className="wm-catalog" style={{ marginTop: 8 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
           <h3 className="wm-catalog-title" style={{ margin: 0 }}>{"元件倉庫"}</h3>
-          <span className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)] font-medium">長按桌面上的圖示或元件，再點「新增」</span>
+          <span className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)]">長按桌面上的圖示或元件，再點「新增」</span>
         </div>
         <div className="wm-catalog-list">
           {mergedCatalog.map((entry) => {
@@ -2018,7 +2023,7 @@ function WidgetManagerPage({
                       setConfirmDeleteId(entry.type);
                     }}
                   >
-                   <span className="mb-[2px] leading-none text-sm font-bold">×</span>
+                   <span className="mb-[2px] leading-none text-sm">×</span>
                   </button>
                 )}
                 <div role="button" tabIndex={0} onClick={() => {

@@ -175,7 +175,7 @@
 .chrome :global(.reading-debug-card) { background: var(--rd-paper); box-shadow: none; }
 .chrome :is(:global(.reading-debug-line), :global(.reading-debug-hint)) { font-size: var(--art-small); }
 .chrome :global(.reading-loading-page) { border-color: var(--rd-line); background: linear-gradient(90deg, var(--rd-pill) 0 5px, transparent 5px), var(--rd-paper-raised); box-shadow: 0 10px 22px rgb(var(--rd-drop) / 14%); }
-.chrome :global(.reading-loading-title) { font-family: var(--rd-face); font-weight: 500; }
+.chrome :global(.reading-loading-title) { font-family: var(--rd-face); font-weight: var(--float-weight, 400); }
 .chrome :global(.reading-loading-lines span) { background-image: linear-gradient(90deg, transparent, var(--rd-track), transparent); }
 @media (prefers-reduced-motion: reduce) {
   .chrome :global(.reading-loading-view) *, .chrome :global(.reading-status-float) { animation: none; }

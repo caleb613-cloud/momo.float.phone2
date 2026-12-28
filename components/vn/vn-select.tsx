@@ -4,11 +4,15 @@ import { useMemo, useState, useRef, useLayoutEffect } from "react";
 import { ChevronDown, ImagePlus } from "lucide-react";
 import { BackIcon, MoreIcon } from "./vn-ui";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { DEFAULT_VN_SUMMARY_PROMPT } from "@/lib/vn-engine";
 import { DEFAULT_VN_BILINGUAL_PROMPT } from "@/lib/bilingual-prompt-defaults";
 import { loadMemoryConfig, saveMemoryConfig } from "@/lib/memory-storage";
 import { loadVnConfig, loadVnSessions, saveVnConfig } from "@/lib/vn-storage";
 import { Toggle } from "@/components/ui/form";
+import { StyleChoice } from "@/components/ui/style-choice";
+import { saveAppStyle, savedAppStyle } from "@/lib/app-styles";
 import { APP_PLAIN_DESCRIPTIONS } from "@/lib/desktop-config";
 
 interface VnSelectProps {
@@ -35,6 +39,7 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
   const [activeId, setActiveId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [, refreshStyle] = useState(0);
   const [editingPrompt, setEditingPrompt] = useState("");
   const [expandedPromptPanel, setExpandedPromptPanel] = useState<VnPromptPanel | null>(null);
   const [bilingualTranslationEnabled, setBilingualTranslationEnabled] = useState(() => loadVnConfig("bilingualTranslationEnabled") !== "0");
@@ -43,7 +48,7 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
 
   const currentTheme = vnTheme || "default";
   const characters = useMemo(() => {
-    return loadCharacters().map((c) => ({
+    return visibleCharacters("vnmode", loadCharacters()).map((c) => ({
       id: c.id,
       name: c.name,
       subtitle: c.personality?.slice(0, 20) || undefined,
@@ -112,7 +117,7 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
         {characters.length > 0 && <p>{characters.length} 位角色 · 點選分鏡展開章節資訊</p>}
       </div>
       {characters.length === 0 ? (
-        <div className="vns-empty">請先建立角色</div>
+        <div className="vns-empty"><p><NoOneHere hidden={loadCharacters().length > 0}>請先建立角色</NoOneHere></p></div>
       ) : (
         <div className="vns-strips" ref={scrollRef}>
           {characters.map((char, index) => {
@@ -137,6 +142,7 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
                     </span>
                   </span>
                 </button>
+                {active && <StyleChoice app="vn" className="vns-styles" value={savedAppStyle("vn", char.id).id} onChange={id => { saveAppStyle("vn", char.id, id); refreshStyle(n => n + 1); }} />}
                 {active && <button className="vns-enter" onClick={() => onSelect(char.id)}>開始</button>}
               </div>
             );

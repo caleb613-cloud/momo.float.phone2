@@ -1,6 +1,7 @@
 // lib/llm-cut.ts — 模型寫到一半停了（長度上限、安全過濾、其他）：夢境與劇情共用的判斷與提示文字。
 import { isSafetyFinishReason, isTruncationFinishReason } from "./api-helpers";
 import { isGeminiSafetyReason } from "./gemini-safety";
+import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 
 export type LlmCut = "length" | "safety" | "gemini_safety" | "other";
 
@@ -27,6 +28,28 @@ const APP_LABELS: Array<[RegExp, string]> = [
   [/^xiaohongshu/, "小紅書"], [/^interview/, "在場"], [/^checkphone/, "查手機"], [/^game/, "遊戲"], [/^vn/, "漫卷"],
   [/^cocreate/, "共創"], [/^mixology/, "特調"], [/^dwelling/, "棲所"], [/^black_market/, "小劇場"], [/^letters/, "時光信"], [/^threads/, "脆"],
 ];
+/** 沒有收尾記號就結束的服務：連兩次都這樣就是它的習慣，不再提醒；哪天又有收尾記號就重新算 */
+const NO_END_KEY = "float_llm_no_end_v1";
+registerKvMigration(NO_END_KEY);
+const noEndTimes = new Map<string, number>();
+const knownNoEnd = (): string[] => { try { const list: unknown = JSON.parse(kvGet(NO_END_KEY) ?? "[]"); return Array.isArray(list) ? list.filter((item): item is string => typeof item === "string") : []; } catch { return []; } };
+
+/** 串流收完時記一筆。回傳這次有沒有提醒「可能沒收完」 */
+export function noteStreamEnd(service: string, ended: boolean): boolean {
+  const known = knownNoEnd();
+  if (ended) {
+    noEndTimes.delete(service);
+    if (known.includes(service)) kvSet(NO_END_KEY, JSON.stringify(known.filter(item => item !== service)));
+    return false;
+  }
+  if (known.includes(service)) return false;
+  const times = (noEndTimes.get(service) ?? 0) + 1;
+  noEndTimes.set(service, times);
+  if (times >= 2) kvSet(NO_END_KEY, JSON.stringify([...known, service].slice(-20)));
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("global-notice", { detail: "這次的回覆沒有收到結束記號，可能沒收完。收到的都留著了" }));
+  return true;
+}
+
 let lastNoticeAt = 0;
 
 /** 寫到長度上限、被過濾切斷，而呼叫的 App 沒有自己說明時：跳一則提示。不重試、不多送一次。 */

@@ -169,7 +169,7 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
                         )}
                         {sort === "hot" && hotComments.length > 0 && (
                             <button className="mcmt-more" onClick={() => setSort("new")}>
-                                檢視全部 {total.toLocaleString()} 條評論
+                                檢視全部 {total.toLocaleString()} 則留言
                             </button>
                         )}
                     </>
@@ -234,7 +234,7 @@ function CommentItem({ comment, songId, resType = 0 }: { comment: NeteaseComment
                 </div>
                 {(comment.replyCount ?? 0) > 0 && (
                     <button className="mcmt-replies-toggle" onClick={toggleReplies}>
-                        {expanded ? "收起回覆" : `檢視 ${comment.replyCount} 條回覆`}
+                        {expanded ? "收起回覆" : `檢視 ${comment.replyCount} 則回覆`}
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={expanded ? { transform: "rotate(180deg)" } : undefined}><path d="m6 9 6 6 6-6" /></svg>
                     </button>
                 )}

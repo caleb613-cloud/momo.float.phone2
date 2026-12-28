@@ -2,18 +2,23 @@
 // 其他局、開新的一局、重寫、提前結束收在右上選單。
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronRight, MoreHorizontal, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
+import { saveAppStyle, savedAppStyle } from "@/lib/app-styles";
+import { StyleChoice } from "@/components/ui/style-choice";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronRight, Cloud, MoreHorizontal, Pencil, Plus, Trash2, Undo2, X } from "lucide-react";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { PageShell } from "@/components/ui/page-shell";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadCharacters } from "@/lib/character-storage";
+import { hiddenIdsIn, visibleCharacters } from "@/lib/character-view";
+import { useCharacterView } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import {
     STRATEGY_MODES, STRATEGY_UPDATED_EVENT, STRATEGY_WORLDS,
     answerStrategyQuiz, answerStrategyScene, answeredRounds, deleteStrategyGame, draftStrategyQuiz,
-    MAX_STRATEGY_GAMES, finishStrategyGame, gamesToDropForNew, loadStrategyGames, quizHits, rerollStrategyScene, retryStrategyOptions, sceneCutMidway, sceneUnfinished, startStrategyGame,
-    type QuizOption, type StrategyGame, type StrategyMode, type StrategyRound,
+    MAX_STRATEGY_GAMES, finishStrategyGame, gamesToDropForNew, loadStrategyGames, quizTallyText, rerollStrategyScene, retryStrategyOptions, sceneCutMidway, sceneUnfinished, startStrategyGame,
+    type QuizOption, type StrategyGame, type StrategyMode, type StrategyRound, continueStrategyGame, currentBelief, restStrategyGame,
 } from "@/lib/strategy-book";
 import { LLM_CUT_MESSAGES } from "@/lib/llm-cut";
 import { splitProse } from "@/lib/prose-segments";
@@ -22,8 +27,12 @@ import { getGenerationNote, isGenerationRunning, runGenerationOnce } from "@/lib
 import { useGenerationFailure, useGenerationRunning } from "@/lib/use-generation-running";
 
 type CharLite = { id: string; name: string; avatar: string | null };
-/** main＝那一局本身（一局都沒有就是還沒開始）；從「所有的局」點進來的，返回要回到清單 */
-type View = { kind: "main"; id?: string; fromList?: boolean } | { kind: "list" } | { kind: "new"; from: View };
+/**
+ * main＝那一局本身（一局都沒有就是還沒開始）；從「所有的局」點進來的，返回要回到清單。
+ * new 沒有 from＝攻略本的首頁：從一局返回會到這裡，再返回才離開。
+ */
+type ListView = { kind: "list"; from: View };
+type View = { kind: "main"; id?: string; list?: ListView } | ListView | { kind: "new"; from?: View };
 type MenuItem = { label: string; onSelect: () => void; disabled?: boolean };
 
 const SCENE = "/art/strategy/mist.webp";
@@ -232,6 +241,17 @@ function NovelText({ text, className }: { text: string; className: string }) {
     );
 }
 
+/** 他那邊：她不在場時的片段，跟在正文後面 */
+function HisSide({ text }: { text?: string }) {
+    if (!text) return null;
+    return (
+        <section className="strategy-his-side" aria-label="他那邊">
+            <h3><span>他那邊</span></h3>
+            {text.split(/\n+/).map((line, i) => <p key={i}>{line}</p>)}
+        </section>
+    );
+}
+
 function DeltaTag({ delta }: { delta?: number }) {
     if (delta === undefined) return null;
     return <span className="strategy-delta" data-sign={delta > 0 ? "up" : delta < 0 ? "down" : "flat"}>{delta > 0 ? `+${delta}` : delta}</span>;
@@ -239,9 +259,9 @@ function DeltaTag({ delta }: { delta?: number }) {
 
 export function StrategyApp({ onClose }: { onClose: () => void }) {
     const [chars, setChars] = useState<CharLite[] | null>(null);
-    const [games, setGames] = useState<StrategyGame[]>([]);
+    const [allGames, setGames] = useState<StrategyGame[]>([]);
     // 開場還在寫就回到「開新的一局」等它
-    const [view, setView] = useState<View>(() => isGenerationRunning(NEW_GAME_RUN_KEY) ? { kind: "new", from: { kind: "main" } } : { kind: "main" });
+    const [view, setView] = useState<View>(() => isGenerationRunning(NEW_GAME_RUN_KEY) ? { kind: "new" } : { kind: "main" });
     const listTop = useRef(0);
 
     useEffect(() => {
@@ -254,20 +274,27 @@ export function StrategyApp({ onClose }: { onClose: () => void }) {
         return () => window.removeEventListener(STRATEGY_UPDATED_EVENT, refresh);
     }, []);
 
+    // 隱藏的角色：不能選，他的局也先收起來（都還在，取消隱藏就回來）
+    useCharacterView();
+    const hidden = new Set(hiddenIdsIn("strategy"));
+    const games = hidden.size ? allGames.filter(g => !hidden.has(g.characterId)) : allGames;
+    const pickable = visibleCharacters("strategy", chars ?? []);
+
     // 資料讀到前只鋪底圖，不閃空白頁
     if (!chars) return <StrategyPage title="攻略本" onBack={onClose}>{null}</StrategyPage>;
 
     if (view.kind === "new") {
-        return <NewGame chars={chars} onBack={() => setView(view.from)} onStarted={id => setView({ kind: "main", id })} />;
+        return <NewGame chars={chars} pickable={pickable} onBack={() => view.from ? setView(view.from) : onClose()} onList={games.length ? () => setView({ kind: "list", from: view }) : undefined} onStarted={id => setView({ kind: "main", id })} />;
     }
     if (view.kind === "list") {
         return (
             <GameList
                 games={games}
                 chars={chars}
+                canStart={pickable.length > 0}
                 keepTop={listTop}
-                onBack={() => { listTop.current = 0; setView({ kind: "main" }); }}
-                onOpen={id => setView({ kind: "main", id, fromList: true })}
+                onBack={() => { listTop.current = 0; setView(view.from); }}
+                onOpen={id => setView({ kind: "main", id, list: view })}
                 onNew={() => setView({ kind: "new", from: view })}
             />
         );
@@ -275,27 +302,27 @@ export function StrategyApp({ onClose }: { onClose: () => void }) {
 
     // 最近動過的那局排最前面
     const game = games.find(g => g.id === view.id) ?? games[0];
-    if (!game) return <EmptyStage chars={chars} onBack={onClose} onNew={() => setView({ kind: "new", from: view })} />;
+    if (!game) return <EmptyStage chars={pickable} allHidden={chars.length > 0} onBack={onClose} onNew={() => setView({ kind: "new", from: view })} />;
     return (
         <GameView
             key={game.id}
             game={game}
             char={chars.find(c => c.id === game.characterId)}
-            onBack={view.fromList ? () => setView({ kind: "list" }) : onClose}
+            onBack={() => setView(view.list ?? { kind: "new" })}
             onNew={() => setView({ kind: "new", from: { ...view, id: game.id } })}
-            onList={() => setView({ kind: "list" })}
+            onList={() => setView(view.list ?? { kind: "list", from: { kind: "main", id: game.id } })}
         />
     );
 }
 
 /** 一局都沒有：人物、一句話、開始 */
-function EmptyStage({ chars, onBack, onNew }: { chars: CharLite[]; onBack: () => void; onNew: () => void }) {
+function EmptyStage({ chars, allHidden, onBack, onNew }: { chars: CharLite[]; allHidden: boolean; onBack: () => void; onNew: () => void }) {
     const defaultId = pickDefaultCharacterId(chars);
     const char = chars.find(c => c.id === defaultId) ?? chars[0];
     if (!char) {
         return (
             <StrategyPage title="攻略本" onBack={onBack}>
-                <p className="strategy-empty">還沒有角色，先到「角色」建一個</p>
+                <p className="strategy-empty"><NoOneHere hidden={allHidden}>還沒有角色，先到「角色」建一個</NoOneHere></p>
             </StrategyPage>
         );
     }
@@ -315,9 +342,10 @@ function EmptyStage({ chars, onBack, onNew }: { chars: CharLite[]; onBack: () =>
     );
 }
 
-function GameList({ games, chars, keepTop, onBack, onOpen, onNew }: {
+function GameList({ games, chars, canStart, keepTop, onBack, onOpen, onNew }: {
     games: StrategyGame[];
     chars: CharLite[];
+    canStart: boolean;
     keepTop: { current: number };
     onBack: () => void;
     onOpen: (id: string) => void;
@@ -335,11 +363,11 @@ function GameList({ games, chars, keepTop, onBack, onOpen, onNew }: {
                     <span className="strategy-game-info">
                         <span className="strategy-game-title">{char?.name ?? "已刪除的角色"}・{modeLabel(g)}</span>
                         <span className="strategy-game-meta">
-                            <span>{g.status === "ended" ? (g.ending?.title || "已結束") : `第 ${Math.min(answeredRounds(g) + 1, g.totalRounds)}/${g.totalRounds} 回`}</span>
+                            <span>{g.status === "ended" ? (g.ending?.title || "已結束") : g.afterFrom !== undefined ? `之後的日子・第 ${g.rounds.length - g.afterFrom} 段` : `第 ${Math.min(answeredRounds(g) + 1, g.totalRounds)}/${g.totalRounds} 回`}</span>
                             <span>你的心動 {g.affection}</span>
                             <time dateTime={g.updatedAt}>{fmtDate(g.updatedAt)}</time>
                         </span>
-                        {g.status === "playing" && <RoundTrack game={g} />}
+                        {g.status === "playing" && g.afterFrom === undefined && <RoundTrack game={g} />}
                     </span>
                 </button>
                 <button type="button" className="strategy-icon-btn" aria-label="刪除這局" onClick={() => setDeleteTarget(g)}>
@@ -354,7 +382,7 @@ function GameList({ games, chars, keepTop, onBack, onOpen, onNew }: {
             quiet
             keepTop={keepTop}
             onBack={onBack}
-            foot={<FootButton icon={<Plus size={18} strokeWidth={1.2} aria-hidden="true" />} label="開新的一局" disabled={chars.length === 0} onClick={onNew} />}
+            foot={<FootButton icon={<Plus size={18} strokeWidth={1.2} aria-hidden="true" />} label="開新的一局" disabled={!canStart} onClick={onNew} />}
             dialog={deleteTarget && (
                 <ConfirmDialog
                     title="要刪掉這局嗎？"
@@ -385,11 +413,14 @@ function GameList({ games, chars, keepTop, onBack, onOpen, onNew }: {
     );
 }
 
-function NewGame({ chars, onBack, onStarted }: { chars: CharLite[]; onBack: () => void; onStarted: (id: string) => void }) {
-    const [charId, setCharId] = useState(() => pickDefaultCharacterId(chars));
+function NewGame({ chars, pickable, onBack, onList, onStarted }: { chars: CharLite[]; pickable: CharLite[]; onBack: () => void; onList?: () => void; onStarted: (id: string) => void }) {
+    const [charId, setCharId] = useState(() => pickDefaultCharacterId(pickable));
     const [mode, setMode] = useState<StrategyMode>("novel");
     const [world, setWorld] = useState(STRATEGY_WORLDS[0]);
     const [rounds, setRounds] = useState(8);
+    // 每位角色記得上次選的
+    const [picked, setPicked] = useState<Record<string, string>>({});
+    const style = picked[charId] ?? savedAppStyle("strategy", charId).id;
     const busy = useGenerationRunning(NEW_GAME_RUN_KEY);
     const [error, setError] = useState("");
     useGenerationFailure(NEW_GAME_RUN_KEY, setError);
@@ -419,7 +450,7 @@ function NewGame({ chars, onBack, onStarted }: { chars: CharLite[]; onBack: () =
         lastStartedId = null;
         try {
             await runGenerationOnce(NEW_GAME_RUN_KEY, async () => {
-                lastStartedId = (await startStrategyGame({ characterId: charId, mode, world, totalRounds: rounds })).id;
+                lastStartedId = (await startStrategyGame({ characterId: charId, mode, world, totalRounds: rounds, style })).id;
                 // 新的一局開成了才刪，沒寫成就什麼都不動
                 agreed.forEach(deleteStrategyGame);
             });
@@ -434,6 +465,7 @@ function NewGame({ chars, onBack, onStarted }: { chars: CharLite[]; onBack: () =
             title="開新的一局"
             quiet
             onBack={onBack}
+            menu={onList && [{ label: "所有的局", onSelect: onList }]}
             status={error ? <p className="strategy-status" role="alert"><ErrorText text={error} /></p> : undefined}
             foot={(
                 <button type="button" className="strategy-primary" disabled={busy || !charId} onClick={() => void start()}>
@@ -457,7 +489,8 @@ function NewGame({ chars, onBack, onStarted }: { chars: CharLite[]; onBack: () =
                 <section className="strategy-section">
                     <h2 className="strategy-label">誰來攻略你</h2>
                     <div className="strategy-chips" role="radiogroup" aria-label="角色">
-                        {chars.map(c => (
+                        {pickable.length === 0 && <NoOneHere hidden={chars.length > 0}>還沒有角色，先到「角色」建一個</NoOneHere>}
+                        {pickable.map(c => (
                             <button key={c.id} type="button" role="radio" aria-checked={c.id === charId} className="strategy-chip" onClick={() => setCharId(c.id)}>{c.name}</button>
                         ))}
                     </div>
@@ -483,6 +516,12 @@ function NewGame({ chars, onBack, onStarted }: { chars: CharLite[]; onBack: () =
                             ))}
                         </div>
                         <input className="strategy-input" value={STRATEGY_WORLDS.includes(world) ? "" : world} placeholder="或自己寫，例如：海邊小鎮的咖啡店" onChange={e => setWorld(e.target.value || STRATEGY_WORLDS[0])} />
+                    </section>
+                )}
+                {mode !== "quiz" && (
+                    <section className="strategy-section">
+                        <h2 className="strategy-label">寫法</h2>
+                        <StyleChoice app="strategy" className="strategy-chips" buttonClass="strategy-chip" radio value={style} onChange={id => { saveAppStyle("strategy", charId, id); setPicked(all => ({ ...all, [charId]: id })); }} />
                     </section>
                 )}
                 <section className="strategy-section">
@@ -520,11 +559,15 @@ function GameView({ game, char, onBack, onNew, onList }: {
     /** 自己回答：打到一半的字還在就直接打開 */
     const [writing, setWriting] = useState(() => !!workByGame.get(game.id)?.draft);
     const [review, setReview] = useState(false);
+    /** 「他以為的」打開著的那一段；換一段就自己收起來 */
+    const [beliefAt, setBeliefAt] = useState<string | null>(null);
 
     const ended = game.status === "ended";
     const cur = game.rounds[game.rounds.length - 1] as StrategyRound | undefined;
     const total = answeredRounds(game);
     const quiz = game.mode === "quiz";
+    const after = game.afterFrom !== undefined && !ended;
+    const belief = useMemo(() => quiz || ended ? "" : currentBelief(game), [game, quiz, ended]);
     const awaitingChoice = !quiz && !ended && !!cur && cur.choice === undefined;
     // 選項沒寫齊：說一聲、正文留著，由她自己按重試（不自動再送）
     const unfinished = awaitingChoice && sceneUnfinished(cur);
@@ -552,14 +595,15 @@ function GameView({ game, char, onBack, onNew, onList }: {
         { label: "開新的一局", onSelect: onNew },
         { label: "所有的局", onSelect: onList },
         ...(awaitingChoice ? [{ label: "重寫這段", disabled: !!busy, onSelect: () => void run("reroll", () => rerollStrategyScene(game)) }] : []),
-        ...(awaitingChoice || quizOpen ? [{ label: "提前結束", disabled: !!busy || total === 0, onSelect: () => void run("finish", () => finishStrategyGame(game)) }] : []),
+        ...(after ? [{ label: "先寫到這裡", disabled: !!busy, onSelect: () => { restStrategyGame(game); } }] : []),
+        ...(!after && (awaitingChoice || quizOpen) ? [{ label: "提前結束", disabled: !!busy || total === 0, onSelect: () => void run("finish", () => finishStrategyGame(game)) }] : []),
     ];
 
     // 剛結算的那一回，心動變了多少
-    const settled = quiz ? cur : cur?.delta !== undefined ? cur : game.rounds[game.rounds.length - 2];
+    const settled = quiz ? cur : cur?.delta !== undefined ? cur : game.afterFrom === game.rounds.length - 1 ? undefined : game.rounds[game.rounds.length - 2];
     const lastDelta = quiz ? settled?.quizOptions?.[settled.picked ?? -1]?.delta : settled?.delta;
 
-    const busyText = busy === "draft" ? "他在出題…" : busy === "finish" ? "他在寫結局…" : busy === "quiz" ? "他在想…" : busy === "options" ? "他在補完這段…" : "他在想怎麼出招…";
+    const busyText = busy === "draft" ? "他在出題…" : busy === "finish" ? "他在寫結局…" : busy === "after" ? "他在寫後來的事…" : busy === "quiz" ? "他在想…" : busy === "options" ? "他在補完這段…" : "他在想怎麼出招…";
 
     return (
         <StrategyPage
@@ -568,6 +612,12 @@ function GameView({ game, char, onBack, onNew, onList }: {
             menu={menu}
             status={!busy && error ? <p className="strategy-status" role="alert"><ErrorText text={error} /></p> : undefined}
             scrollKey={beat}
+            dialog={belief && beliefAt === beat && !busy && (
+                <div className="strategy-belief" role="dialog" aria-label="他以為的">
+                    <h3>他以為的<button type="button" aria-label="關閉" onClick={() => setBeliefAt(null)}><X size={18} strokeWidth={1.2} aria-hidden="true" /></button></h3>
+                    <p>{belief}</p>
+                </div>
+            )}
             foot={(
                 <>
                     {/* 在寫的時候說一聲，放在左下原本那顆的位置，畫面不會跳 */}
@@ -575,6 +625,11 @@ function GameView({ game, char, onBack, onNew, onList }: {
                     {!busy && awaitingChoice && (writing
                         ? <FootButton icon={<Undo2 size={19} strokeWidth={1.2} aria-hidden="true" />} label="看選項" onClick={() => setWriting(false)} />
                         : <FootButton icon={<Pencil size={19} strokeWidth={1.2} aria-hidden="true" />} label="自己回答" onClick={() => setWriting(true)} />)}
+                    {!busy && awaitingChoice && belief && (
+                        <button type="button" className="strategy-foot-btn" aria-expanded={beliefAt === beat} onClick={() => setBeliefAt(at => at === beat ? null : beat)}>
+                            <Cloud size={19} strokeWidth={1.2} aria-hidden="true" />他以為的
+                        </button>
+                    )}
                     {!busy && quizOpen && (
                         <FootButton icon={<Pencil size={19} strokeWidth={1.2} aria-hidden="true" />} label="幫我出題" onClick={() => void run("draft", async () => {
                             const d = await draftStrategyQuiz(game.characterId);
@@ -589,10 +644,10 @@ function GameView({ game, char, onBack, onNew, onList }: {
         >
             <div className="strategy-stage" data-fresh={fresh || undefined} data-compact={quizOpen || writing || undefined}>
                 <p className="strategy-chapter">
-                    <span>{ended ? "結局" : `第 ${pad2(progress)} ${unit}`}</span>
+                    <span>{ended ? "結局" : after ? "之後的日子" : `第 ${pad2(progress)} ${unit}`}</span>
                     <span aria-hidden="true">·</span>
                     <span>{modeLabel(game)}</span>
-                    <small>{ended ? (quiz ? `猜中 ${quizHits(game)}/${game.rounds.length}` : `共 ${game.rounds.length} 回`) : `共 ${game.totalRounds} ${unit}`}</small>
+                    <small>{ended ? (quiz ? quizTallyText(game) : `共 ${game.afterFrom ?? game.rounds.length} 回`) : after ? `第 ${game.rounds.length - (game.afterFrom ?? 0)} 段` : `共 ${game.totalRounds} ${unit}`}</small>
                 </p>
                 <NameTitle key={beat} name={name} />
                 <div className="strategy-who">
@@ -609,7 +664,10 @@ function GameView({ game, char, onBack, onNew, onList }: {
                     ) : quiz ? (
                         cur?.picked !== undefined ? <QuizResult round={cur} /> : <p className="strategy-line">出一題，猜他會選哪個。</p>
                     ) : (
-                        <NovelText key={beat} className="strategy-scene" text={cur?.scene ?? ""} />
+                        <>
+                            <NovelText key={beat} className="strategy-scene" text={cur?.scene ?? ""} />
+                            <HisSide text={cur?.hisSide} />
+                        </>
                     )}
                 </div>
 
@@ -639,7 +697,13 @@ function GameView({ game, char, onBack, onNew, onList }: {
                     </div>
                 )}
 
-                {!ended && total >= game.totalRounds && (
+                {ended && !quiz && game.ending && (
+                    <div className="strategy-options strategy-after">
+                        <OptionRow index={1} disabled={!!busy} onClick={() => void run("after", () => continueStrategyGame(game))}>接著寫之後的日子</OptionRow>
+                    </div>
+                )}
+
+                {!ended && !after && total >= game.totalRounds && (
                     <div className="strategy-options">
                         <OptionRow index={1} disabled={!!busy} onClick={() => void run("finish", () => finishStrategyGame(game))}>寫結局</OptionRow>
                     </div>
@@ -694,14 +758,24 @@ function QuizResult({ round }: { round: StrategyRound }) {
 /** 回顧：這局從頭到現在的每一回 */
 function Review({ game, name, onBack }: { game: StrategyGame; name: string; onBack: () => void }) {
     const quiz = game.mode === "quiz";
+    const from = game.afterFrom ?? game.rounds.length;
+    const ending = game.ending && (game.status === "ended" || game.afterFrom !== undefined) && (
+        <section key="ending" className="strategy-review-round">
+            <h2 className="strategy-label">結局{quiz && <span>{quizTallyText(game)}</span>}</h2>
+            <h3 className="strategy-ending-title">{game.ending.title}</h3>
+            <NovelText className="strategy-scene" text={game.ending.text} />
+            {game.ending.comment && <p className="strategy-comment">{name}：{game.ending.comment}</p>}
+        </section>
+    );
     return (
         <StrategyPage title="回顧" quiet onBack={onBack}>
             <div className="strategy-page strategy-review">
                 <p className="strategy-review-head">{name}・{modeLabel(game)}</p>
-                {game.rounds.map((r, i) => (
-                    <section key={i} className="strategy-review-round">
+                {game.rounds.map((r, i) => (<Fragment key={i}>
+                    {i === from && ending}
+                    <section className="strategy-review-round">
                         <h2 className="strategy-label">
-                            第 {pad2(i + 1)} {quiz ? "題" : "回"}
+                            {i >= from ? `之後的日子・第 ${i - from + 1} 段` : `第 ${pad2(i + 1)} ${quiz ? "題" : "回"}`}
                             {(r.delta !== undefined || r.picked !== undefined) && <span>你的心動 {r.affectionAfter}</span>}
                         </h2>
                         {quiz ? (
@@ -722,6 +796,7 @@ function Review({ game, name, onBack }: { game: StrategyGame; name: string; onBa
                         ) : (
                             <>
                                 <NovelText className="strategy-scene" text={r.scene ?? ""} />
+                                <HisSide text={r.hisSide} />
                                 {r.choice !== undefined && (
                                     <div className="strategy-choice">
                                         <p><small>你的回答</small>{r.choice}</p>
@@ -731,15 +806,8 @@ function Review({ game, name, onBack }: { game: StrategyGame; name: string; onBa
                             </>
                         )}
                     </section>
-                ))}
-                {game.status === "ended" && game.ending && (
-                    <section className="strategy-review-round">
-                        <h2 className="strategy-label">結局{quiz && <span>猜中 {quizHits(game)}/{game.rounds.length}</span>}</h2>
-                        <h3 className="strategy-ending-title">{game.ending.title}</h3>
-                        <NovelText className="strategy-scene" text={game.ending.text} />
-                        {game.ending.comment && <p className="strategy-comment">{name}：{game.ending.comment}</p>}
-                    </section>
-                )}
+                </Fragment>))}
+                {from >= game.rounds.length && ending}
             </div>
         </StrategyPage>
     );

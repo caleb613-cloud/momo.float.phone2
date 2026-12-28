@@ -226,7 +226,7 @@ export function CheckPhoneBilibiliPage({ character, onBack }: CheckPhoneBilibili
           </div>
         ) : (
           <div className="cp-bilibili-header-stack" style={{ position: "static", transform: "none", flex: 1, alignItems: "center" }}>
-            <div className="cp-bilibili-header-title" style={{ fontSize: "calc(16px*var(--app-text-scale,1))", color: "var(--cph-ink, #333)", fontWeight: 500 }}>{activeEntry.section === "history" ? "歷史記錄" : "收藏"}</div>
+            <div className="cp-bilibili-header-title" style={{ fontSize: "calc(16px*var(--app-text-scale,1))", color: "var(--cph-ink, #333)", fontWeight: "var(--float-weight, 400)" }}>{activeEntry.section === "history" ? "歷史記錄" : "收藏"}</div>
           </div>
         )}
         <div className="cp-appbar-actions" style={{ gap: "12px", position: "static" }}>
@@ -349,16 +349,16 @@ export function CheckPhoneBilibiliPage({ character, onBack }: CheckPhoneBilibili
                     <User size={20} />
                   </div>
                   <div style={{ display: "flex", flexDirection: "column" }}>
-                    <div style={{ fontSize: "calc(14px*var(--app-text-scale,1))", fontWeight: 500, color: "#fb7299" }}>{activeEntry.upName}</div>
+                    <div style={{ fontSize: "calc(14px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", color: "#fb7299" }}>{activeEntry.upName}</div>
                     <div style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>10.1萬粉絲  240影片</div>
                   </div>
                 </div>
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" style={{ background: "#fb7299", color: "#fff", border: "none", borderRadius: "14px", padding: "4px 16px", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 500, display: "flex", alignItems: "center", gap: "4px" }}>
+                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" style={{ background: "#fb7299", color: "#fff", border: "none", borderRadius: "14px", padding: "4px 16px", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", display: "flex", alignItems: "center", gap: "4px" }}>
                   <span>+</span> 關注
                 </button>
               </div>
 
-              <h2 style={{ margin: "0 0 8px 0", fontSize: "calc(17px*var(--app-text-scale,1))", fontWeight: 500, color: "var(--cph-ink, #111)", lineHeight: 1.4 }}>
+              <h2 style={{ margin: "0 0 8px 0", fontSize: "calc(17px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", color: "var(--cph-ink, #111)", lineHeight: 1.4 }}>
                 <CheckPhoneBilingualText text={activeEntry.title} tone="bilibili" />
               </h2>
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { HouseProsePage, HouseProseRow } from "./house-prose-row";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
 import { Plus, Upload, Download, Trash2, RotateCcw, ChevronLeft, ChevronDown, GripVertical, MessageSquare, AlertCircle, Maximize2, Copy, Replace, CheckSquare, Check, Filter, MoreHorizontal } from "lucide-react";
 import {
@@ -36,6 +37,7 @@ import { BottomSheet, ConfirmDialog, TextExpandModal } from "@/components/ui/mod
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
 import { notifyMascotPageContext } from "@/lib/mascot-events";
 import { useTouchSort } from "@/lib/use-touch-sort";
+import { resolveGroupDrop } from "@/lib/preset-drag";
 
 // ── Tag helpers for backward compat (tags[] > featureTag + followUpOnly) ──
 function getPromptTags(p: Prompt): string[] {
@@ -130,15 +132,15 @@ function buildDisplayedPrompts(preset: PresetConfig): Prompt[] {
 type AppFilterMode = "highlight" | "only-show" | "collapse" | "group-collapse";
 
 const GENERATION_PARAMETER_OPTIONS: Array<{ key: GenerationParameterKey; label: string; title: string }> = [
-    { key: "temperature", label: "Temperature", title: "Temperature" },
+    { key: "temperature", label: "溫度", title: "溫度（Temperature）" },
     { key: "top_p", label: "Top P", title: "Top P" },
     { key: "top_k", label: "Top K", title: "Top K" },
     { key: "min_p", label: "Min P", title: "Min P" },
     { key: "top_a", label: "Top A", title: "Top A" },
-    { key: "repetition_penalty", label: "重複懲罰", title: "Repetition Penalty" },
-    { key: "frequency_penalty", label: "頻率懲罰", title: "Frequency Penalty" },
-    { key: "presence_penalty", label: "存在懲罰", title: "Presence Penalty" },
-    { key: "max_tokens", label: "Max Tokens", title: "Max Tokens" },
+    { key: "repetition_penalty", label: "重複懲罰", title: "重複懲罰（Repetition Penalty）" },
+    { key: "frequency_penalty", label: "頻率懲罰", title: "頻率懲罰（Frequency Penalty）" },
+    { key: "presence_penalty", label: "存在懲罰", title: "存在懲罰（Presence Penalty）" },
+    { key: "max_tokens", label: "回覆上限", title: "回覆長度上限（Max Tokens）" },
 ];
 
 type PromptRenderItem =
@@ -288,7 +290,7 @@ const AutoResizeTextarea = ({ value, onChange, placeholder, style, rows = 1, cla
 export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) {
     const [presets, setPresets] = useState<PresetConfig[]>([]);
     const [editingId, setEditingId] = useState<string | null>(null);
-    const [viewMode, setViewMode] = useState<"list" | "detail">("list");
+    const [viewMode, setViewMode] = useState<"list" | "detail" | "prose">("list");
     const [editingPromptId, setEditingPromptId] = useState<string | null>(null);
     const [confirmExportId, setConfirmExportId] = useState<string | null>(null);
     const [confirmResetId, setConfirmResetId] = useState<string | null>(null);
@@ -400,6 +402,9 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             setOverrideBack(() => () => setViewMode("list"));
             const target = presets.find(p => p.id === editingId);
             setSubpageTitle(target?.name || "預設詳情");
+        } else if (viewMode === "prose") {
+            setOverrideBack(() => () => setViewMode("list"));
+            setSubpageTitle("內建文風");
         } else {
             setOverrideBack(null);
             setSubpageTitle(null);
@@ -719,19 +724,30 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         if (!preset) return;
         const fromRenderItem = promptRenderItems[fromRenderIndex];
         const toRenderItem = promptRenderItems[toRenderIndex];
-        if (fromRenderItem?.type !== "item" || toRenderItem?.type !== "item") return;
+        if (fromRenderItem?.type !== "item" || !toRenderItem) return;
 
         // DOM 索引來自當前篩選/摺疊檢視；先按 identifier 映射回完整順序，避免拖錯條目。
         const displayed = buildDisplayedPrompts(preset);
         const fromIndex = displayed.findIndex(prompt => prompt.identifier === fromRenderItem.prompt.identifier);
-        const toIndex = displayed.findIndex(prompt => prompt.identifier === toRenderItem.prompt.identifier);
-        if (fromIndex < 0 || toIndex < 0) return;
+        if (fromIndex < 0) return;
         const dragged = displayed[fromIndex];
-
-        let newDisplayed: Prompt[];
         const isBulk = selectMode
             && actionableSelectedIds.size > 1
             && actionableSelectedIds.has(dragged.identifier);
+        // 放在折疊行或組標題上：換算成完整順序裡的位置，不然這次拖曳會整個不見
+        const toIndex = toRenderItem.type === "item"
+            ? displayed.findIndex(prompt => prompt.identifier === toRenderItem.prompt.identifier)
+            : resolveGroupDrop(
+                promptRenderItems,
+                fromRenderIndex,
+                toRenderIndex,
+                displayed,
+                fromIndex,
+                prompt => (isBulk ? actionableSelectedIds.has(prompt.identifier) : prompt.identifier === dragged.identifier),
+            );
+        if (toIndex < 0) return;
+
+        let newDisplayed: Prompt[];
         if (isBulk) {
             // 整組選中條目一起移動（選中集內部相對順序保持不變）
             const selected = displayed.filter(p => actionableSelectedIds.has(p.identifier));
@@ -1077,18 +1093,19 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         <div ref={containerRef} className="flex flex-col gap-[24px] h-full">
             <input type="file" accept=".json" className="hidden" ref={fileInputRef} onChange={handleImport} />
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
-            {viewMode === "list" ? (
+            {viewMode === "prose" ? <HouseProsePage /> : viewMode === "list" ? (
                 <>
                     <div className="flex items-center">
-                        <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">預設</h2>
+                        <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">預設</h2>
                     </div>
+                    <HouseProseRow onOpen={() => setViewMode("prose")} />
 
                     {presets.length === 0 ? (
                         <div className="ui-empty mt-5">
                             <div className="ui-icon-circle">
                                 <MessageSquare size={24} />
                             </div>
-                            <span className="menu-label font-semibold">沒有預設</span>
+                            <span className="menu-label">沒有預設</span>
                             <span className="menu-desc max-w-[240px]">
                                 預設用於定義 AI 的回覆風格、行為設定和核心參數。
                             </span>
@@ -1120,7 +1137,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                 >
                                     <div className="min-w-0 flex flex-col gap-1.5">
                                         <div className="min-w-0 flex items-center gap-[6px]">
-                                            <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{preset.name}</span>
+                                            <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{preset.name}</span>
                                             {preset.builtIn && (
                                                 <span className="ui-badge shrink-0" data-variant="success">內建</span>
                                             )}
@@ -1188,19 +1205,19 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                 <div className="ui-entry-card" style={{ cursor: "default" }}>
                                         <div className="flex flex-col gap-2">
                                             <div className="flex justify-between items-center">
-                                                <label className="menu-label ts-13 font-semibold ml-1">預設名稱</label>
+                                                <label className="menu-label ts-13 ml-1">預設名稱</label>
                                             </div>
                                             <input
                                                 type="text"
                                                 value={preset.name}
                                                 onChange={(e) => updatePreset(preset.id, { name: e.target.value })}
                                                 placeholder="預設名稱…"
-                                                className="ui-input font-medium"
+                                                className="ui-input"
                                             />
                                         </div>
 
                                         <div className="flex flex-col gap-2">
-                                            <label className="menu-label ts-13 font-semibold ml-1">簡介描述</label>
+                                            <label className="menu-label ts-13 ml-1">簡介描述</label>
                                             <textarea
                                                 value={preset.description || ""}
                                                 onChange={(e) => updatePreset(preset.id, { description: e.target.value })}
@@ -1217,7 +1234,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                 className="ui-collapsible-header flex justify-between items-center select-none"
                                                 data-open={paramsOpen}
                                             >
-                                                <span className="menu-label ts-13 font-semibold">生成參數</span>
+                                                <span className="menu-label ts-13">生成參數</span>
                                                 <div className="generation-parameter-header-actions">
                                                     <button
                                                         type="button"
@@ -1461,7 +1478,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                             <button
                                                 type="button"
                                                 onClick={() => setAppFilterOpen(true)}
-                                                className={`inline-flex h-8 items-center justify-center gap-1 rounded-full border px-3 text-xs font-bold shadow-sm transition-all active:scale-95 ${appFilterTags.size > 0 || appFilterMode !== "highlight" ? "border-[var(--c-icon-active)] bg-(--c-icon-active) text-[var(--c-on-active,#fff)]" : "border-[color-mix(in_srgb,var(--c-text-title)_16%,transparent)] bg-[var(--c-panel)] text-[var(--c-text-title)] hover:bg-[var(--c-input)]"}`}
+                                                className={`inline-flex h-8 items-center justify-center gap-1 rounded-full border px-3 text-xs shadow-sm transition-all active:scale-95 ${appFilterTags.size > 0 || appFilterMode !=="highlight" ? "border-[var(--c-icon-active)] bg-(--c-icon-active) text-[var(--c-on-active,#fff)]" : "border-[color-mix(in_srgb,var(--c-text-title)_16%,transparent)] bg-[var(--c-panel)] text-[var(--c-text-title)] hover:bg-[var(--c-input)]"}`}
                                                 data-hg-chip={appFilterTags.size > 0 || appFilterMode !== "highlight" ? "on" : "off"}
                                             >
                                                 <Filter size={14} strokeWidth={1.8} />
@@ -1535,7 +1552,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                         <div className="flex items-center justify-between cursor-pointer">
                                                             <div className="flex items-center gap-2">
                                                                 <ChevronDown size={16} />
-                                                                <span className="text-xs font-bold text-[var(--c-text-title)]">{renderItem.label}</span>
+                                                                <span className="text-xs text-[var(--c-text-title)]">{renderItem.label}</span>
                                                                 <span className="menu-desc ts-11">· {renderItem.count} 個條目</span>
                                                             </div>
                                                             <span className="menu-desc ts-11">點選收起</span>
@@ -1550,7 +1567,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                         <div className="flex items-center justify-between cursor-pointer">
                                                             <div className="flex items-center gap-2">
                                                                 <ChevronDown size={16} style={{ transform: "rotate(-90deg)" }} />
-                                                                <span className="text-xs font-bold text-[var(--c-text-title)]">{renderItem.label}</span>
+                                                                <span className="text-xs text-[var(--c-text-title)]">{renderItem.label}</span>
                                                                 <span className="menu-desc ts-11">· {renderItem.prompts.length} 個條目已摺疊</span>
                                                             </div>
                                                             <span className="menu-desc ts-11">點選展開</span>
@@ -1685,7 +1702,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                 <div className="flex items-center gap-[6px]">
                                                                     {/* Drag Handle shown subtly */}
                                                                     <GripVertical size={14} className="text-[var(--c-text)]" style={{ opacity: isEditing ? 0 : 0.5 }} />
-                                                                    <span className="menu-label ts-15 font-semibold break-all">
+                                                                    <span className="menu-label ts-15 break-all">
                                                                         {prompt.name || "未命名提示詞"}
                                                                     </span>
                                                                 </div>
@@ -1795,7 +1812,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                     }}
                                                                     placeholder="提示詞名稱 (例：主力 Prompt)"
                                                                     rows={1}
-                                                                    className="border-none bg-transparent ts-16 font-semibold outline-none flex-1 min-w-0 font-[inherit] py-1 px-0 text-[var(--c-text)]"
+                                                                    className="border-none bg-transparent ts-16 outline-none flex-1 min-w-0 font-[inherit] py-1 px-0 text-[var(--c-text)]"
                                                                 />
                                                             </div>
                                                             {!prompt.marker && (
@@ -1844,7 +1861,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                                 prompt.identifier,
                                                                                 current => ({ ...current, injection_depth: parseInt(e.target.value) || 0 }),
                                                                             );
-                                                                        }} className="ui-input ts-13 px-2 py-[6px] rounded-[6px]" />
+                                                                        }} className="ui-input ts-13 px-2 py-[6px] num-field num-beside rounded-[6px]" />
                                                                     </div>
                                                                 </div>
                                                                 <div className="grid grid-cols-[1fr_2fr] gap-3">
@@ -2177,7 +2194,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                 key={g.id}
                                                 type="button"
                                                 onClick={() => toggleFilterTag(tag)}
-                                                className={`inline-flex items-center justify-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold transition-all active:scale-95 ${selected ? "border-[var(--c-icon-active)] bg-(--c-icon-active) text-[var(--c-on-active,#fff)]" : "border-[color-mix(in_srgb,var(--c-text-title)_16%,transparent)] bg-[var(--c-panel)] text-[var(--c-text-title)] hover:bg-[var(--c-input)]"}`}
+                                                className={`inline-flex items-center justify-center gap-1 rounded-full border px-3 py-1.5 text-xs transition-all active:scale-95 ${selected ?"border-[var(--c-icon-active)] bg-(--c-icon-active) text-[var(--c-on-active,#fff)]" : "border-[color-mix(in_srgb,var(--c-text-title)_16%,transparent)] bg-[var(--c-panel)] text-[var(--c-text-title)] hover:bg-[var(--c-input)]"}`}
                                                 data-hg-chip={selected ? "on" : "off"}
                                                 aria-pressed={selected}
                                             >
@@ -2217,7 +2234,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                 aria-pressed={isActive}
                                             >
                                                 <div className="flex flex-col gap-0.5">
-                                                    <span className="text-xs font-bold text-[var(--c-text-title)]">{opt.label}</span>
+                                                    <span className="text-xs text-[var(--c-text-title)]">{opt.label}</span>
                                                     <span className="menu-desc ts-11">{opt.desc}</span>
                                                 </div>
                                                 <div className={`h-4 w-4 rounded-full border-2 ${isActive ? "border-[var(--c-icon-active)] bg-(--c-icon-active)" : "border-[color-mix(in_srgb,var(--c-text-title)_40%,transparent)]"}`} />

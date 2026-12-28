@@ -218,7 +218,7 @@ export function CheckPhoneNotesPage({
           <h1
             style={{
               fontSize: "calc(36px*var(--app-text-scale,1))",
-              fontWeight: 900,
+              fontWeight: "var(--float-weight, 400)",
               fontStyle: "italic",
               color: "var(--cph-ink)",
               margin: 0,
@@ -251,7 +251,7 @@ export function CheckPhoneNotesPage({
               fontStyle: "italic",
             }}
           >
-            Retrieving fragments...
+            讀取中…
           </div>
         )}
 
@@ -325,7 +325,7 @@ export function CheckPhoneNotesPage({
                           alignItems: "center",
                           justifyContent: "center",
                           fontSize: "calc(14px*var(--app-text-scale,1))",
-                          fontWeight: 800,
+                          fontWeight: "var(--float-weight, 400)",
                         }}
                       >
                         {character.name.trim().slice(0, 1) || "?"}
@@ -334,7 +334,7 @@ export function CheckPhoneNotesPage({
                         <span
                           style={{
                             fontSize: "calc(12px*var(--app-text-scale,1))",
-                            fontWeight: 700,
+                            fontWeight: "var(--float-weight, 400)",
                             color: "var(--cph-ink)",
                           }}
                         >
@@ -353,7 +353,7 @@ export function CheckPhoneNotesPage({
                           fontSize: "calc(10px*var(--app-text-scale,1))",
                           padding: "3px 7px",
                           borderRadius: "4px",
-                          fontWeight: 500,
+                          fontWeight: "var(--float-weight, 400)",
                         }}
                       >
                         ✓ 置頂
@@ -366,7 +366,7 @@ export function CheckPhoneNotesPage({
                           fontSize: "calc(10px*var(--app-text-scale,1))",
                           padding: "3px 7px",
                           borderRadius: "4px",
-                          fontWeight: 500,
+                          fontWeight: "var(--float-weight, 400)",
                         }}
                       >
                         ✓ {note.tagLabel}
@@ -379,7 +379,7 @@ export function CheckPhoneNotesPage({
                       <h2
                         style={{
                           fontSize: "calc(20px*var(--app-text-scale,1))",
-                          fontWeight: 800,
+                          fontWeight: "var(--float-weight, 400)",
                           color: "var(--cph-ink)",
                           margin: 0,
                           lineHeight: 1.3,

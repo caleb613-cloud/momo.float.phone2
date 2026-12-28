@@ -2,6 +2,9 @@
 // 每位成員只看得到自己和使用者的私聊（放在他自己的成員區塊裡），看不到別人的；
 // 共用的上下文只有群聊與其他公開的東西。
 
+/** 群聊每次都帶：成員之間沒有根據的往事 */
+export const GROUP_SHARED_PAST_RULE = "成員之間的往事、交情和習慣，只能用群聊紀錄或設定裡寫明的：禁止替兩個成員編沒寫過的舊事，禁止因為都認識同一個人就當成彼此很熟。同一輪裡別人剛編的猜測或玩笑，禁止當成真的發生過，之後也一樣。";
+
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 /** 私聊空窗期短於這個就算「剛聊過」 */
@@ -25,6 +28,8 @@ export function buildMemberPrivateSection(input: {
     userName: string;
     lastAt: number | null | undefined;
     entries: string[];
+    /** 下面的群聊裡有他不在場時說的話（還沒進群、離群那段） */
+    missed?: boolean;
     nowMs: number;
     /** 關掉聊天時間感知時不講空窗期（不給時間資訊） */
     timeAware?: boolean;
@@ -40,6 +45,7 @@ export function buildMemberPrivateSection(input: {
     } else {
         lines.push(`私聊空窗期：你還沒和${who}私聊過。`);
     }
+    if (input.missed) lines.push("你有一段時間不在這個群裡（看群聊紀錄裡誰加入、誰離開）：你不在時說的話你沒看過，禁止提起、引用或表現得知道；有人在群裡告訴你，才算知道。");
     const entries = input.entries.map(entry => entry.trim()).filter(Boolean);
     if (entries.length) {
         lines.push(

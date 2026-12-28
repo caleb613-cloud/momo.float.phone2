@@ -1,6 +1,8 @@
 // 離線推送·回端合併：App 開啟/回前臺時拉取服務端生成的原始輸出，
 // 用客戶端同一條解析管線（輸出正則 → parseAndSaveResponse）落進聊天記錄。
 
+import { waitForWrites } from "./durable-table";
+import { settleSessionMemory } from "./chat-memory-settle";
 import { parseAndSaveResponse, scheduleFollowUp } from "./follow-up-service";
 import { applyOutputRegex } from "./llm-prompt-assembler";
 import type { RegexConfig } from "./settings-types";
@@ -36,6 +38,8 @@ type OutboxEntry = {
     created_at: string;
 };
 
+/** 這次打開以來已經放進聊天的雲端訊息 */
+const mergedIds = new Set<string>();
 let consuming = false;
 let lastConsumeAt = 0;
 let consumerInstalled = false;
@@ -98,6 +102,8 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
 
             const consumedIds: string[] = [];
             for (const entry of entries) {
+                // 上次已經放進聊天、只是還沒跟雲端說收到的：不再放一次
+                if (mergedIds.has(entry.id)) { consumedIds.push(entry.id); continue; }
                 try {
                     if (entry.trigger_key && handledTriggerKeys.has(entry.trigger_key)) {
                         consumedIds.push(entry.id);
@@ -146,6 +152,7 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                                         createdAt: bridgeMeta.screenChatAssistantAt,
                                     },
                                 );
+                                settleSessionMemory(replySessionId);
                                 if (hasVisible && newCount < 10) scheduleFollowUp(replySessionId, newCount, stateValues);
                             }
                             if (bridgeMeta.screenChat === true) reindexSessionMessageOrdersByTime(replySessionId);
@@ -254,6 +261,7 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                         existingMessages,
                         { silent: options?.silent !== false, ...(shortcutMarker ? { shortcutMarker } : {}) },
                     );
+                    settleSessionMemory(sessionId);
                     if (hasVisible && newCount < 10) scheduleFollowUp(sessionId, newCount, stateValues);
                     clearTimedWakeIfHandled(entry.trigger_key);
                     consumedIds.push(entry.id);
@@ -266,6 +274,9 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
             }
 
             if (consumedIds.length === 0) break;
+            for (const id of consumedIds) mergedIds.add(id);
+            // 真的寫進手機了才跟雲端說收到。還沒寫進去就先不說，下次再確認；這時關掉，雲端還留著
+            if (await waitForWrites(30_000) > 0) break;
             const ackInit: RequestInit = {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },

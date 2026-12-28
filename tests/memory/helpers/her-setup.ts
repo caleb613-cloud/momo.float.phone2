@@ -74,7 +74,7 @@ export function herMemories(now: number): MemoryEntry[] {
     const list: MemoryEntry[] = [
         memory("core1", { type: "core", content: "【核心】小美是夏以晝最在意的人；兩人隔著平行世界，只能用小手機聯絡。", ageH: 200 }, now),
         memory("core2", { type: "core", content: "【核心】小美怕打雷，夏以晝答應下雨天會陪她聊天。", ageH: 150 }, now),
-        memory("pin1", { content: "小美下週三期末考（要記得問）", ageH: 30, metadata: { pinnedUntil: new Date(now + 5 * 24 * HOUR).toISOString() } }, now),
+        memory("pin1", { content: "小美下週三期末考（要記得問）", ageH: 30, metadata: { pinnedUntil: new Date(Math.max(now, Date.now()) + 5 * 24 * HOUR).toISOString() } }, now),
         memory("m_cat", { content: "小美養了一隻叫麻糬的貓，會踩鍵盤。", category: "daily", tags: ["麻糬", "貓"], ageH: 60 }, now),
         memory("m_guitar", { content: "小美最近在學吉他，手指會痛。", category: "experience", tags: ["吉他"], ageH: 40 }, now),
         memory("m_ramen", { content: "小美喜歡豚骨拉麵，不加蔥。", category: "preference", tags: ["拉麵"], ageH: 50 }, now),
@@ -99,6 +99,7 @@ export async function setupHer(now: number) {
     const { saveCharRoutine } = await import("../../../lib/char-routine");
     const { addCharGoal } = await import("../../../lib/char-goals");
     const { upsertCalendarScheduleItem } = await import("../../../lib/calendar-storage");
+    const { zonedWallClock } = await import("../../../lib/calendar-storage");
     const { getWeekStartIso } = await import("../../../lib/calendar-utils");
     const { saveMemoryEntry } = await import("../../../lib/memory-storage");
     const { kvSet } = await import("../../../lib/kv-db");
@@ -130,7 +131,8 @@ export async function setupHer(now: number) {
     saveCharRoutine(XIA, { sleepStart: "01:00", sleepEnd: "07:30", busy: [{ label: "艦橋值勤", start: "09:00", end: "18:00", days: [] }], regularity: "normal" });
     addCharGoal(XIA, "long", "讓艦隊平安回到母港");
     addCharGoal(XIA, "short", "這週把新兵訓練報告寫完");
-    const d = new Date(now);
+    // 照角色那邊的今天建行程；執行機在別的時區、又剛好跨週時才不會建到上一週
+    const d = zonedWallClock(new Date(now), "Asia/Taipei");
     const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     upsertCalendarScheduleItem("character", XIA, getWeekStartIso(d), { date: ymd, startTime: "19:00", endTime: "21:00", location: "艦橋", title: "艦隊會議", source: "manual" });
 

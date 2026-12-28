@@ -1,5 +1,6 @@
+import { lengthLimitRule } from "./length-limits";
 import { loadCharacters } from "./character-storage";
-import { foldDroppedTurns, storyProseOf, usedPhrasesNote } from "./story-continuity";
+import { foldDroppedTurns, keptWords, storyProseOf, storyTail, usedPhrasesNote } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { nextPaint } from "./next-paint";
 import {
@@ -19,6 +20,7 @@ import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
+import { appStyleRule, savedAppStyle } from "./app-styles";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
 import { createBuiltinPreset } from "./builtin-preset";
@@ -172,10 +174,16 @@ async function buildVnPromptMessages(
     budget: memConfig.shortTermTokenBudget,
     summaryOf: message => {
       const chapter = chapters[chapterOf.get(message.id) ?? -1];
-      return chapter?.archived && chapter.summaryContent ? chapter.summaryContent.replace(/<[^>]+>/g, " ") : undefined;
+      if (chapter?.archived) return chapter.summaryContent ? chapter.summaryContent.replace(/<[^>]+>/g, " ") : undefined;
+      // 還在寫的這一章沒有總結：留那一段開頭和結尾的幾句，線索才接得上
+      if (message.role !== "assistant") return undefined;
+      const prose = storyProseOf(message.content).replace(/\s+/g, " ");
+      return prose.length > 130 ? `${prose.slice(0, 70)}${storyTail(prose.slice(70), 60)}` : prose;
     },
+    // 選項要選了才算數：她選過、說過的都留
+    quoteOf: message => chapters[chapterOf.get(message.id) ?? -1]?.archived ? undefined : keptWords(message, userIdentity?.name ?? "使用者", true),
     lineMax: 600,
-    title: "【前面幾章發生過的事（章節總結，舊到新）】",
+    title: "【前面幾章發生過的事（章節總結，還在寫的這章留前段），舊到新】",
   });
   const truncatedHistory = folded?.kept ?? shortTerm.truncatedHistory;
   const unifiedRecentItems = folded?.items ?? shortTerm.unifiedRecentItems;
@@ -224,8 +232,12 @@ async function buildVnPromptMessages(
     names: { char: character.name, user: userName },
     persona: [character.persona, character.personality].filter(Boolean).join("\n"),
     latest: [...truncatedHistory].reverse().find(message => message.role === "user")?.content,
+    userTexts: historyMessages.filter(message => message.role === "user").map(message => message.content),
   });
   if (used) messages.push({ role: "system", content: `${used}\n輸出格式、可用場景和立繪名照上面的規定，不受這份清單影響。` });
+  messages.push({ role: "system", content: appStyleRule("vn", savedAppStyle("vn", characterId)) });
+  const ownLength = lengthLimitRule("vn", "這一輪的旁白加臺詞（不含格式標籤）", userName);
+  if (ownLength) messages.push({ role: "system", content: ownLength });
   return messages;
 }
 
@@ -312,6 +324,7 @@ export async function summarizeVnChapter(
   if (result.error || !result.content) {
     throw new ChatEngineError(result.error || "章節總結生成失敗");
   }
+  if (result.wasTruncated) throw new ChatEngineError("總結沒收完整，這次沒有存，可以再按一次");
 
   // 存成記憶的只要文字：外層的 ``` 和 <content> 不要
   return unwrapModelFence(result.content).replace(/<\/?(?:content|scene|summary)\b[^>]*>/gi, "").trim();

@@ -36,6 +36,10 @@ import type { Character } from "@/lib/character-types";
 import { usePageDraft } from "@/lib/use-page-draft";
 import { steadyTap } from "@/lib/steady-tap";
 import { loadCharacters } from "@/lib/character-storage";
+import { isHiddenIn, visibleCharacters } from "@/lib/character-view";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
+import { ALL_HIDDEN_MESSAGE } from "@/lib/provider-error-text";
 import {
   createCoCreateMessage,
   createDefaultCoCreateSettings,
@@ -51,7 +55,7 @@ import {
   saveCoCreateSession,
   setActiveCoCreateSession,
 } from "@/lib/cocreate-storage";
-import { generateCoCreateChapterAutoArchive, generateCoCreateReply, generateCoCreateSessionMemory } from "@/lib/cocreate-engine";
+import { CoCreateCutError, generateCoCreateChapterAutoArchive, generateCoCreateReply, generateCoCreateSessionMemory } from "@/lib/cocreate-engine";
 import {
   deleteCoCreateProjectionEntriesBySession,
   unlinkCoCreateLongTermMemoriesBySession,
@@ -187,6 +191,9 @@ const COCREATE_MARKDOWN_COMPONENTS = {
     </div>
   ),
 } as any;
+
+/** 打開作品時先畫最後幾段 */
+const FIRST_ROWS = 24;
 
 // 內容沒變就不重算：打字、選單開關時長稿不用整份重新解析
 const CoCreateMarkdown = memo(function CoCreateMarkdown({ content, className }: { content: string; className?: string }) {
@@ -452,7 +459,10 @@ function buildCastMember(form: CastFormState, existing?: CoCreateCastMember): Co
 }
 
 export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
+  /** 全部的人、原本的排列：補舊紀錄缺的搭檔、查名字都用它，不能換成顯示的順序 */
   const [characters, setCharacters] = useState<Character[]>([]);
+  const pickable = useVisibleCharacters("cocreate", characters);
+  const allHidden = pickable.length === 0 && characters.length > 0;
   const [library, setLibrary] = useState<CoCreateLibrary>({ activeSessionId: "", sessions: [], settings: createDefaultCoCreateSettings() });
   const [session, setSession] = useState<CoCreateSession>(() => createDefaultCoCreateSession());
   const [view, setView] = useState<ViewMode>("library");
@@ -525,6 +535,12 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   const readerBodyRef = useRef<HTMLElement | null>(null);
   const pendingReaderFocusRef = useRef<{ target: ChapterReaderEditTarget; point?: { x: number; y: number } } | null>(null);
 
+  /** 打開哪一本：正在寫的，搭檔隱藏了就換下一本看得到的；都沒有就先放一本空白的 */
+  const openSession = (from: CoCreateLibrary): CoCreateSession => {
+    const seen = from.sessions.filter((item) => !isHiddenIn("cocreate", item.partnerCharacterId));
+    return seen.find((item) => item.id === from.activeSessionId) || seen[0] || createDefaultCoCreateSession(visibleCharacters("cocreate", loadCharacters())[0]?.id || "");
+  };
+
   useEffect(() => {
     const loadedCharacters = loadCharacters();
     const fallbackPartnerId = loadedCharacters[0]?.id || "";
@@ -540,12 +556,10 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         settings: loadedLibrary.settings,
       })
       : loadedLibrary;
-    const activeSession = normalizedLibrary.sessions.find((item) => item.id === normalizedLibrary.activeSessionId)
-      || normalizedLibrary.sessions[0]
-      || createDefaultCoCreateSession(fallbackPartnerId);
     setCharacters(loadedCharacters);
     setLibrary(normalizedLibrary);
-    setSession(activeSession);
+    setSession(openSession(normalizedLibrary));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -710,6 +724,27 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     flush();
     return rows;
   }, [visibleMessages]);
+  // 幾百段的章節：先畫最後幾段讓人馬上看得到，前文接著補上；全文照樣都在
+  const [earlierRowsFor, setEarlierRowsFor] = useState("");
+  const rowsKey = `${session.id}:${session.activeChapterId ?? ""}`;
+  const earlierReady = messageRows.length <= FIRST_ROWS || earlierRowsFor === rowsKey;
+  const shownRows = earlierReady ? messageRows : messageRows.slice(-FIRST_ROWS);
+  const earlierHeightRef = useRef(0);
+  useEffect(() => {
+    if (earlierReady || view !== "write") return;
+    const timer = window.setTimeout(() => {
+      const el = scrollRef.current;
+      earlierHeightRef.current = el ? el.scrollHeight - el.scrollTop : 0;
+      setEarlierRowsFor(rowsKey);
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [earlierReady, rowsKey, view]);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    // 前文補在上面，眼前看的那段不動
+    if (el && earlierReady && earlierHeightRef.current) el.scrollTop = el.scrollHeight - earlierHeightRef.current;
+    earlierHeightRef.current = 0;
+  }, [earlierReady]);
   const firstAssistantMessageIds = useMemo(() => {
     const ids = new Set<string>();
     let waitingForAssistant = false;
@@ -813,8 +848,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       settings: nextSettings,
     });
     const activeSession = nextLibrary.sessions.find((item) => item.id === session.id)
-      || nextLibrary.sessions.find((item) => item.id === nextLibrary.activeSessionId)
-      || nextLibrary.sessions[0]
+      || nextLibrary.sessions.find((item) => item.id === nextLibrary.activeSessionId && !isHiddenIn("cocreate", item.partnerCharacterId))
+      || nextLibrary.sessions.find((item) => !isHiddenIn("cocreate", item.partnerCharacterId))
       || { ...session, settings: nextLibrary.settings };
     setLibrary(nextLibrary);
     sessionRef.current = activeSession;
@@ -916,6 +951,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   }
 
   function openNewWorkDialog(): void {
+    if (allHidden) { setStatus(ALL_HIDDEN_MESSAGE); return; }
     setNewWorkTitle("");
     setNewWorkOpen(true);
     setError(null);
@@ -929,7 +965,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
 
   function createWork(): void {
     const title = newWorkTitle.trim() || `未命名共創 ${String(library.sessions.length + 1).padStart(2, "0")}`;
-    const created = createCoCreateSession(title, session.partnerCharacterId || characters[0]?.id || "");
+    const created = createCoCreateSession(title, pickable.some((item) => item.id === session.partnerCharacterId) ? session.partnerCharacterId : pickable[0]?.id || "");
     setSession(created);
     setLibrary(loadCoCreateLibrary(created.partnerCharacterId));
     setNewWorkOpen(false);
@@ -986,9 +1022,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         await unlinkCoCreateLongTermMemoriesBySession(characterId, workDeleteTarget.id);
       }
       const nextLibrary = deleteCoCreateSession(workDeleteTarget.id, workDeleteTarget.partnerCharacterId || characters[0]?.id || "");
-      const nextSession = nextLibrary.sessions.find((item) => item.id === nextLibrary.activeSessionId)
-        || nextLibrary.sessions[0]
-        || createDefaultCoCreateSession(characters[0]?.id || "");
+      const nextSession = openSession(nextLibrary);
       setLibrary(nextLibrary);
       setSession(nextSession);
       setWorkDeleteTargetId(null);
@@ -1689,6 +1723,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     }
   }
 
+  const autoMemoryFailedRef = useRef<{ sessionId: string; count: number } | null>(null);
   function maybeAutoSummarizeSessionMemory(): void {
     if (isArchiving) return;
     const snapshot = sessionRef.current;
@@ -1702,7 +1737,12 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       && (!since || message.createdAt > since)
     )).length;
     if (newCount < interval) return;
-    void handleSummarizeSessionMemory();
+    // 上次自動總結沒成功：再多聊一輪間隔才自動試，不要每回覆一次就多送一次（自己按不受限）
+    const failedAt = autoMemoryFailedRef.current;
+    if (failedAt?.sessionId === snapshot.id && newCount - failedAt.count < interval) return;
+    void handleSummarizeSessionMemory().then(ok => {
+      autoMemoryFailedRef.current = ok ? null : { sessionId: snapshot.id, count: newCount };
+    });
   }
 
   async function retryFromAssistantMessage(message: CoCreateSession["messages"][number]): Promise<void> {
@@ -1737,6 +1777,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     }
   }
 
+  /** 摘要沒收完整的章節：內容沒再改就不自動重送 */
+  const cutArchivesRef = useRef(new Map<string, string>());
   async function runChapterAutoArchive(chapterId: string): Promise<void> {
     if (autoArchivingChaptersRef.current.has(chapterId)) return;
     autoArchivingChaptersRef.current.add(chapterId);
@@ -1744,6 +1786,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       const snapshot = sessionRef.current;
       const target = snapshot.chapters.find((chapter) => chapter.id === chapterId);
       if (!target || !target.content?.trim()) return;
+      if (cutArchivesRef.current.get(chapterId) === target.content) return;
       const result = await generateCoCreateChapterAutoArchive(snapshot, target);
       if (!result) return;
       const archivedAt = new Date().toISOString();
@@ -1762,13 +1805,19 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       });
     } catch (error) {
       console.warn("[cocreate] chapter auto-archive failed", error);
+      if (error instanceof CoCreateCutError) {
+        const content = sessionRef.current.chapters.find((chapter) => chapter.id === chapterId)?.content;
+        if (content) cutArchivesRef.current.set(chapterId, content);
+        setError(error.message);
+      }
     } finally {
       autoArchivingChaptersRef.current.delete(chapterId);
     }
   }
 
-  async function handleSummarizeSessionMemory(): Promise<void> {
-    if (!partner || isArchiving || isGenerating) return;
+  /** 有沒有總結成功（沒有新對話可總結也算沒事） */
+  async function handleSummarizeSessionMemory(): Promise<boolean> {
+    if (!partner || isArchiving || isGenerating) return true;
     setArchiveConfirmOpen(false);
     setError(null);
     setStatus(null);
@@ -1781,7 +1830,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       const result = await generateCoCreateSessionMemory(snapshot, { sinceTimestamp });
       if (!result) {
         setStatus("最近沒有足夠的新對話可以總結。");
-        return;
+        return true;
       }
       // 記到快照裡最後一條訊息為止；總結期間若有新訊息，下次還會算進去。
       const lastIncluded = snapshot.messages.reduce((latest, message) => (
@@ -1828,10 +1877,12 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         console.warn("[cocreate] long-term memory summarization failed", summarizeError);
       });
       setStatus(`已把最近 ${result.messageCount} 條對話總結為一條記憶。`);
-      onNotice?.("會話記憶已總結。");
+      onNotice?.("對話記憶已總結。");
+      return true;
     } catch (summaryError) {
       const message = errorMessage(summaryError);
       setError(message);
+      return false;
     } finally {
       setIsArchiving(false);
     }
@@ -1866,7 +1917,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   }
 
   const userAvatar = resolveChatUserAvatar(null, partner ? resolveUserIdentity(partner.id, COCREATE_APP_ID)?.avatarUrl : undefined);
-  const libraryWords = library.sessions.reduce((sum, item) => sum + item.chapters.reduce((count, chapter) => count + shownChapterWords(item, chapter), 0), 0);
+  const shownWorks = library.sessions.filter((item) => !isHiddenIn("cocreate", item.partnerCharacterId));
+  const libraryWords = shownWorks.reduce((sum, item) => sum + item.chapters.reduce((count, chapter) => count + shownChapterWords(item, chapter), 0), 0);
   const menuWork = workMenuId ? library.sessions.find((item) => item.id === workMenuId) || null : null;
   const menuMessage = messageMenuId ? visibleMessages.find((message) => message.id === messageMenuId) || null : null;
   const isBusy = isGenerating || isArchiving;
@@ -1975,7 +2027,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         <div className="cocreate-people">
           <p>
             <strong>作品庫</strong>
-            <small>{library.sessions.length} 本作品，共 {libraryWords.toLocaleString()} 字</small>
+            <small>{shownWorks.length} 本作品，共 {libraryWords.toLocaleString()} 字</small>
           </p>
         </div>
       ) : view !== "chapterReader" && (
@@ -2008,15 +2060,15 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         <i className="cocreate-paper-art" aria-hidden="true" />
         {view === "library" && (
           <section className="cocreate-scroll cocreate-library-panel">
-            {library.sessions.length === 0 ? (
+            {shownWorks.length === 0 ? (
               <div className="cocreate-blank">
-                <strong>還沒有作品</strong>
-                <p>建立一本小說，就能和共創搭檔開始寫作。</p>
-                <button type="button" className="cocreate-pill" onClick={openNewWorkDialog}>新增作品</button>
+                <strong>{allHidden ? "角色都隱藏了" : "還沒有作品"}</strong>
+                <p><NoOneHere titled hidden={allHidden}>建立一本小說，就能和共創搭檔開始寫作。</NoOneHere></p>
+                {allHidden ? null : <button type="button" className="cocreate-pill" onClick={openNewWorkDialog}>新增作品</button>}
               </div>
             ) : (
               <div className="cocreate-work-list motion-stack" aria-label="已有作品">
-                {library.sessions.map((item) => {
+                {shownWorks.map((item) => {
                   const itemPartner = characters.find((character) => character.id === item.partnerCharacterId);
                   const current = getActiveCoCreateChapter(item);
                   const doneChapters = item.chapters.filter((chapter) => Boolean(chapter.archivedAt)).length;
@@ -2105,7 +2157,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                 </aside>
               )}
 
-              {messageRows.map(({ message, steps }) => {
+              {shownRows.map(({ message, steps }) => {
                 if (message.mode === "chapter") {
                   return (
                     <article key={message.id} data-cc-msg={message.id} className="cocreate-chapter-card">
@@ -2151,7 +2203,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               {isArchiving && (
                 <div className="cocreate-thinking">
                   <Loader2 size={16} />
-                  <span>正在總結會話記憶</span>
+                  <span>正在總結對話記憶</span>
                   <CoCreateDots />
                 </div>
               )}
@@ -2169,7 +2221,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               <strong>共創搭檔</strong>
             </div>
             <div className="cocreate-partner-grid">
-              {characters.map((character) => (
+              {pickable.map((character) => (
                 <button
                   type="button"
                   key={character.id}
@@ -2184,8 +2236,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                 </button>
               ))}
             </div>
-            {characters.length === 0 && (
-              <div className="cocreate-empty">還沒有角色卡。請先在角色應用裡建立角色。</div>
+            {pickable.length === 0 && (
+              <div className="cocreate-empty"><NoOneHere hidden={allHidden}>還沒有角色卡。請先在角色應用裡建立角色。</NoOneHere></div>
             )}
             <p className="cocreate-note">搭檔會用該角色在「共創」綁定的 API、預設、世界書、使用者人設和歷史記憶。</p>
 
@@ -2369,7 +2421,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               className="cocreate-reader-masthead"
               data-editing={chapterReaderEditing ? "1" : undefined}
             >
-              <small>第 {editingChapter.num} 章<em>{editingChapter.words.toLocaleString()} 字</em></small>
+              <small>第 {editingChapter.num} 章<em>{shownChapterWords(session, editingChapter).toLocaleString()} 字</em></small>
               <h1
                 ref={readerTitleRef}
                 contentEditable={chapterReaderEditing}
@@ -2428,6 +2480,21 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                   ? null
                   : editingChapter.content?.trim() ? (
                     <CoCreateMarkdown content={editingChapter.content} />
+                  ) : shownChapterWords(session, editingChapter) > 0 ? (
+                    <div className="cocreate-blank">
+                      <strong>這一章的字還在稿紙上</strong>
+                      <p>還沒收進章節，到「正文」就看得到。</p>
+                      <button
+                        type="button"
+                        className="cocreate-pill"
+                        onClick={() => {
+                          if (editingChapter.id !== session.activeChapterId) persistSession({ ...session, activeChapterId: editingChapter.id });
+                          setView("write");
+                        }}
+                      >
+                        去看稿紙
+                      </button>
+                    </div>
                   ) : (
                     <div className="cocreate-blank">
                       <strong>這一章還沒有正文</strong>
@@ -2514,7 +2581,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
           <button type="button" onClick={() => { setSheet(null); createManualChapter(); }}><FilePlus size={18} />新增章節</button>
           <button type="button" onClick={() => { setSheet(null); setArchiveConfirmOpen(true); }} disabled={!canSummarizeMemory}>
             <Archive size={18} />
-            <span>總結會話記憶<small>自上次以來 {sessionMessagesSinceLastSummary} 條對話</small></span>
+            <span>總結對話記憶<small>自上次以來 {sessionMessagesSinceLastSummary} 條對話</small></span>
           </button>
         </CoCreateSheet>
       )}
@@ -2638,7 +2705,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
             <h2 id="cocreate-tool-clear-title">清理工具呼叫歷史？</h2>
             <p>將移除目前作品中的工具呼叫記錄、工具結果記錄，並清除助手訊息裡的原生工具呼叫後設資料。普通共創內容不會刪除。</p>
             <div className="cocreate-archive-actions">
-              <button type="button" onClick={() => setToolHistoryClearConfirmOpen(false)}>取消</button>
+              <button type="button" onClick={() => { setToolHistoryClearConfirmOpen(false); setBackendLogOpen(true); }}>取消</button>
               <button type="button" className="cocreate-danger-action" onClick={clearCurrentWorkToolHistory}>
                 清理
               </button>
@@ -2663,7 +2730,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               type="button"
               className="cocreate-backend-clear-tools"
               disabled={isGenerating || isArchiving || !hasCurrentWorkToolHistory}
-              onClick={() => setToolHistoryClearConfirmOpen(true)}
+              onClick={() => { setBackendLogOpen(false); setToolHistoryClearConfirmOpen(true); }}
             >
               <strong>清掉舊的工具使用記錄（出錯時再按）</strong>
               <small>只清理目前作品的工具呼叫、工具結果和原生回放後設資料；普通共創內容不會刪除。</small>
@@ -2890,7 +2957,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                 </div>
               </label>
               <label className="cocreate-setting-field">
-                <span>會話記憶自動總結：每 {sharedSettings.memorySummaryInterval} 條對話</span>
+                <span>對話記憶自動總結：每 {sharedSettings.memorySummaryInterval} 條對話</span>
                 <div className="cocreate-setting-field-row">
                   <input
                     type="range"

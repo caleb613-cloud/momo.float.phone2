@@ -7,6 +7,7 @@ export type Character = {
   briefPersonaUpdatedAt?: string; // 簡介生成時間；早於 updatedAt 時編輯器提示「設定已更新，建議重新生成」
   wechatID?: string;     // 手機號格式的微訊號
   personality?: string;    // 角色性格
+  exampleDialogue?: string; // 示例對話：只當語氣參考，見 lib/example-dialogue.ts
   timeZone?: string;       // IANA 時區，例如 America/New_York；空值表示跟隨系統時間
   tags?: string[];
   signatureImage?: string; // 簽名圖 data URL（只用來顯示署名，不進提示詞）；見 lib/signature-image.ts

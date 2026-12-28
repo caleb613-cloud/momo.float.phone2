@@ -1,5 +1,6 @@
 import type { Character, CanvasBgItem } from "./character-types";
 import { normalizeTimeZone } from "./character-time";
+import { exampleDialogueField } from "./example-dialogue";
 import { isOwnHandFontId } from "./hand-fonts";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 
@@ -13,9 +14,12 @@ const UNSUPPORTED_CHARACTER_IMPORT_FIELDS = [
   "greeting",
   "first_mes",
   "alternate_greetings",
-  "mes_example",
   "scenario",
 ] as const;
+const hasImportContent = (value: unknown): boolean => Array.isArray(value) ? value.some(hasImportContent)
+  : typeof value === "string" ? value.trim() !== ""
+  : value && typeof value === "object" ? Object.values(value).some(hasImportContent)
+  : value !== null && value !== undefined;
 registerKvMigration(STORAGE_KEY);
 registerKvMigration(BG_ITEMS_STORAGE_KEY);
 
@@ -177,6 +181,7 @@ export function exportCharacterAsJson(char: Character, extra?: Record<string, un
     polaroidImageY: char.polaroidImageY ?? 50,
     polaroidImageZoom: char.polaroidImageZoom ?? 1,
     ...handwritingField(char),
+    ...exampleDialogueField(char),
     ...(extra ?? {}),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -210,7 +215,8 @@ export function parseCharacterFromJson(
       ? obj.data as Record<string, unknown>
       : obj;
 
-    if (UNSUPPORTED_CHARACTER_IMPORT_FIELDS.some((field) => field in src || field in obj)) {
+    // 很多工具匯出時會帶上空的開場白、場景：沒有內容就不用擋
+    if (UNSUPPORTED_CHARACTER_IMPORT_FIELDS.some((field) => hasImportContent(src[field]) || hasImportContent(obj[field]))) {
       throw new Error(CHAR_BLOCKED_FIELDS);
     }
     // 沒名字也沒人設：不是角色卡
@@ -246,6 +252,7 @@ export function parseCharacterFromJson(
       polaroidImageY,
       polaroidImageZoom,
       ...handwritingField(src),
+      ...exampleDialogueField(src),
     };
   } catch (e) {
     if (e instanceof Error && e.message === CHAR_BLOCKED_FIELDS) throw e;
@@ -408,7 +415,7 @@ async function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (!blob) {
-        reject(new Error("canvas.toBlob failed"));
+        reject(new Error("圖片處理失敗，換一張再試"));
         return;
       }
       blob.arrayBuffer().then((ab) => resolve(new Uint8Array(ab)), reject);
@@ -442,7 +449,7 @@ async function avatarToPngBytes(avatar: string | null, name: string): Promise<Ui
           canvas.height = img.height;
           const ctx = canvas.getContext("2d");
           if (!ctx) {
-            reject(new Error("No ctx"));
+            reject(new Error("這個瀏覽器現在沒辦法處理圖片，重開 App 再試"));
             return;
           }
           ctx.drawImage(img, 0, 0);
@@ -476,6 +483,7 @@ export async function exportCharacterAsPng(char: Character, extra?: Record<strin
     wechatID: char.wechatID || "",
     timeZone: char.timeZone || "",
     ...handwritingField(char),
+    ...exampleDialogueField(char),
     ...(extra ?? {}),
   };
   const jsonStr = JSON.stringify(payload);

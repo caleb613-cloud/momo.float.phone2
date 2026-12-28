@@ -9,6 +9,7 @@ import { IOSStatusBarInstaller } from "@/components/ios-status-bar";
 import { PWAManifestInjector } from "@/components/pwa-manifest-injector";
 import { PWARegistrar } from "@/components/pwa-registrar";
 import { COLOR_SCHEME_BOOT_SCRIPT } from "@/lib/color-scheme";
+import { POWER_SAVE_BOOT_SCRIPT } from "@/lib/power-save-boot";
 import "../styles/fonts.css";
 import "./globals.css";
 
@@ -42,7 +43,7 @@ export default function RootLayout({
     // 深色標記在水合前就由下面的 script 掛上
     <html lang="zh-TW" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: COLOR_SCHEME_BOOT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: COLOR_SCHEME_BOOT_SCRIPT + POWER_SAVE_BOOT_SCRIPT }} />
         <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
         <meta name="theme-color" content="#f8f7f2" />
         <link rel="apple-touch-icon" href="/icon-192.png" />

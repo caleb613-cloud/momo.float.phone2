@@ -54,7 +54,7 @@ export function ScreenEffectSettingsModal({ onClose }: { onClose: () => void }) 
                 <span className="screen-fx-grabber" aria-hidden="true" />
                 <div className="screen-fx-titles">
                     <h2 className="screen-fx-title">全螢幕特效</h2>
-                    <p className="screen-fx-subtitle">訊息包含觸發詞即自動播放，全部會話通用</p>
+                    <p className="screen-fx-subtitle">訊息包含觸發詞即自動播放，全部對話通用</p>
                 </div>
 
                 <div className="screen-fx-tabs" role="tablist">

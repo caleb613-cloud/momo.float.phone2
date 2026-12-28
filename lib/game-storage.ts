@@ -63,7 +63,7 @@ function normalizeTags(value: unknown): string[] {
 export function normalizeGameRoleSlot(value: unknown): GameRoleSlot | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
-  const id = cleanText(record.id, 64).replace(/[^\w-]/g, "_");
+  const id = cleanText(record.id, 64).replace(/[^\p{L}\p{N}_-]/gu, "_");
   const label = cleanText(record.label, 40);
   if (!id || !label) return null;
   const min = clampNumber(record.min, 0, 12, record.required === false ? 0 : 1);
@@ -196,7 +196,7 @@ function normalizeDraft(value: unknown): GameTemplateDraft | null {
   const record = value as Record<string, unknown>;
   const playNote = cleanText(record.playNote, 3000) || cleanText(record.synopsis, 3000);
   return {
-    title: cleanText(record.title, 80) || "自定義遊戲",
+    title: cleanText(record.title, 80) || "自訂遊戲",
     codeName: "✦",
     subtitle: "",
     synopsis: "",
@@ -401,7 +401,7 @@ export function upsertLocalTestGame(
 export function deleteInstalledGame(localId: string): { ok: boolean; state: GameState; error?: string } {
   const state = loadGameState();
   const existing = state.installedGames.find(item => item.localId === localId);
-  if (!existing) return { ok: false, state, error: "沒有找到本地遊戲。" };
+  if (!existing) return { ok: false, state, error: "沒有找到本機遊戲。" };
   return {
     ok: true,
     state: saveGameState({
@@ -502,7 +502,7 @@ export function recordGameProjectionEvent(input: {
   };
   const next = saveGameState({
     ...state,
-    gameEvents: [entry, ...(state.gameEvents ?? []).filter(item => item.id !== entry.id)],
+    gameEvents: [entry, ...(state.gameEvents ?? []).filter(item => item.id !== entry.id || item.localGameId !== localGameId || item.characterId !== characterId)],
   });
   return { entry, state: next };
 }
@@ -547,7 +547,7 @@ export function parseGameRoleSlots(text: string): GameRoleSlot[] {
 
 export function createDefaultGameDraft(): GameTemplateDraft {
   return {
-    title: "自定義遊戲",
+    title: "自訂遊戲",
     codeName: "✦",
     subtitle: "",
     synopsis: "",

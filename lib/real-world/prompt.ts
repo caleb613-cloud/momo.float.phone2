@@ -6,11 +6,11 @@ import { resolvePromptTimeAware } from "@/lib/prompt-time";
 import { describeHolidayToday } from "./holidays";
 import { getAiSelfModelState } from "./ai-self-model";
 import { AI_SELF_HANDOFF_LINE, buildAiSelfProfileLine } from "./self-profile";
-import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldSettings, type WorldView } from "./types";
+import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldSettings, type WorldView, type MeetMode } from "./types";
 import { buildRelationshipLine, describeMeetMode, getMeetMode } from "./relationship";
-import { canSendRealMoney, crossWorldMoneyLine } from "./money";
-import { rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
-import { awayFromHome, buildUserLocationLine, locatedWeatherCity, locationVisibleTo, type LocationResult } from "./location";
+import { canSendRealMoney, crossWorldMoneyLine, moneyGapText } from "./money";
+import { describeWeather, rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
+import { awayFromHome, buildUserLocationLine, homeWeatherCity, locatedWeatherCity, locationShare, locationVisibleTo, userPlaceLabel, type LocationResult } from "./location";
 import { isFuturePromptNow, resolvePromptNow } from "@/lib/prompt-now";
 
 const STALE_MS = 3 * 60 * 60 * 1000;
@@ -35,7 +35,12 @@ export type RealWorldPromptInput = {
   imaginative?: boolean;
 };
 
-function viewLine(view: WorldView): string {
+/** 世界觀那句。她選的見面方式跟世界觀的預設不同時，這句只說住在哪裡，能不能見面照她選的寫。 */
+function viewLine(view: WorldView, meet: MeetMode): string {
+  if (view === "same" && meet && meet !== "yes") return "世界觀：你和對方生活在同一個現實世界，各住各的地方。";
+  if (view === "same_far" && meet && meet !== "sometimes") return "世界觀：你和對方生活在同一個現實世界但相隔兩地，有時差。";
+  if (view === "parallel" && meet && meet !== "no") return "世界觀：你在另一個真實世界，平常和對方靠手機相通，你這邊用虛擬地名。";
+  if (view === "aware_fiction" && meet && meet !== "no") return "世界觀：你知道自己是遊戲或動漫裡的角色，平常和對方靠手機相通。";
   switch (view) {
     case "same": return "世界觀：你和對方生活在同一個現實世界，可以見面，只是各住各的地方。";
     case "same_far": return "世界觀：你和對方生活在同一個現實世界但相隔兩地，有時差，理論上能見面但通常見不到，手機是主要聯絡方式。";
@@ -60,17 +65,17 @@ function localTime(timeZone: string, now: Date): string {
 
 /** 依數字預先算好的一句白話提示（簡單門檻），沒有特別狀況就回空。 */
 function weatherTip(w: WeatherEntry): string {
-  if (rainChanceAhead(w).pct >= 50 || /雨/.test(w.text)) return "可能下雨，出門記得帶傘";
-  if (w.feelsC <= 10 || (w.maxC - w.minC >= 12 && w.feelsC <= 14)) return "偏冷，多穿一點";
-  if (w.feelsC >= 33 || w.maxC >= 35) return "很熱，多喝水、注意防曬";
+  if ((rainChanceAhead(w)?.pct ?? 0) >= 50 || /雨/.test(w.text)) return "可能下雨，出門記得帶傘";
+  const has = (value: number) => Number.isFinite(value);
+  if (has(w.feelsC) && (w.feelsC <= 10 || (w.maxC - w.minC >= 12 && w.feelsC <= 14))) return "偏冷，多穿一點";
+  if ((has(w.feelsC) && w.feelsC >= 33) || (has(w.maxC) && w.maxC >= 35)) return "很熱，多喝水、注意防曬";
   return "";
 }
 
 function weatherText(label: string, who: string, w: WeatherEntry | null): string {
   if (!w || Date.now() - w.fetchedAt > STALE_MS) return "";
   const tip = weatherTip(w);
-  const rain = rainChanceAhead(w);
-  return `${who}（${label}）：${w.text} ${w.tempC}°C，體感 ${w.feelsC}°C，今天 ${w.minC}–${w.maxC}°C，${rain.label}降雨機率 ${rain.pct}%${tip ? `。提示：${tip}` : ""}`;
+  return `${who}${label ? `（${label}）` : "的天氣"}：${describeWeather(w)}${tip ? `。提示：${tip}` : ""}`;
 }
 
 const WEATHER_MENTION_GUIDE = "天氣怎麼提：只在對方要出門、話題聊到天氣，或天氣明顯特別（下雨、驟冷、酷熱）時才自然帶一句；其他時候不要主動提天氣。";
@@ -158,25 +163,28 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
     const profileLine = buildAiSelfProfileLine(input.characterId);
     if (profileLine) lines.push(profileLine);
   }
-  const vl = viewLine(view);
+  const vl = viewLine(view, ch?.meetMode ?? "");
   if (vl) lines.push(vl);
 
   const relLine = buildRelationshipLine(input.characterId, userName);
   if (relLine) lines.push(relLine);
   // 世界觀已說明見面狀況；只有使用者明確選了才補一句
-  const meetDesc = !aiSelf && ch?.meetMode ? describeMeetMode(getMeetMode(input.characterId)) : "";
+  const meetDesc = aiSelf || !ch?.meetMode ? "" : describeMeetMode(getMeetMode(input.characterId)) || (ch.meetMode === "yes" && view !== "same" && view !== "default" ? "可以實際見面" : "");
   if (meetDesc) lines.push(`你們能不能見面：${meetDesc}`);
   // 隔著世界給不了真的錢（想像類 App 不套）
-  if (!input.imaginative && !canSendRealMoney(input.characterId, s)) lines.push(crossWorldMoneyLine(userName));
+  if (!input.imaginative && !canSendRealMoney(input.characterId, s)) lines.push(crossWorldMoneyLine(userName, moneyGapText(input.characterId, s)));
 
   // 定位只給看得到的角色；離開平常所在地時虛擬地名先不套用，回來再恢復
   const canSeeLocation = input.includeLocation === true && locationVisibleTo(s, input.characterId);
   // 只用這一輪取得的位置（chat-engine 每輪重新定位），不讀記憶體裡可能過時的結果
   const turnLocation = canSeeLocation ? input.location ?? null : null;
   const located = canSeeLocation ? locatedWeatherCity(s, turnLocation) : "";
-  const userCity = located || s.user.city;
-  const away = canSeeLocation && awayFromHome(s, turnLocation).away;
-  const userLabel = (away ? "" : s.user.virtualName) || userCity;
+  const userCity = located || (canSeeLocation ? homeWeatherCity(s) : s.user.city);
+  // 定位到的城市只有開了「現在在哪裡」、又不在隱藏地點時才寫得出來；有虛擬地名時，離開平常的城市才寫
+  const showLocated = !!located && turnLocation?.kind === "place" && locationShare(s).where && (!s.user.virtualName || awayFromHome(s, turnLocation).away);
+  const userLabel = showLocated ? located : userPlaceLabel(s);
+  // 天氣照查，不能寫的城市就不寫是哪裡
+  const weatherLabel = showLocated ? located : s.user.virtualName || (userCity === s.user.city ? userPlaceLabel(s) : "");
   const locLine = canSeeLocation ? buildUserLocationLine(s, input.characterId, userName, turnLocation, now.getTime()) : "";
   // 定位已經寫了「在○○一帶」（同一個地方）就不再另寫一行所在地
   if (userLabel && !(locLine && locLine.startsWith(`${userName}現在的定位：在${userLabel}`))) live.push(`${userName}所在地：${userLabel}`);
@@ -191,14 +199,15 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
     else if (view === "parallel") live.push("你所在地：你的世界（不要說出真實城市）");
   }
 
+  const beforeWeather = live.length;
   if (s.weatherEnabled && !future && !weatherCompanionActive()) {
-    const uw = userCity ? weatherText(userLabel, `${userName}那邊`, readWeatherCache(userCity)) : "";
+    const uw = userCity ? weatherText(weatherLabel, `${userName}那邊`, readWeatherCache(userCity)) : "";
     if (uw) live.push(uw);
     if (!aiSelf && ch?.city && charLabel) {
       const cw = weatherText(charLabel, "你這邊", readWeatherCache(ch.city));
       if (cw) live.push(cw);
     }
-    if (live.some(l => l.includes("降雨機率"))) live.push(WEATHER_MENTION_GUIDE);
+    if (live.length > beforeWeather) live.push(WEATHER_MENTION_GUIDE);
   }
 
   if (s.holidaysEnabled && timeAware) {
@@ -241,7 +250,7 @@ export function buildAiSelfStableBlock(input: { characterId: string; userName?: 
  * 本體角色的身分說明也在裡面。想像類 App（夢境、攻略本）只帶本體那段，不帶所在地與天氣。
  * 讀不到設定就回空，不擋生成。
  */
-export function buildAppRealWorldBlock(input: { characterId: string; characterName: string; characterTimeZone?: string; userName?: string; modelName?: string; imaginative?: boolean }): string {
+export function buildAppRealWorldBlock(input: { characterId: string; characterName: string; characterTimeZone?: string; userName?: string; modelName?: string; imaginative?: boolean; /** 組裝用的現在（毫秒），沒給就是此刻 */ now?: number }): string {
   try {
     if (input.imaginative) return buildAiSelfStableBlock(input);
     return buildRealWorldPromptBlock({ ...input, includeLocation: false });
@@ -294,12 +303,12 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
     }
     const viewText = groupViewText(view, who);
     if (viewText) parts.push(`世界觀 ${viewText}`);
-    if (!canSendRealMoney(m.id, s)) parts.push(`隔著世界，不能轉帳、發紅包或代付請求給${who}`);
+    if (!canSendRealMoney(m.id, s)) parts.push(`${moneyGapText(m.id, s)}，不能轉帳、發紅包或代付請求給${who}`);
     if (parts.length) lines.push(`${m.name}：${parts.join("；")}`);
   }
   // 使用者自己的所在地與天氣（私聊一直有，群聊以前只列成員）；群聊不帶即時定位，只用設定的城市
   if (lines.length) {
-    const userPlace = s.user?.virtualName || s.user?.city || "";
+    const userPlace = s.location ? userPlaceLabel(s) : s.user?.virtualName || s.user?.city || "";
     const userParts: string[] = [];
     if (userPlace) userParts.push(`所在地 ${userPlace}`);
     if (s.weatherEnabled && !future && !weatherCompanionActive() && s.user?.city && userPlace) {

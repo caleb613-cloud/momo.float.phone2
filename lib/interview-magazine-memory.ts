@@ -1,3 +1,4 @@
+import { compareTime } from "./time-order";
 import { kvGet, kvKeysWithPrefix, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { normalizeUserNameToMacro, USER_NAME_MACRO } from "./user-macro";
@@ -79,7 +80,8 @@ export function recordInterviewMagazineProjectionEvent(input: RecordInterviewMag
   if (!input.issueId || characterIds.length === 0) return null;
 
   const userName = cleanText(input.userName, 80) || "共同受訪者";
-  const summary = normalizeUserNameToMacro(cleanText(input.summary, 1800), userName);
+  // 摘要照原文留：名字可能是別的詞或別人名字的一部分（小雨傘、小嵐），整批換掉會改到別人
+  const summary = cleanText(input.summary, 1800);
   if (!summary) return null;
 
   const timestamp = input.timestamp || new Date().toISOString();
@@ -104,6 +106,13 @@ export function recordInterviewMagazineProjectionEvent(input: RecordInterviewMag
     shared,
   };
 
+  // 同一期重寫、換了受訪的人：不在名單上的不再記得這期
+  const keys = new Set(characterIds.map(storageKey));
+  for (const key of kvKeysWithPrefix(INTERVIEW_MAGAZINE_EVENT_PREFIX)) {
+    if (keys.has(key)) continue;
+    const current = loadEventsByKey(key);
+    if (current.some((item) => item.id === entry.id)) saveEventsByKey(key, current.filter((item) => item.id !== entry.id));
+  }
   for (const characterId of characterIds) {
     const key = storageKey(characterId);
     const current = loadEventsByKey(key);
@@ -119,7 +128,7 @@ export function loadInterviewMagazineProjectionEntries(
 ): InterviewMagazineProjectionEntry[] {
   const entries = loadEventsByKey(storageKey(characterId));
   if (!options?.afterTimestamp) return entries;
-  return entries.filter((entry) => entry.timestamp > options.afterTimestamp!);
+  return entries.filter((entry) => compareTime(entry.timestamp, options.afterTimestamp!) > 0);
 }
 
 export function deleteInterviewMagazineProjectionEventForIssue(issueId: string): void {

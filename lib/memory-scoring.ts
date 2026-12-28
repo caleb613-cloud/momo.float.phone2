@@ -2,6 +2,7 @@
 // Pure helpers for memory retrieval and summarization: scoring, tolerant JSON parsing, de-duplication.
 // No browser or storage access here, so these can be checked in isolation.
 
+import { isHowKnown, mergeHowKnown } from "./memory-how-known";
 import type { MemoryCategory, MemoryEntry } from "./memory-types";
 import { memoryEventIso } from "./memory-event-time";
 import { isMemoryCategory } from "./memory-types";
@@ -237,6 +238,8 @@ export type RankOptions = {
     guaranteed?: string[];
     /** 點名必到最多幾條（沒給就是候選全部） */
     guaranteedCap?: number;
+    /** 診斷用：排好的名次和被反芻換掉的那條（只看，不影響結果） */
+    report?: (info: { by: "vector" | "keyword" | "time"; ordered: MemoryEntry[]; swapped?: string }) => void;
 };
 
 /** 連結擴散最多額外帶出幾條 */
@@ -336,6 +339,7 @@ export function rankLongTermMemories(entries: MemoryEntry[], options: RankOption
     for (const entry of guaranteedOrder) if (tryPick(entry, false)) guaranteedIds.add(entry.id);
     for (const entry of ordered) tryPick(entry, true);
     for (const entry of ordered) tryPick(entry, false);
+    let swapped: string | undefined;
     // 反芻：偶爾想起一件還放不下的事（名額滿了就換掉最後一條不是點名必到的）
     if (rng) {
         const ruminate = options.ruminationChance === undefined
@@ -348,11 +352,13 @@ export function rankLongTermMemories(entries: MemoryEntry[], options: RankOption
                 if (at >= 0) {
                     const [dropped] = picked.splice(at, 1);
                     used -= estimateTokens(dropped.content) + 4;
+                    swapped = dropped.id;
                 }
             }
             if (picked.length < limit && used + estimateTokens(ruminate.content) + 4 <= tokenBudget) picked.push(ruminate);
         }
     }
+    options.report?.({ by: queryEmbedding && queryEmbedding.length > 0 ? "vector" : hasQuerySignal ? "keyword" : "time", ordered, swapped });
     return picked;
 }
 
@@ -433,7 +439,68 @@ export type SummaryItem = {
     entities?: string[];
     /** 那件事的名稱（事件盒標題） */
     eventTitle?: string;
+    /** 核對出處（見 memory-proof）：有沒有寫到使用者的事、出處代號和原話、拿掉使用者的事之後剩下的 */
+    aboutUser?: boolean;
+    proof?: ProofRef[];
+    withoutUser?: string;
+    /** 怎麼知道的（見 memory-how-known） */
+    howKnown?: string;
 };
+
+export type ProofRef = { code: string; quote: string };
+
+/** 出處：[["T3","原話"]]，也收 {id,quote} 和只有一組的寫法 */
+function parseProof(value: unknown): ProofRef[] {
+    if (!Array.isArray(value)) return [];
+    const list = value.length === 2 && value.every(item => typeof item === "string") ? [value] : value;
+    return list.flatMap((raw): ProofRef[] => {
+        const record = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+        const [code, quote] = Array.isArray(raw) ? raw : [record.id ?? record.code, record.quote ?? record.text];
+        const id = String(code ?? "").replace(/[\[\]\s]/g, "").toUpperCase();
+        return id && typeof quote === "string" && quote.trim() ? [{ code: id, quote: quote.trim() }] : [];
+    }).slice(0, 6);
+}
+
+/**
+ * 一條的內容。同一份裡有的寫對、有的把欄位名寫成 text 這類：寫錯的也收。
+ * 整份都寫錯就不猜，照舊當成讀不懂、下次重來。
+ */
+function itemText(raw: unknown, loose: boolean): string {
+    if (typeof raw === "string") return loose ? raw.trim() : "";
+    if (!raw || typeof raw !== "object") return "";
+    const record = raw as Record<string, unknown>;
+    for (const key of loose ? ["content", "text", "memory", "內容", "記憶"] : ["content"]) if (typeof record[key] === "string" && (record[key] as string).trim()) return (record[key] as string).trim();
+    return "";
+}
+
+const someRight = (data: readonly unknown[]) => data.some(raw => itemText(raw, false));
+
+/** 模型回的裡面有幾條讀不出內容（空的 {} 不算） */
+export function countUnreadableItems(text: string): number {
+    const data = extractJson(text, "[");
+    return Array.isArray(data) ? data.filter(raw => raw && typeof raw === "object" && Object.keys(raw).length > 0 && typeof (raw as Record<string, unknown>).revise !== "string" && !("temperament" in raw) && !itemText(raw, true)).length : 0;
+}
+
+/** 記憶庫編輯一條最多幾個字 */
+export const MEMORY_ITEM_MAX_CHARS = 3000;
+/** 太長的一條照句子拆開：第一段留在原位（別條用序號指它），後面的接在最後 */
+export function splitLongItems(items: SummaryItem[], max = MEMORY_ITEM_MAX_CHARS): SummaryItem[] {
+    const extra: SummaryItem[] = [];
+    const first = items.map(item => {
+        if (item.content.length <= max) return item;
+        const parts: string[] = [];
+        for (const sentence of item.content.match(/[^。！？!?\n]+[。！？!?」』]*\n*|\n+/g) ?? [item.content]) for (let rest = sentence; rest;) {
+            const last = parts.length - 1;
+            if (last >= 0 && parts[last].length + rest.length <= max) { parts[last] += rest; break; }
+            parts.push(rest.slice(0, max));
+            rest = rest.slice(max);
+        }
+        const { correct: _correct, sameEvent: _same, sameEventNew: _sameNew, eventTitle: _title, ...shared } = item;
+        extra.push(...parts.slice(1).map(part => ({ ...shared, content: part.trim() })).filter(part => part.content));
+        return { ...item, content: parts[0].trim() };
+    });
+    return [...first, ...extra];
+}
 
 /**
  * 解析總結模型輸出的 JSON 陣列。整段解析不出來回傳 null（呼叫端整批不入庫）；
@@ -444,15 +511,15 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
     const data = extractJson(text, "[");
     if (!Array.isArray(data)) return null;
     const scale = importanceScaleOf(data.map(raw => raw && typeof raw === "object" ? (raw as Record<string, unknown>).importance : undefined));
+    const loose = someRight(data);
     const items: SummaryItem[] = [];
     // 模型寫的「#2」照它輸出的順序數；中間略過空白的條目時要換算
     const itemNo = new Map<number, number>();
     let revisions = 0;
     for (const [rawIndex, raw] of data.entries()) {
-        if (!raw || typeof raw !== "object") continue;
-        const record = raw as Record<string, unknown>;
-        if (typeof record.revise === "string") { revisions++; continue; }
-        const content = typeof record.content === "string" ? record.content.trim() : "";
+        const content = itemText(raw, loose);
+        const record = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+        if (typeof record.revise === "string" || "temperament" in record) { revisions++; continue; }
         if (!content) continue;
         const importance = importanceFromLevel(record.importance, scale);
         const category = typeof record.category === "string" && isMemoryCategory(record.category.trim())
@@ -475,15 +542,42 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
         const entities = Array.isArray(record.entities)
             ? Array.from(new Set(record.entities.map(name => String(name).trim()).filter(name => name.length > 0 && name.length <= 20))).slice(0, 12)
             : [];
+        const about = typeof record.about_user === "boolean" ? record.about_user : /^(?:true|false)$/i.test(String(record.about_user ?? "")) ? /true/i.test(String(record.about_user)) : undefined;
+        const proof = parseProof(record.proof);
         const eventTitle = (sameEvent || sameEventNew) && typeof record.event === "string" ? record.event.replace(/\s+/g, " ").trim().slice(0, 16) : "";
         items.push({ content, importance, category, tags, ...(room ? { room } : {}), ...(mood ? { mood } : {}), ...(pinDays ? { pinDays } : {}), ...(correct ? { correct } : {}),
             ...(sameEvent ? { sameEvent } : {}), ...(sameEventNew ? { sameEventNew } : {}), ...(eventTitle ? { eventTitle } : {}),
-            ...(date ? { date } : {}), ...(entities.length ? { entities } : {}) });
+            ...(date ? { date } : {}), ...(entities.length ? { entities } : {}),
+            ...(about === undefined ? {} : { aboutUser: about }), ...(proof.length ? { proof } : {}), ...(typeof record.without_user === "string" ? { withoutUser: record.without_user.trim() } : {}), ...(isHowKnown(typeof record.source === "string" ? record.source.trim() : "") ? { howKnown: (record.source as string).trim() } : {}) });
         itemNo.set(rawIndex + 1, items.length);
     }
     // 只有跟著訊息改寫的（見 memory-revise）也算讀得懂：沒有新的要記
     if (data.length > revisions && items.length === 0) return null;
     return items;
+}
+
+/** 常駐認知的一條：字串，或 {text, from} */
+const cognitionText = (item: unknown): string => {
+    const text = item && typeof item === "object" ? (item as Record<string, unknown>).text : item;
+    return typeof text === "string" || typeof text === "number" ? String(text).trim() : "";
+};
+
+/** 常駐認知和側寫：每句（正規化後）標的來源代號。整份都沒標回 null */
+export function parseCognitionSources(text: string): Map<string, string[]> | null {
+    const data = extractJson(text, "{");
+    const found = new Map<string, string[]>();
+    const visit = (value: unknown) => {
+        if (Array.isArray(value)) { value.forEach(visit); return; }
+        if (!value || typeof value !== "object") return;
+        const record = value as Record<string, unknown>;
+        if (typeof record.text === "string" && record.from !== undefined) {
+            found.set(normalizeForDedup(record.text), (Array.isArray(record.from) ? record.from : [record.from]).map(id => String(id).replace(/[\[\]\s]/g, "").toUpperCase()));
+            return;
+        }
+        Object.values(record).forEach(visit);
+    };
+    visit(data);
+    return found.size ? found : null;
 }
 
 /** 解析常駐認知層輸出：{ blockId: string[] }。沒給或格式不對的區塊不列（呼叫端維持原樣），明確給 [] 才是清空；一塊都沒有回傳 null。 */
@@ -494,7 +588,7 @@ export function parseCognitionBlocks(text: string, blockIds: readonly string[]):
     const result: Partial<Record<string, string[]>> = {};
     for (const id of blockIds) {
         const value = record[id];
-        if (Array.isArray(value)) result[id] = value.map(item => String(item).trim()).filter(Boolean);
+        if (Array.isArray(value)) result[id] = value.map(cognitionText).filter(Boolean);
     }
     return Object.keys(result).length > 0 ? result : null;
 }
@@ -549,6 +643,8 @@ export function mergeDuplicateInto(base: MemoryEntry, item: SummaryItem, now: nu
         if (item.room === "hopes" && !metadata.hopeState) metadata.hopeState = "active";
     }
     if (item.mood && !isMemoryMood(metadata.mood)) metadata.mood = item.mood;
+    const howKnown = mergeHowKnown(metadata.howKnown, isHowKnown(item.howKnown) ? item.howKnown : undefined);
+    if (howKnown) metadata.howKnown = howKnown;
     // 又被提到一次：記下印證次數與時間（常駐認知整理時拿來算條目被印證幾次）
     metadata.confirmed = Math.max(1, Math.floor(Number(metadata.confirmed) || 1)) + 1;
     metadata.confirmedAt = iso;

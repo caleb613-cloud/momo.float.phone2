@@ -613,6 +613,9 @@
     .cp-xhs-note-card span,.cp-youtube-module small,.cp-youtube-module header span,
     [class$="-bottom-nav"] span:not(.is-active)
   ) { color: var(--cph-text) !important; }
+  /* 下面選中的那一頁：字跟旁邊一樣粗，用這頁原本的選中色分出來（小紅書＝上面分頁底線的紅） */
+  & .cp-xhs-tab.is-active .cp-xhs-tab-inner :is(span:not(.cp-xhs-tab-badge),svg) { color: #ff2442 !important; }
+  & .cp-youtube-bottom-nav .is-active { color: var(--cph-ink); }
   & .cp-chat-body .cp-scroll-guard button:has(strong) > div:first-child:not(:only-child) {
     background: var(--chat-soft) !important;
     color: var(--chat-accent) !important;
@@ -720,7 +723,7 @@
   & .cp-chat-module nav button[aria-pressed="true"] { color: var(--chat-accent) !important; }
   & .cp-chat-module nav span { color: inherit !important; }
   & .cp-chat-module nav svg { stroke: currentColor; }
-  & .cp-notes-module article h2 { font-weight: 600 !important; }
+  & .cp-notes-module article h2 { font-weight: var(--float-weight, 400) !important; }
   & .cp-photos-module :is(.cp-photo-detail-chips,.cp-photo-album-hero,.cp-photo-feature-footnote,.cp-photo-album-card) { border-color: var(--cph-rule); }
   & .cp-photos-module .cp-photo-overview-tab.is-active {
     background: var(--album-active); color: #fff; border-color: transparent;
@@ -858,7 +861,7 @@
   & :is(.cp-youtube-strip-card strong,.cp-youtube-video-title-row h3),
   & :is(.cp-youtube-strip-card strong,.cp-youtube-video-title-row h3) span {
     color: var(--cph-ink) !important;
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
   }
   & :is(.cp-youtube-strip-card small,.cp-youtube-video-main p) { color: var(--cph-text); }
   & .cp-video-still {

@@ -29,7 +29,9 @@ export type BridgeRuleActions = {
   /** 寫入使用者日曆（今天，標題=加工結果）。
    *  新版：以觸發時刻為錨點，direction=past 記錄剛過去的 durationMinutes 分鐘，future 記錄接下來的；
    *  舊版規則仍帶 startTime/endTime 固定時段，引擎相容執行。 */
-  calendar?: { startTime?: string; endTime?: string; direction?: "past" | "future"; durationMinutes?: number };
+  calendar?: { startTime?: string; endTime?: string; direction?: "past" | "future"; durationMinutes?: number;
+    /** 標題裡的 {{char}} 是哪位；這條聯動沒有角色、或不只一位時才需要選 */
+    characterId?: string };
   /** 以卡片形式發進聊天 */
   card?: { characterId: string };
   /** 執行一個已配置的快捷動作：建立命令並推送執行通知，點通知即執行；

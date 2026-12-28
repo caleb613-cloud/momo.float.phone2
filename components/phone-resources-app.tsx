@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Brain, Filter, MoreHorizontal, Sparkles } from "lucide-react";
 import { MemoryBankPage, type MemoryTab } from "./memory/memory-bank-page";
 import { VnAssetPage } from "./vn/vn-asset-page";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
 import { loadMemoryEntries } from "@/lib/memory-storage";
 import { PageShell } from "./ui/page-shell";
 import { FeaturedCard, type FeaturedCardItem } from "./ui/card-grid";
@@ -40,7 +41,7 @@ function RecentMemories({ onOpen }: { onOpen: (id: string, tab: MemoryTab) => vo
         async function readRecent() {
             // 只讀本機已存的記憶。逐位讀取，避免同時載入所有角色的向量。
             const recent: RecentEntry[] = [];
-            for (const character of loadCharacters()) {
+            for (const character of visibleCharacters("resources", loadCharacters())) {
                 if (closed) return;
                 const entries = await loadMemoryEntries(character.id, { strict: true });
                 for (const entry of entries.filter(e => e.type !== "cognition" && e.content.trim()).slice(-5)) {
@@ -98,7 +99,10 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onBackFromVn
         if (initialPage) setCurrentPage(initialPage);
     }, [initialPage]);
 
+    const [memorySettingsTitle, setMemorySettingsTitle] = useState("記憶設定");
+    const memoryBackRef = useRef<(() => void) | null>(null);
     const handleBack = () => {
+        if (currentPage === "memory" && (memoryView === "detail" || memoryView === "settings") && memoryBackRef.current) { memoryBackRef.current(); return; }
         setMemoryFilterOpen(false);
         if (currentPage === "memory") {
             if (memoryView === "settings") {
@@ -133,7 +137,7 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onBackFromVn
 
     const title = currentPage === "main" ? "資源庫"
         : currentPage === "memory"
-            ? (memoryView === "settings" ? "記憶設定"
+            ? (memoryView === "settings" ? memorySettingsTitle
                 : memoryView === "detail" ? (memoryCharName || "記憶詳情")
                     : "記憶庫")
             : currentPage === "vn_assets" ? "漫卷資源"
@@ -206,11 +210,13 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onBackFromVn
 
                 {currentPage === "memory" && (
                     <MemoryBankPage
+                        backRef={memoryBackRef}
                         view={memoryView}
                         selectedCharId={memoryCharId}
                         openTab={memoryOpenTab}
                         onSelectChar={handleSelectChar}
                         onNotice={onNotice}
+                        onSettingsTitle={setMemorySettingsTitle}
                         filterOpen={memoryFilterOpen}
                         onFilterOpenChange={handleMemoryFilterOpenChange}
                         onFilterStateChange={handleMemoryFilterStateChange}

@@ -13,6 +13,8 @@ const RESERVED_LOCAL_STORAGE_KEYS = [
   RESTORE_PENDING_LS_KEY,
   // 深淺色：這台裝置的偏好，清快取時也不刪
   "float_color_scheme_v1",
+  // 省電模式：同上
+  "float_power_save_v1",
 ];
 
 // Never put the credential used to reach the cloud inside that same cloud
@@ -25,15 +27,23 @@ const RESERVED_LOCAL_STORAGE_KEYS = [
 // "未部署"，再粘 Access Token 又會走新建專案而連不回原來的桶。所以本地檔案
 // 單獨帶上它（見 backup.ts 的 includeCloudCredentials），雲端備份照舊不帶。
 export const CLOUD_CREDENTIAL_KV_KEYS = ["ai_phone_cloud_backup_config_v1"];
+const MEMORY_DEVICE_KEYS = ["float_memory_summary_backoff_v1", "float_memory_core_backoff_v1"];
 const KV_BACKUP_EXCLUDED_KEYS = [
+  // 暫停時雲端撤掉了沒：只是這台當下的狀態
+  "float_auto_api_cloud_pending_v1",
+  ...MEMORY_DEVICE_KEYS,
   ...CLOUD_CREDENTIAL_KV_KEYS,
   "ai_phone_cloud_backup_state_v1",
   // 脆（Threads）權杖屬於裝置憑證，不進備份
   "float_threads_auth_v1",
   // 向量 API 連續失敗的暫停紀錄：只對這台裝置有意義
   "float_embedding_cooldown_v1",
+  // 最近二十次回覆，沒帶上的記憶停在哪一步：診斷用，只留在這台
+  "float_memory_recall_trace_v1",
   // 記憶庫首頁「設向量 API」提示收起了：這台裝置的偏好
   "float_embedding_hint_dismissed_v1",
+  // 「復原刪除」那一列收起的是哪一次：這台裝置的偏好
+  "float_undo_dismissed_v1",
 ];
 
 // ⚠️ CONTRACT: this list is the single source of truth for BOTH the data
@@ -52,7 +62,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
     sources: [
       { type: "indexeddb", dbName: "AiPhoneChatDB", label: "聊天記錄" },
       { type: "indexeddb", dbName: "AiPhoneMediaCacheDB", label: "聊天與工具媒體快取" },
-      { type: "indexeddb", dbName: "AiPhoneQaDB", label: "答疑助手會話" },
+      { type: "indexeddb", dbName: "AiPhoneQaDB", label: "答疑助手對話" },
       {
         type: "kv",
         label: "聊天設定與待處理狀態",
@@ -61,9 +71,12 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_ball_style_v1",
           "ai_phone_followup_schedules_v1",
           "float_future_letters_v1",
+          "float_his_letters_v1",
           "float_invites_v1",
           "float_invite_prefs_v1",
           "float_auto_schedule_prefs_v1",
+          "float_auto_api_paused_v1",
+          "float_group_aftertalk_v1",
           "float_char_routine_v1",
           "float_char_goals_v1",
           "float_char_wallet_v1",
@@ -88,6 +101,9 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "chat_plugin_errors_v1",
           "chat_plugins_safe_mode",
           "float_reply_hold_v1",
+          "float_rested_topics_v1",
+          "float_feeling_aftermath_v1",
+          "float_plan_cooldown_v1",
           "float_reply_wake_v1",
           "float_invite_state_v1",
           "float_auto_schedule_state_v1",
@@ -149,6 +165,8 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_ai_self_models_v1",
           "float_ai_self_profile_v1",
           "float_tone_samples_v1",
+          "float_length_limits_v1",
+          "float_character_view_v1",
           "float_onboarding_dismissed_v1",
           "ai_phone_media_maintenance_config_v1",
           "float_dynamic_image_range_v1",
@@ -160,6 +178,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_package_keys_v1",
           "ai_phone_reality_bridge_rules_v1",
           "ai_phone_reality_bridge_feed_v1",
+          "float_bridge_waiting_v1",
           "ai_phone_reality_bridge_settings_v1",
           "ai_phone_reality_bridge_data_items_v1",
           "ai_phone_reality_bridge_shortcut_actions_v1",
@@ -227,7 +246,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       { type: "indexeddb", dbName: "ai_phone_theme_db_v1", label: "主題素材庫" },
       {
         type: "kv",
-        label: "桌面與主題配置",
+        label: "桌面與主題設定",
         keys: [
           "ai_phone_icon_layout_v1",
           "ai_phone_icon_layout_v2",
@@ -270,11 +289,15 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       { type: "indexeddb", dbName: "ai_phone_memory_db_v1", label: "記憶資料庫" },
       {
         type: "kv",
-        label: "記憶配置與計數",
-        keys: ["ai_phone_memory_config_v1", "ai_phone_memory_config_v1_pre_v2", "float_memory_recall_stats_v1", "float_memory_digest_backup_v1", "float_memory_links_v1", "float_memory_style_v1", "float_memory_temperament_v1", "float_group_topics_v1", "float_listen_together_v1", "float_dreams_v1", "float_dream_stories_v1", "float_char_mood_v1", "float_memory_usage_log_v1", "float_late_messages_v1", "float_changed_messages_v1", "float_core_retracted_v1", "float_memory_maintenance_v1", "float_memory_summary_backoff_v1", "float_memory_stuck_v1", "float_memory_skipped_v1", "float_hotnews_reads_v1", "float_music_recent_v1"],
+        label: "記憶設定與計數",
+        keys: ["ai_phone_memory_config_v1", "ai_phone_memory_config_v1_pre_v2", "float_memory_recall_stats_v1", "float_memory_digest_backup_v1", "float_memory_links_v1", "float_memory_style_v1", "float_memory_temperament_v1", "float_group_topics_v1", "float_listen_together_v1", "float_dreams_v1", "float_dream_stories_v1", "float_char_mood_v1", "float_memory_usage_log_v1", "float_late_messages_v1", "float_changed_messages_v1", "float_core_retracted_v1", "float_memory_maintenance_v1", "float_memory_stuck_v1", "float_memory_skipped_v1", "float_memory_unproven_v1", "float_hotnews_reads_v1", "float_music_recent_v1"],
+        // 整理失敗的次數和下次重試時間：換了手機就不算數
+        deviceKeys: MEMORY_DEVICE_KEYS,
         prefixes: [
           "ai_phone_mem_evt_count_",
           "ai_phone_mem_last_sum_",
+          "ai_phone_mem_sum_done_",
+          "ai_phone_mem_core_done_",
           "ai_phone_mem_core_count_",
           "ai_phone_mem_last_core_sum_",
           "note_wall_events_",
@@ -293,7 +316,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       },
       {
         type: "localStorage",
-        label: "便籤牆本地設定",
+        label: "便籤牆本機設定",
         keys: [
           "ai_phone_note_wall_timer_settings_v1",
           "ai_phone_note_wall_local_user_v1",
@@ -319,6 +342,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
         label: "社交狀態與小紅書",
         keys: [
           "float_threads_posts_v1",
+          "float_threads_posts_owner_v1",
           "float_threads_replies_v1",
           "ai_phone_moments_ai_schedule_v1",
           "ai_phone_moments_pending_reactions_v1",
@@ -344,10 +368,10 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       { type: "indexeddb", dbName: "reading-db", label: "閱讀書架與章節" },
       { type: "indexeddb", dbName: "reading-raw-files", label: "閱讀原始檔案" },
       { type: "indexeddb", dbName: "reading-appearance-assets", label: "閱讀外觀素材" },
-      { type: "indexeddb", dbName: "ai_phone_music_db_v1", label: "本地音樂" },
+      { type: "indexeddb", dbName: "ai_phone_music_db_v1", label: "本機音樂" },
       {
         type: "kv",
-        label: "內容應用配置與快取",
+        label: "內容應用設定與快取",
         keys: [
           "ai_phone_calendar_plans_v1",
           "float_strategy_games_v1",
@@ -358,6 +382,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_diary_entry_font_scale_v1",
           "ai_phone_shopping_state_v1",
           "ai_phone_wallet_state_v1",
+          "float_unreadable_saves_v1",
           "ai_phone_reading_interaction_config_v1",
           "ai_phone_reading_appearance_v1",
           "ai_phone_menstrual_config_v1",
@@ -393,6 +418,8 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_custom_app_suggestions_v1",
         ],
         prefixes: [
+          // 日記最早的那幾段跟日記放一起；舊備份放在「創作與玩法」，匯入時兩邊都認（見 backup.ts）
+          "ai_phone_diary_entries_old_",
           "music-search-cache:",
           "music-playlist-tracks-",
           "music-playlist-detail-",
@@ -443,7 +470,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       { type: "indexeddb", dbName: "world-builder-models", label: "世界構建模型" },
       {
         type: "kv",
-        label: "創作玩法配置",
+        label: "創作玩法設定",
         keys: [
           "ai_phone_vn_scenes_v1",
           "ai_phone_vn_sprites_v1",
@@ -451,7 +478,11 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_story_scheme_repo_v1",
           "ai_phone_story_groups_v1",
           "ai_phone_story_novel_schemes_added_v1",
+          "float_story_daily_scheme_added_v1",
+          // 各 App 每位角色選的寫法（攻略本、漫卷、日記、在場）
+          "float_app_styles_v1",
           "story-active-page-map-v1",
+          "story-hide-spoilers-v1",
           "story-last-active-character-id",
           "story-last-active-target-v1",
           "map_adventure_interaction_config_v1",
@@ -504,9 +535,13 @@ export const UNCLASSIFIED_CACHE_KEYS: Record<string, string> = {
   ai_phone_api_logs_v1: "API 呼叫紀錄",
   ai_phone_qa_api_logs_v1: "答疑助手的 API 呼叫紀錄",
   float_usage_log_v1: "用量統計",
+  float_llm_no_stream_v1: "哪些中轉站不收串流，清掉會重新試",
+  float_llm_no_end_v1: "哪些中轉站的串流不給結束記號，清掉會再提醒一兩次",
   float_prompt_split_v1: "提示詞長度統計",
   ai_phone_bg_retry_v1: "背景重試佇列",
   float_calendar_auto_attempt_v1: "今天自動排過哪幾週",
+  float_group_aftertalk_used_v1: "兩個分頁同時開時，哪個群今天傳過了（設定本身在 float_group_aftertalk_v1，有備份）",
+  float_letter_claims_v1: "兩個分頁同時開時，哪封信剛送過、誰剛主動寫過信（過幾天就失效）",
   "float_generation_journal_v1:": "生成到一半的底稿，收完就刪",
   ai_phone_hot_news_digest_v1: "熱點摘要快取",
   float_now_cache_v2: "在場畫面快取",
@@ -563,7 +598,8 @@ export const DATA_MODULES: DataModuleDefinition[] = [
         excludeKeys: [...ownedKvKeys, ...KV_BACKUP_EXCLUDED_KEYS],
         excludePrefixes: ownedKvPrefixes,
       },
-      { type: "localStorage", label: "瀏覽器遺留快取", includeAll: true, excludeKeys: [...RESERVED_LOCAL_STORAGE_KEYS, ...ownedLocalStorageKeys, ...KV_BACKUP_EXCLUDED_KEYS] },
+      // 還沒存進資料庫的暫存（lib/durable-table.ts）：不進備份，清快取也不能刪
+      { type: "localStorage", label: "瀏覽器遺留快取", includeAll: true, excludePrefixes: ["float_rescue_v1:"], excludeKeys: [...RESERVED_LOCAL_STORAGE_KEYS, ...ownedLocalStorageKeys, ...KV_BACKUP_EXCLUDED_KEYS] },
     ],
   },
 ];

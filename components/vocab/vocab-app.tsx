@@ -6,6 +6,8 @@ import { Check, ChevronDown, Ellipsis, FileStack, Layers, Plus, RotateCw, Trash2
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { PageShell } from "@/components/ui/page-shell";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { localDateString } from "@/lib/future-letters";
 import {
@@ -204,7 +206,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     setWords(loadVocab());
-    const list = loadCharacters().map(c => ({ id: c.id, name: c.name, avatar: c.avatar ?? null }));
+    const list = visibleCharacters("vocab", loadCharacters()).map(c => ({ id: c.id, name: c.name, avatar: c.avatar ?? null }));
     setChars(list);
     setCharId(pickDefaultCharacterId(list));
     setLoaded(true);
@@ -378,7 +380,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
 
   const companion = chars.find(c => c.id === charId);
   const companionRow = chars.length === 0 ? (
-    <p className="vb-small vb-companion">還沒有角色，也可以直接背</p>
+    <p className="vb-small vb-companion"><NoOneHere hidden={loaded && loadCharacters().length > 0}>還沒有角色，也可以直接背</NoOneHere></p>
   ) : companion && (
     <button type="button" className="vb-companion" aria-haspopup="dialog" aria-label={`誰陪你背：${companion.name}`} onClick={() => openPanel("companion")}>
       <Avatar who={companion} /><span className="vb-companion-name">{companion.name}</span><span className="vb-companion-tail">陪你背</span><ChevronDown size={16} aria-hidden="true" />

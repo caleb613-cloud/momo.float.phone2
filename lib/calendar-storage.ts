@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import type { CalendarColorKey, CalendarOwnerType, CalendarScheduleItem, CalendarWeekPlan, CalendarAvailability } from "./calendar-types";
 import {
   formatIsoDate,
@@ -17,6 +18,7 @@ import {
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { loadCharacters } from "./character-storage";
+import { cancelledPlanItems } from "./her-corrections";
 import { formatScheduleChangeLines, loadScheduleChanges, noteScheduleChange } from "./schedule-changes";
 import { isUnagreedUserPlan, isUserPromise, loadUserPlanContext, NO_USER_PLAN_CONTEXT, planTitle, USER_PLAN_NOTE, USER_PLAN_TAG, type UserPlanContext } from "./schedule-user-plan";
 
@@ -234,7 +236,9 @@ export function upsertCalendarScheduleItem(
     ...carryScheduleExtras(prev, item),
     ...(item.availability ? { availability: item.availability } : {}),
     ...(item.agreed ? { agreed: true } : {}),
-    ...(item.detail?.trim() ? { detail: item.detail.trim().slice(0, 80) } : {}),
+    ...(item.detail?.trim() ? { detail: clipText(item.detail.trim(), 80) } : {}),
+    // 改到別的時間就是重新約了；只改字的照舊算取消
+    ...(prev?.cancelled && prev.date === item.date && prev.startTime === item.startTime ? { cancelled: prev.cancelled } : {}),
     createdAt: item.createdAt ?? prev?.createdAt ?? now,
     updatedAt: now,
   };
@@ -242,6 +246,14 @@ export function upsertCalendarScheduleItem(
   nextItems.push(normalized);
   if (ownerType === "character") noteScheduleChange(ownerId, normalized.id, prev, normalized);
   return replaceCalendarWeekItems(ownerType, ownerId, weekStart, nextItems);
+}
+
+/** 給他看日程時用的：多帶她說取消了的那幾項 */
+export function planContextFor(characterId: string): UserPlanContext {
+  const context = loadUserPlanContext(characterId);
+  const items = loadOwnerCalendarPlans("character", characterId).flatMap(plan => plan.items).filter(item => !item.cancelled && (item.source === "manual" || item.kind === "meetup" || item.agreed));
+  const cancelled = cancelledPlanItems(characterId, items);
+  return cancelled.length ? { ...context, cancelled: new Set(cancelled.map(item => item.id)) } : context;
 }
 
 export function deleteCalendarScheduleItem(
@@ -263,7 +275,7 @@ export function formatCalendarScheduleForPrompt(
   /** 正要重排的那幾天：先不給舊的 AI 條目看，免得被原樣照抄 */
   hideGenerated?: ScheduleDateScope,
 ): string {
-  const context = ownerType === "character" ? loadUserPlanContext(ownerId) : NO_USER_PLAN_CONTEXT;
+  const context = ownerType === "character" ? planContextFor(ownerId) : NO_USER_PLAN_CONTEXT;
   const aside = ownerType === "character" ? asideLines(ownerId, weekStart, context) : [];
   const stored = loadCalendarWeekPlan(ownerType, ownerId, weekStart);
   const plan = stored && hideGenerated !== undefined
@@ -313,7 +325,7 @@ function asideLines(ownerId: string, weekStart: string, context: UserPlanContext
   const last = formatIsoDate(new Date(wall.getFullYear(), wall.getMonth(), wall.getDate() + LATER_DAYS));
   const later = promised.filter(item => item.date > weekEnd && item.date <= last).slice(0, MAX_LATER_PROMISES);
   const nowClock = `${String(wall.getHours()).padStart(2, "0")}:${String(wall.getMinutes()).padStart(2, "0")}`;
-  const over = promised.some(item => item.date >= weekStart && item.date <= weekEnd
+  const over = promised.some(item => !item.cancelled && item.date >= weekStart && item.date <= weekEnd
     && (item.date < today || (item.date === today && item.endTime <= nowClock)));
   return [
     ...(later.length ? [`之後已經約好的：${later.map(item => `${item.date} ${getWeekdayLabel(item.date)} ${item.startTime}-${item.endTime} @${item.location || "未定"} ${planTitle(item, context)}`).join("；")}`] : []),
@@ -352,7 +364,7 @@ export function getCurrentCalendarScheduleForPrompt(
   if (!plan) return "無";
 
   const activeItems = sortScheduleItems(plan.items).filter(item => {
-    if (item.date !== date) return false;
+    if (item.date !== date || item.cancelled) return false;
     const start = timeToMinutes(item.startTime);
     const end = timeToMinutes(item.endTime);
     if (Number.isNaN(start) || Number.isNaN(end)) return false;
@@ -360,7 +372,7 @@ export function getCurrentCalendarScheduleForPrompt(
   });
 
   if (activeItems.length === 0) return "無";
-  const context = ownerType === "character" ? loadUserPlanContext(ownerId) : NO_USER_PLAN_CONTEXT;
+  const context = ownerType === "character" ? planContextFor(ownerId) : NO_USER_PLAN_CONTEXT;
   return activeItems.map(item => formatCalendarScheduleItemForPrompt(item, context)).join("；");
 }
 
@@ -428,12 +440,32 @@ export function normalizeGeneratedScheduleItems(
         ...(item.kind === "meetup" ? { kind: "meetup" as const } : {}),
         ...(item.agreed ? { agreed: true } : {}),
         ...(item.availability ? { availability: item.availability } : {}),
-        ...(item.detail?.trim() ? { detail: item.detail.trim().slice(0, 80) } : {}),
+        ...(item.detail?.trim() ? { detail: clipText(item.detail.trim(), 80) } : {}),
         createdAt: now,
         updatedAt: now,
       }))
       .filter(item => isCalendarTimeRangeAllowed(item.startTime, item.endTime)),
   );
+}
+
+/** 被手動行程切剩不到這麼久的零碎時段就不留 */
+const MIN_LEFTOVER_MINUTES = 10;
+const toClock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/** 生成的行程避開手動的：重疊的那段讓給手動的，前後剩下的時間照留（中間被切開就分成兩段）；剛好接著不算重疊。 */
+export function yieldToManualItems(generated: CalendarScheduleItem[], manual: readonly CalendarScheduleItem[]): CalendarScheduleItem[] {
+  return generated.flatMap(item => {
+    const start = timeToMinutes(item.startTime), end = timeToMinutes(item.endTime);
+    const busy = manual.filter(other => other.date === item.date && timeToMinutes(other.startTime) < end && start < timeToMinutes(other.endTime));
+    if (!busy.length) return [item];
+    let free: Array<[number, number]> = [[start, end]];
+    for (const other of busy) {
+      const from = timeToMinutes(other.startTime), to = timeToMinutes(other.endTime);
+      free = free.flatMap(([a, b]) => (to <= a || b <= from ? [[a, b]] : [[a, from], [to, b]]) as Array<[number, number]>);
+    }
+    return free.filter(([a, b]) => b - a >= MIN_LEFTOVER_MINUTES)
+      .map(([a, b], i) => ({ ...item, id: i ? `${item.id}_${i + 1}` : item.id, startTime: toClock(a), endTime: toClock(b) }));
+  });
 }
 
 export function cloneWeekPlanWithManualEdits(
@@ -447,20 +479,17 @@ export function cloneWeekPlanWithManualEdits(
   const existingItems = existing?.items ?? [];
   // 只換其中幾天時：其他日期的條目原樣保留，只有那幾天的手動條目參與去重
   const manualItems = existingItems.filter(item => item.source === "manual" && inScope(item.date, scope));
-  const nextItems = generatedItems.filter(item => item.source !== "manual" && inScope(item.date, scope));
-  nextItems.push(...existingItems.filter(item => !inScope(item.date, scope)));
-  for (const item of manualItems) {
-    const collides = nextItems.find(
-      entry =>
-        entry.date === item.date &&
-        entry.startTime === item.startTime &&
-        entry.endTime === item.endTime &&
-        entry.title === item.title,
-    );
-    if (!collides) {
-      nextItems.push(item);
-    }
-  }
+  // 手動的原樣留著（ID、地點、來源）；生成的同一件事（同一天、同名、時間重疊）略過，不能取代手動的
+  const sameTitle = (a: string, b: string) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
+  const repeatsManual = (entry: CalendarScheduleItem) => manualItems.some(item =>
+    entry.date === item.date && sameTitle(entry.title, item.title)
+    && (entry.startTime === item.startTime || (entry.startTime < item.endTime && item.startTime < entry.endTime)));
+  // 標題不同但時間撞到的，那段時間以手動的為準：同一個人不會同時在兩個地方
+  // 她說取消了的約定留著，不占時段；重排又寫出同一件就略過
+  const held = existingItems.filter(item => item.source !== "manual" && item.cancelled && inScope(item.date, scope));
+  const repeatsHeld = (entry: CalendarScheduleItem) => held.some(item => item.id === entry.id || (item.date === entry.date && sameTitle(item.title, entry.title)));
+  const nextItems = yieldToManualItems(generatedItems.filter(item => item.source !== "manual" && inScope(item.date, scope) && !repeatsManual(item) && !repeatsHeld(item)), manualItems);
+  nextItems.push(...held, ...existingItems.filter(item => !inScope(item.date, scope)), ...manualItems);
   return replaceCalendarWeekItems(ownerType, ownerId, weekStart, nextItems);
 }
 

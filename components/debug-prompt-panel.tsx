@@ -23,6 +23,7 @@ import {
 import { previewCalendarPromptPayload } from "@/lib/calendar-engine";
 import { CHAT_APP_SETTINGS_UPDATED_EVENT, hydrateChatStorage, loadChatAppSettings, loadChatContacts, loadChatMessages, loadChatSessions, type ChatSession } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import { getAllPosts } from "@/lib/moments-storage";
 import type { LLMMessage } from "@/lib/llm-prompt-assembler";
 import { getWeekStartIso } from "@/lib/calendar-utils";
@@ -397,14 +398,14 @@ export function DebugPromptPanel() {
             } else {
                 const latestMessages = loadChatMessages(activeChatSession.id);
                 if (activeChatSession.isGroup) {
-                    await previewGroupPromptRequestSnapshot(activeChatSession, latestMessages);
+                    await previewGroupPromptRequestSnapshot(activeChatSession, latestMessages, { paceMarks: true });
                 } else {
                     await previewPromptRequestSnapshot(
                         activeChatSession,
                         latestMessages,
                         followUpMode
-                            ? { followUpAuto: true, appTags: ["chat", "text", "followup"] }
-                            : { appTags: ["chat", "text"] }
+                            ? { followUpAuto: true, appTags: ["chat", "text", "followup"], paceMarks: true }
+                            : { appTags: ["chat", "text"], paceMarks: true }
                     );
                 }
             }
@@ -540,6 +541,7 @@ export function DebugPromptPanel() {
                             chapter.paragraphs.map((paragraph, index) => `[${index + 1}] ${paragraph}`).join("\n\n"),
                         ].join("\n"),
                         annotations,
+                        paragraphIndexes: chapter.paragraphs.map((_, index) => index),
                     }, extraCharacterId);
                 } else {
                     result = await previewReadingAnnotationPrompt(book, chapter, annotations, extraCharacterId);
@@ -773,7 +775,7 @@ export function DebugPromptPanel() {
             if (name) map.set(c.characterId, name);
         });
         chars.forEach(c => map.set(c.id, c.name));
-        return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+        return orderCharacters(Array.from(map.entries()).map(([id, name]) => ({ id, name })));
     }, []);
 
     const readingBookOptions = useMemo(() => {

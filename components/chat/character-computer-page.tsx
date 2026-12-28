@@ -5,8 +5,9 @@
 // 排版對齊聊天資訊頁：menu-group 卡片 + chat-info-icon 彩色圓片 + 預設 menu-label 字號。
 
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { ChevronRight, FileText, Folder, Image as ImageIcon, Loader2 } from "lucide-react";
+import { ChevronRight, FileText, Folder, Image as ImageIcon, Laptop, Loader2 } from "lucide-react";
 import { PageShell } from "@/components/ui/page-shell";
+import { connectionErrorText } from "@/lib/connection-error-text";
 import { agentComputerRequest, characterWorkspace } from "@/lib/agent-computer";
 import { downloadFile as saveFileToDevice } from "@/lib/download-utils";
 
@@ -45,6 +46,8 @@ export function CharacterComputerPage({ characterId, characterName, onClose }: {
     const [entries, setEntries] = useState<Entry[] | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
+    /** 清單讀不到：哪個資料夾、為什麼 */
+    const [listFailed, setListFailed] = useState<{ path: string; reason: string } | null>(null);
     const [busyFile, setBusyFile] = useState("");
     // 大檔案拉取耗時可能超過 iOS 分享卡的使用者啟用視窗：失敗時攥住 blob 待二次點選
     const [readySave, setReadySave] = useState<{ blob: Blob; name: string } | null>(null);
@@ -53,13 +56,14 @@ export function CharacterComputerPage({ characterId, characterName, onClose }: {
     const load = useCallback(async (target: string) => {
         setLoading(true);
         setError("");
+        setListFailed(null);
         try {
             const data = await agentComputerRequest<{ entries: Entry[] }>("list", workspace, { path: target });
             const sorted = [...data.entries].sort((a, b) => (Number(b.dir) - Number(a.dir)) || a.name.localeCompare(b.name, "zh"));
             setEntries(sorted);
             setPath(target);
         } catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
+            setListFailed({ path: target, reason: connectionErrorText(err) ? "先看手機網路，再看電腦服務有沒有開著" : err instanceof Error ? err.message : String(err) });
             setEntries([]);
         } finally {
             setLoading(false);
@@ -171,9 +175,18 @@ export function CharacterComputerPage({ characterId, characterName, onClose }: {
                         </div>
                     )}
 
-                    {entries && entries.length === 0 && !error && (
+                    {listFailed && (
+                        <div style={{ padding: "64px 24px", textAlign: "center" }} role="alert">
+                            <div className="menu-label" style={{ display: "flex", justifyContent: "center", marginBottom: 10 }} aria-hidden="true"><Laptop size={38} strokeWidth={1.6} /></div>
+                            <div className="menu-label">連不上{characterName}的電腦</div>
+                            <div className="menu-desc" style={{ margin: "6px 0 16px" }}>{listFailed.reason}</div>
+                            <button type="button" className="ui-btn ui-btn-outline" onClick={() => void load(listFailed.path)}>再試一次</button>
+                        </div>
+                    )}
+
+                    {entries && entries.length === 0 && !error && !listFailed && (
                         <div style={{ padding: "64px 24px", textAlign: "center" }}>
-                            <div style={{ fontSize: 34, marginBottom: 10 }}>💻</div>
+                            <div className="menu-label" style={{ display: "flex", justifyContent: "center", marginBottom: 10 }} aria-hidden="true"><Laptop size={38} strokeWidth={1.6} /></div>
                             <div className="menu-label">{atRoot ? "TA 還沒有在電腦上存過東西" : "這個資料夾是空的"}</div>
                             <div className="menu-desc" style={{ marginTop: 6 }}>
                                 {atRoot ? "等 TA 在聊天裡用過自己的電腦，再來看看吧" : ""}

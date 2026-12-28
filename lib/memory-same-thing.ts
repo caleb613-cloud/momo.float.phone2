@@ -232,6 +232,14 @@ export function saysDifferentThing(candidate: string, existing: string, selfName
     return extra > Math.max(8, a.body.length);
 }
 
+/** 有一小句字都一樣、順序不同：「阿青去接小雨」和「小雨去接阿青」，主客對調了 */
+function turnedAround(one: string, other: string): boolean {
+    const clauses = (text: string) => text.split(/[，,。.！!？?；;、\s]+/).filter(clause => clause.length >= 5);
+    const letters = (clause: string) => [...clause].sort().join("");
+    const said = new Map(clauses(other).map(clause => [letters(clause), clause]));
+    return clauses(one).some(clause => { const same = said.get(letters(clause)); return same !== undefined && same !== clause; });
+}
+
 /**
  * 兩段都在講同一個話題時（字詞大多重疊），細節明顯對不上：日期、時刻、星期、數量兩邊都有但不一樣；
  * strict 再看同一個位置是不是換了一個人或一件事。只是一邊講得比較多不算。
@@ -243,6 +251,7 @@ export function detailsClash(one: string, other: string, options: { strict?: boo
     if (a.dates.size && b.dates.size && [...a.dates].some(date => !dateKnown(date, b.dates)) && [...b.dates].some(date => !dateKnown(date, a.dates))) return true;
     if (clash(a.weekdays, b.weekdays) || clash(a.times, b.times) || (missingNumber(a.numbers, b.numbers) && missingNumber(b.numbers, a.numbers))) return true;
     if (!options.strict || a.body.length > MAX_BODY || b.body.length > MAX_BODY) return false;
+    if (turnedAround(one, other) || clash(a.partOfDay, b.partOfDay)) return true;
     return gapsOf(a.body, arrange(a.clauses, b.clauses))
         .some(gap => MARKS.test(gap.a + gap.b) || (!gap.end && !gap.start && gap.a.length > 0 && gap.b.length > 0 && gap.a.length <= 4 && gap.b.length <= 4));
 }

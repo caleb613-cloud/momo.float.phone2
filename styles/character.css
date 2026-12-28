@@ -510,11 +510,11 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
 .cs-version h3 span { padding: 1px 9px; border: 1px solid var(--cs-edge); border-radius: 99px; font-size: var(--cs-small); }
 .cs-version small { color: var(--c-text); font-size: var(--cs-small); }
 .cs-version p { margin: 8px 0 0; color: var(--c-text); font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.cs-version p b { display: block; color: var(--c-text-title); font-weight: 500; }
+.cs-version p b { display: block; color: var(--c-text-title); font-weight: var(--float-weight, 400); }
 .cs-toast { position: absolute; z-index: 101; inset: auto 14px calc(96px + var(--cs-foot)); display: flex; align-items: center; padding: 4px 6px 4px 18px; border: 1px solid var(--cs-edge); border-radius: 18px; background: var(--cs-sheet); -webkit-backdrop-filter: var(--cs-sheet-back); backdrop-filter: var(--cs-sheet-back); color: var(--c-text-title); font-size: calc(14px * var(--app-text-scale, 1)); }
 .cs-toast span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-toast button { min-height: 44px; padding: 0 11px; color: var(--c-text); white-space: nowrap; }
-.cs-toast button:last-child { color: #fff; font-weight: 600; }
+.cs-toast button:last-child { color: #fff; font-weight: var(--float-weight, 400); }
 
 /* ── 角色檔案與編輯 ── */
 .cs-file-page > .page-body { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -541,8 +541,9 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
 .cs-hero > :not(.cs-portrait) { flex: none; }
 .cs-hero .cs-portrait:disabled { cursor: default; opacity: 1; }
 .cs-hero h2 { margin: 12px 0 6px; padding-inline: 12px; color: var(--c-text-title); font: 400 var(--cs-title)/1.35 var(--float-art-serif); letter-spacing: .06em; text-align: center; }
-.cs-photo-actions { display: flex; gap: 6px; margin-top: 3px; }
-.cs-photo-actions button { min-height: 44px; padding: 0 12px; color: var(--c-text-title); font-size: calc(13px * var(--app-text-scale, 1)); letter-spacing: .04em; }
+/* 照片下面不一定是亮的天空（矮螢幕會落在雲上），跟檔案裡其他按鈕一樣墊玻璃，字才看得清楚 */
+.cs-photo-actions { display: flex; gap: 10px; margin: 8px 0 6px; }
+.cs-photo-actions .cs-btn { flex: none; min-height: 34px; font-size: calc(13px * var(--app-text-scale, 1)); }
 .cs-panel { padding: 7px 18px; border: 1px solid; border-color: var(--cs-edge) var(--cs-edge-side); border-radius: 21px; background: var(--cs-glass); color: var(--c-text-title); }
 .cs-field { display: flex; align-items: center; gap: 14px; min-height: 44px; padding-block: 3px; }
 .cs-field-label { flex: none; width: calc(3em + 8px); color: var(--c-text); font-size: var(--cs-small); letter-spacing: .06em; }
@@ -738,7 +739,7 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
   padding: 2px 6px;
   font-family: inherit;
   font-size: calc(8.1px*var(--app-text-scale,1));
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   z-index: 20;
   box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.25);
   letter-spacing: 0.05em;
@@ -874,7 +875,7 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
   position: absolute;
   color: rgba(220, 50, 50, 0.7);
   border: 3px solid rgba(220, 50, 50, 0.7);
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   font-size: calc(14.4px*var(--app-text-scale,1));
   padding: 4px 8px;
   border-radius: 4px;
@@ -942,7 +943,7 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
   border-bottom: 2px solid var(--c-input-border);
   padding-bottom: 5px;
   margin-bottom: 10px;
-  font-weight: bold;
+  font-weight: var(--float-weight, 400);
   font-size: calc(10.8px*var(--app-text-scale,1));
   text-transform: uppercase;
   display: flex;
@@ -1000,7 +1001,7 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
 .char-handwriting.red-ink {
   color: #b71c1c;
   /* 紅色批註 */
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 /* 打字機文字小段落 */
@@ -1098,7 +1099,7 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
   text-align: center;
   font-family: inherit;
   font-size: calc(12.5px*var(--app-text-scale,1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   color: var(--c-polaroid-ink, #3a3d42);
   white-space: nowrap;
   overflow: hidden;
@@ -1185,7 +1186,7 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
 .wt-btn-danger { color: var(--c-danger); border-color: transparent; padding-inline: 12px; }
 .wt-paper-confirm + .wt-btn-danger { border: 1px solid var(--c-danger); }
 .wt-relation-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; font-size: var(--art-body); overflow-wrap: anywhere; }
-.wt-relation-row strong { font-weight: 500; }
+.wt-relation-row strong { font-weight: var(--float-weight, 400); }
 .wt-relation-dash { color: var(--c-text); font-size: calc(13px * var(--app-text-scale, 1)); }
 .wt-relation-list { list-style: none; margin: 0; padding: 0; }
 .wt-relation-item { display: flex; align-items: center; gap: 8px; padding: 5px 0; }

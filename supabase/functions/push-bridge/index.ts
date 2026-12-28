@@ -372,6 +372,7 @@ async function callLlm(
   request: { url: string; headers: Record<string, string>; body: Record<string, unknown>; providerKind: ProviderKind },
   bodyJson: string,
   timeoutMs: number,
+  onCut?: () => void,
 ): Promise<string> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -386,6 +387,8 @@ async function callLlm(
       throw new Error(`api ${response.status}: ${(await response.text().catch(() => "")).slice(0, 200)}`);
     }
     const data = await response.json();
+    const reason = String(data?.choices?.[0]?.finish_reason ?? data?.stop_reason ?? data?.candidates?.[0]?.finishReason ?? "").toLowerCase();
+    if (reason === "length" || reason === "max_tokens") onCut?.();
     return extractResponseText(request.providerKind, data).trim();
   } finally {
     clearTimeout(timeout);
@@ -749,16 +752,17 @@ Deno.serve(async (req: Request) => {
         } else if (rule.process?.mode === "ai") {
           const snapshot = await loadSnapshot(rule.id);
           let text = "";
+          let cut = false;
           if (snapshot?.processRequest) {
             try {
               const bodyJson = substituteSentinel(JSON.stringify(snapshot.processRequest.body), BRIDGE_EVENT_SENTINEL, item.payload);
-              text = (await callLlm(snapshot.processRequest, bodyJson, 120_000)).trim();
+              text = (await callLlm(snapshot.processRequest, bodyJson, 120_000, () => { cut = true; })).trim();
             } catch {
               text = "";
             }
           }
-          if (!text) {
-            // 加工失敗就停：原文可能有店名、卡號，不能當成加工結果送通知、聊天或捷徑
+          if (!text || cut) {
+            // 加工失敗或只寫到一半就停：原文可能有店名、卡號，不能當成加工結果送通知、聊天或捷徑
             outboxRows.push({
               id: `out_${crypto.randomUUID()}`,
               user_id: job.user_id,
@@ -766,7 +770,7 @@ Deno.serve(async (req: Request) => {
               session_id: null,
               trigger_key: job.trigger_key,
               raw_text: "",
-              meta: { kind: "bridge", item, ruleId: rule.id, ruleName: rule.name, ranAt: ruleRuns[rule.id], processedText: "", feedNote: `「${rule.name}」AI 沒有給出加工結果，後面的動作都沒有做（服務端）` },
+              meta: { kind: "bridge", item, ruleId: rule.id, ruleName: rule.name, ranAt: ruleRuns[rule.id], processedText: "", feedNote: `「${rule.name}」${cut ? "AI 的加工結果沒寫完" : "AI 沒有給出加工結果"}，後面的動作都沒有做（服務端）` },
             });
             continue;
           }

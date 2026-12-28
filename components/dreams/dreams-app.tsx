@@ -7,6 +7,9 @@ import { OwnCSS, useOwnCSS, useOwnInk, useOwnText, type InkSpot } from "@/compon
 import { useThemeFrost, type FrostOptions } from "@/components/ui/theme-frost";
 import { PageShell } from "@/components/ui/page-shell";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleIdIn } from "@/lib/character-view";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { DreamTheatre } from "./dream-theatre";
 
 type CharLite = { id: string; name: string };
@@ -28,7 +31,7 @@ const INK_SPOTS: Record<string, InkSpot> = {
     panel: { at: [".modal-dialog"], paint: "panel" },
 };
 
-/** 預設選角：上次在夢境劇場選的；沒有紀錄（或那個角色已刪）就選清單第一個。 */
+/** 預設選角：上次在夢境劇場選的；沒有紀錄（或那個角色已刪）就選清單第一個。清單只放看得到的人。 */
 export function pickDreamsCharacterId(list: readonly { id: string }[], last: string | null): string {
     if (list.length === 0) return "";
     return last && list.some(c => c.id === last) ? last : list[0].id;
@@ -39,14 +42,16 @@ function readLast(): string | null {
 }
 
 export function DreamsApp({ onClose }: { onClose: () => void }) {
-    const [chars, setChars] = useState<CharLite[]>([]);
-    const [charId, setCharId] = useState("");
+    const [all, setAll] = useState<CharLite[]>([]);
+    const chars = useVisibleCharacters("dreams", all);
+    const [picked, setCharId] = useState<string | null>(null);
+    // 隱藏的換到下一位；紀錄不改寫，取消隱藏就回到他
+    const charId = pickDreamsCharacterId(chars, picked && visibleIdIn("dreams", picked, all));
     const rowRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        const list = loadCharacters().map(c => ({ id: c.id, name: c.name }));
-        setChars(list);
-        setCharId(pickDreamsCharacterId(list, readLast()));
+        setAll(loadCharacters().map(c => ({ id: c.id, name: c.name })));
+        setCharId(readLast());
     }, []);
 
     // 選中的那顆捲進可見範圍（只捲角色列，不動整頁）
@@ -97,7 +102,7 @@ export function DreamsApp({ onClose }: { onClose: () => void }) {
             <div className="dream-sky" ref={skyRef} aria-hidden="true"
                 style={{ transform: `translateX(calc(${4 - 8 * Math.max(0, currentIndex) / Math.max(1, chars.length - 1)}% + var(--drag, 0px)))` }} />
             {chars.length === 0 ? (
-                <p className="dreams-empty">還沒有角色，先到「角色」建一個</p>
+                <p className="dreams-empty"><NoOneHere hidden={all.length > 0}>還沒有角色，先到「角色」建一個</NoOneHere></p>
             ) : (
                 <>
                     <div className="dreams-chars" role="tablist" aria-label="誰的夢" ref={rowRef}>

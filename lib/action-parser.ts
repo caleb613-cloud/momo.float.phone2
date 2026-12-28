@@ -461,7 +461,7 @@ async function dispatchGroupChatMessage(action: ActionTag, context: ActionContex
     // 只發進這個角色在的群、只認完整群名（容許頭尾空白、全形半形差異）；對不到就不發
     const groupSession = findMemberGroupByName(loadChatSessions(), context.characterId, action.target);
     if (!groupSession) {
-        console.warn("[ActionParser]", `SKIP 群訊息: 角色不在名為「${action.target}」的群裡`);
+        console.warn("[ActionParser]", `SKIP 群訊息: 角色不在名為「${action.target}」的群裡，或有同名的群分不出來`);
         return;
     }
 

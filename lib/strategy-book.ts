@@ -3,10 +3,16 @@
 // 出題（和改版前開的舊局）照舊：角色設定＋核心記憶＋相關記憶＋最近私聊。API 用角色的聊天繫結。
 // 每一步都是「模型回來、解析成功」才寫進存檔，失敗不改心動值也不推進回合。
 
+import { halfWidthDigits } from "./number-draft";
+import { toneRule } from "./tone-rule";
+import { recentPrivateChatLines } from "./app-character-context";
+import { PLAIN_TALK_RULE } from "./plain-talk";
+import { houseProse } from "./house-prose";
+import { appStyle, appStyleRule } from "./app-styles";
+import { lengthLimitText, lengthTokenCap } from "./length-limits";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
 import type { Character } from "./character-types";
-import { createOrGetSession, loadChatMessages, getChatMessagePreview } from "./chat-storage";
 import { kvGet, kvSet } from "./kv-db";
 import { llmCutReason, llmResumeInstruction, type LlmCut } from "./llm-cut";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
@@ -44,6 +50,10 @@ export type StrategyRound = {
     options?: string[];
     /** 這段他用的招（一句話），之後拿來避免重複 */
     move?: string;
+    /** 他目前相信、但不完全對的事（一兩句） */
+    belief?: string;
+    /** 使用者不在場時他那邊的片段：看得到，故事裡的人不知道 */
+    hisSide?: string;
     /** 模型寫到一半停了、選項沒寫齊的原因 */
     cut?: LlmCut;
     /** 你的回應（選項原文或自己打的） */
@@ -74,7 +84,11 @@ export type StrategyGame = {
     fromZero?: boolean;
     /** 這局的相遇（地點・時段・起因），開新局時用來避開最近用過的 */
     meet?: string;
+    /** 這局的寫法（lib/app-styles.ts）。改版前的局沒有這個，用預設；出題不帶 */
+    style?: string;
     ending?: StrategyEnding;
+    /** 結局之後接著寫：從第幾段開始算「之後的日子」 */
+    afterFrom?: number;
     createdAt: string;
     updatedAt: string;
 };
@@ -175,9 +189,9 @@ function taggedSection(text: string, tag: string, tags: string[]): string | null
 function parseDelta(raw: string | null, min: number, max: number): number | undefined {
     if (!raw) return undefined;
     // 連字號放最前面：放中間會被當成字元範圍，半形負號就讀不到
-    const m = raw.match(/[-+＋－−]?\s*\d+/);
+    const m = halfWidthDigits(raw).match(/[-+−]?\s*\d+/);
     if (!m) return undefined;
-    const n = Number(m[0].replace(/[＋\s]/g, "").replace(/[－−]/g, "-"));
+    const n = Number(m[0].replace(/\s/g, "").replace(/−/g, "-"));
     return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : undefined;
 }
 
@@ -246,16 +260,53 @@ export function parseOptions(raw: string | null): string[] {
 
 /** 只要選項的回覆：有【選項】就拿那段，沒有就整段找編號 */
 export function parseOptionsOnly(text: string): string[] {
-    const clean = canonTags(plainOptionTags(stripFences(text)), SCENE_TAGS);
+    const clean = canonTags(plainOptionTags(takeStrategyExtras(stripFences(text)).rest), SCENE_TAGS);
     const tagged = parseOptions(taggedSection(clean, "選項", SCENE_TAGS));
     return tagged.length ? tagged : markedOptions(clean)?.options ?? [];
 }
 
-export type ParsedScene = { delta?: number; move?: string; scene: string; options: string[] };
+export type ParsedScene = { delta?: number; move?: string; scene: string; options: string[]; belief?: string; hisSide?: string };
+
+const EXTRA_BRACKET = /(?:^[ \t]*#+[ \t]*)?(?:\*\*|__)?[【［\[〔][ \t　]*(?:([^】］\]〕\n]{0,8}以[為为](?:的)?(?:事)?)|[^】］\]〕\n]{1,8}[那這这][邊边])[ \t　]*(?:[:：]([^】］\]〕\n]*))?[】］\]〕](?:\*\*|__)?[ \t　]*[:：]?/gm;
+const EXTRA_BARE = /^[ \t　]*(?:\*\*|__)?(?:(他?以[為为](?:的)?)|他那[邊边])(?:\*\*|__)?[ \t]*[:：]/gm;
+const KNOWN_TAG = /[【［\[〔][ \t　]*(?:心[動动]|[^】］\]〕\n]{0,3}招|[劇剧]情|正文|[^】］\]〕\n]{0,3}[選选](?:[項项]|[擇择])|[A-CＡ-Ｃ][ \t　]*[】］\]〕])/;
+const extraText = (raw: string): string => {
+    const text = raw.replace(/\*\*|__/g, "").split("\n").map(line => line.trim()).filter(line => line && !/^[-=—*]{3,}$/.test(line)).join("\n").trim();
+    return /^[（(「]?(?:無|无|沒有|没有|略|none)[）)」。.]*$/i.test(text) || !/[\p{L}\p{N}]/u.test(text) ? "" : text;
+};
+
+/** 先把【以為】【他那邊】拿走，剩下的照原本的規則讀：漏寫、寫錯都不影響正文和選項 */
+export function takeStrategyExtras(text: string): { rest: string; belief?: string; hisSide?: string } {
+    const src = text.replace(/\r\n?/g, "\n");
+    const optionsAt = src.search(/[【［\[〔][ \t　]*[^】］\]〕\n]{0,3}[選选](?:[項项]|[擇择])/);
+    const marks = [...src.matchAll(EXTRA_BRACKET),
+        // 沒寫括號的只認選項後面的，劇情裡的「他那邊：」不算
+        ...[...src.matchAll(EXTRA_BARE)].filter(m => optionsAt >= 0 && m.index > optionsAt)]
+        .sort((a, b) => a.index - b.index);
+    let rest = "";
+    let at = 0;
+    const out: { belief?: string; hisSide?: string } = {};
+    marks.forEach((m, i) => {
+        if (m.index < at) return;
+        rest += src.slice(at, m.index);
+        const from = m.index + m[0].length;
+        const next = marks[i + 1]?.index ?? src.length;
+        const known = src.slice(from, next).search(KNOWN_TAG);
+        at = known >= 0 ? from + known : next;
+        const body = extraText(`${m[2] ?? ""}${src.slice(from, at)}`);
+        if (body) out[m[1] ? "belief" : "hisSide"] ??= body;
+        rest += "\n";
+    });
+    return { rest: rest + src.slice(at), ...out };
+}
+
+/** 斷在這裡的：留到最後一個完整的句子 */
+const wholeSentences = (text: string): string => text.match(/^[\s\S]*[。！？!?…」]/)?.[0].trim() ?? "";
 
 /** 小說／遊戲世界的一段：【心動】（可省）【招】（可省）【劇情】【選項】。沒有劇情就算失敗；選項沒寫齊由畫面提示她重試。 */
 export function parseSceneOutput(text: string, maxGain = 15): ParsedScene | null {
-    const clean = canonTags(plainOptionTags(stripFences(text)), SCENE_TAGS);
+    const { rest, ...extras } = takeStrategyExtras(stripFences(text));
+    const clean = canonTags(plainOptionTags(rest), SCENE_TAGS);
     let options = parseOptions(taggedSection(clean, "選項", SCENE_TAGS));
     let scene = taggedSection(clean, "劇情", SCENE_TAGS);
     if (!scene) {
@@ -277,7 +328,7 @@ export function parseSceneOutput(text: string, maxGain = 15): ParsedScene | null
     scene = scene.replace(/\s*(?:\*\*)?[【［][^】］\n]{0,4}$/, "").trim();
     if (!scene) return null;
     const move = cleanOption((taggedSection(clean, "招", SCENE_TAGS) ?? "").split("\n")[0]).slice(0, 40);
-    return { delta: parseDelta(taggedSection(clean, "心動", SCENE_TAGS), -10, maxGain), ...(move ? { move } : {}), scene, options };
+    return { delta: parseDelta(taggedSection(clean, "心動", SCENE_TAGS), -10, maxGain), ...(move ? { move } : {}), scene, options, ...extras };
 }
 
 export function parseEndingOutput(text: string, maxGain = 15): (StrategyEnding & { delta?: number }) | null {
@@ -301,11 +352,13 @@ export function parseEndingOutput(text: string, maxGain = 15): (StrategyEnding &
     };
 }
 
-export function parseQuizPick(text: string): { picked: number; reason: string } | null {
-    const clean = stripFences(text);
-    const pick = (section(clean, "選擇") ?? section(clean, "选择") ?? "").match(/[A-CＡ-Ｃa-c]/);
+export function parseQuizPick(raw: string): { picked: number; reason: string } | null {
+    const clean = stripFences(raw);
+    const text = section(clean, "選擇") ?? section(clean, "选择") ?? "";
+    // 要是單獨的一個字母，英文單字裡的不算；大寫的先看（a 可能是冠詞）
+    const pick = text.match(/(?:^|[^A-Za-z])([A-CＡ-Ｃ])(?![A-Za-z])/) ?? text.match(/(?:^|[^A-Za-z])([a-c])(?![A-Za-z])/);
     if (!pick) return null;
-    const letter = pick[0].toUpperCase().replace("Ａ", "A").replace("Ｂ", "B").replace("Ｃ", "C");
+    const letter = pick[1].toUpperCase().replace("Ａ", "A").replace("Ｂ", "B").replace("Ｃ", "C");
     const picked = "ABC".indexOf(letter);
     if (picked < 0) return null;
     return { picked, reason: (section(clean, "理由") ?? "").trim() };
@@ -368,13 +421,7 @@ async function buildBrief(characterId: string, query: string): Promise<Brief> {
     const { bio, ...base } = briefBase(characterId);
     const { character, apiConfig, userName } = base;
 
-    const session = createOrGetSession(character.id);
-    const recent = loadChatMessages(session.id)
-        .filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted)
-        .slice(-16)
-        .map(m => `${m.role === "user" ? userName : character.name}：${(getChatMessagePreview(m) || m.content || "").slice(0, 160)}`)
-        .filter(line => line.trim().length > 0)
-        .join("\n");
+    const recent = recentPrivateChatLines(character.id, { char: character.name, user: userName }, 16, 160);
 
     let coreText = "";
     let longTermText = "";
@@ -417,14 +464,16 @@ const STORY_MAX_TOKENS = 8192;
 
 type Reply = { content: string; cut?: LlmCut };
 
-async function call(brief: Brief, system: string, user: string, maxTokens = STORY_MAX_TOKENS): Promise<Reply> {
+async function call(brief: Brief, system: string, user: string, maxTokens = STORY_MAX_TOKENS, prose: "scene" | "ending" | "none" = "scene"): Promise<Reply> {
+    // 攻略本不讀世界書，內建文風照送；出題不是長文，不帶
+    const house = prose === "none" ? "" : houseProse("story", [], { canReply: prose === "scene" });
     const result = await simpleLLMCall(
         brief.apiConfig,
         [
-            { role: "system", content: `${brief.background}\n\n${system}` },
+            { role: "system", content: `${brief.background}\n\n${[PLAIN_TALK_RULE, toneRule(house)].filter(Boolean).join("\n")}\n\n${house ? `${house}\n\n` : ""}${system}` },
             { role: "user", content: user },
         ],
-        { temperature: 0.9, max_tokens: maxTokens, label: `攻略本:${brief.character.name}` },
+        { temperature: 0.9, max_tokens: prose === "none" ? maxTokens : lengthTokenCap("strategy", maxTokens), label: `攻略本:${brief.character.name}` },
     );
     if (!result.content) throw new Error(result.error || "這次沒寫成，再試一次");
     return { content: result.content, cut: llmCutReason(result.finishReason) };
@@ -457,7 +506,7 @@ export function strategyNarrationRules(brief: Pick<Brief, "character" | "userNam
     const u = brief.userName;
     const { third, second } = userPronouns(brief.userGender);
     return [
-        `- 第三人稱敘事：你是執筆的作者，${c}用名字或他／她，不寫成「我」；${u}用名字${third ? `或「${third}」` : ""}，敘述裡不用「你」「妳」；對白裡${c}當面叫${u}時一律寫「${second}」。`,
+        `- 第三人稱敘事：你是執筆的作者，${c}用名字或他／她，不寫成「我」；${u === NO_NAME ? `旁白提到${u}就寫「${u}」` : `${u}用名字`}${third ? `或「${third}」` : ""}，敘述裡不用「你」「妳」；對白裡${c}當面叫${u}時一律寫「${second}」。`,
         `- 光影、聲音、溫度、場景裡的物件和${c}的動作、神情、對白交織著寫；先寫清楚他做了什麼、現場因此有什麼改變，再挑一個瞬間放慢寫特寫。`,
         "- 段落分明、標點正確；對白另起一段、用「」。",
         `- 場上${u}以外的配角可以說話、行動。`,
@@ -468,11 +517,15 @@ export function strategyNarrationRules(brief: Pick<Brief, "character" | "userNam
 }
 
 /** 一回最多加多少：從 0 開始的局，回合少就放寬，每回都打動她才追得到滿 */
-export function maxGainOf(game: Pick<StrategyGame, "fromZero" | "totalRounds">): number {
-    return game.fromZero ? Math.max(15, Math.ceil(125 / Math.max(1, game.totalRounds))) : 15;
+export function maxGainOf(game: Pick<StrategyGame, "fromZero" | "totalRounds" | "afterFrom">): number {
+    return game.fromZero && game.afterFrom === undefined ? Math.max(15, Math.ceil(125 / Math.max(1, game.totalRounds))) : 15;
 }
 
 type People = Pick<Brief, "character" | "userName" | "userGender">;
+
+/** 明確說不交往：分數再高也不算數 */
+const refusalRule = ({ character: { name: c }, userName: u }: People): string =>
+    `- ${u}明確說不想交往、要${c}別再追時，追求就到這裡結束，後面的階段都不算：之後只寫${c}怎麼接受、怎麼道別，禁止再出招；${u}自己改口才算數。`;
 
 /** 從零開始追：陌生人、不能提的過去、怎麼出招。小說與遊戲世界共用 */
 function fromZeroRules(brief: People, game: Pick<StrategyGame, "mode" | "world">): string[] {
@@ -491,11 +544,41 @@ function fromZeroRules(brief: People, game: Pick<StrategyGame, "mode" | "world">
         `- ${u}也還不認識${c}：${c}說出自己的名字之前，選項的對白禁止叫他的名字。`,
         `- ${c}只知道這一局裡看到、聽到的事，禁止說出${u}沒透露過的背景、習慣或喜好。`,
         `${c}怎麼追：`,
-        "- 每一段用一個具體的招：一個看得見的行動，從他的性格、身分和眼前的場景長出來，讓兩人的關係比上一段往前一點。禁止只靠說好聽的話。",
-        `- 先接住${u}上一個回應，再出這一段的招；那個回應要真的影響他怎麼做。`,
-        "- 禁止重複用過的招；換個地點、換個說法但做同一件事也算重複。",
+        `- 每一段先有一件兩人之間真的在發生的事：眼前的麻煩、工作、天氣、路人，或上一段留下的事。${c}的在意從他怎麼處理這件事裡露出來，可以很小，也可以他自己沒察覺。禁止只靠說好聽的話。`,
+        `- 先接住${u}上一個回應，再往下寫；那個回應要真的影響他怎麼做。`,
+        "- 禁止重複他做過的事；換個地點、換個說法但做同一件事也算重複。",
+        "- 禁止為了撩人安排巧合或製造事件，禁止旁白點明他在出招、試探或盤算。",
+        "- 禁止每一段都收在一句漂亮話，禁止把相遇那件事的梗一直拿出來講。",
         `- ${u}冷淡、拒絕或躲開時，他這一段先退一步：停下來、留出距離、尊重${u}的意思，之後才換別的方式。禁止糾纏、逼問、強行碰觸、拿人情要求回報，禁止把拒絕當成害羞。`,
+        refusalRule(brief),
         "寫法：",
+    ];
+}
+
+/** 結局之後的日子：關係照結局，不再追一次 */
+function afterRules(brief: People, game: Pick<StrategyGame, "mode" | "world" | "fromZero">): string[] {
+    const c = brief.character.name;
+    const u = brief.userName;
+    return [
+        `現在寫「攻略本」結局之後的日子：結局已經寫完，接著寫${c}和${u}後來怎麼過。${c}做的事要符合他的性格，禁止變成另一個人。`,
+        game.mode === "world"
+            ? `故事還在「${game.world || "都市"}」的遊戲世界，這個世界的規則和限制照舊。【劇情】第一行寫「地點・時間」，接著是場景與對白。`
+            : "用細膩的小說筆法寫，時代和背景跟前面一樣。",
+        `- 兩人的關係照結局寫定的：在一起就寫在一起之後怎麼相處；沒在一起就維持沒在一起，禁止悄悄寫成交往，也禁止退回陌生人。${u}自己改口才會變。`,
+        refusalRule(brief),
+        `- ${u}已經明確拒絕過的，只寫各自的生活和自然碰到面的時候，禁止重新追求。`,
+        "- 每一段寫一件具體的小事，或前面沒說完的話；做過的、去過的、第一次有過的都算數，禁止再寫成第一次。",
+        "- 禁止用意外、生病或惡毒女配推劇情。禁止再寫一次結局或總結這一局。",
+        game.fromZero ? `- 這一局以外的過去都不存在：角色設定裡${c}和${u}的關係、舊稱呼、共同回憶，禁止提起或暗示。${u}在這一局沒說過名字的話，禁止${c}叫出來。` : "",
+        "寫法：",
+    ].filter(Boolean);
+}
+
+/** 他以為的、他那邊：跟正文同一次寫完 */
+function extraRules({ character: { name: c }, userName: u }: People): string[] {
+    return [
+        `- ${c}只能照自己看到、聽到的行動，禁止說破或剛好猜中${u}沒說出口的事。以為錯的事就照他相信的做，等場景裡真的發生能讓他改觀的事才會變，禁止一次道歉就全部改觀。${u}明確拒絕時，禁止讓他以為${u}其實想答應。`,
+        `- 【他那邊】寫${u}不在場的時間裡${c}實際做的事，第三人稱，60～150 字，不算進正文字數；這一段沒有這樣的時間就寫「無」。故事裡的${u}不知道，劇情和選項禁止讓${u}因此知道。`,
     ];
 }
 
@@ -508,11 +591,11 @@ const STAGES = [
 /** 低於這個值就算進度落後，親近程度往回收 */
 const STAGE_FLOOR = [0, 8, 25, 45];
 
-/** 依總回合數分成四個階段；第一回一定是認識，最後一回一定是心動 */
+/** 認識只佔第一回；其餘回合平均分給試探、靠近、心動，最後一回一定是心動 */
 export function courtshipStage(round: number, total: number): number {
     if (round <= 1) return 0;
     if (round >= total) return STAGES.length - 1;
-    return Math.max(0, Math.ceil(round / total * STAGES.length) - 1);
+    return 1 + Math.floor((round - 2) * (STAGES.length - 1) / (total - 1));
 }
 
 function stageLines(brief: People, game: Pick<StrategyGame, "totalRounds">, round: number, affection: number): string {
@@ -566,6 +649,7 @@ function openingPrompt(brief: People, game: StrategyGame, recent: string[]): str
             `- ${c}和${u}第一次遇見，兩個人都在現場、面對面。禁止寫成打電話、傳訊息、視訊、投影、只聞其聲或夢裡相見。`,
             `- 地點：${place}。時段：${time}。遇上的起因：${cause}。`,
             `- 地點和${c}的身分${game.mode === "world" ? "或世界觀" : ""}對不上時，換成他會去、性質最接近的地方，時段和起因照舊。`,
+            isCustomWorld(game) ? "- 世界觀寫了時段時，時段照世界觀，不用上面抽到的；起因需要說話才成立而世界觀不能說話時，改成看得見的動作。" : "",
             `- 起因需要有人先做什麼時，由${c}、旁人或環境來，禁止替${u}行動；${u}為什麼在場一句帶過就好，禁止替${u}編職業、背景或心情。`,
             recent.length ? `- 前幾局用過的相遇，禁止寫得相近：${recent.slice(0, 5).join("；")}。` : "",
         ].filter(Boolean).join("\n"),
@@ -573,28 +657,56 @@ function openingPrompt(brief: People, game: StrategyGame, recent: string[]): str
     ].join("\n\n");
 }
 
-export function storyRules(brief: People, game: Pick<StrategyGame, "mode" | "world"> & Partial<Pick<StrategyGame, "fromZero" | "totalRounds">>): string {
+/** 設定裡填的字數；她在回應裡寫明長短時還是照她的。沒填回空字串 */
+const strategyLength = (user: string): string => { const own = lengthLimitText("strategy"); return own ? `${user}這一輪寫明要多長就照${user}的，沒寫明每段寫${own}` : ""; };
+/** 結局的長短，順序跟每段劇情一樣；沒填就是原本的 300～500 字 */
+export const strategyEndingLength = (user: string): string => { const own = lengthLimitText("strategy"); return own ? `長短先照${user}最後一次回應交代的（寫明要多長、幾句或幾個字），沒寫明就${own}` : "300～500 字"; };
+
+/** 她自己寫的世界觀（不是內建那幾種） */
+const isCustomWorld = (game: Pick<StrategyGame, "mode" | "world">): boolean => game.mode === "world" && !!game.world && !STRATEGY_WORLDS.includes(game.world);
+
+/** 三個選項：她當下真的會有的反應，不是替她演 */
+function choiceRules({ userName: u }: People, customWorld: boolean): string[] {
+    return [
+        `接著給${u}三個可能的反應，寫一般人在這個當下真的會說、會做的：`,
+        `- 說出來的話要口語，像台灣人平常講話，用「」；可以只說話、只做一件事，或兩個都有。每個約 10～35 字，三個長短可以不同。${customWorld ? "世界觀不能說話時只寫動作，三個動作的意思要分得出來。" : ""}`,
+        `- 三個的差別在${u}想怎麼做，看完能猜到接下來會不一樣。其中至少一個是普通、沒有曖昧的反應。`,
+        `- 禁止文藝腔、雙關和機智的回嘴，禁止替${u}說出心動或寫${u}的內心，禁止每個都帶輕輕、微微、挑眉、抿唇這類動作，禁止三個其實是同一個意思。`,
+        "- 稱呼照上面的規則。三個都要寫，禁止省略或留空。",
+    ];
+}
+
+export function storyRules(brief: People, game: Pick<StrategyGame, "mode" | "world"> & Partial<Pick<StrategyGame, "fromZero" | "totalRounds" | "afterFrom">>): string {
     const c = brief.character.name;
     const u = brief.userName;
+    const customWorld = isCustomWorld(game);
     return [
-        ...(game.fromZero ? fromZeroRules(brief, game) : [
+        ...(game.afterFrom !== undefined ? afterRules(brief, game) : game.fromZero ? fromZeroRules(brief, game) : [
             `現在一起玩「攻略本」：這次反過來，是${c}想攻略${u}，讓${u}心動。${c}主動出招，但做的事要符合他的性格，不要變成另一個人。`,
+            refusalRule(brief),
             game.mode === "world"
                 ? `故事發生在「${game.world || "都市"}」的遊戲世界，他們都是這個世界裡的人（身分可以照世界觀調整，性格和關係底色不變）。像戀愛遊戲那樣寫：【劇情】第一行寫「地點・時間」，接著是場景與對白。`
                 : "用細膩的小說筆法寫。",
         ]),
         ...strategyNarrationRules(brief),
-        "- 每段約 500～800 字，分成幾個段落；對白約 4–7 句。寫到一個等著對方回應的時刻就停。",
-        `接著給${u}三個可能的反應，走向要不同（例如接受、試探、閃躲）。每個 25～60 字：${u}的一個具體動作加一句話（話用「」），稱呼照上面的規則。三個都要寫，禁止省略或留空。`,
+        // 自己寫的世界觀可能不能說話、不能寫字，或限定時段；內建的幾種照原本
+        customWorld ? "- 這個世界觀先決定兩人能怎麼溝通、現在是什麼時段。世界觀寫了不能說話、不能出聲或不能寫字時，劇情和三個選項都照它，改用動作、表情、手勢，禁止寫出對白，下面的對白句數和「一句話」這時不適用。" : "",
+        `- ${strategyLength(u) || "每段約 500～800 字"}，分成幾個段落；對白約 4–7 句。寫到一個等著對方回應的時刻就停。`,
+        game.afterFrom !== undefined ? "" : "- 每一段結束時，兩人的處境或關係要有看得見的變化。上一段的場景寫完就往前走，可以直接到隔天、幾天後或下一次見面，用一句帶過。",
+        "- 禁止整段停在同一個瞬間，禁止重講上一段，禁止用大段風景或心理拖時間。",
+        ...choiceRules(brief, customWorld),
+        ...extraRules(brief),
         "輸出格式嚴格如下，不要加其他說明：",
-        `【心動】+數字或-數字（只在${u}剛回應過時寫：判斷這個回應代表${u}對${c}多心動，-10 到 +${maxGainOf({ fromZero: game.fromZero, totalRounds: game.totalRounds ?? 8 })} 的整數；第一段不用寫）`,
-        game.fromZero ? `【招】這一段${c}用的招，20 字以內` : "",
+        `【心動】+數字或-數字（只在${u}剛回應過時寫：判斷這個回應代表${u}對${c}多心動，-10 到 +${maxGainOf({ fromZero: game.fromZero, totalRounds: game.totalRounds ?? 8, afterFrom: game.afterFrom })} 的整數；第一段不用寫）`,
+        game.afterFrom !== undefined ? "【招】這一段寫的是哪件事，20 字以內" : game.fromZero ? `【招】這一段${c}做的事，20 字以內` : "",
         "【劇情】",
         "這一段",
         "【選項】",
         "A. 第一個",
         "B. 第二個",
         "C. 第三個",
+        `【以為】一到兩句，${c}現在相信、但不完全對的事；只寫他相信的，禁止寫出真相，沒有就寫「無」`,
+        "【他那邊】照上面的規則寫，沒有就寫「無」",
     ].filter(Boolean).join("\n");
 }
 
@@ -626,26 +738,70 @@ export function strategyTranscript(userName: string, rounds: StrategyRound[], li
     return parts.join("\n\n");
 }
 
+/** 整局的前情；有「之後的日子」時結局放在中間，後面從第 1 段重新數 */
+function gameTranscript(userName: string, game: Pick<StrategyGame, "rounds" | "ending" | "afterFrom">): string {
+    if (game.afterFrom === undefined) return strategyTranscript(userName, game.rounds);
+    const after = strategyTranscript(userName, game.rounds.slice(game.afterFrom), TRANSCRIPT_LIMIT / 2);
+    return [
+        strategyTranscript(userName, game.rounds.slice(0, game.afterFrom), TRANSCRIPT_LIMIT / 2),
+        `【結局】${game.ending?.title ?? ""}\n${game.ending?.text ?? ""}`,
+        after ? `【結局之後】\n${after}` : "",
+    ].filter(Boolean).join("\n\n");
+}
+
+/** 他目前以為的：這段沒寫就沿用前面最近的 */
+export function currentBelief(game: Pick<StrategyGame, "rounds">): string {
+    return [...game.rounds].reverse().find(r => r.belief)?.belief ?? "";
+}
+
+/** 上一段記下來的「以為」和「他那邊」，讓下一段接得上 */
+function innerLines({ character: { name: c }, userName: u }: People, game: StrategyGame): string {
+    const belief = currentBelief(game);
+    const side = game.rounds.slice(-2).map(r => r.hisSide).filter(Boolean).join("\n");
+    return [belief ? `【${c}目前以為的】${belief}` : "", side ? `【${c}那邊最近的事，${u}不知道】${side}` : ""].filter(Boolean).join("\n");
+}
+
 /** 寫下一段（重寫也用這個）：前情；從零開始的局再加進度和用過的招 */
 function nextPrompt(brief: Brief, game: StrategyGame, note = ""): string {
     const done = answeredRounds(game);
-    const moves = game.fromZero ? usedMoves(game.rounds, brief.character.name) : [];
+    const after = game.afterFrom !== undefined;
+    const moves = game.fromZero || after ? usedMoves(game.rounds, brief.character.name) : [];
     return [
-        `目前心動值 ${game.affection}/100，已經 ${done}/${game.totalRounds} 段。`,
-        strategyTranscript(brief.userName, game.rounds),
-        game.fromZero ? stageLines(brief, game, done + 1, game.affection) : "",
-        moves.length ? `【用過的招，禁止重複】\n${moves.map(m => `- ${m}`).join("\n")}` : "",
-        `先評估${brief.userName}剛才的回應，再寫下一段${note}。`,
+        `目前心動值 ${game.affection}/100，${after ? "結局已經寫完，現在是之後的日子" : `已經 ${done}/${game.totalRounds} 段`}。`,
+        gameTranscript(brief.userName, game),
+        innerLines(brief, game),
+        game.fromZero && !after ? stageLines(brief, game, done + 1, game.affection) : "",
+        moves.length ? `【${after ? "寫過的事" : "他做過的事"}，禁止重複】\n${moves.map(m => `- ${m}`).join("\n")}` : "",
+        after && game.rounds.length === game.afterFrom
+            ? `接著寫結局之後的第一段${note}。離結局過了多久由你決定，開頭帶到就好。這一段不用寫【心動】。`
+            : `先評估${brief.userName}剛才的回應，再寫下一段${note}。`,
     ].filter(Boolean).join("\n\n");
 }
+
+const styleRule = (game: Pick<StrategyGame, "style">) => appStyleRule("strategy", appStyle("strategy", game.style));
+/** 每一段的規則，加上這局選的寫法 */
+const sceneSystem = (brief: Brief, game: StrategyGame) => `${storyRules(brief, game)}\n\n${styleRule(game)}`;
 
 type Written = { delta: number; round: Omit<StrategyRound, "affectionAfter"> };
 
 async function writeScene(brief: Brief, game: StrategyGame, user: string): Promise<Written> {
-    const reply = await call(brief, storyRules(brief, game), user);
+    const reply = await call(brief, sceneSystem(brief, game), user);
     const out = parseSceneOutput(reply.content, maxGainOf(game));
     if (!out) throw new Error("這次沒寫成，再試一次");
-    return { delta: out.delta ?? 0, round: { scene: out.scene, ...settleCut(out.options, reply.cut), ...(out.move ? { move: out.move } : {}) } };
+    // 斷在選項後面的欄位裡：正文和選項都寫好了，不算沒寫完
+    const extras = { belief: out.belief, hisSide: out.hisSide };
+    const tailCut = !!reply.cut && !!(out.belief || out.hisSide);
+    if (tailCut) {
+        const last = out.hisSide ? "hisSide" as const : "belief" as const;
+        extras[last] = wholeSentences(extras[last] ?? "") || undefined;
+    }
+    return {
+        delta: out.delta ?? 0,
+        round: {
+            scene: out.scene, ...settleCut(out.options, tailCut ? undefined : reply.cut), ...(out.move ? { move: out.move } : {}),
+            ...(extras.belief ? { belief: extras.belief } : {}), ...(extras.hisSide ? { hisSide: extras.hisSide } : {}),
+        },
+    };
 }
 
 /** 結算上一段、接上新的一段 */
@@ -657,7 +813,7 @@ function appendScene(game: StrategyGame, { delta, round }: Written): StrategyGam
     return { ...game, affection, rounds };
 }
 
-export async function startStrategyGame(input: { characterId: string; mode: StrategyMode; world?: string; totalRounds: number }): Promise<StrategyGame> {
+export async function startStrategyGame(input: { characterId: string; mode: StrategyMode; world?: string; totalRounds: number; style?: string }): Promise<StrategyGame> {
     const now = new Date().toISOString();
     const base: StrategyGame = {
         id: `sg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -665,6 +821,7 @@ export async function startStrategyGame(input: { characterId: string; mode: Stra
         mode: input.mode,
         world: input.mode === "world" ? (input.world?.trim() || "都市") : undefined,
         totalRounds: input.totalRounds,
+        ...(input.mode === "quiz" ? {} : { style: appStyle("strategy", input.style).id }),
         affection: input.mode === "quiz" ? START_AFFECTION : 0,
         rounds: [],
         status: "playing",
@@ -686,16 +843,36 @@ export async function answerStrategyScene(game: StrategyGame, choice: string): P
     const cur = game.rounds[game.rounds.length - 1];
     if (!cur || cur.choice !== undefined) throw new Error("這段已經回應過了");
     const answered: StrategyGame = { ...game, rounds: [...game.rounds.slice(0, -1), { ...cur, choice: text }] };
-    if (answeredRounds(answered) >= game.totalRounds) return finishStrategyGame(answered);
+    if (game.afterFrom === undefined && answeredRounds(answered) >= game.totalRounds) return finishStrategyGame(answered);
 
     const brief = await briefFor(game, `${cur.scene ?? ""}\n${text}`);
     return updateGame(appendScene(answered, await writeScene(brief, answered, nextPrompt(brief, answered))));
+}
+
+/** 結局之後的第一段：不結算心動，結局留著 */
+async function writeAfterStart(game: StrategyGame, note = ""): Promise<StrategyGame> {
+    const brief = await briefFor(game, `${game.ending?.title ?? ""}\n${(game.ending?.text ?? "").slice(-400)}`);
+    const { round } = await writeScene(brief, game, nextPrompt(brief, game, note));
+    return updateGame({ ...game, status: "playing", rounds: [...game.rounds, { ...round, affectionAfter: game.affection }] });
+}
+
+/** 接著寫之後的日子。停過又回來、那一段還沒回應的，直接打開，不再送一次 */
+export async function continueStrategyGame(game: StrategyGame): Promise<StrategyGame> {
+    if (game.mode === "quiz" || game.status !== "ended" || !game.ending) throw new Error("這一局還不能接著寫");
+    if (game.afterFrom !== undefined) return updateGame({ ...game, status: "playing" });
+    return writeAfterStart({ ...game, afterFrom: game.rounds.length });
+}
+
+/** 之後的日子先停在這裡：不送出，寫過的都留著 */
+export function restStrategyGame(game: StrategyGame): StrategyGame {
+    return game.afterFrom === undefined ? game : updateGame({ ...game, status: "ended" });
 }
 
 /** 重寫目前這段（還沒回應的那段）。上一段的心動結算一起重算。 */
 export async function rerollStrategyScene(game: StrategyGame): Promise<StrategyGame> {
     const cur = game.rounds[game.rounds.length - 1];
     if (!cur || cur.choice !== undefined || game.status !== "playing") throw new Error("這段不能重寫");
+    if (game.afterFrom === game.rounds.length - 1) return writeAfterStart({ ...game, rounds: game.rounds.slice(0, -1) }, "（換個寫法）");
     const prev = game.rounds[game.rounds.length - 2];
     if (!prev) {
         const brief = await briefFor(game, "攻略 約會 心動");
@@ -722,11 +899,11 @@ export async function retryStrategyOptions(game: StrategyGame): Promise<Strategy
     const resume = sceneCutMidway(cur);
     const scene = cur.scene ?? "";
     const brief = await briefFor(game, scene);
-    const reply = await call(brief, storyRules(brief, game), [
-        strategyTranscript(brief.userName, game.rounds),
+    const reply = await call(brief, sceneSystem(brief, game), [
+        gameTranscript(brief.userName, game),
         resume
             ? `${llmResumeInstruction(scene)}\n這次只輸出【劇情】（只有接下去的部分）和【選項】，禁止寫其他標籤。`
-            : "最後一段的正文已經寫好，只差選項。這次只輸出【選項】和 A、B、C 三個選項，接在那段的最後一刻，禁止重寫或接著寫劇情。",
+            : "最後一段的正文已經寫好，只差選項。這次只輸出【選項】和 A、B、C 三個選項，接在那段的最後一刻，禁止重寫或接著寫劇情。選項照上面三個反應的規則寫。",
     ].join("\n\n"));
     const more = resume ? parseSceneOutput(reply.content) : null;
     const nextScene = !more ? scene : more.scene.startsWith(scene) ? more.scene : `${scene}${more.scene}`;
@@ -751,6 +928,7 @@ export async function draftStrategyQuiz(characterId: string): Promise<{ question
         ].join("\n"),
         "出一題。",
         800,
+        "none",
     );
     const out = parseQuizDraft(raw);
     if (!out) throw new Error("這次沒出好，再試一次");
@@ -775,6 +953,7 @@ export async function answerStrategyQuiz(game: StrategyGame, input: { question: 
         ].join("\n"),
         `【題目】${question}\nA. ${options[0].text}\nB. ${options[1].text}\nC. ${options[2].text}`,
         600,
+        "none",
     );
     const pick = parseQuizPick(raw);
     if (!pick) throw new Error("他這次沒選好，再試一次");
@@ -784,12 +963,80 @@ export async function answerStrategyQuiz(game: StrategyGame, input: { question: 
     return answeredRounds(next) >= next.totalRounds ? finishStrategyGame(next) : next;
 }
 
-/** 這局猜中幾題 */
-export function quizHits(game: StrategyGame): number {
-    return game.rounds.filter(r => r.guess !== undefined && r.guess === r.picked).length;
+/** 這局猜中、猜錯、跳過沒猜各幾題；畫面和結局都用這一份 */
+export function quizTally(game: Pick<StrategyGame, "rounds">): { hits: number; misses: number; skips: number } {
+    const answered = game.rounds.filter(r => r.picked !== undefined);
+    const guessed = answered.filter(r => r.guess !== undefined && r.guess !== null);
+    const hits = guessed.filter(r => r.guess === r.picked).length;
+    return { hits, misses: guessed.length - hits, skips: answered.length - guessed.length };
+}
+
+export function quizTallyText(game: Pick<StrategyGame, "rounds">): string {
+    const { hits, misses, skips } = quizTally(game);
+    return `猜中 ${hits}・猜錯 ${misses}・跳過 ${skips}`;
+}
+
+const letterOf = (index: number) => "ABC"[index] ?? "";
+
+/** 結局用的題目紀錄：她猜了什麼一起寫 */
+function quizStory(u: string, rounds: StrategyRound[]): string {
+    return rounds.map((r, i) => {
+        const guess = r.guess === undefined || r.guess === null ? `${u}這題跳過沒猜`
+            : r.guess === r.picked ? `${u}猜中了`
+                : `${u}猜 ${letterOf(r.guess)}「${r.quizOptions?.[r.guess]?.text ?? ""}」，沒猜中`;
+        return `第 ${i + 1} 題：${r.question}\n你選了：${r.quizOptions?.[r.picked ?? 0]?.text ?? ""}（${r.reason ?? ""}）\n${guess}`;
+    }).join("\n\n");
 }
 
 // ── 結局 ──
+
+/** 結局：先看有沒有明確拒絕，再看分數 */
+const refusalEnding = ({ character: { name: c }, userName: u }: People): string =>
+    `先看${u}最後的回應：明確拒絕交往時，不管幾分都沒有在一起，標題、正文、評語都禁止寫成在一起；分數只影響${c}的心情和怎麼道別。`;
+
+const TIES = "(?:在一起(?![的工吃住走待做玩看聊])|交往|談戀愛|談感情|當(?:情侶|男女朋友|戀人)|當你的(?:女朋友|男朋友|戀人|另一半))";
+const REFUSALS = [
+    new RegExp(`(?:不想|不要|不會|不能|不願意|不可能|沒辦法|無法|沒打算|拒絕)(?:再)?(?:跟|和|與)?(?:你|他|她|\u0001)?${TIES}`),
+    /(?:不要|別|停止|不准)(?:再(?:繼續)?追|(?:再)?(?:繼續)?(?:追求|糾纏|纏著?))(?:我|\u0002)/,
+    /拒絕(?:了)?(?:你|他|她|\u0001)?(?:的)?(?:告白|追求|心意|感情|表白)/,
+];
+/** 「我不是在開玩笑」「沒騙你」是在說認真的 */
+const MEANS_IT = /(?:不是|沒有|沒|別以為我|不)(?:在)?(?:跟你)?(?:開玩笑|騙你|逗你|鬧你|假裝|說反話)/g;
+/** 玩笑、反話、撒嬌，或前面先否定掉：不算 */
+const NOT_SERIOUS = /騙你|開玩笑|才怪|逗你|鬧你|反話|嘴硬|口是心非|假裝|哼|才(?:不|沒)|(?:換|該|輪到)我(?:來)?追/;
+/** 句尾帶撒嬌的語氣：分不出認真還是鬧著玩 */
+const TEASING_END = /[呢咧啦嘛喔哦齁][~～]*$|[~～]$/;
+/** 「別再追了」後面接的是已經動心：是答應，不是拒絕 */
+const ALREADY_WON = /(?:也|已經|早就)(?:很|好)?喜歡(?:上)?(?:你|他|她|\u0001)|追到(?:我|\u0002)?了|已經是(?:你|他|她|\u0001)的/;
+const TURNED_ROUND = /(?:怎麼會|怎麼可能|誰說|哪有|以為|不是|沒說|沒有說|難道|如果|要是|假如|萬一)[^，。！？]*$/;
+const SAYS_YES = /(?<!不|不能|不會|不想|不可能|沒|沒有|沒辦法|無法)答應你|(?<!不)願意(?:跟|和)你|(?<!不要|不想|不能|不會|不|別)(?:在一起|交往)吧|(?<!不會|不可能|不想|別|沒有)改變主意/;
+
+/** 使用者這個回應是不是明確拒絕交往。拿不準的當作不是，交給提示詞判斷 */
+export function isClearRefusal(raw: string, charName = "", userName = ""): boolean {
+    const text = raw.replace(/[妳您]/g, "你");
+    if (NOT_SERIOUS.test(text.replace(MEANS_IT, "")) || SAYS_YES.test(text)) return false;
+    let plain = text;
+    if (charName) plain = plain.split(charName).join("\u0001");
+    if (userName) plain = plain.split(userName).join("\u0002");
+    return (plain.match(/[^。！？!?\n「」『』；;]+[。！？!?]?/g) ?? []).some(sentence => {
+        if (/[？?]$|嗎$/.test(sentence)) return false;
+        const body = sentence.replace(/[。！!，、…\s]+$/, "").replace(/^[\s，、]+/, "");
+        if (TEASING_END.test(body)) return false;
+        return REFUSALS.some((rx, i) => { const hit = rx.exec(body); return !!hit && !TURNED_ROUND.test(body.slice(0, hit.index)) && !(i === 1 && ALREADY_WON.test(plain)); });
+    });
+}
+
+const TOGETHER = /(?<![收放擺疊綁堆靠擠站坐黏])在一起了|(?:開始|正式)交往|交往了|(?:確定|確認)(?:了)?(?:關係|交往)|(?:他們|兩人|兩個人|彼此)(?:就|已經|終於)?是(?:情侶|戀人|男女朋友|一對)|成(?:為|了)(?:情侶|戀人|男女朋友|一對)|追到(?:你|妳|他|她)了/;
+const NOT_TOGETHER = /沒|不|未|無法|別|如果|要是|假如|以為|想像|希望|原本|本來|差點|曾經|夢|若|差一點/;
+/** 整句都不算數的：如果、希望、夢見這類 */
+const NOT_REAL = /如果|要是|假如|以為|想像|希望|原本|本來|差點|曾經|夢|若|差一點/;
+/** 句子裡說死在一起了。「沒」「不」只看同一個逗號內的：「不再猶豫，開始交往了」是在一起 */
+const claimsTogether = (sentence: string): boolean => !NOT_REAL.test(sentence) && sentence.split(/[，,、；;]/).some(clause => TOGETHER.test(clause) && !NOT_TOGETHER.test(clause.replace(/不再(?!在一起|交往)|忍不住/g, "")));
+/** 結局有沒有寫成在一起：只認說死的句子，沒有、如果、希望這類不算 */
+export function saysTogether(ending: Pick<StrategyEnding, "title" | "text" | "comment">): boolean {
+    if (!NOT_TOGETHER.test(ending.title) && /^.{0,6}(?:在一起|交往|追到)(?:了|吧)?[。！!]?$/.test(ending.title.trim())) return true;
+    return [ending.title, ending.text, ending.comment].some(part => (part.match(/[^。！？!?\n]+/g) ?? []).some(sentence => claimsTogether(sentence)));
+}
 
 /** 從零開始的局：結局老實照心動值，沒追到就是沒追到 */
 function fromZeroEnding(brief: People, game: StrategyGame, pending: boolean): string[] {
@@ -798,7 +1045,8 @@ function fromZeroEnding(brief: People, game: StrategyGame, pending: boolean): st
     const done = answeredRounds(game);
     return [
         `「攻略本」這一局結束了，由你來寫結局。這一局${c}和${u}從陌生人開始，${c}一路追求${u}。`,
-        `結局只看最後的心動值${pending ? `（目前的值加上你對${u}最後回應的評估）` : ""}，禁止為了圓滿而放寬：`,
+        refusalEnding(brief),
+        `沒有明確拒絕時，結局只看最後的心動值${pending ? `（目前的值加上你對${u}最後回應的評估）` : ""}，禁止為了圓滿而放寬：`,
         `- 80 以上：追到了，${u}一路的回應已經足以讓兩人在一起。`,
         "- 50～79：還沒在一起，但彼此有好感，留下明確的下一次。",
         "- 20～49：沒追到，兩人停在認識的人或朋友，他接受這個結果。",
@@ -810,34 +1058,56 @@ function fromZeroEnding(brief: People, game: StrategyGame, pending: boolean): st
     ];
 }
 
+/** 結局這一場怎麼寫：兩個人都在，用這局發生過的事收尾 */
+function endingSceneRules({ character: { name: c }, userName: u }: People, game: Pick<StrategyGame, "mode">): string[] {
+    return [
+        `- 結局是一場兩個人都在場的戲，有真的互動和對話；禁止寫成${c}自己離開後的獨白或回想。`,
+        game.mode === "quiz" ? "- 用這局出過的題和你們的答案收尾，禁止一題一題重講。" : `- ${u}最後的回應要真的影響這場戲怎麼走。用這局具體發生過的事收尾，禁止重述上一段。`,
+        "- 沒在一起時，也要停在一個具體的東西、動作或約定上，禁止「只是時間早晚」這類空話。",
+        `- ${u}說過、做過的只用這局裡${u}選的、寫的，禁止編新的。可以寫${u}在場；${u}的反應沒有依據時就留白，不寫${u}怎麼想。`,
+    ];
+}
+
 export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGame> {
     if (game.status === "ended") return game;
+    if (game.afterFrom !== undefined) return restStrategyGame(game);
     const brief = await briefFor(game, "結局 心動");
     const u = brief.userName;
     const last = game.rounds[game.rounds.length - 1];
     const pendingStory = game.mode !== "quiz" && last?.choice !== undefined && last.delta === undefined;
     const story = game.mode === "quiz"
-        ? game.rounds.map((r, i) => `第 ${i + 1} 題：${r.question}\n你選了：${r.quizOptions?.[r.picked ?? 0]?.text ?? ""}（${r.reason ?? ""}）`).join("\n\n")
+        ? quizStory(u, game.rounds)
         : strategyTranscript(u, game.rounds);
     const maxGain = maxGainOf(game);
-    const { content: raw } = await call(
+    const { content: raw, cut } = await call(
         brief,
         [
             ...(game.fromZero ? fromZeroEnding(brief, game, pendingStory) : [
                 `「攻略本」這一局結束了，由你來寫結局。心動值高就圓滿一點，低就留點遺憾，但都要溫柔、像${brief.character.name}。`,
+                game.mode === "quiz" ? "" : refusalEnding(brief),
             ]),
+            game.mode === "world" ? `故事發生在「${game.world || "都市"}」的遊戲世界，這個世界的規則和限制到結局都照舊，禁止寫出違反的情節。` : "",
             ...strategyNarrationRules(brief),
+            ...endingSceneRules(brief, game),
+            game.mode === "quiz" ? "" : styleRule(game),
             pendingStory ? `先評估${u}最後的回應（-10 到 +${maxGain}）。` : "",
             "輸出格式嚴格如下：",
             pendingStory ? "【心動】+數字或-數字" : "",
             "【結局】一句短標題",
-            "【正文】300～500 字的結局，分成幾個段落",
-            `【評語】一句${brief.character.name}對這局的真心話（用他自己的口吻對${u}說）`,
+            `【正文】${strategyEndingLength(u)}的結局，分成幾個段落`,
+            `【評語】一句${brief.character.name}對${u}說的真心話，用他自己的口吻，要接得上上面結局的情況`,
         ].filter(Boolean).join("\n"),
-        `目前心動值 ${game.affection}/100。${game.mode === "quiz" ? `${u}猜中 ${quizHits(game)} 題。` : ""}\n\n${story}`,
+        `目前心動值 ${game.affection}/100。${game.mode === "quiz" ? `${u}猜你會選哪個：${quizTallyText(game)}。跳過的不算猜錯。` : ""}\n\n${story}`,
+        STORY_MAX_TOKENS,
+        "ending",
     );
     const out = parseEndingOutput(raw, maxGain);
     if (!out) throw new Error("結局沒寫成，再試一次");
+    // 停在半路的不當成結局：這一局照樣留著，可以再寫一次
+    if (cut && !endsClean(out.comment)) throw new Error("結局沒收完整，這一局先留著，可以再寫一次");
+    // 明確拒絕了還寫成在一起：不存，這一局留著（不自動重打）
+    const answer = [...game.rounds].reverse().find(r => r.choice !== undefined)?.choice ?? "";
+    if (game.mode !== "quiz" && isClearRefusal(answer, brief.character.name, u) && saysTogether(out)) throw new Error("你已經拒絕了，結局卻寫成在一起，所以沒有存。這一局先留著，可以再寫一次");
     let affection = game.affection;
     const rounds = [...game.rounds];
     if (pendingStory) {

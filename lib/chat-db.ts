@@ -3,7 +3,7 @@
 // Provides async persistence behind the synchronous in-memory cache in chat-storage.ts.
 
 import Dexie from "dexie";
-import { DurableTable } from "./durable-table";
+import { restoreRescued, DurableTable } from "./durable-table";
 import type { ChatMessage, ChatSession, ChatContact } from "./chat-storage";
 
 // ── Database Schema ──────────────────────────────
@@ -27,6 +27,9 @@ export const chatDb = new ChatDatabase();
 
 // 寫不進去的留著重試（空間滿、連線被系統關掉），不再只印一行 console
 const messageWrites = new DurableTable<ChatMessage>(chatDb, chatDb.messages, item => item.id);
+/** 這則訊息還沒存進手機（多半是空間滿了） */
+export const isMessageUnsaved = (id: string): boolean => messageWrites.isPending(id);
+export const unsavedMessageCount = (): number => messageWrites.pendingCount;
 const sessionWrites = new DurableTable<ChatSession>(chatDb, chatDb.sessions, item => item.id);
 const contactWrites = new DurableTable<ChatContact>(chatDb, chatDb.contacts, item => item.id);
 
@@ -49,6 +52,8 @@ export async function initChatDb(): Promise<{
     if (typeof window === "undefined") {
         return { messages: [], sessions: [], contacts: [] };
     }
+    // 上次沒存進去的先接回來
+    await restoreRescued(chatDb);
 
     const alreadyMigrated = window.localStorage.getItem(LS_MIGRATED_FLAG);
 
@@ -78,7 +83,7 @@ export async function initChatDb(): Promise<{
                 markMigrated();
                 return recovered;
             }
-            throw new Error(`[ChatDB] 無法讀取本地聊天資料庫（${
+            throw new Error(`[ChatDB] 無法讀取本機聊天資料庫（${
                 err instanceof Error ? err.message : String(err)
             }），已保持未水合狀態以避免覆蓋真實資料`);
         }

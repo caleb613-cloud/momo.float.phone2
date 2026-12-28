@@ -1,4 +1,5 @@
 import { loadShoppingState, saveShoppingState } from "./shopping-storage";
+import { shoppingQuantityOf } from "./shopping-price-display";
 import type { ShoppingOrder, ShoppingShippingEvent, ShoppingState } from "./shopping-types";
 
 export type ShoppingPaymentStatus =
@@ -33,13 +34,6 @@ function cleanPaymentItemsText(value: unknown): string {
     .replace(/\s+/g, " ")
     .replace(/[\]\r\n]/g, " ")
     .trim();
-}
-
-function parseShoppingQuantity(label?: string): number {
-  const match = String(label ?? "").match(/\d+/);
-  if (!match) return 1;
-  const quantity = Number(match[0]);
-  return Number.isFinite(quantity) && quantity > 0 ? Math.round(quantity) : 1;
 }
 
 function formatShoppingDateTime(date: Date): string {
@@ -119,7 +113,7 @@ export function buildShoppingPaymentRequestItems(items: PaymentRequestOrderItem[
     title: cleanPaymentSegment(item.title) || "商品",
     detail: cleanPaymentSegment(item.detail || item.subtitle || item.title) || "商品詳情",
     priceLabel: cleanPaymentSegment(item.priceLabel) || "¥0",
-    quantityLabel: `x${parseShoppingQuantity(item.quantityLabel)}`,
+    quantityLabel: `x${shoppingQuantityOf(item.quantityLabel) || 1}`,
   }));
 }
 
@@ -136,7 +130,7 @@ export function formatShoppingPaymentRequestItems(items: ShoppingPaymentRequestI
 
 export function formatShoppingPaymentAmountForHistory(amount: unknown, fallback?: string): string {
   const numeric = typeof amount === "number" ? amount : Number(amount);
-  if (Number.isFinite(numeric)) return numeric.toFixed(2);
+  if (Number.isFinite(numeric)) return (Math.round(numeric * 100) / 100).toFixed(2);
   return cleanPaymentSegment(fallback) || "0.00";
 }
 

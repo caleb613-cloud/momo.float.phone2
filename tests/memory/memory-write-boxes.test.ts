@@ -1,5 +1,6 @@
 // 事件盒、核心記憶、常駐認知、消化：等模型的時候被改過或刪掉的不能被蓋回去
 import { calls, kind, newChar, put, setModel } from "./helpers/memory-kit";
+import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pushChatMessage } from "../../lib/chat-storage";
@@ -186,7 +187,8 @@ test("核心記憶清空後可以從現有的長期記憶重建", async () => {
 });
 
 test("兩個角色同時消化：各自的復原備份與紀錄都在", async () => {
-    const a = newChar().id, b = newChar().id;
+    const a = newChar().id, first = loadCharacters(), b = newChar().id;
+    saveCharacters([...first, ...loadCharacters()]); // newChar 會換掉整份名單；兩個都要在，不然會當成已經刪掉
     await put(a, "da", "一起看海", { createdAt: iso(3600000) }); await put(b, "db", "一起爬山", { createdAt: iso(3600000) });
     setModel(async p => { await wait(p.includes("看海") ? 5 : 30); return JSON.stringify({ distill: [{ text: "她怕寂寞", block: "impression", from: ["E1"] }] }); });
     await Promise.all([runDigest(a, "阿澈", { force: true }), runDigest(b, "阿澈", { force: true })]);

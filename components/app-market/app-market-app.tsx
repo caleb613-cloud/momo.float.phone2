@@ -1,5 +1,6 @@
 "use client";
 
+import { lastMarketSync, marketEmptyText, marketStatusText, rememberMarketSync } from "@/lib/market-sync";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
@@ -310,8 +311,9 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
   const consumedLaunchTargetRef = useRef("");
   const [tab, setTab] = useState<AppMarketTab>("discover");
   const [apps, setApps] = useState<InstalledCustomApp[]>(() => loadInstalledCustomApps());
-  const [marketApps, setMarketApps] = useState<CustomAppMarketItem[]>([]);
-  const [myMarketApps, setMyMarketApps] = useState<CustomAppMarketItem[]>([]);
+  const [marketApps, setMarketApps] = useState<CustomAppMarketItem[]>(() => lastMarketSync()?.publicApps ?? []);
+  const [myMarketApps, setMyMarketApps] = useState<CustomAppMarketItem[]>(() => lastMarketSync()?.ownApps ?? []);
+  const [marketSyncedAt, setMarketSyncedAt] = useState<number | null>(() => lastMarketSync()?.at ?? null);
   // 市場資料是否至少完成過一輪拉取:沒完成前不能做"本地測試"歸類——老版安裝
   // (無 marketItemId 標記)要靠市場資料排除,資料沒到就歸類會把別人釋出的 APP
   // 漏進本地測試,給非創作者暴露換包/編輯入口
@@ -408,6 +410,8 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
     ].some(value => value.toLowerCase().includes(keyword)));
   }, [marketApps, query]);
 
+  const marketEmpty = marketEmptyText({ busy: marketBusy, error: marketError, syncedAt: marketSyncedAt, query });
+
   const refresh = () => setApps(loadInstalledCustomApps());
 
   function showErrorDialog(message: unknown, title = "操作失敗") {
@@ -418,6 +422,12 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
   function refreshCurrentView() {
     refresh();
     void refreshMarket(600);
+  }
+
+  function applyMarketSync(publicApps: CustomAppMarketItem[], ownApps: CustomAppMarketItem[]) {
+    setMarketApps(publicApps);
+    setMyMarketApps(ownApps);
+    setMarketSyncedAt(rememberMarketSync(publicApps, ownApps).at);
   }
 
   async function refreshMarket(minSpinMs = 0) {
@@ -431,8 +441,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
         fetchCustomAppMarketItems(),
         fetchMyCustomAppMarketItems(),
       ]);
-      setMarketApps(publicApps);
-      setMyMarketApps(ownApps);
+      applyMarketSync(publicApps, ownApps);
     } catch (err) {
       setMarketError(connectionErrorText(err) ?? (err instanceof Error ? err.message : String(err)));
     } finally {
@@ -462,8 +471,11 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
   useEffect(() => {
     if (marketError && dismissedMarketErrorRef.current !== marketError) {
       dismissedMarketErrorRef.current = marketError;
+      // 發現頁空著時原因和重試直接寫在畫面上，不再多跳一個視窗
+      if (tab === "discover" && marketSyncedAt === null) return;
       setErrorDialog({ title: "雲端市場同步失敗", message: marketError });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marketError]);
 
   useEffect(() => {
@@ -987,8 +999,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
       fetchCustomAppMarketItems(),
       fetchMyCustomAppMarketItems(),
     ]);
-    setMarketApps(publicApps);
-    setMyMarketApps(ownApps);
+    applyMarketSync(publicApps, ownApps);
     return newestCustomAppMarketItem([...publicApps, ...ownApps], appId);
   }
 
@@ -1117,10 +1128,10 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
           <h1>{titleHint}</h1>
           <span role="status">
             {tab === "installed" ? `已安裝 ${apps.length} 個`
-              : marketRefreshing ? "同步中…"
-              : marketError ? "市場未同步"
-              : tab === "discover" ? `${filteredMarketApps.length} 個應用`
-              : `我的發布 ${myMarketApps.length} 個 · 本地測試 ${localTestEntries.length} 個`}
+              : marketStatusText({
+                refreshing: marketRefreshing, failed: Boolean(marketError), syncedAt: marketSyncedAt,
+                count: tab === "discover" ? `${filteredMarketApps.length} 個應用` : `我的發布 ${myMarketApps.length} 個 · 本機測試 ${localTestEntries.length} 個`,
+              })}
           </span>
         </div>
         <input
@@ -1153,7 +1164,10 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
               {filteredMarketApps.length === 0 ? (
                 <div className="app-market-empty">
                   <Store size={26} />
-                  <p>{marketBusy ? "正在載入…" : query ? "暫時沒有找到匹配的應用" : "還沒有上架的應用，來發布第一個吧"}</p>
+                  <p>{marketEmpty.text}</p>
+                  {marketEmpty.retry && (
+                    <button type="button" className="app-market-secondary" onClick={() => void refreshMarket(600)}>重新整理</button>
+                  )}
                 </div>
               ) : (
                 <div className="am-store-list motion-stack">
@@ -1188,7 +1202,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                                 : newerMarketItemFor(installed) ? void updateInstalledAppFromMarket(installed, true)
                                 : onOpenCustomApp(installed.id)}
                             >
-                              {!installed ? "獲取" : updatingInstalledId === installed.id ? "更新中" : newerMarketItemFor(installed) ? "更新" : "開啟"}
+                              {!installed ? "取得" : updatingInstalledId === installed.id ? "更新中" : newerMarketItemFor(installed) ? "更新" : "開啟"}
                             </button>
                             <small>{item.installCount} 次安裝</small>
                           </div>
@@ -1222,7 +1236,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                           <span className="am-list-summary">
                             <span className="am-list-name-row">
                               <strong>{app.name}</strong>
-                              <span className="am-list-author">{app.author || "本地作者"} · v{app.version}</span>
+                              <span className="am-list-author">{app.author || "本機作者"} · v{app.version}</span>
                             </span>
                             <span className="am-list-facts">
                               <span>已授權能力 {app.permissions.length} 項</span>
@@ -1327,7 +1341,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
             {localTestEntries.length > 0 ? (
               <section className="app-market-section">
                 <div className="app-market-section-head">
-                  <h2>本地測試</h2>
+                  <h2>本機測試</h2>
                   <span>{localTestEntries.length} 個</span>
                 </div>
                 <div className="am-store-list motion-stack">
@@ -1389,7 +1403,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                 <div>
                   <strong>{pendingApp.name}</strong>
                   <p>{pendingApp.description || "本機自訂 App"}</p>
-                  <span>v{publishVersion || pendingApp.version} · {pendingApp.author || "本地作者"}</span>
+                  <span>v{publishVersion || pendingApp.version} · {pendingApp.author || "本機作者"}</span>
                 </div>
               </div>
 
@@ -1609,7 +1623,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                 <div>
                   <strong>{selectedInstalledApp.name}</strong>
                   <p>{selectedInstalledApp.description || "本機自訂 App"}</p>
-                  <span>{selectedInstalledApp.author || "本地作者"} · v{selectedInstalledApp.version}</span>
+                  <span>{selectedInstalledApp.author || "本機作者"} · v{selectedInstalledApp.version}</span>
                 </div>
               </div>
               <div className="app-market-declaration-strip">
@@ -1666,7 +1680,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
         <div className="app-market-overlay app-market-drawer-overlay" role="presentation" onClick={closeManualBuilder}>
           <div className="app-market-sheet app-market-manual-sheet" role="dialog" aria-modal="true" aria-label="單檔案逐項上傳" onClick={event => event.stopPropagation()}>
             <div className="app-market-sheet-head">
-              <strong>{marketEditTarget ? `編輯「${marketEditTarget.name}」` : localEditTarget ? `編輯「${localEditTarget.name}」（本地）` : "單檔案逐項上傳"}</strong>
+              <strong>{marketEditTarget ? `編輯「${marketEditTarget.name}」` : localEditTarget ? `編輯「${localEditTarget.name}」（本機）` : "單檔案逐項上傳"}</strong>
               {localEditTarget ? (
                 <button type="button" onClick={() => void exportLocalApp(localEditTarget)} aria-label={`匯出${localEditTarget.name}安裝包`} title="匯出安裝包（zip，可發給別人匯入）" disabled={busy}>
                   <Download size={18} />
@@ -1691,7 +1705,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
               {marketEditTarget ? (
                 <p className="app-market-upload-hint">{manualExistingLoading ? "正在讀取目前線上包…" : "下方會顯示目前線上包裡的檔案；只選擇需要替換的檔案，未選擇的內容會沿用原檔案。"}</p>
               ) : localEditTarget ? (
-                <p className="app-market-upload-hint">下方是本機安裝包裡的檔案；只選擇需要替換的檔案，未選擇的沿用原檔案。儲存後原地更新本機版，資料保留（僅本地，不會發市場）。</p>
+                <p className="app-market-upload-hint">下方是本機安裝包裡的檔案；只選擇需要替換的檔案，未選擇的沿用原檔案。儲存後原地更新本機版，資料保留（僅本機，不會發市場）。</p>
               ) : (
                 <p className="app-market-upload-hint">基礎資訊從 manifest.json 讀取；入口、圖示、預設、正則、世界書、綁定和資源都用檔案上傳。</p>
               )}
@@ -1887,7 +1901,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
             </div>
             <div className="app-market-sheet-body">
               <p className="app-market-delete-copy">
-                刪除後它會從應用廣場下架，已經安裝到使用者手機裡的本地副本不會被自動移除。
+                刪除後它會從應用廣場下架，已經安裝到使用者手機裡的本機副本不會被自動移除。
               </p>
               <div className="app-market-sheet-actions">
                 <button type="button" className="app-market-secondary" onClick={() => setConfirmMarketDelete(null)} disabled={publishing}>取消</button>

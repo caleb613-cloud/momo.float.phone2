@@ -191,7 +191,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
       )}
 
       <div className="cp-photos-body">
-        {!loaded && <div className="cp-photos-status">Reading frames...</div>}
+        {!loaded && <div className="cp-photos-status">讀取中…</div>}
 
         {loaded && !payload && !loading && (
           <div className="cp-photos-status cp-empty-copy">

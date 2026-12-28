@@ -10,6 +10,10 @@
 // 模型失敗、截斷或解析不出來時什麼都不動。每次消化留一份紀錄（最近 30 次），記憶庫看得到。
 // 沒推斷過個性（或超過 30 天）時，順便請模型照人設判斷聯想方式與反芻傾向（存在 memory-links 的 temperament；手動設定優先）。
 
+import { contentWithNotes } from "./memory-how-known";
+import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
+import { MEMORY_WRITING_RULES } from "./plain-talk";
+import { memoryPeopleSection, memoryUserName } from "./memory-people";
 import type { CognitionBlockId, MemoryEntry } from "./memory-types";
 import { localDateKey, memoryEventDateKey, memoryEventTime } from "./memory-event-time";
 import { normalizeTimeZone } from "./character-time";
@@ -21,10 +25,11 @@ import { extractJson, importanceFromLevel, importanceScaleOf, normalizeForDedup 
 import { generateEmbedding, prefetchEmbeddings, resolveEmbeddingModel } from "./memory-embedding";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { hopeStateOf, isPinned, roomOf, unresolvedStateOf, memoryRoomLabel } from "./memory-rooms";
-import { ASSOCIATION_STYLES, addLinks, buildAutoLinks, isAssociationStyle, linkKey, loadTemperament, saveInferredTemperament, saveTemperamentAttempt, type AssociationStyle, type LinkMap } from "./memory-links";
+import { addLinks, buildAutoLinks, linkKey, loadTemperament, saveInferredTemperament, saveTemperamentAttempt, type LinkMap } from "./memory-links";
+import { parseTemperament, temperamentSection, type InferredTemperament } from "./memory-temperament";
 import { loadCharacters } from "./character-storage";
 import { markMemoryBusy, unmarkMemoryBusy, withTabLock } from "./memory-busy";
-import { loadCognitionState, saveCognitionBlock, type CognitionItem } from "./memory-cognition";
+import { USER_BLOCKS, loadCognitionState, saveCognitionBlock, type CognitionItem } from "./memory-cognition";
 import { consolidateRooms } from "./memory-consolidation";
 import { isBox } from "./memory-boxes";
 import { memorySnapshot, saveIfUnchanged } from "./memory-patch";
@@ -140,7 +145,8 @@ export function collectDigestMaterial(entries: MemoryEntry[], lastAt: number | u
                 && !isConsumed(entry)
                 && entry.metadata?.origin !== "digest"
                 && !isBox(entry)
-                && Date.parse(entry.createdAt) > since;
+                // 跟上次同一刻記下的也看：那次讀完才存好的不會漏（看過、用過的有記號）
+                && Date.parse(entry.createdAt) >= since;
         })
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         .slice(-MAX_EPISODES);
@@ -190,29 +196,20 @@ export function needsTemperament(inferredAt: string | undefined, now: number, at
     return !Number.isFinite(at) || now - at >= TEMPERAMENT_REFRESH_DAYS * DAY_MS;
 }
 
-function temperamentSection(persona: string): string {
-    const styles = ASSOCIATION_STYLES.map(style => `${style.id}（${style.label}：${style.hint}）`).join("、");
-    return `
-關於我的個性（照這段人設判斷，不要寫成記憶）：
-${persona.slice(0, 1200) || "（沒有）"}
-- temperament：照人設判斷我想事情的方式。style 只能從這些選一個：${styles}；rumination 是 0 到 1 的小數，我有多容易反覆想起放不下的事（0～0.2 灑脫、0.3～0.5 一般、0.6～0.8 容易糾結、0.9～1 很執著）
-`;
-}
-
 export function buildDigestPrompt(characterName: string, material: DigestMaterial, options?: { persona?: string; timeZone?: string }): string {
     const dayOf = (entry: MemoryEntry) => day(entry, options?.timeZone);
     const askTemperament = options?.persona !== undefined;
     const episodes = material.episodes.length
-        ? material.episodes.map((entry, i) => `[E${i + 1}] ${dayOf(entry)}：${entry.content}`).join("\n")
+        ? material.episodes.map((entry, i) => `[E${i + 1}] ${dayOf(entry)}：${contentWithNotes(entry)}`).join("\n")
         : "（沒有）";
     const unresolved = material.unresolved.length
-        ? material.unresolved.map((entry, i) => `[A${i + 1}] ${dayOf(entry)}：${entry.content}`).join("\n")
+        ? material.unresolved.map((entry, i) => `[A${i + 1}] ${dayOf(entry)}：${contentWithNotes(entry)}`).join("\n")
         : "（沒有）";
     const hopes = material.hopes.length
-        ? material.hopes.map((entry, i) => `[H${i + 1}] ${dayOf(entry)}${hopeStateOf(entry) === "anchor" ? "（惦記很久了）" : ""}：${entry.content}`).join("\n")
+        ? material.hopes.map((entry, i) => `[H${i + 1}] ${dayOf(entry)}${hopeStateOf(entry) === "anchor" ? "（惦記很久了）" : ""}：${contentWithNotes(entry)}`).join("\n")
         : "（沒有）";
     const pins = material.pins?.length
-        ? material.pins.map((entry, i) => `[P${i + 1}] ${dayOf(entry)}：${entry.content}`).join("\n")
+        ? material.pins.map((entry, i) => `[P${i + 1}] ${dayOf(entry)}：${contentWithNotes(entry)}`).join("\n")
         : "";
     const blocks = COGNITION_BLOCKS.map(block => `${block.id}（${block.label}）`).join("、");
     return `你是${characterName}。安靜下來，回頭看看最近記下的事，還有心裡放不下的、一直盼著的事。
@@ -239,7 +236,7 @@ ${pins ? `\n貼在便利貼上、近期要記得的事：\n${pins}\n` : ""}${ask
 - from 寫依據的經歷代號
 
 只輸出 JSON 物件，不要其他文字或程式碼框：
-{"unresolved":[{"id":"A1","action":"keep","note":"…"}],"hopes":[{"id":"H1","action":"keep","note":"…"}],"pins":[{"id":"P1","action":"keep"}],"worry":[{"content":"…","importance":3,"tags":["…"],"from":["E2"]}],"aspire":[{"content":"…","importance":3,"tags":["…"],"from":["E4"]}],"distill":[{"text":"…","block":"impression","from":["E1","E5"]}],"causes":[["E1","E3"]],"insight":""${askTemperament ? ',"temperament":{"style":"story","rumination":0.3}' : ""}}`;
+{"unresolved":[{"id":"A1","action":"keep","note":"…"}],"hopes":[{"id":"H1","action":"keep","note":"…"}],"pins":[{"id":"P1","action":"keep"}],"worry":[{"content":"…","importance":3,"tags":["…"],"from":["E2"]}],"aspire":[{"content":"…","importance":3,"tags":["…"],"from":["E4"]}],"distill":[{"text":"…","block":"impression","from":["E1","E5"]}],"causes":[["E1","E3"]],"insight":""${askTemperament ? ',"temperament":{"style":"story","rumination":0.3,"reason":"…"}' : ""}}`;
 }
 
 type Action<T extends string> = { id: string; action: T; note: string };
@@ -254,20 +251,8 @@ export type DigestOutput = {
     causes: Array<[string, string]>;
     insight: string;
     /** 照人設推斷的個性（有問才有） */
-    temperament?: { style?: AssociationStyle; rumination?: number };
+    temperament?: InferredTemperament;
 };
-
-function parseTemperament(value: unknown): DigestOutput["temperament"] {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-    const record = value as Record<string, unknown>;
-    const style = typeof record.style === "string" && isAssociationStyle(record.style.trim()) ? record.style.trim() as AssociationStyle : undefined;
-    const num = Number(record.rumination ?? record.ruminationTendency);
-    const rumination = record.rumination !== undefined || record.ruminationTendency !== undefined
-        ? (Number.isFinite(num) ? Math.round(Math.max(0, Math.min(1, num)) * 10) / 10 : undefined)
-        : undefined;
-    if (!style && rumination === undefined) return undefined;
-    return { ...(style ? { style } : {}), ...(rumination !== undefined ? { rumination } : {}) };
-}
 
 function strings(value: unknown): string[] {
     return Array.isArray(value) ? value.map(item => String(item).trim()).filter(Boolean) : [];
@@ -350,7 +335,7 @@ export type DigestPlan = {
     /** 要新增的記憶（還沒有向量） */
     created: MemoryEntry[];
     /** 要加進常駐認知的條目 */
-    cognition: Array<{ block: CognitionBlockId; text: string }>;
+    cognition: Array<{ block: CognitionBlockId; text: string; /** 從哪幾條記憶看出來的 */ from: string[] }>;
     causeLinks: LinkMap;
     changes: string[];
 };
@@ -451,11 +436,12 @@ export function planDigest(
 
     const cognition: DigestPlan["cognition"] = [];
     for (const item of output.distill) {
-        sourceIds(item.from);
-        cognition.push({ block: item.block, text: item.text });
+        // 關於使用者的，要指得出是從哪件事來的
+        if (sourceIds(item.from).length === 0 && USER_BLOCKS.has(item.block)) continue;
+        cognition.push({ block: item.block, text: item.text, from: item.from.map(id => pick(material.episodes, "E", id)?.id ?? "").filter(Boolean) });
     }
     if (output.insight && !cognition.some(item => normalizeForDedup(item.text) === normalizeForDedup(output.insight))) {
-        cognition.push({ block: "self_view", text: output.insight });
+        cognition.push({ block: "self_view", text: output.insight, from: [] });
     }
 
     for (const id of consumed) {
@@ -519,7 +505,7 @@ async function runDigestInner(
 ): Promise<{ success: boolean; error?: string; report?: DigestReport }> {
     if (digestingSet.has(characterId)) return { success: false, error: "正在消化中" };
     const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId");
-    if (!apiConfig) return { success: false, error: "未配置記憶總結 API" };
+    if (!apiConfig) return { success: false, error: "還沒設定記憶總結 API" };
 
     digestingSet.add(characterId);
     markMemoryBusy(characterId);
@@ -545,9 +531,10 @@ async function runDigestInner(
             : undefined;
         const result = await simpleLLMCall(
             apiConfig,
-            [{ role: "user", content: buildDigestPrompt(characterName, material, { ...(persona !== undefined ? { persona } : {}), ...(timeZone ? { timeZone } : {}) }) }],
+            [{ role: "user", content: buildDigestPrompt(characterName, material, { ...(persona !== undefined ? { persona } : {}), ...(timeZone ? { timeZone } : {}) }) + memoryPeopleSection(characterName, memoryUserName(characterId), "first") + "\n- 只能用上面已經有的內容，禁止新增關於使用者的事實。" + MEMORY_WRITING_RULES }],
             { temperature: 0.3, label: `認知消化·${characterName}` },
         );
+        if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
         // 問過就記下時間：模型沒給也一天內不再問
         if (persona !== undefined && result.content) {
             try { saveTemperamentAttempt(characterId, now); } catch { /* 下次再問 */ }
@@ -559,6 +546,33 @@ async function runDigestInner(
 
         const runId = `digest_${now}_${Math.random().toString(36).slice(2, 8)}`;
         const plan = planDigest(characterId, material, output, runId, now);
+
+        // 新記憶的向量
+        const config = loadMemoryConfig();
+        const embeddingApiConfig = config.vectorRecallEnabled ? resolveAuxiliaryApiConfig("embeddingApiConfigId") : null;
+        if (embeddingApiConfig && resolveEmbeddingModel(embeddingApiConfig)) {
+            await prefetchEmbeddings(plan.created.map(entry => entry.content), embeddingApiConfig);
+            for (const entry of plan.created) {
+                try {
+                    entry.embedding = (await generateEmbedding(entry.content, embeddingApiConfig)) ?? undefined;
+                } catch { /* 沒向量也能靠關鍵字與時間 */ }
+            }
+        }
+
+        // 等模型的時候她刪掉或改過內容的：從那件事想出來的都不留，不然刪掉的事會換個樣子回來
+        const nowContents = new Map((await loadMemoryEntries(characterId, { strict: true })).map(entry => [entry.id, entry.content]));
+        const lost = new Set([...material.episodes, ...material.unresolved, ...material.hopes, ...(material.pins ?? [])]
+            .filter(entry => nowContents.get(entry.id) !== entry.content).map(entry => entry.id));
+        if (lost.size > 0) {
+            // 沒寫是從哪件事來的，分不出來，也不留
+            const kept = (from: unknown) => Array.isArray(from) && from.length > 0 && !from.some(id => lost.has(String(id)));
+            const gone = new Set(plan.created.filter(entry => !kept(entry.metadata?.digestedFrom)).map(entry => preview(entry.content)));
+            plan.created = plan.created.filter(entry => kept(entry.metadata?.digestedFrom));
+            plan.cognition = plan.cognition.filter(item => kept(item.from));
+            plan.changes = plan.changes.filter(text => ![...gone].some(part => text === `新的擔心：${part}` || text === `新的期待：${part}`));
+            plan.causeLinks = Object.fromEntries(Object.entries(plan.causeLinks).filter(([key]) => ![...lost].some(id => key.includes(id))));
+            output.insight = "";
+        }
 
         // 常駐認知：算出要寫的區塊
         const cognitionState = plan.cognition.length ? await loadCognitionState(characterId) : null;
@@ -573,18 +587,6 @@ async function runDigestInner(
                     cognitionWrites.set(item.block, next);
                     cognitionAdded.push(`【${block.label}】${item.text}`);
                 }
-            }
-        }
-
-        // 新記憶的向量
-        const config = loadMemoryConfig();
-        const embeddingApiConfig = config.vectorRecallEnabled ? resolveAuxiliaryApiConfig("embeddingApiConfigId") : null;
-        if (embeddingApiConfig && resolveEmbeddingModel(embeddingApiConfig)) {
-            await prefetchEmbeddings(plan.created.map(entry => entry.content), embeddingApiConfig);
-            for (const entry of plan.created) {
-                try {
-                    entry.embedding = (await generateEmbedding(entry.content, embeddingApiConfig)) ?? undefined;
-                } catch { /* 沒向量也能靠關鍵字與時間 */ }
             }
         }
 

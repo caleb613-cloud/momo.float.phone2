@@ -113,7 +113,7 @@ export function recordCoCreateProjectionEvent(input: RecordCoCreateProjectionInp
 
   const key = storageKey(characterId);
   const current = loadEventsByKey(key);
-  saveEventsByKey(key, [entry, ...current.filter((item) => item.id !== entry.id)]);
+  saveEventsByKey(key, [...current.filter((item) => item.id !== entry.id || item.sessionId !== sessionId), entry]);
   return entry;
 }
 

@@ -97,7 +97,7 @@ function renderStars(rating?: number) {
   if (!rating) return null;
   const full = Math.max(1, Math.min(5, Math.round(rating)));
   return (
-    <div className="cp-douban-stars" aria-label={`${full} stars`}>
+    <div className="cp-douban-stars" aria-label={`${full} 顆星`}>
       {Array.from({ length: 5 }, (_, index) => (
         <span key={index} className={index < full ? "is-filled" : ""}>★</span>
       ))}
@@ -324,7 +324,7 @@ export function CheckPhoneDoubanPage({ character, onBack }: CheckPhoneDoubanPage
                 </div>
               </section>
 
-              <nav className="cp-douban-top-tabs" aria-label="Douban profile tabs">
+              <nav className="cp-douban-top-tabs" aria-label="豆瓣個人頁分頁">
                 {DOUBAN_TOP_TABS.map((tab) => (
                   <span key={tab} className={tab === "動態" ? "is-active" : ""}>{tab}</span>
                 ))}
@@ -335,7 +335,7 @@ export function CheckPhoneDoubanPage({ character, onBack }: CheckPhoneDoubanPage
               </section>
             </div>
 
-            <nav className="cp-douban-bottom-nav" aria-label="Douban navigation">
+            <nav className="cp-douban-bottom-nav" aria-label="豆瓣導覽">
               <span><Home size={18} strokeWidth={1.8} />首頁</span>
               <span><BookOpen size={18} strokeWidth={1.8} />書影音</span>
               <span><UsersRound size={18} strokeWidth={1.8} />小組</span>

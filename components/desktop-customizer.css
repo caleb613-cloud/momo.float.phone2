@@ -121,7 +121,7 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 .ac-sheet nav button[aria-pressed="true"] {
   color: var(--c-icon-active);
   border-color: currentColor;
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 .appearance-editor :is(.theme-section-page, .theme-interface) {
   overscroll-behavior: contain;
@@ -155,7 +155,7 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
   color: var(--c-icon-active);
   background: var(--c-panel);
   box-shadow: 0 2px 6px rgb(13 23 58 / 10%);
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 /* 深色的選中：亮一階、底下一點柔影，像浮起來 */
 :where([data-float-theme="dark"][data-float-dark="app"]) .ac-options button[aria-pressed="true"] {

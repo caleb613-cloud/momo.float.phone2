@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { loadChatContacts } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { Character } from "@/lib/character-types";
 import { Input } from "@/components/ui/form";
+import { addFriend } from "@/lib/add-friend";
 import { NameInitial } from "./name-initial";
 
 type GroupCreateModalProps = {
@@ -22,9 +24,12 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
     const contacts = loadChatContacts();
     const chars = loadCharacters();
 
-    const enriched = contacts
-        .map(c => ({ ...c, char: chars.find(ch => ch.id === c.characterId) }))
-        .filter(c => c.char) as (typeof contacts[number] & { char: Character })[];
+    const friendIds = new Set(contacts.map(c => c.characterId));
+    // 好友在前（自訂過角色順序就照自訂的）；角色建好了但還沒加好友的也列出來，按建立時才加好友
+    const people = orderCharacters([
+        ...contacts.flatMap(c => chars.find(ch => ch.id === c.characterId) ?? []),
+        ...chars.filter(ch => !friendIds.has(ch.id)),
+    ]);
 
     const toggle = (id: string) => {
         setSelectedIds(prev => {
@@ -37,6 +42,7 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
     const selectedChars = [...selectedIds]
         .map(id => chars.find(c => c.id === id))
         .filter(Boolean) as Character[];
+    const newFriends = selectedChars.filter(c => !friendIds.has(c.id));
 
     const userName = resolveUserIdentity(undefined, "group_chat")?.name || "我";
     const defaultName = isSpectator
@@ -49,24 +55,25 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                 {step === "pick" ? (
                     <>
                         <span className="modal-header-title">選擇群成員</span>
-                        {enriched.length > 0 && (
+                        {people.length > 0 && (
                             <div className="chat-contact-list">
-                                {enriched.map(c => {
-                                    const isSelected = selectedIds.has(c.characterId);
+                                {people.map(char => {
+                                    const isSelected = selectedIds.has(char.id);
                                     return (
                                         <div
-                                            key={c.characterId}
+                                            key={char.id}
                                             className="chat-contact-item"
-                                            onClick={() => toggle(c.characterId)}
+                                            onClick={() => toggle(char.id)}
                                         >
                                             <div className="chat-contact-avatar" style={isSelected ? { outline: "3px solid var(--c-success)", outlineOffset: "2px" } : undefined}>
-                                                {c.char.avatar ? (
-                                                    <img src={c.char.avatar} alt="" />
+                                                {char.avatar ? (
+                                                    <img src={char.avatar} alt="" />
                                                 ) : (
-                                                    <NameInitial name={c.char.name} />
+                                                    <NameInitial name={char.name} />
                                                 )}
                                             </div>
-                                            <span className="chat-contact-name">{c.char.name}</span>
+                                            <span className="chat-contact-name">{char.name}</span>
+                                            {!friendIds.has(char.id) && <span className="chat-contact-name opacity-60">未加好友</span>}
                                         </div>
                                     );
                                 })}
@@ -83,7 +90,7 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                         {selectedIds.size < 2 && (
                             <>
                                 <p className="ts-12 text-[var(--c-icon)] text-center m-0">
-                                    {enriched.length < 2 ? "群聊至少要 2 位好友，先從右上角「新增」加好友" : "至少選擇 2 位成員"}
+                                    {people.length < 2 ? "群聊至少要 2 位成員，先到「角色」再建一位" : "至少選擇 2 位成員"}
                                 </p>
                                 <button onClick={onClose} className="ui-btn ui-btn-ghost w-full">取消</button>
                             </>
@@ -115,14 +122,18 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                                 </div>
                             ))}
                         </div>
+                        {newFriends.length > 0 && (
+                            <p className="w-full m-0 ts-12 text-[var(--c-text)] [overflow-wrap:anywhere]">
+                                建立時會一起加為好友：{newFriends.map(c => c.name).join("、")}
+                            </p>
+                        )}
                         <label
                             className="flex items-start gap-2 w-full cursor-pointer select-none"
-                            onClick={() => setIsSpectator(prev => !prev)}
                         >
                             <input
                                 type="checkbox"
                                 checked={isSpectator}
-                                onChange={() => {}}
+                                onChange={e => setIsSpectator(e.target.checked)}
                                 className="mt-[3px] shrink-0"
                             />
                             <span className="ts-13 text-[var(--c-text)]">
@@ -138,7 +149,7 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                                 返回
                             </button>
                             <button
-                                onClick={() => onCreate(groupName.trim() || defaultName, [...selectedIds], isSpectator)}
+                                onClick={() => { for (const id of selectedIds) if (!friendIds.has(id)) addFriend(id); onCreate(groupName.trim() || defaultName, [...selectedIds], isSpectator); }}
                                 className="ui-btn ui-btn-success flex-1"
                             >
                                 建立

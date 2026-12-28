@@ -47,9 +47,9 @@ type CheckPhoneTelegramPageProps = {
 type TelegramFilter = "all" | "group" | "channel";
 
 const TELEGRAM_FILTERS: Array<{ id: TelegramFilter; label: string }> = [
-  { id: "all", label: "All" },
-  { id: "group", label: "Groups" },
-  { id: "channel", label: "Channels" },
+  { id: "all", label: "全部" },
+  { id: "group", label: "群組" },
+  { id: "channel", label: "頻道" },
 ];
 
 const TELEGRAM_BUBBLE_TAIL_PATH = "M2.3 25.1L23.1 0l0.5 17.1c0 0-0.3 0.3 0.1 2.5s0.5 4 2.1 6.6 1.5 3.1 4 5.9 3.6 4.1 5.3 5.6 1.6 1.5 1.6 1.5-4.5 0.8-9.6 0.5-8.6-0.8-12.5-2.1-6-2.3-9-4.5S0 28 0 28";
@@ -67,8 +67,8 @@ function formatTelegramTime(iso: string): string {
     hour12: false,
   });
   if (value >= todayStart) return hhmm;
-  if (value >= yesterdayStart) return "Yesterday";
-  return value.toLocaleDateString("en-US", { weekday: "short" });
+  if (value >= yesterdayStart) return "昨天";
+  return value.toLocaleDateString("zh-TW", { weekday: "short" });
 }
 
 function formatTelegramClockTime(iso: string): string {
@@ -257,7 +257,7 @@ export function CheckPhoneTelegramPage({ character, onBack }: CheckPhoneTelegram
             <ChevronLeft size={21} strokeWidth={2.7} />
           </button>
           <div className="cp-telegram-list-title">
-            <span>Chats</span>
+            <span>對話</span>
             <Star size={19} strokeWidth={3} fill="currentColor" />
           </div>
           <div className="cp-telegram-list-actions">
@@ -416,15 +416,15 @@ export function CheckPhoneTelegramPage({ character, onBack }: CheckPhoneTelegram
                 );
               })}
             </div>
-            <div className="cp-telegram-composer" aria-label="Message composer">
-              <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" aria-label="Attach">
+            <div className="cp-telegram-composer" aria-label="訊息輸入列">
+              <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" aria-label="附加檔案">
                 <Paperclip size={28} strokeWidth={1.45} />
               </button>
               <div className="cp-telegram-message-input">
-                <span>Message</span>
+                <span>訊息</span>
                 <Smile size={25} strokeWidth={2.2} />
               </div>
-              <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" aria-label="Voice message">
+              <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" aria-label="語音訊息">
                 <Mic size={31} strokeWidth={1.45} />
               </button>
             </div>
@@ -434,15 +434,15 @@ export function CheckPhoneTelegramPage({ character, onBack }: CheckPhoneTelegram
 
       {!activeThread && payload ? (
         <div className="cp-telegram-bottom-shell">
-          <nav className="cp-telegram-bottom-nav" aria-label="Telegram sections">
-            <span><PhosphorUserCircle size={29} weight="fill" />Contacts</span>
-            <span><PhosphorPhone size={28} weight="fill" />Calls</span>
+          <nav className="cp-telegram-bottom-nav" aria-label="Telegram 導覽">
+            <span><PhosphorUserCircle size={29} weight="fill" />聯絡人</span>
+            <span><PhosphorPhone size={28} weight="fill" />通話</span>
             <span className="is-active">
-              <ChatCircle size={30} weight="fill" />Chats
+              <ChatCircle size={30} weight="fill" />對話
             </span>
-            <span><GearSix size={29} weight="fill" />Settings</span>
+            <span><GearSix size={29} weight="fill" />設定</span>
           </nav>
-          <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-telegram-search-float" aria-label="Search Telegram">
+          <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-telegram-search-float" aria-label="搜尋 Telegram">
             <Search size={29} strokeWidth={2.6} />
           </button>
         </div>

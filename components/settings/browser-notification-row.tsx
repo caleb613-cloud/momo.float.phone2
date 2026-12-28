@@ -12,7 +12,7 @@ function readBrowserNotificationPermissionHint(): string {
     if (!("Notification" in window)) return "目前瀏覽器權限：不支援 Notification API";
     const permission = Notification.permission;
     const secureHint = window.isSecureContext ? "" : "；目前不是 HTTPS 安全連線";
-    const originHint = `目前站點：${window.location.origin}`;
+    const originHint = `目前網站：${window.location.origin}`;
     if (permission === "granted") return `${originHint}；瀏覽器權限：已允許（granted）${secureHint}`;
     if (permission === "denied") return `${originHint}；瀏覽器權限：已拒絕（denied）${secureHint}`;
     return `${originHint}；瀏覽器權限：未授權（default）${secureHint}`;

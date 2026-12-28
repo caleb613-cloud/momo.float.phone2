@@ -35,7 +35,7 @@ export function PresetList({ data }: PresetListProps) {
 
             {/* Prompts List */}
             <div className="flex flex-col gap-3">
-                <p className="card-section-label m-0 mx-1">提示詞 (Prompts)</p>
+                <p className="card-section-label m-0 mx-1">提示詞</p>
                 {data.prompts.map((prompt) => (
                     <div key={prompt.identifier} className="ui-list-card-expandable">
                         <div
@@ -45,14 +45,14 @@ export function PresetList({ data }: PresetListProps) {
                             )}
                         >
                             <div className="flex justify-between items-center">
-                                <span className="menu-label font-medium">{prompt.name}</span>
+                                <span className="menu-label">{prompt.name}</span>
                                 <span className="ui-badge" data-variant={prompt.enabled ? "success" : "muted"}>
                                     {prompt.enabled ? "啟用" : "停用"}
                                 </span>
                             </div>
                             <div className="menu-desc flex gap-3">
-                                <span>Role: {prompt.role}</span>
-                                <span>Depth: {prompt.injection_depth}</span>
+                                <span>身分：{({ system: "系統", user: "使用者", assistant: "角色" } as Record<string, string>)[prompt.role] ?? prompt.role}</span>
+                                <span>深度：{prompt.injection_depth}</span>
                             </div>
                         </div>
 

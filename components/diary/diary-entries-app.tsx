@@ -1,11 +1,16 @@
 "use client";
 
+import { goAndComeBack } from "@/lib/mascot-events";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Clock3, StickyNote, Trash2, WandSparkles, X } from "lucide-react";
 import { BookBookmark, DotsThree } from "@phosphor-icons/react";
 
 import { loadCharacters } from "@/lib/character-storage";
+import { hiddenIdsIn, orderByCharacter, orderCharacters } from "@/lib/character-view";
+import { useCharacterView, useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
+import { isCharacterGone, isCharacterGoneError } from "@/lib/gone";
 import { generateDiaryEntryForCharacter } from "@/lib/diary-entry-engine";
 import { useDiaryGenerating } from "@/lib/diary-generating-tracker";
 import {
@@ -37,6 +42,8 @@ import { explainRequestFailure } from "@/lib/usage-log";
 import { loadMemoryConfig } from "@/lib/memory-storage";
 import { isRerankReady } from "@/lib/memory-rerank";
 import { resolveAuxiliaryApiConfig, resolveRerankApiConfig } from "@/lib/settings-storage";
+import { saveAppStyle, savedAppStyle } from "@/lib/app-styles";
+import { StyleChoice } from "@/components/ui/style-choice";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { AuthorSignature, authorHandStyle } from "./diary-hand";
 import { DiaryPhoto, DiaryPhotoMenu } from "./diary-photo";
@@ -120,6 +127,20 @@ function getEntryMarkers(entry: DiaryEntry): string[] {
   ].map(item => item.trim()).filter(Boolean))).slice(0, 4);
 }
 
+const DIARY_PAGE = 60;
+/** 列表最下面的記號：快捲到時多列一頁 */
+function MoreEntries({ onReach }: { onReach: () => void }) {
+  const mark = useRef<HTMLDivElement | null>(null);
+  const reach = useRef(onReach);
+  reach.current = onReach;
+  useEffect(() => {
+    const watcher = new IntersectionObserver(items => { if (items.some(item => item.isIntersecting)) reach.current(); }, { rootMargin: "600px" });
+    if (mark.current) watcher.observe(mark.current);
+    return () => watcher.disconnect();
+  }, []);
+  return <div ref={mark} aria-hidden="true" style={{ height: 1 }} />;
+}
+
 function DiaryWritingStatus({ label = "寫入中" }: { label?: string }) {
   return (
     <span className="diary-writing-status" aria-label={label}>
@@ -133,12 +154,15 @@ function DiaryWritingStatus({ label = "寫入中" }: { label?: string }) {
   );
 }
 
+let backToWrite = false;
+
 export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesAppProps) {
   const [entries, setEntries] = useState<DiaryEntry[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [settings, setSettings] = useState<DiaryEntryTimerSettings>(() => loadDiaryEntryTimerSettings());
   const [timerSettingsOpen, setTimerSettingsOpen] = useState(false);
-  const [writePanelOpen, setWritePanelOpen] = useState(false);
+  // 去建角色之前開著「讓TA寫」：回來時直接接著選
+  const [writePanelOpen, setWritePanelOpen] = useState(() => { const back = backToWrite; backToWrite = false; return back; });
   const [fontPanelOpen, setFontPanelOpen] = useState(false);
   const [activeEntry, setActiveEntry] = useState<DiaryEntry | null>(null);
   const [photoMenu, setPhotoMenu] = useState<{ entryId: string; anchor: DOMRect } | null>(null);
@@ -147,6 +171,9 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
   /** 首頁攤開的是哪一本；沒選過就是最新一篇那本 */
   const [homeBookId, setHomeBookId] = useState<string | null>(null);
   const [activeCharacterId, setActiveCharacterId] = useState<string | null>(null);
+  /** 一次先列幾篇；捲到底再多列一些，寫很多篇也不會卡 */
+  const [listed, setListed] = useState(DIARY_PAGE);
+  useEffect(() => { setListed(DIARY_PAGE); }, [activeCharacterId]);
   const [localGeneratingIds, setGeneratingCharacterIds] = useState<string[]>([]);
   const [diaryFontAssetId, setDiaryFontAssetId] = useState<string | null>(() => loadDiaryEntryFontAssetId());
   const [diaryFontDataUrl, setDiaryFontDataUrl] = useState<string | null>(null);
@@ -318,6 +345,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
             draft: await generateDiaryEntryForCharacter(character.id, baseEntries, trigger),
           };
         } catch (error) {
+          if (isCharacterGoneError(error)) return null; // 等的時候他被刪了：不寫、不通知
           return { status: "rejected" as const, character, reason: explainRequestFailure(error) };
         }
       }));
@@ -326,6 +354,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       const failedNames: string[] = [];
       let failReason = "";
       for (const result of results) {
+        if (!result || isCharacterGone(result.character.id)) continue;
         if (result.status === "rejected") {
           failedNames.push(result.character.name);
           failReason ||= result.reason;
@@ -342,6 +371,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
             body: result.draft.body,
             blocks: result.draft.blocks,
             trigger,
+            cut: result.draft.cut,
           }));
         } catch {
           failedNames.push(result.character.name);
@@ -351,10 +381,10 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       if (createdEntries.length > 0) flipFromRef.current = shootSpread(spreadWrapRef.current);
       refreshEntries();
       if (createdEntries.length === 1 && failedNames.length === 0) {
-        notify(`${createdEntries[0].characterName} 寫了一篇日記。`);
+        notify(createdEntries[0].cut ? `${createdEntries[0].characterName}的日記沒寫完，先留著半篇。` : `${createdEntries[0].characterName} 寫了一篇日記。`);
       } else if (createdEntries.length > 0) {
-        notify(`已生成 ${createdEntries.length} 篇日記${failedNames.length ? `，${failedNames.length} 個失敗` : ""}。`);
-      } else {
+        notify(`已生成 ${createdEntries.length} 篇日記${createdEntries.some(entry => entry.cut) ? `，${createdEntries.filter(entry => entry.cut).map(entry => entry.characterName).join("、")}的沒寫完` : ""}${failedNames.length ? `，${failedNames.length} 個失敗` : ""}。`);
+      } else if (failedNames.length || results.some(Boolean)) {
         notify(failedNames.length ? `${failedNames.join("、")}的日記沒寫成：${failReason || "再試一次"}` : "日記生成失敗。");
       }
       return createdEntries.length > 0;
@@ -605,9 +635,14 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
     entryDragRef.current = null;
   }, [clearEntryDragTimer]);
 
+  // 查名字、排程用全部的人（characters）；選單和日記本只列看得到的
+  const characterView = useCharacterView();
+  const shown = useVisibleCharacters("diary", characters);
   const books = useMemo<DiaryBook[]>(() => {
     const map = new Map<string, DiaryEntry[]>();
+    const hidden = new Set(hiddenIdsIn("diary"));
     for (const entry of entries) {
+      if (hidden.has(entry.characterId)) continue;
       const list = map.get(entry.characterId);
       if (list) list.push(entry);
       else map.set(entry.characterId, [entry]);
@@ -618,7 +653,8 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       avatar: characters.find(character => character.id === characterId)?.avatar ?? "",
       entries: characterEntries,
     }));
-  }, [entries, characters]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries, characters, characterView]);
 
   const activeBook = useMemo(
     () => (activeCharacterId ? books.find(book => book.characterId === activeCharacterId) ?? null : null),
@@ -691,7 +727,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
           <>
             <p className="diary-list-caption">共 {activeBook.entries.length} 篇手寫日常</p>
             <div className="diary-entry-list">
-              {activeBook.entries.map(entry => (
+              {activeBook.entries.slice(0, listed).map(entry => (
                 <DiaryEntryCard
                   key={entry.id}
                   entry={entry}
@@ -711,6 +747,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
                   }}
                 />
               ))}
+              {activeBook.entries.length > listed && <MoreEntries key={listed} onReach={() => setListed(count => count + DIARY_PAGE)} />}
             </div>
           </>
         ) : (
@@ -724,7 +761,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
                 <div className="diary-spread-head"><time>{formatEntryTime(new Date().toISOString())}</time></div>
                 <div className="diary-spread-blank">
                   <h2>還沒有日記</h2>
-                  <p>{characters.length ? "讓角色先寫一篇，會從這一頁開始。" : "還沒有角色，先到「角色」建一個。"}</p>
+                  <p>{shown.length ? "讓角色先寫一篇，會從這一頁開始。" : <NoOneHere hidden={characters.length > 0}>還沒有角色，先到「角色」建一個。</NoOneHere>}</p>
                 </div>
               </div>
             )}
@@ -769,8 +806,8 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
 
       {shelfOpen ? (
         <DiaryShelfSheet
-          books={books}
-          total={entries.length}
+          books={orderByCharacter(books, book => book.characterId)}
+          total={books.reduce((sum, book) => sum + book.entries.length, 0)}
           currentId={homeBook?.characterId ?? null}
           busyIds={generatingCharacterIds}
           onPick={(characterId) => { flipFromRef.current = shootSpread(spreadWrapRef.current); setHomeBookId(characterId); setShelfOpen(false); }}
@@ -790,7 +827,8 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
 
       {writePanelOpen ? (
         <DiaryEntryWritePanel
-          characters={characters}
+          characters={shown}
+          allHidden={shown.length === 0 && characters.length > 0}
           generatingCharacterIds={generatingCharacterIds}
           onGenerateMany={generateForCharacters}
           onClose={() => setWritePanelOpen(false)}
@@ -814,6 +852,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
           avatar={avatarOf(activeEntry)}
           onPhoto={anchor => setPhotoMenu({ entryId: activeEntry.id, anchor })}
           onDelete={() => setDeleteCandidateEntry(activeEntry)}
+          onRetry={generatingCharacterIds.includes(activeEntry.characterId) ? undefined : () => { setActiveEntry(null); void generateForCharacters([activeEntry.characterId]); }}
           onClose={() => setActiveEntry(null)}
         />
       ) : null}
@@ -1207,8 +1246,9 @@ function DiaryEntryTimerSettingsPanel({ characters, settings, generatingCharacte
               />
             </label>
             <label className="diary-entry-number-field">
-              <span>間隔小時</span>
+              <span>間隔小時（1～720）</span>
               <input
+                className="num-field"
                 type="number"
                 min={1}
                 max={720}
@@ -1232,8 +1272,9 @@ function DiaryEntryTimerSettingsPanel({ characters, settings, generatingCharacte
               <strong>定時角色</strong>
               <span>{selectedIds.length ? `已選 ${selectedIds.length} 位` : "還沒選"}</span>
             </div>
+            {/* 定時是自動的設定：在手記隱藏的人也列，才看得到、關得掉 */}
             <CharacterAvatarGrid
-              characters={characters}
+              characters={orderCharacters(characters)}
               selectedIds={selectedIds}
               busyIds={generatingCharacterIds}
               disabled={busy}
@@ -1256,8 +1297,9 @@ function DiaryEntryTimerSettingsPanel({ characters, settings, generatingCharacte
   );
 }
 
-function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMany, onClose }: {
+function DiaryEntryWritePanel({ characters, allHidden, generatingCharacterIds, onGenerateMany, onClose }: {
   characters: Character[];
+  allHidden: boolean;
   generatingCharacterIds: string[];
   onGenerateMany: (characterIds: string[], trigger?: DiaryEntryTrigger) => Promise<boolean>;
   onClose: () => void;
@@ -1265,6 +1307,10 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
   const [selectedImmediateIds, setSelectedImmediateIds] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
   const busy = confirming || generatingCharacterIds.length > 0;
+  const [, refreshStyle] = useState(0);
+  // 選了好幾位、大家不一樣就都不亮，按了才一起改
+  const styles = new Set(selectedImmediateIds.map(id => savedAppStyle("diary", id).id));
+  const commonStyle = styles.size === 1 ? [...styles][0] : undefined;
 
   const toggleImmediateCharacter = (characterId: string) => {
     setSelectedImmediateIds(prev => prev.includes(characterId)
@@ -1289,7 +1335,7 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
         <header>
           <div>
             <h2>讓TA寫一篇</h2>
-            <p>選擇角色後確認，會並行生成日記。</p>
+            {characters.length ? <p>選擇角色後確認，會並行生成日記。</p> : null}
           </div>
           <button type="button" className="diary-icon-btn" onClick={onClose} aria-label="關閉">
             <X size={18} strokeWidth={1.3} />
@@ -1298,11 +1344,21 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
 
         <CharacterAvatarGrid
           characters={characters}
+          allHidden={allHidden}
           selectedIds={selectedImmediateIds}
           busyIds={generatingCharacterIds}
           disabled={busy}
           onToggle={toggleImmediateCharacter}
         />
+        {characters.length === 0 && !allHidden ? (
+          <button type="button" className="diary-entry-confirm-btn" onClick={() => { backToWrite = true; goAndComeBack("characters"); }}>前往角色</button>
+        ) : null}
+        {selectedImmediateIds.length > 0 ? (
+          <div className="diary-entry-style">
+            <span>寫法</span>
+            <StyleChoice app="diary" className="diary-entry-style-seg" value={commonStyle} onChange={id => { saveAppStyle("diary", selectedImmediateIds, id); refreshStyle(n => n + 1); }} />
+          </div>
+        ) : null}
         {selectedImmediateIds.length > 0 ? (
           <button
             type="button"
@@ -1322,14 +1378,15 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
   );
 }
 
-function CharacterAvatarGrid({ characters, selectedIds, busyIds, disabled, onToggle }: {
+function CharacterAvatarGrid({ characters, allHidden = false, selectedIds, busyIds, disabled, onToggle }: {
   characters: Character[];
+  allHidden?: boolean;
   selectedIds: string[];
   busyIds: string[];
   disabled: boolean;
   onToggle: (characterId: string) => void;
 }) {
-  if (characters.length === 0) return <p className="diary-entry-empty-line">還沒有角色，先到「角色」建一個</p>;
+  if (characters.length === 0) return <p className="diary-entry-empty-line"><NoOneHere hidden={allHidden}>還沒有角色，先到「角色」建一個</NoOneHere></p>;
 
   return (
     <div className="diary-entry-character-grid">
@@ -1373,11 +1430,12 @@ function LeafSignature({ children }: { children: ReactNode }) {
   return <p ref={ref} className="diary-leaf-sign" data-sign={state}><span>{children}</span></p>;
 }
 
-function DiaryEntryDetail({ entry, avatar, onPhoto, onDelete, onClose }: {
+function DiaryEntryDetail({ entry, avatar, onPhoto, onDelete, onRetry, onClose }: {
   entry: DiaryEntry;
   avatar: string;
   onPhoto: (anchor: DOMRect) => void;
   onDelete: () => void;
+  onRetry?: () => void;
   onClose: () => void;
 }) {
   const [scrolled, setScrolled] = useState(false);
@@ -1406,6 +1464,12 @@ function DiaryEntryDetail({ entry, avatar, onPhoto, onDelete, onClose }: {
                   <DiaryBlockView key={`${block.type}-${index}`} block={block} />
                 ))}
               </div>
+              {entry.cut ? (
+                <p className="diary-entry-markers">
+                  寫到這裡就停了。
+                  <button type="button" className="diary-entry-retry" onClick={onRetry} disabled={!onRetry}>{onRetry ? "再寫一篇" : "正在寫"}</button>
+                </p>
+              ) : null}
               <LeafSignature><AuthorSignature characterId={entry.characterId} name={entry.characterName} height={54} /></LeafSignature>
             </div>
           </div>

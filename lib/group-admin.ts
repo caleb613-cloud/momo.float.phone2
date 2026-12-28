@@ -3,6 +3,7 @@
 // action application and the {{groupRoster}} prompt macro.
 // Member keys: "self" = the user, otherwise characterId.
 
+import { noteMemberChange } from "./group-membership";
 import { ChatSession, loadChatSessions, saveChatSessions } from "./chat-storage";
 import { loadCharacters } from "./character-storage";
 
@@ -65,6 +66,14 @@ export function formatMuteRemainingLabel(ms: number): string {
     if (totalMinutes >= 1440) return `${Math.ceil(totalMinutes / 1440)}天`;
     if (totalMinutes >= 60) return `${Math.ceil(totalMinutes / 60)}小時`;
     return `${Math.max(totalMinutes, 1)}分鐘`;
+}
+
+/** 她現在不能在這個群發言的原因；能說就回空字串。聊天室和劇情裡的小手機都看這裡 */
+export function groupSpeakBlock(session: ChatSession): string {
+    if (!session.isGroup) return "";
+    if (session.isSpectator) return "圍觀群不能發言，只能點生成";
+    const muteMs = getGroupMuteRemainingMs(session, GROUP_SELF_KEY);
+    return muteMs > 0 ? `你已被禁言，剩餘${formatMuteRemainingLabel(muteMs)}` : "";
 }
 
 // ── Permission matrix ──────────────────────────────────
@@ -242,6 +251,7 @@ export function applyGroupAdminAction(
         }
         case "kick": {
             if (targetKey !== GROUP_SELF_KEY) {
+                updates.memberChanges = noteMemberChange(session, targetKey, "leave", new Date().toISOString());
                 updates.participantIds = (session.participantIds || []).filter(id => id !== targetKey);
             }
             updates.groupAdminIds = (session.groupAdminIds || []).filter(id => id !== targetKey);
@@ -254,7 +264,10 @@ export function applyGroupAdminAction(
         }
         case "invite": {
             const ids = session.participantIds || [];
-            if (!ids.includes(targetKey)) updates.participantIds = [...ids, targetKey];
+            if (!ids.includes(targetKey)) {
+                updates.memberChanges = noteMemberChange(session, targetKey, "join", new Date().toISOString());
+                updates.participantIds = [...ids, targetKey];
+            }
             break;
         }
         case "mute": {

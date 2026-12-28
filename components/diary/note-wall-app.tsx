@@ -1,10 +1,13 @@
 "use client";
 
+import { CLOUD_NOT_SET_TEXT } from "@/lib/server-error-text";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent, type TextareaHTMLAttributes, type TouchEvent } from "react";
 import { ChevronLeft, Clock3, Flame, MessageCircle, PenLine, RotateCw, Trash2, UserRound, WandSparkles, X } from "lucide-react";
 import { CardsThree, DotsThree } from "@phosphor-icons/react";
 
 import { loadCharacters } from "@/lib/character-storage";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import { useAccount } from "@/lib/account-context";
 import {
@@ -21,6 +24,7 @@ import {
 import { AuthorSignature, authorHandStyle, noteCharacterId, noteFontKey, noteFontStyle } from "./diary-hand";
 import { useLeaveMotion } from "./diary-motion";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
+import { isCharacterGone } from "@/lib/gone";
 import { generateNoteWallCharacterNote, generateNoteWallCharacterReplies } from "@/lib/notewall-engine";
 import { getNoteWallLocalUserId, loadNoteWallTimerSettings, saveNoteWallTimerSettings } from "@/lib/notewall-local";
 import { recordNoteWallCommentEvent, recordNoteWallNoteEvent } from "@/lib/notewall-memory";
@@ -239,6 +243,9 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
   const userIdentity = useMemo(() => resolveUserIdentity(undefined, "diary"), []);
   const userName = userIdentity?.name || "你";
   const ownedCharacterIds = useMemo(() => new Set(characters.map(character => character.id)), [characters]);
+  // 定時、查名字用全部的人（characters）；選單和自己的便籤只列看得到的
+  const shown = useVisibleCharacters("diary", characters);
+  const hiddenIds = useMemo(() => new Set(characters.filter(item => !shown.includes(item)).map(item => item.id)), [characters, shown]);
   const activeNotes = useMemo(
     () => notes
       .filter(note => !note.deletedAt)
@@ -252,6 +259,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
         return ownedCharacterIds.has(note.authorId) || note.createdBy === actorId || note.createdBy === accountId;
       })
       : [...activeNotes];
+    if (hiddenIds.size) list.splice(0, list.length, ...list.filter(note => !hiddenIds.has(note.authorId)));
     if (noteFilter === "hot") {
       return list.sort((a, b) => {
         const commentDelta = b.commentCount - a.commentCount;
@@ -260,7 +268,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
       });
     }
     return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [accountId, activeNotes, actorId, noteFilter, ownedCharacterIds]);
+  }, [accountId, activeNotes, actorId, hiddenIds, noteFilter, ownedCharacterIds]);
   const noteColumns = useMemo(() => buildNoteColumns(visibleNotes), [visibleNotes]);
   // 第一次看到的便籤才貼上牆，之後換篩選、重整都不重播
   const landing = visibleNotes.filter(note => !LANDED_NOTES.has(note.id)).map(note => note.id);
@@ -288,12 +296,12 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
     const ordered: Array<{ key: string; label: string; comments: NoteWallComment[] }> = [];
     const mine = groups.get("me");
     if (mine) ordered.push(mine);
-    for (const character of characters) {
+    for (const character of shown) {
       const group = groups.get(character.id);
       if (group) ordered.push(group);
     }
     return ordered;
-  }, [activeNoteMap, characters, myComments, ownedCharacterIds, userName]);
+  }, [activeNoteMap, characters, myComments, ownedCharacterIds, shown, userName]);
 
   const refresh = useCallback(async (showIndicator = false) => {
     if (showIndicator) {
@@ -763,6 +771,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
       const failedNames: string[] = [];
 
       for (const result of generatedResults) {
+        if (isCharacterGone(result.character.id)) continue; // 等的時候他被刪了：不貼、不算失敗
         if (result.status === "rejected") {
           failedNames.push(result.character.name);
           continue;
@@ -864,6 +873,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
       const failedNames: string[] = [];
 
       for (const result of replyResults) {
+        if (isCharacterGone(result.character.id)) continue;
         if (result.status === "rejected") {
           failedNames.push(result.character.name);
           continue;
@@ -968,7 +978,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
       {error ? (
         <div className="note-wall-error">
           <strong>便籤牆暫不可用</strong>
-          <p>{error === "missing_supabase_env" ? "需要配置 Supabase 環境變數並執行建表 SQL。" : error}</p>
+          <p>{error === CLOUD_NOT_SET_TEXT ? "需要設定 Supabase 環境變數並執行建表 SQL。" : error}</p>
         </div>
       ) : null}
 
@@ -1236,7 +1246,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
               <Trash2 size={24} strokeWidth={1.2} />
             </div>
             <h2>刪除評論</h2>
-            <p>這條評論會從便籤下移除。</p>
+            <p>這則評論會從便籤下移除。</p>
             <div>
               <button type="button" className="nw-secondary-btn" disabled={!!deletingCommentId} onClick={() => setDeleteCandidateComment(null)}>取消</button>
               <button
@@ -1258,7 +1268,8 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
 
       {settingsOpen ? (
         <TimerSettingsPanel
-          characters={characters}
+          characters={shown}
+          allHidden={hiddenIds.size > 0}
           settings={timerSettings}
           generatingCharacterIds={generatingCharacterIds}
           replyingCharacterIds={replyingCharacterIds}
@@ -1604,8 +1615,9 @@ function NoteDetail({ note, actorId, userName, onNotice, onClose }: {
   );
 }
 
-function TimerSettingsPanel({ characters, settings, generatingCharacterIds, replyingCharacterIds, onChange, onGenerateMany, onReplyMany, onClose }: {
+function TimerSettingsPanel({ characters, allHidden, settings, generatingCharacterIds, replyingCharacterIds, onChange, onGenerateMany, onReplyMany, onClose }: {
   characters: Character[];
+  allHidden: boolean;
   settings: NoteWallTimerSettings;
   generatingCharacterIds: string[];
   replyingCharacterIds: string[];
@@ -1690,8 +1702,10 @@ function TimerSettingsPanel({ characters, settings, generatingCharacterIds, repl
               />
             </label>
             <label className="nw-field nw-interval-field">
-              <span>間隔分鐘</span>
+              <span>間隔分鐘（5～10080）</span>
               <input
+                className="num-field"
+                style={{ "--num-digits": 5 } as CSSProperties}
                 type="number"
                 min={5}
                 max={10080}
@@ -1700,7 +1714,7 @@ function TimerSettingsPanel({ characters, settings, generatingCharacterIds, repl
               />
             </label>
           </div>
-          <p className="nw-timer-hint">到點後會先寫便籤，再檢視候選便籤並選擇 5 條回覆。</p>
+          <p className="nw-timer-hint">到點後會先寫便籤，再檢視候選便籤並選擇 5 則回覆。</p>
         </div>
         <div className="nw-character-action-panel">
           <div className="nw-character-action-buttons">
@@ -1723,7 +1737,7 @@ function TimerSettingsPanel({ characters, settings, generatingCharacterIds, repl
           </div>
           {openAction ? (
             <div className="nw-character-picker">
-              {characters.length === 0 ? <p className="nw-empty">還沒有角色，先到「角色」建一個</p> : null}
+              {characters.length === 0 ? <p className="nw-empty"><NoOneHere hidden={allHidden}>還沒有角色，先到「角色」建一個</NoOneHere></p> : null}
               {characters.map(character => {
                 const isGenerating = generatingCharacterIds.includes(character.id);
                 const isReplying = replyingCharacterIds.includes(character.id);

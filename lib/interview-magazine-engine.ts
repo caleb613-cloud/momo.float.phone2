@@ -1,4 +1,10 @@
+import { effectiveLengthLimit, LENGTH_MAX, lengthLimitText } from "./length-limits";
+import { toneRule } from "./tone-rule";
 import { unwrapModelFence } from "./model-wrap";
+import { llmCutReason } from "./llm-cut";
+import { houseProse } from "./house-prose";
+import { appStyleRule, savedAppStyle } from "./app-styles";
+import { PLAIN_TALK_RULE } from "./plain-talk";
 import { looksLikeJson, parseLlmJson } from "./llm-json";
 import { nextPaint } from "./next-paint";
 
@@ -8,7 +14,6 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
 import { MacroEngine } from "./macro-engine";
-import { normalizeUserNameToMacro } from "./user-macro";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
@@ -73,6 +78,39 @@ type HostQuestionResult = {
 };
 
 const HOST_INCOMPLETE = "主持人這次沒寫完整，再試一次。";
+/** 停在半路：JSON 有好好收尾的照收，沒收尾的當成沒寫完 */
+const stoppedMidway = (raw: string, finish: string | undefined): boolean => Boolean(llmCutReason(finish)) && !/\}\s*(?:`{3}\s*)?$/.test(raw.trim());
+
+/** 一段最多留多少字：原本 420；自己填了字數就跟著放寬，免得寫好的被切掉 */
+const articleParagraphCap = () => { const own = effectiveLengthLimit("interview"); return own ? Math.max(420, own.maxChars ?? LENGTH_MAX) : 420; };
+
+/** 專欄要幾段、幾題、能不能放大字引語：照這次實際錄到的，不逼模型補沒問過的題、沒說過的話 */
+function articleSizeLines(transcript: InterviewMessage[]): string[] {
+  let answered = 0;
+  let asked = false;
+  let longest = 0;
+  for (const message of transcript) {
+    if (message.role === "host") { if (message.kind === "question") asked = true; continue; }
+    if (asked) { answered += 1; asked = false; }
+    if (message.role === "character") longest = Math.max(longest, message.content.trim().length);
+  }
+  const own = lengthLimitText("interview");
+  return [
+    own
+      ? `- body：全部段落合計寫${own}，最多 5 段。允許場景描寫、作者觀察、自然引用原話；禁止為了湊字數寫實錄裡沒有的事。`
+      : answered >= 3
+      ? "- body：3-5 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話。"
+      : "- body：1-3 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話。這次錄得不多，寫到實錄有的為止。",
+    longest >= 12
+      ? "- pullQuote：從嘉賓回答中抽一句 12-36 字的大字引語；多人時優先選最能代表本期主題的一句。"
+      : "- pullQuote：嘉賓這次的話都很短，留空字串 \"\"。",
+    answered >= 3
+      ? "- qa：精選 3 條 Q&A，問題簡短，回答 30-80 字。"
+      : answered > 0
+        ? `- qa：實錄裡只有 ${answered} 題有回答，最多寫 ${answered} 條。問題簡短，回答照原話，原話短就寫短的。`
+        : "- qa：實錄裡還沒有回答過的題目，給空陣列 []。",
+  ];
+}
 
 function createId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -98,7 +136,7 @@ function cleanArray(value: unknown, maxItems: number, maxLength: number): string
 export function parseHostQuestion(raw: string): HostQuestionResult | null {
   const parsed = parseLlmJson(raw);
   if (parsed && !Array.isArray(parsed)) return parsed as HostQuestionResult;
-  const plain = cleanText(raw.replace(/<think>[\s\S]*?<\/think>/gi, ""), 240);
+  const plain = cleanText(unwrapModelFence(raw.replace(/<think>[\s\S]*?<\/think>/gi, "")), 240);
   return plain && !looksLikeJson(raw) ? { question: plain } : null;
 }
 
@@ -264,11 +302,11 @@ export function loadInterviewContextForGuests(characterIds: string[], userIdenti
 
     const slot = resolveBinding(bindings, id, INTERVIEW_MAGAZINE_APP_ID);
     if (!slot.apiConfigId) {
-      throw new ChatEngineError(`未給「在場」綁定 ${character.name} 的 API 配置。`);
+      throw new ChatEngineError(`未給「在場」綁定 ${character.name} 的 API 設定。`);
     }
 
     const apiConfig = apiConfigs.find((config) => config.id === slot.apiConfigId);
-    if (!apiConfig) throw new ChatEngineError(`找不到 ${character.name} 的「在場」API 配置。`);
+    if (!apiConfig) throw new ChatEngineError(`找不到 ${character.name} 的「在場」API 設定。`);
 
     let preset = slot.presetId ? presets.find((entry) => entry.id === slot.presetId) ?? null : null;
     if (!preset) preset = presets.find((entry) => entry.builtIn) ?? null;
@@ -405,6 +443,7 @@ function buildHostBriefing(params: {
 }
 
 async function callHostJson<T>(context: InterviewContext, systemPrompt: string, userPrompt: string, parse: (raw: string) => unknown = parseLlmJson): Promise<T | null> {
+  let finish: string | undefined;
   const raw = await sendLLMRequest(
     context.apiConfig,
     null,
@@ -414,8 +453,9 @@ async function callHostJson<T>(context: InterviewContext, systemPrompt: string, 
     ],
     [],
     { characterName: INTERVIEW_MAGAZINE_HOST_NAME, userName: context.userName },
-    { skipOutputRegex: true, appId: INTERVIEW_MAGAZINE_APP_ID },
+    { skipOutputRegex: true, appId: INTERVIEW_MAGAZINE_APP_ID, onFinishReason: (reason) => { finish = reason; } },
   );
+  if (stoppedMidway(raw, finish)) throw new ChatEngineError("這次沒收完整，先留著目前錄到的，可以再試一次。");
   return parse(raw) as T | null;
 }
 
@@ -436,11 +476,16 @@ function expandMemoryPromptMacros(prompt: string, context: InterviewContext): st
   ).replaceAll(literalUserMacro, "{{user}}");
 }
 
+/** 好幾位嘉賓時照第一位的；策劃那一頁選的時候，選到的人會一起記 */
+const interviewStyle = (context: InterviewContext) => appStyleRule("interview", savedAppStyle("interview", context.primaryGuest.character.id));
+
 function buildHostSystemPrompt(context: InterviewContext, lines: string[]): string {
   return [
     expandInterviewPromptMacros(loadInterviewHostPrompt(), context),
     "",
     ...lines,
+    PLAIN_TALK_RULE,
+    ...[toneRule(lines.join("\n"))].filter(Boolean),
     "所有文字都用台灣繁體中文，用詞照台灣習慣。",
     "輸出必須是 JSON，不要 markdown，不要解釋。",
   ].join("\n");
@@ -458,6 +503,7 @@ export async function generateHostOpening(
     buildHostSystemPrompt(context, [
       "當前任務：為本期採訪開場，並向嘉賓提出第一問。",
       "你不扮演嘉賓，也不替使用者回答。你只負責做足功課、提出有現場感和人物縱深的問題。",
+      interviewStyle(context),
     ]),
     [
       briefing,
@@ -508,6 +554,7 @@ export async function generateHostQuestion(params: {
     buildHostSystemPrompt(context, [
       "當前任務：根據嘉賓材料和已有實錄自然追問。",
       "問題要推動對談，不要總結，不要代答。",
+      interviewStyle(context),
     ]),
     [
       briefing,
@@ -601,19 +648,58 @@ export async function generateCharacterInterviewAnswer(params: {
     interviewCharacterAnswerHistory: characterAnswerHistory,
   });
 
+  llmMessages.push({ role: "system", content: interviewStyle(context) });
+
+  let finish: string | undefined;
   const raw = await sendLLMRequest(
     guest.apiConfig,
     guest.preset,
     llmMessages,
     guest.regexes,
     { characterName: guest.character.name, userName: context.userName },
-    { appId: INTERVIEW_MAGAZINE_APP_ID, appTags: ["interview_magazine", "answer"] },
+    { appId: INTERVIEW_MAGAZINE_APP_ID, appTags: ["interview_magazine", "answer"], onFinishReason: (reason) => { finish = reason; } },
   );
+  if (llmCutReason(finish)) throw new ChatEngineError("嘉賓這次話沒說完，先留著目前錄到的，可以再試一次。");
 
   const answer = unwrapModelFence(raw);
   // 照主持人的格式回（一段 JSON）就不是嘉賓的話：說沒答成，讓她重試
   if (/^\s*\{[\s\S]*"(?:question|intro|targetGuest)"\s*:/.test(answer)) throw new ChatEngineError("嘉賓這次沒有好好回答，請再試一次。");
   return cleanText(answer, 1000) || "（沉默了一會兒）這個問題，我需要從一個很小的地方說起。";
+}
+
+/** 專欄成稿：實際送出和提示詞預覽用同一份 */
+function buildArticlePrompt(context: InterviewContext, params: { theme: string; transcript: InterviewMessage[]; issueNumber: number }): { system: string; user: string } {
+  const briefing = buildHostBriefing({
+    context,
+    theme: params.theme,
+    phase: "採訪結束，編輯部將實錄整理為雜誌專欄",
+    transcript: params.transcript,
+  });
+  const memoryPrompt = expandMemoryPromptMacros(loadInterviewMemoryPrompt(), context);
+  return {
+    system: buildHostSystemPrompt(context, [
+      "當前任務：以主編視角將採訪實錄整理成中文雜誌專欄。",
+      "你不新增使用者事實，不編造參考材料以外的背景。",
+      houseProse("interview", context.guests.flatMap((guest) => filterActiveWorldBooks(guest.worldBooks))),
+    ]),
+    user: [
+      briefing,
+      "",
+      `本期刊號：${params.issueNumber}`,
+      "請撰寫一篇雜誌專欄：",
+      "- title：4-10 字中文主標題，凝練有記憶點。",
+      "- subtitle：18-40 字副標題，像 deck，不要空泛。",
+      ...articleSizeLines(params.transcript),
+      "- memorySummary：根據下方“訪談記憶摘要提示詞”生成短期記憶摘要，只寫摘要正文。",
+      "- memorySummary 中凡是指代共同受訪者或使用者本人時，必須寫作 {{user}}，不要寫具體姓名。",
+      "",
+      "<memory_summary_instruction>",
+      memoryPrompt,
+      "</memory_summary_instruction>",
+      "",
+      '返回格式：{"title":"...","subtitle":"...","body":["..."],"pullQuote":"...","qa":[{"q":"...","a":"..."}],"memorySummary":"..."}',
+    ].join("\n"),
+  };
 }
 
 export async function previewInterviewMagazinePromptPayload(params: {
@@ -640,6 +726,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
         content: buildHostSystemPrompt(context, [
           "當前任務：為本期採訪開場，並向嘉賓提出第一問。",
           "你不扮演嘉賓，也不替使用者回答。你只負責做足功課、提出有現場感和人物縱深的問題。",
+          interviewStyle(context),
         ]),
       },
       {
@@ -677,6 +764,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
         content: buildHostSystemPrompt(context, [
           "當前任務：根據嘉賓材料和已有實錄自然追問。",
           "問題要推動對談，不要總結，不要代答。",
+          interviewStyle(context),
         ]),
       },
       {
@@ -703,44 +791,8 @@ export async function previewInterviewMagazinePromptPayload(params: {
     };
   }
   if (params.mode === "article") {
-    const briefing = buildHostBriefing({
-      context,
-      theme: params.theme,
-      phase: "採訪結束，編輯部將實錄整理為雜誌專欄",
-      transcript,
-    });
-    const memoryPrompt = expandMemoryPromptMacros(loadInterviewMemoryPrompt(), context);
-    const messages: LLMMessage[] = [
-      {
-        role: "system",
-        content: buildHostSystemPrompt(context, [
-          "當前任務：以主編視角將採訪實錄整理成中文雜誌專欄。",
-          "你不新增使用者事實，不編造參考材料以外的背景。",
-        ]),
-      },
-      {
-        role: "user",
-        content: [
-          briefing,
-          "",
-          `本期刊號：${params.issueNumber ?? 1}`,
-          "請撰寫一篇雜誌專欄：",
-          "- title：4-10 字中文主標題，凝練有記憶點。",
-          "- subtitle：18-40 字副標題，像 deck，不要空泛。",
-          "- body：3-5 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話。",
-          "- pullQuote：從嘉賓回答中抽一句 12-36 字的大字引語；多人時優先選最能代表本期主題的一句。",
-          "- qa：精選 3 條 Q&A，問題簡短，回答 30-80 字。",
-          "- memorySummary：根據下方“訪談記憶摘要提示詞”生成短期記憶摘要，只寫摘要正文。",
-          "- memorySummary 中凡是指代共同受訪者或使用者本人時，必須寫作 {{user}}，不要寫具體姓名。",
-          "",
-          "<memory_summary_instruction>",
-          memoryPrompt,
-          "</memory_summary_instruction>",
-          "",
-          '返回格式：{"title":"...","subtitle":"...","body":["..."],"pullQuote":"...","qa":[{"q":"...","a":"..."}],"memorySummary":"..."}',
-        ].join("\n"),
-      },
-    ];
+    const { system, user } = buildArticlePrompt(context, { theme: params.theme, transcript, issueNumber: params.issueNumber ?? 1 });
+    const messages: LLMMessage[] = [{ role: "system", content: system }, { role: "user", content: user }];
     return {
       messages: previewMessagesForApi(context.apiConfig, null, messages),
       characterName: "在場主編·專欄",
@@ -774,6 +826,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
     interviewUserAnswer: "",
     interviewCharacterAnswerHistory: "",
   });
+  llmMessages.push({ role: "system", content: interviewStyle(context) });
   return {
     messages: previewMessagesForApi(guest.apiConfig, guest.preset, llmMessages),
     characterName: `在場:${guest.character.name}`,
@@ -790,50 +843,19 @@ export async function composeInterviewArticle(params: {
   issueNumber: number;
 }): Promise<{ context: InterviewContext; article: InterviewArticle }> {
   const context = loadInterviewContextForGuests(normalizeCharacterIds(params.characterIds), params.userIdentityId);
-  const briefing = buildHostBriefing({
-    context,
-    theme: params.theme,
-    phase: "採訪結束，編輯部將實錄整理為雜誌專欄",
-    transcript: params.transcript,
-  });
-  const memoryPrompt = expandMemoryPromptMacros(loadInterviewMemoryPrompt(), context);
-  const result = await callHostJson<Partial<InterviewArticle>>(
-    context,
-    buildHostSystemPrompt(context, [
-      "當前任務：以主編視角將採訪實錄整理成中文雜誌專欄。",
-      "你不新增使用者事實，不編造參考材料以外的背景。",
-    ]),
-    [
-      briefing,
-      "",
-      `本期刊號：${params.issueNumber}`,
-      "請撰寫一篇雜誌專欄：",
-      "- title：4-10 字中文主標題，凝練有記憶點。",
-      "- subtitle：18-40 字副標題，像 deck，不要空泛。",
-      "- body：3-5 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話。",
-      "- pullQuote：從嘉賓回答中抽一句 12-36 字的大字引語；多人時優先選最能代表本期主題的一句。",
-      "- qa：精選 3 條 Q&A，問題簡短，回答 30-80 字。",
-      "- memorySummary：根據下方“訪談記憶摘要提示詞”生成短期記憶摘要，只寫摘要正文。",
-      "- memorySummary 中凡是指代共同受訪者或使用者本人時，必須寫作 {{user}}，不要寫具體姓名。",
-      "",
-      "<memory_summary_instruction>",
-      memoryPrompt,
-      "</memory_summary_instruction>",
-      "",
-      '返回格式：{"title":"...","subtitle":"...","body":["..."],"pullQuote":"...","qa":[{"q":"...","a":"..."}],"memorySummary":"..."}',
-    ].join("\n"),
-  );
+  const { system, user } = buildArticlePrompt(context, params);
+  const result = await callHostJson<Partial<InterviewArticle>>(context, system, user);
 
   // 解析不出內容就當失敗，讓使用者重試；不能拿罐頭文字當成文章或寫進記憶。
-  if (!result || cleanArray(result.body, 5, 420).length === 0) {
+  if (!result || cleanArray(result.body, 5, articleParagraphCap()).length === 0) {
     throw new ChatEngineError("文章沒有生成成功，請再試一次。");
   }
 
   const fallbackTitle = params.theme.slice(0, 10) || "未命名訪談";
   const article: InterviewArticle = {
     title: cleanText(result?.title, 40) || fallbackTitle,
-    subtitle: cleanText(result?.subtitle, 90) || "一次關於沉默、細節與當下的對談。",
-    body: cleanArray(result?.body, 5, 420),
+    subtitle: cleanText(result?.subtitle, 90),
+    body: cleanArray(result?.body, 5, articleParagraphCap()),
     pullQuote: cleanText(result?.pullQuote, 80),
     qa: Array.isArray(result?.qa)
       ? result!.qa!.map((item) => ({
@@ -841,7 +863,7 @@ export async function composeInterviewArticle(params: {
         a: cleanText((item as Record<string, unknown>).a, 220),
       })).filter((item) => item.q && item.a).slice(0, 3)
       : [],
-    memorySummary: normalizeUserNameToMacro(cleanText(result?.memorySummary, 360), context.userName),
+    memorySummary: cleanText(result?.memorySummary, 360),
   };
 
   // 模型沒給記憶摘要時就留空，不寫編出來的記憶。

@@ -1,5 +1,6 @@
 "use client";
 
+import { plainDigits } from "@/lib/number-draft";
 import { Fragment, useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from "react";
 import { Bot, ChevronDown, ChevronRight, Languages, Menu, Minus, PenLine, Rocket, SendHorizontal, X, ZoomIn } from "lucide-react";
 import {
@@ -19,10 +20,14 @@ import {
 } from "@/lib/reading-storage";
 import { steadyTap } from "@/lib/steady-tap";
 import { usePageDraft } from "@/lib/use-page-draft";
-import { generateAnnotationBatch, generateReadingChat, parseReadingDiscussResponse, type ReadingDiscussAction, type ReadingDiscussContext } from "@/lib/reading-engine";
+import { generateAnnotationBatch, generateReadingChat, parseReadingDiscussResponse,
+    allowedDiscussActions, type ReadingDiscussAction, type ReadingDiscussContext } from "@/lib/reading-engine";
 import { loadChatMessages, pushChatMessage, deleteChatMessage, editChatMessage, loadChatContacts, createOrGetSession, isReadingDiscussMessage, hydrateChatStorage } from "@/lib/chat-storage";
 import type { ChatMessage, ChatSession } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { isHiddenIn, orderByCharacter, visibleIdIn } from "@/lib/character-view";
+import { useCharacterView } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { hydrateKvDb } from "@/lib/kv-db";
 import { parseAIResponse } from "@/lib/rich-message-parser";
 import { MessageBubble } from "@/components/chat/message-bubble";
@@ -237,7 +242,16 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     const [txtPage, setTxtPage] = useState(0);
     const [annotations, setAnnotations] = useState<ReadingAnnotation[]>([]);
     const [generating, setGenerating] = useState(false);
-    const [companionId, setCompanionId] = useState<string | null>(null);
+    /** 這本書記著的陪讀角色；存進度只存他。他在閱讀裡隱藏時先換下一位（companionId），取消隱藏就回到他 */
+    const [savedCompanionId, setCompanionId] = useState<string | null>(null);
+    const [allCompanions, setAllCompanions] = useState<(ReturnType<typeof loadChatContacts>[number] & { char: Character })[]>([]);
+    const characterView = useCharacterView();
+    const enrichedContacts = useMemo(
+        () => orderByCharacter(allCompanions, c => c.characterId).filter(c => !isHiddenIn("reading", c.characterId)),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [allCompanions, characterView],
+    );
+    const companionId = (savedCompanionId && visibleIdIn("reading", savedCompanionId, allCompanions.map(c => c.char))) || null;
     const [immersive, setImmersive] = useState(true);
     const footerRef = useRef<HTMLElement>(null);
     const [footerLift, setFooterLift] = useState(0);
@@ -271,6 +285,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     const [chatInput, setChatInput] = usePageDraft<string>(`reading:${book.id}`, "");
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [chatting, setChatting] = useState(false);
+    /** 這句沒收到回覆的原因；她的話照樣留著，按再試一次不會多存一則 */
+    const [chatError, setChatError] = useState("");
     const [autoAnnotate, setAutoAnnotate] = useState(false);
     const [annotationBatchSize, setAnnotationBatchSize] = useState(isPdf ? 5 : 50);
     const [annotationBatchInput, setAnnotationBatchInput] = useState(String(isPdf ? 5 : 50));
@@ -332,8 +348,6 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     const [flipAnim, setFlipAnim] = useState<{ direction: 'forward' | 'backward'; items: TxtPageItem[]; id: number } | null>(null);
     const flipIdRef = useRef(0);
 
-    const [enrichedContacts, setEnrichedContacts] = useState<(ReturnType<typeof loadChatContacts>[number] & { char: Character })[]>([]);
-
     // 陪讀選角清單：storage 可能尚未 hydrate，mount 時讀到空清單不能就此定案。
     // 每次開啟 picker 前重新載入；contacts 為空時 fallback 列出全部角色。
     const refreshCompanionOptions = useCallback(async () => {
@@ -346,8 +360,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         if (enriched.length === 0 && chars.length > 0) {
             enriched = chars.map(char => ({ characterId: char.id, char })) as typeof enriched;
         }
-        setEnrichedContacts(enriched);
-        return enriched;
+        setAllCompanions(enriched);
     }, []);
 
     useEffect(() => {
@@ -356,10 +369,10 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
 
     // 清單晚到（hydrate 後）時補上預設陪讀角色，避免停在「選擇陪讀角色」
     useEffect(() => {
-        if (!companionId && enrichedContacts.length > 0) {
+        if (!savedCompanionId && enrichedContacts.length > 0) {
             setCompanionId(enrichedContacts[0].characterId);
         }
-    }, [companionId, enrichedContacts]);
+    }, [savedCompanionId, enrichedContacts]);
 
     useEffect(() => {
         const nextSize = isPdf ? 5 : 50;
@@ -1504,7 +1517,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             chapterContent,
             annotations: contextAnnotations,
             focusChapterIndex,
-            focusParagraphCount: (sourceChapters[focusChapterIndex] ?? chapters[focusChapterIndex])?.paragraphs.length,
+            paragraphIndexes: [...paragraphSet],
         };
     }, [annotations, book.title, chapterIndex, chapters, currentChapter?.title, isPdf, isScrollMode, pdfCurrentPage, scrollFraction, txtPage, txtPages]);
 
@@ -1527,7 +1540,19 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         });
         chatFollowRef.current = true;
         setChatMessages(prev => [...prev, userMsg]);
+        await requestReply(session);
+    };
 
+    const retryReply = () => {
+        const session = getSession();
+        if (!session || !companionId || chatting) return;
+        chatFollowRef.current = true;
+        void requestReply(session);
+    };
+
+    const requestReply = async (session: ChatSession) => {
+        if (!companionId) return;
+        setChatError("");
         setChatting(true);
         try {
             const sourceChapters = isPdf
@@ -1540,7 +1565,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 )
                 : chapters;
             const discussContext = buildDiscussContext(sourceChapters);
-            if (!discussContext) return;
+            if (!discussContext) throw new Error("這一頁的內容還沒載入好");
             const rawReply = await generateReadingChat(session, book, discussContext, companionId);
             if (rawReply) {
                 const { reply, actions } = parseReadingDiscussResponse(rawReply);
@@ -1574,22 +1599,22 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             }
         } catch (err) {
             console.error("[Reading] Chat error:", err);
+            setChatError(err instanceof Error && err.message ? err.message : "這次沒有收到回覆");
         } finally {
             setChatting(false);
         }
     };
 
-    const applyDiscussActions = useCallback(async (actions: ReadingDiscussAction[], context?: ReadingDiscussContext) => {
+    const applyDiscussActions = useCallback(async (requested: ReadingDiscussAction[], context: ReadingDiscussContext) => {
         if (!currentChapter || !companionId || !companion) return;
 
         // 用討論時實際聚焦的章節；PDF 一頁跨兩章時，畫面上的章節不一定是模型看到的那章。
-        const targetChapterIndex = context?.focusChapterIndex ?? chapterIndex;
-        const paragraphCount = context?.focusParagraphCount ?? currentChapter.paragraphs.length;
+        const targetChapterIndex = context.focusChapterIndex ?? chapterIndex;
+        const actions = allowedDiscussActions(requested, context, companionId);
         let nextAnnotations = annotations;
 
         for (const action of actions) {
             if (action.type === "add_annotation") {
-                if (action.paragraphIndex < 0 || action.paragraphIndex >= paragraphCount) continue;
                 const annotation: ReadingAnnotation = {
                     id: `ra_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
                     bookId: book.id,
@@ -1605,7 +1630,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 continue;
             }
 
-            const target = nextAnnotations.find((annotation) => annotation.id === action.annotationId && annotation.chapterIndex === targetChapterIndex);
+            const target = nextAnnotations.find((annotation) => annotation.id === action.annotationId && annotation.chapterIndex === targetChapterIndex && annotation.characterId === companionId);
             if (!target) continue;
 
             if (action.type === "delete_annotation") {
@@ -2046,7 +2071,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             bookId: book.id,
             chapterIndex,
             scrollPosition,
-            companionCharacterId: companionId || undefined,
+            companionCharacterId: savedCompanionId || undefined,
             progressFraction,
             progressCurrent,
             progressTotal,
@@ -2055,7 +2080,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             lastReadAt: new Date().toISOString(),
         };
         saveProgress(progress);
-    }, [book.id, chapterIndex, chapters.length, chaptersLoaded, companionId, isPdf, isScrollMode, pdfCurrentPage, pdfTotalPages, scrollFraction, txtPage, txtTotalPages]);
+    }, [book.id, chapterIndex, chapters.length, chaptersLoaded, savedCompanionId, isPdf, isScrollMode, pdfCurrentPage, pdfTotalPages, scrollFraction, txtPage, txtTotalPages]);
 
     useEffect(() => {
         setTxtPage((prev) => Math.min(prev, Math.max(0, txtTotalPages - 1)));
@@ -2319,7 +2344,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 >
                     <div className="chat-contact-list" style={{ padding: "4px 6px" }}>
                         {enrichedContacts.length === 0 && (
-                            <div className="ts-13" style={{ padding: "8px 4px", color: "var(--c-icon)" }}>還沒有角色，請先在角色頁新增</div>
+                            <div className="ts-13" style={{ padding: "8px 4px", color: "var(--c-icon)" }}><NoOneHere hidden={allCompanions.length > 0}>還沒有角色，請先在角色頁新增</NoOneHere></div>
                         )}
                         {enrichedContacts.map(c => (
                             <div
@@ -2371,20 +2396,20 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 ) : chapters.length === 0 ? (
                     <div className="reading-debug-card">
                         <div className="reading-debug-title">TXT 資料自檢</div>
-                        <div className="reading-debug-line">本地章節數：0</div>
+                        <div className="reading-debug-line">本機章節數：0</div>
                         <div className="reading-debug-line">總段落數：0</div>
                         <div className="reading-debug-line">目前章節索引：{chapterIndex}</div>
                         <div className="reading-debug-line">目前頁進度：{txtPage + 1}</div>
-                        <div className="reading-debug-hint">這更像是這本書在本地 IndexedDB 裡的章節資料已經空了，不是單純分頁卡住。</div>
+                        <div className="reading-debug-hint">這更像是這本書在本機 IndexedDB 裡的章節資料已經空了，不是單純分頁卡住。</div>
                     </div>
                 ) : !currentChapter ? (
                     <div className="reading-debug-card">
                         <div className="reading-debug-title">TXT 資料自檢</div>
-                        <div className="reading-debug-line">本地章節數：{chapters.length}</div>
+                        <div className="reading-debug-line">本機章節數：{chapters.length}</div>
                         <div className="reading-debug-line">總段落數：{totalParagraphs}</div>
                         <div className="reading-debug-line">目前章節索引：{chapterIndex}</div>
                         <div className="reading-debug-line">目前頁進度：{txtPage + 1}/{txtTotalPages}</div>
-                        <div className="reading-debug-hint">章節資料存在，但目前索引取不到正文。這個狀態不是“正在載入”，而是本地章節資料和進度狀態不一致。</div>
+                        <div className="reading-debug-hint">章節資料存在，但目前索引取不到正文。這個狀態不是“正在載入”，而是本機章節資料和進度狀態不一致。</div>
                     </div>
                 ) : isScrollMode ? (
                     <div ref={scrollContentRef} className="reading-scroll-content">
@@ -2701,6 +2726,12 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                                     </div>
                                 ))}
                                 {chatting && <div className="ts-13 text-[var(--c-icon)] py-1">{companion?.name} 正在思考...</div>}
+                                {!chatting && chatError && chatMessages.at(-1)?.role === "user" && (
+                                    <div className="ts-13 text-[var(--c-icon)] py-1 flex flex-wrap items-center justify-end gap-x-2" role="alert">
+                                        <span>{chatError}</span>
+                                        <button type="button" className="ui-bare-btn min-h-[36px] underline underline-offset-4" onClick={retryReply}>再試一次</button>
+                                    </div>
+                                )}
                             </div>
                             <div className="reading-chat-float-input" {...steadyTap}>
                                 <input
@@ -2823,14 +2854,14 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                                     </span>
                                     <input
                                         value={annotationBatchInput}
-                                        onChange={(e) => setAnnotationBatchInput(e.target.value.replace(/[^\d]/g, ""))}
-                                        className="ui-input"
+                                        onChange={(e) => setAnnotationBatchInput(plainDigits(e.target.value).replace(/[^\d]/g, ""))}
+                                        className="ui-input num-field"
                                         inputMode="numeric"
                                     />
                                 </label>
                                 <div className="reading-settings-inline-note">
-                                    <span>預設值</span>
-                                    <span>{isPdf ? "5 頁" : "50 段"}</span>
+                                    <span>可填 1 到 {isPdf ? "30 頁" : "200 段"}</span>
+                                    <span>預設 {isPdf ? "5 頁" : "50 段"}</span>
                                 </div>
                             </>
                         )}
@@ -2853,8 +2884,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                             <span>起始頁</span>
                             <input
                                 value={pdfPrefetchStartInput}
-                                onChange={(e) => setPdfPrefetchStartInput(e.target.value.replace(/[^\d]/g, ""))}
-                                className="ui-input"
+                                onChange={(e) => setPdfPrefetchStartInput(plainDigits(e.target.value).replace(/[^\d]/g, ""))}
+                                className="ui-input num-field"
                                 inputMode="numeric"
                             />
                         </div>
@@ -2862,8 +2893,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                             <span>結束頁</span>
                             <input
                                 value={pdfPrefetchEndInput}
-                                onChange={(e) => setPdfPrefetchEndInput(e.target.value.replace(/[^\d]/g, ""))}
-                                className="ui-input"
+                                onChange={(e) => setPdfPrefetchEndInput(plainDigits(e.target.value).replace(/[^\d]/g, ""))}
+                                className="ui-input num-field"
                                 inputMode="numeric"
                             />
                         </div>

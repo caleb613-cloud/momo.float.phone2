@@ -21,6 +21,7 @@ import {
   type MediaResolver,
 } from "./serializers";
 import { openExistingIndexedDb } from "../idb-open";
+import { isDiaryEntriesKey, mergeImportedDiaries } from "../diary-entry-storage";
 import { kvEntries, kvGet, kvRemove, kvSetAsync } from "../kv-db";
 import { keepExistingMedia, keepExistingMediaInString } from "./keep-media";
 
@@ -52,6 +53,9 @@ function ensureKnownStoreIndexes(dbName: string, store: IDBObjectStore): void {
     store.createIndex(index.name, index.keyPath, { unique: index.unique, multiEntry: index.multiEntry });
   }
 }
+
+/** 只跟裝置有關、還原時略過的鍵（跟 modules.ts 的 deviceKeys 一致，有測試比對） */
+export const DEVICE_ONLY_KV_KEYS: ReadonlySet<string> = new Set(["float_memory_summary_backoff_v1", "float_memory_core_backoff_v1"]);
 
 function matchesKey(key: string, source: { keys?: string[]; prefixes?: string[]; includeAll?: boolean; excludeKeys?: string[]; excludePrefixes?: string[] }): boolean {
   if (source.excludeKeys?.includes(key)) return false;
@@ -676,11 +680,23 @@ export async function importSource(
 
   if (payload.type === "kv") {
     for (const record of payload.records) {
+      // 舊備份帶著的裝置狀態（例如記憶整理的失敗次數）：這台手機用自己的
+      if (DEVICE_ONLY_KV_KEYS.has(record.key)) { tick(); continue; }
       // 逐條兜底：以前整個迴圈包在一個 try 裡，第一條出錯後剩餘記錄全部
       // 靜默丟棄——正是「恢復內容不全」的來源之一。
       try {
         const existing = kvGet(record.key);
         const restored = await deserializeStorageString(record.value, resolver);
+        // 日記分成好幾段存，舊備份還放在兩個分類：照每一篇的 id 合，不是整段蓋掉
+        if (isDiaryEntriesKey(record.key)) {
+          const merged = await mergeImportedDiaries(restored, overwrite);
+          if (merged) {
+            if (existing === null && merged.added > 0) result.added += 1;
+            else if (merged.added + merged.replaced > 0) result.overwritten += 1;
+            else result.skipped += 1;
+            continue;
+          }
+        }
         const incoming = keepMedia ? keepExistingMediaInString(restored, existing) : restored;
         const exists = existing !== null;
         if (!exists) {
@@ -790,7 +806,7 @@ export async function clearSource(source: DataSource): Promise<ClearResult> {
   }
 
   if (source.type === "kv") {
-    const records = await readKvRecords(source);
+    const records = await readKvRecords(source.deviceKeys ? { ...source, keys: [...(source.keys ?? []), ...source.deviceKeys] } : source);
     const { db } = await openForRead("AiPhoneKvDB");
     if (!db || !Array.from(db.objectStoreNames).includes("entries")) return result;
     const removedKeys: string[] = [];

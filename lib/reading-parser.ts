@@ -21,10 +21,10 @@ function loadPdfjs(): Promise<any> {
                 lib.GlobalWorkerOptions.workerSrc = `${PDFJS_CDN}/pdf.worker.min.js`;
                 resolve(lib);
             } else {
-                reject(new Error("pdfjsLib not found after script load"));
+                reject(new Error("PDF 閱讀元件沒有載入，檢查網路再試"));
             }
         };
-        script.onerror = () => reject(new Error("Failed to load PDF.js from CDN"));
+        script.onerror = () => reject(new Error("PDF 閱讀元件沒有載入，檢查網路再試"));
         document.head.appendChild(script);
     });
     return _pdfjsPromise;
@@ -475,14 +475,14 @@ export async function parseEpubFile(arrayBuffer: ArrayBuffer, fileName?: string)
     if (!rootfilePath) {
         rootfilePath = Object.keys(zip.files).find((p) => /\.opf$/i.test(p));
     }
-    if (!rootfilePath) throw new Error("Invalid EPUB: missing container.xml / OPF");
+    if (!rootfilePath) throw new Error("這個 EPUB 檔不完整，換一個檔案再試（缺 container.xml）");
     const rootDir = rootfilePath.includes("/")
         ? rootfilePath.substring(0, rootfilePath.lastIndexOf("/") + 1)
         : "";
 
     // 2. Parse OPF (package document)
     const opfXml = await readEntryText(rootfilePath);
-    if (!opfXml) throw new Error("Invalid EPUB: missing OPF");
+    if (!opfXml) throw new Error("這個 EPUB 檔不完整，換一個檔案再試（缺 OPF）");
 
     const metadataText = (localName: string): string | undefined => {
         const match = opfXml.match(new RegExp(`<(?:[\\w-]+:)?${localName}\\b[^>]*>([\\s\\S]*?)</(?:[\\w-]+:)?${localName}>`, "i"));

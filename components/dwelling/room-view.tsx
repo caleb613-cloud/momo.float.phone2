@@ -219,7 +219,7 @@ export function RoomView({
 
     function handleToggleImage() {
         if (!imageConfigured) {
-            setTip("請先在設定中配置並開啟影像生成");
+            setTip("請先到設定裡設好並開啟影像生成");
             return;
         }
         setConfirmAction("toggle");
@@ -298,7 +298,7 @@ export function RoomView({
                     {imageError === DWELLING_IMAGE_CANCELED_ERROR ? "已停止 · 點選生成" : "生成失敗 · 重試"}
                 </button>
             )}
-            {imageStatus === "ambient" && !imageUrl && <div className="dw2-badge" data-kind="amb">AMBIENT</div>}
+            {imageStatus === "ambient" && !imageUrl && <div className="dw2-badge" data-kind="amb">氛圍圖</div>}
 
             {/* 傢俱標註（長按可拖動微調位置） */}
             {markers.map(({ f, m, h, len }) => {

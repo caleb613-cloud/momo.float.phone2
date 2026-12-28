@@ -5,6 +5,7 @@
 // - 新記憶之間、新舊記憶之間照平常的規則建連結
 // API：角色私聊綁的 API，沒有就用記憶總結 API。
 
+import { coreOrder } from "./memory-patch";
 import type { MemoryEntry } from "./memory-types";
 import { eventAtForDateKey, isAnotherTime } from "./memory-event-time";
 import { getSystemTimeZone } from "./character-time";
@@ -177,27 +178,28 @@ export function listImportBatches(entries: MemoryEntry[]): ImportBatch[] {
 }
 
 export const CORE_IMPORT_MAX = 20;
-export const CORE_EVENTS_MAX_CHARS = 12000;
+export const CORE_EVENTS_MAX_CHARS = 24000;
 
 /**
  * 核心記憶整理要讀的長期記憶：搬來、還沒在聊天裡印證過的最多 20 條（重要的先），其他照常；
- * 合計超過 1.2 萬字時只留最新的。回傳依時間排好。
+ * 從最舊的開始放，合計最多 2.4 萬字；放不下的留到下一次，不會跳過。回傳舊到新。
  */
 export function selectForCoreRun(entries: MemoryEntry[], maxImports = CORE_IMPORT_MAX, maxChars = CORE_EVENTS_MAX_CHARS): MemoryEntry[] {
     const imported = entries.filter(entry => isImported(entry) && !isConfirmedOutsideImport(entry));
     const keepImports = new Set([...imported].sort((a, b) => b.importance - a.importance).slice(0, maxImports).map(entry => entry.id));
     const pool = entries
         .filter(entry => !isImported(entry) || isConfirmedOutsideImport(entry) || keepImports.has(entry.id))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        .sort((a, b) => coreOrder(a).localeCompare(coreOrder(b)));
     const out: MemoryEntry[] = [];
     let used = 0;
     for (const entry of pool) {
         const cost = entry.content.length + 30;
-        if (out.length && used + cost > maxChars) break;
+        // 同一個時間的要一起放：進度記的是時間，拆開就會漏掉
+        if (out.length && used + cost > maxChars && coreOrder(entry) !== coreOrder(out[out.length - 1])) break;
         out.push(entry);
         used += cost;
     }
-    return out.reverse();
+    return out;
 }
 
 export type ImportProgress = { done: number; total: number; added: number };
@@ -247,6 +249,8 @@ export async function runMemoryImport(
                 if (deps.embed) {
                     try { entry.embedding = (await deps.embed(entry.content)) ?? undefined; } catch { /* 沒向量也能靠關鍵字 */ }
                 }
+                // 等向量的時候可能過了好幾秒：時間照存進去的這一刻
+                entry.createdAt = entry.updatedAt = new Date(now()).toISOString();
                 let saveError = "";
                 try { if (!(await deps.save(entry))) saveError = "記憶資料庫打不開"; } catch (error) { saveError = `記憶寫入失敗（${error instanceof Error ? error.message : String(error)}）`; }
                 if (saveError) {

@@ -19,6 +19,7 @@ import {
 
   CHAR_BLOCKED_FIELDS,
 } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import { collectCharacterWorldBooks, readCardWorldBooks, restoreCharacterWorldBooks, type CardWorldBook } from "@/lib/character-worldbook-transfer";
 import { createWorldBook } from "@/lib/settings-storage";
 import { generateBriefPersonaText, isBriefPersonaStale } from "@/lib/brief-persona";
@@ -231,7 +232,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
   const [pendingPolaroidStyle, setPendingPolaroidStyle] = useState<number>(0);
   const [boardOpen, setBoardOpen] = useState(false);
   // 首頁停在哪位：一打開是最近聊過的
-  const [selectedId, setSelectedId] = useState(() => pickDefaultCharacterId(characters));
+  const [selectedId, setSelectedId] = useState(() => pickDefaultCharacterId(orderCharacters(characters)));
   // 新角色放好後提示「開始聊天」
   const [startChatChar, setStartChatChar] = useState<Character | null>(null);
 
@@ -501,6 +502,8 @@ function CharListView({
     ?? worldGroups[0];
   const memberSet = new Set(currentGroup?.memberIds ?? []);
   const worldCharacters = characters.filter(c => memberSet.has(c.id));
+  /** 選單用的先後（設定 › 角色顯示）；存檔的 characters 不照它排 */
+  const listedCharacters = orderCharacters(worldCharacters);
   const worldBgItems = (bgItems || []).filter(item => (item.worldId ?? DEFAULT_CHARACTER_WORLD_ID) === currentWorldId);
   const memberCounts = new Map(worldGroups.map(g => [g.id, g.memberIds.length]));
   const nameById = new Map(characters.map(c => [c.id, c.name || "未命名"]));
@@ -1170,7 +1173,7 @@ function CharListView({
       extraAttrs = { "data-color": "yellow" };
       content = (
         <>
-          <div className="font-bold mb-1">REMINDER:</div>
+          <div className="mb-1">REMINDER:</div>
           <ul className="char-checkbox-list">
             <li><span className="char-checkbox-box checked" /> Check logs</li>
             <li><span className="char-checkbox-box" /> Verify target</li>
@@ -1183,7 +1186,7 @@ function CharListView({
       extraAttrs = { "data-color": "blue" };
       content = (
         <>
-          <div className="font-bold border-b border-[#999] pb-0.5 mb-1">ROUTING SLIP</div>
+          <div className="border-b border-[#999] pb-0.5 mb-1">ROUTING SLIP</div>
           <div><strong>TO:</strong> Agent {hash % 99}</div>
           <div className="mt-2">Needs clearance.</div>
           {hash % 2 !== 0 && <div className="char-stamp-red" style={{ top: 20, right: -15, fontSize: "calc(12px*var(--app-text-scale,1))", transform: 'rotate(10deg)' }}>URGENT</div>}
@@ -1193,7 +1196,7 @@ function CharListView({
       baseClass = "char-paper-torn";
       content = (
         <>
-          <div className="font-bold mb-1">Log Day {hash % 30}</div>
+          <div className="mb-1">Log Day {hash % 30}</div>
           <div className="char-paper-paragraph">
             Subject exhibited <span className="char-redacted">unusual</span> behavior.
           </div>
@@ -1242,7 +1245,7 @@ function CharListView({
   );
   /** 首頁的匯入／建立不先問照片牆比例，用正方，之後在編輯頁改 */
   const importFromHome = () => { setHomeSheet(null); pendingStyleRef.current = 0; fileRef.current?.click(); };
-  const selected = worldCharacters.find(c => c.id === selectedId) ?? worldCharacters[0];
+  const selected = listedCharacters.find(c => c.id === selectedId) ?? listedCharacters[0];
 
   return (
     <>
@@ -1261,7 +1264,7 @@ function CharListView({
         >
           <CharacterHome
             key={currentWorldId}
-            characters={worldCharacters}
+            characters={listedCharacters}
             worldName={currentGroup?.name ?? "預設世界"}
             selectedId={selected?.id ?? ""}
             onSelect={onSelectId}
@@ -1277,7 +1280,7 @@ function CharListView({
 
       {homeSheet === "search" && (
         <CharacterSearch
-          characters={characters}
+          characters={orderCharacters(characters)}
           worldGroups={worldGroups}
           onClose={() => setHomeSheet(null)}
           onPick={(char, worldId) => {
@@ -1362,7 +1365,7 @@ function CharListView({
           </span>
         ) : (
           <div key={currentWorldId} className="char-quick-list" role="group" aria-label="快速開啟角色卡">
-            {worldCharacters.map(character => (
+            {listedCharacters.map(character => (
               <button type="button" key={character.id} onClick={() => onSelect(character)}>
                 <span className="cs-thumb"><Portrait char={character} /></span>
                 <span>{character.name || "未命名"}</span>
@@ -1641,7 +1644,7 @@ function CharListView({
       {showNpcGen && (
         <NpcGeneratorSheet
           defaultId={boardOpen ? undefined : selected?.id}
-          characters={worldCharacters}
+          characters={listedCharacters}
           onClose={() => setShowNpcGen(false)}
           onConfirm={handleNpcGenerated}
         />
@@ -2010,6 +2013,7 @@ function CharArchiveView({
   const [name, setName] = useState(char.name || "");
   const [persona, setPersona] = useState(char.persona || "");
   const [personality, setPersonality] = useState(char.personality || "");
+  const [exampleDialogue, setExampleDialogue] = useState(char.exampleDialogue || "");
   const [briefPersona, setBriefPersona] = useState(char.briefPersona || "");
   const [briefBusy, setBriefBusy] = useState(false);
   const [briefError, setBriefError] = useState("");
@@ -2110,6 +2114,7 @@ function CharArchiveView({
     if (name !== (char.name || "")) return true;
     if (persona !== (char.persona || "")) return true;
     if (personality !== (char.personality || "")) return true;
+    if (exampleDialogue !== (char.exampleDialogue || "")) return true;
     if (briefPersona !== (char.briefPersona || "")) return true;
     if (timeZone !== (char.timeZone || "")) return true;
     if (avatar !== (char.avatar || null)) return true;
@@ -2138,6 +2143,7 @@ function CharArchiveView({
       setName(char.name || "");
       setPersona(char.persona || "");
       setPersonality(char.personality || "");
+      setExampleDialogue(char.exampleDialogue || "");
       setBriefPersona(char.briefPersona || "");
       setBriefError("");
       setTimeZone(char.timeZone || "");
@@ -2206,6 +2212,7 @@ function CharArchiveView({
         name: name.trim() || char.name || "未命名",
         persona,
         personality: personality.trim() || undefined,
+        exampleDialogue: exampleDialogue.trim() || undefined,
         briefPersona: trimmedBrief || undefined,
         // 簡介變動才重新整理時間戳；未動則保留原值（供「設定已更新」過期提示判斷）
         briefPersonaUpdatedAt: trimmedBrief
@@ -2443,8 +2450,8 @@ function CharArchiveView({
         />
         {isEditing ? (
           <div className="cs-photo-actions">
-            <button type="button" disabled={avatarBusy} onClick={() => fileRef.current?.click()}>{avatarBusy ? "處理中…" : "更換照片"}</button>
-            <button type="button" aria-expanded={showUrlInput} onClick={() => setShowUrlInput((v) => !v)}>貼圖片網址</button>
+            <button type="button" className="cs-btn" disabled={avatarBusy} onClick={() => fileRef.current?.click()}>{avatarBusy ? "處理中…" : "更換照片"}</button>
+            <button type="button" className="cs-btn" aria-expanded={showUrlInput} onClick={() => setShowUrlInput((v) => !v)}>貼圖片網址</button>
           </div>
         ) : (
           <h2>{name || "未命名"}</h2>
@@ -2506,6 +2513,15 @@ function CharArchiveView({
             {isEditing
               ? <AutoResizingTextarea value={personality} onChange={setPersonality} placeholder="幾個字形容他的性格" label="性格" minHeight={72} />
               : <LongText text={personality} />}
+          </>
+        )}
+        {(isEditing || exampleDialogue.trim()) && (
+          <>
+            <h3>示例對話</h3>
+            <small>選填。只給他學說話的語氣，裡面的事不算發生過，也不會進記憶。</small>
+            {isEditing
+              ? <AutoResizingTextarea value={exampleDialogue} onChange={setExampleDialogue} placeholder="貼幾句他平常會怎麼說話" label="示例對話" minHeight={72} />
+              : <LongText text={exampleDialogue} />}
           </>
         )}
         {/* 簡量人設 — 注入到同世界有關係角色的上下文，防對方 OOC */}

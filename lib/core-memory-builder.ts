@@ -1,16 +1,21 @@
+import { contentWithNotes } from "./memory-how-known";
+import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import type { MemoryEntry } from "./memory-types";
+import { NO_MATERIAL_MESSAGE } from "./memory-types";
+import { unwrapModelFence } from "./model-wrap";
 import { DEFAULT_CORE_MEMORY_PROMPT } from "./memory-types";
 import {
     loadMemoryConfig,
     loadMemoryEntries,
+    loadMemoryEntriesByType,
     saveMemoryEntry,
     deleteMemoryEntries,
-    getCoreMemoryCounter,
     resetCoreMemoryCounter,
     getLastCoreSummarizedTimestamp,
     setLastCoreSummarizedTimestamp,
     getCognitionBehind,
     setCognitionBehind,
+    markSummaryDone,
 } from "./memory-storage";
 import { resolveAuxiliaryApiConfig } from "./settings-storage";
 import { simpleLLMCall } from "./api-helpers";
@@ -21,11 +26,15 @@ import { isBox } from "./memory-boxes";
 import { withTabLock } from "./memory-busy";
 import { changedMessages, coreRetracted, updateCoreRetracted } from "./changed-messages";
 import { MAX_CORE_RETRACTED, buildScrubRecord, coreRetractedSection, saveReviseRecords, scrubRetracted, withoutRetracted } from "./memory-revise";
-import { contentChangedAt } from "./memory-patch";
+import { contentChangedAt, coreOrder } from "./memory-patch";
 import { memoryEventDateKey } from "./memory-event-time";
 import { loadCharacters } from "./character-storage";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { NO_API_MESSAGE } from "./provider-error-text";
+import { MEMORY_WRITING_RULES } from "./plain-talk";
+import { memoryPeopleSection, memoryUserName } from "./memory-people";
+import { countPendingForCore } from "./memory-summary-status";
+import { CORE_BACKOFF_KEY, clearBackoff, inBackoff, loadBackoff, noteBackoffReason, recordBackoffFailure } from "./memory-backoff";
 
 const coreBuildingSet = new Set<string>();
 
@@ -35,6 +44,8 @@ type CoreTimelineItem = {
     id: string;
     timestamp: string;
     content: string;
+    /** 給模型看的：帶上怎麼知道的、後來改了沒有 */
+    shown: string;
     sourceApp: MemoryEntry["sourceApp"];
     sourceSessionIds: string[];
 };
@@ -44,7 +55,7 @@ function formatCoreTimelineForSummarization(
 ): { eventsText: string; earliest: string; latest: string; count: number } | null {
     if (entries.length === 0) return null;
     return {
-        eventsText: entries.map(entry => `- ${entry.content}`).join("\n"),
+        eventsText: entries.map(entry => `- ${entry.shown}`).join("\n"),
         earliest: entries[0].timestamp,
         latest: entries[entries.length - 1].timestamp,
         count: entries.length,
@@ -62,18 +73,29 @@ export async function runCoreMemoryPipeline(
     }
     coreBuildingSet.add(characterId);
     try {
-        return await withTabLock("core", characterId, () => runCoreMemoryPipelineInner(characterId, characterName, options),
-            { success: false, error: "正在提煉這個角色的核心記憶，請稍後再試" });
+        return await withTabLock("core", characterId, async () => {
+            const result = await runCoreMemoryPipelineInner(characterId, characterName, options);
+            if (result.success) {
+                clearBackoff(CORE_BACKOFF_KEY, characterId);
+                markSummaryDone(characterId, "core");
+            } else if (result.error === NO_API_MESSAGE) noteBackoffReason(CORE_BACKOFF_KEY, characterId, NO_API_MESSAGE);
+            else if (!result.nothing) recordBackoffFailure(CORE_BACKOFF_KEY, characterId, Date.now(), result.error);
+            return result;
+        }, { success: false, error: "正在提煉這個角色的核心記憶，請稍後再試" });
+    } catch (error) {
+        recordBackoffFailure(CORE_BACKOFF_KEY, characterId, Date.now(), error instanceof Error ? error.message : String(error));
+        throw error;
     } finally {
         coreBuildingSet.delete(characterId);
     }
 }
 
+/** nothing：沒有東西要提煉，不算失敗 */
 async function runCoreMemoryPipelineInner(
     characterId: string,
     characterName: string,
     options?: { force?: boolean },
-): Promise<{ success: boolean; error?: string; rebuiltCount?: number }> {
+): Promise<{ success: boolean; error?: string; rebuiltCount?: number; nothing?: boolean }> {
     const config = loadMemoryConfig();
     // 剛收回、還沒整理到的訊息牽涉到的記憶先不拿來寫核心
     const allEntries = withoutRetracted(await loadMemoryEntries(characterId, { strict: true }), changedMessages(characterId));
@@ -82,7 +104,7 @@ async function runCoreMemoryPipelineInner(
     const coreEntries = allEntries.filter(entry => entry.type === "core");
 
     if (allLongTermEntries.length === 0) {
-        return { success: false, error: "沒有可用於總結核心記憶的長期記憶" };
+        return { success: false, nothing: true, error: "沒有可用於總結核心記憶的長期記憶" };
     }
 
     const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId");
@@ -102,6 +124,7 @@ async function runCoreMemoryPipelineInner(
             id: entry.id,
             timestamp: entry.createdAt,
             content: entry.content,
+            shown: contentWithNotes(entry),
             sourceApp: entry.sourceApp,
             sourceSessionIds: Array.isArray(entry.metadata?.sourceSessionIds)
                 ? entry.metadata.sourceSessionIds.map(String)
@@ -111,7 +134,7 @@ async function runCoreMemoryPipelineInner(
 
     if (entries.length === 0) {
         if (!options?.force) resetCoreMemoryCounter(characterId);
-        return { success: false, error: "沒有新的長期記憶需要總結" };
+        return { success: false, nothing: true, error: "沒有新的長期記憶需要總結" };
     }
 
     const formatted = formatCoreTimelineForSummarization(entries);
@@ -127,7 +150,7 @@ async function runCoreMemoryPipelineInner(
         return entry.metadata?.origin === "import" && !entry.metadata.timeSpan && !entry.metadata.eventAt ? "" : memoryEventDateKey(entry, timeZone);
     };
     const days = entries.map(entry => dayOf(entry.id)).filter(Boolean).sort();
-    const datedText = `${CORE_DATE_NOTE}\n${entries.map(entry => `- ${dayOf(entry.id) || "以前（沒寫日期）"}：${entry.content}`).join("\n")}`;
+    const datedText = `${CORE_DATE_NOTE}\n${entries.map(entry => `- ${dayOf(entry.id) || "以前（沒寫日期）"}：${entry.shown}`).join("\n")}`;
     const previousText = previousCoreText(coreEntries);
     const previousCore = previousText || "（尚無）";
     // 收回的訊息：附在這次一起處理，不另外呼叫。別的記憶也提到的照留
@@ -146,14 +169,27 @@ async function runCoreMemoryPipelineInner(
         .replace(/\{\{previousCore\}\}/gi, () => previousCore)
         .replace(/\{\{events\}\}/gi, () => eventsForPrompt)
         .replace(/\{\{longTermMemories\}\}/gi, () => eventsForPrompt)
+        // 自訂提示詞沒放記憶的位置：接在後面一起送，不然模型沒看到材料也會寫出一版核心
+        + (/\{\{(?:events|longTermMemories)\}\}/i.test(promptTemplate) ? "" : `\n\n${eventsForPrompt === datedText ? `【新增的長期記憶】\n${datedText}` : eventsForPrompt}`)
+        + memoryPeopleSection(characterName, memoryUserName(characterId), "core")
+        + "\n- 只能用上面已經有的內容，禁止新增關於使用者的事實。"
+        + MEMORY_WRITING_RULES
         + coreRetractedSection(coreBefores, "目前的核心記憶");
 
+    if (!entries.length || !prompt.includes(datedText)) return { success: false, error: NO_MATERIAL_MESSAGE };
+
+    // 寫的這段時間她刪掉或改過內容的：這版是照舊的寫的，不能存
+    const outdated = async () => {
+        const latest = new Map((await loadMemoryEntries(characterId, { strict: true })).map(entry => [entry.id, entry.content]));
+        return entries.some(entry => latest.get(entry.id) !== entry.content);
+    };
     const result = await simpleLLMCall(
         apiConfig,
         [{ role: "user", content: prompt }],
         { temperature: 0.3, label: `核心記憶·${characterName}` },
     );
 
+    if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     if (!result.content) {
         return { success: false, error: result.error || "核心記憶總結失敗" };
     }
@@ -161,11 +197,15 @@ async function runCoreMemoryPipelineInner(
         return { success: false, error: "核心記憶總結結果疑似被截斷，已取消入庫，請稍後重試" };
     }
 
-    if (!result.content.trim()) {
+    if (await outdated()) return { success: false, nothing: true, error: "記憶剛被改過，這次寫的沒有存，下次再整理" };
+
+    // 整份包在 ``` 裡的先拆掉；拆完是空的就不動舊版
+    const written = unwrapModelFence(result.content).trim();
+    if (!written) {
         return { success: false, error: "核心記憶總結結果為空" };
     }
     // 模型沒拿乾淨的在這裡拿掉；整份都是收回的內容就只留這次新增的記憶
-    const summary = scrubRetracted(result.content.trim(), coreBefores, support).text || eventsText;
+    const summary = scrubRetracted(written, coreBefores, support).text || eventsText;
 
     const now = new Date().toISOString();
     const dropped = scrubRetracted(previousText, coreBefores, support).removed;
@@ -201,6 +241,7 @@ async function runCoreMemoryPipelineInner(
             coreVersion: nextCoreVersion(coreEntries),
         },
     };
+    if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     if (!(await saveMemoryEntry(coreEntry))) return { success: false, error: "記憶資料庫打不開，核心記憶沒有變動" };
     // 新版本取代舊版：只留最近幾版可回看；手動、改過的與舊資料不動。
     await deleteMemoryEntries(coreVersionsToPrune([...coreEntries, coreEntry]));
@@ -212,29 +253,30 @@ async function runCoreMemoryPipelineInner(
     const reconfirmedText = allLongTermEntries
         .filter(entry => afterTimestamp && !changedSince(entry, afterTimestamp)
             && typeof entry.metadata?.confirmedAt === "string" && entry.metadata.confirmedAt > afterTimestamp)
-        .map(entry => `- ${entry.content}`)
+        .map(entry => `- ${contentWithNotes(entry)}`)
         .join("\n");
     // 上次認知那次失敗了：從那時起的記憶一起補給它
+    const processed = new Set(entries.map(entry => entry.id));
     const behind = options?.force ? null : getCognitionBehind(characterId);
-    const cognitionText = behind === null ? eventsText : selectForCoreRun(allLongTermEntries.filter(entry => changedSince(entry, behind || undefined)))
+    const progress = allLongTermEntries.filter(entry => processed.has(entry.id)).reduce((max, entry) => { const at = coreOrder(entry); return at > max ? at : max; }, latest);
+    const catchUp = behind === null ? [] : selectForCoreRun(allLongTermEntries.filter(entry => changedSince(entry, behind || undefined) && coreOrder(entry) <= progress));
+    const cognitionText = behind === null ? eventsText : [...catchUp]
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-        .map(entry => `- ${entry.content}`)
+        .map(entry => `- ${contentWithNotes(entry)}`)
         .join("\n");
 
-    // 進度：這批最晚的建立時間；被糾正的用糾正的時間，下次才不會又算一遍
-    const processed = new Set(entries.map(entry => entry.id));
-    const progress = allLongTermEntries
-        .filter(entry => processed.has(entry.id) && entry.createdAt <= (afterTimestamp ?? ""))
-        .reduce((max, entry) => { const at = contentChangedAt(entry); return at > max ? at : max; }, latest);
+    // 進度：這批最晚的那條（被糾正的用糾正的時間）。放不下的都比它晚，下一次接著讀
+    const caughtUp = catchUp.length ? coreOrder(catchUp[catchUp.length - 1]) : progress;
     // 核心已經存好了：先記進度、認知先當成還沒整理，等認知時頁面被關掉，下次只補認知，不會整份重跑
     setCognitionBehind(characterId, behind ?? afterTimestamp ?? "");
     setLastCoreSummarizedTimestamp(characterId, progress);
     if (!options?.force) {
         resetCoreMemoryCounter(characterId);
     }
-    const cognition = await rewriteCognition(characterId, characterName, cognitionText, reconfirmedText, { befores: retracted.map(item => item.before), support });
+    const cognition = await rewriteCognition(characterId, characterName, cognitionText, reconfirmedText, { befores: retracted.map(item => item.before), support }, outdated);
     if (cognition.success) {
-        setCognitionBehind(characterId, null);
+        // 補的那份也放不下的，下次再補
+        setCognitionBehind(characterId, caughtUp < progress ? caughtUp : null);
         updateCoreRetracted(characterId, item => handled.has(item.id) && item.coreDone ? null : item);
     }
     else console.warn("[CoreMemory] Cognition rewrite skipped:", cognition.error);
@@ -249,10 +291,15 @@ export async function maybeRunCoreMemoryPipeline(
     const config = loadMemoryConfig();
     if (!config.autoBuildCoreEnabled) return;
 
-    const counter = getCoreMemoryCounter(characterId);
-    if (counter < config.coreSummarizationInterval) return;
-
     if (coreBuildingSet.has(characterId)) return;
+    if (inBackoff(loadBackoff(CORE_BACKOFF_KEY, characterId), Date.now())) return;
+    // 還沒提煉的條數，跟記憶庫卡片同一個數字
+    const longTerm = (await loadMemoryEntriesByType(characterId, "long_term")).filter(entry => !isBox(entry));
+    const lastCoreAt = getLastCoreSummarizedTimestamp(characterId);
+    // 進度比現在還晚（手機時間被調回來過）：跟提煉時一樣當成從頭算
+    const since = lastCoreAt && lastCoreAt > new Date().toISOString() ? null : lastCoreAt;
+    if (countPendingForCore(longTerm, since) < config.coreSummarizationInterval) return;
+
     const result = await runCoreMemoryPipeline(characterId, characterName);
     if (!result.success) {
         console.warn("[CoreMemory] Auto summary failed:", result.error);

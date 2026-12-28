@@ -1,7 +1,8 @@
 // components/letters/letters-app.tsx — 時光信：他寫給你的信、你寄給他的慢信，寫信寄信都在這裡。
-// 資料與聊天資訊頁的「寫給未來的信」同一份（float_future_letters_v1），這裡只是換個集中的入口。
+// 所有的信都在這裡（float_future_letters_v1）；聊天資訊只留「他會主動寫信給你」的開關。
 "use client";
 
+import { goAndComeBack } from "@/lib/mascot-events";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { LetterReader, LetterSeal } from "./letter-envelope";
@@ -11,11 +12,12 @@ import { isOpened, isSealed, isUnread, isWaiting, letterTitle, penDate, zhDate, 
 import { ConfirmDialog } from "@/components/ui/modal";
 import { PageShell } from "@/components/ui/page-shell";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
 import { characterHandwritingFamily } from "@/lib/handwriting";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { subscribeGenerationRuns } from "@/lib/generation-runs";
 import {
-  FUTURE_LETTERS_UPDATED_EVENT, deleteFutureLetter, isLetterReplyStuck, isUserLetter, loadFutureLetters,
+  FUTURE_LETTERS_UPDATED_EVENT, deleteFutureLetter, finishSlowLetterReply, isLetterReplyCut, isLetterReplyStuck, isReplyOnTheWay, isUserLetter, letterArrivalDay, loadFutureLetters,
   markEnvelopeOpened, markFutureLetterPeeked, writeSlowLetterReply, type FutureLetter,
 } from "@/lib/future-letters";
 
@@ -31,7 +33,7 @@ const TABS: { id: Tab; label: string; empty: string }[] = [
 
 const IN_TAB: Record<Tab, (l: FutureLetter) => boolean> = { waiting: isWaiting, opened: isOpened, sent: isUserLetter };
 
-const byDate = (a: FutureLetter, b: FutureLetter) => a.deliverOn.localeCompare(b.deliverOn);
+const byDate = (a: FutureLetter, b: FutureLetter) => letterArrivalDay(a).localeCompare(letterArrivalDay(b));
 
 /** 首頁放哪一封：寄到還沒拆的 → 最快寄到的 → 你寄在路上的 → 最近看過的 */
 function pickFeatured(letters: FutureLetter[]): FutureLetter | undefined {
@@ -41,6 +43,7 @@ function pickFeatured(letters: FutureLetter[]): FutureLetter | undefined {
 
 export function LettersApp({ onClose }: { onClose: () => void }) {
   const [chars, setChars] = useState<CharLite[]>([]);
+  const [allHidden, setAllHidden] = useState(false);
   const [ready, setReady] = useState(false);
   const [all, setAll] = useState<FutureLetter[]>([]);
   const [view, setView] = useState<View>({ kind: "home" });
@@ -53,7 +56,9 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
   const [, redraw] = useReducer((count: number) => count + 1, 0);
 
   useEffect(() => {
-    const list = loadCharacters().map(c => ({ id: c.id, name: c.name }));
+    const all = loadCharacters();
+    const list = visibleCharacters("letters", all).map(c => ({ id: c.id, name: c.name }));
+    setAllHidden(all.length > 0 && list.length === 0);
     setChars(list);
     // 先寫給有未拆信的角色，沒有就選最近聊過的
     const stored = loadFutureLetters();
@@ -73,10 +78,10 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
   const nameOf = (l: FutureLetter) => names.get(l.characterId) ?? "他";
 
   const read = (letter: FutureLetter, kind: ReadKind, opening = false) => setReading({ letter, kind, opening });
-  const askReply = async (id: string) => {
+  const askReply = async (id: string, finish = false) => {
     setError("");
     try {
-      await writeSlowLetterReply(id);
+      await (finish ? finishSlowLetterReply(id) : writeSlowLetterReply(id, { ask: true }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "這次沒寫成，再試一次");
     }
@@ -93,11 +98,11 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
   };
 
   const whenOf = (l: FutureLetter): string => {
-    const date = zhDate(l.deliverOn);
+    const date = zhDate(letterArrivalDay(l));
     if (!isUserLetter(l)) return isUnread(l) ? `${date}寄到，可以拆了` : l.delivered ? `${date}寄到` : `${date}可拆信`;
     if (!l.delivered) return `${date}送到`;
-    if (l.reply) return isUnread(l) ? "他回信了，可以拆了" : "他回信了";
-    return `${date}已送到${isLetterReplyStuck(l) ? "，回信沒寫成" : l.replyPending ? "，等他回信" : ""}`;
+    if (l.reply) return `${isUnread(l) ? "他回信了，可以拆了" : "他回信了"}${isLetterReplyCut(l) ? "，信沒寫完" : l.replyCut ? "，正在寫完" : ""}`;
+    return `${date}已送到${isLetterReplyStuck(l) ? "，回信沒寫成" : isReplyOnTheWay(l) ? "，回信在路上" : l.replyPending ? "，等他回信" : ""}`;
   };
 
   const dialogs = (
@@ -130,8 +135,8 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
       )}
       {deleteTarget && (
         <ConfirmDialog
-          title="要刪掉這封信嗎？"
-          message={deleteTarget.delivered ? "刪掉就不能再看，無法復原。" : "刪掉就不會寄出，無法復原。"}
+          title={deleteTarget.reply ? `要刪掉這封信和${nameOf(deleteTarget)}的回信嗎？` : "要刪掉這封信嗎？"}
+          message={deleteTarget.reply ? `${nameOf(deleteTarget)}寫給你的回信會一起刪掉，兩封都不能再看，無法復原。` : deleteTarget.delivered ? "刪掉就不能再看，無法復原。" : "刪掉就不會寄出，無法復原。"}
           variant="danger"
           confirmLabel="刪除"
           onConfirm={() => {
@@ -235,7 +240,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
                     <button type="button" className="letters-row" data-unread={isUnread(l) || undefined} onClick={act.run}>
                       <span className="letters-row-who">
                         {asReply ? `${nameOf(l)}　回信給我` : mine ? `我　寄給${nameOf(l)}` : `${nameOf(l)}　寄給我`}
-                        <time style={mine && !asReply ? undefined : { fontFamily: characterHandwritingFamily(l.characterId) }} dateTime={(asReply ? l.replyAt : undefined) ?? l.writtenAt}>{penDate((asReply ? l.replyAt : undefined) ?? l.writtenAt)}</time>
+                        <time style={mine && !asReply ? undefined : { fontFamily: characterHandwritingFamily(l.characterId) }} dateTime={(asReply ? l.replyDay ?? l.replyAt : undefined) ?? l.writtenAt}>{penDate((asReply ? l.replyDay ?? l.replyAt : undefined) ?? l.writtenAt)}</time>
                       </span>
                       <strong>{asReply ? `${nameOf(l)}的回信` : letterTitle(l, nameOf(l))}</strong>
                       {tab === "sent" && <span className="letters-row-text">{l.body}</span>}
@@ -246,11 +251,12 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
                         <Trash2 size={17} strokeWidth={1.2} />
                       </button>
                     )}
-                    {tab === "sent" && (stuck || l.reply) && (
+                    {(tab === "sent" ? stuck || l.reply : mine && isLetterReplyCut(l)) && (
                       <div className="letters-more">
+                        {isLetterReplyCut(l) && <button type="button" className="letter-link" onClick={() => void askReply(l.id, true)}><span>請他寫完</span></button>}
                         {stuck
                           ? <button type="button" className="letter-link" onClick={() => void askReply(l.id)}><span>請他再回</span></button>
-                          : <button type="button" className="letter-link" onClick={() => read(l, "sent")}><span>看我寄的信</span></button>}
+                          : tab === "sent" && <button type="button" className="letter-link" onClick={() => read(l, "sent")}><span>看我寄的信</span></button>}
                       </div>
                     )}
                   </li>
@@ -269,12 +275,16 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
   const mine = !!featured && isUserLetter(featured);
   const reply = mine && !!featured?.reply;
   const act = featured && actionOf(featured);
-  const write = (
+  const write = ready && chars.length === 0 ? (
+    <button type="button" className={unread ? "letter-link" : "letter-pill"} onClick={() => allHidden ? goAndComeBack("settings", "characterView") : goAndComeBack("characters")}>
+      <span>{allHidden ? "去設定" : "前往角色"}</span>
+    </button>
+  ) : (
     <button type="button" className={unread ? "letter-link" : "letter-pill"} disabled={!writeTo} onClick={() => goWrite(featured?.characterId)}>
       <span>寫一封信</span>
     </button>
   );
-  const sentAt = featured && penDate((reply ? featured.replyAt : undefined) ?? featured.writtenAt);
+  const sentAt = featured && penDate((reply ? featured.replyDay ?? featured.replyAt : undefined) ?? featured.writtenAt);
 
   return (
     <PageShell
@@ -302,8 +312,8 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
             </section>
           ) : (
             <section className="letters-now">
-              <h2>{chars.length ? "還沒有信" : "還沒有角色"}</h2>
-              <p className="letters-when">{chars.length ? "寄給他，或請他寫一封給未來的你" : "先到「角色」建一個，才有人能通信"}</p>
+              <h2>{chars.length ? "還沒有信" : allHidden ? "角色都隱藏了" : "還沒有角色"}</h2>
+              <p className="letters-when">{chars.length ? "寄給他，或請他寫一封給未來的你" : allHidden ? "到「角色顯示」打開，信都還在" : "先建一位角色，才有人能通信"}</p>
               <div className="letters-actions">{write}</div>
             </section>
           )}
@@ -325,7 +335,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
 function LetterCounts({ letters }: { letters: FutureLetter[] }) {
   if (!letters.length) return null;
   const onWay = letters.filter(l => !l.delivered);
-  const next = onWay.reduce((date, l) => (!date || l.deliverOn < date ? l.deliverOn : date), "");
+  const next = onWay.map(letterArrivalDay).sort()[0] ?? "";
   return (
     <p className="letters-count">
       <span>{letters.filter(isUnread).length} 封未拆</span>

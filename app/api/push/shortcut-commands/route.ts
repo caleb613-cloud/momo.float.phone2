@@ -18,7 +18,7 @@ const DELIVERY_MODES = new Set(["push", "email"]);
 export async function POST(request: Request) {
   try {
     if (!getSupabaseServerConfig()) {
-      return NextResponse.json({ ok: false, error: "Supabase 環境變數未配置。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "Supabase 環境變數還沒設定。" }, { status: 503 });
     }
     const account = await getCurrentAccount(request);
     if (!account) {
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
       ? await getVerifiedShortcutEmailRecipient(account.id)
       : "";
     if (deliveryMode === "email" && !emailRecipient) {
-      return NextResponse.json({ ok: false, error: "請先在 iOS 現實橋教程中驗證接收郵箱。" }, { status: 400 });
+      return NextResponse.json({ ok: false, error: "請先在 iOS 現實橋教學中驗證接收郵箱。" }, { status: 400 });
     }
 
     await expireShortcutCommands(account.id);
@@ -127,7 +127,7 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   try {
     if (!getSupabaseServerConfig()) {
-      return NextResponse.json({ ok: false, error: "Supabase 環境變數未配置。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "Supabase 環境變數還沒設定。" }, { status: 503 });
     }
     const account = await getCurrentAccount(request);
     if (!account) {
@@ -162,7 +162,7 @@ export async function GET(request: Request) {
 export async function DELETE(request: Request) {
   try {
     if (!getSupabaseServerConfig()) {
-      return NextResponse.json({ ok: false, error: "Supabase 環境變數未配置。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "Supabase 環境變數還沒設定。" }, { status: 503 });
     }
     const account = await getCurrentAccount(request);
     if (!account) {

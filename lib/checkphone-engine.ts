@@ -2,6 +2,7 @@ import { loadCharacters } from "./character-storage";
 import { nextPaint } from "./next-paint";
 import { normalizeBilingualTextInput, splitBilingualText } from "./bilingual-text";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
+import { llmCutReason, noticeLlmCut } from "./llm-cut";
 import { getChatMessagePreview, loadChatMessages, loadChatSessions, type ChatMessage, type ChatSession } from "./chat-storage";
 import {
   CHECKPHONE_APP_SPECS,
@@ -66,6 +67,7 @@ import {
   getVisibleMomentLikesForCharacter,
 } from "./character-world-storage";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
+import { buildLifePromptLine } from "./char-life";
 import { characterWeekStart } from "./char-routine";
 import {
   loadApiConfigs,
@@ -80,7 +82,7 @@ import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./se
 import { normalizeCheckPhoneBilingualPrompt } from "./bilingual-prompt-defaults";
 import { loadCheckPhoneSettings } from "./checkphone-settings";
 import { prepareShortTermContext } from "./short-term-assembler";
-import { loadPhoneSnapshot } from "./checkphone-storage";
+import { loadPhoneManifest, loadPhoneSnapshot } from "./checkphone-storage";
 import { splitCheckPhoneBatchOutput } from "./checkphone-batch-split";
 import { applyTaggedFieldKeyAliases, buildCheckPhoneChatUserLine, checkPhoneHeadingPattern, dropCutTrailingLabel, isCheckPhoneFieldKey, parseReplyTargetNumber, normalizeCheckPhoneHeadings, upgradeLegacyCheckPhoneGuard } from "./checkphone-text-compat";
 import { adaptCheckPhoneFactoryText, applyCheckPhoneTimeOffset, collectCheckPhoneFactoryLines, zoneOffsetLabel } from "./checkphone-factory-compat";
@@ -169,7 +171,7 @@ async function buildCheckPhoneManifestMessages(
     userIdentity,
     appId: "checkphone",
     appTags: getCheckPhonePromptTags("manifest"),
-    scheduleSummary: buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)),
+    scheduleSummary: [buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)), buildLifePromptLine(characterId, "checkphone")].filter(Boolean).join("\n"),
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     worldBookActivationContext: wbActivationContext,
@@ -388,6 +390,16 @@ function normalizeManifest(characterId: string, payload: unknown): CheckPhoneMan
   };
 }
 
+/** 重整時只收到一半，原本又有內容：丟錯讓畫面留著原本的，不拿半份蓋掉。原本是空的才照用半份 */
+export const PHONE_KEPT_OLD = "這次沒收完整，先留著原本的內容，可以再試一次";
+async function requestPhoneText(hasOld: boolean, ...[config, preset, messages, regexes, meta, options]: Parameters<typeof sendLLMRequest>): Promise<string> {
+  let finish: string | undefined;
+  const text = await sendLLMRequest(config, preset, messages, regexes, meta, { ...options, onFinishReason: (reason) => { finish = reason; } });
+  if (hasOld && text?.trim() && llmCutReason(finish)) throw new Error(PHONE_KEPT_OLD);
+  noticeLlmCut(finish, options?.appId);
+  return text;
+}
+
 export async function generateCheckPhoneManifest(
   characterId: string,
 ): Promise<{ manifest: CheckPhoneManifest | null; error?: string; debugRawOutput?: string }> {
@@ -396,7 +408,8 @@ export async function generateCheckPhoneManifest(
 
   try {
     const messages = await buildCheckPhoneManifestMessages(characterId, preset, worldBooks, regexes);
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(await loadPhoneManifest(characterId)),
       apiConfig,
       preset,
       messages,
@@ -1065,7 +1078,9 @@ export function lastVisibleChatMessages(messages: readonly ChatMessage[], limit:
   return out.reverse();
 }
 
-function getCheckPhoneRealChatText(message: ChatMessage): string {
+export function getCheckPhoneRealChatText(message: ChatMessage): string {
+  // 收回的先擋：不能再從貼圖的名稱或原文露出來
+  if (message.isRetracted) return getChatMessagePreview(message).trim();
   if (message.mediaType === "sticker") {
     const labelFromData = typeof message.mediaData?.label === "string" ? message.mediaData.label.trim() : "";
     const labelFromContent = message.content.match(/\[表情包[：:]([^\]]+)\]/)?.[1]?.trim() ?? "";
@@ -1364,7 +1379,11 @@ export function buildCheckPhoneRelationLines(characterId: string, userName: stri
   return out;
 }
 
-function buildCheckPhoneTimeAnchor(timeZone?: string | null, lastRefreshAt?: string, relationLines: string[] = [], currency: CurrencyInfo = DEFAULT_CURRENCY): string {
+/** 這幾個 App 沒有金額欄位，不用交代幣別和物價 */
+const NO_MONEY_APPS = new Set<CheckPhoneAppId>(["phone", "photos", "music", "reading", "youtube", "bilibili", "douban"]);
+
+/** currency 給 null＝這次要的 App 都沒有金額欄位 */
+export function buildCheckPhoneTimeAnchor(timeZone?: string | null, lastRefreshAt?: string, relationLines: string[] = [], currency: CurrencyInfo | null = DEFAULT_CURRENCY): string {
   const { timeContext } = buildCharacterTimeContext(timeZone);
   const last = lastRefreshAt ? formatPromptTimestamp(lastRefreshAt).replace(/^\(|\)$/g, "") : "";
   const anchor = [
@@ -1372,7 +1391,7 @@ function buildCheckPhoneTimeAnchor(timeZone?: string | null, lastRefreshAt?: str
     timeContext,
     last ? `上次刷新這支手機：${last}。新內容以上次之後到現在發生的為主。` : "",
     "所有日期、時間與時間戳都以現在為準往前推，不要晚於現在；範例裡的日期只是格式示意，不要照抄。",
-    `金額以${currency.name}計價、符號寫「${currency.symbol}」，照當地物價；只要求純數字的欄位也用這個幣別估。人設或世界觀另有貨幣時以那個為準。`,
+    currency ? `金額以${currency.name}計價、符號寫「${currency.symbol}」，照當地物價；只要求純數字的欄位也用這個幣別估。人設或世界觀另有貨幣時以那個為準。` : "",
   ].filter(Boolean).join("\n");
   return relationLines.length ? `${anchor}\n\n[你們的關係]\n${relationLines.join("\n")}` : anchor;
 }
@@ -1418,7 +1437,7 @@ async function buildCheckPhoneAppMessages(
     userIdentity,
     appId: "checkphone",
     appTags,
-    scheduleSummary: buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)),
+    scheduleSummary: [buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)), buildLifePromptLine(characterId, "checkphone")].filter(Boolean).join("\n"),
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     worldBookActivationContext: wbActivationContext,
@@ -1436,7 +1455,7 @@ async function buildCheckPhoneAppMessages(
   // 時間錨點放在程式碼裡：自訂預設不會收到模板更新，這樣所有預設都拿得到今天的日期。
   messages.push({
     role: "system",
-    content: buildCheckPhoneTimeAnchor(character.timeZone, options?.lastRefreshAt, buildCheckPhoneRelationLines(characterId, userIdentity?.name?.trim() || "使用者"), resolveCharacterCurrency(characterId)),
+    content: buildCheckPhoneTimeAnchor(character.timeZone, options?.lastRefreshAt, buildCheckPhoneRelationLines(characterId, userIdentity?.name?.trim() || "使用者"), batchAppIds.every(id => NO_MONEY_APPS.has(id)) ? null : resolveCharacterCurrency(characterId)),
   });
   const realAppContext = batchAppIds
     .map((targetId) => buildCheckPhoneRealAppContext(characterId, targetId))
@@ -3972,7 +3991,8 @@ export async function generateCheckPhoneDouyin(
       lastRefreshAt: previousUpdatedAt ?? "",
     });
     const characterName = loadCharacters().find((item) => item.id === characterId)?.name ?? "";
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -4030,7 +4050,8 @@ export async function generateCheckPhoneInstagram(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -4300,7 +4321,8 @@ export async function generateCheckPhoneNotes(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -4337,7 +4359,8 @@ export async function generateCheckPhoneEmail(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -4383,7 +4406,8 @@ export async function generateCheckPhoneTakeout(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -4432,7 +4456,8 @@ export async function generateCheckPhoneTelegram(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -4478,7 +4503,8 @@ export async function generateCheckPhoneSteam(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -4537,7 +4563,8 @@ export async function generateCheckPhoneReddit(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -4597,7 +4624,8 @@ export async function generateCheckPhoneX(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -4656,7 +4684,8 @@ export async function generateCheckPhoneYoutube(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -4715,7 +4744,8 @@ export async function generateCheckPhoneBilibili(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -4853,7 +4883,8 @@ export async function generateCheckPhoneMessages(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -5031,7 +5062,8 @@ export async function generateCheckPhoneBrowser(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -5282,7 +5314,8 @@ export async function generateCheckPhonePhotos(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -6138,7 +6171,8 @@ export async function generateCheckPhoneChat(
       ].filter(Boolean).join("\n"),
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -6379,7 +6413,8 @@ export async function generateCheckPhoneAssets(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -6658,7 +6693,8 @@ export async function generateCheckPhonePhone(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -7054,7 +7090,8 @@ export async function generateCheckPhoneShopping(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -7313,7 +7350,8 @@ export async function generateCheckPhoneMusic(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -7724,7 +7762,8 @@ export async function generateCheckPhoneDouban(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -8768,7 +8807,8 @@ export async function generateCheckPhoneXiaohongshu(
       lastRefreshAt: previousUpdatedAt ?? "",
     });
     const characterName = loadCharacters().find((item) => item.id === characterId)?.name;
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -8815,7 +8855,8 @@ export async function generateCheckPhoneWeibo(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -8903,7 +8944,8 @@ export async function generateCheckPhoneReading(
       snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
       lastRefreshAt: previousUpdatedAt ?? "",
     });
-    const rawOutput = await sendLLMRequest(
+    const rawOutput = await requestPhoneText(
+      Boolean(previousPayload),
       apiConfig,
       preset,
       messages,
@@ -9103,19 +9145,26 @@ export async function generateCheckPhoneAppBatch(
       firstTimeAppIds: appIds.filter((_id, index) => !snapshots[index]?.payload),
     });
     const characterName = loadCharacters().find((item) => item.id === characterId)?.name ?? "";
+    /** 只收到一半，原本又有內容：不換掉 */
+    const keepOld = (item: CheckPhoneBatchItem, halfDone: boolean): CheckPhoneBatchItem => halfDone && item.payload && snapshots[appIds.indexOf(item.appId)]?.payload
+      ? { appId: item.appId, payload: null, summary: "", error: PHONE_KEPT_OLD }
+      : item;
+    let finish: string | undefined;
     const rawOutput = await sendLLMRequest(
       apiConfig,
       preset,
       messages,
       regexes,
       { characterName },
-      { skipOutputRegex: true, appId: "checkphone_batch" },
+      { skipOutputRegex: true, appId: "checkphone_batch", onFinishReason: (reason) => { finish = reason; } },
     );
+    noticeLlmCut(finish, "checkphone_batch");
+    const cut = Boolean(llmCutReason(finish));
     if (!rawOutput?.trim()) return { items: [], error: "LLM 返回為空", debugRawOutput: rawOutput ?? "" };
 
     if (appIds.length === 1) {
       return {
-        items: [parseCheckPhoneBatchAppOutput(appIds[0], rawOutput, characterId, characterName)],
+        items: [keepOld(parseCheckPhoneBatchAppOutput(appIds[0], rawOutput, characterId, characterName), cut)],
         debugRawOutput: rawOutput,
       };
     }
@@ -9129,7 +9178,7 @@ export async function generateCheckPhoneAppBatch(
       }
       const item = parseCheckPhoneBatchAppOutput(appId, section.text, characterId, characterName);
       return item.payload || section.complete
-        ? item
+        ? keepOld(item, !section.complete && (cut || !finish))
         : { ...item, error: `${checkPhoneUiLabel(CHECKPHONE_APP_SPECS[appId].label)}內容被截斷` };
     });
     return { items, debugRawOutput: rawOutput };

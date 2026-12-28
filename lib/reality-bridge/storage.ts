@@ -1,5 +1,6 @@
 "use client";
 
+import { clipText } from "../clip-text";
 import { kvGet, kvSet, registerKvMigration } from "../kv-db";
 import { loadActiveAccountId } from "../account-client";
 import { loadCloudBackupConfig, isCloudBackupConfigured, type CloudBackupConfig } from "../cloud-backup/config";
@@ -16,6 +17,8 @@ import {
 
 const BRIDGE_RULES_KEY = "ai_phone_reality_bridge_rules_v1";
 const BRIDGE_FEED_KEY = "ai_phone_reality_bridge_feed_v1";
+const BRIDGE_WAITING_KEY = "float_bridge_waiting_v1";
+registerKvMigration(BRIDGE_WAITING_KEY);
 const BRIDGE_SETTINGS_KEY = "ai_phone_reality_bridge_settings_v1";
 const BRIDGE_DATA_ITEMS_KEY = "ai_phone_reality_bridge_data_items_v1";
 const BRIDGE_SHORTCUT_ACTIONS_KEY = "ai_phone_reality_bridge_shortcut_actions_v1";
@@ -416,15 +419,26 @@ export function clearBridgeFeed(): void {
 
 /* ---------- 收件箱（使用者自己的 Supabase Storage） ---------- */
 
-function parseBridgeItem(name: string, text: string): BridgeItem | null {
+const PAYLOAD_MAX = 8000;
+
+/** 太長時先把裡面的長文字截短，整份還是讀得懂的 JSON；真的塞不下才從尾巴截 */
+function packPayload(payload: unknown): string {
+  for (const max of [Infinity, 2000, 400, 80]) {
+    const text = JSON.stringify(payload, (_key, value) => typeof value === "string" && value.length > max ? `${clipText(value, max)}…` : value);
+    if (text.length <= PAYLOAD_MAX) return text;
+  }
+  return clipText(JSON.stringify(payload), PAYLOAD_MAX);
+}
+
+export function parseBridgeItem(name: string, text: string): BridgeItem | null {
   try {
     const parsed = JSON.parse(text) as Record<string, unknown>;
     const type = String(parsed.type ?? "").trim().slice(0, 60);
     if (!type) return null;
     const rawPayload = parsed.payload;
     const payload = typeof rawPayload === "string"
-      ? rawPayload.slice(0, 8000)
-      : JSON.stringify(rawPayload ?? "").slice(0, 8000);
+      ? clipText(rawPayload, PAYLOAD_MAX)
+      : packPayload(rawPayload ?? "");
     return {
       id: name,
       type,
@@ -440,6 +454,22 @@ function parseBridgeItem(name: string, text: string): BridgeItem | null {
  *  刪除即認領：只處理真正由本次刪除取走的檔案——刪除失敗（如 key 無刪除許可權）
  *  則跳過留給下次，絕不「處理了卻刪不掉」導致每輪輪詢重複觸發；
  *  404 表示服務端掃描或其他標籤頁已搶先取走，同樣跳過。 */
+/** 全部暫停時先收下、還沒處理的：恢復後才跑那幾條要用 AI 的規則 */
+export type BridgeWaiting = { item: BridgeItem; ruleIds: string[] };
+export function loadBridgeWaiting(): BridgeWaiting[] {
+  try { const list: unknown = JSON.parse(kvGet(BRIDGE_WAITING_KEY) || "[]"); return Array.isArray(list) ? list.filter(entry => entry?.item?.id && Array.isArray(entry.ruleIds)) as BridgeWaiting[] : []; } catch { return []; }
+}
+export function addBridgeWaiting(entry: BridgeWaiting): void {
+  kvSet(BRIDGE_WAITING_KEY, JSON.stringify([...loadBridgeWaiting().filter(old => old.item.id !== entry.item.id), entry]));
+}
+/** 先拿掉再處理：處理到一半關掉也不會同一筆再送一次 */
+export function takeBridgeWaiting(): BridgeWaiting | null {
+  const [first, ...rest] = loadBridgeWaiting();
+  if (!first) return null;
+  kvSet(BRIDGE_WAITING_KEY, JSON.stringify(rest));
+  return first;
+}
+
 export async function pullBridgeInbox(config: CloudBackupConfig, limit = 30): Promise<BridgeItem[]> {
   const objects = await listObjects(config, BRIDGE_INBOX_PREFIX, limit);
   const items: BridgeItem[] = [];

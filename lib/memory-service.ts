@@ -3,12 +3,19 @@
 
 import type { MemoryConfig, MemoryEntry } from "./memory-types";
 import { loadMemoryEntries, loadMemoryEntriesByType } from "./memory-storage";
+import { attachTrace, buildTrace } from "./memory-recall-trace";
 import { resolveAuxiliaryApiConfig, resolveRerankApiConfig } from "./settings-storage";
 import { generateEmbedding, generateEmbeddings, resolveEmbeddingModel } from "./memory-embedding";
+import { speakerRole } from "./chat-line-notes";
+import type { ChatMessage } from "./chat-storage";
 import { buildEventRecallQuery, buildRecallQuery, dateBoosts, entityHits } from "./memory-recall-query";
-import { baselinePoint, isPinned, pickRumination, recentEmotion, ruminationChance, type EmotionPoint } from "./memory-rooms";
+import { baselinePoint, isPinned, pinnedUntilOf, pickRumination, recentEmotion, ruminationChance, type EmotionPoint } from "./memory-rooms";
 import { RERANK_CANDIDATES, isRerankReady, requestRerank, orderAfterRerank, takeWithinBudget } from "./memory-rerank";
 import { expandRecalledBoxes, recallPool } from "./memory-boxes";
+import { attachPastNotes, noteInside } from "./her-corrections";
+import { sentNoteOf, setSentNote } from "./memory-sent-notes";
+import { howKnownNote } from "./memory-how-known";
+import { QUIET_RECALL_LIMIT, readQuietTurn, withAnsweredLines } from "./memory-quiet-turn";
 
 const RECALL_EMBEDDING_TIMEOUT_MS = 5000;
 const RECALL_RETRY_MIN_MS = 1000;
@@ -24,6 +31,10 @@ import { STYLE_MULTIPLIER, loadAssociationStyle, loadLinks, loadRuminationTenden
 import { kvGet } from "./kv-db";
 import { changedMessages } from "./changed-messages";
 import { withoutRetracted } from "./memory-revise";
+import { loadCharacters } from "./character-storage";
+import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
+import { dayNote } from "./date-anchors";
+import { zonedDay } from "./letter-post";
 
 /** 心情追蹤存的位置（見 mood-tracker；這裡直接讀，避免載入整個心情模組）。 */
 const MOOD_TRACK_KEY = "float_char_mood_v1";
@@ -82,6 +93,8 @@ function loadEntriesForPrompt(characterId: string): Promise<MemoryEntry[]> {
     return read;
 }
 
+type RankReport = Parameters<NonNullable<Parameters<typeof rankLongTermMemories>[1]["report"]>>[0];
+
 /**
  * Retrieve relevant long-term memories for prompt injection.
  * - 向量召回開啟且有設向量 API：分數 = 相似度 + 關鍵字 + 時近性 + 重要度
@@ -89,34 +102,55 @@ function loadEntriesForPrompt(characterId: string): Promise<MemoryEntry[]> {
  * 兩種都受「條數上限」與「token 預算」限制。currentContext 是最近幾則聊天原文。
  * Embedding API is resolved from auxiliary binding (global, not per-character).
  */
-export async function retrieveMemoriesForPrompt(
+export async function retrieveMemoriesForPrompt(...args: Parameters<typeof pickMemories>): Promise<MemoryEntry[]> {
+    const picked = await pickMemories(...args);
+    // 她後來改口、取消了的：選哪幾條不變，只在送出時寫明那是以前的說法
+    if (picked.length) attachPastNotes(args[0], picked, (await loadEntriesForPrompt(args[0])).filter(entry => entry.type === "long_term"), args[3]?.asOf);
+    return picked;
+}
+
+async function pickMemories(
     characterId: string,
     currentContext: string,
     config: MemoryConfig,
     options?: {
         /** 這次對話的訊息（私聊、群聊）：有給就照這次對話逐則查，並抓實體與日期線索 */
-        history?: Array<{ role: string; content: string; mediaType?: string; isRetracted?: boolean }>;
+        history?: Array<{ role: string; content: string; mediaType?: string; isRetracted?: boolean; mediaData?: ChatMessage["mediaData"] }>;
         /** 沒有對話的 App：最近幾件事（舊到新），每件各自查一次 */
         events?: string[];
         /** 已經算好的查詢向量（同一段文字查好幾個角色時共用，見 embedContextQuery）；null 表示算過但沒有 */
         sharedQueryEmbedding?: number[] | null;
         /** 角色、使用者、群成員的名字：點名時不算這些 */
         participantNames?: Array<string | undefined>;
+        /** 當成是這個時刻（補寫以前的信） */
+        asOf?: number;
+        /** 正在回她剛說的這句（私聊、群聊）：「嗯」「晚安」這種沒有線索的少帶。先備好、晚點才用的，和他先開口的不要給 */
+        answeringNow?: boolean;
     },
 ): Promise<MemoryEntry[]> {
     // 便利貼上的事跟核心記憶一起常駐，不占這裡的名額
     const now = Date.now();
     // 剛收回、還沒整理到的訊息牽涉到的記憶先不拿出來
-    const loaded = withoutRetracted((await loadEntriesForPrompt(characterId)).filter(entry => entry.type === "long_term"), changedMessages(characterId));
+    const stored = (await loadEntriesForPrompt(characterId)).filter(entry => entry.type === "long_term");
+    const usable = withoutRetracted(stored, changedMessages(characterId), true);
+    const loaded = knownBy(usable, options?.asOf);
     // 連結功能上線前的舊記憶：閒下來時一小批一小批補連結（只寫連結，不改記憶）
     scheduleLinkBackfill(characterId, loaded, { reload: () => loadMemoryEntriesByType(characterId, "long_term") });
-    const allLongTerm = loaded.filter(entry => !isPinned(entry, now));
+    // 核心那邊擠不下的便利貼，照一般記憶想起
+    const shown = shownPins(loaded, now, config.coreMemoryTokenBudget);
+    const allLongTerm = loaded.filter(entry => !shown.has(entry.id));
     // 事件盒：整合過的盒代表整盒參與排序，被想起時再展開盒裡最相關的幾條
     const longTermEntries = recallPool(allLongTerm);
     if (longTermEntries.length === 0) return [];
 
-    const recallQuery = options?.history
-        ? buildRecallQuery(options.history)
+    // 誰說的照角色記得的算，不照畫面上的位置（現實橋、自訂 App 可以分開設）；旁白不算誰說的
+    const spoken = options?.history?.map(msg => ({ ...msg, role: speakerRole(msg as Parameters<typeof speakerRole>[0]) }));
+    const quietTurn = spoken && options?.answeringNow ? readQuietTurn(spoken) : { kind: "normal" as const };
+    if (quietTurn.kind === "quiet") return quietMemories(characterId, longTermEntries, allLongTerm, config, now);
+    // 短句是在回前面那件事：拿那一兩句去找
+    const history = spoken && quietTurn.kind === "answering" ? withAnsweredLines(spoken, quietTurn.lines) : spoken;
+    const recallQuery = history
+        ? buildRecallQuery(history)
         : options?.events?.length ? buildEventRecallQuery(options.events) : null;
     const query = recallQuery ? recallQuery.userText : buildQuery(currentContext);
     let queryEmbedding: number[] | null = null;
@@ -125,10 +159,10 @@ export async function retrieveMemoriesForPrompt(
     let guaranteed: string[] | undefined;
     let guaranteedCap: number | undefined;
     let floors: Record<string, number> | undefined;
-    if (recallQuery && options?.history) {
+    if (recallQuery && history) {
         // 點名必到：使用者最後連續說的話裡明確提到的人名、地名、物品，對得上的記憶保留名額（有上限）
-        const names = (options.participantNames ?? []).filter((name): name is string => Boolean(name?.trim()));
-        const signals = extractEntitySignals(currentUserBurst(options.history), allLongTerm, names);
+        const names = (options?.participantNames ?? []).filter((name): name is string => Boolean(name?.trim()));
+        const signals = extractEntitySignals(currentUserBurst(history), allLongTerm, names);
         const cap = entityGuaranteeCap(config.longTermRecallLimit);
         if (signals.length > 0 && cap > 0) {
             // 多拿一倍候選，實際收哪幾條照這次的排序決定
@@ -138,7 +172,7 @@ export async function retrieveMemoriesForPrompt(
         // 接著說之前的事：本機輕量索引查事件盒，分數過門檻的盒墊高分數（不呼叫模型、不算向量）
         // 索引每次都順便檢查，過期就排到閒置時重建；這次還沒建好就跳過
         const index = getBoxLightIndex(characterId, allLongTerm);
-        const continuation = analyzeContinuation(options.history, signals.length > 0);
+        const continuation = analyzeContinuation(history, signals.length > 0);
         if (continuation.continuing && index) {
             const poolIds = new Set(longTermEntries.map(entry => entry.id));
             const boxes = lookupBoxCandidates(index, continuation.queries);
@@ -178,6 +212,8 @@ export async function retrieveMemoriesForPrompt(
         }
     }
 
+    // 沒帶上的停在哪一步（只記錄，見 memory-recall-trace）
+    const reported: RankReport[] = [];
     const rankOptions = {
         queryEmbedding,
         queryText: query,
@@ -196,10 +232,35 @@ export async function retrieveMemoriesForPrompt(
         floors,
         guaranteed,
         guaranteedCap,
+        report: (info: RankReport) => { reported.push(info); },
     };
     const reranked = query ? await rerankCandidates(longTermEntries, query, rankOptions) : null;
     const ranked = reranked ?? rankLongTermMemories(longTermEntries, rankOptions);
-    return expandRecalledBoxes(ranked, allLongTerm, queryEmbedding ?? queryRoutes?.[0]?.embedding ?? null, config.longTermTokenBudget, estimateTokens);
+    const result = expandRecalledBoxes(ranked, allLongTerm, queryEmbedding ?? queryRoutes?.[0]?.embedding ?? null, config.longTermTokenBudget, estimateTokens);
+    const ranking = reported.at(-1);
+    if (!ranking) return result;
+    const kept = new Set(usable.map(entry => entry.id));
+    // 沒有盒要展開時結果就是排序那份陣列：另抄一份再掛紀錄
+    return attachTrace([...result], buildTrace({
+        ...ranking, reranked: Boolean(reranked), limit: config.longTermRecallLimit, budget: config.longTermTokenBudget, pool: longTermEntries.length,
+        picked: ranked, held: stored.filter(entry => !kept.has(entry.id)),
+    }));
+}
+
+/** 剛約好幾天內的約定，沒有線索時也排前面 */
+const FRESH_PROMISE_MS = 3 * 86_400_000;
+/**
+ * 她只回了「嗯」「晚安」、前面也沒有在等回答的事：最近的幾條就好，剛約好的先。
+ * 不查向量、不重排、不反芻（這幾步都是在找相關的事，這時候只會挑到不相干的）；便利貼放不下的照帶，不算在內。
+ */
+function quietMemories(characterId: string, pool: MemoryEntry[], all: MemoryEntry[], config: MemoryConfig, now: number): MemoryEntry[] {
+    const floors: Record<string, number> = {};
+    for (const entry of pool) if (entry.category === "promise" && now - Date.parse(entry.createdAt) < FRESH_PROMISE_MS) floors[entry.id] = 1;
+    const base = { now, tokenBudget: config.longTermTokenBudget, estimateTokens, recall: loadRecallStats(characterId) };
+    const pins = rankLongTermMemories(pool.filter(entry => isPinned(entry, now)), { ...base, limit: config.longTermRecallLimit });
+    const rest = rankLongTermMemories(pool.filter(entry => !isPinned(entry, now)), { ...base, floors, limit: Math.min(QUIET_RECALL_LIMIT, config.longTermRecallLimit) });
+    // 盒只帶經過，不再展開細節
+    return expandRecalledBoxes([...pins, ...rest], all, null, 0, estimateTokens);
 }
 
 /**
@@ -213,13 +274,14 @@ async function rerankCandidates(
 ): Promise<MemoryEntry[] | null> {
     const rerankConfig = resolveRerankApiConfig();
     if (!isRerankReady(rerankConfig)) return null;
-    const candidates = rankLongTermMemories(entries, { ...options, limit: RERANK_CANDIDATES, tokenBudget: Number.MAX_SAFE_INTEGER, rng: undefined });
+    const candidates = rankLongTermMemories(entries, { ...options, limit: RERANK_CANDIDATES, tokenBudget: Number.MAX_SAFE_INTEGER, rng: undefined, report: undefined });
     if (candidates.length < 2) return null;
     const scores = await requestRerank(rerankConfig, query, candidates.map(entry => entry.content));
     if (!scores) return null;
     // 點名必到的排最前面，重排序不會把它擠掉
     const ordered = putGuaranteedFirst(orderAfterRerank(candidates, scores, options.boosts), options.guaranteed, options.guaranteedCap);
     const picked = takeWithinBudget(ordered, options.limit, options.tokenBudget, options.estimateTokens);
+    let swapped: string | undefined;
     const ruminate = options.rng ? pickRumination(entries, new Set(picked.map(entry => entry.id)), options.rng, options.ruminationChance) : null;
     if (ruminate) {
         // 點名必到的（排在最前面那幾條）不會被反芻換掉
@@ -228,11 +290,12 @@ async function rerankCandidates(
         if (picked.length >= options.limit) {
             let at = picked.length - 1;
             while (at >= 0 && kept.has(picked[at].id)) at--;
-            if (at >= 0) picked.splice(at, 1);
+            if (at >= 0) swapped = picked.splice(at, 1)[0].id;
         }
         const used = picked.reduce((sum, entry) => sum + options.estimateTokens(entry.content) + 4, 0);
         if (picked.length < options.limit && used + options.estimateTokens(ruminate.content) + 4 <= options.tokenBudget) picked.push(ruminate);
     }
+    options.report?.({ by: options.queryEmbedding || options.queryRoutes?.length ? "vector" : "keyword", ordered, swapped });
     return picked;
 }
 
@@ -240,25 +303,50 @@ async function rerankCandidates(
  * 核心記憶：手動與外部寫入的全部保留，自動整理的只取最新一版（舊版留在記憶庫可回看）。
  * 常駐認知層附在核心記憶後面一起注入。
  */
+/** 補寫以前的信：只留那個時刻以前就有、之後沒改過的記憶 */
+const knownBy = (entries: MemoryEntry[], asOf?: number): MemoryEntry[] => asOf === undefined ? entries : entries.filter(entry => {
+    const after = (value: unknown) => typeof value === "string" && Date.parse(value) > asOf;
+    if (after(entry.createdAt) || after(entry.metadata?.eventAt) || after(entry.metadata?.contentEditedAt)) return false;
+    // 常駐認知一直改寫同一份：之後動過的分不出哪些是後來才知道的，整塊不帶
+    return entry.type !== "cognition" || !after(entry.updatedAt);
+});
+
 export async function retrieveCoreMemoriesForPrompt(
     characterId: string,
     config: MemoryConfig,
+    /** 當成是這個時刻（補寫以前的信）；不給就是現在 */
+    asOf?: number,
+    /** 只要便利貼和還沒兌現的約定（多人劇情裡的其他人） */
+    promisesOnly = false,
 ): Promise<MemoryEntry[]> {
-    const entries = withoutRetracted(await loadEntriesForPrompt(characterId), changedMessages(characterId));
+    const entries = knownBy(withoutRetracted(await loadEntriesForPrompt(characterId), changedMessages(characterId), true), asOf);
     const coreEntries = selectActiveCoreEntries(entries.filter(entry => entry.type === "core"));
     const cognition = cognitionEntriesForPrompt(entries.filter(entry => entry.type === "cognition"));
-    const now = Date.now();
-    const pinned = entries.filter(entry => entry.type === "long_term" && isPinned(entry, now))
+    const now = asOf ?? Date.now();
+    attachPastNotes(characterId, entries.filter(entry => entry.type === "long_term" && isPinned(entry, now)), entries, now);
+    for (const list of [coreEntries, cognition]) list.forEach((entry, i) => {
+        const cog = entry.type === "cognition";
+        const { text, found } = noteInside(characterId, entry.content, cog ? entry.updatedAt : entry.createdAt, entry.metadata?.block === "promises", cog ? /(?<=；)/ : /(?<=[。；\n])/, now);
+        if (!found.length) return;
+        list[i] = { ...entry, content: text };
+        setSentNote(list[i], { text: "", from: found.map(item => item.id) });
+    });
+    const shown = shownPins(entries, now, config.coreMemoryTokenBudget);
+    const pinned = entries.filter(entry => shown.has(entry.id))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     if (pinned.length > 0) {
-        cognition.push({
+        const digest: MemoryEntry = {
             ...pinned[pinned.length - 1],
             id: `mem_pins_${characterId}`,
             type: "cognition",
             content: `【近期要記得】${pinned.map(entry => pinTextForPrompt(entry, now)).join("；")}`,
             metadata: { pinnedEntries: pinned.map(entry => ({ id: entry.id, content: entry.content })) },
-        });
+        };
+        const from = pinned.flatMap(entry => sentNoteOf(entry)?.from ?? []);
+        if (from.length) setSentNote(digest, { text: "", from });
+        cognition.push(digest);
     }
+    if (promisesOnly) return fillByBudget(cognition.filter(entry => isPinsDigestEntry(entry) || entry.metadata?.block === "promises").reverse(), config.coreMemoryTokenBudget);
     if (coreEntries.length === 0 && cognition.length === 0) return [];
 
     const sorted = [...coreEntries].sort((a, b) => {
@@ -275,13 +363,38 @@ export async function retrieveCoreMemoriesForPrompt(
     return picked[0] === pinsEntry ? [...picked.slice(1), pinsEntry] : picked;
 }
 
-/** 便利貼寫了「明天、下週三」又沒寫日期時，隔天起附上記下的日子，免得過幾天還當成明天。只改送出的文字，不改存檔。 */
+/** 這次放得進核心區的便利貼：一張一張算，快到期的先放；放不下的不會連累其他張 */
+function shownPins(entries: MemoryEntry[], now: number, budget: number): Set<string> {
+    const pins = entries.filter(entry => entry.type === "long_term" && isPinned(entry, now))
+        .sort((a, b) => (pinnedUntilOf(a) ?? 0) - (pinnedUntilOf(b) ?? 0) || a.createdAt.localeCompare(b.createdAt));
+    const shown = new Set<string>();
+    let used = estimateTokens("【近期要記得】") + 4;
+    for (const entry of pins) {
+        const cost = estimateTokens(`${pinTextForPrompt(entry, now)}；`);
+        if (used + cost > budget) continue;
+        shown.add(entry.id);
+        used += cost;
+    }
+    return shown;
+}
+
+/** 便利貼說到「明天、下週三、12/29」時，附上算好的日期和還有幾天；隔天起再附記下的日子。只改送出的文字，不改存檔。 */
 export function pinTextForPrompt(entry: MemoryEntry, now: number): string {
-    const at = new Date(entry.createdAt);
-    if (!Number.isFinite(at.getTime()) || at.toDateString() === new Date(now).toDateString()) return entry.content;
+    return `${datedPinText(entry, now)}${howKnownNote(entry)}${sentNoteOf(entry)?.text ?? ""}`;
+}
+
+function datedPinText(entry: MemoryEntry, now: number): string {
+    // 她改過日期的，照改過的那天算「明天」
+    const at = new Date(entry.metadata?.dateEditedAt && typeof entry.metadata.eventAt === "string" ? entry.metadata.eventAt : entry.createdAt);
+    if (!Number.isFinite(at.getTime())) return entry.content;
+    const zone = normalizeTimeZone(loadCharacters().find(character => character.id === entry.characterId)?.timeZone) || getSystemTimeZone();
+    const days = dayNote(entry.content, at, new Date(now), zone);
+    const [noted, today] = [zonedDay(at, zone), zonedDay(new Date(now), zone)];
+    if (days) return noted === today ? `${entry.content}${days}` : `${entry.content}（${Number(noted.slice(5, 7))}/${Number(noted.slice(8))} 記的；${days.slice(1)}`;
+    if (noted === today) return entry.content;
     if (!/今天|今晚|今早|明天|明早|明晚|後天|昨天|這週|本週|下週|這禮拜|下禮拜|下星期|這星期|週末|這個月|下個月/.test(entry.content)) return entry.content;
     if (/\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}/.test(entry.content)) return entry.content;
-    return `${entry.content}（${at.getMonth() + 1}/${at.getDate()} 記的）`;
+    return `${entry.content}（${Number(noted.slice(5, 7))}/${Number(noted.slice(8))} 記的）`;
 }
 
 /** 便利貼那一條（retrieveCoreMemoriesForPrompt 併進來的「近期要記得」）。 */

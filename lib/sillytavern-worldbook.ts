@@ -6,12 +6,15 @@
  * 角色卡本身不收（見 lib/mixology/transfer.ts 的拒收邏輯），這裡只處理世界書。
  */
 import type { WorldBookConfig, WorldBookEntry } from "./settings-types";
+import { FLAGGED_REGEX_KEY, splitRegexKeys } from "./worldbook-keys";
 import { sanitizeWorldBookScenes } from "./worldbook-scenes";
 
 type Rec = Record<string, unknown>;
 
 /** 酒館沒有「使用場合」欄位；Float 匯出酒館格式時把它放進條目的 extensions。 */
 export const FLOAT_SCENES_EXT = "float_scenes";
+const FLOAT_CHAIN_EXT = "float_chain_everywhere";
+const FLOAT_HIDDEN_EXT = "float_hidden_from_char";
 const FLOAT_KEY_EXT = "float_key";
 const FLOAT_USE_REGEX_EXT = "float_use_regex";
 const FLOAT_POSITION_EXT = "float_position";
@@ -37,7 +40,7 @@ export function isSillyTavernWorldBook(obj: unknown): boolean {
 
 function toKeyList(v: unknown): string[] {
     if (Array.isArray(v)) return v.map((k) => String(k ?? "").trim()).filter(Boolean);
-    if (typeof v === "string") return v.split(/[,，、]/).map((k) => k.trim()).filter(Boolean);
+    if (typeof v === "string") return /(?:^|,)\s*\//.test(v) ? splitRegexKeys(v) : v.split(/[,，、]/).map((k) => k.trim()).filter(Boolean);
     return [];
 }
 
@@ -49,7 +52,7 @@ function joinKeys(keys: string[]): { key: string; useRegex: boolean } {
     const anyRegex = keys.some((k) => SLASH_REGEX.test(k));
     if (!anyRegex) return { key: keys.join(","), useRegex: false };
     return {
-        key: keys.map((k) => { const m = SLASH_REGEX.exec(k); return m ? m[1] : escapeRegExp(k); }).join(","),
+        key: keys.map((k) => { const m = SLASH_REGEX.exec(k); return FLAGGED_REGEX_KEY.test(k) ? k : m ? m[1] : escapeRegExp(k); }).join(","),
         useRegex: true,
     };
 }
@@ -120,6 +123,8 @@ function convertEntry(raw: Rec, fallbackUid: string): WorldBookEntry {
     // Float 的使用場合：酒館沒有對應欄位，匯出時放在 extensions.float_scenes
     const scenes = sanitizeWorldBookScenes(raw.scenes ?? ext[FLOAT_SCENES_EXT]);
     if (scenes) entry.scenes = scenes;
+    if ((raw.chainEverywhere ?? ext[FLOAT_CHAIN_EXT]) === true) entry.chainEverywhere = true;
+    if ((raw.hiddenFromChar ?? ext[FLOAT_HIDDEN_EXT]) === true) entry.hiddenFromChar = true;
     // Float 匯出時另存的原樣欄位（正則關鍵字的旗標、文字型位置）優先，來回不走樣
     if (typeof ext[FLOAT_KEY_EXT] === "string") {
         entry.key = ext[FLOAT_KEY_EXT] as string;
@@ -149,7 +154,7 @@ export function convertSillyTavernWorldBook(
 }
 
 /** 正規式關鍵字只認半形逗號；一般關鍵字的全形逗號、頓號也算分隔（和觸發比對一致）。 */
-const splitKeys = (s: string | undefined, regex = false): string[] => (s ?? "").split(regex ? "," : /[,，、]/).map(k => k.trim()).filter(Boolean);
+const splitKeys = (s: string | undefined, regex = false): string[] => regex ? splitRegexKeys(s ?? "") : (s ?? "").split(/[,，、]/).map(k => k.trim()).filter(Boolean);
 const toStKeys = (keys: string[], regex: boolean): string[] =>
     regex ? keys.map(k => (SLASH_REGEX.test(k) ? k : `/${k}/`)) : keys;
 
@@ -177,6 +182,8 @@ export function toSillyTavernWorldBook(book: WorldBookConfig): Rec {
             ...(entry.preventRecursion !== undefined ? { prevent_recursion: entry.preventRecursion } : {}),
         };
         if (entry.scenes && entry.scenes.length > 0) extensions[FLOAT_SCENES_EXT] = [...entry.scenes];
+        if (entry.chainEverywhere) extensions[FLOAT_CHAIN_EXT] = true;
+        if (entry.hiddenFromChar) extensions[FLOAT_HIDDEN_EXT] = true;
         if (entry.use_regex) { extensions[FLOAT_KEY_EXT] = entry.key; extensions[FLOAT_USE_REGEX_EXT] = true; }
         if (typeof entry.position === "string") extensions[FLOAT_POSITION_EXT] = entry.position;
         entries[String(index)] = {
