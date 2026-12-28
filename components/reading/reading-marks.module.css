@@ -1,10 +1,11 @@
 /* 選字：範圍、把手、小選單；目錄抽屜的「筆記」清單。顏色都用閱讀器自己的變數 */
-.layer { position: absolute; inset: 0; z-index: 58; pointer-events: none; }
+/* 外層不設層級：選到的範圍在工具列底下，小選單在最上面 */
+.layer { position: absolute; inset: 0; pointer-events: none; }
 .layer > * { pointer-events: auto; }
-.picked { position: absolute; border-radius: 2px; background: color-mix(in srgb, var(--rd-pill) 30%, transparent); }
+.picked { position: absolute; z-index: 20; border-radius: 2px; background: color-mix(in srgb, var(--rd-pill) 30%, transparent); }
 .layer > .picked { pointer-events: none; }
 /* 把手看起來小，手指碰得到的範圍是 40px */
-.knob { position: absolute; width: 40px; height: 48px; margin: -24px 0 0 -20px; touch-action: none; cursor: ew-resize; }
+.knob { position: absolute; z-index: 21; width: 40px; height: 48px; margin: -24px 0 0 -20px; touch-action: none; cursor: ew-resize; }
 .knob::before { content: ""; position: absolute; left: 50%; top: 10px; bottom: 10px; width: 1.5px; margin-left: -.75px; background: var(--rd-pill); }
 .knob::after { content: ""; position: absolute; left: 50%; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: var(--rd-pill); box-shadow: 0 1px 3px rgb(var(--rd-drop) / 28%); }
 .knob[data-edge="start"]::after { top: 3px; }
