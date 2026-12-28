@@ -61,6 +61,11 @@ export function lengthLimitText(app: LengthApp): string {
   return limit.minChars !== undefined ? `至少 ${limit.minChars} 字` : `最多 ${limit.maxChars} 字`;
 }
 
+/** 寫進提示詞的：填了最低就是禁止少於。「禁止少於 800 字，最多 1500 字」 */
+function lengthDemand({ minChars, maxChars }: LengthLimit): string {
+  return [minChars === undefined ? "" : `禁止少於 ${minChars} 字`, maxChars === undefined ? "" : `最多 ${maxChars} 字`].filter(Boolean).join("，");
+}
+
 /** 使用者這一輪寫明長短時最優先 */
 const askedFirst = (user: string) => `長短先看${user}這一輪有沒有交代：寫明要多長、幾句或幾個字，就照那個寫；沒有交代，`;
 
@@ -69,8 +74,13 @@ const askedFirst = (user: string) => `長短先看${user}這一輪有沒有交�
  * 順序：使用者這一輪講的 > 設定裡填的 > 原本的。user：會跟角色一來一往的 App 給使用者名字。
  */
 export function lengthLimitRule(app: LengthApp, what: string, user = ""): string {
-  const text = lengthLimitText(app);
-  return text ? `- 篇幅：${user ? askedFirst(user) : ""}${what}寫${text}。前面別處寫的字數都改以這條為準；禁止為了湊字數重複內容。` : "";
+  const limit = effectiveLengthLimit(app);
+  return limit ? `- 篇幅：${user ? askedFirst(user) : ""}${what}${lengthDemand(limit)}。前面別處寫的字數都改以這條為準；禁止為了湊字數重複內容。` : "";
+}
+
+/** 劇情 App：字數在劇情自己的設定裡，整個請求只在最後講這一次 */
+export function storyLengthRule(minChars: number, maxChars: number, user: string): string {
+  return `- 篇幅：${askedFirst(user)}這一輪 <content> 裡的正文${lengthDemand({ minChars, maxChars })}；狀態列、小劇場、摘要、<his_side> 這些欄位都不算在內。要停下來等${user}之前，先把這一段寫足：靠場景、動作、對白、心情和這一刻的變化。禁止湊字，禁止重複，禁止替${user}決定或說話。`;
 }
 
 /** 回覆上限跟著填的字數放寬，免得寫到一半被切；沒填就是原本的數字 */
