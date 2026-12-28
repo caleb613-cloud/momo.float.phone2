@@ -47,6 +47,10 @@ export function isPendingChatGeneratedImageMessage(message: Pick<ChatMessage, "m
     return message.mediaType === "image" && message.mediaData?.imageGenerationStatus === "pending";
 }
 
+/** 這次打開 App 正在重新生圖的訊息 */
+const regenerating = new Set<string>();
+export const isChatImageRegenerating = (messageId: string): boolean => regenerating.has(messageId);
+
 export async function generateAndApplyChatGeneratedImage(
     message: ChatMessage,
     characterId?: string,
@@ -67,6 +71,7 @@ export async function generateAndApplyChatGeneratedImage(
         syncChatGeneratedImagePromptText(message.id, previousDescription, description, options?.useReferenceImage);
     }
 
+    regenerating.add(message.id);
     // 重試路徑：先落庫為 pending 並廣播，氣泡立刻切到"生成中"態（首次生圖本來就是 pending，無需重寫）。
     // 之後無論成功/失敗都會再寫一次狀態，不會卡在 pending。
     if (message.mediaData?.imageGenerationStatus !== "pending") {
@@ -107,6 +112,7 @@ export async function generateAndApplyChatGeneratedImage(
             imageGenerationStatus: "generated",
             imageGenerationError: undefined,
         };
+        regenerating.delete(message.id);
         const updated = updateChatMessage(message.id, {
             content: fileName,
             mediaType: "media_file",
@@ -117,6 +123,7 @@ export async function generateAndApplyChatGeneratedImage(
         dispatchChatMessagesUpdated(updated.sessionId, updated);
         return updated;
     } catch (error) {
+        regenerating.delete(message.id);
         const failed = updateChatMessage(message.id, {
             mediaData: {
                 ...message.mediaData,

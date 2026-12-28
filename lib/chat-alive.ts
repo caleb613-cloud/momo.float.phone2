@@ -7,7 +7,7 @@ import { hasTimeZoneDifference, getZonedWeekday } from "./character-time";
 import { ancientHourLabel, type CharacterEra } from "./real-world/era";
 import type { UserRhythm } from "./real-world/types";
 import { todayLines } from "./date-anchors";
-import { KNOWN_PLANS_RULE } from "./rested-topics";
+import { KNOWN_PLANS_RULE, isPlainChar } from "./rested-topics";
 
 // ── Part A：內建私聊規則的新預設 ──────────────────────────────────────
 // 使用者的內建預設副本存在本機，升版會覆蓋自訂內容，所以這裡不升版：
@@ -248,10 +248,11 @@ export function describeGapPlain(gapMs: number): string {
   return `約${cnCount(Math.round(days / 30))}個月`;
 }
 
-function gapHint(gapMs: number, prevHour: number | null): string {
+/** sameDay：在他們那邊還是同一天（凌晨聊過、晚上又來），不能說成隔天 */
+function gapHint(gapMs: number, prevHour: number | null, sameDay: boolean): string {
   const hours = gapMs / HOUR_MS;
   if (hours < 1) return "";
-  if (hours < 20) {
+  if (hours < 20 || sameDay) {
     const night = prevHour !== null && (prevHour >= 22 || prevHour < 5);
     return night
       ? "上一則停在夜裡，隔幾個小時很正常（睡了或在忙），自然接上就好，不必追問或抱怨。"
@@ -342,6 +343,10 @@ export function buildCareLines(userName: string, rhythm: UserRhythm | null | und
 }
 
 /** 緊貼最新訊息的「此刻」小段：時段詞＋時間、（時差時）雙方時間、與上次聊天的間隔。 */
+function dayIn(date: Date, timeZone: string): string {
+  try { return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date); } catch { return String(date.getTime()); }
+}
+
 export function buildNowBlock(input: NowBlockInput): string {
   const { now, userTimeZone, aiSelf, userName } = input;
   const charTz = !aiSelf && input.characterTimeZone ? input.characterTimeZone : "";
@@ -379,7 +384,7 @@ export function buildNowBlock(input: NowBlockInput): string {
       lines.push(`距離上次聊天隔了${plain}`);
       if (!aiSelf) {
         const prev = zonedHourMinute(input.gap.prevAt, refTz);
-        const hint = gapHint(input.gap.gapMs, prev ? prev.hour : null);
+        const hint = gapHint(input.gap.gapMs, prev ? prev.hour : null, dayIn(input.gap.prevAt, refTz) === dayIn(now, refTz));
         if (hint) lines.push(hint);
       }
     }
@@ -399,6 +404,26 @@ const FOLLOW_UP_CLIP = 40;
 /** 後來說不去了、改期了，或已經做完了：那件事有下文了，不再問 */
 const PLAN_CLOSED_RE = /取消|改期|延期|延後|作罷|泡湯|不去了|不用去|不考了|不約了|沒去成|考完|考過了|看完(?:醫生|牙醫|診)|開完會|搬完|比完|交出去|弄完|搞定|結束了/;
 
+/** 只說了什麼時候、沒說是什麼事 */
+const TIME_WORDS = "等等|等一下|待會|待会|晚點|晚点|明天|明早|今晚|下午|早上|晚上|週末|周末|下週|下周|準備|准备|要去|得去|打算|出門|出门|約了|约了|預約|预约";
+const ONLY_TIME_RE = new RegExp(`^(?:${TIME_WORDS})$`);
+const chunksOf = (text: string): string[] => (text.match(/[\u4e00-\u9fff]+/g) ?? []).flatMap(run => [...run].map((_, i) => run.slice(i, i + 2)).filter(pair => pair.length === 2 && !ONLY_TIME_RE.test(pair) && ![...pair].some(isPlainChar)));
+
+/** 便利貼記的是不是同一件事：要那件事的詞一樣，光是都有「明天」不算 */
+function alreadyOnNotes(text: string, noted: string): boolean {
+  if (!noted) return false;
+  const what = (text.match(new RegExp(PLAN_RE.source, "g")) ?? []).filter(word => !ONLY_TIME_RE.test(word));
+  return [...what, ...chunksOf(text)].some(word => noted.includes(word));
+}
+
+const NOT_WHAT = "我你妳他她它的了不要去就還又再也是在有沒啊啦喔吧呢嗎那這個件事今明後天算決定臨時突然已經後來最";
+/** 「晚餐取消了」「考完了」說的是哪件事：留下那件事的字；沒說就是空的 */
+function closedWhat(text: string): string[] {
+  const verb = PLAN_CLOSED_RE.exec(text)?.[0].match(/考|看|會|搬|比/)?.[0];
+  const rest = [...text.replace(new RegExp(PLAN_CLOSED_RE.source, "g"), "").replace(new RegExp(TIME_WORDS, "g"), "")];
+  return [...new Set([...rest.filter(char => /[\u4e00-\u9fff]/.test(char) && !NOT_WHAT.includes(char)), ...(verb ? [verb] : [])])];
+}
+
 /**
  * 隔了一段時間她才回來時：找她在空白前最後幾則裡提過、還沒下文的事（考試、看醫生、出門…），
  * 提醒可以自然問一句後來怎麼樣。只看已載入的歷史、只做字串比對；找不到就回空。
@@ -415,17 +440,22 @@ export function buildFollowUpLine(history: ChatMessage[], userName: string, alre
   if (PLAN_RE.test(latest) || PLAN_CLOSED_RE.test(latest)) return "";
   const prevAtMs = gap.prevAt.getTime();
   let checked = 0;
+  const closed: string[] = [];
   for (let i = start - 1; i >= 0 && checked < 6; i -= 1) {
     const msg = turns[i];
     if (prevAtMs - new Date(msg.createdAt).getTime() > 6 * HOUR_MS) break; // 只看空白前同一段聊天
     if (msg.role !== "user" || msg.isRetracted) continue;
     checked += 1;
     const text = (typeof msg.content === "string" ? msg.content : "").replace(/\s+/g, " ").trim();
-    if (PLAN_CLOSED_RE.test(text)) return "";
-    if (!text || text.startsWith("[") || !PLAN_RE.test(text)) continue;
+    if (PLAN_CLOSED_RE.test(text)) {
+      const what = closedWhat(text);
+      if (what.length === 0) return ""; // 只說「取消了」：當成在說前面那件
+      closed.push(...what);
+      continue;
+    }
+    if (!text || text.startsWith("[") || !PLAN_RE.test(text) || closed.some(char => text.includes(char))) continue;
     // 便利貼已經記著同一件事就不重複
-    const words = text.match(new RegExp(PLAN_RE.source, "g")) ?? [];
-    if (alreadyNoted && words.some(word => alreadyNoted.includes(word))) return "";
+    if (alreadyOnNotes(text, alreadyNoted)) return "";
     const clipped = text.length > FOLLOW_UP_CLIP ? `${text.slice(0, FOLLOW_UP_CLIP)}…` : text;
     return `上次分開前${userName}說過「${clipped}」；如果那件事應該已經有結果，可以自然問一句後來怎麼樣（看人設和情境，不想問就不問）。`;
   }
@@ -447,16 +477,21 @@ export function buildProactiveFollowUpLine(history: ChatMessage[], userName: str
   const gapMs = nowMs - lastUserAtMs;
   if (!Number.isFinite(gapMs) || gapMs < FOLLOW_UP_MIN_GAP_MS || gapMs > FOLLOW_UP_MAX_GAP_MS) return "";
   let checked = 0;
+  const closed: string[] = [];
   for (let i = lastUser; i >= 0 && checked < 6; i -= 1) {
     const msg = turns[i];
     if (lastUserAtMs - new Date(msg.createdAt).getTime() > 6 * HOUR_MS) break; // 只看她最後那段聊天
     if (msg.role !== "user") continue;
     checked += 1;
     const text = (typeof msg.content === "string" ? msg.content : "").replace(/\s+/g, " ").trim();
-    if (PLAN_CLOSED_RE.test(text)) return "";
-    if (!text || text.startsWith("[") || !PLAN_RE.test(text)) continue;
-    const words = text.match(new RegExp(PLAN_RE.source, "g")) ?? [];
-    if (alreadyNoted && words.some(word => alreadyNoted.includes(word))) return "";
+    if (PLAN_CLOSED_RE.test(text)) {
+      const what = closedWhat(text);
+      if (what.length === 0) return ""; // 只說「取消了」：當成在說前面那件
+      closed.push(...what);
+      continue;
+    }
+    if (!text || text.startsWith("[") || !PLAN_RE.test(text) || closed.some(char => text.includes(char))) continue;
+    if (alreadyOnNotes(text, alreadyNoted)) return "";
     const clipped = text.length > FOLLOW_UP_CLIP ? `${text.slice(0, FOLLOW_UP_CLIP)}…` : text;
     return `${userName}最後說過「${clipped}」（${describeGapPlain(gapMs)}前），之後還沒下文；如果那件事應該有結果了，主動找${userName}時可以從這裡開口（看人設和情境，不一定要問）。`;
   }

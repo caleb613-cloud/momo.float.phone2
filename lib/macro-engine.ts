@@ -169,7 +169,7 @@ export class MacroEngine {
         if (body === "timedWakeElapsedMinutes" || body === "timedWakeMinutes") return this.timedWakeElapsedMinutes || "0";
         if (body === "timedWakeIntent") return this.timedWakeIntent || "\x00TRIM\x00";
         if (body === "periodCareContext") return this.periodCareContext || "\x00TRIM\x00";
-        if (!this.timeAware && (body === "timeContext" || body === "characterTime" || body === "characterWeekday")) return "\x00TRIM\x00";
+        if (!this.timeAware && (body === "timeContext" || body === "characterTime" || body === "characterTimeZone" || body === "characterWeekday")) return "\x00TRIM\x00";
         if (body === "timeContext") return this.timeContext || buildCharacterTimeContext(undefined, this.currentDate()).timeContext;
         if (body === "systemTimeZone") return this.systemTimeZone || getSystemTimeZone();
         if (body === "characterTime") return this.characterTime || "\x00TRIM\x00";
@@ -248,9 +248,10 @@ export class MacroEngine {
                 // 延遲 require，避免模組載入期的儲存訪問與潛在迴圈依賴
                 // eslint-disable-next-line @typescript-eslint/no-require-imports
                 const { loadCharacters } = require("./character-storage") as typeof import("./character-storage");
-                const names = loadCharacters()
-                    .map(c => (c.name || "").trim())
-                    .filter(n => n && n !== this.charName);
+                const all = loadCharacters().map(c => (c.name || "").trim()).filter(Boolean);
+                // 只拿掉自己這一個：別人剛好同名的還是別人
+                const self = all.indexOf(this.charName);
+                const names = all.filter((_, i) => i !== self);
                 return names.length ? names.join("、") : "（無）";
             } catch {
                 return "（無）";

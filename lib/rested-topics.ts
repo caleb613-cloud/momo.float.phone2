@@ -9,7 +9,7 @@ registerKvMigration(RESTED_TOPICS_KEY);
 export const RESTED_TOPICS_CHANGED_EVENT = "rested-topics-changed";
 
 export type RestedTopic = { word: string; said: string; at: string };
-type Line = Pick<ChatMessage, "role" | "content" | "createdAt" | "isRetracted" | "mediaType" | "responseBatchId" | "senderCharacterId">;
+type Line = Pick<ChatMessage, "role" | "content" | "createdAt" | "isRetracted" | "retractedUnseen" | "mediaType" | "responseBatchId" | "senderCharacterId">;
 
 const KEEP = 12;
 function readAll(): Record<string, RestedTopic[]> {
@@ -59,7 +59,11 @@ export function reopensTopic(full: string, word: string): boolean {
   const text = full.split(/(?<=[，,。.！!？?\n；;～~])/).filter(part => part.includes(word) || !STOP.test(part)).join("");
   if (!text.includes(word)) return false;
   const quoted = new RegExp(`[「『“"']${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(text);
-  return !quoted && !COMPLAINT.test(text) && WANTS.test(text);
+  return !quoted && !COMPLAINT.test(text) && text.split(/(?<=[，,。.！!？?\n；;～~])/).some(part => {
+    const want = WANTS.exec(part);
+    // 「工作先放著，想聊旅行」：想聊的那半句自己說了是哪件事，就不是這件
+    return !!want && (part.includes(word) || [...part.replace(want[0], "").replace(/[聊說談講問]/g, "")].filter(char => /[\u4e00-\u9fff]/.test(char) && !PLAIN.has(char)).length < 2);
+  });
 }
 
 /** 看過這段聊天之後，她還不想聽的有哪些（會順手存起來；她自己再提起就拿掉） */
@@ -68,18 +72,24 @@ export function updateRestedTopics(characterIds: string[], history: readonly Lin
   const saved = characterIds.flatMap(id => all[id] ?? []);
   const topics = new Map(saved.map(item => [item.word, item]));
   const said: string[] = [];
+  const later = (a: string, b: string) => Date.parse(a) > Date.parse(b);
   for (const line of history) {
+    // 他沒看到就收回的那句：照它記下的也拿掉
+    if (line.role === "user" && line.isRetracted && line.retractedUnseen) {
+      for (const [key, item] of topics) if (item.at === line.createdAt) topics.delete(key);
+      continue;
+    }
     if (speechOf(line, "assistant")) { said.push(spokenText(line.content)); if (said.length > 20) said.shift(); continue; }
     if (!speechOf(line, "user")) continue;
     const text = spokenText(line.content);
     const word = askedToStop(text, said);
     if (word) {
       const old = topics.get(word);
-      if (!old || line.createdAt > old.at) topics.set(word, { word, said: text.replace(/\s+/g, " ").trim().slice(0, 40), at: line.createdAt });
+      if (!old || later(line.createdAt, old.at)) topics.set(word, { word, said: text.replace(/\s+/g, " ").trim().slice(0, 40), at: line.createdAt });
     }
-    for (const [key, item] of topics) if (key !== word && line.createdAt > item.at && reopensTopic(text, key)) topics.delete(key);
+    for (const [key, item] of topics) if (key !== word && later(line.createdAt, item.at) && reopensTopic(text, key)) topics.delete(key);
   }
-  const next = [...topics.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(-KEEP);
+  const next = [...topics.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-KEEP);
   if (JSON.stringify(next) !== JSON.stringify([...new Map(saved.map(item => [item.word, item])).values()])) {
     for (const id of characterIds) { if (next.length) all[id] = next; else delete all[id]; }
     kvSet(RESTED_TOPICS_KEY, JSON.stringify(all));

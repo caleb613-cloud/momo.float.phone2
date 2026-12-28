@@ -3,6 +3,7 @@
 // App 被殺則由服務端 cron 到點接管生成並推送。組裝用的就是前臺同一條
 // buildChatPromptMessages → buildProviderRequest 鏈路，零新邏輯。
 
+import { silenceBefore } from "./follow-up-marks";
 import { autoApiCloudPending, isAutoApiPaused, setAutoApiCloudPending } from "./auto-api-pause";
 import { RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
 import { HIDDEN_ENTRIES_CHANGED_EVENT } from "./worldbook-groups";
@@ -253,11 +254,10 @@ export function buildFollowUpSilenceMessages(
 
     const annotated: ChatMessage[] = [];
     let currentRound = 0;
-    for (const msg of latestMessages) {
+    for (const [index, msg] of latestMessages.entries()) {
         if (msg.role === "assistant" && msg.followUpIndex && msg.followUpIndex > currentRound) {
             currentRound = msg.followUpIndex;
-            const markerTime = new Date(msg.createdAt).getTime();
-            const silenceSec = Math.round((markerTime - lastUserTime) / 1000);
+            const silenceSec = silenceBefore(latestMessages, index);
             annotated.push({
                 id: `_marker_${currentRound}_${atMs}`,
                 sessionId: session.id,

@@ -228,7 +228,9 @@ export function todayAtClock(clockText: string, now: Date, timeZone?: string): D
   const wall = wallClock(now, timeZone);
   const target = new Date(wall);
   target.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
-  return new Date(now.getTime() + (target.getTime() - wall.getTime()));
+  const guess = new Date(now.getTime() + (target.getTime() - wall.getTime()));
+  // 中間剛好換日光節約時間會差一小時：用算出來那一刻的鐘再對一次
+  return new Date(guess.getTime() + (target.getTime() - wallClock(guess, timeZone).getTime()));
 }
 
 /** 日程條目今天的結束時刻。 */
@@ -260,9 +262,10 @@ const awakeGraceMs = (heated: boolean): number => (heated ? 180 : 90) * MIN;
 export function getRoutineState(routine: CharRoutine, now: Date, timeZone: string, lateAt?: Date | null, hints?: ScheduleHints | null, heated = false, awake = false): RoutineState {
   const { min, dow } = zoned(now, timeZone);
   const habitLen = routine.sleepStart && routine.sleepEnd ? windowLen(toMin(routine.sleepStart), toMin(routine.sleepEnd)) : 0;
+  const thisMinute = Math.floor(now.getTime() / MIN) * MIN; // 照整分算，查的那一刻多幾秒不會跟著飄
   const span = (s: number, e: number) => ({
-    startsAt: new Date(now.getTime() - ((min - s + 1440) % 1440) * MIN),
-    endsAt: new Date(now.getTime() + ((e - min + 1440) % 1440 || 1440) * MIN),
+    startsAt: new Date(thisMinute - ((min - s + 1440) % 1440) * MIN),
+    endsAt: new Date(thisMinute + ((e - min + 1440) % 1440 || 1440) * MIN),
   });
   let stillAwake = awake;
   if (lateAt && habitLen && !awake) {
@@ -481,7 +484,7 @@ export function resolveRoutineNowMode(history: ChatMessage[], now: Date): Exclud
     if (m.isRetracted) continue;
     if (m.role !== "user") return "proactive";
     const t = Date.parse(m.createdAt);
-    return Number.isFinite(t) && now.getTime() - t <= JUST_MESSAGED_MS ? "reply" : "proactive";
+    return Number.isFinite(t) && now.getTime() - t <= JUST_MESSAGED_MS && t - now.getTime() <= 5 * MIN ? "reply" : "proactive";
   }
   return "proactive";
 }
