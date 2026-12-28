@@ -22,7 +22,11 @@ function fmtWhen(ms: number): string {
 
 export function CharWalletSection({ characterId, accent }: { characterId: string; accent: string }) {
   const [w, setW] = useState<CharWallet>(() => loadCharWallet(characterId));
-  const [draft, setDraft] = useState("");
+  // 正在打的字和說明，記著是哪一位的；沒在打就顯示存著的，他剛好進帳也不會蓋掉打到一半的
+  const [editing, setEditing] = useState<{ id: string; text: string; problem?: string } | null>(null);
+  const typing = editing?.id === characterId ? editing : null;
+  const draft = typing?.text ?? (w.balance == null ? "" : String(w.balance));
+  const problem = typing?.problem ?? "";
 
   useEffect(() => {
     const refresh = () => setW(loadCharWallet(characterId));
@@ -31,14 +35,15 @@ export function CharWalletSection({ characterId, accent }: { characterId: string
     return () => window.removeEventListener(CHAR_WALLET_EVENT, refresh);
   }, [characterId]);
 
-  useEffect(() => { setDraft(w.balance == null ? "" : String(w.balance)); }, [w.balance]);
-
-  const [problem, setProblem] = useState("");
   const saveBalance = () => {
+    if (!typing) return;
     const n = readNumber(draft);
-    const tooBig = n !== null && Math.abs(n) > MONEY_MAX;
-    setProblem(tooBig ? MONEY_TOO_BIG : draft.trim() && n === null ? MONEY_HINT : "");
-    if (n !== null && !tooBig && n !== w.balance) setCharWalletBalance(characterId, n);
+    const problem = n !== null && Math.abs(n) > MONEY_MAX ? MONEY_TOO_BIG : draft.trim() && n === null ? MONEY_HINT : "";
+    if (problem) { setEditing({ ...typing, problem }); return; }
+    if (n !== null) setCharWalletBalance(characterId, n);
+    // 存好、或清空不改：欄位回到真的存著的數字
+    setW(loadCharWallet(characterId));
+    setEditing(null);
   };
 
   const desc = problem ? problem : !w.enabled
@@ -70,9 +75,9 @@ export function CharWalletSection({ characterId, accent }: { characterId: string
               value={draft}
               placeholder="例如 30000"
               aria-label="他現在大約有多少錢"
-              onChange={e => { setDraft(e.target.value); setProblem(""); }}
+              onChange={e => setEditing({ id: characterId, text: e.target.value })}
               onBlur={saveBalance}
-              onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+              onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) (e.target as HTMLInputElement).blur(); }}
             />
             <span className="char-wallet-label">元</span>
           </div>
