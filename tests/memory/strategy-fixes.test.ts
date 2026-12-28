@@ -1,4 +1,5 @@
 // 攻略本查錯（ST01～ST55）：拒絕算數、他選哪個不猜、選項不夾帶別的欄位、等的時候打的字不清掉、收回的私聊不送
+import { parseOptions as parseTidyOptions } from "../../lib/strategy-book";
 import { calls, newChar, setModel } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -177,4 +178,8 @@ test("等的時候她又打了字：不清掉、不蓋掉；沒動過的照清�
     const mine = rig({ quizQ: "舊的" }, { quizQ: "我改的" });
     await assert.rejects(localFn(file, { has: "await draftStrategyQuiz(", inner: true }, mine.bind)(), /沒有蓋上去/);
     assert.equal(mine.work.get("g").quizQ, "我改的");
+});
+
+test("選項前後多的符號照樣清掉：結尾的分號、斜線、空白，開頭的編號；負號留著", () => {
+    assert.deepEqual(parseTidyOptions("A. 牽起他的手； \nB. 先回家 /\nC. -10 度也要出門｜"), ["牽起他的手", "先回家", "-10 度也要出門"]);
 });

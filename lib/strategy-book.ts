@@ -216,7 +216,7 @@ const plainOptionTags = (text: string): string => text.replace(
 
 function cleanOption(raw: string): string {
     const text = raw.replace(/\*\*|__/g, "").replace(/\s*\n\s*/g, "")
-        .replace(/^(?:[\s:：.．、)）\]】>]|-(?!\d))+/, "") // 「-10 度」的負號留著.replace(/[\s；;|｜/／]+$/, "").trim();
+        .replace(/^(?:[\s:：.．、)）\]】>]|-(?!\d))+/, "").replace(/[\s；;|｜/／]+$/, "").trim(); // 「-10 度」的負號留著
     // 一個字都沒有（只剩標點）就當沒寫；只有表情的算
     return /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text) ? text : "";
 }
