@@ -129,7 +129,8 @@ function createMusicInnerFloat(
 }
 
 function getMusicMonthlyMinutes(label: string): { value: string; suffix: string } {
-  const normalized = label.trim();
+  // 全形數字先轉半形，才認得出是分鐘數
+  const normalized = label.trim().replace(/[０-９]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0));
   const match = normalized.match(/([\d,，.]+)/);
   if (!match) return { value: normalized, suffix: "" };
   const suffix = normalized.slice((match.index ?? 0) + match[0].length).replace(/^分鐘?/, "分鐘").trim();
@@ -201,6 +202,7 @@ function MusicTrackRow({
       type="button"
       className={`cp-music-track-row ${active ? "is-active" : ""}`}
       onClick={onReveal}
+      disabled={!track.note?.trim()}
       aria-label={`顯示《${track.title}》的內心`}
     >
       <MusicCover icon={track.coverIcon} tone={track.tone} />
@@ -269,6 +271,8 @@ export function CheckPhoneMusicPage({ character, onBack }: CheckPhoneMusicPagePr
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const [innerFloats, setInnerFloats] = useState<MusicInnerFloat[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // 換上新內容就加一；進頁讀到的舊結果晚到時不再套用
+  const refreshSeqRef = useRef(0);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "music", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
@@ -287,8 +291,9 @@ export function CheckPhoneMusicPage({ character, onBack }: CheckPhoneMusicPagePr
     setSelectedPlaylistId(null);
     setInnerFloats([]);
     (async () => {
+      const seq = refreshSeqRef.current;
       const cached = await loadPhoneSnapshot<CheckPhoneMusicPayload>(character.id, "music");
-      if (cancelled) return;
+      if (cancelled || seq !== refreshSeqRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -325,6 +330,7 @@ export function CheckPhoneMusicPage({ character, onBack }: CheckPhoneMusicPagePr
         summary,
         payload,
       };
+      refreshSeqRef.current += 1;
       await savePhoneSnapshot(nextSnapshot);
       setSnapshot(nextSnapshot);
       setSelectedPlaylistId(null);
@@ -483,6 +489,7 @@ export function CheckPhoneMusicPage({ character, onBack }: CheckPhoneMusicPagePr
                       type="button"
                       className="cp-music-now-card"
                       onClick={() => revealMusicInner(nowPlayingTrack.note, nowPlayingTrack.tone)}
+                      disabled={!nowPlayingTrack.note?.trim()}
                       aria-label={`顯示《${nowPlayingTrack.title}》的內心`}
                     >
                       <div className="cp-music-now-visual" aria-hidden="true">
@@ -515,7 +522,7 @@ export function CheckPhoneMusicPage({ character, onBack }: CheckPhoneMusicPagePr
                         <MusicTrackRow
                           key={track.id}
                           track={track}
-                          active={track.id === payload.nowPlayingTrackId}
+                          active={track.id === nowPlayingTrack?.id}
                           onReveal={() => revealMusicInner(track.note, track.tone)}
                         />
                       ))}
@@ -553,7 +560,7 @@ export function CheckPhoneMusicPage({ character, onBack }: CheckPhoneMusicPagePr
                       <MusicTrackRow
                         key={track.id}
                         track={track}
-                        active={track.id === payload.nowPlayingTrackId}
+                        active={track.id === nowPlayingTrack?.id}
                         onReveal={() => revealMusicInner(track.note, track.tone)}
                       />
                     ))}
@@ -659,7 +666,7 @@ export function CheckPhoneMusicPage({ character, onBack }: CheckPhoneMusicPagePr
                   <MusicTrackRow
                     key={track.id}
                     track={track}
-                    active={track.id === payload.nowPlayingTrackId}
+                    active={track.id === nowPlayingTrack?.id}
                     onReveal={() => revealMusicInner(track.note, track.tone)}
                   />
                 ))}

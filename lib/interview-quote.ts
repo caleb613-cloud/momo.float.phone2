@@ -1,22 +1,50 @@
 // 在場的大字引言：實錄裡找得到的話才加引號、署名；找不到就用題名。封面和內頁共用。
 import type { InterviewIssue, InterviewMessage } from "./interview-magazine-types";
 
-const bareText = (text: string): string => text.replace(/[「」『』“”"\s，。、！？；：,.!?;:…—~～]/g, "");
+const PAUSE = /[「」『』“”"\s，。、！？；：,.!?;:…—~～]/;
+const PAUSES = new RegExp(PAUSE, "g");
+/** 每個字，和它後面接的標點 */
+type Bare = { text: string; after: string[] };
+function bareText(text: string): Bare {
+  const out: Bare = { text: "", after: [] };
+  for (let i = 0; i < text.length; i += 1) {
+    if (!PAUSE.test(text[i])) { out.text += text[i]; out.after.push(""); }
+    else if (out.after.length) out.after[out.after.length - 1] += text[i];
+  }
+  return out;
+}
+
+const NEGATED = /(?:不|沒有?|未|無法|(?<![特分個])別)(?:太|是|會|想|要|能|敢|很|再|真的|那麼|這麼)?$/;
+const ASKING = /[嗎呢]$|什麼|誰|哪|怎|幾/;
+/** 截下來的這段意思有沒有反過來：前面的「不」被截掉、後面的反問被截掉、「不，可以」連成「不可以」 */
+function meaningKept(piece: Bare, said: Bare, at: number): boolean {
+  let clause = at;
+  while (clause > 0 && !said.after[clause - 1]) clause -= 1;
+  if (NEGATED.test(said.text.slice(clause, at))) return false;
+  const end = at + piece.text.length;
+  if (!ASKING.test(piece.text) && !/[?？]/.test(piece.after.at(-1) ?? "") && (/^嗎/.test(said.text.slice(end)) || /[?？]/.test(said.after[end - 1]))) return false;
+  return !piece.after.some((_after, i) => i < piece.after.length - 1 && /[不沒別]/.test(piece.text[i]) && !piece.after[i] !== !said.after[at + i]);
+}
 
 /** 這句話是哪位嘉賓說的；中間用……省略的，每一截都要在同一則回答裡 */
 export function findQuoteSpeaker(quote: string, transcript: InterviewMessage[]): string {
-  const pieces = quote.split(/…+|\.{3,}/).map(bareText).filter(Boolean);
-  if (pieces.length === 0 || pieces.join("").length < 2) return "";
-  return transcript.find(message => {
+  const pieces = quote.split(/…+|\.{3,}/).map(bareText).filter(piece => piece.text);
+  if (pieces.length === 0 || pieces.map(piece => piece.text).join("").length < 2) return "";
+  const speakers = new Set(transcript.filter(message => {
     if (message.role !== "character") return false;
+    const plain = message.content.replace(PAUSES, "");
+    if (!pieces.every(piece => plain.includes(piece.text))) return false;
     const said = bareText(message.content);
     let from = 0;
     return pieces.every(piece => {
-      const at = said.indexOf(piece, from);
-      from = at + piece.length;
+      let at = said.text.indexOf(piece.text, from);
+      while (at >= 0 && !meaningKept(piece, said, at)) at = said.text.indexOf(piece.text, at + 1);
+      from = at + piece.text.length;
       return at >= 0;
     });
-  })?.speakerName ?? "";
+  }).map(message => message.speakerName ?? ""));
+  // 好幾位說了一樣的話：分不出是誰，不署名
+  return speakers.size === 1 ? [...speakers][0] : "";
 }
 
 export type IssueQuote = { text: string; quoted: boolean; speaker: string };

@@ -1,7 +1,7 @@
 "use client";
 
 import { Globe as EmptyMark } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, RefreshCw, Search, Trash2, Clock, Bookmark, Globe } from "lucide-react";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -24,6 +24,8 @@ type CheckPhoneBrowserPageProps = {
 export function CheckPhoneBrowserPage({ character, onBack }: CheckPhoneBrowserPageProps) {
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneBrowserPayload> | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // 換上新內容就加一；進頁讀到的舊結果晚到時不再套用
+  const refreshSeqRef = useRef(0);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "browser", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
@@ -48,8 +50,9 @@ export function CheckPhoneBrowserPage({ character, onBack }: CheckPhoneBrowserPa
     setDebugParseMode(null);
     setDebugParseError(null);
     (async () => {
+      const seq = refreshSeqRef.current;
       const cached = await loadPhoneSnapshot<CheckPhoneBrowserPayload>(character.id, "browser");
-      if (cancelled) return;
+      if (cancelled || seq !== refreshSeqRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -86,8 +89,10 @@ export function CheckPhoneBrowserPage({ character, onBack }: CheckPhoneBrowserPa
         summary,
         payload,
       };
+      refreshSeqRef.current += 1;
       await savePhoneSnapshot(nextSnapshot);
       setSnapshot(nextSnapshot);
+      setExpandedId(null);
     }
     setError(nextError ?? null);
     setDebugRawOutput(nextDebugRawOutput ?? null);

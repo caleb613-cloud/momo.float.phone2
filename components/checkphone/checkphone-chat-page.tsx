@@ -1,7 +1,7 @@
 "use client";
 
 import { MessagesSquare as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import {
@@ -33,7 +33,7 @@ import type {
   CheckPhoneChatPayload,
   CheckPhoneSnapshot,
 } from "@/lib/checkphone-config";
-import { generateCheckPhoneChat } from "@/lib/checkphone-engine";
+import { generateCheckPhoneChat, recheckCheckPhoneChatPayload } from "@/lib/checkphone-engine";
 import {
   findCustomStickerByName,
   resolveCustomStickerUrl,
@@ -91,15 +91,18 @@ const CHAT_TABS: Array<{ id: ChatTabId; label: string; title: string; descriptio
   },
 ];
 const CHECKPHONE_STICKER_RE = /\[表情包[：:]([^\]]+)\]/g;
+// 真的聊天抄進來時的編號開頭（lib/checkphone-engine.ts）
+const REAL_CONVERSATION_PREFIX = "real_conv_";
 const checkPhoneStickerUrlCache = new Map<string, string>();
 
 function getInitial(name: string): string {
   const trimmed = name.trim();
-  return trimmed ? trimmed.slice(0, 1).toUpperCase() : "X";
+  return trimmed ? [...trimmed][0].toUpperCase() : "X";
 }
 
-function isRealDirectConversation(item: Pick<CheckPhoneChatConversation, "id" | "tagLabel">): boolean {
-  return item.id.startsWith("real_conv_") || item.tagLabel === "真實會話";
+function isRealDirectConversation(item: Pick<CheckPhoneChatConversation, "id">): boolean {
+  // 只認編號：標籤是模型寫的，不能拿來認人
+  return item.id.startsWith(REAL_CONVERSATION_PREFIX);
 }
 
 function parseCheckPhoneChatText(text: string): ChatTextPart[] {
@@ -204,6 +207,8 @@ function parseCheckPhoneTimeRank(timeLabel: string): number {
 
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  // 照日曆往回數：換夏令時間那天不是 24 小時
+  const dayBefore = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
   const minuteAgo = label.match(/^(\d+)\s*(?:分鐘|分)前$/);
   if (minuteAgo) return now.getTime() - Number(minuteAgo[1]) * 60_000;
   const hourAgo = label.match(/^(\d+)\s*小時前$/);
@@ -212,23 +217,32 @@ function parseCheckPhoneTimeRank(timeLabel: string): number {
   if (dayAgo) return now.getTime() - Number(dayAgo[1]) * 86_400_000;
   if (/^(剛剛|現在)$/.test(label)) return now.getTime();
   if (label === "今天") return todayStart.getTime();
-  if (label === "昨天") return todayStart.getTime() - 86_400_000;
-  if (label === "前天") return todayStart.getTime() - 2 * 86_400_000;
+  if (label === "昨天") return dayBefore(1).getTime();
+  if (label === "前天") return dayBefore(2).getTime();
 
   const makeDate = (base: Date, hour: string, minute: string) =>
-    new Date(base.getFullYear(), base.getMonth(), base.getDate(), Number(hour), Number(minute)).getTime();
+    Number(hour) > 24 || Number(minute) > 59 ? 0 : new Date(base.getFullYear(), base.getMonth(), base.getDate(), Number(hour), Number(minute)).getTime();
+  // 沒寫年份：往回找最近有這一天的那年（2 月 29 日不會變成 3 月 1 日）；哪一年都沒有就是讀不出來
+  const latestDate = (month: string, day: string, hour: string, minute: string) => {
+    for (let year = now.getFullYear(); year > now.getFullYear() - 9; year -= 1) {
+      const base = new Date(year, Number(month) - 1, Number(day));
+      const time = makeDate(base, hour, minute);
+      if (base.getDate() === Number(day) && time <= now.getTime() + 86_400_000) return time;
+    }
+    return 0;
+  };
 
   const todayTime = label.match(/^(?:今天\s*)?(\d{1,2}):(\d{2})$/);
   if (todayTime) return makeDate(todayStart, todayTime[1], todayTime[2]);
 
   const yesterdayTime = label.match(/^昨天\s*(\d{1,2}):(\d{2})$/);
   if (yesterdayTime) {
-    return makeDate(new Date(todayStart.getTime() - 86_400_000), yesterdayTime[1], yesterdayTime[2]);
+    return makeDate(dayBefore(1), yesterdayTime[1], yesterdayTime[2]);
   }
 
   const beforeYesterdayTime = label.match(/^前天\s*(\d{1,2}):(\d{2})$/);
   if (beforeYesterdayTime) {
-    return makeDate(new Date(todayStart.getTime() - 2 * 86_400_000), beforeYesterdayTime[1], beforeYesterdayTime[2]);
+    return makeDate(dayBefore(2), beforeYesterdayTime[1], beforeYesterdayTime[2]);
   }
 
   const weekdayTime = label.match(/^(星期|[周週])([日一二三四五六])\s*(\d{1,2}):(\d{2})$/);
@@ -236,7 +250,7 @@ function parseCheckPhoneTimeRank(timeLabel: string): number {
     const weekdayMap: Record<string, number> = { 日: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
     const targetDay = weekdayMap[weekdayTime[2]];
     const diff = (now.getDay() - targetDay + 7) % 7;
-    return makeDate(new Date(todayStart.getTime() - diff * 86_400_000), weekdayTime[3], weekdayTime[4]);
+    return makeDate(dayBefore(diff), weekdayTime[3], weekdayTime[4]);
   }
 
   const weekdayOnly = label.match(/^(星期|[周週])([日一二三四五六])$/);
@@ -244,39 +258,25 @@ function parseCheckPhoneTimeRank(timeLabel: string): number {
     const weekdayMap: Record<string, number> = { 日: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
     const targetDay = weekdayMap[weekdayOnly[2]];
     const diff = (now.getDay() - targetDay + 7) % 7;
-    return todayStart.getTime() - diff * 86_400_000;
+    return dayBefore(diff).getTime();
   }
 
   const dateTime = label.match(/^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})$/);
   if (dateTime) {
-    const year = dateTime[1] ? Number(dateTime[1]) : now.getFullYear();
-    let time = new Date(year, Number(dateTime[2]) - 1, Number(dateTime[3]), Number(dateTime[4]), Number(dateTime[5])).getTime();
-    if (!dateTime[1] && time > now.getTime() + 86_400_000) {
-      time = new Date(year - 1, Number(dateTime[2]) - 1, Number(dateTime[3]), Number(dateTime[4]), Number(dateTime[5])).getTime();
-    }
-    return time;
+    if (!dateTime[1]) return latestDate(dateTime[2], dateTime[3], dateTime[4], dateTime[5]);
+    return new Date(Number(dateTime[1]), Number(dateTime[2]) - 1, Number(dateTime[3]), Number(dateTime[4]), Number(dateTime[5])).getTime();
   }
 
   const numericDateTime = label.match(/^(?:(\d{4})[/-])?(\d{1,2})[/-](\d{1,2})\s+(\d{1,2}):(\d{2})$/);
   if (numericDateTime) {
-    const year = numericDateTime[1] ? Number(numericDateTime[1]) : now.getFullYear();
-    let time = new Date(
-      year,
+    if (!numericDateTime[1]) return latestDate(numericDateTime[2], numericDateTime[3], numericDateTime[4], numericDateTime[5]);
+    return new Date(
+      Number(numericDateTime[1]),
       Number(numericDateTime[2]) - 1,
       Number(numericDateTime[3]),
       Number(numericDateTime[4]),
       Number(numericDateTime[5]),
     ).getTime();
-    if (!numericDateTime[1] && time > now.getTime() + 86_400_000) {
-      time = new Date(
-        year - 1,
-        Number(numericDateTime[2]) - 1,
-        Number(numericDateTime[3]),
-        Number(numericDateTime[4]),
-        Number(numericDateTime[5]),
-      ).getTime();
-    }
-    return time;
   }
 
   const parsed = Date.parse(label);
@@ -293,12 +293,12 @@ function formatCheckPhoneDisplayTime(timeLabel: string): string {
   const date = new Date(timestamp);
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const dayMs = 86_400_000;
+  const dayBefore = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime();
   const hhmm = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 
   if (timestamp >= todayStart.getTime()) return hhmm;
-  if (timestamp >= todayStart.getTime() - dayMs) return `昨天 ${hhmm}`;
-  if (timestamp >= todayStart.getTime() - 6 * dayMs) {
+  if (timestamp >= dayBefore(1)) return `昨天 ${hhmm}`;
+  if (timestamp >= dayBefore(6)) {
     const names = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
     return `${names[date.getDay()]} ${hhmm}`;
   }
@@ -316,7 +316,8 @@ function formatCheckPhoneRelativeTime(timeLabel: string): string {
   if (timestamp <= 0) return label;
 
   const now = new Date();
-  const diffMs = Math.max(0, now.getTime() - timestamp);
+  if (timestamp > now.getTime()) return label;
+  const diffMs = now.getTime() - timestamp;
   const minuteMs = 60_000;
   const hourMs = 3_600_000;
   const dayMs = 86_400_000;
@@ -350,10 +351,9 @@ function formatCheckPhoneDisplayDate(dateLabel: string): string {
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const dayMs = 86_400_000;
 
   if (dayStart === todayStart.getTime()) return "今天";
-  if (dayStart === todayStart.getTime() - dayMs) return "昨天";
+  if (dayStart === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime()) return "昨天";
   if (date.getFullYear() === now.getFullYear()) return `${date.getMonth() + 1}月${date.getDate()}日`;
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
 }
@@ -401,9 +401,9 @@ function CheckPhoneSticker({
 }) {
   const normalizedLabel = label.trim();
   const cacheKey = `${characterId}:${normalizedLabel}`;
-  const [resolvedUrl, setResolvedUrl] = useState<string | null>(
-    () => checkPhoneStickerUrlCache.get(cacheKey) ?? null,
-  );
+  const [resolved, setResolved] = useState<{ key: string; url: string } | null>(null);
+  // 同一格換了貼圖，不能沿用上一張的網址
+  const resolvedUrl = resolved?.key === cacheKey ? resolved.url : checkPhoneStickerUrlCache.get(cacheKey) ?? null;
 
   useEffect(() => {
     if (!normalizedLabel || resolvedUrl) return;
@@ -411,7 +411,7 @@ function CheckPhoneSticker({
     if (!custom) return;
     if (custom.externalUrl) {
       checkPhoneStickerUrlCache.set(cacheKey, custom.externalUrl);
-      setResolvedUrl(custom.externalUrl);
+      setResolved({ key: cacheKey, url: custom.externalUrl });
       return;
     }
     if (!custom.assetId) return;
@@ -420,7 +420,7 @@ function CheckPhoneSticker({
     resolveCustomStickerUrl(custom.assetId).then((url) => {
       if (!cancelled && url) {
         checkPhoneStickerUrlCache.set(cacheKey, url);
-        setResolvedUrl(url);
+        setResolved({ key: cacheKey, url });
       }
     });
     return () => {
@@ -720,9 +720,11 @@ export function CheckPhoneChatPage({
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const clearedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    clearedRef.current = false;
     setLoaded(false);
     setError(null);
     setSnapshot(null);
@@ -735,8 +737,9 @@ export function CheckPhoneChatPage({
         character.id,
         "chat",
       );
-      if (cancelled) return;
-      setSnapshot(cached);
+      // 讀到之前已經清空，或已經有剛重新整理的，就不用這份舊的
+      if (cancelled || clearedRef.current) return;
+      setSnapshot((current) => current ?? cached);
       setLoaded(true);
     })();
     return () => {
@@ -750,16 +753,16 @@ export function CheckPhoneChatPage({
     setError(null);
     setDebugRawOutput(null);
     const {
-      payload,
+      payload: nextPayload,
       summary,
       error: nextError,
       debugRawOutput: nextDebugRawOutput,
     } = await generateCheckPhoneChat(
       character.id,
-      snapshot?.payload ?? null,
+      payload,
       snapshot?.updatedAt,
     );
-    if (payload) {
+    if (nextPayload) {
       const now = new Date().toISOString();
       const nextSnapshot: CheckPhoneSnapshot<CheckPhoneChatPayload> = {
         id: `${character.id}:chat`,
@@ -768,7 +771,7 @@ export function CheckPhoneChatPage({
         generatedAt: snapshot?.generatedAt ?? now,
         updatedAt: now,
         summary,
-        payload,
+        payload: nextPayload,
       };
       await savePhoneSnapshot(nextSnapshot);
       setSnapshot(nextSnapshot);
@@ -783,6 +786,7 @@ export function CheckPhoneChatPage({
 
   async function handleClear() {
     if (loading) return;
+    clearedRef.current = true;
     await clearPhoneSnapshot(character.id, "chat");
     setSnapshot(null);
     setSelectedTab("conversations");
@@ -794,7 +798,10 @@ export function CheckPhoneChatPage({
     setConfirmClearOpen(false);
   }
 
-  const payload = snapshot?.payload ?? null;
+  const payload = useMemo(
+    () => (snapshot ? recheckCheckPhoneChatPayload(character.id, snapshot.payload) : null),
+    [snapshot, character.id],
+  );
   const [characterRemarkRevision, setCharacterRemarkRevision] = useState(0);
   useEffect(() => {
     const handleRemarkUpdated = (event: Event) => {
@@ -1039,6 +1046,7 @@ export function CheckPhoneChatPage({
               <button
                 type="button"
                 onClick={() => setConfirmClearOpen(true)}
+                disabled={loading}
                 aria-label="清除這頁內容"
                   style={{
                     width: "40px",

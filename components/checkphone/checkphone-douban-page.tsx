@@ -1,7 +1,7 @@
 "use client";
 
 import { Library as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import {
   BookOpen,
@@ -66,9 +66,12 @@ function formatAbsoluteTime(iso: string): string {
 
 function formatJoinedAt(iso?: string): string {
   if (!iso) return "";
+  // 只寫日期的照原樣；有時刻的換成手機所在地的日期
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso.trim())) return iso.trim();
   const value = parseLooseDate(iso);
   if (Number.isNaN(value.getTime())) return "";
-  return value.toISOString().slice(0, 10);
+  const pad = (number: number) => number.toString().padStart(2, "0");
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
 }
 
 function getInitial(name: string): string {
@@ -151,6 +154,8 @@ function ActivityCard({ item }: { item: CheckPhoneDoubanActivityItem }) {
 export function CheckPhoneDoubanPage({ character, onBack }: CheckPhoneDoubanPageProps) {
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneDoubanPayload> | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // 換上新內容就加一；進頁讀到的舊結果晚到時不再套用
+  const refreshSeqRef = useRef(0);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "douban", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
@@ -169,8 +174,9 @@ export function CheckPhoneDoubanPage({ character, onBack }: CheckPhoneDoubanPage
     setDebugParseError(null);
     setDebugNormalizeError(null);
     (async () => {
+      const seq = refreshSeqRef.current;
       const cached = await loadPhoneSnapshot<CheckPhoneDoubanPayload>(character.id, "douban");
-      if (cancelled) return;
+      if (cancelled || seq !== refreshSeqRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -207,6 +213,7 @@ export function CheckPhoneDoubanPage({ character, onBack }: CheckPhoneDoubanPage
         summary,
         payload,
       };
+      refreshSeqRef.current += 1;
       await savePhoneSnapshot(nextSnapshot);
       setSnapshot(nextSnapshot);
     }

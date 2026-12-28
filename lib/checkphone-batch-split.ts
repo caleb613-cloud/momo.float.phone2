@@ -40,8 +40,8 @@ export function splitCheckPhoneBatchOutput<Id extends string>(
     const text = (endMatch ? body.slice(0, endMatch.index) : body).trim();
     const complete = Boolean(endMatch);
     const existing = sections.get(id);
-    // 同一應用出現兩次時，優先保留完整的那段。
-    if (existing && (existing.complete || !complete)) return;
+    // 同一應用出現兩次時，優先保留有內容的，再來才是完整的那段。
+    if (existing && (!text || (existing.text && (existing.complete || !complete)))) return;
     sections.set(id, { text, complete });
   });
 
