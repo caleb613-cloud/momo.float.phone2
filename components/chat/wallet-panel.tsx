@@ -1,5 +1,6 @@
 "use client";
 
+import { plainDigits } from "@/lib/number-draft";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, CreditCard, Plus, Trash2, WalletCards, Wifi } from "lucide-react";
 
@@ -553,7 +554,7 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-2 min-w-0">
                 <span className="ts-12 text-[var(--c-text-title)]">末四碼</span>
-                <input className="ui-input" inputMode="numeric" maxLength={4} value={newCardTail} onChange={event => setNewCardTail(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="0000" />
+                <input className="ui-input" inputMode="numeric" maxLength={4} value={newCardTail} onChange={event => setNewCardTail(plainDigits(event.target.value).replace(/\D/g, "").slice(0, 4))} placeholder="0000" />
               </label>
               <label className="flex flex-col gap-2 min-w-0">
                 <span className="ts-12 text-[var(--c-text-title)]">初始餘額</span>

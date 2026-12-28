@@ -1,5 +1,6 @@
 "use client";
 
+import { plainDigits } from "@/lib/number-draft";
 import { parseMoneyInput } from "@/lib/chat-money";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { CallSttWarningDialog, hideCallSttWarningPermanently, isCallSttWarningHidden } from "./call-stt-warning-dialog";
@@ -146,7 +147,7 @@ export function RedPacketModal({ mode, isGroup, currencySymbol = "$", onSend, on
                             >{currencySymbol}</span>
                             <input
                                 value={amount}
-                                onChange={e => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
+                                onChange={e => setAmount(plainDigits(e.target.value).replace(/[^0-9.]/g, ""))}
                                 placeholder="0.00"
                                 type="text"
                                 inputMode="decimal"
@@ -161,7 +162,7 @@ export function RedPacketModal({ mode, isGroup, currencySymbol = "$", onSend, on
                             <div className="ts-12 text-[var(--c-icon)] mb-1.5">個數</div>
                             <input
                                 value={count}
-                                onChange={e => setCount(e.target.value.replace(/[^0-9]/g, ""))}
+                                onChange={e => setCount(plainDigits(e.target.value).replace(/[^0-9]/g, ""))}
                                 placeholder="1"
                                 type="text"
                                 inputMode="numeric"

@@ -2,6 +2,7 @@
 
 // 聊天資訊 →「他的每一天」→ 他的錢包：開關（預設關）、他現在大約有多少錢、最近的收支。
 // 收支跟著行程走（做完的行程估一次），他收下或給妳的紅包、轉帳、代付也會記。
+import { MONEY_HINT, readNumber } from "@/lib/number-draft";
 import { useEffect, useState, type CSSProperties } from "react";
 import { WalletCards } from "lucide-react";
 import { Input, Toggle } from "@/components/ui/form";
@@ -32,12 +33,14 @@ export function CharWalletSection({ characterId, accent }: { characterId: string
 
   useEffect(() => { setDraft(w.balance == null ? "" : String(w.balance)); }, [w.balance]);
 
+  const [unread, setUnread] = useState(false);
   const saveBalance = () => {
-    const n = Number(draft.replace(/[,\s]/g, ""));
-    if (draft.trim() && Number.isFinite(n) && n !== w.balance) setCharWalletBalance(characterId, n);
+    const n = readNumber(draft);
+    setUnread(!!draft.trim() && n === null);
+    if (n !== null && n !== w.balance) setCharWalletBalance(characterId, n);
   };
 
-  const desc = !w.enabled
+  const desc = unread ? MONEY_HINT : !w.enabled
     ? "他自己的錢：收支跟著行程走，紅包和轉帳也會記；每天會多呼叫幾次 AI（用輔助 API）"
     : w.balance == null
       ? "先填他現在大約有多少錢，才會開始記"
@@ -66,7 +69,7 @@ export function CharWalletSection({ characterId, accent }: { characterId: string
               value={draft}
               placeholder="例如 30000"
               aria-label="他現在大約有多少錢"
-              onChange={e => setDraft(e.target.value)}
+              onChange={e => { setDraft(e.target.value); setUnread(false); }}
               onBlur={saveBalance}
               onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
             />

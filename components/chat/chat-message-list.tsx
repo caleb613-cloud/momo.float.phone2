@@ -92,6 +92,7 @@ function formatListTime(value: string): string {
 const NOT_LOADED: ChatSession[] = [];
 
 type ChatMessageListProps = {
+    initialTab?: "all" | "group";
     /** 清單讀到（或重讀）會話時交給外層，底部分頁列的未讀總數沿用這一份 */
     onSessionsLoaded?: (sessions: ChatSession[]) => void;
     onCloseApp: () => void;
@@ -100,7 +101,7 @@ type ChatMessageListProps = {
     onSelectMascot: () => void;
 };
 
-export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, onSelectMascot, onSessionsLoaded }: ChatMessageListProps) {
+export function ChatMessageList({ initialTab = "all", onCloseApp, activeSession, onSelectSession, onSelectMascot, onSessionsLoaded }: ChatMessageListProps) {
     const pageRef = React.useRef<HTMLDivElement>(null);
     const enter = useChatEntrance("messages", pageRef);
     // 分頁籤黏到標題列下面時才補一片天空遮住捲過去的列
@@ -118,7 +119,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
     useEffect(() => { if (sessions !== NOT_LOADED) onSessionsLoaded?.(sessions); }, [onSessionsLoaded, sessions]);
     const [listFilter, setListFilter] = useState("");
     const [isSearching, setIsSearching] = useState(false);
-    const [listTab, setListTab] = useState<"all" | "private" | "group">("all");
+    const [listTab, setListTab] = useState<"all" | "private" | "group">(initialTab);
     const [showPlusMenu, setShowPlusMenu] = useState(false);
     const plusMenuRef = React.useRef<HTMLSpanElement>(null);
     useEffect(() => {

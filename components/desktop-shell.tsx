@@ -4135,6 +4135,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
         <PhoneChatApp
           key={activeApp}
           initialTab={activeApp === "moments" ? "feeds" : "messages"}
+          initialListTab={activeApp === "group_chat" ? "group" : "all"}
           onClose={() => {
             setActiveApp(null);
             setActiveChatSession(null);

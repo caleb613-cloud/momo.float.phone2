@@ -66,6 +66,8 @@ export type PhoneChatAppProps = {
     initialSessionId?: string | null;
     /** 從桌面「朋友圈」圖示進來時直接停在朋友圈分頁 */
     initialTab?: "messages" | "feeds";
+    /** 訊息清單一打開停在哪個篩選 */
+    initialListTab?: "all" | "group";
     onSessionChange?: (session: ChatSession | null) => void;
     /** 聊天室或 AI 助手開著沒有；AI 助手的 onSessionChange 回報的是 null，分不出來 */
     onRoomOpenChange?: (open: boolean) => void;
@@ -73,7 +75,7 @@ export type PhoneChatAppProps = {
     onShareDone?: () => void;
 };
 
-export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSessionId, initialTab, onSessionChange, onRoomOpenChange, sharePayload, onShareDone }: PhoneChatAppProps) {
+export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSessionId, initialTab, initialListTab, onSessionChange, onRoomOpenChange, sharePayload, onShareDone }: PhoneChatAppProps) {
     const [activeTab, setActiveTab] = useState<TabKey>(initialTab ?? "messages");
     // 聊天資料已經讀進來時直接畫，不先空一格
     const [activeSession, setActiveSession] = useState<ChatSession | null>(() =>
@@ -342,7 +344,7 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
             <OwnCSS own={own} plugins={plugins} scope=".chat-app" css={chatAppCSS} />
             {/* The Main Content Area */}
             <div ref={mainRef} className="chat-main-content relative flex-1 flex flex-col overflow-hidden" {...(activeSession || activeMascot ? { "data-covered-by-room": "" } : {})}>
-                {activeTab === "messages" && <ChatMessageList onSessionsLoaded={handleSessionsLoaded} onCloseApp={onClose} activeSession={activeSession} onSelectSession={(session) => { setActiveMascot(false); setActiveSession(session); }} onSelectMascot={handleSelectMascot} />}
+                {activeTab === "messages" && <ChatMessageList initialTab={initialListTab} onSessionsLoaded={handleSessionsLoaded} onCloseApp={onClose} activeSession={activeSession} onSelectSession={(session) => { setActiveMascot(false); setActiveSession(session); }} onSelectMascot={handleSelectMascot} />}
                 {activeTab === "contacts" && (
                     <ChatContactsList
                         onCloseApp={onClose}
