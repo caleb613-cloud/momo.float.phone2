@@ -696,14 +696,16 @@ export async function runSummarizationPipeline(
  */
 async function recoverProgress(characterId: string): Promise<void> {
     const next = new Map<string, { through: string; late: string[] }>();
+    // 同一刻可能有兩種寫法（進度存成 Z，以前的紀錄是 +08:00）：照時刻對
+    const moment = (at: string): string => { const ms = Date.parse(at); return Number.isNaN(ms) ? at : String(ms); };
     for (const entry of await loadMemoryEntries(characterId, { strict: true })) {
         const from = entry.metadata?.summaryFrom;
         const through = entry.metadata?.summaryThrough;
         if (typeof from !== "string" || typeof through !== "string" || compareTime(through, from) <= 0) continue;
-        if (compareTime(through, next.get(from)?.through ?? "") > 0) next.set(from, { through, late: Array.isArray(entry.metadata?.summaryLate) ? entry.metadata.summaryLate.map(String) : [] });
+        if (compareTime(through, next.get(moment(from))?.through ?? "") > 0) next.set(moment(from), { through, late: Array.isArray(entry.metadata?.summaryLate) ? entry.metadata.summaryLate.map(String) : [] });
     }
     for (;;) {
-        const step = next.get(getLastSummarizedTimestamp(characterId) ?? "");
+        const step = next.get(moment(getLastSummarizedTimestamp(characterId) ?? ""));
         if (!step) return;
         clearLateMessages(characterId, step.late);
         setLastSummarizedTimestamp(characterId, step.through);
