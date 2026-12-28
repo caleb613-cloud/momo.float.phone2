@@ -31,7 +31,8 @@ export type ChatScreenEffectMatch = {
 
 const RAIN_RULES_KEY = "chat-screen-effect-rules";
 const BUILTIN_SETTINGS_KEY = "chat-screen-effect-builtins";
-const MAX_RULES = 50;
+export const CHAT_SCREEN_EFFECT_RULES_MAX = 50;
+const MAX_RULES = CHAT_SCREEN_EFFECT_RULES_MAX;
 const MAX_KEYWORD_LENGTH = 60;
 const MAX_EMOJIS_LENGTH = 16;
 

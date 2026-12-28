@@ -46,7 +46,7 @@ import { isPersonalPushCloudActive, setPersonalPushCloudScheduled } from "@/lib/
 import { loadPushCloudScheduled, savePushCloudScheduled } from "@/lib/cloud-deploy-status";
 import { armIdleReconnectBailout, armTimedWakeBailout, cancelBailoutKey, cancelBailoutPrefix } from "@/lib/push-bailout-client";
 import { loadTimedWakeSchedules, makeTimedWakeId, removeTimedWakeSchedule, saveTimedWakeSchedule, type TimedWakeSchedule } from "@/lib/timed-wake-storage";
-import { IDLE_RECONNECT_MAX_CONSECUTIVE, loadIdleReconnectRules, removeIdleReconnectRule, upsertIdleReconnectRule, type IdleReconnectRule } from "@/lib/idle-reconnect-storage";
+import { IDLE_RECONNECT_MAX_CONSECUTIVE, IDLE_RECONNECT_MAX_RULES, loadIdleReconnectRules, removeIdleReconnectRule, upsertIdleReconnectRule, type IdleReconnectRule } from "@/lib/idle-reconnect-storage";
 import { addChatContact, createOrGetSession } from "@/lib/chat-storage";
 import { kvGet, kvSet, kvRemove } from "@/lib/kv-db";
 import { formatWalletAmount, getWalletBalance, loadWalletState, WALLET_UPDATED_EVENT } from "@/lib/wallet-storage";
@@ -201,6 +201,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
         return () => window.removeEventListener(USER_IDENTITIES_UPDATED_EVENT, syncIdentity);
     }, []);
 
+    const avatarPickRef = useRef(0);
     const handleProfileAvatarChange = async (file?: File) => {
         if (!file) return;
         const currentIdentity = resolveUserIdentity();
@@ -208,8 +209,10 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
             window.alert("請先在設定的「使用者資訊」中建立使用者身份");
             return;
         }
+        const pick = ++avatarPickRef.current;
         try {
             const avatarUrl = await fileToUserAvatarDataUrl(file);
+            if (pick !== avatarPickRef.current) return; // 又選了一張：晚讀完的這張不要
             const identities = loadUserIdentities();
             saveUserIdentities(identities.map(item => (
                 item.id === currentIdentity.id ? { ...item, avatarUrl } : item
@@ -1264,7 +1267,8 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                     setOfflinePushHint(result.error || "開啟失敗。");
                 }
             } else {
-                await disableOfflinePush();
+                const result = await disableOfflinePush();
+                if (!result.ok) { setOfflinePushHint(result.error || "沒有關成功，再試一次。"); return; }
                 setOfflinePushState("off");
                 setOfflinePushHint("已關閉，本裝置不再接收離線推送。");
             }
@@ -1297,9 +1301,11 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
         if (!tmCharId) { setTmHint("請選擇角色。"); return; }
         const amount = Number(tmIdleValue);
         if (!Number.isFinite(amount) || amount <= 0) { setTmHint("請填寫有效的沉默時長。"); return; }
-        const totalMinutes = Math.max(1, Math.round(amount * UNIT_MS[tmIdleUnit] / 60000));
-        if (totalMinutes < 1) { setTmHint("沉默閾值至少 1 分鐘。"); return; }
-        if (totalMinutes > 72 * 60) { setTmHint("最長 72 小時。"); return; }
+        const exactMinutes = amount * UNIT_MS[tmIdleUnit] / 60000;
+        if (exactMinutes < 1) { setTmHint("沉默閾值至少 1 分鐘。"); return; }
+        if (exactMinutes > 72 * 60) { setTmHint("最長 72 小時。"); return; }
+        const totalMinutes = Math.round(exactMinutes);
+        if (loadIdleReconnectRules().filter(item => item.characterId !== tmCharId).length >= IDLE_RECONNECT_MAX_RULES) { setTmHint(`最多 ${IDLE_RECONNECT_MAX_RULES} 條，先刪掉用不到的。`); return; }
         addChatContact(tmCharId);
         const session = createOrGetSession(tmCharId);
         const rule: IdleReconnectRule = {
@@ -1317,7 +1323,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
         const armResult = await armIdleReconnectBailout(rule);
         setTmBusy(false);
         setTmHint(armResult.ok
-            ? `已建立：超過 ${amount}${UNIT_LABEL[tmIdleUnit]}沒訊息時，角色會主動來找你；伺服器離線推送已預約。`
+            ? `已建立：超過 ${totalMinutes === exactMinutes ? `${amount}${UNIT_LABEL[tmIdleUnit]}` : `${totalMinutes}分鐘`}沒訊息時，角色會主動來找你；伺服器離線推送已預約。`
             : `已儲存本機規則，目前無法預約離線推送：${armResult.reason}`);
         refreshTimedSchedules();
     };

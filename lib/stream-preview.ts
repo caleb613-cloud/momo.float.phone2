@@ -10,6 +10,22 @@ import { stripPaceMarks } from "./pace-mark";
 import { stripHiddenBlocksForStream } from "./hidden-blocks";
 
 const TOOL_DIRECTIVE_START_RE = /\[[^\]\r\n]*?(?:執行動作|獲取指令|獲取工具|工具呼叫)\s*[:：]/;
+const TOOL_WORDS: Record<string, string> = { 执行动作: "執行動作", 获取指令: "獲取指令", 获取工具: "獲取工具", 工具调用: "工具呼叫" };
+/** 要送去別處的（朋友圈、群訊息、私信…）：不是在跟她說的，預覽不能先露出來 */
+const OTHER_PLACE_RE = /\[(?:"[^"\]\n]*"|「[^」\]\n]*」)?\s*(朋友圈|群訊息|群消息|評論|评论|回覆|回复|訊息|消息|私信)(?=[\s"「“\]])[^\]\n]*\]/;
+function stripOtherPlaceBlocks(text: string): string {
+    let out = "", rest = text;
+    for (let open = OTHER_PLACE_RE.exec(rest); open; open = OTHER_PLACE_RE.exec(rest)) {
+        out += rest.slice(0, open.index);
+        const body = rest.slice(open.index + open[0].length), end = body.indexOf(`[/${open[1]}]`);
+        if (end >= 0) { rest = body.slice(end + open[1].length + 3); continue; }
+        // 還沒收尾：訊息、私信收到底，其他收到空行（跟寫完之後的收法一樣）
+        const lead = /^\s*/.exec(body)![0].length;
+        const gap = /訊息|消息|私信/.test(open[1]) ? -1 : body.slice(lead).search(/\n[ \t]*\n/);
+        rest = gap >= 0 ? body.slice(lead + gap) : "";
+    }
+    return out + rest;
+}
 const MEDIA_DIRECTIVE_RE = /\[(?:代付請求|音樂分享|語音條|表情包|照片|紅包|轉賬|轉帳|位置|名片|音樂|禮物)\s*[:：][^\]\r\n]*\]/g;
 const INCOMPLETE_MEDIA_DIRECTIVE_RE = /\[(?:代付請求|音樂分享|語音條|表情包|照片|紅包|轉賬|轉帳|位置|名片|音樂|禮物)\s*[:：][^\]\r\n]*$/g;
 
@@ -57,6 +73,8 @@ export function cleanStreamText(raw: string, options?: { stripXmlTags?: readonly
     if (options?.stripLiterals?.length) text = stripLiteralTexts(text, options.stripLiterals);
     // 狀態列、內心整塊剝掉；還沒閉合的（含只到一半的標記）先全部藏著，避免預覽裡閃出內心
     text = stripHiddenBlocksForStream(text);
+    text = text.replace(/(\[[^\]\r\n]*?)(执行动作|获取指令|获取工具|工具调用)(?=\s*[:：])/g, (_, head: string, word: string) => head + TOOL_WORDS[word]);
+    text = stripOtherPlaceBlocks(text);
     // 工具指令引數允許巢狀陣列、括號及字串裡的 ]，複用專案統一解析器，不能用 [^]] 截斷。
     text = stripTextToolDirectives(text);
     const incompleteTool = text.match(TOOL_DIRECTIVE_START_RE);

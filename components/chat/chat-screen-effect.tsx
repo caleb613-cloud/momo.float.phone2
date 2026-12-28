@@ -54,7 +54,9 @@ const DICE_ORIENTATIONS: Record<number, [number, number]> = {
 const DICE_FACES = [1, 2, 3, 4, 5, 6];
 
 function splitEmojis(value: string): string[] {
-    const list = Array.from(value.trim());
+    // 照看到的一顆一顆切：膚色、愛心後面的小符號要跟著本體
+    const text = value.trim();
+    const list = "Segmenter" in Intl ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), part => part.segment).filter(part => part.trim()) : Array.from(text);
     return list.length > 0 ? list : ["🎉"];
 }
 

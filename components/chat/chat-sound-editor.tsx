@@ -34,7 +34,8 @@ export function ChatSoundSourceEditor({ config, emptyHint, canPreview, onPatch, 
     onPatch: (patch: Partial<ChatSoundConfig>) => void;
     onPreview: () => void;
 }) {
-    const [urlDraft, setUrlDraft] = useState("");
+    /** null＝沒有動過，照存著的顯示；空字串＝她自己清空了 */
+    const [urlDraft, setUrlDraft] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const changeFile = async (file?: File) => {
@@ -47,7 +48,7 @@ export function ChatSoundSourceEditor({ config, emptyHint, canPreview, onPatch, 
     };
 
     const applyUrl = () => {
-        const url = urlDraft.trim();
+        const url = (urlDraft ?? "").trim();
         if (!url) return;
         if (!/^(https?:\/\/|data:audio)/i.test(url)) { alert("請輸入 http(s) 開頭的音訊連結"); return; }
         onPatch({ sourceType: "url", value: url });
@@ -74,7 +75,7 @@ export function ChatSoundSourceEditor({ config, emptyHint, canPreview, onPatch, 
                 <div className="chat-sound-editor-actions">
                     <button className="ui-btn ui-btn-ghost h-11 w-11 p-0" disabled={!previewEnabled} onClick={onPreview} aria-label="試聽" title="試聽"><Play size={14} /></button>
                     {hasSource ? (
-                        <button className="ui-btn ui-btn-ghost h-11 w-11 p-0" onClick={() => onPatch({ sourceType: undefined, value: undefined })} aria-label="清除音訊" title="清除音訊"><X size={14} /></button>
+                        <button className="ui-btn ui-btn-ghost h-11 w-11 p-0" onClick={() => { setUrlDraft(null); onPatch({ sourceType: undefined, value: undefined }); }} aria-label="清除音訊" title="清除音訊"><X size={14} /></button>
                     ) : null}
                 </div>
             </div>
@@ -83,7 +84,7 @@ export function ChatSoundSourceEditor({ config, emptyHint, canPreview, onPatch, 
                 <input
                     className="ui-input flex-1 h-8 ts-12"
                     placeholder="音訊網址（mp3、wav）"
-                    value={urlDraft || (config.sourceType === "url" ? config.value || "" : "")}
+                    value={urlDraft ?? (config.sourceType === "url" ? config.value || "" : "")}
                     onChange={event => setUrlDraft(event.target.value)}
                     inputMode="url"
                     autoCapitalize="off"

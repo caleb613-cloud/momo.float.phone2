@@ -135,6 +135,7 @@ async function synthesizeMinimax(text: string, config: VoiceApiConfig, emotion?:
     const data = await response.json();
     if (data.data?.audio) {
         const hexString: string = data.data.audio;
+        if (typeof hexString !== "string" || hexString.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hexString)) throw new Error("Minimax 回傳的音訊壞掉了");
         const bytes = new Uint8Array(hexString.length / 2);
         for (let i = 0; i < hexString.length; i += 2) {
             bytes[i / 2] = parseInt(hexString.substring(i, i + 2), 16);
@@ -174,6 +175,7 @@ async function synthesizeOpenAI(text: string, config: VoiceApiConfig): Promise<B
     }
 
     const blob = await response.blob();
+    if (blob.size === 0) throw new Error("語音服務回了空白的音訊");
     return new Blob([await blob.arrayBuffer()], { type: "audio/mpeg" });
 }
 
@@ -355,7 +357,11 @@ export function playAudioBlobViaMediaElement(blob: Blob): { promise: Promise<voi
     return playAudioBlobElement(blob);
 }
 
+/** 共用播放器現在這一段怎麼收尾；換下一段之前先叫它，等著的人才不會一直等 */
+let finishCurrentElement: (() => void) | null = null;
+
 function playAudioBlobElement(blob: Blob): { promise: Promise<void>; abort: () => void } {
+    finishCurrentElement?.();
     const url = URL.createObjectURL(blob);
     const audio = getSharedAudio();
     audio.muted = false;
@@ -367,12 +373,14 @@ function playAudioBlobElement(blob: Blob): { promise: Promise<void>; abort: () =
     const finalize = () => {
         if (settled) return;
         settled = true;
+        if (finishCurrentElement === finalize) finishCurrentElement = null;
         audio.onended = null;
         audio.onerror = null;
         URL.revokeObjectURL(url);
         try { audio.pause(); audio.removeAttribute("src"); audio.load(); } catch {}
         resolveFn();
     };
+    finishCurrentElement = finalize;
     const promise = new Promise<void>((resolve) => {
         resolveFn = resolve;
         audio.onended = finalize;
