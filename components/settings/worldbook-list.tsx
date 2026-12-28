@@ -51,7 +51,7 @@ export function WorldbookList({ entries }: WorldbookListProps) {
                     {expandedId === entry.uid && (
                         <div className="ui-collapsible-body">
                             <div className="mt-3 flex flex-col gap-2">
-                                <span className="menu-desc font-mono !ts-11">UID: {entry.uid}</span>
+                                <span className="menu-desc font-mono !ts-11">編號：{entry.uid}</span>
                                 <pre className="ui-code-block max-h-60 m-0">
                                     {entry.content}
                                 </pre>

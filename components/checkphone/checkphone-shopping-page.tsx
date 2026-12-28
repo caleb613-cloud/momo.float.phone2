@@ -50,10 +50,10 @@ type ShoppingTranslationPreview = {
 };
 
 const SHOPPING_TABS: Array<{ id: ShoppingTabId; label: string; icon: LucideIcon }> = [
-  { id: "home", label: "Home", icon: Home },
-  { id: "orders", label: "Orders", icon: Truck },
-  { id: "cart", label: "Cart", icon: ShoppingCart },
-  { id: "account", label: "Favorites", icon: Heart },
+  { id: "home", label: "首頁", icon: Home },
+  { id: "orders", label: "訂單", icon: Truck },
+  { id: "cart", label: "購物車", icon: ShoppingCart },
+  { id: "account", label: "收藏", icon: Heart },
 ];
 
 function ShoppingPreview({
@@ -285,7 +285,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                 <ChevronLeft size={22} strokeWidth={2.5} />
               </button>
               <div style={{ display: "flex", flexDirection: "column" }}>
-                <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #888)" }}>Welcome Back 👋</span>
+                <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #888)" }}>歡迎回來 👋</span>
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -304,7 +304,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
             </button>
             <div style={{ flex: 1, minWidth: 0, marginLeft: "12px", display: "flex", alignItems: "center", background: "var(--cp-surface, #fff)", border: "1px solid var(--cph-rule)", borderRadius: "20px", padding: "0 14px", height: "34px", color: "var(--cph-text, #777)", fontSize: "calc(13px*var(--app-text-scale,1))", gap: "10px", boxShadow: "0 3px 12px rgba(0,0,0,0.06)" }}>
               <Search size={17} />
-              <span style={{ flex: 1 }}>{payload?.searchHint || "Search..."}</span>
+              <span style={{ flex: 1 }}>{payload?.searchHint || "搜尋…"}</span>
             </div>
           </>
         )}
@@ -338,7 +338,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
               <div style={{ padding: "0 24px", marginTop: "-4px", marginBottom: "16px" }}>
                 <div style={{ display: "flex", alignItems: "center", background: "var(--cp-surface, #fff)", border: "1px solid var(--cph-rule)", borderRadius: "20px", padding: "0 14px", height: "34px", color: "var(--cph-text, #777)", fontSize: "calc(13px*var(--app-text-scale,1))", gap: "10px", boxShadow: "0 3px 12px rgba(0,0,0,0.06)" }}>
                   <Search size={17} />
-                  <span style={{ flex: 1 }}>{payload.searchHint || "Search..."}</span>
+                  <span style={{ flex: 1 }}>{payload.searchHint || "搜尋…"}</span>
                 </div>
               </div>
             )}
@@ -348,8 +348,8 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                 <>
                   <section>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px" }}>
-                      <h2 style={{ fontSize: "calc(19px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", margin: "0 0 0 4px" }}>Recommended For You</h2>
-                      <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#f46200", fontWeight: 500 }}>See All</span>
+                      <h2 style={{ fontSize: "calc(19px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", margin: "0 0 0 4px" }}>為你推薦</h2>
+                      <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#f46200", fontWeight: 500 }}>看全部</span>
                     </div>
                     <div data-cp-list="" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "16px" }}>
                       {payload.recommendations.map((item) => (
@@ -381,7 +381,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
               )}
               {selectedTab === "cart" && (
                 <section style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                  <h2 style={{ fontSize: "calc(19px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", margin: "0 0 8px 4px" }}>Cart</h2>
+                  <h2 style={{ fontSize: "calc(19px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", margin: "0 0 8px 4px" }}>購物車</h2>
                   {payload.cartItems.length === 0 ? <div data-cp-list="" /> : null}
                   {payload.cartItems.map((item) => (
                     <button
@@ -389,7 +389,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                       type="button"
                       onClick={() => {
                         setTranslationPreview(null);
-                        setSelectedProduct(toProductDetail(item, { detailLabel: "Inner Thoughts" }));
+                        setSelectedProduct(toProductDetail(item, { detailLabel: "內心想法" }));
                       }}
                       style={{ width: "100%", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", background: "var(--cp-surface, #fff)", borderRadius: "16px", padding: "16px", display: "flex", alignItems: "center", border: "none", boxShadow: "0 4px 20px rgba(0,0,0,0.03)", gap: "16px", textAlign: "left" }}
                     >
@@ -416,15 +416,15 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                   {payload.cartItems.length > 0 && (
                      <div style={{ marginTop: "16px", background: "var(--cp-surface, #fff)", borderRadius: "16px", padding: "20px", boxShadow: "0 4px 20px rgba(0,0,0,0.03)" }}>
                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #666)", marginBottom: "12px" }}>
-                         <span>Order Amount</span>
+                         <span>訂單金額</span>
                          <span style={{ color: "var(--cph-ink, #222)", fontWeight: 500 }}>{formatMoney(cartTotals.orderAmount, cartCurrency)}</span>
                        </div>
                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #666)", marginBottom: "16px" }}>
-                         <span>Discount</span>
+                         <span>折扣</span>
                          <span style={{ color: "var(--cph-ink, #222)", fontWeight: 500 }}>{formatMoney(cartTotals.discount > 0 ? -cartTotals.discount : 0, cartCurrency)}</span>
                        </div>
                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "calc(14px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "bold", borderTop: "1px dashed #eee", paddingTop: "16px", marginBottom: "24px" }}>
-                         <span>Total Payment</span>
+                         <span>付款總額</span>
                          <span>{formatMoney(cartTotals.totalPayment, cartCurrency)}</span>
                        </div>
                        <button aria-hidden="true" tabIndex={-1} data-cp-deco="" style={{ width: "100%", background: "#ff6b00", color: "#fff", borderRadius: "24px", padding: "14px 0", fontSize: "calc(14px*var(--app-text-scale,1))", fontWeight: "bold", border: "none" }}>Checkout</button>
@@ -435,7 +435,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
 
               {selectedTab === "orders" && (
                 <section style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                  <h2 style={{ fontSize: "calc(19px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", margin: "0 0 8px 4px" }}>Orders</h2>
+                  <h2 style={{ fontSize: "calc(19px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", margin: "0 0 8px 4px" }}>訂單</h2>
                   {payload.orders.length === 0 ? <div data-cp-list="" /> : null}
                   {payload.orders.map((order) => (
                     <button
@@ -459,7 +459,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                           <div style={{ display: "flex", flexDirection: "column", transform: "translateY(10px)" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                               <span style={{ flex: 1, minWidth: 0, fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #333)" }}>{renderShoppingCardText(order.summary)}</span>
-                              <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)", whiteSpace: "nowrap" }}>{order.items.length} items</span>
+                              <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)", whiteSpace: "nowrap" }}>{order.items.length} 件</span>
                             </div>
                             <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #888)", marginTop: "4px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{order.timeLabel}</span>
                           </div>
@@ -475,7 +475,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
 
               {selectedTab === "account" && (
                 <section style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                  <h2 style={{ fontSize: "calc(19px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", margin: "0 0 8px 4px" }}>Favorites</h2>
+                  <h2 style={{ fontSize: "calc(19px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", margin: "0 0 8px 4px" }}>收藏</h2>
                   <div data-cp-list="" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "16px" }}>
                     {payload.savedItems.map((item) => (
                       <button
@@ -483,7 +483,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                         type="button"
                         onClick={() => {
                           setTranslationPreview(null);
-                          setSelectedProduct(toProductDetail(item, { detailLabel: "Inner Thoughts" }));
+                          setSelectedProduct(toProductDetail(item, { detailLabel: "內心想法" }));
                         }}
                         style={{ minWidth: 0, maxWidth: "100%", boxSizing: "border-box", background: "var(--cp-surface, #fff)", borderRadius: "16px", padding: "12px", display: "flex", flexDirection: "column", textAlign: "left", border: "none", boxShadow: "0 4px 20px rgba(0,0,0,0.03)", position: "relative" }}
                       >
@@ -545,7 +545,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
               }} style={{ background: "var(--cp-surface, #fff)", width: "34px", height: "34px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--cph-ink, #333)", border: "1px solid var(--cph-rule)", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" }}>
                 <ChevronLeft size={20} />
               </button>
-              <strong style={{ position: "absolute", left: "50%", bottom: "20px", transform: "translateX(-50%)", fontSize: "calc(16px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: 600 }}>Product Details</strong>
+              <strong style={{ position: "absolute", left: "50%", bottom: "20px", transform: "translateX(-50%)", fontSize: "calc(16px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: 600 }}>商品詳情</strong>
               <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" style={{ background: "var(--cp-surface, #fff)", width: "34px", height: "34px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--cph-ink, #333)", border: "1px solid var(--cph-rule)", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" }}>
                 <Heart size={17} />
               </button>
@@ -575,12 +575,12 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
 
                <div style={{ marginTop: "4px", display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: "14px" }}>
                   <div style={{ display: "flex", flexDirection: "column" }}>
-                    <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>Price</span>
+                    <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>價格</span>
                     <strong style={{ fontSize: "calc(18px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)" }}>{selectedProduct.priceLabel}</strong>
                   </div>
                   <button aria-hidden="true" tabIndex={-1} data-cp-deco="" style={{ background: "#222", color: "#fff", border: "none", borderRadius: "24px", padding: "12px 28px", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "bold", display: "flex", alignItems: "center", gap: "8px" }}>
                     <ShoppingCart size={16} />
-                    Add to Cart
+                    加入購物車
                   </button>
                </div>
             </div>
@@ -596,27 +596,27 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                }} style={{ width: "40px", height: "40px", borderRadius: "50%", border: "1px solid var(--cph-rule)", background: "var(--cp-surface, #fff)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--cph-ink, #333)" }}>
                   <ChevronLeft size={20} strokeWidth={2.5} />
                </button>
-               <strong style={{ fontSize: "calc(16px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)" }}>Order Details</strong>
+               <strong style={{ fontSize: "calc(16px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)" }}>訂單詳情</strong>
                <div style={{ width: "40px" }} />
             </header>
 
             <div className="cp-scroll-guard" style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}>
                <div style={{ background: "var(--cp-surface, #fff)", borderRadius: "20px", padding: "20px", boxShadow: "0 4px 20px rgba(0,0,0,0.02)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "16px" }}>
-                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>Order Status</span>
+                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>訂單狀態</span>
                     <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#ff6b00", fontWeight: 600 }}>{activeOrder.statusLabel}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
-                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>Merchant</span>
+                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>商家</span>
                     <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: 500 }}>{activeOrder.merchantLabel}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>Order Date</span>
+                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>下單時間</span>
                     <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: 500 }}>{activeOrder.timeLabel}</span>
                   </div>
                </div>
 
-               <h3 style={{ fontSize: "calc(14px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", margin: "8px 0 0 0" }}>Items</h3>
+               <h3 style={{ fontSize: "calc(14px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", margin: "8px 0 0 0" }}>商品</h3>
                <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 {activeOrder.items.map((item) => (
                   <button
@@ -644,18 +644,18 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
 
                {activeOrder.note ? (
                  <div style={{ background: "var(--cp-surface, #fff)", borderRadius: "20px", padding: "20px", boxShadow: "0 4px 20px rgba(0,0,0,0.02)" }}>
-                    <h4 style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", marginBottom: "8px" }}>Inner Thoughts</h4>
+                    <h4 style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", marginBottom: "8px" }}>內心想法</h4>
                     <p style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #666)", margin: 0 }}><CheckPhoneBilingualText text={activeOrder.note} tone="shopping" /></p>
                  </div>
                ) : null}
 
                <div style={{ background: "var(--cp-surface, #fff)", borderRadius: "20px", padding: "20px", boxShadow: "0 4px 20px rgba(0,0,0,0.02)", marginTop: "auto" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #666)", marginBottom: "12px" }}>
-                    <span>Total Items</span>
+                    <span>商品數</span>
                     <span style={{ color: "var(--cph-ink, #222)", fontWeight: 500 }}>{activeOrder.items.length}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "calc(16px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "bold", borderTop: "1px dashed #eee", paddingTop: "16px" }}>
-                    <span>Amount Paid</span>
+                    <span>實付金額</span>
                     <span style={{ color: "#ff6b00" }}>{activeOrder.totalLabel}</span>
                   </div>
                </div>
@@ -679,7 +679,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
             <div className="cp-shopping-translation-head">
               <span>中文翻譯</span>
               <button type="button" onClick={() => setTranslationPreview(null)}>
-                Close
+                關閉
               </button>
             </div>
             <p className="cp-shopping-translation-original">{translationPreview.original}</p>

@@ -35,7 +35,7 @@ export function RegexList({ data }: RegexListProps) {
                         </div>
 
                         <div className="flex gap-2 ts-12" style={{ color: "var(--c-icon)" }}>
-                            <span>Placement: {script.placement.join(", ")}</span>
+                            <span>套用位置：{script.placement.join(", ")}</span>
                         </div>
                     </div>
 
@@ -51,7 +51,7 @@ export function RegexList({ data }: RegexListProps) {
                                 <div>
                                     <div className="ts-12 mb-1" style={{ color: "var(--c-icon)" }}>替換成</div>
                                     <div className="p-2 rounded font-mono ts-12 break-all whitespace-pre-wrap" style={{ background: "var(--c-card)", border: "1px solid var(--c-panel-border)", color: "var(--c-success)" }}>
-                                        {script.replaceString || "(empty)"}
+                                        {script.replaceString || "（空白）"}
                                     </div>
                                 </div>
                             </div>

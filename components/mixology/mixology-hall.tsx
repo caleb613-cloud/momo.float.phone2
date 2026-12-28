@@ -4,6 +4,7 @@
 // 雙列瀑布 / 寬卡列表 + 詳情彈層（入櫃·按讚·評論樓中樓）。官網專用，
 // 未配後端（自部署）或表未建時按「還沒開張」處理，不打擾本地玩法。
 
+import { CLOUD_NOT_SET_TEXT } from "@/lib/server-error-text";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CornerDownRight, Heart, Inbox, Loader2, Pencil, Trash2, Wine, X } from "lucide-react";
@@ -367,7 +368,7 @@ export function MixologyHall({
             }
         } catch (error) {
             const message = error instanceof Error ? error.message : "暫時連不上後廚。";
-            const permanent = /missing_supabase_env/.test(message);
+            const permanent = message === CLOUD_NOT_SET_TEXT;
             const text = permanent ? "酒材頁和配方頁只在官網營業——本地部署沒有聯網後端。" : message;
             // 未配後端是會話內永久狀態：快取住，自部署環境切 TAG 不反覆空打；
             // 瞬時網路錯誤不快取，下次切換自動重試

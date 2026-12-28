@@ -4478,7 +4478,7 @@ async function mcpRequest(
         const json = parseMcpJsonRpcText(res.text);
         return { result: json.result, error: normalizeMcpJsonRpcError(json.error), headers: res.headers };
     } catch {
-        return { error: { code: -1, message: "Invalid JSON response" }, headers: res.headers };
+        return { error: { code: -1, message: "對方伺服器回的內容讀不懂" }, headers: res.headers };
     }
 }
 
@@ -5054,7 +5054,7 @@ function renderMcpOAuthPopupLoading(popup: Window, server: McpServerConfig): voi
     const targetName = /notion/i.test(`${server.name} ${server.url}`) ? "Notion" : "MCP";
     const title = `正在連線 ${targetName}`;
     const html = `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-TW">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">

@@ -293,7 +293,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                                 title="點選更換使用者資料頭像"
                             >
                                 {identity?.avatarUrl ? (
-                                    <img src={identity.avatarUrl} alt="User Avatar" className="w-full h-full object-cover" />
+                                    <img src={identity.avatarUrl} alt="使用者頭像" className="w-full h-full object-cover" />
                                 ) : (
                                     <User size={38} color="var(--c-icon)" />
                                 )}
@@ -765,9 +765,9 @@ function ApiLogViewer({ onBack }: { onBack: () => void }) {
                                                     <span className="menu-desc">{log.messages.length} 則訊息</span>
                                                 </div>
                                                 <div className="menu-desc mt-1 flex gap-3 flex-wrap">
-                                                    {log.model && <span>Model: {log.model}</span>}
+                                                    {log.model && <span>模型：{log.model}</span>}
                                                     {log.usage && (
-                                                        <span>Tokens: {log.usage.prompt_tokens ?? "—"} / {log.usage.completion_tokens ?? "—"} / {log.usage.total_tokens ?? "—"}</span>
+                                                        <span>用量（送出／回覆／合計）：{log.usage.prompt_tokens ?? "—"} / {log.usage.completion_tokens ?? "—"} / {log.usage.total_tokens ?? "—"}</span>
                                                     )}
                                                 </div>
                                             </div>
@@ -783,7 +783,7 @@ function ApiLogViewer({ onBack }: { onBack: () => void }) {
                                         {isOpen && (
                                             <div className="api-log-panel">
                                                 <div className="font-bold px-1 pt-3 pb-2 text-[var(--c-warning)]">
-                                                    Prompt ({log.messages.length} 則訊息)
+                                                    提示詞（{log.messages.length} 則訊息）
                                                 </div>
                                                 {log.messages.map((m, i) => (
                                                     <div key={i} className="api-log-entry" data-role={m.role}>

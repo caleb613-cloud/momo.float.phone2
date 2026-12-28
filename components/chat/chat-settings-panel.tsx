@@ -605,7 +605,7 @@ export function ChatSettingsPanel({
 
     const characterName = session.isGroup
         ? (groupName || session.groupName || "群聊")
-        : (alias || character?.name || `User_${session.contactId.slice(-4)}`);
+        : (alias || character?.name || `使用者 ${session.contactId.slice(-4)}`);
 
     const exportChatRecords = async () => {
         if (chatTransferBusy) return;

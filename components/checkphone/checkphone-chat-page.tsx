@@ -63,28 +63,28 @@ type ChatTextPart =
 const CHAT_TABS: Array<{ id: ChatTabId; label: string; title: string; description: string; icon: LucideIcon }> = [
   {
     id: "conversations",
-    label: "Chats",
+    label: "聊天",
     title: "Chats",
     description: "Private threads and recent words.",
     icon: MessageCircle,
   },
   {
     id: "groups",
-    label: "Groups",
+    label: "群組",
     title: "Group Chats",
     description: "Shared rooms and loose plans.",
     icon: Users,
   },
   {
     id: "moments",
-    label: "Moments",
+    label: "動態",
     title: "Moments",
     description: "Public traces from the day.",
     icon: Aperture,
   },
   {
     id: "contacts",
-    label: "Contacts",
+    label: "聯絡人",
     title: "Contacts",
     description: "Names and nearby orbits.",
     icon: UserCircle,
@@ -689,7 +689,7 @@ function CheckPhoneChatComposer() {
             whiteSpace: "nowrap",
           }}
         >
-          Type a message...
+          輸入訊息…
         </span>
         <Smile size={17} strokeWidth={2} style={{ flexShrink: 0 }} />
       </div>
@@ -1735,7 +1735,7 @@ export function CheckPhoneChatPage({
                       }}
                     >
                       <Search size={16} strokeWidth={2.1} />
-                      <span>Search contacts...</span>
+                      <span>搜尋聯絡人…</span>
                     </div>
                   {payload.contacts.map((item) => (
                     <article

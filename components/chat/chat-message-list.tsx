@@ -437,7 +437,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                                         )}
                                     </div>
                                     <div className="menu-label-group">
-                                        <div className="ts-18 font-bold text-[var(--c-text-title)] mb-1">{searchResult.name || "UNNAMED"}</div>
+                                        <div className="ts-18 font-bold text-[var(--c-text-title)] mb-1">{searchResult.name || "未命名"}</div>
                                         <div className="menu-desc">帳號：{searchResult.wechatID || searchResult.id}</div>
                                     </div>
                                 </div>
@@ -736,7 +736,7 @@ function SessionItem({ session, onSelect, isPinned }: { session: ChatSession, on
             <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center gap-1">
                 <div className="flex justify-between items-center">
                     <span className="ts-16 font-medium text-[var(--c-text-title)] truncate">
-                        {isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || `User_${session.contactId.slice(-4)}`)}
+                        {isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || `使用者 ${session.contactId.slice(-4)}`)}
                     </span>
                     <span className="chat-inbox-time ts-12 text-[var(--c-icon)] font-medium">
                         {formatListTime(displayTime)}

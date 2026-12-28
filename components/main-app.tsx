@@ -173,7 +173,7 @@ function SplashScreen({ ready = false, onEnter }: { ready?: boolean; onEnter?: (
                 className={ready ? "splash-enter-button splash-enter-button-show" : "splash-enter-button"}
                 onClick={onEnter}
                 disabled={!ready}
-                aria-label="Enter"
+                aria-label="進入"
               >
                 <ArrowRight size={18} strokeWidth={1.8} />
               </button>

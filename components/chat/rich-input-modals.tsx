@@ -47,7 +47,7 @@ export function PhotoInputModal({ onSend, onClose }: PhotoInputModalProps) {
                     {imageDataUrl ? (
                         <img
                             src={imageDataUrl}
-                            alt="preview"
+                            alt="預覽圖"
                             className="w-full h-auto rounded-xl"
                             style={{ maxHeight: "240px", objectFit: "contain" }}
                         />

@@ -132,15 +132,15 @@ function buildDisplayedPrompts(preset: PresetConfig): Prompt[] {
 type AppFilterMode = "highlight" | "only-show" | "collapse" | "group-collapse";
 
 const GENERATION_PARAMETER_OPTIONS: Array<{ key: GenerationParameterKey; label: string; title: string }> = [
-    { key: "temperature", label: "Temperature", title: "Temperature" },
+    { key: "temperature", label: "溫度", title: "溫度（Temperature）" },
     { key: "top_p", label: "Top P", title: "Top P" },
     { key: "top_k", label: "Top K", title: "Top K" },
     { key: "min_p", label: "Min P", title: "Min P" },
     { key: "top_a", label: "Top A", title: "Top A" },
-    { key: "repetition_penalty", label: "重複懲罰", title: "Repetition Penalty" },
-    { key: "frequency_penalty", label: "頻率懲罰", title: "Frequency Penalty" },
-    { key: "presence_penalty", label: "存在懲罰", title: "Presence Penalty" },
-    { key: "max_tokens", label: "Max Tokens", title: "Max Tokens" },
+    { key: "repetition_penalty", label: "重複懲罰", title: "重複懲罰（Repetition Penalty）" },
+    { key: "frequency_penalty", label: "頻率懲罰", title: "頻率懲罰（Frequency Penalty）" },
+    { key: "presence_penalty", label: "存在懲罰", title: "存在懲罰（Presence Penalty）" },
+    { key: "max_tokens", label: "回覆上限", title: "回覆長度上限（Max Tokens）" },
 ];
 
 type PromptRenderItem =

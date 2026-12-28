@@ -1,5 +1,6 @@
 "use client";
 
+import { serverErrorText } from "./server-error-text";
 import { settleChatMemory } from "./chat-memory-settle";
 import type { CustomAppPermission, CustomAppPromptProfile, InstalledCustomApp } from "./custom-app-types";
 import {
@@ -1046,7 +1047,7 @@ export async function synthesizeCustomAppSpeech(app: InstalledCustomApp, record:
 export function recognizeCustomAppSpeech(app: InstalledCustomApp, record: Record<string, unknown>): Promise<Record<string, unknown>> {
   const config = resolveCustomAppVoiceConfig(app, record);
   if (config && config.enableSTT === false) throw new Error("當前語音配置未啟用 STT。");
-  const lang = cleanText(record.lang ?? record.language, 20) || "zh-CN";
+  const lang = cleanText(record.lang ?? record.language, 20) || "zh-TW";
   const timeoutMs = Math.max(1000, Math.min(60_000, Number(record.timeoutMs ?? 15_000) || 15_000));
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -1171,7 +1172,7 @@ export async function cloneCustomAppVoice(app: InstalledCustomApp, record: Recor
   const response = await fetch("/api/voice/minimax-clone", { method: "POST", body: form });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data?.ok === false) {
-    throw new Error(cleanText(data?.message ?? data?.error, 500) || `voice.clone 失敗 (${response.status})`);
+    throw new Error(cleanText(data?.message, 500) || serverErrorText(cleanText(data?.error, 500), response.status));
   }
   const clonedVoice = {
     id: voiceId,

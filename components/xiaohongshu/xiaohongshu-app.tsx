@@ -439,7 +439,7 @@ function NoteDetailSlider({
         {imageIds.map((id, idx) => (
           <div key={id || idx} className="xhs-note-slider-item">
             {imageMap[id] ? (
-              <img src={imageMap[id]} alt={`Slide ${idx + 1}`} className="xhs-note-real-image" />
+              <img src={imageMap[id]} alt={`第 ${idx + 1} 張`} className="xhs-note-real-image" />
             ) : (
               <div className="cp-xhs-cover cp-xhs-cover--ivory" style={{ width: "100%", height: "100%" }} />
             )}
@@ -3155,7 +3155,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                     <div className="xhs-publish-images-grid">
                       {(draft.images || [draft.image!]).map((img, idx) => (
                         <div key={img.assetId || idx} className="xhs-publish-grid-item">
-                          <img src={img.dataUrl} alt={`Preview ${idx + 1}`} />
+                          <img src={img.dataUrl} alt={`預覽圖 ${idx + 1}`} />
                           <button
                             type="button"
                             className="xhs-publish-img-remove"
@@ -3460,7 +3460,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                   <input
                     className="xhs-profile-edit-pill"
                     value={profileDraft.ipLocation}
-                    placeholder="北京"
+                    placeholder="例：台灣"
                     onChange={event => setProfileDraft(prev => ({ ...prev, ipLocation: event.target.value }))}
                   />
                 </div>

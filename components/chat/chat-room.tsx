@@ -6186,7 +6186,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                             {offlineMode ? "線下 · " : ""}
                             {session.isGroup
                                 ? `${session.groupName || "群聊"}(${(session.participantIds?.length || 0) + (session.isSpectator ? 0 : 1)})`
-                                : (session.alias || character?.name || `User_${session.contactId.slice(-4)}`)}
+                                : (session.alias || character?.name || `使用者 ${session.contactId.slice(-4)}`)}
                         </span>
                         {!(isGenerating || isOfflineGenerating) && headerPresence && (
                             <span className="chat-typing-indicator chat-presence" data-status={headerPresence.status}>

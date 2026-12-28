@@ -41,9 +41,9 @@ type CheckPhoneRedditPageProps = {
 type RedditTabId = "posts" | "comments" | "about";
 
 const REDDIT_TABS: Array<{ id: RedditTabId; label: string }> = [
-  { id: "posts", label: "Posts" },
-  { id: "comments", label: "Comments" },
-  { id: "about", label: "About" },
+  { id: "posts", label: "貼文" },
+  { id: "comments", label: "留言" },
+  { id: "about", label: "關於" },
 ];
 
 function formatCompactCount(value: number): string {
@@ -60,27 +60,27 @@ function formatRedditTime(iso: string): string {
   const minute = 60 * 1000;
   const hour = 60 * minute;
   const day = 24 * hour;
-  if (diffMs < minute) return "now";
-  if (diffMs < hour) return `${Math.max(1, Math.floor(diffMs / minute))}m`;
-  if (diffMs < day) return `${Math.floor(diffMs / hour)}h`;
-  if (diffMs < day * 7) return `${Math.floor(diffMs / day)}d`;
-  return value.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (diffMs < minute) return "剛剛";
+  if (diffMs < hour) return `${Math.max(1, Math.floor(diffMs / minute))} 分鐘`;
+  if (diffMs < day) return `${Math.floor(diffMs / hour)} 小時`;
+  if (diffMs < day * 7) return `${Math.floor(diffMs / day)} 天`;
+  return value.toLocaleDateString("zh-TW", { month: "short", day: "numeric" });
 }
 
 function formatCakeDay(iso: string): string {
   const value = parseLooseDate(iso);
   if (Number.isNaN(value.getTime())) return iso;
-  return value.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return value.toLocaleDateString("zh-TW", { month: "short", day: "numeric", year: "numeric" });
 }
 
 function getAccountAgeLabel(iso: string): string {
   const value = parseLooseDate(iso);
   if (Number.isNaN(value.getTime())) return "-";
   const diffDays = Math.max(1, Math.floor((Date.now() - value.getTime()) / (24 * 60 * 60 * 1000)));
-  if (diffDays < 60) return `${diffDays}d`;
+  if (diffDays < 60) return `${diffDays} 天`;
   const months = Math.max(1, Math.floor(diffDays / 30));
-  if (months < 24) return `${months}mo`;
-  return `${Math.max(1, Math.floor(months / 12))}y`;
+  if (months < 24) return `${months} 個月`;
+  return `${Math.max(1, Math.floor(months / 12))} 年`;
 }
 
 function normalizeRedditHandle(handle: string, fallbackName: string): string {
@@ -156,12 +156,12 @@ function RedditPostCard({ post }: { post: CheckPhoneRedditPost }) {
 
       <div className="cp-reddit-insight-line">
         <Eye size={14} strokeWidth={2} />
-        <span>{formatCompactCount(post.viewCount)} views</span>
-        <strong>See More Insights</strong>
+        <span>{formatCompactCount(post.viewCount)} 次瀏覽</span>
+        <strong>查看更多數據</strong>
       </div>
 
       <div className="cp-reddit-thought-card">
-        <span>Innerthought</span>
+        <span>內心想法</span>
         <CheckPhoneBilingualText text={post.innerThought} className="cp-reddit-thought-text" tone="reddit" />
       </div>
     </article>
@@ -181,7 +181,7 @@ function RedditCommentCard({ comment }: { comment: CheckPhoneRedditComment }) {
       </div>
 
       <div className="cp-reddit-reply-context">
-        <span>Commented on:</span>
+        <span>留言在：</span>
         <CheckPhoneBilingualText text={comment.postTitle} className="cp-reddit-reply-title" tone="reddit" />
       </div>
       <CheckPhoneBilingualText text={comment.body} className="cp-reddit-feed-body" tone="reddit" />
@@ -199,12 +199,12 @@ function RedditCommentCard({ comment }: { comment: CheckPhoneRedditComment }) {
 
       <div className="cp-reddit-insight-line">
         <Eye size={14} strokeWidth={2} />
-        <span>{formatCompactCount(comment.viewCount)} views</span>
-        <strong>See More Insights</strong>
+        <span>{formatCompactCount(comment.viewCount)} 次瀏覽</span>
+        <strong>查看更多數據</strong>
       </div>
 
       <div className="cp-reddit-thought-card">
-        <span>Innerthought</span>
+        <span>內心想法</span>
         <CheckPhoneBilingualText text={comment.innerThought} className="cp-reddit-thought-text" tone="reddit" />
       </div>
     </article>
@@ -353,7 +353,7 @@ export function CheckPhoneRedditPage({ character, onBack }: CheckPhoneRedditPage
           <div className="cp-reddit-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>Reddit</p>
-            <span className="cp-reddit-hint">Tap refresh to load Posts, Comments, and About.</span>
+            <span className="cp-reddit-hint">點重新整理，同步貼文、留言和個人資料</span>
           </div>
         )}
 
@@ -391,29 +391,29 @@ export function CheckPhoneRedditPage({ character, onBack }: CheckPhoneRedditPage
                 <div className="cp-reddit-avatar">{avatarInitial}</div>
                 <div className="cp-reddit-name-row">
                   <h2>{displayName}</h2>
-                  <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-reddit-edit-button">Edit</button>
+                  <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-reddit-edit-button">編輯</button>
                 </div>
                 <div className="cp-reddit-profile-meta">
                   <span>{displayHandle}</span>
-                  <span>{formatCompactCount(payload.profile.followers)} followers</span>
+                  <span>{formatCompactCount(payload.profile.followers)} 位粉絲</span>
                 </div>
                 <CheckPhoneBilingualText text={payload.profile.bio} className="cp-reddit-profile-bio" tone="light" />
 
                 <div className="cp-reddit-link-row">
-                  <span><Plus size={12} strokeWidth={2.4} /> Add Social Link</span>
-                  <span><Shield size={12} strokeWidth={2.4} /> 0 achievements</span>
+                  <span><Plus size={12} strokeWidth={2.4} /> 新增社群連結</span>
+                  <span><Shield size={12} strokeWidth={2.4} /> 0 個成就</span>
                 </div>
 
                 <div className="cp-reddit-metrics">
                   <RedditMetric value={formatCompactCount(totalKarma)} label="Karma" />
-                  <RedditMetric value={formatCompactCount(payload.posts.length)} label="Contributions" />
-                  <RedditMetric value={getAccountAgeLabel(payload.profile.cakeDay)} label="Account Age" />
-                  <RedditMetric value={formatCompactCount(activeCommunityCount)} label="Active In" />
+                  <RedditMetric value={formatCompactCount(payload.posts.length)} label="貢獻" />
+                  <RedditMetric value={getAccountAgeLabel(payload.profile.cakeDay)} label="帳號年齡" />
+                  <RedditMetric value={formatCompactCount(activeCommunityCount)} label="活躍社群" />
                 </div>
               </section>
             </header>
 
-            <div className="cp-reddit-tabs" role="tablist" aria-label="Reddit sections">
+            <div className="cp-reddit-tabs" role="tablist" aria-label="Reddit 分頁">
               {REDDIT_TABS.map((tab) => (
                 <button
                   key={tab.id}
@@ -447,23 +447,23 @@ export function CheckPhoneRedditPage({ character, onBack }: CheckPhoneRedditPage
             {selectedTab === "about" && (
               <section className="cp-reddit-about">
                 <article className="cp-reddit-about-card">
-                  <h3>Profile Stats</h3>
+                  <h3>個人數據</h3>
                   <div className="cp-reddit-about-grid">
                     <div>
                       <strong>{formatCompactCount(payload.profile.postKarma)}</strong>
-                      <span>Post Karma</span>
+                      <span>貼文 Karma</span>
                     </div>
                     <div>
                       <strong>{formatCompactCount(payload.profile.commentKarma)}</strong>
-                      <span>Comment Karma</span>
+                      <span>留言 Karma</span>
                     </div>
                     <div>
                       <strong>{formatCompactCount(payload.posts.length + payload.comments.length)}</strong>
-                      <span>Contributions</span>
+                      <span>貢獻</span>
                     </div>
                     <div>
                       <strong>{formatCompactCount(activeCommunityCount)}</strong>
-                      <span>Active In</span>
+                      <span>活躍社群</span>
                     </div>
                   </div>
                 </article>
@@ -471,7 +471,7 @@ export function CheckPhoneRedditPage({ character, onBack }: CheckPhoneRedditPage
                 <article className="cp-reddit-about-card cp-reddit-cake-card">
                   <Cake size={19} strokeWidth={2.2} />
                   <div>
-                    <strong>Cake Day</strong>
+                    <strong>加入紀念日</strong>
                     <span>{formatCakeDay(payload.profile.cakeDay)}</span>
                   </div>
                 </article>
@@ -482,10 +482,10 @@ export function CheckPhoneRedditPage({ character, onBack }: CheckPhoneRedditPage
       </main>
 
       {payload && (
-        <nav className="cp-reddit-bottom-nav" aria-label="Reddit navigation">
-          <span className="is-active"><Home size={20} strokeWidth={2.35} />Home</span>
-          <span><Bell size={20} strokeWidth={2.35} />Inbox</span>
-          <span><UserRound size={20} strokeWidth={2.35} />You</span>
+        <nav className="cp-reddit-bottom-nav" aria-label="Reddit 導覽">
+          <span className="is-active"><Home size={20} strokeWidth={2.35} />首頁</span>
+          <span><Bell size={20} strokeWidth={2.35} />收件匣</span>
+          <span><UserRound size={20} strokeWidth={2.35} />你</span>
         </nav>
       )}
 

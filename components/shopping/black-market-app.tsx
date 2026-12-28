@@ -1385,7 +1385,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
 
   async function copySceneMessage(content: string): Promise<void> {
     try {
-      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) throw new Error("這個瀏覽器不能自動複製");
       await navigator.clipboard.writeText(content);
       showNotice("success", "已複製");
     } catch {
@@ -2014,7 +2014,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         <div className="cp-black-market-card-title">
           <div>
             <strong>{template.title}</strong>
-            <em>SELLER · {template.authorName.trim() || "匿名賣家"}</em>
+            <em>賣家 · {template.authorName.trim() || "匿名賣家"}</em>
           </div>
         </div>
         <div className="cp-black-market-card-divider" />
@@ -2025,7 +2025,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         <div className="cp-black-market-card-actions">
           <button type="button" onClick={() => openTemplateInfo(template.id)}>
             <Eye size={15} />
-            INFO
+            介紹
           </button>
           <button
             type="button"
@@ -2034,7 +2034,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
             disabled={(owned && !own) || walletBusy === "purchase"}
           >
             {own ? <Play size={15} /> : owned ? <Check size={15} /> : <Copy size={15} />}
-            {own ? "UNSEAL" : owned ? "OWNED" : template.source === "community" ? `BUY · ${formatShadowCredits(template.price)}` : "FREE"}
+            {own ? "啟封" : owned ? "已擁有" : template.source === "community" ? `購買 · ${formatShadowCredits(template.price)}` : "免費"}
           </button>
         </div>
       </article>
@@ -2056,9 +2056,9 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
           <span>{item.useCount > 0 ? `已啟封 ${item.useCount} 次` : "未啟封"}</span>
         </div>
         <div className="cp-black-market-owned-actions">
-          <button type="button" onClick={() => openTemplateInfo(template.id)}>INFO</button>
-          <button type="button" className="is-primary" onClick={() => openSceneLauncher(item)}>UNSEAL</button>
-          <button type="button" className="is-danger" onClick={() => setDeleteTarget({ kind: "owned", localId: item.localId })}>DELETE</button>
+          <button type="button" onClick={() => openTemplateInfo(template.id)}>介紹</button>
+          <button type="button" className="is-primary" onClick={() => openSceneLauncher(item)}>啟封</button>
+          <button type="button" className="is-danger" onClick={() => setDeleteTarget({ kind: "owned", localId: item.localId })}>刪除</button>
         </div>
       </article>
     );
@@ -2089,7 +2089,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
           {menuOpen ? (
             <div className="cp-black-market-record-pop">
               <button type="button" onClick={() => { setRecordMenuId(null); setDeleteTarget({ kind: "record", entry }); }}>
-                DELETE
+                刪除
               </button>
             </div>
           ) : null}
@@ -2172,7 +2172,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                 {"// TALK · 尚未開放"}
               </button>
               <button type="button" className="cp-black-market-sync-btn" onClick={() => void loadCommunityTheaters(true)} disabled={communityLoading}>
-                {communityLoading ? "// SYNCING" : "// REFRESH MARKET ->"}
+                {communityLoading ? "// 同步中" : "// 重新整理市場 ->"}
               </button>
             </div>
           </div>
@@ -2185,7 +2185,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
             <em>SHADOW CREDITS · ENCRYPTED ✓</em>
           </div>
           <button type="button" onClick={() => void handleCheckin()} disabled={walletBusy === "sync" || walletBusy === "checkin"}>
-            {walletBusy === "sync" ? "SYNCING" : walletBusy === "checkin" ? "CHECKING" : `+${BLACK_MARKET_DAILY_CHECKIN_CREDITS} DAILY`}
+            {walletBusy === "sync" ? "同步中" : walletBusy === "checkin" ? "簽到中" : `簽到 +${BLACK_MARKET_DAILY_CHECKIN_CREDITS}`}
           </button>
         </section>
 
@@ -2265,7 +2265,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
             <div className="cp-black-market-section-head">
               <PenLine size={16} />
               <span>夜間檔案工坊</span>
-              <b>{publishedTheaters.length} PUBLISHED · {studioDrafts.length} DRAFTS</b>
+              <b>{publishedTheaters.length} 份已發布 · {studioDrafts.length} 份草稿</b>
             </div>
 
             <div className="cp-black-market-studio-tabs" role="tablist" aria-label="發布管理">
@@ -2317,15 +2317,15 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                         <div className="cp-black-market-published-actions">
                           <button type="button" onClick={() => openTemplateInfo(template.id)}>
                             <Eye size={14} />
-                            INFO
+                            介紹
                           </button>
                           <button type="button" onClick={() => void beginEditPublished(template)}>
                             <Pencil size={14} />
-                            MODIFY
+                            修改
                           </button>
                           <button type="button" onClick={() => void exportPublishedTemplateFile(template)}>
                             <Download size={14} />
-                            EXPORT
+                            匯出
                           </button>
                           <button
                             type="button"
@@ -2334,7 +2334,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                             onClick={() => setDeleteTarget({ kind: "published", templateId: template.id })}
                           >
                             <Trash2 size={14} />
-                            {deletingTemplateId === template.id ? "DELETING" : "DELETE"}
+                            {deletingTemplateId === template.id ? "刪除中" : "刪除"}
                           </button>
                         </div>
                       </article>
@@ -2366,15 +2366,15 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                         <div className="cp-black-market-published-actions">
                           <button type="button" onClick={() => beginEditStudioDraft(item)}>
                             <Pencil size={14} />
-                            EDIT
+                            編輯
                           </button>
                           <button type="button" onClick={() => void exportStudioDraftFile(item)}>
                             <Download size={14} />
-                            EXPORT
+                            匯出
                           </button>
                           <button type="button" className="is-danger" onClick={() => setDeleteTarget({ kind: "draft", draftId: item.id })}>
                             <Trash2 size={14} />
-                            DELETE
+                            刪除
                           </button>
                         </div>
                       </article>
@@ -2510,10 +2510,10 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                       <h3>輸出契約測試</h3>
                       <span>LOCAL_RENDER_ONLY</span>
                     </div>
-                    <p className="cp-black-market-studio-hint">這裡不請求 API。手動輸入 USER 和 ASSISTANT 文字後，會按目前正則規則 JSON、渲染 CSS 和 ```html 程式碼塊``` 邏輯即時渲染。</p>
+                    <p className="cp-black-market-studio-hint">這裡不請求 API。手動輸入使用者和角色的文字後，會按目前正則規則 JSON、渲染 CSS 和 ```html 程式碼塊``` 邏輯即時渲染。</p>
                     <div className="cp-black-market-studio-test-grid">
                       <label>
-                        USER 測試訊息
+                        使用者測試訊息
                         <textarea
                           value={studioTestUserMessage}
                           onChange={event => setStudioTestUserMessage(event.target.value)}
@@ -2525,7 +2525,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                         />
                       </label>
                       <label>
-                        ASSISTANT 測試訊息
+                        角色測試訊息
                         <textarea
                           value={studioTestAssistantMessage}
                           onChange={event => setStudioTestAssistantMessage(event.target.value)}
@@ -2541,7 +2541,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                     <div className="cp-black-market-scene-log cp-black-market-studio-render-preview" aria-label="輸出契約渲染預覽">
                       {studioTestUserMessage.trim() ? (
                         <article className="cp-black-market-scene-message is-user">
-                          <span>USER</span>
+                          <span>使用者</span>
                           <BlackMarketSceneMessageContent
                             content={studioTestUserMessage}
                             template={draftPreviewTemplate}
@@ -2553,7 +2553,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                       ) : null}
                       {studioTestAssistantMessage.trim() ? (
                         <article className="cp-black-market-scene-message is-assistant">
-                          <span>ASSISTANT</span>
+                          <span>角色</span>
                           <BlackMarketSceneMessageContent
                             content={studioTestAssistantMessage}
                             template={draftPreviewTemplate}
@@ -2685,7 +2685,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
             <div className="cp-black-market-modal-actions cp-black-market-confirm-actions">
               <button type="button" disabled={pendingDeleteBusy} onClick={closeDeleteConfirm}>取消</button>
               <button type="button" className="is-danger" disabled={pendingDeleteBusy} onClick={confirmDeleteTarget}>
-                {pendingDeleteBusy ? "DELETING" : "確認刪除"}
+                {pendingDeleteBusy ? "刪除中" : "確認刪除"}
               </button>
             </div>
           </section>

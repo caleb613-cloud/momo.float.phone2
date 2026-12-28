@@ -1,5 +1,7 @@
 "use client";
 
+import { connectionErrorText } from "./connection-error-text";
+import { serverErrorText } from "./server-error-text";
 import type { BlackMarketTheaterTemplate, BlackMarketWalletState } from "./black-market-types";
 
 type BlackMarketListResponse = {
@@ -34,7 +36,7 @@ type BlackMarketPurchasedResponse = {
 async function readJson<T>(response: Response): Promise<T> {
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data?.ok === false) {
-    throw new Error(data?.error || `HTTP ${response.status}`);
+    throw new Error(serverErrorText(data?.error, response.status));
   }
   return data as T;
 }
@@ -50,10 +52,8 @@ async function fetchJson<T>(input: RequestInfo | URL, init?: RequestInit): Promi
     });
     return await readJson<T>(response);
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw new Error("請求超時，請檢查 Supabase 網路連線。");
-    }
-    throw err;
+    const text = connectionErrorText(err);
+    throw text ? new Error(text) : err;
   } finally {
     window.clearTimeout(timeout);
   }

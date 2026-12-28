@@ -1151,7 +1151,7 @@ function buildAppCardSrcDoc(html: string): string {
     const safeHtml = stripAppCardExecutableHtml(html);
     if (/<html[\s>]/i.test(safeHtml)) return safeHtml;
     return `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-TW">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />

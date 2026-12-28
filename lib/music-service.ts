@@ -789,7 +789,7 @@ export async function testNeteaseConnection(baseUrl: string): Promise<{ ok: bool
     try {
         const url = resolveNeteaseRequestBase(baseUrl);
         const resp = await fetch(withNeteaseParams(`${url}/search?keywords=test&limit=1`), { signal: AbortSignal.timeout(20000) });
-        if (!resp.ok) return { ok: false, message: `HTTP ${resp.status}` };
+        if (!resp.ok) return { ok: false, message: `連不上這個網址（${resp.status}），檢查一下再試` };
         const data = await resp.json();
         if (data?.result?.songs) return { ok: true, message: "連線成功" };
         return { ok: false, message: "返回格式異常" };

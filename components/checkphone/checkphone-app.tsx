@@ -678,7 +678,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
 
           {activeState?.loading && !manifest && (
             <div className="cp-screen-loading" role="status">
-              <strong>{activeCharacter.name || "Unknown"}</strong>
+              <strong>{activeCharacter.name || "未命名"}</strong>
               <span className="cp-loading-line"></span>
               <span className="cp-loading-text">正在取得畫面</span>
             </div>

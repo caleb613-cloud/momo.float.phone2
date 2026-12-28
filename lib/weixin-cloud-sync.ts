@@ -1,3 +1,4 @@
+import { serverErrorText } from "./server-error-text";
 import { settleSessionMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
 import type { ChatMessage, ChatSession } from "./chat-storage";
@@ -580,7 +581,7 @@ export async function deployWeixinCloudFunction(accessToken: string): Promise<vo
   }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`部署失敗（HTTP ${res.status}）：${text.slice(0, 200) || "未知錯誤"}`);
+    throw new Error(`部署失敗：${serverErrorText(text.slice(0, 200), res.status)}`);
   }
 }
 

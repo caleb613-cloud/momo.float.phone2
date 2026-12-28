@@ -1701,17 +1701,17 @@ function QaApiLogSheet({ onClose, onNotice }: { onClose: () => void; onNotice?: 
                         <div className="qa-log-item-meta">
                           <span className="qa-log-item-time">{formatTime(log.timestamp)}</span>
                           <span className="qa-log-item-detail">
-                            {log.model ? `Model: ${log.model}` : ""}
+                            {log.model ? `模型：${log.model}` : ""}
                             {log.model && log.messages.length ? " · " : ""}
                             {log.messages.length} 條訊息
-                            {log.usage ? ` · Tokens: ${log.usage.prompt_tokens ?? "—"} / ${log.usage.completion_tokens ?? "—"} / ${log.usage.total_tokens ?? "—"}` : ""}
+                            {log.usage ? ` · 用量（送出／回覆／合計）：${log.usage.prompt_tokens ?? "—"} / ${log.usage.completion_tokens ?? "—"} / ${log.usage.total_tokens ?? "—"}` : ""}
                           </span>
                         </div>
                         <ChevronRight size={15} className={isOpen ? "qa-log-chevron-open" : ""} />
                       </button>
                       {isOpen && (
                         <div className="qa-log-item-body">
-                          <div className="qa-log-label">Prompt（{log.messages.length} 條訊息）</div>
+                          <div className="qa-log-label">提示詞（{log.messages.length} 條訊息）</div>
                           {log.messages.map((m, i) => (
                             <div key={i} className="qa-log-entry" data-role={m.role}>
                               <div className="qa-log-entry-role">[{i}] {m.role}</div>

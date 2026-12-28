@@ -2,6 +2,8 @@
 // 資源集市客戶端：CDN 多映象拉取 + 目錄索引 + 各目的地的匯入落庫。
 // 瀏覽走 jsDelivr（國內可達、免限流），失敗逐級回退，全程不經過自家服務端。
 
+import { connectionErrorText } from "./connection-error-text";
+import { serverErrorText } from "./server-error-text";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import {
     RESOURCE_HUB_DEFAULT_SOURCE,
@@ -135,9 +137,10 @@ async function fetchMirrored(source: ResourceHubSource, path: string): Promise<R
         try {
             const res = await fetchWithTimeout(url);
             if (res.ok) return res;
-            lastError = new Error(`HTTP ${res.status}`);
+            lastError = new Error(serverErrorText("", res.status));
         } catch (err) {
-            lastError = err instanceof Error ? err : new Error(String(err));
+            const text = connectionErrorText(err);
+            lastError = text ? new Error(text) : err instanceof Error ? err : new Error(String(err));
         }
     }
     throw lastError;

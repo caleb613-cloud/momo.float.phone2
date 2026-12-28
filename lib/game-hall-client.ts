@@ -1,5 +1,6 @@
 "use client";
 
+import { serverErrorText } from "./server-error-text";
 import type { GameComment, GameTemplate } from "./game-types";
 import { connectionErrorText } from "./connection-error-text";
 
@@ -11,7 +12,7 @@ type GameHallAssetResponse = { ok: boolean; url?: string; path?: string; error?:
 
 async function readJson<T>(response: Response): Promise<T> {
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || data?.ok === false) throw new Error(data?.error || `HTTP ${response.status}`);
+  if (!response.ok || data?.ok === false) throw new Error(serverErrorText(data?.error, response.status));
   return data as T;
 }
 
