@@ -38,6 +38,8 @@ import { explainRequestFailure } from "@/lib/usage-log";
 import { loadMemoryConfig } from "@/lib/memory-storage";
 import { isRerankReady } from "@/lib/memory-rerank";
 import { resolveAuxiliaryApiConfig, resolveRerankApiConfig } from "@/lib/settings-storage";
+import { saveAppStyle, savedAppStyle } from "@/lib/app-styles";
+import { StyleChoice } from "@/components/ui/style-choice";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { AuthorSignature, authorHandStyle } from "./diary-hand";
 import { DiaryPhoto, DiaryPhotoMenu } from "./diary-photo";
@@ -1288,6 +1290,10 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
   const [selectedImmediateIds, setSelectedImmediateIds] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
   const busy = confirming || generatingCharacterIds.length > 0;
+  const [, refreshStyle] = useState(0);
+  // 選了好幾位、大家不一樣就都不亮，按了才一起改
+  const styles = new Set(selectedImmediateIds.map(id => savedAppStyle("diary", id).id));
+  const commonStyle = styles.size === 1 ? [...styles][0] : undefined;
 
   const toggleImmediateCharacter = (characterId: string) => {
     setSelectedImmediateIds(prev => prev.includes(characterId)
@@ -1326,6 +1332,12 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
           disabled={busy}
           onToggle={toggleImmediateCharacter}
         />
+        {selectedImmediateIds.length > 0 ? (
+          <div className="diary-entry-style">
+            <span>寫法</span>
+            <StyleChoice app="diary" className="diary-entry-style-seg" value={commonStyle} onChange={id => { saveAppStyle("diary", selectedImmediateIds, id); refreshStyle(n => n + 1); }} />
+          </div>
+        ) : null}
         {selectedImmediateIds.length > 0 ? (
           <button
             type="button"
