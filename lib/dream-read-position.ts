@@ -17,8 +17,10 @@ function readAll(): Stored {
 
 export function saveDreamReadPosition(storyId: string, position: DreamReadPosition): void {
   try {
-    const all = { ...readAll(), [storyId]: { ...position, at: Date.now() } };
-    const kept = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_SAVED);
+    // 剛存的排最前面：時間一樣時留新的
+    const { [storyId]: _old, ...rest } = readAll();
+    const all: Array<[string, Stored[string]]> = [[storyId, { ...position, at: Date.now() }], ...Object.entries(rest)];
+    const kept = all.sort((a, b) => b[1].at - a[1].at).slice(0, MAX_SAVED);
     window.localStorage.setItem(DREAM_READ_POSITION_KEY, JSON.stringify(Object.fromEntries(kept)));
   } catch { /* 存不了就算了，下次停在最新一段 */ }
 }

@@ -1,8 +1,31 @@
-// lib/shopping-price-display.ts — 購物畫面的價格顯示。只影響看到的字，不改存檔、不改送進聊天或模型的內容。
+// lib/shopping-price-display.ts — 購物畫面的價格顯示。只影響看到的字，不改存檔、不改送進聊天或模型的內容。讀標籤上的金額、件數也在這裡。
+import { plainAmount, plainDigits } from "./number-draft";
 
 /** 只動緊接在幣別後面、還沒加逗號的數字；型號、數量不碰。 */
 function groupThousands(text: string): string {
     return text.replace(/([$€£₩]\s*|^\s*)(\d{4,})(?![\d,])/g, (_, lead: string, digits: string) => lead + digits.replace(/\B(?=(\d{3})+$)/g, ","));
+}
+
+/** 價格標籤上的數字；讀不出來是 0 */
+export function shoppingAmountOf(label: string): number {
+    const match = plainAmount(label).replace(/[¥￥元,]/g, "").match(/-?\d+(?:\.\d+)?/);
+    const amount = match ? Number(match[0]) : 0;
+    return Number.isFinite(amount) ? amount : 0;
+}
+
+/** 數量標籤上的件數；沒寫、讀不出來、寫成負的都當一件 */
+export function shoppingQuantityOf(label?: string): number {
+    const text = plainDigits(String(label ?? ""));
+    const match = text.match(/\d+/);
+    if (!match || /^[x×X*]?-\d/.test(text)) return 1;
+    return Number.isFinite(Number(match[0])) ? Number(match[0]) : 1;
+}
+
+const toCents = (amount: number) => Math.round(amount * 100) / 100;
+
+/** 合計收到分：畫面、扣款、代付紀錄都是同一個數字 */
+export function shoppingTotal(items: readonly { priceLabel: string; quantityLabel?: string }[]): number {
+    return toCents(items.reduce((sum, item) => sum + shoppingAmountOf(item.priceLabel) * shoppingQuantityOf(item.quantityLabel), 0));
 }
 
 /** 價格標籤的幣別統一顯示成 NT$（舊資料和模型可能寫 ¥ 或 $），金額加千分位，小數照原樣。 */
@@ -14,6 +37,6 @@ export function displayShoppingPrice(label: string | undefined): string {
 
 /** 合計、餘額這類數字：NT$ 加千分位，有小數才顯示。 */
 export function displayShoppingAmount(amount: number): string {
-    const safe = Number.isFinite(amount) ? amount : 0;
+    const safe = Number.isFinite(amount) ? toCents(amount) : 0;
     return `${safe < 0 ? "-" : ""}NT$${Math.abs(safe).toLocaleString("zh-TW", { maximumFractionDigits: 2 })}`;
 }

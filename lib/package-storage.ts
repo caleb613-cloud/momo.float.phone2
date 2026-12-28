@@ -6,6 +6,7 @@
 // /api/package-track 轉發，伺服器不儲存金鑰）。
 // 只做「查詢」：不下單、不匯入訂單、不編造訂單編號、價格或物流資訊。
 
+import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 
 export type PackagePlatform = "taobao" | "shopee" | "other";
@@ -89,6 +90,13 @@ export function isPlausibleTrackingNumber(value: string): boolean {
   return v.length >= 8 && v.length <= 64 && /^[A-Za-z0-9][A-Za-z0-9\-_]*$/.test(v);
 }
 
+/** 有編號和單號就認得；單號以前存成數字的也算 */
+const isParcel = (p: unknown): p is PackageParcel => {
+  const row = p as PackageParcel | null;
+  return Boolean(row) && typeof row!.id === "string" && ["string", "number"].includes(typeof row!.trackingNumber);
+};
+const rowsOf = (parsed: unknown) => (parsed as { parcels?: unknown } | null)?.parcels;
+
 export function loadParcels(): PackageParcel[] {
   if (typeof window === "undefined") return [];
   try {
@@ -97,15 +105,15 @@ export function loadParcels(): PackageParcel[] {
     const parsed = JSON.parse(raw) as Partial<{ parcels: PackageParcel[] }>;
     if (!Array.isArray(parsed.parcels)) return [];
     return parsed.parcels
-      .filter(p => p && typeof p.id === "string" && typeof p.trackingNumber === "string")
+      .filter(isParcel)
       .map(p => ({
         ...p,
         nickname: typeof p.nickname === "string" ? p.nickname : "",
         platform: (p.platform === "taobao" || p.platform === "shopee" || p.platform === "other")
           ? p.platform
           : "other",
-        trackingNumber: normalizeTrackingNumber(p.trackingNumber),
-        lastMileNumber: p.lastMileNumber ? normalizeTrackingNumber(p.lastMileNumber) : undefined,
+        trackingNumber: normalizeTrackingNumber(String(p.trackingNumber)),
+        lastMileNumber: typeof p.lastMileNumber === "string" || typeof p.lastMileNumber === "number" ? normalizeTrackingNumber(String(p.lastMileNumber)) || undefined : undefined,
         courierHint: typeof p.courierHint === "string" ? p.courierHint : undefined,
         createdAt: typeof p.createdAt === "string" ? p.createdAt : new Date().toISOString(),
         archived: p.archived === true,
@@ -113,13 +121,16 @@ export function loadParcels(): PackageParcel[] {
         lastError: typeof p.lastError === "string" ? p.lastError : undefined,
       }));
   } catch {
+    keepUnreadableSave(PARCELS_KEY);
     return [];
   }
 }
 
 export function saveParcels(parcels: PackageParcel[]): void {
   if (typeof window === "undefined") return;
-  kvSet(PARCELS_KEY, JSON.stringify({ parcels }));
+  // 讀不懂的那幾筆原樣留著，不跟著這次存檔不見
+  const kept = unreadableRows(kvGet(PARCELS_KEY), rowsOf, isParcel);
+  kvSet(PARCELS_KEY, JSON.stringify({ parcels: [...parcels, ...kept] }));
 }
 
 export const PARCELS_CHANGED_EVENT = "float-package-parcels-changed";
@@ -165,8 +176,7 @@ export function latestSnapshot(parcel: PackageParcel): PackageTrackingSnapshot |
     const lastMile = parcel.snapshots[parcel.lastMileNumber];
     if (lastMile) return lastMile;
   }
-  const all = Object.values(parcel.snapshots);
-  return all.length > 0 ? all.sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0] : null;
+  return null;
 }
 
 /** 真的送到了：有填末端單號的，兩個單號都送達才算（跨境包裹會先顯示送達轉運倉） */

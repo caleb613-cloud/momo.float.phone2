@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/components/ui";
 import type { Character } from "@/lib/character-types";
 import { formatMoney, mainCurrency, parseMoneyLabel } from "@/lib/checkphone-money";
 import { resolveCharacterCurrency } from "@/lib/currency";
+import { shoppingQuantityOf } from "@/lib/shopping-price-display";
 import type {
   CheckPhoneShoppingCartItem,
   CheckPhoneShoppingOrder,
@@ -88,12 +89,6 @@ function toProductDetail(
     tone: item.tone,
     quantityLabel: "quantityLabel" in item ? item.quantityLabel : defaults?.quantityLabel,
   };
-}
-
-function parseShoppingQuantity(label?: string): number {
-  const match = label?.match(/\d+/);
-  const quantity = match ? Number(match[0]) : 1;
-  return Number.isFinite(quantity) && quantity > 0 ? Math.round(quantity) : 1;
 }
 
 function getStableShoppingHash(value: string): number {
@@ -211,7 +206,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
   const cartTotals = useMemo(() => {
     const cartItems = payload?.cartItems ?? [];
     const orderAmount = cartItems.reduce(
-      (sum, item) => sum + Math.abs(parseMoneyLabel(item.priceLabel)) * parseShoppingQuantity(item.quantityLabel),
+      (sum, item) => sum + Math.abs(parseMoneyLabel(item.priceLabel)) * (shoppingQuantityOf(item.quantityLabel) || 1),
       0,
     );
     const discount = calculateShoppingDiscount(cartItems, orderAmount);
