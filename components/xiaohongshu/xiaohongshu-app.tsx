@@ -3333,7 +3333,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                 <span className="xhs-profile-edit-section-title">PARTICIPANTS <em>參與角色</em></span>
                 <div className="xhs-settings-edit-participants">
                   {pickable.length === 0 ? (
-                    <span className="xhs-settings-edit-participants-empty"><NoOneHere hidden={characters.length > 0}>還沒有角色</NoOneHere></span>
+                    <span className="xhs-settings-edit-participants-empty"><span><NoOneHere hidden={characters.length > 0}>還沒有角色</NoOneHere></span></span>
                   ) : (
                     pickable.map((character) => {
                       const selected = settingsDraft.participantCharacterIds.includes(character.id);

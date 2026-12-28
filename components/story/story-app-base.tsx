@@ -2235,7 +2235,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
                 <BookOpenIcon width={30} height={30} opacity={0.45} />
                 <div>
                   <div className="story-empty-title">{characters.length ? "角色都隱藏了" : "還沒有角色卡"}</div>
-                  <div className="story-empty-desc"><NoOneHere hidden={characters.length > 0}>請先建立或匯入角色卡，再進入劇情 APP 開始故事。</NoOneHere></div>
+                  <div className="story-empty-desc"><NoOneHere titled hidden={characters.length > 0}>請先建立或匯入角色卡，再進入劇情 APP 開始故事。</NoOneHere></div>
                 </div>
                 <button className="story-empty-action" onClick={onClose}>
                   返回

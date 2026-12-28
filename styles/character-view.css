@@ -1,6 +1,8 @@
 /* 設定 › 角色顯示（components/settings/character-view-page.tsx）；展開的樣子跟「自動用 API」同一套 */
 .character-view-note { margin: 0 0 6px; }
 .character-view-row { display: flex; align-items: center; gap: 10px; min-height: 54px; }
+/* 拖起來的那一列墊一塊跟卡片一樣的底，影子才不會是一塊方形 */
+.character-view-row[style*="position: relative"] { border-radius: 14px; background: var(--hg-paper, var(--settings-paper)); }
 .character-view-row + .character-view-row { border-top: .5px solid var(--ui-hairline); }
 .character-view-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--float-weight, 400); }
 /* 手指放在點上是拖，不是捲頁 */

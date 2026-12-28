@@ -27,7 +27,6 @@ import { PageShell } from "@/components/ui/page-shell";
 import { loadCharacters } from "@/lib/character-storage";
 import { allHiddenIn, visibleCharacters } from "@/lib/character-view";
 import { useVisibleCharacters } from "@/components/ui/use-character-view";
-import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import {
@@ -1425,7 +1424,7 @@ function SetupScreen({
 
         <section>
           <h2>受訪嘉賓<small>已選 {selectedCharacterIds.length} 位</small></h2>
-          {characters.length === 0 ? <p className="interview-none"><NoOneHere hidden={allHidden}>還沒有角色，建好一位再回來接著選。</NoOneHere></p> : null}
+          {characters.length === 0 && !allHidden ? <p className="interview-none">還沒有角色，建好一位再回來接著選。</p> : null}
           <div className="interview-roster">
             {characters.map((character) => {
               const active = selectedCharacterIds.includes(character.id);

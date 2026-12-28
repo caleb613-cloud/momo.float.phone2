@@ -117,7 +117,7 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
         {characters.length > 0 && <p>{characters.length} 位角色 · 點選分鏡展開章節資訊</p>}
       </div>
       {characters.length === 0 ? (
-        <div className="vns-empty"><NoOneHere hidden={loadCharacters().length > 0}>請先建立角色</NoOneHere></div>
+        <div className="vns-empty"><p><NoOneHere hidden={loadCharacters().length > 0}>請先建立角色</NoOneHere></p></div>
       ) : (
         <div className="vns-strips" ref={scrollRef}>
           {characters.map((char, index) => {

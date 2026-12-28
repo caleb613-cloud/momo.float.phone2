@@ -2062,7 +2062,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
             {shownWorks.length === 0 ? (
               <div className="cocreate-blank">
                 <strong>{allHidden ? "角色都隱藏了" : "還沒有作品"}</strong>
-                <p><NoOneHere hidden={allHidden}>建立一本小說，就能和共創搭檔開始寫作。</NoOneHere></p>
+                <p><NoOneHere titled hidden={allHidden}>建立一本小說，就能和共創搭檔開始寫作。</NoOneHere></p>
                 {allHidden ? null : <button type="button" className="cocreate-pill" onClick={openNewWorkDialog}>新增作品</button>}
               </div>
             ) : (
