@@ -201,7 +201,7 @@ function finishStoryGenerationRun(sessionId: string, runId: string): boolean {
 
 /** 同時開兩個分頁時同一頁劇情只送一次 */
 async function generateStoryOnce(sessionId: string, ...args: Parameters<typeof generateStoryCompletion>): ReturnType<typeof generateStoryCompletion> {
-  const release = await claimAcrossTabs(`story:${sessionId}`);
+  const release = await claimAcrossTabs(`story:${sessionId}`, { ask: true });
   if (!release) throw new GenerationBusyError(GENERATION_OTHER_TAB_MESSAGE);
   const journal = beginGenerationJournal("story", sessionId);
   try {

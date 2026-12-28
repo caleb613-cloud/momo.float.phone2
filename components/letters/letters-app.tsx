@@ -76,7 +76,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
   const askReply = async (id: string, finish = false) => {
     setError("");
     try {
-      await (finish ? finishSlowLetterReply(id) : writeSlowLetterReply(id));
+      await (finish ? finishSlowLetterReply(id) : writeSlowLetterReply(id, { ask: true }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "這次沒寫成，再試一次");
     }
