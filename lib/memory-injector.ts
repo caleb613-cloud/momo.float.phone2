@@ -44,9 +44,11 @@ export function memoryDateLabel(entry: MemoryEntry, now: number, timeZone?: stri
         ? { y: Number(dateOnly[1]), m: Number(dateOnly[2]), d: Number(dateOnly[3]) }
         : zonedYmd(Math.min(range.end, now), timeZone);
     const days = Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / DAY_MS);
-    const relative = days <= 0 ? "今天" : days === 1 ? "昨天" : days < 7 ? `${days} 天前`
-        : days < 30 ? `${Math.floor(days / 7)} 週前` : days < 365 ? `${Math.floor(days / 30)} 個月前` : `${Math.floor(days / 365)} 年前`;
     const absolute = a.y === b.y ? `${a.m}/${a.d}` : `${a.y}/${a.m}/${a.d}`;
+    // 還沒到的日子只寫日期，不叫今天
+    if (days < 0) return absolute;
+    const relative = days === 0 ? "今天" : days === 1 ? "昨天" : days < 7 ? `${days} 天前`
+        : days < 30 ? `${Math.floor(days / 7)} 週前` : days < 365 ? `${Math.floor(days / 30)} 個月前` : `${Math.floor(days / 365)} 年前`;
     return `${relative}（${absolute}）`;
 }
 

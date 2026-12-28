@@ -46,11 +46,11 @@ export function RescoreRow({
                 const result = await rescoreOldMemories(characterId, characterName);
                 if (result.status !== "done") onNotice(result.status === "busy" ? MEMORY_BUSY_MESSAGE : "還沒有設定記憶總結 API");
                 else onNotice(result.checked
-                    ? `已檢查 ${result.checked} 條，調整 ${result.changed} 條${result.failedBatches ? `；${result.failedBatches} 批沒成功，那些維持原樣` : ""}`
+                    ? `已檢查 ${result.checked} 條，調整 ${result.changed} 條${result.failedBatches ? `；${result.failedBatches} 批沒成功，那些維持原樣` : ""}${result.failed ? `；${result.failed} 條沒存進去，可以再評一次` : ""}`
                     : "沒有評分成功，記憶都維持原樣");
             } else {
                 const result = await undoLastRescore(characterId);
-                onNotice(result.status === "busy" ? MEMORY_BUSY_MESSAGE : result.status === "done" ? `已復原 ${result.restored} 條` : "沒有可以復原的評分");
+                onNotice(result.status === "busy" ? MEMORY_BUSY_MESSAGE : result.status === "failed" ? `有 ${result.failed} 條沒存進去，請再按一次復原` : result.status === "done" ? `已復原 ${result.restored} 條` : "沒有可以復原的評分");
             }
             refresh();
             onChanged?.();

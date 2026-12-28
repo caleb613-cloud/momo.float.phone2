@@ -268,7 +268,9 @@ export function attachPastNotes(characterId: string, entries: readonly MemoryEnt
   const live = correctedEntries(characterId, all, now);
   let user = "";
   for (const entry of entries) {
-    const item = live.get(entry.id) ?? pastMarkOf(entry);
+    const mark = pastMarkOf(entry);
+    // 補寫以前的信：那時候她還沒改口的不寫
+    const item = live.get(entry.id) ?? (mark && Date.parse(mark.at) > now ? undefined : mark);
     setSentNote(entry, item ? { text: pastNote(item, user ||= correctionNames(characterId).user), from: [item.id] } : undefined);
   }
 }

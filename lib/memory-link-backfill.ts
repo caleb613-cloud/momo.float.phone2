@@ -7,7 +7,7 @@
 
 import type { MemoryEntry } from "./memory-types";
 import { memoryEventIso } from "./memory-event-time";
-import { addLinks, linkGeneration, linksFor, loadLinkBackfillCursor, prepareLinkIndex, type LinkBackfillCursor, type LinkIndex, type LinkMap } from "./memory-links";
+import { addLinks, linkGeneration, linksFor, loadLinkBackfillCursor, loadLinks, prepareLinkIndex, type LinkBackfillCursor, type LinkIndex, type LinkMap } from "./memory-links";
 
 /** 補建規則的版本：連結規則改了就加一，舊的進度作廢、從頭重補 */
 export const LINK_BACKFILL_VERSION = 2;
@@ -122,6 +122,8 @@ export function scheduleLinkBackfill(characterId: string, entries: readonly Memo
         options.onSettled?.();
     };
     void (async () => {
+        // 等的時候才新增的連結：連到的可能是這份清單還沒有的記憶，不能當成已經不在了
+        const linkedBefore = new Set(Object.keys(loadLinks(characterId)));
         let current: readonly MemoryEntry[];
         try {
             current = options.reload ? await options.reload() : entries.slice();
@@ -135,6 +137,7 @@ export function scheduleLinkBackfill(characterId: string, entries: readonly Memo
                 if (pageHidden() || linkGeneration() !== startedAt) return;
                 const prep = prepareBackfill(current);
                 const alive = new Set(current.map(entry => entry.id));
+                for (const key of Object.keys(loadLinks(characterId))) if (!linkedBefore.has(key)) for (const id of key.split("|")) alive.add(id);
                 for (let i = 0; i < MAX_BATCHES_PER_IDLE; i++) {
                     if (deadline && deadline.timeRemaining() < MIN_IDLE_MS) break;
                     const step = planLinkBackfill(current, loadLinkBackfillCursor(characterId), LINK_BACKFILL_BATCH, prep);

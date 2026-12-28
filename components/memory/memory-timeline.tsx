@@ -108,8 +108,8 @@ type TimelineCluster = {
    ================================================================ */
 
 /** 舊紀錄裡的內心標籤不顯示，字留著 */
-function parseEntry(evt: NativeTimelineEntry, userName: string): ParsedEntry | null {
-    const entry = readEntry(evt, userName);
+function parseEntry(evt: NativeTimelineEntry, userName: string, names: readonly string[]): ParsedEntry | null {
+    const entry = readEntry(evt, userName, names);
     if (!entry) return null;
     if (entry.type === "moments") {
         return { ...entry, content: stripInnerTags(entry.content), comments: entry.comments.map(c => ({ ...c, content: stripInnerTags(c.content) })) };
@@ -123,8 +123,17 @@ function splitInner(raw: string): { message: string; innerMonologue?: string } {
     return { message: readableMoneyTags(inner ? inner[1] : raw), innerMonologue: inner ? inner[2] : undefined };
 }
 
-function readEntry(evt: NativeTimelineEntry, userName: string): ParsedEntry | null {
+/** names：名字裡有冒號的角色，先整個認出來，免得半個名字跑進內容 */
+function readEntry(evt: NativeTimelineEntry, userName: string, names: readonly string[] = []): ParsedEntry | null {
     const content = evt.content;
+    // 是不是使用者說的看原本那則的紀錄，不比名字（會同名，也會改名）
+    const isUser = evt.byUser === true;
+    const speech = (raw: string): { sender: string; text: string } | null => {
+        const known = (isUser ? [userName] : names).find(name => name && raw.startsWith(`${name}: `));
+        if (known) return { sender: known, text: raw.slice(known.length + 2) };
+        const m = raw.match(/^(.+?): ([\s\S]*)$/);
+        return m ? { sender: m[1], text: m[2] } : null;
+    };
 
     // System message: [私聊 ...] message
     if (evt.sourceApp === "chat" && evt.sourceDetail === "system") {
@@ -152,31 +161,33 @@ function readEntry(evt: NativeTimelineEntry, userName: string): ParsedEntry | nu
 
     // Direct chat: [私聊 ...] Sender: message
     if (evt.sourceApp === "chat" && evt.sourceDetail !== "group") {
-        const m = content.match(/^\[私聊(?: [^\]]+)?\] (.+?): ([\s\S]*)$/);
-        if (m) {
+        const m = content.match(/^\[私聊(?: [^\]]+)?\] ([\s\S]*)$/);
+        const said = m && speech(m[1]);
+        if (said) {
             return {
                 type: "chat",
                 id: evt.id,
                 timestamp: evt.timestamp,
-                sender: m[1],
-                isUser: m[1] === userName,
-                ...splitInner(m[2]),
+                sender: said.sender,
+                isUser,
+                ...splitInner(said.text),
             };
         }
     }
 
     // Group chat: [群聊「Name」 ...] Sender: message
     if (evt.sourceApp === "chat" && evt.sourceDetail === "group") {
-        const m = content.match(/^\[群聊「(.+?)」(?: [^\]]+)?\] (.+?): ([\s\S]*)$/);
-        if (m) {
+        const m = content.match(/^\[群聊「(.+?)」(?: [^\]]+)?\] ([\s\S]*)$/);
+        const said = m && speech(m[2]);
+        if (m && said) {
             return {
                 type: "group",
                 id: evt.id,
                 timestamp: evt.timestamp,
                 groupName: m[1],
-                sender: m[2],
-                isUser: m[2] === userName,
-                ...splitInner(m[3]),
+                sender: said.sender,
+                isUser,
+                ...splitInner(said.text),
             };
         }
     }
@@ -304,7 +315,7 @@ const CLUSTER_GAP_MS = 30 * 60 * 1000;
 
 function clusterByTimeGap(entries: ParsedEntry[]): TimelineCluster[] {
     if (entries.length === 0) return [];
-    const sorted = [...entries].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    const sorted = [...entries].sort((a, b) => (Date.parse(a.timestamp) - Date.parse(b.timestamp)) || a.timestamp.localeCompare(b.timestamp));
     const clusters: TimelineCluster[] = [];
     let buf: ParsedEntry[] = [sorted[0]];
 
@@ -348,7 +359,8 @@ function buildCluster(entries: ParsedEntry[]): TimelineCluster {
         .filter(s => s && !/^\[(?:圖片|語音|影片|紅包|轉賬|位置)\]$/.test(s) && !/^\[音樂[:：]/.test(s) && !/^\[音樂分享[:：]/.test(s));
     const shuffled = [...cleaned].sort(() => Math.random() - 0.5);
     const excerpts = shuffled.slice(0, Math.min(3, shuffled.length)).map(s =>
-        s.length > 35 ? s.slice(0, 35) + "..." : s
+        // 剛好切在表情中間就整顆不要
+        s.length > 35 ? s.slice(0, 35).replace(/[\uD800-\uDBFF]$/, "") + "..." : s
     );
 
     return {
@@ -647,7 +659,8 @@ export function MemoryTimeline({ events, userName, characterId, activeTags = EMP
     }, [events, activeTags]);
 
     const clusters = useMemo(() => {
-        const parsed = filteredEvents.map(e => parseEntry(e, userName)).filter((e): e is ParsedEntry => e !== null);
+        const names = loadCharacters().map(character => character.name).filter(name => name?.includes(": "));
+        const parsed = filteredEvents.map(e => parseEntry(e, userName, names)).filter((e): e is ParsedEntry => e !== null);
         return clusterByTimeGap(parsed);
     }, [filteredEvents, userName]);
 
