@@ -152,3 +152,11 @@ test("真的組出來的提示詞：線上、劇情、漫卷各只有一次；�
     for (const app of ["story", "vn"]) { const text = whole(app, [app]); assert.deepEqual([count(text, talk), count(text, voice)], [1, 0], app); }
     assert.equal(count(whole("chat", ["chat", "voice"]), voice), 0);
 });
+
+test("點哪一句都拿到整組；播下一句照組走，每句只出現一次", async () => {
+    const { readStoryVoiceSegments } = await import("../../lib/story-voice-groups");
+    const span = (group: string, text: string, speaker?: string) => ({ dataset: { storyVoiceGroup: group, storyVoiceText: encodeURIComponent(text), ...(speaker ? { storyVoiceSpeaker: encodeURIComponent(speaker) } : {}) } });
+    const root = { querySelectorAll: () => [span("g0", "冷嗎。"), span("g0", "先穿著。"), span("g2", "不冷。"), span("g3", "來一碗？", "老闆")] } as never;
+    assert.deepEqual(readStoryVoiceSegments(root, "g0"), [{ id: "g0", pieces: ["冷嗎。", "先穿著。"] }]);
+    assert.deepEqual(readStoryVoiceSegments(root).map(item => [item.id, item.pieces.length, item.speaker]), [["g0", 2, undefined], ["g2", 1, undefined], ["g3", 1, "老闆"]]);
+});
