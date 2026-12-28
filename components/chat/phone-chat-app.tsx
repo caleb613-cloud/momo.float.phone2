@@ -18,7 +18,7 @@ import { kvGet } from "@/lib/kv-db";
 import { formatXiaohongshuShareForPrompt, type ChatSharePayload } from "@/lib/chat-share";
 import { CHAT_OPEN_SESSION_EVENT, CHAT_OPEN_ADD_CONTACT_EVENT } from "@/lib/chat-notification-events";
 import { CHAT_SESSIONS_MERGED_EVENT, type ChatSessionsMergedDetail } from "@/lib/chat-session-merge";
-import { getMascotSettingsSnapshot } from "@/lib/mascot-settings";
+import { MASCOT_SESSION_ID, getMascotSettingsSnapshot } from "@/lib/mascot-settings";
 
 type TabKey = "messages" | "contacts" | "feeds" | "me";
 
@@ -78,7 +78,7 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
     // 聊天資料已經讀進來時直接畫，不先空一格
     const [activeSession, setActiveSession] = useState<ChatSession | null>(() =>
         initialSessionId && isChatStorageHydrated() ? loadChatSessions().find(s => s.id === initialSessionId) ?? null : null);
-    const [activeMascot, setActiveMascot] = useState(false);
+    const [activeMascot, setActiveMascot] = useState(initialSessionId === MASCOT_SESSION_ID);
     // Chat app-level custom CSS (affects all chat pages, lower priority than per-session CSS)
     const [chatAppCSS, setChatAppCSS] = useState(() =>
         typeof window !== "undefined" ? kvGet("chat-app-custom-css") || "" : ""
@@ -125,6 +125,11 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
     useEffect(() => {
         if (initialSessionId === prevInitSessionId.current) return;
         prevInitSessionId.current = initialSessionId;
+        if (initialSessionId === MASCOT_SESSION_ID) {
+            setActiveSession(null);
+            setActiveMascot(true);
+            return;
+        }
         if (!dbReady) return;
         if (!initialSessionId) {
             setActiveSession(null);
