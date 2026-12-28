@@ -1796,7 +1796,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 // 背景那輪期間被擋下的回覆請求（拉黑等事件）：等它收尾後補一次
                 if (pendingReplyRequestRef.current) {
                     pendingReplyRequestRef.current = false;
-                    setTimeout(() => window.dispatchEvent(new CustomEvent(CHAT_REQUEST_REPLY_EVENT, { detail: { sessionId: session.id } })), 0);
+                    setTimeout(() => window.dispatchEvent(new CustomEvent(CHAT_REQUEST_REPLY_EVENT, { detail: { source: "queued", sessionId: session.id } })), 0);
                 }
             }
         };
@@ -4059,7 +4059,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         return sent;
     };
 
-    const triggerAIResponse = async () => {
+    /** ask：別的分頁在寫時要不要問。自己跑的（自訂 App、現實橋、補跑）不問，安靜讓開 */
+    const triggerAIResponse = async (ask = true) => {
         if (!session.isGroup && holdReplyIfNeeded(session.id, session.contactId, loadChatMessages(session.id))) {
             // 作息判定他在睡或在忙：訊息先放著，頂部提示條會說明（有「叫醒他」）。不另外跳 toast：會蓋住提示條，每一則又跳一次
             return;
@@ -4086,7 +4087,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         streamAccumRef.current = "";
         setStreamPreview(null);
         try {
-            releaseTab = await claimAcrossTabs(`chat:${session.id}`, { ask: true });
+            releaseTab = await claimAcrossTabs(`chat:${session.id}`, { ask });
             if (!releaseTab) throw new GenerationBusyError(GENERATION_OTHER_TAB_MESSAGE);
             if (!isCurrentGeneration()) return;
             const latestMessages = loadChatMessages(session.id);
@@ -4399,7 +4400,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 void settleCharWalletSchedule(session.contactId);
             }
         } catch (error: any) {
-            if (error instanceof GenerationBusyError) { showChatToast(error.message, 5000); return; }
+            if (error instanceof GenerationBusyError) { if (ask) showChatToast(error.message, 5000); return; }
             if (!isCurrentGeneration() || isAbortLikeError(error)) return;
             const errorMsg = pushChatMessage({
                 sessionId: session.id,
@@ -4422,7 +4423,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 // 「最後一條是使用者訊息」的 pendingGenerate 兜底條件，必須單獨處理
                 if (pendingReplyRequestRef.current) {
                     pendingReplyRequestRef.current = false;
-                    void triggerAIResponse();
+                    void triggerAIResponse(false);
                 } else {
                     // If user sent more messages while AI was generating, show the generate button again
                     const latestMsgs = loadChatMessages(session.id);
@@ -4460,6 +4461,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     useEffect(() => {
         const handleCustomAppReplyRequest = (event: Event) => {
             const detail = (event as CustomEvent<{
+                source?: string;
                 sessionId?: string;
                 characterId?: string;
                 handled?: boolean;
@@ -4484,7 +4486,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 pendingReplyRequestRef.current = true;
                 return;
             }
-            void triggerAIResponse();
+            // 帶 source 的是自己跑的；「叫醒他」和設定頁的按鈕沒有
+            void triggerAIResponse(!detail?.source);
         };
 
         window.addEventListener(CHAT_REQUEST_REPLY_EVENT, handleCustomAppReplyRequest);

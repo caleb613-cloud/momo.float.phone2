@@ -1793,7 +1793,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                 }
                 pushMessages({ id: mkId(), type: "system", text: "正在總結冒險經歷..." });
                 try {
-                  await generateAdventureSummary(save, skeleton.world.name, apiConfig);
+                  await generateAdventureSummary(save, skeleton.world.name, apiConfig, undefined, { ask: true });
                   pushMessages({ id: mkId(), type: "system", text: "冒險總結已更新" });
                 } catch (e) {
                   pushMessages({ id: mkId(), type: "system", text: `總結失敗：${e instanceof Error ? e.message : String(e)}` });

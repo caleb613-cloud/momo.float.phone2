@@ -1550,9 +1550,9 @@ import { loadAdventureSummaryConfig, saveAdventureSummary, loadAdventureSummary 
 /** 上次總結沒收完整時的日誌條數：自動總結要再多走一輪間隔才試，不會每一步都多送一次 */
 const summaryCutAt = new Map<string, number>();
 
-/** 同一個世界同時只總結一次（手動、自動、收尾都走這裡）；正在寫就丟 GenerationBusyError。 */
-export function generateAdventureSummary(save: GameSave, worldName: string, apiConfig: ApiConfig, customPrompt?: string): Promise<string> {
-  return runGenerationOnce(`adventure-summary:${save.worldId}`, () => writeAdventureSummary(save, worldName, apiConfig, customPrompt));
+/** 同一個世界同時只總結一次（手動、自動、收尾都走這裡）；正在寫就丟 GenerationBusyError。別的分頁在寫時，只有她按的（ask）才問，自己跑的直接讓開。 */
+export function generateAdventureSummary(save: GameSave, worldName: string, apiConfig: ApiConfig, customPrompt?: string, options: { ask?: boolean } = {}): Promise<string> {
+  return runGenerationOnce(`adventure-summary:${save.worldId}`, () => writeAdventureSummary(save, worldName, apiConfig, customPrompt), undefined, options);
 }
 
 async function writeAdventureSummary(
