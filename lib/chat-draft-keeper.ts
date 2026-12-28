@@ -46,10 +46,18 @@ export function installChatDraftKeeper(sessionId: string, offline: boolean, inpu
         // 放進去的還是同一個輸入框，字卻沒了：是她自己清掉或送出了，不再放回來
         if (target && target === filled && !target.getText()) { dropChatDraft(sessionId, offline); return; }
         if (target && !target.getText()) { target.appendText(draft, { focus: false }); filled = target; }
+        // 重裝一次時字已經在框裡：一樣算放過了
+        else if (target?.getText() === draft) filled = target;
         if (left > 0) timer = setTimeout(() => restore(left - 1), 200);
         else if (target?.getText()) dropChatDraft(sessionId, offline);
     };
-    if (draft) restore(10);
+    // 聊天室一重畫輸入框的物件就換新的，認不出是不是同一個：聽到她動過、而且變空了，就是自己清掉的
+    const onInput = () => {
+        if (!filled || input()?.getText()) return;
+        clearTimeout(timer);
+        dropChatDraft(sessionId, offline);
+    };
+    if (draft) { restore(10); document.addEventListener("input", onInput); }
     const save = () => saveChatDraft(sessionId, offline, input()?.getText() ?? "");
     const onVisibility = () => {
         if (document.visibilityState === "hidden") save();
@@ -59,6 +67,7 @@ export function installChatDraftKeeper(sessionId: string, offline: boolean, inpu
     window.addEventListener("pagehide", save);
     return () => {
         clearTimeout(timer);
+        document.removeEventListener("input", onInput);
         document.removeEventListener("visibilitychange", onVisibility);
         window.removeEventListener("pagehide", save);
     };

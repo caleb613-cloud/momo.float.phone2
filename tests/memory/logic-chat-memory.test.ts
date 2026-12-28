@@ -45,6 +45,12 @@ test("草稿：她自己清掉就不再跑回來；輸入列重掛才再放一�
     saveChatDraft("c", false, "試寫"); box = field();
     stop = installChatDraftKeeper("c", false, () => box); box = field(); await wait(260);
     assert.equal(box.getText(), "試寫"); stop();
+    // 重畫後物件換新的（真的聊天室就是這樣）：靠輸入事件認出是自己清掉的
+    saveChatDraft("c", false, "試寫"); let shared = "";
+    const fresh = () => ({ getText: () => shared, appendText: (s: string) => { shared += s; } });
+    installChatDraftKeeper("c", false, fresh)(); stop = installChatDraftKeeper("c", false, fresh); assert.equal(shared, "試寫", "重裝一次也只放一份");
+    shared = ""; document.dispatchEvent(new Event("input")); await wait(450);
+    assert.equal(shared, ""); assert.equal(readChatDraft("c", false), ""); stop();
   } finally { if (old) Object.defineProperty(globalThis, "document", old); else Reflect.deleteProperty(globalThis, "document"); }
 });
 
