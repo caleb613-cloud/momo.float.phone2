@@ -335,7 +335,7 @@ export function effectiveStorySettings(value: StoryCharacterSettings | undefined
     presetName: settings.presetName || "預設劇情",
     minChars: settings.minChars ?? 800,
     maxChars: settings.maxChars ?? 1500,
-    userPerspective: settings.userPerspective || "second",
+    userPerspective: settings.userPerspective || "username",
     // 啟用選擇超出倉庫範圍時回落：舊 id → 按舊文風名匹配 → 首個方案
     activeProseStyleSchemeId: known(settings.activeProseStyleSchemeId, proseSchemesFor(settings, repo.proseStyleSchemes), settings.proseStyleSchemes)
       ? settings.activeProseStyleSchemeId

@@ -65,6 +65,7 @@ test("92 101 夢境：醒來接著寫沿用當時的現實和字數；只補標�
     const ds = await import("../../lib/dream-story");
     const wake = { role: "wake", text: "他睜開眼，伸手摸向", at: Date.parse("2026-12-27T13:00:00Z"), cut: "length", reality: "### 你醒來的此刻\n- 河堤公寓，21 時線上會議" };
     const story = { ...ds.newDreamStory(id, "列車"), turns: [{ role: "char", text: "他把票遞給了窗外的鯨魚。", at: 1 }, wake] } as never;
+    ds.saveDreamStory(story);
     setModel(() => "床頭的眼鏡。");
     let next: { turns: { text: string; cut?: string; reality?: string }[] } | undefined;
     const sent = await capture(async () => { next = await ds.generateDreamStoryTurn(story, { kind: "resume" }) as never; });
@@ -72,10 +73,12 @@ test("92 101 夢境：醒來接著寫沿用當時的現實和字數；只補標�
     assert.match(sent, /鯨魚。\n這場夢到這裡結束了[\s\S]*河堤公寓，21 時線上會議[\s\S]*300～500 字[\s\S]*伸手摸向/);
     assert.deepEqual([next?.turns[1].text, next?.turns[1].cut, next?.turns[1].reality], ["他睜開眼，伸手摸向床頭的眼鏡。", undefined, wake.reality]);
     for (const only of ["。", "他睜開眼，伸手摸向……", "\n」"]) {
+        ds.saveDreamStory(story);
         setModel(() => only);
         await assert.rejects(ds.generateDreamStoryTurn(story, { kind: "resume" }), /只補了標點/, only);
     }
     const old = { ...(story as object), turns: [{ role: "char", text: "鯨魚。", at: 1 }, { ...wake, reality: undefined }] } as never;
+    ds.saveDreamStory(old);
     setModel(() => "床頭的眼鏡。");
     assert.match(await capture(() => ds.generateDreamStoryTurn(old, { kind: "resume" })), /你醒來的時間：2026年12月27日/);
 });

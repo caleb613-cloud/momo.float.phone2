@@ -32,7 +32,7 @@ test("那一條寫全了：大陸用語、北方口語、兒化音、題材不�
   assert.match(PROSE_DEFAULTS.common, /禁止大陸用語：質量（指品質）、視頻、軟件、立馬/);
   assert.match(TAIWAN_LEAD, /嘴欠/);
   assert.ok(TONE_RULE.startsWith(BEFORE), "原本的一字不差");
-  for (const part of ["說話時一律換成台灣說法，禁止照抄", "人名、地名、作品名和其他專有名詞照原樣", "禁止說：折騰、夠嗆、「挺」加形容詞、咋、啥、利索、靠譜", "禁止用粗話、短促命令或大哥口氣裝強勢；人設真的這樣寫的照人設"]) assert.ok(TONE_RULE.includes(part), part);
+  for (const part of ["說話時一律換成台灣說法，禁止照抄", "人名、地名、作品名和其他專有名詞照原樣", "禁止說：折騰、夠嗆、「挺」加形容詞、咋、啥、利索、靠譜", "禁止用粗話、短促命令或大哥口氣裝強勢，也禁止霸總腔", "身分高、古風、吃醋、保護對方的場面也一樣", "人設真的這樣寫的照人設"]) assert.ok(TONE_RULE.includes(part), part);
   assert.doesNotMatch(TONE_RULE, /「行」/);
 });
 
