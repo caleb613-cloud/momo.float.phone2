@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, Edit3, Plus, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { COGNITION_BLOCKS, type CognitionBlockId } from "@/lib/memory-types";
-import { PROFILE_FIELDS, PROFILE_FIELD_MAX, loadCognitionState, loadProfile, saveCognitionBlock, saveProfile, type CognitionItem, type ImpressionProfile, type ProfileFieldId } from "@/lib/memory-cognition";
+import { MANUAL_ITEM_MAX_CHARS, PROFILE_FIELDS, PROFILE_FIELD_MAX, loadCognitionState, loadProfile, saveCognitionBlock, saveProfile, type CognitionItem, type ImpressionProfile, type ProfileFieldId } from "@/lib/memory-cognition";
 
 type Item = CognitionItem;
 type State = Record<CognitionBlockId, Item[]>;
@@ -38,7 +38,7 @@ function ProfileFields({ profile }: { profile: ImpressionProfile }) {
     );
 }
 
-const ITEM_TEXT_LIMIT = 200;
+const ITEM_TEXT_LIMIT = MANUAL_ITEM_MAX_CHARS;
 const iconButton = { border: "none", background: "transparent", color: "inherit", display: "flex", padding: 4 } as const;
 
 function TextEditor({ draft, onDraft, onSubmit, onCancel, limit = ITEM_TEXT_LIMIT }: { draft: string; onDraft: (text: string) => void; onSubmit: () => void; onCancel: () => void; limit?: number }) {
@@ -51,7 +51,7 @@ function TextEditor({ draft, onDraft, onSubmit, onCancel, limit = ITEM_TEXT_LIMI
                 maxLength={limit}
                 autoFocus
                 onChange={event => onDraft(event.target.value)}
-                onKeyDown={event => { if (event.key === "Enter") onSubmit(); }}
+                onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) onSubmit(); }}
             />
             <button aria-label="確定" onClick={onSubmit} disabled={!draft.trim()} style={iconButton}>
                 <Check size={16} />
@@ -69,9 +69,13 @@ function ImpressionProfileCard({ characterId, onNotice }: { characterId: string;
     const [editing, setEditing] = useState<ProfileFieldId | null>(null);
     const [draft, setDraft] = useState("");
     const [clearing, setClearing] = useState<ProfileFieldId | null>(null);
+    const shown = useRef(characterId);
+    shown.current = characterId;
     useEffect(() => {
         let cancelled = false;
+        setData(null);
         setEditing(null);
+        setDraft("");
         setClearing(null);
         loadProfile(characterId).then(next => { if (!cancelled) setData(next); }).catch(() => undefined);
         return () => { cancelled = true; };
@@ -82,7 +86,10 @@ function ImpressionProfileCard({ characterId, onNotice }: { characterId: string;
     const save = async (field: ProfileFieldId, text: string) => {
         try {
             await saveProfile(characterId, { [field]: text }, { by: field });
-            setData(await loadProfile(characterId));
+            const next = await loadProfile(characterId);
+            // 存的時候已經換到別的角色：不把這邊的放到那邊
+            if (shown.current !== characterId) return;
+            setData(next);
             setEditing(null);
         } catch {
             onNotice("儲存失敗，請再試一次");
@@ -155,27 +162,48 @@ export function MemoryCognitionPanel({ characterId, onNotice }: { characterId: s
     const [editing, setEditing] = useState<{ block: CognitionBlockId; index: number } | null>(null);
     const [draft, setDraft] = useState("");
     const [confirmDelete, setConfirmDelete] = useState<{ block: CognitionBlockId; index: number; text: string } | null>(null);
+    const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
+    const shown = useRef(characterId);
+    shown.current = characterId;
 
     useEffect(() => {
         let cancelled = false;
         setState(null);
+        setFailed(false);
         setConfirmDelete(null);
+        // 換角色時寫到一半的不帶過去，不然會存到另一個角色
+        setAdding(null);
+        setEditing(null);
+        setDraft("");
         loadCognitionState(characterId)
             .then(next => { if (!cancelled) setState(next as State); })
-            .catch(() => { if (!cancelled) setState(null); });
+            .catch(() => { if (!cancelled) setFailed(true); });
         return () => { cancelled = true; };
-    }, [characterId]);
+    }, [characterId, attempt]);
 
-    const persist = useCallback(async (blockId: CognitionBlockId, items: Item[]) => {
+    const persist = useCallback(async (blockId: CognitionBlockId, items: Item[]): Promise<boolean> => {
         try {
             await saveCognitionBlock(characterId, blockId, items);
+            if (shown.current !== characterId) return false;
             setState(prev => prev ? { ...prev, [blockId]: items } : prev);
+            return true;
         } catch {
             onNotice("儲存失敗，請再試一次");
+            return false;
         }
     }, [characterId, onNotice]);
 
     const closeEditor = () => { setAdding(null); setEditing(null); setDraft(""); };
+
+    if (failed) {
+        return (
+            <div className="text-center ts-14 mt-10 text-secondary">
+                <p>常駐認知沒有讀出來</p>
+                <button className="ui-btn ui-btn-outline mt-2" onClick={() => setAttempt(value => value + 1)}>再試一次</button>
+            </div>
+        );
+    }
 
     if (!state) {
         return <p className="text-center ts-14 mt-10 text-secondary">載入中...</p>;
@@ -189,21 +217,19 @@ export function MemoryCognitionPanel({ characterId, onNotice }: { characterId: s
             onNotice(`這一塊最多 ${limit} 條，請先刪除一條`);
             return;
         }
-        await persist(blockId, [...items, { text, manual: true, since: new Date().toISOString(), seen: 1 }]);
-        closeEditor();
+        // 沒存成的話寫好的字留著，可以直接再試
+        if (await persist(blockId, [...items, { text, manual: true, since: new Date().toISOString(), seen: 1 }])) closeEditor();
     };
 
     const submitEdit = async (blockId: CognitionBlockId, index: number) => {
         const text = draft.trim();
         if (!text) return;
         const items = (state[blockId] ?? []).map((item, i) => i === index ? { ...item, text, manual: true } : item);
-        await persist(blockId, items);
-        closeEditor();
+        if (await persist(blockId, items)) closeEditor();
     };
 
     const removeItem = async (blockId: CognitionBlockId, index: number) => {
-        await persist(blockId, (state[blockId] ?? []).filter((_, i) => i !== index));
-        closeEditor();
+        if (await persist(blockId, (state[blockId] ?? []).filter((_, i) => i !== index))) closeEditor();
     };
 
     const renderEditor = (onSubmit: () => void) => <TextEditor draft={draft} onDraft={setDraft} onSubmit={onSubmit} onCancel={closeEditor} />;

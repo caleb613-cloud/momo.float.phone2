@@ -86,21 +86,25 @@ export function MemoryUsageSheet({ record, onClose }: { record: MemoryUsageRecor
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [mounted, setMounted] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     setMounted(true);
     let cancelled = false;
-    loadMemoryEntries(record.characterId)
+    setFailed(false);
+    loadMemoryEntries(record.characterId, { strict: true })
       .then(list => {
         if (cancelled) return;
         const map: Record<string, MemoryEntry> = {};
         for (const entry of list) map[entry.id] = entry;
         setEntries(map);
+        setLoaded(true);
       })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setLoaded(true); });
+      // 讀不到不等於被刪掉
+      .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
-  }, [record.characterId]);
+  }, [record.characterId, attempt]);
 
   const setError = (id: string, message: string) =>
     setErrors(prev => {
@@ -260,6 +264,12 @@ export function MemoryUsageSheet({ record, onClose }: { record: MemoryUsageRecor
           <span style={{ width: 28 }} />
         </div>
         <div className="modal-body" data-ui="modal-body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {failed && (
+            <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <span style={{ color: "var(--c-danger)", fontSize: "0.85em" }}>暫時讀不到記憶庫，先顯示當時的內容</span>
+              <button className="ui-btn ui-btn-outline" style={{ padding: "8px 14px" }} onClick={() => setAttempt(value => value + 1)}>再試一次</button>
+            </div>
+          )}
           {record.items.length === 0
             ? <div style={{ textAlign: "center", color: "var(--c-text)", padding: 24 }}>這次回覆沒有用到記憶</div>
             : record.items.map(renderItem)}

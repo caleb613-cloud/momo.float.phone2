@@ -145,6 +145,8 @@ type MemoryEditorState = {
     room: MemoryRoom | "";
     /** 便利貼天數，0＝不貼 */
     pinDays: number;
+    /** 打開編輯時的天數：沒動過就不重算期限 */
+    originalPinDays?: number;
     /** 怎麼知道的；空字串＝沒標 */
     howKnown: HowKnown | "";
     tagsText: string;
@@ -377,6 +379,7 @@ export function MemoryBankPage({
     const [entryMenuId, setEntryMenuId] = useState<string | null>(null);
     const [memoryEditor, setMemoryEditor] = useState<MemoryEditorState | null>(null);
     const [savingMemory, setSavingMemory] = useState(false);
+    const savingMemoryRef = useRef(false);
     const [summarizeRangeOpen, setSummarizeRangeOpen] = useState(false);
     /** 從聊天挑起訖：打開時讀一次整理會讀到的事件 */
     const [pickEntries, setPickEntries] = useState<NativeTimelineEntry[] | null>(null);
@@ -501,7 +504,14 @@ export function MemoryBankPage({
     }, []);
 
     // Load detail data when entering detail view
+    const shownCharRef = useRef(selectedCharId);
+    shownCharRef.current = selectedCharId;
+    const detailRequest = useRef(0);
     const loadDetailData = useCallback(async (charId: string) => {
+        // 已經換到別的角色、或又重讀了一次：晚到的這份不放上畫面
+        if (charId !== shownCharRef.current) return;
+        const request = ++detailRequest.current;
+        const outdated = () => request !== detailRequest.current || charId !== shownCharRef.current;
         setLoading(true);
         try {
             await hydrateChatStorage();
@@ -509,6 +519,7 @@ export function MemoryBankPage({
                 loadMemoryEntriesByType(charId, "core"),
                 loadMemoryEntriesByType(charId, "long_term"),
             ]);
+            if (outdated()) return;
             setCoreEntries(core);
             setLongTermEntries(lt);
             setLastDelete(lastDeleteRecord(charId) ?? null);
@@ -523,6 +534,7 @@ export function MemoryBankPage({
             });
             setRecallDays(Object.fromEntries(Object.entries(loadRecallStats(charId)).map(([id, stat]) => [id, stat.days])));
         } catch {
+            if (outdated()) return;
             setCoreEntries([]);
             setLongTermEntries([]);
         }
@@ -570,6 +582,7 @@ export function MemoryBankPage({
     useEffect(() => {
         setLastCalibration(null);
         setCalibrating(null);
+        setMemoryEditor(null);
     }, [selectedCharId]);
 
     const tabScrollRef = useTabScroll(view === "list" ? undefined : selectedCharId, activeTab, view === "detail", !loading);
@@ -910,6 +923,7 @@ export function MemoryBankPage({
     // ── Prompt editing ──
     const handleSavePrompt = () => {
         if (editingPrompt === null) return;
+        if (!editingPrompt.trim()) { showNotice("提示詞不能是空的，要用原本的請按「恢復預設」"); return; }
         const next = { ...config, summarizationPrompt: editingPrompt };
         setConfig(next);
         saveMemoryConfig(next);
@@ -926,6 +940,7 @@ export function MemoryBankPage({
 
     const handleSaveCorePrompt = () => {
         if (editingCorePrompt === null) return;
+        if (!editingCorePrompt.trim()) { showNotice("提示詞不能是空的，要用原本的請按「恢復預設」"); return; }
         const next = { ...config, coreMemoryPrompt: editingCorePrompt };
         setConfig(next);
         saveMemoryConfig(next);
@@ -972,6 +987,7 @@ export function MemoryBankPage({
         setEntryMenuId(null);
         // 長期記憶（事件盒除外，盒的日期跟著盒裡的記憶走）可以改日期
         const dateKey = entry.type === "long_term" && !isBox(entry) ? memoryDateKey(entry, memoryTimeZone()) : "";
+        const pinDays = isPinned(entry, Date.now()) ? Math.max(1, Math.ceil(((pinnedUntilOf(entry) ?? Date.now()) - Date.now()) / 86_400_000)) : 0;
         setMemoryEditor({
             ...(dateKey ? { dateKey, originalDateKey: dateKey } : {}),
             type: entry.type,
@@ -980,14 +996,16 @@ export function MemoryBankPage({
             importanceLevel: importanceToLevel(entry.importance),
             category: isMemoryCategory(entry.category) ? entry.category : "",
             room: isMemoryRoom(entry.metadata?.room) ? entry.metadata.room as MemoryRoom : "",
-            pinDays: isPinned(entry, Date.now()) ? Math.max(1, Math.ceil(((pinnedUntilOf(entry) ?? Date.now()) - Date.now()) / 86_400_000)) : 0,
+            pinDays,
+            originalPinDays: pinDays,
             howKnown: howKnownOf(entry) ?? "",
             tagsText: (entry.tags ?? []).join("、"),
         });
     };
 
     const handleSaveManualMemory = async () => {
-        if (!selectedCharId || !memoryEditor || savingMemory) return;
+        // 畫面還沒換成「儲存中」時又按一次也只存一次
+        if (!selectedCharId || !memoryEditor || savingMemory || savingMemoryRef.current) return;
         const content = memoryEditor.content.trim();
         if (!content) {
             showNotice("記憶內容不能為空");
@@ -1000,6 +1018,12 @@ export function MemoryBankPage({
             return;
         }
 
+        if (memoryEditor.originalDateKey && !isDateKey(memoryEditor.dateKey ?? "")) {
+            showNotice("日期不能空白，請選一天");
+            return;
+        }
+
+        savingMemoryRef.current = true;
         setSavingMemory(true);
         try {
             const now = new Date().toISOString();
@@ -1012,10 +1036,11 @@ export function MemoryBankPage({
             const isLong = type === "long_term";
             const extra: Partial<MemoryEntry> = {};
             if (isLong) {
-                extra.importance = (Math.min(5, Math.max(1, memoryEditor.importanceLevel)) - 1) / 4;
-                extra.category = memoryEditor.category || undefined;
+                // 編輯舊的：只寫這次有動的，沒動的照資料庫裡最新的（重要度也不會被湊成整數級）
+                if (!source || memoryEditor.importanceLevel !== importanceToLevel(source.importance)) extra.importance = (Math.min(5, Math.max(1, memoryEditor.importanceLevel)) - 1) / 4;
+                if (!source || memoryEditor.category !== (isMemoryCategory(source.category) ? source.category : "")) extra.category = memoryEditor.category || undefined;
                 const tags = parseTagsText(memoryEditor.tagsText);
-                extra.tags = tags.length > 0 ? tags : undefined;
+                if (!source || memoryEditor.tagsText !== (source.tags ?? []).join("、")) extra.tags = tags.length > 0 ? tags : undefined;
             }
             // 房間：選了就記下（放不下、盼著補上起始狀態）；沒選就依分類自動
             const roomMeta: Record<string, unknown> = {};
@@ -1029,13 +1054,11 @@ export function MemoryBankPage({
             if (isLong && memoryEditor.howKnown) roomMeta.howKnown = memoryEditor.howKnown;
             else if (isLong) delete sourceMeta.howKnown;
             // 便利貼：選了天數就從現在算起；選不貼就拿掉
-            if (isLong) {
-                const wasPinned = source ? isPinned(source, Date.now()) : false;
-                const sameDays = wasPinned && source && memoryEditor.pinDays === Math.max(1, Math.ceil(((pinnedUntilOf(source) ?? Date.now()) - Date.now()) / 86_400_000));
-                if (memoryEditor.pinDays > 0 && !sameDays) {
+            if (isLong && memoryEditor.pinDays !== memoryEditor.originalPinDays) {
+                if (memoryEditor.pinDays > 0) {
                     roomMeta.pinnedUntil = new Date(Date.now() + memoryEditor.pinDays * 86_400_000).toISOString();
                     delete sourceMeta.pinDone;
-                } else if (memoryEditor.pinDays === 0) {
+                } else {
                     delete sourceMeta.pinnedUntil;
                     delete sourceMeta.pinDone;
                 }
@@ -1128,6 +1151,7 @@ export function MemoryBankPage({
             console.error("[MemoryBank] Save manual memory failed:", error);
             showNotice("記憶儲存失敗: " + String(error));
         } finally {
+            savingMemoryRef.current = false;
             setSavingMemory(false);
         }
     };
@@ -2554,7 +2578,14 @@ export function MemoryBankPage({
                             className="ui-chip ui-chip-lg"
                             {...(pickedCharId ? { "data-selected": "" } : {})}
                             disabled={!pickedCharId}
-                            onClick={() => pickedCharId && handleSelectChar(loadCharacters().find(c => c.id === pickedCharId)!)}
+                            onClick={() => {
+                                const picked = loadCharacters().find(c => c.id === pickedCharId);
+                                if (picked) { handleSelectChar(picked); return; }
+                                // 在別處被刪掉了
+                                setPickedCharId(null);
+                                showNotice("這位角色已經不在了，請重新選一位");
+                                void loadCharacterList();
+                            }}
                         >
                             檢視TA的記憶
                         </button>
