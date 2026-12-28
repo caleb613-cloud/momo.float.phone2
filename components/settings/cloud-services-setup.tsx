@@ -26,7 +26,7 @@ import {
 import { connectPersonalPushCloud, deployPersonalPushCloud, isPersonalPushCloudActive } from "@/lib/personal-push-cloud";
 import { clearPushCloudOutdated, isPushCloudOutdated } from "@/lib/personal-push-version";
 import { ensurePersonalPushSubscription, getOfflinePushState, markAccountPushSubscribed } from "@/lib/push-client";
-import { getWeixinCloudDeployedAt, markWeixinCloudDeployed, savePushCloudScheduled, saveWeixinCloudScheduled } from "@/lib/cloud-deploy-status";
+import { clearWeixinCloudDeployed, savedWeixinCloudScheduled, getWeixinCloudDeployedAt, markWeixinCloudDeployed, savePushCloudScheduled, saveWeixinCloudScheduled } from "@/lib/cloud-deploy-status";
 import { Input, Select } from "@/components/ui/form";
 import { Alert } from "@/components/ui/feedback";
 
@@ -246,7 +246,7 @@ export function CloudServicesSetup({ onConfigChanged, onOpenPage }: { onConfigCh
         if (busy || (!selectedRef && !selectedOrganizationSlug) || (!scopeBackup && !scopeWeixin && !scopePush)) return;
         setResultDialog(null);
         setBusy("deploy");
-        const done: string[] = [];
+        const done: string[] = [], waiting: string[] = [];
         try {
             let projectRef = selectedRef;
             if (!projectRef) {
@@ -329,7 +329,7 @@ export function CloudServicesSetup({ onConfigChanged, onOpenPage }: { onConfigCh
             if (scopePush) {
                 setProgress("部署離線推送…");
                 const pushWasEnabled = await getOfflinePushState() === "on";
-                await deployPersonalPushCloud(token);
+                const deployed = await deployPersonalPushCloud(token);
                 clearPushCloudOutdated();
                 if (pushWasEnabled) {
                     const subscription = await ensurePersonalPushSubscription();
@@ -340,12 +340,13 @@ export function CloudServicesSetup({ onConfigChanged, onOpenPage }: { onConfigCh
                     markAccountPushSubscribed(false);
                 }
                 savePushCloudScheduled(true);
-                done.push("離線推送");
+                if (deployed.healthStatus === "ready") done.push("離線推送");
+                else waiting.push("離線推送");
             }
 
             setToken("");
             setDialogOpen(false);
-            setResultDialog({ title: "部署完成", text: `${done.join("、")} 已就緒` });
+            setResultDialog({ title: "部署完成", text: [done.length ? `${done.join("、")} 已就緒` : "", waiting.length ? `${waiting.join("、")}已部署，還沒連上，過幾分鐘再到推送設定看一次` : ""].filter(Boolean).join("。") });
         } catch (err) {
             setDialogOpen(false);
             setResultDialog({ title: "部署失敗", text: err instanceof Error ? err.message : String(err) });
@@ -379,6 +380,7 @@ export function CloudServicesSetup({ onConfigChanged, onOpenPage }: { onConfigCh
                 url: normalizeBackupUrl(connectUrl),
                 key: connectKey.trim(),
             };
+            const switched = nextConfig.url !== normalizeBackupUrl(loadCloudBackupConfig().url);
             const test = await testCloudBackupConnection(nextConfig);
             if (!test.ok) throw new Error(`雲備份連線失敗：${test.error}`);
             saveCloudBackupConfig(nextConfig);
@@ -414,9 +416,11 @@ export function CloudServicesSetup({ onConfigChanged, onOpenPage }: { onConfigCh
             try {
                 if (await probeWeixinCloudDeployed()) {
                     markWeixinCloudDeployed();
-                    saveWeixinCloudScheduled(true);
+                    // 只探得到有部署，探不到定時開著沒：同一個專案照手機記的，沒記過才當作部署時的預設（開）
+                    if (switched || savedWeixinCloudScheduled() === null) saveWeixinCloudScheduled(true);
                     lines.push("微信接入：已連線 ✓");
                 } else {
+                    if (switched) clearWeixinCloudDeployed();
                     lines.push("微信接入：未偵測到部署，如需使用請走上方部署流程");
                 }
             } catch (err) {

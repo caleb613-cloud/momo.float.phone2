@@ -29,7 +29,8 @@ import { addLinks, buildAutoLinks, linkKey, loadLinks, loadTemperament, restoreC
 import { parseTemperament, temperamentSection, type InferredTemperament } from "./memory-temperament";
 import { loadCharacters } from "./character-storage";
 import { markMemoryBusy, unmarkMemoryBusy, withTabLock } from "./memory-busy";
-import { USER_BLOCKS, loadCognitionState, saveCognitionBlock, type CognitionItem } from "./memory-cognition";
+import { USER_BLOCKS, isHers, loadCognitionState, oldestEdited, revertsEdit, saveCognitionBlock, stripMark, type CognitionItem } from "./memory-cognition";
+import { buildCognitionRecord, saveReviseRecords, type ReviseRecord } from "./memory-revise";
 import { consolidateRooms } from "./memory-consolidation";
 import { isBox } from "./memory-boxes";
 import { memorySnapshot, saveIfUnchanged } from "./memory-patch";
@@ -83,6 +84,8 @@ export type DigestRun = {
     cognitionBefore?: Partial<Record<CognitionBlockId, CognitionItem[]>>;
     /** 那次消化寫完的樣子：復原時只退回消化動過的，之後手動加的保留（舊紀錄沒有） */
     cognitionAfter?: Partial<Record<CognitionBlockId, CognitionItem[]>>;
+    /** 2：手動和改過分開記；以前的備份只有手動，放回去時當成改過 */
+    cognitionMarks?: 2;
     /** 消化後的重要度：之後又被改過的就不退 */
     importanceAfter?: Record<string, number>;
     /** 這次從哪個時間看起（null＝沒消化過）；復原後手動再消化要從同一個時間看（舊紀錄沒有） */
@@ -491,16 +494,17 @@ export function planDigest(
     return { updates: [...updates.values()], created, cognition, causeLinks, changes, changeIds };
 }
 
-/** 把領悟加進一塊常駐認知：重複的不加；滿了就擠掉最早得知的非手動條目（沒記時間的算最早）。 */
-export function addToCognitionBlock(items: CognitionItem[], text: string, limit: number): CognitionItem[] | null {
-    const key = normalizeForDedup(text);
-    if (!key || items.some(item => normalizeForDedup(item.text) === key)) return null;
+/** 把領悟加進一塊常駐認知：重複的、她改掉的錯誤說法不加；滿了先擠掉最早得知、她沒改過的（沒記時間的算最早），再擠最早改過的；她自己加的不動。 */
+export function addToCognitionBlock(items: CognitionItem[], raw: string, limit: number): CognitionItem[] | null {
+    const text = stripMark(raw), key = normalizeForDedup(text);
+    if (!key || items.some(item => normalizeForDedup(item.text) === key || revertsEdit(text, item))) return null;
     const next = [...items];
     if (next.length >= limit) {
         let index = -1;
         next.forEach((item, i) => {
-            if (!item.manual && (index < 0 || (item.since ?? "") < (next[index].since ?? ""))) index = i;
+            if (!isHers(item) && (index < 0 || (item.since ?? "") < (next[index].since ?? ""))) index = i;
         });
+        if (index < 0) index = next.findIndex(item => item === oldestEdited(next));
         if (index < 0) return null;
         next.splice(index, 1);
     }
@@ -655,6 +659,7 @@ async function runDigestInner(
             originals: plan.updates.map(entry => stripEmbedding(before.get(entry.id) ?? entry)),
             cognitionBefore: Object.fromEntries([...cognitionWrites.keys()].map(block => [block, cognitionState![block]])),
             cognitionAfter: Object.fromEntries(cognitionWrites),
+            cognitionMarks: 2,
             importanceAfter: Object.fromEntries(plan.updates.map(entry => [entry.id, entry.importance])),
             since: since ?? null,
             ...(causeCount ? { linksBefore: Object.fromEntries(Object.keys(plan.causeLinks).map(key => [key, linksNow[key] ?? null])) } : {}),
@@ -689,6 +694,13 @@ async function runDigestInner(
                 latest.reports = { ...(latest.reports ?? {}), [characterId]: (latest.reports?.[characterId] ?? []).map(item => item.runId === runId ? report : item) };
                 writeStore(latest);
             }
+            // 被擠掉的是她改過的：另外留底，之後也找得回來
+            const pushed: ReviseRecord[] = [];
+            for (const [block, items] of cognitionWrites) for (const item of cognitionState![block]) {
+                const source = item.edited && !items.includes(item) ? entries.find(entry => entry.type === "cognition" && entry.metadata?.block === block) : undefined;
+                if (source) pushed.push(buildCognitionRecord(source, block, item, "crowded", null, new Date(now).toISOString(), pushed.length));
+            }
+            await saveReviseRecords(characterId, pushed);
             for (const [block, items] of cognitionWrites) await saveCognitionBlock(characterId, block, items);
         } catch (error) {
             // 寫到一半：用剛寫好的備份退回去
@@ -752,10 +764,10 @@ export function restoreDigestMeta(now: MemoryEntry["metadata"], original: Memory
 function undoCognitionItems(before: CognitionItem[], after: CognitionItem[] | undefined, now: CognitionItem[]): CognitionItem[] {
     const keys = (items: CognitionItem[]) => new Set(items.map(item => normalizeForDedup(item.text)));
     const had = keys(before);
-    if (!after) return [...before, ...now.filter(item => item.manual && !had.has(normalizeForDedup(item.text)))];
+    if (!after) return [...before, ...now.filter(item => isHers(item) && !had.has(normalizeForDedup(item.text)))];
     const wrote = keys(after);
     const added = new Set([...wrote].filter(key => !had.has(key)));
-    const kept = now.filter(item => item.manual || !added.has(normalizeForDedup(item.text)));
+    const kept = now.filter(item => isHers(item) || !added.has(normalizeForDedup(item.text)));
     const present = keys(kept);
     return [...before.filter(item => !wrote.has(normalizeForDedup(item.text)) && !present.has(normalizeForDedup(item.text))), ...kept];
 }
@@ -789,7 +801,7 @@ async function undoDigestRun(characterId: string, runId: string): Promise<void> 
     const cognitionNow = Object.keys(run.cognitionBefore ?? {}).length ? await loadCognitionState(characterId) : null;
     for (const [key, items] of Object.entries(run.cognitionBefore ?? {})) {
         const block = key as CognitionBlockId;
-        await saveCognitionBlock(characterId, block, undoCognitionItems(items ?? [], run.cognitionAfter?.[block], cognitionNow![block]));
+        await saveCognitionBlock(characterId, block, undoCognitionItems(run.cognitionMarks ? items ?? [] : (items ?? []).map(({ manual, ...item }) => manual ? { ...item, edited: true } : item), run.cognitionAfter?.[block], cognitionNow![block]));
     }
     if (run.linksBefore) restoreCauseLinks(characterId, run.linksBefore);
     if (run.since !== undefined) store.redoFrom = { ...(store.redoFrom ?? {}), [characterId]: run.since };

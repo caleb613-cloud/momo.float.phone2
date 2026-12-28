@@ -1,5 +1,6 @@
 "use client";
 
+import { clipText } from "@/lib/clip-text";
 import { useState, useEffect, useRef, useSyncExternalStore, useMemo, useCallback, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties } from "react";
 import { getDebugChatState, getDebugPromptSnapshot, subscribeDebugChatState, subscribeDebugPromptSnapshot, type DebugPromptSnapshot } from "@/lib/debug-store";
 import { previewPromptRequestSnapshot, ChatEngineError } from "@/lib/chat-engine";
@@ -163,6 +164,8 @@ export function DebugPromptPanel() {
     const [readingBookId, setReadingBookId] = useState<string>("");
     const [readingChapterIndex, setReadingChapterIndex] = useState<string>("");
     const [readingChapters, setReadingChapters] = useState<BookChapter[]>([]);
+    /** 上面那份章節是哪一本書的 */
+    const [chaptersBookId, setChaptersBookId] = useState("");
     const [readingStorageVersion, setReadingStorageVersion] = useState(0);
     const [readingMode, setReadingMode] = useState<"annotate" | "discuss">("annotate");
     const [dwellingMode, setDwellingMode] = useState<DwellingRefreshMode | "explore">("full");
@@ -238,8 +241,21 @@ export function DebugPromptPanel() {
         return promptSnapshot;
     })();
 
+    /** 每次換選項、每次預覽都換一號：慢回來的上一份不放進現在這一頁 */
+    const previewTurnRef = useRef(0);
+    const beginPreview = () => {
+        const turn = ++previewTurnRef.current;
+        setError(null);
+        setLoading(true);
+        return () => turn === previewTurnRef.current;
+    };
+    // 打給某個聊天的字，換聊天就清掉
+    useEffect(() => { setOfflinePendingText(""); }, [activeChatSession?.id]);
+
     // Clear on mode/session change
     useEffect(() => {
+        previewTurnRef.current += 1;
+        setLoading(false);
         setMomentsResult(null);
         setCalendarResult(null);
         setStoryResult(null);
@@ -247,7 +263,10 @@ export function DebugPromptPanel() {
         setExtraResult(null);
         setError(null);
         setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
-    }, [activeChatSession?.id, mode, extraAppId, readingMode]);
+    }, [
+        activeChatSession?.id, mode, extraAppId, readingMode, selectedCharId, selectedPostId, momentsType, calendarOwnerId, calendarWeekStart, storyCharacterId, vnCharacterId,
+        extraCharacterId, checkPhoneAppId, readingBookId, readingChapterIndex, dwellingMode, noteWallMode, xiaohongshuMode, coCreateMode, shoppingMode, interviewMode, adventureWorldId, adventureInstructionMode,
+    ]);
 
     useEffect(() => {
         if (selectedChatSessionId && chatSessionOptions.some(option => option.session.id === selectedChatSessionId)) return;
@@ -374,8 +393,7 @@ export function DebugPromptPanel() {
     // ── Chat Preview ──
     async function handleChatPreview() {
         if (!activeChatSession) return;
-        setError(null);
-        setLoading(true);
+        const current = beginPreview();
         try {
             if (offlinePreviewMode) {
                 // 線下模式：歷史來自「線下輪次」，assistant 內容為 <content>+摘要 XML，
@@ -409,78 +427,82 @@ export function DebugPromptPanel() {
                     );
                 }
             }
+            if (!current()) return;
             setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
             requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
         } catch (e) {
-            setError(e instanceof ChatEngineError ? e.message : String(e));
+            if (current()) setError(e instanceof ChatEngineError ? e.message : String(e));
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     }
 
     // ── Calendar Preview ──
     async function handleCalendarPreview() {
-        setError(null);
-        setLoading(true);
+        const current = beginPreview();
         try {
             const result = await previewCalendarPromptPayload("character", calendarOwnerId, calendarWeekStart);
+            if (!current()) return;
             setCalendarResult(result);
             setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
             requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
         } catch (e) {
+            if (!current()) return;
             setError(e instanceof Error ? e.message : String(e));
             setCalendarResult(null);
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     }
 
     async function handleStoryPreview() {
         if (!storyCharacterId) return;
-        setError(null);
-        setLoading(true);
+        const current = beginPreview();
         try {
             const session = loadStorySessions().find(s => s.characterId === storyCharacterId);
             const history = session ? loadStoryMessages(session.id) : [];
             const result = await previewStoryPromptPayload(storyCharacterId, history, {
                 sessionContextExcludedTags: session?.contextExcludedTags,
             });
+            if (!current()) return;
             setStoryResult(result);
             setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
             requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
         } catch (e) {
+            if (!current()) return;
             setError(e instanceof Error ? e.message : String(e));
             setStoryResult(null);
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     }
 
     // ── VN Preview ──
     async function handleVnPreview() {
         if (!vnCharacterId) return;
-        setError(null);
-        setLoading(true);
+        const current = beginPreview();
         try {
             const session = loadVnSessions().find(s => s.characterId === vnCharacterId);
             const history = session ? loadVnMessages(session.id) : [];
             const result = await previewVnPromptPayload(vnCharacterId, history);
+            if (!current()) return;
             setVnResult(result);
             setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
             requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
         } catch (e) {
+            if (!current()) return;
             setError(e instanceof Error ? e.message : String(e));
             setVnResult(null);
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     }
 
     // ── Moments Preview ──
     async function handleMomentsPreview() {
         if (!selectedCharId) return;
-        setError(null);
-        setLoading(true);
+        const current = beginPreview();
+        setMomentsResult(null);
         try {
             let result: MomentsPreviewResult | null;
             if (momentsType === "post") {
@@ -499,6 +521,7 @@ export function DebugPromptPanel() {
                     result = await previewMomentsReplyPrompt(selectedCharId, selectedPostId);
                 }
             }
+            if (!current()) return;
             if (!result) {
                 setError("無法生成預覽，請檢查角色是否綁定了API和預設");
                 setLoading(false);
@@ -508,26 +531,26 @@ export function DebugPromptPanel() {
             setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
             requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
         } catch (e) {
+            if (!current()) return;
             setError(e instanceof Error ? e.message : String(e));
             setMomentsResult(null);
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     }
 
     async function handleExtraPreview() {
         const requiresCharacter = extraAppId !== "shopping";
         if (requiresCharacter && !extraCharacterId) return;
-        setError(null);
-        setLoading(true);
+        const current = beginPreview();
         try {
             let result: PromptPreviewResult;
             if (extraAppId === "checkphone") {
                 result = await previewCheckPhonePromptPayload(extraCharacterId, checkPhoneAppId);
             } else if (extraAppId === "reading") {
                 const book = loadBooks().find(item => item.id === readingBookId);
-                const chapter = readingChapters.find(item => String(item.index) === readingChapterIndex);
-                if (!book || !chapter) throw new Error("請先選擇書籍與章節");
+                const chapter = chaptersBookId === readingBookId ? readingChapters.find(item => String(item.index) === readingChapterIndex) : undefined;
+                if (!book || !chapter) throw new Error(book && chaptersBookId !== readingBookId ? "這本書的章節還沒讀好，等一下再按" : "請先選擇書籍與章節");
                 const annotations = await loadAnnotations(book.id, chapter.index);
                 if (readingMode === "discuss") {
                     const session = chatSessionOptions.find(option => !option.session.isGroup && option.session.contactId === extraCharacterId)?.session;
@@ -589,14 +612,16 @@ export function DebugPromptPanel() {
                         : undefined,
                 );
             }
+            if (!current()) return;
             setExtraResult(result);
             setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
             requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
         } catch (e) {
+            if (!current()) return;
             setError(e instanceof Error ? e.message : String(e));
             setExtraResult(null);
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     }
 
@@ -838,6 +863,7 @@ export function DebugPromptPanel() {
         loadChapters(readingBookId).then(chapters => {
             if (cancelled) return;
             setReadingChapters(chapters);
+            setChaptersBookId(readingBookId);
             const currentExists = readingChapterIndex && chapters.some(chapter => String(chapter.index) === readingChapterIndex);
             if (!currentExists) setReadingChapterIndex(chapters[0] ? String(chapters[0].index) : "");
         }).catch(() => {
@@ -1108,13 +1134,13 @@ export function DebugPromptPanel() {
                             {loading ? "載入中..." : "預覽 Prompt"}
                         </button>
                         {activeChatSession && !activeChatSession.isGroup && (
-                            <button onClick={() => setFollowUpMode(f => !f)} className="pv-toggle" {...(followUpMode ? { "data-active": "" } : {})}>
+                            <button onClick={() => { setFollowUpMode(!followUpMode); if (!followUpMode) setOfflinePreviewMode(false); }} className="pv-toggle" {...(followUpMode ? { "data-active": "" } : {})}>
                                 {followUpMode ? "追發 ON" : "追發 OFF"}
                             </button>
                         )}
                         {activeChatSession && (
                             <>
-                                <button onClick={() => { setOfflinePreviewMode(v => !v); }} className="pv-toggle" {...(offlinePreviewMode ? { "data-active": "" } : {})}>
+                                <button onClick={() => { setOfflinePreviewMode(!offlinePreviewMode); if (!offlinePreviewMode) setFollowUpMode(false); }} className="pv-toggle" {...(offlinePreviewMode ? { "data-active": "" } : {})}>
                                     {offlinePreviewMode ? "線下 ON" : "線下 OFF"}
                                 </button>
                                 {offlinePreviewMode && (
@@ -1185,7 +1211,7 @@ export function DebugPromptPanel() {
                 {displayMessages.map((msg, idx) => {
                     const isExpanded = expandedIdx.has(idx);
                     const textContent = stringifyContent(msg.content);
-                    const preview = textContent.slice(0, 120);
+                    const preview = clipText(textContent, 120);
                     const needsTruncation = textContent.length > 120;
                     const markerBadges = splitMarkerBadges(msg.marker);
 

@@ -1,6 +1,7 @@
 import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { TONE_RULE } from "../../lib/tone-rule-text";
 import { buildDreamStoryMessages, dreamProseReminder, newDreamStory, type DreamStory, type DreamStoryAction, type DreamStoryTurn } from "../../lib/dream-story";
 
 const ctx = { name: "角色甲", userName: "使用者乙", realWorld: "" };
@@ -21,7 +22,7 @@ test("寫一場夢：開場、她寫一步、繼續、接著寫，最後都帶�
     [[turn("char", { cut: "length" })], { kind: "resume" }],
   ] as Array<[DreamStoryTurn[], DreamStoryAction]>) {
     const text = last(turns, action);
-    assert.ok(text.endsWith(dreamProseReminder({ char: "角色甲", user: "使用者乙" }, false, true)), action.kind);
+    assert.ok(text.endsWith(`${dreamProseReminder({ char: "角色甲", user: "使用者乙" }, false, true)}\n${TONE_RULE}`), action.kind);
     assert.match(text, /使用者乙說停或明顯抗拒時就停下來/);
     assert.match(text, /以世界設定為準/);
   }

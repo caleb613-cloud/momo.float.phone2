@@ -206,7 +206,9 @@ export async function serializeStorageString(value: string, collector?: MediaCol
   if (!isDirectDataUrl && !/"data:[^"\\]*;base64,/i.test(value)) return value;
   try {
     const parsed = isDirectDataUrl ? value : JSON.parse(value);
-    return JSON.stringify(await serializeValue(parsed, collector));
+    const packed = await serializeValue(parsed, collector);
+    // 原本就是加了引號的一個字串：記下來，還原時引號才會在
+    return JSON.stringify(!isDirectDataUrl && typeof parsed === "string" && isPlainObject(packed) ? { ...packed, quoted: true } : packed);
   } catch {
     return value;
   }
@@ -216,12 +218,15 @@ export async function serializeStorageString(value: string, collector?: MediaCol
  * are returned byte-for-byte so ordinary settings JSON is never reformatted. */
 export async function deserializeStorageString(value: string, resolver?: MediaResolver): Promise<string> {
   if (!resolver || !/"__aiPhoneMediaRef"\s*:/.test(value)) return value;
+  let packed: unknown;
   try {
-    const restored = await deserializeValue(JSON.parse(value), resolver);
-    return typeof restored === "string" ? restored : JSON.stringify(restored);
+    packed = JSON.parse(value);
   } catch {
     return value;
   }
+  // 圖片讀到一半出錯就往外丟，讓那一筆算失敗、保留手機上原本的；以前會把還沒解開的標記存進去
+  const restored = await deserializeValue(packed, resolver);
+  return typeof restored === "string" && !(isPlainObject(packed) && packed.quoted === true) ? restored : JSON.stringify(restored);
 }
 
 // 純算術估算 UTF-8 位元組數：逐字元累加，零記憶體分配。
@@ -235,7 +240,7 @@ export function utf8Bytes(text: string): number {
     const code = text.charCodeAt(i);
     if (code < 0x80) bytes += 1;
     else if (code < 0x800) bytes += 2;
-    else if (code >= 0xd800 && code <= 0xdbff) { bytes += 4; i += 1; } // 代理對 = 4 位元組，跳過低位
+    else if (code >= 0xd800 && code <= 0xdbff && text.charCodeAt(i + 1) >= 0xdc00 && text.charCodeAt(i + 1) <= 0xdfff) { bytes += 4; i += 1; } // 代理對 = 4 位元組，跳過低位
     else bytes += 3;
   }
   return bytes;

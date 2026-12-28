@@ -18,7 +18,7 @@ function resultLabel(entry: UsageLogEntry): string {
 }
 
 function tokenLabel(entry: UsageLogEntry): string {
-    if (entry.p === undefined && entry.o === undefined) return "token 未回傳";
+    if (entry.p === undefined && entry.o === undefined) return entry.a === undefined ? "token 未回傳" : `共 ${entry.a}`;
     return `輸入 ${entry.p ?? "?"}・輸出 ${entry.o ?? "?"}`;
 }
 

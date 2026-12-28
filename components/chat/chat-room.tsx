@@ -2506,13 +2506,15 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             newStatus = "paid";
             sysText = `${charN}接受了${userN}的代付請求`;
             rawResponseText = `[${charN}接受了${userN}的代付]`;
-            settleShoppingPaymentRequest({
+            const paidOrder = settleShoppingPaymentRequest({
                 orderId: targetMsg.mediaData?.shoppingOrderId,
                 requestId: targetMsg.mediaData?.paymentRequestId,
                 accepted: true,
                 payerCharacterId: session.contactId,
                 payerCharacterName: charN,
             });
+            // 訂單已經清掉或早就處理過：沒有東西可以付，他的錢和卡片都不動
+            if (!paidOrder && (targetMsg.mediaData?.shoppingOrderId || targetMsg.mediaData?.paymentRequestId)) return false;
         } else if (actionType === "decline_payment_request") {
             newStatus = "declined";
             sysText = `${charN}拒絕了${userN}的代付請求`;

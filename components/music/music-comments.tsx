@@ -184,7 +184,7 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
                     value={draft}
                     maxLength={140}
                     onChange={e => setDraft(e.target.value)}
-                    onKeyDown={e => e.key === "Enter" && handleSend()}
+                    onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void handleSend(); }}
                 />
                 <button className="mcmt-send" onClick={handleSend} disabled={sending || !draft.trim()}>
                     {sending ? "…" : "傳送"}

@@ -973,7 +973,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                     return [...merged.values()];
                 });
             } else {
-                setAnnotationError("AI 沒有返回批註（可能返回了[無批註]或API呼叫失敗）");
+                setAnnotationError("這幾段沒有寫批註");
             }
             return true;
         } catch (err) {
@@ -1681,7 +1681,9 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         // 懸浮球自身就是一個 button，點選與拖拽靠 chatMovedRef 區分，必須允許拖拽；
         // 懸浮條/窗內部的互動元素（按鈕/輸入框/正文滾動區等）不參與拖拽，避免搶佔點選。
         const target = e.target as HTMLElement;
-        if (!target.closest(".reading-chat-launch") && target.closest("button, input, textarea, select, a, .reading-chat-float-body, .reading-char-picker")) return;
+        // 收合的聊天條整條都能拖，包含上面的按鈕：真的拖動了才接手指標，輕點照樣點得到按鈕
+        const wholeBar = !!target.closest(".reading-chat-launch, .reading-chat-float-compact");
+        if (!wholeBar && target.closest("button, input, textarea, select, a, .reading-chat-float-body, .reading-char-picker")) return;
         setIsDragging(true);
         chatDragRef.current = {
             pointerId: e.pointerId,
@@ -1691,17 +1693,20 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             originY: chatFloatY,
         };
         chatMovedRef.current = false;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
+        if (!target.closest(".reading-chat-float-compact")) e.currentTarget.setPointerCapture?.(e.pointerId);
     };
 
     const handleChatDragMove = (e: React.PointerEvent<HTMLElement>) => {
         const drag = chatDragRef.current;
         if (!drag || drag.pointerId !== e.pointerId) return;
+        // 滑鼠在外面放開、沒收到放開的通知：不接著拖
+        if (e.pointerType === "mouse" && e.buttons === 0) { chatDragRef.current = null; setIsDragging(false); return; }
         const nextX = drag.originX + (e.clientX - drag.startX);
         const nextY = drag.originY + (e.clientY - drag.startY);
         const dragThreshold = e.pointerType === "touch" ? 12 : 6;
         if (!chatMovedRef.current && (Math.abs(nextX - drag.originX) > dragThreshold || Math.abs(nextY - drag.originY) > dragThreshold)) {
             chatMovedRef.current = true;
+            e.currentTarget.setPointerCapture?.(e.pointerId);
         }
         if (chatMovedRef.current) {
             // 拖拽過程中就約束在螢幕內，懸浮元素永不滑出螢幕外
@@ -1792,7 +1797,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             chatMovedRef.current = false;
             return;
         }
-        chatMovedRef.current = false;
+        // 放開後緊接著的那一下點按不算數，之後的照常
+        setTimeout(() => { if (!chatDragRef.current) chatMovedRef.current = false; }, 50);
 
         let target = clampChatOffset({ x: chatOffset.x, y: chatOffset.y });
         if (!chatExpanded) {
@@ -1817,7 +1823,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
 
     const chatFloatingStyle = {
         transform: `translate3d(${chatOffset.x}px, ${chatFloatY}px, 0)`,
-        transition: isDragging ? 'none' : 'transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), width 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), height 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), border-radius 0.3s ease-out',
+        transition: isDragging ? 'none' : 'opacity 0.2s, visibility 0.2s, transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), width 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), height 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), border-radius 0.3s ease-out',
     };
 
     useEffect(() => {
@@ -2601,6 +2607,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 <button
                     onClick={handleChatLaunchClick}
                     className="reading-chat-launch"
+                    data-tucked={immersive && !isDragging ? "" : undefined}
                     aria-label="開啟聊天懸浮窗"
                     title="開啟聊天懸浮窗"
                     style={chatFloatingStyle}
@@ -2619,6 +2626,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
 
             {showChat && (
                 <div
+                    data-tucked={immersive && !chatExpanded && !isDragging && !showCharPicker ? "" : undefined}
                     className={`reading-chat-float ${chatExpanded ? "reading-chat-float-expanded" : ""}${chatClosing ? " reading-chat-float--closing" : ""}`}
                     style={chatFloatingStyle}
                     onPointerDown={handleChatDragStart}
@@ -2630,8 +2638,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                         <div className="reading-chat-float-compact">
                             <button
                                 type="button"
-                                onPointerDown={(e) => e.stopPropagation()}
                                 onClick={() => {
+                                    if (shouldIgnoreChatAction()) return;
                                     if (showCharPicker) { closeCharPicker(); return; }
                                     void refreshCompanionOptions();
                                     setShowCharPicker(true);
@@ -2648,14 +2656,13 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                             <button
                                 type="button"
                                 className="reading-chat-float-trigger"
-                                onPointerDown={(e) => e.stopPropagation()}
                                 onClick={() => {
+                                    if (shouldIgnoreChatAction()) return;
                                     if (!companionId) {
                                         void refreshCompanionOptions();
                                         setShowCharPicker(true);
                                         return;
                                     }
-                                    if (shouldIgnoreChatAction()) return;
                                     setChatExpanded(true);
                                     closeCharPicker();
                                 }}
@@ -2677,7 +2684,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                                 </div>
                                 <div className="reading-chat-float-header-copy">
                                     <span className="reading-chat-float-title">和{companion?.name || "AI"}討論該章節</span>
-                                    <span className="reading-chat-float-subtitle">拖拽任意位置移動</span>
+                                    <span className="reading-chat-float-subtitle">按住這裡可以移動</span>
                                 </div>
                                 <button type="button" onClick={() => { if (shouldIgnoreChatAction()) return; setChatExpanded(false); }} className="reading-chat-float-close" aria-label="收起聊天視窗"><ChevronDown size={18} strokeWidth={2} /></button>
                                 <button type="button" onClick={() => { if (shouldIgnoreChatAction()) return; handleCloseChat(); }} className="reading-chat-float-close" aria-label="關閉聊天懸浮窗"><Minus size={18} strokeWidth={2} /></button>

@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { readNumber } from "./number-draft";
 import type {
     CompositeToolConfig,
@@ -107,6 +108,8 @@ export type ToolExecutionContext = {
     characterId?: string;
     sourceEngine?: "chat" | "group_chat" | "custom_app";
     signal?: AbortSignal;
+    /** 正在跑組合工具裡的一步 */
+    compositeStep?: boolean;
     onShortcutCommandCreated?: (command: {
         id: string;
         actionName: string;
@@ -764,7 +767,7 @@ async function executeCompositeTool(
                 if (!step.toolName?.trim()) throw new Error(`步驟 ${index + 1} 缺少 toolName`);
                 result = await executeSingleToolCall(
                     { name: step.toolName.trim(), args: stepArgs },
-                    context,
+                    { ...context, compositeStep: true },
                     {
                         depth: depth + 1,
                         toolType: step.toolType,
@@ -837,7 +840,7 @@ async function executeInternalTool(call: ToolCall, context?: ToolExecutionContex
     if (isNoteWallToolName(call.name)) return executeNoteWallTool(call, context);
     if (isMusicControlToolName(call.name)) return executeMusicControlTool(call, context);
     if (isCalendarToolName(call.name)) return executeCalendarTool(call, context);
-    if (isLocalDataToolName(call.name)) return executeLocalDataTool(call);
+    if (isLocalDataToolName(call.name)) return executeLocalDataTool(call, context);
     if (isToolboxManagementToolName(call.name)) return executeToolboxManagementTool(call);
     if (call.name === "傳送檔案") return executeSendFileTool(call);
     if (call.name === "角色電腦") return executeAgentComputerTool(call, context);
@@ -1118,7 +1121,24 @@ function stringifyLocalDataResult(value: unknown): string {
         text = String(value);
     }
     if (text.length <= MAX_LOCAL_DATA_RESULT_LENGTH) return text;
-    return text.slice(0, MAX_LOCAL_DATA_RESULT_LENGTH);
+    // 太長就少給幾筆、寫明從哪裡接著讀，不從中間切斷（切斷了整份都讀不懂）
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+        const page = value as Record<string, unknown>;
+        const list = ["records", "value", "results", "entries"].find(key => Array.isArray(page[key]) && (page[key] as unknown[]).length > 1);
+        if (list) {
+            const rows = page[list] as unknown[];
+            const start = typeof page.offset === "number" ? page.offset : 0;
+            const cut = (kept: number) => JSON.stringify({ ...page, [list]: rows.slice(0, kept), nextOffset: start + kept, truncated: `內容太長，只給了前 ${kept} 筆，用 offset=${start + kept} 接著讀` }, null, 2);
+            let low = 1, high = rows.length - 1;
+            while (low < high) {
+                const middle = Math.ceil((low + high) / 2);
+                if (cut(middle).length <= MAX_LOCAL_DATA_RESULT_LENGTH) low = middle; else high = middle - 1;
+            }
+            const paged = cut(low);
+            if (paged.length <= MAX_LOCAL_DATA_RESULT_LENGTH) return paged;
+        }
+    }
+    return clipText(text, MAX_LOCAL_DATA_RESULT_LENGTH);
 }
 
 function optionalStringArg(args: Record<string, unknown>, key: string): string | undefined {
@@ -1139,7 +1159,7 @@ function stringArrayArg(args: Record<string, unknown>, key: string): string[] | 
     return items.length > 0 ? items : undefined;
 }
 
-async function executeLocalDataTool(call: ToolCall): Promise<ToolResult> {
+async function executeLocalDataTool(call: ToolCall, context?: ToolExecutionContext): Promise<ToolResult> {
     const capability = getInternalCapability(LOCAL_DATA_LIBRARY_CAPABILITY_ID);
     if (!capability || !capability.enabled || capability.mode === "off") {
         return {
@@ -1192,7 +1212,8 @@ async function executeLocalDataTool(call: ToolCall): Promise<ToolResult> {
         return {
             name: call.name,
             success: true,
-            data: stringifyLocalDataResult(data),
+            // 組合工具的步驟是給後面的步驟用的，要完整；給模型看的長度由組合工具最後那步管
+            data: context?.compositeStep ? JSON.stringify(data) : stringifyLocalDataResult(data),
             userNotice: `${call.name}完成`,
         };
     } catch (err) {

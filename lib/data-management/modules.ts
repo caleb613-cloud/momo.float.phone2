@@ -8,7 +8,7 @@ import { RESTORE_PENDING_LS_KEY } from "./restore-pending";
 // while the DB still has data would shadow real data with empty caches on reload.
 const RESERVED_LOCAL_STORAGE_KEYS = [
   "ai_phone_idb_migrated_v1",
-  "ai_phone_settings_idb_migrated_v1",
+  "ai_phone_settings_idb_migrated_v1", "float_settings_idb_rechecked_v1",
   // 「匯入到一半」的記號，只對這台裝置有意義
   RESTORE_PENDING_LS_KEY,
   // 深淺色：這台裝置的偏好，清快取時也不刪
@@ -27,6 +27,11 @@ const RESERVED_LOCAL_STORAGE_KEYS = [
 // "未部署"，再粘 Access Token 又會走新建專案而連不回原來的桶。所以本地檔案
 // 單獨帶上它（見 backup.ts 的 includeCloudCredentials），雲端備份照舊不帶。
 export const CLOUD_CREDENTIAL_KV_KEYS = ["ai_phone_cloud_backup_config_v1"];
+/**
+ * 只留在她手上的東西：雲端備份不帶，本地匯出的檔案照樣帶。
+ * 包裹畫面寫明金鑰只存在這支手機上；單號、名稱也不上傳。還原時照備份檔裡有的寫回，雲端沒有的不會去動手機上的。
+ */
+export const CLOUD_EXCLUDED_KV_KEYS = ["ai_phone_package_parcels_v1", "ai_phone_package_keys_v1", "ai_phone_package_unreadable_v1"];
 const MEMORY_DEVICE_KEYS = ["float_memory_summary_backoff_v1", "float_memory_core_backoff_v1"];
 const KV_BACKUP_EXCLUDED_KEYS = [
   // 暫停時雲端撤掉了沒：只是這台當下的狀態
@@ -36,6 +41,8 @@ const KV_BACKUP_EXCLUDED_KEYS = [
   "ai_phone_cloud_backup_state_v1",
   // 脆（Threads）權杖屬於裝置憑證，不進備份
   "float_threads_auth_v1",
+  // 壞掉的 API 設定原文，裡面可能有金鑰：只留在這台，不進備份
+  "ai_phone_api_configs_unreadable_v1",
   // 向量 API 連續失敗的暫停紀錄：只對這台裝置有意義
   "float_embedding_cooldown_v1",
   // 最近二十次回覆，沒帶上的記憶停在哪一步：診斷用，只留在這台
@@ -178,6 +185,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "line_server_config_v1",
           "ai_phone_package_parcels_v1",
           "ai_phone_package_keys_v1",
+          "ai_phone_package_unreadable_v1",
           "ai_phone_reality_bridge_rules_v1",
           "ai_phone_reality_bridge_feed_v1",
           "float_bridge_waiting_v1",
@@ -200,7 +208,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       {
         type: "localStorage",
         label: "設定遷移標記",
-        keys: ["ai_phone_settings_idb_migrated_v1"],
+        keys: ["ai_phone_settings_idb_migrated_v1", "float_settings_idb_rechecked_v1"],
       },
       {
         type: "localStorage",

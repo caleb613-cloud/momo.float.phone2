@@ -81,7 +81,8 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
   const aftertalks = people(id => isAftertalkOn(id) ? 1 : 0), aftertalkCap = getAftertalkCap(), aftertalkUsed = aftertalkUsedLately(7);
   const calendar = loadCalendarConfig();
   const reminders = loadIdleReconnectRules().length + loadTimedWakeSchedules().filter(item => !item.cancelled).length;
-  const tasks = loadCustomAppTasks().length;
+  // 取消、做完的不會再執行，不算
+  const tasks = loadCustomAppTasks().filter(task => task.status === "pending" || task.status === "running").length;
   const cap = loadCloudDailyCap();
   const followUp = loadFollowUpConfig();
   const inviteTimes = invites.reduce((sum, p) => sum + (p.value ? 7 / p.value : 0), 0);

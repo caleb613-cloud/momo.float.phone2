@@ -1,4 +1,5 @@
 import { lengthLimitRule } from "./length-limits";
+import { toneAfter } from "./tone-rule";
 import { loadCharacters } from "./character-storage";
 import { usedPhrasesNote } from "./story-continuity";
 import { nextPaint } from "./next-paint";
@@ -980,7 +981,7 @@ export async function generateCoCreateChapterAutoArchive(
     runtime.apiConfig,
     [
       { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt },
+      { role: "user", content: toneAfter(userPrompt) },
     ],
     { temperature: 0.6, max_tokens: 1800 },
   );

@@ -403,24 +403,28 @@ export function deleteBlackMarketOwnedTheater(localTheaterId: string): {
   return { ok: true, state: next, deletedTheater };
 }
 
+/** 還沒演完的都留著；上限只算已經結束的 */
+function compactSceneSessions(sessions: BlackMarketSceneSession[]): BlackMarketSceneSession[] {
+  let ended = 0;
+  return [...sessions]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .filter(session => session.status === "active" || ++ended <= MAX_BLACK_MARKET_SCENE_SESSIONS);
+}
+
 export function loadBlackMarketSceneSessions(): BlackMarketSceneSession[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = kvGet(BLACK_MARKET_SCENE_SESSIONS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return normalizeArray(parsed, normalizeSceneSession)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .slice(0, MAX_BLACK_MARKET_SCENE_SESSIONS);
+    return compactSceneSessions(normalizeArray(parsed, normalizeSceneSession));
   } catch {
     return [];
   }
 }
 
 function saveBlackMarketSceneSessions(sessions: BlackMarketSceneSession[]): BlackMarketSceneSession[] {
-  const compacted = [...sessions]
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, MAX_BLACK_MARKET_SCENE_SESSIONS);
+  const compacted = compactSceneSessions(sessions);
   kvSet(BLACK_MARKET_SCENE_SESSIONS_KEY, JSON.stringify(compacted));
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(BLACK_MARKET_UPDATED_EVENT, { detail: loadBlackMarketState() }));

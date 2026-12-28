@@ -238,7 +238,7 @@ function ModulePieChart({ modules, totalBytes }: { modules: ModuleStats[]; total
           <div key={module.moduleId} className="data-pie-legend-item">
             <span className="data-pie-dot" style={{ background: MODULE_ACCENTS[module.moduleId] }} />
             <span className="data-pie-name">{module.label}</span>
-            <span className="data-pie-value">{module.percent}% · {formatBytes(module.bytes)}</span>
+            <span className="data-pie-value">{module.unreadable ? "有資料讀不出來" : `${module.percent}% · ${formatBytes(module.bytes)}`}</span>
             {module.details && module.details.length > 0 && (
               <span className="data-pie-detail">
                 {module.details.slice(0, 3).map((detail, index) => (
@@ -257,10 +257,13 @@ function moduleLabel(id: DataModuleId): string {
   return DATA_MODULES.find((module) => module.id === id)?.label ?? id;
 }
 
-function formatTime(value?: string): string {
+/** 不是今年的寫出年份；seconds：同一分鐘有好幾份時才帶秒數 */
+function formatTime(value?: string, seconds = false): string {
   if (!value) return "無記錄";
   try {
     return new Intl.DateTimeFormat("zh-CN", {
+      ...(new Date(value).getFullYear() !== new Date().getFullYear() ? { year: "numeric" as const } : {}),
+      ...(seconds ? { second: "2-digit" as const } : {}),
       month: "2-digit",
       day: "2-digit",
       hour: "2-digit",
@@ -383,6 +386,8 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       setRestoreLoading(false);
     }
   };
+
+  const restoreTime = (createdAt: string) => formatTime(createdAt, restoreList.filter((item) => formatTime(item.createdAt) === formatTime(createdAt)).length > 1);
 
   const openRestore = () => {
     const next = !showRestore;
@@ -622,7 +627,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     const result = await clearStorageCategory(categoryId, { keepDays });
     // 清理完成後自動重掃，讓列表反映真實佔用（不清空已展示的列表，避免閃爍）
     void rescanStorageSpace(true);
-    return `已清理「${label}」${result.cleared} 項，釋放約 ${formatBytes(result.freedBytes)}。`;
+    return `已清理「${label}」${result.cleared} 項，釋放約 ${formatBytes(result.freedBytes)}。${result.failed ? `有 ${result.failed} 項沒刪成，還在手機裡，等一下再試。` : ""}`;
   });
 
   const executeOrphanThemeCleanup = () => runAction("孤兒素材清理中", async () => {
@@ -842,7 +847,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
                       <li key={item.name} className="data-cloud-restore-item">
                         <div className="menu-label-group">
                           <span className="menu-label">
-                            {formatTime(item.createdAt)}{item.error ? " · 清單損壞" : item.quarantine ? " · 待複核" : ""}
+                            {restoreTime(item.createdAt)}{item.error ? " · 清單損壞" : item.quarantine ? " · 待複核" : ""}
                           </span>
                           <span className="menu-desc">
                             {item.error ?? `${formatBytes(item.totalBytes)} · ${item.totalRecords} 項`}
@@ -1262,7 +1267,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       {restorePending && (
         <ConfirmDialog
           title="確認從雲端恢復？"
-          message={`將把 ${formatTime(restorePending.item.createdAt)} 這份雲端備份合併到本機資料；本機沒有的資料會新增，同 ID 資料以雲端為準，本機額外資料會保留。建議先「立即備份」目前資料。是否繼續？`}
+          message={`將把 ${restoreTime(restorePending.item.createdAt)} 這份雲端備份合併到本機資料；本機沒有的資料會新增，同 ID 資料以雲端為準，本機額外資料會保留。建議先「立即備份」目前資料。是否繼續？`}
           icon={CloudDownload}
           variant="action"
           confirmLabel="確認恢復"

@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "missing_theater_id" }, { status: 400 });
     }
     const result = await purchaseBlackMarketTheaterCloud(account, theaterId);
-    return NextResponse.json({ ok: true, wallet: result.wallet, theater: result.theater });
+    return NextResponse.json({ ok: true, purchased: true, wallet: result.wallet, theater: result.theater });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json(

@@ -1053,12 +1053,14 @@ export function handleFollowUpMediaAction(
         newStatus = "paid";
         sysText = `${charName}接受了${userName}的代付請求`;
         rawResponseText = `[${charName}接受了${userName}的代付]`;
-        settleShoppingPaymentRequest({
+        const paidOrder = settleShoppingPaymentRequest({
             orderId: targetMsg.mediaData?.shoppingOrderId,
             requestId: targetMsg.mediaData?.paymentRequestId,
             accepted: true,
             payerCharacterName: charName,
         });
+        // 訂單已經清掉或早就處理過：沒有東西可以付，他的錢和卡片都不動
+        if (!paidOrder && (targetMsg.mediaData?.shoppingOrderId || targetMsg.mediaData?.paymentRequestId)) return;
     } else if (actionType === "decline_payment_request") {
         newStatus = "declined";
         sysText = `${charName}拒絕了${userName}的代付請求`;

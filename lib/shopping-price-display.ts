@@ -14,6 +14,16 @@ export function shoppingAmountOf(label: string): number {
     return Number.isFinite(amount) ? amount : 0;
 }
 
+/** 不能結帳的商品：沒寫價格、讀不出來的，或寫成負的（會抵掉別件）。寫明免費、0 元的可以。回要說的話，沒問題回空字串 */
+export function unpayableItemNote(items: readonly { title: string; priceLabel: string }[]): string {
+    for (const { title, priceLabel } of items) {
+        const label = plainAmount(priceLabel).trim();
+        if (/^[-−]/.test(label) || shoppingAmountOf(priceLabel) < 0) return `「${title}」的價格是負的，先從購物車拿掉才能結帳。`;
+        if (!/\d/.test(label) && !/免費|贈|free/i.test(label)) return `「${title}」沒有寫價格，先從購物車拿掉才能結帳。`;
+    }
+    return "";
+}
+
 /** 數量標籤上的件數；沒寫、讀不出來、寫成負的都當一件 */
 export function shoppingQuantityOf(label?: string): number {
     const text = halfWidthDigits(String(label ?? "")).trim();

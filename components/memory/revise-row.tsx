@@ -8,6 +8,13 @@ import { undoRevision } from "@/lib/memory-revise-runner";
 import { MEMORY_BUSY_MESSAGE } from "@/lib/memory-unbox-runner";
 import { BINDING_ACCENTS } from "@/lib/ui-accent-colors";
 
+const COGNITION_WHY = { doubled: "重複了，從常駐認知拿掉了", updated: "有新的記憶，常駐認知改成", done: "約定已經結束，從常駐認知拿掉了", crowded: "放不下了，常駐認知換成新的" } as const;
+function changeLabel(record: ReviseRecord): string {
+    if (record.from?.kind === "cognition" && record.from.why) return COGNITION_WHY[record.from.why];
+    if (record.from) return `訊息收回了，從${record.from.kind === "core" ? "核心記憶" : "常駐認知"}拿掉了`;
+    return record.content === null ? "訊息收回了，這條拿掉了" : "改成";
+}
+
 export function ReviseRow({
     characterId,
     onNotice,
@@ -50,7 +57,7 @@ export function ReviseRow({
                 </span>
                 <div className="menu-label-group">
                     <span className="menu-label">跟著訊息改的記憶</span>
-                    <span className="menu-desc">{`妳收回或改過訊息之後，有 ${records.length} 條記憶跟著改了，可以復原`}</span>
+                    <span className="menu-desc">{records.some(record => record.from?.kind === "cognition" && record.from.why) ? `收回、改過訊息或整理之後，有 ${records.length} 條記憶改了，可以復原` : `妳收回或改過訊息之後，有 ${records.length} 條記憶跟著改了，可以復原`}</span>
                 </div>
                 <div className="menu-right memory-digest-actions">
                     <button className="ui-btn ui-btn-outline py-1 px-3 ts-12 mem-touch-btn" onClick={() => setOpen(true)}>查看</button>
@@ -70,7 +77,7 @@ export function ReviseRow({
                                 <div key={record.id} className="mem-merge-card">
                                     <span className="mem-merge-label">原本</span>
                                     <p className="mem-merge-text">{record.entry.content}</p>
-                                    <span className="mem-merge-label">{record.from ? `訊息收回了，從${record.from.kind === "core" ? "核心記憶" : "常駐認知"}拿掉了` : record.content === null ? "訊息收回了，這條拿掉了" : "改成"}</span>
+                                    <span className="mem-merge-label">{changeLabel(record)}</span>
                                     {record.content === null ? null : <p className="mem-merge-text">{record.content}</p>}
                                     <button type="button" className="mem-sum-range mem-merge-split" disabled={busyId !== null} onClick={() => void undo(record)}>
                                         <RotateCcw size={15} strokeWidth={1.8} />

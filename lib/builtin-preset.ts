@@ -8,6 +8,7 @@ import { getCheckPhonePromptTags } from "./checkphone-config";
 import { OFFLINE_CONTENT_RULE, OFFLINE_EXAMPLE_SUMMARY, OFFLINE_WRITING_RULES, STORY_TAIL_PLACEMENT_RULE, STORY_XML_FIELDS_RULE } from "./chat-offline-bridge";
 import { CALENDAR_OUTPUT_RULES, CALENDAR_PLAN_LINE, DIARY_BODY_RULE, DIARY_JSON_EXAMPLE, DIARY_JSON_ONLY_RULE, DIARY_KIND_RULE, GROUP_OFFLINE_EXAMPLE, GROUP_VIDEO_CALL_EXAMPLE, GROUP_VOICE_CALL_EXAMPLE, MOMENTS_DM_EXAMPLE } from "./preset-factory-compat";
 import { GROUP_FORMAT_STRICT_RULE, GROUP_FULL_EXAMPLE, GROUP_LENGTH_RULE, GROUP_NO_ACTION_MARKS_RULE, GROUP_ORDER_VARY_RULE, GROUP_NO_TIME_RULE, GROUP_PAYMENT_REPLY_RULE, GROUP_PERSONA_RULE, GROUP_PHOTO_EXAMPLE, GROUP_REALISTIC_RULE, GROUP_SPECTATOR_ADVANCE_RULE, GROUP_TENSION_RULE, GROUP_TONE_RULE, GROUP_QUESTION_RULE, GROUP_WHO_SPEAKS_RULE, MOMENTS_COMMENT_RELATION_LINE, MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_TONE_RULE } from "./preset-factory-compat";
+import { ANNOTATION_REACT_RULE, DISCUSS_FOCUS_LINE } from "./reading-mood";
 import { GROUP_MOMENTS_PHOTO_RULE, GROUP_PHOTO_FORMAT, MOMENTS_ACTION_PHOTO_RULE, MOMENTS_PHOTO_RULE, PRIVATE_PHOTO_FORMAT } from "./preset-factory-compat";
 import { CHAT_IMMERSION_LINE, CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_TIMING_RULE, CHAT_FULL_EXAMPLE, CHAT_STYLE_RULE, CHAT_HUMAN_FEEL_RULE, CHAT_OWN_PACE_RULE, CHAT_NO_EMPTY_WORDS_RULE, CHAT_NO_CATCHPHRASE_RULE, CHAT_NICKNAME_RULE, PROACTIVE_OPEN_RULE, PERIOD_CARE_RULE, NOTES_ROMANCE_RULE } from "./chat-alive";
 
@@ -3900,7 +3901,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- 自由選擇你有感觸的段落進行評論，數量不限，有話就說",
                     "- 每條評論簡短自然（1-2 句話），符合{{char}}的性格",
                     "- 用 [批註:段落序號]評論內容[/批註] 格式輸出",
-                    "- 可以吐槽、感嘆、分析、聯想、共情、提問，但不要複述原文",
+                    ANNOTATION_REACT_RULE,
                     "- 如果這章內容確實沒什麼值得評論的，輸出 [無批註]",
                     "- 禁止用星號（*）或括號包裹動作描寫、神態描寫或旁白",
                     "{{chatBilingualInstruction}}",
@@ -3928,7 +3929,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "</reading_context>",
                     "",
                     "<reading_instruction>",
-                    "{{user}}想和你討論當前讀到的內容。正文裡會明確標出使用者當前正在閱讀的段落範圍，請優先圍繞這些段落自然回覆，可以引用書中內容、分享看法、提問等。",
+                    DISCUSS_FOCUS_LINE,
                     "像聊天一樣回，1 到 3 句；{{user}}想深聊時可以多寫。",
                     "如果你認為需要新增、刪除或修改當前章節批註，請先正常聊天，再只在回覆末尾追加動作尾註。",
                     "動作尾註每行一條，只能使用以下格式：",
