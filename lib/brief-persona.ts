@@ -61,9 +61,9 @@ export async function generateBriefPersonaText(character: Character): Promise<st
     return brief;
 }
 
-/** 簡介是否可能過期（角色設定在生成簡介之後又被編輯過）。 */
+/** 簡介是否可能過期（角色設定在生成簡介之後又被編輯過）。同一次存檔的兩個時間會差幾毫秒，不算。 */
 export function isBriefPersonaStale(character: Character): boolean {
     if (!character.briefPersona || !character.briefPersonaUpdatedAt) return false;
     if (!character.updatedAt) return false;
-    return Date.parse(character.updatedAt) > Date.parse(character.briefPersonaUpdatedAt);
+    return Date.parse(character.updatedAt) - Date.parse(character.briefPersonaUpdatedAt) > 1000;
 }

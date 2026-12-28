@@ -23,16 +23,18 @@ export function useBatchImportUi(noun: string) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [conflict, setConflict] = useState<PendingConflict | null>(null);
   const [applyAll, setApplyAll] = useState(true);
+  /** 同名有好幾位時，要覆蓋的那一位 */
+  const [targetId, setTargetId] = useState("");
   const [results, setResults] = useState<BatchResultRow[] | null>(null);
 
   const askConflict: ConflictAsker = useCallback(
-    (req) => new Promise<ConflictAnswer>((resolve) => setConflict({ req, resolve })),
+    (req) => new Promise<ConflictAnswer>((resolve) => { setTargetId(""); setConflict({ req, resolve }); }),
     [],
   );
 
   const answer = (choice: ConflictChoice) => {
     if (!conflict) return;
-    conflict.resolve({ choice, applyAll });
+    conflict.resolve({ choice, applyAll, ...(targetId ? { targetId } : {}) });
     setConflict(null);
   };
 
@@ -58,6 +60,12 @@ export function useBatchImportUi(noun: string) {
             </div>
             <div className="modal-body" data-ui="modal-body">
               <p style={{ wordBreak: "break-all" }}>「{conflict.req.itemName}」（{conflict.req.fileName}）</p>
+              {conflict.req.candidates && (
+                <select className="ui-input" style={{ marginTop: 12, width: "100%" }} aria-label={`要覆蓋哪一位${noun}`} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+                  <option value="">同名的有 {conflict.req.candidates.length} 位，要覆蓋先選一位</option>
+                  {conflict.req.candidates.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                </select>
+              )}
               <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, justifyContent: "center" }}>
                 <input
                   type="checkbox"
@@ -70,7 +78,7 @@ export function useBatchImportUi(noun: string) {
             <div className="modal-footer" data-ui="modal-footer">
               <button className="ui-btn ui-btn-ghost" onClick={() => answer("skip")}>略過</button>
               <button className="ui-btn ui-btn-outline" onClick={() => answer("copy")}>另存一份</button>
-              <button className="ui-btn ui-btn-danger" onClick={() => answer("overwrite")}>覆蓋</button>
+              <button className="ui-btn ui-btn-danger" disabled={Boolean(conflict.req.candidates) && !targetId} onClick={() => answer("overwrite")}>覆蓋</button>
             </div>
           </div>
         </div>

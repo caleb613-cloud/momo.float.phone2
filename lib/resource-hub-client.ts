@@ -423,7 +423,7 @@ function translateParseError<T>(run: () => T): T {
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         if (message === "UNSUPPORTED_IMPORT_FORMAT") throw new Error("不支援該檔案的格式，請確認它是本應用匯出的");
-        if (message === "CHAR_BLOCKED_FIELDS") throw new Error("不支援包含開場白、場景或示例對話的角色卡");
+        if (message === "CHAR_BLOCKED_FIELDS") throw new Error("不支援包含開場白或場景的角色卡");
         throw err;
     }
 }
