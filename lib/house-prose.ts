@@ -1,6 +1,7 @@
 // lib/house-prose.ts — 內建文風：每個會生成長文的 App 預設都帶的一份寫法，只寫在這裡，各 App 照種類組合。
 // 線上聊天和通話不帶。設定 › 預設的「內建文風」可以關（存在 ChatAppSettings，跟著備份）。
 // 綁了「20-文風校正」世界書時，內建的第一、二部分不送，其他照送。
+import { TONE_RULE } from "./tone-rule";
 import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
 import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
@@ -41,6 +42,7 @@ const COMMON = [
   "- 例外：角色固定的稱呼、口頭禪，和使用者要求照唸的話，可以重複。",
   "【台灣語感】全文用台灣繁體中文。參考資料是簡體或大陸網文寫法時，只學內容，不學用詞。",
   "- 禁止大陸用語：質量（指品質）、視頻、軟件、立馬、咋、啥、賊、整（指做）、搞。",
+  `- ${TONE_RULE}`,
   "- 禁止網文腔：驚濤駭浪、萬劫不復、悶哼出聲、渾身一顫、欺身而上、一把撈進懷裡、小傢伙、寵溺地、腦子裡轟的一聲。",
   "- 一個準確的動詞勝過三個形容詞。",
 ].join("\n");
