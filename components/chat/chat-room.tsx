@@ -1019,7 +1019,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 <button data-key="emoji" aria-label="表情" onClick={onToggleEmojiPanel} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><line x1="9" y1="9" x2="9.01" y2="9" /><line x1="15" y1="9" x2="15.01" y2="9" /></svg>
                 </button>
-                <button data-key="sticker" aria-label="貼圖" onClick={onToggleStickerPanel} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
+                <button data-key="sticker" aria-label="表情包" onClick={onToggleStickerPanel} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z" /><polyline points="14 3 14 8 21 8" /><path d="M8 13h0" /><path d="M16 13h0" /><path d="M10 17c.5.3 1.2.5 2 .5s1.5-.2 2-.5" /></svg>
                 </button>
                 <button data-key="plus" aria-label="更多功能" onClick={onTogglePlusMenu} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
@@ -2553,7 +2553,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const target = findGroupMoney(loadChatMessages(session.id), kind, { claimer: claimerName, owner: ownerName, senderOf: moneySenderOf });
         if (!target) return;
         const change = kind === "transfer" ? settleTransfer(target, accept)
-            : accept ? claimRedPacket(target, claimerName) : declineRedPacket(target, claimerName, moneyEligibleCount());
+            : accept ? claimRedPacket(target, claimerName, moneyEligibleCount()) : declineRedPacket(target, claimerName, moneyEligibleCount());
         if (!change) return;
         setMessages(prev => prev.map(m => m.id === target.id ? { ...m, mediaData: change.data } : m));
         pushGroupMoneyNotice(kind, accept, claimerName, ownerName || moneySenderOf(target), change.share);

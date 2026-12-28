@@ -33,7 +33,7 @@ test("16、20、25、52、73 矮螢幕：天空、頭像、照片、銀行卡、
 
 test("26 只有圖示的按鈕都有名稱", () => {
     const room = read("components/chat/chat-room.tsx");
-    for (const [key, name] of [["emoji", "表情"], ["sticker", "貼圖"], ["plus", "更多功能"]]) assert.ok(room.includes(`<button data-key="${key}" aria-label="${name}"`), key);
+    for (const [key, name] of [["emoji", "表情"], ["sticker", "表情包"], ["plus", "更多功能"]]) assert.ok(room.includes(`<button data-key="${key}" aria-label="${name}"`), key);
     const api = read("components/settings/api-settings.tsx");
     for (const name of ["編輯", "刪除"]) assert.match(api, new RegExp(`aria-label=\\{\`${name} \\$\\{config\\.name \\|\\| config\\.provider\\}\`\\}\\s*className="ui-link-btn api-card-icon"`));
 });

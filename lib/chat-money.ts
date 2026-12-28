@@ -47,13 +47,14 @@ function refundRest(m: ChatMessage, data: MoneyData, reason: string): { data: Mo
 
 export type MoneyChange = { data: MoneyData; share?: number };
 
-/** 領紅包。name 是領的人；已經領過、退過、領完、收回的回 null */
-export function claimRedPacket(message: ChatMessage, name: string, random?: () => number): MoneyChange | null {
+/** 領紅包。name 是領的人；已經領過、退過、領完、收回的回 null。能領的人（eligible）都處理完了就結束，沒領走的退回去 */
+export function claimRedPacket(message: ChatMessage, name: string, eligible = 1, random?: () => number): MoneyChange | null {
     const m = fresh(message), data = m.mediaData;
     if (!data || !isMoneyOpen(m) || data.claimedBy?.includes(name) || data.declinedBy?.includes(name)) return null;
     const share = redPacketShare(data, random);
     const claimedBy = [...(data.claimedBy ?? []), name];
-    const next: MoneyData = { ...data, claimedBy, claimedAmounts: { ...data.claimedAmounts, [name]: share }, status: claimedBy.length >= Math.max(1, data.count ?? 1) ? "opened" : "pending" };
+    let next: MoneyData = { ...data, claimedBy, claimedAmounts: { ...data.claimedAmounts, [name]: share }, status: claimedBy.length >= Math.max(1, data.count ?? 1) ? "opened" : "pending" };
+    if (next.status === "pending" && claimedBy.length + (data.declinedBy?.length ?? 0) >= eligible) next = refundRest(m, { ...next, status: "opened" }, "紅包退回").data;
     updateMessageMediaData(m.id, next);
     return { data: next, share };
 }

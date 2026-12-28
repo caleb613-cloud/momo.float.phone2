@@ -1850,7 +1850,7 @@ export function MediaDetailModal({ msg, userName, eligible, onAccept, onClose }:
 
     // 已經被處理過（另一邊剛退回、收回）就只關掉，不再動錢
     const handleRedPacketAccept = () => {
-        const change = claimRedPacket(msg, userName);
+        const change = claimRedPacket(msg, userName, eligible);
         if (!change) { onClose(); return; }
         onAccept({ ...msg, mediaData: change.data }, `${userName}領取了${senderDisplay}的紅包，金額:${change.share}元`, "accept_red_packet");
     };

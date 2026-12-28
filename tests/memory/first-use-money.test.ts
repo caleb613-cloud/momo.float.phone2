@@ -64,11 +64,29 @@ test("群組退回：退過的人不能再領，別人照樣能領；大家都�
     const m = send("red_packet", { amount: 9, count: 3 });
     assert.ok(declineRedPacket(m, "甲", 3));
     assert.equal(claimRedPacket(m, "甲"), null);
-    const share = claimRedPacket(m, "乙")!.share!;
+    const share = claimRedPacket(m, "乙", 3)!.share!;
     assert.equal(isMoneyOpen(now(m)), true);
     declineRedPacket(m, "丙", 3);
     assert.equal(now(m).mediaData?.status, "opened");
     assert.equal(Math.round(balance() * 100), Math.round((start - share) * 100));
+});
+
+test("群組紅包：先退後領、先領後退，剩下的都退回來；份數比人多也一樣", () => {
+    for (const first of ["退", "領"]) {
+        const start = balance();
+        const m = send("red_packet", { amount: 10, count: 2 });
+        if (first === "退") declineRedPacket(m, "甲", 2);
+        const share = claimRedPacket(m, "乙", 2, () => 0.3)!.share!;
+        if (first === "領") declineRedPacket(m, "甲", 2);
+        assert.equal(share, 3);
+        assert.equal(now(m).mediaData?.status, "opened", first);
+        assert.equal(Math.round(balance() * 100), Math.round((start - 3) * 100), first);
+    }
+    const start = balance();
+    const many = send("red_packet", { amount: 10, count: 5 });
+    const got = claimRedPacket(many, "甲", 2)!.share! + claimRedPacket(many, "乙", 2)!.share!;
+    assert.equal(now(many).mediaData?.status, "opened");
+    assert.equal(Math.round(balance() * 100), Math.round((start - got) * 100));
 });
 
 test("群組先後轉給甲、乙：甲領的是自己那筆，乙的還在", () => {
