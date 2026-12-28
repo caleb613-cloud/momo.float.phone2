@@ -236,8 +236,8 @@ html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"] {
 html:root:root:root:root:root .mascot-chat-session.chat-room-wrapper[data-room-art="photo"] {
   /* 最後一句離輸入列遠一點，不落在淡掉的那一截裡（一般聊天室本來就夠遠） */
   & > .page-body::after { flex-basis: calc(var(--chat-bottom-reserve) + 20px); }
-  & [data-role="user"] > .chat-msg-avatar:not(:has(img)) { border-color: var(--photo-line); background: var(--photo-tint); }
-  &[data-photo-mist] [data-role="user"] > .chat-msg-avatar:not(:has(img)) { background: var(--mist); }
+  & [data-role="user"] > div.chat-msg-avatar:where([data-blank]) { border-color: var(--photo-line); background: var(--photo-tint); }
+  &[data-photo-mist] [data-role="user"] > div.chat-msg-avatar:where([data-blank]) { background: var(--mist); }
   & .mascot-pending-thumb { background: var(--photo-inner); }
 }
 

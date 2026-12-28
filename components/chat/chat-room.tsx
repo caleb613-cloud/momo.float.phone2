@@ -226,6 +226,9 @@ function hasOfflineHtmlPreview(text: string): boolean {
 // 聊天室的一列訊息：deps 每一項都沒變就沿用上次畫好的結果，不重建整列。
 // 以前載入更早的訊息、收到新回覆、串流每一幀都會把畫面上全部泡泡重畫一次，聊越久越卡。
 // 這則資料壞了、畫不出來時只有這一列顯示說明，整個聊天室照常。
+/** 從搜尋結果最多往回跳幾則 */
+const JUMP_MAX_MESSAGE_COUNT = 1000;
+
 const ChatMessageRow = memo(function ChatMessageRow({ render }: { deps: readonly unknown[]; render: () => React.ReactNode }) {
     return (
         <CrashBoundary name="聊天訊息" resetKey={render} fallback={<div className="chat-sys-msg mx-auto">這則訊息顯示不出來，資料還留著</div>}>
@@ -2326,7 +2329,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (targetId && target) {
                 pendingSearchJumpRef.current = null;
                 leaveBottom(el);
-                scrollElementWithinContainer(el, target, { behavior: "smooth", block: "center" });
+                // 直接到位：慢慢捲的途中圖片一讀好，會被當成還停在最底、又拉回最新一則
+                scrollElementWithinContainer(el, target, { block: "center" });
+                loadMoreAnchorRef.current = { messageId: targetId, offsetDelta: target.offsetTop - el.scrollTop };
+                watchLoadMoreAnchorImages(loadMoreAnchorRef.current);
                 flashMessageHighlight(targetId);
             } else {
                 pendingSearchJumpRef.current = null;
@@ -6007,6 +6013,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const allMsgs = loadChatMessages(session.id);
         const targetIndex = allMsgs.findIndex(msg => msg.id === messageId);
         if (targetIndex < 0) return;
+        // 畫面是從那則一路畫到最新：太久以前的一次要畫幾千則，手機會卡住
+        if (allMsgs.length - targetIndex > JUMP_MAX_MESSAGE_COUNT) {
+            showChatToast(`這則在 ${(allMsgs.length - targetIndex).toLocaleString("zh-TW")} 則以前，太遠了，還不能直接跳過去`);
+            return;
+        }
 
         let nextCount = Math.min(INITIAL_LOAD, allMsgs.length);
         while (allMsgs.length - nextCount > targetIndex) {
@@ -6038,6 +6049,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         loadMoreScrollRestoreRef.current = null;
         loadingMoreRef.current = false;
         needsInitialScrollRef.current = false;
+        // 接著關面板會重讀一次：不先說「不在底部」，會被收回最近的幾則，跳不過去
+        isNearBottomRef.current = false;
         pendingSearchJumpRef.current = {
             messageId,
             ...(fallbackMessageId && fallbackMessageId !== messageId ? { fallbackMessageId } : {}),

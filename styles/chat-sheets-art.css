@@ -199,7 +199,7 @@ html:root:root:root:root .mascot-chat-session.chat-room-wrapper[data-room-art] {
 /* 標題跟私聊同一個細明體；沒放頭像時是淡玻璃圓 */
 html:root:root:root:root .mascot-chat-session.chat-room-wrapper[data-room-art] {
   & > .page-header .page-title { font-family: var(--float-art-serif); font-size: calc(20px * var(--app-text-scale, 1)); font-weight: 400; letter-spacing: .04em; }
-  & [data-role="user"] > .chat-msg-avatar:not(:has(img)) { border: 1px solid rgb(255 255 255 / 40%); background: rgb(255 255 255 / 26%); & svg { stroke: var(--room-title); stroke-width: 1.5; } }
+  & [data-role="user"] > div.chat-msg-avatar:where([data-blank]) { border: 1px solid rgb(255 255 255 / 40%); background: rgb(255 255 255 / 26%); & svg { stroke: var(--room-title); stroke-width: 1.5; } }
 }
 /* 主人格提示詞：上面沒有說明文字，輸入框一樣從雲海開始，整段都是白字 */
 .chat-info-root .chat-info-sky .chat-info-sub .theme-section-page > .ui-textarea:first-child { grid-row: 2; height: 100%; min-height: 180px !important; & + div { grid-row: 3; } }
