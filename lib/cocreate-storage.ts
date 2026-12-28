@@ -365,12 +365,18 @@ export function loadCoCreateSession(fallbackPartnerId = ""): CoCreateSession {
     || createDefaultCoCreateSession(fallbackPartnerId, "未命名共創", library.settings);
 }
 
-export function saveCoCreateSession(session: CoCreateSession): CoCreateSession {
+/** 現在存著的那一本；已經刪掉就是 null */
+export function getStoredCoCreateSession(sessionId: string): CoCreateSession | null {
+  return loadCoCreateLibrary().sessions.find((session) => session.id === sessionId) ?? null;
+}
+
+/** keepActive：人在看別本時存這一本，不要把正在看的換掉 */
+export function saveCoCreateSession(session: CoCreateSession, options: { keepActive?: boolean } = {}): CoCreateSession {
   const library = loadCoCreateLibrary(session.partnerCharacterId);
   const next = { ...session, settings: library.settings, updatedAt: nowIso() };
   const exists = library.sessions.some((item) => item.id === next.id);
   saveCoCreateLibrary({
-    activeSessionId: next.id,
+    activeSessionId: options.keepActive ? library.activeSessionId : next.id,
     sessions: exists
       ? library.sessions.map((item) => (item.id === next.id ? next : item))
       : [next, ...library.sessions],

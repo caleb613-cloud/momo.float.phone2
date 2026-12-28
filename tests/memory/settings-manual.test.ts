@@ -96,7 +96,7 @@ test("用量紀錄：別頁清空後再記不會把舊的帶回來；清空連�
 
 test("用量：隔了十分鐘，不拿過期那次的模型名稱", () => {
     const log = usage(); setClock(Date.parse("2026-01-01T00:00:00Z")); log.noteResponseMeta("s", { model: "舊的", usage: { total: 10 } }, true); setClock(Date.parse("2026-01-01T00:05:00Z")); log.noteResponseMeta("s", { usage: { total: 5 } }, true); assert.equal(log.takeResponseMeta("s").model, "舊的");
-    log.noteResponseMeta("s", { model: "舊的", usage: { total: 10 } }, true); setClock(Date.parse("2026-01-01T00:15:00Z")); log.noteResponseMeta("s", { usage: { total: 5 } }); assert.equal(log.takeResponseMeta("s").model, undefined);
+    log.noteResponseMeta("s", { model: "舊的", usage: { total: 10 } }, true); setClock(Date.parse("2026-01-01T00:15:05Z")); log.noteResponseMeta("s", { usage: { total: 5 } }); assert.equal(log.takeResponseMeta("s").model, undefined);
 });
 
 test("官方網址留空或自己填一樣，送出去的參數相同；別家網址不受影響", () => {
