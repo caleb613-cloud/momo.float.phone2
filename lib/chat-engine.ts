@@ -104,6 +104,7 @@ import { isFuturePromptNow, resolvePromptNow } from "./prompt-now";
 import { buildPersonaAnchor, countRecentApologies } from "./persona-anchor";
 import { buildMoodPromptLine } from "./mood-tracker";
 import { buildGoalsPromptLine, loadCharGoals } from "./char-goals";
+import { buildLifePromptLine } from "./char-life";
 import { buildWalletPromptLine } from "./char-wallet";
 
 // 語音、視訊通話的格式段落沒有寫 [內心]…[/內心] 的樣子，只有這一行提到 [內心]：不講收尾，模型就會漏寫
@@ -2244,13 +2245,14 @@ function coolingFor(ctx: PrivateChatTailContext): CoolingPlan[] {
     if (known) return known;
     let plans: CoolingPlan[] = [];
     try {
-        const { goals } = ctx.aiSelf ? { goals: [] } : loadCharGoals(ctx.character.id);
+        const { goals, events = [] } = ctx.aiSelf ? { goals: [] } : loadCharGoals(ctx.character.id);
         plans = coolingPlans({
             characterId: ctx.character.id,
             plans: [
                 ...(ctx.pins ? pinItems(ctx.pins) : []).map(text => ({ text, loose: true })),
                 ...promisedPlans(ctx.memories ?? ""),
                 ...goals.map(goal => ({ text: goal.text })),
+                ...events.map(event => ({ text: event.what })),
             ],
             history: ctx.history,
             now: ctx.now.getTime(),
@@ -2403,7 +2405,9 @@ export function renderPrivateChatTailSection(
             return ctx.statusRegionMode === "native" ? [(aiSelf ? INNER_THOUGHT_RULE_AI_SELF : INNER_THOUGHT_RULE) + (ctx.isCall ? INNER_THOUGHT_CLOSE_RULE : "")] : [];
         case "goals": {
             const goalsLine = aiSelf ? "" : buildGoalsPromptLine(character.id);
-            return goalsLine ? quiet(goalsLine) : [];
+            // 他自己的事分開放：其中一段剛好講到先不提的，另一段照樣在
+            const lifeLine = aiSelf ? "" : buildLifePromptLine(character.id, "chat", ctx.now.getTime(), ctx.history);
+            return [goalsLine, lifeLine].filter(Boolean).flatMap(quiet);
         }
         case "wallet": {
             const walletLine = aiSelf ? "" : buildWalletPromptLine(character.id);

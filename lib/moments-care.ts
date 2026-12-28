@@ -28,10 +28,10 @@ const privateHistory = (characterId: string): ChatMessage[] => {
 
 function cooling({ character, userName, memories }: MomentsCareInput, history: ChatMessage[]): CoolingPlan[] {
   const pins = (memories.match(/【近期要記得】[^\n]*/g) ?? []).flatMap(text => text.replace("【近期要記得】", "").split("；")).filter(Boolean);
-  const goals = isAiSelfCharacter(character.id) ? [] : loadCharGoals(character.id).goals;
+  const { goals, events = [] } = isAiSelfCharacter(character.id) ? { goals: [] } : loadCharGoals(character.id);
   return coolingPlans({
     characterId: character.id,
-    plans: [...pins.map(text => ({ text, loose: true })), ...promisedPlans(memories), ...goals.map(goal => ({ text: goal.text }))],
+    plans: [...pins.map(text => ({ text, loose: true })), ...promisedPlans(memories), ...goals.map(goal => ({ text: goal.text })), ...events.map(event => ({ text: event.what }))],
     history,
     now: Date.now(),
     timeZone: normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(),

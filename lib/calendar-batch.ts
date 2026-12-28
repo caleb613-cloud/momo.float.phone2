@@ -17,6 +17,7 @@ import { entryInScenes } from "./worldbook-scenes";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { fillCardNames } from "./user-macro";
 import { describeRoutine, loadCharRoutine, REGULARITY_LABEL } from "./char-routine";
+import { buildLifeScheduleLines, lifeStepRules, saveLifeProgress, snapshotLife, type LifeSnapshot } from "./char-life";
 import { isCharacterGone } from "./gone";
 import { cloneWeekPlanWithManualEdits, loadCalendarWeekPlan } from "./calendar-storage";
 import { formatIsoDate, getWeekStartIso, getWeekdayLabel, parseIsoDate, timeToMinutes } from "./calendar-utils";
@@ -225,6 +226,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
       routine ? `作息習慣（大概）：${describeRoutine(routine)}（規律程度：${REGULARITY_LABEL[routine.regularity]}）` : "",
       recent.length ? `前幾天排過的（接得上、不要重複）：\n${recent.join("\n")}` : "",
       threads.length ? `還沒做完的事：${threads.map(thread => thread.text).join("；")}` : "",
+      `他自己的事（同樣只給他用）：\n${buildLifeScheduleLines(character.id, dates, { batch: true, hideNames: userNames })}`,
       kept.length ? `這些時段已經有安排，繞開它們、不要輸出：${kept.map(item => `${item.date} ${item.startTime}-${item.endTime}`).join("、")}` : "",
       hasRelated ? related.join("\n") : "",
     ].filter(Boolean).join("\n");
@@ -255,6 +257,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     (members.some(fromNow)
       ? "完整的一天排 8～14 條（含吃飯與移動），從起床到睡覺；資料裡寫了「今天從幾點之後開始排」的人，今天只從那個時間排到睡覺，條數照剩下的時間減少，禁止補寫更早的時段；"
       : "每個人每一天排 8～14 條（含吃飯與移動），從起床到睡覺；") + "最後一個人、最後一天也要跟第一個人第一天一樣細。睡覺條目事項就寫「睡覺」。",
+    ...lifeStepRules("代號|"),
     `某個人排到最後一天還有事情沒做完，另起一行寫「代號|未完：簡短描述」，每人最多 3 行；沒有就不寫。`,
     `全部的人都排完後，最後單獨一行寫「${SCHEDULE_DONE_MARK}」。`,
   ].join("\n");
@@ -278,6 +281,7 @@ type MemberResult = { items: CalendarScheduleItem[]; incomplete: string[] };
 async function runOnce(plan: BatchPlan, weekStart: string): Promise<MemberResult[]> {
   const { members } = plan;
   const first = members[0];
+  const refs = members.map(member => snapshotLife(member.character.id));
   const journal = beginGenerationJournal("calendar", first.character.id, JSON.stringify({
     weekStart,
     members: members.map(({ character, dates, today, nowMinute }) => ({ id: character.id, dates, today, nowMinute })),
@@ -289,7 +293,7 @@ async function runOnce(plan: BatchPlan, weekStart: string): Promise<MemberResult
       true,
       journal.append,
     );
-    return saveBatchText(members, weekStart, text, cut);
+    return saveBatchText(members, weekStart, text, cut, refs);
   } finally {
     journal.end();
   }
@@ -304,7 +308,7 @@ export function recoverBatchText(saved: ReadonlyArray<{ id: string; dates: strin
   saveBatchText(saved.map(({ id, ...rest }) => ({ ...rest, character: characters.get(id)! })), weekStart, text, true);
 }
 
-function saveBatchText(members: readonly SavedMember[], weekStart: string, text: string, cut: boolean): MemberResult[] {
+function saveBatchText(members: readonly SavedMember[], weekStart: string, text: string, cut: boolean, refs?: ReadonlyArray<Pick<LifeSnapshot, "ongoing" | "goals">>): MemberResult[] {
   const finished = !cut && text.includes(SCHEDULE_DONE_MARK);
   const parts = splitBatchOutput(text, members.length);
   const lastWritten = parts.reduce((last, part, i) => (part ? i : last), -1);
@@ -321,7 +325,9 @@ function saveBatchText(members: readonly SavedMember[], weekStart: string, text:
     const hasPast = kept.some(item => item.date === member.today && timeToMinutes(item.endTime) <= member.nowMinute);
     const overlapsKept = (item: CalendarScheduleItem) => kept.some(other => !other.cancelled && other.date === item.date && timeToMinutes(item.startTime) < timeToMinutes(other.endTime) && timeToMinutes(other.startTime) < timeToMinutes(item.endTime));
     const fresh = items.filter(item => !overlapsKept(item) && !(hasPast && item.date === member.today && timeToMinutes(item.endTime) <= member.nowMinute));
+    const life = { ...snapshotLife(member.character.id), ...(refs ? { ongoing: refs[i].ongoing, goals: refs[i].goals } : {}) };
     cloneWeekPlanWithManualEdits("character", member.character.id, weekStart, [...kept, ...fresh], done);
+    saveLifeProgress(member.character.id, weekStart, done, mine, life, { keepOld: cut && i === lastWritten, userNames: loadUserPlanContext(member.character.id).names });
     markScheduleDaysRefined(member.character.id, done.filter(date => !incomplete.includes(date)));
     saveScheduleThreads(member.character.id, done[done.length - 1], parseThreadLines(mine));
     return { items: fresh, incomplete };

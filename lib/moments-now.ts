@@ -5,6 +5,7 @@
 
 import { getRoutineState, loadCharRoutine, loadScheduleHints, type CharRoutine, type ScheduleHints } from "./char-routine";
 import { buildGoalsPromptLine } from "./char-goals";
+import { buildLifePromptLine } from "./char-life";
 import { describeScheduleNow } from "./schedule-now";
 import { buildMoodPromptLine } from "./mood-tracker";
 
@@ -47,7 +48,8 @@ export function buildMomentsNowBlock(input: { characterId: string; timeZone: str
     } catch { /* 沒有作息就不說 */ }
     const goals = buildGoalsPromptLine(input.characterId);
     const mood = buildMoodPromptLine(input.characterId, now.getTime());
-    const extra = [goals, mood].filter(Boolean).join("\n");
+    const life = buildLifePromptLine(input.characterId, "moments", now.getTime());
+    const extra = [goals, life, mood].filter(Boolean).join("\n");
     if (!lines.length && !extra) return "";
     return ["### 此刻", ...lines, extra].filter(Boolean).join("\n");
 }
