@@ -48,6 +48,7 @@ import {
   type CheckPhoneManifest,
 } from "./checkphone-config";
 import { formatChatUiTime } from "./chat-time";
+import { clipText } from "./clip-text";
 import {
   normalizeJsonTypography,
   parseJsonWithRepair,
@@ -91,9 +92,11 @@ import { buildCharacterTimeContext, getSystemTimeZone, normalizeTimeZone } from 
 import { formatCharMoney, loadCharWallet } from "./char-wallet";
 import { loadXiaohongshuState } from "./xiaohongshu-storage";
 import { DEFAULT_CURRENCY, resolveCharacterCurrency, type CurrencyInfo } from "./currency";
+import { halfWidthDigits, plainAmount } from "./number-draft";
 import { formatPromptTimestamp } from "./prompt-time";
 import { buildRelationshipLine, describeMeetMode, getMeetMode } from "./real-world/relationship";
-import { NO_API_MESSAGE } from "./provider-error-text";
+import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
+import { compareTime } from "./time-order";
 
 function buildCheckPhoneBilingualInstruction(enabled: boolean, customPrompt?: string): string {
   const prompt = enabled ? normalizeCheckPhoneBilingualPrompt(customPrompt) : "";
@@ -114,6 +117,8 @@ function upgradeCheckPhonePreset(preset: PresetConfig | null): PresetConfig | nu
   return { ...preset, prompts: preset.prompts.map((prompt) => ({ ...prompt, content: adaptCheckPhoneFactoryText(prompt.content, factoryLines) })) };
 }
 
+const missingApiMessage = () => loadApiConfigs().length ? BOUND_API_GONE_MESSAGE : NO_API_MESSAGE;
+
 function resolveCheckPhoneConfigs(characterId: string): {
   apiConfig: ApiConfig | null;
   preset: PresetConfig | null;
@@ -126,7 +131,8 @@ function resolveCheckPhoneConfigs(characterId: string): {
   const allWorldBooks = loadWorldBooks();
   const allRegexes = loadRegexes();
 
-  const apiConfig = apiConfigs.find((item) => item.id === binding.apiConfigId) ?? apiConfigs[0] ?? null;
+  // 選好的 API 找不到就不送：改送清單第一組，內容會到她沒選的供應商那裡
+  const apiConfig = (binding.apiConfigId ? apiConfigs.find((item) => item.id === binding.apiConfigId) : apiConfigs[0]) ?? null;
   const preset = presets.find((item) => item.id === binding.presetId) ?? presets[0] ?? null;
   const worldBooks = (binding.worldBookIds ?? [])
     .map((id) => allWorldBooks.find((item) => item.id === id))
@@ -150,15 +156,15 @@ async function buildCheckPhoneManifestMessages(
 
   const userIdentity = resolveUserIdentity(characterId, "checkphone");
   const memConfig = loadMemoryConfig();
-  const { recentBlocks, wbActivationContext, unifiedRecentItems, recallEvents } = prepareShortTermContext(characterId, "checkphone", {
-    userName: userIdentity?.name ?? "使用者",
-    history: [],
-  });
+  const recentOptions = { userName: userIdentity?.name ?? "使用者", history: [] };
+  const recall = prepareShortTermContext(characterId, "checkphone", { ...recentOptions, activationOnly: true });
 
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(characterId, wbActivationContext, memConfig, { events: recallEvents }).catch(() => null),
+    retrieveMemoriesForPrompt(characterId, recall.wbActivationContext, memConfig, { events: recall.recallEvents }).catch(() => null),
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
   ]);
+  // 想記憶要等：等的時候收回、隱藏的不能照送，近況重讀一次
+  const { recentBlocks, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(characterId, "checkphone", recentOptions);
 
   return upgradeLegacyCheckPhoneText(assemblePromptPayload({
     // 想像類 App：本體角色不套本體規則，改說明這是一起想像的故事
@@ -243,7 +249,10 @@ const CHECKPHONE_COMMON_TEXT_FIELD_KEYS = [
 function normalizeCheckPhoneSource(text: string): string {
   // 模型輸出解析入口：先把簡體結構詞彙（#標題N、[欄位]、列舉值）正規化為繁體，
   // 否則一個簡體標頭就會讓整塊靜默消失。等長替換，不影響後續 index 切片。
-  return dropCutTrailingLabel(normalizeCheckPhoneHeadings(normalizeSimplifiedText(stripJsonWrapperNoise(text)).replace(/\r/g, "").trim()));
+  const source = normalizeSimplifiedText(stripJsonWrapperNoise(text)).replace(/\r/g, "").trim()
+    // 標題編號寫成全形（#備忘錄１）一樣算
+    .replace(/^#{1,3}[^#\n]{1,8}[０-９]+[ \t]*[:：]?[ \t]*$/gm, (line) => line.replace(/[０-９]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0)));
+  return dropCutTrailingLabel(normalizeCheckPhoneHeadings(source));
 }
 
 function parseCheckPhoneJson(
@@ -357,6 +366,9 @@ function normalizeManifest(characterId: string, payload: unknown): CheckPhoneMan
   const optionalRaw = Array.isArray(record.optionalAppIds) ? record.optionalAppIds.map(String) : [];
   const topRaw = Array.isArray(record.topAppIds) ? record.topAppIds.map(String) : [];
 
+  // 一個認得的 App 都沒有（空物件、錯誤訊息）不算清單，不拿預設的蓋掉桌面
+  if (uniqueAppIds([...optionalRaw, ...topRaw]).length === 0) return null;
+
   const optional = uniqueAppIds(optionalRaw).filter((id) => CHECKPHONE_OPTIONAL_POOL_APP_IDS.includes(id));
   for (const id of CHECKPHONE_OPTIONAL_POOL_APP_IDS) {
     if (optional.length >= CHECKPHONE_OPTIONAL_SELECTION_COUNT) break;
@@ -367,9 +379,8 @@ function normalizeManifest(characterId: string, payload: unknown): CheckPhoneMan
   const allowedTop = new Set<CheckPhoneAppId>([...CHECKPHONE_FIXED_APP_IDS, ...optional]);
   const top = uniqueAppIds(topRaw).filter((id) => allowedTop.has(id));
   const dedupedTop = [
-    ...CHECKPHONE_FIXED_APP_IDS.filter((id) => top.includes(id)),
     ...CHECKPHONE_FIXED_APP_IDS.filter((id) => !top.includes(id)),
-    ...top.filter((id) => !CHECKPHONE_FIXED_APP_IDS.includes(id)),
+    ...top,
   ];
   for (const id of optional) {
     if (!dedupedTop.includes(id)) dedupedTop.push(id);
@@ -400,16 +411,38 @@ async function requestPhoneText(hasOld: boolean, ...[config, preset, messages, r
   return text;
 }
 
+/** 只有標題、寄件人這類外殼，沒有內容 */
+function isHollowPhonePayload(appId: CheckPhoneAppId, payload: unknown): boolean {
+  const record = payload as Record<string, unknown>;
+  const none = (key: string, filled: (item: SummaryRecord) => boolean) =>
+    !(Array.isArray(record[key]) ? record[key] as SummaryRecord[] : []).some((item) => item && filled(item));
+  switch (appId) {
+    case "notes": return none("notes", (note) => Boolean(note.body));
+    case "email": return none("emails", (mail) => Boolean(mail.subject || mail.body));
+    case "photos": return none("photos", () => true);
+    case "instagram": return none("posts", () => true);
+    case "telegram": return none("threads", (thread) => Boolean(lastMessageText(thread)));
+    case "douyin": return ["works", "savedVideos", "likedVideos"].every((key) => none(key, (item) => Boolean(item.title || item.caption || item.videoDescription)));
+    default: return false;
+  }
+}
+
+/** 重整只回一個外殼，原本又有內容：留著原本的 */
+function wouldEmptyOutPhone(appId: CheckPhoneAppId, next: unknown, previous: unknown): boolean {
+  return Boolean(previous) && isHollowPhonePayload(appId, next) && !isHollowPhonePayload(appId, previous);
+}
+
 export async function generateCheckPhoneManifest(
   characterId: string,
 ): Promise<{ manifest: CheckPhoneManifest | null; error?: string; debugRawOutput?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { manifest: null, error: NO_API_MESSAGE, debugRawOutput: "" };
+  if (!apiConfig) return { manifest: null, error: missingApiMessage(), debugRawOutput: "" };
 
   try {
+    const hasOld = Boolean(await loadPhoneManifest(characterId));
     const messages = await buildCheckPhoneManifestMessages(characterId, preset, worldBooks, regexes);
     const rawOutput = await requestPhoneText(
-      Boolean(await loadPhoneManifest(characterId)),
+      hasOld,
       apiConfig,
       preset,
       messages,
@@ -436,16 +469,13 @@ export async function previewCheckPhonePromptPayload(
   targetAppId: CheckPhoneAppId | "manifest",
 ): Promise<{ messages: LLMMessage[]; characterName: string; model: string; presetName: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) throw new Error(NO_API_MESSAGE);
+  if (!apiConfig) throw new Error(missingApiMessage());
   const character = loadCharacters().find((item) => item.id === characterId);
   const snapshot = targetAppId === "manifest"
     ? null
     : await loadPhoneSnapshot(characterId, targetAppId);
   const snapshotSummary = targetAppId === "chat"
-    ? [
-        formatRealChatSnapshotForPrompt(buildRealCheckPhoneChatPayload(characterId)),
-        snapshot?.payload ? "\n[上次完整快照摘要]\n" + formatSnapshotSummary(snapshot.payload) : "",
-      ].filter(Boolean).join("\n")
+    ? () => buildChatSnapshotSummary(characterId, snapshot?.payload as CheckPhoneChatPayload | undefined)
     : snapshot?.payload
       ? formatSnapshotSummary(snapshot.payload, targetAppId as CheckPhoneAppId)
       : "";
@@ -1058,8 +1088,18 @@ function normalizeEntityName(value: string | undefined): string {
   return (value ?? "").trim().toLowerCase();
 }
 
+/** 內文有沒有提到這個名字：單字名（明）要寫成 @明，不然「明天」也算；英文名要是完整的字 */
+function mentionsName(text: string, name: string): boolean {
+  const source = normalizeEntityName(text);
+  if (Array.from(name).length === 1) return source.includes(`@${name}`);
+  if (/^[a-z0-9 ]+$/.test(name)) return new RegExp(`(^|[^a-z0-9])${name}($|[^a-z0-9])`).test(source);
+  return source.includes(name);
+}
+
 /** 查手機裡真實會話／群聊顯示的最近訊息則數 */
 const REAL_CHAT_PREVIEW_LIMIT = 10;
+/** 查手機朋友圈列出的貼文則數 */
+const REAL_MOMENT_LIMIT = 8;
 
 function isVisibleChatMessage(msg: ChatMessage): boolean {
   if (msg.mediaType === "tool_call" || msg.mediaType === "tool_result" || msg.mediaType === "memory_write_request" || msg.mediaType === "tool_notice") return false;
@@ -1146,7 +1186,10 @@ function extractRealGroups(
               : msg.senderCharacterId
                 ? chars.find((item) => item.id === msg.senderCharacterId)?.name ?? msg.senderName ?? "成員"
                 : msg.senderName ?? chars.find((item) => item.id === characterId)?.name ?? "成員";
-          const outgoing = msg.role === "assistant" && (!msg.senderCharacterId || msg.senderCharacterId === characterId);
+          // 舊訊息可能只留名字沒有編號：名字是別人就不算他說的
+          const ownName = chars.find((item) => item.id === characterId)?.name;
+          const outgoing = msg.role === "assistant"
+            && (msg.senderCharacterId ? msg.senderCharacterId === characterId : !msg.senderName || msg.senderName === ownName);
           return {
             id: msg.id,
             authorLabel: senderName,
@@ -1222,10 +1265,72 @@ function buildRealCheckPhoneChatPayload(characterId: string): CheckPhoneChatPayl
   };
 }
 
+/**
+ * 存著的聊天快照，真實的部分照來源現在的樣子再看一次：收回的換成收回字樣；刪掉的、隱藏的、角色看不到的拿掉。
+ * 補充內容原樣。回傳新的一份，不改存檔。
+ */
+export function recheckCheckPhoneChatPayload(characterId: string, payload: CheckPhoneChatPayload): CheckPhoneChatPayload {
+  const sessions = loadChatSessions();
+  const recheckThread = <T extends CheckPhoneChatPayload["conversations"][number] | CheckPhoneChatPayload["groups"][number]>(item: T, prefix: string): T[] => {
+    if (!item?.id?.startsWith(prefix)) return [item];
+    const session = sessions.find((entry) => entry.id === item.id.slice(prefix.length));
+    if (!session || !(session.isGroup ? session.participantIds?.includes(characterId) : session.contactId === characterId)) return [];
+    const missing = new Set((item.messages ?? []).map((message) => message.id));
+    const live = new Map<string, ChatMessage>();
+    const all = loadChatMessages(session.id);
+    // 存的是最近幾則：從最新的往回找，找齊就停
+    for (let index = all.length - 1; index >= 0 && missing.size > 0; index -= 1) {
+      if (missing.delete(all[index].id) && isVisibleChatMessage(all[index])) live.set(all[index].id, all[index]);
+    }
+    const messages = (item.messages ?? []).flatMap((message) => {
+      const source = live.get(message.id);
+      return source ? [{ ...message, text: getCheckPhoneRealChatText(source) }] : [];
+    });
+    const latest = messages[messages.length - 1];
+    return latest ? [{ ...item, messages, preview: latest.text, timeLabel: latest.timeLabel }] : [];
+  };
+  const posts = new Map(getAllPosts().map((post) => [`real_moment_${post.id}`, post]));
+  return {
+    ...payload,
+    conversations: (payload.conversations ?? []).flatMap((item) => recheckThread(item, "real_conv_")),
+    groups: (payload.groups ?? []).flatMap((item) => recheckThread(item, "real_group_")),
+    momentsFeed: (payload.momentsFeed ?? []).flatMap((item) => {
+      if (!item?.id?.startsWith("real_moment_")) return [item];
+      const post = posts.get(item.id);
+      if (!post || !canCharacterSeeMomentPost(post, characterId)) return [];
+      const visible = getVisibleMomentCommentsForCharacter(post, characterId, loadMomentComments(post.id));
+      const visibleIds = new Set(visible.map((comment) => comment.id));
+      const saved = item.comments ?? [];
+      const comments = saved.filter((comment) => visibleIds.has(comment.id));
+      return [{
+        ...item,
+        body: post.content.trim(),
+        comments,
+        commentCountLabel: comments.length < saved.length ? `${visible.length} 評論` : item.commentCountLabel,
+      }];
+    }),
+    contacts: payload.contacts ?? [],
+  };
+}
+
+/** 給模型看的聊天資料：現在的真實內容，加上次快照的摘要（送出前才組，上次之後收回的不會再帶出去） */
+function buildChatSnapshotSummary(characterId: string, previous?: CheckPhoneChatPayload | null): string {
+  const last = previous ? formatSnapshotSummary(recheckCheckPhoneChatPayload(characterId, previous)) : "";
+  return [
+    formatRealChatSnapshotForPrompt(buildRealCheckPhoneChatPayload(characterId)),
+    last ? "\n[上次完整快照摘要]\n" + last : "",
+  ].filter(Boolean).join("\n");
+}
+
 function formatRealChatSnapshotForPrompt(realPayload: CheckPhoneChatPayload): string {
   const conversationLines = realPayload.conversations.map((item) => `- 會話 ${item.name}｜${item.preview}`);
   const groupLines = realPayload.groups.map((item) => `- 群聊 ${item.name}｜${item.preview}`);
-  const momentLines = realPayload.momentsFeed.map((item) => `- 朋友圈 ${item.authorLabel}｜${item.body}`);
+  // 留言只帶畫面上會列出的那幾則貼文，貼文多了提示詞才不會一直變長
+  const momentLines = realPayload.momentsFeed.flatMap((item, index) => [
+    `- 朋友圈 ${item.authorLabel}｜${item.body}`,
+    ...(index < REAL_MOMENT_LIMIT ? item.comments : []).map((comment) =>
+      `  - 留言 ${comment.authorLabel}${comment.replyToLabel ? ` 回覆 ${comment.replyToLabel}` : ""}｜${comment.text}`),
+  ]);
   const contactLines = realPayload.contacts.map((item) => `- 聯絡人 ${item.name}｜${item.tagLabel}｜${item.note}`);
   return [
     "[真實會話]",
@@ -1258,9 +1363,10 @@ function mergeChatPayload(
   const realConversationNames = new Set(realPayload.conversations.map((item) => normalizeEntityName(item.name)).filter(Boolean));
   const realGroupNames = new Set(realPayload.groups.map((item) => normalizeEntityName(item.name)).filter(Boolean));
   const mergeBy = <T extends { id: string }>(base: T[], extra: T[], keyFn?: (item: T) => string) => {
-    const seen = new Set<string>();
-    const result: T[] = [];
-    for (const item of [...base, ...extra]) {
+    // 真的那幾個各自是一筆，同名也都留；補充的才照名字去重
+    const seen = new Set<string>(base.map((item) => keyFn ? keyFn(item) : item.id));
+    const result: T[] = [...base];
+    for (const item of extra) {
       const key = keyFn ? keyFn(item) : item.id;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -1285,13 +1391,11 @@ function mergeChatPayload(
       (supplemental?.groups ?? []).filter((item) => {
         const groupName = normalizeEntityName(item.name);
         if (groupName && realGroupNames.has(groupName)) return false;
-        const preview = normalizeEntityName(item.preview);
-        if (preview.includes(normalizeEntityName(userName))) return false;
-        return !item.messages.some((message) => {
-          const author = normalizeEntityName(message.authorLabel);
-          const text = normalizeEntityName(message.text);
-          return author === normalizeEntityName(userName) || text.includes(normalizeEntityName(userName));
-        });
+        const user = normalizeEntityName(userName);
+        if (!user) return true;
+        if (mentionsName(item.preview, user)) return false;
+        return !item.messages.some((message) =>
+          normalizeEntityName(message.authorLabel) === user || mentionsName(message.text, user));
       }),
       (item) => normalizeEntityName(item.name) || item.id,
     ).slice(0, 8),
@@ -1304,7 +1408,7 @@ function mergeChatPayload(
         },
       ),
       (item) => `${item.id}::${item.authorLabel}::${item.body}`,
-    ).slice(0, 8),
+    ).slice(0, REAL_MOMENT_LIMIT),
     contacts: mergeBy(
       [],
       (supplemental?.contacts ?? []).filter((item) => {
@@ -1314,6 +1418,11 @@ function mergeChatPayload(
       (item) => normalizeEntityName(item.name) || item.id,
     ).slice(0, 12),
   };
+}
+
+/** 冒用使用者的都擋掉之後，還有沒有剩下補充的內容 */
+function hasChatSupplement(payload: CheckPhoneChatPayload): boolean {
+  return [...payload.conversations, ...payload.groups, ...payload.momentsFeed, ...payload.contacts].some((item) => !item.id.startsWith("real_"));
 }
 
 /** 角色在 Float 其他 App 的真實資料（短摘要），讓查手機和它對得上。 */
@@ -1384,8 +1493,9 @@ const NO_MONEY_APPS = new Set<CheckPhoneAppId>(["phone", "photos", "music", "rea
 
 /** currency 給 null＝這次要的 App 都沒有金額欄位 */
 export function buildCheckPhoneTimeAnchor(timeZone?: string | null, lastRefreshAt?: string, relationLines: string[] = [], currency: CurrencyInfo | null = DEFAULT_CURRENCY): string {
-  const { timeContext } = buildCharacterTimeContext(timeZone);
-  const last = lastRefreshAt ? formatPromptTimestamp(lastRefreshAt).replace(/^\(|\)$/g, "") : "";
+  const { timeContext, characterTimeZone } = buildCharacterTimeContext(timeZone);
+  // 角色在別的時區時，跟上面一樣寫他當地的時間並標明時區
+  const last = lastRefreshAt ? formatPromptTimestamp(lastRefreshAt, characterTimeZone ? { timeZone: characterTimeZone, includeTimeZone: true } : undefined).replace(/^\(|\)$/g, "") : "";
   const anchor = [
     "[時間錨點]",
     timeContext,
@@ -1402,7 +1512,7 @@ async function buildCheckPhoneAppMessages(
   preset: PresetConfig | null,
   worldBooks: WorldBookConfig[],
   regexes: RegexConfig[],
-  options?: { snapshotSummary?: string; lastRefreshAt?: string; batchAppIds?: CheckPhoneAppId[]; firstTimeAppIds?: CheckPhoneAppId[] },
+  options?: { snapshotSummary?: string | (() => string); lastRefreshAt?: string; batchAppIds?: CheckPhoneAppId[]; firstTimeAppIds?: CheckPhoneAppId[] },
 ): Promise<LLMMessage[]> {
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find((item) => item.id === characterId);
@@ -1411,15 +1521,15 @@ async function buildCheckPhoneAppMessages(
   const userIdentity = resolveUserIdentity(characterId, "checkphone");
   const settings = loadCheckPhoneSettings();
   const memConfig = loadMemoryConfig();
-  const { recentBlocks, wbActivationContext, unifiedRecentItems, recallEvents } = prepareShortTermContext(characterId, "checkphone", {
-    userName: userIdentity?.name ?? "使用者",
-    history: [],
-  });
+  const recentOptions = { userName: userIdentity?.name ?? "使用者", history: [] };
+  const recall = prepareShortTermContext(characterId, "checkphone", { ...recentOptions, activationOnly: true });
 
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(characterId, wbActivationContext, memConfig, { events: recallEvents }).catch(() => null),
+    retrieveMemoriesForPrompt(characterId, recall.wbActivationContext, memConfig, { events: recall.recallEvents }).catch(() => null),
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
   ]);
+  // 想記憶要等：等的時候收回、隱藏的不能照送，近況重讀一次
+  const { recentBlocks, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(characterId, "checkphone", recentOptions);
 
   const batchAppIds = options?.batchAppIds?.length ? options.batchAppIds : [appId];
   const appTags = [
@@ -1445,7 +1555,7 @@ async function buildCheckPhoneAppMessages(
     unifiedRecentItems,
     phoneAppId: appId,
     phoneAppLabel: batchAppIds.map((targetId) => CHECKPHONE_APP_SPECS[targetId].label).join("、"),
-    phoneSnapshotSummary: options?.snapshotSummary ?? "",
+    phoneSnapshotSummary: (typeof options?.snapshotSummary === "function" ? options.snapshotSummary() : options?.snapshotSummary) ?? "",
     phoneLastRefreshAt: options?.lastRefreshAt ?? "",
     checkPhoneBilingualInstruction: buildCheckPhoneBilingualInstruction(
       settings.bilingualTranslationEnabled,
@@ -1526,6 +1636,8 @@ function normalizeNotesPayload(payload: unknown): CheckPhoneNotesPayload | null 
     .filter(Boolean) as CheckPhoneNotesPayload["notes"];
 
   if (notes.length === 0) return null;
+  // 最多置頂兩則，全部置頂等於沒置頂
+  notes.filter((note) => note.pinned).slice(2).forEach((note) => { note.pinned = false; });
 
   return {
     headerTitle: "備忘錄",
@@ -1536,11 +1648,10 @@ function normalizeNotesPayload(payload: unknown): CheckPhoneNotesPayload | null 
 
 
 function deriveNotePreview(body: string): string {
-  return body
+  return clipText(body
     .split(/\n+/)
     .map((line) => line.trim())
-    .find(Boolean)
-    ?.slice(0, 48) ?? "";
+    .find(Boolean) ?? "", 48);
 }
 
 function parseNotesPinned(value: string | undefined): boolean {
@@ -1712,9 +1823,12 @@ const CHECKPHONE_METRIC_WORD_ALIASES: Array<[RegExp, string]> = [
 function parseCheckPhoneMetricValue(value: unknown, stripPattern?: RegExp): number {
   if (typeof value === "number") return Number.isFinite(value) ? value : Number.NaN;
   if (typeof value !== "string") return Number.NaN;
-  let normalized = value
-    .replace(/[\uff10-\uff19]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
-    .replace(/[,，、\s_]/g, "");
+  // 只讀寫著數字的那一行：兩行是兩個數字，不接成一個大的
+  const line = value.split(/\r?\n/).find((entry) => /[\d０-９]/.test(entry)) ?? value;
+  // 空白隔開的千分位先接回來；其他隔著空白的是兩個數字，讀不出來就當沒寫
+  const spaced = plainAmount(line).trim().replace(/(\d)[^\S\n](?=\d{3}(?!\d))/g, "$1");
+  if (/\d\s+\d/.test(spaced)) return Number.NaN;
+  let normalized = spaced.replace(/[,，、\s_]/g, "");
   for (const [pattern, alias] of CHECKPHONE_METRIC_WORD_ALIASES) {
     normalized = normalized.replace(pattern, alias);
   }
@@ -1734,6 +1848,12 @@ function parseCheckPhoneMetricValue(value: unknown, stripPattern?: RegExp): numb
 function parseCheckPhoneMetricInteger(value: unknown, stripPattern?: RegExp): number {
   const parsed = parseCheckPhoneMetricValue(value, stripPattern);
   return Number.isFinite(parsed) ? Math.round(parsed) : Number.NaN;
+}
+
+/** 清單有上限，但別筆還指著的不裁掉，免得連結落空 */
+function keepLinked<T extends { id: string }>(items: T[], limit: number, linkedIds: Iterable<string>): T[] {
+  const linked = new Set(linkedIds);
+  return items.filter((item, index) => index < limit || linked.has(item.id));
 }
 
 function parseTakeoutAmount(value: string | undefined): number {
@@ -2151,8 +2271,9 @@ function normalizeSteamPayload(payload: unknown): CheckPhoneSteamPayload | null 
       const title = typeof item.title === "string" ? item.title.trim() : "";
       const icon = typeof item.icon === "string" ? item.icon.trim() : "";
       const genre = typeof item.genre === "string" ? item.genre.trim() : "";
-      const totalHours = fallbackMetric(item.totalHours);
       const recentHours = fallbackMetric(item.recentHours);
+      // 總時數至少包含這兩週玩的
+      const totalHours = Math.max(fallbackMetric(item.totalHours), recentHours);
       const progressPercent = parseSteamProgressField(item.progressPercent ?? item.progress);
       const lastPlayedAt = fallbackTimestamp(typeof item.lastPlayedAt === "string" ? item.lastPlayedAt.trim() : "");
       const status = typeof item.status === "string" ? item.status.trim() : "";
@@ -2656,7 +2777,8 @@ function normalizeRedditPayload(payload: unknown): CheckPhoneRedditPayload | nul
       ...profile,
       followers: normalizeCount(profile.followers),
       postKarma: normalizeCount(profile.postKarma),
-      commentKarma: normalizeCount(profile.commentKarma),
+      // 被踩多了會是負的
+      commentKarma: Number.isFinite(profile.commentKarma) ? Math.round(profile.commentKarma) : 0,
     },
     posts: dedupe(posts).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
     comments: dedupe(comments).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
@@ -2753,8 +2875,8 @@ function deriveXHandleFromName(name: string): string {
 
   const compact = Array.from(trimmed)
     .filter((char) => /[\p{L}\p{N}]/u.test(char))
-    .join("")
-    .slice(0, 12);
+    .slice(0, 12)
+    .join("");
   return compact ? `@${compact}` : "@profile";
 }
 
@@ -2791,7 +2913,8 @@ function parseXBlockPayload(text: string): XBlockParseResult {
     followerCount: parseXNumericField(profileFields["粉絲"]),
   };
 
-  const parseSectionBlocks = (sectionName: "帖子" | "回覆" | "媒體" | "喜歡") => {
+  type XSection = "帖子" | "回覆" | "媒體" | "喜歡";
+  const sectionBlocks = (["帖子", "回覆", "媒體", "喜歡"] as XSection[]).flatMap((sectionName) => {
     const sectionIndex = sectionMatches.findIndex((match) => (match[1] || "").trim() === sectionName);
     if (sectionIndex < 0) return [];
     const current = sectionMatches[sectionIndex];
@@ -2803,12 +2926,18 @@ function parseXBlockPayload(text: string): XBlockParseResult {
       const next = matches[index + 1];
       const blockStart = (currentMatch.index ?? 0) + currentMatch[0].length;
       const blockEnd = next?.index ?? body.length;
+      const label = currentMatch[1] as XSection;
+      // 放錯分類的照自己的標題歸回去，別人的貼文才不會變成自己發的；「貼文N」是通稱，喜歡裡的都是別人的，照所在分類
+      const misfiled = label !== "帖子" && sectionName !== "喜歡" && label !== sectionName;
+      const number = Number(currentMatch[2] || index + 1);
       return {
-        number: Number(currentMatch[2] || index + 1),
+        section: misfiled ? label : sectionName,
+        number: misfiled ? `${sectionName}_${number}` : number,
         fields: parseTakeoutTaggedFields(body.slice(blockStart, blockEnd).trim()),
       };
     });
-  };
+  });
+  const parseSectionBlocks = (sectionName: XSection) => sectionBlocks.filter((entry) => entry.section === sectionName);
 
   const posts = parseSectionBlocks("帖子").map((entry) => ({
     id: `x_post_${entry.number}`,
@@ -3496,7 +3625,7 @@ function normalizeInstagramPayload(payload: unknown): CheckPhoneInstagramPayload
         location: location || undefined,
         caption,
         likeCount: Number.isFinite(likeCount) ? Math.max(0, Math.round(likeCount)) : 0,
-        commentCount: Number.isFinite(commentCount) ? Math.max(0, Math.round(commentCount)) : comments.length,
+        commentCount: Number.isFinite(commentCount) ? Math.max(comments.length, Math.round(commentCount)) : comments.length,
         shareCount: Number.isFinite(shareCount) ? Math.max(0, Math.round(shareCount)) : 0,
         comments: comments.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
       };
@@ -3595,7 +3724,7 @@ function buildEmailPreview(body: string): string {
     .filter(Boolean)
     .slice(0, 2);
   const preview = lines.join(" ");
-  return preview.length > 120 ? `${preview.slice(0, 117).trimEnd()}...` : preview;
+  return preview.length > 120 ? `${clipText(preview, 117).trimEnd()}...` : preview;
 }
 
 function normalizeDouyinPayload(payload: unknown, characterName = ""): CheckPhoneDouyinPayload | null {
@@ -3692,7 +3821,7 @@ function normalizeDouyinPayload(payload: unknown, characterName = ""): CheckPhon
       createdAt,
       ...(playCount === undefined ? {} : { playCount }),
       ...(likeCount === undefined ? {} : { likeCount }),
-      commentCount: commentCount ?? uniqueComments.length,
+      commentCount: Math.max(commentCount ?? 0, uniqueComments.length),
       ...(saveCount === undefined ? {} : { saveCount }),
       comments: uniqueComments.slice(0, 16),
     };
@@ -3944,7 +4073,8 @@ function parseDouyinBlockComments(
   const authorByIndex = new Map(
     commentIndexes.map((index) => [index, fields[`評論${index}使用者名稱`]?.trim() || ""]),
   );
-  const availableIndexes = new Set(commentIndexes);
+  // 沒有內容的留言不會留下來，不能當回覆對象
+  const availableIndexes = new Set(commentIndexes.filter((index) => fields[`評論${index}內容`]?.trim()));
 
   const comments: CheckPhoneDouyinComment[] = [];
   for (const index of commentIndexes) {
@@ -3983,7 +4113,7 @@ export async function generateCheckPhoneDouyin(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneDouyinPayload | null; summary: string; error?: string; debugRawOutput?: string; debugSanitizedOutput?: string; debugParseMode?: "raw" | "sanitized" | "failed"; debugParseError?: string; debugNormalizeError?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "douyin", preset, worldBooks, regexes, {
@@ -4004,6 +4134,7 @@ export async function generateCheckPhoneDouyin(
     if (!rawOutput?.trim()) return { payload: null, summary: "", error: "LLM 返回為空", debugRawOutput: rawOutput ?? "", debugParseMode: "failed" };
     const { parsed, sanitizedCandidate, parseMode, parseError } = parseDouyinBlockPayload(rawOutput);
     const payload = normalizeDouyinPayload(parsed, characterName);
+    if (payload && wouldEmptyOutPhone("douyin", payload, previousPayload)) return { payload: null, summary: "", error: PHONE_KEPT_OLD, debugRawOutput: rawOutput, debugParseMode: parseMode };
     if (!payload) {
       return {
         payload: null,
@@ -4043,7 +4174,7 @@ export async function generateCheckPhoneInstagram(
   debugNormalizeError?: string;
 }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "instagram", preset, worldBooks, regexes, {
@@ -4063,6 +4194,7 @@ export async function generateCheckPhoneInstagram(
     if (!rawOutput?.trim()) return { payload: null, summary: "", error: "LLM 返回為空", debugRawOutput: rawOutput ?? "", debugParseMode: "failed" };
     const { parsed, sanitizedCandidate, parseMode, parseError } = parseInstagramBlockPayload(rawOutput);
     const payload = normalizeInstagramPayload(parsed);
+    if (payload && wouldEmptyOutPhone("instagram", payload, previousPayload)) return { payload: null, summary: "", error: PHONE_KEPT_OLD, debugRawOutput: rawOutput, debugParseMode: parseMode };
     if (!payload) {
       return {
         payload: null,
@@ -4314,7 +4446,7 @@ export async function generateCheckPhoneNotes(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneNotesPayload | null; summary: string; error?: string; debugRawOutput?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "notes", preset, worldBooks, regexes, {
@@ -4335,6 +4467,7 @@ export async function generateCheckPhoneNotes(
     const { parsed } = parseNotesBlockPayload(rawOutput);
     const payload = normalizeNotesPayload(parsed);
     if (!payload) return { payload: null, summary: "", error: "無法解析備忘錄內容", debugRawOutput: rawOutput };
+    if (wouldEmptyOutPhone("notes", payload, previousPayload)) return { payload: null, summary: "", error: PHONE_KEPT_OLD, debugRawOutput: rawOutput };
     return {
       payload,
       summary: formatSnapshotSummary(payload),
@@ -4352,7 +4485,7 @@ export async function generateCheckPhoneEmail(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneEmailPayload | null; summary: string; error?: string; debugRawOutput?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "email", preset, worldBooks, regexes, {
@@ -4373,6 +4506,7 @@ export async function generateCheckPhoneEmail(
     const { parsed } = parseEmailBlockPayload(rawOutput);
     const payload = normalizeEmailPayload(parsed);
     if (!payload) return { payload: null, summary: "", error: "無法解析信箱內容", debugRawOutput: rawOutput };
+    if (wouldEmptyOutPhone("email", payload, previousPayload)) return { payload: null, summary: "", error: PHONE_KEPT_OLD, debugRawOutput: rawOutput };
     return {
       payload,
       summary: formatSnapshotSummary(payload),
@@ -4399,7 +4533,7 @@ export async function generateCheckPhoneTakeout(
   debugNormalizeError?: string;
 }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "takeout", preset, worldBooks, regexes, {
@@ -4449,7 +4583,7 @@ export async function generateCheckPhoneTelegram(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneTelegramPayload | null; summary: string; error?: string; debugRawOutput?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "telegram", preset, worldBooks, regexes, {
@@ -4470,6 +4604,7 @@ export async function generateCheckPhoneTelegram(
     const { parsed } = parseTelegramBlockPayload(rawOutput);
     const payload = normalizeTelegramPayload(parsed);
     if (!payload) return { payload: null, summary: "", error: "無法解析 Telegram 內容", debugRawOutput: rawOutput };
+    if (wouldEmptyOutPhone("telegram", payload, previousPayload)) return { payload: null, summary: "", error: PHONE_KEPT_OLD, debugRawOutput: rawOutput };
     return {
       payload,
       summary: formatSnapshotSummary(payload),
@@ -4496,7 +4631,7 @@ export async function generateCheckPhoneSteam(
   debugNormalizeError?: string;
 }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "steam", preset, worldBooks, regexes, {
@@ -4556,7 +4691,7 @@ export async function generateCheckPhoneReddit(
   debugNormalizeError?: string;
 }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "reddit", preset, worldBooks, regexes, {
@@ -4616,7 +4751,7 @@ export async function generateCheckPhoneX(
   debugNormalizeError?: string;
 }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const characterName = loadCharacters().find((item) => item.id === characterId)?.name;
@@ -4677,7 +4812,7 @@ export async function generateCheckPhoneYoutube(
   debugNormalizeError?: string;
 }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "youtube", preset, worldBooks, regexes, {
@@ -4737,7 +4872,7 @@ export async function generateCheckPhoneBilibili(
   debugNormalizeError?: string;
 }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "bilibili", preset, worldBooks, regexes, {
@@ -4876,7 +5011,7 @@ export async function generateCheckPhoneMessages(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneMessagesPayload | null; summary: string; error?: string; debugRawOutput?: string; debugSanitizedOutput?: string; debugParseMode?: "raw" | "sanitized" | "failed"; debugParseError?: string; debugNormalizeError?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "messages", preset, worldBooks, regexes, {
@@ -5055,7 +5190,7 @@ export async function generateCheckPhoneBrowser(
   debugNormalizeError?: string;
 }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "browser", preset, worldBooks, regexes, {
@@ -5290,14 +5425,20 @@ function normalizePhotosPayload(payload: unknown): CheckPhonePhotosPayload | nul
   });
 
   if (albums.length === 0 && photos.length === 0) return null;
-  if (!featuredPhotoId) featuredPhotoId = photos[0]?.id ?? "";
+  // 提示詞最多要 36 張。真的超過才截，張數、封面、精選都照留下來的算
+  const kept = photos.slice(0, 36);
+  if (!kept.some((photo) => photo.id === featuredPhotoId)) featuredPhotoId = kept[0]?.id ?? "";
+  const keptAlbums = albums.flatMap((album) => {
+    const count = kept.filter((photo) => photo.albumId === album.id).length;
+    return album.count > 0 && count === 0 ? [] : [{ ...album, count }];
+  });
 
   return {
     headerTitle: "相簿",
     headerSubtitle: "最近的碎片",
     featuredPhotoId: featuredPhotoId || undefined,
-    albums: albums.slice(0, 6),
-    photos: photos.slice(0, 24),
+    albums: keptAlbums.slice(0, 6),
+    photos: kept,
   };
 }
 
@@ -5307,7 +5448,7 @@ export async function generateCheckPhonePhotos(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhonePhotosPayload | null; summary: string; error?: string; debugRawOutput?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "photos", preset, worldBooks, regexes, {
@@ -5328,6 +5469,7 @@ export async function generateCheckPhonePhotos(
     const { parsed } = parsePhotosBlockPayload(rawOutput);
     const payload = normalizePhotosPayload(parsed);
     if (!payload) return { payload: null, summary: "", error: "無法解析相簿內容", debugRawOutput: rawOutput };
+    if (wouldEmptyOutPhone("photos", payload, previousPayload)) return { payload: null, summary: "", error: PHONE_KEPT_OLD, debugRawOutput: rawOutput };
     return {
       payload,
       summary: formatSnapshotSummary(payload),
@@ -5735,7 +5877,9 @@ function parseChatDialogBlocks(source: string, characterName?: string): {
           let author = "";
           let body = "";
           const colonAt = rest.search(/[：:]/);
-          if (colonAt > 0 && colonAt <= 12) {
+          // 08:30 的冒號是時間，不是「名字：內容」
+          const inTime = /\d$/.test(rest.slice(0, colonAt)) && /^\d{2}/.test(rest.slice(colonAt + 1));
+          if (colonAt > 0 && colonAt <= 12 && !inTime) {
             author = rest.slice(0, colonAt).trim();
             body = rest.slice(colonAt + 1).trim();
           } else {
@@ -5874,7 +6018,11 @@ function parseChatBlockPayload(text: string, characterName?: string): PhoneBlock
     note: entry.fields["備註"] || "",
   }));
 
-  if (supplementalConversations.length + supplementalGroups.length + supplementalMoments.length + supplementalContacts.length === 0) {
+  // 標題有編號、底下卻寫成對話體時，欄位全是空的：一樣退回對話體去讀
+  const readable = [...supplementalConversations, ...supplementalGroups].some((item) => item.name && item.messages.some((message) => message.text))
+    || supplementalMoments.some((item) => item.body || item.photoDescription)
+    || supplementalContacts.some((item) => item.name);
+  if (!readable) {
     const freeform = parseChatListFreeform(source);
     if (freeform.supplementalConversations.length + freeform.supplementalGroups.length > 0) {
       return {
@@ -5998,7 +6146,7 @@ function normalizeChatPayload(payload: unknown): Partial<CheckPhoneChatPayload> 
     const rawText = typeof bubble.text === "string" ? bubble.text.trim() : "";
     // 模型有時把時間寫在句首（例如「(01:20) 長官，…」），那是訊息的時間，
     // 不是正文。抽出來當時間標籤，否則正文裡會多一個時間、下面又補一個同步時間，兩邊打架。
-    const timePrefix = rawText.match(/^[(（\[]\s*(\d{1,2}:\d{2})\s*[)）\]]\s*/);
+    const timePrefix = rawText.match(/^[(（\[]\s*((?:[01]?\d|2[0-3]):[0-5]\d)\s*[)）\]]\s*/);
     const text = stripTrailingNameTag(
       timePrefix ? rawText.slice(timePrefix[0].length).trim() : rawText,
     );
@@ -6034,9 +6182,9 @@ function normalizeChatPayload(payload: unknown): Partial<CheckPhoneChatPayload> 
       const messages = (Array.isArray(thread.messages) ? thread.messages : [])
         .map((entry, messageIndex) => normalizeBubble(entry, false, `conv_${index + 1}_msg_${messageIndex + 1}`))
         .filter(Boolean) as CheckPhoneChatPayload["conversations"][number]["messages"];
-      const slicedMessages = messages.slice(0, 10);
+      const slicedMessages = messages.slice(-10);
       const lastMessage = slicedMessages[slicedMessages.length - 1];
-      if (!name) return null;
+      if (!name || !lastMessage) return null;
       return {
         id,
         name,
@@ -6064,9 +6212,9 @@ function normalizeChatPayload(payload: unknown): Partial<CheckPhoneChatPayload> 
       const messages = (Array.isArray(group.messages) ? group.messages : [])
         .map((entry, messageIndex) => normalizeBubble(entry, true, `group_${index + 1}_msg_${messageIndex + 1}`))
         .filter(Boolean) as CheckPhoneChatPayload["groups"][number]["messages"];
-      const slicedMessages = messages.slice(0, 10);
+      const slicedMessages = messages.slice(-10);
       const lastMessage = slicedMessages[slicedMessages.length - 1];
-      if (!name) return null;
+      if (!name || !lastMessage) return null;
       return {
         id,
         name,
@@ -6111,7 +6259,7 @@ function normalizeChatPayload(payload: unknown): Partial<CheckPhoneChatPayload> 
           return { id: commentId, authorLabel: commentAuthor, timeLabel: commentTime, text, replyToLabel };
         })
         .filter(Boolean) as CheckPhoneChatPayload["momentsFeed"][number]["comments"];
-      if (!authorLabel && !body) return null;
+      if (!body && !photoUrl && !photoDescription) return null;
       return {
         id,
         authorLabel,
@@ -6144,8 +6292,10 @@ function normalizeChatPayload(payload: unknown): Partial<CheckPhoneChatPayload> 
     })
     .filter(Boolean) as CheckPhoneChatPayload["contacts"];
 
+  // 只有標題、標籤，一筆能用的都沒有：當作沒讀到，不拿空的蓋掉上次的
+  if (conversations.length + groups.length + momentsFeed.length + contacts.length === 0) return null;
   return {
-    conversations: dedupeById(conversations).slice(0, 6),
+    conversations: dedupeById(conversations).slice(0, 7),
     groups: dedupeById(groups).slice(0, 5),
     momentsFeed: dedupeById(momentsFeed).slice(0, 6),
     contacts: dedupeById(contacts).slice(0, 8),
@@ -6159,16 +6309,11 @@ export async function generateCheckPhoneChat(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneChatPayload | null; summary: string; error?: string; debugRawOutput?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "" };
 
   try {
-    const realPayload = buildRealCheckPhoneChatPayload(characterId);
-    const realSnapshotSummary = formatRealChatSnapshotForPrompt(realPayload);
     const messages = await buildCheckPhoneAppMessages(characterId, "chat", preset, worldBooks, regexes, {
-      snapshotSummary: [
-        realSnapshotSummary,
-        previousPayload ? "\n[上次完整快照摘要]\n" + formatSnapshotSummary(previousPayload) : "",
-      ].filter(Boolean).join("\n"),
+      snapshotSummary: () => buildChatSnapshotSummary(characterId, previousPayload),
       lastRefreshAt: previousUpdatedAt ?? "",
     });
     const rawOutput = await requestPhoneText(
@@ -6181,6 +6326,8 @@ export async function generateCheckPhoneChat(
       { skipOutputRegex: true, appId: "checkphone_chat" },
     );
 
+    // 等回覆時可能有收回、隱藏：真實的部分現在才讀
+    const realPayload = buildRealCheckPhoneChatPayload(characterId);
     // 失敗時不覆蓋上次快照：已有快照就回傳 null 讓頁面保留舊內容；從沒產生過才先顯示真實資料。
     const failurePayload = previousPayload ? null : realPayload;
     if (!rawOutput?.trim()) {
@@ -6202,6 +6349,14 @@ export async function generateCheckPhoneChat(
       };
     }
     const merged = mergeChatPayload(realPayload, normalized, characterId);
+    if (!hasChatSupplement(merged)) {
+      return {
+        payload: failurePayload,
+        summary: failurePayload ? formatSnapshotSummary(failurePayload) : "",
+        error: previousPayload ? "這次沒有可用的補充聊天內容，已保留上次內容" : "這次沒有可用的補充聊天內容，先顯示真實資料",
+        debugRawOutput: rawOutput,
+      };
+    }
     return {
       payload: merged,
       summary: formatSnapshotSummary(merged),
@@ -6296,15 +6451,19 @@ function normalizeAssetsPayload(payload: unknown): CheckPhoneAssetsPayload | nul
     })
     .filter(Boolean) as CheckPhoneAssetsPayload["activities"]);
 
+  // 只有標題行、沒有內容的不算成功，原本的才留得住（購物、音樂、小紅書、微博、閱讀同樣）
+  if (accounts.length + activities.length === 0) return null;
+  const shownActivities = activities
+    .slice()
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 24);
+
   return {
     headerTitle: "資產",
     headerSubtitle: "帳戶與近期變動",
     headline: { totalLabel, periodLabel },
-    accounts: accounts.slice(0, 6),
-    activities: activities
-      .slice()
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .slice(0, 24),
+    accounts: keepLinked(accounts, 6, shownActivities.map((item) => item.accountId)),
+    activities: shownActivities,
   };
 }
 
@@ -6364,7 +6523,7 @@ function parseAssetsBlockPayload(text: string): PhoneBlockParseResult {
       title,
       kind,
       bankLabel: fields["機構"] || "",
-      maskedNumber: fields["尾號"] ? `•••• ${fields["尾號"].replace(/\D/g, "").slice(-4)}` : "",
+      maskedNumber: fields["尾號"] ? `•••• ${halfWidthDigits(fields["尾號"]).replace(/\D/g, "").slice(-4)}` : "",
       cardStyle: deriveAssetCardStyle(kind),
       balance: fields["餘額"] || "",
       note: fields["備註"] || "",
@@ -6406,7 +6565,7 @@ export async function generateCheckPhoneAssets(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneAssetsPayload | null; summary: string; error?: string; debugRawOutput?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "assets", preset, worldBooks, regexes, {
@@ -6686,7 +6845,7 @@ export async function generateCheckPhonePhone(
   previousUpdatedAt?: string,
 ) : Promise<{ payload: CheckPhonePhonePayload | null; summary: string; error?: string; debugRawOutput?: string; debugSanitizedOutput?: string; debugParseMode?: "raw" | "sanitized" | "failed"; debugParseError?: string; debugNormalizeError?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "phone", preset, worldBooks, regexes, {
@@ -6948,6 +7107,12 @@ export function parseShoppingBlockPayload(text: string): PhoneBlockParseResult {
   };
 }
 
+/** 還沒拿到貨的訂單；收完貨、配送完成、只等評價或付款的不算 */
+function isAwaitingDelivery(statusLabel: string): boolean {
+  if (/待(?!評|付)/.test(statusLabel)) return true;
+  return /配送|運輸|收貨/.test(statusLabel) && !/已(?:確認)?收貨|完成|取消|待評/.test(statusLabel);
+}
+
 export function normalizeShoppingPayload(payload: unknown): CheckPhoneShoppingPayload | null {
   if (!payload || typeof payload !== "object") return null;
   const record = payload as Record<string, unknown>;
@@ -7023,7 +7188,7 @@ export function normalizeShoppingPayload(payload: unknown): CheckPhoneShoppingPa
           return { ...normalized, quantityLabel };
         })
         .filter(Boolean) as CheckPhoneShoppingPayload["orders"][number]["items"];
-      if (!rawId && !summary && items.length === 0) return null;
+      if (!summary && !note && !totalLabel && items.length === 0) return null;
       const id = rawId || `order_${index + 1}`;
       return {
         id,
@@ -7038,7 +7203,11 @@ export function normalizeShoppingPayload(payload: unknown): CheckPhoneShoppingPa
     })
     .filter(Boolean) as CheckPhoneShoppingPayload["orders"]);
 
+  if (recentlyViewed.length + recommendations.length + savedItems.length + cartItems.length + orders.length === 0) return null;
+
   const effectiveOrders = orders.slice(0, 8);
+  const shownSavedItems = savedItems.slice(0, 10);
+  const shownCartItems = cartItems.slice(0, 6);
 
   const pendingCountRaw = statsRaw
     ? (parseCheckPhoneMetricValue(statsRaw.pendingCount))
@@ -7051,13 +7220,13 @@ export function normalizeShoppingPayload(payload: unknown): CheckPhoneShoppingPa
     : NaN;
   const pendingCount = Number.isFinite(pendingCountRaw)
     ? Math.max(0, Math.round(pendingCountRaw))
-    : effectiveOrders.filter((order) => /待|配送|運輸|收貨/.test(order.statusLabel)).length;
+    : effectiveOrders.filter((order) => isAwaitingDelivery(order.statusLabel)).length;
   const cartCount = Number.isFinite(cartCountRaw)
     ? Math.max(0, Math.round(cartCountRaw))
-    : cartItems.length;
+    : shownCartItems.length;
   const savedCount = Number.isFinite(savedCountRaw)
     ? Math.max(0, Math.round(savedCountRaw))
-    : savedItems.length;
+    : shownSavedItems.length;
 
   return {
     headerTitle: "購物",
@@ -7070,8 +7239,8 @@ export function normalizeShoppingPayload(payload: unknown): CheckPhoneShoppingPa
     },
     recentlyViewed: recentlyViewed.slice(0, 12),
     recommendations: recommendations.slice(0, 10),
-    savedItems: savedItems.slice(0, 10),
-    cartItems: cartItems.slice(0, 6),
+    savedItems: shownSavedItems,
+    cartItems: shownCartItems,
     orders: effectiveOrders,
   };
 }
@@ -7083,7 +7252,7 @@ export async function generateCheckPhoneShopping(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneShoppingPayload | null; summary: string; error?: string; rawOutput?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, rawOutput: "" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), rawOutput: "" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "shopping", preset, worldBooks, regexes, {
@@ -7309,8 +7478,12 @@ function normalizeMusicPayload(payload: unknown): CheckPhoneMusicPayload | null 
   };
   const uniqueRecentTracks = dedupeKeepFirst(recentTracks);
   const uniqueLikedTracks = dedupeKeepFirst(likedTracks);
-  const uniquePlaylists = dedupeKeepFirst(playlists);
+  const uniquePlaylists = dedupeKeepFirst(playlists).slice(0, 10);
+  if (uniqueRecentTracks.length + uniqueLikedTracks.length + uniquePlaylists.length === 0) return null;
 
+  // 同一首在收藏裡，最近播放也要是喜歡的
+  const songKey = (track: { title: string; artist: string }) => `${track.title}\n${track.artist}`;
+  const likedSongs = new Set(uniqueLikedTracks.map(songKey));
   const validTrackIds = new Set([...uniqueRecentTracks, ...uniqueLikedTracks].map((track) => track.id));
   const nowPlayingTrackId =
     typeof record.nowPlayingTrackId === "string" && record.nowPlayingTrackId.trim()
@@ -7321,6 +7494,7 @@ function normalizeMusicPayload(payload: unknown): CheckPhoneMusicPayload | null 
     ...playlist,
     trackIds: playlist.trackIds.filter((id) => validTrackIds.has(id)),
   }));
+  const linkedTrackIds = [nowPlayingTrackId, ...normalizedPlaylists.flatMap((playlist) => playlist.trackIds)];
 
   return {
     headerTitle: "音樂",
@@ -7331,9 +7505,10 @@ function normalizeMusicPayload(payload: unknown): CheckPhoneMusicPayload | null 
       topArtistLabel,
     },
     nowPlayingTrackId: validTrackIds.has(nowPlayingTrackId) ? nowPlayingTrackId : undefined,
-    recentTracks: uniqueRecentTracks.slice(0, 16),
-    likedTracks: uniqueLikedTracks.slice(0, 14),
-    playlists: normalizedPlaylists.slice(0, 10),
+    recentTracks: keepLinked(uniqueRecentTracks, 16, linkedTrackIds)
+      .map((track) => (likedSongs.has(songKey(track)) ? { ...track, liked: true } : track)),
+    likedTracks: keepLinked(uniqueLikedTracks, 14, linkedTrackIds),
+    playlists: normalizedPlaylists,
   };
 }
 
@@ -7343,7 +7518,7 @@ export async function generateCheckPhoneMusic(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneMusicPayload | null; summary: string; error?: string; debugRawOutput?: string; debugParseMode?: "raw" | "sanitized" | "failed"; debugParseError?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "music", preset, worldBooks, regexes, {
@@ -7415,7 +7590,10 @@ const DOUBAN_ACTIVITY_LABELS: Record<CheckPhoneDoubanActivityType, { action: str
 };
 
 function normalizeDoubanActivityType(value: string | undefined): CheckPhoneDoubanActivityType {
-  return DOUBAN_ACTIVITY_TYPE_MAP[(value || "").trim()] ?? "post";
+  const type = (value || "").trim();
+  // 讀過一次的已經是代碼，不能再當成看不懂的類型
+  if (Object.hasOwn(DOUBAN_ACTIVITY_LABELS, type)) return type as CheckPhoneDoubanActivityType;
+  return DOUBAN_ACTIVITY_TYPE_MAP[type] ?? "post";
 }
 
 function parseDoubanTopicComments(
@@ -7755,7 +7933,7 @@ export async function generateCheckPhoneDouban(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneDoubanPayload | null; summary: string; error?: string; debugRawOutput?: string; debugParseMode?: "raw" | "sanitized" | "failed"; debugParseError?: string; debugNormalizeError?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "douban", preset, worldBooks, regexes, {
@@ -7939,7 +8117,7 @@ function parseSocialComments(fields: Record<string, string>, itemId: string): Ar
     .filter(Boolean)
     .map(Number)
     .sort((a, b) => a - b);
-  const availableNumbers = new Set(commentNumbers);
+  const availableNumbers = new Set(commentNumbers.filter((number) => fields[`評論${number}內容`]?.trim()));
   return commentNumbers.map((number) => {
     const replyTarget = (fields[`評論${number}回覆物件`] || "").trim();
     const replyTargetNumber = parseReplyTargetNumber(replyTarget);
@@ -8088,11 +8266,12 @@ function normalizeXiaohongshuEngagementCounts(
     };
   }
 
-  const adjustedEngagementCount = normalizedCommentCount * 5;
+  // 只補太低的那一個，寫得合理的照原樣
+  const repair = (count: number) => (count * 3 < normalizedCommentCount ? normalizedCommentCount * 5 : count);
   return {
-    likeCount: adjustedEngagementCount,
+    likeCount: repair(normalizedLikeCount),
     commentCount: normalizedCommentCount,
-    saveCount: adjustedEngagementCount,
+    saveCount: repair(normalizedSaveCount),
   };
 }
 
@@ -8109,10 +8288,15 @@ function repairXiaohongshuProfileCounts(counts: {
   followerCount: number;
   likedAndSavedCount: number;
 } {
-  let followingCount = Math.max(0, Math.round(counts.followingCount));
-  let followerCount = Math.max(0, Math.round(counts.followerCount));
-  let likedAndSavedCount = Math.max(0, Math.round(counts.likedAndSavedCount));
+  const written = (count: number) => (Number.isFinite(count) ? Math.max(0, Math.round(count)) : 0);
+  let followingCount = written(counts.followingCount);
+  let followerCount = written(counts.followerCount);
+  let likedAndSavedCount = written(counts.likedAndSavedCount);
   const minValidCount = 10;
+  // 三個都有寫而且都很小，是新帳號，不是漏寫
+  if (Object.values(counts).every((count) => Number.isFinite(count) && count < minValidCount)) {
+    return { followingCount, followerCount, likedAndSavedCount };
+  }
 
   for (let index = 0; index < 2; index += 1) {
     if (followingCount < minValidCount) {
@@ -8187,7 +8371,7 @@ function normalizeXiaohongshuPayload(payload: unknown, characterName = ""): Chec
       coverIcon,
       tone: normalizedTone,
       likeCount: engagementCounts.likeCount,
-      commentCount: engagementCounts.commentCount,
+      commentCount: Math.max(engagementCounts.commentCount, comments.length),
       saveCount: engagementCounts.saveCount,
       liked: note.liked === true,
       saved: note.saved === true,
@@ -8226,7 +8410,8 @@ function normalizeXiaohongshuPayload(payload: unknown, characterName = ""): Chec
       .filter(Boolean) as CheckPhoneXiaohongshuPayload["messageThreads"][number]["messages"];
     if (!id || !name) return null;
     const unread = messages[messages.length - 1]?.direction === "incoming";
-    return { id, name, type, unread, tagLabel, messages: messages.slice(0, 10) };
+    // 未讀看的是最後一則，太長時留最新的
+    return { id, name, type, unread, tagLabel, messages: messages.slice(-10) };
   };
 
   const profileRaw = record.profile && typeof record.profile === "object" ? record.profile as Record<string, unknown> : null;
@@ -8237,9 +8422,6 @@ function normalizeXiaohongshuPayload(payload: unknown, characterName = ""): Chec
   const followerCountRaw = profileRaw ? parseXiaohongshuMetric(profileRaw.followerCount) : NaN;
   const likedAndSavedCountRaw =
     profileRaw ? parseXiaohongshuMetric(profileRaw.likedAndSavedCount) : NaN;
-  const followingCount = Number.isFinite(followingCountRaw) ? followingCountRaw : 0;
-  const followerCount = Number.isFinite(followerCountRaw) ? followerCountRaw : 0;
-  const likedAndSavedCount = Number.isFinite(likedAndSavedCountRaw) ? likedAndSavedCountRaw : 0;
 
   const homeNotes = (Array.isArray(record.homeNotes) ? record.homeNotes : Array.isArray(record.discoverNotes) ? record.discoverNotes : [])
     .map((entry) => normalizeNote(entry))
@@ -8281,10 +8463,15 @@ function normalizeXiaohongshuPayload(payload: unknown, characterName = ""): Chec
   const uniqueVideoNotes = dedupeById(videoNotes);
   const uniqueMyNotes = dedupeById(myNotes);
   const uniqueMessageThreads = dedupeById(messageThreads);
-  const profileCounts = repairXiaohongshuProfileCounts({ followingCount, followerCount, likedAndSavedCount });
+  if (uniqueHomeNotes.length + uniqueVideoNotes.length + uniqueMyNotes.length + uniqueMessageThreads.length === 0) return null;
+  const profileCounts = repairXiaohongshuProfileCounts({
+    followingCount: followingCountRaw,
+    followerCount: followerCountRaw,
+    likedAndSavedCount: likedAndSavedCountRaw,
+  });
   const replaceCharacterName = (name: string) => {
     const trimmed = name.trim();
-    return characterName.trim() && trimmed === characterName.trim() ? profileName : name;
+    return characterName.trim() && trimmed === characterName.trim() ? profileName || name : name;
   };
   const replaceNoteAuthors = (notes: CheckPhoneXiaohongshuPayload["homeNotes"]): CheckPhoneXiaohongshuPayload["homeNotes"] =>
     notes.map((note) => ({
@@ -8480,7 +8667,7 @@ function normalizeWeiboPayload(payload: unknown, characterName?: string): CheckP
       mediaIcon,
       tone,
       repostCount,
-      commentCount,
+      commentCount: Math.max(commentCount, comments.length),
       likeCount,
       comments: comments.slice(0, 8),
     };
@@ -8536,7 +8723,7 @@ function normalizeWeiboPayload(payload: unknown, characterName?: string): CheckP
       type,
       unread: item.unread === true,
       tagLabel,
-      messages: messages.slice(0, 10),
+      messages: messages.slice(-10),
     };
   };
 
@@ -8564,6 +8751,7 @@ function normalizeWeiboPayload(payload: unknown, characterName?: string): CheckP
   const messageThreads = dedupeKeepFirst((Array.isArray(record.messageThreads) ? record.messageThreads : Array.isArray(record.threads) ? record.threads : [])
     .map((thread) => normalizeThread(thread))
     .filter(Boolean) as CheckPhoneWeiboPayload["messageThreads"]);
+  if (homePosts.length + myPosts.length + trendingTopics.length + messageThreads.length === 0) return null;
 
   const overviewRaw = record.messageOverview && typeof record.messageOverview === "object"
     ? record.messageOverview as Record<string, unknown>
@@ -8650,20 +8838,23 @@ function parseReadingBlockPayload(text: string): PhoneBlockParseResult {
   // 模型在書摘裡常多寫書名號或空格，照原字比對會對不上、整條消失
   const bookTitleKey = (title: string) => title.replace(/[《》〈〉「」『』“”"'\s]/g, "").toLowerCase();
   const bookTitleToId = new Map<string, string>();
-  for (const book of [...currentBooks, ...libraryBooks]) {
+  const allBooks = [...currentBooks, ...libraryBooks];
+  for (const book of allBooks) {
     if (book.title && !bookTitleToId.has(bookTitleKey(book.title))) bookTitleToId.set(bookTitleKey(book.title), book.id);
   }
+  const findBookId = (title: string) =>
+    allBooks.find((book) => title && book.title === title)?.id || bookTitleToId.get(bookTitleKey(title)) || "";
 
   const highlights = extractTopLevelTaggedBlocks(source, "書摘").map((entry) => ({
     id: `highlight_${entry.order}`,
-    bookId: bookTitleToId.get(bookTitleKey(entry.fields["書名"] || "")) || "",
+    bookId: findBookId(entry.fields["書名"] || ""),
     quote: entry.fields["摘錄"] || "",
     chapterLabel: entry.fields["章節"] || "",
     note: entry.fields["註記"] || "",
   }));
   const notes = extractTopLevelTaggedBlocks(source, "筆記").map((entry) => ({
     id: `reading_note_${entry.order}`,
-    bookId: bookTitleToId.get(bookTitleKey(entry.fields["書名"] || "")) || "",
+    bookId: findBookId(entry.fields["書名"] || ""),
     title: entry.fields["標題"] || "",
     body: entry.fields["正文"] || "",
     updatedLabel: entry.fields["時間"] || "",
@@ -8768,8 +8959,10 @@ function normalizeReadingPayload(payload: unknown): CheckPhoneReadingPayload | n
     .filter(Boolean) as CheckPhoneReadingPayload["notes"]);
 
   const validBookIds = new Set([...currentBooks, ...libraryBooks].map((book) => book.id));
-  const linkedHighlights = highlights.filter((item) => validBookIds.has(item.bookId));
-  const linkedNotes = notes.filter((item) => validBookIds.has(item.bookId));
+  if (validBookIds.size === 0) return null;
+  const linkedHighlights = highlights.filter((item) => validBookIds.has(item.bookId)).slice(0, 14);
+  const linkedNotes = notes.filter((item) => validBookIds.has(item.bookId)).slice(0, 10);
+  const linkedBookIds = [...linkedHighlights, ...linkedNotes].map((item) => item.bookId);
 
   return {
     headerTitle: "閱讀",
@@ -8778,10 +8971,10 @@ function normalizeReadingPayload(payload: unknown): CheckPhoneReadingPayload | n
       status: profileStatus,
       updatedLabel: profileUpdatedLabel,
     },
-    currentBooks: currentBooks.slice(0, 4),
-    highlights: linkedHighlights.slice(0, 14),
-    libraryBooks: libraryBooks.slice(0, 16),
-    notes: linkedNotes.slice(0, 10),
+    currentBooks: keepLinked(currentBooks, 4, linkedBookIds),
+    highlights: linkedHighlights,
+    libraryBooks: keepLinked(libraryBooks, 16, linkedBookIds),
+    notes: linkedNotes,
   };
 }
 
@@ -8799,7 +8992,7 @@ export async function generateCheckPhoneXiaohongshu(
   debugNormalizeError?: string;
 }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "xiaohongshu", preset, worldBooks, regexes, {
@@ -8848,7 +9041,7 @@ export async function generateCheckPhoneWeibo(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneWeiboPayload | null; summary: string; error?: string; debugRawOutput?: string; debugParseMode?: "raw" | "sanitized" | "failed"; debugParseError?: string; debugNormalizeError?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "", debugParseMode: "failed" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "", debugParseMode: "failed" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "weibo", preset, worldBooks, regexes, {
@@ -8937,7 +9130,7 @@ export async function generateCheckPhoneReading(
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneReadingPayload | null; summary: string; error?: string; debugRawOutput?: string; debugSanitizedOutput?: string; debugParseMode?: "raw" | "sanitized" | "failed"; debugParseError?: string }> {
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: NO_API_MESSAGE, debugRawOutput: "" };
+  if (!apiConfig) return { payload: null, summary: "", error: missingApiMessage(), debugRawOutput: "" };
 
   try {
     const messages = await buildCheckPhoneAppMessages(characterId, "reading", preset, worldBooks, regexes, {
@@ -9067,9 +9260,8 @@ function readCheckPhoneBatchAppOutput(
     case "chat": {
       parsed = parseChatBlockPayload(rawOutput, characterName).parsed;
       const supplemental = normalizeChatPayload(parsed);
-      payload = supplemental
-        ? mergeChatPayload(buildRealCheckPhoneChatPayload(characterId), supplemental, characterId)
-        : null;
+      const merged = supplemental ? mergeChatPayload(buildRealCheckPhoneChatPayload(characterId), supplemental, characterId) : null;
+      payload = merged && hasChatSupplement(merged) ? merged : null;
       break;
     }
     case "assets":
@@ -9124,31 +9316,36 @@ export async function generateCheckPhoneAppBatch(
   if (appIds.length === 0) return { items: [], error: "請至少選擇一個應用" };
 
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { items: [], error: NO_API_MESSAGE };
+  if (!apiConfig) return { items: [], error: missingApiMessage() };
 
   try {
     const snapshots = await Promise.all(appIds.map((appId) => loadPhoneSnapshot(characterId, appId)));
-    const snapshotSummary = snapshots
-      .map((snapshot, index) => snapshot?.payload
-        ? `[${checkPhoneUiLabel(CHECKPHONE_APP_SPECS[appIds[index]].label)}上次快照]\n${formatSnapshotSummary(snapshot.payload, appIds[index])}`
-        : "")
-      .filter(Boolean)
-      .join("\n\n");
-    // 聊天在批次裡時也要附上真實聊天資料（提示詞說有給）。
-    const realChatSummary = appIds.includes("chat")
-      ? formatRealChatSnapshotForPrompt(buildRealCheckPhoneChatPayload(characterId))
-      : "";
+    // 送出前才組：上次快照裡已經收回、隱藏的不再帶出去
+    const buildSnapshotSummary = () => {
+      const parts = snapshots.map((snapshot, index) => {
+        const appId = appIds[index];
+        const summary = !snapshot?.payload ? "" : formatSnapshotSummary(
+          appId === "chat" ? recheckCheckPhoneChatPayload(characterId, snapshot.payload as CheckPhoneChatPayload) : snapshot.payload, appId);
+        return summary ? `[${checkPhoneUiLabel(CHECKPHONE_APP_SPECS[appId].label)}上次快照]\n${summary}` : "";
+      });
+      // 聊天在批次裡時也要附上真實聊天資料（提示詞說有給）。
+      const real = appIds.includes("chat") ? formatRealChatSnapshotForPrompt(buildRealCheckPhoneChatPayload(characterId)) : "";
+      return [real, ...parts].filter(Boolean).join("\n\n");
+    };
     const messages = await buildCheckPhoneAppMessages(characterId, appIds[0], preset, worldBooks, regexes, {
-      snapshotSummary: [realChatSummary, snapshotSummary].filter(Boolean).join("\n\n"),
-      lastRefreshAt: snapshots.map((snapshot) => snapshot?.updatedAt || "").filter(Boolean).sort().at(-1) || "",
+      snapshotSummary: buildSnapshotSummary,
+      lastRefreshAt: snapshots.map((snapshot) => snapshot?.updatedAt || "").filter(Boolean).sort(compareTime).at(-1) || "",
       batchAppIds: appIds,
       firstTimeAppIds: appIds.filter((_id, index) => !snapshots[index]?.payload),
     });
     const characterName = loadCharacters().find((item) => item.id === characterId)?.name ?? "";
-    /** 只收到一半，原本又有內容：不換掉 */
-    const keepOld = (item: CheckPhoneBatchItem, halfDone: boolean): CheckPhoneBatchItem => halfDone && item.payload && snapshots[appIds.indexOf(item.appId)]?.payload
-      ? { appId: item.appId, payload: null, summary: "", error: PHONE_KEPT_OLD }
-      : item;
+    /** 只收到一半，或只回了外殼，原本又有內容：不換掉 */
+    const keepOld = (item: CheckPhoneBatchItem, halfDone: boolean): CheckPhoneBatchItem => {
+      const old = snapshots[appIds.indexOf(item.appId)]?.payload;
+      return old && item.payload && (halfDone || wouldEmptyOutPhone(item.appId, item.payload, old))
+        ? { appId: item.appId, payload: null, summary: "", error: PHONE_KEPT_OLD }
+        : item;
+    };
     let finish: string | undefined;
     const rawOutput = await sendLLMRequest(
       apiConfig,

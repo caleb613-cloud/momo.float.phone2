@@ -11,6 +11,8 @@ import { formatZonedPromptTimestamp, getSystemTimeZone, normalizeTimeZone } from
 import type { Character } from "@/lib/character-types";
 import type { CheckPhoneAppId, CheckPhoneChatPayload, CheckPhoneMessagesPayload, CheckPhoneTelegramPayload } from "@/lib/checkphone-config";
 import { readPhoneSnapshotCache } from "@/lib/checkphone-storage";
+import { compareTime } from "@/lib/time-order";
+import { recheckCheckPhoneChatPayload } from "@/lib/checkphone-engine";
 import { CheckPhoneGlyph } from "./checkphone-glyph";
 
 export type CheckPhoneDevice = {
@@ -21,7 +23,7 @@ export type CheckPhoneDevice = {
   unread: CheckPhoneAppId[];
 };
 
-type LockNotice = { app: string; text: string; time: string };
+type LockNotice = { appId: CheckPhoneAppId; app: string; text: string; time: string };
 
 /** 桌布平面（402×874）貼到手機照片螢幕上的透視；照片圖層寬 335.67，換圖才要重算 */
 const SCREEN_POSE = "matrix3d(0.37445516,0.08435295,0,0.00001124,-0.1288457,0.33354059,0,-0.00013809,0,0,1,0,145.05176068,24.99786936,0,1)";
@@ -42,25 +44,33 @@ export function readLockNotice(device: CheckPhoneDevice): LockNotice | null {
   if (!device.unlocked) return null;
   const id = device.character.id;
   const found: (LockNotice & { at: string })[] = [];
-  const add = (at: string, app: string, text: string | undefined, time: string | undefined) => {
+  // 日期跟鎖屏上的時鐘同一個時區；讀不出來的時間不寫
+  const dateOf = (time: string) => {
+    if (!/^\d{4}-\d\d-\d\dT/.test(time)) return plain(time);
+    const at = new Date(time);
+    return Number.isNaN(at.getTime()) ? "" : zonedNow(device.character, at).date.slice(5).replace("-", "/");
+  };
+  const add = (at: string, appId: CheckPhoneAppId, app: string, text: string | undefined, time: string | undefined) => {
     const body = plain(text ?? "");
-    if (body) found.push({ at, app, text: body, time: /^\d{4}-\d\d-\d\dT/.test(time ?? "") ? formatZonedPromptTimestamp(new Date(time!), getSystemTimeZone()).slice(5, 10).replace("-", "/") : plain(time ?? "") });
+    // 現在的桌面沒有這個 App：以前留下的內容不跳通知
+    if (body && device.apps.includes(appId)) found.push({ at, appId, app, text: body, time: dateOf(time ?? "") });
   };
   const messages = readPhoneSnapshotCache<CheckPhoneMessagesPayload>(id, "messages");
   const thread = messages?.payload.threads?.find(item => item.unread);
-  if (messages && thread) add(messages.updatedAt, "訊息", thread.preview || thread.messages?.at(-1)?.text, thread.timeLabel);
+  if (messages && thread) add(messages.updatedAt, "messages", "訊息", thread.preview || thread.messages?.at(-1)?.text, thread.timeLabel);
 
   // 聊天沒有逐則未讀，看的是「有新內容、還沒點開」
   const chat = device.unread.includes("chat") ? readPhoneSnapshotCache<CheckPhoneChatPayload>(id, "chat") : null;
-  const talk = chat?.payload.conversations?.find(item => item.messages?.at(-1)?.direction === "incoming");
-  if (chat && talk) add(chat.updatedAt, "聊天", talk.preview, talk.timeLabel);
+  // 存著的是當時抄下來的：上次之後收回、刪掉的不能從鎖屏露出來
+  const talk = chat && recheckCheckPhoneChatPayload(id, { ...chat.payload, groups: [], momentsFeed: [] }).conversations.find(item => item.messages?.at(-1)?.direction === "incoming");
+  if (chat && talk) add(chat.updatedAt, "chat", "聊天", talk.preview, talk.timeLabel);
 
   const telegram = readPhoneSnapshotCache<CheckPhoneTelegramPayload>(id, "telegram");
   const room = telegram?.payload.threads?.find(item => item.unreadCount > 0 && item.messages?.some(message => message.direction === "incoming"));
   const last = room?.messages.filter(message => message.direction === "incoming").at(-1);
-  if (telegram && last) add(telegram.updatedAt, "Telegram", last.text, last.createdAt);
+  if (telegram && last) add(telegram.updatedAt, "telegram", "Telegram", last.text, last.createdAt);
 
-  return found.sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
+  return found.sort((a, b) => compareTime(b.at, a.at))[0] ?? null;
 }
 
 export function LockMark({ open, className = "" }: { open: boolean; className?: string }) {
@@ -91,7 +101,7 @@ function DeviceScreen({ device, now }: { device: CheckPhoneDevice | null; now: D
       <time className="cph-time">{time}</time>
       {notice && (
         <div className="cph-notice">
-          <CheckPhoneGlyph appId={notice.app === "Telegram" ? "telegram" : "chat"} size={33} strokeWidth={1.35} />
+          <CheckPhoneGlyph appId={notice.appId} size={33} strokeWidth={1.35} />
           <b>{notice.app}</b>
           <span className="cph-notice-time">{notice.time}</span>
           <p>{notice.text}</p>
@@ -197,6 +207,12 @@ export function CheckPhoneHome({ devices, allHidden, index, onIndex, onEnter, on
     if (Math.abs(dx) > 48) show(index + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
   };
 
+  // 系統把手勢收走（來電、控制中心）：放回原位，不換人
+  const onTouchCancel = () => {
+    drag.current = null;
+    slide(null);
+  };
+
   const unlocked = devices.filter(item => item.unlocked).length;
   const updated = devices.filter(item => item.unread.length > 0).length;
   const pose = { left: "50%", top: fit.top, "--cph-k": fit.k } as React.CSSProperties;
@@ -214,7 +230,7 @@ export function CheckPhoneHome({ devices, allHidden, index, onIndex, onEnter, on
           </button>
         )}
       >
-        <div className="cph-stage" ref={stageRef} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
+        <div className="cph-stage" ref={stageRef} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchCancel}>
           {leaving && (
             <div key={leaving.id} className="cph-device" style={pose} aria-hidden="true">
               <div className="cph-swap" data-out={leaving.dir > 0 ? "next" : "prev"} onAnimationEnd={() => setLeaving(null)}>
