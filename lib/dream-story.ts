@@ -8,6 +8,7 @@ import { houseProse, mergeHouseProse, sendsHouseBase } from "./house-prose";
 import { appWorldBooks } from "./app-character-context";
 import { lengthLimitText } from "./length-limits";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 import { simpleLLMCall } from "./api-helpers";
 import { LLM_CUT_MESSAGES, llmCutReason, llmResumeInstruction, type LlmCut } from "./llm-cut";
 import {
@@ -98,19 +99,24 @@ export function isDreamStoryEnded(story: DreamStory | null | undefined): boolean
   return Boolean(story?.turns.some(t => t.role === "wake"));
 }
 
+const isStory = (s: unknown): s is DreamStory => Boolean(s) && Array.isArray((s as DreamStory).turns);
+
 export function loadDreamStories(): DreamStory[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = kvGet(DREAM_STORIES_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? (parsed as DreamStory[]).filter(s => s && Array.isArray(s.turns)) : [];
+    return Array.isArray(parsed) ? (parsed as unknown[]).filter(isStory) : [];
   } catch {
+    keepUnreadableSave(DREAM_STORIES_KEY);
     return [];
   }
 }
 
 function writeDreamStories(stories: DreamStory[]): void {
-  kvSet(DREAM_STORIES_KEY, JSON.stringify(stories.slice(0, DREAM_STORY_MAX_SAVED)));
+  // 讀不懂的那幾場原樣留著
+  const kept = unreadableRows(kvGet(DREAM_STORIES_KEY), parsed => parsed, isStory);
+  kvSet(DREAM_STORIES_KEY, JSON.stringify([...stories.slice(0, DREAM_STORY_MAX_SAVED), ...kept]));
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(DREAMS_UPDATED_EVENT));
 }
 
@@ -119,6 +125,17 @@ export function saveDreamStory(story: DreamStory): void {
   writeDreamStories([story, ...loadDreamStories().filter(s => s.id !== story.id)]);
 }
 
+/** 改一場已經存著的夢：從最新的存檔改起，不拿畫面手上的舊整份蓋回去；已經刪掉就不寫回來，回 null */
+export function patchDreamStory(id: string, patch: (story: DreamStory) => DreamStory): DreamStory | null {
+  const stored = loadDreamStories().find(s => s.id === id);
+  if (!stored) return null;
+  const next = patch(stored);
+  saveDreamStory(next);
+  return next;
+}
+
+const DREAM_GONE = "這場夢已經刪掉了";
+
 /**
  * 改一段夢（她寫的或角色寫的都可以）：之後的生成、「接著寫」都以改過的為準。
  * 空白不存；斷點標記保留（改完仍可從改過的結尾接著寫）。
@@ -126,12 +143,13 @@ export function saveDreamStory(story: DreamStory): void {
 export function editDreamStoryTurn(story: DreamStory, index: number, text: string): DreamStory {
   const next = text.replace(/\r/g, "").trim();
   if (!next) throw new Error("內容不能是空的");
-  const turn = story.turns[index];
-  if (!turn) throw new Error("找不到這一段");
-  if (turn.text === next) return story;
-  const turns = story.turns.map((t, i) => (i === index ? { ...t, text: next } : t));
-  const updated: DreamStory = { ...story, turns, updatedAt: Date.now() };
-  saveDreamStory(updated);
+  if (!story.turns[index]) throw new Error("找不到這一段");
+  if (story.turns[index].text === next) return story;
+  const updated = patchDreamStory(story.id, stored => {
+    if (!stored.turns[index]) throw new Error("找不到這一段");
+    return { ...stored, turns: stored.turns.map((t, i) => (i === index ? { ...t, text: next } : t)), updatedAt: Date.now() };
+  });
+  if (!updated) throw new Error(DREAM_GONE);
   return updated;
 }
 
@@ -405,6 +423,7 @@ export function cleanDreamStoryOutput(raw: string): string {
  * 只寫夢境劇場自己的鍵，不碰聊天紀錄與記憶。
  */
 export async function generateDreamStoryTurn(story: DreamStory, action: DreamStoryAction): Promise<DreamStory> {
+  const before = loadDreamStories().find(s => s.id === story.id);
   if (action.kind === "user" && !action.text.trim()) throw new Error("先寫下在夢裡要做什麼、說什麼");
   const lastTurn = story.turns[story.turns.length - 1];
   if (action.kind === "resume" && !lastTurn?.cut) throw new Error("這段沒有斷掉");
@@ -438,7 +457,13 @@ export async function generateDreamStoryTurn(story: DreamStory, action: DreamSto
   const cut = dreamCutReason(result.finishReason);
 
   const now = Date.now();
-  const turns: DreamStoryTurn[] = [...story.turns];
+  // 寫的時候刪掉了就不寫回來；別段改過的字照改過的
+  const stored = loadDreamStories().find(s => s.id === story.id);
+  if (before && !stored) throw new Error(DREAM_GONE);
+  const turns: DreamStoryTurn[] = story.turns.map((t, i) => {
+    const now = stored?.turns[i];
+    return now && before?.turns[i] && now.text !== before.turns[i].text ? now : t;
+  });
   if (action.kind === "resume") {
     // 接在斷掉的那段後面（同一段），斷點的標記換成這次的結果
     const prev = turns[turns.length - 1];

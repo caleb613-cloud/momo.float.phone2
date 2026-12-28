@@ -2010,6 +2010,7 @@ function CharArchiveView({
   const [name, setName] = useState(char.name || "");
   const [persona, setPersona] = useState(char.persona || "");
   const [personality, setPersonality] = useState(char.personality || "");
+  const [exampleDialogue, setExampleDialogue] = useState(char.exampleDialogue || "");
   const [briefPersona, setBriefPersona] = useState(char.briefPersona || "");
   const [briefBusy, setBriefBusy] = useState(false);
   const [briefError, setBriefError] = useState("");
@@ -2110,6 +2111,7 @@ function CharArchiveView({
     if (name !== (char.name || "")) return true;
     if (persona !== (char.persona || "")) return true;
     if (personality !== (char.personality || "")) return true;
+    if (exampleDialogue !== (char.exampleDialogue || "")) return true;
     if (briefPersona !== (char.briefPersona || "")) return true;
     if (timeZone !== (char.timeZone || "")) return true;
     if (avatar !== (char.avatar || null)) return true;
@@ -2138,6 +2140,7 @@ function CharArchiveView({
       setName(char.name || "");
       setPersona(char.persona || "");
       setPersonality(char.personality || "");
+      setExampleDialogue(char.exampleDialogue || "");
       setBriefPersona(char.briefPersona || "");
       setBriefError("");
       setTimeZone(char.timeZone || "");
@@ -2206,6 +2209,7 @@ function CharArchiveView({
         name: name.trim() || char.name || "未命名",
         persona,
         personality: personality.trim() || undefined,
+        exampleDialogue: exampleDialogue.trim() || undefined,
         briefPersona: trimmedBrief || undefined,
         // 簡介變動才重新整理時間戳；未動則保留原值（供「設定已更新」過期提示判斷）
         briefPersonaUpdatedAt: trimmedBrief
@@ -2506,6 +2510,15 @@ function CharArchiveView({
             {isEditing
               ? <AutoResizingTextarea value={personality} onChange={setPersonality} placeholder="幾個字形容他的性格" label="性格" minHeight={72} />
               : <LongText text={personality} />}
+          </>
+        )}
+        {(isEditing || exampleDialogue.trim()) && (
+          <>
+            <h3>示例對話</h3>
+            <small>選填。只給他學說話的語氣，裡面的事不算發生過，也不會進記憶。</small>
+            {isEditing
+              ? <AutoResizingTextarea value={exampleDialogue} onChange={setExampleDialogue} placeholder="貼幾句他平常會怎麼說話" label="示例對話" minHeight={72} />
+              : <LongText text={exampleDialogue} />}
           </>
         )}
         {/* 簡量人設 — 注入到同世界有關係角色的上下文，防對方 OOC */}

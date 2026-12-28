@@ -14,9 +14,19 @@ export function numberLimitNote(text: string, { min, max }: NumberDraftRule, uni
   return `${parsed > max ? `最多 ${max}` : `最少 ${min}`}${unit ? ` ${unit}` : ""}`;
 }
 
+/** 全形的數字、逗號、小數點、正負號換成半形，其他照原樣 */
+export function halfWidthDigits(text: string): string {
+  return text.replace(/[\uFF0B-\uFF0E\uFF10-\uFF19]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xFEE0));
+}
+
 /** 全形的數字、逗號、小數點、正負號換成半形，空白拿掉 */
 export function plainDigits(text: string): string {
-  return text.replace(/[\uFF0B-\uFF0E\uFF10-\uFF19]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xFEE0)).replace(/。/g, ".").replace(/\s+/g, "");
+  return halfWidthDigits(text).replace(/。/g, ".").replace(/\s+/g, "");
+}
+
+/** 價格標籤整理成讀得出數字的樣子：全形換半形，「.50」補成「0.50」（No.50、Rs.50 的點不是小數點，不動） */
+export function plainAmount(label: string): string {
+  return halfWidthDigits(label).replace(/(^|[^A-Za-z\d.])\.(?=\d)/g, (_, before: string) => `${before}0.`);
 }
 
 /** 讀她自己打的數字：認得千分位逗號、全形數字和空白；空的或看不懂回 null，不當成 0 */
@@ -27,13 +37,18 @@ export function readNumber(text: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/** 金額換成分還算得準的最大值；再大存進去會變成別的數字 */
+export const MONEY_MAX = Number.MAX_SAFE_INTEGER / 100;
+export const MONEY_TOO_BIG = "金額太大了，存不下";
 export const MONEY_HINT = "看不懂這個金額，寫成 1200 或 1,200 都可以";
 
 /** 一筆錢：四捨五入到分，最少 0.01 */
 export function readMoney(text: string): { amount: number; error?: string } {
   const value = readNumber(text);
   if (value === null) return { amount: 0, error: text.trim() ? MONEY_HINT : "先填金額" };
-  const amount = Math.round(value * 100) / 100;
+  if (value > MONEY_MAX) return { amount: 0, error: MONEY_TOO_BIG };
+  // 照寫的數字進位：1.005 直接乘 100 會變成 100.4999…
+  const amount = Math.round(Number(`${value}e2`)) / 100;
   return amount >= 0.01 ? { amount } : { amount: 0, error: "金額要大於 0，最少 0.01" };
 }
 
@@ -41,5 +56,5 @@ export function readMoney(text: string): { amount: number; error?: string } {
 export function readBudget(text: string): number | null {
   if (!text.trim()) return 0;
   const value = readNumber(text);
-  return value === null || value < 0 ? null : value;
+  return value === null || value < 0 || value > MONEY_MAX ? null : value;
 }

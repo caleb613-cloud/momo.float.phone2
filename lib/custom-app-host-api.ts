@@ -384,15 +384,17 @@ function normalizeCalendarItem(record: Record<string, unknown>, index = 0): Omit
   };
 }
 
+/** 「他還不知道」的條目不交給小應用：它拿到就能自己放進提示詞。 */
 function serializeWorldBook(book: WorldBookConfig, includeEntries = true): Record<string, unknown> {
+  const entries = book.entries.filter(entry => !entry.hiddenFromChar);
   return {
     id: book.id,
     name: book.name,
     description: book.description,
     createdAt: book.createdAt,
     updatedAt: book.updatedAt,
-    entries: includeEntries ? book.entries : undefined,
-    entryCount: book.entries.length,
+    entries: includeEntries ? entries : undefined,
+    entryCount: entries.length,
   };
 }
 
@@ -1262,14 +1264,17 @@ export function writeCustomAppWorld(app: InstalledCustomApp, record: Record<stri
   book.name = cleanText(record.name, 120) || book.name;
   book.description = cleanText(record.description, 1000) || book.description;
   if (Array.isArray(record.entries)) {
-    book.entries = record.entries.map((entry, index) => normalizeWorldBookEntry(asRecord(entry), index));
+    // 小應用看不到「他還不知道」的條目，整批換掉時要替使用者留著
+    const hidden = book.entries.filter(entry => entry.hiddenFromChar);
+    const next = record.entries.map((entry, index) => normalizeWorldBookEntry(asRecord(entry), index));
+    book.entries = [...next.filter(entry => !hidden.some(item => item.uid === entry.uid)), ...hidden];
   } else if (record.entry && typeof record.entry === "object") {
     const entry = normalizeWorldBookEntry(asRecord(record.entry), book.entries.length);
-    book.entries = [...book.entries.filter(item => item.uid !== entry.uid), entry];
+    if (!book.entries.some(item => item.uid === entry.uid && item.hiddenFromChar)) book.entries = [...book.entries.filter(item => item.uid !== entry.uid), entry];
   } else if (operation === "deleteEntry") {
     const uid = cleanText(record.uid ?? record.entryId, 120);
     if (!uid) throw new Error("world.deleteEntry 需要 uid。");
-    book.entries = book.entries.filter(entry => entry.uid !== uid);
+    book.entries = book.entries.filter(entry => entry.uid !== uid || entry.hiddenFromChar);
   }
   book.updatedAt = Date.now();
   const next = existing ? books.map(item => item.id === existing.id ? book : item) : [book, ...books];

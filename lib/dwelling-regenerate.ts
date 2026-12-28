@@ -25,27 +25,36 @@ const normalizeName = (value: unknown): string => String(value ?? "").replace(/\
  */
 export function mergeDwellingItems(oldLayout: DwellingLayout, newLayout: DwellingLayout): DwellingLayout {
     const byId = new Map<string, DwellingFurnitureItem[]>();
-    const byName = new Map<string, DwellingFurnitureItem[]>();
+    // 同名的家具照順序一張對一張，已經用編號對上的不再拿來套別張
+    const byName = new Map<string, DwellingFurnitureItem[][]>();
+    const oldIds = new Set(oldLayout.rooms.flatMap(room => room.furniture.map(f => `${room.id}\u0000${f.id}`)));
     for (const room of newLayout.rooms ?? []) {
         for (const f of room.furniture ?? []) {
             const items = Array.isArray(f.items) ? f.items : [];
-            if (room.id && f.id) byId.set(`${room.id}\u0000${f.id}`, items);
+            const idKey = `${room.id}\u0000${f.id}`;
+            if (room.id && f.id && oldIds.has(idKey) && !byId.has(idKey)) {
+                byId.set(idKey, items);
+                continue;
+            }
             const nameKey = `${normalizeName(room.name)}\u0000${normalizeName(f.label)}`;
-            if (!byName.has(nameKey)) byName.set(nameKey, items);
+            byName.set(nameKey, [...(byName.get(nameKey) ?? []), items]);
         }
     }
     const merged = structuredClone(oldLayout);
     for (const room of merged.rooms) {
         for (const f of room.furniture) {
             const next = byId.get(`${room.id}\u0000${f.id}`)
-                ?? byName.get(`${normalizeName(room.name)}\u0000${normalizeName(f.label)}`);
+                ?? byName.get(`${normalizeName(room.name)}\u0000${normalizeName(f.label)}`)?.shift();
             if (next) {
-                // 模型漏給物品 ID 時補上，避免物品詳情的快取鍵撞在一起。
-                f.items = next.map((item, index) => (
-                    item && typeof item.id === "string" && item.id.trim()
-                        ? item
-                        : { ...item, id: `${f.id}_item_${index + 1}` }
-                ));
+                // 模型漏給物品 ID 時補上，避開同一張家具已經有的，避免物品詳情的快取鍵撞在一起。
+                const used = new Set(next.map(item => item?.id));
+                f.items = next.map((item, index) => {
+                    if (item && typeof item.id === "string" && item.id.trim()) return item;
+                    let n = index + 1;
+                    while (used.has(`${f.id}_item_${n}`)) n += 1;
+                    used.add(`${f.id}_item_${n}`);
+                    return { ...item, id: `${f.id}_item_${n}` };
+                });
             }
         }
     }

@@ -1,0 +1,27 @@
+// lib/keep-unreadable.ts — 存著的東西有幾筆讀不懂時：畫面照常顯示讀得懂的，讀不懂的原樣留著，存檔時不蓋掉。
+import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+
+export const UNREADABLE_SAVES_KEY = "float_unreadable_saves_v1";
+registerKvMigration(UNREADABLE_SAVES_KEY);
+
+/** 清單裡讀不懂的那幾筆；存新的清單時接在後面 */
+export function unreadableRows(raw: string | null, rowsOf: (parsed: unknown) => unknown, ok: (row: unknown) => boolean): unknown[] {
+  if (!raw) return [];
+  try {
+    const rows = rowsOf(JSON.parse(raw));
+    return Array.isArray(rows) ? rows.filter(row => !ok(row)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 整份都讀不懂：先把原文另存一份，之後存新的才不會弄丟 */
+export function keepUnreadableSave(key: string): void {
+  try {
+    const raw = kvGet(key);
+    if (!raw) return;
+    const kept = JSON.parse(kvGet(UNREADABLE_SAVES_KEY) || "{}") as Record<string, string>;
+    if (kept[key] === raw) return;
+    kvSet(UNREADABLE_SAVES_KEY, JSON.stringify({ ...kept, [key]: raw }));
+  } catch { /* 留不了就算了，原本那份還在 */ }
+}

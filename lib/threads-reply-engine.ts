@@ -16,6 +16,7 @@ import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdenti
 import { APP_NO_INVENTED_HISTORY_RULE, buildAppWorldSetting, formatUserIdentityLines, recentPrivateChatLines } from "./app-character-context";
 import type { ThreadsPost, ThreadsReply } from "./threads-client";
 import { fillCardNames } from "./user-macro";
+import { exampleDialogueSection } from "./example-dialogue";
 import { userTimeText } from "./user-now-text";
 
 const MAX_REPLY_CHARS = 280;
@@ -91,6 +92,7 @@ export async function generateThreadsReply(
     "",
     `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`,
     ...(character.personality?.trim() ? ["", `【性格】\n${fillCardNames(character.personality, name, userName).trim()}`] : []),
+    ...(character.exampleDialogue?.trim() ? ["", exampleDialogueSection(character, userName)] : []),
     ...(worldSetting ? ["", `【世界設定（參考）】\n${worldSetting}`] : []),
     ...(identityLines.length ? ["", `【${userName}的資料】\n${identityLines.join("\n")}`] : []),
     ...(coreText ? ["", `【你對${userName}的核心記憶】\n${coreText}`] : []),

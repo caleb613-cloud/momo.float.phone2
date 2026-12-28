@@ -8,7 +8,7 @@ import { PageShell } from "@/components/ui/page-shell";
 import { loadCharacters } from "@/lib/character-storage";
 import {
   THREADS_REPLIES_CHANGED_EVENT,
-  addThreadsReply,
+  addThreadsReply, isRepeatedReply,
   clearThreadsAuth,
   connectThreads,
   deleteThreadsReply,
@@ -188,11 +188,14 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
     if (isGenerationRunning(runKey)) return;
     try {
       await runGenerationOnce(runKey, async () => {
-        addThreadsReply(await generateThreadsReply(
+        const reply = await generateThreadsReply(
           post,
           character.id,
           repliesRef.current.filter(r => r.postId === post.id),
-        ));
+        );
+        // 跟他上一則一模一樣：不重複放，也不自己再打一次
+        if (isRepeatedReply(repliesRef.current, reply)) throw new Error(`${character.name}這次回的跟上一則一樣，沒有重複放。想再試就再請一次`);
+        addThreadsReply(reply);
       }, character.name);
     } catch (err) {
       if (mountedRef.current) setPostErrors(prev => ({ ...prev, [post.id]: errMsg(err, "回覆失敗，請稍後再試") }));

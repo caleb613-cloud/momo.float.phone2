@@ -130,7 +130,9 @@ function dayStart(year: number, month: number, day: number): number {
     return new Date(year, month - 1, day).getTime();
 }
 
-const N = "(\\d{1,2}|[一二兩三四五六七八九十]{1,3})";
+/** 前面還連著數字的不從中間開始讀：「123 週前」不是 23 週前 */
+const N = "(?<![\\d百千])(\\d{1,2}|[一二兩三四五六七八九十]{1,3})(?!\\d)";
+const DAYS_AGO = "(?<![\\d百千])(\\d{1,4}|[一二兩三四五六七八九十]{1,3})";
 
 /**
  * 從使用者文字找出指到的日期範圍（本機時間）：
@@ -144,7 +146,9 @@ export function parseDateRanges(text: string, now: number): DateRange[] {
     const today = new Date(now);
     const y = today.getFullYear();
     const todayStart = dayStart(y, today.getMonth() + 1, today.getDate());
-    const DAY = 86_400_000;
+    /** 照日曆往前後數幾天的零點：換夏令時間那天不是 24 小時 */
+    const shift = (from: number, days: number): number => { const at = new Date(from); return new Date(at.getFullYear(), at.getMonth(), at.getDate() + days).getTime(); };
+    const real = (year: number, month: number, day: number): boolean => new Date(year, month - 1, day).getDate() === day;
     const consumed: Array<[number, number]> = [];
     const overlaps = (i: number, len: number) => consumed.some(([s, e]) => i < e && i + len > s);
     const take = (re: RegExp, fn: (m: RegExpMatchArray) => DateRange | null) => {
@@ -161,23 +165,26 @@ export function parseDateRanges(text: string, now: number): DateRange[] {
         return month > today.getMonth() + 1 ? y - 1 : y;
     };
     /** 幾月幾號；沒寫年份、今年的那天還沒到，指的是去年 */
-    const dayRange = (word: string | undefined, month: number, day: number): DateRange => {
-        let start = dayStart(yearOf(word, month), month, day);
-        if (!word && start > todayStart) start = dayStart(y - 1, month, day);
-        return { start: start - DAY, end: start + 2 * DAY };
+    const dayRange = (word: string | undefined, month: number, day: number): DateRange | null => {
+        let year = yearOf(word, month);
+        // 沒寫年份的 2 月 29 日：最近有這一天的那年
+        if (!word) while (year > y - 9 && (!real(year, month, day) || dayStart(year, month, day) > todayStart)) year -= 1;
+        if (!real(year, month, day)) return null;
+        const start = dayStart(year, month, day);
+        return { start: shift(start, -1), end: shift(start, 2) };
     };
     const monthsAgo = (count: number) => {
         // 31 號往回推到沒有 31 號的月份，取那個月最後一天
         const last = new Date(y, today.getMonth() - count + 1, 0).getDate();
         return new Date(y, today.getMonth() - count, Math.min(today.getDate(), last)).getTime();
     };
-    const around = (center: number, days: number): DateRange => ({ start: center - days * DAY, end: center + (days + 1) * DAY });
+    const around = (center: number, days: number): DateRange => ({ start: shift(center, -days), end: shift(center, days + 1) });
     // 寫出年份的
     take(/(?<!\d)(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})[號\u53f7日]?(?!\d)/g, m => {
         const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
-        if (!(year >= 1990 && year <= y + 1 && month >= 1 && month <= 12 && day >= 1 && day <= 31)) return null;
+        if (!(year >= 1990 && year <= y + 1 && month >= 1 && month <= 12 && day >= 1 && real(year, month, day))) return null;
         const start = dayStart(year, month, day);
-        return { start: start - DAY, end: start + 2 * DAY };
+        return { start: shift(start, -1), end: shift(start, 2) };
     });
     take(new RegExp(`(?<!\\d)(\\d{4})年${N}月(份)?`, "g"), m => {
         const year = Number(m[1]); const month = num(m[2]);
@@ -206,14 +213,14 @@ export function parseDateRanges(text: string, now: number): DateRange[] {
     // 去年今天
     take(/(去年|前年)的?今天/g, m => around(dayStart(yearOf(m[1], today.getMonth() + 1), today.getMonth() + 1, today.getDate()), 1));
     // 幾天前、幾週前、幾個月前、幾年前：越久前說得越粗，前後放寬一點
-    take(new RegExp(`${N}天前`, "g"), m => {
+    take(new RegExp(`${DAYS_AGO}天前`, "g"), m => {
         const count = num(m[1]);
         return count >= 1 ? around(dayStart(y, today.getMonth() + 1, today.getDate() - count), count <= 3 ? 0 : count <= 10 ? 1 : 3) : null;
     });
-    take(/(好)?(幾|几)天前|前(幾|几)天/g, () => ({ start: todayStart - 7 * DAY, end: todayStart - DAY }));
+    take(/(好)?(幾|几)天前|前(幾|几)天/g, () => ({ start: shift(todayStart, -7), end: shift(todayStart, -1) }));
     take(new RegExp(`${N}(?:個|个)?(?:週|周|禮拜|礼拜|星期)前`, "g"), m => {
         const count = num(m[1]);
-        return count >= 1 ? around(todayStart - count * 7 * DAY, 3) : null;
+        return count >= 1 ? around(shift(todayStart, -count * 7), 3) : null;
     });
     take(new RegExp(`${N}(?:個|个)月前`, "g"), m => {
         const count = num(m[1]);
@@ -226,30 +233,30 @@ export function parseDateRanges(text: string, now: number): DateRange[] {
         return count === 1 ? around(monthsAgo(12), 45) : { start: dayStart(y - count, 1, 1), end: dayStart(y - count + 1, 1, 1) };
     });
     const weekday = (today.getDay() + 6) % 7; // 週一＝0
-    const thisWeek = todayStart - weekday * DAY;
+    const thisWeek = shift(todayStart, -weekday);
     // 上週五、這週三；後面接別的詞的（這週天氣、上週一起、上週日記）不算星期幾
     take(/(上上|上|這|这|本)(?:個|个)?(?:週|周|禮拜|礼拜|星期)(一(?![起直樣样些下個个])|[二三四五六]|日(?![記记程常子])|天(?![氣气天]))/g, m => {
         const index = "一二三四五六日".indexOf(m[2] === "天" ? "日" : m[2]);
-        const week = m[1] === "上上" ? thisWeek - 14 * DAY : m[1] === "上" ? thisWeek - 7 * DAY : thisWeek;
-        return { start: week + index * DAY, end: week + (index + 1) * DAY };
+        const week = m[1] === "上上" ? shift(thisWeek, -14) : m[1] === "上" ? shift(thisWeek, -7) : thisWeek;
+        return { start: shift(week, index), end: shift(week, index + 1) };
     });
-    take(/上上(個|个)?(週|周|禮拜|礼拜|星期)/g, () => ({ start: thisWeek - 14 * DAY, end: thisWeek - 7 * DAY }));
+    take(/上上(個|个)?(週|周|禮拜|礼拜|星期)/g, () => ({ start: shift(thisWeek, -14), end: shift(thisWeek, -7) }));
     take(/上上(個|个)?月/g, () => ({ start: new Date(y, today.getMonth() - 2, 1).getTime(), end: new Date(y, today.getMonth() - 1, 1).getTime() }));
-    take(/上(個|个)?(週|周|禮拜|礼拜|星期)/g, () => ({ start: thisWeek - 7 * DAY, end: thisWeek }));
-    take(/(這|这|本)(個|个)?(週|周|禮拜|礼拜|星期)/g, () => ({ start: thisWeek, end: todayStart + DAY, vague: true }));
-    take(/(這|这|本)(個|个)?月(?!份)/g, () => ({ start: dayStart(y, today.getMonth() + 1, 1), end: todayStart + DAY, vague: true }));
+    take(/上(個|个)?(週|周|禮拜|礼拜|星期)/g, () => ({ start: shift(thisWeek, -7), end: thisWeek }));
+    take(/(這|这|本)(個|个)?(週|周|禮拜|礼拜|星期)/g, () => ({ start: thisWeek, end: shift(todayStart, 1), vague: true }));
+    take(/(這|这|本)(個|个)?月(?!份)/g, () => ({ start: dayStart(y, today.getMonth() + 1, 1), end: shift(todayStart, 1), vague: true }));
     take(/上(個|个)?月/g, () => {
         const month = today.getMonth(); // 0-based 本月 → 上個月的 1-based 是 month
         const year = month === 0 ? y - 1 : y;
         const m1 = month === 0 ? 12 : month;
         return { start: dayStart(year, m1, 1), end: dayStart(y, today.getMonth() + 1, 1) };
     });
-    take(/大前天/g, () => ({ start: todayStart - 3 * DAY, end: todayStart - 2 * DAY }));
-    take(/前天/g, () => ({ start: todayStart - 2 * DAY, end: todayStart - DAY }));
-    take(/昨天|昨晚/g, () => ({ start: todayStart - DAY, end: todayStart }));
-    take(/今天|今晚|今早/g, () => ({ start: todayStart, end: todayStart + DAY, vague: true }));
-    take(/(這|这|最近)(幾|几)天/g, () => ({ start: todayStart - 6 * DAY, end: todayStart + DAY, vague: true }));
-    take(/最近/g, () => ({ start: todayStart - 13 * DAY, end: todayStart + DAY, vague: true }));
+    take(/大前天/g, () => ({ start: shift(todayStart, -3), end: shift(todayStart, -2) }));
+    take(/前天/g, () => ({ start: shift(todayStart, -2), end: shift(todayStart, -1) }));
+    take(/昨天|昨晚/g, () => ({ start: shift(todayStart, -1), end: todayStart }));
+    take(/今天|今晚|今早/g, () => ({ start: todayStart, end: shift(todayStart, 1), vague: true }));
+    take(/(這|这|最近)(幾|几)天/g, () => ({ start: shift(todayStart, -6), end: shift(todayStart, 1), vague: true }));
+    take(/最近/g, () => ({ start: shift(todayStart, -13), end: shift(todayStart, 1), vague: true }));
     // 只說年份（整年）：放最後，前面「去年三月」「2024年3月」這類已經先認走了
     take(/(?<!\d)(\d{4})年(?![\d一二兩三四五六七八九十]{1,3}月)/g, m => {
         const year = Number(m[1]);
@@ -258,7 +265,7 @@ export function parseDateRanges(text: string, now: number): DateRange[] {
     });
     take(/去年|前年|今年/g, m => {
         const year = m[0] === "去年" ? y - 1 : m[0] === "前年" ? y - 2 : y;
-        const range = { start: dayStart(year, 1, 1), end: Math.min(dayStart(year + 1, 1, 1), todayStart + DAY) };
+        const range = { start: dayStart(year, 1, 1), end: Math.min(dayStart(year + 1, 1, 1), shift(todayStart, 1)) };
         return m[0] === "今年" ? { ...range, vague: true } : range;
     });
     return ranges;

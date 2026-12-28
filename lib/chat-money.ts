@@ -1,6 +1,7 @@
 // 聊天裡的紅包和轉帳：收下、退回、收回、退款各只生效一次。
 // 一律先讀存著的那一則再決定：畫面手上的可能是舊的，照舊的做會重複退款。
 import { loadChatMessages, retractChatMessage, updateMessageMediaData, type ChatMessage } from "./chat-storage";
+import { MONEY_TOO_BIG } from "./number-draft";
 import { creditWalletBalance } from "./wallet-storage";
 
 type MoneyData = NonNullable<ChatMessage["mediaData"]>;
@@ -9,7 +10,8 @@ export type MoneyKind = "red_packet" | "transfer" | "payment_request";
 const cents = (value: unknown) => { const n = Number(value ?? 0); return Number.isFinite(n) ? Math.max(0, Math.round(n * 100)) : 0; };
 const claimedCents = (data: MoneyData | undefined) => Object.values(data?.claimedAmounts ?? {}).reduce((sum, value) => sum + cents(value), 0);
 const isMoney = (m: ChatMessage) => m.mediaType === "red_packet" || m.mediaType === "transfer";
-const fresh = (m: ChatMessage) => loadChatMessages(m.sessionId).find(item => item.id === m.id) ?? m;
+/** 存著的那一則；已經刪掉就沒有，錢也不再動 */
+const fresh = (m: ChatMessage) => loadChatMessages(m.sessionId).find(item => item.id === m.id);
 
 /** 還等著人收：收回、收完、退掉的都不算 */
 export function isMoneyOpen(m: ChatMessage): boolean {
@@ -23,6 +25,7 @@ export function parseMoneyInput(text: string, count = 1): { amount: number; erro
     if (!/^(?:\d+\.?\d*|\.\d+)$/.test(value)) return { amount: 0, error: "金額只能有一個小數點" };
     if (/\.\d{3,}$/.test(value)) return { amount: 0, error: "金額最多到小數第二位" };
     const total = cents(value);
+    if (!Number.isSafeInteger(Math.round(Number(value) * 100))) return { amount: 0, error: MONEY_TOO_BIG };
     if (total <= 0) return { amount: 0, error: Number(value) === 0 && !/\.\d\d$/.test(value) ? undefined : "金額要大於 0" };
     if (total < count) return { amount: 0, error: `不夠分成 ${count} 份，每份至少 0.01` };
     return { amount: total / 100 };
@@ -49,8 +52,8 @@ export type MoneyChange = { data: MoneyData; share?: number };
 
 /** 領紅包。name 是領的人；已經領過、退過、領完、收回的回 null。能領的人（eligible）都處理完了就結束，沒領走的退回去 */
 export function claimRedPacket(message: ChatMessage, name: string, eligible = 1, random?: () => number): MoneyChange | null {
-    const m = fresh(message), data = m.mediaData;
-    if (!data || !isMoneyOpen(m) || data.claimedBy?.includes(name) || data.declinedBy?.includes(name)) return null;
+    const m = fresh(message), data = m?.mediaData;
+    if (!m || !data || !isMoneyOpen(m) || data.claimedBy?.includes(name) || data.declinedBy?.includes(name)) return null;
     const share = redPacketShare(data, random);
     const claimedBy = [...(data.claimedBy ?? []), name];
     let next: MoneyData = { ...data, claimedBy, claimedAmounts: { ...data.claimedAmounts, [name]: share }, status: claimedBy.length >= Math.max(1, data.count ?? 1) ? "opened" : "pending" };
@@ -61,8 +64,8 @@ export function claimRedPacket(message: ChatMessage, name: string, eligible = 1,
 
 /** 退回紅包。群裡一個人退回只代表他不領；能領的人（eligible）都處理完了才結束，沒領走的退回去 */
 export function declineRedPacket(message: ChatMessage, name: string, eligible = 1): MoneyChange | null {
-    const m = fresh(message), data = m.mediaData;
-    if (!data || !isMoneyOpen(m) || data.claimedBy?.includes(name) || data.declinedBy?.includes(name)) return null;
+    const m = fresh(message), data = m?.mediaData;
+    if (!m || !data || !isMoneyOpen(m) || data.claimedBy?.includes(name) || data.declinedBy?.includes(name)) return null;
     const declinedBy = [...(data.declinedBy ?? []), name];
     const claimed = data.claimedBy?.length ?? 0;
     let next: MoneyData = { ...data, declinedBy };
@@ -73,8 +76,8 @@ export function declineRedPacket(message: ChatMessage, name: string, eligible = 
 
 /** 收下或退回轉帳；已經處理過的回 null */
 export function settleTransfer(message: ChatMessage, accept: boolean): MoneyChange | null {
-    const m = fresh(message), data = m.mediaData;
-    if (!data || !isMoneyOpen(m)) return null;
+    const m = fresh(message), data = m?.mediaData;
+    if (!m || !data || !isMoneyOpen(m)) return null;
     const next: MoneyData = accept ? { ...data, status: "received" } : refundRest(m, { ...data, status: "declined" }, "轉帳退回").data;
     updateMessageMediaData(m.id, next);
     return { data: next };
@@ -83,6 +86,7 @@ export function settleTransfer(message: ChatMessage, accept: boolean): MoneyChan
 /** 收回訊息；紅包和轉帳還沒被領走的退回餘額。note 是要跟使用者說的話 */
 export function retractMessage(message: ChatMessage, options?: Parameters<typeof retractChatMessage>[1]): { data: ChatMessage["mediaData"]; note: string } {
     const m = fresh(message);
+    if (!m) return { data: message.mediaData, note: "" };
     let data = m.mediaData, note = "";
     if (isMoney(m) && m.role === "user" && data && !m.isRetracted) {
         const what = m.mediaType === "red_packet" ? "紅包" : "轉帳";

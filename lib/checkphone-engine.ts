@@ -1077,7 +1077,9 @@ export function lastVisibleChatMessages(messages: readonly ChatMessage[], limit:
   return out.reverse();
 }
 
-function getCheckPhoneRealChatText(message: ChatMessage): string {
+export function getCheckPhoneRealChatText(message: ChatMessage): string {
+  // 收回的先擋：不能再從貼圖的名稱或原文露出來
+  if (message.isRetracted) return getChatMessagePreview(message).trim();
   if (message.mediaType === "sticker") {
     const labelFromData = typeof message.mediaData?.label === "string" ? message.mediaData.label.trim() : "";
     const labelFromContent = message.content.match(/\[表情包[：:]([^\]]+)\]/)?.[1]?.trim() ?? "";

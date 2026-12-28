@@ -172,6 +172,13 @@ export function loadThreadsReplies(): ThreadsReply[] {
   return Array.isArray(replies) ? replies : [];
 }
 
+/** 同一位在這篇底下最近一次說的，跟這次一模一樣 */
+export function isRepeatedReply(replies: readonly ThreadsReply[], next: Pick<ThreadsReply, "postId" | "characterId" | "text">): boolean {
+  const last = replies.filter(r => r.postId === next.postId && r.characterId === next.characterId).at(-1);
+  const plain = (text: string) => text.replace(/[\s\p{P}\p{S}]/gu, "") || text.trim();
+  return !!last && plain(last.text) === plain(next.text);
+}
+
 export function addThreadsReply(reply: ThreadsReply): ThreadsReply[] {
   const all = [...loadThreadsReplies(), reply];
   const samePost = all.filter(r => r.postId === reply.postId);
