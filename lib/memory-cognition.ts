@@ -358,6 +358,8 @@ export async function rewriteCognition(
     reconfirmedText = "",
     /** 收回的訊息，和還留著的記憶（也提到的就不拿掉） */
     retracted: { befores: string[]; support: string[] } = { befores: [], support: [] },
+    /** 寫的這段時間記憶被刪或改過 */
+    outdated?: () => Promise<boolean>,
 ): Promise<{ success: boolean; error?: string }> {
     if (!newMemoriesText.trim()) return { success: false, error: "沒有新增的記憶" };
     const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId");
@@ -385,6 +387,8 @@ export async function rewriteCognition(
     if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     if (!result.content) return { success: false, error: result.error || "常駐認知整理失敗" };
     if (result.wasTruncated) return { success: false, error: "常駐認知整理結果疑似被截斷，已保留原清單" };
+
+    if (await outdated?.()) return { success: false, error: "記憶剛被改過，已保留原清單，下次再整理" };
 
     const parsed = parseCognitionBlocks(result.content, COGNITION_BLOCKS.map(block => block.id));
     if (!parsed) return { success: false, error: "常駐認知整理結果無法解析，已保留原清單" };

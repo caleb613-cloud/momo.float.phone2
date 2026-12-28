@@ -329,19 +329,6 @@ export default function MusicApp({ onClose }: Props) {
                     {dailyView ? "每日推薦" : activePlaylist && tab === "recommend" ? "歌單詳情" : tab === "recommend" ? "" : tab === "search" ? "搜尋" : tab === "mine" ? "我的" : "裝置上的音樂"}
                 </div>
                 <div className="music-header-right">
-                    {tab === "local" && (
-                    <button
-                        className="music-header-action"
-                        onClick={() => setShowCssEditor(true)}
-                        title="自訂樣式"
-
-                    >
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5z" />
-                            <path d="M19 15l.75 2.25L22 18l-2.25.75L19 21l-.75-2.25L16 18l2.25-.75z" />
-                        </svg>
-                    </button>
-                    )}
                     <button className="music-header-action" onClick={() => setShowSettings(true)} title="設定" aria-label="設定">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
                             <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
@@ -509,7 +496,7 @@ export default function MusicApp({ onClose }: Props) {
             {showSettings && (
                 <div className="music-settings-modal-overlay" onClick={() => setShowSettings(false)}>
                     <div className="music-settings-modal-dialog" onClick={(e) => e.stopPropagation()}>
-                        <MusicSettingsTab onBack={() => setShowSettings(false)} onSaved={onSettingsSaved} />
+                        <MusicSettingsTab onBack={() => setShowSettings(false)} onSaved={onSettingsSaved} onOpenCss={() => { setShowSettings(false); setShowCssEditor(true); }} />
                     </div>
                 </div>
             )}
@@ -1569,7 +1556,7 @@ function PlaylistsTab({ player, formatTime, onPlayNetease, onPlayAll, activePlay
 }
 
 // ── Settings Tab ──
-function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: () => void }) {
+function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; onSaved: () => void; onOpenCss: () => void }) {
     const [config, setConfig] = useState<MusicApiConfig>(() => loadMusicApiConfig());
     const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
     const [testing, setTesting] = useState(false);
@@ -1914,6 +1901,14 @@ function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: ()
                         </div>
                     )}
                     {bgMsg && <div className="music-qr-status">{bgMsg}</div>}
+                </div>
+
+                <div className="music-settings-section music-qr-section">
+                    <div className="music-settings-label">自訂樣式</div>
+                    <div className="music-settings-hint">用 CSS 改音樂頁面的樣子</div>
+                    <div className="music-settings-actions" style={{ marginTop: 8 }}>
+                        <button className="music-settings-btn" onClick={onOpenCss}>編輯樣式</button>
+                    </div>
                 </div>
             </div>
         </div>

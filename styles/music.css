@@ -103,7 +103,7 @@
     background: rgba(0, 0, 0, 0.7);
     color: #fff;
     font-size: calc(11.7px*var(--app-text-scale,1));
-    font-weight: 500;
+    font-weight: var(--float-weight, 400);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
     animation: wp-toast-in 200ms ease;
     text-align: center;
@@ -165,7 +165,7 @@
     position: relative;
     padding: 8px 16px;
     font-size: calc(11.7px*var(--app-text-scale,1));
-    font-weight: 500;
+    font-weight: var(--float-weight, 400);
     letter-spacing: 1px;
     color: var(--c-music-accent);
     cursor: pointer;
@@ -664,7 +664,7 @@
 
 .music-player-header-title {
     font-size: calc(13.5px*var(--app-text-scale,1));
-    font-weight: 500;
+    font-weight: var(--float-weight, 400);
 }
 
 
@@ -929,7 +929,7 @@
 .music-player-lyric-line[data-active] {
     color: var(--c-music-accent);
     font-size: calc(16.2px*var(--app-text-scale,1));
-    font-weight: 500;
+    font-weight: var(--float-weight, 400);
     transform: scale(1.02);
 }
 
@@ -1244,7 +1244,7 @@
 
 .music-float-title {
     font-size: calc(11.7px*var(--app-text-scale,1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     letter-spacing: 0.3px;
 }
 
@@ -1450,7 +1450,7 @@
 
 .music-playlist-detail-name {
     font-size: calc(14.4px*var(--app-text-scale,1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     display: flex;
     align-items: baseline;
@@ -1570,7 +1570,7 @@
 .music-section-head h3 {
     margin: 0;
     font-size: calc(13.5px*var(--app-text-scale,1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
 }
 
@@ -1697,7 +1697,7 @@
     color: var(--c-music-text);
     font-family: inherit;
     font-size: calc(12.6px*var(--app-text-scale,1));
-    font-weight: 500;
+    font-weight: var(--float-weight, 400);
     cursor: pointer;
     padding: 4px 0 12px;
     width: 100%;
@@ -1766,7 +1766,7 @@
 
 .music-settings-header h2 {
     font-size: calc(15px * var(--app-text-scale, 1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     margin: 0;
 }
@@ -1803,7 +1803,7 @@
 .music-settings-label {
     font-size: calc(12px * var(--app-text-scale, 1));
     color: var(--c-music-text);
-    font-weight: 500;
+    font-weight: var(--float-weight, 400);
 }
 
 .music-settings-hint {
@@ -2071,7 +2071,7 @@
     gap: 8px;
     padding: 16px 18px 12px;
     font-size: calc(12.6px*var(--app-text-scale,1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     border-bottom: 1px solid var(--c-music-surface);
     flex-shrink: 0;
@@ -2127,7 +2127,7 @@
 .music-queue-item[data-current] .music-queue-item-idx {
     color: var(--c-music-text);
     opacity: 1;
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
 }
 
 .music-queue-item-info {
@@ -2144,7 +2144,7 @@
 }
 
 .music-queue-item[data-current] .music-queue-item-title {
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
 }
 
 .music-queue-item-artist {
@@ -2216,7 +2216,7 @@
     justify-content: space-between;
     padding: 16px 18px 12px;
     font-size: calc(12.6px*var(--app-text-scale,1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     border-bottom: 1px solid var(--c-music-surface);
     flex-shrink: 0;
@@ -2463,7 +2463,7 @@
 .music-playlist-play-all {
     background: linear-gradient(120deg, #ff5468, #ff7a5c);
     color: #fff;
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     box-shadow: 0 8px 20px rgba(255, 84, 104, 0.28);
 }
 
@@ -2479,7 +2479,7 @@
 .music-header-title {
     text-align: center;
     font-size: calc(15px * var(--app-text-scale, 1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     letter-spacing: .025em;
 }
@@ -2573,7 +2573,7 @@
 
 .music-greet-hello {
     font-size: calc(19.8px * var(--app-text-scale, 1));
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     letter-spacing: .005em;
 }
@@ -2644,13 +2644,13 @@
     font-size: calc(11px * var(--app-text-scale, 1));
     letter-spacing: .065em;
     color: color-mix(in srgb, var(--ui-apricot) 68%, var(--c-music-text));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     font-variant-numeric: tabular-nums;
 }
 
 .music-daily-title {
     font-size: calc(16.2px*var(--app-text-scale,1));
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-white);
     text-shadow: 0 2px 8px var(--c-music-overlay);
 }
@@ -2731,7 +2731,7 @@
     top: 6px;
     right: 6px;
     font-size: calc(10.5px * var(--app-text-scale, 1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     background: color-mix(in srgb, var(--c-music-bg) 80%, transparent);
     padding: 2px 7px;
@@ -2756,14 +2756,14 @@
 .music-chart-name {
     color: var(--c-music-text);
     font-size: calc(12.6px*var(--app-text-scale,1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     margin-bottom: 2px;
 }
 
 .music-chart-track em {
     font-style: normal;
     color: color-mix(in srgb, var(--ui-apricot) 68%, var(--c-music-text));
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
     margin-right: 2px;
     font-variant-numeric: tabular-nums;
 }
@@ -2778,7 +2778,7 @@
 
 .music-hot-rank[data-top] {
     color: color-mix(in srgb, var(--ui-apricot) 68%, var(--c-music-text));
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
 }
 
 /* Track index in playlist detail */
@@ -2826,7 +2826,7 @@
 
 .music-pl-hero-name {
     font-size: calc(14.4px*var(--app-text-scale,1));
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     line-height: 1.4;
     overflow: hidden;
@@ -2913,7 +2913,7 @@
 
 .music-me-id b {
     font-size: calc(16.2px*var(--app-text-scale,1));
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     display: block;
 }
@@ -2940,12 +2940,12 @@
     font-size: calc(11px * var(--app-text-scale, 1));
     letter-spacing: .06em;
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
 }
 
 .music-week-big {
     font-size: calc(14.4px*var(--app-text-scale,1));
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     margin-top: 5px;
 }
@@ -3105,7 +3105,7 @@
 
 .mp-song {
     font-size: calc(17px*var(--app-text-scale,1));
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
     letter-spacing: 0.04em;
     color: var(--c-music-text);
     white-space: nowrap;
@@ -3255,7 +3255,7 @@
 
 .mp-lyric-line {
     font-size: calc(15.3px*var(--app-text-scale,1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     letter-spacing: 0.08em;
     line-height: 1.7;
     color: rgba(215, 230, 255, 0.32);
@@ -3453,7 +3453,7 @@
 
 .mcmt-nav b {
     font-size: calc(14.4px*var(--app-text-scale,1));
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
 }
 
 .mcmt-total {
@@ -3533,7 +3533,7 @@
 .mcmt-sort[data-on] {
     background: var(--c-music-primary-dim);
     color: var(--c-music-primary);
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
 }
 
 .mcmt-list {
@@ -3582,7 +3582,7 @@
 .mcmt-name {
     font-size: calc(11.5px * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--ui-sky) 50%, var(--c-music-text));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
 }
 
 .mcmt-text {
@@ -3653,7 +3653,7 @@
 
 .mcmt-reply b {
     color: color-mix(in srgb, var(--c-icon-active) 70%, var(--c-music-text));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
 }
 
 .mcmt-reply-meta {
@@ -3731,7 +3731,7 @@
     background: var(--c-music-primary);
     color: #fff;
     font-size: calc(11.7px*var(--app-text-scale,1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     font-family: inherit;
     cursor: pointer;
     flex-shrink: 0;
@@ -3810,7 +3810,7 @@
 
 .mart-name {
     font-size: calc(21.6px * var(--app-text-scale, 1));
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
     color: #fff;
     text-shadow: 0 2px 16px rgba(0, 0, 0, 0.6);
     letter-spacing: .015em;
@@ -3857,7 +3857,7 @@
 .mart-sec-head h4 {
     margin: 0;
     font-size: calc(13.5px*var(--app-text-scale,1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
 }
 
@@ -3900,7 +3900,7 @@
 
 .mart-song-idx[data-top] {
     color: var(--c-music-primary);
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
 }
 
 .mart-song-info {
@@ -3912,7 +3912,7 @@
     display: block;
     font-size: calc(12.6px*var(--app-text-scale,1));
     color: var(--c-music-text);
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -4315,7 +4315,7 @@
 
 .music-song-title {
     font-size: calc(13.5px * var(--app-text-scale, 1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
 }
 
 .music-song-artist {
@@ -4325,21 +4325,21 @@
 }
 
 .music-song-duration {
-    font-weight: 500;
+    font-weight: var(--float-weight, 400);
     font-size: calc(11px * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
 }
 
 .music-now-bar-title {
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
 }
 
 .music-queue-item-title {
-    font-weight: 500;
+    font-weight: var(--float-weight, 400);
 }
 
 .music-queue-item[data-current] .music-queue-item-title {
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
 }
 
 .music-rail-name,
@@ -4347,8 +4347,10 @@
 .music-hot-word,
 .music-tabbar-item,
 .music-playlist-picker-name {
-    font-weight: 500;
+    font-weight: var(--float-weight, 400);
 }
+/* 字變細了，沒選的墨色往主要的字靠一點，不會比以前淡；選中的照舊 */
+.music-tabbar-item:not([data-active]) { color: color-mix(in srgb, var(--c-music-text) 45%, var(--c-music-accent)); }
 
 .music-greet-sub,
 .music-section-head span {
@@ -4635,7 +4637,7 @@
     background: var(--c-music-primary-dim);
     border-color: rgba(255, 84, 104, 0.4);
     color: var(--c-music-primary);
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
 }
 
 /* 歌單收藏/評論膠囊為可點按鈕 */
@@ -4713,7 +4715,7 @@
 .music-mine-name {
     margin-top: 8px;
     font-size: calc(16.2px * var(--app-text-scale, 1));
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
 }
 
@@ -4829,7 +4831,7 @@
     background: none;
     padding: 4px 0 8px;
     font-size: calc(15.3px * var(--app-text-scale, 1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     cursor: pointer;
     position: relative;
@@ -4869,7 +4871,7 @@
 
 .music-mine-subtabs button[data-active] {
     color: var(--c-music-text);
-    font-weight: 700;
+    font-weight: var(--float-weight, 400);
 }
 
 .music-mine-subtabs sup {
@@ -4933,7 +4935,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-weight: 500;
+    font-weight: var(--float-weight, 400);
 }
 
 .music-mine-pl-meta {
@@ -4951,7 +4953,7 @@
     padding: 7px 12px;
     flex-shrink: 0;
     font-size: calc(10.8px*var(--app-text-scale,1));
-    font-weight: 600;
+    font-weight: var(--float-weight, 400);
     color: #fff;
     background: linear-gradient(135deg, #ff5f7a, #ff2d55);
     cursor: pointer;
@@ -5134,7 +5136,7 @@
     border-radius: 4px;
     color: var(--c-music-glowtext);
     background: var(--c-music-bg);
-    font: 600 calc(11px * var(--app-text-scale, 1)) monospace;
+    font: 400 calc(11px * var(--app-text-scale, 1)) monospace;
     letter-spacing: .08em;
     box-shadow: 0 1px var(--c-music-gold);
 }
@@ -5158,7 +5160,7 @@
 .music-transport-meta small {
     color: color-mix(in srgb, var(--c-music-primary) 62%, var(--c-music-text));
     font-size: calc(11px * var(--app-text-scale, 1));
-    font-weight: 650;
+    font-weight: var(--float-weight, 400);
     letter-spacing: .08em;
 }
 .music-transport-meta strong { font-size: calc(21px * var(--app-text-scale, 1)); line-height: 1.35; }
@@ -5187,7 +5189,7 @@
     margin-top: 8px;
     padding-block: 14px 4px;
     font-size: calc(14px * var(--app-text-scale, 1));
-    font-weight: 650;
+    font-weight: var(--float-weight, 400);
 }
 /* 曲目操作與右側兩顆浮鈕錯開，保留整列可播放。 */
 .music-local .music-song { padding-inline: 6px 56px; flex-shrink: 0; }

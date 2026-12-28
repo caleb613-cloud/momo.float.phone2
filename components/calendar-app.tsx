@@ -874,7 +874,7 @@ export function PhoneCalendarApp({
             <div className="modal-body hide-scrollbar flex flex-col gap-3 pb-10" data-ui="modal-body">
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="menu-desc ml-1">週期長度</label>
+                  <label className="menu-desc ml-1">週期長度（21～60 天）</label>
                   <Input
                     type="number"
                     className="num-field"
@@ -885,7 +885,7 @@ export function PhoneCalendarApp({
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="menu-desc ml-1">經期天數</label>
+                  <label className="menu-desc ml-1">經期天數（2～10 天）</label>
                   <Input
                     type="number"
                     className="num-field"

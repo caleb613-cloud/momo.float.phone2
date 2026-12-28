@@ -1236,8 +1236,9 @@ function DiaryEntryTimerSettingsPanel({ characters, settings, generatingCharacte
               />
             </label>
             <label className="diary-entry-number-field">
-              <span>間隔小時</span>
+              <span>間隔小時（1～720）</span>
               <input
+                className="num-field"
                 type="number"
                 min={1}
                 max={720}

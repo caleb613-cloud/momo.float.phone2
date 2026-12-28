@@ -1,11 +1,11 @@
 "use client";
 
-// 私聊聊天資訊 → 他會主動做的事：主動約你（幾天一次）、主動寫信給你。
+// 私聊聊天資訊 → 他會主動做的事：主動約你、主動寫信給你，都是至少隔幾天。
 // 本體角色與沒綁私聊 API 的角色不約；信的開關跟時光信 App 同一份。
 import { useEffect, useState, type CSSProperties } from "react";
 import { MailOpen, MapPin } from "lucide-react";
 import { Input } from "@/components/ui/form";
-import { HisLettersToggle } from "@/components/letters/his-letters-toggle";
+import { HisLetterDays, HisLettersToggle } from "@/components/letters/his-letters-toggle";
 import {
   FLOAT_INVITES_UPDATED_EVENT,
   INVITE_INTERVAL_MAX,
@@ -15,6 +15,7 @@ import {
   inviteWayText,
   setInviteInterval,
 } from "@/lib/float-invites";
+import { numberLimitNote } from "@/lib/number-draft";
 
 export function FloatInviteSection({ characterId, accent }: { characterId: string; accent: string }) {
   const icon = { "--icon-color": accent } as CSSProperties;
@@ -28,7 +29,8 @@ export function FloatInviteSection({ characterId, accent }: { characterId: strin
         </span>
         <div className="menu-label-group">
           <span className="menu-label">他會主動寫信給你</span>
-          <span className="menu-desc">一週最多一封，不多用 API</span>
+          <span className="menu-desc">跟著回覆一起寫，不多用 API</span>
+          <span className="menu-desc"><HisLetterDays characterId={characterId} /></span>
         </div>
         <div className="menu-right">
           <HisLettersToggle characterId={characterId} />
@@ -42,6 +44,7 @@ function InviteRow({ characterId, icon }: { characterId: string; icon: CSSProper
   const [days, setDays] = useState<number>(() => getInviteInterval(characterId));
   const isPreset = (value: number) => (INVITE_INTERVAL_OPTIONS as readonly number[]).includes(value);
   const [draft, setDraft] = useState(() => isPreset(days) ? "" : String(days));
+  const [note, setNote] = useState("");
 
   useEffect(() => {
     const refresh = () => {
@@ -57,6 +60,7 @@ function InviteRow({ characterId, icon }: { characterId: string; icon: CSSProper
   // 清空不算改，恢復現在的天數；超過範圍收回 1～60
   const settle = () => {
     const wanted = Number.parseInt(draft, 10);
+    setNote(numberLimitNote(draft, { min: 1, max: INVITE_INTERVAL_MAX }, "天"));
     if (Number.isFinite(wanted)) setInviteInterval(characterId, Math.min(INVITE_INTERVAL_MAX, Math.max(1, wanted)));
     else setDraft(isPreset(days) ? "" : String(days));
   };
@@ -69,7 +73,7 @@ function InviteRow({ characterId, icon }: { characterId: string; icon: CSSProper
       <div className="menu-label-group">
         <span className="menu-label">他偶爾會主動約你</span>
         <span className="menu-desc">{inviteWayText(characterId)}</span>
-        <span className="menu-desc">最多隔幾天一次：</span>
+        <span className="menu-desc">至少隔幾天（可填 1 到 {INVITE_INTERVAL_MAX}）：</span>
       </div>
       <div className="menu-right float-invite-intervals">
         {INVITE_INTERVAL_OPTIONS.map(d => (
@@ -94,11 +98,12 @@ function InviteRow({ characterId, icon }: { characterId: string; icon: CSSProper
             value={draft}
             placeholder="1～60"
             aria-label={`自己填天數，1 到 ${INVITE_INTERVAL_MAX}`}
-            onChange={event => setDraft(event.target.value.replace(/\D/g, ""))}
+            onChange={event => { setDraft(event.target.value.replace(/\D/g, "")); setNote(""); }}
             onBlur={settle}
             onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
           />
           <span>天</span>
+          {note && <span className="num-note" role="status">{note}</span>}
         </label>
       </div>
     </div>

@@ -8,7 +8,7 @@ import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 import { saveCalendarWeekPlan } from "../../lib/calendar-storage";
 import { getWeekStartIso } from "../../lib/calendar-utils";
 import { deliverDueFutureLetters, letterArrivesAt, listUnopenedEnvelopes, loadFutureLetters, userLetterZone, type FutureLetter } from "../../lib/future-letters";
-import { HIS_LETTERS_KEY, HIS_LETTER_GAP_MS, HIS_LETTER_MARK, canWriteHisLetter, isHisLettersOn, keepHisLetter, setHisLettersOn, specialDaysAhead, withdrawHisLetters } from "../../lib/his-letters";
+import { HIS_LETTER_DAYS, getHisLetterDays, setHisLetterDays, HIS_LETTERS_KEY, HIS_LETTER_GAP_MS, HIS_LETTER_MARK, canWriteHisLetter, isHisLettersOn, keepHisLetter, setHisLettersOn, specialDaysAhead, withdrawHisLetters } from "../../lib/his-letters";
 import { stripLetterFromReply, takeLetterFromReply } from "../../lib/letter-tag";
 import { cleanStreamText } from "../../lib/stream-preview";
 import { parseAIResponse } from "../../lib/rich-message-parser";
@@ -193,6 +193,23 @@ test("等回覆的時候角色被刪、開關被關：不收", () => {
   const gone = room(); saveCharacters(loadCharacters().filter(c => c.id !== gone.id));
   assert.equal(keepHisLetter(gone.id, { title: "a", days: 1, body: "b" }), null);
   assert.equal(loadFutureLetters().length, 0);
+});
+
+test("至少隔幾天：沒設過是 7；改成 3、30 照新的算；每個角色分開；另一個分頁寫的也照算；關掉再開天數還在", () => {
+  const other = newChar().id, { id } = room();
+  const at = (days: number, more = 1_000) => { kvSet(HIS_LETTERS_KEY, JSON.stringify({ ...JSON.parse(kvGet(HIS_LETTERS_KEY) ?? "{}"), [id]: { ...JSON.parse(kvGet(HIS_LETTERS_KEY) ?? "{}")[id], lastAt: new Date(Date.now() - days * DAY - more).toISOString() } })); return canWriteHisLetter(id); };
+  assert.equal(getHisLetterDays(id), HIS_LETTER_DAYS); assert.equal(HIS_LETTER_DAYS, 7);
+  assert.deepEqual([at(6), at(7)], [false, true]);
+  setHisLetterDays(id, 3); assert.deepEqual([at(2), at(3)], [false, true]);
+  setHisLetterDays(id, 30); assert.deepEqual([at(8), at(29), at(30)], [false, false, true]);
+  assert.equal(getHisLetterDays(other), 7);
+  for (const bad of [0, 61, 2.5, NaN]) { setHisLetterDays(id, bad); assert.equal(getHisLetterDays(id), 30); }
+  setHisLettersOn(id, false); setHisLettersOn(id, true); assert.equal(getHisLetterDays(id), 30);
+  // 這一頁還沒看到另一個分頁寫的那封
+  at(40); window.localStorage.setItem(CLAIMS, JSON.stringify({ [`own:${id}`]: Date.now() - 20 * DAY }));
+  assert.equal(canWriteHisLetter(id), false); window.localStorage.removeItem(CLAIMS);
+  kvSet(HIS_LETTERS_KEY, JSON.stringify({ [id]: { days: "壞掉" } })); assert.equal(getHisLetterDays(id), 7);
+  setHisLetterDays(id, 12); assert.equal(JSON.parse(kvGet(HIS_LETTERS_KEY)!)[id].days, 12, "跟開關存在同一份，備份還原一起走");
 });
 
 test("重試那次回覆：夾著的信當沒寫過，可以重寫；偷看過、送到的留著；更早那封的七天照算", () => {

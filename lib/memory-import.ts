@@ -249,6 +249,8 @@ export async function runMemoryImport(
                 if (deps.embed) {
                     try { entry.embedding = (await deps.embed(entry.content)) ?? undefined; } catch { /* 沒向量也能靠關鍵字 */ }
                 }
+                // 等向量的時候可能過了好幾秒：時間照存進去的這一刻
+                entry.createdAt = entry.updatedAt = new Date(now()).toISOString();
                 let saveError = "";
                 try { if (!(await deps.save(entry))) saveError = "記憶資料庫打不開"; } catch (error) { saveError = `記憶寫入失敗（${error instanceof Error ? error.message : String(error)}）`; }
                 if (saveError) {

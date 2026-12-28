@@ -636,7 +636,7 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
           />
         </label>
         <div className="qa-settings-hint">
-          上下文滿 100% 時自動壓縮成摘要並重新累計。中文約 1 字元 ≈ 1 token；預設 {QA_DEFAULT_CONTEXT_BUDGET_CHARS.toLocaleString()}，小上下文（32k）模型建議 30000–50000。
+          可填 {QA_CONTEXT_BUDGET_MIN.toLocaleString()} 到 {QA_CONTEXT_BUDGET_MAX.toLocaleString()}。上下文滿 100% 時自動壓縮成摘要並重新累計。中文約 1 字元 ≈ 1 token；預設 {QA_DEFAULT_CONTEXT_BUDGET_CHARS.toLocaleString()}，小上下文（32k）模型建議 30000–50000。
         </div>
         <div className="qa-settings-hint">目前對話已用 {usedChars.toLocaleString()} 字元（約 {pct}%）。</div>
         <label className="qa-settings-field">
@@ -654,7 +654,7 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
           />
         </label>
         <div className="qa-settings-hint">
-          小坊翻頁讀答疑文件 / 本機內容 / 倉庫原始碼時，每頁返回的字元數。預設 {QA_DEFAULT_PAGE_CHARS.toLocaleString()}；調大讀得快但更占上下文，小上下文模型建議調小。
+          可填 {QA_PAGE_CHARS_MIN.toLocaleString()} 到 {QA_PAGE_CHARS_MAX.toLocaleString()}。小坊翻頁讀答疑文件 / 本機內容 / 倉庫原始碼時，每頁返回的字元數。預設 {QA_DEFAULT_PAGE_CHARS.toLocaleString()}；調大讀得快但更占上下文，小上下文模型建議調小。
         </div>
         <label className="qa-settings-field">
           <span>單輪工具呼叫上限（次）</span>
@@ -671,7 +671,7 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
           />
         </label>
         <div className="qa-settings-hint">
-          一次提問裡小坊最多連續執行多少輪工具，用完會提示「回覆繼續」。預設 {QA_DEFAULT_MAX_ROUNDS}；複雜任務（寫遊戲、改程式碼）可調大，想控制 token 消耗可調小。
+          可填 {QA_MAX_ROUNDS_MIN} 到 {QA_MAX_ROUNDS_MAX}。一次提問裡小坊最多連續執行多少輪工具，用完會提示「回覆繼續」。預設 {QA_DEFAULT_MAX_ROUNDS}；複雜任務（寫遊戲、改程式碼）可調大，想控制 token 消耗可調小。
         </div>
         <label className="qa-settings-field">
           <span>單次最大輸出 token</span>
@@ -689,7 +689,7 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
           />
         </label>
         <div className="qa-settings-hint">
-          輸出長度護欄：每次請求帶 max_tokens，小坊會按該預算分段寫大檔案，寫超被安全截斷後自動續接，不再整輪報廢。預設 {QA_DEFAULT_MAX_OUTPUT_TOKENS.toLocaleString()}；留空 = 不傳該參數（部分模型/中轉不支援 max_tokens 時請留空）。
+          可填 {QA_MAX_OUTPUT_TOKENS_MIN} 到 {QA_MAX_OUTPUT_TOKENS_MAX.toLocaleString()}。輸出長度護欄：每次請求帶 max_tokens，小坊會按該預算分段寫大檔案，寫超被安全截斷後自動續接，不再整輪報廢。預設 {QA_DEFAULT_MAX_OUTPUT_TOKENS.toLocaleString()}；留空 = 不傳該參數（部分模型/中轉不支援 max_tokens 時請留空）。
         </div>
         <div className="qa-devnotice-actions is-row">
           <button type="button" className="qa-devnotice-btn" onClick={reset}>恢復預設</button>

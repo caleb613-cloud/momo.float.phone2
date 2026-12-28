@@ -13,8 +13,7 @@ export function LengthSettings() {
   };
   return (
     <div className="length-settings">
-      <p className="menu-group-desc mx-2">留空就照原本的字數（淡色數字）。可填 50–10000。
-        這一輪你另外講了長短，就照你講的。</p>
+      <p className="menu-group-desc mx-2">可填 50 到 10000 字。留空就照原本的字數（淡色數字）。聊天時你另外講了長短，就照你講的。</p>
       <div className="menu-group settings-paper">
         {LENGTH_APPS.map(app => (
           <div key={app.id} className="length-row" role="group" aria-label={app.label}>
@@ -22,8 +21,10 @@ export function LengthSettings() {
               <span className="menu-label">{app.label}</span>
               <span className="menu-desc">{app.scope}</span>
             </span>
-            <CharLimitInput optional label="最低" value={limits[app.id]?.minChars} placeholder={app.min ?? "不限"} onCommit={minChars => update(app.id, { minChars })} />
-            <CharLimitInput optional label="最高" value={limits[app.id]?.maxChars} placeholder={app.max ?? "不限"} onCommit={maxChars => update(app.id, { maxChars })} />
+            <span className="length-fields">
+              <CharLimitInput optional label="最低" value={limits[app.id]?.minChars} placeholder={app.min ?? "不限"} onCommit={minChars => update(app.id, { minChars })} />
+              <CharLimitInput optional label="最高" value={limits[app.id]?.maxChars} placeholder={app.max ?? "不限"} onCommit={maxChars => update(app.id, { maxChars })} />
+            </span>
             {app.note ? <span className="menu-desc length-note">{app.note}</span> : null}
           </div>
         ))}

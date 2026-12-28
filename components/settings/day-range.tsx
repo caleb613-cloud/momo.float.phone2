@@ -20,8 +20,8 @@ export function DayRange({ value, limit, onCommit }: { value: DayRangeValue; lim
     return (
         <span className="day-range">
             <span className="day-range-fields">
-                <span>最少<NumberField integer min={1} max={limit} value={draft.min} onCommit={min => change({ min })} />天</span>
-                <span>最多<NumberField integer min={1} max={limit} value={draft.max} onCommit={max => change({ max })} />天</span>
+                <span>最少<NumberField integer min={1} max={limit} value={draft.min} unit="天" onCommit={min => change({ min })} />天</span>
+                <span>最多<NumberField integer min={1} max={limit} value={draft.max} unit="天" onCommit={max => change({ max })} />天</span>
             </span>
             {draft.min > draft.max && <span className="day-range-error" role="alert">最少不能比最多大，先照 {value.min}～{value.max} 天</span>}
         </span>

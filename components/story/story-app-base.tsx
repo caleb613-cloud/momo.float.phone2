@@ -1663,6 +1663,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         settings: currentSession?.settings,
         script: currentSession?.script,
         fileEdits: currentSession?.fileEdits,
+        world: currentSession?.worldOn ? { edits: currentSession.worldEdits } : undefined,
         floatingChatContext,
         participantIds: currentSession?.participantIds || [characterId],
         storyMemory: {
@@ -1685,6 +1686,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         ...(result.fileOps ? { fileOps: result.fileOps } : {}),
         ...(result.hisSide ? { hisSide: result.hisSide } : {}),
         ...(result.ending ? { ending: result.ending } : {}),
+        ...(result.worldOps ? { worldOps: result.worldOps } : {}),
       });
       if (activeSessionIdRef.current === sessionId) {
         setMessages(loadStoryMessages(sessionId)); // 按會話從儲存重讀，杜絕跨會話串訊息
@@ -1762,6 +1764,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       settings: session.settings,
       script: session.script,
       fileEdits: session.fileEdits,
+      world: session.worldOn ? { edits: session.worldEdits } : undefined,
       floatingChatContext,
       participantIds: session.participantIds || [characterId],
       storyMemory: {
@@ -1784,6 +1787,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         ...(result.fileOps ? { fileOps: result.fileOps } : {}),
         ...(result.hisSide ? { hisSide: result.hisSide } : {}),
         ...(result.ending ? { ending: result.ending } : {}),
+        ...(result.worldOps ? { worldOps: result.worldOps } : {}),
       });
       if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
       openEndingIfAny(sessionId, assistantMessage);
@@ -2134,6 +2138,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         settings: currentSession?.settings,
         script: currentSession?.script,
         fileEdits: currentSession?.fileEdits,
+        world: currentSession?.worldOn ? { edits: currentSession.worldEdits } : undefined,
         floatingChatContext,
         participantIds: currentSession?.participantIds || [characterId],
         storyMemory: {
@@ -2153,6 +2158,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         ...(result.fileOps ? { fileOps: result.fileOps } : {}),
         ...(result.hisSide ? { hisSide: result.hisSide } : {}),
         ...(result.ending ? { ending: result.ending } : {}),
+        ...(result.worldOps ? { worldOps: result.worldOps } : {}),
       });
       if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
       openEndingIfAny(sessionId, assistantMessage);
@@ -2698,6 +2704,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         hideSpoilers={hideSpoilers}
         onHideSpoilers={() => changeHideSpoilers(true)}
         onEdits={(fileEdits) => applySessionUpdates({ fileEdits })}
+        onWorld={applySessionUpdates}
         onStart={handleScriptStart}
         onShelve={() => applySessionUpdates({ shelvedAt: currentSession.shelvedAt ? undefined : new Date().toISOString() })}
         onContinue={() => {

@@ -5,6 +5,7 @@ import { DurableTable, readWithReopen } from "./durable-table";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { hydrateKvDb, kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { StoryEnding, StoryFileEdit, StoryFileOp } from "./story-file";
+import type { StoryWorldEdit, StoryWorldOp } from "./story-world";
 import type { StoryScriptState } from "./story-scripts";
 import { noteLateMessage } from "./late-messages";
 
@@ -470,6 +471,10 @@ export type StorySession = {
   script?: StoryScriptState;
   /** 故事檔案裡使用者自己改、補、刪的（lib/story-file.ts） */
   fileEdits?: StoryFileEdit[];
+  /** 這一局有沒有在記世界狀態（lib/story-world.ts）；舊的局沒有這欄＝關 */
+  worldOn?: boolean;
+  /** 世界狀態裡使用者自己改、補、刪、鎖住的 */
+  worldEdits?: StoryWorldEdit[];
   /** 走到結局後收進書架的時間 */
   shelvedAt?: string;
   lastMessageId?: string;
@@ -497,6 +502,8 @@ export type StoryMessage = {
   fileOps?: StoryFileOp[];
   hisSide?: string;
   ending?: StoryEnding;
+  /** 這一段讓世界狀態變了什麼 */
+  worldOps?: StoryWorldOp[];
 };
 
 export type StoryProjectionEntry = {
@@ -891,6 +898,8 @@ export function createOrGetStorySession(characterId: string, options: CreateStor
     inheritRecentMemoryLocked: branchId !== "main" && Boolean(options.inheritRecentMemory),
     independentStory: branchId === "main" ? false : Boolean(options.independentStory),
     ...(options.script ? { script: options.script } : {}),
+    // 新的局預設記；主線自己關掉過，分線照著關
+    worldOn: base?.worldOn !== false,
     createdAt: now,
     updatedAt: now,
     foldTags: base?.foldTags ?? "think,thinking,story_status,story_theater",

@@ -144,7 +144,8 @@ export function collectDigestMaterial(entries: MemoryEntry[], lastAt: number | u
                 && !isConsumed(entry)
                 && entry.metadata?.origin !== "digest"
                 && !isBox(entry)
-                && Date.parse(entry.createdAt) > since;
+                // 跟上次同一刻記下的也看：那次讀完才存好的不會漏（看過、用過的有記號）
+                && Date.parse(entry.createdAt) >= since;
         })
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         .slice(-MAX_EPISODES);
@@ -333,7 +334,7 @@ export type DigestPlan = {
     /** 要新增的記憶（還沒有向量） */
     created: MemoryEntry[];
     /** 要加進常駐認知的條目 */
-    cognition: Array<{ block: CognitionBlockId; text: string }>;
+    cognition: Array<{ block: CognitionBlockId; text: string; /** 從哪幾條記憶看出來的 */ from: string[] }>;
     causeLinks: LinkMap;
     changes: string[];
 };
@@ -436,10 +437,10 @@ export function planDigest(
     for (const item of output.distill) {
         // 關於使用者的，要指得出是從哪件事來的
         if (sourceIds(item.from).length === 0 && USER_BLOCKS.has(item.block)) continue;
-        cognition.push({ block: item.block, text: item.text });
+        cognition.push({ block: item.block, text: item.text, from: item.from.map(id => pick(material.episodes, "E", id)?.id ?? "").filter(Boolean) });
     }
     if (output.insight && !cognition.some(item => normalizeForDedup(item.text) === normalizeForDedup(output.insight))) {
-        cognition.push({ block: "self_view", text: output.insight });
+        cognition.push({ block: "self_view", text: output.insight, from: [] });
     }
 
     for (const id of consumed) {
@@ -545,6 +546,33 @@ async function runDigestInner(
         const runId = `digest_${now}_${Math.random().toString(36).slice(2, 8)}`;
         const plan = planDigest(characterId, material, output, runId, now);
 
+        // 新記憶的向量
+        const config = loadMemoryConfig();
+        const embeddingApiConfig = config.vectorRecallEnabled ? resolveAuxiliaryApiConfig("embeddingApiConfigId") : null;
+        if (embeddingApiConfig && resolveEmbeddingModel(embeddingApiConfig)) {
+            await prefetchEmbeddings(plan.created.map(entry => entry.content), embeddingApiConfig);
+            for (const entry of plan.created) {
+                try {
+                    entry.embedding = (await generateEmbedding(entry.content, embeddingApiConfig)) ?? undefined;
+                } catch { /* 沒向量也能靠關鍵字與時間 */ }
+            }
+        }
+
+        // 等模型的時候她刪掉或改過內容的：從那件事想出來的都不留，不然刪掉的事會換個樣子回來
+        const nowContents = new Map((await loadMemoryEntries(characterId, { strict: true })).map(entry => [entry.id, entry.content]));
+        const lost = new Set([...material.episodes, ...material.unresolved, ...material.hopes, ...(material.pins ?? [])]
+            .filter(entry => nowContents.get(entry.id) !== entry.content).map(entry => entry.id));
+        if (lost.size > 0) {
+            // 沒寫是從哪件事來的，分不出來，也不留
+            const kept = (from: unknown) => Array.isArray(from) && from.length > 0 && !from.some(id => lost.has(String(id)));
+            const gone = new Set(plan.created.filter(entry => !kept(entry.metadata?.digestedFrom)).map(entry => preview(entry.content)));
+            plan.created = plan.created.filter(entry => kept(entry.metadata?.digestedFrom));
+            plan.cognition = plan.cognition.filter(item => kept(item.from));
+            plan.changes = plan.changes.filter(text => ![...gone].some(part => text === `新的擔心：${part}` || text === `新的期待：${part}`));
+            plan.causeLinks = Object.fromEntries(Object.entries(plan.causeLinks).filter(([key]) => ![...lost].some(id => key.includes(id))));
+            output.insight = "";
+        }
+
         // 常駐認知：算出要寫的區塊
         const cognitionState = plan.cognition.length ? await loadCognitionState(characterId) : null;
         const cognitionWrites = new Map<CognitionBlockId, CognitionItem[]>();
@@ -558,18 +586,6 @@ async function runDigestInner(
                     cognitionWrites.set(item.block, next);
                     cognitionAdded.push(`【${block.label}】${item.text}`);
                 }
-            }
-        }
-
-        // 新記憶的向量
-        const config = loadMemoryConfig();
-        const embeddingApiConfig = config.vectorRecallEnabled ? resolveAuxiliaryApiConfig("embeddingApiConfigId") : null;
-        if (embeddingApiConfig && resolveEmbeddingModel(embeddingApiConfig)) {
-            await prefetchEmbeddings(plan.created.map(entry => entry.content), embeddingApiConfig);
-            for (const entry of plan.created) {
-                try {
-                    entry.embedding = (await generateEmbedding(entry.content, embeddingApiConfig)) ?? undefined;
-                } catch { /* 沒向量也能靠關鍵字與時間 */ }
             }
         }
 

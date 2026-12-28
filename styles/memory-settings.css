@@ -1,7 +1,7 @@
 /* 記憶設定的首頁和子頁（components/memory/memory-bank-page.tsx） */
 .mem-tier-chips { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .mem-tier-chips.mem-now-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.mem-tier-custom { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--c-text); font-size: calc(13px * var(--app-text-scale, 1)); & input { width: 72px; min-height: 0; height: auto; padding: 5px 8px; text-align: center; } }
+.mem-tier-custom { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--c-text); font-size: calc(13px * var(--app-text-scale, 1)); }
 .mem-prompt-fold {
   & > summary { cursor: pointer; list-style: none; &::-webkit-details-marker { display: none; } & > svg { transition: transform .2s; } }
   &[open] > summary > svg { transform: rotate(90deg); }

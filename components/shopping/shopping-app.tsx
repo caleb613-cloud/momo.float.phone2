@@ -1791,7 +1791,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
             </>
           ) : (
             <>
-              <p className="shop-note">新訂單會在該範圍內自動到貨</p>
+              <p className="shop-note">新訂單會在該範圍內自動到貨，可填 1 到 10080 分鐘</p>
               <div className="shop-fields">
                 <label>
                   <span>最短到貨（分鐘）</span>

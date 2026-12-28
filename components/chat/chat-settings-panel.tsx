@@ -1361,7 +1361,7 @@ export function ChatSettingsPanel({
                         <ChatInfoIcon icon={ImageIcon} color={BINDING_ACCENTS.api} />
                         <div className="menu-label-group">
                             <span className="menu-label">傳入最近圖片數</span>
-                            <span className="menu-desc">進入模型視覺上下文的最近圖片數量；目前{visionLimitUsesGlobal ? "跟隨全域" : "由本對話覆蓋全域"}</span>
+                            <span className="menu-desc">進入模型視覺上下文的最近圖片數量，可填 0 到 {MAX_VISION_IMAGE_PROMPT_LIMIT}；目前{visionLimitUsesGlobal ? "跟隨全域" : "由這個對話覆蓋全域"}</span>
                         </div>
                         <div className="menu-right gap-2">
                             <button

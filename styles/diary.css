@@ -2015,12 +2015,6 @@
   white-space: nowrap;
 }
 
-.nw-interval-field input {
-  min-width: 0;
-  padding: 0 0 4px;
-  text-align: center;
-}
-
 .nw-inline-toggle {
   min-height: 38px;
   border: 1px solid var(--ui-hairline);
@@ -2924,7 +2918,7 @@
 :is(.diary-entry-toggle-row, .diary-entry-number-field) { min-height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--dy-divide); font-size: var(--art-body); cursor: pointer; }
 .diary-entry-toggle-row > span { display: inline-flex; align-items: center; gap: 8px; }
 .diary-entry-toggle-row input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: var(--dy-key); }
-.diary-entry-number-field input { width: 72px; min-height: 40px; border: 0; background: transparent; color: var(--dy-ink); font: inherit; font-size: max(16px, var(--art-body)); text-align: end; }
+.diary-entry-number-field input { border: 0; background: transparent; color: var(--dy-ink); font: inherit; text-align: end; }
 .diary-entry-number-field input:focus { outline: none; }
 .diary-entry-number-field:focus-within { border-bottom-color: var(--dy-key); }
 .diary-entry-settings > p[role="status"] { margin-top: 10px; }

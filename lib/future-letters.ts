@@ -553,8 +553,9 @@ export function finishSlowLetterReply(id: string): Promise<void> {
 const CLAIM_KEY = "float_letter_claims_v1";
 /** 過了這麼久還沒看到結果，就當另一邊沒做成（寫到一半被關掉），可以再送 */
 const CLAIM_TTL_MS = 6 * 60 * 60_000;
-/** 他主動寫的那封：七天內只能一封，另一個分頁要一直看得到 */
-const OWN_CLAIM_TTL_MS = 7 * 24 * 60 * 60_000;
+/** 他主動寫的那封：最多可以設成隔這麼多天，這段時間另一個分頁要一直看得到 */
+export const OWN_LETTER_DAYS_MAX = 60;
+const OWN_CLAIM_TTL_MS = OWN_LETTER_DAYS_MAX * 24 * 60 * 60_000;
 type ClaimStep = "deliver" | "reply" | "own";
 function readClaims(): Record<string, number> {
   try {

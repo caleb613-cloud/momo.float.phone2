@@ -1,5 +1,5 @@
 // lib/his-letters.ts — 角色自己想寫信給她：夾在他本來就要回的那次私聊回覆裡，不多打 API。
-// 條件：這個角色的開關開著、離上一封主動寫的滿七天、沒有主動寫的信還在路上。
+// 條件：這個角色的開關開著、離上一封主動寫的滿她設的天數（沒設過是 7 天）、沒有主動寫的信還在路上。
 import { isAutoApiPaused } from "./auto-api-pause";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { APP_NO_INVENTED_HISTORY_RULE } from "./app-character-context";
@@ -7,19 +7,23 @@ import { loadOwnerCalendarPlans } from "./calendar-storage";
 import { loadCharacters } from "./character-storage";
 import { isCharacterGone } from "./gone";
 import { daysBetween, futureDaysIn } from "./date-anchors";
-import { FUTURE_LETTERS_UPDATED_EVENT, letterClaimedAt, letterLengthRule, claimLetter, loadFutureLetters, addOwnLetter, isUserLetter, releaseLetterClaim, removeLetters, userLetterZone, type FutureLetter } from "./future-letters";
+import { FUTURE_LETTERS_UPDATED_EVENT, OWN_LETTER_DAYS_MAX, letterClaimedAt, letterLengthRule, claimLetter, loadFutureLetters, addOwnLetter, isUserLetter, releaseLetterClaim, removeLetters, userLetterZone, type FutureLetter } from "./future-letters";
 import { nextDay, zonedDay } from "./letter-post";
 import type { LetterInReply } from "./letter-tag";
 
 export const HIS_LETTERS_KEY = "float_his_letters_v1";
 registerKvMigration(HIS_LETTERS_KEY);
-export const HIS_LETTER_GAP_MS = 7 * 86_400_000;
+const DAY_MS = 86_400_000;
+/** 至少隔幾天才能再寫一封：沒設過的天數、最多能填幾天 */
+export const HIS_LETTER_DAYS = 7;
+export const HIS_LETTER_DAYS_MAX = OWN_LETTER_DAYS_MAX;
+export const HIS_LETTER_GAP_MS = HIS_LETTER_DAYS * DAY_MS;
 /** 那一段提示詞的開頭：雲端代回的那份照這個拿掉 */
 export const HIS_LETTER_MARK = "【想寫信的話】";
 /** 特別的日子提前幾天告訴他 */
 const SPECIAL_DAYS_AHEAD = 7;
 
-type Pref = { off?: true; /** 上一封主動寫的時間：信刪掉也照算 */ lastAt?: string; /** 再前一封：重試那次回覆時退回去 */ prevAt?: string };
+type Pref = { off?: true; /** 至少隔幾天；沒有就是 7 */ days?: number; /** 上一封主動寫的時間：信刪掉也照算 */ lastAt?: string; /** 再前一封：重試那次回覆時退回去 */ prevAt?: string };
 
 function loadPrefs(): Record<string, Pref> {
   try {
@@ -32,24 +36,38 @@ function savePref(characterId: string, change: (pref: Pref) => Pref): void {
   kvSet(HIS_LETTERS_KEY, JSON.stringify({ ...all, [characterId]: change(all[characterId] ?? {}) }));
 }
 
+const tell = () => { if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(FUTURE_LETTERS_UPDATED_EVENT)); };
+
 /** 沒設過就是開 */
 export const isHisLettersOn = (characterId: string): boolean => !loadPrefs()[characterId]?.off;
 export function setHisLettersOn(characterId: string, on: boolean): void {
   savePref(characterId, ({ off: _off, ...rest }) => on ? rest : { ...rest, off: true });
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(FUTURE_LETTERS_UPDATED_EVENT));
+  tell();
+}
+
+/** 他至少隔幾天才會再主動寫一封；沒設過、存壞了就是 7 */
+export function getHisLetterDays(characterId: string): number {
+  const days = loadPrefs()[characterId]?.days;
+  return Number.isInteger(days) && days! >= 1 && days! <= HIS_LETTER_DAYS_MAX ? days! : HIS_LETTER_DAYS;
+}
+export function setHisLetterDays(characterId: string, days: number): void {
+  if (!Number.isInteger(days) || days < 1 || days > HIS_LETTER_DAYS_MAX || days === getHisLetterDays(characterId)) return;
+  savePref(characterId, pref => ({ ...pref, days }));
+  tell();
 }
 
 const ownLetters = (characterId: string): FutureLetter[] => loadFutureLetters().filter(l => l.characterId === characterId && !isUserLetter(l) && l.own);
 
 export function canWriteHisLetter(characterId: string, now = Date.now()): boolean {
   if (!isHisLettersOn(characterId) || isCharacterGone(characterId) || !loadCharacters().some(c => c.id === characterId)) return false;
+  const gap = getHisLetterDays(characterId) * DAY_MS;
   const own = ownLetters(characterId);
   if (own.some(l => !l.delivered)) return false;
   const times = [loadPrefs()[characterId]?.lastAt, ...own.map(l => l.writtenAt)].map(at => Date.parse(at ?? ""));
   // 另一個分頁剛寫過，這邊的存檔還沒看到
   times.push(letterClaimedAt(characterId, "own"));
   // 時間比現在晚很多（手機時間調過）的不算，不然會永遠寫不了
-  return times.every(at => !Number.isFinite(at) || at > now + 86_400_000 || now - at >= HIS_LETTER_GAP_MS);
+  return times.every(at => !Number.isFinite(at) || at > now + 86_400_000 || now - at >= gap);
 }
 
 const SPECIAL = "生日|紀念日|週年|周年|情人節";

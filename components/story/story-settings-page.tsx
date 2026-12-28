@@ -576,7 +576,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
         </SettingCard>
 
         <SettingCard title="會劇透的內容">
-          <ToggleRow title="顯示會劇透的內容" detail="關掉後，選單裡的「他現在以為的」和故事檔案的「還沒解開的事」都會藏起來" checked={!props.hideSpoilers} onChange={(value) => props.onHideSpoilersChange(!value)} />
+          <ToggleRow title="顯示會劇透的內容" detail="關掉後，選單裡的「他現在以為的」，和故事檔案裡還沒解開的事、秘密都會藏起來" checked={!props.hideSpoilers} onChange={(value) => props.onHideSpoilersChange(!value)} />
         </SettingCard>
 
         <SettingCard title="語音與播放">

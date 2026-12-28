@@ -2829,8 +2829,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                                     />
                                 </label>
                                 <div className="reading-settings-inline-note">
-                                    <span>預設值</span>
-                                    <span>{isPdf ? "5 頁" : "50 段"}</span>
+                                    <span>可填 1 到 {isPdf ? "30 頁" : "200 段"}</span>
+                                    <span>預設 {isPdf ? "5 頁" : "50 段"}</span>
                                 </div>
                             </>
                         )}

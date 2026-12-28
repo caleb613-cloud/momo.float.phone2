@@ -108,7 +108,7 @@ function ConditionSheet({
                         <span>
                             聊到第
                             <input
-                                className="mix-cond-num"
+                                className="mix-cond-num num-field"
                                 inputMode="numeric"
                                 value={turnAfter}
                                 onFocus={() => setForm("turn")}
@@ -169,7 +169,7 @@ function ConditionSheet({
                             />
                             的時候（看最近
                             <input
-                                className="mix-cond-num"
+                                className="mix-cond-num num-field"
                                 inputMode="numeric"
                                 value={within}
                                 onFocus={() => setForm("keyword")}
@@ -184,13 +184,13 @@ function ConditionSheet({
                         <span>
                             隨機
                             <input
-                                className="mix-cond-num"
+                                className="mix-cond-num num-field"
                                 inputMode="numeric"
                                 value={percent}
                                 onFocus={() => setForm("chance")}
                                 onChange={(e) => setPercent(e.target.value)}
                             />
-                            % 的時候
+                            % 的時候（0～100）
                         </span>
                     </label>
 
