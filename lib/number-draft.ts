@@ -31,14 +31,16 @@ export function plainAmount(label: string): string {
 
 /** 讀她自己打的數字：認得千分位逗號、全形數字和空白；空的或看不懂回 null，不當成 0 */
 export function readNumber(text: string): number | null {
+  // 兩行是兩個數字，不接成一個大的
+  if (/[\d０-９]\s*[\r\n]\s*[\d０-９]/.test(text)) return null;
   const plain = plainDigits(text);
   if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)?(?:\.\d*)?$/.test(plain) || !/\d/.test(plain)) return null;
   const value = Number(plain.replace(/,/g, ""));
   return Number.isFinite(value) ? value : null;
 }
 
-/** 金額換成分還算得準的最大值；再大存進去會變成別的數字 */
-export const MONEY_MAX = Number.MAX_SAFE_INTEGER / 100;
+/** 存起來、加總、顯示都準到分的最大值；再大尾數會變成別的數字 */
+export const MONEY_MAX = 9_999_999_999_999.99;
 export const MONEY_TOO_BIG = "金額太大了，存不下";
 export const MONEY_HINT = "看不懂這個金額，寫成 1200 或 1,200 都可以";
 
@@ -49,18 +51,24 @@ export function roundMoney(value: number): number {
   return (value < 0 ? -cents : cents) / 100;
 }
 
+/** 照她打的字進位到分：先轉成數字的話，0.00499999999999999999 會變成 0.005 */
+function centsAsTyped(text: string): number {
+  const [whole, part = ""] = plainDigits(text).replace(/^\+|,/g, "").split(".");
+  return Number(`${whole || 0}${part.slice(0, 2).padEnd(2, "0")}`) + (part[2] >= "5" ? 1 : 0);
+}
+
 /** 一筆錢：四捨五入到分，最少 0.01 */
 export function readMoney(text: string): { amount: number; error?: string } {
   const value = readNumber(text);
   if (value === null) return { amount: 0, error: text.trim() ? MONEY_HINT : "先填金額" };
   if (value > MONEY_MAX) return { amount: 0, error: MONEY_TOO_BIG };
-  const amount = roundMoney(value);
+  const amount = value < 0 ? 0 : centsAsTyped(text) / 100;
   return amount >= 0.01 ? { amount } : { amount: 0, error: "金額要大於 0，最少 0.01" };
 }
 
-/** 預算：清空或 0 是取消；看不懂回 null，原本的要留著 */
+/** 預算：四捨五入到分；清空或 0 是取消；看不懂、不到一分回 null，原本的要留著 */
 export function readBudget(text: string): number | null {
   if (!text.trim()) return 0;
   const value = readNumber(text);
-  return value === null || value < 0 || value > MONEY_MAX ? null : value;
+  return value === null || value < 0 || value > MONEY_MAX || (value > 0 && centsAsTyped(text) === 0) ? null : centsAsTyped(text) / 100;
 }

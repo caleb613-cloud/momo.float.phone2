@@ -31,8 +31,10 @@ const WALLET_STYLE_OPTIONS: Array<{ id: WalletCardStyle; label: string }> = [
 
 function formatWalletTimeLabel(value: string): string {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "剛剛";
+  if (Number.isNaN(date.getTime())) return "時間不明";
   return date.toLocaleString("zh-CN", {
+    // 不是今年的才寫年份
+    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const }),
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -264,6 +266,10 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
       return;
     }
     const tail = newCardTail.replace(/\D/g, "").slice(-4);
+    if (tail && tail.length < 4) {
+      setError("末四碼要填 4 個數字，留空會自動給一組");
+      return;
+    }
     const next = createWalletCard({
       title: newCardTitle,
       maskedNumber: tail ? `**** **** **** ${tail}` : undefined,

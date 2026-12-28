@@ -11,7 +11,7 @@ const WHOLE = new RegExp(`[〔﹝]{1,2}\\s*${NAME}([^〔〕﹝﹞]{0,160})[〕�
 /** 收尾寫成別種括號 */
 const MIXED = new RegExp(`[〔﹝]{1,2}\\s*${NAME}([^〔〕﹝﹞\\n\\]］】）)]{0,120})[\\]］】）)]{1,2}`, "g");
 /** 忘了收尾：收到輕重那個數字為止，沒有數字就收到這行結尾 */
-const OPEN = new RegExp(`[〔﹝]{1,2}\\s*${NAME}((?:[^\\n]*?[|｜]\\s*[1-3１-３](?![0-9０-９]))|[^\\n]*)`, "g");
+const OPEN = new RegExp(`[〔﹝]{1,2}\\s*${NAME}((?:[^\\n]*?[|｜]\\s*[1-3１-３](?![,，.．]?[0-9０-９]))|[^\\n]*)`, "g");
 /** 這次有請他寫：整個括號都寫成別種、或漏了開頭，也收掉 */
 const LOOSE = new RegExp(`[\\[［【<＜{｛(（]{1,2}\\s*${NAME}(${COLON}[^\\]］】>＞}｝)）\\n]{0,120})[\\]］】>＞}｝)）]{1,2}`, "g");
 const BARE = new RegExp(`^[^\\S\\n]*${NAME}(${COLON}[^\\n]*)$`, "gm");
@@ -26,7 +26,7 @@ function parseMark(body: string): FeelingMark | null {
   const parts = body.replace(/^\s*[:：]?\s*/, "").split(/[|｜\n]/).map(part => part.replace(/^\s*(?:情緒|為什麼|原因|輕重)\s*[:：]\s*/, "").trim()).filter(Boolean);
   if (parts.length === 1) return /^(?:已經?|都)?(?:放下|和好|講開|沒事|過去)了?$/.test(tidy(parts[0], 12)) ? { over: true } : null;
   if (parts.length !== 3) return null;
-  const weight = /^([1-3１-３])(?![0-9０-９.．])/.exec(parts[2])?.[1].normalize("NFKC");
+  const weight = /^([1-3１-３])(?![,，]?[0-9０-９]|[.．])/.exec(parts[2])?.[1].normalize("NFKC");
   const feeling = tidy(parts[0], 12), why = tidy(parts[1], 40);
   return weight && feeling && why ? { feeling, why, weight: Number(weight) as 1 | 2 | 3 } : null;
 }

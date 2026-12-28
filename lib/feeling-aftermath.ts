@@ -8,6 +8,7 @@ import { loadChatMessages, loadChatSessions, type ChatMessage } from "./chat-sto
 import { isCharacterGone } from "./gone";
 import { describeGapPlain } from "./chat-alive";
 import { readFeelingMark, type FeelingMark } from "./feeling-mark";
+import { canon, sharesMatter } from "./memory-stance";
 
 export const FEELING_AFTERMATH_KEY = "float_feeling_aftermath_v1";
 const HOUR = 3_600_000;
@@ -67,6 +68,15 @@ export function replyAnchor(history: readonly ChatMessage[], saved: readonly Cha
   return "";
 }
 
+/** 那次的回覆還在不在：記下之後她又開口，後面那些就是在回別句，不能拿來抵 */
+function repliedThen(saved: readonly ChatMessage[], record: FeelingRecord, at: number, until: number): boolean {
+  for (const item of saved.slice(at + 1, until + 1)) {
+    if (item.role === "user" && Date.parse(item.createdAt) >= record.at) return false;
+    if (item.role === "assistant" && !item.isRetracted) return true;
+  }
+  return false;
+}
+
 type Live = Extract<FeelingRecord, { feeling: string }>;
 const leftOf = (record: Live, now: number) => 1 - Math.max(0, now - record.at) / HOLD_MS[record.weight];
 
@@ -83,11 +93,21 @@ export function currentFeeling(characterId: string, history: readonly ChatMessag
     if (at < 0) {
       // 那則被刪了就不算；太早以前、不在這次看的範圍裡的照算
       if (saved.length < LOOK_BACK || !record.after || record.at >= oldest) continue;
-    } else if (!saved.slice(at + 1, until + 1).some(item => item.role === "assistant" && !item.isRetracted)) continue; // 正在重新生成的就是這一則，或那次沒回成
+    } else if (!repliedThen(saved, record, at, until)) continue; // 正在重新生成的就是這一則，或那次沒回成
     if ("over" in record) return null;
     return leftOf(record, now) > 0 ? record : null;
   }
   return null;
+}
+
+/** 讓他有這份心情的那幾句她收回了：心情還在，原因不再寫出來 */
+function reasonRetracted(characterId: string, record: Live): boolean {
+  const saved = savedTurns(characterId), at = saved.findIndex(item => item.id === record.after);
+  if (at < 0) return false;
+  let from = at;
+  while (from > 0 && saved[from - 1].role === "user") from -= 1;
+  return saved.slice(0, at + 1).some((item, i) => item.isRetracted && item.role === "user"
+    && (i >= from || sharesMatter(canon(record.why), canon(item.content ?? ""))));
 }
 
 /** 一次回覆收完：記下他寫的；沒寫就把同一則以前那次的拿掉（重新生成過）。 */
@@ -116,7 +136,7 @@ const STRONG = /吵架|分手|冷戰|生氣|氣死|討厭你|不理你|不想理
 export function looksEmotional(history: readonly ChatMessage[]): boolean {
   const recent = history.filter(item => isTurn(item) && !item.isRetracted).slice(-6);
   if (recent.some(item => STRONG.test(item.role === "user" ? item.content ?? "" : `${item.content ?? ""}\n${item.innerMonologue ?? ""}`))) return true;
-  const values = history.filter(item => item.role === "assistant" && item.stateValues?.length).slice(-2).map(item => item.stateValues!);
+  const values = history.filter(item => item.role === "assistant" && !item.isRetracted && item.stateValues?.length).slice(-2).map(item => item.stateValues!);
   return values.length === 2 && values[1].some(value => {
     const before = values[0].find(item => item.name === value.name);
     return !!before && Math.abs(Number(value.value) - Number(before.value)) >= 15;
@@ -142,7 +162,7 @@ export const asksForFeeling = (messages: readonly AnyMessage[]): boolean => mess
   ? content.includes(HEAD)
   : Array.isArray(content) && content.some(item => typeof (item as { text?: unknown })?.text === "string" && (item as { text: string }).text.includes(HEAD)));
 
-/** 還留著的那份心情。canSay：原因裡有她說過不要再提的事就不寫原因。 */
+/** 還留著的那份心情。canSay：原因裡有她說過不要再提的事就不寫原因；她收回的那句也是。 */
 export function buildFeelingLine(characterId: string, name: string, history: readonly ChatMessage[], now = Date.now(), canSay: (text: string) => boolean = () => true): string {
   const record = currentFeeling(characterId, history, now);
   if (!record) return "";
@@ -151,7 +171,7 @@ export function buildFeelingLine(characterId: string, name: string, history: rea
   const much = left > 2 / 3 ? "現在還很明顯" : left > 1 / 3 ? "現在消了一些，還沒完全過去" : "現在只剩一點";
   return [
     "### 還留在你心裡的情緒",
-    `- ${when ? `${when}前` : "剛才"}${canSay(record.why) ? `，因為「${record.why}」` : ""}，你的心情是「${record.feeling}」，${much}。`,
+    `- ${when ? `${when}前` : "剛才"}${canSay(record.why) && !reasonRetracted(characterId, record) ? `，因為「${record.why}」` : ""}，你的心情是「${record.feeling}」，${much}。`,
     `- 照${name}的個性消化它，讓它自然影響這次的語氣、話多話少和主動開口時說的內容。對方換了話題不會馬上歸零；但禁止每則都提，也不用說明自己在消化情緒。`,
     "- 禁止冷暴力、故意不回、搞失聯、情緒勒索、逼對方道歉。對方問正事、不舒服或需要幫忙時，照樣好好回。",
   ].join("\n");
