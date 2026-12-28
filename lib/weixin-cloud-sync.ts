@@ -1,3 +1,4 @@
+import { withChatTone } from "./tone-rule";
 import { serverErrorText } from "./server-error-text";
 import { settleSessionMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
@@ -818,7 +819,8 @@ export function buildWeixinCloudPromptMessages(
   if (!options?.skipEmptyGenerateGuard) {
     appendEmptyGenerateGuardMessage(messages, snapshot.apiConfig, history);
   }
-  return messages;
+  // 模板裡夾著到點才填的佔位訊息，照後段的順序放就好；整份送出的才再確認一次在最後
+  return options?.tailMode === "anchors" ? messages : withChatTone(messages);
 }
 
 export function buildWeixinCloudPromptTemplate(snapshot: WeixinCloudRuntimeSnapshot): WeixinCloudPromptTemplate {

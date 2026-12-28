@@ -3,6 +3,7 @@
 import { extractHiddenBlocks } from "@/lib/hidden-blocks";
 import { isToolFlowMessage } from "@/lib/tool-flow-message";
 import { PLAIN_TALK_RULE } from "@/lib/plain-talk";
+import { toneAfter } from "@/lib/tone-rule";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { canvasToSmallDataUrl } from "@/lib/canvas-encode";
 import { searchHaystackOf, searchTextOf } from "@/lib/chat-search-text";
@@ -828,7 +829,7 @@ export function ChatSettingsPanel({
                 ...historyMessages,
                 {
                     role: "user",
-                    content: `請結合你的人設、以上最近30條聊天記錄和當前關係，給${userLabel}設定一個不超過20字的私聊備註。只輸出備註內容，不要解釋，不要模擬聊天，不要輸出標籤。`,
+                    content: toneAfter(`請結合你的人設、以上最近30條聊天記錄和當前關係，給${userLabel}設定一個不超過20字的私聊備註。只輸出備註內容，不要解釋，不要模擬聊天，不要輸出標籤。`),
                 },
             ];
             const rawRemark = await sendLLMRequest(

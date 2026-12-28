@@ -315,7 +315,6 @@ export function buildDreamStoryMessages(
     ...(recentDreams.length ? ["", ...recentDreams] : []),
     "",
     PLAIN_TALK_RULE,
-    ...[toneRule(house)].filter(Boolean),
     ...(house ? ["", house] : []),
     "",
     "寫法：",
@@ -403,7 +402,7 @@ export function buildDreamStoryMessages(
   }
   // 側重提醒放在最後一則（離生成最近，世界書與角色卡的寫作指示都在前面）
   const last = messages[messages.length - 1];
-  const reminder = [awake ? "" : dreamDirectionReminder(basis, opened), merged ? mergeHouseProse(dreamStyleReminder(story.style, name, awake)) : dreamStyleReminder(story.style, name, awake), dreamProseReminder(names, awake, merged)].filter(Boolean).join("\n");
+  const reminder = [awake ? "" : dreamDirectionReminder(basis, opened), merged ? mergeHouseProse(dreamStyleReminder(story.style, name, awake)) : dreamStyleReminder(story.style, name, awake), dreamProseReminder(names, awake, merged), toneRule()].filter(Boolean).join("\n");
   if (last.role === "user") last.content += `\n${reminder}`;
   else messages.push({ role: "user", content: reminder });
   return messages;

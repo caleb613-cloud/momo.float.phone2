@@ -96,7 +96,8 @@ test("群聊此刻：睡覺、被吵醒前剛說過話、忙、空閒各自怎�
 test("朋友圈發文：此刻（作息狀態、自己的目標）在發文指令前，指令還是最後一則", async () => {
     const msgs = (await previewMomentsPostPrompt(XIA))!.messages;
     const last = msgs[msgs.length - 1];
-    assert.equal(textOf(last), "請發一條朋友圈。");
+    // 用詞和口氣那條接在指令後面，整包最後
+    assert.match(textOf(last), /^請發一條朋友圈。\n\n寫的時候：禁止大陸用語[\s\S]*照人設。$/);
     const now = textOf(msgs[msgs.length - 2]);
     assert.ok(now.startsWith("### 此刻"), now.slice(0, 30));
     assert.match(now, /你正在忙（艦橋值勤，到約 \d\d:00），抽空滑手機/);
