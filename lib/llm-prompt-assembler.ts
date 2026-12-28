@@ -2506,14 +2506,6 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 order: 1000,
                 marker: `${historyWrapperTag}-close`,
             });
-        } else if (lastBlock && lastBlock.content) {
-            blocks.push({
-                text: `<${lastBlock.tag}>\n${lastBlock.content}\n</${lastBlock.tag}>`,
-                role: "system",
-                depth: history.length + 1,
-                order: blockOrder++,
-                marker: lastBlock.tag,
-            });
         }
 
         blocks.push({
