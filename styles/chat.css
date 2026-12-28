@@ -4521,6 +4521,9 @@
 .reading-chat-launch:active {
   transform: scale(0.92);
 }
+/* 工具列收起來時陪讀頭像一起收，不蓋住正文；底下的字照常能點、能選、能翻頁 */
+.reading-chat-launch[data-tucked] { opacity: 0; visibility: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .reading-chat-launch { transition: none !important; } }
 .reading-chat-float {
   position: absolute;
   left: 12px;

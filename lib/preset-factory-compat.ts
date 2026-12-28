@@ -3,6 +3,7 @@
 // 組裝時若副本裡的行仍與舊版出廠原文逐字相同，才在記憶體中換成新版；
 // 改過的行對不上就原樣保留，也不回寫儲存資料。新使用者直接拿到新原文（builtin-preset 引用這裡的常數）。
 import { LEGACY_ROUND_SUMMARY_RULES } from "./round-summary";
+import { ANNOTATION_REACT_RULE, DISCUSS_FOCUS_LINE, LEGACY_ANNOTATION_REACT_RULE, LEGACY_DISCUSS_FOCUS_LINE } from "./reading-mood";
 import { loadImageGenerationSettings } from "./settings-storage";
 
 // ── 朋友圈留言：照設定的關係，同群、同世界的人算認識 ──────────────────────
@@ -470,6 +471,8 @@ const STORY_APP_FIXES: ReadonlyMap<string, string> = new Map([
     ["回覆簡短自然，像朋友間的討論，不要寫長文分析。", "像聊天一樣回，1 到 3 句；{{user}}想深聊時可以多寫。"],
     ["請以{{char}}的口吻對其中你覺得有趣的段落髮表評論。", "請以{{char}}的口吻對其中你覺得有趣的段落發表評論。"],
     ["- <options>\"選項A\"|\"選項B\"</options> 需要使用者選擇時輸出", "- <options>\"選項A\"|\"選項B\"</options> 需要使用者選擇時輸出；選項裡說出口的話用「」包住，動作直接寫，不加「」"],
+    [LEGACY_ANNOTATION_REACT_RULE, ANNOTATION_REACT_RULE],
+    [LEGACY_DISCUSS_FOCUS_LINE, DISCUSS_FOCUS_LINE],
 ]);
 const STORY_APP_BLOCK = /<(?:story_output_format|vn_output_format|adventure_instruction|reading_instruction)>/;
 const VN_TEMPLATE_NOTE = "【模板】（只示範格式；場景、立繪換成上面清單裡的）";

@@ -973,7 +973,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                     return [...merged.values()];
                 });
             } else {
-                setAnnotationError("AI 沒有返回批註（可能返回了[無批註]或API呼叫失敗）");
+                setAnnotationError("這幾段沒有寫批註");
             }
             return true;
         } catch (err) {
@@ -1817,7 +1817,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
 
     const chatFloatingStyle = {
         transform: `translate3d(${chatOffset.x}px, ${chatFloatY}px, 0)`,
-        transition: isDragging ? 'none' : 'transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), width 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), height 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), border-radius 0.3s ease-out',
+        transition: isDragging ? 'none' : 'opacity 0.2s, visibility 0.2s, transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), width 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), height 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), border-radius 0.3s ease-out',
     };
 
     useEffect(() => {
@@ -2601,6 +2601,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 <button
                     onClick={handleChatLaunchClick}
                     className="reading-chat-launch"
+                    data-tucked={immersive && !isDragging ? "" : undefined}
                     aria-label="開啟聊天懸浮窗"
                     title="開啟聊天懸浮窗"
                     style={chatFloatingStyle}
