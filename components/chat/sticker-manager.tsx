@@ -77,7 +77,7 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                                 style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.025)" }}
                             >
                                 <div className="sticker-disc w-[46px] h-[46px] rounded-full bg-[var(--c-card)] shadow-sm flex items-center justify-center shrink-0 text-[var(--c-icon)]">
-                                    <Sticker size={24} />
+                                    <Sticker size={24} strokeWidth={1.3} />
                                 </div>
                                 
                                 <div className="flex flex-col w-full gap-2.5">
@@ -106,7 +106,7 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                                 aria-label={`刪除表情包組 ${pack.name}`}
                                 onClick={() => setDeletingPackId(pack.id)}
                                 className="sticker-bin absolute top-2 right-2 w-7 h-7 bg-white/60 dark:bg-black/40 backdrop-blur-md rounded-full flex items-center justify-center text-[var(--c-danger)] opacity-100 transition-opacity z-10 shadow-sm"
-                            ><Trash2 size={14} /></button>
+                            ><Trash2 size={14} strokeWidth={1.7} /></button>
                         </div>
                         );
                     })}
@@ -114,12 +114,12 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                     {/* Add tile */}
                     <button
                         onClick={() => setShowCreateDialog(true)}
-                        className="sticker-pack-new w-full min-h-[160px] bg-transparent rounded-[22px] flex flex-col items-center justify-center gap-3 cursor-pointer transition-transform duration-200 active:scale-[0.96] border-[1.5px] border-dashed border-[var(--c-card-border)] opacity-60 hover:opacity-100"
+                        className="sticker-pack-new w-full min-h-[160px] bg-transparent rounded-[22px] flex flex-col items-center justify-center gap-3 cursor-pointer transition-transform duration-200 active:scale-[0.96] border-[1.5px] border-dashed border-[var(--c-card-border)]"
                     >
                         <div className="sticker-disc w-[46px] h-[46px] rounded-full bg-[var(--c-card)] shadow-sm flex items-center justify-center text-[var(--c-icon)]">
-                            <Plus size={24} />
+                            <Plus size={24} strokeWidth={1.3} />
                         </div>
-                        <span className="ts-14 text-[var(--c-text)]">新建圖集</span>
+                        <span className="ts-16 text-[var(--c-text-title)] leading-tight">新建圖集</span>
                     </button>
                 </div>
             </div>
@@ -298,7 +298,7 @@ const StickerCard = memo(function StickerCard({
                     aria-label={`刪除表情 ${sticker.name}`}
                     onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(true); }}
                     className="sticker-bin absolute top-1.5 right-1.5 w-6 h-6 bg-white/60 dark:bg-black/40 backdrop-blur-md rounded-full flex items-center justify-center text-[var(--c-danger)] opacity-100 transition-opacity z-10 shadow-sm"
-                ><Trash2 size={12} /></button>
+                ><Trash2 size={12} strokeWidth={1.7} /></button>
             </div>
             <div className="w-full px-1">
                 {isEditing ? (
@@ -469,7 +469,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                     aria-label={isEditingPackName ? "儲存圖集名稱" : "編輯圖集名稱"}
                     className="w-10 h-10 flex items-center justify-center rounded-full text-[var(--c-icon)] active:scale-95 transition-transform bg-transparent border-none cursor-pointer"
                 >
-                    {isEditingPackName ? <Check size={20} /> : <Pencil size={18} />}
+                    {isEditingPackName ? <Check size={20} strokeWidth={1.4} /> : <Pencil size={18} strokeWidth={1.4} />}
                 </button>
             }
             className="chat-sticker-page absolute inset-0 z-[100]"
@@ -484,7 +484,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                         className="w-full flex items-center justify-between px-1 py-1.5 text-left text-[var(--c-text)] bg-transparent border-none cursor-pointer"
                     >
                         <span className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-[calc(12px*var(--app-text-scale,1))] opacity-60 uppercase tracking-[0.1em] shrink-0">備註</span>
+                            <span className="text-[calc(12px*var(--app-text-scale,1))] text-[var(--c-text-title)] uppercase tracking-[0.1em] shrink-0">備註</span>
                             <span
                                 role="button"
                                 tabIndex={0}
@@ -493,13 +493,13 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                                 className="flex items-center justify-center text-[var(--c-icon)] opacity-50 active:opacity-100 transition-opacity shrink-0"
                                 aria-label="備註說明"
                             >
-                                <Info size={14} />
+                                <Info size={14} strokeWidth={1.7} />
                             </span>
                             {!isNoteExpanded && currentPack.note?.trim() ? (
                                 <span className="ts-11 opacity-50 truncate">{currentPack.note.trim()}</span>
                             ) : null}
                         </span>
-                        {isNoteExpanded ? <ChevronDown size={17} className="shrink-0" /> : <ChevronRight size={17} className="shrink-0" />}
+                        {isNoteExpanded ? <ChevronDown size={17} strokeWidth={1.4} className="shrink-0" /> : <ChevronRight size={17} strokeWidth={1.4} className="shrink-0" />}
                     </button>
                     {isNoteExpanded && (
                         <div className="flex flex-col gap-2 px-1 pt-1">
@@ -521,7 +521,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
 
                 {/* Character assignment section */}
                 <div className="px-6 pt-4 pb-2 shrink-0">
-                    <div className="text-[calc(12px*var(--app-text-scale,1))] text-[var(--c-text)] opacity-60 uppercase mb-3 px-1 tracking-[0.1em]">智慧角色綁定</div>
+                    <div className="text-[calc(12px*var(--app-text-scale,1))] text-[var(--c-text-title)] uppercase mb-3 px-1 tracking-[0.1em]">智慧角色綁定</div>
                     <div className="flex flex-wrap gap-2.5 px-1">
                         {characters.map(c => {
                             const active = assignedCharIds.includes(c.id);
@@ -549,7 +549,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full ts-12 active:scale-95 transition-transform"
                             style={{ background: "color-mix(in srgb, var(--c-icon-active) 12%, transparent)", color: "var(--c-icon-active)" }}
                         >
-                            <Layers size={14} /> 批次匯入
+                            <Layers size={14} strokeWidth={1.7} /> 批次匯入
                         </button>
                     </div>
                     
@@ -573,7 +573,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                                 onClick={() => setShowAddDialog(true)}
                                 className="w-full aspect-square rounded-[20px] bg-transparent border-[1.5px] border-dashed border-[var(--c-icon)]/30 flex flex-col items-center justify-center gap-1.5 text-[var(--c-icon)] cursor-pointer opacity-80 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5 transition-all active:scale-95"
                             >
-                                <Plus size={26} strokeWidth={2}/>
+                                <Plus size={26} strokeWidth={1.3} />
                                 <span className="ts-11">新增</span>
                             </button>
                         </div>
@@ -738,7 +738,7 @@ function AddStickerDialog({
                                     onClick={() => fileInputRef.current?.click()}
                                     className="w-full h-[120px] rounded-[var(--ui-radius)] border border-dashed border-[var(--c-input-border)] bg-[var(--c-input)] flex flex-col items-center justify-center gap-2 text-[var(--c-icon)] cursor-pointer"
                                 >
-                                    <ImagePlus size={28} />
+                                    <ImagePlus size={28} strokeWidth={1.3} />
                                     <span className="ts-13">選擇圖片</span>
                                 </button>
                             )}
@@ -953,7 +953,7 @@ function BatchAddStickerDialog({
                                 onClick={() => fileInputRef.current?.click()}
                                 className="w-full h-[118px] rounded-[var(--ui-radius)] border border-dashed border-[var(--c-input-border)] bg-[var(--c-input)] flex flex-col items-center justify-center gap-2 text-[var(--c-icon)] cursor-pointer"
                             >
-                                <ImagePlus size={30} />
+                                <ImagePlus size={30} strokeWidth={1.3} />
                                 <span className="ts-13">選擇多張圖片</span>
                                 <span className="ts-11 opacity-60">或在下方貼上URL列表</span>
                             </button>
@@ -1010,7 +1010,7 @@ function BatchAddStickerDialog({
                                                 aria-label="移除"
                                                 onClick={() => removeRow(r.id)}
                                                 className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[var(--c-danger)] bg-black/5 dark:bg-white/10"
-                                            ><Trash2 size={14} /></button>
+                                            ><Trash2 size={14} strokeWidth={1.7} /></button>
                                         </div>
                                     );
                                 })}

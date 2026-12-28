@@ -4349,6 +4349,8 @@
 .music-playlist-picker-name {
     font-weight: var(--float-weight, 400);
 }
+/* 字變細了，沒選的墨色往主要的字靠一點，不會比以前淡；選中的照舊 */
+.music-tabbar-item:not([data-active]) { color: color-mix(in srgb, var(--c-music-text) 45%, var(--c-music-accent)); }
 
 .music-greet-sub,
 .music-section-head span {
@@ -5497,11 +5499,3 @@ html:not([data-float-dark]:where([data-float-theme="dark"])) .mp-lumen .mp-title
 :where(.music-player) .music-queue-item[data-current] { background: var(--c-music-primary-dim); }
 :where(.music-player) :is(.music-queue-count, .music-queue-item-idx) { opacity: 1; }
 :where(.music-player) .music-queue-item-del { opacity: .75; }
-
-/* 音樂裡的黑體跟明體一樣細；她選了字型或字重時，這個變數自己會換（art-fonts.css） */
-:where(.phone-shell) :where(.music-app, .music-player) {
-    --float-body: var(--float-art-sans-light);
-    --app-font-family: var(--float-art-sans-light);
-    font-family: var(--float-art-sans-light);
-    font-synthesis: none;
-}

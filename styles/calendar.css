@@ -15,11 +15,7 @@
   background: var(--c-calendar-bg);
   color: var(--c-calendar-ink);
   overflow: hidden;
-  /* 黑體用跟明體一樣細的那套；她選了字型或字重時，這個變數自己會換（art-fonts.css） */
-  --float-body: var(--float-art-sans-light);
-  --app-font-family: var(--float-art-sans-light);
-  font-family: var(--float-art-sans-light);
-  font-synthesis: none;
+  font-family: var(--app-font-family);
   font-variant-numeric: tabular-nums;
   /* 依日曆的明暗色票調整選取與提醒，保留各主題的紙色。 */
   --cal-focus: color-mix(in srgb, var(--c-calendar-ev-teal-fg) 86%, var(--c-calendar-sel-bg));
@@ -517,7 +513,7 @@
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   font-size: calc(11px * var(--app-text-scale, 1));
-  color: var(--cal-muted);
+  color: var(--c-text-title); /* 字變細了，用標題的墨色才不會比以前淡 */
   text-align: center;
   font-weight: var(--float-weight, 400);
   padding: 4px 10px 6px;
@@ -796,13 +792,14 @@
   width: calc(44px * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   font-size: calc(13px * var(--app-text-scale, 1));
-  color: var(--cal-muted);
+  color: var(--c-text-title);
   font-variant-numeric: tabular-nums;
 }
 
 .calendar-agenda-time small {
   display: block;
   font-weight: 400;
+  color: var(--cal-muted);
   font-size: calc(11px * var(--app-text-scale, 1));
 }
 
@@ -817,7 +814,7 @@
 .calendar-agenda-item:last-child { border-radius: 0 0 16px 16px; }
 
 .calendar-agenda-item:not([data-state="now"]) .calendar-agenda-now {
-  color: var(--cal-muted);
+  color: var(--c-text-title);
   background: var(--c-calendar-hair);
 }
 

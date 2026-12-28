@@ -57,7 +57,3 @@
 /* 圖集的新增、批次、改名、刪除彈窗：跟主頁其他彈窗同一塊玻璃（styles/chat-list.css）。後面那頁退淡；沒填好的按鈕看得出不能按 */
 .chat-list-page:has(> .modal-overlay) .chat-sticker-page > .page-body { opacity: var(--sky-behind, .25); }
 .chat-list-page:has(.chat-sticker-page) > .modal-overlay .ui-btn:disabled { opacity: .42; }
-
-/* 這頁的黑體跟標題的明體一樣細；她選了字型或字重時，這個變數自己會換（art-fonts.css） */
-:where(.phone-shell) .chat-sticker-page { --sky-sans: var(--float-art-sans-light); --app-font-family: var(--float-art-sans-light); font-synthesis: none; }
-.phone-shell .chat-sky-inner .chat-sticker-page > .page-body { font-family: var(--float-art-sans-light); }

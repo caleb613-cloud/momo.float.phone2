@@ -13,8 +13,6 @@
   --rh-glass: rgb(255 254 249 / 32%);
   --rh-rim: rgb(255 255 250 / 55%);
   --rh-image: url("/art/market/bg.webp");
-  --app-font-family: var(--float-art-sans-light);
-  font-synthesis: none;
   --rh-light: var(--rh-rim);
   --rh-inset: var(--rh-line);
   --rh-raised: var(--rh-line);
