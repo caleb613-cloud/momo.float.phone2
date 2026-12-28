@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Columns2, Settings2 } from "lucide-react";
+import { ChevronLeft, Columns2, Settings2 } from "lucide-react";
 import { EventIcon } from "./event-icon";
 import type { CalendarScheduleItem } from "@/lib/calendar-types";
 import type { MenstrualDayState } from "@/lib/menstrual-storage";
@@ -294,18 +294,18 @@ export function CalendarDetailPage({
     <div className="calendar-page calendar-page-detail">
       <div className="calendar-apple-topbar">
         <button type="button" className="calendar-pill-btn calendar-back-btn" onClick={onBack}>
-          <span aria-hidden="true">‹</span> {backLabel}
+          <ChevronLeft size={24} strokeWidth={1.2} aria-hidden="true" />{backLabel}
         </button>
         <span className="calendar-topbar-space" />
         <button type="button" className="calendar-pill-btn" onClick={gotoToday}>
           今天
         </button>
         <button type="button" className="calendar-icon-btn" onClick={onOpenDaysPicker} aria-label="每頁天數">
-          <Columns2 size={17} />
+          <Columns2 size={21} strokeWidth={1.2} />
         </button>
         {onOpenCycleSettings ? (
           <button type="button" className="calendar-icon-btn" onClick={onOpenCycleSettings} aria-label="週期設定">
-            <Settings2 size={17} />
+            <Settings2 size={21} strokeWidth={1.2} />
           </button>
         ) : null}
       </div>

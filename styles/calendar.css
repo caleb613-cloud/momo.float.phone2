@@ -15,7 +15,11 @@
   background: var(--c-calendar-bg);
   color: var(--c-calendar-ink);
   overflow: hidden;
-  font-family: var(--app-font-family);
+  /* 黑體用跟明體一樣細的那套；她選了字型或字重時，這個變數自己會換（art-fonts.css） */
+  --float-body: var(--float-art-sans-light);
+  --app-font-family: var(--float-art-sans-light);
+  font-family: var(--float-art-sans-light);
+  font-synthesis: none;
   font-variant-numeric: tabular-nums;
   /* 依日曆的明暗色票調整選取與提醒，保留各主題的紙色。 */
   --cal-focus: color-mix(in srgb, var(--c-calendar-ev-teal-fg) 86%, var(--c-calendar-sel-bg));
@@ -71,7 +75,7 @@
   border: 1px solid var(--c-calendar-glass-edge);
   color: var(--cal-focus);
   font-size: calc(17px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   line-height: 1;
   cursor: pointer;
   flex-shrink: 0;
@@ -99,7 +103,7 @@
   border: 1px solid var(--c-calendar-glass-edge);
   color: var(--cal-focus);
   font-size: calc(14px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   cursor: pointer;
   box-shadow: var(--cal-control-shadow);
   transition: transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -132,12 +136,6 @@
   padding-left: 10px;
 }
 
-.calendar-back-btn span {
-  font-size: calc(18px * var(--app-text-scale, 1));
-  font-weight: 600;
-  transform: translateY(-1px);
-}
-
 /* 彈窗、選單、選取狀態共用的顏色。寫成零權重：使用者的自訂 CSS 在 .calendar-app-shell 上改任何一個都蓋得過。
    預設跟首頁一樣（淡玻璃＋藍灰）；選了奶油、薄荷、霧紫、櫻粉時，整組帶一點那個顏色。 */
 :where(.calendar-app-shell) {
@@ -164,7 +162,7 @@
 .calendar-month-header h1 {
   text-align: center;
   font-size: calc(15px * var(--app-text-scale, 1));
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
   margin: 0;
 }
 
@@ -222,7 +220,7 @@
 .calendar-owner-chip[data-active="true"] {
   background: var(--cal-focus);
   color: var(--c-calendar-sel-fg);
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 
 /* ── 線圈桌曆的材質：都從日曆主題色算出來，換主題或自定義 CSS 會一起變 ── */
@@ -346,7 +344,7 @@
   overflow-wrap: anywhere;
 }
 
-.calendar-day-jump b { color: var(--cal-focus); }
+.calendar-day-jump b { color: var(--cal-focus); font-weight: var(--float-weight, 400); }
 .calendar-day-jump svg { margin-inline-start: auto; color: var(--cal-focus); }
 
 /* 摘要只顯示兩行，按下後的行程列保留完整標題。 */
@@ -479,7 +477,7 @@
 .calendar-month-title strong {
   font-size: calc(23px * var(--app-text-scale, 1));
   overflow-wrap: anywhere;
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
   letter-spacing: -0.03em;
   color: color-mix(in srgb, var(--c-calendar-ink) 82%, var(--cal-focus));
   line-height: 1.2;
@@ -487,7 +485,7 @@
 
 .calendar-month-title small {
   font-size: calc(15px * var(--app-text-scale, 1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   color: var(--cal-warm);
   font-variant-numeric: tabular-nums;
 }
@@ -521,7 +519,7 @@
   font-size: calc(11px * var(--app-text-scale, 1));
   color: var(--cal-muted);
   text-align: center;
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   padding: 4px 10px 6px;
   border-bottom: 1px solid var(--c-calendar-hair);
 }
@@ -574,14 +572,14 @@
 
 .calendar-month-num {
   font-size: calc(17px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 
 .calendar-month-cell[data-past="true"] .calendar-month-num {
   color: var(--cal-muted);
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
 }
 
 .calendar-month-cell[data-holiday="true"] .calendar-month-num {
@@ -656,12 +654,12 @@
 
 .calendar-month-lunar.is-first {
   color: var(--c-calendar-ink);
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 .calendar-month-holiday {
   color: color-mix(in srgb, var(--c-calendar-today) 46%, var(--cal-warm));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 /* 名字長的節日分兩行：字小一點，兩行剛好放進原本的格子；小點移到日期數字下面，不佔高度 */
@@ -706,7 +704,7 @@
   min-width: 0;
   margin: 0;
   font-size: calc(16px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   line-height: 1.35;
 }
 
@@ -743,7 +741,7 @@
   background: var(--c-calendar-paper);
   color: var(--cal-focus);
   font-size: calc(12.5px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   cursor: pointer;
 }
 
@@ -796,7 +794,7 @@
 .calendar-agenda-time {
   flex: none;
   width: calc(44px * var(--app-text-scale, 1));
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
   font-size: calc(13px * var(--app-text-scale, 1));
   color: var(--cal-muted);
   font-variant-numeric: tabular-nums;
@@ -845,7 +843,7 @@
 
 .calendar-agenda-text b {
   font-size: calc(14px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   line-height: 1.35;
 }
 
@@ -864,7 +862,7 @@
   background: var(--cal-focus);
   color: var(--c-calendar-sel-fg);
   font-size: calc(11px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 .calendar-agenda-chevron {
@@ -881,7 +879,7 @@
 .calendar-agenda-item[data-state="past"] b,
 .calendar-agenda-item[data-state="past"] .calendar-agenda-emoji {
   color: var(--cal-muted);
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
 }
 
 .calendar-agenda-item[data-state="past"] .calendar-agenda-emoji {
@@ -1015,7 +1013,7 @@
 
 .calendar-strip-num {
   font-size: calc(19px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
@@ -1034,7 +1032,7 @@
 .calendar-strip-holiday {
   font-size: calc(10px * var(--app-text-scale, 1));
   color: color-mix(in srgb, var(--c-calendar-today) 46%, var(--cal-warm));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   line-height: 1.2;
   white-space: nowrap;
   max-width: 44px;
@@ -1045,7 +1043,7 @@
 .calendar-strip-cell[data-today="true"] .calendar-strip-num,
 .calendar-strip-cell[data-today="true"] .calendar-strip-lunar {
   color: var(--c-calendar-today);
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 
 .calendar-strip-cell.is-selected .calendar-strip-num,
@@ -1077,7 +1075,7 @@
 
 .calendar-holiday-banner b {
   color: color-mix(in srgb, var(--c-calendar-today) 46%, var(--cal-warm));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   white-space: nowrap;
 }
 
@@ -1147,7 +1145,7 @@
   border-radius: 999px;
   padding: 5px 11px;
   font-size: calc(11.5px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1224,7 +1222,7 @@
   background: var(--c-calendar-today);
   color: #fff;
   font-size: calc(9.5px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   font-style: normal;
   font-variant-numeric: tabular-nums;
   border-radius: 999px;
@@ -1301,7 +1299,7 @@
 
 .calendar-tl-day-head b {
   font-size: calc(13.5px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 
 .calendar-tl-day-head span {
@@ -1374,7 +1372,7 @@
   -webkit-line-clamp: var(--title-lines, 2);
   -webkit-box-orient: vertical;
   font-size: calc(11.5px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   color: var(--ev-fg);
   overflow-wrap: break-word;
   word-break: break-all;
@@ -1587,7 +1585,7 @@
   padding: 10px 12px;
   border-radius: 12px;
   font-size: calc(13px * var(--app-text-scale, 1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   color: var(--c-calendar-ink);
   cursor: pointer;
   text-align: left;
@@ -1611,7 +1609,7 @@
 .calendar-fab-menu-state {
   margin-left: auto;
   font-size: calc(10px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   font-style: normal;
   color: var(--c-calendar-sub);
   background: var(--c-calendar-surface);
@@ -1633,7 +1631,7 @@
   border-radius: 999px;
   padding: 9px 10px;
   font-size: calc(13px * var(--app-text-scale, 1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   text-align: center;
   cursor: pointer;
   display: inline-flex;
@@ -1834,7 +1832,7 @@
   background: var(--c-calendar-surface);
   color: var(--c-calendar-sub);
   font-size: calc(12px * var(--app-text-scale, 1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1935,7 +1933,7 @@
 
 .calendar-theme-option[data-active="true"] {
   color: var(--c-calendar-ink);
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 .calendar-theme-swatch {
@@ -1978,7 +1976,7 @@
 
 .calendar-theme-css-label {
   font-size: calc(13px * var(--app-text-scale, 1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   margin-top: 10px;
 }
 
@@ -2106,7 +2104,7 @@
   display: flex;
   flex-direction: column;
   font-size: calc(14px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 .calendar-batch-name small,
@@ -2181,7 +2179,7 @@
 
 .calendar-menstrual-care-toggle-copy strong {
   font-size: calc(13px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 
 .calendar-menstrual-care-toggle-copy span {
@@ -2244,7 +2242,7 @@
   background: var(--c-calendar-sheet);
   color: var(--c-calendar-sub);
   font-size: calc(12px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   cursor: pointer;
 }
 
@@ -2285,7 +2283,7 @@
 .calendar-period-care-avatar[data-active="true"] {
   background: var(--c-calendar-surface-2);
   color: var(--c-calendar-ink);
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 .calendar-menstrual-empty {
@@ -2326,7 +2324,7 @@
 
 .calendar-menstrual-modal-item strong {
   font-size: calc(12.5px * var(--app-text-scale, 1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 
 .calendar-menstrual-modal-item span {
@@ -2479,7 +2477,7 @@ html:not([data-float-dark]:where([data-float-theme="dark"])) .calendar-app-shell
 .calendar-app-shell .calendar-owner-strip { gap: 6px; padding: 4px 16px; }
 .calendar-owner-strip .calendar-owner-chip { flex-direction: row; padding: 3px 9px 3px 4px; gap: 6px; background: transparent; border-color: transparent; box-shadow: none; color: var(--c-calendar-ink); }
 .calendar-owner-strip .calendar-owner-chip[data-active] { background: var(--ui-press); border-color: var(--ui-sky); }
-.calendar-owner-strip .calendar-owner-chip .ui-avatar { width: 26px; height: 26px; }
+.calendar-owner-strip .calendar-owner-chip .ui-avatar { width: 26px; height: 26px; font-weight: var(--float-weight, 400); }
 .calendar-app-shell .calendar-day-brief { display: flex; gap: 9px; margin: 0 1px; overflow-x: auto; }
 /* 有行程才展開；收起時留一段空，線圈不會貼到上面那排角色 */
 .calendar-day-fold { display: grid; grid-template-rows: 0fr; margin-bottom: 18px; opacity: 0; transition: grid-template-rows .2s var(--ease-out), margin-bottom .2s var(--ease-out), opacity .14s; }
@@ -2569,7 +2567,9 @@ html:not([data-float-dark]:where([data-float-theme="dark"])) .calendar-app-shell
 [data-float-dark]:where([data-float-theme="dark"]) .calendar-app-shell .calendar-strip-bubble.is-today { background: color-mix(in srgb,var(--ui-sky) 28%,var(--c-panel)); }
 
 .calendar-app-shell .calendar-day-summary { min-width: max-content; }
-.calendar-app-shell .calendar-apple-topbar .calendar-pill-btn:not(.calendar-back-btn) { color: var(--c-text-title); background: var(--system-glass); }
+/* 頂欄的按鈕只留字和線，跟其他頁一樣；點按範圍照舊 */
+.calendar-app-shell .calendar-apple-topbar :is(.calendar-pill-btn, .calendar-icon-btn) { border-color: transparent; background: none; box-shadow: none; color: var(--c-text-title); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.calendar-app-shell .calendar-apple-topbar .calendar-pill-btn:not(.calendar-back-btn) { padding-inline: 8px; }
 .calendar-app-shell .calendar-tl-gutter { background: var(--system-glass); }
 .calendar-app-shell .calendar-tl-gutter span, .calendar-app-shell .calendar-tl-event span {
   font-size: max(11px, calc(11px * var(--app-text-scale,1))); color: var(--c-text);
