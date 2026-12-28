@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { lastRealMessage } from "./chat-line-notes";
 import { compareTime } from "./time-order";
 import { clipText } from "./clip-text";
 import { buildGroupExtrasPrompt, extraSpeaker, groupExtrasOf, onlyExtraWords, withExtras } from "./group-extras";
@@ -341,7 +342,7 @@ function scheduleGroupMemorySummarization(
     history: ChatMessage[],
     replyCount: number,
 ): void {
-    const lastMessage = history[history.length - 1];
+    const lastMessage = lastRealMessage(history);
     const userEventCount = lastMessage?.role === "user" ? 1 : 0;
     const totalNewEvents = userEventCount + replyCount;
     if (totalNewEvents <= 0) return;

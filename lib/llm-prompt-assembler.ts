@@ -7,7 +7,7 @@ import { loadMemoryConfig } from "./memory-storage";
 import { NO_COPY_RULE, wantsNoCopy } from "./no-copy-rule";
 import { PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
 import { houseProse, houseProseKindForTags, mergeHouseProse, sendsHouseBase } from "./house-prose";
-import { isTechnicalNotice, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
+import { isTechnicalNotice, lastRealMessage, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
 import { Character } from "./character-types";
 import { estimateTokens } from "./token-counter";
@@ -2203,7 +2203,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         engine.stateStr = formatStateValuesForPrompt(m.currentStateValues, history.length === 0);
         engine.lastUserMessage = history.filter(msg => resolveHistoryPromptRole(msg) === "user").pop()?.content ?? "";
         engine.lastCharMessage = history.filter(msg => resolveHistoryPromptRole(msg) === "assistant").pop()?.content ?? "";
-        engine.lastMessage = history.length > 0 ? history[history.length - 1].content : "";
+        engine.lastMessage = lastRealMessage(history)?.content ?? "";
         engine.customStickerNames = input.customStickerNames ?? "";
         engine.customStickerExample = input.customStickerExample ?? "";
         engine.musicLocal = input.musicLocal ?? "";
@@ -2356,7 +2356,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         groupEngine.group = groupName || "";
         groupEngine.lastUserMessage = history.filter(msg => resolveHistoryPromptRole(msg) === "user").pop()?.content ?? "";
         groupEngine.lastCharMessage = history.filter(msg => resolveHistoryPromptRole(msg) === "assistant").pop()?.content ?? "";
-        groupEngine.lastMessage = history.length > 0 ? history[history.length - 1].content : "";
+        groupEngine.lastMessage = lastRealMessage(history)?.content ?? "";
         groupEngine.customStickerNames = input.customStickerNames ?? "";
         groupEngine.customStickerExample = input.customStickerExample ?? "";
         groupEngine.musicLocal = input.musicLocal ?? "";

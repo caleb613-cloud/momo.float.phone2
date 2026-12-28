@@ -10,6 +10,8 @@ import * as friends from "../../lib/friend-request-engine";
 import { getFailedReactions, loadFriendRequests } from "../../lib/friend-request-storage";
 import { replyToDeclinedCall } from "../../lib/declined-call-reply";
 import { failureToRetry, isReplyFailureLine, openReplyFailures, pushReplyFailure } from "../../lib/reply-failure";
+import { generateChatCompletion } from "../../lib/chat-engine";
+import { isGroupContinuation } from "../../lib/group-continue";
 import { mountFile } from "./helpers/mount-file";
 import { againOf, fakePage, realLibs, RETRY_PARTS, settle } from "./helpers/real-libs";
 
@@ -95,6 +97,21 @@ test("私聊失敗那行：只留最新的；後面有人說話就不放鈕；�
     pushReplyFailure(sid, "⚠️ 回覆失敗：x");
     assert.equal(chat.loadChatMessages(sid).length, 4, "他回過之後的才換，以前的留著");
     for (const line of ["⚠️ 追發失敗：x", "⚠️ 主動聯絡失敗：x（稍後會自動重試，不再重複提示）", "⚠️ 收到一半斷線了，下面只有前面那段", "⚠️ 動作執行失敗: x"]) assert.equal(isReplyFailureLine(line), false, line);
+});
+
+test("重新生成送出去的跟第一次一樣：失敗那行不會被當成她沒傳新訊息；她真的沒說話就照舊是接著說", async () => {
+    const { sid } = newChar(), ask = async () => { const seen: string[] = []; const real = globalThis.fetch; globalThis.fetch = (async (u: string, i: { body: string }) => { seen.push(JSON.stringify(JSON.parse(i.body).messages)); return real(u, i as never); }) as never; try { await generateChatCompletion(chat.findChatSessionById(sid)!, chat.loadChatMessages(sid), { appTags: ["chat", "text"] }); } finally { globalThis.fetch = real; } return seen[0]; };
+    setModel(() => "在");
+    chat.pushChatMessage({ sessionId: sid, role: "user", content: "在嗎" });
+    const first = await ask();
+    pushReplyFailure(sid, "⚠️ 回覆失敗：請求過多（429）");
+    const again = await ask();
+    assert.doesNotMatch(first, /未輸入新訊息/); assert.doesNotMatch(again, /未輸入新訊息|回覆失敗/); assert.equal(again.length, first.length);
+    chat.pushChatMessage({ sessionId: sid, role: "assistant", content: "在" }); pushReplyFailure(sid, "⚠️ 回覆失敗：x");
+    assert.match(await ask(), /未輸入新訊息/);
+    const at = "2026-01-01T00:00:00Z", failed = { role: "system", content: "⚠️ 回覆失敗：x", createdAt: at } as const;
+    assert.equal(isGroupContinuation([{ role: "user", content: "在嗎", createdAt: at }, failed]), false);
+    assert.equal(isGroupContinuation([{ role: "assistant", content: "在", createdAt: at }, failed]), true);
 });
 
 test("聊天室：失敗那行的鈕等於「請對方回覆」，生成中不放", () => {
