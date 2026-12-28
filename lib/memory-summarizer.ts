@@ -567,6 +567,9 @@ async function summarizeChunk(
         uncorrected.length = 0; // 上面試算時記的不算，只看真正寫入時
         const extra: MemoryEntry[] = [];
         // 等模型的時候被刪掉的不會復活、被改過的保留她改的內容，只補上這次的印證或糾正
+        // 記下的時間照真正存進去的這一刻：等向量的時候核心、消化可能已經讀到比較晚的，時間寫早了會被當成看過
+        const savedAt = new Date().toISOString();
+        toSave.forEach((entry, i) => { if (entry.createdAt === now) toSave[i] = { ...entry, createdAt: savedAt }; });
         const saved = await saveMemoryBatch(toSave.map(marked), [...revisePatches, ...[...touches].map(([id, changes]) => ({
             id,
             change: (current: MemoryEntry) => marked(changes.reduce((entry, change) => change(entry), current)),

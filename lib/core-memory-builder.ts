@@ -174,6 +174,11 @@ async function runCoreMemoryPipelineInner(
 
     if (!entries.length || !prompt.includes(datedText)) return { success: false, error: NO_MATERIAL_MESSAGE };
 
+    // 寫的這段時間她刪掉或改過內容的：這版是照舊的寫的，不能存
+    const outdated = async () => {
+        const latest = new Map((await loadMemoryEntries(characterId, { strict: true })).map(entry => [entry.id, entry.content]));
+        return entries.some(entry => latest.get(entry.id) !== entry.content);
+    };
     const result = await simpleLLMCall(
         apiConfig,
         [{ role: "user", content: prompt }],
@@ -187,6 +192,8 @@ async function runCoreMemoryPipelineInner(
     if (result.wasTruncated) {
         return { success: false, error: "核心記憶總結結果疑似被截斷，已取消入庫，請稍後重試" };
     }
+
+    if (await outdated()) return { success: false, nothing: true, error: "記憶剛被改過，這次寫的沒有存，下次再整理" };
 
     // 整份包在 ``` 裡的先拆掉；拆完是空的就不動舊版
     const written = unwrapModelFence(result.content).trim();
@@ -262,7 +269,7 @@ async function runCoreMemoryPipelineInner(
     if (!options?.force) {
         resetCoreMemoryCounter(characterId);
     }
-    const cognition = await rewriteCognition(characterId, characterName, cognitionText, reconfirmedText, { befores: retracted.map(item => item.before), support });
+    const cognition = await rewriteCognition(characterId, characterName, cognitionText, reconfirmedText, { befores: retracted.map(item => item.before), support }, outdated);
     if (cognition.success) {
         // 補的那份也放不下的，下次再補
         setCognitionBehind(characterId, caughtUp < progress ? caughtUp : null);

@@ -118,6 +118,7 @@ export function planBoxes(newEntries: MemoryEntry[], all: MemoryEntry[], now: nu
     const boxes = new Map<string, MemoryEntry>(all.filter(isBox).map(box => [box.id, box]));
     const memberUpdates = new Map<string, MemoryEntry>();
     const changed = new Set<string>();
+    const here = (ids: string[]) => ids.filter(id => byId.has(id) || memberUpdates.has(id));
     const iso = new Date(now).toISOString();
     // 盒被刪掉後，原本的成員當作沒進盒
     const boxOf = (entry: MemoryEntry) => {
@@ -143,7 +144,7 @@ export function planBoxes(newEntries: MemoryEntry[], all: MemoryEntry[], now: nu
                 memberIds: ids,
                 ...(timeSpan ? { timeSpan } : {}),
                 ...(!box.metadata?.title && title ? { title } : {}),
-                ...(ids.length >= BOX_SEAL_AT ? { sealed: true, sealedAt: iso } : {}),
+                ...(here(ids).length >= BOX_SEAL_AT ? { sealed: true, sealedAt: iso } : {}),
             },
         };
         boxes.set(box.id, next);
@@ -206,9 +207,11 @@ export function planBoxes(newEntries: MemoryEntry[], all: MemoryEntry[], now: nu
     const toIntegrate: string[] = [];
     for (const id of changed) {
         const box = boxes.get(id)!;
-        const count = boxMemberIds(box).length;
-        const integratedAt = Number(box.metadata?.integratedMembers ?? 0);
-        if (count >= BOX_INTEGRATE_EVERY && (count - integratedAt >= BOX_INTEGRATE_EVERY || (isSealed(box) && count > integratedAt))) {
+        // 只算還在的：刪掉的還留在名單上，算進去的話每進一條就會整合一次，多花呼叫
+        const members = here(boxMemberIds(box));
+        const told = new Set(Number(box.metadata?.integratedCount ?? 0) > 0 ? integratedIdsOf(box) : []);
+        const waiting = members.filter(member => !told.has(member)).length;
+        if (members.length >= BOX_INTEGRATE_EVERY && (waiting >= BOX_INTEGRATE_EVERY || (isSealed(box) && waiting > 0))) {
             toIntegrate.push(id);
         }
     }
