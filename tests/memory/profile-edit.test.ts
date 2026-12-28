@@ -20,7 +20,7 @@ test("改過的欄整理後照留，沒改的照常更新；下一次聊天送�
   await saveProfile(id, { changes: mine }, { by: "changes" });
   assert.match(await sent(id), new RegExp(mine), "自己寫的整句送，不切到 60 字");
   const prompt = await rewrite(id, { values: "看重自由", habits: "睡前會看書", changes: "跟我結婚滿三週年" });
-  assert.match(prompt, /changes「最近的變化」：[^\n]*（手動）/);
+  assert.match(prompt, /\[手動\] changes「最近的變化」：/);
   const after = await loadProfile(id);
   assert.deepEqual(after.profile, { values: "看重自由", habits: "睡前會看書", changes: mine });
   assert.deepEqual(after.manual, ["changes"]);
