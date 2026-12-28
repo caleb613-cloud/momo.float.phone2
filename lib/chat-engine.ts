@@ -1,5 +1,6 @@
 // lib/chat-engine.ts
 
+import { savingBlocked } from "./save-gate";
 import { missingSummaryRequest } from "./round-summary";
 import { geminiBlockedMessage, isGeminiSafetyReason } from "./gemini-safety";
 import { createSseJsonParser } from "./sse-json";
@@ -937,6 +938,8 @@ export async function sendLLMStreamRequest(
     callbacks?: ChatCompletionStreamCallbacks,
 ): Promise<ChatCompletionStreamResult> {
     const pluginPurpose = options?.appId ?? "chat";
+    const blocked = savingBlocked();
+    if (blocked) throw new ChatEngineError(blocked);
     const afterPlugins = await applyChatPluginLlmRequest(preset, messages, pluginPurpose, options?.debugSessionId);
     const effectivePreset = afterPlugins.preset;
     const originalOnDelta = callbacks?.onDelta;
@@ -1060,6 +1063,8 @@ export async function sendLLMRequest(
     },
 ): Promise<string> {
     const pluginPurpose = options?.appId ?? "chat";
+    const blocked = savingBlocked();
+    if (blocked) throw new ChatEngineError(blocked);
     const afterPlugins = await applyChatPluginLlmRequest(preset, messages, pluginPurpose, options?.debugSessionId);
     if (options?.onSend && options.signal?.aborted) throw new ChatEngineError("已取消，沒有送出。");
     const effectivePreset = afterPlugins.preset;
@@ -1280,6 +1285,8 @@ export async function sendLLMToolStreamRequest(
 ): Promise<LLMToolRequestResult> {
     void regexes;
     const pluginPurpose = options?.appId ?? "chat";
+    const blocked = savingBlocked();
+    if (blocked) throw new ChatEngineError(blocked);
     const afterPlugins = await applyChatPluginLlmRequest(preset, messages, pluginPurpose, options?.debugSessionId);
     const effectivePreset = afterPlugins.preset;
     const request = buildProviderRequest(config, effectivePreset, afterPlugins.messages, { tools, stream: true, maxTokens: options?.maxTokens });
@@ -1477,6 +1484,8 @@ export async function sendLLMToolRequest(
     },
 ): Promise<LLMToolRequestResult> {
     const pluginPurpose = options?.appId ?? "chat";
+    const blocked = savingBlocked();
+    if (blocked) throw new ChatEngineError(blocked);
     const afterPlugins = await applyChatPluginLlmRequest(preset, messages, pluginPurpose, options?.debugSessionId);
     const effectivePreset = afterPlugins.preset;
     const request = buildProviderRequest(config, effectivePreset, afterPlugins.messages, { tools });
