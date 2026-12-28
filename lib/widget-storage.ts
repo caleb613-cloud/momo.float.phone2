@@ -8,6 +8,7 @@ import {
   type WidgetSize,
 } from "@/lib/widget-types";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 
 const STORAGE_KEY = "ai_phone_widgets_v1";
 registerKvMigration(STORAGE_KEY);
@@ -41,12 +42,15 @@ export function loadWidgets(): WidgetInstance[] {
       widget.type === "fortune" ? { ...widget, type: "interviewMagazine" } : widget
     ));
   } catch {
+    keepUnreadableSave(STORAGE_KEY);
     return [];
   }
 }
 
 export function saveWidgets(widgets: WidgetInstance[]): void {
-  kvSet(STORAGE_KEY, JSON.stringify(widgets));
+  // 排不上去的那幾個（尺寸、位置不認得）原樣留著
+  const kept = unreadableRows(kvGet(STORAGE_KEY), parsed => parsed, isValidWidget);
+  kvSet(STORAGE_KEY, JSON.stringify([...widgets, ...kept]));
 }
 
 import type { DIYWidgetTemplate } from "./widget-types";
@@ -74,10 +78,10 @@ function isValidWidget(w: unknown): w is WidgetInstance {
   return (
     typeof o.id === "string" &&
     typeof o.type === "string" &&
-    typeof o.size === "string" &&
+    typeof o.size === "string" && Object.hasOwn(WIDGET_SIZE_CELLS, o.size) &&
     page !== null &&
-    typeof o.row === "number" &&
-    typeof o.col === "number"
+    Number.isInteger(o.row) &&
+    Number.isInteger(o.col)
   );
 }
 

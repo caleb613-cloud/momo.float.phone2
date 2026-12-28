@@ -339,6 +339,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
         label: "社交狀態與小紅書",
         keys: [
           "float_threads_posts_v1",
+          "float_threads_posts_owner_v1",
           "float_threads_replies_v1",
           "ai_phone_moments_ai_schedule_v1",
           "ai_phone_moments_pending_reactions_v1",
