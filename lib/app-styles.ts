@@ -24,7 +24,7 @@ export const APP_STYLES: Record<StyleApp, { keep: string; styles: readonly AppSt
   adventure: {
     keep: "這只管旁白和 NPC 的寫法。判定、數值、主線推進的快慢和輸出格式照規定。",
     styles: [
-      { id: "tight", name: "緊湊", prompt: "危機和選擇接得快，描述短，一兩句就讓人知道眼前的情況和代價。" },
+      { id: "tight", name: "緊張刺激", prompt: "危機和選擇接得快，描述短，一兩句就讓人知道眼前的情況和代價。" },
       { id: "funny", name: "輕鬆搞笑", prompt: "意外和隊友的反應要好笑，好笑從各人的個性來；判定輸了，也寫出輸得有趣的結果。" },
     ],
   },

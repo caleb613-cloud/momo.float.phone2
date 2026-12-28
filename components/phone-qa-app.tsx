@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -623,6 +624,8 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
           <span>上下文預算（字元）</span>
           <input
             type="number"
+            className="num-field"
+            style={{ "--num-digits": 7 } as CSSProperties}
             inputMode="numeric"
             min={QA_CONTEXT_BUDGET_MIN}
             max={QA_CONTEXT_BUDGET_MAX}
@@ -639,6 +642,8 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
           <span>單頁讀取字元數</span>
           <input
             type="number"
+            className="num-field"
+            style={{ "--num-digits": 7 } as CSSProperties}
             inputMode="numeric"
             min={QA_PAGE_CHARS_MIN}
             max={QA_PAGE_CHARS_MAX}
@@ -654,6 +659,8 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
           <span>單輪工具呼叫上限（次）</span>
           <input
             type="number"
+            className="num-field"
+            style={{ "--num-digits": 7 } as CSSProperties}
             inputMode="numeric"
             min={QA_MAX_ROUNDS_MIN}
             max={QA_MAX_ROUNDS_MAX}
@@ -669,6 +676,8 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
           <span>單次最大輸出 token</span>
           <input
             type="number"
+            className="num-field"
+            style={{ "--num-digits": 7 } as CSSProperties}
             inputMode="numeric"
             min={QA_MAX_OUTPUT_TOKENS_MIN}
             max={QA_MAX_OUTPUT_TOKENS_MAX}

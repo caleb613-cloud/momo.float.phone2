@@ -3275,7 +3275,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
               <div className="xhs-profile-edit-field">
                 <span className="xhs-profile-edit-section-title">INTERACTION <em>角色互動機率</em></span>
                 <input
-                  className="xhs-profile-edit-pill"
+                  className="xhs-profile-edit-pill num-field"
                   type="number"
                   min={0}
                   max={100}

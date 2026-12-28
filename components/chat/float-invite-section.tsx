@@ -89,6 +89,8 @@ function InviteRow({ characterId, icon }: { characterId: string; icon: CSSProper
           <span>自己填</span>
           <Input
             type="text"
+            className="num-field"
+            style={{ "--num-digits": 4 } as CSSProperties}
             inputMode="numeric"
             maxLength={2}
             value={draft}

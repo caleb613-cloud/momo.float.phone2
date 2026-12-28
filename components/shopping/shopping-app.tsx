@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import "@/styles/shopping.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -1795,6 +1796,8 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                 <label>
                   <span>最短到貨（分鐘）</span>
                   <input
+                    className="num-field"
+                    style={{ "--num-digits": 5 } as CSSProperties}
                     type="number"
                     min={1}
                     max={10080}
@@ -1805,6 +1808,8 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                 <label>
                   <span>最長到貨（分鐘）</span>
                   <input
+                    className="num-field"
+                    style={{ "--num-digits": 5 } as CSSProperties}
                     type="number"
                     min={1}
                     max={10080}

@@ -1861,7 +1861,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                                 prompt.identifier,
                                                                                 current => ({ ...current, injection_depth: parseInt(e.target.value) || 0 }),
                                                                             );
-                                                                        }} className="ui-input ts-13 px-2 py-[6px] rounded-[6px]" />
+                                                                        }} className="ui-input ts-13 px-2 py-[6px] num-field num-beside rounded-[6px]" />
                                                                     </div>
                                                                 </div>
                                                                 <div className="grid grid-cols-[1fr_2fr] gap-3">

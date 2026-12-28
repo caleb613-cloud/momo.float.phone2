@@ -1,6 +1,7 @@
 // components/real-world/real-world-app.tsx — 現實世界：所在地、時區、天氣、節假日與角色世界觀。
 "use client";
 
+import type { CSSProperties } from "react";
 import { returnToChatInfo, takeChatInfoOrigin } from "@/lib/chat-info-return";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PageShell } from "@/components/ui/page-shell";
@@ -264,7 +265,7 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
               </div>
               <div className="rw-field">
                 <span className="rw-label">今年是第幾年</span>
-                <input className="rw-input" type="number" min={1} max={99999} value={cfg.eraYear > 0 ? cfg.eraYear + (new Date().getFullYear() - cfg.eraAnchor) : ""} placeholder="例：2391" onChange={e => { const n = Math.floor(Number(e.target.value)); updateChar(openChar.id, n > 0 ? { eraYear: Math.min(n, 99999), eraAnchor: new Date().getFullYear() } : { eraYear: 0, eraAnchor: 0 }); }} />
+                <input className="rw-input num-field" style={{ "--num-digits": 8 } as CSSProperties} type="number" min={1} max={99999} value={cfg.eraYear > 0 ? cfg.eraYear + (new Date().getFullYear() - cfg.eraAnchor) : ""} placeholder="例：2391" onChange={e => { const n = Math.floor(Number(e.target.value)); updateChar(openChar.id, n > 0 ? { eraYear: Math.min(n, 99999), eraAnchor: new Date().getFullYear() } : { eraYear: 0, eraAnchor: 0 }); }} />
                 <p className="rw-hint">明年會自動加一年</p>
               </div>
               <div className="rw-row">
