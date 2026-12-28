@@ -120,7 +120,7 @@ function MascotAvatar({ src, alt }: { src: string; alt: string }) {
 
 function UserAvatar({ identity }: { identity: UserIdentity | null }) {
     return (
-        <div className="chat-msg-avatar w-[40px] h-[40px] rounded-[20px] bg-[var(--c-page-body-bg)] shrink-0 flex items-center justify-center overflow-hidden">
+        <div className="chat-msg-avatar w-[40px] h-[40px] rounded-[20px] bg-[var(--c-page-body-bg)] shrink-0 flex items-center justify-center overflow-hidden" data-blank={identity?.avatarUrl ? undefined : ""}>
             {identity?.avatarUrl ? (
                 <img src={identity.avatarUrl} alt="Me" className="w-full h-full object-cover rounded-[20px]" />
             ) : (
