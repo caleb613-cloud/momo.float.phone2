@@ -71,6 +71,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_invites_v1",
           "float_invite_prefs_v1",
           "float_auto_schedule_prefs_v1",
+          "float_auto_api_paused_v1",
           "float_char_routine_v1",
           "float_char_goals_v1",
           "float_char_wallet_v1",
