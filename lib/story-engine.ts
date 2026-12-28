@@ -32,6 +32,7 @@ import { estimateTokens } from "./token-counter";
 import { STORY_HABIT_LINE } from "./story-meet";
 import { currentSummary, foldDroppedTurns, keptWords, storyTurnNotes } from "./story-continuity";
 import { buildStoryFilePrompt, extractStoryExtras, type StoryExtras, type StoryFileEdit, type StoryFileItem } from "./story-file";
+import { buildStoryWorldPrompt, extractStoryWorld, type StoryWorldEdit, type StoryWorldItem, type StoryWorldOp } from "./story-world";
 import type { StoryScriptState } from "./story-scripts";
 import { resolveContextRangeMode } from "./context-range";
 import { fillCardNames } from "./user-macro";
@@ -101,6 +102,8 @@ export type StoryGenerationOptions = {
   /** 這條劇情選的劇本，和故事檔案裡使用者自己改過的 */
   script?: StoryScriptState;
   fileEdits?: StoryFileEdit[];
+  /** 這一局有在記世界狀態才給；沒給就跟以前完全一樣 */
+  world?: { edits?: StoryWorldEdit[] };
   signal?: AbortSignal;
 };
 
@@ -145,6 +148,7 @@ export function buildStorySettingsPrompt(value: StoryCharacterSettings | undefin
 }
 
 export type StoryGenerationResult = StoryExtras & {
+  worldOps?: StoryWorldOp[];
   rawText: string;
   renderedText: string;
   storySummary: string;
@@ -267,7 +271,7 @@ export async function generateStoryCompletion(
   const preset = selectStoryPresetPrompts(resolvedPreset, options?.settings?.enabledPresetPromptIds);
   const effectiveFoldTags = options?.sessionFoldTags?.trim() || DEFAULT_STORY_FOLD_TAGS;
   const effectiveContextExcludedTags = options?.sessionContextExcludedTags?.trim() || DEFAULT_STORY_CONTEXT_EXCLUDED_TAGS;
-  const file: StoryFileContext = { script: options?.script, edits: options?.fileEdits, shown: [], canEnd: false };
+  const file: StoryFileContext = { script: options?.script, edits: options?.fileEdits, shown: [], canEnd: false, ...(options?.world ? { world: { edits: options.world.edits, shown: [] } } : {}) };
   const llmMessages = await buildStoryPromptMessages(
     characterId,
     history,
@@ -289,11 +293,14 @@ export async function generateStoryCompletion(
   const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, {
     characterName: character.name,
   }, { skipOutputRegex: true, includeReasoning: true, appId: "story", appTags: ["story"], signal: options?.signal, onFinishReason: reason => { finishReason = reason; } });
-  // 故事檔案、他那邊、結局先拆走；沒寫或寫壞就是沒有，正文照常
-  const { text: storyText, ...extras } = extractStoryExtras(rawOutput, { ...file, newId: () => `f-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` });
+  const newId = (mark: string) => () => `${mark}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  // 世界狀態寫在最後面，先拿走；再拆故事檔案、他那邊、結局。沒寫或寫壞就是沒有，正文照常
+  const world = file.world ? extractStoryWorld(rawOutput, { shown: file.world.shown, newId: newId("w"), finished: !llmCutReason(finishReason) }) : { text: rawOutput };
+  const { text: storyText, ...extras } = extractStoryExtras(world.text, { ...file, newId: newId("f") });
   // 正文已經寫完、只斷在後面的欄位：不算沒寫完
   const stopped = llmCutReason(finishReason);
-  const cut = stopped === "length" && /<\/content>/i.test(storyText) && /<(?:his_side|story_file|story_ending)\b/i.test(rawOutput.slice(rawOutput.toLowerCase().lastIndexOf("</content>"))) ? undefined : stopped;
+  const reachedWorld = file.world && /<story_world\b/i.test(rawOutput.slice(Math.max(0, rawOutput.toLowerCase().lastIndexOf("</think"))));
+  const cut = stopped === "length" && reachedWorld ? undefined : stopped === "length" && /<\/content>/i.test(storyText) && /<(?:his_side|story_file|story_ending)\b/i.test(rawOutput.slice(rawOutput.toLowerCase().lastIndexOf("</content>"))) ? undefined : stopped;
   // 整份回覆只剩欄位時不當成正文寫好了，照原文留著讓她看得到
   const parsed = parseStoryResponse(storyText || rawOutput, regexes, {
     summaryTag,
@@ -312,11 +319,12 @@ export async function generateStoryCompletion(
     presetName: preset?.name || "內建預設",
     ...(cut ? { cut } : {}),
     ...extras,
+    ...(world.worldOps ? { worldOps: world.worldOps } : {}),
   };
 }
 
 /** 這一輪送出去的故事檔案：回覆裡的編號要對回同一份 */
-type StoryFileContext = { script?: StoryScriptState; edits?: StoryFileEdit[]; shown: StoryFileItem[]; canEnd: boolean };
+type StoryFileContext = { script?: StoryScriptState; edits?: StoryFileEdit[]; shown: StoryFileItem[]; canEnd: boolean; world?: { edits?: StoryWorldEdit[]; shown: StoryWorldItem[] } };
 
 async function buildStoryPromptMessages(
   characterId: string,
@@ -458,6 +466,11 @@ async function buildStoryPromptMessages(
   file.shown = fileBlock.shown;
   file.canEnd = fileBlock.canEnd;
   messages.push({ role: "system", content: fileBlock.text });
+  if (file.world) {
+    const worldBlock = buildStoryWorldPrompt({ turns: history, edits: file.world.edits, names });
+    file.world.shown = worldBlock.shown;
+    messages.push({ role: "system", content: worldBlock.text });
+  }
   const continuity = storyTurnNotes({
     turns: truncatedHistory,
     userTexts: historyMessages.filter((message) => message.role === "user").map((message) => message.content),
@@ -509,7 +522,7 @@ export async function previewStoryPromptPayload(
     undefined,
     session?.participantIds || [characterId],
     session ? { independent: session.independentStory, inheritRecentMemory: session.inheritRecentMemory ?? true, startedAt: session.createdAt } : undefined,
-    { script: session?.script, edits: session?.fileEdits, shown: [], canEnd: false },
+    { script: session?.script, edits: session?.fileEdits, shown: [], canEnd: false, ...(session?.worldOn ? { world: { edits: session.worldEdits, shown: [] } } : {}) },
   );
   return {
     messages: previewMessagesForApi(apiConfig, preset, llmMessages),
