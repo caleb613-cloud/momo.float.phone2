@@ -230,7 +230,8 @@ export function collectCheckPhoneFactoryLines(contents: readonly string[]): Map<
 export function adaptCheckPhoneFactoryText(content: string, factoryLines: ReadonlyMap<string, ReadonlySet<string>>): string {
   if (!content || !content.includes("<checkphone_")) return content;
   return upgradeLegacyCheckPhoneAssetsExample(adaptTurnTypoFactoryText(content)).replace(SECTION, (section: string, id: string) => {
-    let next = section;
+    // 從電腦匯入的檔案換行可能是 CRLF，不統一就一行都對不上
+    let next = section.replace(/\r\n/g, "\n");
     for (const [legacy, fresh] of FACTORY_CHANGES[id] ?? []) next = swapBlock(next, legacy, fresh);
     const current = factoryLines.get(id);
     if (!current) return next;

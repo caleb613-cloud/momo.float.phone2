@@ -11,6 +11,7 @@ import * as time from "../../lib/character-time";
 import * as view from "../../lib/character-board-view";
 import { findNpcNameClashes } from "../../lib/npc-generator";
 import * as brief from "../../lib/brief-persona";
+import { characterDeletedNotice, characterDeleteFailure } from "../../lib/character-delete";
 import { mountFile } from "./helpers/mount-file";
 
 const APP = "components/phone-character-app.tsx";
@@ -128,7 +129,7 @@ function app(over: { deleting?: Promise<number>; exporting?: () => Promise<unkno
     store.saveCharacters([a, b]);
     const screen = mountFile(APP, "PhoneCharacterApp", {
         "@/lib/character-storage": { ...store, exportCharacterAsJson: over.exporting ?? (async () => "done"), exportCharacterAsPng: over.exporting }, "@/lib/character-version-storage": versions, "@/lib/character-view": { orderCharacters: (list: unknown) => list },
-        "@/lib/character-world-storage": { loadCharacterWorldGroups: () => [], CHARACTER_WORLDS_UPDATED_EVENT: "world" }, "@/lib/character-delete": { cleanupDeletedCharacter: async () => over.deleting ?? 0 },
+        "@/lib/character-world-storage": { loadCharacterWorldGroups: () => [], CHARACTER_WORLDS_UPDATED_EVENT: "world" }, "@/lib/character-delete": { characterDeletedNotice, characterDeleteFailure, cleanupDeletedCharacter: async () => { await over.deleting; return { memories: 0, phone: false }; } },
         "@/lib/character-worldbook-transfer": { collectCharacterWorldBooks: () => [] }, "@/lib/kv-db": { kvGet: () => "" },
         "@/lib/chat-storage": { loadChatContacts: () => [], addChatContact: (id: string) => contacts.push(id), createOrGetSession: () => ({ id: "s" }) },
     }, { ...env(), CustomEvent });

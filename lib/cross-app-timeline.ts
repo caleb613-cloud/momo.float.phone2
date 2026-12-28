@@ -5,6 +5,7 @@
 
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { readDwellingLayoutCache } from "./dwelling-storage";
+import { loadLinkedThreadsPosts } from "./threads-client";
 
 export type CrossAppSource = "threads" | "music" | "dwelling" | "hotnews";
 
@@ -31,7 +32,6 @@ const WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 const SUMMARY_MAX = 80;
 
 // 與 threads-client.ts 相同的 kv 鍵（只讀；鍵名改動時兩處同步）。
-const THREADS_POSTS_KEY = "float_threads_posts_v1";
 const THREADS_REPLIES_KEY = "float_threads_replies_v1";
 const MUSIC_RECENT_KEY = "float_music_recent_v1";
 const MUSIC_RECENT_MAX = 10;
@@ -92,13 +92,12 @@ function parseThreadsTime(value: string | undefined): number {
     return Date.parse(value.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
 }
 
-type RawPost = { id?: string; text?: string; timestamp?: string; media_type?: string };
 type RawReply = { id?: string; postId?: string; characterId?: string; characterName?: string; text?: string; createdAt?: number };
 
 function loadThreadsItems(characterId: string, userName: string, cutoffMs: number): CrossAppItem[] {
     const items: CrossAppItem[] = [];
     // 貼文最多 25 篇（API limit），回覆已有每篇上限；只取尾端再過濾。
-    const posts = readKvArray<RawPost>(THREADS_POSTS_KEY).slice(0, 25);
+    const posts = loadLinkedThreadsPosts().slice(0, 25);
     for (const post of posts) {
         const ms = parseThreadsTime(post?.timestamp);
         if (!post?.id || !Number.isFinite(ms) || ms < cutoffMs) continue;

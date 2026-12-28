@@ -7,13 +7,18 @@ import { appStyleRule, savedAppStyle } from "./app-styles";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { looksLikeJson, parseLlmJson } from "./llm-json";
 import { nextPaint } from "./next-paint";
+import { clipText } from "./clip-text";
+import { assertCharacterHere, isCharacterGone } from "./gone";
+import { parseGroupChatResponse } from "./group-chat-engine";
+import { AGREED, answerOf, conflictWith, sharedLength, sharesMatter, withoutDates } from "./memory-stance";
+import { entryInScenes, rememberActivationItems, scenesForTags } from "./worldbook-scenes";
 
 import { loadCharacters } from "./character-storage";
 import type { Character } from "./character-types";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
-import { MacroEngine } from "./macro-engine";
+import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
@@ -79,21 +84,34 @@ type HostQuestionResult = {
 
 const HOST_INCOMPLETE = "主持人這次沒寫完整，再試一次。";
 /** 停在半路：JSON 有好好收尾的照收，沒收尾的當成沒寫完 */
-const stoppedMidway = (raw: string, finish: string | undefined): boolean => Boolean(llmCutReason(finish)) && !/\}\s*(?:`{3}\s*)?$/.test(raw.trim());
+const stoppedMidway = (raw: string, finish: string | undefined): boolean => Boolean(llmCutReason(finish)) && !(/\}\s*(?:`{3}\s*)?$/.test(raw.trim()) && bracketsClosed(raw));
+/** 停在裡面某一層的 } 也像收尾：括號要成對才算寫完 */
+function bracketsClosed(raw: string): boolean {
+  const body = raw.slice(raw.search(/[{[]/), raw.lastIndexOf("}") + 1);
+  try { JSON.parse(body); return true; } catch { /* 格式有小毛病的看括號數 */ }
+  const count = (mark: string) => body.split(mark).length;
+  return count("{") === count("}") && count("[") === count("]");
+}
 
 /** 一段最多留多少字：原本 420；自己填了字數就跟著放寬，免得寫好的被切掉 */
 const articleParagraphCap = () => { const own = effectiveLengthLimit("interview"); return own ? Math.max(420, own.maxChars ?? LENGTH_MAX) : 420; };
 
-/** 專欄要幾段、幾題、能不能放大字引語：照這次實際錄到的，不逼模型補沒問過的題、沒說過的話 */
-function articleSizeLines(transcript: InterviewMessage[]): string[] {
+/** 實錄裡有幾題有人回答、嘉賓最長一句幾個字（一個表情算一個字） */
+function recordedSize(transcript: InterviewMessage[]): { answered: number; longest: number } {
   let answered = 0;
   let asked = false;
   let longest = 0;
   for (const message of transcript) {
     if (message.role === "host") { if (message.kind === "question") asked = true; continue; }
     if (asked) { answered += 1; asked = false; }
-    if (message.role === "character") longest = Math.max(longest, message.content.trim().length);
+    if (message.role === "character") longest = Math.max(longest, [...message.content.trim()].length);
   }
+  return { answered, longest };
+}
+
+/** 專欄要幾段、幾題、能不能放大字引語：照這次實際錄到的，不逼模型補沒問過的題、沒說過的話 */
+function articleSizeLines(transcript: InterviewMessage[]): string[] {
+  const { answered, longest } = recordedSize(transcript);
   const own = lengthLimitText("interview");
   return [
     own
@@ -117,11 +135,12 @@ function createId(prefix: string): string {
 }
 
 function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "")
+  // 該是文字的地方給了物件：當成沒寫，不變成 [object Object]
+  if (value && typeof value === "object") return "";
+  return clipText(String(value ?? "")
     .replace(/\u0000/g, "")
     .replace(/\r\n?/g, "\n")
-    .trim()
-    .slice(0, maxLength);
+    .trim(), maxLength);
 }
 
 function cleanArray(value: unknown, maxItems: number, maxLength: number): string[] {
@@ -136,7 +155,7 @@ function cleanArray(value: unknown, maxItems: number, maxLength: number): string
 export function parseHostQuestion(raw: string): HostQuestionResult | null {
   const parsed = parseLlmJson(raw);
   if (parsed && !Array.isArray(parsed)) return parsed as HostQuestionResult;
-  const plain = cleanText(unwrapModelFence(raw.replace(/<think>[\s\S]*?<\/think>/gi, "")), 240);
+  const plain = cleanText(unwrapModelFence(raw.replace(/<(think|thinking|thought|reasoning)>[\s\S]*?(?:<\/\1>|$)/gi, "")), 240);
   return plain && !looksLikeJson(raw) ? { question: plain } : null;
 }
 
@@ -172,6 +191,9 @@ function normalizeCharacterIds(characterIds: string | string[]): string[] {
   return [...new Set(source.map((id) => id.trim()).filter(Boolean))];
 }
 
+/** 同名的嘉賓名字後面加的座位 */
+const SEAT = /（嘉賓 \d+）$/;
+
 export function formatInterviewTranscript(
   messages: InterviewMessage[],
   characterName: string,
@@ -179,11 +201,18 @@ export function formatInterviewTranscript(
   characterNameById?: Record<string, string>,
 ): string {
   if (messages.length === 0) return "（暫無採訪實錄）";
+  const seats = Object.entries(characterNameById ?? {});
+  /** 同名的才加座位；沒有同名回空的，照舊用當時的名字 */
+  const seated = (id: string | undefined): string => {
+    const name = id ? characterNameById?.[id] : undefined;
+    if (!name || SEAT.test(name)) return name ?? "";
+    return seats.filter(([, other]) => other === name).length > 1 ? `${name}（嘉賓 ${seats.findIndex(([other]) => other === id) + 1}）` : "";
+  };
   return messages
     .map((message) => {
       if (message.role === "host") return `主持人 ${INTERVIEW_MAGAZINE_HOST_NAME}：${message.content}`;
       if (message.role === "character") {
-        const speakerName = message.speakerName
+        const speakerName = seated(message.speakerCharacterId) || message.speakerName
           || (message.speakerCharacterId ? characterNameById?.[message.speakerCharacterId] : undefined)
           || characterName;
         return `${speakerName}：${message.content}`;
@@ -220,7 +249,8 @@ function resolveInterviewUserIdentity(characterIds: string[], userIdentityId?: s
   const identities = loadUserIdentities();
   if (identities.length === 0) return null;
   if (userIdentityId) {
-    return identities.find((identity) => identity.id === userIdentityId) || identities[0];
+    // 選的那份刪掉了：不拿別份身分的資料頂替
+    return identities.find((identity) => identity.id === userIdentityId) ?? null;
   }
   const resolved = characterIds
     .map((characterId) => resolveUserIdentity(characterId, INTERVIEW_MAGAZINE_APP_ID))
@@ -230,33 +260,43 @@ function resolveInterviewUserIdentity(characterIds: string[], userIdentityId?: s
   return identities[0];
 }
 
-function formatCharacterCard(snapshot: InterviewCharacterSnapshot): string {
+/** 主持人、編輯讀的卡片和世界書：{{char}}、{{user}} 照那份資料是誰的換好 */
+function cardText(charName: string, userName: string): (text: string | undefined) => string {
+  const engine = new MacroEngine(charName, userName);
+  return (text) => text ? postProcessTrim(engine.expand(text.replace(/\{\{\s*(char|user)\s*\}\}/gi, (_whole, name: string) => `{{${name.toLowerCase()}}}`))).trim() : "";
+}
+
+function formatCharacterCard(snapshot: InterviewCharacterSnapshot, userName: string): string {
+  const fill = cardText(snapshot.name, userName);
   return [
     `姓名：${snapshot.name}`,
-    `人設：${snapshot.persona || "（未填寫）"}`,
-    `性格：${snapshot.personality || "（未填寫）"}`,
+    `人設：${fill(snapshot.persona) || "（未填寫）"}`,
+    `性格：${fill(snapshot.personality) || "（未填寫）"}`,
     `標籤：${snapshot.tags.length > 0 ? snapshot.tags.join("、") : "（無）"}`,
   ].join("\n");
 }
 
-function formatUserSnapshot(snapshot: InterviewUserSnapshot | null): string {
+function formatUserSnapshot(snapshot: InterviewUserSnapshot | null, guestListText: string): string {
   if (!snapshot) return "（未提供共同受訪者資料）";
+  const fill = cardText(guestListText, snapshot.name || "使用者");
   return [
     `姓名：${snapshot.name || "使用者"}`,
     snapshot.gender ? `性別：${snapshot.gender}` : "",
     snapshot.age ? `年齡：${snapshot.age}` : "",
     snapshot.occupation ? `職業：${snapshot.occupation}` : "",
-    snapshot.bio ? `簡介：${snapshot.bio}` : "",
-    snapshot.customSettings ? `補充設定：${snapshot.customSettings}` : "",
+    snapshot.bio ? `簡介：${fill(snapshot.bio)}` : "",
+    snapshot.customSettings ? `補充設定：${fill(snapshot.customSettings)}` : "",
   ].filter(Boolean).join("\n") || "（未提供共同受訪者資料）";
 }
 
 function snapshotWorldBooks(worldBooks: WorldBookConfig[]): InterviewWorldBookSnapshot[] {
+  // 跟嘉賓回答同一個場合：限定私聊、記憶整理用的條目不給主持人和編輯
+  const scenes = scenesForTags([INTERVIEW_MAGAZINE_APP_ID]);
   return filterActiveWorldBooks(worldBooks).map((book) => ({
     id: book.id,
     name: book.name,
     entries: (book.entries || [])
-      .filter((entry) => !entry.disable)
+      .filter((entry) => !entry.disable && entryInScenes(entry, scenes))
       .map((entry) => ({
         key: entry.key,
         comment: entry.comment,
@@ -265,7 +305,7 @@ function snapshotWorldBooks(worldBooks: WorldBookConfig[]): InterviewWorldBookSn
   }));
 }
 
-function formatWorldBooks(snapshot: InterviewWorldBookSnapshot[]): string {
+function formatWorldBooks(snapshot: InterviewWorldBookSnapshot[], fill: (text: string | undefined) => string): string {
   if (snapshot.length === 0) return "（未提供補充資料）";
   const lines: string[] = [];
   for (const book of snapshot) {
@@ -276,8 +316,8 @@ function formatWorldBooks(snapshot: InterviewWorldBookSnapshot[]): string {
     }
     book.entries.forEach((entry, index) => {
       lines.push(`${index + 1}. 關鍵詞：${entry.key || "（無）"}`);
-      if (entry.comment) lines.push(`說明：${entry.comment}`);
-      lines.push(`內容：${entry.content}`);
+      if (entry.comment) lines.push(`說明：${fill(entry.comment)}`);
+      lines.push(`內容：${fill(entry.content)}`);
     });
   }
   return lines.join("\n");
@@ -360,27 +400,44 @@ export function loadInterviewContextForGuests(characterIds: string[], userIdenti
   };
 }
 
-function getCharacterNameMap(context: InterviewContext): Record<string, string> {
-  return Object.fromEntries(context.guests.map((guest) => [guest.character.id, guest.character.name]));
+/** 嘉賓的稱呼；有同名的才加座位，實錄和點名分得出是哪一位 */
+function guestLabel(context: InterviewContext, guest: InterviewGuestContext): string {
+  const name = guest.character.name;
+  return context.guestNames.filter((other) => other === name).length > 1 ? `${name}（嘉賓 ${context.guests.indexOf(guest) + 1}）` : name;
 }
+
+function getCharacterNameMap(context: InterviewContext): Record<string, string> {
+  return Object.fromEntries(context.guests.map((guest) => [guest.character.id, guestLabel(context, guest)]));
+}
+
+const targetNames = (context: InterviewContext): string => context.guests.map((guest) => guestLabel(context, guest)).join("、");
 
 function findGuestContext(context: InterviewContext, characterId: string): InterviewGuestContext {
-  return context.guests.find((guest) => guest.character.id === characterId) || context.primaryGuest;
+  if (!characterId) return context.primaryGuest;
+  const guest = context.guests.find((item) => item.character.id === characterId);
+  // 指定的人不在這一期：不能由別位嘉賓代答
+  if (!guest) throw new ChatEngineError("這一題要問的嘉賓不在這一期裡，請重新選嘉賓再錄。");
+  return guest;
 }
 
-function resolveTargetGuest(context: InterviewContext, rawTarget?: string, fallbackCharacterId?: string): InterviewGuestContext {
-  const target = rawTarget?.trim();
+function resolveTargetGuest(context: InterviewContext, rawTarget?: unknown, fallbackCharacterId?: string): InterviewGuestContext {
+  const target = typeof rawTarget === "string" ? rawTarget.trim() : "";
+  const fallback = context.guests.find((guest) => guest.character.id === fallbackCharacterId);
+  /** 好幾位都符合：輪到的那位在裡面就是他 */
+  const pick = (guests: InterviewGuestContext[]) => fallback && guests.includes(fallback) ? fallback : guests[0];
   if (target) {
-    const exact = context.guests.find((guest) => guest.character.id === target || guest.character.name === target);
-    if (exact) return exact;
-    const fuzzy = context.guests.find((guest) => target.includes(guest.character.name) || guest.character.name.includes(target));
-    if (fuzzy) return fuzzy;
+    const byId = context.guests.find((guest) => guest.character.id === target) ?? context.guests.find((guest) => guest.character.name !== target && guestLabel(context, guest) === target);
+    if (byId) return byId;
+    const exact = context.guests.filter((guest) => guest.character.name === target);
+    if (exact.length) return pick(exact);
+    // 「小春」裡也有「春」：認最長的那個名字
+    const named = context.guests.filter((guest) => target.includes(guest.character.name));
+    const longest = Math.max(0, ...named.map((guest) => guest.character.name.length));
+    if (named.length) return pick(named.filter((guest) => guest.character.name.length === longest));
+    const partly = context.guests.filter((guest) => guest.character.name.includes(target));
+    if (partly.length) return pick(partly);
   }
-  if (fallbackCharacterId) {
-    const fallback = context.guests.find((guest) => guest.character.id === fallbackCharacterId);
-    if (fallback) return fallback;
-  }
-  return context.primaryGuest;
+  return fallback ?? context.primaryGuest;
 }
 
 function getOtherGuestNames(context: InterviewContext, currentCharacterId: string): string {
@@ -394,7 +451,7 @@ function formatGuestCards(context: InterviewContext): string {
   return context.guests
     .map((guest, index) => [
       `【嘉賓 ${index + 1}：${guest.character.name}】`,
-      formatCharacterCard(guest.characterSnapshot),
+      formatCharacterCard(guest.characterSnapshot, context.userName),
     ].join("\n"))
     .join("\n\n");
 }
@@ -404,7 +461,7 @@ function formatGuestWorldBooks(context: InterviewContext): string {
   return context.guests
     .map((guest) => [
       `【${guest.character.name} 的補充資料】`,
-      formatWorldBooks(guest.worldBookSnapshot),
+      formatWorldBooks(guest.worldBookSnapshot, cardText(guest.character.name, context.userName)),
     ].join("\n"))
     .join("\n\n");
 }
@@ -432,7 +489,7 @@ function buildHostBriefing(params: {
     "</guest_background>",
     "",
     "<user_profile>",
-    formatUserSnapshot(context.userSnapshot),
+    formatUserSnapshot(context.userSnapshot, context.guestListText),
     "</user_profile>",
     "",
     "<transcript>",
@@ -444,6 +501,7 @@ function buildHostBriefing(params: {
 
 async function callHostJson<T>(context: InterviewContext, systemPrompt: string, userPrompt: string, parse: (raw: string) => unknown = parseLlmJson): Promise<T | null> {
   let finish: string | undefined;
+  const present = context.guests.map((guest) => guest.character.id).filter((id) => !isCharacterGone(id));
   const raw = await sendLLMRequest(
     context.apiConfig,
     null,
@@ -455,6 +513,8 @@ async function callHostJson<T>(context: InterviewContext, systemPrompt: string, 
     { characterName: INTERVIEW_MAGAZINE_HOST_NAME, userName: context.userName },
     { skipOutputRegex: true, appId: INTERVIEW_MAGAZINE_APP_ID, onFinishReason: (reason) => { finish = reason; } },
   );
+  // 等的時候才被刪的：這次的結果不用。送出前就不在的不擋
+  present.forEach(assertCharacterHere);
   if (stoppedMidway(raw, finish)) throw new ChatEngineError("這次沒收完整，先留著目前錄到的，可以再試一次。");
   return parse(raw) as T | null;
 }
@@ -510,7 +570,7 @@ export async function generateHostOpening(
       "請生成開場：",
       "- intro：30-60 字，像雜誌影片欄目的開場白，點出本期主題、嘉賓和共同受訪者。",
       "- question：第一個問嘉賓的問題，35-70 字，具體、鋒利、不套話。",
-      `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${context.guestNames.join("、")}。`,
+      `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${targetNames(context)}。`,
       "",
       '返回格式：{"intro":"...","question":"...","targetGuest":"..."}',
     ].join("\n"),
@@ -541,7 +601,7 @@ export async function generateHostQuestion(params: {
 }): Promise<{ question: string; targetCharacterId?: string; targetCharacterName?: string }> {
   const context = loadInterviewContextForGuests(normalizeCharacterIds(params.characterIds), params.userIdentityId);
   const fallbackGuest = resolveTargetGuest(context, undefined, params.fallbackTargetCharacterId);
-  const targetLabel = params.target === "character" ? fallbackGuest.character.name : context.userName;
+  const targetLabel = params.target === "character" ? guestLabel(context, fallbackGuest) : context.userName;
   const briefing = buildHostBriefing({
     context,
     theme: params.theme,
@@ -565,7 +625,7 @@ export async function generateHostQuestion(params: {
       "- 30-70 字。",
       "- 避免“你怎麼看”“有什麼感受”這類泛問。",
       params.target === "user" ? "- 向使用者提問時，要把嘉賓剛才的話轉成使用者可回應的個人經驗或判斷。" : "- 向嘉賓提問時，要把使用者剛才的話拋回給嘉賓，製造真正的對談。",
-      params.target === "character" ? `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${context.guestNames.join("、")}。` : "",
+      params.target === "character" ? `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${targetNames(context)}。` : "",
       "",
       params.target === "character"
         ? '返回格式：{"question":"...","targetGuest":"..."}'
@@ -585,39 +645,34 @@ export async function generateHostQuestion(params: {
   };
 }
 
-export async function generateCharacterInterviewAnswer(params: {
+type AnswerParams = {
   theme: string;
-  characterIds: string | string[];
-  characterId: string;
-  userIdentityId?: string;
   question: string;
   transcript: InterviewMessage[];
   round: number;
   lastUserAnswer?: string;
-}): Promise<string> {
-  await nextPaint(); // 先讓「生成中」畫出來
-  const context = loadInterviewContextForGuests(normalizeCharacterIds(params.characterIds), params.userIdentityId);
-  const guest = findGuestContext(context, params.characterId);
-  const transcript = formatInterviewTranscript(params.transcript, guest.character.name, context.userName, getCharacterNameMap(context));
+};
+
+const guestTranscript = (context: InterviewContext, guest: InterviewGuestContext, transcript: InterviewMessage[]): string =>
+  formatInterviewTranscript(transcript, guest.character.name, context.userName, getCharacterNameMap(context));
+
+/** 嘉賓回答：實際送出和提示詞預覽用同一份。近況在這裡才讀，照現在的開關和撤回 */
+function buildAnswerMessages(context: InterviewContext, guest: InterviewGuestContext, params: AnswerParams, memories: { longTerm: string; core: string }): LLMMessage[] {
+  const transcript = guestTranscript(context, guest, params.transcript);
   const characterAnswerHistory = params.transcript
     .filter((message) => message.role === "character" && (!message.speakerCharacterId || message.speakerCharacterId === guest.character.id))
     .map((message) => message.content)
     .join("\n\n");
-
-  // 嘉賓回答要帶自己的記憶（與共創同一套召回），不然被問到自己的經歷時什麼都想不起來。
-  const memConfig = loadMemoryConfig();
-  const recallQuery = [params.theme, params.question, params.lastUserAnswer || "", transcript.slice(-1500)]
-    .filter(Boolean)
-    .join("\n");
   const { recentBlocks, unifiedRecentItems } = prepareShortTermContext(
     guest.character.id,
     INTERVIEW_MAGAZINE_APP_ID,
     { history: [], userName: context.userName },
   );
-  const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(guest.character.id, recallQuery, memConfig).catch(() => null),
-    retrieveCoreMemoriesForPrompt(guest.character.id, memConfig).catch(() => null),
-  ]);
+  // 條目設了「只看最近幾則」時照實錄一則一則算；現在這一題連同主題是最近的一則
+  const worldBookActivationContext = `${params.theme}\n${params.question}\n${transcript}`;
+  const said = params.transcript.map((message) => message.content);
+  if (said.at(-1) === params.question) said.pop();
+  rememberActivationItems(worldBookActivationContext, [...said, `${params.theme}\n${params.question}`]);
 
   const llmMessages = assemblePromptPayload({
     character: guest.character,
@@ -628,11 +683,11 @@ export async function generateCharacterInterviewAnswer(params: {
     userIdentity: context.userIdentity,
     appId: INTERVIEW_MAGAZINE_APP_ID,
     appTags: ["interview_magazine", "answer"],
-    longTermMemories: memories ? formatLongTermMemories(memories) : "",
-    coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
+    longTermMemories: memories.longTerm,
+    coreMemories: memories.core,
     recentBlocks,
     unifiedRecentItems,
-    worldBookActivationContext: `${params.theme}\n${params.question}\n${transcript}`,
+    worldBookActivationContext,
     interviewTheme: params.theme,
     interviewHostName: INTERVIEW_MAGAZINE_HOST_NAME,
     interviewGuests: context.guestListText,
@@ -647,7 +702,60 @@ export async function generateCharacterInterviewAnswer(params: {
     interviewCharacterAnswerHistory: characterAnswerHistory,
   });
 
-  llmMessages.push({ role: "system", content: interviewStyle(context) });
+  llmMessages.push({
+    role: "system",
+    content: [
+      interviewStyle(context),
+      // 他說的話其他嘉賓都看得到：跟群聊同一條
+      context.guests.length > 1 ? `你和${context.userName}的私聊，同場其他嘉賓都看不到：不要把私聊的事變成訪談的話題，也不要說出私聊的內容。` : "",
+    ].filter(Boolean).join("\n"),
+  });
+  return llmMessages;
+}
+
+const NO_ANSWER = "嘉賓這次沒有好好回答，請再試一次。";
+
+/** 只留這位嘉賓自己說的：替使用者、主持人、其他嘉賓寫的台詞拿掉，認法跟群聊同一套 */
+function ownWords(answer: string, context: InterviewContext, guest: InterviewGuestContext): string {
+  const speakers = new Map<string, string>([
+    ["主持人", "host"], [INTERVIEW_MAGAZINE_HOST_NAME, "host"], [`主持人 ${INTERVIEW_MAGAZINE_HOST_NAME}`, "host"],
+    [context.userName, "user"], ["使用者", "user"], ["{{user}}", "user"],
+    ...context.guests.map((item): [string, string] => [item.character.name, item.character.id]),
+    [guest.character.name, guest.character.id], ["我", guest.character.id],
+  ]);
+  return parseGroupChatResponse(`[我]:\n${answer}`, speakers, context.userName)
+    .filter((part) => part.characterId === guest.character.id)
+    .map((part) => part.responseText)
+    .join("\n");
+}
+
+export async function generateCharacterInterviewAnswer(params: AnswerParams & {
+  characterIds: string | string[];
+  characterId: string;
+  userIdentityId?: string;
+}): Promise<string> {
+  await nextPaint(); // 先讓「生成中」畫出來
+  const characterIds = normalizeCharacterIds(params.characterIds);
+  const before = loadInterviewContextForGuests(characterIds, params.userIdentityId);
+  const guestId = findGuestContext(before, params.characterId).character.id;
+
+  // 嘉賓回答要帶自己的記憶（與共創同一套召回），不然被問到自己的經歷時什麼都想不起來。
+  const memConfig = loadMemoryConfig();
+  const recallQuery = [params.theme, params.question, params.lastUserAnswer || "", guestTranscript(before, findGuestContext(before, guestId), params.transcript).slice(-1500)]
+    .filter(Boolean)
+    .join("\n");
+  const [memories, coreMemories] = await Promise.all([
+    retrieveMemoriesForPrompt(guestId, recallQuery, memConfig).catch(() => null),
+    retrieveCoreMemoriesForPrompt(guestId, memConfig).catch(() => null),
+  ]);
+
+  // 查記憶要等一下：這段時間撤回的、關掉的、改過的，照送出這一刻的重讀
+  const context = loadInterviewContextForGuests(characterIds, params.userIdentityId);
+  const guest = findGuestContext(context, guestId);
+  const llmMessages = buildAnswerMessages(context, guest, params, {
+    longTerm: memories ? formatLongTermMemories(memories) : "",
+    core: coreMemories ? formatCoreMemories(coreMemories) : "",
+  });
 
   let finish: string | undefined;
   const raw = await sendLLMRequest(
@@ -658,12 +766,19 @@ export async function generateCharacterInterviewAnswer(params: {
     { characterName: guest.character.name, userName: context.userName },
     { appId: INTERVIEW_MAGAZINE_APP_ID, appTags: ["interview_magazine", "answer"], onFinishReason: (reason) => { finish = reason; } },
   );
+  assertCharacterHere(guestId);
   if (llmCutReason(finish)) throw new ChatEngineError("嘉賓這次話沒說完，先留著目前錄到的，可以再試一次。");
 
-  const answer = unwrapModelFence(raw);
+  let answer = unwrapModelFence(raw);
   // 照主持人的格式回（一段 JSON）就不是嘉賓的話：說沒答成，讓她重試
-  if (/^\s*\{[\s\S]*"(?:question|intro|targetGuest)"\s*:/.test(answer)) throw new ChatEngineError("嘉賓這次沒有好好回答，請再試一次。");
-  return cleanText(answer, 1000) || "（沉默了一會兒）這個問題，我需要從一個很小的地方說起。";
+  if (/^\s*\{[\s\S]*"(?:question|intro|targetGuest)"\s*:/.test(answer)) throw new ChatEngineError(NO_ANSWER);
+  if (/^\s*[{[]/.test(answer) && looksLikeJson(answer)) {
+    const parsed = parseLlmJson(answer) as Record<string, unknown> | null;
+    answer = cleanText(parsed?.answer ?? parsed?.content ?? parsed?.text, 1000);
+  }
+  const own = cleanText(ownWords(answer, context, guest), 1000);
+  if (!own) throw new ChatEngineError(NO_ANSWER);
+  return own;
 }
 
 /** 專欄成稿：實際送出和提示詞預覽用同一份 */
@@ -736,7 +851,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
           "請生成開場：",
           "- intro：30-60 字，像雜誌影片欄目的開場白，點出本期主題、嘉賓和共同受訪者。",
           "- question：第一個問嘉賓的問題，35-70 字，具體、鋒利、不套話。",
-          `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${context.guestNames.join("、")}。`,
+          `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${targetNames(context)}。`,
           "",
           '返回格式：{"intro":"...","question":"...","targetGuest":"..."}',
         ].join("\n")),
@@ -771,12 +886,12 @@ export async function previewInterviewMagazinePromptPayload(params: {
         content: toneAfter([
           briefing,
           "",
-          `請提出下一問，提問對象需要是本期嘉賓之一。預設可問：${fallbackGuest.character.name}。`,
+          `請提出下一問，提問對象需要是本期嘉賓之一。預設可問：${guestLabel(context, fallbackGuest)}。`,
           "- 問題必須自然承接上一輪回答。",
           "- 30-70 字。",
           "- 避免“你怎麼看”“有什麼感受”這類泛問。",
           "- 向嘉賓提問時，要把使用者剛才的話拋回給嘉賓，製造真正的對談。",
-          `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${context.guestNames.join("、")}。`,
+          `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${targetNames(context)}。`,
           "",
           '返回格式：{"question":"...","targetGuest":"..."}',
         ].join("\n")),
@@ -801,37 +916,57 @@ export async function previewInterviewMagazinePromptPayload(params: {
   }
 
   const guest = context.primaryGuest;
-  const transcriptText = formatInterviewTranscript(transcript, context.character.name, context.userName, getCharacterNameMap(context));
-  const llmMessages = assemblePromptPayload({
-    character: guest.character,
-    history: [],
-    preset: guest.preset,
-    worldBooks: guest.worldBooks,
-    regexes: guest.regexes,
-    userIdentity: context.userIdentity,
-    appId: INTERVIEW_MAGAZINE_APP_ID,
-    appTags: ["interview_magazine", "answer"],
-    worldBookActivationContext: `${params.theme}\n${params.question || "請談談你此刻最想回應的問題。"}\n${transcriptText}`,
-    interviewTheme: params.theme,
-    interviewHostName: INTERVIEW_MAGAZINE_HOST_NAME,
-    interviewGuests: context.guestListText,
-    interviewGuestCount: String(context.guests.length),
-    interviewCurrentGuest: guest.character.name,
-    interviewOtherGuests: getOtherGuestNames(context, guest.character.id),
-    interviewQuestion: params.question || "請談談你此刻最想回應的問題。",
-    interviewTranscript: transcriptText,
-    interviewPhase: "嘉賓回答主持人問題",
-    interviewRound: "1",
-    interviewUserAnswer: "",
-    interviewCharacterAnswerHistory: "",
+  const coreMemories = await retrieveCoreMemoriesForPrompt(guest.character.id, loadMemoryConfig()).catch(() => null);
+  const llmMessages = buildAnswerMessages(context, guest, {
+    theme: params.theme,
+    question: params.question || "請談談你此刻最想回應的問題。",
+    transcript,
+    round: transcript.filter((message) => message.role === "character").length + 1,
+    lastUserAnswer: transcript.filter((message) => message.role === "user").at(-1)?.content,
+  }, {
+    // 照題目想起的記憶要用到 API 才查得準，預覽不查
+    longTerm: "（預覽省略：照這一題想起的長期記憶，實際送出時才會查，有想起才會帶。）",
+    core: coreMemories ? formatCoreMemories(coreMemories) : "",
   });
-  llmMessages.push({ role: "system", content: interviewStyle(context) });
   return {
     messages: previewMessagesForApi(guest.apiConfig, guest.preset, llmMessages),
     characterName: `在場:${guest.character.name}`,
     model: guest.apiConfig.defaultModel,
     presetName: guest.preset?.name ?? "內建預設",
   };
+}
+
+const REFUSED = /不(?:太|是很|怎麼)?(?:想|要|願|會|能|去|行|可能|答應|同意|肯)|拒絕|沒辦法|無法/;
+const UNSURE = /[不沒未無]|是否|拒絕|能否|可否|請|考慮/;
+const SUPPOSED = /如果|要是|除非|希望/;
+
+/** 摘要寫誰答應了，實錄裡他最後講到那件事卻是明白說不要：那一句不記。看不準的照留 */
+function dropReversedPromises(summary: string, transcript: InterviewMessage[], context: InterviewContext): string {
+  const people = [
+    ...context.guests.map((guest) => ({ name: guest.character.name, said: (message: InterviewMessage) => message.role === "character" && message.speakerCharacterId === guest.character.id })),
+    ...["{{user}}", context.userName].map((name) => ({ name, said: (message: InterviewMessage) => message.role === "user" })),
+  ].filter((person, _index, all) => all.filter((other) => other.name === person.name).length === 1);
+  const refused = (person: typeof people[number], matter: string): boolean => {
+    // 反問、假設、以前的想法不算表態
+    const lines = transcript.filter(person.said).map((message) => (message.content.match(/[^。！？!?\n]+[。！？!?]?/g) ?? [])
+      .filter((part) => !/[?？]$|嗎|本來|原本|以前/.test(part) && !SUPPOSED.test(part)).join(""));
+    // 只有「去看」兩個字一樣，不算同一件事
+    const enough = Math.min(3, withoutDates(matter).replace(/[|了]/g, "").length);
+    const last = enough < 2 ? -1 : lines.map((line) => sharedLength(matter, line) >= enough).lastIndexOf(true);
+    if (last < 0 || !REFUSED.test(lines[last])) return false;
+    // 後來鬆口了：摘要沒寫錯
+    if (lines.slice(last + 1).some((line) => answerOf(line) === "yes" || AGREED.test(line) || (sharesMatter(matter, line) && !REFUSED.test(line)))) return false;
+    return conflictWith(matter, { text: lines[last], speaker: "him" }, { user: context.userName, she: "" }) === "跟你說的意思相反";
+  };
+  return (summary.match(/[^。！？!?；;\n]+[。！？!?；;\n]*/g) ?? []).filter((sentence) => {
+    const verb = /答應|同意|願意/.exec(sentence);
+    if (!verb) return true;
+    const head = sentence.slice(0, verb.index);
+    if (SUPPOSED.test(sentence) || UNSURE.test(head.split(/[，,、]/).at(-1)!)) return true;
+    const who = people.map((person) => ({ person, at: head.lastIndexOf(person.name) })).filter((item) => item.at >= 0).sort((a, b) => b.at - a.at)[0];
+    const matter = sentence.slice(verb.index + verb[0].length).split(/[，,。！？!?；;\n]/)[0];
+    return !who || UNSURE.test(matter) || !refused(who.person, matter);
+  }).join("").trim();
 }
 
 export async function composeInterviewArticle(params: {
@@ -850,7 +985,7 @@ export async function composeInterviewArticle(params: {
     throw new ChatEngineError("文章沒有生成成功，請再試一次。");
   }
 
-  const fallbackTitle = params.theme.slice(0, 10) || "未命名訪談";
+  const fallbackTitle = clipText(params.theme, 10) || "未命名訪談";
   const article: InterviewArticle = {
     title: cleanText(result?.title, 40) || fallbackTitle,
     subtitle: cleanText(result?.subtitle, 90),
@@ -858,11 +993,11 @@ export async function composeInterviewArticle(params: {
     pullQuote: cleanText(result?.pullQuote, 80),
     qa: Array.isArray(result?.qa)
       ? result!.qa!.map((item) => ({
-        q: cleanText((item as Record<string, unknown>).q, 140),
-        a: cleanText((item as Record<string, unknown>).a, 220),
-      })).filter((item) => item.q && item.a).slice(0, 3)
+        q: cleanText((item as Partial<typeof item> | null)?.q, 140),
+        a: cleanText((item as Partial<typeof item> | null)?.a, 220),
+      })).filter((item) => item.q && item.a).slice(0, Math.min(3, recordedSize(params.transcript).answered))
       : [],
-    memorySummary: cleanText(result?.memorySummary, 360),
+    memorySummary: dropReversedPromises(cleanText(result?.memorySummary, 360), params.transcript, context),
   };
 
   // 模型沒給記憶摘要時就留空，不寫編出來的記憶。

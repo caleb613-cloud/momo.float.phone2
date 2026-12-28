@@ -1,6 +1,6 @@
 // lib/dream-wake.ts — 夢醒之後：他在自己真實的此刻醒來（所在地、時間、日程、世界觀照真實設定），寫一段他自己的反應。
 // 偷看一場夢與寫一場夢共用。醒來段落只存在夢境劇場，不寫回聊天與記憶。
-import { effectiveLengthLimit, LENGTH_MAX, lengthLimitText } from "./length-limits";
+import { lengthLimitText } from "./length-limits";
 import { formatZonedChineseDateTime, getSystemTimeZone, getZonedWeekday, normalizeTimeZone } from "./character-time";
 import { getCurrentCalendarScheduleForPrompt, loadCalendarWeekPlan, zonedWallClock } from "./calendar-storage";
 import { formatIsoDate, getWeekStartIso } from "./calendar-utils";
@@ -11,10 +11,12 @@ import { buildAppRealWorldBlock, isAiSelfCharacter } from "./real-world/prompt";
 
 export const DREAM_WAKE_MIN_CHARS = 300;
 export const DREAM_WAKE_MAX_CHARS = 500;
-/** 醒來那段寫多長：設定裡填了夢境字數就照填的 */
+/** 入夢（偷看一場夢）的醒來固定這麼長：夢本身就短，不跟著設定裡的夢境字數變長 */
+export const DREAM_PEEK_WAKE_MIN_CHARS = 200;
+export const DREAM_PEEK_WAKE_MAX_CHARS = 300;
+const PEEK_WAKE_LENGTH = `這一段只寫 ${DREAM_PEEK_WAKE_MIN_CHARS}～${DREAM_PEEK_WAKE_MAX_CHARS} 字，禁止超過 ${DREAM_PEEK_WAKE_MAX_CHARS} 字`;
+/** 寫一場夢的醒來寫多長：設定裡填了夢境字數就照填的 */
 export const dreamWakeLengthText = (): string => lengthLimitText("dream") || `${DREAM_WAKE_MIN_CHARS}～${DREAM_WAKE_MAX_CHARS} 字`;
-/** 收到後最多留多少字（再放寬一些）：填得比原本長就跟著放寬 */
-export const dreamWakeMaxChars = (): number => { const own = effectiveLengthLimit("dream"); return own ? Math.max(DREAM_WAKE_MAX_CHARS, own.maxChars ?? LENGTH_MAX) : DREAM_WAKE_MAX_CHARS; };
 
 /** 他醒來的這一刻：時間、正在進行的日程、今天接下來的安排，加上現實世界段（世界觀、所在地、天氣）。讀不到的就不寫。 */
 export function buildDreamWakeReality(input: { characterId: string; name: string; userName: string; timeZone?: string | null; now?: Date }): string {
@@ -56,11 +58,11 @@ function toMinutes(t: string): number {
   return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
 }
 
-/** 醒來段落的寫法。lastWake：上一次醒來寫的（節錄），用來避開同樣的動作。aware：他在夢裡知不知道是夢。lengthByUser：寫一場夢時，她寫明醒來要多長就照她的，字數只是沒寫明時的預設。 */
+/** 醒來段落的寫法。lastWake：上一次醒來寫的（節錄），用來避開同樣的動作。aware：他在夢裡知不知道是夢。lengthByUser：寫一場夢時才是 true，她寫明醒來要多長就照她的，字數只是沒寫明時的預設；入夢是 false，固定短短一段。 */
 export function dreamWakeRules(names: { char: string; user: string }, aware: boolean, cast?: DreamCast, lengthByUser = false, lastWake = ""): string[] {
   const { char, user } = names;
   return [
-    `- 這一段寫的是夢結束後，${char}在現實裡醒來，第三人稱。${lengthByUser ? `長短先照${user}的：主題或夢裡寫明醒來要多長、幾句，就照那個寫，禁止湊到下面的字數，短到一句就不用分段；沒有寫明才是 ` : ""}${dreamWakeLengthText()}，分成幾段。`,
+    `- 這一段寫的是夢結束後，${char}在現實裡醒來，第三人稱。${lengthByUser ? `長短先照${user}的：主題或夢裡寫明醒來要多長、幾句，就照那個寫，禁止湊到下面的字數，短到一句就不用分段；沒有寫明才是 ${dreamWakeLengthText()}` : PEEK_WAKE_LENGTH}，分成幾段。`,
     `- 醒來只有${char}一個人：這一段不套用對白句數的要求，可以完全沒有對白；禁止為了湊句數編出旁人、電話或對話。`,
     `- 醒來的地點、時間、狀態照上面「你醒來的此刻」與現實世界的設定：在自己平常會在的地方、這個時間該做的事（例如快遲到、該去上班、還能再賴一下）；不要另編地點。`,
     `- ${user}不在身邊：${char}是一個人在自己的世界醒來；如果你們隔著世界，就更不可能在身邊。不要寫${user}出現、說話或做任何事，也不要替${user}編造現實裡的言行。`,

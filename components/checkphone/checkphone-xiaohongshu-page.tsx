@@ -17,7 +17,7 @@ import type {
   CheckPhoneXiaohongshuTone,
 } from "@/lib/checkphone-config";
 import { generateCheckPhoneXiaohongshu } from "@/lib/checkphone-engine";
-import { clearPhoneSnapshot, loadPhoneSnapshot, savePhoneSnapshot } from "@/lib/checkphone-storage";
+import { clearPhoneSnapshot, loadPhoneSnapshot, savePhoneSnapshot, XHS_READ_THREADS_STORAGE_PREFIX } from "@/lib/checkphone-storage";
 import { normalizeBilingualTextInput, splitBilingualText } from "@/lib/bilingual-text";
 import { kvGet, kvSet } from "@/lib/kv-db";
 
@@ -37,7 +37,6 @@ const XHS_TABS: Array<{ id: XiaohongshuTabId; label: string; icon?: typeof House
 ];
 
 const XHS_DECOR_CATEGORIES = ["推薦", "影片", "直播", "短劇", "穿搭", "彩妝"] as const;
-const XHS_READ_THREADS_STORAGE_PREFIX = "checkphone:xiaohongshu:readThreads";
 
 function getReadThreadsStorageKey(characterId: string, snapshotUpdatedAt: string): string {
   return `${XHS_READ_THREADS_STORAGE_PREFIX}:${characterId}:${snapshotUpdatedAt}`;
@@ -56,6 +55,13 @@ function loadReadThreadIds(characterId: string, snapshotUpdatedAt: string): Set<
 function saveReadThreadIds(characterId: string, snapshotUpdatedAt: string, ids: Set<string>): void {
   if (typeof window === "undefined" || !snapshotUpdatedAt) return;
   kvSet(getReadThreadsStorageKey(characterId, snapshotUpdatedAt), JSON.stringify([...ids]));
+}
+
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null;
+
+/** 第一個完整的字；表情不切成半個 */
+function firstChar(text: string): string {
+  return (segmenter ? segmenter.segment(text)[Symbol.iterator]().next().value?.segment : Array.from(text)[0]) ?? "";
 }
 
 function formatCount(count: number): string {
@@ -297,7 +303,7 @@ function XiaohongshuCommentList({ comments }: { comments: CheckPhoneXiaohongshuN
         const replyTargetName = replyDepth > 0 ? getCommentReplyTargetName(comments, comment) : "";
         return (
           <div key={comment.id} className={`cp-xhs-comment-card cp-xhs-comment-card--depth-${visualReplyDepth}`}>
-            <div className="cp-xhs-comment-avatar">{comment.authorName.slice(0, 1)}</div>
+            <div className="cp-xhs-comment-avatar">{firstChar(comment.authorName)}</div>
             <div className="cp-xhs-comment-content">
               <strong>
                 {comment.authorName}
@@ -345,7 +351,7 @@ function XiaohongshuNoteCard({
         <p><CheckPhoneBilingualText text={note.body} tone="xiaohongshu" /></p>
         <div className="cp-xhs-note-foot">
           <div className="cp-xhs-note-author">
-            <div className="cp-xhs-note-author-avatar">{note.authorName.slice(0, 1)}</div>
+            <div className="cp-xhs-note-author-avatar">{firstChar(note.authorName)}</div>
             <span>{note.authorName}</span>
           </div>
           <em className={note.liked ? "is-liked" : ""}>
@@ -408,6 +414,9 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
     };
   }, []);
 
+  // 重新整理拿到新內容後，進頁時讀到的舊資料晚到就不套用
+  const freshRef = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
     setLoaded(false);
@@ -423,9 +432,10 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
     setReadThreadIds(new Set());
     setProfileTopbarVisible(false);
     setVideoCommentsOpen(false);
+    const seq = freshRef.current;
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneXiaohongshuPayload>(character.id, "xiaohongshu");
-      if (cancelled) return;
+      if (cancelled || seq !== freshRef.current) return;
       setSnapshot(cached);
       setReadThreadIds(cached ? loadReadThreadIds(character.id, cached.updatedAt) : new Set());
       setLoaded(true);
@@ -468,6 +478,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
         payload,
       };
       await savePhoneSnapshot(nextSnapshot);
+      freshRef.current += 1;
       setSnapshot(nextSnapshot);
       setSelectedNoteId(null);
       setSelectedThreadId(null);
@@ -553,8 +564,8 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
       + payload.messageThreads.filter((thread) => isThreadVisibleUnread(thread, readThreadIds)).length;
   }, [payload, readThreadIds]);
   const xiaohongshuNumericId = useMemo(
-    () => makeXiaohongshuNumericId(`${character.id}:${character.name}`),
-    [character.id, character.name],
+    () => makeXiaohongshuNumericId(character.id),
+    [character.id],
   );
   const videoMovableStyle: CSSProperties = {
     transform: `translate3d(0, ${videoDragOffset}px, 0)`,
@@ -613,7 +624,10 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
   }, [activeNote?.id, activeVideoCaption, videoCaptionExpanded]);
 
   const backAction = activeNote
-    ? () => setSelectedNoteId(null)
+    ? () => {
+        cancelVideoSettle();
+        setSelectedNoteId(null);
+      }
     : activeThread
       ? () => setSelectedThreadId(null)
       : onBack;
@@ -622,8 +636,8 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
     if (isThreadUnread(thread)) {
       setReadThreadIds((current) => {
         if (current.has(thread.id)) return current;
-        const next = new Set(current);
-        next.add(thread.id);
+        // 併上已存的，別的畫面讀過的不蓋掉
+        const next = new Set([...loadReadThreadIds(character.id, snapshot?.updatedAt ?? ""), ...current, thread.id]);
         if (snapshot?.updatedAt) {
           saveReadThreadIds(character.id, snapshot.updatedAt, next);
         }
@@ -702,6 +716,18 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
     }, 190);
   }
 
+  /** 停掉還沒完成的換片，畫面回到目前這支 */
+  function cancelVideoSettle() {
+    if (videoSettleTimerRef.current !== null) {
+      window.clearTimeout(videoSettleTimerRef.current);
+      videoSettleTimerRef.current = null;
+    }
+    videoSwipeStartRef.current = null;
+    setVideoDragSettling(false);
+    setVideoDragOffset(0);
+    setVideoDragDirection(null);
+  }
+
   function animateSiblingVideo(direction: "previous" | "next"): boolean {
     if (!activeNoteIsVideo || videoCommentsOpen) return false;
     const nextVideo = getSiblingVideo(direction);
@@ -720,8 +746,8 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
     event.preventDefault();
     const now = Date.now();
     if (now - videoLastWheelAtRef.current < 520) return;
-    videoLastWheelAtRef.current = now;
-    animateSiblingVideo(event.deltaY > 0 ? "next" : "previous");
+    // 到頭沒換片就不算一次，反向立刻有效
+    if (animateSiblingVideo(event.deltaY > 0 ? "next" : "previous")) videoLastWheelAtRef.current = now;
   }
 
   function handleVideoTouchStart(event: TouchEvent<HTMLDivElement>) {
@@ -801,7 +827,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
 
           <section className="cp-xhs-video-meta">
             <div className="cp-xhs-video-author-row">
-              <div className="cp-xhs-video-author-avatar">{note.authorName.slice(0, 1)}</div>
+              <div className="cp-xhs-video-author-avatar">{firstChar(note.authorName)}</div>
               <strong>{note.authorName}</strong>
               <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button">關注</button>
               <time>{makeXiaohongshuNoteTimeLabel(note).replace(/^發布於\s*/, "")}</time>
@@ -996,7 +1022,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
                           onClick={() => handleThreadOpen(thread)}
                         >
                           <div className={`cp-xhs-thread-avatar cp-xhs-thread-avatar--tone-${(index % 6) + 1}`}>
-                            {thread.type === "group" ? "群" : thread.name.slice(0, 1)}
+                            {thread.type === "group" ? "群" : firstChar(thread.name)}
                           </div>
                           <div className="cp-xhs-thread-meta">
                             <div className="cp-xhs-thread-text">
@@ -1025,7 +1051,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
                     <div className="cp-xhs-profile-cover" aria-hidden="true" />
                     <div className="cp-xhs-profile-main">
                       <div className="cp-xhs-profile-avatar-wrap">
-                        <div className="cp-xhs-profile-avatar">{payload.profile.name.slice(0, 1)}</div>
+                        <div className="cp-xhs-profile-avatar">{firstChar(payload.profile.name)}</div>
                         <span>+</span>
                       </div>
                       <div className="cp-xhs-profile-meta">
@@ -1036,7 +1062,6 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
                     </div>
                     <div className="cp-xhs-profile-bio">
                       <p><CheckPhoneBilingualText text={payload.profile.bio} tone="xiaohongshu" /></p>
-                      <em>♂</em>
                     </div>
                     <div className="cp-xhs-profile-actions">
                       <div className="cp-xhs-profile-stats">
@@ -1128,6 +1153,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
             onTouchStart={handleVideoTouchStart}
             onTouchMove={handleVideoTouchMove}
             onTouchEnd={handleVideoTouchEnd}
+            onTouchCancel={cancelVideoSettle}
           >
             <header className="cp-xhs-video-detail-topbar">
               <button type="button" onClick={backAction} aria-label="返回">
@@ -1158,7 +1184,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
                 <svg width="24" height="24" viewBox="0 0 24 24" fill={activeNote.saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
                 <span>{formatCount(activeNoteEngagementCounts?.saveCount ?? activeNote.saveCount)}</span>
               </button>
-              <button type="button" className="cp-xhs-video-action" onClick={() => setVideoCommentsOpen(true)} aria-label="打開留言">
+              <button type="button" className="cp-xhs-video-action" onClick={() => { cancelVideoSettle(); setVideoCommentsOpen(true); }} aria-label="打開留言">
                 <MessageCircleMore size={24} strokeWidth={2.1} />
                 <span>{formatCount(activeNoteEngagementCounts?.commentCount ?? activeNote.commentCount)}</span>
               </button>
@@ -1188,7 +1214,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
                 <ChevronLeft size={24} strokeWidth={2.5} />
               </button>
               <div className="cp-xhs-detail-author-info">
-                <div className="cp-xhs-detail-avatar">{activeNote.authorName.slice(0, 1)}</div>
+                <div className="cp-xhs-detail-avatar">{firstChar(activeNote.authorName)}</div>
                 <span className="cp-xhs-detail-name">{activeNote.authorName}</span>
               </div>
               <button aria-hidden="true" tabIndex={-1} data-cp-deco="" className="cp-xhs-detail-follow">關注</button>
@@ -1247,7 +1273,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
                 <ChevronLeft size={28} strokeWidth={2.4} />
               </button>
               <div className="cp-xhs-thread-title-block">
-                <div className="cp-xhs-thread-avatar cp-xhs-thread-avatar--header">{activeThread.type === "group" ? "群" : activeThread.name.slice(0, 1)}</div>
+                <div className="cp-xhs-thread-avatar cp-xhs-thread-avatar--header">{activeThread.type === "group" ? "群" : firstChar(activeThread.name)}</div>
                 <strong>{activeThread.name}</strong>
               </div>
               <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-xhs-thread-nav-button" aria-label="更多">
@@ -1273,13 +1299,13 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
                       {showTime ? <time className="cp-xhs-chat-time">{message.timeLabel}</time> : null}
                       <div className={`cp-xhs-chat-row ${outgoing ? "is-outgoing" : "is-incoming"}`}>
                         {!outgoing ? (
-                          <div className="cp-xhs-chat-avatar">{activeThread.type === "group" ? message.authorName.slice(0, 1) : activeThread.name.slice(0, 1)}</div>
+                          <div className="cp-xhs-chat-avatar">{activeThread.type === "group" ? firstChar(message.authorName) : firstChar(activeThread.name)}</div>
                         ) : null}
                         <div className="cp-xhs-chat-content">
                           {activeThread.type === "group" && !outgoing ? <span className="cp-xhs-chat-author">{message.authorName}</span> : null}
                           <p><CheckPhoneBilingualText text={message.text} tone="xiaohongshu" variant="inline" /></p>
                         </div>
-                        {outgoing ? <div className="cp-xhs-chat-avatar cp-xhs-chat-avatar--me">{payload.profile.name.slice(0, 1)}</div> : null}
+                        {outgoing ? <div className="cp-xhs-chat-avatar cp-xhs-chat-avatar--me">{firstChar(payload.profile.name)}</div> : null}
                       </div>
                     </div>
                   );

@@ -1,14 +1,17 @@
 // 查手機的金額：模型會照角色所在地寫 $、NT$、¥ 等，頁面自己算的合計要讀得懂、也要用同一種幣別。
 // 角色的幣別看 lib/currency.ts；台幣只顯示 $（NT$ 視為同一種）。
 
-import { plainAmount } from "./number-draft";
+import { plainAmount, roundMoney } from "./number-draft";
 
-const SYMBOL = /NT\$|HK\$|US\$|A\$|S\$|RM|[$＄¥￥€£₩฿]/i;
+// 長的排前面：MOP$、C$ 不能只認到後面的 $
+const SYMBOL = /MOP\$|NT\$|HK\$|US\$|NZ\$|CA?\$|AU?\$|S\$|RM|(?<![A-Za-z])(?:CHF|Rp)(?![A-Za-z])|[$＄¥￥€£₩฿₫₱₹₽]/i;
 
 /** 金額字串帶的幣別符號；沒寫就回 null */
 export function currencyOfLabel(label: string): string | null {
   const hit = SYMBOL.exec(label)?.[0].toUpperCase();
   if (!hit) return null;
+  if (hit === "RP") return "Rp";
+  if (hit === "CA$" || hit === "AU$") return `${hit[0]}$`;
   return hit === "￥" ? "¥" : hit === "＄" || hit === "NT$" ? "$" : hit;
 }
 
@@ -38,7 +41,8 @@ export function mainCurrency(labels: string[], fallback: string): string {
 
 /** 合計：不同幣別不能直接相加，只加跟 currency 同一種（或沒寫幣別）的 */
 export function sumMoneyLabels(labels: string[], currency: string): number {
-  return labels.reduce((sum, label) => ((currencyOfLabel(label) ?? currency) === currency ? sum + parseMoneyLabel(label) : sum), 0);
+  // 小數相加會留尾數（0.3 - 0.1 - 0.2 變成負的一點點），進位到分；|| 0 把 -0 變回 0
+  return roundMoney(labels.reduce((sum, label) => ((currencyOfLabel(label) ?? currency) === currency ? sum + parseMoneyLabel(label) : sum), 0)) || 0;
 }
 
 export function formatMoney(amount: number, currency: string): string {
