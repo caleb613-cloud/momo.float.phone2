@@ -1,4 +1,5 @@
 // 群聊告一段落，群裡某個角色私下來找：要不要傳在本機判斷，要傳才用 1 次；失敗不重送、兩個分頁不重複、別人的私聊和收回的都不外洩
+import { setClock } from "./helpers/clock";
 import { newChar } from "./helpers/memory-kit";
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -17,6 +18,7 @@ import { savePushQuietHours } from "../../lib/push-client";
 const SHARED = "float_group_aftertalk_used_v1", MIN = 60_000;
 // 中午：不會碰到跨日，也不在睡覺時間
 const NOW = (() => { const d = new Date(); d.setHours(12, 30, 0, 0); return d.getTime(); })();
+setClock(NOW);
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * MIN).toISOString();
 
 type Answer = { content?: string; reasoning_content?: string } | { status: number };

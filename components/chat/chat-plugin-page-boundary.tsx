@@ -48,9 +48,9 @@ export class ChatPluginPageBoundary extends Component<ChatPluginPageBoundaryProp
 
     private copyDiagnostics = (): void => {
         const text = this.buildDiagnostics();
-        void navigator.clipboard?.writeText(text)
-            .then(() => this.setState({ copied: true }))
-            .catch(() => { window.prompt("複製失敗，請手動複製：", text); });
+        const manual = () => { window.prompt("複製失敗，請手動複製：", text); };
+        if (!navigator.clipboard?.writeText) { manual(); return; }
+        void navigator.clipboard.writeText(text).then(() => this.setState({ copied: true }), manual);
     };
 
     private enterSafeMode = (): void => {

@@ -6,6 +6,7 @@ import { loadChatSessions, type ChatMessage } from "./chat-storage";
 import { resolveUserIdentity } from "./settings-storage";
 import { userPronouns } from "./user-pronouns";
 import type { RoutineState } from "./char-routine";
+import { withoutUnseenRetractions } from "./retracted-messages";
 import { NO_ROUTINE, currentItemAt, hasSpokenDuring, itemAvailability, itemEndsAt, loadCharRoutine, loadScheduleHints, loadTodayItems, resolveRoutineState, scheduleTimeZoneOf, todayAtClock } from "./char-routine";
 import { isAiSelfCharacter } from "./real-world/prompt";
 
@@ -61,6 +62,8 @@ export function bypassReplyHoldOnce(sessionId: string, reason: "forced" | "woke"
 // 剛被叫醒／剛醒來的狀態：讓接下來 20 分鐘內的回覆知道，照人設反應（只給狀態不給台詞）。裝置狀態，不進備份。
 export const REPLY_WAKE_KEY = "float_reply_wake_v1";
 const WAKE_NOTE_MS = 20 * 60_000;
+/** 兩邊時鐘差一點點沒關係 */
+const CLOCK_SLACK_MS = 60_000;
 /** trigger：這次真正叫醒他的事（剛戳、連發、或她剛傳的那則），triggerAt 是那件事的時間。 */
 type WakeNote = { kind: "sleep" | "busy"; label?: string; sinceMs: number; atMs: number; forced: boolean; trigger?: "poke" | "burst" | "message"; triggerAt?: number };
 
@@ -98,7 +101,8 @@ function userPronoun(sessionId: string): string {
 /** 給提示詞用：剛被叫醒或剛醒的狀態行；沒有或已過 20 分鐘回 null。 */
 export function getWakeStatusLine(sessionId: string, timeZone: string, now: Date = new Date()): string | null {
   const w = readWakes()[sessionId];
-  if (!w || now.getTime() - w.atMs > WAKE_NOTE_MS) return null;
+  // 手機時間往回調過：還沒發生的不算
+  if (!w || now.getTime() - w.atMs > WAKE_NOTE_MS || w.atMs - now.getTime() > CLOCK_SLACK_MS) return null;
   const ta = userPronoun(sessionId);
   const since = hm(w.sinceMs, timeZone);
   const fromWhen = since ? `${ta}從 ${since} 開始傳的訊息` : `${ta}傳的訊息`;
@@ -135,8 +139,9 @@ function trailingUserRun(history: ChatMessage[]): { firstAt: number; lastAt: num
 }
 
 /** 要送出回覆前呼叫：回 true 表示先放著（已記下標記並通知畫面），false 表示照常回。 */
-export function holdReplyIfNeeded(sessionId: string, characterId: string, history: ChatMessage[], now: Date = new Date()): boolean {
+export function holdReplyIfNeeded(sessionId: string, characterId: string, all: ChatMessage[], now: Date = new Date()): boolean {
   try {
+    const history = withoutUnseenRetractions(all); // 他沒看到就收回的，不算傳過
     const reason = bypass.get(sessionId);
     bypass.delete(sessionId);
     const held = getReplyHold(sessionId);
@@ -171,7 +176,7 @@ export function holdReplyIfNeeded(sessionId: string, characterId: string, histor
     }
     // 硬叫：生成鍵、叫醒他、戳一戳、連發三則以上
     // 只有剛剛（5 分鐘內）的戳一戳算叫醒；很久以前的戳早就過了，不能算成這次的原因
-    const recentPoke = run ? history.slice(-6).filter(m => m.role === "user" && m.mediaType === "poke").map(m => Date.parse(m.createdAt)).filter(t => t >= run.firstAt && now.getTime() - t <= BURST_MS).pop() : undefined;
+    const recentPoke = run ? history.slice(-6).filter(m => m.role === "user" && m.mediaType === "poke").map(m => Date.parse(m.createdAt)).filter(t => t >= run.firstAt && now.getTime() - t <= BURST_MS && t - now.getTime() <= CLOCK_SLACK_MS).pop() : undefined;
     const poked = recentPoke != null;
     const burst = !!run && run.within5min >= 3;
     if (reason === "forced" || poked || burst) {
@@ -183,8 +188,14 @@ export function holdReplyIfNeeded(sessionId: string, characterId: string, histor
       return false;
     }
     if (!run) return false;
-    if (now.getTime() - run.firstAt > MAX_HOLD_MS) return false;
-    if (!resting || !state.endsAt) return false;
+    if (now.getTime() - run.firstAt > MAX_HOLD_MS || !resting || !state.endsAt) {
+      // 不用再等了（時間到了，或作息、日程改掉了）：標記一起收掉，頂部才不會還說他在睡
+      if (held) {
+        if (now.getTime() >= held.untilMs) recordWake(sessionId, { kind: held.kind, sinceMs, atMs: now.getTime(), forced: false });
+        clearReplyHold(sessionId);
+      }
+      return false;
+    }
     // 這段忙碌裡已經被她叫過、回過了：接著照常回，不再每一則都擋一次、提示一次
     if (state.kind === "busy" && hasSpokenDuring(state, history, now)) {
       if (held) clearReplyHold(sessionId);

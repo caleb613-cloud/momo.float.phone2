@@ -3,6 +3,7 @@
 // a unified timeline. Replaces the old ShortTermEvent IndexedDB approach.
 // Used by: memory-bank-page (UI display), memory-summarizer (summarization input).
 
+import { compareTime } from "./time-order";
 import { extraSpeaker } from "./group-extras";
 import { lateMessageIds } from "./late-messages";
 import { getSystemInstructionPromptContent, isReadingDiscussMessage, isSystemInstructionMessage, loadChatSessions, loadChatMessages, type ChatMessage } from "./chat-storage";
@@ -375,7 +376,7 @@ export function loadNativeTimeline(
             if (!present(msg.createdAt) && !(msg.mediaType === "group_admin_notice" && msg.mediaData?.adminTargetName === charName)) continue;
             if (msg.isRetracted) continue;
             if (isPromptHiddenChatMessage(msg)) continue;
-            if (options?.afterTimestamp && msg.createdAt <= options.afterTimestamp && !lateIds.has(msg.id)) continue;
+            if (options?.afterTimestamp && compareTime(msg.createdAt, options.afterTimestamp) <= 0 && !lateIds.has(msg.id)) continue;
 
             let sender: string;
             if (msg.role === "user") sender = groupUserName;
@@ -471,7 +472,7 @@ export function loadNativeTimeline(
         const visitDirectMessage = (msg: ChatMessage): void => {
             if (msg.isRetracted) return;
             if (isPromptHiddenChatMessage(msg)) return;
-            if (options?.afterTimestamp && msg.createdAt <= options.afterTimestamp && !lateIds.has(msg.id)) return;
+            if (options?.afterTimestamp && compareTime(msg.createdAt, options.afterTimestamp) <= 0 && !lateIds.has(msg.id)) return;
 
             // 陪讀時說的話寫明在聊哪本書，不跟平常的私聊混在一起
             const msgLabel = formatPromptEventLabel(isReadingDiscussMessage(msg) ? `共讀《${getReadingBookTitle(msg)}》` : "私聊", msg.createdAt, timeAware, timestampOptions);
@@ -554,7 +555,7 @@ export function loadNativeTimeline(
                     const next = messages[i].createdAt;
                     const oldestKept = entries[entries.length - 1].timestamp;
                     if (next < oldestKept) {
-                        if (budgetStop.countAfter !== null && next <= budgetStop.countAfter) break;
+                        if (budgetStop.countAfter !== null && compareTime(next, budgetStop.countAfter) <= 0) break;
                         if (countedTokens > budgetStop.tokens && (budgetStop.notAfter === undefined || next <= budgetStop.notAfter)) break;
                     }
                 }
@@ -1005,8 +1006,8 @@ export function loadNativeTimeline(
         }
     }
 
-    // Sort by timestamp ascending
-    entries.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    // Sort by timestamp ascending（照實際時刻，整理的先後和進度才對得上）
+    entries.sort((a, b) => compareTime(a.timestamp, b.timestamp));
     return entries;
 }
 
@@ -1290,7 +1291,7 @@ export function summarizedMark(characterIds: string[]): string | null {
     for (const id of new Set(characterIds)) {
         const own = getLastSummarizedTimestamp(id);
         if (!own) return null;
-        if (mark === null || own < mark) mark = own;
+        if (mark === null || compareTime(own, mark) < 0) mark = own;
     }
     return mark;
 }
@@ -1316,7 +1317,7 @@ export function summarizedRawSkip<T extends { timestamp: string; kind?: string }
     const tail = Math.max(1, Math.round(memConfig.summarizedRawTail ?? SUMMARIZED_RAW_TAIL));
     const keep = new Set(tailFrom.slice(-tail).map(({ i }) => i));
     for (const { item, i } of eligible) {
-        if (item.timestamp <= mark && !keep.has(i)) skip.add(i);
+        if (compareTime(item.timestamp, mark) <= 0 && !keep.has(i)) skip.add(i);
     }
     return skip;
 }

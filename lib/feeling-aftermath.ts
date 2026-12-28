@@ -44,6 +44,14 @@ function write(characterId: string, records: FeelingRecord[]): void {
   kvSet(FEELING_AFTERMATH_KEY, JSON.stringify(all));
 }
 
+/** 回的是這幾則的那幾筆；重新生成的每一版各自帶著（reply-versions.ts） */
+export const feelingsAt = (characterId: string, after: ReadonlySet<string>): FeelingRecord[] => recordsOf(characterId).filter(item => after.has(item.after));
+/** 換一版：這幾則原本記的拿掉，換成那一版的；那一版沒記就是沒有 */
+export function putFeelingsAt(characterId: string, after: ReadonlySet<string>, records: readonly FeelingRecord[]): void {
+  const rest = recordsOf(characterId).filter(item => !after.has(item.after));
+  write(characterId, [...rest, ...records.filter(isRecord)]);
+}
+
 /** 刪角色時一起清掉 */
 export const clearFeelingAftermath = (characterId: string): void => write(characterId, []);
 

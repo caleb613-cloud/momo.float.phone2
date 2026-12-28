@@ -574,7 +574,9 @@ export function getLastSummarizedTimestamp(characterId: string): string | null {
 
 export function setLastSummarizedTimestamp(characterId: string, ts: string): void {
     if (typeof window === "undefined") return;
-    kvSet(LAST_SUMMARY_TS_PREFIX + characterId, ts);
+    // 進度一律存成 Z 的寫法：最後一則是匯入的（+08:00）時，其他 App 拿進度來比才不會差幾小時
+    const at = ts.endsWith("Z") ? NaN : Date.parse(ts);
+    kvSet(LAST_SUMMARY_TS_PREFIX + characterId, Number.isNaN(at) ? ts : new Date(at).toISOString());
 }
 
 export function getCoreMemoryCounter(characterId: string): number {

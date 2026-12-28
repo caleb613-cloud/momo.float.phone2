@@ -117,7 +117,7 @@ export function CharGoalsSection({ characterId, accent }: { characterId: string;
                     maxLength={60}
                     placeholder={`加一個${GOAL_TERM_LABEL[term]}目標`}
                     onChange={e => setDrafts(d => ({ ...d, [term]: e.target.value }))}
-                    onKeyDown={e => { if (e.key === "Enter") add(term); }}
+                    onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) add(term); }}
                   />
                   <button type="button" className="ui-btn ui-btn-soft-action char-goals-add" disabled={!drafts[term].trim()} onClick={() => add(term)}>加入</button>
                 </div>

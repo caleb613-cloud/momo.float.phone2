@@ -182,10 +182,11 @@ export async function addStickersToPack(
     packId: string,
     items: { name: string; blob: Blob }[],
     onProgress?: (done: number, total: number) => void,
-): Promise<{ added: number; failed: number }> {
-    if (!readPacks().some(p => p.id === packId)) return { added: 0, failed: items.length };
+): Promise<{ added: number; failed: number; /** 沒加進去的是第幾張 */ failedAt: number[] }> {
+    const none = () => ({ added: 0, failed: items.length, failedAt: items.map((_, i) => i) });
+    if (!readPacks().some(p => p.id === packId)) return none();
     const saved: StickerItem[] = [];
-    let failed = 0;
+    const failedAt: number[] = [];
     for (let i = 0; i < items.length; i++) {
         try {
             const src = items[i].blob;
@@ -197,12 +198,12 @@ export async function addStickersToPack(
                 assetId,
             });
         } catch {
-            failed++;
+            failedAt.push(i);
         }
         onProgress?.(i + 1, items.length);
     }
-    if (saved.length > 0 && !(await appendStickers(packId, saved))) return { added: 0, failed: items.length };
-    return { added: saved.length, failed };
+    if (saved.length > 0 && !(await appendStickers(packId, saved))) return none();
+    return { added: saved.length, failed: failedAt.length, failedAt };
 }
 
 /** 上傳前預檢：通過返回 null，否則返回給使用者看的錯誤文案（目前只有動圖體積限制）。 */
@@ -340,6 +341,13 @@ export async function resolveCustomStickerMap(characterId: string): Promise<Reco
         }
     }
     return result;
+}
+
+/** 一包裡每一張各自的圖（照編號）：同名的兩張也分得開 */
+export async function resolvePackStickerUrls(pack: StickerPack): Promise<Record<string, string>> {
+    const assetIds = pack.stickers.filter(s => s.assetId).map(s => s.assetId);
+    const assetMap = assetIds.length > 0 ? await getThemeAssetMap(assetIds) : {};
+    return Object.fromEntries(pack.stickers.map(s => [s.id, s.externalUrl || assetMap[s.assetId]]).filter(([, url]) => url));
 }
 
 /** Resolve all sticker URLs for a pack → { name: dataUrl }. */

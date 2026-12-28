@@ -675,14 +675,22 @@ function AddStickerDialog({
         setAdding(true);
         if (selectedFile.current && !url.trim()) {
             try {
-                await addStickerToPack(packId, name.trim(), selectedFile.current);
+                if (!(await addStickerToPack(packId, name.trim(), selectedFile.current))) {
+                    setFileError(PACK_GONE);
+                    setAdding(false);
+                    return;
+                }
             } catch {
                 setFileError("新增失敗，請換一張圖片重試");
                 setAdding(false);
                 return;
             }
         } else if (url.trim()) {
-            addStickerByUrlToPack(packId, name.trim(), url.trim());
+            if (!addStickerByUrlToPack(packId, name.trim(), url.trim())) {
+                setFileError(PACK_GONE);
+                setAdding(false);
+                return;
+            }
         }
         onDone();
     };
@@ -773,7 +781,9 @@ type BatchRow = {
     name: string;
 };
 
-const BATCH_STICKER_URL_RE = /https?:\/\/[^\s，。；;]+/i;
+const PACK_GONE = "這個圖集已經不在了，沒有加進去";
+/** 半形分號可以是網址的一部分，全形標點才是她打的分隔 */
+const BATCH_STICKER_URL_RE = /https?:\/\/[^\s，。；]+/i;
 
 function getStickerBaseName(filename: string): string {
     return filename.replace(/\.[^.]+$/, "").trim() || "表情";
@@ -800,12 +810,23 @@ function getStickerNameFromUrl(url: string, index: number): string {
     }
 }
 
-function parseBatchStickerUrlRows(text: string): Array<{ name: string; url: string }> {
-    return text
+/** 讀得懂的變成一列一列；讀不懂的那幾行原樣還給她 */
+function parseBatchStickerUrlRows(text: string): { rows: Array<{ name: string; url: string }>; left: string[] } {
+    const left: string[] = [];
+    const rows = text
         .split(/\r?\n/)
         .map((line, index) => {
             const trimmed = line.trim();
             if (!trimmed) return null;
+            const row = parseLine(trimmed, index);
+            if (!row) left.push(trimmed);
+            return row;
+        })
+        .filter((row): row is { name: string; url: string } => Boolean(row));
+    return { rows, left };
+}
+
+function parseLine(trimmed: string, index: number): { name: string; url: string } | null {
             const match = trimmed.match(BATCH_STICKER_URL_RE);
             if (!match || match.index === undefined) return null;
             const url = normalizeBatchStickerUrl(match[0]);
@@ -815,8 +836,6 @@ function parseBatchStickerUrlRows(text: string): Array<{ name: string; url: stri
                 name: label || getStickerNameFromUrl(url, index),
                 url,
             };
-        })
-        .filter((row): row is { name: string; url: string } => Boolean(row));
 }
 
 function BatchAddStickerDialog({
@@ -863,7 +882,7 @@ function BatchAddStickerDialog({
     };
 
     const addUrls = () => {
-        const parsed = parseBatchStickerUrlRows(urlText);
+        const { rows: parsed, left } = parseBatchStickerUrlRows(urlText);
         if (parsed.length === 0) {
             setUrlError("找不到可用的圖片 URL");
             return;
@@ -877,8 +896,8 @@ function BatchAddStickerDialog({
                 name: row.name,
             })),
         ]);
-        setUrlText("");
-        setUrlError(null);
+        setUrlText(left.join("\n"));
+        setUrlError(left.length > 0 ? `有 ${left.length} 行找不到圖片網址，留在上面` : null);
     };
 
     const setRowName = (id: string, name: string) => setRows(prev => prev.map(r => r.id === id ? { ...r, name } : r));
@@ -916,18 +935,27 @@ function BatchAddStickerDialog({
         const fileRows = rows.filter((r): r is BatchRow & { file: File } => r.source === "file" && Boolean(r.file));
         const urlRows = rows.filter(r => r.source === "url");
         const total = rows.length;
+        /** 沒加進去的留在清單上，可以再按一次 */
+        const missed: BatchRow[] = [];
         if (fileRows.length > 0) {
-            await addStickersToPack(
+            const { failedAt } = await addStickersToPack(
                 packId,
                 fileRows.map(r => ({ name: r.name.trim(), blob: r.file })),
                 (done) => setProgress(Math.round((done / total) * 100)),
             );
+            missed.push(...failedAt.map(i => fileRows[i]));
         }
         urlRows.forEach((row, i) => {
-            addStickerByUrlToPack(packId, row.name.trim(), row.url);
+            if (!addStickerByUrlToPack(packId, row.name.trim(), row.url)) missed.push(row);
             setProgress(Math.round(((fileRows.length + i + 1) / total) * 100));
         });
         setAdding(false);
+        if (missed.length > 0) {
+            existingNames.current = new Set((loadStickerPacks().find(x => x.id === packId)?.stickers ?? []).map(s => s.name.trim().toLowerCase()));
+            setRows(missed);
+            setUrlError(`有 ${missed.length} 張沒加進去，留在下面，可以再按一次`);
+            return;
+        }
         onDone();
     };
 

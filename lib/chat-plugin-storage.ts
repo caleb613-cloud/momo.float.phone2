@@ -58,6 +58,32 @@ export function loadChatPlugins(): InstalledChatPlugin[] {
         && typeof p.code === "string");
 }
 
+const SAFE_MODE_KEY = "chat_plugins_safe_mode";
+const SAFE_MODE_PARAM = "plugin-safe-mode";
+/** 她按了退出：這次網址上帶的也不算了 */
+let leftUrlSafeMode = false;
+
+export function isChatPluginSafeMode(): boolean {
+    if (typeof window === "undefined") return false;
+    try {
+        if (!leftUrlSafeMode && new URLSearchParams(window.location.search).has(SAFE_MODE_PARAM)) return true;
+    } catch { /* ignore */ }
+    return kvGet(SAFE_MODE_KEY) === "1";
+}
+
+export function setChatPluginSafeMode(on: boolean): void {
+    if (on) { kvSet(SAFE_MODE_KEY, "1"); return; }
+    kvRemove(SAFE_MODE_KEY);
+    leftUrlSafeMode = true;
+    try {
+        // 網址上的也拿掉，不然重新整理又進安全模式
+        const url = new URL(window.location.href);
+        if (!url.searchParams.has(SAFE_MODE_PARAM)) return;
+        url.searchParams.delete(SAFE_MODE_PARAM);
+        window.history.replaceState(window.history.state, "", url);
+    } catch { /* ignore */ }
+}
+
 export function saveChatPlugins(plugins: InstalledChatPlugin[]): void {
     writeJson(PLUGINS_KEY, plugins);
     emit(CHAT_PLUGINS_CHANGED_EVENT);
@@ -75,6 +101,7 @@ export function validateChatPluginManifest(input: unknown): { manifest?: ChatPlu
     }
     if (typeof m.name !== "string" || !m.name.trim()) return { error: "缺少 manifest.name" };
     if (typeof m.apiVersion !== "number") return { error: "缺少 manifest.apiVersion（目前宿主為 1）" };
+    if (!Number.isInteger(m.apiVersion) || m.apiVersion < 1) return { error: `manifest.apiVersion 無效（目前宿主為 ${CHAT_PLUGIN_API_VERSION}）` };
     if (m.apiVersion > CHAT_PLUGIN_API_VERSION) {
         return { error: `外掛要求 apiVersion ${m.apiVersion}，目前宿主為 ${CHAT_PLUGIN_API_VERSION}，請升級應用` };
     }
@@ -216,6 +243,7 @@ export function setChatPluginPromptFragment(pluginId: string, text: string, sess
 
 /** 聚合啟用外掛在該會話生效的持久片段（prompt.system transform 的 hint 初值） */
 export function buildChatPluginPromptFragments(sessionId?: string): string {
+    if (isChatPluginSafeMode()) return ""; // 安全模式：外掛的提示詞也先不帶
     const enabledIds = new Set(loadChatPlugins().filter(p => p.enabled).map(p => p.manifest.id));
     if (enabledIds.size === 0) return "";
     const store = readJson<Record<string, Record<string, string>>>(FRAGMENTS_KEY, {});

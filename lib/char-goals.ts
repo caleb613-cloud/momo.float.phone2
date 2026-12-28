@@ -165,6 +165,12 @@ export async function suggestCharGoals(characterId: string): Promise<number> {
       { role: "user", content: "請輸出。" },
     ], { temperature: 0.8, max_tokens: 300, label: `${character.name}・目標` });
     if (isCharacterGone(characterId)) return 0;
+    if (result.error || !result.content?.trim()) return -1;
+    // 等的時候她自己先填了的那一期不再補
+    const now = loadCharGoals(characterId).goals;
+    const open = want.filter(t => !now.some(g => g.term === t));
+    if (!open.length) return 0;
+    const taken = new Set<string>();
     let added = 0;
     const lines = (result.content ?? "").split(/\r?\n/);
     // 寫到一半就停：最後一行只有半句，不收
@@ -173,10 +179,13 @@ export async function suggestCharGoals(characterId: string): Promise<number> {
       const m = line.match(/^\s*[-•*]?\s*(長期|中期|短期)\s*[:：]\s*(.+)$/);
       if (!m) continue;
       const term = (Object.keys(GOAL_TERM_LABEL) as GoalTerm[]).find(t => GOAL_TERM_LABEL[t] === m[1]);
-      if (!term || !want.includes(term)) continue;
-      if (addCharGoal(characterId, term, m[2].replace(/^[「『"]|[」』"]$/g, ""))) added += 1;
+      if (!term || !open.includes(term)) continue;
+      const text = m[2].replace(/^[「『"]|[」』"]$/g, "").trim();
+      if (taken.has(`${term}${text}`)) continue; // 同一條寫兩次，只收一條
+      taken.add(`${term}${text}`);
+      if (addCharGoal(characterId, term, text)) added += 1;
     }
-    return added;
+    return added || -1; // 回了話但沒有一行能用：算沒成功，可以再按
   } catch {
     return -1;
   }

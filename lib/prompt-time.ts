@@ -4,6 +4,9 @@ import { ancientHourLabel } from "./real-world/era";
 
 const PROMPT_TIMESTAMP_PATTERN = "\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}";
 const PROMPT_TIMESTAMP_WITH_ZONE_PATTERN = `${PROMPT_TIMESTAMP_PATTERN}(?:\\s+[^)）\\]]+)?`;
+/** 虛擬曆印的時間：有紀年或沒有，時分或時辰 */
+const PROMPT_ERA_TIMESTAMP_PATTERN = "[^()（）\\[\\]\\n]{0,40}\\d{1,2}月\\d{1,2}日 (?:\\d{2}:\\d{2}|[子丑寅卯辰巳午未申酉戌亥]時[初正])";
+const PROMPT_ANY_TIMESTAMP_PATTERN = `(?:${PROMPT_TIMESTAMP_WITH_ZONE_PATTERN}|${PROMPT_ERA_TIMESTAMP_PATTERN})`;
 const PROMPT_EVENT_LABEL_PATTERN = [
   "私聊",
   "群聊「[^」]*」",
@@ -77,15 +80,15 @@ export function formatPromptEventLabel(label: string, timestamp: string, timeAwa
 export function stripPromptEventTimestamps(text: string): string {
   if (!text) return text;
   let next = text.replace(
-    new RegExp(`(^|\\n)\\[(${PROMPT_EVENT_LABEL_PATTERN})\\s*[（(]${PROMPT_TIMESTAMP_WITH_ZONE_PATTERN}[)）]\\]`, "g"),
+    new RegExp(`(^|\\n)\\[(${PROMPT_EVENT_LABEL_PATTERN})\\s*[（(]${PROMPT_ANY_TIMESTAMP_PATTERN}[)）]\\]`, "g"),
     "$1[$2]",
   );
   next = next.replace(
-    new RegExp(`(^|\\n)(\\s*💬\\s*)[（(]${PROMPT_TIMESTAMP_WITH_ZONE_PATTERN}[)）]\\s*`, "g"),
+    new RegExp(`(^|\\n)(\\s*💬\\s*)[（(]${PROMPT_ANY_TIMESTAMP_PATTERN}[)）]\\s*`, "g"),
     "$1$2",
   );
   next = next.replace(
-    new RegExp(`(^|\\n)(\\s*↳\\s*)[（(]${PROMPT_TIMESTAMP_WITH_ZONE_PATTERN}[)）]\\s*`, "g"),
+    new RegExp(`(^|\\n)(\\s*↳\\s*)[（(]${PROMPT_ANY_TIMESTAMP_PATTERN}[)）]\\s*`, "g"),
     "$1$2",
   );
   return next;
@@ -102,7 +105,7 @@ export function formatStoredPromptEventContent(
   if (!formatted) return content;
 
   const labelPattern = escapeRegExp(options.label);
-  const timestampedHead = new RegExp(`^\\[${labelPattern}\\s*[（(]${PROMPT_TIMESTAMP_WITH_ZONE_PATTERN}[)）]\\]`);
+  const timestampedHead = new RegExp(`^\\[${labelPattern}\\s*[（(]${PROMPT_ANY_TIMESTAMP_PATTERN}[)）]\\]`);
   if (timestampedHead.test(content)) return content.replace(timestampedHead, `[${options.label} ${formatted}]`);
 
   return content.replace(new RegExp(`^\\[${labelPattern}\\]`), `[${options.label} ${formatted}]`);

@@ -119,6 +119,7 @@ export function beginGenerationJournal(kind: GenerationJournalKind, ownerId: str
             if (!current() || closing) return;
             item.entry.text = "";
             delete item.entry.receivedAt;
+            delete item.entry.partial;
             write(item);
         },
         end: () => {

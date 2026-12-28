@@ -3,6 +3,7 @@
 // App 被殺則由服務端 cron 到點接管生成並推送。組裝用的就是前臺同一條
 // buildChatPromptMessages → buildProviderRequest 鏈路，零新邏輯。
 
+import { silenceBefore } from "./follow-up-marks";
 import { autoApiCloudPending, isAutoApiPaused, setAutoApiCloudPending } from "./auto-api-pause";
 import { RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
 import { HIDDEN_ENTRIES_CHANGED_EVENT } from "./worldbook-groups";
@@ -70,16 +71,23 @@ function maybeAppendCallInvite(llmMessages: LLMMessage[], characterId: string): 
         const last = map[characterId] ?? 0;
         if (Date.now() - last < CALL_INVITE_WINDOW_MS) return false;
         llmMessages.push({ role: "system", content: CALL_INVITE_INSTRUCTION });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** 真的預約成功了才記「邀過了」：沒掛上的那次不算，重試時還能再帶 */
+function noteCallInvited(characterId: string): void {
+    try {
+        const map = readCallInviteArmedMap();
         map[characterId] = Date.now();
         // 順手清理超窗舊記錄，防止無限增長
         for (const key of Object.keys(map)) {
             if (Date.now() - map[key] > CALL_INVITE_WINDOW_MS * 2) delete map[key];
         }
         localStorage.setItem(CALL_INVITE_STORE_KEY, JSON.stringify(map));
-        return true;
-    } catch {
-        return false;
-    }
+    } catch { /* 記不下來頂多多邀一次 */ }
 }
 
 /** 追問兜底寬限：本地觸發開始後有心跳續約，寬限只需覆蓋「客戶端整個死了」的場景。 */
@@ -253,11 +261,10 @@ export function buildFollowUpSilenceMessages(
 
     const annotated: ChatMessage[] = [];
     let currentRound = 0;
-    for (const msg of latestMessages) {
+    for (const [index, msg] of latestMessages.entries()) {
         if (msg.role === "assistant" && msg.followUpIndex && msg.followUpIndex > currentRound) {
             currentRound = msg.followUpIndex;
-            const markerTime = new Date(msg.createdAt).getTime();
-            const silenceSec = Math.round((markerTime - lastUserTime) / 1000);
+            const silenceSec = silenceBefore(latestMessages, index);
             annotated.push({
                 id: `_marker_${currentRound}_${atMs}`,
                 sessionId: session.id,
@@ -426,7 +433,7 @@ export async function cancelBailoutPrefix(triggerPrefix: string, excludeKey?: st
 
 /** 把本地安靜時段設定編成服務端可用的視窗（分鐘制 + 時區偏移），未啟用返回 null。 */
 function buildQuietWindowMeta(): { startMin: number; endMin: number; tzOffsetMin: number } | null {
-    const match = loadPushQuietHours().match(/^(\d{1,2}):(\d{2})\s*[-~—]\s*(\d{1,2}):(\d{2})$/);
+    const match = loadPushQuietHours().match(/^([01]?\d|2[0-3]):([0-5]\d)\s*[-~—]\s*([01]?\d|2[0-3]):([0-5]\d)$/);
     if (!match) return null;
     return {
         startMin: Number(match[1]) * 60 + Number(match[2]),
@@ -487,7 +494,7 @@ export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<
             history,
             { noLiveLocation: true, appTags: ["chat", "text", "idle_wake"], timedWakeElapsedMinutes: elapsedMinutes, now: fireAt },
         );
-        maybeAppendCallInvite(llmMessages, rule.characterId);
+        const invited = maybeAppendCallInvite(llmMessages, rule.characterId);
         maybeAppendShortcutCapability(llmMessages, { continuationAvailable: true });
         const weixinBotId = maybeAppendWeixinChannel(llmMessages, rule.characterId);
         const request = buildProviderRequest(config, preset, toLlmRequestMessages(llmMessages));
@@ -543,6 +550,7 @@ export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<
         });
         if (!ruleStays()) { void cancelBailoutPrefix(`idle:${rule.id}:`); return { ok: false, reason: GONE_REASON }; }
         if (!posted) return { ok: false, reason: "伺服器預約介面沒有確認成功" };
+        if (invited) noteCallInvited(rule.characterId);
         // 清理不阻塞結果：新單已掛穩；舊鍵偶爾清不掉，下次任一重掛時機會再清
         void cancelBailoutPrefix(`idle:${rule.id}:`, triggerKey);
         // 只保留這次自己掛的鍵，同字首其他鍵（舊序號、服務端續排的 "+" 鍵）一律撤銷。
@@ -580,7 +588,7 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
             history,
             { noLiveLocation: true, appTags: ["chat", "text", wakeTag], timedWakeElapsedMinutes: elapsedMinutes, timedWakeIntent: wakeIntentText(schedule), now: schedule.fireAt },
         );
-        maybeAppendCallInvite(llmMessages, schedule.characterId);
+        const invited = maybeAppendCallInvite(llmMessages, schedule.characterId);
         maybeAppendShortcutCapability(llmMessages, { continuationAvailable: true });
         const weixinBotId = maybeAppendWeixinChannel(llmMessages, schedule.characterId);
         const request = buildProviderRequest(config, preset, toLlmRequestMessages(llmMessages));
@@ -615,6 +623,7 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
             cancelBailoutKey(`timedwake:${schedule.id}`);
             return { ok: false, reason: GONE_REASON };
         }
+        if (posted && invited) noteCallInvited(schedule.characterId);
         return posted ? { ok: true } : { ok: false, reason: "伺服器預約介面沒有確認成功" };
     } catch (err) {
         console.warn("[PushBailout] timed wake arm failed:", err);

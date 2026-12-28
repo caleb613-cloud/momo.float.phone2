@@ -21,6 +21,8 @@ import { loadChatPluginModule } from "./chat-plugin-loader";
 import {
     CHAT_PLUGINS_CHANGED_EVENT,
     getChatPluginVar,
+    isChatPluginSafeMode,
+    setChatPluginSafeMode,
     setChatPluginVar,
     unsetChatPluginVar,
     loadChatPlugins,
@@ -47,7 +49,6 @@ export const CHAT_PLUGIN_TOAST_EVENT = "chat-plugin-toast";
 /** 坑位註冊變化（PluginSlot 據此重掛載） */
 export const CHAT_PLUGIN_SLOTS_CHANGED_EVENT = "chat-plugin-slots-changed";
 
-const SAFE_MODE_KEY = "chat_plugins_safe_mode";
 const BOOT_GUARD_KEY = "chat_plugins_boot_guard";
 
 type ActivePlugin = {
@@ -65,18 +66,7 @@ function emitDom(eventName: string, detail?: unknown) {
     }
 }
 
-export function isChatPluginSafeMode(): boolean {
-    if (typeof window === "undefined") return false;
-    try {
-        if (new URLSearchParams(window.location.search).has("plugin-safe-mode")) return true;
-    } catch { /* ignore */ }
-    return kvGet(SAFE_MODE_KEY) === "1";
-}
-
-export function setChatPluginSafeMode(on: boolean): void {
-    if (on) kvSet(SAFE_MODE_KEY, "1");
-    else kvRemove(SAFE_MODE_KEY);
-}
+export { isChatPluginSafeMode, setChatPluginSafeMode };
 
 class ChatPluginRuntime {
     private active = new Map<string, ActivePlugin>();
@@ -389,8 +379,8 @@ class ChatPluginRuntime {
                     if (system?.trim()) messages.push({ role: "system", content: system });
                     messages.push({ role: "user", content: prompt });
                     const cappedMaxTokens = typeof maxTokens === "number" && Number.isFinite(maxTokens) && maxTokens > 0
-                        ? Math.min(Math.floor(maxTokens), CUSTOM_APP_MAX_TOKENS_CAP)
-                        : undefined;
+                        ? Math.max(1, Math.min(Math.floor(maxTokens), CUSTOM_APP_MAX_TOKENS_CAP))
+                        : CUSTOM_APP_MAX_TOKENS_CAP;
                     const result = await simpleLLMCall(config, messages, { temperature, max_tokens: cappedMaxTokens });
                     if (result.error) throw new Error(result.error);
                     return result.content ?? "";
@@ -445,7 +435,7 @@ class ChatPluginRuntime {
                     this.messageKinds.set(key, { pluginId, renderer });
                     return track(() => {
                         const cur = this.messageKinds.get(key);
-                        if (cur?.pluginId === pluginId) this.messageKinds.delete(key);
+                        if (cur?.pluginId === pluginId && cur.renderer === renderer) this.messageKinds.delete(key); // 後來換新的就不動
                     });
                 },
                 injectCSS: (css) => {

@@ -182,6 +182,7 @@ import { checkPushCloudVersionDaily, markPushCloudReminded } from "@/lib/persona
 import { ErrorText } from "@/components/ui/error-text";
 import { settingsPageForMessage } from "@/lib/provider-error-text";
 import { recoverInterruptedGenerations } from "@/lib/generation-recovery";
+import { settleInterruptedRegenerations } from "@/lib/reply-versions";
 import { usePowerSave } from "@/lib/power-save";
 
 // 擋住自訂 App「要求回覆 → 回覆又觸發 App」的無限迴圈（整個頁面共用一份）。
@@ -1902,6 +1903,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
 
       // 上次沒收完就被關掉的回覆：把已經收到的字接回來（不重送）
       await recoverInterruptedGenerations().catch(err => console.warn("[Desktop] 接回中斷的回覆失敗:", err));
+      await settleInterruptedRegenerations().catch(err => console.warn("[Desktop] 重新生成沒收完的放不回來:", err));
 
       if (cancelled) return;
       startFollowUpService();

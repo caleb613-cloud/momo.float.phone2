@@ -1,5 +1,9 @@
 "use client";
 
+import { clipText } from "@/lib/clip-text";
+import { loadFollowUpSchedule } from "@/lib/chat-storage";
+import { beginRegenerate, finishRegenerate, replyVersionFor, switchReplyVersion, type ReplyVersionView } from "@/lib/reply-versions";
+import { VERSION_LOCK_TEXT } from "@/lib/reply-versions-store";
 import { roundMoney } from "@/lib/number-draft";
 import { restoreChatMessages } from "@/lib/chat-storage";
 import { saveFutureLetters } from "@/lib/future-letters";
@@ -102,7 +106,7 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import { ListenTogetherChip } from "./listen-together-chip";
 import { WatchTogetherView } from "./watch-together-view";
 import { NowMomentChip } from "./now-moment-chip";
-import { AlertCircle, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
 import { MessageMenu, type MessageMenuItem } from "./message-menu";
 import { setDebugChatState } from "@/lib/debug-store";
 import { setChatActive } from "@/lib/music-action-queue";
@@ -1566,14 +1570,15 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         }
         // It's an ID — load from IndexedDB
         setBgLoading(true);
+        let left = false;
         import("@/lib/chat-asset-storage").then(({ getChatImageFromIndexedDB }) => {
             getChatImageFromIndexedDB(effectiveBackgroundImage).then(dataUrl => {
-                if (dataUrl) {
-                    setBgImageResolved(dataUrl);
-                }
+                if (left) return; // 又換了一張：晚讀到的這張不要
+                setBgImageResolved(dataUrl || null); // 找不到就回到沒有背景圖，不留著上一張
                 setBgLoading(false);
             });
         });
+        return () => { left = true; };
     }, [effectiveBackgroundImage]);
 
     // Message Actions state
@@ -1603,6 +1608,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     }, [expandedMonologueId]);
     // 思維鏈底部彈窗：存當前檢視的 reasoning 文本，null = 關閉
     const [reasoningSheetText, setReasoningSheetText] = useState<string | null>(null);
+    const reasoningSheetRef = useRef<string | null>(null);
+    reasoningSheetRef.current = reasoningSheetText;
     // 思維鏈翻譯（彈窗內點選翻譯按鈕生成，切換彈窗內容時重置）
     const [reasoningTranslation, setReasoningTranslation] = useState<string | null>(null);
     const [reasoningTranslating, setReasoningTranslating] = useState(false);
@@ -1620,8 +1627,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (reasoningTranslation) { setReasoningTranslation(null); setReasoningTranslateError(null); setReasoningViewMode("both"); return; }
         setReasoningTranslating(true);
         setReasoningTranslateError(null);
+        const stale = () => reasoningSheetRef.current !== reasoningSheetText; // 等的時候換看別則了
         try {
             const result = await translateReasoningText(reasoningSheetText);
+            if (stale()) return;
             if (result.content) {
                 setReasoningTranslation(result.content);
                 setReasoningViewMode("both");
@@ -1629,9 +1638,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             }
             else setReasoningTranslateError(result.error || "翻譯失敗，請重試");
         } catch {
-            setReasoningTranslateError("翻譯失敗，請重試");
+            if (!stale()) setReasoningTranslateError("翻譯失敗，請重試");
         } finally {
-            setReasoningTranslating(false);
+            if (!stale()) setReasoningTranslating(false);
         }
     };
     const [voiceTextIds, setVoiceTextIds] = useState<Set<string>>(new Set());
@@ -2370,7 +2379,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             prevMsgCountRef.current = displayMessages.length;
             // 圖片晚點才讀出來時，由 useKeepBottomOnImageLoad 跟著停在最底；她往上捲就不再拉回來
             el.scrollTop = el.scrollHeight;
-        } else if (displayMessages.length > prevMsgCountRef.current && el) {
+        } else if (displayMessages.length > prevMsgCountRef.current && el && (isNearBottomRef.current || displayMessages.slice(prevMsgCountRef.current).some(msg => msg.role === "user"))) {
+            // 她正往上看舊的：他傳來新的也停在原地；她自己送出的照樣帶到最下面
             el.scrollTop = el.scrollHeight;
         }
         prevMsgCountRef.current = displayMessages.length;
@@ -2468,12 +2478,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     });
 
     /** seen：送出這次請求時他看得到的訊息。等回覆時才來的不收，收回的也不換成別筆 */
-    const handleAIMediaAction = (actionType: string, charN: string, userN: string, seen: readonly ChatMessage[] = messages) => {
+    const handleAIMediaAction = (actionType: string, charN: string, userN: string, seen: readonly ChatMessage[] = messages): boolean => {
         const targetMediaType = actionType.includes("payment_request")
             ? "payment_request"
             : actionType.includes("red_packet") ? "red_packet" : "transfer";
         const targetMsg = findSeenMoney(seen, session.id, targetMediaType);
-        if (!targetMsg) return;
+        if (!targetMsg) return false;
 
         let newStatus: "opened" | "received" | "declined" | "paid";
         let sysText: string;
@@ -2533,7 +2543,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         } else {
             const change = targetMediaType === "transfer" ? settleTransfer(targetMsg, newStatus === "received")
                 : newStatus === "opened" ? claimRedPacket(targetMsg, charN) : declineRedPacket(targetMsg, charN);
-            if (!change) return;
+            if (!change) return false;
             updatedMediaData = change.data;
         }
         if (!session.isGroup) recordCharMoneyAction(session.contactId, actionType, targetMsg.mediaData);
@@ -2549,6 +2559,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             ...buildAssistantActionEditMeta(rawResponseText),
         });
         setMessages(prev => [...prev, sysMsg]);
+        return true;
     };
 
     // ── 群聊紅包/轉賬動作處理 ──
@@ -3262,11 +3273,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (p.mediaType === "accept_red_packet" || p.mediaType === "decline_red_packet"
                 || p.mediaType === "accept_transfer" || p.mediaType === "decline_transfer"
                 || p.mediaType === "accept_payment_request" || p.mediaType === "decline_payment_request") {
-                if (p.mediaType === "decline_red_packet" || p.mediaType === "decline_transfer" || p.mediaType === "decline_payment_request") {
-                    hasDecline = true;
-                }
                 throwIfGenerationStopped(options);
-                handleAIMediaAction(p.mediaType, charN, userN, options?.seen);
+                const done = handleAIMediaAction(p.mediaType, charN, userN, options?.seen);
+                // 真的退了才接著再回一輪；沒有可以退的就不多送一次
+                if (done && p.mediaType.startsWith("decline_")) hasDecline = true;
                 continue;
             }
             // Music: convert to plain text [音樂:xxx] (stays in history for AI), auto-play
@@ -3296,7 +3306,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
         if (filteredParts.length === 0) {
             // Silence: only status panel / inner monologue / reasoning, no visible chat text
-            if (statusPanel || innerMonologue || options?.reasoningText) {
+            // 只給了狀態值的也要留一筆，下次才接得上（畫面上不會多一則）
+            if (statusPanel || innerMonologue || options?.reasoningText || freshStateValues.length > 0) {
                 throwIfGenerationStopped(options);
                 const aiMsg = pushChatMessage({
                     sessionId: session.id,
@@ -3648,7 +3659,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             character: character?.name || "對方", user: userN, sender: msg?.senderName, fromCharacter: msg?.role === "assistant",
         });
         // General user name → "你"
+        // 名字裡剛好有她名字的（她叫「安」、他叫「小安」）先收起來，不然會變成「小你」
+        const names = [character?.name, msg?.senderName].filter((name): name is string => !!name && !!userN && name !== userN && name.includes(userN));
+        names.forEach((name, i) => { text = text.split(name).join(`\u0001${i}\u0001`); });
         if (userN) text = text.split(userN).join("你");
+        names.forEach((name, i) => { text = text.split(`\u0001${i}\u0001`).join(name); });
         // Friend add normalization
         text = text.replace(/^.+(?=已添加了)/, "你");
         text = text.replace(/^.+向(.+)發起了好友申請\n.+通過了好友申請$/, "你已添加了$1，現在可以開始聊天了。");
@@ -3872,7 +3887,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         };
     };
 
-    const creditIncomingMoneyMessage = (msg: ChatMessage, actionType: string): ChatMessage => {
+    /** 收下他給的：入帳成功才算收下；沒入帳就還原成待收，回 null */
+    const creditIncomingMoneyMessage = (msg: ChatMessage, actionType: string): ChatMessage | null => {
         if (actionType !== "accept_red_packet" && actionType !== "accept_transfer") return msg;
         const data = msg.mediaData;
         if (data?.walletDepositTransactionId) return msg;
@@ -3888,7 +3904,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             `${actionType === "accept_red_packet" ? "領取紅包" : "收款"}：${data?.label || msg.content || "聊天款項"}`,
             actionType === "accept_red_packet" ? "紅包" : "轉賬",
         );
-        if (!result.ok || !result.transaction) return msg;
+        if (!result.ok || !result.transaction) {
+            if (actionType === "accept_transfer") updateMessageMediaData(msg.id, { ...data, status: "pending" });
+            showChatToast(result.error ?? "沒有入帳，錢沒有動");
+            return actionType === "accept_transfer" ? null : msg;
+        }
         const updatedData = {
             ...data,
             walletDepositTransactionId: result.transaction.id,
@@ -4455,7 +4475,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     /** 猶豫時打到一半停一下：「正在輸入」先消失再出現 */
     const typingShown = (isGenerating || Boolean(revealState)) && revealState?.typing !== false;
     const replyHold = useReplyHold(session.id);
-
     // 收起鍵盤（或關掉表情/加號面板）並安靜 N 秒後自動觸發回覆，
     // 等價於替使用者點一次「觸發回覆」。判定全在 hook 內部，配置關掉後與手動模式一致。
     useKeyboardDismissAutoSend(wrapperRef, {
@@ -4510,6 +4529,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         return !blocked;
     };
 
+    const pluginSendRef = useRef<Promise<void>>(Promise.resolve());
     const handleSendText = (text: string, options?: { autoReply?: boolean }): boolean => {
         if (!ensureGroupSpeakPermission()) return false;
         const revealing = isRevealing(session.id);
@@ -4527,7 +4547,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const isQuoting = !!quotingMessage;
         const quoteData = quotingMessage ? {
             quoteMessageId: quotingMessage.id,
-            quotePreview: quotingMessage.content.slice(0, 50),
+            quotePreview: clipText(quotingMessage.content, 50),
             quoteRole: quotingMessage.role,
         } : undefined;
         setQuotingMessage(null);
@@ -4571,26 +4591,33 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         // 聊天外掛織入點 user.beforeSend：無外掛時走原同步路徑，
         // 有外掛時輸入框先清空，改寫/取消在非同步續體裡完成
         if (getChatPluginHookBus().hasHandlers("user.beforeSend")) {
-            void runChatPluginTransform("user.beforeSend", {
+            // 一則一則照按下去的順序存：前一則外掛改得慢，後一則也等它
+            const before = pluginSendRef.current;
+            pluginSendRef.current = runChatPluginTransform("user.beforeSend", {
                 text: trimmed,
                 sessionId: session.id,
                 isGroup: !!session.isGroup,
                 cancelled: false,
-            }).then(payload => {
+            }).then(async payload => {
+                await before;
                 if (payload.cancelled) return;
                 const finalText = typeof payload.text === "string" ? payload.text.trim() : trimmed;
                 if (finalText) commit(finalText);
-            });
+            }).catch(error => { console.warn("[ChatPlugin] beforeSend failed:", error); });
         } else {
             commit(trimmed);
         }
         return true;
     };
 
+    const acceptingInviteRef = useRef(new Set<string>());
     const handleMeetingInviteAction = async (invite: ChatMessage, action: "accept" | "decline") => {
         if (invite.mediaData?.meetingInviteStatus && invite.mediaData.meetingInviteStatus !== "pending") return;
         const resolvedAt = new Date().toISOString();
         if (action === "decline") {
+            // 按普通使用者訊息落庫並立即觸發回覆，讓角色真實收到拒絕而不是隻改卡片外觀。
+            // 現在送不出去（他正在回）：卡片留著，等一下還能按
+            if (!handleSendText("不同意", { autoReply: true })) return;
             const nextMediaData: ChatMessage["mediaData"] = {
                 ...invite.mediaData,
                 meetingInviteStatus: "declined",
@@ -4598,11 +4625,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             };
             updateMessageMediaData(invite.id, nextMediaData);
             setMessages((current) => current.map((item) => item.id === invite.id ? { ...item, mediaData: nextMediaData } : item));
-            // 按普通使用者訊息落庫並立即觸發回覆，讓角色真實收到拒絕而不是隻改卡片外觀。
-            handleSendText("不同意", { autoReply: true });
             return;
         }
 
+        // 劇情資料還在讀的時候又按了一次：只開一條
+        if (acceptingInviteRef.current.has(invite.id)) return;
+        acceptingInviteRef.current.add(invite.id);
         try {
             await hydrateStoryStorage();
             const characterId = invite.mediaData?.meetingInviteCharacterId || session.contactId;
@@ -4647,6 +4675,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             window.dispatchEvent(new CustomEvent("open-app", { detail: { appId: "story" } }));
         } catch (error) {
             showChatToast(error instanceof Error ? error.message : "建立見面劇情失敗，請稍後再試");
+        } finally {
+            acceptingInviteRef.current.delete(invite.id);
         }
     };
 
@@ -5098,32 +5128,51 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             setDeleteRequest({ kind: "retry", id: msgId });
             return;
         }
-
-        const contextMessages = messages.slice(0, msgIndex);
+        // 還在一則則出現：先全部放完、收好尾再重來
+        await flushReveal(session.id);
+        for (let i = 0; i < 20 && (activeGenerationRuns.has(session.id) || isBackgroundReplyGenerating(session.id)); i += 1) await new Promise(resolve => setTimeout(resolve, 50));
+        if (activeGenerationRuns.has(session.id) || isBackgroundReplyGenerating(session.id)) {
+            setActiveMessageId(null);
+            showChatToast("請先等待對方回覆");
+            return;
+        }
 
         // 那次回覆夾著的信也當沒寫過
         const lettersBefore = loadFutureLetters();
         if (!session.isGroup) withdrawHisLetters(session.contactId, messages[msgIndex].createdAt);
-        // Delete this message and everything after it
-        const removed = deleteChatMessagesFrom(msgId);
-        setMessages(prev => prev.slice(0, msgIndex));
+        // 這則和後面的先收起來當舊版本，再從聊天紀錄拿掉
         setActiveMessageId(null);
+        const started = beginRegenerate(session.id, msgId);
+        if (!started) return;
+        syncMessagesFromStorage();
 
         // Cancel any pending follow-up for this session
         cancelFollowUp(session.id);
 
         await runManagedGeneration({
-            history: contextMessages,
+            history: started.history,
             errorPrefix: "重試失敗",
             onDecline: triggerReply,
         });
         // 沒有拿到新的回覆（斷線、沒設定 API、按了停止）：原本那則放回來
-        const known = new Set([...contextMessages, ...removed].map(m => m.id));
-        if (loadChatMessages(session.id).some(m => m.role === "assistant" && !known.has(m.id))) return;
-        restoreChatMessages(removed);
+        const ended = finishRegenerate(session.id);
+        if (ended !== "restored") return;
         const letters = loadFutureLetters(), kept = new Set(letters.map(l => l.id)), lost = lettersBefore.filter(l => l.characterId === session.contactId && !kept.has(l.id));
         if (lost.length) saveFutureLetters([...letters, ...lost]);
-        setMessages(loadChatMessages(session.id));
+        syncMessagesFromStorage();
+    };
+
+    /** 換成重新生成留下的另一版，一版一版輪著換：只換聊天紀錄，不打 API */
+    const showNextReplyVersion = ({ index, count, lock }: ReplyVersionView) => {
+        if (lock) { showChatToast(VERSION_LOCK_TEXT[lock], 4000); return; }
+        const to = (index + 1) % count;
+        const hadFollowUp = loadFollowUpSchedule(session.id) !== null;
+        if (!switchReplyVersion(session.id, to)) return;
+        syncMessagesFromStorage();
+        showChatToast(`第 ${to + 1} 版，共 ${count} 版`);
+        // 排好的追問、雲端那份帶的是剛才那版：撤掉，照現在這版重排
+        cancelFollowUp(session.id);
+        if (hadFollowUp && !session.isGroup) scheduleFollowUp(session.id, 0, getLatestCharacterStateValues(session.contactId));
     };
 
     const handleRetractMessage = (msgId: string) => {
@@ -5691,6 +5740,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         });
         const usage = m.role === "assistant" ? findMemoryUsageForMessage(session.id, m.createdAt, session.isGroup ? m.senderCharacterId : undefined) : null;
         if (usage) items.push({ key: "memory", label: "用到的記憶", title: `用到的記憶（${usage.items.length}）`, count: usage.items.length, icon: <Brain />, onSelect: () => { setMemoryUsageRecord(usage); close(); } });
+        const version = m.role === "assistant" && !isGenerating && !revealState && !offlineMode ? replyVersionFor(session.id, storedMessageId) : null;
+        if (version) items.push({
+            key: "version", label: "換版本", icon: <ArrowLeftRight />, dim: Boolean(version.lock),
+            title: `換版本（第 ${version.index + 1} 版，共 ${version.count} 版${version.lock ? "，不能切換" : ""}）`,
+            onSelect: () => { close(); showNextReplyVersion(version); },
+        });
         // 聊天外掛註冊的訊息操作
         for (const action of getChatPluginRuntime().getMessageActions(m)) items.push({
             key: `${action.pluginId}:${action.id}`, label: action.label, icon: <Blocks />,
@@ -7497,6 +7552,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         const walletUpdatedMsg = updatedMsg.role === "assistant"
                             ? creditIncomingMoneyMessage(updatedMsg, actionType)
                             : updatedMsg;
+                        if (!walletUpdatedMsg) { setMediaDetailMsg(null); return; }
                         setMessages(prev => prev.map(m => m.id === walletUpdatedMsg.id ? walletUpdatedMsg : m));
                         setMediaDetailMsg(null);
                         const claimerN = userIdentity?.name || "你";

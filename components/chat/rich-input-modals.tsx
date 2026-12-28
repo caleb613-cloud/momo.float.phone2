@@ -238,7 +238,7 @@ export function LocationInputModal({ onSend, onClose }: LocationInputModalProps)
                     onChange={e => setLoc(e.target.value)}
                     placeholder="輸入地點名稱..."
                     className="ui-input w-full"
-                    onKeyDown={e => { if (e.key === "Enter" && loc.trim()) onSend(loc.trim()); }}
+                    onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing && loc.trim()) onSend(loc.trim()); }}
                 />
                 <div className="flex gap-3 w-full">
                     <button

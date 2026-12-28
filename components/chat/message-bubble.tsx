@@ -26,7 +26,7 @@ import remarkCjkFriendly from "remark-cjk-friendly";
 import remarkBreaks from "remark-breaks";
 import { createPortal } from "react-dom";
 import { ArrowLeftRight, Gift, Blocks, CheckCircle2, ChevronRight, Clock, Maximize2, ReceiptText, XCircle } from "lucide-react";
-import { retryChatGeneratedImage } from "@/lib/generated-image-retry";
+import { isChatImageRegenerating, retryChatGeneratedImage } from "@/lib/generated-image-retry";
 import { hasCharacterReferenceImage } from "@/lib/image-generation-service";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { RoomSheetPortal } from "./room-sheet";
@@ -1085,7 +1085,7 @@ function AppCardBubble({ msg, characterId, characterName }: { msg: ChatMessage; 
                             type="button"
                             key={`${action.label}-${index}`}
                             data-style={action.style || "default"}
-                            disabled={action.disabled}
+                            disabled={action.disabled || layout.openDisabled}
                             onClick={(event) => {
                                 event.stopPropagation();
                                 if (action.disabled) return;
@@ -1289,7 +1289,7 @@ function ContactCardBubble({ msg, characterId }: { msg: ChatMessage; characterId
 function CharAvatarFallbackInline({ name }: { name: string }) {
     return (
         <div className="chat-contact-card-avatar-fallback">
-            {(name || "?").slice(0, 1)}
+            {[...(name || "?")][0]}
         </div>
     );
 }
@@ -1490,9 +1490,12 @@ function ImageBubble({
         loadMediaObjectUrl(rawUrl).then(objUrl => {
             // 還沒讀完就滑走了：讀到的這份直接放掉，不然每滑過一張就多佔一份記憶體
             if (left) { if (objUrl) URL.revokeObjectURL(objUrl); return; }
-            if (objUrl) { setResolvedUrl(objUrl); revokeUrl = objUrl; }
-            else setRefExpired(true);
-        }).catch(err => console.warn("[ChatMedia] 讀取失敗，下次顯示再試：", err));
+            if (objUrl) { setResolvedUrl(objUrl); setRefExpired(false); revokeUrl = objUrl; }
+            else { setResolvedUrl(""); setRefExpired(true); } // 換成的那張找不到：不留著上一張
+        }).catch(err => {
+            console.warn("[ChatMedia] 讀取失敗，下次顯示再試：", err);
+            if (!left) { setResolvedUrl(""); setRefExpired(true); }
+        });
         return () => { left = true; if (revokeUrl) URL.revokeObjectURL(revokeUrl); };
     }, [rawUrl]);
 
@@ -1673,9 +1676,10 @@ const DICE_BUBBLE_ORIENTATIONS: Record<number, [number, number]> = {
 
 /** 骰子訊息：3D 實骰。新訊息立方體翻滾約 1.4 秒後定格在擲出的點數；歷史訊息直接定格 */
 function DiceBubble({ msg }: { msg: ChatMessage }) {
-    const face = Math.min(6, Math.max(1, Number(msg.mediaData?.diceFace) || 1));
+    const face = Math.min(6, Math.max(1, Math.round(Number(msg.mediaData?.diceFace)) || 1));
     // 掛載瞬間判定一次：只有剛發出的訊息播翻滾動畫
-    const rollingRef = useRef(Date.now() - new Date(msg.createdAt).getTime() < 6000);
+    const age = Date.now() - new Date(msg.createdAt).getTime();
+    const rollingRef = useRef(age > -1000 && age < 6000);
     const [rx, ry] = DICE_BUBBLE_ORIENTATIONS[face];
 
     return (
@@ -1740,7 +1744,10 @@ function StickerBubble({ msg, characterId }: { msg: ChatMessage; characterId?: s
     // Check pre-resolved URL or memory cache first
     const cacheKey = `${characterId || ""}:${label}`;
     const cachedUrl = d?.stickerUrl || _stickerUrlCache.get(cacheKey);
-    const [resolvedUrl, setResolvedUrl] = useState<string | null>(cachedUrl || null);
+    // 記著是哪一張的：同一則換成別的貼圖時，不能還搭著上一張的圖
+    const [resolved, setResolved] = useState<{ key: string; url: string } | null>(null);
+    const resolvedUrl = resolved?.key === cacheKey ? resolved.url : cachedUrl || null;
+    const setResolvedUrl = (url: string) => setResolved({ key: cacheKey, url });
 
     useEffect(() => {
         if (resolvedUrl || d?.stickerUrl || !label || !characterId) return;
@@ -1907,6 +1914,7 @@ export function MediaDetailModal({ msg, userName, eligible, onAccept, onClose }:
         } else if (isPaymentRequest) {
             if (isPaid) statusText = "已代付";
             else if (isDeclined) statusText = "已拒絕";
+            else if (d?.status === "canceled") statusText = "已取消";
             else if (isFromUser) statusText = "你發出的代付請求";
         }
     }
@@ -2072,6 +2080,8 @@ function MediaFileBubble({
     const title = msg.mediaData?.fileName || msg.content || "";
     const [resolvedUrl, setResolvedUrl] = useState<string>(isMediaStoreRef(rawUrl) ? "" : rawUrl);
     const [expired, setExpired] = useState(false);
+    /** 讀的時候出錯：檔案可能還在，重開聊天室會再試 */
+    const [unreadable, setUnreadable] = useState(false);
     const audioRef = useRef<HTMLAudioElement>(null);
     const [playing, setPlaying] = useState(false);
     const [progress, setProgress] = useState(0);
@@ -2091,6 +2101,7 @@ function MediaFileBubble({
             // until the chat app was reopened.
             setResolvedUrl(rawUrl);
             setExpired(false);
+            setUnreadable(false);
             return;
         }
         let revokeUrl = "";
@@ -2098,9 +2109,12 @@ function MediaFileBubble({
         loadMediaObjectUrl(rawUrl).then(objUrl => {
             // 還沒讀完就滑走了：讀到的這份直接放掉，不然每滑過一張就多佔一份記憶體
             if (left) { if (objUrl) URL.revokeObjectURL(objUrl); return; }
-            if (objUrl) { setResolvedUrl(objUrl); revokeUrl = objUrl; }
+            if (objUrl) { setResolvedUrl(objUrl); setExpired(false); setUnreadable(false); revokeUrl = objUrl; }
             else setExpired(true);
-        }).catch(err => console.warn("[ChatMedia] 讀取失敗，下次顯示再試：", err));
+        }).catch(err => {
+            console.warn("[ChatMedia] 讀取失敗，下次顯示再試：", err);
+            if (!left) setUnreadable(true);
+        });
         return () => { left = true; if (revokeUrl) URL.revokeObjectURL(revokeUrl); };
     }, [rawUrl]);
 
@@ -2191,7 +2205,7 @@ function MediaFileBubble({
     if (!url && isMediaStoreRef(rawUrl)) {
         return (
             <div className="chat-media-file-card chat-media-file-generic">
-                <span className="chat-media-file-title" style={{ opacity: 0.5 }}>載入中...</span>
+                <span className="chat-media-file-title" style={{ opacity: 0.5 }}>{unreadable ? "讀不出來，重開聊天室再試" : "載入中..."}</span>
             </div>
         );
     }
@@ -2253,7 +2267,8 @@ function MediaFileBubble({
         const displayTitle = msg.mediaData?.imageGenerationPrompt ? "" : title;
         // 重試把狀態落庫為 pending（見 generated-image-retry.ts），角標據此顯示——
         // 比元件內的 imageRegenerating 可靠：滾遠了解除安裝再回來，角標還在。
-        const imageRegenPending = imageRegenerating;
+        // 只看這次打開 App 真的還在跑的：上次跑到一半就關掉的，不會一直轉
+        const imageRegenPending = imageRegenerating || isChatImageRegenerating(msg.id);
         const canRegenerateImage = Boolean(msg.mediaData?.label?.trim());
         return (
             <div className="chat-generated-image-retry-stack">
@@ -2419,8 +2434,13 @@ function XiaohongshuShareBubble({ msg }: { msg: ChatMessage }) {
 // 計費還留下點不動的死氣泡（使用者實報），點選觸發 + 全域去重從根上斷掉。
 const _voiceSynthInFlight = new Map<string, Promise<string>>();
 
+/** 每則最後一次要合成的是哪句：合成到一半改了字，舊的那句不能存回去蓋掉新的 */
+const _voiceLatestText = new Map<string, string>();
+
 function synthesizeVoiceForMessage(msgId: string, characterId: string, speechText: string): Promise<string> {
-    const existing = _voiceSynthInFlight.get(msgId);
+    const key = `${msgId}\n${speechText}`;
+    _voiceLatestText.set(msgId, speechText);
+    const existing = _voiceSynthInFlight.get(key);
     if (existing) return existing;
     const task = (async () => {
         const { resolveVoiceConfig, synthesizeSpeech } = await import("@/lib/tts-service");
@@ -2439,11 +2459,11 @@ function synthesizeVoiceForMessage(msgId: string, characterId: string, speechTex
         });
         // 直接落庫（不依賴會話快取）——合成一次的音訊永久儲存，絕不重複計費
         const { persistMessageVoiceAudio } = await import("@/lib/chat-storage");
-        await persistMessageVoiceAudio(msgId, dataUrl, speechText, emotion);
+        if (_voiceLatestText.get(msgId) === speechText) await persistMessageVoiceAudio(msgId, dataUrl, speechText, emotion);
         return dataUrl;
     })();
-    _voiceSynthInFlight.set(msgId, task);
-    task.catch(() => {}).then(() => { _voiceSynthInFlight.delete(msgId); });
+    _voiceSynthInFlight.set(key, task);
+    task.catch(() => {}).then(() => { _voiceSynthInFlight.delete(key); });
     return task;
 }
 
@@ -2505,7 +2525,7 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
         setSynthFailed(false);
         synthesizeVoiceForMessage(msg.id, characterId, speechText)
             .then((dataUrl) => {
-                if (onUpdate) onUpdate({ ...msg, mediaUrl: dataUrl, mediaData: { ...msg.mediaData, synthesizedFromText: speechText, synthesizedEmotion: emotion } });
+                if (onUpdate && _voiceLatestText.get(msg.id) === speechText) onUpdate({ ...msg, mediaUrl: dataUrl, mediaData: { ...msg.mediaData, synthesizedFromText: speechText, synthesizedEmotion: emotion } });
                 if (!mountedRef.current) return;
                 setSynthesizing(false);
                 playSrc(dataUrl);

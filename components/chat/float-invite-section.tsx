@@ -98,7 +98,7 @@ function InviteRow({ characterId, icon }: { characterId: string; icon: CSSProper
             value={draft}
             placeholder="1～60"
             aria-label={`自己填天數，1 到 ${INVITE_INTERVAL_MAX}`}
-            onChange={event => { setDraft(event.target.value.replace(/\D/g, "")); setNote(""); }}
+            onChange={event => { setDraft(plainDigits(event.target.value).replace(/(?!^-)\D/g, "")); setNote(""); }}
             onBlur={settle}
             onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
           />
