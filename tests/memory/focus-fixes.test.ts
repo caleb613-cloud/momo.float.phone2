@@ -104,7 +104,7 @@ test("陪伴句：半句、內心不當台詞，表情不切壞；說完的一�
   assert.equal(await say(() => ({ truncated: "辛苦了，去喝水。" })), "辛苦了，去喝水。");
   assert.equal(await say(() => "[內心]別給她看[/內心]\n加油"), "加油");
   assert.equal(await say(() => "「1,000」 \n後文"), "1,000");
-  assert.ok((await say(() => `${"中".repeat(38)}🍬好`)).isWellFormed());
+  assert.doesNotMatch(await say(() => `${"中".repeat(38)}🍬好`), /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
   assert.equal((await say(() => "字".repeat(500))).length, 40);
 });
 

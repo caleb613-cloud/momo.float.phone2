@@ -447,7 +447,7 @@ async function runCloudBackupInternal(
       onProgress({ percent: spanStart, detail: `讀取 ${label} · ${sourceLabel}…` });
 
       const collector = createMediaCollector();
-      const built = await buildSingleSourcePayload(dataModule, sourceIndex, { excludeMedia: options.excludeMedia }, collector);
+      const built = await buildSingleSourcePayload(dataModule, sourceIndex, { excludeMedia: options.excludeMedia, forCloud: true }, collector);
       if (built.warnings.length > 0) throw new Error(built.warnings.join("；"));
       let json: string | null = JSON.stringify(built.payload);
       built.payload = null as unknown as typeof built.payload;

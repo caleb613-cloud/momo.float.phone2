@@ -1,7 +1,7 @@
 import JSZip from "jszip";
 import { downloadFile, type DownloadFileOptions } from "../download-utils";
 import { sha256BlobHex } from "../sha256-stream";
-import { CLOUD_CREDENTIAL_KV_KEYS, DATA_MODULES, getDataModule } from "./modules";
+import { CLOUD_CREDENTIAL_KV_KEYS, CLOUD_EXCLUDED_KV_KEYS, DATA_MODULES, getDataModule } from "./modules";
 import { clearSource, exportSource, importSource, inspectSource } from "./idb";
 import { markRestorePending } from "./restore-pending";
 import { ensureNoPendingWrites, waitForWrites } from "../durable-table";
@@ -187,6 +187,8 @@ export type BackupOptions = {
    * 雲端備份不傳這個（連線雲的憑據不該躺在那個雲裡）。
    */
   includeCloudCredentials?: boolean;
+  /** 這份要上傳到雲端：只留在手機上的（包裹、物流金鑰）不帶 */
+  forCloud?: boolean;
 };
 
 /** 雲服務連線資訊的附加資料來源：掛在「設定與規則」模組下，匯入時按普通鍵值寫回 */
@@ -259,7 +261,10 @@ export async function buildSingleSourcePayload(
   options: BackupOptions = {},
   collector?: MediaCollector,
 ): Promise<{ payload: ModulePayload; records: number; warnings: string[] }> {
-  const source = dataModule.sources[sourceIndex];
+  const listed = dataModule.sources[sourceIndex];
+  const source = options.forCloud && listed && listed.type !== "indexeddb"
+    ? { ...listed, excludeKeys: [...(listed.excludeKeys ?? []), ...CLOUD_EXCLUDED_KV_KEYS] }
+    : listed;
   if (!source) throw new Error(`找不到 ${dataModule.label} 的第 ${sourceIndex + 1} 個資料來源`);
   const stripping = Boolean(options.excludeMedia) && !MEDIA_KEEP_MODULE_IDS.has(dataModule.id);
   const moduleCollector = stripping ? undefined : collector;

@@ -11,7 +11,9 @@ import { ChevronRight, ExternalLink, Plus, RotateCw } from "lucide-react";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { PageShell } from "@/components/ui/page-shell";
 import {
+  PACKAGE_PARCELS_KEY,
   PARCELS_CHANGED_EVENT,
+  changeParcels,
   createPackageId,
   isFullyDelivered,
   isPlausibleTrackingNumber,
@@ -19,9 +21,10 @@ import {
   loadPackageApiKeys,
   loadParcels,
   normalizeTrackingNumber,
+  parcelNumbers,
   patchParcel,
   savePackageApiKeys,
-  saveParcels,
+  snapshotOf,
   type PackageApiKeys,
   type PackageParcel,
   type PackagePlatform,
@@ -29,8 +32,10 @@ import {
   type PackageStatus,
   type PackageTrackingSnapshot,
 } from "@/lib/package-storage";
-import { isGenerationRunning, runGenerationOnce, subscribeGenerationRuns } from "@/lib/generation-runs";
+import { GenerationBusyError, isGenerationRunning, runGenerationOnce, subscribeGenerationRuns } from "@/lib/generation-runs";
+import { kvReload } from "@/lib/kv-db";
 import {
+  PACKAGE_KEY_MAX,
   PACKAGE_PLATFORM_LABELS,
   PACKAGE_PROVIDER_LABELS,
   PACKAGE_PROVIDER_NOTES,
@@ -48,6 +53,13 @@ type View = "home" | "all" | "detail" | "form" | "keys";
 /** 可以回去的那幾頁 */
 type Origin = "home" | "all" | "detail";
 type Filter = "all" | "pickup" | "delivered" | "archived";
+
+/** 一個單號查完的結果：gone 是查之前或等的時候，這個包裹刪了、單號改了 */
+type NumberOutcome = "ok" | "failed" | "busy" | "nokey" | "gone";
+const keyFor = (use: PackageProvider): string => {
+  const keys = loadPackageApiKeys();
+  return (use === "ship24" ? keys.ship24 : keys.track17).trim();
+};
 
 type FormDraft = {
   nickname: string;
@@ -163,7 +175,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<FormDraft>(EMPTY_DRAFT);
   const addDraftRef = useRef<FormDraft>(EMPTY_DRAFT);
-  const editDraftRef = useRef<{ id: string; draft: FormDraft } | null>(null);
+  /** 改到一半的內容，一個包裹一份 */
+  const editDraftsRef = useRef<Record<string, FormDraft>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const refreshingAll = isGenerationRunning(REFRESH_ALL_KEY);
@@ -197,10 +210,14 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
     const reload = () => setParcels(loadParcels());
     const unsubscribe = subscribeGenerationRuns(redraw);
     window.addEventListener(PARCELS_CHANGED_EVENT, reload);
+    // 別的分頁可能加過、刪過：切回來時讀最新的
+    const onShow = () => { if (!document.hidden) void kvReload(PACKAGE_PARCELS_KEY).then(reload); };
+    document.addEventListener("visibilitychange", onShow);
     reload();
     return () => {
       unsubscribe();
       window.removeEventListener(PARCELS_CHANGED_EVENT, reload);
+      document.removeEventListener("visibilitychange", onShow);
     };
   }, []);
 
@@ -235,6 +252,9 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   const focus: PackageParcel | undefined = cared[0];
   const selected = parcels.find(p => p.id === selectedId) ?? null;
   const provider = defaultProvider(keys);
+  /** 現在正在看哪一件：晚到的失敗說明要講清楚是哪一件的 */
+  const viewingRef = useRef<string | null>(null);
+  viewingRef.current = view === "detail" ? selectedId : null;
 
   // 首頁往上捲時，紙箱跟著內容一起走，字不會疊到箱子上
   useEffect(() => {
@@ -262,7 +282,11 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
 
   function openKeys(from: Origin) {
     keepListTop();
-    setKeyDraft(keys);
+    const latest = loadPackageApiKeys();
+    setKeys(latest);
+    setKeyDraft(latest);
+    setShowShip24Key(false);
+    setShow17Key(false);
     setKeysFrom(from);
     setView("keys");
   }
@@ -275,79 +299,73 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
     setView("detail");
   }
 
-  function persist(next: PackageParcel[]) {
-    setParcels(next);
-    saveParcels(next);
-  }
-
   function updateParcel(id: string, patch: Partial<PackageParcel>) {
     setParcels(patchParcel(id, p => ({ ...p, ...patch })));
   }
 
-  async function refreshNumber(
-    parcel: PackageParcel,
-    trackingNumber: string,
-    useProvider: PackageProvider,
-  ): Promise<boolean> {
-    const apiKey = useProvider === "ship24" ? keys.ship24 : keys.track17;
-    if (!apiKey.trim()) {
+  /** 查一個單號。送出前照最新的存檔再看一次包裹、單號、金鑰都還在；結果寫給現在用這個單號的每一件 */
+  async function queryNumber(parcelId: string, trackingNumber: string, useProvider: PackageProvider): Promise<NumberOutcome> {
+    const parcel = loadParcels().find(p => p.id === parcelId);
+    if (!parcel || !parcelNumbers(parcel).includes(trackingNumber)) return "gone";
+    if (!keyFor(useProvider)) return "nokey";
+    if (isGenerationRunning(numberRunKey(trackingNumber))) return "busy";
+    const say = (text: string) => setNotice(viewingRef.current === parcelId ? text : `「${parcelName(parcel)}」${text}`);
+    try {
+      const result = await runGenerationOnce(numberRunKey(trackingNumber), () => trackParcel(useProvider, trackingNumber, keyFor(useProvider)));
+      let used = false;
+      setParcels(changeParcels(latest => latest.map(p => {
+        // 查到一半單號被改掉：這次的結果（成功或失敗）都不屬於新的單號
+        if (!parcelNumbers(p).includes(trackingNumber)) return p;
+        if (p.id === parcelId) used = true;
+        const { [trackingNumber]: _old, ...others } = p.numberErrors ?? {};
+        const numberErrors = result.ok ? others : { ...others, [trackingNumber]: result.error };
+        return {
+          ...p,
+          snapshots: result.ok ? { ...p.snapshots, [trackingNumber]: result.snapshot } : p.snapshots,
+          numberErrors: Object.keys(numberErrors).length > 0 ? numberErrors : undefined,
+          lastError: undefined,
+        };
+      })));
+      if (!used) return "gone";
+      if (!result.ok) say(result.error);
+      return result.ok ? "ok" : "failed";
+    } catch (error) {
+      say(error instanceof Error ? error.message : "查詢失敗，請稍後再試。");
+      return error instanceof GenerationBusyError ? "busy" : "failed";
+    }
+  }
+
+  async function refreshNumber(parcel: PackageParcel, trackingNumber: string, useProvider: PackageProvider): Promise<void> {
+    if (await queryNumber(parcel.id, trackingNumber, useProvider) === "nokey") {
       setNotice(
         useProvider === "ship24"
           ? "尚未設定 Ship24 金鑰，請先到「設定金鑰」填入免費金鑰。"
           : "尚未設定 17TRACK 金鑰，請先到「設定金鑰」填入免費金鑰。",
       );
       openKeys(origin);
-      return false;
-    }
-    if (isGenerationRunning(numberRunKey(trackingNumber))) return false;
-    try {
-      const result = await runGenerationOnce(numberRunKey(trackingNumber), () => trackParcel(useProvider, trackingNumber, apiKey));
-      if (!result.ok) {
-        updateParcel(parcel.id, { lastError: result.error });
-        setNotice(result.error);
-        return false;
-      }
-      const snapshot = result.snapshot;
-      patchParcel(parcel.id, p => ({
-        ...p,
-        // 查到一半單號被改掉：這份快照不屬於新的單號
-        snapshots: p.trackingNumber === trackingNumber || p.lastMileNumber === trackingNumber
-          ? { ...p.snapshots, [trackingNumber]: snapshot }
-          : p.snapshots,
-        lastError: undefined,
-      }));
-      return true;
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "查詢失敗，請稍後再試。");
-      return false;
     }
   }
 
-  /** 回傳這個包裹有沒有哪個單號沒更新到 */
-  async function refreshParcel(parcel: PackageParcel, useProvider?: PackageProvider): Promise<boolean> {
-    const use = useProvider ?? provider;
-    if (!use) {
-      setNotice("尚未設定任何金鑰，請先到「設定金鑰」填入免費的 Ship24 金鑰。");
-      openKeys(origin);
-      return false;
-    }
-    const numbers = [parcel.trackingNumber, parcel.lastMileNumber].filter(
-      (n): n is string => Boolean(n),
-    );
-    let okCount = 0;
-    for (const n of numbers) {
+  /** 「全部更新」裡的一件。done：這一輪已經查過的單號，兩件共用同一個單號時不再查一次 */
+  async function refreshParcel(parcel: PackageParcel, use: PackageProvider, done: Map<string, NumberOutcome>): Promise<NumberOutcome> {
+    const outcomes: NumberOutcome[] = [];
+    for (const n of parcelNumbers(parcel)) {
       // eslint-disable-next-line no-await-in-loop
-      const ok = await refreshNumber(parcel, n, use);
-      if (ok) okCount += 1;
+      const outcome = done.get(n) ?? await queryNumber(parcel.id, n, use);
+      if (outcome === "ok" || outcome === "failed") done.set(n, outcome);
+      outcomes.push(outcome);
+      if (outcome === "nokey" || outcome === "gone") break;
     }
+    const worst = (["nokey", "gone", "failed", "busy"] as const).find(kind => outcomes.includes(kind)) ?? "ok";
     // 有一個沒查到時，讓失敗原因留在畫面上
-    if (okCount === numbers.length) setNotice("已更新物流狀態。");
-    return okCount === numbers.length;
+    if (worst === "ok") setNotice("已更新物流狀態。");
+    return worst;
   }
 
   async function refreshAll() {
     if (refreshingAll) return;
-    if (!provider) {
+    const use = defaultProvider(loadPackageApiKeys());
+    if (!use) {
       setNotice("尚未設定任何金鑰，請先到「設定金鑰」填入免費的 Ship24 金鑰。");
       openKeys(origin);
       return;
@@ -359,16 +377,29 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
       return;
     }
     const skipped = activeParcels.length - targets.length;
-    let failed = 0;
+    const count: Record<NumberOutcome, number> = { ok: 0, failed: 0, busy: 0, nokey: 0, gone: 0 };
+    const done = new Map<string, NumberOutcome>();
     try {
       await runGenerationOnce(REFRESH_ALL_KEY, async () => {
-        for (const parcel of targets) {
+        for (const [index, parcel] of targets.entries()) {
           // eslint-disable-next-line no-await-in-loop
-          if (!(await refreshParcel(parcel, provider))) failed += 1;
+          const outcome = await refreshParcel(parcel, use, done);
+          count[outcome] += 1;
+          if (outcome === "nokey") {
+            // 等的時候把金鑰拿掉了：後面的都不查
+            count.nokey = targets.length - index;
+            break;
+          }
         }
       });
+      const rest = [
+        count.failed > 0 ? `${count.failed} 個沒更新到，點進去看原因` : "",
+        count.busy > 0 ? `${count.busy} 個正在查，等它查完就好` : "",
+        count.gone > 0 ? `${count.gone} 個剛改過單號或刪掉了，沒有更新` : "",
+        count.nokey > 0 ? `金鑰拿掉了，剩下 ${count.nokey} 個沒有查` : "",
+      ].filter(Boolean);
       setNotice(
-        (failed === 0 ? `${targets.length} 個包裹已更新。` : `${targets.length - failed} 個已更新，${failed} 個沒更新到，點進去看原因。`)
+        (rest.length === 0 ? `${targets.length} 個包裹已更新。` : `${[...(count.ok > 0 || count.failed > 0 ? [`${count.ok} 個已更新`] : []), ...rest].join("，")}。`)
         + (skipped > 0 ? `已送達的 ${skipped} 個跳過。` : ""),
       );
     } catch (error) {
@@ -389,7 +420,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   function openEditForm(parcel: PackageParcel) {
     setEditingId(parcel.id);
     // 上次改到一半按了左上角返回：接著改；按「取消」或存好了才清空
-    setDraft(editDraftRef.current?.id === parcel.id ? editDraftRef.current.draft : {
+    setDraft(editDraftsRef.current[parcel.id] ?? {
       nickname: parcel.nickname,
       platform: parcel.platform,
       trackingNumber: parcel.trackingNumber,
@@ -412,6 +443,12 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
       setFormError("第二組物流單號格式不正確，請檢查後再儲存。");
       return;
     }
+    const before = editingId ? parcels.find(p => p.id === editingId) : undefined;
+    // 以前就存成一樣的，只改名稱時照樣存得了
+    if (lastMileNumber && lastMileNumber === trackingNumber && !(before?.trackingNumber === trackingNumber && before.lastMileNumber === lastMileNumber)) {
+      setFormError("兩組單號一樣。台灣段沒有另外的單號時，第二組留空就好。");
+      return;
+    }
     if (editingId) {
       const target = parcels.find(p => p.id === editingId);
       if (!target) return;
@@ -428,8 +465,9 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
         courierHint: draft.courierHint.trim() || undefined,
         snapshots,
         lastError: undefined,
+        numberErrors: undefined,
       });
-      editDraftRef.current = null;
+      delete editDraftsRef.current[editingId];
       setNotice("已儲存修改。");
       setView("detail");
     } else {
@@ -444,7 +482,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
         archived: false,
         snapshots: {},
       };
-      persist([parcel, ...parcels]);
+      setParcels(changeParcels(latest => [parcel, ...latest]));
       addDraftRef.current = EMPTY_DRAFT;
       setFilter("all");
       setNotice("已新增包裹，按「更新」就會查詢。");
@@ -454,6 +492,11 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
 
   function saveKeys() {
     const next = { ship24: keyDraft.ship24.trim(), track17: keyDraft.track17.trim() };
+    const tooLong = next.ship24.length > PACKAGE_KEY_MAX ? "Ship24" : next.track17.length > PACKAGE_KEY_MAX ? "17TRACK" : "";
+    if (tooLong) {
+      setNotice(`${tooLong} 金鑰太長（最多 ${PACKAGE_KEY_MAX} 個字），還沒儲存，原本的還在。看看是不是多貼到別的字。`);
+      return;
+    }
     setKeys(next);
     savePackageApiKeys(next);
     setNotice("金鑰已儲存在本機。");
@@ -487,7 +530,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   }
 
   function renderNumberBlock(parcel: PackageParcel, trackingNumber: string, label: string) {
-    const snap: PackageTrackingSnapshot | null = parcel.snapshots[trackingNumber] ?? null;
+    const snap: PackageTrackingSnapshot | null = snapshotOf(parcel, trackingNumber);
     const busy = isGenerationRunning(numberRunKey(trackingNumber));
     const other: PackageProvider = provider === "ship24" ? "17track" : "ship24";
     return (
@@ -562,7 +605,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
     all: () => setView("home"),
     detail: () => setView(detailFrom),
     form: () => {
-      if (editingId) editDraftRef.current = { id: editingId, draft };
+      if (editingId) editDraftsRef.current[editingId] = draft;
       else addDraftRef.current = draft;
       setView(formFrom);
     },
@@ -727,6 +770,10 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
                   : <ParcelProgress status={latestSnapshot(selected)?.status ?? "unknown"} />}
               </section>
               {selected.lastError ? <p className="pkg-error">{selected.lastError}</p> : null}
+              {parcelNumbers(selected).map((n, i, all) => {
+                const error = Object.entries(selected.numberErrors ?? {}).find(([key]) => key === n)?.[1];
+                return error ? <p key={`error-${n}`} className="pkg-error">{all.length > 1 ? `${i === 0 ? "主要物流單號" : "最後一哩單號"}：${error}` : error}</p> : null;
+              })}
               {renderNumberBlock(selected, selected.trackingNumber, selected.lastMileNumber ? "主要物流單號" : "物流單號")}
               {selected.lastMileNumber
                 ? renderNumberBlock(selected, selected.lastMileNumber, "最後一哩單號（台灣段）")
@@ -823,7 +870,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
               {formError ? <p role="alert" className="pkg-error">{formError}</p> : null}
               <div className="pkg-actions">
                 <button type="button" className="pkg-btn" onClick={() => {
-                  if (editingId) editDraftRef.current = null;
+                  if (editingId) delete editDraftsRef.current[editingId];
                   else addDraftRef.current = EMPTY_DRAFT;
                   setView(formFrom);
                 }}>取消</button>
@@ -912,7 +959,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
                 type="button"
                 className="pkg-btn pkg-btn-danger"
                 onClick={() => {
-                  persist(parcels.filter(p => p.id !== selected.id));
+                  setParcels(changeParcels(latest => latest.filter(p => p.id !== selected.id)));
+                  delete editDraftsRef.current[selected.id];
                   setConfirmDeleteId(null);
                   setSelectedId(null);
                   setView(detailFrom);
