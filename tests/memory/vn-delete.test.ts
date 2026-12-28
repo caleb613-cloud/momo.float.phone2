@@ -181,10 +181,10 @@ test("視窗：寫清楚是誰、哪一章、幾則；內容變了要再按一�
         return { box: () => draw().find(x => x.type === "dialog")?.props, text: () => draw().filter(x => x.type === "p").map(x => x.props.children).join(""), wait: async () => { draw(); await tick(20); } };
     };
     const single = open(one.vn.createOrGetVnSession("a").chapters[1].id); await single.wait();
-    assert.match(single.box().message, /周遠的漫卷，第 2 章，共 2 則，刪掉後無法復原/); assert.match(single.text(), /要到記憶裡刪/);
-    const whole = open(); await whole.wait(); assert.match(whole.box().message, /周遠的漫卷，共 3 章 6 則.*無法復原/);
+    assert.match(single.text(), /周遠的漫卷，第 2 章共 2 則，刪掉後無法復原/); assert.match(single.text(), /要到記憶裡刪/);
+    const whole = open(); await whole.wait(); assert.match(whole.text(), /周遠的漫卷，共 3 章共 6 則.*無法復原/);
     await say(one.vn, sid, 2, "又一則"); whole.box().onConfirm(); await whole.wait();
-    assert.equal(p.data.messages.size, 7); assert.match(whole.box().message, /3 章 7 則/); assert.match(whole.text(), /再按一次/);
+    assert.equal(p.data.messages.size, 7); assert.match(whole.text(), /3 章共 7 則/); assert.match(whole.text(), /再按一次/);
     one.writing.beginVnReply(`${sid}:2`); whole.box().onConfirm(); await whole.wait(); assert.match(whole.box().message, /寫完才能刪/); assert.equal(p.data.messages.size, 7); one.writing.endVnReply(`${sid}:2`);
     single.box().onConfirm(); single.box().onConfirm(); await single.wait(); assert.deepEqual([closed, p.data.messages.size], [1, 5]);
 });

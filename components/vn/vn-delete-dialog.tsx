@@ -52,7 +52,7 @@ export function VnDeleteDialog({ characterId, characterName, chapterId, onClose 
     } catch { setStop(UNREADABLE); } finally { busy.current = false; }
   };
 
-  if (stop) return <ConfirmDialog title={chapterId ? "這一章沒有刪" : "這篇沒有刪"} message={stop} icon={AlertCircle} variant="danger" confirmLabel="知道了" cancelLabel="" onConfirm={onClose} onCancel={onClose} />;
+  if (stop) return <ConfirmDialog title={chapterId ? "這一章沒有刪" : "這篇沒有刪"} message={stop} icon={AlertCircle} dialogClassName="vn-delete-dialog" confirmLabel="知道了" cancelLabel="" onConfirm={onClose} onCancel={onClose} />;
   if (!scope) return null;
   const heading = `第 ${scope.position} 章`;
   const title = scope.title?.trim() ?? "";
@@ -61,21 +61,21 @@ export function VnDeleteDialog({ characterId, characterName, chapterId, onClose 
   return (
     <ConfirmDialog
       title={chapterId ? "刪除這一章？" : "刪除這篇漫卷？"}
-      message={chapterId
-        ? `${characterName}的漫卷，${chapterName}，共 ${scope.messages} 則，刪掉後無法復原。`
-        : `${characterName}的漫卷，共 ${scope.chapters} 章 ${scope.messages} 則，連同語音全部刪掉，無法復原。角色、立繪和場景不受影響。`}
       icon={AlertCircle}
       variant="danger"
+      dialogClassName="vn-delete-dialog"
       confirmLabel="刪除"
       onConfirm={() => void confirm()}
       onCancel={onClose}
     >
-      {(scope.summarized || changed) && (
-        <div className="modal-body" data-ui="modal-body">
-          {scope.summarized && <p>已經整理進長期記憶的不會一起刪，要到記憶裡刪。</p>}
-          {changed && <p role="alert">內容剛剛有變，上面是現在的，確定的話再按一次刪除。</p>}
-        </div>
-      )}
+      <div className="modal-body" data-ui="modal-body">
+        <p>{`${characterName}的漫卷，${chapterId ? chapterName : `共 ${scope.chapters} 章`}`}</p>
+        <p>{chapterId
+          ? `共 ${scope.messages} 則，刪掉後無法復原。`
+          : `共 ${scope.messages} 則，連同語音全部刪掉，無法復原。角色、立繪和場景不受影響。`}</p>
+        {scope.summarized && <p>已經整理進長期記憶的不會一起刪，要到記憶裡刪。</p>}
+        {changed && <p role="alert">內容剛剛有變，上面是現在的，確定的話再按一次刪除。</p>}
+      </div>
     </ConfirmDialog>
   );
 }

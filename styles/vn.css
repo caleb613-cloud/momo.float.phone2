@@ -267,6 +267,8 @@
 .vns-enter:has(+ .vns-delete) { margin-bottom: 0; }
 .vns-delete { display: block; width: calc(100% - 28px); min-height: 44px; margin: 0 14px 6px; padding: 0; border: 0; background: none; color: var(--vn-caption); font: inherit; font-size: calc(12.5px * var(--app-text-scale, 1)); letter-spacing: .05em; cursor: pointer; transition: opacity 140ms ease; }
 .vns-delete:active { opacity: .55; }
+.vn-delete-dialog .modal-body { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.vn-delete-dialog .modal-body p { margin: 0; text-wrap: balance; }
 .vns-empty { flex: 1; display: grid; place-items: center; padding-bottom: 120px; font-size: calc(15px * var(--app-text-scale, 1)); letter-spacing: .05em; color: var(--vn-caption); }
 
 /* 設定 */
