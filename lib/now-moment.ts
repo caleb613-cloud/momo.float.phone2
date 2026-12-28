@@ -1,4 +1,5 @@
-// lib/now-moment.ts — 此刻：他現在在做什麼。一次性短句、快取 60 分鐘；不寫進聊天、不寫進記憶、不注入提示詞。
+// lib/now-moment.ts — 此刻：他現在在做什麼。一次性短句、快取 60 分鐘；不寫進聊天紀錄、不寫進記憶。
+// 還有效的那句會給他本人看（私聊、日記的「此刻」），答的才跟畫面一致；沒有快取就不給，不為了這個去生成。群聊不給。
 // 決定他在做什麼的順序（Amber 同意的做法）：
 //   1. 最近幾分鐘有在私聊 → 他拿著手機在回你，情緒照他上一輪的內心；
 //   2. 沒在聊 → 照日曆裡他這時段的日程和作息（睡覺、忙、上班就寫那個）；
@@ -12,8 +13,9 @@ import { loadCharacters } from "./character-storage";
 import { loadChatMessages, loadChatSessions, type ChatMessage, type StateValue } from "./chat-storage";
 import { buildInnerThoughtCarryLine } from "./chat-alive";
 import { lastOfflineSceneAt, offlineNoMeeting } from "./chat-offline-bridge";
+import { extractHiddenBlocks } from "./hidden-blocks";
 import { meetingInviteAllowed } from "./world-setting-priority";
-import { buildRoutineNowLines, loadCharRoutine, loadScheduleHints, scheduleTimeZoneOf } from "./char-routine";
+import { buildRoutineNowLines, getRoutineState, loadCharRoutine, NO_ROUTINE, loadScheduleHints, scheduleTimeZoneOf } from "./char-routine";
 import { getReplyHold, getWakeStatusLine } from "./reply-hold";
 import { describeScheduleNow, scheduleNowKey } from "./schedule-now";
 import { formatZonedChineseDateTime, getSystemTimeZone, normalizeTimeZone } from "./character-time";
@@ -61,6 +63,8 @@ export type NowEntry = {
   lastText?: string;
   /** 生成當下日程走到哪裡；換到下一項或重排過就視為過期 */
   scheduleKey?: string;
+  /** 生成當下作息是哪一段（睡覺、上班…）；換了就視為過期。舊快取沒有這欄，照舊用 */
+  routineKey?: string;
   /** 一句心情描述（不是台詞） */
   mood?: string;
 };
@@ -97,12 +101,13 @@ export function isNowMoodOnly(characterId: string): boolean {
   return isAiSelfCharacter(characterId);
 }
 
-export function readNowCache(characterId: string, now = Date.now(), lastMsgId = "", scheduleKey?: string, lastText?: string): NowEntry | null {
+export function readNowCache(characterId: string, now = Date.now(), lastMsgId = "", scheduleKey?: string, lastText?: string, routineKey?: string): NowEntry | null {
   const entry = readCache()[characterId];
   if (!entry || typeof entry.line !== "string" || (!entry.line && !entry.mood)) return null;
   if ((entry.lastMsgId ?? "") !== lastMsgId) return null;
   if (lastText !== undefined && entry.lastText !== undefined && entry.lastText !== lastText) return null;
   if (scheduleKey !== undefined && entry.scheduleKey !== scheduleKey) return null;
+  if (routineKey !== undefined && entry.routineKey !== undefined && entry.routineKey !== routineKey) return null;
   return now - entry.fetchedAt < NOW_CACHE_TTL_MS ? entry : null;
 }
 
@@ -144,6 +149,66 @@ function recentChat(characterId: string): { msgs: ChatMessage[]; lastId: string;
   } catch {
     return { msgs: [], lastId: "", lastAt: 0, sessionId: "" };
   }
+}
+
+/** 作息走到哪一段：只看鐘點和日程，不看聊天 */
+function routineNowKey(characterId: string, now: Date): string {
+  try {
+    const routine = loadCharRoutine(characterId) ?? NO_ROUTINE;
+    const tz = scheduleTimeZoneOf(characterId);
+    const state = getRoutineState(routine, now, tz, null, loadScheduleHints(characterId, now, tz));
+    return `${state.kind}|${state.label ?? ""}`;
+  } catch {
+    return "";
+  }
+}
+
+/** 他說了自己在做什麼、在哪、要去哪：以他說的為準，畫面那句不再算數（寧可多算，聊天紀錄裡本來就看得到他說的） */
+const SAYS_DOING_RE = /正在|剛剛?(?:到|吃|洗|回|睡|醒|起|做|忙|下|出|買|開|弄|結束|運動|健身)|到家|回家|回到|出門|出發|[上下]班|[上下]課|開會|開車|洗澡|起床|睡覺|睡著|準備睡|躺|吃完|洗完|忙完|在(?:家|外面|公司|辦公|學校|路上|車上|床上|捷運|店裡|超商|吃|喝|洗|看|睡|等|做|弄|煮|買|走|跑|搭|開|打|忙|寫|讀|練|整理|收拾|散步|運動)|(?:先|要|正要|準備)去|換(?:了)?(?:個)?地方/;
+/** 一小句一小句看；問她、講她的那句不算他自己 */
+const saysDoing = (text: string): boolean => (text.match(/[^，,。.！!？?；;\n]+[？?]?/g) ?? [])
+  .some(part => !/[你妳您]|[？?]$|[嗎沒]$/.test(part.trim()) && SAYS_DOING_RE.test(part));
+
+/**
+ * 畫面上那句現在還算不算數：60 分鐘內、日程和作息沒換段、寫完之後他沒說自己在做別的、也沒有線下見過面。
+ * 只讀快取，不生成。history：這次送出去的聊天（重新生成時，被拿掉的那則之後寫的不算）。
+ */
+export function readLiveNowLine(characterId: string, now: Date = new Date(), history?: readonly Pick<ChatMessage, "id">[]): string {
+  try {
+    const entry = readCache()[characterId];
+    if (!entry || typeof entry.line !== "string" || !entry.line.trim() || isNowMoodOnly(characterId)) return "";
+    const age = now.getTime() - entry.fetchedAt;
+    if (!(age >= 0 && age < NOW_CACHE_TTL_MS)) return "";
+    if (entry.scheduleKey !== scheduleNowKey(characterId, now)) return "";
+    if (entry.routineKey !== undefined && entry.routineKey !== routineNowKey(characterId, now)) return "";
+    const session = loadChatSessions().find(s => s.contactId === characterId && !s.isGroup);
+    const msgs = session ? loadChatMessages(session.id, 200).filter(m => m.role === "user" || m.role === "assistant") : [];
+    const seenAt = entry.lastMsgId ? msgs.findIndex(m => m.id === entry.lastMsgId) : -1;
+    if (entry.lastMsgId) {
+      const seen = msgs[seenAt];
+      if (!seen || seen.isRetracted || (entry.lastText !== undefined && textMark(seen.content) !== entry.lastText)) return "";
+      if (history) {
+        const ids = new Set(history.map(m => m.id));
+        const last = msgs.reduce((found, m, i) => (ids.has(m.id) ? i : found), -1);
+        if (last >= 0 && last < seenAt) return "";
+      }
+    }
+    if (msgs.slice(seenAt + 1).some(m => m.role === "assistant" && !m.isRetracted && saysDoing(extractHiddenBlocks(m.content ?? "").cleaned))) return "";
+    if (session && lastOfflineSceneAt(session.id, characterId) > entry.fetchedAt) return "";
+    return entry.line.replace(/\s+/g, " ").trim();
+  } catch {
+    return "";
+  }
+}
+
+/** 給他本人的那一行；沒有還有效的句子回空字串，提示詞跟沒有這個功能時一樣。 */
+export function buildLiveNowPromptLine(characterId: string, now: Date, userName: string, use: "chat" | "diary", history?: readonly Pick<ChatMessage, "id">[]): string {
+  const line = readLiveNowLine(characterId, now, history);
+  // 畫面是他睡著的樣子：會回話就是醒了，由作息那行交代，不叫他照睡著的樣子答
+  if (!line || routineNowKey(characterId, now).startsWith("sleep")) return "";
+  return use === "chat"
+    ? `${userName}剛才在畫面上看到你此刻的樣子：「${line}」被問到在哪、在做什麼，要跟這句一致，細節可以補，禁止說成在別處或在做別的事；沒被問到不用提。`
+    : `你此刻的樣子：「${line}」日記寫到現在在哪、在做什麼時要跟這句一致；沒寫到就不用提。`;
 }
 
 function writeNowCache(characterId: string, entry: NowEntry): void {
@@ -225,8 +290,9 @@ export async function getNowMoment(characterId: string, force = false): Promise<
   const chat = recentChat(characterId);
   const moodOnly = isNowMoodOnly(characterId);
   const scheduleKey = moodOnly ? undefined : scheduleNowKey(characterId, now);
+  const routineKey = moodOnly ? undefined : routineNowKey(characterId, now);
   if (!force) {
-    const cached = readNowCache(characterId, now.getTime(), chat.lastId, scheduleKey, chat.lastText);
+    const cached = readNowCache(characterId, now.getTime(), chat.lastId, scheduleKey, chat.lastText, routineKey);
     if (cached) return { line: cached.line, timeLabel, source: "cache", mood: cached.mood };
   }
   if (moodOnly) return generateMoodOnly(characterId, chat, now, timeLabel);
@@ -257,6 +323,8 @@ export async function getNowMoment(characterId: string, force = false): Promise<
     }
   } catch { /* 作息讀不到就略過 */ }
   const inner = buildInnerThoughtCarryLine(chat.msgs);
+  // 上一次看到的那句還算數：接著同一件事寫，不會聊一句就換一件事
+  const before = readLiveNowLine(characterId, now);
   // 3. 剛見完面：最後一次互動是線下、比最後一則訊息還新、在 1 小時內，而且你們能實際見面
   const offlineAt = chat.sessionId ? lastOfflineSceneAt(chat.sessionId, characterId) : 0;
   const afterOffline = resolveAfterOffline({ characterId, texting, offlineAt, lastAt: chat.lastAt, nowMs: now.getTime() });
@@ -292,6 +360,7 @@ export async function getNowMoment(characterId: string, force = false): Promise<
     `他那邊現在是：${timeLabel}`,
     schedule ? `他此刻的日程（現在 ${timeLabel.slice(-5)}）：${schedule}` : "（他此刻沒有排定的行程）",
     weather ? `他那邊的天氣：${weather}` : "",
+    before ? `對方剛才看到他此刻的樣子：「${before}」（還是同一段時間：接著這件事往後寫一點，不要換地方、不要換成別的事，也不要整句照抄。）` : "",
     ...routineLines,
     inner ? `他現在的內心（只用來判斷心情，不要引用）：${inner}` : "",
     (() => { const v = formatStateValues(getLatestStateValues(characterId)); return v ? `他現在的狀態值（0～100，只用來判斷心情）：${v}` : ""; })(),
@@ -308,7 +377,7 @@ export async function getNowMoment(characterId: string, force = false): Promise<
     const { line: rawLine, mood } = splitNowOutput(result.content ?? "");
     if (rawLine) {
       const line = trimToSentence(rawLine, NOW_LINE_MAX + 30);
-      writeNowCache(characterId, { line, schedule, fetchedAt: now.getTime(), lastMsgId: chat.lastId, lastText: chat.lastText, scheduleKey, mood });
+      writeNowCache(characterId, { line, schedule, fetchedAt: now.getTime(), lastMsgId: chat.lastId, lastText: chat.lastText, scheduleKey, routineKey, mood });
       return { line, timeLabel, source: "llm", mood };
     }
   } catch {
