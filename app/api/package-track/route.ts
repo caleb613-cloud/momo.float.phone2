@@ -11,6 +11,7 @@ import type {
   PackageStatus,
   PackageTrackingSnapshot,
 } from "@/lib/package-storage";
+import { PACKAGE_KEY_MAX } from "@/lib/package-tracking";
 
 export const maxDuration = 60;
 
@@ -72,6 +73,14 @@ function findRecordDeep(root: unknown, keys: string[], depth = 0): Json | null {
   return null;
 }
 
+/** 只收看起來像日期的字：要有年和月，狀態碼 0、1000 不算；沒有的日子（非閏年 2/29）也不算，不往後挪一天 */
+function eventTime(text: string | null): string | null {
+  if (!text || !/\d{4}[-/.]\d{1,2}|\d{1,2}[-/, ]+\d{4}/.test(text) || Number.isNaN(Date.parse(text))) return null;
+  const [, y, m, d] = (/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(text) ?? []).map(Number);
+  if (y && new Date(Date.UTC(y, m - 1, d)).getUTCDate() !== d) return null;
+  return new Date(text).toISOString();
+}
+
 function normalizeEvent(raw: unknown): PackageEvent | null {
   if (!isRecord(raw)) return null;
   const description =
@@ -81,9 +90,7 @@ function normalizeEvent(raw: unknown): PackageEvent | null {
     pickString(raw, ["timestamp", "eventDate", "time_utc", "time_raw", "date", "time", "occurredAt"]) ??
     null;
   const location = pickString(raw, ["location", "address", "place"]) ?? null;
-  // 只接受看起來像日期的字串，避免把狀態碼誤當時間
-  const parsedTime = time && !Number.isNaN(Date.parse(time)) ? new Date(time).toISOString() : null;
-  return { time: parsedTime, description, location };
+  return { time: eventTime(time), description, location };
 }
 
 function collectEvents(root: unknown): PackageEvent[] {
@@ -117,8 +124,9 @@ const SHIP24_MILESTONE_MAP: Record<string, PackageStatus> = {
   expired: "expired",
 };
 
-function ship24Status(raw: string | null, events: PackageEvent[]): PackageStatus {
-  if (!raw) return events.length > 0 ? "in_transit" : "unknown";
+/** 官方沒給階段就是不知道，不從有沒有事件猜（可能只是「訂單成立」） */
+function ship24Status(raw: string | null): PackageStatus {
+  if (!raw) return "unknown";
   const key = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
   return SHIP24_MILESTONE_MAP[key] ?? "unknown";
 }
@@ -156,14 +164,15 @@ async function trackViaShip24(
     const msg = isRecord(payload) ? asString(payload.message) ?? asString(payload.error) : null;
     throw new Error(msg ? `Ship24 查詢失敗：${msg}` : `Ship24 查詢失敗（HTTP ${res.status}）。`);
   }
-  const data = isRecord(payload) ? (payload.data as unknown) : null;
+  if (!isRecord(payload)) throw new Error("Ship24 回傳格式無法解析，請稍後再試。");
+  const data = payload.data as unknown;
   const events = collectEvents(data);
   const info = findRecordDeep(data, ["statusMilestone", "milestone", "statusCode"]) ?? {};
   const milestone = pickString(info, ["statusMilestone", "milestone"]);
   const courier =
     pickString(info, ["courierName"]) ??
     pickString(findRecordDeep(data, ["courierCode"]) ?? {}, ["courierCode"]);
-  const status = ship24Status(milestone, events);
+  const status = ship24Status(milestone);
   return {
     provider: "ship24",
     trackingNumber,
@@ -246,8 +255,9 @@ async function trackVia17Track(
       try {
         info = await post17Track("/getRealTimeTrackInfo", apiKey, [{ number: trackingNumber }], 30000);
         trackInfo = extract17TrackInfo(info) ?? trackInfo;
-      } catch {
-        // 即時查詢失敗不致命，沿用快照結果
+      } catch (err) {
+        // 有快照就沿用；連快照都沒有時，這次等於沒查到，不能當成功
+        if (!trackInfo) throw err instanceof Error && err.message.startsWith("17TRACK") ? err : new Error("17TRACK 沒有回應，這次沒查到資料，請稍後再試。");
       }
     }
     if (!trackInfo) {
@@ -339,8 +349,11 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
-  if (!apiKey || apiKey.length > 200) {
+  if (!apiKey) {
     return NextResponse.json({ ok: false, error: "尚未設定 API 金鑰。" }, { status: 400 });
+  }
+  if (apiKey.length > PACKAGE_KEY_MAX) {
+    return NextResponse.json({ ok: false, error: `API 金鑰太長（最多 ${PACKAGE_KEY_MAX} 個字），請重新複製。` }, { status: 400 });
   }
   try {
     const snapshot =
@@ -349,7 +362,8 @@ export async function POST(req: NextRequest) {
         : await trackVia17Track(trackingNumber, apiKey);
     return NextResponse.json({ ok: true, snapshot });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "查詢失敗，請稍後再試。";
+    // 有的服務會把收到的金鑰寫在錯誤裡：回給畫面（會存成失敗原因）前先拿掉
+    const message = (err instanceof Error ? err.message : "查詢失敗，請稍後再試。").split(apiKey).join("（金鑰）");
     return NextResponse.json({ ok: false, error: message }, { status: 200 });
   }
 }

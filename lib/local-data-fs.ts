@@ -246,7 +246,8 @@ function tryParseJson(value: string): unknown {
 }
 
 function isSensitiveKey(key: string): boolean {
-    return /api[_-]?key|token|authorization|password|secret|cookie|bearer/i.test(key);
+    // 包裹的物流金鑰存成 ship24、track17 兩格，名字裡沒有 key
+    return /api[_-]?key|token|authorization|password|secret|cookie|bearer|^(?:ship24|track17)$/i.test(key);
 }
 
 function sanitizeValue(value: unknown, keyHint = "", depth = 0): unknown {

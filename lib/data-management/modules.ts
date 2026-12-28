@@ -27,6 +27,11 @@ const RESERVED_LOCAL_STORAGE_KEYS = [
 // "未部署"，再粘 Access Token 又會走新建專案而連不回原來的桶。所以本地檔案
 // 單獨帶上它（見 backup.ts 的 includeCloudCredentials），雲端備份照舊不帶。
 export const CLOUD_CREDENTIAL_KV_KEYS = ["ai_phone_cloud_backup_config_v1"];
+/**
+ * 只留在她手上的東西：雲端備份不帶，本地匯出的檔案照樣帶。
+ * 包裹畫面寫明金鑰只存在這支手機上；單號、名稱也不上傳。還原時照備份檔裡有的寫回，雲端沒有的不會去動手機上的。
+ */
+export const CLOUD_EXCLUDED_KV_KEYS = ["ai_phone_package_parcels_v1", "ai_phone_package_keys_v1", "ai_phone_package_unreadable_v1"];
 const MEMORY_DEVICE_KEYS = ["float_memory_summary_backoff_v1", "float_memory_core_backoff_v1"];
 const KV_BACKUP_EXCLUDED_KEYS = [
   // 暫停時雲端撤掉了沒：只是這台當下的狀態
@@ -178,6 +183,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "line_server_config_v1",
           "ai_phone_package_parcels_v1",
           "ai_phone_package_keys_v1",
+          "ai_phone_package_unreadable_v1",
           "ai_phone_reality_bridge_rules_v1",
           "ai_phone_reality_bridge_feed_v1",
           "float_bridge_waiting_v1",

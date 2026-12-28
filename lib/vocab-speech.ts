@@ -13,11 +13,15 @@ function isPhonetic(text: string): boolean {
 }
 
 /** 找分隔符號用：把音標裡的字換成等長的空位，裡面的冒號、連字號就不會被當成分隔。
- *  斜線要前後都斷開（或裡面有音標符號）才算，and/or、a/b/c、只有一個斜線的行都原樣不動 */
+ *  斜線要前後都斷開（或裡面有音標符號，或直接黏在字後面、緊接著就是分隔）才算，and/or、a/b/c、只有一個斜線的行都原樣不動 */
 export function maskPhonetic(line: string): string {
   return line.replace(/\/[^/[\]]{1,60}\/(?=$|[\s：:\-–—])|\[[^/[\]]{1,60}\]/g, (span, at: number) => {
     if (!isPhonetic(span)) return span;
-    if (span.startsWith("/") && at > 0 && !/\s/.test(line[at - 1]) && !IPA_ONLY.test(span)) return span;
+    if (span.startsWith("/") && at > 0 && !/\s/.test(line[at - 1]) && !IPA_ONLY.test(span)) {
+      // green/gri:n/：綠色——顯示時會拆成音標，貼上時也要照樣認
+      const glued = line[at - 1] !== "/" && !/\s/.test(span) && /^(?:\s*[：:\t]|\s+[-–—]\s)/.test(line.slice(at + span.length));
+      if (!glued) return span;
+    }
     return "\0".repeat(span.length);
   });
 }
