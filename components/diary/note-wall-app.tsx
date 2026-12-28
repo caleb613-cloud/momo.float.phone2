@@ -1564,7 +1564,7 @@ function NoteDetail({ note, actorId, userName, onNotice, onClose }: {
               {note.body || note.summary}
             </p>
             <footer className="nw-letter-signoff">
-              <span><AuthorSignature characterId={noteCharacterId(note)} name={note.authorName} height={46} /></span>
+              <span><AuthorSignature characterId={noteCharacterId(note)} name={note.authorName} height={26} /></span>
               <time>{formatLetterTime(note.createdAt)}</time>
             </footer>
           </section>
