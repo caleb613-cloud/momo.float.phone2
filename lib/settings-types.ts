@@ -193,6 +193,8 @@ export type VoiceApiConfig = {
     /** Minimax voice_setting.pitch（半音，±12）。預設保持舊行為（0，原聲）。 */
     speechPitch?: number;
     customVoices?: { id: string; name: string; createdAt?: number }[];
+    /** 上次按「更新模型清單」問到的語音模型 */
+    customModels?: string[];
     enableSTT: boolean;
     enableTTS: boolean;
 };
