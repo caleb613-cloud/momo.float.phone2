@@ -23,6 +23,7 @@ const PROMPT_EVENT_LABEL_PATTERN = [
   "漫卷",
   "查手機",
   "共讀",
+  "共讀紀錄",
 ].join("|");
 
 export type PromptTimestampOptions = {
