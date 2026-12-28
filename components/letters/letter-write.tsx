@@ -33,6 +33,8 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
 
   // 他寫信要等一陣子：寫好時人已經離開這頁，就不要把畫面拉走
   const here = useRef(true);
+  const modeNow = useRef(mode);
+  modeNow.current = mode;
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
 
   // 還沒寄出的字留著：切到別的角色、離開再回來都還在
@@ -66,7 +68,8 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
       });
       setNote("");
       typed.current.note = "";
-      if (here.current) onSealed({ mode: "his", characterId, date: letterArrivalDay(result.letter), cut: result.cut });
+      // 切去寫自己的信了：也不拉走
+      if (here.current && modeNow.current === "his") onSealed({ mode: "his", characterId, date: letterArrivalDay(result.letter), cut: result.cut });
     } catch (err) {
       setError(err instanceof Error ? err.message : "這次沒寫成，晚點再試");
     }

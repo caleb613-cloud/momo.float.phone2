@@ -1,6 +1,6 @@
 import { clipText } from "./clip-text";
 import { bodyFromBlocks, cleanMultilineText, cleanText, DIARY_BODY_MAX, normalizeBlocks, normalizeTags } from "./diary-entry-utils";
-import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
+import { keepUnreadableSave } from "./keep-unreadable";
 import { compareTime } from "./time-order";
 import { kvGet, kvKeysWithPrefix, kvRemove, kvSet, kvSetAsync, registerKvMigration } from "./kv-db";
 import {
@@ -127,24 +127,27 @@ export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
 
 const newestFirst = (a: DiaryEntry, b: DiaryEntry) => compareTime(b.createdAt, a.createdAt);
 /** 每一段照原文記一次解析結果：內容沒變就不重讀 */
-const parsedSegments = new Map<string, { raw: string; entries: DiaryEntry[]; broken: boolean }>();
+const parsedSegments = new Map<string, { raw: string; entries: DiaryEntry[]; /** 讀不懂的那幾筆 */ extra: unknown[]; broken: boolean }>();
 function readSegment(key: string): DiaryEntry[] {
   const raw = kvGet(key);
   if (!raw) { parsedSegments.delete(key); return []; }
   const known = parsedSegments.get(key);
   if (known?.raw === raw) return known.entries;
-  let entries: DiaryEntry[] = [], broken = false;
+  let entries: DiaryEntry[] = [], extra: unknown[] = [], broken = false;
   try {
     const parsed: unknown = JSON.parse(raw);
     // 同一段裡同一個編號只算一篇
-    if (Array.isArray(parsed)) entries = [...new Map(parsed.map(normalizeDiaryEntry).filter((entry): entry is DiaryEntry => Boolean(entry)).map(entry => [entry.id, entry] as const)).values()].sort(newestFirst);
-    else broken = true;
+    if (Array.isArray(parsed)) {
+      const read = parsed.map(normalizeDiaryEntry);
+      entries = [...new Map(read.filter((entry): entry is DiaryEntry => Boolean(entry)).map(entry => [entry.id, entry] as const)).values()].sort(newestFirst);
+      extra = parsed.filter((_, i) => !read[i]);
+    } else broken = true;
   } catch { broken = true; /* 這一段讀不出來：其他段照樣看得到，存的時候也不去動它 */ }
-  parsedSegments.set(key, { raw, entries, broken });
+  parsedSegments.set(key, { raw, entries, extra, broken });
   return entries;
 }
 /** 這一段裡讀不懂的那幾筆：存的時候原樣接回去 */
-const extraRows = (key: string): unknown[] => unreadableRows(kvGet(key), rows => rows, row => normalizeDiaryEntry(row) !== null);
+const extraRows = (key: string): unknown[] => { readSegment(key); return parsedSegments.get(key)?.extra ?? []; };
 const oldSegmentKeys = () => kvKeysWithPrefix(OLD_PREFIX).sort();
 
 export function loadDiaryEntries(): DiaryEntry[] {

@@ -11,6 +11,8 @@ import { LetterWrite, type SealedLetter } from "./letter-write";
 import { isOpened, isSealed, isUnread, isWaiting, letterTitle, penDate, zhDate, type ReadKind } from "./letter-labels";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { PageShell } from "@/components/ui/page-shell";
+import { useCharacterView } from "@/components/ui/use-character-view";
+import { compareTime } from "@/lib/time-order";
 import { loadCharacters } from "@/lib/character-storage";
 import { visibleCharacters } from "@/lib/character-view";
 import { characterHandwritingFamily } from "@/lib/handwriting";
@@ -55,21 +57,25 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState("");
   const [, redraw] = useReducer((count: number) => count + 1, 0);
 
+  const characterView = useCharacterView();
   useEffect(() => {
-    const all = loadCharacters();
-    const list = visibleCharacters("letters", all).map(c => ({ id: c.id, name: c.name }));
-    setAllHidden(all.length > 0 && list.length === 0);
-    setChars(list);
-    // 先寫給有未拆信的角色，沒有就選最近聊過的
-    const stored = loadFutureLetters();
-    setWriteTo(list.find(c => stored.some(l => l.characterId === c.id && isUnread(l)))?.id ?? pickDefaultCharacterId(list));
-    const refresh = () => setAll(loadFutureLetters());
+    const refresh = () => {
+      const all = loadCharacters();
+      const list = visibleCharacters("letters", all).map(c => ({ id: c.id, name: c.name }));
+      setAllHidden(all.length > 0 && list.length === 0);
+      setChars(list);
+      const stored = loadFutureLetters();
+      // 先寫給有未拆信的角色，沒有就選最近聊過的；選好的人還看得到就不換
+      setWriteTo(current => list.some(c => c.id === current) ? current : list.find(c => stored.some(l => l.characterId === c.id && isUnread(l)))?.id ?? pickDefaultCharacterId(list));
+      setFilter(current => list.some(c => c.id === current) ? current : "");
+      setAll(stored);
+    };
     refresh();
     setReady(true);
     preloadLetterScene();
     window.addEventListener(FUTURE_LETTERS_UPDATED_EVENT, refresh);
     return () => window.removeEventListener(FUTURE_LETTERS_UPDATED_EVENT, refresh);
-  }, []);
+  }, [characterView]);
   // 回信寫完、沒寫成時，「請他再回」跟著變
   useEffect(() => subscribeGenerationRuns(redraw), []);
 
@@ -105,17 +111,21 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
     return `${date}已送到${isLetterReplyStuck(l) ? "，回信沒寫成" : isReplyOnTheWay(l) ? "，回信在路上" : l.replyPending ? "，等他回信" : ""}`;
   };
 
+  // 打開、要刪的那封都照現在存著的：在別處刪掉就收起來，剛寫完、剛寄到的也看得到
+  const open = reading && letters.find(l => l.id === reading.letter.id);
+  const deleting = deleteTarget && letters.find(l => l.id === deleteTarget.id);
+
   const dialogs = (
     <>
-      {reading && (
+      {reading && open && (
         <LetterReader
-          letter={reading.letter}
+          letter={open}
           kind={reading.kind}
           opening={reading.opening}
           closeLabel="收好"
           onClose={() => {
             // 偷看的信還沒寄到，寄到那天照樣會再跳信封
-            if (reading.kind !== "sent" && reading.letter.delivered) markEnvelopeOpened(reading.letter.id, reading.kind);
+            if (reading.kind !== "sent" && open.delivered) markEnvelopeOpened(open.id, reading.kind);
             setReading(null);
           }}
         />
@@ -133,14 +143,15 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
           onCancel={() => setPeekTarget(null)}
         />
       )}
-      {deleteTarget && (
+      {deleting && (
         <ConfirmDialog
-          title={deleteTarget.reply ? `要刪掉這封信和${nameOf(deleteTarget)}的回信嗎？` : "要刪掉這封信嗎？"}
-          message={deleteTarget.reply ? `${nameOf(deleteTarget)}寫給你的回信會一起刪掉，兩封都不能再看，無法復原。` : deleteTarget.delivered ? "刪掉就不能再看，無法復原。" : "刪掉就不會寄出，無法復原。"}
+          key={deleting.reply ? "both" : "one"}
+          title={deleting.reply ? `要刪掉這封信和${nameOf(deleting)}的回信嗎？` : "要刪掉這封信嗎？"}
+          message={deleting.reply ? `${nameOf(deleting)}寫給你的回信會一起刪掉，兩封都不能再看，無法復原。` : deleting.delivered ? "刪掉就不能再看，無法復原。" : "刪掉就不會寄出，無法復原。"}
           variant="danger"
           confirmLabel="刪除"
           onConfirm={() => {
-            deleteFutureLetter(deleteTarget.id);
+            deleteFutureLetter(deleting.id);
             setDeleteTarget(null);
           }}
           onCancel={() => setDeleteTarget(null)}
@@ -200,8 +211,10 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
   if (view.kind === "box") {
     const tab = view.tab;
     const pool = filter ? letters.filter(l => l.characterId === filter) : letters;
+    // 畫面上印的是哪天就照哪天排
+    const shownAt = (l: FutureLetter) => (tab === "opened" && isUserLetter(l) ? l.replyDay ?? l.replyAt : undefined) ?? l.writtenAt;
     const rows = pool.filter(IN_TAB[tab]).sort((a, b) =>
-      tab === "waiting" ? Number(isUnread(b)) - Number(isUnread(a)) || byDate(a, b) : b.writtenAt.localeCompare(a.writtenAt));
+      tab === "waiting" ? Number(isUnread(b)) - Number(isUnread(a)) || byDate(a, b) : penDate(shownAt(b)).localeCompare(penDate(shownAt(a))) || compareTime(b.writtenAt, a.writtenAt));
     const unreadOf = (id: string) => letters.filter(l => l.characterId === id && isUnread(l)).length;
     return (
       <PageShell title="信箱" onBack={() => setView({ kind: "home" })} className="letters-app">
@@ -334,12 +347,12 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
 /** 幾封未拆、幾封在途中、最近哪天寄達、一共幾封 */
 function LetterCounts({ letters }: { letters: FutureLetter[] }) {
   if (!letters.length) return null;
-  const onWay = letters.filter(l => !l.delivered);
+  const onWay = letters.filter(l => !l.delivered), coming = onWay.length + letters.filter(isReplyOnTheWay).length;
   const next = onWay.map(letterArrivalDay).sort()[0] ?? "";
   return (
     <p className="letters-count">
       <span>{letters.filter(isUnread).length} 封未拆</span>
-      {next && <span>{onWay.length} 封在途中</span>}
+      {coming > 0 && <span>{coming} 封在途中</span>}
       {next && <span>最近 <time dateTime={next}>{zhDate(next)}</time>寄達</span>}
       <span>共 {letters.length} 封</span>
     </p>

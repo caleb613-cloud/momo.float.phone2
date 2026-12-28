@@ -71,7 +71,7 @@ export const recentPrivateChatLines = (...args: Parameters<typeof recentPrivateC
  * 常駐條目一律帶，關鍵字條目比對 scanText。巨集（名字、{{random}} 等）跟聊天用同一套展開。
  * chain：觸發的條目展開後再比對一輪其他條目（夢境用）。
  */
-export function buildAppWorldSetting(characterId: string, appId: string, scanText: string, names: { char: string; user: string }, options: { chain?: boolean } = {}): string {
+export function buildAppWorldSetting(characterId: string, appId: string, scanText: string, names: { char: string; user: string }, options: { chain?: boolean; /** 條目自己設了「看最近幾則」時，給它那幾則的字 */ recent?: (depth: number) => string } = {}): string {
     try {
         const ids = resolveAppBinding(loadBindingConfig(), characterId, appId).worldBookIds ?? [];
         if (ids.length === 0) return "";
@@ -80,7 +80,7 @@ export function buildAppWorldSetting(characterId: string, appId: string, scanTex
         const engine = new MacroEngine(names.char, names.user);
         const candidates = books.flatMap(book => (book.entries || []).filter(entry =>
             !entry.disable && entryInScenes(entry, ["other_apps"]) && entry.content?.trim()));
-        const firstRound = candidates.filter(entry => isWorldBookEntryActivated(entry, scanText));
+        const firstRound = candidates.filter(entry => isWorldBookEntryActivated(entry, scanText, options.recent));
         const entries = chainForPlace(!!options.chain, firstRound, candidates, engine, isWorldBookEntryActivated);
         return entries
             .sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50))
@@ -105,16 +105,13 @@ export function appWorldBooks(characterId: string, appId: string): Array<{ id: s
 /** 核心記憶與照 query 想起的記憶（記憶引擎原本的檢索，不改排序與條數）。 */
 /** asOf：當成是那個時刻，之後才發生、才記下的都不帶 */
 export async function loadAppMemories(characterId: string, query: string, asOf?: number): Promise<{ core: string; recalled: string }> {
-    try {
-        const config = loadMemoryConfig();
-        const [core, recalled] = await Promise.all([
-            retrieveCoreMemoriesForPrompt(characterId, config, asOf),
-            retrieveMemoriesForPrompt(characterId, query, config, asOf === undefined ? undefined : { asOf }),
-        ]);
-        return { core: formatCoreMemories(core, asOf), recalled: formatLongTermMemories(recalled, asOf === undefined ? {} : { now: asOf }) };
-    } catch {
-        return { core: "", recalled: "" };
-    }
+    const config = loadMemoryConfig();
+    // 一邊讀不到不影響另一邊
+    const [core, recalled] = await Promise.all([
+        Promise.resolve().then(() => retrieveCoreMemoriesForPrompt(characterId, config, asOf)).then(found => formatCoreMemories(found, asOf)).catch(() => ""),
+        Promise.resolve().then(() => retrieveMemoriesForPrompt(characterId, query, config, asOf === undefined ? undefined : { asOf })).then(found => formatLongTermMemories(found, asOf === undefined ? {} : { now: asOf })).catch(() => ""),
+    ]);
+    return { core, recalled };
 }
 
 /** 時光信、脆共用的一條：可以帶入記憶，但不要編和記憶、聊天矛盾的共同經歷。 */

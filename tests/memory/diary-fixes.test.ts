@@ -104,7 +104,7 @@ async function page(extra: Record<string, unknown> = {}) {
   const win = Object.assign(new EventTarget(), { setTimeout: (fn: () => void) => timers.push(fn), clearTimeout() {} });
   Object.assign(modules, { "@/lib/diary-generating-tracker": { useDiaryGenerating: () => [] }, "@/components/ui/use-character-view": { useCharacterView: () => "", useVisibleCharacters: (_: string, all: unknown) => all } }, extra);
   const app = mountFile(file, "DiaryEntriesApp", modules, { window: win, document: doc }), props = { onBack() {}, onNotice: (text: string) => notices.push(text) };
-  const draw = () => app.render(props), of = (key: string) => draw().find(n => key in n.props)?.props, click = (name: string) => draw().find(n => n.props.className === name)!.props.onClick();
+  const draw = () => app.render(props), of = (key: string): any => draw().find(n => key in n.props)?.props, click = (name: string) => draw().find(n => n.props.className === name)!.props.onClick();
   draw(); return { draw, of, click, notices, win, doc, timers, modules };
 }
 const tell = (target: EventTarget, name: string) => target.dispatchEvent(new CustomEvent(name));

@@ -5,6 +5,7 @@
 //   2. 沒有收尾：從開頭標記起收到下一個 [內心]／[狀態列] 或結尾為止，這封丟掉。
 //   3. 沒請他寫信的地方（群聊、舊訊息…）冒出落單的標記，後面又不像信：只拿掉標記，說的話留著。
 
+import { clipText } from "./clip-text";
 import { halfWidthDigits } from "./number-draft";
 
 const L = "[\\[［【<＜]";
@@ -15,7 +16,10 @@ const CLOSE_RE = new RegExp(`${L}\\s*[/／\\\\]\\s*(?:寄信|信|寄)?\\s*(?:${R
 const LONE_CLOSE_RE = new RegExp(`${L}\\s*[/／\\\\]\\s*寄信\\s*${R}`, "g");
 const NEXT_BLOCK_RE = new RegExp(`${L}\\s*(?:[內内]心|[狀状][態态][列欄栏])`, "g");
 const FIELD_RE = /^[ \t]*[【\[]?[ \t]*(?:標題|标题|幾天後寄到|几天后寄到|寄達日)[ \t]*[】\]]?[ \t]*[：:]/m;
-const HINT_RE = /寄信/;
+/** 收尾寫成 [/信]：前面標題、寄達天數都有才算 */
+const SHORT_CLOSE_RE = new RegExp(`${L}\\s*[/／\\\\]\\s*信\\s*${R}`, "g");
+const DAYS_FIELD_RE = /^[ \t]*[【\[]?[ \t]*(?:幾天後寄到|几天后寄到)[ \t]*[】\]]?[ \t]*[：:]/m;
+const HINT_RE = /寄信|(?:幾天後|几天后)寄到/;
 
 export type LetterInReply = { title: string; days: number; body: string };
 
@@ -23,8 +27,11 @@ const search = (re: RegExp, text: string, from: number) => { re.lastIndex = from
 
 /** 「3 天」「1,000」「２.９」；寫成負的當最快（隔天），不反過來變成很久以後 */
 function readDays(text: string): number {
-  const m = /-?\s*(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)/.exec(halfWidthDigits(text));
-  return m ? Math.round(Number(m[0].replace(/[,\s]/g, ""))) : NaN;
+  const m = /-?\s*(?:\d[\d,]*(?:\.\d+)?|\.\d+)/.exec(halfWidthDigits(text));
+  const number = m?.[0].replace(/\s/g, "").replace(/,$/, "") ?? "";
+  // 「1,2」逗號位置不對：看不懂就不猜
+  if (!number || (number.includes(",") && !/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(number))) return NaN;
+  return Math.round(Number(number.replace(/,/g, "")));
 }
 
 /** 信的三樣都要有：標題、幾天後寄到、正文；少一樣就不是一封能寄的信 */
@@ -32,6 +39,8 @@ export function parseLetterInReply(block: string): LetterInReply | null {
   const lines = block.replace(/\r/g, "").replace(/^\s*```[a-z]*[ \t]*$/gim, "").trim().split("\n");
   let title = "", days = NaN, last = -1;
   for (let i = 0; i < Math.min(lines.length, 5); i += 1) {
+    // 兩樣都有了：後面都是正文，裡面再出現「標題：」也是信的內容
+    if (title && !Number.isNaN(days)) break;
     const field = /^\s*[【\[]?\s*(標題|标题|幾天後寄到|几天后寄到)\s*[】\]]?\s*[：:]\s*(.*)$/.exec(lines[i]);
     if (!field) continue;
     if (/題|题/.test(field[1])) title ||= field[2].trim().replace(/^[「『"“]|[」』"”]$/g, "").trim();
@@ -40,7 +49,7 @@ export function parseLetterInReply(block: string): LetterInReply | null {
   }
   const body = lines.slice(last + 1).join("\n").trim();
   if (!title || Number.isNaN(days) || !/[\p{L}\p{N}]/u.test(body)) return null;
-  return { title: title.slice(0, 60), days: Math.min(365, Math.max(1, days)), body };
+  return { title: clipText(title, 60), days: Math.min(365, Math.max(1, days)), body };
 }
 
 /**
@@ -65,20 +74,24 @@ export function takeLetterFromReply(text: string, options?: { asked?: boolean; s
       continue;
     }
     const rest = text.slice(open.end);
-    if (options?.asked || options?.streaming || FIELD_RE.test(rest.trimStart().split("\n", 1)[0])) {
+    if (options?.asked || options?.streaming || FIELD_RE.test(rest.trimStart().split("\n", 1)[0]) || DAYS_FIELD_RE.test(rest.trimStart().split("\n", 4).join("\n"))) {
       pos = search(NEXT_BLOCK_RE, text, open.end)?.start ?? text.length;
       if (again && again.start < pos) pos = again.start;
     } else pos = open.end;
   }
   out += text.slice(pos);
-  // 漏了開頭標記：從第一個欄位那行起都是信
-  const lone = search(LONE_CLOSE_RE, out, 0);
-  if (lone) {
+  // 漏了開頭標記：從第一個欄位那行起都是信；不只一封時一封一封收
+  for (let from = 0; ;) {
+    const full = search(LONE_CLOSE_RE, out, from), brief = search(SHORT_CLOSE_RE, out, from);
+    const lone = brief && (!full || brief.start < full.start) && DAYS_FIELD_RE.test(out.slice(from, brief.start)) ? brief : full;
+    if (!lone) break;
     found = true;
-    const before = out.slice(0, lone.start);
+    const before = out.slice(from, lone.start);
     const field = FIELD_RE.exec(before);
     if (field) letter ??= parseLetterInReply(before.slice(field.index));
-    out = (field ? before.slice(0, field.index) : before) + out.slice(lone.end).replace(LONE_CLOSE_RE, "");
+    const kept = out.slice(0, from) + (field ? before.slice(0, field.index) : before);
+    out = kept + out.slice(lone.end);
+    from = kept.length;
   }
   return found ? { cleaned: out.replace(/\n{3,}/g, "\n\n").trim(), letter, found } : { cleaned: text, letter: null, found };
 }

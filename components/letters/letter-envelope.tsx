@@ -6,6 +6,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { CharacterSignature } from "@/components/ui/character-signature";
+import { useCharacterView } from "@/components/ui/use-character-view";
+import { isHiddenIn } from "@/lib/character-view";
 import { loadCharacters } from "@/lib/character-storage";
 import { characterHandwritingFamily } from "@/lib/handwriting";
 import {
@@ -20,6 +22,9 @@ import {
 } from "@/lib/future-letters";
 import { penDate, zhDate, type ReadKind } from "./letter-labels";
 import { LetterCloth, NewLetter, motionOff, preloadNewLetter } from "./letter-scene";
+
+/** 桌面要跳的信：在時光信隱藏的人先不跳，信箱裡也看不到；打開顯示就又有了 */
+const shownEnvelopes = () => listUnopenedEnvelopes().filter(item => !isHiddenIn("letters", item.letter.characterId));
 
 function senderName(characterId: string): { name: string } {
   return { name: loadCharacters().find(x => x.id === characterId)?.name || "他" };
@@ -179,12 +184,13 @@ export function LetterReader({ letter, kind, onClose, closeLabel = "收好", ope
 /** 還沒拆的信有幾封：時光信圖示上的數字 */
 export function useUnopenedLetters(): number {
   const [count, setCount] = useState(0);
+  const view = useCharacterView();
   useEffect(() => {
-    const refresh = () => setCount(listUnopenedEnvelopes().length);
+    const refresh = () => setCount(shownEnvelopes().length);
     refresh();
     window.addEventListener(FUTURE_LETTERS_UPDATED_EVENT, refresh);
     return () => window.removeEventListener(FUTURE_LETTERS_UPDATED_EVENT, refresh);
-  }, []);
+  }, [view]);
   return count;
 }
 
@@ -193,7 +199,8 @@ export function DesktopLetterEnvelope() {
   const [queue, setQueue] = useState<EnvelopeItem[]>([]);
   const [snoozed, setSnoozed] = useState(false);
   const [ready, setReady] = useState(false);
-  const refresh = useCallback(() => setQueue(listUnopenedEnvelopes()), []);
+  const view = useCharacterView();
+  const refresh = useCallback(() => setQueue(shownEnvelopes()), []);
   const waiting = queue.length > 0 && !snoozed;
   // 圖都解好才開始飄，不會先飄下半個信封
   useEffect(() => {
@@ -206,7 +213,7 @@ export function DesktopLetterEnvelope() {
     refresh();
     window.addEventListener(FUTURE_LETTERS_UPDATED_EVENT, refresh);
     return () => window.removeEventListener(FUTURE_LETTERS_UPDATED_EVENT, refresh);
-  }, [refresh]);
+  }, [refresh, view]);
 
   const next = queue[0];
   if (!next || snoozed || !ready) return null;
