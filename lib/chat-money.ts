@@ -81,6 +81,8 @@ export function declineRedPacket(message: ChatMessage, name: string, eligible = 
 export function settleTransfer(message: ChatMessage, accept: boolean): MoneyChange | null {
     const m = fresh(message), data = m?.mediaData;
     if (!m || !data || !isMoneyOpen(m)) return null;
+    // 以前存下來的 0 元、不到一分的：收了也不會入帳，就不說收下
+    if (accept && cents(data.amount) <= 0) return null;
     const next: MoneyData = accept ? { ...data, status: "received" } : refundRest(m, { ...data, status: "declined" }, "轉帳退回").data;
     updateMessageMediaData(m.id, next);
     return { data: next };

@@ -110,7 +110,7 @@ test("貼圖：圖還在存的時候刪圖集、另建一包、同時加兩張�
     assert.equal(await adding, null);
     const a = stickers.createStickerPack("乙"), batch = stickers.addStickersToPack(a.id, [{ name: "一", blob: image }]);
     stickers.createStickerPack("丙");
-    assert.deepEqual(await batch, { added: 1, failed: 0 });
+    assert.deepEqual(await batch, { added: 1, failed: 0, failedAt: [] });
     await Promise.all(["二", "三"].map(name => stickers.addStickerToPack(a.id, name, image)));
     assert.deepEqual(stickers.loadStickerPacks().map(p => [p.name, p.stickers.length]), [["乙", 3], ["丙", 0]]);
     stickers.togglePackAssignment(a.id, "c"); fail = true; t.mock.method(console, "warn", () => {});

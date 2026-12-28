@@ -162,10 +162,15 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
         return () => { cancelled = true; };
     }, [background]);
 
+    /** 連著選兩張：只認最後選的那張 */
+    const avatarPickRef = useRef(0);
+    const backgroundPickRef = useRef(0);
     const changeAvatar = async (file?: File) => {
         if (!file) return;
+        const pick = ++avatarPickRef.current;
         try {
             const value = await fileToUserAvatarDataUrl(file);
+            if (pick !== avatarPickRef.current) return;
             setAvatar(value);
             saveSettings({ globalChatUserAvatar: value });
         } catch { alert("頭像圖片處理失敗，請換一張圖片重試"); }
@@ -173,8 +178,10 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
 
     const changeBackground = async (file?: File) => {
         if (!file) return;
+        const pick = ++backgroundPickRef.current;
         try {
             const id = await saveChatImageToIndexedDB(file);
+            if (pick !== backgroundPickRef.current) return;
             setBackground(id);
             saveSettings({ globalChatBackgroundImage: id });
         } catch { alert("背景圖片儲存失敗，請換一張圖片重試"); }
@@ -211,6 +218,7 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
     const loadStatusPayload = (payload: string) => {
         try {
             const parsed = JSON.parse(payload) as Record<string, unknown>;
+            if (typeof parsed.contract !== "string" && typeof parsed.renderHtml !== "string") throw new Error("not a status scheme");
             setDraftStatus(current => ({
                 ...current,
                 mode: "custom",
@@ -232,6 +240,7 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
     const loadMeetingInvitePayload = (payload: string) => {
         try {
             const parsed = JSON.parse(payload) as Record<string, unknown>;
+            if (typeof parsed.contract !== "string" && typeof parsed.renderHtml !== "string") throw new Error("not an invite scheme");
             const next: MeetingInviteCardConfig = {
                 mode: "custom",
                 contract: typeof parsed.contract === "string" ? parsed.contract : DEFAULT_MEETING_INVITE_CONTRACT,

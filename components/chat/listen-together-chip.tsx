@@ -23,14 +23,14 @@ export function ListenTogetherChip({ sessionId }: { sessionId: string }) {
     const [open, setOpen] = useState(false);
     const [, setTick] = useState(0);
 
-    // 面板開著時才每秒重讀一次歌詞行
+    const playing = !!music?.isPlaying && !!music.currentTrack;
+    // 面板開著時才每秒重讀一次歌詞行；歌停了、面板不見了就不讀
     useEffect(() => {
-        if (!open) return;
+        if (!open || !playing || off) return;
         const t = window.setInterval(() => setTick((n) => n + 1), 1000);
         return () => window.clearInterval(t);
-    }, [open]);
+    }, [open, playing, off]);
 
-    const playing = !!music?.isPlaying && !!music.currentTrack;
     if (!playing || off) return null;
     const now = open ? getListenTogetherNow() : null;
 

@@ -38,7 +38,9 @@ function parseSeconds(raw: string | null): number {
   if (!raw) return 0;
   const m = raw.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/i);
   if (!m) return 0;
-  return (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);
+  const seconds = (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);
+  // 離譜的數字（超過一百小時）當沒寫，從頭播
+  return seconds <= 360_000 ? seconds : 0;
 }
 
 /** 從貼上的文字找出 YouTube／Bilibili 影片；認不得回 null。 */
@@ -63,7 +65,7 @@ export function parseWatchUrl(input: string): WatchTarget | null {
     return { platform: "youtube", id, page: 1, startSec: parseSeconds(u.searchParams.get("t") || u.searchParams.get("start")) };
   }
   if (host === "bilibili.com") {
-    const m = u.pathname.match(/\/video\/(BV1[A-Za-z0-9]{9})/);
+    const m = u.pathname.match(/\/video\/(BV1[A-Za-z0-9]{9})(?![A-Za-z0-9])/);
     if (!m) return null;
     const page = Math.max(1, Math.min(200, Math.floor(Number(u.searchParams.get("p")) || 1)));
     return { platform: "bilibili", id: m[1], page, startSec: parseSeconds(u.searchParams.get("t")) };
@@ -169,14 +171,14 @@ function currentPosition(l: LiveState): number {
   return l.playing ? l.position + (Date.now() - l.reportedAt) / 1000 : l.position;
 }
 
-/** 目前時間前後的字幕：最近 60 秒內、到現在為止的最後幾句。 */
-export function cuesAround(cues: WatchCue[], pos: number, maxLines = 6): WatchCue[] {
+/** 目前時間前後的字幕：最近 60 秒內、到現在為止的最後幾句。leadSec：給他看的多讀兩秒，畫面上的字幕不提前。 */
+export function cuesAround(cues: WatchCue[], pos: number, maxLines = 6, leadSec = 2): WatchCue[] {
   let hi = -1;
   let lo = 0;
   let r = cues.length - 1;
   while (lo <= r) {
     const mid = (lo + r) >> 1;
-    if (cues[mid][0] <= pos + 2) { hi = mid; lo = mid + 1; } else r = mid - 1;
+    if (cues[mid][0] <= pos + leadSec) { hi = mid; lo = mid + 1; } else r = mid - 1;
   }
   if (hi < 0) return [];
   return cues.slice(Math.max(0, hi - maxLines + 1), hi + 1).filter((c) => pos - c[0] <= 60);

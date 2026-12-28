@@ -45,6 +45,8 @@ import type { ParsedMessagePart } from "./rich-message-parser";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "./chat-status-region";
 import { isKnownStickerLabel } from "./sticker-data";
 import { loadCharacters } from "./character-storage";
+import { saveCharacterRemarkForUser } from "./character-remark";
+import { silenceBefore } from "./follow-up-marks";
 import { isCharacterGone } from "./gone";
 import { getPresence } from "./char-presence";
 import { characterRestingAt } from "./proactive-timing";
@@ -286,7 +288,11 @@ export async function requestBackgroundChatReply(sessionId: string): Promise<{ o
             latestMessages,
             { appTags: session.isGroup ? undefined : ["chat", "text"] },
         );
-        if (isBackgroundGenerationCancelled(session.id)) return { ok: false, skipped: "cancelled" };
+        if (isBackgroundGenerationCancelled(session.id)) {
+            // 開始說過「正在回」，取消也要說結束，輸入中的樣子才會收掉
+            window.dispatchEvent(new CustomEvent("followup-fired", { detail: { sessionId: session.id } }));
+            return { ok: false, skipped: "cancelled" };
+        }
         const { hasVisible, stateValues } = await saveBackgroundCompletionRounds(
             rounds,
             session.id,
@@ -559,12 +565,11 @@ async function fireFollowUp(sched: { sessionId: string; count: number; delaySec?
         // Build message list with follow-up round markers so AI knows its history
         const annotatedMessages: ChatMessage[] = [];
         let currentRound = 0;
-        for (const msg of latestMessages) {
+        for (const [index, msg] of latestMessages.entries()) {
             // When we encounter a new follow-up round, insert a marker
             if (msg.role === "assistant" && msg.followUpIndex && msg.followUpIndex > currentRound) {
                 currentRound = msg.followUpIndex;
-                const markerTime = new Date(msg.createdAt).getTime();
-                const silenceSec = Math.round((markerTime - lastUserTime) / 1000);
+                const silenceSec = silenceBefore(latestMessages, index);
                 annotatedMessages.push({
                     id: `_marker_${currentRound}_${Date.now()}`,
                     sessionId: session.id,
@@ -613,6 +618,7 @@ async function fireFollowUp(sched: { sessionId: string; count: number; delaySec?
         if (cancelledWhileFiring.has(sched.sessionId) || isBackgroundGenerationCancelled(sched.sessionId)) {
             console.log(`[FollowUp] Cancelled during API call, discarding result for session=${sched.sessionId}`);
             cancelledWhileFiring.delete(sched.sessionId);
+            window.dispatchEvent(new CustomEvent("followup-fired", { detail: { sessionId: sched.sessionId } }));
             return;
         }
 
@@ -1165,6 +1171,7 @@ export async function parseAndSaveResponse(
 
     const parsedFollowUp = parseAIResponse(rawText, previousState, { splitLines: true });
     const { stateValues, freshStateValues, statusPanel, innerMonologue } = parsedFollowUp;
+    if (sess && !sess.isGroup) saveCharacterRemarkForUser(sessionId, parsedFollowUp.characterRemarkForUser);
     const parts = dropCrossWorldMoneyParts(parsedFollowUp.parts, sess && !sess.isGroup ? sess.contactId : undefined)
         .filter(part => !options?.wordsOnly || !part.mediaType || part.mediaType === "sticker" || part.mediaType === "quote");
 
@@ -1239,7 +1246,8 @@ export async function parseAndSaveResponse(
     }
 
     if (filteredParts.length === 0) {
-        if (statusPanel || innerMonologue || reasoningText) {
+        // 只給了狀態值的也要留一筆，下次才接得上（畫面上不會多一則）
+        if (statusPanel || innerMonologue || reasoningText || freshStateValues.length > 0) {
             pushChatMessage({
                 sessionId,
                 role: "assistant",

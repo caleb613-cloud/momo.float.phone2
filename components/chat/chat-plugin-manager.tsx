@@ -43,8 +43,8 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [updateHint, setUpdateHint] = useState<{ id: string; ok: boolean; text: string } | null>(null);
     const [updating, setUpdating] = useState(false);
-    /** 隱藏檔案選擇框當前服務的目標："import"（匯入面板）或某個外掛 id（更新） */
-    const fileTargetRef = useRef<string>("import");
+    /** 隱藏檔案選擇框當前服務的目標：null（匯入面板）或某個外掛 id（更新） */
+    const fileTargetRef = useRef<string | null>(null);
     const [settingsOpenId, setSettingsOpenId] = useState<string | null>(null);
     const [docCopied, setDocCopied] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -106,7 +106,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
         }
     };
 
-    const handlePickFile = (target: string = "import") => {
+    const handlePickFile = (target: string | null = null) => {
         fileTargetRef.current = target;
         fileInputRef.current?.click();
     };
@@ -115,6 +115,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
     // 設了 accept 會反灰選不了。改成選了再檢查：太大或看起來不是文字就擋，其餘交給安裝時的原始碼驗證。
     const handleFileChosen = async (file: File | undefined) => {
         if (!file) return;
+        const target = fileTargetRef.current; // 先記住：讀檔的時候可能又按了別張卡的更新
         if (fileInputRef.current) fileInputRef.current.value = "";
         if (file.size > 5 * 1024 * 1024) {
             window.alert("檔案太大（超過 5MB），不像是美化外掛，請確認選對檔案。");
@@ -125,8 +126,8 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
             window.alert("這個檔案不是文字檔，請選外掛的 .js 檔。");
             return;
         }
-        if (fileTargetRef.current === "import") await handleInstall(text);
-        else await handleUpdate(fileTargetRef.current, text);
+        if (target === null) await handleInstall(text);
+        else await handleUpdate(target, text);
         if (fileInputRef.current) fileInputRef.current.value = "";
     };
 

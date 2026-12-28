@@ -22,6 +22,7 @@ import { attachMomentPhotoInBackground, parseMomentPostResponse } from "./moment
 import { isAbortError, throwIfAborted } from "./abort-utils";
 import { normalizeSimplifiedText } from "./simplified-normalizer";
 import { findMemberGroupByName } from "./group-action-target";
+import { noteReplyAction } from "./reply-versions-store";
 
 // ── Types ──
 
@@ -239,6 +240,7 @@ export async function dispatchActions(
     actions: ActionTag[],
     context: ActionContext,
 ): Promise<void> {
+    if (context.sessionId && actions.length) noteReplyAction(context.sessionId); // 這次回覆有做別的事，重新生成後不給切換
     for (const action of actions) {
         try {
             throwIfAborted(context.signal);

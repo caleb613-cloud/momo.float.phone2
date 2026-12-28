@@ -21,7 +21,7 @@ const TO_OTHERS = /(?:對|跟|和|向|面對|在)[^，,；;]{0,6}(?:陌生人|�
 const ONLY_WHEN = /(?:時候?|之後|以後|起來|場合|狀態下)(?:[，,會就才也都]|說話|講話|語氣|$)|^(?:如果|一旦|只有|當)/;
 
 function fillMacros(text: string, charName: string, userName: string): string {
-    return text.replace(/\{\{\s*char\s*\}\}/gi, charName).replace(/\{\{\s*user\s*\}\}/gi, userName);
+    return text.replace(/\{\{\s*char\s*\}\}/gi, () => charName).replace(/\{\{\s*user\s*\}\}/gi, () => userName);
 }
 
 /** 截到上限內最後一個句末；找不到句末就硬截加「…」。 */

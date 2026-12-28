@@ -75,7 +75,7 @@ export function getPresence(characterId: string, now: Date = new Date()): Presen
       if (state.kind === "busy" && !item) {
         return { ...base, status: "busy", label: PRESENCE_LABEL.busy, doing: state.label, place };
       }
-      if (state.rest && !item) return { ...base, status: "rest", label: PRESENCE_LABEL.rest, doing: state.label, place };
+      if (state.rest && !item) return { ...base, status: "rest", label: PRESENCE_LABEL.rest, doing: state.label, place, ...(/午休|午睡/.test(state.label ?? "") ? { replyOnly: true } : {}) };
       // 日程排了睡覺，但他正在跟她聊或已經被叫醒：跟延後回覆一致，不再說在睡
       if (av === "sleep") return { ...base, status: "online", label: PRESENCE_LABEL.online, place, replyOnly: true };
     }
@@ -96,7 +96,7 @@ function itemStartMs(item: CalendarScheduleItem, now: Date, tz: string): number 
 export function sleptForLabel(sinceMs: number | undefined, now: Date = new Date()): string {
   if (!sinceMs) return "";
   const min = Math.round((now.getTime() - sinceMs) / 60_000);
-  if (min < 10) return "";
+  if (now.getTime() - sinceMs < 10 * 60_000) return "";
   if (min < 60) return `睡了約 ${min} 分鐘`;
   return `睡了約 ${Math.round(min / 30) / 2} 小時`;
 }

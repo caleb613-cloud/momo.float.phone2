@@ -23,7 +23,7 @@ const search = (re: RegExp, text: string, from: number) => { re.lastIndex = from
 
 /** 「3 天」「1,000」「２.９」；寫成負的當最快（隔天），不反過來變成很久以後 */
 function readDays(text: string): number {
-  const m = /-?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/.exec(halfWidthDigits(text));
+  const m = /-?\s*(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)/.exec(halfWidthDigits(text));
   return m ? Math.round(Number(m[0].replace(/[,\s]/g, ""))) : NaN;
 }
 

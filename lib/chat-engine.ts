@@ -117,10 +117,10 @@ import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, norm
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
 import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, offlineNoMeeting, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { asksForPace, buildPaceRule, isPaceRule, stripPaceMarks, takePaceMarks } from "./pace-mark";
-import { simulatesTyping } from "./typing-speed";
 import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keepFeeling, takeFeelingMark, takeWaitingFeeling } from "./feeling-aftermath";
 import { stripFeelingMark } from "./feeling-mark";
 import { buildLiveNowPromptLine } from "./now-moment";
+import { simulatesTyping } from "./typing-speed";
 import { buildReplyCountRule } from "./reply-count";
 import { buildOpenerHint, buildRhythmHint } from "./chat-rhythm";
 import { todayLines } from "./date-anchors";
@@ -156,6 +156,7 @@ import {
 import { parseOfflineResponse, extractThinkingTag, type ParsedOfflineResponse } from "./chat-offline-storage";
 import { throwIfAborted } from "./abort-utils";
 import { withoutSecrets } from "./plain-error";
+import { silenceBefore } from "./follow-up-marks";
 import { withoutUnseenRetractions } from "./retracted-messages";
 import { armShortcutContinuation, SHORTCUT_VISION_OFF_NOTE, type ShortcutContinuationHandle, type ShortcutContinuationStyle } from "./shortcut-continuation-client";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE, explainProviderError } from "./provider-error-text";
@@ -608,7 +609,8 @@ export function appendEmptyGenerateGuardMessage(
     // 末尾是工具流程訊息（tool_result / tool_notice / memory_write_request）→ 本次請求是
     // 同一次生成在工具迴圈中的延續，續寫提示反而會干擾模型基於工具結果作答（提示詞裡
     // 明確禁止引用工具結果），同樣不追加。
-    const lastHistoryMessage = history[history.length - 1];
+    // 她收回的那則不算：前面還有一句沒回過的，就是正常回覆
+    const lastHistoryMessage = [...history].reverse().find(message => !(message.role === "user" && message.isRetracted));
     if (lastHistoryMessage && (isRealUserHistoryMessage(lastHistoryMessage) || isToolFlowHistoryMessage(lastHistoryMessage))) {
         return;
     }
@@ -1223,6 +1225,7 @@ export async function sendLLMRequest(
     } catch (error: unknown) {
         if (!usageLogged && !options?.signal?.aborted) recordUsageFailure({ characterName: meta?.characterName, configuredModel: config.defaultModel, promptChars, error });
         if (error instanceof DOMException && (error as DOMException).name === "AbortError") {
+            if (options?.signal?.aborted) throw error;
             throw new ChatEngineError("AI 回覆超時（500秒），請重試。");
         }
         if (error instanceof LlmStreamBrokenError) throw new ChatEngineError(error.message);
@@ -1258,6 +1261,12 @@ type StreamToolCallDraft = {
     args?: Record<string, unknown>;
     thoughtSignature?: string;
 };
+
+/** 有的服務商每一段都從 0 編號，一段就是一個完整的動作：前面已經有一個了，就排到後面，不能蓋掉 */
+function ownToolSlot(drafts: Map<number, StreamToolCallDraft>, delta: LlmToolCallDelta): LlmToolCallDelta {
+    if (!delta.name || !delta.args || !drafts.get(delta.index)?.name) return delta;
+    return { ...delta, index: Math.max(...drafts.keys()) + 1 };
+}
 
 function mergeToolCallDelta(drafts: Map<number, StreamToolCallDraft>, delta: LlmToolCallDelta): void {
     const current = drafts.get(delta.index) || { argsText: "" };
@@ -1321,7 +1330,6 @@ export async function sendLLMToolStreamRequest(
     },
     callbacks?: ChatCompletionStreamCallbacks,
 ): Promise<LLMToolRequestResult> {
-    void regexes;
     const pluginPurpose = options?.appId ?? "chat";
     const blocked = savingBlocked();
     if (blocked) throw new ChatEngineError(blocked);
@@ -1377,7 +1385,8 @@ export async function sendLLMToolStreamRequest(
                             await callbacks?.onDelta?.(cleanDelta);
                         }
                     }
-                    for (const toolDelta of delta.toolCallDeltas || []) {
+                    for (const piece of delta.toolCallDeltas || []) {
+                        const toolDelta = ownToolSlot(toolDrafts, piece);
                         mergeToolCallDelta(toolDrafts, toolDelta);
                         if (!firedToolCallStarts.has(toolDelta.index)) {
                             const draft = toolDrafts.get(toolDelta.index);
@@ -1458,6 +1467,13 @@ export async function sendLLMToolStreamRequest(
         if (asksForPace(messages)) content = takePaceMarks(content, options?.debugSessionId, true);
         if (asksForFeeling(messages)) content = takeFeelingMark(content, options?.debugSessionId, true);
         content = await applyChatPluginLlmResponse(content, pluginPurpose, options?.debugSessionId);
+
+        // 跟整份收完的那條路一樣套輸出規則
+        if (content) {
+            const macroEngine = new MacroEngine(meta?.characterName ?? "", meta?.userName ?? "使用者");
+            const activeTags = getActiveAppTags(options?.appId ?? "chat", { appTags: options?.appTags, followUpCount: options?.followUpCount });
+            content = applyWithProtectedAvatarDecisionMarkers(content, text => applyOutputRegex(text, regexes, { macroEngine, activeTags }));
+        }
 
         const sanitizedMessages = request.messagesForLog.map(m => ({
             ...m,
@@ -3067,7 +3083,7 @@ export async function generateOfflineChatCompletion(
     const lastUserMessage = [...llmMessages].reverse().find(m => m.role === "user");
     for (let attempt = 0; attempt < MAX_SUMMARY_RETRY; attempt += 1) {
         if (parsed.summary.trim()) break;
-        if (!parsed.content.trim() && !rawOutput.trim()) break; // 連正文都沒有，補提沒有意義
+        if (!parsed.content.trim()) break; // 連正文都沒有，補提沒有意義
         const retryMessages: LLMMessage[] = [
             ...(llmMessages[0]?.role === "system" ? [llmMessages[0]] : []),
             ...(lastUserMessage ? [lastUserMessage] : []),
@@ -3983,11 +3999,10 @@ export async function previewPromptPayload(
         const lastUserTime = lastUserMsg ? new Date(lastUserMsg.createdAt).getTime() : Date.now();
         const annotated: ChatMessage[] = [];
         let currentRound = 0;
-        for (const msg of history) {
+        for (const [index, msg] of history.entries()) {
             if (msg.role === "assistant" && msg.followUpIndex && msg.followUpIndex > currentRound) {
                 currentRound = msg.followUpIndex;
-                const markerTime = new Date(msg.createdAt).getTime();
-                const silenceSec = Math.round((markerTime - lastUserTime) / 1000);
+                const silenceSec = silenceBefore(history, index);
                 annotated.push({
                     id: `_marker_${currentRound}_${Date.now()}`,
                     sessionId: session.id,
@@ -4045,11 +4060,10 @@ export async function previewPromptRequestSnapshot(
         const lastUserTime = lastUserMsg ? new Date(lastUserMsg.createdAt).getTime() : Date.now();
         const annotated: ChatMessage[] = [];
         let currentRound = 0;
-        for (const msg of history) {
+        for (const [index, msg] of history.entries()) {
             if (msg.role === "assistant" && msg.followUpIndex && msg.followUpIndex > currentRound) {
                 currentRound = msg.followUpIndex;
-                const markerTime = new Date(msg.createdAt).getTime();
-                const silenceSec = Math.round((markerTime - lastUserTime) / 1000);
+                const silenceSec = silenceBefore(history, index);
                 annotated.push({
                     id: `_marker_${currentRound}_${Date.now()}`,
                     sessionId: session.id,
