@@ -2601,8 +2601,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         pushGroupMoneyNotice(kind, accept, claimerName, ownerName || moneySenderOf(target), change.share);
     };
 
-    const handleGroupPaymentRequestAction = (action: "accept" | "decline", claimerName: string, ownerName?: string, seen: readonly ChatMessage[] = messages) => {
-        if (!groupCharacters.some(item => item.name === claimerName)) return;
+    const handleGroupPaymentRequestAction = (action: "accept" | "decline", claimerName: string, ownerName?: string, seen: readonly ChatMessage[] = messages, claimerId?: string) => {
+        if (!groupCharacters.some(item => claimerId ? item.id === claimerId : item.name === claimerName)) return;
         const targetMsg = findGroupMoney(seen, "payment_request", {
             claimer: claimerName, owner: ownerName,
             senderOf: m => m.mediaData?.paymentRequesterName || m.mediaData?.senderName || getMsgSender(m),
@@ -2791,14 +2791,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupPaymentRequestAction("accept", claimer, owner, guard?.seen);
+                    handleGroupPaymentRequestAction("accept", claimer, owner, guard?.seen, claimerIdOf(claimer));
                     continue;
                 }
                 if (part.mediaType === "decline_payment_request") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupPaymentRequestAction("decline", claimer, owner, guard?.seen);
+                    handleGroupPaymentRequestAction("decline", claimer, owner, guard?.seen, claimerIdOf(claimer));
                     continue;
                 }
                 if (part.mediaType === "group_admin_notice") {

@@ -169,7 +169,7 @@ test("支付碼複製不了會說", async () => {
 test("聊天室：群裡同名的別人說收下，不會收走指名給另一位的；本人改了名照收", () => {
   const ROOM = "components/chat/chat-room.tsx", { sid } = newChar(), notices: unknown[] = [];
   const members = [{ id: "a", name: "小滿" }, { id: "b", name: "小滿" }, { id: "c", name: "小禾" }];
-  const act = localFn(ROOM, "handleGroupMoneyAction", { ...money, messages: [], session: { id: sid, isGroup: true }, groupCharacters: members, moneySenderOf: () => "對方", moneyEligibleCount: () => 3, setMessages() {}, pushGroupMoneyNotice: (...args: unknown[]) => notices.push(args[2]) });
+  const act = localFn(ROOM, "handleGroupMoneyAction", { ...money, messages: [], session: { id: sid, isGroup: true }, groupCharacters: members, groupExtrasOf: () => [], moneySenderOf: () => "對方", moneyEligibleCount: () => 3, setMessages() {}, pushGroupMoneyNotice: (...args: unknown[]) => notices.push(args[2]) });
   const says = (id: string, name: string, claimer: string) => act("transfer", true, claimer, localFn(ROOM, "claimerIdOf", { r: { characterId: id, characterName: name }, groupCharacters: members })(claimer), undefined, loadChatMessages(sid));
   const t = send(sid, "transfer", { recipientId: "a", recipientName: "小滿" });
   says("b", "小滿", "小滿"); says("c", "小禾", "小滿"); says("c", "小禾", "小禾"); assert.deepEqual([now(t).mediaData!.status, notices], ["pending", []]);
