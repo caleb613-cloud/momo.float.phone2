@@ -39,6 +39,7 @@ import { loadCharacters } from "@/lib/character-storage";
 import { isHiddenIn, visibleCharacters } from "@/lib/character-view";
 import { useVisibleCharacters } from "@/components/ui/use-character-view";
 import { NoOneHere } from "@/components/ui/no-one-here";
+import { ALL_HIDDEN_MESSAGE } from "@/lib/provider-error-text";
 import {
   createCoCreateMessage,
   createDefaultCoCreateSettings,
@@ -950,7 +951,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   }
 
   function openNewWorkDialog(): void {
-    if (allHidden) return;
+    if (allHidden) { setStatus(ALL_HIDDEN_MESSAGE); return; }
     setNewWorkTitle("");
     setNewWorkOpen(true);
     setError(null);
