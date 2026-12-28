@@ -1,7 +1,10 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
-import { missingSummaryRequest } from "./round-summary";
+import { summarizedMark } from "./short-term-assembler";
+import { missingSummaryRequest, privateSummaries } from "./round-summary";
+import { foldDroppedTurns, keptWords } from "./story-continuity";
+import { resolveContextRangeMode } from "./context-range";
 import { storyTurnNotes } from "./story-continuity";
 import { buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, existingChatMessageIds, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
@@ -198,6 +201,11 @@ export function parseGroupChatResponse(
             const loose = line.match(loosePattern);
             if (loose && nameToId.has(loose[1])) match = loose;
         }
+        // 少了括號的「名字：」：行首剛好對到群裡唯一一位才算換人
+        if (!match) {
+            const bare = names.filter(name => line.startsWith(name) && /^\s*[:：]/.test(line.slice(name.length)));
+            if (bare.length === 1) match = line.match(new RegExp(`^(${bare[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})\\s*[:：]\\s*`));
+        }
         if (match) {
             const name = match[1].trim();
             const rest = line.slice(match[0].length);
@@ -233,6 +241,8 @@ export function parseGroupChatResponse(
     for (let i = 0; i < rawResults.length; i += 1) {
         const current = rawResults[i];
         const next = rawResults[i + 1];
+        // 同一次回覆裡緊鄰、同一位說的一字不差：只留一則
+        if (next && next.characterId === current.characterId && next.responseText === current.responseText) continue;
         if (
             next &&
             current.characterId === next.characterId &&
@@ -501,10 +511,10 @@ async function buildGroupChatPromptMessages(
     const annotatedHistory = applyGroupRetractions(annotateGroupHistory(history, participantIds, userName),
         message => message.role === "user" ? userName : charMap.get(message.senderCharacterId || "")?.name || message.senderName || "");
     const {
-        truncatedHistory: truncatedAnnotatedHistory,
+        truncatedHistory: fittingHistory,
         wbActivationContext,
         wbCrossAppContext,
-        unifiedRecentItems,
+        unifiedRecentItems: fittingItems,
         memberPrivate,
     } = prepareGroupShortTermContext(participantIds, annotatedHistory, {
         userName,
@@ -516,6 +526,22 @@ async function buildGroupChatPromptMessages(
         // 旁觀群：使用者不在群裡，成員不帶自己和使用者的私聊區段
         includeMemberPrivate: !session.isSpectator,
     });
+    // 群聊線下：超過短期範圍、整段送不到的那幾輪換成它們自己的摘要（跟私聊線下同一套）
+    const offlineTag = preset?.story_summary_tag?.trim() || "summary";
+    const summarizedAt = isOfflineMode ? summarizedMark(participantIds) : null;
+    const covered = (msg: ChatMessage) => Boolean(summarizedAt && msg.createdAt <= summarizedAt);
+    const folded = isOfflineMode && resolveContextRangeMode(loadMemoryConfig()) !== "manual" ? foldDroppedTurns({
+        history: annotatedHistory,
+        kept: fittingHistory,
+        items: fittingItems,
+        budget: loadMemoryConfig().shortTermTokenBudget,
+        summaryOf: msg => msg.role !== "assistant" || covered(msg) ? undefined
+            : [parseOfflineResponse(msg.content, offlineTag).summary, ...privateSummaries(msg.content, offlineTag).map(item => `（只有${item.who.join("、")}知道，其他人不知情）${item.text}`)].filter(Boolean).join(" "),
+        quoteOf: msg => covered(msg) ? undefined : keptWords({ role: msg.role, content: msg.content.replace(/^\[[^\]]*\][:：]\s*/, "") }, userName),
+        title: "【這次線下更早發生過的事（摘要，舊到新）】",
+    }) : null;
+    const truncatedAnnotatedHistory = folded?.kept ?? fittingHistory;
+    const unifiedRecentItems = folded?.items ?? fittingItems;
     const promptHistory = applyVisionImagePromptLimit(
         truncatedAnnotatedHistory.map(msg => ({ ...msg })),
         resolveVisionImagePromptLimit(session),
@@ -1449,7 +1475,7 @@ export async function generateGroupOfflineChatCompletion(
     // 不重發完整 llmMessages：長對話下 token/延遲成本高，且摘要本來就只針對本輪關鍵事件。
     // 會話裡關了「摘要自動補提」就不再多發這一次請求：漏了就漏了，只調一次 API
     // 斷線只收到一部分時也不補：正文本來就不完整，網路又剛出事
-    const MAX_SUMMARY_RETRY = session.offlineSummaryRetry === false || interrupted ? 0 : 2;
+    const MAX_SUMMARY_RETRY = session.offlineSummaryRetry === false || interrupted ? 0 : 1;
     const lastUserMessage = [...llmMessages].reverse().find(m => m.role === "user");
     for (let attempt = 0; attempt < MAX_SUMMARY_RETRY; attempt += 1) {
         if (parsed.summary.trim()) break;

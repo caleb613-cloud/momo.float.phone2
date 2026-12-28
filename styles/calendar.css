@@ -2683,3 +2683,8 @@ html:not([data-float-dark]:where([data-float-theme="dark"])) .calendar-app-shell
 /* 「儲存／載入方案」視窗掛在日曆裡，跟其他彈窗同一塊玻璃 */
 .calendar-app-shell .css-scheme-overlay > div > div:first-child > span { font-family: var(--float-heading); }
 .calendar-app-shell .css-scheme-overlay > div { -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
+
+/* 短螢幕：月曆、時間軸按鈕和＋擠在同一段高度，＋縮到最下緣，議程標題往左讓開，兩顆不會疊到 */
+@media (max-height: 720px) {
+  .calendar-app-shell .calendar-agenda-head { padding-right: 58px; }
+}

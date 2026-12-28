@@ -17,7 +17,7 @@ import { localDateString } from "@/lib/future-letters";
 import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORY,
-  getLedgerRecap,
+  getLedgerRecap, isRecapStale,
   loadLedger,
   monthKey,
   saveLedger,
@@ -216,11 +216,11 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
     commit({ ...data, entries: data.entries.filter(e => e.id !== id) });
   };
 
-  const runRecap = async () => {
+  const runRecap = async (refresh = false) => {
     if (!charId || recapBusy) return;
     setRecapBusy(true);
-    setRecap(null);
-    const r = await getLedgerRecap(month, charId, summary, data.budget);
+    if (!refresh) setRecap(null);
+    const r = await getLedgerRecap(month, charId, summary, data.budget, refresh);
     setRecap({ month, text: r ? r.text : "這次沒說上話，晚點再試一次。" });
     setRecapBusy(false);
   };
@@ -349,6 +349,12 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
             {recapBusy ? "TA 在翻帳本…" : "請 TA 說說這個月"}
           </button>
           {recap && recap.month === month && <p className="ledger-recap" aria-live="polite">{recap.text}</p>}
+          {recap && recap.month === month && !recapBusy && isRecapStale(month, charId, summary, data.budget) && (
+            <>
+              <p className="ledger-hint">這個月的帳後來改過，上面還是照舊的金額說的</p>
+              <button type="button" className="ledger-line-btn" onClick={() => void runRecap(true)}>照新的金額再說一次（用一次 API）</button>
+            </>
+          )}
           <p className="ledger-hint">只會告訴 TA 各分類的合計，不含備註</p>
         </section>
 

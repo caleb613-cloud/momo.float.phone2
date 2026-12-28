@@ -1,5 +1,6 @@
 import { ROUND_SUMMARY_MAX, clipAtSentence } from "./round-summary";
 import Dexie from "dexie";
+import { currentSummary, storyProseOf } from "./story-continuity";
 import { DurableTable, readWithReopen } from "./durable-table";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { hydrateKvDb, kvGet, kvSet, registerKvMigration } from "./kv-db";
@@ -462,6 +463,8 @@ export type StoryMessage = {
   rawContent: string;
   renderedContent?: string;
   storySummary?: string;
+  /** 她改過正文、摘要沒跟著改：讀的時候改用正文 */
+  summaryStale?: boolean;
   regexSignature?: string;
   parserVersion?: number;
   createdAt: string;
@@ -1043,12 +1046,25 @@ export function deleteStoryMessagesFrom(sessionId: string, messageId: string): v
     messageWrites.deleteMany(idsToDelete).catch(() => undefined);
 }
 
+const pairs = (text: string) => { const key = text.replace(/[\s\p{P}\p{S}]+/gu, ""); return new Set(Array.from({ length: Math.max(0, key.length - 1) }, (_, i) => key.slice(i, i + 2))); };
+/** 摘要寫到、原本的正文也有的字詞，新的正文裡不見了 */
+function dropsWordsOf(summary: string, before: string, after: string): boolean {
+    const old = pairs(before), now = pairs(after);
+    return [...pairs(summary)].some(pair => old.has(pair) && !now.has(pair));
+}
+
 /** Edit a story message's rawContent (renderedContent will be rebuilt by cache invalidation) */
 export function editStoryMessage(messageId: string, newRawContent: string): void {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx === -1) return;
+    const before = _messagesCache[idx];
+    // 改掉的字摘要裡也有（紅磚改成白榕）：存著的摘要是舊版的事，先標起來。改錯字、潤句子不影響
+    const summary = before.storySummary?.trim() ?? "";
+    const stale = before.role === "assistant" && Boolean(summary) && newRawContent !== before.rawContent
+        && dropsWordsOf(summary, storyProseOf(before.rawContent), storyProseOf(newRawContent));
     _messagesCache[idx] = {
-        ..._messagesCache[idx],
+        ...before,
+        summaryStale: stale || undefined,
         rawContent: newRawContent,
         renderedContent: undefined,
         regexSignature: undefined,
@@ -1101,7 +1117,7 @@ export function loadStoryProjectionEntries(
     if (options?.afterTimestamp && current.createdAt <= options.afterTimestamp && !options.lateIds?.has(`story_projection_${current.id}`)) continue;
 
     if (!current.storySummary) continue;
-    const summaryText = compactProjectionText(current.storySummary, ROUND_SUMMARY_MAX);
+    const summaryText = compactProjectionText(currentSummary(current), ROUND_SUMMARY_MAX);
     if (!summaryText) continue;
 
     const ts = formatChatTimestamp(current.createdAt);

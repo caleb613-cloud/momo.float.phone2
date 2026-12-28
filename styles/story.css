@@ -1838,7 +1838,7 @@ html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-story-theme
 }
 .story-script-cover { position: relative; display: block; flex: none; width: 120px; aspect-ratio: 420 / 640; container-type: inline-size; filter: drop-shadow(1px 2px 3px rgb(40 44 60 / 26%)); }
 .story-script-cover img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.story-script-cover > span { position: absolute; top: 0; left: 7%; right: 0; height: 21%; display: grid; place-items: center; font: var(--float-weight, 400) 12.1cqw/1 var(--story-font); letter-spacing: .16em; padding-left: .16em; color: var(--story-foil-ink, var(--story-on-ribbon)); }
+.story-script-cover > span { position: absolute; top: 0; left: 7%; right: 0; height: 21%; display: grid; place-items: center; font: var(--float-weight, 400) 12.1cqw/1 var(--story-font); letter-spacing: .16em; padding-left: .16em; color: var(--story-foil-ink, #3f474d); text-shadow: var(--story-foil-light, 0 .6cqw 0 rgb(255 255 255 / 30%)); }
 
 .story-sheet.story-sheet { position: absolute; inset: 0; z-index: 330; animation: story-page-in .24s ease-out; }
 .story-sheet .story-header-person { display: none; }
@@ -1913,7 +1913,7 @@ button.story-sheet-line:active { opacity: .65; }
 .story-sheet[data-sheet="file"] .art-backdrop { background-size: 145% auto; background-position: center top; }
 
 /* 結局：書頁在圖上偏右一點，左右都讓開 */
-.story-sheet[data-sheet="ending"] .story-stage { --story-text-top: calc(var(--story-header-h) + 20px); padding: 0 62px 0 70px; }
+.story-sheet[data-sheet="ending"] .story-stage { --story-text-top: calc(var(--story-header-h) + 34px); padding: 0 62px 0 70px; }
 .story-ending { justify-content: center; text-align: center; }
 .story-ending small { font-size: calc(13px * var(--app-text-scale, 1)); letter-spacing: .3em; padding-left: .3em; color: var(--story-caption); }
 .story-ending h1 { margin: 12px 0 0; font: var(--float-weight, 400) calc(26px * var(--app-text-scale, 1))/1.4 var(--story-font); letter-spacing: .12em; padding-left: .12em; color: var(--story-ink); text-wrap: balance; }
@@ -1946,3 +1946,16 @@ button.story-sheet-line:active { opacity: .65; }
 .story-ended-shelf button { min-width: 0; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 7px; font: var(--float-weight, 400) calc(12.5px * var(--app-text-scale, 1))/1.45 var(--story-font); letter-spacing: .03em; color: var(--story-ink); text-align: center; }
 .story-ended-shelf .story-script-cover { width: 96px; }
 @media (prefers-reduced-motion: reduce) { .story-sheet.story-sheet { animation: none; } }
+
+/* 短而寬的螢幕：底圖的書頁會頂到標題列後面，深色的標題和箭頭改用書頁上的墨色 */
+@media (min-aspect-ratio: 1/2) {
+  html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"],
+  .story-app-shell[data-art="on"][data-story-theme="night"] { --story-header-ink: #17120e; }
+  /* 故事檔案的底圖靠上放，標題列後面還是深色桌面 */
+  html[data-float-theme="dark"][data-float-dark] .story-sheet[data-sheet="file"][data-art="on"][data-story-theme="paper"],
+  .story-sheet[data-sheet="file"][data-art="on"][data-story-theme="night"] { --story-header-ink: #f3eee8; }
+  /* 目錄、設定、選角色：底圖靠上，標題完整留在深色桌面 */
+  html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-story-theme="paper"], .story-app-shell[data-story-theme="night"] { --story-paper-pos: 28% 0 / 118% auto; }
+  html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-story-theme="paper"] :is(.story-settings-page, .story-catalog-overlay),
+  .story-app-shell[data-story-theme="night"] :is(.story-settings-page, .story-catalog-overlay) { --story-header-ink: #f3eee8; }
+}

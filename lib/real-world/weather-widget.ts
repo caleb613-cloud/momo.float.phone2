@@ -1,6 +1,6 @@
 // lib/real-world/weather-widget.ts — 桌面天氣元件要顯示什麼。只讀設定與天氣快取，不連網、不定位。
 import { getSystemTimeZone, normalizeTimeZone } from "@/lib/character-time";
-import { locatedWeatherCity, type LocationResult } from "./location";
+import { homeWeatherCity, locatedWeatherCity, type LocationResult } from "./location";
 import type { RealWorldSettings } from "./types";
 import { rainChanceAhead, type WeatherEntry } from "./weather";
 
@@ -72,8 +72,8 @@ export function buildWeatherWidgetView(input: {
 }): WeatherWidgetView {
   const { settings: s, now } = input;
   const timeZone = normalizeTimeZone(s.user.timeZone) ?? normalizeTimeZone(input.fallbackTimeZone) ?? getSystemTimeZone();
-  // 跟背景更新查的是同一個城市；在隱藏地點時 locatedWeatherCity 回空，只用自己填的城市
-  const city = (locatedWeatherCity(s, input.location) || s.user.city).trim();
+  // 跟背景更新查的是同一個城市；在隱藏地點用那裡的城市，不寫出隱藏地點的名字
+  const city = (locatedWeatherCity(s, input.location) || homeWeatherCity(s)).trim();
   const virtualName = s.user.virtualName.trim();
   const base: Base = { ...widgetToday(timeZone, now), place: virtualName || city };
   const message = (reason: "no-place" | "off" | "no-data" | "expired", title: string, hint: string): WeatherWidgetView =>
@@ -103,7 +103,7 @@ export function buildWeatherWidgetView(input: {
     text: w.text || "天氣不明",
     icon: weatherIconKind(w.text || "", hour < 6 || hour >= 18),
     humidity: pick(w.humidity, true),
-    rainPct: pick(rainChanceAhead(w, now).pct, !stale && sameDay),
+    rainPct: pick(rainChanceAhead(w, now)?.pct ?? Number.NaN, !stale && sameDay),
     maxC: pick(w.maxC, sameDay),
     minC: pick(w.minC, sameDay),
     updated: `${formatWhen(w.fetchedAt, now, timeZone)} ${stale ? "的舊資料" : "更新"}`,
