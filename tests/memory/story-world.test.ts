@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { calls, newChar, setModel } from "./helpers/memory-kit";
 import { buildStoryWorld, buildStoryWorldPrompt, extractStoryWorld, lockStoryWorldItem, parseStoryWorldOps, removeStoryWorldItem, saveStoryWorldItem, storyWorldForPrompt, storyWorldLine, type StoryWorldEdit, type StoryWorldItem, type StoryWorldOp } from "../../lib/story-world";
+import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 import { createOrGetStorySession, deleteStoryMessage, deleteStoryMessagesFrom, editStoryMessage, loadStoryMessages, loadStoryProjectionEntries, loadStorySessions, pushStoryMessage, replaceStoryMessages, updateStorySession } from "../../lib/story-storage";
 import { deserializeValue, serializeValue } from "../../lib/data-management/serializers";
 
@@ -202,11 +203,13 @@ test("舊的局：沒有這欄就是關，送出去的跟以前一字不差；�
 });
 
 test("不進記憶、不帶到聊天；每局分開；三個人、自訂欄位照常", async () => {
-  const { id: b } = newChar({ name: "小棠" }), { id: c } = newChar({ name: "老周" });
-  const s = story({ independentStory: false });
-  updateStorySession(s.session.id, { participantIds: [s.id, b, c], foldTags: "think,mood" });
+  const s = story({ independentStory: false }), b = `${s.id}-b`, c = `${s.id}-c`;
+  const main = loadCharacters()[0];
+  saveCharacters([main, { ...main, id: b, name: "小棠" }, { ...main, id: c, name: "老周" }]);
+  updateStorySession(s.session.id, { ownerType: "group", ownerId: "g1", participantIds: [s.id, b, c], foldTags: "think,mood" });
   setModel(() => `${body}\n<mood>\n悶\n</mood>\n<story_world>\n秘密｜老周賣掉了船｜老周、小棠\n關係｜小棠｜老周｜替他瞞著\n</story_world>`);
-  const { saved } = await s.send("我看著他們。");
+  const { saved, sent } = await s.send("我看著他們。");
+  for (const name of ["阿澈", "小棠", "老周"]) assert.match(sent, new RegExp(`\\d\\. ${name}`), "三個人都在場");
   assert.match(saved.rawContent, /<mood>/); assert.equal(s.world().items.length, 2);
   // 記憶讀劇情摘要、聊天讀那一段的原文：兩邊都沒有
   assert.ok(loadStoryProjectionEntries(s.id).length > 0);
