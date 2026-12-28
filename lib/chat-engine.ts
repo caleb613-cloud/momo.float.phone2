@@ -117,10 +117,10 @@ import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, norm
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
 import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, offlineNoMeeting, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { asksForPace, buildPaceRule, isPaceRule, stripPaceMarks, takePaceMarks } from "./pace-mark";
-import { simulatesTyping } from "./typing-speed";
 import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keepFeeling, takeFeelingMark, takeWaitingFeeling } from "./feeling-aftermath";
 import { stripFeelingMark } from "./feeling-mark";
 import { buildLiveNowPromptLine } from "./now-moment";
+import { simulatesTyping } from "./typing-speed";
 import { buildReplyCountRule } from "./reply-count";
 import { buildOpenerHint, buildRhythmHint } from "./chat-rhythm";
 import { todayLines } from "./date-anchors";

@@ -1,6 +1,9 @@
 "use client";
 
 import { clipText } from "@/lib/clip-text";
+import { loadFollowUpSchedule } from "@/lib/chat-storage";
+import { beginRegenerate, finishRegenerate, replyVersionFor, switchReplyVersion, type ReplyVersionView } from "@/lib/reply-versions";
+import { VERSION_LOCK_TEXT } from "@/lib/reply-versions-store";
 import { roundMoney } from "@/lib/number-draft";
 import { restoreChatMessages } from "@/lib/chat-storage";
 import { saveFutureLetters } from "@/lib/future-letters";
@@ -103,7 +106,7 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import { ListenTogetherChip } from "./listen-together-chip";
 import { WatchTogetherView } from "./watch-together-view";
 import { NowMomentChip } from "./now-moment-chip";
-import { AlertCircle, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
 import { MessageMenu, type MessageMenuItem } from "./message-menu";
 import { setDebugChatState } from "@/lib/debug-store";
 import { setChatActive } from "@/lib/music-action-queue";
@@ -4472,7 +4475,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     /** 猶豫時打到一半停一下：「正在輸入」先消失再出現 */
     const typingShown = (isGenerating || Boolean(revealState)) && revealState?.typing !== false;
     const replyHold = useReplyHold(session.id);
-
     // 收起鍵盤（或關掉表情/加號面板）並安靜 N 秒後自動觸發回覆，
     // 等價於替使用者點一次「觸發回覆」。判定全在 hook 內部，配置關掉後與手動模式一致。
     useKeyboardDismissAutoSend(wrapperRef, {
@@ -5126,32 +5128,51 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             setDeleteRequest({ kind: "retry", id: msgId });
             return;
         }
-
-        const contextMessages = messages.slice(0, msgIndex);
+        // 還在一則則出現：先全部放完、收好尾再重來
+        await flushReveal(session.id);
+        for (let i = 0; i < 20 && (activeGenerationRuns.has(session.id) || isBackgroundReplyGenerating(session.id)); i += 1) await new Promise(resolve => setTimeout(resolve, 50));
+        if (activeGenerationRuns.has(session.id) || isBackgroundReplyGenerating(session.id)) {
+            setActiveMessageId(null);
+            showChatToast("請先等待對方回覆");
+            return;
+        }
 
         // 那次回覆夾著的信也當沒寫過
         const lettersBefore = loadFutureLetters();
         if (!session.isGroup) withdrawHisLetters(session.contactId, messages[msgIndex].createdAt);
-        // Delete this message and everything after it
-        const removed = deleteChatMessagesFrom(msgId);
-        setMessages(prev => prev.slice(0, msgIndex));
+        // 這則和後面的先收起來當舊版本，再從聊天紀錄拿掉
         setActiveMessageId(null);
+        const started = beginRegenerate(session.id, msgId);
+        if (!started) return;
+        syncMessagesFromStorage();
 
         // Cancel any pending follow-up for this session
         cancelFollowUp(session.id);
 
         await runManagedGeneration({
-            history: contextMessages,
+            history: started.history,
             errorPrefix: "重試失敗",
             onDecline: triggerReply,
         });
         // 沒有拿到新的回覆（斷線、沒設定 API、按了停止）：原本那則放回來
-        const known = new Set([...contextMessages, ...removed].map(m => m.id));
-        if (loadChatMessages(session.id).some(m => m.role === "assistant" && !known.has(m.id))) return;
-        restoreChatMessages(removed);
+        const ended = finishRegenerate(session.id);
+        if (ended !== "restored") return;
         const letters = loadFutureLetters(), kept = new Set(letters.map(l => l.id)), lost = lettersBefore.filter(l => l.characterId === session.contactId && !kept.has(l.id));
         if (lost.length) saveFutureLetters([...letters, ...lost]);
-        setMessages(loadChatMessages(session.id));
+        syncMessagesFromStorage();
+    };
+
+    /** 換成重新生成留下的另一版，一版一版輪著換：只換聊天紀錄，不打 API */
+    const showNextReplyVersion = ({ index, count, lock }: ReplyVersionView) => {
+        if (lock) { showChatToast(VERSION_LOCK_TEXT[lock], 4000); return; }
+        const to = (index + 1) % count;
+        const hadFollowUp = loadFollowUpSchedule(session.id) !== null;
+        if (!switchReplyVersion(session.id, to)) return;
+        syncMessagesFromStorage();
+        showChatToast(`第 ${to + 1} 版，共 ${count} 版`);
+        // 排好的追問、雲端那份帶的是剛才那版：撤掉，照現在這版重排
+        cancelFollowUp(session.id);
+        if (hadFollowUp && !session.isGroup) scheduleFollowUp(session.id, 0, getLatestCharacterStateValues(session.contactId));
     };
 
     const handleRetractMessage = (msgId: string) => {
@@ -5719,6 +5740,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         });
         const usage = m.role === "assistant" ? findMemoryUsageForMessage(session.id, m.createdAt, session.isGroup ? m.senderCharacterId : undefined) : null;
         if (usage) items.push({ key: "memory", label: "用到的記憶", title: `用到的記憶（${usage.items.length}）`, count: usage.items.length, icon: <Brain />, onSelect: () => { setMemoryUsageRecord(usage); close(); } });
+        const version = m.role === "assistant" && !isGenerating && !revealState && !offlineMode ? replyVersionFor(session.id, storedMessageId) : null;
+        if (version) items.push({
+            key: "version", label: "換版本", icon: <ArrowLeftRight />, dim: Boolean(version.lock),
+            title: `換版本（第 ${version.index + 1} 版，共 ${version.count} 版${version.lock ? "，不能切換" : ""}）`,
+            onSelect: () => { close(); showNextReplyVersion(version); },
+        });
         // 聊天外掛註冊的訊息操作
         for (const action of getChatPluginRuntime().getMessageActions(m)) items.push({
             key: `${action.pluginId}:${action.id}`, label: action.label, icon: <Blocks />,

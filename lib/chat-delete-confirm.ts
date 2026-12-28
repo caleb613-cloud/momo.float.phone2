@@ -24,7 +24,7 @@ export function describeChatDelete(kind: ChatDeleteKind, total: number, hidden =
         case "retry":
             return {
                 title: "從這則重新產生？",
-                message: `這則和後面共 ${total} 則訊息${extra}會換成新的回覆。沒有產生成功就放回來，成功後無法復原。`,
+                message: `這則和後面共 ${total} 則訊息${extra}會換成新的回覆。沒有產生成功就放回來；成功後，後面聊的無法復原。`,
                 confirmLabel: "刪除並重試",
             };
         case "call":
