@@ -378,7 +378,7 @@ html:root:root .chat-room-wrapper[data-room-art] {
     --room-trail: 11px;
     --room-face: 30px;
     --room-face-gap: 9px;
-    --version-left: calc(var(--room-lead) + var(--room-face) + var(--room-face-gap) - 16px + 3px);
+    --version-left: calc(var(--room-lead) + var(--room-face) + var(--room-face-gap));
     & > div:has(> .chat-msg-wrapper), & > .chat-msg-wrapper { padding-inline: var(--room-lead) var(--room-trail); }
     /* 換人說話隔開一點，同一個人連著說的照舊緊密 */
     --chat-row-offset: 6.5px;

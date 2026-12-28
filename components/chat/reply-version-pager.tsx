@@ -7,9 +7,9 @@ import type { ReplyVersionView } from "@/lib/reply-versions";
 import type { VersionLock } from "@/lib/reply-versions-store";
 
 export const VERSION_LOCK_TEXT: Record<VersionLock, string> = {
-    action: "這幾版裡，他有做過別的事（收錢、寄信、排行程這類），換了會對不起來，所以不能切換",
-    memory: "這一輪已經整理進記憶，不能再切換",
-    cloud: "這個聊天有接微信，雲端那份換不了，所以不能切換",
+    action: "這輪他有做別的事（收錢、寄信這類），不能切換",
+    memory: "這輪已經整理進記憶，不能切換",
+    cloud: "這個聊天有接微信，不能切換",
 };
 
 export function ReplyVersionPager({ view, onChange, onLocked }: { view: ReplyVersionView; onChange: (to: number) => void; onLocked: (lock: VersionLock) => void }) {
