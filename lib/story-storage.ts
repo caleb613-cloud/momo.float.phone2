@@ -1,3 +1,4 @@
+import { compareTime } from "./time-order";
 import { ROUND_SUMMARY_MAX, clipAtSentence } from "./round-summary";
 import Dexie from "dexie";
 import { currentSummary, storyProseOf } from "./story-continuity";
@@ -1174,7 +1175,7 @@ export function loadStoryProjectionEntries(
   for (let i = 0; i < messages.length; i++) {
     const current = messages[i];
     if (current.role !== "assistant") continue;
-    if (options?.afterTimestamp && current.createdAt <= options.afterTimestamp && !options.lateIds?.has(`story_projection_${current.id}`)) continue;
+    if (options?.afterTimestamp && compareTime(current.createdAt, options.afterTimestamp) <= 0 && !options.lateIds?.has(`story_projection_${current.id}`)) continue;
 
     if (!current.storySummary) continue;
     const summaryText = compactProjectionText(currentSummary(current), ROUND_SUMMARY_MAX);

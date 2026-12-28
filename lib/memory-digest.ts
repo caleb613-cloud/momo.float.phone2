@@ -10,6 +10,7 @@
 // 模型失敗、截斷或解析不出來時什麼都不動。每次消化留一份紀錄（最近 30 次），記憶庫看得到。
 // 沒推斷過個性（或超過 30 天）時，順便請模型照人設判斷聯想方式與反芻傾向（存在 memory-links 的 temperament；手動設定優先）。
 
+import { contentWithNotes } from "./memory-how-known";
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
 import { memoryPeopleSection, memoryUserName } from "./memory-people";
@@ -199,16 +200,16 @@ export function buildDigestPrompt(characterName: string, material: DigestMateria
     const dayOf = (entry: MemoryEntry) => day(entry, options?.timeZone);
     const askTemperament = options?.persona !== undefined;
     const episodes = material.episodes.length
-        ? material.episodes.map((entry, i) => `[E${i + 1}] ${dayOf(entry)}：${entry.content}`).join("\n")
+        ? material.episodes.map((entry, i) => `[E${i + 1}] ${dayOf(entry)}：${contentWithNotes(entry)}`).join("\n")
         : "（沒有）";
     const unresolved = material.unresolved.length
-        ? material.unresolved.map((entry, i) => `[A${i + 1}] ${dayOf(entry)}：${entry.content}`).join("\n")
+        ? material.unresolved.map((entry, i) => `[A${i + 1}] ${dayOf(entry)}：${contentWithNotes(entry)}`).join("\n")
         : "（沒有）";
     const hopes = material.hopes.length
-        ? material.hopes.map((entry, i) => `[H${i + 1}] ${dayOf(entry)}${hopeStateOf(entry) === "anchor" ? "（惦記很久了）" : ""}：${entry.content}`).join("\n")
+        ? material.hopes.map((entry, i) => `[H${i + 1}] ${dayOf(entry)}${hopeStateOf(entry) === "anchor" ? "（惦記很久了）" : ""}：${contentWithNotes(entry)}`).join("\n")
         : "（沒有）";
     const pins = material.pins?.length
-        ? material.pins.map((entry, i) => `[P${i + 1}] ${dayOf(entry)}：${entry.content}`).join("\n")
+        ? material.pins.map((entry, i) => `[P${i + 1}] ${dayOf(entry)}：${contentWithNotes(entry)}`).join("\n")
         : "";
     const blocks = COGNITION_BLOCKS.map(block => `${block.id}（${block.label}）`).join("、");
     return `你是${characterName}。安靜下來，回頭看看最近記下的事，還有心裡放不下的、一直盼著的事。

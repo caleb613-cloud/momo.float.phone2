@@ -433,6 +433,7 @@ export function CalendarDetailPage({
                         className="calendar-tl-event"
                         data-color={pos.item.colorKey}
                         data-kind={isPromise(pos.item) ? pos.item.kind : undefined}
+                        data-cancelled={pos.item.cancelled ? "true" : undefined}
                         data-compact={pos.compact ? "true" : undefined}
                         data-narrow={daysPerPage >= 5 ? "true" : undefined}
                         style={{
@@ -443,9 +444,9 @@ export function CalendarDetailPage({
                           width: `calc(${pos.width}% - ${daysPerPage >= 5 ? 2 : 6}px)`,
                         }}
                         onClick={() => onEditItem(pos.item)}
-                        aria-label={`${pos.item.startTime} ${pos.item.title}`}
+                        aria-label={`${pos.item.startTime} ${pos.item.cancelled ? "已取消，" : ""}${pos.item.title}`}
                       >
-                        <b>{pos.item.emoji && daysPerPage < 5 ? <span className="calendar-tl-icon"><EventIcon emoji={pos.item.emoji} size={13} /> </span> : null}{pos.item.title}</b>
+                        <b>{pos.item.emoji && daysPerPage < 5 ? <span className="calendar-tl-icon"><EventIcon emoji={pos.item.emoji} size={13} /> </span> : null}{pos.item.cancelled ? "已取消・" : ""}{pos.item.title}</b>
                         <span>
                           {pos.item.startTime}–{pos.item.endTime}
                           {pos.item.location ? ` · ${pos.item.location}` : ""}

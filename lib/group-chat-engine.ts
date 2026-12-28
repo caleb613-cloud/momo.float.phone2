@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { compareTime } from "./time-order";
 import { buildGroupExtrasPrompt, extraSpeaker, groupExtrasOf, onlyExtraWords, withExtras } from "./group-extras";
 import { summarizedMark } from "./short-term-assembler";
 import { missingSummaryRequest, privateSummaries } from "./round-summary";
@@ -54,6 +55,8 @@ import type { CustomAppPromptProfile } from "./custom-app-types";
 import { isNeteaseConfigured } from "./music-service";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { describeScheduleNow } from "./schedule-now";
+import { settleCancelledPlans } from "./cancelled-plans";
+import { CORRECTION_TITLE, correctionLines, hitsIn } from "./her-corrections";
 import { toGroupVisibleItem } from "./schedule-relations";
 import { characterWeekStart, scheduleTimeZoneOf } from "./char-routine";
 import {
@@ -94,6 +97,7 @@ import { prepareShortTermContext, prepareGroupShortTermContext } from "./short-t
 import { nextPaint } from "./next-paint";
 import { buildPaceRule } from "./pace-mark";
 import { simulatesTyping } from "./typing-speed";
+import { buildReplyCountRule } from "./reply-count";
 import { parseActionTags, dispatchActions } from "./action-parser";
 import { getCustomStickerExample, loadCustomStickers } from "./custom-sticker-storage";
 import { formatCustomAppChatDirectivesForPrompt } from "./custom-app-chat-directives";
@@ -109,6 +113,7 @@ import { buildProviderRequest, nativeToolProtocolForConfig, toLlmRequestMessages
 import type { DebugPromptSnapshot } from "./debug-store";
 import { throwIfAborted } from "./abort-utils";
 import { buildCharacterTimeContext, buildGroupTimeContext, getSystemTimeZone, normalizeTimeZone } from "./character-time";
+import { buildLifePromptLine } from "./char-life";
 import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from "./group-now";
 import { buildCareLines } from "./chat-alive";
 import { todayLines } from "./date-anchors";
@@ -397,7 +402,7 @@ export type GroupChatPromptBuildOptions = {
     appTags?: string[];
     excludeOfflineSessionId?: string;
     disableTools?: boolean;
-    /** 收到之後會一則一則出現的線上群聊才帶：請成員標每則快慢（pace-mark.ts） */
+    /** 收到之後會一則一則出現的線上群聊才帶：請成員標每則快慢（pace-mark.ts）、照設定的則數（reply-count.ts） */
     paceMarks?: boolean;
     promptProfile?: CustomAppPromptProfile | null;
     apiConfigId?: string;
@@ -450,6 +455,8 @@ async function buildGroupChatPromptMessages(
 
     const now = new Date();
     const memberTimeContexts: Record<string, ReturnType<typeof buildCharacterTimeContext>> = {};
+    /** 她最新這句在更正、取消：要一起守的規則 */
+    const corrections = new Set<string>();
     const memberDataPromises = participantIds.map(async (charId): Promise<GroupMemberData | null> => {
         const character = charMap.get(charId);
         if (!character) return null;
@@ -458,7 +465,8 @@ async function buildGroupChatPromptMessages(
         const memberTimeContext = buildCharacterTimeContext(aiSelf ? undefined : character.timeZone, now);
         memberTimeContexts[charId] = memberTimeContext;
         // 目標與心情基調一行接在自己的行程後面（只在自己的成員區塊，別人看不到）
-        const driveLine = buildMemberDriveLine(charId, now.getTime());
+        const driveLine = [buildMemberDriveLine(charId, now.getTime()), buildLifePromptLine(charId, "group", now.getTime())].filter(Boolean).join("\n");
+        settleCancelledPlans(charId);
         const calendar = aiSelf ? "" : buildCalendarScheduleMarker("character", charId, characterWeekStart(charId, now));
         const memberTimeZone = scheduleTimeZoneOf(charId);
         // 本週日程已經列了完整的一份：這裡只說現在走到哪、下一項幾點
@@ -486,12 +494,13 @@ async function buildGroupChatPromptMessages(
                     // 圍觀群沒有她的話：照群裡最近說的內容各自去查
                     ...(session.isSpectator && history.length > 0 && !history.some(message => message.role === "user")
                         ? { events: history.slice(-10).map(message => String(message.content ?? "")) }
-                        : { history }),
+                        : { history, answeringNow: true }),
                     participantNames: [userName, ...participantIds.map(id => charMap.get(id)?.name)],
                 }),
             ]);
             coreMemories = formatCoreMemories(coreResults);
             longTermMemories = formatLongTermMemories(results);
+            if (!session.isSpectator && !promptProfile) for (const line of correctionLines(history, charId, hitsIn(charId, [...results, ...coreResults]))) corrections.add(line);
             recordMemoryUsage(session.id, charId, results, coreResults);
         } catch { /* ignore */ }
         return {
@@ -541,7 +550,7 @@ async function buildGroupChatPromptMessages(
     // 群聊線下：超過短期範圍、整段送不到的那幾輪換成它們自己的摘要（跟私聊線下同一套）
     const offlineTag = preset?.story_summary_tag?.trim() || "summary";
     const summarizedAt = isOfflineMode ? summarizedMark(participantIds) : null;
-    const covered = (msg: ChatMessage) => Boolean(summarizedAt && msg.createdAt <= summarizedAt);
+    const covered = (msg: ChatMessage) => Boolean(summarizedAt && compareTime(msg.createdAt, summarizedAt) <= 0);
     const folded = isOfflineMode && resolveContextRangeMode(loadMemoryConfig()) !== "manual" ? foldDroppedTurns({
         history: annotatedHistory,
         kept: fittingHistory,
@@ -725,6 +734,8 @@ async function buildGroupChatPromptMessages(
             if (lines.length) llmMessages.push({ role: "system", content: `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` });
         } catch { /* 讀不到不影響回覆 */ }
     }
+    // 她最新這句就是在更正、取消：全群一份（只寫規則，不寫誰記得什麼）
+    if (corrections.size) llmMessages.push({ role: "system", content: `${CORRECTION_TITLE(userName)}\n${[...corrections].map(line => `- ${line}`).join("\n")}` });
     // 使用者作息與「關心要有理由」：私聊一直有，群聊以前沒有，成員只能照時鐘催睡（例如半夜一直叫她去睡）。
     // 有此刻段就併進去（跟私聊一樣緊貼生成），沒有就單獨一則。
     let careLines: string[] = [];
@@ -735,8 +746,10 @@ async function buildGroupChatPromptMessages(
             if (resolvePromptTimeAware(loadChatAppSettings().timeAware)) careLines.unshift(...todayLines({ now, userTimeZone: normalizeTimeZone(user.timeZone) || getSystemTimeZone(), userName, onlyUser: true }));
         } catch { /* 讀不到就略過 */ }
     }
-    if (options?.paceMarks && !isOfflineMode && !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "voice" || tag === "video") && simulatesTyping(session.id)) {
-        llmMessages.push({ role: "system", content: buildPaceRule("", true) });
+    if (options?.paceMarks && !isOfflineMode && !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "voice" || tag === "video")) {
+        if (simulatesTyping(session.id)) llmMessages.push({ role: "system", content: buildPaceRule("", true) });
+        const countRule = buildReplyCountRule(session.id, true);
+        if (countRule) llmMessages.push({ role: "system", content: countRule });
     }
     const careText = careLines.map(l => `- ${l}`).join("\n");
     if (groupNowBlock) llmMessages.push({ role: "system", content: careText ? `${groupNowBlock}\n${careText}` : groupNowBlock });

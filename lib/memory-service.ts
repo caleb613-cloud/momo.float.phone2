@@ -12,6 +12,10 @@ import { buildEventRecallQuery, buildRecallQuery, dateBoosts, entityHits } from 
 import { baselinePoint, isPinned, pinnedUntilOf, pickRumination, recentEmotion, ruminationChance, type EmotionPoint } from "./memory-rooms";
 import { RERANK_CANDIDATES, isRerankReady, requestRerank, orderAfterRerank, takeWithinBudget } from "./memory-rerank";
 import { expandRecalledBoxes, recallPool } from "./memory-boxes";
+import { attachPastNotes, noteInside } from "./her-corrections";
+import { sentNoteOf, setSentNote } from "./memory-sent-notes";
+import { howKnownNote } from "./memory-how-known";
+import { QUIET_RECALL_LIMIT, readQuietTurn, withAnsweredLines } from "./memory-quiet-turn";
 
 const RECALL_EMBEDDING_TIMEOUT_MS = 5000;
 const RECALL_RETRY_MIN_MS = 1000;
@@ -98,7 +102,14 @@ type RankReport = Parameters<NonNullable<Parameters<typeof rankLongTermMemories>
  * 兩種都受「條數上限」與「token 預算」限制。currentContext 是最近幾則聊天原文。
  * Embedding API is resolved from auxiliary binding (global, not per-character).
  */
-export async function retrieveMemoriesForPrompt(
+export async function retrieveMemoriesForPrompt(...args: Parameters<typeof pickMemories>): Promise<MemoryEntry[]> {
+    const picked = await pickMemories(...args);
+    // 她後來改口、取消了的：選哪幾條不變，只在送出時寫明那是以前的說法
+    if (picked.length) attachPastNotes(args[0], picked, (await loadEntriesForPrompt(args[0])).filter(entry => entry.type === "long_term"), args[3]?.asOf);
+    return picked;
+}
+
+async function pickMemories(
     characterId: string,
     currentContext: string,
     config: MemoryConfig,
@@ -113,6 +124,8 @@ export async function retrieveMemoriesForPrompt(
         participantNames?: Array<string | undefined>;
         /** 當成是這個時刻（補寫以前的信） */
         asOf?: number;
+        /** 正在回她剛說的這句（私聊、群聊）：「嗯」「晚安」這種沒有線索的少帶。先備好、晚點才用的，和他先開口的不要給 */
+        answeringNow?: boolean;
     },
 ): Promise<MemoryEntry[]> {
     // 便利貼上的事跟核心記憶一起常駐，不占這裡的名額
@@ -131,7 +144,11 @@ export async function retrieveMemoriesForPrompt(
     if (longTermEntries.length === 0) return [];
 
     // 誰說的照角色記得的算，不照畫面上的位置（現實橋、自訂 App 可以分開設）；旁白不算誰說的
-    const history = options?.history?.map(msg => ({ ...msg, role: speakerRole(msg as Parameters<typeof speakerRole>[0]) }));
+    const spoken = options?.history?.map(msg => ({ ...msg, role: speakerRole(msg as Parameters<typeof speakerRole>[0]) }));
+    const quietTurn = spoken && options?.answeringNow ? readQuietTurn(spoken) : { kind: "normal" as const };
+    if (quietTurn.kind === "quiet") return quietMemories(characterId, longTermEntries, allLongTerm, config, now);
+    // 短句是在回前面那件事：拿那一兩句去找
+    const history = spoken && quietTurn.kind === "answering" ? withAnsweredLines(spoken, quietTurn.lines) : spoken;
     const recallQuery = history
         ? buildRecallQuery(history)
         : options?.events?.length ? buildEventRecallQuery(options.events) : null;
@@ -230,6 +247,22 @@ export async function retrieveMemoriesForPrompt(
     }));
 }
 
+/** 剛約好幾天內的約定，沒有線索時也排前面 */
+const FRESH_PROMISE_MS = 3 * 86_400_000;
+/**
+ * 她只回了「嗯」「晚安」、前面也沒有在等回答的事：最近的幾條就好，剛約好的先。
+ * 不查向量、不重排、不反芻（這幾步都是在找相關的事，這時候只會挑到不相干的）；便利貼放不下的照帶，不算在內。
+ */
+function quietMemories(characterId: string, pool: MemoryEntry[], all: MemoryEntry[], config: MemoryConfig, now: number): MemoryEntry[] {
+    const floors: Record<string, number> = {};
+    for (const entry of pool) if (entry.category === "promise" && now - Date.parse(entry.createdAt) < FRESH_PROMISE_MS) floors[entry.id] = 1;
+    const base = { now, tokenBudget: config.longTermTokenBudget, estimateTokens, recall: loadRecallStats(characterId) };
+    const pins = rankLongTermMemories(pool.filter(entry => isPinned(entry, now)), { ...base, limit: config.longTermRecallLimit });
+    const rest = rankLongTermMemories(pool.filter(entry => !isPinned(entry, now)), { ...base, floors, limit: Math.min(QUIET_RECALL_LIMIT, config.longTermRecallLimit) });
+    // 盒只帶經過，不再展開細節
+    return expandRecalledBoxes([...pins, ...rest], all, null, 0, estimateTokens);
+}
+
 /**
  * 有設重排序 API 時：照原本規則先挑前 50 條，重排後再依條數與預算取用（反芻照舊）。
  * 沒設、失敗或逾時回傳 null，呼叫端照原本的排序。
@@ -290,17 +323,28 @@ export async function retrieveCoreMemoriesForPrompt(
     const coreEntries = selectActiveCoreEntries(entries.filter(entry => entry.type === "core"));
     const cognition = cognitionEntriesForPrompt(entries.filter(entry => entry.type === "cognition"));
     const now = asOf ?? Date.now();
+    attachPastNotes(characterId, entries.filter(entry => entry.type === "long_term" && isPinned(entry, now)), entries, now);
+    for (const list of [coreEntries, cognition]) list.forEach((entry, i) => {
+        const cog = entry.type === "cognition";
+        const { text, found } = noteInside(characterId, entry.content, cog ? entry.updatedAt : entry.createdAt, entry.metadata?.block === "promises", cog ? /(?<=；)/ : /(?<=[。；\n])/, now);
+        if (!found.length) return;
+        list[i] = { ...entry, content: text };
+        setSentNote(list[i], { text: "", from: found.map(item => item.id) });
+    });
     const shown = shownPins(entries, now, config.coreMemoryTokenBudget);
     const pinned = entries.filter(entry => shown.has(entry.id))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     if (pinned.length > 0) {
-        cognition.push({
+        const digest: MemoryEntry = {
             ...pinned[pinned.length - 1],
             id: `mem_pins_${characterId}`,
             type: "cognition",
             content: `【近期要記得】${pinned.map(entry => pinTextForPrompt(entry, now)).join("；")}`,
             metadata: { pinnedEntries: pinned.map(entry => ({ id: entry.id, content: entry.content })) },
-        });
+        };
+        const from = pinned.flatMap(entry => sentNoteOf(entry)?.from ?? []);
+        if (from.length) setSentNote(digest, { text: "", from });
+        cognition.push(digest);
     }
     if (promisesOnly) return fillByBudget(cognition.filter(entry => isPinsDigestEntry(entry) || entry.metadata?.block === "promises").reverse(), config.coreMemoryTokenBudget);
     if (coreEntries.length === 0 && cognition.length === 0) return [];
@@ -336,6 +380,10 @@ function shownPins(entries: MemoryEntry[], now: number, budget: number): Set<str
 
 /** 便利貼說到「明天、下週三、12/29」時，附上算好的日期和還有幾天；隔天起再附記下的日子。只改送出的文字，不改存檔。 */
 export function pinTextForPrompt(entry: MemoryEntry, now: number): string {
+    return `${datedPinText(entry, now)}${howKnownNote(entry)}${sentNoteOf(entry)?.text ?? ""}`;
+}
+
+function datedPinText(entry: MemoryEntry, now: number): string {
     // 她改過日期的，照改過的那天算「明天」
     const at = new Date(entry.metadata?.dateEditedAt && typeof entry.metadata.eventAt === "string" ? entry.metadata.eventAt : entry.createdAt);
     if (!Number.isFinite(at.getTime())) return entry.content;

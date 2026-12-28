@@ -56,6 +56,7 @@ import {
   type MenstrualRecord,
 } from "@/lib/menstrual-storage";
 import { scheduleTimeZoneOf } from "@/lib/char-routine";
+import { settleCancelledPlans } from "@/lib/cancelled-plans";
 import { isUserPromise, loadUserPlanContext, NO_USER_PLAN_CONTEXT } from "@/lib/schedule-user-plan";
 import { syncSharedSchedule } from "@/lib/schedule-relations";
 import { CalendarMonthPage } from "./calendar/month-page";
@@ -302,6 +303,8 @@ export function PhoneCalendarApp({
 
   useEffect(() => {
     if (!selectedOwner) return;
+    // 她剛說取消、他還沒回的先標上再讀
+    if (selectedOwner.ownerType === "character") settleCancelledPlans(selectedOwner.ownerId);
     setOwnerPlans(loadOwnerCalendarPlans(selectedOwner.ownerType, selectedOwner.ownerId));
   }, [selectedOwner]);
 

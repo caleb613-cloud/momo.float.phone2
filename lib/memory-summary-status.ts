@@ -2,6 +2,7 @@
 // 記憶整理的「現況」：還有幾則沒整理、上次整理到哪、手動整理一段範圍時會不會推進進度。
 // 純函式，給記憶庫頁的「立即整理」卡片與總結管線共用，不呼叫模型、不寫資料。
 
+import { compareTime } from "./time-order";
 import { coreOrder } from "./memory-patch";
 import type { MemoryEntry } from "./memory-types";
 
@@ -28,7 +29,7 @@ export function rangeAfterTimestamp(range: SummarizeRange, watermark: string | n
 export function canAdvanceWatermark(afterTimestamp: string | undefined, watermark: string | null): boolean {
     if (afterTimestamp === undefined) return true;
     if (!watermark) return false;
-    return afterTimestamp <= watermark;
+    return compareTime(afterTimestamp, watermark) <= 0;
 }
 
 /**
@@ -42,7 +43,7 @@ export function rangeCoversPending(
     entries: Array<{ timestamp: string }>,
 ): boolean {
     if (canAdvanceWatermark(afterTimestamp, watermark) || afterTimestamp === undefined) return true;
-    return !entries.some(entry => (!watermark || entry.timestamp > watermark) && entry.timestamp <= afterTimestamp);
+    return !entries.some(entry => (!watermark || compareTime(entry.timestamp, watermark) > 0) && compareTime(entry.timestamp, afterTimestamp) <= 0);
 }
 
 /**
@@ -59,7 +60,7 @@ export function decideWatermarkAdvance(
 
 /** 進度只往後推，不會因為整理了比較舊的一段而倒退 */
 export function laterTimestamp(current: string | null, next: string): string {
-    return current && current > next ? current : next;
+    return current && compareTime(current, next) > 0 ? current : next;
 }
 
 export type SummaryStatus = {
@@ -82,16 +83,16 @@ export function buildSummaryStatus(
     ranges: SummarizeRange[],
     now: number = Date.now(),
 ): SummaryStatus {
-    const pendingEntries = watermark ? entries.filter(entry => entry.timestamp > watermark) : entries;
+    const pendingEntries = watermark ? entries.filter(entry => compareTime(entry.timestamp, watermark) > 0) : entries;
     let oldestPending: string | undefined;
     for (const entry of pendingEntries) {
-        if (!oldestPending || entry.timestamp < oldestPending) oldestPending = entry.timestamp;
+        if (!oldestPending || compareTime(entry.timestamp, oldestPending) < 0) oldestPending = entry.timestamp;
     }
     const rangeCounts: Record<string, number> = {};
     const rangeKeepsProgress: Record<string, boolean> = {};
     for (const range of ranges) {
         const after = rangeAfterTimestamp(range, watermark, now);
-        rangeCounts[String(range)] = after ? entries.filter(entry => entry.timestamp > after).length : entries.length;
+        rangeCounts[String(range)] = after ? entries.filter(entry => compareTime(entry.timestamp, after) > 0).length : entries.length;
         rangeKeepsProgress[String(range)] = rangeCoversPending(after, watermark, pendingEntries);
     }
     return { pending: pendingEntries.length, oldestPending, watermark, rangeCounts, rangeKeepsProgress };

@@ -404,7 +404,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                             <SlidersHorizontal size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
                                 <span className="ts-14 text-[var(--c-text-title)]">全域聊天資訊</span>
-                                <span className="ts-11 text-[var(--c-text)] opacity-70">私聊預設頭像、狀態列、背景、CSS、最近圖片與打字速度</span>
+                                <span className="ts-11 text-[var(--c-text)] opacity-70">私聊預設頭像、狀態列、背景、CSS、最近圖片、打字速度與回覆則數</span>
                             </div>
                             <ChevronRight size={16} className="text-[var(--c-icon)] opacity-50" />
                         </button>
@@ -1661,9 +1661,9 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                 const charName = loadCharacters().find(c => c.id === schedule.characterId)?.name ?? "未知角色";
                                 return (
                                     <div key={schedule.id} className="menu-item">
-                                        <div className="menu-label-group" style={{ minWidth: 0, flex: 1 }}>
+                                        <div className="menu-label-group" style={{ minWidth: 0, flex: 1, opacity: schedule.cancelled ? 0.5 : undefined }}>
                                             <span className="menu-label">{charName} · {formatFireAt(schedule.fireAt)}</span>
-                                            <span className="menu-desc" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>固定時間後主動來找你</span>
+                                            <span className="menu-desc" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{schedule.cancelled ? "已取消，不會來找你" : "固定時間後主動來找你"}</span>
                                         </div>
                                         <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" style={{ whiteSpace: "nowrap", color: "var(--c-danger)" }} onClick={() => setTmDeleting(() => () => handleDeleteTimedMsg(schedule))}>刪除</button>
                                     </div>

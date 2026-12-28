@@ -556,6 +556,7 @@ export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<
 export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<BailoutArmResult> {
     if (isAutoApiPaused()) return PAUSED_RESULT;
     if (!bailoutEnabled()) return { ok: false, reason: "這個環境還沒有部署推送服務" };
+    if (schedule.cancelled) return { ok: false, reason: "這件事已經取消" };
     try {
         if (!(await hasAccountPushSubscription())) return { ok: false, reason: "目前帳號沒有可用的離線推送訂閱" };
         if (isWithinPushQuietHours(schedule.fireAt)) return { ok: false, reason: "觸發時間落在推送安靜時段內" };

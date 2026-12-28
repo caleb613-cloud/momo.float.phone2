@@ -1,3 +1,4 @@
+import { compareTime } from "./time-order";
 import { ROUND_SUMMARY_MAX, clipAtSentence, privateSummaries, withoutPrivateSummaries } from "./round-summary";
 import { loadChatMessages, loadChatSessions } from "./chat-storage";
 import { loadCharacters } from "./character-storage";
@@ -192,7 +193,7 @@ export function loadChatOfflineProjectionEntries(
         const present = session.isGroup ? presenceIn(session, loadChatMessages(session.id), characterId, name) : null;
         for (const turn of loadChatOfflineTurns(session.id)) {
             if (present && !present(turn.createdAt)) continue;
-            if (options?.afterTimestamp && turn.createdAt <= options.afterTimestamp) continue;
+            if (options?.afterTimestamp && compareTime(turn.createdAt, options.afterTimestamp) <= 0) continue;
             const summaryText = compactProjectionText(turn.summary, ROUND_SUMMARY_MAX);
             if (!summaryText) continue;
             const ts = formatChatTimestamp(turn.createdAt);

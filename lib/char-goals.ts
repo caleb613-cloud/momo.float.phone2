@@ -22,7 +22,25 @@ const ACHIEVED_MAX = 12;
 
 export type CharGoal = { id: string; term: GoalTerm; text: string; createdAt: number };
 export type CharAchievement = { id: string; term: GoalTerm; text: string; doneAt: number };
-export type CharGoals = { goals: CharGoal[]; achieved: CharAchievement[] };
+
+/** 他自己的事一步一步的進度；怎麼讀、怎麼跟著日程變，見 lib/char-life.ts */
+export type LifeStepState = "progress" | "fail" | "stuck" | "done" | "quit";
+export type LifeStep = {
+  id: string;
+  date: string;      // YYYY-MM-DD，照他的時區
+  startTime: string; // HH:MM
+  endTime: string;   // 過了這時候才算發生
+  state: LifeStepState;
+  text: string;
+  /** 綁著日程的哪一條：那條改期就跟著改，刪掉或換成別的事就沒有這一步 */
+  itemId: string;
+  itemTitle: string;
+  /** 他在私聊跟使用者說過的時間；說過就不再改 */
+  toldAt?: number;
+};
+export type LifeEvent = { id: string; what: string; goalId?: string; steps: LifeStep[]; createdAt: number; /** 目標被刪或標記做到：不再往下走，只留發生過的 */ closed?: boolean };
+
+export type CharGoals = { goals: CharGoal[]; achieved: CharAchievement[]; events?: LifeEvent[] };
 
 const EMPTY: CharGoals = { goals: [], achieved: [] };
 
@@ -36,7 +54,7 @@ function readAll(): Record<string, CharGoals> {
   }
 }
 
-function writeOne(characterId: string, next: CharGoals): void {
+export function writeCharGoals(characterId: string, next: CharGoals): void {
   const all = readAll();
   all[characterId] = next;
   kvSet(CHAR_GOALS_KEY, JSON.stringify(all));
@@ -49,6 +67,7 @@ export function loadCharGoals(characterId: string): CharGoals {
   return {
     goals: Array.isArray(g.goals) ? g.goals.filter(x => x && typeof x.text === "string" && GOAL_TERMS.includes(x.term)) : [],
     achieved: Array.isArray(g.achieved) ? g.achieved.filter(x => x && typeof x.text === "string") : [],
+    ...(Array.isArray(g.events) ? { events: g.events.filter(x => x && typeof x.what === "string" && Array.isArray(x.steps)) } : {}),
   };
 }
 
@@ -60,7 +79,7 @@ export function addCharGoal(characterId: string, term: GoalTerm, text: string): 
   if (!t) return false;
   const cur = loadCharGoals(characterId);
   if (cur.goals.filter(g => g.term === term).length >= TERM_MAX[term]) return false;
-  writeOne(characterId, { ...cur, goals: [...cur.goals, { id: newId(), term, text: t, createdAt: Date.now() }] });
+  writeCharGoals(characterId, { ...cur, goals: [...cur.goals, { id: newId(), term, text: t, createdAt: Date.now() }] });
   return true;
 }
 
@@ -68,12 +87,12 @@ export function updateCharGoal(characterId: string, id: string, text: string): v
   const t = clean(text);
   if (!t) return;
   const cur = loadCharGoals(characterId);
-  writeOne(characterId, { ...cur, goals: cur.goals.map(g => (g.id === id ? { ...g, text: t } : g)) });
+  writeCharGoals(characterId, { ...cur, goals: cur.goals.map(g => (g.id === id ? { ...g, text: t } : g)) });
 }
 
 export function removeCharGoal(characterId: string, id: string): void {
   const cur = loadCharGoals(characterId);
-  writeOne(characterId, { ...cur, goals: cur.goals.filter(g => g.id !== id) });
+  writeCharGoals(characterId, { ...cur, goals: cur.goals.filter(g => g.id !== id) });
 }
 
 /** 達成：移到「做到過的事」，最多留最近 12 件。 */
@@ -82,12 +101,12 @@ export function completeCharGoal(characterId: string, id: string): void {
   const goal = cur.goals.find(g => g.id === id);
   if (!goal) return;
   const achieved = [{ id: goal.id, term: goal.term, text: goal.text, doneAt: Date.now() }, ...cur.achieved].slice(0, ACHIEVED_MAX);
-  writeOne(characterId, { goals: cur.goals.filter(g => g.id !== id), achieved });
+  writeCharGoals(characterId, { ...cur, goals: cur.goals.filter(g => g.id !== id), achieved });
 }
 
 export function removeAchievement(characterId: string, id: string): void {
   const cur = loadCharGoals(characterId);
-  writeOne(characterId, { ...cur, achieved: cur.achieved.filter(a => a.id !== id) });
+  writeCharGoals(characterId, { ...cur, achieved: cur.achieved.filter(a => a.id !== id) });
 }
 
 function goalsByTerm(goals: CharGoal[]): string {

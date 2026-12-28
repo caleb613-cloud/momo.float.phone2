@@ -2,6 +2,8 @@
 // 只認得出來的才綁：建立提醒時剛好有一筆「約好的」行程對得上時間和內容。對不上、以前設的都照原樣到點送。
 import { loadOwnerCalendarPlans } from "./calendar-storage";
 import type { CalendarScheduleItem } from "./calendar-types";
+import { settleCancelledPlans } from "./cancelled-plans";
+import { cancellationOf, cancellationUndone, matchCancelledPlans } from "./her-corrections";
 import { loadCharacters } from "./character-storage";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { zonedInstant } from "./letter-post";
@@ -20,7 +22,7 @@ const minutes = (time: string) => { const [h, m] = time.split(":").map(Number); 
 const zoneOf = (characterId: string) => normalizeTimeZone(loadCharacters().find(c => c.id === characterId)?.timeZone) ?? getSystemTimeZone();
 const startsAt = (plan: Pick<WakePlan, "date" | "startTime">, zone: string) => zonedInstant(plan.date, minutes(plan.startTime), zone).getTime();
 const spotOf = (item: CalendarScheduleItem): WakePlan => ({ id: item.id, date: item.date, startTime: item.startTime, location: item.location.trim() });
-const agreedPlans = (characterId: string) => loadOwnerCalendarPlans("character", characterId).flatMap(plan => plan.items).filter(item => item.kind === "meetup" || item.agreed);
+const agreedPlans = (characterId: string) => loadOwnerCalendarPlans("character", characterId).flatMap(plan => plan.items).filter(item => !item.cancelled && (item.kind === "meetup" || item.agreed));
 
 const HOUR = 3_600_000;
 /** 提醒最早在約定前多久 */
@@ -45,14 +47,45 @@ export function planForWake(characterId: string, intent: string, fireAt: number)
   return hits.length === 1 ? spotOf(hits[0]) : undefined;
 }
 
-export type PlanWakeChange = { removed: TimedWakeSchedule[]; moved: TimedWakeSchedule[] };
+/** held：她說取消了，留著不送 */
+export type PlanWakeChange = { removed: TimedWakeSchedule[]; held: TimedWakeSchedule[]; moved: TimedWakeSchedule[] };
+/** 恢復時已經過了原本的時間：沒綁行程的，這麼久以內還補送 */
+const LATE_MS = 6 * HOUR;
 
 /** 對一次行程：約定不在了就拿掉提醒，時間地點改了就跟著改。沒綁的不看。 */
 export function syncPlanWakes(now = Date.now()): PlanWakeChange {
-  const change: PlanWakeChange = { removed: [], moved: [] };
-  for (const wake of loadTimedWakeSchedules()) {
+  const change: PlanWakeChange = { removed: [], held: [], moved: [] };
+  const wakes = loadTimedWakeSchedules().filter(wake => wake.source !== "user" || wake.plan);
+  for (const id of new Set(wakes.map(wake => wake.characterId))) settleCancelledPlans(id, now);
+  for (const saved of wakes) {
+    let wake = saved;
+    const item = wake.plan ? loadOwnerCalendarPlans("character", wake.characterId).flatMap(plan => plan.items).find(entry => entry.id === wake.plan!.id) : undefined;
+    // 她說取消了的：他自己設的提醒留著、不送。她自己預約的不動
+    if (wake.source !== "user") {
+      const said = item?.cancelled ?? (item ? matchCancelledPlans(wake.characterId, [item], now).get(item) : undefined) ?? cancellationOf(wake.characterId, wake.intent, wake.createdAt, now, wake.plan?.date);
+      if (said) {
+        if (wake.cancelled?.id !== said.id) {
+          const held = { ...wake, cancelled: { id: said.id, at: said.at } };
+          updateTimedWakeSchedule(held);
+          change.held.push(held);
+        }
+        continue;
+      }
+      if (wake.cancelled) {
+        if (!cancellationUndone(wake.characterId, wake.cancelled)) continue;
+        // 沒取消了：照原本的時間送；時間已經過了的，約定還沒開始或才剛過才補送
+        const { cancelled: _cancelled, ...rest } = wake;
+        if (rest.fireAt <= now && !(item ? startsAt(spotOf(item), zoneOf(rest.characterId)) > now : now - rest.fireAt <= LATE_MS)) {
+          removeTimedWakeSchedule(rest.id);
+          change.removed.push(rest);
+          continue;
+        }
+        wake = rest;
+        updateTimedWakeSchedule(wake);
+        change.moved.push(wake);
+      }
+    }
     if (!wake.plan) continue;
-    const item = loadOwnerCalendarPlans("character", wake.characterId).flatMap(plan => plan.items).find(entry => entry.id === wake.plan!.id);
     if (!item) {
       removeTimedWakeSchedule(wake.id);
       change.removed.push(wake);

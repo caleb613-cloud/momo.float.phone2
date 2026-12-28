@@ -1,5 +1,6 @@
 // lib/his-letters.ts — 角色自己想寫信給她：夾在他本來就要回的那次私聊回覆裡，不多打 API。
 // 條件：這個角色的開關開著、離上一封主動寫的滿她設的天數（沒設過是 7 天）、沒有主動寫的信還在路上。
+import { cancelledPlanItems } from "./her-corrections";
 import { isAutoApiPaused } from "./auto-api-pause";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { APP_NO_INVENTED_HISTORY_RULE } from "./app-character-context";
@@ -99,7 +100,10 @@ export function specialDaysAhead(characterId: string, userName: string, texts: {
   for (const { what, day } of yearlyDays(texts.his, today)) add(day, `你的資料裡寫的「${what}」`);
   for (const { what, day } of yearlyDays(texts.hers, today)) add(day, `${userName}的資料裡寫的「${what}」`);
   for (const [owner, whose] of [["character", "你"], ["user", userName]] as const) {
-    for (const item of loadOwnerCalendarPlans(owner, owner === "user" ? "self" : characterId).flatMap(plan => plan.items)) {
+    const items = loadOwnerCalendarPlans(owner, owner === "user" ? "self" : characterId).flatMap(plan => plan.items);
+    const off = new Set(cancelledPlanItems(characterId, items.filter(item => item.date >= today), now));
+    for (const item of items) {
+      if (off.has(item) || item.cancelled) continue;
       if (item.kind === "meetup" || item.agreed) add(item.date, `你和${userName}約好的「${item.title}」`);
       else if (SPECIAL_RE.test(item.title)) add(item.date, `${whose}行事曆上的「${item.title}」`);
     }
