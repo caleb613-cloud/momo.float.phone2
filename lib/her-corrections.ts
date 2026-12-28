@@ -57,6 +57,8 @@ const PLAN = /約好|說好|講好|答應|約定|要去|一起去|見面|碰面|
 const FEEL = /不?喜歡|討厭|最?愛|害怕|怕|習慣|覺得|想要|可以|需要|開始/g;
 /** 講喜好、習慣的說法 */
 const TASTE = /喜歡|討厭|愛|怕|吃|喝|加|要|碰|養|抽|過敏|習慣/;
+/** 一直都這樣、從此都這樣的說法 */
+const STANDING = /以後|再也|從今|不再|戒|改[吃喝用搭]|本來就|一直|從來|喜歡|怕|愛|討厭|習慣|過敏|都不|都會/;
 const NEGATIVE = /不|沒|未|別|無法|討厭|戒|拒/;
 const NOT_NEGATIVE = /(.)[不沒]\1|不錯|不過|不只|不但|不管|不小心|忍不住|差不多|不好意思|對不起|沒問題|沒關係|沒錯|沒想到/g;
 
@@ -102,7 +104,10 @@ export function readCorrection(line: Line, before: readonly string[] = []): HerC
     if (wrong) return { ...base, kind: "change", scope: "now", sure: true, matter: matterFrom(matterOf(sentence.replace(WRONG, " "))) };
     if (MOVED.test(sentence)) return { ...base, kind: "change", scope: "now", sure: false, matter: matterFrom(matterOf(sentence.replace(MOVED, " "))) };
     if (FROM_NOW.test(sentence) || parts.some(part => TASTE.test(part))) {
-      const once = THIS_TIME.test(sentence) && !/以後|再也|從今|從現在|其實|戒/.test(sentence);
+      // 「昨天沒喝咖啡」「沒吃晚餐」是某一次的事，不是改口
+      if (!FROM_NOW.test(sentence) && !THIS_TIME.test(sentence) && (/沒|昨|早上|晚上|中午|下午|剛/.test(sentence) || EPISODE.test(sentence))) continue;
+      // 「不想吃火鍋」說的是現在，不是從此不喜歡
+      const once = (THIS_TIME.test(sentence) && !/以後|再也|從今|從現在|不再|戒/.test(sentence)) || (/想|要/.test(sentence) && !STANDING.test(sentence));
       return { ...base, kind: "change", scope: once ? "today" : "now", sure: false, matter: [sentence] };
     }
   }

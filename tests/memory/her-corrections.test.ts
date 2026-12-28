@@ -79,6 +79,15 @@ test("以後都、只有今天、別人：三句結果不同", async () => {
     assert.match(other.long, /那是別人的事/); assert.match(other.lines, /說的是別人/);
 });
 
+test("只是這一次的事，不會把一直都這樣的記憶標成過去", async () => {
+    for (const text of ["我昨天沒喝咖啡", "我還沒喝咖啡", "我今天沒喝咖啡", "我不想喝咖啡", "我現在不想喝咖啡", "晚上不要喝咖啡好了"]) {
+        const { id, sid } = newChar();
+        await put(id, "a", "小滿喜歡喝咖啡，每天都要喝咖啡", { category: "preference" });
+        const got = await sent(id, [say(sid, "早", "assistant"), say(sid, text)]);
+        assert.doesNotMatch(got.long, /以前的說法/, text); assert.doesNotMatch(got.lines, /從現在起/, text);
+    }
+});
+
 test("以前不吃、現在喜歡了；不是 A 是 B", async () => {
     const { id, sid } = newChar();
     await put(id, "a", "小滿不吃香菜", { category: "preference" });
