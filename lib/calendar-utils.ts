@@ -24,7 +24,7 @@ export function isCalendarColorKey(value: unknown): value is CalendarColorKey {
   return typeof value === "string" && (CALENDAR_COLOR_KEYS as string[]).includes(value);
 }
 
-const EMOJI_SEQUENCE_RE = /\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]?(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]?)*/u;
+const EMOJI_SEQUENCE_RE = /\p{Regional_Indicator}{2}|\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]?(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]?)*/u;
 
 /** 事項 emoji：從輸入中提取第一個 emoji 序列；沒有 emoji 時返回空串。 */
 export function sanitizeScheduleEmoji(value: unknown): string {
@@ -147,8 +147,10 @@ export function pickScheduleColorKey(startTime: string): CalendarColorKey {
 export function sortScheduleItems(items: CalendarScheduleItem[]): CalendarScheduleItem[] {
   return [...items].sort((a, b) => {
     if (a.date !== b.date) return a.date.localeCompare(b.date);
-    if (a.startTime !== b.startTime) return a.startTime.localeCompare(b.startTime);
-    if (a.endTime !== b.endTime) return a.endTime.localeCompare(b.endTime);
+    // 照鐘點比：「9:00」在「10:00」前面
+    const by = (x: string, y: string) => timeToMinutes(x) - timeToMinutes(y) || x.localeCompare(y);
+    if (a.startTime !== b.startTime) return by(a.startTime, b.startTime);
+    if (a.endTime !== b.endTime) return by(a.endTime, b.endTime);
     return a.title.localeCompare(b.title);
   });
 }

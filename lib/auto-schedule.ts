@@ -89,7 +89,7 @@ export async function maybeAutoGenerateSchedules(now: Date = new Date()): Promis
     const cutoff = now.getTime() - RECENT_DAYS * 24 * 60 * 60 * 1000;
     const seen = new Set<string>();
     const ids = loadChatSessions()
-      .filter(s => !s.isGroup && s.contactId && Date.parse(s.updatedAt || "") >= cutoff)
+      .filter(s => !s.isGroup && s.contactId && Date.parse(s.updatedAt || "") >= cutoff && Date.parse(s.updatedAt || "") <= now.getTime() + 60 * 60 * 1000)
       .sort((a, b) => (Date.parse(b.updatedAt || "") || 0) - (Date.parse(a.updatedAt || "") || 0))
       .map(s => s.contactId)
       .filter(id => (seen.has(id) ? false : (seen.add(id), true)));
