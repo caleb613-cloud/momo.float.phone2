@@ -1,5 +1,6 @@
 "use client";
 
+import { halfWidthDigits } from "@/lib/number-draft";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type TouchEvent, type UIEvent, type WheelEvent } from "react";
 import { noticeSaveError } from "@/lib/storage-health";
 import { ShareFat } from "@phosphor-icons/react";
@@ -195,7 +196,7 @@ function parseCompactCountLabel(value: string): number {
 }
 
 function parseNotificationCountFromText(text: string): number {
-  const match = text.match(/等\s*([0-9][\d.,，]*(?:\.\d+)?\s*(?:[kKwW萬千])?)\s*人/);
+  const match = halfWidthDigits(text).match(/等\s*([0-9][\d.,，]*(?:\.\d+)?\s*(?:[kKwW萬千])?)\s*人/);
   return match ? parseCompactCountLabel(match[1]) : 1;
 }
 

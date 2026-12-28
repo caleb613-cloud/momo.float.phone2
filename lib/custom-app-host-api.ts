@@ -43,7 +43,7 @@ import {
   upsertCalendarScheduleItem,
 } from "./calendar-storage";
 import type { CalendarOwnerType, CalendarScheduleItem } from "./calendar-types";
-import { formatIsoDate, getWeekStartIso, normalizeTime } from "./calendar-utils";
+import { formatIsoDate, getWeekStartIso, isCalendarTimeRangeAllowed, isRealIsoDate, normalizeTime } from "./calendar-utils";
 import { simpleLLMCall } from "./api-helpers";
 import { generateEmbedding } from "./memory-embedding";
 import { loadMemoryConfig, loadMemoryEntriesByType, saveMemoryEntry } from "./memory-storage";
@@ -359,7 +359,7 @@ function resolveCalendarOwner(record: Record<string, unknown>): { ownerType: Cal
 
 function normalizeWeekStart(record: Record<string, unknown>): string {
   const explicit = cleanText(record.weekStart, 40);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(explicit)) return explicit;
+  if (isRealIsoDate(explicit)) return explicit;
   const dateText = cleanText(record.date, 40);
   const date = dateText ? new Date(`${dateText}T00:00:00`) : new Date();
   return getWeekStartIso(Number.isNaN(date.getTime()) ? new Date() : date);
@@ -370,8 +370,9 @@ function normalizeCalendarItem(record: Record<string, unknown>, index = 0): Omit
   const startTime = normalizeTime(cleanText(record.startTime ?? record.start, 20)) ?? "";
   const endTime = normalizeTime(cleanText(record.endTime ?? record.end, 20)) ?? "";
   const title = cleanText(record.title ?? record.name, 120);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("calendar item date 必須是 YYYY-MM-DD。");
+  if (!isRealIsoDate(date)) throw new Error("calendar item date 必須是真的有的日期，格式 YYYY-MM-DD。");
   if (!startTime || !endTime) throw new Error("calendar item 需要 startTime/endTime。");
+  if (!isCalendarTimeRangeAllowed(startTime, endTime)) throw new Error("calendar item 的 startTime 要早於 endTime。");
   if (!title) throw new Error("calendar item 需要 title。");
   return {
     id: cleanText(record.id, 120) || `calendar_item_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 8)}`,

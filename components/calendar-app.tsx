@@ -37,6 +37,7 @@ import {
   pickScheduleColorKey,
   sanitizeScheduleEmoji,
 } from "@/lib/calendar-utils";
+import { readNumber } from "@/lib/number-draft";
 import {
   buildMenstrualDayMap,
   cancelFinishCurrentPeriod,
@@ -484,8 +485,8 @@ export function PhoneCalendarApp({
   };
 
   const handleSaveMenstrualSettings = () => {
-    const cycleLength = Number(menstrualDraft.cycleLength);
-    const periodLength = Number(menstrualDraft.periodLength);
+    const cycleLength = readNumber(menstrualDraft.cycleLength) ?? Number.NaN;
+    const periodLength = readNumber(menstrualDraft.periodLength) ?? Number.NaN;
     const error = validateMenstrualSettings({ cycleLength, periodLength });
     if (error) {
       onNotice?.(error);

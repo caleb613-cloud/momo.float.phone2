@@ -55,8 +55,8 @@ export async function sendFlower(endpoint: string, path: string): Promise<boolea
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ action: "flower", path }),
         });
-        const data = await res.json().catch(() => ({})) as { ok?: boolean; already?: boolean };
-        if (!res.ok || data.ok === false) return false;
+        const data = await res.json().catch(() => null) as { ok?: boolean; already?: boolean } | null;
+        if (!res.ok || !data || data.ok === false) return false;
         recordFlowerSent(path);
         return !data.already;
     } catch {

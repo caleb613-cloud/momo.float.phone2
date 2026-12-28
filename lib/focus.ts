@@ -187,12 +187,18 @@ function companionPlace(characterId: string, userName: string): string {
   return `你隔著手機陪著。你人不在${userName}身邊，禁止說得像坐在旁邊或待在同一個地方。`;
 }
 
-async function generateLine(characterId: string, moment: FocusMoment, minutes: number): Promise<string | null> {
+/** 角色和要用的 API；少一樣就問不了模型 */
+function lineSource(characterId: string) {
   const character = loadCharacters().find(c => c.id === characterId);
-  if (!character) return null;
-  const slot = resolveBinding(loadBindingConfig(), characterId, "chat");
-  const apiConfig = slot.apiConfigId ? loadApiConfigs().find(c => c.id === slot.apiConfigId) : undefined;
-  if (!apiConfig) return null;
+  const slot = character && resolveBinding(loadBindingConfig(), characterId, "chat");
+  const apiConfig = slot?.apiConfigId ? loadApiConfigs().find(c => c.id === slot.apiConfigId) : undefined;
+  return character && apiConfig ? { character, apiConfig } : null;
+}
+
+async function generateLine(characterId: string, moment: FocusMoment, minutes: number): Promise<string | null> {
+  const source = lineSource(characterId);
+  if (!source) return null;
+  const { character, apiConfig } = source;
   const userName = resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方";
   const system: string[] = [];
   if (isAiSelfCharacter(characterId)) system.push(...buildAiSelfIdentityLines(resolveAiSelfModelName(characterId), userName));
@@ -230,7 +236,7 @@ export async function fireFocusMoment(sessionId: string, moment: FocusMoment): P
   const s = loadFocusSession();
   if (!s || s.id !== sessionId || s.phase !== "focus" || s.fired[moment]) return;
   s.fired[moment] = true;
-  const canCall = s.calls < FOCUS_MAX_MODEL_CALLS;
+  const canCall = s.calls < FOCUS_MAX_MODEL_CALLS && lineSource(s.characterId) !== null;
   if (canCall) s.calls += 1;
   saveFocusSession(s);
   const generated = canCall ? await generateLine(s.characterId, moment, s.minutes) : null;

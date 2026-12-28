@@ -64,6 +64,9 @@ export function defaultUserLocationSettings(): UserLocationSettings {
   return { enabled: false, precision: "city", zones: [], visibleTo: null, weatherFollow: true };
 }
 
+/** 空白、沒填是缺值，不是 0 */
+const numberOf = (value: unknown) => value === null || String(value).trim() === "" ? Number.NaN : Number(value);
+
 function normalizeLocation(input: unknown): UserLocationSettings {
   const out = defaultUserLocationSettings();
   if (!input || typeof input !== "object") return out;
@@ -80,9 +83,9 @@ function normalizeLocation(input: unknown): UserLocationSettings {
     for (const z of r.zones.slice(0, MAX_PRIVACY_ZONES)) {
       if (!z || typeof z !== "object") continue;
       const zz = z as Record<string, unknown>;
-      const lat = Number(zz.lat);
-      const lng = Number(zz.lng);
-      const radiusM = Number(zz.radiusM);
+      const lat = numberOf(zz.lat);
+      const lng = numberOf(zz.lng);
+      const radiusM = numberOf(zz.radiusM);
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
       out.zones.push({
         id: typeof zz.id === "string" && zz.id ? zz.id : `zone-${out.zones.length}`,

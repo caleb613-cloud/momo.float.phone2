@@ -6,6 +6,7 @@
  * 角色卡本身不收（見 lib/mixology/transfer.ts 的拒收邏輯），這裡只處理世界書。
  */
 import type { WorldBookConfig, WorldBookEntry } from "./settings-types";
+import { FLAGGED_REGEX_KEY, splitRegexKeys } from "./worldbook-keys";
 import { sanitizeWorldBookScenes } from "./worldbook-scenes";
 
 type Rec = Record<string, unknown>;
@@ -37,7 +38,7 @@ export function isSillyTavernWorldBook(obj: unknown): boolean {
 
 function toKeyList(v: unknown): string[] {
     if (Array.isArray(v)) return v.map((k) => String(k ?? "").trim()).filter(Boolean);
-    if (typeof v === "string") return v.split(/[,，、]/).map((k) => k.trim()).filter(Boolean);
+    if (typeof v === "string") return /(?:^|,)\s*\//.test(v) ? splitRegexKeys(v) : v.split(/[,，、]/).map((k) => k.trim()).filter(Boolean);
     return [];
 }
 
@@ -49,7 +50,7 @@ function joinKeys(keys: string[]): { key: string; useRegex: boolean } {
     const anyRegex = keys.some((k) => SLASH_REGEX.test(k));
     if (!anyRegex) return { key: keys.join(","), useRegex: false };
     return {
-        key: keys.map((k) => { const m = SLASH_REGEX.exec(k); return m ? m[1] : escapeRegExp(k); }).join(","),
+        key: keys.map((k) => { const m = SLASH_REGEX.exec(k); return FLAGGED_REGEX_KEY.test(k) ? k : m ? m[1] : escapeRegExp(k); }).join(","),
         useRegex: true,
     };
 }
@@ -149,7 +150,7 @@ export function convertSillyTavernWorldBook(
 }
 
 /** 正規式關鍵字只認半形逗號；一般關鍵字的全形逗號、頓號也算分隔（和觸發比對一致）。 */
-const splitKeys = (s: string | undefined, regex = false): string[] => (s ?? "").split(regex ? "," : /[,，、]/).map(k => k.trim()).filter(Boolean);
+const splitKeys = (s: string | undefined, regex = false): string[] => regex ? splitRegexKeys(s ?? "") : (s ?? "").split(/[,，、]/).map(k => k.trim()).filter(Boolean);
 const toStKeys = (keys: string[], regex: boolean): string[] =>
     regex ? keys.map(k => (SLASH_REGEX.test(k) ? k : `/${k}/`)) : keys;
 
