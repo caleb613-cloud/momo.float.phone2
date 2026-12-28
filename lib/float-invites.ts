@@ -1,5 +1,6 @@
 // lib/float-invites.ts — 主動約你：角色偶爾在私聊裡約你（能見面約出門，不能見面約線上的事），答應就寫進日程（見面約定）。
 // 每個角色最多每 N 天一次（可設 3/5/7、自己填 1～60、關閉），只在他那邊 09:00–21:00，每天最多擲一次骰、嘗試一次生成。
+import { isAutoApiPaused } from "./auto-api-pause";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
@@ -351,7 +352,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
  * 今天已擲過骰就不再擲，所以不會連打模型。
  */
 export async function maybeSendFloatInvite(now: Date = new Date()): Promise<void> {
-  if (typeof window === "undefined" || running) return;
+  if (typeof window === "undefined" || running || isAutoApiPaused()) return;
   running = true;
   try {
     const invites = loadFloatInvites();

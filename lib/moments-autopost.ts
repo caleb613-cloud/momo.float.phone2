@@ -29,6 +29,14 @@ export const MOMENTS_REFRESH_MIN_GAP_MS = 60 * 60 * 1000;
 /** 每次手動刷新最多替幾位角色生成新動態。 */
 export const MOMENTS_REFRESH_MAX_POSTS = 1;
 
+export type MomentsPostDays = { min: number; max: number };
+export const MOMENTS_POST_DAYS_MAX = 70;
+const DAY_MS = 86_400_000;
+const isPostDays = (value: unknown): value is MomentsPostDays => {
+    const days = value as MomentsPostDays | null;
+    return !!days && typeof days === "object" && [days.min, days.max].every(n => Number.isInteger(n) && n >= 1 && n <= MOMENTS_POST_DAYS_MAX) && days.min <= days.max;
+};
+
 const LEGACY_DEFAULT_INTERVAL_MIN_HOURS = 24;
 const LEGACY_DEFAULT_INTERVAL_MAX_HOURS = 48;
 
@@ -39,7 +47,10 @@ export type MomentsAutoPostSettings = {
     autoPostEnabledCharacterIds: string[];
     /** 舊版停用名單（仍保留、仍生效於 autoPostDefaultOn 模式） */
     autoPostDisabledCharacterIds: string[];
+    /** 舊版的低／中／高：只拿來換算，不再寫入 */
     autoPostFrequency: Record<string, MomentsPostFrequency>;
+    /** 每個角色最少幾天、最多幾天發一則；沒設過就照舊設定換算 */
+    autoPostDays?: Record<string, MomentsPostDays>;
     postIntervalMinHours: number;
     postIntervalMaxHours: number;
 };
@@ -85,6 +96,7 @@ export function normalizeAutoPostFields<T extends Record<string, unknown>>(
         for (const [id, v] of Object.entries(out.autoPostFrequency)) if (isFrequency(v)) freq[id] = v;
     }
     out.autoPostFrequency = freq;
+    out.autoPostDays = Object.fromEntries(Object.entries(out.autoPostDays && typeof out.autoPostDays === "object" ? out.autoPostDays : {}).filter(([, days]) => isPostDays(days)));
     return out;
 }
 
@@ -131,6 +143,43 @@ export function frequencyIntervalHours(
     const min = Math.max(0, cfg.postIntervalMinHours) * f;
     const max = Math.max(cfg.postIntervalMinHours, cfg.postIntervalMaxHours) * f;
     return { min, max };
+}
+
+/** 這個角色幾天發一則。沒設過的照舊設定實際的間隔換成天，不改變現在的節奏；不到一天的算一天。 */
+export function getAutoPostDays(
+    cfg: Pick<MomentsAutoPostSettings, "autoPostDays" | "autoPostFrequency" | "postIntervalMinHours" | "postIntervalMaxHours">,
+    characterId: string,
+): MomentsPostDays {
+    const own = cfg.autoPostDays?.[characterId];
+    if (isPostDays(own)) return own;
+    const { min, max } = frequencyIntervalHours(cfg, getAutoPostFrequency(cfg, characterId));
+    const toDays = (hours: number) => Math.min(MOMENTS_POST_DAYS_MAX, Math.max(1, Math.round(hours / 24)));
+    return { min: toDays(min), max: Math.max(toDays(min), toDays(max)) };
+}
+
+/** 最多人用的那個範圍；一樣多就用第一個 */
+export function commonPostDays(list: readonly MomentsPostDays[]): MomentsPostDays {
+    const same = (a: MomentsPostDays) => list.filter(b => a.min === b.min && a.max === b.max).length;
+    // 一樣多就取天數短的，兩個設定頁才會顯示同一個
+    return [...list].sort((a, b) => same(b) - same(a) || a.min - b.min || a.max - b.max)[0] ?? { min: 1, max: 2 };
+}
+
+/** 填的範圍不合（超過 1～70、最少比最多大）就回 null，不替她改數字 */
+export function setAutoPostDaysPatch(cfg: Pick<MomentsAutoPostSettings, "autoPostDays">, characterIds: readonly string[], days: MomentsPostDays): Pick<MomentsAutoPostSettings, "autoPostDays"> | null {
+    if (!isPostDays(days)) return null;
+    return { autoPostDays: { ...cfg.autoPostDays, ...Object.fromEntries(characterIds.map(id => [id, { min: days.min, max: days.max }])) } };
+}
+
+/** 剛過期的不在開關當下就發：留幾個小時 */
+const OVERDUE_SPREAD_MS = 6 * 3_600_000;
+/**
+ * 下一則什麼時候發：從上次發文（從沒發過就從現在）起，在範圍內隨機挑。
+ * 照新範圍算已經過期的，排在接下來幾小時內。
+ */
+export function pickNextPostAt(days: MomentsPostDays, lastPostTime: number, now: number, random: () => number = Math.random): number {
+    const from = lastPostTime > 0 && lastPostTime <= now ? lastPostTime : now;
+    const earliest = Math.max(now, from + days.min * DAY_MS), latest = Math.max(now + OVERDUE_SPREAD_MS, from + days.max * DAY_MS);
+    return Math.round(earliest + random() * Math.max(0, latest - earliest));
 }
 
 /** 介面用的短說明，例如「約 1–2 天一則」或「約 12–24 小時一則」。 */

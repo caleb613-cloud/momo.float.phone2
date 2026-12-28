@@ -5107,7 +5107,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     };
 
     const handleRetractMessage = (msgId: string) => {
-        retractChatMessage(msgId);
+        retractChatMessage(msgId, { maybeSent: isGenerating });
         setMessages(prev => prev.map(m => m.id === msgId ? { ...m, isRetracted: true } : m));
         setActiveMessageId(null);
     };

@@ -28,6 +28,8 @@ export function buildMemberPrivateSection(input: {
     userName: string;
     lastAt: number | null | undefined;
     entries: string[];
+    /** 下面的群聊裡有他不在場時說的話（還沒進群、離群那段） */
+    missed?: boolean;
     nowMs: number;
     /** 關掉聊天時間感知時不講空窗期（不給時間資訊） */
     timeAware?: boolean;
@@ -43,6 +45,7 @@ export function buildMemberPrivateSection(input: {
     } else {
         lines.push(`私聊空窗期：你還沒和${who}私聊過。`);
     }
+    if (input.missed) lines.push("你有一段時間不在這個群裡（看群聊紀錄裡誰加入、誰離開）：你不在時說的話你沒看過，禁止提起、引用或表現得知道；有人在群裡告訴你，才算知道。");
     const entries = input.entries.map(entry => entry.trim()).filter(Boolean);
     if (entries.length) {
         lines.push(

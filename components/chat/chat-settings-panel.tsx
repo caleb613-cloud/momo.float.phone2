@@ -229,7 +229,8 @@ type SearchResultRole = "user" | "assistant" | "system";
 type SearchResultMediaType = NonNullable<ChatMessage["mediaType"]>;
 const SEARCH_RESULT_LIMIT = 80;
 const SEARCH_TEXT_SCAN_LIMIT = 20_000;
-const SEARCH_SCAN_CHUNK_SIZE = 120;
+/** 搜尋一段最多做這麼久就讓畫面喘口氣。每段之間瀏覽器至少等 4 毫秒，切太碎時間都花在等 */
+const SEARCH_SCAN_SLICE_MS = 12;
 
 /** 轉帳、紅包、代付有接「看詳情」才會畫成聊天室那種卡片；這裡點下去由外層帶去那則訊息 */
 const SHOW_CARD_ONLY = () => {};
@@ -577,8 +578,8 @@ export function ChatSettingsPanel({
             const scanChunk = () => {
                 if (searchRunRef.current !== runId) return;
 
-                const stop = Math.max(-1, index - SEARCH_SCAN_CHUNK_SIZE);
-                for (; index > stop && results.length < SEARCH_RESULT_LIMIT; index -= 1) {
+                const until = performance.now() + SEARCH_SCAN_SLICE_MS;
+                for (; index >= 0 && results.length < SEARCH_RESULT_LIMIT && performance.now() < until; index -= 1) {
                     const msg = msgs[index];
                     if (!isSearchVisibleMessage(msg)) continue;
                     const haystack = getSearchHaystack(msg);
@@ -1605,10 +1606,7 @@ export function ChatSettingsPanel({
 
                 {/* 角色專屬提示音：私聊單獨設定，優先於全域聊天資訊 */}
                 {!session.isGroup && (
-                    <>
-                        <div className="px-4 pt-3 pb-2 ts-12 font-medium text-[var(--c-text-title)] opacity-80">角色專屬提示音</div>
-                        <SessionChatSoundsSection session={session} accent={BINDING_ACCENTS.voice} onUpdate={updateSession} />
-                    </>
+                    <SessionChatSoundsSection session={session} accent={BINDING_ACCENTS.voice} onUpdate={updateSession} />
                 )}
 
                 {!session.isGroup && (

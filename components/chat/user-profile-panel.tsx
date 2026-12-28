@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useState, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import {
     loadFollowUpConfig,
@@ -27,20 +27,17 @@ import { ChatPluginManager } from "./chat-plugin-manager";
 import { ChatPluginPageBoundary } from "./chat-plugin-page-boundary";
 import { GlobalChatInfoSettings } from "./global-chat-info-settings";
 import { WalletPanel } from "./wallet-panel";
-import { loadMomentsConfig, saveMomentsConfig, DEFAULT_MOMENTS_CONFIG, type MomentsInteractionConfig, getAllPosts } from "@/lib/moments-storage";
+import { loadMomentsConfig, saveAutoPostDays, saveAutoPostEnabled, saveMomentsConfig, DEFAULT_MOMENTS_CONFIG, type MomentsInteractionConfig, getAllPosts } from "@/lib/moments-storage";
 import { loadChatContacts } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
 import { triggerImmediatePost } from "@/lib/moments-engine";
-import { rescheduleForAutoPostChange } from "@/lib/moments-storage";
+import { DayRange } from "@/components/settings/day-range";
 import {
-    describeFrequencyInterval,
-    frequencyIntervalHours,
-    getAutoPostFrequency,
+    commonPostDays,
+    getAutoPostDays,
     isAutoPostEnabled,
-    MOMENTS_POST_FREQUENCIES,
-    MOMENTS_POST_FREQUENCY_LABEL,
-    setAutoPostEnabledPatch,
-    type MomentsPostFrequency,
+    MOMENTS_POST_DAYS_MAX,
+    type MomentsPostDays,
 } from "@/lib/moments-autopost";
 import type { Character } from "@/lib/character-types";
 import { disableOfflinePush, enableOfflinePush, getOfflinePushState, isShellEnvironment, loadPushQuietHours, savePushQuietHours, sendTestOfflinePush, type OfflinePushState } from "@/lib/push-client";
@@ -81,6 +78,7 @@ import {
     Trash2,
     User,
     type LucideIcon,
+    Users,
 } from "lucide-react";
 import { BINDING_ACCENTS, CONTENT_APP_ACCENTS } from "@/lib/ui-accent-colors";
 
@@ -545,9 +543,6 @@ function FollowUpSettingsEditor({ onBack }: { onBack: () => void }) {
     return (
         <PageShell title="追發設定" onBack={onBack} className="absolute inset-0 z-[100]">
             <div className="page-menu profile-settings-menu">
-                <p className="menu-group-desc mx-2">
-                    延遲計算：焦慮值={config.anxietyThreshold} → {config.anxietyMaxDelay}秒，焦慮值=100 → {config.anxietyMinDelay}秒，中間線性插值。焦慮值&lt;{config.anxietyThreshold}時不追發；他在睡覺或行程標「繁忙」時也不追發（照作息和日程）。
-                </p>
                 <div className="menu-group">
                     <div className="menu-item">
                         <ProfileSettingsIcon icon={SlidersHorizontal} color={BINDING_ACCENTS.preset} />
@@ -599,6 +594,7 @@ function FollowUpSettingsEditor({ onBack }: { onBack: () => void }) {
                         step={15}
                         onChange={v => updateConfig({ anxietyMaxDelay: Math.max(v, config.anxietyMinDelay) })}
                     />
+                    <p className="menu-group-desc">延遲計算：焦慮值={config.anxietyThreshold} → {config.anxietyMaxDelay}秒，焦慮值=100 → {config.anxietyMinDelay}秒，中間線性插值。焦慮值&lt;{config.anxietyThreshold}時不追發；他在睡覺或行程標「繁忙」時也不追發（照作息和日程）。</p>
                 </div>
 
                 {/* Reset button */}
@@ -878,13 +874,14 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
     // 徽標只統計好友範圍內開啟的——生成配角會進名單但未必是好友
     const autoPostContactCount = enriched.filter(c => isAutoPostEnabled(config, c.characterId)).length;
     const toggleAutoPost = (characterId: string, enabled: boolean) => {
-        update(setAutoPostEnabledPatch(config, characterId, enabled));
-        if (enabled) rescheduleForAutoPostChange(characterId);
+        saveAutoPostEnabled(characterId, enabled);
+        setConfig(loadMomentsConfig());
     };
-    const setAutoPostFrequency = (characterId: string, frequency: MomentsPostFrequency) => {
-        update({ autoPostFrequency: { ...config.autoPostFrequency, [characterId]: frequency } });
-        rescheduleForAutoPostChange(characterId);
+    const changeAutoPostDays = (characterIds: string[], days: MomentsPostDays) => {
+        if (saveAutoPostDays(characterIds, days)) setConfig(loadMomentsConfig());
     };
+    // 「全部角色」顯示最多人用的那個範圍
+    const allDays = commonPostDays(enriched.map(c => getAutoPostDays(config, c.characterId)));
 
     const openBilingualPromptEditor = () => {
         setBilingualPromptDraft(config.bilingualTranslationPrompt || DEFAULT_MOMENTS_CONFIG.bilingualTranslationPrompt);
@@ -936,9 +933,15 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
                             <ChevronRight size={16} style={showAutoPostList ? { transform: "rotate(90deg)" } : undefined} />
                         </div>
                     </button>
+                    {showAutoPostList && enriched.length > 1 && (
+                        <div className="menu-item moments-autopost-row" style={{ cursor: "default" }}>
+                            <ProfileSettingsIcon icon={Users} color={CONTENT_APP_ACCENTS.moments} />
+                            <div className="menu-label-group"><span className="menu-label">全部角色</span><span className="menu-desc">改這裡，每一位都一起改</span></div>
+                            <div className="moments-days-row"><DayRange value={allDays} limit={MOMENTS_POST_DAYS_MAX} onCommit={days => changeAutoPostDays(enriched.map(c => c.characterId), days)} /></div>
+                        </div>
+                    )}
                     {showAutoPostList && enriched.map(c => {
                         const on = isAutoPostEnabled(config, c.characterId);
-                        const freq = getAutoPostFrequency(config, c.characterId);
                         return (
                             <div key={c.characterId} className="menu-item moments-autopost-row" style={{ cursor: "default" }}>
                                 <div className="chat-contact-avatar" style={{ width: 32, height: 32 }}>
@@ -946,7 +949,6 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
                                 </div>
                                 <div className="menu-label-group">
                                     <span className="menu-label">{c.char.name}</span>
-                                    {on && <span className="menu-desc">{describeFrequencyInterval(frequencyIntervalHours(config, freq))}</span>}
                                 </div>
                                 <div className="menu-right">
                                     <Toggle
@@ -956,18 +958,7 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
                                     />
                                 </div>
                                 {on && (
-                                    <div className="moments-freq-seg" role="radiogroup" aria-label={`${c.char.name}的發文頻率`}>
-                                        {MOMENTS_POST_FREQUENCIES.map(f => (
-                                            <button
-                                                key={f}
-                                                type="button"
-                                                role="radio"
-                                                aria-checked={freq === f}
-                                                data-selected={freq === f ? "" : undefined}
-                                                onClick={() => setAutoPostFrequency(c.characterId, f)}
-                                            >{MOMENTS_POST_FREQUENCY_LABEL[f]}</button>
-                                        ))}
-                                    </div>
+                                    <div className="moments-days-row"><DayRange value={getAutoPostDays(config, c.characterId)} limit={MOMENTS_POST_DAYS_MAX} onCommit={days => changeAutoPostDays([c.characterId], days)} /></div>
                                 )}
                             </div>
                         );
@@ -977,33 +968,6 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
                             <div className="menu-label-group"><span className="menu-desc">還沒有好友角色</span></div>
                         </div>
                     )}
-                </div>
-
-                <div className="menu-group">
-                    <ProfileSettingsSliderItem
-                        icon={Radio}
-                        color={CONTENT_APP_ACCENTS.moments}
-                        label="最短發文間隔"
-                        desc={`頻率「中」：${config.postIntervalMinHours}–${config.postIntervalMaxHours} 小時`}
-                        value={config.postIntervalMinHours}
-                        valueLabel={`${config.postIntervalMinHours}小時`}
-                        min={1}
-                        max={48}
-                        step={1}
-                        onChange={v => update({ postIntervalMinHours: Math.min(v, config.postIntervalMaxHours) })}
-                    />
-                    <ProfileSettingsSliderItem
-                        icon={Clock}
-                        color={BINDING_ACCENTS.voice}
-                        label="最長發文間隔"
-                        desc="自動發文等待時間上限"
-                        value={config.postIntervalMaxHours}
-                        valueLabel={`${config.postIntervalMaxHours}小時`}
-                        min={1}
-                        max={72}
-                        step={1}
-                        onChange={v => update({ postIntervalMaxHours: Math.max(v, config.postIntervalMinHours) })}
-                    />
                 </div>
 
                 <div className="menu-group">
@@ -1220,7 +1184,8 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
 
 const PaperSection = ({ children }: { children?: ReactNode }) => <section className="settings-section">{children}</section>;
 const PaperSectionTitle = ({ children }: { children?: ReactNode }) => <p className="settings-menu-section-title">{children}</p>;
-const GroupTitle = ({ children }: { children?: ReactNode }) => <p className="menu-group-desc mx-2">{children}</p>;
+const CardSection = ({ children }: { children?: ReactNode }) => <div className="menu-group">{children}</div>;
+const CardSectionTitle = ({ children }: { children?: ReactNode }) => <p className="menu-group-title">{children}</p>;
 
 /* ══════════════════════════════════════════
    Offline Push & Timed Messages (sub-page)
@@ -1410,9 +1375,10 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
         return `${remain}（${absolute}）`;
     };
 
-    // 從設定打開：一組一塊，標題收在卡片裡（styles/home-glass.css）；從聊天打開照聊天原本的樣子
-    const Section = paper ? PaperSection : Fragment;
-    const SectionTitle = paper ? PaperSectionTitle : GroupTitle;
+    // 兩邊都是一組一張卡、標題收在卡片裡；從設定打開用設定的樣子（styles/home-glass.css），從聊天打開用聊天的（styles/chat-list.css）
+    const Section = paper ? PaperSection : CardSection;
+    const SectionTitle = paper ? PaperSectionTitle : CardSectionTitle;
+    const group = paper ? "menu-group" : "menu-group-part";
 
     return (
       <>
@@ -1422,7 +1388,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                     <>
                         <Section>
                         <SectionTitle>執行位置</SectionTitle>
-                        <div className="menu-group">
+                        <div className={group}>
                             <div className="menu-item" style={{ alignItems: "stretch", flexDirection: "column", gap: 10 }}>
                                 <div className="flex items-start gap-3">
                                     <ProfileSettingsIcon icon={CloudUpload} color={BINDING_ACCENTS.api} />
@@ -1498,7 +1464,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                         </Section>
                         <Section>
                         <SectionTitle>系統推送</SectionTitle>
-                        <div className="menu-group">
+                        <div className={group}>
                             <div className="menu-item">
                                 <ProfileSettingsIcon icon={Satellite} color={BINDING_ACCENTS.api} />
                                 <div className="menu-label-group">
@@ -1569,7 +1535,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                 )}
                 <Section>
                 <SectionTitle>定時主動訊息</SectionTitle>
-                <div className="menu-group">
+                <div className={group}>
                     <div className="menu-item">
                         <ProfileSettingsIcon icon={Send} color={BINDING_ACCENTS.preset} />
                         <div className="menu-label-group">
@@ -1671,7 +1637,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                 {(timedSchedules.length > 0 || idleRules.length > 0) && (
                     <Section>
                         <SectionTitle>已排程</SectionTitle>
-                        <div className="menu-group">
+                        <div className={group}>
                             {idleRules.map(rule => {
                                 const charName = loadCharacters().find(c => c.id === rule.characterId)?.name ?? "未知角色";
                                 const hours = Math.floor(rule.intervalMinutes / 60);

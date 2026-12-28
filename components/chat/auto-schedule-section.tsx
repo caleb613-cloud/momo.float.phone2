@@ -47,9 +47,9 @@ export function AutoScheduleSection({ characterId, sessionId, accent, mode = "ch
   if (mode === "chatinfo") {
     if (!exists) return null;
     return (
-      <>
-        <div className="px-4 pt-3 pb-2 ts-12 font-medium text-[var(--c-text-title)] opacity-80">他的每一天</div>
-        <div className="menu-group">
+      <div className="menu-group">
+        <p className="menu-group-title">他的每一天</p>
+        <div className="menu-group-part">
           <button type="button" className="menu-item w-full text-left char-realworld-link" ref={linkRef} onClick={event => {
             if (sessionId) rememberChatInfo(sessionId, event.currentTarget.closest(".page-body")?.scrollTop ?? 0);
             setCharacterDeepLink("realworld", characterId);
@@ -67,7 +67,7 @@ export function AutoScheduleSection({ characterId, sessionId, accent, mode = "ch
         </div>
         {canRoutine && <CharGoalsSection characterId={characterId} accent={accent} />}
         {canRoutine && <CharWalletSection characterId={characterId} accent={accent} />}
-      </>
+      </div>
     );
   }
 

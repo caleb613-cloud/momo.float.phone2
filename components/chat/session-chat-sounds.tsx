@@ -88,6 +88,7 @@ export function SessionChatSoundsSection({ session, accent, onUpdate }: {
 
     return (
         <div className="menu-group">
+            <p className="menu-group-title">角色專屬提示音</p>
             {SOUND_ITEMS.map(({ kind, icon: Icon, label, desc }) => {
                 const own: ChatSoundConfig = sounds[kind] || {};
                 const globalConfig: ChatSoundConfig = globalSounds[kind] || {};

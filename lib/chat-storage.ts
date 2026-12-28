@@ -102,6 +102,8 @@ export type ChatSession = {
     groupMutes?: Record<string, string>; // (characterId | "self") → mute expiry ISO
     allowAdminActionsOnUser?: boolean; // characters may kick/mute the user (default off)
     isSpectator?: boolean; // 圍觀群：使用者不在群內，只能生成/線下
+    /** 成員進出的時間（lib/group-membership.ts）：進群前、離群後的內容不算他看過 */
+    memberChanges?: Array<{ id: string; type: "join" | "leave"; at: string }>;
 };
 
 export type ChatMessageStatus = "sending" | "sent" | "read" | "failed" | "rejected";
@@ -128,6 +130,8 @@ export type ChatMessage = {
     toolExecutionId?: string; // Links visible tool attachments to their persisted tool result
     editableResponseText?: string; // Processed text shown in the reply editor
     isRetracted?: boolean;
+    /** 收回的時候他還沒回過話：這則從來沒交給他看，之後不管回幾次都不送內容 */
+    retractedUnseen?: boolean;
     mediaType?: "image" | "audio" | "video"
         | "red_packet" | "transfer" | "location"
         | "poke" | "sticker" | "quote" | "dice"
@@ -607,8 +611,12 @@ export function getSystemInstructionPromptContent(content: string): string {
 export function getChatMessagePreview(msg: ChatMessage): string {
     if (isReadingDiscussMessage(msg)) return "";
 
-    const userName = (() => { try { return resolveUserIdentity()?.name; } catch { return undefined; } })();
-    const toYou = (text: string) => userName ? text.replace(new RegExp(userName, "g"), "你") : text;
+    // 查名字要解析整份身分和綁定設定，一般文字訊息用不到：用到才查
+    const resolveUserName = () => { try { return resolveUserIdentity()?.name; } catch { return undefined; } };
+    const toYou = (text: string) => {
+        const userName = resolveUserName();
+        return userName ? text.replace(new RegExp(userName, "g"), "你") : text;
+    };
 
     // Retracted: "你/對方撤回了一條訊息"
     if (msg.isRetracted) return (msg.role === "user" ? "你" : "對方") + "撤回了一條訊息";
@@ -662,6 +670,7 @@ export function getChatMessagePreview(msg: ChatMessage): string {
 
     // Poke: "你 拍了拍 XX" / "XX 拍了拍 你" (no brackets, user name → "你")
     if (msg.mediaType === "poke") {
+        const userName = resolveUserName();
         const sender = msg.mediaData?.pokeSender || (msg.role === "user" ? "你" : "對方");
         const target = msg.mediaData?.pokeTarget || (msg.role === "user" ? "對方" : "你");
         const dSender = (userName && sender === userName) ? "你" : sender;
@@ -695,6 +704,7 @@ export function getChatMessagePreview(msg: ChatMessage): string {
         const initiate = c.match(/\[我向(.+?)(?:發起了|发起了)((?:語音|语音|視訊|视频|影片)(?:通話|通话))\]/);
         if (initiate) {
             const target = initiate[1];
+            const userName = resolveUserName();
             if (userName && target === userName) return `對方發起了${normalizeSimplifiedText(initiate[2])}`;
             return `你發起了${normalizeSimplifiedText(initiate[2])}`;
         }
@@ -1155,10 +1165,18 @@ function redirectMessagesToPreferredSessions(redirects: Map<string, string>): nu
     return changedMessages.length;
 }
 
+/** 下面兩輪整理會動到的訊息至少要符合這裡；條件只能比它們寬 */
+function mayBeLegacyToolMessage(message: ChatMessage): boolean {
+    if (message.mediaType === "tool_result") return !message.nativeToolResult && (message.role === "user" || message.role === "assistant");
+    return message.mediaType === "tool_notice" && message.role === "assistant" && Boolean(message.rawResponseText && message.responseBatchId);
+}
+
 function normalizeLegacyTextToolHistory(messages: ChatMessage[]): {
     items: ChatMessage[];
     changedMessages: ChatMessage[];
 } {
+    // 整理過的庫（平常每次開 App）沒有要改的舊格式：不必把全部訊息排一次序
+    if (!messages.some(mayBeLegacyToolMessage)) return { items: messages, changedMessages: [] };
     const byId = new Map(messages.map(message => [message.id, message]));
     const changed = new Map<string, ChatMessage>();
     const added: ChatMessage[] = [];
@@ -2147,12 +2165,15 @@ export function editChatMessage(messageId: string, newContent: string) {
     }
 }
 
-export function retractChatMessage(messageId: string) {
+/** maybeSent：收回時他正在回，這則可能已經送出去了，不能說他沒看到 */
+export function retractChatMessage(messageId: string, { maybeSent = false }: { maybeSent?: boolean } = {}) {
     const msgIdx = _messagesCache.findIndex(m => m.id === messageId);
     if (msgIdx !== -1) {
         const target = _messagesCache[msgIdx];
         noteChangedMessage(_sessionsForLate(target.sessionId), target, target.content?.trim() || target.mediaData?.label || "", null);
-        _messagesCache[msgIdx] = { ..._messagesCache[msgIdx], isRetracted: true };
+        const unseen = target.role === "user" && !maybeSent
+            && !_messagesCache.some((m, i) => m.sessionId === target.sessionId && m.role === "assistant" && (m.createdAt > target.createdAt || (m.createdAt === target.createdAt && i > msgIdx)));
+        _messagesCache[msgIdx] = { ..._messagesCache[msgIdx], isRetracted: true, ...(unseen ? { retractedUnseen: true } : {}) };
         markMessagesChanged();
         dbPutMessage(_messagesCache[msgIdx]);
         syncQuotesOf(_messagesCache[msgIdx].sessionId, messageId, "已撤回的訊息");
@@ -2803,6 +2824,9 @@ function getStateOwnerCharacterId(
     return session.contactId || null;
 }
 
+/** toISOString 的寫法（四位數年份、毫秒、Z） */
+const isPlainIsoTime = (value: string): boolean => value.length === 24 && value[23] === "Z" && value[10] === "T" && value[4] === "-";
+
 function isBeforeStateCutoff(
     msg: Pick<ChatMessage, "createdAt" | "id">,
     before?: Pick<ChatMessage, "createdAt" | "id">,
@@ -2821,16 +2845,19 @@ export function getLatestCharacterStateValues(
 ): StateValue[] {
     if (!characterId) return [];
     const sessionsById = new Map(loadChatSessions().map(session => [session.id, session]));
-    const candidates = _loadAllMessages()
-        .filter(msg => {
-            if (!isBeforeStateCutoff(msg, options?.before)) return false;
-            return getStateOwnerCharacterId(msg, sessionsById) === characterId;
-        })
-        .sort((a, b) => {
-            const timeDiff = getMessageTimeValue(b) - getMessageTimeValue(a);
-            if (timeDiff !== 0) return timeDiff;
-            return b.id.localeCompare(a.id);
-        });
+    // 每次回覆都會查：掃一遍記住最新的一則就好，不把全部訊息排序。先看是不是這個角色的，再解析時間
+    let latest: ChatMessage | null = null;
+    let latestTime = 0;
+    for (const msg of _loadAllMessages()) {
+        if (getStateOwnerCharacterId(msg, sessionsById) !== characterId) continue;
+        // 同樣寫法的時間比字串就分得出早晚，明顯較舊的不必解析
+        if (latest && latestTime > 0 && isPlainIsoTime(msg.createdAt) && isPlainIsoTime(latest.createdAt) && msg.createdAt < latest.createdAt) continue;
+        if (!isBeforeStateCutoff(msg, options?.before)) continue;
+        const time = getMessageTimeValue(msg);
+        if (latest && (time < latestTime || (time === latestTime && msg.id.localeCompare(latest.id) <= 0))) continue;
+        latest = msg;
+        latestTime = time;
+    }
 
-    return candidates[0]?.stateValues || [];
+    return latest?.stateValues || [];
 }

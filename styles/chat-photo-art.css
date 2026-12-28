@@ -273,8 +273,6 @@ html:root:root:root .chat-info-root[data-photo] .chat-list-page.chat-info-sky {
   & :is(.menu-group, .chat-list-menu, .chat-info-menu) { -webkit-backdrop-filter: none; backdrop-filter: none; }
   & .chat-info-menu .menu-item:not(:last-child)::after { background: var(--photo-hair); }
   & .chat-info-icon { border-color: var(--photo-line); background: var(--photo-inner) !important; }
-  /* 分組小標題直接壓在圖上 */
-  & .page-menu > .ts-12.font-medium { width: fit-content; margin: 12px 4px 8px; padding: 2px 10px; border-radius: 999px; background: var(--photo-pill); }
   & :is(.ui-btn, .modal-header-btn, .chat-bilingual-prompt-reset, .ui-icon-circle, .chat-sound-mode, .screen-fx-tabs, .screen-fx-card, .screen-fx-field, .screen-fx-pill-btn, .group-topic-card, .rounded-2xl, .peek-sheet-lock) { background: var(--photo-inner); color: var(--photo-ink); }
   & :is(.ui-btn-primary, .ui-btn-success, .ui-btn-action, .screen-fx-cta, .chat-sound-mode button.is-active, .screen-fx-tabs button[data-active]) { background: var(--photo-go); color: var(--photo-ink); }
   & :is(.ui-btn-danger, .peek-grab-btn) { background: var(--photo-go); color: var(--photo-danger); }

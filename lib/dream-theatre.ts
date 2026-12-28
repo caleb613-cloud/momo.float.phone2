@@ -4,7 +4,7 @@
 import { assertCharacterHere } from "./gone";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
-import { appWorldBooks } from "./app-character-context";
+import { appWorldBooks, privateChatShared } from "./app-character-context";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
@@ -299,6 +299,7 @@ export function dreamKnownPeople(characterId: string): Array<{ name: string; rel
 
 /** 這個角色最近有沒有私聊（沒有就不抽「最近的回憶」與影子） */
 export function hasRecentPrivateChat(characterId: string): boolean {
+  if (!privateChatShared()) return false;
   const session = loadChatSessions().find(s => s.contactId === characterId);
   return Boolean(session && loadChatMessages(session.id).some(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted));
 }
@@ -325,7 +326,7 @@ export async function loadDreamContext(characterId: string, extraScan = "", sour
 
   const session = createOrGetSession(character.id);
   const chatUse = dreamChatUse(source);
-  const recentMessages = loadChatMessages(session.id)
+  const recentMessages = (privateChatShared() ? loadChatMessages(session.id) : [])
     .filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted && !(source.before && Date.parse(m.createdAt) > source.before))
     .slice(-20);
   const said = (messages: typeof recentMessages, max: number) => messages

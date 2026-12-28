@@ -6,7 +6,10 @@ import {
     filterAutoPostCharacters,
     GENERATED_NPC_TAG,
     frequencyIntervalHours,
+    getAutoPostDays,
     getAutoPostFrequency,
+    pickNextPostAt,
+    setAutoPostDaysPatch,
     hasAnyAutoPost,
     isAutoPostEnabled,
     lastPostTimesFromPosts,
@@ -107,6 +110,29 @@ test("頻率：中＝原發帖間隔，高＝減半，低＝加倍", () => {
     assert.equal(getAutoPostFrequency({ autoPostFrequency: {} }, "x"), "medium");
     // 最長比最短小時不會倒過來
     assert.deepEqual(frequencyIntervalHours({ postIntervalMinHours: 10, postIntervalMaxHours: 5 }, "medium"), { min: 10, max: 10 });
+});
+
+test("天數範圍：舊設定照實際間隔換算，節奏不變；自己填的 1～70 優先；填反了、超過的不存", () => {
+    const old = { postIntervalMinHours: 48, postIntervalMaxHours: 72, autoPostFrequency: { low: "low" as const, high: "high" as const } };
+    assert.deepEqual(getAutoPostDays(old, "x"), { min: 2, max: 3 });
+    assert.deepEqual(getAutoPostDays(old, "low"), { min: 4, max: 6 });
+    assert.deepEqual(getAutoPostDays({ ...old, postIntervalMinHours: 6, postIntervalMaxHours: 10 }, "x"), { min: 1, max: 1 });
+    const saved = setAutoPostDaysPatch({}, ["x"], { min: 30, max: 60 })!;
+    assert.deepEqual(getAutoPostDays({ ...old, ...saved }, "x"), { min: 30, max: 60 });
+    assert.deepEqual(getAutoPostDays({ ...old, ...saved }, "y"), { min: 2, max: 3 });
+    for (const bad of [{ min: 5, max: 3 }, { min: 0, max: 3 }, { min: 1, max: 71 }, { min: 1.5, max: 3 }]) assert.equal(setAutoPostDaysPatch({}, ["x"], bad), null);
+    const restored = normalizeAutoPostFields({ ...old, autoPostDays: { x: { min: 30, max: 60 }, y: { min: 9, max: 2 }, z: "壞" } } as Record<string, unknown>, {});
+    assert.deepEqual(restored.autoPostDays, { x: { min: 30, max: 60 } });
+});
+
+test("下一則：從上次發文算，隨機落在範圍內；第一則也照範圍；30～60 天的不會兩三天內就發；過期的留幾小時", () => {
+    const day = 24 * HOUR, now = 1_000 * day, days = { min: 30, max: 60 };
+    for (const r of [0, 0.5, 0.999]) {
+        const first = pickNextPostAt(days, 0, now, () => r); assert.ok(first >= now + 30 * day && first <= now + 60 * day);
+        const next = pickNextPostAt(days, now - 10 * day, now, () => r); assert.ok(next >= now + 20 * day && next <= now + 50 * day);
+        const late = pickNextPostAt(days, now - 90 * day, now, () => r); assert.ok(late >= now && late <= now + 6 * HOUR);
+        const inside = pickNextPostAt(days, now - 40 * day, now, () => r); assert.ok(inside >= now && inside <= now + 20 * day);
+    }
 });
 
 test("刷新：只挑沒開自動發帖的、最久沒發的一位；一小時內發過的不挑", () => {

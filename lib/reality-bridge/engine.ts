@@ -182,6 +182,7 @@ async function runActions(rule: BridgeRule, item: BridgeItem, text: string): Pro
       characterId: actions.timeline.characterId,
       summary: expandBridgeMacros(text, actions.timeline.characterId).slice(0, 200),
       detail: item.payload.slice(0, 1000),
+      ...(actions.chat?.characterId === actions.timeline.characterId ? { data: { alsoInChat: true } } : {}),
     });
     done.push("寫入時間線");
   }

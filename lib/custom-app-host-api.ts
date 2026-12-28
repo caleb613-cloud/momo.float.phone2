@@ -1,5 +1,6 @@
 "use client";
 
+import { isAutoApiPaused } from "./auto-api-pause";
 import { settleChatMemory } from "./chat-memory-settle";
 import type { CustomAppPermission, CustomAppPromptProfile, InstalledCustomApp } from "./custom-app-types";
 import {
@@ -2482,6 +2483,7 @@ export function runDueCustomAppTasks(onNotice?: HostNotice): Promise<number> {
 
 async function runDueCustomAppTasksOnce(onNotice?: HostNotice): Promise<number> {
   await hydrateKvDb();
+  if (isAutoApiPaused()) return 0;
   const now = Date.now();
   const apps = new Map(loadInstalledCustomApps().map(app => [app.id, app]));
   let tasks = loadCustomAppTasks();
@@ -2490,6 +2492,7 @@ async function runDueCustomAppTasksOnce(onNotice?: HostNotice): Promise<number> 
 
   let executed = 0;
   for (const task of due) {
+    if (isAutoApiPaused()) break;
     // 執行前重讀一次：別處（例如另一個分頁）可能已經處理過這筆。
     tasks = loadCustomAppTasks();
     const current = tasks.find(item => item.id === task.id && item.appId === task.appId);

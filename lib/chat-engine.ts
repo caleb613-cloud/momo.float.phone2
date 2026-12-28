@@ -1,6 +1,8 @@
 // lib/chat-engine.ts
 
 import { savingBlocked } from "./save-gate";
+import { sawTopic } from "./group-membership";
+import { isShortTermSourceAllowed } from "./memory-types";
 import { missingSummaryRequest } from "./round-summary";
 import { geminiBlockedMessage, isGeminiSafetyReason } from "./gemini-safety";
 import { createSseJsonParser } from "./sse-json";
@@ -2049,12 +2051,15 @@ export function privateChatCurrentSchedule(characterId: string, now: Date, input
 
 /** 他在的群聊裡最近／相關的公共話題（最多 2 盒、300 字），接在想起的記憶後面 */
 export function buildCharacterGroupTopicText(characterId: string, history: ChatMessage[], nowMs: number): string {
+    // 群聊來源關掉：群裡的話題也不帶進私聊
+    if (!isShortTermSourceAllowed(loadMemoryConfig().shortTermAllowedSources, "group_chat")) return "";
+    const name = loadCharacters().find(item => item.id === characterId)?.name ?? "";
     const allGroupTopics = loadAllGroupTopics();
     return memberTopicLines(
         loadChatSessions()
             .filter(item => item.isGroup && (item.participantIds || []).includes(characterId))
             // 已經收進他自己記憶的話題走一般想起，這裡不重複帶
-            .map(item => ({ groupName: item.groupName || "群聊", boxes: (allGroupTopics[item.id]?.boxes ?? []).filter(box => !box.sharedTo?.includes(characterId)) })),
+            .map(item => ({ groupName: item.groupName || "群聊", boxes: (allGroupTopics[item.id]?.boxes ?? []).filter(box => !box.sharedTo?.includes(characterId) && sawTopic(item, characterId, name, box)) })),
         history.slice(-8).map(msg => msg.content ?? "").join("\n"),
         nowMs,
     );

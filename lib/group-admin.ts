@@ -3,6 +3,7 @@
 // action application and the {{groupRoster}} prompt macro.
 // Member keys: "self" = the user, otherwise characterId.
 
+import { noteMemberChange } from "./group-membership";
 import { ChatSession, loadChatSessions, saveChatSessions } from "./chat-storage";
 import { loadCharacters } from "./character-storage";
 
@@ -242,6 +243,7 @@ export function applyGroupAdminAction(
         }
         case "kick": {
             if (targetKey !== GROUP_SELF_KEY) {
+                updates.memberChanges = noteMemberChange(session, targetKey, "leave", new Date().toISOString());
                 updates.participantIds = (session.participantIds || []).filter(id => id !== targetKey);
             }
             updates.groupAdminIds = (session.groupAdminIds || []).filter(id => id !== targetKey);
@@ -254,7 +256,10 @@ export function applyGroupAdminAction(
         }
         case "invite": {
             const ids = session.participantIds || [];
-            if (!ids.includes(targetKey)) updates.participantIds = [...ids, targetKey];
+            if (!ids.includes(targetKey)) {
+                updates.memberChanges = noteMemberChange(session, targetKey, "join", new Date().toISOString());
+                updates.participantIds = [...ids, targetKey];
+            }
             break;
         }
         case "mute": {
