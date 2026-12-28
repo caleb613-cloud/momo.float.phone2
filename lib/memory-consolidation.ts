@@ -96,8 +96,15 @@ export async function consolidateRooms(characterId: string, entries?: MemoryEntr
     }
     const iso = new Date().toISOString();
     const loaded = new Map(list.map(entry => [entry.id, entry]));
+    // 只算真的寫進去的：等的時候被刪掉或改過的沒有搬
+    const result: ConsolidationResult = { moved: 0, dormant: 0, anchored: 0 };
     for (const entry of updates) {
-        await saveIfUnchanged({ ...entry, updatedAt: entry.updatedAt ?? iso }, loaded.get(entry.id)!);
+        const before = loaded.get(entry.id)!;
+        if (!(await saveIfUnchanged({ ...entry, updatedAt: entry.updatedAt ?? iso }, before))) continue;
+        const changed = (key: string) => entry.metadata?.[key] !== before.metadata?.[key];
+        if (changed("roomMovedAt")) result.moved++;
+        if (changed("dormantAt")) result.dormant++;
+        if (changed("hopeAnchoredAt")) result.anchored++;
     }
-    return planned.result;
+    return result;
 }

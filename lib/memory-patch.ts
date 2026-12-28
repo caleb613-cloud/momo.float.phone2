@@ -2,10 +2,11 @@
 // 等待期間她改過或刪掉的，不能被舊資料蓋回去、也不能讓刪掉的復活。
 import type { MemoryEntry } from "./memory-types";
 import { patchMemoryEntry } from "./memory-storage";
+import { compareTime } from "./time-order";
 
 /** 比對用：這條有沒有被改過（向量不比） */
 export function memorySnapshot(entry: MemoryEntry): string {
-    return JSON.stringify([entry.content, entry.importance, entry.category, entry.tags, entry.updatedAt, entry.metadata]);
+    return JSON.stringify([entry.content, entry.importance, entry.category, entry.tags, entry.updatedAt, entry.createdAt, entry.metadata]);
 }
 
 /** 讀出來之後沒被改、沒被刪才寫。回傳有沒有寫。 */
@@ -42,15 +43,15 @@ export function userEditMeta(source: MemoryEntry, contentChanged: boolean, nowIs
 
 /** 內容最後一次被改（糾正、校準、手動編輯）是什麼時候；沒改過回空字串。 */
 /** 提煉核心時照這個排：記下的時間，之後改過內容就用改的時間 */
-export const coreOrder = (entry: MemoryEntry): string => { const changed = contentChangedAt(entry); return changed > entry.createdAt ? changed : entry.createdAt; };
+export const coreOrder = (entry: MemoryEntry): string => { const changed = contentChangedAt(entry); return compareTime(changed, entry.createdAt) > 0 ? changed : entry.createdAt; };
 
 export function contentChangedAt(entry: MemoryEntry): string {
     const meta = entry.metadata ?? {};
     const lastAt = (list: unknown) => Array.isArray(list)
-        ? list.map(item => String((item as { at?: unknown } | null)?.at ?? "")).sort().pop() ?? ""
+        ? list.map(item => String((item as { at?: unknown } | null)?.at ?? "")).sort(compareTime).pop() ?? ""
         : "";
     const edited = typeof meta.contentEditedAt === "string" ? meta.contentEditedAt : "";
     // 以前的手動編輯沒記時間：用最後更新時間代替
     const legacy = !edited && meta.editedByUser === true && !Array.isArray(meta.calibrations) ? entry.updatedAt ?? "" : "";
-    return [lastAt(meta.corrections), lastAt(meta.calibrations), edited, legacy].sort().pop() ?? "";
+    return [lastAt(meta.corrections), lastAt(meta.calibrations), edited, legacy].sort(compareTime).pop() ?? "";
 }

@@ -20,6 +20,8 @@ export function GroupExtrasSection({ session, accent, pickAvatar }: { session: C
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<GroupExtra | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  /** 換人、關掉、又選了一張時加一：晚讀完的舊圖就不放 */
+  const pick = useRef(0);
   const icon = { "--icon-color": accent } as CSSProperties;
 
   /** 聊天室手上的那份也要跟著變，不用離開再進來 */
@@ -28,12 +30,13 @@ export function GroupExtrasSection({ session, accent, pickAvatar }: { session: C
     Object.assign(session, { groupExtras });
     setList(groupExtras);
   };
-  const open = (value: Draft) => { setNote(""); setDraft(value); };
+  const open = (value: Draft) => { pick.current += 1; setNote(""); setDraft(value); };
   const save = () => {
     if (!draft) return;
     const problem = extraNameProblem(draft.name, session, draft.id);
     if (problem) { setNote(problem); return; }
     saveGroupExtra(session.id, draft);
+    pick.current += 1;
     show();
     setDraft(null);
     setNote("");
@@ -60,13 +63,17 @@ export function GroupExtrasSection({ session, accent, pickAvatar }: { session: C
         const picked = e.target.files?.[0];
         e.target.value = "";
         if (!picked) return;
-        try { const avatar = await pickAvatar(picked); setDraft(now => now && { ...now, avatar }); } catch { setNote("這張圖讀不出來，換一張再試"); }
+        const mine = pick.current += 1;
+        try {
+          const avatar = await pickAvatar(picked);
+          if (pick.current === mine) setDraft(now => now && { ...now, avatar });
+        } catch { if (pick.current === mine) setNote("這張圖讀不出來，換一張再試"); }
       }} />
       <div className="group-extra-actions">
         {draft.id && <button type="button" className="ui-link-btn" data-variant="danger" onClick={() => setRemoving(list.find(item => item.id === draft.id) ?? null)}>刪除</button>}
-        {draft.avatar && <button type="button" className="ui-link-btn" onClick={() => setDraft({ ...draft, avatar: undefined })}>不放頭像</button>}
+        {draft.avatar && <button type="button" className="ui-link-btn" onClick={() => { pick.current += 1; setDraft({ ...draft, avatar: undefined }); }}>不放頭像</button>}
         <span />
-        <button type="button" className="ui-btn ui-btn-ghost" onClick={() => { setDraft(null); setNote(""); }}>取消</button>
+        <button type="button" className="ui-btn ui-btn-ghost" onClick={() => { pick.current += 1; setDraft(null); setNote(""); }}>取消</button>
         <button type="button" className="ui-btn ui-btn-soft-action" onClick={save}>{draft.id ? "改好了" : "加入"}</button>
       </div>
     </div>
@@ -120,7 +127,7 @@ export function GroupExtrasSection({ session, accent, pickAvatar }: { session: C
           icon={X}
           variant="danger"
           confirmLabel="拿掉"
-          onConfirm={() => { removeGroupExtra(session.id, removing.id); show(); setRemoving(null); setDraft(null); }}
+          onConfirm={() => { removeGroupExtra(session.id, removing.id); pick.current += 1; show(); setRemoving(null); setDraft(null); }}
           onCancel={() => setRemoving(null)}
         />
       )}

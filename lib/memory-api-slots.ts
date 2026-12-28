@@ -16,6 +16,8 @@ export const MEMORY_API_SLOT_NAMES: Record<MemoryApiSlot, string> = {
 
 const hostOf = (url: string) => { try { return new URL(url).host; } catch { return url.trim(); } };
 
+const hasHost = (url: string) => { try { return /^https?:\/\/[^/?#]/i.test(url) && Boolean(new URL(url).hostname); } catch { return false; } };
+
 /** 這組 API 除了這一格，還有沒有別的地方在用。 */
 export function isApiConfigShared(binding: BindingConfig, slot: MemoryApiSlot, id: string): boolean {
     return JSON.stringify({ ...binding, [slot]: undefined }).includes(JSON.stringify(id));
@@ -30,6 +32,7 @@ export function memoryApiKeyFor(form: MemoryApiForm, current: ApiConfig | null, 
 export function missingInMemoryApiForm(slot: MemoryApiSlot, form: MemoryApiForm, current: ApiConfig | null, currentBaseUrl: string): string | null {
     const baseUrl = form.baseUrl.trim();
     if (!/^https?:\/\/\S+$/i.test(baseUrl)) return "網址要以 https:// 開頭";
+    if (!hasHost(baseUrl)) return "網址不完整，請重新貼上";
     if (slot !== "rerankApiConfigId" && !memoryApiKeyFor(form, current, currentBaseUrl)) {
         return current?.apiKey.trim() ? "換了網址，金鑰要重新填" : "還沒填金鑰";
     }
@@ -56,13 +59,15 @@ export function planMemoryApiSave(
     const bind = (config: ApiConfig, list: ApiConfig[]) => ({ config, configs: list, binding: { ...binding, [slot]: config.id } });
     // 網址沒改就沿用原本的服務商；改了就當自訂的
     const sameUrl = Boolean(current) && baseUrl === currentBaseUrl.trim();
-    if (current && sameUrl && apiKey === current.apiKey && model === current.defaultModel) return bind(current, configs);
+    // 測試的時候目前這組可能在別處被刪了：不能綁到不存在的，另外存一組
+    const live = current && configs.some(item => item.id === current.id);
+    if (current && live && sameUrl && apiKey === current.apiKey && model === current.defaultModel) return bind(current, configs);
     const twin = configs.find(item => item.baseUrl?.trim() === baseUrl && item.apiKey === apiKey && item.defaultModel === model);
     if (twin) return bind(twin, configs);
     const fields = sameUrl && current
         ? { provider: current.provider, baseUrl: current.baseUrl, apiKey, defaultModel: model }
         : { provider: "Custom", baseUrl, apiKey, defaultModel: model };
-    if (current && binding[slot] === current.id && !isApiConfigShared(binding, slot, current.id)) {
+    if (current && live && binding[slot] === current.id && !isApiConfigShared(binding, slot, current.id)) {
         const config = { ...current, ...fields };
         return bind(config, configs.map(item => item.id === current.id ? config : item));
     }

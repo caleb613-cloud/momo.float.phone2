@@ -4,6 +4,7 @@
 
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { MemoryEntry } from "./memory-types";
+import { budgetSkipsOf } from "./memory-rerank";
 import { boxTitle, foldedIntoBox, isBox } from "./memory-boxes";
 
 /** limit：排在後面，條數滿了。budget：輪到它時字數上限放不下。swapped：本來有帶，被「忽然想起別的事」換掉。 */
@@ -38,10 +39,11 @@ export function buildTrace(input: {
 }): RecallTrace {
     const taken = new Set(input.picked.map(entry => entry.id));
     const full = input.picked.length >= input.limit;
+    const noRoom = budgetSkipsOf(input.picked);
     const left: RecallTrace["left"] = [];
     for (let i = 0; i < input.ordered.length && left.length < MAX_LEFT; i++) {
         const { id } = input.ordered[i];
-        if (!taken.has(id)) left.push([id, i + 1, id === input.swapped ? "swapped" : full ? "limit" : "budget"]);
+        if (!taken.has(id)) left.push([id, i + 1, id === input.swapped ? "swapped" : full && !noRoom?.has(input.ordered[i]) ? "limit" : "budget"]);
     }
     return {
         by: input.by, ...(input.reranked ? { reranked: true } : {}), limit: input.limit, budget: input.budget, pool: input.pool, left,

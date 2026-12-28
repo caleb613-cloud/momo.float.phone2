@@ -10,15 +10,17 @@ export function DeleteMemoriesOption({ characterId, checked, disabled, onChange 
   disabled?: boolean;
   onChange: (next: boolean) => void;
 }) {
-  const [count, setCount] = useState<number | null>(null);
+  const [found, setFound] = useState<{ id: string; count: number } | null>(null);
   useEffect(() => {
     let cancelled = false;
     getMemoryCount(characterId).then(
-      (value) => { if (!cancelled) setCount(value); },
+      (value) => { if (!cancelled) setFound({ id: characterId, count: value }); },
       () => { /* 讀不到就不給選，記憶照舊留著 */ },
     );
     return () => { cancelled = true; };
   }, [characterId]);
+  // 換人之後數到之前，不拿上一位的數字頂著
+  const count = found?.id === characterId ? found.count : 0;
   if (!count) return null;
   return (
     <label className="char-delete-memories">

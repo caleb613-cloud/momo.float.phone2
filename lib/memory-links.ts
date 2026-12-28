@@ -395,6 +395,22 @@ export function addLinks(characterId: string, added: LinkMap, aliveIds?: Readonl
     }
 }
 
+/** 復原消化：那次看出的前因後果退回原本的連結（null＝原本沒有）；不是因果的不動。 */
+export function restoreCauseLinks(characterId: string, before: Record<string, LinkMap[string] | null>): void {
+    if (typeof window === "undefined") return;
+    try {
+        const store = readStore(characterId);
+        const links = { ...store.links };
+        let changed = false;
+        for (const [key, was] of Object.entries(before)) {
+            if (links[key]?.t !== "cause" || was?.t === "cause") continue;
+            if (was) links[key] = was; else delete links[key];
+            changed = true;
+        }
+        if (changed) writeStore(characterId, { ...store, links });
+    } catch { /* 連結寫不進去就算了 */ }
+}
+
 /** 刪掉連到已不存在記憶的連結（刪記憶後用）；失敗不影響記憶本身。 */
 export function pruneCharacterLinks(characterId: string, aliveIds: ReadonlySet<string>): void {
     if (typeof window === "undefined") return;

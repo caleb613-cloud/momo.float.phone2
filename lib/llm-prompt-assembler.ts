@@ -1,5 +1,6 @@
 // lib/llm-prompt-assembler.ts
 
+import { withoutPrivateSummaries } from "./round-summary";
 import { toneRule } from "./tone-rule";
 import { isShortTermSourceAllowed } from "./memory-types";
 import { loadMemoryConfig } from "./memory-storage";
@@ -2103,7 +2104,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 
     // Build shared activation context for world books
-    const { context: activationContext, scoped: scopedActivation } = buildWorldBookScan(input, history);
+    const { context: activationContext, scoped: scopedActivation } = buildWorldBookScan(input, history.map(msg => msg.content.includes("_private") ? { ...msg, content: withoutPrivateSummaries(msg.content) } : msg));
     const wbScenes = scenesForTags(activeTags);
 
     let orderIdx = 0;
@@ -2505,14 +2506,6 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 depth: 1,
                 order: 1000,
                 marker: `${historyWrapperTag}-close`,
-            });
-        } else if (lastBlock && lastBlock.content) {
-            blocks.push({
-                text: `<${lastBlock.tag}>\n${lastBlock.content}\n</${lastBlock.tag}>`,
-                role: "system",
-                depth: history.length + 1,
-                order: blockOrder++,
-                marker: lastBlock.tag,
             });
         }
 

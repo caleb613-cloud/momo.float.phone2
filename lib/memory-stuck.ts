@@ -73,7 +73,7 @@ export function nextStuck(current: StuckState | null, from: string, level: numbe
 
 export function rescueCallsLeft(characterId: string, now = Date.now()): number {
     const stored = read<Stored>(STUCK_KEY)[characterId];
-    return RESCUE_CALLS_PER_DAY - (stored?.day === dayKey(now) ? stored.used ?? 0 : 0);
+    return Math.max(0, RESCUE_CALLS_PER_DAY - (stored?.day === dayKey(now) ? stored.used ?? 0 : 0));
 }
 
 export function countRescueCall(characterId: string, now = Date.now()): void {

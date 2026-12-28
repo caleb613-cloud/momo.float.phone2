@@ -66,7 +66,9 @@ export function onlyFrom(entry: MemoryEntry, ids: ReadonlySet<string>): boolean 
 export function withSources(entry: MemoryEntry, ids: readonly string[]): MemoryEntry {
     if (ids.length === 0) return entry;
     const own = sourceIds(entry);
-    return { ...entry, metadata: { ...(entry.metadata ?? {}), sourceMessageIds: Array.from(new Set([...own, ...ids])).slice(-20), ...(own.length === 0 ? { sourceUnknown: true } : {}) } };
+    const all = Array.from(new Set([...own, ...ids]));
+    // 記不下的那幾則也是來源：標起來，不能當成只從剩下這幾則來的
+    return { ...entry, metadata: { ...(entry.metadata ?? {}), sourceMessageIds: all.slice(-20), ...(own.length === 0 || all.length > 20 ? { sourceUnknown: true } : {}) } };
 }
 
 /**

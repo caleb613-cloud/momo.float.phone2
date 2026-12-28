@@ -108,6 +108,10 @@ export async function requestRerank(
     }
 }
 
+/** 輪到時字數放不下而跳過的（說明原因用，不影響挑哪幾條） */
+const skippedForBudget = new WeakMap<object, ReadonlySet<unknown>>();
+export const budgetSkipsOf = (picked: object): ReadonlySet<unknown> | undefined => skippedForBudget.get(picked);
+
 /**
  * 重排後依條數與預算取用（照順序，放不下的跳過）。
  * 跟原本的排序一樣：同一類最多先拿一半名額，還有空位再補。
@@ -120,6 +124,7 @@ export function takeWithinBudget<T extends { id?: string; content: string; categ
 ): T[] {
     const out: T[] = [];
     const taken = new Set<T>();
+    const skipped = new Set<unknown>();
     const perCategory = new Map<string, number>();
     const cap = Math.max(1, Math.ceil(limit / 2));
     let used = 0;
@@ -130,7 +135,7 @@ export function takeWithinBudget<T extends { id?: string; content: string; categ
             const key = item.category ?? "";
             if (respectCap && key && (perCategory.get(key) ?? 0) >= cap) continue;
             const cost = estimate(item.content) + 4;
-            if (used + cost > tokenBudget) continue;
+            if (used + cost > tokenBudget) { skipped.add(item); continue; }
             out.push(item);
             taken.add(item);
             perCategory.set(key, (perCategory.get(key) ?? 0) + 1);
@@ -141,5 +146,6 @@ export function takeWithinBudget<T extends { id?: string; content: string; categ
     pass(false);
     // 照原本的先後排回去（補進來的不要插到前面去）
     const order = new Map(ordered.map((item, index) => [item, index]));
+    skippedForBudget.set(out, skipped);
     return out.sort((a, b) => order.get(a)! - order.get(b)!);
 }

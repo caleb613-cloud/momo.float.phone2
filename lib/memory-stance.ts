@@ -6,6 +6,8 @@ export type Speaker = "her" | "him";
 type Said = { text: string; speaker: Speaker; /** 她回了「不要」這種：那句的意思要反過來 */ flip?: boolean };
 type Names = { user: string; she: string };
 
+import { factsConflict } from "./memory-same-thing";
+
 /** 同一件事的常見說法：先換成一樣的字再比 */
 const SYNONYMS: Array<[RegExp, string]> = [
   [/地鐵|地下鐵|MRT/gi, "捷運"], [/(?:搭乘|乘坐|乘|坐|搭)(?=捷運|公車|火車|高鐵|計程車|飛機|船)/g, "搭"], [/上下班|上班/g, "通勤"],
@@ -80,6 +82,8 @@ export function conflictWith(claim: string, said: Said, names: Names): string {
     const best = runs.filter(({ run }) => run.text.length === size);
     if (!best.length) continue;
     if (said.speaker === "her" && best.every(({ run, other }) => aboutSomeoneElse(other, run.b, clause))) return "那句說的是別人";
+    // 講的是同一件事，星期、日期、時間或數量卻不一樣：「買了一件」撐不起「買了十件」
+    if (!said.flip && best.every(({ other }) => factsConflict(clause, other))) return "日期或數量跟你說的不一樣";
     if (best.every(({ run, other }) => negatedAround(clause, run.a, size) !== (negatedAround(other, run.b, size) !== Boolean(said.flip)))) return "跟你說的意思相反";
   }
   return "";
@@ -89,7 +93,16 @@ export function conflictWith(claim: string, said: Said, names: Names): string {
 const YES = /^(?:好+(?=$|[噠滴啊呀喔哦啦的吧呢嘛了耶欸唷喲噢呦哇就那我你妳您謝約週周明今去來]|沒問題)|嗯|恩|對(?![不面方付著])|可以|ok|yes|行(?![程李為])|要(?![死命睡不是])|沒問題|沒錯|當然|是(?![喔哦嗎誰啥])|會(?![累痛怕冷不])|想(?![睡吐哭死不])|有(?![點夠事病誰嗎])|可(?![惜憐怕惡是能]))/i;
 const NO = /^(?:不(?!錯|客氣)|沒(?!問題|關係|錯)|別|免|算了|才不|no)/i;
 /** 她的短答是答應、拒絕，還是看不出來 */
-export const answerOf = (text: string): "yes" | "no" | "" => NO.test(text) ? "no" : YES.test(text) ? "yes" : "";
+export function answerOf(text: string): "yes" | "no" | "" {
+  // 「可以嗎？」「是不是」是在反問，不是答應
+  if (/[?？]|嗎|(.)[不沒]\1/.test(text)) return "";
+  const said = text.replace(/[\s\p{P}\p{S}]+/gu, "");
+  if (NO.test(said)) return "no";
+  if (!YES.test(said)) return "";
+  // 「嗯不要」「可以不要」「好吧算了」：前面只是應一聲，意思在後面
+  const rest = said.replace(/^(?:嗯|恩|喔|哦|啊|好[吧啊喔的]+|好(?=算了)|對(?!不起)|可以|ok|行|是)+/i, "");
+  return rest !== said && NO.test(rest) ? "no" : "yes";
+}
 
 /** 寫成答應、約好 */
 export const AGREED = /答應|同意|約好|說好|講好|約定/;

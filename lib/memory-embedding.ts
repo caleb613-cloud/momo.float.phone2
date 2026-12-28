@@ -98,11 +98,13 @@ function resolveEmbeddingTarget(apiConfig: ApiConfig): EmbeddingTarget | string 
     if (!apiConfig.apiKey) return "缺少 API Key";
     const baseUrl = determineBaseUrl(apiConfig);
     if (!baseUrl) return "缺少 Base URL";
-    const url = baseUrl.endsWith("/embeddings")
-        ? baseUrl
-        : `${baseUrl.replace(/\/$/, "")}/embeddings`;
+    const trimmed = baseUrl.replace(/\/+$/, "");
+    const url = trimmed.endsWith("/embeddings") ? trimmed : `${trimmed}/embeddings`;
     return { model: jinaModelName(model, baseUrl), baseUrl, url, cooldownKey: embeddingCooldownKey(apiConfig.id, url, model) };
 }
+
+/** 每一格都是數字才算向量 */
+const isVector = (value: unknown): value is number[] => Array.isArray(value) && value.length > 0 && value.every(item => Number.isFinite(item));
 
 /** 真的送一段文字出去（不看快取）。throwOnError 時失敗丟錯，否則回 null。 */
 async function requestOneEmbedding(
@@ -134,7 +136,7 @@ async function requestOneEmbedding(
         }
         const data = await res.json();
         const embedding = data?.data?.[0]?.embedding;
-        if (!Array.isArray(embedding) || embedding.length === 0) {
+        if (!isVector(embedding)) {
             return fail("介面未返回向量資料");
         }
         noteEmbeddingSuccess(target.cooldownKey);
@@ -177,7 +179,10 @@ async function requestManyEmbeddings(
         rows.sort((a: { index?: number }, b: { index?: number }) => (a.index ?? 0) - (b.index ?? 0));
         const vectors = rows.map((row: { embedding?: unknown }) => row.embedding);
         if (vectors.length !== texts.length) return "rejected";
-        if (vectors.some(v => !Array.isArray(v) || v.length === 0)) return null;
+        // 編號重複就分不出哪個向量是哪一段的：不用，之後也改一段一段送
+        const indexes = rows.map((row: { index?: number }) => row.index).filter(index => index !== undefined && index !== null);
+        if (indexes.length > 0 && new Set(indexes).size !== rows.length) { arrayInputUnsupported.add(apiConfig.id); return null; }
+        if (!vectors.every(isVector)) return null;
         noteEmbeddingSuccess(target.cooldownKey);
         return vectors as number[][];
     } catch {
@@ -240,12 +245,14 @@ export async function generateEmbeddings(
     const keys = inputs.map(text => embeddingCacheKey(text, target.model, target.url));
     const results = new Map<string, Promise<number[] | null>>();
     const toFetch: Array<{ key: string; text: string }> = [];
+    const queued = new Set<string>();
     keys.forEach((key, i) => {
-        if (results.has(key)) return;
+        if (results.has(key) || queued.has(key)) return;
         const hit = embeddingCache.get(key);
         if (hit) { results.set(key, Promise.resolve(hit)); return; }
         const pending = embeddingInflight.get(key);
         if (pending) { results.set(key, raceTimeout(pending, options.timeoutMs)); return; }
+        queued.add(key);
         toFetch.push({ key, text: inputs[i] });
     });
     if (toFetch.length > 0) {
@@ -269,15 +276,20 @@ export async function generateEmbeddings(
                     return;
                 }
                 const batches = chunkEmbeddingInputs(toFetch);
+                // 不收陣列的那幾批收在一起，最後一起一段一段送；各批自己送會超過同時上限
+                const single: typeof toFetch = [];
                 await runLimited(batches.map(batch => async () => {
-                    if (batch.length === 1 || arrayInputUnsupported.has(apiConfig.id)) return singleAll(batch);
+                    if (arrayInputUnsupported.has(apiConfig.id)) { single.push(...batch); return; }
+                    if (batch.length === 1) return singleAll(batch);
                     const vectors = await requestManyEmbeddings(batch.map(item => item.text), apiConfig, target, { timeoutMs: remaining() });
                     if (vectors === "rejected") {
                         arrayInputUnsupported.add(apiConfig.id);
-                        return singleAll(batch);
+                        single.push(...batch);
+                        return;
                     }
                     fill(batch, vectors ?? []);
                 }), EMBEDDING_MAX_CONCURRENCY);
+                if (single.length > 0) await singleAll(single);
             } catch {
                 // 不該發生；保險起見把還沒填的都當失敗
             } finally {

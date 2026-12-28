@@ -8,8 +8,10 @@
 // - 自動整理失敗會記下次數，之後越隔越久才再試（最長 6 小時）；手動不受限
 // - 每群最多存 60 盒（話題盒是整理出來的摘要，不是個人記憶），超過時丟最舊的話題盒
 
+import { clipText } from "./clip-text";
 import { kvGet, kvSet } from "./kv-db";
 import { extractJson, keywordScores, keywordTokens } from "./memory-scoring";
+import { compareTime } from "./time-order";
 
 export const GROUP_TOPICS_KEY = "float_group_topics_v1";
 export const GROUP_TOPICS_EVENT = "float-group-topics-changed";
@@ -43,10 +45,15 @@ export type TopicBox = {
 export type GroupTopicState = {
     /** 往後整理到哪一則（時間） */
     through?: string;
+    /** 跟 through 同一刻、已經整理過的那幾則（同一刻可能還有沒整理到的） */
+    throughIds?: string[];
     /** 第一次整理時沒有回頭整理的舊訊息：到這則為止（含）還沒整理 */
     olderUntil?: string;
+    /** 跟 olderUntil 同一刻、第一次就整理過的 */
+    olderSkipIds?: string[];
     /** 舊訊息手動補到哪一則 */
     olderThrough?: string;
+    olderThroughIds?: string[];
     /** 上次自動整理的時間與連續失敗次數 */
     lastAttemptAt?: number;
     failures?: number;
@@ -75,10 +82,13 @@ export function loadGroupTopics(groupId: string): GroupTopicState {
     return { ...(state ?? {}), boxes: Array.isArray(state?.boxes) ? state!.boxes : [] };
 }
 
+/** 新的在前（依聊天時間） */
+const newestFirst = (a: TopicBox, b: TopicBox): number => compareTime(b.to, a.to);
+
 /** 超過上限時丟最舊的話題盒（依聊天時間）。 */
 export function capTopicBoxes(boxes: TopicBox[], max = TOPIC_STORE_MAX): TopicBox[] {
     if (boxes.length <= max) return boxes;
-    const keep = new Set([...boxes].sort((a, b) => b.to.localeCompare(a.to)).slice(0, max).map(box => box.id));
+    const keep = new Set([...boxes].sort(newestFirst).slice(0, max).map(box => box.id));
     return boxes.filter(box => keep.has(box.id));
 }
 
@@ -114,7 +124,7 @@ export function topicBackoffMs(failures: number): number {
 
 /** 只拿最近的幾盒來比對（越久的話題越少被想起，也省得每次都全部算一遍）。 */
 function recentBoxes(boxes: TopicBox[], max = TOPIC_SCORE_RECENT): TopicBox[] {
-    return boxes.length <= max ? boxes : [...boxes].sort((a, b) => b.to.localeCompare(a.to)).slice(0, max);
+    return boxes.length <= max ? boxes : [...boxes].sort(newestFirst).slice(0, max);
 }
 
 function localDate(iso: string): string {
@@ -128,15 +138,26 @@ export function deleteGroupTopicBox(groupId: string, boxId: string): void {
     writeGroupTopics(groupId, { ...state, boxes: state.boxes.filter(box => box.id !== boxId) });
 }
 
+/** 在 at 之後；同一刻的看 doneIds 裡有沒有（以前沒記就當作都整理過） */
+const isAfter = (line: TopicLine, at: string, doneIds?: readonly string[]): boolean => {
+    const order = compareTime(line.at, at);
+    return order > 0 || (order === 0 && Boolean(doneIds?.length) && !doneIds!.includes(line.id));
+};
+/** 跟 at 同一刻的那幾則的 id；水位停在原本那一刻時，連以前記的一起 */
+function idsAt(batch: readonly TopicLine[], at: string, before?: { at?: string; ids?: string[] }): string[] {
+    const kept = before?.at && compareTime(before.at, at) === 0 ? before.ids ?? [] : [];
+    return [...kept, ...batch.filter(line => compareTime(line.at, at) === 0).map(line => line.id)];
+}
+
 /** 還沒整理、也不在最近 40 則裡的訊息（依時間）。 */
-export function pendingTopicLines(lines: TopicLine[], through: string | undefined, hotZone = TOPIC_HOT_ZONE): TopicLine[] {
+export function pendingTopicLines(lines: TopicLine[], through: string | undefined, hotZone = TOPIC_HOT_ZONE, throughIds?: readonly string[]): TopicLine[] {
     const older = lines.slice(0, Math.max(0, lines.length - hotZone));
-    return through ? older.filter(line => line.at > through) : older;
+    return through ? older.filter(line => isAfter(line, through, throughIds)) : older;
 }
 
 /** 這次要整理哪一批；不到 100 則（手動時至少 10 則）回傳空陣列。 */
-export function nextTopicBatch(lines: TopicLine[], through: string | undefined, options: { manual?: boolean } = {}): TopicLine[] {
-    const pending = pendingTopicLines(lines, through);
+export function nextTopicBatch(lines: TopicLine[], through: string | undefined, options: { manual?: boolean; throughIds?: readonly string[] } = {}): TopicLine[] {
+    const pending = pendingTopicLines(lines, through, undefined, options.throughIds);
     const min = options.manual ? 10 : TOPIC_BATCH_MIN;
     return pending.length >= min ? pending.slice(0, TOPIC_BATCH_MAX) : [];
 }
@@ -166,11 +187,13 @@ export function parseTopicBoxes(text: string, batch: TopicLine[], now: number, m
     for (const raw of data.slice(0, 3)) {
         if (!raw || typeof raw !== "object") continue;
         const record = raw as Record<string, unknown>;
-        const title = String(record.title ?? "").replace(/\s+/g, " ").trim().slice(0, TOPIC_TITLE_MAX);
-        const summary = String(record.summary ?? "").replace(/\s+/g, " ").trim().slice(0, TOPIC_SUMMARY_MAX);
+        // 只收文字：物件、陣列轉成字會變成 [object Object]
+        const plain = (value: unknown, max: number) => typeof value === "string" ? clipText(value.replace(/\s+/g, " ").trim(), max) : "";
+        const title = plain(record.title, TOPIC_TITLE_MAX);
+        const summary = plain(record.summary, TOPIC_SUMMARY_MAX);
         if (!summary) continue;
-        const tags = Array.isArray(record.tags) ? Array.from(new Set(record.tags.map(tag => String(tag).trim()).filter(Boolean))).slice(0, 4) : [];
-        boxes.push({ id: makeId(), title: title || summary.slice(0, 12), summary, tags, from: batch[0].at, to: batch[batch.length - 1].at, count: batch.length, createdAt: iso });
+        const tags = Array.isArray(record.tags) ? Array.from(new Set(record.tags.filter(tag => typeof tag === "string" || typeof tag === "number").map(tag => String(tag).trim()).filter(Boolean))).slice(0, 4) : [];
+        boxes.push({ id: makeId(), title: title || clipText(summary, 12), summary, tags, from: batch[0].at, to: batch[batch.length - 1].at, count: batch.length, createdAt: iso });
     }
     return boxes.length ? boxes : null;
 }
@@ -183,8 +206,8 @@ export function pickTopicBoxes(allBoxes: TopicBox[], recentText: string, maxBoxe
     const docs = boxes.map(box => ({ id: `gtopic:${box.id}`, updatedAt: box.createdAt, content: `${box.title} ${box.summary}`, tags: box.tags }));
     const scores = keywordScores(keywordTokens(recentText.slice(-2000)), docs as unknown as Parameters<typeof keywordScores>[1]);
     const relevant = boxes.map((box, i) => ({ box, score: scores[i] })).filter(item => item.score > 0)
-        .sort((a, b) => b.score - a.score || b.box.to.localeCompare(a.box.to)).map(item => item.box);
-    const ordered = relevant.length ? relevant : [...boxes].sort((a, b) => b.to.localeCompare(a.to)).slice(0, 1);
+        .sort((a, b) => b.score - a.score || newestFirst(a.box, b.box)).map(item => item.box);
+    const ordered = relevant.length ? relevant : [...boxes].sort(newestFirst).slice(0, 1);
     const out: TopicBox[] = [];
     let used = 0;
     for (const box of ordered) {
@@ -222,15 +245,16 @@ export function memberTopicLines(
     maxBoxes = MEMBER_TOPIC_MAX_BOXES,
     maxChars = MEMBER_TOPIC_MAX_CHARS,
 ): string {
-    const all = groups.flatMap(group => recentBoxes(group.boxes).map(box => ({ box, groupName: group.groupName })));
+    // 時間在未來的（手機時鐘改過、匯入的資料）還沒發生，不能說聊過
+    const all = groups.flatMap(group => recentBoxes(group.boxes.filter(box => !(Date.parse(box.to) > now))).map(box => ({ box, groupName: group.groupName })));
     if (all.length === 0) return "";
     const docs = all.map(({ box }) => ({ id: `gtopic:${box.id}`, updatedAt: box.createdAt, content: `${box.title} ${box.summary}`, tags: box.tags }));
     const scores = keywordScores(keywordTokens(recentText.slice(-2000)), docs as unknown as Parameters<typeof keywordScores>[1]);
     const relevant = all.map((item, i) => ({ ...item, score: scores[i] })).filter(item => item.score > 0)
-        .sort((a, b) => b.score - a.score || b.box.to.localeCompare(a.box.to));
+        .sort((a, b) => b.score - a.score || newestFirst(a.box, b.box));
     const cutoff = now - MEMBER_TOPIC_RECENT_DAYS * 86_400_000;
     const recent = all.filter(item => Date.parse(item.box.to) >= cutoff && !relevant.some(hit => hit.box.id === item.box.id))
-        .sort((a, b) => b.box.to.localeCompare(a.box.to));
+        .sort((a, b) => newestFirst(a.box, b.box));
     const lines: string[] = [];
     let used = 0;
     for (const { box, groupName } of [...relevant, ...recent]) {
@@ -278,21 +302,28 @@ type TopicPlan = { batch: TopicLine[]; apply: (state: GroupTopicState) => GroupT
  * - 手動且往後沒有可整理的：回頭補更早的，一次 150 則
  */
 export function planTopicBatch(lines: TopicLine[], state: GroupTopicState, manual = false): TopicPlan | null {
-    const pending = pendingTopicLines(lines, state.through);
+    const pending = pendingTopicLines(lines, state.through, undefined, state.throughIds);
     if (!state.through && !state.olderUntil && pending.length > TOPIC_BATCH_MAX) {
         const batch = pending.slice(-TOPIC_BATCH_MAX);
         const olderUntil = pending[pending.length - TOPIC_BATCH_MAX - 1].at;
-        return { batch, apply: s => ({ ...s, through: batch[batch.length - 1].at, olderUntil, olderThrough: undefined }) };
+        const through = batch[batch.length - 1].at, olderSkipIds = idsAt(batch, olderUntil);
+        return { batch, apply: s => ({ ...s, through, throughIds: idsAt(batch, through), olderUntil, olderSkipIds: olderSkipIds.length ? olderSkipIds : undefined, olderThrough: undefined, olderThroughIds: undefined }) };
     }
-    const forward = nextTopicBatch(lines, state.through, { manual });
-    if (forward.length) return { batch: forward, apply: s => ({ ...s, through: forward[forward.length - 1].at }) };
+    const forward = nextTopicBatch(lines, state.through, { manual, throughIds: state.throughIds });
+    if (forward.length) {
+        const through = forward[forward.length - 1].at;
+        return { batch: forward, apply: s => ({ ...s, through, throughIds: idsAt(forward, through, { at: s.through, ids: s.throughIds }) }) };
+    }
     if (!manual || !state.olderUntil) return null;
     const until = state.olderUntil;
-    const older = lines.filter(line => line.at <= until && (!state.olderThrough || line.at > state.olderThrough));
-    if (older.length === 0) return { batch: [], apply: s => ({ ...s, olderUntil: undefined, olderThrough: undefined }) };
+    const older = lines.filter(line => compareTime(line.at, until) <= 0 && !state.olderSkipIds?.includes(line.id)
+        && (!state.olderThrough || isAfter(line, state.olderThrough, state.olderThroughIds)));
+    const finish = (s: GroupTopicState): GroupTopicState => ({ ...s, olderUntil: undefined, olderSkipIds: undefined, olderThrough: undefined, olderThroughIds: undefined });
+    if (older.length === 0) return { batch: [], apply: finish };
     const batch = older.slice(0, TOPIC_BATCH_MAX);
     const done = batch.length === older.length;
-    return { batch, apply: s => done ? { ...s, olderUntil: undefined, olderThrough: undefined } : { ...s, olderThrough: batch[batch.length - 1].at } };
+    const upTo = batch[batch.length - 1].at;
+    return { batch, apply: s => done ? finish(s) : { ...s, olderThrough: upTo, olderThroughIds: idsAt(batch, upTo, { at: s.olderThrough, ids: s.olderThroughIds }) } };
 }
 
 /**
@@ -305,8 +336,10 @@ export async function runGroupTopicBatch(
     groupName: string,
     lines: TopicLine[],
     call: (prompt: string) => Promise<{ content: string | null; error?: string; wasTruncated?: boolean }>,
-    options: { manual?: boolean; now?: () => number; /** 群和這批訊息都還在；不在就丟掉結果，不寫入、不記失敗 */ alive?: (ids: readonly string[]) => boolean } = {},
-): Promise<{ added: number; error?: string; running?: boolean; boxes?: TopicBox[] }> {
+    options: { manual?: boolean; now?: () => number; /** 群和這批訊息都還在；不在就丟掉結果，不寫入、不記失敗 */ alive?: (ids: readonly string[]) => boolean;
+        /** 送出去的這批現在還是一樣的字；整理期間有收回或改過就丟掉結果，水位不動，照失敗的冷卻等下次 */
+        unchanged?: (batch: readonly TopicLine[]) => boolean } = {},
+): Promise<{ added: number; error?: string; running?: boolean; /** 整理期間原文變了，這次沒存 */ changed?: boolean; boxes?: TopicBox[] }> {
     if (running.has(groupId)) return { added: 0, running: true };
     const clock = options.now ?? Date.now;
     const state = loadGroupTopics(groupId);
@@ -336,6 +369,11 @@ export async function runGroupTopicBatch(
             return fail(err instanceof Error ? err.message : String(err));
         }
         if (gone()) return { added: 0 };
+        if (options.unchanged && !options.unchanged(batch)) {
+            const latest = loadGroupTopics(groupId);
+            writeGroupTopics(groupId, { ...latest, lastAttemptAt: clock(), failures: Math.max(1, latest.failures ?? 0) });
+            return { added: 0, changed: true };
+        }
         if (!result.content || result.wasTruncated) return fail(result.error || "整理結果被截斷");
         const now = clock();
         const boxes = parseTopicBoxes(result.content, batch, now, () => `gtopic_${now}_${Math.random().toString(36).slice(2, 8)}`);
