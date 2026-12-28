@@ -47,6 +47,7 @@ import {
   createDefaultCoCreateSettings,
   createCoCreateSession,
   createDefaultCoCreateSession,
+  getStoredCoCreateSession,
   createNextCoCreateChapter,
   reindexCoCreateChapters,
   deleteCoCreateSession,
@@ -81,6 +82,7 @@ import {
   discardCoCreatePendingMutation,
   rollbackCoCreateRevision,
 } from "@/lib/cocreate-tools";
+import { mergeCoCreateInBackground, settleCoCreateMessages } from "@/lib/cocreate-keep";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { incrementEventCounter } from "@/lib/memory-storage";
 import { maybeRunSummarization } from "@/lib/memory-summarizer";
@@ -512,7 +514,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     setStatusState(text ? { text, prominent: opts?.prominent } : null);
   }, []);
   const [error, setError] = useState<string | null>(null);
-  /** 這本作品上一次沒寫成的那次：寫在稿紙最後，「重新生成」照同樣的方式再要一次 */
+  /** 上一次沒寫成的那次：寫在稿紙最後，「重新生成」照同樣的方式再要一次 */
   const [failedReply, setFailedReply] = useState<{ sessionId: string; reason: string; from: { user: string } | { assistant: string } | "edit" } | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   /** 章節目錄捲到哪：看完一章退回來停在原處 */
@@ -532,6 +534,13 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   const autoArchivingChaptersRef = useRef<Set<string>>(new Set());
   const sessionRef = useRef(session);
   const generationAbortRef = useRef<AbortController | null>(null);
+  /** 正在寫的那本：寫成之前，存檔裡的訊息照原本的，重寫中途關掉也都還在 */
+  const writingSessionIdRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const resolvedPendingMutationIdsRef = useRef<Set<string>>(new Set());
   const readerSummaryRef = useRef<HTMLDivElement | null>(null);
   const readerTitleRef = useRef<HTMLHeadingElement | null>(null);
@@ -813,8 +822,13 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     session.messages.some((message) => isCoCreateToolHistoryMessage(message) || hasCoCreateNativeToolReplayMetadata(message))
   ), [session.messages]);
 
+  function saveSession(next: CoCreateSession): CoCreateSession {
+    const stored = writingSessionIdRef.current === next.id ? getStoredCoCreateSession(next.id) : null;
+    return stored ? { ...saveCoCreateSession({ ...next, messages: stored.messages }), messages: next.messages } : saveCoCreateSession(next);
+  }
+
   function persistSession(next: CoCreateSession): CoCreateSession {
-    const saved = saveCoCreateSession(next);
+    const saved = saveSession(next);
     sessionRef.current = saved;
     setSession(saved);
     setLibrary(loadCoCreateLibrary(saved.partnerCharacterId || characters[0]?.id || ""));
@@ -1341,8 +1355,10 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     generationMode: CoCreateMode,
     chapterId: string,
     logInput: string,
-  ): Promise<{ failure: string | null; stopped: boolean }> {
-    if (!partner) return { failure: "請先選擇一個共創搭檔角色。", stopped: false };
+    /** 重寫、改字重送：這幾段等寫成才換掉。給了就代表 draft 還沒存進去 */
+    replacing?: ReadonlySet<string>,
+  ): Promise<{ written: boolean; failure: string | null }> {
+    if (!partner) return { written: false, failure: "請先選擇一個共創搭檔角色。" };
     const logChapter = draft.chapters.find((chapter) => chapter.id === chapterId)
       || draft.chapters.find((chapter) => chapter.id === draft.activeChapterId)
       || null;
@@ -1376,6 +1392,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     };
     const updateSessionState = (updater: (current: CoCreateSession) => CoCreateSession) => {
       setSession((current) => {
+        // 等的時候換到別本作品：不寫到那一本裡
+        if (current.id !== draft.id) return current;
         const next = updater(current);
         sessionRef.current = next;
         return next;
@@ -1417,25 +1435,20 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         messages: current.messages,
       };
     };
-    const mergeLiveMessagesIntoSession = (
-      baseSession: CoCreateSession,
-      messagesToMerge: CoCreateSession["messages"],
-    ): CoCreateSession => {
-      const liveById = new Map(messagesToMerge.map((message) => [message.id, message]));
-      const mergedIds = new Set<string>();
-      const messages = baseSession.messages.map((message) => {
-        const live = liveById.get(message.id);
-        if (!live) return message;
-        mergedIds.add(message.id);
-        return { ...message, ...live };
-      });
-      const existingIds = new Set(messages.map((message) => message.id));
-      for (const message of messagesToMerge) {
-        if (mergedIds.has(message.id) || existingIds.has(message.id)) continue;
-        messages.push(message);
-        existingIds.add(message.id);
+    /** 收尾：跟現在存著的合起來再存。人還在看這本就換上新的；已經刪掉的不寫回來 */
+    const finish = (working: CoCreateSession | null, live: CoCreateSession["messages"], log: Parameters<typeof appendBackendLog>[1], patch: Partial<CoCreateSession> = {}) => {
+      writingSessionIdRef.current = null;
+      const stored = getStoredCoCreateSession(draft.id);
+      if (!stored) return;
+      const here = mountedRef.current && sessionRef.current.id === draft.id;
+      const base = !working ? stored : here ? mergeCurrentWithWorkingSession(sessionRef.current, working) : mergeCoCreateInBackground(stored, draft, working);
+      const messages = working ? settleCoCreateMessages(stored.messages, draft.messages, replacing ?? new Set(), live) : stored.messages;
+      const next = appendBackendLog({ ...base, messages, ...patch }, log);
+      if (here) persistSession(next);
+      else {
+        saveCoCreateSession(next, { keepActive: true });
+        if (mountedRef.current) setLibrary(loadCoCreateLibrary(sessionRef.current.partnerCharacterId || ""));
       }
-      return { ...baseSession, messages };
     };
     const appendLiveMessage = (message: CoCreateSession["messages"][number]) => {
       liveMessages.push(message);
@@ -1474,7 +1487,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
 
     const abortController = new AbortController();
     generationAbortRef.current = abortController;
-    let failure: string | null = null, stopped = false;
+    writingSessionIdRef.current = draft.id;
+    let written = false, failure: string | null = null;
     try {
       const generationDraft = { ...draft, settings: sharedSettings };
       const result = await generateCoCreateReply(generationDraft, generationMode, {
@@ -1602,11 +1616,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       if (normalizedResult && !assistantEmitted) {
         liveMessages.push(createCoCreateMessage("assistant", generationMode, normalizedResult, partner.name, workingSession.activeChapterId || chapterId));
       }
-      const baseSession = mergeCurrentWithWorkingSession(sessionRef.current, workingSession);
-      persistSession(appendBackendLog({
-        ...mergeLiveMessagesIntoSession(baseSession, liveMessages),
-        turnsSinceSummary: 0,
-      }, {
+      written = true;
+      finish(workingSession, liveMessages, {
         kind: "reply",
         status: "success",
         title: `${modeLabel(generationMode)} 生成成功`,
@@ -1620,7 +1631,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         rawOutputs: result.rawOutputs,
         toolNotices: result.toolNotices,
         toolDebugs: result.toolDebugs,
-      }));
+      }, { turnsSinceSummary: 0 });
       if (result.toolNotices?.length) {
         setStatus(result.toolNotices.join("；"));
       }
@@ -1628,16 +1639,13 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       const isAbort = abortController.signal.aborted
         || (generateError instanceof DOMException && generateError.name === "AbortError");
       if (isAbort) {
-        stopped = true;
         for (const messageId of toolCardByCallId.values()) {
           const card = liveMessages.find((message) => message.id === messageId);
           const name = card?.content?.match(/正在呼叫\s*([^\s…]+)/)?.[1];
           updateLiveMessage(messageId, name ? `已取消呼叫 ${name}` : "已取消呼叫");
         }
         toolCardByCallId.clear();
-        const workingSession = latestWorkingSession || draft;
-        const baseSession = mergeCurrentWithWorkingSession(sessionRef.current, workingSession);
-        persistSession(appendBackendLog(mergeLiveMessagesIntoSession(baseSession, liveMessages), {
+        finish(replacing ? null : latestWorkingSession, liveMessages, {
           kind: "reply",
           status: "success",
           title: `${modeLabel(generationMode)} 已停止`,
@@ -1646,12 +1654,10 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
           chapterTitle: logChapter?.title,
           input: logInput,
           output: "（使用者已停止生成）",
-        }));
+        });
       } else {
         const message = errorMessage(generateError);
-        const workingSession = latestWorkingSession || draft;
-        const baseSession = mergeCurrentWithWorkingSession(sessionRef.current, workingSession);
-        persistSession(appendBackendLog(mergeLiveMessagesIntoSession(baseSession, liveMessages), {
+        finish(replacing ? null : latestWorkingSession, liveMessages, {
           kind: "reply",
           status: "error",
           title: `${modeLabel(generationMode)} 生成失敗`,
@@ -1660,21 +1666,23 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
           chapterTitle: logChapter?.title,
           input: logInput,
           error: message,
-        }));
+        });
         failure = message;
       }
     } finally {
       if (generationAbortRef.current === abortController) {
         generationAbortRef.current = null;
       }
+      writingSessionIdRef.current = null;
     }
-    return { failure, stopped };
+    return { written, failure };
   }
 
-  /** 重寫沒寫成（或按了停止）：原本那幾段放回來，這次寫到一半的不留，不會兩頭空 */
-  function putMessagesBack(before: CoCreateSession): void {
-    const current = sessionRef.current;
-    if (current.id === before.id) persistSession({ ...current, activeChapterId: before.activeChapterId, messages: before.messages });
+  /** 重寫前：畫面先收起要換掉的那幾段，存檔不動 */
+  function showDraft(draft: CoCreateSession): CoCreateSession {
+    sessionRef.current = draft;
+    setSession(draft);
+    return draft;
   }
 
   async function handleSend(): Promise<void> {
@@ -1712,19 +1720,19 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
           if (index === targetIndex) return [nextMessage];
           return [];
         });
-        const draft = persistSession({
+        const draft = showDraft({
           ...session,
           activeChapterId: chapterId || session.activeChapterId,
           messages: nextMessages,
         });
-        const { failure, stopped } = await runCoCreateGeneration(draft, nextMessage.mode as CoCreateMode, chapterId || draft.activeChapterId, content);
-        if (failure || stopped) {
-          // 沒寫成：原本的放回來，改到一半的字也還在輸入框
-          putMessagesBack(session);
-          setInput(content);
+        const { written, failure } = await runCoCreateGeneration(draft, nextMessage.mode as CoCreateMode, chapterId || draft.activeChapterId, content,
+          new Set(session.messages.slice(targetIndex + 1).map((message) => message.id)));
+        // 沒寫成：原本的都還在，改好的字放回輸入框，再送一次就好
+        if (!written && sessionRef.current.id === draft.id) {
+          setInput((current) => current || content);
           setEditingUserMessageId(editingId);
         }
-        if (failure) { setFailedReply({ sessionId: session.id, reason: failure, from: "edit" }); return; }
+        if (failure) { setFailedReply({ sessionId: draft.id, reason: failure, from: "edit" }); return; }
       } else {
         const prepared = ensureActiveCoCreateChapter(session);
         const chapterId = prepared.activeChapterId;
@@ -1766,7 +1774,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
 
   async function retryFromAssistantMessage(message: CoCreateSession["messages"][number]): Promise<void> {
     if (message.role !== "assistant") return;
-    await regenerateAfter(session.messages.findIndex((item) => item.id === message.id), getMessageChapterId(message), { assistant: message.id });
+    await regenerateFrom(session.messages.findIndex((item) => item.id === message.id), getMessageChapterId(message), { assistant: message.id });
   }
 
   /** 稿紙最後的「重新生成」：照那次原本的做法再要一次，不會多存一段 */
@@ -1774,19 +1782,22 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     const from = failedReply?.sessionId === session.id ? failedReply.from : waitingUserId ? { user: waitingUserId } : null;
     if (!from || isGenerating || isArchiving) return;
     if (from === "edit") { void handleSend(); return; }
-    if ("user" in from) {
-      const at = session.messages.findIndex((item) => item.id === from.user);
-      if (at >= 0) void regenerateAfter(at + 1, getMessageChapterId(session.messages[at]), from);
+    if ("assistant" in from) {
+      const target = session.messages.find((item) => item.id === from.assistant);
+      if (target) void retryFromAssistantMessage(target);
       return;
     }
-    const target = session.messages.find((item) => item.id === from.assistant);
-    if (target) void retryFromAssistantMessage(target);
+    const at = session.messages.findIndex((item) => item.id === from.user);
+    if (at >= 0) void regenerateFrom(at + 1, getMessageChapterId(session.messages[at]), from);
   }
 
-  /** 從第幾段開始重寫：前面照留；沒寫成就把原本的放回來 */
-  async function regenerateAfter(targetIndex: number, chapterId: string, from: { user: string } | { assistant: string }): Promise<void> {
-    if (isGenerating || isArchiving || targetIndex < 0) return;
-    const before = session;
+  /** 從第幾段開始重寫：前面照留，寫成才換掉後面的 */
+  async function regenerateFrom(targetIndex: number, chapterId: string, from: { user: string } | { assistant: string }): Promise<void> {
+    if (targetIndex < 0 || isGenerating || isArchiving) return;
+    if (!partner) {
+      setError("請先選擇一個共創搭檔角色。");
+      return;
+    }
     const previousUser = [...session.messages.slice(0, targetIndex)]
       .reverse()
       .find((item) => item.role === "user");
@@ -1802,16 +1813,16 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     userScrolledDuringGenRef.current = false;
     setIsGenerating(true);
     try {
-      const draft = persistSession({
+      const draft = showDraft({
         ...session,
         activeChapterId: chapterId || session.activeChapterId,
-        messages: session.messages.filter((_, index) => index < targetIndex),
+        messages: session.messages.slice(0, targetIndex),
       });
       const generationMode = previousUser.mode === "discuss" ? "discuss" : "write";
       setMode(generationMode);
-      const { failure, stopped } = await runCoCreateGeneration(draft, generationMode, chapterId || draft.activeChapterId, previousUser.content);
-      if (failure || stopped) putMessagesBack(before);
-      if (failure) setFailedReply({ sessionId: before.id, reason: failure, from });
+      const { failure } = await runCoCreateGeneration(draft, generationMode, chapterId || draft.activeChapterId, previousUser.content,
+        new Set(session.messages.slice(targetIndex).map((item) => item.id)));
+      if (failure) setFailedReply({ sessionId: draft.id, reason: failure, from });
     } finally {
       setIsGenerating(false);
     }
@@ -1840,7 +1851,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               : chapter
           )),
         };
-        saveCoCreateSession(next);
+        saveSession(next);
         return next;
       });
     } catch (error) {
