@@ -69,6 +69,21 @@ test("亂填代號、捏造原話、寫到她卻沒附、說沒寫到她其實�
   assert.deepEqual(loadUnproven(id).map(item => item.reason), ["附的代號不存在", "附的那句話在聊天裡找不到", "沒有附上你說的話", "沒有附上你說的話"]);
 });
 
+test("說沒寫到她、其實寫到了也要查；原話是真的但跟這件事無關，不算證明", async () => {
+  const lines: Line[] = [["他", "聖誕節有沒有出去玩"], ["她", "我先去忙"], ["他", "好，忙完再說"], ["她", "晚餐吃了拉麵"]];
+  const { id, sid } = named(); talk(sid, lines);
+  await run(id, [
+    { content: "小滿聖誕節跟朋友出去玩瘋了", about_user: false },
+    { content: "小滿跟同事去唱歌唱到很晚", about_user: true, proof: [["T2", "我先去忙"]] },
+    { content: "小滿聖誕節有出去玩", about_user: true, proof: [["T1", "聖誕節有沒有出去玩"], ["T2", "我先去忙"]] },
+    { content: "小滿晚餐吃了拉麵", about_user: false },
+    { content: "我把書桌整理乾淨了", about_user: false },
+  ]);
+  assert.deepEqual((await saved(id)).sort(), ["小滿晚餐吃了拉麵", "我把書桌整理乾淨了"].sort());
+  assert.deepEqual(loadUnproven(id).map(item => item.reason), ["沒有附上你說的話，聊天裡也找不到", "附的那句話跟這件事無關", "附的那句話跟這件事無關"]);
+  assert.equal(calls.filter(p => kind(p) === "sum").length, 1);
+});
+
 test("模型完全沒回出處欄位：不重跑，程式自己在聊天裡找；找不到的進清單", async () => {
   const { id, sid } = named(); talk(sid, TALK);
   const r = await run(id, [{ content: "小滿晚餐吃了拉麵" }, { content: "小滿喜歡聽我唸星雲圖冊" }, { content: "小滿答應週五下班我去接" }, { content: "我翻了一晚的圖冊" }]);

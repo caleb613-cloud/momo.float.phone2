@@ -41,7 +41,17 @@ const shared = (a: string, b: string) => { const other = grams(b); return [...gr
 /** a 的字詞有多少在 b 裡 */
 const covered = (a: string, b: string) => { const size = grams(a).size; return size ? shared(a, b) / size : 0; };
 
+/** 誰都會說的字詞：只有這些一樣，不算在講同一件事 */
+const COMMON = /今天|明天|昨天|現在|剛剛|剛才|時候|我們|你們|他們|自己|一起|一個|這個|那個|什麼|怎麼|沒有|可以|知道|覺得|因為|所以|然後|還是|已經|真的|對方/g;
+/** 這句原話跟這條記憶有沒有在講同一件事：名字和常用字不算，至少要有一個詞一樣 */
+const related = (quote: string, content: string, user: string) => {
+  const bare = (text: string) => text.split(user).join("|").replace(COMMON, "|").split("|");
+  const words = new Set(bare(quote).flatMap(part => [...grams(part)]));
+  return bare(content).some(part => [...grams(part)].some(gram => words.has(gram)));
+};
+
 const SHORT = 4;
+const ANSWER = /^(?:好|嗯|恩|對|可以|ok|行|要|沒|當然|是|不|別|會|想|有|可|喔|哦|yes|no)/i;
 const ANSWER_WITHIN = 6;
 
 type Same = (text: string) => string;
@@ -59,10 +69,13 @@ function strongClaim(text: string, user: string, she: string): boolean {
 /** 有寫到使用者做了、說了什麼；「我答應教她」這種主詞是角色自己的不算 */
 const mentions = (text: string, user: string, she: string) => text.split(/[，。；！？\n]/).some(clause => [user, "對方", ...(she ? [she] : [])].some(word => { const at = clause.indexOf(word); return at >= 0 && !clause.slice(0, at).includes("我"); }));
 
+/** 她是做那件事的人；「阿澈幫她準備」是別人做的，不算 */
+const doesIt = (text: string, user: string, she: string) => text.split(/[，。；！？\n]/).some(clause => [user, "對方", ...(she ? [she] : [])].some(word => { const at = clause.indexOf(word); return at >= 0 && !/我|[幫替給為把對陪叫讓問送教等找接約被]$/.test(clause.slice(0, at)); }));
+
 export type ProofResult = { ok: true; proof?: Array<{ id: string; quote: string }> } | { ok: false; reason: string };
 
 /** 模型附的出處一筆一筆比對；有一筆站得住就算 */
-function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, content: string, strict: boolean, same: Same): ProofResult {
+function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, content: string, same: Same): ProofResult {
   let reason = "沒有附上你說的話";
   const good: Array<{ id: string; quote: string }> = [];
   for (const { code, quote } of refs) {
@@ -71,12 +84,12 @@ function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, con
     const mine = ownWords(entry, user);
     if (!mine.length) { if (!good.length) reason = "那句不是你說的"; continue; }
     if (!holds(mine, quote, same)) { reason = "附的那句話在聊天裡找不到"; continue; }
-    if (isTalk(entry) && entry.sourceApp === "chat" && normalizeForDedup(mine[0]).length <= SHORT) {
-      // 只回了「好」：要看得出在回哪一句
+    if (isTalk(entry) && entry.sourceApp === "chat" && normalizeForDedup(mine[0]).length <= SHORT && ANSWER.test(normalizeForDedup(mine[0]))) {
+      // 只回了「好」「不要」：要看得出在回哪一句。「我先去忙」這種不是在回答，照一般的話比對
       const asked = refs.find(ref => { const i = Number(ref.code.slice(1)) - 1; const line = events[i]; return line && i < at && at - i <= ANSWER_WITHIN && !line.byUser && holds([spoken(line.content)], ref.quote, same); });
       if (!asked) { reason = "只回了一兩個字，看不出是在答應什麼"; continue; }
-      if (strict && shared(same(spoken(events[Number(asked.code.slice(1)) - 1].content)), same(content)) === 0) { reason = "回答的不是這件事"; continue; }
-    } else if (strict && shared(same(mine.join("\n")), same(content)) === 0) { reason = "附的那句話跟這件事無關"; continue; }
+      if (!related(same(spoken(events[Number(asked.code.slice(1)) - 1].content)), same(content), same(user))) { reason = "回答的不是這件事"; continue; }
+    } else if (!related(same(quote), same(content), same(user))) { reason = "附的那句話跟這件事無關"; continue; }
     good.push({ id: entry.id, quote: quote.slice(0, 60) });
   }
   return good.length ? { ok: true, proof: good.slice(0, 4) } : { ok: false, reason };
@@ -107,8 +120,10 @@ export function checkProof(items: readonly SummaryItem[], events: readonly Entry
     if (fiction && FICTION_ITEM.test(item.content)) return { ok: true };
     const strict = strongClaim(item.content, user, she);
     if (silent) return strict || mentions(item.content, user, she) ? findOwn(item.content, events, user, same) : { ok: true };
-    const about = item.aboutUser === true || strict || (item.aboutUser === undefined && mentions(item.content, user, she));
-    return about ? checkRefs(item.proof ?? [], events, user, item.content, strict, same) : { ok: true };
+    // 模型說沒寫到、其實寫到了：有附就照附的查，沒附就自己在聊天裡找
+    if (item.aboutUser === false && !strict && doesIt(item.content, user, she) && !item.proof?.length) return findOwn(item.content, events, user, same);
+    const about = item.aboutUser === true || strict || (item.aboutUser === undefined ? mentions : doesIt)(item.content, user, she);
+    return about ? checkRefs(item.proof ?? [], events, user, item.content, same) : { ok: true };
   });
 }
 
