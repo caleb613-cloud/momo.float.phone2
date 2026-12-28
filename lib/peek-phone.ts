@@ -6,7 +6,7 @@ import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
-import { createOrGetSession, loadChatMessages, pushChatMessage } from "./chat-storage";
+import { createOrGetSession, loadChatMessages, loadChatSessions, pushChatMessage } from "./chat-storage";
 import { NO_API_MESSAGE } from "./provider-error-text";
 import { explainRequestFailure } from "./usage-log";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
@@ -345,8 +345,8 @@ function pushToChat(characterId: string, role: "system" | "assistant", content: 
 
 /** 失敗時留一句平淡的話在聊天室；連著幾次都沒成只留一句。 */
 export function pushPeekFailure(characterId: string): void {
-  const line = peekFailLine(characterId), session = createOrGetSession(characterId);
-  const last = loadChatMessages(session.id).at(-1);
+  const line = peekFailLine(characterId), session = loadChatSessions().find(item => !item.isGroup && item.contactId === characterId);
+  const last = session && loadChatMessages(session.id).at(-1);
   if (last?.role === "system" && last.content === line) return;
   pushToChat(characterId, "system", line);
 }
