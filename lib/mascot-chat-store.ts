@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { reportStorageFailure } from "./storage-health";
 import { getMascotContext, type MascotPageContext } from "./mascot-context";
 import { mascotFillField } from "./mascot-events";
@@ -288,7 +289,7 @@ function makeMascotSessionId(): string {
 
 function autoMascotSessionTitle(text: string): string {
     const compact = text.replace(/\s+/g, " ").trim();
-    return compact.length > 18 ? `${compact.slice(0, 18)}…` : compact || "新對話";
+    return compact.length > 18 ? `${clipText(compact, 18)}…` : compact || "新對話";
 }
 
 function getActiveMascotSession(): MascotSession | null {
@@ -504,14 +505,15 @@ export async function appendMascotMessage({
     text: string;
     images?: string[];
 }): Promise<boolean> {
-    await hydrateMascotChat();
+    // 讀好了就不等：等的空檔切到別串，這句會寫進別串
+    if (!hydrated) await hydrateMascotChat();
     const trimmed = text.trim();
     if ((!trimmed && images.length === 0) || isThinking) return false;
 
     const userMsg: MascotMsg = images.length > 0
         ? { role: "user", text: trimmed, images, createdAt: new Date().toISOString() }
         : { role: "user", text: trimmed, createdAt: new Date().toISOString() };
-    const shouldAutoTitle = !messages.some((msg) => msg.role === "user");
+    const shouldAutoTitle = !messages.some((msg) => msg.role === "user") && getActiveMascotSession()?.title === "新對話";
     const workingMessages = normalizeMessages([...messages, userMsg]);
     if (shouldAutoTitle && activeSessionId) {
         sessions = sessions.map((session) => session.id === activeSessionId
@@ -759,9 +761,9 @@ export function getMascotLastPreview(): string {
     const latest = [...messages].reverse().find((msg) => {
         if (msg.hidden || msg.role === "tool") return false;
         const text = (msg.displayText || msg.text || "").trim();
-        return !!text && text !== "（呼叫工具中...）" && text !== "（無內容）";
+        return (!!text || (msg.role === "user" && !!msg.images?.length)) && text !== "（呼叫工具中...）" && text !== "（無內容）";
     });
     if (!latest) return "可以幫你建立角色、預設、正則和 CSS";
-    if (latest.role === "user") return latest.images?.length ? "[圖片] " + latest.text : latest.text;
+    if (latest.role === "user") return latest.images?.length ? `[圖片] ${latest.text}`.trim() : latest.text;
     return latest.displayText || latest.text;
 }

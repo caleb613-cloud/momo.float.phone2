@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { createPortal } from "react-dom";
 import { Check, Eraser, Image as ImageIcon, ImagePlus, Loader2, Trash2, User, Mountain, AlertCircle } from "lucide-react";
 import { loadCharacters } from "@/lib/character-storage";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import {
   loadVnScenes,
   addVnScene,
@@ -53,6 +55,7 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
   const builtinRef = useRef<HTMLDivElement>(null);
 
   const characters = loadCharacters();
+  const pickable = useVisibleCharacters("vnmode", characters);
 
   // Load data
   const reload = useCallback(() => {
@@ -255,12 +258,13 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
               >
                 {tab === "scenes" && <option value="">所有角色</option>}
                 {tab === "sprites" && <option value="">選擇角色</option>}
-                {characters.map((c) => (
+                {pickable.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
             </span>
           </div>
+          {pickable.length === 0 && characters.length > 0 ? <p className="vna-assets-subtitle"><NoOneHere hidden /></p> : null}
         </div>
 
         <div className="vna-assets-body">

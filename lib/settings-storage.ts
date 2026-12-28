@@ -43,6 +43,7 @@ import { kvGet, kvSet, kvRemove, registerKvMigration } from "./kv-db";
 import { isGenerationParameterKey } from "./generation-parameters";
 import { convertSillyTavernWorldBook } from "./sillytavern-worldbook";
 import { HIDDEN_ENTRIES_CHANGED_EVENT, hiddenEntriesKey } from "./worldbook-groups";
+import { readNumber } from "./number-draft";
 import { sanitizeWorldBookScenes } from "./worldbook-scenes";
 
 // --- Unsupported import format detection ---
@@ -453,7 +454,7 @@ function parseWorldBookEntry(e: any): WorldBookEntry {
     // Merge disable/disabled/enabled: entry is disabled if disable=true OR enabled=false
     const isDisabled = Boolean(e.disable || e.disabled || false) || (e.enabled === false);
     return {
-        uid: e.uid ? String(e.uid) : String(e.id || generateId("wb-entry")),
+        uid: [e.uid, e.id].map(id => String(id ?? "").trim()).find(Boolean) ?? generateId("wb-entry"),
         key,
         content: String(e.content ?? ""),
         comment: String(e.comment ?? ""),
@@ -462,10 +463,10 @@ function parseWorldBookEntry(e: any): WorldBookEntry {
         constant: Boolean(e.constant || false),
         position: e.position !== undefined ? (typeof e.position === "string" && /^\d+$/.test(e.position) ? Number(e.position) : e.position) : "before_char",
         depth: Number(e.depth) || 0,
-        probability: Number.isFinite(Number(e.probability)) && e.probability !== null && e.probability !== "" ? Number(e.probability) : 100,
+        probability: readNumber(String(e.probability ?? "")) ?? 100,
         useProbability: Boolean(e.useProbability || false),
         role: Number(e.role) || 0,
-        insertion_order: Number(e.order ?? e.insertion_order ?? 50),
+        insertion_order: readNumber(String(e.order ?? e.insertion_order ?? "")) ?? 50,
         // 自家匯出的進階欄位與使用場合也收回來，整本匯出再匯入不會掉
         ...(typeof e.keySecondary === "string" && e.keySecondary.trim() ? { keySecondary: e.keySecondary } : {}),
         ...(e.keySecondaryRegex === true ? { keySecondaryRegex: true } : {}),

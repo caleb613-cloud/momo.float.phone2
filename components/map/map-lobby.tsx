@@ -3,6 +3,8 @@ import { useState, useMemo, useEffect } from "react";
 import "./map.css";
 import { ArrowRight, Check, ChevronDown, ChevronRight, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { loadCharacters } from "@/lib/character-storage";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import {
   loadMapWorlds,
   loadSavesForWorld,
@@ -122,6 +124,7 @@ export default function MapLobby({ onClose, onStartGame }: Props) {
   const [selectedCharIds, setSelectedCharIds] = useState<string[]>([]);
 
   const characters = useMemo(() => loadCharacters(), []);
+  const pickable = useVisibleCharacters("mapmode", characters);
   const promptSections: Array<{ key: PromptEditorKey; label: string; helper: string; placeholder: string; value: string; onChange: (value: string) => void; minHeight?: number }> = [
     {
       key: "scene",
@@ -462,9 +465,9 @@ export default function MapLobby({ onClose, onStartGame }: Props) {
 
             <div className="adv-field">
               <span>同行角色（可不選）</span>
-              {characters.length === 0 ? <p className="adv-hint">還沒有角色，可以先建立</p> : (
+              {pickable.length === 0 ? <p className="adv-hint"><NoOneHere hidden={characters.length > 0}>還沒有角色，可以先建立</NoOneHere></p> : (
                 <div className="adv-crew">
-                  {characters.map(ch => {
+                  {pickable.map(ch => {
                     const active = selectedCharIds.includes(ch.id);
                     return (
                       <button key={ch.id} type="button" aria-pressed={active} onClick={() => toggleChar(ch.id)}>

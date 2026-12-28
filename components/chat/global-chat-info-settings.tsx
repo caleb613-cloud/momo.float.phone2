@@ -38,6 +38,7 @@ import {
 import { CHAT_SESSION_CSS_EXAMPLE } from "@/lib/css-examples";
 import { fileToUserAvatarDataUrl } from "@/lib/user-avatar-image";
 import { CustomStatusFrame } from "./custom-status-frame";
+import { GlobalTypingSpeed } from "./typing-speed-section";
 
 function saveSettings(patch: Record<string, unknown>) {
     saveChatAppSettings({ ...loadChatAppSettings(), ...patch });
@@ -400,6 +401,7 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
                         </div>
                     </div>
                 </div>
+                <GlobalTypingSpeed />
                 <div className="menu-group">
                     <p className="menu-group-title">提示音</p>
                     <button

@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { reportStorageFailure } from "./storage-health";
 import { callQaAgent, compactQaContext, formatQaErrorMessage, type QaContextEntry } from "./qa-agent-engine";
 import { findQaTool, formatQaToolSubtitle, type QaCreatedContent, type QaProposedCommit } from "./qa-agent-tools";
@@ -323,7 +324,7 @@ export function getQaChatSnapshot(): QaChatSnapshot {
 
 /** 重新命名對話：只改標題，不碰 updatedAt——改個名字不該把會話頂到時間序最前 */
 export function renameQaSession(id: string, title: string): void {
-    const trimmed = title.trim().slice(0, 80);
+    const trimmed = clipText(title.trim(), 80);
     if (!trimmed) return;
     updateSession(id, (s) => ({ ...s, title: trimmed }));
 }
@@ -566,7 +567,7 @@ export function stopQaGeneration() {
 
 function autoTitle(text: string): string {
     const compact = text.replace(/\s+/g, " ").trim();
-    return compact.length > 18 ? `${compact.slice(0, 18)}…` : compact || "新對話";
+    return compact.length > 18 ? `${clipText(compact, 18)}…` : compact || "新對話";
 }
 
 export async function sendQaMessage(
@@ -610,7 +611,7 @@ export async function sendQaMessage(
 
     updateSession(sessionId, (s) => ({
         ...s,
-        title: s.messages.length === 0 ? autoTitle(trimmed || "（圖片/附件）") : s.title,
+        title: s.messages.length === 0 && s.title === "新對話" ? autoTitle(trimmed || "（圖片/附件）") : s.title,
         updatedAt: Date.now(),
         messages: [...s.messages, ...(options?.silentUser ? [] : [userMsg]), assistantMsg].slice(-MAX_MESSAGES_PER_SESSION),
         context: [...sessionContext(s), { ...nextEntry, turn: assistantMsg.id }],

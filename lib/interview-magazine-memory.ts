@@ -1,3 +1,4 @@
+import { compareTime } from "./time-order";
 import { kvGet, kvKeysWithPrefix, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { normalizeUserNameToMacro, USER_NAME_MACRO } from "./user-macro";
@@ -105,6 +106,13 @@ export function recordInterviewMagazineProjectionEvent(input: RecordInterviewMag
     shared,
   };
 
+  // 同一期重寫、換了受訪的人：不在名單上的不再記得這期
+  const keys = new Set(characterIds.map(storageKey));
+  for (const key of kvKeysWithPrefix(INTERVIEW_MAGAZINE_EVENT_PREFIX)) {
+    if (keys.has(key)) continue;
+    const current = loadEventsByKey(key);
+    if (current.some((item) => item.id === entry.id)) saveEventsByKey(key, current.filter((item) => item.id !== entry.id));
+  }
   for (const characterId of characterIds) {
     const key = storageKey(characterId);
     const current = loadEventsByKey(key);
@@ -120,7 +128,7 @@ export function loadInterviewMagazineProjectionEntries(
 ): InterviewMagazineProjectionEntry[] {
   const entries = loadEventsByKey(storageKey(characterId));
   if (!options?.afterTimestamp) return entries;
-  return entries.filter((entry) => entry.timestamp > options.afterTimestamp!);
+  return entries.filter((entry) => compareTime(entry.timestamp, options.afterTimestamp!) > 0);
 }
 
 export function deleteInterviewMagazineProjectionEventForIssue(issueId: string): void {

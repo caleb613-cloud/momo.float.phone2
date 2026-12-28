@@ -5,6 +5,7 @@ import { Brain, Filter, MoreHorizontal, Sparkles } from "lucide-react";
 import { MemoryBankPage, type MemoryTab } from "./memory/memory-bank-page";
 import { VnAssetPage } from "./vn/vn-asset-page";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
 import { loadMemoryEntries } from "@/lib/memory-storage";
 import { PageShell } from "./ui/page-shell";
 import { FeaturedCard, type FeaturedCardItem } from "./ui/card-grid";
@@ -40,7 +41,7 @@ function RecentMemories({ onOpen }: { onOpen: (id: string, tab: MemoryTab) => vo
         async function readRecent() {
             // 只讀本機已存的記憶。逐位讀取，避免同時載入所有角色的向量。
             const recent: RecentEntry[] = [];
-            for (const character of loadCharacters()) {
+            for (const character of visibleCharacters("resources", loadCharacters())) {
                 if (closed) return;
                 const entries = await loadMemoryEntries(character.id, { strict: true });
                 for (const entry of entries.filter(e => e.type !== "cognition" && e.content.trim()).slice(-5)) {

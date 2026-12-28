@@ -8,6 +8,7 @@ import { PageShell } from "@/components/ui/page-shell";
 import { useHomeGlass } from "@/components/ui/use-home-glass";
 import { Toggle } from "@/components/ui/form";
 import { loadCharacters, saveCharacters } from "@/lib/character-storage";
+import { hasCustomOrder, orderCharacters } from "@/lib/character-view";
 import { MEET_OPTIONS, RELATION_OPTIONS, defaultMeetModeForView } from "@/lib/real-world/relationship";
 import { getMostRecentCharacterId } from "@/lib/recent-character";
 import { consumeCharacterDeepLink } from "@/lib/character-deeplink";
@@ -109,8 +110,8 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
     try {
       const recentId = getMostRecentCharacterId();
       const list = loadCharacters().map(c => ({ id: c.id, name: c.name, timeZone: c.timeZone ?? "" }));
-      // 最近聊天的角色排最前面，其餘維持原順序
-      setChars([...list.filter(c => c.id === recentId), ...list.filter(c => c.id !== recentId)]);
+      // 自訂過角色順序就照自訂的；沒有的話最近聊天的排最前面，其餘維持原順序
+      setChars(hasCustomOrder() ? orderCharacters(list) : [...list.filter(c => c.id === recentId), ...list.filter(c => c.id !== recentId)]);
       const linked = consumeCharacterDeepLink("realworld");
       const origin = takeChatInfoOrigin();
       if (linked && list.some(c => c.id === linked)) {

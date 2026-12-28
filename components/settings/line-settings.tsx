@@ -14,6 +14,7 @@ import {
 import { getLineBotStatus } from "@/lib/use-line-bridge";
 import { fetchLineServerConfig, saveLineWhitelistRemote, resetLineOwnerRemote } from "@/lib/line-bridge";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import type { Character } from "@/lib/character-types";
 import { Toggle, Select } from "@/components/ui/form";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
@@ -81,7 +82,7 @@ export function LineSettings() {
 
     useEffect(() => {
         setBots(loadLineBots());
-        setCharacters(loadCharacters());
+        setCharacters(orderCharacters(loadCharacters()));
         setServerConfig(loadLineServerConfig());
         void refreshServer();
         const handler = () => refresh();
@@ -104,7 +105,7 @@ export function LineSettings() {
     };
 
     const openAdd = () => {
-        const list = loadCharacters();
+        const list = orderCharacters(loadCharacters());
         setNewCharacterId(list[0]?.id || "");
         setNewToken("");
         setAddError("");

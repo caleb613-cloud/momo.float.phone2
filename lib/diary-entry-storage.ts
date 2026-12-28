@@ -1,3 +1,5 @@
+import { clipText } from "./clip-text";
+import { compareTime } from "./time-order";
 import { kvGet, kvKeysWithPrefix, kvRemove, kvSet, kvSetAsync, registerKvMigration } from "./kv-db";
 import {
   DEFAULT_DIARY_ENTRY_TIMER_SETTINGS,
@@ -197,7 +199,7 @@ export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
       : new Date().toISOString();
   const body = cleanMultilineText(record.body ?? record.content ?? record.text, 6000);
   const blocks = normalizeBlocks(record.blocks, body);
-  const title = cleanText(record.title, 80) || body.slice(0, 20) || "未命名日記";
+  const title = cleanText(record.title, 80) || clipText(body, 20) || "未命名日記";
   const photo = normalizePhoto(record.photo);
 
   return {
@@ -223,7 +225,7 @@ export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
   };
 }
 
-const newestFirst = (a: DiaryEntry, b: DiaryEntry) => b.createdAt.localeCompare(a.createdAt);
+const newestFirst = (a: DiaryEntry, b: DiaryEntry) => compareTime(b.createdAt, a.createdAt);
 /** 每一段照原文記一次解析結果：內容沒變就不重讀 */
 const parsedSegments = new Map<string, { raw: string; entries: DiaryEntry[]; broken: boolean }>();
 function readSegment(key: string): DiaryEntry[] {
@@ -341,7 +343,7 @@ export function createDiaryEntry(input: DiaryEntryInput): DiaryEntry {
     id: generateId("diary_entry"),
     characterId: cleanText(input.characterId, 120),
     characterName: cleanText(input.characterName, 80) || "角色",
-    title: cleanText(input.title, 80) || body.slice(0, 20) || "未命名日記",
+    title: cleanText(input.title, 80) || clipText(body, 20) || "未命名日記",
     dateLabel: cleanText(input.dateLabel, 40) || formatDateLabel(now),
     mood: cleanText(input.mood, 60),
     weather: cleanText(input.weather, 60),

@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { toLegacyXiaohongshuWording, XIAOHONGSHU_FACTORY_UPGRADES } from "./preset-factory-compat";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { resolveUserIdentity } from "./settings-storage";
@@ -278,7 +279,7 @@ export function normalizeXiaohongshuNote(raw: unknown): XiaohongshuNote | null {
     source: record.source === "user" || record.source === "character" ? record.source : "npc",
     authorId: cleanText(record.authorId ?? record.author_id, 120) || makeXiaohongshuNpcId(authorName || "小紅書使用者"),
     authorName: authorName || "小紅書使用者",
-    title: title || body.slice(0, 18) || "未命名筆記",
+    title: title || clipText(body, 18) || "未命名筆記",
     body,
     videoDescription: cleanMultiline(record.videoDescription ?? record.video_description, 500) || undefined,
     coverIcon: cleanText(record.coverIcon ?? record.cover_icon, 8) || "✦",

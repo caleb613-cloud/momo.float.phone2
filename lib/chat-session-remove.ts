@@ -6,6 +6,7 @@
 import { deleteChatSession } from "./chat-storage";
 import { clearChatOfflineTurns } from "./chat-offline-storage";
 import { cancelBackgroundGeneration, cancelFollowUp } from "./follow-up-service";
+import { dropReveal } from "./reveal-queue";
 import { clearTimedWakeSchedule } from "./timed-wake-storage";
 import { saveStatusRegionConfig } from "./chat-status-region";
 import { setSessionKeyboardAutoSendDebounce, setSessionKeyboardAutoSendEnabled } from "./keyboard-auto-send-config";
@@ -20,6 +21,7 @@ const CHAT_THEATER_MODE_PREFIX = "chat-theater-mode:";
 export function removeChatSessionCompletely(sessionId: string): void {
     // 先掐掉可能還在往會話裡寫訊息的後臺任務
     cancelBackgroundGeneration(sessionId);
+    dropReveal(sessionId);
     cancelFollowUp(sessionId);
     clearTimedWakeSchedule(sessionId);
 

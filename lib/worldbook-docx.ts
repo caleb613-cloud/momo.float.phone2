@@ -3,6 +3,7 @@
  * 只產生「草稿」，使用者在預覽裡改過、按確認後才轉成一般世界書存檔。
  * 不動既有 JSON 匯入流程。
  */
+import { clipText } from "@/lib/clip-text";
 import type { WorldBookEntry } from "@/lib/settings-types";
 
 export type DocxParagraph = {
@@ -205,7 +206,7 @@ function draftId(): string {
 
 function makeDraft(title: string, lines: string[]): DocxEntryDraft {
     const content = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-    const clean = cleanTitle(title) || content.split("\n")[0].slice(0, 20) || "未命名條目";
+    const clean = cleanTitle(title) || clipText(content.split("\n")[0], 20) || "未命名條目";
     return { id: draftId(), title: clean, keys: guessDocxKeys(title || clean, content).join(", "), content, constant: false };
 }
 

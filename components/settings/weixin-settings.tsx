@@ -26,6 +26,7 @@ import { weixinNoReplyReason } from "@/lib/weixin-reply-hint";
 import { getWeixinCloudDeployedAt, loadWeixinCloudScheduled, saveWeixinCloudScheduled } from "@/lib/cloud-deploy-status";
 import { getLoginQrCode, pollQrCodeStatus, type QrLoginStatus } from "@/lib/weixin-bridge";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import type { Character } from "@/lib/character-types";
 import { Toggle, Select } from "@/components/ui/form";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
@@ -74,7 +75,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
 
     useEffect(() => {
         setBots(loadWeixinBots());
-        setCharacters(loadCharacters());
+        setCharacters(orderCharacters(loadCharacters()));
         setCloudSyncConfig(loadWeixinCloudSyncConfig());
     }, []);
 

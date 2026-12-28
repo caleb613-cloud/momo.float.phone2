@@ -1,4 +1,5 @@
 // lib/vocab.ts — 背單字：Leitner 間隔複習、錯題本與結束時的陪伴一句。
+import { isRealIsoDate } from "./calendar-utils";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { localDateString } from "./future-letters";
 import { createOrGetSession, pushChatMessage } from "./chat-storage";
@@ -38,12 +39,14 @@ export function loadVocab(): VocabWord[] {
     const p = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(p)) return [];
     const today = localDateString();
-    // 少了複習日、格數的補上，不然那個字永遠輪不到
+    const ids = new Set((p as VocabWord[]).map(w => w?.id));
+    const freshId = (i: number) => { let n = i; while (ids.has(`vw_fix_${n}`)) n += 1; ids.add(`vw_fix_${n}`); return `vw_fix_${n}`; };
+    // 少了複習日、格數（或日期讀不懂）的補上，不然那個字永遠輪不到
     return (p as VocabWord[]).filter(w => w && typeof w.word === "string" && typeof w.meaning === "string").map((w, i) => ({
       ...w,
-      id: typeof w.id === "string" && w.id ? w.id : `vw_fix_${i}`,
+      id: typeof w.id === "string" && w.id ? w.id : freshId(i),
       box: Number.isFinite(w.box) ? Math.max(1, Math.min(LEITNER_DAYS.length, Math.round(w.box))) : 1,
-      due: typeof w.due === "string" && w.due ? w.due : today,
+      due: typeof w.due === "string" && isRealIsoDate(w.due) ? w.due : today,
       wrong: Number.isFinite(w.wrong) ? w.wrong : 0,
     }));
   } catch {

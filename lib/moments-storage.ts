@@ -397,7 +397,7 @@ export type MomentsInteractionConfig = {
     autoPostDays?: Record<string, MomentsPostDays>;
 };
 
-/** 改幾位角色的發文天數並重排；範圍不合就不存、回 false。朋友圈設定和「自動用 API」頁共用 */
+/** 改幾位角色的發文天數並重排；範圍不合就不存、回 false。朋友圈設定和「主動功能」頁共用 */
 export function saveAutoPostDays(characterIds: readonly string[], days: MomentsPostDays): boolean {
     const config = loadMomentsConfig();
     const patch = setAutoPostDaysPatch(config, characterIds, days);

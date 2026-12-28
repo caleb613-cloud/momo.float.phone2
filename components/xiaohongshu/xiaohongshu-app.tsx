@@ -1,5 +1,6 @@
 "use client";
 
+import { halfWidthDigits } from "@/lib/number-draft";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type TouchEvent, type UIEvent, type WheelEvent } from "react";
 import { noticeSaveError } from "@/lib/storage-health";
 import { ShareFat } from "@phosphor-icons/react";
@@ -28,6 +29,9 @@ import {
 
 import { getChatImageFromIndexedDB, saveChatImageToIndexedDB } from "@/lib/chat-asset-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { hiddenIdsIn, isHiddenIn, orderByCharacter } from "@/lib/character-view";
+import { useCharacterView, useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import { incrementEventCounter } from "@/lib/memory-storage";
 import { maybeRunSummarization } from "@/lib/memory-summarizer";
@@ -195,7 +199,7 @@ function parseCompactCountLabel(value: string): number {
 }
 
 function parseNotificationCountFromText(text: string): number {
-  const match = text.match(/等\s*([0-9][\d.,，]*(?:\.\d+)?\s*(?:[kKwW萬千])?)\s*人/);
+  const match = halfWidthDigits(text).match(/等\s*([0-9][\d.,，]*(?:\.\d+)?\s*(?:[kKwW萬千])?)\s*人/);
   return match ? parseCompactCountLabel(match[1]) : 1;
 }
 
@@ -811,17 +815,29 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   // 筆記多時先畫看得到的，快捲到底再接著畫（每欄幾張）
   const [notesPerColumn, setNotesPerColumn] = useState(XHS_NOTES_STEP);
 
-  const selectedNote = selectedNoteId ? state.notes.find(note => note.id === selectedNoteId) ?? null : null;
+  // 隱藏的角色：選單、貼文、通知都先不列（資料照留）；按生成時也不叫他
+  const characterView = useCharacterView();
+  const pickable = useVisibleCharacters("xiaohongshu", characters);
+  const shownNotes = useMemo(() => {
+    const hidden = new Set(hiddenIdsIn("xiaohongshu"));
+    return hidden.size ? state.notes.filter(note => note.source !== "character" || !hidden.has(note.authorId)) : state.notes;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.notes, characterView]);
+  const hiddenNames = new Set(characters.filter(item => isHiddenIn("xiaohongshu", item.id)).flatMap(item => [item.name, resolveCharacterXiaohongshuDisplayName(item)]));
+  const shownNotifications = hiddenNames.size ? state.notifications.filter(item => !hiddenNames.has(item.threadName?.trim() || item.actorName)) : state.notifications;
+  const joining = (ids: string[]) => ids.filter(id => !isHiddenIn("xiaohongshu", id));
+
+  const selectedNote = selectedNoteId ? shownNotes.find(note => note.id === selectedNoteId) ?? null : null;
   const requestClose = () => onClose(busy !== "idle");
   const commentComposerExpanded = commentComposerFocused || Boolean(commentDraft.trim()) || Boolean(replyTarget) || commentEmojiOpen || commentMentionOpen;
-  const unreadCount = state.notifications.reduce((total, item) => total + notificationUnreadWeight(item), 0);
-  const engagementUnreadCount = state.notifications.reduce((total, item) => {
+  const unreadCount = shownNotifications.reduce((total, item) => total + notificationUnreadWeight(item), 0);
+  const engagementUnreadCount = shownNotifications.reduce((total, item) => {
     if (item.type !== "like" && item.type !== "save") return total;
     return total + notificationUnreadWeight(item);
   }, 0);
-  const followUnreadCount = state.notifications.filter(item => item.unread && item.type === "follow").length;
-  const commentUnreadCount = state.notifications.filter(item => item.unread && item.type === "comment").length;
-  const dmNotifications = state.notifications.filter(item => item.type === "dm");
+  const followUnreadCount = shownNotifications.filter(item => item.unread && item.type === "follow").length;
+  const commentUnreadCount = shownNotifications.filter(item => item.unread && item.type === "comment").length;
+  const dmNotifications = shownNotifications.filter(item => item.type === "dm");
   const dmThreads = useMemo<XiaohongshuDmThread[]>(() => {
     const groups = new Map<string, XiaohongshuNotification[]>();
     dmNotifications.forEach((notice) => {
@@ -848,7 +864,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   const mainViewKey = selectedTab === "home" ? `home:${homeFeedTab}` : selectedTab === "messages" ? `messages:${messagePanel ?? ""}` : selectedTab;
   const selectedDmThread = selectedDmThreadId ? dmThreads.find(thread => thread.id === selectedDmThreadId) ?? null : null;
   const selectedMessageNotifications = messagePanel
-    ? state.notifications.filter(item => messagePanel === "engagement" ? item.type === "like" || item.type === "save" : item.type === messagePanel)
+    ? shownNotifications.filter(item => messagePanel === "engagement" ? item.type === "like" || item.type === "save" : item.type === messagePanel)
     : [];
   const selectedMessagePanelLabel = messagePanel === "engagement" ? "按讚和收藏" : messagePanel === "follow" ? "新增關注" : messagePanel === "comment" ? "評論" : "";
   const selectedMessagePanelTitle = messagePanel === "engagement" ? "收到的贊和收藏" : selectedMessagePanelLabel;
@@ -866,10 +882,10 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
 
   const hiddenFeedNoteIds = useMemo(() => new Set(state.feedHiddenNoteIds), [state.feedHiddenNoteIds]);
   const followedAccountKeys = useMemo(() => new Set(state.socialGraph.following.map(accountKey)), [state.socialGraph.following]);
-  const discoverNotes = useMemo(() => state.notes.filter(note => note.type === "post" && note.feedScope !== "nearby" && !hiddenFeedNoteIds.has(note.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [hiddenFeedNoteIds, state.notes]);
-  const nearbyNotes = useMemo(() => state.notes.filter(note => note.type === "post" && note.feedScope === "nearby" && !hiddenFeedNoteIds.has(note.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [hiddenFeedNoteIds, state.notes]);
-  const followedNotes = useMemo(() => state.notes.filter(note => note.source !== "user" && !hiddenFeedNoteIds.has(note.id) && followedAccountKeys.has(noteAuthorKey(note))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [followedAccountKeys, hiddenFeedNoteIds, state.notes]);
-  const videoNotes = useMemo(() => state.notes.filter(note => note.type === "video" && !hiddenFeedNoteIds.has(note.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [hiddenFeedNoteIds, state.notes]);
+  const discoverNotes = useMemo(() => shownNotes.filter(note => note.type === "post" && note.feedScope !== "nearby" && !hiddenFeedNoteIds.has(note.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [hiddenFeedNoteIds, shownNotes]);
+  const nearbyNotes = useMemo(() => shownNotes.filter(note => note.type === "post" && note.feedScope === "nearby" && !hiddenFeedNoteIds.has(note.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [hiddenFeedNoteIds, shownNotes]);
+  const followedNotes = useMemo(() => shownNotes.filter(note => note.source !== "user" && !hiddenFeedNoteIds.has(note.id) && followedAccountKeys.has(noteAuthorKey(note))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [followedAccountKeys, hiddenFeedNoteIds, shownNotes]);
+  const videoNotes = useMemo(() => shownNotes.filter(note => note.type === "video" && !hiddenFeedNoteIds.has(note.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [hiddenFeedNoteIds, shownNotes]);
   const activeHomeNotes = homeFeedTab === "follow" ? followedNotes : homeFeedTab === "video" ? videoNotes : discoverNotes;
   const activeVideoNoteIndex = useMemo(() => videoNotes.findIndex(note => note.id === selectedNoteId), [selectedNoteId, videoNotes]);
   const activeVideoCaption = selectedNote?.type === "video" ? selectedNote.body : "";
@@ -893,10 +909,10 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
             ]
           : [];
     const idSet = new Set(ids);
-    return state.notes
+    return shownNotes
       .filter(note => idSet.has(note.id))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [myNotes, profileTab, state.notes, state.userInteractions]);
+  }, [myNotes, profileTab, shownNotes, state.notes, state.userInteractions]);
   const homeColumns = useMemo(() => splitColumns(activeHomeNotes), [activeHomeNotes]);
   const nearbyColumns = useMemo(() => splitColumns(nearbyNotes), [nearbyNotes]);
   const profileColumns = useMemo(() => splitColumns(profileNotes), [profileNotes]);
@@ -938,8 +954,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     return map;
   }, [characters]);
   const followedMentionCharacters = useMemo(() => {
-    const characterById = new Map(characters.map(character => [character.id, character]));
-    return state.socialGraph.following
+    const characterById = new Map(pickable.map(character => [character.id, character]));
+    return orderByCharacter(state.socialGraph.following, account => account.id)
       .filter(account => account.type === "character")
       .map(account => {
         const character = characterById.get(account.id);
@@ -952,7 +968,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
         };
       })
       .filter((item): item is { account: XiaohongshuAccount; character: Character; displayName: string; avatar: string } => Boolean(item));
-  }, [characters, state.socialGraph.following]);
+  }, [pickable, state.socialGraph.following]);
 
   function findMentionCharacterInText(text: string): Character | undefined {
     return [...followedMentionCharacters]
@@ -1450,7 +1466,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }
 
   async function generateCharacterActivityState(baseState: XiaohongshuState, activeSettings: XiaohongshuState["settings"]): Promise<XiaohongshuState> {
-    const ids = activeSettings.participantCharacterIds;
+    const ids = joining(activeSettings.participantCharacterIds);
     let current = baseState;
     if (ids.length === 0) return current;
 
@@ -1535,7 +1551,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       setBusy("npc-feed");
       const { state: withNpc } = await generateNpcFeedState(state, activeSettings);
 
-      if (activeSettings.participantCharacterIds.length > 0) {
+      if (joining(activeSettings.participantCharacterIds).length > 0) {
         setBusy("character-activity");
         await generateCharacterActivityState(withNpc, activeSettings);
       }
@@ -1727,7 +1743,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       current = commitGenerated(current, nextAfterNpc);
 
       setBusy("character-reaction");
-      for (const characterId of current.settings.participantCharacterIds) {
+      for (const characterId of joining(current.settings.participantCharacterIds)) {
         if (Math.random() * 100 > current.settings.sendToCharacterProbability) continue;
         const character = characters.find(item => item.id === characterId);
         if (!character) continue;
@@ -3317,10 +3333,10 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
               <div className="xhs-profile-edit-field">
                 <span className="xhs-profile-edit-section-title">PARTICIPANTS <em>參與角色</em></span>
                 <div className="xhs-settings-edit-participants">
-                  {characters.length === 0 ? (
-                    <span className="xhs-settings-edit-participants-empty">還沒有角色</span>
+                  {pickable.length === 0 ? (
+                    <span className="xhs-settings-edit-participants-empty"><span><NoOneHere hidden={characters.length > 0}>還沒有角色</NoOneHere></span></span>
                   ) : (
-                    characters.map((character) => {
+                    pickable.map((character) => {
                       const selected = settingsDraft.participantCharacterIds.includes(character.id);
                       return (
                         <button

@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import { CLOUD_BACKUP_BUCKET, normalizeBackupUrl } from "@/lib/cloud-backup/config";
 import { pollRealityBridgeNow, REALITY_BRIDGE_FEED_UPDATED_EVENT } from "@/components/reality-bridge-scheduler";
 import {
@@ -278,7 +279,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
   const [screenWizMax, setScreenWizMax] = useState(1);
   const [dataSnapshot, setDataSnapshot] = useState<{ text: string; updatedAt?: string } | "none" | null>(null);
   const [dataSnapshotBusy, setDataSnapshotBusy] = useState(false);
-  const characters = useMemo(() => loadCharacters().map(c => ({ id: c.id, name: c.name })), []);
+  const characters = useMemo(() => orderCharacters(loadCharacters()).map(c => ({ id: c.id, name: c.name })), []);
   const charName = useCallback((id?: string) => characters.find(c => c.id === id)?.name ?? "角色", [characters]);
   const { config, ready } = bridgeConnection();
 

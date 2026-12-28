@@ -5,6 +5,7 @@ import "./market.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { hydrateKvDb, kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderByCharacter } from "@/lib/character-view";
 import { loadChatContacts } from "@/lib/chat-storage";
 import {
     checkImportFileForDestination,
@@ -418,7 +419,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
         // ChatSession.contactId 存的是「角色 id」（全倉 createOrGetSession 都傳角色 id，
         // chat-storage 也用它反查角色名）。這裡必須給 characterId，給 contact.id 會建出
         // 一個誰都匹配不上的游離會話，CSS 寫進去等於扔了。
-        return loadChatContacts().map(contact => ({
+        return orderByCharacter(loadChatContacts(), contact => contact.characterId).map(contact => ({
             contactId: contact.characterId,
             name: contact.nickname || characters.find(c => c.id === contact.characterId)?.name || "未知角色",
         }));

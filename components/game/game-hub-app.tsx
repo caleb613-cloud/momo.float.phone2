@@ -100,6 +100,9 @@ import type {
   GameTemplateDraft,
 } from "@/lib/game-types";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { ErrorText } from "@/components/ui/error-text";
+import { ALL_HIDDEN_MESSAGE } from "@/lib/provider-error-text";
 import { useReturnScroll } from "@/lib/use-return-scroll";
 import type { Character } from "@/lib/character-types";
 import type { LLMMessage } from "@/lib/llm-prompt-assembler";
@@ -2330,7 +2333,9 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     }
 
     if (action === "listAvailableCharacters") {
-      return characters.map(character => ({
+      const pickable = visibleCharacters("game", characters);
+      if (characters.length > 0 && pickable.length === 0) showNotice("error", ALL_HIDDEN_MESSAGE);
+      return pickable.map(character => ({
         id: character.id,
         name: character.name,
         avatar: character.avatar || "",
@@ -2441,8 +2446,10 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       ensureChosen(characterIds);
       const playerIdentity = resolveUserIdentity(undefined, "game");
       const playerName = playerIdentity?.name?.trim() || state.displayName || "玩家";
-      const existingEventIds = new Set((loadGameState().gameEvents ?? []).map(item => item.id));
-      const fresh = characterIds.filter(characterId => !eventId || !existingEventIds.has(`${eventId}:${characterId}`));
+      // 編號是各個遊戲自己取的，不同遊戲可能一樣：這個遊戲記過的才算重複
+      const existingEventIds = new Set((loadGameState().gameEvents ?? []).filter(item => item.localGameId === runtimeGame.localId).map(item => item.id));
+      const eventKey = (characterId: string) => `${runtimeGame.localId}:${eventId}:${characterId}`;
+      const fresh = characterIds.filter(characterId => !eventId || !(existingEventIds.has(eventKey(characterId)) || existingEventIds.has(`${eventId}:${characterId}`)));
       if (fresh.length === 0) return { ok: true, recorded: 0, duplicate: true };
       const eventSlot = gameEventLimiter.tryAcquire(runtimeGame.localId);
       if (!eventSlot.ok) throw new Error(describeCallLimit(eventSlot.reason, GAME_EVENT_LIMIT));
@@ -2460,7 +2467,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
           characterName: character.name,
           playerName,
           summary,
-          eventId: eventId ? `${eventId}:${characterId}` : undefined,
+          eventId: eventId ? eventKey(characterId) : undefined,
         });
         nextState = result.state;
         if (result.entry) {
@@ -3458,7 +3465,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
 
       {notice ? (
         <div key={notice.id} className={`game-toast game-toast--${notice.tone}`} role="status">
-          {notice.text}
+          <ErrorText text={notice.text} comeBack />
         </div>
       ) : null}
 

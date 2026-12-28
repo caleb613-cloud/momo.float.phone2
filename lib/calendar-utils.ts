@@ -24,7 +24,7 @@ export function isCalendarColorKey(value: unknown): value is CalendarColorKey {
   return typeof value === "string" && (CALENDAR_COLOR_KEYS as string[]).includes(value);
 }
 
-const EMOJI_SEQUENCE_RE = /\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*/u;
+const EMOJI_SEQUENCE_RE = /\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]?(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]?)*/u;
 
 /** 事項 emoji：從輸入中提取第一個 emoji 序列；沒有 emoji 時返回空串。 */
 export function sanitizeScheduleEmoji(value: unknown): string {
@@ -40,6 +40,12 @@ export function formatIsoDate(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+/** YYYY-MM-DD，而且真的有這一天（2 月 30 日不算） */
+export function isRealIsoDate(value: string): boolean {
+  const [y, m, d] = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split("-").map(Number) : [];
+  return Boolean(y) && formatIsoDate(new Date(y, m - 1, d)) === value;
 }
 
 export function parseIsoDate(dateText: string): Date {
