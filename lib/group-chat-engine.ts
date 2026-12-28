@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { buildGroupExtrasPrompt, extraSpeaker, groupExtrasOf, onlyExtraWords, withExtras } from "./group-extras";
 import { summarizedMark } from "./short-term-assembler";
 import { missingSummaryRequest, privateSummaries } from "./round-summary";
 import { foldDroppedTurns, keptWords } from "./story-continuity";
@@ -140,6 +141,7 @@ export function annotateGroupHistory(
 ): ChatMessage[] {
     const chars = loadCharacters();
     const charMap = new Map(chars.map(c => [c.id, c.name]));
+    if (messages.some(msg => extraSpeaker(msg))) for (const item of groupExtrasOf(loadChatSessions().find(s => s.id === messages[0].sessionId))) charMap.set(item.id, item.name);
 
     return messages.map(msg => {
         if (msg.role === "system") return msg;
@@ -342,6 +344,7 @@ export function groupTopicLines(messages: ChatMessage[], participantIds: string[
         && msg.mediaType !== "tool_call" && msg.mediaType !== "tool_result" && msg.mediaType !== "tool_notice"
         && msg.mediaType !== "system_instruction" && (msg.content?.trim() || msg.mediaType));
     return annotateGroupHistory(usable, participantIds, userName)
+        .map(msg => { const who = extraSpeaker(msg); return who ? { ...msg, content: msg.content.replace(/^\[[^\]]*\]/, `[${who}]`) } : msg; })
         .map(msg => ({ id: msg.id, at: msg.createdAt, text: msg.content.replace(/\s+/g, " ").trim().slice(0, 300) }))
         .filter(line => line.text);
 }
@@ -386,6 +389,8 @@ function safeRealWorldGroupBlock(members: Array<{ id: string; name: string }>, u
 /**
  * Shared prompt builder for group chat — used by both generate and preview.
  */
+const extrasTalk = (tags: readonly string[], profile?: unknown): boolean => tags.includes("group_chat") && tags.includes("text") && !tags.includes("offline") && !profile;
+
 export type GroupChatPromptBuildOptions = {
     appTags?: string[];
     excludeOfflineSessionId?: string;
@@ -694,6 +699,9 @@ async function buildGroupChatPromptMessages(
         ].filter(Boolean).join("\n\n"),
     });
     if (activeAppTags.includes("group_chat")) llmMessages.push({ role: "system", content: GROUP_SHARED_PAST_RULE });
+    // 群裡的路人：只有打字聊天時會出現；線下、通話、自訂 App 都不帶
+    const extras = extrasTalk(activeAppTags, promptProfile) ? groupExtrasOf(session) : [];
+    if (extras.length) llmMessages.push({ role: "system", content: buildGroupExtrasPrompt(extras, { members: memberNames, user: userName, spectator: session.isSpectator }) });
     // 她說過不要再提的事、哪個成員最近一直重複同一件事：私聊、群聊、線下都帶
     if (!session.isSpectator && activeAppTags.includes("group_chat")) {
         try {
@@ -1070,6 +1078,9 @@ export async function generateGroupChatCompletion(
     const chars = loadCharacters();
     const participantIds = session.participantIds || [];
 
+    // 路人只認得他說的話；動作一律只有成員能做
+    const speakers = extrasTalk(appTags, options?.promptProfile) ? withExtras(nameToId, session) : nameToId;
+
     const MAX_TOOL_ROUNDS = 5;
     const meta = { characterName: `群聊:${session.groupName || "群聊"}` };
     let finalRawOutput = "";
@@ -1165,7 +1176,7 @@ export async function generateGroupChatCompletion(
         // Push text to UI immediately before tool execution (parse per-character for proper avatar/name)
         if (callbacks?.onTextPart) {
             throwIfAborted(options?.signal);
-            const intermediateResults = parseGroupChatResponse(filteredOutput, nameToId, userName);
+            const intermediateResults = onlyExtraWords(parseGroupChatResponse(filteredOutput, speakers, userName));
             const responseRoundId = createResponseRoundId();
             const editableResponseText = buildEditableGroupRoundText(intermediateResults);
             for (const r of intermediateResults) {
@@ -1330,7 +1341,7 @@ export async function generateGroupChatCompletion(
 
     // Parse final output into per-character results
     throwIfAborted(options?.signal);
-    const parsed = parseGroupChatResponse(finalRawOutput, nameToId, userName);
+    const parsed = onlyExtraWords(parseGroupChatResponse(finalRawOutput, speakers, userName));
 
     const finalResults: typeof parsed = [];
     for (const r of parsed) {

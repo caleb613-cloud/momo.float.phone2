@@ -102,6 +102,8 @@ export type ChatSession = {
     groupAdminIds?: string[]; // characterId | "self"
     groupMutes?: Record<string, string>; // (characterId | "self") → mute expiry ISO
     allowAdminActionsOnUser?: boolean; // characters may kick/mute the user (default off)
+    /** 群裡的路人（lib/group-extras.ts）；沒有就跟以前一樣 */
+    groupExtras?: Array<{ id: string; name: string; intro: string; avatar?: string }>;
     isSpectator?: boolean; // 圍觀群：使用者不在群內，只能生成/線下
     /** 成員進出的時間（lib/group-membership.ts）：進群前、離群後的內容不算他看過 */
     memberChanges?: Array<{ id: string; type: "join" | "leave"; at: string }>;
