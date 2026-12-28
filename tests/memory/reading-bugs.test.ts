@@ -32,10 +32,13 @@ function shelfDb() {
         async put(row: Any) { fault.op?.(this.name, "put"); this.rows.set(row[this.key], structuredClone(row)); }
         async bulkPut(rows: Any[]) { for (const row of rows) await this.put(row); }
         async delete(id: string) { fault.op?.(this.name, "delete"); this.rows.delete(id); }
+        async bulkGet(ids: string[]) { return ids.map(id => this.rows.get(id)); }
+        async bulkDelete(ids: string[]) { for (const id of ids) await this.delete(id); }
         async toArray() { return [...this.rows.values()].map(row => structuredClone(row)); }
         orderBy(field: string) { return { reverse: () => ({ toArray: async () => (await this.toArray()).sort((a, b) => a[field] < b[field] ? 1 : -1) }) }; }
         where(field: string) {
             const pick = (match: (row: Any) => boolean) => ({
+                count: async () => (await this.toArray()).filter(match).length,
                 toArray: async () => (await this.toArray()).filter(match), sortBy: async (by: string) => (await this.toArray()).filter(match).sort((a, b) => a[by] - b[by]),
                 delete: async () => { fault.op?.(this.name, "delete"); for (const [id, row] of this.rows) if (match(row)) this.rows.delete(id); },
             });
@@ -286,4 +289,23 @@ test("打開閱讀：書架讀不到有得重試、有得離開；換書整個�
     fail = false; press("再試一次"); await tick();
     for (const id of ["a", "b"]) { draw().find(x => x.props.onOpenBook)!.props.onOpenBook(book(id)); draw().find(x => x.props.book)!.props.onBack(); draw(); }
     assert.equal(new Set(keys).size, 2); assert.deepEqual(keys.at(-1), "b");
+});
+
+test("劃線、批註、書籤：存、併、刪；刪書一起刪、別本不動；刪他的批註會記下那幾段", async () => {
+    const db = shelfDb(), tab = db.tab();
+    await tab.addBook(book()); await tab.addBook(book("b2"));
+    const mark = (id: string, bookId = "b1", over = {}) => ({ id, bookId, kind: "text" as const, chapterIndex: 0, paragraphIndex: 0, start: 0, end: 1, quote: "河", createdAt: "2026-01-0" + id.at(-1) + "T00:00:00Z", ...over });
+    assert.equal(await tab.saveMark(mark("m1")), true); await tab.saveMark(mark("m2")); await tab.saveMark(mark("m3", "b2"));
+    await tab.saveMark(mark("m4"), ["m1"]);
+    assert.deepEqual((await tab.loadMarks("b1")).map(item => item.id), ["m2", "m4"]);
+    assert.equal(await tab.saveMark(mark("m9", "沒有這本")), false);
+    const his = (id: string, paragraphIndex: number, bookId = "b1") => ({ id, bookId, chapterIndex: 0, paragraphIndex, characterId: "a", characterName: "周遠", content: "字", createdAt: "" });
+    await tab.saveAnnotations([his("n1", 0), his("n2", 1), his("n3", 2), his("n4", 0, "b2")]);
+    assert.deepEqual(await tab.countBookNotes("b1"), { marks: 2, notes: 3 });
+    assert.equal((await tab.removeAnnotationsForGood("b1", ["n1", "n2", "n4"])).length, 2, "別本的不刪");
+    assert.deepEqual((await tab.loadBookAnnotations("b1")).map(item => item.id), ["n3"]);
+    assert.deepEqual([...await db.tab().loadNoteSkips("b1")], ["0:0", "0:1"], "重開也記得");
+    await tab.clearNoteSkips("b1", [{ chapterIndex: 0, paragraphIndex: 0 }]); assert.deepEqual([...await tab.loadNoteSkips("b1")], ["0:1"]);
+    await tab.deleteBook("b1");
+    assert.deepEqual([...db.data.marks.keys()], ["m3"]); assert.equal(db.data.noteSkips.size, 0); assert.deepEqual([...db.data.annotations.keys()], ["n4"]);
 });

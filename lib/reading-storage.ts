@@ -1,9 +1,9 @@
 // lib/reading-storage.ts — Dexie IndexedDB persistence for Reading feature.
 
 import Dexie from "dexie";
-import type { Book, BookChapter, ReadingProgress, ReadingAnnotation } from "./reading-types";
+import type { Book, BookChapter, ReadingProgress, ReadingAnnotation, ReadingMark, ReadingNoteSkip } from "./reading-types";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
-import { forgetReadingBook, forgetReadingNote, refreshReadingNote } from "./reading-together";
+import { forgetReadingBook, forgetReadingMark, forgetReadingNote, refreshReadingMark, refreshReadingNote } from "./reading-together";
 import { DEFAULT_READING_BILINGUAL_PROMPT } from "./bilingual-prompt-defaults";
 
 // ── Database ──
@@ -14,6 +14,8 @@ class ReadingDB extends Dexie {
     progress!: Dexie.Table<ReadingProgress, string>;
     annotations!: Dexie.Table<ReadingAnnotation, string>;
     rawFiles!: Dexie.Table<{ bookId: string; data: Blob }, string>;
+    marks!: Dexie.Table<ReadingMark, string>;
+    noteSkips!: Dexie.Table<ReadingNoteSkip, string>;
 
     constructor() {
         super("reading-db");
@@ -35,6 +37,16 @@ class ReadingDB extends Dexie {
             progress: "bookId",
             annotations: "id, [bookId+chapterIndex]",
             rawFiles: "bookId",
+        });
+        // 只多兩張表：她的劃線、批註、書籤，和她刪過角色批註的段落
+        this.version(4).stores({
+            books: "id, createdAt",
+            chapters: "id, bookId, [bookId+index]",
+            progress: "bookId",
+            annotations: "id, [bookId+chapterIndex]",
+            rawFiles: "bookId",
+            marks: "id, bookId",
+            noteSkips: "id, bookId",
         });
     }
 }
@@ -145,11 +157,13 @@ export async function updateBook(book: Book): Promise<void> {
 
 export async function deleteBook(bookId: string): Promise<void> {
     // 一起成功或一起不動：中途出錯不會只剩一半
-    await db.transaction("rw", db.books, db.chapters, db.progress, db.annotations, async () => {
+    await db.transaction("rw", [db.books, db.chapters, db.progress, db.annotations, db.marks, db.noteSkips], async () => {
         await db.books.delete(bookId);
         await db.chapters.where("bookId").equals(bookId).delete();
         await db.progress.delete(bookId);
         await db.annotations.where("[bookId+chapterIndex]").between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]).delete();
+        await db.marks.where("bookId").equals(bookId).delete();
+        await db.noteSkips.where("bookId").equals(bookId).delete();
     });
     forgetReadingBook(bookId);
     await deleteRawFile(bookId).catch(() => {});
@@ -252,6 +266,63 @@ export async function deleteAnnotation(annotationId: string): Promise<void> {
     if (cached) {
         _annotationsCache.set(key, cached.filter((annotation) => annotation.id !== annotationId));
     }
+}
+
+/** 整本書的角色批註 */
+export async function loadBookAnnotations(bookId: string): Promise<ReadingAnnotation[]> {
+    return db.annotations.where("[bookId+chapterIndex]").between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]).toArray();
+}
+
+/** 她刪掉角色的批註：一次刪完，並記下這幾段，自動批註不再補寫。回傳真的刪掉的 */
+export async function removeAnnotationsForGood(bookId: string, ids: readonly string[]): Promise<ReadingAnnotation[]> {
+    const gone = await db.transaction("rw", db.annotations, db.noteSkips, async () => {
+        const rows = (await db.annotations.bulkGet([...ids])).filter((row): row is ReadingAnnotation => row?.bookId === bookId);
+        await db.annotations.bulkDelete(rows.map((row) => row.id));
+        const at = new Date().toISOString();
+        await db.noteSkips.bulkPut(rows.map((row) => ({ id: skipId(bookId, row.chapterIndex, row.paragraphIndex), bookId, chapterIndex: row.chapterIndex, paragraphIndex: row.paragraphIndex, at })));
+        return rows;
+    });
+    for (const row of gone) {
+        forgetReadingNote(row.id);
+        const key = annotationKey(bookId, row.chapterIndex), cached = _annotationsCache.get(key);
+        if (cached) _annotationsCache.set(key, cached.filter((item) => item.id !== row.id));
+    }
+    return gone;
+}
+
+const skipId = (bookId: string, chapterIndex: number, paragraphIndex: number) => `${bookId}:${chapterIndex}:${paragraphIndex}`;
+/** 這幾段裡，她刪過角色批註的（回傳「章:段」） */
+export async function loadNoteSkips(bookId: string): Promise<Set<string>> {
+    return new Set((await db.noteSkips.where("bookId").equals(bookId).toArray()).map((row) => `${row.chapterIndex}:${row.paragraphIndex}`));
+}
+/** 她自己按「請他批註」又寫好了：那幾段解除 */
+export async function clearNoteSkips(bookId: string, places: readonly { chapterIndex: number; paragraphIndex: number }[]): Promise<void> {
+    await db.noteSkips.bulkDelete(places.map((place) => skipId(bookId, place.chapterIndex, place.paragraphIndex)));
+}
+
+// ── 她的劃線、批註、書籤 ──
+
+export async function loadMarks(bookId: string): Promise<ReadingMark[]> {
+    return (await db.marks.where("bookId").equals(bookId).toArray()).sort((a, b) => a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0);
+}
+/** 存新的、拿掉被併進去的；書已經刪掉就不存，回 false */
+export async function saveMark(mark: ReadingMark, replaced: readonly string[] = []): Promise<boolean> {
+    const saved = await whileBookExists(mark.bookId, db.marks, async () => { await db.marks.bulkDelete([...replaced]); await db.marks.put(mark); });
+    if (!saved) return false;
+    refreshReadingMark(mark);
+    for (const id of replaced) forgetReadingMark(id);
+    return true;
+}
+export async function deleteMarks(ids: readonly string[]): Promise<void> {
+    await db.marks.bulkDelete([...ids]);
+    for (const id of ids) forgetReadingMark(id);
+}
+/** 刪書前告訴她會一起刪掉幾則 */
+export async function countBookNotes(bookId: string): Promise<{ marks: number; notes: number }> {
+    return {
+        marks: await db.marks.where("bookId").equals(bookId).count(),
+        notes: await db.annotations.where("[bookId+chapterIndex]").between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]).count(),
+    };
 }
 
 // ── Reading Interaction Config ──
