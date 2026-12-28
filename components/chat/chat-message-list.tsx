@@ -10,6 +10,7 @@ import { resolveUserIdentity, USER_IDENTITIES_UPDATED_EVENT } from "@/lib/settin
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
 import { addFriend } from "@/lib/add-friend";
+import { greetingFor } from "./chat-contacts-list";
 import { UserProfilePanel } from "./user-profile-panel";
 import { useChatEntrance } from "./use-chat-entrance";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
@@ -138,7 +139,8 @@ export function ChatMessageList({ initialTab = "all", onCloseApp, activeSession,
     // undefined: not searched yet, null: searched and not found, Character: found
 
     const [isSendingRequest, setIsSendingRequest] = useState(false);
-    const [greetingText, setGreetingText] = useState("");
+    // 每個人各寫各的，換人不會帶出寫給上一位的
+    const [greetings, setGreetings] = useState<Record<string, string>>({});
 
     const [showUserProfile, setShowUserProfile] = useState(false);
     const [showContactPicker, setShowContactPicker] = useState(false);
@@ -217,7 +219,7 @@ export function ChatMessageList({ initialTab = "all", onCloseApp, activeSession,
         setSearchQuery("");
         setSearchResult(undefined);
         setIsSendingRequest(false);
-        setGreetingText(identity?.name ? `我是${identity.name}` : "你好");
+        setGreetings({});
     };
 
     const handleMergeDismiss = () => {
@@ -459,12 +461,12 @@ export function ChatMessageList({ initialTab = "all", onCloseApp, activeSession,
                                 <div className="menu-item !items-start">
                                     <textarea
                                         autoFocus
-                                        value={greetingText}
-                                        onChange={e => setGreetingText(e.target.value)}
+                                        value={greetingFor(greetings, searchResult.id, identity?.name)}
+                                        onChange={e => setGreetings(all => ({ ...all, [searchResult.id]: e.target.value }))}
                                         placeholder="寫一句打招呼的話…"
                                         className="ui-textarea ui-input-inline min-h-[60px]"
                                     />
-                                    <button onClick={() => setGreetingText("")} className="ui-bare-btn text-[var(--c-icon)]">
+                                    <button onClick={() => setGreetings(all => ({ ...all, [searchResult.id]: "" }))} className="ui-bare-btn text-[var(--c-icon)]">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" /></svg>
                                     </button>
                                 </div>
@@ -472,9 +474,9 @@ export function ChatMessageList({ initialTab = "all", onCloseApp, activeSession,
                             <div className="flex flex-col gap-3">
                                 <button
                                     onClick={() => {
-                                        const { session: newSession, readded } = addFriend(searchResult.id, { greeting: greetingText, fallbackUserName: identity?.name });
+                                        const { session: newSession, readded, alreadyFriend } = addFriend(searchResult.id, { greeting: greetingFor(greetings, searchResult.id, identity?.name), fallbackUserName: identity?.name });
                                         // 重新加回來的：進聊天室後他會先回一句
-                                        if (readded) kvSet(PENDING_REPLY_PREFIX + newSession.id, "1");
+                                        if (readded && !alreadyFriend) kvSet(PENDING_REPLY_PREFIX + newSession.id, "1");
 
                                         // 6. Open Chat
                                         setSessions(loadChatSessions());
