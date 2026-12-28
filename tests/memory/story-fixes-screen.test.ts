@@ -189,6 +189,15 @@ test("失敗後按「重新生成」：開場照原本的再開、她送的用�
     h.ui.leave();
 });
 
+test("失敗後改送別句：舊的失敗訊息不留在中間", async () => {
+    const h = await open({ reply: async () => { throw new Error("請求太密"); } });
+    h.composer().onSend("我停下來"); await tick();
+    assert.deepEqual(h.rows(), ["我停下來", "請求太密"]);
+    h.env.reply = async () => written; h.composer().onSend("算了，走吧"); await tick();
+    assert.deepEqual(h.rows(), ["我停下來", "算了，走吧", "回覆"]);
+    h.ui.leave();
+});
+
 test("重開之後照樣按得到重新生成；以前留下、分不出要做什麼的不放", () => {
     const row = (id: string, role: "user" | "assistant" | "system", rawContent = id, retry?: object) => ({ id, role, rawContent, ...(retry ? { retry } : {}) }) as never;
     const again = { msgId: "a", keepSelf: false, resumeCut: false };

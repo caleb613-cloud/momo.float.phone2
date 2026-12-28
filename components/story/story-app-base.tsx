@@ -1654,19 +1654,26 @@ export function StoryApp({ onClose }: StoryAppProps) {
     voiceSequenceIndexRef.current = segments.length;
   }, [collectStoryVoiceSegments, playStoryVoice, playingVoiceSegmentId, showVoiceNotice, uiPrefs.voiceEnabled]);
 
+  /** 結尾的失敗訊息收掉：那一次已經換成新的了 */
+  function dropTrailingFailures(sessionId: string) {
+    const rows = loadStoryMessages(sessionId), kept = withoutTrailingFailures(rows);
+    if (kept !== rows) replaceStoryMessages(sessionId, kept);
+  }
+
   async function handleSend(userTextInput: string) {
     const userText = userTextInput.trim();
     if (!activeSessionId || !userText || isGenerating || activeStoryGenerationRuns.has(activeSessionId)) return;
     const sessionId = activeSessionId;
     const characterId = activeCharacterId;
 
-    const userMessage = pushStoryMessage({
+    dropTrailingFailures(sessionId);
+    pushStoryMessage({
       sessionId,
       role: "user",
       rawContent: userText,
       renderedContent: userText,
     });
-    setMessages((prev) => [...prev, userMessage]);
+    setMessages(loadStoryMessages(sessionId));
     setStorageVersion((value) => value + 1);
     userScrolledDuringGenRef.current = false;
     markGenerating(sessionId, true);
@@ -1785,10 +1792,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
     const isCurrentGeneration = () => isStoryGenerationRunActive(sessionId, generationRunId);
 
     // 寫成了、或又失敗了才換掉上一次的失敗訊息；中途按停止就留著，還按得到重新生成
-    const clearOldFailures = () => {
-      const rows = loadStoryMessages(sessionId), kept = withoutTrailingFailures(rows);
-      if (kept !== rows) replaceStoryMessages(sessionId, kept);
-    };
+    const clearOldFailures = () => dropTrailingFailures(sessionId);
 
     void generateStoryOnce(sessionId, characterId, [...loadStoryMessages(sessionId), virtualMessage], {
       sessionFoldTags: session.foldTags,
