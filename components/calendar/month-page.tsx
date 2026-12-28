@@ -252,7 +252,7 @@ export function CalendarMonthPage({
       <div className="calendar-month-header">
         <div className="calendar-apple-topbar">
           <button type="button" className="calendar-pill-btn calendar-back-btn" onClick={onClose} aria-label="返回桌面">
-            <ChevronLeft size={19} />
+            <ChevronLeft size={24} strokeWidth={1.2} />
           </button>
           <h1 className="calendar-topbar-space">日曆</h1>
           <div className="calendar-topbar-actions">
@@ -261,7 +261,7 @@ export function CalendarMonthPage({
               今天
             </button>
             <button type="button" className="calendar-icon-btn" onClick={onOpenTheme} aria-label="主題與自訂">
-              <Palette size={17} />
+              <Palette size={21} strokeWidth={1.2} />
             </button>
           </div>
         </div>
