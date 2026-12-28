@@ -16,7 +16,8 @@ import { normalizeForDedup } from "./memory-scoring";
 import { kvGet, kvKeysWithPrefix, kvRemove, kvSet, kvSetAsync, registerKvMigration } from "./kv-db";
 
 export type LinkType = "time" | "mood" | "person" | "cause";
-export type MemoryLink = { t: LinkType; s: number };
+/** d：最後一次因為一起被想起而加強的那天（YYYY-MM-DD） */
+export type MemoryLink = { t: LinkType; s: number; d?: string };
 /** 「idA|idB」（字典序小的在前）→ 連結 */
 export type LinkMap = Record<string, MemoryLink>;
 
@@ -213,13 +214,14 @@ export function mergeLinks(current: LinkMap, added: LinkMap): LinkMap {
 }
 
 /** 一起被想起：這些記憶兩兩之間已有的連結 +0.05（最多 1）。回傳有沒有變。 */
-export function strengthenCoRecalled(map: LinkMap, ids: string[]): boolean {
+export function strengthenCoRecalled(map: LinkMap, ids: string[], options: { day?: string; /** 這批今天都各自記過了：只加今天還沒一起算過的 */ onlyNew?: boolean } = {}): boolean {
     let changed = false;
     const unique = Array.from(new Set(ids));
     for (let i = 0; i < unique.length; i++) {
         for (let j = i + 1; j < unique.length; j++) {
             const link = map[linkKey(unique[i], unique[j])];
-            if (!link || link.s >= 1) continue;
+            if (!link || link.s >= 1 || (options.onlyNew && link.d === options.day)) continue;
+            if (options.day) link.d = options.day;
             link.s = round5(link.s + 0.05);
             changed = true;
         }
@@ -451,14 +453,15 @@ export function resetAllLinkBackfill(): void {
 }
 
 /** 同一次回覆一起用到的記憶，連結變強。 */
-export function recordCoRecall(characterId: string, ids: string[]): void {
+export function recordCoRecall(characterId: string, ids: string[], options: { day?: string; onlyNew?: boolean } = {}): void {
     if (typeof window === "undefined" || ids.length < 2) return;
     try {
         const store = readStore(characterId);
         const map = { ...store.links };
         // 複製會被改的連結，避免改到快取裡的舊物件
-        for (const key of Object.keys(map)) map[key] = { ...map[key] };
-        if (strengthenCoRecalled(map, ids)) writeStore(characterId, { ...store, links: map });
+        const unique = Array.from(new Set(ids));
+        unique.forEach((a, i) => { for (const b of unique.slice(i + 1)) { const key = linkKey(a, b); if (map[key]) map[key] = { ...map[key] }; } });
+        if (strengthenCoRecalled(map, ids, options)) writeStore(characterId, { ...store, links: map });
     } catch {
         // 不影響聊天
     }

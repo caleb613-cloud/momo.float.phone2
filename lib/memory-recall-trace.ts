@@ -35,15 +35,16 @@ const traces = new WeakMap<object, RecallTrace>();
 /** 整理成一份紀錄：ordered 是排好的名次，picked 是最後帶上的 */
 export function buildTrace(input: {
     by: RecallTrace["by"]; reranked?: boolean; limit: number; budget: number; pool: number;
-    ordered: readonly { id: string }[]; picked: readonly { id: string }[]; swapped?: string; held?: readonly { id: string }[];
+    ordered: readonly { id: string }[]; picked: readonly { id: string }[]; swapped?: string; noRoom?: ReadonlySet<string>; held?: readonly { id: string }[];
 }): RecallTrace {
     const taken = new Set(input.picked.map(entry => entry.id));
     const full = input.picked.length >= input.limit;
-    const noRoom = budgetSkipsOf(input.picked);
+    const skipped = budgetSkipsOf(input.picked);
+    const noRoom = (item: { id: string }) => input.noRoom?.has(item.id) || skipped?.has(item);
     const left: RecallTrace["left"] = [];
     for (let i = 0; i < input.ordered.length && left.length < MAX_LEFT; i++) {
         const { id } = input.ordered[i];
-        if (!taken.has(id)) left.push([id, i + 1, id === input.swapped ? "swapped" : full && !noRoom?.has(input.ordered[i]) ? "limit" : "budget"]);
+        if (!taken.has(id)) left.push([id, i + 1, id === input.swapped ? "swapped" : full && !noRoom(input.ordered[i]) ? "limit" : "budget"]);
     }
     return {
         by: input.by, ...(input.reranked ? { reranked: true } : {}), limit: input.limit, budget: input.budget, pool: input.pool, left,

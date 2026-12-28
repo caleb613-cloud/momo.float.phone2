@@ -156,7 +156,9 @@ export function planAftertalk(now = Date.now()): AftertalkPlan | null {
     if (!members.length || !(now - Date.parse(group.updatedAt) <= STALE_MS) || isGenerationRunning(`chat:${group.id}`)) continue;
     const lines = lastStretch(group, now);
     if (lines.length < MIN_LINES) continue;
-    const before = used.filter(item => item.groupId === group.id).pop()?.characterId;
+    const latest = used.filter(item => item.groupId === group.id).pop(), before = latest?.characterId;
+    // 這一段已經有人私下說過：過了半夜 12 點也不再排
+    if (latest && latest.at >= Date.parse(lines[0].createdAt)) continue;
     const people = members.flatMap(characterId => {
       const session = sessions.find(item => !item.isGroup && item.contactId === characterId);
       if (!session || isCharacterGone(characterId) || !hasChatApi(characterId) || !canReachOut(session, now)) return [];

@@ -59,7 +59,8 @@ export function planConsolidation(
     for (const entry of longTerm) {
         // 只有真的放進盼著的（有存房間）才會變成惦記；舊的約定記憶房間是推出來的，不自動變惦記
         if (isInferredRoom(entry) || roomOf(entry, now) !== "hopes" || hopeStateOf(entry) !== "active") continue;
-        if (now - Date.parse(entry.createdAt) < HOPE_ANCHOR_DAYS * DAY_MS) continue;
+        // 建立時間壞掉的確認不了滿七天，不變
+        if (!(now - Date.parse(entry.createdAt) >= HOPE_ANCHOR_DAYS * DAY_MS)) continue;
         const base = updates.get(entry.id) ?? entry;
         updates.set(entry.id, {
             ...base,

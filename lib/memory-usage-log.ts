@@ -3,6 +3,7 @@
 // 聊天裡長按角色訊息可以查看、當場修改、刪除或調重要度。
 // 只存最近 MAX_RECORDS 筆，寫入是一次 kv 設定，不在回覆的路上做其他事。
 
+import { localDateKey } from "./memory-event-time";
 import { clipText } from "./clip-text";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { MemoryEntry } from "./memory-types";
@@ -52,6 +53,12 @@ function toItem(entry: MemoryEntry): MemoryUsageItem {
   };
 }
 
+/** 算進「被想起過」；一起被想起的連結變強：今天各自記過、但還沒一起算過的那幾對也加一次 */
+function countRecall(characterId: string, ids: string[], at: number): void {
+  const fresh = recordRecall(characterId, ids, at);
+  recordCoRecall(characterId, ids, { day: localDateKey(at), onlyNew: !fresh });
+}
+
 /** 記下一次回覆注入的記憶；失敗不影響回覆。 */
 export function recordMemoryUsage(
   sessionId: string,
@@ -76,7 +83,7 @@ export function recordMemoryUsage(
     // 衰減晉升：長期記憶記下今天被想起過（一天只算一次）
     const longTermIds = (longTerm ?? []).filter(entry => entry?.type === "long_term").map(entry => entry.id);
     // 一起被想起的記憶連結變強；同一天同一批不重複算
-    if (recordRecall(characterId, longTermIds, at)) recordCoRecall(characterId, longTermIds);
+    countRecall(characterId, longTermIds, at);
     const record: MemoryUsageRecord = {
       id: `mu_${at}_${Math.random().toString(36).slice(2, 7)}`,
       sessionId,
@@ -99,7 +106,7 @@ export function recordAppRecall(characterId: string, longTerm: MemoryEntry[] | n
   try {
     const ids = (longTerm ?? []).filter(entry => entry?.type === "long_term" && typeof entry.id === "string").map(entry => entry.id);
     if (!characterId || ids.length === 0) return;
-    if (recordRecall(characterId, ids, at)) recordCoRecall(characterId, ids);
+    countRecall(characterId, ids, at);
   } catch {
     // 紀錄失敗不影響生成
   }

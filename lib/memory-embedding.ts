@@ -1,6 +1,7 @@
 // lib/memory-embedding.ts
 // Embedding generation + vector/keyword search for memory retrieval.
 
+import { clipText } from "./clip-text";
 import { withoutSecrets } from "./plain-error";
 import type { ApiConfig } from "./settings-types";
 import type { MemoryEntry, MemorySearchResult } from "./memory-types";
@@ -53,7 +54,7 @@ const arrayInputUnsupported = new Set<string>();
 export function resetEmbeddingArraySupport(): void { arrayInputUnsupported.clear(); }
 
 const truncateEmbeddingInput = (text: string) =>
-    text.length > EMBEDDING_ITEM_MAX_CHARS ? text.slice(0, EMBEDDING_ITEM_MAX_CHARS) : text;
+    text.length > EMBEDDING_ITEM_MAX_CHARS ? clipText(text, EMBEDDING_ITEM_MAX_CHARS) : text;
 
 /** 依段數和字數切批，保持原本順序。單段已先截到上限，不會超過一批。 */
 export function chunkEmbeddingInputs<T extends { text: string }>(items: T[]): T[][] {
@@ -363,6 +364,7 @@ export function keywordSearch(
     memories: MemoryEntry[],
     topK: number
 ): MemorySearchResult[] {
+    if (topK <= 0) return [];
     const queryTokens = extractTokens(query);
     if (queryTokens.length === 0) {
         // Return most recent
