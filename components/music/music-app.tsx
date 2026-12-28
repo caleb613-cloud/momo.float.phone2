@@ -60,6 +60,10 @@ export default function MusicApp({ onClose }: Props) {
     const [dailyView, setDailyView] = useState<NeteaseSearchResult[] | null>(null);
     const [playlists, setPlaylists] = useState<NeteasePlaylist[]>([]);
     const [playlistsLoading, setPlaylistsLoading] = useState(true);
+    /** 讀歌單的編號：換帳號或離開之後，前一次慢回來的不收 */
+    const playlistsRunRef = useRef(0);
+    /** 換一次帳號加一：推薦頁整頁重來，不留上一個帳號的內容 */
+    const [accountRun, setAccountRun] = useState(0);
     const [musicToast, setMusicToast] = useState<string | null>(null);
     const [pendingPlayTrackId, setPendingPlayTrackId] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -85,6 +89,16 @@ export default function MusicApp({ onClose }: Props) {
         return () => timers.forEach(clearTimeout);
     }, []);
 
+    const refreshPlaylists = () => {
+        const run = ++playlistsRunRef.current;
+        getUserPlaylists().then(p => {
+            if (run !== playlistsRunRef.current) return;
+            setPlaylists(p);
+            setPlaylistsLoading(false);
+            if (p.length > 0) kvSet("music-playlists-cache", JSON.stringify(p));
+        }).catch(() => { if (run === playlistsRunRef.current) setPlaylistsLoading(false); });
+    };
+
     useEffect(() => {
         loadAllTracks().then(t => { setTracks(t); setLoading(false); });
         const neteaseOk = isNeteaseConfigured();
@@ -97,14 +111,11 @@ export default function MusicApp({ onClose }: Props) {
                 const cached = kvGet("music-playlists-cache");
                 if (cached) { setPlaylists(JSON.parse(cached)); setPlaylistsLoading(false); }
             } catch { /* ignore */ }
-            getUserPlaylists().then(p => {
-                setPlaylists(p);
-                setPlaylistsLoading(false);
-                if (p.length > 0) kvSet("music-playlists-cache", JSON.stringify(p));
-            });
+            refreshPlaylists();
         } else {
             setPlaylistsLoading(false);
         }
+        return () => { playlistsRunRef.current += 1; };
     }, []);
 
     useEffect(() => {
@@ -273,21 +284,20 @@ export default function MusicApp({ onClose }: Props) {
         return `${m}:${sec.toString().padStart(2, "0")}`;
     };
 
-    const onSettingsSaved = () => {
+    const onSettingsSaved = (accountChanged = false) => {
         const neteaseOk = isNeteaseConfigured();
         setHasNetease(neteaseOk);
+        playlistsRunRef.current += 1;
+        setDailyView(null);
+        setActivePlaylist(null);
+        if (accountChanged) setAccountRun(run => run + 1);
         if (neteaseOk) {
             setTab("recommend");
             // API address may have changed — clear old cache and reload playlists
             kvRemove("music-playlists-cache");
             setPlaylistsLoading(true);
             setPlaylists([]);
-            setActivePlaylist(null);
-            getUserPlaylists().then(p => {
-                setPlaylists(p);
-                setPlaylistsLoading(false);
-                if (p.length > 0) kvSet("music-playlists-cache", JSON.stringify(p));
-            }).catch(() => setPlaylistsLoading(false));
+            refreshPlaylists();
         } else {
             setTab("local");
             kvRemove("music-playlists-cache");
@@ -360,6 +370,7 @@ export default function MusicApp({ onClose }: Props) {
                 />
             ) : (
                 <RecommendTab
+                    key={accountRun}
                     formatTime={formatTime}
                     onPlayNetease={handlePlayNetease}
                     onPlayAll={handlePlayAllNetease}
@@ -1556,7 +1567,7 @@ function PlaylistsTab({ player, formatTime, onPlayNetease, onPlayAll, activePlay
 }
 
 // ── Settings Tab ──
-function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; onSaved: () => void; onOpenCss: () => void }) {
+function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; onSaved: (accountChanged?: boolean) => void; onOpenCss: () => void }) {
     const [config, setConfig] = useState<MusicApiConfig>(() => loadMusicApiConfig());
     const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
     const [testing, setTesting] = useState(false);
@@ -1568,6 +1579,8 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
     const [qrPolling, setQrPolling] = useState(false);
     const [loginNickname, setLoginNickname] = useState<string | null>(null);
     const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    /** 掃碼登入的編號：重新掃、登入好了、登出、離開之後，前一次還在路上的回應都不算 */
+    const loginRunRef = useRef(0);
 
     // Custom background state (app pages + player each have their own image)
     const [bg, setBg] = useState<MusicBgConfig>(() => loadMusicBg());
@@ -1641,13 +1654,16 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
     }, [config.baseUrl]);
 
     // Cleanup polling on unmount
-    useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
+    useEffect(() => () => { loginRunRef.current += 1; if (pollRef.current) clearInterval(pollRef.current); }, []);
 
     const handleSave = () => {
         const nextConfig = { ...config, baseUrl: config.baseUrl.trim(), enabled: true };
+        // 換了伺服器，存著的帳號內容就不是這邊的
+        const accountChanged = loadMusicApiConfig().baseUrl.trim() !== nextConfig.baseUrl;
+        if (accountChanged) forgetMusicAccount();
         saveMusicApiConfig(nextConfig);
         setConfig(nextConfig);
-        onSaved();
+        onSaved(accountChanged);
         onBack();
     };
 
@@ -1666,12 +1682,15 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
         setQrStatus("正在取得 QR Code…");
         setQrImg(null);
         if (pollRef.current) clearInterval(pollRef.current);
+        const run = ++loginRunRef.current;
 
         const key = await getQrKey(base);
+        if (run !== loginRunRef.current) return;
         if (!key) { setQrStatus("取得 QR Code 失敗"); return; }
         setQrKey(key);
 
         const img = await getQrImage(base, key);
+        if (run !== loginRunRef.current) return;
         if (!img) { setQrStatus("產生 QR Code 失敗"); return; }
         setQrImg(img);
         setQrStatus("請用網易雲音樂 App 掃碼");
@@ -1679,7 +1698,10 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
 
         pollRef.current = setInterval(async () => {
             const res = await checkQrStatus(base, key);
+            if (run !== loginRunRef.current) return;
             if (res.code === 803) {
+                loginRunRef.current += 1;
+                forgetMusicAccount();
                 // Authorized — save auth cookie for subsequent API calls
                 if (res.cookie) saveNeteaseCookie(res.cookie);
                 const nextConfig = { ...config, baseUrl: base, enabled: true };
@@ -1690,7 +1712,7 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
                 setQrImg(null);
                 setQrStatus("");
                 setLoginNickname(res.nickname || "已登入");
-                onSaved();
+                onSaved(true);
             } else if (res.code === 802) {
                 setQrStatus("已掃碼，請在手機上確認");
             } else if (res.code === 800) {
@@ -1704,6 +1726,7 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
     };
 
     const handleLogout = () => {
+        loginRunRef.current += 1;
         if (pollRef.current) clearInterval(pollRef.current);
         setQrPolling(false);
         setQrImg(null);
@@ -1712,7 +1735,8 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
         setLoginNickname(null);
         clearNeteaseCookie();
         clearMusicCloudSyncData();
-        onSaved();
+        forgetMusicAccount();
+        onSaved(true);
     };
 
     return (
@@ -1931,6 +1955,15 @@ function writeMusicCache<T>(key: string, data: T): void {
     try {
         kvSet(key, JSON.stringify({ data, updatedAt: Date.now() }));
     } catch { /* ignore */ }
+}
+
+/** 跟著帳號走的暫存：登入、登出、換伺服器時清掉，下一個人才不會看到。熱搜和排行榜大家都一樣，留著 */
+const ACCOUNT_CACHE_KEYS = [
+    "music-playlists-cache", "music-recommend-daily", "music-recommend-playlists",
+    "music-user-week-records", "music-user-detail", "music-user-recent-songs", "music-user-dj-sublist", "music-user-album-sublist", "music-user-events",
+];
+function forgetMusicAccount(): void {
+    for (const key of ACCOUNT_CACHE_KEYS) kvRemove(key);
 }
 
 function formatMusicCount(value: number): string {
