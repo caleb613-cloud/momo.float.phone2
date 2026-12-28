@@ -1,7 +1,7 @@
 "use client";
 
 import { Radio as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
 import {
   Bell,
@@ -60,6 +60,13 @@ const WEIBO_TABS: Array<{ id: WeiboTabId; label: string; icon: any }> = [
   { id: "messages", label: "訊息", icon: MessageSquare },
   { id: "profile", label: "我", icon: UserRound },
 ];
+
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null;
+
+/** 第一個完整的字；表情不切成半個 */
+function firstChar(text: string): string {
+  return (segmenter ? segmenter.segment(text)[Symbol.iterator]().next().value?.segment : Array.from(text)[0]) ?? "";
+}
 
 function formatCount(count: number): string {
   if (count >= 10000)
@@ -213,7 +220,7 @@ function WeiboPostCard({
                 position: "relative",
               }}
             >
-              {post.authorName.slice(0, 1)}
+              {firstChar(post.authorName)}
               <div
                 style={{
                   position: "absolute",
@@ -373,6 +380,9 @@ export function CheckPhoneWeiboPage({
   );
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
+  // 重新整理拿到新內容後，進頁時讀到的舊資料晚到就不套用
+  const freshRef = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
     const refreshKey = `${character.id}:weibo`;
@@ -391,12 +401,13 @@ export function CheckPhoneWeiboPage({
     setLoading(isCheckPhoneRefreshing(refreshKey));
     const missed = isCheckPhoneRefreshing(refreshKey) ? null : takeCheckPhoneFailure(refreshKey);
     if (missed) setError(missed);
+    const seq = freshRef.current;
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneWeiboPayload>(
         character.id,
         "weibo",
       );
-      if (cancelled) return;
+      if (cancelled || seq !== freshRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -456,6 +467,7 @@ export function CheckPhoneWeiboPage({
           payload,
         };
         await savePhoneSnapshot(nextSnapshot);
+        freshRef.current += 1;
         setSnapshot(nextSnapshot);
         setSelectedPostId(null);
         setSelectedThreadId(null);
@@ -1198,7 +1210,7 @@ export function CheckPhoneWeiboPage({
 	                            <Bell size={20} />
 	                          ) : (
 	                            <span style={{ fontSize: "calc(17px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>
-	                              {thread.name.slice(0, 1)}
+	                              {firstChar(thread.name)}
 	                            </span>
 	                          )}
 	                        </div>
@@ -1294,7 +1306,7 @@ export function CheckPhoneWeiboPage({
                           flex: "0 0 62px",
                         }}
                       >
-                        {payload.profile.name.slice(0, 1)}
+                        {firstChar(payload.profile.name)}
                       </div>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div
@@ -1563,7 +1575,7 @@ export function CheckPhoneWeiboPage({
                           flexShrink: 0,
                         }}
                       >
-                        {comment.authorName.slice(0, 1)}
+                        {firstChar(comment.authorName)}
                       </div>
                       <div style={{ minWidth: 0 }}>
                         <div
@@ -1640,7 +1652,7 @@ export function CheckPhoneWeiboPage({
                       color: "var(--cph-text, #999)",
                     }}
                   >
-                    這條微博暫時還沒有評論。
+                    {activePost.commentCount > 0 ? "這次沒有附上評論內容。" : "這條微博暫時還沒有評論。"}
                   </div>
                 )}
               </div>

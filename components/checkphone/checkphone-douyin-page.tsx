@@ -177,6 +177,9 @@ export function CheckPhoneDouyinPage({
   const detailLastWheelAtRef = useRef(0);
   const detailSettleTimerRef = useRef<number | null>(null);
 
+  // 重新整理拿到新內容後，進頁時讀到的舊資料晚到就不套用
+  const freshRef = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
     setLoaded(false);
@@ -196,12 +199,13 @@ export function CheckPhoneDouyinPage({
     setDetailDragOffset(0);
     setDetailDragSettling(false);
     setDetailDragDirection(null);
+    const seq = freshRef.current;
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneDouyinPayload>(
         character.id,
         "douyin",
       );
-      if (cancelled) return;
+      if (cancelled || seq !== freshRef.current) return;
       snapshotRef.current = cached;
       setSnapshot(cached);
       setLoaded(true);
@@ -255,6 +259,7 @@ export function CheckPhoneDouyinPage({
       };
       await savePhoneSnapshot(nextSnapshot);
       snapshotRef.current = nextSnapshot;
+      freshRef.current += 1;
       setSnapshot(nextSnapshot);
       setSelectedVideoId(null);
       setCommentsOpen(false);
@@ -335,10 +340,7 @@ export function CheckPhoneDouyinPage({
     [activeVideo],
   );
   const isOwnWorkDetail = selectedTab === "works";
-  const ownerViewCount =
-    activeVideo && hasCount(activeVideo.likeCount)
-      ? Math.round(activeVideo.likeCount * 50)
-      : undefined;
+  const ownerViewCount = activeVideo?.playCount;
   const detailMovableStyle: CSSProperties = {
     transform: `translate3d(0, ${detailDragOffset}px, 0)`,
     transition: detailDragSettling
@@ -423,6 +425,18 @@ export function CheckPhoneDouyinPage({
     setSelectedVideoId(nextVideo.id);
   }
 
+  /** 停掉還沒完成的換片，畫面回到目前這支 */
+  function cancelDetailSettle() {
+    if (detailSettleTimerRef.current !== null) {
+      window.clearTimeout(detailSettleTimerRef.current);
+      detailSettleTimerRef.current = null;
+    }
+    detailTouchStartYRef.current = null;
+    setDetailDragSettling(false);
+    setDetailDragOffset(0);
+    setDetailDragDirection(null);
+  }
+
   function handleDetailTouchStart(event: TouchEvent<HTMLDivElement>) {
     if (commentsOpen) return;
     if (detailSettleTimerRef.current !== null) {
@@ -502,8 +516,11 @@ export function CheckPhoneDouyinPage({
     if (commentsOpen || Math.abs(event.deltaY) < 26) return;
     const now = Date.now();
     if (now - detailLastWheelAtRef.current < 420) return;
+    const direction = event.deltaY > 0 ? "next" : "previous";
+    // 到頭沒換片就不算一次，反向立刻有效
+    if (!getDetailVideoByDirection(direction)) return;
     detailLastWheelAtRef.current = now;
-    switchDetailVideo(event.deltaY < 0 ? "next" : "previous");
+    switchDetailVideo(direction);
   }
 
   function renderDetailMovingLayer(
@@ -784,7 +801,12 @@ export function CheckPhoneDouyinPage({
     );
   }
 
-  const backAction = activeVideo ? () => setSelectedVideoId(null) : onBack;
+  const backAction = activeVideo
+    ? () => {
+        cancelDetailSettle();
+        setSelectedVideoId(null);
+      }
+    : onBack;
 
   return (
     <div
@@ -1279,6 +1301,7 @@ export function CheckPhoneDouyinPage({
           onTouchStart={handleDetailTouchStart}
           onTouchMove={handleDetailTouchMove}
           onTouchEnd={handleDetailTouchEnd}
+          onTouchCancel={cancelDetailSettle}
           onWheel={handleDetailWheel}
           style={{
             position: "absolute",

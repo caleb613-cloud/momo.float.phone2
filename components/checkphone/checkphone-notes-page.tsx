@@ -1,7 +1,7 @@
 "use client";
 
 import { NotebookPen as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, RefreshCw, Trash2 } from "lucide-react";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -36,9 +36,11 @@ export function CheckPhoneNotesPage({
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const clearedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    clearedRef.current = false;
     setLoaded(false);
     setError(null);
     setDebugRawOutput(null);
@@ -48,8 +50,9 @@ export function CheckPhoneNotesPage({
         character.id,
         "notes",
       );
-      if (cancelled) return;
-      setSnapshot(cached);
+      // 讀到之前已經清空，或已經有剛重新整理的，就不用這份舊的
+      if (cancelled || clearedRef.current) return;
+      setSnapshot((current) => current ?? cached);
       setLoaded(true);
     })();
     return () => {
@@ -94,6 +97,7 @@ export function CheckPhoneNotesPage({
 
   async function handleClear() {
     if (loading) return;
+    clearedRef.current = true;
     await clearPhoneSnapshot(character.id, "notes");
     setSnapshot(null);
     setError(null);
@@ -103,7 +107,10 @@ export function CheckPhoneNotesPage({
   }
 
   const payload = snapshot?.payload ?? null;
-  const notes = useMemo(() => payload?.notes ?? [], [payload]);
+  const notes = useMemo(() => {
+    const all = payload?.notes ?? [];
+    return [...all.filter((note) => note.pinned), ...all.filter((note) => !note.pinned)];
+  }, [payload]);
 
   return (
     <div
@@ -328,7 +335,7 @@ export function CheckPhoneNotesPage({
                           fontWeight: "var(--float-weight, 400)",
                         }}
                       >
-                        {character.name.trim().slice(0, 1) || "?"}
+                        {[...character.name.trim()][0] || "?"}
                       </div>
                       <div style={{ display: "flex", flexDirection: "column" }}>
                         <span
@@ -356,7 +363,7 @@ export function CheckPhoneNotesPage({
                           fontWeight: "var(--float-weight, 400)",
                         }}
                       >
-                        ✓ 置頂
+                        ✓ 置頂{note.tagLabel ? " · " : ""}{note.tagLabel}
                       </div>
                     ) : note.tagLabel ? (
                       <div

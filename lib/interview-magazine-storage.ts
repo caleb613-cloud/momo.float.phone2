@@ -1,4 +1,6 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
+import { compareTime } from "./time-order";
 import {
   INTERVIEW_MAGAZINE_DEFAULT_HOST_PROMPT,
   INTERVIEW_MAGAZINE_DEFAULT_MEMORY_PROMPT,
@@ -21,12 +23,23 @@ registerKvMigration(INTERVIEW_DRAFTS_KEY);
 registerKvMigration(INTERVIEW_HOST_PROMPT_KEY);
 registerKvMigration(INTERVIEW_MEMORY_PROMPT_KEY);
 
+/** 讀不懂的留著：有幾筆讀不懂就接在清單後面，整份讀不懂先把原文另存一份 */
+function rowsToSave<T>(key: string, rows: T[], ok: (value: unknown) => boolean): string {
+  const raw = kvGet(key);
+  try {
+    if (raw && !Array.isArray(JSON.parse(raw))) keepUnreadableSave(key);
+  } catch {
+    keepUnreadableSave(key);
+  }
+  return JSON.stringify([...rows, ...unreadableRows(raw, (parsed) => parsed, ok)]);
+}
+
 function sortIssues(issues: InterviewIssue[]): InterviewIssue[] {
-  return [...issues].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return [...issues].sort((a, b) => compareTime(b.createdAt, a.createdAt));
 }
 
 function sortDrafts(drafts: InterviewDraft[]): InterviewDraft[] {
-  return [...drafts].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return [...drafts].sort((a, b) => compareTime(b.updatedAt, a.updatedAt));
 }
 
 export function loadInterviewIssues(): InterviewIssue[] {
@@ -48,13 +61,13 @@ export function saveInterviewIssue(issue: InterviewIssue): InterviewIssue[] {
     issue,
     ...issues.filter((item) => item.id !== issue.id),
   ]);
-  kvSet(INTERVIEW_ISSUES_KEY, JSON.stringify(next));
+  kvSet(INTERVIEW_ISSUES_KEY, rowsToSave(INTERVIEW_ISSUES_KEY, next, isInterviewIssue));
   return next;
 }
 
 export function deleteInterviewIssue(issueId: string): InterviewIssue[] {
   const next = loadInterviewIssues().filter((issue) => issue.id !== issueId);
-  kvSet(INTERVIEW_ISSUES_KEY, JSON.stringify(next));
+  kvSet(INTERVIEW_ISSUES_KEY, rowsToSave(INTERVIEW_ISSUES_KEY, next, isInterviewIssue));
   return next;
 }
 
@@ -77,19 +90,25 @@ export function saveInterviewDraft(draft: InterviewDraft): InterviewDraft[] {
     draft,
     ...drafts.filter((item) => item.id !== draft.id),
   ]);
-  kvSet(INTERVIEW_DRAFTS_KEY, JSON.stringify(next));
+  kvSet(INTERVIEW_DRAFTS_KEY, rowsToSave(INTERVIEW_DRAFTS_KEY, next, isInterviewDraft));
   return next;
 }
 
 export function deleteInterviewDraft(draftId: string): InterviewDraft[] {
   const next = loadInterviewDrafts().filter((draft) => draft.id !== draftId);
-  kvSet(INTERVIEW_DRAFTS_KEY, JSON.stringify(next));
+  kvSet(INTERVIEW_DRAFTS_KEY, rowsToSave(INTERVIEW_DRAFTS_KEY, next, isInterviewDraft));
   return next;
+}
+
+/** 期號存成文字的（1,234）照數字讀；讀不出來的不算 */
+function issueNumberOf(issue: InterviewIssue): number {
+  const value = Number(String(issue.issueNumber ?? "").replace(/[,，]/g, ""));
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 
 export function getNextInterviewIssueNumber(): number {
   const issues = loadInterviewIssues();
-  const max = issues.reduce((largest, issue) => Math.max(largest, issue.issueNumber || 0), 0);
+  const max = issues.reduce((largest, issue) => Math.max(largest, issueNumberOf(issue)), 0);
   return max + 1;
 }
 

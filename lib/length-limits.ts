@@ -15,7 +15,7 @@ const KEY = "float_length_limits_v1";
 export const LENGTH_APPS: { id: LengthApp; label: string; scope: string; note?: string; min?: string; max?: string }[] = [
   { id: "offline", label: "聊天線下", scope: "每一輪", note: "不含微信，那邊只有線上訊息。", min: "1000" },
   { id: "strategy", label: "攻略本", scope: "劇情和結局", min: "500", max: "800" },
-  { id: "dream", label: "夢境", scope: "每段夢、夢醒", note: "偷看一場夢只算醒來那段，字幕不算。", min: "1000", max: "1000" },
+  { id: "dream", label: "夢境", scope: "寫一場夢：每段夢、夢醒", note: "入夢的醒來固定 200～300 字，不照這裡。", min: "1000", max: "1000" },
   { id: "blackmarket", label: "黑市", scope: "每輪小劇場", min: "600" },
   { id: "diary", label: "日記", scope: "每一篇" },
   { id: "letters", label: "時光信", scope: "每一封信", min: "100", max: "500" },

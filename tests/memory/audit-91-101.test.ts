@@ -88,7 +88,7 @@ test("95 96 查手機：帶關係和能不能見面；見不到面改成分享�
     const { kvSet } = await import("../../lib/kv-db");
     const rw = await import("../../lib/real-world/types"), pp = await import("../../lib/peek-phone");
     const cfg = (over: object) => { const s = rw.loadRealWorldSettings(); rw.saveRealWorldSettings({ ...s, characters: { ...s.characters, [id]: { city: "", virtualName: "", worldView: "same", eraName: "", eraYear: 0, eraAnchor: 0, ancientHours: false, relations: ["同事"], relationNote: "只稱對方林組長", meetMode: "no", meetNote: "", ...over } } } as never); };
-    kvSet("float_threads_posts_v1", JSON.stringify([{ text: "下班要搭船" }])); kvSet("float_music_recent_v1", JSON.stringify([{ title: "夜航" }]));
+    kvSet("float_threads_auth_v1", JSON.stringify({ token: "stub", username: "tester", savedAt: Date.now() })); kvSet("float_threads_posts_v1", JSON.stringify([{ id: "p1", text: "下班要搭船" }])); kvSet("float_music_recent_v1", JSON.stringify([{ title: "夜航" }]));
     pp.setPeekPrefs(id, { enabled: true, sources: ["threads", "music"] });
     setModel(() => JSON.stringify({ steps: [{ app: "threads", saw: "搭船", says: "小心風。" }, { app: "music", saw: "夜航", says: "好聽。" }], closing: "記得帶外套。" }));
     cfg({});

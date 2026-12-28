@@ -1,7 +1,7 @@
 "use client";
 
 import { BookOpen as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { BookOpenText, ChevronLeft, Highlighter, LibraryBig, NotebookText, RefreshCw, Trash2 } from "lucide-react";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -99,6 +99,8 @@ export function CheckPhoneReadingPage({ character, onBack }: CheckPhoneReadingPa
   const [selectedTab, setSelectedTab] = useState<ReadingTabId>("current");
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // 換上新內容就加一；進頁讀到的舊結果晚到時不再套用
+  const refreshSeqRef = useRef(0);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "reading", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
@@ -117,8 +119,9 @@ export function CheckPhoneReadingPage({ character, onBack }: CheckPhoneReadingPa
     setSelectedTab("current");
     setSelectedBookId(null);
     (async () => {
+      const seq = refreshSeqRef.current;
       const cached = await loadPhoneSnapshot<CheckPhoneReadingPayload>(character.id, "reading");
-      if (cancelled) return;
+      if (cancelled || seq !== refreshSeqRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -157,6 +160,7 @@ export function CheckPhoneReadingPage({ character, onBack }: CheckPhoneReadingPa
         summary,
         payload,
       };
+      refreshSeqRef.current += 1;
       await savePhoneSnapshot(nextSnapshot);
       setSnapshot(nextSnapshot);
       setSelectedBookId(null);
@@ -198,11 +202,11 @@ export function CheckPhoneReadingPage({ character, onBack }: CheckPhoneReadingPa
     [allBooks, selectedBookId],
   );
   const activeBookHighlights = useMemo(
-    () => activeBook && payload ? payload.highlights.filter((item) => item.bookId === activeBook.id).slice(0, 2) : [],
+    () => activeBook && payload ? payload.highlights.filter((item) => item.bookId === activeBook.id) : [],
     [activeBook, payload],
   );
   const activeBookNotes = useMemo(
-    () => activeBook && payload ? payload.notes.filter((item) => item.bookId === activeBook.id).slice(0, 2) : [],
+    () => activeBook && payload ? payload.notes.filter((item) => item.bookId === activeBook.id) : [],
     [activeBook, payload],
   );
 
