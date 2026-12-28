@@ -17,6 +17,7 @@ import { resolveUserIdentity } from "./settings-storage";
 import { getLastSummarizedTimestamp, loadMemoryConfig } from "./memory-storage";
 import { DEFAULT_SUMMARIZED_RAW_TAIL, isShortTermSourceAllowed, type MemoryConfig } from "./memory-types";
 import { loadCrossAppItems, loadListenTogetherRecords, type CrossAppSource } from "./cross-app-timeline";
+import { loadReadingTogether, readingTogetherRule, readingTogetherText, READING_ENTRY_PREFIX } from "./reading-together";
 import { estimateTokens } from "./token-counter";
 import { rememberActivationItems } from "./worldbook-scenes";
 import { loadStoryProjectionEntries } from "./story-storage";
@@ -1287,6 +1288,29 @@ export function filterTimelineByAllowedSources(
  * For history-style appIds, the current feature's block has empty content because
  * the actual content is the history turns (wrapped by the assembler).
  */
+/** 私聊短期帶最近幾筆共讀紀錄 */
+const SHORT_TERM_READING_LIMIT = 3;
+
+/**
+ * 共讀紀錄（她選他陪讀時看了哪本書）。不放進 loadNativeTimeline：那裡的筆數會推動自動整理、也給群聊用；
+ * 只有私聊短期和長期整理各自來拿，都照「聊天」來源的開關。
+ */
+export function loadReadingTogetherEntries(characterId: string, options: {
+    limit: number; afterTimestamp?: string; untilTimestamp?: string; userName?: string; timeAware?: boolean; promptTimestampOptions?: PromptTimestampOptions; withRule?: boolean;
+}): NativeTimelineEntry[] {
+    const names = {
+        user: options.userName ?? resolveUserIdentity(characterId, "chat")?.name ?? "使用者",
+        character: loadCharacters().find(c => c.id === characterId)?.name ?? "角色",
+    };
+    return loadReadingTogether(characterId, options.afterTimestamp, options.untilTimestamp).slice(-options.limit).map((record, i, list) => ({
+        id: `${READING_ENTRY_PREFIX}${record.id}`,
+        sourceApp: "chat",
+        sourceDetail: "system",
+        timestamp: record.at,
+        content: `${formatPromptEventLabel("共讀紀錄", record.at, resolvePromptTimeAware(options.timeAware), options.promptTimestampOptions)} ${readingTogetherText(record, names)}${options.withRule && i === list.length - 1 ? `\n${readingTogetherRule(names)}` : ""}`,
+    }));
+}
+
 /** 世界書觸發用：時間線裡最近 `count` 筆「其他 App」事件（目前對話本身由歷史訊息負責）。 */
 export function buildWbCrossAppContext(timeline: NativeTimelineEntry[], appId: string, count = 2): string {
     // 私聊：略過私聊本身（歷史訊息已涵蓋）；群聊：略過群聊本身
@@ -1355,6 +1379,8 @@ export function prepareShortTermContext(
         activationOnly?: boolean;
         /** 其他 App 的近況最多帶最新幾筆，把預算留給目前這份對話（共創）。不給就照預算全帶。 */
         maxOtherEvents?: number;
+        /** 私聊：帶上共讀紀錄 */
+        includeReading?: boolean;
         /** 只讀取該時間之後的跨應用最近事件；劇情分線用它隔離建立前的短期記憶。 */
         afterTimestamp?: string;
         timeAware?: boolean;
@@ -1647,6 +1673,19 @@ export function prepareShortTermContext(
             timestamp: item.timestamp,
             historyIndex,
         });
+    }
+
+    // 共讀紀錄另外加，不佔聊天的額度；整理過的不再送
+    if (options?.includeReading) {
+        const reading = filterTimelineByAllowedSources(loadReadingTogetherEntries(characterId, {
+            limit: SHORT_TERM_READING_LIMIT, withRule: true, userName: options.userName, timeAware, promptTimestampOptions: options.promptTimestampOptions,
+            afterTimestamp: memConfig.skipSummarizedRaw === false ? undefined : summarizedMark([characterId]) ?? undefined,
+        }), sourceRules);
+        for (const entry of reading) {
+            const at = unifiedRecentItems.findIndex(item => compareTime(item.timestamp, entry.timestamp) > 0);
+            unifiedRecentItems.splice(at < 0 ? unifiedRecentItems.length : at, 0, { kind: "event", timestamp: entry.timestamp, sourceApp: entry.sourceApp, sourceTag: "recent_cross_app", text: entry.content });
+        }
+        if (reading.length) recentBlocks.unshift({ tag: "recent_cross_app", content: reading.map(entry => entry.content).join("\n\n") });
     }
 
     return { recentBlocks, truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems, recallEvents: timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content) };

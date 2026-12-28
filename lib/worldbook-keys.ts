@@ -14,5 +14,12 @@ export function splitRegexKeys(raw: string): string[] {
   return (depth === 0 ? parts : raw.split(",")).map(k => k.trim()).filter(Boolean);
 }
 
-/** 酒館的 /規則/旗標：只有多行（m）、句點含換行（s）要連旗標一起留著，其餘照原本的寫法 */
-export const FLAGGED_REGEX_KEY = /^\/(.+)\/(?=[a-z]*[ms])([dgimsuy]+)$/;
+/** /規則/旗標（例：/cat/i）：後面至少要有一個旗標；只有前後斜線的照舊當成規則本文 */
+export const FLAGGED_REGEX_KEY = /^\/(.+)\/([dgimsuy]+)$/;
+
+/** 從酒館收進來時，多行（m）、句點含換行（s）、完整字元（u）要連旗標一起留著，其餘照原本的寫法只存規則 */
+export const keepsRegexFlags = (key: string): boolean => /[msu]/.test(FLAGGED_REGEX_KEY.exec(key)?.[2] ?? "");
+
+/** 單獨一把正規式鍵裡會被當成分隔的逗號改寫成 \x2c，存成一串之後才不會被拆開；次數範圍的逗號不動 */
+export const sealRegexCommas = (key: string): string =>
+  splitRegexKeys(key).length < 2 ? key : key.replace(/\\,|\\[\s\S]|\{\d+,\d*\}|,/g, part => part === "," || part === "\\," ? "\\x2c" : part);

@@ -15,12 +15,17 @@ export type BatchResultRow = {
 export type ConflictRequest = {
   fileName: string;
   itemName: string;
+  /** 同名的不只一位：要覆蓋哪一位得由使用者指定 */
+  candidates?: { id: string; label: string }[];
+  /** 使用者選了要覆蓋的那一位 */
+  onPick?: (id: string) => void;
 };
 
 export type ConflictAnswer = {
   choice: ConflictChoice;
   /** 勾選「套用到全部」：之後的同名一律照此處理，不再詢問 */
   applyAll: boolean;
+  targetId?: string;
 };
 
 export type ConflictAsker = (req: ConflictRequest) => Promise<ConflictAnswer>;
@@ -55,13 +60,14 @@ export function uniqueCopyName(name: string, existingNames: Iterable<string>): s
 
 /**
  * 同名處理的狀態機：第一次遇到同名才詢問；勾選「套用到全部」後沿用同一個選擇。
- * 沒勾選則每次同名都再問一次。
+ * 沒勾選則每次同名都再問一次。同名有好幾位又要覆蓋時，每次都問是哪一位。
  */
 export function createConflictResolver(ask: ConflictAsker) {
   let remembered: ConflictChoice | null = null;
   return async (req: ConflictRequest): Promise<ConflictChoice> => {
-    if (remembered) return remembered;
+    if (remembered && !(remembered === "overwrite" && req.candidates)) return remembered;
     const answer = await ask(req);
+    if (answer.targetId) req.onPick?.(answer.targetId);
     if (answer.applyAll) remembered = answer.choice;
     return answer.choice;
   };

@@ -32,7 +32,7 @@ export type StoryExtras = { fileOps?: StoryFileOp[]; hisSide?: string; ending?: 
 type FileTurn = { role: string } & StoryExtras;
 
 export const STORY_FILE_SECTIONS: ReadonlyArray<{ kind: Exclude<StoryFileKind, "belief">; title: string; add: string }> = [
-  { kind: "person", title: "人物", add: "名字、年齡、在做什麼" },
+  { kind: "person", title: "人物", add: "名字、年齡、工作、和誰的關係" },
   { kind: "date", title: "重要的日子", add: "哪一天、發生什麼" },
   { kind: "said", title: "說過的話", add: "誰答應過什麼" },
   { kind: "open", title: "還沒解開的事", add: "寫成一個問題" },
@@ -99,6 +99,18 @@ function alike(a: string, b: string): boolean {
 const same = (kind: StoryFileKind, a: string, b: string) => alike(a, b) && (kind === "person" ? !otherPerson(a, b) : !otherThing(a, b) && !opposite(a, b));
 /** 給世界狀態用：換個說法還是同一件事 */
 export const sameStoryThing = (a: string, b: string): boolean => bareOf(a) === bareOf(b) || (alike(a, b) && !otherThing(a, b) && !opposite(a, b));
+/** 只寫了什麼時候，沒寫發生什麼（「初冬傍晚」）：不是重要的日子 */
+export function onlyTime(text: string): boolean {
+  const left = bare(text)
+    .replace(/[0-9零一二三四五六七八九十百]+(?:年|月|日|號|點|分|週|天|個月|歲)?|星期[一二三四五六日天]|禮拜[一二三四五六日天]|週[一二三四五六日末]/g, "")
+    .replace(/[初早晚深盛仲暮]?[春夏秋冬](?:天|日|季|夜)?/g, "")
+    .replace(/清晨|早晨|早上|上午|中午|正午|午後|下午|傍晚|黃昏|晚上|夜晚|入夜|深夜|半夜|午夜|凌晨|今天|明天|昨天|後天|前天|當天|那天|這天|隔天|某天|今晚|昨晚|那晚|今年|去年|明年|月初|月底|年初|年底/g, "")
+    .replace(/[第半的在於點分時刻左右前後初末底天日夜晚]/g, "");
+  return left.length === 0;
+}
+/** 「原本以為……，現在得知……」：整句已經講完真相，不是還信著的事 */
+const KNOWS = /(?:原本|本來|先前|之前|一開始|曾經)?.{0,2}以為.+(?:現在|後來|如今|已經|才|終於)(?:得知|知道|發現|明白|曉得|清楚)/;
+const beliefCore = (text: string) => bareOf(text).replace(/^(?:原本|本來|先前|之前|一開始|曾經|還|一直)*以為/, "");
 const headName = (text: string) => bare(text.split(/[，,：:、。（(\s]/)[0] || "");
 /** 年齡、工作寫得一樣，名字不同就是兩個人；「林小雨」和「小雨」還是同一位 */
 function otherPerson(a: string, b: string): boolean {
@@ -147,7 +159,7 @@ export function buildStoryFile(turns: readonly FileTurn[], edits: readonly Story
       if (op.t === "done") {
         const item = items.get(op.target);
         solved.add(op.target);
-        if (item?.kind === "open") item.done = true;
+        if (item?.kind === "open" || item?.kind === "belief") item.done = true;
         continue;
       }
       if (op.t === "set") {
@@ -182,7 +194,15 @@ export function buildStoryFile(turns: readonly FileTurn[], edits: readonly Story
     if (edit.deleted) { items.delete(edit.id); continue; }
     items.set(edit.id, { ...items.get(edit.id), id: edit.id, kind: edit.kind, text: edit.text, ...(edit.first ? { first: edit.first } : {}), mine: true, ...(edit.kind === "open" && solved.has(edit.id) ? { done: true } : {}) });
   }
-  return [...items.values()];
+  const all = [...items.values()];
+  // 以前寫的：同一件事已經講出真相，舊的那條還留著「以為」。只在這裡看成已經知道，存的資料不改；她改過的不動
+  const learned = all.filter(item => item.kind === "belief" && !item.truth && KNOWS.test(item.text));
+  for (const item of all) {
+    if (item.kind !== "belief" || item.mine || item.done) continue;
+    const core = beliefCore(item.text);
+    if (learned.includes(item) || (core.length >= 4 && learned.some(known => bareOf(known.text).includes(core)))) item.done = true;
+  }
+  return all.filter(item => item.kind !== "date" || item.mine || item.first || !onlyTime(item.text));
 }
 
 export function editStoryFileItem(edits: readonly StoryFileEdit[], item: StoryFileItem, text: string | null): StoryFileEdit[] {
@@ -227,17 +247,20 @@ export function parseStoryFileOps(block: string, shown: readonly StoryFileItem[]
       if (first) ops.push({ t: "add", id: newId(), kind: "date", first, text: cut(`第一次${first}${rest[1] ? `，${rest[1]}` : ""}`) });
       continue;
     }
-    if (head === "更新" || head === "解開") {
+    if (head === "更新" || head === "解開" || head === "得知") {
       const target = shown[storyLineNumber(rest[0]) - 1];
       if (!target) continue;
       if (head === "解開") { if (target.kind === "open") ops.push({ t: "done", target: target.id }); continue; }
+      if (head === "得知") { if (target.kind === "belief" && !target.mine) ops.push({ t: "done", target: target.id }); continue; }
       const text = target.kind === "open" ? asOpenQuestion(rest[1] ?? "") : rest[1];
+      if (target.kind === "date" && onlyTime(text ?? "")) continue;
       if (text && !target.mine && text !== target.text) ops.push({ t: "set", target: target.id, kind: target.kind, text, ...(target.kind === "belief" && rest[2] ? { why: rest[2] } : {}) });
       continue;
     }
     const kind = KINDS[head];
     if (!kind) continue;
     const text = kind === "open" ? asOpenQuestion(rest[0]) : rest[0];
+    if (kind === "date" && onlyTime(text)) continue;
     if (text) ops.push({ t: "add", id: newId(), kind, text, ...(kind === "belief" && rest[1] ? { truth: rest[1] } : {}) });
   }
   return ops;
@@ -324,7 +347,7 @@ export function buildStoryFilePrompt({ turns, edits, script, names }: StoryFileP
     "# 劇情怎麼走",
     `- ${char}只能照自己看到、聽到、被告知的事行動。禁止說破、暗示或剛好猜中${char}還不知道的事。`,
     `- ${char}相信錯的事，要等故事裡真的發生能讓${char}改觀的事才會變。禁止一次道歉就全部沒事。`,
-    `- 需要${user}決定的時刻，寫到${char}說完或停下就收，等${user}回應。禁止替${user}決定、說話或答應。`,
+    `- 需要${user}決定的時刻，先照規定的字數寫足這一段，寫到${char}說完或停下就收，等${user}回應。禁止替${user}決定、說話或答應。`,
     "- 牽手、告白、親吻這類第一次只有一次。前文、記憶或故事檔案裡有過的，禁止再寫成第一次。",
     "- 禁止用意外、生病或惡毒女配推劇情。配角有自己的工作、打算和生活，不是為了幫忙或破壞誰才出現。",
     ...(/（[^（）]+）|\([^()]+\)/.test(lastUser) ? [`- ${user}寫在括號裡的是給你的場外指示，照著安排。那不是${user}說的話，也不是${user}做的動作，禁止讓故事裡的人聽見或回應。`] : []),
@@ -337,15 +360,16 @@ export function buildStoryFilePrompt({ turns, edits, script, names }: StoryFileP
     "下面的寫在 </summary> 之後，照這個順序：",
     `- <his_side>：這一段有${user}不在場的時間才寫，沒有就整個不寫。第三人稱，80 到 200 字，寫${char}那段時間實際做的事。${user}本人看得到，故事裡的${user}不知道，禁止讓故事裡的${user}因此知道。不算進正文字數。`,
     ...(canEnd ? ["- <story_ending>：寫結局的那一段才寫。第一行是結局的名字，八個字以內；下面二到四行收尾，每行一句。正文裡禁止提到結局兩個字。"] : []),
-    "- <story_file>：只記這一段新增或改變的事，一行一條，沒有就寫「無」。用「｜」隔開：",
-    "  人物｜名字、年齡、在做什麼",
-    "  日子｜哪一天、發生什麼",
+    "- <story_file>：只記這一段新增或改變的事，一行一條，沒有就寫「無」。上面已經有的同一件事，禁止另開一條，只能用「更新」或「得知」。用「｜」隔開：",
+    "  人物｜名字、年齡、身分、工作、和誰是什麼關係，禁止寫這一段的動作或心情",
+    "  日子｜哪一天、發生什麼，只有時間、沒有發生什麼的禁止寫",
     "  說過｜誰答應了什麼",
     "  第一次｜牽手、告白、親吻這類，寫是哪一種｜什麼時候",
     "  未解｜還沒說清楚的事，只寫成一個問句，禁止寫出答案",
     `  以為｜${char}現在相信、但不完全對的事｜實際上是怎樣`,
     "  更新｜上面的編號｜新的整條內容｜因為看到或聽到什麼",
     "  解開｜上面「還沒解開的事」的編號",
+    `  得知｜上面「${char}相信的事」的編號，${char}已經知道真相時用`,
   ];
   return { text: lines.join("\n"), shown, canEnd };
 }

@@ -102,7 +102,11 @@ test("劇情：稱呼只講一次（在最後的寫法提醒），不和設定�
     const text = all(await story({ settings: NOVEL_INNER }));
     assert.equal(count(text, "第二人稱"), 1);
     assert.ok(text.includes("一律寫「妳」"));
-    assert.ok(text.includes("正文長度以 800—1500 字為目標"));
+    assert.ok(text.includes("正文禁止少於 800 字，最多 1500 字"));
+    assert.equal(count(text, "篇幅："), 1, "字數只講一次");
+    assert.ok(text.length - text.indexOf("- 篇幅：") < 700, "放在最後，後面只剩口氣規則");
+    assert.match(text, /先照規定的字數寫足這一段，寫到.+說完或停下就收/);
+    assert.match(text, /長短先看小美這一輪有沒有交代|長短先看.+這一輪有沒有交代/);
 });
 
 test("劇情：「小說・動作」只是內心寫得少，*心聲* 照列；文風寫明不用 *心聲* 才不列", async () => {
@@ -137,7 +141,7 @@ test("劇情：除錯面板的提示詞預覽照這個分頁的劇情設定組�
     updateStorySession(branch.id, { settings: { ...NOVEL_INNER, minChars: 600, maxChars: 900 } });
     const history = storyHistory(3, "我走過去").map(m => ({ ...m, sessionId: branch.id }));
     const text = all((await previewStoryPromptPayload(XIA, history as never)).messages);
-    assert.ok(text.includes("正文長度以 600—900 字為目標"));
+    assert.ok(text.includes("正文禁止少於 600 字，最多 900 字"));
     assert.ok(text.includes("正文文風方案【小說・內心】"));
     assert.ok(text.includes("# 多人見面劇情"));
 });

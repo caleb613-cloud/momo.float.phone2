@@ -7,6 +7,7 @@ import { spoken } from "./memory-revise";
 import { quotedText, withoutQuoteHead } from "./chat-line-notes";
 import { AGREED, answerBeforeQuestion, answerOf, canon, changedLater, claimsToKnow, conflictWith, sharesMatter } from "./memory-stance";
 import { DREAM } from "./memory-same-thing";
+import { isReadingTogetherEntry } from "./reading-together";
 import type { MemoryEntry } from "./memory-types";
 import type { NativeTimelineEntry } from "./short-term-assembler";
 
@@ -35,6 +36,8 @@ const isTalk = (entry: Entry) => entry.sourceApp === "moments" || (entry.sourceA
 function ownWords(entry: Entry, user: string): string[] {
   // 現實橋、自訂 App 寫進來的提醒和事件不是她開口說的
   if (entry.sourceApp === "custom_app") return [];
+  // 共讀紀錄：只有「看了哪本、看到哪」算得上根據，底下是他寫的批註，不是她的話
+  if (isReadingTogetherEntry(entry)) return [entry.content.split("\n")[0]];
   if (!isTalk(entry)) return [entry.content];
   if (entry.sourceApp !== "moments") return entry.byUser ? [withoutQuoteHead(spoken(entry.content))] : [];
   const meta = entry.momentsMeta;

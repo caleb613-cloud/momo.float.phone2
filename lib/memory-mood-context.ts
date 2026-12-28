@@ -4,7 +4,7 @@
 
 import type { MemoryEntry } from "./memory-types";
 import { keywordScores, keywordTokens } from "./memory-scoring";
-import { isDormant, moodOf, roomOf, unresolvedStateOf } from "./memory-rooms";
+import { isDormant, moodOf, scoringRoom, unresolvedStateOf } from "./memory-rooms";
 import { isBox } from "./memory-boxes";
 
 export const MOOD_MEMORY_LIMIT = 4;
@@ -12,16 +12,16 @@ export const MOOD_MEMORY_MAX_CHARS = 240;
 const MOOD_MEMORY_ITEM_CHARS = 80;
 
 /** 這條記憶帶著情緒（不是平靜，或在「放不下」「心裡」房間）。 */
-function feltStrongly(entry: MemoryEntry): boolean {
+function feltStrongly(entry: MemoryEntry, now: number, recallDays?: number): boolean {
     const mood = moodOf(entry);
-    const room = roomOf(entry);
+    const room = scoringRoom(entry, now, recallDays);
     return (Boolean(mood) && mood !== "calm") || (room === "unresolved" && unresolvedStateOf(entry) === "open") || room === "bond";
 }
 
 export function pickMoodMemories(
     entries: MemoryEntry[],
     recentText: string,
-    options: { limit?: number; maxChars?: number } = {},
+    options: { limit?: number; maxChars?: number; recall?: Record<string, { days: number }> } = {},
 ): string[] {
     const limit = options.limit ?? MOOD_MEMORY_LIMIT;
     const maxChars = options.maxChars ?? MOOD_MEMORY_MAX_CHARS;
@@ -29,15 +29,17 @@ export function pickMoodMemories(
         && (!isBox(entry) || entry.content.trim()));
     if (pool.length === 0 || limit <= 0) return [];
     const keyword = keywordScores(keywordTokens(recentText.slice(-2000)), pool);
+    const now = Date.now();
+    const felt = (entry: MemoryEntry) => feltStrongly(entry, now, options.recall?.[entry.id]?.days);
     const scored = pool.map((entry, i) => ({
         entry,
         relevant: keyword[i] > 0,
-        score: keyword[i] + (feltStrongly(entry) ? 0.3 : 0) + 0.2 * entry.importance,
+        score: keyword[i] + (felt(entry) ? 0.3 : 0) + 0.2 * entry.importance,
     }));
     const relevant = scored.filter(item => item.relevant).sort((a, b) => b.score - a.score);
     // 沒聊到的，只補情緒重、重要度高的（最多 2 條）
     const fallback = scored
-        .filter(item => !item.relevant && feltStrongly(item.entry) && item.entry.importance >= 0.6)
+        .filter(item => !item.relevant && felt(item.entry) && item.entry.importance >= 0.6)
         .sort((a, b) => b.score - a.score || b.entry.createdAt.localeCompare(a.entry.createdAt))
         .slice(0, 2);
     const out: string[] = [];

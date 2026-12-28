@@ -113,6 +113,15 @@ function getDateParts(date: Date, timeZone: string): DateParts {
   };
 }
 
+/** 那個時區牆上的時間，放在 UTC 欄位裡（用 getUTC… 讀）；就是手機本身的時區時直接取手機的，結果和以前一樣 */
+export function zonedWallClock(date: Date, timeZone: string): Date {
+  if (timeZone === readTimeZone()) {
+    return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()));
+  }
+  const parts = getDateParts(date, timeZone);
+  return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute), Number(parts.second)));
+}
+
 export function formatZonedPromptTimestamp(date: Date, timeZone: string, includeTimeZone = false): string {
   const parts = getDateParts(date, timeZone);
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}${includeTimeZone ? ` ${timeZone}` : ""}`;

@@ -1,5 +1,6 @@
 import type { Character, CanvasBgItem } from "./character-types";
 import { normalizeTimeZone } from "./character-time";
+import type { DownloadResult } from "./download-utils";
 import { exampleDialogueField } from "./example-dialogue";
 import { isOwnHandFontId } from "./hand-fonts";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
@@ -148,6 +149,13 @@ export function createCharacter(
   };
 }
 
+/** 畫面上顯示的短編號：用整個 id 算，同一毫秒建立的兩人也分得出來 */
+export function characterFileCode(id: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193) >>> 0;
+  return `CHAR_${hash.toString(36).toUpperCase().padStart(7, "0").slice(-6)}`;
+}
+
 // ── JSON import/export ───────────────────────────────
 
 /** 簽名圖（和自己匯入的筆跡編號）只留在裝置和自己的備份裡：角色物件要交給外掛、小應用、雲端執行包之前先拿掉。 */
@@ -165,7 +173,7 @@ function handwritingField(src: { handwriting?: unknown }): Pick<Character, "hand
 }
 
 /** extra：額外放進卡裡的欄位（例：worldBooks 掛載的世界書）。 */
-export function exportCharacterAsJson(char: Character, extra?: Record<string, unknown>): void {
+export function exportCharacterAsJson(char: Character, extra?: Record<string, unknown>): Promise<DownloadResult> {
   const payload = {
     schema: "ai_phone_character",
     schema_version: "1.0",
@@ -188,7 +196,7 @@ export function exportCharacterAsJson(char: Character, extra?: Record<string, un
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: "application/json",
   });
-  triggerDownload(blob, `${sanitizeFilename(char.name)}.json`);
+  return triggerDownload(blob, `${sanitizeFilename(char.name)}.json`);
 }
 
 export type CharacterImportData = Omit<
@@ -481,7 +489,7 @@ async function avatarToPngBytes(avatar: string | null, name: string): Promise<Ui
   return canvasToPngBytes(canvas);
 }
 
-export async function exportCharacterAsPng(char: Character, extra?: Record<string, unknown>): Promise<void> {
+export async function exportCharacterAsPng(char: Character, extra?: Record<string, unknown>): Promise<DownloadResult> {
   const payload = {
     schema: "ai_phone_character",
     schema_version: "1.0",
@@ -504,7 +512,7 @@ export async function exportCharacterAsPng(char: Character, extra?: Record<strin
   const finalBytes = injectPngTextChunk(pngBytes, textChunk);
 
   const blob = new Blob([finalBytes.buffer as ArrayBuffer], { type: "image/png" });
-  triggerDownload(blob, `${sanitizeFilename(char.name)}.png`);
+  return triggerDownload(blob, `${sanitizeFilename(char.name)}.png`);
 }
 
 // ── 工具函式 ─────────────────────────────────────────
@@ -513,7 +521,30 @@ function sanitizeFilename(name: string): string {
   return (name || "角色").replace(/[/\\:*?"<>|]/g, "_").slice(0, 60);
 }
 
-async function triggerDownload(blob: Blob, filename: string): Promise<void> {
+async function triggerDownload(blob: Blob, filename: string): Promise<DownloadResult> {
   const { downloadFile } = await import("./download-utils");
-  await downloadFile(blob, filename);
+  return downloadFile(blob, filename);
+}
+
+const sameValue = (a: unknown, b: unknown): boolean => a === b || (typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b));
+
+/**
+ * 把畫面上的改動（base → mine）套到最新存著的清單：只動這裡真的改過的角色和欄位。
+ * 別處在這段時間存的、新增的、刪掉的都照最新的，不會被畫面手上的舊清單蓋回去。
+ */
+export function mergeCharacterEdits(base: Character[], mine: Character[], latest: Character[]): Character[] {
+  // 讀到空的可能是剛好讀不出來：照畫面上的，不當成全部被刪
+  if (latest === base || latest.length === 0) return mine;
+  const was = new Map(base.map(c => [c.id, c])), edited = new Map(mine.map(c => [c.id, c])), there = new Set(latest.map(c => c.id));
+  const kept = latest.flatMap(now => {
+    const before = was.get(now.id), after = edited.get(now.id);
+    if (!after) return before ? [] : [now];
+    if (!before) return [after];
+    if (after === before) return [now];
+    const next = { ...now } as Record<string, unknown>;
+    const from = before as Record<string, unknown>, to = after as Record<string, unknown>;
+    for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) if (!sameValue(from[key], to[key])) next[key] = to[key];
+    return [next as Character];
+  });
+  return [...kept, ...mine.filter(c => !there.has(c.id) && !was.has(c.id))];
 }

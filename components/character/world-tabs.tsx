@@ -106,7 +106,7 @@ export function WorldCaseSheet({
           {!isDefault && (
             confirmDelete ? (
               <>
-                <span className="wt-paper-confirm">確認刪除？角色會移回預設世界</span>
+                <span className="wt-paper-confirm">確認刪除？角色和關係線會移回預設世界</span>
                 <button type="button" className="wt-btn wt-btn-danger" onClick={onDelete}>刪除</button>
                 <button type="button" className="wt-btn" onClick={() => setConfirmDelete(false)}>取消</button>
               </>

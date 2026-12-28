@@ -128,16 +128,11 @@ function storyFieldOrder(tails: readonly string[]): string {
 /** 沒進設定頁按過儲存的，也照畫面顯示的預設送 */
 export function buildStorySettingsPrompt(value: StoryCharacterSettings | undefined): string {
   const settings = effectiveStorySettings(value);
-  // 字數收斂到 50–10000：使用者存 0/負數按 50 生效，超過 10000 按 10000 生效
-  const minChars = Math.max(50, Math.min(10000, settings.minChars ?? 800));
-  const maxChars = Math.max(minChars, Math.min(10000, settings.maxChars ?? 1500));
-  // 怎麼稱呼使用者（第二／第三人稱、名字）由貼在最後的「這一輪的寫法」講一次，這裡不重複
+  // 怎麼稱呼使用者（第二／第三人稱、名字）和字數，由貼在最後的「這一輪的寫法」講一次，這裡不重複
   // 方案定義統一存於公用倉庫，角色設定只帶“啟用哪一個”的 id
   const { proseStyle, status, theater } = resolveActiveStorySchemes(settings);
   const tails = [status, theater].map(scheme => upgradeStoryTailPrompt(scheme?.prompt?.trim() || ""));
-  return [
-    "# 當前劇情 APP 專屬生成設定",
-    `正文長度以 ${minChars}—${maxChars} 字為目標；不得為了湊字數重複內容。`,
+  const lines = [
     // 新建方案 prompt 留空時不注入（避免出現“文風方案【xxx】：”這樣的空行）
     proseStyle?.prompt?.trim() ? `正文文風方案【${proseStyle.name}】（僅約束寫作風格，不是尾部輸出格式）：${upgradeStoryProsePrompt(proseStyle.prompt.trim())}` : (settings.proseStyle ? `文風：${settings.proseStyle}。` : ""),
     proseStyle?.prompt?.trim() ? "" : (settings.proseStylePrompt?.trim() || ""),
@@ -145,7 +140,15 @@ export function buildStorySettingsPrompt(value: StoryCharacterSettings | undefin
     ...(settings.customPromptEntries || []).filter((item) => item.enabled && item.content.trim()).map((item) => `專屬條目【${item.name || "未命名"}】：${item.content.trim()}`),
     ...tails,
     storyFieldOrder(tails),
-  ].filter(Boolean).join("\n");
+  ].filter(Boolean);
+  return lines.length ? ["# 當前劇情 APP 專屬生成設定", ...lines].join("\n") : "";
+}
+
+/** 劇情設定的字數，收斂到 50–10000：使用者存 0/負數按 50 生效，超過 10000 按 10000 生效 */
+function storyLength(value: StoryCharacterSettings | undefined): { minChars: number; maxChars: number } {
+  const settings = effectiveStorySettings(value);
+  const minChars = Math.max(50, Math.min(10000, settings.minChars ?? 800));
+  return { minChars, maxChars: Math.max(minChars, Math.min(10000, settings.maxChars ?? 1500)) };
 }
 
 export type StoryGenerationResult = StoryExtras & {
@@ -499,6 +502,7 @@ async function buildStoryPromptMessages(
       perspective: settings?.userPerspective,
       allowInner,
       multi: participantCharacters.length > 1,
+      length: storyLength(settings),
     }),
   });
   return messages;

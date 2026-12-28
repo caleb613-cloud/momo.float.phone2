@@ -3,6 +3,9 @@ export type DownloadFileOptions = {
     nativeShareOnly?: boolean;
 };
 
+/** done＝分享完成或已交給瀏覽器下載；cancelled＝使用者關掉分享面板。失敗一律丟錯。 */
+export type DownloadResult = "done" | "cancelled";
+
 export function isAndroidBrowser(): boolean {
     return typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 }
@@ -14,7 +17,7 @@ export function isIOSBrowser(): boolean {
     return /iPad|iPhone|iPod/i.test(ua) || (platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
-export async function downloadFile(blob: Blob, filename: string, options: DownloadFileOptions = {}): Promise<void> {
+export async function downloadFile(blob: Blob, filename: string, options: DownloadFileOptions = {}): Promise<DownloadResult> {
     const url = URL.createObjectURL(blob);
     const anchorDownload = () => {
         const a = document.createElement("a");
@@ -37,12 +40,12 @@ export async function downloadFile(blob: Blob, filename: string, options: Downlo
             try {
                 await navigator.share({ files: [file] });
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
-                return;
+                return "done";
             } catch (err) {
                 // User explicitly dismissed the share sheet → respect it, don't force a download.
                 if (err instanceof DOMException && err.name === "AbortError") {
                     setTimeout(() => URL.revokeObjectURL(url), 1000);
-                    return;
+                    return "cancelled";
                 }
                 // Any other failure (webview without real file-share support, lost user
                 // activation, etc.) is surfaced to the caller on iOS instead of opening
@@ -55,6 +58,7 @@ export async function downloadFile(blob: Blob, filename: string, options: Downlo
 
     anchorDownload();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return "done";
 }
 
 export async function downloadUrl(url: string, filename: string): Promise<void> {
