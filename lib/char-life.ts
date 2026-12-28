@@ -43,10 +43,37 @@ const pairs = (text: string): Set<string> => {
   }
   return out;
 };
-/** 這則訊息有沒有講到這一步：重疊兩個以上的詞，至少一個是這一步自己的，不是只提到那件事的名稱 */
+/** 還沒做、只是打算的半句不算說過這一步 */
+const NOT_YET = /還沒(?:去|要|買|做|開始|試)|打算|準備要|明天|後天|下次|改天|要不要|想去|如果/;
+/** 沒照原句、只講結果的說法；要同時提到那件事的名稱才算 */
+const STATE_WORDS: Record<LifeStepState, RegExp | null> = {
+  progress: null,
+  fail: /失敗|沒收穫|沒成功|搞砸|白忙|空手/,
+  stuck: /卡住|卡關|沒進展|做不下去/,
+  done: /學會了|會了|成功了|完成了|搞定|做好了|修好了/,
+  quit: /放棄|不學了|不做了|不玩了|算了/,
+};
+const contentChars = (text: string) => new Set([...text].filter(char => /[\u4e00-\u9fff]/.test(char) && !isPlainChar(char)));
+/** 帶數字的量：三小時、一條、兩次 */
+const amounts = (text: string) => new Set(text.match(/[一二兩三四五六七八九十半幾\d]+(?:個?(?:小時|分鐘|星期|月)|[天次條個遍張頁公里圈隻件])/g) ?? []);
+/**
+ * 這則訊息有沒有講到這一步，不是只提到那件事的名稱。
+ * 用詞重疊兩個以上；或同一句裡有這一步自己的一個詞，再加另一個字或那件事的名稱；或提到名稱又講了量或結果。
+ */
 function mentions(message: string, event: LifeEvent, step: LifeStep): boolean {
-  const said = pairs(message), name = pairs(event.what), own = [...pairs(step.text)].filter(word => !name.has(word) && said.has(word));
-  return own.length >= 2 || (own.length === 1 && [...name].some(word => said.has(word)));
+  const name = pairs(event.what), nameChars = contentChars(event.what);
+  const own = [...pairs(step.text)].filter(word => !name.has(word)), chars = [...contentChars(step.text)], numbers = [...amounts(step.text)];
+  const sentences = message.split(/[。！？!?\n]+/).map(text => text.split(/[，,、；;]/).filter(part => !NOT_YET.test(part)).join("，")).filter(Boolean);
+  const all = pairs(sentences.join("，")), named = [...name].some(word => all.has(word));
+  const hits = own.filter(word => all.has(word));
+  if (hits.length >= 2 || (hits.length === 1 && named)) return true;
+  if (named && (numbers.filter(word => sentences.some(text => text.includes(word))).length >= 2 || sentences.some(text => STATE_WORDS[step.state]?.test(text)))) return true;
+  return sentences.some(text => {
+    const said = pairs(text), word = own.find(entry => said.has(entry));
+    return !!word && chars.some(char => !word.includes(char) && !nameChars.has(char) && text.includes(char))
+      // 零件、快門這種夾著常用字的詞湊不成對：同一句有名稱，再對上兩個字也算
+      || ([...name].some(entry => said.has(entry)) && chars.filter(char => !nameChars.has(char) && text.includes(char)).length >= 2);
+  });
 }
 
 /** 看最近的私聊，把他已經跟使用者講過的步驟記下來。只比對文字，不打 API。 */
@@ -260,6 +287,8 @@ export function saveLifeProgress(characterId: string, weekStart: string, done: r
     }) }));
 
   const isOpen = (event: LifeEvent) => !event.closed && !event.steps.some(isEnd);
+  // 新的一件從哪天開始，就看那天之前結束了沒：排好但還沒到的結局不算結束
+  const openOn = (event: LifeEvent, at: string) => !event.closed && !event.steps.some(step => isEnd(step) && `${step.date}${step.startTime}` < at);
   const byRef = new Map<string, LifeEvent>();
   before.ongoing.forEach((id, i) => { const event = events.find(entry => entry.id === id); if (event) byRef.set(`事${i + 1}`, event); });
   for (const step of [...parsed].sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`))) {
@@ -269,7 +298,7 @@ export function saveLifeProgress(characterId: string, weekStart: string, done: r
     const key = step.ref.startsWith("事") ? step.ref : `${step.ref}|${step.name}`;
     let event = byRef.get(key) ?? events.find(entry => step.name && entry.what === step.name && isOpen(entry));
     if (!event) {
-      if (step.ref.startsWith("事") || !step.name || events.filter(isOpen).length >= LIFE_ONGOING_MAX) continue;
+      if (step.ref.startsWith("事") || !step.name || events.filter(entry => openOn(entry, `${item.date}${item.startTime}`)).length >= LIFE_ONGOING_MAX) continue;
       const goalId = step.ref.startsWith("目標") ? before.goals[Number(step.ref.slice(2)) - 1] : undefined;
       if (step.ref.startsWith("目標") && !cur.goals.some(goal => goal.id === goalId)) continue; // 目標剛被刪掉
       event = { id: `l_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`, what: step.name, ...(goalId ? { goalId } : {}), steps: [], createdAt: Date.now() };
@@ -281,6 +310,6 @@ export function saveLifeProgress(characterId: string, weekStart: string, done: r
   }
   const kept = events.filter(event => event.steps.length > 0).map(event => ({ ...event, steps: event.steps.sort(inOrder).slice(-STEPS_KEPT) }));
   // 進行中的一定留；結束的只留最近幾件
-  const over = kept.filter(event => !isOpen(event)).slice(-(EVENTS_KEPT - LIFE_ONGOING_MAX));
-  writeCharGoals(characterId, { ...cur, events: kept.filter(event => isOpen(event) || over.includes(event)) });
+  const over = kept.filter(event => isLifeOver(event, wall)).slice(-(EVENTS_KEPT - LIFE_ONGOING_MAX));
+  writeCharGoals(characterId, { ...cur, events: kept.filter(event => !isLifeOver(event, wall) || over.includes(event)) });
 }

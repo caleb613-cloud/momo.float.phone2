@@ -208,3 +208,33 @@ test("進展行的寫法放寬一點也讀得懂，缺欄位就不要", () => {
   assert.equal(parseLifeLines("進展：事1|2026-05-04|09:00|失敗").length, 0);
   assert.equal(parseLifeLines("進展：某事|2026-05-04|09:00|失敗|x").length, 0);
 });
+
+const toldBy = (what: string, text: string, state: string, message: string) => {
+  ({ id, sid } = newChar({ persona: "艦長" }));
+  put(-1, "忙自己的", text, state, what); says(message);
+  return !!loadLife(id).events[0].steps[0].toldAt;
+};
+const SOUP = ["學做菜", "湯煮到燒乾，鍋底刷了很久", "fail"] as const, POT = ["學做菜", "買齊了鍋子和調味料", "progress"] as const;
+const CAMERA = ["修舊相機", "快門卡住，零件缺一個", "stuck"] as const, FISH = ["學釣魚", "坐了三小時一條都沒釣到", "fail"] as const;
+test("自然的講法也認得出說過了", () => {
+  const cases: Array<readonly [string, string, string, string]> = [
+    [...SOUP, "昨天的湯被我煮到燒乾了"], [...SOUP, "我那鍋湯燒乾了"], [...POT, "鍋子我買好了"],
+    [...CAMERA, "那台舊相機我拆了，缺零件"], [...FISH, "去釣魚，三小時一條都沒有"], [...FISH, "今天釣魚沒收穫"],
+    [...SOUP, "鍋底刷到手痠，都怪那鍋湯"], [...CAMERA, "快門卡住了，還在想辦法"],
+  ];
+  assert.deepEqual(cases.filter(item => !toldBy(...item)).map(item => item[3]), []);
+});
+test("聊別的事、只提到名稱、還沒做的打算，都不算說過", () => {
+  const cases: Array<readonly [string, string, string, string]> = [
+    [...SOUP, "最近在學做菜"], [...SOUP, "晚上想喝湯嗎"], [...SOUP, "煮湯給你喝好不好"], [...SOUP, "鍋底料理很好吃"], [...SOUP, "外面太陽大，衣服很快就乾了"],
+    [...POT, "鍋子洗好了。我去買牛奶"], [...POT, "鍋子還沒買"], [...POT, "明天去買鍋子"], [...POT, "你買了什麼"],
+    [...CAMERA, "那台舊相機是朋友送的"], [...CAMERA, "修舊相機很有趣"], [...FISH, "我在學釣魚"], [...FISH, "等我三小時"], [...FISH, "週末要不要一起去釣魚"], [...FISH, "這條魚好大"], [...FISH, "一條路走到底就到了"],
+  ];
+  assert.deepEqual(cases.filter(item => toldBy(...item)).map(item => item[3]), []);
+});
+test("已經排好結局但還沒到的，還是算進行中：只重排中間一天不會多出第三件", () => {
+  put(1, "練琴", "左手跟不上", "stuck", "學琴"); put(5, "端湯上桌", "會煮了", "done");
+  const mid = day(3), run = (date: string, name: string) => saveScheduleText(id, week(date), [date], [line(date, "10:00", "11:00", name), `進展：新：${name}|${date}|10:00|有進展|有一點樣子`, "【排完】"].join("\n"), false);
+  run(mid, "跑步"); assert.deepEqual(loadLife(id).events.map(e => e.what).sort(), ["學做菜", "學琴"].sort());
+  run(day(6), "跑步"); assert.equal(loadLife(id).events.length, 3, "結局那天過了之後才開始的可以");
+});
