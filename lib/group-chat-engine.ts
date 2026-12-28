@@ -93,7 +93,7 @@ import { maybeRunSummarization } from "./memory-summarizer";
 import { prepareShortTermContext, prepareGroupShortTermContext } from "./short-term-assembler";
 import { nextPaint } from "./next-paint";
 import { buildPaceRule } from "./pace-mark";
-import { showsAllAtOnce } from "./typing-speed";
+import { simulatesTyping } from "./typing-speed";
 import { buildReplyCountRule } from "./reply-count";
 import { parseActionTags, dispatchActions } from "./action-parser";
 import { getCustomStickerExample, loadCustomStickers } from "./custom-sticker-storage";
@@ -737,7 +737,7 @@ async function buildGroupChatPromptMessages(
         } catch { /* 讀不到就略過 */ }
     }
     if (options?.paceMarks && !isOfflineMode && !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "voice" || tag === "video")) {
-        if (!showsAllAtOnce(session.id)) llmMessages.push({ role: "system", content: buildPaceRule("", true) });
+        if (simulatesTyping(session.id)) llmMessages.push({ role: "system", content: buildPaceRule("", true) });
         const countRule = buildReplyCountRule(session.id, true);
         if (countRule) llmMessages.push({ role: "system", content: countRule });
     }

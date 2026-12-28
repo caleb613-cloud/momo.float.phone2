@@ -2,7 +2,7 @@
 import { newChar, setModel, calls } from "./helpers/memory-kit";
 import test, { afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { estimateSeconds, guessPace, normalizeTypingSpeed, planTyping, showsAllAtOnce, TYPING_PRESETS, typedLength, typingSpeedOf } from "../../lib/typing-speed";
+import { estimateSeconds, guessPace, normalizeTypingSpeed, planTyping, showsAllAtOnce, simulatesTyping, TYPING_PRESETS, typedLength, typingSpeedOf } from "../../lib/typing-speed";
 import { buildPaceRule, paceFor, readPaceMarks, stripPaceMarks, takePaceMarks } from "../../lib/pace-mark";
 import { beginReveal, dropReveal, flushReveal, getRevealState, isRevealing } from "../../lib/reveal-queue";
 import { clearOnlineChatMessages, loadFollowUpSchedule, loadChatAppSettings, loadChatMessages, loadChatSessions, pushChatMessage, saveChatAppSettings, saveChatSessions, setActiveChatSessionId, type ChatSession } from "../../lib/chat-storage";
@@ -21,7 +21,7 @@ const JOURNAL = "float_generation_journal_v1:";
 const g = globalThis as unknown as { document?: unknown };
 let page: EventTarget & { visibilityState: string };
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-const GAP = { speed: "custom" as const, perChar: 0, gap: 0.12, max: 5 };
+const GAP = { simulate: true, speed: "custom" as const, perChar: 0, gap: 0.12, max: 5 };
 const setGlobal = (typingSpeed: unknown) => saveChatAppSettings({ ...loadChatAppSettings(), typingSpeed } as never);
 const texts = (sid: string) => loadChatMessages(sid).filter(item => item.role === "assistant").map(item => item.content);
 const journals = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter(key => key.startsWith(JOURNAL));
@@ -68,13 +68,13 @@ test("節奏：脫口而出快、猶豫久而且中間停一下；沒標的看�
     assert.equal(guessPace({ content: "晚上要吃什麼" }), "normal");
 });
 
-test("設定：沒存過是自然；寫壞的不會壞；單獨改的只管那個聊天；備份還原照舊", () => {
+test("設定：沒存過是關著、速度先放自然；寫壞的不會壞；單獨改的只管那個聊天；備份還原照舊", () => {
     const { sid } = newChar();
     const session = () => loadChatSessions().find(item => item.id === sid)!;
     setGlobal(undefined);
-    assert.deepEqual(typingSpeedOf(session()), { allAtOnce: false, speed: "natural", ...TYPING_PRESETS.natural });
-    assert.deepEqual(normalizeTypingSpeed({ speed: "toString", perChar: "x" }), { allAtOnce: false, speed: "natural", ...TYPING_PRESETS.natural });
-    assert.deepEqual(normalizeTypingSpeed({ speed: "custom", perChar: 99, gap: -3, max: NaN }), { allAtOnce: false, speed: "custom", perChar: 1, gap: 0, max: 8 });
+    assert.deepEqual(typingSpeedOf(session()), { simulate: false, allAtOnce: false, speed: "natural", ...TYPING_PRESETS.natural });
+    assert.deepEqual(normalizeTypingSpeed({ speed: "toString", perChar: "x" }), { simulate: false, allAtOnce: false, speed: "natural", ...TYPING_PRESETS.natural });
+    assert.deepEqual(normalizeTypingSpeed({ speed: "custom", perChar: 99, gap: -3, max: NaN }), { simulate: false, allAtOnce: false, speed: "custom", perChar: 1, gap: 0, max: 8 });
     setGlobal({ speed: "slow" });
     assert.equal(typingSpeedOf(session()).speed, "slow");
     patch(sid, { typingSpeed: { allAtOnce: true } });
@@ -146,6 +146,8 @@ test("提示詞：只多那一段；一次全部出來、串流、線下、通�
     assert.deepEqual(await build({ appTags: ["chat", "text"], paceMarks: true }), plain, "串流");
     patch(sid, { streamOnline: false, typingSpeed: { allAtOnce: true } });
     assert.deepEqual(await build({ appTags: ["chat", "text"], paceMarks: true }), plain, "一次全部出來");
+    patch(sid, { typingSpeed: undefined }); setGlobal(undefined);
+    assert.deepEqual(await build({ appTags: ["chat", "text"], paceMarks: true }), plain, "預設關：一字不差");
     assert.doesNotMatch(plain.map(item => JSON.stringify(item)).join(""), /脫口而出|傳訊息的節奏/);
 });
 
@@ -252,7 +254,7 @@ test("等到一半打開「一次全部出來」、清空紀錄、刪掉聊天�
     setGlobal({ ...GAP, gap: 5 });
     const first = parseAndSaveResponse("第一句\n\n第二句", a.sid, 0, undefined, []);
     await sleep(20);
-    setGlobal({ ...GAP, gap: 5, allAtOnce: true });
+    setGlobal({ ...GAP, gap: 5, simulate: false, allAtOnce: true });
     await first;
     assert.deepEqual(texts(a.sid), ["第一句", "第二句"]);
     setGlobal({ ...GAP, gap: 5 });
@@ -299,4 +301,26 @@ test("背景回覆整條跑一次：一次呼叫、字乾淨、存進去的原�
     const replies = loadChatMessages(sid).filter(item => item.role === "assistant");
     assert.deepEqual(replies.map(item => item.content), ["在", "你還好嗎"]);
     assert.doesNotMatch(JSON.stringify(replies), /[〔〕]|脫口而出|猶豫/);
+});
+
+test("預設關：第一則馬上出現、之後固定 0.8 秒，長短都一樣；不請他標節奏，也不看字面猜", async () => {
+    const { sid } = newChar();
+    for (const saved of [undefined, {}, { speed: "slow" }, { simulate: "yes" }]) { setGlobal(saved); assert.equal(simulatesTyping(sid), false); }
+    setGlobal({ speed: "slow" });
+    const reveal = beginReveal(sid, { startedAt: Date.now() }), took: number[] = [];
+    for (const content of ["……這是一段打起來要很久很久很久很久的話，照慢的速度會等到上限", "嗯", "長".repeat(300)]) { const at = Date.now(); await reveal.wait({ content }); took.push(Date.now() - at); }
+    reveal.end();
+    assert.ok(took[0] < 60, `第一則 ${took[0]}`);
+    for (const ms of took.slice(1)) assert.ok(ms >= 780 && ms < 1000, String(ms));
+});
+
+test("單獨改的蓋過全域；模擬和一次全部出來不會同時開", () => {
+    const { sid } = newChar();
+    setGlobal({ simulate: true }); assert.equal(simulatesTyping(sid), true);
+    patch(sid, { typingSpeed: { simulate: false } }); assert.equal(simulatesTyping(sid), false);
+    setGlobal({}); patch(sid, { typingSpeed: { simulate: true, speed: "fast" } }); assert.equal(simulatesTyping(sid), true);
+    patch(sid, { typingSpeed: { simulate: true }, streamOnline: true }); assert.equal(simulatesTyping(sid), false, "開了串流照串流的樣子");
+    const both = normalizeTypingSpeed({ simulate: true, allAtOnce: true }); assert.deepEqual([both.simulate, both.allAtOnce], [true, false]);
+    const kept = JSON.parse(JSON.stringify(loadChatAppSettings())); setGlobal({ simulate: true, speed: "slow" });
+    saveChatAppSettings({ ...kept, typingSpeed: JSON.parse(JSON.stringify(loadChatAppSettings().typingSpeed)) }); assert.deepEqual(loadChatAppSettings().typingSpeed, { simulate: true, speed: "slow" });
 });
