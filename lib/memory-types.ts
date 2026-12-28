@@ -66,6 +66,8 @@ export type MemoryConfig = {
     contextMessageLimit?: number;
     /** 上下文範圍改版的一次性遷移已做過（預算還是舊預設才換新預設，改過的不動） */
     contextRangeMigrated?: boolean;
+    /** 每次最多想起 12→20 條（字數預算 3000→5000）已經換過；之後再調回 12 不會又被改掉 */
+    recallLimitMigrated?: boolean;
     shortTermAllowedSources?: {
         chat?: boolean;
         group_chat?: boolean;
@@ -387,10 +389,11 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
     coreSummarizationInterval: 5,
     shortTermTokenBudget: 24000,
     coreMemoryTokenBudget: 100000,
-    longTermTokenBudget: 3000,
-    longTermRecallLimit: 12,
+    longTermTokenBudget: 5000,
+    longTermRecallLimit: 20,
     configVersion: 2,
     contextRangeMigrated: true,
+    recallLimitMigrated: true,
     summarizationPrompt: DEFAULT_SUMMARIZATION_PROMPT,
     coreMemoryPrompt: DEFAULT_CORE_MEMORY_PROMPT,
     vnSummaryPrompt: "",

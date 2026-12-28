@@ -1867,7 +1867,7 @@ export function MemoryBankPage({
                             {entryRow("auto", Clock, "自動整理", "哪些自動做、多久一次", (config.autoSummarizeEnabled ?? true) ? `每 ${config.summarizationEventInterval ?? DEFAULT_MEMORY_CONFIG.summarizationEventInterval} 則` : "關")}
                             {entryRow("api", Link2, "記憶用的 API", "整理、向量、重排序", (config.vectorRecallEnabled ?? true) && embeddingSetup.setup && embeddingSetupUsable(embeddingSetup.setup) ? "向量已設好" : "沒用向量")}
                             {entryRow("sources", Filter, "哪些內容會記住", "聊天、日記、劇情這些來源", disabledSourceCount === 0 ? "全部開啟" : `關 ${disabledSourceCount} 項`)}
-                            {entryRow("context", Users, "聊天時帶多少", "讀幾則原文、想起幾條記憶", `最多 ${config.longTermRecallLimit ?? 12} 條`)}
+                            {entryRow("context", Users, "聊天時帶多少", "讀幾則原文、想起幾條記憶", `最多 ${config.longTermRecallLimit} 條`)}
                         </div>
                         <div className="menu-group settings-paper">
                             <h3 className="settings-menu-section-title mem-set-title">進階</h3>
@@ -2362,7 +2362,7 @@ export function MemoryBankPage({
                         color={BINDING_ACCENTS.memory}
                         label="長期記憶每次最多帶入條數"
                         desc="每次回覆最多參考幾條長期記憶"
-                        value={config.longTermRecallLimit ?? 12}
+                        value={config.longTermRecallLimit}
                         min={1}
                         max={50}
                         step={1}

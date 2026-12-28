@@ -1,3 +1,4 @@
+import { isAutoApiPaused } from "./auto-api-pause";
 import { bgSetInterval } from "./bg-timer";
 import { loadCharacters } from "./character-storage";
 import { isDiaryGenerating } from "./diary-generating-tracker";
@@ -32,7 +33,7 @@ function dispatchEntriesUpdated(createdCount: number, failedCount: number): void
 }
 
 export async function runDiaryEntryTimerCheck(): Promise<void> {
-  if (typeof window === "undefined" || running) return;
+  if (typeof window === "undefined" || running || isAutoApiPaused()) return;
 
   const characters = loadCharacters();
   const allIds = characters.map(character => character.id);
@@ -50,6 +51,7 @@ export async function runDiaryEntryTimerCheck(): Promise<void> {
 
   try {
     for (const character of characters.filter(item => due.includes(item.id))) {
+      if (isAutoApiPaused()) break;
       if (isCharacterGone(character.id)) continue;
       // 寫到一半關掉定時或取消這位角色：後面的不寫
       const latest = loadDiaryEntryTimerSettings();

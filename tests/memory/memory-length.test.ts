@@ -32,7 +32,7 @@ test("重要度 1、4、5：送出、解析、存檔都完整，次數一樣", a
   assert.deepEqual((await loadMemoryEntries(id)).map(entry => entry.content).sort(), [...contents].sort());
 });
 
-test("12 條都寫滿 200 字，還放得進每次讀取的預算", () => {
+test("20 條都寫滿 200 字，還放得進每次讀取的預算", () => {
   const cost = estimateTokens("她考上了，第一個就跟我說。".repeat(20).slice(0, 200)) * DEFAULT_MEMORY_CONFIG.longTermRecallLimit!;
   assert.ok(cost <= DEFAULT_MEMORY_CONFIG.longTermTokenBudget, String(cost));
 });

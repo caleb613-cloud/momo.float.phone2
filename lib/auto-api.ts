@@ -9,7 +9,6 @@ import { loadDiaryEntryTimerSettings, saveDiaryEntryTimerSettings } from "./diar
 import { applyDiaryTimerPatch, resolveDiaryTimerIds } from "./diary-entry-timer-plan";
 import { isHisLettersOn, setHisLettersOn } from "./his-letters";
 import { loadIdleReconnectRules } from "./idle-reconnect-storage";
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { loadCalendarConfig, saveCalendarConfig } from "./calendar-storage";
 import { loadMemoryConfig, saveMemoryConfig } from "./memory-storage";
 import { loadMenstrualConfig, saveMenstrualConfig } from "./menstrual-storage";
@@ -21,11 +20,7 @@ import { isAiSelfCharacter } from "./real-world/prompt";
 import { loadFollowUpConfig } from "./settings-storage";
 import { loadTimedWakeSchedules } from "./timed-wake-storage";
 
-export const AUTO_API_PAUSED_KEY = "float_auto_api_paused_v1";
-registerKvMigration(AUTO_API_PAUSED_KEY);
-/** 全部暫停：各功能自己的設定不動，要送出前看這個；恢復就原樣回來 */
-export const isAutoApiPaused = (): boolean => kvGet(AUTO_API_PAUSED_KEY) === "1";
-export function setAutoApiPaused(paused: boolean): void { kvSet(AUTO_API_PAUSED_KEY, paused ? "1" : "0"); }
+export { isAutoApiPaused, setAutoApiPaused } from "./auto-api-pause";
 
 export type AutoApiPerson = { id: string; name: string; /** 0＝關；天數那種是幾天一次，其他是 1 */ value: number };
 export type AutoApiFeature = {
