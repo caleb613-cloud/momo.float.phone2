@@ -5,7 +5,7 @@ import { isCharacterGone } from "@/lib/gone";
 import { isReadingDiscussMessage, loadChatMessages, loadChatSessions } from "@/lib/chat-storage";
 import { hasAnnotationBy } from "@/lib/reading-storage";
 import { isReadingCompanionPicked, pageSpot, pdfSpot, ReadingSession, recordReadingTogether, scrollSpot, type ReadingSpot, type ScrollBlock } from "@/lib/reading-together";
-import type { Book, BookChapter, ReadingAnnotation } from "@/lib/reading-types";
+import type { Book, BookChapter, ReadingAnnotation, ReadingMark } from "@/lib/reading-types";
 
 export type ReadingPlace = {
     book: Book;
@@ -13,6 +13,8 @@ export type ReadingPlace = {
     chapters: BookChapter[];
     chapterIndex: number;
     annotations: ReadingAnnotation[];
+    /** 她自己的劃線和批註 */
+    marks: ReadingMark[];
     body: RefObject<HTMLDivElement | null>;
     mode: "pdf" | "page" | "scroll" | "vertical";
     /** 從 1 開始 */
@@ -22,7 +24,7 @@ export type ReadingPlace = {
     pages: readonly (readonly { chapterIndex: number; paragraphIndex: number }[])[] | null;
 };
 
-function spotNow(place: ReadingPlace): ReadingSpot | null {
+export function spotNow(place: Omit<ReadingPlace, "book" | "companionId" | "annotations" | "marks">): ReadingSpot | null {
     const body = place.body.current;
     // 回到書架（畫面收起來）、切到別的 App、螢幕關掉都不算
     if (!body || document.hidden || body.clientHeight === 0 || body.closest("[data-away]")) return null;
@@ -63,12 +65,12 @@ export function useReadingTogether(place: ReadingPlace): void {
             return chosen;
         };
         const timer = window.setInterval(() => {
-            const { book, companionId, chapters, annotations } = now.current;
+            const { book, companionId, chapters, annotations, marks } = now.current;
             const spot = companionId ? spotNow(now.current) : null;
             if (!spot || !companionId || isCharacterGone(companionId) || !isChosen(companionId, book, annotations)) return;
             if (!session?.matches(companionId, book.id)) session = new ReadingSession({ characterId: companionId, bookId: book.id });
             session.tick(spot);
-            const update = session.update(book.title, chapters, annotations);
+            const update = session.update(book.title, chapters, annotations, new Date(), marks);
             if (update) recordReadingTogether(update);
         }, 1000);
         return () => window.clearInterval(timer);
