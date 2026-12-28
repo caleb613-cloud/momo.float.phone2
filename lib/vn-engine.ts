@@ -27,6 +27,7 @@ import { createBuiltinPreset } from "./builtin-preset";
 import { unwrapModelFence } from "./model-wrap";
 import { closeVnMarkup, parseVnResponse } from "./vn-parser";
 import type { VnMessage } from "./vn-storage";
+import { findVnChapter } from "./vn-chapter";
 import { createOrGetVnSession, formatBeatsForPrompt, loadVnConfig } from "./vn-storage";
 import { DEFAULT_VN_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./bilingual-prompt-defaults";
 
@@ -173,7 +174,7 @@ async function buildVnPromptMessages(
     items: shortTerm.unifiedRecentItems,
     budget: memConfig.shortTermTokenBudget,
     summaryOf: message => {
-      const chapter = chapters[chapterOf.get(message.id) ?? -1];
+      const chapter = findVnChapter({ chapters }, chapterOf.get(message.id) ?? -1);
       if (chapter?.archived) return chapter.summaryContent ? chapter.summaryContent.replace(/<[^>]+>/g, " ") : undefined;
       // 還在寫的這一章沒有總結：留那一段開頭和結尾的幾句，線索才接得上
       if (message.role !== "assistant") return undefined;
@@ -181,7 +182,7 @@ async function buildVnPromptMessages(
       return prose.length > 130 ? `${prose.slice(0, 70)}${storyTail(prose.slice(70), 60)}` : prose;
     },
     // 選項要選了才算數：她選過、說過的都留
-    quoteOf: message => chapters[chapterOf.get(message.id) ?? -1]?.archived ? undefined : keptWords(message, userIdentity?.name ?? "使用者", true),
+    quoteOf: message => findVnChapter({ chapters }, chapterOf.get(message.id) ?? -1)?.archived ? undefined : keptWords(message, userIdentity?.name ?? "使用者", true),
     lineMax: 600,
     title: "【前面幾章發生過的事（章節總結，還在寫的這章留前段），舊到新】",
   });
@@ -199,7 +200,7 @@ async function buildVnPromptMessages(
   ]);
 
   const vnSession = createOrGetVnSession(characterId);
-  const activeChapter = vnSession.chapters[vnSession.activeChapterIndex];
+  const activeChapter = findVnChapter(vnSession, vnSession.activeChapterIndex);
   const beats = activeChapter ? formatBeatsForPrompt(activeChapter) : { beatsList: "", currentBeat: "" };
   const messages = assemblePromptPayload({
     // 想像類 App：本體角色不套本體規則，改說明這是一起想像的故事

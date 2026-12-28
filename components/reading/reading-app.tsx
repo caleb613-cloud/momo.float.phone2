@@ -33,6 +33,8 @@ export default function ReadingApp({ onClose }: Props) {
     const [loadFailed, setLoadFailed] = useState(false);
     const [activeBook, setActiveBook] = useState<Book | null>(null);
     const [appearance, setAppearance] = useState<ReadingAppearance>(DEFAULT_READING_APPEARANCE);
+    /** 看書時正在調、還沒按完成的排版；關掉就回到 appearance */
+    const [layoutDraft, setLayoutDraft] = useState<ReadingAppearance | null>(null);
     const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
     const [customFontFamily, setCustomFontFamily] = useState<string | undefined>(undefined);
     /** 書正在下架或放回 */
@@ -135,6 +137,7 @@ export default function ReadingApp({ onClose }: Props) {
         }
     };
 
+    const shown = layoutDraft ?? appearance;
     const defaultInk = isDefaultReadingTextColor(appearance.textColor);
     const photo = useReadingPhoto(backgroundUrl, rootRef, ready);
     // 選過文字顏色就照使用者的，圖也不加玻璃，只在字後面墊一圈暈
@@ -143,13 +146,16 @@ export default function ReadingApp({ onClose }: Props) {
         "--own-ink-halo": toneOf(appearance.textColor) === "light" ? "rgb(8 10 14 / .8)" : "rgb(255 255 255 / .8)",
         "--reading-bg-image": `url("${backgroundUrl}")`,
     } as CSSProperties : undefined;
+    const fontFamily = resolveReadingFontFamily(appearance.fontFamily, customFontFamily);
     const appearanceStyle = {
-        ["--reading-font-family" as "--reading-font-family"]: resolveReadingFontFamily(appearance.fontFamily, customFontFamily),
-        ["--reading-font-size" as "--reading-font-size"]: `${appearance.fontSize}px`,
+        ["--reading-font-family" as "--reading-font-family"]: fontFamily,
+        ["--reading-font-size" as "--reading-font-size"]: `${shown.fontSize}px`,
         // 沒選過顏色就不寫死，交給 .reading-default-ink 依深淺決定
         ...(defaultInk ? {} : { ["--reading-text-color" as "--reading-text-color"]: appearance.textColor }),
-        ["--reading-line-height" as "--reading-line-height"]: String(appearance.lineHeight),
-        ["--reading-writing-mode" as "--reading-writing-mode"]: appearance.writingMode === "vertical" ? "vertical-rl" : "horizontal-tb",
+        ["--reading-line-height" as "--reading-line-height"]: String(shown.lineHeight),
+        ...(shown.paragraphGap === undefined ? {} : { ["--reading-paragraph-gap" as "--reading-paragraph-gap"]: `${shown.paragraphGap}px` }),
+        ["--reading-page-margin" as "--reading-page-margin"]: `${shown.pageMargin}px`,
+        ["--reading-writing-mode" as "--reading-writing-mode"]: shown.writingMode === "vertical" ? "vertical-rl" : "horizontal-tb",
     } as CSSProperties;
     /** 書脊在這個 App 裡的位置；不在架上（搜尋濾掉、已刪）就回 null */
     const findSpine = (bookId: string): FlightRect | null => {
@@ -207,10 +213,12 @@ export default function ReadingApp({ onClose }: Props) {
                 />
             </div>
             {/* 自己選的背景圖只給這一層，書架永遠是原本的牆 */}
-            <div ref={viewerRef} className={`${bookStyles.layer}${backgroundUrl ? " reading-on-image" : ""}`} data-away={activeBook || flight ? undefined : ""} data-flight={flight ? "" : undefined} data-photo-ink={pagePhoto?.tone} data-own-ink={ownInkHalo ? "" : undefined} data-vertical={appearance.writingMode === "vertical" ? "" : undefined} style={pagePhoto?.page ?? ownInkHalo} aria-hidden={!activeBook}>
+            <div ref={viewerRef} className={`${bookStyles.layer}${backgroundUrl ? " reading-on-image" : ""}`} data-away={activeBook || flight ? undefined : ""} data-flight={flight ? "" : undefined} data-photo-ink={pagePhoto?.tone} data-own-ink={ownInkHalo ? "" : undefined} data-vertical={shown.writingMode === "vertical" ? "" : undefined} style={pagePhoto?.page ?? ownInkHalo} aria-hidden={!activeBook}>
                 {lastBookRef.current && (
                     /* 換一本就整個重來：上一本的章節、批註、頁碼、還在等的回覆都不會跑到這一本 */
-                    <ReadingViewer key={lastBookRef.current.id} book={lastBookRef.current} onBack={closeBook} writingMode={appearance.writingMode} />
+                    <ReadingViewer key={lastBookRef.current.id} book={lastBookRef.current} onBack={closeBook} appearance={shown} fontFamily={fontFamily} previewing={layoutDraft !== null}
+                        onPreview={setLayoutDraft}
+                        onSaveLayout={() => { if (layoutDraft) setAppearance(saveReadingAppearance(layoutDraft)); setLayoutDraft(null); }} />
                 )}
             </div>
             <PanelExit root={rootRef} />
