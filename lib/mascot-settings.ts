@@ -4,6 +4,8 @@ import { resolveUserIdentity } from "./settings-storage";
 import { userPronouns } from "./user-pronouns";
 
 export const MASCOT_SETTINGS_KEY = "ai_phone_mascot_settings_v1";
+/** 開聊天時帶這個，直接進 AI 助手的對話 */
+export const MASCOT_SESSION_ID = "mascot";
 export const DEFAULT_MASCOT_DISPLAY_NAME = "AI助手";
 export const DEFAULT_MASCOT_AVATAR = "/mascot.png";
 

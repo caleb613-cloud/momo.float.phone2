@@ -1,5 +1,6 @@
 "use client";
 
+import { MASCOT_SESSION_ID } from "@/lib/mascot-settings";
 import type { CSSProperties } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
@@ -1254,7 +1255,12 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                         <br />
                         我還能動手：寫小遊戲 / APP / 劇場直接裝進本機試玩；連線倉庫後我會查原始碼答疑，填了有寫權限的 PAT 還能幫你改程式碼。
                         <br />
-                        想創作角色、世界書或美化桌面，找桌面上的小卷更合適。
+                        想創作角色、世界書或美化桌面，找「聊天」裡的 AI 助手更合適。
+                      </div>
+                      <div className="qa-suggestions">
+                        <button type="button" className="qa-suggestion" onClick={() => window.dispatchEvent(new CustomEvent("open-app", { detail: { appId: "chat", sessionId: MASCOT_SESSION_ID } }))}>
+                          開啟 AI 助手
+                        </button>
                       </div>
                       {!apiReady && (
                         <div className="qa-welcome-warn">還沒有可用的 API：請先到「設定 → API 設定」新增 LLM API。</div>

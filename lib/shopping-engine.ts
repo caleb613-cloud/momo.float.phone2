@@ -1,4 +1,5 @@
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
+import { nothingFoundText } from "./generate-error";
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "./settings-storage";
 import type { CheckPhoneShoppingProduct, CheckPhoneShoppingTone } from "./checkphone-config";
 import type { ApiConfig } from "./settings-types";
@@ -419,6 +420,12 @@ export async function generateShoppingCatalog(refreshPrompt: string): Promise<Sh
   }
 }
 
+/** 模型明說沒有東西，不是格式寫壞 */
+function saysNothingFound(rawOutput: string): boolean {
+  const text = normalizeSimplifiedOutput(rawOutput).trim();
+  return text.length <= 120 && !/\[(?:名稱|店鋪|價格)\]/.test(text) && /沒有(?:找到|相關|符合|任何)|找不到|查無|無相關|no (?:matching )?results/i.test(text);
+}
+
 export async function generateShoppingSearchResults(query: string, searchPrompt: string): Promise<ShoppingSearchResponse> {
   const normalizedQuery = cleanText(query, 80);
   if (!normalizedQuery) {
@@ -446,7 +453,7 @@ export async function generateShoppingSearchResults(query: string, searchPrompt:
 
     const items = parseShoppingSearchResult(rawOutput, normalizedQuery);
     if (items.length === 0) {
-      return { result: null, error: "未找到有效的搜尋結果商品塊", rawOutput };
+      return { result: null, error: saysNothingFound(rawOutput) ? nothingFoundText(normalizedQuery) : "未找到有效的搜尋結果商品塊", rawOutput };
     }
 
     return {

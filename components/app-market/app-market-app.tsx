@@ -1,5 +1,6 @@
 "use client";
 
+import { lastMarketSync, marketEmptyText, marketStatusText, rememberMarketSync } from "@/lib/market-sync";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
@@ -310,8 +311,9 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
   const consumedLaunchTargetRef = useRef("");
   const [tab, setTab] = useState<AppMarketTab>("discover");
   const [apps, setApps] = useState<InstalledCustomApp[]>(() => loadInstalledCustomApps());
-  const [marketApps, setMarketApps] = useState<CustomAppMarketItem[]>([]);
-  const [myMarketApps, setMyMarketApps] = useState<CustomAppMarketItem[]>([]);
+  const [marketApps, setMarketApps] = useState<CustomAppMarketItem[]>(() => lastMarketSync()?.publicApps ?? []);
+  const [myMarketApps, setMyMarketApps] = useState<CustomAppMarketItem[]>(() => lastMarketSync()?.ownApps ?? []);
+  const [marketSyncedAt, setMarketSyncedAt] = useState<number | null>(() => lastMarketSync()?.at ?? null);
   // 市場資料是否至少完成過一輪拉取:沒完成前不能做"本地測試"歸類——老版安裝
   // (無 marketItemId 標記)要靠市場資料排除,資料沒到就歸類會把別人釋出的 APP
   // 漏進本地測試,給非創作者暴露換包/編輯入口
@@ -408,6 +410,8 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
     ].some(value => value.toLowerCase().includes(keyword)));
   }, [marketApps, query]);
 
+  const marketEmpty = marketEmptyText({ busy: marketBusy, error: marketError, syncedAt: marketSyncedAt, query });
+
   const refresh = () => setApps(loadInstalledCustomApps());
 
   function showErrorDialog(message: unknown, title = "操作失敗") {
@@ -418,6 +422,12 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
   function refreshCurrentView() {
     refresh();
     void refreshMarket(600);
+  }
+
+  function applyMarketSync(publicApps: CustomAppMarketItem[], ownApps: CustomAppMarketItem[]) {
+    setMarketApps(publicApps);
+    setMyMarketApps(ownApps);
+    setMarketSyncedAt(rememberMarketSync(publicApps, ownApps).at);
   }
 
   async function refreshMarket(minSpinMs = 0) {
@@ -431,8 +441,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
         fetchCustomAppMarketItems(),
         fetchMyCustomAppMarketItems(),
       ]);
-      setMarketApps(publicApps);
-      setMyMarketApps(ownApps);
+      applyMarketSync(publicApps, ownApps);
     } catch (err) {
       setMarketError(connectionErrorText(err) ?? (err instanceof Error ? err.message : String(err)));
     } finally {
@@ -462,8 +471,11 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
   useEffect(() => {
     if (marketError && dismissedMarketErrorRef.current !== marketError) {
       dismissedMarketErrorRef.current = marketError;
+      // 發現頁空著時原因和重試直接寫在畫面上，不再多跳一個視窗
+      if (tab === "discover" && marketSyncedAt === null) return;
       setErrorDialog({ title: "雲端市場同步失敗", message: marketError });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marketError]);
 
   useEffect(() => {
@@ -987,8 +999,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
       fetchCustomAppMarketItems(),
       fetchMyCustomAppMarketItems(),
     ]);
-    setMarketApps(publicApps);
-    setMyMarketApps(ownApps);
+    applyMarketSync(publicApps, ownApps);
     return newestCustomAppMarketItem([...publicApps, ...ownApps], appId);
   }
 
@@ -1117,10 +1128,10 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
           <h1>{titleHint}</h1>
           <span role="status">
             {tab === "installed" ? `已安裝 ${apps.length} 個`
-              : marketRefreshing ? "同步中…"
-              : marketError ? "市場未同步"
-              : tab === "discover" ? `${filteredMarketApps.length} 個應用`
-              : `我的發布 ${myMarketApps.length} 個 · 本地測試 ${localTestEntries.length} 個`}
+              : marketStatusText({
+                refreshing: marketRefreshing, failed: Boolean(marketError), syncedAt: marketSyncedAt,
+                count: tab === "discover" ? `${filteredMarketApps.length} 個應用` : `我的發布 ${myMarketApps.length} 個 · 本地測試 ${localTestEntries.length} 個`,
+              })}
           </span>
         </div>
         <input
@@ -1153,7 +1164,10 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
               {filteredMarketApps.length === 0 ? (
                 <div className="app-market-empty">
                   <Store size={26} />
-                  <p>{marketBusy ? "正在載入…" : query ? "暫時沒有找到匹配的應用" : "還沒有上架的應用，來發布第一個吧"}</p>
+                  <p>{marketEmpty.text}</p>
+                  {marketEmpty.retry && (
+                    <button type="button" className="app-market-secondary" onClick={() => void refreshMarket(600)}>重新整理</button>
+                  )}
                 </div>
               ) : (
                 <div className="am-store-list motion-stack">
