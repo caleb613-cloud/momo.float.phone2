@@ -49,6 +49,7 @@ export function unfenceReply(msg: Pick<ChatMessage, "role">, body: string): stri
 }
 
 export const RETRACTED_PREVIEW = "已撤回的訊息";
+export const DELETED_PREVIEW = "已刪除的訊息";
 const QUOTE_HEAD = /^（回覆[^「）]*「([^」]*)」）\s*|^（回覆一則已收回的訊息）\s*/;
 
 /** 引用回覆：寫明在回哪一句。只有「好」的時候，差在引用哪一句意思就相反 */
@@ -57,6 +58,7 @@ export function quoteHead(msg: Pick<ChatMessage, "mediaType" | "mediaData">, nam
   const preview = msg.mediaData?.quotePreview?.replace(/\s+/g, " ").trim();
   if (!preview) return "";
   if (preview === RETRACTED_PREVIEW) return "（回覆一則已收回的訊息）";
+  if (preview === DELETED_PREVIEW) return "（回覆較早的一則訊息）";
   const who = nameOf(msg.mediaData?.quoteRole, msg.mediaData?.quoteMessageId);
   return `（回覆${who ? `${who}說的` : ""}「${preview.replace(/[「」]/g, "'")}」）`;
 }
@@ -64,3 +66,13 @@ export function quoteHead(msg: Pick<ChatMessage, "mediaType" | "mediaData">, nam
 export const withoutQuoteHead = (text: string): string => text.replace(QUOTE_HEAD, "");
 /** 被回覆的那句；不是引用就空的 */
 export const quotedText = (text: string): string => QUOTE_HEAD.exec(text)?.[1] ?? "";
+
+/** 她在那個地方用的是別的身分時寫明，不然「小雨：我是小晴」看起來像兩個人。同名或沒設就照現在的名字 */
+export function userSpeaker(nameHere: string, nameThere: string | null | undefined, where: string): string {
+  const there = nameThere?.trim();
+  return !there || there === nameHere.trim() ? nameHere : `${nameHere}（在${where}用的名字是${there}）`;
+}
+
+const ACTED = /\[我(?=(?:向.+?)?(?:發起|发起)|向|結束|结束|挂断|掛斷|拒絕|拒绝|取消|拍了拍)/g;
+/** 「[我向阿青發起了語音通話]」換成名字：別的 App 讀到時，「我」「你」分不出是誰 */
+export const withActorName = (text: string, speaker: string): string => text.replace(ACTED, () => `[${speaker}`);

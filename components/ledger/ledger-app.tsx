@@ -99,8 +99,10 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
   const [shown, setShown] = useState(LIST_PAGE);
   const [chars, setChars] = useState<CharLite[]>([]);
   const [charId, setCharId] = useState("");
-  const [recap, setRecap] = useState<{ month: string; text: string } | null>(null);
-  const [recapBusy, setRecapBusy] = useState(false);
+  const [recap, setRecap] = useState<{ month: string; charId: string; text: string } | null>(null);
+  // 正在等哪一位說哪個月；換人、換月份時不會把他的話接到別人名下
+  const [recapFor, setRecapFor] = useState<string | null>(null);
+  const recapBusy = recapFor === `${charId}:${month}`;
   // 剛記的那一筆：清單裡只有它有進場動作
   const [addedId, setAddedId] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -217,12 +219,15 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
   };
 
   const runRecap = async (refresh = false) => {
-    if (!charId || recapBusy) return;
-    setRecapBusy(true);
+    if (!charId || recapFor) return;
+    setRecapFor(`${charId}:${month}`);
     if (!refresh) setRecap(null);
-    const r = await getLedgerRecap(month, charId, summary, data.budget, refresh);
-    setRecap({ month, text: r ? r.text : "這次沒說上話，晚點再試一次。" });
-    setRecapBusy(false);
+    try {
+      const r = await getLedgerRecap(month, charId, summary, data.budget, refresh);
+      setRecap({ month, charId, text: r ? r.text : "這次沒說上話，晚點再試一次。" });
+    } finally {
+      setRecapFor(null);
+    }
   };
 
   const categories = kind === "income" ? [INCOME_CATEGORY] : EXPENSE_CATEGORIES;
@@ -341,15 +346,15 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
           {chars.length === 0 ? (
             <p className="ledger-hint">還沒有角色，先到「角色」建一個</p>
           ) : (
-            <select aria-label="月底回顧角色" className="ledger-input ledger-select" value={charId} onChange={e => { setCharId(e.target.value); setRecap(null); }}>
+            <select aria-label="月底回顧角色" className="ledger-input ledger-select" value={charId} onChange={e => setCharId(e.target.value)}>
               {chars.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           )}
-          <button type="button" className="ledger-line-btn" disabled={!charId || recapBusy || count === 0} onClick={() => void runRecap()}>
+          <button type="button" className="ledger-line-btn" disabled={!charId || recapFor !== null || count === 0} onClick={() => void runRecap()}>
             {recapBusy ? "TA 在翻帳本…" : "請 TA 說說這個月"}
           </button>
-          {recap && recap.month === month && <p className="ledger-recap" aria-live="polite">{recap.text}</p>}
-          {recap && recap.month === month && !recapBusy && isRecapStale(month, charId, summary, data.budget) && (
+          {recap && recap.month === month && recap.charId === charId && <p className="ledger-recap" aria-live="polite">{recap.text}</p>}
+          {recap && recap.month === month && recap.charId === charId && !recapBusy && isRecapStale(month, charId, summary, data.budget) && (
             <>
               <p className="ledger-hint">這個月的帳後來改過，上面還是照舊的金額說的</p>
               <button type="button" className="ledger-line-btn" onClick={() => void runRecap(true)}>照新的金額再說一次（用一次 API）</button>

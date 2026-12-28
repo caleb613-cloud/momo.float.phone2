@@ -21,27 +21,6 @@ export type UserIdentity = {
     customSettings: string;
 };
 
-const DEFAULT_IDENTITIES: UserIdentity[] = [
-    {
-        id: "identity-1",
-        name: "李斯特",
-        bio: "一個普通的上班族，喜歡在週末去咖啡館看書。",
-        gender: "男",
-        age: "26",
-        occupation: "程式設計師",
-        customSettings: "性格溫和，說話帶有一點理性邏輯。",
-    },
-    {
-        id: "identity-2",
-        name: "匿名使用者",
-        bio: "神秘的過客。",
-        gender: "保密",
-        age: "未知",
-        occupation: "自由職業者",
-        customSettings: "說話簡短，帶有神秘色彩。",
-    }
-];
-
 function fileToDataUrl(file: File, maxSize = 400, quality = 0.8): Promise<string> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -73,13 +52,8 @@ export function UserIdentitySettings() {
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
     useEffect(() => {
-        const saved = loadUserIdentities();
-        if (saved.length > 0) {
-            setIdentitiesRaw(saved);
-        } else {
-            setIdentitiesRaw(DEFAULT_IDENTITIES);
-            saveUserIdentities(DEFAULT_IDENTITIES);
-        }
+        // 只是打開看看：不先放範例，不然會被當成她本人套用到聊天
+        setIdentitiesRaw(loadUserIdentities());
     }, []);
 
     const setIdentities = useCallback((next: UserIdentity[]) => {

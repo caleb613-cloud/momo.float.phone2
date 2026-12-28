@@ -1,5 +1,7 @@
 "use client";
 
+import { restoreChatMessages } from "@/lib/chat-storage";
+import { saveFutureLetters } from "@/lib/future-letters";
 import { useReducer, forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ChatSession, ChatMessage, CHAT_APP_SETTINGS_UPDATED_EVENT, CHAT_INITIAL_VISIBLE_MESSAGE_COUNT, CHAT_LOAD_MORE_MESSAGE_COUNT, CHAT_REQUEST_REPLY_EVENT, loadChatAppSettings, loadChatMessages, loadChatContacts, loadChatSessions, saveChatSessions, pushChatMessage, updateChatMessage, deleteChatMessage, deleteChatMessagesFrom, deleteChatMessagesByIds, listChatMessagesToDelete, retractChatMessage, editChatMessage, updateMessageMediaData, replaceResponseBatchWithParts, replaceGroupResponseRound, isReadingDiscussMessage, isSystemInstructionMessage, getSystemInstructionDisplayContent, createResponseBatchId, createResponseRoundId, getLatestStateValues, getLatestCharacterStateValues, compareChatMessages, isSessionStreamingEnabled, resolveChatBackgroundImage, resolveChatUserAvatar } from "@/lib/chat-storage";
 import { cleanStreamText, splitStreamPreviewSegments, stripLiteralTexts, stripXmlTagBlocks } from "@/lib/stream-preview";
@@ -647,7 +649,7 @@ function MemoryWriteRequestCard({
     return (
         <div className="w-[280px] rounded-2xl border border-[var(--c-input-border)] bg-[var(--c-card)]/95 backdrop-blur px-4 py-3 flex flex-col gap-3 ui-bubble-shadow">
             <div className="flex items-center justify-between gap-3">
-                <span className="menu-label">對方想記住這件事</span>
+                <span className="menu-label">{msg.mediaData?.memoryCharacterName || "對方"}想記住這件事</span>
                 <span className="menu-desc !mt-0 shrink-0">{statusText}</span>
             </div>
             <div className="rounded-xl bg-[var(--c-input)]/70 px-3 py-2">
@@ -3591,6 +3593,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 memoryReason: pending.pendingRequest.reason,
                 memoryImportance: pending.pendingRequest.importance,
                 memoryRequestStatus: "pending",
+                // 群聊：是哪一位想記的，確認後寫進他自己的記憶
+                memoryCharacterId: pending.pendingRequest.characterId,
+                memoryCharacterName: session.isGroup ? groupCharacters.find(item => item.id === pending.pendingRequest?.characterId)?.name : undefined,
             });
         }
         for (const result of results) {
@@ -3620,7 +3625,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const request: MemoryWriteRequest = {
             capabilityId: "memory_write",
             sessionId: session.id,
-            characterId: session.contactId,
+            characterId: msg.mediaData?.memoryCharacterId || session.contactId,
             content: msg.mediaData?.memoryContent || msg.content,
             importance: msg.mediaData?.memoryImportance ?? 0.8,
             ...(msg.mediaData?.memoryReason ? { reason: msg.mediaData.memoryReason } : {}),
@@ -3732,7 +3737,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 streamParseFrameRef.current = 0;
                                 if (!isCurrentGeneration()) return;
                                 const nameToId = new Map(groupCharacters.map(item => [item.name, item.id]));
-                                const rawParts = parseGroupChatResponse(streamAccumRef.current, nameToId);
+                                const rawParts = parseGroupChatResponse(streamAccumRef.current, nameToId, userIdentity?.name);
                                 const parts = rawParts
                                     .filter(item => item.responseText.trim())
                                     .map(item => ({
@@ -4112,7 +4117,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                             streamParseFrameRef.current = 0;
                             if (!isCurrentGeneration()) return;
                             const nameToId = new Map(groupCharacters.map(item => [item.name, item.id]));
-                            const rawParts = parseGroupChatResponse(streamAccumRef.current, nameToId);
+                            const rawParts = parseGroupChatResponse(streamAccumRef.current, nameToId, userIdentity?.name);
                             const parts = rawParts
                                 .filter(item => item.responseText.trim())
                                 .map(item => ({
@@ -4225,7 +4230,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         if (!isCurrentGeneration()) return;
                         savedGroupPart = true;
                         const nameToId = new Map(groupCharacters.map(item => [item.name, item.id]));
-                        const visibleResults = parseGroupChatResponse(content, nameToId)
+                        const visibleResults = parseGroupChatResponse(content, nameToId, userIdentity?.name)
                             .filter(item => item.responseText.trim());
                         if (visibleResults.length > 0) {
                             await processGroupParts(visibleResults, setMessages, generationGuard, reasoning, { instantReveal: isSessionStreamingEnabled(session, true) });
@@ -5090,9 +5095,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const contextMessages = messages.slice(0, msgIndex);
 
         // 那次回覆夾著的信也當沒寫過
+        const lettersBefore = loadFutureLetters();
         if (!session.isGroup) withdrawHisLetters(session.contactId, messages[msgIndex].createdAt);
         // Delete this message and everything after it
-        deleteChatMessagesFrom(msgId);
+        const removed = deleteChatMessagesFrom(msgId);
         setMessages(prev => prev.slice(0, msgIndex));
         setActiveMessageId(null);
 
@@ -5104,6 +5110,13 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             errorPrefix: "重試失敗",
             onDecline: triggerReply,
         });
+        // 沒有拿到新的回覆（斷線、沒設定 API、按了停止）：原本那則放回來
+        const known = new Set([...contextMessages, ...removed].map(m => m.id));
+        if (loadChatMessages(session.id).some(m => m.role === "assistant" && !known.has(m.id))) return;
+        restoreChatMessages(removed);
+        const letters = loadFutureLetters(), kept = new Set(letters.map(l => l.id)), lost = lettersBefore.filter(l => l.characterId === session.contactId && !kept.has(l.id));
+        if (lost.length) saveFutureLetters([...letters, ...lost]);
+        setMessages(loadChatMessages(session.id));
     };
 
     const handleRetractMessage = (msgId: string) => {

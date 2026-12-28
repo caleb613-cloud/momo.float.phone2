@@ -1,5 +1,6 @@
 // lib/chat-storage.ts
 
+import { DELETED_PREVIEW } from "./chat-line-notes";
 import { noteLateMessage } from "./late-messages";
 import { noteChangedMessage } from "./changed-messages";
 import {
@@ -237,6 +238,8 @@ export type ChatMessage = {
         synthesizedFromText?: string; // 語音條當前音訊對應的合成文本
         synthesizedEmotion?: string; // 語音條當前音訊合成時用的情緒（MiniMax emotion；缺失表示 neutral 舊音訊，下次點播時重合成一次）
         memoryContent?: string;   // 記憶寫入內容
+        memoryCharacterId?: string;    // 誰想記的（群聊）
+        memoryCharacterName?: string;
         memoryReason?: string;    // 記憶寫入原因
         memoryImportance?: number;// 記憶寫入重要性
         memoryRequestStatus?: "pending" | "approved" | "ignored";
@@ -2060,9 +2063,40 @@ export function deleteChatMessage(messageId: string) {
 }
 
 /** Delete a message and all messages after it in the same session. */
-export function deleteChatMessagesFrom(messageId: string) {
+/** 把剛刪掉的放回原本的位置（重試沒有成功）；之後才加的提示排到它們後面 */
+export function restoreChatMessages(removed: readonly ChatMessage[]): void {
+    const have = new Set(_messagesCache.map(m => m.id));
+    const back = removed.filter(m => !have.has(m.id));
+    if (back.length === 0) return;
+    const sessionId = back[0].sessionId;
+    const orders = back.map(m => m.order).filter((order): order is number => typeof order === "number");
+    if (orders.length) {
+        const first = Math.min(...orders), shift = Math.max(...orders) - first + 1;
+        _messagesCache = _messagesCache.map(m => {
+            if (m.sessionId !== sessionId || typeof m.order !== "number" || m.order < first) return m;
+            const moved = { ...m, order: m.order + shift };
+            dbPutMessage(moved);
+            return moved;
+        });
+    }
+    _messagesCache = [..._messagesCache, ...back];
+    markMessagesChanged();
+    for (const message of back) dbPutMessage(message);
+    const lastMsg = getLastVisibleSessionMessage(sessionId);
+    const sessions = loadChatSessions();
+    const session = sessions.find(s => s.id === sessionId);
+    if (session && lastMsg) {
+        session.lastMessageId = lastMsg.id;
+        session.lastMessagePreview = getChatMessagePreview(lastMsg);
+        session.updatedAt = lastMsg.createdAt;
+        saveChatSessions(sessions);
+    }
+}
+
+/** 回傳刪掉的那幾則，沒成功時可以放回來 */
+export function deleteChatMessagesFrom(messageId: string): ChatMessage[] {
     const targetMsg = _messagesCache.find(m => m.id === messageId);
-    if (!targetMsg) return;
+    if (!targetMsg) return [];
     const sessionId = targetMsg.sessionId;
 
     const deletedMessages = expandToolExecutionDeleteSet(
@@ -2091,7 +2125,9 @@ export function deleteChatMessagesFrom(messageId: string) {
         saveChatSessions(sessions);
     }
 
+    syncDeletedQuotes(sessionId, deletedIds);
     dispatchDeletedMessages(deletedMessages);
+    return deletedMessages;
 }
 
 export function deleteChatMessagesByIds(sessionId: string, messageIds: string[]): number {
@@ -2125,8 +2161,15 @@ export function deleteChatMessagesByIds(sessionId: string, messageIds: string[])
         saveChatSessions(sessions);
     }
 
+    syncDeletedQuotes(sessionId, deletedIds);
     dispatchDeletedMessages(deletedMessages);
     return deletedIds.length;
+}
+
+/** 原訊息刪掉了：引用框裡也不留原文，提示詞才不會還帶著刪掉的那句 */
+function syncDeletedQuotes(sessionId: string, ids: readonly string[]): void {
+    const gone = new Set(ids);
+    for (const id of new Set(_messagesCache.filter(m => m.sessionId === sessionId && m.mediaData?.quoteMessageId && gone.has(m.mediaData.quoteMessageId)).map(m => m.mediaData!.quoteMessageId!))) syncQuotesOf(sessionId, id, DELETED_PREVIEW);
 }
 
 /** 引用了這則的訊息：引用框裡的字跟著改，不然畫面和提示詞都還留著改掉、收回前的原文 */
@@ -2188,6 +2231,11 @@ export function retractChatMessage(messageId: string, { maybeSent = false }: { m
             saveChatSessions(sessions);
         }
     }
+}
+
+/** 「清空線上聊天記錄」：只清普通聊天，共讀的討論留著（在那本書裡看得到） */
+export function clearOnlineChatMessages(sessionId: string): number {
+    return deleteChatMessagesByIds(sessionId, _messagesCache.filter(m => m.sessionId === sessionId && !isReadingDiscussMessage(m)).map(m => m.id));
 }
 
 export function clearChatSessionMessages(sessionId: string) {

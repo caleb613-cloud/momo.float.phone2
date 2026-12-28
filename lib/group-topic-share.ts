@@ -98,7 +98,7 @@ export function topicToMemberMemory(
         return Number.isFinite(from) && Number.isFinite(to) && at >= from && at <= to;
     });
     if (findDuplicate({ content, embedding: context.embedding }, longTerm) >= 0) return null;
-    if (nearby.some(entry => coverage(box.summary, entry.content) >= TOPIC_DUP_COVERAGE && !detailsClash(box.summary, entry.content))) return null;
+    if (nearby.some(entry => coverage(box.summary, entry.content) >= TOPIC_DUP_COVERAGE && !detailsClash(box.summary, entry.content, { strict: true }))) return null;
     const iso = new Date(context.now).toISOString();
     return {
         id: context.makeId(),
