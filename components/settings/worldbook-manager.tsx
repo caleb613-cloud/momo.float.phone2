@@ -1224,7 +1224,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                     </select>
                                                                 </div>
                                                                 <div className="flex flex-col gap-1">
-                                                                    <label className="menu-desc">只看最近幾則訊息</label>
+                                                                    <label className="menu-desc">只看最近幾則訊息（1～100）</label>
                                                                     <input
                                                                         type="number"
                                                                         min="1"
@@ -1355,7 +1355,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                 </select>
                                                             </div>
                                                             <div className="col-span-full flex items-center gap-3">
-                                                                <span className="menu-desc !mt-0 shrink-0">觸發機率</span>
+                                                                <span className="menu-desc !mt-0 shrink-0">觸發機率（0～100）</span>
                                                                 <label className="ui-checkbox-label whitespace-nowrap flex-none">
                                                                     <input type="checkbox" checked={!!entry.useProbability} onChange={e => updateEntry(entry.uid, { useProbability: e.target.checked })} />
                                                                     啟用

@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { useRef, useCallback, useState, useEffect } from "react";
 import * as THREE from "three";
 import { Trash2 } from "lucide-react";
@@ -320,7 +321,8 @@ export default function PropertyPanel({ selected, onUpdate, onDelete, onArray }:
               <span className="wb-float-label">間距</span>
               <input
                 type="number"
-                className="wb-spacing-input"
+                className="wb-spacing-input num-field"
+                style={{ "--num-digits": 5 } as CSSProperties}
                 value={spacingInput}
                 onChange={(e) => {
                   spacingEditedRef.current = true;

@@ -47,7 +47,7 @@ export function SummaryTierRow({ config, onPick, onCustom }: { config: MemoryCon
                 </button>
             </div>
             {custom ? (
-                <label className="mem-tier-custom">每 <NumberField integer value={every} min={10} max={200} onCommit={onCustom} /> 則整理一次</label>
+                <label className="mem-tier-custom">每 <NumberField integer value={every} min={10} max={200} unit="則" onCommit={onCustom} /> 則整理一次</label>
             ) : null}
         </div>
     );

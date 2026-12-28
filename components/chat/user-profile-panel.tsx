@@ -1575,12 +1575,13 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                             <ProfileSettingsIcon icon={Clock} color={BINDING_ACCENTS.voice} />
                             <div className="menu-label-group">
                                 <span className="menu-label">多久之後</span>
+                                <span className="menu-desc">1 分鐘到 7 天</span>
                             </div>
                             <div className="menu-right flex items-center gap-1">
                                 <input
                                     type="number"
                                     min={1}
-                                    className="w-[64px] text-right border-none outline-none ts-13 text-[var(--c-text)] bg-transparent"
+                                    className="num-field border-none outline-none text-[var(--c-text)] bg-transparent"
                                     value={tmValue}
                                     onChange={e => setTmValue(e.target.value)}
                                 />
@@ -1600,12 +1601,13 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                             <ProfileSettingsIcon icon={Clock} color={BINDING_ACCENTS.voice} />
                             <div className="menu-label-group">
                                 <span className="menu-label">沉默超過</span>
+                                <span className="menu-desc">1 分鐘到 72 小時</span>
                             </div>
                             <div className="menu-right flex items-center gap-1 ts-13">
                                 <input
                                     type="number"
                                     min={1}
-                                    className="w-[64px] text-right border-none outline-none ts-13 text-[var(--c-text)] bg-transparent"
+                                    className="num-field border-none outline-none text-[var(--c-text)] bg-transparent"
                                     value={tmIdleValue}
                                     onChange={e => setTmIdleValue(e.target.value)}
                                 />

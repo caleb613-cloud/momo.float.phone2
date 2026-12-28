@@ -7,7 +7,7 @@ import { loadCharWallet, setCharWalletEnabled } from "./char-wallet";
 import { loadCustomAppTasks } from "./custom-app-host-api";
 import { loadDiaryEntryTimerSettings, saveDiaryEntryTimerSettings } from "./diary-entry-storage";
 import { applyDiaryTimerPatch, resolveDiaryTimerIds } from "./diary-entry-timer-plan";
-import { isHisLettersOn, setHisLettersOn } from "./his-letters";
+import { HIS_LETTER_DAYS, HIS_LETTER_DAYS_MAX, getHisLetterDays, isHisLettersOn, setHisLetterDays, setHisLettersOn } from "./his-letters";
 import { loadIdleReconnectRules } from "./idle-reconnect-storage";
 import { loadCalendarConfig, saveCalendarConfig } from "./calendar-storage";
 import { loadMemoryConfig, saveMemoryConfig } from "./memory-storage";
@@ -22,7 +22,7 @@ import { loadTimedWakeSchedules } from "./timed-wake-storage";
 
 export { isAutoApiPaused, setAutoApiPaused } from "./auto-api-pause";
 
-export type AutoApiPerson = { id: string; name: string; /** 0＝關；天數那種是幾天一次，其他是 1 */ value: number };
+export type AutoApiPerson = { id: string; name: string; /** 0＝關；天數那種是至少隔幾天，其他是 1 */ value: number };
 export type AutoApiFeature = {
   id: string;
   group: "reach" | "life" | "reply";
@@ -37,9 +37,9 @@ export type AutoApiFeature = {
   /** 每個角色各自的設定 */
   people?: AutoApiPerson[];
   setPerson?: (id: string, value: number) => void;
-  /** 開的時候填幾天一次 */
-  days?: { max: number; preset: number };
-  /** 開的時候填最少、最多幾天一次 */
+  /** 開的時候填至少隔幾天。keep：關掉再打開時接回他原本的天數 */
+  days?: { max: number; preset: number; keep?: (id: string) => number };
+  /** 開的時候填最少、最多隔幾天 */
   range?: { max: number; of: (id: string) => MomentsPostDays; common: MomentsPostDays; set: (ids: string[], days: MomentsPostDays) => boolean };
   /** 一個數字的設定 */
   number?: { label: string; unit: string; value: number; min: number; max: number; set: (value: number) => void };
@@ -64,7 +64,7 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
   };
 
   const invites = people(getInviteInterval, canInvite);
-  const letters = people(id => isHisLettersOn(id) ? 1 : 0);
+  const letters = people(id => isHisLettersOn(id) ? getHisLetterDays(id) : 0);
   const schedules = people(id => isAutoScheduleEnabled(id) ? 1 : 0, canAutoSchedule);
   const moods = people(id => getMoodState(id).enabled ? 1 : 0);
   const wallets = people(id => loadCharWallet(id).enabled ? 1 : 0, id => !isAiSelfCharacter(id));
@@ -87,7 +87,7 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
 
   return [
     { id: "invite", group: "reach", name: "主動約你", desc: "約你出門，或約線上的事", ...each(invites), cost: inviteTimes ? perWeek(inviteTimes) : none, people: invites, setPerson: setInviteInterval, days: { max: INVITE_INTERVAL_MAX, preset: 5 } },
-    { id: "letter", group: "reach", name: "主動寫信", desc: "一週最多一封，隨回覆寫", ...each(letters), cost: "不多用，算在那則回覆裡", people: letters, setPerson: (id, value) => setHisLettersOn(id, value > 0) },
+    { id: "letter", group: "reach", name: "主動寫信", desc: "想寫的時候，跟著回覆一起寫", ...each(letters), cost: "不多用，算在那則回覆裡", people: letters, setPerson: (id, value) => { if (value > 0) setHisLetterDays(id, value); setHisLettersOn(id, value > 0); }, days: { max: HIS_LETTER_DAYS_MAX, preset: HIS_LETTER_DAYS, keep: getHisLetterDays } },
     { id: "followup", group: "reach", name: "沒回時追著傳", desc: `他的「${followUp.anxietyFieldName}」到 ${followUp.anxietyThreshold} 才會追`, on: true, status: "看心情", cost: "追一次用 1 次", where: "聊天 › 主頁 › 追發規則與延遲控制" },
     { id: "reminder", group: "reach", name: "冷場和定時訊息", desc: "你排好他什麼時候來找你", on: reminders > 0, status: reminders ? `${reminders} 個` : "沒有", cost: reminders ? "每到一次時間用 1 次" : none, where: "聊天 › 主頁 › 離線推送與定時訊息" },
     { id: "care", group: "reach", name: "經期關心", desc: "快來、正在來、結束時問候你", ...each(cares), cost: cares.some(p => p.value) ? "每次週期每位最多 3 次" : none, people: cares, setPerson: (id, value) => {

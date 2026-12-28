@@ -1,32 +1,27 @@
-/* 設定 › 生成字數（components/settings/length-settings.tsx）：左邊 App，右邊最低、最高兩格 */
+/* 設定 › 生成字數（components/settings/length-settings.tsx）：上面 App 名稱，下面同一行最低、最高 */
 .length-settings { display: flex; flex-direction: column; gap: 10px; & > .menu-group { margin: 0; } & > p { margin-block: 0; } }
 .length-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 84px 84px;
-  align-items: end;
-  gap: 4px 10px;
+  gap: 8px;
   padding: 14px 18px;
   & + & { border-top: 1px solid var(--ui-hairline); }
-  & > label { display: contents; }
-  & > label > span { grid-row: 1; align-self: end; color: var(--c-text); font-size: calc(12.5px * var(--app-text-scale, 1)); line-height: 1.3; }
-  & > label > input {
-    grid-row: 2;
-    width: 100%;
-    min-height: 44px;
-    padding: 0 12px;
-    border: 1px solid var(--ui-hairline);
-    border-radius: 12px;
+}
+.length-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  & > label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+  & > label > span { color: var(--c-text); font-size: calc(13px * var(--app-text-scale, 1)); }
+  & .num-field {
+    border: 1px solid var(--c-input-border);
+    border-radius: var(--ui-radius);
     background: transparent;
     color: var(--c-text-title);
-    font-size: 16px;
-    appearance: textfield;
-    &::-webkit-inner-spin-button { appearance: none; }
-    &::placeholder { color: var(--c-text); opacity: .6; }
+    /* 還沒填過：淡色斜著看也讀得到，但跟自己填的深色分得出 */
+    &::placeholder { color: var(--c-text); opacity: .62; }
+    &:not(:placeholder-shown) { border-color: var(--c-icon-active); }
     &:focus-visible { border-color: var(--c-icon-active); outline: none; }
   }
-  & > label:nth-of-type(1) > * { grid-column: 2; }
-  & > label:nth-of-type(2) > * { grid-column: 3; }
-  & > label > small, & > label > small[data-out] { grid-row: 3; grid-column: 1 / -1 !important; color: var(--c-danger); font-size: calc(12.5px * var(--app-text-scale, 1)); }
+  & small, & small[data-out] { width: 100%; color: var(--c-danger); font-size: calc(12px * var(--app-text-scale, 1)); }
 }
-.length-note { grid-row: 4; grid-column: 1 / -1; }
-.length-copy { display: flex; grid-row: 1 / 3; align-self: center; flex-direction: column; gap: 2px; }
+.length-copy { display: flex; flex-direction: column; gap: 2px; }

@@ -1693,8 +1693,10 @@ function TimerSettingsPanel({ characters, settings, generatingCharacterIds, repl
               />
             </label>
             <label className="nw-field nw-interval-field">
-              <span>間隔分鐘</span>
+              <span>間隔分鐘（5～10080）</span>
               <input
+                className="num-field"
+                style={{ "--num-digits": 5 } as CSSProperties}
                 type="number"
                 min={5}
                 max={10080}

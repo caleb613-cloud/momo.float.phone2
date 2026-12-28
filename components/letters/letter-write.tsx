@@ -9,7 +9,7 @@ import {
 } from "@/lib/future-letters";
 import { isGenerationRunning, runGenerationOnce } from "@/lib/generation-runs";
 import { useGenerationFailure, useGenerationRunning } from "@/lib/use-generation-running";
-import { HisLettersToggle } from "./his-letters-toggle";
+import { HisLetterDays, HisLettersToggle } from "./his-letters-toggle";
 import { giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
 
 /** 封好的那封：誰寫的、哪天到 */
@@ -134,7 +134,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
           {error && <p className="letters-error" role="alert">{error}</p>}
           <button type="button" className="letter-pill" disabled={writing} onClick={() => void askHim()}>{writing ? "寫信中…" : "請他寫"}</button>
           <div className="letters-auto">
-            <p>他會主動寫信給你<small>一週最多一封，不多用 API</small></p>
+            <div>他會主動寫信給你<small>跟著回覆一起寫，不多用 API</small><small><HisLetterDays characterId={characterId} /></small></div>
             <HisLettersToggle characterId={characterId} />
           </div>
         </>

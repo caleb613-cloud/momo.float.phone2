@@ -757,7 +757,7 @@ export function ImageGenerationSettings() {
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className="flex flex-col gap-1">
-                                <label className="menu-desc ml-1">步數：{naiSettings.activePreset.steps}</label>
+                                <label className="menu-desc ml-1">步數（1～50）</label>
                                 <NumberField
                                     key={naiSettings.activePresetId}
                                     integer
@@ -769,7 +769,7 @@ export function ImageGenerationSettings() {
                             </div>
 
                             <div className="flex flex-col gap-1">
-                                <label className="menu-desc ml-1">提示詞相關度：{naiSettings.activePreset.scale}</label>
+                                <label className="menu-desc ml-1">提示詞相關度（1～30）</label>
                                 <NumberField
                                     key={naiSettings.activePresetId}
                                     min={1}
@@ -1053,7 +1053,7 @@ export function ImageGenerationSettings() {
                                 onCommit={(defaultExpirationSeconds) => commitHostingNumber({ defaultExpirationSeconds })}
                                 disabled={settings.imageHosting.provider !== "imgbb"}
                             />
-                            <span className="menu-desc ml-1">0 表示不過期。</span>
+                            <span className="menu-desc ml-1">可填 0 到 15552000（180 天），0 表示不過期。</span>
                         </div>
                         <div className="flex flex-col gap-1">
                             <label className="menu-desc ml-1">上傳上限 KB</label>
@@ -1065,7 +1065,7 @@ export function ImageGenerationSettings() {
                                 onCommit={(kb) => commitHostingNumber({ maxUploadBytes: kb * 1024 })}
                                 disabled={settings.imageHosting.provider !== "imgbb"}
                             />
-                            <span className="menu-desc ml-1">預設 900KB，適合 CSS 主題素材。</span>
+                            <span className="menu-desc ml-1">可填 64 到 32768。預設 900KB，適合 CSS 主題素材。</span>
                         </div>
                     </div>
 

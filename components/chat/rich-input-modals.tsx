@@ -165,7 +165,7 @@ export function RedPacketModal({ mode, isGroup, currencySymbol = "$", onSend, on
                                 placeholder="1"
                                 type="text"
                                 inputMode="numeric"
-                                className="ui-input w-full"
+                                className="ui-input num-field"
                             />
                         </div>
                     )}
