@@ -5,7 +5,8 @@ import { NO_API_MESSAGE } from "./provider-error-text";
 import { unwrapModelFence } from "./model-wrap";
 import type { Book, BookChapter, ReadingAnnotation } from "./reading-types";
 import type { ChatSession } from "./chat-storage";
-import { loadChatMessages, pushChatMessage } from "./chat-storage";
+import { loadChatMessages } from "./chat-storage";
+import { clipText } from "./clip-text";
 import { loadCharacters } from "./character-storage";
 import { loadReadingInteractionConfig } from "./reading-storage";
 import {
@@ -15,7 +16,7 @@ import {
     loadPresets,
     loadWorldBooks,
     loadRegexes,
-    resolveUserIdentity,
+    loadUserIdentities,
 } from "./settings-storage";
 import {
     assemblePromptPayload,
@@ -65,13 +66,33 @@ async function resolveReadingInput(
         chapterTitle: string;
         chapterContent: string;
         annotationHistory: string;
-        history?: ReturnType<typeof loadChatMessages>;
+        /** 陪讀聊天的會話；歷史等記憶查好了才讀，這中間收回的就不會送出去 */
+        sessionId?: string;
     },
 ): Promise<{ input: AssemblerInput; apiConfig: ApiConfig | null; preset: PresetConfig | null } | null> {
     const chars = loadCharacters();
-    const character = chars.find(c => c.id === characterId);
-    if (!character) return null;
+    if (!chars.some(c => c.id === characterId)) return null;
+    // 沒綁 API 就不用查記憶
+    if (!loadApiConfigs().some(c => c.id === resolveBinding(loadBindingConfig(), characterId, "reading").apiConfigId)) return null;
 
+    // Memory
+    const memConfig = loadMemoryConfig();
+    const coreMemories = await retrieveCoreMemoriesForPrompt(characterId, memConfig);
+    // 召回用最新的那句話（討論）或正在看的段落（批註），書名只當補充；只用書名會撈不到使用者提到的往事。
+    const latestUserText = (options.sessionId ? loadChatMessages(options.sessionId) : [])
+        .reduce<string>((latest, message) => message.role === "user" && !message.isRetracted && String(message.content ?? "").trim() ? String(message.content) : latest, "");
+    const recallQuery = [
+        latestUserText ? clipText(latestUserText, 800) : clipText(options.chapterContent, 1500),
+        options.chapterTitle,
+        options.bookTitle,
+    ].filter(Boolean).join("\n");
+    const longTermMemories = await retrieveMemoriesForPrompt(characterId, recallQuery, memConfig);
+
+    // 查記憶要一會兒：角色、綁定、世界書、對話都用現在的，剛解除或收回的不送
+    const history = options.sessionId ? loadChatMessages(options.sessionId) : undefined;
+    const identities = loadUserIdentities();
+    const character = loadCharacters().find(c => c.id === characterId);
+    if (!character) return null;
     const bindings = loadBindingConfig();
     const slot = resolveBinding(bindings, characterId, "reading");
 
@@ -96,31 +117,16 @@ async function resolveReadingInput(
     const worldBooks = loadWorldBooks().filter(wb => worldBookIds.includes(wb.id));
     const regexes = loadRegexes().filter(r => regexIds.includes(r.id));
 
-    const identities = (await import("./settings-storage")).loadUserIdentities();
     const userIdentity = userIdentityId
         ? identities.find(i => i.id === userIdentityId) || identities[0]
         : identities[0] || null;
 
-    // Memory
-    const memConfig = loadMemoryConfig();
-    const coreMemories = await retrieveCoreMemoriesForPrompt(characterId, memConfig);
-    // 召回用最新的那句話（討論）或正在看的段落（批註），書名只當補充；只用書名會撈不到使用者提到的往事。
-    const latestUserText = [...(options.history ?? [])]
-        .reverse()
-        .find(message => message.role === "user" && String(message.content ?? "").trim());
-    const recallQuery = [
-        latestUserText ? String(latestUserText.content).slice(0, 800) : options.chapterContent.slice(0, 1500),
-        options.chapterTitle,
-        options.bookTitle,
-    ].filter(Boolean).join("\n");
-    const longTermMemories = await retrieveMemoriesForPrompt(characterId, recallQuery, memConfig);
-
     // Short-term context
     const { recentBlocks, truncatedHistory, unifiedRecentItems } = prepareShortTermContext(characterId, "chat", {
-        history: options.history,
+        history,
         userName: userIdentity?.name ?? "使用者",
         // 批註沒有對話紀錄，最近的私聊要從時間軸帶；陪讀聊天的紀錄就是同一個私聊，再帶一次同一句話會送兩遍
-        includeDirectChatEntries: !options.history?.length,
+        includeDirectChatEntries: !history?.length,
     });
     const readingConfig = loadReadingInteractionConfig();
 
@@ -247,23 +253,45 @@ export function cleanAnnotationText(text: string): string {
     return text.replace(/^\s*[\[【]\s*角色\s*[:：][^\]】\n]*[\]】]\s*/, "").replace(/\s*```\s*$/, "").trim();
 }
 
+/** 說明怎麼寫的例句不是動作：先換成佔位字，解析完再換回來，照樣留在他說的話裡 */
+const QUOTED = "\uE0A2";
+const ACTION_HEAD_RE = /【(?=\s*(?:新增|刪除|修改)批註)/g;
+const EXAMPLE_LEAD_RE = /(?:例如|比如|譬如|舉例|範例|像這樣|格式|寫法|寫成)[^。！？!?\n【】]{0,12}$/;
+/** 刪除、修改多擋一層：前面說不要、不會的也不動。新增不擋，免得他真的寫的批註不見 */
+const REFUSED_LEAD_RE = /(?:像是|不要|別|不用|不會|不能)[^。！？!?\n【】]{0,12}$/;
+
+function setAsideExamples(text: string): string {
+    // 圍起來的整塊是範例；新增批註偶爾會被他包在裡面，照舊收，刪除和修改不收
+    const fenced = text.replace(/(```|~~~)[\s\S]*?(?:\1|$)/g, (block) => block.replace(/【(?=\s*(?:刪除|修改)批註)/g, QUOTED));
+    return fenced.replace(ACTION_HEAD_RE, (head, at: number) => {
+        const before = fenced.slice(fenced.lastIndexOf("\n", at - 1) + 1, at);
+        const adding = /^【\s*新增/.test(fenced.slice(at, at + 12));
+        return EXAMPLE_LEAD_RE.test(before) || (!adding && REFUSED_LEAD_RE.test(before)) ? QUOTED : head;
+    });
+}
+
 export function parseReadingDiscussResponse(raw: string): {
     reply: string;
     actions: ReadingDiscussAction[];
 } {
-    const normalized = tidyDiscussActions(unwrapModelFence(raw.replace(/\r\n/g, "\n"))).trimEnd();
+    const spoken = unwrapModelFence(raw.replace(/\r\n/g, "\n").replace(/<(think|thinking)>[\s\S]*?<\/\1>/gi, ""));
+    const normalized = tidyDiscussActions(setAsideExamples(spoken)
+        .replace(/【\s*(?:新增|刪除|修改)批註[^】\n]*】/g, (head) => head.replace(/[０-９＝]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0)))).trimEnd();
+    const speak = (text: string) => text.replaceAll(QUOTED, "【").trim();
     if (!normalized) return { reply: "", actions: [] };
 
     const lines = normalized.split("\n");
     const actionLines: string[] = [];
     const replyLines: string[] = [];
-    for (const line of lines) {
+    // 刪除、修改只認寫在最後面的；後面還有話就是他在說明，不動批註
+    const lastSpoken = lines.reduce((last, line, index) => line.trim() && !/^(?:```|~~~)\w*$/.test(line.trim()) && !isDiscussActionLine(line.trim()) ? index : last, -1);
+    lines.forEach((line, index) => {
         const trimmed = line.trim();
-        if (isDiscussActionLine(trimmed)) actionLines.push(trimmed);
-        else replyLines.push(line);
-    }
+        if (!isDiscussActionLine(trimmed)) replyLines.push(line);
+        else if (index > lastSpoken || /^【\s*新增/.test(trimmed)) actionLines.push(trimmed);
+    });
 
-    if (actionLines.length === 0) return { reply: normalized.trim(), actions: [] };
+    if (actionLines.length === 0) return { reply: speak(replyLines.join("\n").replace(/\n{3,}/g, "\n\n")), actions: [] };
 
     const actions: ReadingDiscussAction[] = [];
     for (const line of actionLines) {
@@ -271,7 +299,8 @@ export function parseReadingDiscussResponse(raw: string): {
         if (match) {
             const paragraphIndex = Number(match[1]) - 1;
             const content = match[2].trim();
-            if (Number.isInteger(paragraphIndex) && paragraphIndex >= 0 && content) {
+            if (Number.isInteger(paragraphIndex) && paragraphIndex >= 0 && content
+                && !actions.some((action) => action.type === "add_annotation" && action.paragraphIndex === paragraphIndex && action.content === content)) {
                 actions.push({ type: "add_annotation", paragraphIndex, content });
             }
             continue;
@@ -292,8 +321,7 @@ export function parseReadingDiscussResponse(raw: string): {
         }
     }
 
-    const reply = replyLines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-    return { reply, actions };
+    return { reply: speak(replyLines.join("\n").replace(/\n{3,}/g, "\n\n")), actions };
 }
 
 // ── Public API ──
@@ -318,7 +346,7 @@ export async function generateAnnotations(
     );
 }
 
-export const READING_ANNOTATION_RE = /[\[【]\s*批[註注]\s*[:：]\s*第?\s*(\d+)\s*段?\s*[\]】]([\s\S]*?)(?=[\[【]\s*[/／]?\s*批[註注]|$)/g;
+export const READING_ANNOTATION_RE = /[\[【]\s*批[註注]\s*[:：]\s*第?\s*(\d+)\s*段?\s*[\]】]([\s\S]*?)(?=[\[【]\s*(?:[/／]\s*批[註注]|批[註注]\s*[:：])|$)/g;
 
 export async function generateAnnotationBatch(
     book: Book,
@@ -351,7 +379,8 @@ export async function generateAnnotationBatch(
         input.userIdentity?.name,
     );
     if (!responseText) throw new Error("API 返回空內容");
-    if (responseText.includes("[無批註]")) return [];
+    // 等的時候角色刪掉了：這些批註沒有主人，不收
+    if (!loadCharacters().some(c => c.id === characterId)) throw new Error("角色不存在");
 
     // Parse [批註:N]...[/批註]；漏寫收尾就到下一則批註為止
     const pattern = READING_ANNOTATION_RE;
@@ -362,7 +391,8 @@ export async function generateAnnotationBatch(
         const relativeIndex = parseInt(match[1], 10) - 1;
         const content = cleanAnnotationText(match[2]);
         const target = targets[relativeIndex];
-        if (content && target) {
+        const repeated = results.some(item => item.content === content && item.chapterIndex === target?.chapterIndex && item.paragraphIndex === target?.paragraphIndex);
+        if (content && target && !repeated) {
             results.push({
                 id: `ra_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                 bookId: book.id,
@@ -418,13 +448,12 @@ export async function previewReadingDiscussPrompt(
     const character = loadCharacters().find(c => c.id === characterId);
     if (!character) throw new Error("角色不存在");
 
-    const history = loadChatMessages(session.id);
     const resolved = await resolveReadingInput(characterId, ["reading", "discuss"], {
         bookTitle: book.title,
         chapterTitle: context.chapterTitle,
         chapterContent: context.chapterContent,
         annotationHistory: formatAnnotationActionContext(context.annotations, characterId),
-        history,
+        sessionId: session.id,
     });
     if (!resolved?.apiConfig) throw new Error("未找到 API 設定，請在設定中綁定 API");
 
@@ -447,14 +476,12 @@ export async function generateReadingChat(
     const character = loadCharacters().find(c => c.id === characterId);
     if (!character) return null;
 
-    const history = loadChatMessages(session.id);
-
     const resolved = await resolveReadingInput(characterId, ["reading", "discuss"], {
         bookTitle: book.title,
         chapterTitle: context.chapterTitle,
         chapterContent: context.chapterContent,
         annotationHistory: formatAnnotationActionContext(context.annotations, characterId),
-        history,
+        sessionId: session.id,
     });
     if (!resolved) throw new Error(NO_API_MESSAGE);
 
@@ -470,6 +497,7 @@ export async function generateReadingChat(
         input.userIdentity?.name,
     );
     if (!responseText) throw new Error("這次沒有收到回覆");
+    if (!loadCharacters().some(c => c.id === characterId)) throw new Error("角色不存在");
 
     // Return raw text — caller is responsible for parsing and saving (like chat-room's splitAndSaveAIMessages)
     return responseText;

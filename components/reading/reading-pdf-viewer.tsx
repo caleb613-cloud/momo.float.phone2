@@ -47,7 +47,11 @@ function loadPdfjs(): Promise<any> {
             if (lib) {
                 lib.GlobalWorkerOptions.workerSrc = `${PDFJS_CDN}/pdf.worker.min.js`;
                 resolve(lib);
-            } else reject(new Error("PDF 閱讀元件沒有載入，檢查網路再試"));
+            } else {
+                _pdfjsPromise = null;
+                script.remove();
+                reject(new Error("PDF 閱讀元件沒有載入，檢查網路再試"));
+            }
         };
         script.onerror = () => {
             // 沒載到就忘掉這次，下次打開 PDF 才會重抓
@@ -236,6 +240,13 @@ export function PdfPageRenderer({
     // Load PDF document once per book.
     useEffect(() => {
         let cancelled = false;
+        let opened: any | null = null;
+        // 離開這本書就關檔，不然整份 PDF 一直佔著記憶體
+        const close = () => {
+            const pdf = opened;
+            opened = null;
+            if (pdf) void Promise.resolve(pdf.destroy?.()).catch(() => {});
+        };
         (async () => {
             let objectUrl: string | null = null;
             try {
@@ -258,7 +269,8 @@ export function PdfPageRenderer({
                 const pdf = await pdfjsLib.getDocument({ url: objectUrl }).promise;
                 URL.revokeObjectURL(objectUrl);
                 objectUrl = null;
-                if (cancelled) return;
+                opened = pdf;
+                if (cancelled) { close(); return; }
                 pdfDocRef.current = pdf;
                 onTotalPages?.(pdf.numPages);
                 setDocVersion((v) => v + 1);
@@ -272,6 +284,7 @@ export function PdfPageRenderer({
         return () => {
             cancelled = true;
             observerRef.current?.disconnect();
+            close();
         };
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [bookId, attempt]);
@@ -339,7 +352,7 @@ export function PdfPageRenderer({
                     if (renderedPagesRef.current.has(pageNum)) return;
                     const inFlight = renderingPagesRef.current.get(pageNum);
                     if (inFlight) {
-                        await inFlight;
+                        await inFlight.catch(() => {});
                         return;
                     }
 
@@ -388,6 +401,9 @@ export function PdfPageRenderer({
                     renderingPagesRef.current.set(pageNum, renderTask);
                     try {
                         await renderTask;
+                    } catch (err) {
+                        // 離開時關檔，畫到一半的頁會被中斷，不算錯
+                        if (!cancelled) throw err;
                     } finally {
                         renderingPagesRef.current.delete(pageNum);
                     }
