@@ -738,7 +738,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         ?? getPromptTimestampOptionsForTimeContext(promptTimeContext);
 
     // --- World Book keyword activation ---
-    const { context: recentHistoryStr, scoped: scopedWbContext } = buildWorldBookScan(input, history, { char: character.name, user: resolvedUserName });
+    const { context: recentHistoryStr, scoped: scopedWbContext } = buildWorldBookScan(input, hideUnseenRetractions(history, ""), { char: character.name, user: resolvedUserName });
     const wbScenes = scenesForTags(activeTags);
     const wbCandidates = worldBooks.flatMap(wb => (wb.entries || []).filter(entry => !entry.disable && entryInScenes(entry, wbScenes)));
     let activatedWBEntries: WorldBookEntry[] = wbCandidates.filter(entry =>
@@ -760,9 +760,10 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         const engine = new MacroEngine(character.name, resolvedUserName);
         engine.nowMs = input.now;
         applyTimeContextToMacroEngine(engine, promptTimeContext, timeAware);
-        engine.lastUserMessage = history.filter(m => m.role === "user").pop()?.content ?? "";
-        engine.lastCharMessage = history.filter(m => m.role === "assistant").pop()?.content ?? "";
-        engine.lastMessage = history.length > 0 ? history[history.length - 1].content : "";
+        const spoken = hideUnseenRetractions(history, unseenRetractionText(resolvedUserName));
+        engine.lastUserMessage = spoken.filter(m => m.role === "user").pop()?.content ?? "";
+        engine.lastCharMessage = spoken.filter(m => m.role === "assistant").pop()?.content ?? "";
+        engine.lastMessage = spoken.length > 0 ? spoken[spoken.length - 1].content : "";
         engine.description = character.persona ?? "";
         engine.personality = character.personality ?? "";
         engine.persona = userIdentity?.bio ?? "";
@@ -1486,6 +1487,13 @@ function resolveWorldBookDepth(entry: WorldBookEntry): number {
     if (pos === 7) return 995; // outlet → lore section (no outlet support)
     // Fallback: lore section
     return 995;
+}
+
+/** 沒讀到就收回的那幾則，原文換成 text（則數不變）；規則跟聊天紀錄段同一套，沒有這種訊息時原樣回傳 */
+function hideUnseenRetractions(history: ChatMessage[], text: string): ChatMessage[] {
+    if (!history.some(msg => msg.isRetracted)) return history;
+    const seen = retractedSeen(history);
+    return history.map((msg, i) => msg.isRetracted && !seen[i] ? { ...msg, content: text } : msg);
 }
 
 /** 世界書觸發預設掃描最近幾則對話（條目的 scanDepth 可覆蓋）。 */
