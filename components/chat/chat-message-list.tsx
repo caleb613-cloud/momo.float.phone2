@@ -437,7 +437,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                                         )}
                                     </div>
                                     <div className="menu-label-group">
-                                        <div className="ts-18 font-bold text-[var(--c-text-title)] mb-1">{searchResult.name || "未命名"}</div>
+                                        <div className="ts-18 text-[var(--c-text-title)] mb-1">{searchResult.name || "未命名"}</div>
                                         <div className="menu-desc">帳號：{searchResult.wechatID || searchResult.id}</div>
                                     </div>
                                 </div>
@@ -526,7 +526,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                             {mergePrompt.map(group => (
                                 <div key={group.signature} className="flex items-center gap-3 p-2 rounded-lg bg-[var(--c-input)]">
                                     <div className="flex-1 overflow-hidden">
-                                        <div className="ts-14 font-medium text-[var(--c-text-title)] truncate">
+                                        <div className="ts-14 text-[var(--c-text-title)] truncate">
                                             {group.isGroup ? "群聊 " : "單聊 "}{group.label}
                                         </div>
                                         <div className="ts-12 text-[var(--c-icon)] truncate">
@@ -632,8 +632,8 @@ function MascotSessionItem({
             </div>
             <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center gap-1">
                 <div className="flex justify-between items-center">
-                    <span className="ts-16 font-medium text-[var(--c-text-title)] truncate">{name}</span>
-                    <span className="chat-inbox-time ts-12 text-[var(--c-icon)] font-medium">AI</span>
+                    <span className="ts-16 text-[var(--c-text-title)] truncate">{name}</span>
+                    <span className="chat-inbox-time ts-12 text-[var(--c-icon)]">AI</span>
                 </div>
                 <div className="flex justify-between items-center gap-2">
                     <span className="ts-13 text-[var(--c-text)] opacity-80 truncate font-normal">
@@ -735,10 +735,10 @@ function SessionItem({ session, onSelect, isPinned }: { session: ChatSession, on
             {isPinned && <span className="chat-inbox-pin"><Pin size={11} aria-label="已置頂" /></span>}
             <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center gap-1">
                 <div className="flex justify-between items-center">
-                    <span className="ts-16 font-medium text-[var(--c-text-title)] truncate">
+                    <span className="ts-16 text-[var(--c-text-title)] truncate">
                         {isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || `使用者 ${session.contactId.slice(-4)}`)}
                     </span>
-                    <span className="chat-inbox-time ts-12 text-[var(--c-icon)] font-medium">
+                    <span className="chat-inbox-time ts-12 text-[var(--c-icon)]">
                         {formatListTime(displayTime)}
                     </span>
                 </div>

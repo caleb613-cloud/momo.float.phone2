@@ -26,7 +26,7 @@ export function RegexList({ data }: RegexListProps) {
                         onClick={() => setExpandedId(expandedId === script.id ? null : script.id)}
                     >
                         <div className="flex justify-between items-start gap-2">
-                            <div className="font-medium line-clamp-1 break-all" style={{ color: "var(--c-text)" }}>
+                            <div className="line-clamp-1 break-all" style={{ color: "var(--c-text)" }}>
                                 {script.scriptName || "未命名腳本"}
                             </div>
                             <span className="ui-badge shrink-0" data-variant={script.disabled ? "muted" : "success"}>

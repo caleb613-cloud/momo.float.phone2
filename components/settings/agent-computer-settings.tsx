@@ -94,7 +94,7 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
                 <div className="flex items-start gap-3">
                     <div className="ui-icon-circle shrink-0"><Laptop size={20} /></div>
                     <div className="flex-1 flex flex-col gap-1">
-                        <span className="menu-label font-medium">角色電腦</span>
+                        <span className="menu-label">角色電腦</span>
                         <span className="menu-desc !mt-0">
                             給角色和小坊各配一台雲端小電腦：持久硬碟 + 常用命令。
                             部署在你自己的 Cloudflare 帳號裡（免費方案即可），資料只屬於你。
@@ -134,7 +134,7 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
             <div className="ui-group-card !items-stretch">
                 <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
-                        <span className="menu-label font-medium">Worker 地址</span>
+                        <span className="menu-label">Worker 地址</span>
                         <Input
                             value={config.endpoint}
                             placeholder="https://ai-phone-agent-computer.xxx.workers.dev"
@@ -142,7 +142,7 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
                         />
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <span className="menu-label font-medium">連線金鑰（AGENT_TOKEN）</span>
+                        <span className="menu-label">連線金鑰（AGENT_TOKEN）</span>
                         <Input
                             type="password"
                             value={config.token}
@@ -179,7 +179,7 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
 
             {connected && (
                 <div className="ui-group-card !items-stretch">
-                    <span className="menu-label font-medium">誰在用這台電腦</span>
+                    <span className="menu-label">誰在用這台電腦</span>
                     <div className="flex items-center gap-3 mt-3">
                         <div className="flex-1 flex flex-col gap-1 min-w-0">
                             <span className="menu-label">角色</span>

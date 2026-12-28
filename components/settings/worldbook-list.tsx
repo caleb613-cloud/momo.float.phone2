@@ -31,7 +31,7 @@ export function WorldbookList({ entries }: WorldbookListProps) {
                         onClick={() => setExpandedId(expandedId === entry.uid ? null : entry.uid)}
                     >
                         <div className="flex justify-between items-start">
-                            <span className="menu-label font-medium line-clamp-1">
+                            <span className="menu-label line-clamp-1">
                                 {entry.comment || "無標題條目"}
                             </span>
                             <span className="ui-badge" data-variant={entry.disable ? "muted" : "success"}>

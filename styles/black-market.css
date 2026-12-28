@@ -63,7 +63,7 @@
 
 .cp-shopping-black-market-gate-panel span,
 .cp-shopping-black-market-gate-panel em {
-  font: 800 calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
@@ -75,7 +75,7 @@
 .cp-shopping-black-market-gate-panel strong {
   position: relative;
   color: #d7e4df;
-  font: 800 calc(28px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(28px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.04em;
   line-height: 1;
   text-transform: uppercase;
@@ -285,7 +285,7 @@
   gap: 8px;
   color: #f8fff9;
   font-size: calc(18px*var(--app-text-scale,1));
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-terminal p {
@@ -319,7 +319,7 @@
   border: 1px solid rgba(82, 255, 158, 0.26);
   background: rgba(82, 255, 158, 0.1);
   color: #52ff9e;
-  font: 800 calc(11px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(11px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   cursor: pointer;
 }
 
@@ -348,7 +348,7 @@
   border: 1px solid rgba(215, 228, 223, 0.14);
   background: rgba(255, 255, 255, 0.04);
   color: #8fa19a;
-  font: 700 calc(12px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(12px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   cursor: pointer;
 }
 
@@ -453,7 +453,7 @@
   justify-content: center;
   gap: 6px;
   padding: 0 12px;
-  font: 800 calc(11px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(11px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   cursor: pointer;
 }
 
@@ -476,7 +476,7 @@
   gap: 8px;
   color: #f8fff9;
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-section-head b {
@@ -633,7 +633,7 @@
   background: rgba(82, 255, 158, 0.06);
   color: #8dffbd;
   padding: 0 10px;
-  font: 800 calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.08em;
 }
 
@@ -656,7 +656,7 @@
   border: 1px solid rgba(215, 228, 223, 0.14);
   background: rgba(255, 255, 255, 0.035);
   color: #d7e4df;
-  font: 800 calc(11px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(11px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   cursor: pointer;
   user-select: none;
 }
@@ -697,7 +697,7 @@
   justify-content: center;
   gap: 6px;
   padding: 0 8px;
-  font: 800 calc(10px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -726,7 +726,7 @@
   color: #050608;
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.26);
   font-size: calc(12px*var(--app-text-scale,1));
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-toast--error {
@@ -817,7 +817,7 @@
   background: rgba(82, 255, 158, 0.06);
   color: #8fa19a;
   padding: 0 8px;
-  font: 700 calc(10px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .cp-black-market-file-card {
@@ -854,7 +854,7 @@
 .cp-black-market-file-card h2 {
   margin: 8px 0 2px;
   color: #52ff9e;
-  font: 500 calc(24px*var(--app-text-scale,1))/1 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(24px*var(--app-text-scale,1))/1 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
@@ -890,7 +890,7 @@
   background: #0f1714;
   color: #f3f7f4;
   border-radius: 0;
-  font: 700 calc(12px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(12px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   padding: 0 12px;
 }
 
@@ -930,7 +930,7 @@
   border-radius: 0;
   background: rgba(0, 255, 102, 0.045);
   color: rgba(150, 255, 195, 0.84);
-  font: 800 calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.12em;
 }
 
@@ -972,7 +972,7 @@
 
 .cp-black-market-confirm-code {
   color: #ff4767;
-  font: 800 calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.18em;
   margin-bottom: 9px;
 }
@@ -1097,7 +1097,7 @@
   color: var(--bm-text);
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0.12em;
   line-height: 1;
   text-shadow: 0 0 8px rgba(0, 255, 102, 0.12);
@@ -1129,7 +1129,7 @@
 .cp-black-market-statusbar b {
   margin-left: auto;
   color: rgba(216, 228, 236, 0.58);
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-statusbar .is-green {
@@ -1415,7 +1415,7 @@
 
 .cp-black-market-operator-meta b {
   color: #a8b4bc;
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-operator-meta i {
@@ -1510,7 +1510,7 @@
 .cp-black-market-wallet strong {
   color: var(--bm-green);
   font-size: calc(34px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   line-height: 1;
   letter-spacing: 0.04em;
   text-shadow: 0 0 10px rgba(0, 255, 102, 0.34);
@@ -1530,7 +1530,7 @@
   background: rgba(0, 255, 102, 0.06);
   color: var(--bm-green);
   padding: 0 12px;
-  font: 800 calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.08em;
 }
 
@@ -1579,7 +1579,7 @@
 .cp-black-market-inventory-head b {
   margin-left: auto;
   color: var(--bm-dim);
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-grid,
@@ -1719,7 +1719,7 @@
 
 .cp-black-market-card-title strong {
   font-size: calc(19px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   line-height: 1.08;
   letter-spacing: 0.02em;
 }
@@ -1848,7 +1848,7 @@
 .cp-black-market-ledger-row strong {
   color: var(--bm-text);
   font-size: calc(15px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-owned-card p {
@@ -1934,7 +1934,7 @@
   background: transparent;
   color: var(--bm-text);
   border-radius: 0;
-  font: 800 calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.1em;
 }
 
@@ -1991,7 +1991,7 @@
   margin-top: 5px;
   color: var(--bm-text);
   font-size: calc(14px*var(--app-text-scale,1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2056,7 +2056,7 @@
   background: rgba(218, 58, 82, 0.055);
   color: #da3a52;
   border-radius: 0;
-  font: 800 calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.12em;
 }
 
@@ -2094,7 +2094,7 @@
 
 .cp-black-market-studio-check strong {
   color: #f45f76;
-  font: 800 calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.14em;
 }
 
@@ -2120,7 +2120,7 @@
 .cp-bm-dirty-hint {
   margin-left: 8px;
   color: #79d99a;
-  font: 800 calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   font-style: normal;
@@ -2132,7 +2132,7 @@
   background: rgba(255, 255, 255, 0.02);
   color: var(--bm-muted);
   border-radius: 0;
-  font: 800 calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.14em;
 }
 
@@ -2160,7 +2160,7 @@
 
 .cp-black-market-studio-test-head span {
   color: var(--bm-muted);
-  font: 800 calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.14em;
 }
 
@@ -2201,7 +2201,7 @@
 .cp-black-market-published-card span,
 .cp-black-market-editing-banner span {
   color: var(--bm-muted);
-  font: 800 calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
@@ -2211,7 +2211,7 @@
   margin-top: 5px;
   color: var(--bm-text);
   font-size: calc(15px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-published-card p {
@@ -2262,7 +2262,7 @@
   background: transparent;
   color: var(--bm-text);
   border-radius: 0;
-  font: 800 calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.09em;
 }
 
@@ -2298,7 +2298,7 @@
   white-space: nowrap;
   color: var(--bm-text);
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-editing-banner button {
@@ -2463,7 +2463,7 @@
   overflow: hidden;
   border: 1px solid var(--bm-line-soft);
   color: var(--bm-green);
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-character-grid img {
@@ -2477,7 +2477,7 @@
   min-width: 0;
   color: var(--bm-text);
   font-size: calc(12px*var(--app-text-scale,1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2780,7 +2780,7 @@
   gap: 10px;
   margin-bottom: 7px;
   color: rgba(202, 255, 224, 0.82);
-  font: 700 calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.08em;
 }
 
@@ -2837,7 +2837,7 @@
   background: rgba(0, 255, 102, 0.08);
   color: var(--bm-green);
   border-radius: 0;
-  font: 800 calc(11px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(11px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.1em;
 }
 
@@ -2910,7 +2910,7 @@
 
 .chat-black-market-card-top b {
   color: #52ff9e;
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
 }
 
 .chat-black-market-card-title {
@@ -2959,7 +2959,7 @@
   background: rgba(82, 255, 158, 0.06);
   color: #8dffbd;
   padding: 0 10px;
-  font: 800 calc(11px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(11px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.08em;
   cursor: pointer;
 }

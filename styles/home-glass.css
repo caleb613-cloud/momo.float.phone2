@@ -632,7 +632,7 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .p
   .settings-inner .ui-config-card[data-off] { opacity: .74 !important; }
   /* 生成參數：有送出的是橘色圓點、亮一點的字；沒送出的變淡、圓點空心 */
   .settings-inner .generation-parameter-control[data-disabled] { opacity: .54; }
-  .settings-inner .generation-parameter-control:not([data-disabled]) :is(.ui-slider-label, .ui-slider-value) { color: var(--c-text-title); font-weight: 500; }
+  .settings-inner .generation-parameter-control:not([data-disabled]) :is(.ui-slider-label, .ui-slider-value) { color: var(--c-text-title); font-weight: var(--float-weight, 400); }
   .settings-inner .generation-parameter-control:not([data-disabled]) .ui-slider { --ui-slider-thumb: var(--hg-on); --ui-slider-thumb-border: #fff; }
   .settings-inner .generation-parameter-control[data-disabled] .ui-slider { --ui-slider-thumb: transparent; --ui-slider-thumb-border: var(--c-text); }
   .settings-inner button[data-hg-chip] { min-height: 36px; padding-inline: 13px; border: var(--hg-hair) solid var(--hg-btn-edge, var(--hg-edge)); background: transparent; box-shadow: none; color: var(--c-text-title); font: var(--float-weight, 400) calc(13px * var(--app-text-scale, 1))/1.4 var(--float-art-serif); }

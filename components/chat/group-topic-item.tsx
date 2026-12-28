@@ -84,7 +84,7 @@ export function GroupTopicItem({ session }: { session: ChatSession }) {
                             {sorted.map(box => (
                                 <div key={box.id} className="g-card memory-report-card group-topic-card">
                                     <div className="mem-report-head">
-                                        <span className="ts-12" style={{ fontWeight: 700 }}>{box.title}</span>
+                                        <span className="ts-12" style={{ fontWeight: "var(--float-weight, 400)" }}>{box.title}</span>
                                         <div className="mem-report-actions">
                                             <span className="ts-11 text-secondary">{day(box.from)}–{day(box.to)}・{box.count} 則</span>
                                             <button className="group-topic-delete" aria-label="刪除這盒" onClick={() => setRemoving(box)}>

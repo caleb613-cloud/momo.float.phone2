@@ -368,7 +368,7 @@ function MascotInfoPanel({
             {editingName && (
                 <div className="modal-overlay">
                     <div className="modal-dialog">
-                        <div className="ts-17 font-semibold text-center text-[var(--c-text)]">修改暱稱</div>
+                        <div className="ts-17 text-center text-[var(--c-text)]">修改暱稱</div>
                         <Input value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} placeholder="AI助手" />
                         <div className="flex gap-3 w-full">
                             <button className="ui-btn ui-btn-ghost flex-1" onClick={() => { setNameDraft(settings.nickname); setEditingName(false); }}>取消</button>

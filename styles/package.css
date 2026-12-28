@@ -113,10 +113,10 @@
 :where([data-float-theme="dark"][data-float-dark="app"]) .package-app-shell .pkg-box { background-image: url("/art/package/box-dark.webp"); background-size: 66.512% auto; background-position: 27.315% 28.372%; }
 .pkg-label { position: absolute; inset: 0; width: 100%; height: 100%; fill: #4d4b4b; }
 .pkg-label-bars { transform: matrix(1.131, .23, -.4725, .7025, 687.5, 842.2); }
-.pkg-label-number { font: 500 18.5px/1 var(--float-sans); letter-spacing: 1px; transform: matrix(1.03, .21, -.34, .86, 803, 899); }
+.pkg-label-number { font: var(--float-weight, 400) 18.5px/1 var(--float-sans); letter-spacing: 1px; transform: matrix(1.03, .21, -.34, .86, 803, 899); }
 :where([data-float-theme="dark"][data-float-dark="app"]) .package-app-shell .pkg-label { fill: #3a3a3e; }
 :where([data-float-theme="dark"][data-float-dark="app"]) .package-app-shell .pkg-label-bars { transform: matrix(1.002, .189, -.4975, .735, 673.9, 829.9); }
-:where([data-float-theme="dark"][data-float-dark="app"]) .package-app-shell .pkg-label-number { font-weight: 600; font-size: 18.5px; letter-spacing: .5px; transform: matrix(1.03, .22, -.34, .84, 773.5, 881.5); }
+:where([data-float-theme="dark"][data-float-dark="app"]) .package-app-shell .pkg-label-number { font-weight: var(--float-weight, 400); font-size: 18.5px; letter-spacing: .5px; transform: matrix(1.03, .22, -.34, .84, 773.5, 881.5); }
 /* 內頁的房間：光只留在頂端 */
 .package-app-shell .pkg-inner { opacity: 0; }
 .package-app-shell:not([data-view="home"]) .pkg-inner { opacity: 1; }

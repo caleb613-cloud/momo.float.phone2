@@ -858,7 +858,7 @@ export function ToolboxSettings() {
                     <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[132px] rounded-[14px] border border-[color-mix(in_srgb,var(--c-text-title)_14%,transparent)] bg-[var(--c-panel)] p-1 shadow-xl">
                         <button
                             type="button"
-                            className="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-xs font-semibold text-[var(--c-text-title)] hover:bg-[var(--c-input)]"
+                            className="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-xs text-[var(--c-text-title)] hover:bg-[var(--c-input)]"
                             onClick={() => {
                                 setToolsMenuOpen(false);
                                 importFileRef.current?.click();
@@ -869,7 +869,7 @@ export function ToolboxSettings() {
                         </button>
                         <button
                             type="button"
-                            className="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-xs font-semibold text-[var(--c-text-title)] hover:bg-[var(--c-input)]"
+                            className="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-xs text-[var(--c-text-title)] hover:bg-[var(--c-input)]"
                             onClick={() => {
                                 setToolsMenuOpen(false);
                                 openExportDialog();
@@ -961,7 +961,7 @@ export function ToolboxSettings() {
             {restTools.length === 0 && restPackages.length === 0 ? (
                 <div className="ui-empty-compact mt-2">
                     <div className="ui-icon-circle"><Wrench size={24} /></div>
-                    <span className="menu-label font-semibold">沒有工具</span>
+                    <span className="menu-label">沒有工具</span>
                     <span className="menu-desc max-w-[240px]">可以建立單件 REST 工具，也可以建立套件後新增多個子工具。</span>
                 </div>
             ) : (

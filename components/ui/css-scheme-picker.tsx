@@ -138,7 +138,7 @@ export default function CSSSchemeBar({ target, onLoad, currentCSS, btnStyle, mod
               padding: "14px 16px 10px",
               borderBottom: `1px solid ${v.border}`,
             }}>
-              <span style={{ fontSize: "calc(15px*var(--app-text-scale,1))", fontWeight: 600, color: v.text }}>
+              <span style={{ fontSize: "calc(15px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", color: v.text }}>
                 {modal === "save" ? "儲存方案" : "載入方案"}
               </span>
               <button onClick={() => setModal(null)} style={{ background: "none", border: "none", color: v.textDim, cursor: "pointer" }}>
@@ -169,7 +169,7 @@ export default function CSSSchemeBar({ target, onLoad, currentCSS, btnStyle, mod
                     style={{
                       height: 36, padding: "0 16px", borderRadius: 8, border: "none",
                       background: v.accent, color: v.accentText,
-                      fontSize: "calc(14px*var(--app-text-scale,1))", fontWeight: 500, cursor: "pointer",
+                      fontSize: "calc(14px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", cursor: "pointer",
                       opacity: saveName.trim() ? 1 : 0.4,
                     }}
                   >
@@ -220,7 +220,7 @@ export default function CSSSchemeBar({ target, onLoad, currentCSS, btnStyle, mod
                           </button>
                           <button
                             onClick={e => { e.stopPropagation(); handleDelete(s.id); }}
-                            style={{ flex: 1, minHeight: 36, padding: "8px 0", background: "transparent", border: "none", color: "var(--c-danger, #fa5151)", fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: 500, cursor: "pointer" }}
+                            style={{ flex: 1, minHeight: 36, padding: "8px 0", background: "transparent", border: "none", color: "var(--c-danger, #fa5151)", fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", cursor: "pointer" }}
                           >
                             確定刪除
                           </button>

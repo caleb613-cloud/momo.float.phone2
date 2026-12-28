@@ -277,7 +277,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                     >
                         <div className="minimal-avatar-wrapper chat-contacts-new"><UserPlus size={22} strokeWidth={1.3} /></div>
                         <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center">
-                            <div className="ts-16 font-medium text-[var(--c-text-title)]">新的朋友</div>
+                            <div className="ts-16 text-[var(--c-text-title)]">新的朋友</div>
                         </div>
                         {pendingRequests.length > 0 && (
                             <div className="minimal-unread-count ml-auto shrink-0" aria-label={`${pendingRequests.length} 則好友申請`}>{pendingRequests.length > 99 ? "99+" : pendingRequests.length}</div>
@@ -291,7 +291,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                                 <span className="minimal-online-dot" />
                             </div>
                             <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center gap-1">
-                                <div className="ts-16 font-medium text-[var(--c-text-title)] truncate">{mascotSettings.nickname || "AI助手"}</div>
+                                <div className="ts-16 text-[var(--c-text-title)] truncate">{mascotSettings.nickname || "AI助手"}</div>
                                 <div className="ts-13 text-[var(--c-text)] opacity-80 truncate font-normal">內建創作助手</div>
                             </div>
                         </div>
@@ -331,7 +331,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                                                 )}
                                             </div>
                                             <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center gap-1">
-                                                <div className="ts-16 font-medium text-[var(--c-text-title)] truncate">
+                                                <div className="ts-16 text-[var(--c-text-title)] truncate">
                                                     {char.name || "未命名"}
                                                 </div>
                                                 <div className="ts-13 text-[var(--c-text)] opacity-80 truncate font-normal">
@@ -368,7 +368,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
             {showRequestList && (
                 <div className="modal-overlay" onClick={() => setShowRequestList(false)}>
                     <div className="modal-dialog freq-dialog" onClick={e => e.stopPropagation()}>
-                        <div className="ts-17 font-semibold text-center text-[var(--c-text-title)]">
+                        <div className="ts-17 text-center text-[var(--c-text-title)]">
                             新的朋友
                         </div>
                         {pendingRequests.length === 0 ? (
@@ -395,7 +395,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                                                 )}
                                             </div>
                                             <div className="flex-1 overflow-hidden">
-                                                <div className="menu-label font-medium truncate">
+                                                <div className="menu-label truncate">
                                                     {char?.name || "未知角色"}
                                                 </div>
                                                 <div className="ts-12 text-[var(--c-text)] truncate mt-[2px]">
@@ -435,7 +435,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                             </div>
 
                             {/* Name */}
-                            <div className="ts-17 font-semibold text-center text-[var(--c-text)]">
+                            <div className="ts-17 text-center text-[var(--c-text)]">
                                 {char?.name || "未知角色"}
                             </div>
 
@@ -549,7 +549,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                                         )}
                                     </div>
                                     <div className="menu-label-group">
-                                        <div className="ts-18 font-bold text-[var(--c-text-title)] mb-1">{addResult.name || "未命名"}</div>
+                                        <div className="ts-18 text-[var(--c-text-title)] mb-1">{addResult.name || "未命名"}</div>
                                         <div className="menu-desc">帳號：{addResult.wechatID || addResult.id}</div>
                                     </div>
                                 </div>

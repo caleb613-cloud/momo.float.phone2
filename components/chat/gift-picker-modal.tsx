@@ -59,7 +59,7 @@ export function GiftPickerModal({ gifts, isGroup, recipients = [], onSend, onClo
                             <Gift size={19} strokeWidth={1.8} />
                         </div>
                         <div className="min-w-0">
-                            <div className="ts-16 font-semibold">送出禮物</div>
+                            <div className="ts-16">送出禮物</div>
                             <div className="ts-11 text-[var(--c-icon)] truncate">來自已到貨購物訂單</div>
                         </div>
                     </div>
@@ -119,7 +119,7 @@ export function GiftPickerModal({ gifts, isGroup, recipients = [], onSend, onClo
                         {filteredGifts.length === 0 ? (
                             <div className="room-sheet-empty rounded-2xl bg-[var(--c-input)]/70 px-4 py-8 text-center">
                                 <PackageCheck size={28} className="mx-auto mb-2 text-[var(--c-icon)]" />
-                                <div className="ts-13 font-medium">暫無可送禮物</div>
+                                <div className="ts-13">暫無可送禮物</div>
                                 <div className="ts-12 text-[var(--c-icon)] mt-1 leading-5">
                                     購物訂單到貨後會出現在這裡。
                                 </div>
@@ -147,12 +147,12 @@ export function GiftPickerModal({ gifts, isGroup, recipients = [], onSend, onClo
                                         {gift.previewIcon || <Gift size={22} />}
                                     </div>
                                     <div className="min-w-0 flex-1">
-                                        <div className="ts-14 font-semibold truncate">{gift.productName}</div>
+                                        <div className="ts-14 truncate">{gift.productName}</div>
                                         <div className="ts-12 text-[var(--c-icon)] mt-1 truncate">
                                             {gift.merchantLabel} · {gift.quantityLabel}
                                         </div>
                                         <div className="ts-12 mt-2 flex items-center justify-between gap-2">
-                                            <span className="font-semibold text-[var(--c-success)]">{gift.priceLabel}</span>
+                                            <span className="text-[var(--c-success)]">{gift.priceLabel}</span>
                                             <span className="text-[var(--c-icon)] truncate">{gift.deliveredTimeLabel || "已到貨"}</span>
                                         </div>
                                     </div>
@@ -166,7 +166,7 @@ export function GiftPickerModal({ gifts, isGroup, recipients = [], onSend, onClo
                     <button
                         type="button"
                         onClick={onClose}
-                        className="room-sheet-back h-11 rounded-2xl flex-1 ts-14 font-semibold text-[var(--c-text)]"
+                        className="room-sheet-back h-11 rounded-2xl flex-1 ts-14 text-[var(--c-text)]"
                         style={{ background: "color-mix(in srgb, var(--c-input) 82%, transparent)" }}
                     >
                         取消
@@ -178,7 +178,7 @@ export function GiftPickerModal({ gifts, isGroup, recipients = [], onSend, onClo
                             if (!selectedGift) return;
                             onSend(selectedGift, selectedRecipient);
                         }}
-                        className="room-sheet-go h-11 rounded-2xl flex-1 ts-14 font-semibold"
+                        className="room-sheet-go h-11 rounded-2xl flex-1 ts-14"
                         style={{ background: canSend ? "var(--c-success)" : "var(--c-icon)", color: canSend ? "#fff" : "var(--c-panel)" }}
                     >
                         送出

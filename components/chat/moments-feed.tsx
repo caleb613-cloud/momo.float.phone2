@@ -678,7 +678,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
             {showNotifModal && (
                 <div className="modal-overlay" onClick={closeNotifs}>
                     <div className="modal-dialog moments-notif" role="dialog" aria-modal="true" aria-label="新訊息" onClick={e => e.stopPropagation()} style={{ maxHeight: "60vh" }}>
-                        <div className="modal-title ts-16 font-semibold text-center text-[var(--c-text)] mb-3">新訊息</div>
+                        <div className="modal-title ts-16 text-center text-[var(--c-text)] mb-3">新訊息</div>
                         {notifItems.length === 0 ? (
                             <div className="ts-14 text-[var(--c-icon)] text-center py-4">還沒有新訊息</div>
                         ) : (
@@ -690,7 +690,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                                         </span>
                                         <span className="moments-notif-copy flex flex-col gap-1 min-w-0 flex-1">
                                             <span className="flex ts-13 text-[var(--c-text)] min-w-0">
-                                                <span className="moments-notif-name font-semibold truncate min-w-0">{n.authorName}</span>
+                                                <span className="moments-notif-name truncate min-w-0">{n.authorName}</span>
                                                 <span className="shrink-0 whitespace-pre">{n.type === "comment" ? " 留言給你：" : n.type === "reply" ? " 回覆了你：" : " 按了你的貼文讚"}</span>
                                             </span>
                                             {n.content && <span className="ts-13 text-[var(--c-icon)] leading-relaxed [overflow-wrap:anywhere]">{n.content.slice(0, 100)}{n.content.length > 100 ? "…" : ""}</span>}

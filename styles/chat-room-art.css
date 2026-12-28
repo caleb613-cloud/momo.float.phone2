@@ -354,7 +354,7 @@ html:root:root:root:root body:has(.phone-shell:not([data-custom-font], [data-typ
     font-weight: 400;
   }
   /* 字小，細明體看不清楚：用一般粗細的明體 */
-  & .chat-thought-title { font-family: var(--float-serif); font-weight: 600; }
+  & .chat-thought-title { font-family: var(--float-serif); font-weight: var(--float-weight, 400); }
   & :is(.chat-transaction-head, .chat-transaction .ui-media-footer, .chat-app-card-name) { font-weight: 400; }
 }
 

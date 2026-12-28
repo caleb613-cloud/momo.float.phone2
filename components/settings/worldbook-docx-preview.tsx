@@ -85,7 +85,7 @@ export function WorldBookDocxPreview({
                                     value={entry.title}
                                     onChange={e => updateEntry(entry.id, { title: e.target.value })}
                                     placeholder="條目名稱"
-                                    className="ui-input ts-14 font-medium min-w-0 flex-1"
+                                    className="ui-input ts-14 min-w-0 flex-1"
                                 />
                             </div>
                             <input

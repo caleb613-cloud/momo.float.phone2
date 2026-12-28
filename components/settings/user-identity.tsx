@@ -109,7 +109,7 @@ export function UserIdentitySettings() {
     return (
         <div className="flex flex-col gap-6">
             <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">使用者身份</h2>
+                <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">使用者身份</h2>
             </div>
 
             {identities.length === 0 ? (
@@ -117,7 +117,7 @@ export function UserIdentitySettings() {
                     <div className="ui-icon-circle">
                         <User size={24} />
                     </div>
-                    <span className="menu-label font-semibold">沒有身份卡片</span>
+                    <span className="menu-label">沒有身份卡片</span>
                     <span className="menu-desc max-w-[240px]">
                         在這裡管理你的身份資訊，讓角色更了解你。
                     </span>
@@ -145,7 +145,7 @@ export function UserIdentitySettings() {
                             }}
                         >
                             <div className="min-w-0 flex flex-col gap-1">
-                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{identity.name || "未命名身份"}</span>
+                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{identity.name || "未命名身份"}</span>
                                 <span className="menu-desc truncate">{identity.occupation || identity.bio || identity.gender || "未填寫身份資訊"}</span>
                             </div>
                             <div className="flex items-end justify-between gap-2">
@@ -253,7 +253,7 @@ export function UserIdentitySettings() {
                                                     value={identity.name}
                                                     onChange={(e) => updateIdentity(identity.id, { name: e.target.value })}
                                                     placeholder="你希望角色怎麼稱呼你…"
-                                                    className="font-medium"
+                                                    className=""
                                                 />
                                             </div>
                                             <div className="flex flex-col gap-1 w-[90px] shrink-0">

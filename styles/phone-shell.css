@@ -192,7 +192,7 @@
 
 .status-time {
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0.02em;
   justify-self: start;
   line-height: 1;
@@ -741,7 +741,7 @@
   padding: 0 18px;
   font-size: calc(14px*var(--app-text-scale,1));
   line-height: 1;
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   cursor: pointer;
@@ -795,7 +795,7 @@
   color: color-mix(in srgb, var(--c-text-title) 24%, var(--c-text));
   font-size: calc(14px * var(--app-text-scale, 1));
 }
-.widget-picker-tabs button[aria-pressed="true"] { background: var(--c-panel); color: var(--c-icon-active); font-weight: 700; box-shadow: 0 2px 6px rgb(13 23 58 / 10%); }
+.widget-picker-tabs button[aria-pressed="true"] { background: var(--c-panel); color: var(--c-icon-active); font-weight: var(--float-weight, 400); box-shadow: 0 2px 6px rgb(13 23 58 / 10%); }
 :where([data-float-theme="dark"][data-float-dark="app"]) .widget-picker-tabs button[aria-pressed="true"] { background: color-mix(in srgb, var(--c-panel) 78%, #fff); box-shadow: 0 3px 10px rgb(10 16 23 / 30%), inset 0 1px 0 rgb(255 255 255 / 12%); }
 .widget-picker-header {
   display: flex;
@@ -1323,7 +1323,7 @@
   width: 70%;
   color: var(--c-home-label, #ffffff);
   font-size: calc(17px * var(--app-text-scale, 1));
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0.02em;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.25);
   outline: none;
@@ -1546,7 +1546,7 @@
   background: none;
   color: inherit;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   text-decoration: underline;
   text-underline-offset: 3px;
   white-space: nowrap;

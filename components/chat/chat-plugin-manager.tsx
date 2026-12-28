@@ -228,7 +228,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                                 <Puzzle size={17} strokeWidth={1.6} />
                                             </div>
                                             <div className="menu-label-group">
-                                                <span className="menu-label" style={{ fontWeight: 600 }}>
+                                                <span className="menu-label" style={{ fontWeight: "var(--float-weight, 400)" }}>
                                                     {p.manifest.name}
                                                     {p.manifest.version && <span style={{ opacity: 0.5, fontWeight: 400, marginLeft: 6 }}>v{p.manifest.version}</span>}
                                                     {p.manifest.author && <span style={{ opacity: 0.5, fontWeight: 400, marginLeft: 6 }}>{p.manifest.author}</span>}
@@ -292,7 +292,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                         <div style={{ display: "flex", gap: 10, padding: "12px 16px 14px" }}>
                                             <button
                                                 className="ui-btn ui-btn-outline"
-                                                style={{ flex: 1, minHeight: 40, fontWeight: 600 }}
+                                                style={{ flex: 1, minHeight: 40, fontWeight: "var(--float-weight, 400)" }}
                                                 disabled={updating}
                                                 onClick={() => {
                                                     setConfirmDeleteId(null);
@@ -304,7 +304,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                             </button>
                                             <button
                                                 className={`ui-btn ${confirmDeleteId === p.manifest.id ? "ui-btn-danger" : "ui-btn-outline"}`}
-                                                style={{ flex: 1, minHeight: 40, fontWeight: 600, ...(confirmDeleteId === p.manifest.id ? {} : { color: "var(--c-danger)", borderColor: "color-mix(in srgb, var(--c-danger) 45%, transparent)" }) }}
+                                                style={{ flex: 1, minHeight: 40, fontWeight: "var(--float-weight, 400)", ...(confirmDeleteId === p.manifest.id ? {} : { color: "var(--c-danger)", borderColor: "color-mix(in srgb, var(--c-danger) 45%, transparent)" }) }}
                                                 onClick={() => handleDelete(p.manifest.id)}
                                                 onBlur={() => setConfirmDeleteId(null)}
                                             >
