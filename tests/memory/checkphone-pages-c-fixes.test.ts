@@ -128,7 +128,7 @@ test("豆瓣註冊日期照當地日期，只寫日期的不位移", () => {
         assert.equal(format("2025-03-05T12:00:00-05:00"), "2025-03-05");
         assert.equal(format("不知道"), "");
     } finally {
-        process.env.TZ = old;
+        process.env.TZ = old ?? "Asia/Taipei";
     }
 });
 
@@ -205,6 +205,6 @@ test("遊戲庫：同一款只算一次、表情頭像完整、換夏令時間�
         assert.equal(ago("2024-03-11T01:00:00-04:00"), "0天前");
         assert.equal(ago("2024-03-01T12:00:00-05:00"), "10天前");
     } finally {
-        process.env.TZ = old;
+        process.env.TZ = old ?? "Asia/Taipei";
     }
 });
