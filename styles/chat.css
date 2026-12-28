@@ -7610,12 +7610,12 @@
   pointer-events: none;
 }
 .chat-msg-time-user { align-self: flex-end; }
-/* 重新生成的版本：貼在最後一則泡泡下面、離輸入列那 16px 裡，不佔高度 */
+/* 重新生成的版本：在最後一則泡泡和輸入列中間。出現時那裡從 16px 變 24px，泡泡彼此的間距不變 */
 .chat-reply-version-anchor { position: relative; }
 .chat-reply-version.chat-reply-version {
   position: absolute;
   left: var(--version-left, 48px);
-  bottom: 2px;
+  bottom: 5px;
   gap: 0;
   padding: 0;
   line-height: 13px;

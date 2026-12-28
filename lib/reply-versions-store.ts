@@ -2,6 +2,7 @@
 // 沒選中的版本不進聊天紀錄，只放在這裡，所以提示詞、記憶、搜尋、匯出、通知、清單本來就讀不到它。
 // 每個聊天室只留最近重新生成的那一輪，一輪最多幾版見 reply-versions.ts。這支只管讀寫，不依賴聊天紀錄。
 
+import { DELETED_PREVIEW } from "./chat-line-notes";
 import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 import type { ChatMessage } from "./chat-storage";
 import type { FeelingRecord } from "./feeling-aftermath";
@@ -65,6 +66,23 @@ export function forgetReplyVersions(sessionId: string, deleted: readonly ChatMes
     const saved = readReplyVersions(sessionId);
     if (!saved || saved.pending) return;
     if (deleted.some(message => ownsMessage(saved.versions[saved.current], message))) writeReplyVersions(sessionId, null);
+}
+
+/** 沒選中的版本引用過的話，後來被收回、改掉、刪掉：引用框裡的字跟著改，切回去才不會又露出原文 */
+export function syncVersionQuotes(sessionId: string, quoted: ReadonlySet<string>, preview: string): void {
+    const saved = readReplyVersions(sessionId);
+    if (!saved) return;
+    // 重新生成時自己拿掉的那幾則還會放回來，不算刪掉
+    const own = new Set([...saved.versions.flatMap(item => item.messages), ...(saved.pending?.removed ?? [])].map(item => item.id));
+    let changed = false;
+    const fix = (message: ChatMessage): ChatMessage => {
+        const id = message.mediaData?.quoteMessageId;
+        if (!id || !quoted.has(id) || (preview === DELETED_PREVIEW && own.has(id)) || message.mediaData!.quotePreview === preview) return message;
+        changed = true;
+        return { ...message, mediaData: { ...message.mediaData, quotePreview: preview } };
+    };
+    const next: ReplyVersions = { ...saved, versions: saved.versions.map(item => ({ ...item, messages: item.messages.map(fix) })), ...(saved.pending ? { pending: { ...saved.pending, removed: saved.pending.removed.map(fix) } } : {}) };
+    if (changed) writeReplyVersions(sessionId, next);
 }
 
 /** 聊天紀錄清空、聊天室刪掉 */

@@ -4,11 +4,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MAX_REPLY_VERSIONS, beginRegenerate, finishRegenerate, replyVersionView, settleInterruptedRegenerations, switchReplyVersion } from "../../lib/reply-versions";
 import { REPLY_VERSIONS_PREFIX, noteReplyAction, readReplyVersions } from "../../lib/reply-versions-store";
-import { clearOnlineChatMessages, deleteChatMessage, deleteChatSession, getLatestCharacterStateValues, loadChatMessages, loadChatSessions, pushChatMessage, saveChatSessions, updateMessageMediaData, type ChatMessage } from "../../lib/chat-storage";
+import { clearOnlineChatMessages, deleteChatMessage, deleteChatSession, editChatMessage, getLatestCharacterStateValues, loadChatMessages, loadChatSessions, pushChatMessage, retractChatMessage, saveChatSessions, updateMessageMediaData, type ChatMessage } from "../../lib/chat-storage";
 import { buildChatPromptMessages, generateChatCompletion } from "../../lib/chat-engine";
 import { parseAndSaveResponse, requestBackgroundChatReply } from "../../lib/follow-up-service";
 import { currentFeeling, keepFeeling } from "../../lib/feeling-aftermath";
 import { searchHaystackOf } from "../../lib/chat-search-text";
+import { DELETED_PREVIEW } from "../../lib/chat-line-notes";
 import { kvGet, kvSet } from "../../lib/kv-db";
 import { setLastSummarizedTimestamp } from "../../lib/memory-storage";
 import { changedMessages } from "../../lib/changed-messages";
@@ -268,6 +269,27 @@ test("真的叫模型重來一次：送出去的只有前面那段，一次呼�
     assert.ok(!calls[0].includes("舊的回覆"));
     await answer(sid, got[0]); finishRegenerate(sid);
     assert.deepEqual(texts(sid), ["你在嗎", "新的回覆"]);
+});
+
+test("舊版本引用過的話後來收回、刪掉、改掉：切回去也看不到原文", async () => {
+    for (const [change, shown] of [[retractChatMessage, "已撤回的訊息"], [deleteChatMessage, DELETED_PREVIEW], [(id: string) => editChatMessage(id, "改過的"), "改過的"]] as const) {
+        const { sid } = newChar();
+        const secret = await ask(sid, "不想讓人看到的話");
+        await ask(sid, "在嗎");
+        pushChatMessage({ sessionId: sid, role: "assistant", content: "我看到了", mediaData: { quoteMessageId: secret.id, quotePreview: "不想讓人看到的話" } as never });
+        await tick(); await again(sid, "新");
+        change(secret.id);
+        assert.doesNotMatch(kvGet(REPLY_VERSIONS_PREFIX + sid)!, /不想讓人看到/);
+        assert.equal(switchReplyVersion(sid, 0), true);
+        assert.deepEqual([last(sid).content, last(sid).mediaData!.quotePreview], ["我看到了", shown]);
+    }
+    // 同一版裡後一則引用前一則：重新生成又沒成功，引用照舊
+    const { sid } = newChar();
+    await ask(sid);
+    const one = pushChatMessage({ sessionId: sid, role: "assistant", content: "甲", responseBatchId: "q" });
+    pushChatMessage({ sessionId: sid, role: "assistant", content: "乙", responseBatchId: "q", mediaData: { quoteMessageId: one.id, quotePreview: "甲" } as never });
+    await tick(); await again(sid, null, one.id);
+    assert.equal(last(sid).mediaData!.quotePreview, "甲");
 });
 
 test("備份：在聊天資料那一份裡；還原後照樣能切；壞掉的當作沒有", async () => {

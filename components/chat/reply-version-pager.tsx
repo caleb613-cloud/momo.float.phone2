@@ -1,6 +1,6 @@
 "use client";
 
-// 重新生成的版本切換：最後一輪泡泡下面很小的「2/3」。接在列表最後面、不佔高度，泡泡的位置不會變。
+// 重新生成的版本切換：最後一輪泡泡下面很小的「2/3」。接在列表最後面，出現時最後一則和輸入列之間多留 8px。
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ReplyVersionView } from "@/lib/reply-versions";

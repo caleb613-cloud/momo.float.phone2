@@ -3,7 +3,7 @@
 import { DELETED_PREVIEW } from "./chat-line-notes";
 import { noteLateMessage } from "./late-messages";
 import { noteChangedMessage } from "./changed-messages";
-import { clearReplyVersions, forgetReplyVersions } from "./reply-versions-store";
+import { clearReplyVersions, forgetReplyVersions, syncVersionQuotes } from "./reply-versions-store";
 import {
     chatDb,
     initChatDb,
@@ -2078,6 +2078,7 @@ export function deleteChatMessage(messageId: string) {
     }
 
     forgetReplyVersions(sessionId, deletedMessages);
+    syncDeletedQuotes(sessionId, [...deletedIds]);
     dispatchDeletedMessages(deletedMessages);
 }
 
@@ -2212,11 +2213,13 @@ export function deleteChatMessagesByIds(sessionId: string, messageIds: string[])
 /** 原訊息刪掉了：引用框裡也不留原文，提示詞才不會還帶著刪掉的那句 */
 function syncDeletedQuotes(sessionId: string, ids: readonly string[]): void {
     const gone = new Set(ids);
+    syncVersionQuotes(sessionId, gone, DELETED_PREVIEW);
     for (const id of new Set(_messagesCache.filter(m => m.sessionId === sessionId && m.mediaData?.quoteMessageId && gone.has(m.mediaData.quoteMessageId)).map(m => m.mediaData!.quoteMessageId!))) syncQuotesOf(sessionId, id, DELETED_PREVIEW);
 }
 
 /** 引用了這則的訊息：引用框裡的字跟著改，不然畫面和提示詞都還留著改掉、收回前的原文 */
 function syncQuotesOf(sessionId: string, messageId: string, preview: string): void {
+    syncVersionQuotes(sessionId, new Set([messageId]), preview);
     let changed = false;
     _messagesCache.forEach((msg, i) => {
         if (msg.sessionId !== sessionId || msg.mediaData?.quoteMessageId !== messageId || msg.mediaData.quotePreview === preview) return;

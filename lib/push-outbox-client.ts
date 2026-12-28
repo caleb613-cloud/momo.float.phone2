@@ -9,7 +9,7 @@ import type { RegexConfig } from "./settings-types";
 import { stripHallucinatedTimestamps } from "./llm-provider-adapter";
 import { MacroEngine } from "./macro-engine";
 import { getActiveAppTags } from "./content-tag-utils";
-import { loadChatMessages, loadChatSessions, reindexSessionMessageOrdersByTime } from "./chat-storage";
+import { loadChatMessages, loadChatSessions, reindexSessionMessageOrdersByTime, type ChatMessage } from "./chat-storage";
 import { hasAccountPushSubscription } from "./push-client";
 import { isPersonalPushCloudActive, loadPersonalPushCloudState, personalPushFetch } from "./personal-push-cloud";
 import { removeTimedWakeSchedule } from "./timed-wake-storage";
@@ -52,6 +52,12 @@ function getTimedWakeIdFromTriggerKey(triggerKey: string | null): string | null 
     if (!triggerKey?.startsWith("timedwake:")) return null;
     const id = triggerKey.slice("timedwake:".length);
     return id.trim() || null;
+}
+
+/** 雲端寫這則回覆時看得到的訊息：之後才傳的紅包、轉帳不能被它收走。時間看不懂就照原本的全部 */
+export function seenByCloud(messages: ChatMessage[], at: string): ChatMessage[] {
+    const until = Date.parse(at);
+    return Number.isFinite(until) ? messages.filter(m => !(Date.parse(m.createdAt) > until)) : messages;
 }
 
 function clearTimedWakeIfHandled(triggerKey: string | null): void {
@@ -145,7 +151,7 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                                     replySessionId,
                                     0,
                                     undefined,
-                                    existing,
+                                    seenByCloud(existing, entry.created_at),
                                     {
                                         silent: options?.silent !== false,
                                         responseBatchId,
@@ -258,7 +264,7 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                         sessionId,
                         meta.prevCount ?? 0,
                         followUpIndex,
-                        existingMessages,
+                        seenByCloud(existingMessages, typeof meta.armAt === "string" ? meta.armAt : entry.created_at),
                         { silent: options?.silent !== false, ...(shortcutMarker ? { shortcutMarker } : {}) },
                     );
                     settleSessionMemory(sessionId);
