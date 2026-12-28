@@ -88,7 +88,7 @@ import {
 import { ensureBucket, getObject, listObjects, putObject, removeObject } from "./cloud-backup/storage-client";
 import type { WeixinBotConfig } from "./weixin-storage";
 import { loadWeixinBots } from "./weixin-storage";
-import { filterActiveWorldBooks } from "./worldbook-groups";
+import { HIDDEN_ENTRIES_CHANGED_EVENT, filterActiveWorldBooks } from "./worldbook-groups";
 import { parseAIResponse } from "./rich-message-parser";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "./chat-status-region";
 
@@ -1927,6 +1927,8 @@ export function startWeixinCloudRealtimeSync(): () => void {
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("focus", onFocus);
   window.addEventListener("weixin-config-changed", onConfigChanged);
+  // 執行包裡有世界書：「他還不知道」一改就重做，不等下次例行同步
+  window.addEventListener(HIDDEN_ENTRIES_CHANGED_EVENT, scheduleRuntimeSync);
 
   const interval = window.setInterval(() => {
     void pullNow(false);
@@ -1944,6 +1946,7 @@ export function startWeixinCloudRealtimeSync(): () => void {
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("focus", onFocus);
     window.removeEventListener("weixin-config-changed", onConfigChanged);
+    window.removeEventListener(HIDDEN_ENTRIES_CHANGED_EVENT, scheduleRuntimeSync);
     uploadQueue.clear();
   };
 }

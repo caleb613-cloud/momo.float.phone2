@@ -32,6 +32,10 @@ export type WorldBookEntry = {
     /** 連鎖觸發（夢境、劇情、線下）：不被其他條目觸發／不觸發其他條目。沒填＝匯入檔沒寫，用安全預設（見 lib/worldbook-chain.ts）。 */
     excludeRecursion?: boolean;
     preventRecursion?: boolean;
+    /** 每個地方都有效：線上私聊、群聊、日記等也會被其他條目帶出來；沒填只在夢境、劇情、線下連鎖。 */
+    chainEverywhere?: boolean;
+    /** 他還不知道：完全不送給模型，任何入口都不送（擋在 filterActiveWorldBooks）。拿掉就照一般條目。 */
+    hiddenFromChar?: boolean;
     /** 只在這些場合用；沒填＝除了記憶與整理以外都用（見 lib/worldbook-scenes.ts）。 */
     scenes?: WorldBookScene[];
 };

@@ -12,6 +12,8 @@ type Rec = Record<string, unknown>;
 
 /** 酒館沒有「使用場合」欄位；Float 匯出酒館格式時把它放進條目的 extensions。 */
 export const FLOAT_SCENES_EXT = "float_scenes";
+const FLOAT_CHAIN_EXT = "float_chain_everywhere";
+const FLOAT_HIDDEN_EXT = "float_hidden_from_char";
 const FLOAT_KEY_EXT = "float_key";
 const FLOAT_USE_REGEX_EXT = "float_use_regex";
 const FLOAT_POSITION_EXT = "float_position";
@@ -120,6 +122,8 @@ function convertEntry(raw: Rec, fallbackUid: string): WorldBookEntry {
     // Float 的使用場合：酒館沒有對應欄位，匯出時放在 extensions.float_scenes
     const scenes = sanitizeWorldBookScenes(raw.scenes ?? ext[FLOAT_SCENES_EXT]);
     if (scenes) entry.scenes = scenes;
+    if ((raw.chainEverywhere ?? ext[FLOAT_CHAIN_EXT]) === true) entry.chainEverywhere = true;
+    if ((raw.hiddenFromChar ?? ext[FLOAT_HIDDEN_EXT]) === true) entry.hiddenFromChar = true;
     // Float 匯出時另存的原樣欄位（正則關鍵字的旗標、文字型位置）優先，來回不走樣
     if (typeof ext[FLOAT_KEY_EXT] === "string") {
         entry.key = ext[FLOAT_KEY_EXT] as string;
@@ -177,6 +181,8 @@ export function toSillyTavernWorldBook(book: WorldBookConfig): Rec {
             ...(entry.preventRecursion !== undefined ? { prevent_recursion: entry.preventRecursion } : {}),
         };
         if (entry.scenes && entry.scenes.length > 0) extensions[FLOAT_SCENES_EXT] = [...entry.scenes];
+        if (entry.chainEverywhere) extensions[FLOAT_CHAIN_EXT] = true;
+        if (entry.hiddenFromChar) extensions[FLOAT_HIDDEN_EXT] = true;
         if (entry.use_regex) { extensions[FLOAT_KEY_EXT] = entry.key; extensions[FLOAT_USE_REGEX_EXT] = true; }
         if (typeof entry.position === "string") extensions[FLOAT_POSITION_EXT] = entry.position;
         entries[String(index)] = {

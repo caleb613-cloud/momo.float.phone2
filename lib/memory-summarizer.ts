@@ -26,6 +26,8 @@ import {
 } from "./memory-storage";
 import { loadBindingConfig, loadWorldBooks, resolveAuxiliaryApiConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { isWorldBookEntryActivated } from "./llm-prompt-assembler";
+import { MacroEngine } from "./macro-engine";
+import { chainForPlace } from "./worldbook-chain";
 import { entryInScenes } from "./worldbook-scenes";
 import { loadCharacters } from "./character-storage";
 import { loadNativeTimeline, formatTimelineForSummarization, filterTimelineByAllowedSources, type NativeTimelineEntry } from "./short-term-assembler";
@@ -98,8 +100,9 @@ function memoryWorldBookText(characterId: string, eventsText: string): string {
     // 整組或整本關掉的世界書，總結時也不讀
     const books = filterActiveWorldBooks(loadWorldBooks().filter(book => ids.includes(book.id)));
     const recent = eventsText.slice(-4000);
-    const entries = books.flatMap(book => book.entries ?? [])
-        .filter(entry => !entry.disable && entryInScenes(entry, ["memory"]) && isWorldBookEntryActivated(entry, recent))
+    const candidates = books.flatMap(book => book.entries ?? []).filter(entry => !entry.disable && entryInScenes(entry, ["memory"]));
+    const names = [loadCharacters().find(c => c.id === characterId)?.name ?? "角色", resolveUserIdentity(characterId, "chat")?.name ?? "使用者"] as const;
+    const entries = chainForPlace(false, candidates.filter(entry => isWorldBookEntryActivated(entry, recent)), candidates, new MacroEngine(...names), isWorldBookEntryActivated)
         .sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50));
     return entries.map(entry => entry.content.trim()).filter(Boolean).join("\n");
 }

@@ -42,6 +42,7 @@ import {
 import { kvGet, kvSet, kvRemove, registerKvMigration } from "./kv-db";
 import { isGenerationParameterKey } from "./generation-parameters";
 import { convertSillyTavernWorldBook } from "./sillytavern-worldbook";
+import { HIDDEN_ENTRIES_CHANGED_EVENT, hiddenEntriesKey } from "./worldbook-groups";
 import { sanitizeWorldBookScenes } from "./worldbook-scenes";
 
 // --- Unsupported import format detection ---
@@ -423,7 +424,9 @@ export function loadWorldBooks(): WorldBookConfig[] {
 
 export function saveWorldBooks(books: WorldBookConfig[]): void {
     if (typeof window === "undefined") return;
+    const hidden = hiddenEntriesKey(readWorldBooksCache());
     writeWorldBooksCache(books);
+    if (hidden !== hiddenEntriesKey(books)) window.dispatchEvent(new CustomEvent(HIDDEN_ENTRIES_CHANGED_EVENT));
 }
 
 export function createWorldBook(name: string): WorldBookConfig {
@@ -472,6 +475,8 @@ function parseWorldBookEntry(e: any): WorldBookEntry {
         ...(e.matchWholeWords === true ? { matchWholeWords: true } : {}),
         ...(typeof e.excludeRecursion === "boolean" ? { excludeRecursion: e.excludeRecursion } : {}),
         ...(typeof e.preventRecursion === "boolean" ? { preventRecursion: e.preventRecursion } : {}),
+        ...(e.chainEverywhere === true ? { chainEverywhere: true } : {}),
+        ...(e.hiddenFromChar === true ? { hiddenFromChar: true } : {}),
         ...(sanitizeWorldBookScenes(e.scenes) ? { scenes: sanitizeWorldBookScenes(e.scenes) } : {}),
     };
 }
