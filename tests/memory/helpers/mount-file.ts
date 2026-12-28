@@ -16,7 +16,7 @@ export function mountFile(file: string, name: string, modules: Record<string, un
     const react = {
         useId: () => "id",
         useReducer: (fn: (state: unknown, action: unknown) => unknown, init: unknown) => { const i = at++; if (!(i in slots)) slots[i] = init; return [slots[i], (action: unknown) => { slots[i] = fn(slots[i], action); }]; },
-        memo: (fn: unknown) => fn, forwardRef: (fn: unknown) => fn, useEffect, useLayoutEffect: useEffect, useMemo: memo, useCallback: (fn: unknown, deps: unknown[]) => memo(() => fn, deps),
+        memo: (fn: unknown) => fn, forwardRef: (fn: unknown) => fn, startTransition: (fn: () => void) => fn(), useDeferredValue: (v: unknown) => v, useSyncExternalStore: (_: unknown, get: () => unknown) => get(), useEffect, useLayoutEffect: useEffect, useMemo: memo, useCallback: (fn: unknown, deps: unknown[]) => memo(() => fn, deps),
         useRef: (current: unknown) => slots[at++] ??= { current },
         useState: (init: unknown) => { const i = at++; if (!(i in slots)) slots[i] = typeof init === "function" ? (init as () => unknown)() : init; return [slots[i], (v: unknown) => { slots[i] = typeof v === "function" ? (v as (x: unknown) => unknown)(slots[i]) : v; }]; },
     };
