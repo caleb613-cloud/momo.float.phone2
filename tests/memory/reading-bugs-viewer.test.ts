@@ -193,6 +193,15 @@ test("批註沒寫成：原因後面有重新生成，按了同一批再要一�
     assert.equal(app.log.notes.length, 1); assert.equal(again(), undefined);
 });
 
+test("自動批註沒成再按重新生成：她刪過的段落照舊不補；自己按「寫批註」沒成的才重寫", async () => {
+    let fail = true;
+    const app = await open({ closed: true, chapters: [chapter(0, ["一。", "二。"])], skips: ["0:0"], annotate: () => { if (fail) throw new Error("API Error 429"); return [note("好", { paragraphIndex: 1 })]; } });
+    await app.auto("2"); await app.settle(12); fail = false;
+    app.view().find(x => x.type === "Regenerate").props.onClick(); await app.settle(12);
+    assert.equal(app.log.batches.length, 2);
+    assert.ok(app.log.batches[1][5].skip.has("0:0")); assert.deepEqual([...app.log.skips], ["0:0"]);
+});
+
 test("自動批註：從正在讀的那一批開始；寫好卻沒存進手機會說，不重送", async () => {
     const paragraphs = Array.from({ length: 11 }, (_, i) => `第${i}段`);
     const app = await open({ closed: true, chapters: [chapter(0, paragraphs)], progress: { scrollPosition: 0.5 } });

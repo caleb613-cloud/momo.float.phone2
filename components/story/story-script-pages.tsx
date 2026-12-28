@@ -1,6 +1,6 @@
 "use client";
 
-// 劇情 App 的內頁：選劇本、開局、他現在以為的、故事檔案、結局。
+// 劇情 App 的內頁：選劇本、開局、故事檔案（記下的事、他以為的、世界狀態）、結局。
 // 疊在正文上面，不拆掉正文，關掉就回到原本讀到的地方。
 
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
@@ -12,9 +12,8 @@ import { buildStoryWorld, lockStoryWorldItem, removeStoryWorldItem, saveStoryWor
 
 export type StorySheet =
   | { kind: "scripts" }
-  | { kind: "script"; bookId: string }
-  | { kind: "know" }
-  | { kind: "file"; tab?: "world" }
+  | { kind: "script"; bookId: string; /** 直接從書架點開：返回到書架，不經過劇本清單 */ from?: "shelf" }
+  | { kind: "file"; tab?: "belief" | "world" }
   | { kind: "ending"; messageId: string };
 
 /** 這一頁現在用不用夜晚的圖：「夜讀」一律用，「紙白」跟著深色模式 */
@@ -46,24 +45,15 @@ function GrowField({ value, onChange, placeholder, label, autoFocus, maxLength =
   );
 }
 
-function KnowPage({ items, onHide }: { items: StoryFileItem[]; onHide: () => void }) {
+function BeliefPage({ items }: { items: StoryFileItem[] }) {
   const beliefs = items.filter((item) => item.kind === "belief");
-  const open = items.filter((item) => item.kind === "open");
   return (
-    <div className="story-sheet-body">
-      <h2>他相信的事</h2>
+    <div className="story-belief">
       {beliefs.length ? beliefs.map((item) => (
         <p key={item.id} className="story-sheet-line">
           {item.done ? <s>{item.text}</s> : item.old ? <><s>{item.old.text}</s><em>{item.text}</em>{item.old.why ? <small>{item.old.why}</small> : null}</> : item.text}
         </p>
       )) : <p className="story-sheet-none">還沒有。故事往下走，會記在這裡。</p>}
-      <h2>還沒解開的事</h2>
-      {open.length ? open.map((item) => <p key={item.id} className="story-sheet-line">{item.done ? <s>{item.text}</s> : item.text}</p>)
-        : <p className="story-sheet-none">目前沒有。</p>}
-      <label className="story-sheet-hide story-settings-toggle-row">
-        <span>顯示會劇透的內容<small>關掉後，這一頁和故事檔案裡還沒解開的事、秘密都會藏起來。想看再到劇情設定打開。</small></span>
-        <input type="checkbox" checked onChange={onHide} />
-      </label>
     </div>
   );
 }
@@ -224,30 +214,33 @@ function WorldPage({ messages, session, hideSpoilers, onWorld }: { messages: Sto
 type Props = {
   sheet: StorySheet | null;
   onSheet: (sheet: StorySheet | null) => void;
-  session: StorySession;
+  /** 在書架上挑劇本時還沒有 */
+  session?: StorySession;
   messages: StoryMessage[];
+  /** 開局頁最上面選跟誰 */
+  cast?: { picker: ReactNode; ready: boolean };
   theme: string;
   /** 有沒有書頁底圖；她自己設了背景時沒有 */
   showArt: boolean;
   wallpaper?: string;
   style?: CSSProperties;
-  hideSpoilers: boolean;
-  onHideSpoilers: () => void;
-  onEdits: (edits: StoryFileEdit[]) => void;
-  onWorld: (updates: Pick<StorySession, "worldOn"> | Pick<StorySession, "worldEdits">) => void;
-  onStart: (script: StoryScriptState) => void;
-  onShelve: () => void;
-  onContinue: () => void;
+  hideSpoilers?: boolean;
+  onEdits?: (edits: StoryFileEdit[]) => void;
+  onWorld?: (updates: Pick<StorySession, "worldOn"> | Pick<StorySession, "worldEdits">) => void;
+  onStart?: (script: StoryScriptState) => void;
+  onShelve?: () => void;
+  onContinue?: () => void;
 };
+const nothing = () => undefined;
 
-export function StoryScriptPages({ sheet, onSheet, session, messages, theme, showArt, wallpaper, style, hideSpoilers, onHideSpoilers, onEdits, onWorld, onStart, onShelve, onContinue }: Props) {
+export function StoryScriptPages({ sheet, onSheet, session, messages, cast, theme, showArt, wallpaper, style, hideSpoilers = false, onEdits = nothing, onWorld = nothing, onStart = nothing, onShelve = nothing, onContinue = nothing }: Props) {
   // 填到一半退出去再回來還在；關掉劇情才清
   const [drafts, setDrafts] = useState<Record<string, { answers: Record<string, string>; pace: StoryPace }>>({});
-  const needsFile = sheet?.kind === "know" || (sheet?.kind === "file" && !sheet.tab);
-  const items = useMemo(() => (needsFile ? buildStoryFile(messages, session.fileEdits) : []), [needsFile, messages, session.fileEdits]);
+  const needsFile = sheet?.kind === "file" && sheet.tab !== "world";
+  const items = useMemo(() => (needsFile ? buildStoryFile(messages, session?.fileEdits) : []), [needsFile, messages, session?.fileEdits]);
   if (!sheet) return null;
 
-  const close = () => onSheet(sheet.kind === "script" ? { kind: "scripts" } : null);
+  const close = () => onSheet(sheet.kind === "script" && sheet.from !== "shelf" ? { kind: "scripts" } : null);
   let title = "", body: ReactNode = null, foot: ReactNode = null;
 
   if (sheet.kind === "scripts") {
@@ -281,6 +274,7 @@ export function StoryScriptPages({ sheet, onSheet, session, messages, theme, sho
           <p className="story-sheet-lead">想到什麼填什麼，<br />空著的會替你想好。</p>
           <StoryScriptCover bookId={book.id} theme={theme} />
         </div>
+        {cast ? <div className="story-script-field story-script-cast"><span>跟誰</span>{cast.picker}</div> : null}
         {book.fields.map((field) => (
           <label key={field.id} className="story-script-field">
             <span>{field.label}</span>
@@ -295,20 +289,24 @@ export function StoryScriptPages({ sheet, onSheet, session, messages, theme, sho
         </div>
       </div>
     );
-    foot = <><button type="button" onClick={() => start(true)}>隨機開始</button><button type="button" data-on="" onClick={() => start(false)}>照這樣開始</button></>;
-  } else if (sheet.kind === "know") {
-    title = "他現在以為的";
-    body = <KnowPage items={items} onHide={() => { onHideSpoilers(); onSheet(null); }} />;
+    const waiting = Boolean(cast && !cast.ready);
+    foot = <><button type="button" disabled={waiting} onClick={() => start(true)}>隨機開始</button><button type="button" data-on="" disabled={waiting} onClick={() => start(false)}>照這樣開始</button></>;
+  } else if (!session) {
+    return null;
   } else if (sheet.kind === "file") {
     title = "故事檔案";
-    const world = sheet.tab === "world";
+    // 關掉劇透時沒有「他以為的」，停在那一頁的回到記下的事
+    const tab = sheet.tab === "belief" && hideSpoilers ? undefined : sheet.tab;
+    const tabs = [[undefined, "記下的事"], ["belief", "他以為的"], ["world", "世界狀態"]] as const;
     body = (
       <div className="story-sheet-body">
         <div className="story-script-pace story-file-tabs" role="group" aria-label="看哪一種">
-          <button type="button" aria-pressed={!world} onClick={() => onSheet({ kind: "file" })}>記下的事</button>
-          <button type="button" aria-pressed={world} onClick={() => onSheet({ kind: "file", tab: "world" })}>世界狀態</button>
+          {tabs.filter(([id]) => id !== "belief" || !hideSpoilers).map(([id, label]) => (
+            <button type="button" key={label} aria-pressed={tab === id} onClick={() => onSheet({ kind: "file", tab: id })}>{label}</button>
+          ))}
         </div>
-        {world ? <WorldPage key={session.id} messages={messages} session={session} hideSpoilers={hideSpoilers} onWorld={onWorld} />
+        {tab === "world" ? <WorldPage key={session.id} messages={messages} session={session} hideSpoilers={hideSpoilers} onWorld={onWorld} />
+          : tab === "belief" ? <BeliefPage items={items} />
           : <FilePage items={items} edits={session.fileEdits ?? []} hideSpoilers={hideSpoilers} onEdits={onEdits} />}
       </div>
     );
@@ -335,7 +333,7 @@ export function StoryScriptPages({ sheet, onSheet, session, messages, theme, sho
 
   return (
     <div
-      className={`story-app-shell story-sheet story-session-${session.id}`}
+      className={`story-app-shell story-sheet${session ? ` story-session-${session.id}` : ""}`}
       data-story-theme={theme}
       data-art={showArt ? "on" : "off"}
       data-sheet={sheet.kind}
@@ -358,7 +356,7 @@ export function StoryScriptPages({ sheet, onSheet, session, messages, theme, sho
         <div className="story-header">
           <div className="story-header-safe-area" />
           <div className="story-header-content">
-            <div className="story-header-left"><button type="button" className="story-top-btn" onClick={close} aria-label={sheet.kind === "script" ? "返回劇本" : "返回劇情"}>
+            <div className="story-header-left"><button type="button" className="story-top-btn" onClick={close} aria-label={sheet.kind === "script" && sheet.from !== "shelf" ? "返回劇本" : session ? "返回劇情" : "返回書架"}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 4.5 7.500 12l7.500 7.500" /></svg>
             </button></div>
             <div className="story-header-center"><span className="story-header-name">{title}</span></div>
