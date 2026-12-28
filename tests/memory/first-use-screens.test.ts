@@ -84,6 +84,8 @@ test("74、76 去設定或角色頁會記得回來；四個入口沒角色時都
         const code = read(`components/${file}.tsx`);
         assert.ok(code.includes("前往角色") && code.includes('goAndComeBack("characters")'), file);
     }
+    const button = read("components/interview/interview-magazine-app.tsx").split("\n").find(line => line.includes('label="前往角色"'));
+    assert.ok(button && !button.includes("disabled"), "沒有嘉賓時也要按得下去");
     assert.match(read("components/interview/interview-magazine-app.tsx"), /setTheme\(parkedPlan\.theme\); setScreen\("setup"\)/);
 });
 

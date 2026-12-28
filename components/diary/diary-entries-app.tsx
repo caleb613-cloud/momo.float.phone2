@@ -1322,7 +1322,7 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
         <header>
           <div>
             <h2>讓TA寫一篇</h2>
-            <p>{characters.length ? "選擇角色後確認，會並行生成日記。" : "要先有一位角色才能寫。"}</p>
+            {characters.length ? <p>選擇角色後確認，會並行生成日記。</p> : null}
           </div>
           <button type="button" className="diary-icon-btn" onClick={onClose} aria-label="關閉">
             <X size={18} strokeWidth={1.3} />

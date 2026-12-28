@@ -1367,7 +1367,7 @@ function SetupScreen({
       footer={(
         <footer className="interview-foot">
           {characters.length === 0
-            ? <ActionBar label="前往角色" note="要先有一位受訪嘉賓" icon={<ChevronRight size={18} strokeWidth={1.3} />} disabled={!ready} onClick={() => { parkedPlan = { theme }; goAndComeBack("characters"); }} />
+            ? <ActionBar label="前往角色" note="要先有一位受訪嘉賓" icon={<ChevronRight size={18} strokeWidth={1.3} />} onClick={() => { parkedPlan = { theme }; goAndComeBack("characters"); }} />
             : <ActionBar label="開始錄製" note={missing} icon={<Mic size={16} strokeWidth={1.5} />} disabled={!ready} onClick={() => { if (pickedStyle) saveAppStyle("interview", selectedCharacterIds, pickedStyle); onStart(); }} />}
         </footer>
       )}
