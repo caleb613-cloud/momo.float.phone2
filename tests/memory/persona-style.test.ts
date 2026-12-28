@@ -38,3 +38,12 @@ test("外部角色卡：空的開場白、場景不擋；真的有內容照原�
     assert.throws(() => parseCharacterFromPng(png(card(full))), new RegExp(CHAR_BLOCKED_FIELDS));
   }
 });
+
+test("空的開場白加上示例對話：匯得進來，示例對話也在（JSON 和 PNG）", () => {
+  const json = card({ first_mes: "", scenario: "", alternate_greetings: [], mes_example: "<START>\n{{char}}：嗯，走吧。" });
+  for (const got of [parseCharacterFromJson(json), parseCharacterFromPng(png(json))]) {
+    assert.equal(got?.name, "林知夏");
+    assert.equal(got?.exampleDialogue, "{{char}}：嗯，走吧。");
+  }
+  assert.throws(() => parseCharacterFromJson(card({ first_mes: "嗨", mes_example: "嗯" })), new RegExp(CHAR_BLOCKED_FIELDS));
+});
