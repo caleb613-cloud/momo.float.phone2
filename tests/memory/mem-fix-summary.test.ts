@@ -148,7 +148,7 @@ test("來源超過 20 則：不能當成只來自記得住的那 20 則；對不
 test("群聊世界書只掃大家都知道的話：線下只有部分人知道的那段不觸發，其餘照常", async () => {
   const { assembleGroupPromptPayload } = await import("../../lib/llm-prompt-assembler");
   const send = (content: string) => JSON.stringify(assembleGroupPromptPayload({
-    members: [{ character: { id: "a", name: "甲", persona: "" }, worldBooks: [{ id: "b", name: "書", enabled: true, entries: [{ uid: 1, key: "暗門", content: "獨立設定字樣", scanDepth: 3 }, { uid: 2, key: "暗門", content: "獨立設定二號" }] }] }],
+    members: [{ character: { id: "a", name: "甲", persona: "" }, worldBooks: [{ id: "b", name: "書", enabled: true, entries: [{ uid: 1, key: "暗門", content: "獨立設定字樣", scanDepth: 3, position: 4, depth: 1 }, { uid: 2, key: "暗門", content: "獨立設定二號", position: 4, depth: 1 }] }] }],
     memberNames: "甲", userName: "我", groupName: "測試", regexes: [], history: [{ id: "m", role: "assistant", content, createdAt: "2026-01-01T00:00:00.000Z" }],
   } as never)).split("獨立設定").length - 1;
   assert.equal(send('[甲]: 走吧<summary_private who="甲">書房有暗門</summary_private>'), 0);

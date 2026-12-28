@@ -43,6 +43,7 @@ import {
     saveMemoryConfig,
     loadMemoryEntriesByType,
     saveMemoryEntry,
+    deleteMemoryEntries,
     deleteMemoryEntry,
     patchMemoryEntry,
     deleteCharacterMemoriesByType,
@@ -606,7 +607,13 @@ export function MemoryBankPage({
     };
 
     const handleDeleteEntry = async (id: string) => {
-        await deleteMemoryEntry(id);
+        try {
+            await deleteMemoryEntry(id);
+        } catch (error) {
+            console.error("[MemoryBank] Delete failed:", error);
+            showNotice("沒有刪除成功，請再試一次");
+            return;
+        }
         setCoreEntries(prev => prev.filter(e => e.id !== id));
         setLongTermEntries(prev => prev.filter(e => e.id !== id));
         setEntryMenuId(null);
@@ -630,7 +637,7 @@ export function MemoryBankPage({
         if (!selectedCharId || selectedIds.size === 0) return;
         const targets = [...longTermEntries, ...coreEntries].filter(entry => selectedIds.has(entry.id));
         try {
-            await deleteWithBackup(selectedCharId, targets, { remove: deleteMemoryEntry, save: saveMemoryEntry });
+            await deleteWithBackup(selectedCharId, targets, { remove: deleteMemoryEntry, removeAll: deleteMemoryEntries, save: saveMemoryEntry });
             const removed = new Set(targets.map(entry => entry.id));
             setCoreEntries(prev => prev.filter(entry => !removed.has(entry.id)));
             setLongTermEntries(prev => prev.filter(entry => !removed.has(entry.id)));
@@ -641,7 +648,7 @@ export function MemoryBankPage({
             showNotice(`已刪除 ${targets.length} 條，可以復原`);
         } catch (error) {
             console.error("[MemoryBank] Batch delete failed:", error);
-            showNotice("備份沒寫進去，沒有刪除");
+            showNotice("沒有刪除成功，請再試一次");
         }
     };
 
@@ -649,7 +656,7 @@ export function MemoryBankPage({
         if (!selectedCharId || restoringDelete) return;
         setRestoringDelete(true);
         try {
-            const result = await restoreDeleted(selectedCharId, { remove: deleteMemoryEntry, save: saveMemoryEntry });
+            const result = await restoreDeleted(selectedCharId, { remove: deleteMemoryEntry, save: saveMemoryEntry }, lastDelete?.id);
             setLastDelete(lastDeleteRecord(selectedCharId) ?? null);
             showNotice(result.restored ? `已復原 ${result.restored} 條` : "沒有可以復原的刪除");
             if (result.restored) {

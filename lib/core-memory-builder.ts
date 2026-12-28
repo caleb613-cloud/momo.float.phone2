@@ -252,7 +252,8 @@ async function runCoreMemoryPipelineInner(
     if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     if (!(await saveMemoryEntry(coreEntry))) return { success: false, error: "記憶資料庫打不開，核心記憶沒有變動" };
     // 新版本取代舊版：只留最近幾版可回看；手動、改過的與舊資料不動。
-    await deleteMemoryEntries(coreVersionsToPrune([...coreEntries, coreEntry]));
+    // 新版已經存好了：舊版刪不掉就留到下次，進度照走，不然會再打一次 API
+    try { await deleteMemoryEntries(coreVersionsToPrune([...coreEntries, coreEntry])); } catch (error) { console.warn("[CoreMemory] prune skipped:", error); }
 
     const handled = new Set(retracted.map(item => item.id));
     updateCoreRetracted(characterId, item => handled.has(item.id) ? { ...item, coreDone: true } : item);
