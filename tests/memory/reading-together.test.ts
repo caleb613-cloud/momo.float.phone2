@@ -256,7 +256,8 @@ test("刪批註、改批註、刪書、刪角色：還沒整理的紀錄跟著�
     const { id } = newChar();
     const rows = new Map([note(id, "n1", 0, 0, "甲"), note(id, "n2", 0, 1, "乙")].map(item => [item.id, item]));
     const gone = { delete: async () => 0, toArray: async () => [] };
-    Object.assign(proto, { get: async (key: string) => rows.get(key), delete: async () => {}, where: () => ({ equals: () => gone, between: () => gone }), orderBy: () => ({ reverse: () => gone }) });
+    Object.assign(Dexie.prototype, { transaction: async (...args: unknown[]) => (args.at(-1) as () => unknown)() });
+    Object.assign(proto, { get: async (key: string) => rows.get(key) ?? (key === "b1" ? { id: "b1" } : undefined), toArray: async () => [], delete: async () => {}, where: () => ({ equals: () => gone, between: () => gone }), orderBy: () => ({ reverse: () => gone }) });
     read(id, [[spot("a", 0, 0), 10], [spot("b", 0, 1), 20]], [...rows.values()]);
     read(id, [[spot("a", 0, 0), 10], [spot("b", 0, 1), 20]], [], { id: "b2", title: "山裡的信" });
     await deleteAnnotation("n1");

@@ -104,9 +104,26 @@ export const DEFAULT_READING_INTERACTION_CONFIG: ReadingInteractionConfig = {
     pdfPreloadEnabled: true,
 };
 
+async function readBooks(): Promise<Book[]> {
+    return (await db.books.toArray()).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
 export async function hydrateReadingStorage(): Promise<void> {
-    _booksCache = await db.books.toArray();
-    _booksCache.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const books = await readBooks();
+    _booksCache = books;
+    // 別的分頁可能改過、刪過：重新打開書架就從儲存讀，不沿用這一頁記著的
+    _chaptersCache.clear();
+    _progressCache.clear();
+    _annotationsCache.clear();
+}
+
+/** 書還在才寫。刪掉之後才到的進度、內文、批註不能再寫回去變成孤兒 */
+async function whileBookExists<T>(bookId: string, table: Dexie.Table<T, string>, write: () => Promise<unknown>): Promise<boolean> {
+    return db.transaction("rw", db.books, table, async () => {
+        if (!await db.books.get(bookId)) return false;
+        await write();
+        return true;
+    });
 }
 
 // ── Books ──
@@ -117,25 +134,26 @@ export function loadBooks(): Book[] {
 
 export async function addBook(book: Book): Promise<void> {
     await db.books.put(book);
-    _booksCache = null;
-    _booksCache = await db.books.orderBy("createdAt").reverse().toArray();
+    _booksCache = await readBooks();
 }
 
+/** 已經刪掉的書不會因為晚到的更新又長回來 */
 export async function updateBook(book: Book): Promise<void> {
-    await db.books.put(book);
-    _booksCache = null;
-    _booksCache = await db.books.orderBy("createdAt").reverse().toArray();
+    await whileBookExists(book.id, db.books, () => db.books.put(book));
+    _booksCache = await readBooks();
 }
 
 export async function deleteBook(bookId: string): Promise<void> {
-    await db.books.delete(bookId);
-    await db.chapters.where("bookId").equals(bookId).delete();
-    await db.progress.delete(bookId);
-    await db.annotations.where("[bookId+chapterIndex]").between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]).delete();
+    // 一起成功或一起不動：中途出錯不會只剩一半
+    await db.transaction("rw", db.books, db.chapters, db.progress, db.annotations, async () => {
+        await db.books.delete(bookId);
+        await db.chapters.where("bookId").equals(bookId).delete();
+        await db.progress.delete(bookId);
+        await db.annotations.where("[bookId+chapterIndex]").between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]).delete();
+    });
     forgetReadingBook(bookId);
     await deleteRawFile(bookId).catch(() => {});
-    _booksCache = null;
-    _booksCache = await db.books.orderBy("createdAt").reverse().toArray();
+    _booksCache = await readBooks();
     _chaptersCache.delete(bookId);
     _progressCache.delete(bookId);
     // Clear annotation cache for this book
@@ -147,7 +165,7 @@ export async function deleteBook(bookId: string): Promise<void> {
 // ── Chapters ──
 
 export async function saveChapters(bookId: string, chapters: BookChapter[]): Promise<void> {
-    await db.chapters.bulkPut(chapters);
+    if (!await whileBookExists(bookId, db.chapters, () => db.chapters.bulkPut(chapters))) return;
     const existing = _chaptersCache.get(bookId) ?? await db.chapters.where("bookId").equals(bookId).toArray();
     const merged = new Map(existing.map((chapter) => [chapter.id, chapter]));
     for (const chapter of chapters) {
@@ -169,12 +187,14 @@ export async function loadChapters(bookId: string): Promise<BookChapter[]> {
 export async function loadProgress(bookId: string): Promise<ReadingProgress | null> {
     if (_progressCache.has(bookId)) return _progressCache.get(bookId)!;
     const p = await db.progress.get(bookId);
+    // 讀的這段時間已經翻到別頁了：用新的
+    if (_progressCache.has(bookId)) return _progressCache.get(bookId)!;
     if (p) _progressCache.set(bookId, p);
     return p || null;
 }
 
 export async function saveProgress(progress: ReadingProgress): Promise<void> {
-    await db.progress.put(progress);
+    if (!await whileBookExists(progress.bookId, db.progress, () => db.progress.put(progress))) return;
     _progressCache.set(progress.bookId, progress);
 }
 
@@ -193,24 +213,26 @@ export async function loadAnnotations(bookId: string, chapterIndex: number): Pro
 }
 
 export async function saveAnnotation(annotation: ReadingAnnotation): Promise<void> {
-    await db.annotations.put(annotation);
+    if (!await whileBookExists(annotation.bookId, db.annotations, () => db.annotations.put(annotation))) return;
     refreshReadingNote(annotation);
     const key = annotationKey(annotation.bookId, annotation.chapterIndex);
-    const cached = _annotationsCache.get(key) || [];
-    const existingIndex = cached.findIndex((item) => item.id === annotation.id);
-    if (existingIndex >= 0) cached[existingIndex] = annotation;
-    else cached.push(annotation);
-    _annotationsCache.set(key, cached);
+    // 這一章還沒讀過就不記：只記這一筆的話，原本的批註會看不到
+    const cached = _annotationsCache.get(key);
+    if (!cached) return;
+    _annotationsCache.set(key, cached.some((item) => item.id === annotation.id)
+        ? cached.map((item) => item.id === annotation.id ? annotation : item)
+        : [...cached, annotation]);
 }
 
 export async function saveAnnotations(annotations: ReadingAnnotation[]): Promise<void> {
     if (annotations.length === 0) return;
-    await db.annotations.bulkPut(annotations);
     // Refresh cache for affected chapters
-    const affected = new Set(annotations.map(a => annotationKey(a.bookId, a.chapterIndex)));
-    for (const key of affected) {
-        const [bookId, chapterIdx] = key.split(":");
-        _annotationsCache.set(key, await db.annotations.where("[bookId+chapterIndex]").equals([bookId, Number(chapterIdx)]).toArray());
+    for (const bookId of new Set(annotations.map(a => a.bookId))) {
+        const rows = annotations.filter(a => a.bookId === bookId);
+        if (!await whileBookExists(bookId, db.annotations, () => db.annotations.bulkPut(rows))) continue;
+        for (const chapterIndex of new Set(rows.map(a => a.chapterIndex))) {
+            _annotationsCache.set(annotationKey(bookId, chapterIndex), await db.annotations.where("[bookId+chapterIndex]").equals([bookId, chapterIndex]).toArray());
+        }
     }
 }
 

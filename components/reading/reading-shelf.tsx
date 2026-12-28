@@ -11,7 +11,7 @@ import { prefersStill } from "./reading-book-flight";
 import { useNight } from "./reading-night";
 import { arrangeBooks, bookBuild, BOOKEND_ART, OPEN_BOOK_ART, tallestBook } from "./reading-book-art";
 import { loadBooks, addBook, deleteBook, saveChapters, loadProgress, saveRawFile } from "@/lib/reading-storage";
-import { decodeTxtArrayBuffer, parseTxtContent, parseEpubFile, PDF_PAGES_PER_CHAPTER, type ParsedBook } from "@/lib/reading-parser";
+import { decodeTxtArrayBuffer, parseTxtContent, parseEpubFile, NO_TEXT_IN_BOOK, PDF_PAGES_PER_CHAPTER, type ParsedBook } from "@/lib/reading-parser";
 import { loadReadingInteractionConfig } from "@/lib/reading-storage";
 import type { Book, BookChapter } from "@/lib/reading-types";
 import type { ReadingAppearance } from "@/lib/reading-appearance";
@@ -50,6 +50,8 @@ type ImportDiagnostic = {
 function buildImportError(stage: string, err: unknown, format?: Book["format"]): { summary: string; detail?: string } {
     const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
     const lower = detail.toLowerCase();
+
+    if (detail.includes(NO_TEXT_IN_BOOK)) return { summary: `${NO_TEXT_IN_BOOK}，沒有放上書架。` };
 
     if (lower.includes("notfounderror") || lower.includes("object store")) {
         return {
@@ -161,6 +163,7 @@ export function ReadingShelf({ active, takenId, onOpenBook: openBook, onClose, a
     const rulerRef = useRef<HTMLSpanElement>(null);
     const pressRef = useRef<{ timer: number; x: number; y: number; held: boolean } | null>(null);
     const fileRef = useRef<HTMLInputElement>(null);
+    const deletingRef = useRef(false);
 
     useLayoutEffect(() => {
         const row = rowRef.current;
@@ -197,6 +200,7 @@ export function ReadingShelf({ active, takenId, onOpenBook: openBook, onClose, a
 
     useEffect(() => {
         if (!active) return;
+        let stale = false;
         const allBooks = loadBooks();
         setBooks(allBooks);
         (async () => {
@@ -214,9 +218,12 @@ export function ReadingShelf({ active, takenId, onOpenBook: openBook, onClose, a
                     scope: p?.progressScope,
                 };
             }
+            // 讀書回來又讀了一次，先前那次慢到的不算
+            if (stale) return;
             setProgressMap(map);
             setProgressReady(true);
         })();
+        return () => { stale = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [active]);
 
@@ -246,8 +253,9 @@ export function ReadingShelf({ active, takenId, onOpenBook: openBook, onClose, a
         persistImportDiagnostic(null);
     };
 
-    const filteredBooks = search.trim()
-        ? books.filter(b => b.title.toLowerCase().includes(search.toLowerCase()) || b.author?.toLowerCase().includes(search.toLowerCase()))
+    const keyword = search.trim().toLowerCase();
+    const filteredBooks = keyword
+        ? books.filter(b => b.title.toLowerCase().includes(keyword) || b.author?.toLowerCase().includes(keyword))
         : books;
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -337,6 +345,8 @@ export function ReadingShelf({ active, takenId, onOpenBook: openBook, onClose, a
                 return;
             }
 
+            if (format !== "pdf" && !parsed.chapters.some(chapter => chapter.paragraphs.some(text => text.trim()))) throw new Error(NO_TEXT_IN_BOOK);
+
             const bookId = `book_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
             const book: Book = {
                 id: bookId,
@@ -376,7 +386,12 @@ export function ReadingShelf({ active, takenId, onOpenBook: openBook, onClose, a
                 updatedAt: new Date().toISOString(),
             });
             await addBook(book);
-            await saveChapters(bookId, chapters);
+            // 內容沒存成就把書目一起拿掉，不留一本打不開的
+            await saveChapters(bookId, chapters).catch(async (saveErr) => {
+                await deleteBook(bookId).catch(() => {});
+                setBooks(loadBooks());
+                throw saveErr;
+            });
             if (rawFile) {
                 try {
                     importStage = format === "pdf" ? "儲存原始 PDF 檔案" : "儲存原始檔案";
@@ -431,8 +446,16 @@ export function ReadingShelf({ active, takenId, onOpenBook: openBook, onClose, a
     };
 
     const handleDelete = async (bookId: string) => {
-        if (!confirm("確定刪除這本書嗎？")) return;
-        await deleteBook(bookId);
+        if (deletingRef.current || !confirm("確定刪除這本書嗎？")) return;
+        deletingRef.current = true;
+        try {
+            await deleteBook(bookId);
+        } catch {
+            alert("這本書沒有刪掉，再試一次");
+            return;
+        } finally {
+            deletingRef.current = false;
+        }
         const rest = loadBooks();
         setBooks(rest);
         setInfoId(null);

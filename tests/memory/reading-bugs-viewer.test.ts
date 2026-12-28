@@ -1,0 +1,219 @@
+// 閱讀畫面：換書、換人時草稿和答覆各歸各的；失敗不自己一直重送；刪掉的批註不回來；進度存對章。
+import { newChar } from "./helpers/memory-kit";
+import { mountFile } from "./helpers/mount-file";
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as characterView from "../../lib/character-view";
+import * as numbers from "../../lib/number-draft";
+import * as engine from "../../lib/reading-engine";
+import * as parser from "../../lib/reading-parser";
+import * as storage from "../../lib/reading-storage";
+import * as bilingual from "../../lib/bilingual-text";
+import * as wrap from "../../lib/reading-line-wrap";
+import { parseAIResponse } from "../../lib/rich-message-parser";
+
+newChar();
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const tick = () => new Promise<void>(done => setImmediate(done));
+const gate = () => { let open!: (value?: unknown) => void; const shut = new Promise<Any>(done => { open = done; }); return { open, shut }; };
+const book = (id = "b1", over = {}) => ({ id, title: `書${id}`, format: "txt", totalChapters: 1, createdAt: "", ...over });
+const chapter = (index = 0, paragraphs = ["河邊起霧了。"], bookId = "b1") => ({ id: `${bookId}-${index}`, bookId, index, title: `第${index + 1}章`, paragraphs });
+const note = (id: string, over = {}) => ({ id, bookId: "b1", chapterIndex: 0, paragraphIndex: 0, characterId: "a", characterName: "周遠", content: "原本的字", createdAt: "", ...over });
+const press = { target: { closest: () => null }, currentTarget: { getBoundingClientRect: () => ({ left: 0, width: 320 }) }, clientX: 0, clientY: 0, pointerId: 1, pointerType: "touch", preventDefault() {}, stopPropagation() {} };
+
+/** 每本書各開一個畫面，照正式的書架那樣；草稿放在畫面外面，回來還在 */
+function reader(opts: Any = {}) {
+    const chars = opts.chars ?? [{ id: "a", name: "周遠" }, { id: "b", name: "林澄" }];
+    const log = { messages: [...(opts.messages ?? [])] as Any[], notes: [...(opts.notes ?? [])] as Any[], progress: [] as Any[], chats: [] as Any[], batches: [] as Any[], updated: [] as Any[] };
+    const drafts = opts.drafts ?? new Map<string, string>();
+    let config = { ...storage.DEFAULT_READING_INTERACTION_CONFIG, readingMode: "scroll", annotationRetryCount: 0, ...opts.config };
+    const body = Object.assign(new EventTarget(), { clientWidth: 240, clientHeight: 200, scrollHeight: 2000, scrollWidth: 240, scrollLeft: 0, scrollTop: 0, closest: () => null, querySelector: () => null, scrollTo() {}, getBoundingClientRect: () => ({ top: 0 }) });
+    const content = { querySelectorAll: () => Array.from({ length: opts.blocks ?? 1 }, (_, i) => ({ getAttribute: () => String(i), getBoundingClientRect: () => ({ height: 1000, top: 1000 * i - body.scrollTop }) })) };
+    const jsx = (type: unknown, props: Any) => {
+        if (props.ref && typeof props.ref === "object" && !props.ref.current) props.ref.current = props["data-ui"] === "body" ? body : props.className === "reading-scroll-content" ? content : props.className === "reading-annotation" ? { querySelector: () => ({}), offsetHeight: 40 } : /^reading-line/.test(props.className ?? "") ? {} : null;
+        return { type, props };
+    };
+    const window = Object.assign(new EventTarget(), { innerWidth: 390, innerHeight: 780, getComputedStyle: () => getComputedStyle(), requestAnimationFrame: (fn: () => void) => setImmediate(fn), cancelAnimationFrame: clearImmediate });
+    const getComputedStyle = () => ({ lineHeight: "20", height: "10", fontSize: "16", paddingTop: "0" });
+    const page = mountFile("components/reading/reading-viewer.tsx", "ReadingViewer", {
+        "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+        "@/lib/use-page-draft": { usePageDraft: (key: string, empty: string) => [drafts.get(key) ?? empty, (value: string) => { drafts.set(key, value); }] },
+        "@/lib/reading-storage": {
+            ...storage, loadReadingInteractionConfig: () => config, saveReadingInteractionConfig: () => {},
+            loadChapters: async (id: string) => opts.chapters ?? [chapter(0, undefined, id)], saveChapters: async () => {}, updateBook: async (row: Any) => { log.updated.push(row); },
+            loadProgress: async () => ({ companionCharacterId: "a", chapterIndex: 0, scrollPosition: 0, readingMode: "scroll", ...opts.progress }), saveProgress: async (row: Any) => { log.progress.push(row); },
+            loadAnnotations: async (id: string, index: number) => log.notes.filter(n => n.bookId === id && n.chapterIndex === index),
+            saveAnnotation: async (row: Any) => { if (opts.noteFails) throw new Error("寫不進去"); log.notes = [...log.notes.filter(n => n.id !== row.id), row]; },
+            saveAnnotations: async (rows: Any[]) => { if (opts.noteFails) throw new Error("寫不進去"); log.notes.push(...rows); },
+            deleteAnnotation: async (id: string) => { log.notes = log.notes.filter(n => n.id !== id); }, loadRawFileBlob: async () => opts.raw ?? null,
+        },
+        "@/lib/reading-engine": {
+            ...engine, generateReadingChat: async (...args: Any[]) => { log.chats.push(args); return opts.reply ? opts.reply(...args) : "知道了。"; },
+            generateAnnotationBatch: async (...args: Any[]) => { log.batches.push(args); return opts.annotate ? opts.annotate(...args) : [note(`n${log.batches.length}`)]; },
+        },
+        "@/lib/chat-storage": {
+            hydrateChatStorage: async () => {}, loadChatContacts: () => chars.map((c: Any) => ({ characterId: c.id })), createOrGetSession: (id: string) => ({ id, characterId: id }),
+            loadChatMessages: (id: string) => log.messages.filter(m => m.sessionId === id), isReadingDiscussMessage: (m: Any) => m.origin === "reading_discuss",
+            pushChatMessage: (m: Any) => { if (opts.chatFails) throw new Error("寫不進去"); const row = { ...m, id: `m${log.messages.length}` }; log.messages.push(row); return row; },
+        },
+        "@/lib/kv-db": { hydrateKvDb: async () => {} }, "@/lib/character-storage": { loadCharacters: () => chars }, "@/lib/character-view": characterView,
+        "@/components/ui/use-character-view": { useCharacterView: characterView.characterViewSnapshot }, "@/lib/rich-message-parser": { parseAIResponse },
+        "@/lib/reading-parser": { ...parser, ...opts.parser }, "@/lib/number-draft": numbers, "@/lib/reading-line-wrap": wrap, "@/lib/bilingual-text": bilingual,
+    }, {
+        window, getComputedStyle, document: { querySelector: () => null, createElement: () => ({ getContext: () => ({ measureText: (t: string) => ({ width: t.length * 16 }) }) }) },
+        ResizeObserver: class { observe() {} disconnect() {} }, setTimeout: (fn: () => void) => setImmediate(() => fn()), clearTimeout: clearImmediate, console: { ...console, error() {} },
+    });
+    const view = () => page.render({ book: opts.book ?? book(), onBack() {}, writingMode: "horizontal" }) as Any[];
+    const has = (node: Any, text: string) => JSON.stringify(node.props.children)?.includes(`"${text}"`);
+    const app = {
+        log, view, body, drafts, leave: page.leave, window,
+        set: (over: Any) => { config = { ...config, ...over }; window.dispatchEvent(new Event("reading-interaction-config-changed")); },
+        settle: async (n = 6) => { for (let i = 0; i < n; i++) { view(); await tick(); } return view(); },
+        aria: (label: string) => view().find(x => x.props["aria-label"] === label)?.props,
+        cls: (name: string) => view().find(x => x.props.className === name)?.props,
+        button: (text: string) => view().find(x => x.type === "button" && has(x, text))?.props,
+        input: () => view().find(x => x.props.placeholder === "輸入訊息...")?.props,
+        seen: () => view().filter(x => x.props.msg).map(x => x.props.msg.content),
+        openChat() { app.aria("開啟聊天懸浮窗")?.onClick(); app.cls("reading-chat-float-trigger")?.onClick(); },
+        type: (value: string) => app.input().onChange({ target: { value } }),
+        ask: (value = "你怎麼看？") => { app.type(value); return app.aria("傳送").onClick(); },
+        async pick(index: number) {
+            app.aria("收起聊天視窗")?.onClick(); app.aria("選擇陪讀角色").onClick();
+            view().filter(x => x.props.className === "chat-contact-item")[index].props.onClick(); await app.settle(2);
+            app.cls("reading-chat-float-trigger").onClick(); await app.settle(2);
+        },
+        async auto(size: string) {
+            app.button("自動批註").onClick(); view().filter(x => x.props.inputMode === "numeric")[0].props.onChange({ target: { value: size } });
+            view().find(x => x.props.title === "開啟自動批註" && x.props.onConfirm).props.onConfirm(); await app.settle();
+        },
+    };
+    return app;
+}
+async function open(opts: Any = {}) { const app = reader(opts); await app.settle(); if (!opts.closed) app.openChat(); return app; }
+
+test("平常用：問一句、他回、新增批註，都存好；草稿回來還在", async () => {
+    const app = await open({ reply: () => "我也喜歡。\n【新增批註 段落=1】霧很好看" });
+    await app.ask("喜歡這段"); await app.settle();
+    assert.deepEqual(app.seen(), ["喜歡這段", "我也喜歡。"]); assert.equal(app.input().value, "");
+    assert.deepEqual(app.log.notes.map(n => [n.content, n.characterId, n.bookId]), [["霧很好看", "a", "b1"]]);
+    app.type("打到一半"); app.leave();
+    const again = await open({ drafts: app.drafts }); assert.equal(again.input().value, "打到一半");
+    const other = await open({ drafts: app.drafts, book: book("b2") }); assert.equal(other.input().value, "", "別本書是空的");
+});
+
+test("換人：給周遠的草稿不會變成給林澄的，換回來還在", async () => {
+    const app = await open(); app.type("只跟周遠說");
+    await app.pick(1); assert.equal(app.input().value, "");
+    await app.pick(0); assert.equal(app.input().value, "只跟周遠說");
+});
+
+test("等周遠回的時候換成林澄：答覆存給周遠，林澄那邊看不到，也不用等", async () => {
+    const wait = gate(), app = await open({ reply: () => wait.shut });
+    const asking = app.ask("只問周遠"); await app.pick(1);
+    assert.equal(app.input().disabled, false);
+    wait.open("周遠的答案"); await asking; await app.settle();
+    assert.deepEqual(app.seen(), []); assert.equal(app.log.messages.at(-1).sessionId, "a");
+    await app.pick(0); assert.deepEqual(app.seen(), ["只問周遠", "周遠的答案"]);
+});
+
+test("周遠那句失敗：換成林澄看不到再試一次；回周遠按了是重問周遠", async () => {
+    let fail = true;
+    const app = await open({ reply: () => { if (fail) throw new Error("離線"); return "補上了"; } });
+    await app.ask(); await app.pick(1); assert.equal(app.button("再試一次"), undefined);
+    await app.pick(0); fail = false; app.button("再試一次").onClick(); await app.settle();
+    assert.equal(app.log.chats.at(-1)[3], "a"); assert.equal(app.log.messages.filter(m => m.role === "user").length, 1); assert.equal(app.log.messages.at(-1).content, "補上了");
+});
+
+test("送出：選字的 Enter 不送、連按兩下只送一次、沒存成字還在、空回覆能重試", async () => {
+    const app = await open(); app.type("ㄕ");
+    app.input().onKeyDown({ key: "Enter", nativeEvent: { isComposing: true }, preventDefault() {} }); await tick(); assert.equal(app.log.messages.length, 0);
+    const send = app.aria("傳送"); await Promise.all([send.onClick(), send.onClick()]);
+    assert.equal(app.log.chats.length, 1); assert.equal(app.log.messages.filter(m => m.role === "user").length, 1);
+    const full = await open({ chatFails: true }); await full.ask("別弄丟").catch(() => {}); assert.equal(full.input().value, "別弄丟");
+    for (const reply of [null, "【刪除批註 ID=沒有這則】"]) { const none = await open({ reply: () => reply }); await none.ask(); assert.ok(none.button("再試一次")); }
+});
+
+test("失敗後翻到下一章再重試，問的還是原本那段", async () => {
+    const app = await open({ chapters: [chapter(0, ["舊章的字"]), chapter(1, ["新章的字"])], blocks: 2, reply: () => { throw new Error("離線"); } });
+    await app.ask("這句什麼意思"); app.button("下一章").onClick(); await app.settle();
+    app.button("再試一次").onClick(); await app.settle();
+    assert.match(app.log.chats[1][2].chapterContent, /舊章的字/);
+});
+
+test("收回的討論不顯示", async () => {
+    const row = (id: string, over = {}) => ({ id, sessionId: "a", role: "user", origin: "reading_discuss", content: id, ...over });
+    assert.deepEqual((await open({ messages: [row("留著"), row("收回了", { isRetracted: true })] })).seen(), ["留著"]);
+});
+
+test("等回覆時刪掉批註：他後來說要改，不會把它寫回來；沒刪的照改", async () => {
+    for (const gone of [true, false]) {
+        const wait = gate(), app = await open({ notes: [note("n1"), note("n2")], reply: () => wait.shut });
+        const asking = app.ask();
+        if (gone) app.log.notes = app.log.notes.filter(n => n.id !== "n1");
+        wait.open("好。\n【修改批註 ID=n1】改過的字"); await asking;
+        assert.deepEqual(app.log.notes.map(n => n.content).sort(), gone ? ["原本的字"] : ["原本的字", "改過的字"].sort());
+    }
+});
+
+test("舉例怎麼刪不會真的刪；真的要刪才刪", async () => {
+    const talk = await open({ notes: [note("n1")], reply: () => "例如【刪除批註 ID=n1】\n這只是示範，不要真的刪。" });
+    await talk.ask(); assert.equal(talk.log.notes.length, 1);
+    const real = await open({ notes: [note("n1")], reply: () => "好，我拿掉。\n【刪除批註 ID=n1】" });
+    await real.ask(); assert.equal(real.log.notes.length, 0);
+});
+
+test("自動批註失敗：同一批只送一次，畫面重畫也不再送；重開自動批註才再試", async () => {
+    let fail = true;
+    const app = await open({ closed: true, annotate: () => { if (fail) throw new Error("斷線"); return [note("好")]; } });
+    await app.auto("1"); await app.settle(12); assert.equal(app.log.batches.length, 1);
+    fail = false;
+    app.button("自動批註").onClick(); app.view().find(x => x.props.title === "關閉自動批註").props.onConfirm(); await app.settle();
+    await app.auto("1"); assert.equal(app.log.batches.length, 2); assert.equal(app.log.notes.length, 1);
+});
+
+test("自動批註：從正在讀的那一批開始；寫好卻沒存進手機會說，不重送", async () => {
+    const paragraphs = Array.from({ length: 11 }, (_, i) => `第${i}段`);
+    const app = await open({ closed: true, chapters: [chapter(0, paragraphs)], progress: { scrollPosition: 0.5 } });
+    await app.auto("5"); assert.equal(app.log.batches[0][2][0].paragraphIndex, 5);
+    const full = await open({ closed: true, noteFails: true });
+    await full.auto("1"); await full.settle(10); assert.equal(full.log.batches.length, 1);
+    assert.ok(full.view().some(x => String(x.props.children).includes("沒有存進手機")));
+});
+
+test("往下讀到新的一章：新章從頭記，不會記成讀完", async () => {
+    const app = await open({ closed: true, chapters: [chapter(0), chapter(1)], blocks: 2 });
+    app.body.scrollTop = 800; app.body.dispatchEvent(new Event("scroll")); await app.settle();
+    const last = app.log.progress.at(-1); assert.equal(last.chapterIndex, 1); assert.ok(last.scrollPosition < 0.1, String(last.scrollPosition));
+});
+
+test("翻頁換成捲動再換回翻頁：內容還在，不會停在載入中；翻到底不會多一頁", async () => {
+    const app = await open({ closed: true, config: { readingMode: "page" }, chapters: [chapter(0, ["甲".repeat(165)])] });
+    assert.ok(app.cls("reading-page-content")); app.set({ readingMode: "scroll" }); await app.settle(); assert.ok(app.cls("reading-scroll-content"));
+    app.set({ readingMode: "page" }); await app.settle(); assert.ok(app.cls("reading-page-content"));
+    const tap = app.view().find(x => x.props["data-ui"] === "body")!.props.onClick; tap({ ...press, clientX: 300 }); tap({ ...press, clientX: 300 }); await app.settle();
+    const last = app.log.progress.at(-1); assert.ok(last.progressTotal > 1 && last.progressCurrent <= last.progressTotal);
+});
+
+const pages = (n: number) => ({ ...chapter(0, Array.from({ length: n }, (_, i) => `第${i + 1}頁的內容。`)), pageStart: 1, pageEnd: n, paragraphPages: Array.from({ length: n }, (_, i) => i + 1) });
+test("PDF：頁數補齊後書目的章數跟著對；空白的掃描頁不會一直重讀", async () => {
+    let reads = 0;
+    const app = await open({ closed: true, book: book("b1", { format: "pdf" }), chapters: [{ ...pages(5), paragraphs: [], paragraphPages: [] }], raw: new Blob(["x"]), parser: { parsePdfPageRange: async (_: unknown, range: Any) => { reads++; return { chunks: [1, 6].filter(at => at >= range.startPage - 4 && at <= range.endPage).map(at => ({ title: "", startPage: at, endPage: Math.min(7, at + 4), paragraphs: [], pdfMeta: [] })) }; } } });
+    app.view().find(x => x.props.onTotalPages)!.props.onTotalPages(7); await app.settle(); assert.equal(app.log.updated.at(-1).totalChapters, 2);
+    await app.auto("1"); const before = reads; await app.settle(12); assert.equal(reads, before);
+});
+
+test("PDF 預先批註：頁碼顛倒或超過整本不送；正常的照送", async () => {
+    for (const [start, end, sent] of [["4", "2", 0], ["", "", 0], ["99", "99", 0], ["2", "3", 1]] as const) {
+        const app = await open({ closed: true, book: book("b1", { format: "pdf" }), chapters: [pages(5)] });
+        app.view().find(x => x.props.onTotalPages)!.props.onTotalPages(5); await app.settle();
+        app.button("預批註").onClick(); const [from, to] = app.view().filter(x => x.props.inputMode === "numeric");
+        from.props.onChange({ target: { value: start } }); to.props.onChange({ target: { value: end } });
+        await app.view().find(x => x.props.title?.includes?.("預批註") && x.props.onConfirm)!.props.onConfirm(); await app.settle();
+        assert.equal(app.log.batches.length, sent, `${start}-${end}`);
+    }
+});
+
+test("記著的陪讀角色刪掉了：換成還在的人", async () => {
+    const app = await open({ chars: [{ id: "b", name: "林澄" }] });
+    await app.ask(); assert.equal(app.log.chats[0][3], "b");
+});
