@@ -9,11 +9,15 @@ let lastTap = 0;
 let warnedAt = 0;
 /** 她說照做之後的兩分鐘：一件事要分好幾次送的，不會做到一半又被擋 */
 let goUntil = 0;
+let off = false;
+/** 測試用：假的資料庫只有一部分功能，本來就存不進去 */
+export const turnOffSaveGateForTest = (): void => { off = true; };
 
 if (typeof document !== "undefined") document.addEventListener?.("pointerdown", () => { lastTap = Date.now(); }, { capture: true, passive: true });
 
 /** 可以送就回 null；不行就回要給她看的話 */
 export function savingBlocked(now = Date.now()): string | null {
+  if (off) return null;
   const kind = stuckWrites();
   if (!kind) { warnedAt = 0; goUntil = 0; return null; }
   if (now < goUntil) return null;
