@@ -3,7 +3,7 @@ import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadCharacters } from "../../lib/character-storage";
-import { assemblePromptPayload } from "../../lib/llm-prompt-assembler";
+import { assemblePromptPayload, isWorldBookEntryActivated, testRegexRule } from "../../lib/llm-prompt-assembler";
 import { loadChatMessages, pushChatMessage, retractChatMessage } from "../../lib/chat-storage";
 import { prepareShortTermContext } from "../../lib/short-term-assembler";
 
@@ -56,4 +56,29 @@ test("P39 最後一句巨集：沒讀到就收回的只給收回提示，其他�
   const hidden = prompt([reply("在嗎"), say(KEY, true)], { macro });
   assert.ok(!hidden.includes(KEY)); assert.match(hidden, /最後：[^｜]*又收回了[^｜]*｜在嗎｜[^｜]*又收回了/);
   assert.ok(prompt([reply("在嗎"), say(KEY)], { macro }).includes(`最後：${KEY}｜在嗎｜${KEY}`));
+});
+
+test("P41 常駐條目照勾選的觸發機率；沒勾的、100% 的照舊一律帶", t => {
+  const has = (entry: object) => prompt([say("早安")], { entry: { constant: true, ...entry } }).includes(ADDED);
+  assert.equal(has({ useProbability: true, probability: 0 }), false);
+  for (const entry of [{}, { probability: 0 }, { useProbability: false, probability: 0 }, { useProbability: true }, { useProbability: true, probability: 100 }]) assert.ok(has(entry), JSON.stringify(entry));
+  let roll = 0.4; t.mock.method(Math, "random", () => roll);
+  assert.ok(has({ useProbability: true, probability: 50 })); roll = 0.6; assert.ok(!has({ useProbability: true, probability: 50 }));
+  assert.ok(isWorldBookEntryActivated({ constant: true, useProbability: true, probability: 0 } as never, ""), "記憶整理走的判斷不變");
+});
+
+test("P42 正則替換：沒有的組補空字串，有的組、具名組、整段照舊", () => {
+  const run = (findRegex: string, replaceString: string, text = "axb") => testRegexRule({ findRegex, replaceString } as never, text).output;
+  assert.deepEqual([run("/x/g", "$1"), run("/x/g", "$2"), run("/x/g", "$3"), run("/(a)(x)/g", "$3"), run("/(?<k>x)/g", "$2"), run("/(?<k>x)/g", "$4")], ["ab", "ab", "ab", "b", "ab", "ab"]);
+  assert.deepEqual([run("/x/g", "[$0]"), run("/x/g", "[{{match}}]"), run("/(a)(x)/g", "$2$1"), run("/(?<k>x)/g", "$<k>$1"), run("/(a)(z)?/g", "[$2]")], ["a[x]b", "a[x]b", "xab", "axxb", "[]xb"]);
+});
+
+test("P43 正則深度：最新一則是 0，往前遞增；不限或最小 0 的照舊全部處理", () => {
+  const hit = (range: object, plain: boolean) => prompt([say("標記一"), reply("標記二"), say("標記三")],
+    { plain, rules: [{ placement: [1], promptOnly: true, historyOnly: true, findRegex: "/標記/g", replaceString: "換", ...range }] }).match(/(標記|換)[一二三]/g)!.map(x => x[0]).join("");
+  for (const plain of [false, true]) {
+    assert.equal(hit({ maxDepth: 0 }, plain), "標標換"); assert.equal(hit({ maxDepth: 1 }, plain), "標換換");
+    assert.equal(hit({ minDepth: 1 }, plain), "換換標"); assert.equal(hit({ minDepth: 1, maxDepth: 1 }, plain), "標換標");
+    for (const range of [{}, { minDepth: 0 }, { minDepth: -1 }]) assert.equal(hit(range, plain), "換換換");
+  }
 });

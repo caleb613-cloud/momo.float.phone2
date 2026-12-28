@@ -742,7 +742,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const wbScenes = scenesForTags(activeTags);
     const wbCandidates = worldBooks.flatMap(wb => (wb.entries || []).filter(entry => !entry.disable && entryInScenes(entry, wbScenes)));
     let activatedWBEntries: WorldBookEntry[] = wbCandidates.filter(entry =>
-        input.activateAllWorldBooks || isWorldBookEntryActivated(entry, recentHistoryStr, scopedWbContext));
+        input.activateAllWorldBooks || entryFires(entry, recentHistoryStr, scopedWbContext));
     activatedWBEntries = chainForPlace(usesWorldBookChain(activeTags), activatedWBEntries, wbCandidates, new MacroEngine(character.name, resolvedUserName), isWorldBookEntryActivated);
 
     // {{state}} is the explicit state update input; keep it separate from chat history/short-term memory.
@@ -1219,7 +1219,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const breakdown: PromptBreakdown = { persona: 0, memory: 0, history: 0, worldBook: 0, other: 0 };
     blocks.forEach(b => {
         const inputCtx: RegexContext = b.fromHistory
-            ? { depth: b.depth, activeTags, history: true }
+            ? { depth: b.depth - 1, activeTags, history: true } // 區塊深度最新是 1，正則的深度最新是 0
             : { activeTags };
         const processedText = b.role === "tool" ? b.text : applyInputRegex(b.text, regexes, inputCtx);
         breakdown[breakdownCategory(b)] += estimateTokens(processedText || "");
@@ -1598,13 +1598,21 @@ export function isWorldBookEntryActivated(
         if (!pass) return false;
     }
 
-    // Probability gate: if useProbability is enabled, roll a random check
+    return passesProbability(entry);
+}
+
+/** Probability gate: if useProbability is enabled, roll a random check */
+function passesProbability(entry: WorldBookEntry): boolean {
     if (entry.useProbability && typeof entry.probability === "number" && entry.probability < 100) {
         if (entry.probability <= 0) return false;
         if (Math.random() * 100 >= entry.probability) return false;
     }
-
     return true;
+}
+
+/** 組提示詞用：常駐條目也照勾選的觸發機率。記憶整理等其他地方仍走 isWorldBookEntryActivated，常駐一律帶 */
+function entryFires(entry: WorldBookEntry, contextText: string, scopedContext?: (depth: number) => string): boolean {
+    return isWorldBookEntryActivated(entry, contextText, scopedContext) && (!entry.constant || passesProbability(entry));
 }
 
 // ── Regex Processing ─────────────────
@@ -1717,6 +1725,8 @@ function runRegexRule(rule: import("./settings-types").RegexRule, text: string, 
     }
 
     const newString = text.replace(findRegex, function (...args: unknown[]) {
+        // 參數依序是整段、各組、位置、原文（有具名組時最後再多一個物件）；只有前面這些是組
+        const groupEnd = args.length - (typeof args[args.length - 1] === "object" ? 3 : 2);
         // Bridge {{match}} → $0
         const replaceStr = (rule.replaceString || "").replace(/\{\{match\}\}/gi, "$0");
 
@@ -1726,7 +1736,7 @@ function runRegexRule(rule: import("./settings-types").RegexRule, text: string, 
             (_: string, num?: string, groupName?: string) => {
                 let match: string | undefined;
                 if (num !== undefined) {
-                    match = args[Number(num)] as string | undefined;
+                    match = Number(num) < groupEnd ? args[Number(num)] as string | undefined : undefined;
                 } else if (groupName) {
                     // Named group: last argument is the groups object
                     const groups = args[args.length - 1] as Record<string, string> | undefined;
@@ -2143,7 +2153,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             const bookEngine = new MacroEngine((bookBinderNames.get(wb.id) ?? []).join("、"), resolvedUserName);
             applyTimeContextToMacroEngine(bookEngine, groupTimeContext, timeAware);
             const candidates = (wb.entries || []).filter(entry => !entry.disable && entryInScenes(entry, wbScenes));
-            const firstRound = candidates.filter(entry => isWorldBookEntryActivated(entry, activationContext, scopedActivation));
+            const firstRound = candidates.filter(entry => entryFires(entry, activationContext, scopedActivation));
             const activated = chainForPlace(usesWorldBookChain(activeTags), firstRound, candidates, bookEngine, isWorldBookEntryActivated);
             activated.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
                 atDepthInjections.push({ entry, engine: bookEngine });
@@ -2216,7 +2226,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         const ownCandidates = m.worldBooks
             .filter(wb => !isSharedBook(wb.id))
             .flatMap(wb => (wb.entries || []).filter(entry => !entry.disable && entryInScenes(entry, wbScenes)));
-        const ownFirstRound = ownCandidates.filter(entry => isWorldBookEntryActivated(entry, activationContext, scopedActivation));
+        const ownFirstRound = ownCandidates.filter(entry => entryFires(entry, activationContext, scopedActivation));
         const activatedEntries = chainForPlace(usesWorldBookChain(activeTags), ownFirstRound, ownCandidates, engine, isWorldBookEntryActivated);
         // 獨享書的 at-depth 條目:按深度插入聊天曆史({{char}}=該成員),不進成員塊
         activatedEntries.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
@@ -2578,7 +2588,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const finalPayload: LLMMessage[] = [];
     blocks.forEach(b => {
         const inputCtx: RegexContext = b.fromHistory
-            ? { depth: b.depth, activeTags, history: true }
+            ? { depth: b.depth - 1, activeTags, history: true } // 區塊深度最新是 1，正則的深度最新是 0
             : { activeTags };
         const processedText = b.role === "tool" ? b.text : applyInputRegex(b.text, regexes, inputCtx);
         const carriesNativeToolData = b.role === "tool" || Boolean(b.toolCalls?.length);
