@@ -35,6 +35,7 @@ import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
 import { Toggle } from "@/components/ui/form";
 import { PdfPageRenderer } from "./reading-pdf-viewer";
 import { useReadingTogether } from "./use-reading-together";
+import { pickReadingCompanion } from "@/lib/reading-together";
 import { decodeTxtArrayBuffer, parsePdfPageRange, PDF_PAGES_PER_CHAPTER, parseTxtContent, parseEpubFile } from "@/lib/reading-parser";
 import type { Book, BookChapter, ChapterFootnote, ReadingAnnotation, ReadingProgress } from "@/lib/reading-types";
 import type { ReadingWritingMode } from "@/lib/reading-appearance";
@@ -2353,7 +2354,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                             <div
                                 key={c.characterId}
                                 className="chat-contact-item"
-                                onClick={() => { setCompanionId(c.characterId); closeCharPicker(); generatedBatchesRef.current.clear(); prefetchedBatchStartRef.current = -1; }}
+                                onClick={() => { setCompanionId(c.characterId); pickReadingCompanion(c.characterId, book.id); closeCharPicker(); generatedBatchesRef.current.clear(); prefetchedBatchStartRef.current = -1; }}
                             >
                                 <div className="chat-contact-avatar"
                                     style={companionId === c.characterId ? { outline: "3px solid var(--c-success)", outlineOffset: "2px" } : undefined}

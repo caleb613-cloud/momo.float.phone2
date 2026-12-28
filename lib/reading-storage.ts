@@ -214,6 +214,11 @@ export async function saveAnnotations(annotations: ReadingAnnotation[]): Promise
     }
 }
 
+/** 這位角色在這本書寫過批註嗎 */
+export async function hasAnnotationBy(bookId: string, characterId: string): Promise<boolean> {
+    return Boolean(await db.annotations.where("[bookId+chapterIndex]").between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]).filter(item => item.characterId === characterId).first());
+}
+
 export async function deleteAnnotation(annotationId: string): Promise<void> {
     const existing = await db.annotations.get(annotationId);
     if (!existing) return;

@@ -388,6 +388,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_reading_interaction_config_v1",
           "ai_phone_reading_appearance_v1",
           "float_reading_together_v1",
+          "float_reading_picked_v1",
           "ai_phone_menstrual_config_v1",
           "ai_phone_menstrual_records_v1",
           "ai_phone_menstrual_period_care_triggers_v1",

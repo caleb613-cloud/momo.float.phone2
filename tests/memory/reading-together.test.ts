@@ -7,7 +7,7 @@ import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import Dexie from "dexie";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
-import { loadChatMessages, loadChatSessions, pushChatMessage, saveChatSessions } from "../../lib/chat-storage";
+import { isReadingDiscussMessage, loadChatMessages, loadChatSessions, pushChatMessage, saveChatSessions } from "../../lib/chat-storage";
 import { loadCharacters } from "../../lib/character-storage";
 import { removeCharacterChatReferences } from "../../lib/character-chat-cleanup";
 import { importSource } from "../../lib/data-management/idb";
@@ -20,6 +20,7 @@ import { deleteAnnotation, deleteBook, saveAnnotation } from "../../lib/reading-
 import { prepareGroupShortTermContext, prepareShortTermContext } from "../../lib/short-term-assembler";
 import {
     loadReadingTogether, MAX_NOTES, MAX_NOTES_CHARS, pageSpot, pdfSpot, readingTogetherRule, READING_SUMMARY_RULE, READING_TOGETHER_KEY,
+    forgetReadingBook, forgetReadingCharacter, isReadingCompanionPicked, pickReadingCompanion, READING_PICKED_KEY,
     ReadingSession, recordReadingTogether, scrollSpot, type ReadingSpot,
 } from "../../lib/reading-together";
 import type { ReadingAnnotation } from "../../lib/reading-types";
@@ -275,9 +276,10 @@ test("刪批註、改批註、刪書、刪角色：還沒整理的紀錄跟著�
 test("看書畫面：有陪讀角色才計時；回到書架、螢幕關掉不算；換人重新算", () => {
     const { id } = newChar();
     let tick = () => {}, hidden = false, away = false;
-    const lib = { pageSpot, pdfSpot, ReadingSession, recordReadingTogether, scrollSpot };
+    pickReadingCompanion(id, "b1");
+    const lib = { isReadingCompanionPicked, pageSpot, pdfSpot, ReadingSession, recordReadingTogether, scrollSpot };
     const view = mountFile("components/reading/use-reading-together.ts", "useReadingTogether",
-        { "@/lib/reading-together": lib, "@/lib/gone": { isCharacterGone: (who: string) => !loadCharacters().some(item => item.id === who) } },
+        { "@/lib/reading-together": lib, "@/lib/chat-storage": { isReadingDiscussMessage, loadChatMessages, loadChatSessions }, "@/lib/reading-storage": { hasAnnotationBy: async () => false }, "@/lib/gone": { isCharacterGone: (who: string) => !loadCharacters().some(item => item.id === who) } },
         { window: { setInterval: (fn: () => void) => { tick = fn; return 1; }, clearInterval: () => { tick = () => {}; } }, document: { get hidden() { return hidden; } } });
     const body = { current: { clientHeight: 500, closest: () => away ? {} : null } };
     const pages = [[{ chapterIndex: 1, paragraphIndex: 0 }], [{ chapterIndex: 1, paragraphIndex: 1 }], [{ chapterIndex: 1, paragraphIndex: 2 }]];
@@ -292,6 +294,47 @@ test("看書畫面：有陪讀角色才計時；回到書架、螢幕關掉不�
     view.render({ ...place, companionId: "不在的人" }); wait(100);
     assert.equal(loadReadingTogether("不在的人").length, 0);
     view.leave();
+});
+
+test("自動帶上的角色不記；親手選過、在陪讀聊過這本、或他寫過批註，才開始記", async () => {
+    const run = async (setup: (id: string, sid: string) => void | Partial<{ annotations: ReadingAnnotation[]; stored: boolean }>) => {
+        kvRemove(READING_TOGETHER_KEY); kvRemove(READING_PICKED_KEY);
+        const { id, sid } = newChar(), over = setup(id, sid) || {};
+        let tick = () => {};
+        const view = mountFile("components/reading/use-reading-together.ts", "useReadingTogether",
+            { "@/lib/reading-together": { isReadingCompanionPicked, pageSpot, pdfSpot, ReadingSession, recordReadingTogether, scrollSpot }, "@/lib/gone": { isCharacterGone: () => false },
+                "@/lib/chat-storage": { isReadingDiscussMessage, loadChatMessages, loadChatSessions }, "@/lib/reading-storage": { hasAnnotationBy: async () => over.stored ?? false } },
+            { window: { setInterval: (fn: () => void) => { tick = fn; return 1; }, clearInterval: () => {} }, document: { hidden: false } });
+        view.render({ book, chapters, chapterIndex: 1, companionId: id, annotations: over.annotations?.map(item => ({ ...item, characterId: item.characterId || id })) ?? [], body: { current: { clientHeight: 500, closest: () => null } }, mode: "page", pdfPage: 1, page: 0, pages: [[{ chapterIndex: 1, paragraphIndex: 0 }]] });
+        const wait = (seconds: number) => { for (let i = 0; i < seconds; i++) tick(); };
+        wait(100); await new Promise(resolve => setImmediate(resolve)); const early = loadReadingTogether(id).length;
+        return { id, sid, wait, early, count: () => { wait(100); return loadReadingTogether(id).length; } };
+    };
+    const talk = (sid: string, title: string) => pushChatMessage({ sessionId: sid, role: "user", content: "這段好美", origin: "reading_discuss", mediaData: { readingBookTitle: title }, createdAt: new Date().toISOString() } as never);
+    const auto = await run(() => {});
+    assert.equal(auto.count(), 0, "只是自動帶上");
+    pickReadingCompanion(auto.id, "b1");
+    auto.wait(59); assert.equal(loadReadingTogether(auto.id).length, 0, "選了才開始算時間");
+    auto.wait(2); assert.equal(loadReadingTogether(auto.id).length, 1);
+    assert.equal((await run((_, sid) => { talk(sid, "潮聲"); })).early, 1, "聊過這本");
+    const other = await run((id, sid) => { talk(sid, "山裡的信"); pickReadingCompanion(id, "b2"); say(sid, "user", "《潮聲》好看嗎"); });
+    assert.equal(other.count(), 0, "別本書聊過、選過，或一般私聊提到，都不算");
+    talk(other.sid, "潮聲");
+    assert.equal(other.count(), 1, "看到一半開始聊");
+    assert.equal((await run(() => ({ annotations: [note("", "n1", 1, 0, "甲")] }))).early, 1, "他寫過批註");
+    assert.equal((await run(() => ({ annotations: [note("別人", "n1", 1, 0, "甲")] }))).count(), 0, "別人寫的不算");
+    const old = await run(() => ({ stored: true }));
+    assert.equal(old.count(), 1, "批註在別章也算");
+    kvRemove(READING_PICKED_KEY);
+    pickReadingCompanion("甲", "b1"); pickReadingCompanion("甲", "b2"); pickReadingCompanion("乙", "b2");
+    forgetReadingBook("b1"); assert.ok(!isReadingCompanionPicked("甲", "b1") && isReadingCompanionPicked("甲", "b2"));
+    forgetReadingCharacter("甲"); assert.ok(!isReadingCompanionPicked("甲", "b2") && isReadingCompanionPicked("乙", "b2"));
+    assert.ok(DATA_MODULES.flatMap(item => item.sources).some(item => item.type === "kv" && item.keys?.includes(READING_PICKED_KEY)));
+});
+
+test("畫面上親手點角色會記下是她選的", async () => {
+    const { readFileSync } = await import("node:fs");
+    assert.match(readFileSync("components/reading/reading-viewer.tsx", "utf8"), /setCompanionId\(c\.characterId\); pickReadingCompanion\(c\.characterId, book\.id\)/);
 });
 
 test("送出的規則只用「禁止」，不放範例句", () => {

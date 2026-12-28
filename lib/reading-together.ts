@@ -122,8 +122,30 @@ export function refreshReadingNote(annotation: Pick<ReadingAnnotation, "id" | "c
     change(list => list.map(item => item.notes?.some(note => note.id === annotation.id && note.text !== text)
         ? { ...item, notes: item.notes.map(note => note.id === annotation.id ? { ...note, text } : note) } : item));
 }
-export function forgetReadingBook(bookId: string): void { change(list => list.filter(item => item.bookId !== bookId)); }
-export function forgetReadingCharacter(characterId: string): void { change(list => list.filter(item => item.characterId !== characterId)); }
+export function forgetReadingBook(bookId: string): void { change(list => list.filter(item => item.bookId !== bookId)); unpick(item => item.bookId === bookId); }
+export function forgetReadingCharacter(characterId: string): void { change(list => list.filter(item => item.characterId !== characterId)); unpick(item => item.characterId === characterId); }
+
+// ── 她親手選的陪讀角色 ──
+// 打開書時畫面會自動帶第一位聯絡人，存檔分不出是不是她選的；親手選的另外記。以前選的沒有這筆，照「聊過或寫過批註」判斷。
+
+export const READING_PICKED_KEY = "float_reading_picked_v1";
+registerKvMigration(READING_PICKED_KEY);
+type Picked = { id: string; characterId: string; bookId: string };
+
+function readPicked(): Picked[] | null {
+    const raw = kvGet(READING_PICKED_KEY);
+    if (!raw) return [];
+    try { const list = JSON.parse(raw); return Array.isArray(list) ? list.filter(item => item && typeof item === "object") : null; } catch { return null; }
+}
+function unpick(match: (item: Picked) => boolean): void {
+    const list = readPicked();
+    if (list?.some(match)) kvSet(READING_PICKED_KEY, JSON.stringify(list.filter(item => !match(item))));
+}
+export function pickReadingCompanion(characterId: string, bookId: string): void {
+    const list = readPicked(), id = `${characterId}|${bookId}`;
+    if (list && !list.some(item => item.id === id)) kvSet(READING_PICKED_KEY, JSON.stringify([...list, { id, characterId, bookId }]));
+}
+export const isReadingCompanionPicked = (characterId: string, bookId: string): boolean => Boolean(readPicked()?.some(item => item.characterId === characterId && item.bookId === bookId));
 
 // ── 看到哪裡 ──
 
