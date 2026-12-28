@@ -2315,6 +2315,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
           ownerSessions={ownerSessions}
           activeSessionId={activeSessionId}
           userName={userIdentity?.name || "使用者"}
+          userGender={userIdentity?.gender}
           uiPrefs={uiPrefs}
           hideSpoilers={hideSpoilers}
           onHideSpoilersChange={changeHideSpoilers}

@@ -119,7 +119,7 @@ test("每輪提醒：人稱與只寫發生過的永遠帶；小說筆法在時�
 });
 
 test("劇情 App 每輪提醒：第三人稱、照視角稱呼、配角心思跟著文風", () => {
-  const second = buildStoryTurnReminder({ length: { minChars: 800, maxChars: 1500 }, charName: "夏以晝", userName: "小美", userGender: "女", allowInner: true });
+  const second = buildStoryTurnReminder({ length: { minChars: 800, maxChars: 1500 }, charName: "夏以晝", userName: "小美", userGender: "女", perspective: "second", allowInner: true });
   assert.match(second, /第三人稱寫夏以晝/);
   assert.match(second, /一律寫「妳」/);
   assert.match(second, /也可以寫出他們的心思/);
@@ -129,6 +129,8 @@ test("劇情 App 每輪提醒：第三人稱、照視角稱呼、配角心思跟
   const named = buildStoryTurnReminder({ length: { minChars: 800, maxChars: 1500 }, charName: "夏以晝", userName: "小美", userGender: "女", perspective: "username", allowInner: false });
   assert.match(named, /小美用名字或「她」稱呼/);
   assert.match(named, /同樣只寫看得見的/);
+  assert.match(named, /禁止用「你」「妳」.*前文如果用「你」「妳」寫小美，這一段直接改過來，禁止跟著前文寫/);
+  assert.doesNotMatch(second, /直接改過來/);
 });
 
 test("攻略本：每個世界與小說玩法都要第三人稱、篇幅變長、選項寫具體", () => {
