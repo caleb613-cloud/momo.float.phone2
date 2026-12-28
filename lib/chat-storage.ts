@@ -20,6 +20,7 @@ import { withHiddenBlocksFolded } from "./hidden-blocks";
 import { normalizeSimplifiedText } from "./simplified-normalizer";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 import type { TypingSpeedSettings } from "./typing-speed";
+import type { ReplyCountSettings } from "./reply-count";
 import { findUserAvatarChangeIntent, inferAvatarDecisionFromReply } from "./chat-avatar-intent";
 
 export const DEFAULT_VISION_IMAGE_PROMPT_LIMIT = 1;
@@ -83,6 +84,8 @@ export type ChatSession = {
     streamOffline?: boolean;
     /** 這個聊天室自己的打字速度（lib/typing-speed.ts）；沒有就跟聊天設定的一樣 */
     typingSpeed?: TypingSpeedSettings;
+    /** 這個聊天室自己的回覆則數（lib/reply-count.ts）；沒有就跟聊天設定的一樣 */
+    replyCount?: ReplyCountSettings;
     /**
      * 線下摘要自動補提：模型沒寫 <summary> 時再發一次小請求讓它補。預設開；
      * 關掉就只調一次 API，那一輪沒摘要（不進短期記憶的事件流）。按次計費的介面想省一半呼叫時關它。
@@ -398,6 +401,8 @@ export type ChatAppSettings = {
     taiwanPhrasing?: boolean;
     /** 回覆出現的速度，全部聊天共用（lib/typing-speed.ts）；沒存過＝自然 */
     typingSpeed?: TypingSpeedSettings;
+    /** 線上聊天一次回覆傳幾則，全部聊天共用（lib/reply-count.ts）；沒存過＝不限 */
+    replyCount?: ReplyCountSettings;
     /** 內建文風：會生成長文的 App 預設都帶（預設開；沒存過＝開），見 lib/house-prose.ts */
     houseProse?: boolean;
     /** 內建文風她改過的段落（沒改過的不存，跟著更新走；空字串＝那段不送） */

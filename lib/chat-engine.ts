@@ -117,6 +117,7 @@ import { simulatesTyping } from "./typing-speed";
 import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keepFeeling, takeFeelingMark, takeWaitingFeeling } from "./feeling-aftermath";
 import { stripFeelingMark } from "./feeling-mark";
 import { buildLiveNowPromptLine } from "./now-moment";
+import { buildReplyCountRule } from "./reply-count";
 import { buildOpenerHint, buildRhythmHint } from "./chat-rhythm";
 import { todayLines } from "./date-anchors";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
@@ -442,7 +443,7 @@ type ChatPromptBuildOptions = {
      * 都是組裝當下的資訊，到時候早就不準，不帶。
      */
     snapshotForLater?: boolean;
-    /** 收到之後會一則一則出現的線上聊天才帶：請他標每則快慢（pace-mark.ts）。沒帶的呼叫收不到標記 */
+    /** 收到之後會一則一則出現的線上聊天才帶：請他標每則快慢（pace-mark.ts）、照設定的則數（reply-count.ts）。沒帶的呼叫收不到標記 */
     paceMarks?: boolean;
     /** 聊天室裡回她訊息的那一次：條件符合時附上「可以寫信」那一小段（見 his-letters） */
     mayWriteLetter?: boolean;
@@ -2838,8 +2839,10 @@ export async function buildChatPromptMessages(
     };
     if (options?.groupAftertalk) llmMessages.push({ role: "user", content: options.groupAftertalk });
     if (proactiveTurn) markScheduleNotUser(llmMessages, userIdentity?.name?.trim() || "對方");
-    if (options?.paceMarks && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall && simulatesTyping(session.id)) {
-        llmMessages.push({ role: "system", content: buildPaceRule(character.name) });
+    if (options?.paceMarks && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {
+        if (simulatesTyping(session.id)) llmMessages.push({ role: "system", content: buildPaceRule(character.name) });
+        const countRule = buildReplyCountRule(session.id);
+        if (countRule) llmMessages.push({ role: "system", content: countRule });
     }
     // 跟快慢一樣只在手機自己收得到的回覆才請他記（雲端代回、通話、線下都不附）；看不出有情緒也不附
     if (options?.paceMarks && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {

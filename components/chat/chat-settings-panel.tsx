@@ -63,6 +63,7 @@ import { MoodTrackItem } from "./mood-track-item";
 import { GroupTopicItem } from "./group-topic-item";
 import { dropReveal } from "@/lib/reveal-queue";
 import { SessionTypingSpeed } from "@/components/chat/typing-speed-section";
+import { SessionReplyCount } from "@/components/chat/reply-count-section";
 import { SessionChatSoundsSection } from "@/components/chat/session-chat-sounds";
 import { FloatInviteSection } from "@/components/chat/float-invite-section";
 import { AutoScheduleSection } from "@/components/chat/auto-schedule-section";
@@ -1596,6 +1597,7 @@ export function ChatSettingsPanel({
                 </div>
 
                 <SessionTypingSpeed session={session} accent={CONTENT_APP_ACCENTS.chat} onUpdate={updateSession} />
+                <SessionReplyCount session={session} accent={CONTENT_APP_ACCENTS.chat} onUpdate={updateSession} />
 
                 {/* 角色專屬提示音：私聊單獨設定，優先於全域聊天資訊 */}
                 {!session.isGroup && (
