@@ -49,12 +49,12 @@ export function UsageLogPanel() {
 
     return (
         <div className="ui-config-card flex flex-col gap-2" style={{ padding: "12px" }}>
-            <span className="text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">用量紀錄</span>
+            <span className="text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">用量紀錄</span>
             <span className="menu-desc">最近 50 次模型請求，只存在這台裝置。</span>
 
             <div className="ui-toggle-row">
                 <span className="flex min-w-0 flex-col">
-                    <span className="menu-label font-medium">顯示 token 數</span>
+                    <span className="menu-label">顯示 token 數</span>
                     <span className="menu-desc">本體角色的回覆下方，模型名後面加上用量</span>
                 </span>
                 <Toggle checked={showTokens} onChange={updateShowTokens} />
@@ -62,7 +62,7 @@ export function UsageLogPanel() {
 
             {split && (
                 <div className="usage-prompt-split flex min-w-0 flex-col gap-[2px]">
-                    <span className="menu-label font-medium">最近一次送出的內容（約略 token）</span>
+                    <span className="menu-label">最近一次送出的內容（約略 token）</span>
                     <span className="menu-desc break-all">
                         {formatTime(split.t)}　{split.c || "未命名"}：人設 {split.persona}・記憶 {split.memory}・聊天紀錄 {split.history}・世界書 {split.worldBook}・其他 {split.other}
                     </span>
@@ -76,7 +76,7 @@ export function UsageLogPanel() {
                     <div className="hide-scrollbar flex max-h-[320px] flex-col gap-2 overflow-y-auto">
                         {entries.map((entry, index) => (
                             <div key={`${entry.t}-${index}`} className="flex min-w-0 flex-col gap-[2px]">
-                                <span className="truncate text-[calc(12.5px*var(--app-text-scale,1))] font-medium text-[var(--c-text-title)]">
+                                <span className="truncate text-[calc(12.5px*var(--app-text-scale,1))] text-[var(--c-text-title)]">
                                     {formatTime(entry.t)}　{entry.c || "未命名"}　{resultLabel(entry)}
                                 </span>
                                 <span className="menu-desc break-all">

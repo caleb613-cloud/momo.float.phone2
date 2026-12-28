@@ -1,5 +1,6 @@
 "use client";
 
+import { plainDigits } from "@/lib/number-draft";
 import { Fragment, useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from "react";
 import { Bot, ChevronDown, ChevronRight, Languages, Menu, Minus, PenLine, Rocket, SendHorizontal, X, ZoomIn } from "lucide-react";
 import {
@@ -2844,7 +2845,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                                     </span>
                                     <input
                                         value={annotationBatchInput}
-                                        onChange={(e) => setAnnotationBatchInput(e.target.value.replace(/[^\d]/g, ""))}
+                                        onChange={(e) => setAnnotationBatchInput(plainDigits(e.target.value).replace(/[^\d]/g, ""))}
                                         className="ui-input num-field"
                                         inputMode="numeric"
                                     />
@@ -2874,7 +2875,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                             <span>起始頁</span>
                             <input
                                 value={pdfPrefetchStartInput}
-                                onChange={(e) => setPdfPrefetchStartInput(e.target.value.replace(/[^\d]/g, ""))}
+                                onChange={(e) => setPdfPrefetchStartInput(plainDigits(e.target.value).replace(/[^\d]/g, ""))}
                                 className="ui-input num-field"
                                 inputMode="numeric"
                             />
@@ -2883,7 +2884,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                             <span>結束頁</span>
                             <input
                                 value={pdfPrefetchEndInput}
-                                onChange={(e) => setPdfPrefetchEndInput(e.target.value.replace(/[^\d]/g, ""))}
+                                onChange={(e) => setPdfPrefetchEndInput(plainDigits(e.target.value).replace(/[^\d]/g, ""))}
                                 className="ui-input num-field"
                                 inputMode="numeric"
                             />

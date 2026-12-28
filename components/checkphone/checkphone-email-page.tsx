@@ -270,7 +270,7 @@ export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPagePr
 
           <button aria-hidden="true" tabIndex={-1} data-cp-deco="" className="cp-email-fab" type="button">
             <Edit2 size={20} strokeWidth={2.5} />
-            <span style={{ fontWeight: 500 }}>寫郵件</span>
+            <span style={{ fontWeight: "var(--float-weight, 400)" }}>寫郵件</span>
           </button>
 
           <nav className="cp-email-bottom-nav">

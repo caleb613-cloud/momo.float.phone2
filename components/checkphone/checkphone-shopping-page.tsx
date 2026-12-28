@@ -349,7 +349,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                   <section>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px" }}>
                       <h2 style={{ fontSize: "calc(19px*var(--app-text-scale,1))", fontWeight: "bold", color: "var(--cph-ink, #222)", margin: "0 0 0 4px" }}>為你推薦</h2>
-                      <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#f46200", fontWeight: 500 }}>看全部</span>
+                      <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#f46200", fontWeight: "var(--float-weight, 400)" }}>看全部</span>
                     </div>
                     <div data-cp-list="" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "16px" }}>
                       {payload.recommendations.map((item) => (
@@ -365,7 +365,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                           <div style={{ width: "100%", height: "120px", background: "var(--cp-control, #f5f5f5)", borderRadius: "12px", marginBottom: "12px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "calc(34px*var(--app-text-scale,1))" }}>
                             {item.previewIcon}
                           </div>
-                          <strong style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: 600, marginBottom: "4px", display: "block", width: "100%", minWidth: 0 }}>{renderShoppingCardText(item.title)}</strong>
+                          <strong style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)", marginBottom: "4px", display: "block", width: "100%", minWidth: 0 }}>{renderShoppingCardText(item.title)}</strong>
                           <div style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #888)", marginBottom: "8px" }}>{item.merchantLabel}</div>
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "auto" }}>
                             <span style={{ fontSize: "calc(14px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "bold" }}>{item.priceLabel}</span>
@@ -398,7 +398,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                       </div>
                       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", justifyContent: "center" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", minWidth: 0, gap: "8px" }}>
-                          <strong style={{ flex: "1 1 0", fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: 600, display: "block", minWidth: 0 }}>{renderShoppingCardText(item.title)}</strong>
+                          <strong style={{ flex: "1 1 0", fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)", display: "block", minWidth: 0 }}>{renderShoppingCardText(item.title)}</strong>
                           <Trash2 size={16} color="#ff6b00" style={{ opacity: 0.8 }} />
                         </div>
                         <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #888)", marginTop: "4px" }}>{item.merchantLabel}</span>
@@ -406,7 +406,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                           <span style={{ fontSize: "calc(14px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "bold" }}>{item.priceLabel}</span>
                           <div style={{ display: "flex", alignItems: "center", gap: "8px", background: "var(--cp-control, #f9f9f9)", borderRadius: "14px", padding: "4px 8px" }}>
                             <span style={{ color: "var(--cph-text, #666)", fontSize: "calc(12px*var(--app-text-scale,1))" }}>-</span>
-                            <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: 500 }}>{item.quantityLabel?.replace(/[^0-9]/g, "") || "1"}</span>
+                            <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>{item.quantityLabel?.replace(/[^0-9]/g, "") || "1"}</span>
                             <span style={{ color: "var(--cph-ink, #333)", fontSize: "calc(12px*var(--app-text-scale,1))" }}>+</span>
                           </div>
                         </div>
@@ -417,11 +417,11 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                      <div style={{ marginTop: "16px", background: "var(--cp-surface, #fff)", borderRadius: "16px", padding: "20px", boxShadow: "0 4px 20px rgba(0,0,0,0.03)" }}>
                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #666)", marginBottom: "12px" }}>
                          <span>訂單金額</span>
-                         <span style={{ color: "var(--cph-ink, #222)", fontWeight: 500 }}>{formatMoney(cartTotals.orderAmount, cartCurrency)}</span>
+                         <span style={{ color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)" }}>{formatMoney(cartTotals.orderAmount, cartCurrency)}</span>
                        </div>
                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #666)", marginBottom: "16px" }}>
                          <span>折扣</span>
-                         <span style={{ color: "var(--cph-ink, #222)", fontWeight: 500 }}>{formatMoney(cartTotals.discount > 0 ? -cartTotals.discount : 0, cartCurrency)}</span>
+                         <span style={{ color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)" }}>{formatMoney(cartTotals.discount > 0 ? -cartTotals.discount : 0, cartCurrency)}</span>
                        </div>
                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "calc(14px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "bold", borderTop: "1px dashed #eee", paddingTop: "16px", marginBottom: "24px" }}>
                          <span>付款總額</span>
@@ -449,7 +449,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                     >
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
                         <strong style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)" }}>{order.merchantLabel}</strong>
-                        <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#ff6b00", fontWeight: 500 }}>{order.statusLabel}</span>
+                        <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#ff6b00", fontWeight: "var(--float-weight, 400)" }}>{order.statusLabel}</span>
                       </div>
                       <div style={{ display: "flex", gap: "10px", width: "100%", alignItems: "stretch" }}>
                         <div style={{ width: "56px", height: "56px", background: "var(--cp-control, #f5f5f5)", borderRadius: "12px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "calc(24px*var(--app-text-scale,1))", flexShrink: 0 }}>
@@ -493,7 +493,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                         <div style={{ width: "100%", height: "120px", background: "var(--cp-control, #f5f5f5)", borderRadius: "12px", marginBottom: "12px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "calc(34px*var(--app-text-scale,1))" }}>
                           {item.previewIcon}
                         </div>
-                        <strong style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: 600, marginBottom: "4px", display: "block", width: "100%", minWidth: 0 }}>{renderShoppingCardText(item.title)}</strong>
+                        <strong style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)", marginBottom: "4px", display: "block", width: "100%", minWidth: 0 }}>{renderShoppingCardText(item.title)}</strong>
                         <div style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #888)", marginBottom: "8px" }}>{item.merchantLabel}</div>
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "auto" }}>
                           <span style={{ fontSize: "calc(14px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "bold" }}>{item.priceLabel}</span>
@@ -545,7 +545,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
               }} style={{ background: "var(--cp-surface, #fff)", width: "34px", height: "34px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--cph-ink, #333)", border: "1px solid var(--cph-rule)", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" }}>
                 <ChevronLeft size={20} />
               </button>
-              <strong style={{ position: "absolute", left: "50%", bottom: "20px", transform: "translateX(-50%)", fontSize: "calc(16px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: 600 }}>商品詳情</strong>
+              <strong style={{ position: "absolute", left: "50%", bottom: "20px", transform: "translateX(-50%)", fontSize: "calc(16px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)" }}>商品詳情</strong>
               <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" style={{ background: "var(--cp-surface, #fff)", width: "34px", height: "34px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--cph-ink, #333)", border: "1px solid var(--cph-rule)", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" }}>
                 <Heart size={17} />
               </button>
@@ -556,8 +556,8 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
 
             <div style={{ padding: "22px 24px", flex: 1, display: "flex", flexDirection: "column" }}>
                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "6px" }}>
-                  <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#ff6b00", fontWeight: 600 }}>{selectedProduct.tagLabel}</span>
-                  <div style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: 500 }}>
+                  <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#ff6b00", fontWeight: "var(--float-weight, 400)" }}>{selectedProduct.tagLabel}</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)" }}>
                     <Star size={12} fill="#ffb800" color="#ffb800" />
                     <span>{getShoppingRating(selectedProduct)}</span>
                   </div>
@@ -604,15 +604,15 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                <div style={{ background: "var(--cp-surface, #fff)", borderRadius: "20px", padding: "20px", boxShadow: "0 4px 20px rgba(0,0,0,0.02)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "16px" }}>
                     <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>訂單狀態</span>
-                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#ff6b00", fontWeight: 600 }}>{activeOrder.statusLabel}</span>
+                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "#ff6b00", fontWeight: "var(--float-weight, 400)" }}>{activeOrder.statusLabel}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
                     <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>商家</span>
-                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: 500 }}>{activeOrder.merchantLabel}</span>
+                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)" }}>{activeOrder.merchantLabel}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between" }}>
                     <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>下單時間</span>
-                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: 500 }}>{activeOrder.timeLabel}</span>
+                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)" }}>{activeOrder.timeLabel}</span>
                   </div>
                </div>
 
@@ -632,7 +632,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                       {item.previewIcon}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <strong style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: 600, display: "block", lineHeight: 1.32, overflow: "visible", whiteSpace: "normal" }}><CheckPhoneBilingualText text={item.title} tone="shopping" /></strong>
+                      <strong style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)", display: "block", lineHeight: 1.32, overflow: "visible", whiteSpace: "normal" }}><CheckPhoneBilingualText text={item.title} tone="shopping" /></strong>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "4px" }}>
                         <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "bold" }}>{item.priceLabel}</span>
                         <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>x {item.quantityLabel?.replace(/[^0-9]/g, "") || "1"}</span>
@@ -652,7 +652,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                <div style={{ background: "var(--cp-surface, #fff)", borderRadius: "20px", padding: "20px", boxShadow: "0 4px 20px rgba(0,0,0,0.02)", marginTop: "auto" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #666)", marginBottom: "12px" }}>
                     <span>商品數</span>
-                    <span style={{ color: "var(--cph-ink, #222)", fontWeight: 500 }}>{activeOrder.items.length}</span>
+                    <span style={{ color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)" }}>{activeOrder.items.length}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "calc(16px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "bold", borderTop: "1px dashed #eee", paddingTop: "16px" }}>
                     <span>實付金額</span>

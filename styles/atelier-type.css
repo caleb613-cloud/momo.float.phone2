@@ -137,6 +137,6 @@
 }
 .phone-shell .wg-lt-date {
   font-family: var(--float-body);
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   letter-spacing: var(--float-tracking, .115em);
 }

@@ -1096,7 +1096,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             {viewMode === "prose" ? <HouseProsePage /> : viewMode === "list" ? (
                 <>
                     <div className="flex items-center">
-                        <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">預設</h2>
+                        <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">預設</h2>
                     </div>
                     <HouseProseRow onOpen={() => setViewMode("prose")} />
 
@@ -1105,7 +1105,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                             <div className="ui-icon-circle">
                                 <MessageSquare size={24} />
                             </div>
-                            <span className="menu-label font-semibold">沒有預設</span>
+                            <span className="menu-label">沒有預設</span>
                             <span className="menu-desc max-w-[240px]">
                                 預設用於定義 AI 的回覆風格、行為設定和核心參數。
                             </span>
@@ -1137,7 +1137,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                 >
                                     <div className="min-w-0 flex flex-col gap-1.5">
                                         <div className="min-w-0 flex items-center gap-[6px]">
-                                            <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{preset.name}</span>
+                                            <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{preset.name}</span>
                                             {preset.builtIn && (
                                                 <span className="ui-badge shrink-0" data-variant="success">內建</span>
                                             )}
@@ -1205,19 +1205,19 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                 <div className="ui-entry-card" style={{ cursor: "default" }}>
                                         <div className="flex flex-col gap-2">
                                             <div className="flex justify-between items-center">
-                                                <label className="menu-label ts-13 font-semibold ml-1">預設名稱</label>
+                                                <label className="menu-label ts-13 ml-1">預設名稱</label>
                                             </div>
                                             <input
                                                 type="text"
                                                 value={preset.name}
                                                 onChange={(e) => updatePreset(preset.id, { name: e.target.value })}
                                                 placeholder="預設名稱…"
-                                                className="ui-input font-medium"
+                                                className="ui-input"
                                             />
                                         </div>
 
                                         <div className="flex flex-col gap-2">
-                                            <label className="menu-label ts-13 font-semibold ml-1">簡介描述</label>
+                                            <label className="menu-label ts-13 ml-1">簡介描述</label>
                                             <textarea
                                                 value={preset.description || ""}
                                                 onChange={(e) => updatePreset(preset.id, { description: e.target.value })}
@@ -1234,7 +1234,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                 className="ui-collapsible-header flex justify-between items-center select-none"
                                                 data-open={paramsOpen}
                                             >
-                                                <span className="menu-label ts-13 font-semibold">生成參數</span>
+                                                <span className="menu-label ts-13">生成參數</span>
                                                 <div className="generation-parameter-header-actions">
                                                     <button
                                                         type="button"
@@ -1478,7 +1478,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                             <button
                                                 type="button"
                                                 onClick={() => setAppFilterOpen(true)}
-                                                className={`inline-flex h-8 items-center justify-center gap-1 rounded-full border px-3 text-xs font-bold shadow-sm transition-all active:scale-95 ${appFilterTags.size > 0 || appFilterMode !== "highlight" ? "border-[var(--c-icon-active)] bg-(--c-icon-active) text-[var(--c-on-active,#fff)]" : "border-[color-mix(in_srgb,var(--c-text-title)_16%,transparent)] bg-[var(--c-panel)] text-[var(--c-text-title)] hover:bg-[var(--c-input)]"}`}
+                                                className={`inline-flex h-8 items-center justify-center gap-1 rounded-full border px-3 text-xs shadow-sm transition-all active:scale-95 ${appFilterTags.size > 0 || appFilterMode !=="highlight" ? "border-[var(--c-icon-active)] bg-(--c-icon-active) text-[var(--c-on-active,#fff)]" : "border-[color-mix(in_srgb,var(--c-text-title)_16%,transparent)] bg-[var(--c-panel)] text-[var(--c-text-title)] hover:bg-[var(--c-input)]"}`}
                                                 data-hg-chip={appFilterTags.size > 0 || appFilterMode !== "highlight" ? "on" : "off"}
                                             >
                                                 <Filter size={14} strokeWidth={1.8} />
@@ -1552,7 +1552,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                         <div className="flex items-center justify-between cursor-pointer">
                                                             <div className="flex items-center gap-2">
                                                                 <ChevronDown size={16} />
-                                                                <span className="text-xs font-bold text-[var(--c-text-title)]">{renderItem.label}</span>
+                                                                <span className="text-xs text-[var(--c-text-title)]">{renderItem.label}</span>
                                                                 <span className="menu-desc ts-11">· {renderItem.count} 個條目</span>
                                                             </div>
                                                             <span className="menu-desc ts-11">點選收起</span>
@@ -1567,7 +1567,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                         <div className="flex items-center justify-between cursor-pointer">
                                                             <div className="flex items-center gap-2">
                                                                 <ChevronDown size={16} style={{ transform: "rotate(-90deg)" }} />
-                                                                <span className="text-xs font-bold text-[var(--c-text-title)]">{renderItem.label}</span>
+                                                                <span className="text-xs text-[var(--c-text-title)]">{renderItem.label}</span>
                                                                 <span className="menu-desc ts-11">· {renderItem.prompts.length} 個條目已摺疊</span>
                                                             </div>
                                                             <span className="menu-desc ts-11">點選展開</span>
@@ -1702,7 +1702,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                 <div className="flex items-center gap-[6px]">
                                                                     {/* Drag Handle shown subtly */}
                                                                     <GripVertical size={14} className="text-[var(--c-text)]" style={{ opacity: isEditing ? 0 : 0.5 }} />
-                                                                    <span className="menu-label ts-15 font-semibold break-all">
+                                                                    <span className="menu-label ts-15 break-all">
                                                                         {prompt.name || "未命名提示詞"}
                                                                     </span>
                                                                 </div>
@@ -1812,7 +1812,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                     }}
                                                                     placeholder="提示詞名稱 (例：主力 Prompt)"
                                                                     rows={1}
-                                                                    className="border-none bg-transparent ts-16 font-semibold outline-none flex-1 min-w-0 font-[inherit] py-1 px-0 text-[var(--c-text)]"
+                                                                    className="border-none bg-transparent ts-16 outline-none flex-1 min-w-0 font-[inherit] py-1 px-0 text-[var(--c-text)]"
                                                                 />
                                                             </div>
                                                             {!prompt.marker && (
@@ -2194,7 +2194,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                 key={g.id}
                                                 type="button"
                                                 onClick={() => toggleFilterTag(tag)}
-                                                className={`inline-flex items-center justify-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold transition-all active:scale-95 ${selected ? "border-[var(--c-icon-active)] bg-(--c-icon-active) text-[var(--c-on-active,#fff)]" : "border-[color-mix(in_srgb,var(--c-text-title)_16%,transparent)] bg-[var(--c-panel)] text-[var(--c-text-title)] hover:bg-[var(--c-input)]"}`}
+                                                className={`inline-flex items-center justify-center gap-1 rounded-full border px-3 py-1.5 text-xs transition-all active:scale-95 ${selected ?"border-[var(--c-icon-active)] bg-(--c-icon-active) text-[var(--c-on-active,#fff)]" : "border-[color-mix(in_srgb,var(--c-text-title)_16%,transparent)] bg-[var(--c-panel)] text-[var(--c-text-title)] hover:bg-[var(--c-input)]"}`}
                                                 data-hg-chip={selected ? "on" : "off"}
                                                 aria-pressed={selected}
                                             >
@@ -2234,7 +2234,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                 aria-pressed={isActive}
                                             >
                                                 <div className="flex flex-col gap-0.5">
-                                                    <span className="text-xs font-bold text-[var(--c-text-title)]">{opt.label}</span>
+                                                    <span className="text-xs text-[var(--c-text-title)]">{opt.label}</span>
                                                     <span className="menu-desc ts-11">{opt.desc}</span>
                                                 </div>
                                                 <div className={`h-4 w-4 rounded-full border-2 ${isActive ? "border-[var(--c-icon-active)] bg-(--c-icon-active)" : "border-[color-mix(in_srgb,var(--c-text-title)_40%,transparent)]"}`} />

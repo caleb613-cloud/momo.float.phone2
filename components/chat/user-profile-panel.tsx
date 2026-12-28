@@ -317,20 +317,20 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                         <div className="flex flex-col flex-1 justify-center gap-2">
                             {/* Top Row: Name and Identity Badge */}
                             <div className="flex items-center justify-between w-full mb-0.5">
-                                <div className="ts-22 font-bold text-[var(--c-text-title)] leading-none truncate">{identity?.name || "未設定身份"}</div>
-                                <div className="flex items-center gap-1.5 ts-11 font-medium bg-black/5 dark:bg-white/10 px-2 py-0.5 rounded-full shrink-0 text-[var(--c-text)] opacity-80">
+                                <div className="ts-22 text-[var(--c-text-title)] leading-none truncate">{identity?.name || "未設定身份"}</div>
+                                <div className="flex items-center gap-1.5 ts-11 bg-black/5 dark:bg-white/10 px-2 py-0.5 rounded-full shrink-0 text-[var(--c-text)] opacity-80">
                                     <span className="w-1.5 h-1.5 rounded-full bg-blue-400 inline-block" />
                                     手機線上
                                 </div>
                             </div>
 
                             {/* Data Stats inline */}
-                            <div className="flex items-center justify-between w-full ts-12 text-[var(--c-text-title)] font-medium mt-0.5">
-                                <span className="opacity-80">聊天 <span className="font-bold opacity-100">{userStats.chats}</span></span>
+                            <div className="flex items-center justify-between w-full ts-12 text-[var(--c-text-title)] mt-0.5">
+                                <span className="opacity-80">聊天 <span className="opacity-100">{userStats.chats}</span></span>
                                 <span className="opacity-20 text-[calc(10px*var(--app-text-scale,1))] transform scale-y-125">|</span>
-                                <span className="opacity-80">朋友圈 <span className="font-bold opacity-100">{userStats.moments}</span></span>
+                                <span className="opacity-80">朋友圈 <span className="opacity-100">{userStats.moments}</span></span>
                                 <span className="opacity-20 text-[calc(10px*var(--app-text-scale,1))] transform scale-y-125">|</span>
-                                <span className="opacity-80">訪客 <span className="font-bold opacity-100">{userStats.visitors}</span></span>
+                                <span className="opacity-80">訪客 <span className="opacity-100">{userStats.visitors}</span></span>
                             </div>
                         </div>
                     </div>
@@ -345,14 +345,14 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                     >
                         <div className="relative flex items-start justify-between gap-4">
                             <div>
-                                <div className="ts-11 font-semibold opacity-70 tracking-[0.18em] uppercase">實際餘額</div>
+                                <div className="ts-11 opacity-70 tracking-[0.18em] uppercase">實際餘額</div>
                                 <div className="user-profile-balance ts-30 mt-2">{walletSummary.totalLabel}</div>
                             </div>
-                            <span className="ts-11 font-semibold opacity-70 tracking-[0.18em] shrink-0">{walletSummary.cardCount} 張銀行卡</span>
+                            <span className="ts-11 opacity-70 tracking-[0.18em] shrink-0">{walletSummary.cardCount} 張銀行卡</span>
                         </div>
                         <div className="relative flex items-center justify-between gap-3">
                             <span className="ts-12 opacity-75">餘額管理 · 銀行卡與明細</span>
-                            <span className="h-8 px-3 rounded-full bg-[var(--c-card)] border border-[var(--c-card-border)] ts-12 font-semibold flex items-center gap-1 text-[var(--c-text-title)]">
+                            <span className="h-8 px-3 rounded-full bg-[var(--c-card)] border border-[var(--c-card-border)] ts-12 flex items-center gap-1 text-[var(--c-text-title)]">
                                 檢視
                                 <ChevronRight size={14} />
                             </span>
@@ -365,19 +365,19 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                             <div className="user-profile-tool w-[42px] h-[42px] flex items-center justify-center">
                                 <Radio size={22} strokeWidth={1.3} />
                             </div>
-                            <span className="ts-12 font-semibold text-[var(--c-text-title)]">朋友圈互動</span>
+                            <span className="ts-12 text-[var(--c-text-title)]">朋友圈互動</span>
                         </button>
                         <button className="flex flex-col items-center gap-2 flex-1" onClick={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: true })); setShowStickerManager(true); }}>
                             <div className="user-profile-tool w-[42px] h-[42px] flex items-center justify-center">
                                 <Sticker size={22} strokeWidth={1.3} />
                             </div>
-                            <span className="ts-12 font-semibold text-[var(--c-text-title)]">表情包收藏</span>
+                            <span className="ts-12 text-[var(--c-text-title)]">表情包收藏</span>
                         </button>
                         <button className="flex flex-col items-center gap-2 flex-1" onClick={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: true })); setShowCSSEditor(true); }}>
                             <div className="user-profile-tool w-[42px] h-[42px] flex items-center justify-center">
                                 <Palette size={22} strokeWidth={1.3} />
                             </div>
-                            <span className="ts-12 font-semibold text-[var(--c-text-title)]">外觀 CSS</span>
+                            <span className="ts-12 text-[var(--c-text-title)]">外觀 CSS</span>
                         </button>
                     </div>
 
@@ -386,7 +386,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                         <button className="flex items-center gap-3 py-3.5 w-full" onClick={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: true })); setShowFollowUpEditor(true); }}>
                             <Send size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
-                                <span className="ts-14 font-semibold text-[var(--c-text-title)]">追發規則與延遲控制</span>
+                                <span className="ts-14 text-[var(--c-text-title)]">追發規則與延遲控制</span>
                                 <span className="ts-11 text-[var(--c-text)] opacity-70">設定角色的主動回覆頻率與時間間隔</span>
                             </div>
                             <ChevronRight size={16} className="text-[var(--c-icon)] opacity-50" />
@@ -394,7 +394,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                         <button className="flex items-center gap-3 py-3.5 w-full border-t border-[color-mix(in_srgb,var(--c-card-border)_20%,transparent)]" onClick={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: true })); setShowPushSettings(true); }}>
                             <Satellite size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
-                                <span className="ts-14 font-semibold text-[var(--c-text-title)]">離線推送與定時訊息</span>
+                                <span className="ts-14 text-[var(--c-text-title)]">離線推送與定時訊息</span>
                                 <span className="ts-11 text-[var(--c-text)] opacity-70">關掉 App 也能收到推送、安靜時段、定時主動訊息</span>
                             </div>
                             <ChevronRight size={16} className="text-[var(--c-icon)] opacity-50" />
@@ -402,7 +402,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                         <button className="flex items-center gap-3 py-3.5 w-full border-t border-[color-mix(in_srgb,var(--c-card-border)_20%,transparent)]" onClick={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: true })); setShowGlobalChatInfo(true); }}>
                             <SlidersHorizontal size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
-                                <span className="ts-14 font-semibold text-[var(--c-text-title)]">全域聊天資訊</span>
+                                <span className="ts-14 text-[var(--c-text-title)]">全域聊天資訊</span>
                                 <span className="ts-11 text-[var(--c-text)] opacity-70">私聊預設頭像、狀態列、背景、CSS 與最近圖片</span>
                             </div>
                             <ChevronRight size={16} className="text-[var(--c-icon)] opacity-50" />
@@ -414,7 +414,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                         <div className="flex items-center gap-3 py-3 w-full border-b border-[color-mix(in_srgb,var(--c-card-border)_20%,transparent)]">
                             <Keyboard size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
-                                <span className="ts-14 font-semibold text-[var(--c-text-title)]">Enter 傳送</span>
+                                <span className="ts-14 text-[var(--c-text-title)]">Enter 傳送</span>
                                 <span className="ts-11 text-[var(--c-text)] opacity-70">開啟後 Enter 傳送，Shift+Enter 換行</span>
                             </div>
                             <Toggle checked={enterToSendEnabled} onChange={handleEnterToSendToggle} label="Enter 傳送" />
@@ -423,7 +423,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                         <div className="flex items-center gap-3 py-3 w-full">
                             <Vibrate size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
-                                <span className="ts-14 font-semibold text-[var(--c-text-title)]">語音／視訊來電震動</span>
+                                <span className="ts-14 text-[var(--c-text-title)]">語音／視訊來電震動</span>
                                 <span className="ts-11 text-[var(--c-text)] opacity-70">角色來電等待接聽時手機震動（iOS 網頁不支援震動）</span>
                             </div>
                             <Toggle checked={callVibrationEnabled} onChange={handleCallVibrationToggle} label="語音／視訊來電震動" />
@@ -436,7 +436,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                         <button className="flex items-center gap-3 py-3.5 w-full border-b border-[color-mix(in_srgb,var(--c-card-border)_20%,transparent)]" onClick={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: true })); setShowPluginManager(true); }}>
                             <Puzzle size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
-                                <span className="ts-14 font-semibold text-[var(--c-text-title)]">擴充套件外掛</span>
+                                <span className="ts-14 text-[var(--c-text-title)]">擴充套件外掛</span>
                                 <span className="ts-11 text-[var(--c-text)] opacity-70">JS 外掛攔截聊天管線、注入提示詞、自由渲染介面</span>
                             </div>
                             <ChevronRight size={16} className="text-[var(--c-icon)] opacity-50" />
@@ -445,7 +445,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                         <button className="flex items-center gap-3 py-3.5 w-full" onClick={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: true })); setShowApiLog(true); }}>
                             <FileCode2 size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
-                                <span className="ts-14 font-semibold text-[var(--c-text-title)]">底層呼叫大模型日誌</span>
+                                <span className="ts-14 text-[var(--c-text-title)]">底層呼叫大模型日誌</span>
                                 <span className="ts-11 text-[var(--c-text)] opacity-70">檢視網路通訊中大模型的原始資料流</span>
                             </div>
                             <ChevronRight size={16} className="text-[var(--c-icon)] opacity-50" />
@@ -704,7 +704,7 @@ function ApiLogViewer({ onBack }: { onBack: () => void }) {
                                     <div className="modal-header" data-ui="modal-header">
                                         <button
                                             type="button"
-                                            className="ui-bare-btn ts-12 font-semibold text-[var(--c-icon-active)]"
+                                            className="ui-bare-btn ts-12 text-[var(--c-icon-active)]"
                                             onClick={toggleAll}
                                         >
                                             {allChecked ? "全不選" : "全選"}
@@ -753,11 +753,11 @@ function ApiLogViewer({ onBack }: { onBack: () => void }) {
                                             <div className="menu-label-group">
                                                 <div className="flex items-center gap-2 flex-wrap">
                                                     {log.characterName && (
-                                                        <span className="ts-11 font-semibold text-[var(--c-on-active,#fff)] bg-[var(--c-icon-active)] rounded-[4px] px-[6px] py-[1px] shrink-0">
+                                                        <span className="ts-11 text-[var(--c-on-active,#fff)] bg-[var(--c-icon-active)] rounded-[4px] px-[6px] py-[1px] shrink-0">
                                                             {log.characterName}
                                                         </span>
                                                     )}
-                                                    <span className="menu-label font-semibold">{formatTime(log.timestamp)}</span>
+                                                    <span className="menu-label">{formatTime(log.timestamp)}</span>
                                                     <span className="menu-desc">{log.messages.length} 則訊息</span>
                                                 </div>
                                                 <div className="menu-desc mt-1 flex gap-3 flex-wrap">
@@ -778,13 +778,13 @@ function ApiLogViewer({ onBack }: { onBack: () => void }) {
 
                                         {isOpen && (
                                             <div className="api-log-panel">
-                                                <div className="font-bold px-1 pt-3 pb-2 text-[var(--c-warning)]">
+                                                <div className="px-1 pt-3 pb-2 text-[var(--c-warning)]">
                                                     提示詞（{log.messages.length} 則訊息）
                                                 </div>
                                                 {log.messages.map((m, i) => (
                                                     <div key={i} className="api-log-entry" data-role={m.role}>
                                                         <div className="flex items-center gap-[6px] mb-1 flex-wrap">
-                                                            <span className="font-bold text-[var(--log-role-color)]">
+                                                            <span className="text-[var(--log-role-color)]">
                                                                 [{i}] {m.role}
                                                             </span>
                                                             {(m as any).marker && (
@@ -800,7 +800,7 @@ function ApiLogViewer({ onBack }: { onBack: () => void }) {
                                                 ))}
                                                 {log.reasoning && (
                                                     <>
-                                                        <div className="font-bold px-1 pt-3 pb-2 text-[var(--c-warning)]">
+                                                        <div className="px-1 pt-3 pb-2 text-[var(--c-warning)]">
                                                             思維鏈（Reasoning）
                                                         </div>
                                                         <div className="api-log-reasoning whitespace-pre-wrap break-all leading-[1.4]">
@@ -808,7 +808,7 @@ function ApiLogViewer({ onBack }: { onBack: () => void }) {
                                                         </div>
                                                     </>
                                                 )}
-                                                <div className="font-bold mt-3 mb-[6px] text-[var(--c-danger)]">AI 原始回覆</div>
+                                                <div className="mt-3 mb-[6px] text-[var(--c-danger)]">AI 原始回覆</div>
                                                 <div className="api-log-response whitespace-pre-wrap break-all leading-[1.4]">
                                                     {log.rawResponse}
                                                 </div>
@@ -1155,7 +1155,7 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
             {editingBilingualPrompt && (
                 <div className="modal-overlay">
                     <div className="modal-dialog chat-bilingual-prompt-dialog">
-                        <div className="ts-17 font-semibold text-center text-[var(--c-text)]">朋友圈雙語提示詞</div>
+                        <div className="ts-17 text-center text-[var(--c-text)]">朋友圈雙語提示詞</div>
                         <textarea
                             className="ui-input chat-bilingual-prompt-textarea"
                             value={bilingualPromptDraft}

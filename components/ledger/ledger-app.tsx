@@ -1,6 +1,7 @@
 // components/ledger/ledger-app.tsx — 記帳：收支、月預算、分類合計與角色月底回顧。
 "use client";
 
+import { MONEY_HINT, readBudget, readMoney } from "@/lib/number-draft";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Ellipsis, Trash2, X } from "lucide-react";
 import { BagIcon, BowlIcon, BusIcon, CalendarIcon, HouseIcon, MoreIcon, PadIcon, PencilIcon, PlusIcon, WalletIcon } from "@/components/ledger/ledger-icons";
@@ -94,7 +95,9 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(() => localDateString());
+  const [amountNote, setAmountNote] = useState("");
   const [budgetText, setBudgetText] = useState("");
+  const [budgetNote, setBudgetNote] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [shown, setShown] = useState(LIST_PAGE);
   const [chars, setChars] = useState<CharLite[]>([]);
@@ -165,15 +168,16 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
   };
 
   const add = () => {
-    const value = Number(amount);
-    if (!Number.isFinite(value) || value <= 0) {
+    const money = readMoney(amount);
+    setAmountNote(money.error ?? "");
+    if (money.error) {
       amountRef.current?.focus();
       return;
     }
     const entry = {
       id: `le_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       type: kind,
-      amount: Math.round(value * 100) / 100,
+      amount: money.amount,
       category: kind === "income" ? INCOME_CATEGORY : category,
       note: note.trim().slice(0, 60),
       date: date || localDateString(),
@@ -185,15 +189,20 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
     setMonth(entry.date.slice(0, 7));
   };
 
-  const budgetUnchanged = (() => { const v = Number(budgetText.trim() || 0); return (Number.isFinite(v) && v > 0 ? v : 0) === data.budget; })();
+  const budgetUnchanged = readBudget(budgetText) === data.budget;
 
   const saveBudget = () => {
-    const v = Number(budgetText);
-    commit({ ...data, budget: Number.isFinite(v) && v > 0 ? v : 0 });
+    const budget = readBudget(budgetText);
+    // 看不懂就不存，原本的預算留著
+    if (budget === null) { setBudgetNote(true); return; }
+    setBudgetNote(false);
+    setBudgetText(budget > 0 ? String(budget) : "");
+    commit({ ...data, budget });
     setEditingBudget(false);
   };
 
   const closeBudget = () => {
+    setBudgetNote(false);
     setBudgetText(data.budget > 0 ? String(data.budget) : "");
     setEditingBudget(false);
   };
@@ -291,7 +300,7 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
               <>
                 <label className="ledger-budget-label" htmlFor="ledger-budget">這個月的零用錢</label>
                 <span className="ledger-budget-edit">
-                  <input id="ledger-budget" autoFocus className="ledger-input" inputMode="decimal" placeholder="設一個數字" value={budgetText} onChange={e => setBudgetText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !budgetUnchanged) saveBudget(); if (e.key === "Escape") closeBudget(); }} />
+                  <input id="ledger-budget" autoFocus className="ledger-input" inputMode="decimal" placeholder="設一個數字" value={budgetText} onChange={e => { setBudgetText(e.target.value); setBudgetNote(false); }} onKeyDown={e => { if (e.key === "Enter" && !budgetUnchanged) saveBudget(); if (e.key === "Escape") closeBudget(); }} />
                   {/* 數字沒改時顯示「已存」且不能按，免得按了看起來沒反應 */}
                   <button type="button" className="ledger-text-btn" disabled={budgetUnchanged} onClick={saveBudget}>{budgetUnchanged && data.budget > 0 ? "已存" : "存"}</button>
                   <button type="button" className="ledger-icon-btn" aria-label="收起" onClick={closeBudget}><X size={18} strokeWidth={1.2} aria-hidden="true" /></button>
@@ -305,11 +314,13 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
               </button>
             )}
           </div>
+          {editingBudget && budgetNote && <p className="ledger-hint" role="alert">{MONEY_HINT}；清空就是不設預算</p>}
           <div className="ledger-kinds" data-kind={kind}>
             <button type="button" className="ledger-kind" aria-pressed={kind === "expense"} onClick={() => chooseKind("expense")}>花出去</button>
             <button type="button" className="ledger-kind" aria-pressed={kind === "income"} onClick={() => chooseKind("income")}>收進來</button>
           </div>
-          <input ref={amountRef} className="ledger-input ledger-amount" aria-label="多少錢" inputMode="decimal" placeholder="多少錢" value={amount} onChange={e => setAmount(e.target.value)} onKeyDown={e => { if (e.key === "Enter") add(); }} />
+          <input ref={amountRef} className="ledger-input ledger-amount" aria-label="多少錢" inputMode="decimal" placeholder="多少錢" value={amount} onChange={e => { setAmount(e.target.value); setAmountNote(""); }} onKeyDown={e => { if (e.key === "Enter") add(); }} />
+          {amountNote && <p className="ledger-hint" role="alert">{amountNote}</p>}
           <div key={kind} className="ledger-cats" data-single={categories.length === 1 ? "1" : "0"}>
             {categories.map(c => (
               <button key={c} type="button" className="ledger-cat-btn" aria-pressed={category === c} onClick={() => setCategory(c)}><CategoryIcon name={c} size={24.5} /><span>{c}</span></button>

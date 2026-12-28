@@ -617,7 +617,7 @@ export function CheckPhoneDouyinPage({
               color={selectedTab === "liked" ? "#ff2c55" : "#fff"}
             />
             {hasCount(video.likeCount) ? (
-              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 500 }}>
+              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>
                 {formatCount(video.likeCount)}
               </span>
             ) : null}
@@ -643,7 +643,7 @@ export function CheckPhoneDouyinPage({
               color="#fff"
               style={{ transform: "scaleX(-1)" }}
             />
-            <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 500 }}>
+            <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>
               {formatCount(video.commentCount ?? video.comments.length)}
             </span>
           </button>
@@ -655,7 +655,7 @@ export function CheckPhoneDouyinPage({
               color={selectedTab === "saved" ? "#fcd34d" : "#fff"}
             />
             {hasCount(video.saveCount) ? (
-              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 500 }}>
+              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>
                 {formatCount(video.saveCount)}
               </span>
             ) : null}
@@ -663,7 +663,7 @@ export function CheckPhoneDouyinPage({
 
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }}>
             <PhosphorShareFat size={30} weight="fill" color="#fff" />
-            <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 500 }}>分享</span>
+            <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>分享</span>
           </div>
         </div>
 
@@ -676,13 +676,13 @@ export function CheckPhoneDouyinPage({
             zIndex: 60,
           }}
         >
-          <h3 style={{ fontSize: "calc(17px*var(--app-text-scale,1))", fontWeight: 600, margin: "0 0 8px 0" }}>
+          <h3 style={{ fontSize: "calc(17px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", margin: "0 0 8px 0" }}>
             @{videoAuthor}
           </h3>
           <div
             style={{
               fontSize: "calc(14px*var(--app-text-scale,1))",
-              fontWeight: 650,
+              fontWeight: "var(--float-weight, 400)",
               lineHeight: 1.32,
               margin: "0 0 4px 0",
               display: "-webkit-box",
@@ -742,7 +742,7 @@ export function CheckPhoneDouyinPage({
                       padding: 0,
                       fontSize: "inherit",
                       lineHeight: "inherit",
-                      fontWeight: 650,
+                      fontWeight: "var(--float-weight, 400)",
                     }}
                   >
                     {captionExpanded ? "收起" : "展開"}
@@ -1063,7 +1063,7 @@ export function CheckPhoneDouyinPage({
                   borderRadius: "4px",
                   padding: "8px 16px",
                   fontSize: "calc(13px*var(--app-text-scale,1))",
-                  fontWeight: 500,
+                  fontWeight: "var(--float-weight, 400)",
                 }}
               >
                 編輯主頁

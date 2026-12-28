@@ -72,7 +72,7 @@
   height: 23px;
   padding: 0 7px;
   font-size: calc(11px * var(--app-text-scale, 1));
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
   border-radius: 999px;
   background: rgb(10 20 47 / 66%);
   color: #ffffff;
@@ -131,7 +131,7 @@
   background: rgba(0, 0, 0, 0.55);
   color: #ffffff;
   font-size: calc(12px * var(--app-text-scale, 1));
-  font-weight: 550;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0.5px;
   pointer-events: none;
 }
@@ -368,7 +368,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
 
 .xhs-profile .cp-xhs-profile-tabs button.is-active {
   color: var(--xhs-heart);
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 
 .xhs-profile .cp-xhs-profile-tabs button.is-active::after {
@@ -401,7 +401,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   color: #ffffff;
   box-shadow: 0 8px 18px rgba(255, 45, 71, 0.2);
   font-size: calc(12px*var(--app-text-scale,1));
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0;
 }
 
@@ -517,7 +517,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   background: transparent;
   color: var(--c-text);
   font-size: calc(12px*var(--app-text-scale,1));
-  font-weight: 550;
+  font-weight: var(--float-weight, 400);
   line-height: 1;
 }
 
@@ -537,7 +537,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   background: transparent;
   color: rgba(255, 255, 255, 0.72);
   font-size: calc(12px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
 }
 
 .xhs-detail-comment-section {
@@ -558,7 +558,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   background: #f5f5f5;
   color: #6d737d;
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 520;
+  font-weight: var(--float-weight, 400);
   cursor: pointer;
   transition:
     background 160ms ease,
@@ -673,7 +673,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   background: #ff2442;
   color: #ffffff;
   font-size: calc(12px*var(--app-text-scale,1));
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
 }
 
 .xhs-detail-send-btn:disabled {
@@ -760,7 +760,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   background: transparent;
   color: rgba(255, 255, 255, 0.82);
   font: inherit;
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -808,7 +808,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
 
 .xhs-message-toolbar strong {
   font-size: calc(16px*var(--app-text-scale,1));
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
 }
 
 .xhs-message-toolbar button,
@@ -877,7 +877,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
 .xhs-message-section-title strong {
   color: #1f1f1f;
   font-size: calc(14px*var(--app-text-scale,1));
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
 }
 
 .xhs-message-expanded-panel header span,
@@ -921,7 +921,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   overflow: hidden;
   color: #1f1f1f;
   font-size: calc(14px*var(--app-text-scale,1));
-  font-weight: 520;
+  font-weight: var(--float-weight, 400);
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1035,7 +1035,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   overflow: hidden;
   color: #202124;
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1049,7 +1049,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   color: #a2a5ad;
   font-size: calc(11px*var(--app-text-scale,1));
   font-style: normal;
-  font-weight: 520;
+  font-weight: var(--float-weight, 400);
   line-height: 1.2;
 }
 
@@ -1221,7 +1221,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
 
 .xhs-confirm-sheet > header strong {
   font-size: calc(15px*var(--app-text-scale,1));
-  font-weight: 750;
+  font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
 }
 
@@ -1230,7 +1230,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   min-height: 34px;
   color: var(--c-text);
   font-size: calc(14px*var(--app-text-scale,1));
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
   border-radius: 9px;
 }
 
@@ -1266,7 +1266,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   background: var(--c-input);
   color: var(--c-text);
   font-size: calc(14px*var(--app-text-scale,1));
-  font-weight: 750;
+  font-weight: var(--float-weight, 400);
   transition:
     transform 180ms ease,
     background 180ms ease,
@@ -1316,7 +1316,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
 .xhs-detail-sheet > header span,
 .xhs-form-sheet > header strong {
   font-size: calc(14px*var(--app-text-scale,1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   color: #17181c;
 }
 
@@ -1327,7 +1327,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   padding: 0;
   color: #7d828c;
   font-size: calc(14px*var(--app-text-scale,1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   border-radius: 8px;
   transition: all 0.2s;
 }
@@ -1356,7 +1356,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   font-size: calc(19px*var(--app-text-scale,1));
   line-height: 1.32;
   color: #111111;
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 
 .xhs-detail-content p {
@@ -1440,7 +1440,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
 .xhs-comment-time {
   color: #a5a9b0;
   font-size: calc(11px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   line-height: 1;
   white-space: nowrap;
 }
@@ -1458,7 +1458,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   background: transparent;
   color: #9a9fa8;
   font-size: calc(11px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
 }
 
 .xhs-comment-vote-btn {
@@ -1481,7 +1481,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
 
 .xhs-comment-vote-btn span {
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 560;
+  font-weight: var(--float-weight, 400);
   line-height: 1;
 }
 
@@ -1595,7 +1595,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   background: transparent;
   color: #ff2442;
   font-size: calc(12px*var(--app-text-scale,1));
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
 }
 
 .xhs-comment-input-row button:disabled {
@@ -1695,7 +1695,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   background: #ffffff;
   color: #2c2f36;
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
 }
 
 .xhs-comment-mention-panel button:disabled {
@@ -1749,7 +1749,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   background: #ffb8c3;
   color: #ffffff;
   font-size: calc(15px*var(--app-text-scale,1));
-  font-weight: 720;
+  font-weight: var(--float-weight, 400);
   transition:
     transform 160ms ease,
     background 160ms ease,
@@ -1777,7 +1777,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   margin-top: 14px;
   color: #333842;
   font-size: calc(12px*var(--app-text-scale,1));
-  font-weight: 650;
+  font-weight: var(--float-weight, 400);
 }
 
 .xhs-form-sheet input,
@@ -1843,7 +1843,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   background: #f4f5f7;
   color: #303640;
   font-size: calc(14px*var(--app-text-scale,1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   transition: all 0.2s ease;
 }
 
@@ -1996,7 +1996,7 @@ button.xhs-secondary-btn:hover {
 
 .xhs-publish-sheet > header strong {
   font-size: calc(15px*var(--app-text-scale,1));
-  font-weight: 550;
+  font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   letter-spacing: 0.4px;
   line-height: 1;
@@ -2099,7 +2099,7 @@ button.xhs-secondary-btn:hover {
 
 .xhs-publish-placeholder span {
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   color: var(--c-text);
   letter-spacing: 0.2px;
 }
@@ -2117,7 +2117,7 @@ button.xhs-secondary-btn:hover {
   padding: 6px 12px;
   border-radius: 999px;
   font-size: calc(11.5px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   color: #8a8f97;
   letter-spacing: 0.4px;
   cursor: pointer;
@@ -2140,7 +2140,7 @@ button.xhs-secondary-btn:hover {
 .xhs-publish-field label {
   padding-left: 3px;
   font-size: calc(11.5px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   color: var(--c-text);
   letter-spacing: 0.2px;
 }
@@ -2177,7 +2177,7 @@ button.xhs-secondary-btn:hover {
 
 .xhs-publish-title-input {
   font-size: calc(15px*var(--app-text-scale,1));
-  font-weight: 550;
+  font-weight: var(--float-weight, 400);
   border: 0;
   border-bottom: 1px solid rgba(0, 0, 0, 0.06);
   padding: 10px 2px;
@@ -2229,7 +2229,7 @@ button.xhs-secondary-btn:hover {
 
 .xhs-publish-tag-input span {
   color: #ff2442;
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   font-size: calc(14px*var(--app-text-scale,1));
   line-height: 1;
 }
@@ -2270,7 +2270,7 @@ button.xhs-secondary-btn:hover {
   border-radius: 999px;
   font: inherit;
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0.4px;
   cursor: pointer;
   box-shadow: 0 6px 14px rgba(255, 36, 66, 0.22);
@@ -2320,7 +2320,7 @@ button.xhs-secondary-btn:hover {
   border-radius: 999px;
   font: inherit;
   font-size: calc(12px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0.4px;
   cursor: pointer;
   transition:
@@ -2365,7 +2365,7 @@ button.xhs-secondary-btn:hover {
   padding: 22px;
   text-align: center;
   font-size: calc(15px*var(--app-text-scale,1));
-  font-weight: 550;
+  font-weight: var(--float-weight, 400);
   font-style: normal;
   color: var(--c-icon-active);
   white-space: pre-wrap;
@@ -2419,7 +2419,7 @@ button.xhs-secondary-btn:hover {
 
 .xhs-profile-edit-header strong {
   font-size: calc(15px*var(--app-text-scale,1));
-  font-weight: 550;
+  font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   letter-spacing: 0.4px;
   line-height: 1;
@@ -2444,7 +2444,7 @@ button.xhs-secondary-btn:hover {
   border-radius: 999px;
   font: inherit;
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0.4px;
   cursor: pointer;
   transition:
@@ -2515,14 +2515,14 @@ button.xhs-secondary-btn:hover {
   overflow: hidden;
   background: var(--c-input);
   font-size: calc(22px*var(--app-text-scale,1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
 }
 
 .xhs-profile-edit-hero-name {
   margin-top: 12px;
   font-size: calc(14.5px*var(--app-text-scale,1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   letter-spacing: 0.2px;
   max-width: 240px;
@@ -2535,7 +2535,7 @@ button.xhs-secondary-btn:hover {
   margin-top: 3px;
   font-size: calc(11px*var(--app-text-scale,1));
   color: var(--c-text);
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0.3px;
 }
 
@@ -2553,7 +2553,7 @@ button.xhs-secondary-btn:hover {
   padding-left: 3px;
   margin-bottom: 5px;
   font-size: calc(9.5px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   color: var(--c-text);
   letter-spacing: 2.2px;
   text-transform: uppercase;
@@ -2693,7 +2693,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 
 .xhs-profile-edit-stats label > span {
   font-size: calc(8.5px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   color: var(--c-text);
   letter-spacing: 1.3px;
   text-transform: uppercase;
@@ -2708,7 +2708,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   outline: none;
   font: inherit;
   font-size: calc(15px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   text-align: left;
   font-variant-numeric: tabular-nums;
@@ -2780,7 +2780,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   background: var(--c-input);
   color: var(--c-text-title);
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 500;
+  font-weight: var(--float-weight, 400);
   overflow: hidden;
   box-shadow: inset 0 0 0 0 transparent;
   transition: box-shadow 180ms ease, transform 160ms ease;
@@ -2845,7 +2845,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 .xhs-settings-toggle-row strong {
   display: block;
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   line-height: 1.25;
 }
@@ -2950,7 +2950,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   transition: background 130ms ease;
 }
 .xhs-app button.cp-xhs-header-title::before { content: ""; position: absolute; inset: -5px 0; }
-.xhs-app .cp-xhs-header-title.is-active { color: var(--c-text-title); font-weight: 700; }
+.xhs-app .cp-xhs-header-title.is-active { color: var(--c-text-title); font-weight: var(--float-weight, 400); }
 
 .xhs-app .cp-xhs-header-title.is-active::after { content: none; }
 .xhs-app .cp-appbar-actions, .xhs-app .cp-xhs-appbar .cp-float-back { flex-shrink: 0; }
@@ -2981,7 +2981,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   border-color: var(--ui-hairline);
 }
 .xhs-app .cp-xhs-tab { color: var(--c-text); }
-.xhs-app .cp-xhs-tab.is-active { color: var(--xhs-heart); font-weight: 750; }
+.xhs-app .cp-xhs-tab.is-active { color: var(--xhs-heart); font-weight: var(--float-weight, 400); }
 
 .xhs-app .cp-xhs-waterfall-grid {
   padding-inline: 5px;
@@ -3023,7 +3023,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 .xhs-app .cp-xhs-cover--graphite { --xhs-tint: var(--c-text); }
 .xhs-app .cp-xhs-cover--blush { --xhs-tint: color-mix(in srgb, var(--ui-iris) 72%, var(--xhs-heart)); }
 .xhs-app .cp-xhs-note-body { padding: 10px 12px 12px; }
-.xhs-app .cp-xhs-note-body strong { font-weight: 680; color: var(--c-text-title); line-height: 1.5; }
+.xhs-app .cp-xhs-note-body strong { font-weight: var(--float-weight, 400); color: var(--c-text-title); line-height: 1.5; }
 .xhs-app .cp-xhs-note-foot { gap: 6px; color: var(--c-text); }
 .xhs-app .cp-xhs-note-author span { max-width: none; }
 .xhs-app .cp-xhs-note-foot em { flex: none; gap: 3px; }
@@ -3044,7 +3044,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 }
 .xhs-photo-sketch { width: 112px; margin-bottom: 8px; }
 .xhs-app .cp-xhs-status > span { color: var(--c-text); }
-.xhs-app .cp-xhs-status p { margin: 0; color: var(--c-text-title); font-weight: 700; }
+.xhs-app .cp-xhs-status p { margin: 0; color: var(--c-text-title); font-weight: var(--float-weight, 400); }
 
 /* 詳情頁與通知，輸入工具列維持原樣。 */
 .xhs-app .cp-xhs-note-detail-header,
@@ -3291,7 +3291,8 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   min-height: 52px; font: 400 var(--art-body)/1.4 var(--float-art-serif-regular);
   letter-spacing: .045em; color: var(--c-text);
 }
-.xhs-app .xhs-tabbar .cp-xhs-tab.is-active { color: var(--c-text-title); font-family: var(--float-art-serif-regular); }
+/* 選中的那一頁用上面分頁底線的珊瑚色；字不加粗，只靠顏色看得出來 */
+.xhs-app .xhs-tabbar .cp-xhs-tab.is-active { color: var(--xhs-tab-accent); font-family: var(--float-art-serif-regular); }
 .xhs-app .xhs-tabbar .cp-xhs-tab-inner { box-shadow: none; background: transparent; }
 .xhs-app .xhs-tabbar .cp-xhs-tab-publish-inner {
   width: 43px; height: 28px; border-radius: 12px; background: #e6796c;
@@ -3360,7 +3361,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 .xhs-app .xhs-tabbar .cp-xhs-tab.is-active,
 .xhs-app .cp-xhs-profile-tabs button.is-active {
   font-family: var(--app-font-family, var(--float-sans));
-  font-weight: 600;
+  font-weight: var(--float-weight, 400);
 }
 .xhs-app .xhs-tabbar { position: relative; z-index: 2; }
 .xhs-app .xhs-tabbar::before {

@@ -51,7 +51,7 @@ main.app-root.account-gate-root {
   background: transparent;
   color: var(--c-text);
   font-size: calc(13px*var(--app-text-scale,1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -80,7 +80,7 @@ main.app-root.account-gate-root {
   display: block;
   color: var(--c-text);
   font-size: calc(11px*var(--app-text-scale,1));
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0.18em;
 }
 
@@ -89,7 +89,7 @@ main.app-root.account-gate-root {
   color: var(--c-text-title);
   font-size: calc(28px * var(--app-text-scale, 1));
   line-height: 1.15;
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   letter-spacing: 0;
 }
 
@@ -115,7 +115,7 @@ main.app-root.account-gate-root {
 .account-gate-form label span {
   color: var(--c-text);
   font-size: calc(12px*var(--app-text-scale,1));
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 
 .account-gate-form input {
@@ -147,7 +147,7 @@ main.app-root.account-gate-root {
   background: var(--c-text-title);
   color: var(--c-panel);
   font-size: calc(15px*var(--app-text-scale,1));
-  font-weight: 800;
+  font-weight: var(--float-weight, 400);
   margin-top: 2px;
   touch-action: manipulation;
 }

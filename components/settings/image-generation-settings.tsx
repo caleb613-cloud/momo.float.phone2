@@ -549,7 +549,7 @@ export function ImageGenerationSettings() {
     return (
         <div className="flex flex-col gap-6 pb-8">
             <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">影像生成 API</h2>
+                <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">影像生成 API</h2>
             </div>
 
             <div className="menu-group">
@@ -624,7 +624,7 @@ export function ImageGenerationSettings() {
                         {/* 預設管理欄 */}
                         <div className="flex flex-col gap-2 rounded-xl bg-[var(--c-input)]/40 p-3 border border-[var(--c-card-border)]">
                             <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                <label className="menu-label text-sm font-semibold">NovelAI 參數預設</label>
+                                <label className="menu-label text-sm">NovelAI 參數預設</label>
                                 <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                                     <button
                                         type="button"
@@ -812,7 +812,7 @@ export function ImageGenerationSettings() {
                                     onChange={(e) => updateActivePreset({ qualityToggle: e.target.checked })}
                                     className="rounded border-[var(--c-card-border)]"
                                 />
-                                <span className="text-xs font-medium">啟用品質詞</span>
+                                <span className="text-xs">啟用品質詞</span>
                             </label>
                             <label className="flex min-h-11 items-center gap-2 cursor-pointer">
                                 <input
@@ -821,7 +821,7 @@ export function ImageGenerationSettings() {
                                     onChange={(e) => updateActivePreset({ smea: e.target.checked })}
                                     className="rounded border-[var(--c-card-border)]"
                                 />
-                                <span className="text-xs font-medium">啟用 SMEA</span>
+                                <span className="text-xs">啟用 SMEA</span>
                             </label>
                         </div>
                     </>
@@ -830,7 +830,7 @@ export function ImageGenerationSettings() {
                     <>
                         <div className="flex flex-col gap-2 rounded-xl bg-[var(--c-input)]/40 p-3 border border-[var(--c-card-border)]">
                             <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                <label className="menu-label text-sm font-semibold">OpenAI API 設定預設</label>
+                                <label className="menu-label text-sm">OpenAI API 設定預設</label>
                                 <div className="grid grid-cols-2 gap-2 sm:flex">
                                     <button type="button" onClick={addOpenAiPreset} className="ui-btn ui-btn-soft-action min-h-11 !px-3 !py-2 text-xs flex items-center gap-1"><Plus size={14} />新增預設</button>
                                     {openaiPresets.length > 1 && <button type="button" onClick={() => setPendingDeleteOpenAiPresetId(activeOpenAiPresetId)} className="ui-btn ui-btn-danger min-h-11 !px-3 !py-2 text-xs flex items-center gap-1"><Trash2 size={14} />刪除預設</button>}
@@ -1122,7 +1122,7 @@ export function ImageGenerationSettings() {
                                         ) : character.avatar ? (
                                             <img src={character.avatar} alt="" className="h-full w-full object-cover" />
                                         ) : (
-                                            <span className="flex h-full w-full items-center justify-center ts-13 font-semibold text-[var(--c-icon)]">
+                                            <span className="flex h-full w-full items-center justify-center ts-13 text-[var(--c-icon)]">
                                                 {character.name.slice(0, 1)}
                                             </span>
                                         )}

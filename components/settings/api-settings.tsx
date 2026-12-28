@@ -290,7 +290,7 @@ export function ApiSettings() {
     return (
         <div className="flex flex-col gap-6">
             <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">API 設定</h2>
+                <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">API 設定</h2>
             </div>
 
             {configs.length === 0 ? (
@@ -298,7 +298,7 @@ export function ApiSettings() {
                     <div className="ui-icon-circle">
                         <AlertCircle size={24} />
                     </div>
-                    <span className="menu-label font-semibold">沒有 API 設定</span>
+                    <span className="menu-label">沒有 API 設定</span>
                     <span className="menu-desc max-w-[240px]">
                         設定 API 金鑰和模型以連線到 AI 服務。
                     </span>
@@ -326,7 +326,7 @@ export function ApiSettings() {
                             }}
                         >
                             <div className="min-w-0 flex flex-col gap-1">
-                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
+                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
                                 <span className="menu-desc truncate">{!config.apiKey ? "還沒填 API Key" : config.defaultModel || "還沒選模型"}</span>
                             </div>
                             <div className="flex gap-2 shrink-0 items-center justify-end">
@@ -360,7 +360,7 @@ export function ApiSettings() {
             )}
 
             <div className="ui-config-card flex flex-col gap-2" style={{ padding: "12px" }}>
-                <span className="text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">網頁搜尋 API（Brave Search）</span>
+                <span className="text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">網頁搜尋 API（Brave Search）</span>
                 <span className="menu-desc">小手機查網頁用的搜尋 API。免費方案每月 $5 額度，約 1000 次搜尋，到 brave.com/search/api 註冊後把 Key 貼在下面，儲存後立即生效。沒填時會改用免費網頁搜尋（常被搜尋引擎擋下）。</span>
                 <div className="flex flex-col gap-1">
                     <label className="menu-desc ml-1">Brave Search API Key</label>
@@ -530,7 +530,7 @@ export function ApiSettings() {
                                             className="ui-toggle-row mt-2 overflow-visible"
                                             style={{ display: "block", position: "relative", height: "auto", flexShrink: 0, padding: "14px 76px 14px 16px" }}
                                         >
-                                            <span className="menu-label font-medium">啟用原生工具呼叫</span>
+                                            <span className="menu-label">啟用原生工具呼叫</span>
                                             <span className="menu-desc whitespace-normal break-words leading-[1.45]">
                                                 開啟後自動選擇該服務商可用的原生工具格式（目前：{getNativeToolProtocolLabel(config)}）；關閉後使用文字動作協議。
                                             </span>
@@ -582,13 +582,13 @@ export function ApiSettings() {
                                         )}
 
                                         <div className="ui-toggle-row mt-2">
-                                            <span className="menu-label font-medium">啟用影像識別</span>
+                                            <span className="menu-label">啟用影像識別</span>
                                             <Toggle checked={config.enableImageRecognition} onChange={(v) => updateConfig(config.id, { enableImageRecognition: v })} />
                                         </div>
 
                                         <div className="ui-toggle-row mt-2">
                                             <span className="flex min-w-0 flex-col">
-                                                <span className="menu-label font-medium">防胡言亂語</span>
+                                                <span className="menu-label">防胡言亂語</span>
                                                 <span className="menu-desc">防止沒有使用者輸入時胡言亂語</span>
                                             </span>
                                             <Toggle

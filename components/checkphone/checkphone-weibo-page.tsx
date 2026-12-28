@@ -245,7 +245,7 @@ function WeiboPostCard({
                   style={{
                     fontSize: "calc(15px*var(--app-text-scale,1))",
                     color: "#f46200",
-                    fontWeight: 500,
+                    fontWeight: "var(--float-weight, 400)",
                   }}
                 >
                   {post.authorName}
@@ -652,7 +652,7 @@ export function CheckPhoneWeiboPage({
                 style={{
                   fontSize: "calc(16px*var(--app-text-scale,1))",
                   color: "var(--cph-ink, #333)",
-                  fontWeight: 500,
+                  fontWeight: "var(--float-weight, 400)",
                   maxWidth: "100%",
                   whiteSpace: "nowrap",
                   overflow: "hidden",
@@ -710,7 +710,7 @@ export function CheckPhoneWeiboPage({
                 style={{
                   fontSize: "calc(16px*var(--app-text-scale,1))",
                   color: "var(--cph-ink, #333)",
-                  fontWeight: 600,
+                  fontWeight: "var(--float-weight, 400)",
                   position: "relative",
                 }}
               >
@@ -764,7 +764,7 @@ export function CheckPhoneWeiboPage({
               style={{
                 color: "var(--cph-ink, #fff)",
                 fontSize: "calc(30px*var(--app-text-scale,1))",
-                fontWeight: 800,
+                fontWeight: "var(--float-weight, 400)",
                 fontStyle: "italic",
                 lineHeight: 1,
                 letterSpacing: "0",
@@ -795,7 +795,7 @@ export function CheckPhoneWeiboPage({
                 style={{
                   fontSize: "calc(16px*var(--app-text-scale,1))",
                   color: "var(--cph-ink, #333)",
-                  fontWeight: 600,
+                  fontWeight: "var(--float-weight, 400)",
                   position: "relative",
                 }}
               >
@@ -908,7 +908,7 @@ export function CheckPhoneWeiboPage({
                       style={{
                         fontSize: "calc(15px*var(--app-text-scale,1))",
                         color: "var(--cph-ink, #333)",
-                        fontWeight: 600,
+                        fontWeight: "var(--float-weight, 400)",
                         padding: "12px 0",
                         borderBottom: "2px solid #f46200",
                       }}
@@ -1196,7 +1196,7 @@ export function CheckPhoneWeiboPage({
 	                          {thread.type === "group" ? (
 	                            <Bell size={20} />
 	                          ) : (
-	                            <span style={{ fontSize: "calc(17px*var(--app-text-scale,1))", fontWeight: 500 }}>
+	                            <span style={{ fontSize: "calc(17px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>
 	                              {thread.name.slice(0, 1)}
 	                            </span>
 	                          )}
@@ -1311,7 +1311,7 @@ export function CheckPhoneWeiboPage({
                               textOverflow: "ellipsis",
                               whiteSpace: "nowrap",
                               fontSize: "calc(16px*var(--app-text-scale,1))",
-                              fontWeight: 700,
+                              fontWeight: "var(--float-weight, 400)",
                               color: "var(--cph-ink, #262626)",
                               lineHeight: 1.16,
                             }}
@@ -1326,7 +1326,7 @@ export function CheckPhoneWeiboPage({
                                 "linear-gradient(90deg, #ffdc74 0%, #ff8f2d 100%)",
                               color: "#fff",
                               fontSize: "calc(9px*var(--app-text-scale,1))",
-                              fontWeight: 700,
+                              fontWeight: "var(--float-weight, 400)",
                               padding: "2px 4px",
                               lineHeight: 1,
                             }}
@@ -1357,7 +1357,7 @@ export function CheckPhoneWeiboPage({
                             padding: "4px 10px",
                             fontSize: "calc(12px*var(--app-text-scale,1))",
                             lineHeight: 1,
-                            fontWeight: 500,
+                            fontWeight: "var(--float-weight, 400)",
                           }}
                         >
                           線上 ›
@@ -1383,7 +1383,7 @@ export function CheckPhoneWeiboPage({
                           <div
                             style={{
                               fontSize: "calc(16px*var(--app-text-scale,1))",
-                              fontWeight: 700,
+                              fontWeight: "var(--float-weight, 400)",
                               color: "var(--cph-ink, #242424)",
                               lineHeight: 1,
                             }}
@@ -1580,7 +1580,7 @@ export function CheckPhoneWeiboPage({
                               overflow: "hidden",
                               color: index === 0 ? "#f46200" : "var(--cph-text, #5d6470)",
                               fontSize: isReply ? "12px" : "13px",
-                              fontWeight: 500,
+                              fontWeight: "var(--float-weight, 400)",
                               textOverflow: "ellipsis",
                               whiteSpace: "nowrap",
                             }}
@@ -1588,7 +1588,7 @@ export function CheckPhoneWeiboPage({
                             {comment.authorName}
                           </strong>
                           {index === 0 ? (
-                            <span style={{ color: "#ff8a00", fontSize: "calc(11px*var(--app-text-scale,1))", fontWeight: 700 }}>首評</span>
+                            <span style={{ color: "#ff8a00", fontSize: "calc(11px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>首評</span>
                           ) : null}
                         </div>
                         <p
@@ -1719,7 +1719,7 @@ export function CheckPhoneWeiboPage({
                               background: "#f08a56",
                               color: "#fff",
                               fontSize: "calc(14px*var(--app-text-scale,1))",
-                              fontWeight: 600,
+                              fontWeight: "var(--float-weight, 400)",
                             }}
                           >
                             {avatarLabel}
@@ -1778,7 +1778,7 @@ export function CheckPhoneWeiboPage({
                               background: "#ff6b9a",
                               color: "#fff",
                               fontSize: "calc(14px*var(--app-text-scale,1))",
-                              fontWeight: 600,
+                              fontWeight: "var(--float-weight, 400)",
                             }}
                           >
                             {avatarLabel}

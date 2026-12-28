@@ -1,5 +1,6 @@
 "use client";
 
+import { readNumber } from "@/lib/number-draft";
 import { splitDreamReading } from "@/lib/black-market-builtins";
 import { useVisibleInterval } from "@/lib/use-visible-timer";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -910,7 +911,7 @@ function createDraftPreviewTemplate(draft: TheaterDraft, renderRules: BlackMarke
     tags: draft.tagsText.split(/[,\s，、]+/).map(item => item.trim()).filter(Boolean).slice(0, 8),
     rarity: "common",
     glyph: "◆",
-    price: Number(draft.price) || 0,
+    price: readNumber(draft.price) ?? 0,
     authorId: "draft_preview",
     authorName: draft.authorName || "匿名賣家",
     source: "local",
@@ -1864,7 +1865,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       tags: draft.tagsText.split(/[,\s，、]+/).map(tag => tag.trim()).filter(Boolean).slice(0, 8),
       rarity: "common",
       glyph: "◆",
-      price: Math.min(500, Math.max(0, Math.round(Number(draft.price) || 0))),
+      price: Math.min(500, Math.max(0, Math.round(readNumber(draft.price) ?? 0))),
       authorId: existing?.authorId || account.id,
       authorName: draft.authorName.trim() || account.displayName || "匿名賣家",
       source: "community",

@@ -230,7 +230,7 @@ export function LineSettings() {
             {/* 伺服器狀態 */}
             <div className="settings-paper">
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span className="menu-label font-medium">伺服器狀態</span>
+                    <span className="menu-label">伺服器狀態</span>
                     <button
                         type="button"
                         onClick={async () => {
@@ -276,7 +276,7 @@ export function LineSettings() {
 
             {/* 擁有者與白名單 */}
             <div className="settings-paper" style={{ marginBottom: 14 }}>
-                <span className="menu-label font-medium">擁有者與白名單</span>
+                <span className="menu-label">擁有者與白名單</span>
                 <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6 }}>
                     <span className="menu-desc !mt-0">
                         擁有者：{serverConfig?.ownerUserId ? <code>{serverConfig.ownerUserId}</code> : "尚未鎖定（第一位傳訊的人會自動鎖定）"}
@@ -317,7 +317,7 @@ export function LineSettings() {
             {/* Bot 列表 */}
             {bots.length === 0 ? (
                 <div className="settings-paper" style={{ marginBottom: 14 }}>
-                    <span className="menu-label font-semibold">還沒有 LINE Bot</span>
+                    <span className="menu-label">還沒有 LINE Bot</span>
                     <span className="menu-desc max-w-[240px]">透過 LINE 官方 Messaging API，讓 AI 角色以 LINE Bot 身份回覆訊息。</span>
                     <div style={{ marginTop: 10 }}>
                         <button type="button" className="ui-btn ui-btn-primary" onClick={openAdd}>
