@@ -177,8 +177,11 @@ export function annotateGroupHistory(
 export function parseGroupChatResponse(
     text: string,
     nameToId: Map<string, string>,
+    userName?: string,
 ): { characterId: string; characterName: string; responseText: string }[] {
     const names = [...nameToId.keys()];
+    // 模型替使用者寫的台詞：不管冒號全形半形、有沒有括號，都不算上一位角色說的
+    const herNames = ["使用者", userName?.trim()].filter((name): name is string => Boolean(name) && !nameToId.has(name!));
     // 通用切分：任何 [名字]: 行都開啟新段落——包括被踢成員、冒用的使用者名稱或
     // 幻覺名字。未知名字的段落隨後被 nameToId 校驗整段丟棄，防止其內容以
     // 字面文本粘進上一個合法角色的氣泡（或經兜底邏輯錯掛到第一個成員頭上）。
@@ -199,11 +202,11 @@ export function parseGroupChatResponse(
         if (match && isHiddenBlockName(match[1])) match = null; // [內心]: 不是角色，整段丟掉會連台詞一起不見
         if (!match) {
             const loose = line.match(loosePattern);
-            if (loose && nameToId.has(loose[1])) match = loose;
+            if (loose && (nameToId.has(loose[1]) || herNames.includes(loose[1]))) match = loose;
         }
         // 少了括號的「名字：」：行首剛好對到群裡唯一一位才算換人
         if (!match) {
-            const bare = names.filter(name => line.startsWith(name) && /^\s*[:：]/.test(line.slice(name.length)));
+            const bare = [...names, ...herNames].filter(name => line.startsWith(name) && /^\s*[:：]/.test(line.slice(name.length)));
             if (bare.length === 1) match = line.match(new RegExp(`^(${bare[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})\\s*[:：]\\s*`));
         }
         if (match) {
@@ -633,6 +636,7 @@ async function buildGroupChatPromptMessages(
             userName,
             lastAt: memberPrivate[m.character.id]?.lastAt ?? null,
             entries: memberPrivate[m.character.id]?.entries ?? [],
+            missed: memberPrivate[m.character.id]?.missed,
             nowMs: now.getTime(),
             timeAware: privateTimeAware,
         }),
@@ -1161,7 +1165,7 @@ export async function generateGroupChatCompletion(
         // Push text to UI immediately before tool execution (parse per-character for proper avatar/name)
         if (callbacks?.onTextPart) {
             throwIfAborted(options?.signal);
-            const intermediateResults = parseGroupChatResponse(filteredOutput, nameToId);
+            const intermediateResults = parseGroupChatResponse(filteredOutput, nameToId, userName);
             const responseRoundId = createResponseRoundId();
             const editableResponseText = buildEditableGroupRoundText(intermediateResults);
             for (const r of intermediateResults) {
@@ -1326,7 +1330,7 @@ export async function generateGroupChatCompletion(
 
     // Parse final output into per-character results
     throwIfAborted(options?.signal);
-    const parsed = parseGroupChatResponse(finalRawOutput, nameToId);
+    const parsed = parseGroupChatResponse(finalRawOutput, nameToId, userName);
 
     const finalResults: typeof parsed = [];
     for (const r of parsed) {

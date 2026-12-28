@@ -5,6 +5,7 @@
  * Messages are saved to storage; UI is notified via CustomEvent.
  */
 
+import { isAutoApiPaused } from "./auto-api-pause";
 import { settleSessionMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
 import {
@@ -214,6 +215,12 @@ function presenceBlocksFollowUp(sessionId: string): boolean {
  *  Purely anxiety-driven: no anxiety field or below threshold → no follow-up. */
 export function scheduleFollowUp(sessionId: string, count: number, stateValues?: StateValue[]) {
     const config = loadFollowUpConfig();
+
+    if (isAutoApiPaused()) {
+        clearFollowUpSchedule(sessionId);
+        cancelFollowUpBailout(sessionId);
+        return;
+    }
 
     if (!stateValues || stateValues.length === 0) {
         console.log(`[FollowUp] No state values, not scheduling.`);
@@ -425,8 +432,15 @@ async function saveBackgroundCompletionRounds(
 
 function pollSchedules() {
     try {
-        const schedules = loadAllFollowUpSchedules();
         const now = Date.now();
+        if (isAutoApiPaused()) {
+            // 追問看的是當下的心情：排好的直接作廢，恢復後不補。其他的留著，恢復再照規則走
+            for (const sched of loadAllFollowUpSchedules()) if (!firingSet.has(sched.sessionId)) clearFollowUpSchedule(sched.sessionId);
+            followPlanChanges(now);
+            pollReplyHoldWakes(now); // 這是在回她的訊息，照常
+            return;
+        }
+        const schedules = loadAllFollowUpSchedules();
         for (const sched of schedules) {
             if (sched.fireAt > now) {
                 const remainSec = Math.round((sched.fireAt - now) / 1000);
@@ -466,6 +480,7 @@ function pollTimedWakeSchedules(now: number) {
 }
 
 function pollMenstrualPeriodCare(now: number) {
+    if (isAutoApiPaused()) return;
     if (now - lastPeriodCarePollAt < PERIOD_CARE_POLL_INTERVAL_MS) return;
     lastPeriodCarePollAt = now;
 

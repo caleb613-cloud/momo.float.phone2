@@ -4,6 +4,7 @@
 // Prompts are assembled through the shared assemblePromptPayload() pipeline,
 // ensuring full character settings, world books, long-term memory, and user persona.
 
+import { isAutoApiPaused } from "./auto-api-pause";
 import { dropEmptyFences, unwrapModelFence } from "./model-wrap";
 import { loadCharacters } from "./character-storage";
 import { nextPaint } from "./next-paint";
@@ -131,7 +132,7 @@ function staggerOverduePosts() {
 
 /** Called by pollPendingReactions every 5s — check if any post is due. */
 function pollScheduledPosts() {
-    if (isGenerating) return;
+    if (isGenerating || isAutoApiPaused()) return;
     // 自動發帖預設關閉：沒有任何角色開啟時直接返回，不讀好友、不建排程、不打模型
     const cfg = loadMomentsConfig();
     if (!hasAnyAutoPost(cfg)) return;

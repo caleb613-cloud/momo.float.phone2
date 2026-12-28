@@ -1,5 +1,6 @@
 // lib/his-letters.ts — 角色自己想寫信給她：夾在他本來就要回的那次私聊回覆裡，不多打 API。
 // 條件：這個角色的開關開著、離上一封主動寫的滿七天、沒有主動寫的信還在路上。
+import { isAutoApiPaused } from "./auto-api-pause";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { APP_NO_INVENTED_HISTORY_RULE } from "./app-character-context";
 import { loadOwnerCalendarPlans } from "./calendar-storage";
@@ -90,7 +91,7 @@ export function specialDaysAhead(characterId: string, userName: string, texts: {
 
 /** 附在私聊提示詞裡的那一小段；這次不能寫就回空字串 */
 export function hisLetterOffer(characterId: string, userName: string, texts: { his: string; hers: string }, now = Date.now()): string {
-  if (!canWriteHisLetter(characterId, now)) return "";
+  if (isAutoApiPaused() || !canWriteHisLetter(characterId, now)) return "";
   let days: string[] = [];
   try { days = specialDaysAhead(characterId, userName, texts, now); } catch { /* 日子讀不到不影響回覆 */ }
   const titles = loadFutureLetters().filter(l => l.characterId === characterId && !isUserLetter(l)).slice(-3).map(l => `「${l.title.slice(0, 20)}」`).join("、");

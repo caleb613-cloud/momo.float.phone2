@@ -3,7 +3,7 @@
 // - sent（她寄出）、reply／letter（他的信送到她手上）只給她看，提示詞、記憶整理都讀不到。
 // - arrived（她的信送到他手上）他讀得到全文。
 // - wrote（他寫好寄出）畫面上沒有這一行，只讓他記得自己寫過什麼；她收到沒他不會知道。
-import { loadChatMessages, loadChatSessions, createOrGetSession, pushChatMessage, updateChatMessage, type ChatMessage, type LetterEvent } from "./chat-storage";
+import { deleteChatMessagesByIds, loadChatMessages, loadChatSessions, createOrGetSession, pushChatMessage, updateChatMessage, type ChatMessage, type LetterEvent } from "./chat-storage";
 import { loadChatOfflineTurns } from "./chat-offline-storage";
 import { isCharacterGone } from "./gone";
 import { nextDay, zonedDay } from "./letter-post";
@@ -44,6 +44,12 @@ export function pushLetterNotice(input: { characterId: string; letterId: string;
   });
   // 正開著這個聊天室：那一行馬上出現
   if (event !== "wrote" && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("chat-messages-updated", { detail: { sessionId: session.id } }));
+}
+
+/** 那封信不要了：這一行也不留 */
+export function removeLetterNotice(characterId: string, letterId: string, event: LetterEvent): void {
+  const session = loadChatSessions().find(item => !item.isGroup && item.contactId === characterId);
+  if (session) deleteChatMessagesByIds(session.id, [letterNoticeId(letterId, event)]);
 }
 
 /** 他讀到的：她的信送到了 */

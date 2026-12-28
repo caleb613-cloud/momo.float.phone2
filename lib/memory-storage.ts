@@ -29,6 +29,16 @@ const CONFIG_KEY = "ai_phone_memory_config_v1";
 export const CONFIG_PRE_V2_BACKUP_KEY = "ai_phone_memory_config_v1_pre_v2";
 const OLD_DEFAULT_LONG_TERM_BUDGET = 100000;
 
+/** 還是舊預設（12 條、3000 token）的換成新預設，只換一次；自己改過的不動。null＝換過了 */
+export function migrateRecallLimit(stored: Partial<MemoryConfig>): Partial<MemoryConfig> | null {
+    if (stored.recallLimitMigrated === true) return null;
+    return {
+        recallLimitMigrated: true,
+        ...(stored.longTermRecallLimit === undefined || stored.longTermRecallLimit === 12 ? { longTermRecallLimit: DEFAULT_MEMORY_CONFIG.longTermRecallLimit } : {}),
+        ...(stored.longTermTokenBudget === 3000 ? { longTermTokenBudget: DEFAULT_MEMORY_CONFIG.longTermTokenBudget } : {}),
+    };
+}
+
 function hasBrowserApi(): boolean {
     return typeof window !== "undefined" && typeof indexedDB !== "undefined";
 }
@@ -488,9 +498,9 @@ export function loadMemoryConfig(): MemoryConfig {
         if (!raw) return { ...DEFAULT_MEMORY_CONFIG };
         const stored = JSON.parse(raw) as Partial<MemoryConfig>;
         // 上下文範圍改版：預算還是舊預設才換新的，改過的不動；做過就記旗標存回去（只寫一次）
-        const contextPatch = migrateContextRange(stored);
-        if (contextPatch) {
-            Object.assign(stored, contextPatch);
+        const contextPatch = migrateContextRange(stored), recallPatch = migrateRecallLimit(stored);
+        if (contextPatch || recallPatch) {
+            Object.assign(stored, contextPatch, recallPatch);
             if ((stored.configVersion ?? 1) >= 2) kvSet(CONFIG_KEY, JSON.stringify(stored));
         }
         if ((stored.configVersion ?? 1) >= 2) {

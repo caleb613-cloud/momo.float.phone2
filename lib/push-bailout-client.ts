@@ -3,6 +3,7 @@
 // App 被殺則由服務端 cron 到點接管生成並推送。組裝用的就是前臺同一條
 // buildChatPromptMessages → buildProviderRequest 鏈路，零新邏輯。
 
+import { isAutoApiPaused } from "./auto-api-pause";
 import { RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
 import { bgSetInterval } from "./bg-timer";
 import { buildChatPromptMessages } from "./chat-engine";
@@ -91,6 +92,14 @@ const HEARTBEAT_INTERVAL_MS = 30_000;
 export type BailoutArmResult =
     | { ok: true }
     | { ok: false; reason: string };
+
+const PAUSED_RESULT: BailoutArmResult = { ok: false, reason: "「自動用 API」現在全部暫停，恢復後會自己掛上" };
+
+/** 會自己發生的那幾種單；她送出訊息後的回覆保險（reply:）不在裡面 */
+const AUTO_JOB_PREFIXES = ["followup:", "idle:", "timedwake:", "periodcare:"];
+async function cancelAutoBailouts(): Promise<void> {
+    await Promise.all(AUTO_JOB_PREFIXES.map(prefix => cancelBailoutPrefix(prefix)));
+}
 
 function bailoutEnabled(): boolean {
     // 離線任務只寫使用者自己的個人雲；單機自部署與賬號站點使用同一鏈路。
@@ -266,7 +275,7 @@ export async function armFollowUpBailout(
     delaySec: number,
     fireAt: number,
 ): Promise<void> {
-    if (!bailoutEnabled()) return;
+    if (!bailoutEnabled() || isAutoApiPaused()) return;
     try {
         if (!(await hasAccountPushSubscription())) return;
         if (isWithinPushQuietHours(fireAt + FOLLOWUP_BAILOUT_GRACE_MS)) return; // 安靜時段不打擾
@@ -294,7 +303,7 @@ export async function armFollowUpBailout(
 
         // 組裝耗時不短——上傳前複核排期還在且沒被改過（使用者可能已回覆觸發了取消）
         const latestSchedule = loadFollowUpSchedule(sessionId);
-        if (!latestSchedule || latestSchedule.count !== prevCount || Math.abs(latestSchedule.fireAt - fireAt) > 1000) return;
+        if (!latestSchedule || latestSchedule.count !== prevCount || Math.abs(latestSchedule.fireAt - fireAt) > 1000 || isAutoApiPaused()) return;
 
         await pushJobsFetch({
             method: "POST",
@@ -344,6 +353,7 @@ async function postBailoutJob(input: {
     weixinBotId?: string;
     shortcutContinuation?: OfflineShortcutContinuation | null;
 }): Promise<boolean> {
+    if (isAutoApiPaused() && input.kind !== "reply_bailout") return false;
     const response = await pushJobsFetch({
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -367,6 +377,10 @@ async function postBailoutJob(input: {
             },
         }),
     }).catch(() => null);
+    if (isAutoApiPaused() && input.kind !== "reply_bailout") {
+        cancelBailoutKey(input.triggerKey);
+        return false;
+    }
     return Boolean(response && response.ok);
 }
 
@@ -419,6 +433,7 @@ export function rollPastPushQuietHours(atMs: number): number {
  *  連發上限內的下一發：App 開著時，客戶端拉回這一發後立刻用最新紀錄重掛；
  *  App 沒開時由服務端續排（新版服務端會接上這一發說的話與新的現在）。 */
 export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<BailoutArmResult> {
+    if (isAutoApiPaused()) return PAUSED_RESULT;
     if (!bailoutEnabled()) return { ok: false, reason: "這個環境還沒有部署推送服務" };
     try {
         if (!(await hasAccountPushSubscription())) return { ok: false, reason: "當前帳號沒有可用的離線推送訂閱" };
@@ -522,6 +537,7 @@ export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<
 /** 定時喚醒（稍後主動聯絡）兜底：建立/重新整理時把到點生成預約到服務端。
  *  "已過X分鐘"的語境按預定觸發時刻精確烤入。 */
 export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<BailoutArmResult> {
+    if (isAutoApiPaused()) return PAUSED_RESULT;
     if (!bailoutEnabled()) return { ok: false, reason: "這個環境還沒有部署推送服務" };
     try {
         if (!(await hasAccountPushSubscription())) return { ok: false, reason: "當前帳號沒有可用的離線推送訂閱" };
@@ -573,7 +589,7 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
 
 /** 經期關懷兜底：預測未來 7 天內的關懷日，為選中的角色各掛一單（每週期冪等）。 */
 export async function armPeriodCareBailouts(): Promise<void> {
-    if (!bailoutEnabled()) return;
+    if (!bailoutEnabled() || isAutoApiPaused()) return;
     try {
         const config = loadMenstrualConfig();
         if (!config.periodCareEnabled || config.periodCareCharacterIds.length === 0) return;
@@ -648,7 +664,10 @@ const OUTBOX_PULL_TIMEBOX_MS = 1_500;
 
 /** 重新整理所有"已知觸發時刻"的兜底快照（切後臺/啟動時呼叫，保證上下文最新）。 */
 export async function refreshScheduledBailouts(): Promise<void> {
-    if (refreshingScheduled || !bailoutEnabled()) return;
+    if (!bailoutEnabled()) return;
+    // 全部暫停：撤掉已經掛好的。沒網路撤不掉也沒關係，每次切到背景、重新打開都會再撤一次
+    if (isAutoApiPaused()) { await cancelAutoBailouts(); return; }
+    if (refreshingScheduled) return;
     refreshingScheduled = true;
     try {
         // 先把服務端已經送出、還沒拉回的訊息併進來：不然冷場規則的 lastFiredAt 還是舊的，

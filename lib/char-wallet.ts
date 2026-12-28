@@ -2,6 +2,7 @@
 // 收入支出跟著行程走：做完的行程用輔助 API 估一次花了／賺了多少（批次、有節流）；
 // 聊天裡他收下妳的紅包、轉帳就進帳，妳收下他的、他替妳代付就扣錢。
 // 只記他的錢，跟妳自己的錢包（wallet-storage）分開。跟備份走（聊天設定與待處理狀態）。
+import { isAutoApiPaused } from "./auto-api-pause";
 import { isCharacterGone } from "./gone";
 import { kvGet, kvSet } from "./kv-db";
 import { loadCharacters } from "./character-storage";
@@ -132,7 +133,7 @@ export function buildWalletScheduleLine(characterId: string, ownerName: string):
  */
 const settling = new Set<string>();
 export async function settleCharWalletSchedule(characterId: string, now: Date = new Date()): Promise<void> {
-  if (!characterId || settling.has(characterId) || isAiSelfCharacter(characterId)) return;
+  if (!characterId || settling.has(characterId) || isAiSelfCharacter(characterId) || isAutoApiPaused()) return;
   const w = loadCharWallet(characterId);
   if (!w.enabled || w.balance == null) return;
   if (w.lastSettleAt && now.getTime() - w.lastSettleAt < SETTLE_GAP_MS) return;

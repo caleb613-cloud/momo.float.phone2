@@ -6,7 +6,7 @@ import { simpleLLMCall } from "./api-helpers";
 import { llmCutReason, llmResumeInstruction, noticeLlmCut } from "./llm-cut";
 import { joinResume, resumeAddition } from "./dream-story";
 import { loadCharacters } from "./character-storage";
-import { askAboutLetterLine, canAskFrom, hisLetterCameUp, pushLetterNotice, receivedLetterNote, toldNotToAsk, writtenLetterNote } from "./letter-notices";
+import { askAboutLetterLine, canAskFrom, hisLetterCameUp, pushLetterNotice, receivedLetterNote, removeLetterNotice, toldNotToAsk, writtenLetterNote } from "./letter-notices";
 import { isCharacterGone } from "./gone";
 import { houseProse } from "./house-prose";
 import { APP_NO_INVENTED_HISTORY_RULE, appWorldBooks, buildAppWorldSetting, formatUserIdentityLines, loadAppMemories, recentPrivateChatLines } from "./app-character-context";
@@ -85,7 +85,7 @@ export function loadFutureLetters(): FutureLetter[] {
   }
 }
 
-function saveFutureLetters(letters: FutureLetter[]): void {
+export function saveFutureLetters(letters: FutureLetter[]): void {
   kvSet(FUTURE_LETTERS_KEY, JSON.stringify(letters));
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(FUTURE_LETTERS_UPDATED_EVENT));
 }
@@ -298,8 +298,11 @@ function tryNotice(push: () => void): void {
   try { push(); } catch (err) { console.warn("[future-letters] notice failed", err); }
 }
 
+/** 還沒寄到就刪掉的：他記得自己寫過什麼的那一行也拿掉，不然私聊還帶著整封信 */
 export function deleteFutureLetter(id: string): void {
+  const letter = loadFutureLetters().find(l => l.id === id);
   removeLetters([id]);
+  if (letter && !isUserLetter(letter) && !letter.delivered) removeLetterNotice(letter.characterId, letter.id, "wrote");
 }
 export function removeLetters(ids: readonly string[]): void {
   saveFutureLetters(loadFutureLetters().filter(l => !ids.includes(l.id)));
@@ -474,7 +477,7 @@ export function isLetterReplyStuck(letter: FutureLetter): boolean {
  * 寫一封慢信的回信：同一封同時只會寫一次。寫好先收著，到了送達時刻才拿出來（見 postReply）；
  * 時刻已經過了（隔幾天才開 App）就直接送到。
  */
-export function writeSlowLetterReply(id: string): Promise<void> {
+export function writeSlowLetterReply(id: string, options: { ask?: boolean } = {}): Promise<void> {
   return runGenerationOnce(letterReplyRunKey(id), async () => {
     const target = loadFutureLetters().find(l => l.id === id);
     if (!target || !target.replyPending) return;
@@ -497,7 +500,7 @@ export function writeSlowLetterReply(id: string): Promise<void> {
     saveFutureLetters(all);
     noteWritten(letter);
     postDueReplies();
-  });
+  }, undefined, options);
 }
 
 /** 到了時刻的回信送到：放進信箱，私聊提示一句 */

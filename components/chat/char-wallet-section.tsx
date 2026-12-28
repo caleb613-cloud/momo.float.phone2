@@ -44,7 +44,7 @@ export function CharWalletSection({ characterId, accent }: { characterId: string
       : `現在大約 ${formatCharMoney(w.balance)} 元`;
 
   return (
-    <div className="menu-group char-wallet">
+    <div className="menu-group-part char-wallet">
       <div className="menu-item">
         <span className="chat-info-icon" style={{ "--icon-color": accent } as CSSProperties}>
           <WalletCards size={22} strokeWidth={1.75} />

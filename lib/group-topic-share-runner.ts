@@ -1,6 +1,7 @@
 // lib/group-topic-share-runner.ts
 // 把剛整理好的群聊話題收進每位成員的記憶（規則見 group-topic-share.ts）。失敗不影響群聊。
 
+import { sawTopic } from "./group-membership";
 import type { TopicBox } from "./group-topic-boxes";
 import { markTopicsShared } from "./group-topic-boxes";
 import { topicMemoryContent, topicToMemberMemory } from "./group-topic-share";
@@ -10,6 +11,7 @@ import { generateEmbeddings, resolveEmbeddingModel } from "./memory-embedding";
 import { addLinks, buildAutoLinks } from "./memory-links";
 import { isMemoryBusy } from "./memory-busy";
 import { loadChatSessions } from "./chat-storage";
+import { loadCharacters } from "./character-storage";
 import { isCharacterGone } from "./gone";
 
 export async function shareTopicsToMembers(group: { id: string; name: string }, memberIds: string[], boxes: TopicBox[]): Promise<number> {
@@ -35,7 +37,11 @@ export async function shareTopicsToMembers(group: { id: string; name: string }, 
         if (isMemoryBusy(memberId)) continue;
         const existing = await loadMemoryEntriesByType(memberId, "long_term");
         const fresh = [];
+        const current = loadChatSessions().find(session => session.id === group.id);
+        const name = loadCharacters().find(item => item.id === memberId)?.name ?? "";
         for (const [i, box] of boxes.entries()) {
+            // 那段聊天他不在群裡：不收進他的記憶
+            if (current && !sawTopic(current, memberId, name, box)) continue;
             const entry = topicToMemberMemory(box, { id: memberId }, group, [...existing, ...fresh], {
                 now,
                 embedding: vectors[i] ?? undefined,

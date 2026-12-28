@@ -36,6 +36,8 @@ const KV_BACKUP_EXCLUDED_KEYS = [
   "float_threads_auth_v1",
   // 向量 API 連續失敗的暫停紀錄：只對這台裝置有意義
   "float_embedding_cooldown_v1",
+  // 最近二十次回覆，沒帶上的記憶停在哪一步：診斷用，只留在這台
+  "float_memory_recall_trace_v1",
   // 記憶庫首頁「設向量 API」提示收起了：這台裝置的偏好
   "float_embedding_hint_dismissed_v1",
   // 「復原刪除」那一列收起的是哪一次：這台裝置的偏好
@@ -71,6 +73,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_invites_v1",
           "float_invite_prefs_v1",
           "float_auto_schedule_prefs_v1",
+          "float_auto_api_paused_v1",
           "float_char_routine_v1",
           "float_char_goals_v1",
           "float_char_wallet_v1",
@@ -281,7 +284,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       {
         type: "kv",
         label: "記憶配置與計數",
-        keys: ["ai_phone_memory_config_v1", "ai_phone_memory_config_v1_pre_v2", "float_memory_recall_stats_v1", "float_memory_digest_backup_v1", "float_memory_links_v1", "float_memory_style_v1", "float_memory_temperament_v1", "float_group_topics_v1", "float_listen_together_v1", "float_dreams_v1", "float_dream_stories_v1", "float_char_mood_v1", "float_memory_usage_log_v1", "float_late_messages_v1", "float_changed_messages_v1", "float_core_retracted_v1", "float_memory_maintenance_v1", "float_memory_stuck_v1", "float_memory_skipped_v1", "float_hotnews_reads_v1", "float_music_recent_v1"],
+        keys: ["ai_phone_memory_config_v1", "ai_phone_memory_config_v1_pre_v2", "float_memory_recall_stats_v1", "float_memory_digest_backup_v1", "float_memory_links_v1", "float_memory_style_v1", "float_memory_temperament_v1", "float_group_topics_v1", "float_listen_together_v1", "float_dreams_v1", "float_dream_stories_v1", "float_char_mood_v1", "float_memory_usage_log_v1", "float_late_messages_v1", "float_changed_messages_v1", "float_core_retracted_v1", "float_memory_maintenance_v1", "float_memory_stuck_v1", "float_memory_skipped_v1", "float_memory_unproven_v1", "float_hotnews_reads_v1", "float_music_recent_v1"],
         // 整理失敗的次數和下次重試時間：換了手機就不算數
         deviceKeys: MEMORY_DEVICE_KEYS,
         prefixes: [
@@ -471,6 +474,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           // 各 App 每位角色選的寫法（攻略本、漫卷、日記、在場）
           "float_app_styles_v1",
           "story-active-page-map-v1",
+          "story-hide-spoilers-v1",
           "story-last-active-character-id",
           "story-last-active-target-v1",
           "map_adventure_interaction_config_v1",

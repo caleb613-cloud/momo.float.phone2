@@ -63,7 +63,7 @@ export function CharGoalsSection({ characterId, accent }: { characterId: string;
 
   return (
     <>
-    <div className="menu-group char-goals">
+    <div className="menu-group-part char-goals">
       <div className="menu-item" role="button" tabIndex={0} aria-expanded={open} onClick={() => setOpen(v => !v)} onKeyDown={e => { if (e.key === "Enter") setOpen(v => !v); }}>
         <span className="chat-info-icon" style={{ "--icon-color": accent } as CSSProperties}>
           <Target size={22} strokeWidth={1.75} />

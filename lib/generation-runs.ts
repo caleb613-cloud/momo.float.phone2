@@ -2,7 +2,7 @@
 // 同一件事不會重複送出（API 按次計費）。同時開兩個分頁時也只有一邊會送。
 
 export const GENERATION_BUSY_MESSAGE = "上一次還在寫，等它寫完再按";
-export const GENERATION_OTHER_TAB_MESSAGE = "另一個分頁正在寫這則，等它寫完就好；確定沒有的話再按一次就會送出";
+export const GENERATION_OTHER_TAB_MESSAGE = "另一個分頁正在寫這則，等它寫完就好";
 
 /** 沒有真的送出（這裡或別的分頁已經在寫）：只需要說一聲，不是生成失敗。 */
 export class GenerationBusyError extends Error {
@@ -79,7 +79,6 @@ type LockManagerLike = {
     request: (name: string, options: { ifAvailable: boolean }, callback: (lock: unknown) => Promise<void> | void) => Promise<unknown>;
 };
 
-const blockedAt = new Map<string, number>();
 /** 這個分頁自己拿著的鎖：按了停止又馬上重送時，前一次可能還沒收尾，不能把自己當成別的分頁擋掉 */
 const held = new Map<string, { count: number; unlock: () => void }>();
 
@@ -96,40 +95,38 @@ function hold(key: string): () => void {
         item.unlock();
     };
 }
-const FORCE_WINDOW_MS = 60_000;
-const FORCE_MIN_GAP_MS = 1_000;
+
+/**
+ * 別的分頁正在寫時問她要等還是另外送一次。回 true 才會重送；按幾次、等多久都不會自己放行。
+ * 視窗由 components/other-tab-prompt.tsx 畫；它還沒掛上時一律當成「等它寫完」。
+ */
+export type OtherTabPrompt = (key: string) => Promise<boolean>;
+let otherTabPrompt: OtherTabPrompt | null = null;
+export function setOtherTabPrompt(prompt: OtherTabPrompt | null): void {
+    otherTabPrompt = prompt;
+}
 
 function getLocks(): LockManagerLike | null {
     const locks = typeof navigator === "undefined" ? undefined : (navigator as { locks?: LockManagerLike }).locks;
     return locks && typeof locks.request === "function" ? locks : null;
 }
 
-/**
- * 取得這件事的跨分頁鎖。回傳放開的函式；別的分頁正在做就回傳 null。
- * 萬一鎖卡住，看到提示後再按一次就放行，不會永遠送不出去。
- */
-export function claimAcrossTabs(key: string, now = Date.now()): Promise<(() => void) | null> {
+/** 拿得到鎖就回放開的函式，別的分頁拿著回 null。瀏覽器沒有鎖或鎖壞了就不擋。 */
+function requestLock(key: string): Promise<(() => void) | null> {
     if (held.has(key)) return Promise.resolve(hold(key));
     const locks = getLocks();
     if (!locks) return Promise.resolve(() => undefined);
     return new Promise(resolve => {
         try {
             locks.request(`float-generation:${key}`, { ifAvailable: true }, lock => {
-                if (lock) {
-                    blockedAt.delete(key);
-                    return new Promise<void>(done => {
-                        held.set(key, { count: 0, unlock: () => done() });
-                        resolve(hold(key));
-                    });
-                }
-                const last = blockedAt.get(key);
-                if (last !== undefined && now - last >= FORCE_MIN_GAP_MS && now - last <= FORCE_WINDOW_MS) {
-                    blockedAt.delete(key);
-                    resolve(() => undefined);
-                } else {
-                    blockedAt.set(key, now);
+                if (!lock) {
                     resolve(null);
+                    return;
                 }
+                return new Promise<void>(done => {
+                    held.set(key, { count: 0, unlock: () => done() });
+                    resolve(hold(key));
+                });
             }).catch(() => resolve(() => undefined));
         } catch {
             resolve(() => undefined);
@@ -137,16 +134,36 @@ export function claimAcrossTabs(key: string, now = Date.now()): Promise<(() => v
     });
 }
 
+/** 別的分頁還在寫這件事嗎？只看一下，不送出任何東西。 */
+export async function isOtherTabWriting(key: string): Promise<boolean> {
+    const release = await requestLock(key);
+    release?.();
+    return !release;
+}
+
+/**
+ * 取得這件事的跨分頁鎖。回傳放開的函式；別的分頁正在做就回傳 null，再按幾次都一樣。
+ * ask：使用者自己按的才帶。會跳視窗讓她選，明確按下「再送一次」才放行。背景自己跑的不帶，直接讓開。
+ */
+export async function claimAcrossTabs(key: string, options: { ask?: boolean } = {}): Promise<(() => void) | null> {
+    const release = await requestLock(key);
+    if (release || !options.ask || !otherTabPrompt) return release;
+    if (!await otherTabPrompt(key)) return null;
+    // 問的時候那邊可能剛好寫完：拿得到就照常拿著鎖，不然這次就不經過鎖
+    return await requestLock(key) ?? (() => undefined);
+}
+
 /**
  * 同一件事一次只跑一個：已經在跑（這裡或別的分頁）就丟 GenerationBusyError，不會再送。
+ * 使用者按的（預設）遇到別的分頁在寫會先問；背景自己跑的帶 { ask: false }。
  * 跑的過程不跟畫面綁在一起；失敗原因留著，畫面回來時用 takeGenerationFailure 拿。
  */
-export async function runGenerationOnce<T>(key: string, work: () => Promise<T>, note?: string): Promise<T> {
+export async function runGenerationOnce<T>(key: string, work: () => Promise<T>, note?: string, options: { ask?: boolean } = { ask: true }): Promise<T> {
     if (runs.has(key)) throw new GenerationBusyError(GENERATION_BUSY_MESSAGE);
     const end = beginGenerationRun(key, note);
     let release: (() => void) | null = null;
     try {
-        release = await claimAcrossTabs(key);
+        release = await claimAcrossTabs(key, options);
         if (!release) throw new GenerationBusyError(GENERATION_OTHER_TAB_MESSAGE);
         return await work();
     } catch (error) {

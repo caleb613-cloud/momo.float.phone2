@@ -31,6 +31,8 @@ import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
 import { STORY_HABIT_LINE } from "./story-meet";
 import { currentSummary, foldDroppedTurns, keptWords, storyTurnNotes } from "./story-continuity";
+import { buildStoryFilePrompt, extractStoryExtras, type StoryExtras, type StoryFileEdit, type StoryFileItem } from "./story-file";
+import type { StoryScriptState } from "./story-scripts";
 import { resolveContextRangeMode } from "./context-range";
 import { fillCardNames } from "./user-macro";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
@@ -96,6 +98,9 @@ export type StoryGenerationOptions = {
     inheritRecentMemory?: boolean;
     startedAt?: string;
   };
+  /** 這條劇情選的劇本，和故事檔案裡使用者自己改過的 */
+  script?: StoryScriptState;
+  fileEdits?: StoryFileEdit[];
   signal?: AbortSignal;
 };
 
@@ -139,7 +144,7 @@ export function buildStorySettingsPrompt(value: StoryCharacterSettings | undefin
   ].filter(Boolean).join("\n");
 }
 
-export type StoryGenerationResult = {
+export type StoryGenerationResult = StoryExtras & {
   rawText: string;
   renderedText: string;
   storySummary: string;
@@ -262,6 +267,7 @@ export async function generateStoryCompletion(
   const preset = selectStoryPresetPrompts(resolvedPreset, options?.settings?.enabledPresetPromptIds);
   const effectiveFoldTags = options?.sessionFoldTags?.trim() || DEFAULT_STORY_FOLD_TAGS;
   const effectiveContextExcludedTags = options?.sessionContextExcludedTags?.trim() || DEFAULT_STORY_CONTEXT_EXCLUDED_TAGS;
+  const file: StoryFileContext = { script: options?.script, edits: options?.fileEdits, shown: [], canEnd: false };
   const llmMessages = await buildStoryPromptMessages(
     characterId,
     history,
@@ -273,6 +279,7 @@ export async function generateStoryCompletion(
     options?.floatingChatContext,
     options?.participantIds,
     options?.storyMemory,
+    file,
   );
 
   const userIdentity = resolveUserIdentity(characterId, "story");
@@ -282,9 +289,13 @@ export async function generateStoryCompletion(
   const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, {
     characterName: character.name,
   }, { skipOutputRegex: true, includeReasoning: true, appId: "story", appTags: ["story"], signal: options?.signal, onFinishReason: reason => { finishReason = reason; } });
-  const cut = llmCutReason(finishReason);
-
-  const parsed = parseStoryResponse(rawOutput, regexes, {
+  // 故事檔案、他那邊、結局先拆走；沒寫或寫壞就是沒有，正文照常
+  const { text: storyText, ...extras } = extractStoryExtras(rawOutput, { ...file, newId: () => `f-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` });
+  // 正文已經寫完、只斷在後面的欄位：不算沒寫完
+  const stopped = llmCutReason(finishReason);
+  const cut = stopped === "length" && /<\/content>/i.test(storyText) && /<(?:his_side|story_file|story_ending)\b/i.test(rawOutput.slice(rawOutput.toLowerCase().lastIndexOf("</content>"))) ? undefined : stopped;
+  // 整份回覆只剩欄位時不當成正文寫好了，照原文留著讓她看得到
+  const parsed = parseStoryResponse(storyText || rawOutput, regexes, {
     summaryTag,
     foldTags: effectiveFoldTags,
     macroEngine,
@@ -300,8 +311,12 @@ export async function generateStoryCompletion(
     model: apiConfig.defaultModel,
     presetName: preset?.name || "內建預設",
     ...(cut ? { cut } : {}),
+    ...extras,
   };
 }
+
+/** 這一輪送出去的故事檔案：回覆裡的編號要對回同一份 */
+type StoryFileContext = { script?: StoryScriptState; edits?: StoryFileEdit[]; shown: StoryFileItem[]; canEnd: boolean };
 
 async function buildStoryPromptMessages(
   characterId: string,
@@ -314,6 +329,7 @@ async function buildStoryPromptMessages(
   floatingChatContext?: string,
   participantIds?: string[],
   storyMemory?: StoryGenerationOptions["storyMemory"],
+  file: StoryFileContext = { shown: [], canEnd: false },
 ): Promise<LLMMessage[]> {
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find((item) => item.id === characterId);
@@ -438,6 +454,10 @@ async function buildStoryPromptMessages(
   messages.push({ role: "system", content: STORY_HABIT_LINE });
   // 接續：前文用過的描述不再寫、從上一段的狀態接、只按繼續時由角色往前推進
   const names = { char: participantCharacters.length > 1 ? "在場的角色" : character.name, user: userIdentity?.name ?? "使用者" };
+  const fileBlock = buildStoryFilePrompt({ turns: history, edits: file.edits, script: file.script, names });
+  file.shown = fileBlock.shown;
+  file.canEnd = fileBlock.canEnd;
+  messages.push({ role: "system", content: fileBlock.text });
   const continuity = storyTurnNotes({
     turns: truncatedHistory,
     userTexts: historyMessages.filter((message) => message.role === "user").map((message) => message.content),
@@ -489,6 +509,7 @@ export async function previewStoryPromptPayload(
     undefined,
     session?.participantIds || [characterId],
     session ? { independent: session.independentStory, inheritRecentMemory: session.inheritRecentMemory ?? true, startedAt: session.createdAt } : undefined,
+    { script: session?.script, edits: session?.fileEdits, shown: [], canEnd: false },
   );
   return {
     messages: previewMessagesForApi(apiConfig, preset, llmMessages),

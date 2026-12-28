@@ -1,7 +1,10 @@
 // lib/llm-prompt-assembler.ts
 
+import { isShortTermSourceAllowed } from "./memory-types";
+import { loadMemoryConfig } from "./memory-storage";
 import { PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
 import { houseProse, houseProseKindForTags, mergeHouseProse, sendsHouseBase } from "./house-prose";
+import { isTechnicalNotice, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
 import { Character } from "./character-types";
 import { estimateTokens } from "./token-counter";
@@ -191,13 +194,9 @@ type PromptBlock = {
 
 
 function resolveHistoryPromptRole(msg: ChatMessage): Exclude<LLMMessageRole, "tool"> {
-    // appHistoryRole：顯示身份與記憶身份分離（自定義APP卡片與現實橋文本訊息都在用）
-    const appHistoryRole = msg.mediaData?.appHistoryRole;
-    if (appHistoryRole === "system" || appHistoryRole === "assistant" || appHistoryRole === "user") {
-        return appHistoryRole;
-    }
-    if (msg.role === "system" || msg.role === "assistant" || msg.role === "user") return msg.role;
-    return "user";
+    // 顯示身份與記憶身份分離（自定義APP卡片與現實橋文本訊息都在用）
+    const role = speakerRole(msg);
+    return role === "tool" ? "user" : role;
 }
 
 function isImageGenerationMediaMessage(msg: ChatMessage): boolean {
@@ -501,7 +500,8 @@ function getMarkerContent(
         }
         case "dwellingContext": {
             if (dwellingContext?.trim()) return dwellingContext;
-            // Auto-load from in-memory cache if not explicitly provided
+            // 「哪些內容會記住」關掉棲所：房間的樣子也不自動帶
+            if (!isShortTermSourceAllowed(loadMemoryConfig().shortTermAllowedSources, "dwelling")) return null;
             const cached = readDwellingLayoutCache(character.id);
             return cached ? formatDwellingContext(cached.layout, cached.updatedAt, { timestampOptions }) : null;
         }
@@ -588,7 +588,7 @@ function pushChronologicalShortTermBlocks(params: {
             prevTs = (timeAware && msg.createdAt) ? formatChatTimestamp(msg.createdAt, timestampOptions) : "";
             return;
         }
-        if (msg.mediaType === "music_notify"
+        if (isTechnicalNotice(msg) || msg.mediaType === "music_notify"
             || msg.mediaType === "tool_notice"
             || isNativeToolResultMessage(msg)
             || msg.mediaType === "memory_write_request") return;
@@ -600,7 +600,7 @@ function pushChronologicalShortTermBlocks(params: {
         prevRole = promptRole;
         prevWasHistory = true;
 
-        let body = stripStateAndInnerForPrompt(msg.content);
+        let body = unfenceReply(msg, stripStateAndInnerForPrompt(msg.content));
         let imageUrl: string | undefined;
 
         if (msg.mediaType) {
@@ -613,6 +613,7 @@ function pushChronologicalShortTermBlocks(params: {
             }
         }
 
+        body = withDeliveryNote(msg, body);
         if (!body.trim() && !imageUrl) return;
 
         const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
@@ -1092,7 +1093,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             }
 
             // UI-only notification — skip from prompt
-            if (msg.mediaType === "music_notify"
+            if (isTechnicalNotice(msg) || msg.mediaType === "music_notify"
                 || msg.mediaType === "tool_notice"
                 || isNativeToolResultMessage(msg)
                 || msg.mediaType === "memory_write_request") return;
@@ -1102,7 +1103,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             const showTs = ts && !(ts === prevTs && promptRole === prevRole);
             prevTs = ts;
             prevRole = promptRole;
-            let body = stripStateAndInnerForPrompt(msg.content);
+            let body = unfenceReply(msg, stripStateAndInnerForPrompt(msg.content));
             let imageUrl: string | undefined;
 
             // Format rich-media messages as bracket markers so the AI sees them in context
@@ -1118,10 +1119,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
             // 模擬拉黑：被使用者拒收的角色訊息在提示詞歷史裡顯式標註，
             // 模型每輪都能看到自己訊息被拒收的直接證據，持續保持被拉黑的知情狀態
-            if (msg.role === "assistant" && msg.status === "rejected") {
-                const rejectedMark = "[系統標註：這條訊息已發出，但被對方拒收了]";
-                body = body.trim() ? `${body}\n${rejectedMark}` : rejectedMark;
-            }
+            body = withDeliveryNote(msg, body);
 
             if (!body.trim() && !imageUrl) return;
             const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";

@@ -80,7 +80,7 @@ export function settleTransfer(message: ChatMessage, accept: boolean): MoneyChan
 }
 
 /** 收回訊息；紅包和轉帳還沒被領走的退回餘額。note 是要跟使用者說的話 */
-export function retractMessage(message: ChatMessage): { data: ChatMessage["mediaData"]; note: string } {
+export function retractMessage(message: ChatMessage, options?: Parameters<typeof retractChatMessage>[1]): { data: ChatMessage["mediaData"]; note: string } {
     const m = fresh(message);
     let data = m.mediaData, note = "";
     if (isMoney(m) && m.role === "user" && data && !m.isRetracted) {
@@ -92,7 +92,7 @@ export function retractMessage(message: ChatMessage): { data: ChatMessage["media
             note = claimedCents(data) > 0 ? `已收回，沒領走的 ${back.refunded.toFixed(2)} 元退回餘額` : back.refunded ? `已收回，${back.refunded.toFixed(2)} 元退回餘額` : "";
         } else if (data.status === "opened" || data.status === "received") note = `已收回訊息，${what}已經被收下，錢不會退回`;
     }
-    retractChatMessage(m.id);
+    retractChatMessage(m.id, options);
     return { data, note };
 }
 

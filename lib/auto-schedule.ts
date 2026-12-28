@@ -1,6 +1,7 @@
 // lib/auto-schedule.ts — 自動排他的每一天：每天替最近聊過的角色補上當天日程，不必打開日曆。
 // 每角色每天只嘗試一次（先記再生成，失敗不重試）；只在畫面可見時一個接一個在背景處理，最近 7 天聊過的都排（不限人數），
 // 新角色第一次聊天後也會很快排上（requestAutoScheduleSoon）。
+import { isAutoApiPaused } from "./auto-api-pause";
 import { kvGet, kvSet } from "./kv-db";
 import { loadChatSessions } from "./chat-storage";
 import { loadCharacters } from "./character-storage";
@@ -75,7 +76,7 @@ export function requestAutoScheduleSoon(delayMs = 5000): void {
 }
 
 export async function maybeAutoGenerateSchedules(now: Date = new Date()): Promise<void> {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || isAutoApiPaused()) return;
   if (running) {
     // 正在排別人：排完再看一次，剛聊過的新角色不會被漏掉
     rerun = true;
@@ -93,7 +94,7 @@ export async function maybeAutoGenerateSchedules(now: Date = new Date()): Promis
       .map(s => s.contactId)
       .filter(id => (seen.has(id) ? false : (seen.add(id), true)));
     for (const id of ids) {
-      if (isHidden()) break;
+      if (isHidden() || isAutoApiPaused()) break;
       // 「今天」照他那邊的時區（沒設就用使用者時區、再沒有用手機），跟頭像狀態、此刻用同一個日子
       const wall = zonedWallClock(now, scheduleTimeZoneOf(id));
       const today = formatIsoDate(wall);
