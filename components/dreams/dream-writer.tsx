@@ -13,7 +13,7 @@ import {
     saveDreamStyle,
     isDreamStoryEnded,
     newDreamStory,
-    saveDreamStory,
+    patchDreamStory,
     type DreamStory,
     type DreamStoryAction,
 } from "@/lib/dream-story";
@@ -242,9 +242,7 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
         setStyle(next);
         saveDreamStyle(next);
         if (story && story.turns.length > 0 && story.style !== next) {
-            const updated = { ...story, style: next };
-            setStory(updated);
-            saveDreamStory(updated);
+            setStory(patchDreamStory(story.id, stored => ({ ...stored, style: next })) ?? { ...story, style: next });
         }
     }
 

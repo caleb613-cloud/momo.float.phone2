@@ -1,5 +1,6 @@
 // lib/ledger.ts — 記帳：收支紀錄、月預算、月底回顧（只用彙總數字，不送備註）。
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 import { localDateString } from "./future-letters";
 import { createOrGetSession, pushChatMessage } from "./chat-storage";
 import { generateCompanionText } from "./companion-line";
@@ -9,7 +10,6 @@ export const LEDGER_RECAPS_KEY = "float_ledger_recaps_v1";
 registerKvMigration(LEDGER_KEY);
 registerKvMigration(LEDGER_RECAPS_KEY);
 
-export const LEDGER_ENTRY_CAP = 20000;
 export const LEDGER_RECAP_MAX = 150;
 export const EXPENSE_CATEGORIES = ["餐飲", "交通", "購物", "娛樂", "生活", "其他"] as const;
 export const INCOME_CATEGORY = "收入";
@@ -27,20 +27,26 @@ export type LedgerEntry = {
 export type LedgerData = { entries: LedgerEntry[]; budget: number };
 type RecapMap = Record<string, { text: string; at: string; /** 這篇是照哪些數字寫的（舊的沒有記） */ facts?: string }>;
 
+const isEntry = (e: unknown): e is LedgerEntry => Boolean(e) && typeof (e as LedgerEntry).amount === "number" && typeof (e as LedgerEntry).date === "string";
+const rowsOf = (parsed: unknown) => (parsed as { entries?: unknown } | null)?.entries;
+
 export function loadLedger(): LedgerData {
   if (typeof window === "undefined") return { entries: [], budget: 0 };
   try {
     const raw = kvGet(LEDGER_KEY);
     const p = raw ? JSON.parse(raw) : null;
-    const entries = Array.isArray(p?.entries) ? (p.entries as LedgerEntry[]).filter(e => e && typeof e.amount === "number" && typeof e.date === "string") : [];
+    const entries = Array.isArray(p?.entries) ? (p.entries as unknown[]).filter(isEntry) : [];
     return { entries, budget: typeof p?.budget === "number" && p.budget > 0 ? p.budget : 0 };
   } catch {
+    keepUnreadableSave(LEDGER_KEY);
     return { entries: [], budget: 0 };
   }
 }
 
+/** 帳一筆都不丟：讀不懂的那幾筆也原樣留著 */
 export function saveLedger(data: LedgerData): void {
-  kvSet(LEDGER_KEY, JSON.stringify({ entries: data.entries.slice(-LEDGER_ENTRY_CAP), budget: data.budget }));
+  const kept = unreadableRows(kvGet(LEDGER_KEY), rowsOf, isEntry);
+  kvSet(LEDGER_KEY, JSON.stringify({ entries: [...kept, ...data.entries], budget: data.budget }));
 }
 
 export function monthKey(date: Date = new Date()): string {
@@ -59,9 +65,12 @@ export type MonthSummary = {
   list: LedgerEntry[];
 };
 
-/** 只掃一次、只看該月；清單新到舊。 */
+/** 加起來的錢收到分，0.1 + 0.2 才會剛好是 0.3 */
+const toCents = (amount: number) => Math.round(amount * 100) / 100;
+
+/** 只掃一次、只看該月；清單新到舊，同一天後記的在上面。 */
 export function summarizeMonth(entries: readonly LedgerEntry[], key: string): MonthSummary {
-  const list = entries.filter(e => e.date.startsWith(key));
+  const list = entries.filter(e => e.date.startsWith(key)).reverse();
   let spent = 0;
   let income = 0;
   const cat = new Map<string, number>();
@@ -74,8 +83,8 @@ export function summarizeMonth(entries: readonly LedgerEntry[], key: string): Mo
     }
   }
   list.sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
-  const byCategory = [...cat.entries()].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount);
-  return { spent, income, byCategory, list };
+  const byCategory = [...cat.entries()].map(([category, amount]) => ({ category, amount: toCents(amount) })).sort((a, b) => b.amount - a.amount);
+  return { spent: toCents(spent), income: toCents(income), byCategory, list };
 }
 
 export function loadLedgerRecaps(): RecapMap {
@@ -101,7 +110,8 @@ function recapFacts(month: string, summary: MonthSummary, budget: number): strin
 /** 已經寫過、之後帳又改了：讓她自己決定要不要再用一次 API 更新 */
 export function isRecapStale(month: string, characterId: string, summary: MonthSummary, budget: number): boolean {
   const facts = loadLedgerRecaps()[recapCacheKey(month, characterId)]?.facts;
-  return facts !== undefined && facts !== recapFacts(month, summary, budget);
+  // 以前的合計可能帶著 0.30000000000000004 這種尾數，收到分再比，不算改過
+  return facts !== undefined && facts.replace(/\d+\.\d{3,}/g, n => String(toCents(Number(n)))) !== recapFacts(month, summary, budget);
 }
 
 /** 月底回顧：寫過就直接回；否則（或 refresh）呼叫一次模型並存起來。失敗回 null，原本那篇照留。 */

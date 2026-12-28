@@ -85,6 +85,7 @@ import {
   STORY_SCHEME_REPO_EVENT,
   deleteStoryMessage,
   deleteStoryMessagesFrom,
+  loadStoryMessagesFrom,
   replaceStoryMessages,
   editStoryMessage,
   type StoryMessage,
@@ -2002,10 +2003,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
   /** 會刪掉段落的先問；重試最後一段不動到別段，直接重寫 */
   function askStoryDelete(kind: "one" | "from" | "retry", msgId: string) {
     setActiveMessageId(null);
-    const stored = loadStoryMessages(activeSessionId);
-    const target = stored.find(m => m.id === msgId);
+    const from = loadStoryMessagesFrom(activeSessionId, msgId);
+    const target = from[0];
     if (!target) return;
-    const from = stored.filter(m => m.createdAt >= target.createdAt);
     // 後面只剩失敗訊息時，重試不會刪到內容，不用問
     const loses = from.some(m => m.id !== msgId && !isStoryFailureNotice(m));
     if (kind === "retry" && !loses) { void handleStoryRetry(msgId); return; }
@@ -2099,15 +2099,18 @@ export function StoryApp({ onClose }: StoryAppProps) {
       : messages.slice(0, msgIndex);
     const firstDiscardedMessage = messages[contextMessages.length];
     const discarded = firstDiscardedMessage
-      ? loadStoryMessages(sessionId).filter((message) => message.createdAt >= firstDiscardedMessage.createdAt && !isStoryFailureNotice(message))
+      ? loadStoryMessagesFrom(sessionId, firstDiscardedMessage.id).filter((message) => !isStoryFailureNotice(message))
       : [];
+    const discardedIds = new Set(firstDiscardedMessage ? loadStoryMessagesFrom(sessionId, firstDiscardedMessage.id).map((message) => message.id) : []);
+    const keptIds = new Set(loadStoryMessages(sessionId).filter((message) => !discardedIds.has(message.id)).map((message) => message.id));
     let savedRetry = false;
     setFailedRewrite(null);
     // 沒重寫成（失敗或按了停止）：原本那幾段放回來，不會兩頭空
     const restoreDiscarded = () => {
       if (savedRetry || discarded.length === 0) return;
       const rest = loadStoryMessages(sessionId);
-      if (rest.some((message) => message.createdAt >= discarded[0].createdAt)) return;
+      // 這段時間又寫了新的，就不把舊的塞回去
+      if (rest.some((message) => !keptIds.has(message.id))) return;
       replaceStoryMessages(sessionId, [...rest, ...discarded]);
       if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
     };

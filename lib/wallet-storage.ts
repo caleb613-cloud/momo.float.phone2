@@ -1,4 +1,5 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { keepUnreadableSave } from "./keep-unreadable";
 import { formatCurrencyAmount, resolveUserCurrency, type CurrencyInfo } from "./currency";
 import type { WalletAccountType, WalletCard, WalletPaymentInput, WalletPaymentResult, WalletState, WalletTransaction } from "./wallet-types";
 
@@ -18,13 +19,15 @@ function cleanText(value: unknown, maxLength: number): string {
 
 function normalizeMoney(value: unknown): number {
   const amount = typeof value === "number" ? value : Number(String(value ?? "").replace(/[¥￥元,\s]/g, ""));
-  if (!Number.isFinite(amount)) return 0;
+  // 換成分會變無限大的也不收，不然存回來是 0
+  if (!Number.isFinite(amount * 100)) return 0;
   return Math.max(0, Math.round(amount * 100) / 100);
 }
 
 function normalizeSignedMoney(value: unknown): number {
   const amount = typeof value === "number" ? value : Number(String(value ?? "").replace(/[¥￥元,\s]/g, ""));
-  if (!Number.isFinite(amount)) return 0;
+  // 換成分會變無限大的也不收，不然存回來是 0
+  if (!Number.isFinite(amount * 100)) return 0;
   return Math.round(amount * 100) / 100;
 }
 
@@ -188,6 +191,7 @@ export function loadWalletState(): WalletState {
     if (!("balance" in parsed) || next.cards.length === 0) saveWalletState(next);
     return next;
   } catch {
+    keepUnreadableSave(WALLET_STATE_KEY);
     const next = createDefaultWalletState();
     saveWalletState(next);
     return next;
@@ -299,6 +303,7 @@ export function transferCardToWalletBalance(cardId: string, amount: number): { o
   }
   const now = new Date().toISOString();
   const balanceAfter = normalizeMoney(current.balance + transferAmount);
+  if (balanceAfter <= current.balance) return { ok: false, state: current, error: "金額太大了，存不下。" };
   const cardBalanceAfter = normalizeMoney(card.balance - transferAmount);
   const balanceTransaction = createTransaction({
     accountId: WALLET_BALANCE_ACCOUNT_ID,
@@ -341,6 +346,7 @@ export function transferWalletBalanceToCard(cardId: string, amount: number): { o
   const now = new Date().toISOString();
   const balanceAfter = normalizeMoney(current.balance - transferAmount);
   const cardBalanceAfter = normalizeMoney(card.balance + transferAmount);
+  if (cardBalanceAfter <= card.balance) return { ok: false, state: current, error: "金額太大了，存不下。" };
   const balanceTransaction = createTransaction({
     accountId: WALLET_BALANCE_ACCOUNT_ID,
     accountType: "balance",
@@ -382,6 +388,7 @@ export function adjustWalletCardAccount(
   if (!card) return { ok: false, state: current, error: "未找到這張銀行卡。" };
   const signedAmount = direction === "in" ? transferAmount : -transferAmount;
   const balanceAfter = normalizeMoney(card.balance + signedAmount);
+  if (direction === "in" && balanceAfter <= card.balance) return { ok: false, state: current, error: "金額太大了，存不下。" };
   if (direction === "out" && normalizeMoney(card.balance) < transferAmount) {
     return { ok: false, state: current, error: "該銀行卡餘額不足，無法轉出帳戶。" };
   }
@@ -409,6 +416,7 @@ export function creditWalletBalance(amount: number, title: string, detail: strin
   const creditAmount = normalizeMoney(amount);
   if (creditAmount <= 0) return { ok: false, state: current, error: "入帳金額無效。" };
   const balanceAfter = normalizeMoney(current.balance + creditAmount);
+  if (balanceAfter <= current.balance) return { ok: false, state: current, error: "金額太大了，存不下。" };
   const transaction = createTransaction({
     accountId: WALLET_BALANCE_ACCOUNT_ID,
     accountType: "balance",
