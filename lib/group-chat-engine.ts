@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { compareTime } from "./time-order";
 import { buildGroupExtrasPrompt, extraSpeaker, groupExtrasOf, onlyExtraWords, withExtras } from "./group-extras";
 import { summarizedMark } from "./short-term-assembler";
 import { missingSummaryRequest, privateSummaries } from "./round-summary";
@@ -549,7 +550,7 @@ async function buildGroupChatPromptMessages(
     // 群聊線下：超過短期範圍、整段送不到的那幾輪換成它們自己的摘要（跟私聊線下同一套）
     const offlineTag = preset?.story_summary_tag?.trim() || "summary";
     const summarizedAt = isOfflineMode ? summarizedMark(participantIds) : null;
-    const covered = (msg: ChatMessage) => Boolean(summarizedAt && msg.createdAt <= summarizedAt);
+    const covered = (msg: ChatMessage) => Boolean(summarizedAt && compareTime(msg.createdAt, summarizedAt) <= 0);
     const folded = isOfflineMode && resolveContextRangeMode(loadMemoryConfig()) !== "manual" ? foldDroppedTurns({
         history: annotatedHistory,
         kept: fittingHistory,

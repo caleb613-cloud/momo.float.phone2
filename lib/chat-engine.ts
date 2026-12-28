@@ -1,5 +1,6 @@
 // lib/chat-engine.ts
 
+import { compareTime } from "./time-order";
 import { savingBlocked } from "./save-gate";
 import { sawTopic } from "./group-membership";
 import { isShortTermSourceAllowed } from "./memory-types";
@@ -2716,8 +2717,8 @@ export async function buildChatPromptMessages(
             kept: shortTerm.truncatedHistory,
             items: shortTerm.unifiedRecentItems,
             budget: memConfig.shortTermTokenBudget,
-            summaryOf: msg => msg.role === "assistant" && !(summarizedAt && msg.createdAt <= summarizedAt) ? offlineSummaryRx.exec(msg.content)?.[2] : undefined,
-            quoteOf: msg => summarizedAt && msg.createdAt <= summarizedAt ? undefined : keptWords(msg, userIdentity?.name ?? "使用者"),
+            summaryOf: msg => msg.role === "assistant" && !(summarizedAt && compareTime(msg.createdAt, summarizedAt) <= 0) ? offlineSummaryRx.exec(msg.content)?.[2] : undefined,
+            quoteOf: msg => summarizedAt && compareTime(msg.createdAt, summarizedAt) <= 0 ? undefined : keptWords(msg, userIdentity?.name ?? "使用者"),
             title: "【這次線下更早發生過的事（摘要，舊到新）】",
         })
         : null;

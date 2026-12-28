@@ -2,6 +2,7 @@
 // Auto-summarization engine: summarizes short-term events into long-term memories.
 // Trigger: every N events (configurable). Short-term events are NOT deleted after summarization.
 
+import { compareTime } from "./time-order";
 import { NO_MATERIAL_MESSAGE } from "./memory-types";
 import { contentWithNotes, howKnownField, isHowKnown, mergeHowKnown, settleHowKnown } from "./memory-how-known";
 import { markPastMemories } from "./her-corrections";
@@ -698,8 +699,8 @@ async function recoverProgress(characterId: string): Promise<void> {
     for (const entry of await loadMemoryEntries(characterId, { strict: true })) {
         const from = entry.metadata?.summaryFrom;
         const through = entry.metadata?.summaryThrough;
-        if (typeof from !== "string" || typeof through !== "string" || through <= from) continue;
-        if (through > (next.get(from)?.through ?? "")) next.set(from, { through, late: Array.isArray(entry.metadata?.summaryLate) ? entry.metadata.summaryLate.map(String) : [] });
+        if (typeof from !== "string" || typeof through !== "string" || compareTime(through, from) <= 0) continue;
+        if (compareTime(through, next.get(from)?.through ?? "") > 0) next.set(from, { through, late: Array.isArray(entry.metadata?.summaryLate) ? entry.metadata.summaryLate.map(String) : [] });
     }
     for (;;) {
         const step = next.get(getLastSummarizedTimestamp(characterId) ?? "");
