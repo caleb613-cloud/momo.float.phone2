@@ -41,27 +41,34 @@ export function installChatDraftKeeper(sessionId: string, offline: boolean, inpu
     let timer: ReturnType<typeof setTimeout> | undefined;
     const draft = readChatDraft(sessionId, offline);
     let filled: DraftInput | null = null;
+    let kept = ""; // 這一頁退到背景時存的字
+    // 只刪這一頁放回去或存下的那份；同一間聊天可能開著另一頁，它存的不能動
+    const dropOwn = (text: string) => { if (text && readChatDraft(sessionId, offline) === text) dropChatDraft(sessionId, offline); };
     const restore = (left: number) => {
         const target = input();
         // 放進去的還是同一個輸入框，字卻沒了：是她自己清掉或送出了，不再放回來
-        if (target && target === filled && !target.getText()) { dropChatDraft(sessionId, offline); return; }
+        if (target && target === filled && !target.getText()) { dropOwn(draft); return; }
         if (target && !target.getText()) { target.appendText(draft, { focus: false }); filled = target; }
         // 重裝一次時字已經在框裡：一樣算放過了
         else if (target?.getText() === draft) filled = target;
         if (left > 0) timer = setTimeout(() => restore(left - 1), 200);
-        else if (target?.getText()) dropChatDraft(sessionId, offline);
+        else if (target?.getText()) dropOwn(draft);
     };
     // 聊天室一重畫輸入框的物件就換新的，認不出是不是同一個：聽到她動過、而且變空了，就是自己清掉的
     const onInput = () => {
         if (!filled || input()?.getText()) return;
         clearTimeout(timer);
-        dropChatDraft(sessionId, offline);
+        dropOwn(draft);
     };
     if (draft) { restore(10); document.addEventListener("input", onInput); }
-    const save = () => saveChatDraft(sessionId, offline, input()?.getText() ?? "");
+    const save = () => {
+        const text = input()?.getText() ?? "";
+        saveChatDraft(sessionId, offline, text);
+        if (text.trim()) kept = text;
+    };
     const onVisibility = () => {
         if (document.visibilityState === "hidden") save();
-        else dropChatDraft(sessionId, offline);
+        else { dropOwn(kept); kept = ""; }
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", save);

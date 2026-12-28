@@ -7,7 +7,8 @@ import { deleteChatSession } from "./chat-storage";
 import { clearChatOfflineTurns } from "./chat-offline-storage";
 import { cancelBackgroundGeneration, cancelFollowUp } from "./follow-up-service";
 import { clearTimedWakeSchedule } from "./timed-wake-storage";
-import { saveStatusRegionConfig } from "./chat-status-region";
+import { clearStatusRegionConfig } from "./chat-status-region";
+import { dropChatDraft } from "./chat-draft-keeper";
 import { setSessionKeyboardAutoSendDebounce, setSessionKeyboardAutoSendEnabled } from "./keyboard-auto-send-config";
 import { PENDING_REPLY_PREFIX } from "./friend-request-engine";
 import { kvRemove } from "./kv-db";
@@ -33,8 +34,12 @@ export function removeChatSessionCompletely(sessionId: string): void {
     kvRemove(CHAT_THEATER_MODE_PREFIX + sessionId);
     kvRemove(PENDING_REPLY_PREFIX + sessionId);
 
-    // 自定義狀態列：寫回預設值即等於刪掉該會話的條目
-    saveStatusRegionConfig(sessionId, { mode: "native", contract: "", renderHtml: "", previewRaw: "" });
+    // 還沒送出的草稿（線上、線下各認一次）
+    dropChatDraft(sessionId, false);
+    dropChatDraft(sessionId, true);
+
+    // 自定義狀態列
+    clearStatusRegionConfig(sessionId);
     // 鍵盤自動傳送的按會話配置
     setSessionKeyboardAutoSendEnabled(sessionId, false);
     setSessionKeyboardAutoSendDebounce(sessionId, null);
