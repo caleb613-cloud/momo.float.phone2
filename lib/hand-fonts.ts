@@ -65,6 +65,9 @@ export function readFontType(head: Uint8Array): string {
 /** 放大到畫面能用的字型；同一套只載一次 */
 const faces = new Map<string, Promise<FontFace | null>>();
 const ready = new Set<string>();
+/** 讀失敗不留結果，下次再試；畫面每次重畫都會來要，連錯幾次就隔一陣子 */
+const failures = new Map<string, { count: number; at: number }>();
+const RETRY_LIMIT = 3, RETRY_WAIT_MS = 30_000;
 
 export function isOwnHandFontReady(id: string): boolean {
   return ready.has(id);
@@ -73,6 +76,8 @@ export function isOwnHandFontReady(id: string): boolean {
 export function ensureOwnHandFont(font: OwnHandFont): Promise<FontFace | null> {
   let job = faces.get(font.id);
   if (!job) {
+    const failed = failures.get(font.id);
+    if (failed && failed.count >= RETRY_LIMIT && Math.abs(Date.now() - failed.at) < RETRY_WAIT_MS) return Promise.resolve(null);
     job = (async () => {
       const dataUrl = await getThemeAssetDataUrl(font.assetId);
       if (!dataUrl?.startsWith("data:")) return null;
@@ -81,7 +86,14 @@ export function ensureOwnHandFont(font: OwnHandFont): Promise<FontFace | null> {
       document.fonts.add(face);
       ready.add(font.id);
       return face;
-    })().catch(() => null);
+    })().catch(() => null).then(face => {
+      if (face) failures.delete(font.id);
+      else {
+        faces.delete(font.id);
+        failures.set(font.id, { count: (failures.get(font.id)?.count ?? 0) + 1, at: Date.now() });
+      }
+      return face;
+    });
     faces.set(font.id, job);
   }
   return job;

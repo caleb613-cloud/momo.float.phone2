@@ -1,8 +1,9 @@
 // lib/memory-rooms.ts
 // 記憶分房間：每條長期記憶住在一個房間，房間決定它淡得多快、檢索時看重什麼。
-// - 近況：剛發生的日常，淡得最快；夠重要、放過一天或常被想起，就搬進「心裡」。
+// - 近況：剛發生的日常；重要的搬進「心裡」，平常的小事留著。
 // - 心裡／關於你／學的事：慢慢淡。
 // - 我自己、放不下、盼著：不會淡。放不下和盼著由認知消化推動狀態（見 memory-digest）。
+// 分類只管放在哪一間；想起時照原本的算法計分（見 scoringRoom），留在近況的小事不會因此擠掉重要的。
 // 房間存在 metadata.room；舊記憶沒有房間，依分類推一個（只在讀取時推，不改寫）。
 // 純函式，不碰瀏覽器或儲存。
 
@@ -106,9 +107,25 @@ export function isMisanchoredLegacyPromise(entry: MemoryEntry): boolean {
         && anchoredAt - created > LEGACY_PROMISE_HOPE_DAYS * DAY_MS;
 }
 
+/** 她改過或自己寫的：房間可能是她選的 */
+const touchedByUser = (entry: MemoryEntry): boolean => ["user_manual", "user_edited"].includes(String(entry.metadata?.origin ?? "")) || entry.id.includes("_manual_") || entry.metadata?.editedByUser === true || entry.metadata?.roomPicked === true;
+/** 重要度夠搬進心裡嗎（不看放了多久）：4 以上都搬；3 的只有平常的小事（日常）不搬 */
+const belongsInBond = (entry: MemoryEntry): boolean => entry.importance >= 0.75 || (entry.importance >= 0.5 && entry.category !== "daily");
+
+/**
+ * 以前的規則把平常的小事也搬進「心裡」（被想起三天、重要度 3 放過一天）。
+ * 從近況自動搬來、照現在的規則不會搬的，只在讀取時當成近況，存的資料不改。
+ * 她改過的分不出房間是不是她選的，一律當她選的；消化寫的、事件盒和盒裡的都不動。
+ */
+export function isOvermovedDaily(entry: MemoryEntry): boolean {
+    const meta = entry.metadata ?? {};
+    return meta.room === "bond" && meta.roomFrom === "recent" && meta.roomMovedAt !== undefined && meta.origin !== "digest"
+        && !belongsInBond(entry) && !touchedByUser(entry) && !inBox(entry);
+}
+
 export function roomOf(entry: MemoryEntry, now: number = Date.now()): MemoryRoom {
     const stored = entry.metadata?.room;
-    if (isMemoryRoom(stored)) return stored === "hopes" && isMisanchoredLegacyPromise(entry) ? "bond" : stored;
+    if (isMemoryRoom(stored)) return stored === "hopes" && isMisanchoredLegacyPromise(entry) ? "bond" : isOvermovedDaily(entry) ? "recent" : stored;
     if (entry.metadata?.origin === "digest") return "bond";
     const room = CATEGORY_ROOM[entry.category ?? ""] ?? "recent";
     if (room === "hopes") {
@@ -118,12 +135,31 @@ export function roomOf(entry: MemoryEntry, now: number = Date.now()): MemoryRoom
     return room;
 }
 
+/** 編輯時選單顯示的房間；沒存過房間的是「自動」 */
+export function roomInEditor(entry: MemoryEntry): MemoryRoom | "" {
+    const room = entry.metadata?.room;
+    return isMemoryRoom(room) ? isOvermovedDaily(entry) ? "recent" : room : "";
+}
+
+/**
+ * 想起、淡化、心情時照哪一間算：以前會搬進心裡、現在留在近況的（重要度 3 的日常放過一天、在 3 個不同的日子被想起、
+ * 她選了留在近況的），照心裡算，想起的先後才跟以前一樣。等著被搬進心裡的，搬之前照近況算，跟以前一樣。
+ */
+export function scoringRoom(entry: MemoryEntry, now: number, recallDays: number = 0): MemoryRoom {
+    const room = roomOf(entry, now);
+    if (room !== "recent") return room;
+    if (isOvermovedDaily(entry)) return "bond";
+    const settled = entry.importance >= 0.75 || (entry.importance >= 0.5 && now - memoryEventTime(entry) > DAY_MS);
+    if (settled && belongsInBond(entry) && entry.metadata?.roomPicked !== true) return "recent";
+    return settled || recallDays >= 3 ? "bond" : "recent";
+}
+
 /**
  * 房間衰減係數（0～1）：從建立或最後一次被想起（取較晚的）算起，經過幾小時就乘幾次。
  * 不會淡的房間永遠是 1；有下限（近況八成，心裡、關於你、學的事九成）。
  */
-export function roomDecay(entry: MemoryEntry, lastRecall: number | undefined, now: number): number {
-    const room = roomOf(entry, now);
+export function roomDecay(entry: MemoryEntry, lastRecall: number | undefined, now: number, recallDays: number = 0): number {
+    const room = scoringRoom(entry, now, recallDays);
     const rate = ROOM_DECAY_PER_HOUR[room];
     if (rate >= 1) return 1;
     const created = memoryEventTime(entry);
@@ -139,6 +175,7 @@ export function isDormant(entry: MemoryEntry): boolean {
 
 /**
  * 近況最多留這麼多條（只算近況；其他房間不設上限），超過的最淡的沉下去，不刪。
+ * 照心裡計分的小事（見 scoringRoom）不算，也不會沉。
  * 事件盒和盒裡的記憶不算，也不會被沉下去。
  */
 export const RECENT_ROOM_CAP = 200;
@@ -148,14 +185,14 @@ function inBox(entry: MemoryEntry): boolean {
     return entry.metadata?.origin === "box" || (Array.isArray(entry.metadata?.memberIds) && entry.metadata?.integratedCount !== undefined) || Boolean(entry.metadata?.boxId);
 }
 
-export type RoomMove = { id: string; from: MemoryRoom; to: MemoryRoom; reason: "important" | "matured" | "recalled" };
+export type RoomMove = { id: string; from: MemoryRoom; to: MemoryRoom; reason: "important" | "matured" };
 
 /**
  * 整理房間（短期 → 長期）：
  * - 近況裡重要度 4 以上 → 立刻搬進心裡
- * - 近況裡重要度 3 以上、放超過一天 → 搬進心裡
- * - 近況裡在 3 個不同的日子被想起 → 搬進心裡
- * 另外回傳近況超過上限時要沉下去的記憶 id（依衰減後重要度由低到高）。
+ * - 近況裡重要度 3、放超過一天 → 搬進心裡；平常的小事（日常）留在近況
+ * - 她自己選的房間不搬
+ * 另外回傳近況超過上限時要沉下去的記憶 id（依衰減後重要度由低到高），和沉下去之後又常被想起、該醒來的。
  */
 export function planRoomConsolidation(
     entries: MemoryEntry[],
@@ -163,17 +200,19 @@ export function planRoomConsolidation(
     lastRecall: (id: string) => number | undefined,
     now: number,
     cap: number = RECENT_ROOM_CAP,
-): { moves: RoomMove[]; dormant: string[] } {
+): { moves: RoomMove[]; dormant: string[]; wake: string[] } {
     const moves: RoomMove[] = [];
+    const wake: string[] = [];
     const stayRecent: MemoryEntry[] = [];
     for (const entry of entries) {
         if (entry.type !== "long_term" || roomOf(entry, now) !== "recent") continue;
         const age = now - memoryEventTime(entry);
         let reason: RoomMove["reason"] | null = null;
-        if (entry.importance >= 0.75) reason = "important";
-        else if (entry.importance >= 0.5 && age > DAY_MS) reason = "matured";
-        else if (recallDays(entry.id) >= 3) reason = "recalled";
+        if (entry.metadata?.roomPicked === true) reason = null;
+        else if (entry.importance >= 0.75) reason = "important";
+        else if (belongsInBond(entry) && age > DAY_MS) reason = "matured";
         if (reason) moves.push({ id: entry.id, from: "recent", to: "bond", reason });
+        else if (scoringRoom(entry, now, recallDays(entry.id)) !== "recent") { if (isDormant(entry)) wake.push(entry.id); }
         else if (!isDormant(entry) && !inBox(entry)) stayRecent.push(entry);
     }
     let dormant: string[] = [];
@@ -186,7 +225,7 @@ export function planRoomConsolidation(
             .slice(0, stayRecent.length - limit)
             .map(item => item.id);
     }
-    return { moves, dormant };
+    return { moves, dormant, wake };
 }
 
 /** 套用搬房間：記下從哪搬來、什麼時候搬的（內容不動）。 */

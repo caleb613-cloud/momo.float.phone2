@@ -29,10 +29,14 @@ export const APP_STYLES: Record<StyleApp, { keep: string; styles: readonly AppSt
     ],
   },
   diary: {
-    keep: "這只管寫法。長短照他的個性和字數規定，輸出格式照規定。",
+    keep: [
+      "這是私人手記，不是作文：寫當天幾件不同的事、小細節和當下的心情。待辦、紙條（image）、單獨一句（quote）、塗改（correction）看當天自然選用，每篇的組合要不同。",
+      "禁止整篇只有段落在講同一件事；禁止為了湊花樣硬塞；禁止編沒發生過的事，沒什麼事的日子就寫小事。",
+      "這只管寫法。長短照字數規定，輸出格式照規定。",
+    ].join("\n"),
     styles: [
-      { id: "jot", name: "隨手記", prompt: "短，會跳，想到什麼寫什麼，不必交代前因後果。" },
-      { id: "earnest", name: "認真寫", prompt: "挑今天的一件事寫深：發生了什麼、他怎麼想、為什麼放在心上。" },
+      { id: "jot", name: "隨手記", prompt: "想到哪寫到哪，語氣輕鬆、會跳，不必交代前因後果，但禁止只剩兩三句。" },
+      { id: "earnest", name: "認真寫", prompt: "其中一件寫得深一點：發生了什麼、他怎麼想、為什麼放在心上；其他的事也要記到。" },
     ],
   },
   interview: {

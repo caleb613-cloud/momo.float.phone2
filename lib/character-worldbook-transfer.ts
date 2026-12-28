@@ -22,7 +22,8 @@ export type CardWorldBook = {
     enabled?: boolean;
     entries: WorldBookEntry[];
     /** appendApps：這幾個 App 的專屬世界書是「加掛」（角色預設照讀）；沒有就是取代。 */
-    bind: { defaults: boolean; apps: string[]; appendApps?: string[] };
+    /** order：某個 App 的排法和角色預設不同時，這本在那個 App 排第幾（從 0 起）；一樣就不寫。 */
+    bind: { defaults: boolean; apps: string[]; appendApps?: string[]; order?: Record<string, number> };
 };
 
 const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -49,6 +50,13 @@ export function collectCharacterWorldBooks(
             if (!bind.apps.includes(appId)) bind.apps.push(appId);
             if (slot?.worldBookMode === "append" && !bind.appendApps?.includes(appId)) bind.appendApps = [...(bind.appendApps ?? []), appId];
         }
+    }
+    // 卡上的書照角色預設的順序放；App 自己排得不一樣的另外記，匯回來才不會變成預設的順序
+    for (const [appId, slot] of Object.entries(binding.appOverrides ?? {})) {
+        const own = [...new Set(slot?.worldBookIds ?? [])];
+        const listed = [...bindMap.keys()].filter(id => own.includes(id));
+        if (own.every((id, i) => id === listed[i])) continue;
+        own.forEach((id, i) => { const bind = mark(id); bind.order = { ...bind.order, [appId]: i }; });
     }
     const out: CardWorldBook[] = [];
     for (const [id, bind] of bindMap) {
@@ -96,12 +104,14 @@ export function readCardWorldBooks(cardJson: string | null): CardWorldBook[] {
         const appendApps = Array.isArray(bindRaw.appendApps)
             ? [...new Set(bindRaw.appendApps.filter((a): a is string => typeof a === "string" && apps.includes(a)))]
             : [];
+        const orderRaw = isRec(bindRaw.order) ? bindRaw.order : {};
+        const order = Object.fromEntries(apps.flatMap(a => { const n = orderRaw[a]; return typeof n === "number" && Number.isFinite(n) ? [[a, n]] : []; }));
         out.push({
             name: parsed.name,
             ...(parsed.description ? { description: parsed.description } : {}),
             ...(parsed.enabled === false ? { enabled: false } : {}),
             entries: parsed.entries,
-            bind: { defaults, apps, ...(appendApps.length > 0 ? { appendApps } : {}) },
+            bind: { defaults, apps, ...(appendApps.length > 0 ? { appendApps } : {}), ...(Object.keys(order).length > 0 ? { order } : {}) },
         });
     }
     return out;
@@ -139,7 +149,7 @@ export function planRestoreCharacterWorldBooks(
     const nextBooks = [...books];
     const result: RestoreWorldBooksResult = { created: 0, reused: 0, bookIds: [] };
     const defaultsAdd: string[] = [];
-    const appAdd = new Map<string, string[]>();
+    const appAdd = new Map<string, Array<{ id: string; order: number }>>();
     const appendApps = new Set<string>();
 
     // 覆蓋匯入：角色已經在同樣的地方掛著這本，就照手機上現在的開關
@@ -171,7 +181,7 @@ export function planRestoreCharacterWorldBooks(
         }
         result.bookIds.push(id);
         if (card.bind.defaults) defaultsAdd.push(id);
-        for (const appId of card.bind.apps) appAdd.set(appId, [...(appAdd.get(appId) ?? []), id]);
+        for (const appId of card.bind.apps) appAdd.set(appId, [...(appAdd.get(appId) ?? []), { id, order: card.bind.order?.[appId] ?? Number.MAX_SAFE_INTEGER }]);
         for (const appId of card.bind.appendApps ?? []) appendApps.add(appId);
     }
 
@@ -187,7 +197,9 @@ export function planRestoreCharacterWorldBooks(
     const defaults: BindingSlot = { ...base.defaults };
     if (defaultsAdd.length > 0) defaults.worldBookIds = merge(defaults.worldBookIds, defaultsAdd);
     const appOverrides = { ...(base.appOverrides ?? {}) };
-    for (const [appId, add] of appAdd) {
+    for (const [appId, placed] of appAdd) {
+        // 沒寫排法的（舊卡）都一樣大，照卡上的先後
+        const add = [...placed].sort((a, b) => a.order - b.order).map(book => book.id);
         const slot = appOverrides[appId];
         // 既有角色（覆蓋匯入）的這個 App 原本沒有專屬世界書時，先帶上它原本的預設書，避免新綁的書把預設蓋掉；
         // 新角色照卡上的綁法還原。
@@ -213,4 +225,13 @@ export function restoreCharacterWorldBooks(
     if (plan.result.created > 0) saveWorldBooks(plan.books);
     if (plan.result.bookIds.length > 0) saveBindingConfig(plan.config);
     return plan.result;
+}
+
+/** 卡上寫了幾本世界書（讀不懂的也算）：跟讀出來的一比，就知道有幾本沒進來 */
+export function countCardWorldBooks(cardJson: string | null): number {
+    try {
+        const obj: unknown = JSON.parse(cardJson ?? "null");
+        const src = isRec(obj) && isRec(obj.data) && Array.isArray(obj.data.worldBooks) ? obj.data : obj;
+        return isRec(src) && Array.isArray(src.worldBooks) ? src.worldBooks.length : 0;
+    } catch { return 0; }
 }

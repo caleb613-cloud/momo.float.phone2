@@ -33,7 +33,7 @@ import { MacroEngine } from "./macro-engine";
 import { chainForPlace } from "./worldbook-chain";
 import { entryInScenes } from "./worldbook-scenes";
 import { loadCharacters } from "./character-storage";
-import { loadNativeTimeline, formatTimelineForSummarization, filterTimelineByAllowedSources, type NativeTimelineEntry } from "./short-term-assembler";
+import { loadNativeTimeline, formatTimelineForSummarization, filterTimelineByAllowedSources, loadReadingTogetherEntries, type NativeTimelineEntry } from "./short-term-assembler";
 import { generateEmbedding, prefetchEmbeddings, resolveEmbeddingModel } from "./memory-embedding";
 import { simpleLLMCall } from "./api-helpers";
 import { maybeRunCoreMemoryPipeline } from "./core-memory-builder";
@@ -59,6 +59,7 @@ import { annotateRelativeDays, buildSummaryTimeGuide, summaryDateKeys, zonedDate
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { buildTextMergeRecord, findTextNearDuplicate, saveTextMergeRecords, type TextMergeRecord } from "./memory-text-dedupe";
 import { formatPromptTimestamp, resolvePromptTimeAware } from "./prompt-time";
+import { isReadingTogetherEntry, READING_SUMMARY_RULE } from "./reading-together";
 import { NO_API_MESSAGE } from "./provider-error-text";
 
 /** 一批最多糾正幾條舊記憶 */
@@ -137,13 +138,16 @@ async function pickRelatedMemories(
  * 沒放 {{persona}}／{{user}} 就補上人設摘要與對方資料；沒放 {{related}} 就補上相關舊記憶與糾正說明；
  * 沒提到 room／mood／pin_days 就補上欄位要求；沒要求 JSON 就補上輸出格式。
  */
+/** 一次整理最多帶最近幾筆共讀紀錄 */
+const SUMMARY_READING_LIMIT = 10;
 /** 劇情、漫卷、小劇場、共創、跑團寫進時間軸時帶的標記 */
 const FICTION_MARK = "故事情節，不是真的發生";
 
-export function buildSummaryAppendix(promptTemplate: string, relatedText: string, context: { userName?: string; persona?: string; user?: string; fiction?: boolean; reading?: boolean } = {}): string {
+export function buildSummaryAppendix(promptTemplate: string, relatedText: string, context: { userName?: string; persona?: string; user?: string; fiction?: boolean; reading?: boolean; readingRecord?: boolean } = {}): string {
     const lines: string[] = [];
     if (context.fiction) lines.push(`事件記錄裡標了「${FICTION_MARK}」的，是一起寫或一起玩的故事：記成「我們一起寫／玩了什麼故事」，不要當成現實發生過的事；故事裡的事不要拿來糾正舊記憶。`);
     if (context.reading) lines.push("前面標了「共讀《書名》」的，是一起看那本書時說的話：記成對那本書的看法，並寫出書名；書裡人物做的事、照書裡口氣講的話，禁止當成使用者自己現在的事。");
+    if (context.readingRecord) lines.push(READING_SUMMARY_RULE);
     if (!/\{\{persona\}\}/i.test(promptTemplate) && context.persona?.trim()) lines.push(`我是誰（人設摘要，用來判斷什麼值得記、用我的口吻記）：\n${context.persona.trim()}`);
     if (!/\{\{user\}\}/i.test(promptTemplate) && context.user?.trim()) lines.push(`對方的資料：\n${context.user.trim()}`);
     const hasRelated = /\{\{related\}\}/i.test(promptTemplate);
@@ -234,6 +238,7 @@ async function summarizeChunk(
         userName: context.userName,
         fiction: eventsText.includes(FICTION_MARK),
         reading: chunk.some(entry => /^\[共讀《/.test(entry.content)),
+        readingRecord: chunk.some(isReadingTogetherEntry),
     });
     // 一次掃完：換進去的內容（人設、聊天）裡就算有 {{…}} 或 $ 符號也原樣保留
     const spanTime = (iso: string) => (context.timeAware ? formatPromptTimestamp(iso, { timeZone: context.timeZone }).slice(1, -1) : "") || iso;
@@ -808,6 +813,12 @@ async function runSummarizationPipelineInner(
         return { success: false, error: allEntries.length === 0 ? "沒有可總結的事件" : "事件不足 4 條" };
     }
 
+    // 共讀紀錄跟著一起送：不算進則數、不另外分批，只搭最後一則不比它開始得早的那批；還沒有更晚的聊天就等下次
+    let readingAfter = afterTimestamp;
+    const readingFor = (chunk: NativeTimelineEntry[]) => filterTimelineByAllowedSources(loadReadingTogetherEntries(characterId, {
+        limit: SUMMARY_READING_LIMIT, afterTimestamp: readingAfter, untilTimestamp: chunk[chunk.length - 1].timestamp, userName: context.userName, timeAware: context.timeAware,
+        ...(context.timeAware ? { promptTimestampOptions: { timeZone: context.timeZone } } : {}),
+    }), config.shortTermAllowedSources);
     setSummarizingUntil(characterId, allEntries[allEntries.length - 1].timestamp);
     // 按則數與字數分批（線下長篇一則上千字，只按則數切會整批讀不完）；最後一批太少且併得下就併進前一批
     let chunks: NativeTimelineEntry[][] = chunkSummaryEvents(allEntries);
@@ -828,13 +839,17 @@ async function runSummarizationPipelineInner(
         if (level > 0 && options?.auto && rescueCallsLeft(characterId) <= 0) return { success: false, error: "這一段今天試過好幾次了，明天再試" };
         if (level > 0) countRescueCall(characterId);
         const late = lateMessageIds(characterId);
-        return summarizeChunk(characterId, characterName, chunk, apiConfig, config, context,
+        // 同一時間的排在聊天前面，這批最後一則仍是聊天，進度不變
+        const sent = [...readingFor(chunk), ...chunk].sort((a, b) => compareTime(a.timestamp, b.timestamp));
+        return summarizeChunk(characterId, characterName, sent, apiConfig, config, context,
             advanceWatermark ? { from: progressNow(), late: chunk.map(entry => entry.id).filter(id => late.has(id)) } : undefined, changedMessages(characterId), known)
             .catch((error): ChunkResult => ({ success: false, error: error instanceof Error ? error.message : String(error) }));
     };
     const accept = (chunk: NativeTimelineEntry[], result: Extract<ChunkResult, { success: true }>) => {
         toSave.push(...result.saved);
         mergedCount += result.merged;
+        const end = chunk[chunk.length - 1].timestamp;
+        if (!readingAfter || compareTime(end, readingAfter) > 0) readingAfter = end;
         // 有幾條讀不出來：進度照走，這一段記進「略過的」，她可以再整理一次（重複的會併掉）
         if (result.unread) addSkipped(characterId, { from: chunk[0].timestamp, to: chunk[chunk.length - 1].timestamp, count: chunk.length, reason: `模型寫的有 ${result.unread} 條讀不出內容，其他的已經存好` });
         clearLateMessages(characterId, chunk.map(entry => entry.id));

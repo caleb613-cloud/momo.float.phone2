@@ -54,7 +54,7 @@ function KnowPage({ items, onHide }: { items: StoryFileItem[]; onHide: () => voi
       <h2>他相信的事</h2>
       {beliefs.length ? beliefs.map((item) => (
         <p key={item.id} className="story-sheet-line">
-          {item.old ? <><s>{item.old.text}</s><em>{item.text}</em>{item.old.why ? <small>{item.old.why}</small> : null}</> : item.text}
+          {item.done ? <s>{item.text}</s> : item.old ? <><s>{item.old.text}</s><em>{item.text}</em>{item.old.why ? <small>{item.old.why}</small> : null}</> : item.text}
         </p>
       )) : <p className="story-sheet-none">還沒有。故事往下走，會記在這裡。</p>}
       <h2>還沒解開的事</h2>

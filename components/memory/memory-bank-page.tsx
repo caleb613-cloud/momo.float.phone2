@@ -62,7 +62,7 @@ import { runSummarizationPipeline } from "@/lib/memory-summarizer";
 import { runCoreMemoryPipeline } from "@/lib/core-memory-builder";
 import { CORE_VERSIONS_TO_KEEP } from "@/lib/core-memory-versions";
 import { runDigest, undoLastDigest, lastDigestRun, describeDigestRun, isDigestEntry, loadDigestReports, type DigestRun, type DigestReport } from "@/lib/memory-digest";
-import { MEMORY_ROOMS, HOPE_STATE_LABEL, UNRESOLVED_STATE_LABEL, hopeStateOf, isDormant, isMemoryRoom, isMisanchoredLegacyPromise, isPinned, memoryRoomLabel, pinnedUntilOf, roomOf, unresolvedStateOf, type MemoryRoom } from "@/lib/memory-rooms";
+import { MEMORY_ROOMS, HOPE_STATE_LABEL, UNRESOLVED_STATE_LABEL, hopeStateOf, isDormant, isMisanchoredLegacyPromise, isPinned, memoryRoomLabel, pinnedUntilOf, roomInEditor, roomOf, unresolvedStateOf, type MemoryRoom } from "@/lib/memory-rooms";
 import { boxMemberIds, isBox } from "@/lib/memory-boxes";
 import { userEditMeta } from "@/lib/memory-patch";
 import { compareByMemoryTime, isDateKey, memoryDateKey, memoryShortDateRange, refreshBoxTimeSpan, withMemoryDate } from "@/lib/memory-date-edit";
@@ -1002,7 +1002,8 @@ export function MemoryBankPage({
             content: entry.content,
             importanceLevel: importanceToLevel(entry.importance),
             category: isMemoryCategory(entry.category) ? entry.category : "",
-            room: isMemoryRoom(entry.metadata?.room) ? entry.metadata.room as MemoryRoom : "",
+            // 顯示成近況的（以前自動搬進心裡的小事），選單也是近況；存了也留在近況
+            room: roomInEditor(entry),
             pinDays,
             originalPinDays: pinDays,
             howKnown: howKnownOf(entry) ?? "",
@@ -1057,7 +1058,9 @@ export function MemoryBankPage({
                 if (memoryEditor.room === "hopes" && !source?.metadata?.hopeState) roomMeta.hopeState = "active";
             }
             const sourceMeta = { ...(source?.metadata ?? {}) };
-            if (isLong && !memoryEditor.room) delete sourceMeta.room;
+            if (isLong && !memoryEditor.room) { delete sourceMeta.room; delete sourceMeta.roomPicked; }
+            // 她自己選的房間：整理時不會再搬
+            else if (isLong && memoryEditor.room !== (source ? roomInEditor(source) : "")) roomMeta.roomPicked = true;
             if (isLong && memoryEditor.howKnown) roomMeta.howKnown = memoryEditor.howKnown;
             else if (isLong) delete sourceMeta.howKnown;
             // 便利貼：選了天數就從現在算起；選不貼就拿掉

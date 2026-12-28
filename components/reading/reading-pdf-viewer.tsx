@@ -1,5 +1,6 @@
 "use client";
 
+import type { AnnotationPress } from "@/components/reading/reading-annotation-menu";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { loadRawFileBlob } from "@/lib/reading-storage";
 import { splitBilingualText } from "@/lib/bilingual-text";
@@ -17,8 +18,8 @@ type Props = {
     onCurrentPage?: (page: number) => void;
     jumpToPage?: number;
     onJumpComplete?: () => void;
-    onCopyAnnotation?: (text: string) => void;
-    onDeleteAnnotation?: (annotationId: string) => void;
+    /** 長按批註：叫出複製／刪除選單；null＝收起來 */
+    onAnnotationMenu?: (press: AnnotationPress | null) => void;
     /** 頁面縮放率：1=按容器寬度原樣，>1 放大（如 1.5 一頁近似一屏） */
     zoom?: number;
     /** 當前頁前後各預渲染幾頁（懶載入粒度） */
@@ -46,7 +47,11 @@ function loadPdfjs(): Promise<any> {
             if (lib) {
                 lib.GlobalWorkerOptions.workerSrc = `${PDFJS_CDN}/pdf.worker.min.js`;
                 resolve(lib);
-            } else reject(new Error("PDF 閱讀元件沒有載入，檢查網路再試"));
+            } else {
+                _pdfjsPromise = null;
+                script.remove();
+                reject(new Error("PDF 閱讀元件沒有載入，檢查網路再試"));
+            }
         };
         script.onerror = () => {
             // 沒載到就忘掉這次，下次打開 PDF 才會重抓
@@ -69,8 +74,7 @@ export function PdfPageRenderer({
     onCurrentPage,
     jumpToPage,
     onJumpComplete,
-    onCopyAnnotation,
-    onDeleteAnnotation,
+    onAnnotationMenu,
     zoom = 1,
     preloadRadius = 3,
     preloadEnabled = true,
@@ -179,30 +183,8 @@ export function PdfPageRenderer({
                 textEl.append(originalEl, toggleBtn, translationEl);
             }
 
-            const menuEl = document.createElement("div");
-            menuEl.className = "ctx-menu reading-annotation-menu";
-
-            const copyBtn = document.createElement("button");
-            copyBtn.className = "ctx-menu-btn";
-            copyBtn.textContent = "複製";
-            copyBtn.onclick = (e) => {
-                e.stopPropagation();
-                onCopyAnnotation?.(ann.content);
-                menuEl.dataset.open = "false";
-            };
-
-            const deleteBtn = document.createElement("button");
-            deleteBtn.className = "ctx-menu-btn ctx-menu-btn-danger";
-            deleteBtn.textContent = "刪除";
-            deleteBtn.onclick = (e) => {
-                e.stopPropagation();
-                onDeleteAnnotation?.(ann.id);
-                menuEl.dataset.open = "false";
-            };
-
-            menuEl.dataset.open = "false";
-            menuEl.append(copyBtn, deleteBtn);
-            bodyEl.append(nameEl, textEl, menuEl);
+            bodyEl.dataset.annotationId = ann.id;
+            bodyEl.append(nameEl, textEl);
             annEl.append(tagEl, bodyEl);
 
             let longPressTimer: number | null = null;
@@ -213,15 +195,21 @@ export function PdfPageRenderer({
                     longPressTimer = null;
                 }
             };
-            const openMenu = () => {
-                annEl.dataset.expanded = "true";
-                menuEl.dataset.open = "true";
-                didLongPress = true;
-            };
+            let pressAt = { x: 0, y: 0 };
+            annEl.oncontextmenu = (e) => e.preventDefault();
             bodyEl.onpointerdown = (e) => {
                 e.stopPropagation();
                 clearLongPress();
-                longPressTimer = window.setTimeout(openMenu, 500);
+                didLongPress = false;
+                if (e.pointerType === "mouse" && e.button !== 0) return;
+                pressAt = { x: e.clientX, y: e.clientY };
+                longPressTimer = window.setTimeout(() => {
+                    didLongPress = true;
+                    onAnnotationMenu?.({ id: ann.id, ...pressAt });
+                }, 500);
+            };
+            bodyEl.onpointermove = (e) => {
+                if (Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > 10) clearLongPress();
             };
             bodyEl.onpointerup = clearLongPress;
             bodyEl.onpointercancel = clearLongPress;
@@ -235,12 +223,12 @@ export function PdfPageRenderer({
                 }
                 const isExpanded = annEl.dataset.expanded === "true";
                 annEl.dataset.expanded = isExpanded ? "false" : "true";
-                if (isExpanded) menuEl.dataset.open = "false";
+                onAnnotationMenu?.(null);
             };
             elements.push(annEl);
         }
         return elements;
-    }, [annotations, bilingualTranslationEnabled, chapter, collapseBilingualTranslation, onCopyAnnotation, onDeleteAnnotation]);
+    }, [annotations, bilingualTranslationEnabled, chapter, collapseBilingualTranslation, onAnnotationMenu]);
 
     // 懶載入頁可能在批註同步 effect 之後才完成渲染；始終從 ref 讀取最新的批註工廠，
     // 避免 canvas 替換佔位內容時把已經生成的批註釘永久丟掉。
@@ -252,6 +240,13 @@ export function PdfPageRenderer({
     // Load PDF document once per book.
     useEffect(() => {
         let cancelled = false;
+        let opened: any | null = null;
+        // 離開這本書就關檔，不然整份 PDF 一直佔著記憶體
+        const close = () => {
+            const pdf = opened;
+            opened = null;
+            if (pdf) void Promise.resolve(pdf.destroy?.()).catch(() => {});
+        };
         (async () => {
             let objectUrl: string | null = null;
             try {
@@ -274,7 +269,8 @@ export function PdfPageRenderer({
                 const pdf = await pdfjsLib.getDocument({ url: objectUrl }).promise;
                 URL.revokeObjectURL(objectUrl);
                 objectUrl = null;
-                if (cancelled) return;
+                opened = pdf;
+                if (cancelled) { close(); return; }
                 pdfDocRef.current = pdf;
                 onTotalPages?.(pdf.numPages);
                 setDocVersion((v) => v + 1);
@@ -288,6 +284,7 @@ export function PdfPageRenderer({
         return () => {
             cancelled = true;
             observerRef.current?.disconnect();
+            close();
         };
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [bookId, attempt]);
@@ -355,7 +352,7 @@ export function PdfPageRenderer({
                     if (renderedPagesRef.current.has(pageNum)) return;
                     const inFlight = renderingPagesRef.current.get(pageNum);
                     if (inFlight) {
-                        await inFlight;
+                        await inFlight.catch(() => {});
                         return;
                     }
 
@@ -404,6 +401,9 @@ export function PdfPageRenderer({
                     renderingPagesRef.current.set(pageNum, renderTask);
                     try {
                         await renderTask;
+                    } catch (err) {
+                        // 離開時關檔，畫到一半的頁會被中斷，不算錯
+                        if (!cancelled) throw err;
                     } finally {
                         renderingPagesRef.current.delete(pageNum);
                     }

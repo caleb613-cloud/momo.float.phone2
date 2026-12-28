@@ -28,7 +28,7 @@ test("填了：換成自己的字數，原本的不再出現在最後的提醒",
   saveLengthLimit("offline", { minChars: 300, maxChars: 600 });
   saveLengthLimit("dream", { maxChars: 700 });
   saveLengthLimit("letters", { minChars: 800, maxChars: 1500 });
-  assert.match(offline(), /300～600 字/);
+  assert.match(offline(), /禁止少於 300 字，最多 600 字/);
   assert.doesNotMatch(offline(), /1000 字/);
   assert.match(dream(), /最多 700 字/);
   assert.match(letterLengthRule("你", 100, 400), /800～1500 字/);
@@ -47,7 +47,7 @@ test("只填一格、超出範圍、最高比最低小", () => {
 test("她這一輪講的長短最優先，填的數字排第二", () => {
     for (const app of ["offline", "strategy", "dream", "letters", "blackmarket"] as const) saveLengthLimit(app, { minChars: 300, maxChars: 600 });
     const text = offline();
-    assert.ok(text.indexOf("長短先看你這一輪有沒有交代") >= 0 && text.indexOf("長短先看你這一輪有沒有交代") < text.indexOf("300～600 字"));
+    assert.ok(text.indexOf("長短先看你這一輪有沒有交代") >= 0 && text.indexOf("長短先看你這一輪有沒有交代") < text.indexOf("禁止少於 300 字，最多 600 字"));
     assert.match(text, /上一行沒有交代時才照這條/);
     assert.match(strategy(), /這一輪寫明要多長就照你的，沒寫明每段寫300～600 字/);
     assert.match(strategyEndingLength("你"), /先照你最後一次回應交代的.*沒寫明就300～600 字/);
