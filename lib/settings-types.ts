@@ -161,6 +161,9 @@ export type RegexConfig = SettingItemMeta & {
 };
 
 // --- ApiConfig (migrated from api-settings.tsx) ---
+/** 推理強度；沒有這欄＝自動（不送） */
+export type ThinkingLevel = "low" | "medium" | "high";
+
 export type ApiConfig = {
     id: string;
     name?: string;
@@ -172,6 +175,8 @@ export type ApiConfig = {
     enableImageRecognition: boolean;
     enableImageGeneration: boolean;
     preventEmptyGenerateRambling?: boolean;
+    /** 推理強度（lib/thinking-level.ts）；沒選＝自動，送出去的跟以前一樣 */
+    thinkingLevel?: ThinkingLevel;
     /** Gemini 原生協議的 safetySettings 門檻（官方 HarmBlockThreshold）；沒選＝維持原本的行為 */
     geminiSafetyThreshold?: "OFF" | "BLOCK_NONE" | "BLOCK_ONLY_HIGH" | "BLOCK_MEDIUM_AND_ABOVE" | "BLOCK_LOW_AND_ABOVE";
 };

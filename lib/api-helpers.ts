@@ -8,6 +8,7 @@ import type { ApiConfig } from "./settings-types";
 import { pushApiLog } from "./api-log-store";
 import { withoutSecrets } from "./plain-error";
 import { noteLlmRequest } from "./llm-activity";
+import { withThinkingLevel } from "./thinking-level";
 import { LlmStreamBrokenError, canStream, notePlainResult, noteStreamRejected, readLlmJson, streamKey } from "./llm-stream-collect";
 import type { LlmProviderKind } from "./llm-provider-adapter";
 import { applyAnthropicSampling, sendWithAnthropicSamplingRetry } from "./anthropic-sampling";
@@ -154,6 +155,7 @@ export async function simpleLLMCall(
                 max_tokens: max_tokens ?? SIMPLE_ANTHROPIC_AUTO_MAX_TOKENS,
             };
             applyAnthropicSampling(anthropicBody, config.defaultModel);
+            anthropicBody = withThinkingLevel(anthropicBody, "anthropic", config);
             kind = "anthropic";
             key = streamKey(fetchUrl, config.defaultModel);
             stream = canStream(key);
@@ -174,27 +176,27 @@ export async function simpleLLMCall(
             }));
             // 原本不送 safetySettings（交給官方預設）；API 設定選了門檻才送
             const safetySettings = geminiSafetySettings(config, undefined);
-            body = JSON.stringify({
+            body = JSON.stringify(withThinkingLevel({
                 contents: parts,
                 generationConfig: {
                     temperature,
                     ...(max_tokens ? { maxOutputTokens: max_tokens } : {}),
                 },
                 ...(safetySettings ? { safetySettings } : {}),
-            });
+            }, "gemini", config));
         } else {
             // OpenAI-compatible (all others including proxies/relays/custom)
             fetchUrl = buildChatCompletionsUrl(baseUrl);
             kind = "openai-compatible";
             key = streamKey(fetchUrl, config.defaultModel);
             stream = canStream(key);
-            body = JSON.stringify({
+            body = JSON.stringify(withThinkingLevel({
                 model: config.defaultModel,
                 messages,
                 temperature,
                 ...(max_tokens ? { max_tokens } : {}),
                 ...(stream ? { stream: true } : {}),
-            });
+            }, "openai-compatible", config));
         }
 
         const bodySize = body.length;

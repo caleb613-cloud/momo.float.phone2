@@ -1,3 +1,4 @@
+import { withThinkingLevel } from "./thinking-level";
 import { geminiSafetySettings } from "./gemini-safety";
 import type { LLMContentPart, LLMMessage } from "./llm-prompt-assembler";
 import type { ApiConfig, PresetConfig } from "./settings-types";
@@ -265,13 +266,14 @@ export function buildProviderRequest(
     const guardedMessages = config.enableImageRecognition === true ? messages : stripVisionParts(messages);
     const providerMessages = ensureProviderHasUserMessage(normalizeNativeToolMessageAdjacency(guardedMessages));
 
+    const leveled = (request: LlmRequestPayload): LlmRequestPayload => ({ ...request, body: withThinkingLevel(request.body, request.providerKind, config) });
     if (providerKind === "anthropic") {
-        return buildAnthropicRequest(config, preset, baseUrl, providerMessages, options);
+        return leveled(buildAnthropicRequest(config, preset, baseUrl, providerMessages, options));
     }
     if (providerKind === "gemini") {
-        return buildGeminiRequest(config, preset, baseUrl, providerMessages, options);
+        return leveled(buildGeminiRequest(config, preset, baseUrl, providerMessages, options));
     }
-    return buildOpenAICompatibleRequest(config, preset, baseUrl, providerMessages, options);
+    return leveled(buildOpenAICompatibleRequest(config, preset, baseUrl, providerMessages, options));
 }
 
 // 剝離邏輯收斂到 api-helpers（更底層，微信助手執行時也照抄同一份正則）；
