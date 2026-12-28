@@ -29,6 +29,8 @@ const RESERVED_LOCAL_STORAGE_KEYS = [
 export const CLOUD_CREDENTIAL_KV_KEYS = ["ai_phone_cloud_backup_config_v1"];
 const MEMORY_DEVICE_KEYS = ["float_memory_summary_backoff_v1", "float_memory_core_backoff_v1"];
 const KV_BACKUP_EXCLUDED_KEYS = [
+  // 暫停時雲端撤掉了沒：只是這台當下的狀態
+  "float_auto_api_cloud_pending_v1",
   ...MEMORY_DEVICE_KEYS,
   ...CLOUD_CREDENTIAL_KV_KEYS,
   "ai_phone_cloud_backup_state_v1",

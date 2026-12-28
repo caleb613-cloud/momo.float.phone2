@@ -3,7 +3,7 @@
 // App 被殺則由服務端 cron 到點接管生成並推送。組裝用的就是前臺同一條
 // buildChatPromptMessages → buildProviderRequest 鏈路，零新邏輯。
 
-import { isAutoApiPaused } from "./auto-api-pause";
+import { autoApiCloudPending, isAutoApiPaused, setAutoApiCloudPending } from "./auto-api-pause";
 import { RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
 import { bgSetInterval } from "./bg-timer";
 import { buildChatPromptMessages } from "./chat-engine";
@@ -97,9 +97,24 @@ const PAUSED_RESULT: BailoutArmResult = { ok: false, reason: "「自動用 API�
 
 /** 會自己發生的那幾種單；她送出訊息後的回覆保險（reply:）不在裡面 */
 const AUTO_JOB_PREFIXES = ["followup:", "idle:", "timedwake:", "periodcare:"];
+const CANCEL_RETRY_MS = 60_000;
+let cancelRetry: ReturnType<typeof setTimeout> | undefined;
+/** 雲端每一種都回說撤了才算撤掉；沒撤成就記著，一分鐘後和連線恢復時再撤 */
 async function cancelAutoBailouts(): Promise<void> {
-    await Promise.all(AUTO_JOB_PREFIXES.map(prefix => cancelBailoutPrefix(prefix)));
+    clearTimeout(cancelRetry);
+    if (peekAccountPushSubscribed() !== false) setAutoApiCloudPending(true);
+    const done = await Promise.all(AUTO_JOB_PREFIXES.map(prefix => cancelBailoutPrefix(prefix)));
+    if (!isAutoApiPaused()) return;
+    const left = done.includes(false);
+    setAutoApiCloudPending(left);
+    clearTimeout(cancelRetry);
+    if (left) cancelRetry = setTimeout(retryPendingCancel, CANCEL_RETRY_MS);
 }
+/** 還暫停著、又還沒撤成，才再撤一次；都撤好了就不送 */
+function retryPendingCancel(): void {
+    if (autoApiCloudPending()) void refreshScheduledBailouts();
+}
+if (typeof window !== "undefined") window.addEventListener("online", retryPendingCancel);
 
 function bailoutEnabled(): boolean {
     // 離線任務只寫使用者自己的個人雲；單機自部署與賬號站點使用同一鏈路。
@@ -396,15 +411,16 @@ export function cancelBailoutKey(triggerKey: string): void {
 }
 
 /** 撤銷一批兜底預約（字首）。excludeKey 可保留一個剛掛上的新鍵（先掛後清模式）。
- *  返回 Promise 以便呼叫方在重掛前先等撤銷落地。 */
-export async function cancelBailoutPrefix(triggerPrefix: string, excludeKey?: string): Promise<void> {
-    if (!bailoutEnabled()) return;
-    if (peekAccountPushSubscribed() === false) return;
-    await pushJobsFetch({
+ *  返回 Promise 以便呼叫方在重掛前先等撤銷落地；雲端沒確認撤掉時是 false。 */
+export async function cancelBailoutPrefix(triggerPrefix: string, excludeKey?: string): Promise<boolean> {
+    if (!bailoutEnabled()) return true;
+    if (peekAccountPushSubscribed() === false) return true;
+    const response = await pushJobsFetch({
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(excludeKey ? { triggerPrefix, excludeKey } : { triggerPrefix }),
     }).catch(() => undefined);
+    return response?.ok === true;
 }
 
 /** 把本地安靜時段設定編成服務端可用的視窗（分鐘制 + 時區偏移），未啟用返回 null。 */
@@ -664,8 +680,8 @@ const OUTBOX_PULL_TIMEBOX_MS = 1_500;
 
 /** 重新整理所有"已知觸發時刻"的兜底快照（切後臺/啟動時呼叫，保證上下文最新）。 */
 export async function refreshScheduledBailouts(): Promise<void> {
-    if (!bailoutEnabled()) return;
-    // 全部暫停：撤掉已經掛好的。沒網路撤不掉也沒關係，每次切到背景、重新打開都會再撤一次
+    if (!bailoutEnabled()) { setAutoApiCloudPending(false); return; }
+    // 全部暫停：撤掉已經掛好的。沒撤成會自己再試，每次切到背景、重新打開也會再撤一次
     if (isAutoApiPaused()) { await cancelAutoBailouts(); return; }
     if (refreshingScheduled) return;
     refreshingScheduled = true;

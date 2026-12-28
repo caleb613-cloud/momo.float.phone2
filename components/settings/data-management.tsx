@@ -747,7 +747,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
         </div>
       </div>
 
-      <div className="data-section settings-section">
+      <div id="data-cloud-backup" className="data-section settings-section">
         <DataSectionTitle>雲端備份</DataSectionTitle>
         <div className="menu-group">
           <div className="menu-item data-readonly-item">

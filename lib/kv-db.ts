@@ -219,6 +219,18 @@ export function kvGet(key: string): string | null {
     return null;
 }
 
+/** 別的分頁可能改過這一格：重讀資料庫。自己這邊還有沒存進去的就不換；讀不到照原本的 */
+export async function kvReload(key: string): Promise<void> {
+    const mine = _cache.get(key);
+    if (_stored.get(key) !== mine) return;
+    try {
+        const value = (await kvDb.entries.get(key))?.value;
+        if (value === undefined || _cache.get(key) !== mine || _stored.get(key) !== mine) return;
+        _cache.set(key, value);
+        _stored.set(key, value);
+    } catch { /* 照原本的 */ }
+}
+
 // ── Write: update cache + fire-and-forget to IDB ──
 export function kvSet(key: string, value: string): void {
     if (_stored.get(key) === value && _cache.get(key) === value) {
