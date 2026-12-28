@@ -2111,3 +2111,9 @@ Amber：「我覺得劇情走向太刻意、太慢，然後我的選擇也不自
 
 - 合進來的分支：evan/round-five、evan/strategy-pace、claude/first-use-fixes。合併後退回點是 01e664cd。
 - 另外補兩個「上次沒存進去，接回來」的漏洞（`lib/durable-table.ts`）：接回整批替換的同時又有新訊息寫入，新訊息不會被當成不要的刪掉；還原備份前，沒接回的先接回，留著的舊清單一律清掉，重開不會刪到剛還原的資料。兩項都有測試，拿掉修正就會失敗。
+
+## 記憶 90 天模擬（分支 `claude/memory-sim-90`）
+
+- `scripts/qa/memory-sim.ts`：假時鐘、假資料、假模型跑好幾個月的私聊、群聊、線下，走真正的整理和想起；不連外、不用金鑰、不花 API，不在平常的測試裡。
+- `npx tsx scripts/qa/memory-sim.ts` 同一刻比 12 條和 20 條；可加 `--vectors`、`--seeds 7,11`、`--limits`、`--budgets`、`--days`、`--show`（漏掉的停在哪一步）、`--separate`（每個上限從頭各跑一遍）。
+- 向量是照字面算的假向量，兩種上限可以互比，但命中率不等於真實使用的數字。
