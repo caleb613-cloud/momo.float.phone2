@@ -1796,11 +1796,9 @@ button.story-book-cover { display: block; border: 0; }
 /* 選劇本、開局這些內頁照原本的寬度 */
 .story-app-shell.story-sheet { --story-page-left: 57.5px; --story-page-right: 55px; }
 html[data-float-theme="dark"][data-float-dark] .story-app-shell.story-sheet[data-story-theme="paper"], .story-app-shell.story-sheet[data-story-theme="night"] { --story-page-left: 50.5px; --story-page-right: 78px; --story-page-edge: var(--story-edge-night, 113px); }
-/* 夜晚的標題列：書頁上用墨色、書頁外用淺色；字跨在書頁上緣時從那條線分開 */
-html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"]:not(.story-sheet) > .story-shell-inner > .story-header [data-on="page"], .story-app-shell[data-art="on"][data-story-theme="night"]:not(.story-sheet) > .story-shell-inner > .story-header [data-on="page"] { color: #17120e; }
-html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"]:not(.story-sheet) > .story-shell-inner > .story-header [data-on="wall"], .story-app-shell[data-art="on"][data-story-theme="night"]:not(.story-sheet) > .story-shell-inner > .story-header [data-on="wall"] { color: #f3eee8; }
-html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"]:not(.story-sheet) > .story-shell-inner > .story-header :is(.story-aa-btn, .story-header-name, .story-running-title span, .story-running-title small), .story-app-shell[data-art="on"][data-story-theme="night"]:not(.story-sheet) > .story-shell-inner > .story-header :is(.story-aa-btn, .story-header-name, .story-running-title span, .story-running-title small) { background: linear-gradient(#f3eee8 var(--story-ink-split, 0px), #17120e var(--story-ink-split, 0px)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
-html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"]:not(.story-sheet) > .story-shell-inner > .story-header .story-header-person, .story-app-shell[data-art="on"][data-story-theme="night"]:not(.story-sheet) > .story-shell-inner > .story-header .story-header-person { margin-top: calc(-1 * var(--story-head-lift, 0px)); }
+/* 夜晚的書：倍率跟白天一樣，上下位置跟著標題列走（數字由 placeStoryArt 算） */
+html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-story-theme="paper"] > .story-book-art, .story-app-shell[data-story-theme="night"] > .story-book-art { background-position: var(--story-night-pos, center); background-size: var(--story-night-size, cover); }
+html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-story-theme="paper"]:not(.story-sheet) .story-open, .story-app-shell[data-story-theme="night"]:not(.story-sheet) .story-open { top: calc(var(--story-night-top, var(--story-page-edge)) + 4px); }
 /* 內頁：爐火和椅背留在標題列後面，內容寫在下面的書頁上 */
 html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-story-theme="paper"] :is(.story-settings-page, .story-catalog-overlay),
 .story-app-shell[data-story-theme="night"] :is(.story-settings-page, .story-catalog-overlay) { background-color: #1a100d; }
@@ -1895,7 +1893,8 @@ html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-story-theme
 .story-sheet-body { display: flex; flex-direction: column; flex: 1; }
 .story-sheet button { font-family: var(--story-font); font-weight: var(--float-weight, 400); }
 .story-sheet-lead { margin: 0 0 16px; font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.7; letter-spacing: .04em; color: var(--story-caption); }
-.story-script-shelf { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 22px; }
+.story-script-shelf { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 22px; }
+.story-script-shelf .story-script-cover { width: min(120px, 100%); }
 .story-script-shelf button { min-width: 0; padding: 0; border: 0; background: none; color: var(--story-narration); display: flex; flex-direction: column; align-items: center; gap: 9px; text-align: center; }
 .story-script-shelf button:active { opacity: .7; }
 .story-script-shelf small { font-size: calc(12.5px * var(--app-text-scale, 1)); line-height: 1.55; letter-spacing: .03em; }
@@ -2002,8 +2001,8 @@ h2 + .story-world-from { padding: 0 0 8px; }
 
 /* 短而寬的螢幕：底圖的書頁會頂到標題列後面，深色的標題和箭頭改用書頁上的墨色 */
 @media (min-aspect-ratio: 1/2) {
-  html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"],
-  .story-app-shell[data-art="on"][data-story-theme="night"] { --story-header-ink: #17120e; }
+  html[data-float-theme="dark"][data-float-dark] .story-sheet[data-art="on"][data-story-theme="paper"],
+  .story-sheet[data-art="on"][data-story-theme="night"] { --story-header-ink: #17120e; }
   /* 故事檔案的底圖靠上放，標題列後面還是深色桌面 */
   html[data-float-theme="dark"][data-float-dark] .story-sheet[data-sheet="file"][data-art="on"][data-story-theme="paper"],
   .story-sheet[data-sheet="file"][data-art="on"][data-story-theme="night"] { --story-header-ink: #f3eee8; }

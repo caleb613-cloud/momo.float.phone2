@@ -291,54 +291,23 @@ type StoryComposerAppendRequest = {
 
 const STORY_GENERATION_STATUS = ["整理場景", "續寫劇情", "打磨對白", "寫入故事"];
 const STORY_BOOK_ART = "/art/story/book.webp";
-/** 夜晚的書：書頁的上緣、裝訂線、紙邊跟白天那張對齊，排版共用同一組數字 */
 const STORY_BOOK_ART_DARK = "/art/story/book-dark-read.webp";
 /** 底圖是 1290×2795、置中鋪滿；書頁上緣在圖上的高度（白天、夜晚的書不一樣高），正文從這裡往下排 */
 const STORY_ART = { width: 1290, height: 2795, dayEdge: 246, nightEdge: 364 };
-/** 夜晚那張書頁上緣的弧度：中間高、兩邊低，最左邊是裝訂的凹縫（底圖座標） */
-function storyPageTop(x: number): number {
-  const curve = [[60, 336], [118, 296], [132, 258], [250, 242], [430, 234], [610, 232], [790, 234], [1070, 239], [1150, 250], [1210, 251]];
-  const next = curve.findIndex(([at]) => at >= x);
-  if (next <= 0) return curve[next < 0 ? curve.length - 1 : 0][1];
-  const [ax, ay] = curve[next - 1];
-  const [bx, by] = curve[next];
-  return ay + ((by - ay) * (x - ax)) / (bx - ax);
-}
+/** 夜晚的書：左右、裝訂線、紙邊跟白天那張同一組數字，只有書頁上緣停在標題列正下方，標題列整條留在爐火上 */
+const STORY_NIGHT = { height: 2953, edge: 404, gap: 6 };
 /** 底圖是 center / cover：把倍率和書頁邊緣落在畫面的哪裡交給 CSS。書架、書頁共用 */
 function placeStoryArt(shell: HTMLElement): void {
   const scale = Math.max(shell.clientWidth / STORY_ART.width, shell.clientHeight / STORY_ART.height);
   const top = (shell.clientHeight - STORY_ART.height * scale) / 2;
   shell.style.setProperty("--story-edge-day", `${Math.round(top + STORY_ART.dayEdge * scale)}px`);
   shell.style.setProperty("--story-edge-night", `${Math.round(top + STORY_ART.nightEdge * scale)}px`);
-  markStoryHeader(shell, scale, top);
-}
-
-/** 標題列剛好跨在書頁上緣：夜晚書頁亮、後面暗。圖示看自己落在哪邊；字從書頁上緣那條線分開，上面淺、下面深 */
-function markStoryHeader(shell: HTMLElement, scale: number, top: number): void {
-  const head = shell.querySelector<HTMLElement>(":scope > .story-shell-inner > .story-header > .story-header-content");
-  if (!head) return;
-  const base = shell.getBoundingClientRect();
-  const artLeft = (shell.clientWidth - STORY_ART.width * scale) / 2;
-  const edgeAt = (x: number) => top + storyPageTop((x - artLeft) / scale) * scale;
-  head.querySelectorAll<HTMLElement>(".story-top-btn").forEach((button) => {
-    const at = (button.querySelector("svg") ?? button).getBoundingClientRect();
-    const edge = edgeAt(at.left - base.left + at.width / 2) + base.top;
-    button.dataset.on = at.top + at.height / 2 > edge ? "page" : "wall";
-    button.style.setProperty("--story-ink-split", `${edge - at.top}px`);
-  });
-  // 名字那幾行換上來時有位移的動畫，用排版位置算，不量畫面上當下的位置
-  const middle = head.offsetTop + head.offsetHeight / 2;
-  const split = (line: HTMLElement | null, lineTop: number) => line?.style.setProperty("--story-ink-split", `${edgeAt(shell.clientWidth / 2) - lineTop}px`);
-  const name = head.querySelector<HTMLElement>(".story-header-name");
-  if (name) split(name, middle - 1 - name.offsetHeight / 2);
-  const lines = head.querySelector<HTMLElement>(".story-running-title");
-  if (!lines) return;
-  const linesTop = middle - 6 - lines.offsetHeight / 2;
-  // 最後一行剛好被書頁邊線劃過去時，整塊往上讓幾 px，停在線的上面
-  const over = linesTop + lines.offsetHeight - 1 - edgeAt(shell.clientWidth / 2);
-  const lift = over > 0 && over <= 8 ? over : 0;
-  head.style.setProperty("--story-head-lift", `${lift}px`);
-  lines.querySelectorAll<HTMLElement>("span, small").forEach((line) => split(line, linesTop - lift + line.offsetTop - lines.offsetTop));
+  const header = shell.querySelector<HTMLElement>(":scope > .story-shell-inner > .story-header");
+  if (!header) return;
+  const nightTop = header.offsetTop + header.offsetHeight - STORY_NIGHT.gap;
+  shell.style.setProperty("--story-night-top", `${nightTop}px`);
+  shell.style.setProperty("--story-night-pos", `50% ${nightTop - STORY_NIGHT.edge * scale}px`);
+  shell.style.setProperty("--story-night-size", `${STORY_ART.width * scale}px ${STORY_NIGHT.height * scale}px`);
 }
 /** 開書的翻頁只在這次打開 Float 的第一次播 */
 let storyBookOpened = false;
@@ -353,8 +322,8 @@ function chapterNumber(n: number): string {
 
 /** 「夜讀」不管系統深淺都用夜晚的書；「紙白」跟著系統；其他配色是她自己挑的淺色紙，深色模式也不換 */
 function StoryBookArt({ theme }: { theme: string }) {
-  if (theme === "night") return <ArtBackdrop src={STORY_BOOK_ART_DARK} darkSrc={STORY_BOOK_ART_DARK} />;
-  return <ArtBackdrop src={STORY_BOOK_ART} darkSrc={theme === "paper" ? STORY_BOOK_ART_DARK : undefined} />;
+  if (theme === "night") return <ArtBackdrop className="story-book-art" src={STORY_BOOK_ART_DARK} darkSrc={STORY_BOOK_ART_DARK} />;
+  return <ArtBackdrop className="story-book-art" src={STORY_BOOK_ART} darkSrc={theme === "paper" ? STORY_BOOK_ART_DARK : undefined} />;
 }
 
 /** 使用者的自訂 CSS 自己畫了背景：照她的，不蓋上書頁 */
@@ -2299,7 +2268,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
 
   if (!ready) {
     return (
-      <div className="story-app-shell" data-story-theme="paper" data-art="on" aria-busy={!loadFailed}>
+      <div className="story-app-shell" data-story-theme="paper" data-art="on" aria-busy={!loadFailed} ref={(shell) => { if (shell) placeStoryArt(shell); }}>
         <StoryBookArt theme="paper" />
         <div className="story-shell-inner">
           {bareHeader}
@@ -2664,7 +2633,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
                 avatar={currentCharacter.avatar || undefined}
               />
             ) : (<>
-              <div className="story-meta-desc">“有些故事，在開始之前就已經寫好了結局。”</div>
+              <div className="story-meta-desc">「有些故事，在開始之前就已經寫好了結局。」</div>
               {writtenCount ? <div className="story-folio" aria-label={`共 ${writtenCount} 則訊息`}>— {writtenCount} —</div> : null}
             </>)}
           </div>
