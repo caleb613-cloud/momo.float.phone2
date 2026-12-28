@@ -559,6 +559,8 @@ function findCustomAppRichCandidate(segment: string): RichPatternCandidate | nul
 }
 
 type MeetingInviteExtraction = {
+    /** 原文裡整塊邀請（含標記），用來從原文拿掉 */
+    block: string;
     cleaned: string;
     raw: string;
     fields: Record<string, string>;
@@ -581,19 +583,40 @@ function parseMeetingInviteFields(raw: string): Record<string, string> {
  * 自定義欄位使用不可見的 [邀請見面] 包裹穩定識別；預設五欄位格式也允許裸輸出，
  * 相容使用者直接給模型看的示例，不要求把控制標籤展示在聊天中。
  */
+const WRAPPED_INVITE_RE = /\[(?:邀請見面|邀请见面|線下見面邀請|线下见面邀请)\]([\s\S]*?)\[\/(?:邀請見面|邀请见面|線下見面邀請|线下见面邀请)\]/i;
+const withoutWrappedInvites = (text: string) => text.replace(new RegExp(WRAPPED_INVITE_RE.source, "gi"), "").trim();
+
+/** 說出口的部分：拿掉內心；狀態列有好好收尾才拿掉（沒收尾的分不清哪裡結束，照舊當成說出口的） */
+function spokenOnly(text: string): string {
+    const spoken = extractHiddenBlock(text, "inner").cleaned;
+    const status = extractHiddenBlock(spoken, "status");
+    return status.unclosed ? spoken : status.cleaned;
+}
+
+/** 只認說出口的邀請：內心裡想著要不要約，不能真的發出去 */
+function extractSpokenInvite(text: string): MeetingInviteExtraction {
+    const found = extractMeetingInvite(text);
+    if (!found.raw) return found;
+    const spoken = extractMeetingInvite(spokenOnly(text));
+    if (!spoken.raw) return { block: "", cleaned: text, raw: "", fields: {} };
+    const at = text.lastIndexOf(spoken.block);
+    if (at < 0) return found;
+    return { ...spoken, cleaned: `${text.slice(0, at)}${text.slice(at + spoken.block.length)}`.replace(/\n{3,}/g, "\n\n").trim() };
+}
+
 function extractMeetingInvite(text: string): MeetingInviteExtraction {
     let raw = "";
     let cleaned = text;
-    const wrapped = /\[(?:邀請見面|邀请见面|線下見面邀請|线下见面邀请)\]([\s\S]*?)\[\/(?:邀請見面|邀请见面|線下見面邀請|线下见面邀请)\]/i.exec(cleaned);
+    const wrapped = WRAPPED_INVITE_RE.exec(cleaned);
     if (wrapped) {
         raw = wrapped[1].trim();
         cleaned = `${cleaned.slice(0, wrapped.index)}${cleaned.slice(wrapped.index + wrapped[0].length)}`.trim();
-        return { cleaned, raw, fields: parseMeetingInviteFields(raw) };
+        return { block: wrapped[0], cleaned, raw, fields: parseMeetingInviteFields(raw) };
     }
 
     const lines = cleaned.split(/\r?\n/);
     const start = lines.findIndex(line => /^\s*邀請人\s*[=：:]/.test(line));
-    if (start < 0) return { cleaned, raw: "", fields: {} };
+    if (start < 0) return { block: "", cleaned, raw: "", fields: {} };
 
     let end = start;
     const block: string[] = [];
@@ -612,11 +635,11 @@ function extractMeetingInvite(text: string): MeetingInviteExtraction {
     const fields = parseMeetingInviteFields(raw);
     // 裸格式必須滿足預設核心欄位，避免把普通聊天裡的“邀請人=”誤判為卡片。
     if (!fields["標題"] || !fields["說明"] || !fields["同意反應"] || !fields["拒絕反應"]) {
-        return { cleaned, raw: "", fields: {} };
+        return { block: "", cleaned, raw: "", fields: {} };
     }
-    lines.splice(start, end - start);
+    const whole = lines.splice(start, end - start).join("\n");
     cleaned = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-    return { cleaned, raw, fields };
+    return { block: whole, cleaned, raw, fields };
 }
 
 // ── Segment parser ──────────────────────────────────────
@@ -658,7 +681,7 @@ export function parseAIResponse(rawText: string, previousState: StateValue[], op
     rawText = stripFeelingMark(stripPaceMarks(rawText)); // 保險：正常在引擎那邊就拿掉了
     const acceptedAvatarRecommendation = /[\[【]\s*接受頭像推薦\s*[\]】]/.test(rawText);
     const declinedAvatarRecommendation = /[\[【]\s*拒絕頭像推薦\s*[\]】]/.test(rawText);
-    const characterRemarkMatch = rawText.match(/[\[【]\s*(?:給使用者備註|給你備註|使用者備註)\s*[：:]\s*([^\]】\n]{1,40})\s*[\]】]/);
+    const characterRemarkMatch = spokenOnly(rawText).match(/[\[【]\s*(?:給使用者備註|給你備註|使用者備註)\s*[：:]\s*([^\]】\n]{1,40})\s*[\]】]/);
     const characterRemarkForUser = characterRemarkMatch?.[1]?.trim();
     // 0. FIRST: extract ```html blocks and <style>+HTML before any processing
     const htmlBlockPlaceholders: { placeholder: string; original: string }[] = [];
@@ -694,7 +717,7 @@ export function parseAIResponse(rawText: string, previousState: StateValue[], op
     const parsedSV = parseStateValues(protected_);
     const stateValues = mergeStateValues(previousState, parsedSV.stateValues);
 
-    const meetingInvite = extractMeetingInvite(parsedSV.cleanText);
+    const meetingInvite = extractSpokenInvite(parsedSV.cleanText);
 
     // 1.5. Strip AI hallucination XML/bracket action shells
     let actionCleaned = stripActionShells(meetingInvite.cleaned)
@@ -767,7 +790,7 @@ export function parseAIResponse(rawText: string, previousState: StateValue[], op
         stateValues,
         freshStateValues: parsedSV.stateValues,
         statusPanel: restore(status.content),
-        innerMonologue: restore(mono.content),
+        innerMonologue: restore(withoutWrappedInvites(mono.content)),
         characterRemarkForUser,
     };
 }

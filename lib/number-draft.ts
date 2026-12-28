@@ -42,13 +42,19 @@ export const MONEY_MAX = Number.MAX_SAFE_INTEGER / 100;
 export const MONEY_TOO_BIG = "金額太大了，存不下";
 export const MONEY_HINT = "看不懂這個金額，寫成 1200 或 1,200 都可以";
 
+/** 四捨五入到分，照寫的數字進位：1.005 直接乘 100 會變成 100.4999…。看到的、扣的、存的都用這一個 */
+export function roundMoney(value: number): number {
+  const digits = String(Math.abs(value));
+  const cents = Math.round(digits.includes("e") ? Math.abs(value) * 100 : Number(`${digits}e2`));
+  return (value < 0 ? -cents : cents) / 100;
+}
+
 /** 一筆錢：四捨五入到分，最少 0.01 */
 export function readMoney(text: string): { amount: number; error?: string } {
   const value = readNumber(text);
   if (value === null) return { amount: 0, error: text.trim() ? MONEY_HINT : "先填金額" };
   if (value > MONEY_MAX) return { amount: 0, error: MONEY_TOO_BIG };
-  // 照寫的數字進位：1.005 直接乘 100 會變成 100.4999…
-  const amount = Math.round(Number(`${value}e2`)) / 100;
+  const amount = roundMoney(value);
   return amount >= 0.01 ? { amount } : { amount: 0, error: "金額要大於 0，最少 0.01" };
 }
 

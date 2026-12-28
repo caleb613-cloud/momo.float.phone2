@@ -1,5 +1,7 @@
 "use client";
 
+import { roundMoney } from "./number-draft";
+import { contentForApps } from "./retracted-messages";
 import { serverErrorText } from "./server-error-text";
 import { isAutoApiPaused } from "./auto-api-pause";
 import { settleChatMemory } from "./chat-memory-settle";
@@ -475,12 +477,12 @@ function serializeChatMessage(message: ChatMessage): Record<string, unknown> {
     id: message.id,
     sessionId: message.sessionId,
     role: message.role,
-    content: cleanUnboundedText(message.content),
+    content: cleanUnboundedText(contentForApps(message).content),
     createdAt: message.createdAt,
     status: message.status,
     senderName: message.senderName,
     mediaType: message.mediaType,
-    mediaData: asRecord(message.mediaData),
+    mediaData: asRecord(contentForApps(message).mediaData),
     isRetracted: message.isRetracted === true,
   };
 }
@@ -701,7 +703,7 @@ function requireHostActionPermission(app: InstalledCustomApp, actionType: string
 
 function numberAmount(value: unknown): number {
   const amount = typeof value === "number" ? value : Number(String(value ?? "").replace(/[¥￥元,\s]/g, ""));
-  return Number.isFinite(amount) ? Math.max(0, Math.round(amount * 100) / 100) : 0;
+  return Number.isFinite(amount) ? Math.max(0, roundMoney(amount)) : 0;
 }
 
 const NETWORK_FETCH_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);

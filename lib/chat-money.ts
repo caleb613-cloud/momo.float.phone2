@@ -1,13 +1,13 @@
 // 聊天裡的紅包和轉帳：收下、退回、收回、退款各只生效一次。
 // 一律先讀存著的那一則再決定：畫面手上的可能是舊的，照舊的做會重複退款。
 import { loadChatMessages, retractChatMessage, updateMessageMediaData, type ChatMessage } from "./chat-storage";
-import { MONEY_TOO_BIG } from "./number-draft";
-import { creditWalletBalance } from "./wallet-storage";
+import { MONEY_HINT, MONEY_TOO_BIG, plainDigits, readNumber, roundMoney } from "./number-draft";
+import { creditWalletBalance, payWithWalletBalance } from "./wallet-storage";
 
 type MoneyData = NonNullable<ChatMessage["mediaData"]>;
 export type MoneyKind = "red_packet" | "transfer" | "payment_request";
 
-const cents = (value: unknown) => { const n = Number(value ?? 0); return Number.isFinite(n) ? Math.max(0, Math.round(n * 100)) : 0; };
+const cents = (value: unknown) => { const n = Number(value ?? 0); return Number.isFinite(n) ? Math.max(0, Math.round(roundMoney(n) * 100)) : 0; };
 const claimedCents = (data: MoneyData | undefined) => Object.values(data?.claimedAmounts ?? {}).reduce((sum, value) => sum + cents(value), 0);
 const isMoney = (m: ChatMessage) => m.mediaType === "red_packet" || m.mediaType === "transfer";
 /** 存著的那一則；已經刪掉就沒有，錢也不再動 */
@@ -18,11 +18,14 @@ export function isMoneyOpen(m: ChatMessage): boolean {
     return !m.isRetracted && m.mediaData?.status === "pending" && (m.mediaData.claimedBy?.length ?? 0) < Math.max(1, m.mediaData.count ?? 1);
 }
 
-/** 金額欄：讀不懂就說原因，不自己截斷 */
+/** 金額欄：讀不懂就說原因，不自己截斷，也不把負號、逗號、字母拿掉湊成另一個數字；前後的幣別（$、NT$、元）可以有 */
 export function parseMoneyInput(text: string, count = 1): { amount: number; error?: string } {
-    const value = text.trim();
-    if (!value) return { amount: 0 };
-    if (!/^(?:\d+\.?\d*|\.\d+)$/.test(value)) return { amount: 0, error: "金額只能有一個小數點" };
+    const typed = plainDigits(text).replace(/^[A-Z]{0,3}\p{Sc}/iu, "").replace(/[元圓塊]$/, "");
+    if (!typed) return { amount: 0 };
+    if ((typed.match(/\./g)?.length ?? 0) > 1 || typed === ".") return { amount: 0, error: "金額只能有一個小數點" };
+    if (readNumber(typed) === null) return { amount: 0, error: MONEY_HINT };
+    if (typed.startsWith("-")) return { amount: 0, error: "金額要大於 0" };
+    const value = typed.replace(/[+,]/g, "");
     if (/\.\d{3,}$/.test(value)) return { amount: 0, error: "金額最多到小數第二位" };
     const total = cents(value);
     if (!Number.isSafeInteger(Math.round(Number(value) * 100))) return { amount: 0, error: MONEY_TOO_BIG };
@@ -83,6 +86,25 @@ export function settleTransfer(message: ChatMessage, accept: boolean): MoneyChan
     return { data: next };
 }
 
+/**
+ * 妳替他代付或拒絕；已經付過、拒絕過、收回、刪掉的回 null，不再扣。
+ * 餘額不夠或金額不對時什麼都不改，error 是要跟使用者說的話
+ */
+export function settlePaymentRequest(message: ChatMessage, accept: boolean, payerName: string, detail = ""): MoneyChange | { error: string } | null {
+    const m = fresh(message), data = m?.mediaData;
+    if (!m || !data || m.mediaType !== "payment_request" || !isMoneyOpen(m)) return null;
+    let next: MoneyData = { ...data, status: "declined", paymentResolvedAt: new Date().toISOString(), paymentPayerName: payerName };
+    if (accept) {
+        const amount = cents(data.amount ?? data.paymentRequestAmountLabel) / 100;
+        if (amount <= 0) return { error: "金額無效，無法代付。" };
+        const result = payWithWalletBalance({ amount, title: "代付", detail, category: "代付", relatedOrderId: data.shoppingOrderId });
+        if (!result.ok || !result.transaction) return { error: result.error ?? "餘額不足，無法代付。" };
+        next = { ...next, status: "paid", paymentWalletTransactionId: result.transaction.id };
+    }
+    updateMessageMediaData(m.id, next);
+    return { data: next };
+}
+
 /** 收回訊息；紅包和轉帳還沒被領走的退回餘額。note 是要跟使用者說的話 */
 export function retractMessage(message: ChatMessage, options?: Parameters<typeof retractChatMessage>[1]): { data: ChatMessage["mediaData"]; note: string } {
     const m = fresh(message);
@@ -101,11 +123,30 @@ export function retractMessage(message: ChatMessage, options?: Parameters<typeof
     return { data, note };
 }
 
-/** 群組裡他要處理的是哪一筆：發的人、收的人都要對得上，指名給他的優先，再來才是最近的一筆 */
-export function findGroupMoney(messages: readonly ChatMessage[], kind: "red_packet" | "transfer", who: { claimer: string; owner?: string; senderOf: (m: ChatMessage) => string }): ChatMessage | undefined {
-    const open = messages.filter(m => m.mediaType === kind && isMoneyOpen(m)
+/**
+ * 他回的「收下／退回」說的是哪一筆：seen 是送出請求當時他看得到的，挑那時還等著收的最近一筆。
+ * 那一筆等回覆時收回或刪掉了就不動，不換成別筆；這輪已經處理過的才輪到再前面那筆。回現在存著的那一則
+ */
+export function findSeenMoney(seen: readonly ChatMessage[], sessionId: string, kind: MoneyKind): ChatMessage | undefined {
+    return firstStillOpen(seen.filter(m => m.role === "user" && m.mediaType === kind && isMoneyOpen(m)), sessionId, isMoneyOpen);
+}
+
+function firstStillOpen(candidates: ChatMessage[], sessionId: string, fits: (m: ChatMessage) => boolean): ChatMessage | undefined {
+    const now = new Map(loadChatMessages(sessionId).map(m => [m.id, m]));
+    for (const m of [...candidates].reverse()) {
+        const current = now.get(m.id);
+        if (!current || current.isRetracted) return undefined;
+        if (fits(current)) return current;
+    }
+    return undefined;
+}
+
+/** 群組裡他要處理的是哪一筆：發的人、收的人都要對得上，指名給他的優先，再來才是最近的一筆。messages 是他看得到的，處理到哪裡看現在存著的 */
+export function findGroupMoney(messages: readonly ChatMessage[], kind: MoneyKind, who: { claimer: string; owner?: string; senderOf: (m: ChatMessage) => string }): ChatMessage | undefined {
+    const fits = (m: ChatMessage) => m.mediaType === kind && isMoneyOpen(m)
         && !m.mediaData?.claimedBy?.includes(who.claimer) && !m.mediaData?.declinedBy?.includes(who.claimer)
         && who.senderOf(m) !== who.claimer && (!who.owner || who.senderOf(m) === who.owner)
-        && (kind !== "transfer" || !m.mediaData?.recipientName || m.mediaData.recipientName === who.claimer));
-    return [...open].reverse().find(m => m.mediaData?.recipientName === who.claimer) ?? open[open.length - 1];
+        && (kind !== "transfer" || !m.mediaData?.recipientName || m.mediaData.recipientName === who.claimer);
+    const open = messages.filter(fits), named = open.filter(m => m.mediaData?.recipientName === who.claimer);
+    return open.length ? firstStillOpen([...open.filter(m => !named.includes(m)), ...named], open[0].sessionId, fits) : undefined;
 }

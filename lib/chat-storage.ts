@@ -2074,6 +2074,7 @@ export function deleteChatMessage(messageId: string) {
         saveChatSessions(sessions);
     }
 
+    syncDeletedQuotes(sessionId, [...deletedIds]);
     dispatchDeletedMessages(deletedMessages);
 }
 

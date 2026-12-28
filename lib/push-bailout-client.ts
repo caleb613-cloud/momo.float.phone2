@@ -446,6 +446,8 @@ export function rollPastPushQuietHours(atMs: number): number {
     return end.getTime();
 }
 
+const GONE_REASON = "這一筆剛剛刪掉或換過了，沒有預約";
+
 /** 冷場重連兜底：按「使用者最後一條訊息 + 間隔」預約服務端觸發。
  *  連發上限內的下一發：App 開著時，客戶端拉回這一發後立刻用最新紀錄重掛；
  *  App 沒開時由服務端續排（新版服務端會接上這一發說的話與新的現在）。 */
@@ -510,6 +512,8 @@ export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<
                 hasNowSection: llmMessages.some(message => typeof message.content === "string" && message.content.includes("### 此刻\n")),
             })
             : null;
+        const ruleStays = () => loadIdleReconnectRules().some(item => item.id === rule.id);
+        if (!ruleStays()) return { ok: false, reason: GONE_REASON };
         const posted = await postBailoutJob({
             triggerKey,
             kind: "timed_task",
@@ -537,6 +541,7 @@ export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<
                 ...(idleChain ? { idleChain } : {}),
             },
         });
+        if (!ruleStays()) { void cancelBailoutPrefix(`idle:${rule.id}:`); return { ok: false, reason: GONE_REASON }; }
         if (!posted) return { ok: false, reason: "伺服器預約介面沒有確認成功" };
         // 清理不阻塞結果：新單已掛穩；舊鍵偶爾清不掉，下次任一重掛時機會再清
         void cancelBailoutPrefix(`idle:${rule.id}:`, triggerKey);
@@ -559,7 +564,11 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
     if (schedule.cancelled) return { ok: false, reason: "這件事已經取消" };
     try {
         if (!(await hasAccountPushSubscription())) return { ok: false, reason: "目前帳號沒有可用的離線推送訂閱" };
-        if (isWithinPushQuietHours(schedule.fireAt)) return { ok: false, reason: "觸發時間落在推送安靜時段內" };
+        // 雲端晚 15 秒才送，兩個時間都不能落在安靜時段。原本掛過的（後來才改安靜時段）也撤掉
+        if (isWithinPushQuietHours(schedule.fireAt) || isWithinPushQuietHours(schedule.fireAt + 15_000)) {
+            cancelBailoutKey(`timedwake:${schedule.id}`);
+            return { ok: false, reason: "觸發時間落在推送安靜時段內" };
+        }
         const session = loadChatSessions().find(s => s.id === schedule.sessionId);
         if (!session || session.isGroup || session.contactId !== schedule.characterId) return { ok: false, reason: "找不到對應的單聊對話" };
         const history = loadChatMessages(session.id);
@@ -579,6 +588,9 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
             const req = buildProviderRequest(config, preset, toLlmRequestMessages(messages));
             return { url: req.url, headers: req.headers, body: stripPromptCacheControl(req.body), providerKind: req.providerKind };
         }, config.enableImageRecognition === true);
+        // 組內容要一段時間：這中間刪掉、改掉或換成新的，就不掛了
+        const stillThere = () => loadTimedWakeSchedules().some(item => item.id === schedule.id && item.fireAt === schedule.fireAt);
+        if (!stillThere()) return { ok: false, reason: GONE_REASON };
         const posted = await postBailoutJob({
             triggerKey: `timedwake:${schedule.id}`,
             kind: "timed_task",
@@ -598,6 +610,11 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
                 armAt: new Date(schedule.fireAt).toISOString(),
             },
         });
+        // 送出去的路上才刪掉的（改時間的會自己重掛，同一個編號不能撤）
+        if (!loadTimedWakeSchedules().some(item => item.id === schedule.id)) {
+            cancelBailoutKey(`timedwake:${schedule.id}`);
+            return { ok: false, reason: GONE_REASON };
+        }
         return posted ? { ok: true } : { ok: false, reason: "伺服器預約介面沒有確認成功" };
     } catch (err) {
         console.warn("[PushBailout] timed wake arm failed:", err);

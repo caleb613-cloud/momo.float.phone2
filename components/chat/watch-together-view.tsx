@@ -4,6 +4,7 @@
 // 畫面開在私聊裡；下方小聊天條走同一個私聊（送出與回覆都交給 chat-room 的原路徑，這裡不另開引擎）。
 // 只在畫面開著時才把「片名、播到哪、字幕」交給提示詞（lib/watch-together.ts 的即時狀態）。
 
+import { isToolFlowMessage } from "@/lib/tool-flow-message";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ImagePlus, Pause, Play, Send } from "lucide-react";
 import type { ChatMessage } from "@/lib/chat-storage";
@@ -202,7 +203,7 @@ export function WatchTogetherView({ chatSessionId, characterName, messages, isGe
     for (let i = messages.length - 1; i >= 0 && out.length < 8; i--) {
       const m = messages[i];
       if (m.role !== "user" && m.role !== "assistant") continue;
-      if (m.isRetracted) continue;
+      if (m.isRetracted || isToolFlowMessage(m)) continue;
       if (!m.content && m.mediaType !== "image") continue;
       out.push(m);
     }

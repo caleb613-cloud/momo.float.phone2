@@ -130,11 +130,17 @@ class ChatPluginRuntime {
         const bus = getChatPluginHookBus();
         bus.onAutoDisable = (pluginId) => { void this.stopPlugin(pluginId); };
 
+        // 還在一個一個啟動時就停用、移除或更新了：啟動完照最新的清單對一次
+        let changed = false;
+        const note = () => { changed = true; };
+        window.addEventListener(CHAT_PLUGINS_CHANGED_EVENT, note);
         for (const installed of loadChatPlugins()) {
             if (installed.enabled) await this.startPlugin(installed);
         }
+        window.removeEventListener(CHAT_PLUGINS_CHANGED_EVENT, note);
         kvRemove(BOOT_GUARD_KEY);
         this.finishStart();
+        if (changed) this.reloading = this.reloading.then(() => this.applyPluginListChange());
         bus.emitEvent("app.ready", {});
     }
 
