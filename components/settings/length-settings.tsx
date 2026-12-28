@@ -8,7 +8,7 @@ import { LENGTH_APPS, loadLengthLimits, saveLengthLimit, type LengthApp, type Le
 export function LengthSettings() {
   const [limits, setLimits] = useState(loadLengthLimits);
   const update = (app: LengthApp, patch: LengthLimit) => {
-    saveLengthLimit(app, { ...limits[app], ...patch });
+    saveLengthLimit(app, { ...loadLengthLimits()[app], ...patch });
     setLimits(loadLengthLimits());
   };
   return (
@@ -25,6 +25,7 @@ export function LengthSettings() {
               <CharLimitInput optional label="最低" value={limits[app.id]?.minChars} placeholder={app.min ?? "不限"} onCommit={minChars => update(app.id, { minChars })} />
               <CharLimitInput optional label="最高" value={limits[app.id]?.maxChars} placeholder={app.max ?? "不限"} onCommit={maxChars => update(app.id, { maxChars })} />
             </span>
+            {(limits[app.id]?.maxChars ?? Infinity) < (limits[app.id]?.minChars ?? 0) ? <span className="menu-desc length-note" role="alert">最高比最低小，會照最低的 {limits[app.id]!.minChars} 字</span> : null}
             {app.note ? <span className="menu-desc length-note">{app.note}</span> : null}
           </div>
         ))}

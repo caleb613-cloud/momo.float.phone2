@@ -35,6 +35,8 @@ const LS_PRESETS_KEY = "ai_phone_presets_v1";
 const LS_WORLDBOOKS_KEY = "ai_phone_worldbooks_v1";
 const LS_REGEXES_KEY = "ai_phone_regexes_v1";
 const LS_MIGRATED_FLAG = "ai_phone_settings_idb_migrated_v1";
+/** 以前標成搬完、其實只搬到一半的，用這個再檢查一次 */
+const LS_RECHECKED_FLAG = "float_settings_idb_rechecked_v1";
 
 // ── In-memory caches ──
 
@@ -44,8 +46,16 @@ let _regexes: RegexConfig[] | null = null;
 let _hydrated = false;
 let _presetsWriteQueue: Promise<void> = Promise.resolve();
 
-function safeParse<T>(raw: string | null): T[] {
-    try { return raw ? JSON.parse(raw) : []; } catch { return []; }
+/** 舊的那份讀得懂就回清單；壞掉、或不是清單的回 null，原文留在原處不動 */
+function readLegacy<T extends { id: string }>(key: string): T[] | null {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return [];
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        return Array.isArray(parsed) && parsed.every(item => item && typeof item === "object" && typeof (item as T).id === "string") ? parsed as T[] : null;
+    } catch {
+        return null;
+    }
 }
 
 function readAll(): Promise<{ presets: PresetConfig[]; worldBooks: WorldBookConfig[]; regexes: RegexConfig[] }> {
@@ -65,62 +75,59 @@ function readAll(): Promise<{ presets: PresetConfig[]; worldBooks: WorldBookConf
 // 以前會當成「一個都沒有」繼續：下一次存預設或世界書是整批替換，等於把原有的全部清掉。
 export async function hydrateSettingsDb(): Promise<void> {
     if (_hydrated || typeof window === "undefined") return;
+    const loaded = await readAll();
 
-    const alreadyMigrated = window.localStorage.getItem(LS_MIGRATED_FLAG);
-
-    if (!alreadyMigrated) {
-        // Guard against a lost migration flag while IndexedDB still holds data.
-        // The flag lives in volatile localStorage; the data lives in durable IDB and
-        // can outlive the flag (e.g. clearing the "cache" data module). Re-migrating
-        // from now-empty localStorage would shadow real data with empty caches and
-        // the next write would wipe IDB — so reuse IDB data when it already exists.
-        const existing = await readAll();
-        if (existing.presets.length + existing.worldBooks.length + existing.regexes.length > 0) {
-            // 標記寫不進去（空間滿了）只是下次再檢查一遍，不能因此丟掉已經讀出來的資料
-            try { window.localStorage.setItem(LS_MIGRATED_FLAG, "1"); } catch { /* 下次再標 */ }
-            _presets = existing.presets;
-            _worldBooks = existing.worldBooks;
-            _regexes = existing.regexes;
-            _hydrated = true;
-            console.log(`[SettingsDB] Migration flag missing but IndexedDB has data; reusing it: ${existing.presets.length} presets, ${existing.worldBooks.length} worldBooks, ${existing.regexes.length} regexes`);
-            return;
+    // 以前從 localStorage 搬過來時可能只搬到一半（空間滿了）：還沒搬完的那幾種接著搬，已經在新庫裡的不動
+    const migrated = Boolean(window.localStorage.getItem(LS_MIGRATED_FLAG));
+    if (!migrated || !window.localStorage.getItem(LS_RECHECKED_FLAG)) {
+        const presets = await moveLegacy(LS_PRESETS_KEY, settingsDb.presets, loaded.presets, migrated);
+        const worldBooks = await moveLegacy(LS_WORLDBOOKS_KEY, settingsDb.worldBooks, loaded.worldBooks, migrated);
+        const regexes = await moveLegacy(LS_REGEXES_KEY, settingsDb.regexes, loaded.regexes, migrated);
+        loaded.presets = presets.items;
+        loaded.worldBooks = worldBooks.items;
+        loaded.regexes = regexes.items;
+        // 有一種沒搬成就先不標，下次打開再搬；標記寫不進去也只是下次再檢查一遍
+        if (presets.done && worldBooks.done && regexes.done) {
+            try { window.localStorage.setItem(LS_MIGRATED_FLAG, "1"); window.localStorage.setItem(LS_RECHECKED_FLAG, "1"); } catch { /* 下次再標 */ }
         }
-
-        // Migrate from localStorage → IndexedDB
-        try {
-            const lsPresets: PresetConfig[] = safeParse(window.localStorage.getItem(LS_PRESETS_KEY));
-            const lsWorldBooks: WorldBookConfig[] = safeParse(window.localStorage.getItem(LS_WORLDBOOKS_KEY));
-            const lsRegexes: RegexConfig[] = safeParse(window.localStorage.getItem(LS_REGEXES_KEY));
-
-            if (lsPresets.length > 0) await settingsDb.presets.bulkPut(lsPresets);
-            if (lsWorldBooks.length > 0) await settingsDb.worldBooks.bulkPut(lsWorldBooks);
-            if (lsRegexes.length > 0) await settingsDb.regexes.bulkPut(lsRegexes);
-
-            window.localStorage.setItem(LS_MIGRATED_FLAG, "1");
-            window.localStorage.removeItem(LS_PRESETS_KEY);
-            window.localStorage.removeItem(LS_WORLDBOOKS_KEY);
-            window.localStorage.removeItem(LS_REGEXES_KEY);
-
-            console.log(`[SettingsDB] Migrated: ${lsPresets.length} presets, ${lsWorldBooks.length} worldBooks, ${lsRegexes.length} regexes`);
-
-            _presets = lsPresets;
-            _worldBooks = lsWorldBooks;
-            _regexes = lsRegexes;
-        } catch (err) {
-            console.error("[SettingsDB] Migration failed, falling back to localStorage:", err);
-            _presets = safeParse(window.localStorage.getItem(LS_PRESETS_KEY));
-            _worldBooks = safeParse(window.localStorage.getItem(LS_WORLDBOOKS_KEY));
-            _regexes = safeParse(window.localStorage.getItem(LS_REGEXES_KEY));
-        }
-    } else {
-        // Already migrated: load from IndexedDB
-        const loaded = await readAll();
-        _presets = loaded.presets;
-        _worldBooks = loaded.worldBooks;
-        _regexes = loaded.regexes;
-        console.log(`[SettingsDB] Loaded: ${loaded.presets.length} presets, ${loaded.worldBooks.length} worldBooks, ${loaded.regexes.length} regexes`);
     }
+
+    // 還沒讀好時就先寫的那幾筆是新的，疊在讀出來的上面
+    _presets = overlay(loaded.presets, _presets);
+    _worldBooks = overlay(loaded.worldBooks, _worldBooks);
+    _regexes = overlay(loaded.regexes, _regexes);
+    remember(knownPresets, _presets);
+    remember(knownWorldBooks, _worldBooks);
+    remember(knownRegexes, _regexes);
     _hydrated = true;
+    console.log(`[SettingsDB] Loaded: ${_presets.length} presets, ${_worldBooks.length} worldBooks, ${_regexes.length} regexes`);
+}
+
+/**
+ * 把舊的那一種搬進新庫。新庫裡有的不蓋；第一次搬（還沒標記過）才補漏掉的那幾筆。
+ * 舊的那份確定都在新庫了才拿掉；讀不懂、或沒寫成的，原文留著。
+ */
+async function moveLegacy<T extends { id: string }>(key: string, table: Dexie.Table<T, string>, stored: T[], migrated: boolean): Promise<{ items: T[]; done: boolean }> {
+    const old = readLegacy<T>(key);
+    if (!old || old.length === 0) return { items: stored, done: true };
+    // 早就標成搬完、新庫裡也有東西：多半是她後來自己刪改過，不把舊的補回來
+    if (migrated && stored.length > 0) return { items: stored, done: true };
+    const have = new Set(stored.map(item => item.id));
+    const missing = old.filter(item => !have.has(item.id));
+    try {
+        if (missing.length > 0) await table.bulkPut(missing);
+    } catch (err) {
+        console.error("[SettingsDB] Migration failed, will continue next time:", err);
+        return { items: [...stored, ...missing], done: false };
+    }
+    window.localStorage.removeItem(key);
+    return { items: [...stored, ...missing], done: true };
+}
+
+function overlay<T extends { id: string }>(stored: T[], early: T[] | null): T[] {
+    if (!early || early.length === 0) return stored;
+    const newer = new Map(early.map(item => [item.id, item]));
+    return [...stored.map(item => newer.get(item.id) ?? item), ...early.filter(item => !stored.some(row => row.id === item.id))];
 }
 
 export function isSettingsHydrated(): boolean {
@@ -143,10 +150,27 @@ export function readRegexesCache(): RegexConfig[] {
 
 // ── Writes: update cache + async persist ──
 
-// clear + bulkPut are wrapped in a single transaction so a crash/close between
-// them can never leave the store emptied. (Matches dbReplaceContacts in chat-db.)
+// 每一種上次存成什麼樣子（編號 → 內容）。存的時候只寫有變的、只刪這一頁真的拿掉的：
+// 以前是整批換掉，兩個分頁各改各的，後存的會把另一頁新加的清掉、把刪掉的寫回來。
+const knownPresets = new Map<string, string>();
+const knownWorldBooks = new Map<string, string>();
+const knownRegexes = new Map<string, string>();
+
+function remember<T extends { id: string }>(known: Map<string, string>, items: T[]): void {
+    known.clear();
+    for (const item of items) known.set(item.id, JSON.stringify(item));
+}
+
+function saveChanges<T extends { id: string }>(writes: DurableTable<T>, known: Map<string, string>, items: T[]): Promise<void> {
+    const kept = new Set(items.map(item => item.id));
+    const removed = [...known.keys()].filter(id => !kept.has(id));
+    const changed = items.filter(item => known.get(item.id) !== JSON.stringify(item));
+    remember(known, items);
+    return writes.change(changed, removed);
+}
+
 function persistPresetsSnapshot(presets: PresetConfig[]): Promise<void> {
-    return presetWrites.replaceAll(presets);
+    return saveChanges(presetWrites, knownPresets, presets);
 }
 
 function enqueuePresetsPersist(presets: PresetConfig[], warnInQueue: boolean): Promise<void> {
@@ -189,7 +213,7 @@ export function writeWorldBooksCache(books: WorldBookConfig[]): void {
         worldBookWrites.putMany(books).catch(err => console.warn("[SettingsDB] additive save worldBooks failed:", err));
         return;
     }
-    worldBookWrites.replaceAll(books).catch(err => console.warn("[SettingsDB] save worldBooks failed:", err));
+    saveChanges(worldBookWrites, knownWorldBooks, books).catch(err => console.warn("[SettingsDB] save worldBooks failed:", err));
 }
 
 export function writeRegexesCache(regexes: RegexConfig[]): void {
@@ -199,5 +223,5 @@ export function writeRegexesCache(regexes: RegexConfig[]): void {
         regexWrites.putMany(regexes).catch(err => console.warn("[SettingsDB] additive save regexes failed:", err));
         return;
     }
-    regexWrites.replaceAll(regexes).catch(err => console.warn("[SettingsDB] save regexes failed:", err));
+    saveChanges(regexWrites, knownRegexes, regexes).catch(err => console.warn("[SettingsDB] save regexes failed:", err));
 }

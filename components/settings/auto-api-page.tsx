@@ -23,6 +23,9 @@ const GROUPS = [
 ] as const;
 
 type Ask = { feature: AutoApiFeature; value: number; common: number; others: number; range?: DayRangeValue; /** 只是打開：天數照每個人原本填的 */ keep?: boolean };
+/** 這次真的會改到他嗎：打開時原本就開著、天數照他自己的不算 */
+const willChange = (person: { id: string; value: number }, { feature, value, range, keep }: Pick<Ask, "feature" | "value" | "range" | "keep">): boolean =>
+    range ? !sameRange(feature.range!.of(person.id), range) : keep ? person.value === 0 : person.value !== value;
 const sameRange = (a: DayRangeValue, b: DayRangeValue) => a.min === b.min && a.max === b.max;
 
 export function AutoApiPage() {
@@ -32,6 +35,8 @@ export function AutoApiPage() {
     const cloudPending = useSyncExternalStore(watchCloud, autoApiCloudPending, () => false);
     const [open, setOpen] = useState<string | null>(null);
     const [ask, setAsk] = useState<Ask | null>(null);
+    /** 取消統一改天數：那兩格回到原本的數字 */
+    const [rangeReset, setRangeReset] = useState(0);
     const refresh = () => setFeatures(listAutoApiFeatures());
 
     const apply = ({ feature, value, common, range, keep }: Ask, everyone: boolean) => {
@@ -49,14 +54,14 @@ export function AutoApiPage() {
     /** 套用全部：先問清楚會改到幾個人 */
     const askAll = (feature: AutoApiFeature, value: number, keep = false) => {
         const people = feature.people ?? [];
-        if (people.every(person => person.value === value)) return;
+        if (!people.some(person => willChange(person, { feature, value, keep }))) return;
         const common = commonValue(people);
-        setAsk({ feature, value, common, keep, others: people.filter(person => person.value !== common).length });
+        setAsk({ feature, value, common, keep, others: people.filter(person => person.value !== common && willChange(person, { feature, value, keep })).length });
     };
     const askRange = (feature: AutoApiFeature, range: DayRangeValue) => {
         const people = feature.people ?? [], { of, common } = feature.range!;
         if (people.every(person => sameRange(of(person.id), range))) return;
-        setAsk({ feature, value: 1, common: 0, range, others: people.filter(person => !sameRange(of(person.id), common)).length });
+        setAsk({ feature, value: 1, common: 0, range, others: people.filter(person => !sameRange(of(person.id), common) && !sameRange(of(person.id), range)).length });
     };
     const say = (feature: AutoApiFeature, value: number) => value === 0 ? "關閉" : feature.days ? `至少隔 ${value} 天` : "打開";
 
@@ -102,7 +107,7 @@ export function AutoApiPage() {
                             </div>
                         )}
                         {dayLimit && <p className="auto-api-limit">{dayLimit}</p>}
-                        {people.length > 1 && feature.range && common > 0 && <div className="auto-api-range"><DayRange value={feature.range.common} limit={feature.range.max} onCommit={range => askRange(feature, range)} /></div>}
+                        {people.length > 1 && feature.range && common > 0 && <div className="auto-api-range"><DayRange key={rangeReset} value={feature.range.common} limit={feature.range.max} onCommit={range => askRange(feature, range)} /></div>}
                         {orderCharacters(people).map(person => (
                             <div key={person.id} className="auto-api-person"><div className="auto-api-line">
                                 <span className="auto-api-name"><span title={person.name}>{person.name}</span>{people.length > 1 && (person.value !== common || (person.value > 0 && feature.range && !sameRange(feature.range.of(person.id), feature.range.common))) && <em>另外設定</em>}</span>
@@ -159,11 +164,11 @@ export function AutoApiPage() {
             {ask && (
                 <ConfirmDialog
                     title={ask.range ? `全部改成隔 ${ask.range.min}～${ask.range.max} 天？` : `全部改成${ask.keep ? "打開" : say(ask.feature, ask.value)}？`}
-                    message={`「${ask.feature.name}」會改到 ${ask.feature.people!.filter(person => ask.range ? !sameRange(ask.feature.range!.of(person.id), ask.range) : person.value !== ask.value).length} 位角色。${ask.others ? `其中 ${ask.others} 位你另外設定過。` : ""}`}
+                    message={`「${ask.feature.name}」會改到 ${ask.feature.people!.filter(person => willChange(person, ask)).length} 位角色。${ask.others ? `其中 ${ask.others} 位你另外設定過。` : ""}`}
                     confirmLabel="全部一起改"
                     extraAction={ask.others && (ask.range || ask.common !== ask.value) ? { label: `留著另外設定的 ${ask.others} 位`, onClick: () => apply(ask, false) } : undefined}
                     onConfirm={() => apply(ask, true)}
-                    onCancel={() => setAsk(null)}
+                    onCancel={() => { setAsk(null); setRangeReset(n => n + 1); }}
                 />
             )}
         </div>

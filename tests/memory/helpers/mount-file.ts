@@ -15,6 +15,7 @@ export function mountFile(file: string, name: string, modules: Record<string, un
     const memo = (make: () => unknown, deps: unknown[]) => { const i = at++; if (!slots[i] || !same(deps, slots[i].deps)) slots[i] = { deps, value: make() }; return slots[i].value; };
     const react = {
         useId: () => "id",
+        createContext: (val: unknown) => ({ Provider: "Provider", val }), useContext: (ctx: any) => ctx?.val ?? {},
         useReducer: (fn: (state: unknown, action: unknown) => unknown, init: unknown) => { const i = at++; if (!(i in slots)) slots[i] = init; return [slots[i], (action: unknown) => { slots[i] = fn(slots[i], action); }]; },
         memo: (fn: unknown) => fn, forwardRef: (fn: unknown) => fn, startTransition: (fn: () => void) => fn(), useDeferredValue: (v: unknown) => v, useSyncExternalStore: (_: unknown, get: () => unknown) => get(), useEffect, useLayoutEffect: useEffect, useMemo: memo, useCallback: (fn: unknown, deps: unknown[]) => memo(() => fn, deps),
         useRef: (current: unknown) => slots[at++] ??= { current },

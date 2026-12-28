@@ -26,7 +26,8 @@ import { BottomSheet, ConfirmDialog, TextExpandModal } from "@/components/ui/mod
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
 import { notifyMascotPageContext } from "@/lib/mascot-events";
 
-function copyTextToClipboard(text: string): void {
+/** 回傳有沒有真的複製到 */
+async function copyTextToClipboard(text: string): Promise<boolean> {
     const fallbackCopy = () => {
         const ta = document.createElement("textarea");
         ta.value = text;
@@ -34,14 +35,15 @@ function copyTextToClipboard(text: string): void {
         document.body.appendChild(ta);
         ta.focus();
         ta.select();
-        try { document.execCommand("copy"); } catch {}
+        let copied = false;
+        try { copied = document.execCommand("copy"); } catch { /* 下面回 false */ }
         document.body.removeChild(ta);
+        return copied;
     };
     if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(text).catch(fallbackCopy);
-    } else {
-        fallbackCopy();
+        return navigator.clipboard.writeText(text).then(() => true, fallbackCopy);
     }
+    return fallbackCopy();
 }
 
 /** 複製「起效後的程式碼」（正則替換結果）的小按鈕：點選後短暫顯示「已複製」。 */
@@ -55,9 +57,11 @@ function CopyCodeButton({ text, className }: { text: string; className?: string 
             title={text ? "複製起效後的程式碼" : "無內容可複製"}
             onClick={(e) => {
                 e.stopPropagation();
-                copyTextToClipboard(text);
-                setCopied(true);
-                window.setTimeout(() => setCopied(false), 1200);
+                void copyTextToClipboard(text).then(ok => {
+                    if (!ok) { window.dispatchEvent(new CustomEvent("global-notice", { detail: "沒有複製成功，長按文字自己選取複製" })); return; }
+                    setCopied(true);
+                    window.setTimeout(() => setCopied(false), 1200);
+                });
             }}
             style={{
                 display: "inline-flex",
@@ -201,9 +205,13 @@ function setRuleTags(tags: string[]): Partial<RegexRule> {
 export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
     const [groups, setGroups] = useState<RegexConfig[]>([]);
     const [activeGroupId, setActiveGroupId] = useState<string>("");
+    const activeGroupIdRef = useRef("");
+    activeGroupIdRef.current = activeGroupId;
+    /** 改之前先拿最新存著的，不用開頁那時的 */
+    const latestGroups = () => loadRegexes().map(normalizeGroupScope);
     const [viewMode, setViewMode] = useState<"list" | "detail">("list");
     const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
-    const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<{ type: 'group' | 'rule', id: string } | null>(null);
+    const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<{ type: 'group' | 'rule', id: string, groupId?: string } | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
     const [testingRuleId, setTestingRuleId] = useState<string | null>(null);
     const [testInput, setTestInput] = useState("在這裡輸入測試文字...");
@@ -236,6 +244,8 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         const refreshRegexes = () => {
             const loaded = loadRegexes().map(normalizeGroupScope);
             setGroups(loaded);
+            // 正在看的那組在別處被刪了：回清單，不跳到別組、也不停在空白頁
+            if (activeGroupIdRef.current && !loaded.some(group => group.id === activeGroupIdRef.current)) setViewMode("list");
             setActiveGroupId(current => current && loaded.some(group => group.id === current) ? current : loaded[0]?.id || "");
         };
         window.addEventListener(CUSTOM_APPS_UPDATED_EVENT, refreshCustomApps);
@@ -296,7 +306,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
     // --- Group Level Operations ---
     const addGroup = useCallback(() => {
         const newGroup = createRegexGroup("新正則組");
-        persist([newGroup, ...groups]);
+        persist([newGroup, ...latestGroups()]);
         setActiveGroupId(newGroup.id);
         setViewMode("detail");
     }, [groups, persist]);
@@ -330,11 +340,11 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
     }, [addGroup, setSubpageRightAction, viewMode]);
 
     const updateGroup = (id: string, updates: Partial<RegexConfig>) => {
-        persist(groups.map(g => g.id === id ? { ...g, ...updates, updatedAt: Date.now() } : g));
+        persist(latestGroups().map(g => g.id === id ? { ...g, ...updates, updatedAt: Date.now() } : g));
     };
 
     const removeGroup = (id: string) => {
-        const remaining = groups.filter(g => g.id !== id);
+        const remaining = latestGroups().filter(g => g.id !== id);
         persist(remaining);
         setViewMode("list");
         if (remaining.length > 0) {
@@ -349,6 +359,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         if (!file) return;
 
         const reader = new FileReader();
+        reader.onerror = () => setImportError("檔案讀不出來，再選一次。");
         reader.onload = (event) => {
             try {
                 const text = event.target?.result as string;
@@ -356,7 +367,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                 const parsed = parseRegexFromJson(text, fallbackName);
                 if (parsed) {
                     const scoped = normalizeGroupScope(parsed);
-                    persist([scoped, ...groups]);
+                    persist([scoped, ...latestGroups()]);
                     setActiveGroupId(scoped.id);
                 } else {
                     setImportError("無法解析正則檔案，格式不正確。");
@@ -433,16 +444,17 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
         const obj = raw as Record<string, unknown>;
         if (typeof obj.findRegex !== "string" && typeof obj.scriptName !== "string") return null;
-        const placement = Array.isArray(obj.placement)
-            ? obj.placement.filter((v): v is number => typeof v === "number")
-            : [];
+        // 檔案寫明「一個位置都不勾」就照它；沒寫才用使用者輸入。只作用在歷史訊息的固定是使用者輸入
+        const placement = obj.historyOnly === true || !Array.isArray(obj.placement)
+            ? [1]
+            : obj.placement.filter((v): v is number => typeof v === "number");
         const rule: RegexRule = {
             id: fallbackId,
             scriptName: typeof obj.scriptName === "string" ? obj.scriptName : "匯入的規則",
             findRegex: typeof obj.findRegex === "string" ? obj.findRegex : "",
             replaceString: typeof obj.replaceString === "string" ? obj.replaceString : "",
             disabled: !!obj.disabled,
-            placement: placement.length > 0 ? placement : [1],
+            placement,
         };
         if (Array.isArray(obj.tags)) rule.tags = obj.tags.filter((t): t is string => typeof t === "string");
         if (Array.isArray(obj.trimStrings)) rule.trimStrings = obj.trimStrings.filter((t): t is string => typeof t === "string");
@@ -497,14 +509,17 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         ruleImportModeRef.current = null;
         if (ruleFileInputRef.current) ruleFileInputRef.current.value = "";
         if (!file || !mode) return;
+        const targetId = activeGroupId;
         const reader = new FileReader();
+        reader.onerror = () => setImportError("檔案讀不出來，再選一次。");
         reader.onload = (event) => {
-            const group = groups.find(g => g.id === activeGroupId);
-            if (!group) return;
+            const group = latestGroups().find(g => g.id === targetId);
+            if (!group) { setImportError("這一組已經刪掉了，沒有匯入。"); return; }
             try {
                 const parsed = JSON.parse(event.target?.result as string);
                 const items = Array.isArray(parsed) ? parsed : [parsed];
-                if (mode.mode === "replace") replaceImportedRule(group, mode.id, items[0]);
+                if (mode.mode === "replace" && items.length > 1) setImportError(`這個檔案有 ${items.length} 條，替換只能用一條。`);
+                else if (mode.mode === "replace") replaceImportedRule(group, mode.id, items[0]);
                 else appendImportedRules(group, items);
             } catch {
                 setImportError("無法解析規則檔案，格式不正確。");
@@ -519,9 +534,11 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         updateGroup(activeGroup.id, { rules: newRules });
     };
 
-    const removeRule = (id: string) => {
-        if (!activeGroup) return;
-        updateGroup(activeGroup.id, { rules: activeGroup.rules.filter(r => r.id !== id) });
+    const removeRule = (id: string, groupId = activeGroupId) => {
+        // 照按下刪除時的那一組：確認前換了組，不能刪到別組同編號的
+        const group = latestGroups().find(g => g.id === groupId);
+        if (!group) return;
+        updateGroup(group.id, { rules: group.rules.filter(r => r.id !== id) });
         if (editingRuleId === id) setEditingRuleId(null);
         if (testingRuleId === id) setTestingRuleId(null);
     };
@@ -674,10 +691,9 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                     if (!rule.placement?.includes(2)) { steps.push({ name: rule.scriptName, output: groupOutput, changed: false, skipped: `位置=${JSON.stringify(rule.placement)}` }); continue; }
                                     if (rule.promptOnly) { steps.push({ name: rule.scriptName, output: groupOutput, changed: false, skipped: "僅提示詞" }); continue; }
                                     const before = groupOutput;
-                                    try {
-                                        const { output } = testRegexRule(rule, groupOutput);
-                                        groupOutput = output;
-                                    } catch { /* skip */ }
+                                    const { output, error } = testRegexRule(rule, groupOutput);
+                                    if (error) { steps.push({ name: rule.scriptName, output: groupOutput, changed: false, skipped: error }); continue; }
+                                    groupOutput = output;
                                     steps.push({ name: rule.scriptName, output: groupOutput, changed: groupOutput !== before });
                                 }
                                 return (
@@ -803,7 +819,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                             className="ui-swipe-action"
                                                             data-variant="delete"
                                                             onClick={() => {
-                                                                setConfirmDeleteTarget({ type: 'rule', id: rule.id });
+                                                                setConfirmDeleteTarget({ type: 'rule', id: rule.id, groupId: activeGroupId });
                                                                 swipe.close();
                                                             }}
                                                         >
@@ -1124,7 +1140,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                         if (confirmDeleteTarget.type === 'group') {
                             removeGroup(confirmDeleteTarget.id);
                         } else {
-                            removeRule(confirmDeleteTarget.id);
+                            removeRule(confirmDeleteTarget.id, confirmDeleteTarget.groupId);
                         }
                         setConfirmDeleteTarget(null);
                     }}

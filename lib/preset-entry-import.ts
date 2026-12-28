@@ -17,8 +17,10 @@ export function displayOrderPrompts(preset: PresetConfig): Prompt[] {
             .map(entry => preset.prompts.find(p => p.identifier === entry.identifier))
             .filter((p): p is Prompt => !!p)
         : [...(preset.prompts || [])];
-    const seen = new Set(ordered.map(p => p.identifier));
-    return [...ordered, ...(preset.prompts || []).filter(p => !seen.has(p.identifier))];
+    // 順序表裡同一條寫了兩次也只算一次，跟頁面一樣
+    const seen = new Set<string>();
+    const once = ordered.filter(p => !seen.has(p.identifier) && Boolean(seen.add(p.identifier)));
+    return [...once, ...(preset.prompts || []).filter(p => !seen.has(p.identifier))];
 }
 
 /** 按顯示順序重建兩份資料，逐條沿用原有的啟用狀態。 */
@@ -38,6 +40,8 @@ export function sanitizePromptEntry(raw: unknown, fallbackIdentifier: string): P
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const obj = raw as Record<string, unknown>;
     if (typeof obj.name !== "string" && typeof obj.content !== "string" && typeof obj.identifier !== "string") return null;
+    // 整份預設也有名字：當成一條會變成空內容，把原本的正文蓋掉
+    if (Array.isArray(obj.prompts)) return null;
     const role = obj.role === "user" || obj.role === "assistant" || obj.role === "system" ? obj.role : "system";
     const prompt: Prompt = {
         identifier: typeof obj.identifier === "string" && obj.identifier ? obj.identifier : fallbackIdentifier,

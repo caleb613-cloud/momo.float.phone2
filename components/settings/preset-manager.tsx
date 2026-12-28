@@ -85,6 +85,7 @@ function setPromptTags(tags: string[]): Partial<Prompt> {
 
 // ── Marker 名稱自動識別（手動編輯與桌寵填表共用） ──
 // marker 條目靠 identifier 注入內容，條目名稱命中下表時自動補齊 identifier + marker。
+const READ_FAILED = "檔案讀不出來，再選一次。";
 const MARKER_NAMES: Record<string, string> = {
     "◇ 使用者人設": "personaDescription", "◇ 世界書（角色前）": "worldInfoBefore",
     "◇ 角色描述": "charDescription", "◇ 角色性格": "charPersonality",
@@ -340,7 +341,12 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
 
     useEffect(() => {
         const refreshCustomApps = () => setCustomApps(loadInstalledCustomApps());
-        const refreshPresets = () => setPresets(loadPresets());
+        const refreshPresets = () => {
+            const latest = loadPresets();
+            setPresets(latest);
+            // 正在看的那份在別處被刪了：回清單，不停在空白頁
+            if (editingIdRef.current && !latest.some(preset => preset.id === editingIdRef.current)) setViewMode(mode => mode === "detail" ? "list" : mode);
+        };
         window.addEventListener(CUSTOM_APPS_UPDATED_EVENT, refreshCustomApps);
         window.addEventListener("settings-presets-updated", refreshPresets);
         return () => {
@@ -575,7 +581,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                         }
                         if (!handled) return prev;
                         // Auto-detect marker by matching fixed names
-                        const autoMarkerId = subfield === "name" ? matchMarkerByName(value) : null;
+                        const autoMarkerId = subfield === "name" && !prompt.content?.trim() ? matchMarkerByName(value) : null;
                         if (autoMarkerId && !prompts.some((p, pi) => pi !== promptIdx && p.identifier === autoMarkerId)) {
                             prompt.marker = true;
                             prompt.identifier = autoMarkerId;
@@ -633,7 +639,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
 
     const addPreset = useCallback(() => {
         const newPreset = createPreset("新預設");
-        persist([newPreset, ...presets]);
+        persist([newPreset, ...loadPresets()]);
         setEditingId(newPreset.id);
         setViewMode("detail");
     }, [persist, presets]);
@@ -684,7 +690,8 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
     }, [addPreset, setSubpageRightAction, viewMode]);
 
     const updatePreset = (id: string, updates: Partial<PresetConfig>) => {
-        persist(presets.map(p => p.id === id ? { ...p, ...updates, updatedAt: Date.now() } : p));
+        // 照最新存著的改：讀檔案、別頁編輯的時候這一份可能已經變了
+        persist(loadPresets().map(p => p.id === id ? { ...p, ...updates, updatedAt: Date.now() } : p));
     };
 
     const toggleGenerationParameter = (preset: PresetConfig, key: GenerationParameterKey) => {
@@ -860,7 +867,9 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
     const bulkExportSelected = useCallback(async () => {
         const preset = presets.find(p => p.id === editingId);
         if (!preset || actionableSelectedIds.size === 0) return;
-        const selected = preset.prompts.filter(p => actionableSelectedIds.has(p.identifier));
+        // 順序、開關都照畫面上看到的
+        const selected = buildDisplayedPrompts(preset).filter(p => actionableSelectedIds.has(p.identifier))
+            .map(p => ({ ...p, enabled: preset.prompt_order?.find(o => o.identifier === p.identifier)?.enabled ?? p.enabled }));
         const { downloadFile } = await import("@/lib/download-utils");
         const blob = new Blob([JSON.stringify(selected, null, 2)], { type: "application/json" });
         await downloadFile(blob, `${preset.name || "preset"}-entries.json`);
@@ -920,6 +929,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
         const obj = raw as Record<string, unknown>;
         if (typeof obj.name !== "string" && typeof obj.content !== "string" && typeof obj.identifier !== "string") return null;
+        if (Array.isArray(obj.prompts)) return null; // 整份預設：當成一條會變成空內容
         const role = obj.role === "user" || obj.role === "assistant" || obj.role === "system" ? obj.role : "system";
         const prompt: Prompt = {
             identifier: typeof obj.identifier === "string" && obj.identifier ? obj.identifier : fallbackIdentifier,
@@ -1028,14 +1038,19 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         entryImportModeRef.current = null;
         if (entryFileInputRef.current) entryFileInputRef.current.value = "";
         if (!file || !mode) return;
+        const targetId = editingId;
         const reader = new FileReader();
+        reader.onerror = () => setImportError(READ_FAILED);
         reader.onload = (event) => {
-            const preset = presets.find(p => p.id === editingId);
-            if (!preset) return;
+            const preset = loadPresets().find(p => p.id === targetId);
+            if (!preset) { setImportError("這份預設已經刪掉了，沒有匯入。"); return; }
             try {
                 const parsed = JSON.parse(event.target?.result as string);
                 const items = Array.isArray(parsed) ? parsed : [parsed];
-                if (mode.mode === "replace") replaceImportedPrompt(preset, mode.identifier, items[0]);
+                if (items.some(item => Array.isArray(item?.prompts))) setImportError("這是整份預設，不是一條。請回清單用「匯入預設」。");
+                else if (mode.mode === "replace" && items.length > 1) setImportError(`這個檔案有 ${items.length} 條，替換只能用一條。`);
+                else if (mode.mode === "replace" && !preset.prompts.some(p => p.identifier === mode.identifier)) setImportError("要替換的那條已經不在了，沒有匯入。");
+                else if (mode.mode === "replace") replaceImportedPrompt(preset, mode.identifier, items[0]);
                 else appendImportedPrompts(preset, items);
             } catch {
                 setImportError("無法解析條目檔案，格式不正確。");
@@ -1045,7 +1060,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
     };
 
     const removePreset = (id: string) => {
-        const remaining = presets.filter(p => p.id !== id);
+        const remaining = loadPresets().filter(p => p.id !== id);
         persist(remaining);
         setViewMode("list");
     };
@@ -1055,13 +1070,14 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         if (!file) return;
 
         const reader = new FileReader();
+        reader.onerror = () => setImportError(READ_FAILED);
         reader.onload = (event) => {
             try {
                 const text = event.target?.result as string;
                 const fallbackName = file.name.replace(/\.json$/i, '');
                 const parsed = parsePresetFromJson(text, fallbackName);
                 if (parsed) {
-                    persist([parsed, ...presets]);
+                    persist([parsed, ...loadPresets()]);
                 } else {
                     setImportError("無法解析預設檔案，格式不正確。");
                 }
@@ -1778,8 +1794,10 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                         const nextName = e.target.value;
                                                                         // 名稱命中 marker 固定名時自動補齊 identifier + marker（與桌寵填表同邏輯）
                                                                         const markerId = matchMarkerByName(nextName);
+                                                                        // 已經寫了正文的不換：打字途中剛好同名，整段正文會被清掉
                                                                         if (
                                                                             markerId
+                                                                            && !prompt.content.trim()
                                                                             && markerId !== prompt.identifier
                                                                             && !preset.prompts.some(p => p.identifier === markerId)
                                                                         ) {
