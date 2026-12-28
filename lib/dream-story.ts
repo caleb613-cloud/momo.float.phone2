@@ -469,6 +469,7 @@ export async function generateDreamStoryTurn(page: DreamStory, action: DreamStor
     // 接在斷掉的那段後面（同一段），斷點的標記換成這次的結果
     const at = story.turns.length - 1;
     const prev = turns[at];
+    if (!prev) throw new Error("要接的那一段已經刪掉了");
     // 只補了標點不算寫完：原本的斷點留著，她可以再按一次
     if (!/[\p{L}\p{N}]/u.test(resumeAddition(prev.text, text))) throw new Error("這次只補了標點，斷點還在，可以再按一次「接著寫」");
     turns[at] = { ...prev, text: joinResume(prev.text, text), at: now, ...(prev.role === "wake" ? { reality: wakeReality } : {}), ...(cut ? { cut } : { cut: undefined }) };
