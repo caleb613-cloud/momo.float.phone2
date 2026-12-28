@@ -1,12 +1,13 @@
 // lib/typing-speed.ts — 打字速度：回覆一則一則出現時，每則等多久。只有設定和算法，不碰畫面。
-// 全部角色的存在聊天設定，單獨改的存在那個聊天室；沒存過就是「自然」。
+// 預設關：跟以前一樣一則一則、固定間隔。打開「模擬真實打字速度」才照字數等，也才請他標節奏。
+// 全部角色的存在聊天設定，單獨改的存在那個聊天室。
 
 import { findChatSessionById, isSessionStreamingEnabled, loadChatAppSettings, type ChatSession } from "./chat-storage";
 
 export type TypingSpeedName = "fast" | "natural" | "slow" | "custom";
 /** 每個字幾秒、兩則之間停幾秒、一則最多等幾秒 */
 export type TypingPace = { perChar: number; gap: number; max: number };
-export type TypingSpeedSettings = { allAtOnce?: boolean; speed?: TypingSpeedName } & Partial<TypingPace>;
+export type TypingSpeedSettings = { /** 模擬真實打字速度 */ simulate?: boolean; allAtOnce?: boolean; speed?: TypingSpeedName } & Partial<TypingPace>;
 /** 他自己標的（或本機看字面補的）節奏 */
 export type MessagePace = "blurt" | "normal" | "hesitate";
 
@@ -27,13 +28,15 @@ const within = (value: unknown, key: keyof TypingPace): number => {
 };
 
 /** 存著的不管缺什麼、寫壞什麼，都變成能用的一份 */
-export function normalizeTypingSpeed(raw: unknown): { allAtOnce: boolean; speed: TypingSpeedName } & TypingPace {
+export function normalizeTypingSpeed(raw: unknown): { simulate: boolean; allAtOnce: boolean; speed: TypingSpeedName } & TypingPace {
     const value = (raw && typeof raw === "object" ? raw : {}) as TypingSpeedSettings;
     const speed: TypingSpeedName = (["fast", "slow", "custom"] as const).find(name => name === value.speed) ?? "natural";
     const pace = speed === "custom"
         ? { perChar: within(value.perChar, "perChar"), gap: within(value.gap, "gap"), max: within(value.max, "max") }
         : TYPING_PRESETS[speed];
-    return { allAtOnce: value.allAtOnce === true, speed, ...pace };
+    // 兩個不會同時開
+    const simulate = value.simulate === true;
+    return { simulate, allAtOnce: !simulate && value.allAtOnce === true, speed, ...pace };
 }
 
 /** 這個聊天室現在用哪一份：單獨改過的優先 */
@@ -41,7 +44,16 @@ export function typingSpeedOf(session: Pick<ChatSession, "typingSpeed"> | null |
     return normalizeTypingSpeed(session?.typingSpeed ?? loadChatAppSettings().typingSpeed);
 }
 
-/** 一次全部出來，或開了串流：不等、也不請他標節奏 */
+/** 沒打開模擬時，兩則之間固定隔這麼久 */
+export const PLAIN_GAP_MS = 800;
+
+/** 打開了模擬、也沒開串流：照字數等，並請他標節奏 */
+export function simulatesTyping(sessionId: string): boolean {
+    const session = findChatSessionById(sessionId);
+    return typingSpeedOf(session).simulate && !isSessionStreamingEnabled(session, true);
+}
+
+/** 一次全部出來，或開了串流：不等 */
 export function showsAllAtOnce(sessionId: string): boolean {
     const session = findChatSessionById(sessionId);
     return isSessionStreamingEnabled(session, true) || typingSpeedOf(session).allAtOnce;

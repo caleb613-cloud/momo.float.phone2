@@ -3,7 +3,7 @@
 // 打字速度：聊天設定（全部角色）和聊天資訊（單獨改這個聊天）共用的一塊。算法在 lib/typing-speed.ts。
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { MessageSquare, Timer } from "lucide-react";
+import { Gauge, Keyboard, MessageSquare, Timer } from "lucide-react";
 import { Toggle } from "@/components/ui/form";
 import { isSessionStreamingEnabled, loadChatAppSettings, saveChatAppSettings, type ChatSession } from "@/lib/chat-storage";
 import { flushReveal } from "@/lib/reveal-queue";
@@ -48,11 +48,12 @@ function TypingPreview({ speed }: { speed: TypingPace }) {
     );
 }
 
-function TypingSpeedFields({ value, onChange, toggleIcon, speedIcon }: {
+function TypingSpeedFields({ value, onChange, toggleIcon, speedIcon, paceIcon }: {
     value: TypingSpeedSettings | undefined;
     onChange: (next: TypingSpeedSettings) => void;
     toggleIcon: ReactNode;
     speedIcon: ReactNode;
+    paceIcon: ReactNode;
 }) {
     const [draft, setDraft] = useState(() => normalizeTypingSpeed(value));
     // 拉桿一路拖過去不必每一格都存：停下來才存，離開時也存
@@ -72,13 +73,18 @@ function TypingSpeedFields({ value, onChange, toggleIcon, speedIcon }: {
     return (
         <>
             <div className="menu-item">
+                {speedIcon}
+                <div className="menu-label-group"><span className="menu-label">模擬真實打字速度</span><span className="menu-desc">打開後，他打幾個字就等多久</span></div>
+                <div className="menu-right"><Toggle checked={draft.simulate} label="模擬真實打字速度" onChange={checked => change({ simulate: checked })} /></div>
+            </div>
+            {!draft.simulate && <div className="menu-item">
                 {toggleIcon}
                 <div className="menu-label-group"><span className="menu-label">一次全部出來</span><span className="menu-desc">關著就一則一則來</span></div>
-                <div className="menu-right"><Toggle checked={draft.allAtOnce} onChange={checked => change({ allAtOnce: checked })} /></div>
-            </div>
-            {!draft.allAtOnce && <>
+                <div className="menu-right"><Toggle checked={draft.allAtOnce} label="一次全部出來" onChange={checked => change({ allAtOnce: checked })} /></div>
+            </div>}
+            {draft.simulate && <>
                 <div className="menu-item menu-item-stacked">
-                    {speedIcon}
+                    {paceIcon}
                     <div className="menu-label-group">
                         <span className="menu-label">速度</span>
                         <span className="menu-desc">10 個字的訊息大約等 {estimateSeconds(10, draft)} 秒</span>
@@ -122,7 +128,8 @@ export function GlobalTypingSpeed() {
                 value={loadChatAppSettings().typingSpeed}
                 onChange={typingSpeed => saveChatAppSettings({ ...loadChatAppSettings(), typingSpeed })}
                 toggleIcon={<MessageSquare size={20} className="text-[var(--c-icon)]" />}
-                speedIcon={<Timer size={20} className="text-[var(--c-icon)]" />}
+                speedIcon={<Keyboard size={20} className="text-[var(--c-icon)]" />}
+                paceIcon={<Gauge size={20} className="text-[var(--c-icon)]" />}
             />
             <p className="menu-desc typing-speed-note">聊天資訊裡可以單獨改某個聊天。開了「線上串流生成」的聊天會邊生成邊出現，不照這裡的速度。</p>
         </div>
@@ -157,7 +164,7 @@ export function SessionTypingSpeed({ session, accent, onUpdate }: { session: Cha
                     </div>
                 </div>
             </div>
-            {own && <TypingSpeedFields value={own} onChange={next => { if (separate.current) update(next); /* 改回全域之後才存到的不算 */ }} toggleIcon={icon(MessageSquare)} speedIcon={icon(Timer)} />}
+            {own && <TypingSpeedFields value={own} onChange={next => { if (separate.current) update(next); /* 改回全域之後才存到的不算 */ }} toggleIcon={icon(MessageSquare)} speedIcon={icon(Keyboard)} paceIcon={icon(Gauge)} />}
             {isSessionStreamingEnabled(session, true) && <p className="menu-desc typing-speed-note">這個聊天開著「線上串流生成」，會邊生成邊出現，不照這裡的速度。</p>}
         </div>
     );
