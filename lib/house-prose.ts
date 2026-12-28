@@ -1,7 +1,7 @@
 // lib/house-prose.ts — 內建文風：每個會生成長文的 App 預設都帶的一份寫法，只寫在這裡，各 App 照種類組合。
 // 線上聊天和通話不帶。設定 › 預設的「內建文風」可以關（存在 ChatAppSettings，跟著備份）。
 // 綁了「20-文風校正」世界書時，內建的第一、二部分不送，其他照送。
-import { TONE_RULE } from "./tone-rule";
+import { TONE_RULE } from "./tone-rule-text";
 import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
 import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
