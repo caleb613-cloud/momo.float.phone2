@@ -482,7 +482,7 @@ async function buildGroupChatPromptMessages(
                     // 圍觀群沒有她的話：照群裡最近說的內容各自去查
                     ...(session.isSpectator && history.length > 0 && !history.some(message => message.role === "user")
                         ? { events: history.slice(-10).map(message => String(message.content ?? "")) }
-                        : { history }),
+                        : { history, answeringNow: true }),
                     participantNames: [userName, ...participantIds.map(id => charMap.get(id)?.name)],
                 }),
             ]);

@@ -12,6 +12,7 @@ import { buildEventRecallQuery, buildRecallQuery, dateBoosts, entityHits } from 
 import { baselinePoint, isPinned, pinnedUntilOf, pickRumination, recentEmotion, ruminationChance, type EmotionPoint } from "./memory-rooms";
 import { RERANK_CANDIDATES, isRerankReady, requestRerank, orderAfterRerank, takeWithinBudget } from "./memory-rerank";
 import { expandRecalledBoxes, recallPool } from "./memory-boxes";
+import { QUIET_RECALL_LIMIT, readQuietTurn, withAnsweredLines } from "./memory-quiet-turn";
 
 const RECALL_EMBEDDING_TIMEOUT_MS = 5000;
 const RECALL_RETRY_MIN_MS = 1000;
@@ -113,6 +114,8 @@ export async function retrieveMemoriesForPrompt(
         participantNames?: Array<string | undefined>;
         /** 當成是這個時刻（補寫以前的信） */
         asOf?: number;
+        /** 正在回她剛說的這句（私聊、群聊）：「嗯」「晚安」這種沒有線索的少帶。先備好、晚點才用的，和他先開口的不要給 */
+        answeringNow?: boolean;
     },
 ): Promise<MemoryEntry[]> {
     // 便利貼上的事跟核心記憶一起常駐，不占這裡的名額
@@ -131,7 +134,11 @@ export async function retrieveMemoriesForPrompt(
     if (longTermEntries.length === 0) return [];
 
     // 誰說的照角色記得的算，不照畫面上的位置（現實橋、自訂 App 可以分開設）；旁白不算誰說的
-    const history = options?.history?.map(msg => ({ ...msg, role: speakerRole(msg as Parameters<typeof speakerRole>[0]) }));
+    const spoken = options?.history?.map(msg => ({ ...msg, role: speakerRole(msg as Parameters<typeof speakerRole>[0]) }));
+    const quietTurn = spoken && options?.answeringNow ? readQuietTurn(spoken) : { kind: "normal" as const };
+    if (quietTurn.kind === "quiet") return quietMemories(characterId, longTermEntries, allLongTerm, config, now);
+    // 短句是在回前面那件事：拿那一兩句去找
+    const history = spoken && quietTurn.kind === "answering" ? withAnsweredLines(spoken, quietTurn.lines) : spoken;
     const recallQuery = history
         ? buildRecallQuery(history)
         : options?.events?.length ? buildEventRecallQuery(options.events) : null;
@@ -228,6 +235,22 @@ export async function retrieveMemoriesForPrompt(
         ...ranking, reranked: Boolean(reranked), limit: config.longTermRecallLimit, budget: config.longTermTokenBudget, pool: longTermEntries.length,
         picked: ranked, held: stored.filter(entry => !kept.has(entry.id)),
     }));
+}
+
+/** 剛約好幾天內的約定，沒有線索時也排前面 */
+const FRESH_PROMISE_MS = 3 * 86_400_000;
+/**
+ * 她只回了「嗯」「晚安」、前面也沒有在等回答的事：最近的幾條就好，剛約好的先。
+ * 不查向量、不重排、不反芻（這幾步都是在找相關的事，這時候只會挑到不相干的）；便利貼放不下的照帶，不算在內。
+ */
+function quietMemories(characterId: string, pool: MemoryEntry[], all: MemoryEntry[], config: MemoryConfig, now: number): MemoryEntry[] {
+    const floors: Record<string, number> = {};
+    for (const entry of pool) if (entry.category === "promise" && now - Date.parse(entry.createdAt) < FRESH_PROMISE_MS) floors[entry.id] = 1;
+    const base = { now, tokenBudget: config.longTermTokenBudget, estimateTokens, recall: loadRecallStats(characterId) };
+    const pins = rankLongTermMemories(pool.filter(entry => isPinned(entry, now)), { ...base, limit: config.longTermRecallLimit });
+    const rest = rankLongTermMemories(pool.filter(entry => !isPinned(entry, now)), { ...base, floors, limit: Math.min(QUIET_RECALL_LIMIT, config.longTermRecallLimit) });
+    // 盒只帶經過，不再展開細節
+    return expandRecalledBoxes([...pins, ...rest], all, null, 0, estimateTokens);
 }
 
 /**
