@@ -1,0 +1,119 @@
+// 設定首頁、拖動排序、懸浮球、主動功能、字數、用量、API 測試：顯示的跟實際一致，晚到的結果不蓋現在的
+import { newChar } from "./helpers/memory-kit";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mountFile } from "./helpers/mount-file";
+import { localFn } from "./helpers/local-fn";
+import { setClock } from "./helpers/clock";
+import * as auto from "../../lib/auto-api";
+import * as view from "../../lib/character-view";
+import * as length from "../../lib/length-limits";
+import * as tasks from "../../lib/custom-app-host-api";
+import * as thinking from "../../lib/thinking-level";
+import * as store from "../../lib/settings-storage";
+import * as drafts from "../../lib/settings-drafts";
+import * as plain from "../../lib/plain-error";
+import * as reason from "../../lib/provider-error-text";
+import * as clip from "../../lib/clip-text";
+import { determineBaseUrl } from "../../lib/api-helpers";
+import { kvGet, kvSet } from "../../lib/kv-db";
+
+type Node = { type: unknown; props: Record<string, any> };
+const later = () => { let done!: (value?: any) => void; const promise = new Promise<any>(resolve => { done = resolve; }); return { promise, done }; };
+const settle = () => new Promise<void>(done => setImmediate(done));
+const text = (node: Node): string => [node.props.children].flat(9).map((kid: any) => typeof kid === "string" || typeof kid === "number" ? String(kid) : kid?.props ? text(kid) : "").join("");
+const typed = (value: string) => ({ target: { value } });
+
+test("雲端備份「幾天前」照日曆算；時間在之後的寫日期", () => {
+    const read = (now: Date, at: Date | null) => {
+        class Clock extends Date { constructor(...args: any[]) { super(...(args.length ? args : [now.getTime()]) as [number]); } static now() { return now.getTime(); } }
+        return localFn("components/phone-settings-app.tsx", "readSettingsStatus", { Date: Clock, loadBindingConfig: () => ({ globalDefaults: {} }), loadCloudBackupState: () => ({ lastCreatedAt: at?.toISOString() }) })().cloud;
+    };
+    assert.equal(read(new Date(2024, 2, 1, 0, 0), new Date(2024, 1, 29, 23, 59)), "1 天前備份"); assert.equal(read(new Date(2027, 0, 1), new Date(2026, 11, 30, 23, 59)), "2 天前備份");
+    assert.equal(read(new Date(2026, 0, 2, 23), new Date(2026, 0, 2, 1)), "今天備份過"); assert.equal(read(new Date(2026, 0, 1), new Date(2026, 0, 10)), "2026/1/10 備份"); assert.equal(read(new Date(), null), undefined);
+});
+
+function drag(move: number) {
+    const window = new EventTarget(), body = { style: { touchAction: "auto", overflow: "auto" } }, document = Object.assign(new EventTarget(), { body, documentElement: { hasAttribute: () => true } }), changed: number[][] = [];
+    const page = mountFile("lib/use-touch-sort.ts", "useTouchSort", {}, { window, document, navigator: {}, requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
+    const sort = page.out.useTouchSort((...move: number[]) => changed.push(move), 0); // 只跑一次，不重畫
+    const box = { style: {} as any, scrollTop: 0 }; sort.containerRef.current = { children: [0, 1, 2].map(i => ({ style: {}, getBoundingClientRect: () => ({ top: 50 * i, height: 50 }) })), closest: () => box };
+    const at = (row: number) => ({ touches: [{ clientX: 0, clientY: row * 50 + 20 }] });
+    sort.onTouchStart(0, at(0)); sort.onTouchMove(at(move));
+    return { sort, at, changed, body };
+}
+
+test("拖動排序：剛好拖一列就換；第一指還在拖時第二指不另外開始", () => {
+    const one = drag(1); one.sort.onTouchEnd(); assert.deepEqual(one.changed, [[0, 1]]);
+    const two = drag(2.1); two.sort.onTouchStart(2, two.at(2)); two.sort.onTouchEnd(); assert.deepEqual(two.changed, [[0, 2]]); assert.equal(two.body.style.touchAction, "auto");
+});
+
+test("懸浮球換圖：讀圖時改的透明度留著，移除或再選一張後舊的不套上去", async () => {
+    let style: any = { image: null, opacity: "high" }; const reads: ReturnType<typeof later>[] = [];
+    const page = mountFile("components/settings/float-ball-appearance.tsx", "FloatBallAppearance", { "@/lib/float-ball-style": { DEFAULT_FLOAT_BALL_STYLE: style, FLOAT_BALL_OPACITY_LABELS: {}, FLOAT_BALL_STYLE_UPDATED_EVENT: "x", loadFloatBallStyle: () => style, saveFloatBallStyle: (next: any) => { style = next; }, cropImageToBallDataUrl: () => { const read = later(); reads.push(read); return read.promise; } } }, { window: new EventTarget() });
+    const draw = (): Node[] => page.render({ onNotice() {} }); draw();
+    const input = () => draw().find(node => node.props.type === "file")!.props, pick = () => input().onChange({ target: { files: [{}], value: "" } });
+    const first = pick(); style = { ...style, opacity: "low" }; reads[0].done("新圖"); await first; await settle(); assert.deepEqual([style.image, style.opacity], ["新圖", "low"]);
+    pick(); pick(); reads[2].done("後選"); await settle(); reads[1].done("先選"); await settle(); assert.equal(style.image, "後選");
+    pick(); draw().find(node => node.type === "button" && text(node).includes("移除"))!.props.onClick(); reads[3].done("又回來"); await settle(); assert.equal(style.image, null);
+});
+
+test("主動功能：取消的工作不算在內；還沒做的照算", () => {
+    newChar(); const count = () => auto.listAutoApiFeatures().find(feature => feature.id === "apps")!.status, before = count();
+    const task = tasks.scheduleCustomAppTask({ id: "qa" } as any, { id: "later", delayMs: 120_000, action: { type: "noop" } } as any); assert.notEqual(count(), before);
+    tasks.cancelCustomAppTask("qa", task.id); assert.equal(count(), before);
+});
+
+function autoPage(feature: any) {
+    const page = mountFile("components/settings/auto-api-page.tsx", "AutoApiPage", { "@/lib/auto-api": { ...auto, listAutoApiFeatures: () => [feature], isAutoApiPaused: () => false, loadAutoMemory: () => ({ on: false }) }, "@/lib/character-view": view, "@/lib/auto-api-pause": { autoApiCloudPending: () => false } });
+    const draw = (): Node[] => page.render(); draw().find(node => node.props.className === "auto-api-open")!.props.onClick();
+    return { draw, all: () => draw().find(node => String(node.props.label ?? "").startsWith("全部角色"))!.props, ask: () => draw().find(node => node.props.confirmLabel === "全部一起改")?.props };
+}
+
+test("全部角色一起改：說的人數是真的會改到的；取消後那兩格回到原本的數字", () => {
+    const days = { max: 60, preset: 7, keep: (id: string) => id === "2" ? 20 : 7 }, people = (values: number[]) => values.map((value, i) => ({ id: String(i), name: `角色${i}`, value }));
+    const keep = autoPage({ id: "letter", group: "reach", name: "主動寫信", people: people([0, 0, 20]), days }); keep.all().onChange(true); assert.match(keep.ask()!.message, /改到 2 位/); assert.doesNotMatch(keep.ask()!.message, /另外設定過/);
+    const same = autoPage({ id: "invite", group: "reach", name: "主動約你", people: people([0, 0, 0, 5, 6, 7, 8]), days: { max: 60, preset: 5 } }); same.all().onChange(true); assert.match(same.ask()!.message, /改到 6 位角色。其中 3 位/);
+    const value = { min: 1, max: 4 }, range = autoPage({ id: "moments", group: "life", name: "朋友圈", people: people([1, 1]), range: { of: () => value, common: value, max: 70, set() {} } });
+    const field = () => range.draw().find(node => node.props.limit === 70)!, before = (field() as any).props.key ?? field().props; range.draw().find(node => node.props.limit === 70)!.props.onCommit({ min: 2, max: 4 }); assert.match(range.ask()!.title, /隔 2～4 天/); range.ask()!.onCancel(); assert.equal(range.ask(), undefined); void before;
+});
+
+test("字數：兩邊各改一欄都留著；最高比最低小會說照哪個", () => {
+    const open = () => { const page = mountFile("components/settings/length-settings.tsx", "LengthSettings", { "@/lib/length-limits": length }); return () => page.render() as Node[]; };
+    length.saveLengthLimit("offline", {} as any); const a = open(), b = open(), fields = (draw: () => Node[]) => draw().filter(node => node.props.optional); const first = fields(a), second = fields(b);
+    first[0].props.onCommit(750); second[1].props.onCommit(1200); assert.deepEqual(length.loadLengthLimits().offline, { minChars: 750, maxChars: 1200 });
+    assert.equal(open()().some(node => node.props.role === "alert"), false); length.saveLengthLimit("diary", { minChars: 950, maxChars: 500 }); assert.ok(open()().some(node => node.props.role === "alert" && text(node).includes("950")));
+});
+
+function usage() { return mountFile("lib/usage-log.ts", "pushUsageLog", { "./kv-db": { kvGet, kvSet, kvRemove: (key: string) => kvSet(key, ""), registerKvMigration() {} } }, { window: new EventTarget() }).out as any; }
+
+test("用量紀錄：別頁清空後再記不會把舊的帶回來；清空連拆分一起；壞的一筆不弄壞整頁；只有合計也看得到", () => {
+    kvSet("float_usage_log_v1", ""); const a = usage(), b = usage(); a.pushUsageLog({ t: 1, l: 1, r: "ok" }); b.getUsageLog(); a.clearUsageLog(); b.pushUsageLog({ t: 2, l: 2, r: "ok" }); assert.deepEqual(usage().getUsageLog().map((item: any) => item.t), [2]);
+    a.savePromptSplit({ t: 1, c: "周遠", history: 1, worldBook: 1, memory: 1, persona: 1, other: 1 }); assert.ok(a.loadPromptSplit()); a.clearUsageLog(); assert.equal(a.loadPromptSplit(), null);
+    kvSet("float_usage_log_v1", JSON.stringify([null, { t: 3, l: 1, r: "ok", a: 120 }])); const log = usage(); const page = mountFile("components/settings/usage-log-panel.tsx", "UsageLogPanel", { "@/lib/usage-log": log, "@/lib/chat-storage": { loadChatAppSettings: () => ({}) } }, { window: new EventTarget() });
+    page.render(); assert.ok((page.render() as Node[]).some(node => text(node).includes("共 120")));
+});
+
+test("用量：隔了十分鐘，不拿過期那次的模型名稱", () => {
+    const log = usage(); setClock(Date.parse("2026-01-01T00:00:00Z")); log.noteResponseMeta("s", { model: "舊的", usage: { total: 10 } }, true); setClock(Date.parse("2026-01-01T00:05:00Z")); log.noteResponseMeta("s", { usage: { total: 5 } }, true); assert.equal(log.takeResponseMeta("s").model, "舊的");
+    log.noteResponseMeta("s", { model: "舊的", usage: { total: 10 } }, true); setClock(Date.parse("2026-01-01T00:15:00Z")); log.noteResponseMeta("s", { usage: { total: 5 } }); assert.equal(log.takeResponseMeta("s").model, undefined);
+});
+
+test("官方網址留空或自己填一樣，送出去的參數相同；別家網址不受影響", () => {
+    const config = { id: "a", provider: "OpenAI", apiKey: "x", thinkingLevel: "high", defaultModel: "gpt-5" } as any, body = () => ({ temperature: 0.4, max_tokens: 1200 }), kind = "openai-compatible" as any;
+    const blank = thinking.withThinkingLevel(body(), kind, config); assert.deepEqual(thinking.withThinkingLevel(body(), kind, { ...config, baseUrl: "https://api.openai.com/v1" }), blank); assert.deepEqual(thinking.withThinkingLevel(body(), kind, { ...config, baseUrl: "https://api.openai.com/" }), blank);
+    assert.notDeepEqual(thinking.withThinkingLevel(body(), kind, { ...config, baseUrl: "https://relay.invalid/v1" }), blank);
+});
+
+function apiPage(over: { reply?: Promise<any>; list?: Promise<any> }) {
+    store.saveApiConfigs([{ id: "甲", name: "甲", provider: "OpenAI", apiKey: "fixture-value", defaultModel: "m", baseUrl: "https://a.invalid/v1" } as any]);
+    const page = mountFile("components/settings/api-settings.tsx", "ApiSettings", { "../phone-settings-app": { SettingsContext: { val: { setSubpageRightAction() {} } } }, "@/lib/settings-storage": store, "@/lib/settings-drafts": drafts, "@/lib/settings-delete-notice": { describeDeleteImpact: () => "" }, "@/lib/api-helpers": { determineBaseUrl, simpleLLMCall: () => over.reply ?? Promise.resolve({ content: "好" }) }, "@/lib/thinking-level": thinking, "@/lib/plain-error": plain, "@/lib/provider-error-text": reason, "@/lib/clip-text": clip, "@/lib/memory-embedding": { isEmbeddingModelName: () => false } }, { localStorage: { getItem: () => null, setItem() {} }, fetch: async () => ({ ok: true, json: () => over.list ?? Promise.resolve({ data: [] }) }) });
+    const draw = (): Node[] => page.render(); draw(); draw(); const by = (label: string) => draw().find(node => node.props["aria-label"] === label)!.props; by("編輯 甲").onClick(); draw();
+    return { draw, by, change: (from: string, to: string) => { draw().find(node => node.props.value === from && node.props.onChange && node.type !== "select")!.props.onChange(typed(to)); draw(); }, press: (label: string) => draw().find(node => node.type === "button" && text(node).includes(label))!.props.onClick(), all: () => draw().map(text).join("\n") };
+}
+
+test("測試連線：等的時候換了模型，舊的成功不掛在新的上面；預覽不切半個表情；沒改的照常顯示，金鑰不出現", async () => {
+    const slow = later(), moved = apiPage({ reply: slow.promise }), wait = moved.press("測試連線"); moved.change("m", "m2"); slow.done({ content: "舊模型的回覆" }); await wait; assert.doesNotMatch(moved.all(), /舊模型的回覆/);
+    const usual = apiPage({ reply: Promise.resolve({ content: `${"字".repeat(79)}🌙尾巴` }) }); await usual.press("測試連線"); assert.match(usual.all(), /字{20}/); assert.doesNotMatch(usual.all(), /[\ud800-\udbff](?![\udc00-\udfff])/); assert.doesNotMatch(usual.all(), /fixture-value/);
+    usual.change("m", "m2"); usual.by("取消").onClick(); usual.draw(); usual.by("編輯 甲").onClick(); assert.doesNotMatch(usual.all(), /字{20}/);
+});

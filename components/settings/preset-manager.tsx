@@ -45,7 +45,7 @@ function getPromptTags(p: Prompt): string[] {
 }
 
 /** 條目是否命中選中的 App 大類集合（多選；空集合視為未篩選，全部命中）。 */
-function matchesSelectedAppTags(p: Prompt, tags: Set<string>): boolean {
+function matchesSelectedAppTags(p: Prompt, tags: Set<string>, tagGroups: TagGroupProfile[] = CONTENT_SCOPE_TAG_GROUPS): boolean {
     if (!tags || tags.size === 0) return true;
     const pt = getPromptTags(p);
     if (tags.has("__universal__") && pt.length === 0) return true;
@@ -53,7 +53,9 @@ function matchesSelectedAppTags(p: Prompt, tags: Set<string>): boolean {
         if (t === "__universal__") continue;
         if (pt.includes(t)) return true;
     }
-    return false;
+    // 一個 App 可以有好幾個主標籤，選單只記第一個：照條目歸在哪個 App 再對一次
+    const group = pt.length > 0 ? findTagGroupForTags(tagGroups, pt) : undefined;
+    return Boolean(group && tags.has(group.tags[0]));
 }
 
 function getPromptTagGroup(p: Prompt, tagGroups = CONTENT_SCOPE_TAG_GROUPS) {
@@ -157,7 +159,7 @@ function buildPromptRenderItems(
     expandedGroups: Set<string>,
 ): PromptRenderItem[] {
     const allPrompts = buildDisplayedPrompts(preset);
-    const matchesFilter = (prompt: Prompt) => matchesSelectedAppTags(prompt, filterTags);
+    const matchesFilter = (prompt: Prompt) => matchesSelectedAppTags(prompt, filterTags, tagGroups);
     const hasFilter = filterTags.size > 0;
 
     if (filterMode === "only-show" && hasFilter) {
@@ -595,8 +597,9 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                         prompts[promptIdx] = prompt;
                         preset.prompts = prompts;
                         // Auto-set system_prompt on the first non-marker system prompt
+                        // 已經有一條標著的就不動，不然只改字也會把標記搬走
                         const firstSystemIdx = prompts.findIndex(p => !p.marker && p.role === "system" && p.content);
-                        for (let pi = 0; pi < prompts.length; pi++) {
+                        if (!prompts.some(p => p.system_prompt && !p.marker)) for (let pi = 0; pi < prompts.length; pi++) {
                             prompts[pi] = { ...prompts[pi], system_prompt: pi === firstSystemIdx };
                         }
                         // 順序表保留現有順序與開關：被改名的條目對映到新 identifier，新條目追加到
@@ -1673,7 +1676,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                     data-app-match={(() => {
                                                         if (appFilterTags.size === 0) return undefined;
                                                         if (appFilterMode === "only-show") return undefined;
-                                                        return matchesSelectedAppTags(prompt, appFilterTags) ? "1" : "0";
+                                                        return matchesSelectedAppTags(prompt, appFilterTags, tagGroups) ? "1" : "0";
                                                     })()}
                                                     style={{
                                                         gap: isEditing ? "12px" : "0px",

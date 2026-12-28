@@ -3,6 +3,7 @@ import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mountFile } from "./helpers/mount-file";
+import { localFn } from "./helpers/local-fn";
 import { kvGet, kvSet } from "../../lib/kv-db";
 import * as store from "../../lib/settings-storage";
 import * as built from "../../lib/builtin-preset";
@@ -180,6 +181,7 @@ function presetPage(obj: Record<string, unknown> = { prompts: [line("一", "手�
         append() { click("新增條目"); click("從 JSON 檔案匯入"); pickFile(); },
         done: (value: unknown, index = 0) => readers[index].onload({ target: { result: JSON.stringify(value) } }),
         elsewhere(next: any[]) { list = next; window.dispatchEvent(new Event("settings-presets-updated")); },
+        fill: (field: string, value: string) => { window.dispatchEvent(new CustomEvent("mascot-fill-field", { detail: { field, value } })); draw(); },
         rename: (value: string) => draw().find(node => node.props.placeholder === "預設名稱…")!.props.onChange({ target: { value } }),
     };
 }
@@ -226,6 +228,19 @@ test("匯入預設：同名沒編號的兩條都在；順序沒寫開關時照�
     assert.deepEqual(twins.prompt_order!.map(order => twins.prompts.find(item => item.identifier === order.identifier)!.content), ["前", "後"]);
     const off = parse({ prompts: [line("一", "一", { enabled: false }), line("二")], prompt_order: [{ identifier: "一" }, { identifier: "二" }] });
     assert.deepEqual(off.prompt_order!.map(order => order.enabled), [false, true]);
+});
+
+test("小助手只改字：系統標記留在原本那條；還沒有標記的照樣補第一條", () => {
+    const fill = (page: ReturnType<typeof presetPage>) => page.fill("prompt_1_content", "新文");
+    const marked = presetPage({ prompts: [line("一"), line("二", "二", { system_prompt: true })] }); fill(marked);
+    assert.deepEqual(marked.now().prompts.map((item: any) => [item.content, Boolean(item.system_prompt)]), [["一", false], ["新文", true]]);
+    const none = presetPage(); fill(none); assert.deepEqual(none.now().prompts.map((item: any) => Boolean(item.system_prompt)), [true, false]);
+});
+
+test("按 App 篩選：同一個自訂 App 的第二種主標籤也篩得到，別的 App 不會混進來", () => {
+    const groups = profiles.buildCustomAppTagGroups([{ id: "a", name: "甲", manifest: { primaryTags: ["red", "blue"] } }, { id: "b", name: "乙", manifest: { primaryTags: ["green"] } }] as any);
+    const match = (tag: string) => localFn("components/settings/preset-manager.tsx", "matchesSelectedAppTags", { getPromptTags: tags.getPromptTags, findTagGroupForTags: profiles.findTagGroupForTags, CONTENT_SCOPE_TAG_GROUPS: [] })({ ...line("一"), tags: [tag] }, new Set([groups[0].tags[0]]), groups);
+    assert.deepEqual([match("red"), match("blue"), match("green")], [true, true, false]);
 });
 
 test("插入單條：順序裡有重複的編號也只插一條；整份預設不當成一條", () => {
