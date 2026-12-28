@@ -11,6 +11,9 @@ import { loadOwnerCalendarPlans } from "../../lib/calendar-storage";
 import { loadCustomAppTimelineEntries } from "../../lib/custom-app-storage";
 import { buildRecallQuery } from "../../lib/memory-recall-query";
 import { setAutoApiPaused } from "../../lib/auto-api-pause";
+import { retrieveMemoriesForPrompt } from "../../lib/memory-service";
+import { traceOf } from "../../lib/memory-recall-trace";
+import { loadMemoryConfig, saveMemoryEntry } from "../../lib/memory-storage";
 import { fillBridgeTemplate as serverFill } from "../../lib/push-bridge-shared";
 import { applyServerBridgeEntry, processBridgeItem } from "../../lib/reality-bridge/engine";
 import { saveBridgeRules, takeBridgeWaiting } from "../../lib/reality-bridge/storage";
@@ -52,13 +55,19 @@ test("82 記入短期記憶：沒裝任何 App 也讀得到一次，別的角色
     assert.equal(reads(other.id, "看船").length, 0);
 });
 
-test("83 照「TA 記成」算出來的查詢（真正想起記憶那條路還沒接）：改約算使用者說的，角色的話只當輔助，旁白不算", async () => {
+test("83 想起記憶的查詢：改約算使用者說的，角色的話只當輔助，旁白不算", async () => {
     const { id } = newChar();
     for (const [text, role, historyRole] of SIX.slice(0, 4)) await send(rule({ chat: { characterId: id, role, historyRole, requestReply: false } }), text);
     const history = loadChatMessages(sessionOf(id));
     const query = buildRecallQuery(history.map(m => ({ ...m, role: speakerRole(m) })))!;
     assert.equal(query.userText, "我改到南站");
     assert.deepEqual(query.routes, [{ text: "我改到南站", weight: 1 }, { text: "我買了黃花", weight: 0.5 }]);
+    // 產品那條路也是這樣查
+    const at = new Date().toISOString();
+    for (const [key, content, tag] of [["s", "約在南站見", "南站"], ["w", "西站常常停駛", "西站"]]) await saveMemoryEntry({ id: `${id}_${key}`, characterId: id, sourceApp: "chat", type: "long_term", content, importance: 0.5, tags: [tag], createdAt: at, updatedAt: at } as never);
+    const picked = await retrieveMemoriesForPrompt(id, "", loadMemoryConfig(), { history });
+    assert.equal(picked[0]?.content, "約在南站見");
+    assert.ok(traceOf(picked));
 });
 
 test("84 同一個訊號有文字、卡片和短期記憶：畫面都在，角色只讀到一次；兩次真的發生的分開算", async () => {

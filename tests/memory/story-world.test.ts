@@ -238,3 +238,16 @@ test("串流回來的一樣收", async () => {
   try { assert.ok(!(await s.send("一")).saved.rawContent.includes("story_world")); } finally { globalThis.fetch = real; }
   assert.equal(times, 1); assert.equal(s.world().items.length, 9);
 });
+
+test("不在名單上的人：提示詞寫明誰知道，禁止別人說破；鎖住的真的送出去、模型改寫也不收", async () => {
+  const s = story();
+  setModel(() => reply(START)); await s.send("一");
+  const hand = s.world().items.find(item => item.to === "狀況")!;
+  updateStorySession(s.session.id, { worldEdits: lockStoryWorldItem([], hand, true) });
+  setModel(() => reply("人物｜阿澈｜狀況｜完全好了\n更新｜4｜沒受傷\n結束｜4"));
+  const { sent } = await s.send("二");
+  assert.match(sent, /信沒有寄出去（知道的人：阿澈）/);
+  assert.match(sent, /秘密只有名單上的人知道。禁止讓名單以外的人說破、暗示或照著行動。/);
+  assert.match(sent, /阿澈・狀況：右手包著紗布（鎖住，禁止改）/);
+  assert.equal(s.world().items.find(item => item.id === hand.id)?.text, "右手包著紗布");
+});
