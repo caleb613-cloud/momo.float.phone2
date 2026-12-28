@@ -34,7 +34,8 @@ export function planXiaohongshuCommentIds(
     for (const id of existingIds) {
         if (!id.startsWith(prefix)) continue;
         const n = Number(id.slice(prefix.length));
-        if (Number.isInteger(n) && n >= next) next = n + 1;
+        // 大到加一也不會變的編號不拿來接，不然會一直停在同一號
+        if (Number.isSafeInteger(n + 1) && n >= next) next = n + 1;
     }
     const ids = comments.map(() => {
         while (used.has(`${prefix}${next}`)) next += 1;

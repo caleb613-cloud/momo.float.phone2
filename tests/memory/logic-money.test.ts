@@ -130,6 +130,6 @@ test("購物：合計、畫面、扣款、代付紀錄是同一個數字", () =>
 });
 
 test("查手機的金額：全形、省略 0 也讀得懂", () => {
-    const cases: Array<[string, number]> = [["－＄１２３", -123], ["- $32", -32], ["NT$ -1,200", -1200], ["+NT$3.2 萬", 32000], ["$.50", 0.5], ["沒有", 0]];
+    const cases: Array<[string, number]> = [["－＄１２３", -123], ["- $32", -32], ["NT$ -1,200", -1200], ["+NT$3.2 萬", 32000], ["$.50", 0.5], ["$32 3 筆", 32], ["沒有", 0]];
     for (const [label, want] of cases) assert.equal(parseMoneyLabel(label), want, label);
 });

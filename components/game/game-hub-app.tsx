@@ -2441,8 +2441,10 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       ensureChosen(characterIds);
       const playerIdentity = resolveUserIdentity(undefined, "game");
       const playerName = playerIdentity?.name?.trim() || state.displayName || "玩家";
-      const existingEventIds = new Set((loadGameState().gameEvents ?? []).map(item => item.id));
-      const fresh = characterIds.filter(characterId => !eventId || !existingEventIds.has(`${eventId}:${characterId}`));
+      // 編號是各個遊戲自己取的，不同遊戲可能一樣：這個遊戲記過的才算重複
+      const existingEventIds = new Set((loadGameState().gameEvents ?? []).filter(item => item.localGameId === runtimeGame.localId).map(item => item.id));
+      const eventKey = (characterId: string) => `${runtimeGame.localId}:${eventId}:${characterId}`;
+      const fresh = characterIds.filter(characterId => !eventId || !(existingEventIds.has(eventKey(characterId)) || existingEventIds.has(`${eventId}:${characterId}`)));
       if (fresh.length === 0) return { ok: true, recorded: 0, duplicate: true };
       const eventSlot = gameEventLimiter.tryAcquire(runtimeGame.localId);
       if (!eventSlot.ok) throw new Error(describeCallLimit(eventSlot.reason, GAME_EVENT_LIMIT));
@@ -2460,7 +2462,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
           characterName: character.name,
           playerName,
           summary,
-          eventId: eventId ? `${eventId}:${characterId}` : undefined,
+          eventId: eventId ? eventKey(characterId) : undefined,
         });
         nextState = result.state;
         if (result.entry) {

@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { looksLikeJson, parseLlmJson } from "./llm-json";
 import type { DiaryEntryBlock, DiaryEntryTodoItem } from "./diary-entry-types";
 
@@ -158,7 +159,7 @@ export function parseDiaryEntryContent(content: string, finishedEarly = false): 
     const body = looksLikeJson(trimmed) ? "" : cleanMultilineText(trimmed, 3000);
     if (!body) throw new Error("這篇沒寫完整，再試一次");
     return {
-      title: body.slice(0, 20) || "未命名日記",
+      title: clipText(body, 20) || "未命名日記",
       dateLabel: "",
       mood: "",
       weather: "",
@@ -184,7 +185,7 @@ export function parseDiaryEntryContent(content: string, finishedEarly = false): 
   if (!combinedBody) throw new Error("這篇沒寫完整，再試一次");
 
   return {
-    title: cleanText(record.title ?? record.heading, 80) || combinedBody.slice(0, 20) || "未命名日記",
+    title: cleanText(record.title ?? record.heading, 80) || clipText(combinedBody, 20) || "未命名日記",
     dateLabel: cleanText(record.dateLabel ?? record.date ?? record.date_label, 40),
     mood: cleanText(record.mood, 60),
     weather: cleanText(record.weather, 60),

@@ -63,7 +63,7 @@ function normalizeTags(value: unknown): string[] {
 export function normalizeGameRoleSlot(value: unknown): GameRoleSlot | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
-  const id = cleanText(record.id, 64).replace(/[^\w-]/g, "_");
+  const id = cleanText(record.id, 64).replace(/[^\p{L}\p{N}_-]/gu, "_");
   const label = cleanText(record.label, 40);
   if (!id || !label) return null;
   const min = clampNumber(record.min, 0, 12, record.required === false ? 0 : 1);
@@ -502,7 +502,7 @@ export function recordGameProjectionEvent(input: {
   };
   const next = saveGameState({
     ...state,
-    gameEvents: [entry, ...(state.gameEvents ?? []).filter(item => item.id !== entry.id)],
+    gameEvents: [entry, ...(state.gameEvents ?? []).filter(item => item.id !== entry.id || item.localGameId !== localGameId || item.characterId !== characterId)],
   });
   return { entry, state: next };
 }

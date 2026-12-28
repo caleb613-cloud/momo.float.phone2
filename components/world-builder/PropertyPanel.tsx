@@ -334,7 +334,12 @@ export default function PropertyPanel({ selected, onUpdate, onDelete, onArray }:
             </div>
             <button
               className="wb-array-apply"
-              onClick={() => {
+              onClick={(e) => {
+                // 間距空白或 0 生不出東西：面板留著，回到那一格
+                if (!parseFloat(spacingInput)) {
+                  e.currentTarget.parentElement?.querySelector<HTMLInputElement>(".wb-spacing-input")?.focus();
+                  return;
+                }
                 onArray(id, arrayAxis, arrayCount, arraySpacing);
                 setShowArray(false);
               }}

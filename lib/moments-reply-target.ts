@@ -3,6 +3,8 @@
 // 以前這種寫法交給通用動作處理，會在他看得到的所有朋友圈裡找最新一則含這幾個字的評論，
 // 片段短（「哈哈」「好」）時常常回到別條朋友圈、甚至回到自己的留言下面。
 
+import { compareTime } from "./time-order";
+
 export type ScopedComment = { id: string; content: string; createdAt: string };
 
 const QUOTES = /[\u201C\u201D\u2018\u2019\u300C\u300D\u300E\u300F'＂＇]/g;
@@ -29,7 +31,7 @@ export function resolveScopedComment<T extends ScopedComment>(target: string, co
         return comments.find(c => c.id === id) ?? null;
     }
     const prefer = new Set(preferIds);
-    const newestFirst = [...comments].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const newestFirst = [...comments].sort((a, b) => compareTime(b.createdAt, a.createdAt));
     const ordered = [...newestFirst.filter(c => prefer.has(c.id)), ...newestFirst.filter(c => !prefer.has(c.id))];
     // 一模一樣的那則優先：「好」不該接到「不好」
     return ordered.find(c => unwrap(c.content) === key) ?? ordered.find(c => normalize(c.content).includes(key)) ?? null;
