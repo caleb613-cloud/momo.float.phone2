@@ -73,7 +73,7 @@ export function cleanStreamText(raw: string, options?: { stripXmlTags?: readonly
     if (options?.stripLiterals?.length) text = stripLiteralTexts(text, options.stripLiterals);
     // 狀態列、內心整塊剝掉；還沒閉合的（含只到一半的標記）先全部藏著，避免預覽裡閃出內心
     text = stripHiddenBlocksForStream(text);
-    text = text.replace(/(\[[^\]\r\n]*?)(执行动作|获取指令|获取工具|工具调用)(?=\s*[:：])/g, (_, head: string, word: string) => head + TOOL_WORDS[word]);
+    text = text.replace(/(\[[^\]\r\n]*?)(執行動作|执行动作|獲取指令|获取指令|獲取工具|获取工具|工具呼叫|工具调用)(?=\s*[:：])/g, (_, head: string, word: string) => head + (TOOL_WORDS[word] ?? word));
     text = stripOtherPlaceBlocks(text);
     // 工具指令引數允許巢狀陣列、括號及字串裡的 ]，複用專案統一解析器，不能用 [^]] 截斷。
     text = stripTextToolDirectives(text);
