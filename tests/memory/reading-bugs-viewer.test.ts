@@ -5,6 +5,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as characterView from "../../lib/character-view";
 import * as numbers from "../../lib/number-draft";
+import { DEFAULT_READING_APPEARANCE } from "../../lib/reading-appearance";
+import * as readingSpot from "../../lib/reading-spot";
 import * as engine from "../../lib/reading-engine";
 import * as parser from "../../lib/reading-parser";
 import * as storage from "../../lib/reading-storage";
@@ -59,11 +61,12 @@ function reader(opts: Any = {}) {
         "@/lib/kv-db": { hydrateKvDb: async () => {} }, "@/lib/character-storage": { loadCharacters: () => chars }, "@/lib/character-view": characterView,
         "@/components/ui/use-character-view": { useCharacterView: characterView.characterViewSnapshot }, "@/lib/rich-message-parser": { parseAIResponse },
         "@/lib/reading-parser": { ...parser, ...opts.parser }, "@/lib/number-draft": numbers, "@/lib/reading-line-wrap": wrap, "@/lib/bilingual-text": bilingual,
+        "@/lib/reading-spot": { ...readingSpot, scrollToSpot: () => false, spotInView: () => null },
     }, {
         window, getComputedStyle, document: { querySelector: () => null, createElement: () => ({ getContext: () => ({ measureText: (t: string) => ({ width: t.length * 16 }) }) }) },
         ResizeObserver: class { observe() {} disconnect() {} }, setTimeout: (fn: () => void) => setImmediate(() => fn()), clearTimeout: clearImmediate, console: { ...console, error() {} },
     });
-    const view = () => page.render({ book: opts.book ?? book(), onBack() {}, writingMode: "horizontal" }) as Any[];
+    const view = () => page.render({ book: opts.book ?? book(), onBack() {}, appearance: { ...DEFAULT_READING_APPEARANCE, ...opts.appearance }, fontFamily: "serif", previewing: false, onPreview() {}, onSaveLayout() {} }) as Any[];
     const has = (node: Any, text: string) => JSON.stringify(node.props.children)?.includes(`"${text}"`);
     const app = {
         log, view, body, drafts, leave: page.leave, window,
