@@ -240,7 +240,8 @@ test("收回的：自訂 App 只拿到收回的記號；圖不當換頭像的來
     const given = readCustomAppChatHistory({ sessionId: sid });
     assert.ok(!JSON.stringify(given).includes("不想再看到") && !JSON.stringify(given).includes("私密照"));
     assert.deepEqual(given.messages.map(m => m.isRetracted), [true, false, true, false]);
-    const excerpt = buildChatContextExcerpt(sid, "沒有這則", "阿澈");
+    const card = say(sid, "", { role: "assistant", mediaType: "contact_card", mediaData: { label: "小北" } });
+    const excerpt = buildChatContextExcerpt(sid, card.id, "阿澈");
     assert.match(excerpt, /換成你的頭像/);
     assert.ok(!excerpt.includes("不想再看到") && !excerpt.includes("查天氣"));
     for (const [file, name] of [["components/app-market/custom-app-runner.tsx", "serializeBridgeChatMessage"], ["components/desktop-shell.tsx", "serializeCustomAppBackgroundMessage"]] as const) {
