@@ -34,6 +34,7 @@ import { MessageBubble } from "@/components/chat/message-bubble";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
 import { Toggle } from "@/components/ui/form";
 import { PdfPageRenderer } from "./reading-pdf-viewer";
+import { useReadingTogether } from "./use-reading-together";
 import { decodeTxtArrayBuffer, parsePdfPageRange, PDF_PAGES_PER_CHAPTER, parseTxtContent, parseEpubFile } from "@/lib/reading-parser";
 import type { Book, BookChapter, ChapterFootnote, ReadingAnnotation, ReadingProgress } from "@/lib/reading-types";
 import type { ReadingWritingMode } from "@/lib/reading-appearance";
@@ -1993,6 +1994,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     }, [annotations, bilingualTranslationEnabled, chapterIndex, currentChapter, isAnnotationTranslationExpanded, isPdf, isScrollMode, txtLayoutVersion]);
 
     const txtTotalPages = txtPagesReadyForCurrentChapter ? txtPages.length : 1;
+
+    useReadingTogether({ book, companionId, chapters, chapterIndex: shownChapterIndex, annotations, body: scrollRef, mode: isPdf ? "pdf" : isVertical ? "vertical" : isScrollMode ? "scroll" : "page", pdfPage: pdfCurrentPage, page: txtPage, pages: txtPagesReadyForCurrentChapter ? txtPages : null });
 
     const navigateWithFlip = useCallback((direction: 'forward' | 'backward') => {
         // 上一頁的動畫還在跑也能接著翻（新的一頁從頭播）；下一章還沒排好版時才先擋

@@ -2703,6 +2703,7 @@ export async function buildChatPromptMessages(
     const shortTerm = prepareShortTermContext(character.id, resolvedAppId, {
         history: historyForPrompt,
         includeDirectChatEntries: isOfflineMode,
+        includeReading: !session.isGroup && resolvedAppId === "chat",
         includeNativeToolHistory: usesNativeActions,
         excludeOfflineSessionId: options?.excludeOfflineSessionId,
         promptTimestampOptions,

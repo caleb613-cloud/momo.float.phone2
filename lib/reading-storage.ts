@@ -3,6 +3,7 @@
 import Dexie from "dexie";
 import type { Book, BookChapter, ReadingProgress, ReadingAnnotation } from "./reading-types";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { forgetReadingBook, forgetReadingNote, refreshReadingNote } from "./reading-together";
 import { DEFAULT_READING_BILINGUAL_PROMPT } from "./bilingual-prompt-defaults";
 
 // ── Database ──
@@ -131,6 +132,7 @@ export async function deleteBook(bookId: string): Promise<void> {
     await db.chapters.where("bookId").equals(bookId).delete();
     await db.progress.delete(bookId);
     await db.annotations.where("[bookId+chapterIndex]").between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]).delete();
+    forgetReadingBook(bookId);
     await deleteRawFile(bookId).catch(() => {});
     _booksCache = null;
     _booksCache = await db.books.orderBy("createdAt").reverse().toArray();
@@ -192,6 +194,7 @@ export async function loadAnnotations(bookId: string, chapterIndex: number): Pro
 
 export async function saveAnnotation(annotation: ReadingAnnotation): Promise<void> {
     await db.annotations.put(annotation);
+    refreshReadingNote(annotation);
     const key = annotationKey(annotation.bookId, annotation.chapterIndex);
     const cached = _annotationsCache.get(key) || [];
     const existingIndex = cached.findIndex((item) => item.id === annotation.id);
@@ -216,6 +219,7 @@ export async function deleteAnnotation(annotationId: string): Promise<void> {
     if (!existing) return;
 
     await db.annotations.delete(annotationId);
+    forgetReadingNote(annotationId);
     const key = annotationKey(existing.bookId, existing.chapterIndex);
     const cached = _annotationsCache.get(key);
     if (cached) {

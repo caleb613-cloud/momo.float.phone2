@@ -6,6 +6,7 @@ import {
     type ChatSession,
 } from "./chat-storage";
 import { removeChatSessionCompletely } from "./chat-session-remove";
+import { forgetReadingCharacter } from "./reading-together";
 
 function omitRecordKey<T>(record: Record<string, T> | undefined, key: string): Record<string, T> | undefined {
     if (!record || !(key in record)) return record;
@@ -66,5 +67,6 @@ export async function removeCharacterChatReferences(characterId: string): Promis
     }
 
     removeChatContact(characterId);
+    forgetReadingCharacter(characterId);
     privateSessionIds.forEach(removeChatSessionCompletely);
 }
