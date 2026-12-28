@@ -1011,7 +1011,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                             />
                                                         </div>
 
-                                                        <div className="flex gap-4 flex-wrap">
+                                                        <div className="flex gap-4 items-end flex-wrap">
                                                             <div className="flex flex-col gap-1 flex-1 min-w-[100px]">
                                                                 <label className="menu-desc">巨集替換</label>
                                                                 <select value={rule.substituteRegex ?? 0}
