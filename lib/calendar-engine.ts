@@ -32,7 +32,7 @@ import { prepareShortTermContext } from "./short-term-assembler";
 import { getCustomStickerExample, getCustomStickerNames } from "./custom-sticker-storage";
 import { previewMessagesForApi, sendLLMRequest, sendLLMStreamRequest, type ChatEngineError } from "./chat-engine";
 import { isCharacterGone } from "./gone";
-import { buildCalendarScheduleMarker, cleanScheduleTitle, formatCalendarScheduleItemForPrompt, loadCalendarWeekPlan, cloneWeekPlanWithManualEdits, normalizeGeneratedScheduleItems, zonedWallClock } from "./calendar-storage";
+import { buildCalendarScheduleMarker, cleanScheduleTitle, formatCalendarScheduleItemForPrompt, loadCalendarWeekPlan, cloneWeekPlanWithManualEdits, normalizeGeneratedScheduleItems, yieldToManualItems, zonedWallClock } from "./calendar-storage";
 import { kvGet, kvSet } from "./kv-db";
 import { llmCutReason } from "./llm-cut";
 import { getTaiwanHoliday } from "./taiwan-holidays";
@@ -47,6 +47,7 @@ import {
   parseIsoDate,
   sanitizeScheduleEmoji,
   CALENDAR_MEETUP_LABEL,
+  sortScheduleItems,
 } from "./calendar-utils";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE, explainProviderError, isStreamingUnsupportedError } from "./provider-error-text";
 import { beginGenerationRun, claimAcrossTabs } from "./generation-runs";
@@ -266,6 +267,8 @@ export function parseScheduleLines(rawText: string, dates: readonly string[]): C
     agreed?: boolean;
     availability?: CalendarAvailability;
     detail?: string;
+    /** 從前一晚接過來的 */
+    spill?: boolean;
   }> = [];
 
   for (const rawLine of lines) {
@@ -282,7 +285,8 @@ export function parseScheduleLines(rawText: string, dates: readonly string[]): C
     const rawEnd = parts[3].replace(/^24:00$/, "00:00");
     let endTime = normalizeTime(rawEnd);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !wanted.has(date)) continue;
-    if (!startTime || !endTime) continue;
+    // 起訖寫成一樣的（21:00～21:00）看不出是多久，白天晚上都不收
+    if (!startTime || !endTime || startTime === endTime) continue;
     // 跨午夜（22:30～07:00、23:00～00:00）：以前整條丟掉，現在排到當天結束，剩下的接到隔天
     let spillEnd = "";
     if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
@@ -336,7 +340,7 @@ export function parseScheduleLines(rawText: string, dates: readonly string[]): C
 
     const spillDate = spillEnd ? nextIsoDate(date) : "";
     if (spillEnd && wanted.has(spillDate)) {
-      parsed.push({ date: spillDate, startTime: "00:00", endTime: spillEnd, location, title, emoji, kind, agreed, availability, detail });
+      parsed.push({ date: spillDate, startTime: "00:00", endTime: spillEnd, location, title, emoji, kind, agreed, availability, detail, spill: true });
     }
     parsed.push({
       date,
@@ -352,13 +356,32 @@ export function parseScheduleLines(rawText: string, dates: readonly string[]): C
     });
   }
 
-  return dropRepeatedSpill(normalizeGeneratedScheduleItems(parsed));
+  return joinSpill(normalizeGeneratedScheduleItems(parsed.filter(item => !item.spill)), normalizeGeneratedScheduleItems(parsed.filter(item => item.spill)));
 }
 
-/** 模型自己也寫了隔天凌晨那條時，從昨晚接過來的就不重複 */
-function dropRepeatedSpill(items: CalendarScheduleItem[]): CalendarScheduleItem[] {
-  return items.filter((item, i) => !(item.startTime === "00:00" && items.some((other, j) =>
-    j < i && other.date === item.date && other.startTime === "00:00")));
+const plainTitle = (title: string) => title.replace(/繼續|接著|[\s\p{P}]/gu, "");
+/** 都是睡覺，寫法不同也算同一件 */
+const SLEEP_RE = /睡|休息|就寢|入眠/;
+function sameActivity(a: CalendarScheduleItem, b: CalendarScheduleItem): boolean {
+  const x = plainTitle(a.title), y = plainTitle(b.title);
+  if (!x || !y) return false;
+  return x.includes(y) || y.includes(x) || (SLEEP_RE.test(x) && SLEEP_RE.test(y));
+}
+
+/**
+ * 從昨晚接過來的跟當天凌晨的放在一起：模型自己也寫了同一件的，用它寫的；
+ * 另一件事就讓開重疊的那段，剩下的時間照留，不會整條不見。
+ */
+function joinSpill(own: CalendarScheduleItem[], spilt: CalendarScheduleItem[]): CalendarScheduleItem[] {
+  const midnight = own.filter(item => item.startTime === "00:00");
+  const written = own.filter(item => item.startTime !== "00:00" || midnight.find(other => other.date === item.date && sameActivity(other, item)) === item);
+  const kept: CalendarScheduleItem[] = [];
+  for (const item of spilt) {
+    const others = [...midnight.filter(other => other.date === item.date), ...kept.filter(other => other.date === item.date)];
+    if (others.some(other => other.startTime === "00:00" && sameActivity(other, item))) continue;
+    kept.push(...yieldToManualItems([item], midnight));
+  }
+  return sortScheduleItems([...kept, ...written]);
 }
 
 /**

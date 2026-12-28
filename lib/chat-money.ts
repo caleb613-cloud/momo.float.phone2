@@ -1,0 +1,106 @@
+// 聊天裡的紅包和轉帳：收下、退回、收回、退款各只生效一次。
+// 一律先讀存著的那一則再決定：畫面手上的可能是舊的，照舊的做會重複退款。
+import { loadChatMessages, retractChatMessage, updateMessageMediaData, type ChatMessage } from "./chat-storage";
+import { creditWalletBalance } from "./wallet-storage";
+
+type MoneyData = NonNullable<ChatMessage["mediaData"]>;
+export type MoneyKind = "red_packet" | "transfer" | "payment_request";
+
+const cents = (value: unknown) => { const n = Number(value ?? 0); return Number.isFinite(n) ? Math.max(0, Math.round(n * 100)) : 0; };
+const claimedCents = (data: MoneyData | undefined) => Object.values(data?.claimedAmounts ?? {}).reduce((sum, value) => sum + cents(value), 0);
+const isMoney = (m: ChatMessage) => m.mediaType === "red_packet" || m.mediaType === "transfer";
+const fresh = (m: ChatMessage) => loadChatMessages(m.sessionId).find(item => item.id === m.id) ?? m;
+
+/** 還等著人收：收回、收完、退掉的都不算 */
+export function isMoneyOpen(m: ChatMessage): boolean {
+    return !m.isRetracted && m.mediaData?.status === "pending" && (m.mediaData.claimedBy?.length ?? 0) < Math.max(1, m.mediaData.count ?? 1);
+}
+
+/** 金額欄：讀不懂就說原因，不自己截斷 */
+export function parseMoneyInput(text: string, count = 1): { amount: number; error?: string } {
+    const value = text.trim();
+    if (!value) return { amount: 0 };
+    if (!/^(?:\d+\.?\d*|\.\d+)$/.test(value)) return { amount: 0, error: "金額只能有一個小數點" };
+    if (/\.\d{3,}$/.test(value)) return { amount: 0, error: "金額最多到小數第二位" };
+    const total = cents(value);
+    if (total <= 0) return { amount: 0, error: Number(value) === 0 && !/\.\d\d$/.test(value) ? undefined : "金額要大於 0" };
+    if (total < count) return { amount: 0, error: `不夠分成 ${count} 份，每份至少 0.01` };
+    return { amount: total / 100 };
+}
+
+/** 拼手氣：每份不會是負的，最後一個人拿剩下的，加起來等於原本的金額 */
+export function redPacketShare(data: MoneyData | undefined, random: () => number = Math.random): number {
+    const left = Math.max(0, cents(data?.amount) - claimedCents(data));
+    const people = Math.max(1, data?.count ?? 1) - (data?.claimedBy?.length ?? 0);
+    if (people <= 1) return left / 100;
+    const most = Math.max(0, left - (people - 1));
+    return Math.min(most, Math.max(1, Math.round(random() * (left / people) * 2))) / 100;
+}
+
+/** 把沒被領走的退回餘額；同一則只退一次 */
+function refundRest(m: ChatMessage, data: MoneyData, reason: string): { data: MoneyData; refunded: number } {
+    const rest = cents(data.amount) - claimedCents(data);
+    if (m.role !== "user" || !data.walletTransactionId || data.walletRefundTransactionId || rest <= 0) return { data, refunded: 0 };
+    const result = creditWalletBalance(rest / 100, reason, `${reason}：${data.label || m.content || "聊天款項"}`, "聊天退款");
+    return result.ok && result.transaction ? { data: { ...data, walletRefundTransactionId: result.transaction.id }, refunded: rest / 100 } : { data, refunded: 0 };
+}
+
+export type MoneyChange = { data: MoneyData; share?: number };
+
+/** 領紅包。name 是領的人；已經領過、退過、領完、收回的回 null */
+export function claimRedPacket(message: ChatMessage, name: string, random?: () => number): MoneyChange | null {
+    const m = fresh(message), data = m.mediaData;
+    if (!data || !isMoneyOpen(m) || data.claimedBy?.includes(name) || data.declinedBy?.includes(name)) return null;
+    const share = redPacketShare(data, random);
+    const claimedBy = [...(data.claimedBy ?? []), name];
+    const next: MoneyData = { ...data, claimedBy, claimedAmounts: { ...data.claimedAmounts, [name]: share }, status: claimedBy.length >= Math.max(1, data.count ?? 1) ? "opened" : "pending" };
+    updateMessageMediaData(m.id, next);
+    return { data: next, share };
+}
+
+/** 退回紅包。群裡一個人退回只代表他不領；能領的人（eligible）都處理完了才結束，沒領走的退回去 */
+export function declineRedPacket(message: ChatMessage, name: string, eligible = 1): MoneyChange | null {
+    const m = fresh(message), data = m.mediaData;
+    if (!data || !isMoneyOpen(m) || data.claimedBy?.includes(name) || data.declinedBy?.includes(name)) return null;
+    const declinedBy = [...(data.declinedBy ?? []), name];
+    const claimed = data.claimedBy?.length ?? 0;
+    let next: MoneyData = { ...data, declinedBy };
+    if (claimed + declinedBy.length >= eligible) next = refundRest(m, { ...next, status: claimed ? "opened" : "declined" }, "紅包退回").data;
+    updateMessageMediaData(m.id, next);
+    return { data: next };
+}
+
+/** 收下或退回轉帳；已經處理過的回 null */
+export function settleTransfer(message: ChatMessage, accept: boolean): MoneyChange | null {
+    const m = fresh(message), data = m.mediaData;
+    if (!data || !isMoneyOpen(m)) return null;
+    const next: MoneyData = accept ? { ...data, status: "received" } : refundRest(m, { ...data, status: "declined" }, "轉帳退回").data;
+    updateMessageMediaData(m.id, next);
+    return { data: next };
+}
+
+/** 收回訊息；紅包和轉帳還沒被領走的退回餘額。note 是要跟使用者說的話 */
+export function retractMessage(message: ChatMessage): { data: ChatMessage["mediaData"]; note: string } {
+    const m = fresh(message);
+    let data = m.mediaData, note = "";
+    if (isMoney(m) && m.role === "user" && data && !m.isRetracted) {
+        const what = m.mediaType === "red_packet" ? "紅包" : "轉帳";
+        if (isMoneyOpen(m)) {
+            const back = refundRest(m, { ...data, status: "canceled" }, `${what}收回`);
+            data = back.data;
+            updateMessageMediaData(m.id, data);
+            note = claimedCents(data) > 0 ? `已收回，沒領走的 ${back.refunded.toFixed(2)} 元退回餘額` : back.refunded ? `已收回，${back.refunded.toFixed(2)} 元退回餘額` : "";
+        } else if (data.status === "opened" || data.status === "received") note = `已收回訊息，${what}已經被收下，錢不會退回`;
+    }
+    retractChatMessage(m.id);
+    return { data, note };
+}
+
+/** 群組裡他要處理的是哪一筆：發的人、收的人都要對得上，指名給他的優先，再來才是最近的一筆 */
+export function findGroupMoney(messages: readonly ChatMessage[], kind: "red_packet" | "transfer", who: { claimer: string; owner?: string; senderOf: (m: ChatMessage) => string }): ChatMessage | undefined {
+    const open = messages.filter(m => m.mediaType === kind && isMoneyOpen(m)
+        && !m.mediaData?.claimedBy?.includes(who.claimer) && !m.mediaData?.declinedBy?.includes(who.claimer)
+        && who.senderOf(m) !== who.claimer && (!who.owner || who.senderOf(m) === who.owner)
+        && (kind !== "transfer" || !m.mediaData?.recipientName || m.mediaData.recipientName === who.claimer));
+    return [...open].reverse().find(m => m.mediaData?.recipientName === who.claimer) ?? open[open.length - 1];
+}
