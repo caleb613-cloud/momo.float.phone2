@@ -20,9 +20,10 @@ beforeEach(() => { box.clear(); quota = Infinity; });
 let n = 0;
 /** 測試裡沒辦法真的關掉舊的那一頁，用完讓它寫完，不影響下一項 */
 const quit = async (page: ReturnType<typeof open>) => { page.state.hang = false; await retryPendingWrites(); };
+const opened: Array<{ hang: boolean }> = [];
 /** 同一個 rows 開兩次＝關掉再打開 */
 function open(rows: Map<string, Row>, name = `DB${n}`) {
-  const state = { hang: false };
+  const state = { hang: false }; opened.push(state);
   const gate = () => state.hang ? new Promise<void>(() => undefined) : Promise.resolve();
   const table = {
     name: "entries",
@@ -137,4 +138,38 @@ test("103 拿不準就留著：別的分頁後來寫的不刪；清單壞掉、�
   box.clear(); const many = two(), key = `I${++n}`, page = open(many, key);
   page.state.hang = true; await page.writes.replaceAll([{ key: "k".repeat(900_000), value: 1 }]).catch(() => undefined);
   assert.equal((await open(many, key).read()).old, "舊紀錄");
+});
+
+test("接回整批換掉的同時又有新的寫進來：新的留著，不要的照樣拿掉", async () => {
+  const rows = two(), name = `J${++n}`, stuck = open(rows, name);
+  stuck.state.hang = true; await stuck.writes.replaceAll([{ key: "x", value: "新文" }]).catch(() => undefined);
+  const page = open(rows, name);
+  // 先開始寫、還沒寫完，接著才接回；慢的那筆不管先到後到都要在
+  page.state.hang = true; const fresh = page.writes.put({ key: "new", value: "剛傳的" }).catch(() => undefined);
+  rows.set("new", { key: "new", value: "剛傳的" });
+  page.state.hang = false;
+  assert.deepEqual(await page.read(), { x: "新文", new: "剛傳的" });
+  await fresh; await retryPendingWrites();
+  assert.deepEqual(await open(rows, name).read(), { x: "新文", new: "剛傳的" });
+  await quit(stuck);
+});
+
+test("還原前把留著的清單清乾淨：還原、重開，還原的每一筆都在；沒接回的先接回，不會不見", async () => {
+  // 前面各項故意卡著的先寫完，不然還原一開始就會擋下來
+  for (const state of opened) state.hang = false;
+  await retryPendingWrites(); box.clear();
+  const rows = two(), name = `K${++n}`, stuck = open(rows, name);
+  stuck.state.hang = true; await stuck.writes.replaceAll([{ key: "x", value: "新文" }]).catch(() => undefined);
+  const kept = left().map(key => [key, box.get(key)!] as const);
+  stuck.state.hang = false; await retryPendingWrites();
+  for (const [key, value] of kept) box.set(key, value);
+  const page = open(rows, name); await page.read();
+  for (const [key, value] of kept) box.set(key, value);
+  await ensureNoPendingWrites(); assert.deepEqual(left(), []);
+  await page.writes.putMany([{ key: "b1", value: 1 }, { key: "b2", value: 2 }]);
+  assert.deepEqual(await open(rows, name).read(), { x: "新文", b1: 1, b2: 2 });
+  const other = `L${++n}`, saved = two(); open(saved, other);
+  box.set(`${RESCUE_PREFIX}${other}:entries:late`, 'p{"key":"late","value":"上次沒存的"}');
+  await ensureNoPendingWrites();
+  assert.equal(saved.get("late")?.value, "上次沒存的"); assert.deepEqual(left(), []);
 });

@@ -238,9 +238,11 @@ export function retryPendingWrites(): Promise<void> {
  * 不然還原好的資料會被晚到的舊寫入蓋回去，而且空間不夠時還原也只會寫到一半。
  */
 export async function ensureNoPendingWrites(): Promise<void> {
-    if (_dirty.size === 0 && _active.size === 0) return;
-    const left = await waitForWrites();
+    // 上次沒存進去、還沒接回來的先接回來；寫不回去就算在下面沒存好的裡面
+    if (rescueKeys(RESCUE_PREFIX).length > 0) for (const db of _tables.keys()) await restoreRescued(db);
+    const left = _dirty.size === 0 && _active.size === 0 ? 0 : await waitForWrites();
     if (left > 0) throw new Error(`還有 ${left} 筆變更沒存進手機（多半是空間滿了），先清出空間再還原`);
+    // 一律清掉：留著的舊內容、舊清單，重開時會蓋掉或刪掉剛還原的
     for (const key of rescueKeys(RESCUE_PREFIX)) store()?.removeItem(key);
 }
 
@@ -340,6 +342,8 @@ export class DurableTable<T> {
         if (!only) { await this.write(ops).catch(() => undefined); return; }
         // 上次是整批換掉：先寫回新的，再把不在清單裡的拿掉，同一筆交易
         for (const [key, op] of ops) { this.open.set(key, op); this.pending.set(key, op); if (op.type === "put") only.add(key); }
+        // 這次打開後已經在寫的也算進去，不會被當成不要的刪掉
+        for (const [key, op] of this.open) { if (op.type === "put") only.add(key); else only.delete(key); }
         this.replaced = only;
         this.keep = new Set(only);
         await this.flush();
