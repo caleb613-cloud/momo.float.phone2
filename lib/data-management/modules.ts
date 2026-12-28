@@ -173,6 +173,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_package_keys_v1",
           "ai_phone_reality_bridge_rules_v1",
           "ai_phone_reality_bridge_feed_v1",
+          "float_bridge_waiting_v1",
           "ai_phone_reality_bridge_settings_v1",
           "ai_phone_reality_bridge_data_items_v1",
           "ai_phone_reality_bridge_shortcut_actions_v1",

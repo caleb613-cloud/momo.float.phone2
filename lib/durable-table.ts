@@ -28,6 +28,11 @@ const rescueKeys = (prefix: string): string[] => {
     for (let i = 0; box && i < box.length; i += 1) { const key = box.key(i); if (key?.startsWith(prefix)) keys.push(key); }
     return keys;
 };
+/** 不會跟真的主鍵撞在一起 */
+const REPLACED_MARK = "\u0001only";
+const readKeys = (raw: string | null): Set<string> | null => {
+    try { const keys: unknown = raw ? JSON.parse(raw) : null; return Array.isArray(keys) && keys.every(key => typeof key === "string") ? new Set(keys) : null; } catch { return null; }
+};
 /** 圖檔這種不能變成文字的不留 */
 const asText = (value: unknown): string | null => {
     try {
@@ -264,10 +269,25 @@ export class DurableTable<T> {
     /** 還沒確定存好的，每一筆最新的那份 */
     private open = new Map<string, Op<T>>();
     private get rescueName(): string { return `${RESCUE_PREFIX}${this.db.name}:${this.table.name}:`; }
+    /**
+     * 整批換掉、還沒確定存好時：這張表只該剩哪些主鍵。跟著暫存一起留，重開後才知道哪些是已經不要的。
+     * 之後（這一頁或別的分頁）又寫好的也加進來，不會被當成不要的刪掉。
+     */
+    private replaced: Set<string> | null = null;
+    private get replacedName(): string { return `${this.rescueName}${REPLACED_MARK}`; }
 
     rescue(): void {
         const box = store();
-        if (!box || this.open.size === 0) return;
+        if (!box || (this.open.size === 0 && !this.replaced)) return;
+        if (this.replaced) {
+            const only = new Set(this.replaced);
+            for (const [key, op] of this.open) { if (op.type === "put") only.add(key); else only.delete(key); }
+            const text = JSON.stringify([...only]);
+            // 清單太長或寫不下：不留，重開時寧可多留舊資料，也不猜哪些可以刪
+            try { if (text.length <= RESCUE_ITEM_MAX) box.setItem(this.replacedName, text); else box.removeItem(this.replacedName); } catch { box.removeItem(this.replacedName); }
+            // 整批換之前卡著的舊稿也不要了
+            for (const name of rescueKeys(this.rescueName)) if (name !== this.replacedName && !this.open.has(name.slice(this.rescueName.length))) box.removeItem(name);
+        }
         let room = RESCUE_TOTAL_MAX;
         // 新的先留：放不下時少的是最早的
         for (const [key, op] of [...this.open].reverse()) {
@@ -284,10 +304,24 @@ export class DurableTable<T> {
 
     private saved(ops: Array<[string, Op<T>]>, whole = false): void {
         for (const [key, op] of ops) if (this.open.get(key) === op) this.open.delete(key);
+        if (whole) this.replaced = null;
+        else if (this.replaced) for (const [key, op] of ops) { if (op.type === "put") this.replaced.add(key); else this.replaced.delete(key); }
         const box = store();
         if (!box) return;
+        this.noteWritten(box, whole ? [] : ops);
         const names = whole || ops.length > 200 ? rescueKeys(this.rescueName) : ops.map(([key]) => this.rescueName + key);
-        for (const name of names) if (!this.open.has(name.slice(this.rescueName.length))) box.removeItem(name);
+        for (const name of names) if ((whole || name !== this.replacedName) && !this.open.has(name.slice(this.rescueName.length))) box.removeItem(name);
+    }
+
+    /** 別的分頁留著「只該剩哪些」的清單時，這一頁剛寫好的也要算進去 */
+    private noteWritten(box: Storage, ops: Array<[string, Op<T>]>): void {
+        const raw = ops.length ? box.getItem(this.replacedName) : null;
+        if (!raw) return;
+        try {
+            const only = new Set(JSON.parse(raw) as string[]);
+            for (const [key, op] of ops) { if (op.type === "put") only.add(key); else only.delete(key); }
+            box.setItem(this.replacedName, JSON.stringify([...only]));
+        } catch { box.removeItem(this.replacedName); }
     }
 
     async restoreRescued(): Promise<void> {
@@ -295,13 +329,27 @@ export class DurableTable<T> {
         const names = rescueKeys(this.rescueName);
         if (!box || names.length === 0) return;
         const ops: Array<[string, Op<T>]> = [];
+        const only = readKeys(box.getItem(this.replacedName));
+        if (!only) box.removeItem(this.replacedName);
         for (const name of names) {
             const raw = box.getItem(name) ?? "", key = name.slice(this.rescueName.length);
-            if (this.open.has(key)) continue;
+            if (name === this.replacedName || this.open.has(key)) continue;
             if (raw === "d") { ops.push([key, { type: "delete" }]); continue; }
             try { ops.push([key, { type: "put", value: JSON.parse(raw.slice(1)) as T }]); } catch { box.removeItem(name); }
         }
-        await this.write(ops).catch(() => undefined);
+        if (!only) { await this.write(ops).catch(() => undefined); return; }
+        // 上次是整批換掉：先寫回新的，再把不在清單裡的拿掉，同一筆交易
+        for (const [key, op] of ops) { this.open.set(key, op); this.pending.set(key, op); if (op.type === "put") only.add(key); }
+        this.replaced = only;
+        this.keep = new Set(only);
+        await this.flush();
+        if (this.keep) { _dirty.add(this as unknown as DurableTable<never>); listenOnce(); schedule(QUICK_RETRY_MS); }
+    }
+
+    /** 多的已經清掉了：清單不用留 */
+    private settleReplaced(): void {
+        this.replaced = null;
+        store()?.removeItem(this.replacedName);
     }
 
     /** 還沒寫進去的值（讀出來的那份要用這個蓋上去） */
@@ -342,6 +390,7 @@ export class DurableTable<T> {
         this.pending.clear();
         this.keep = null;
         this.open.clear();
+        this.replaced = new Set(ops.map(([key]) => key));
         for (const [key, op] of ops) { this.latest.set(key, { seq, op }); this.open.set(key, op); }
         this.inFlight += 1;
         try {
@@ -460,6 +509,7 @@ export class DurableTable<T> {
         if (isIndexedDbMissing(err)) {
             this.pending.clear();
             this.open.clear();
+            this.replaced = null;
             this.keep = null;
         }
         this.settle();
@@ -500,7 +550,7 @@ export class DurableTable<T> {
                     const puts = ops.flatMap(([, op]) => op.type === "put" ? [op.value] : []);
                     if (puts.length > 0) await this.table.bulkPut(puts);
                 }), ops, false);
-                if (this.keep === keep) this.keep = null;
+                if (this.keep === keep) { this.keep = null; this.settleReplaced(); }
                 this.saved(ops);
                 for (const [key, op] of ops) if (this.pending.get(key) === op) { this.pending.delete(key); this.onSaved?.(key); }
             } catch (err) {
@@ -519,7 +569,7 @@ export class DurableTable<T> {
                     const stale = (await this.table.toCollection().primaryKeys()).filter(key => !keep.has(key));
                     if (stale.length > 0) await this.table.bulkDelete(stale);
                 }), [], false);
-                if (this.keep === keep) this.keep = null;
+                if (this.keep === keep) { this.keep = null; this.settleReplaced(); }
             } catch (err) {
                 _failedKind = classifyStorageError(err);
                 this.needsReopen = classifyStorageError(err) !== "full";

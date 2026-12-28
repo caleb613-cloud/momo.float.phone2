@@ -105,3 +105,36 @@ test("存不進去時先不花 API：她按第一次先說明，再按一次照�
   assert.equal(savingBlocked(), null);
   delete (globalThis as { document?: unknown }).document;
 });
+
+const two = (): Map<string, Row> => new Map([["old", { key: "old", value: "舊紀錄" }], ["x", { key: "x", value: "原文" }]]);
+/** 卡著時做一件事 → 關掉 → 重開兩次 */
+async function reopenAfter(act: (page: ReturnType<typeof open>) => Promise<unknown>, rows = two()) {
+  const name = `F${++n}`, page = open(rows, name);
+  page.state.hang = true; await act(page);
+  const once = await open(rows, name).read(), kept = left();
+  const twice = await open(rows, name).read();
+  assert.deepEqual(twice, once); assert.deepEqual(kept, [], "接好就不留");
+  return once;
+}
+test("103 整批換掉時卡住：重開只剩新的那批；清空就是空的；之前卡著的舊稿也不回來", async () => {
+  assert.deepEqual(await reopenAfter(p => p.writes.replaceAll([{ key: "x", value: "新文" }]).catch(() => undefined)), { x: "新文" });
+  assert.deepEqual(await reopenAfter(p => p.writes.replaceAll([]).catch(() => undefined)), {});
+  assert.deepEqual(await reopenAfter(async p => { await p.writes.put({ key: "draft", value: "舊稿" }).catch(() => undefined); await p.writes.replaceAll([{ key: "x", value: "新文" }]).catch(() => undefined); }), { x: "新文" });
+  assert.deepEqual(await reopenAfter(async p => { await p.writes.replaceAll([{ key: "x", value: "新文" }]).catch(() => undefined); await p.writes.put({ key: "y", value: "後來加的" }).catch(() => undefined); }), { x: "新文", y: "後來加的" });
+  assert.deepEqual(await reopenAfter(p => p.writes.deleteMany(["old"]).catch(() => undefined)), { x: "原文" }, "只刪一筆照舊");
+});
+
+test("103 拿不準就留著：別的分頁後來寫的不刪；清單壞掉、太長不刪；舊格式的暫存照讀", async () => {
+  const rows = two(), name = `G${++n}`, stuck = open(rows, name), other = open(rows, name);
+  stuck.state.hang = true; await stuck.writes.replaceAll([{ key: "x", value: "新文" }]).catch(() => undefined);
+  await other.writes.put({ key: "tab2", value: "另一個分頁寫的" });
+  assert.deepEqual(await open(rows, name).read(), { x: "新文", tab2: "另一個分頁寫的" });
+  for (const mark of ["壞掉", "[1,2]", null]) {
+    box.clear(); const again = two(), key = `H${++n}`;
+    box.set(`${RESCUE_PREFIX}${key}:entries:x`, 'p{"key":"x","value":"暫存"}'); if (mark) box.set(`${RESCUE_PREFIX}${key}:entries:\u0001only`, mark);
+    assert.deepEqual(await open(again, key).read(), { old: "舊紀錄", x: "暫存" }); assert.deepEqual(left(), []);
+  }
+  box.clear(); const many = two(), key = `I${++n}`, page = open(many, key);
+  page.state.hang = true; await page.writes.replaceAll([{ key: "k".repeat(900_000), value: 1 }]).catch(() => undefined);
+  assert.equal((await open(many, key).read()).old, "舊紀錄");
+});

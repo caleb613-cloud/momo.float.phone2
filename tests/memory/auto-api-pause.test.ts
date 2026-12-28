@@ -117,3 +117,31 @@ test("還沒接暫停的自動功能不能漏：每一個都看同一個開關�
   for (const file of ["lib/memory-summarizer.ts", "lib/memory-digest.ts"]) assert.doesNotMatch(read(file), /isAutoApiPaused/, file);
   assert.equal(isAutoApiPaused(), false);
 });
+
+test("108 現實橋：暫停時自動收到的先留著，不送 AI；恢復後同一筆只處理一次；她按同步的照常", async () => {
+  newChar();
+  const { saveBridgeRules, loadBridgeWaiting, takeBridgeWaiting, loadBridgeFeed } = await import("../../lib/reality-bridge/storage"), { processBridgeItem } = await import("../../lib/reality-bridge/engine");
+  saveBridgeRules([{ id: "ai", name: "加工", enabled: true, matchType: "*", process: { mode: "ai", prompt: "寫成一句" }, actions: {} }, { id: "raw", name: "原樣", enabled: true, matchType: "*", process: { mode: "raw" }, actions: {} }] as never);
+  const item = { id: "b1", type: "位置", payload: "抵達公園", createdAt: new Date().toISOString() };
+  setModel(() => "到公園了"); setAutoApiPaused(true);
+  await processBridgeItem(item, { auto: true }); await processBridgeItem(item, { auto: true });
+  assert.equal(calls.length, 0); assert.deepEqual(loadBridgeWaiting(), [{ item, ruleIds: ["ai"] }]); assert.match(loadBridgeFeed()[0].actions.join(), /恢復後再處理/);
+  await processBridgeItem({ ...item, id: "b2" }); assert.equal(calls.length, 1, "她自己按的照常"); calls.length = 0;
+  setAutoApiPaused(false);
+  for (let next = takeBridgeWaiting(); next; next = takeBridgeWaiting()) await processBridgeItem(next.item, { auto: true, only: next.ruleIds });
+  assert.equal(calls.length, 1); assert.equal(takeBridgeWaiting(), null);
+});
+
+test("109 朋友圈：暫停時他自己貼文底下排好的互動先等；回她貼文的照常；恢復後只跑一次", async () => {
+  const { id } = newChar(); addChatContact(id);
+  const moments = await import("../../lib/moments-engine"), store = await import("../../lib/moments-storage");
+  const at = new Date().toISOString(), once = async () => { moments.startMomentsService(); await wait(200); moments.stopMomentsService(); };
+  store.saveMomentPosts([{ id: "his", authorType: "character", authorId: id, content: "藍莓花開了", images: [], visibility: [id], likes: [], createdAt: at }, { id: "hers", authorType: "user", authorId: "u", content: "我的貼文", images: [], visibility: [id], likes: [], createdAt: at }] as never);
+  for (const task of store.loadPendingReactions()) store.removePendingReaction(task.id);
+  store.addPendingReaction({ type: "npc_reaction", postId: "his", characterId: id, fireAt: 0 });
+  setModel(() => "[NPC評論]\n路人: 好看\n[/NPC評論]"); setAutoApiPaused(true);
+  await once(); assert.equal(calls.length, 0); assert.equal(store.loadPendingReactions().length, 1);
+  store.addPendingReaction({ type: "ai_comment", postId: "hers", characterId: id, fireAt: 0 });
+  await once(); assert.equal(calls.length, 1, "回她的照常"); calls.length = 0;
+  setAutoApiPaused(false); await once(); await once(); assert.equal(calls.length, 1); assert.equal(store.loadPendingReactions().length, 0);
+});

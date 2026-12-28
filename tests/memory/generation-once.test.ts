@@ -6,7 +6,7 @@ import { createInitialSave } from "../../lib/map-storage";
 import { generateAdventureSummary } from "../../lib/map-rpg-engine";
 import assert from "node:assert/strict";
 import { GenerationBusyError, beginGenerationRun, claimAcrossTabs, isAccidentalStop, isGenerationRunning, isOtherTabWriting, runGenerationOnce, setOtherTabPrompt, takeGenerationFailure } from "../../lib/generation-runs";
-import { beginGenerationJournal, takeInterruptedGenerations, takeRecoveredInput, trimPartialReply } from "../../lib/generation-journal";
+import { beginGenerationJournal, flushGenerationJournals, takeInterruptedGenerations, takeRecoveredInput, trimPartialReply } from "../../lib/generation-journal";
 import { recoverInterruptedGenerations } from "../../lib/generation-recovery";
 import { generateChatCompletion, generateOfflineChatCompletion, sendLLMStreamRequest } from "../../lib/chat-engine";
 import { requestScheduleText } from "../../lib/calendar-engine";
@@ -18,6 +18,8 @@ import { hasAutoAttemptedToday, noteAutoAttempt } from "../../lib/calendar-auto-
 import { loadChatMessages, loadChatSessions, pushChatMessage, saveChatSessions, type ChatSession } from "../../lib/chat-storage";
 import { loadChatOfflineTurns } from "../../lib/chat-offline-storage";
 import { loadApiConfigs } from "../../lib/settings-storage";
+
+import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 
 const JOURNAL = "float_generation_journal_v1:";
 const LONG = "河堤的風今天特別大，路燈一盞一盞亮著。".repeat(8);
@@ -289,7 +291,7 @@ test("聊天室正在回時，背景不同時再送一次；按過停止的背�
     await running;
 });
 
-test("日程寫到一半被關掉：寫完的那幾天存起來，沒寫到的留原本的，不重送", async () => {
+for (const tail of ["殘缺的下一列", "沒有換行就停"]) test(`日程寫到一半被關掉（${tail}）：寫完的那幾天存起來，沒寫到的留原本的，不重送`, async () => {
     const { id } = newChar();
     const next = new Date();
     next.setDate(next.getDate() + 7);
@@ -299,7 +301,7 @@ test("日程寫到一半被關掉：寫完的那幾天存起來，沒寫到的�
     saveCalendarWeekPlan({ id: "p", ownerType: "character", ownerId: id, weekStart, updatedAt: "", items: [
         { id: "old", date: dates[2], weekday: "", startTime: "09:00", endTime: "10:00", location: "", title: "舊的", colorKey: "blue", source: "generated", createdAt: "", updatedAt: "" },
     ] } as never);
-    const text = `${["07", "09", "12", "15", "19", "22"].map(time => line(dates[0], time, "新的")).join("\n")}\n${dates[1]}|週二|07:0`;
+    const text = `${["07", "09", "12", "15", "19", "22"].map(time => line(dates[0], time, "新的")).join("\n")}${tail === "沒有換行就停" ? "" : `\n${dates[1]}|週二|07:0`}`;
     localStorage.setItem(`${JOURNAL}calendar:${id}`, JSON.stringify({ kind: "calendar", ownerId: id, startedAt: Date.now(), text, input: JSON.stringify({ weekStart, dates }) }));
     calls = 0;
     assert.equal(await recoverInterruptedGenerations(), 1);
@@ -331,4 +333,27 @@ test("冒險總結：自己跑的遇到別的分頁在寫不問也不送，手�
     const room = readFileSync("components/chat/chat-room.tsx", "utf8");
     assert.match(room, /void triggerAIResponse\(!detail\?\.source\)/);
     for (const file of ["lib/custom-app-host-api.ts", "lib/reality-bridge/engine.ts"]) assert.match(readFileSync(file, "utf8"), /source: "(?:custom_app|reality_bridge)"/);
+});
+
+test("104 群聊存到一半被關掉：同一個人後面又說一樣的，照樣補，順序不變", async () => {
+    const a = newChar().id, first = loadCharacters();
+    const b = newChar().id; saveCharacters([...first.map(c => ({ ...c, name: "阿澈" })), ...loadCharacters().map(c => ({ ...c, name: "小嵐" }))]);
+    const id = "g104"; saveChatSessions([{ id, contactId: `group:${id}`, isGroup: true, groupName: "群", participantIds: [a, b], unreadCount: 0, isPinned: false, updatedAt: "" } as never]);
+    const receivedAt = Date.now() - 500, text = "[阿澈]: 好的。\n[小嵐]: 你也幫我拿傘。\n[阿澈]: 好的。";
+    pushChatMessage({ sessionId: id, role: "assistant", content: "好的。", senderCharacterId: a, senderName: "阿澈", createdAt: new Date(receivedAt).toISOString() } as never);
+    localStorage.setItem(`${JOURNAL}chat:${id}`, JSON.stringify({ key: `chat:${id}`, kind: "chat", ownerId: id, startedAt: receivedAt - 1000, receivedAt, text }));
+    calls = 0; await recoverInterruptedGenerations();
+    const lines = () => loadChatMessages(id).filter(m => m.role === "assistant").map(m => [m.senderName, m.content]);
+    assert.deepEqual(lines(), [["阿澈", "好的。"], ["小嵐", "你也幫我拿傘。"], ["阿澈", "好的。"]]);
+    await recoverInterruptedGenerations(); assert.equal(lines().length, 3); assert.equal(calls, 0);
+});
+
+test("105 底稿寫不進去一次：空間恢復後再存，會補上最後那段", () => {
+    const real = localStorage.setItem, journal = beginGenerationJournal("chat", "j105");
+    journal.append("想喝紅茶"); flushGenerationJournals();
+    localStorage.setItem = () => { throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); };
+    journal.append("，半糖少冰"); flushGenerationJournals();
+    localStorage.setItem = real; flushGenerationJournals();
+    assert.equal(JSON.parse(localStorage.getItem(`${JOURNAL}chat:j105`)!).text, "想喝紅茶，半糖少冰");
+    journal.end();
 });

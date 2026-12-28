@@ -38,7 +38,7 @@ function write(item: LiveJournal): void {
     item.wroteAt = Date.now();
     try {
         localStorage.setItem(JOURNAL_PREFIX + item.entry.key, JSON.stringify(item.entry));
-    } catch { /* 空間滿了：少一份底稿，不影響生成 */ }
+    } catch { item.dirty = true; /* 空間滿了：不影響生成，下次要存時再補這一段 */ }
 }
 
 /** 切到背景、鎖屏、要關掉時把手上的字全部寫下去。 */

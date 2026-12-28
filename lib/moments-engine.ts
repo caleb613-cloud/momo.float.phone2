@@ -1636,9 +1636,11 @@ function pollPendingReactions() {
 
     // Check pending reaction tasks
     const now = Date.now();
-    const tasks = loadPendingReactions();
+    const tasks = loadPendingReactions(), paused = isAutoApiPaused();
     for (const task of tasks) {
         if (task.fireAt > now || firingSet.has(task.id)) continue;
+        // 全部暫停：他自己那則貼文底下的互動先等著；她發的文、她留的言照常回
+        if (paused && (task.type === "npc_reaction" || task.type === "ai_comment") && loadMomentPosts().find(post => post.id === task.postId)?.authorType !== "user") continue;
         firingSet.add(task.id);
         executeReactionTask(task)
             .then(() => removePendingReaction(task.id))       // remove only on success
