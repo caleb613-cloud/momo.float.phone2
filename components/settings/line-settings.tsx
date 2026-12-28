@@ -49,6 +49,8 @@ export function LineSettings() {
 
     // 白名單編輯（每行一個 userId）
     const [whitelistDraft, setWhitelistDraft] = useState("");
+    /** 她動過這個框：晚到的伺服器設定不蓋掉 */
+    const whitelistTouchedRef = useRef(false);
 
     const webhookUrl = typeof window !== "undefined" ? `${window.location.origin}/api/line` : "/api/line";
 
@@ -69,13 +71,13 @@ export function LineSettings() {
             const cfg = await fetchLineServerConfig(active.channelAccessToken);
             if (cfg) {
                 setServerConfig({ ...cfg, updatedAt: new Date().toISOString() });
-                if (whitelistDraft === "") setWhitelistDraft(cfg.whitelist.join("\n"));
+                if (!whitelistTouchedRef.current) setWhitelistDraft(cfg.whitelist.join("\n"));
             }
         } else {
             const snap = loadLineServerConfig();
             if (snap) {
                 setServerConfig(snap);
-                if (whitelistDraft === "") setWhitelistDraft(snap.whitelist.join("\n"));
+                if (!whitelistTouchedRef.current) setWhitelistDraft(snap.whitelist.join("\n"));
             }
         }
     };
@@ -157,6 +159,7 @@ export function LineSettings() {
             const saved = await saveLineWhitelistRemote(active.channelAccessToken, list);
             if (!saved.ok) throw new Error(saved.message || "儲存失敗，請檢查 Vercel 環境變數與 Supabase 是否設定好。");
             setNotice({ ok: true, text: "白名單已儲存。" });
+            whitelistTouchedRef.current = false;
             await refreshServer();
         } catch (err) {
             setNotice({ ok: false, text: err instanceof Error ? err.message : String(err) });
@@ -290,7 +293,7 @@ export function LineSettings() {
                         className="ui-textarea"
                         rows={3}
                         value={whitelistDraft}
-                        onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setWhitelistDraft(e.target.value)}
+                        onChange={(e: ChangeEvent<HTMLTextAreaElement>) => { whitelistTouchedRef.current = true; setWhitelistDraft(e.target.value); }}
                         placeholder={"Uxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
                     />
                     <div style={{ display: "flex", gap: 8 }}>

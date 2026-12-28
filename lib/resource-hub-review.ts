@@ -64,10 +64,14 @@ function decodeBase64Utf8(b64: string): string {
 
 export async function listShareSubmissions(): Promise<ShareSubmission[]> {
     const { token, owner, repo } = getReviewAuth();
-    const pulls = await gh<Array<{
-        number: number; title: string; body?: string | null;
-        user?: { login?: string } | null; created_at: string;
-    }>>(token, "GET", `/repos/${owner}/${repo}/pulls?state=open&per_page=50`);
+    type Pull = { number: number; title: string; body?: string | null; user?: { login?: string } | null; created_at: string };
+    const pulls: Pull[] = [];
+    // 這一頁滿了才問下一頁
+    for (let page = 1; page <= 20; page++) {
+        const list = await gh<Pull[]>(token, "GET", `/repos/${owner}/${repo}/pulls?state=open&per_page=50${page > 1 ? `&page=${page}` : ""}`);
+        pulls.push(...list);
+        if (list.length < 50) break;
+    }
     return pulls.map(pr => ({
         number: pr.number,
         title: (pr.title || "").replace(/^投稿[:：]\s*/, ""),
