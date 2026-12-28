@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, Send, Archive, MapPin, ListOrdered, Plus, Trash2, ChevronRight, Loader2, AlertCircle, X } from "lucide-react";
 import { BackIcon, HideIcon, MoreIcon, PauseIcon, PlayIcon, ReplayIcon, ReviewIcon, ShowIcon, VnAvatar, VnFadeLayers, VoiceIcon, breakVnLine, readVnTones, type VnTones } from "./vn-ui";
 import { BilingualTextBlock } from "@/components/chat/message-bubble";
 import { ConfirmDialog } from "@/components/ui/modal";
-import { beginVnReply, endVnReply, isAwaitingVnReply, useVnReplyRunning } from "@/lib/vn-reply-tracker";
+import { beginVnReply, endVnReply, holdVnWriting, isAwaitingVnReply, useVnReplyRunning } from "@/lib/vn-reply-tracker";
 import { explainRequestFailure } from "@/lib/usage-log";
 import { usePageDraft } from "@/lib/use-page-draft";
 import { steadyTap } from "@/lib/steady-tap";
@@ -14,6 +14,9 @@ import { joinVnEdit, splitVnEdit } from "@/lib/vn-edit";
 import { loadCharacters } from "@/lib/character-storage";
 import {
   createOrGetVnSession,
+  getVnStorageVersion,
+  isVnChapterGone,
+  subscribeVnStorage,
   loadVnMessages,
   loadVnMessagesForChapter,
   loadVnMessagesFrom,
@@ -29,6 +32,7 @@ import {
   loadVnConfig,
 } from "@/lib/vn-storage";
 import type { VnFrameAudio, VnMessage } from "@/lib/vn-types";
+import { findVnChapter } from "@/lib/vn-chapter";
 import { generateVnCompletion } from "@/lib/vn-engine";
 import { parseVnResponse, packageUserInput, packageMultiActions } from "@/lib/vn-parser";
 import { resolveVnAssetMap, loadVnScenes, findVnScene, getVnSceneLayout, getVnSpriteLayout } from "@/lib/vn-asset-storage";
@@ -104,8 +108,10 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
   const [historyOpen, setHistoryOpen] = useState(false);
   const [waitingForInput, setWaitingForInput] = useState(false);
   const [currentOptions, setCurrentOptions] = useState<VnOptions | null>(null);
-  // 回章節頁再進來，打到一半的字和排好還沒送的句子都還在
-  const draftKey = `vn:${characterId}:${chapterIndex}`;
+  useSyncExternalStore(subscribeVnStorage, getVnStorageVersion, getVnStorageVersion);
+  const session = createOrGetVnSession(characterId);
+  // 回章節頁再進來，打到一半的字和排好還沒送的句子都還在；刪掉重開的是新的一篇，不會接到舊草稿
+  const draftKey = `vn:${session.id}:${chapterIndex}`;
   const [inputText, setInputText] = usePageDraft<string>(draftKey, "");
   const [inputMode, setInputMode] = useState<"dialogue" | "narration">("dialogue");
   const [pendingActions, setPendingActions] = usePageDraft(`${draftKey}:pending`, NO_PENDING_ACTIONS);
@@ -155,8 +161,11 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
   const frame = allFrames[frameIdx] || null;
   const defaultTranslationExpanded = collapseBilingualTranslation ? false : true;
 
-  const session = createOrGetVnSession(characterId);
-  const isArchived = session.chapters[chapterIndex]?.archived ?? false;
+  const currentChapter = findVnChapter(session, chapterIndex);
+  const chapterGone = !currentChapter;
+  // 這一章在別的分頁刪掉了：回章節列表
+  useEffect(() => { if (chapterGone) onClose(); }, [chapterGone, onClose]);
+  const isArchived = currentChapter?.archived ?? false;
   const replyKey = `${session.id}:${chapterIndex}`;
   const isGenerating = useVnReplyRunning(replyKey);
   /** 這次的回應是不是這個畫面自己送的（離開再進來的不是） */
@@ -564,12 +573,14 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
     setReplyFailure(null);
     setWaitingForInput(false);
     setCurrentOptions(null);
+    const release = await holdVnWriting(session.id);
     try {
       // Get all messages in session (cross-chapter context)
       // 重寫：原本那幾段先不刪，寫成了才換掉（寫到一半被關掉也還在）
       const replaced = new Set(retry?.removed.map((m) => m.id));
       const allMessages = loadVnMessages(session.id).filter((m) => !replaced.has(m.id));
       const result = await generateVnCompletion(characterId, allMessages);
+      if (isVnChapterGone(session.id, chapterIndex)) return;
       replaced.forEach((id) => deleteVnMessage(id));
 
       // Save AI response
@@ -624,13 +635,14 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
       setHideDialogue(false);
       setReplyFailure({ reason: explainRequestFailure(err), retryMsgId: retry?.msgId });
     } finally {
+      release();
       endVnReply(replyKey);
     }
   }, [assetMap, characterId, chapterIndex, session.id, replyKey, startTyping, getTypingSourceText]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Submit user input ──
   const handleSubmit = useCallback(async (text: string, type: "dialogue" | "narration" | "choice") => {
-    if (!text.trim() || isGenerating) return;
+    if (!text.trim() || isGenerating || isVnChapterGone(session.id, chapterIndex)) return;
 
     // Package and save user message
     const packaged = packageUserInput(text.trim(), type, { speaker: userName });
@@ -698,7 +710,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
 
   // Send all pending actions as one message
   const handleSendAll = useCallback(async () => {
-    if (pendingActions.length === 0 || isGenerating) return;
+    if (pendingActions.length === 0 || isGenerating || isVnChapterGone(session.id, chapterIndex)) return;
     const packaged = packageMultiActions(pendingActions, userName);
     setPendingActions([]);
     // Reuse handleSubmit-like logic but with pre-packaged content
@@ -843,7 +855,6 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
   }, []);
 
   // ── Beats ──
-  const currentChapter = session.chapters[chapterIndex];
   const beats = currentChapter?.beats ?? [];
   const activeBeatIdx = currentChapter?.activeBeatIndex ?? 0;
 

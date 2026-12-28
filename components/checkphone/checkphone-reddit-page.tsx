@@ -1,7 +1,7 @@
 "use client";
 
 import { MessagesSquare as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState, type UIEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type UIEvent } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import {
   ArrowBigDown,
@@ -47,7 +47,9 @@ const REDDIT_TABS: Array<{ id: RedditTabId; label: string }> = [
 ];
 
 function formatCompactCount(value: number): string {
-  const safeValue = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+  const safeValue = Number.isFinite(value) ? Math.round(value) : 0;
+  // 被踩多了，留言積分會是負的
+  if (safeValue < 0) return `-${formatCompactCount(-safeValue)}`;
   if (safeValue >= 1000000) return `${(safeValue / 1000000).toFixed(1).replace(/\.0$/, "")}M`;
   if (safeValue >= 1000) return `${(safeValue / 1000).toFixed(1).replace(/\.0$/, "")}K`;
   return String(safeValue);
@@ -78,7 +80,9 @@ function getAccountAgeLabel(iso: string): string {
   if (Number.isNaN(value.getTime())) return "-";
   const diffDays = Math.max(1, Math.floor((Date.now() - value.getTime()) / (24 * 60 * 60 * 1000)));
   if (diffDays < 60) return `${diffDays} 天`;
-  const months = Math.max(1, Math.floor(diffDays / 30));
+  // 照日曆算足月，用 30 天估會提早滿週年
+  const now = new Date(Date.now());
+  const months = Math.max(1, (now.getFullYear() - value.getFullYear()) * 12 + now.getMonth() - value.getMonth() - (now.getDate() < value.getDate() ? 1 : 0));
   if (months < 24) return `${months} 個月`;
   return `${Math.max(1, Math.floor(months / 12))} 年`;
 }
@@ -91,13 +95,20 @@ function normalizeRedditHandle(handle: string, fallbackName: string): string {
   return `u/${value}`;
 }
 
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null;
+
+/** 第一個完整的字；表情不切成半個 */
+function firstChar(text: string): string {
+  return (segmenter ? segmenter.segment(text)[Symbol.iterator]().next().value?.segment : Array.from(text)[0]) ?? "";
+}
+
 function getProfileInitial(name: string, handle: string): string {
   const source = name.trim() || handle.replace(/^u\//, "").trim();
-  return (source.slice(0, 1) || "R").toUpperCase();
+  return (firstChar(source) || "R").toUpperCase();
 }
 
 function getActiveCommunityCount(payload: CheckPhoneRedditPayload): number {
-  return new Set([...payload.posts.map((item) => item.communityName), ...payload.comments.map((item) => item.communityName)].filter(Boolean)).size;
+  return new Set([...payload.posts.map((item) => item.communityName), ...payload.comments.map((item) => item.communityName)].map((name) => name?.trim().toLowerCase()).filter(Boolean)).size;
 }
 
 function isRedditPayload(value: unknown): value is CheckPhoneRedditPayload {
@@ -229,6 +240,9 @@ export function CheckPhoneRedditPage({ character, onBack }: CheckPhoneRedditPage
   const [debugNormalizeError, setDebugNormalizeError] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
+  // 重新整理拿到新內容後，進頁時讀到的舊資料晚到就不套用
+  const freshRef = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
     setLoaded(false);
@@ -240,9 +254,10 @@ export function CheckPhoneRedditPage({ character, onBack }: CheckPhoneRedditPage
     setDebugParseMode(null);
     setDebugParseError(null);
     setDebugNormalizeError(null);
+    const seq = freshRef.current;
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneRedditPayload>(character.id, "reddit");
-      if (cancelled) return;
+      if (cancelled || seq !== freshRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -283,6 +298,7 @@ export function CheckPhoneRedditPage({ character, onBack }: CheckPhoneRedditPage
         payload,
       };
       await savePhoneSnapshot(nextSnapshot);
+      freshRef.current += 1;
       setSnapshot(nextSnapshot);
       setSelectedTab("posts");
     }
@@ -406,7 +422,7 @@ export function CheckPhoneRedditPage({ character, onBack }: CheckPhoneRedditPage
 
                 <div className="cp-reddit-metrics">
                   <RedditMetric value={formatCompactCount(totalKarma)} label="Karma" />
-                  <RedditMetric value={formatCompactCount(payload.posts.length)} label="貢獻" />
+                  <RedditMetric value={formatCompactCount(payload.posts.length + payload.comments.length)} label="貢獻" />
                   <RedditMetric value={getAccountAgeLabel(payload.profile.cakeDay)} label="帳號年齡" />
                   <RedditMetric value={formatCompactCount(activeCommunityCount)} label="活躍社群" />
                 </div>

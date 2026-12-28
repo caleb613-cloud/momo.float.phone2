@@ -55,6 +55,8 @@ import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { Avatar } from "@/components/ui/primitives";
 import { usePageDraft } from "@/lib/use-page-draft";
 import { StoryHtmlRenderer, type StoryVoiceSegment } from "@/components/ui/story-html-renderer";
+import { userPronouns } from "@/lib/user-pronouns";
+import { readStoryVoiceSegments, storySpeechText } from "@/lib/story-voice-groups";
 import { StorySettingsPage, type StorySettingsView, STORY_DEFAULT_STATUS_RENDER, STORY_DEFAULT_THEATER_RENDER } from "@/components/story/story-settings-page";
 import { loadCharacters } from "@/lib/character-storage";
 import { allHiddenIn, visibleCharacters, visibleIdIn } from "@/lib/character-view";
@@ -1554,7 +1556,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
   }, []);
 
   const playStoryVoice = useCallback(async (segment: StoryVoiceSegment): Promise<boolean> => {
-    if (!activeCharacterId || !segment.text.trim()) return false;
+    const pieces = segment.pieces.map(storySpeechText).filter(Boolean);
+    if (!activeCharacterId || !pieces.length) return false;
 
     if (!uiPrefs.voiceEnabled) {
       showVoiceNotice("請先在劇情語音中開啟語音");
@@ -1583,10 +1586,10 @@ export function StoryApp({ onClose }: StoryAppProps) {
     setPlayingVoiceSegmentId(segment.id);
 
     try {
-      const cacheKey = `${voiceConfig.id}:${voiceConfig.speechSpeed ?? 1}:${segment.text}`;
+      const cacheKey = `${voiceConfig.id}:${voiceConfig.speechSpeed ?? 1}:${pieces.join("\n")}`;
       let blob = storyVoiceCache.get(cacheKey) || null;
       if (!blob) {
-        blob = await synthesizeSpeech(segment.text, voiceConfig);
+        blob = await synthesizeSpeech(pieces, voiceConfig);
         if (blob) cacheStoryVoice(cacheKey, blob);
       }
       if (requestId !== voiceRequestIdRef.current) return false;
@@ -1618,19 +1621,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
     if (!stage) return [];
     const assistantRows = Array.from(stage.querySelectorAll<HTMLElement>('.story-row[data-role="assistant"]'));
     const latestRowWithDialogue = assistantRows.reverse().find((row) => row.querySelector("[data-story-voice-segment]"));
-    if (!latestRowWithDialogue) return [];
-    return Array.from(latestRowWithDialogue.querySelectorAll<HTMLElement>("[data-story-voice-segment]")).flatMap((element) => {
-      const id = element.dataset.storyVoiceSegment;
-      const encodedText = element.dataset.storyVoiceText;
-      if (!id || !encodedText) return [];
-      return [{
-        id,
-        text: decodeURIComponent(encodedText),
-        speaker: element.dataset.storyVoiceSpeaker
-          ? decodeURIComponent(element.dataset.storyVoiceSpeaker)
-          : undefined,
-      }];
-    });
+    return latestRowWithDialogue ? readStoryVoiceSegments(latestRowWithDialogue) : [];
   }, []);
 
   const handlePlayNextStoryVoice = useCallback(async () => {
@@ -2324,6 +2315,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
           ownerSessions={ownerSessions}
           activeSessionId={activeSessionId}
           userName={userIdentity?.name || "使用者"}
+          userGender={userIdentity?.gender}
           uiPrefs={uiPrefs}
           hideSpoilers={hideSpoilers}
           onHideSpoilersChange={changeHideSpoilers}
@@ -2552,6 +2544,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
                               messageId={message.id}
                               onOptionSelect={handleOptionSelect}
                               onVoicePlay={message.role === "assistant" ? handleStoryVoicePlay : undefined}
+                              voiceCharacter={currentCharacter?.name}
+                              voiceUser={userIdentity?.name?.trim() || undefined}
+                              voiceUserPronoun={userPronouns(userIdentity?.gender).third}
                               playingVoiceSegmentId={playingVoiceSegmentId}
                               statusRenderHtml={activeStatusRenderHtml}
                               theaterRenderHtml={activeTheaterRenderHtml}

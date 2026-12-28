@@ -177,7 +177,7 @@ test("寫一場夢：每一輪都照開場抽到的；正常的不硬塞怪事�
   assert.doesNotMatch(old, /【這場夢有多怪】|【夢裡的其他人】|undefined/);
 });
 
-test("醒來的長短：她寫明了就照她的，沒寫明才 300～500 字；入夢照原本", async t => {
+test("醒來的長短：她寫明了就照她的，沒寫明才 300～500 字；入夢固定短短一段", async t => {
   const s = setup(t, [{ text: "他推開門。", }, { text: "天亮了。", finish: "length" }, { text: "他坐起來。" }]);
   let story = await generateDreamStoryTurn(newDreamStory(s.id, "窗邊的車票。醒來後只寫一句，十字以內。"), { kind: "start" });
   story = await generateDreamStoryTurn(story, { kind: "wake" });
@@ -189,7 +189,7 @@ test("醒來的長短：她寫明了就照她的，沒寫明才 300～500 字；
   t.mock.restoreAll();
   const p = setup(t, [{ text: FULL }]);
   await generateDream(p.id);
-  assert.match(text(p.sent[0]), /第三人稱。300～500 字，分成幾段/);
+  assert.match(text(p.sent[0]), /第三人稱。這一段只寫 200～300 字，禁止超過 300 字，分成幾段/);
 });
 
 test("補寫醒來又回了一次整場夢的格式：只取正文，認不出就不顯示；短但寫完的留著", async t => {
@@ -221,7 +221,7 @@ test("夢寫到一半就停：半句不存，收尾、心情、醒來在同一�
   dump("入夢-斷掉後補寫", s.sent[1]);
   assert.match(text(s.sent[1]), /結尾還沒寫完[\s\S]*把夢收住/);
   assert.doesNotMatch(text(s.sent[1]), /另一隻手伸|夢的情緒：/);
-  assert.match(text(s.sent[1]), /一律成年/);
+  assert.doesNotMatch(text(s.sent[1]), /一律成年|一律是成年人/);
   assert.deepEqual(dream.fragments.at(-1)!.lines, ["他把手收回來，笑了。"]);
   assert.equal(dream.fragments.length, 6);
   assert.deepEqual(dream.wake, { label: "好笑", line: "嘴角還沒放下" });

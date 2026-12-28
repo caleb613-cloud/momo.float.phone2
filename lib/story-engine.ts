@@ -48,7 +48,7 @@ const STORY_VOICE_FORMAT_PROMPT = `# 劇情正文格式
 ${STORY_VOICE_INNER_LINE}
 - 【場景】：單獨一行，用於地點、時間或場景過場。
 - ~強調~：只強調需要突出的短語。
-- “……”：只用於物品、動作、環境等非人聲發出的聲音，不作為角色對白。
+- 物品、動作、環境發出的聲音直接寫在敘述裡，禁止用任何引號包起來。
 - 對白標點唯一格式：無論使用者或歷史訊息裡的對話使用什麼標點形式（“”、""、『』、''等），你輸出的角色對白一律使用「」，不要模仿使用者的標點。
 旁白、動作以及使用者的話不得寫進「」；不要解釋這些格式，也不要輸出額外的語音清單。`;
 
@@ -499,7 +499,7 @@ async function buildStoryPromptMessages(
       charName: character.name,
       userName: userIdentity?.name ?? "使用者",
       userGender: userIdentity?.gender,
-      perspective: settings?.userPerspective,
+      perspective: effectiveStorySettings(settings).userPerspective,
       allowInner,
       multi: participantCharacters.length > 1,
       length: storyLength(settings),

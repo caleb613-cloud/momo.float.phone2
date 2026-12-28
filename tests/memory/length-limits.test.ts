@@ -57,9 +57,16 @@ test("她這一輪講的長短最優先，填的數字排第二", () => {
     assert.match(wake(), /沒有寫明才是 300～600 字/);
 });
 
-test("夢醒那段填長一點，收到後不會被切掉", () => {
+test("入夢的醒來固定短短一段，不跟著填的夢境字數；寫一場夢照填的", () => {
+    const peek = () => dreamWakeRules({ char: "角色", user: "你" }, false).join("\n");
     const story = `${"他坐在床邊看著窗外。".repeat(150)}`;
-    assert.ok(cleanWakeStory(story).length < story.length);
+    const before = [peek(), cleanWakeStory(story)];
+    assert.match(before[0], /只寫 200～300 字，禁止超過 300 字/);
+    assert.match(wake(), /沒有寫明才是 300～500 字/);
     saveLengthLimit("dream", { minChars: 1000, maxChars: 2000 });
-    assert.equal(cleanWakeStory(story).length, story.length);
+    assert.deepEqual([peek(), cleanWakeStory(story)], before);
+    assert.match(wake(), /沒有寫明才是 1000～2000 字/);
+    // 模型還是寫太長：留到完整的一句為止
+    assert.ok(before[1].length <= 480 && before[1].endsWith("。"));
+    assert.equal(cleanWakeStory("他坐在床邊看著窗外。".repeat(30)).length, 300, "三百字內一字不動");
 });

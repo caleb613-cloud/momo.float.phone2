@@ -52,9 +52,11 @@ import {
 } from "@/lib/interview-magazine-storage";
 import {
   deleteInterviewMagazineProjectionEventForIssue,
+  loadInterviewMagazineProjectionEntries,
   recordInterviewMagazineProjectionEvent,
 } from "@/lib/interview-magazine-memory";
 import { getIssueQuote } from "@/lib/interview-quote";
+import { isCharacterGone } from "@/lib/gone";
 import {
   INTERVIEW_MAGAZINE_DEFAULT_HOST_PROMPT,
   INTERVIEW_MAGAZINE_DEFAULT_MEMORY_PROMPT,
@@ -149,6 +151,27 @@ function getIssueGuestNames(issue: InterviewIssue): string[] {
   return [issue.characterName].filter(Boolean);
 }
 
+function getIssueCharacterIds(issue: InterviewIssue): string[] {
+  if (issue.characterIds?.length) return issue.characterIds;
+  if (issue.guestSnapshots?.length) return issue.guestSnapshots.map((guest) => guest.characterId);
+  return [issue.characterId].filter(Boolean);
+}
+
+/** 這份錄音已經出過的那一期：每一句的編號都一樣才算，後來又多錄了就不是同一份 */
+function findIssueOfRecording(transcript: InterviewMessage[]): InterviewIssue | undefined {
+  if (!transcript[0]?.id) return undefined;
+  return loadInterviewIssues().find((issue) => issue.transcript.length === transcript.length
+    && issue.transcript.every((message, index) => message?.id === transcript[index].id));
+}
+
+/** 主持人已經說完結語：剩出刊，不再等誰回答 */
+const isFinishedRecording = (transcript: InterviewMessage[]): boolean => transcript[transcript.length - 1]?.kind === "outro";
+
+const countUserAnswers = (transcript: InterviewMessage[]): number => transcript.filter((message) => message.role === "user").length;
+
+/** 系統或 App 裡關掉了動效 */
+const isCalm = (element: Element): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches || Boolean(element.closest('[data-ui-motion="off"]'));
+
 function getIssueParticipantText(issue: InterviewIssue): string {
   return `${getIssueGuestNames(issue).join("、")} · ${issue.userName || "共同受訪者"}`;
 }
@@ -197,12 +220,14 @@ export function InterviewMagazineApp({ onClose }: Props) {
   const [userIdentities, setUserIdentities] = useState<UserIdentity[]>([]);
   const [activeIssue, setActiveIssue] = useState<InterviewIssue | null>(null);
   const [theme, setTheme] = useState("");
-  const [selectedCharacterIds, setSelectedCharacterIds] = useState<string[]>([]);
+  const [pickedCharacterIds, setPickedCharacterIds] = useState<string[]>([]);
   const [userIdentityId, setUserIdentityId] = useState("");
   const [messages, setMessages] = useState<InterviewMessage[]>([]);
   const [phase, setPhase] = useState<InterviewPhase>("opening");
   const [pendingLabel, setPendingLabel] = useState("");
   const [userInput, setUserInput] = useState("");
+  const [confirmWrap, setConfirmWrap] = useState(false);
+  const wrapDialog = useExit(confirmWrap ? true : null);
   const [error, setError] = useState("");
   /** 出刊時失敗：底下直接給「重試出刊」 */
   const [composeFailed, setComposeFailed] = useState(false);
@@ -213,6 +238,13 @@ export function InterviewMagazineApp({ onClose }: Props) {
   const [memoryPrompt, setMemoryPrompt] = useState(INTERVIEW_MAGAZINE_DEFAULT_MEMORY_PROMPT);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const composeRunRef = useRef(0);
+  const composingRef = useRef(false);
+  /** 已經送出回答的那一份實錄：同一輪連按只算一次 */
+  const answeredRef = useRef<InterviewMessage[] | null>(null);
+  /** 上次存稿時使用者說過幾句 */
+  const savedAnswersRef = useRef(0);
+  /** 受訪身分是自己選的，換嘉賓就不跟著換 */
+  const identityPickedRef = useRef(false);
   const resumeActionRef = useRef<InterviewResumeAction | null>(null);
   const interviewRunRef = useRef(0);
   /** 首頁離開前捲到哪裡，看完一期回來接著看 */
@@ -230,13 +262,21 @@ export function InterviewMagazineApp({ onClose }: Props) {
     setCharacters(loadedCharacters);
     setUserIdentities(loadedIdentities);
     const firstCharacterId = visibleCharacters("interview_magazine", loadedCharacters)[0]?.id ?? "";
-    setSelectedCharacterIds(firstCharacterId ? [firstCharacterId] : []);
+    setPickedCharacterIds(firstCharacterId ? [firstCharacterId] : []);
     setUserIdentityId(resolveSuggestedIdentityId(firstCharacterId ? [firstCharacterId] : [], loadedIdentities));
   }, []);
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    const body = scrollRef.current;
+    body?.scrollTo({ top: body.scrollHeight, behavior: isCalm(body) ? "auto" : "smooth" });
   }, [messages, phase]);
+
+  const pickable = useVisibleCharacters("interview_magazine", characters);
+  // 策劃時只算看得到的人：之前選過、後來隱藏或刪掉的，畫面上沒得取消，不能悄悄帶進錄音
+  const selectedCharacterIds = useMemo(
+    () => screen === "setup" ? pickedCharacterIds.filter((id) => pickable.some((character) => character.id === id)) : pickedCharacterIds,
+    [screen, pickedCharacterIds, pickable],
+  );
 
   useEffect(() => {
     if (userIdentities.length === 0) return;
@@ -245,10 +285,9 @@ export function InterviewMagazineApp({ onClose }: Props) {
   }, [selectedCharacterIds, userIdentities, userIdentityId]);
 
   // 嘉賓全都隱藏了的專訪和錄音先不列；還有一位看得到就留著
-  const pickable = useVisibleCharacters("interview_magazine", characters);
-  const shownIssues = issues.filter((issue) => !allHiddenIn("interview_magazine", issue.characterIds ?? []));
+  const shownIssues = issues.filter((issue) => !allHiddenIn("interview_magazine", getIssueCharacterIds(issue)));
   const shownDrafts = drafts.filter((draft) => !allHiddenIn("interview_magazine", draft.characterIds ?? []));
-  const nextIssueNumber = issues.reduce((largest, issue) => Math.max(largest, issue.issueNumber || 0), 0) + 1;
+  const nextIssueNumber = useMemo(() => getNextInterviewIssueNumber(), [issues]);
   const activeCharacters = useMemo(
     () => selectedCharacterIds
       .map((id) => characters.find((character) => character.id === id))
@@ -270,6 +309,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
     setResumeAction(null);
     setActiveDraftId(null);
     resumeActionRef.current = null;
+    savedAnswersRef.current = 0;
     setCharacterRounds(0);
   };
 
@@ -296,6 +336,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
   const startInterviewRun = () => {
     const runId = interviewRunRef.current + 1;
     interviewRunRef.current = runId;
+    answeredRef.current = null;
     return runId;
   };
 
@@ -312,7 +353,9 @@ export function InterviewMagazineApp({ onClose }: Props) {
     return "paused";
   };
 
-  const createCurrentDraft = (status = resolveDraftStatus()): InterviewDraft | null => {
+  const isDraftGone = (draftId: string | null) => Boolean(draftId) && !loadInterviewDrafts().some((draft) => draft.id === draftId);
+
+  const createCurrentDraft = (status = resolveDraftStatus(), draftId = activeDraftId): InterviewDraft | null => {
     const trimmedTheme = theme.trim();
     if (!trimmedTheme || selectedCharacterIds.length === 0) return null;
     const previousDraft = activeDraftId ? drafts.find((draft) => draft.id === activeDraftId) : null;
@@ -322,13 +365,16 @@ export function InterviewMagazineApp({ onClose }: Props) {
       : status === "done"
         ? undefined
         : resumeActionRef.current ?? undefined;
+    const identity = userIdentities.find((item) => item.id === userIdentityId);
+    // 原本的受訪身分已經刪了：稿子上照留是誰，不改寫成別人
+    const lostIdentity = previousDraft?.userIdentityId && !userIdentities.some((item) => item.id === previousDraft.userIdentityId);
     return {
-      id: activeDraftId || `interview_draft_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      id: draftId || `interview_draft_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       theme: trimmedTheme,
       characterIds: selectedCharacterIds,
       characterNames: activeCharacters.map((character) => character.name),
-      userIdentityId,
-      userName: userIdentities.find((identity) => identity.id === userIdentityId)?.name,
+      userIdentityId: lostIdentity ? previousDraft.userIdentityId : userIdentityId,
+      userName: lostIdentity ? previousDraft.userName : identity?.name,
       transcript: messages,
       characterRounds,
       status,
@@ -341,8 +387,15 @@ export function InterviewMagazineApp({ onClose }: Props) {
   };
 
   const persistCurrentDraft = (status = resolveDraftStatus()) => {
-    const draft = createCurrentDraft(status);
+    // 稿子在別處刪掉或出刊了：不寫回去。之後使用者又說了話才另存一份，不讓新的話不見
+    const gone = isDraftGone(activeDraftId);
+    if (gone && countUserAnswers(messages) <= savedAnswersRef.current) {
+      setDrafts(loadInterviewDrafts());
+      return null;
+    }
+    const draft = createCurrentDraft(status, gone ? null : activeDraftId);
     if (!draft) return null;
+    savedAnswersRef.current = countUserAnswers(messages);
     setDrafts(saveInterviewDraft(draft));
     setActiveDraftId(draft.id);
     return draft;
@@ -356,12 +409,18 @@ export function InterviewMagazineApp({ onClose }: Props) {
   };
   useEffect(() => { keepRecordingRef.current(); }, [messages, phase, screen]);
   useEffect(() => () => keepRecordingRef.current(true), []);
+  // 還沒送出的字停手一下才存，不是每打一個字都存
+  useEffect(() => {
+    if (!userInput) return;
+    const timer = window.setTimeout(() => keepRecordingRef.current(), 800);
+    return () => window.clearTimeout(timer);
+  }, [userInput]);
 
   const inferDraftResumeAction = (draft: InterviewDraft): InterviewResumeAction | null => {
     const action = draft.resumeAction as InterviewResumeAction | null | undefined;
     if (action) return action;
     if (draft.status === "awaiting_user") return { type: "awaitUser" };
-    if (draft.status === "done") return null;
+    if (draft.status === "done" || isFinishedRecording(draft.transcript)) return null;
     if (draft.transcript.length === 0) return { type: "opening", theme: draft.theme };
     return { type: "awaitUser" };
   };
@@ -372,13 +431,15 @@ export function InterviewMagazineApp({ onClose }: Props) {
     const action = inferDraftResumeAction(draft);
     setActiveDraftId(draft.id);
     setTheme(draft.theme);
-    setSelectedCharacterIds(draft.characterIds);
+    setPickedCharacterIds(draft.characterIds);
     setUserIdentityId(draft.userIdentityId || resolveSuggestedIdentityId(draft.characterIds, userIdentities));
     setMessages(draft.transcript);
     setCharacterRounds(draft.characterRounds);
     setUserInput(draft.userInput || "");
     setError(draft.error || "");
-    setComposeFailed(false);
+    setComposeFailed(draft.status === "error" && isFinishedRecording(draft.transcript));
+    savedAnswersRef.current = countUserAnswers(draft.transcript);
+    identityPickedRef.current = false;
     resumeActionRef.current = action;
     setResumeAction(action);
     setPendingLabel("");
@@ -402,11 +463,13 @@ export function InterviewMagazineApp({ onClose }: Props) {
   };
 
   const toggleCharacter = (id: string) => {
-    setSelectedCharacterIds((previous) => {
+    setPickedCharacterIds((previous) => {
       const next = previous.includes(id)
         ? previous.filter((characterId) => characterId !== id)
         : [...previous, id];
-      if (next.length > 0 && !userIdentityId) {
+      // 沒自己選過身分：現在這個不是任何一位嘉賓綁的，就跟著嘉賓換
+      const followed = next.some((characterId) => resolveUserIdentity(characterId, "interview_magazine")?.id === userIdentityId);
+      if (next.length > 0 && (!userIdentityId || (!identityPickedRef.current && !followed))) {
         setUserIdentityId(resolveSuggestedIdentityId(next, userIdentities));
       }
       return next;
@@ -425,6 +488,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
     resetDraft();
     const runId = startInterviewRun();
     setTheme(trimmedTheme);
+    setPickedCharacterIds(selectedCharacterIds);
     setScreen("interview");
     setPhase("opening");
     setPendingLabel(`主持人 ${INTERVIEW_MAGAZINE_HOST_NAME}`);
@@ -525,7 +589,8 @@ export function InterviewMagazineApp({ onClose }: Props) {
 
   const submitUserAnswer = async () => {
     const answer = userInput.trim();
-    if (!answer || phase !== "user") return;
+    if (!answer || phase !== "user" || answeredRef.current === messages) return;
+    answeredRef.current = messages;
     setUserInput("");
     const runId = interviewRunRef.current;
     const withUserAnswer = [...messages, makeInterviewMessage("user", answer, { kind: "answer" })];
@@ -687,14 +752,67 @@ export function InterviewMagazineApp({ onClose }: Props) {
     }
   };
 
+  /** 刊物存好之後：記進記憶、收掉草稿、翻開。中途失敗再來一次，做過的不會重做 */
+  const finishPublishing = (issue: InterviewIssue) => {
+    // 只把模型實際寫出的記憶摘要記下來；沒有就不寫記憶。
+    const memorySummary = issue.article.memorySummary?.trim();
+    if (memorySummary) {
+      const guestIds = getIssueCharacterIds(issue);
+      const characterNames = getIssueGuestNames(issue);
+      // 補記的時候人可能已經刪了：不替他重建記憶
+      const characterIds = guestIds.filter((id) => !isCharacterGone(id));
+      const unrecorded = characterIds.filter((id) => !loadInterviewMagazineProjectionEntries(id).some((entry) => entry.issueId === issue.id));
+      if (unrecorded.length > 0) {
+        recordInterviewMagazineProjectionEvent({
+          issueId: issue.id,
+          issueNumber: issue.issueNumber,
+          title: issue.article.title,
+          theme: issue.theme,
+          characterIds,
+          characterNames,
+          userName: issue.userName,
+          summary: memorySummary,
+          timestamp: issue.createdAt,
+        });
+        for (const id of unrecorded) {
+          incrementEventCounter(id);
+          maybeRunSummarization(id, characterNames[guestIds.indexOf(id)] ?? "").catch((summarizeError) => {
+            console.warn("[InterviewMagazine] Summarization check failed:", summarizeError);
+          });
+        }
+      }
+    }
+    setIssues(loadInterviewIssues());
+    if (activeDraftId) {
+      // 離開後又從草稿接著錄的，比這一期多出來的話要留著
+      const stored = loadInterviewDrafts().find((draft) => draft.id === activeDraftId);
+      if (!stored || stored.transcript.length <= issue.transcript.length) setDrafts(deleteInterviewDraft(activeDraftId));
+      else setDrafts(loadInterviewDrafts());
+      setActiveDraftId(null);
+    }
+    clearResumeAction();
+    homeScrollRef.current = 0;
+    setActiveIssue(issue);
+    setScreen("article");
+  };
+
   const composeArticle = async () => {
-    if (selectedCharacterIds.length === 0 || messages.length === 0) return;
+    if (composingRef.current || selectedCharacterIds.length === 0 || messages.length === 0) return;
     const composeRunId = composeRunRef.current + 1;
     composeRunRef.current = composeRunId;
+    composingRef.current = true;
     setScreen("generating");
     setError("");
     setComposeFailed(false);
     try {
+      setIssues(loadInterviewIssues());
+      // 這份錄音出過刊了（別處先出好，或上次只差記憶沒記完）：接著做完，不再排一次
+      const published = findIssueOfRecording(messages);
+      if (published) {
+        finishPublishing(published);
+        return;
+      }
+      const draftWasHere = Boolean(activeDraftId) && !isDraftGone(activeDraftId);
       const issueNumber = getNextInterviewIssueNumber();
       const result = await composeInterviewArticle({
         theme,
@@ -704,10 +822,18 @@ export function InterviewMagazineApp({ onClose }: Props) {
         issueNumber,
       });
       if (composeRunRef.current !== composeRunId) return;
+      // 等排版的時候別處可能已經出了同一份、刪了這份稿、或用掉這個期號：寫入前重看一次
+      const publishedMeanwhile = findIssueOfRecording(messages);
+      if (publishedMeanwhile) {
+        finishPublishing(publishedMeanwhile);
+        return;
+      }
+      if (draftWasHere && isDraftGone(activeDraftId)) throw new Error("這份錄音已經刪掉了，這次沒有出刊");
+      const numberTaken = loadInterviewIssues().some((item) => item.issueNumber === issueNumber);
       const now = new Date().toISOString();
       const issue: InterviewIssue = {
         id: `issue_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        issueNumber,
+        issueNumber: numberTaken ? getNextInterviewIssueNumber() : issueNumber,
         theme,
         characterIds: result.context.guests.map((guest) => guest.character.id),
         characterNames: result.context.guestNames,
@@ -724,48 +850,25 @@ export function InterviewMagazineApp({ onClose }: Props) {
         createdAt: now,
         updatedAt: now,
       };
-      const savedIssues = saveInterviewIssue(issue);
-      // 只把模型實際寫出的記憶摘要記下來；沒有就不寫記憶。
-      const memorySummary = issue.article.memorySummary?.trim();
-      if (memorySummary) {
-        recordInterviewMagazineProjectionEvent({
-          issueId: issue.id,
-          issueNumber,
-          title: issue.article.title,
-          theme,
-          characterIds: issue.characterIds || [issue.characterId],
-          characterNames: issue.characterNames || [issue.characterName],
-          userName: issue.userName,
-          summary: memorySummary,
-          timestamp: now,
-        });
-        for (const guest of result.context.guests) {
-          incrementEventCounter(guest.character.id);
-          maybeRunSummarization(guest.character.id, guest.character.name).catch((summarizeError) => {
-            console.warn("[InterviewMagazine] Summarization check failed:", summarizeError);
-          });
-        }
-      }
-      setIssues(savedIssues);
-      if (activeDraftId) {
-        setDrafts(deleteInterviewDraft(activeDraftId));
-        setActiveDraftId(null);
-      }
-      clearResumeAction();
-      homeScrollRef.current = 0;
-      setActiveIssue(issue);
-      setScreen("article");
+      saveInterviewIssue(issue);
+      finishPublishing(issue);
     } catch (err) {
       if (composeRunRef.current !== composeRunId) return;
+      // 原本輪到使用者說話：失敗了也留著回去作答的路
+      if (phase === "user") armResumeAction({ type: "awaitUser" });
+      setIssues(loadInterviewIssues());
       setError(err instanceof Error ? err.message : String(err));
       setScreen("interview");
       setComposeFailed(true);
       setPhase("error");
+    } finally {
+      if (composeRunRef.current === composeRunId) composingRef.current = false;
     }
   };
 
   const cancelGenerating = () => {
     composeRunRef.current += 1;
+    composingRef.current = false;
     setScreen("interview");
   };
 
@@ -807,7 +910,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
             memoryPrompt={memoryPrompt}
             onThemeChange={setTheme}
             onCharacterToggle={toggleCharacter}
-            onUserIdentityChange={setUserIdentityId}
+            onUserIdentityChange={(id) => { identityPickedRef.current = true; setUserIdentityId(id); }}
             onHostPromptSave={(nextPrompt) => setHostPrompt(saveInterviewHostPrompt(nextPrompt))}
             onMemoryPromptSave={(nextPrompt) => setMemoryPrompt(saveInterviewMemoryPrompt(nextPrompt))}
             onBack={() => setScreen("home")}
@@ -831,7 +934,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
             onSubmitUserAnswer={submitUserAnswer}
             onContinue={continueInterview}
             onPause={pauseInterview}
-            onWrap={composeArticle}
+            onWrap={() => userInput.trim() ? setConfirmWrap(true) : composeArticle()}
             onAbort={exitInterviewToHome}
           />
         ) : screen === "generating" ? (
@@ -863,6 +966,17 @@ export function InterviewMagazineApp({ onClose }: Props) {
             }}
             onDeleteDraft={removeDraft}
             onDeleteIssue={removeIssue}
+          />
+        )}
+        {screen === "interview" && wrapDialog.shown && (
+          <DeleteDialog
+            closing={wrapDialog.closing}
+            title="還有話沒送出"
+            message="現在結稿，輸入框裡的字不會放進這一期。"
+            confirmLabel="直接結稿"
+            cancelLabel="先不要"
+            onCancel={() => setConfirmWrap(false)}
+            onConfirm={() => { setConfirmWrap(false); void composeArticle(); }}
           />
         )}
     </div>
@@ -1088,9 +1202,8 @@ function HomeScreen({
     const target = backIssuesRef.current;
     const body = target?.closest<HTMLElement>(".page-body");
     if (!target || !body) return;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches || Boolean(body.closest('[data-ui-motion="off"]'));
     const top = target.getBoundingClientRect().top - body.getBoundingClientRect().top - (body.parentElement?.querySelector(".page-header")?.clientHeight ?? 0);
-    body.scrollBy({ top, behavior: calm ? "auto" : "smooth" });
+    body.scrollBy({ top, behavior: isCalm(body) ? "auto" : "smooth" });
   };
 
   return (
@@ -1174,13 +1287,13 @@ function HomeScreen({
             <CoverFace
               intro={intro}
               number={nextIssueNumber}
-              quote={{ text: "第一期，還在等他。", quoted: false, speaker: "" }}
+              quote={{ text: `第${formatChineseOrdinalNumber(nextIssueNumber)}期，還在等他。`, quoted: false, speaker: "" }}
               theme="尚未出刊"
               credits={<IssueCredits guests="虛位以待" />}
             >
               <div className="interview-read">
                 <button type="button" onClick={onNewIssue}>
-                  <span>策劃第一期 <LongArrow /></span>
+                  <span>{`策劃第${formatChineseOrdinalNumber(nextIssueNumber)}期`} <LongArrow /></span>
                 </button>
               </div>
             </CoverFace>
@@ -1661,7 +1774,10 @@ function ArticleScreen({
   const guests = issue.guestSnapshots?.length
     ? issue.guestSnapshots.map((guest) => ({ id: guest.characterId, name: guest.characterName, avatar: guest.characterSnapshot?.avatar }))
     : [{ id: issue.characterId, name: issue.characterName, avatar: issue.characterSnapshot?.avatar }];
+  const quote = getIssueQuote(issue);
   const qa = issue.article.qa ?? [];
+  // 正文存成一整段字串的刊物也要翻得開
+  const paragraphs = ([] as string[]).concat(issue.article.body ?? []).filter((p) => typeof p === "string");
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const scrollState = useScrollState(bodyRef, 0.48);
 
@@ -1683,13 +1799,13 @@ function ArticleScreen({
           </div>
 
           <div className="interview-prose">
-            {(issue.article.body ?? []).map((p, i) => <p key={i}>{p}</p>)}
+            {paragraphs.map((p, i) => <p key={i}>{p}</p>)}
           </div>
 
-          {issue.article.pullQuote && (
+          {(issue.article.pullQuote || quote.quoted) && (
             <blockquote>
-              <CoverQuote text={getIssueQuote(issue).text} quoted={getIssueQuote(issue).quoted} full />
-              {getIssueQuote(issue).quoted ? <cite>{getIssueQuote(issue).speaker}</cite> : null}
+              <CoverQuote text={quote.text} quoted={quote.quoted} full />
+              {quote.quoted ? <cite>{quote.speaker}</cite> : null}
             </blockquote>
           )}
 

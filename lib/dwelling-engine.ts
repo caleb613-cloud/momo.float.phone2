@@ -1,7 +1,7 @@
 import type { DwellingFurniture, DwellingLayout, DwellingMarker, DwellingPosition } from "./dwelling-storage";
 import { recordAppRecall } from "./memory-usage-log";
 import { loadDwellingLayout } from "./dwelling-storage";
-import { mergeDwellingItems } from "./dwelling-regenerate";
+import { mergeDwellingItems, realRooms } from "./dwelling-regenerate";
 import { readableItemPage } from "./dwelling-item-page";
 import { isTruncationFinishReason } from "./api-helpers";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
@@ -288,17 +288,13 @@ export async function generateDwellingLayout(
         }
 
         let layout = obj as DwellingLayout;
-        // Ensure every room has furniture array, every furniture has items array
-        for (const room of layout.rooms) {
-            if (!Array.isArray(room.furniture)) room.furniture = [];
-            for (const f of room.furniture) {
-                if (!Array.isArray(f.items)) f.items = [];
-            }
-        }
-
-        // Items mode: merge new items into old layout structure
         if (mode === "items" && oldCached) {
+            // Items mode: merge new items into old layout structure
             layout = mergeDwellingItems(oldCached.layout, layout);
+        } else {
+            const rooms = realRooms(obj.rooms);
+            if (!rooms) return { layout: null, error: "LLM 返回格式不正確（缺少 rooms）" };
+            layout = { ...layout, rooms };
         }
 
         deduplicatePositions(layout.rooms);

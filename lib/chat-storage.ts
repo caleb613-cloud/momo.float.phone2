@@ -247,7 +247,7 @@ export type ChatMessage = {
         callDuration?: string;    // 通話時長（如 05:23）
         voiceDuration?: number;   // 語音條時長（秒）
         synthesizedFromText?: string; // 語音條當前音訊對應的合成文本
-        synthesizedEmotion?: string; // 語音條當前音訊合成時用的情緒（MiniMax emotion；缺失表示 neutral 舊音訊，下次點播時重合成一次）
+        synthesizedEmotion?: string; // 舊語音條存的情緒（現在合成不指定情緒，也不拿它判斷要不要重做）
         memoryContent?: string;   // 記憶寫入內容
         memoryCharacterId?: string;    // 誰想記的（群聊）
         memoryCharacterName?: string;
@@ -2553,14 +2553,13 @@ export async function persistMessageVoiceAudio(
     messageId: string,
     mediaUrl: string,
     synthesizedFromText: string,
-    synthesizedEmotion?: string,
 ): Promise<void> {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx !== -1) {
         const next = {
             ..._messagesCache[idx],
             mediaUrl,
-            mediaData: { ..._messagesCache[idx].mediaData, synthesizedFromText, ...(synthesizedEmotion ? { synthesizedEmotion } : {}) },
+            mediaData: { ..._messagesCache[idx].mediaData, synthesizedFromText },
         };
         _messagesCache[idx] = next;
         markMessagesChanged();
@@ -2573,7 +2572,7 @@ export async function persistMessageVoiceAudio(
             await dbWriteMessage({
                 ...stored,
                 mediaUrl,
-                mediaData: { ...stored.mediaData, synthesizedFromText, ...(synthesizedEmotion ? { synthesizedEmotion } : {}) },
+                mediaData: { ...stored.mediaData, synthesizedFromText },
             });
         }
     } catch (err) {

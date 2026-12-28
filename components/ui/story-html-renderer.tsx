@@ -8,12 +8,9 @@ import { translateReasoningText } from "@/lib/reasoning-translate";
 import { markStyledTags } from "@/lib/story-styled-mark";
 import { CustomStatusFrame } from "@/components/chat/custom-status-frame";
 import { isBlankStoryTail } from "@/lib/story-tail";
+import { groupVoiceQuotes, readStoryVoiceSegments, type StoryVoiceSegment, type VoiceQuote } from "@/lib/story-voice-groups";
 
-export type StoryVoiceSegment = {
-    id: string;
-    text: string;
-    speaker?: string;
-};
+export type { StoryVoiceSegment };
 
 /** Standard HTML tags — anything not in this set gets stripped (content kept) */
 const STANDARD_TAGS = new Set([
@@ -232,11 +229,17 @@ function MarkdownSegment({
     content,
     scopeClass,
     voiceIdPrefix,
+    voiceCharacter,
+    voiceUser,
+    voiceUserPronoun,
     playingVoiceSegmentId,
 }: {
     content: string;
     scopeClass: string;
     voiceIdPrefix?: string;
+    voiceCharacter?: string;
+    voiceUser?: string;
+    voiceUserPronoun?: string;
     playingVoiceSegmentId?: string | null;
 }) {
     const html = useMemo(() => {
@@ -255,13 +258,21 @@ function MarkdownSegment({
             customTagPlaceholders.push({ token, html: `<aside class="story-slip">${head ? `<small>${escapeHtmlAttribute(head)}</small>` : ""}${rest.map((line) => `<p>${escapeHtmlAttribute(line)}</p>`).join("")}</aside>` });
             return `\n\n${token}\n\n`;
         }) : content;
+        // “”按劇情格式約定是環境聲（非人聲），不算對白、不配朗讀按鈕
+        const spokenPattern = /「([^」\n]+)」|⌈([^⌈⌋]+)⌋/g;
+        const parseSpoken = (standardInner: string | undefined, legacyInner: string | undefined): { text: string; speaker?: string } => legacyInner == null
+            ? { text: (standardInner ?? "").trim() }
+            : parseLegacyStoryVoiceMarker(legacyInner);
+        // 同一段同一個人連著說的幾句一起唸：先看哪幾句是一組
+        const quotes: VoiceQuote[] = voiceIdPrefix
+            ? [...source.matchAll(spokenPattern)].map((match) => ({ start: match.index, end: match.index + match[0].length, ...parseSpoken(match[1], match[2]) })).filter((quote) => quote.text)
+            : [];
+        const voiceGroups = groupVoiceQuotes(source, quotes, { character: voiceCharacter, user: voiceUser, userPronoun: voiceUserPronoun });
         const voicePrepared = voiceIdPrefix
-            ? source.replace(/「([^」\n]+)」|⌈([^⌈⌋]+)⌋/g, (_whole, standardInner: string | undefined, legacyInner: string | undefined) => {
-                // “”按劇情格式約定是環境聲（非人聲），不算對白、不配朗讀按鈕
-                const parsed = legacyInner == null
-                    ? { text: (standardInner ?? "").trim(), speaker: undefined }
-                    : parseLegacyStoryVoiceMarker(legacyInner);
+            ? source.replace(spokenPattern, (_whole, standardInner: string | undefined, legacyInner: string | undefined) => {
+                const parsed = parseSpoken(standardInner, legacyInner);
                 if (!parsed.text) return _whole;
+                const group = `${voiceIdPrefix}:${voiceGroups.indexOf(voiceGroups[voiceIndex])}`;
                 const id = `${voiceIdPrefix}:${voiceIndex++}`;
                 const token = `STORYVOICEPLACEHOLDER${voicePlaceholders.length}END`;
                 const speakerAttr = parsed.speaker
@@ -272,7 +283,7 @@ function MarkdownSegment({
                 voicePlaceholders.push({
                     token,
                     raw: _whole,
-                    html: `<span class="story-voice-segment story-dialogue" data-story-voice-segment="${escapeHtmlAttribute(id)}" data-story-voice-text="${escapeHtmlAttribute(encodeSpoken(parsed.text))}"${speakerAttr}>「${escapeHtmlAttribute(parsed.text)}」<button type="button" class="story-voice-play" data-story-voice-play="${escapeHtmlAttribute(id)}" aria-label="朗讀這句對白" title="播放"><span aria-hidden="true">▶</span></button></span>`,
+                    html: `<span class="story-voice-segment story-dialogue" data-story-voice-segment="${escapeHtmlAttribute(id)}" data-story-voice-group="${escapeHtmlAttribute(group)}" data-story-voice-text="${escapeHtmlAttribute(encodeSpoken(parsed.text))}"${speakerAttr}>「${escapeHtmlAttribute(parsed.text)}」<button type="button" class="story-voice-play" data-story-voice-play="${escapeHtmlAttribute(id)}" aria-label="朗讀這句對白" title="播放"><span aria-hidden="true">▶</span></button></span>`,
                 });
                 return token;
             })
@@ -359,7 +370,7 @@ function MarkdownSegment({
         trimmed = trimmed.replace(/<em>/g, '<em class="story-thought">');
 
         return markStyledTags(trimmed);
-    }, [content, scopeClass, voiceIdPrefix]);
+    }, [content, scopeClass, voiceIdPrefix, voiceCharacter, voiceUser, voiceUserPronoun]);
 
     // 朗讀高亮：直接改 DOM，播放狀態變化不再重建整段 innerHTML；
     // 長正文連續朗讀時避免反覆重排導致頁面卡死
@@ -379,16 +390,17 @@ function MarkdownSegment({
         });
         if (!playingVoiceSegmentId) return;
         const selectorId = playingVoiceSegmentId.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-        const active = root.querySelector<HTMLElement>(`.story-voice-segment[data-story-voice-segment="${selectorId}"]`);
-        if (!active) return;
-        active.classList.add("is-playing");
-        const button = active.querySelector<HTMLElement>(".story-voice-play");
-        if (button) {
-            button.setAttribute("aria-label", "停止朗讀");
-            button.setAttribute("title", "停止");
-            const label = button.querySelector("span");
-            if (label) label.textContent = "■";
-        }
+        // 一組一起唸，整組都標
+        root.querySelectorAll<HTMLElement>(`.story-voice-segment[data-story-voice-group="${selectorId}"]`).forEach((active) => {
+            active.classList.add("is-playing");
+            const button = active.querySelector<HTMLElement>(".story-voice-play");
+            if (button) {
+                button.setAttribute("aria-label", "停止朗讀");
+                button.setAttribute("title", "停止");
+                const label = button.querySelector("span");
+                if (label) label.textContent = "■";
+            }
+        });
     }, [playingVoiceSegmentId, html]);
 
     return <div ref={rootRef} className={scopeClass} data-styled="" style={{ whiteSpace: "normal" }} dangerouslySetInnerHTML={{ __html: html }} />;
@@ -426,19 +438,13 @@ function useStoryVoiceDelegate(
         const handler = (event: MouseEvent) => {
             const button = (event.target as HTMLElement).closest<HTMLElement>("[data-story-voice-play]");
             if (!button) return;
-            const segment = button.closest<HTMLElement>("[data-story-voice-segment]");
-            const id = button.dataset.storyVoicePlay;
-            const encodedText = segment?.dataset.storyVoiceText;
-            if (!id || !encodedText) return;
+            const group = button.closest<HTMLElement>("[data-story-voice-group]")?.dataset.storyVoiceGroup;
+            // 點哪一句都唸那一組
+            const segment = group ? readStoryVoiceSegments(el, group)[0] : undefined;
+            if (!segment) return;
             event.preventDefault();
             event.stopPropagation();
-            onVoicePlay({
-                id,
-                text: decodeURIComponent(encodedText),
-                speaker: segment?.dataset.storyVoiceSpeaker
-                    ? decodeURIComponent(segment.dataset.storyVoiceSpeaker)
-                    : undefined,
-            });
+            onVoicePlay(segment);
         };
         el.addEventListener("click", handler, true);
         return () => el.removeEventListener("click", handler, true);
@@ -606,12 +612,16 @@ export interface StoryHtmlRendererProps {
     /** 劇情模式：給 iframe 生成頁注入宋體預設字型兜底 */
     serifIframeFallback?: boolean;
     onVoicePlay?: (segment: StoryVoiceSegment) => void;
+    /** 角色和她的名字、旁白怎麼稱呼她：分辨是不是同一個人在說 */
+    voiceCharacter?: string;
+    voiceUser?: string;
+    voiceUserPronoun?: string;
     playingVoiceSegmentId?: string | null;
     statusRenderHtml?: string;
     theaterRenderHtml?: string;
 }
 
-function StoryHtmlRendererInner({ content, messageId, onOptionSelect, htmlPageMode = "auto", serifIframeFallback = false, onVoicePlay, playingVoiceSegmentId, statusRenderHtml, theaterRenderHtml }: StoryHtmlRendererProps) {
+function StoryHtmlRendererInner({ content, messageId, onOptionSelect, htmlPageMode = "auto", serifIframeFallback = false, onVoicePlay, voiceCharacter, voiceUser, voiceUserPronoun, playingVoiceSegmentId, statusRenderHtml, theaterRenderHtml }: StoryHtmlRendererProps) {
     const segments = useMemo(() => splitContent(content), [content]);
     const scopeClass = `smsg-${messageId.slice(-8)}`;
     const containerRef = useRef<HTMLDivElement>(null);
@@ -648,16 +658,16 @@ function StoryHtmlRendererInner({ content, messageId, onOptionSelect, htmlPageMo
                                 if (innerSeg.type === "fold") {
                                     return (
                                         <StoryFoldBlock key={`fold-inner-${i}-${innerIndex}`} label={innerSeg.label} content={innerSeg.content} scopeClass={scopeClass}>
-                                            <MarkdownSegment content={innerSeg.content} scopeClass={scopeClass} voiceIdPrefix={voicePrefix(`fold:${i}:${innerIndex}`)} playingVoiceSegmentId={playingVoiceSegmentId} />
+                                            <MarkdownSegment content={innerSeg.content} scopeClass={scopeClass} voiceIdPrefix={voicePrefix(`fold:${i}:${innerIndex}`)} voiceCharacter={voiceCharacter} voiceUser={voiceUser} voiceUserPronoun={voiceUserPronoun} playingVoiceSegmentId={playingVoiceSegmentId} />
                                         </StoryFoldBlock>
                                     );
                                 }
-                                return <MarkdownSegment key={`fold-md-${i}-${innerIndex}`} content={innerSeg.content} scopeClass={scopeClass} voiceIdPrefix={voicePrefix(`fold:${i}:${innerIndex}`)} playingVoiceSegmentId={playingVoiceSegmentId} />;
+                                return <MarkdownSegment key={`fold-md-${i}-${innerIndex}`} content={innerSeg.content} scopeClass={scopeClass} voiceIdPrefix={voicePrefix(`fold:${i}:${innerIndex}`)} voiceCharacter={voiceCharacter} voiceUser={voiceUser} voiceUserPronoun={voiceUserPronoun} playingVoiceSegmentId={playingVoiceSegmentId} />;
                             })}
                         </StoryFoldBlock>
                     );
                 }
-                return <MarkdownSegment key={`md-${i}`} content={seg.content} scopeClass={scopeClass} voiceIdPrefix={voicePrefix(`md:${i}`)} playingVoiceSegmentId={playingVoiceSegmentId} />;
+                return <MarkdownSegment key={`md-${i}`} content={seg.content} scopeClass={scopeClass} voiceIdPrefix={voicePrefix(`md:${i}`)} voiceCharacter={voiceCharacter} voiceUser={voiceUser} voiceUserPronoun={voiceUserPronoun} playingVoiceSegmentId={playingVoiceSegmentId} />;
             })}
         </div>
     );
