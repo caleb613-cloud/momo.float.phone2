@@ -4395,6 +4395,9 @@
 /* 標題跟一格輸入框同一張卡 */
 .menu-group-field { flex-shrink: 0; padding: 0 14px 14px; }
 .menu-group-field .menu-group-title { padding: 13px 2px 8px; }
+/* 標題右邊有按鈕：同一列置中，按鈕離卡片邊一樣遠 */
+.menu-group-field > .flex { padding: 9px 0; }
+.menu-group-field > .flex .menu-group-title { padding-block: 0; }
 
 .menu-group-desc {
   margin: 0;

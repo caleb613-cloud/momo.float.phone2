@@ -158,7 +158,9 @@ body:has(.phone-shell[data-ui-motion="off"]) .chat-info-sky .chat-info-sheet { a
 .chat-info-root .chat-info-sky .chat-sound-editor .ui-btn.p-0 { padding: 0; }
 .chat-info-root .chat-info-sky .chat-sound-editor .ui-input { min-height: 34px; border-radius: 999px; padding-inline: 14px; }
 .chat-info-root .chat-info-sky :is(.chat-sound-source, .chat-sound-or) { color: var(--sky-muted); font-family: var(--sky-sans); opacity: 1; }
-.chat-info-root .chat-info-sky :is(.chat-sound-subtoggles, .chat-sound-block + .chat-sound-block) { border-top: 1px solid var(--sky-line); }
+.chat-info-root .chat-info-sky .chat-sound-subtoggles { border-top: 1px solid var(--sky-line); }
+.chat-info-root .chat-info-sky .chat-sound-block + .chat-sound-block { border-top: 0; }
+.chat-info-root .chat-info-sky .chat-sound-block + .chat-sound-block::before { content: ""; display: block; margin-inline: 18px; border-top: 1px solid var(--sky-line); }
 .chat-info-root .chat-info-sky .chat-sound-subreset { background: rgb(255 255 255 / 10%); color: var(--sky-paper); opacity: 1; }
 
 /* ── 公共話題盒 ── */
