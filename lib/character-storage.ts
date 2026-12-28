@@ -1,5 +1,6 @@
 import type { Character, CanvasBgItem } from "./character-types";
 import { normalizeTimeZone } from "./character-time";
+import { exampleDialogueField } from "./example-dialogue";
 import { isOwnHandFontId } from "./hand-fonts";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 
@@ -13,7 +14,6 @@ const UNSUPPORTED_CHARACTER_IMPORT_FIELDS = [
   "greeting",
   "first_mes",
   "alternate_greetings",
-  "mes_example",
   "scenario",
 ] as const;
 const hasImportContent = (value: unknown): boolean => Array.isArray(value) ? value.some(hasImportContent)
@@ -181,6 +181,7 @@ export function exportCharacterAsJson(char: Character, extra?: Record<string, un
     polaroidImageY: char.polaroidImageY ?? 50,
     polaroidImageZoom: char.polaroidImageZoom ?? 1,
     ...handwritingField(char),
+    ...exampleDialogueField(char),
     ...(extra ?? {}),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -251,6 +252,7 @@ export function parseCharacterFromJson(
       polaroidImageY,
       polaroidImageZoom,
       ...handwritingField(src),
+      ...exampleDialogueField(src),
     };
   } catch (e) {
     if (e instanceof Error && e.message === CHAR_BLOCKED_FIELDS) throw e;
@@ -481,6 +483,7 @@ export async function exportCharacterAsPng(char: Character, extra?: Record<strin
     wechatID: char.wechatID || "",
     timeZone: char.timeZone || "",
     ...handwritingField(char),
+    ...exampleDialogueField(char),
     ...(extra ?? {}),
   };
   const jsonStr = JSON.stringify(payload);

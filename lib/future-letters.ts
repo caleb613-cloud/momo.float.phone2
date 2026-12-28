@@ -14,6 +14,7 @@ import { APP_NO_INVENTED_HISTORY_RULE, appWorldBooks, buildAppWorldSetting, form
 import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
 import { appRealWorldSection, resolveAiSelfModelName } from "./real-world/prompt";
 import { fillCardNames } from "./user-macro";
+import { exampleDialogueSection } from "./example-dialogue";
 import { NO_API_MESSAGE } from "./provider-error-text";
 import { isGenerationRunning, runGenerationOnce } from "./generation-runs";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
@@ -231,6 +232,7 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
     `你是「${character.name}」。`,
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
+    exampleDialogueSection(character, userName),
     background ? `\n${background}\n` : "",
     `現在你要寫一封信，寄給未來的${userName}（也是寫給你們之後的關係）。用你自己的口吻，繁體中文（台灣用語）。`,
     letterLengthRule(userName, 150, 500),
@@ -425,6 +427,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => void, writte
     `你是「${character.name}」。`,
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
+    exampleDialogueSection(character, userName),
     background ? `\n${background}\n` : "",
     `${userName}在 ${formatWrittenDate(letter.writtenAt)} 寄了一封慢信給你。現在請寫一封回信，用你自己的口吻，繁體中文（台灣用語），回應信裡的內容。`,
     replyMomentRule({ receivedAt, writtenAt, arrival, writerZone: characterLetterZone(letter.characterId), userZone: userLetterZone(), userName }),

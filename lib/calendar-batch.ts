@@ -11,6 +11,8 @@ import { loadCharacters } from "./character-storage";
 import { getCharacterWorldGroup } from "./character-world-storage";
 import { loadApiConfigs, loadBindingConfig, loadPresets, loadRegexes, loadWorldBooks, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { filterActiveWorldBooks } from "./worldbook-groups";
+import { MacroEngine } from "./macro-engine";
+import { chainForPlace } from "./worldbook-chain";
 import { entryInScenes } from "./worldbook-scenes";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { fillCardNames } from "./user-macro";
@@ -145,8 +147,9 @@ const mentionsSelf = (entry: WorldBookEntry): boolean => /\{\{\s*char\s*\}\}/i.t
 
 function activeEntries(bookIds: readonly string[], context: string): WorldBookEntry[] {
   const books = filterActiveWorldBooks(loadWorldBooks().filter(book => bookIds.includes(book.id)));
-  return books.flatMap(book => book.entries ?? [])
-    .filter(entry => !entry.disable && entryInScenes(entry, ["other_apps"]) && isWorldBookEntryActivated(entry, context))
+  const candidates = books.flatMap(book => book.entries ?? []).filter(entry => !entry.disable && entryInScenes(entry, ["other_apps"]));
+  // 幾個角色共用：名字留給後面各自填，這裡只定隨機抽選
+  return chainForPlace(false, candidates.filter(entry => isWorldBookEntryActivated(entry, context)), candidates, new MacroEngine("{{char}}", "{{user}}"), isWorldBookEntryActivated)
     .sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50));
 }
 

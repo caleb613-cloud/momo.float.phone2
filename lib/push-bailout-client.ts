@@ -5,6 +5,7 @@
 
 import { autoApiCloudPending, isAutoApiPaused, setAutoApiCloudPending } from "./auto-api-pause";
 import { RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
+import { HIDDEN_ENTRIES_CHANGED_EVENT } from "./worldbook-groups";
 import { bgSetInterval } from "./bg-timer";
 import { buildChatPromptMessages } from "./chat-engine";
 import { buildProviderRequest, stripPromptCacheControl, toLlmRequestMessages, type LlmRequestPayload } from "./llm-provider-adapter";
@@ -722,6 +723,12 @@ export function installScheduledBailoutRefresher(): void {
     window.setTimeout(() => { void refreshScheduledBailouts(); }, 20_000);
     // 她喊停或又自己提起：雲端那份是照之前的聊天準備的，重新準備一次（不呼叫模型）
     window.addEventListener(RESTED_TOPICS_CHANGED_EVENT, () => { void refreshScheduledBailouts(); });
+    // 世界書有條目改成（或不再是）「他還不知道」：雲端先備好的那幾份重做；追問那份不能重做，直接撤掉，App 開著時照常追問
+    window.addEventListener(HIDDEN_ENTRIES_CHANGED_EVENT, () => {
+        if (!bailoutEnabled()) return;
+        void cancelBailoutPrefix("followup:");
+        void refreshScheduledBailouts();
+    });
 }
 
 /** 撤銷追問兜底預約：帶 count 只撤該輪的精確鍵，不帶則撤該會話全部。 */

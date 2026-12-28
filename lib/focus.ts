@@ -10,6 +10,7 @@ import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity 
 import { buildAiSelfIdentityLines, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { localDateString } from "./future-letters";
 import { fillCardNames } from "./user-macro";
+import { exampleDialogueSection } from "./example-dialogue";
 import { getMeetMode } from "./real-world/relationship";
 import { meetingInviteAllowed } from "./world-setting-priority";
 import { buildCompanionContext } from "./companion-context";
@@ -200,6 +201,7 @@ async function generateLine(characterId: string, moment: FocusMoment, minutes: n
     `你是「${character.name}」。`,
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
+    exampleDialogueSection(character, userName),
     buildCompanionContext(characterId, userName),
     `${userName}${moment === "end" ? "剛完成" : "正在用"}番茄鐘專注 ${minutes} 分鐘，${companionPlace(characterId, userName)}${MOMENT_HINT[moment]}`,
     PLAIN_TALK_RULE,

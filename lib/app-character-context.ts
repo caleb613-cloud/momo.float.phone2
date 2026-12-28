@@ -15,7 +15,7 @@ import { isShortTermSourceAllowed } from "./memory-types";
 import { loadBindingConfig, loadWorldBooks, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
 import { isWorldBookEntryActivated } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
-import { chainWorldBookEntries } from "./worldbook-chain";
+import { chainForPlace } from "./worldbook-chain";
 import { filterActiveWorldBooks } from "./worldbook-groups";
 import { entryInScenes } from "./worldbook-scenes";
 
@@ -81,7 +81,7 @@ export function buildAppWorldSetting(characterId: string, appId: string, scanTex
         const candidates = books.flatMap(book => (book.entries || []).filter(entry =>
             !entry.disable && entryInScenes(entry, ["other_apps"]) && entry.content?.trim()));
         const firstRound = candidates.filter(entry => isWorldBookEntryActivated(entry, scanText));
-        const entries = options.chain ? chainWorldBookEntries(firstRound, candidates, engine, isWorldBookEntryActivated) : firstRound;
+        const entries = chainForPlace(!!options.chain, firstRound, candidates, engine, isWorldBookEntryActivated);
         return entries
             .sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50))
             .map(entry => postProcessTrim(engine.expand(entry.content.replace(/\{\{(char|user)\}\}/gi, m => m.toLowerCase()))).trim())
