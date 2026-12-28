@@ -251,7 +251,7 @@ export function detailsClash(one: string, other: string, options: { strict?: boo
     if (a.dates.size && b.dates.size && [...a.dates].some(date => !dateKnown(date, b.dates)) && [...b.dates].some(date => !dateKnown(date, a.dates))) return true;
     if (clash(a.weekdays, b.weekdays) || clash(a.times, b.times) || (missingNumber(a.numbers, b.numbers) && missingNumber(b.numbers, a.numbers))) return true;
     if (!options.strict || a.body.length > MAX_BODY || b.body.length > MAX_BODY) return false;
-    if (turnedAround(one, other)) return true;
+    if (turnedAround(one, other) || clash(a.partOfDay, b.partOfDay)) return true;
     return gapsOf(a.body, arrange(a.clauses, b.clauses))
         .some(gap => MARKS.test(gap.a + gap.b) || (!gap.end && !gap.start && gap.a.length > 0 && gap.b.length > 0 && gap.a.length <= 4 && gap.b.length <= 4));
 }
