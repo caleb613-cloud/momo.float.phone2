@@ -14,7 +14,11 @@ export type UserPlanContext = {
   others: readonly string[];
   /** 世界觀能不能實際見面；跨世界時【見面約定】不成立 */
   canMeet: boolean;
+  /** 她說取消了、日曆上還在的那幾項（見 her-corrections） */
+  cancelled?: ReadonlySet<string>;
 };
+/** 她說取消了的那項：留在日曆上，送給他看時寫明 */
+export const CANCELLED_PLAN_TAG = "【已經說取消了，禁止再催或當成要去】";
 export const NO_USER_PLAN_CONTEXT: UserPlanContext = { names: [], others: [], canMeet: true };
 
 /** 模型排日程時，聊天裡真的約好的線上活動在事項開頭加這個（見面用原本的【見面約定】） */
@@ -46,7 +50,10 @@ function scheduleUserNames(characterId: string): string[] {
 }
 
 /** 答應邀約時存的標題是「和你出門」（從他的角度寫）；給模型看要換成她的名字，不然「你」會被當成他自己 */
-export function planTitle(item: { id?: string; title: string }, context: UserPlanContext): string {
+export function planTitle(item: { id?: string; title: string; cancelled?: unknown }, context: UserPlanContext): string {
+  return `${bareTitle(item, context)}${item.cancelled || (item.id && context.cancelled?.has(item.id)) ? CANCELLED_PLAN_TAG : ""}`;
+}
+function bareTitle(item: { id?: string; title: string }, context: UserPlanContext): string {
   if (!item.id?.startsWith("calendar_item_invite_")) return item.title;
   const name = context.names.find(entry => entry !== "使用者") ?? "使用者";
   return item.title.replace(/^和你/, `和${name}`).replace(/^線上相約$/, `和${name}線上相約`);

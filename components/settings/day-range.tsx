@@ -5,8 +5,8 @@ import { NumberField } from "./number-field";
 
 export type DayRangeValue = { min: number; max: number };
 
-/** 「最少 ＿ 天、最多 ＿ 天」。最少大於最多時不改她填的字，寫一句提示，等改對了才存。 */
-export function DayRange({ value, limit, onCommit }: { value: DayRangeValue; limit: number; onCommit: (next: DayRangeValue) => void }) {
+/** 「最少 ＿ 天、最多 ＿ 天」，單位可以換。最少大於最多時不改她填的字，寫一句提示，等改對了才存。 */
+export function DayRange({ value, limit, unit = "天", onCommit }: { value: DayRangeValue; limit: number; unit?: string; onCommit: (next: DayRangeValue) => void }) {
     const [draft, setDraft] = useState(value);
     const latest = useRef(draft);
     latest.current = draft;
@@ -20,10 +20,10 @@ export function DayRange({ value, limit, onCommit }: { value: DayRangeValue; lim
     return (
         <span className="day-range">
             <span className="day-range-fields">
-                <span>最少<NumberField integer min={1} max={limit} value={draft.min} unit="天" onCommit={min => change({ min })} />天</span>
-                <span>最多<NumberField integer min={1} max={limit} value={draft.max} unit="天" onCommit={max => change({ max })} />天</span>
+                <span>最少<NumberField integer min={1} max={limit} value={draft.min} unit={unit} onCommit={min => change({ min })} />{unit}</span>
+                <span>最多<NumberField integer min={1} max={limit} value={draft.max} unit={unit} onCommit={max => change({ max })} />{unit}</span>
             </span>
-            {draft.min > draft.max && <span className="day-range-error" role="alert">最少不能比最多大，先照 {value.min}～{value.max} 天</span>}
+            {draft.min > draft.max && <span className="day-range-error" role="alert">最少不能比最多大，先照 {value.min}～{value.max} {unit}</span>}
         </span>
     );
 }

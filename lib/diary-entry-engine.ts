@@ -21,7 +21,9 @@ import { beginDiaryGeneration, endDiaryGeneration, isDiaryGenerating } from "./d
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
 import { buildGoalsPromptLine } from "./char-goals";
+import { buildLifePromptLine } from "./char-life";
 import { buildMoodPromptLine } from "./mood-tracker";
+import { buildLiveNowPromptLine } from "./now-moment";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
 
 type ResolvedDiaryEntryGeneration = {
@@ -98,8 +100,8 @@ async function resolveDiaryEntryGeneration(
     includeRealWorld: true,
     aiSelfModelName: resolveAiSelfModelName(character.id) || apiConfig.defaultModel,
   });
-  // 自己的目標與心情基調（私聊、朋友圈都有）：日記寫「最近狀態」時有依據
-  const drive = [buildGoalsPromptLine(character.id), buildMoodPromptLine(character.id)].filter(Boolean).join("\n");
+  // 自己的目標、自己在做的事與心情基調（私聊、朋友圈都有）：日記寫「最近狀態」時有依據；畫面上那句「此刻」還有效也帶
+  const drive = [buildGoalsPromptLine(character.id), buildLifePromptLine(character.id, "diary"), buildMoodPromptLine(character.id), buildLiveNowPromptLine(character.id, new Date(), userName, "diary")].filter(Boolean).join("\n");
   if (drive) messages.push({ role: "system", content: `### 自己的近況\n${drive}` });
   messages.push({ role: "system", content: appStyleRule("diary", savedAppStyle("diary", character.id)) });
   const ownLength = lengthLimitRule("diary", "這一篇日記的文字合計");

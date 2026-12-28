@@ -7,6 +7,7 @@
 // - 記憶庫可以手動「重新整合」
 // 盒本身是一條長期記憶（metadata.origin = "box"），盒裡的記憶只多標 metadata.boxId，內容不動。
 
+import { contentWithNotes } from "./memory-how-known";
 import type { MemoryEntry } from "./memory-types";
 import { cosine } from "./memory-scoring";
 import { memoryTimeRange } from "./memory-recall-query";
@@ -233,7 +234,7 @@ export function buildIntegratePrompt(characterName: string, members: MemoryEntry
     const startOf = (entry: MemoryEntry) => memoryTimeRange(entry)?.start ?? 0;
     const lines = members
         .sort((a, b) => startOf(a) - startOf(b) || a.createdAt.localeCompare(b.createdAt))
-        .map(entry => `- ${memberDay(entry, timeZone)}：${entry.content}`)
+        .map(entry => `- ${memberDay(entry, timeZone)}：${contentWithNotes(entry)}`)
         .join("\n");
     return `你是${characterName}。下面是同一件事前後記下的幾條記憶${previous ? "，以及我之前寫的經過" : ""}。把它們寫成一段完整的經過，讓我以後一想起就記得來龍去脈。
 ${previous ? `\n之前寫的經過：\n${previous}\n` : ""}

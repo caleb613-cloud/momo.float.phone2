@@ -162,7 +162,7 @@ export function loadScheduleHints(characterId: string, now: Date, timeZone: stri
   try {
     const wall = wallClock(now, timeZone);
     const today = formatIsoDate(wall);
-    const items = (loadCalendarWeekPlan("character", characterId, getWeekStartIso(wall))?.items ?? []).filter(i => i.date === today);
+    const items = (loadCalendarWeekPlan("character", characterId, getWeekStartIso(wall))?.items ?? []).filter(i => i.date === today && !i.cancelled);
     if (!items.length) return null;
     const sleepWindows: Array<[number, number]> = [];
     let firstStartMin: number | null = null;
@@ -196,7 +196,7 @@ export function loadTodayItems(characterId: string, now: Date, timeZone: string 
     const wall = wallClock(now, timeZone);
     const today = formatIsoDate(wall);
     return (loadCalendarWeekPlan("character", characterId, getWeekStartIso(wall))?.items ?? [])
-      .filter(i => i.date === today)
+      .filter(i => i.date === today && !i.cancelled)
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
   } catch {
     return [];

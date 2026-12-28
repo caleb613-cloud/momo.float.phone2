@@ -25,7 +25,7 @@ export function planWords(text: string, skip: string[] = []): string[] {
   const keep = (word: string) => { if (word.length >= 2 && !COMMON_WORDS.has(word) && !skip.some(item => item && (item.includes(word) || word.includes(item)))) words.add(word); };
   // 附在後面的日期說明、分類標籤、名字不算內容（名字先拿掉，才不會跟旁邊的字黏成一個詞）
   const names = skip.filter(item => item && item.length <= 6);
-  const body = names.reduce((left, name) => left.split(name).join(" "), text).replace(/（[^（）]*(?:記的|說的「)[^（）]*）/g, " ").replace(/\[[^\]\n]{1,12}\]/g, " ");
+  const body = names.reduce((left, name) => left.split(name).join(" "), text).replace(/（[^（）]*(?:記的|說的「|後來取消了|以前的說法|後來說)[^（）]*）/g, " ").replace(/\[[^\]\n]{1,12}\]/g, " ");
   // 三個字裡已經包著常用詞的（用語音陪）只是句子片段，不是一件事
   const filler = (word: string) => word.length === 3 && [word.slice(0, 2), word.slice(1)].some(part => COMMON_WORDS.has(part));
   let run = "";

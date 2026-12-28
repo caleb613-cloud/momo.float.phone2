@@ -102,6 +102,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "chat_plugins_safe_mode",
           "float_reply_hold_v1",
           "float_rested_topics_v1",
+          "float_feeling_aftermath_v1",
           "float_plan_cooldown_v1",
           "float_reply_wake_v1",
           "float_invite_state_v1",

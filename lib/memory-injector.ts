@@ -9,6 +9,8 @@ import { memoryEventIso } from "./memory-event-time";
 import { boxMemberIds, boxTitle, isBox } from "./memory-boxes";
 import { getSystemTimeZone } from "./character-time";
 import { dayNote } from "./date-anchors";
+import { HOW_KNOWN_RULE, howKnownNote } from "./memory-how-known";
+import { sentNoteOf } from "./memory-sent-notes";
 
 const DAY_MS = 86_400_000;
 
@@ -74,13 +76,14 @@ export function formatLongTermMemories(memories: MemoryEntry[], options: { now?:
         const head = [label ? `[${label}]` : "", date].filter(Boolean).join(" ");
         // 記憶裡的「明天」是記下那天的明天：附上真正的日期，免得每天都當成明天。盒是好幾天整合的，不附
         const days = isBox(entry) || entry.metadata?.origin === "import" ? "" : dayNote(entry.content, new Date(memoryEventIso(entry)), new Date(now), timeZone || getSystemTimeZone());
-        return `${head ? `${head} ` : ""}${entry.content}${days}`;
+        return `${head ? `${head} ` : ""}${entry.content}${howKnownNote(entry)}${days}${sentNoteOf(entry)?.text ?? ""}`;
     };
     const lines: string[] = [];
     for (const group of groupRecalledMemories(memories)) {
         lines.push(`- ${line(group.entry)}`);
         for (const member of group.details) lines.push(`  - 當時記下：${line(member)}`);
     }
+    if (memories.some(howKnownNote)) lines.push(HOW_KNOWN_RULE);
     return lines.join("\n");
 }
 

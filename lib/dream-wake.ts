@@ -39,7 +39,7 @@ export function buildDreamWakeReality(input: { characterId: string; name: string
     const minutes = wall.getHours() * 60 + wall.getMinutes();
     const plan = loadCalendarWeekPlan("character", input.characterId, getWeekStartIso(wall));
     const upcoming = (plan?.items ?? [])
-      .filter(item => item.date === date && toMinutes(item.startTime) > minutes)
+      .filter(item => item.date === date && !item.cancelled && toMinutes(item.startTime) > minutes)
       .sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime))
       .slice(0, 3)
       .map(item => `${item.startTime} ${item.title}${isUnagreedUserPlan(item, names) ? USER_PLAN_TAG : ""}${item.location ? `＠${item.location}` : ""}`);
