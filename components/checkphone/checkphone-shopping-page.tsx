@@ -1,7 +1,7 @@
 "use client";
 
 import { ShoppingBag as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, Heart, RefreshCw, Search, ShoppingBag, Store, Trash2, Truck, ShoppingCart, Home, User, Star, Plus, type LucideIcon } from "lucide-react";
@@ -9,7 +9,7 @@ import { CheckPhoneBilingualText, normalizeCheckPhoneText } from "@/components/c
 import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
 import { ConfirmDialog } from "@/components/ui";
 import type { Character } from "@/lib/character-types";
-import { formatMoney, mainCurrency, parseMoneyLabel } from "@/lib/checkphone-money";
+import { currencyOfLabel, formatMoney, mainCurrency, parseMoneyLabel } from "@/lib/checkphone-money";
 import { resolveCharacterCurrency } from "@/lib/currency";
 import { shoppingQuantityOf } from "@/lib/shopping-price-display";
 import type {
@@ -106,6 +106,15 @@ function calculateShoppingDiscount(items: CheckPhoneShoppingCartItem[], orderAmo
   return Math.floor(orderAmount * rate * 100) / 100;
 }
 
+/** 件數：「1,200」是一千兩百件，不是一件 */
+function getShoppingQuantity(label?: string): number {
+  return shoppingQuantityOf(label?.replace(/(\d)[,，](?=\d{3}(?!\d))/g, "$1"));
+}
+
+function countShoppingItems(items: CheckPhoneShoppingOrderItem[]): number {
+  return items.reduce((sum, item) => sum + getShoppingQuantity(item.quantityLabel), 0);
+}
+
 function getShoppingRating(product: ShoppingProductDetail): string {
   const seed = `${product.title}:${product.merchantLabel}:${product.priceLabel}`;
   return (4.5 + (getStableShoppingHash(seed) % 6) / 10).toFixed(1);
@@ -122,10 +131,12 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const clearedRef = useRef(false);
   const [translationPreview, setTranslationPreview] = useState<ShoppingTranslationPreview | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    clearedRef.current = false;
     setLoaded(false);
     setError(null);
     setDebugRawOutput(null);
@@ -136,8 +147,9 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
     setTranslationPreview(null);
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneShoppingPayload>(character.id, "shopping");
-      if (cancelled) return;
-      setSnapshot(cached);
+      // 讀到之前已經清空，或已經有剛重新整理的，就不用這份舊的
+      if (cancelled || clearedRef.current) return;
+      setSnapshot((current) => current ?? cached);
       setLoaded(true);
     })();
     return () => {
@@ -185,6 +197,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
 
   async function handleClear() {
     if (loading) return;
+    clearedRef.current = true;
     await clearPhoneSnapshot(character.id, "shopping");
     setSnapshot(null);
     setSelectedTab("home");
@@ -205,17 +218,17 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
   const cartCurrency = mainCurrency((payload?.cartItems ?? []).map((item) => item.priceLabel), resolveCharacterCurrency(character.id).symbol);
   const cartTotals = useMemo(() => {
     const cartItems = payload?.cartItems ?? [];
-    const orderAmount = cartItems.reduce(
-      (sum, item) => sum + Math.abs(parseMoneyLabel(item.priceLabel)) * (shoppingQuantityOf(item.quantityLabel) || 1),
-      0,
-    );
+    // 不同幣別不能直接相加，只加跟合計同一種（或沒寫幣別）的
+    const orderAmount = cartItems
+      .filter((item) => (currencyOfLabel(item.priceLabel) ?? cartCurrency) === cartCurrency)
+      .reduce((sum, item) => sum + Math.abs(parseMoneyLabel(item.priceLabel)) * getShoppingQuantity(item.quantityLabel), 0);
     const discount = calculateShoppingDiscount(cartItems, orderAmount);
     return {
       orderAmount,
       discount,
       totalPayment: Math.max(0, orderAmount - discount),
     };
-  }, [payload?.cartItems]);
+  }, [payload?.cartItems, cartCurrency]);
 
   const subtitle = selectedProduct
     ? selectedProduct.tagLabel
@@ -287,7 +300,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
               <button type="button" onClick={handleRefresh} aria-label="重新整理" style={{ position: "relative", width: "40px", height: "40px", borderRadius: "50%", border: "1px solid var(--cph-rule)", background: "var(--cp-surface, #fff)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--cph-ink, #333)" }}>
                 <RefreshCw size={18} strokeWidth={2.5} className={loading ? "cp-spin" : ""} />
               </button>
-              <button type="button" onClick={() => setConfirmClearOpen(true)} aria-label="清除這頁內容" style={{ width: "40px", height: "40px", borderRadius: "50%", border: "1px solid var(--cph-rule)", background: "var(--cp-surface, #fff)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--cph-ink, #333)" }}>
+              <button type="button" onClick={() => setConfirmClearOpen(true)} disabled={loading} aria-label="清除這頁內容" style={{ width: "40px", height: "40px", borderRadius: "50%", border: "1px solid var(--cph-rule)", background: "var(--cp-surface, #fff)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--cph-ink, #333)" }}>
                 <Trash2 size={17} strokeWidth={2.25} />
               </button>
             </div>
@@ -401,7 +414,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                           <span style={{ fontSize: "calc(14px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "bold" }}>{item.priceLabel}</span>
                           <div style={{ display: "flex", alignItems: "center", gap: "8px", background: "var(--cp-control, #f9f9f9)", borderRadius: "14px", padding: "4px 8px" }}>
                             <span style={{ color: "var(--cph-text, #666)", fontSize: "calc(12px*var(--app-text-scale,1))" }}>-</span>
-                            <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>{item.quantityLabel?.replace(/[^0-9]/g, "") || "1"}</span>
+                            <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>{getShoppingQuantity(item.quantityLabel)}</span>
                             <span style={{ color: "var(--cph-ink, #333)", fontSize: "calc(12px*var(--app-text-scale,1))" }}>+</span>
                           </div>
                         </div>
@@ -454,7 +467,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                           <div style={{ display: "flex", flexDirection: "column", transform: "translateY(10px)" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                               <span style={{ flex: 1, minWidth: 0, fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #333)" }}>{renderShoppingCardText(order.summary)}</span>
-                              <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)", whiteSpace: "nowrap" }}>{order.items.length} 件</span>
+                              <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)", whiteSpace: "nowrap" }}>{countShoppingItems(order.items)} 件</span>
                             </div>
                             <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #888)", marginTop: "4px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{order.timeLabel}</span>
                           </div>
@@ -630,7 +643,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                       <strong style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)", display: "block", lineHeight: 1.32, overflow: "visible", whiteSpace: "normal" }}><CheckPhoneBilingualText text={item.title} tone="shopping" /></strong>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "4px" }}>
                         <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "bold" }}>{item.priceLabel}</span>
-                        <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>x {item.quantityLabel?.replace(/[^0-9]/g, "") || "1"}</span>
+                        <span style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>x {getShoppingQuantity(item.quantityLabel)}</span>
                       </div>
                     </div>
                   </button>
@@ -647,7 +660,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
                <div style={{ background: "var(--cp-surface, #fff)", borderRadius: "20px", padding: "20px", boxShadow: "0 4px 20px rgba(0,0,0,0.02)", marginTop: "auto" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #666)", marginBottom: "12px" }}>
                     <span>商品數</span>
-                    <span style={{ color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)" }}>{activeOrder.items.length}</span>
+                    <span style={{ color: "var(--cph-ink, #222)", fontWeight: "var(--float-weight, 400)" }}>{countShoppingItems(activeOrder.items)}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "calc(16px*var(--app-text-scale,1))", color: "var(--cph-ink, #222)", fontWeight: "bold", borderTop: "1px dashed #eee", paddingTop: "16px" }}>
                     <span>實付金額</span>

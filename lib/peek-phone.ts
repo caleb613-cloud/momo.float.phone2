@@ -13,10 +13,13 @@ import { loadLedger, monthKey, summarizeMonth } from "./ledger";
 import { dueWords, loadVocab } from "./vocab";
 import { localDateString } from "./future-letters";
 import { loadCalendarWeekPlan } from "./calendar-storage";
-import { getWeekStartIso } from "./calendar-utils";
+import { getWeekStartIso, timeToMinutes } from "./calendar-utils";
 import { fillCardNames } from "./user-macro";
 import { buildCompanionContext } from "./companion-context";
 import { meetingInviteAllowed } from "./world-setting-priority";
+import { clipText } from "./clip-text";
+import { beginGenerationRun } from "./generation-runs";
+import { isCharacterGone } from "./gone";
 
 export const PEEK_PREFS_KEY = "float_peek_prefs_v1";
 export const PEEK_HISTORY_KEY = "float_peek_history_v1";
@@ -102,6 +105,8 @@ export function getPeekPrefs(characterId: string): PeekPrefs {
 }
 
 export function setPeekPrefs(characterId: string, prefs: PeekPrefs): void {
+  // 關掉就是不給看了：還在等的那次作廢，再打開要重新按
+  if (!prefs.enabled) dropPeekRun(characterId);
   const all = readJson<Record<string, PeekPrefs>>(PEEK_PREFS_KEY, {});
   const base = all && typeof all === "object" && !Array.isArray(all) ? all : {};
   kvSet(PEEK_PREFS_KEY, JSON.stringify({ ...base, [characterId]: { enabled: prefs.enabled, sources: prefs.sources.filter(isSourceId) } }));
@@ -132,7 +137,7 @@ function savePeekRecord(characterId: string, record: PeekRecord): void {
 
 function clip(value: string, max: number): string {
   const text = value.replace(/\s+/g, " ").trim();
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  return text.length > max ? `${clipText(text, max - 1)}…` : text;
 }
 
 /** 最少要看幾個：只有一個來源有內容時，一步就夠 */
@@ -148,10 +153,10 @@ export function upcomingItems<T extends PlannedItem>(items: T[], now: Date): T[]
     const [y, mo, d] = item.date.split("-").map(Number);
     const end = item.endTime || item.startTime;
     const [h, mi] = (end || "23:59").split(":").map(Number);
-    return new Date(y, mo - 1, d + (end && end < item.startTime ? 1 : 0), h, mi).getTime();
+    return new Date(y, mo - 1, d + (end && timeToMinutes(end) < timeToMinutes(item.startTime) ? 1 : 0), h, mi).getTime();
   };
   return items.filter(item => endOf(item) > now.getTime())
-    .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`));
+    .sort((a, b) => a.date.localeCompare(b.date) || timeToMinutes(a.startTime) - timeToMinutes(b.startTime) || a.startTime.localeCompare(b.startTime));
 }
 
 /** 各來源的短摘要；沒資料的來源不回傳（也就不會出現在可選 app 內）。 */
@@ -170,7 +175,10 @@ export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date
           .map(p => `「${clip(p.text ?? "", 24)}」`);
         if (lines.length) out.threads = `最近發的脆：${lines.join("、")}`;
       } else if (id === "calendar") {
-        const plans = [getWeekStartIso(now), getWeekStartIso(new Date(now.getTime() + 7 * 86400000))]
+        // 照日期加七天：換日光時間那週不是剛好 168 小時
+        const nextWeek = new Date(now);
+        nextWeek.setDate(nextWeek.getDate() + 7);
+        const plans = [getWeekStartIso(now), getWeekStartIso(nextWeek)]
           .map(w => loadCalendarWeekPlan("user", "self", w));
         const coming = upcomingItems(plans.flatMap(p => p?.items ?? []), now);
         const off = new Set(characterId ? cancelledPlanItems(characterId, coming, now.getTime()) : []);
@@ -229,9 +237,35 @@ export function parsePeekOutput(
 
 export type PeekGenResult =
   | { ok: true; steps: PeekStep[]; closing: string; sources: PeekSourceId[] }
-  | { ok: false; reason: "empty" | "failed" };
+  /** off：等的時候關掉過，這次不算 */
+  | { ok: false; reason: "empty" | "failed" | "off" };
 
-export async function generatePeek(characterId: string, now: Date = new Date()): Promise<PeekGenResult> {
+/** 正在等的那次放在畫面外面：離開再回來接同一次，不會再送。畫面用 isGenerationRunning("peek:編號") 看 */
+type PeekRun = { result: Promise<PeekGenResult>; end: () => void };
+const peekRuns = new Map<string, PeekRun>();
+
+function dropPeekRun(characterId: string): void {
+  const run = peekRuns.get(characterId);
+  peekRuns.delete(characterId);
+  run?.end();
+}
+
+export function generatePeek(characterId: string, now: Date = new Date()): Promise<PeekGenResult> {
+  const going = peekRuns.get(characterId);
+  if (going) return going.result;
+  const run: PeekRun = {
+    end: beginGenerationRun(`peek:${characterId}`),
+    result: requestPeek(characterId, now).catch((): PeekGenResult => ({ ok: false, reason: "failed" })).then((result): PeekGenResult => {
+      if (peekRuns.get(characterId) !== run) return { ok: false, reason: "off" };
+      dropPeekRun(characterId);
+      return result;
+    }),
+  };
+  peekRuns.set(characterId, run);
+  return run.result;
+}
+
+async function requestPeek(characterId: string, now: Date): Promise<PeekGenResult> {
   const prefs = getPeekPrefs(characterId);
   if (!prefs.enabled || !canPeek(characterId)) return { ok: false, reason: "failed" };
   const summaries = collectPeekSummaries(prefs.sources, now, characterId);
@@ -278,6 +312,8 @@ export async function generatePeek(characterId: string, now: Date = new Date()):
 }
 
 function pushToChat(characterId: string, role: "system" | "assistant", content: string): void {
+  // 等的時候角色被刪了：不替他重新開一個私聊
+  if (!content || isCharacterGone(characterId)) return;
   try {
     const session = createOrGetSession(characterId);
     pushChatMessage({ sessionId: session.id, role, content });
@@ -294,6 +330,7 @@ export function pushPeekFailure(characterId: string): void {
 
 /** 播完或被搶回：存歷史、聊天室只留不含細節的一句，沒被搶回才送他的收尾話。被搶回的只存播過的，收尾不存。 */
 export function finishPeek(characterId: string, steps: PeekStep[], closing: string, grabbed: boolean): void {
+  if (isCharacterGone(characterId)) return;
   const remote = isRemotePeek(characterId);
   savePeekRecord(characterId, {
     id: `peek_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,

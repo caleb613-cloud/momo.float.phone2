@@ -3,6 +3,7 @@ import { DurableTable, readWithReopen } from "./durable-table";
 import { CHECKPHONE_APP_SPECS, type CheckPhoneAppId, type CheckPhoneManifest, type CheckPhoneSnapshot } from "./checkphone-config";
 import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 import { formatPromptTimestamp } from "./prompt-time";
+import { compareTime } from "./time-order";
 
 type CheckPhoneManifestRow = CheckPhoneManifest;
 type CheckPhoneSnapshotRow = CheckPhoneSnapshot;
@@ -42,6 +43,16 @@ const snapshotWrites = new DurableTable<CheckPhoneSnapshotRow>(db, db.snapshots,
 const manifestCache = new Map<string, CheckPhoneManifest>();
 const snapshotCache = new Map<string, CheckPhoneSnapshot>();
 let hydrated = false;
+
+// 讀資料庫要等；等的時候又存過或清過，晚到的舊資料不能蓋回來
+const touched = new Map<string, number>();
+let touchCount = 0;
+const manifestMark = (characterId: string) => `manifest|${characterId}`;
+const snapshotMark = (key: string) => `snapshot|${key}`;
+const touch = (mark: string) => { touched.set(mark, ++touchCount); };
+const touchedSince = (mark: string, from: number) => (touched.get(mark) ?? 0) > from;
+/** 清了、資料庫還沒真的刪掉的：這段時間當成沒有 */
+const clearing = new Set<string>();
 
 function projectionStorageKey(characterId: string): string {
   return `${CHECKPHONE_EVENT_PREFIX}${characterId}`;
@@ -122,8 +133,9 @@ export const CHECKPHONE_PEEK_MERGE_MS = 30 * 60 * 1000;
  * 一次批次生成好幾個 App、還沒點開的不算。時間用打開的時間，不是內容生成的時間。
  */
 export function recordCheckPhonePeek(characterIdRaw: string, appId: CheckPhoneAppId, at: Date = new Date()): boolean {
-  const characterId = cleanEventText(characterIdRaw, 160);
-  if (!characterId) return false;
+  // 編號照原樣當鍵：截短會讀不回來，還會跟別人撞在一起
+  const characterId = characterIdRaw;
+  if (!characterId.trim()) return false;
   const spec = CHECKPHONE_APP_SPECS[appId];
   if (!spec) return false;
 
@@ -141,7 +153,7 @@ export function recordCheckPhonePeek(characterIdRaw: string, appId: CheckPhoneAp
     timestamp,
     content: `${formattedTime ? `[查手機 ${formattedTime}]` : "[查手機]"} {{user}}偷窺了{{char}}的手機的${label}APP。`,
   };
-  saveProjectionEventsByKey(key, [entry, ...current.filter(item => item.id !== entry.id)]);
+  saveProjectionEventsByKey(key, [...current.filter(item => item.id !== entry.id), entry]);
   return true;
 }
 
@@ -162,6 +174,7 @@ export async function setCheckPhoneViewingApp(characterId: string | null, appId:
 
 export async function hydrateCheckPhoneStorage(): Promise<void> {
   if (hydrated || typeof window === "undefined") return;
+  const from = touchCount;
   try {
     const [rows, snapshots] = await readWithReopen(db, () => Promise.all([
       db.manifests.toArray(),
@@ -169,10 +182,12 @@ export async function hydrateCheckPhoneStorage(): Promise<void> {
     ]));
     hydrated = true;
     for (const row of rows) {
-      manifestCache.set(row.characterId, row);
+      const mark = manifestMark(row.characterId);
+      if (!clearing.has(mark) && !touchedSince(mark, from)) manifestCache.set(row.characterId, row);
     }
     for (const row of snapshots) {
-      snapshotCache.set(row.id, row);
+      const mark = snapshotMark(row.id);
+      if (!clearing.has(mark) && !touchedSince(mark, from)) snapshotCache.set(row.id, row);
     }
   } catch (error) {
     console.warn("[CheckPhoneStorage] hydrate error:", error);
@@ -186,8 +201,12 @@ export function readPhoneManifestCache(characterId: string): CheckPhoneManifest 
 export async function loadPhoneManifest(characterId: string): Promise<CheckPhoneManifest | null> {
   const cached = manifestCache.get(characterId);
   if (cached) return cached;
+  const mark = manifestMark(characterId);
+  if (clearing.has(mark)) return null;
+  const from = touchCount;
   try {
     const row = await readWithReopen(db, () => db.manifests.get(characterId));
+    if (touchedSince(mark, from)) return manifestCache.get(characterId) ?? null;
     if (row) {
       manifestCache.set(characterId, row);
       return row;
@@ -200,6 +219,8 @@ export async function loadPhoneManifest(characterId: string): Promise<CheckPhone
 
 export async function savePhoneManifest(manifest: CheckPhoneManifest): Promise<void> {
   manifestCache.set(manifest.characterId, manifest);
+  touch(manifestMark(manifest.characterId));
+  clearing.delete(manifestMark(manifest.characterId));
   try {
     await manifestWrites.put(manifest);
   } catch (error) {
@@ -208,9 +229,13 @@ export async function savePhoneManifest(manifest: CheckPhoneManifest): Promise<v
 }
 
 export async function clearPhoneManifest(characterId: string): Promise<void> {
+  const mark = manifestMark(characterId);
   manifestCache.delete(characterId);
+  touch(mark);
+  clearing.add(mark);
   try {
     await manifestWrites.deleteMany([characterId]);
+    clearing.delete(mark);
   } catch (error) {
     console.warn("[CheckPhoneStorage] clear manifest error:", error);
   }
@@ -234,8 +259,12 @@ export async function loadPhoneSnapshot<AppPayload = unknown>(
   const key = snapshotKey(characterId, appId);
   const cached = snapshotCache.get(key);
   if (cached) return cached as CheckPhoneSnapshot<AppPayload>;
+  const mark = snapshotMark(key);
+  if (clearing.has(mark)) return null;
+  const from = touchCount;
   try {
     const row = await readWithReopen(db, () => db.snapshots.get(key));
+    if (touchedSince(mark, from)) return readPhoneSnapshotCache<AppPayload>(characterId, appId);
     if (row) {
       snapshotCache.set(key, row);
       return row as CheckPhoneSnapshot<AppPayload>;
@@ -248,6 +277,8 @@ export async function loadPhoneSnapshot<AppPayload = unknown>(
 
 export async function savePhoneSnapshot<AppPayload = unknown>(snapshot: CheckPhoneSnapshot<AppPayload>): Promise<void> {
   snapshotCache.set(snapshot.id, snapshot as CheckPhoneSnapshot);
+  touch(snapshotMark(snapshot.id));
+  clearing.delete(snapshotMark(snapshot.id));
   try {
     await snapshotWrites.put(snapshot as CheckPhoneSnapshot);
   } catch (error) {
@@ -260,9 +291,13 @@ export async function savePhoneSnapshot<AppPayload = unknown>(snapshot: CheckPho
 
 export async function clearPhoneSnapshot(characterId: string, appId: CheckPhoneAppId): Promise<void> {
   const key = snapshotKey(characterId, appId);
+  const mark = snapshotMark(key);
   snapshotCache.delete(key);
+  touch(mark);
+  clearing.add(mark);
   try {
     await snapshotWrites.deleteMany([key]);
+    clearing.delete(mark);
   } catch (error) {
     console.warn("[CheckPhoneStorage] clear snapshot error:", error);
   }
@@ -292,5 +327,5 @@ export function loadCheckPhoneProjectionEntries(
 ): CheckPhoneProjectionEntry[] {
   const entries = loadProjectionEventsByKey(projectionStorageKey(characterId));
   if (!options?.afterTimestamp) return entries;
-  return entries.filter(entry => entry.timestamp > options.afterTimestamp!);
+  return entries.filter(entry => compareTime(entry.timestamp, options.afterTimestamp!) > 0);
 }
