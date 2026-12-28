@@ -18,7 +18,7 @@ export function HisLettersToggle({ characterId }: { characterId: string }) {
   return <Toggle checked={on} onChange={next => setHisLettersOn(characterId, next)} label="他會主動寫信給你" />;
 }
 
-/** 「至少隔 ＿ 天」：跟開關、自動用 API 頁同一份；關著的時候不顯示 */
+/** 「至少隔 ＿ 天」：跟開關、主動功能 頁同一份；關著的時候不顯示 */
 export function HisLetterDays({ characterId }: { characterId: string }) {
   const [days, setDays] = useState(0);
   useEffect(() => {

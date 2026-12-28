@@ -16,7 +16,7 @@ export const WORLD_BOOK_SCENES: Array<{ id: WorldBookScene; label: string }> = [
 
 export const DEFAULT_WORLD_BOOK_SCENES: WorldBookScene[] = ["private", "proactive", "group", "offline", "other_apps"];
 
-const PROACTIVE_TAGS = new Set(["followup", "idle_wake", "timed_wake", "user_timed_wake", "period_care"]);
+const PROACTIVE_TAGS = new Set(["followup", "idle_wake", "timed_wake", "user_timed_wake", "period_care", "group_aftertalk"]);
 
 export function sanitizeWorldBookScenes(value: unknown): WorldBookScene[] | undefined {
     if (!Array.isArray(value)) return undefined;

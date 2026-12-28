@@ -231,7 +231,7 @@ function parseCheckPhoneTimeRank(timeLabel: string): number {
     return makeDate(new Date(todayStart.getTime() - 2 * 86_400_000), beforeYesterdayTime[1], beforeYesterdayTime[2]);
   }
 
-  const weekdayTime = label.match(/^(星期|周)([日一二三四五六])\s*(\d{1,2}):(\d{2})$/);
+  const weekdayTime = label.match(/^(星期|[周週])([日一二三四五六])\s*(\d{1,2}):(\d{2})$/);
   if (weekdayTime) {
     const weekdayMap: Record<string, number> = { 日: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
     const targetDay = weekdayMap[weekdayTime[2]];
@@ -239,7 +239,7 @@ function parseCheckPhoneTimeRank(timeLabel: string): number {
     return makeDate(new Date(todayStart.getTime() - diff * 86_400_000), weekdayTime[3], weekdayTime[4]);
   }
 
-  const weekdayOnly = label.match(/^(星期|周)([日一二三四五六])$/);
+  const weekdayOnly = label.match(/^(星期|[周週])([日一二三四五六])$/);
   if (weekdayOnly) {
     const weekdayMap: Record<string, number> = { 日: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
     const targetDay = weekdayMap[weekdayOnly[2]];

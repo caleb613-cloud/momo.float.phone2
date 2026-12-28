@@ -25,6 +25,9 @@ import { generateAnnotationBatch, generateReadingChat, parseReadingDiscussRespon
 import { loadChatMessages, pushChatMessage, deleteChatMessage, editChatMessage, loadChatContacts, createOrGetSession, isReadingDiscussMessage, hydrateChatStorage } from "@/lib/chat-storage";
 import type { ChatMessage, ChatSession } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { isHiddenIn, orderByCharacter, visibleIdIn } from "@/lib/character-view";
+import { useCharacterView } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { hydrateKvDb } from "@/lib/kv-db";
 import { parseAIResponse } from "@/lib/rich-message-parser";
 import { MessageBubble } from "@/components/chat/message-bubble";
@@ -239,7 +242,16 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     const [txtPage, setTxtPage] = useState(0);
     const [annotations, setAnnotations] = useState<ReadingAnnotation[]>([]);
     const [generating, setGenerating] = useState(false);
-    const [companionId, setCompanionId] = useState<string | null>(null);
+    /** 這本書記著的陪讀角色；存進度只存他。他在閱讀裡隱藏時先換下一位（companionId），取消隱藏就回到他 */
+    const [savedCompanionId, setCompanionId] = useState<string | null>(null);
+    const [allCompanions, setAllCompanions] = useState<(ReturnType<typeof loadChatContacts>[number] & { char: Character })[]>([]);
+    const characterView = useCharacterView();
+    const enrichedContacts = useMemo(
+        () => orderByCharacter(allCompanions, c => c.characterId).filter(c => !isHiddenIn("reading", c.characterId)),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [allCompanions, characterView],
+    );
+    const companionId = (savedCompanionId && visibleIdIn("reading", savedCompanionId, allCompanions.map(c => c.char))) || null;
     const [immersive, setImmersive] = useState(true);
     const footerRef = useRef<HTMLElement>(null);
     const [footerLift, setFooterLift] = useState(0);
@@ -336,8 +348,6 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     const [flipAnim, setFlipAnim] = useState<{ direction: 'forward' | 'backward'; items: TxtPageItem[]; id: number } | null>(null);
     const flipIdRef = useRef(0);
 
-    const [enrichedContacts, setEnrichedContacts] = useState<(ReturnType<typeof loadChatContacts>[number] & { char: Character })[]>([]);
-
     // 陪讀選角清單：storage 可能尚未 hydrate，mount 時讀到空清單不能就此定案。
     // 每次開啟 picker 前重新載入；contacts 為空時 fallback 列出全部角色。
     const refreshCompanionOptions = useCallback(async () => {
@@ -350,8 +360,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         if (enriched.length === 0 && chars.length > 0) {
             enriched = chars.map(char => ({ characterId: char.id, char })) as typeof enriched;
         }
-        setEnrichedContacts(enriched);
-        return enriched;
+        setAllCompanions(enriched);
     }, []);
 
     useEffect(() => {
@@ -360,10 +369,10 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
 
     // 清單晚到（hydrate 後）時補上預設陪讀角色，避免停在「選擇陪讀角色」
     useEffect(() => {
-        if (!companionId && enrichedContacts.length > 0) {
+        if (!savedCompanionId && enrichedContacts.length > 0) {
             setCompanionId(enrichedContacts[0].characterId);
         }
-    }, [companionId, enrichedContacts]);
+    }, [savedCompanionId, enrichedContacts]);
 
     useEffect(() => {
         const nextSize = isPdf ? 5 : 50;
@@ -2062,7 +2071,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             bookId: book.id,
             chapterIndex,
             scrollPosition,
-            companionCharacterId: companionId || undefined,
+            companionCharacterId: savedCompanionId || undefined,
             progressFraction,
             progressCurrent,
             progressTotal,
@@ -2071,7 +2080,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             lastReadAt: new Date().toISOString(),
         };
         saveProgress(progress);
-    }, [book.id, chapterIndex, chapters.length, chaptersLoaded, companionId, isPdf, isScrollMode, pdfCurrentPage, pdfTotalPages, scrollFraction, txtPage, txtTotalPages]);
+    }, [book.id, chapterIndex, chapters.length, chaptersLoaded, savedCompanionId, isPdf, isScrollMode, pdfCurrentPage, pdfTotalPages, scrollFraction, txtPage, txtTotalPages]);
 
     useEffect(() => {
         setTxtPage((prev) => Math.min(prev, Math.max(0, txtTotalPages - 1)));
@@ -2335,7 +2344,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 >
                     <div className="chat-contact-list" style={{ padding: "4px 6px" }}>
                         {enrichedContacts.length === 0 && (
-                            <div className="ts-13" style={{ padding: "8px 4px", color: "var(--c-icon)" }}>還沒有角色，請先在角色頁新增</div>
+                            <div className="ts-13" style={{ padding: "8px 4px", color: "var(--c-icon)" }}><NoOneHere hidden={allCompanions.length > 0}>還沒有角色，請先在角色頁新增</NoOneHere></div>
                         )}
                         {enrichedContacts.map(c => (
                             <div

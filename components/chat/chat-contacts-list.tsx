@@ -6,6 +6,7 @@ import { addFriend } from "@/lib/add-friend";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import { Character } from "@/lib/character-types";
 import { loadMomentPosts } from "@/lib/moments-storage";
 import {
@@ -507,7 +508,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                                 </div>
                             </div>
                             <AddFriendCandidates
-                                characters={chars}
+                                characters={orderCharacters(chars)}
                                 contactIds={new Set(contacts.map(c => c.characterId))}
                                 query={addQuery}
                                 onPick={setAddResult}

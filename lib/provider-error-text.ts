@@ -27,6 +27,10 @@ export function normalizeProviderErrorText(text: string): string {
 export const NO_API_MESSAGE = "還沒有可用的 API，先到「API 設定」加一組";
 export const MISSING_API_KEY_MESSAGE = "這組 API 還沒填 API Key，到「API 設定」補上";
 export const MISSING_API_URL_MESSAGE = "這組 API 還沒填 Base URL，到「API 設定」補上";
+/** 這個 App 的角色全都隱藏了（設定 › 角色顯示） */
+export const ALL_HIDDEN_MESSAGE = "這裡的角色都隱藏了，到「角色顯示」打開";
+/** 上面已經有標題寫「角色都隱藏了」時用 */
+export const SHOW_HIDDEN_MESSAGE = "到「角色顯示」打開，紀錄都還在";
 export const BOUND_API_GONE_MESSAGE = "原本選的 API 已經刪掉了，到「API 套用規則」重選";
 
 /** 對話引擎的錯誤把原文另外收在 rawMessage；要認代碼時讀這個。 */
@@ -38,7 +42,8 @@ export function rawErrorMessage(error: unknown): string {
 }
 
 /** 句子裡指到哪一頁設定；沒指到就回傳 null。 */
-export function settingsPageForMessage(text: string): "api" | "binding" | "data" | "imageGeneration" | null {
+export function settingsPageForMessage(text: string): "api" | "binding" | "data" | "imageGeneration" | "characterView" | null {
+    if (text.includes("到「角色顯示」")) return "characterView";
     if (text.includes("到「資料管理」")) return "data";
     if (text.includes("「影像生成 API」")) return "imageGeneration";
     if (text.includes("「API 套用規則」")) return "binding";

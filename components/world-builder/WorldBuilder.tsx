@@ -13,6 +13,7 @@ import SettingsModal, { useSceneSettings, isLightTheme } from "./SettingsModal";
 import SceneSaveLoadModal from "./SceneSaveLoadModal";
 import { hydrateKvDb } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
 import type { Character } from "@/lib/character-types";
 import { APP_PLAIN_DESCRIPTIONS } from "@/lib/desktop-config";
 import { isIOSStandaloneWebApp, readSafeAreaInsets } from "@/lib/ios-standalone";
@@ -44,6 +45,7 @@ export default function WorldBuilder() {
   const [userModels, setUserModels] = useState<UserModel[]>([]);
   // 角色庫（獨立視窗頁面需先水合 kv 才能讀到）
   const [characters, setCharacters] = useState<Character[]>([]);
+  const pickable = useVisibleCharacters("worldbuilder", characters);
   // 點選化身名牌彈出的角色簡介卡
   const [avatarCardId, setAvatarCardId] = useState<string | null>(null);
   const [showInitialBoot, setShowInitialBoot] = useState(true);
@@ -321,7 +323,13 @@ export default function WorldBuilder() {
       <GenerateModal
         open={showGenerate}
         categories={allCategories}
-        characters={characters}
+        characters={pickable}
+        onShowCharacters={pickable.length === 0 && characters.length > 0 ? () => {
+          // 這頁是另開的：請原本的 Float 打開那一頁，再照平常的方式離開
+          try { window.opener?.dispatchEvent(new window.opener.CustomEvent("mascot-navigate", { detail: { app: "settings", mode: "characterView" } })); } catch { /* 原本的視窗已經不在 */ }
+          setShowGenerate(false);
+          handleBack();
+        } : undefined}
         onClose={() => setShowGenerate(false)}
         onModelAdded={loadUserModels}
       />

@@ -1,4 +1,4 @@
-// lib/auto-api.ts — 「自動用 API」頁：把不用她按就會呼叫模型的功能列在一起。
+// lib/auto-api.ts — 「主動功能」頁：把不用她按就會呼叫模型的功能列在一起。
 // 只讀寫各功能原本的設定，不另存一份；這裡只多記一件事：是不是全部暫停中。
 import { INVITE_INTERVAL_MAX, canInvite, getInviteInterval, setInviteInterval } from "./float-invites";
 import { canAutoSchedule, isAutoScheduleEnabled, setAutoScheduleEnabled } from "./auto-schedule";
@@ -7,6 +7,7 @@ import { loadCharWallet, setCharWalletEnabled } from "./char-wallet";
 import { loadCustomAppTasks } from "./custom-app-host-api";
 import { loadDiaryEntryTimerSettings, saveDiaryEntryTimerSettings } from "./diary-entry-storage";
 import { applyDiaryTimerPatch, resolveDiaryTimerIds } from "./diary-entry-timer-plan";
+import { AFTERTALK_CAP_MAX, aftertalkUsedLately, getAftertalkCap, isAftertalkOn, setAftertalkCap, setAftertalkOn } from "./group-aftertalk";
 import { HIS_LETTER_DAYS, HIS_LETTER_DAYS_MAX, getHisLetterDays, isHisLettersOn, setHisLetterDays, setHisLettersOn } from "./his-letters";
 import { loadIdleReconnectRules } from "./idle-reconnect-storage";
 import { loadCalendarConfig, saveCalendarConfig } from "./calendar-storage";
@@ -77,6 +78,7 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
   const diaries = people(id => diaryIds.includes(id) ? 1 : 0);
   const care = loadMenstrualConfig();
   const cares = people(id => care.periodCareEnabled && care.periodCareCharacterIds.includes(id) ? 1 : 0);
+  const aftertalks = people(id => isAftertalkOn(id) ? 1 : 0), aftertalkCap = getAftertalkCap(), aftertalkUsed = aftertalkUsedLately(7);
   const calendar = loadCalendarConfig();
   const reminders = loadIdleReconnectRules().length + loadTimedWakeSchedules().length;
   const tasks = loadCustomAppTasks().length;
@@ -90,6 +92,7 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
     { id: "letter", group: "reach", name: "主動寫信", desc: "想寫的時候，跟著回覆一起寫", ...each(letters), cost: "不多用，算在那則回覆裡", people: letters, setPerson: (id, value) => { if (value > 0) setHisLetterDays(id, value); setHisLettersOn(id, value > 0); }, days: { max: HIS_LETTER_DAYS_MAX, preset: HIS_LETTER_DAYS, keep: getHisLetterDays } },
     { id: "followup", group: "reach", name: "沒回時追著傳", desc: `他的「${followUp.anxietyFieldName}」到 ${followUp.anxietyThreshold} 才會追`, on: true, status: "看心情", cost: "追一次用 1 次", where: "聊天 › 主頁 › 追發規則與延遲控制" },
     { id: "reminder", group: "reach", name: "冷場和定時訊息", desc: "你排好他什麼時候來找你", on: reminders > 0, status: reminders ? `${reminders} 個` : "沒有", cost: reminders ? "每到一次時間用 1 次" : none, where: "聊天 › 主頁 › 離線推送與定時訊息" },
+    { id: "aftertalk", group: "reach", name: "群聊完私下找你", desc: "群裡聊得夠多，停下來後才可能", ...each(aftertalks), cost: `${aftertalks.some(p => p.value) ? `一次用 1 次，一天最多 ${aftertalkCap} 次` : none}。最近 7 天用了 ${aftertalkUsed} 次`, people: aftertalks, setPerson: (id, value) => setAftertalkOn(id, value > 0), number: { label: "一天最多", unit: "次", value: aftertalkCap, min: 1, max: AFTERTALK_CAP_MAX, set: setAftertalkCap } },
     { id: "care", group: "reach", name: "經期關心", desc: "快來、正在來、結束時問候你", ...each(cares), cost: cares.some(p => p.value) ? "每次週期每位最多 3 次" : none, people: cares, setPerson: (id, value) => {
       const now = loadMenstrualConfig();
       const ids = now.periodCareEnabled ? now.periodCareCharacterIds.filter(item => item !== id) : [];

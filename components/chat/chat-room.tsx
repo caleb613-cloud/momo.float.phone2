@@ -2,7 +2,7 @@
 
 import { restoreChatMessages } from "@/lib/chat-storage";
 import { saveFutureLetters } from "@/lib/future-letters";
-import { useReducer, forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useReducer, forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { ChatSession, ChatMessage, CHAT_APP_SETTINGS_UPDATED_EVENT, CHAT_INITIAL_VISIBLE_MESSAGE_COUNT, CHAT_LOAD_MORE_MESSAGE_COUNT, CHAT_REQUEST_REPLY_EVENT, loadChatAppSettings, loadChatMessages, loadChatContacts, loadChatSessions, saveChatSessions, pushChatMessage, updateChatMessage, deleteChatMessage, deleteChatMessagesFrom, deleteChatMessagesByIds, listChatMessagesToDelete, retractChatMessage, editChatMessage, updateMessageMediaData, replaceResponseBatchWithParts, replaceGroupResponseRound, isReadingDiscussMessage, isSystemInstructionMessage, getSystemInstructionDisplayContent, createResponseBatchId, createResponseRoundId, getLatestStateValues, getLatestCharacterStateValues, compareChatMessages, isSessionStreamingEnabled, resolveChatBackgroundImage, resolveChatUserAvatar } from "@/lib/chat-storage";
 import { cleanStreamText, splitStreamPreviewSegments, stripLiteralTexts, stripXmlTagBlocks } from "@/lib/stream-preview";
 import { withHiddenBlocksFolded } from "@/lib/hidden-blocks";
@@ -134,7 +134,8 @@ import {
     matchChatScreenEffectRule,
     rollChatDiceFace,
 } from "@/lib/chat-screen-effects";
-import { revealDelay, throwIfAborted } from "@/lib/abort-utils";
+import { throwIfAborted } from "@/lib/abort-utils";
+import { beginReveal, flushReveal, getRevealState, isRevealing, subscribeReveal, type Reveal } from "@/lib/reveal-queue";
 import { GENERATION_OTHER_TAB_MESSAGE, GenerationBusyError, beginGenerationRun, claimAcrossTabs, isAccidentalStop } from "@/lib/generation-runs";
 import { GENERATION_INPUT_RECOVERED_EVENT, beginGenerationJournal, giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
 import { GROUP_SELF_KEY, canGroupAdminAct, applyGroupAdminAction, buildGroupAdminNoticeText, getGroupMemberDisplayName, getGroupRole, groupSpeakBlock, isGroupMuted, resolveGroupMemberKeyByName, type GroupAdminAction } from "@/lib/group-admin";
@@ -404,6 +405,8 @@ type ActiveOfflineRun = { runId: string; controller: AbortController; startedAt:
 type GenerationRunGuard = {
     signal?: AbortSignal;
     isActive?: () => boolean;
+    /** 開始等模型的時間：第一則出現前要扣掉已經等過的。每輪出現完就重新算（動作做完還會再等一輪） */
+    clock?: { startedAt?: number };
 };
 
 type AssistantMessageDraft = Omit<ChatMessage, "id" | "createdAt" | "status"> & { status?: ChatMessage["status"] };
@@ -1336,6 +1339,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         return chars.find(c => c.id === session.contactId) || null;
     });
     const [isGenerating, setIsGenerating] = useState(false);
+    // 字都收到了，正在一則則出現：這時可以傳新訊息，剩下的會先放完
+    const revealState = useSyncExternalStore(subscribeReveal, () => getRevealState(session.id), () => undefined);
     const [offlineMode, setOfflineMode] = useState(false);
     const [theaterMode, setTheaterMode] = useState(() => kvGet(CHAT_THEATER_MODE_PREFIX + session.id) === "1");
     const [offlineTurns, setOfflineTurns] = useState<ChatOfflineTurn[]>([]);
@@ -1758,6 +1763,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     };
 
     const openMessageContextMenu = (msgId: string, _anchor?: ContextMenuAnchor) => {
+        // 要改、要重試、要刪：先把還沒出現的放完，才不會改完又冒出來
+        void flushReveal(session.id);
         setActiveOfflineTarget(null);
         setActiveMessageId(msgId);
     };
@@ -1775,6 +1782,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         };
         setChatActive(true, flushCallback);
         return () => { setChatActive(false); };
+    }, [session.id]);
+
+    const resumePendingReply = useCallback(() => {
+        if (!pendingReplyRequestRef.current) return;
+        pendingReplyRequestRef.current = false;
+        setTimeout(() => window.dispatchEvent(new CustomEvent(CHAT_REQUEST_REPLY_EVENT, { detail: { source: "queued", sessionId: session.id } })), 0);
     }, [session.id]);
 
     // --- Follow-up: listen for background service events ---
@@ -1805,10 +1818,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 if (activeGenerationRuns.has(session.id)) return;
                 setIsGenerating(false);
                 // 背景那輪期間被擋下的回覆請求（拉黑等事件）：等它收尾後補一次
-                if (pendingReplyRequestRef.current) {
-                    pendingReplyRequestRef.current = false;
-                    setTimeout(() => window.dispatchEvent(new CustomEvent(CHAT_REQUEST_REPLY_EVENT, { detail: { source: "queued", sessionId: session.id } })), 0);
-                }
+                resumePendingReply();
             }
         };
         window.addEventListener("followup-started", onStarted);
@@ -1882,6 +1892,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 isGeneratingRef.current = false;
                 setIsGenerating(false);
                 clearGenerationLock(session.id);
+                resumePendingReply();
             }
         };
         window.addEventListener(CHAT_BG_COMPLETE, handler);
@@ -2660,6 +2671,28 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         revealOptions?: { instantReveal?: boolean },
     ) => {
         throwIfGenerationStopped(guard);
+        const reveal = startReveal(guard, revealOptions?.instantReveal);
+        try { await publishGroupParts(results, msgsSetter, reveal, guard, roundReasoning); } finally { reveal.end(); }
+    };
+
+    /** 一輪回覆開始一則則出現 */
+    const startReveal = (guard?: GenerationRunGuard, instant?: boolean): Reveal => {
+        const reveal = beginReveal(session.id, { startedAt: guard?.clock?.startedAt, signal: guard?.signal, instant });
+        return { ...reveal, end: () => { reveal.end(); if (guard?.clock) guard.clock.startedAt = Date.now(); } };
+    };
+
+    /** 人已經離開這個聊天室：重新進來的那個畫面靠這個接上剛出現的那則 */
+    const tellReopenedRoom = (message: ChatMessage) => {
+        if (!mountedRef.current) window.dispatchEvent(new CustomEvent("followup-message-saved", { detail: { sessionId: session.id, message } }));
+    };
+
+    const publishGroupParts = async (
+        results: { characterId: string; characterName: string; responseText: string }[],
+        msgsSetter: typeof setMessages,
+        reveal: Reveal,
+        guard?: GenerationRunGuard,
+        roundReasoning?: string,
+    ) => {
         const responseRoundId = createResponseRoundId();
         const editableResponseText = buildEditableGroupRoundText(results);
         // 群聊一輪回覆只有一份思維鏈，掛到本輪第一條落庫訊息上
@@ -2678,7 +2711,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             currentStateByCharacter.set(characterId, latest);
             return latest;
         };
-        let isFirst = true;
         for (const r of results) {
             throwIfGenerationStopped(guard);
             // 被踢出或禁言中的角色本輪不再發聲
@@ -2751,11 +2783,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     continue;
                 }
                 if (part.mediaType === "group_admin_notice") {
-                    if (!isFirst && !revealOptions?.instantReveal) await revealDelay(800, guard?.signal);
+                    await reveal.wait(part, r.characterName);
                     throwIfGenerationStopped(guard);
                     const applied = applyAIGroupAdminAction(r.characterId, part.mediaData);
                     if (!applied) continue; // 無許可權/名字不合法：整個標籤靜默丟棄
-                    isFirst = false;
                     // 帶上段落自己的 batch 後設資料（與拍一拍同款）：
                     // 投影層按 batch 連續排布，缺了會被後續氣泡擠到整段末尾
                     const msg = pushChatMessage({
@@ -2773,15 +2804,15 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     });
                     savedAnyPart = true;
                     msgsSetter(prev => [...prev, msg]);
+                    tellReopenedRoom(msg);
                     continue;
                 }
                 // Poke: keep it as a poke media message so UI renders it as a system notice.
                 if (part.mediaType === "poke") {
                     const pokeSender = (part.mediaData?.pokeSender === "我" ? r.characterName : part.mediaData?.pokeSender) || r.characterName;
                     const pokeTarget = part.mediaData?.pokeTarget || "某人";
-                    if (!isFirst && !revealOptions?.instantReveal) await revealDelay(800, guard?.signal);
+                    await reveal.wait(part, r.characterName);
                     throwIfGenerationStopped(guard);
-                    isFirst = false;
                     const msg = pushChatMessage({
                         sessionId: session.id, role: "assistant",
                         content: `${pokeSender} 拍了拍 ${pokeTarget}`,
@@ -2797,6 +2828,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     });
                     savedAnyPart = true;
                     msgsSetter(prev => [...prev, msg]);
+                    tellReopenedRoom(msg);
                     dispatchChatMessageNotice({
                         sessionId: session.id,
                         senderName: session.groupName || "群聊",
@@ -2805,9 +2837,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     });
                     continue;
                 }
-                if (!isFirst && !revealOptions?.instantReveal) await revealDelay(800, guard?.signal);
+                await reveal.wait(part, r.characterName);
                 throwIfGenerationStopped(guard);
-                isFirst = false;
                 const attachHere = !attachedState && canCarryFoldedPanel(part);
                 const draft = buildAssistantMessageDraft(part, {
                     sessionId: session.id,
@@ -2834,6 +2865,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 if (attachHere) attachedState = true;
                 savedAnyPart = true;
                 msgsSetter(prev => [...prev, msg]);
+                tellReopenedRoom(msg);
                 const body = noticeText(msg.content)
                     || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image" && msg.mediaData?.label
                         ? `發了一張照片: ${msg.mediaData.label}`
@@ -2866,6 +2898,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     senderName: r.characterName,
                 });
                 msgsSetter(prev => [...prev, msg]);
+                tellReopenedRoom(msg);
             }
             if (stateValues.length > 0) {
                 currentStateByCharacter.set(r.characterId, stateValues);
@@ -2941,6 +2974,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     };
 
     const clearStuckGeneration = () => {
+        // 字都收到了，只是還沒全部出現：不能丟，全部放出來就好
+        if (isRevealing(session.id)) { void flushReveal(session.id); return; }
         const cancelledRun = cancelGenerationRun(session.id);
         cancelBackgroundGeneration(session.id);
         cancelBailoutKey(`reply:${session.id}`);
@@ -3377,6 +3412,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             throwIfGenerationStopped(options);
             const msg = pushChatMessage(entry.draft);
             setMessages(prev => [...prev, msg]);
+            tellReopenedRoom(msg);
             dispatchVisibleNotice(msg);
             const body = getNoticeBody(msg);
             if (body) {
@@ -3390,6 +3426,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         // #49: 語音條出版前，先等它的口語重生成完成，把 label 換成「說話」
         // 心態下生成的版本再落庫；重生成失敗／超時時沿用原本文字（已回落）。
         // 文字氣泡不受影響，仍按原節奏出版。
+        const reveal = startReveal(options, options?.instantReveal);
+        const skipped = new Promise<null>(resolve => {
+            if (reveal.skip.aborted) resolve(null);
+            else reveal.skip.addEventListener("abort", () => resolve(null), { once: true });
+        });
         const publishVoiceRegenerated = async (
             entry: { draft: AssistantMessageDraft; afterPublish?: (message: ChatMessage) => void },
             index: number,
@@ -3397,7 +3438,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             const task = voiceRegenTasks.get(index);
             if (task && entry.draft.mediaType === "audio") {
                 throwIfGenerationStopped(options);
-                const spoken = await task;
+                // 使用者先傳了新訊息：不等口語版，用原本的字馬上出現，順序才不會反過來
+                const spoken = await Promise.race([task, skipped]);
                 if (spoken) {
                     entry.draft = {
                         ...entry.draft,
@@ -3410,17 +3452,15 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
         // Display messages one by one with staggered delays; update preview and notice with the same rhythm.
         // 流式預覽已經按段展示過一遍時（instantReveal）直接全部放出，避免二次「重播」。
-        if (messageDrafts.length <= 1 || options?.instantReveal) {
+        // 每則等多久照打字速度的設定（reveal-queue.ts）；還沒出現的不存，整輪的字在底稿裡。
+        try {
             for (let i = 0; i < messageDrafts.length; i++) {
-                await publishVoiceRegenerated(messageDrafts[i], i);
-            }
-        } else {
-            await publishVoiceRegenerated(messageDrafts[0], 0);
-            for (let i = 1; i < messageDrafts.length; i++) {
-                await revealDelay(800, options?.signal);
+                await reveal.wait(messageDrafts[i].draft);
                 throwIfGenerationStopped(options);
                 await publishVoiceRegenerated(messageDrafts[i], i);
             }
+        } finally {
+            reveal.end();
         }
         if (imageReplacementTasks.length > 0) {
             await Promise.allSettled(imageReplacementTasks);
@@ -3643,7 +3683,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const generationRun = createGenerationRun(session.id);
         const generationRunId = generationRun.runId;
         const isCurrentGeneration = () => isGenerationRunActive(session.id, generationRunId);
-        const generationGuard: GenerationRunGuard = { signal: generationRun.controller.signal, isActive: isCurrentGeneration };
+        const generationGuard: GenerationRunGuard = { signal: generationRun.controller.signal, isActive: isCurrentGeneration, clock: { startedAt: Date.now() } };
         let shouldRunDeclineReply = false;
         const journal = beginGenerationJournal("chat", session.id);
         let releaseTab: (() => void) | null = null;
@@ -3701,12 +3741,13 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     {
                         signal: generationRun.controller.signal,
                         appTags: theaterMode ? ["group_chat"] : undefined,
+                        paceMarks: !theaterMode,
                     },
                 );
                 if (!isCurrentGeneration()) return;
                 if (results.length === 0) persistToolNotice(EMPTY_GROUP_REPLY_NOTICE);
-                else journal.received(buildEditableGroupRoundText(results));
-                await processGroupParts(results, setMessages, generationGuard, roundReasoning, { instantReveal: isSessionStreamingEnabled(session, true) });
+                const kept = results.length === 0 || journal.received(buildEditableGroupRoundText(results));
+                await processGroupParts(results, setMessages, generationGuard, roundReasoning, { instantReveal: !kept || isSessionStreamingEnabled(session, true) });
             } else {
                 let capturedReasoning: string | undefined;
                 const cr = await generateChatCompletion(
@@ -3716,6 +3757,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         appTags: theaterMode ? ["chat"] : ["chat", "text"],
                         signal: generationRun.controller.signal,
                         mayWriteLetter: !theaterMode,
+                        paceMarks: !theaterMode,
                     },
                     {
                         onReasoning: (t) => { capturedReasoning = t; },
@@ -3747,8 +3789,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     },
                 );
                 if (!isCurrentGeneration()) return;
-                journal.received(flattenCompletionResult(cr));
-                const result = await saveReplyKeepingRaw(flattenCompletionResult(cr), { ...generationGuard, reasoningText: capturedReasoning, instantReveal: isSessionStreamingEnabled(session, true) });
+                const kept = journal.received(flattenCompletionResult(cr));
+                const result = await saveReplyKeepingRaw(flattenCompletionResult(cr), { ...generationGuard, reasoningText: capturedReasoning, instantReveal: !kept || isSessionStreamingEnabled(session, true) });
                 if (!isCurrentGeneration()) return;
                 settleChatMemory(session.contactId);
                 scheduleFollowUp(session.id, 0, result.stateValues);
@@ -3784,6 +3826,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         }
 
         if (shouldRunDeclineReply && onDecline) await onDecline();
+        else if (!activeGenerationRuns.has(session.id)) resumePendingReply();
     };
 
     // Helper: trigger one AI reply based on current chat history (for events like call connect/hangup, decline)
@@ -3858,10 +3901,21 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     const sendRichMessage = (mediaType: ChatMessage["mediaType"], mediaData: ChatMessage["mediaData"], content: string = "", mediaUrl?: string): boolean => {
         if (!ensureGroupSpeakPermission()) return false;
+        if (isRevealing(session.id)) {
+            void afterReveal(() => sendRichMessageNow(mediaType, mediaData, content, mediaUrl));
+            return true;
+        }
         if (isGenerating) {
             showChatToast("請先等待對方回覆");
             return false;
         }
+        return sendRichMessageNow(mediaType, mediaData, content, mediaUrl);
+    };
+
+    /** 他的話還沒全部出現，使用者就傳了新的：先把剩下的放完，再放使用者這則 */
+    const afterReveal = (send: () => unknown) => flushReveal(session.id).then(() => { send(); });
+
+    const sendRichMessageNow = (mediaType: ChatMessage["mediaType"], mediaData: ChatMessage["mediaData"], content: string, mediaUrl?: string): boolean => {
         cancelFollowUp(session.id);
 
         if (mediaType === "poke") {
@@ -3896,12 +3950,17 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     };
 
     const sendSystemInstruction = (content: string): boolean => {
-        if (isGenerating) {
+        if (isGenerating && !isRevealing(session.id)) {
             showChatToast("請先等待對方回覆");
             return false;
         }
         const trimmed = content.trim();
         if (!trimmed) return false;
+        if (isRevealing(session.id)) { void afterReveal(() => sendSystemInstructionNow(trimmed)); return true; }
+        return sendSystemInstructionNow(trimmed);
+    };
+
+    const sendSystemInstructionNow = (trimmed: string): boolean => {
 
         cancelFollowUp(session.id);
         setQuotingMessage(null);
@@ -4009,7 +4068,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const generationRun = createGenerationRun(session.id);
         const generationRunId = generationRun.runId;
         const isCurrentGeneration = () => isGenerationRunActive(session.id, generationRunId);
-        const generationGuard: GenerationRunGuard = { signal: generationRun.controller.signal, isActive: isCurrentGeneration };
+        const generationGuard: GenerationRunGuard = { signal: generationRun.controller.signal, isActive: isCurrentGeneration, clock: { startedAt: Date.now() } };
         let shouldRunDeclineReply = false;
         const journal = beginGenerationJournal("chat", session.id);
         let releaseTab: (() => void) | null = null;
@@ -4081,9 +4140,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         const parts = stripInvalidStickerParts(rawParts, senderInfo.characterId);
                         let attachedState = false;
                         let savedAnyPart = false;
+                        const kept = journal.received(`[${senderInfo.characterName}]: ${text}`);
+                        const reveal = startReveal(generationGuard, !kept || isSessionStreamingEnabled(session, true));
+                        try {
                         for (const part of parts) {
                             throwIfGenerationStopped(generationGuard);
                             if (!part.content.trim() && !part.mediaType) continue;
+                            await reveal.wait(part, senderInfo.characterName);
+                            throwIfGenerationStopped(generationGuard);
                             const draft = buildAssistantMessageDraft(part, {
                                 sessionId: session.id,
                                 role: "assistant",
@@ -4109,7 +4173,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                             attachedState = true;
                             savedAnyPart = true;
                             setMessages(prev => [...prev, msg]);
+                            tellReopenedRoom(msg);
                         }
+                        } finally { reveal.end(); }
                         if (!savedAnyPart && (statusPanel || innerMonologue || roundReasoning)) {
                             throwIfGenerationStopped(generationGuard);
                             const msg = pushChatMessage({
@@ -4132,6 +4198,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                             });
                             setMessages(prev => [...prev, msg]);
                         }
+                        journal.reset();
                     },
                     onToolNotice: (notice) => {
                         if (!isCurrentGeneration()) return;
@@ -4162,7 +4229,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         const visibleResults = onlyExtraWords(parseGroupChatResponse(content, nameToId, userIdentity?.name))
                             .filter(item => item.responseText.trim());
                         if (visibleResults.length > 0) {
-                            await processGroupParts(visibleResults, setMessages, generationGuard, reasoning, { instantReveal: isSessionStreamingEnabled(session, true) });
+                            const kept = journal.received(buildEditableGroupRoundText(visibleResults));
+                            await processGroupParts(visibleResults, setMessages, generationGuard, reasoning, { instantReveal: !kept || isSessionStreamingEnabled(session, true) });
+                            journal.reset();
                         }
 
                         throwIfGenerationStopped(generationGuard);
@@ -4198,6 +4267,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 }, {
                     signal: generationRun.controller.signal,
                     appTags: theaterMode ? ["group_chat"] : undefined,
+                    paceMarks: !theaterMode,
                 });
                 if (!isCurrentGeneration()) return;
                 if (streamedImageReplacementTasks.length > 0) {
@@ -4205,8 +4275,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     throwIfGenerationStopped(generationGuard);
                 }
                 if (results.length === 0 && !savedGroupPart) persistToolNotice(EMPTY_GROUP_REPLY_NOTICE);
-                if (results.length > 0) journal.received(buildEditableGroupRoundText(results));
-                await processGroupParts(results, setMessages, generationGuard, pendingGroupReasoning, { instantReveal: isSessionStreamingEnabled(session, true) });
+                const kept = results.length === 0 || journal.received(buildEditableGroupRoundText(results));
+                await processGroupParts(results, setMessages, generationGuard, pendingGroupReasoning, { instantReveal: !kept || isSessionStreamingEnabled(session, true) });
             } else {
                 let lastSendResult: Awaited<ReturnType<typeof splitAndSaveAIMessages>> | undefined;
                 // 每輪 LLM 呼叫的思維鏈，onReasoning 先於該輪 onTextPart 觸發
@@ -4216,6 +4286,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     appTags: theaterMode ? ["chat"] : ["chat", "text"],
                     signal: generationRun.controller.signal,
                     mayWriteLetter: !theaterMode,
+                    paceMarks: !theaterMode,
                 }, {
                     onReasoning: (t) => { pendingReasoning = t; },
                     onInterrupted: () => {
@@ -4251,8 +4322,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                             // 只有本體私聊把實際模型／用量記到訊息上；其他角色不留任何痕跡
                             const responseMeta = takeResponseMeta(session.id);
                             const usageMeta = responseMeta && !session.isGroup && isAiSelfCharacter(session.contactId) ? responseMeta : undefined;
-                            journal.received(text);
-                            lastSendResult = await saveReplyKeepingRaw(text, { ...options, ...generationGuard, reasoningText, usageMeta, instantReveal: isSessionStreamingEnabled(session, true) });
+                            const kept = journal.received(text);
+                            lastSendResult = await saveReplyKeepingRaw(text, { ...options, ...generationGuard, reasoningText, usageMeta, instantReveal: !kept || isSessionStreamingEnabled(session, true) });
                             if (usageMeta?.model) recordAiSelfActualModel(session.contactId, usageMeta.model);
                         }
                         journal.reset();
@@ -4278,7 +4349,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         // bubbles. The native tool-call metadata then rides on a separate
                         // empty carrier message — mirroring the group-chat path above.
                         if (content.trim()) {
-                            await splitAndSaveAIMessages(content, { ...generationGuard, reasoningText: reasoning, instantReveal: isSessionStreamingEnabled(session, true) });
+                            const kept = journal.received(content);
+                            await splitAndSaveAIMessages(content, { ...generationGuard, reasoningText: reasoning, instantReveal: !kept || isSessionStreamingEnabled(session, true) });
+                            journal.reset();
                         }
                         if (!isCurrentGeneration()) return;
                         const carrier = pushChatMessage({
@@ -4378,6 +4451,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     // 頂部狀態（在線／忙碌／勿擾／睡覺）與延後回覆時不顯示已讀
     const headerPresence = usePresence(session.contactId, !session.isGroup && !offlineMode, isGenerating);
+    /** 猶豫時打到一半停一下：「正在輸入」先消失再出現 */
+    const typingShown = (isGenerating || Boolean(revealState)) && revealState?.typing !== false;
     const replyHold = useReplyHold(session.id);
 
     // 收起鍵盤（或關掉表情/加號面板）並安靜 N 秒後自動觸發回覆，
@@ -4436,7 +4511,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     const handleSendText = (text: string, options?: { autoReply?: boolean }): boolean => {
         if (!ensureGroupSpeakPermission()) return false;
-        if (isGenerating) {
+        const revealing = isRevealing(session.id);
+        if (isGenerating && !revealing) {
             showChatToast("請先等待對方回覆");
             return false;
         }
@@ -4482,8 +4558,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             // 按回復鍵傳送：訊息落庫後立即觸發模型回覆（無論外掛是否非同步改寫，
             // 都在訊息真正寫入後觸發，避免回覆基於舊上下文）
             // autoReply 都來自使用者親手按的按鈕：算硬要他回，不受作息延後
-            if (options?.autoReply) { if (!session.isGroup) bypassReplyHoldOnce(session.id); void triggerAIResponse(); }
+            if (options?.autoReply) {
+                if (!session.isGroup) bypassReplyHoldOnce(session.id);
+                // 上一輪剛放完、還在收尾：收完馬上接著回，不會漏掉
+                if (activeGenerationRuns.has(session.id) || isBackgroundReplyGenerating(session.id)) pendingReplyRequestRef.current = true;
+                else void triggerAIResponse();
+            }
         };
+        const commit = (currentText: string) => { if (isRevealing(session.id)) void afterReveal(() => commitSendText(currentText)); else commitSendText(currentText); };
 
         // 聊天外掛織入點 user.beforeSend：無外掛時走原同步路徑，
         // 有外掛時輸入框先清空，改寫/取消在非同步續體裡完成
@@ -4496,10 +4578,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             }).then(payload => {
                 if (payload.cancelled) return;
                 const finalText = typeof payload.text === "string" ? payload.text.trim() : trimmed;
-                if (finalText) commitSendText(finalText);
+                if (finalText) commit(finalText);
             });
         } else {
-            commitSendText(trimmed);
+            commit(trimmed);
         }
         return true;
     };
@@ -4683,6 +4765,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     const toggleOfflineMode = () => {
         if (!offlineMode && isGenerating) {
+            void flushReveal(session.id);
             showChatToast("請先等待對方回覆");
             return;
         }
@@ -6139,15 +6222,15 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 ? `${session.groupName || "群聊"}(${(session.participantIds?.length || 0) + (session.isSpectator ? 0 : 1)})`
                                 : (session.alias || character?.name || `使用者 ${session.contactId.slice(-4)}`)}
                         </span>
-                        {!(isGenerating || isOfflineGenerating) && headerPresence && (
+                        {!(typingShown || isOfflineGenerating) && headerPresence && (
                             <span className="chat-typing-indicator chat-presence" data-status={headerPresence.status}>
                                 <i className="chat-presence-dot" aria-hidden="true" />
                                 {headerPresence.label}{headerPresence.place ? ` · ${headerPresence.place}` : ""}
                             </span>
                         )}
-                        {(isGenerating || isOfflineGenerating) && (
+                        {(typingShown || isOfflineGenerating) && (
                             <span className="chat-typing-indicator">
-                                {offlineMode ? "線下生成中" : "對方正在輸入"}<span className="chat-typing-dots"><i/><i/><i/></span>
+                                {offlineMode ? "線下生成中" : `${revealState?.who || "對方"}正在輸入`}<span className="chat-typing-dots"><i/><i/><i/></span>
                             </span>
                         )}
                     </span>
@@ -7042,7 +7125,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 	                isGroup={!!session.isGroup}
 	                isSpectator={!!session.isGroup && !!session.isSpectator}
 	                muteUntilMs={session.isGroup && session.groupMutes?.[GROUP_SELF_KEY] ? new Date(session.groupMutes[GROUP_SELF_KEY]).getTime() : 0}
-	                isGenerating={isGenerating}
+	                isGenerating={isGenerating && !revealState}
 	                theaterMode={theaterMode}
 	                enterToSendEnabled={enterToSendEnabled}
 	                quotingMessage={quotingMessage}
@@ -7060,8 +7143,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 	                onCloseTheaterMode={closeTheaterMode}
 	                onOpenRichModal={(modal) => { setShowPlusMenu(false); setRichModal(modal); }}
                 onOpenCustomPlusAction={handleOpenCustomPlusAction}
-                onStartVideoCall={() => { cancelFollowUp(session.id); setShowPlusMenu(false); setCallInitiator("user"); setShowVideoCall(true); }}
-                onStartVoiceCall={() => { cancelFollowUp(session.id); setShowPlusMenu(false); setCallInitiator("user"); setShowVoiceCall(true); }}
+                onStartVideoCall={() => { void flushReveal(session.id); cancelFollowUp(session.id); setShowPlusMenu(false); setCallInitiator("user"); setShowVideoCall(true); }}
+                onStartVoiceCall={() => { void flushReveal(session.id); cancelFollowUp(session.id); setShowPlusMenu(false); setCallInitiator("user"); setShowVoiceCall(true); }}
                 onSendText={handleSendText}
                 onStopGeneration={clearStuckGeneration}
                 onTriggerAIResponse={() => { if (!session.isGroup) bypassReplyHoldOnce(session.id); void triggerAIResponse(); }}
@@ -7241,7 +7324,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     chatSessionId={session.id}
                     characterName={character?.name || "他"}
                     messages={messages}
-                    isGenerating={isGenerating}
+                    isGenerating={isGenerating && !revealState}
                     onSendText={(text) => handleSendText(text, { autoReply: true })}
                     onSendImage={(dataUrl) => {
                         // 截圖走原本的圖片訊息（視覺模型看得到），送出後直接請他回

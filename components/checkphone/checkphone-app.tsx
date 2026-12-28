@@ -38,6 +38,8 @@ import { CheckPhoneXiaohongshuPage } from "@/components/checkphone/checkphone-xi
 import { CheckPhoneXPage } from "@/components/checkphone/checkphone-x-page";
 import { CheckPhoneYoutubePage } from "@/components/checkphone/checkphone-youtube-page";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
 import type { Character } from "@/lib/character-types";
 import {
   CHECKPHONE_APP_SPECS,
@@ -258,6 +260,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
     return () => { cancelled = true; };
   }, [activeCharId, states]);
 
+  const shown = useVisibleCharacters("checkphone", characters);
   const activeCharacter = useMemo(
     () => characters.find((item) => item.id === activeCharId) ?? null,
     [characters, activeCharId],
@@ -861,7 +864,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
 
   const refreshHistoryGroups = () => {
     setHistoryGroups(
-      loadCharacters()
+      visibleCharacters("checkphone", loadCharacters())
         .map(character => ({
           characterId: character.id,
           name: character.name || "未知角色",
@@ -895,7 +898,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
       .replace(/手機的([^的]+)APP/, (_, label: string) => `手機的${checkPhoneUiLabel(label)}APP`)
       .replace(/\{\{user\}\}/g, "你").replace(/\{\{char\}\}/g, characterName);
 
-  const devices: CheckPhoneDevice[] = characters.map(character => {
+  const devices: CheckPhoneDevice[] = shown.map(character => {
     const desktop = manifestsCacheMap[character.id];
     const apps = sanitizeCheckPhoneAppIds(desktop?.allAppIds);
     return {
@@ -912,6 +915,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
       {(!activeCharacter || enterFrom) && (
       <CheckPhoneHome
         devices={devices}
+        allHidden={shown.length === 0 && characters.length > 0}
         index={Math.min(homeIndex, Math.max(0, devices.length - 1))}
         onIndex={setHomeIndex}
         onEnter={(characterId, from) => { setEnterFrom(from); setActiveCharId(characterId); }}

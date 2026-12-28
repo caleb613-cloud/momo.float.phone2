@@ -5,6 +5,7 @@ import { MessageCircle, Pin, UserPlus, Users, X } from "lucide-react";
 import { ComposeLineIcon, SearchLineIcon } from "./chat-art-icons";
 import { CHAT_MESSAGE_PUSHED_EVENT, loadChatSessions, loadChatContacts, ChatSession, createOrGetSession, createGroupSession, pushChatMessage, getLastVisibleSessionMessage, getChatMessagePreview } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderByCharacter, orderCharacters } from "@/lib/character-view";
 import { Character } from "@/lib/character-types";
 import { resolveUserIdentity, USER_IDENTITIES_UPDATED_EVENT } from "@/lib/settings-storage";
 import type { UserIdentity } from "@/components/settings/user-identity";
@@ -394,7 +395,7 @@ export function ChatMessageList({ initialTab = "all", onCloseApp, activeSession,
 
                             {/* 已有角色卡但還不在聯絡人裡的直接列出來，打字就即時篩 */}
                             <AddFriendCandidates
-                                characters={loadCharacters()}
+                                characters={orderCharacters(loadCharacters())}
                                 contactIds={new Set(loadChatContacts().map(c => c.characterId))}
                                 query={searchQuery}
                                 onPick={setSearchResult}
@@ -652,7 +653,7 @@ function ContactPicker({ onClose, onSelect }: { onClose: () => void; onSelect: (
     const contacts = loadChatContacts();
     const chars = loadCharacters();
 
-    const enrichedContacts = contacts
+    const enrichedContacts = orderByCharacter(contacts, c => c.characterId)
         .map(c => ({ ...c, char: chars.find(ch => ch.id === c.characterId) }))
         .filter(c => c.char) as (typeof contacts[number] & { char: Character })[];
 

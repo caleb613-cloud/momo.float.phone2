@@ -72,6 +72,7 @@ import { hydrateKvDb } from "@/lib/kv-db";
 import { AuxApiPickerDialog } from "./aux-api-picker-dialog";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import type { Character } from "@/lib/character-types";
 
 type Level = "global" | "app-list" | "character" | "app";
@@ -162,7 +163,7 @@ export function BindingManager() {
             await Promise.all([hydrateKvDb(), ensureSettingsStorageHydrated()]);
             if (cancelled) return;
             setConfig(loadBindingConfig());
-            const loadedCharacters = loadCharacters();
+            const loadedCharacters = orderCharacters(loadCharacters());
             setCharacters(loadedCharacters);
             setCustomApps(loadInstalledCustomApps());
             reloadData();

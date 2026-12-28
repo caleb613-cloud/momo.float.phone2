@@ -89,8 +89,10 @@ export function settleRound(save: GameSave, ev: RoundResult, opts: {
   const notes: { type: "system" | "location"; text: string }[] = [];
   const director = { ...save.director };
   let agents: CharacterAgent[] = [...save.agents];
-  const updateAgent = (name: string, change: (agent: CharacterAgent) => CharacterAgent) => {
-    agents = agents.map(agent => nameOf(agent.characterId) === name ? change(agent) : agent);
+  // 用編號改，名字只拿來找人：兩個夥伴同名時只動第一個
+  const idOf = (name: string) => agents.find(agent => nameOf(agent.characterId) === name)?.characterId;
+  const updateAgent = (id: string | undefined, change: (agent: CharacterAgent) => CharacterAgent) => {
+    if (id) agents = agents.map(agent => agent.characterId === id ? change(agent) : agent);
   };
 
   if (ev.advanceMainQuest && opts.mainQuestEvent) {
@@ -118,11 +120,11 @@ export function settleRound(save: GameSave, ev: RoundResult, opts: {
     const delta = parseInt(m?.[3] || "0");
     const stat = m ? STAT_KEYS[m[2]] : undefined;
     if (m && m[2].toLowerCase() === "hp") {
-      if (target) updateAgent(target, agent => ({ ...agent, hp: Math.max(0, agent.hp + delta) }));
+      if (target) updateAgent(idOf(target), agent => ({ ...agent, hp: Math.max(0, agent.hp + delta) }));
       else hpChange += delta;
     } else if (stat) {
       if (target) {
-        updateAgent(target, agent => ({ ...agent, stats: { ...agent.stats, [stat]: Math.max(1, (agent.stats[stat] || 50) + delta) } }));
+        updateAgent(idOf(target), agent => ({ ...agent, stats: { ...agent.stats, [stat]: Math.max(1, (agent.stats[stat] || 50) + delta) } }));
       } else {
         playerStats[stat] = Math.max(1, (playerStats[stat] || 50) + delta);
         notes.push({ type: "system", text: `${STAT_LABELS[stat]} ${delta}` });
@@ -162,22 +164,24 @@ export function settleRound(save: GameSave, ev: RoundResult, opts: {
     discover(node);
     notes.push({ type: "location", text: `你來到了 ${node.name}` });
   };
-  const moveAgent = (name: string, node: MapNodeRef) => {
-    updateAgent(name, agent => ({ ...agent, currentNodeId: node.id, currentNodeType: node.type, discoveredNodes: [...new Set([...agent.discoveredNodes, node.id])] }));
+  const moveAgent = (id: string | undefined, node: MapNodeRef) => {
+    // 隊裡沒有這個人：不移動，也不替她開地圖
+    if (!id) return;
+    updateAgent(id, agent => ({ ...agent, currentNodeId: node.id, currentNodeType: node.type, discoveredNodes: [...new Set([...agent.discoveredNodes, node.id])] }));
     discover(node);
   };
   if (ev.moveTo && typeof ev.moveTo === "string") {
     const node = findNode(ev.moveTo);
     if (node) {
       movePlayer(node);
-      for (const agent of save.agents) moveAgent(nameOf(agent.characterId), node);
+      for (const agent of save.agents) moveAgent(agent.characterId, node);
     }
   } else if (ev.moveTo && typeof ev.moveTo === "object") {
     for (const [who, destination] of Object.entries(ev.moveTo)) {
       const node = findNode(destination);
       if (!node) continue;
       if (who === "你" || who === opts.playerName) movePlayer(node);
-      else moveAgent(who, node);
+      else moveAgent(idOf(who), node);
     }
   }
 
@@ -193,7 +197,7 @@ export function settleRound(save: GameSave, ev: RoundResult, opts: {
       director,
       journal,
       keyChoices: opts.actionText ? [...save.keyChoices, opts.actionText] : save.keyChoices,
-      mainQuestStage: ev.advanceMainQuest ? Math.min(save.mainQuestStage + 1, opts.mainQuestStageCount) : save.mainQuestStage,
+      mainQuestStage: ev.advanceMainQuest && opts.mainQuestEvent ? Math.min(save.mainQuestStage + 1, opts.mainQuestStageCount) : save.mainQuestStage,
       discoveredNodes: [...discovered],
       visitedNodes: place.id !== save.currentNodeId ? [...new Set([...save.visitedNodes, place.id])] : save.visitedNodes,
       timestamp: now.toISOString(),

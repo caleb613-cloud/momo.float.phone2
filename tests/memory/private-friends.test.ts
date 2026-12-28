@@ -119,8 +119,9 @@ test("P169 目的世界已經不在：留在原本的世界；目的存在照樣
     assert.equal(getCharacterWorldGroupId(id), to.id);
 });
 
-test("P173、P174、P175 信的天數：負數不收，全形和千分位照數字讀，原本的寫法不變", () => {
+test("P173、P174、P175 信的天數：負數當最快到，全形和千分位照數字讀，原本的寫法不變", () => {
     const days = (value: string) => parseLetterInReply(`標題：月光\n幾天後寄到：${value}\n晚安`)?.days;
-    for (const bad of ["-3", "－3", "負3天", "很快"]) assert.equal(days(bad), undefined, bad);
+    assert.equal(days("很快"), undefined);
+    for (const soonest of ["-3", "－3"]) assert.equal(days(soonest), 1, soonest);
     for (const [value, want] of [["１２", 12], ["1,000", 365], ["１，０００", 365], ["5", 5], ["約 3 天後", 3], ["3-5 天", 3], ["0", 1], ["900", 365]] as const) assert.equal(days(value), want, value);
 });

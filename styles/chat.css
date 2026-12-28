@@ -7828,6 +7828,7 @@
 .chat-room-wrapper .meeting-invite-actions button { min-height: 44px; }
 .chat-room-wrapper .meeting-invite-actions button:active { box-shadow: inset 0 0 0 2px var(--ui-sky); }
 @media (prefers-reduced-motion: reduce) {
+  .typing-speed-preview .chat-typing-dots i,
   .chat-room-wrapper .chat-typing-dots i,
   .chat-room-wrapper .chat-thought-card,
   .chat-room-wrapper .media-modal { animation: none; }

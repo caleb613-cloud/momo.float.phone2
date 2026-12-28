@@ -1,9 +1,11 @@
-// lib/letter-tag.ts — 聊天回覆裡夾著的信：[寄信]…[/寄信]。零依賴；抽出來交給時光信，其餘地方一律收掉不給人看。
+// lib/letter-tag.ts — 聊天回覆裡夾著的信：[寄信]…[/寄信]；抽出來交給時光信，其餘地方一律收掉不給人看。
 //
 // 收法（跟 hidden-blocks.ts 同一個原則）：
 //   1. 有收尾（含全形括號、[/信]、[/]、拿開頭標記當收尾）：整塊拿掉，格式對才算一封信。
 //   2. 沒有收尾：從開頭標記起收到下一個 [內心]／[狀態列] 或結尾為止，這封丟掉。
 //   3. 沒請他寫信的地方（群聊、舊訊息…）冒出落單的標記，後面又不像信：只拿掉標記，說的話留著。
+
+import { halfWidthDigits } from "./number-draft";
 
 const L = "[\\[［【<＜]";
 const R = "[\\]］】>＞]";
@@ -19,11 +21,10 @@ export type LetterInReply = { title: string; days: number; body: string };
 
 const search = (re: RegExp, text: string, from: number) => { re.lastIndex = from; const m = re.exec(text); return m ? { start: m.index, end: m.index + m[0].length } : null; };
 
-/** 天數：全形數字、千分位都認；負數不是天數 */
-function parseDays(text: string): number {
-  const plain = text.normalize("NFKC").replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
-  const found = /([-−負负]?)\s*(\d+)/.exec(plain);
-  return found && !found[1] ? Number(found[2]) : NaN;
+/** 「3 天」「1,000」「２.９」；寫成負的當最快（隔天），不反過來變成很久以後 */
+function readDays(text: string): number {
+  const m = /-?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/.exec(halfWidthDigits(text));
+  return m ? Math.round(Number(m[0].replace(/[,\s]/g, ""))) : NaN;
 }
 
 /** 信的三樣都要有：標題、幾天後寄到、正文；少一樣就不是一封能寄的信 */
@@ -34,11 +35,11 @@ export function parseLetterInReply(block: string): LetterInReply | null {
     const field = /^\s*[【\[]?\s*(標題|标题|幾天後寄到|几天后寄到)\s*[】\]]?\s*[：:]\s*(.*)$/.exec(lines[i]);
     if (!field) continue;
     if (/題|题/.test(field[1])) title ||= field[2].trim().replace(/^[「『"“]|[」』"”]$/g, "").trim();
-    else if (Number.isNaN(days)) days = parseDays(field[2]);
+    else if (Number.isNaN(days)) days = readDays(field[2]);
     last = i;
   }
   const body = lines.slice(last + 1).join("\n").trim();
-  if (!title || !(days >= 0) || !/[\p{L}\p{N}]/u.test(body)) return null;
+  if (!title || Number.isNaN(days) || !/[\p{L}\p{N}]/u.test(body)) return null;
   return { title: title.slice(0, 60), days: Math.min(365, Math.max(1, days)), body };
 }
 

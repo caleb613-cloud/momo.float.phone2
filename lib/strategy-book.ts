@@ -3,6 +3,7 @@
 // 出題（和改版前開的舊局）照舊：角色設定＋核心記憶＋相關記憶＋最近私聊。API 用角色的聊天繫結。
 // 每一步都是「模型回來、解析成功」才寫進存檔，失敗不改心動值也不推進回合。
 
+import { halfWidthDigits } from "./number-draft";
 import { toneRule } from "./tone-rule";
 import { recentPrivateChatLines } from "./app-character-context";
 import { PLAIN_TALK_RULE } from "./plain-talk";
@@ -188,9 +189,9 @@ function taggedSection(text: string, tag: string, tags: string[]): string | null
 function parseDelta(raw: string | null, min: number, max: number): number | undefined {
     if (!raw) return undefined;
     // 連字號放最前面：放中間會被當成字元範圍，半形負號就讀不到
-    const m = raw.match(/[-+＋－−]?\s*\d+/);
+    const m = halfWidthDigits(raw).match(/[-+−]?\s*\d+/);
     if (!m) return undefined;
-    const n = Number(m[0].replace(/[＋\s]/g, "").replace(/[－−]/g, "-"));
+    const n = Number(m[0].replace(/\s/g, "").replace(/−/g, "-"));
     return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : undefined;
 }
 
@@ -351,11 +352,13 @@ export function parseEndingOutput(text: string, maxGain = 15): (StrategyEnding &
     };
 }
 
-export function parseQuizPick(text: string): { picked: number; reason: string } | null {
-    const clean = stripFences(text);
-    const pick = (section(clean, "選擇") ?? section(clean, "选择") ?? "").match(/[A-CＡ-Ｃa-c]/);
+export function parseQuizPick(raw: string): { picked: number; reason: string } | null {
+    const clean = stripFences(raw);
+    const text = section(clean, "選擇") ?? section(clean, "选择") ?? "";
+    // 要是單獨的一個字母，英文單字裡的不算；大寫的先看（a 可能是冠詞）
+    const pick = text.match(/(?:^|[^A-Za-z])([A-CＡ-Ｃ])(?![A-Za-z])/) ?? text.match(/(?:^|[^A-Za-z])([a-c])(?![A-Za-z])/);
     if (!pick) return null;
-    const letter = pick[0].toUpperCase().replace("Ａ", "A").replace("Ｂ", "B").replace("Ｃ", "C");
+    const letter = pick[1].toUpperCase().replace("Ａ", "A").replace("Ｂ", "B").replace("Ｃ", "C");
     const picked = "ABC".indexOf(letter);
     if (picked < 0) return null;
     return { picked, reason: (section(clean, "理由") ?? "").trim() };

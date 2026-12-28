@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { isChatApiConfigReady, loadApiConfigs } from "@/lib/settings-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import { CHAT_MESSAGE_PUSHED_EVENT, addChatContact, createOrGetSession, loadChatContacts, loadChatMessages, loadChatSessions, type ChatSession } from "@/lib/chat-storage";
 import { mascotNavigate } from "@/lib/mascot-events";
 
@@ -46,7 +47,7 @@ export function OnboardingChecklist({ onOpenSession }: { onOpenSession: (session
   if (dismissed || !progress || (progress.api && progress.character && progress.chat)) return null;
 
   const openChat = () => {
-    const first = loadCharacters()[0];
+    const first = orderCharacters(loadCharacters())[0];
     if (!first) return;
     if (!loadChatContacts().some(c => c.characterId === first.id)) addChatContact(first.id);
     onOpenSession(createOrGetSession(first.id));

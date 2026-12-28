@@ -922,13 +922,14 @@ const COLOR_ITEMS: ColorItem[] = [
 
 /** Parse any CSS color string into { hex, alpha } */
 function parseColorAlpha(val: string): { hex: string; alpha: number } {
-  const rgbaMatch = val.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/);
+  const rgbaMatch = val.match(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*([\d.]+)(%?))?\s*\)/);
   if (rgbaMatch) {
     const r = Number(rgbaMatch[1]), g = Number(rgbaMatch[2]), b = Number(rgbaMatch[3]);
-    const a = rgbaMatch[4] !== undefined ? Number(rgbaMatch[4]) : 1;
+    const a = rgbaMatch[4] !== undefined ? Number(rgbaMatch[4]) / (rgbaMatch[5] ? 100 : 1) : 1;
     const hex = `#${[r, g, b].map(c => c.toString(16).padStart(2, "0")).join("")}`;
     return { hex, alpha: a };
   }
+  if (/^#[\da-f]{4}$/i.test(val)) return parseColorAlpha(`#${[...val.slice(1)].map(c => c + c).join("")}`);
   if (val.startsWith("#") && (val.length === 4 || val.length === 7 || val.length === 9)) {
     if (val.length === 9) {
       const a = parseInt(val.slice(7, 9), 16) / 255;
@@ -955,7 +956,11 @@ function readCurrentColors(): Record<string, string> {
     context.fillStyle = getComputedStyle(probe).color;
     context.fillRect(0, 0, 1, 1);
     const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
-    if (a) colors[key] = `rgba(${r}, ${g}, ${b}, ${Number((a / 255).toFixed(3))})`;
+    // 全透明也是她設定的顏色，照樣讀回來（色相從算好的值拿，畫布上會變黑）
+    if (!a) {
+      const { hex, alpha } = parseColorAlpha(getComputedStyle(probe).color);
+      if (alpha === 0) colors[key] = buildColor(hex, 0);
+    } else colors[key] = `rgba(${r}, ${g}, ${b}, ${Number((a / 255).toFixed(3))})`;
   }
   probe.remove();
   return colors;

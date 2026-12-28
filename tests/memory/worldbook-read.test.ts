@@ -10,7 +10,7 @@ const entry = (over: Partial<WorldBookEntry>): WorldBookEntry => ({
     position: 4, depth: 4, probability: 100, useProbability: false, role: 0, insertion_order: 50, ...over,
 });
 
-test("世界書關鍵字：半形逗號、全形逗號、頓號都算分隔；正規式只認半形逗號，次數範圍裡的不拆", () => {
+test("世界書關鍵字：半形逗號、全形逗號、頓號都算分隔；正規式只認括號外的半形逗號", () => {
     assert.deepEqual(splitWorldBookKeys("醫院,手術，夜班、值班"), ["醫院", "手術", "夜班", "值班"]);
     assert.deepEqual(splitWorldBookKeys("a{1,3}b，c", true), ["a{1,3}b，c"]);
     const hit = (key: string, text: string) => isWorldBookEntryActivated(entry({ key }), text);

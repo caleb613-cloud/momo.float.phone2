@@ -6,6 +6,7 @@
  */
 
 import { isAutoApiPaused } from "./auto-api-pause";
+import { aftertalkPromptFor, markAftertalkUsed, planAftertalk, unmarkAftertalkUsed, type AftertalkPlan } from "./group-aftertalk";
 import { settleSessionMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
 import {
@@ -24,7 +25,9 @@ import type { ChatMessage, StateValue } from "./chat-storage";
 import { claimRedPacket, declineRedPacket, isMoneyOpen, settleTransfer } from "./chat-money";
 import { generateChatCompletion, flattenCompletionResult, PARTIAL_REPLY_NOTICE } from "./chat-engine";
 import { GENERATION_OTHER_TAB_MESSAGE, GenerationBusyError, claimAcrossTabs, isGenerationRunning } from "./generation-runs";
-import { beginGenerationJournal, type GenerationJournal } from "./generation-journal";
+import { beginGenerationJournal, keepReceivedReply, type GenerationJournal } from "./generation-journal";
+import { isAbortError } from "./abort-utils";
+import { beginReveal } from "./reveal-queue";
 import { armFollowUpBailout, armIdleReconnectBailout, cancelBailoutKey, cancelBailoutPrefix, cancelFollowUpBailout, startBailoutHeartbeat } from "./push-bailout-client";
 import { isWithinPushQuietHours } from "./push-client";
 import {
@@ -41,11 +44,12 @@ import type { ParsedMessagePart } from "./rich-message-parser";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "./chat-status-region";
 import { isKnownStickerLabel } from "./sticker-data";
 import { loadCharacters } from "./character-storage";
+import { isCharacterGone } from "./gone";
 import { getPresence } from "./char-presence";
 import { characterRestingAt } from "./proactive-timing";
 import { bypassReplyHoldOnce, clearReplyHold, holdReplyIfNeeded, listReplyHolds } from "./reply-hold";
 import { recordCharMoneyAction } from "./char-wallet";
-import { bgSetInterval, bgSetTimeout } from "./bg-timer";
+import { bgSetInterval } from "./bg-timer";
 import { isBackgroundRetryBlocked, recordBackgroundFailure, recordBackgroundSuccess } from "./background-retry";
 import { dispatchChatMessageNotice, noticeText } from "./chat-notification-events";
 import { settleShoppingPaymentRequest } from "./shopping-payment-request";
@@ -75,7 +79,6 @@ import { explainRequestFailure } from "./usage-log";
 const MAX_FOLLOW_UPS = 10;
 const POLL_INTERVAL_MS = 3000; // check every 3 s
 const PERIOD_CARE_POLL_INTERVAL_MS = 60_000;
-const BACKGROUND_MESSAGE_STAGGER_MS = 800;
 const SCHEDULED_OUTBOX_GRACE_MS = 8000;
 
 function resolveFollowUpSenderName(sessionId: string): string {
@@ -103,6 +106,7 @@ const firingSet = new Set<string>(); // sessions currently mid-API-call
 const cancelledWhileFiring = new Set<string>(); // cancelled during in-flight API call
 const timedWakeFiringSet = new Set<string>();
 const periodCareFiringSet = new Set<string>();
+let aftertalkFiring = false;
 const backgroundReplyFiringSet = new Set<string>();
 // 正在後臺生成回覆的會話（追問/定時喚醒/經期關心/統一後臺回覆）。
 // 聊天室掛載時查詢它：中途進入也能立刻顯示「正在輸入」，補上事件錯過的縫
@@ -216,6 +220,9 @@ function presenceBlocksFollowUp(sessionId: string): boolean {
 export function scheduleFollowUp(sessionId: string, count: number, stateValues?: StateValue[]) {
     const config = loadFollowUpConfig();
 
+    // 他的話還在一則則出現時，她已經回了：不算沒人理，不追
+    if (loadChatMessages(sessionId, 20).reverse().find(item => item.role === "user" || item.role === "assistant")?.role === "user") return;
+
     if (isAutoApiPaused()) {
         clearFollowUpSchedule(sessionId);
         cancelFollowUpBailout(sessionId);
@@ -321,23 +328,14 @@ export function cancelFollowUp(sessionId: string) {
 
 // ── Internals ──────────────────────────────────────────────
 
-function delay(ms: number): Promise<void> {
-    // Worker 定時器：iOS 後臺會凍結主執行緒 setTimeout，逐條彈出的間隔若用它，
-    // 多氣泡回覆的儲存流程會卡在後臺直到回前臺
-    return new Promise<void>(resolve => { bgSetTimeout(resolve, ms); });
-}
-
-async function dispatchBackgroundMessagesOneByOne(sessionId: string, messages: ChatMessage[], immediate = false) {
-    for (let index = 0; index < messages.length; index += 1) {
-        if (index > 0 && !immediate) await delay(BACKGROUND_MESSAGE_STAGGER_MS);
-        window.dispatchEvent(new CustomEvent("followup-message-saved", {
-            detail: { sessionId, message: messages[index] },
-        }));
-    }
+function announceSavedMessage(sessionId: string, message: ChatMessage): void {
+    window.dispatchEvent(new CustomEvent("followup-message-saved", { detail: { sessionId, message } }));
 }
 
 type BackgroundCompletionRound = {
     text: string;
+    /** 開始生成的時間：第一則要扣掉已經等過的 */
+    startedAt?: number;
     responseBatchId?: string;
     rawResponseText?: string;
     reasoningText?: string;
@@ -366,9 +364,10 @@ async function collectBackgroundCompletionRounds(
     journal: GenerationJournal,
 ): Promise<BackgroundCompletionRound[]> {
     const rounds: BackgroundCompletionRound[] = [];
+    const startedAt = Date.now();
     // 每輪 LLM 呼叫的思維鏈：onReasoning 先於該輪 onTextPart 觸發，掛到該輪文本上
     let pendingReasoning: string | undefined;
-    const result = await generateChatCompletion(session, messages, options, {
+    const result = await generateChatCompletion(session, messages, { ...options, paceMarks: true }, {
         onReasoning: (t) => { pendingReasoning = t; },
         onStreamDelta: (delta) => journal.append(delta),
         onInterrupted: () => { pushChatMessage({ sessionId: session.id, role: "system", content: PARTIAL_REPLY_NOTICE, mediaType: "tool_notice" }); },
@@ -378,6 +377,7 @@ async function collectBackgroundCompletionRounds(
             pendingReasoning = undefined;
             rounds.push({
                 text,
+                ...(rounds.length === 0 ? { startedAt } : {}),
                 responseBatchId: meta?.responseBatchId,
                 rawResponseText: meta?.rawResponseText ?? text,
                 reasoningText,
@@ -386,7 +386,7 @@ async function collectBackgroundCompletionRounds(
     });
     if (rounds.length === 0) {
         const fallback = flattenCompletionResult(result);
-        if (fallback.trim()) rounds.push({ text: fallback, rawResponseText: fallback, reasoningText: pendingReasoning });
+        if (fallback.trim()) rounds.push({ text: fallback, startedAt, rawResponseText: fallback, reasoningText: pendingReasoning });
     }
     return rounds;
 }
@@ -397,12 +397,17 @@ async function saveBackgroundCompletionRounds(
     currentCount: number,
     followUpIndex: number | undefined,
     contextMessages: ChatMessage[],
-    options?: { senderCharacterId?: string; senderName?: string; silent?: boolean },
+    options?: { senderCharacterId?: string; senderName?: string; silent?: boolean; wordsOnly?: boolean },
 ): Promise<{ hasVisible: boolean; newCount: number; stateValues: StateValue[] }> {
     let hasVisible = false;
     let newCount = currentCount;
     let stateValues: StateValue[] = [];
-    for (const round of rounds) {
+    // 全部先寫下來再開始出現：等到一半被關掉，後面幾輪也接得回來
+    const batches = rounds.map(round => {
+        const responseBatchId = round.responseBatchId || createResponseBatchId();
+        return { responseBatchId, kept: options?.silent ? undefined : keepReceivedReply(sessionId, round.text, { id: responseBatchId, senderCharacterId: options?.senderCharacterId, senderName: options?.senderName, followUpIndex }) };
+    });
+    for (const [index, round] of rounds.entries()) {
         const result = await parseAndSaveResponse(
             round.text,
             sessionId,
@@ -411,7 +416,8 @@ async function saveBackgroundCompletionRounds(
             contextMessages,
             {
                 ...options,
-                responseBatchId: round.responseBatchId,
+                ...batches[index],
+                startedAt: round.startedAt,
                 rawResponseText: round.rawResponseText,
                 reasoningText: round.reasoningText,
             },
@@ -454,6 +460,7 @@ function pollSchedules() {
         pollTimedWakeSchedules(now);
         pollMenstrualPeriodCare(now);
         pollIdleReconnect(now);
+        pollGroupAftertalk(now);
         pollReplyHoldWakes(now);
     } catch (e) {
         console.error("[FollowUp] pollSchedules error:", e);
@@ -608,12 +615,13 @@ async function fireFollowUp(sched: { sessionId: string; count: number; delaySec?
             return;
         }
 
+        // 本地已收到這一輪，撤銷服務端對應的兜底預約（只撤本輪的精確鍵，
+        // 不用字首刪，避免誤刪 scheduleFollowUp 馬上要掛的下一輪）。
+        // 要在一則則出現之前撤：慢慢出現的時候心跳已經停了，雲端會以為 App 關了又送一次
+        cancelFollowUpBailout(session.id, count);
+
         const { hasVisible, newCount, stateValues } = await saveBackgroundCompletionRounds(rounds, session.id, sched.count, count, latestMessages);
         console.log(`[FollowUp] Result: hasVisible=${hasVisible}, newCount=${newCount}`);
-
-        // 本地已完成這一輪，撤銷服務端對應的兜底預約（只撤本輪的精確鍵，
-        // 不用字首刪，避免誤刪 scheduleFollowUp 馬上要掛的下一輪）
-        cancelFollowUpBailout(session.id, count);
 
         if (hasVisible && newCount < MAX_FOLLOW_UPS) {
             scheduleFollowUp(session.id, newCount, stateValues);
@@ -929,6 +937,70 @@ async function fireMenstrualPeriodCare(input: {
     }
 }
 
+// ── 群聊告一段落，群裡某個角色私下來找（規則見 group-aftertalk） ──
+
+let lastAftertalkPollAt = 0;
+const AFTERTALK_POLL_INTERVAL_MS = 60_000;
+
+function pollGroupAftertalk(now: number) {
+    if (aftertalkFiring || now < scheduledOutboxGraceUntil || now - lastAftertalkPollAt < AFTERTALK_POLL_INTERVAL_MS) return;
+    lastAftertalkPollAt = now;
+    void runGroupAftertalk(now);
+}
+
+/** 看一次該不該傳，該傳就傳。一次最多一個人、只送一次；失敗不重送。回真的有沒有存下他的話 */
+export async function runGroupAftertalk(now = Date.now()): Promise<boolean> {
+    if (aftertalkFiring || !planAftertalk(now)) return false;
+    aftertalkFiring = true;
+    let releaseTab: (() => void) | null = null;
+    try {
+        releaseTab = await claimAcrossTabs("group-aftertalk");
+        // 拿到鎖再看一次：另一個分頁可能剛傳完
+        const plan = releaseTab && planAftertalk(now);
+        return plan ? await fireGroupAftertalk(plan, now) : false;
+    } catch (error) {
+        console.error("[GroupAftertalk] Error:", error);
+        return false;
+    } finally {
+        releaseTab?.();
+        aftertalkFiring = false;
+    }
+}
+
+async function fireGroupAftertalk(plan: AftertalkPlan, now: number): Promise<boolean> {
+    const { sessionId, characterId } = plan;
+    const session = loadChatSessions().find(s => s.id === sessionId);
+    const groupAftertalk = await aftertalkPromptFor(plan, now);
+    if (!session || !groupAftertalk || backgroundGeneratingSessions.has(sessionId) || firingSet.has(sessionId)) return false;
+    const use = { groupId: plan.groupId, characterId, at: now };
+    const lastUserId = () => loadChatMessages(sessionId).filter(msg => msg.role === "user").pop()?.id;
+    const before = lastUserId();
+    markAftertalkUsed(use);
+    backgroundGeneratingSessions.add(sessionId);
+    window.dispatchEvent(new CustomEvent("followup-started", { detail: { sessionId } }));
+    try {
+        const latestMessages = loadChatMessages(sessionId);
+        // 不給工具：用了工具會多送好幾次
+        const rounds = await generateBackgroundCompletionRounds(session, latestMessages, { appTags: ["chat", "text", "group_aftertalk"], groupAftertalk, toolsAllowed: false });
+        // 等的時候她先來私聊、按了停止、角色刪了：這則就不傳了
+        if (isBackgroundGenerationCancelled(sessionId) || lastUserId() !== before || isCharacterGone(characterId)) return false;
+        const { hasVisible } = await saveBackgroundCompletionRounds(rounds, sessionId, 0, undefined, latestMessages, { wordsOnly: true });
+        // 不接著排追問：說好一次只用 1 次
+        return hasVisible;
+    } catch (error) {
+        if (error instanceof GenerationBusyError) unmarkAftertalkUsed(use);
+        else {
+            console.error("[GroupAftertalk] Error:", error);
+            if (!isCharacterGone(characterId)) pushChatMessage({ sessionId, role: "system", content: `⚠️ 群聊後私下找你失敗：${explainRequestFailure(error)}（不會重送）` });
+        }
+        return false;
+    } finally {
+        backgroundGeneratingSessions.delete(sessionId);
+        cancelledBackgroundSessions.delete(sessionId);
+        window.dispatchEvent(new CustomEvent("followup-fired", { detail: { sessionId } }));
+    }
+}
+
 /** 別的分頁正在回這個人：這邊沒有送出，不算失敗，只收掉「正在輸入」。 */
 function quietIfBusy(error: unknown, sessionId: string): boolean {
     if (!(error instanceof GenerationBusyError)) return false;
@@ -1064,7 +1136,13 @@ export async function parseAndSaveResponse(
         senderCharacterId?: string;
         senderName?: string;
         silent?: boolean;
+        /** 只留打字的：照片會再用一次生圖，來電要她接 */
+        wordsOnly?: boolean;
         responseBatchId?: string;
+        /** 這輪的底稿已經寫好（一次好幾輪時先一起寫）；沒給就自己寫 */
+        kept?: { saved: boolean; end: () => void };
+        /** 開始生成的時間：第一則要扣掉已經等過的 */
+        startedAt?: number;
         /** 離線回端時沿用雲端生成時間，避免多輪補賬被“當前時間”打亂因果順序。 */
         createdAt?: string;
         rawResponseText?: string;
@@ -1085,7 +1163,8 @@ export async function parseAndSaveResponse(
 
     const parsedFollowUp = parseAIResponse(rawText, previousState, { splitLines: true });
     const { stateValues, freshStateValues, statusPanel, innerMonologue } = parsedFollowUp;
-    const parts = dropCrossWorldMoneyParts(parsedFollowUp.parts, sess && !sess.isGroup ? sess.contactId : undefined);
+    const parts = dropCrossWorldMoneyParts(parsedFollowUp.parts, sess && !sess.isGroup ? sess.contactId : undefined)
+        .filter(part => !options?.wordsOnly || !part.mediaType || part.mediaType === "sticker" || part.mediaType === "quote");
 
     // 自定義狀態列渲染戳：追發/螢幕速聊/離線回傳落庫的訊息此前從不蓋
     // statusRegionMode，custom 模式下 [狀態列] 原文被當 markdown 渲染成一坨
@@ -1202,7 +1281,9 @@ export async function parseAndSaveResponse(
         return { hasVisible: false, newCount: MAX_FOLLOW_UPS, stateValues };
     }
 
-    const savedMessages: ChatMessage[] = [];
+    // 一則則出現：還沒出現的不存，清單、搜尋、未讀和通知才不會先洩漏；整段的字先寫在底稿裡
+    const silent = options?.silent === true;
+    const kept = silent ? undefined : options?.kept ?? keepReceivedReply(sessionId, rawText, { id: responseBatchId, senderCharacterId: options?.senderCharacterId, senderName: options?.senderName, followUpIndex });
     const imageReplacementTasks: Promise<unknown>[] = [];
     let metaIdx = filteredParts.findIndex(canCarryFollowUpPanel);
     if (metaIdx === -1 && (statusPanel || innerMonologue || reasoningText || stateValues.length > 0)) {
@@ -1219,7 +1300,7 @@ export async function parseAndSaveResponse(
     };
     const saveShortcutMarkerPair = () => {
         if (!shortcutMarker) return;
-        savedMessages.push(pushChatMessage({
+        announceSavedMessage(sessionId, pushChatMessage({
             sessionId,
             role: "assistant",
             content: shortcutMarker.text,
@@ -1229,7 +1310,7 @@ export async function parseAndSaveResponse(
             senderCharacterId: options?.senderCharacterId,
             senderName: options?.senderName,
         }));
-        savedMessages.push(pushChatMessage({
+        announceSavedMessage(sessionId, pushChatMessage({
             sessionId,
             role: "system",
             content: `發出快捷動作「${shortcutMarker.name}」`,
@@ -1237,7 +1318,17 @@ export async function parseAndSaveResponse(
             mediaType: "tool_notice",
         }));
     };
+    const isGroup = sess?.isGroup === true;
+    const avatarOwner = isGroup ? options?.senderCharacterId : sess?.contactId;
+    const avatar = avatarOwner ? loadCharacters().find(c => c.id === avatarOwner)?.avatar || null : null;
+    const bodyPrefix = isGroup && options?.senderName ? `${options.senderName}: ` : "";
+    const partBody = (part: ParsedMessagePart) => bodyPrefix + (noticeText(part.content || "")
+        || (part.mediaType === "image" && part.mediaData?.label ? `發了一張照片: ${part.mediaData.label}` : "發來一條訊息"));
+    const { sendBrowserNotification } = silent ? { sendBrowserNotification: null } : await import("./browser-notification");
+    const reveal = silent ? undefined : beginReveal(sessionId, { startedAt: options?.startedAt, instant: kept?.saved === false });
+    try {
     for (let i = 0; i < filteredParts.length; i++) {
+        await reveal?.wait(filteredParts[i], isGroup ? options?.senderName : undefined);
         if (i === markerPartIdx) saveShortcutMarkerPair();
         const generatedPart = buildGeneratedFollowUpImageMessage(filteredParts[i]);
         const createdAt = nextCreatedAt();
@@ -1271,41 +1362,28 @@ export async function parseAndSaveResponse(
                     }),
             );
         }
-        savedMessages.push(saved);
+        announceSavedMessage(sessionId, saved);
+        // 橫幅和系統通知跟著這一則一起出現；靜默模式（回端合併）不提醒，系統推送已經彈過了
+        if (!silent && (filteredParts[i].content || filteredParts[i].mediaType)) {
+            dispatchChatMessageNotice({
+                sessionId,
+                senderName: charName,
+                body: partBody(filteredParts[i]).slice(0, 80),
+                avatar,
+                ...(isGroup ? { isGroup: true } : {}),
+            });
+            sendBrowserNotification?.(charName, { body: partBody(filteredParts[i]).slice(0, 60), icon: avatar || undefined });
+        }
     }
     if (markerPartIdx >= filteredParts.length) saveShortcutMarkerPair();
-
-    await dispatchBackgroundMessagesOneByOne(sessionId, savedMessages, options?.silent === true);
+    } catch (error) {
+        if (!isAbortError(error)) throw error; // 等的時候聊天室被刪、紀錄被清：剩下的不要了
+    } finally {
+        reveal?.end();
+        kept?.end();
+    }
     if (imageReplacementTasks.length > 0) {
         await Promise.allSettled(imageReplacementTasks);
-    }
-
-    // 與聊天室前臺切後臺時同節奏的雙通道提醒：橫幅 + 系統彈窗成對、
-    // 按 800ms 逐條發（與氣泡逐條彈出同拍；Worker 定時器保證後臺鎖屏也按節奏到達）
-    // 靜默模式（回端合併）不再重複提醒——系統推送已經彈過了
-    if (filteredParts.length > 0 && options?.silent !== true) {
-        const isGroup = sess?.isGroup === true;
-        const avatar = isGroup
-            ? (options?.senderCharacterId
-                ? loadCharacters().find(c => c.id === options.senderCharacterId)?.avatar || null
-                : null)
-            : (sess ? loadCharacters().find(c => c.id === sess.contactId)?.avatar || null : null);
-        const bodyPrefix = isGroup && options?.senderName ? `${options.senderName}: ` : "";
-        const partBody = (part: ParsedMessagePart) => bodyPrefix + (noticeText(part.content || "")
-            || (part.mediaType === "image" && part.mediaData?.label ? `發了一張照片: ${part.mediaData.label}` : "發來一條訊息"));
-        const { sendBrowserNotification } = await import("./browser-notification");
-        filteredParts.forEach((part, index) => {
-            bgSetTimeout(() => {
-                dispatchChatMessageNotice({
-                    sessionId,
-                    senderName: charName,
-                    body: partBody(part).slice(0, 80),
-                    avatar,
-                    ...(isGroup ? { isGroup: true } : {}),
-                });
-                sendBrowserNotification(charName, { body: partBody(part).slice(0, 60), icon: avatar || undefined });
-            }, index * BACKGROUND_MESSAGE_STAGGER_MS);
-        });
     }
 
     // Emit call trigger event for chat-room to pick up

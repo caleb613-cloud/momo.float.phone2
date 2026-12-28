@@ -6,6 +6,7 @@
  * 角色卡本身不收（見 lib/mixology/transfer.ts 的拒收邏輯），這裡只處理世界書。
  */
 import type { WorldBookConfig, WorldBookEntry } from "./settings-types";
+import { FLAGGED_REGEX_KEY, splitRegexKeys } from "./worldbook-keys";
 import { sanitizeWorldBookScenes } from "./worldbook-scenes";
 
 type Rec = Record<string, unknown>;
@@ -41,41 +42,19 @@ export function isSillyTavernWorldBook(obj: unknown): boolean {
 
 function toKeyList(v: unknown): string[] {
     if (Array.isArray(v)) return v.map((k) => String(k ?? "").trim()).filter(Boolean);
-    if (typeof v === "string") return v.split(/[,，、]/).map((k) => k.trim()).filter(Boolean);
+    if (typeof v === "string") return /(?:^|,)\s*\//.test(v) ? splitRegexKeys(v) : v.split(/[,，、]/).map((k) => k.trim()).filter(Boolean);
     return [];
 }
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SLASH_REGEX = /^\/(.+)\/([a-z]*)$/;
 
-/** 拆正規式關鍵字：半形逗號分開，但次數範圍裡的（{1,3}、{2,}）和跳脫過的（\,）是同一條的一部分 */
-export function splitRegexKeys(raw: string): string[] {
-    const out: string[] = [];
-    let start = 0;
-    for (let i = 0; i < raw.length; i += 1) {
-        if (raw[i] === "\\") { i += 1; continue; }
-        if (raw[i] !== ",") continue;
-        if (/\{\d+$/.test(raw.slice(start, i)) && /^\d*\}/.test(raw.slice(i + 1))) continue;
-        out.push(raw.slice(start, i));
-        start = i + 1;
-    }
-    out.push(raw.slice(start));
-    return out.map(k => k.trim()).filter(Boolean);
-}
-
-/** 帶多行（m）或跨行（s）旗標的寫成 /…/m 留著；其他的只有內文。比對時用這個拆開 */
-export function readRegexKey(key: string): { source: string; flags: string } {
-    const m = SLASH_REGEX.exec(key);
-    const flags = m ? [..."ms"].filter(f => m[2].includes(f)).join("") : "";
-    return flags ? { source: m![1], flags } : { source: key, flags: "" };
-}
-
 /** 酒館的 /pattern/flags 鍵：任一把是正規式就整條改用正規式，其餘關鍵字跳脫成字面。一個詞裡面就有分隔符號的也走這條，才不會被拆成兩個。 */
 function joinKeys(keys: string[]): { key: string; useRegex: boolean } {
     const anyRegex = keys.some((k) => SLASH_REGEX.test(k) || /[,，、]/.test(k));
     if (!anyRegex) return { key: keys.join(","), useRegex: false };
     return {
-        key: keys.map((k) => { const m = SLASH_REGEX.exec(k); return m ? (readRegexKey(k).flags ? k : m[1]) : escapeRegExp(k.normalize("NFKC")).replace(/,/g, "\\,"); }).join(","),
+        key: keys.map((k) => { const m = SLASH_REGEX.exec(k); return FLAGGED_REGEX_KEY.test(k) ? k : m ? m[1] : escapeRegExp(k.normalize("NFKC")).replace(/,/g, "\\,"); }).join(","),
         useRegex: true,
     };
 }
