@@ -82,6 +82,8 @@ function alike(a: string, b: string): boolean {
 }
 /** 人物的年齡、工作會變，還是同一個人；其他的差一個詞就是另一件事 */
 const same = (kind: StoryFileKind, a: string, b: string) => alike(a, b) && (kind === "person" || !otherThing(a, b));
+/** 給世界狀態用：換個說法還是同一件事 */
+export const sameStoryThing = (a: string, b: string): boolean => bareOf(a) === bareOf(b) || (alike(a, b) && !otherThing(a, b));
 const headName = (text: string) => bare(text.split(/[，,：:、。（(\s]/)[0] || "");
 
 /** 牽手、告白、親吻：同一件事的不同說法算同一個 */

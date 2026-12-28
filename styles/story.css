@@ -1896,6 +1896,12 @@ button.story-sheet-line:active { opacity: .65; }
 .story-sheet-line small { display: block; font-size: calc(12.5px * var(--app-text-scale, 1)); letter-spacing: .04em; color: var(--story-caption); }
 .story-sheet-none { margin: 0; padding: 0 0 13px; font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.75; letter-spacing: .04em; color: var(--story-caption); }
 .story-sheet-edit { padding-bottom: 8px; }
+.story-sheet-body > .story-file-tabs { margin: -14px 0 10px; }
+.story-sheet .story-world-edit > .story-world-pick { flex-wrap: wrap; justify-content: flex-start; gap: 0 22px; }
+.story-world-pick button[aria-pressed="true"] { color: var(--story-ink); text-decoration: underline 1.5px var(--c-story-accent); text-underline-offset: 7px; }
+.story-world-edit .story-grow + .story-grow { margin-top: 6px; }
+.story-world-from { margin: 0; padding: 8px 0 2px; font-size: calc(12.5px * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: .04em; color: var(--story-caption); overflow-wrap: anywhere; }
+h2 + .story-world-from { padding: 0 0 8px; }
 .story-sheet-edit > div { display: flex; justify-content: flex-end; gap: 22px; }
 .story-sheet-edit button { min-height: 44px; padding: 0; border: 0; background: none; font-size: calc(14px * var(--app-text-scale, 1)); letter-spacing: .05em; color: var(--story-caption); }
 .story-sheet-edit button[data-on] { color: var(--story-ink); }
