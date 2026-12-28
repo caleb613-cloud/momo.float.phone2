@@ -94,16 +94,13 @@ const YES = /^(?:好+(?=$|[噠滴啊呀喔哦啦的吧呢嘛了耶欸唷喲噢�
 const NO = /^(?:不(?!錯|客氣)|沒(?!問題|關係|錯)|別|免|算了|才不|no)/i;
 /** 她的短答是答應、拒絕，還是看不出來 */
 export function answerOf(text: string): "yes" | "no" | "" {
-  // 一句一句看：「好啊，幾點？」「好啊你呢？」先答應了才問別的，後面問的不算
-  const parts = (text.replace(/(?<=.)(?:那)?[你妳]呢[?？]*\s*$/, "").match(/[^，,。！!；;、～~\s?？]+[?？]*/g) ?? []);
-  const asks = (part: string) => /[?？]|嗎|(.)[不沒]\1/.test(part);
-  // 整句在反問，或後面問的還是答不答應（「好，可以嗎？」「好啊，真的嗎？」）：看不出來
-  if (!parts.length || asks(parts[0]) || parts.slice(1).some(part => asks(part) && /^(?:這樣|那|這)?(?:真的|確定|認真|可以|好|行|ok|對|是|要|會|能)(?:的|了|啊|喔)?(?:嗎|[?？]|[不沒])/i.test(part))) return "";
-  const said = parts.filter(part => !asks(part)).join("").replace(/[\s\p{P}\p{S}]+/gu, "");
+  // 「可以嗎？」「是不是」是在反問，不是答應
+  if (/[?？]|嗎|(.)[不沒]\1/.test(text)) return "";
+  const said = text.replace(/[\s\p{P}\p{S}]+/gu, "");
   if (NO.test(said)) return "no";
   if (!YES.test(said)) return "";
   // 「嗯不要」「可以不要」「好吧算了」：前面只是應一聲，意思在後面
-  const rest = said.replace(/^(?:嗯|恩|喔|哦|啊|好[吧啊喔的]+|好(?=算了)|還是(?=算了|不要|別)|對(?!不起)|可以|ok|行|是)+/i, "");
+  const rest = said.replace(/^(?:嗯|恩|喔|哦|啊|好[吧啊喔的]+|好(?=算了)|對(?!不起)|可以|ok|行|是)+/i, "");
   return rest !== said && NO.test(rest) ? "no" : "yes";
 }
 
