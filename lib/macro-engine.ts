@@ -2,7 +2,7 @@
 // Macro expansion engine.
 // Uses regex-based iterative innermost-first expansion.
 
-import { buildCharacterTimeContext, getSystemTimeZone } from "./character-time";
+import { buildCharacterTimeContext, getSystemTimeZone, zonedWallClock } from "./character-time";
 
 const TRIM_SENTINEL = "\x00TRIM\x00";
 /** 夾在兩則訊息之間的空巨集（例如沒有表情包時的 {{stickerExample}}）：拿掉這一行，但留一個空行把前後兩則分開 */
@@ -110,6 +110,11 @@ export class MacroEngine {
 
     private currentDate(): Date {
         return typeof this.nowMs === "number" && Number.isFinite(this.nowMs) ? new Date(this.nowMs) : new Date();
+    }
+
+    /** 時間類巨集和 {{timeContext}} 用同一個時區：「我這邊」有指定就照它；讀的時候用 getUTC… */
+    private wallClock(): Date {
+        return zonedWallClock(this.currentDate(), this.systemTimeZone || getSystemTimeZone());
     }
 
     /** Main entry: iteratively expand all macros (innermost first). */
@@ -250,7 +255,7 @@ export class MacroEngine {
                 const { loadCharacters } = require("./character-storage") as typeof import("./character-storage");
                 const all = loadCharacters().map(c => (c.name || "").trim()).filter(Boolean);
                 // 只拿掉自己這一個：別人剛好同名的還是別人
-                const self = all.indexOf(this.charName);
+                const self = all.indexOf(this.charName.trim());
                 const names = all.filter((_, i) => i !== self);
                 return names.length ? names.join("、") : "（無）";
             } catch {
@@ -260,13 +265,13 @@ export class MacroEngine {
 
         // time — shortcut for current datetime like "2026年3月2日15:40"
         if (body === "time") {
-            const now = this.currentDate();
-            return `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+            const now = this.wallClock();
+            return `${now.getUTCFullYear()}年${now.getUTCMonth() + 1}月${now.getUTCDate()}日${String(now.getUTCHours()).padStart(2, "0")}:${String(now.getUTCMinutes()).padStart(2, "0")}`;
         }
 
         if (body === "weekday") {
             const weekdays = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
-            return weekdays[this.currentDate().getDay()];
+            return weekdays[this.wallClock().getUTCDay()];
         }
 
         // uuid
@@ -338,7 +343,7 @@ export class MacroEngine {
         // timestamp:FORMAT
         if (body.startsWith("timestamp:")) {
             const format = body.substring(10).trim();
-            return formatTimestamp(format, this.currentDate());
+            return formatTimestamp(format, this.wallClock());
         }
         if (body === "timestamp") {
             return this.currentDate().toISOString();
@@ -358,19 +363,20 @@ export function postProcessTrim(text: string): string {
         .replace(/\n*\x00GAP\x00\n*/g, (m, offset: number, all: string) => (offset === 0 || offset + m.length >= all.length ? "" : "\n\n"));
 }
 
+/** now：zonedWallClock 的結果，用 getUTC… 讀 */
 /** Simple timestamp formatter. Supports common tokens: YYYY, MM, DD, HH, mm, ss, etc. */
-function formatTimestamp(format: string, now: Date = new Date()): string {
+function formatTimestamp(format: string, now: Date): string {
     const pad = (n: number, len = 2) => String(n).padStart(len, "0");
 
     return format
-        .replace(/YYYY/g, String(now.getFullYear()))
-        .replace(/YY/g, String(now.getFullYear()).slice(-2))
-        .replace(/MM/g, pad(now.getMonth() + 1))
-        .replace(/DD/g, pad(now.getDate()))
-        .replace(/HH/g, pad(now.getHours()))
-        .replace(/hh/g, pad(now.getHours() % 12 || 12))
-        .replace(/mm/g, pad(now.getMinutes()))
-        .replace(/ss/g, pad(now.getSeconds()))
-        .replace(/A/g, now.getHours() >= 12 ? "PM" : "AM")
-        .replace(/a/g, now.getHours() >= 12 ? "pm" : "am");
+        .replace(/YYYY/g, String(now.getUTCFullYear()))
+        .replace(/YY/g, String(now.getUTCFullYear()).slice(-2))
+        .replace(/MM/g, pad(now.getUTCMonth() + 1))
+        .replace(/DD/g, pad(now.getUTCDate()))
+        .replace(/HH/g, pad(now.getUTCHours()))
+        .replace(/hh/g, pad(now.getUTCHours() % 12 || 12))
+        .replace(/mm/g, pad(now.getUTCMinutes()))
+        .replace(/ss/g, pad(now.getUTCSeconds()))
+        .replace(/A/g, now.getUTCHours() >= 12 ? "PM" : "AM")
+        .replace(/a/g, now.getUTCHours() >= 12 ? "pm" : "am");
 }

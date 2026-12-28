@@ -4,6 +4,7 @@ import { withoutPrivateSummaries } from "./round-summary";
 import { withToneLast } from "./tone-rule";
 import { isShortTermSourceAllowed } from "./memory-types";
 import { loadMemoryConfig } from "./memory-storage";
+import { NO_COPY_RULE, wantsNoCopy } from "./no-copy-rule";
 import { PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
 import { houseProse, houseProseKindForTags, mergeHouseProse, sendsHouseBase } from "./house-prose";
 import { isTechnicalNotice, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
@@ -732,6 +733,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const mergeProse = houseKind === "story" && sendsHouseBase(worldBooks) ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: -2, marker: "HouseProse" });
     if (wantsPlainTalk(activeTags)) blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    if (wantsNoCopy(activeTags)) blocks.push({ text: NO_COPY_RULE, role: "system", depth: 0, order: -1, marker: "NoCopy" });
     const timeAware = resolveTimeAware(input.timeAware);
     const promptTimeContext = input.timeContext ?? buildCharacterTimeContext(aiSelf ? undefined : character.timeZone, input.now === undefined ? undefined : new Date(input.now));
     const promptTimestampOptions = input.promptTimestampOptions

@@ -277,7 +277,8 @@ function getStoryPreview(messages: StoryMessage[]): string {
 
 function resizeStoryComposerTextarea(el: HTMLTextAreaElement) {
   el.style.height = "auto";
-  el.style.height = Math.min(el.scrollHeight, 120) + "px";
+  // scrollHeight 不含上下的透明邊框，補回來
+  el.style.height = Math.min(el.scrollHeight + el.offsetHeight - el.clientHeight, 120) + "px";
 }
 
 type StoryComposerAppendRequest = {

@@ -119,14 +119,14 @@ test("每輪提醒：人稱與只寫發生過的永遠帶；小說筆法在時�
 });
 
 test("劇情 App 每輪提醒：第三人稱、照視角稱呼、配角心思跟著文風", () => {
-  const second = buildStoryTurnReminder({ charName: "夏以晝", userName: "小美", userGender: "女", allowInner: true });
+  const second = buildStoryTurnReminder({ length: { minChars: 800, maxChars: 1500 }, charName: "夏以晝", userName: "小美", userGender: "女", allowInner: true });
   assert.match(second, /第三人稱寫夏以晝/);
   assert.match(second, /一律寫「妳」/);
   assert.match(second, /也可以寫出他們的心思/);
   assert.match(second, /不編小美沒說、沒做、沒遇到的事/);
-  assert.match(second, /篇幅照劇情設定的字數/);
+  assert.match(second, /<content> 裡的正文禁止少於 800 字，最多 1500 字[^\n]*$/);
   assert.ok(!/4–7 句/.test(second), "劇情篇幅照設定字數，不再寫死句數");
-  const named = buildStoryTurnReminder({ charName: "夏以晝", userName: "小美", userGender: "女", perspective: "username", allowInner: false });
+  const named = buildStoryTurnReminder({ length: { minChars: 800, maxChars: 1500 }, charName: "夏以晝", userName: "小美", userGender: "女", perspective: "username", allowInner: false });
   assert.match(named, /小美用名字或「她」稱呼/);
   assert.match(named, /同樣只寫看得見的/);
 });

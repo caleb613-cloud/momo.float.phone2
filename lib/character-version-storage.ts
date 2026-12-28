@@ -79,7 +79,14 @@ export function overwriteCharacterVersion(characterId: string): number {
 
 export function loadCharacterVersions(characterId: string): CharacterVersion[] {
   return [...normalizeState(loadStore()[characterId]).versions]
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.version - a.version);
+}
+
+/** 超過上限丟最舊的；這次剛存的那份一定留著（時鐘調回過，它可能排在最前面） */
+function trimVersions(versions: CharacterVersion[], keep: CharacterVersion): CharacterVersion[] {
+  const sorted = [...versions].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  let extra = sorted.length - MAX_VERSIONS_PER_CHARACTER;
+  return sorted.filter(item => item === keep || extra-- <= 0);
 }
 
 /** 儲存修改前的完整角色卡，並返回修改完成後的當前版本號。 */
@@ -107,9 +114,7 @@ export function backupCharacterVersion(
 
   const highestVersion = Math.max(snapshotVersion, ...state.versions.map(item => item.version));
   state.currentVersion = highestVersion + 1;
-  state.versions = [...state.versions.filter(item => item.version !== snapshotVersion), snapshot]
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .slice(-MAX_VERSIONS_PER_CHARACTER);
+  state.versions = trimVersions([...state.versions.filter(item => item.version !== snapshotVersion), snapshot], snapshot);
   store[character.id] = state;
   saveStore(store);
   return state.currentVersion;
@@ -133,9 +138,7 @@ export function switchCharacterVersion(character: Character, target: CharacterVe
     data: cloneCharacter(character),
   };
 
-  state.versions = [...state.versions.filter(item => item.version !== currentVersion), currentSnapshot]
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .slice(-MAX_VERSIONS_PER_CHARACTER);
+  state.versions = trimVersions([...state.versions.filter(item => item.version !== currentVersion), currentSnapshot], currentSnapshot);
   state.currentVersion = target.version;
   store[character.id] = state;
   saveStore(store);

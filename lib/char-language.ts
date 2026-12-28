@@ -1,5 +1,6 @@
 // lib/char-language.ts — 角色「他說的語言」：每個角色一個設定，空值＝跟著聊天（維持原行為）。
 // 只在組提示詞時讀；存本機小型 KV，隨備份走。
+import { clipText } from "./clip-text";
 import { kvGet, kvSet } from "./kv-db";
 
 export const CHAR_LANGUAGE_KEY = "float_char_language_v1";
@@ -19,12 +20,12 @@ function readAll(): Record<string, string> {
 /** 空字串＝跟著聊天。 */
 export function loadCharLanguage(characterId: string): string {
   const v = readAll()[characterId];
-  return typeof v === "string" ? v.trim().slice(0, 40) : "";
+  return typeof v === "string" ? clipText(v.trim(), 40) : "";
 }
 
 export function saveCharLanguage(characterId: string, language: string): void {
   const all = readAll();
-  const v = language.trim().slice(0, 40);
+  const v = clipText(language.trim(), 40);
   if (v) all[characterId] = v;
   else delete all[characterId];
   kvSet(CHAR_LANGUAGE_KEY, JSON.stringify(all));

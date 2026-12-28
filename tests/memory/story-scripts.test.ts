@@ -83,6 +83,40 @@ test("他以為的改觀：舊的劃掉、留下原因；解開的問題劃掉",
   assert.deepEqual(texts(buildStoryFile([two]), "belief"), ["她這次不走了"], "原本那段刪掉，留現在這版");
 });
 
+test("同一件事不另開一條；已經知道真相的劃掉、不再送；只有時間的不算重要的日子；人物不記當下的動作", () => {
+  const { text } = buildStoryFilePrompt({ turns: [], names });
+  assert.match(text, /同一件事，禁止另開一條，只能用「更新」或「得知」/);
+  assert.match(text, /人物｜.*禁止寫這一段的動作或心情/);
+  assert.match(text, /日子｜.*只有時間、沒有發生什麼的禁止寫/);
+  // 得知：劃掉，下一輪不送
+  const one = turn("以為｜那封信是寄給她的｜其實寄錯了\n以為｜她明天就走｜她改了車票");
+  const two = turn("得知｜1", storyFileForPrompt(buildStoryFile([one])));
+  const known = buildStoryFile([one, two]);
+  assert.deepEqual(known.map(item => Boolean(item.done)), [true, false]);
+  assert.deepEqual(storyFileForPrompt(known).map(item => item.text), ["她明天就走"]);
+  // 以前存的：讀的時候看成已經知道，原本那段資料不動
+  const old = [{ role: "assistant", fileOps: [
+    { t: "add", id: "a", kind: "belief", text: "匣子裡裝著首飾" },
+    { t: "add", id: "b", kind: "belief", text: "以為紅匣子是赴宴的行頭" },
+    { t: "set", target: "a", kind: "belief", text: "原本以為紅匣子是赴宴的行頭，現在得知是說親的物件" },
+    { t: "add", id: "c", kind: "belief", text: "以為她只是順路" },
+    { t: "add", id: "d", kind: "date", text: "初冬傍晚" },
+    { t: "add", id: "e", kind: "date", text: "初冬傍晚，兩人在渡口重逢" },
+    { t: "add", id: "f", kind: "date", text: "中秋" },
+  ] as StoryFileOp[] }];
+  const before = JSON.stringify(old);
+  const items = buildStoryFile(old);
+  assert.deepEqual(items.filter(item => item.kind === "belief").map(item => Boolean(item.done)), [true, true, false]);
+  assert.deepEqual(texts(items, "date"), ["初冬傍晚，兩人在渡口重逢", "中秋"]);
+  assert.equal(JSON.stringify(old), before);
+  // 她改過的照她的
+  const mine = buildStoryFile(old, [{ id: "b", kind: "belief", text: "以為紅匣子是赴宴的行頭" }, { id: "d", kind: "date", text: "初冬傍晚" }]);
+  assert.equal(mine.find(item => item.id === "b")?.done, undefined);
+  assert.ok(mine.some(item => item.id === "d"));
+  for (const time of ["第二天清晨", "3月12日晚上", "週末", "隔天中午"]) assert.equal(buildStoryFile([turn(`日子｜${time}`)]).length, 0, time);
+  for (const day of ["生日", "冬至", "四月十二日，搬回來", "春節", "她的生日，十二月三日"]) assert.equal(buildStoryFile([turn(`日子｜${day}`)]).length, 1, day);
+});
+
 test("第一次只記一次，之後禁止再寫成第一次", () => {
   const items = buildStoryFile([turn("第一次｜親吻｜在門口"), turn("第一次｜接吻｜在車站\n第一次｜告白｜晚上")]);
   assert.deepEqual(items.map(item => item.first), ["親吻", "告白"]);

@@ -1,4 +1,4 @@
-import { lengthLimitRule } from "./length-limits";
+import { lengthLimitRule, storyLengthRule } from "./length-limits";
 import { userPronouns } from "./user-pronouns";
 export { userPronouns };
 // lib/chat-offline-bridge.ts — 線上聊天與線下場景互通：
@@ -385,6 +385,8 @@ export type StoryTurnReminderInput = {
   allowInner: boolean;
   /** 多人劇情 */
   multi?: boolean;
+  /** 劇情設定的字數 */
+  length: { minChars: number; maxChars: number };
 };
 
 export function buildStoryTurnReminder(input: StoryTurnReminderInput): string {
@@ -399,12 +401,13 @@ export function buildStoryTurnReminder(input: StoryTurnReminderInput): string {
     "### 這一輪的寫法（劇情）",
     `- 第三人稱寫${multi ? "每個角色" : charName}：用名字或他／她，不寫成「我」；角色卡或世界書寫成第一人稱的，只當說話口吻參考。`,
     userRef,
-    // 篇幅交給劇情設定的字數（以前緊貼生成寫「每輪約 4–7 句」，常被讀成整段只寫幾句）
-    "- 段落分明、標點正確；對白另起一段、用「」，穿插在動作和場景之間；篇幅照劇情設定的字數。",
+    "- 段落分明、標點正確；對白另起一段、用「」，穿插在動作和場景之間。",
     `- 場上${userName}以外的配角可以說話、行動${allowInner ? "，也可以寫出他們的心思（換到誰就另起一段、看得出是誰的感受；角色禁止知道別人沒說出口的心思）" : "，同樣只寫看得見的"}。`,
     "- 輕輕、微微、故意這類詞一輪最多一次，句型和前幾輪錯開，多寫此刻場景裡的細節。",
     `- ${userName}的言行只照${userName}實際寫的，不編${userName}沒說、沒做、沒遇到的事。`,
     USER_SPEECH_RULE.split("{{user}}").join(userName),
+    // 字數放最後一條，整個請求只講這一次；夾在前面會被「寫到他說完就收」蓋過去，寫一半就停
+    storyLengthRule(input.length.minChars, input.length.maxChars, userName),
   ].join("\n");
 }
 
