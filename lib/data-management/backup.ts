@@ -91,7 +91,9 @@ export function describeImportErrors(errors: string[]): string {
   if (errors.length === 0) return "";
   const full = errors.filter((error) => /quota/i.test(error)).length;
   if (full > 0) {
-    return `手機空間不夠，有 ${full} 筆沒寫進去，原本的資料還在。請先清出空間，再匯入一次同一個檔案。`;
+    const others = errors.filter((error) => !/quota/i.test(error));
+    const more = others.length > 0 ? `另外有 ${others.length} 項是別的原因沒有還原：${others.slice(0, 3).join("；")}${others.length > 3 ? "……" : ""}。` : "";
+    return `手機空間不夠，有 ${full} 筆沒寫進去，原本的資料還在。請先清出空間，再匯入一次同一個檔案。${more}`;
   }
   return `有 ${errors.length} 項沒有還原：${errors.slice(0, 3).join("；")}${errors.length > 3 ? "……" : ""}。其他內容都已還原；這幾項在手機上原本的資料沒有變動。`;
 }
@@ -134,11 +136,13 @@ export async function inspectData(): Promise<DataSnapshot> {
     let records = 0;
     let bytes = 0;
     const details: ModuleStats["details"] = [];
+    let unreadable = false;
     for (const source of dataModule.sources) {
       const stats = await inspectSource(source);
       records += stats.records;
       bytes += stats.bytes;
       details.push(...(stats.details ?? []));
+      if (stats.unreadable) unreadable = true;
     }
     totalBytes += bytes;
     totalRecords += records;
@@ -153,6 +157,7 @@ export async function inspectData(): Promise<DataSnapshot> {
       critical: Boolean(dataModule.critical),
       large: Boolean(dataModule.large),
       details: details.sort((a, b) => b.bytes - a.bytes),
+      ...(unreadable ? { unreadable } : {}),
     });
   }
 
@@ -218,7 +223,7 @@ function stripMediaDeep(value: unknown): unknown {
 function stripMediaInString(value: string): string {
   if (typeof value !== "string" || value.length <= MEDIA_MIN_BYTES) return value;
   if (MEDIA_DATAURL_RE.test(value)) return "";
-  if (/"data:(?:image|audio|video)/i.test(value)) {
+  if (/"data:(?:image|audio|video|application\/octet-stream)/i.test(value)) {
     try { return JSON.stringify(stripMediaDeep(JSON.parse(value))); } catch { return value; }
   }
   return value;
@@ -550,7 +555,8 @@ async function countFileRecords(zip: JSZip, name: string): Promise<number | null
   if (!file) return null;
   try {
     const parsed = JSON.parse(await file.async("string")) as unknown;
-    return isModulePayload(parsed) ? parsed.sources.reduce((sum, source) => sum + countSourceRecords(source), 0) : null;
+    // 內容標的分類跟所在的資料夾不同：匯入時會被當成別的分類跳過，不能算有
+    return isModulePayload(parsed) && parsed.moduleId === moduleIdOf(name) ? parsed.sources.reduce((sum, source) => sum + countSourceRecords(source), 0) : null;
   } catch {
     return null;
   }
@@ -565,9 +571,17 @@ async function findBackupGaps(zip: JSZip, manifest: BackupManifest, selected: Re
   const present = moduleFileNames(zip);
   for (const item of manifest.modules) {
     if (item.records === 0 || (selected && !selected.has(item.id))) continue;
-    const names = item.files?.map(file => file.name) ?? present.filter(name => name.startsWith(`modules/${item.id}/`) || name === `modules/${item.id}.json`);
     let found = 0;
-    for (const name of names) found += await countFileRecords(zip, name) ?? 0;
+    if (item.files) {
+      // 一份一份對：這份多出來的不能拿去補那份缺的，同一份也不算兩次
+      const seen = new Set<string>();
+      for (const file of item.files) {
+        if (!seen.has(file.name)) found += Math.min(file.records, await countFileRecords(zip, file.name) ?? 0);
+        seen.add(file.name);
+      }
+    } else {
+      for (const name of present) if (name.startsWith(`modules/${item.id}/`) || name === `modules/${item.id}.json`) found += await countFileRecords(zip, name) ?? 0;
+    }
     if (found < item.records) gaps.push({ moduleId: item.id, label: getDataModule(item.id)?.label ?? item.label, expected: item.records, found });
   }
   return gaps;
@@ -638,10 +652,17 @@ export async function importBackupBlob(blob: Blob, moduleIds?: DataModuleId[], o
 
   // Process modules one at a time — never hold every module's parsed JSON at once
   // (the all-at-once parse of base64-laden modules is what OOM-crashed mobile WebKit).
-  const fileNames = Object.keys(zip.files).filter((name) => name.startsWith("modules/") && name.endsWith(".json"));
+  const fileNames = moduleFileNames(zip);
+  // 有逐檔清單的分類，清單上沒寫的那份不匯入（多半是混進來的舊檔）
+  const listedFiles = new Map(manifest.modules.flatMap(item => item.files ? [[item.id, new Set(item.files.map(file => file.name))] as const] : []));
+  let unlisted = 0;
   for (const fileName of fileNames) {
     const file = zip.file(fileName);
     if (!file) continue;
+    if (listedFiles.get(moduleIdOf(fileName))?.has(fileName) === false) {
+      if (!selected || selected.has(moduleIdOf(fileName))) unlisted += 1;
+      continue;
+    }
     if (selected && !selected.has(moduleIdOf(fileName)) && !oldDiaryFile(fileName)) continue;
     let modulePayload: ModulePayload;
     try {
@@ -659,6 +680,8 @@ export async function importBackupBlob(blob: Blob, moduleIds?: DataModuleId[], o
       modulePayload = onlyDiaries(modulePayload);
     }
     for (const sourcePayload of modulePayload.sources) {
+      // 匯出的時候這個庫就打不開，備份裡是空的：不能當成還原好了
+      if (sourcePayload.type === "indexeddb" && sourcePayload.error) total.errors.push(`「${getDataModule(modulePayload.moduleId)?.label ?? modulePayload.moduleId}」有一部分在備份的時候就沒讀出來，這份備份裡沒有`);
       markRestorePending(true);
       const result = await importSource(sourcePayload, Boolean(options.overwrite), resolver, undefined, keepMedia);
       total.added += result.added;
@@ -668,8 +691,9 @@ export async function importBackupBlob(blob: Blob, moduleIds?: DataModuleId[], o
     }
   }
 
+  if (unlisted > 0) total.errors.push(`備份檔裡有 ${unlisted} 份清單上沒有的內容，沒有匯入`);
   if (invalidMedia.size > 0) {
-    total.errors.push(`${invalidMedia.size} 個媒體物件缺失或損壞，部分圖片/檔案可能丟失`);
+    total.errors.push(`${invalidMedia.size} 個圖片或檔案在備份裡缺了或壞了，手機上原本有的會留著`);
   }
 
   // 記憶換了一批：記憶連結的補建從頭來，正在跑的放棄（連結本身不動）
@@ -681,6 +705,8 @@ export async function importBackupBlob(blob: Blob, moduleIds?: DataModuleId[], o
 }
 
 export async function clearModules(moduleIds: DataModuleId[]): Promise<ClearResult> {
+  // 沒有選就是什麼都不清，不能當成全部
+  if (moduleIds.length === 0) return { removed: 0, errors: [] };
   const selected = getSelectedModules(moduleIds);
   const total: ClearResult = { removed: 0, errors: [] };
   if (selected.some(dataModule => dataModule.id === "memory")) resetAllLinkBackfill();

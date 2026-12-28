@@ -65,6 +65,18 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: numbe
   }
 }
 
+/** 收到回應頭之後，正文也要有時限 */
+async function bodyWithin<T>(body: Promise<T>, timeoutMs: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([body, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${what}超時（${Math.round(timeoutMs / 1000)} 秒沒有收完），請檢查網路後重試。`)), timeoutMs);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Progress callback for downloads: received bytes so far and the total from
  *  Content-Length (null when the server didn't send one). */
 export type DownloadProgress = (receivedBytes: number, totalBytes: number | null) => void;
@@ -184,15 +196,22 @@ export async function listObjects(
 ): Promise<StorageObject[]> {
   const creds = resolveCreds(config);
   if (!creds) throw new Error("還沒設定 Supabase 地址或 key。");
-  const res = await withRetries(() => fetchWithTimeout(`${creds.url}/storage/v1/object/list/${CLOUD_BACKUP_BUCKET}`, {
+  const rows = await withRetries(async () => {
+   const res = await fetchWithTimeout(`${creds.url}/storage/v1/object/list/${CLOUD_BACKUP_BUCKET}`, {
     method: "POST",
     headers: { ...authHeaders(creds.key), "Content-Type": "application/json" },
     body: JSON.stringify({ prefix, limit, offset, sortBy: sort ?? { column: "name", order: "asc" } }),
     cache: "no-store",
-  }, CONTROL_TIMEOUT_MS, "列舉"));
-  if (!res.ok) throw new Error(await describeError(res));
-  const rows = (await res.json().catch(() => [])) as Array<Record<string, unknown>>;
-  return (Array.isArray(rows) ? rows : []).map(row => ({
+   }, CONTROL_TIMEOUT_MS, "列舉");
+   if (!res.ok) throw new Error(await describeError(res));
+   const text = await bodyWithin(res.text(), CONTROL_TIMEOUT_MS, "列舉");
+   let parsed: unknown;
+   try { parsed = JSON.parse(text); } catch { parsed = null; }
+   // 收到一半斷掉不等於雲端是空的
+   if (!Array.isArray(parsed)) throw new Error("雲端清單沒有收完整，再試一次");
+   return parsed as Array<Record<string, unknown>>;
+  });
+  return rows.map(row => ({
     name: String(row.name ?? ""),
     size: Number((row.metadata as Record<string, unknown> | undefined)?.size ?? 0),
     updatedAt: typeof row.updated_at === "string" ? row.updated_at : undefined,

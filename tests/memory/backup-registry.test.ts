@@ -46,7 +46,6 @@ test("掃描器看不懂的寫入只有核對過的這些", () => {
         "lib/data-management/idb.ts window.localStorage.setItem(record.key)",
         "lib/idb-open.ts indexedDB.open(name)",
         "lib/kv-db.ts localStorage.setItem(key)",
-        "lib/media-maintenance.ts indexedDB.open(name)",
         "lib/memory-backoff.ts kvSet(key)",
         "lib/memory-links.ts kvSet(key)",
         "lib/memory-links.ts kvSetAsync(key)",

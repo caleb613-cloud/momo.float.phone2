@@ -92,11 +92,11 @@ test("MCP：換了網址，舊網址找到的工具不算；新增時授權失�
 });
 
 test("固定參數：改名撞到別的不會吃掉它的值，改到不撞就存；連按新增不清掉剛填的", () => {
-    let params: Record<string, string> = { a: "一", b: "二" };
+    let params = { a: "一", b: "二" } as Record<string, string>;
     const box = mountFile(FILE, "FixedParamsEditor"), draw = () => box.render({ params, onChange: (next: Record<string, string>) => { params = next; } });
     const names = () => draw().filter(node => node.props.placeholder === "參數名");
     names()[0].props.onChange(typed("b")); assert.equal(params.b, "二"); assert.ok(draw().some(node => node.props.role === "alert"));
-    names()[0].props.onChange(typed("bc")); assert.deepEqual(params, { bc: "一", b: "二" }); assert.equal(draw().some(node => node.props.role === "alert"), false);
+    names()[0].props.onChange(typed("bc")); assert.deepEqual(params, { bc: "一", b: "二" } as Record<string, string>); assert.equal(draw().some(node => node.props.role === "alert"), false);
     const add = () => draw().find(node => node.type === "button" && text(node).includes("新增"))!.props.onClick();
     add(); draw().filter(node => node.props.placeholder === "參數值")[2].props.onChange(typed("先填值")); add();
     assert.equal(params[""], "先填值");
