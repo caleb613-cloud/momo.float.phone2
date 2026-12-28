@@ -462,6 +462,7 @@ const StoryComposer = memo(function StoryComposer({
     const root = rootRef.current;
     const shell = root?.closest<HTMLElement>(".story-app-shell");
     if (!root || !shell) return;
+    const sides = { width: 0, height: 0 };
     const sync = () => {
       shell.style.setProperty("--story-composer-h", `${root.offsetHeight}px`);
       // 書頁上緣落在畫面的哪裡：跟底圖的 center / cover 用同一個算法
@@ -472,6 +473,12 @@ const StoryComposer = memo(function StoryComposer({
       shell.style.setProperty("--story-art-x", `${(shell.clientWidth - STORY_ART.width * scale) / 2}px`);
       shell.style.setProperty("--story-art-y", `${top}px`);
       shell.style.setProperty("--story-edge-night", `${Math.round(top + STORY_ART.nightEdge * scale)}px`);
+      // 正文的左右只跟寬度走：打字時鍵盤把畫面變矮，字不能跟著重新換行
+      if (sides.width !== shell.clientWidth) { sides.width = shell.clientWidth; sides.height = 0; }
+      sides.height = Math.max(sides.height, shell.clientHeight);
+      const sideUnit = Math.max(sides.width / STORY_ART.width, sides.height / STORY_ART.height);
+      shell.style.setProperty("--story-side-unit", `${sideUnit}px`);
+      shell.style.setProperty("--story-side-x", `${(sides.width - STORY_ART.width * sideUnit) / 2}px`);
     };
     sync();
     if (typeof ResizeObserver === "undefined") return;
