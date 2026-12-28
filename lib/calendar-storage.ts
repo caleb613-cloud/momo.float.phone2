@@ -17,6 +17,7 @@ import {
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { loadCharacters } from "./character-storage";
+import { cancelledPlanItems } from "./her-corrections";
 import { formatScheduleChangeLines, loadScheduleChanges, noteScheduleChange } from "./schedule-changes";
 import { isUnagreedUserPlan, isUserPromise, loadUserPlanContext, NO_USER_PLAN_CONTEXT, planTitle, USER_PLAN_NOTE, USER_PLAN_TAG, type UserPlanContext } from "./schedule-user-plan";
 
@@ -244,6 +245,14 @@ export function upsertCalendarScheduleItem(
   return replaceCalendarWeekItems(ownerType, ownerId, weekStart, nextItems);
 }
 
+/** 給他看日程時用的：多帶她說取消了的那幾項 */
+export function planContextFor(characterId: string): UserPlanContext {
+  const context = loadUserPlanContext(characterId);
+  const items = loadOwnerCalendarPlans("character", characterId).flatMap(plan => plan.items).filter(item => item.source === "manual" || item.kind === "meetup" || item.agreed);
+  const cancelled = cancelledPlanItems(characterId, items);
+  return cancelled.length ? { ...context, cancelled: new Set(cancelled.map(item => item.id)) } : context;
+}
+
 export function deleteCalendarScheduleItem(
   ownerType: CalendarOwnerType,
   ownerId: string,
@@ -263,7 +272,7 @@ export function formatCalendarScheduleForPrompt(
   /** 正要重排的那幾天：先不給舊的 AI 條目看，免得被原樣照抄 */
   hideGenerated?: ScheduleDateScope,
 ): string {
-  const context = ownerType === "character" ? loadUserPlanContext(ownerId) : NO_USER_PLAN_CONTEXT;
+  const context = ownerType === "character" ? planContextFor(ownerId) : NO_USER_PLAN_CONTEXT;
   const aside = ownerType === "character" ? asideLines(ownerId, weekStart, context) : [];
   const stored = loadCalendarWeekPlan(ownerType, ownerId, weekStart);
   const plan = stored && hideGenerated !== undefined
@@ -360,7 +369,7 @@ export function getCurrentCalendarScheduleForPrompt(
   });
 
   if (activeItems.length === 0) return "無";
-  const context = ownerType === "character" ? loadUserPlanContext(ownerId) : NO_USER_PLAN_CONTEXT;
+  const context = ownerType === "character" ? planContextFor(ownerId) : NO_USER_PLAN_CONTEXT;
   return activeItems.map(item => formatCalendarScheduleItemForPrompt(item, context)).join("；");
 }
 

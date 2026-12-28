@@ -2,9 +2,9 @@
 // 此刻面板、私聊、群聊、微信雲端、在線狀態共用這一份；只讀日程，不呼叫模型。
 import type { CalendarScheduleItem } from "./calendar-types";
 import { formatIsoDate, getWeekStartIso, timeToMinutes } from "./calendar-utils";
-import { formatCalendarScheduleItemForPrompt, getCurrentCalendarScheduleForPrompt, loadCalendarWeekPlan, zonedWallClock } from "./calendar-storage";
+import { formatCalendarScheduleItemForPrompt, getCurrentCalendarScheduleForPrompt, loadCalendarWeekPlan, planContextFor, zonedWallClock } from "./calendar-storage";
 import { getRoutineState, loadCharRoutine, loadScheduleHints, scheduleTimeZoneOf } from "./char-routine";
-import { isUnagreedUserPlan, loadUserPlanContext, planTitle, USER_PLAN_TAG } from "./schedule-user-plan";
+import { isUnagreedUserPlan, planTitle, USER_PLAN_TAG } from "./schedule-user-plan";
 
 const DAY = 1440;
 type Placed = { item: CalendarScheduleItem; start: number; end: number };
@@ -60,13 +60,13 @@ const PLACE_FRESH_MINUTES = 120;
 export function describeScheduleNow(characterId: string, now: Date = new Date(), timeZone: string = scheduleTimeZoneOf(characterId), /** 給別人看的版本：先把每一項換成別人看得到的樣子 */ visible?: (item: CalendarScheduleItem) => CalendarScheduleItem, /** refer：上一項、下一項只寫幾點，標題看旁邊的本週日程；state：給全群看的，不列上一項、下一項 */ detail: "full" | "refer" | "state" = "full"): string {
   const state = getScheduleNow(characterId, now, timeZone, visible);
   const active = visible
-    ? (state.current ? formatCalendarScheduleItemForPrompt(state.current, loadUserPlanContext(characterId)) : "無")
+    ? (state.current ? formatCalendarScheduleItemForPrompt(state.current, planContextFor(characterId)) : "無")
     : getCurrentCalendarScheduleForPrompt("character", characterId, now, timeZone);
   if (active !== "無") {
     return state.moving ? `${active}（人還在路上，沒到${splitRoute(state.current?.location).pop()}）` : active;
   }
   if (!state.previous && !state.next) return "無";
-  const names = loadUserPlanContext(characterId);
+  const names = planContextFor(characterId);
   const day = (item: CalendarScheduleItem) => item.date === state.today ? "" : item.date < state.today ? "昨天 " : "明天 ";
   const title = (item: CalendarScheduleItem) => detail === "refer" ? "（內容看本週日程）" : `${planTitle(item, names)}${isUnagreedUserPlan(item, names) ? USER_PLAN_TAG : ""}`;
   // 作息說他這時在上班或睡覺、日程卻是空檔：上一項的地點不一定準

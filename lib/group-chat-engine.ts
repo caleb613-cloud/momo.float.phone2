@@ -54,6 +54,8 @@ import type { CustomAppPromptProfile } from "./custom-app-types";
 import { isNeteaseConfigured } from "./music-service";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { describeScheduleNow } from "./schedule-now";
+import { settleCancelledPlans } from "./cancelled-plans";
+import { CORRECTION_TITLE, correctionLines, hitsIn } from "./her-corrections";
 import { toGroupVisibleItem } from "./schedule-relations";
 import { characterWeekStart, scheduleTimeZoneOf } from "./char-routine";
 import {
@@ -446,6 +448,8 @@ async function buildGroupChatPromptMessages(
 
     const now = new Date();
     const memberTimeContexts: Record<string, ReturnType<typeof buildCharacterTimeContext>> = {};
+    /** 她最新這句在更正、取消：要一起守的規則 */
+    const corrections = new Set<string>();
     const memberDataPromises = participantIds.map(async (charId): Promise<GroupMemberData | null> => {
         const character = charMap.get(charId);
         if (!character) return null;
@@ -455,6 +459,7 @@ async function buildGroupChatPromptMessages(
         memberTimeContexts[charId] = memberTimeContext;
         // 目標與心情基調一行接在自己的行程後面（只在自己的成員區塊，別人看不到）
         const driveLine = buildMemberDriveLine(charId, now.getTime());
+        settleCancelledPlans(charId);
         const calendar = aiSelf ? "" : buildCalendarScheduleMarker("character", charId, characterWeekStart(charId, now));
         const memberTimeZone = scheduleTimeZoneOf(charId);
         // 本週日程已經列了完整的一份：這裡只說現在走到哪、下一項幾點
@@ -488,6 +493,7 @@ async function buildGroupChatPromptMessages(
             ]);
             coreMemories = formatCoreMemories(coreResults);
             longTermMemories = formatLongTermMemories(results);
+            if (!session.isSpectator && !promptProfile) for (const line of correctionLines(history, charId, hitsIn(charId, [...results, ...coreResults]))) corrections.add(line);
             recordMemoryUsage(session.id, charId, results, coreResults);
         } catch { /* ignore */ }
         return {
@@ -721,6 +727,8 @@ async function buildGroupChatPromptMessages(
             if (lines.length) llmMessages.push({ role: "system", content: `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` });
         } catch { /* 讀不到不影響回覆 */ }
     }
+    // 她最新這句就是在更正、取消：全群一份（只寫規則，不寫誰記得什麼）
+    if (corrections.size) llmMessages.push({ role: "system", content: `${CORRECTION_TITLE(userName)}\n${[...corrections].map(line => `- ${line}`).join("\n")}` });
     // 使用者作息與「關心要有理由」：私聊一直有，群聊以前沒有，成員只能照時鐘催睡（例如半夜一直叫她去睡）。
     // 有此刻段就併進去（跟私聊一樣緊貼生成），沒有就單獨一則。
     let careLines: string[] = [];

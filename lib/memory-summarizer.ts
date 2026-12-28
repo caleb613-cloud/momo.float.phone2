@@ -3,6 +3,7 @@
 // Trigger: every N events (configurable). Short-term events are NOT deleted after summarization.
 
 import { NO_MATERIAL_MESSAGE } from "./memory-types";
+import { markPastMemories } from "./her-corrections";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
 import { firstTemperamentSection, temperamentFromSummary } from "./memory-temperament";
 import { memoryPeopleSection } from "./memory-people";
@@ -594,6 +595,11 @@ async function summarizeChunk(
         console.warn("[MemorySummarizer] save failed, batch kept for retry:", error);
         return { success: false, error: `記憶寫入失敗，這批內容會在下次自動重試（${error instanceof Error ? error.message : String(error)}）` };
     }
+
+    // 她改口、取消了的：以前那幾條標成過去（字不改、不刪），新存的就是現況。不另外呼叫；標不上下次再標
+    try {
+        for (const [id, change] of markPastMemories(characterId, everything)) await patchMemoryEntry(id, change);
+    } catch (error) { console.warn("[MemorySummarizer] past marks skipped:", error); }
 
     addUnproven(characterId, [...refused].filter(([index]) => !(sources[index].length > 0 && sources[index].every(id => removedMeanwhile.has(id)))).map(([index, { reason, original }]): UnprovenMemory => {
         const { proof: _proof, ...metadata } = buildNew(index, items[index], undefined).metadata ?? {};
