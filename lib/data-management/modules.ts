@@ -472,6 +472,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           // 各 App 每位角色選的寫法（攻略本、漫卷、日記、在場）
           "float_app_styles_v1",
           "story-active-page-map-v1",
+          "story-hide-spoilers-v1",
           "story-last-active-character-id",
           "story-last-active-target-v1",
           "map_adventure_interaction_config_v1",
