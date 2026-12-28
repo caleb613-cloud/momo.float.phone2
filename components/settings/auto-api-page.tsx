@@ -62,7 +62,7 @@ export function AutoApiPage() {
         const people = feature.people ?? [];
         const common = commonValue(people);
         // 上下限跟框用的是同一份；關著、只有一位角色也看得到
-        const limits = feature.number ? `可填 ${feature.number.min} 到 ${feature.number.max} ${feature.number.unit}` : feature.days || feature.range ? `可填 1 到 ${(feature.days ?? feature.range)!.max} 天` : "";
+        const dayLimit = feature.days || feature.range ? `可填 1 到 ${(feature.days ?? feature.range)!.max} 天` : "";
         const detail = people.length > 0 || feature.number || feature.where;
         return (
             <div key={feature.id} className="auto-api-item" data-off={paused || !feature.on ? "" : undefined}>
@@ -87,6 +87,7 @@ export function AutoApiPage() {
                                 <span className="auto-api-number"><NumberField integer value={feature.number.value} min={feature.number.min} max={feature.number.max} unit={feature.number.unit} onCommit={value => { feature.number!.set(value); refresh(); }} />{feature.number.unit}</span>
                             </div>
                         )}
+                        {feature.number && <p className="auto-api-limit">可填 {feature.number.min} 到 {feature.number.max} {feature.number.unit}</p>}
                         {people.length > 1 && (
                             <div className="auto-api-line auto-api-all">
                                 <span>全部角色</span>
@@ -96,11 +97,11 @@ export function AutoApiPage() {
                                 </span>
                             </div>
                         )}
-                        {limits && <p className="auto-api-limit">{limits}</p>}
+                        {dayLimit && <p className="auto-api-limit">{dayLimit}</p>}
                         {people.length > 1 && feature.range && common > 0 && <div className="auto-api-range"><DayRange value={feature.range.common} limit={feature.range.max} onCommit={range => askRange(feature, range)} /></div>}
                         {people.map(person => (
                             <div key={person.id} className="auto-api-person"><div className="auto-api-line">
-                                <span className="auto-api-name">{person.name}{people.length > 1 && (person.value !== common || (person.value > 0 && feature.range && !sameRange(feature.range.of(person.id), feature.range.common))) && <em>另外設定</em>}</span>
+                                <span className="auto-api-name"><span title={person.name}>{person.name}</span>{people.length > 1 && (person.value !== common || (person.value > 0 && feature.range && !sameRange(feature.range.of(person.id), feature.range.common))) && <em>另外設定</em>}</span>
                                 <span className="auto-api-value">
                                     {feature.days && person.value > 0 && <span className="auto-api-number">至少隔<NumberField integer value={person.value} min={1} max={feature.days.max} unit="天" onCommit={value => { feature.setPerson?.(person.id, value); refresh(); }} />天</span>}
                                     <Toggle checked={person.value > 0} label={`${person.name}${feature.name}`} onChange={next => { feature.setPerson?.(person.id, next ? feature.days?.keep?.(person.id) ?? feature.days?.preset ?? 1 : 0); refresh(); }} />
