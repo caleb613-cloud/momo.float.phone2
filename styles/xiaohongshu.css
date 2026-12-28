@@ -3291,7 +3291,8 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   min-height: 52px; font: 400 var(--art-body)/1.4 var(--float-art-serif-regular);
   letter-spacing: .045em; color: var(--c-text);
 }
-.xhs-app .xhs-tabbar .cp-xhs-tab.is-active { color: var(--c-text-title); font-family: var(--float-art-serif-regular); }
+/* 選中的那一頁用上面分頁底線的珊瑚色；字不加粗，只靠顏色看得出來 */
+.xhs-app .xhs-tabbar .cp-xhs-tab.is-active { color: var(--xhs-tab-accent); font-family: var(--float-art-serif-regular); }
 .xhs-app .xhs-tabbar .cp-xhs-tab-inner { box-shadow: none; background: transparent; }
 .xhs-app .xhs-tabbar .cp-xhs-tab-publish-inner {
   width: 43px; height: 28px; border-radius: 12px; background: #e6796c;

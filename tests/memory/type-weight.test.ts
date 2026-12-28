@@ -20,3 +20,10 @@ test("開關的名稱照同一列的標題找，選擇器沒有壞掉", () => {
   const list = /querySelector\("([^"]+)"\)\?\.textContent/.exec(readFileSync("components/ui/form.tsx", "utf8"))![1].split(",").map(part => part.trim());
   assert.ok(list.every(part => /^(?:[a-z]\w*|\.[a-z][\w-]*)$/.test(part)), list.join(" "));
 });
+
+test("選中的分頁不靠粗細：小紅書下面那排跟上面底線同一個珊瑚色", () => {
+  const css = readFileSync("styles/xiaohongshu.css", "utf8");
+  assert.match(css, /\.xhs-tabbar \.cp-xhs-tab\.is-active \{ color: var\(--xhs-tab-accent\)/);
+  assert.match(css, /header-title\.is-active::after \{[^}]*background: var\(--xhs-tab-accent\)/);
+  assert.match(readFileSync("styles/checkphone-art.css", "utf8"), /\.cp-xhs-tab\.is-active \.cp-xhs-tab-inner [^{]*\{ color: #ff2442 !important; \}/);
+});
