@@ -16,7 +16,7 @@ async function handleWake(request: Request, bodyToken: string) {
   try {
     const supabase = getSupabaseServerConfig();
     if (!supabase) {
-      return NextResponse.json({ ok: false, error: "Supabase 環境變數未配置。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "Supabase 環境變數還沒設定。" }, { status: 503 });
     }
     const url = new URL(request.url);
     const token = bodyToken || cleanAccountText(url.searchParams.get("token"), 100);
@@ -31,7 +31,7 @@ async function handleWake(request: Request, bodyToken: string) {
     }
     const userId = config.data[0]?.user_id;
     if (!userId) {
-      return NextResponse.json({ ok: false, error: "令牌無效。" }, { status: 403 });
+      return NextResponse.json({ ok: false, error: "權杖無效。" }, { status: 403 });
     }
 
     // 同名掃描任務冪等覆蓋：多個事件連續敲門只保留一次掃描（掃描會拉走全部）。

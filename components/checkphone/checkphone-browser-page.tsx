@@ -172,11 +172,11 @@ export function CheckPhoneBrowserPage({ character, onBack }: CheckPhoneBrowserPa
         <div className="cp-browser-scroll">
           <div className="cp-browser-searchbar-dymo">
             <div className="cp-dymo-tape">
-              <span>[ SEARCH / INPUT URL ]</span>
+              <span>［ 搜尋或輸入網址 ］</span>
             </div>
           </div>
 
-        {!loaded && <div className="cp-browser-status">Reading browser...</div>}
+        {!loaded && <div className="cp-browser-status">讀取中…</div>}
 
         {loaded && !payload && !loading && (
           <div className="cp-browser-status cp-empty-copy">

@@ -332,7 +332,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                                             </div>
                                             <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center gap-1">
                                                 <div className="ts-16 font-medium text-[var(--c-text-title)] truncate">
-                                                    {char.name || "UNNAMED"}
+                                                    {char.name || "未命名"}
                                                 </div>
                                                 <div className="ts-13 text-[var(--c-text)] opacity-80 truncate font-normal">
                                                     {latestPost[char.id] || "還沒發過朋友圈"}
@@ -549,7 +549,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                                         )}
                                     </div>
                                     <div className="menu-label-group">
-                                        <div className="ts-18 font-bold text-[var(--c-text-title)] mb-1">{addResult.name || "UNNAMED"}</div>
+                                        <div className="ts-18 font-bold text-[var(--c-text-title)] mb-1">{addResult.name || "未命名"}</div>
                                         <div className="menu-desc">帳號：{addResult.wechatID || addResult.id}</div>
                                     </div>
                                 </div>

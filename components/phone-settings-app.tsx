@@ -92,7 +92,7 @@ const SETTINGS_MENU = [
     { id: "weixin", icon: MessageSquare, label: "微信接入", desc: "iLink Bot" },
     { id: "line", icon: MessageSquare, label: "LINE 接入", desc: "LINE Bot" },
     { id: "toolbox", icon: Wrench, label: "聊天工具箱", desc: "外部工具呼叫" },
-    { id: "agentComputer", icon: Laptop, label: "角色電腦", desc: "雲端小電腦（自部署）" },
+    { id: "agentComputer", icon: Laptop, label: "角色電腦", desc: "雲端小電腦（自己架設）" },
     { id: "identity", icon: UserCircle, label: "使用者身份", desc: "個人資訊" },
     { id: "about", icon: Info, label: "關於與宣告", desc: "版本與協議" },
 ] as const;

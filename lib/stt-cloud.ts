@@ -66,7 +66,7 @@ export type ActiveCallRecording = {
 
 /** 按下開始錄音。resolve 時麥克風已經在錄；許可權被拒等失敗會 reject。 */
 export async function startCallRecording(): Promise<ActiveCallRecording> {
-    if (!isCallRecordingSupported()) throw new Error("當前環境不支援錄音");
+    if (!isCallRecordingSupported()) throw new Error("目前環境不支援錄音");
 
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => {
         throw new Error("麥克風權限被拒絕或不可用");
@@ -154,7 +154,7 @@ export async function transcribeAudioBlob(blob: Blob, config: CloudSttConfig): P
         });
         if (!res.ok) {
             const text = await res.text().catch(() => "");
-            throw new Error(`語音識別 API 錯誤 ${res.status}: ${text.slice(0, 200)}`);
+            throw new Error(`語音辨識 API 錯誤 ${res.status}: ${text.slice(0, 200)}`);
         }
         const contentType = (res.headers.get("content-type") || "").toLowerCase();
         if (contentType.includes("json")) {
@@ -165,7 +165,7 @@ export async function transcribeAudioBlob(blob: Blob, config: CloudSttConfig): P
         return (await res.text()).trim();
     } catch (e) {
         if (e instanceof DOMException && e.name === "AbortError") {
-            throw new Error(`語音識別超時（超過 ${Math.round(TRANSCRIBE_TIMEOUT_MS / 1000)} 秒無響應）`);
+            throw new Error(`語音辨識超時（超過 ${Math.round(TRANSCRIBE_TIMEOUT_MS / 1000)} 秒無響應）`);
         }
         throw e;
     } finally {

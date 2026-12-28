@@ -73,7 +73,7 @@ function assertImageReadable(file: File): Promise<void> {
         const url = URL.createObjectURL(file);
         const image = document.createElement("img");
         image.onload = () => { URL.revokeObjectURL(url); resolve(); };
-        image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Failed to decode image")); };
+        image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("圖片讀不出來，換一張再試")); };
         image.src = url;
     });
 }

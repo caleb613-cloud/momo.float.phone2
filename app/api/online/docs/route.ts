@@ -68,14 +68,14 @@ function parseData(value: unknown): { ok: true; data: Record<string, unknown> } 
 export async function POST(request: NextRequest) {
   try {
     if (isSelfHostedModeEnabled()) {
-      return NextResponse.json({ ok: false, error: "雲端共享資料需要帳號系統（聯機模式），單機模式暫不支援。" }, { status: 400 });
+      return NextResponse.json({ ok: false, error: "雲端共享資料需要帳號系統（連線模式），單機模式暫不支援。" }, { status: 400 });
     }
     if (!getSupabaseServerConfig()) {
-      return NextResponse.json({ ok: false, error: "服務端未配置 Supabase。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "伺服器還沒設定 Supabase。" }, { status: 503 });
     }
     const account = await getCurrentAccount(request);
     if (!account) {
-      return NextResponse.json({ ok: false, error: "請先登入帳號再使用聯機功能。" }, { status: 401 });
+      return NextResponse.json({ ok: false, error: "請先登入帳號再使用連線功能。" }, { status: 401 });
     }
     if (account.status === "disabled") {
       return NextResponse.json({ ok: false, error: "目前帳號已被停用。" }, { status: 403 });

@@ -44,7 +44,7 @@ export async function touchUserLogin(userId: string): Promise<void> { await supa
 export async function createSession(userId: string, request: Request): Promise<{ token: string; expiresAt: string }> { const token = createSessionToken(); const expiresAt = new Date(Date.now() + ACCOUNT_SESSION_MAX_AGE_SECONDS * 1000).toISOString(); const result = await supabaseRestFetch<unknown[]>("app_sessions", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ token_hash: hashSessionToken(token), user_id: userId, user_agent: cleanAccountText(request.headers.get("user-agent"), 500), expires_at: expiresAt, created_at: new Date().toISOString(), last_seen_at: new Date().toISOString() }) }); if (!result.ok) throw new Error(result.error); return { token, expiresAt }; }
 export async function deleteSessionToken(token: string): Promise<void> { if (!token) return; await supabaseRestFetch<unknown[]>(`app_sessions?token_hash=eq.${encodeSupabaseFilter(hashSessionToken(token))}`, { method: "DELETE" }); }
 
-const SELF_HOSTED_ACCOUNT: AppAccount = { id: "local_user", username: "local_user", displayName: "本地使用者", status: "active" };
+const SELF_HOSTED_ACCOUNT: AppAccount = { id: "local_user", username: "local_user", displayName: "本機使用者", status: "active" };
 function isMissingCurrentAccountRpc(error: string): boolean { return /app_get_current_account|PGRST202|Could not find the function|schema cache|does not exist/i.test(error); }
 export async function getCurrentAccount(request: Request): Promise<AppAccount | null> {
   if (isSelfHostedModeEnabled()) return { ...SELF_HOSTED_ACCOUNT };

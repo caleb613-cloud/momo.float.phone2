@@ -396,7 +396,7 @@ function FreestyleFrame54Widget({ config, widgetId, onConfigChange, preview }: a
     <div 
       className="wg-frame54" 
       onClick={preview ? undefined : () => triggerUpload()}
-      title="點選配置右側頭像"
+      title="點選設定右側頭像"
     >
       {input}
       <div className="wg-f54-wrapper">

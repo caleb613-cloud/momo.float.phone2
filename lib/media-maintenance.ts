@@ -147,7 +147,7 @@ function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
     };
     image.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error("Failed to decode image"));
+      reject(new Error("圖片讀不出來，換一張再試"));
     };
     image.src = url;
   });
@@ -157,7 +157,7 @@ function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string, quality?: num
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (!blob) {
-        reject(new Error("Failed to encode image"));
+        reject(new Error("圖片處理失敗，換一張再試"));
         return;
       }
       resolve(blob);

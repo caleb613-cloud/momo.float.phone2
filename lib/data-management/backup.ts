@@ -260,7 +260,7 @@ export async function buildSingleSourcePayload(
   collector?: MediaCollector,
 ): Promise<{ payload: ModulePayload; records: number; warnings: string[] }> {
   const source = dataModule.sources[sourceIndex];
-  if (!source) throw new Error(`找不到 ${dataModule.label} 的第 ${sourceIndex + 1} 個數據源`);
+  if (!source) throw new Error(`找不到 ${dataModule.label} 的第 ${sourceIndex + 1} 個資料來源`);
   const stripping = Boolean(options.excludeMedia) && !MEDIA_KEEP_MODULE_IDS.has(dataModule.id);
   const moduleCollector = stripping ? undefined : collector;
   const imageCutoffMs = options.dynamicImageDays

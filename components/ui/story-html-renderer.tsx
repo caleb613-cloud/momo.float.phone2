@@ -564,7 +564,7 @@ function HtmlPageSegment({ html, onOptionSelect, htmlPageMode, serifIframeFallba
         <iframe
             ref={iframeRef}
             srcDoc={srcDoc}
-            title="HTML content"
+            title="HTML 內容"
             sandbox="allow-scripts"
             style={{
                 width: "100%",

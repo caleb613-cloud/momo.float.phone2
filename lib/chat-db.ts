@@ -83,7 +83,7 @@ export async function initChatDb(): Promise<{
                 markMigrated();
                 return recovered;
             }
-            throw new Error(`[ChatDB] 無法讀取本地聊天資料庫（${
+            throw new Error(`[ChatDB] 無法讀取本機聊天資料庫（${
                 err instanceof Error ? err.message : String(err)
             }），已保持未水合狀態以避免覆蓋真實資料`);
         }

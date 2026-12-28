@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     }
 
     const config = getSupabaseServerConfig();
-    if (!config) return NextResponse.json({ ok: false, error: "服務端 Supabase 未配置。" }, { status: 503 });
+    if (!config) return NextResponse.json({ ok: false, error: "伺服器 Supabase 還沒設定。" }, { status: 503 });
 
     const ip = clientIp(request);
     const last = recentByIp.get(ip) || 0;

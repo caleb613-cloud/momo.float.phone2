@@ -1,3 +1,4 @@
+import { fillBridgeTemplate as fillTemplate } from "./reality-bridge/text";
 // 現實橋服務端聯動：客戶端與 Netlify 執行函式共享的純常量/型別/小函式。
 // 保持零瀏覽器、零儲存依賴。
 
@@ -43,9 +44,7 @@ export type ServerBridgeRule = {
 
 /** template 模式的佔位替換（與 engine.fillTemplate 同規則） */
 export function fillBridgeTemplate(template: string, item: { type: string; payload: string }): string {
-    return template
-        .replace(/\{payload\}/g, item.payload)
-        .replace(/\{type\}/g, item.type);
+    return fillTemplate(template, item);
 }
 
 /** 把處理後的事件文本安全替換進序列化後的請求體 JSON（JSON 轉義後再替換哨兵）。 */

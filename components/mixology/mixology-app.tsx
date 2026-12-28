@@ -182,7 +182,7 @@ export function MixologyApp({ onClose, onBusyChange }: { onClose: () => void; on
         let cancelled = false;
         void fetchCurrentAccount()
             .then((res) => { if (!cancelled && res.account) setMyId(res.account.id); })
-            .catch(() => { /* 未登入/自部署：匿名瀏覽態 */ });
+            .catch(() => { /* 未登入/自己架設：匿名瀏覽態 */ });
         return () => { cancelled = true; };
     }, []);
 
@@ -1019,7 +1019,7 @@ export function MixologyApp({ onClose, onBusyChange }: { onClose: () => void; on
                                         className="mix-icon-btn"
                                         onClick={() => setConfirm(detail.publishedId ? {
                                             title: "更新酒材頁上的版本？",
-                                            body: <>會把「{detail.name}」在酒材頁上的內容替換成現在這一份。<br />點贊、入櫃數與評論都會保留。</>,
+                                            body: <>會把「{detail.name}」在酒材頁上的內容替換成現在這一份。<br />按讚、入櫃數與評論都會保留。</>,
                                             confirmText: "更新",
                                             run: () => { const t = detail; setDetail(null); void handleShareMaterial(t); },
                                         } : {
@@ -1050,7 +1050,7 @@ export function MixologyApp({ onClose, onBusyChange }: { onClose: () => void; on
                                         body: <>
                                             「{detail.name}」將從酒櫃裡移除，用到它的特調會缺一味。
                                             <br />
-                                            {detail.imported ? "之後可以再去酒材頁入櫃一次。" : "這一步不能撤銷，只刪本地，已上架的版本不受影響。"}
+                                            {detail.imported ? "之後可以再去酒材頁入櫃一次。" : "這一步不能撤銷，只刪本機，已上架的版本不受影響。"}
                                         </>,
                                         confirmText: "刪除",
                                         tone: "danger",
@@ -1430,13 +1430,13 @@ export function MixologyApp({ onClose, onBusyChange }: { onClose: () => void; on
                                                 <><br /><b>{plan.toPublish.length} 味材料會先上架到酒材頁</b>（完整內容公開、可被單獨入櫃）：{plan.toPublish.map((m) => m.name).join("、")}。</>
                                             ) : null}
                                             {plan.toSync.length > 0 ? (
-                                                <><br />{plan.toSync.length} 味已上架材料的本地修改會同步到雲端：{plan.toSync.map((m) => m.name).join("、")}。</>
+                                                <><br />{plan.toSync.length} 味已上架材料的本機修改會同步到雲端：{plan.toSync.map((m) => m.name).join("、")}。</>
                                             ) : null}
                                         </>
                                     );
                                     setConfirm(target.publishedId ? {
                                         title: "更新配方頁上的版本？",
-                                        body: <>會把「{target.name}」在配方頁上的搭配替換成現在這一份。<br />點贊、入櫃數與評論都會保留。{syncNotes}</>,
+                                        body: <>會把「{target.name}」在配方頁上的搭配替換成現在這一份。<br />按讚、入櫃數與評論都會保留。{syncNotes}</>,
                                         confirmText: "更新",
                                         run: () => void handleShareRecipe(target),
                                     } : {

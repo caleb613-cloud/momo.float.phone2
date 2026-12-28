@@ -107,7 +107,7 @@ async function responseToBlob(res: Response, onBytes?: DownloadProgress): Promis
 /** Upload (overwrites if present). Body can be a Blob/ArrayBuffer/string. */
 export async function putObject(config: CloudBackupConfig, path: string, body: BlobPart, contentType = "application/octet-stream"): Promise<void> {
   const creds = resolveCreds(config);
-  if (!creds) throw new Error("未配置 Supabase 地址或 key。");
+  if (!creds) throw new Error("還沒設定 Supabase 地址或 key。");
   const blob = body instanceof Blob ? body : new Blob([body], { type: contentType });
   // Scale the deadline with the payload (~40KB/s worst case) so slow uplinks
   // still finish while a dead connection can't hang the run forever.
@@ -127,7 +127,7 @@ export async function putObject(config: CloudBackupConfig, path: string, body: B
  *  與 claimObject/removeObject 相同，兩種都視為不存在。 */
 export async function getObject(config: CloudBackupConfig, path: string, onBytes?: DownloadProgress): Promise<Blob | null> {
   const creds = resolveCreds(config);
-  if (!creds) throw new Error("未配置 Supabase 地址或 key。");
+  if (!creds) throw new Error("還沒設定 Supabase 地址或 key。");
   return withRetries(async () => {
     const res = await fetchWithTimeout(
       objectUrl(creds, path),
@@ -149,7 +149,7 @@ export async function getObject(config: CloudBackupConfig, path: string, onBytes
  *  現實橋收件箱用它做「刪除即認領」互斥：誰刪掉誰處理，防止重複觸發與雙端搶單。 */
 export async function claimObject(config: CloudBackupConfig, path: string): Promise<boolean> {
   const creds = resolveCreds(config);
-  if (!creds) throw new Error("未配置 Supabase 地址或 key。");
+  if (!creds) throw new Error("還沒設定 Supabase 地址或 key。");
   // 認領語義下不能自動重試：第一次可能已刪成功但響應丟失，重試會誤報「未認領」。
   const res = await fetchWithTimeout(objectUrl(creds, path), { method: "DELETE", headers: authHeaders(creds.key) }, CONTROL_TIMEOUT_MS, "刪除");
   if (res.ok) return true;
@@ -161,7 +161,7 @@ export async function claimObject(config: CloudBackupConfig, path: string): Prom
 
 export async function removeObject(config: CloudBackupConfig, path: string): Promise<void> {
   const creds = resolveCreds(config);
-  if (!creds) throw new Error("未配置 Supabase 地址或 key。");
+  if (!creds) throw new Error("還沒設定 Supabase 地址或 key。");
   await withRetries(async () => {
     const res = await fetchWithTimeout(objectUrl(creds, path), { method: "DELETE", headers: authHeaders(creds.key) }, CONTROL_TIMEOUT_MS, "刪除");
     if (res.ok || res.status === 404) return;
@@ -183,7 +183,7 @@ export async function listObjects(
   offset = 0,
 ): Promise<StorageObject[]> {
   const creds = resolveCreds(config);
-  if (!creds) throw new Error("未配置 Supabase 地址或 key。");
+  if (!creds) throw new Error("還沒設定 Supabase 地址或 key。");
   const res = await withRetries(() => fetchWithTimeout(`${creds.url}/storage/v1/object/list/${CLOUD_BACKUP_BUCKET}`, {
     method: "POST",
     headers: { ...authHeaders(creds.key), "Content-Type": "application/json" },
@@ -205,7 +205,7 @@ export async function listObjects(
  */
 export async function ensureBucket(config: CloudBackupConfig): Promise<void> {
   const creds = resolveCreds(config);
-  if (!creds) throw new Error("未配置 Supabase 地址或 key。");
+  if (!creds) throw new Error("還沒設定 Supabase 地址或 key。");
   const res = await fetchWithTimeout(`${creds.url}/storage/v1/bucket`, {
     method: "POST",
     headers: { ...authHeaders(creds.key), "Content-Type": "application/json" },

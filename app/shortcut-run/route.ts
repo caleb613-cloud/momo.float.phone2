@@ -34,7 +34,7 @@ function shortcutUrl(
     const failed = new URL(success);
     failed.searchParams.set("status", "failed");
     const cancelled = new URL(failed);
-    cancelled.searchParams.set("errorMessage", "快捷指令已取消。");
+    cancelled.searchParams.set("errorMessage", "捷徑已取消。");
     target.searchParams.set("x-success", success.toString());
     target.searchParams.set("x-error", failed.toString());
     target.searchParams.set("x-cancel", cancelled.toString());
@@ -46,7 +46,7 @@ function shortcutUrl(
 export async function GET(request: Request) {
   try {
     if (!getSupabaseServerConfig()) {
-      return NextResponse.json({ ok: false, error: "Supabase 環境變數未配置。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "Supabase 環境變數還沒設定。" }, { status: 503 });
     }
     const requestUrl = new URL(request.url);
     const commandId = cleanAccountText(requestUrl.searchParams.get("command"), 100);
@@ -78,7 +78,7 @@ export async function GET(request: Request) {
       const update = command.result_mode === "none"
         ? {
             status: "succeeded",
-            result: { text: "快捷指令已啟動。" },
+            result: { text: "捷徑已啟動。" },
             claimed_at: now.toISOString(),
             completed_at: now.toISOString(),
             updated_at: now.toISOString(),

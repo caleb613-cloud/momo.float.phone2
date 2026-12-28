@@ -6,14 +6,14 @@ import { cleanText, deleteVerificationImage, requireAdminKey, type VerificationR
 type ActivationCodeRow = { code: string; expires_at: string | null };
 
 function unauthorized() {
-  return NextResponse.json({ ok: false, error: "管理金鑰不正確（需配置 VERIFY_ADMIN_KEY 環境變數並攜帶）。" }, { status: 401 });
+  return NextResponse.json({ ok: false, error: "管理金鑰不正確（需設定 VERIFY_ADMIN_KEY 環境變數並攜帶）。" }, { status: 401 });
 }
 
 // GET ?key=...&view=pending|all → 申請列表
 export async function GET(request: Request) {
   try {
     if (!getSupabaseServerConfig()) {
-      return NextResponse.json({ ok: false, error: "服務端 Supabase 未配置。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "伺服器 Supabase 還沒設定。" }, { status: 503 });
     }
     if (!requireAdminKey(request)) return unauthorized();
 
@@ -66,7 +66,7 @@ async function pickAvailableActivationCode(): Promise<{ code?: string; error?: s
 export async function POST(request: Request) {
   try {
     if (!getSupabaseServerConfig()) {
-      return NextResponse.json({ ok: false, error: "服務端 Supabase 未配置。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "伺服器 Supabase 還沒設定。" }, { status: 503 });
     }
     if (!requireAdminKey(request)) return unauthorized();
 

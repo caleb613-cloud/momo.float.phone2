@@ -96,7 +96,7 @@ export async function agentComputerRequest<T = Record<string, unknown>>(
     payload: ActionPayload = {},
     config = loadAgentComputerConfig(),
 ): Promise<T> {
-    if (!config.endpoint || !config.token) throw new Error("角色電腦未配置（設定 → 角色電腦）");
+    if (!config.endpoint || !config.token) throw new Error("角色電腦還沒設定（設定 → 角色電腦）");
     const res = await fetch(config.endpoint, {
         method: "POST",
         headers: {

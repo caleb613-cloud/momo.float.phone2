@@ -41,15 +41,15 @@ function formatInstagramRelativeTime(iso: string): string {
   const now = new Date();
   const diffMs = Math.max(0, now.getTime() - value.getTime());
   const minutes = Math.floor(diffMs / 60000);
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 1) return "剛剛";
+  if (minutes < 60) return `${minutes} 分鐘`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
+  if (hours < 24) return `${hours} 小時`;
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d`;
+  if (days < 7) return `${days} 天`;
   const weeks = Math.floor(days / 7);
-  if (weeks < 8) return `${weeks}w`;
-  return value.toLocaleDateString("en-US", {
+  if (weeks < 8) return `${weeks} 週`;
+  return value.toLocaleDateString("zh-TW", {
     month: "short",
     day: "numeric",
   });
@@ -210,8 +210,8 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
           <ChevronLeft size={23} strokeWidth={2.4} />
         </button>
         <div className="cp-instagram-header-stack">
-          <div className="cp-instagram-header-title">{activePost ? "Posts" : payload?.headerTitle || "Instagram"}</div>
-          <div className="cp-instagram-header-subtitle">{activePost ? profileHandle.replace(/^@/, "") : payload ? profileHandle : "profile"}</div>
+          <div className="cp-instagram-header-title">{activePost ? "貼文" : payload?.headerTitle || "Instagram"}</div>
+          <div className="cp-instagram-header-subtitle">{activePost ? profileHandle.replace(/^@/, "") : payload ? profileHandle : "個人檔案"}</div>
         </div>
         <div className="cp-appbar-actions">
           {!activePost && (
@@ -265,9 +265,9 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
               <div className="cp-instagram-profile-top">
                 <div className="cp-instagram-profile-avatar">{getInstagramInitial(payload.profile.name)}</div>
                 <div className="cp-instagram-profile-stats">
-                  <div><strong>{posts.length}</strong><span>posts</span></div>
-                  <div><strong>{formatCount(payload.profile.followerCount)}</strong><span>followers</span></div>
-                  <div><strong>{formatCount(payload.profile.followingCount)}</strong><span>following</span></div>
+                  <div><strong>{posts.length}</strong><span>貼文</span></div>
+                  <div><strong>{formatCount(payload.profile.followerCount)}</strong><span>粉絲</span></div>
+                  <div><strong>{formatCount(payload.profile.followingCount)}</strong><span>追蹤中</span></div>
                 </div>
               </div>
               <div className="cp-instagram-profile-main">
@@ -276,10 +276,10 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
                 <p><CheckPhoneBilingualText text={payload.profile.bio} tone="instagram" /></p>
               </div>
               <div className="cp-instagram-profile-actions">
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button">Edit profile</button>
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button">Share profile</button>
+                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button">編輯個人檔案</button>
+                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button">分享個人檔案</button>
               </div>
-              <div className="cp-instagram-highlight-strip" aria-label="Story highlights">
+              <div className="cp-instagram-highlight-strip" aria-label="精選限時動態">
                 {highlights.slice(0, 5).map((highlight) => (
                   <button key={highlight.id} type="button" className="cp-instagram-highlight-item" onClick={() => setSelectedHighlightId(highlight.id)}>
                     <span>{highlight.coverIcon}</span>
@@ -306,7 +306,7 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
         )}
 
         {payload && activePost && (
-          <section className="cp-instagram-feed" aria-label="Instagram posts">
+          <section className="cp-instagram-feed" aria-label="Instagram 貼文">
             {feedPosts.map((post) => (
               <article key={post.id} className="cp-instagram-feed-post">
                 <div className="cp-instagram-post-head">
@@ -330,13 +330,13 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
                   <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" aria-label="儲存"><Bookmark size={23} strokeWidth={2.25} /></button>
                 </div>
                 <div className="cp-instagram-post-copy">
-                  <strong>{formatCount(post.likeCount)} likes</strong>
+                  <strong>{formatCount(post.likeCount)} 個讚</strong>
                   <p>
                     <b>{payload.profile.name}</b>{" "}
                     <CheckPhoneBilingualText text={post.caption} tone="instagram" variant="inline" />
                   </p>
                   <button type="button" onClick={() => setCommentSheetPostId(post.id)}>
-                    View all {post.comments.length} comments
+                    查看全部 {post.comments.length} 則留言
                   </button>
                   <time>{formatInstagramRelativeTime(post.createdAt)}</time>
                 </div>
@@ -352,10 +352,10 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
             <div className="cp-instagram-sheet-handle" />
             <div className="cp-instagram-sheet-head">
               <span />
-              <strong>Comments</strong>
+              <strong>留言</strong>
               <Send size={19} strokeWidth={2.2} />
             </div>
-            <div className="cp-instagram-comment-search">Search · {commentSheetPost.imageDescription || commentSheetPost.location || "comments"}</div>
+            <div className="cp-instagram-comment-search">搜尋 · {commentSheetPost.imageDescription || commentSheetPost.location || "留言"}</div>
             <div className="cp-instagram-comment-list">
               {commentSheetPost.comments.map((comment) => (
                 <div key={comment.id} className="cp-instagram-comment">
@@ -369,8 +369,8 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
                       <CheckPhoneBilingualText text={comment.text} tone="instagram" variant="inline" />
                     </p>
                     <div className="cp-instagram-comment-meta">
-                      <span>Reply</span>
-                      <span>Share</span>
+                      <span>回覆</span>
+                      <span>分享</span>
                     </div>
                   </div>
                   <Heart size={17} strokeWidth={2.1} />
@@ -382,7 +382,7 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
             </div>
             <div className="cp-instagram-comment-input">
               <div className="cp-instagram-comment-input-avatar">{getInstagramInitial(payload?.profile.name || "")}</div>
-              <span>Add a comment for {commentSheetPost ? payload?.profile.name : "Instagram"}</span>
+              <span>留言給{commentSheetPost ? payload?.profile.name : "Instagram"}</span>
               <b>GIF</b>
             </div>
           </section>
@@ -391,7 +391,7 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
 
       {selectedHighlight && (
         <div className="cp-instagram-story-backdrop" onClick={() => setSelectedHighlightId(null)}>
-          <section className="cp-instagram-story-viewer" onClick={(event) => event.stopPropagation()} aria-label="Story highlight">
+          <section className="cp-instagram-story-viewer" onClick={(event) => event.stopPropagation()} aria-label="精選限時動態">
             <div className="cp-instagram-story-progress" aria-hidden="true"><span /></div>
             <div className="cp-instagram-story-head">
               <div className="cp-instagram-story-avatar">{selectedHighlight.coverIcon}</div>

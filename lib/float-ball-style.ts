@@ -70,7 +70,7 @@ export async function cropImageToBallDataUrl(file: File): Promise<string> {
         canvas.width = target;
         canvas.height = target;
         const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("canvas unavailable");
+        if (!ctx) throw new Error("這個瀏覽器現在沒辦法處理圖片，重開 App 再試");
         ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, target, target);
         const webp = canvas.toDataURL("image/webp", 0.85);
         return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/png");

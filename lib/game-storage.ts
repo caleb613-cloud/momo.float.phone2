@@ -401,7 +401,7 @@ export function upsertLocalTestGame(
 export function deleteInstalledGame(localId: string): { ok: boolean; state: GameState; error?: string } {
   const state = loadGameState();
   const existing = state.installedGames.find(item => item.localId === localId);
-  if (!existing) return { ok: false, state, error: "沒有找到本地遊戲。" };
+  if (!existing) return { ok: false, state, error: "沒有找到本機遊戲。" };
   return {
     ok: true,
     state: saveGameState({

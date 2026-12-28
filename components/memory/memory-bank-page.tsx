@@ -1301,7 +1301,7 @@ export function MemoryBankPage({
                                         </span>
                                     )}
                                     <span className={`mem-origin-badge ${isManualMemoryEntry(entry) ? "is-manual" : ""}`}>
-                                        {isManualMemoryEntry(entry) ? "MANUAL" : "AUTO"}
+                                        {isManualMemoryEntry(entry) ? "手動" : "自動"}
                                     </span>
                                     <button
                                         aria-label="編輯這條記憶"
@@ -1731,7 +1731,7 @@ export function MemoryBankPage({
                                         </div>
                                     )}
                                     <div className={`mem-edit-footer ${overLimit ? "is-over-limit" : ""}`}>
-                                        <span>{isCore ? "CORE" : "LONG TERM"}</span>
+                                        <span>{isCore ? "核心" : "長期"}</span>
                                         <span>{contentLength}/{contentLimit}</span>
                                     </div>
                                     <button
@@ -2403,7 +2403,7 @@ export function MemoryBankPage({
                                 onClick={handleSavePrompt}
                                 className="ui-btn ui-btn-primary p-2.5 w-full"
                             >
-                                <Zap size={14} className="mr-1.5" /> 儲存提詞配置
+                                <Zap size={14} className="mr-1.5" /> 儲存提詞設定
                             </button>
                         )}
                     </div>
@@ -2438,7 +2438,7 @@ export function MemoryBankPage({
                                 onClick={handleSaveCorePrompt}
                                 className="ui-btn ui-btn-primary p-2.5 w-full"
                             >
-                                <Archive size={14} className="mr-1.5" /> 儲存核心記憶提詞配置
+                                <Archive size={14} className="mr-1.5" /> 儲存核心記憶提詞設定
                             </button>
                         )}
                     </div>
@@ -2532,7 +2532,7 @@ export function MemoryBankPage({
 
                     <div className="mem-picker-footer">
                         <span>OBSERVER · 記憶觀察員</span>
-                        <span>{characters.length} PROFILES · {characters.reduce((s, c) => s + c.shortTermCount + c.coreCount + c.longTermCount, 0)} RECORDS</span>
+                        <span>{characters.length} 位角色 · {characters.reduce((s, c) => s + c.shortTermCount + c.coreCount + c.longTermCount, 0)} 條記憶</span>
                         <span>{new Date().toLocaleDateString("zh-TW", { year: "numeric", month: "2-digit", day: "2-digit" })}</span>
                     </div>
                 </div>

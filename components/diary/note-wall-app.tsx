@@ -1,5 +1,6 @@
 "use client";
 
+import { CLOUD_NOT_SET_TEXT } from "@/lib/server-error-text";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent, type TextareaHTMLAttributes, type TouchEvent } from "react";
 import { ChevronLeft, Clock3, Flame, MessageCircle, PenLine, RotateCw, Trash2, UserRound, WandSparkles, X } from "lucide-react";
 import { CardsThree, DotsThree } from "@phosphor-icons/react";
@@ -971,7 +972,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
       {error ? (
         <div className="note-wall-error">
           <strong>便籤牆暫不可用</strong>
-          <p>{error === "missing_supabase_env" ? "需要配置 Supabase 環境變數並執行建表 SQL。" : error}</p>
+          <p>{error === CLOUD_NOT_SET_TEXT ? "需要設定 Supabase 環境變數並執行建表 SQL。" : error}</p>
         </div>
       ) : null}
 

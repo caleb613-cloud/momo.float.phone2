@@ -127,7 +127,7 @@ async function streamQaProviderRequest(
     try {
         const response = await fetchLlmPayload(request, { signal: llmAbort.signal });
         if (!response.ok) throw new Error(`API Stream ${response.status}: ${withoutSecrets(await response.text(), options?.apiKey)}`);
-        if (!response.body) throw new Error("流式響應沒有 body。");
+        if (!response.body) throw new Error("串流響應沒有 body。");
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -188,7 +188,7 @@ async function streamQaProviderRequest(
         return { content: stripHallucinatedTimestamps(content), reasoning, finishReason: meta.finishReason() };
     } catch (error) {
         if (idleAborted && !options?.signal?.aborted) {
-            throw new Error(`流式響應停滯超過 ${Math.round(idleMs / 1000)} 秒，先停了。再按一次才會重新送`);
+            throw new Error(`串流響應停滯超過 ${Math.round(idleMs / 1000)} 秒，先停了。再按一次才會重新送`);
         }
         throw error;
     } finally {

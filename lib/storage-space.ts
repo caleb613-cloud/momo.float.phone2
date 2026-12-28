@@ -97,7 +97,7 @@ const CATEGORY_META: Record<StorageCategoryId, { label: string; description: str
     supportsKeepDays: true,
   },
   local_music: {
-    label: "本地音樂",
+    label: "本機音樂",
     description: "匯入的本地音樂檔案（不含線上音樂）。清理後需重新匯入。",
     supportsKeepDays: true,
   },
@@ -256,7 +256,7 @@ export async function scanStorageSpace(onProgress?: (detail: string) => void): P
   }
   stats.push(makeStat("xiaohongshu_images", xhsBytes, xhsCount));
 
-  onProgress?.("統計本地音樂…");
+  onProgress?.("統計本機音樂…");
   const tracks = await loadAllTracks().catch(() => []);
   let musicBytes = 0;
   let musicCount = 0;

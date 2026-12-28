@@ -1,4 +1,5 @@
 import { effectiveLengthLimit, LENGTH_MAX, lengthLimitText } from "./length-limits";
+import { toneRule } from "./tone-rule";
 import { unwrapModelFence } from "./model-wrap";
 import { llmCutReason } from "./llm-cut";
 import { houseProse } from "./house-prose";
@@ -301,11 +302,11 @@ export function loadInterviewContextForGuests(characterIds: string[], userIdenti
 
     const slot = resolveBinding(bindings, id, INTERVIEW_MAGAZINE_APP_ID);
     if (!slot.apiConfigId) {
-      throw new ChatEngineError(`未給「在場」綁定 ${character.name} 的 API 配置。`);
+      throw new ChatEngineError(`未給「在場」綁定 ${character.name} 的 API 設定。`);
     }
 
     const apiConfig = apiConfigs.find((config) => config.id === slot.apiConfigId);
-    if (!apiConfig) throw new ChatEngineError(`找不到 ${character.name} 的「在場」API 配置。`);
+    if (!apiConfig) throw new ChatEngineError(`找不到 ${character.name} 的「在場」API 設定。`);
 
     let preset = slot.presetId ? presets.find((entry) => entry.id === slot.presetId) ?? null : null;
     if (!preset) preset = presets.find((entry) => entry.builtIn) ?? null;
@@ -484,6 +485,7 @@ function buildHostSystemPrompt(context: InterviewContext, lines: string[]): stri
     "",
     ...lines,
     PLAIN_TALK_RULE,
+    ...[toneRule(lines.join("\n"))].filter(Boolean),
     "所有文字都用台灣繁體中文，用詞照台灣習慣。",
     "輸出必須是 JSON，不要 markdown，不要解釋。",
   ].join("\n");

@@ -158,7 +158,7 @@ export default function GenerateModal({ open, categories, characters = [], onClo
         } catch {
           setResultUrl(data.modelUrl);
           setStatus("failed");
-          setProgress("自動下載失敗，請手動下載後通過「匯入模型」新增");
+          setProgress("自動下載失敗，請手動下載後用「匯入模型」新增");
           return;
         }
       }

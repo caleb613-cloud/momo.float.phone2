@@ -17,7 +17,7 @@ type GateStatus = "checking" | "ready" | "signed-out" | "unreachable";
 const SELF_HOSTED_ACCOUNT: AccountProfile = {
   id: "local_user",
   username: "local_user",
-  displayName: "本地使用者",
+  displayName: "本機使用者",
   status: "active",
 };
 
@@ -223,7 +223,7 @@ export function AccountGate({ children }: AccountGateProps) {
             />
             {VERIFY_APPLICATIONS_OPEN ? (
               <a className="account-gate-verify-link" href="/verify" target="_blank" rel="noreferrer">
-                沒有啟用碼？申請訪問資格 →
+                沒有啟用碼？申請使用資格 →
               </a>
             ) : (
               <span className="account-gate-verify-link" aria-disabled="true">

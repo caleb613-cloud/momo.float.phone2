@@ -53,7 +53,7 @@ function buildImportError(stage: string, err: unknown, format?: Book["format"]):
 
     if (lower.includes("notfounderror") || lower.includes("object store")) {
         return {
-            summary: `匯入失敗，階段：${stage}。本地閱讀資料庫結構異常，重新整理頁面後重試即可自動修復。`,
+            summary: `匯入失敗，階段：${stage}。本機閱讀資料庫結構異常，重新整理頁面後重試即可自動修復。`,
             detail,
         };
     }
@@ -67,7 +67,7 @@ function buildImportError(stage: string, err: unknown, format?: Book["format"]):
 
     if (lower.includes("database") || lower.includes("indexeddb") || lower.includes("idbdatabase")) {
         return {
-            summary: `匯入失敗，階段：${stage}。瀏覽器本地資料庫寫入失敗。`,
+            summary: `匯入失敗，階段：${stage}。瀏覽器本機資料庫寫入失敗。`,
             detail,
         };
     }

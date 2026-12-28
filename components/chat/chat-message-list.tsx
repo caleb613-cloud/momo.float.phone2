@@ -437,7 +437,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                                         )}
                                     </div>
                                     <div className="menu-label-group">
-                                        <div className="ts-18 font-bold text-[var(--c-text-title)] mb-1">{searchResult.name || "UNNAMED"}</div>
+                                        <div className="ts-18 font-bold text-[var(--c-text-title)] mb-1">{searchResult.name || "未命名"}</div>
                                         <div className="menu-desc">帳號：{searchResult.wechatID || searchResult.id}</div>
                                     </div>
                                 </div>
@@ -518,9 +518,9 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
             {mergePrompt && (
                 <div className="modal-overlay" onClick={() => setMergePrompt(null)}>
                     <div className="modal-dialog" onClick={e => e.stopPropagation()}>
-                        <span className="modal-header-title">檢測到相同角色的重複會話</span>
+                        <span className="modal-header-title">偵測到相同角色的重複對話</span>
                         <p className="ts-13 text-[var(--c-text)] opacity-80 mb-3">
-                            勾選要合併的組：聊天記錄（含線下）將併入最近活躍的會話，其餘重複會話被刪除；不勾選的組之後不再提醒。
+                            勾選要合併的組：聊天記錄（含線下）將併入最近活躍的對話，其餘重複對話被刪除；不勾選的組之後不再提醒。
                         </p>
                         <div className="flex flex-col gap-2 w-full max-h-[40vh] overflow-y-auto mb-3">
                             {mergePrompt.map(group => (
@@ -530,7 +530,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                                             {group.isGroup ? "群聊 " : "單聊 "}{group.label}
                                         </div>
                                         <div className="ts-12 text-[var(--c-icon)] truncate">
-                                            {group.sessions.length} 個會話
+                                            {group.sessions.length} 個對話
                                             {group.isGroup ? ` · 成員：${group.memberNames.join("、")}` : ""}
                                         </div>
                                     </div>
@@ -736,7 +736,7 @@ function SessionItem({ session, onSelect, isPinned }: { session: ChatSession, on
             <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center gap-1">
                 <div className="flex justify-between items-center">
                     <span className="ts-16 font-medium text-[var(--c-text-title)] truncate">
-                        {isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || `User_${session.contactId.slice(-4)}`)}
+                        {isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || `使用者 ${session.contactId.slice(-4)}`)}
                     </span>
                     <span className="chat-inbox-time ts-12 text-[var(--c-icon)] font-medium">
                         {formatListTime(displayTime)}
