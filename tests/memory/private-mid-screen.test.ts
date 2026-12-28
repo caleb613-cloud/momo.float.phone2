@@ -6,6 +6,7 @@ import * as effects from "../../lib/chat-screen-effects";
 import * as chars from "../../lib/character-storage";
 import * as chat from "../../lib/chat-storage";
 import * as goals from "../../lib/char-goals";
+import * as life from "../../lib/char-life";
 import * as invites from "../../lib/float-invites";
 import * as numbers from "../../lib/number-draft";
 import * as settings from "../../lib/settings-storage";
@@ -96,7 +97,7 @@ test("表情雨滿 50 條：不再多畫一條存不進去的", () => {
 
 test("注音選字按 Enter 不會把半個字加成目標", () => {
     const { id } = newChar();
-    const ui = mountFile("components/chat/char-goals-section.tsx", "CharGoalsSection", { "@/lib/char-goals": goals }, window());
+    const ui = mountFile("components/chat/char-goals-section.tsx", "CharGoalsSection", { "@/lib/char-goals": goals, "@/lib/char-life": life }, window());
     const draw = () => ui.render({ characterId: id, accent: "" });
     const field = () => draw().find(n => n.props.placeholder === "加一個長期目標")!.props;
     draw().find(n => n.props.role === "button")!.props.onClick();
