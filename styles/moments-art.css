@@ -160,7 +160,7 @@
     .feed-post-more-btn { margin-inline-start: auto; }
 
     /* 誰沒回應成、重新生成 */
-    .moment-art-unanswered { margin-top: 10px; color: var(--mo-muted); font: var(--float-weight, 400) calc(12.5px * var(--app-text-scale, 1))/1.7 var(--sky-sans); overflow-wrap: anywhere; }
+    .moment-art-unanswered { margin: 10px 20.4px 0 42.7px; color: var(--mo-muted); font: var(--float-weight, 400) calc(12.5px * var(--app-text-scale, 1))/1.7 var(--sky-sans); overflow-wrap: anywhere; }
 
     /* 展開後：誰按了讚、留言、寫留言 */
     .feed-feedback-section { display: block; margin-top: 10px !important; padding-top: 10px; border-top: 1px solid var(--mo-line); }

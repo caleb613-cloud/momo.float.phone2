@@ -1553,6 +1553,7 @@
   cursor: pointer;
 }
 .error-settings-link::after { content: ""; position: absolute; inset: -14px -10px; }
+.regen-link { margin-left: 0; }
 .regen-link:disabled { opacity: .5; cursor: default; }
 
 /* 裝扮直接覆在原始桌面。保留同一個網格與 Dock 的量測基準。 */
