@@ -7,11 +7,14 @@ import { describeGapPlain } from "./chat-alive";
 /** 上一則到現在不到這麼久，算同一段聊天 */
 const SAME_TALK_MS = 60 * 60 * 1000;
 
-type Turn = Pick<ChatMessage, "role" | "createdAt" | "mediaType" | "isRetracted">;
+type Turn = Pick<ChatMessage, "role" | "createdAt" | "mediaType" | "isRetracted" | "retractedUnseen">;
 
 /** 這次是不是「沒有新訊息就生成」：最後一則不是使用者的，也不是工具流程的中段。 */
 export function isGroupContinuation(history: readonly Turn[]): boolean {
-    const last = history[history.length - 1];
+    // 還沒人看到就收回的，等於沒說
+    let end = history.length - 1;
+    while (end >= 0 && history[end].isRetracted && history[end].retractedUnseen) end -= 1;
+    const last = history[end];
     if (!last) return true;
     if (last.mediaType === "tool_result" || last.mediaType === "tool_notice" || last.mediaType === "memory_write_request") return false;
     return last.role !== "user";

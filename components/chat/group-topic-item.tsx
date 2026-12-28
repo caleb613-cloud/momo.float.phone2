@@ -7,6 +7,7 @@ import { ChevronRight, MessagesSquare, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import type { ChatSession } from "@/lib/chat-storage";
 import { GROUP_TOPICS_EVENT, deleteGroupTopicBox, loadGroupTopics, type TopicBox } from "@/lib/group-topic-boxes";
+import { compareTime } from "@/lib/time-order";
 
 function day(iso: string): string {
     const d = new Date(iso);
@@ -36,6 +37,7 @@ export function GroupTopicItem({ session }: { session: ChatSession }) {
             const { runGroupTopicBoxes } = await import("@/lib/group-chat-engine");
             const result = await runGroupTopicBoxes(session, undefined, { manual: true });
             if (result.running) setStatus("正在整理中，請稍候");
+            else if (result.changed) setStatus("整理期間有訊息收回或改過，這次沒存，晚點再整理");
             else if (result.error) setStatus(`整理失敗：${result.error}`);
             else setStatus(result.added ? `新增 ${result.added} 盒` : "還沒有可以整理的舊訊息");
         } finally {
@@ -43,7 +45,7 @@ export function GroupTopicItem({ session }: { session: ChatSession }) {
         }
     };
 
-    const sorted = [...boxes].sort((a, b) => b.to.localeCompare(a.to));
+    const sorted = [...boxes].sort((a, b) => compareTime(b.to, a.to));
 
     return (
         <>

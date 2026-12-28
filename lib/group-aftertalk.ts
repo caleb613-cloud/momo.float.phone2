@@ -92,9 +92,11 @@ export function unmarkAftertalkUsed(use: AftertalkUse): void {
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 export const aftertalkUsedLately = (days: number, now = Date.now()): number => aftertalkUses().filter(item => item.at > now - days * DAY && item.at <= now).length;
 
-/** 群裡大家都看得到的話；收回的、系統和工具的都不算 */
+/** 說出口的部分：內心和狀態只有本人知道 */
+const spoken = (msg: ChatMessage): string => (msg.role === "assistant" ? stripStateAndInnerForPrompt(msg.content || "") : msg.content || "").trim();
+/** 群裡大家都看得到的話；收回的、系統和工具的、只有內心的都不算 */
 const isTalk = (msg: ChatMessage) => (msg.role === "user" || msg.role === "assistant") && !msg.isRetracted
-  && !["tool_call", "tool_result", "tool_notice", "system_instruction"].includes(msg.mediaType ?? "") && Boolean(msg.content?.trim() || msg.mediaType);
+  && !["tool_call", "tool_result", "tool_notice", "system_instruction"].includes(msg.mediaType ?? "") && Boolean(msg.mediaType || spoken(msg));
 
 /** 剛結束的那一段；還沒停、停太久、太短就回空的 */
 function lastStretch(group: ChatSession, now: number): ChatMessage[] {
@@ -123,7 +125,9 @@ function canReachOut(session: ChatSession, now: number): boolean {
   if (session.isBlacklisted || getActiveChatSessionId() === session.id || isGenerationRunning(`chat:${session.id}`)) return false;
   if (loadAllFollowUpSchedules().some(item => item.sessionId === session.id)) return false;
   if (characterRestingAt(session.contactId, now) || getPresence(session.contactId, new Date(now))?.status === "busy") return false;
-  const last = loadChatMessages(session.id, 40).filter(msg => (msg.role === "user" || msg.role === "assistant") && !msg.isRetracted).pop();
+  const isSaid = (msg: ChatMessage) => (msg.role === "user" || msg.role === "assistant") && !msg.isRetracted;
+  // 最後 40 則都是通知時才往前找，不然會漏掉還沒回的那句
+  const last = loadChatMessages(session.id, 40).filter(isSaid).pop() ?? loadChatMessages(session.id).filter(isSaid).pop();
   // 最後一句是使用者說的：他欠的是回覆，不是另外起頭
   return !last || (last.role !== "user" && now - Date.parse(last.createdAt) >= PRIVATE_RECENT_MS);
 }
@@ -195,13 +199,20 @@ export function buildAftertalkPrompt(input: { groupName: string; userName: strin
   ].join("\n");
 }
 
-/** 送出前才組：這時候才讀訊息，剛收回的不會帶到。已經不成一段就回空字串 */
-export async function aftertalkPromptFor(plan: AftertalkPlan, now = Date.now()): Promise<string> {
+/** 照現在的設定還能不能傳：他還在群裡、不是圍觀、他的開關還開著 */
+function wantedGroup(plan: AftertalkPlan): ChatSession | null {
   const group = loadChatSessions().find(item => item.id === plan.groupId);
-  if (!group?.participantIds?.includes(plan.characterId)) return "";
+  return group?.participantIds?.includes(plan.characterId) && !group.isSpectator && isAftertalkOn(plan.characterId) ? group : null;
+}
+export const isAftertalkWanted = (plan: AftertalkPlan): boolean => Boolean(wantedGroup(plan));
+
+/** 送出前才組：等模組載好才讀設定和訊息，剛關掉、剛收回的不會帶到。已經不成一段就回空字串 */
+export async function aftertalkPromptFor(plan: AftertalkPlan, now = Date.now()): Promise<string> {
+  const { groupTopicLines } = await import("./group-chat-engine");
+  const group = wantedGroup(plan);
+  if (!group?.participantIds) return "";
   const seen = seenBy(group, plan.characterId, lastStretch(group, now));
   if (!worth(seen, plan.characterId)) return "";
-  const { groupTopicLines } = await import("./group-chat-engine");
   const userName = resolveUserIdentity(plan.characterId, "chat")?.name?.trim() || "對方";
   const groupUserName = resolveUserIdentity(undefined, "group_chat")?.name?.trim() || userName;
   // 內心和狀態只有本人知道，不能給別人看
