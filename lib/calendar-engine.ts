@@ -19,6 +19,7 @@ import {
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { assemblePromptPayload } from "./llm-prompt-assembler";
 import { buildGoalsScheduleLine } from "./char-goals";
+import { buildLifeScheduleLines, lifeStepRules, saveLifeProgress, snapshotLife, type LifeSnapshot } from "./char-life";
 import { buildWalletScheduleLine } from "./char-wallet";
 import { loadCharRoutine, describeRoutine, findLateChatAt, isChatHeated, REGULARITY_LABEL, scheduleTimeZoneOf } from "./char-routine";
 import { buildRelatedScheduleLines } from "./schedule-relations";
@@ -613,13 +614,15 @@ export async function generateWeeklyCalendarSchedule(
 }
 
 /** 把模型寫的日程存進這幾天；沒寫到的日子保留原本的條目。 */
-export function saveScheduleText(ownerId: string, weekStart: string, dates: readonly string[], rawText: string, cut: boolean): { items: CalendarScheduleItem[]; incomplete: string[] } {
+export function saveScheduleText(ownerId: string, weekStart: string, dates: readonly string[], rawText: string, cut: boolean, /** 寫提示詞那時的「事1、目標1」是哪幾件 */ refs?: Pick<LifeSnapshot, "ongoing" | "goals">): { items: CalendarScheduleItem[]; incomplete: string[] } {
   if (isCharacterGone(ownerId)) return { items: [], incomplete: [...dates] }; // 等的時候他被刪了
   const items = dropFalsePromises(parseScheduleLines(rawText, dates), loadUserPlanContext(ownerId));
   if (items.length === 0) return { items: [], incomplete: [...dates] };
   const incomplete = findIncompleteScheduleDates(rawText, items, dates, cut);
   const done = dates.filter(date => items.some(item => item.date === date));
+  const life = { ...snapshotLife(ownerId), ...refs };
   cloneWeekPlanWithManualEdits("character", ownerId, weekStart, items, done);
+  saveLifeProgress(ownerId, weekStart, done, stripCodeFences(rawText), life, { keepOld: cut || dates.length === 1, userNames: loadUserPlanContext(ownerId).names });
   // 只寫到一半的那天先留著，但不算排細，之後會再補
   markScheduleDaysRefined(ownerId, dates.length === 1 ? done : done.filter(date => !incomplete.includes(date)));
   saveScheduleThreads(ownerId, done[done.length - 1], parseThreadLines(stripCodeFences(rawText)));
@@ -644,6 +647,7 @@ async function generateScheduleDates(
     const anchorDate = dates[0];
     const userName = resolveUserIdentity(ownerId, "calendar")?.name?.trim();
     const planContext = loadUserPlanContext(ownerId);
+    const { ongoing, goals } = snapshotLife(ownerId);
     const continuity: CalendarContinuity = {
       userName,
       canMeet: planContext.canMeet,
@@ -651,7 +655,7 @@ async function generateScheduleDates(
       threads: loadScheduleThreads(ownerId, anchorDate).map(t => `${t.text}（${t.date} 起）`),
       routine: routineObj ? `${describeRoutine(routineObj)}（規律程度：${REGULARITY_LABEL[routineObj.regularity]}）` : "",
       lateFact: "",
-      goals: [buildGoalsScheduleLine(ownerId, resolved.ownerName), buildWalletScheduleLine(ownerId, resolved.ownerName)].filter(Boolean).join("\n"),
+      goals: [buildGoalsScheduleLine(ownerId, resolved.ownerName), buildLifeScheduleLines(ownerId, dates), ...lifeStepRules(), buildWalletScheduleLine(ownerId, resolved.ownerName)].filter(Boolean).join("\n"),
       related: buildRelatedScheduleLines(ownerId, weekStart, dates, userName),
     };
     // 前三天的日程：讓這幾天接得上
@@ -706,7 +710,7 @@ async function generateScheduleDates(
     const journal = beginGenerationJournal("calendar", ownerId, JSON.stringify({ weekStart, dates }));
     try {
       const { text: rawText, cut } = await requestScheduleText(resolved, messages, dates.length > 1, journal.append);
-      return { ...saveScheduleText(ownerId, weekStart, dates, rawText, cut), calls };
+      return { ...saveScheduleText(ownerId, weekStart, dates, rawText, cut, { ongoing, goals }), calls };
     } finally {
       journal.end();
     }

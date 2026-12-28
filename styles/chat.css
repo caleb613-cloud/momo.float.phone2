@@ -8358,6 +8358,10 @@ html:root .chat-room-wrapper.chat-room-wrapper:has(> .chat-reply-hold-banner) > 
 .char-goals-done { color: var(--c-icon-active); }
 .char-goals-add { flex-shrink: 0; min-height: 44px; padding: 0 16px; }
 .char-goals-suggest { min-height: 44px; width: 100%; }
+.char-goals-life { align-items: flex-start; }
+.char-goals-life .char-goals-achieved-text { padding: 12px 0; line-height: 1.5; overflow-wrap: anywhere; }
+.char-goals-life .char-goals-achieved-text > span { margin-left: 8px; }
+.char-goals-life p { margin: 2px 0 0; font-size: calc(12.5px * var(--app-text-scale, 1)); color: var(--c-text); }
 .char-goals-achieved-text { flex: 1; min-width: 0; font-size: calc(13.5px * var(--app-text-scale, 1)); color: var(--c-text-title); }
 
 /* 聊天資訊 → 他的錢包（版面沿用 .char-goals-*） */
