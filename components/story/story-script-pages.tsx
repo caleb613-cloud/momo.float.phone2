@@ -12,7 +12,7 @@ import { buildStoryWorld, lockStoryWorldItem, removeStoryWorldItem, saveStoryWor
 
 export type StorySheet =
   | { kind: "scripts" }
-  | { kind: "script"; bookId: string }
+  | { kind: "script"; bookId: string; /** 直接從書架點開：返回到書架，不經過劇本清單 */ from?: "shelf" }
   | { kind: "file"; tab?: "belief" | "world" }
   | { kind: "ending"; messageId: string };
 
@@ -214,29 +214,33 @@ function WorldPage({ messages, session, hideSpoilers, onWorld }: { messages: Sto
 type Props = {
   sheet: StorySheet | null;
   onSheet: (sheet: StorySheet | null) => void;
-  session: StorySession;
+  /** 在書架上挑劇本時還沒有 */
+  session?: StorySession;
   messages: StoryMessage[];
+  /** 開局頁最上面選跟誰 */
+  cast?: { picker: ReactNode; ready: boolean };
   theme: string;
   /** 有沒有書頁底圖；她自己設了背景時沒有 */
   showArt: boolean;
   wallpaper?: string;
   style?: CSSProperties;
-  hideSpoilers: boolean;
-  onEdits: (edits: StoryFileEdit[]) => void;
-  onWorld: (updates: Pick<StorySession, "worldOn"> | Pick<StorySession, "worldEdits">) => void;
-  onStart: (script: StoryScriptState) => void;
-  onShelve: () => void;
-  onContinue: () => void;
+  hideSpoilers?: boolean;
+  onEdits?: (edits: StoryFileEdit[]) => void;
+  onWorld?: (updates: Pick<StorySession, "worldOn"> | Pick<StorySession, "worldEdits">) => void;
+  onStart?: (script: StoryScriptState) => void;
+  onShelve?: () => void;
+  onContinue?: () => void;
 };
+const nothing = () => undefined;
 
-export function StoryScriptPages({ sheet, onSheet, session, messages, theme, showArt, wallpaper, style, hideSpoilers, onEdits, onWorld, onStart, onShelve, onContinue }: Props) {
+export function StoryScriptPages({ sheet, onSheet, session, messages, cast, theme, showArt, wallpaper, style, hideSpoilers = false, onEdits = nothing, onWorld = nothing, onStart = nothing, onShelve = nothing, onContinue = nothing }: Props) {
   // 填到一半退出去再回來還在；關掉劇情才清
   const [drafts, setDrafts] = useState<Record<string, { answers: Record<string, string>; pace: StoryPace }>>({});
   const needsFile = sheet?.kind === "file" && sheet.tab !== "world";
-  const items = useMemo(() => (needsFile ? buildStoryFile(messages, session.fileEdits) : []), [needsFile, messages, session.fileEdits]);
+  const items = useMemo(() => (needsFile ? buildStoryFile(messages, session?.fileEdits) : []), [needsFile, messages, session?.fileEdits]);
   if (!sheet) return null;
 
-  const close = () => onSheet(sheet.kind === "script" ? { kind: "scripts" } : null);
+  const close = () => onSheet(sheet.kind === "script" && sheet.from !== "shelf" ? { kind: "scripts" } : null);
   let title = "", body: ReactNode = null, foot: ReactNode = null;
 
   if (sheet.kind === "scripts") {
@@ -270,6 +274,7 @@ export function StoryScriptPages({ sheet, onSheet, session, messages, theme, sho
           <p className="story-sheet-lead">想到什麼填什麼，<br />空著的會替你想好。</p>
           <StoryScriptCover bookId={book.id} theme={theme} />
         </div>
+        {cast ? <div className="story-script-field story-script-cast"><span>跟誰</span>{cast.picker}</div> : null}
         {book.fields.map((field) => (
           <label key={field.id} className="story-script-field">
             <span>{field.label}</span>
@@ -284,7 +289,10 @@ export function StoryScriptPages({ sheet, onSheet, session, messages, theme, sho
         </div>
       </div>
     );
-    foot = <><button type="button" onClick={() => start(true)}>隨機開始</button><button type="button" data-on="" onClick={() => start(false)}>照這樣開始</button></>;
+    const waiting = Boolean(cast && !cast.ready);
+    foot = <><button type="button" disabled={waiting} onClick={() => start(true)}>隨機開始</button><button type="button" data-on="" disabled={waiting} onClick={() => start(false)}>照這樣開始</button></>;
+  } else if (!session) {
+    return null;
   } else if (sheet.kind === "file") {
     title = "故事檔案";
     // 關掉劇透時沒有「他以為的」，停在那一頁的回到記下的事
@@ -325,7 +333,7 @@ export function StoryScriptPages({ sheet, onSheet, session, messages, theme, sho
 
   return (
     <div
-      className={`story-app-shell story-sheet story-session-${session.id}`}
+      className={`story-app-shell story-sheet${session ? ` story-session-${session.id}` : ""}`}
       data-story-theme={theme}
       data-art={showArt ? "on" : "off"}
       data-sheet={sheet.kind}
@@ -348,7 +356,7 @@ export function StoryScriptPages({ sheet, onSheet, session, messages, theme, sho
         <div className="story-header">
           <div className="story-header-safe-area" />
           <div className="story-header-content">
-            <div className="story-header-left"><button type="button" className="story-top-btn" onClick={close} aria-label={sheet.kind === "script" ? "返回劇本" : "返回劇情"}>
+            <div className="story-header-left"><button type="button" className="story-top-btn" onClick={close} aria-label={sheet.kind === "script" && sheet.from !== "shelf" ? "返回劇本" : session ? "返回劇情" : "返回書架"}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 4.5 7.500 12l7.500 7.500" /></svg>
             </button></div>
             <div className="story-header-center"><span className="story-header-name">{title}</span></div>

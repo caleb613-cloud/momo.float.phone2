@@ -18,6 +18,7 @@ import * as failure from "../../lib/story-failure";
 import * as file from "../../lib/story-file";
 import * as phone from "../../lib/story-phone-group";
 import * as scripts from "../../lib/story-scripts";
+import * as shelf from "../../lib/story-shelf";
 import * as story from "../../lib/story-storage";
 import * as world from "../../lib/story-world";
 import * as drafts from "../../lib/use-page-draft";
@@ -29,7 +30,7 @@ const tick = async () => { for (let i = 0; i < 6; i += 1) await new Promise(reso
 const written = { rawText: "回覆", renderedText: "回覆", storySummary: "", regexSignature: "r", parserVersion: 10 };
 type Node = { type: unknown; props: Record<string, any> };
 
-async function open(over: { reply?: () => Promise<unknown>; say?: string; hydrated?: () => boolean; before?: ["user" | "assistant" | "system", string][] } = {}) {
+async function open(over: { /** 平常打開：先到書架 */ shelf?: boolean; reply?: () => Promise<unknown>; say?: string; hydrated?: () => boolean; before?: ["user" | "assistant" | "system", string][] } = {}) {
     const { id: a } = newChar();
     const base = characters.loadCharacters()[0], b = `${a}b`;
     characters.saveCharacters([{ ...base, name: "阿澈" }, { ...base, id: b, name: "許和" }]);
@@ -42,8 +43,8 @@ async function open(over: { reply?: () => Promise<unknown>; say?: string; hydrat
     const page = new EventTarget();
     Object.assign(page, { innerWidth: 390, innerHeight: 844, setTimeout, clearTimeout });
     const ui = mountFile(APP, "StoryApp", {
-        "@/lib/story-storage": { ...story, hydrateStoryStorage: async () => {}, isStoryHydrated: () => env.hydrated(), storyJustLaunched: () => false },
-        "@/lib/story-scripts": scripts, "@/lib/story-phone-group": phone, "@/lib/story-failure": failure, "@/lib/story-file": file, "@/lib/character-storage": characters, "@/lib/chat-storage": { ...chat, hydrateChatStorage: async () => {}, markChatSessionRead: (id: string) => { env.read.push(id); } }, "@/lib/kv-db": kv, "@/lib/settings-storage": settings,
+        "@/lib/story-storage": { ...story, hydrateStoryStorage: async () => {}, isStoryHydrated: () => env.hydrated(), storyJustLaunched: () => !over.shelf },
+        "@/lib/story-shelf": shelf, "@/lib/story-scripts": scripts, "@/lib/story-phone-group": phone, "@/lib/story-failure": failure, "@/lib/story-file": file, "@/lib/character-storage": characters, "@/lib/chat-storage": { ...chat, hydrateChatStorage: async () => {}, markChatSessionRead: (id: string) => { env.read.push(id); } }, "@/lib/kv-db": kv, "@/lib/settings-storage": settings,
         "@/lib/character-view": { visibleCharacters: () => characters.loadCharacters(), visibleIdIn: (_: string, id: string) => id, allHiddenIn: () => false }, "@/components/ui/use-character-view": { useVisibleCharacters: () => characters.loadCharacters() },
         "@/lib/llm-cut": cuts, "@/lib/rich-message-parser": { parseAIResponse }, "@/lib/chat-line-notes": lines, "@/lib/short-term-assembler": assembler, "@/lib/group-admin": { groupSpeakBlock }, "@/lib/generation-runs": { ...runs, claimAcrossTabs: async () => () => {} },
         "@/lib/story-engine": { getStoryRenderSignature: () => ({ regexSignature: "r", parserVersion: 10, regexes: [] }), rebuildStorySessionRenderCache: (_: string, id: string) => story.loadStoryMessages(id), generateStoryCompletion: (...args: unknown[]) => { env.calls.push(args); return env.reply(); } },
@@ -60,17 +61,21 @@ async function open(over: { reply?: () => Promise<unknown>; say?: string; hydrat
     return { a, b, s, env, ui, draw, find, label, button, composer, input,
         rows: (id = s.id) => story.loadStoryMessages(id).map(m => m.rawContent),
         phone: () => label("開啟懸浮小手機")!.onClick(), type: (value: string) => input().onChange({ target: { value } }), send: () => label("傳送訊息")!.onClick(),
-        settings: () => { label("更多")!.onClick(); button("劇情設定")!.onClick(); return find(n => Boolean(n.props.onCharacterChange))!; } };
+        settings: () => { label("更多")!.onClick(); button("劇情設定")!.onClick(); return find(n => Boolean(n.props.onBranchCreate))!; },
+        /** 書架那一頁拿到的東西；沒開著就是 undefined */
+        shelf: () => find(n => Boolean(n.props.onStartBlank)),
+        /** 回書架換一個人 */
+        change: (id: string) => { label("返回書架")!.onClick(); const s = find(n => Boolean(n.props.onStartBlank))!; s.onStartBlank(s.casts.find((c: any) => c.ownerId === id), { independent: false, opening: false }); } };
 }
 const texts = (sessionId: string) => chat.loadChatMessages(sessionId).map(m => [m.role, m.content] as const);
 
 test("小手機的草稿跟著對象走；選字的 Enter 不送；連按兩下只送一則", async () => {
     const h = await open();
     h.phone(); h.type("只想告訴他的事"); h.find(n => n.props.className === "story-mini-phone-overlay")!.onClick();
-    const set = h.settings(); set.onCharacterChange(h.b); set.onClose();
+    h.change(h.b);
     h.phone();
     assert.equal(h.input().value, "");
-    const back = h.settings(); back.onCharacterChange(h.a); back.onClose();
+    h.change(h.a); h.phone();
     assert.equal(h.input().value, "只想告訴他的事");
     h.input().onKeyDown({ key: "Enter", nativeEvent: { isComposing: true }, preventDefault() {} }); await tick();
     assert.deepEqual(texts(`${h.a}s`), []);
@@ -187,7 +192,7 @@ test("換書頁顏色不清掉還沒套用的樣式；空白不存、留在編�
 
 test("同一本劇本刪掉第一次的再開：名字不撞；快捷符號的游標不切進表情", async () => {
     const h = await open(), names = () => story.loadStorySessionsForOwner("single", h.a).filter(s => s.script).map(s => s.branchName);
-    const start = async () => { localFn(APP, "handleScriptStart", { ...story, ...scripts, activeOwnerId: h.a, activeCharacterId: h.a, activeOwnerType: "single", currentSession: undefined, activeGroup: undefined, ownerMainSession: undefined, storyDisplayName: "阿澈", setSheet() {}, activateStorySession() {} })({ bookId: scripts.STORY_SCRIPT_BOOKS[0].id, answers: {} }); };
+    const start = async () => { if (!h.shelf()) h.label("返回書架")!.onClick(); const s = h.shelf()!; s.onStartScript({ bookId: "second-chance", answers: {}, pace: "normal" }, s.casts.find((c: any) => c.ownerId === h.a)); h.draw(); await tick(); };
     await start(); await start();
     story.deleteStorySessions([story.loadStorySessionsForOwner("single", h.a).find(s => s.script)!.id]);
     await start();
@@ -195,6 +200,54 @@ test("同一本劇本刪掉第一次的再開：名字不撞；快捷符號的�
     h.ui.leave();
     const middle = localFn(APP, "storyMiddleOf");
     assert.deepEqual(["🙂", "也", "「」", "（）", "👩‍👧"].map(s => middle(s)), [2, 1, 1, 1, 5]);
+});
+
+// ── 書架 ──
+test("打開先到書架：不開新的一本、不送出；按了才進去，返回先回書架，書架再返回才關", async () => {
+    const h = await open({ shelf: true, before: [["assistant", "他把傘收起來。「走吧，雨停了。」"]] }), count = () => story.loadStorySessions().length;
+    story.updateStorySession(h.s.id, { autoStartPrompt: "去接她" });
+    const before = JSON.stringify(story.loadStorySessions()), books = h.shelf()!.books as { cast: { name: string }; chapter: number }[];
+    assert.deepEqual(books.map(b => [b.cast.name, b.chapter]), [["阿澈", 1]]);
+    h.draw(); await tick(); assert.deepEqual([h.env.calls.length, h.composer(), JSON.stringify(story.loadStorySessions())], [0, undefined, before]);
+    story.updateStorySession(h.s.id, { autoStartPrompt: undefined });
+    h.shelf()!.onOpen(h.shelf()!.books[0]); assert.equal(h.composer().draftKey, h.s.id); assert.equal(h.shelf(), undefined);
+    const n = count(); h.label("返回書架")!.onClick(); assert.ok(h.shelf()); assert.equal(count(), n);
+    h.label("更多"); h.shelf()!.onClose(); h.ui.leave();
+});
+
+test("寫到一半回書架：不中斷，書架標撰寫中；寫完存在那一本；讀的那一本沒被拆掉", async () => {
+    let finish!: (v: unknown) => void;
+    const h = await open({ reply: () => new Promise(resolve => { finish = resolve; }) });
+    h.composer().onSend("走吧"); await tick(); h.label("返回書架")!.onClick();
+    assert.ok(h.shelf()!.generating.has(h.s.id)); assert.equal(h.composer().draftKey, h.s.id);
+    finish(written); await tick(); assert.deepEqual(h.rows(), ["走吧", "回覆"]); assert.equal(h.shelf()!.generating.has(h.s.id), false);
+    h.ui.leave();
+});
+
+test("從聊天的邀請過來：直接進那一本，不停在書架", async () => {
+    const h = await open(); assert.equal(h.shelf(), undefined); assert.equal(h.composer().draftKey, h.s.id); h.ui.leave();
+});
+
+test("開新的：第一次跟他寫就用主線；寫過的另開一章；獨立分線、讓他先開場都照選的；別本不動", async () => {
+    const h = await open({ shelf: true, before: [["assistant", "舊的一段"]] }), of = (id: string) => story.loadStorySessionsForOwner("single", id);
+    const go = async (id: string, options: object) => { if (!h.shelf()) h.label("返回書架")!.onClick(); const s = h.shelf()!; s.onStartBlank(s.casts.find((c: any) => c.ownerId === id), options); h.draw(); await tick(); return h.composer().draftKey as string; };
+    const old = JSON.stringify(of(h.a)[0]);
+    assert.equal(await go(h.b, { independent: false, opening: false }), of(h.b)[0].id); assert.equal(of(h.b).length, 1); assert.equal(h.env.calls.length, 0);
+    const alone = await go(h.a, { independent: true, opening: false }); assert.equal(of(h.a).find(s => s.id === alone)!.independentStory, true); assert.equal(h.env.calls.length, 0); assert.deepEqual(h.rows(alone), []);
+    const opened = await go(h.a, { independent: false, opening: true }); assert.equal(of(h.a).find(s => s.id === opened)!.inheritRecentMemory, true); assert.equal(h.env.calls.length, 1); assert.deepEqual(h.rows(opened), ["回覆"]);
+    assert.equal(JSON.stringify(of(h.a)[0]), old);
+    h.ui.leave();
+});
+
+test("⋯ 只剩這一本的；目錄能換一本；刪掉多人組回書架", async () => {
+    const h = await open(); h.label("更多")!.onClick();
+    assert.deepEqual(h.draw().filter(n => n.props.role === "menuitem").map(n => n.props.children), ["故事檔案", "劇情設定"]); h.button("故事檔案")!.onClick();
+    h.composer().onOpenCatalog(); h.find(n => n.props.view === "catalog")!.onShelf(); assert.ok(h.shelf());
+    const made = h.shelf()!.onCreateGroup([h.a, h.b], "週末小隊"); h.shelf()!.onStartBlank(made, { independent: false, opening: false });
+    assert.equal(h.find(n => n.props.draftKey !== undefined)!.draftKey, story.loadStorySessionsForOwner("group", made.ownerId)[0].id);
+    h.composer().onOpenCatalog(); h.find(n => n.props.view === "catalog")!.onGroupDelete(made.ownerId);
+    assert.ok(h.shelf()); assert.equal(h.composer(), undefined); assert.equal(story.loadStoryGroups().some(g => g.id === made.ownerId), false);
+    h.ui.leave();
 });
 
 // ── 其他頁 ──

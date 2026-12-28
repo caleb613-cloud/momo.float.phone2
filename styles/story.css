@@ -1761,6 +1761,53 @@ html[data-float-theme="dark"][data-float-dark] :where(.story-app-shell)[data-sto
 @supports (width: round(down, 10px, 3px)) {
   .story-app-shell { --story-line-spare: calc((var(--story-line-room) - round(down, var(--story-line-room), var(--story-char))) / 2); }
 }
+/* ── 書架：跟劇情設定同一張紙、同一種線。書在底下沒有拆掉，只是看不到 ── */
+.story-app-shell[data-shelved] { visibility: hidden; }
+.story-app-shell.story-shelf-shell > .story-sheet { z-index: 360; }
+.story-shelf-shell > .story-shelf-own-page { z-index: 360; animation: story-page-in .24s ease-out; }
+.story-shelf-shell > .story-dialog-backdrop { z-index: 380; }
+.story-shelf .story-settings-card { padding: 18px 0 20px; }
+.story-shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.story-shelf-head button { position: relative; padding: 0; border: 0; background: none; color: var(--story-caption); font: var(--float-weight, 400) var(--art-small)/1.4 var(--story-font); }
+.story-shelf-head button::after { content: ""; position: absolute; inset: -13px -10px; }
+.story-shelf :is(.story-shelf-last, .story-shelf-list > button) { width: 100%; padding: 12px 0; border: 0; background: none; color: var(--story-ink); display: flex; align-items: center; gap: 16px; text-align: left; font-family: var(--story-font); font-weight: var(--float-weight, 400); transition: opacity 160ms ease-out; }
+.story-shelf .story-shelf-last { padding-bottom: 0; }
+.story-shelf :is(.story-shelf-last, .story-shelf-list > button):active { opacity: .6; }
+.story-shelf :is(.story-shelf-last, .story-shelf-list > button) > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.story-shelf .story-shelf-list > button { border-top: 1px solid var(--story-rule); }
+.story-shelf .story-shelf-list > button:first-child { border-top: 0; }
+.story-shelf .story-shelf-list { margin-bottom: -12px; }
+.story-shelf .story-shelf-list svg { flex: none; color: var(--story-caption); }
+.story-shelf-cover { flex: none; width: 44px; }
+.story-shelf-last .story-shelf-cover { width: 74px; }
+.story-shelf-cover > .story-script-cover { width: 100%; }
+.story-shelf strong { font-size: calc(16px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.4; letter-spacing: .04em; color: var(--story-ink); }
+.story-shelf-last strong { font-size: calc(19px * var(--app-text-scale, 1)); letter-spacing: .06em; }
+.story-shelf small { font-size: var(--art-small); line-height: 1.5; color: var(--story-caption); }
+.story-shelf em { font-style: normal; font-size: var(--art-small); line-height: 1.5; color: var(--c-story-accent); }
+.story-shelf q { quotes: none; margin-top: 4px; font-size: calc(14.5px * var(--app-text-scale, 1)); line-height: 1.65; letter-spacing: .05em; color: var(--c-story-text); text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.story-shelf-scripts { display: flex; gap: 14px; margin: 14px -22px -8px; padding: 0 22px 10px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.story-shelf-scripts::-webkit-scrollbar { display: none; }
+.story-shelf-scripts button { flex: none; padding: 0; border: 0; background: none; transition: transform 160ms ease-out; }
+.story-shelf-scripts button:active { transform: scale(.97); }
+.story-shelf-scripts .story-script-cover { width: 92px; }
+.story-shelf .story-shelf-own { border-top: 0; }
+.story-cast-picker { margin-top: 8px; }
+.story-cast-more { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; box-shadow: 0 0 0 1px var(--story-rule); color: var(--story-caption); }
+.story-shelf-own-page .story-settings-card:last-child { border-bottom: 0; }
+.story-script-cast .story-cast-picker { margin: 4px -5px 0; }
+/* 目錄：換一本、換封面、多人組改名 */
+.story-catalog-scroll > .story-change-book { border-top: 0; border-bottom: 1px solid var(--story-rule); margin: -14px 0 20px; }
+button.story-book-cover { display: block; border: 0; }
+.story-book-cover-pick { width: 84px; min-height: 44px; margin-bottom: -14px; padding: 0; border: 0; background: none; color: var(--story-caption); font: var(--float-weight, 400) var(--art-small)/1.3 var(--story-font); }
+.story-book-group { display: flex; gap: 20px; }
+.story-book-group button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--story-caption); font: var(--float-weight, 400) var(--art-small)/1.3 var(--story-font); }
+/* 劇情設定：只有一列的那一段，上下的線不要重複 */
+.story-settings-scroll > .story-settings-entry:first-child, .story-app-shell .story-settings-card > .story-settings-row-button:first-child { border-top: 0; }
+.story-app-shell .story-settings-card:has(> .story-settings-row-button:first-child) { padding: 8px 0; }
+.story-app-shell .story-settings-card:has(> .story-settings-toggle-row:first-child) { padding: 14px 0; }
+.story-settings-toggle-row small { text-wrap: pretty; }
+
 /* 選劇本、開局這些內頁照原本的寬度 */
 .story-app-shell.story-sheet { --story-page-left: 57.5px; --story-page-right: 55px; }
 html[data-float-theme="dark"][data-float-dark] .story-app-shell.story-sheet[data-story-theme="paper"], .story-app-shell.story-sheet[data-story-theme="night"] { --story-page-left: 50.5px; --story-page-right: 78px; }

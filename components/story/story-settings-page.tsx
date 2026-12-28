@@ -31,14 +31,12 @@ export const STORY_SETTINGS_PAGES = [
 ] as const;
 type StorySettingsPageId = (typeof STORY_SETTINGS_PAGES)[number]["id"];
 
-/** all＝劇情設定第一頁；cast＝只選角色；catalog＝直接看目錄；其他＝直接打開那個內頁，返回到第一頁 */
-export type StorySettingsView = "all" | "cast" | "catalog" | StorySettingsPageId;
+/** all＝劇情設定第一頁；catalog＝這一本的目錄；其他＝直接打開那個內頁，返回到第一頁 */
+export type StorySettingsView = "all" | "catalog" | StorySettingsPageId;
 
 type StorySettingsPageProps = {
   view?: StorySettingsView;
   characters: Character[];
-  /** 選單只列這些人（角色顯示的順序，隱藏的不在） */
-  pickable: Character[];
   activeCharacterId: string;
   activeGroupId: string;
   groups: StoryGroup[];
@@ -55,9 +53,7 @@ type StorySettingsPageProps = {
   foldTags: string;
   contextExcludedTags: string;
   onClose: () => void;
-  onCharacterChange: (characterId: string) => void;
-  onGroupSelect: (groupId: string) => void;
-  onGroupCreate: (characterIds: string[], name: string) => void;
+  onShelf: () => void;
   onGroupRename: (groupId: string, name: string) => void;
   onGroupDelete: (groupId: string) => void;
   onSessionSelect: (sessionId: string) => void;
@@ -524,8 +520,6 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
     );
   }
 
-  // 從書頁直接打開的選角色、目錄：選完就回到書頁
-  const thenClose = <A extends unknown[]>(run: (...args: A) => void) => (...args: A) => { run(...args); props.onClose(); };
   const inside = STORY_SETTINGS_PAGES.find((item) => item.id === page);
   const goTo = (next: StorySettingsPageId) => { leaveSettings(); leftSettingsAt.delete(next); setPage(next); };
   const nameOf = (schemes: { id: string; name: string }[], id?: string) => (schemes.find((item) => item.id === id) || schemes[0])?.name || "沒有";
@@ -539,38 +533,38 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
     advanced: [entryCount ? `${entryCount} 條專屬條目` : "沒有專屬條目", props.boundPreset?.name || "還沒選大預設"].join("・"),
   };
 
+  if (view === "catalog") {
+    return (
+      <StoryPaginationManager
+        onClose={props.onClose}
+        onShelf={props.onShelf}
+        characters={props.characters}
+        activeCharacterId={props.activeCharacterId}
+        activeGroupId={props.activeGroupId}
+        groups={props.groups}
+        sessions={props.ownerSessions}
+        activeSessionId={props.activeSessionId}
+        userName={props.userName}
+        onGroupRename={props.onGroupRename}
+        onGroupDelete={props.onGroupDelete}
+        onSessionSelect={(sessionId) => { props.onSessionSelect(sessionId); props.onClose(); }}
+        onBranchCreate={props.onBranchCreate}
+        onBranchDelete={props.onBranchDelete}
+        onSessionUpdate={props.onSessionUpdate}
+        onExportSession={props.onExportSession}
+        onExportAll={props.onExportAll}
+      />
+    );
+  }
+
   return (
     <div className="story-settings-page">
       <header className="story-settings-header">
         <button type="button" onClick={inside ? () => setPage("all") : props.onClose} aria-label={inside ? "返回劇情設定" : "返回劇情"}><ChevronLeftIcon width={21} /></button>
-        <strong>{view === "cast" ? "選擇角色" : inside?.title ?? "劇情設定"}</strong>
+        <strong>{inside?.title ?? "劇情設定"}</strong>
         <span />
       </header>
       <main className="story-settings-scroll" key={page} data-page={page} ref={returnToSettings}>
-        {view === "cast" || view === "catalog" ? <StoryPaginationManager
-          view={view}
-          onClose={props.onClose}
-          characters={props.characters}
-          pickable={props.pickable}
-          activeCharacterId={props.activeCharacterId}
-          activeGroupId={props.activeGroupId}
-          groups={props.groups}
-          sessions={props.ownerSessions}
-          activeSessionId={props.activeSessionId}
-          userName={props.userName}
-          onCharacterChange={thenClose(props.onCharacterChange)}
-          onGroupSelect={thenClose(props.onGroupSelect)}
-          onGroupCreate={thenClose(props.onGroupCreate)}
-          onGroupRename={props.onGroupRename}
-          onGroupDelete={props.onGroupDelete}
-          onSessionSelect={thenClose(props.onSessionSelect)}
-          onBranchCreate={props.onBranchCreate}
-          onBranchDelete={props.onBranchDelete}
-          onSessionUpdate={props.onSessionUpdate}
-          onExportSession={props.onExportSession}
-          onExportAll={props.onExportAll}
-        /> : null}
-
         {page === "all" ? STORY_SETTINGS_PAGES.map((item) => (
           <button key={item.id} type="button" className="story-settings-row-button story-settings-entry" onClick={() => goTo(item.id)}>
             <span><strong>{item.title}</strong><small>{summary[item.id]}</small></span><ChevronLeftIcon width={17} style={{ transform: "rotate(180deg)" }} />
