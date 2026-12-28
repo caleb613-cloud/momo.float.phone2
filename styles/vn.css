@@ -589,3 +589,8 @@
   :is(.vns-shell, .vnc-shell, .vn-shell, .vna-skin) :not(.vn-frame-voice-spin, .vna-remove-bg-spinner, .vnc-action-btn) { animation: none !important; transition: none !important; }
   .vnc-shell::before { animation: none !important; }
 }
+
+/* 選角色那一頁：寫法 */
+.vns-styles { display: flex; gap: 8px; padding: 0 16px 10px; }
+.vns-styles button { flex: 1; min-width: 0; min-height: 40px; padding: 4px 8px; border: 1px solid var(--vn-box-border); border-radius: 999px; background: none; color: var(--vn-caption); font: inherit; font-size: calc(13px * var(--app-text-scale, 1)); cursor: pointer; }
+.vns-styles [aria-pressed="true"] { border-color: currentcolor; color: var(--vn-ink); }

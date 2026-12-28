@@ -20,6 +20,7 @@ import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
+import { appStyleRule, savedAppStyle } from "./app-styles";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
 import { createBuiltinPreset } from "./builtin-preset";
@@ -234,6 +235,7 @@ async function buildVnPromptMessages(
     userTexts: historyMessages.filter(message => message.role === "user").map(message => message.content),
   });
   if (used) messages.push({ role: "system", content: `${used}\n輸出格式、可用場景和立繪名照上面的規定，不受這份清單影響。` });
+  messages.push({ role: "system", content: appStyleRule("vn", savedAppStyle("vn", characterId)) });
   const ownLength = lengthLimitRule("vn", "這一輪的旁白加臺詞（不含格式標籤）", userName);
   if (ownLength) messages.push({ role: "system", content: ownLength });
   return messages;

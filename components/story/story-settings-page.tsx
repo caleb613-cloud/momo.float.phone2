@@ -10,7 +10,7 @@ import { StoryPaginationManager, type StoryBranchCreateInput } from "@/component
 import { downloadFile } from "@/lib/download-utils";
 import type { Character } from "@/lib/character-types";
 import type { PresetConfig } from "@/lib/settings-types";
-import { effectiveStorySettings } from "@/lib/story-storage";
+import { effectiveStorySettings, proseSchemesFor } from "@/lib/story-storage";
 import type { StoryCharacterSettings, StoryGroup, StoryProseStyleScheme, StoryQuickInputScheme, StorySchemeRepository, StorySession, StoryTailScheme, StoryUiPrefs } from "@/lib/story-storage";
 import {
   STORY_DEFAULT_STATUS_RENDER,
@@ -572,7 +572,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
             <CharLimitInput label="最多字數" value={normalized.maxChars ?? 1500} onCommit={(maxChars) => patchSettings({ maxChars })} />
           </div>
           <label className="story-settings-field"><span>使用者人稱</span><select value={normalized.userPerspective} onChange={(event) => patchSettings({ userPerspective: event.target.value as StoryCharacterSettings["userPerspective"] })}><option value="second">第二人稱“你”</option><option value="third">第三人稱“TA”</option><option value="username">使用使用者名稱“{props.userName}”</option></select></label>
-          <ProseStyleEditor schemes={repo.proseStyleSchemes} activeId={normalized.activeProseStyleSchemeId!} onChange={(proseStyleSchemes, activeProseStyleSchemeId) => { patchRepo({ proseStyleSchemes }); patchSettings({ activeProseStyleSchemeId }); }} />
+          <ProseStyleEditor schemes={proseSchemesFor(normalized, repo.proseStyleSchemes)} activeId={normalized.activeProseStyleSchemeId!} onChange={(proseStyleSchemes, activeProseStyleSchemeId) => { patchRepo({ proseStyleSchemes }); patchSettings({ activeProseStyleSchemeId }); }} />
         </SettingCard>
 
         <SettingCard title="會劇透的內容">

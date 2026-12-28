@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { calls, newChar, setModel } from "./helpers/memory-kit";
-import { addStoryFileItem, asOpenQuestion, buildStoryFile, buildStoryFilePrompt, editStoryFileItem, extractStoryExtras, isStoryAside, splitStoryAsides, storyCanEnd, storyEndingIndex, storyFileForPrompt, type StoryFileOp } from "../../lib/story-file";
+import { addStoryFileItem, asOpenQuestion, buildStoryFile, buildStoryFilePrompt, editStoryFileItem, extractStoryExtras, firstKey, isStoryAside, parseStoryFileOps, splitStoryAsides, storyCanEnd, storyEndingIndex, storyFileForPrompt, type StoryFileOp } from "../../lib/story-file";
 import { rollStoryDice, STORY_SCRIPT_BOOKS, storyScriptCover, storyScriptPrompt } from "../../lib/story-scripts";
 import { createOrGetStorySession, deleteStoryMessage, deleteStoryMessagesFrom, deleteStorySessions, editStoryMessage, loadStoryMessages, loadStorySessions, pushStoryMessage, replaceStoryMessages, updateStorySession, type StoryMessage } from "../../lib/story-storage";
 
@@ -216,4 +216,30 @@ test("送出去的有劇本、檔案和規矩；「實際」只給模型、線�
   for (const file of ["lib/dream-engine.ts", "lib/chat-engine.ts", "lib/group-chat-engine.ts", "lib/cocreate-engine.ts"]) if (existsSync(file)) assert.ok(!/story-file|story-scripts/.test(readFileSync(file, "utf8")), file);
   // 畫面不顯示「實際」
   assert.ok(!/\.truth/.test(readFileSync("components/story/story-script-pages.tsx", "utf8")));
+});
+
+test("第一次：父親、親手、抱貓、抱怨不算親吻和擁抱，之後真的親吻和擁抱照算", () => {
+  for (const name of ["第一次見父親", "母親", "親手做飯", "親自下廚", "相親", "抱貓", "抱著小貓", "抱怨", "牽掛", "擁有自己的家"]) {
+    assert.doesNotMatch(firstKey(name), /^(親吻|擁抱|牽手)$/, name);
+  }
+  for (const name of ["親吻", "親了她一下", "親手背", "接吻", "親臉頰"]) assert.equal(firstKey(name), "親吻", name);
+  for (const name of ["擁抱", "抱住她", "被他抱著"]) assert.equal(firstKey(name), "擁抱", name);
+  let n = 0;
+  const ops = parseStoryFileOps("第一次｜親手做飯｜週六\n第一次｜親吻｜週日\n第一次｜抱貓｜週一\n第一次｜擁抱｜週二", [], () => `f${n++}`);
+  assert.deepEqual(buildStoryFile([{ role: "assistant", fileOps: ops }]).map(item => item.first), ["親手做飯", "親吻", "抱貓", "擁抱"]);
+});
+
+test("還沒解開的事：帶「因為」「原來」的真問句要留，寫出答案的照樣丟", () => {
+  for (const text of ["他是因為什麼才離開的？", "他原來的名字是什麼？", "真相是什麼？", "他原來就認識她嗎？"]) assert.equal(asOpenQuestion(text), text);
+  for (const text of ["他離開其實是因為生病？", "他是因為生病才離開的", "原來信是哥哥寄的", "其實誰也沒寄過那封信？", "他沒說是因為不知道怎麼開口？", "因為幾年前的事？"]) assert.equal(asOpenQuestion(text), "", text);
+});
+
+test("說過的話：只差一個詞的是兩個約定，換個說法的還是同一個", () => {
+  const said = (...lines: string[]) => { let n = 0; return buildStoryFile([{ role: "assistant", fileOps: parseStoryFileOps(lines.map(line => `說過｜${line}`).join("\n"), [], () => `s${n++}`) }]).length; };
+  assert.equal(said("週末去看海", "週末去看山"), 2);
+  assert.equal(said("他答應六點來接她", "他答應七點來接她"), 2);
+  assert.equal(said("週末去看海", "週末會去看海"), 1);
+  assert.equal(said("他答應幫她修燈", "他答應過要幫她修燈"), 1);
+  let n = 0;
+  assert.equal(buildStoryFile([{ role: "assistant", fileOps: parseStoryFileOps("人物｜陳予安，28 歲，編輯\n人物｜陳予安，29 歲，編輯", [], () => `p${n++}`) }]).length, 1);
 });

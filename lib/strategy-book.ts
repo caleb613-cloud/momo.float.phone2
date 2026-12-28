@@ -5,6 +5,7 @@
 
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
+import { appStyle, appStyleRule } from "./app-styles";
 import { lengthLimitText, lengthTokenCap } from "./length-limits";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
@@ -81,6 +82,8 @@ export type StrategyGame = {
     fromZero?: boolean;
     /** 這局的相遇（地點・時段・起因），開新局時用來避開最近用過的 */
     meet?: string;
+    /** 這局的寫法（lib/app-styles.ts）。改版前的局沒有這個，用預設；出題不帶 */
+    style?: string;
     ending?: StrategyEnding;
     /** 結局之後接著寫：從第幾段開始算「之後的日子」 */
     afterFrom?: number;
@@ -762,10 +765,14 @@ function nextPrompt(brief: Brief, game: StrategyGame, note = ""): string {
     ].filter(Boolean).join("\n\n");
 }
 
+const styleRule = (game: Pick<StrategyGame, "style">) => appStyleRule("strategy", appStyle("strategy", game.style));
+/** 每一段的規則，加上這局選的寫法 */
+const sceneSystem = (brief: Brief, game: StrategyGame) => `${storyRules(brief, game)}\n\n${styleRule(game)}`;
+
 type Written = { delta: number; round: Omit<StrategyRound, "affectionAfter"> };
 
 async function writeScene(brief: Brief, game: StrategyGame, user: string): Promise<Written> {
-    const reply = await call(brief, storyRules(brief, game), user);
+    const reply = await call(brief, sceneSystem(brief, game), user);
     const out = parseSceneOutput(reply.content, maxGainOf(game));
     if (!out) throw new Error("這次沒寫成，再試一次");
     // 斷在選項後面的欄位裡：正文和選項都寫好了，不算沒寫完
@@ -793,7 +800,7 @@ function appendScene(game: StrategyGame, { delta, round }: Written): StrategyGam
     return { ...game, affection, rounds };
 }
 
-export async function startStrategyGame(input: { characterId: string; mode: StrategyMode; world?: string; totalRounds: number }): Promise<StrategyGame> {
+export async function startStrategyGame(input: { characterId: string; mode: StrategyMode; world?: string; totalRounds: number; style?: string }): Promise<StrategyGame> {
     const now = new Date().toISOString();
     const base: StrategyGame = {
         id: `sg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -801,6 +808,7 @@ export async function startStrategyGame(input: { characterId: string; mode: Stra
         mode: input.mode,
         world: input.mode === "world" ? (input.world?.trim() || "都市") : undefined,
         totalRounds: input.totalRounds,
+        ...(input.mode === "quiz" ? {} : { style: appStyle("strategy", input.style).id }),
         affection: input.mode === "quiz" ? START_AFFECTION : 0,
         rounds: [],
         status: "playing",
@@ -878,7 +886,7 @@ export async function retryStrategyOptions(game: StrategyGame): Promise<Strategy
     const resume = sceneCutMidway(cur);
     const scene = cur.scene ?? "";
     const brief = await briefFor(game, scene);
-    const reply = await call(brief, storyRules(brief, game), [
+    const reply = await call(brief, sceneSystem(brief, game), [
         gameTranscript(brief.userName, game),
         resume
             ? `${llmResumeInstruction(scene)}\n這次只輸出【劇情】（只有接下去的部分）和【選項】，禁止寫其他標籤。`
@@ -1051,6 +1059,7 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
             ]),
             game.mode === "world" ? `故事發生在「${game.world || "都市"}」的遊戲世界，這個世界的規則和限制到結局都照舊，禁止寫出違反的情節。` : "",
             ...strategyNarrationRules(brief),
+            game.mode === "quiz" ? "" : styleRule(game),
             pendingStory ? `先評估${u}最後的回應（-10 到 +${maxGain}）。` : "",
             "輸出格式嚴格如下：",
             pendingStory ? "【心動】+數字或-數字" : "",

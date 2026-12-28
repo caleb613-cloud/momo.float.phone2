@@ -17,11 +17,14 @@ const kvDb = new KvDatabase();
 // 寫不進去的留在這裡重試；補寫成功時把 localStorage 的鏡像拿掉
 const kvWrites = new DurableTable<{ key: string; value: string }>(kvDb, kvDb.entries, entry => entry.key, key => {
     const value = _cache.get(key);
+    if (value === undefined) _stored.delete(key);
     if (value !== undefined && isManagedLegacyKey(key)) removeLegacyLocalStorageKeyIfValue(key, value);
 });
 
 // ── In-memory cache ──
 const _cache = new Map<string, string>();
+/** 快取裡這個值確定已經在資料庫裡：一樣的內容不必再寫一次 */
+const _stored = new Map<string, string>();
 let _hydrated = false;
 let _hydratePromise: Promise<void> | null = null;
 let _hydrateError: unknown = null;
@@ -137,6 +140,13 @@ export function hydrateKvDb(): Promise<void> {
         const all = await readWithReopen(kvDb, () => kvDb.entries.toArray());
         for (const { key, value } of all) {
             if (!_cache.has(key)) _cache.set(key, value);
+            _stored.set(key, value);
+        }
+
+        // 上次沒存進去、這次也還寫不進去的：畫面照新的那份
+        for (const [key, entry] of kvWrites.unsaved()) {
+            _stored.delete(key);
+            if (entry) _cache.set(key, entry.value); else _cache.delete(key);
         }
 
         // Migrate from localStorage
@@ -211,9 +221,15 @@ export function kvGet(key: string): string | null {
 
 // ── Write: update cache + fire-and-forget to IDB ──
 export function kvSet(key: string, value: string): void {
+    if (_stored.get(key) === value && _cache.get(key) === value) {
+        if (isManagedLegacyKey(key)) dropMirrorAfterWrite(key, value);
+        return;
+    }
+    _stored.delete(key);
     _cache.set(key, value);
     if (isManagedLegacyKey(key)) writeFallbackLocalStorage(key, value);
     kvWrites.put({ key, value }).then(() => {
+        if (_cache.get(key) === value) _stored.set(key, value);
         if (isManagedLegacyKey(key)) dropMirrorAfterWrite(key, value);
     }).catch(err => {
         writeFallbackLocalStorage(key, value);
@@ -224,6 +240,7 @@ export function kvSet(key: string, value: string): void {
 }
 
 export async function kvSetAsync(key: string, value: string): Promise<void> {
+    _stored.delete(key);
     _cache.set(key, value);
     if (isManagedLegacyKey(key)) writeFallbackLocalStorage(key, value);
     try {
@@ -240,6 +257,7 @@ export async function kvSetAsync(key: string, value: string): Promise<void> {
 
 // ── Delete ──
 export function kvRemove(key: string): void {
+    _stored.delete(key);
     _cache.delete(key);
     if (isManagedLegacyKey(key)) removeLegacyLocalStorageKey(key);
     kvWrites.deleteMany([key]).catch(err =>

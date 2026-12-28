@@ -2,6 +2,8 @@
 // 其他局、開新的一局、重寫、提前結束收在右上選單。
 "use client";
 
+import { saveAppStyle, savedAppStyle } from "@/lib/app-styles";
+import { StyleChoice } from "@/components/ui/style-choice";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronRight, Cloud, MoreHorizontal, Pencil, Plus, Trash2, Undo2, X } from "lucide-react";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
@@ -22,8 +24,12 @@ import { getGenerationNote, isGenerationRunning, runGenerationOnce } from "@/lib
 import { useGenerationFailure, useGenerationRunning } from "@/lib/use-generation-running";
 
 type CharLite = { id: string; name: string; avatar: string | null };
-/** main＝那一局本身（一局都沒有就是還沒開始）；從「所有的局」點進來的，返回要回到清單 */
-type View = { kind: "main"; id?: string; fromList?: boolean } | { kind: "list" } | { kind: "new"; from: View };
+/**
+ * main＝那一局本身（一局都沒有就是還沒開始）；從「所有的局」點進來的，返回要回到清單。
+ * new 沒有 from＝攻略本的首頁：從一局返回會到這裡，再返回才離開。
+ */
+type ListView = { kind: "list"; from: View };
+type View = { kind: "main"; id?: string; list?: ListView } | ListView | { kind: "new"; from?: View };
 type MenuItem = { label: string; onSelect: () => void; disabled?: boolean };
 
 const SCENE = "/art/strategy/mist.webp";
@@ -252,7 +258,7 @@ export function StrategyApp({ onClose }: { onClose: () => void }) {
     const [chars, setChars] = useState<CharLite[] | null>(null);
     const [games, setGames] = useState<StrategyGame[]>([]);
     // 開場還在寫就回到「開新的一局」等它
-    const [view, setView] = useState<View>(() => isGenerationRunning(NEW_GAME_RUN_KEY) ? { kind: "new", from: { kind: "main" } } : { kind: "main" });
+    const [view, setView] = useState<View>(() => isGenerationRunning(NEW_GAME_RUN_KEY) ? { kind: "new" } : { kind: "main" });
     const listTop = useRef(0);
 
     useEffect(() => {
@@ -269,7 +275,7 @@ export function StrategyApp({ onClose }: { onClose: () => void }) {
     if (!chars) return <StrategyPage title="攻略本" onBack={onClose}>{null}</StrategyPage>;
 
     if (view.kind === "new") {
-        return <NewGame chars={chars} onBack={() => setView(view.from)} onStarted={id => setView({ kind: "main", id })} />;
+        return <NewGame chars={chars} onBack={() => view.from ? setView(view.from) : onClose()} onList={games.length ? () => setView({ kind: "list", from: view }) : undefined} onStarted={id => setView({ kind: "main", id })} />;
     }
     if (view.kind === "list") {
         return (
@@ -277,8 +283,8 @@ export function StrategyApp({ onClose }: { onClose: () => void }) {
                 games={games}
                 chars={chars}
                 keepTop={listTop}
-                onBack={() => { listTop.current = 0; setView({ kind: "main" }); }}
-                onOpen={id => setView({ kind: "main", id, fromList: true })}
+                onBack={() => { listTop.current = 0; setView(view.from); }}
+                onOpen={id => setView({ kind: "main", id, list: view })}
                 onNew={() => setView({ kind: "new", from: view })}
             />
         );
@@ -292,9 +298,9 @@ export function StrategyApp({ onClose }: { onClose: () => void }) {
             key={game.id}
             game={game}
             char={chars.find(c => c.id === game.characterId)}
-            onBack={view.fromList ? () => setView({ kind: "list" }) : onClose}
+            onBack={() => setView(view.list ?? { kind: "new" })}
             onNew={() => setView({ kind: "new", from: { ...view, id: game.id } })}
-            onList={() => setView({ kind: "list" })}
+            onList={() => setView(view.list ?? { kind: "list", from: { kind: "main", id: game.id } })}
         />
     );
 }
@@ -396,11 +402,14 @@ function GameList({ games, chars, keepTop, onBack, onOpen, onNew }: {
     );
 }
 
-function NewGame({ chars, onBack, onStarted }: { chars: CharLite[]; onBack: () => void; onStarted: (id: string) => void }) {
+function NewGame({ chars, onBack, onList, onStarted }: { chars: CharLite[]; onBack: () => void; onList?: () => void; onStarted: (id: string) => void }) {
     const [charId, setCharId] = useState(() => pickDefaultCharacterId(chars));
     const [mode, setMode] = useState<StrategyMode>("novel");
     const [world, setWorld] = useState(STRATEGY_WORLDS[0]);
     const [rounds, setRounds] = useState(8);
+    // 每位角色記得上次選的
+    const [picked, setPicked] = useState<Record<string, string>>({});
+    const style = picked[charId] ?? savedAppStyle("strategy", charId).id;
     const busy = useGenerationRunning(NEW_GAME_RUN_KEY);
     const [error, setError] = useState("");
     useGenerationFailure(NEW_GAME_RUN_KEY, setError);
@@ -430,7 +439,7 @@ function NewGame({ chars, onBack, onStarted }: { chars: CharLite[]; onBack: () =
         lastStartedId = null;
         try {
             await runGenerationOnce(NEW_GAME_RUN_KEY, async () => {
-                lastStartedId = (await startStrategyGame({ characterId: charId, mode, world, totalRounds: rounds })).id;
+                lastStartedId = (await startStrategyGame({ characterId: charId, mode, world, totalRounds: rounds, style })).id;
                 // 新的一局開成了才刪，沒寫成就什麼都不動
                 agreed.forEach(deleteStrategyGame);
             });
@@ -445,6 +454,7 @@ function NewGame({ chars, onBack, onStarted }: { chars: CharLite[]; onBack: () =
             title="開新的一局"
             quiet
             onBack={onBack}
+            menu={onList && [{ label: "所有的局", onSelect: onList }]}
             status={error ? <p className="strategy-status" role="alert"><ErrorText text={error} /></p> : undefined}
             foot={(
                 <button type="button" className="strategy-primary" disabled={busy || !charId} onClick={() => void start()}>
@@ -494,6 +504,12 @@ function NewGame({ chars, onBack, onStarted }: { chars: CharLite[]; onBack: () =
                             ))}
                         </div>
                         <input className="strategy-input" value={STRATEGY_WORLDS.includes(world) ? "" : world} placeholder="或自己寫，例如：海邊小鎮的咖啡店" onChange={e => setWorld(e.target.value || STRATEGY_WORLDS[0])} />
+                    </section>
+                )}
+                {mode !== "quiz" && (
+                    <section className="strategy-section">
+                        <h2 className="strategy-label">寫法</h2>
+                        <StyleChoice app="strategy" className="strategy-chips" buttonClass="strategy-chip" radio value={style} onChange={id => { saveAppStyle("strategy", charId, id); setPicked(all => ({ ...all, [charId]: id })); }} />
                     </section>
                 )}
                 <section className="strategy-section">

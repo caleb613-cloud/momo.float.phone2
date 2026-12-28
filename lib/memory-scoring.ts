@@ -452,7 +452,7 @@ const someRight = (data: readonly unknown[]) => data.some(raw => itemText(raw, f
 /** 模型回的裡面有幾條讀不出內容（空的 {} 不算） */
 export function countUnreadableItems(text: string): number {
     const data = extractJson(text, "[");
-    return Array.isArray(data) ? data.filter(raw => raw && typeof raw === "object" && Object.keys(raw).length > 0 && typeof (raw as Record<string, unknown>).revise !== "string" && !itemText(raw, true)).length : 0;
+    return Array.isArray(data) ? data.filter(raw => raw && typeof raw === "object" && Object.keys(raw).length > 0 && typeof (raw as Record<string, unknown>).revise !== "string" && !("temperament" in raw) && !itemText(raw, true)).length : 0;
 }
 
 /** 記憶庫編輯一條最多幾個字 */
@@ -493,7 +493,7 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
     for (const [rawIndex, raw] of data.entries()) {
         const content = itemText(raw, loose);
         const record = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-        if (typeof record.revise === "string") { revisions++; continue; }
+        if (typeof record.revise === "string" || "temperament" in record) { revisions++; continue; }
         if (!content) continue;
         const importance = importanceFromLevel(record.importance, scale);
         const category = typeof record.category === "string" && isMemoryCategory(record.category.trim())

@@ -33,6 +33,7 @@
 @import "../styles/threads.css";
 @import "../styles/real-world.css";
 @import "../styles/memory-api.css";
+@import "../styles/memory-settings.css";
 @import "../styles/focus.css";
 @import "../styles/letters.css";
 @import "../styles/length-settings.css";
@@ -60,7 +61,6 @@
 @import "../styles/house-prose.css";
 @import "../styles/chat-forget.css";
 @import "../styles/saving-guard.css";
-
 @import "../styles/num-field.css";
 @import "../styles/home-glass.css";
 @import "../styles/handwriting-tc.css";
@@ -68,6 +68,8 @@
 @import "../styles/game-hall.css";
 @import "../styles/night-desk.css";
 @import "../styles/theme-pack.css";
+@import "../styles/power-save-surfaces.css";
+@import "../styles/power-save.css";
 
 @theme {
   /* 間距 (4px 基準) */

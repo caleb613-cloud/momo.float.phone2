@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
 import { Plus, BookOpen, Trash2, Upload, Download, AlertCircle, Maximize2, Replace, FolderPlus, Pencil, Check, CheckSquare, RotateCcw, X } from "lucide-react";
 import {
@@ -1231,7 +1232,8 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                         value={entry.scanDepth ?? ""}
                                                                         onChange={(e) => { const n = parseInt(e.target.value); updateEntry(entry.uid, { scanDepth: n > 0 ? Math.min(100, n) : undefined }); }}
                                                                         placeholder="預設 6"
-                                                                        className="ui-input ts-13 num-field"
+                                                                        className="ui-input ts-13 num-field num-beside"
+                                                                        style={{ "--num-digits": 5 } as CSSProperties}
                                                                     />
                                                                 </div>
                                                                 <div className="col-span-full flex flex-col gap-1">
@@ -1326,7 +1328,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                     onChange={(e) => updateEntry(entry.uid, { depth: parseInt(e.target.value) || 0 })}
                                                                     min="0"
                                                                     disabled={entry.position !== 4}
-                                                                    className="ui-input ts-13 num-field"
+                                                                    className="ui-input ts-13 num-field num-beside"
                                                                     style={{ opacity: entry.position !== 4 ? 0.5 : 1 }}
                                                                 />
                                                             </div>
@@ -1337,7 +1339,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                     type="number"
                                                                     value={entry.insertion_order ?? 50}
                                                                     onChange={(e) => updateEntry(entry.uid, { insertion_order: parseInt(e.target.value) || 0 })}
-                                                                    className="ui-input ts-13 num-field"
+                                                                    className="ui-input ts-13 num-field num-beside"
                                                                 />
                                                             </div>
                                                             <div className="flex flex-col gap-1">

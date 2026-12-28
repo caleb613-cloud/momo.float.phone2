@@ -1026,13 +1026,13 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                                 <label className="menu-desc">最小深度</label>
                                                                 <input type="number" value={rule.minDepth ?? ""} placeholder="-1"
                                                                     onChange={(e) => updateRule(rule.id, { minDepth: e.target.value ? Number(e.target.value) : undefined })}
-                                                                    className="ui-input ts-13 num-field my-auto" />
+                                                                    className="ui-input ts-13 num-field num-beside" />
                                                             </div>
                                                             <div className="flex flex-col gap-1 w-[72px]">
                                                                 <label className="menu-desc">最大深度</label>
                                                                 <input type="number" value={rule.maxDepth ?? ""} placeholder="∞"
                                                                     onChange={(e) => updateRule(rule.id, { maxDepth: e.target.value ? Number(e.target.value) : undefined })}
-                                                                    className="ui-input ts-13 num-field my-auto" />
+                                                                    className="ui-input ts-13 num-field num-beside" />
                                                             </div>
                                                         </div>
 

@@ -43,34 +43,74 @@ const OPS_MAX = 12;
 const PROMPT_MAX: Record<StoryFileKind, number> = { person: 12, date: 14, said: 12, open: 8, belief: 8 };
 
 const bare = (text: string) => text.replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
+/** 同一句會跟檔案裡每一條比，拆好的留著用；滿了就整批丟掉重來 */
+const cached = <T,>(make: (text: string) => T) => {
+  const kept = new Map<string, T>();
+  return (text: string): T => {
+    let value = kept.get(text);
+    if (value === undefined) {
+      if (kept.size >= 2000) kept.clear();
+      kept.set(text, value = make(text));
+    }
+    return value;
+  };
+};
+const bareOf = cached(bare);
+const pairsOf = cached((s: string) => new Set(Array.from({ length: Math.max(0, s.length - 1) }, (_, i) => s.slice(i, i + 2))));
+const coreOf = cached((text: string) => bare(text.replace(/星期|禮拜|周/g, "週").replace(/說好|答應|約好|一起|[會要想將再也了著過的就把他她你我您妳]/g, "")));
+
+/** 只差在一個詞、而且兩邊寫的不一樣（看海／看山、六點／七點）：是兩件事，不是換個說法 */
+function otherThing(a: string, b: string): boolean {
+  const x = coreOf(a), y = coreOf(b);
+  let from = 0, x2 = x.length, y2 = y.length;
+  while (from < x2 && from < y2 && x[from] === y[from]) from += 1;
+  while (x2 > from && y2 > from && x[x2 - 1] === y[y2 - 1]) { x2 -= 1; y2 -= 1; }
+  const p = x.slice(from, x2), q = y.slice(from, y2);
+  return !!p && !!q && p.length <= 4 && q.length <= 4 && ![...p].some(ch => q.includes(ch));
+}
 /** 兩句像不像（重疊的兩字組）：擋「換個說法又寫一次」 */
 function alike(a: string, b: string): boolean {
-  const x = bare(a), y = bare(b);
+  const x = bareOf(a), y = bareOf(b);
   if (!x || !y) return false;
   if (x === y || (Math.min(x.length, y.length) >= 4 && (x.includes(y) || y.includes(x)))) return true;
-  const pairs = (s: string) => new Set(Array.from({ length: Math.max(0, s.length - 1) }, (_, i) => s.slice(i, i + 2)));
-  const p = pairs(x), q = pairs(y);
+  const p = pairsOf(x), q = pairsOf(y);
+  // 長度差太多，全部重疊也不到六成
+  if (2 * Math.min(p.size, q.size) < 0.6 * (p.size + q.size)) return false;
   let same = 0;
   for (const pair of p) if (q.has(pair)) same += 1;
   return p.size + q.size > 0 && (2 * same) / (p.size + q.size) >= 0.6;
 }
+/** 人物的年齡、工作會變，還是同一個人；其他的差一個詞就是另一件事 */
+const same = (kind: StoryFileKind, a: string, b: string) => alike(a, b) && (kind === "person" || !otherThing(a, b));
 const headName = (text: string) => bare(text.split(/[，,：:、。（(\s]/)[0] || "");
 
 /** 牽手、告白、親吻：同一件事的不同說法算同一個 */
 export function firstKey(name: string): string {
   const text = bare(name).replace(/^第[一1]次/, "");
-  if (/吻|親/.test(text)) return "親吻";
-  if (/牽|拉手|握手/.test(text)) return "牽手";
+  if (KISS.test(text)) return "親吻";
+  if (/牽(?![掛連涉扯強制引線狗貓])|拉手|握手/.test(text)) return "牽手";
   if (/告白|表白/.test(text)) return "告白";
-  if (/抱|擁/.test(text)) return "擁抱";
+  if (HUG.test(text)) return "擁抱";
   return text.slice(0, 10);
 }
+// 「父親」「相親」「親手」「抱怨」「抱貓」這些只是同一個字，不是親吻和擁抱
+const KISS = /吻(?!合)|(?<![父母雙單至相成訂定提迎結娶娘鄉探省血近宗姻])親(?!自|眼|身|耳|筆|口|近|密|切|暱|昵|人|戚|友|朋|屬|生|子|情|愛|兄|弟|姊|姐|妹|哥|爹|爸|媽|娘|臨|手(?!背|心|指|腕))/;
+const HUG = /抱(?!怨|歉|負|憾|恨|病|佛|不平|枕|養|走|(?:[起著了住到過]*(?:一?[隻個束本箱盒把])?小?(?:貓|狗|兔|鳥|孩|嬰|寶寶|花|書|箱|盒|娃|玩偶|行李|東西|棉被|吉他)))|(?<![簇蜂])擁(?!有|擠|護|戴|堵|塞)/;
 
 /** 還沒解開的事只收問題；寫出答案的不收 */
 export function asOpenQuestion(text: string): string {
   const body = text.trim().replace(/[？?。]+$/, "");
-  if (!body || /[。？?！!；;]/.test(body) || /其實|原來|答案|真相是|事實上|因為|是為了/.test(body)) return "";
-  return /[？?]$/.test(text.trim()) || /嗎|呢$|誰|什麼|甚麼|怎麼|怎樣|為何|哪|幾|多少|有沒有|是不是|會不會|能不能|要不要/.test(body) ? `${body}？` : "";
+  if (!body || /[。？?！!；;]/.test(body)) return "";
+  const asked = /[？?]$/.test(text.trim());
+  // 帶「因為」「原來」這類詞的多半是答案；真的在問的才收
+  if (/其實|原來|答案|真相是|事實上|因為|是為了/.test(body) && !(asked && reallyAsks(body))) return "";
+  return asked || /嗎|呢$|誰|什麼|甚麼|怎麼|怎樣|為何|哪|幾|多少|有沒有|是不是|會不會|能不能|要不要/.test(body) ? `${body}？` : "";
+}
+function reallyAsks(body: string): boolean {
+  if (/(?:不知道|不曉得|不清楚|不敢問|沒說|忘了).*(?:什麼|甚麼|怎麼|誰|哪|為何)/.test(body)) return false;
+  if (/(?:什麼|甚麼|誰|為何|怎麼|怎樣|哪[個裡一年天位些]|多少|幾[個歲次])(?!也|都)/.test(body)) return true;
+  // 「原來就認識她嗎」是問以前，不是揭曉
+  return /原來[就的住在]/.test(body) && !/其實|答案|真相是|事實上|因為|是為了/.test(body) && /嗎$|有沒有|是不是/.test(body);
 }
 
 /** 把還在的段落從頭疊一次，再套上使用者自己改的 */
@@ -97,14 +137,14 @@ export function buildStoryFile(turns: readonly FileTurn[], edits: readonly Story
       }
       // 她改過或刪掉的，換個說法再寫一次也不收
       if (edits.some(edit => edit.kind === op.kind && (
-        alike(edit.text, op.text) || (edit.was && alike(edit.was, op.text))
+        same(op.kind, edit.text, op.text) || (edit.was && same(op.kind, edit.was, op.text))
         || (op.first && edit.first === op.first)
         || (op.kind === "person" && headName(edit.text) === headName(op.text))
       ))) {
         if (mine.has(op.id)) items.set(op.id, { id: op.id, kind: op.kind, text: op.text, ...(op.first ? { first: op.first } : {}) });
         continue;
       }
-      const twin = [...items.values()].find(item => item.kind === op.kind && !item.done && (op.first ? item.first === op.first : !item.first && alike(item.text, op.text)));
+      const twin = [...items.values()].find(item => item.kind === op.kind && !item.done && (op.first ? item.first === op.first : !item.first && same(op.kind, item.text, op.text)));
       if (twin) {
         if (!twin.first && bare(op.text).length > bare(twin.text).length) twin.text = op.text;
         continue;
