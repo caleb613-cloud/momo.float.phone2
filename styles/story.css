@@ -1781,8 +1781,8 @@ html[data-float-theme="dark"][data-float-dark] :where(.story-app-shell)[data-sto
 .story-shelf-cover { flex: none; width: 44px; }
 .story-shelf-last .story-shelf-cover { width: 74px; }
 .story-shelf-cover > .story-script-cover { width: 100%; }
-.story-shelf strong { font-size: calc(16px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.4; letter-spacing: .04em; color: var(--story-ink); }
-.story-shelf-last strong { font-size: calc(19px * var(--app-text-scale, 1)); letter-spacing: .06em; }
+.story-shelf .story-settings-scroll strong { font-size: calc(16px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.4; letter-spacing: .04em; color: var(--story-ink); }
+.story-shelf .story-shelf-last strong { font-size: calc(19px * var(--app-text-scale, 1)); letter-spacing: .06em; }
 .story-shelf small { font-size: var(--art-small); line-height: 1.5; color: var(--story-caption); }
 .story-shelf em { font-style: normal; font-size: var(--art-small); line-height: 1.5; color: var(--c-story-accent); }
 .story-shelf q { quotes: none; margin-top: 4px; font-size: calc(14.5px * var(--app-text-scale, 1)); line-height: 1.65; letter-spacing: .05em; color: var(--c-story-text); text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1806,7 +1806,7 @@ button.story-book-cover { display: block; border: 0; }
 .story-settings-scroll > .story-settings-entry:first-child, .story-app-shell .story-settings-card > .story-settings-row-button:first-child { border-top: 0; }
 .story-app-shell .story-settings-card:has(> .story-settings-row-button:first-child) { padding: 8px 0; }
 .story-app-shell .story-settings-card:has(> .story-settings-toggle-row:first-child) { padding: 14px 0; }
-.story-settings-toggle-row small { text-wrap: pretty; }
+:is(.story-settings-toggle-row small, .story-settings-row-button small, .story-settings-card-head p, .story-settings-note) { text-wrap: pretty; }
 
 /* 選劇本、開局這些內頁照原本的寬度 */
 .story-app-shell.story-sheet { --story-page-left: 57.5px; --story-page-right: 55px; }

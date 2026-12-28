@@ -576,7 +576,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
           <label className="story-settings-field"><span>預設名稱</span><input value={normalized.presetName} onChange={(event) => patchSettings({ presetName: event.target.value })} /></label>
           <label className="story-settings-field"><span>額外要求</span><textarea value={normalized.extraPrompt || ""} onChange={(event) => patchSettings({ extraPrompt: event.target.value })} placeholder="想要他怎麼寫，只用在目前的劇情" /></label>
         </SettingCard>
-        <SettingCard title="文風、人稱、字數" hint="預設裡已經寫過字數或文風的話，兩邊都會送出，留一邊就好">
+        <SettingCard title="文風、人稱、字數" hint="預設裡也寫了字數或文風的話，留一邊就好">
           <div className="story-number-grid">
             <CharLimitInput label="最少字數" value={normalized.minChars ?? 800} onCommit={(minChars) => patchSettings({ minChars })} />
             <CharLimitInput label="最多字數" value={normalized.maxChars ?? 1500} onCommit={(maxChars) => patchSettings({ maxChars })} />
@@ -719,7 +719,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
         {page === "advanced" ? <>
         <SettingCard>
           <button className="story-settings-row-button" type="button" onClick={() => { leaveSettings(); props.onOpenCss(); }}><span><strong>頁面樣式</strong><small>書頁配色和 CSS</small></span><ChevronLeftIcon width={17} style={{ transform: "rotate(180deg)" }} /></button>
-          <button className="story-settings-row-button" type="button" onClick={props.onRebuildCache}><span><strong>重新整理劇情顯示</strong><small>改過狀態列、小劇場或標籤後，舊的段落要按這裡才會換</small></span><ChevronLeftIcon width={17} style={{ transform: "rotate(180deg)" }} /></button>
+          <button className="story-settings-row-button" type="button" onClick={props.onRebuildCache}><span><strong>重新整理劇情顯示</strong><small>改過狀態列、小劇場或標籤後按一下</small></span><ChevronLeftIcon width={17} style={{ transform: "rotate(180deg)" }} /></button>
         </SettingCard>
         <SettingCard title="專屬條目">
           <div className="story-settings-subhead"><small>只用在目前的劇情</small><button className="story-settings-mini-add" type="button" onClick={() => patchSettings({ customPromptEntries: [...(normalized.customPromptEntries || []), { id: `story-entry-${Date.now()}`, name: `新條目 ${(normalized.customPromptEntries?.length || 0) + 1}`, content: "", enabled: true }] })}><PlusIcon width={16} />增加</button></div>
