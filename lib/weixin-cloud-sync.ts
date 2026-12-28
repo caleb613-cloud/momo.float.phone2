@@ -9,6 +9,7 @@ import {
   CHAT_RESPONSE_BATCH_REPLACED_EVENT,
   getLatestCharacterStateValues,
   hydrateChatStorage,
+  isChatStorageHydrated,
   loadChatAppSettings,
   loadChatContacts,
   loadChatMessages,
@@ -1610,6 +1611,11 @@ export async function syncWeixinCloudFunctionCore(cloudConfig?: CloudBackupConfi
   await putObject(config, WEIXIN_CLOUD_CORE_CODE_PATH, code, "text/javascript");
 }
 
+/** 一次最多往回看幾則 */
+const CLOUD_SCAN_MAX = 50_000;
+/** 整則都不該出現的（隔著世界的角色只傳了一筆錢）：記著，不要每輪都重抓。重開 App 會再看一次 */
+const filteredObjectNames = new Set<string>();
+
 export async function pullWeixinCloudMessagesFromCloud(
   options?: {
     cloudConfig?: CloudBackupConfig;
@@ -1629,12 +1635,18 @@ export async function pullWeixinCloudMessagesFromCloud(
     throw new Error("請先在資料管理裡設定 Supabase 雲端備份。");
   }
 
-  const index = await loadRuntimeIndex(cloudConfig);
+  const result: WeixinCloudMessagePullResult = { added: 0, skipped: 0, errors: [], sessionIds: [] };
+  let index: WeixinCloudRuntimeIndex;
+  try {
+    index = await loadRuntimeIndex(cloudConfig);
+  } catch (err) {
+    // 沒讀到清單不等於沒有訊息
+    result.errors.push(err instanceof Error ? err.message : String(err));
+    return result;
+  }
   const targets = options?.botId
     ? index.packages.filter(item => item.botId === options.botId)
     : index.packages;
-
-  const result: WeixinCloudMessagePullResult = { added: 0, skipped: 0, errors: [], sessionIds: [] };
   const touchedSessionIds = new Set<string>();
   const limit = Math.max(1, Math.min(500, Math.floor(options?.limitPerBot ?? 100)));
 
@@ -1654,7 +1666,7 @@ export async function pullWeixinCloudMessagesFromCloud(
     }
     const isKnownName = (name: string) => {
       const nameNoExt = name.replace(/\.json$/i, "");
-      return nameNoExt.startsWith("local_") || seenExternalIds.has(nameNoExt);
+      return nameNoExt.startsWith("local_") || seenExternalIds.has(nameNoExt) || filteredObjectNames.has(`${target.botId}/${nameNoExt}`);
     };
 
     // 按建立時間倒序 + 翻頁列舉。老邏輯按名字升序且只取第一頁：桶裡物件一旦
@@ -1664,7 +1676,11 @@ export async function pullWeixinCloudMessagesFromCloud(
     const objects: Awaited<ReturnType<typeof listObjects>> = [];
     try {
       const scanFull = options?.scan !== "latest";
-      for (let offset = 0; offset < 10_000; offset += limit) {
+      for (let offset = 0; ; offset += limit) {
+        if (offset >= CLOUD_SCAN_MAX) {
+          result.errors.push(`${target.characterName}: 雲端訊息太多，只看了最新的 ${CLOUD_SCAN_MAX} 則`);
+          break;
+        }
         const page = await listObjects(cloudConfig, prefix, limit, { column: "created_at", order: "desc" }, offset);
         objects.push(...page);
         if (page.length < limit) break;
@@ -1709,7 +1725,14 @@ export async function pullWeixinCloudMessagesFromCloud(
 
     storedMessages.sort((a, b) => cloudStoredMessageTime(a).localeCompare(cloudStoredMessageTime(b)));
     for (const stored of storedMessages) {
-      const imported = await importCloudStoredMessage(cloudConfig, stored);
+      let imported: Awaited<ReturnType<typeof importCloudStoredMessage>>;
+      try {
+        imported = await importCloudStoredMessage(cloudConfig, stored);
+      } catch (err) {
+        // 圖片暫時抓不到：這則先不放進來，下一輪再抓，不然就永遠是一行字
+        result.errors.push(`${target.characterName}: 圖片沒抓到，稍後再試（${err instanceof Error ? err.message : String(err)}）`);
+        continue;
+      }
       if (imported.inserted) {
         result.added += 1;
         touchedSessionIds.add(imported.sessionId);
@@ -1771,7 +1794,7 @@ export function startWeixinCloudRealtimeSync(): () => void {
         const result = await pullWeixinCloudMessagesFromCloud({ limitPerBot: 200, scan });
         if (scan === "full") lastFullScanAt = Date.now();
         if (result.added > 0) dispatchPulledSessions(result.sessionIds);
-        if (result.errors.length > 0) {
+        if (result.errors.length > 0 && navigator.onLine !== false) {
           console.warn("[WeixinCloudSync] pull errors:", result.errors);
           emitWeixinSyncToast(`微信訊息拉取失敗：${result.errors[0]}`, { id: "weixin-pull", throttleMs: 30_000, duration: 4000 });
         }
@@ -1795,19 +1818,29 @@ export function startWeixinCloudRealtimeSync(): () => void {
       return;
     }
     uploadInFlight = true;
+    let failed = 0;
     const items = Array.from(uploadQueue.values());
     uploadQueue.clear();
     try {
-      for (const message of items) {
-        if (deletedLocalMessageIds.has(message.id)) continue;
-        await syncLocalWeixinCloudMessageToCloud(message);
+      for (const queued of items) {
+        if (deletedLocalMessageIds.has(queued.id)) continue;
+        // 排隊的這段時間可能收回、改過或刪掉：傳現在的樣子；收回的不傳
+        const message = loadChatMessages(queued.sessionId).find(item => item.id === queued.id);
+        if (isChatStorageHydrated() && !message) continue;
+        try {
+          await syncLocalWeixinCloudMessageToCloud(message ?? queued);
+        } catch (err) {
+          // 這一筆沒傳成不連累後面的；留著，下一輪再傳
+          if (!uploadQueue.has(queued.id)) uploadQueue.set(queued.id, queued);
+          failed += 1;
+          console.warn("[WeixinCloudSync] local upload failed:", err);
+          emitWeixinSyncToast(`微信訊息上傳雲端失敗：${err instanceof Error ? err.message : String(err)}`, { id: "weixin-upload", throttleMs: 30_000, duration: 4000 });
+        }
       }
-    } catch (err) {
-      console.warn("[WeixinCloudSync] local upload failed:", err);
-      emitWeixinSyncToast(`微信訊息上傳雲端失敗：${err instanceof Error ? err.message : String(err)}`, { id: "weixin-upload", throttleMs: 30_000, duration: 4000 });
     } finally {
       uploadInFlight = false;
-      if (uploadQueue.size > 0) scheduleUploadFlush();
+      // 只剩剛才失敗的就等下一次輪詢再試，不連續重打
+      if (uploadQueue.size > failed) scheduleUploadFlush();
     }
   };
 
@@ -1935,6 +1968,7 @@ export function startWeixinCloudRealtimeSync(): () => void {
   window.addEventListener(HIDDEN_ENTRIES_CHANGED_EVENT, scheduleRuntimeSync);
 
   const interval = window.setInterval(() => {
+    if (uploadQueue.size > 0 && navigator.onLine !== false) scheduleUploadFlush();
     void pullNow(false);
   }, REALTIME_PULL_INTERVAL_MS);
   void pullNow(true).then(() => syncRuntimesNow(false));
@@ -2063,10 +2097,9 @@ export async function deleteWeixinCloudMessagesFromCloud(messages: ChatMessage[]
       paths.add(weixinCloudMessagePath(sync.botId, sync.externalId));
       continue;
     }
-    if (!shouldUploadLocalWeixinMessage(message)) continue;
-    const target = resolveWeixinCloudMessageTarget(message);
-    if (!target) continue;
-    paths.add(weixinCloudMessagePath(target.bot.id, `local_${message.id}`));
+    if (message.role !== "user" && message.role !== "assistant") continue;
+    // 傳上去之後 Bot 停用過、訊息收回過都一樣要刪；同一個角色的每個 Bot 都刪一次，沒有這個檔不算錯
+    for (const bot of weixinBotsOf(message)) paths.add(weixinCloudMessagePath(bot.id, `local_${message.id}`));
   }
 
   // 逐條容錯：一條刪失敗不連坐後面的——先把能刪的都刪掉，最後統一拋錯。
@@ -2093,11 +2126,22 @@ function shouldUploadLocalWeixinMessage(message: ChatMessage): boolean {
   if (message.cloudSync?.source === "weixin-cloud") return false;
   if (message.status === "failed" || message.status === "sending") return false;
   if (message.role !== "user" && message.role !== "assistant") return false;
+  if (message.isRetracted) return false;
   if (message.origin && message.origin !== "chat") return false;
   if (!message.content.trim()) return false;
   if (message.mediaType === "tool_notice" || message.mediaType === "tool_call" || message.mediaType === "tool_result" || message.mediaType === "memory_write_request") return false;
   if (message.nativeToolCalls?.length || message.nativeToolResult) return false;
   return Boolean(resolveWeixinCloudMessageTarget(message));
+}
+
+/** 這則訊息的角色綁過的 Bot，停用的也算 */
+function weixinBotsOf(message: ChatMessage): WeixinBotConfig[] {
+  const session = loadChatSessions().find(item => item.id === message.sessionId);
+  if (!session || session.isGroup) return [];
+  const characterId = loadChatContacts().find(item => item.id === session.contactId)?.characterId || session.contactId;
+  // 沒部署過雲端的人，停用的 Bot 不會有東西在雲端，不必問
+  const synced = loadWeixinCloudSyncConfig().enabled;
+  return loadWeixinBots().filter(item => item.characterId === characterId && (synced || (item.enabled && item.botToken.trim())));
 }
 
 function resolveWeixinCloudMessageTarget(message: ChatMessage): { bot: WeixinBotConfig; session: ChatSession; characterId: string } | null {
@@ -2166,7 +2210,7 @@ async function importCloudStoredMessage(
   }
   // 微信收到的圖片：去重之後才下載，轉成 data URL 以圖片氣泡展示
   const imageDataUrl = stored.imagePath
-    ? await loadCloudStoredMessageImage(cloudConfig, stored).catch(() => undefined)
+    ? await loadCloudStoredMessageImage(cloudConfig, stored)
     : undefined;
   const msg: ChatMessage = {
     id,
@@ -2328,7 +2372,15 @@ function importCloudAssistantMessage(
     && part.mediaType !== "decline_payment_request"
   );
 
+  // 整則就是一筆被擋下來的錢：不存，也不能把原文當成他說的話放出來
+  if (parsedRaw.parts.length > 0 && parsed.parts.length === 0 && !parsed.statusPanel && !parsed.innerMonologue && parsed.stateValues.length === 0) {
+    filteredObjectNames.add(`${stored.botId}/${sanitizePathPart(stored.externalId)}`);
+    return { inserted: false, sessionId: session.id };
+  }
+
   const messages: ChatMessage[] = [];
+  /** 內心、狀態跟著他說的第一句；拍一拍是系統提示，帶不了 */
+  const firstSpoken = visibleParts.findIndex(part => part.mediaType !== "poke");
   visibleParts.forEach((part, index) => {
     if (part.mediaType === "poke") {
       const pokeSender = (part.mediaData?.pokeSender === "我" ? characterName : part.mediaData?.pokeSender) || characterName;
@@ -2346,16 +2398,16 @@ function importCloudAssistantMessage(
       content: part.content,
       mediaType: part.mediaType,
       mediaData: part.mediaData,
-      statusPanel: index === 0 && parsed.statusPanel ? parsed.statusPanel : undefined,
-      statusRegionMode: index === 0 && parsed.statusPanel ? statusRegionMode : undefined,
-      innerMonologue: index === 0 && parsed.innerMonologue ? parsed.innerMonologue : undefined,
-      stateValues: index === 0 && parsed.stateValues.length > 0 ? parsed.stateValues : undefined,
-      freshStateValues: index === 0 ? parsed.freshStateValues : undefined,
+      statusPanel: index === firstSpoken && parsed.statusPanel ? parsed.statusPanel : undefined,
+      statusRegionMode: index === firstSpoken && parsed.statusPanel ? statusRegionMode : undefined,
+      innerMonologue: index === firstSpoken && parsed.innerMonologue ? parsed.innerMonologue : undefined,
+      stateValues: index === firstSpoken && parsed.stateValues.length > 0 ? parsed.stateValues : undefined,
+      freshStateValues: index === firstSpoken ? parsed.freshStateValues : undefined,
     }, strippedContent));
   });
 
-  if (messages.length === 0 && (parsed.statusPanel || parsed.innerMonologue || parsed.stateValues.length > 0)) {
-    messages.push(makeCloudImportedMessage(stored, session.id, createdAt, 0, {
+  if (firstSpoken === -1 && (parsed.statusPanel || parsed.innerMonologue || parsed.stateValues.length > 0)) {
+    messages.push(makeCloudImportedMessage(stored, session.id, createdAt, messages.length, {
       role: "assistant",
       content: "",
       statusPanel: parsed.statusPanel || undefined,
@@ -2500,8 +2552,8 @@ async function loadRuntimeIndex(config: CloudBackupConfig): Promise<WeixinCloudR
     updatedAt: new Date(0).toISOString(),
     packages: [],
   };
-  const blob = await getObject(config, WEIXIN_CLOUD_INDEX_PATH).catch(() => null);
-  if (!blob) return fallback;
+  const blob = await getObject(config, WEIXIN_CLOUD_INDEX_PATH);
+  if (!blob) return fallback; // 真的還沒有
   try {
     const parsed = JSON.parse(await blob.text()) as Partial<WeixinCloudRuntimeIndex>;
     if (parsed.format !== "ai-phone-weixin-cloud-index" || !Array.isArray(parsed.packages)) return fallback;
@@ -2512,7 +2564,7 @@ async function loadRuntimeIndex(config: CloudBackupConfig): Promise<WeixinCloudR
       packages: parsed.packages.filter(isRuntimeIndexItem),
     };
   } catch {
-    return fallback;
+    throw new Error("雲端的微信清單讀不完整，稍後再試");
   }
 }
 

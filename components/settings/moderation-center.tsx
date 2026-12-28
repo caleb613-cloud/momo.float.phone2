@@ -71,10 +71,11 @@ export function ModerationCenter({ onNotice }: { onNotice?: (msg: string) => voi
     }
   }, [notice]);
 
+  // 換了一頁：上一頁的先拿掉，載入失敗也不留著能按
+  useEffect(() => { setReports([]); }, [tab, reportStatus]);
+
   useEffect(() => {
-    if (tab !== "reports") return;
-    setReports([]); // 換了一頁：上一頁的先拿掉，載入失敗也不留著能按
-    void loadReports(reportStatus);
+    if (tab === "reports") void loadReports(reportStatus);
   }, [tab, reportStatus, loadReports]);
 
   const runReportAction = async (report: ContentReport, body: Record<string, unknown>, successText: string) => {
