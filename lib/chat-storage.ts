@@ -183,6 +183,7 @@ export type ChatMessage = {
         recipientName?: string;   // 轉賬收款人顯示名
         claimedBy?: string[];     // 群紅包已領取人名列表
         declinedBy?: string[];    // 群紅包退回的人名：他不能再領，其他人照樣可以
+        handledIds?: string[];    // 領過或退過的人的編號（使用者是 "user"）；舊的沒有，照名字認
         claimedAmounts?: Record<string, number>; // 拼手氣紅包：每人領取金額
         walletTransactionId?: string; // 傳送紅包/轉賬時扣款流水
         walletRefundTransactionId?: string; // 被拒收/退回時退款流水

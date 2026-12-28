@@ -13,6 +13,7 @@ export function ScanPayCard({ url }: { url: string }) {
   // 都記著是哪一個網址的：換了支付對象，上一張二維碼和「已複製」不能留著
   const [code, setCode] = useState<{ url: string; qr: string } | null>(null);
   const [copiedUrl, setCopiedUrl] = useState("");
+  const [failedUrl, setFailedUrl] = useState("");
   const qr = code?.url === url ? code.qr : null;
   const copied = copiedUrl === url;
   const isAlipay = /^alipays?:/i.test(url);
@@ -29,10 +30,11 @@ export function ScanPayCard({ url }: { url: string }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
+      setFailedUrl("");
       setCopiedUrl(url);
       setTimeout(() => setCopiedUrl(""), 1500);
     } catch {
-      /* clipboard 不可用時靜默忽略，使用者仍可用二維碼 */
+      setFailedUrl(url);
     }
   };
 
@@ -45,7 +47,9 @@ export function ScanPayCard({ url }: { url: string }) {
       ) : (
         <div className="scan-pay-qr scan-pay-qr-fallback">{qr === null ? "正在產生二維碼" : "二維碼生成失敗"}</div>
       )}
-      <div className="scan-pay-hint">用另一臺裝置開啟{wallet}掃碼，或長按二維碼識別</div>
+      {failedUrl === url
+        ? <div className="scan-pay-hint" role="alert">這裡複製不了，改用上面的二維碼或「開啟{wallet}」</div>
+        : <div className="scan-pay-hint">用另一臺裝置開啟{wallet}掃碼，或長按二維碼識別</div>}
       <div className="scan-pay-actions">
         <a className="scan-pay-btn scan-pay-btn-primary" href={url}>開啟{wallet}</a>
         <button type="button" className="scan-pay-btn" onClick={copy}>

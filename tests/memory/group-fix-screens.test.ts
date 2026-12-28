@@ -154,13 +154,15 @@ test("聊天室：圍觀、禁言也能停止；收回的代付不結、不在�
   };
   assert.deepEqual([submit(true, true), submit(true, false), submit(false, true), submit(false, false)], ["停", "停", "", "送"]);
   const groupCharacters = [{ id: "a", name: "甲" }], session = { id: "g", isGroup: true };
-  const pay = (name: string, isRetracted = false) => {
+  const pay = (name: string, isRetracted = false, id?: string) => {
     let settled = 0;
     localFn("components/chat/chat-room.tsx", "handleGroupPaymentRequestAction", { session, groupCharacters, userIdentity: { name: "小晴" }, getMsgSender: () => "小晴", setMessages() {}, updateMessageMediaData() {}, buildAssistantActionEditMeta: () => ({}), pushChatMessage: (m: Any) => m,
-      messages: [], findGroupMoney: () => isRetracted ? undefined : { id: "m", role: "user", mediaType: "payment_request", mediaData: { status: "pending" } }, settleShoppingPaymentRequest: () => { settled += 1; } })("accept", name, "小晴");
+      messages: [], findGroupMoney: () => isRetracted ? undefined : { id: "m", role: "user", mediaType: "payment_request", mediaData: { status: "pending" } }, settleShoppingPaymentRequest: () => { settled += 1; } })("accept", name, "小晴", [], id);
     return settled;
   };
   assert.deepEqual([pay("甲"), pay("甲", true), pay("路過的")], [1, 0, 0]);
+  // 回覆途中改了名的本人照算；跟成員同名的路人不算
+  assert.deepEqual([pay("改了名", false, "a"), pay("甲", false, "extra")], [1, 0]);
   const claim = (name: string) => {
     let claimed = 0;
     localFn("components/chat/chat-room.tsx", "handleGroupMoneyAction", { session, groupCharacters, messages: [], findGroupMoney: () => ({ id: "m" }), moneySenderOf: () => "小晴", moneyEligibleCount: () => 1, claimRedPacket: () => { claimed += 1; return null; } })("red_packet", true, name);

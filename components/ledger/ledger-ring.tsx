@@ -79,7 +79,7 @@ export function LedgerRing({ ready, ratio, amount, label, value, format, size, o
       data-over={over ? "1" : "0"}
       {...(progress ? {
         role: "progressbar", "aria-label": "預算已用", "aria-valuetext": value,
-        "aria-valuenow": Math.round(Math.min(1, ratio) * 100), "aria-valuemin": 0, "aria-valuemax": 100,
+        "aria-valuenow": ratio < 1 ? Math.min(99, Math.round(ratio * 100)) : 100, "aria-valuemin": 0, "aria-valuemax": 100,
       } : {})}
     >
       <svg viewBox="0 0 176 176" fill="none" aria-hidden="true">

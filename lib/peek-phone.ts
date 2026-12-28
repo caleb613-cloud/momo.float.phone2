@@ -179,8 +179,8 @@ export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date
       } else if (id === "ledger") {
         const s = summarizeMonth(loadLedger().entries, monthKey(now));
         if (s.spent || s.income) {
-          const cats = s.byCategory.slice(0, 3).map(c => `${c.category}${Math.round(c.amount)}`).join("、");
-          out.ledger = `本月支出 ${Math.round(s.spent)}、收入 ${Math.round(s.income)}${cats ? `；花最多：${cats}` : ""}`;
+          const cats = s.byCategory.slice(0, 3).map(c => `${c.category}${c.amount}`).join("、");
+          out.ledger = `本月支出 ${s.spent}、收入 ${s.income}${cats ? `；花最多：${cats}` : ""}`;
         }
       } else if (id === "vocab") {
         const words = loadVocab();
