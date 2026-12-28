@@ -973,7 +973,7 @@ function DiarySpread({ entry, avatar, fontKey, onOpen, onPhoto }: {
   };
 
   const blocks = readableDiaryBlocks(entry);
-  const sign = <span className="diary-sign"><span><AuthorSignature characterId={entry.characterId} name={entry.characterName} height={42} /></span></span>;
+  const sign = <span className="diary-sign"><span><AuthorSignature characterId={entry.characterId} name={entry.characterName} height={26} /></span></span>;
 
   return (
     <div className="diary-spread" data-hand="" data-turned={page > 0 ? "" : undefined} style={authorHandStyle(entry.characterId)}>
@@ -1490,7 +1490,7 @@ function DiaryEntryDetail({ entry, avatar, onPhoto, onDelete, onRetry, onClose }
                   <button type="button" className="diary-entry-retry" onClick={onRetry} disabled={!onRetry}>{onRetry ? "再寫一篇" : "正在寫"}</button>
                 </p>
               ) : null}
-              <LeafSignature><AuthorSignature characterId={entry.characterId} name={entry.characterName} height={54} /></LeafSignature>
+              <LeafSignature><AuthorSignature characterId={entry.characterId} name={entry.characterName} height={31} /></LeafSignature>
             </div>
           </div>
           {/* 迴紋針超出紙邊的那一小截，捲動時跟著照片離開 */}
