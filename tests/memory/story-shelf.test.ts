@@ -47,7 +47,7 @@ function settings(view?: string, over: Any = {}) {
         go: (name: string) => draw().find(n => n.type === "button" && words(n).startsWith(name))!.props.onClick(), back: () => draw().find(n => n.type === "button" && n.props["aria-label"]?.startsWith("返回"))!.props.onClick() };
 }
 const PLACES: [string, string[]][] = [
-    ["寫法", ["預設名稱", "額外要求", "最少字數", "最多字數", "第二人稱「你」", "顯示會劇透的內容"]],
+    ["寫法", ["預設名稱", "額外要求", "最少字數", "最多字數", "寫「TA」", "顯示會劇透的內容"]],
     ["閱讀和語音", ["上傳字型檔案", "字型網址", "背景桌布", "自動閱讀", "閱讀速度", "朗讀"]],
     ["輸入和小手機", ["快捷輸入", "輸入方案", "插入後游標位置", "小手機", "聊天接進劇情"]],
     ["狀態列和小劇場", ["狀態列", "小劇場"]],
