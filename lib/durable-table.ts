@@ -385,6 +385,14 @@ export class DurableTable<T> {
         return this.write(keys.map(key => [key, { type: "delete" }]));
     }
 
+    /** 只動有變的那幾筆：別的分頁同時加的、刪的不受影響 */
+    change(values: T[], removed: string[]): Promise<void> {
+        return this.write([
+            ...values.map(value => [this.keyOf(value), { type: "put", value }] as [string, Op<T>]),
+            ...removed.map(key => [key, { type: "delete" }] as [string, Op<T>]),
+        ]);
+    }
+
     /** 整批換掉（清空再寫，同一筆交易）。 */
     replaceAll(values: T[]): Promise<void> {
         return track(values.length, this.replace(values));

@@ -124,8 +124,12 @@ function readSettingsStatus(): SettingsStatus {
         cloud: read(() => {
             const at = Date.parse(loadCloudBackupState().lastCreatedAt ?? "");
             if (!Number.isFinite(at)) return undefined;
-            const days = Math.floor((Date.now() - at) / 86_400_000);
-            return days <= 0 ? "今天備份過" : `${days} 天前備份`;
+            // 照日曆算哪一天，不是滿幾個 24 小時；時間在之後的（手機時間調過）寫日期
+            const then = new Date(at), today = new Date();
+            const dayOf = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+            const days = Math.round((dayOf(today) - dayOf(then)) / 86_400_000);
+            if (days < 0) return `${then.getFullYear()}/${then.getMonth() + 1}/${then.getDate()} 備份`;
+            return days === 0 ? "今天備份過" : `${days} 天前備份`;
         }),
     };
 }

@@ -65,7 +65,7 @@ export function withThinkingLevel(body: Record<string, unknown>, kind: LlmProvid
     return { ...body, ...(body.max_tokens ? { max_tokens: widen(body.max_tokens, level, { low: 1.25, medium: 2, high: 5 }[level]) } : {}), reasoning: { effort: level } };
   }
   const next: Record<string, unknown> = { ...body, ...(body.max_tokens ? { max_tokens: widen(body.max_tokens, level) } : {}), reasoning_effort: level };
-  if (config.provider === "OpenAI" && familyOf(config.defaultModel) === "openai" && !config.baseUrl) {
+  if (config.provider === "OpenAI" && familyOf(config.defaultModel) === "openai" && (!config.baseUrl || /^https:\/\/api\.openai\.com(?:\/v1)?\/?$/i.test(config.baseUrl.trim()))) {
     // 官方：會推理的模型不收這些取樣參數，輸出上限也換了名字
     for (const key of ["temperature", "top_p", "frequency_penalty", "presence_penalty"]) delete next[key];
     if (next.max_tokens) { next.max_completion_tokens = next.max_tokens; delete next.max_tokens; }

@@ -8,7 +8,7 @@ import { RESTORE_PENDING_LS_KEY } from "./restore-pending";
 // while the DB still has data would shadow real data with empty caches on reload.
 const RESERVED_LOCAL_STORAGE_KEYS = [
   "ai_phone_idb_migrated_v1",
-  "ai_phone_settings_idb_migrated_v1",
+  "ai_phone_settings_idb_migrated_v1", "float_settings_idb_rechecked_v1",
   // 「匯入到一半」的記號，只對這台裝置有意義
   RESTORE_PENDING_LS_KEY,
   // 深淺色：這台裝置的偏好，清快取時也不刪
@@ -41,6 +41,8 @@ const KV_BACKUP_EXCLUDED_KEYS = [
   "ai_phone_cloud_backup_state_v1",
   // 脆（Threads）權杖屬於裝置憑證，不進備份
   "float_threads_auth_v1",
+  // 壞掉的 API 設定原文，裡面可能有金鑰：只留在這台，不進備份
+  "ai_phone_api_configs_unreadable_v1",
   // 向量 API 連續失敗的暫停紀錄：只對這台裝置有意義
   "float_embedding_cooldown_v1",
   // 最近二十次回覆，沒帶上的記憶停在哪一步：診斷用，只留在這台
@@ -206,7 +208,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       {
         type: "localStorage",
         label: "設定遷移標記",
-        keys: ["ai_phone_settings_idb_migrated_v1"],
+        keys: ["ai_phone_settings_idb_migrated_v1", "float_settings_idb_rechecked_v1"],
       },
       {
         type: "localStorage",

@@ -41,7 +41,7 @@ export function getActiveImageGenerationBindingId(settings: ImageGenerationSetti
   }
 
   const activeId = settings.activeOpenAiPresetId;
-  if (activeId && openAiPresets(settings).some((preset) => preset.id === activeId)) {
+  if (settings.provider !== "novelai" && activeId && openAiPresets(settings).some((preset) => preset.id === activeId)) {
     return `${OPENAI_PREFIX}${activeId}`;
   }
   // 只在影像頁選的那個提供方裡找後備，不跳到另一家（還沒有 OpenAI 清單時曾因此變成 NovelAI）

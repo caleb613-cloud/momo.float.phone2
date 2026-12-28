@@ -147,8 +147,8 @@ export function useTouchSort(
         for (let i = 0; i < d.items.length; i++) {
             if (dragSet.has(i)) continue;
             const mid = d.items[i].top + d.items[i].height / 2;
-            if (d.index < i && draggedCenter > mid) newIndex = Math.max(newIndex, i);
-            else if (d.index > i && draggedCenter < mid) newIndex = Math.min(newIndex, i);
+            if (d.index < i && draggedCenter >= mid) newIndex = Math.max(newIndex, i);
+            else if (d.index > i && draggedCenter <= mid) newIndex = Math.min(newIndex, i);
         }
 
         // shift other items to make room
@@ -233,20 +233,36 @@ export function useTouchSort(
 
     useEffect(() => {
         const handleTouchEnd = () => finishDrag();
+        // 系統取消手勢（來電、切走）：放回原位，不當成排好了
+        const handleTouchCancel = () => {
+            const d = dragRef.current;
+            if (d.timer) { clearTimeout(d.timer); d.timer = null; }
+            if (d.active) cleanup();
+        };
 
         window.addEventListener("touchend", handleTouchEnd);
-        window.addEventListener("touchcancel", handleTouchEnd);
+        window.addEventListener("touchcancel", handleTouchCancel);
         return () => {
             window.removeEventListener("touchend", handleTouchEnd);
-            window.removeEventListener("touchcancel", handleTouchEnd);
+            window.removeEventListener("touchcancel", handleTouchCancel);
             stopPreventingDocumentScroll();
         };
-    }, [finishDrag, stopPreventingDocumentScroll]);
+    }, [finishDrag, cleanup, stopPreventingDocumentScroll]);
+
+    // 拖到一半離開這一頁：把整頁的觸控限制和自動捲動都還原
+    const cleanupRef = useRef(cleanup);
+    cleanupRef.current = cleanup;
+    useEffect(() => () => {
+        const d = dragRef.current;
+        if (d.timer) { clearTimeout(d.timer); d.timer = null; }
+        if (d.active) cleanupRef.current();
+        if (d.autoScrollFrame !== null) { cancelAnimationFrame(d.autoScrollFrame); d.autoScrollFrame = null; }
+    }, []);
 
     const beginDrag = useCallback((index: number) => {
         const d = dragRef.current;
         const container = containerRef.current;
-        if (!container) return;
+        if (!container || d.active) return;
 
         const children = Array.from(container.children) as HTMLElement[];
         if (!children[index]) return;
@@ -290,6 +306,8 @@ export function useTouchSort(
 
     const onTouchStart = useCallback((index: number, e: React.TouchEvent) => {
         const d = dragRef.current;
+        // 第一指還在拖，第二指不另外開始一次
+        if (d.active) return;
         if (d.timer) clearTimeout(d.timer);
 
         const touch = e.touches[0];

@@ -3,7 +3,7 @@
 // 「角色電腦」設定：一鍵部署（使用者自己的 Cloudflare 賬號）+ 地址/金鑰 + 連線測試。
 // 可插拔模組：不配置就等於不存在。
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertCircle, Laptop, Loader2, Rocket } from "lucide-react";
 import { Input, Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
@@ -25,6 +25,15 @@ import {
 export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) => void }) {
     const [config, setConfig] = useState(() => loadAgentComputerConfig());
     const [testing, setTesting] = useState(false);
+    /** 每次測試、斷開都換號；號碼不同的舊結果不算 */
+    const turnRef = useRef(0);
+    const configRef = useRef(config);
+    configRef.current = config;
+    const typeConfig = (patch: Partial<typeof config>) => {
+        setStatus(null);
+        configRef.current = { ...configRef.current, ...patch };
+        setConfig(configRef.current);
+    };
     const [confirmDisconnect, setConfirmDisconnect] = useState(false);
     const [status, setStatus] = useState<AgentComputerStatus | null>(null);
     // 部署按鈕的目標：開 = 容器版（container 分支，配置已內建），關 = 普通版
@@ -61,26 +70,34 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
             onNotice?.("請先填寫 Worker 地址和連線金鑰");
             return;
         }
+        const turn = ++turnRef.current;
+        const typed = config;
         setTesting(true);
         setStatus(null);
         try {
             const result = await testAgentComputer(draft);
-            setStatus(result);
+            if (turnRef.current !== turn) return;
+            // 等的時候又改了地址或金鑰：測過的那組照存，正在打的不蓋掉
+            const stillTyped = configRef.current.endpoint === typed.endpoint && configRef.current.token === typed.token;
+            if (stillTyped) setStatus(result);
             if (result.ok) {
-                const saved = { ...draft, mode: result.mode };
+                // 只換連線這幾欄，工坊的開關照現在存著的
+                const saved = { ...draft, mode: result.mode, workshopEnabled: loadAgentComputerConfig().workshopEnabled };
                 saveAgentComputerConfig(saved);
-                setConfig(saved);
+                if (stillTyped) setConfig(saved);
                 setConnected(true);
                 onNotice?.(result.mode === "container"
                     ? "已連線：容器模式（真 Linux）"
                     : result.mode === "shell" ? "已連線：完整模式（硬碟 + shell）" : "已連線：基礎模式（硬碟）");
             }
         } finally {
-            setTesting(false);
+            if (turnRef.current === turn) setTesting(false);
         }
     };
 
     const handleDisconnect = () => {
+        turnRef.current += 1;
+        setTesting(false);
         saveAgentComputerConfig({ endpoint: "", token: "", workshopEnabled: workshopOn });
         setConfig({ endpoint: "", token: "", workshopEnabled: workshopOn });
         setStatus(null);
@@ -138,7 +155,7 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
                         <Input
                             value={config.endpoint}
                             placeholder="https://ai-phone-agent-computer.xxx.workers.dev"
-                            onChange={e => setConfig(current => ({ ...current, endpoint: e.target.value }))}
+                            onChange={e => typeConfig({ endpoint: e.target.value })}
                         />
                     </div>
                     <div className="flex flex-col gap-1.5">
@@ -147,7 +164,7 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
                             type="password"
                             value={config.token}
                             placeholder="部署時自訂的那串金鑰"
-                            onChange={e => setConfig(current => ({ ...current, token: e.target.value }))}
+                            onChange={e => typeConfig({ token: e.target.value })}
                         />
                     </div>
                     <button
@@ -169,7 +186,7 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
                                 : `✗ 連線失敗：${status.error}`}
                         </span>
                     )}
-                    {config.endpoint.trim() !== "" && (
+                    {(connected || config.endpoint.trim() !== "") && (
                         <button type="button" className="ui-btn w-full justify-center text-[var(--c-danger)]" onClick={() => setConfirmDisconnect(true)}>
                             斷開連線
                         </button>

@@ -2581,6 +2581,13 @@ export async function persistMessageVoiceAudio(
     }
 }
 
+/** 這則訊息現在的樣子；已經刪掉就是 null。等圖片、等清理之後要寫回前先看一次 */
+export async function getCurrentChatMessage(messageId: string): Promise<ChatMessage | null> {
+    const cached = _messagesCache.find(message => message.id === messageId);
+    if (cached || _hydrated) return cached ?? null;
+    return await chatDb.messages.get(messageId) ?? null;
+}
+
 export function updateChatMessage(
     messageId: string,
     patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData">>,
