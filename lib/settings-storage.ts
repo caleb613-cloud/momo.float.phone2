@@ -500,7 +500,7 @@ export function parseWorldBookFromJson(text: string, fallbackName?: string): Wor
         if (!obj || typeof obj !== "object") return null;
 
         // 酒館（SillyTavern）世界書：依形狀自動辨識並轉換
-        const st = convertSillyTavernWorldBook(obj, fallbackName || "匯入的世界書", createWorldBook, () => generateId("wb-entry"));
+        const st = convertSillyTavernWorldBook(obj, fallbackName || "匯入的世界書", createWorldBook, () => generateId("wb-entry"), parseWorldBookEntry);
         if (st) return withUniqueEntryUids(st);
 
         if (isUnsupportedWorldBookFormat(obj)) throw new Error(UNSUPPORTED_IMPORT_FORMAT);

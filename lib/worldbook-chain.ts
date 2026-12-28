@@ -23,6 +23,20 @@ export function rollRandomMacros(text: string, engine: Pick<MacroEngine, "expand
   return out;
 }
 
+const fillNames = (text: string, engine: Pick<MacroEngine, "expand">): string =>
+  text.replace(/\{\{(char|user)\}\}/gi, macro => engine.expand(macro.toLowerCase()));
+
+/** 只拿來比對的文字：名字填進去，設變數的留下值，其他巨集寫法本身拿掉。不整段展開，免得變數被提早改掉。 */
+function chainText(text: string, engine: Pick<MacroEngine, "expand">): string {
+  let out = fillNames(text, engine);
+  for (let i = 0; i < 20; i++) {
+    const next = out.replace(/\{\{(?:set(?:global)?var::[^{}]*?::)?([^{}]*)\}\}/g, (macro, value: string) => /^\{\{set(?:global)?var::[^{}]*?::/.test(macro) ? value : "");
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
 /**
  * activated：第一輪已經觸發的條目；candidates：這個場合能用的全部條目。
  * 回傳第一輪＋連鎖帶出來的條目，隨機抽選已經定下來（送給模型的跟拿去比對的是同一個結果）。
@@ -41,7 +55,7 @@ export function chainWorldBookEntries(
   const first = activated.map(roll);
   const source = first
     .filter((entry, i) => entry.preventRecursion !== true && (entry.preventRecursion === false || hasRandomMacro(activated[i].content ?? "")))
-    .map(entry => entry.content)
+    .map(entry => chainText(entry.content, engine))
     .join("\n");
   if (!source.trim()) return first;
   const used = new Set<WorldBookEntry>(activated);
@@ -51,7 +65,7 @@ export function chainWorldBookEntries(
     if (chained.length >= WORLD_BOOK_CHAIN_LIMIT) break;
     if (used.has(entry) || entry.constant || entry.excludeRecursion === true || !entry.content?.trim()) continue;
     // 連鎖只看展開出來的文字，不看「最近幾則」的範圍
-    if (!matches({ ...entry, scanDepth: undefined }, source)) continue;
+    if (!matches({ ...entry, key: entry.use_regex ? entry.key : fillNames(entry.key ?? "", engine), scanDepth: undefined }, source)) continue;
     const rolled = roll(entry);
     // 太長的跳過，短的還放得下就放；不從中間切
     if (rolled.content.length > left) continue;

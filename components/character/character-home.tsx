@@ -47,8 +47,13 @@ export function SearchGlass() {
   );
 }
 
+// 表情可能佔好幾個字元（膚色、國旗、組合表情），要整個一起取
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null;
+
 function initialOf(name: string): string {
-  return Array.from(name.trim())[0]?.toUpperCase() ?? "?";
+  const text = name.trim();
+  const first = segmenter ? segmenter.segment(text)[Symbol.iterator]().next().value?.segment : Array.from(text)[0];
+  return first?.toUpperCase() ?? "?";
 }
 
 /** 頭像；沒有圖（或圖壞了）就用名字的一個字排成一張小海報。 */

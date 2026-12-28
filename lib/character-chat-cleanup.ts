@@ -5,6 +5,7 @@ import {
     saveChatSessions,
     type ChatSession,
 } from "./chat-storage";
+import { noteMemberChange } from "./group-membership";
 import { removeChatSessionCompletely } from "./chat-session-remove";
 
 function omitRecordKey<T>(record: Record<string, T> | undefined, key: string): Record<string, T> | undefined {
@@ -37,8 +38,11 @@ export function removeCharacterFromGroupSession(session: ChatSession, characterI
         || groupOwnerId !== session.groupOwnerId;
 
     if (!changed) return session;
+    // 記一筆離開，「在場」判斷停在刪除這一刻，之前在場的照舊
+    const left = participantIds.length !== (session.participantIds || []).length;
     return {
         ...session,
+        ...(left ? { memberChanges: noteMemberChange(session, characterId, "leave", new Date().toISOString()) } : {}),
         participantIds,
         groupAdminIds,
         groupMutes,
