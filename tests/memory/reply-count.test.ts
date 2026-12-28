@@ -49,8 +49,11 @@ test("提示詞：不限逐字一樣；設了只多一則；線下、通話、�
     for (const options of [{ appTags: ["chat", "offline"], paceMarks: true }, { appTags: ["chat", "voice"], paceMarks: true }, { appTags: ["chat", "text"] }]) {
         assert.ok(!JSON.stringify(await build(options)).includes("2 到 4 則"), JSON.stringify(options));
     }
-    patch(sid, { typingSpeed: { allAtOnce: true } });
-    assert.ok((await build(online)).some(item => item.content === rule));
+    // 跟打字速度無關：模擬開著、一次全部出來都一樣帶
+    for (const typingSpeed of [{ simulate: true }, { allAtOnce: true }]) {
+        patch(sid, { typingSpeed });
+        assert.ok((await build(online)).some(item => item.content === rule), JSON.stringify(typingSpeed));
+    }
 });
 
 test("超過最多：全部留著、只呼叫一次；群聊寫明各算各的", async () => {

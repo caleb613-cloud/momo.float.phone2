@@ -4,7 +4,7 @@
 
 import { createAbortError, revealDelay } from "./abort-utils";
 import { paceFor } from "./pace-mark";
-import { planTyping, showsAllAtOnce, typingSpeedOf } from "./typing-speed";
+import { PLAIN_GAP_MS, planTyping, showsAllAtOnce, simulatesTyping, typingSpeedOf } from "./typing-speed";
 import { CHAT_APP_SETTINGS_UPDATED_EVENT, findChatSessionById, isChatSessionGone } from "./chat-storage";
 
 type Part = Parameters<typeof planTyping>[0];
@@ -70,7 +70,7 @@ export function beginReveal(sessionId: string, options: { startedAt?: number; si
     const onSettings = () => { if (showsAllAtOnce(sessionId)) skip.abort(); };
     if (typeof window !== "undefined") window.addEventListener(CHAT_APP_SETTINGS_UPDATED_EVENT, onSettings);
     const alive = () => { if (run.dropped || isChatSessionGone(sessionId)) throw createAbortError(); };
-    let first = options.startedAt !== undefined;
+    let first = options.startedAt !== undefined, opening = true;
     return {
         skip: skip.signal,
         wait: async (part, who) => {
@@ -78,9 +78,13 @@ export function beginReveal(sessionId: string, options: { startedAt?: number; si
             const pace = paceFor(sessionId, part);
             const elapsedMs = first ? Math.max(0, Date.now() - options.startedAt!) : undefined;
             first = false;
+            const isOpening = opening;
+            opening = false;
             // 沒有畫面的環境不等；切到背景由 revealDelay 處理
             if (options.instant || skip.signal.aborted || typeof document === "undefined" || showsAllAtOnce(sessionId)) return;
-            for (const step of planTyping(part, typingSpeedOf(findChatSessionById(sessionId)), { pace, elapsedMs })) {
+            // 沒打開模擬：第一則馬上出現，之後固定間隔
+            const steps = simulatesTyping(sessionId) ? planTyping(part, typingSpeedOf(findChatSessionById(sessionId)), { pace, elapsedMs }) : isOpening ? [] : [{ ms: PLAIN_GAP_MS, typing: true }];
+            for (const step of steps) {
                 show({ typing: step.typing, who });
                 await revealDelay(step.ms, options.signal, skip.signal);
                 alive();

@@ -94,7 +94,7 @@ export type BailoutArmResult =
     | { ok: true }
     | { ok: false; reason: string };
 
-const PAUSED_RESULT: BailoutArmResult = { ok: false, reason: "「自動用 API」現在全部暫停，恢復後會自己掛上" };
+const PAUSED_RESULT: BailoutArmResult = { ok: false, reason: "「主動功能」現在全部暫停，恢復後會自己掛上" };
 
 /** 會自己發生的那幾種單；她送出訊息後的回覆保險（reply:）不在裡面 */
 const AUTO_JOB_PREFIXES = ["followup:", "idle:", "timedwake:", "periodcare:"];

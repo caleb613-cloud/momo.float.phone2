@@ -1,4 +1,4 @@
-// lib/auto-api.ts — 「自動用 API」頁：把不用她按就會呼叫模型的功能列在一起。
+// lib/auto-api.ts — 「主動功能」頁：把不用她按就會呼叫模型的功能列在一起。
 // 只讀寫各功能原本的設定，不另存一份；這裡只多記一件事：是不是全部暫停中。
 import { INVITE_INTERVAL_MAX, canInvite, getInviteInterval, setInviteInterval } from "./float-invites";
 import { canAutoSchedule, isAutoScheduleEnabled, setAutoScheduleEnabled } from "./auto-schedule";

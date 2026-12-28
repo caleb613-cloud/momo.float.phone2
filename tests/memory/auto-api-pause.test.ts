@@ -1,4 +1,4 @@
-// 「自動用 API」全部暫停：會自己發生的都不送、雲端掛好的一起撤；設定不動，恢復就照原本的。整理記憶不受影響
+// 「主動功能」全部暫停：會自己發生的都不送、雲端掛好的一起撤；設定不動，恢復就照原本的。整理記憶不受影響
 import { calls, newChar, setModel } from "./helpers/memory-kit";
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
