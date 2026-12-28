@@ -48,6 +48,8 @@ export type ReadingProgress = {
     progressScope?: "book" | "chapter";
     /** 儲存進度時的閱讀模式；滾動模式下 scrollPosition 存的是章節內滾動比例(0-1) */
     readingMode?: "page" | "scroll";
+    /** 豎排的比例是在批註紙條跟著內容高低之後存的；沒有這個的是舊排法，開書時換算 */
+    shortSlips?: boolean;
     lastReadAt: string;
 };
 

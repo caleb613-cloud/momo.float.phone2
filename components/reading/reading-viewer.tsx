@@ -82,6 +82,25 @@ const chatFloatBase = () => {
     return (float && parseFloat(getComputedStyle(float).bottom)) || CHAT_FLOAT_MARGIN;
 };
 
+/** 豎排：批註紙條改成跟著內容高低以後，長批註會多佔一行。以前存的比例照舊排法找到那一行，換算成現在的比例。 */
+function spotFromFullSlips(body: HTMLElement, content: HTMLElement, saved: number): number {
+    const lines = [...content.querySelectorAll<HTMLElement>(".reading-line")];
+    const fromStart = (line: HTMLElement) => content.getBoundingClientRect().right - line.getBoundingClientRect().right;
+    content.classList.add("reading-slips-full");
+    const wanted = Math.max(0, body.scrollWidth - body.clientWidth) * saved;
+    let line: HTMLElement | null = null;
+    let rest = 0;
+    for (const item of lines) {
+        const at = fromStart(item);
+        if (at > wanted) break;
+        line = item;
+        rest = wanted - at;
+    }
+    content.classList.remove("reading-slips-full");
+    const range = Math.max(1, body.scrollWidth - body.clientWidth);
+    return line ? Math.max(0, Math.min(1, (fromStart(line) + rest) / range)) : saved;
+}
+
 function toCanvasFont(style: CSSStyleDeclaration): string {
     return [
         style.fontStyle,
@@ -335,6 +354,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     const verticalSpotRef = useRef({ width: 0, right: 0, touched: false });
     const initialScrollFractionRef = useRef<number | null>(null); // 開啟書時儲存的章節內比例
     const pendingScrollFractionRef = useRef<number | null>(null); // 滑塊跨章待定位比例
+    const fullSlipSpotRef = useRef<number | null>(null); // 豎排：批註紙條還是整頁高時存的比例，開書時換算成現在的
     const scrollContentRef = useRef<HTMLDivElement>(null);        // 滾動內容容器（含多章塊）
     const chapterMetricsRef = useRef<Map<number, { top: number; height: number }>>(new Map()); // 各章塊在滾動座標系中的 top/height
     const pendingScrollActionRef = useRef<{ kind: "shift-forward"; oldScrollTop: number; removedHeight: number } | { kind: "shift-backward"; oldScrollTop: number } | null>(null);
@@ -407,13 +427,16 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         return out;
     }, [chapters, chapterIndex, isVertical]);
     // 滾動模式：將「章節內比例(0-1)」換算為具體滾動位置（窗口布局下按當前章塊定位）
-    const scrollToChapterFraction = useCallback((fraction: number, targetChapterIndex: number) => {
+    const scrollToChapterFraction = useCallback((fraction: number, targetChapterIndex: number, restoring = false) => {
         const body = scrollRef.current;
         if (!body) return;
+        if (!restoring) fullSlipSpotRef.current = null;
         if (isVertical) {
             // 豎排由右往左讀：最右邊是 0，最左邊是 1
             const range = Math.max(0, body.scrollWidth - body.clientWidth);
-            const spot = Math.max(0, Math.min(1, fraction));
+            const spot = range > 0 && fullSlipSpotRef.current !== null && scrollContentRef.current
+                ? spotFromFullSlips(body, scrollContentRef.current, fullSlipSpotRef.current)
+                : Math.max(0, Math.min(1, fraction));
             body.scrollLeft = range * (1 - spot);
             scrollFractionRef.current = range > 0 ? spot : 0;
             verticalSpotRef.current.width = body.scrollWidth;
@@ -631,6 +654,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     useEffect(() => {
         // 清空上一本書遺留的滾動定位狀態
         initialScrollFractionRef.current = null;
+        fullSlipSpotRef.current = null;
         pendingScrollFractionRef.current = null;
         pendingScrollActionRef.current = null;
         shiftCooldownRef.current = false;
@@ -686,6 +710,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 } else if (progress.readingMode === "scroll") {
                     // 滾動模式：scrollPosition 存的是章節內滾動比例(0-1)
                     initialScrollFractionRef.current = Math.max(0, Math.min(1, progress.scrollPosition || 0));
+                    if (!progress.shortSlips) fullSlipSpotRef.current = initialScrollFractionRef.current;
                 } else {
                     setTxtPage(Math.max(0, progress.scrollPosition || 0));
                 }
@@ -2067,6 +2092,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             progressScope = "chapter";
         }
 
+        // 舊排法存的位置還沒捲動過：照原來的數字留著，不混用兩種比例
+        if (isVertical && fullSlipSpotRef.current !== null) scrollPosition = fullSlipSpotRef.current;
         const progress: ReadingProgress = {
             bookId: book.id,
             chapterIndex,
@@ -2077,10 +2104,11 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             progressTotal,
             progressScope,
             readingMode: isPdf ? undefined : (isScrollMode ? "scroll" : "page"),
+            shortSlips: isVertical && fullSlipSpotRef.current === null ? true : undefined,
             lastReadAt: new Date().toISOString(),
         };
         saveProgress(progress);
-    }, [book.id, chapterIndex, chapters.length, chaptersLoaded, savedCompanionId, isPdf, isScrollMode, pdfCurrentPage, pdfTotalPages, scrollFraction, txtPage, txtTotalPages]);
+    }, [book.id, chapterIndex, chapters.length, chaptersLoaded, savedCompanionId, isPdf, isScrollMode, isVertical, pdfCurrentPage, pdfTotalPages, scrollFraction, txtPage, txtTotalPages]);
 
     useEffect(() => {
         setTxtPage((prev) => Math.min(prev, Math.max(0, txtTotalPages - 1)));
@@ -2173,13 +2201,13 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 setScrollFraction(scrollFractionRef.current);
             });
         };
-        const onTouch = () => { verticalSpotRef.current.touched = true; };
+        const onTouch = () => { verticalSpotRef.current.touched = true; fullSlipSpotRef.current = null; };
         // 字體或批註晚一步載入，內容會變寬，起點（最右邊）跟著移走，要補回來
         const observer = new ResizeObserver(() => {
             const spot = verticalSpotRef.current;
             if (body.scrollWidth === spot.width) return;
             if (!spot.touched) {
-                scrollToChapterFraction(scrollFractionRef.current, chapterIndexRef.current);
+                scrollToChapterFraction(scrollFractionRef.current, chapterIndexRef.current, true);
                 return;
             }
             spot.width = body.scrollWidth;
@@ -2202,11 +2230,12 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     // 豎排：打開時回到上次讀到的地方；切章/切換排版時回到閱讀起點（最右側）
     useLayoutEffect(() => {
         if (!isVertical || !chaptersLoaded || windowChapters.length === 0) return;
+        if (pendingScrollFractionRef.current !== null || initialScrollFractionRef.current === null) fullSlipSpotRef.current = null;
         const fraction = pendingScrollFractionRef.current ?? initialScrollFractionRef.current ?? 0;
         pendingScrollFractionRef.current = null;
         initialScrollFractionRef.current = null;
         verticalSpotRef.current.touched = false;
-        scrollToChapterFraction(fraction, chapterIndex);
+        scrollToChapterFraction(fraction, chapterIndex, true);
     }, [isVertical, chapterIndex, chaptersLoaded, windowChapters, scrollToChapterFraction]);
 
     // 滾動模式：渲染後測量各章塊位置，並應用視窗平移補償 / 顯式定位（useLayoutEffect 保證在繪製前執行，無閃跳）
@@ -2296,6 +2325,12 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         setShowReadingSettings(false);
     };
 
+    const pageNumber = (
+        <span className={`reading-immersive-page ${immersive ? 'opacity-35' : 'opacity-0'}`}>
+            {isPdf ? `${pdfCurrentPage}/${pdfTotalPages || "?"}` : isScrollMode ? `${Math.round(Math.max(0, Math.min(1, scrollFraction)) * 100)}%` : `${txtDisplayedPage}/${txtTotalPages}`}
+        </span>
+    );
+
     return (
         <div className="reading-app-surface absolute inset-0 z-[100] flex flex-col bg-[var(--c-page-body-bg)]" data-immersive={immersive} style={{ paddingTop: "var(--page-header-safe-top, 48px)" }}>
 
@@ -2309,6 +2344,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                         </svg>
                     </button>
                     <span className="reading-header-title">{isPdf ? book.title : (currentChapter?.title || book.title)}</span>
+                    {(isPdf || isScrollMode) && pageNumber}
                     <div className="reading-header-right-group">
                         <button
                             type="button"
@@ -2488,10 +2524,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 {isPdf && <div className="h-[88px]" />}
             </div>
 
-            {/* Immersive Page Number */}
-            <span className={`reading-immersive-page ${immersive ? 'opacity-35' : 'opacity-0'}`}>
-                {isPdf ? `${pdfCurrentPage}/${pdfTotalPages || "?"}` : isScrollMode ? `${Math.round(Math.max(0, Math.min(1, scrollFraction)) * 100)}%` : `${txtDisplayedPage}/${txtTotalPages}`}
-            </span>
+            {/* 沉浸時的頁碼：分頁的在頁底空白處；連續捲動的底下都是字，放在標題那一列 */}
+            {!isPdf && !isScrollMode && pageNumber}
 
             {/* 註釋浮窗：點選上標彈出，不跳頁 */}
             {activeFootnote && (
