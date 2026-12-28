@@ -6,8 +6,6 @@ import { loadMemoryEntries, loadMemoryEntriesByType } from "./memory-storage";
 import { attachTrace, buildTrace } from "./memory-recall-trace";
 import { resolveAuxiliaryApiConfig, resolveRerankApiConfig } from "./settings-storage";
 import { generateEmbedding, generateEmbeddings, resolveEmbeddingModel } from "./memory-embedding";
-import { speakerRole } from "./chat-line-notes";
-import type { ChatMessage } from "./chat-storage";
 import { buildEventRecallQuery, buildRecallQuery, dateBoosts, entityHits } from "./memory-recall-query";
 import { baselinePoint, isPinned, pinnedUntilOf, pickRumination, recentEmotion, ruminationChance, type EmotionPoint } from "./memory-rooms";
 import { RERANK_CANDIDATES, isRerankReady, requestRerank, orderAfterRerank, takeWithinBudget } from "./memory-rerank";
@@ -104,7 +102,7 @@ export async function retrieveMemoriesForPrompt(
     config: MemoryConfig,
     options?: {
         /** 這次對話的訊息（私聊、群聊）：有給就照這次對話逐則查，並抓實體與日期線索 */
-        history?: Array<{ role: string; content: string; mediaType?: string; isRetracted?: boolean; mediaData?: ChatMessage["mediaData"] }>;
+        history?: Array<{ role: string; content: string; mediaType?: string; isRetracted?: boolean }>;
         /** 沒有對話的 App：最近幾件事（舊到新），每件各自查一次 */
         events?: string[];
         /** 已經算好的查詢向量（同一段文字查好幾個角色時共用，見 embedContextQuery）；null 表示算過但沒有 */
@@ -130,10 +128,8 @@ export async function retrieveMemoriesForPrompt(
     const longTermEntries = recallPool(allLongTerm);
     if (longTermEntries.length === 0) return [];
 
-    // 誰說的照角色記得的算，不照畫面上的位置（現實橋、自訂 App 可以分開設）；旁白不算誰說的
-    const history = options?.history?.map(msg => ({ ...msg, role: speakerRole(msg as Parameters<typeof speakerRole>[0]) }));
-    const recallQuery = history
-        ? buildRecallQuery(history)
+    const recallQuery = options?.history
+        ? buildRecallQuery(options.history)
         : options?.events?.length ? buildEventRecallQuery(options.events) : null;
     const query = recallQuery ? recallQuery.userText : buildQuery(currentContext);
     let queryEmbedding: number[] | null = null;
@@ -142,10 +138,10 @@ export async function retrieveMemoriesForPrompt(
     let guaranteed: string[] | undefined;
     let guaranteedCap: number | undefined;
     let floors: Record<string, number> | undefined;
-    if (recallQuery && history) {
+    if (recallQuery && options?.history) {
         // 點名必到：使用者最後連續說的話裡明確提到的人名、地名、物品，對得上的記憶保留名額（有上限）
-        const names = (options?.participantNames ?? []).filter((name): name is string => Boolean(name?.trim()));
-        const signals = extractEntitySignals(currentUserBurst(history), allLongTerm, names);
+        const names = (options.participantNames ?? []).filter((name): name is string => Boolean(name?.trim()));
+        const signals = extractEntitySignals(currentUserBurst(options.history), allLongTerm, names);
         const cap = entityGuaranteeCap(config.longTermRecallLimit);
         if (signals.length > 0 && cap > 0) {
             // 多拿一倍候選，實際收哪幾條照這次的排序決定
@@ -155,7 +151,7 @@ export async function retrieveMemoriesForPrompt(
         // 接著說之前的事：本機輕量索引查事件盒，分數過門檻的盒墊高分數（不呼叫模型、不算向量）
         // 索引每次都順便檢查，過期就排到閒置時重建；這次還沒建好就跳過
         const index = getBoxLightIndex(characterId, allLongTerm);
-        const continuation = analyzeContinuation(history, signals.length > 0);
+        const continuation = analyzeContinuation(options.history, signals.length > 0);
         if (continuation.continuing && index) {
             const poolIds = new Set(longTermEntries.map(entry => entry.id));
             const boxes = lookupBoxCandidates(index, continuation.queries);

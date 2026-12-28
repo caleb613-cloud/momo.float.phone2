@@ -75,3 +75,15 @@ test("自己寫提示詞的：真正送出的每一次都剛好一次", async ()
   assert.deepEqual(withTone(""), [TONE_RULE]);
   assert.equal(toneRule(houseProse("story")), "");
 });
+
+test("設定裡關掉「台灣用語」：其他 App 也不補這條，開回來就有", () => {
+  const apps = [["story"], ["moments"], ["checkphone"], ["game"]];
+  set({ houseProse: false, taiwanPhrasing: false });
+  try {
+    for (const tags of apps) assert.equal(times(one(tags)), 0, tags.join("/"));
+    assert.equal(times(group(["group_chat", "offline"])), 0);
+    assert.equal(toneRule(), ""); assert.deepEqual(withTone(""), []); assert.deepEqual(withTone("文風"), ["文風"]);
+  } finally { set({ taiwanPhrasing: true }); }
+  for (const tags of apps) assert.equal(times(one(tags)), 1, tags.join("/"));
+  set({ houseProse: true });
+});
