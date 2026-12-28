@@ -60,7 +60,12 @@ export function ContactCardGenerateFlow({
         // 防重：寫入前再查一次（使用者可能剛好手動建了同名角色）
         const existing = resolveContactCard(recommenderCharacterId, contactName);
         if (!existing.character) {
-            materializeSupportingCharacter(draft, recommenderCharacterId, { allowAutoPost: false });
+            try {
+                materializeSupportingCharacter(draft, recommenderCharacterId, { allowAutoPost: false });
+            } catch (err) {
+                setError(err instanceof Error ? err.message : String(err));
+                return;
+            }
         }
         onCreated();
         onClose();

@@ -15,16 +15,16 @@ export function unreadableRows(raw: string | null, rowsOf: (parsed: unknown) => 
   }
 }
 
-/** 整份都讀不懂：先把原文另存一份，之後存新的才不會弄丟 */
-export function keepUnreadableSave(key: string): void {
+/** 整份都讀不懂：先把原文另存一份，之後存新的才不會弄丟。不進雲端的資料要另外給 store，原文才不會跟著別的一起上傳 */
+export function keepUnreadableSave(key: string, store = UNREADABLE_SAVES_KEY): void {
   try {
     const raw = kvGet(key);
     if (!raw) return;
-    const kept = JSON.parse(kvGet(UNREADABLE_SAVES_KEY) || "{}") as Record<string, string>;
+    const kept = JSON.parse(kvGet(store) || "{}") as Record<string, string>;
     // 以前留過別份的不蓋掉，往後排
     let slot = key;
     for (let n = 2; kept[slot] !== undefined && kept[slot] !== raw; n += 1) slot = `${key}#${n}`;
     if (kept[slot] === raw) return;
-    kvSet(UNREADABLE_SAVES_KEY, JSON.stringify({ ...kept, [slot]: raw }));
+    kvSet(store, JSON.stringify({ ...kept, [slot]: raw }));
   } catch { /* 留不了就算了，原本那份還在 */ }
 }

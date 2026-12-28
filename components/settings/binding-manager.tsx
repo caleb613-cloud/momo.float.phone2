@@ -63,6 +63,7 @@ import {
     loadWorldBooks,
     loadRegexes,
     loadUserIdentities,
+    pickGlobalApiConfigId,
     ensureSettingsStorageHydrated,
     APP_BINDING_FALLBACKS,
     resolveAppBinding,
@@ -239,7 +240,9 @@ export function BindingManager() {
             const [gd, gChanged] = cleanSlot(prev.globalDefaults);
             if (gChanged) dirty = true;
             // 全域基礎項「所見即所得」：預設/懸空清理後落位為實際兜底值。
-            if (apiConfigs.length > 0 && !gd.apiConfigId) { gd.apiConfigId = apiConfigs[0].id; dirty = true; }
+            // 跟沒設定時實際會用的同一組：填齊的、能聊天的；都沒有就先空著
+            const fallbackApiId = gd.apiConfigId ? undefined : pickGlobalApiConfigId(apiConfigs);
+            if (fallbackApiId) { gd.apiConfigId = fallbackApiId; dirty = true; }
             // 生圖不落位：沒選就跟著影像頁目前選的
             if (presets.length > 0 && !gd.presetId) { gd.presetId = (presets.find(p => p.builtIn) ?? presets[0]).id; dirty = true; }
             if (identities.length > 0 && !gd.userIdentityId) { gd.userIdentityId = identities[0].id; dirty = true; }
@@ -283,6 +286,10 @@ export function BindingManager() {
                 next.qaApiConfigId = undefined;
                 dirty = true;
             }
+            if (prev.reasoningTranslateApiConfigId && !validSets.api.has(prev.reasoningTranslateApiConfigId)) {
+                next.reasoningTranslateApiConfigId = undefined;
+                dirty = true;
+            }
             if (dirty) {
                 saveBindingConfig(next);
                 return next;
@@ -290,6 +297,9 @@ export function BindingManager() {
             return prev;
         });
     }, [isLoaded, apiConfigs, imageSettings, voiceConfigs, presets, worldBooks, regexes, identities]);
+
+    // 換到別層（包括按返回）：開著的選單關掉，不然會寫到新的那一層
+    useEffect(() => { setActiveSlotSheetField(null); setActiveAuxSheetField(null); }, [level, selectedAppId, selectedCharId]);
 
     // Navigation management
     useEffect(() => {
@@ -323,11 +333,13 @@ export function BindingManager() {
     };
 
     const updateGlobalSlot = (field: keyof BindingSlot, value: string | string[] | undefined) => {
+        const config = loadBindingConfig(); // 照最新存著的改，別處剛清掉的不帶回來
         const newGlobal = { ...config.globalDefaults, [field]: value || undefined };
         persist({ ...config, globalDefaults: newGlobal });
     };
 
     const updateCharDefaultSlot = (field: keyof BindingSlot, value: string | string[] | undefined) => {
+        const config = loadBindingConfig();
         const binding = getCharacterBinding(config, selectedCharId);
         const newDefaults = { ...binding.defaults, [field]: value || undefined };
         const newBinding: CharacterBinding = { ...binding, defaults: newDefaults };
@@ -336,6 +348,7 @@ export function BindingManager() {
 
     const updateAppSlot = (field: keyof BindingSlot, value: string | string[] | undefined) => {
         if (!selectedAppId) return;
+        const config = loadBindingConfig();
         if (appBindingScope === "global") {
             const appDefaults = { ...(config.appDefaults ?? {}) };
             appDefaults[selectedAppId] = {
@@ -355,6 +368,7 @@ export function BindingManager() {
 
     const resetAppBinding = () => {
         if (!selectedAppId) return;
+        const config = loadBindingConfig();
         if (appBindingScope === "global") {
             const appDefaults = { ...(config.appDefaults ?? {}) };
             delete appDefaults[selectedAppId];
@@ -468,7 +482,7 @@ export function BindingManager() {
             binding.defaults.userIdentityId ||
             (binding.defaults.worldBookIds && binding.defaults.worldBookIds.length > 0) ||
             (binding.defaults.regexIds && binding.defaults.regexIds.length > 0) ||
-            Object.keys(binding.appOverrides).length > 0
+            Object.entries(binding.appOverrides).some(([appId, slot]) => countOverrides(slot, appId) > 0)
         );
     };
 
@@ -630,7 +644,7 @@ export function BindingManager() {
     };
 
     const updateAuxField = (field: AuxBindingField, value: string | undefined) => {
-        persist({ ...config, [field]: value || undefined });
+        persist({ ...loadBindingConfig(), [field]: value || undefined });
     };
 
     const renderAuxSelect = (
@@ -1010,7 +1024,7 @@ export function BindingManager() {
                                                 <img src={char.avatar} alt="" />
                                             ) : (
                                                 <span className="chat-contact-avatar-fallback">
-                                                    {name.charAt(0)}
+                                                    {Array.from(name)[0]}
                                                 </span>
                                             )}
                                         </span>

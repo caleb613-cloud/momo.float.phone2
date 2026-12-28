@@ -1253,10 +1253,10 @@ export async function generateXiaohongshuNpcFeed(
     ),
     XIAOHONGSHU_NPC_TONE_LINE,
     PLAIN_TALK_RULE,
-    toneRule(),
     buildNpcNowLine(),
     formatNpcFeedUserContext(userIpLocation),
     formatFollowedAccountsForPrompt(followedAccounts),
+    toneRule(),
   ].filter(Boolean).join("\n\n");
   const raw = await sendLLMRequest(
     apiConfig,
@@ -1290,12 +1290,12 @@ export async function generateXiaohongshuNpcReactionForUserPost(
     ),
     XIAOHONGSHU_NPC_TONE_LINE,
     PLAIN_TALK_RULE,
-    toneRule(),
     buildNpcNowLine(),
     "<user_xiaohongshu_post>",
     formatXiaohongshuUserPostContext(note),
     "</user_xiaohongshu_post>",
     note.imageAssetId && !note.imageDescription ? "該筆記有真實圖片；如果你無法看到圖片，請只根據標題、正文、TAG 與已有評論生成互動。" : "",
+    toneRule(),
   ].filter(Boolean).join("\n");
   const imageDataUrl = apiConfig.enableImageRecognition ? await resolveNoteImageDataUrl(note) : null;
   const raw = await sendWithOptionalVisionFallback(
@@ -1388,12 +1388,12 @@ export async function generateXiaohongshuNpcReplyToUserComment(
     ),
     XIAOHONGSHU_NPC_TONE_LINE,
     PLAIN_TALK_RULE,
-    toneRule(),
     buildNpcNowLine(),
     "<xiaohongshu_comment_context>",
     commentContext,
     "</xiaohongshu_comment_context>",
     note.imageAssetId && !note.imageDescription ? "該筆記有真實圖片；如果你無法看到圖片，請只根據標題、正文、TAG 與評論區上下文生成回覆。" : "",
+    toneRule(),
   ].filter(Boolean).join("\n");
   const imageDataUrl = apiConfig.enableImageRecognition ? await resolveNoteImageDataUrl(note) : null;
   const raw = await sendWithOptionalVisionFallback(
@@ -1423,12 +1423,12 @@ export async function generateXiaohongshuNpcMoreComments(
     ),
     XIAOHONGSHU_NPC_TONE_LINE,
     PLAIN_TALK_RULE,
-    toneRule(),
     buildNpcNowLine(),
     "<xiaohongshu_note_comment_context>",
     commentContext,
     "</xiaohongshu_note_comment_context>",
     note.imageAssetId && !note.imageDescription ? "該筆記有真實圖片；如果你無法看到圖片，請只根據標題、正文、TAG 與評論區上下文生成更多評論。" : "",
+    toneRule(),
   ].filter(Boolean).join("\n");
   const imageDataUrl = apiConfig.enableImageRecognition ? await resolveNoteImageDataUrl(note) : null;
   const raw = await sendWithOptionalVisionFallback(
@@ -1460,11 +1460,11 @@ export async function generateXiaohongshuNpcDmReply(input: {
     "",
     XIAOHONGSHU_NPC_TONE_LINE,
     PLAIN_TALK_RULE,
-    toneRule(),
     buildNpcNowLine(),
     "<xiaohongshu_dm_context>",
     formatXiaohongshuDmContext({ ...input, note: findDmSourceNote(input.messages) }),
     "</xiaohongshu_dm_context>",
+    toneRule(),
   ].filter(line => line !== "").join("\n");
   const raw = await sendLLMRequest(
     apiConfig,

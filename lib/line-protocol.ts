@@ -217,7 +217,8 @@ export function splitLineTextMessages(texts: string[]): LineTextMessage[] {
         const kept = out.slice(0, LINE_MESSAGES_MAX);
         const last = kept[kept.length - 1];
         if (last && !last.text.endsWith("……")) {
-            kept[kept.length - 1] = { type: "text", text: `${last.text}……（後面還有，太長了先說到這裡）` };
+            const more = "……（後面還有，太長了先說到這裡）";
+            kept[kept.length - 1] = { type: "text", text: Array.from(last.text).slice(0, LINE_TEXT_MAX - Array.from(more).length).join("") + more };
         }
         return kept;
     }
@@ -237,7 +238,7 @@ export function buildPushPayload(to: string, messages: LineTextMessage[]): { to:
  * （最多 15 個、每次隨機，官方標為實驗性欄位，可能沒有）。都沒有就用原本的佔位字。
  */
 export function describeSticker(msg: Record<string, unknown> | undefined): string {
-    const stickerText = typeof msg?.text === "string" ? msg.text.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+    const stickerText = typeof msg?.text === "string" ? Array.from(msg.text.replace(/\s+/g, " ").trim()).slice(0, 100).join("") : "";
     const keywords = Array.isArray(msg?.keywords)
         ? msg.keywords.filter((k): k is string => typeof k === "string" && k.trim().length > 0).slice(0, 6)
         : [];

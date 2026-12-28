@@ -2436,7 +2436,7 @@
   white-space: nowrap;
 }
 .diary-spread-head > * { overflow: hidden; text-overflow: ellipsis; }
-/* 署名在日記結尾的右下角：自己佔一行，名字和簽名圖都高一行，落在橫線格上 */
+/* 署名在日記結尾的右下角：自己佔一行，名字高一行、簽名圖佔兩行，圖畫小靠右下，落在橫線上 */
 .diary-spread-flow { orphans: 1; widows: 2; }
 .diary-spread-last { break-inside: avoid; }
 .diary-lined .diary-sign {
@@ -2451,20 +2451,21 @@
   vertical-align: top;
 }
 .diary-lined .diary-sign > span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
-/* 簽名圖高是內文字級的 1.63 倍，跟時光信的比例一樣；字級調大時一起放大，仍然只佔一格 */
+/* 簽名圖高是內文字級的 1.63 倍，跟時光信的比例一樣；字級調大時一起放大 */
 .diary-lined :is(.diary-sign, .diary-leaf-sign) .char-signature {
   --sign-h: calc(var(--dy-fs) * 1.63);
   display: block;
   height: var(--sign-h);
   margin-block: calc((var(--dy-l) - var(--sign-h)) / 2);
 }
-.diary-lined .diary-sign > span:has(> .char-signature) { overflow: visible; }
+/* 本子上照舊留兩行的位置，分頁才不會變；很寬的簽名圖最寬到高的三倍，不會只有高度縮、看起來一樣大 */
 .diary-lined .diary-sign .char-signature {
-  max-width: calc(37cqw * .72);
-  margin-left: auto;
-  object-position: right center;
-  -webkit-mask-position: right center;
-  mask-position: right center;
+  max-width: min(37cqw * .72, var(--sign-h) * 3);
+  margin: calc(var(--dy-l) * 2 - var(--sign-h)) 0 0 auto;
+  background-position: right bottom;
+  object-position: right bottom;
+  -webkit-mask-position: right bottom;
+  mask-position: right bottom;
 }
 .diary-spread-view {
   /* 多 2px：行高有小數時才不會少排一行 */

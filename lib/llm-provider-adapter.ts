@@ -1,3 +1,4 @@
+import { keepToneLast } from "./tone-rule-text";
 import { withThinkingLevel } from "./thinking-level";
 import { geminiSafetySettings } from "./gemini-safety";
 import type { LLMContentPart, LLMMessage } from "./llm-prompt-assembler";
@@ -103,7 +104,8 @@ export function providerKindForConfig(config: ApiConfig, options?: { nativeToolP
 }
 
 export function toLlmRequestMessages(messages: LLMMessage[]): LlmRequestMessage[] {
-    return messages.map((message) => {
+    // 口氣規則放在整包最後面：各 App 組好之後又接了別的，這裡帶到最後
+    return keepToneLast(messages).map((message) => {
         if (message.role === "tool") {
             return {
                 role: "tool",

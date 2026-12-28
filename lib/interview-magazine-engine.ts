@@ -1,5 +1,5 @@
 import { effectiveLengthLimit, LENGTH_MAX, lengthLimitText } from "./length-limits";
-import { toneRule } from "./tone-rule";
+import { toneAfter } from "./tone-rule";
 import { unwrapModelFence } from "./model-wrap";
 import { llmCutReason } from "./llm-cut";
 import { houseProse } from "./house-prose";
@@ -449,7 +449,7 @@ async function callHostJson<T>(context: InterviewContext, systemPrompt: string, 
     null,
     [
       { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt },
+      { role: "user", content: toneAfter(userPrompt) },
     ],
     [],
     { characterName: INTERVIEW_MAGAZINE_HOST_NAME, userName: context.userName },
@@ -485,7 +485,6 @@ function buildHostSystemPrompt(context: InterviewContext, lines: string[]): stri
     "",
     ...lines,
     PLAIN_TALK_RULE,
-    ...[toneRule(lines.join("\n"))].filter(Boolean),
     "所有文字都用台灣繁體中文，用詞照台灣習慣。",
     "輸出必須是 JSON，不要 markdown，不要解釋。",
   ].join("\n");
@@ -731,7 +730,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
       },
       {
         role: "user",
-        content: [
+        content: toneAfter([
           briefing,
           "",
           "請生成開場：",
@@ -740,7 +739,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
           `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${context.guestNames.join("、")}。`,
           "",
           '返回格式：{"intro":"...","question":"...","targetGuest":"..."}',
-        ].join("\n"),
+        ].join("\n")),
       },
     ];
     return {
@@ -769,7 +768,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
       },
       {
         role: "user",
-        content: [
+        content: toneAfter([
           briefing,
           "",
           `請提出下一問，提問對象需要是本期嘉賓之一。預設可問：${fallbackGuest.character.name}。`,
@@ -780,7 +779,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
           `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${context.guestNames.join("、")}。`,
           "",
           '返回格式：{"question":"...","targetGuest":"..."}',
-        ].join("\n"),
+        ].join("\n")),
       },
     ];
     return {
@@ -792,7 +791,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
   }
   if (params.mode === "article") {
     const { system, user } = buildArticlePrompt(context, { theme: params.theme, transcript, issueNumber: params.issueNumber ?? 1 });
-    const messages: LLMMessage[] = [{ role: "system", content: system }, { role: "user", content: user }];
+    const messages: LLMMessage[] = [{ role: "system", content: system }, { role: "user", content: toneAfter(user) }];
     return {
       messages: previewMessagesForApi(context.apiConfig, null, messages),
       characterName: "在場主編·專欄",

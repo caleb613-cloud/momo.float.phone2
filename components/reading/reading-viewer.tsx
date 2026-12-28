@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadingAnnotationMenu, type AnnotationPress } from "@/components/reading/reading-annotation-menu";
 import { plainDigits } from "@/lib/number-draft";
 import { Fragment, useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from "react";
 import { Bot, ChevronDown, ChevronRight, Languages, Menu, Minus, PenLine, Rocket, SendHorizontal, X, ZoomIn } from "lucide-react";
@@ -34,6 +35,8 @@ import { MessageBubble } from "@/components/chat/message-bubble";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
 import { Toggle } from "@/components/ui/form";
 import { PdfPageRenderer } from "./reading-pdf-viewer";
+import { useReadingTogether } from "./use-reading-together";
+import { pickReadingCompanion } from "@/lib/reading-together";
 import { decodeTxtArrayBuffer, parsePdfPageRange, PDF_PAGES_PER_CHAPTER, parseTxtContent, parseEpubFile } from "@/lib/reading-parser";
 import type { Book, BookChapter, ChapterFootnote, ReadingAnnotation, ReadingProgress } from "@/lib/reading-types";
 import type { ReadingAppearance } from "@/lib/reading-appearance";
@@ -277,7 +280,11 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [allCompanions, characterView],
     );
-    const companionId = (savedCompanionId && visibleIdIn("reading", savedCompanionId, allCompanions.map(c => c.char))) || null;
+    // 記著的那位已經刪掉：換清單裡第一位
+    const savedGone = Boolean(savedCompanionId) && allCompanions.length > 0 && !allCompanions.some(c => c.characterId === savedCompanionId) && !loadCharacters().some(c => c.id === savedCompanionId);
+    const companionId = (savedGone ? enrichedContacts[0]?.characterId : savedCompanionId && visibleIdIn("reading", savedCompanionId, allCompanions.map(c => c.char))) || null;
+    const companionIdRef = useRef(companionId);
+    companionIdRef.current = companionId;
     const [immersive, setImmersive] = useState(true);
     const footerRef = useRef<HTMLElement>(null);
     const [footerLift, setFooterLift] = useState(0);
@@ -307,12 +314,22 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         return { x: 0, y: 0 };
     });
     const [isDragging, setIsDragging] = useState(false);
-    // 回書架再打開這本書，打到一半的字還在
-    const [chatInput, setChatInput] = usePageDraft<string>(`reading:${book.id}`, "");
+    // 回書架再打開這本書，打到一半的字還在；每本書、每個人各一份
+    const [chatInput, setChatInput] = usePageDraft<string>(`reading:${book.id}:${companionId ?? ""}`, "");
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-    const [chatting, setChatting] = useState(false);
+    /** 正在等回覆、上次出錯的原因都跟著那個人走，換人之後不會算到別人身上 */
+    const [chattingWith, setChattingWith] = useState<string[]>([]);
+    const chatting = companionId !== null && chattingWith.includes(companionId);
     /** 這句沒收到回覆的原因；她的話照樣留著，按再試一次不會多存一則 */
-    const [chatError, setChatError] = useState("");
+    const [chatErrors, setChatErrors] = useState<Record<string, string>>({});
+    const chatError = (companionId && chatErrors[companionId]) || "";
+    /** 同一瞬間按兩下只算一次；重試用原本那一頁的內容 */
+    const askingRef = useRef(new Set<string>());
+    const askedRef = useRef(new Map<string, { questionId?: string; context: ReadingDiscussContext }>());
+    /** 自動批註失敗過的那幾批：不自己一直重送，等她重開自動批註或手動按 */
+    const failedBatchesRef = useRef(new Set<string>());
+    /** 讀過、確定沒有文字的 PDF 段落（掃描圖），不重複解析 */
+    const emptyPdfChaptersRef = useRef(new Set<number>());
     const [autoAnnotate, setAutoAnnotate] = useState(false);
     const [annotationBatchSize, setAnnotationBatchSize] = useState(isPdf ? 5 : 50);
     const [annotationBatchInput, setAnnotationBatchInput] = useState(String(isPdf ? 5 : 50));
@@ -339,7 +356,9 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
     const [editingDiscussMessage, setEditingDiscussMessage] = useState<ChatMessage | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<{ kind: "annotation" | "message"; id: string } | null>(null);
     const [editingDiscussContent, setEditingDiscussContent] = useState("");
-    const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
+    const [annotationMenu, setAnnotationMenu] = useState<AnnotationPress | null>(null);
+    /** 這一次按著已經叫出選單：放開時不翻頁、也不當成點一下 */
+    const annotationPressRef = useRef<{ x: number; y: number; opened: boolean } | null>(null);
     const [activeFootnote, setActiveFootnote] = useState<ChapterFootnote | null>(null);
     const [annotationTranslationOverrides, setAnnotationTranslationOverrides] = useState<Record<string, boolean>>({});
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -582,18 +601,30 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             key={annotation.id}
             className="reading-annotation reading-annotation-interactive"
             data-no-nav="true"
-            onPointerDown={() => {
+            data-annotation-id={annotation.id}
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={(e) => {
+                if (e.pointerType === "mouse" && e.button !== 0) return;
+                const press = { x: e.clientX, y: e.clientY, opened: false };
+                annotationPressRef.current = press;
+                if (longPressTimer.current) clearTimeout(longPressTimer.current);
                 longPressTimer.current = setTimeout(() => {
+                    press.opened = true;
                     setActiveMessageId(null);
-                    setActiveAnnotationId(annotation.id);
+                    setAnnotationMenu({ id: annotation.id, x: press.x, y: press.y });
                 }, 500);
+            }}
+            onPointerMove={(e) => {
+                const press = annotationPressRef.current;
+                if (press && !press.opened && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10 && longPressTimer.current) clearTimeout(longPressTimer.current);
             }}
             onPointerUp={() => { if (longPressTimer.current) clearTimeout(longPressTimer.current); }}
             onPointerCancel={() => { if (longPressTimer.current) clearTimeout(longPressTimer.current); }}
             onPointerLeave={() => { if (longPressTimer.current) clearTimeout(longPressTimer.current); }}
             onClick={(e) => {
                 e.stopPropagation();
-                if (activeAnnotationId && activeAnnotationId !== annotation.id) setActiveAnnotationId(null);
+                if (annotationPressRef.current?.opened) { annotationPressRef.current.opened = false; return; }
+                setAnnotationMenu(null);
             }}
         >
             <span className="reading-annotation-name">{annotation.characterName}</span>
@@ -603,25 +634,6 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                 expanded={isAnnotationTranslationExpanded(annotation.id)}
                 onToggle={() => handleAnnotationTranslationToggle(annotation.id)}
             />
-            {activeAnnotationId === annotation.id && (
-                <div className="ctx-menu reading-annotation-menu" onClick={(e) => e.stopPropagation()}>
-                    <button
-                        onClick={() => {
-                            copyToClipboard(annotation.content);
-                            setActiveAnnotationId(null);
-                        }}
-                        className="ctx-menu-btn"
-                    >
-                        複製
-                    </button>
-                    <button
-                        onClick={() => requestDeleteAnnotation(annotation.id)}
-                        className="ctx-menu-btn ctx-menu-btn-danger"
-                    >
-                        刪除
-                    </button>
-                </div>
-            )}
         </div>
     );
 
@@ -832,6 +844,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
 
         void saveChapters(book.id, nextChapters).then(() => {
             setChapters(nextChapters);
+            return updateBook({ ...book, totalChapters: nextChapters.length });
         }).catch((err) => {
             console.error("[Reading] PDF chapter skeleton error:", err);
         });
@@ -860,7 +873,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         const session = getSession();
         if (!session) { setChatMessages([]); return; }
         const msgs = loadChatMessages(session.id)
-            .filter(isReadingDiscussMessage)
+            .filter((message) => isReadingDiscussMessage(message) && !message.isRetracted)
             .slice(-30);
         setChatMessages(msgs);
     }, [getSession]);
@@ -885,7 +898,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         const missing = chapters.filter((chapter) => {
             const chapterStart = chapter.pageStart ?? (chapter.index * PDF_PAGES_PER_CHAPTER + 1);
             const chapterEnd = chapter.pageEnd ?? (chapterStart + PDF_PAGES_PER_CHAPTER - 1);
-            return chapter.paragraphs.length === 0 && chapterEnd >= targetStart && chapterStart <= targetEnd;
+            return chapter.paragraphs.length === 0 && !emptyPdfChaptersRef.current.has(chapter.index) && chapterEnd >= targetStart && chapterStart <= targetEnd;
         });
         if (missing.length === 0) return chapters;
 
@@ -918,6 +931,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             };
         });
 
+        for (const update of updates) if (update.paragraphs.length === 0) emptyPdfChaptersRef.current.add(update.index);
         await saveChapters(book.id, updates);
         const merged = chapters.map((chapter) => {
             const replacement = updates.find((item) => item.index === chapter.index);
@@ -937,7 +951,8 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             if (total === 0) return null;
             const center = Math.round(Math.max(0, Math.min(1, scrollFraction)) * (total - 1));
             const half = Math.max(1, Math.ceil(size / 2));
-            minParagraphIndex = Math.max(0, center - half);
+            // 開啟自動批註時從正在讀的這一批開始，不先花一次去寫已經讀過的
+            minParagraphIndex = mode === "auto-current" ? center : Math.max(0, center - half);
             maxParagraphIndex = Math.min(total - 1, center + half);
         } else {
             const pageItems = txtPages[txtPage] || [];
@@ -1026,7 +1041,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
     const executeBatchAnnotation = useCallback(async (request: AnnotationBatchRequest, options?: { force?: boolean }): Promise<boolean> => {
         if (!companionId) return false;
         const batchKey = `${book.id}:${companionId}:${request.key}`;
-        if (!options?.force && generatedBatchesRef.current.has(batchKey)) return false;
+        if (!options?.force && (generatedBatchesRef.current.has(batchKey) || failedBatchesRef.current.has(batchKey))) return false;
         // 同步鎖：同一時間只允許一個批註生成任務（auto/prefetch 競態時後面的請求直接跳過，
         // 避免閉包裡的 generating 舊值放行併發請求，導致同一批被重複生成）
         if (annotationInFlightRef.current) return false;
@@ -1034,6 +1049,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         if (!options?.force && inFlightBatchesRef.current.has(batchKey)) return false;
         annotationInFlightRef.current = true;
         inFlightBatchesRef.current.add(batchKey);
+        failedBatchesRef.current.delete(batchKey);
         setGenerating(true);
         setAnnotationError(null);
 
@@ -1061,17 +1077,19 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             generatedBatchesRef.current.add(batchKey);
 
             if (newAnnotations.length > 0) {
-                await saveAnnotations(newAnnotations);
+                // 已經寫好的先給她看；沒存進手機要說，不當成沒寫、也不重送一次
+                await saveAnnotations(newAnnotations).catch(() => setAnnotationError("批註寫好了，但沒有存進手機，關掉書就會不見"));
                 setAnnotations((prev) => {
                     const merged = new Map(prev.map((annotation) => [annotation.id, annotation]));
                     for (const annotation of newAnnotations) merged.set(annotation.id, annotation);
                     return [...merged.values()];
                 });
             } else {
-                setAnnotationError("AI 沒有返回批註（可能返回了[無批註]或API呼叫失敗）");
+                setAnnotationError("這幾段沒有寫批註");
             }
             return true;
         } catch (err) {
+            failedBatchesRef.current.add(batchKey);
             console.error("[Reading] Annotation error:", err);
             setAnnotationError(`批註失敗: ${err instanceof Error ? err.message : String(err)}`);
             return false;
@@ -1102,6 +1120,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             }
             setAutoAnnotate(true);
             generatedBatchesRef.current.clear();
+            failedBatchesRef.current.clear();
             prefetchedBatchStartRef.current = -1; // 新的閱讀體驗：預生成觸發標記一併重置
             const request = await materializeBatchRequest(size, "auto-current");
             if (request) await executeBatchAnnotation(request);
@@ -1133,6 +1152,11 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             return;
         }
         const total = Math.max(1, pdfTotalPages || 1);
+        const typedStart = Number(pdfPrefetchStartInput), typedEnd = Number(pdfPrefetchEndInput);
+        if (!pdfPrefetchStartInput.trim() || !pdfPrefetchEndInput.trim() || typedStart < 1 || typedEnd < typedStart || typedStart > total) {
+            setAnnotationError(`頁碼要從 1 到 ${total}，結束頁不能比開始頁前面`);
+            return;
+        }
         const start = Math.max(1, Math.min(total, Math.round(Number(pdfPrefetchStartInput) || 1)));
         const end = Math.max(start, Math.min(total, Math.round(Number(pdfPrefetchEndInput) || start)));
         if (end - start + 1 > MAX_MANUAL_PDF_PREFETCH_PAGES) {
@@ -1203,7 +1227,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         readingMessagePressStartRef.current = { x: event.clientX, y: event.clientY };
         if (longPressTimer.current) clearTimeout(longPressTimer.current);
         longPressTimer.current = setTimeout(() => {
-            setActiveAnnotationId(null);
+            setAnnotationMenu(null);
             setActiveMessageId(msg.id);
             setReadingMessageMenu({ messageId: msg.id, x: event.clientX, y: event.clientY });
             longPressTimer.current = undefined;
@@ -1294,12 +1318,12 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
     const handleDeleteReadingAnnotation = useCallback(async (annotationId: string) => {
         await deleteAnnotation(annotationId);
         setAnnotations((prev) => prev.filter((annotation) => annotation.id !== annotationId));
-        setActiveAnnotationId(null);
+        setAnnotationMenu(null);
     }, []);
 
     // 批註選單的「刪除」先問過才刪
     const requestDeleteAnnotation = useCallback((annotationId: string) => {
-        setActiveAnnotationId(null);
+        setAnnotationMenu(null);
         setDeleteTarget({ kind: "annotation", id: annotationId });
     }, []);
 
@@ -1364,9 +1388,9 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         const target = e.target as HTMLElement | null;
         if (!target) return;
         if (target.closest("button, input, select, textarea, a, [data-no-nav='true']")) return;
-        if (activeMessageId || activeAnnotationId) {
+        if (activeMessageId || annotationMenu) {
             setActiveMessageId(null);
-            setActiveAnnotationId(null);
+            setAnnotationMenu(null);
             return;
         }
 
@@ -1587,7 +1611,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             if (!candidate) break;
 
             const nextUsedChars = usedChars + getParagraphLength(candidate.text);
-            if (usedChars >= DISCUSS_TARGET_CHARS && usedChars >= DISCUSS_MIN_CHARS && nextUsedChars > DISCUSS_MAX_CHARS) break;
+            if (usedChars >= DISCUSS_MIN_CHARS && nextUsedChars > DISCUSS_MAX_CHARS) break;
 
             if (pickPrev) startPos -= 1;
             else endPos += 1;
@@ -1622,9 +1646,8 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
 
     // Chat send — parse AI response like chat-room does
     const handleSend = async () => {
-        if (!chatInput.trim() || !companionId || chatting) return;
+        if (!chatInput.trim() || !companionId || chatting || askingRef.current.has(companionId)) return;
         const text = chatInput.trim();
-        setChatInput("");
 
         const session = getSession();
         if (!session) return;
@@ -1637,6 +1660,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             origin: "reading_discuss",
             mediaData: { readingBookTitle: book.title },
         });
+        setChatInput(""); // 存好了才清，沒存成字還在
         chatFollowRef.current = true;
         setChatMessages(prev => [...prev, userMsg]);
         await requestReply(session);
@@ -1650,9 +1674,15 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
     };
 
     const requestReply = async (session: ChatSession) => {
-        if (!companionId) return;
-        setChatError("");
-        setChatting(true);
+        if (!companionId || askingRef.current.has(companionId)) return;
+        // 這一輪從頭到尾都是問他；中途換人，結果照樣存給他，只是不顯示在別人的視窗
+        const asked = companionId;
+        const showing = () => companionIdRef.current === asked;
+        const fail = (reason: string) => setChatErrors(prev => ({ ...prev, [asked]: reason }));
+        const questionId = loadChatMessages(session.id).filter(isReadingDiscussMessage).at(-1)?.id;
+        askingRef.current.add(asked);
+        fail("");
+        setChattingWith(prev => [...prev, asked]);
         try {
             const sourceChapters = isPdf
                 ? await ensurePdfPageRangeParsed(
@@ -1663,10 +1693,13 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                     ) - 1,
                 )
                 : chapters;
-            const discussContext = buildDiscussContext(sourceChapters);
+            const before = askedRef.current.get(asked);
+            const discussContext = before && before.questionId === questionId ? before.context : buildDiscussContext(sourceChapters);
             if (!discussContext) throw new Error("這一頁的內容還沒載入好");
+            askedRef.current.set(asked, { questionId, context: discussContext });
             const rawReply = await generateReadingChat(session, book, discussContext, companionId);
-            if (rawReply) {
+            if (!rawReply) throw new Error("找不到這個角色，換一位再問");
+            {
                 const { reply, actions } = parseReadingDiscussResponse(rawReply);
                 // Parse like chat: split into parts, extract inner monologue, state values, media
                 if (reply) {
@@ -1689,28 +1722,32 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                         newMsgs.push(msg);
                     }
                     const list = chatListRef.current;
-                    if (list && list.scrollHeight - list.scrollTop - list.clientHeight > 80) chatFollowRef.current = false;
-                    setChatMessages(prev => [...prev, ...newMsgs]);
+                    if (showing() && list && list.scrollHeight - list.scrollTop - list.clientHeight > 80) chatFollowRef.current = false;
+                    if (showing()) setChatMessages(prev => [...prev, ...newMsgs]);
                 }
-                if (actions.length > 0) {
-                    await applyDiscussActions(actions, discussContext);
-                }
+                const applied = actions.length > 0 ? await applyDiscussActions(actions, discussContext).catch(() => -1) : 0;
+                if (applied === -1) setAnnotationError("他改的批註沒有存進手機");
+                else if (!reply && applied === 0) throw new Error("這次沒有收到回覆");
             }
         } catch (err) {
             console.error("[Reading] Chat error:", err);
-            setChatError(err instanceof Error && err.message ? err.message : "這次沒有收到回覆");
+            fail(err instanceof Error && err.message ? err.message : "這次沒有收到回覆");
         } finally {
-            setChatting(false);
+            askingRef.current.delete(asked);
+            setChattingWith(prev => prev.filter(id => id !== asked));
         }
     };
 
-    const applyDiscussActions = useCallback(async (requested: ReadingDiscussAction[], context: ReadingDiscussContext) => {
-        if (!currentChapter || !companionId || !companion) return;
+    /** 回傳真的動到幾則 */
+    const applyDiscussActions = useCallback(async (requested: ReadingDiscussAction[], context: ReadingDiscussContext): Promise<number> => {
+        if (!currentChapter || !companionId || !companion) return 0;
 
         // 用討論時實際聚焦的章節；PDF 一頁跨兩章時，畫面上的章節不一定是模型看到的那章。
         const targetChapterIndex = context.focusChapterIndex ?? chapterIndex;
         const actions = allowedDiscussActions(requested, context, companionId);
-        let nextAnnotations = annotations;
+        let applied = 0;
+        // 等回覆的時候她可能刪過、改過批註：照現在存著的改，她刪掉的不寫回去
+        const stored = async () => (await loadAnnotations(book.id, targetChapterIndex)).filter((annotation) => annotation.characterId === companionId);
 
         for (const action of actions) {
             if (action.type === "add_annotation") {
@@ -1725,16 +1762,18 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                     createdAt: new Date().toISOString(),
                 };
                 await saveAnnotation(annotation);
-                nextAnnotations = [...nextAnnotations, annotation];
+                setAnnotations((prev) => [...prev, annotation]);
+                applied += 1;
                 continue;
             }
 
-            const target = nextAnnotations.find((annotation) => annotation.id === action.annotationId && annotation.chapterIndex === targetChapterIndex && annotation.characterId === companionId);
+            const target = (await stored()).find((annotation) => annotation.id === action.annotationId);
             if (!target) continue;
 
             if (action.type === "delete_annotation") {
                 await deleteAnnotation(action.annotationId);
-                nextAnnotations = nextAnnotations.filter((annotation) => annotation.id !== action.annotationId);
+                setAnnotations((prev) => prev.filter((annotation) => annotation.id !== action.annotationId));
+                applied += 1;
                 continue;
             }
 
@@ -1743,11 +1782,11 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                 content: action.content,
             };
             await saveAnnotation(updated);
-            nextAnnotations = nextAnnotations.map((annotation) => annotation.id === updated.id ? updated : annotation);
+            setAnnotations((prev) => prev.map((annotation) => annotation.id === updated.id ? updated : annotation));
+            applied += 1;
         }
-
-        setAnnotations(nextAnnotations);
-    }, [annotations, book.id, chapterIndex, companion, companionId, currentChapter]);
+        return applied;
+    }, [book.id, chapterIndex, companion, companionId, currentChapter]);
 
     const handleOpenChat = () => {
         setShowChat(true);
@@ -1780,7 +1819,9 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         // 懸浮球自身就是一個 button，點選與拖拽靠 chatMovedRef 區分，必須允許拖拽；
         // 懸浮條/窗內部的互動元素（按鈕/輸入框/正文滾動區等）不參與拖拽，避免搶佔點選。
         const target = e.target as HTMLElement;
-        if (!target.closest(".reading-chat-launch") && target.closest("button, input, textarea, select, a, .reading-chat-float-body, .reading-char-picker")) return;
+        // 收合的聊天條整條都能拖，包含上面的按鈕：真的拖動了才接手指標，輕點照樣點得到按鈕
+        const wholeBar = !!target.closest(".reading-chat-launch, .reading-chat-float-compact");
+        if (!wholeBar && target.closest("button, input, textarea, select, a, .reading-chat-float-body, .reading-char-picker")) return;
         setIsDragging(true);
         chatDragRef.current = {
             pointerId: e.pointerId,
@@ -1790,17 +1831,20 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             originY: chatFloatY,
         };
         chatMovedRef.current = false;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
+        if (!target.closest(".reading-chat-float-compact")) e.currentTarget.setPointerCapture?.(e.pointerId);
     };
 
     const handleChatDragMove = (e: React.PointerEvent<HTMLElement>) => {
         const drag = chatDragRef.current;
         if (!drag || drag.pointerId !== e.pointerId) return;
+        // 滑鼠在外面放開、沒收到放開的通知：不接著拖
+        if (e.pointerType === "mouse" && e.buttons === 0) { chatDragRef.current = null; setIsDragging(false); return; }
         const nextX = drag.originX + (e.clientX - drag.startX);
         const nextY = drag.originY + (e.clientY - drag.startY);
         const dragThreshold = e.pointerType === "touch" ? 12 : 6;
         if (!chatMovedRef.current && (Math.abs(nextX - drag.originX) > dragThreshold || Math.abs(nextY - drag.originY) > dragThreshold)) {
             chatMovedRef.current = true;
+            e.currentTarget.setPointerCapture?.(e.pointerId);
         }
         if (chatMovedRef.current) {
             // 拖拽過程中就約束在螢幕內，懸浮元素永不滑出螢幕外
@@ -1891,7 +1935,8 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             chatMovedRef.current = false;
             return;
         }
-        chatMovedRef.current = false;
+        // 放開後緊接著的那一下點按不算數，之後的照常
+        setTimeout(() => { if (!chatDragRef.current) chatMovedRef.current = false; }, 50);
 
         let target = clampChatOffset({ x: chatOffset.x, y: chatOffset.y });
         if (!chatExpanded) {
@@ -1916,7 +1961,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
 
     const chatFloatingStyle = {
         transform: `translate3d(${chatOffset.x}px, ${chatFloatY}px, 0)`,
-        transition: isDragging ? 'none' : 'transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), width 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), height 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), border-radius 0.3s ease-out',
+        transition: isDragging ? 'none' : 'opacity 0.2s, visibility 0.2s, transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), width 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), height 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), border-radius 0.3s ease-out',
     };
 
     useEffect(() => {
@@ -1984,7 +2029,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             parseFloat(annotationMeasureStyle.marginBottom || "0");
         const chapterAnnotations = annotations.filter((annotation) => annotation.chapterIndex === chapterIndex);
         const annotationSignature = chapterAnnotations
-            .map((annotation) => `${annotation.id}:${annotation.content.length}:${isAnnotationTranslationExpanded(annotation.id) ? 1 : 0}`)
+            .map((annotation) => `${annotation.id}:${annotation.content}:${isAnnotationTranslationExpanded(annotation.id) ? 1 : 0}`)
             .join("|");
         const paragraphCharCount = currentChapter.paragraphs.reduce((sum, paragraph) => sum + paragraph.length, 0);
         const paginationSignature = [
@@ -2118,6 +2163,8 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
 
     const txtTotalPages = txtPagesReadyForCurrentChapter ? txtPages.length : 1;
 
+    useReadingTogether({ book, companionId, chapters, chapterIndex: shownChapterIndex, annotations, body: scrollRef, mode: isPdf ? "pdf" : isVertical ? "vertical" : isScrollMode ? "scroll" : "page", pdfPage: pdfCurrentPage, page: txtPage, pages: txtPagesReadyForCurrentChapter ? txtPages : null });
+
     const navigateWithFlip = useCallback((direction: 'forward' | 'backward') => {
         // 上一頁的動畫還在跑也能接著翻（新的一頁從頭播）；下一章還沒排好版時才先擋
         if (isPdf || !txtPagesReadyForCurrentChapter) return;
@@ -2132,7 +2179,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         setFlipAnim({ direction, items: currentItems, id: ++flipIdRef.current });
 
         if (direction === 'forward') {
-            if (txtPage < txtTotalPages - 1) setTxtPage(p => p + 1);
+            if (txtPage < txtTotalPages - 1) setTxtPage(p => Math.min(p + 1, txtTotalPages - 1));
             else goToChapter(chapterIndex + 1);
         } else {
             if (txtPage > 0) setTxtPage(p => p - 1);
@@ -2209,7 +2256,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         if (isVertical && fullSlipSpotRef.current !== null) scrollPosition = fullSlipSpotRef.current;
         const progress: ReadingProgress = {
             bookId: book.id,
-            chapterIndex,
+            chapterIndex: isPdf ? shownChapterIndex : chapterIndex,
             scrollPosition,
             companionCharacterId: savedCompanionId || undefined,
             progressFraction,
@@ -2224,7 +2271,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             lastReadAt: new Date().toISOString(),
         };
         saveProgress(progress);
-    }, [book.id, chapterIndex, chapters.length, chaptersLoaded, savedCompanionId, isPdf, isScrollMode, isVertical, pdfCurrentPage, pdfTotalPages, previewing, scrollFraction, txtPage, txtTotalPages]);
+    }, [book.id, chapterIndex, chapters.length, chaptersLoaded, savedCompanionId, isPdf, isScrollMode, isVertical, pdfCurrentPage, pdfTotalPages, previewing, scrollFraction, shownChapterIndex, txtPage, txtTotalPages]);
 
     useEffect(() => {
         if (!txtPagesReadyForCurrentChapter) return;
@@ -2282,6 +2329,9 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                         oldScrollTop: body.scrollTop,
                         removedHeight: prevMetrics ? prevMetrics.height : 0,
                     };
+                    // 新的一章從頭算；不改的話會拿上一章的「讀完」去存
+                    scrollFractionRef.current = 0;
+                    setScrollFraction(0);
                     setChapterIndex(ci + 1);
                     return;
                 }
@@ -2420,12 +2470,18 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         }
     }, [isScrollMode, chapterIndex, windowChapters, chaptersLoaded, annotations, txtLayoutVersion, book.id, layoutKey, restoreSpot, scrollToChapterFraction]);
 
+    const annotationSwipeRef = useRef(false);
+    useEffect(() => { if (annotationMenu) annotationSwipeRef.current = true; }, [annotationMenu]);
+
     // Swipe handlers for TXT
     const handleTouchStart = (e: React.TouchEvent) => {
+        annotationSwipeRef.current = false;
         touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     };
 
     const handleTouchEnd = (e: React.TouchEvent) => {
+        // 長按叫出選單後手指滑開才放：不算翻頁
+        if (annotationSwipeRef.current) return;
         const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
         const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
         if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
@@ -2525,7 +2581,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                             <div
                                 key={c.characterId}
                                 className="chat-contact-item"
-                                onClick={() => { setCompanionId(c.characterId); closeCharPicker(); generatedBatchesRef.current.clear(); prefetchedBatchStartRef.current = -1; }}
+                                onClick={() => { setCompanionId(c.characterId); pickReadingCompanion(c.characterId, book.id); closeCharPicker(); generatedBatchesRef.current.clear(); prefetchedBatchStartRef.current = -1; }}
                             >
                                 <div className="chat-contact-avatar"
                                     style={companionId === c.characterId ? { outline: "3px solid var(--c-success)", outlineOffset: "2px" } : undefined}
@@ -2559,8 +2615,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                             onCurrentPage={setPdfCurrentPage}
                             jumpToPage={pdfJumpPage}
                             onJumpComplete={handlePdfJumpComplete}
-                            onCopyAnnotation={copyToClipboard}
-                            onDeleteAnnotation={requestDeleteAnnotation}
+                            onAnnotationMenu={setAnnotationMenu}
                             zoom={readingConfig.pdfZoom ?? 1}
                             preloadRadius={readingConfig.pdfPreloadRadius ?? 3}
                             preloadEnabled={readingConfig.pdfPreloadEnabled !== false}
@@ -2665,6 +2720,18 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
 
             {/* 沉浸時的頁碼：分頁的在頁底空白處；連續捲動的底下都是字，放在標題那一列 */}
             {!isPdf && !isScrollMode && pageNumber}
+            {annotationMenu && (
+                <ReadingAnnotationMenu
+                    press={annotationMenu}
+                    onCopy={() => {
+                        const annotation = annotations.find((item) => item.id === annotationMenu.id);
+                        if (annotation) copyToClipboard(annotation.content);
+                        setAnnotationMenu(null);
+                    }}
+                    onDelete={() => requestDeleteAnnotation(annotationMenu.id)}
+                    onClose={() => setAnnotationMenu(null)}
+                />
+            )}
 
             {/* 註釋浮窗：點選上標彈出，不跳頁 */}
             {activeFootnote && (
@@ -2774,6 +2841,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                 <button
                     onClick={handleChatLaunchClick}
                     className="reading-chat-launch"
+                    data-tucked={immersive && !isDragging ? "" : undefined}
                     aria-label="開啟聊天懸浮窗"
                     title="開啟聊天懸浮窗"
                     style={chatFloatingStyle}
@@ -2792,6 +2860,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
 
             {showChat && (
                 <div
+                    data-tucked={immersive && !chatExpanded && !isDragging && !showCharPicker ? "" : undefined}
                     className={`reading-chat-float ${chatExpanded ? "reading-chat-float-expanded" : ""}${chatClosing ? " reading-chat-float--closing" : ""}`}
                     style={chatFloatingStyle}
                     onPointerDown={handleChatDragStart}
@@ -2803,8 +2872,8 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                         <div className="reading-chat-float-compact">
                             <button
                                 type="button"
-                                onPointerDown={(e) => e.stopPropagation()}
                                 onClick={() => {
+                                    if (shouldIgnoreChatAction()) return;
                                     if (showCharPicker) { closeCharPicker(); return; }
                                     void refreshCompanionOptions();
                                     setShowCharPicker(true);
@@ -2821,14 +2890,13 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                             <button
                                 type="button"
                                 className="reading-chat-float-trigger"
-                                onPointerDown={(e) => e.stopPropagation()}
                                 onClick={() => {
+                                    if (shouldIgnoreChatAction()) return;
                                     if (!companionId) {
                                         void refreshCompanionOptions();
                                         setShowCharPicker(true);
                                         return;
                                     }
-                                    if (shouldIgnoreChatAction()) return;
                                     setChatExpanded(true);
                                     closeCharPicker();
                                 }}
@@ -2850,14 +2918,14 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                                 </div>
                                 <div className="reading-chat-float-header-copy">
                                     <span className="reading-chat-float-title">和{companion?.name || "AI"}討論該章節</span>
-                                    <span className="reading-chat-float-subtitle">拖拽任意位置移動</span>
+                                    <span className="reading-chat-float-subtitle">按住這裡可以移動</span>
                                 </div>
                                 <button type="button" onClick={() => { if (shouldIgnoreChatAction()) return; setChatExpanded(false); }} className="reading-chat-float-close" aria-label="收起聊天視窗"><ChevronDown size={18} strokeWidth={2} /></button>
                                 <button type="button" onClick={() => { if (shouldIgnoreChatAction()) return; handleCloseChat(); }} className="reading-chat-float-close" aria-label="關閉聊天懸浮窗"><Minus size={18} strokeWidth={2} /></button>
                             </div>
                             <div ref={chatListRef} className="reading-chat-float-body" onClick={() => {
                                 if (activeMessageId || readingMessageMenu) closeReadingMessageMenu();
-                                if (activeAnnotationId) setActiveAnnotationId(null);
+                                if (annotationMenu) setAnnotationMenu(null);
                             }} onScroll={() => {
                                 if (readingMessageMenu) closeReadingMessageMenu();
                             }}>
@@ -2875,7 +2943,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                                             e.preventDefault();
                                             e.stopPropagation();
                                             cancelReadingMessageLongPress();
-                                            setActiveAnnotationId(null);
+                                            setAnnotationMenu(null);
                                             setActiveMessageId(msg.id);
                                             setReadingMessageMenu({ messageId: msg.id, x: e.clientX, y: e.clientY });
                                         }}
@@ -2910,7 +2978,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                                 <input
                                     value={chatInput}
                                     onChange={e => setChatInput(e.target.value)}
-                                    onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
+                                    onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); handleSend(); } }}
                                     placeholder="輸入訊息..."
                                     className="ui-input flex-1"
                                     disabled={chatting}

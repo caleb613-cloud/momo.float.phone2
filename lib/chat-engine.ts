@@ -125,7 +125,7 @@ import { buildReplyCountRule } from "./reply-count";
 import { buildOpenerHint, buildRhythmHint } from "./chat-rhythm";
 import { todayLines } from "./date-anchors";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
-import { buildTaiwanPhrasingLine } from "./taiwan-phrasing";
+import { chatTone, withChatTone } from "./tone-rule";
 import { buildCharLanguageLine } from "./char-language";
 import { buildCareLines, buildEraTimeLine, buildFollowUpLine, buildProactiveFollowUpLine, buildInnerThoughtCarryLine, buildNowBlock, computeGapBeforeLatestUserTurn } from "./chat-alive";
 import { characterWeekStart, buildRoutineNowLines, isChatHeated, loadCharRoutine, loadScheduleHints, scheduleTimeZoneOf } from "./char-routine";
@@ -2196,7 +2196,6 @@ export function buildPrivateChatRealWorldParts(input: {
             } catch { /* 一起看段落失敗不影響回覆 */ }
         }
         try {
-            realWorldBlocks.push(buildTaiwanPhrasingLine(input.isOfflineMode));
             realWorldBlocks.push(buildCharLanguageLine(character.id));
         } catch { /* 用語段落失敗不影響回覆 */ }
     }
@@ -2493,15 +2492,15 @@ export function renderPrivateChatTailSection(
             return offer ? [offer] : [];
         }
         case "personaAnchor":
-            // 回話前的人設提醒：緊貼最新訊息，從角色卡與關係設定自動摘
-            return [buildPersonaAnchor({
+            // 回話前的人設提醒：緊貼最新訊息，從角色卡與關係設定自動摘；用詞和口氣接在一起，放在整包最後面
+            return [[buildPersonaAnchor({
                 character,
                 userName,
                 aiSelf,
                 aiSelfModel: aiSelf ? resolveAiSelfModelName(character.id) : undefined,
                 conflict: isChatHeated(historyForPrompt) || countRecentApologies(historyForPrompt) >= 2,
                 alreadySaid: state.realWorldMessage,
-            })];
+            }), chatTone()].filter(Boolean).join("\n\n")];
     }
 }
 
@@ -2703,6 +2702,7 @@ export async function buildChatPromptMessages(
     const shortTerm = prepareShortTermContext(character.id, resolvedAppId, {
         history: historyForPrompt,
         includeDirectChatEntries: isOfflineMode,
+        includeReading: !session.isGroup && resolvedAppId === "chat",
         includeNativeToolHistory: usesNativeActions,
         excludeOfflineSessionId: options?.excludeOfflineSessionId,
         promptTimestampOptions,
@@ -2925,6 +2925,8 @@ export async function buildChatPromptMessages(
     }
     // 線下不接：那段要求「只回一句簡短的話」，跟線下的篇幅與格式打架
     if (!proactiveTurn && !isOfflineMode) appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt, effectiveAppTags);
+    // 用詞和口氣：線上接在回話前的提醒後面，線下接在這一輪的寫法後面；後面又接了別的就移到最後
+    withChatTone(llmMessages);
     recordPromptSplit(llmMessages, character.name);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled, privateTail: session.isGroup ? undefined : privateTail };

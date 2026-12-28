@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback, useContext } from "react";
+import { useState, useEffect, useCallback, useContext, useRef } from "react";
 import { canvasToSmallDataUrl } from "@/lib/canvas-encode";
 import { Plus, User, Trash2, FileEdit, AlertCircle, Camera, Link, X, Check } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
-import { loadUserIdentities, saveUserIdentities } from "@/lib/settings-storage";
+import { ensureGlobalBindingDefaults, loadUserIdentities, saveUserIdentities } from "@/lib/settings-storage";
 import { commitDraft } from "@/lib/settings-drafts";
 import { describeDeleteImpact } from "@/lib/settings-delete-notice";
 import { Input } from "@/components/ui/form";
@@ -75,13 +75,22 @@ export function UserIdentitySettings() {
         setDraft(newIdentity);
     }, []);
 
+    /** 每開一次編輯換一號：上一次選的圖讀得慢，不放進這一次 */
+    const editTurnRef = useRef(0);
+    useEffect(() => { editTurnRef.current += 1; }, [draft?.id]);
+
     const closeEditor = () => {
         setIsNewIdentity(false);
         setDraft(null);
     };
 
     const saveDraft = () => {
-        if (draft) setIdentities(commitDraft(loadUserIdentities(), draft, "start"));
+        if (draft) {
+            // 新的一張放在最前面：先把現在正在用的定下來，不因為多了一張就換人
+            ensureGlobalBindingDefaults();
+            setIdentities(commitDraft(loadUserIdentities(), draft, "start"));
+            ensureGlobalBindingDefaults();
+        }
         closeEditor();
     };
 
@@ -210,10 +219,13 @@ export function UserIdentitySettings() {
                                                     input.onchange = async () => {
                                                         const file = input.files?.[0];
                                                         if (!file) return;
+                                                        const turn = editTurnRef.current;
                                                         try {
                                                             const dataUrl = await fileToDataUrl(file);
-                                                            updateIdentity(identity.id, { avatarUrl: dataUrl });
-                                                        } catch { /* ignore */ }
+                                                            if (turn === editTurnRef.current) updateIdentity(identity.id, { avatarUrl: dataUrl });
+                                                        } catch {
+                                                            window.dispatchEvent(new CustomEvent("global-notice", { detail: "這張圖讀不出來，換一張試試" }));
+                                                        }
                                                     };
                                                     input.click();
                                                 }}

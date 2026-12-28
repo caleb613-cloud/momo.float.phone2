@@ -4259,15 +4259,21 @@
 .reading-annotation-interactive {
   position: relative;
 }
+/* 選單掛在閱讀畫面最外層，位置由 reading-annotation-menu.tsx 算；直排的書也維持橫排 */
 .reading-annotation-menu {
-  display: none;
   position: absolute;
-  left: 0;
-  bottom: -40px;
-  padding: 4px 0;
-}
-.reading-annotation-interactive .reading-annotation-menu {
+  z-index: 60;
   display: flex;
+  padding: 4px 0;
+  writing-mode: horizontal-tb;
+  touch-action: manipulation;
+}
+.reading-annotation-menu .ctx-menu-btn { min-height: 36px; }
+/* 長按是叫選單，不選字 */
+.reading-annotation-interactive, .reading-ann-pin, .reading-annotation-menu {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .reading-annotation-name {
   font-size: calc(9.9px*var(--app-text-scale,1));
@@ -4315,13 +4321,6 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-.reading-ann-pin-body .reading-annotation-menu[data-open="true"] {
-  display: flex;
-  position: static;
-  margin-top: 6px;
-  padding: 4px 0;
-  align-self: flex-start;
 }
 .reading-annotation-text {
   font-family: var(--reading-font-family, var(--app-font-family));
@@ -4521,6 +4520,9 @@
 .reading-chat-launch:active {
   transform: scale(0.92);
 }
+/* 工具列收起來時陪讀頭像和收合的聊天條一起收，不蓋住正文；底下的字照常能點、能選、能翻頁 */
+:is(.reading-chat-launch, .reading-chat-float)[data-tucked] { opacity: 0; visibility: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { :is(.reading-chat-launch, .reading-chat-float) { transition: none !important; } }
 .reading-chat-float {
   position: absolute;
   left: 12px;
@@ -4579,6 +4581,7 @@
 .reading-chat-send-btn {
   touch-action: manipulation;
 }
+.reading-chat-float-compact > button { touch-action: none; }
 .reading-chat-float-close {
   border: none;
   background: transparent;
@@ -7560,8 +7563,8 @@
   height: 32px;
   border-radius: 50%;
 }
-/* One avatar per run. Its column keeps the original double-tap gesture. */
-.chat-room-wrapper .chat-msg-wrapper[data-follow-up] > .chat-msg-avatar:not(:active) { opacity: 0; }
+/* One avatar per run. Its column keeps the original double-tap gesture, but the hidden face never shows, not even while pressed. */
+.chat-room-wrapper .chat-msg-wrapper[data-follow-up] > .chat-msg-avatar { opacity: 0; -webkit-tap-highlight-color: transparent; }
 .chat-room-wrapper .chat-msg-content-wrap { position: relative; max-width: 76%; }
 .chat-room-wrapper .chat-group-sender-name {
   color: var(--c-text);
@@ -7908,7 +7911,6 @@
   padding: 16px 12px 14px;
 }
 /* 以前整頁高的排法，只在換算舊的閱讀位置時量一下 */
-.reading-vertical .reading-annotation-menu { writing-mode: horizontal-tb; }
 .reading-vertical .reading-slips-full .reading-annotation {
   height: auto;
   max-height: none;

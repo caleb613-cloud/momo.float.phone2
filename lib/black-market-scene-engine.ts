@@ -1,5 +1,6 @@
 import { lengthLimitRule } from "./length-limits";
 import { loadCharacters } from "./character-storage";
+import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { nextPaint } from "./next-paint";
 import { unwrapModelFence } from "./model-wrap";
 import type { Character } from "./character-types";
@@ -20,6 +21,7 @@ import {
   endBlackMarketSceneSession,
   getBlackMarketSceneSession,
   loadBlackMarketState,
+  trimBlackMarketSceneMessagesFrom,
   recordBlackMarketTheaterProjectionEvent,
 } from "./black-market-storage";
 import type { BlackMarketOwnedTheater, BlackMarketSceneMessage, BlackMarketSceneSession, BlackMarketTheaterTemplate } from "./black-market-types";
@@ -196,22 +198,36 @@ async function buildScenePromptMessages(session: BlackMarketSceneSession, templa
   return { messages, configs };
 }
 
-export async function generateBlackMarketSceneReply(sessionId: string, userText: string): Promise<BlackMarketSceneGenerationResult> {
+/** 等的時候場次被丟棄、結束、改過劇情，或角色刪了：回來的東西對不上現在這一場，不能寫 */
+function assertSceneUnchanged(before: BlackMarketSceneSession): void {
+  if (isCharacterGone(before.characterId)) throw new ChatEngineError(CHARACTER_GONE_MESSAGE);
+  const now = getBlackMarketSceneSession(before.id);
+  if (!now) throw new ChatEngineError("這場小劇場已經丟棄了，沒有寫入。");
+  const [a, b] = [before.messages.at(-1), now.messages.at(-1)];
+  if (now.status !== "active" || now.messages.length !== before.messages.length || a?.id !== b?.id || a?.content !== b?.content) throw new ChatEngineError("等的時候劇情有變動，這次的結果沒有寫入。");
+}
+
+/** replaceFrom：重試某一則回覆。從那一則起的先不動，新的回覆寫得進去時才一起換掉 */
+export async function generateBlackMarketSceneReply(sessionId: string, userText: string, { replaceFrom }: { replaceFrom?: string } = {}): Promise<BlackMarketSceneGenerationResult> {
   const current = getBlackMarketSceneSession(sessionId);
   if (!current) throw new ChatEngineError("小劇場對話不存在。");
   if (current.status !== "active") throw new ChatEngineError("小劇場已經結束。");
   const owned = findOwnedTheater(current.localTheaterId);
   if (!owned) throw new ChatEngineError("暗櫃中沒有找到這份夜間檔案。");
 
-  let withUser = current;
+  const cut = replaceFrom ? current.messages.findIndex(message => message.id === replaceFrom) : -1;
+  if (replaceFrom && cut < 0) throw new ChatEngineError("找不到要重試的回覆。");
+  let withUser = cut < 0 ? current : { ...current, messages: current.messages.slice(0, cut) };
   const lastMessage = current.messages[current.messages.length - 1];
-  if (!(lastMessage?.role === "user" && lastMessage.content === userText)) {
+  if (cut < 0 && !(lastMessage?.role === "user" && lastMessage.content === userText)) {
     const appended = appendBlackMarketSceneMessage(sessionId, "user", userText);
     if (!appended) throw new ChatEngineError("無法寫入玩家行動。");
     withUser = appended;
   }
 
+  const stored = cut < 0 ? withUser : current;
   const { messages, configs } = await buildScenePromptMessages(withUser, owned.templateSnapshot);
+  assertSceneUnchanged(stored);
   const userName = withUser.userName || resolveUserIdentity(withUser.characterId, BLACK_MARKET_BINDING_APP_ID)?.name || "使用者";
   const reply = await sendLLMRequest(configs.apiConfig, configs.preset, messages, configs.regexes, {
     characterName: withUser.characterName,
@@ -221,6 +237,8 @@ export async function generateBlackMarketSceneReply(sessionId: string, userText:
     appTags: BLACK_MARKET_PROMPT_TAGS,
   });
 
+  assertSceneUnchanged(stored);
+  if (replaceFrom && reply.trim()) trimBlackMarketSceneMessagesFrom(sessionId, replaceFrom);
   const updated = appendBlackMarketSceneMessage(sessionId, "assistant", reply);
   if (!updated) throw new ChatEngineError("無法寫入角色回覆。");
 
@@ -281,8 +299,11 @@ export async function summarizeAndRecordBlackMarketScene(sessionId: string): Pro
   if (!summary) throw new ChatEngineError(result.error || "記憶總結為空。");
   if (result.wasTruncated) throw new ChatEngineError("記憶沒收完整，這次沒有寫入，小劇場還在，可以再按一次。");
 
-  const ended = endBlackMarketSceneSession(sessionId, summary);
-  const finalSession = ended ?? session;
+  const now = getBlackMarketSceneSession(sessionId);
+  // 同一場剛剛已經寫過了：用那一份，不再寫一次
+  if (now?.status === "ended" && now.summaryWrittenAt) return { session: now, summary: now.summary || "" };
+  assertSceneUnchanged(session);
+  const finalSession = endBlackMarketSceneSession(sessionId, summary) ?? session;
   const timestamp = finalSession.endedAt || new Date().toISOString();
   recordBlackMarketTheaterProjectionEvent({
     sessionId,

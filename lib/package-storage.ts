@@ -1,6 +1,7 @@
 // lib/package-storage.ts — 包裹追蹤：包裹資料 + BYOK 金鑰的本機儲存。
 //
-// 資料只存在這支手機的本機 KV（IndexedDB）裡，不上傳、不備份到任何伺服器。
+// 資料只存在這支手機的本機 KV（IndexedDB）裡，不上傳；雲端備份不帶（modules.ts 的
+// CLOUD_EXCLUDED_KV_KEYS），她自己匯出的備份檔才有。
 // Ship24 / 17TRACK 的 API 金鑰由使用者自行在 App 內填入（BYOK），程式碼裡
 // 絕對不內建任何金鑰；查詢時金鑰只隨該次請求傳給官方 API（經由
 // /api/package-track 轉發，伺服器不儲存金鑰）。
@@ -62,6 +63,8 @@ export interface PackageParcel {
   /** 以物流單號為 key 的各次查詢快照 */
   snapshots: Record<string, PackageTrackingSnapshot>;
   lastError?: string | null;
+  /** 每個單號各自上一次查詢失敗的原因；那個單號查到了就拿掉 */
+  numberErrors?: Record<string, string>;
 }
 
 /** 使用者自行填入的第三方 API 金鑰（BYOK）。空字串 = 未設定。 */
@@ -72,8 +75,11 @@ export interface PackageApiKeys {
 
 const PARCELS_KEY = "ai_phone_package_parcels_v1";
 const KEYS_KEY = "ai_phone_package_keys_v1";
+/** 讀不懂的包裹存檔另外放：這一格也不進雲端備份 */
+const UNREADABLE_KEY = "ai_phone_package_unreadable_v1";
 registerKvMigration(PARCELS_KEY);
 registerKvMigration(KEYS_KEY);
+registerKvMigration(UNREADABLE_KEY);
 
 export function createPackageId(): string {
   return `pkg_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -119,9 +125,10 @@ export function loadParcels(): PackageParcel[] {
         archived: p.archived === true,
         snapshots: p.snapshots && typeof p.snapshots === "object" ? p.snapshots : {},
         lastError: typeof p.lastError === "string" ? p.lastError : undefined,
+        numberErrors: p.numberErrors && typeof p.numberErrors === "object" ? p.numberErrors : undefined,
       }));
   } catch {
-    keepUnreadableSave(PARCELS_KEY);
+    keepUnreadableSave(PARCELS_KEY, UNREADABLE_KEY);
     return [];
   }
 }
@@ -134,6 +141,18 @@ export function saveParcels(parcels: PackageParcel[]): void {
 }
 
 export const PARCELS_CHANGED_EVENT = "float-package-parcels-changed";
+export const PACKAGE_PARCELS_KEY = PARCELS_KEY;
+
+/** 從最新的存檔改整份清單（新增、刪除、同一個單號的結果一起寫）：畫面上那份可能是舊的，整個存回去會蓋掉別處剛改的 */
+export function changeParcels(change: (latest: PackageParcel[]) => PackageParcel[]): PackageParcel[] {
+  const next = change(loadParcels());
+  saveParcels(next);
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(PARCELS_CHANGED_EVENT));
+  return next;
+}
+
+/** 這個包裹現在的單號，兩格一樣的只算一個 */
+export const parcelNumbers = (parcel: PackageParcel): string[] => [...new Set([parcel.trackingNumber, parcel.lastMileNumber].filter((n): n is string => Boolean(n)))];
 
 /**
  * 改一個包裹：每次都從最新的存檔改起。查詢要等好幾秒，等的時候別的單號可能已經查完、
@@ -142,10 +161,7 @@ export const PARCELS_CHANGED_EVENT = "float-package-parcels-changed";
 export function patchParcel(id: string, patch: (parcel: PackageParcel) => PackageParcel): PackageParcel[] {
   const parcels = loadParcels();
   if (!parcels.some(p => p.id === id)) return parcels;
-  const next = parcels.map(p => (p.id === id ? patch(p) : p));
-  saveParcels(next);
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(PARCELS_CHANGED_EVENT));
-  return next;
+  return changeParcels(latest => latest.map(p => (p.id === id ? patch(p) : p)));
 }
 
 export function loadPackageApiKeys(): PackageApiKeys {
@@ -168,19 +184,29 @@ export function savePackageApiKeys(keys: PackageApiKeys): void {
   kvSet(KEYS_KEY, JSON.stringify({ ship24: keys.ship24.trim(), track17: keys.track17.trim() }));
 }
 
-/** 該包裹目前最新的快照（主單號優先，其次為最後一哩單號；都沒有回傳 null） */
+/** 這個單號查過的快照；沒查過是 null（單號可以是任何英數字，像 toString，不能直接拿來取值） */
+export function snapshotOf(parcel: PackageParcel, trackingNumber: string): PackageTrackingSnapshot | null {
+  return Object.prototype.hasOwnProperty.call(parcel.snapshots, trackingNumber) ? parcel.snapshots[trackingNumber] ?? null : null;
+}
+
+/** 末端單號已經有動靜的狀態 */
+const LAST_MILE_MOVING: ReadonlySet<PackageStatus> = new Set<PackageStatus>(["in_transit", "out_for_delivery", "pickup", "exception"]);
+
+/**
+ * 該包裹目前走到哪：先看主單號，沒查過就看末端單號，都沒有回 null。
+ * 有兩段的，主段送達只是到了轉運倉，要看末端那一段（還沒查過就是 null，不說已送達）；
+ * 末端已經在配送、待取件時也看末端，才不會錯過取件。
+ */
 export function latestSnapshot(parcel: PackageParcel): PackageTrackingSnapshot | null {
-  const main = parcel.snapshots[parcel.trackingNumber];
-  if (main) return main;
-  if (parcel.lastMileNumber) {
-    const lastMile = parcel.snapshots[parcel.lastMileNumber];
-    if (lastMile) return lastMile;
-  }
-  return null;
+  const main = snapshotOf(parcel, parcel.trackingNumber);
+  if (!parcel.lastMileNumber || parcel.lastMileNumber === parcel.trackingNumber) return main;
+  const last = snapshotOf(parcel, parcel.lastMileNumber);
+  if (!main || main.status === "delivered") return last;
+  return last && main.status !== "pickup" && LAST_MILE_MOVING.has(last.status) ? last : main;
 }
 
 /** 真的送到了：有填末端單號的，兩個單號都送達才算（跨境包裹會先顯示送達轉運倉） */
 export function isFullyDelivered(parcel: PackageParcel): boolean {
   const numbers = [parcel.trackingNumber, parcel.lastMileNumber].filter((n): n is string => !!n);
-  return numbers.length > 0 && numbers.every((n) => parcel.snapshots[n]?.status === "delivered");
+  return numbers.length > 0 && numbers.every((n) => snapshotOf(parcel, n)?.status === "delivered");
 }

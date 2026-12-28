@@ -9,7 +9,7 @@ import { isMemoryCategory } from "./memory-types";
 import type { LinkMap } from "./memory-links";
 import { saysDifferentThing } from "./memory-same-thing";
 import type { EmotionPoint, MemoryMood, MemoryRoom } from "./memory-rooms";
-import { ROOM_WEIGHTS, isDormant, isMemoryMood, isMemoryRoom, isPinned, pickRumination, pinnedUntilOf, primingMultiplier, roomDecay, roomOf } from "./memory-rooms";
+import { ROOM_WEIGHTS, isDormant, isMemoryMood, isMemoryRoom, isPinned, pickRumination, pinnedUntilOf, primingMultiplier, roomDecay, scoringRoom } from "./memory-rooms";
 
 export type ScoreWeights = { similarity: number; recency: number; importance: number };
 
@@ -130,7 +130,7 @@ export function isDigestedMemory(entry: MemoryEntry): boolean {
 export function effectiveImportance(entry: MemoryEntry, recall: RecallInfo | undefined, now: number): number {
     let value = clamp01(entry.importance);
     if (recall && recall.days > 0) value += Math.min(0.2, recall.days * 0.04);
-    value *= roomDecay(entry, recall?.last, now);
+    value *= roomDecay(entry, recall?.last, now, recall?.days);
     if (isDigestedMemory(entry)) value *= 0.5;
     if (isDormant(entry)) value *= 0.5;
     return clamp01(value);
@@ -282,7 +282,7 @@ export function rankLongTermMemories(entries: MemoryEntry[], options: RankOption
     // 每個房間看重的不一樣（見 memory-rooms 的 ROOM_WEIGHTS）；有向量時相關度＝向量 85%＋關鍵字 15%，沒有就只看關鍵字
     const scoreAll = (relevanceOf: (entry: MemoryEntry, i: number) => number) => entries
         .map((entry, i) => {
-            const base = boostOf(entry) + primed(entry, roomWeightedScore(roomOf(entry, now), relevanceOf(entry, i),
+            const base = boostOf(entry) + primed(entry, roomWeightedScore(scoringRoom(entry, now, recallOf(entry)?.days), relevanceOf(entry, i),
                 effectiveRecency(entry, recallOf(entry), now), effectiveImportance(entry, recallOf(entry), now)));
             return { entry, score: Math.max(base, floorOf(entry)) };
         })
@@ -581,8 +581,8 @@ const cognitionText = (item: unknown): string => {
     return typeof text === "string" || typeof text === "number" ? String(text).trim() : "";
 };
 
-/** 常駐認知和側寫：每句（正規化後）標的來源代號。整份都沒標回 null */
-export function parseCognitionSources(text: string): Map<string, string[]> | null {
+/** 常駐認知和側寫：每句（clean 整理、正規化後）標的來源代號。整份都沒標回 null */
+export function parseCognitionSources(text: string, clean: (line: string) => string = line => line): Map<string, string[]> | null {
     const data = extractJson(text, "{");
     const found = new Map<string, string[]>();
     const visit = (value: unknown) => {
@@ -590,7 +590,7 @@ export function parseCognitionSources(text: string): Map<string, string[]> | nul
         if (!value || typeof value !== "object") return;
         const record = value as Record<string, unknown>;
         if (typeof record.text === "string" && record.from !== undefined) {
-            found.set(normalizeForDedup(record.text), (Array.isArray(record.from) ? record.from : [record.from]).map(id => String(id).replace(/[\[\]\s]/g, "").toUpperCase()));
+            found.set(normalizeForDedup(clean(record.text)), (Array.isArray(record.from) ? record.from : [record.from]).map(id => String(id).replace(/[\[\]\s]/g, "").toUpperCase()));
             return;
         }
         Object.values(record).forEach(visit);

@@ -168,8 +168,13 @@ async function listExistingMedia(config: CloudBackupConfig, healthy?: CloudBacku
     }
   }
 
-  const listed = await listObjects(config, "media/", 2000).catch(() => []);
-  for (const object of listed) {
+  const listed = await listObjects(config, "media/", 2000).catch(() => null);
+  // 清單說有、雲端其實已經不見的：不沿用，這次重新傳（清單沒列完整時不下這個結論）
+  if (listed && listed.length < 2000) {
+    const present = new Set(listed.map(object => object.name.replace(/\/$/, "")));
+    for (const [ref, parts] of existing) if (parts.some(path => !present.has(path.replace(/^media\//, "").split("/")[0]))) existing.delete(ref);
+  }
+  for (const object of listed ?? []) {
     const name = object.name;
     const legacy = /^([a-f0-9]{64})\.bin$/i.exec(name);
     if (legacy) {
@@ -207,7 +212,8 @@ function manifestNameToCreatedAt(name: string): string {
 }
 
 export async function listCloudManifests(config: CloudBackupConfig): Promise<{ name: string; quarantine: boolean }[]> {
-  const objects = await listObjects(config, "manifests/", 200);
+  // 從最新的開始列：超過 200 份時被截掉的要是舊的
+  const objects = await listObjects(config, "manifests/", 200, { column: "name", order: "desc" });
   return objects
     .map((o) => ({ name: `manifests/${o.name}`, quarantine: o.name.startsWith("quarantine-") }))
     .filter((m) => m.name.endsWith(".json"))
@@ -429,6 +435,17 @@ async function runCloudBackupInternal(
   // List what's already uploaded once so unchanged media is never re-sent.
   const existingMedia = await listExistingMedia(config, healthy);
 
+  // 沿用舊分片前先看它還在不在；列不出來、或太多列不完就照舊當作在
+  const presentParts = new Map<DataModuleId, Set<string> | null>();
+  const partsStillThere = async (moduleId: DataModuleId, parts: string[]): Promise<boolean> => {
+    if (!presentParts.has(moduleId)) {
+      const listed = await listObjects(config, `modules/${moduleId}/`, 1000).catch(() => null);
+      presentParts.set(moduleId, listed && listed.length < 1000 ? new Set(listed.map(object => `modules/${moduleId}/${object.name}`)) : null);
+    }
+    const present = presentParts.get(moduleId);
+    return !present || parts.every(path => !path.startsWith(`modules/${moduleId}/`) || present.has(path));
+  };
+
   const totalSources = Math.max(1, modules.reduce((sum, module) => sum + module.sources.length, 0));
   let completedSources = 0;
   for (let i = 0; i < modules.length; i += 1) {
@@ -447,7 +464,7 @@ async function runCloudBackupInternal(
       onProgress({ percent: spanStart, detail: `讀取 ${label} · ${sourceLabel}…` });
 
       const collector = createMediaCollector();
-      const built = await buildSingleSourcePayload(dataModule, sourceIndex, { excludeMedia: options.excludeMedia }, collector);
+      const built = await buildSingleSourcePayload(dataModule, sourceIndex, { excludeMedia: options.excludeMedia, forCloud: true }, collector);
       if (built.warnings.length > 0) throw new Error(built.warnings.join("；"));
       let json: string | null = JSON.stringify(built.payload);
       built.payload = null as unknown as typeof built.payload;
@@ -456,6 +473,7 @@ async function runCloudBackupInternal(
       const bytes = utf8Bytes(json) + mediaBytes;
 
       let parts = existing.get(`${dataModule.id}|${hash}`);
+      if (parts?.length && !await partsStillThere(dataModule.id, parts)) parts = undefined;
       if (!parts || parts.length === 0) {
         onProgress({ percent: spanStart + span * 0.3, detail: `壓縮 ${label} · ${sourceLabel}…` });
         const sourceBlob = new Blob([json], { type: "application/json" });
@@ -591,6 +609,8 @@ async function runCloudBackupInternal(
  *  object no longer referenced by a retained manifest. */
 async function rotateAndGc(config: CloudBackupConfig, keep: number, justWritten: string): Promise<void> {
   const all = await listCloudManifests(config);
+  // 剛寫好的那份不在清單上：這份清單不可靠，這次什麼都不清
+  if (!all.some((m) => m.name === justWritten)) return;
   const healthy = all.filter((m) => !m.quarantine);
   const retained = healthy.slice(0, Math.max(2, keep));
   const retainedNames = new Set(retained.map((m) => m.name));
@@ -623,11 +643,14 @@ async function rotateAndGc(config: CloudBackupConfig, keep: number, justWritten:
 
   // The retained set is now known-good. Delete manifests we no longer keep
   // (older healthy + every quarantine) before sweeping their orphaned objects.
+  let kept = false;
   for (const m of all) {
     if (!retainedNames.has(m.name)) {
-      await removeObject(config, m.name).catch(() => undefined);
+      await removeObject(config, m.name).catch(() => { kept = true; });
     }
   }
+  // 有一份舊清單沒刪掉：它還看得到、還能拿來恢復，底下的檔案就不能清，下次再說
+  if (kept) return;
 
   // Delete module objects nobody references anymore.
   const moduleObjects = await listObjectsRecursive(config, "modules/");
@@ -904,7 +927,7 @@ async function restoreFromCloudManifestInternal(
         };
         try {
           markRestorePending(true);
-          const result = await importSource(payload.sources[sourceIndex], Boolean(options.overwrite), resolver, importProgress);
+          const result = await importSource(payload.sources[sourceIndex], Boolean(options.overwrite), resolver, importProgress, false, true);
           total.added += result.added;
           total.skipped += result.skipped;
           total.overwritten += result.overwritten;
@@ -918,7 +941,7 @@ async function restoreFromCloudManifestInternal(
     }
   }
   if (invalidMedia.size > 0) {
-    total.errors.push(`${invalidMedia.size} 個媒體物件缺失或損壞，部分圖片/檔案可能丟失`);
+    total.errors.push(`${invalidMedia.size} 個圖片或檔案在備份裡缺了或壞了，手機上原本有的會留著`);
   }
   // 記憶可能換了一批：記憶連結的補建從頭來，正在跑的放棄（連結本身不動）
   resetAllLinkBackfill();

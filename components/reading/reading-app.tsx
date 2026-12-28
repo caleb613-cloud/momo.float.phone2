@@ -30,6 +30,7 @@ type Props = { onClose: () => void };
 
 export default function ReadingApp({ onClose }: Props) {
     const [ready, setReady] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [activeBook, setActiveBook] = useState<Book | null>(null);
     const [appearance, setAppearance] = useState<ReadingAppearance>(DEFAULT_READING_APPEARANCE);
     /** 看書時正在調、還沒按完成的排版；關掉就回到 appearance */
@@ -78,8 +79,13 @@ export default function ReadingApp({ onClose }: Props) {
         }
     };
 
+    const openShelf = () => {
+        setLoadFailed(false);
+        return hydrateReadingStorage().then(() => setReady(true), () => setLoadFailed(true));
+    };
+
     useEffect(() => {
-        hydrateReadingStorage().then(() => setReady(true));
+        void openShelf();
         setAppearance(loadReadingAppearance());
         void loadReadingBackground().then((blob) => {
             updateBackgroundUrl(blob ? URL.createObjectURL(blob) : null);
@@ -184,6 +190,13 @@ export default function ReadingApp({ onClose }: Props) {
         setActiveBook(null);
     };
 
+    if (loadFailed) return (
+        <div className={`reading-app-surface absolute inset-0 z-[100] flex flex-col items-center justify-center gap-3 ${shelfStyles.shelf}`} role="alert">
+            <span className={shelfStyles.loading}>書架沒有打開，書都還在</span>
+            <button type="button" className="ui-btn ui-btn-primary" onClick={() => void openShelf()}>再試一次</button>
+            <button type="button" className="ui-btn ui-btn-outline" onClick={onClose}>返回</button>
+        </div>
+    );
     if (!ready) return <div className={`reading-app-surface absolute inset-0 z-[100] flex items-center justify-center ${shelfStyles.shelf}`} role="status"><span className={shelfStyles.loading}>載入中…</span></div>;
 
     return (
@@ -202,7 +215,8 @@ export default function ReadingApp({ onClose }: Props) {
             {/* 自己選的背景圖只給這一層，書架永遠是原本的牆 */}
             <div ref={viewerRef} className={`${bookStyles.layer}${backgroundUrl ? " reading-on-image" : ""}`} data-away={activeBook || flight ? undefined : ""} data-flight={flight ? "" : undefined} data-photo-ink={pagePhoto?.tone} data-own-ink={ownInkHalo ? "" : undefined} data-vertical={shown.writingMode === "vertical" ? "" : undefined} style={pagePhoto?.page ?? ownInkHalo} aria-hidden={!activeBook}>
                 {lastBookRef.current && (
-                    <ReadingViewer book={lastBookRef.current} onBack={closeBook} appearance={shown} fontFamily={fontFamily} previewing={layoutDraft !== null}
+                    /* 換一本就整個重來：上一本的章節、批註、頁碼、還在等的回覆都不會跑到這一本 */
+                    <ReadingViewer key={lastBookRef.current.id} book={lastBookRef.current} onBack={closeBook} appearance={shown} fontFamily={fontFamily} previewing={layoutDraft !== null}
                         onPreview={setLayoutDraft}
                         onSaveLayout={() => { if (layoutDraft) setAppearance(saveReadingAppearance(layoutDraft)); setLayoutDraft(null); }} />
                 )}

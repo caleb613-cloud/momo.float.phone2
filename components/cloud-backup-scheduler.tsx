@@ -30,19 +30,27 @@ export function CloudBackupScheduler() {
       }
     };
 
-    const tick = () => {
-      // 沒網路時不試：一定失敗，還會跳「備份失敗」；連上後馬上補
-      if (cancelled || backupRunning || navigator.onLine === false) return;
+    /** 現在該備份就回現在的設定；關掉了、還沒到時間都回 null */
+    const dueConfig = () => {
       const config = loadCloudBackupConfig();
-      if (!config.enabled || !isCloudBackupConfigured(config)) return;
+      if (!config.enabled || !isCloudBackupConfigured(config)) return null;
 
       const state = loadCloudBackupState();
       const dueMs = config.intervalHours * 3600_000;
       const last = state.lastCreatedAt ? Date.parse(state.lastCreatedAt) : 0;
-      if (Number.isFinite(last) && last > 0 && Date.now() - last < dueMs) return;
+      // 上次時間遠在未來（手機時間曾經調錯）不算剛備份過
+      return Number.isFinite(last) && last > 0 && Math.abs(Date.now() - last) < dueMs ? null : config;
+    };
+
+    const tick = () => {
+      // 沒網路時不試：一定失敗，還會跳「備份失敗」；連上後馬上補
+      if (cancelled || backupRunning || navigator.onLine === false || !dueConfig()) return;
 
       runWhenIdle(async () => {
         if (cancelled || backupRunning) return;
+        // 排到的時候再看一次：這中間可能關掉了，或換了別的專案
+        const config = dueConfig();
+        if (!config) return;
         backupRunning = true;
         try {
           // Cloud uploads are chunked, so large media is fine — always back up in full.

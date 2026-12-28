@@ -31,6 +31,8 @@ let _wakeLock: WakeLockSentinel | null = null;
 let _keepAliveAudio: HTMLAudioElement | null = null;
 
 let _keepAliveWanted = false; // 標記：想要保活但還沒獲得使用者手勢
+/** 每次開、關都換號：等到螢幕鎖時號碼不同就不算 */
+let _keepAliveTurn = 0;
 let _suspendedForCall = false; // 標記：因語音/視訊通話臨時暫停了保活
 
 function ensureAudioCreated() {
@@ -82,14 +84,20 @@ function onUserGesture() {
 
 async function startKeepAlive() {
     _keepAliveWanted = true;
+    const turn = ++_keepAliveTurn;
 
     // Wake Lock
     try {
         if ("wakeLock" in navigator) {
-            _wakeLock = await navigator.wakeLock.request("screen");
-            _wakeLock.addEventListener("release", () => { _wakeLock = null; });
+            const lock = await navigator.wakeLock.request("screen");
+            // 等鎖的時候關掉、離開、通話開始，或又重新開過一次：這把放掉
+            if (turn !== _keepAliveTurn) { void lock.release().catch(() => {}); return; }
+            _wakeLock?.release().catch(() => {});
+            _wakeLock = lock;
+            lock.addEventListener("release", () => { if (_wakeLock === lock) _wakeLock = null; });
         }
     } catch {}
+    if (turn !== _keepAliveTurn) return;
 
     // 準備音訊
     ensureAudioCreated();
@@ -103,6 +111,7 @@ async function startKeepAlive() {
 }
 
 function stopKeepAlive() {
+    _keepAliveTurn += 1;
     _keepAliveWanted = false;
     _suspendedForCall = false;
     _wakeLock?.release().catch(() => {});
@@ -123,6 +132,7 @@ function stopKeepAlive() {
  */
 export function suspendKeepAliveForCall() {
     if (!_keepAliveWanted) return;
+    _keepAliveTurn += 1;
     _suspendedForCall = true;
     _wakeLock?.release().catch(() => {});
     _wakeLock = null;

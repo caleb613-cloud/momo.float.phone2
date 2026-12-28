@@ -29,7 +29,9 @@ function clampNumber(value, fallbackValue, maxValue) {
 
 function compactText(value, maxLength) {
     var text = String(value == null ? "" : value).replace(/\\s+/g, " ").trim();
-    return text.length > maxLength ? text.slice(0, maxLength) + "..." : text;
+    if (text.length <= maxLength) return text;
+    var last = text.charCodeAt(maxLength - 1);
+    return text.slice(0, last >= 0xd800 && last <= 0xdbff ? maxLength - 1 : maxLength) + "...";
 }
 
 function compactDateTime(value) {
@@ -109,6 +111,10 @@ function buildChatLookups(steps) {
         charById: charById,
         contactByCharacterId: contactByCharacterId,
         sessionName: sessionName,
+        contactNickname: function (session) {
+            var contact = session && !session.isGroup ? contactByCharacterId.get(session.contactId) : null;
+            return contact && contact.nickname ? String(contact.nickname) : "";
+        },
         participantNames: participantNames
     };
 }
@@ -173,7 +179,8 @@ function formatIsoDate(date) {
 function parseIsoDate(value) {
     if (!looksLikeIsoDate(value)) return null;
     var date = new Date(String(value).slice(0, 10) + "T00:00:00");
-    return Number.isNaN(date.getTime()) ? null : date;
+    // 2 月 30 日這種不存在的日期會被自動往後推，要擋下來
+    return Number.isNaN(date.getTime()) || formatIsoDate(date) !== String(value).slice(0, 10) ? null : date;
 }
 
 function getWeekStartIso(date) {
@@ -434,6 +441,8 @@ function messageSender(message, session, lookups) {
     if (!message) return "";
     if (message.senderName) return message.senderName;
     if (message.role === "user") return "使用者";
+    if (message.role === "system") return "系統";
+    if (message.role === "tool" || message.mediaType === "tool_call" || message.mediaType === "tool_result") return "工具";
     if (session && session.isGroup && message.senderCharacterId) {
         var character = lookups.charById.get(message.senderCharacterId);
         if (character && character.name) return character.name;
@@ -443,7 +452,7 @@ function messageSender(message, session, lookups) {
 
 async function readSessionMessages(sessionId) {
     var db = await openIndexedDb("AiPhoneChatDB");
-    if (!db || !Array.from(db.objectStoreNames).includes("messages")) return [];
+    if (!db || !Array.from(db.objectStoreNames).includes("messages")) throw new Error("聊天記錄讀取失敗，不是沒有聊過，稍後再試");
     try {
         var transaction = db.transaction("messages", "readonly");
         var store = transaction.objectStore("messages");
@@ -462,27 +471,49 @@ async function readSessionMessages(sessionId) {
 
 var lookups = buildChatLookups(steps);
 var limit = clampNumber(input.limit, 30, 80);
-var target = compactText(input.sessionId || input.target || input.name, 160);
-var query = normalizeQuery(target);
 var exactSessionId = compactText(input.sessionId, 160);
+var namedTarget = compactText(input.target || input.name, 160);
+var target = exactSessionId || namedTarget;
 
-var matches = lookups.sessions.filter(function (session) {
-    if (exactSessionId && session.id === exactSessionId) return true;
-    if (!query) return false;
-    var name = lookups.sessionName(session).toLowerCase();
-    var participantText = lookups.participantNames(session).join(" ").toLowerCase();
-    return session.id === target
-        || String(session.contactId || "").toLowerCase() === query
-        || name === query
-        || name.includes(query)
-        || participantText.includes(query);
-});
+// 一層一層找：編號對得上的先，再來名字完全一樣的，最後才是名字裡有、群成員裡有。給了 sessionId 就不拿它去比名字
+function pickTier(tests) {
+    for (var index = 0; index < tests.length; index += 1) {
+        var found = lookups.sessions.filter(tests[index]);
+        if (found.length) return found;
+    }
+    return [];
+}
+var matches = exactSessionId ? lookups.sessions.filter(function (session) { return session.id === exactSessionId; }) : [];
+var sameName = false;
+if (!matches.length && namedTarget) {
+    var query = normalizeQuery(namedTarget);
+    var isNamed = function (session) { return lookups.sessionName(session).toLowerCase() === query || lookups.contactNickname(session).toLowerCase() === query; };
+    matches = pickTier([
+        function (session) { return session.id === namedTarget || String(session.contactId || "").toLowerCase() === query; },
+        isNamed,
+        function (session) { return lookups.sessionName(session).toLowerCase().includes(query) || lookups.contactNickname(session).toLowerCase().includes(query); },
+        function (session) { return lookups.participantNames(session).join(" ").toLowerCase().includes(query); }
+    ]);
+    sameName = matches.length > 1 && isNamed(matches[0]) && matches[0].id !== namedTarget;
+}
 
 matches.sort(function (a, b) {
-    if (a.id === exactSessionId) return -1;
-    if (b.id === exactSessionId) return 1;
     return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
 });
+
+if (sameName) {
+    return [
+        "有 " + matches.length + " 個會話都叫「" + namedTarget + "」，用 sessionId 指定要看哪一個：",
+        matches.slice(0, 8).map(function (session, index) {
+            return indexedLine(index, joinNonEmpty([
+                lookups.sessionName(session),
+                session.isGroup ? "群聊" : "私聊",
+                "sid=" + session.id,
+                compactDateTime(session.updatedAt || "")
+            ], " | "));
+        }).join("\\n")
+    ].join("\\n");
+}
 
 if (!target) {
     return [
@@ -522,10 +553,14 @@ var filtered = allMessages.filter(function (message) {
     if (!includeSystem && (message.role === "system" || message.role === "tool" || message.mediaType === "tool_call" || message.mediaType === "tool_result")) return false;
     return true;
 }).sort(function (a, b) {
-    var orderA = Number.isFinite(Number(a.order)) ? Number(a.order) : Number.MAX_SAFE_INTEGER;
-    var orderB = Number.isFinite(Number(b.order)) ? Number(b.order) : Number.MAX_SAFE_INTEGER;
-    if (orderA !== orderB) return orderA - orderB;
-    return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+    // 跟聊天頁同一種排法：兩則都有序號才比序號，不然比實際時間
+    var hasA = typeof a.order === "number" && Number.isFinite(a.order);
+    var hasB = typeof b.order === "number" && Number.isFinite(b.order);
+    if (hasA && hasB && a.order !== b.order) return a.order - b.order;
+    var diff = (new Date(a.createdAt).getTime() || 0) - (new Date(b.createdAt).getTime() || 0);
+    if (diff !== 0) return diff;
+    if (hasA !== hasB) return hasA ? -1 : 1;
+    return String(a.id || "").localeCompare(String(b.id || ""));
 });
 
 var selected = filtered.slice(-limit);
@@ -565,7 +600,7 @@ var rows = characters.map(function (character) {
         updatedAt: character.updatedAt || ""
     };
 }).filter(function (row) {
-    return matchesQuery(row, query, ["characterId", "name", "wechatID", "personality"]);
+    return matchesQuery(row, query, ["characterId", "name", "wechatID", "personality", "tags"]);
 }).sort(function (a, b) {
     return String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""));
 });
@@ -592,6 +627,9 @@ return [
 const CALENDAR_SCRIPT = `
 ${COMMON_HELPERS}
 
+if ((input.date && !parseIsoDate(input.date)) || (input.weekStart && !parseIsoDate(input.weekStart))) {
+    return "沒有這個日期：" + (input.date && !parseIsoDate(input.date) ? input.date : input.weekStart) + "，要用 YYYY-MM-DD";
+}
 var anchor = parseIsoDate(input.date) || parseIsoDate(input.weekStart) || new Date();
 var weekStart = parseIsoDate(input.weekStart) ? String(input.weekStart).slice(0, 10) : getWeekStartIso(anchor);
 var weekDates = getWeekDates(weekStart);
@@ -654,7 +692,10 @@ var raw = await readPhoneKv("ai_phone_shopping_state_v1");
 var state = parseJsonText(raw, { orders: [] });
 var orders = Array.isArray(state.orders) ? state.orders : [];
 var rows = orders.map(function (order) {
-    var shipping = Array.isArray(order.shippingTimeline) ? order.shippingTimeline : [];
+    // 下單時就把後面的時間也排好了，還沒到的不算
+    var shipping = (Array.isArray(order.shippingTimeline) ? order.shippingTimeline : []).filter(function (event) {
+        return event && !(new Date(event.timestamp).getTime() > Date.now());
+    });
     return {
         orderId: order.id || "",
         merchantLabel: order.merchantLabel || "",
@@ -693,7 +734,7 @@ return [
             ], " ");
         }).join(", ");
         var shipping = row.latestShipping ? joinNonEmpty([
-            row.latestShipping.time || "",
+            row.latestShipping.timeLabel || row.latestShipping.time || "",
             row.latestShipping.label || ""
         ], " ") : "";
         return indexedLine(index, joinNonEmpty([

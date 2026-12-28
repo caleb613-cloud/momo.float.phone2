@@ -5,6 +5,7 @@ import { ArrowUpToLine, Languages, Trash2 } from "lucide-react";
 import { BottomSheet } from "@/components/ui/modal";
 import {
     convertDraftToTraditional,
+    draftsToWorldBookEntries,
     mergeDraftWithPrevious,
     splitDraftKeys,
     type DocxEntryDraft,
@@ -34,8 +35,18 @@ export function WorldBookDocxPreview({
     const convert = async () => {
         setConverting(true);
         try {
-            const { draft: next, changed } = await convertDraftToTraditional(draft);
-            setDraft(next);
+            const sent = draft;
+            const { draft: next, changed } = await convertDraftToTraditional(sent);
+            // 轉換要一會兒：這中間改過的欄位、刪掉的條目照現在的，只換沒動過的
+            const pick = <T,>(now: T, before: T, after: T): T => now === before ? after : now;
+            setDraft(now => ({
+                ...now,
+                name: pick(now.name, sent.name, next.name),
+                entries: now.entries.map(entry => {
+                    const before = sent.entries.find(item => item.id === entry.id), after = next.entries.find(item => item.id === entry.id);
+                    return before && after ? { ...entry, title: pick(entry.title, before.title, after.title), keys: pick(entry.keys, before.keys, after.keys), content: pick(entry.content, before.content, after.content) } : entry;
+                }),
+            }));
             setConvertNote(changed ? "已轉成繁體" : "沒有需要轉換的簡體字");
         } catch {
             setConvertNote("轉換失敗，可以直接匯入後再手動修改");
@@ -44,7 +55,7 @@ export function WorldBookDocxPreview({
         }
     };
 
-    const count = draft.entries.length;
+    const count = draftsToWorldBookEntries(draft.entries).length; // 名稱和內容都空白的不會匯入，不算
     const canSave = count > 0 && draft.name.trim().length > 0;
 
     return (

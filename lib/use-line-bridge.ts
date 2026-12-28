@@ -25,6 +25,7 @@ function broadcastStatus() {
 export function useLineBridge() {
     const [bots, setBots] = useState<LineBotConfig[]>([]);
     const abortMap = useRef(new Map<string, AbortController>());
+    const leftRef = useRef(false);
 
     // 初始載入 + 監聽配置變更
     useEffect(() => {
@@ -34,6 +35,7 @@ export function useLineBridge() {
         return () => window.removeEventListener("line-config-changed", handler);
     }, []);
 
+    const startBotRef = useRef<(bot: LineBotConfig) => void>(() => undefined);
     // 啟動 bot（可複用：首次 + 回前臺恢復）
     const startBot = useCallback((bot: LineBotConfig) => {
         if (abortMap.current.has(bot.id)) return;
@@ -53,12 +55,17 @@ export function useLineBridge() {
             },
         ).finally(() => {
             abortMap.current.delete(bot.id);
+            // 關掉後馬上又打開：舊的那輪這時才結束，照現在的設定再開一輪
+            const again = ctrl.signal.aborted && !leftRef.current ? loadLineBots().find(b => b.id === bot.id && b.enabled && b.channelAccessToken.trim()) : undefined;
+            if (again) { startBotRef.current(again); return; }
             if (!_statusMap.get(bot.id)?.message) {
                 _statusMap.set(bot.id, { status: "stopped" });
                 broadcastStatus();
             }
         });
     }, []);
+
+    startBotRef.current = startBot;
 
     // 同步輪詢 loop
     useEffect(() => {
@@ -94,7 +101,9 @@ export function useLineBridge() {
 
     // 解除安裝時全部停止
     useEffect(() => {
+        leftRef.current = false;
         return () => {
+            leftRef.current = true;
             for (const ctrl of abortMap.current.values()) ctrl.abort();
         };
     }, []);

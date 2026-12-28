@@ -1,9 +1,10 @@
 // lib/llm-prompt-assembler.ts
 
 import { withoutPrivateSummaries } from "./round-summary";
-import { toneRule } from "./tone-rule";
+import { withToneLast } from "./tone-rule";
 import { isShortTermSourceAllowed } from "./memory-types";
 import { loadMemoryConfig } from "./memory-storage";
+import { NO_COPY_RULE, wantsNoCopy } from "./no-copy-rule";
 import { PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
 import { houseProse, houseProseKindForTags, mergeHouseProse, sendsHouseBase } from "./house-prose";
 import { isTechnicalNotice, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
@@ -685,10 +686,9 @@ function worldBookDepthOrder(entry: WorldBookEntry): number {
 const TRADITIONAL_OUTPUT_INSTRUCTION =
     "【語言】所有回覆與結構化輸出（工具標籤、動作標籤、查手機各區塊、朋友圈、回覆標記等）一律使用繁體中文，不要輸出簡體中文；區塊標題與欄位名稱也必須用繁體。";
 
-/** 說話口氣那條要不要在這裡補：線上聊天由「台灣繁中用語」那句帶（設定可以關），內建文風裡有的也不重複 */
-function toneForTags(tags: readonly string[], house: string): string {
-    const online = !tags.includes("offline") && (tags.includes("chat") || tags.includes("group_chat"));
-    return online ? "" : toneRule(house);
+/** 說話口氣那條放在整包最後面；聊天的在組完後段之後才放（withChatTone），這裡不放 */
+function toneForTags(tags: readonly string[], messages: LLMMessage[]): LLMMessage[] {
+    return tags.includes("chat") || tags.includes("group_chat") ? messages : withToneLast(messages);
 }
 
 /**
@@ -732,8 +732,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const house = houseKind ? houseProse(houseKind, worldBooks) : "";
     const mergeProse = houseKind === "story" && sendsHouseBase(worldBooks) ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: -2, marker: "HouseProse" });
-    const tone = toneForTags(activeTags, house);
-    if (wantsPlainTalk(activeTags)) blocks.push({ text: [PLAIN_TALK_RULE, tone].filter(Boolean).join("\n"), role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    if (wantsPlainTalk(activeTags)) blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    if (wantsNoCopy(activeTags)) blocks.push({ text: NO_COPY_RULE, role: "system", depth: 0, order: -1, marker: "NoCopy" });
     const timeAware = resolveTimeAware(input.timeAware);
     const promptTimeContext = input.timeContext ?? buildCharacterTimeContext(aiSelf ? undefined : character.timeZone, input.now === undefined ? undefined : new Date(input.now));
     const promptTimestampOptions = input.promptTimestampOptions
@@ -1302,7 +1302,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
     markPromptCacheBoundary(finalPayload);
     lastAssemblyBreakdown = breakdown;
-    return finalPayload;
+    return wantsPlainTalk(activeTags) ? toneForTags(activeTags, finalPayload) : finalPayload;
 }
 
 
@@ -2099,8 +2099,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator") }) : "";
     const mergeProse = houseKind === "story" && sendsHouseBase(groupBooks) ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: -2, marker: "HouseProse" });
-    const tone = toneForTags(activeTags, house);
-    blocks.push({ text: [PLAIN_TALK_RULE, tone].filter(Boolean).join("\n"), role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 
     // Build shared activation context for world books
@@ -2655,7 +2654,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     }
 
     markPromptCacheBoundary(finalPayload);
-    return finalPayload;
+    return toneForTags(activeTags, finalPayload);
 }
 
 

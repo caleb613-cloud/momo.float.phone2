@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { simpleLLMCall } from "@/lib/api-helpers";
+import { toneAfter } from "@/lib/tone-rule";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "@/lib/settings-storage";
 import { AI_SELF_PROFILE_MAX, getAiSelfProfile, saveAiSelfProfile } from "@/lib/real-world/self-profile";
@@ -46,7 +47,7 @@ export function SelfProfileCard({ characterId }: { characterId: string }) {
       ].join("\n");
       const r = await simpleLLMCall(config, [
         { role: "system", content: system },
-        { role: "user", content: task },
+        { role: "user", content: toneAfter(task) },
       ], { temperature: 0.7, label: "本體自我檔案" });
       const out = r.content?.trim();
       if (!out) {

@@ -14,7 +14,7 @@ import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, create
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 import type { ApiConfig, PresetConfig, RegexConfig } from "./settings-types";
 import { loadCharacters } from "./character-storage";
-import { buildTaiwanPhrasingLine } from "./taiwan-phrasing";
+import { withChatTone } from "./tone-rule";
 import { buildGroupCharLanguageLine } from "./char-language";
 import { buildScreenEffectPromptHint } from "./chat-screen-effects";
 import { runChatPluginTransform } from "./chat-plugin-hooks";
@@ -709,7 +709,6 @@ async function buildGroupChatPromptMessages(
         timeContext: groupTimeContext,
         memberTimeContexts,
         aiSelfNote: [
-            buildTaiwanPhrasingLine(isOfflineMode),
             buildGroupCharLanguageLine(members.map(m => ({ id: m.character.id, name: m.character.name }))),
             buildAiSelfGroupBlock(members.map(m => ({ id: m.character.id, name: m.character.name }))),
             // 每位成員一行所在地／天氣／世界觀（只讀快取，不逐一查天氣）
@@ -823,6 +822,8 @@ async function buildGroupChatPromptMessages(
         appendEmptyGenerateGuardMessage(llmMessages, config, history);
     }
 
+    // 用詞和口氣放在整包最後面
+    withChatTone(llmMessages);
     return { llmMessages, config, preset, regexes, nameToId, memberNames, enabledTools, userName, appTags: activeAppTags };
 }
 

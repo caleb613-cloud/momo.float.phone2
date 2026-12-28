@@ -1,10 +1,10 @@
 "use client";
 
 import { chatDb, dbWriteMessage } from "./chat-db";
-import { updateChatMessage, type ChatMessage } from "./chat-storage";
+import { getCurrentChatMessage, updateChatMessage, type ChatMessage } from "./chat-storage";
 import { DATA_MODULES } from "./data-management/modules";
 import { estimateValueBytes } from "./data-management/serializers";
-import { openIndexedDbAtLeast } from "./idb-open";
+import { openExistingIndexedDb, openIndexedDbAtLeast } from "./idb-open";
 import { hydrateKvDb, isKvHydrated, kvEntries, kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { deleteMediaRef, isMediaStoreRef, loadMediaBlob, storeMediaBlob } from "./media-cache-storage";
 import { getAudioBlob, deleteTrack, loadAllTracks } from "./music-storage";
@@ -193,12 +193,48 @@ async function compressImageBlob(blob: Blob): Promise<Blob | null> {
   return encoded.size < blob.size * 0.95 ? encoded : null;
 }
 
+/** 刪不掉就往外丟，讓那則訊息的網址留著、下次再清 */
 async function deleteMediaRefWithSize(ref: string | undefined, seen: Set<string>): Promise<number> {
   if (!ref || !isMediaStoreRef(ref) || seen.has(ref)) return 0;
   seen.add(ref);
   const existing = await loadMediaBlob(ref).catch(() => null);
-  await deleteMediaRef(ref).catch(() => undefined);
+  await deleteMediaRef(ref);
   return existing?.blob.size ?? 0;
+}
+
+/** 這次不清的訊息還在用的檔案：同一張圖轉傳過、引用過，不能因為舊的那則過期就刪掉 */
+export function mediaRefsStillUsed(messages: ChatMessage[], cleaning: (message: ChatMessage) => boolean): Set<string> {
+  const used = new Set<string>();
+  for (const message of messages) {
+    if (cleaning(message)) continue;
+    for (const ref of [message.mediaUrl, message.mediaData?.imageGenerationMediaRef]) if (ref && isMediaStoreRef(ref)) used.add(ref);
+  }
+  return used;
+}
+
+/** 等檔案刪完的時候，那則可能刪掉了、或換了新的圖和錄音：不寫回去 */
+async function stillSameMedia(message: ChatMessage): Promise<ChatMessage | null> {
+  const now = await getCurrentChatMessage(message.id);
+  return now && now.mediaUrl === message.mediaUrl
+    && now.mediaData?.imageGenerationMediaRef === message.mediaData?.imageGenerationMediaRef
+    && now.mediaData?.xiaohongshuImageAssetId === message.mediaData?.xiaohongshuImageAssetId ? now : null;
+}
+
+/** 刪掉訊息的檔案本體，氣泡留著。回傳釋放多少；那則已經不在或換過了回 null */
+export async function cleanChatMedia(message: ChatMessage, nowIso: string, stillUsed: ReadonlySet<string> = new Set()): Promise<number | null> {
+  if (!await stillSameMedia(message)) return null;
+  const refs = [message.mediaUrl, message.mediaData?.imageGenerationMediaRef];
+  const seen = new Set<string>(stillUsed);
+  let freedBytes = 0;
+  for (const ref of refs) freedBytes += await deleteMediaRefWithSize(ref, seen);
+  if (message.mediaUrl && !isMediaStoreRef(message.mediaUrl)) freedBytes += estimateValueBytes(message.mediaUrl);
+  const now = await stillSameMedia(message);
+  if (!now) return null;
+  const mediaData: ChatMessage["mediaData"] = { ...now.mediaData, mediaCleanedAt: nowIso };
+  delete mediaData.imageGenerationMediaRef;
+  const cached = updateChatMessage(message.id, { mediaUrl: undefined, mediaData });
+  await dbWriteMessage(cached ?? { ...now, mediaUrl: undefined, mediaData });
+  return freedBytes;
 }
 
 export function isChatImageMessage(message: ChatMessage): boolean {
@@ -214,12 +250,14 @@ async function persistChatMediaPatch(
   message: ChatMessage,
   patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData">>,
 ): Promise<void> {
-  const nextMessage: ChatMessage = { ...message, ...patch };
+  const now = await stillSameMedia(message);
+  if (!now) return;
+  const nextMessage: ChatMessage = { ...now, ...patch };
   const cached = updateChatMessage(message.id, patch);
   await dbWriteMessage(cached ?? nextMessage);
 }
 
-async function compactChatImage(message: ChatMessage, nowIso: string): Promise<{ changed: boolean; freedBytes: number }> {
+async function compactChatImage(message: ChatMessage, nowIso: string, usedByOthers: ReadonlySet<string>): Promise<{ changed: boolean; freedBytes: number }> {
   const mediaUrl = message.mediaUrl;
   const mediaRef = message.mediaData?.imageGenerationMediaRef;
   let sourceBlob: Blob | null = null;
@@ -264,12 +302,13 @@ async function compactChatImage(message: ChatMessage, nowIso: string): Promise<{
   const nextMime = nextBlob.type || sourceMime;
   const nextRef = compressed || !sourceRef ? await storeMediaBlob(nextBlob, nextMime, "image") : sourceRef;
   if (sourceRef && nextRef === sourceRef) refsToDelete.delete(sourceRef);
-  const deletedSeen = new Set<string>();
-  for (const ref of refsToDelete) {
-    await deleteMediaRefWithSize(ref, deletedSeen);
+  const now = await stillSameMedia(message);
+  if (!now) {
+    if (nextRef !== sourceRef) await deleteMediaRef(nextRef).catch(() => undefined);
+    return { changed: false, freedBytes: 0 };
   }
   const nextMediaData: ChatMessage["mediaData"] = {
-    ...message.mediaData,
+    ...now.mediaData,
     fileType: "image",
     mediaCompressedAt: nowIso,
   };
@@ -277,7 +316,7 @@ async function compactChatImage(message: ChatMessage, nowIso: string): Promise<{
     nextMediaData.imageGenerationMediaRef = nextRef;
   }
   const nextMessage: ChatMessage = {
-    ...message,
+    ...now,
     mediaUrl: nextRef,
     mediaData: nextMediaData,
   };
@@ -286,6 +325,9 @@ async function compactChatImage(message: ChatMessage, nowIso: string): Promise<{
     mediaData: nextMessage.mediaData,
   });
   await dbWriteMessage(cached ?? nextMessage);
+  // 訊息已經指到新的圖才刪舊的；別則還在用的不刪
+  const deletedSeen = new Set<string>(usedByOthers);
+  for (const ref of refsToDelete) await deleteMediaRefWithSize(ref, deletedSeen).catch(() => 0);
   const beforeBytes = oldBytes || sourceBlob.size;
   return { changed: compressed !== null || mediaUrl !== nextRef, freedBytes: Math.max(0, beforeBytes - nextBlob.size) };
 }
@@ -303,29 +345,6 @@ async function compactChatXiaohongshuShareImage(message: ChatMessage, nowIso: st
   return compressed;
 }
 
-export async function cleanChatImage(message: ChatMessage, nowIso: string): Promise<number> {
-  const seen = new Set<string>();
-  let freedBytes = 0;
-  freedBytes += await deleteMediaRefWithSize(message.mediaUrl, seen);
-  freedBytes += await deleteMediaRefWithSize(message.mediaData?.imageGenerationMediaRef, seen);
-  const nextMediaData: ChatMessage["mediaData"] = {
-    ...message.mediaData,
-    mediaCleanedAt: nowIso,
-  };
-  delete nextMediaData.imageGenerationMediaRef;
-  const nextMessage: ChatMessage = {
-    ...message,
-    mediaUrl: undefined,
-    mediaData: nextMediaData,
-  };
-  const cached = updateChatMessage(message.id, {
-    mediaUrl: undefined,
-    mediaData: nextMessage.mediaData,
-  });
-  await dbWriteMessage(cached ?? nextMessage);
-  return freedBytes + estimateValueBytes(message.mediaUrl);
-}
-
 export async function cleanChatXiaohongshuShareImage(message: ChatMessage, nowIso: string): Promise<number> {
   const assetId = message.mediaData?.xiaohongshuImageAssetId;
   const nextMediaData: ChatMessage["mediaData"] = {
@@ -339,22 +358,30 @@ export async function cleanChatXiaohongshuShareImage(message: ChatMessage, nowIs
 
 async function runChatImageMaintenance(result: MediaMaintenanceResult, nowMs: number, nowIso: string): Promise<void> {
   const messages = await chatDb.messages.toArray().catch(() => []);
+  const expired = (message: ChatMessage) => isChatImageMessage(message) && isOlderThan(message.createdAt, CLEAN_AFTER_MS, nowMs);
+  const stillUsed = mediaRefsStillUsed(messages, expired);
+  // 兩則以上都在用的圖：壓縮其中一則時舊檔不刪
+  const seenOnce = new Set<string>(), shared = new Set<string>();
+  for (const message of messages) for (const ref of new Set([message.mediaUrl, message.mediaData?.imageGenerationMediaRef])) if (ref) (seenOnce.has(ref) ? shared : seenOnce).add(ref);
   for (const message of messages) {
     const isRegularImage = isChatImageMessage(message);
     const isXiaohongshuShareImage = isChatXiaohongshuShareImage(message);
     if (!isRegularImage && !isXiaohongshuShareImage) continue;
     if (isRegularImage && !message.mediaUrl && !message.mediaData?.imageGenerationMediaRef) continue;
     if (isOlderThan(message.createdAt, CLEAN_AFTER_MS, nowMs)) {
-      result.freedBytes += isXiaohongshuShareImage
-        ? await cleanChatXiaohongshuShareImage(message, nowIso).catch(() => 0)
-        : await cleanChatImage(message, nowIso).catch(() => 0);
-      result.chatImagesCleaned += 1;
+      const freed = isXiaohongshuShareImage
+        ? await cleanChatXiaohongshuShareImage(message, nowIso).catch(() => null)
+        : await cleanChatMedia(message, nowIso, stillUsed).catch(() => null);
+      if (freed !== null) {
+        result.freedBytes += freed;
+        result.chatImagesCleaned += 1;
+      }
       continue;
     }
     if (!message.mediaData?.mediaCompressedAt && isOlderThan(message.createdAt, COMPRESS_AFTER_MS, nowMs)) {
       const compacted = isXiaohongshuShareImage
         ? await compactChatXiaohongshuShareImage(message, nowIso).catch(() => ({ changed: false, freedBytes: 0 }))
-        : await compactChatImage(message, nowIso).catch(() => ({ changed: false, freedBytes: 0 }));
+        : await compactChatImage(message, nowIso, shared).catch(() => ({ changed: false, freedBytes: 0 }));
       result.freedBytes += compacted.freedBytes;
       if (compacted.changed) result.chatImagesCompressed += 1;
     }
@@ -404,7 +431,8 @@ async function runMomentImageMaintenance(result: MediaMaintenanceResult, nowMs: 
     if (!post.photoUrl) continue;
     if (isOlderThan(post.createdAt, CLEAN_AFTER_MS, nowMs)) {
       const updated = updateMomentPost(post.id, { photoUrl: undefined, photoCleanedAt: nowIso });
-      if (updated) await momentsDb.posts.put(updated);
+      if (!updated) continue;
+      await momentsDb.posts.put(updated);
       result.freedBytes += estimateValueBytes(post.photoUrl);
       result.momentImagesCleaned += 1;
       continue;
@@ -491,7 +519,7 @@ async function runMusicMaintenance(result: MediaMaintenanceResult, nowMs: number
     const basis = track.lastPlayedAt || track.addedAt;
     if (!isOlderThan(basis, CLEAN_AFTER_MS, nowMs)) continue;
     const blob = await getAudioBlob(track.id).catch(() => null);
-    await deleteTrack(track.id).catch(() => undefined);
+    try { await deleteTrack(track.id); } catch { continue; }
     result.musicTracksCleaned += 1;
     result.freedBytes += blob?.size ?? 0;
   }
@@ -505,30 +533,6 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error);
-  });
-}
-
-async function openExistingDb(name: string): Promise<IDBDatabase | null> {
-  if (!hasBrowserApi()) return null;
-  return new Promise((resolve) => {
-    let created = false;
-    const request = indexedDB.open(name);
-    request.onupgradeneeded = () => {
-      created = true;
-      request.transaction?.abort();
-    };
-    request.onsuccess = () => {
-      const db = request.result;
-      if (created) {
-        db.close();
-        resolve(null);
-        return;
-      }
-      db.onversionchange = () => db.close();
-      resolve(db);
-    };
-    request.onerror = () => resolve(null);
-    request.onblocked = () => resolve(null);
   });
 }
 
@@ -622,8 +626,11 @@ function scanValueWithScanner(value: unknown, scan: StorageStringScanner, seen =
 }
 
 async function scanIndexedDbSourceWithScanner(dbName: string, scan: StorageStringScanner): Promise<void> {
-  const db = await openExistingDb(dbName);
-  if (!db) return;
+  const { db, missing } = await openExistingIndexedDb(dbName);
+  if (!db) {
+    if (missing) return;
+    throw new Error(`無法開啟資料庫 ${dbName}`);
+  }
   try {
     for (const storeName of Array.from(db.objectStoreNames)) {
       // 每個 store 之間讓出事件迴圈：游標回撥裡的掃描是同步的，
@@ -655,7 +662,7 @@ async function scanIndexedDbSourceWithScanner(dbName: string, scan: StorageStrin
 /** 掃描整個應用儲存（kv、localStorage、所有已註冊模組的 IndexedDB）裡的
  *  每個字串，供「誰還引用這個資源」類的孤兒判定使用。孤兒清理的安全性
  *  完全依賴這裡覆蓋到所有可能藏引用的地方——新增儲存位置時必須登記進
- *  data-management/modules.ts（本函式按那份契約遍歷）。 */
+ *  data-management/modules.ts（本函式按那份契約遍歷）。有一處讀不出來就整個丟錯。 */
 export async function scanAllStorageStrings(scan: StorageStringScanner, excludeDbNames: string[] = []): Promise<void> {
   for (const { key, value } of kvEntries()) {
     scan(key);
@@ -686,9 +693,8 @@ export async function scanAllStorageStrings(scan: StorageStringScanner, excludeD
       }
     }
   }
-  for (const dbName of indexedDbNames) {
-    await scanIndexedDbSourceWithScanner(dbName, scan).catch(() => undefined);
-  }
+  // 有一個庫沒掃到就往外丟：那裡面可能還有引用，不能當成沒人在用
+  for (const dbName of indexedDbNames) await scanIndexedDbSourceWithScanner(dbName, scan);
 }
 
 async function collectReferencedThemeAssetIds(knownIds: Set<string>): Promise<Set<string>> {
@@ -716,7 +722,8 @@ export async function cleanupOrphanThemeAssets(): Promise<OrphanThemeCleanupResu
   const summaries = await listThemeAssetSummaries();
   if (summaries.length === 0) return { deletedAssets: 0, freedBytes: 0 };
   const knownIds = new Set(summaries.map(summary => summary.id));
-  const referenced = await collectReferencedThemeAssetIds(knownIds);
+  const referenced = await collectReferencedThemeAssetIds(knownIds).catch(() => null);
+  if (!referenced) return { deletedAssets: 0, freedBytes: 0 };
 
   // 理智檢查：素材庫非空但一條引用都沒掃到，幾乎必然是掃描側出了問題
   // （儲存讀取異常、快取為空等），而不是使用者真把所有主題內容都刪了。

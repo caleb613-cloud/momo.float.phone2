@@ -115,6 +115,8 @@ export type ModuleStats = {
   critical: boolean;
   large: boolean;
   details?: SourceDetailStats[];
+  /** 有資料庫打不開，筆數和大小不是全部 */
+  unreadable?: boolean;
 };
 
 export type SourceDetailStats = {

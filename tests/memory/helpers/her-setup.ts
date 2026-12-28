@@ -1,6 +1,7 @@
 // 提示詞盤點用的整套假資料：照她的使用形狀（6 個角色、約 20 條世界書、記憶、現實世界、作息、目標、約 300 則私聊）。
 // 全部透過 Float 自己的存檔函式寫進去，跟 App 裡一樣；名字、城市都是通用範例。
 import type { LLMMessage } from "../../../lib/llm-prompt-assembler";
+import { planConsolidation } from "../../../lib/memory-consolidation";
 import type { MemoryEntry } from "../../../lib/memory-types";
 
 export const HOUR = 3_600_000;
@@ -136,7 +137,9 @@ export async function setupHer(now: number) {
     const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     upsertCalendarScheduleItem("character", XIA, getWeekStartIso(d), { date: ymd, startTime: "19:00", endTime: "21:00", location: "艦橋", title: "艦隊會議", source: "manual" });
 
-    for (const entry of herMemories(now)) await saveMemoryEntry(entry);
+    // App 每小時會整理一次房間：先跑一次，才是平常送出時的樣子
+    const memories = herMemories(now), tidied = new Map(planConsolidation(memories, {}, now).updates.map(entry => [entry.id, entry]));
+    for (const entry of memories) await saveMemoryEntry(tidied.get(entry.id) ?? entry);
 
     const priv = { id: "s_xia", contactId: XIA, isGroup: false, unreadCount: 0, isPinned: false, updatedAt: "" };
     // 群組要有 contactId（App 建群時是 group_<時間>），空的會在存檔時被丟掉

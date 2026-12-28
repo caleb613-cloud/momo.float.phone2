@@ -8,16 +8,20 @@ import { DAY, NOW, mem } from "./helpers/factory";
 const noRecall = () => 0;
 const noLast = () => undefined;
 
-test("晉升：重要度 4 以上立刻、3 以上放過一天、3 天被想起", () => {
+test("晉升：重要度 4 以上立刻、3 放過一天；日常和不重要的留在近況，常被想起也不搬", () => {
     const important = mem({ importance: 0.75, meta: { room: "recent" } });
     const matured = mem({ importance: 0.5, ageDays: 2, meta: { room: "recent" } });
     const young = mem({ importance: 0.5, ageDays: 0.5, meta: { room: "recent" } });
     const recalled = mem({ importance: 0.25, meta: { room: "recent" } });
-    const { moves } = planRoomConsolidation([important, matured, young, recalled], id => (id === recalled.id ? 3 : 0), noLast, NOW);
+    const daily = mem({ importance: 0.5, ageDays: 9, category: "daily", meta: { room: "recent" } });
+    const picked = mem({ importance: 1, ageDays: 9, category: "relationship", meta: { room: "recent", roomPicked: true } });
+    const { moves } = planRoomConsolidation([important, matured, young, recalled, daily, picked], id => (id === recalled.id ? 3 : 0), noLast, NOW);
     const reasons = Object.fromEntries(moves.map(move => [move.id, move.reason]));
     assert.equal(reasons[important.id], "important");
     assert.equal(reasons[matured.id], "matured");
-    assert.equal(reasons[recalled.id], "recalled");
+    assert.equal(reasons[recalled.id], undefined);
+    assert.equal(reasons[daily.id], undefined);
+    assert.equal(reasons[picked.id], undefined, "她自己選的房間不搬");
     assert.equal(reasons[young.id], undefined);
     assert.ok(moves.every(move => move.to === "bond"));
 });

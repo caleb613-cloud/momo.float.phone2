@@ -1,5 +1,5 @@
 // lib/future-letters.ts — 寫給未來的信：角色自己挑寄達日，到那天以私聊訊息送到。
-import { withTone } from "./tone-rule";
+import { toneAfter } from "./tone-rule";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { lengthLimitText, lengthTokenCap } from "./length-limits";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
@@ -251,7 +251,7 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
     letterLengthRule(userName, 150, 500),
     APP_NO_INVENTED_HISTORY_RULE,
     PLAIN_TALK_RULE,
-    ...withTone(houseProse("first", appWorldBooks(characterId, "letters"))),
+    houseProse("first", appWorldBooks(characterId, "letters")),
     writingMomentRule(new Date(), characterLetterZone(characterId), userName),
     `今天（${userName}那邊）是 ${today}。請依信的內容自己挑一個寄達日，必須在今天起 3 天到 1 年之間，挑得有道理（例如一個之後的節點、或剛好想起這封信的時候）。`,
     "輸出格式嚴格如下，不要加任何其他說明或程式碼框：",
@@ -278,7 +278,7 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
     apiConfig,
     [
       { role: "system", content: systemLines.filter(Boolean).join("\n") },
-      { role: "user", content: userParts.join("\n\n") },
+      { role: "user", content: toneAfter(userParts.join("\n\n")) },
     ],
     { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1500), label: character.name },
   );
@@ -452,7 +452,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, wri
     letterLengthRule(userName, 100, 400),
     APP_NO_INVENTED_HISTORY_RULE,
     PLAIN_TALK_RULE,
-    ...withTone(houseProse("first", appWorldBooks(letter.characterId, "letters"))),
+    houseProse("first", appWorldBooks(letter.characterId, "letters")),
     "只輸出回信正文，不要標題、不要說明、不要程式碼框。",
     appRealWorldSection({
       characterId: letter.characterId,
@@ -473,8 +473,8 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, wri
     apiConfig,
     [
       { role: "system", content: systemLines.filter(Boolean).join("\n") },
-      { role: "user", content: userParts.join("\n\n") },
-      ...(written ? [{ role: "assistant" as const, content: written }, { role: "user" as const, content: llmResumeInstruction(written) }] : []),
+      { role: "user", content: written ? userParts.join("\n\n") : toneAfter(userParts.join("\n\n")) },
+      ...(written ? [{ role: "assistant" as const, content: written }, { role: "user" as const, content: toneAfter(llmResumeInstruction(written)) }] : []),
     ],
     { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1200), label: character.name },
   );
