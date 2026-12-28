@@ -3707,7 +3707,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setGenerationLock(session.id);
 
         try {
-            releaseTab = await claimAcrossTabs(`chat:${session.id}`);
+            releaseTab = await claimAcrossTabs(`chat:${session.id}`, { ask: true });
             if (!releaseTab) throw new GenerationBusyError(GENERATION_OTHER_TAB_MESSAGE);
             if (!isCurrentGeneration()) return;
             if (session.isGroup) {
@@ -4086,7 +4086,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         streamAccumRef.current = "";
         setStreamPreview(null);
         try {
-            releaseTab = await claimAcrossTabs(`chat:${session.id}`);
+            releaseTab = await claimAcrossTabs(`chat:${session.id}`, { ask: true });
             if (!releaseTab) throw new GenerationBusyError(GENERATION_OTHER_TAB_MESSAGE);
             if (!isCurrentGeneration()) return;
             const latestMessages = loadChatMessages(session.id);
@@ -4836,7 +4836,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         void (async () => {
             let releaseTab: (() => void) | null = null;
             try {
-                releaseTab = await claimAcrossTabs(`offline:${session.id}`);
+                releaseTab = await claimAcrossTabs(`offline:${session.id}`, { ask: true });
                 if (!releaseTab) throw new GenerationBusyError(GENERATION_OTHER_TAB_MESSAGE);
                 if (!isCurrentOfflineRun()) return;
                 const history = buildOfflinePromptHistory(offlineTurns, currentText);
@@ -5008,7 +5008,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         let savedRetry = false;
 
         try {
-            releaseTab = await claimAcrossTabs(`offline:${session.id}`);
+            releaseTab = await claimAcrossTabs(`offline:${session.id}`, { ask: true });
             if (!releaseTab) throw new GenerationBusyError(GENERATION_OTHER_TAB_MESSAGE);
             if (!isCurrentOfflineRun()) return;
             const history = buildOfflinePromptHistory(baseTurns, retryInput);

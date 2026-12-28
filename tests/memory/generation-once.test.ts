@@ -2,7 +2,7 @@
 import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GenerationBusyError, beginGenerationRun, claimAcrossTabs, isAccidentalStop, isGenerationRunning, runGenerationOnce, takeGenerationFailure } from "../../lib/generation-runs";
+import { GenerationBusyError, beginGenerationRun, claimAcrossTabs, isAccidentalStop, isGenerationRunning, isOtherTabWriting, runGenerationOnce, setOtherTabPrompt, takeGenerationFailure } from "../../lib/generation-runs";
 import { beginGenerationJournal, takeInterruptedGenerations, takeRecoveredInput, trimPartialReply } from "../../lib/generation-journal";
 import { recoverInterruptedGenerations } from "../../lib/generation-recovery";
 import { generateChatCompletion, generateOfflineChatCompletion, sendLLMStreamRequest } from "../../lib/chat-engine";
@@ -68,7 +68,7 @@ test("同一件事在跑時再按不會再送；失敗原因留給回來的畫�
     assert.equal(takeGenerationFailure("k"), null);
 });
 
-test("兩個分頁：別的分頁拿著鎖就不送；鎖卡住時再按一次放行；自己的鎖不擋自己", async () => {
+test("兩個分頁：別的分頁拿著鎖就不送；再按幾次、等多久都不放行，明確選再送一次才放行；自己的鎖不擋自己", async () => {
     const locked = new Set<string>();
     const locks = {
         request: async (name: string, _options: unknown, callback: (lock: unknown) => Promise<void> | void) => {
@@ -90,11 +90,35 @@ test("兩個分頁：別的分頁拿著鎖就不送；鎖卡住時再按一次�
         await new Promise(resolve => setTimeout(resolve, 0));
         assert.equal(locked.size, 0);
         locked.add("float-generation:b");
-        assert.equal(await claimAcrossTabs("b", 10_000), null);
-        assert.equal(await claimAcrossTabs("b", 10_300), null, "連點不算再按一次");
-        assert.ok(await claimAcrossTabs("b", 12_000));
-        assert.equal(await claimAcrossTabs("b", 90_000), null);
+        const realNow = Date.now;
+        for (const later of [0, 300, 1_200, 30_000, 90_000]) {
+            Date.now = () => realNow() + later;
+            assert.equal(await claimAcrossTabs("b", { ask: true }), null, `過了 ${later} 毫秒再按`);
+        }
+        Date.now = realNow;
+        assert.equal(await isOtherTabWriting("b"), true);
+        assert.equal(await isOtherTabWriting("c"), false);
+        let asked = 0;
+        let answer = false;
+        let whileAsking = () => {};
+        setOtherTabPrompt(async () => { asked += 1; whileAsking(); return answer; });
+        let sent = 0;
+        const press = (ask = true) => runGenerationOnce("b", async () => { sent += 1; }, undefined, { ask });
+        await assert.rejects(press(), GenerationBusyError);
+        assert.deepEqual([asked, sent], [1, 0], "選等它寫完：不送");
+        answer = true;
+        await assert.rejects(press(false), GenerationBusyError);
+        assert.deepEqual([asked, sent], [1, 0], "背景自己跑的不問也不送");
+        await press();
+        assert.deepEqual([asked, sent], [2, 1], "明確選再送一次才送，而且只送一次");
+        await assert.rejects(press(false), GenerationBusyError, "放行只管那一次");
+        // 問的時候那邊寫完了：照常拿著鎖送
+        whileAsking = () => locked.delete("float-generation:b");
+        const release = await claimAcrossTabs("b", { ask: true });
+        assert.equal(locked.has("float-generation:b"), true);
+        release!();
     } finally {
+        setOtherTabPrompt(null);
         Object.defineProperty(globalThis.navigator, "locks", { value: undefined, configurable: true });
     }
 });

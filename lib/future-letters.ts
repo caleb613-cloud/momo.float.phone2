@@ -474,7 +474,7 @@ export function isLetterReplyStuck(letter: FutureLetter): boolean {
  * 寫一封慢信的回信：同一封同時只會寫一次。寫好先收著，到了送達時刻才拿出來（見 postReply）；
  * 時刻已經過了（隔幾天才開 App）就直接送到。
  */
-export function writeSlowLetterReply(id: string): Promise<void> {
+export function writeSlowLetterReply(id: string, options: { ask?: boolean } = {}): Promise<void> {
   return runGenerationOnce(letterReplyRunKey(id), async () => {
     const target = loadFutureLetters().find(l => l.id === id);
     if (!target || !target.replyPending) return;
@@ -497,7 +497,7 @@ export function writeSlowLetterReply(id: string): Promise<void> {
     saveFutureLetters(all);
     noteWritten(letter);
     postDueReplies();
-  });
+  }, undefined, options);
 }
 
 /** 到了時刻的回信送到：放進信箱，私聊提示一句 */

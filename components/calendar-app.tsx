@@ -445,8 +445,8 @@ export function PhoneCalendarApp({
     setShowGenerateConfirm(false);
     setIsGenerating(true);
     const result = generateScope === "today"
-      ? await generateTodayCalendarSchedule(selectedOwner.ownerType, selectedOwner.ownerId)
-      : await generateWeeklyCalendarSchedule(selectedOwner.ownerType, selectedOwner.ownerId, weekStart);
+      ? await generateTodayCalendarSchedule(selectedOwner.ownerType, selectedOwner.ownerId, { ask: true })
+      : await generateWeeklyCalendarSchedule(selectedOwner.ownerType, selectedOwner.ownerId, weekStart, undefined, { ask: true });
     setIsGenerating(false);
     if (!result.success) {
       onNotice?.(result.error || "生成失敗");
