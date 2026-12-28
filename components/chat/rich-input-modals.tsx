@@ -20,12 +20,16 @@ export function PhotoInputModal({ onSend, onClose }: PhotoInputModalProps) {
     const [desc, setDesc] = useState("");
     const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    /** 最後選的那張；先選的讀得慢，讀完也不能蓋過來 */
+    const pickRef = useRef<FileReader | null>(null);
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
         const reader = new FileReader();
+        pickRef.current = reader;
         reader.onload = () => {
+            if (pickRef.current !== reader) return;
             setImageDataUrl(reader.result as string);
         };
         reader.readAsDataURL(file);

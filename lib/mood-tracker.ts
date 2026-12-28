@@ -3,6 +3,7 @@
 // 內心和好感度、焦慮值等狀態值由回覆本身的狀態列產生（內心獨白卡片），這裡只讀不另寫一份。
 // 只是狀態，不是台詞；不寫進聊天紀錄或記憶。裝置狀態，不進備份。
 // 評估時會帶幾條相關的舊記憶（見 memory-mood-context，最多 240 字），只讀不寫。
+import { isToolFlowMessage } from "./tool-flow-message";
 import { isAutoApiPaused } from "./auto-api-pause";
 import { isCharacterGone } from "./gone";
 import { kvGet, kvSet } from "./kv-db";
@@ -76,7 +77,7 @@ export function parseMoodOutput(raw: string): { baseline: number | null; cooling
 export async function assessMood(characterId: string, sessionId: string): Promise<void> {
   const state = getMoodState(characterId);
   if (!state.enabled || running.has(characterId) || isAutoApiPaused()) return;
-  const history = loadChatMessages(sessionId, 40).filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted && m.content?.trim()).slice(-16);
+  const history = loadChatMessages(sessionId, 40).filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted && !isToolFlowMessage(m) && m.content?.trim()).slice(-16);
   const last = history[history.length - 1];
   if (!last || last.role !== "assistant" || last.id === state.lastMsgId) return;
   const character = loadCharacters().find(c => c.id === characterId);

@@ -1,5 +1,6 @@
 "use client";
 
+import { roundMoney } from "@/lib/number-draft";
 import { restoreChatMessages } from "@/lib/chat-storage";
 import { saveFutureLetters } from "@/lib/future-letters";
 import { useReducer, forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
@@ -137,7 +138,7 @@ import {
 import { throwIfAborted } from "@/lib/abort-utils";
 import { beginReveal, flushReveal, getRevealState, isRevealing, subscribeReveal, type Reveal } from "@/lib/reveal-queue";
 import { GENERATION_OTHER_TAB_MESSAGE, GenerationBusyError, beginGenerationRun, claimAcrossTabs, isAccidentalStop } from "@/lib/generation-runs";
-import { GENERATION_INPUT_RECOVERED_EVENT, beginGenerationJournal, giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
+import { GENERATION_INPUT_RECOVERED_EVENT, beginGenerationJournal, giveBackInput, peekRecoveredInput, takeRecoveredInput } from "@/lib/generation-journal";
 import { GROUP_SELF_KEY, canGroupAdminAct, applyGroupAdminAction, buildGroupAdminNoticeText, getGroupMemberDisplayName, getGroupRole, groupSpeakBlock, isGroupMuted, resolveGroupMemberKeyByName, type GroupAdminAction } from "@/lib/group-admin";
 import { pendingMemoryRequests } from "@/lib/memory-request-cards";
 import { extractTextToolDirectiveText } from "@/lib/text-tool-protocol";
@@ -619,7 +620,8 @@ type OfflineTextInputHandle = {
     appendText: (text: string, options?: { focus?: boolean }) => void;
     clear: () => void;
     setText: (text: string) => void;
-    restoreIfEmpty: (text: string) => void;
+    /** 回傳有沒有放進去（輸入框已經有字就不動） */
+    restoreIfEmpty: (text: string) => boolean;
 };
 
 function isTransientMessage(msg: Pick<ChatMessage, "id"> | string): boolean {
@@ -1208,8 +1210,9 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
         },
         setText: setTextAndResize,
         restoreIfEmpty: (text: string) => {
-            if (inputTextRef.current.trim()) return;
+            if (inputTextRef.current.trim()) return false;
             setTextAndResize(text);
+            return true;
         },
         getText: () => textareaRef.current?.value ?? "",
         appendText,
@@ -1907,9 +1910,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const restoreInput = () => {
             if (!offlineMode || !offlineTextInputRef.current) return;
             if (takeRecoveredInput(`offline-note:${session.id}`)) showChatToast("上次線下那段收到一半 App 就被關掉，先留住前面那段；長按可以重試（會再算一次）", 6000);
-            const input = takeRecoveredInput(`offline:${session.id}`);
-            if (!input) return;
-            offlineTextInputRef.current.restoreIfEmpty(input);
+            const input = peekRecoveredInput(`offline:${session.id}`);
+            // 輸入框裡已經有新寫的：舊的先留著，等新的送出、框空了再放回來
+            if (!input || !offlineTextInputRef.current.restoreIfEmpty(input)) return;
+            takeRecoveredInput(`offline:${session.id}`);
             showChatToast("剛才線下那段沒收到，妳寫的放回輸入框了", 5000);
         };
         const onDone = (e: Event) => {
@@ -3835,7 +3839,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // ── Rich media send helpers ──
     const getMoneyMediaAmount = (mediaData: ChatMessage["mediaData"]): number => {
         const amount = Number(mediaData?.amount ?? 0);
-        return Number.isFinite(amount) ? Math.max(0, Math.round(amount * 100) / 100) : 0;
+        return Number.isFinite(amount) ? Math.max(0, roundMoney(amount)) : 0;
     };
 
     const debitOutgoingMoneyMessage = (
@@ -3876,7 +3880,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const amount = actionType === "accept_red_packet"
             ? Number(data?.claimedAmounts?.[userName] ?? data?.amount ?? 0)
             : Number(data?.amount ?? 0);
-        const safeAmount = Number.isFinite(amount) ? Math.max(0, Math.round(amount * 100) / 100) : 0;
+        const safeAmount = Number.isFinite(amount) ? Math.max(0, roundMoney(amount)) : 0;
         if (safeAmount <= 0) return msg;
         const result = creditWalletBalance(
             safeAmount,

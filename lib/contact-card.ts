@@ -4,6 +4,7 @@
 // 名片訊息只存名字（contactCardName），渲染時即時解析——這樣未建檔的
 // 名片在使用者現場生成檔案後，所有同名舊名片自動變為可新增狀態。
 
+import { isToolFlowMessage } from "./tool-flow-message";
 import { loadCharacters } from "./character-storage";
 import { loadChatContacts, loadChatMessages, type ChatMessage } from "./chat-storage";
 import { loadCharacterWorldGroups } from "./character-world-storage";
@@ -38,7 +39,7 @@ export function resolveContactCard(recommenderCharacterId: string, contactName: 
 }
 
 function messageHistoryLine(msg: ChatMessage, recommenderName: string): string | null {
-    if (msg.role !== "user" && msg.role !== "assistant") return null;
+    if ((msg.role !== "user" && msg.role !== "assistant") || msg.isRetracted || isToolFlowMessage(msg)) return null;
     const speaker = msg.role === "user" ? "使用者" : recommenderName;
     const text = (msg.content || msg.mediaData?.label || "").trim();
     if (!text) return null;

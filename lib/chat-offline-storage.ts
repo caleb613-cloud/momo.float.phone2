@@ -246,7 +246,8 @@ export function parseOfflineResponse(rawText: string, summaryTag: string): Parse
     let content = extractXmlField(trimmed, ["content"]);
     if (!content) {
         // 無 <content> 標籤時回退到剝掉摘要標籤後的全文
-        content = stripXmlField(stripXmlField(trimmed, effectiveSummaryTag), "summary");
+        // 只剩標籤、裡面一個字都沒有的，不算有正文
+        content = stripXmlField(stripXmlField(trimmed, effectiveSummaryTag), "summary").replace(/<\/?content>/gi, "").trim();
     }
     return {
         rawText: trimmed,

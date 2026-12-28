@@ -1,4 +1,5 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { roundMoney } from "./number-draft";
 import { keepUnreadableSave } from "./keep-unreadable";
 import { formatCurrencyAmount, resolveUserCurrency, type CurrencyInfo } from "./currency";
 import type { WalletAccountType, WalletCard, WalletPaymentInput, WalletPaymentResult, WalletState, WalletTransaction } from "./wallet-types";
@@ -21,14 +22,14 @@ function normalizeMoney(value: unknown): number {
   const amount = typeof value === "number" ? value : Number(String(value ?? "").replace(/[¥￥元,\s]/g, ""));
   // 換成分會變無限大的也不收，不然存回來是 0
   if (!Number.isFinite(amount * 100)) return 0;
-  return Math.max(0, Math.round(amount * 100) / 100);
+  return Math.max(0, roundMoney(amount));
 }
 
 function normalizeSignedMoney(value: unknown): number {
   const amount = typeof value === "number" ? value : Number(String(value ?? "").replace(/[¥￥元,\s]/g, ""));
   // 換成分會變無限大的也不收，不然存回來是 0
   if (!Number.isFinite(amount * 100)) return 0;
-  return Math.round(amount * 100) / 100;
+  return roundMoney(amount);
 }
 
 function generateWalletId(prefix: string): string {
@@ -292,6 +293,9 @@ function createTransaction(input: {
   };
 }
 
+/** 餘額大到差這一點點算不出來：不能說扣了卻沒少 */
+const TOO_BIG_TO_SPEND = "餘額太大，這筆算不準，沒有動到錢。";
+
 export function transferCardToWalletBalance(cardId: string, amount: number): { ok: boolean; state: WalletState; transactions?: WalletTransaction[]; error?: string } {
   const current = loadWalletState();
   const transferAmount = normalizeMoney(amount);
@@ -305,6 +309,7 @@ export function transferCardToWalletBalance(cardId: string, amount: number): { o
   const balanceAfter = normalizeMoney(current.balance + transferAmount);
   if (balanceAfter <= current.balance) return { ok: false, state: current, error: "金額太大了，存不下。" };
   const cardBalanceAfter = normalizeMoney(card.balance - transferAmount);
+  if (cardBalanceAfter >= card.balance) return { ok: false, state: current, error: TOO_BIG_TO_SPEND };
   const balanceTransaction = createTransaction({
     accountId: WALLET_BALANCE_ACCOUNT_ID,
     accountType: "balance",
@@ -345,6 +350,7 @@ export function transferWalletBalanceToCard(cardId: string, amount: number): { o
   }
   const now = new Date().toISOString();
   const balanceAfter = normalizeMoney(current.balance - transferAmount);
+  if (balanceAfter >= current.balance) return { ok: false, state: current, error: TOO_BIG_TO_SPEND };
   const cardBalanceAfter = normalizeMoney(card.balance + transferAmount);
   if (cardBalanceAfter <= card.balance) return { ok: false, state: current, error: "金額太大了，存不下。" };
   const balanceTransaction = createTransaction({
@@ -388,6 +394,7 @@ export function adjustWalletCardAccount(
   if (!card) return { ok: false, state: current, error: "未找到這張銀行卡。" };
   const signedAmount = direction === "in" ? transferAmount : -transferAmount;
   const balanceAfter = normalizeMoney(card.balance + signedAmount);
+  if (direction === "out" && balanceAfter >= card.balance) return { ok: false, state: current, error: TOO_BIG_TO_SPEND };
   if (direction === "in" && balanceAfter <= card.balance) return { ok: false, state: current, error: "金額太大了，存不下。" };
   if (direction === "out" && normalizeMoney(card.balance) < transferAmount) {
     return { ok: false, state: current, error: "該銀行卡餘額不足，無法轉出帳戶。" };
@@ -447,6 +454,7 @@ export function payWithWalletAccount(input: WalletPaymentInput): WalletPaymentRe
       return { ok: false, state: current, error: "餘額不足，無法完成付款。" };
     }
     const balanceAfter = normalizeMoney(current.balance - paymentAmount);
+    if (balanceAfter >= current.balance) return { ok: false, state: current, error: TOO_BIG_TO_SPEND };
     const transaction = createTransaction({
       accountId: WALLET_BALANCE_ACCOUNT_ID,
       accountType: "balance",
@@ -472,6 +480,7 @@ export function payWithWalletAccount(input: WalletPaymentInput): WalletPaymentRe
     return { ok: false, state: current, error: "該銀行卡餘額不足，無法完成付款。" };
   }
   const balanceAfter = normalizeMoney(card.balance - paymentAmount);
+  if (balanceAfter >= card.balance) return { ok: false, state: current, error: TOO_BIG_TO_SPEND };
   const transaction = createTransaction({
     accountId: card.id,
     accountType: "card",

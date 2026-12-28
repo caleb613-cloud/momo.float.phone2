@@ -41,11 +41,13 @@ function saveTimedWakeSchedules(schedules: TimedWakeSchedule[]): void {
     kvSet(TIMED_WAKE_SCHEDULES_KEY, JSON.stringify(schedules));
 }
 
-export function saveTimedWakeSchedule(schedule: TimedWakeSchedule): void {
+/** 每個聊天室一筆，再建就換掉。回傳被換掉的，呼叫的人要把它們的雲端預約也撤掉 */
+export function saveTimedWakeSchedule(schedule: TimedWakeSchedule): TimedWakeSchedule[] {
     const all = loadTimedWakeSchedules();
     const next = all.filter(item => item.sessionId !== schedule.sessionId);
     next.push(schedule);
     saveTimedWakeSchedules(next);
+    return all.filter(item => item.sessionId === schedule.sessionId && item.id !== schedule.id);
 }
 
 export function updateTimedWakeSchedule(schedule: TimedWakeSchedule): void {

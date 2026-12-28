@@ -1,5 +1,5 @@
 // lib/shopping-price-display.ts — 購物畫面的價格顯示。只影響看到的字，不改存檔、不改送進聊天或模型的內容。讀標籤上的金額、件數也在這裡。
-import { halfWidthDigits, plainAmount } from "./number-draft";
+import { halfWidthDigits, plainAmount, roundMoney } from "./number-draft";
 
 /** 只動緊接在幣別後面、還沒加逗號的數字；型號、數量不碰。 */
 function groupThousands(text: string): string {
@@ -22,7 +22,7 @@ export function shoppingQuantityOf(label?: string): number {
     return Number.isFinite(Number(match[0])) ? Number(match[0]) : 1;
 }
 
-const toCents = (amount: number) => Math.round(amount * 100) / 100;
+const toCents = roundMoney;
 
 /** 合計收到分：畫面、扣款、代付紀錄都是同一個數字 */
 export function shoppingTotal(items: readonly { priceLabel: string; quantityLabel?: string }[]): number {

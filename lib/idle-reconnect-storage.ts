@@ -55,10 +55,11 @@ function saveRules(rules: IdleReconnectRule[]): void {
     kvSet(IDLE_RECONNECT_RULES_KEY, JSON.stringify(rules.slice(0, 100)));
 }
 
-/** 每角色一條：同角色再建即替換。 */
-export function upsertIdleReconnectRule(rule: IdleReconnectRule): void {
-    const rest = loadIdleReconnectRules().filter(item => item.characterId !== rule.characterId);
-    saveRules([...rest, rule]);
+/** 每角色一條：同角色再建即替換。回傳被換掉的，呼叫的人要把它們的雲端預約也撤掉 */
+export function upsertIdleReconnectRule(rule: IdleReconnectRule): IdleReconnectRule[] {
+    const all = loadIdleReconnectRules();
+    saveRules([...all.filter(item => item.characterId !== rule.characterId), rule]);
+    return all.filter(item => item.characterId === rule.characterId && item.id !== rule.id);
 }
 
 export function removeIdleReconnectRule(id: string): void {

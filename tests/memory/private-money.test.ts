@@ -130,7 +130,7 @@ test("代付：訊息刪掉或收回後，舊畫面不能再扣；餘額不夠�
 });
 
 test("代付：看到的金額就是扣的金額", () => {
-    for (const [raw, shown] of [["2.675", "2.68"], ["1.005", "1.00"], ["25", "25.00"]] as const) {
+    for (const [raw, shown] of [["2.675", "2.68"], ["1.005", "1.01"], ["25", "25.00"]] as const) {
         const b = bill(`[代付請求:${raw}:茶]`), ui = b.open()(b.props);
         assert.ok(ui.text.startsWith(`$${shown}`), ui.text);
         ui.press("幫TA代付");

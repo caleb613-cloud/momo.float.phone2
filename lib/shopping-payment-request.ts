@@ -1,4 +1,5 @@
 import { loadShoppingState, saveShoppingState } from "./shopping-storage";
+import { roundMoney } from "./number-draft";
 import { shoppingQuantityOf } from "./shopping-price-display";
 import type { ShoppingOrder, ShoppingShippingEvent, ShoppingState } from "./shopping-types";
 
@@ -130,7 +131,7 @@ export function formatShoppingPaymentRequestItems(items: ShoppingPaymentRequestI
 
 export function formatShoppingPaymentAmountForHistory(amount: unknown, fallback?: string): string {
   const numeric = typeof amount === "number" ? amount : Number(amount);
-  if (Number.isFinite(numeric)) return (Math.round(numeric * 100) / 100).toFixed(2);
+  if (Number.isFinite(numeric)) return roundMoney(numeric).toFixed(2);
   return cleanPaymentSegment(fallback) || "0.00";
 }
 
@@ -156,12 +157,17 @@ export function settleShoppingPaymentRequest(input: {
 }): ShoppingOrder | null {
   if (!input.orderId && !input.requestId) return null;
   const state = loadShoppingState();
+  // 訂單和請求編號對不起來：不知道是哪一筆，都不動
+  const targets = state.orders.filter(order => (input.orderId && order.id === input.orderId) || (input.requestId && order.paymentRequestId === input.requestId));
+  if (new Set(targets.map(order => order.id)).size > 1) return null;
   let updatedOrder: ShoppingOrder | null = null;
   const now = new Date();
   const nextOrders = state.orders.map(order => {
     const matches = (input.orderId && order.id === input.orderId)
       || (input.requestId && order.paymentRequestId === input.requestId);
     if (!matches) return order;
+    // 付過、拒絕過、取消的都定案了，晚到的回覆不能翻案
+    if (order.paymentStatus && order.paymentStatus !== "payment_requested") return order;
 
     if (input.accepted) {
       const paidOrder: ShoppingOrder = {

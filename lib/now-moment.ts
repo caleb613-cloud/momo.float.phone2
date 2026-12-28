@@ -4,6 +4,7 @@
 //   2. 沒在聊 → 照日曆裡他這時段的日程和作息（睡覺、忙、上班就寫那個）；
 //   3. 只有最後一次互動是線下／劇情、而且你們能見面時，才寫見面之後的樣子。
 // 不引用或改寫他說過的話；寫完整一兩句，不硬切成半句。快取以最後一則訊息為準。
+import { isToolFlowMessage } from "./tool-flow-message";
 import { toneRule } from "./tone-rule";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet } from "./kv-db";
@@ -137,7 +138,7 @@ function recentChat(characterId: string): { msgs: ChatMessage[]; lastId: string;
   try {
     const session = loadChatSessions().find(s => s.contactId === characterId && !s.isGroup);
     if (!session) return { msgs: [], lastId: "", lastAt: 0, sessionId: "" };
-    const all = loadChatMessages(session.id, 40).filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted && m.content?.trim());
+    const all = loadChatMessages(session.id, 40).filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted && !isToolFlowMessage(m) && m.content?.trim());
     const msgs = all.slice(-10);
     const last = msgs[msgs.length - 1];
     return { msgs, lastId: last?.id ?? "", lastText: last ? textMark(last.content) : "", lastAt: last ? Date.parse(last.createdAt) || 0 : 0, sessionId: session.id };
