@@ -873,11 +873,11 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     }), [appendText, clearDraft]);
 
     const handleSubmit = () => {
-        if (inputLocked) return;
         if (isGenerating) {
             onStopGeneration();
             return;
         }
+        if (inputLocked) return;
         // 組字期間 Enter／送出不動作（組字結束後使用者可再按一次）。
         if (composingRef.current) return;
         const trimmed = readDraft().trim();
@@ -2589,8 +2589,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     // 狀態每次都看存著的，避免 processGroupParts 迴圈裡好幾個人領取時用到舊的
     const handleGroupMoneyAction = (kind: "red_packet" | "transfer", accept: boolean, claimerName: string, claimerId: string | undefined, ownerName?: string, seen: readonly ChatMessage[] = messages) => {
-        // 路人不能碰錢，角色替他寫也不算
-        if (groupExtrasOf(session).some(item => item.name === claimerName)) return;
+        // 只有群裡的角色能碰錢：路人、不在群裡的名字都不算
+        if (!groupCharacters.some(item => claimerId ? item.id === claimerId : item.name === claimerName)) return;
         const target = findGroupMoney(seen, kind, { claimer: claimerName, claimerId, owner: ownerName, senderOf: moneySenderOf });
         if (!target) return;
         const change = kind === "transfer" ? settleTransfer(target, accept)
@@ -2601,8 +2601,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         pushGroupMoneyNotice(kind, accept, claimerName, ownerName || moneySenderOf(target), change.share);
     };
 
-    const handleGroupPaymentRequestAction = (action: "accept" | "decline", claimerName: string, ownerName?: string, seen: readonly ChatMessage[] = messages) => {
-        if (groupExtrasOf(session).some(item => item.name === claimerName)) return;
+    const handleGroupPaymentRequestAction = (action: "accept" | "decline", claimerName: string, ownerName?: string, seen: readonly ChatMessage[] = messages, claimerId?: string) => {
+        if (!groupCharacters.some(item => claimerId ? item.id === claimerId : item.name === claimerName)) return;
         const targetMsg = findGroupMoney(seen, "payment_request", {
             claimer: claimerName, owner: ownerName,
             senderOf: m => m.mediaData?.paymentRequesterName || m.mediaData?.senderName || getMsgSender(m),
@@ -2791,14 +2791,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupPaymentRequestAction("accept", claimer, owner, guard?.seen);
+                    handleGroupPaymentRequestAction("accept", claimer, owner, guard?.seen, claimerIdOf(claimer));
                     continue;
                 }
                 if (part.mediaType === "decline_payment_request") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupPaymentRequestAction("decline", claimer, owner, guard?.seen);
+                    handleGroupPaymentRequestAction("decline", claimer, owner, guard?.seen, claimerIdOf(claimer));
                     continue;
                 }
                 if (part.mediaType === "group_admin_notice") {

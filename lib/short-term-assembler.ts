@@ -36,6 +36,7 @@ import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { renderUserNameMacro } from "./user-macro";
 import { limitLiveByHistoryCount, resolveContextHistoryLimit } from "./context-range";
 import { loadChatOfflineProjectionEntries } from "./chat-offline-storage";
+import { clipAtSentence, withoutPrivateSummaries } from "./round-summary";
 import { loadCheckPhoneProjectionEntries } from "./checkphone-storage";
 import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { loadCustomAppTimelineEntries } from "./custom-app-storage";
@@ -70,6 +71,9 @@ export type NativeTimelineEntry = {
     groupName?: string;      // for group chat: display name of the group
     timestamp: string; // ISO date
     content: string;   // formatted content for display / summarization
+    /** 群聊線下：content 裡有只有部分人知道的事時，大家都知道的那份和他自己知道的那幾件 */
+    sharedContent?: string;
+    ownFacts?: string[];
     momentsMeta?: NativeMomentMeta;
     customAppId?: string;
     customAppName?: string;
@@ -730,6 +734,12 @@ export function loadNativeTimeline(
         excludeSessionId: options?.excludeOfflineSessionId,
     });
     for (const offlineEntry of offlineEntries) {
+        const formatOffline = (text: string) => formatStoredPromptEventContent(text, {
+            label: "事件",
+            timestamp: offlineEntry.timestamp,
+            timeAware,
+            timestampOptions,
+        });
         entries.push({
             id: offlineEntry.id,
             sourceApp: "chat",
@@ -737,12 +747,8 @@ export function loadNativeTimeline(
             sessionId: offlineEntry.sessionId,
             groupSessionId: offlineEntry.groupSessionId,
             timestamp: offlineEntry.timestamp,
-            content: formatStoredPromptEventContent(offlineEntry.content, {
-                label: "事件",
-                timestamp: offlineEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
+            content: formatOffline(offlineEntry.content),
+            ...(offlineEntry.ownFacts ? { sharedContent: formatOffline(offlineEntry.sharedContent ?? ""), ownFacts: offlineEntry.ownFacts } : {}),
         });
     }
 
@@ -1077,7 +1083,23 @@ export const MEMBER_PRIVATE_ENTRY_CHARS = 240;
 /** 每位成員私聊素材的 token 上限；實際上限還會依短期記憶預算按人數再壓低。 */
 export const MEMBER_PRIVATE_TOKEN_CAP = 800;
 
-export type MemberPrivateContext = { lastAt: number | null; entries: string[]; /** 這份群聊紀錄裡有他不在場時說的話 */ missed?: boolean };
+/** 每件「只有部分人知道」的事大約留幾個字（停在句尾） */
+const MEMBER_FACT_CHARS = 400;
+
+export type MemberPrivateContext = { lastAt: number | null; entries: string[]; /** 這份群聊紀錄裡有他不在場時說的話 */ missed?: boolean; /** 群聊線下只有部分成員知道、而他知道的事 */ facts?: string[] };
+
+/** 他知道、別的成員不一定知道的線下事：從最新往回取到 token 上限，最新一件一定留；回傳舊到新 */
+function pickMemberFacts(timeline: NativeTimelineEntry[], tokenCap: number, dateOf: (entry: NativeTimelineEntry) => string): string[] {
+    const facts = timeline.flatMap(entry => (entry.ownFacts ?? []).map(fact => `${dateOf(entry)} ${clipAtSentence(fact, MEMBER_FACT_CHARS)}`));
+    const picked: string[] = [];
+    let tokens = 0;
+    for (const fact of facts.reverse()) {
+        tokens += estimateTokens(fact) + 4;
+        if (picked.length && tokens > tokenCap) break;
+        picked.push(fact);
+    }
+    return picked.reverse();
+}
 
 /** 每位成員私聊素材的 token 上限：預設上限，和「短期預算的一半平分給每位成員」取小的（預算 0＝不限）。 */
 export function memberPrivateTokenCap(budget: number, memberCount: number): number {
@@ -1726,8 +1748,18 @@ export function prepareGroupShortTermContext(
     });
     const notEveryone = (entry: NativeTimelineEntry): boolean => entry.sourceApp !== "moments" && (knownBy.get(buildNativeTimelineKey(entry))?.size ?? 0) < uniqueCharacterIds.length;
 
+    // 目前這個群：某個時間是不是每位成員都在場
+    const presence = currentGroup ? new Map(uniqueCharacterIds.map(id => [id, presenceIn(currentGroup, loadChatMessages(currentGroup.id), id, loadCharacters().find(char => char.id === id)?.name ?? "")])) : null;
+    const presentMembers = [...(presence ?? [])].filter(([id]) => currentGroup?.participantIds?.includes(id)).map(([, present]) => present);
+    const everyoneThere = (at: string): boolean => presentMembers.every(present => present(at));
+
     for (const { characterId, lastAt, timeline: own } of timelines) {
         let timeline = own;
+        // 線下只有他知道的事：大家共用的部分不帶，放在他自己的區塊（別的群只留大家都在的，跟下面同一個條件）
+        const facts = pickMemberFacts(own.filter(entry => entry.ownFacts && sharedGroups.has(entry.groupSessionId ?? "")), privateTokenCap,
+            entry => formatPromptEventLabel("事件", entry.timestamp, timeAware, options?.promptTimestampOptions));
+        privateTokens += facts.reduce((sum, text) => sum + estimateTokens(text) + 4, 0);
+        if (facts.length) memberPrivate[characterId] = { lastAt, entries: [], facts };
         // 私聊與兩人 App 紀錄只給這位成員自己：截短、有上限，放進他的區塊；共用上下文不帶任何人的
         if (includeMemberPrivate) {
             // 目前這個群的內容本來就在下面的對話裡；別的群有人不在，照舊不帶進這個群
@@ -1736,11 +1768,9 @@ export function prepareGroupShortTermContext(
             const entries = pickMemberPrivateEntries([...timeline, ...extraComments], MEMBER_PRIVATE_ENTRY_LIMIT, privateTokenCap,
                 entry => extraComments.includes(entry as NativeTimelineEntry) || ownOnly(entry as NativeTimelineEntry));
             privateTokens += entries.reduce((sum, text) => sum + estimateTokens(text) + 4, 0);
-            const missed = Boolean(currentGroup) && (() => {
-                const present = presenceIn(currentGroup!, loadChatMessages(currentGroup!.id), characterId, loadCharacters().find(char => char.id === characterId)?.name ?? "");
-                return history.some(msg => (msg.role === "user" || msg.role === "assistant") && msg.mediaType !== "group_admin_notice" && !present(msg.createdAt));
-            })();
-            memberPrivate[characterId] = { lastAt, entries, ...(missed ? { missed: true } : {}) };
+            const present = presence?.get(characterId);
+            const missed = Boolean(present) && history.some(msg => (msg.role === "user" || msg.role === "assistant") && msg.mediaType !== "group_admin_notice" && !present!(msg.createdAt));
+            memberPrivate[characterId] = { lastAt, entries, ...(missed ? { missed: true } : {}), ...(facts.length ? { facts } : {}) };
         }
         timeline = excludePrivateChatEntries(timeline);
         for (const entry of timeline) {
@@ -1751,18 +1781,20 @@ export function prepareGroupShortTermContext(
             // 目前這個群自己的紀錄照留（有人不在場的那段，寫在他自己的區塊）
             if (notEveryone(entry) && !(currentGroup && entry.groupSessionId === currentGroup.id)) continue;
             if (entry.sourceApp === "moments" && !momentVisibleToAll(entry.id)) continue;
-            timelineByKey.set(buildNativeTimelineKey(entry), entry);
+            timelineByKey.set(buildNativeTimelineKey(entry), entry.ownFacts ? { ...entry, content: entry.sharedContent ?? "" } : entry);
         }
     }
 
     const timeline = [...timelineByKey.values()].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    // 世界書是大家共用的：觸發文字只用每位成員都知道的
+    const known = timeline.filter(entry => !notEveryone(entry));
     const activationPool = [
-        ...timeline.map(entry => ({ timestamp: entry.timestamp, content: entry.content })),
-        ...history.filter(msg => msg.mediaType !== "tool_notice").map(msg => ({ timestamp: msg.createdAt, content: msg.content })),
+        ...known.map(entry => ({ timestamp: entry.timestamp, content: entry.content })),
+        ...history.filter(msg => msg.mediaType !== "tool_notice" && everyoneThere(msg.createdAt)).map(msg => ({ timestamp: msg.createdAt, content: msg.content.includes("_private") ? withoutPrivateSummaries(msg.content) : msg.content })),
     ].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
     const wbActivationContext = activationPool.slice(-10).map(item => item.content).join("\n");
     rememberActivationItems(wbActivationContext, activationPool.slice(-10).map(item => item.content));
-    const wbCrossAppContext = buildWbCrossAppContext(timeline, "group_chat");
+    const wbCrossAppContext = buildWbCrossAppContext(known, "group_chat");
 
     // 成員私聊區段也算在短期預算裡：共用的部分扣掉它們再截
     const budget = memConfig.shortTermTokenBudget > 0

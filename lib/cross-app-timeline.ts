@@ -46,13 +46,13 @@ registerKvMigration(LISTEN_TOGETHER_KEY);
 
 export type ListenTogetherRecord = { characterId: string; title: string; artist?: string; at: string };
 
-/** 同一角色同一首歌 30 分鐘內只記一次。讀取端見 short-term-assembler 的 loadNativeTimeline。 */
+/** 同一角色同一首歌（歌手不同的不算） 30 分鐘內只記一次。讀取端見 short-term-assembler 的 loadNativeTimeline。 */
 export function recordListenTogether(characterId: string, track: { title: string; artist?: string }, at = new Date().toISOString()): void {
-    if (!characterId || !track.title) return;
+    if (!characterId || !track.title?.trim()) return;
     try {
         const list = readKvArray<ListenTogetherRecord>(LISTEN_TOGETHER_KEY);
         const ms = Date.parse(at);
-        if (list.some(r => r.characterId === characterId && r.title === track.title && ms - Date.parse(r.at) < LISTEN_TOGETHER_DEDUPE_MS)) return;
+        if (list.some(r => r.characterId === characterId && r.title === track.title && (!r.artist || !track.artist || r.artist === track.artist) && ms - Date.parse(r.at) < LISTEN_TOGETHER_DEDUPE_MS)) return;
         const next = [{ characterId, title: track.title, artist: track.artist || undefined, at }, ...list].slice(0, LISTEN_TOGETHER_MAX);
         kvSet(LISTEN_TOGETHER_KEY, JSON.stringify(next));
     } catch { /* 記錄失敗不影響回覆 */ }
@@ -172,8 +172,9 @@ export function recordHotNewsRead(item: { link: string; title: string; sourceNam
 function loadHotNewsItems(userName: string, cutoffMs: number): CrossAppItem[] {
     return readKvArray<HotNewsRead>(HOT_NEWS_READS_KEY)
         .filter(r => r && r.link && r.title && Date.parse(r.at) >= cutoffMs)
-        .map(r => ({
-            id: `hotnews_${r.at}`,
+        // 同一刻點開兩則：晚記的那則加上連結，編號才不會一樣
+        .map((r, i, all) => ({
+            id: all.some((other, j) => j > i && other.at === r.at) ? `hotnews_${r.at}_${r.link}` : `hotnews_${r.at}`,
             source: "hotnews" as const,
             label: CROSS_APP_LABELS.hotnews,
             timestamp: new Date(r.at).toISOString(),
@@ -207,10 +208,13 @@ export function loadCrossAppItems(
     let cutoffMs = now - WINDOW_MS;
     if (options.afterTimestamp) {
         const after = Date.parse(options.afterTimestamp);
-        if (Number.isFinite(after) && after > cutoffMs) cutoffMs = after;
+        // 整理到的那一刻已經讀過了，從下一毫秒開始
+        if (Number.isFinite(after) && after >= cutoffMs) cutoffMs = after + 1;
     }
     const out: CrossAppItem[] = [];
     const push = (items: CrossAppItem[]) => {
+        // 時間比現在還晚的（手機時間被調過）先不拿
+        items = items.filter(item => Date.parse(item.timestamp) <= now);
         items.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
         out.push(...items.slice(0, MAX_ITEMS_PER_SOURCE));
     };

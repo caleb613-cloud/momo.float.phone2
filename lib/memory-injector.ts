@@ -5,7 +5,7 @@ import type { MemoryConfig, MemoryEntry } from "./memory-types";
 import { memoryCategoryLabel } from "./memory-types";
 import { loadCharacters } from "./character-storage";
 import { memoryTimeRange } from "./memory-recall-query";
-import { memoryEventIso } from "./memory-event-time";
+import { isDateKey, memoryEventDateKey, memoryEventIso } from "./memory-event-time";
 import { boxMemberIds, boxTitle, isBox } from "./memory-boxes";
 import { getSystemTimeZone } from "./character-time";
 import { dayNote } from "./date-anchors";
@@ -39,14 +39,17 @@ export function memoryDateLabel(entry: MemoryEntry, now: number, timeZone?: stri
     // 事件盒的 timeSpan 是盒裡記憶事情發生的起訖（見 boxTimeSpan），不看整合或更新的時間，免得整合完變成「今天」
     const b = zonedYmd(now, timeZone);
     // 只寫日期的（搬家來的）就是那一天，不換時區
-    const dateOnly = span.split("~").pop()?.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const lastDay = span.split("~").pop()!.trim();
+    const dateOnly = isDateKey(lastDay) ? lastDay.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
     const a = dateOnly
         ? { y: Number(dateOnly[1]), m: Number(dateOnly[2]), d: Number(dateOnly[3]) }
         : zonedYmd(Math.min(range.end, now), timeZone);
     const days = Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / DAY_MS);
-    const relative = days <= 0 ? "今天" : days === 1 ? "昨天" : days < 7 ? `${days} 天前`
-        : days < 30 ? `${Math.floor(days / 7)} 週前` : days < 365 ? `${Math.floor(days / 30)} 個月前` : `${Math.floor(days / 365)} 年前`;
     const absolute = a.y === b.y ? `${a.m}/${a.d}` : `${a.y}/${a.m}/${a.d}`;
+    // 還沒到的日子只寫日期，不叫今天
+    if (days < 0) return absolute;
+    const relative = days === 0 ? "今天" : days === 1 ? "昨天" : days < 7 ? `${days} 天前`
+        : days < 30 ? `${Math.floor(days / 7)} 週前` : days < 365 ? `${Math.floor(days / 30)} 個月前` : `${Math.floor(days / 365)} 年前`;
     return `${relative}（${absolute}）`;
 }
 
@@ -79,7 +82,7 @@ export function formatLongTermMemories(memories: MemoryEntry[], options: { now?:
         return `${head ? `${head} ` : ""}${entry.content}${howKnownNote(entry)}${days}${sentNoteOf(entry)?.text ?? ""}`;
     };
     const lines: string[] = [];
-    for (const group of groupRecalledMemories(memories)) {
+    for (const group of groupRecalledMemories(memories, timeZone || getSystemTimeZone())) {
         lines.push(`- ${line(group.entry)}`);
         for (const member of group.details) lines.push(`  - 當時記下：${line(member)}`);
     }
@@ -119,14 +122,14 @@ const normalized = (text: string) => text.replace(/\s+/g, "").trim();
  *   盒的經過已經一字不差寫到的那條才省掉，其他照留（具體日期、原話可能只在原始那條）
  * - 盒沒被想起的成員照一般一行寫
  */
-export function groupRecalledMemories(memories: MemoryEntry[]): Array<{ entry: MemoryEntry; details: MemoryEntry[] }> {
+export function groupRecalledMemories(memories: MemoryEntry[], timeZone = getSystemTimeZone()): Array<{ entry: MemoryEntry; details: MemoryEntry[] }> {
     const seenIds = new Set<string>();
     const seenContent = new Set<string>();
     const unique: MemoryEntry[] = [];
     for (const entry of memories) {
         const text = normalized(entry.content ?? "");
-        // 同一句話但是不同天的經歷（又發生一次）：各寫各的
-        const content = text && (entry.category === "experience" || entry.category === "emotion") ? `${text}|${memoryEventIso(entry).slice(0, 10)}` : text;
+        // 同一句話但是不同天的經歷（又發生一次）：各寫各的；哪一天照角色那邊的日子
+        const content = text && (entry.category === "experience" || entry.category === "emotion") ? `${text}|${memoryEventDateKey(entry, timeZone)}` : text;
         if (seenIds.has(entry.id) || (content && seenContent.has(content))) continue;
         seenIds.add(entry.id);
         if (content) seenContent.add(content);

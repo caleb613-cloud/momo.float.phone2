@@ -5,19 +5,12 @@
 // 純函式，不寫資料。
 
 import type { MemoryEntry } from "./memory-types";
-import { eventAtForDateKey } from "./memory-event-time";
+import { eventAtForDateKey, isDateKey } from "./memory-event-time";
 import { memoryTimeRange } from "./memory-recall-query";
 import { boxMemberIds, boxTimeSpan, isBox } from "./memory-boxes";
 import { zonedDateKey } from "./memory-time-anchor";
 
-const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
-
-export function isDateKey(value: string): boolean {
-    if (!DATE_KEY.test(value)) return false;
-    const [y, m, d] = value.split("-").map(Number);
-    const date = new Date(Date.UTC(y, m - 1, d));
-    return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
-}
+export { isDateKey };
 
 /** 這條記憶現在記的是哪一天（記下那段時間的結束日；只寫日期的照原樣，其他照角色時區換算） */
 export function memoryDateKey(entry: MemoryEntry, timeZone: string): string {
@@ -72,6 +65,8 @@ export function memoryShortDateRange(entry: MemoryEntry): string {
             const [, m, d] = text.split("-").map(Number);
             return `${m}/${d}`;
         }
+        // 寫了沒有的日子（2/29）：照建立那天
+        if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return "";
         const date = new Date(text);
         return Number.isNaN(date.getTime()) ? "" : `${date.getMonth() + 1}/${date.getDate()}`;
     };

@@ -1593,6 +1593,12 @@ export function existingChatMessageIds(ids: Iterable<string>): Set<string> {
     return new Set(_messagesCache.filter(message => wanted.has(message.id)).map(message => message.id));
 }
 
+/** 這幾則現在的字（收回的是 null）；整理記憶時用來看等模型的這段時間有沒有被改過 */
+export function chatMessageTexts(ids: Iterable<string>): Map<string, string | null> {
+    const wanted = new Set(ids);
+    return new Map(_messagesCache.filter(message => wanted.has(message.id)).map(message => [message.id, message.isRetracted ? null : message.content ?? ""]));
+}
+
 export function deleteChatSession(sessionId: string) {
     _deletedSessionIds.add(sessionId);
     const sessions = loadChatSessions();

@@ -10,6 +10,8 @@ import { CALENDAR_COLOR_KEYS, CALENDAR_MEETUP_LABEL } from "@/lib/calendar-utils
 
 export type CalendarEventDraft = {
   id?: string;
+  /** 打開時在看誰的日曆：存檔要存回那一位 */
+  ownerKey?: string;
   date: string;
   /** 結束日期（含當天）；留空視為單天。跨多天時儲存會按天生成行程 */
   endDate?: string;
@@ -82,8 +84,8 @@ export function CalendarEventEditModal({
                 onChange={e => {
                   const nextDate = e.target.value;
                   const currentEnd = draft.endDate || draft.date;
-                  // 結束日期跟隨開始日期，除非使用者已把結束日期改到更晚
-                  onChange({ ...draft, date: nextDate, endDate: currentEnd > nextDate ? currentEnd : nextDate });
+                  // 單天的整筆移過去；好幾天的留著結束日期，除非開始已經比它晚
+                  onChange({ ...draft, date: nextDate, endDate: currentEnd !== draft.date && currentEnd > nextDate ? currentEnd : nextDate });
                 }}
               />
             </div>

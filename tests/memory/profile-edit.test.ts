@@ -49,7 +49,7 @@ test("模型沒給那一欄也不會把改過的弄丟；舊資料沒有標記�
   assert.deepEqual((await loadProfile(id)).manual, []);
   await saveProfile(id, { habits: "睡前聽歌" }, { by: "habits" });
   await rewrite(id, { values: "在意朋友" });
-  assert.deepEqual((await loadProfile(id)).profile, { values: "在意朋友", habits: "睡前聽歌" });
+  assert.deepEqual((await loadProfile(id)).profile, { ...START, values: "在意朋友", habits: "睡前聽歌" }); // 沒給的欄照原本的（以前會整欄消失）
   const [entry] = (await loadMemoryEntriesByType(id, "cognition")).filter(e => e.metadata?.block === "profile");
   const other = newChar().id;
   await saveMemoryEntry({ ...JSON.parse(JSON.stringify(entry)), id: profileEntryId(other), characterId: other });

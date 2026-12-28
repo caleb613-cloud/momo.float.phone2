@@ -2,9 +2,10 @@
 // Group chat engine: single API call for all characters.
 
 import { compareTime } from "./time-order";
+import { clipText } from "./clip-text";
 import { buildGroupExtrasPrompt, extraSpeaker, groupExtrasOf, onlyExtraWords, withExtras } from "./group-extras";
 import { summarizedMark } from "./short-term-assembler";
-import { missingSummaryRequest, privateSummaries } from "./round-summary";
+import { missingSummaryRequest, privateSummaries, privateSummaryLine } from "./round-summary";
 import { foldDroppedTurns, keptWords } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { storyTurnNotes } from "./story-continuity";
@@ -108,7 +109,7 @@ import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { isHiddenBlockName } from "./hidden-blocks";
 import { buildGroupRosterMacro } from "./group-admin";
 import type { LlmCut } from "./llm-cut";
-import { parseOfflineResponse, extractThinkingTag, type ParsedOfflineResponse } from "./chat-offline-storage";
+import { knownGroupNames, parseOfflineResponse, extractThinkingTag, type ParsedOfflineResponse } from "./chat-offline-storage";
 import { buildProviderRequest, nativeToolProtocolForConfig, toLlmRequestMessages, type LlmRequestMessage, type LlmToolCall } from "./llm-provider-adapter";
 import type { DebugPromptSnapshot } from "./debug-store";
 import { throwIfAborted } from "./abort-utils";
@@ -123,7 +124,7 @@ import { buildGroupContinuationPrompt, isGroupContinuation } from "./group-conti
 import { loadRealWorldSettings } from "./real-world/types";
 import { buildAiSelfGroupBlock, buildRealWorldGroupBlock, isAiSelfCharacter } from "./real-world/prompt";
 import { buildRelationshipGroupBlock } from "./real-world/relationship";
-import { GROUP_SHARED_PAST_RULE, buildMemberPrivateSection } from "./group-private-gap";
+import { GROUP_SHARED_PAST_RULE, buildMemberFactsSection, buildMemberPrivateSection } from "./group-private-gap";
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
 
@@ -179,6 +180,19 @@ export function annotateGroupHistory(
     });
 }
 
+/** 行首【…】：裡常見的小標題，是上一位自己寫的，不是換人 */
+const LINE_LABEL = /^(?:重點|注意|公告|通知|提醒|備註|附註|補充|結論|總結|標題|主題|時間|日期|地點|場景|旁白|今日|今天|明天|昨天|本週|第.{1,4})|(?:菜單|清單|名單|規則|行程|活動|步驟|公約|預告|問題|答案|選項|心情|進度|結果|計畫|推薦)$|\d/;
+/** 看起來像人名：姓開頭的兩三個字、小名、稱呼、英文名 */
+const NAME_LIKE = /^(?:[林陳李張王吳劉蔡楊許鄭謝郭洪曾廖賴周徐蘇葉莊呂何羅潘簡朱鍾彭詹胡施沈余趙盧梁顏柯孫魏翁戴范宋鄧杜傅侯曹薛丁卓馬董唐蔣姚歐姜江陸顧韓秦霍祁夏程黃][\u4e00-\u9fff]{1,2}|[小老][\u4e00-\u9fff]|阿[\u4e00-\u9fff]{1,2}|[\u4e00-\u9fff]{1,3}(?:先生|小姐|太太|老師|醫生|學長|學姐|學弟|學妹|哥|姐|叔|姨|伯|媽|爸|爺|奶奶|老闆|店員|經理|隊長|同學)|(?:路人|店員|老闆|服務生|司機|陌生人|旁人|眾人)[\u4e00-\u9fff]?|[A-Z][a-z]+(?: [A-Z][a-z]+)?)$/;
+/** 開頭剛好是姓，其實是一般的詞 */
+const COMMON_WORD = /^(?:周[末一二三四五六日天年邊圍期報記]|夏[天季日令威]|謝[謝禮]|許[可願]|曾經|洪水|簡[介單報訊易稱短]|葉[子菜]|何[時地處]|羅[盤列]|胡[椒蘿]|施[工作]|余額|張[貼數]|陳[列述年皮]|李子|林[地間]|王[牌道]|黃[金豆瓜昏酒色牛魚油]|江[邊湖]|韓[式國劇文系]|唐[詩裝人]|宋詞|程[式度序]|馬[上鈴路桶卡]|顏[色值文]|楊[桃梅]|陸[續地]|秦朝|顧[慮客]|孫子|莊園|杜絕|歐[式洲元姆]|蘇[打州格]|董事|小[吃菜費計組結記抄叮提知事時技撇祕秘訣物遊測問劇說技食寶典]|老[規樣地話闆]|阿[嬤公]?(?:菜|麵)|Tips?$|Note$|Menu$|Todo$|Today$|Tomorrow$|Dinner$|Lunch$|Breakfast$|Summary$|Update$|Rule$|Rules$|Step|Day|Plan$|Time$|Date$|Place$)/;
+/** 沒見過的標頭分不出來時當成小標題留著：黏在上一位的話裡還看得到，丟掉就整行不見 */
+function isOtherSpeaker(line: string, name: string): boolean {
+    if (LINE_LABEL.test(name)) return false;
+    if (loadCharacters().some(item => item.name === name)) return true;
+    return /^\s*[［【]/.test(line) && NAME_LIKE.test(name) && !COMMON_WORD.test(name);
+}
+
 /**
  * Parse the LLM output in [角色名]: format into per-character results.
  * Falls back: if no known name prefix found, assigns entire output to the first member.
@@ -211,7 +225,9 @@ export function parseGroupChatResponse(
         if (match && isHiddenBlockName(match[1])) match = null; // [內心]: 不是角色，整段丟掉會連台詞一起不見
         if (!match) {
             const loose = line.match(loosePattern);
-            if (loose && (nameToId.has(loose[1]) || herNames.includes(loose[1]))) match = loose;
+            // 前面已經有人在說話時，全形標頭寫了別人（離群的、編出來的）：跟半形一樣算換人，不黏到上一位
+            if (loose && (nameToId.has(loose[1]) || herNames.includes(loose[1])
+                || (currentName && !isHiddenBlockName(loose[1]) && isOtherSpeaker(line, loose[1])))) match = loose;
         }
         // 少了括號的「名字：」：行首剛好對到群裡唯一一位才算換人
         if (!match) {
@@ -231,7 +247,7 @@ export function parseGroupChatResponse(
     if (segments.length === 0) {
         // Fallback: no [Name]: prefix found — assign to first member
         const firstName = names[0];
-        if (!firstName) return [];
+        if (!firstName || !text.trim()) return [];
         const charId = nameToId.get(firstName)!;
         return [{ characterId: charId, characterName: firstName, responseText: text.trim() }];
     }
@@ -346,18 +362,21 @@ function scheduleGroupMemorySummarization(
 
 /** 群聊訊息轉成話題盒整理用的行（「[名字]: 內容」）；系統、工具、撤回的不算。 */
 export function groupTopicLines(messages: ChatMessage[], participantIds: string[], userName: string, after?: string): TopicLine[] {
-    // 只處理水位之後的訊息，不必每次把整段歷史都標上名字
-    const usable = messages.filter(msg => (!after || msg.createdAt > after) && (msg.role === "user" || msg.role === "assistant") && !msg.isRetracted
+    // 只處理水位之後的訊息（同一刻的也留，那一刻哪幾則整理過由話題盒自己記），不必每次把整段歷史都標上名字
+    const usable = messages.filter(msg => (!after || compareTime(msg.createdAt, after) >= 0) && (msg.role === "user" || msg.role === "assistant") && !msg.isRetracted
         && msg.mediaType !== "tool_call" && msg.mediaType !== "tool_result" && msg.mediaType !== "tool_notice"
-        && msg.mediaType !== "system_instruction" && (msg.content?.trim() || msg.mediaType));
+        && msg.mediaType !== "system_instruction")
+        // 內心和狀態只有本人知道，不是大家聊過的
+        .map(msg => msg.role === "assistant" && msg.content ? { ...msg, content: stripStateAndInnerForPrompt(msg.content) } : msg)
+        .filter(msg => msg.content?.trim() || msg.mediaType);
     return annotateGroupHistory(usable, participantIds, userName)
         .map(msg => { const who = extraSpeaker(msg); return who ? { ...msg, content: msg.content.replace(/^\[[^\]]*\]/, `[${who}]`) } : msg; })
-        .map(msg => ({ id: msg.id, at: msg.createdAt, text: msg.content.replace(/\s+/g, " ").trim().slice(0, 300) }))
+        .map(msg => ({ id: msg.id, at: msg.createdAt, text: clipText(msg.content.replace(/\s+/g, " ").trim(), 300) }))
         .filter(line => line.text);
 }
 
 /** 群聊公共話題盒：整個群一次（不分成員），用記憶總結 API，背景跑、失敗不影響聊天。 */
-export async function runGroupTopicBoxes(session: ChatSession, userName?: string, options?: { manual?: boolean }): Promise<{ added: number; error?: string; running?: boolean }> {
+export async function runGroupTopicBoxes(session: ChatSession, userName?: string, options?: { manual?: boolean }): Promise<{ added: number; error?: string; running?: boolean; changed?: boolean }> {
     if (isGroupTopicRunning(session.id)) return { added: 0, running: true };
     const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId");
     if (!apiConfig) return { added: 0, error: "未配置記憶總結 API" };
@@ -370,6 +389,11 @@ export async function runGroupTopicBoxes(session: ChatSession, userName?: string
         {
             ...options,
             alive: ids => loadChatSessions().some(item => item.id === session.id) && existingChatMessageIds(ids).size === new Set(ids).size,
+            // 請求途中有原文被收回或改掉：這份摘要不能用
+            unchanged: batch => {
+                const now = new Map(groupTopicLines(loadChatMessages(session.id), session.participantIds || [], userName, after).map(line => [line.id, line.text]));
+                return batch.every(line => now.get(line.id) === line.text);
+            },
         });
     // 新話題也收進每位成員自己的記憶（重複的不收）；記憶來源關掉群聊或關掉自動整理時不收；失敗不影響
     const memConfig = loadMemoryConfig();
@@ -551,13 +575,14 @@ async function buildGroupChatPromptMessages(
     const offlineTag = preset?.story_summary_tag?.trim() || "summary";
     const summarizedAt = isOfflineMode ? summarizedMark(participantIds) : null;
     const covered = (msg: ChatMessage) => Boolean(summarizedAt && compareTime(msg.createdAt, summarizedAt) <= 0);
+    let knownNames: string[] | undefined;
     const folded = isOfflineMode && resolveContextRangeMode(loadMemoryConfig()) !== "manual" ? foldDroppedTurns({
         history: annotatedHistory,
         kept: fittingHistory,
         items: fittingItems,
         budget: loadMemoryConfig().shortTermTokenBudget,
         summaryOf: msg => msg.role !== "assistant" || covered(msg) ? undefined
-            : [parseOfflineResponse(msg.content, offlineTag).summary, ...privateSummaries(msg.content, offlineTag).map(item => `（只有${item.who.join("、")}知道，其他人不知情）${item.text}`)].filter(Boolean).join(" "),
+            : [parseOfflineResponse(msg.content, offlineTag).summary, ...privateSummaries(msg.content, offlineTag, knownNames ??= knownGroupNames(session)).filter(item => item.to.length).map(item => privateSummaryLine(item, item.text))].filter(Boolean).join(" "),
         quoteOf: msg => covered(msg) ? undefined : keptWords({ role: msg.role, content: msg.content.replace(/^\[[^\]]*\][:：]\s*/, "") }, userName),
         title: "【這次線下更早發生過的事（摘要，舊到新）】",
     }) : null;
@@ -648,13 +673,17 @@ async function buildGroupChatPromptMessages(
     // 群聊是一次替所有成員生成，模型本身看得到每一段，靠標示與規則讓角色只用自己的
     // 旁觀群（使用者不在群裡）不帶。
     const privateTimeAware = loadChatAppSettings().timeAware !== false;
-    const membersWithPrivate: GroupMemberData[] = session.isSpectator ? members : members.map(m => ({
+    const membersWithPrivate: GroupMemberData[] = session.isSpectator ? members.map(m => {
+        const privateWithUser = buildMemberFactsSection(memberPrivate[m.character.id]?.facts);
+        return privateWithUser ? { ...m, privateWithUser } : m;
+    }) : members.map(m => ({
         ...m,
         privateWithUser: buildMemberPrivateSection({
             userName,
             lastAt: memberPrivate[m.character.id]?.lastAt ?? null,
             entries: memberPrivate[m.character.id]?.entries ?? [],
             missed: memberPrivate[m.character.id]?.missed,
+            facts: memberPrivate[m.character.id]?.facts,
             nowMs: now.getTime(),
             timeAware: privateTimeAware,
         }),
@@ -1183,9 +1212,11 @@ export async function generateGroupChatCompletion(
         filteredOutput = stripPresetTexts(filteredOutput, preset);
 
         // 斷線只收到一部分：動作做完還要再送一次，這裡一律不做，只留文字
-        const toolFetches = interrupted ? [] : parseToolFetches(filteredOutput);
-        const { toolCalls } = interrupted ? { toolCalls: [] } : parseToolCalls(filteredOutput);
+        // 工具關掉時（通話）也不做；內心裡寫的只是想過，不算
         const assistantForToolContext = stripStateAndInnerForPrompt(filteredOutput);
+        const skipTools = interrupted || options?.disableTools === true;
+        const toolFetches = skipTools ? [] : parseToolFetches(assistantForToolContext);
+        const { toolCalls } = skipTools ? { toolCalls: [] } : parseToolCalls(assistantForToolContext);
 
         if (toolFetches.length === 0 && toolCalls.length === 0) {
             throwIfAborted(options?.signal);
@@ -1366,7 +1397,8 @@ export async function generateGroupChatCompletion(
 
     const finalResults: typeof parsed = [];
     for (const r of parsed) {
-        const { cleanText, actions } = parseActionTags(r.responseText);
+        const { cleanText } = parseActionTags(r.responseText);
+        const { actions } = parseActionTags(stripStateAndInnerForPrompt(r.responseText));
         if (actions.length > 0) {
             throwIfAborted(options?.signal);
             dispatchActions(actions, {

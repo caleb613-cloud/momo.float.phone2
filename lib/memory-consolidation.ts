@@ -59,7 +59,8 @@ export function planConsolidation(
     for (const entry of longTerm) {
         // 只有真的放進盼著的（有存房間）才會變成惦記；舊的約定記憶房間是推出來的，不自動變惦記
         if (isInferredRoom(entry) || roomOf(entry, now) !== "hopes" || hopeStateOf(entry) !== "active") continue;
-        if (now - Date.parse(entry.createdAt) < HOPE_ANCHOR_DAYS * DAY_MS) continue;
+        // 建立時間壞掉的確認不了滿七天，不變
+        if (!(now - Date.parse(entry.createdAt) >= HOPE_ANCHOR_DAYS * DAY_MS)) continue;
         const base = updates.get(entry.id) ?? entry;
         updates.set(entry.id, {
             ...base,
@@ -96,8 +97,15 @@ export async function consolidateRooms(characterId: string, entries?: MemoryEntr
     }
     const iso = new Date().toISOString();
     const loaded = new Map(list.map(entry => [entry.id, entry]));
+    // 只算真的寫進去的：等的時候被刪掉或改過的沒有搬
+    const result: ConsolidationResult = { moved: 0, dormant: 0, anchored: 0 };
     for (const entry of updates) {
-        await saveIfUnchanged({ ...entry, updatedAt: entry.updatedAt ?? iso }, loaded.get(entry.id)!);
+        const before = loaded.get(entry.id)!;
+        if (!(await saveIfUnchanged({ ...entry, updatedAt: entry.updatedAt ?? iso }, before))) continue;
+        const changed = (key: string) => entry.metadata?.[key] !== before.metadata?.[key];
+        if (changed("roomMovedAt")) result.moved++;
+        if (changed("dormantAt")) result.dormant++;
+        if (changed("hopeAnchoredAt")) result.anchored++;
     }
-    return planned.result;
+    return result;
 }

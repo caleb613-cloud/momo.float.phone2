@@ -1,5 +1,5 @@
 import { loadChatAppSettings } from "./chat-storage";
-import { formatZonedPromptTimestamp, getSystemTimeZone } from "./character-time";
+import { formatZonedPromptTimestamp, getSystemTimeZone, readTimeZone } from "./character-time";
 import { ancientHourLabel } from "./real-world/era";
 
 const PROMPT_TIMESTAMP_PATTERN = "\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}";
@@ -35,9 +35,9 @@ export type PromptTimestampOptions = {
 export function getPromptTimestampOptionsForTimeContext(
   context: { hasDifference: boolean; systemTimeZone: string },
 ): PromptTimestampOptions | undefined {
-  return context.hasDifference
-    ? { timeZone: context.systemTimeZone, includeTimeZone: true }
-    : undefined;
+  if (context.hasDifference) return { timeZone: context.systemTimeZone, includeTimeZone: true };
+  // 她另外設了時區、跟手機不同：時間標籤也照她設的，才跟「今天」同一天
+  return context.systemTimeZone && context.systemTimeZone !== readTimeZone() ? { timeZone: context.systemTimeZone } : undefined;
 }
 
 function escapeRegExp(value: string): string {

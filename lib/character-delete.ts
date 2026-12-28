@@ -11,7 +11,8 @@ import type { MemoryEntry } from "./memory-types";
 import { markCharacterDeleted, markCharacterDeleting, unmarkCharacterDeleting } from "./gone";
 
 export type CharacterDeleteDeps = DeleteDeps & {
-    load: (characterId: string) => Promise<MemoryEntry[]>;
+    /** strict：讀不到要丟錯，不能當成沒有記憶 */
+    load: (characterId: string, options?: { strict?: boolean }) => Promise<MemoryEntry[]>;
     /** 私聊、聯絡人、群成員、版本這些原本就會清的 */
     cleanup: (characterId: string) => Promise<void>;
 };
@@ -42,7 +43,7 @@ export async function cleanupDeletedCharacter(
     markCharacterDeleting(character.id);
     try {
         if (withMemories) {
-            const own = (await deps.load(character.id)).filter(entry => entry.characterId === character.id);
+            const own = (await deps.load(character.id, { strict: true })).filter(entry => entry.characterId === character.id);
             record = await deleteWithBackup(character.id, own, deps, character.name);
         }
         await deps.cleanup(character.id);

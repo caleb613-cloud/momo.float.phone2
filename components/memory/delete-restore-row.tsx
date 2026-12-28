@@ -28,14 +28,16 @@ export function DeleteRestoreRow({
 
     const run = async () => {
         setConfirm(false);
+        if (!record) return;
         setBusy(true);
         try {
-            const result = await restoreDeleted(characterId, { remove: deleteMemoryEntry, save: saveMemoryEntry });
+            const result = await restoreDeleted(characterId, { remove: deleteMemoryEntry, save: saveMemoryEntry }, record.id);
             onNotice(result.restored ? `已復原 ${result.restored} 條` : "沒有可以復原的刪除");
             refresh();
             if (result.restored) onChanged?.();
         } catch {
             onNotice("沒有成功，請再試一次");
+            refresh();
         } finally {
             setBusy(false);
         }

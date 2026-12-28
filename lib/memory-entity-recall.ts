@@ -10,6 +10,7 @@
 // 純函式，不碰儲存。
 
 import type { MemoryEntry } from "./memory-types";
+import { saysTag } from "./memory-recall-query";
 import { boxMemberIds, boxTitle, isBox, isIntegrated } from "./memory-boxes";
 
 export type EntitySignalSource = "remember" | "named" | "quoted" | "leading" | "tag";
@@ -115,13 +116,16 @@ export function extractEntitySignals(userText: string, entries: readonly MemoryE
     const leading = text.match(LEADING_RE);
     if (leading) add(leading[1], "leading");
     if (entries.length > 0) {
-        const compact = normalizeEntity(text);
+        const compact = normalizeEntity(text), spaced = text.normalize("NFKC").toLowerCase();
+        // 英文名字要整個字才算；標籤中間的空白已經拿掉，照原文比時容許有空白
+        const said = (tag: string) => compact.includes(tag) && (saysTag(compact, tag)
+            || new RegExp(`(?<![a-z0-9])${Array.from(tag, char => char.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")).join("\\s*")}(?![a-z0-9])`, "u").test(spaced));
         // 長的標籤先認（「小澄的貓」比「小澄」具體）
         const tags = [...rareTagKeys(entries)].sort((a, b) => b.length - a.length);
         let tagSignals = 0;
         for (const tag of tags) {
             if (tagSignals >= MAX_TAG_SIGNALS) break;
-            if (!compact.includes(tag)) continue;
+            if (!said(tag)) continue;
             const before = signals.length;
             add(tag, "tag");
             if (signals.length > before) tagSignals++;
@@ -224,11 +228,12 @@ type HistoryLike = { role: string; content: string; mediaType?: string; isRetrac
 
 /**
  * 使用者最後連續說的那幾則（文字）。最後一則不是使用者說的（例如角色剛回完、在補發），回傳空字串：
- * 上一輪點過的名不會在下一次又被保證一次。
+ * 上一輪點過的名不會在下一次又被保證一次。他回的是貼圖、照片、語音也算回過；工具的紀錄不算。
  */
+const TOOL_LINES = new Set(["tool_call", "tool_result", "tool_notice", "system_instruction"]);
 export function currentUserBurst(history: readonly HistoryLike[]): string {
-    const texts = history.filter(msg => !msg.isRetracted && (!msg.mediaType || msg.mediaType === "quote")
-        && Boolean(msg.content?.trim()) && !/^data:/.test(msg.content.trim()));
+    const isText = (msg: HistoryLike) => (!msg.mediaType || msg.mediaType === "quote") && Boolean(msg.content?.trim()) && !/^data:/.test(msg.content.trim());
+    const texts = history.filter(msg => !msg.isRetracted && (isText(msg) || (msg.role === "assistant" && msg.mediaType && !TOOL_LINES.has(msg.mediaType))));
     const out: string[] = [];
     for (let i = texts.length - 1; i >= 0; i--) {
         if (texts[i].role !== "user") break;

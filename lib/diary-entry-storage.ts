@@ -1,14 +1,14 @@
 import { clipText } from "./clip-text";
+import { bodyFromBlocks, cleanMultilineText, cleanText, DIARY_BODY_MAX, normalizeBlocks, normalizeTags } from "./diary-entry-utils";
+import { keepUnreadableSave } from "./keep-unreadable";
 import { compareTime } from "./time-order";
 import { kvGet, kvKeysWithPrefix, kvRemove, kvSet, kvSetAsync, registerKvMigration } from "./kv-db";
 import {
   DEFAULT_DIARY_ENTRY_TIMER_SETTINGS,
   type DiaryEntry,
-  type DiaryEntryBlock,
   type DiaryEntryInput,
   type DiaryEntryPhoto,
   type DiaryEntryTimerSettings,
-  type DiaryEntryTodoItem,
   type DiaryEntryTrigger,
 } from "./diary-entry-types";
 import { deleteThemeAsset } from "./theme-storage";
@@ -32,106 +32,6 @@ registerKvMigration(DIARY_ENTRY_FONT_SCALE_KEY);
 function generateId(prefix: string): string {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return `${prefix}_${crypto.randomUUID()}`;
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "")
-    .replace(/\u0000/g, "")
-    .trim()
-    .slice(0, maxLength);
-}
-
-function cleanMultilineText(value: unknown, maxLength: number): string {
-  return cleanText(value, maxLength)
-    .replace(/\r\n?/g, "\n")
-    .replace(/\\n/g, "\n")
-    .replace(/\n{4,}/g, "\n\n\n");
-}
-
-function normalizeTags(value: unknown): string[] {
-  const raw = Array.isArray(value)
-    ? value
-    : typeof value === "string"
-      ? value.split(/[,，、\s]+/)
-      : [];
-  return Array.from(new Set(raw.map(item => cleanText(item, 16)).filter(Boolean))).slice(0, 5);
-}
-
-function normalizeTodoItems(value: unknown): DiaryEntryTodoItem[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((item): DiaryEntryTodoItem | null => {
-      if (typeof item === "string") {
-        const text = cleanText(item, 120);
-        return text ? { text, done: false } : null;
-      }
-      if (!item || typeof item !== "object") return null;
-      const record = item as Record<string, unknown>;
-      const text = cleanText(record.text ?? record.content ?? record.title, 120);
-      if (!text) return null;
-      return { text, done: Boolean(record.done ?? record.completed ?? record.checked) };
-    })
-    .filter((item): item is DiaryEntryTodoItem => Boolean(item))
-    .slice(0, 10);
-}
-
-function normalizeBlocks(value: unknown, fallbackBody = ""): DiaryEntryBlock[] {
-  const raw = Array.isArray(value) ? value : [];
-  const blocks = raw
-    .map((block): DiaryEntryBlock | null => {
-      if (typeof block === "string") {
-        const text = cleanMultilineText(block, 900);
-        return text ? { type: "paragraph", text } : null;
-      }
-      if (!block || typeof block !== "object") return null;
-      const record = block as Record<string, unknown>;
-      const type = cleanText(record.type, 32);
-      if (type === "todo" || type === "todos" || type === "list") {
-        const items = normalizeTodoItems(record.items ?? record.todos ?? record.list);
-        if (items.length === 0) return null;
-        return {
-          type: "todo",
-          title: cleanText(record.title ?? record.heading, 40),
-          items,
-        };
-      }
-      if (type === "correction" || type === "strike" || type === "redaction") {
-        const text = cleanText(record.text ?? record.from ?? record.old, 220);
-        const replacement = cleanText(record.replacement ?? record.to ?? record.new, 220);
-        if (!text && !replacement) return null;
-        return {
-          type: "correction",
-          text: text || replacement,
-          replacement: replacement || undefined,
-        };
-      }
-      if (type === "image" || type === "picture" || type === "photo") {
-        const description = cleanMultilineText(record.description ?? record.prompt ?? record.text ?? record.alt, 420);
-        if (!description) return null;
-        return {
-          type: "image",
-          caption: cleanText(record.caption ?? record.title, 80),
-          description,
-        };
-      }
-      if (type === "quote") {
-        const text = cleanMultilineText(record.text ?? record.content ?? record.body, 500);
-        return text ? { type: "quote", text } : null;
-      }
-      const text = cleanMultilineText(record.text ?? record.content ?? record.body, 900);
-      return text ? { type: "paragraph", text } : null;
-    })
-    .filter((block): block is DiaryEntryBlock => Boolean(block))
-    .slice(0, 18);
-
-  if (blocks.length > 0) return blocks;
-
-  const paragraphs = cleanMultilineText(fallbackBody, 3000)
-    .split(/\n{2,}|\n/)
-    .map(text => text.trim())
-    .filter(Boolean)
-    .slice(0, 10);
-  return paragraphs.map(text => ({ type: "paragraph", text }));
 }
 
 function formatDateLabel(value: string): string {
@@ -161,7 +61,7 @@ export function saveDiaryEntryFontAssetId(assetId: string | null): void {
 
 export function loadDiaryEntryFontScale(): number {
   // 沒存過就是 100%；空值轉成數字會變 0，不能拿去當最小字
-  const raw = Number(kvGet(DIARY_ENTRY_FONT_SCALE_KEY) || 1);
+  const raw = Number(kvGet(DIARY_ENTRY_FONT_SCALE_KEY)?.trim() || 1);
   if (!Number.isFinite(raw)) return 1;
   return Math.min(1.25, Math.max(0.85, Number(raw.toFixed(2))));
 }
@@ -197,7 +97,7 @@ export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
     : typeof record.created_at === "string"
       ? record.created_at
       : new Date().toISOString();
-  const body = cleanMultilineText(record.body ?? record.content ?? record.text, 6000);
+  const body = cleanMultilineText(record.body ?? record.content ?? record.text, DIARY_BODY_MAX);
   const blocks = normalizeBlocks(record.blocks, body);
   const title = cleanText(record.title, 80) || clipText(body, 20) || "未命名日記";
   const photo = normalizePhoto(record.photo);
@@ -211,7 +111,7 @@ export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
     mood: cleanText(record.mood, 60),
     weather: cleanText(record.weather, 60),
     tags: normalizeTags(record.tags ?? record.labels),
-    body: body || blocks.map(block => block.type === "paragraph" || block.type === "quote" ? block.text : "").filter(Boolean).join("\n\n"),
+    body: body || bodyFromBlocks(blocks),
     blocks,
     trigger: normalizeTrigger(record.trigger),
     createdAt,
@@ -227,20 +127,27 @@ export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
 
 const newestFirst = (a: DiaryEntry, b: DiaryEntry) => compareTime(b.createdAt, a.createdAt);
 /** 每一段照原文記一次解析結果：內容沒變就不重讀 */
-const parsedSegments = new Map<string, { raw: string; entries: DiaryEntry[]; broken: boolean }>();
+const parsedSegments = new Map<string, { raw: string; entries: DiaryEntry[]; /** 讀不懂的那幾筆 */ extra: unknown[]; broken: boolean }>();
 function readSegment(key: string): DiaryEntry[] {
   const raw = kvGet(key);
   if (!raw) { parsedSegments.delete(key); return []; }
   const known = parsedSegments.get(key);
   if (known?.raw === raw) return known.entries;
-  let entries: DiaryEntry[] = [], broken = false;
+  let entries: DiaryEntry[] = [], extra: unknown[] = [], broken = false;
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (Array.isArray(parsed)) entries = parsed.map(normalizeDiaryEntry).filter((entry): entry is DiaryEntry => Boolean(entry)).sort(newestFirst);
+    // 同一段裡同一個編號只算一篇
+    if (Array.isArray(parsed)) {
+      const read = parsed.map(normalizeDiaryEntry);
+      entries = [...new Map(read.filter((entry): entry is DiaryEntry => Boolean(entry)).map(entry => [entry.id, entry] as const)).values()].sort(newestFirst);
+      extra = parsed.filter((_, i) => !read[i]);
+    } else broken = true;
   } catch { broken = true; /* 這一段讀不出來：其他段照樣看得到，存的時候也不去動它 */ }
-  parsedSegments.set(key, { raw, entries, broken });
+  parsedSegments.set(key, { raw, entries, extra, broken });
   return entries;
 }
+/** 這一段裡讀不懂的那幾筆：存的時候原樣接回去 */
+const extraRows = (key: string): unknown[] => { readSegment(key); return parsedSegments.get(key)?.extra ?? []; };
 const oldSegmentKeys = () => kvKeysWithPrefix(OLD_PREFIX).sort();
 
 export function loadDiaryEntries(): DiaryEntry[] {
@@ -255,9 +162,16 @@ export function loadDiaryEntries(): DiaryEntry[] {
   return all.sort(newestFirst);
 }
 
+/** 最近那一段整份讀不出來：先把原文另外留一份，再存新的 */
+function keepBrokenRecent(): void {
+  readSegment(ENTRIES_KEY);
+  if (parsedSegments.get(ENTRIES_KEY)?.broken) keepUnreadableSave(ENTRIES_KEY);
+}
+
 /** 存整份清單：清單裡沒有的就是刪掉了。只重寫內容有變的那幾段 */
 export function saveDiaryEntries(entries: DiaryEntry[]): void {
   if (typeof window === "undefined") return;
+  keepBrokenRecent();
   const { normalized, old, recent } = planDiarySave(entries);
   const before = photoIds(loadDiaryEntries());
   for (const [part, raw] of old) if (raw === null) kvRemove(`${OLD_PREFIX}${part}`); else kvSet(`${OLD_PREFIX}${part}`, raw);
@@ -281,24 +195,34 @@ export async function mergeImportedDiaries(raw: string, overwrite: boolean): Pro
     incoming = parsed.map(normalizeDiaryEntry).filter((entry): entry is DiaryEntry => Boolean(entry));
     if (parsed.length > 0 && incoming.length === 0) return null;
   } catch { return null; }
-  const all = new Map(loadDiaryEntries().map(entry => [entry.id, entry]));
+  keepBrokenRecent();
+  const before = new Map(loadDiaryEntries().map(entry => [entry.id, entry]));
+  const all = new Map(before);
   let added = 0, replaced = 0;
   for (const entry of incoming) {
+    // 空白的不拿來蓋掉有字的
+    if (all.has(entry.id) && !entry.body && entry.blocks.length === 0) continue;
     if (!all.has(entry.id)) added += 1;
     else if (overwrite) replaced += 1;
     else continue;
     all.set(entry.id, entry);
   }
   if (added + replaced > 0) {
-    const { old, recent } = planDiarySave([...all.values()]);
+    const { old, recentList } = planDiarySave([...all.values()]);
     for (const [part, text] of old) if (text === null) kvRemove(`${OLD_PREFIX}${part}`); else await kvSetAsync(`${OLD_PREFIX}${part}`, text);
-    await kvSetAsync(ENTRIES_KEY, recent);
+    // 寫舊的那幾段時她可能又寫了、換了照片、刪了：照現在的合進來
+    const now = readSegment(ENTRIES_KEY), alive = new Set(loadDiaryEntries().map(entry => entry.id));
+    const changed = now.filter(entry => JSON.stringify(entry) !== JSON.stringify(before.get(entry.id)));
+    const gone = new Set([...before.keys()].filter(id => !alive.has(id)));
+    const latest = new Map([...recentList, ...changed].filter(entry => !gone.has(entry.id)).map(entry => [entry.id, entry]));
+    await kvSetAsync(ENTRIES_KEY, JSON.stringify([...[...latest.values()].sort(newestFirst), ...extraRows(ENTRIES_KEY)]));
+    if (gone.size) saveDiaryEntries(loadDiaryEntries().filter(entry => !gone.has(entry.id)));
   }
   return { added, replaced };
 }
 
 /** 每一段要寫成什麼。old：舊的那幾段（null＝整段拿掉，內容沒變的不列） */
-function planDiarySave(entries: DiaryEntry[]): { normalized: DiaryEntry[]; old: Array<[string, string | null]>; recent: string } {
+function planDiarySave(entries: DiaryEntry[]): { normalized: DiaryEntry[]; old: Array<[string, string | null]>; recent: string; recentList: DiaryEntry[] } {
   const normalized = [...new Map(entries
     .map(normalizeDiaryEntry)
     .filter((entry): entry is DiaryEntry => Boolean(entry))
@@ -318,10 +242,10 @@ function planDiarySave(entries: DiaryEntry[]): { normalized: DiaryEntry[]; old: 
   // 先寫舊的那幾段再寫最近的：中途被關掉只會重複，不會少
   const out: Array<[string, string | null]> = [];
   for (const [part, list] of writes) {
-    const raw = list.length ? JSON.stringify(list) : null;
+    const rows = [...list, ...extraRows(`${OLD_PREFIX}${part}`)], raw = rows.length ? JSON.stringify(rows) : null;
     if (kvGet(`${OLD_PREFIX}${part}`) !== raw) out.push([part, raw]);
   }
-  return { normalized, old: out, recent: JSON.stringify(recent) };
+  return { normalized, old: out, recent: JSON.stringify([...recent, ...extraRows(ENTRIES_KEY)]), recentList: recent };
 }
 
 function photoIds(entries: DiaryEntry[]): Set<string> {
@@ -338,7 +262,7 @@ export function setDiaryEntryPhoto(id: string, photo: DiaryEntryPhoto | null): b
 
 export function createDiaryEntry(input: DiaryEntryInput): DiaryEntry {
   const now = new Date().toISOString();
-  const body = cleanMultilineText(input.body, 6000);
+  const body = cleanMultilineText(input.body, DIARY_BODY_MAX);
   const entry: DiaryEntry = {
     id: generateId("diary_entry"),
     characterId: cleanText(input.characterId, 120),
@@ -374,7 +298,8 @@ export function loadDiaryEntryTimerSettings(): DiaryEntryTimerSettings {
       ? Object.fromEntries(Object.entries(parsed.lastRunAtByCharacter).map(([key, value]) => [key, String(value)]))
       : {};
     return {
-      enabled: Boolean(parsed.enabled),
+      // 只有真的開著才算；「"false"」這種字不能當成開
+      enabled: parsed.enabled === true,
       intervalHours: Math.max(1, Math.min(720, Number(parsed.intervalHours) || 24)),
       characterIds: Array.isArray(parsed.characterIds) ? parsed.characterIds.map(String).filter(Boolean) : [],
       lastRunAtByCharacter,

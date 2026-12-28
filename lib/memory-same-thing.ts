@@ -7,6 +7,9 @@
 // - 其他（新的那條說的舊的都說過了）→ 同一件事
 // 分不清就當成不同：多存一條看得到也刪得掉，併錯了那件事就沒了。純函式，不呼叫模型。
 
+/** 真的在講作夢；名字、形容詞裡的「夢」不算（夢婷、夢幻） */
+export const DREAM = "夢(?=[到見裡裏中境])|[做作個場惡噩美]夢";
+
 const CN_DIGIT: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const CN = "[零〇一二兩三四五六七八九十百千萬]+";
 const N = `(\\d+(?:\\.\\d+)?|${CN})`;
@@ -70,7 +73,7 @@ const PEOPLE = /媽媽|爸爸|爸媽|哥哥|弟弟|姊姊|姐姐|妹妹|同事|�
 const COMPANION = /[和陪幫替送]/;
 
 type Facts = {
-    dates: Set<string>; months: Set<string>; weekdays: Set<string>; relative: Set<string>; times: Set<string>; partOfDay: Set<string>;
+    dates: Set<string>; months: Set<string>; weekdays: Set<string>; relative: Set<string>; times: Set<string>; partOfDay: Set<string>; halves: Set<string>;
     numbers: Map<string, Set<string>>; emoji: Set<string>; clauses: string[]; body: string;
 };
 
@@ -79,7 +82,7 @@ const PART_OF_DAY: Array<[RegExp, string]> = [
 ];
 
 function factsOf(text: string, selfNames: readonly string[]): Facts {
-    const facts: Facts = { dates: new Set(), months: new Set(), weekdays: new Set(), relative: new Set(), times: new Set(), partOfDay: new Set(), numbers: new Map(), emoji: new Set(), clauses: [], body: "" };
+    const facts: Facts = { dates: new Set(), months: new Set(), weekdays: new Set(), relative: new Set(), times: new Set(), partOfDay: new Set(), halves: new Set(), numbers: new Map(), emoji: new Set(), clauses: [], body: "" };
     let s = text.normalize("NFKC").toLowerCase();
     for (const name of selfNames) if (name) s = s.split(name.toLowerCase()).join("她");
     s = s.replace(/妳|你|對方|使用者/g, "她").replace(/\p{Extended_Pictographic}/gu, icon => { facts.emoji.add(icon); return " "; });
@@ -105,11 +108,11 @@ function factsOf(text: string, selfNames: readonly string[]): Facts {
     });
     take(new RegExp(`${N}月(?:份)?`, "g"), m => { const month = readNumber(m[1]); if (!(month >= 1 && month <= 12)) return false; facts.months.add(String(month)); });
     take(new RegExp(`${N}[日號]`, "g"), m => { const day = readNumber(m[1]); if (!(day >= 1 && day <= 31)) return false; facts.dates.add(`?/${day}`); });
-    for (const [pattern, part] of PART_OF_DAY) take(pattern, () => void facts.partOfDay.add(part));
+    for (const [pattern, part] of PART_OF_DAY) take(pattern, () => { facts.partOfDay.add(part); if (part === "早") facts.halves.add("上午"); if (part === "下" || part === "晚") facts.halves.add("下午"); });
     // 「有一點、早一點」是程度，不是一點鐘
     s = s.replace(/[有早晚差好多少快慢大小高低再這那]一?點(?![半整\d])|一點(?=[點也都])/g, "");
-    const clock = (hour: number, minute: number) => { if (!(hour >= 0 && hour <= 24 && minute < 60)) return false; facts.times.add(String((hour % 12) * 60 + minute)); };
-    take(/(?<!\d)(\d{1,2}):(\d{2})(?!\d)/g, m => clock(+m[1], +m[2]));
+    const clock = (hour: number, minute: number) => { if (!(hour >= 0 && hour <= 24 && minute < 60)) return false; facts.times.add(String((hour % 12) * 60 + minute)); if (hour > 12) facts.halves.add("下午"); };
+    take(/(?<!\d)(\d{1,2}):(\d{2})(?!\d)/g, m => { if (/^0/.test(m[1])) facts.halves.add("上午"); return clock(+m[1], +m[2]); });
     take(new RegExp(`${N}點(?:(半)|整|(一刻)|(三刻)|${N}分|(\\d{2}|[二三四五]?十[一二三四五六七八九]?))?`, "g"), m => clock(readNumber(m[1]), m[2] ? 30 : m[3] ? 15 : m[4] ? 45 : m[5] || m[6] ? readNumber(m[5] || m[6]) : 0));
     const quantity = (value: number, unit: string) => {
         if (!Number.isFinite(value)) return false;
@@ -117,6 +120,8 @@ function factsOf(text: string, selfNames: readonly string[]): Facts {
         facts.numbers.set(key, (facts.numbers.get(key) ?? new Set()).add(unit));
     };
     s = s.replace(/我們兩個人?|兩個人|兩人/g, "我們");
+    // 負的金額、溫度跟正的不是同一個數
+    take(new RegExp(`(?:(?<![\\da-z])-|負)(\\d+(?:\\.\\d+)?) *(${UNIT})?`, "g"), m => quantity(-Number(m[1]), m[2] ?? ""));
     take(new RegExp(`${N} *(${UNIT})`, "g"), m => quantity(readNumber(m[1]), m[2]));
     take(/\d+(?:\.\d+)?/g, m => quantity(Number(m[0]), ""));
 
@@ -141,11 +146,14 @@ const missingNumber = (a: Facts["numbers"], b: Facts["numbers"]) => [...a].some(
     return value !== "1" || [...b.values()].some(set => [...units].some(unit => unit && set.has(unit)));
 });
 
+/** 都講得出是上午還下午，而且不一樣：08:30 和 20:30 */
+const otherHalf = (a: Facts, b: Facts) => a.times.size > 0 && b.times.size > 0 && a.halves.size === 1 && b.halves.size === 1 && missingFrom(a.halves, b.halves);
+
 /** a 說了 b 沒說過的日期、時刻、數量 */
 function newFacts(a: Facts, b: Facts): boolean {
     if ([...a.dates].some(date => !dateKnown(date, b.dates))) return true;
     if (missingFrom(a.months, new Set([...b.months, ...[...b.dates].map(date => date.split("/")[0])]))) return true;
-    if (missingFrom(a.weekdays, b.weekdays) || missingFrom(a.times, b.times) || missingNumber(a.numbers, b.numbers)) return true;
+    if (missingFrom(a.weekdays, b.weekdays) || missingFrom(a.times, b.times) || missingNumber(a.numbers, b.numbers) || otherHalf(a, b)) return true;
     // 「今天（12/20）」和「12/20」：寫了日期就不看相對說法
     if (!a.dates.size && missingFrom(a.relative, b.relative)) return true;
     return missingFrom(a.partOfDay, b.partOfDay) && (b.partOfDay.size > 0 || !a.times.size);
@@ -232,6 +240,18 @@ export function saysDifferentThing(candidate: string, existing: string, selfName
     return extra > Math.max(8, a.body.length);
 }
 
+/** 兩句講同一件事時，日期、星期、時間、同一種單位的數量兩邊都有寫、卻沒有一個一樣 */
+export function factsConflict(one: string, other: string): boolean {
+    const a = factsOf(one, []);
+    const b = factsOf(other, []);
+    const apart = (x: Set<string>, y: Set<string>) => x.size > 0 && y.size > 0 && ![...x].some(item => y.has(item));
+    if (apart(a.weekdays, b.weekdays) || apart(a.times, b.times) || otherHalf(a, b)) return true;
+    if (a.dates.size && b.dates.size && ![...a.dates].some(date => dateKnown(date, b.dates))) return true;
+    const byUnit = (facts: Facts) => { const out = new Map<string, Set<string>>(); for (const [value, units] of facts.numbers) for (const unit of units) if (unit) out.set(unit, (out.get(unit) ?? new Set()).add(value)); return out; };
+    const theirs = byUnit(b);
+    return [...byUnit(a)].some(([unit, values]) => apart(values, theirs.get(unit) ?? new Set()));
+}
+
 /** 有一小句字都一樣、順序不同：「阿青去接小雨」和「小雨去接阿青」，主客對調了 */
 function turnedAround(one: string, other: string): boolean {
     const clauses = (text: string) => text.split(/[，,。.！!？?；;、\s]+/).filter(clause => clause.length >= 5);
@@ -250,6 +270,8 @@ export function detailsClash(one: string, other: string, options: { strict?: boo
     const clash = (x: Set<string>, y: Set<string>) => x.size > 0 && y.size > 0 && missingFrom(x, y) && missingFrom(y, x);
     if (a.dates.size && b.dates.size && [...a.dates].some(date => !dateKnown(date, b.dates)) && [...b.dates].some(date => !dateKnown(date, a.dates))) return true;
     if (clash(a.weekdays, b.weekdays) || clash(a.times, b.times) || (missingNumber(a.numbers, b.numbers) && missingNumber(b.numbers, a.numbers))) return true;
+    if (otherHalf(a, b)) return true;
+    if (options.strict && !a.dates.size && !b.dates.size && clash(a.relative, b.relative)) return true;
     if (!options.strict || a.body.length > MAX_BODY || b.body.length > MAX_BODY) return false;
     if (turnedAround(one, other) || clash(a.partOfDay, b.partOfDay)) return true;
     return gapsOf(a.body, arrange(a.clauses, b.clauses))

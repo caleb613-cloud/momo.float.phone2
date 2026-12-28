@@ -31,15 +31,18 @@ export async function rescoreOldMemories(characterId: string, characterName: str
 }
 
 /** 復原上次重新評分：還在的記憶放回原本的重要度與房間，刪掉的略過。 */
-export async function undoLastRescore(characterId: string): Promise<{ status: "done"; restored: number } | { status: "busy" | "none" }> {
+export async function undoLastRescore(characterId: string): Promise<{ status: "done"; restored: number } | { status: "failed"; failed: number } | { status: "busy" | "none" }> {
     const runs = loadRescoreRuns(characterId);
     const run = runs.at(-1);
     if (!run) return { status: "none" };
     if (isMemoryBusy(characterId)) return { status: "busy" };
     markMemoryBusy(characterId);
     try {
-        const restored = planRescoreUndo(run, await loadMemoryEntriesByType(characterId, "long_term"));
-        for (const entry of restored) await saveMemoryEntry(entry);
+        const restored = planRescoreUndo(run, await loadMemoryEntriesByType(characterId, "long_term", { strict: true }));
+        let failed = 0;
+        for (const entry of restored) if (!(await saveMemoryEntry(entry))) failed++;
+        // 有沒存進去的：備份留著，再按一次會接著復原
+        if (failed > 0) return { status: "failed", failed };
         await writeRescoreRuns(characterId, runs.slice(0, -1));
         return { status: "done", restored: restored.length };
     } finally {

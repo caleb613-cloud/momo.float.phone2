@@ -111,7 +111,10 @@ export async function suggestGroupExtras(session: ChatSession, count = 3): Promi
     // 等模型的時候群被刪了：不寫
     if (!latest) return { added, error: "這個群已經不在了" };
     if (name.length > EXTRA_NAME_MAX || extraNameProblem(name, latest)) continue;
-    saveGroupExtra(session.id, { name, intro: intro.join("，") });
+    // 等模型的時候可能已經補滿了：存不進去的不算
+    if (!saveGroupExtra(session.id, { name, intro: intro.join("，") }).some(item => item.name === name)) {
+      return added ? { added } : { added: 0, error: `最多 ${GROUP_EXTRAS_MAX} 個，先刪掉一個` };
+    }
     added += 1;
   }
   return added ? { added } : { added: 0, error: "這次寫的都不能用，再試一次" };

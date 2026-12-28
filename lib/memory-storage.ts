@@ -17,6 +17,7 @@ import { kvGet, kvSet, registerKvMigration, registerDynamicPrefix } from "./kv-d
 import { openIndexedDbAtLeast } from "./idb-open";
 import { reportStorageFailure } from "./storage-health";
 import { migrateContextRange } from "./context-range";
+import { compareTime } from "./time-order";
 
 // ── Long-term memory DB (unchanged from v1) ──
 
@@ -38,6 +39,9 @@ export function migrateRecallLimit(stored: Partial<MemoryConfig>): Partial<Memor
         ...(stored.longTermTokenBudget === 3000 ? { longTermTokenBudget: DEFAULT_MEMORY_CONFIG.longTermTokenBudget } : {}),
     };
 }
+
+/** 照實際時刻，早的在前；缺建立時間的照舊丟錯（不默默排錯） */
+const byCreatedAt = (a: MemoryEntry, b: MemoryEntry) => a.createdAt.localeCompare(b.createdAt) && compareTime(a.createdAt, b.createdAt);
 
 /** 舊的整理節奏檔位（200/100、100/50、50/20）會順手把保留則數一起存下來，畫面上一直沒有自己填的地方：拿掉一次，照預設 */
 export function migrateRawTail(stored: Partial<MemoryConfig>): Partial<MemoryConfig> | null {
@@ -268,7 +272,7 @@ async function readCharacterPaged(db: IDBDatabase, characterId: string): Promise
 
 /**
  * 一批新記憶和要改的舊記憶寫成同一筆交易：全部寫進去，或全部沒寫（寫到一半關掉、空間滿了都不會只存一半）。
- * patches 的 change 跟 patchMemoryEntry 一樣是同步的，回 "delete" 就刪掉，那條已經不在就跳過；more 在舊記憶都改完後再補幾條新的。
+ * patches 的 change 跟 patchMemoryEntry 一樣是同步的，回 "delete" 就刪掉，那條已經不在就跳過；同一條有好幾個改法就照順序接著改；more 在舊記憶都改完後再補幾條新的。
  * 資料庫打不開回傳 false，寫入失敗會丟錯。
  */
 export async function saveMemoryBatch(
@@ -276,7 +280,9 @@ export async function saveMemoryBatch(
     patches: Array<{ id: string; change: (current: MemoryEntry) => MemoryEntry | null | "delete" }> = [],
     more?: () => MemoryEntry[],
 ): Promise<boolean> {
-    if (entries.length === 0 && patches.length === 0) return true;
+    if (entries.length === 0 && patches.length === 0 && !more) return true;
+    const changes = new Map<string, Array<(current: MemoryEntry) => MemoryEntry | null | "delete">>();
+    for (const { id, change } of patches) changes.set(id, [...(changes.get(id) ?? []), change]);
     const write = async (db: IDBDatabase) => {
         const tx = db.transaction(STORE_NAME, "readwrite");
         const store = tx.objectStore(STORE_NAME);
@@ -286,12 +292,16 @@ export async function saveMemoryBatch(
             tx.onabort = () => rej(tx.error ?? new Error("記憶寫入被中止"));
         });
         for (const entry of entries) store.put(entry);
-        let left = patches.length;
+        let left = changes.size;
         const finish = () => { if (left === 0) for (const entry of more?.() ?? []) store.put(entry); };
-        for (const { id, change } of patches) {
+        for (const [id, steps] of changes) {
             const request = store.get(id) as IDBRequest<MemoryEntry | undefined>;
             request.onsuccess = () => {
-                const next = request.result ? change(request.result) : null;
+                let next: MemoryEntry | null | "delete" = null;
+                for (const change of request.result ? steps : []) {
+                    next = change(next ?? request.result!) ?? next;
+                    if (next === "delete") break;
+                }
                 if (next === "delete") store.delete(id);
                 else if (next) store.put(next);
                 left -= 1;
@@ -334,7 +344,7 @@ export async function loadMemoryEntries(characterId: string, options?: { strict?
             const allEntries: MemoryEntry[] = await runRequest(tx.objectStore(STORE_NAME).getAll());
             entries = allEntries.filter(entry => entry.characterId === characterId);
         }
-        entries.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        entries.sort(byCreatedAt);
         return entries;
     } finally {
         db.close();
@@ -354,7 +364,7 @@ export async function loadMemoryEntriesByType(
         try {
             const index = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).index("by_character_type");
             const entries: MemoryEntry[] = await runRequest(index.getAll([characterId, type]));
-            return entries.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+            return entries.sort(byCreatedAt);
         } catch {
             // 沒有索引就照原本的讀法
         } finally {
@@ -365,8 +375,15 @@ export async function loadMemoryEntriesByType(
     return entries.filter(entry => entry.type === type);
 }
 
-export async function deleteMemoryEntry(id: string): Promise<void> {
+/** 刪除用：資料庫打不開就丟錯，不能當成已經刪掉。沒有瀏覽器的環境沒有東西可刪，回 null。 */
+async function openDbForDelete(): Promise<IDBDatabase | null> {
     const db = await openDb();
+    if (!db && hasBrowserApi()) throw new Error("記憶資料庫打不開");
+    return db;
+}
+
+export async function deleteMemoryEntry(id: string): Promise<void> {
+    const db = await openDbForDelete();
     if (!db) return;
     try {
         const tx = db.transaction(STORE_NAME, "readwrite");
@@ -374,6 +391,7 @@ export async function deleteMemoryEntry(id: string): Promise<void> {
         await new Promise<void>((res, rej) => {
             tx.oncomplete = () => res();
             tx.onerror = () => rej(tx.error);
+            tx.onabort = () => rej(tx.error ?? new Error("記憶刪除被中止"));
         });
     } finally {
         db.close();
@@ -382,7 +400,7 @@ export async function deleteMemoryEntry(id: string): Promise<void> {
 
 export async function deleteMemoryEntries(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
-    const db = await openDb();
+    const db = await openDbForDelete();
     if (!db) return;
     try {
         const tx = db.transaction(STORE_NAME, "readwrite");
@@ -393,6 +411,7 @@ export async function deleteMemoryEntries(ids: string[]): Promise<void> {
         await new Promise<void>((res, rej) => {
             tx.oncomplete = () => res();
             tx.onerror = () => rej(tx.error);
+            tx.onabort = () => rej(tx.error ?? new Error("記憶刪除被中止"));
         });
     } finally {
         db.close();

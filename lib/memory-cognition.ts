@@ -12,6 +12,7 @@ import { loadMemoryEntriesByType, saveMemoryEntry } from "./memory-storage";
 import { resolveAuxiliaryApiConfig } from "./settings-storage";
 import { simpleLLMCall } from "./api-helpers";
 import { extractJson, normalizeForDedup, parseCognitionBlocks, parseCognitionSources } from "./memory-scoring";
+import { canon, conflictWith } from "./memory-stance";
 import { buildScrubRecord, coreRetractedSection, saveReviseRecords, scrubRetracted, type ReviseRecord } from "./memory-revise";
 
 export type CognitionItem = {
@@ -25,6 +26,9 @@ export type CognitionItem = {
 export type CognitionState = Record<CognitionBlockId, CognitionItem[]>;
 
 const ITEM_MAX_CHARS = 120;
+/** 她自己寫的一條最多幾個字：輸入框能打多少就存多少 */
+export const MANUAL_ITEM_MAX_CHARS = 200;
+const clipFor = (text: string, manual?: boolean) => clipItem(text, manual ? MANUAL_ITEM_MAX_CHARS : ITEM_MAX_CHARS);
 /** 太長時留開頭和最後的結果：只留前面，「後來取消了」會剛好被切掉 */
 export function clipItem(raw: string, max = ITEM_MAX_CHARS): string {
     const text = raw.trim();
@@ -52,7 +56,7 @@ function itemsOf(entry: MemoryEntry | undefined): CognitionItem[] {
         .map(item => (item && typeof item === "object" ? item as Record<string, unknown> : null))
         .filter((item): item is Record<string, unknown> => Boolean(item))
         .map(item => ({
-            text: clipItem(String(item.text ?? "")),
+            text: clipFor(String(item.text ?? ""), item.manual === true),
             manual: item.manual === true,
             ...(typeof item.since === "string" && Number.isFinite(Date.parse(item.since)) ? { since: item.since } : {}),
             ...(Number(item.seen) >= 1 ? { seen: Math.floor(Number(item.seen)) } : {}),
@@ -99,7 +103,7 @@ export async function saveCognitionBlock(
         .find(entry => entry.metadata?.block === blockId);
     const clean = items
         .map(item => ({
-            text: clipItem(item.text),
+            text: clipFor(item.text, item.manual),
             ...(item.manual ? { manual: true } : {}),
             ...(item.since ? { since: item.since } : {}),
             ...(item.seen ? { seen: item.seen } : {}),
@@ -143,6 +147,38 @@ const CONFIRM_COVERAGE = 0.5;
 /** 沒標來源時，跟材料裡某一條有這麼多字詞相同才算有根據。 */
 const FALLBACK_COVERAGE = 0.3;
 
+type People = { user: string; she: string };
+const ANYONE: People = { user: "對方", she: "她" };
+/** 兩句的意思相反：一邊喜歡一邊不喜歡、誰對誰做反過來 */
+const opposed = (a: string, b: string, people: People = ANYONE): boolean =>
+    conflictWith(canon(a), { text: canon(b), speaker: "him" }, { user: people.user || "對方", she: people.she }) !== "";
+/** 只有這些字一樣，不算在講同一件事 */
+const COMMON_CHARS = new Set("我你妳他她它您們自己的了是在有不沒會要想去來到說答應約好定一起個和跟與就都也很太還再又被把給讓對帶看做出上下這那哪時候天日月年週周星期禮拜今明昨早晚中最近現在常會能可以後前過得著嗎吧呢啊喔陪讓跟從大小多少".split(""));
+/** 記憶裡有在約、在打算、或跟別人有關的字 */
+const PLAN_WORDS = /約|一起|答應|同意|說好|保證|承諾|發誓|決定|打算|準備|計畫|預定|下次|以後|之後|到時|明天|後天|週末|周末|下[週周個]|訂|買票|不再|戒|記得|點頭|勾/;
+/**
+ * 這條記憶只在講他自己當下做的事（「我在陽台澆花」）：沒提到別人，也沒有約定或打算。
+ * 「她在打包箱子」→「正在搬家」一個字都不一樣，程式看不出對不對，這種照模型標的出處收。
+ */
+function onlyHimself(source: string, people: People): boolean {
+    if (!/^[^\p{Script=Han}]*(?:今天|昨天|早上|下午|晚上|剛才|剛剛)?我(?![們倆])/u.test(source)) return false;
+    return !/[她他它牠妳你您]|對方|使用者|我們|咱/.test(source) && !PLAN_WORDS.test(source) && !(people.user && source.includes(people.user));
+}
+/** 有沒有講到同一件事：至少一個有意思的字（或英文字）一樣；沒有的話，只擋一看就跟她無關的 */
+function touches(text: string, source: string, people: People): boolean {
+    const words = (raw: string) => {
+        let s = canon(raw).toLowerCase();
+        for (const name of [people.user, people.she]) if (name) s = s.split(name.toLowerCase()).join(" ");
+        return new Set([...(s.match(/[\p{Script=Latin}\d]{2,}/gu) ?? []), ...(s.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu) ?? [])].filter(word => !COMMON_CHARS.has(word)));
+    };
+    const mine = words(text);
+    if (mine.size === 0) return true;
+    const theirs = words(source);
+    return [...mine].some(word => theirs.has(word)) || coverage(text, source) >= FALLBACK_COVERAGE || !onlyHimself(source, people);
+}
+/** 這幾塊寫的是具體的事，要跟指到的記憶講同一件事；印象、關係、側寫是歸納出來的，字面本來就不一樣 */
+const CONCRETE_BLOCKS: ReadonlySet<string> = new Set(["user_now", "user_likes", "promises"]);
+
 /**
  * 合併整理結果：手動條目原樣保留在前，再補模型條目（去掉和手動重複的），補到上限為止。
  * 同一條認知沿用原本的得知時間與印證次數；這批新記憶（evidence，含總結時合併掉的重複記憶）
@@ -172,7 +208,7 @@ export function mergeCognitionBlock(
         if (!key || keys.has(key)) continue;
         keys.add(key);
         const same = previous.find(item => !used.has(item) && normalizeForDedup(item.text) === key)
-            ?? previous.find(item => !used.has(item) && Math.min(coverage(item.text, text), coverage(text, item.text)) >= SAME_ITEM_COVERAGE);
+            ?? previous.find(item => !used.has(item) && Math.min(coverage(item.text, text), coverage(text, item.text)) >= SAME_ITEM_COVERAGE && !opposed(item.text, text));
         if (same) {
             used.add(same);
             merged.push(bump({ text, ...(same.since ? { since: same.since } : {}), ...(same.seen ? { seen: same.seen } : {}) }));
@@ -248,8 +284,9 @@ function keepOwned(current: ImpressionProfile, incoming: ImpressionProfile, { ma
         if (manual.includes(id) && current[id]) { out[id] = current[id]; continue; }
         const gone = cleared[id];
         if (!gone || !out[id]) continue;
-        const parts = gone.flatMap(text => [text, ...text.split(/[，。；、,;]/)]).map(text => text.trim()).filter(text => text.length >= 2);
-        const like = (text: string) => parts.some(part => part.includes(text) || text.includes(part) || coverage(text, part) >= CONFIRM_COVERAGE || coverage(part, text) >= CONFIRM_COVERAGE);
+        const pieces = gone.flatMap(text => [text, ...text.split(/[，。；、,;]/)]).map(text => text.trim()).filter(Boolean);
+        const parts = pieces.filter(text => text.length >= 2);
+        const like = (text: string) => pieces.includes(text) || parts.some(part => part.includes(text) || text.includes(part) || coverage(text, part) >= CONFIRM_COVERAGE || coverage(part, text) >= CONFIRM_COVERAGE);
         const left = out[id]!.split(/(?<=[，。；,;])/).filter(clause => { const text = clause.replace(/[，。；,;\s]+$/, "").trim(); return text && !like(text); }).join("").replace(/[，；,;\s]+$/, "");
         if (left) out[id] = left; else delete out[id];
     }
@@ -266,6 +303,16 @@ export function parseImpressionProfile(text: string): ImpressionProfile | null {
     if (!data || typeof data !== "object" || Array.isArray(data)) return null;
     const profile = cleanProfile((data as Record<string, unknown>).profile);
     return Object.keys(profile).length ? profile : null;
+}
+
+/** 模型明確留空的欄（""）；沒給或格式不對的不算，照原本的 */
+function blankProfileFields(text: string): Set<ProfileFieldId> {
+    const raw = (extractJson(text, "{") as { profile?: Record<string, unknown> } | null)?.profile;
+    return new Set(PROFILE_FIELDS.map(field => field.id).filter(id => {
+        const given = raw?.[id];
+        const value = given && typeof given === "object" ? (given as Record<string, unknown>).text : given;
+        return typeof value === "string" && !value.trim();
+    }));
 }
 
 /**
@@ -371,7 +418,7 @@ export async function rewriteCognition(
     let total = 0;
     const numbered = newMemoriesText.split("\n").map(line => line.startsWith("- ") ? `- [N${++total}] ${line.slice(2)}` : line).join("\n");
     const prompt = DEFAULT_COGNITION_PROMPT
-        .replace(/\{\{char\}\}/gi, characterName)
+        .replace(/\{\{char\}\}/gi, () => characterName)
         .replace(/\{\{blocks\}\}/gi, () => `${describeBlocks(state)}\n${describeProfile(profile, manual)}`)
         .replace(/\{\{events\}\}/gi, () => numbered)
         + memoryPeopleSection(characterName, memoryUserName(characterId), "cognition")
@@ -398,10 +445,24 @@ export async function rewriteCognition(
     const latest = await loadCognitionState(characterId);
     const evidence = `${newMemoriesText}\n${reconfirmedText}`.split("\n").map(line => line.replace(/^-\s*/, "").trim()).filter(Boolean);
     const cited = parseCognitionSources(result.content);
-    /** 有指到真的記憶；整份都沒標來源的（看不懂新格式），改由程式比對字詞 */
-    const grounded = (text: string) => cited
-        ? (cited.get(normalizeForDedup(text)) ?? []).some(code => /^N\d+$/.test(code) && Number(code.slice(1)) >= 1 && Number(code.slice(1)) <= total)
-        : evidence.some(line => coverage(text, line) >= FALLBACK_COVERAGE);
+    const user = memoryUserName(characterId);
+    const people: People = { user, she: "她" };
+    // 代號對應的那條記憶（一條可能有好幾行）
+    const sources: string[] = [];
+    for (const line of newMemoriesText.split("\n")) {
+        if (line.startsWith("- ")) sources.push(line.slice(2));
+        else if (sources.length) sources[sources.length - 1] += `\n${line}`;
+    }
+    /** 有指到真的記憶（fits：那條記憶還要對得上）；整份都沒標來源的（看不懂新格式），改由程式比對字詞 */
+    const grounded = (text: string, fits: (source: string) => boolean = () => true) => cited
+        ? (cited.get(normalizeForDedup(text)) ?? []).some(code => /^N\d+$/.test(code) && Number(code.slice(1)) >= 1 && Number(code.slice(1)) <= total && fits(sources[Number(code.slice(1)) - 1]))
+        : evidence.some(line => coverage(text, line) >= FALLBACK_COVERAGE && fits(line));
+    /** 格式不對的條目（空物件、沒有字）：不能當成她要清空 */
+    const rawBlocks = extractJson(result.content, "{") as Record<string, unknown> | null;
+    const malformed = (block: CognitionBlockId) => {
+        const raw = rawBlocks?.[block];
+        return Array.isArray(raw) ? raw.length - (parsed[block]?.length ?? 0) : 0;
+    };
     const alike = (a: string, b: string) => Math.min(coverage(a, b), coverage(b, a)) >= SAME_ITEM_COVERAGE;
     const { befores, support } = retracted;
     const blockEntries = befores.length ? await loadMemoryEntriesByType(characterId, "cognition", { strict: true }) : [];
@@ -419,7 +480,13 @@ export async function rewriteCognition(
             const removed = item.manual ? [] : scrubRetracted(item.text, befores, support).removed;
             if (removed.length) records.push(buildScrubRecord(source, removed.join("，"), { kind: "cognition", block: block.id, ...(item.since ? { since: item.since } : {}), ...(item.seen ? { seen: item.seen } : {}) }, befores, now, records.length));
         }
-        const rewritten = parsed[block.id];
+        let rewritten = parsed[block.id];
+        if (rewritten && malformed(block.id) > 0) {
+            // 讀不出來的那幾條不知道是哪條：讀得出來的照用，原本的都留著
+            const readable = rewritten;
+            rewritten = readable.length === 0 ? undefined
+                : [...readable, ...latest[block.id].filter(item => !item.manual && !readable.some(text => alike(item.text, text))).map(item => item.text)];
+        }
         // 模型沒給這一塊：維持原樣，不當成清空
         if (!rewritten) {
             const items = scrub(latest[block.id]);
@@ -429,7 +496,12 @@ export async function rewriteCognition(
         const keyOf = (item: CognitionItem) => normalizeForDedup(item.text);
         // 關於使用者、又指不出根據的新句子不收；它要取代的舊句子留著
         const accepted = !USER_BLOCKS.has(block.id) ? rewritten : Array.from(new Set(rewritten.flatMap(text => {
-            if (latest[block.id].some(item => keyOf(item) === normalizeForDedup(text) || alike(item.text, text)) || grounded(text)) return [text];
+            const reversed = latest[block.id].filter(item => alike(item.text, text) && opposed(item.text, text, people));
+            if (latest[block.id].some(item => keyOf(item) === normalizeForDedup(text) || (alike(item.text, text) && !reversed.includes(item)))) return [text];
+            const fits = (source: string) => (!CONCRETE_BLOCKS.has(block.id) || touches(text, source, people))
+                // 要把原本的意思反過來，那條記憶就不能也是原本的意思
+                && (reversed.length === 0 || !opposed(text, source, people));
+            if (grounded(text, fits)) return [text];
             const old = latest[block.id].filter(item => !item.manual).map(item => ({ text: item.text, score: Math.max(coverage(item.text, text), coverage(text, item.text)) })).sort((a, b) => b.score - a.score)[0];
             return old && old.score >= FALLBACK_COVERAGE ? [old.text] : [];
         })));
@@ -446,10 +518,14 @@ export async function rewriteCognition(
         writes.push({ block: block.id, items: scrub(next) });
     }
     let nextProfile = parseImpressionProfile(result.content);
+    const blank = blankProfileFields(result.content);
     // 側寫同樣：改了意思又指不出根據的那欄，照舊
     if (nextProfile) for (const { id } of PROFILE_FIELDS) {
         const text = nextProfile[id];
-        if (!text || normalizeForDedup(text) === normalizeForDedup(profile[id] ?? "") || alike(text, profile[id] ?? "") || (cited && grounded(text))) continue;
+        // 這次沒給的欄照原本的；明確留空才清
+        if (!text) { if (profile[id] && !blank.has(id)) nextProfile[id] = profile[id]; continue; }
+        const old = profile[id] ?? "";
+        if (normalizeForDedup(text) === normalizeForDedup(old) || (alike(text, old) && !opposed(old, text, people)) || (cited && grounded(text))) continue;
         if (profile[id]) nextProfile[id] = profile[id]; else delete nextProfile[id];
     }
     const profileEntry = blockEntries.find(entry => entry.metadata?.block === PROFILE_BLOCK);
