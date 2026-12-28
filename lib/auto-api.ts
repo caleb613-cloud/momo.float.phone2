@@ -1,0 +1,132 @@
+// lib/auto-api.ts — 「自動用 API」頁：把不用她按就會呼叫模型的功能列在一起。
+// 只讀寫各功能原本的設定，不另存一份；這裡只多記一件事：是不是全部暫停中。
+import { INVITE_INTERVAL_MAX, canInvite, getInviteInterval, setInviteInterval } from "./float-invites";
+import { canAutoSchedule, isAutoScheduleEnabled, setAutoScheduleEnabled } from "./auto-schedule";
+import { loadCharacters } from "./character-storage";
+import { loadCharWallet, setCharWalletEnabled } from "./char-wallet";
+import { loadCustomAppTasks } from "./custom-app-host-api";
+import { loadDiaryEntryTimerSettings, saveDiaryEntryTimerSettings } from "./diary-entry-storage";
+import { applyDiaryTimerPatch, resolveDiaryTimerIds } from "./diary-entry-timer-plan";
+import { isHisLettersOn, setHisLettersOn } from "./his-letters";
+import { loadIdleReconnectRules } from "./idle-reconnect-storage";
+import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { loadCalendarConfig, saveCalendarConfig } from "./calendar-storage";
+import { loadMemoryConfig, saveMemoryConfig } from "./memory-storage";
+import { loadMenstrualConfig, saveMenstrualConfig } from "./menstrual-storage";
+import { MOMENTS_POST_DAYS_MAX, commonPostDays, getAutoPostDays, isAutoPostEnabled, type MomentsPostDays } from "./moments-autopost";
+import { loadMomentsConfig, saveAutoPostDays, saveAutoPostEnabled } from "./moments-storage";
+import { getMoodState, setMoodTrackEnabled } from "./mood-tracker";
+import { loadCloudDailyCap, saveCloudDailyCap } from "./push-cloud-cap";
+import { isAiSelfCharacter } from "./real-world/prompt";
+import { loadFollowUpConfig } from "./settings-storage";
+import { loadTimedWakeSchedules } from "./timed-wake-storage";
+
+export const AUTO_API_PAUSED_KEY = "float_auto_api_paused_v1";
+registerKvMigration(AUTO_API_PAUSED_KEY);
+/** 全部暫停：各功能自己的設定不動，要送出前看這個；恢復就原樣回來 */
+export const isAutoApiPaused = (): boolean => kvGet(AUTO_API_PAUSED_KEY) === "1";
+export function setAutoApiPaused(paused: boolean): void { kvSet(AUTO_API_PAUSED_KEY, paused ? "1" : "0"); }
+
+export type AutoApiPerson = { id: string; name: string; /** 0＝關；天數那種是幾天一次，其他是 1 */ value: number };
+export type AutoApiFeature = {
+  id: string;
+  group: "reach" | "life" | "reply";
+  name: string;
+  /** 一句白話說明 */
+  desc: string;
+  /** 照現在的設定大概多久用一次；算不準的寫什麼情況會用 */
+  cost: string;
+  on: boolean;
+  /** 列上右邊的狀態 */
+  status: string;
+  /** 每個角色各自的設定 */
+  people?: AutoApiPerson[];
+  setPerson?: (id: string, value: number) => void;
+  /** 開的時候填幾天一次 */
+  days?: { max: number; preset: number };
+  /** 開的時候填最少、最多幾天一次 */
+  range?: { max: number; of: (id: string) => MomentsPostDays; common: MomentsPostDays; set: (ids: string[], days: MomentsPostDays) => boolean };
+  /** 一個數字的設定 */
+  number?: { label: string; unit: string; value: number; min: number; max: number; set: (value: number) => void };
+  /** 整個開關；沒有就是看每個角色 */
+  toggle?: (on: boolean) => void;
+  /** 只能到原本的地方設 */
+  where?: string;
+};
+
+const DAY_HOURS = 24;
+/** 不到一週一次的改用月說，不然 30 天一次也會寫成每週 1 次 */
+const perWeek = (times: number) => times >= 1 ? `最多約每週 ${Math.ceil(times)} 次` : `最多約每月 ${Math.max(1, Math.ceil(times * 30 / 7))} 次`;
+const none = "目前不會用";
+
+export function listAutoApiFeatures(): AutoApiFeature[] {
+  const characters = loadCharacters();
+  const people = (value: (id: string) => number, keep: (id: string) => boolean = () => true): AutoApiPerson[] =>
+    characters.filter(c => keep(c.id)).map(c => ({ id: c.id, name: c.name, value: value(c.id) }));
+  const each = (list: AutoApiPerson[]) => {
+    const on = list.filter(person => person.value > 0).length;
+    return { on: on > 0, status: !list.length ? "沒有角色" : on === list.length ? "全部開" : on ? `${on} 位開` : "關" };
+  };
+
+  const invites = people(getInviteInterval, canInvite);
+  const letters = people(id => isHisLettersOn(id) ? 1 : 0);
+  const schedules = people(id => isAutoScheduleEnabled(id) ? 1 : 0, canAutoSchedule);
+  const moods = people(id => getMoodState(id).enabled ? 1 : 0);
+  const wallets = people(id => loadCharWallet(id).enabled ? 1 : 0, id => !isAiSelfCharacter(id));
+  const moments = loadMomentsConfig();
+  const posts = people(id => isAutoPostEnabled(moments, id) ? 1 : 0);
+  const postTimes = posts.filter(p => p.value).reduce((sum, p) => sum + 7 / getAutoPostDays(moments, p.id).min, 0);
+  const diary = loadDiaryEntryTimerSettings();
+  const allIds = characters.map(c => c.id);
+  const diaryIds = diary.enabled ? resolveDiaryTimerIds(diary, allIds) : [];
+  const diaries = people(id => diaryIds.includes(id) ? 1 : 0);
+  const care = loadMenstrualConfig();
+  const cares = people(id => care.periodCareEnabled && care.periodCareCharacterIds.includes(id) ? 1 : 0);
+  const calendar = loadCalendarConfig();
+  const reminders = loadIdleReconnectRules().length + loadTimedWakeSchedules().length;
+  const tasks = loadCustomAppTasks().length;
+  const cap = loadCloudDailyCap();
+  const followUp = loadFollowUpConfig();
+  const inviteTimes = invites.reduce((sum, p) => sum + (p.value ? 7 / p.value : 0), 0);
+  const scheduleOn = schedules.filter(p => p.value).length;
+
+  return [
+    { id: "invite", group: "reach", name: "主動約你", desc: "約你出門，或約線上的事", ...each(invites), cost: inviteTimes ? perWeek(inviteTimes) : none, people: invites, setPerson: setInviteInterval, days: { max: INVITE_INTERVAL_MAX, preset: 5 } },
+    { id: "letter", group: "reach", name: "主動寫信", desc: "一週最多一封，隨回覆寫", ...each(letters), cost: "不多用，算在那則回覆裡", people: letters, setPerson: (id, value) => setHisLettersOn(id, value > 0) },
+    { id: "followup", group: "reach", name: "沒回時追著傳", desc: `他的「${followUp.anxietyFieldName}」到 ${followUp.anxietyThreshold} 才會追`, on: true, status: "看心情", cost: "追一次用 1 次", where: "聊天 › 主頁 › 追發規則與延遲控制" },
+    { id: "reminder", group: "reach", name: "冷場和定時訊息", desc: "你排好他什麼時候來找你", on: reminders > 0, status: reminders ? `${reminders} 個` : "沒有", cost: reminders ? "每到一次時間用 1 次" : none, where: "聊天 › 主頁 › 離線推送與定時訊息" },
+    { id: "care", group: "reach", name: "經期關心", desc: "快來、正在來、結束時問候你", ...each(cares), cost: cares.some(p => p.value) ? "每次週期每位最多 3 次" : none, people: cares, setPerson: (id, value) => {
+      const now = loadMenstrualConfig();
+      const ids = now.periodCareEnabled ? now.periodCareCharacterIds.filter(item => item !== id) : [];
+      const next = value ? [...ids, id] : ids;
+      saveMenstrualConfig({ ...now, periodCareEnabled: next.length > 0, periodCareCharacterIds: next });
+    } },
+    { id: "cloud", group: "reach", name: "關著 App 時的上限", desc: "到上限，當天就不再傳", on: true, status: `${cap} 次`, cost: `一天最多 ${cap} 次`, number: { label: "一天最多", unit: "次", value: cap, min: 10, max: 2000, set: value => { saveCloudDailyCap(value); } } },
+
+    { id: "moments", group: "life", name: "自動發朋友圈", desc: "隔一陣子自己發一則動態", ...each(posts), cost: postTimes ? `${perWeek(postTimes)}，底下的留言另外算` : "只有你發文時，留言會用", people: posts, setPerson: (id, value) => saveAutoPostEnabled(id, value > 0), range: { max: MOMENTS_POST_DAYS_MAX, of: id => getAutoPostDays(moments, id), common: commonPostDays(posts.map(p => getAutoPostDays(moments, p.id))), set: saveAutoPostDays } },
+    { id: "diary", group: "life", name: "定時寫日記", desc: `每 ${diary.intervalHours} 小時寫一篇`, ...each(diaries), cost: diaryIds.length ? perWeek(diaryIds.length * 7 * DAY_HOURS / diary.intervalHours) : none, people: diaries, setPerson: (id, value) => {
+      const now = loadDiaryEntryTimerSettings();
+      const ids = now.enabled ? resolveDiaryTimerIds(now, allIds).filter(item => item !== id) : [];
+      const next = value ? [...ids, id] : ids;
+      // 空名單會被當成全部角色：最後一位關掉時只停排程
+      saveDiaryEntryTimerSettings(applyDiaryTimerPatch(now, next.length ? { enabled: true, characterIds: next } : { enabled: false }, allIds, Date.now()));
+    }, number: { label: "隔多久寫一篇", unit: "小時", value: diary.intervalHours, min: 1, max: 720, set: value => saveDiaryEntryTimerSettings(applyDiaryTimerPatch(loadDiaryEntryTimerSettings(), { intervalHours: value }, allIds, Date.now())) } },
+    { id: "schedule", group: "life", name: "自動排行程", desc: "這週還沒排的日子一次排完", ...each(schedules), cost: scheduleOn ? `約每週 ${scheduleOn} 次` : none, people: schedules, setPerson: (id, value) => setAutoScheduleEnabled(id, value > 0) },
+    { id: "calendar", group: "life", name: "打開日曆時排行程", desc: "打開日曆，那週空著就排", on: calendar.autoGenerateEnabled, status: calendar.autoGenerateEnabled ? "開" : "關", cost: calendar.autoGenerateEnabled ? "看到空的那週用 1 次" : none, toggle: on => saveCalendarConfig({ ...loadCalendarConfig(), autoGenerateEnabled: on }) },
+    { id: "apps", group: "life", name: "安裝的 App 定時工作", desc: "從應用市場裝的 App 自己排的", on: tasks > 0, status: tasks ? `${tasks} 個` : "沒有", cost: tasks ? "看那個 App 怎麼寫，算不準" : none, where: "應用市場 › 那個 App" },
+
+    { id: "mood", group: "reply", name: "心情評估", desc: "回完再想一次他現在的心情", ...each(moods), cost: moods.some(p => p.value) ? "開著的角色，每次回覆多 1 次" : none, people: moods, setPerson: (id, value) => setMoodTrackEnabled(id, value > 0) },
+    { id: "wallet", group: "reply", name: "錢包記帳", desc: "照他做完的行程估花了多少", ...each(wallets), cost: wallets.some(p => p.value) ? "有行程做完時多 1 次，最快隔 30 分鐘" : none, people: wallets, setPerson: (id, value) => setCharWalletEnabled(id, value > 0) },
+  ];
+}
+
+export type AutoMemory = { on: boolean; every: number };
+export const loadAutoMemory = (): AutoMemory => { const config = loadMemoryConfig(); return { on: config.autoSummarizeEnabled, every: config.summarizationEventInterval }; };
+export const saveAutoMemory = (on: boolean): void => { saveMemoryConfig({ ...loadMemoryConfig(), autoSummarizeEnabled: on }); };
+
+/** 大部分角色用的那個值；跟它不同的在畫面標出來 */
+export function commonValue(people: readonly AutoApiPerson[]): number {
+  const count = new Map<number, number>();
+  for (const { value } of people) count.set(value, (count.get(value) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+}
