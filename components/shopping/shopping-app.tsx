@@ -31,10 +31,11 @@ import { BlackMarketApp } from "@/components/shopping/black-market-app";
 import { buildShoppingArtIndex, findShoppingArt, shoppingArtCrop, type ShoppingArt } from "@/components/shopping/shopping-art";
 import { ConfirmDialog } from "@/components/ui";
 import { PageShell } from "@/components/ui/page-shell";
-import { displayShoppingAmount, displayShoppingPrice, shoppingQuantityOf, shoppingTotal } from "@/lib/shopping-price-display";
+import { displayShoppingAmount, displayShoppingPrice, shoppingQuantityOf, shoppingTotal, unpayableItemNote } from "@/lib/shopping-price-display";
 import { SHOPPING_CURRENCY_PATTERN } from "@/lib/shopping-currency";
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { loadCharacters } from "@/lib/character-storage";
+import { isCharacterGone } from "@/lib/gone";
 import { visibleCharacters } from "@/lib/character-view";
 import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
@@ -550,6 +551,8 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
   const shoppingScrollRef = useRef<HTMLDivElement | null>(null);
   const scrollRestoreFrameRef = useRef<number | null>(null);
   const wasVisibleRef = useRef(visible);
+  /** 清空過幾次：等的時候清空了，晚到的商品就不寫回來 */
+  const clearedRef = useRef(0);
 
   useEffect(() => {
     const loadedState = loadShoppingState();
@@ -760,7 +763,12 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     setLoadingTask("refresh");
     setError(null);
     setDebugRawOutput(null);
+    const cleared = clearedRef.current;
     const result = await generateShoppingCatalog(state.settings.refreshPrompt);
+    if (cleared !== clearedRef.current) {
+      setLoadingTask(null);
+      return;
+    }
     if (result.catalog) {
       persist(current => ({
         ...current,
@@ -808,7 +816,12 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     setLoadingTask("search");
     setError(null);
     setDebugRawOutput(null);
+    const cleared = clearedRef.current;
     const result = await generateShoppingSearchResults(query, state.settings.searchPrompt);
+    if (cleared !== clearedRef.current) {
+      setLoadingTask(null);
+      return;
+    }
     if (result.result) {
       persist(current => ({
         ...current,
@@ -840,6 +853,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
   }
 
   function clearAllShoppingTraces() {
+    clearedRef.current += 1;
     // 保留設定（提示詞/配送時間），其餘全部重置：商城目錄、搜尋結果、收藏與喜歡、購物車、訂單
     persist(current => ({ ...createDefaultShoppingState(), settings: current.settings }));
     setSelectedProduct(null);
@@ -994,6 +1008,16 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
       setPaymentRequestError("請選擇代付物件。");
       return;
     }
+    // 選單開著的時候角色被刪了：不重新開他的私聊
+    if (isCharacterGone(target.id) || !loadCharacters().some(item => item.id === target.id)) {
+      setPaymentRequestError("這個角色已經刪掉了，請選別人。");
+      return;
+    }
+    const unpayable = unpayableItemNote(state.cartItems);
+    if (unpayable) {
+      setPaymentRequestError(unpayable);
+      return;
+    }
     const paymentRequestedAt = new Date().toISOString();
     const paymentRequestId = createShoppingPaymentRequestId();
     const order = buildOrderFromCart(
@@ -1051,6 +1075,11 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
 
   function handleCheckout() {
     if (state.cartItems.length === 0) return;
+    const unpayable = unpayableItemNote(state.cartItems);
+    if (unpayable) {
+      setPaymentError(unpayable);
+      return;
+    }
     const order = buildOrderFromCart(state.cartItems, formatShoppingAmount(cartTotals.totalPayment), state.settings);
     const paymentSource = selectedPaymentSource;
     if (!paymentSource) {
