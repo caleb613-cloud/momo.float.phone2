@@ -578,7 +578,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       void handlePersist();
       return;
     }
-    void runAction("更新保護", async () => "瀏覽器不允許網頁主動關閉持久化保護，請在瀏覽器的網站設定中撤銷或清除站點資料。");
+    void runAction("更新保護", async () => "瀏覽器不允許網頁主動關閉持久化保護，請在瀏覽器的網站設定中撤銷或清除網站資料。");
   };
 
   const handleClearSelected = () => {

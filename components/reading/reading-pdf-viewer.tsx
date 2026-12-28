@@ -46,7 +46,7 @@ function loadPdfjs(): Promise<any> {
             if (lib) {
                 lib.GlobalWorkerOptions.workerSrc = `${PDFJS_CDN}/pdf.worker.min.js`;
                 resolve(lib);
-            } else reject(new Error("pdfjsLib not found"));
+            } else reject(new Error("PDF 閱讀元件沒有載入，檢查網路再試"));
         };
         script.onerror = () => {
             // 沒載到就忘掉這次，下次打開 PDF 才會重抓
@@ -387,7 +387,7 @@ export function PdfPageRenderer({
                         canvas.dataset.page = String(pageNum);
 
                         const ctx = canvas.getContext("2d", { alpha: false });
-                        if (!ctx) throw new Error("Canvas 2D context unavailable");
+                        if (!ctx) throw new Error("這個瀏覽器現在沒辦法畫出頁面，重開 App 再試");
                         await page.render({ canvasContext: ctx, viewport: scaledViewport }).promise;
                         page.cleanup?.();
 

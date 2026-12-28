@@ -151,10 +151,10 @@ async function resolveReport(reportId: string, resolution: string, actorLabel: s
 export async function POST(request: NextRequest) {
   try {
     if (isSelfHostedModeEnabled()) {
-      return NextResponse.json({ ok: false, error: "內容管理需要帳號系統（聯機模式），單機模式暫不支援。" }, { status: 400 });
+      return NextResponse.json({ ok: false, error: "內容管理需要帳號系統（連線模式），單機模式暫不支援。" }, { status: 400 });
     }
     if (!getSupabaseServerConfig()) {
-      return NextResponse.json({ ok: false, error: "服務端未配置 Supabase。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "伺服器還沒設定 Supabase。" }, { status: 503 });
     }
 
     const body = await request.json().catch(() => ({})) as Record<string, unknown>;

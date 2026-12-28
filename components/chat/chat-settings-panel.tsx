@@ -404,7 +404,7 @@ export function ChatSettingsPanel({
                 if (typeof parsed.previewRaw === "string" && parsed.previewRaw) setStatusPreviewRaw(parsed.previewRaw);
                 setPreviewHtml(renderHtml);
             } catch {
-                alert("匯入失敗：不是有效的狀態列配置檔案");
+                alert("匯入失敗：不是有效的狀態列設定檔");
             }
         };
         reader.readAsText(file);
@@ -606,7 +606,7 @@ export function ChatSettingsPanel({
 
     const characterName = session.isGroup
         ? (groupName || session.groupName || "群聊")
-        : (alias || character?.name || `User_${session.contactId.slice(-4)}`);
+        : (alias || character?.name || `使用者 ${session.contactId.slice(-4)}`);
 
     const exportChatRecords = async () => {
         if (chatTransferBusy) return;
@@ -1166,7 +1166,7 @@ export function ChatSettingsPanel({
                         <ChatInfoIcon icon={Upload} color={BINDING_ACCENTS.worldBook} />
                         <div className="menu-label-group">
                             <span className="menu-label">匯入聊天記錄</span>
-                            <span className="menu-desc">合併到目前會話，自動跳過重複訊息</span>
+                            <span className="menu-desc">合併到目前對話，自動跳過重複訊息</span>
                         </div>
                     </button>
                     {!session.isGroup && (
@@ -1307,8 +1307,8 @@ export function ChatSettingsPanel({
                                     <span className="menu-desc">{isCustomStatusRegionActive(statusRegion)
                                         ? "已啟用——點此編輯契約與渲染"
                                         : statusRegion.contract.trim() && statusRegion.renderHtml.trim()
-                                            ? "已停用——配置保留，撥開關重新啟用"
-                                            : "未配置——點此填寫契約與渲染"}</span>
+                                            ? "已停用——設定保留，撥開關重新啟用"
+                                            : "還沒設定——點此填寫契約與渲染"}</span>
                                 </div>
                                 <div className="menu-right" onClick={e => e.stopPropagation()}>
                                     <Toggle
@@ -1328,7 +1328,7 @@ export function ChatSettingsPanel({
                         {statusPresetSupported && !session.isGroup && !statusUsesGlobal && (
                             <button className="menu-item" onClick={() => setShowConfirmStatusGlobal(true)}>
                                 <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.preset} />
-                                <div className="menu-label-group"><span className="menu-label">狀態列恢復全域</span><span className="menu-desc">刪除目前會話覆蓋設定</span></div>
+                                <div className="menu-label-group"><span className="menu-label">狀態列恢復全域</span><span className="menu-desc">刪除目前對話覆蓋設定</span></div>
                                 <div className="menu-right"><ChevronRight size={16} /></div>
                             </button>
                         )}
@@ -1361,7 +1361,7 @@ export function ChatSettingsPanel({
                         <ChatInfoIcon icon={ImageIcon} color={BINDING_ACCENTS.api} />
                         <div className="menu-label-group">
                             <span className="menu-label">傳入最近圖片數</span>
-                            <span className="menu-desc">進入模型視覺上下文的最近圖片數量；目前{visionLimitUsesGlobal ? "跟隨全域" : "由本會話覆蓋全域"}</span>
+                            <span className="menu-desc">進入模型視覺上下文的最近圖片數量；目前{visionLimitUsesGlobal ? "跟隨全域" : "由本對話覆蓋全域"}</span>
                         </div>
                         <div className="menu-right gap-2">
                             <button
@@ -1522,7 +1522,7 @@ export function ChatSettingsPanel({
                             <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.api} />
                             <div className="menu-label-group">
                                 <span className="menu-label">線上串流生成</span>
-                                <span className="menu-desc">僅目前會話：線上 AI 回覆邊生成邊顯示；關閉則整段返回</span>
+                                <span className="menu-desc">僅目前對話：線上 AI 回覆邊生成邊顯示；關閉則整段返回</span>
                             </div>
                             <div className="menu-right">
                                 <Toggle
@@ -1538,7 +1538,7 @@ export function ChatSettingsPanel({
                             <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.preset} />
                             <div className="menu-label-group">
                                 <span className="menu-label">線下串流生成</span>
-                                <span className="menu-desc">僅目前會話：線下 AI 回覆邊生成邊顯示；關閉則整段返回</span>
+                                <span className="menu-desc">僅目前對話：線下 AI 回覆邊生成邊顯示；關閉則整段返回</span>
                             </div>
                             <div className="menu-right">
                                 <Toggle
@@ -1554,7 +1554,7 @@ export function ChatSettingsPanel({
                             <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.preset} />
                             <div className="menu-label-group">
                                 <span className="menu-label">線下摘要自動補提</span>
-                                <span className="menu-desc">僅目前會話：模型漏寫 &lt;summary&gt; 時再發一次請求讓它補；關閉則只調一次 API，漏了那輪就沒摘要</span>
+                                <span className="menu-desc">僅目前對話：模型漏寫 &lt;summary&gt; 時再發一次請求讓它補；關閉則只調一次 API，漏了那輪就沒摘要</span>
                             </div>
                             <div className="menu-right">
                                 <Toggle
@@ -1625,7 +1625,7 @@ export function ChatSettingsPanel({
                         <ChatInfoIcon icon={ImageIcon} color={BINDING_ACCENTS.api} />
                         <div className="menu-label-group"><span className="menu-label">聊天背景</span></div>
                         <div className="menu-right">
-                            {backgroundImage ? <><span className="menu-desc mr-1">本會話</span><button className="menu-desc mr-1 text-[var(--c-danger)]" onClick={e => { e.preventDefault(); setBackgroundImage(""); updateSession({ backgroundImage: "" }); }}>恢復全域</button></> : <span className="menu-desc mr-1">跟隨全域</span>}
+                            {backgroundImage ? <><span className="menu-desc mr-1">本對話</span><button className="menu-desc mr-1 text-[var(--c-danger)]" onClick={e => { e.preventDefault(); setBackgroundImage(""); updateSession({ backgroundImage: "" }); }}>恢復全域</button></> : <span className="menu-desc mr-1">跟隨全域</span>}
                             <ChevronRight size={16} />
                         </div>
                         <input type="file" accept="image/*" onChange={e => handleImageUpload(e, setBackgroundImage, "backgroundImage")} className="hidden" />
@@ -1695,7 +1695,7 @@ export function ChatSettingsPanel({
                     <GroupTopicItem session={session} />
                     <button className="menu-item" onClick={() => setEditingCSS(true)}>
                         <ChatInfoIcon icon={Code} color={BINDING_ACCENTS.embedding} />
-                        <div className="menu-label-group"><span className="menu-label">自訂 CSS 樣式</span><span className="menu-desc">{savedCSS ? "本會話覆蓋全域" : "跟隨全域聊天室 CSS"}</span></div>
+                        <div className="menu-label-group"><span className="menu-label">自訂 CSS 樣式</span><span className="menu-desc">{savedCSS ? "本對話覆蓋全域" : "跟隨全域聊天室 CSS"}</span></div>
                         <div className="menu-right">
                             {savedCSS && <span className="menu-desc mr-1">已設定</span>}
                             <ChevronRight size={16} />
@@ -1737,7 +1737,7 @@ export function ChatSettingsPanel({
                         <div className="menu-label-group">
                             <span className="menu-label menu-label-danger">清空線下聊天記錄</span>
                             <span className="menu-desc">
-                                {offlineHistoryBusy ? "線下回覆產生中，完成後再清空" : "同步移除該會話的線下短期記憶事件"}
+                                {offlineHistoryBusy ? "線下回覆產生中，完成後再清空" : "同步移除該對話的線下短期記憶事件"}
                             </span>
                         </div>
                     </button>
@@ -1751,13 +1751,13 @@ export function ChatSettingsPanel({
                     >
                         <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
                         <div className="menu-label-group">
-                            <span className="menu-label menu-label-danger">刪除會話</span>
+                            <span className="menu-label menu-label-danger">刪除對話</span>
                             <span className="menu-desc">
                                 {offlineHistoryBusy
                                     ? "線下回覆產生中，完成後再刪除"
                                     : session.isGroup
                                         ? "解散並移除該群聊，線上線下記錄一併刪除"
-                                        : "移除該會話及線上線下記錄，好友保留"}
+                                        : "移除該對話及線上線下記錄，好友保留"}
                             </span>
                         </div>
                     </button>
@@ -2025,7 +2025,7 @@ export function ChatSettingsPanel({
             {showConfirmClearOffline && (
                 <ConfirmDialog
                     title="確定要清空線下聊天記錄嗎？"
-                    message="會同步移除該會話的線下短期記憶事件，不影響線上聊天與已儲存的長期記憶。清空後無法恢復。是否繼續？"
+                    message="會同步移除該對話的線下短期記憶事件，不影響線上聊天與已儲存的長期記憶。清空後無法恢復。是否繼續？"
                     icon={AlertCircle}
                     variant="danger"
                     confirmLabel="清空"
@@ -2039,7 +2039,7 @@ export function ChatSettingsPanel({
             {showConfirmClearTools && (
                 <ConfirmDialog
                     title="清理工具呼叫歷史？"
-                    message="將移除本會話中的工具呼叫記錄、工具結果記錄，並清除助手訊息裡的原生工具呼叫後設資料。普通聊天內容不會刪除。"
+                    message="將移除本對話中的工具呼叫記錄、工具結果記錄，並清除助手訊息裡的原生工具呼叫後設資料。普通聊天內容不會刪除。"
                     icon={AlertCircle}
                     variant="danger"
                     confirmLabel="清理"
@@ -2052,10 +2052,10 @@ export function ChatSettingsPanel({
             {/* Modal: Confirm Delete Session */}
             {showConfirmDeleteSession && (
                 <ConfirmDialog
-                    title="確定要刪除該會話嗎？"
+                    title="確定要刪除該對話嗎？"
                     message={session.isGroup
                         ? "群聊將從列表移除，線上與線下聊天記錄一併刪除，無法恢復。是否繼續？"
-                        : "會話將從列表移除，線上與線下聊天記錄一併刪除，好友不受影響，重新發起聊天會從空白開始。是否繼續？"}
+                        : "對話將從列表移除，線上與線下聊天記錄一併刪除，好友不受影響，重新發起聊天會從空白開始。是否繼續？"}
                     icon={AlertCircle}
                     variant="danger"
                     confirmLabel="刪除"
@@ -2093,7 +2093,7 @@ export function ChatSettingsPanel({
                         {cssGuard.dialog}
                         <div className="theme-section-page">
                             <p className="ts-13 text-[var(--c-text)] mb-3 leading-relaxed">
-                                支援 :root 變數和選擇器，僅作用於本會話。
+                                支援 :root 變數和選擇器，僅作用於本對話。
                             </p>
                             <textarea
                                 className="ui-textarea font-mono ts-13 leading-relaxed flex-1"

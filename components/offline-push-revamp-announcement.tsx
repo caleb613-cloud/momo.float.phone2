@@ -51,7 +51,7 @@ export function OfflinePushRevampAnnouncement() {
             近期離線推送與定時訊息產生的伺服器呼叫量大幅增長，已經超出本站共享雲服務額度，可能造成離線回覆延遲或定時訊息無法按時送達。
           </p>
           <p>
-            為恢復穩定並避免共享額度再次耗盡，離線推送正在改為支援部署到你自己的 Supabase。普通線上聊天和本地資料不受影響。
+            為恢復穩定並避免共享額度再次耗盡，離線推送正在改為支援部署到你自己的 Supabase。普通線上聊天和本機資料不受影響。
           </p>
         </div>
         <div className="modal-footer offline-push-revamp-actions">

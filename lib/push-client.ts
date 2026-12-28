@@ -192,7 +192,7 @@ export async function ensurePersonalPushSubscription(): Promise<{ ok: boolean; e
         const keyResponse = await personalPushFetch("public-key");
         const keyData = await keyResponse.json().catch(() => ({})) as { ok?: boolean; publicKey?: string; error?: string };
         if (!keyResponse.ok || !keyData.ok || !keyData.publicKey) {
-            return { ok: false, error: keyData.error || "個人推送公鑰獲取失敗。" };
+            return { ok: false, error: keyData.error || "個人推送公鑰取得失敗。" };
         }
         const subscription = await subscribeRegistration(registration, keyData.publicKey);
         if (!subscription) return { ok: false, error: "個人推送訂閱建立失敗。" };
@@ -232,7 +232,7 @@ export async function enableOfflinePush(): Promise<{ ok: boolean; error?: string
         return { ok: false, error: "App 版自帶推送通道，無需在此開啟；保持系統通知權限開啟即可收到離線訊息。" };
     }
     if (!isPushSupported()) {
-        return { ok: false, error: "當前環境不支援系統推送。iOS 請先「新增到主螢幕」，再從主螢幕圖示開啟開啟。" };
+        return { ok: false, error: "目前環境不支援系統推送。iOS 請先「新增到主螢幕」，再從主螢幕的圖示打開。" };
     }
     const granted = await requestNotificationPermission();
     if (!granted) {

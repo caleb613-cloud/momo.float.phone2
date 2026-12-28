@@ -251,7 +251,7 @@ export function CheckPhoneNotesPage({
               fontStyle: "italic",
             }}
           >
-            Retrieving fragments...
+            讀取中…
           </div>
         )}
 

@@ -565,7 +565,7 @@ const CUSTOM_APP_CREATOR_GUIDE_LINES = [
   "const speech = await AiPhone.voice.tts({ characterId: selectedCharacterId, text: \"你的外賣到了。\" });",
   "// 播放必須走宿主代播,不要自己 new Audio() 或用 Web Audio(原因見下)",
   "await AiPhone.voice.play({ dataUrl: speech.dataUrl });  // 播完才 resolve",
-  "const stt = await AiPhone.voice.stt({ lang: \"zh-CN\", timeoutMs: 15000 });",
+  "const stt = await AiPhone.voice.stt({ lang: \"zh-TW\", timeoutMs: 15000 });",
   "// 錄一段真人語音(拿到音訊本身,不是文字)。APP 的 iframe 沒有麥克風權限,",
   "// 所以錄音在宿主頁進行,錄完把 dataUrl 交回來。",
   "const clip = await AiPhone.voice.record({ maxMs: 15000 });   // → { ok, dataUrl, mimeType, size, ms }",

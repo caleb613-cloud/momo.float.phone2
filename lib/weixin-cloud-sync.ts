@@ -1,3 +1,4 @@
+import { serverErrorText } from "./server-error-text";
 import { settleSessionMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
 import type { ChatMessage, ChatSession } from "./chat-storage";
@@ -432,14 +433,14 @@ export type WeixinCloudAssistantHeartbeat = {
 function requireCloudBackupConfig(): CloudBackupConfig {
   const config = loadCloudBackupConfig();
   if (!isCloudBackupConfigured(config)) {
-    throw new Error("請先在資料管理裡配置 Supabase 雲端備份。");
+    throw new Error("請先在資料管理裡設定 Supabase 雲端備份。");
   }
   return config;
 }
 
 export function buildWeixinCloudAssistantFunctionUrl(config: CloudBackupConfig = loadCloudBackupConfig()): string {
   const base = normalizeBackupUrl(config.url);
-  if (!base) throw new Error("請先在資料管理裡配置 Supabase 雲端備份。");
+  if (!base) throw new Error("請先在資料管理裡設定 Supabase 雲端備份。");
   return `${base}/functions/v1/${WEIXIN_CLOUD_FUNCTION_SLUG}`;
 }
 
@@ -552,7 +553,7 @@ export async function deployWeixinCloudFunction(accessToken: string): Promise<vo
   if (!ref) throw new Error("無法從雲端備份地址解析專案標識，請檢查資料管理裡的 Supabase URL。");
 
   const codeRes = await fetch("/weixin-local-assistant/cloud-function.mjs", { cache: "no-store" });
-  if (!codeRes.ok) throw new Error("獲取雲端函式程式碼失敗，請重新整理頁面重試。");
+  if (!codeRes.ok) throw new Error("取得雲端函式程式碼失敗，請重新整理頁面重試。");
   const code = await codeRes.text();
 
   // 經站點服務端代理轉發（/api/weixin/deploy-function）：api.supabase.com
@@ -566,7 +567,7 @@ export async function deployWeixinCloudFunction(accessToken: string): Promise<vo
       body: JSON.stringify({ ref, token, code }),
     });
   } catch {
-    throw new Error("無法訪問站點部署介面，請檢查網路後重試；也可改用下方「手動部署方式」。");
+    throw new Error("連不上網站部署介面，請檢查網路後重試；也可改用下方「手動部署方式」。");
   }
   if (res.status === 502) {
     throw new Error("伺服器暫時連不上 Supabase 管理介面，請稍後重試；也可改用下方「手動部署方式」。");
@@ -580,7 +581,7 @@ export async function deployWeixinCloudFunction(accessToken: string): Promise<vo
   }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`部署失敗（HTTP ${res.status}）：${text.slice(0, 200) || "未知錯誤"}`);
+    throw new Error(`部署失敗：${serverErrorText(text.slice(0, 200), res.status)}`);
   }
 }
 
@@ -598,7 +599,7 @@ export async function setWeixinCloudAssistantScheduled(enabled: boolean): Promis
       body: JSON.stringify({ token, bucket: CLOUD_BACKUP_BUCKET, action: enabled ? "enable" : "disable" }),
     });
   } catch {
-    throw new Error("無法訪問雲端函式。請先完成①②兩步（部署 weixin-assistant 函式並關閉 JWT 校驗）。");
+    throw new Error("連不上雲端函式。請先完成①②兩步（部署 weixin-assistant 函式並關閉 JWT 校驗）。");
   }
 
   const data = await res.json().catch(() => null) as { ok?: boolean; scheduled?: boolean; error?: string } | null;
@@ -632,7 +633,7 @@ export async function testWeixinCloudAssistantOnce(): Promise<{ ok: boolean; sen
       body: JSON.stringify({ token, bucket: CLOUD_BACKUP_BUCKET, debug: true }),
     });
   } catch {
-    throw new Error("無法訪問雲端函式。請確認已部署名為 weixin-assistant 的 Edge Function，並已關閉該函式的 JWT 校驗。");
+    throw new Error("連不上雲端函式。請確認已部署名為 weixin-assistant 的 Edge Function，並已關閉該函式的 JWT 校驗。");
   }
 
   const data = await res.json().catch(() => null) as { ok?: boolean; sent?: number; error?: string } | null;
@@ -652,7 +653,7 @@ export function buildWeixinLocalAssistantConfigCode(
 ): string {
   const cloudConfig = loadCloudBackupConfig();
   if (!isCloudBackupConfigured(cloudConfig)) {
-    throw new Error("請先在資料管理裡配置 Supabase 雲端備份。");
+    throw new Error("請先在資料管理裡設定 Supabase 雲端備份。");
   }
   const payload: WeixinLocalAssistantConfig = {
     format: "ai-phone-weixin-local-assistant-config",
@@ -672,7 +673,7 @@ export async function buildWeixinCloudRuntimeSnapshot(
   await Promise.all([hydrateChatStorage(), ensureSettingsStorageHydrated()]);
 
   const bot = loadWeixinBots().find(item => item.id === botId);
-  if (!bot) throw new Error("未找到微信 Bot 配置。");
+  if (!bot) throw new Error("未找到微信 Bot 設定。");
   if (!bot.botToken?.trim()) throw new Error("該微信 Bot 缺少登入 token，請重新掃碼。");
 
   const character = loadCharacters().map(withoutSignatureImage).find(item => item.id === bot.characterId);
@@ -691,7 +692,7 @@ export async function buildWeixinCloudRuntimeSnapshot(
   const apiConfig = bindingSlot.apiConfigId
     ? loadApiConfigs().find(item => item.id === bindingSlot.apiConfigId)
     : undefined;
-  if (!apiConfig) throw new Error(`角色「${character.name}」沒有綁定可用於聊天的 API 配置。`);
+  if (!apiConfig) throw new Error(`角色「${character.name}」沒有綁定可用於聊天的 API 設定。`);
 
   const voiceConfig = bindingSlot.voiceConfigId
     ? loadVoiceConfigs().find(item => item.id === bindingSlot.voiceConfigId) ?? null
@@ -1213,7 +1214,7 @@ function splitPromptMessagesByTokens(messages: LLMMessage[], tokens: string[]): 
   }
 
   if (tokenIndex !== tokens.length) {
-    throw new Error("生成微信本地助手執行包失敗：未找到微信訊息插入點。");
+    throw new Error("生成微信本機助手執行包失敗：未找到微信訊息插入點。");
   }
   return segments;
 }
@@ -1301,7 +1302,7 @@ export async function syncWeixinBotRuntimeToCloud(
 ): Promise<WeixinCloudSyncResult> {
   const cloudConfig = options?.cloudConfig ?? loadCloudBackupConfig();
   if (!isCloudBackupConfigured(cloudConfig)) {
-    throw new Error("請先在資料管理裡配置 Supabase 雲端備份。");
+    throw new Error("請先在資料管理裡設定 Supabase 雲端備份。");
   }
 
   const snapshot = await buildWeixinCloudRuntimeSnapshot(botId, { messageLimit: options?.messageLimit });
@@ -1621,7 +1622,7 @@ export async function pullWeixinCloudMessagesFromCloud(
   await Promise.all([hydrateChatStorage(), ensureSettingsStorageHydrated()]);
   const cloudConfig = options?.cloudConfig ?? loadCloudBackupConfig();
   if (!isCloudBackupConfigured(cloudConfig)) {
-    throw new Error("請先在資料管理裡配置 Supabase 雲端備份。");
+    throw new Error("請先在資料管理裡設定 Supabase 雲端備份。");
   }
 
   const index = await loadRuntimeIndex(cloudConfig);
@@ -2127,7 +2128,7 @@ function encodeConfigCode(json: string): string {
   if (typeof Buffer !== "undefined") {
     return Buffer.from(json, "utf8").toString("base64url");
   }
-  throw new Error("當前環境不支援生成配置碼。");
+  throw new Error("目前環境不支援生成設定碼。");
 }
 
 function runtimeSnapshotPath(botId: string): string {
@@ -2479,7 +2480,7 @@ function cloneMessageForCloud(message: ChatMessage): ChatMessage {
     cloned.mediaUrl = undefined;
     cloned.mediaData = {
       ...(cloned.mediaData || {}),
-      label: cloned.mediaData?.label || "本地媒體未上傳到雲端",
+      label: cloned.mediaData?.label || "本機媒體未上傳到雲端",
     };
   }
   return cloned;

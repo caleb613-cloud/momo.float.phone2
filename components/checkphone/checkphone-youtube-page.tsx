@@ -57,27 +57,27 @@ function formatYoutubeTime(iso: string): string {
     minute: "2-digit",
     hour12: false,
   });
-  if (value >= todayStart) return `Today ${hhmm}`;
-  if (value >= yesterdayStart) return `Yesterday ${hhmm}`;
-  return value.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  if (value >= todayStart) return `今天 ${hhmm}`;
+  if (value >= yesterdayStart) return `昨天 ${hhmm}`;
+  return value.toLocaleDateString("zh-TW", { month: "short", day: "numeric", year: "numeric" });
 }
 
 function formatYoutubeDateHeading(iso: string): string {
   const value = parseLooseDate(iso);
   if (Number.isNaN(value.getTime())) return "";
-  return value.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return value.toLocaleDateString("zh-TW", { month: "long", day: "numeric", year: "numeric" });
 }
 
 function formatYoutubePlayCount(value: number): string {
   if (value >= 1_000_000) {
     const text = (value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1).replace(/\.0$/, "");
-    return `${text}M views`;
+    return `${text}M 次觀看`;
   }
   if (value >= 1000) {
     const text = (value / 1000).toFixed(value >= 100_000 ? 0 : 1).replace(/\.0$/, "");
-    return `${text}K views`;
+    return `${text}K 次觀看`;
   }
-  return `${Math.max(0, Math.round(value))} views`;
+  return `${Math.max(0, Math.round(value))} 次觀看`;
 }
 
 function clampYoutubeProgress(value: number): number {
@@ -210,9 +210,9 @@ function VideoCard({
       </button>
       {expanded ? (
         <div className="cp-youtube-note-card">
-          <div className="cp-youtube-note-title">State & Feeling</div>
-          <p><strong>State</strong><CheckPhoneBilingualText text={video.stateNote} tone="youtube" /></p>
-          <p><strong>Feeling</strong><CheckPhoneBilingualText text={video.feeling} tone="youtube" /></p>
+          <div className="cp-youtube-note-title">狀態和感受</div>
+          <p><strong>狀態</strong><CheckPhoneBilingualText text={video.stateNote} tone="youtube" /></p>
+          <p><strong>感受</strong><CheckPhoneBilingualText text={video.feeling} tone="youtube" /></p>
         </div>
       ) : null}
     </article>
@@ -367,7 +367,7 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
           <button type="button" className="cp-youtube-icon-button cp-youtube-action-icon cp-youtube-clear-action" onClick={() => setConfirmClearOpen(true)} disabled={loading || !snapshot} aria-label="清除這頁內容">
             <Eraser size={20} strokeWidth={2} />
           </button>
-          <span className="cp-youtube-avatar-button" aria-label="YouTube profile avatar">
+          <span className="cp-youtube-avatar-button" aria-label="YouTube 頭像">
             {avatarInitial}
           </span>
         </div>
@@ -410,7 +410,7 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
             <section className="cp-youtube-home-section">
               <button type="button" className="cp-youtube-section-heading" onClick={() => navigate("history")}>
                 <Clock3 size={21} strokeWidth={2.1} />
-                <span>History</span>
+                <span>觀看紀錄</span>
                 <ChevronRight size={19} strokeWidth={2.5} />
               </button>
               <div data-cp-list="" className="cp-youtube-history-strip">
@@ -431,7 +431,7 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
             <section className="cp-youtube-home-section cp-youtube-playlists-home">
               <button type="button" className="cp-youtube-section-heading" onClick={() => navigate("playlists")}>
                 <PlaySquare size={21} strokeWidth={2.1} />
-                <span>Playlists</span>
+                <span>播放清單</span>
                 <ChevronRight size={19} strokeWidth={2.5} />
               </button>
               <div className="cp-youtube-playlist-grid">
@@ -441,8 +441,8 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
                     <Clock3 size={22} strokeWidth={1.8} />
                     <b>{watchLater.length}</b>
                   </div>
-                  <strong>Watch later</strong>
-                  <small>Private</small>
+                  <strong>稍後觀看</strong>
+                  <small>私人</small>
                 </button>
                 <button type="button" className="cp-youtube-playlist-card" onClick={() => navigate("likedVideos")}>
                   <div className="cp-youtube-playlist-cover is-liked">
@@ -450,20 +450,20 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
                     <ThumbsUp size={22} strokeWidth={1.8} />
                     <b>{likedVideos.length}</b>
                   </div>
-                  <strong>Liked videos</strong>
-                  <small>Private</small>
+                  <strong>喜歡的影片</strong>
+                  <small>私人</small>
                 </button>
               </div>
             </section>
 
-            <section className="cp-youtube-decor-list" aria-label="YouTube library shortcuts">
+            <section className="cp-youtube-decor-list" aria-label="YouTube 媒體庫捷徑">
               <div className="cp-youtube-decor-row">
                 <PlaySquare size={23} strokeWidth={1.9} />
-                <strong>Your videos</strong>
+                <strong>你的影片</strong>
               </div>
               <div className="cp-youtube-decor-row">
                 <Clapperboard size={24} strokeWidth={1.9} />
-                <strong>Movies & TV</strong>
+                <strong>電影與節目</strong>
               </div>
             </section>
           </>
@@ -472,9 +472,9 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
         {payload && view === "playlists" ? (
           <section className="cp-youtube-playlists-page">
             <div className="cp-youtube-chip-row">
-              <span>Recently added</span>
-              <span>Playlists</span>
-              <span>Owned</span>
+              <span>最近新增</span>
+              <span>播放清單</span>
+              <span>自己建立</span>
             </div>
             <button type="button" className="cp-youtube-playlist-row" onClick={() => navigate("watchLater")}>
               <div className="cp-youtube-playlist-row-cover">
@@ -483,8 +483,8 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
                 <b>{watchLater.length}</b>
               </div>
               <div>
-                <strong>Watch later</strong>
-                <small>Private</small>
+                <strong>稍後觀看</strong>
+                <small>私人</small>
               </div>
             </button>
             <button type="button" className="cp-youtube-playlist-row" onClick={() => navigate("likedVideos")}>
@@ -494,11 +494,11 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
                 <b>{likedVideos.length}</b>
               </div>
               <div>
-                <strong>Liked videos</strong>
-                <small>Private</small>
+                <strong>喜歡的影片</strong>
+                <small>私人</small>
               </div>
             </button>
-            <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-youtube-create-playlist">Create new playlist</button>
+            <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-youtube-create-playlist">建立新的播放清單</button>
           </section>
         ) : null}
 
@@ -538,12 +538,12 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
       </div>
 
       {payload ? (
-        <nav className="cp-youtube-bottom-nav" aria-label="YouTube sections">
-          <span><House size={21} strokeWidth={1.9} />Home</span>
+        <nav className="cp-youtube-bottom-nav" aria-label="YouTube 導覽">
+          <span><House size={21} strokeWidth={1.9} />首頁</span>
           <span><PlaySquare size={21} strokeWidth={1.9} />Shorts</span>
           <span className="is-create"><CirclePlus size={31} strokeWidth={1.55} /></span>
-          <span><User size={21} strokeWidth={1.9} />Subscriptions</span>
-          <span className="is-active"><PlaySquare size={22} strokeWidth={1.95} />Library</span>
+          <span><User size={21} strokeWidth={1.9} />訂閱內容</span>
+          <span className="is-active"><PlaySquare size={22} strokeWidth={1.95} />媒體庫</span>
         </nav>
       ) : null}
 

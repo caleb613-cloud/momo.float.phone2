@@ -388,7 +388,7 @@ function applySearchPromptTemplate(prompt: string, query: string): string {
 export async function generateShoppingCatalog(refreshPrompt: string): Promise<ShoppingRefreshResult> {
   const apiConfig = resolveShoppingApiConfig();
   if (!apiConfig) {
-    return { catalog: null, error: "未找到可用的 API 配置", rawOutput: "" };
+    return { catalog: null, error: "未找到可用的 API 設定", rawOutput: "" };
   }
 
   try {
@@ -434,7 +434,7 @@ export async function generateShoppingSearchResults(query: string, searchPrompt:
 
   const apiConfig = resolveShoppingApiConfig();
   if (!apiConfig) {
-    return { result: null, error: "未找到可用的 API 配置", rawOutput: "" };
+    return { result: null, error: "未找到可用的 API 設定", rawOutput: "" };
   }
 
   try {
@@ -478,7 +478,7 @@ export async function previewShoppingPromptPayload(
   params?: { query?: string; refreshPrompt?: string; searchPrompt?: string },
 ): Promise<{ messages: LLMMessage[]; characterName: string; model: string; presetName: string }> {
   const apiConfig = resolveShoppingApiConfig();
-  if (!apiConfig) throw new Error("未找到可用的 API 配置");
+  if (!apiConfig) throw new Error("未找到可用的 API 設定");
   const prompt = mode === "search"
     ? applySearchPromptTemplate(params?.searchPrompt || DEFAULT_SHOPPING_SEARCH_PROMPT, params?.query?.trim() || "禮物")
     : withShoppingCurrency(params?.refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT);

@@ -48,7 +48,7 @@ export function PhotoInputModal({ onSend, onClose }: PhotoInputModalProps) {
                     {imageDataUrl ? (
                         <img
                             src={imageDataUrl}
-                            alt="preview"
+                            alt="預覽圖"
                             className="w-full h-auto rounded-xl"
                             style={{ maxHeight: "240px", objectFit: "contain" }}
                         />
@@ -407,7 +407,7 @@ export function VoiceRecordModal({ characterId, onSend, onClose }: VoiceRecordMo
             onFinal: (t) => { gotFinalRef.current = true; setFinalText(t); setState("done"); recorderRef.current?.stop(); },
             onError: (e) => { setInterim(e); setState("idle"); recorderRef.current?.stop(); showSttCompatibilityWarning(); },
             onEnd: () => { if (!gotFinalRef.current) { setState("idle"); recorderRef.current?.stop(); } },
-            onNoSpeech: () => { setInterim("未檢測到語音"); setState("idle"); recorderRef.current?.stop(); showSttCompatibilityWarning(); },
+            onNoSpeech: () => { setInterim("未偵測到語音"); setState("idle"); recorderRef.current?.stop(); showSttCompatibilityWarning(); },
         }, "zh-TW");
 
         if (!stt.isSupported) {
@@ -416,7 +416,7 @@ export function VoiceRecordModal({ characterId, onSend, onClose }: VoiceRecordMo
         }
 
         if (!navigator.mediaDevices?.getUserMedia) {
-            setInterim("無法訪問麥克風");
+            setInterim("無法使用麥克風");
             showSttCompatibilityWarning();
             return;
         }
@@ -425,7 +425,7 @@ export function VoiceRecordModal({ characterId, onSend, onClose }: VoiceRecordMo
         try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         } catch {
-            setInterim("無法訪問麥克風");
+            setInterim("無法使用麥克風");
             showSttCompatibilityWarning();
             return;
         }
@@ -556,7 +556,7 @@ export function VoiceRecordModal({ characterId, onSend, onClose }: VoiceRecordMo
         {!androidTextInputOnly && showSttWarning && (
             <RoomSheet><CallSttWarningDialog
                 title="語音訊息提示"
-                message="目前瀏覽器可能不支援語音識別、系統麥克風權限未開啟，或麥克風沒有輸入。你可以點選右上角 Aa，改用文字輸入來發送語音條內容。"
+                message="目前瀏覽器可能不支援語音辨識、系統麥克風權限未開啟，或麥克風沒有輸入。你可以點選右上角 Aa，改用文字輸入來發送語音條內容。"
                 onClose={() => setShowSttWarning(false)}
                 onNeverShow={handleNeverShowSttWarning}
             /></RoomSheet>

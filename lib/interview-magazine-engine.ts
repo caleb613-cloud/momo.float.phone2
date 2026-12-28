@@ -302,11 +302,11 @@ export function loadInterviewContextForGuests(characterIds: string[], userIdenti
 
     const slot = resolveBinding(bindings, id, INTERVIEW_MAGAZINE_APP_ID);
     if (!slot.apiConfigId) {
-      throw new ChatEngineError(`未給「在場」綁定 ${character.name} 的 API 配置。`);
+      throw new ChatEngineError(`未給「在場」綁定 ${character.name} 的 API 設定。`);
     }
 
     const apiConfig = apiConfigs.find((config) => config.id === slot.apiConfigId);
-    if (!apiConfig) throw new ChatEngineError(`找不到 ${character.name} 的「在場」API 配置。`);
+    if (!apiConfig) throw new ChatEngineError(`找不到 ${character.name} 的「在場」API 設定。`);
 
     let preset = slot.presetId ? presets.find((entry) => entry.id === slot.presetId) ?? null : null;
     if (!preset) preset = presets.find((entry) => entry.builtIn) ?? null;

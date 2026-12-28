@@ -179,7 +179,7 @@ export async function deleteQaBranch(config: QaGithubConfig, name: string, signa
     if (!branch) throw new Error("分支名不能為空。");
     const repo = await ghJson<{ default_branch: string }>(config, `/repos/${config.owner}/${config.repo}`, { method: "GET" }, signal);
     if (branch === repo.default_branch) throw new Error(`「${branch}」是預設分支，拒絕刪除。`);
-    if (config.branch && branch === config.branch) throw new Error(`「${branch}」是工坊當前配置的工作分支，先在倉庫設定裡切走再刪。`);
+    if (config.branch && branch === config.branch) throw new Error(`「${branch}」是工坊目前設定的工作分支，先在倉庫設定裡切走再刪。`);
     const response = await fetch(
         `${apiBase(config)}/repos/${config.owner}/${config.repo}/git/refs/heads/${encodeURIComponent(branch)}`,
         { method: "DELETE", headers: writeHeaders(config), signal },

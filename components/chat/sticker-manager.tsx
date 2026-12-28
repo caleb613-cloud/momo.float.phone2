@@ -731,7 +731,7 @@ function AddStickerDialog({
                                     className="w-full h-[120px] rounded-[var(--ui-radius)] border border-[var(--c-input-border)] bg-[var(--c-input)] flex items-center justify-center cursor-pointer"
                                     onClick={() => fileInputRef.current?.click()}
                                 >
-                                    <img src={previewSrc} alt="preview" className="max-w-full max-h-full object-contain" />
+                                    <img src={previewSrc} alt="預覽圖" className="max-w-full max-h-full object-contain" />
                                 </div>
                             ) : (
                                 <button

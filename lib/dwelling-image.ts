@@ -107,7 +107,7 @@ export async function generateDwellingRoomImage(
                 appId: "dwelling",
                 signal: controller.signal,
             });
-            if (!result) return { assetId: null, error: "生圖未配置或已關閉" };
+            if (!result) return { assetId: null, error: "生圖還沒設定或已關閉" };
             return { assetId: result.mediaRef };
         } catch (e) {
             if (controller.signal.aborted) {

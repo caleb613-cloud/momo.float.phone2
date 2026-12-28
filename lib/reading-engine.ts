@@ -336,7 +336,7 @@ export async function generateAnnotationBatch(
         chapterContent: formatBatchChapterContent(targets),
         annotationHistory: formatBatchAnnotationHistory(existingAnnotations, targets),
     });
-    if (!resolved) throw new Error("未找到 API 配置，請在設定中綁定 API");
+    if (!resolved) throw new Error("未找到 API 設定，請在設定中綁定 API");
 
     const { input, apiConfig, preset } = resolved;
     const llmMessages = assemblePromptPayload(input);
@@ -397,7 +397,7 @@ export async function previewReadingAnnotationPrompt(
         chapterContent: formatBatchChapterContent(targets),
         annotationHistory: formatBatchAnnotationHistory(existingAnnotations, targets),
     });
-    if (!resolved?.apiConfig) throw new Error("未找到 API 配置，請在設定中綁定 API");
+    if (!resolved?.apiConfig) throw new Error("未找到 API 設定，請在設定中綁定 API");
 
     const llmMessages = assemblePromptPayload(resolved.input);
     return {
@@ -425,7 +425,7 @@ export async function previewReadingDiscussPrompt(
         annotationHistory: formatAnnotationActionContext(context.annotations, characterId),
         history,
     });
-    if (!resolved?.apiConfig) throw new Error("未找到 API 配置，請在設定中綁定 API");
+    if (!resolved?.apiConfig) throw new Error("未找到 API 設定，請在設定中綁定 API");
 
     const llmMessages = assemblePromptPayload(resolved.input);
     return {

@@ -198,7 +198,7 @@ async function buildScenePromptMessages(session: BlackMarketSceneSession, templa
 
 export async function generateBlackMarketSceneReply(sessionId: string, userText: string): Promise<BlackMarketSceneGenerationResult> {
   const current = getBlackMarketSceneSession(sessionId);
-  if (!current) throw new ChatEngineError("小劇場會話不存在。");
+  if (!current) throw new ChatEngineError("小劇場對話不存在。");
   if (current.status !== "active") throw new ChatEngineError("小劇場已經結束。");
   const owned = findOwnedTheater(current.localTheaterId);
   if (!owned) throw new ChatEngineError("暗櫃中沒有找到這份夜間檔案。");
@@ -246,7 +246,7 @@ function formatSceneTranscript(session: BlackMarketSceneSession): string {
 
 export async function summarizeAndRecordBlackMarketScene(sessionId: string): Promise<BlackMarketSceneSummaryResult> {
   const session = getBlackMarketSceneSession(sessionId);
-  if (!session) throw new ChatEngineError("小劇場會話不存在。");
+  if (!session) throw new ChatEngineError("小劇場對話不存在。");
   const owned = findOwnedTheater(session.localTheaterId);
   if (!owned) throw new ChatEngineError("暗櫃中沒有找到這份夜間檔案。");
   if (session.messages.length === 0) throw new ChatEngineError("小劇場還沒有可總結的劇情。");

@@ -1789,7 +1789,7 @@ function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: ()
 
                                 {qrImg && (
                                     <div className="music-qr-wrap">
-                                        <img src={qrImg} alt="QR Code" className="music-qr-img" />
+                                        <img src={qrImg} alt="QR 碼" className="music-qr-img" />
                                     </div>
                                 )}
                             </>

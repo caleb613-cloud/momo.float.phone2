@@ -180,7 +180,7 @@ export async function importChatRecordFile(
   } catch (error) {
     // 落庫失敗必須如實丟擲（批次寫入按塊提交，重試時已寫入的部分會被
     // 自動去重跳過），絕不能吞掉錯誤讓使用者以為匯入成功、重啟後資料消失。
-    throw new Error(`聊天記錄寫入本地資料庫失敗（已寫入的部分在重試時會自動跳過）：${
+    throw new Error(`聊天記錄寫入本機資料庫失敗（已寫入的部分在重試時會自動跳過）：${
       error instanceof Error ? error.message : String(error)
     }`);
   }

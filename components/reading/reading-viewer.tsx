@@ -2371,20 +2371,20 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 ) : chapters.length === 0 ? (
                     <div className="reading-debug-card">
                         <div className="reading-debug-title">TXT 資料自檢</div>
-                        <div className="reading-debug-line">本地章節數：0</div>
+                        <div className="reading-debug-line">本機章節數：0</div>
                         <div className="reading-debug-line">總段落數：0</div>
                         <div className="reading-debug-line">目前章節索引：{chapterIndex}</div>
                         <div className="reading-debug-line">目前頁進度：{txtPage + 1}</div>
-                        <div className="reading-debug-hint">這更像是這本書在本地 IndexedDB 裡的章節資料已經空了，不是單純分頁卡住。</div>
+                        <div className="reading-debug-hint">這更像是這本書在本機 IndexedDB 裡的章節資料已經空了，不是單純分頁卡住。</div>
                     </div>
                 ) : !currentChapter ? (
                     <div className="reading-debug-card">
                         <div className="reading-debug-title">TXT 資料自檢</div>
-                        <div className="reading-debug-line">本地章節數：{chapters.length}</div>
+                        <div className="reading-debug-line">本機章節數：{chapters.length}</div>
                         <div className="reading-debug-line">總段落數：{totalParagraphs}</div>
                         <div className="reading-debug-line">目前章節索引：{chapterIndex}</div>
                         <div className="reading-debug-line">目前頁進度：{txtPage + 1}/{txtTotalPages}</div>
-                        <div className="reading-debug-hint">章節資料存在，但目前索引取不到正文。這個狀態不是“正在載入”，而是本地章節資料和進度狀態不一致。</div>
+                        <div className="reading-debug-hint">章節資料存在，但目前索引取不到正文。這個狀態不是“正在載入”，而是本機章節資料和進度狀態不一致。</div>
                     </div>
                 ) : isScrollMode ? (
                     <div ref={scrollContentRef} className="reading-scroll-content">

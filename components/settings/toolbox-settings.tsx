@@ -1659,7 +1659,7 @@ export function ToolboxSettings() {
                             </div>
                         )}
                         <div className="flex flex-col gap-1">
-                            <label className="menu-desc ml-1">Handler</label>
+                            <label className="menu-desc ml-1">執行代號</label>
                             <div className="ui-group-card py-2">
                                 <span className="menu-label">{editCustomAppTool.handler || editCustomAppTool.id}</span>
                                 <span className="menu-desc !mt-0">由自訂 App 頁面註冊並執行，工具箱不直接編輯。</span>

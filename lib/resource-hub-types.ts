@@ -114,7 +114,7 @@ export const IMPORT_DESTINATIONS: Array<{ key: ImportDestination; label: string;
     { key: "global_css", label: "全域CSS", hint: "應用到外觀頁全域樣式" },
     { key: "custom_app", label: "應用", hint: "應用市場 zip 安裝包或單 HTML" },
     { key: "game", label: "遊戲", hint: "遊戲草稿箱匯出的 JSON，匯入後進我的櫃子直接可玩" },
-    { key: "theater", label: "黑市劇場", hint: "劇場草稿箱匯出的 JSON，匯入後進本地暗櫃直接開演" },
+    { key: "theater", label: "黑市劇場", hint: "劇場草稿箱匯出的 JSON，匯入後進本機暗櫃直接開演" },
     { key: "plugin", label: "外掛", hint: "聊天外掛 JS 原始碼檔案" },
     { key: "theme", label: "主題包", hint: "外觀頁匯出的主題包 zip" },
     { key: "preset_entry", label: "預設條目", hint: "單條預設條目，插入或覆蓋到已有預設" },

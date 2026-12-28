@@ -247,7 +247,7 @@ export async function connectPersonalPushCloud(): Promise<PersonalPushConnectOut
 export async function deployPersonalPushCloud(accessToken: string): Promise<PersonalPushCloudState> {
   const backup = loadCloudBackupConfig();
   if (!isCloudBackupConfigured(backup)) {
-    throw new Error("請先在資料管理裡配置並測試 Supabase 雲端備份。");
+    throw new Error("請先在資料管理裡設定並測試 Supabase 雲端備份。");
   }
   const token = accessToken.trim();
   if (!token) throw new Error("請先貼上 Supabase Access Token。");
@@ -264,7 +264,7 @@ export async function deployPersonalPushCloud(accessToken: string): Promise<Pers
     fetch("/ai-phone-push/schema.sql", { cache: "no-store" }),
   ]);
   if (!gatewayRes.ok || !generateRes.ok || !resultRes.ok || !bridgeRes.ok || !screenRes.ok || !schemaRes.ok) {
-    throw new Error("獲取離線推送部署包失敗，請重新整理頁面後重試。");
+    throw new Error("取得離線推送部署包失敗，請重新整理頁面後重試。");
   }
   const [gatewayCode, generateCode, resultCode, bridgeCode, screenChatCode, schemaSql] = await Promise.all([
     gatewayRes.text(), generateRes.text(), resultRes.text(), bridgeRes.text(), screenRes.text(), schemaRes.text(),
@@ -278,7 +278,7 @@ export async function deployPersonalPushCloud(accessToken: string): Promise<Pers
       body: JSON.stringify({ projectRef, token, gatewayCode, generateCode, resultCode, bridgeCode, screenChatCode, schemaSql }),
     });
   } catch {
-    throw new Error("無法訪問站點部署介面，請檢查網路後重試。");
+    throw new Error("連不上網站部署介面，請檢查網路後重試。");
   }
 
   const result = await response.json().catch(() => ({})) as {

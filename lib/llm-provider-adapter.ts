@@ -257,7 +257,7 @@ export function buildProviderRequest(
     const providerKind = providerKindForConfig(config, { nativeToolProtocol });
 
     if (options.tools && options.tools.length > 0 && !nativeToolProtocol) {
-        throw new Error("當前 API 配置未啟用原生工具呼叫。");
+        throw new Error("目前 API 設定未啟用原生工具呼叫。");
     }
 
     // 影像識別關閉時的總閘：無論哪條路徑塞入了 image_url part，一律降級為

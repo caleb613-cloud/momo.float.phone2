@@ -47,17 +47,17 @@ type XEntry =
   | (CheckPhoneXPayload["likes"][number] & { section: "likes" });
 
 const X_TABS: Array<{ id: XTabId; label: string }> = [
-  { id: "posts", label: "Posts" },
-  { id: "replies", label: "Replies" },
-  { id: "likes", label: "Likes" },
+  { id: "posts", label: "貼文" },
+  { id: "replies", label: "回覆" },
+  { id: "likes", label: "喜歡" },
 ];
 
 const X_NAV_ITEMS = [
-  { id: "home", label: "Home", icon: Home },
-  { id: "search", label: "Search", icon: Search },
+  { id: "home", label: "首頁", icon: Home },
+  { id: "search", label: "搜尋", icon: Search },
   { id: "grok", label: "Grok", icon: CircleDot },
-  { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "messages", label: "Messages", icon: Mail },
+  { id: "notifications", label: "通知", icon: Bell },
+  { id: "messages", label: "訊息", icon: Mail },
 ] as const;
 
 const X_EXAMPLE_HANDLES = new Set([
@@ -112,9 +112,9 @@ function formatXTime(iso: string): string {
     minute: "2-digit",
     hour12: false,
   });
-  if (value >= todayStart) return `Today ${hhmm}`;
-  if (value >= yesterdayStart) return `Yesterday ${hhmm}`;
-  return value.toLocaleDateString("en-US", {
+  if (value >= todayStart) return `今天 ${hhmm}`;
+  if (value >= yesterdayStart) return `昨天 ${hhmm}`;
+  return value.toLocaleDateString("zh-TW", {
     month: "2-digit",
     day: "2-digit",
   }) + ` ${hhmm}`;
@@ -402,13 +402,13 @@ export function CheckPhoneXPage({ character, onBack }: CheckPhoneXPageProps) {
                   ) : null}
                 </div>
                 <div className="cp-x-follow-row">
-                  <span><strong>{formatCount(payload.profile.followingCount)}</strong> Following</span>
-                  <span><strong>{formatCount(payload.profile.followerCount)}</strong> Followers</span>
+                  <span><strong>{formatCount(payload.profile.followingCount)}</strong> 追蹤中</span>
+                  <span><strong>{formatCount(payload.profile.followerCount)}</strong> 粉絲</span>
                 </div>
               </div>
             </section>
 
-            <div className="cp-x-tabs" role="tablist" aria-label="X categories">
+            <div className="cp-x-tabs" role="tablist" aria-label="X 分頁">
               {X_TABS.map((tab) => (
                 <button
                   key={tab.id}
@@ -456,14 +456,14 @@ export function CheckPhoneXPage({ character, onBack }: CheckPhoneXPageProps) {
                       </div>
                       {entry.section === "replies" ? (
                         <div className="cp-x-reply-context">
-                          <span>Replying to {entry.targetName}:</span>
+                          <span>回覆 {entry.targetName}：</span>
                           <CheckPhoneBilingualText text={entry.targetSnippet} className="cp-x-reply-snippet" tone="x" />
                         </div>
                       ) : null}
                       <CheckPhoneBilingualText text={entry.body} className="cp-x-tweet-body" tone="x" />
                       {isExpanded ? (
                         <div className="cp-x-note-panel">
-                          <div className="cp-x-note-title">NOTE</div>
+                          <div className="cp-x-note-title">備註</div>
                           <CheckPhoneBilingualText text={getEntryNote(entry)} className="cp-x-note-body" tone="x" />
                         </div>
                       ) : null}
@@ -500,7 +500,7 @@ export function CheckPhoneXPage({ character, onBack }: CheckPhoneXPageProps) {
             <Plus size={25} strokeWidth={2.5} />
           </button>
 
-          <nav className="cp-x-bottom-nav" aria-label="X bottom navigation">
+          <nav className="cp-x-bottom-nav" aria-label="X 導覽">
             {X_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               return (

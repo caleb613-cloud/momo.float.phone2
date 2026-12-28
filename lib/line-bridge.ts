@@ -7,6 +7,7 @@
 // 圖片／語音等富媒體在 LINE 上以文字描述代替（LINE 圖片訊息要公開網址，v1 不做）。
 // 對方傳來的圖片：經服務端取回、壓縮後照手機傳圖存進聊天，看得懂圖的模型就看得到。
 
+import { serverErrorText } from "./server-error-text";
 import { settleChatMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
 import { type LineBotConfig, saveLineServerConfig } from "./line-storage";
@@ -160,7 +161,7 @@ async function sendLineMessages(
         if (res.ok) return;
         // replyToken 過期／已用過：改走 Push，不丟訊息。
         if (res.error !== "invalid_reply_token") {
-            throw new Error(`LINE 回覆失敗: ${res.error || res.message || "unknown"}`);
+            throw new Error(`LINE 回覆失敗: ${serverErrorText(res.error || res.message)}`);
         }
     }
     const pushRes = await postLineAction({
@@ -171,7 +172,7 @@ async function sendLineMessages(
         token: bot.channelAccessToken,
     });
     if (!pushRes.ok) {
-        throw new Error(`LINE 推送失敗: ${pushRes.error || pushRes.message || "unknown"}`);
+        throw new Error(`LINE 推送失敗: ${serverErrorText(pushRes.error || pushRes.message)}`);
     }
 }
 
@@ -197,7 +198,7 @@ async function pollLineInbox(channelAccessToken: string, signal?: AbortSignal): 
         const text = await res.text().catch(() => "");
         const denied = parseLineDenied(text);
         if (denied) throw denied;
-        throw new Error(`poll ${res.status}: ${text.slice(0, 200)}`);
+        throw new Error(serverErrorText(text.slice(0, 200), res.status));
     }
     return res.json() as Promise<LinePollResponse>;
 }
