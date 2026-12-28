@@ -513,7 +513,7 @@
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   font-size: calc(11px * var(--app-text-scale, 1));
-  color: var(--c-text-title); /* 字變細了，用標題的墨色才不會比以前淡 */
+  color: var(--cal-muted);
   text-align: center;
   font-weight: var(--float-weight, 400);
   padding: 4px 10px 6px;
@@ -792,14 +792,13 @@
   width: calc(44px * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   font-size: calc(13px * var(--app-text-scale, 1));
-  color: var(--c-text-title);
+  color: var(--cal-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .calendar-agenda-time small {
   display: block;
   font-weight: 400;
-  color: var(--cal-muted);
   font-size: calc(11px * var(--app-text-scale, 1));
 }
 
@@ -814,7 +813,7 @@
 .calendar-agenda-item:last-child { border-radius: 0 0 16px 16px; }
 
 .calendar-agenda-item:not([data-state="now"]) .calendar-agenda-now {
-  color: var(--c-text-title);
+  color: var(--cal-muted);
   background: var(--c-calendar-hair);
 }
 
