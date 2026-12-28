@@ -164,8 +164,8 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
 
   return (
     <>
-      <div className="px-4 pt-3 pb-2 ts-12 font-medium text-[var(--c-text-title)] opacity-80">{remote ? "分享手機畫面給他" : "他查你的手機"}</div>
       <div className="menu-group">
+        <p className="menu-group-title">{remote ? "分享手機畫面給他" : "他查你的手機"}</p>
         <div className="menu-item">
           <span className="chat-info-icon" style={{ "--icon-color": accent } as CSSProperties}>
             <Smartphone size={22} strokeWidth={1.75} />

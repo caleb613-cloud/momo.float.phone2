@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useState, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import {
     loadFollowUpConfig,
@@ -545,9 +545,6 @@ function FollowUpSettingsEditor({ onBack }: { onBack: () => void }) {
     return (
         <PageShell title="追發設定" onBack={onBack} className="absolute inset-0 z-[100]">
             <div className="page-menu profile-settings-menu">
-                <p className="menu-group-desc mx-2">
-                    延遲計算：焦慮值={config.anxietyThreshold} → {config.anxietyMaxDelay}秒，焦慮值=100 → {config.anxietyMinDelay}秒，中間線性插值。焦慮值&lt;{config.anxietyThreshold}時不追發；他在睡覺或行程標「繁忙」時也不追發（照作息和日程）。
-                </p>
                 <div className="menu-group">
                     <div className="menu-item">
                         <ProfileSettingsIcon icon={SlidersHorizontal} color={BINDING_ACCENTS.preset} />
@@ -599,6 +596,7 @@ function FollowUpSettingsEditor({ onBack }: { onBack: () => void }) {
                         step={15}
                         onChange={v => updateConfig({ anxietyMaxDelay: Math.max(v, config.anxietyMinDelay) })}
                     />
+                    <p className="menu-group-desc">延遲計算：焦慮值={config.anxietyThreshold} → {config.anxietyMaxDelay}秒，焦慮值=100 → {config.anxietyMinDelay}秒，中間線性插值。焦慮值&lt;{config.anxietyThreshold}時不追發；他在睡覺或行程標「繁忙」時也不追發（照作息和日程）。</p>
                 </div>
 
                 {/* Reset button */}
@@ -1220,7 +1218,8 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
 
 const PaperSection = ({ children }: { children?: ReactNode }) => <section className="settings-section">{children}</section>;
 const PaperSectionTitle = ({ children }: { children?: ReactNode }) => <p className="settings-menu-section-title">{children}</p>;
-const GroupTitle = ({ children }: { children?: ReactNode }) => <p className="menu-group-desc mx-2">{children}</p>;
+const CardSection = ({ children }: { children?: ReactNode }) => <div className="menu-group">{children}</div>;
+const CardSectionTitle = ({ children }: { children?: ReactNode }) => <p className="menu-group-title">{children}</p>;
 
 /* ══════════════════════════════════════════
    Offline Push & Timed Messages (sub-page)
@@ -1410,9 +1409,10 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
         return `${remain}（${absolute}）`;
     };
 
-    // 從設定打開：一組一塊，標題收在卡片裡（styles/home-glass.css）；從聊天打開照聊天原本的樣子
-    const Section = paper ? PaperSection : Fragment;
-    const SectionTitle = paper ? PaperSectionTitle : GroupTitle;
+    // 兩邊都是一組一張卡、標題收在卡片裡；從設定打開用設定的樣子（styles/home-glass.css），從聊天打開用聊天的（styles/chat-list.css）
+    const Section = paper ? PaperSection : CardSection;
+    const SectionTitle = paper ? PaperSectionTitle : CardSectionTitle;
+    const group = paper ? "menu-group" : "menu-group-part";
 
     return (
       <>
@@ -1422,7 +1422,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                     <>
                         <Section>
                         <SectionTitle>執行位置</SectionTitle>
-                        <div className="menu-group">
+                        <div className={group}>
                             <div className="menu-item" style={{ alignItems: "stretch", flexDirection: "column", gap: 10 }}>
                                 <div className="flex items-start gap-3">
                                     <ProfileSettingsIcon icon={CloudUpload} color={BINDING_ACCENTS.api} />
@@ -1498,7 +1498,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                         </Section>
                         <Section>
                         <SectionTitle>系統推送</SectionTitle>
-                        <div className="menu-group">
+                        <div className={group}>
                             <div className="menu-item">
                                 <ProfileSettingsIcon icon={Satellite} color={BINDING_ACCENTS.api} />
                                 <div className="menu-label-group">
@@ -1569,7 +1569,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                 )}
                 <Section>
                 <SectionTitle>定時主動訊息</SectionTitle>
-                <div className="menu-group">
+                <div className={group}>
                     <div className="menu-item">
                         <ProfileSettingsIcon icon={Send} color={BINDING_ACCENTS.preset} />
                         <div className="menu-label-group">
@@ -1671,7 +1671,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                 {(timedSchedules.length > 0 || idleRules.length > 0) && (
                     <Section>
                         <SectionTitle>已排程</SectionTitle>
-                        <div className="menu-group">
+                        <div className={group}>
                             {idleRules.map(rule => {
                                 const charName = loadCharacters().find(c => c.id === rule.characterId)?.name ?? "未知角色";
                                 const hours = Math.floor(rule.intervalMinutes / 60);

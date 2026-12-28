@@ -59,10 +59,7 @@ body:has(.phone-shell:is([data-custom-font], [data-font-weight="700"])) .chat-in
 .chat-info-root .chat-info-sky .chat-info-icon svg { color: var(--icon-paint, var(--sky-paper)) !important; stroke-width: 1.35; }
 .chat-info-root .chat-info-sky .chat-info-icon[style*="--c-danger"] { --icon-paint: var(--c-danger); }
 .chat-info-root .chat-info-sky .menu-right > svg { stroke-width: 1.4; }
-/* 分組的小標題 */
-.chat-info-root .chat-info-sky .page-menu > .ts-12.font-medium { padding: 14px 6px 8px; color: var(--sky-paper); font: var(--float-weight, 400) calc(14px * var(--app-text-scale, 1))/1.4 var(--sky-serif); letter-spacing: .04em; }
-.chat-info-root .chat-info-sky:not(:has(.modal-overlay)) .page-menu > .ts-12.font-medium { opacity: 1; }
-.chat-info-root .chat-info-sky .menu-group > .ts-12.opacity-70 { color: var(--sky-muted); font-family: var(--sky-sans); opacity: 1; }
+.chat-info-root .chat-info-sky :is(.menu-group, .menu-group-part) > .ts-12.opacity-70 { color: var(--sky-muted); font-family: var(--sky-sans); opacity: 1; }
 .chat-info-root .chat-info-sky .text-emerald-700 { color: var(--c-success); }
 .chat-info-root .chat-info-sky .text-red-600 { color: var(--c-danger); }
 
