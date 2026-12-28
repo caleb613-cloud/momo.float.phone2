@@ -36,6 +36,8 @@ const KV_BACKUP_EXCLUDED_KEYS = [
   "float_threads_auth_v1",
   // 向量 API 連續失敗的暫停紀錄：只對這台裝置有意義
   "float_embedding_cooldown_v1",
+  // 最近二十次回覆，沒帶上的記憶停在哪一步：診斷用，只留在這台
+  "float_memory_recall_trace_v1",
   // 記憶庫首頁「設向量 API」提示收起了：這台裝置的偏好
   "float_embedding_hint_dismissed_v1",
   // 「復原刪除」那一列收起的是哪一次：這台裝置的偏好
@@ -472,6 +474,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           // 各 App 每位角色選的寫法（攻略本、漫卷、日記、在場）
           "float_app_styles_v1",
           "story-active-page-map-v1",
+          "story-hide-spoilers-v1",
           "story-last-active-character-id",
           "story-last-active-target-v1",
           "map_adventure_interaction_config_v1",

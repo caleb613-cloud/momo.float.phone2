@@ -4,11 +4,11 @@
 import { assertCharacterHere } from "./gone";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
-import { appWorldBooks, privateChatShared } from "./app-character-context";
+import { appWorldBooks, privateChatShared, recentPrivateChat, recentPrivateChatLines } from "./app-character-context";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
-import { createOrGetSession, loadChatMessages, loadChatSessions, getChatMessagePreview } from "./chat-storage";
+import { loadChatMessages, loadChatSessions } from "./chat-storage";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { isPinsDigestEntry, retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { loadMemoryConfig } from "./memory-storage";
@@ -324,25 +324,20 @@ export async function loadDreamContext(characterId: string, extraScan = "", sour
   const userName = identity?.name?.trim() || "使用者";
   const name = character.name?.trim() || "角色";
 
-  const session = createOrGetSession(character.id);
   const chatUse = dreamChatUse(source);
-  const recentMessages = (privateChatShared() ? loadChatMessages(session.id) : [])
-    .filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted && !(source.before && Date.parse(m.createdAt) > source.before))
-    .slice(-20);
-  const said = (messages: typeof recentMessages, max: number) => messages
-    .map(m => `${m.role === "user" ? userName : name}：${(getChatMessagePreview(m) || m.content || "").replace(/\s+/g, " ").slice(0, max)}`)
-    .filter(l => l.trim().length > 0)
-    .join("\n");
+  const lines = { char: name, user: userName };
+  const said = (count: number, max: number) => recentPrivateChatLines(character.id, lines, count, max, source.before);
   // 收到夢之後拿來挑掉照抄的片段（quotesRecentChat）；送給模型的是下面的 chat
-  const recent = said(recentMessages, 200);
-  const chat = chatUse === "memory" ? recent : chatUse === "shadow" ? said(recentMessages.slice(-SHADOW_MESSAGES), SHADOW_CHARS) : "";
+  const recentMessages = recentPrivateChat(character.id, lines, 20, 400, source.before);
+  const recent = said(20, 200);
+  const chat = chatUse === "memory" ? recent : chatUse === "shadow" ? said(SHADOW_MESSAGES, SHADOW_CHARS) : "";
 
   // 想起的長期記憶和「近期要記得」都是聊過的事：抽到「最近的回憶」才帶，不然每場夢都會繞著它們轉
   const memoryConfig = loadMemoryConfig();
   let coreText = "";
   let longTermText = "";
   try {
-    const recallHistory = recentMessages.map(m => ({ role: m.role, content: (getChatMessagePreview(m) || m.content || "").slice(0, 400) }));
+    const recallHistory = recentMessages.map(m => ({ role: m.role, content: m.text }));
     const [core, longTerm] = await Promise.all([
       retrieveCoreMemoriesForPrompt(character.id, memoryConfig),
       chatUse === "memory" && recent ? retrieveMemoriesForPrompt(character.id, recent.slice(-300), memoryConfig, { history: recallHistory, participantNames: [name, userName] }) : [],

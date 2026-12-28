@@ -8,7 +8,7 @@ import { getSystemInstructionPromptContent, isReadingDiscussMessage, isSystemIns
 import { buildGroupAdminBracketText } from "./group-admin";
 import { loadMomentPosts, loadMomentComments } from "./moments-storage";
 import type { MomentComment, MomentPost } from "./moments-types";
-import { CUT_NOTE, cutReplyIds, isTechnicalNotice, quoteHead, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
+import { userSpeaker, CUT_NOTE, cutReplyIds, isTechnicalNotice, quoteHead, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { presenceIn, wasEverIn } from "./group-membership";
 import { loadCharacters } from "./character-storage";
 import { resolveUserIdentity } from "./settings-storage";
@@ -113,7 +113,68 @@ export type UnifiedRecentItem =
         historyIndex: number;
     };
 
-function isPromptHiddenChatMessage(
+/** 私聊的一則寫給角色讀的樣子：語音帶文字、紅包轉帳這些寫成括號。時間軸和其他 App 讀私聊共用 */
+export function directMessageBody(msg: ChatMessage): string {
+    let content = stripStateAndInnerForPrompt(msg.content || "");
+
+    // Action notifications: always override content to bracket format (stored content is natural language for UI)
+    if (msg.mediaType === "accept_red_packet") content = "[領取紅包]";
+    else if (msg.mediaType === "decline_red_packet") content = "[拒收紅包]";
+    else if (msg.mediaType === "accept_transfer") content = "[領取轉賬]";
+    else if (msg.mediaType === "decline_transfer") content = "[拒收轉賬]";
+    else if (msg.mediaType === "accept_payment_request") content = "[接受代付]";
+    else if (msg.mediaType === "decline_payment_request") content = "[拒絕代付]";
+    else if (msg.mediaType === "poke") content = `[我拍了拍${msg.mediaData?.pokeTarget || ""}]`;
+    // Represent rich media as text when content is empty
+    else if (!content && msg.mediaType) {
+        if (msg.mediaType === "sticker") content = `[表情包:${msg.mediaData?.label || "貼紙"}]`;
+        else if (msg.mediaType === "audio") content = `[語音條:${msg.mediaData?.label || "語音訊息"}]`;
+        else if (msg.mediaType === "image") content = formatPhotoDirectiveForPrompt(msg);
+        else if (msg.mediaType === "red_packet") content = `[紅包:${msg.mediaData?.amount ?? 0}:${msg.mediaData?.label || "恭喜發財"}]`;
+        else if (msg.mediaType === "transfer") content = `[轉賬:${msg.mediaData?.amount ?? 0}:${msg.mediaData?.label || "轉賬"}]`;
+        else if (msg.mediaType === "contact_card") {
+            content = `[名片:${msg.mediaData?.contactCardName || msg.mediaData?.label || "聯絡人"}]`;
+        }
+        else if (msg.mediaType === "gift") {
+            const giftName = msg.mediaData?.giftName || msg.mediaData?.label || "禮物";
+            content = msg.mediaData?.recipientName
+                ? `[禮物:${giftName}:${msg.mediaData.recipientName}]`
+                : `[禮物:${giftName}]`;
+        }
+        else if (msg.mediaType === "payment_request") content = formatShoppingPaymentRequestHistory({
+            amount: msg.mediaData?.amount,
+            amountLabel: msg.mediaData?.paymentRequestAmountLabel,
+            items: msg.mediaData?.paymentRequestItems,
+            itemsText: msg.mediaData?.paymentRequestItemsText,
+        });
+        else if (msg.mediaType === "app_card") {
+            const appName = msg.mediaData?.appName || "APP";
+            const title = msg.mediaData?.appCardTitle || msg.mediaData?.label || "應用卡片";
+            const body = msg.mediaData?.appCardBody || msg.mediaData?.appCardSummary || msg.content;
+            content = body ? `[${appName}卡片:${title}]${body}` : `[${appName}卡片:${title}]`;
+        }
+        else if (msg.mediaType === "voice_call" || msg.mediaType === "video_call") content = `[我發起了${msg.mediaType === "voice_call" ? "語音" : "影片"}通話]`;
+        else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}]`;
+        else if (msg.mediaType === "music_share") content = `[音樂分享:${msg.mediaData?.musicTitle || ""}]`;
+        else if (msg.mediaType === "xiaohongshu_note_share") content = formatXiaohongshuShareForPrompt({
+            author: msg.mediaData?.xiaohongshuAuthor,
+            title: msg.mediaData?.xiaohongshuTitle,
+            body: msg.mediaData?.xiaohongshuBody,
+            description: msg.mediaData?.xiaohongshuDescription,
+        });
+        else if (msg.mediaType === "media_file") {
+            const ft = msg.mediaData?.fileType;
+            const label = msg.mediaData?.fileName || "檔案";
+            if (ft === "image") content = `[工具生成的圖片:${label}]`;
+            else if (ft === "audio") content = `[工具生成的音訊:${label}]`;
+            else if (ft === "video") content = `[工具生成的影片:${label}]`;
+            else content = `[工具生成的檔案:${label}]`;
+        }
+    }
+    return content;
+}
+
+export function isPromptHiddenChatMessage(
     msg: Pick<ChatMessage, "role" | "content" | "mediaType" | "nativeToolResult" | "nativeToolCalls">,
     options?: { includeNativeToolHistory?: boolean },
 ): boolean {
@@ -284,6 +345,9 @@ export function loadNativeTimeline(
     const entries: NativeTimelineEntry[] = [];
     const chars = loadCharacters();
     const userName = options?.userName ?? resolveUserIdentity(characterId, options?.appId)?.name ?? "使用者";
+    // 她在私聊、群聊可能用不同的身分：那邊的話照那邊的名字標，不冠上這個 App 的名字
+    const directUserName = userSpeaker(userName, resolveUserIdentity(characterId, "chat")?.name, "私聊");
+    const groupUserName = userSpeaker(userName, resolveUserIdentity(undefined, "group_chat")?.name, "群聊");
     const charName = chars.find(c => c.id === characterId)?.name ?? "角色";
     const timeAware = resolvePromptTimeAware(options?.timeAware);
     const timestampOptions = options?.promptTimestampOptions;
@@ -312,7 +376,7 @@ export function loadNativeTimeline(
             if (options?.afterTimestamp && msg.createdAt <= options.afterTimestamp && !lateIds.has(msg.id)) continue;
 
             let sender: string;
-            if (msg.role === "user") sender = userName;
+            if (msg.role === "user") sender = groupUserName;
             else if (msg.role === "tool") sender = "工具";
             else if (isSystemInstructionMessage(msg)) sender = "系統指令";
             else if (msg.role === "system") continue; // skip system messages in group timeline
@@ -382,7 +446,7 @@ export function loadNativeTimeline(
             }
 
             if (!content.trim()) continue;
-            content = quoteHead(msg, (role, id) => role === "user" ? userName : speakerName(id)) + withDeliveryNote(msg, unfenceReply(msg, content)) + (cut.has(msg.id) ? CUT_NOTE : "");
+            content = quoteHead(msg, (role, id) => role === "user" ? groupUserName : speakerName(id)) + withDeliveryNote(msg, unfenceReply(msg, content)) + (cut.has(msg.id) ? CUT_NOTE : "");
 
             entries.push({
                 id: msg.id,
@@ -450,66 +514,11 @@ export function loadNativeTimeline(
                 return;
             }
 
-            const sender = role === "user" ? userName : role === "tool" ? "工具" : charName;
-            let content = stripStateAndInnerForPrompt(msg.content || "");
-
-            // Action notifications: always override content to bracket format (stored content is natural language for UI)
-            if (msg.mediaType === "accept_red_packet") content = "[領取紅包]";
-            else if (msg.mediaType === "decline_red_packet") content = "[拒收紅包]";
-            else if (msg.mediaType === "accept_transfer") content = "[領取轉賬]";
-            else if (msg.mediaType === "decline_transfer") content = "[拒收轉賬]";
-            else if (msg.mediaType === "accept_payment_request") content = "[接受代付]";
-            else if (msg.mediaType === "decline_payment_request") content = "[拒絕代付]";
-            else if (msg.mediaType === "poke") content = `[我拍了拍${msg.mediaData?.pokeTarget || ""}]`;
-            // Represent rich media as text when content is empty
-            else if (!content && msg.mediaType) {
-                if (msg.mediaType === "sticker") content = `[表情包:${msg.mediaData?.label || "貼紙"}]`;
-                else if (msg.mediaType === "audio") content = `[語音條:${msg.mediaData?.label || "語音訊息"}]`;
-                else if (msg.mediaType === "image") content = formatPhotoDirectiveForPrompt(msg);
-                else if (msg.mediaType === "red_packet") content = `[紅包:${msg.mediaData?.amount ?? 0}:${msg.mediaData?.label || "恭喜發財"}]`;
-                else if (msg.mediaType === "transfer") content = `[轉賬:${msg.mediaData?.amount ?? 0}:${msg.mediaData?.label || "轉賬"}]`;
-                else if (msg.mediaType === "contact_card") {
-                    content = `[名片:${msg.mediaData?.contactCardName || msg.mediaData?.label || "聯絡人"}]`;
-                }
-                else if (msg.mediaType === "gift") {
-                    const giftName = msg.mediaData?.giftName || msg.mediaData?.label || "禮物";
-                    content = msg.mediaData?.recipientName
-                        ? `[禮物:${giftName}:${msg.mediaData.recipientName}]`
-                        : `[禮物:${giftName}]`;
-                }
-                else if (msg.mediaType === "payment_request") content = formatShoppingPaymentRequestHistory({
-                    amount: msg.mediaData?.amount,
-                    amountLabel: msg.mediaData?.paymentRequestAmountLabel,
-                    items: msg.mediaData?.paymentRequestItems,
-                    itemsText: msg.mediaData?.paymentRequestItemsText,
-                });
-                else if (msg.mediaType === "app_card") {
-                    const appName = msg.mediaData?.appName || "APP";
-                    const title = msg.mediaData?.appCardTitle || msg.mediaData?.label || "應用卡片";
-                    const body = msg.mediaData?.appCardBody || msg.mediaData?.appCardSummary || msg.content;
-                    content = body ? `[${appName}卡片:${title}]${body}` : `[${appName}卡片:${title}]`;
-                }
-                else if (msg.mediaType === "voice_call" || msg.mediaType === "video_call") content = `[我發起了${msg.mediaType === "voice_call" ? "語音" : "影片"}通話]`;
-                else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}]`;
-                else if (msg.mediaType === "music_share") content = `[音樂分享:${msg.mediaData?.musicTitle || ""}]`;
-                else if (msg.mediaType === "xiaohongshu_note_share") content = formatXiaohongshuShareForPrompt({
-                    author: msg.mediaData?.xiaohongshuAuthor,
-                    title: msg.mediaData?.xiaohongshuTitle,
-                    body: msg.mediaData?.xiaohongshuBody,
-                    description: msg.mediaData?.xiaohongshuDescription,
-                });
-                else if (msg.mediaType === "media_file") {
-                    const ft = msg.mediaData?.fileType;
-                    const label = msg.mediaData?.fileName || "檔案";
-                    if (ft === "image") content = `[工具生成的圖片:${label}]`;
-                    else if (ft === "audio") content = `[工具生成的音訊:${label}]`;
-                    else if (ft === "video") content = `[工具生成的影片:${label}]`;
-                    else content = `[工具生成的檔案:${label}]`;
-                }
-            }
+            const sender = role === "user" ? directUserName : role === "tool" ? "工具" : charName;
+            let content = directMessageBody(msg);
 
             if (!content.trim()) return;
-            content = quoteHead(msg, quoted => quoted === "user" ? userName : quoted === "assistant" ? charName : "") + withDeliveryNote(msg, unfenceReply(msg, content)) + (cut.has(msg.id) ? CUT_NOTE : "");
+            content = quoteHead(msg, quoted => quoted === "user" ? directUserName : quoted === "assistant" ? charName : "") + withDeliveryNote(msg, unfenceReply(msg, content)) + (cut.has(msg.id) ? CUT_NOTE : "");
 
             entries.push({
                 id: msg.id,
@@ -910,7 +919,7 @@ export function loadNativeTimeline(
             sourceDetail: interviewEntry.shared ? "interview_shared_issue" : "interview_issue",
             authorType: "character",
             timestamp: interviewEntry.timestamp,
-            content: formatStoredPromptEventContent(renderUserNameMacro(interviewEntry.content, userName), {
+            content: formatStoredPromptEventContent(interviewText(interviewEntry, userName), {
                 label: "訪談",
                 timestamp: interviewEntry.timestamp,
                 timeAware,
@@ -1130,7 +1139,17 @@ function formatCoReadingTimestamp(isoStr: string, timeAware: boolean, timestampO
     return ts ? ts.replace("(", "（").replace(")", "）") : "";
 }
 
-function getReadingBookTitle(msg: ChatMessage, fallback = "當前書籍"): string {
+/** 訪談那句：第一個名字是現在的她，摘要裡的照訪談當時的字。以前存的把摘要裡同樣的字全換成了巨集，換回原本的 */
+function interviewText(entry: { content: string; userName?: string }, userName: string): string {
+    let first = true;
+    return entry.content.replace(/\{\{\s*user\s*\}\}/gi, () => {
+        const name = first ? userSpeaker(userName, entry.userName, "訪談") : entry.userName?.trim() || userName;
+        first = false;
+        return name;
+    });
+}
+
+export function getReadingBookTitle(msg: ChatMessage, fallback = "當前書籍"): string {
     return msg.mediaData?.readingBookTitle?.trim() || fallback;
 }
 

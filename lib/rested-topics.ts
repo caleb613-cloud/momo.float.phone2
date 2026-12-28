@@ -169,7 +169,7 @@ export const KNOWN_PLANS_RULE = "約好的事、期待的事，知道就好：�
 export function restedTopicLines(rested: RestedTopic[], overused: string[], userName: string, who = ""): string[] {
   // 群聊每個人都讀得到：不寫她是怎麼說的，只寫誰禁止提什麼
   const lines = rested.map(item => who ? `${who}：禁止再提「${item.word}」，禁止換個說法、換個相關的詞講同一件事；直到${userName}自己再提起。`
-    : `${userName}說過「${item.said}」：立刻停，禁止再提「${item.word}」，禁止換個說法、換個相關的詞講同一件事，也禁止嘴上答應不說、接著又繼續；直到${userName}自己再提起。`);
+    : `${userName}說過不想再聽到「${item.word}」：立刻停，禁止再提「${item.word}」，禁止換個說法、換個相關的詞講同一件事，也禁止嘴上答應不說、接著又繼續；直到${userName}自己再提起。`);
   const extra = overused.filter(word => !rested.some(item => item.word.includes(word) || word.includes(item.word)));
   if (extra.length) lines.push(`${extra.map(word => `「${word}」`).join("、")}${who || "你"}最近已經講過好幾次了，這次禁止再提，也禁止換個說法或相關的詞帶到；${userName}自己說起才接。`);
   return lines;
