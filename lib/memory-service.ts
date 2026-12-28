@@ -14,6 +14,7 @@ import { RERANK_CANDIDATES, isRerankReady, requestRerank, orderAfterRerank, take
 import { expandRecalledBoxes, recallPool } from "./memory-boxes";
 import { attachPastNotes, noteInside } from "./her-corrections";
 import { sentNoteOf, setSentNote } from "./memory-sent-notes";
+import { howKnownNote } from "./memory-how-known";
 import { QUIET_RECALL_LIMIT, readQuietTurn, withAnsweredLines } from "./memory-quiet-turn";
 
 const RECALL_EMBEDDING_TIMEOUT_MS = 5000;
@@ -379,7 +380,7 @@ function shownPins(entries: MemoryEntry[], now: number, budget: number): Set<str
 
 /** 便利貼說到「明天、下週三、12/29」時，附上算好的日期和還有幾天；隔天起再附記下的日子。只改送出的文字，不改存檔。 */
 export function pinTextForPrompt(entry: MemoryEntry, now: number): string {
-    return `${datedPinText(entry, now)}${sentNoteOf(entry)?.text ?? ""}`;
+    return `${datedPinText(entry, now)}${howKnownNote(entry)}${sentNoteOf(entry)?.text ?? ""}`;
 }
 
 function datedPinText(entry: MemoryEntry, now: number): string {

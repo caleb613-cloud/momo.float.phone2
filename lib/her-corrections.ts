@@ -36,6 +36,7 @@ export type HerCorrection = {
 type Line = Pick<ChatMessage, "role" | "content" | "createdAt"> & Partial<Pick<ChatMessage, "id" | "mediaType" | "mediaData" | "isRetracted">>;
 
 const JOKE = /開玩笑|騙[你妳]|逗[你妳]|鬧[你妳]|才怪|假的啦|愚人節|亂講的|說說而已|唬[你妳]|整[你妳]的/;
+export const saysJoking = (text: string): boolean => JOKE.test(text);
 const STORY = /故事|劇情|小說|電影|影集|這部劇|那部劇|遊戲裡|夢到|夢見|夢裡|台詞|扮演|設定裡|角色|漫畫|主角|男主|女主|歌詞/;
 /** 還在想、在假設，或在反問 */
 const UNSURE = /如果|要是|假如|萬一|可能|也許|搞不好|該不會|難道|怎麼可能|怎麼會|不會是|想(?:要)?(?:取消|改)|考慮|差點|希望|能不能|可不可以|可以.{0,6}[嗎吗]|要不要|是不是|好不好|會不會|還是.*[?？嗎吗]|[嗎吗呢][?？]?$|[?？]$|以為|誰說|不是說/;

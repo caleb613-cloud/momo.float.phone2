@@ -1,5 +1,6 @@
 "use client";
 
+import { HOW_KNOWN, howKnownLabel, howKnownOf, type HowKnown } from "@/lib/memory-how-known";
 import { Component, useState, useEffect, useCallback, useMemo, useRef, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
 import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Edit3, X, Check, ChevronRight, Filter, Link2, Sparkles, RotateCcw, PackageX, CheckSquare, Square, MessageSquareText, type LucideIcon } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
@@ -141,6 +142,8 @@ type MemoryEditorState = {
     room: MemoryRoom | "";
     /** 便利貼天數，0＝不貼 */
     pinDays: number;
+    /** 怎麼知道的；空字串＝沒標 */
+    howKnown: HowKnown | "";
     tagsText: string;
     /** 編輯既有長期記憶時：這條記的是哪一天（YYYY-MM-DD）；沒改就不寫 */
     dateKey?: string;
@@ -951,7 +954,7 @@ export function MemoryBankPage({
 
     const openCreateMemoryEditor = (type: MemoryEntry["type"]) => {
         setEntryMenuId(null);
-        setMemoryEditor({ type, content: "", importanceLevel: 4, category: "", room: "", pinDays: 0, tagsText: "" });
+        setMemoryEditor({ type, content: "", importanceLevel: 4, category: "", room: "", pinDays: 0, howKnown: "", tagsText: "" });
     };
 
     const openEditMemoryEditor = (entry: MemoryEntry) => {
@@ -967,6 +970,7 @@ export function MemoryBankPage({
             category: isMemoryCategory(entry.category) ? entry.category : "",
             room: isMemoryRoom(entry.metadata?.room) ? entry.metadata.room as MemoryRoom : "",
             pinDays: isPinned(entry, Date.now()) ? Math.max(1, Math.ceil(((pinnedUntilOf(entry) ?? Date.now()) - Date.now()) / 86_400_000)) : 0,
+            howKnown: howKnownOf(entry) ?? "",
             tagsText: (entry.tags ?? []).join("、"),
         });
     };
@@ -1011,6 +1015,8 @@ export function MemoryBankPage({
             }
             const sourceMeta = { ...(source?.metadata ?? {}) };
             if (isLong && !memoryEditor.room) delete sourceMeta.room;
+            if (isLong && memoryEditor.howKnown) roomMeta.howKnown = memoryEditor.howKnown;
+            else if (isLong) delete sourceMeta.howKnown;
             // 便利貼：選了天數就從現在算起；選不貼就拿掉
             if (isLong) {
                 const wasPinned = source ? isPinned(source, Date.now()) : false;
@@ -1378,6 +1384,7 @@ export function MemoryBankPage({
                                             const until = new Date(pinnedUntilOf(entry)!);
                                             return <span className="mem-origin-badge is-manual">便利貼 到 {until.getMonth() + 1}/{until.getDate()}</span>;
                                         })()}
+                                        {howKnownOf(entry) && <span className="mem-origin-badge">{howKnownLabel(howKnownOf(entry))}</span>}
                                         {isMemoryCategory(entry.category) && <span className="mem-origin-badge">{memoryCategoryLabel(entry.category)}</span>}
                                         {isBox(entry) && <span className="mem-origin-badge is-manual">事件盒 · {boxMemberIds(entry).filter(id => longTermEntries.some(item => item.id === id)).length} 條{entry.metadata?.sealed ? "（已封盒）" : ""}</span>}
                                         {!isBox(entry) && entry.metadata?.boxId && longTermEntries.some(item => item.id === entry.metadata?.boxId) ? <span className="mem-origin-badge">在事件盒裡</span> : null}
@@ -1715,6 +1722,19 @@ export function MemoryBankPage({
                                                     <option value={0}>不貼</option>
                                                     {Array.from(new Set([3, 7, 14, 30, memoryEditor.pinDays].filter(days => days > 0))).sort((a, b) => a - b)
                                                         .map(days => <option key={days} value={days}>記得 {days} 天</option>)}
+                                                </select>
+                                            </label>
+                                            <label className="ts-12" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                                <span style={{ width: 56 }}>來源</span>
+                                                <select
+                                                    className="ui-select"
+                                                    style={{ flex: 1 }}
+                                                    value={memoryEditor.howKnown}
+                                                    disabled={savingMemory}
+                                                    onChange={event => setMemoryEditor(prev => prev ? { ...prev, howKnown: event.target.value as HowKnown | "" } : prev)}
+                                                >
+                                                    <option value="">沒標</option>
+                                                    {HOW_KNOWN.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
                                                 </select>
                                             </label>
                                             <label className="ts-12" style={{ display: "flex", alignItems: "center", gap: 8 }}>
