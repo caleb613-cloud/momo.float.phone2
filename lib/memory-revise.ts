@@ -232,6 +232,13 @@ export function scrubRetracted(text: string, befores: readonly string[], support
 
 // ── 留底與復原 ──
 
+type CognitionFrom = {
+    kind: "cognition"; block: string; since?: string; seen?: number;
+    /** 整理時動到的（不是因為收回）：doubled 重複、updated 照新的記憶更新、done 約定已經結束、crowded 位置不夠 */
+    why?: "doubled" | "updated" | "done" | "crowded";
+    edited?: boolean; was?: string[];
+};
+
 export type ReviseRecord = {
     id: string;
     at: string;
@@ -244,7 +251,7 @@ export type ReviseRecord = {
     /** 改完那刻的 updatedAt：還一樣才整條換回去 */
     afterUpdatedAt: string;
     /** 從核心記憶或常駐認知拿掉的那幾句（entry.content 就是拿掉的字）；沒有就是一般記憶 */
-    from?: { kind: "core" } | { kind: "cognition"; block: string; since?: string; seen?: number } | { kind: "profile"; field: string };
+    from?: { kind: "core" } | CognitionFrom | { kind: "profile"; field: string };
 };
 
 export function buildScrubRecord(source: MemoryEntry, removed: string, from: NonNullable<ReviseRecord["from"]>, befores: readonly string[], now: string, seq: number): ReviseRecord {
@@ -259,6 +266,12 @@ export function buildScrubRecord(source: MemoryEntry, removed: string, from: Non
         afterUpdatedAt: now,
         from,
     };
+}
+
+/** 常駐認知整理時拿掉或更新的一條：entry.content 是原本那句，content 是換成什麼（null＝拿掉） */
+export function buildCognitionRecord(source: MemoryEntry, block: string, item: { text: string; since?: string; seen?: number; edited?: boolean; was?: string[] }, why: NonNullable<CognitionFrom["why"]>, content: string | null, now: string, seq: number): ReviseRecord {
+    const from: CognitionFrom = { kind: "cognition", block, why, ...(item.since ? { since: item.since } : {}), ...(item.seen ? { seen: item.seen } : {}), ...(item.edited ? { edited: true } : {}), ...(item.was?.length ? { was: item.was } : {}) };
+    return { ...buildScrubRecord(source, item.text, from, [], now, seq), content };
 }
 
 export const reviseBackupKey = (characterId: string) => `${REVISE_BACKUP_PREFIX}${characterId}`;

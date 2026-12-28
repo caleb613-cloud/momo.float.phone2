@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, Edit3, Plus, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { COGNITION_BLOCKS, type CognitionBlockId } from "@/lib/memory-types";
-import { MANUAL_ITEM_MAX_CHARS, PROFILE_FIELDS, PROFILE_FIELD_MAX, loadCognitionState, loadProfile, saveCognitionBlock, saveProfile, type CognitionItem, type ImpressionProfile, type ProfileFieldId } from "@/lib/memory-cognition";
+import { MANUAL_ITEM_MAX_CHARS, PROFILE_FIELDS, PROFILE_FIELD_MAX, editCognitionItem, loadCognitionState, loadProfile, saveCognitionBlock, saveProfile, type CognitionItem, type ImpressionProfile, type ProfileFieldId } from "@/lib/memory-cognition";
 
 type Item = CognitionItem;
 type State = Record<CognitionBlockId, Item[]>;
@@ -224,7 +224,7 @@ export function MemoryCognitionPanel({ characterId, onNotice }: { characterId: s
     const submitEdit = async (blockId: CognitionBlockId, index: number) => {
         const text = draft.trim();
         if (!text) return;
-        const items = (state[blockId] ?? []).map((item, i) => i === index ? { ...item, text, manual: true } : item);
+        const items = (state[blockId] ?? []).map((item, i) => i === index ? editCognitionItem(item, text, new Date().toISOString()) : item);
         if (await persist(blockId, items)) closeEditor();
     };
 
@@ -273,7 +273,7 @@ export function MemoryCognitionPanel({ characterId, onNotice }: { characterId: s
                                         <div style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
                                             <div className="ts-12 leading-[1.7]" style={{ flex: 1, minWidth: 0 }}>
                                                 {item.text}
-                                                {item.manual && <span className="mem-origin-badge is-manual" style={{ marginLeft: 6 }}>手動</span>}
+                                                {(item.manual || item.edited) && <span className="mem-origin-badge is-manual" style={{ marginLeft: 6 }}>{item.manual ? "手動" : "改過"}</span>}
                                                 {itemMeta(item) ? <span className="mem-cog-meta ts-11 text-secondary">{itemMeta(item)}</span> : null}
                                             </div>
                                             <button

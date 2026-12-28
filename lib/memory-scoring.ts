@@ -581,8 +581,8 @@ const cognitionText = (item: unknown): string => {
     return typeof text === "string" || typeof text === "number" ? String(text).trim() : "";
 };
 
-/** 常駐認知和側寫：每句（正規化後）標的來源代號。整份都沒標回 null */
-export function parseCognitionSources(text: string): Map<string, string[]> | null {
+/** 常駐認知和側寫：每句（clean 整理、正規化後）標的來源代號。整份都沒標回 null */
+export function parseCognitionSources(text: string, clean: (line: string) => string = line => line): Map<string, string[]> | null {
     const data = extractJson(text, "{");
     const found = new Map<string, string[]>();
     const visit = (value: unknown) => {
@@ -590,7 +590,7 @@ export function parseCognitionSources(text: string): Map<string, string[]> | nul
         if (!value || typeof value !== "object") return;
         const record = value as Record<string, unknown>;
         if (typeof record.text === "string" && record.from !== undefined) {
-            found.set(normalizeForDedup(record.text), (Array.isArray(record.from) ? record.from : [record.from]).map(id => String(id).replace(/[\[\]\s]/g, "").toUpperCase()));
+            found.set(normalizeForDedup(clean(record.text)), (Array.isArray(record.from) ? record.from : [record.from]).map(id => String(id).replace(/[\[\]\s]/g, "").toUpperCase()));
             return;
         }
         Object.values(record).forEach(visit);
