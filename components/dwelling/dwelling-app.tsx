@@ -4,6 +4,9 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { ChevronLeft, RefreshCw, Trash2, Wand2, X } from "lucide-react";
 import type { Character } from "@/lib/character-types";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleIdIn } from "@/lib/character-view";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import type { DwellingLayout, DwellingRoom, DwellingFurniture, DwellingFurnitureItem } from "@/lib/dwelling-storage";
 import {
     loadDwellingLayout,
@@ -90,7 +93,8 @@ function charChipEn(name: string): string {
 }
 
 export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
-    const [characters, setCharacters] = useState<Character[]>([]);
+    const [allCharacters, setCharacters] = useState<Character[]>([]);
+    const characters = useVisibleCharacters("dwelling", allCharacters);
     const [activeCharId, setActiveCharId] = useState<string | null>(null);
     const [activeRoomIdx, setActiveRoomIdx] = useState(0);
     const [, forceUpdate] = useState(0);
@@ -131,7 +135,6 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     useEffect(() => {
         const chars = loadCharacters();
         setCharacters(chars);
-        if (chars.length === 1) setActiveCharId(chars[0].id);
         // Pre-load all characters' cached layouts + item HTML so ✓ shows immediately
         (async () => {
             for (const c of chars) {
@@ -147,6 +150,16 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             rerender();
         })();
     }, []);
+
+    // 只有一位就直接看他；正在看的那位被隱藏了，換到下一位
+    useEffect(() => {
+        const now = activeCharIdRef.current;
+        const next = characters.length === 1 ? characters[0].id : (now && visibleIdIn("dwelling", now, allCharacters)) || null;
+        if (next === now) return;
+        setActiveCharId(next);
+        setActiveRoomIdx(0);
+        setItemDetail(null);
+    }, [characters, allCharacters]);
 
     useEffect(() => {
         if (!activeCharId) return;
@@ -379,7 +392,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                 <div className="dwelling-empty"><span>選擇一位角色，探索 ta 的棲所</span></div>
             )}
             {characters.length === 0 && (
-                <div className="dwelling-empty"><span>還沒有角色，去建立一個吧</span></div>
+                <div className="dwelling-empty"><span><NoOneHere hidden={allCharacters.length > 0}>還沒有角色，去建立一個吧</NoOneHere></span></div>
             )}
             {cs?.isGenerating && !cs.layout && (
                 <div className="dwelling-loading"><div className="dwelling-spinner" /><span className="dwelling-loading-text">正在窺探房間…</span></div>

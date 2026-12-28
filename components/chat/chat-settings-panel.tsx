@@ -44,6 +44,7 @@ import { clearChatOfflineTurns } from "@/lib/chat-offline-storage";
 import { removeChatSessionCompletely } from "@/lib/chat-session-remove";
 import { triggerDeleteFriendReaction } from "@/lib/friend-request-engine";
 import { loadCharacters, saveCharacters } from "@/lib/character-storage";
+import { orderByCharacter } from "@/lib/character-view";
 import { isAgentComputerConfigured } from "@/lib/agent-computer";
 import { CharacterComputerPage } from "./character-computer-page";
 import { ChatHistoryRoom } from "./chat-history-room";
@@ -767,7 +768,7 @@ export function ChatSettingsPanel({
         setRosterVersion(v => v + 1);
     };
     const inviteCandidates = session.isGroup
-        ? loadChatContacts()
+        ? orderByCharacter(loadChatContacts(), c => c.characterId)
             .map(c => characters.find(ch => ch.id === c.characterId))
             .filter((c): c is NonNullable<typeof c> => Boolean(c && !(session.participantIds || []).includes(c.id)))
         : [];

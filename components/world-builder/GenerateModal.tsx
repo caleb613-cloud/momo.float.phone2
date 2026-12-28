@@ -13,13 +13,15 @@ interface Props {
   categories: string[];
   /** 角色庫（角色化身模式用） */
   characters?: Character[];
+  /** 有角色，但都在築境隱藏了：回 Float 的「設定 › 角色顯示」 */
+  onShowCharacters?: () => void;
   onClose: () => void;
   onModelAdded: () => void;
 }
 
 const API_KEY_STORAGE = "wb-tripo-api-key";
 
-export default function GenerateModal({ open, categories, characters = [], onClose, onModelAdded }: Props) {
+export default function GenerateModal({ open, categories, characters = [], onShowCharacters, onClose, onModelAdded }: Props) {
   const [apiKey, setApiKey] = useState("");
   const [keyStatus, setKeyStatus] = useState<"" | "checking" | "ok" | "fail">("");
   const [mode, setMode] = useState<"text" | "image" | "avatar">("text");
@@ -414,6 +416,7 @@ export default function GenerateModal({ open, categories, characters = [], onClo
                   <option key={c.id} value={c.id}>{c.name || "未命名角色"}</option>
                 ))}
               </select>
+              {onShowCharacters && <div>這裡的角色都隱藏了，回 Float 到「設定 › 角色顯示」打開 <button type="button" className="wb-modal-btn" onClick={onShowCharacters}>回去設定</button></div>}
               <div className="wb-modal-tabs" style={{ marginTop: 8 }}>
                 <button
                   className={avatarSource === "upload" ? "active" : ""}

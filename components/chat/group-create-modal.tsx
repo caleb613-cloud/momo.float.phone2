@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { loadChatContacts } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { Character } from "@/lib/character-types";
 import { Input } from "@/components/ui/form";
@@ -24,11 +25,11 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
     const chars = loadCharacters();
 
     const friendIds = new Set(contacts.map(c => c.characterId));
-    // 好友在前；角色建好了但還沒加好友的也列出來，按建立時才加好友
-    const people = [
+    // 好友在前（自訂過角色順序就照自訂的）；角色建好了但還沒加好友的也列出來，按建立時才加好友
+    const people = orderCharacters([
         ...contacts.flatMap(c => chars.find(ch => ch.id === c.characterId) ?? []),
         ...chars.filter(ch => !friendIds.has(ch.id)),
-    ];
+    ]);
 
     const toggle = (id: string) => {
         setSelectedIds(prev => {

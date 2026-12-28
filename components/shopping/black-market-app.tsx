@@ -66,6 +66,9 @@ import {
 } from "@/lib/black-market-client";
 import { useAccount } from "@/lib/account-context";
 import { loadCharacters } from "@/lib/character-storage";
+import { isHiddenIn, visibleIdIn } from "@/lib/character-view";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import type { BlackMarketOwnedTheater, BlackMarketRenderRule, BlackMarketSceneSession, BlackMarketState, BlackMarketTheaterProjectionEntry, BlackMarketTheaterTemplate } from "@/lib/black-market-types";
@@ -974,6 +977,8 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
 
   const builtinCatalog = useMemo(() => getBlackMarketCatalog(), []);
   const characters = useMemo(() => loadCharacters(), []);
+  const pickable = useVisibleCharacters("blackmarket", characters);
+  const shownRecords = theaterRecords.filter(entry => !isHiddenIn("blackmarket", entry.characterId));
   const catalog = useMemo(() => {
     const seen = new Set<string>();
     return [...communityTheaters, ...builtinCatalog].filter(item => {
@@ -1231,7 +1236,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       session.localTheaterId === item.localId && session.status === "active"
     );
     setLaunchOwnedId(item.localId);
-    setLaunchCharacterId(existing?.characterId || pickDefaultCharacterId(characters));
+    setLaunchCharacterId((existing && visibleIdIn("blackmarket", existing.characterId, characters)) || pickDefaultCharacterId(pickable));
     setExternalCanvasAllowed(false);
     setExternalCanvasRequest(null);
     setActiveScene(null);
@@ -2227,13 +2232,13 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
             <div className="cp-black-market-section-head cp-black-market-record-head">
               <FileText size={16} />
               <span>最近記錄</span>
-              <b>{theaterRecords.length}</b>
+              <b>{shownRecords.length}</b>
             </div>
-            {theaterRecords.length === 0 ? (
+            {shownRecords.length === 0 ? (
               <div className="cp-black-market-empty cp-black-market-record-empty">沒有小劇場回傳記錄</div>
             ) : (
               <div className="cp-black-market-record-list" aria-label="小劇場回傳記錄">
-                {theaterRecords.slice(0, 20).map(renderTheaterRecord)}
+                {shownRecords.slice(0, 20).map(renderTheaterRecord)}
               </div>
             )}
           </section>
@@ -2787,9 +2792,9 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                 </div>
                 <p className="cp-black-market-modal-copy">選擇一個角色進入獨立小劇場。劇情過程不會寫入普通聊天，結束後可選擇總結進短期記憶。</p>
                 <div className="cp-black-market-character-grid">
-                  {characters.length === 0 ? (
-                    <div className="cp-black-market-empty">暫無可用角色。</div>
-                  ) : characters.map(char => {
+                  {pickable.length === 0 ? (
+                    <div className="cp-black-market-empty"><NoOneHere hidden={characters.length > 0}>暫無可用角色。</NoOneHere></div>
+                  ) : pickable.map(char => {
                     const canResume = launchActiveCharacterIds.has(char.id);
                     return (
                       <button

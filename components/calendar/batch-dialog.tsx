@@ -9,6 +9,8 @@ import { generateScheduleBatches, listBatchCandidates, planScheduleBatches, type
 import { ErrorText } from "@/components/ui/error-text";
 import { NO_API_MESSAGE, settingsPageForMessage } from "@/lib/provider-error-text";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 
 const STATUS_TEXT: Record<BatchStatus, string> = { waiting: "排隊中", running: "排程中…", done: "排好了", partial: "有幾天沒排完", failed: "沒排成" };
 
@@ -20,7 +22,8 @@ export function CalendarBatchDialog({ weekStart, isCurrentWeek, onClose, onSaved
   onSaved: () => void;
   onNotice?: (text: string) => void;
 }) {
-  const candidates = useMemo(() => listBatchCandidates(), []);
+  const ready = useMemo(() => listBatchCandidates(), []);
+  const candidates = useMemo(() => visibleCharacters("calendar", ready), [ready]);
   const [picked, setPicked] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<BatchProgress | null>(null);
@@ -55,7 +58,7 @@ export function CalendarBatchDialog({ weekStart, isCurrentWeek, onClose, onSaved
         <button type="button" onClick={onClose} className="calendar-icon-btn" aria-label="關閉"><X size={16} /></button>
       </div>
       {candidates.length === 0 ? (
-        <p className="calendar-confirm-desc"><ErrorText text={loadCharacters().length === 0 ? "還沒有角色，先到「角色」建一個" : NO_API_MESSAGE} /></p>
+        <p className="calendar-confirm-desc"><NoOneHere hidden={ready.length > 0}><ErrorText text={loadCharacters().length === 0 ? "還沒有角色，先到「角色」建一個" : NO_API_MESSAGE} /></NoOneHere></p>
       ) : (
         <>
           <div className="calendar-batch-list hide-scrollbar">

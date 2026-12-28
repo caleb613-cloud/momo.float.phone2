@@ -10,6 +10,9 @@ import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { PageShell } from "@/components/ui/page-shell";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadCharacters } from "@/lib/character-storage";
+import { hiddenIdsIn, visibleCharacters } from "@/lib/character-view";
+import { useCharacterView } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import {
     STRATEGY_MODES, STRATEGY_UPDATED_EVENT, STRATEGY_WORLDS,
@@ -256,7 +259,7 @@ function DeltaTag({ delta }: { delta?: number }) {
 
 export function StrategyApp({ onClose }: { onClose: () => void }) {
     const [chars, setChars] = useState<CharLite[] | null>(null);
-    const [games, setGames] = useState<StrategyGame[]>([]);
+    const [allGames, setGames] = useState<StrategyGame[]>([]);
     // 開場還在寫就回到「開新的一局」等它
     const [view, setView] = useState<View>(() => isGenerationRunning(NEW_GAME_RUN_KEY) ? { kind: "new" } : { kind: "main" });
     const listTop = useRef(0);
@@ -271,17 +274,24 @@ export function StrategyApp({ onClose }: { onClose: () => void }) {
         return () => window.removeEventListener(STRATEGY_UPDATED_EVENT, refresh);
     }, []);
 
+    // 隱藏的角色：不能選，他的局也先收起來（都還在，取消隱藏就回來）
+    useCharacterView();
+    const hidden = new Set(hiddenIdsIn("strategy"));
+    const games = hidden.size ? allGames.filter(g => !hidden.has(g.characterId)) : allGames;
+    const pickable = visibleCharacters("strategy", chars ?? []);
+
     // 資料讀到前只鋪底圖，不閃空白頁
     if (!chars) return <StrategyPage title="攻略本" onBack={onClose}>{null}</StrategyPage>;
 
     if (view.kind === "new") {
-        return <NewGame chars={chars} onBack={() => view.from ? setView(view.from) : onClose()} onList={games.length ? () => setView({ kind: "list", from: view }) : undefined} onStarted={id => setView({ kind: "main", id })} />;
+        return <NewGame chars={chars} pickable={pickable} onBack={() => view.from ? setView(view.from) : onClose()} onList={games.length ? () => setView({ kind: "list", from: view }) : undefined} onStarted={id => setView({ kind: "main", id })} />;
     }
     if (view.kind === "list") {
         return (
             <GameList
                 games={games}
                 chars={chars}
+                canStart={pickable.length > 0}
                 keepTop={listTop}
                 onBack={() => { listTop.current = 0; setView(view.from); }}
                 onOpen={id => setView({ kind: "main", id, list: view })}
@@ -292,7 +302,7 @@ export function StrategyApp({ onClose }: { onClose: () => void }) {
 
     // 最近動過的那局排最前面
     const game = games.find(g => g.id === view.id) ?? games[0];
-    if (!game) return <EmptyStage chars={chars} onBack={onClose} onNew={() => setView({ kind: "new", from: view })} />;
+    if (!game) return <EmptyStage chars={pickable} allHidden={chars.length > 0} onBack={onClose} onNew={() => setView({ kind: "new", from: view })} />;
     return (
         <GameView
             key={game.id}
@@ -306,13 +316,13 @@ export function StrategyApp({ onClose }: { onClose: () => void }) {
 }
 
 /** 一局都沒有：人物、一句話、開始 */
-function EmptyStage({ chars, onBack, onNew }: { chars: CharLite[]; onBack: () => void; onNew: () => void }) {
+function EmptyStage({ chars, allHidden, onBack, onNew }: { chars: CharLite[]; allHidden: boolean; onBack: () => void; onNew: () => void }) {
     const defaultId = pickDefaultCharacterId(chars);
     const char = chars.find(c => c.id === defaultId) ?? chars[0];
     if (!char) {
         return (
             <StrategyPage title="攻略本" onBack={onBack}>
-                <p className="strategy-empty">還沒有角色，先到「角色」建一個</p>
+                <p className="strategy-empty"><NoOneHere hidden={allHidden}>還沒有角色，先到「角色」建一個</NoOneHere></p>
             </StrategyPage>
         );
     }
@@ -332,9 +342,10 @@ function EmptyStage({ chars, onBack, onNew }: { chars: CharLite[]; onBack: () =>
     );
 }
 
-function GameList({ games, chars, keepTop, onBack, onOpen, onNew }: {
+function GameList({ games, chars, canStart, keepTop, onBack, onOpen, onNew }: {
     games: StrategyGame[];
     chars: CharLite[];
+    canStart: boolean;
     keepTop: { current: number };
     onBack: () => void;
     onOpen: (id: string) => void;
@@ -371,7 +382,7 @@ function GameList({ games, chars, keepTop, onBack, onOpen, onNew }: {
             quiet
             keepTop={keepTop}
             onBack={onBack}
-            foot={<FootButton icon={<Plus size={18} strokeWidth={1.2} aria-hidden="true" />} label="開新的一局" disabled={chars.length === 0} onClick={onNew} />}
+            foot={<FootButton icon={<Plus size={18} strokeWidth={1.2} aria-hidden="true" />} label="開新的一局" disabled={!canStart} onClick={onNew} />}
             dialog={deleteTarget && (
                 <ConfirmDialog
                     title="要刪掉這局嗎？"
@@ -402,8 +413,8 @@ function GameList({ games, chars, keepTop, onBack, onOpen, onNew }: {
     );
 }
 
-function NewGame({ chars, onBack, onList, onStarted }: { chars: CharLite[]; onBack: () => void; onList?: () => void; onStarted: (id: string) => void }) {
-    const [charId, setCharId] = useState(() => pickDefaultCharacterId(chars));
+function NewGame({ chars, pickable, onBack, onList, onStarted }: { chars: CharLite[]; pickable: CharLite[]; onBack: () => void; onList?: () => void; onStarted: (id: string) => void }) {
+    const [charId, setCharId] = useState(() => pickDefaultCharacterId(pickable));
     const [mode, setMode] = useState<StrategyMode>("novel");
     const [world, setWorld] = useState(STRATEGY_WORLDS[0]);
     const [rounds, setRounds] = useState(8);
@@ -478,7 +489,8 @@ function NewGame({ chars, onBack, onList, onStarted }: { chars: CharLite[]; onBa
                 <section className="strategy-section">
                     <h2 className="strategy-label">誰來攻略你</h2>
                     <div className="strategy-chips" role="radiogroup" aria-label="角色">
-                        {chars.map(c => (
+                        {pickable.length === 0 && <NoOneHere hidden={chars.length > 0}>還沒有角色，先到「角色」建一個</NoOneHere>}
+                        {pickable.map(c => (
                             <button key={c.id} type="button" role="radio" aria-checked={c.id === charId} className="strategy-chip" onClick={() => setCharId(c.id)}>{c.name}</button>
                         ))}
                     </div>

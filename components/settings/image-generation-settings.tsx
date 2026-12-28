@@ -10,6 +10,7 @@ import {
     saveImageGenerationSettings,
 } from "@/lib/settings-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import type { Character } from "@/lib/character-types";
 import { getChatImageFromIndexedDB, saveChatImageToIndexedDB } from "@/lib/chat-asset-storage";
 import { clampFaceCrop } from "@/lib/face-crop";
@@ -157,7 +158,7 @@ export function ImageGenerationSettings() {
         } else {
             setSettings(loaded);
         }
-        const loadedCharacters = loadCharacters();
+        const loadedCharacters = orderCharacters(loadCharacters());
         setCharacters(loadedCharacters);
         setSelectedCharacterId(loadedCharacters[0]?.id || null);
     }, []);

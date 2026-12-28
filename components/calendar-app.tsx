@@ -24,6 +24,9 @@ import {
 } from "@/lib/calendar-storage";
 import { createDefaultScheduleDraft, generateTodayCalendarSchedule, generateWeeklyCalendarSchedule, remainingWeekDates } from "@/lib/calendar-engine";
 import { loadCharacters } from "@/lib/character-storage";
+import { allHiddenIn, hasCustomOrder, orderByCharacter, visibleCharacters } from "@/lib/character-view";
+import { useCharacterView } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { loadChatSessions } from "@/lib/chat-storage";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import {
@@ -103,7 +106,7 @@ function buildOwnerOptions(): OwnerOption[] {
     name: identity?.name?.trim() || "我",
     avatar: identity?.avatarUrl || null,
   });
-  for (const char of loadCharacters()) {
+  for (const char of visibleCharacters("calendar", loadCharacters())) {
     options.push({
       key: `character:${char.id}`,
       ownerType: "character",
@@ -134,8 +137,9 @@ function buildPeriodCareCharacterOptions(): PeriodCareCharacterOption[] {
       latestSessionByCharacter.set(session.contactId, session);
     }
   }
-  return Array.from(latestSessionByCharacter.values())
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  // 經期關心是自動的設定：在日曆隱藏的人也列，才關得掉
+  const recentFirst = Array.from(latestSessionByCharacter.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return (hasCustomOrder() ? orderByCharacter(recentFirst, session => session.contactId) : recentFirst)
     .map(session => {
       const character = characterById.get(session.contactId)!;
       return {
@@ -285,9 +289,11 @@ export function PhoneCalendarApp({
     [showMenstrualSettings],
   );
 
+  const characterView = useCharacterView();
   useEffect(() => {
     setOwners(buildOwnerOptions());
-  }, []);
+  }, [characterView]);
+  const allHidden = useMemo(() => allHiddenIn("calendar", loadCharacters().map(item => item.id)), [owners]);
 
   const refreshPlans = () => {
     if (!selectedOwner) return;
@@ -599,6 +605,7 @@ export function PhoneCalendarApp({
         </button>
       ))}
     </section>
+    {allHidden ? <p className="calendar-all-hidden"><NoOneHere hidden /></p> : null}
     </>
   );
 
