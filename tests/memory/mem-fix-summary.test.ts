@@ -102,6 +102,18 @@ test("短答：反問看不出來、應一聲再拒絕算拒絕、真的答應�
 
 const event = (text: string, i: number) => ({ id: `e${i}`, sourceApp: "chat", sourceDetail: "direct", content: `小滿：${text}`, byUser: true });
 const check = (content: string, words: string[]) => checkProof([{ content, aboutUser: true, importance: 1, tags: [], proof: words.map((quote, i) => ({ code: `T${i + 1}`, quote })) }], words.map(event) as never, { user: "小滿", she: "她" })[0].ok;
+test("先答應、後面才問別的，算答應；問的還是答不答應就看不出來；先應一聲再拒絕算拒絕", () => {
+  for (const text of ["好啊，幾點？", "好啊你呢？", "好啊，妳呢", "要，幾點？", "可以啊，在哪？", "好啊 幾點？", "好！要帶什麼嗎？", "嗯嗯，那你會來嗎？"]) assert.equal(answerOf(text), "yes", text);
+  for (const text of ["可以嗎？", "OK嗎？", "是不是？", "好？", "要不要", "好，可以嗎？", "好啊，真的嗎？", "嗯，要不要？", "要幾點？", "幾點？好啊", "好奇怪，幾點？"]) assert.equal(answerOf(text), "", text);
+  for (const text of ["嗯不要", "好啊不要", "好吧算了", "嗯，不要", "好啊，還是算了，你呢？", "不要，你呢？"]) assert.equal(answerOf(text), "no", text);
+  // 記憶真的收不收：指了出處的、沒指出處由程式找的，兩條路都要
+  const names = { user: "小滿", she: "她" }, asked = "週六去河堤看煙火好嗎？", content = "小滿答應週六去河堤看煙火";
+  const kept = (said: string, proof?: object[]) => checkProof([{ content, aboutUser: true, importance: 1, tags: [], ...(proof ? { proof } : {}) }] as never, [{ ...event("", 0), content: `阿澈：${asked}`, byUser: false }, event(said, 1)] as never, names)[0].ok;
+  for (const proof of [[{ code: "T1", quote: asked }, { code: "T2", quote: "好啊" }], undefined]) {
+    assert.equal(kept("好啊，幾點？", proof), true, proof ? "有出處" : "沒出處"); assert.equal(kept("好啊，真的嗎？", proof), false); assert.equal(kept("嗯，不要", proof), false);
+  }
+});
+
 test("出處的日期、數量要對得上；改口後照舊的寫不算，照新的寫算", () => {
   assert.equal(check("小滿買了十件藍色洋裝", ["我買了一件藍色洋裝"]), false);
   assert.equal(check("小滿買了一件藍色洋裝", ["我買了1件藍色洋裝"]), true);
