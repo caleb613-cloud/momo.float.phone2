@@ -112,13 +112,14 @@ export async function simpleLLMCall(
     messages: { role: string; content: string }[],
     options?: { temperature?: number; max_tokens?: number; signal?: AbortSignal; label?: string },
     /** status：對方回的 HTTP 狀態（連不上就沒有） */
-): Promise<{ content: string | null; error?: string; finishReason?: string; wasTruncated?: boolean; status?: number; rawError?: string }> {
+    /** notSent：設定不齊或被省錢模式擋下，根本沒送出去 */
+): Promise<{ content: string | null; error?: string; finishReason?: string; wasTruncated?: boolean; status?: number; rawError?: string; notSent?: true }> {
     const baseUrl = determineBaseUrl(config);
     if (!baseUrl || !config.apiKey) {
-        return { content: null, error: baseUrl ? MISSING_API_KEY_MESSAGE : MISSING_API_URL_MESSAGE };
+        return { content: null, error: baseUrl ? MISSING_API_KEY_MESSAGE : MISSING_API_URL_MESSAGE, notSent: true };
     }
     const blocked = savingBlocked();
-    if (blocked) return { content: null, error: blocked };
+    if (blocked) return { content: null, error: blocked, notSent: true };
 
     const headers = buildRequestHeaders(config, baseUrl);
     const temperature = options?.temperature ?? 0.7;

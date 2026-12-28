@@ -11,6 +11,7 @@ import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity 
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { loadLedger, monthKey, summarizeMonth } from "./ledger";
 import { dueWords, loadVocab } from "./vocab";
+import { localDateString } from "./future-letters";
 import { loadCalendarWeekPlan } from "./calendar-storage";
 import { getWeekStartIso } from "./calendar-utils";
 import { fillCardNames } from "./user-macro";
@@ -184,7 +185,7 @@ export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date
         }
       } else if (id === "vocab") {
         const words = loadVocab();
-        if (words.length) out.vocab = `單字本共 ${words.length} 個，已背熟 ${words.filter(w => w.box >= 6).length} 個，待複習 ${dueWords(words).length} 個`;
+        if (words.length) out.vocab = `單字本共 ${words.length} 個，已背熟 ${words.filter(w => w.box >= 6).length} 個，待複習 ${dueWords(words, localDateString(now)).length} 個`;
       }
     } catch {
       /* 單一來源讀取失敗就略過 */
