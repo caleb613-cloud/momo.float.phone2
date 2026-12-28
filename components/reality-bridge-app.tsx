@@ -37,6 +37,9 @@ import {
   personalPushFetch,
 } from "@/lib/personal-push-cloud";
 import { isValidShortcutEmailAddress, shortcutEmailSubjectTag } from "@/lib/shortcut-email";
+import { bridgeCharacterId } from "@/lib/reality-bridge/text";
+import { copyText } from "@/lib/copy-text";
+import { mascotNavigate } from "@/lib/mascot-events";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 
 type TabId = "main" | "history";
@@ -776,16 +779,25 @@ export function RealityBridgeApp({ onClose, onNotice }: {
     return seen;
   }, [feed]);
 
-  const copy = useCallback((text: string, label: string) => {
-    const done = () => {
-      setCopiedText(text);
-      window.setTimeout(() => setCopiedText(current => current === text ? "" : current), 1600);
-      onNotice?.(label + "已複製");
-    };
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).then(done).catch(() => done());
-    } else done();
+  /** 沒複製成功時給人自己選取的內容；金鑰不攤開，只能再試 */
+  const [copyFailed, setCopyFailed] = useState<{ text: string; label: string; secret?: boolean } | null>(null);
+  const copy = useCallback(async (text: string, label: string, secret?: boolean) => {
+    if (!await copyText(text)) { setCopyFailed({ text, label, secret }); return; }
+    setCopyFailed(null);
+    setCopiedText(text);
+    window.setTimeout(() => setCopiedText(current => current === text ? "" : current), 1600);
+    onNotice?.(label + "已複製");
   }, [onNotice]);
+  /** 要先設好雲端儲存才有的地址和金鑰：還沒設時只給看範例，不能複製 */
+  const cloudCode = (text: string, label: string, shown = text, secret = false) => ready ? (
+    <div className="rb-code" onClick={() => void copy(text, label, secret)}><code>{shown}</code><span className="rb-copy">複製</span></div>
+  ) : (
+    <div className="rb-code is-example">
+      <code>{secret ? "設好雲端儲存後，金鑰會出現在這裡" : `範例：${text}`}</code>
+      <button type="button" className="rb-copy" onClick={() => mascotNavigate("settings", "data")}>去設定</button>
+    </div>
+  );
+  const keyCode = () => cloudCode(`Bearer ${config.key}`, "金鑰", `Bearer ${config.key.slice(0, 12)}……${config.key.slice(-6)}`, true);
 
   const isExistingRule = editing !== null && rules.some(rule => rule.id === editing.id);
 
@@ -803,7 +815,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
         <i>2</i>
         <div className="rb-substep-body">
           <p><b>新增操作</b>：選擇「獲取 URL 內容」，URL 填寫以下地址：</p>
-          <div className="rb-code" onClick={() => copy(uploadUrl, "地址")}><code>{uploadUrl}</code><span className="rb-copy">複製</span></div>
+          {cloudCode(uploadUrl, "地址")}
           <p>粘貼後把地址裡的 <b>[檔名]</b> 三個字刪掉，在原位置插入「目前日期」變數，再輕點該變數把日期格式選「自定義」填 <button type="button" className="rb-copychip" onClick={() => copy("yyyyMMddHHmmss", "日期格式")}>yyyyMMddHHmmss</button>，變數後保留 .json——這樣每條資料的檔名都不會重複。</p>
         </div>
       </div>
@@ -812,10 +824,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
         <div className="rb-substep-body">
           <p><b>配置請求</b>：展開地址下方的選項，方法選 <b>POST</b>，請求體選 <b>JSON</b>。</p>
           <p>「頭部」新增一項：名稱填 <button type="button" className="rb-copychip" onClick={() => copy("Authorization", "頭部名稱")}>Authorization</button>，值填下方金鑰：</p>
-          <div className="rb-code" onClick={() => copy(`Bearer ${config.key || ""}`, "金鑰")}>
-            <code>{config.key ? `Bearer ${config.key.slice(0, 12)}……${config.key.slice(-6)}` : "<請先完成第一步>"}</code>
-            <span className="rb-copy">複製</span>
-          </div>
+          {keyCode()}
           <p>再到「請求體」裡新增兩個「<b>文本</b>」型別欄位：<b>type</b> 填訊號名（例：duanxin）；<b>payload</b> 填要回傳給小手機的正文（可插入「簡訊正文」等變數）。</p>
           <p className="rb-hint">{"payload 裡可以寫 {{user}}/{{char}} 宏，送達時會自動替換成對應名字。"}</p>
         </div>
@@ -1098,7 +1107,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                             <b>{item.name}</b>
                             <p className="rb-rsum">{item.description || "（未填寫說明）"}</p>
                             <div className="rb-rfoot">
-                              <button type="button" className="rb-link" onClick={event => { event.stopPropagation(); copy(stateUrl(item.key), "上傳地址"); }}>複製上傳地址</button>
+                              <button type="button" className="rb-link" onClick={event => { event.stopPropagation(); if (ready) void copy(stateUrl(item.key), "上傳地址"); else mascotNavigate("settings", "data"); }}>{ready ? "複製上傳地址" : "先設好雲端儲存"}</button>
                             </div>
                           </div>
                         ))}
@@ -1508,6 +1517,15 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                     <option value={120}>2 小時</option>
                     <option value={180}>3 小時</option>
                   </select>
+                  {characters.length > 0 && (editing.actions.calendar.characterId || !bridgeCharacterId(editing.actions)) ? (
+                    <label className="rb-cal-who">{"標題裡的 {{char}} 是誰"}
+                      <select value={editing.actions.calendar.characterId ?? ""}
+                        onChange={event => setEditing({ ...editing, actions: { ...editing.actions, calendar: { ...editing.actions.calendar!, characterId: event.target.value || undefined } } })}>
+                        <option value="">不指定（寫成「角色」）</option>
+                        {characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    </label>
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -1941,17 +1959,14 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                     <i>2</i>
                     <div className="rb-substep-body">
                       <p><b>獲取並上傳資料</b>：先用系統動作取資料（如「獲取電池電量」「查詢健康樣本」），再用「獲取 URL 內容」以 POST 發到下方地址，請求體選 JSON，內容格式自由（例：{"{\"電量\":\"85%\",\"充電中\":\"是\"}"}）。</p>
-                      <div className="rb-code" onClick={() => copy(stateUrl(sanitizeBridgeDataKey(editingItem.key) || "標識"), "上傳地址")}><code>{stateUrl(sanitizeBridgeDataKey(editingItem.key) || "標識")}</code><span className="rb-copy">複製</span></div>
+                      {cloudCode(stateUrl(sanitizeBridgeDataKey(editingItem.key) || "標識"), "上傳地址")}
                     </div>
                   </div>
                   <div className="rb-substep">
                     <i>3</i>
                     <div className="rb-substep-body">
                       <p><b>設定頭部</b>（兩項都要）：<button type="button" className="rb-copychip" onClick={() => copy("Authorization", "頭部名稱")}>Authorization</button> 填下方金鑰；<button type="button" className="rb-copychip" onClick={() => copy("x-upsert", "頭部名稱")}>x-upsert</button> 填 <button type="button" className="rb-copychip" onClick={() => copy("true", "頭部值")}>true</button>（快照反覆覆蓋同一地址，缺它第二次上傳會報 409）。</p>
-                      <div className="rb-code" onClick={() => copy(`Bearer ${config.key || ""}`, "金鑰")}>
-                        <code>{config.key ? `Bearer ${config.key.slice(0, 12)}……${config.key.slice(-6)}` : "<請先完成第一步>"}</code>
-                        <span className="rb-copy">複製</span>
-                      </div>
+                      {keyCode()}
                     </div>
                   </div>
                 </div>
@@ -2072,7 +2087,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                   >一鍵匯入螢幕速聊</a>
                   <div>
                     <p className="rb-wiz-tip">問題 1 · 介面地址</p>
-                    <div className="rb-code" onClick={() => copy(screenChatUrl, "介面地址")}><code>{screenChatUrl}</code><span className="rb-copy">複製</span></div>
+                    {cloudCode(screenChatUrl, "介面地址")}
                   </div>
                   <div>
                     <p className="rb-wiz-tip">問題 2 · 令牌</p>
@@ -2104,7 +2119,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                         <i>3</i>
                         <div className="rb-substep-body">
                           <p><b>發給角色</b>：新增「獲取 URL 內容」，URL 填：</p>
-                          <div className="rb-code" onClick={() => copy(screenChatUrl, "介面地址")}><code>{screenChatUrl}</code><span className="rb-copy">複製</span></div>
+                          {cloudCode(screenChatUrl, "介面地址")}
                           <p>方法選 <b>POST</b>，請求體選 <b>JSON</b>，新增 4 個文本欄位：
                             <button type="button" className="rb-copychip" onClick={() => copy("token", "欄位名")}>token</button> 填下方令牌、
                             <button type="button" className="rb-copychip" onClick={() => copy("image", "欄位名")}>image</button> 插入 Base64 變數、
@@ -2193,6 +2208,20 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                   confirmDelete.onConfirm();
                   setConfirmDelete(null);
                 }}>{confirmDelete.confirmLabel ?? "刪除"}</button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {copyFailed ? (
+          <div className="rb-modal-mask rb-menu-mask" onClick={() => setCopyFailed(null)}>
+            <div className="rb-modal rb-glass-modal" role="dialog" aria-modal="true" aria-label="沒有複製成功" onClick={event => event.stopPropagation()}>
+              <b className="rb-modal-title">沒有複製成功</b>
+              <p className="rb-help">{copyFailed.secret ? `瀏覽器不讓網頁複製。允許剪貼簿之後再試一次；${copyFailed.label}不會顯示在這裡。` : `瀏覽器不讓網頁複製。長按下面的${copyFailed.label}，全選後複製。`}</p>
+              {copyFailed.secret ? null : <textarea className="rb-copy-manual" readOnly rows={3} value={copyFailed.text} aria-label={copyFailed.label} onFocus={event => event.currentTarget.select()} />}
+              <div className="rb-editor-btns">
+                <button type="button" className="rb-btn ghost" onClick={() => setCopyFailed(null)}>關閉</button>
+                <button type="button" className="rb-btn" onClick={() => void copy(copyFailed.text, copyFailed.label, copyFailed.secret)}>再試一次</button>
               </div>
             </div>
           </div>

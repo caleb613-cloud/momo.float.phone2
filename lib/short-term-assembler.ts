@@ -175,7 +175,7 @@ export function directMessageBody(msg: ChatMessage): string {
 }
 
 export function isPromptHiddenChatMessage(
-    msg: Pick<ChatMessage, "role" | "content" | "mediaType" | "nativeToolResult" | "nativeToolCalls">,
+    msg: Pick<ChatMessage, "role" | "content" | "mediaType" | "nativeToolResult" | "nativeToolCalls"> & Partial<Pick<ChatMessage, "mediaData">>,
     options?: { includeNativeToolHistory?: boolean },
 ): boolean {
     // 文本協議的 tool_call / tool_result 是正常上下文。只有原生工具輪的
@@ -184,6 +184,7 @@ export function isPromptHiddenChatMessage(
         || (msg.mediaType === "tool_result" && !!msg.nativeToolResult && !options?.includeNativeToolHistory)
         || msg.mediaType === "tool_notice"
         || msg.mediaType === "memory_write_request"
+        || msg.mediaData?.alsoAsText === true
         // 給使用者看的錯誤提示不是發生過的事
         || isTechnicalNotice(msg);
 }
