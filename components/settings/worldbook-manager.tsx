@@ -36,7 +36,7 @@ import {
 } from "@/lib/worldbook-groups";
 import { dismissedUndo, dismissUndo } from "@/lib/dismissed-undo";
 import { deleteWorldBooks, describeWorldBookBindings, loadWorldBookDeleteRecords, purgeWorldBookDeletes, WORLD_BOOK_DELETE_DAYS, restoreWorldBooks, type WorldBookDeleteRecord } from "@/lib/worldbook-delete-backup";
-import { toSillyTavernWorldBook } from "@/lib/sillytavern-worldbook";
+import { normalizeEntryImport, toSillyTavernWorldBook } from "@/lib/sillytavern-worldbook";
 import { WorldBookDocxPreview } from "./worldbook-docx-preview";
 import { BindingUsageLine } from "./binding-usage-line";
 import { scrollToSwipeItem, useListScroll } from "./use-list-scroll";
@@ -661,13 +661,17 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         const key = Array.isArray(obj.key)
             ? obj.key.filter((k): k is string => typeof k === "string").join(", ")
             : (typeof obj.key === "string" ? obj.key : "");
+        // 酒館條目進來前已經整條轉過（normalizeEntryImport）；這裡仍認得停用、次要關鍵字和隱藏，不會悄悄放寬
+        const ext = (obj.extensions && typeof obj.extensions === "object" ? obj.extensions : {}) as Record<string, unknown>;
+        const stSecondary = Array.isArray(obj.keysecondary) && obj.selective !== false ? obj.keysecondary.join(",") : "";
+        const keySecondary = typeof obj.keySecondary === "string" && obj.keySecondary.trim() ? obj.keySecondary : stSecondary;
         return {
             uid: fallbackUid,
             key,
             content: typeof obj.content === "string" ? obj.content : "",
             comment: typeof obj.comment === "string" ? obj.comment : "",
             use_regex: !!obj.use_regex,
-            disable: !!obj.disable,
+            disable: !!obj.disable || obj.enabled === false,
             constant: !!obj.constant,
             position: typeof obj.position === "number" || typeof obj.position === "string"
                 ? obj.position as WorldBookEntry["position"]
@@ -678,7 +682,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             role: typeof obj.role === "number" ? obj.role : 0,
             insertion_order: typeof obj.insertion_order === "number" ? obj.insertion_order : 50,
             // 匯出時有帶的進階欄位也收回來，匯出再匯入不會掉
-            ...(typeof obj.keySecondary === "string" && obj.keySecondary.trim() ? { keySecondary: obj.keySecondary } : {}),
+            ...(keySecondary ? { keySecondary } : {}),
             ...(obj.keySecondaryRegex === true ? { keySecondaryRegex: true } : {}),
             ...(typeof obj.keyLogic === "number" && [0, 1, 2, 3].includes(obj.keyLogic) ? { keyLogic: obj.keyLogic } : {}),
             ...(typeof obj.scanDepth === "number" && obj.scanDepth > 0 ? { scanDepth: Math.min(100, Math.round(obj.scanDepth)) } : {}),
@@ -687,7 +691,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             ...(typeof obj.excludeRecursion === "boolean" ? { excludeRecursion: obj.excludeRecursion } : {}),
             ...(typeof obj.preventRecursion === "boolean" ? { preventRecursion: obj.preventRecursion } : {}),
             ...(obj.chainEverywhere === true ? { chainEverywhere: true } : {}),
-            ...(obj.hiddenFromChar === true ? { hiddenFromChar: true } : {}),
+            ...((obj.hiddenFromChar ?? ext.float_hidden_from_char) === true ? { hiddenFromChar: true } : {}),
             ...(sanitizeWorldBookScenes(obj.scenes) ? { scenes: sanitizeWorldBookScenes(obj.scenes) } : {}),
         };
     };
@@ -695,7 +699,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
     const appendImportedEntries = (book: WorldBookConfig, raws: unknown[]) => {
         const base = Date.now();
         const appended = raws
-            .map((raw, i) => sanitizeEntryImport(raw, `wb-entry-${base + i}`))
+            .map((raw, i) => sanitizeEntryImport(normalizeEntryImport(raw, `wb-entry-${base + i}`), `wb-entry-${base + i}`))
             .filter((entry): entry is WorldBookEntry => !!entry);
         if (appended.length === 0) {
             setImportError("JSON 裡沒有可識別的條目內容。");
@@ -711,7 +715,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
     };
 
     const replaceImportedEntry = (book: WorldBookConfig, targetUid: string, raw: unknown) => {
-        const sanitized = sanitizeEntryImport(raw, targetUid);
+        const sanitized = sanitizeEntryImport(normalizeEntryImport(raw, targetUid), targetUid);
         if (!sanitized) {
             setImportError("JSON 裡沒有可識別的條目內容。");
             return;

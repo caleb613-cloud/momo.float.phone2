@@ -1,7 +1,7 @@
 // lib/character-worldbook-transfer.ts
 // 角色卡連同掛載的世界書一起匯出／匯入。
 // 匯出：把這個角色自己綁的世界書（角色預設＋各 App 專屬）整本放進卡的 worldBooks 欄位，記下綁在哪裡。
-// 匯入：逐本建立世界書再綁回角色；同名且內容一樣就沿用既有那本，同名但內容不同另存「名稱（2）」，
+// 匯入：逐本建立世界書再綁回角色；同名且內容、開關都一樣就沿用既有那本，不一樣就另存「名稱（2）」，
 // 既有的世界書與綁定一律不覆蓋、不刪除。沒有 worldBooks 欄位的舊卡照舊匯入。
 
 import { uniqueCopyName, normalizeImportName } from "./batch-import";
@@ -12,6 +12,7 @@ import {
     saveBindingConfig,
     saveWorldBooks,
 } from "./settings-storage";
+import { isWorldBookActive, loadWorldBookGroups, type WorldBookGroup } from "./worldbook-groups";
 import type { BindingConfig, BindingSlot, CharacterBinding, WorldBookConfig, WorldBookEntry } from "./settings-types";
 
 /** 卡裡的一本世界書：Float 自家格式的書＋綁定位置。 */
@@ -24,7 +25,6 @@ export type CardWorldBook = {
     bind: { defaults: boolean; apps: string[]; appendApps?: string[] };
 };
 
-const MAX_CARD_BOOKS = 30;
 const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** 這個角色自己綁的世界書（不含全域與 App 共用預設），供匯出角色卡用。 */
@@ -32,6 +32,7 @@ export function collectCharacterWorldBooks(
     characterId: string,
     config: BindingConfig = loadBindingConfig(),
     allBooks: WorldBookConfig[] = loadWorldBooks(),
+    groups: WorldBookGroup[] = loadWorldBookGroups(),
 ): CardWorldBook[] {
     const binding = config.characterBindings.find(b => b.characterId === characterId);
     if (!binding) return [];
@@ -56,7 +57,8 @@ export function collectCharacterWorldBooks(
         out.push({
             name: book.name,
             ...(book.description ? { description: book.description } : {}),
-            ...(book.enabled === false ? { enabled: false } : {}),
+            // 分組不跟著卡走：整組關掉的書，卡上直接記成關閉
+            ...(isWorldBookActive(book, groups) ? {} : { enabled: false }),
             entries: (book.entries || []).map(entry => ({ ...entry })),
             bind,
         });
@@ -73,7 +75,7 @@ export function readCardWorldBooks(cardJson: string | null): CardWorldBook[] {
     const src = isRec(obj.data) && Array.isArray(obj.data.worldBooks) ? obj.data : obj;
     if (!Array.isArray(src.worldBooks)) return [];
     const out: CardWorldBook[] = [];
-    for (const raw of src.worldBooks.slice(0, MAX_CARD_BOOKS)) {
+    for (const raw of src.worldBooks) {
         if (!isRec(raw) || !Array.isArray(raw.entries)) continue;
         // 條目沿用世界書匯入的同一套解析（含進階欄位與使用場合）
         let parsed: WorldBookConfig | null = null;
@@ -132,6 +134,7 @@ export function planRestoreCharacterWorldBooks(
     books: WorldBookConfig[],
     config: BindingConfig,
     makeBook: (name: string) => WorldBookConfig,
+    groups: WorldBookGroup[] = loadWorldBookGroups(),
 ): { books: WorldBookConfig[]; config: BindingConfig; result: RestoreWorldBooksResult } {
     const nextBooks = [...books];
     const result: RestoreWorldBooksResult = { created: 0, reused: 0, bookIds: [] };
@@ -139,10 +142,19 @@ export function planRestoreCharacterWorldBooks(
     const appAdd = new Map<string, string[]>();
     const appendApps = new Set<string>();
 
+    // 覆蓋匯入：角色已經在同樣的地方掛著這本，就照手機上現在的開關
+    const own = config.characterBindings.find(b => b.characterId === characterId);
+    const alreadyBound = (id: string, bind: CardWorldBook["bind"]) =>
+        (!bind.defaults || !!own?.defaults?.worldBookIds?.includes(id))
+        && bind.apps.every(appId => !!own?.appOverrides?.[appId]?.worldBookIds?.includes(id));
+
     for (const card of cardBooks) {
         const key = normalizeImportName(card.name);
         const sig = entriesSignature(card.entries);
-        const same = nextBooks.find(b => normalizeImportName(b.name) === key && entriesSignature(b.entries) === sig);
+        // 「名稱（2）」也算同名：之前因為開關不同另存的那本，再匯入時才認得回來
+        const matches = nextBooks.filter(b => [b.name, b.name.replace(/（\d+）\s*$/, "")].some(n => normalizeImportName(n) === key) && entriesSignature(b.entries) === sig);
+        const same = matches.find(b => alreadyBound(b.id, card.bind))
+            ?? matches.find(b => isWorldBookActive(b, groups) === (card.enabled !== false));
         let id: string;
         if (same) {
             id = same.id;

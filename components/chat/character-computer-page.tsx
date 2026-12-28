@@ -51,7 +51,7 @@ export function CharacterComputerPage({ characterId, characterName, onClose }: {
     const [busyFile, setBusyFile] = useState("");
     // 大檔案拉取耗時可能超過 iOS 分享卡的使用者啟用視窗：失敗時攥住 blob 待二次點選
     const [readySave, setReadySave] = useState<{ blob: Blob; name: string } | null>(null);
-    const [preview, setPreview] = useState<{ name: string; kind: "text" | "image"; content: string; truncated?: boolean } | null>(null);
+    const [preview, setPreview] = useState<{ name: string; path: string; kind: "text" | "image"; content: string; truncated?: boolean } | null>(null);
 
     const load = useCallback(async (target: string) => {
         setLoading(true);
@@ -111,10 +111,10 @@ export function CharacterComputerPage({ characterId, characterName, onClose }: {
         try {
             if (IMAGE_EXT.test(name)) {
                 const data = await agentComputerRequest<{ base64: string }>("read_base64", workspace, { path: filePath });
-                setPreview({ name, kind: "image", content: `data:${mimeFor(name)};base64,${data.base64}` });
+                setPreview({ name, path, kind: "image", content: `data:${mimeFor(name)};base64,${data.base64}` });
             } else {
                 const data = await agentComputerRequest<{ content: string; truncated: boolean }>("read", workspace, { path: filePath, maxChars: 50000 });
-                setPreview({ name, kind: "text", content: data.content, truncated: data.truncated });
+                setPreview({ name, path, kind: "text", content: data.content, truncated: data.truncated });
             }
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
@@ -215,7 +215,7 @@ export function CharacterComputerPage({ characterId, characterName, onClose }: {
                         </div>
                         <div className="modal-footer" data-ui="modal-footer">
                             <button className="ui-btn" onClick={() => setPreview(null)}>關閉</button>
-                            <button className="ui-btn ui-btn-primary" onClick={() => { void downloadFile(preview.name, path); }}>儲存</button>
+                            <button className="ui-btn ui-btn-primary" onClick={() => { void downloadFile(preview.name, preview.path); }}>儲存</button>
                         </div>
                     </div>
                 </div>

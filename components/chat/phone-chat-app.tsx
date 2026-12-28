@@ -114,8 +114,10 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
         hydrateChatStorage().then(() => {
             setDbReady(true);
             // Resolve initial session after hydration
-            if (initialSessionId) {
-                const s = loadChatSessions().find(s => s.id === initialSessionId);
+            // 讀的時候可能已經改去別間、或回列表了：照最新的
+            const wanted = prevInitSessionId.current;
+            if (wanted) {
+                const s = loadChatSessions().find(s => s.id === wanted);
                 if (s) setActiveSession(s);
             }
         });

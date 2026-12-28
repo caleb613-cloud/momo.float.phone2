@@ -91,7 +91,10 @@ function removeActionRanges(text: string, ranges: Array<{ start: number; end: nu
     return result;
 }
 
-function collectActionBlocks(text: string, requireClosingTag: boolean, ignoreHeader?: RegExp): {
+/** 這三種不用寫對象；開頭後面黏著別的字（[訊息通知]）又沒有收尾，就是一般的標題，不是動作 */
+const PLAIN_TAGS = new Set(["朋友圈", "訊息", "私信"]);
+
+function collectActionBlocks(text: string, ignoreHeader?: RegExp): {
     actions: ActionTag[];
     ranges: Array<{ start: number; end: number }>;
 } {
@@ -106,10 +109,14 @@ function collectActionBlocks(text: string, requireClosingTag: boolean, ignoreHea
 
         const contentStart = openTagPattern.lastIndex;
         const closingTag = `[/${parsed.type}]`;
-        const closingStart = text.indexOf(closingTag, contentStart);
+        let closingStart = text.indexOf(closingTag, contentStart);
+        // 收尾之前又開了一個同樣的：那個收尾是後面那個的，這一個沒寫收尾
+        for (const next of text.slice(contentStart, Math.max(contentStart, closingStart)).matchAll(/\[([^\]\n]+)\]/g)) {
+            if (parseActionHeader(next[1])?.type === parsed.type) { closingStart = -1; break; }
+        }
 
         if (closingStart < 0) {
-            if (requireClosingTag) continue;
+            if (PLAIN_TAGS.has(parsed.type) && parsed.target && !/[\s"：:]/.test(match[1].slice(match[1].lastIndexOf(parsed.type) + parsed.type.length)[0] ?? " ")) continue;
 
             // 沒寫收尾：到下一個動作為止；朋友圈、評論、回覆遇到空行也停（空行後面是下一則訊息，不能一起收走）。
             // 訊息、私信本來就會用空行分好幾則，照舊收到底，免得私訊的後半段跑到別的地方
@@ -133,7 +140,7 @@ function collectActionBlocks(text: string, requireClosingTag: boolean, ignoreHea
 
         const end = closingStart + closingTag.length;
         const content = text.slice(contentStart, closingStart).trim();
-        actions.push({ ...parsed, content, rawText: text.slice(match.index, end) });
+        if (content) actions.push({ ...parsed, content, rawText: text.slice(match.index, end) });
         ranges.push({ start: match.index, end });
         openTagPattern.lastIndex = end;
     }
@@ -162,26 +169,14 @@ export function parseActionTags(text: string, options?: { ignoreHeader?: RegExp 
     cleanText: string;
     actions: ActionTag[];
 } {
-    let cleanText = text;
-
     // Normalize smart/curly quotes to ASCII quotes for reliable matching.
     // 簡體動作標籤（[评论]/[回复]/[消息]/[群消息]）先正規化為繁體，否則
     // parseActionHeader 認不到、dispatch 永遠拿不到簡體動作（死碼）。
     const normalized = normalizeSimplifiedText(normalizeActionQuotes(text));
-    const closed = collectActionBlocks(normalized, true, options?.ignoreHeader);
-    const actions = closed.actions;
-    if (actions.length > 0) {
-        cleanText = removeActionRanges(normalized, closed.ranges).trim();
-    }
-
-    // Fallback: open tag without closing tag (AI omitted [/TAG])
-    // 有些寫了收尾、有些沒寫時也要收：不然沒寫的那個會以原文出現在聊天裡
-    const remaining = actions.length > 0 ? cleanText : normalized;
-    const open = collectActionBlocks(remaining, false, options?.ignoreHeader);
-    if (open.actions.length > 0) {
-        actions.push(...open.actions);
-        cleanText = removeActionRanges(remaining, open.ranges).trim();
-    }
+    // 一次照順序收：有收尾、沒收尾（AI 漏寫）的都算，先寫的先做
+    const { actions, ranges } = collectActionBlocks(normalized, options?.ignoreHeader);
+    // 剩下的話照原文留著：只是為了認標記才換過引號，字數一樣就從原文上剪掉
+    let cleanText = ranges.length > 0 ? removeActionRanges(normalized.length === text.length ? text : normalized, ranges).trim() : text;
 
     // Strip action shells (AI hallucination cleanup)
     cleanText = stripEmptyActionShells(cleanText);
@@ -288,9 +283,20 @@ export async function dispatchActions(
  * Returns null to skip the action if actor not found.
  */
 function resolveActorContext(action: ActionTag, context: ActionContext): ActionContext | null {
-    if (!action.actor) return context;
     const chars = loadCharacters();
-    const found = chars.find(c => c.name === action.actor);
+    // 等的時候這個角色刪掉了：不做，也不替他重建私聊（名單整個空的可能只是還沒讀進來）
+    const here = (id: string) => chars.length === 0 || chars.some(c => c.id === id);
+    if (!action.actor) return here(context.characterId) ? context : null;
+    // 正在說話的就是他：同名的別人不算
+    if (chars.some(c => c.id === context.characterId && c.name === action.actor)) return context;
+    // 群聊一段裡可能寫到別的成員；其他地方只有他自己，寫別人的名字是越界
+    if (context.sourceEngine !== "group_chat") {
+        console.warn(`[ActionParser] Actor "${action.actor}" is not the speaker, skipping action`);
+        return null;
+    }
+    const members = loadChatSessions().find(session => session.id === context.sessionId)?.participantIds;
+    const named = chars.filter(c => c.name === action.actor && (!members || members.includes(c.id)));
+    const found = named.length === 1 ? named[0] : undefined;
     if (!found) {
         console.warn(`[ActionParser] Actor "${action.actor}" not found, skipping action`);
         return null;

@@ -1,5 +1,6 @@
 // lib/currency.ts — 聊天錢包、紅包、轉帳顯示的幣別：照所在地（現實世界設定的城市／國家），沒設、虛構地名或在台灣都只顯示「$」。
 // 只決定顯示用的符號與名稱，不換算、不改存著的金額。
+import { roundMoney } from "./number-draft";
 import { loadRealWorldSettings } from "@/lib/real-world/types";
 import { readGeoCache } from "@/lib/real-world/weather";
 
@@ -107,7 +108,7 @@ export function resolveUserCurrency(): CurrencyInfo {
 
 /** 顯示金額：符號＋千分位。decimals 不給就保留原本的小數（最多 2 位）。 */
 export function formatCurrencyAmount(amount: number, currency: CurrencyInfo = DEFAULT_CURRENCY, decimals?: number): string {
-  const safe = Number.isFinite(amount) ? amount : 0;
+  const safe = Number.isFinite(amount) ? (decimals == null ? roundMoney(amount) : amount) : 0;
   const body = Math.abs(safe).toLocaleString("zh-TW", decimals == null
     ? { maximumFractionDigits: 2 }
     : { minimumFractionDigits: decimals, maximumFractionDigits: decimals });

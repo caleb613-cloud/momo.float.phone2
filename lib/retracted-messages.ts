@@ -26,6 +26,11 @@ export function withoutUnseenRetractions<T extends Retractable>(history: readonl
     return history.filter((message, i) => !message.isRetracted || seen[i]);
 }
 
+/** 給裝進來的 App 看的內容：收回的只剩「收回了」這件事，原文、圖片、附帶資料都不給 */
+export function contentForApps<T extends Pick<ChatMessage, "content" | "isRetracted" | "mediaData">>(message: T): Pick<ChatMessage, "content" | "mediaData"> {
+    return message.isRetracted ? { content: "", mediaData: undefined } : { content: String(message.content ?? ""), mediaData: message.mediaData };
+}
+
 export function unseenRetractionText(who: string): string {
     return `${who || "對方"}剛才傳了一則訊息又收回了，內容沒有看到。禁止猜內容或假裝看到，也不必特別追問。`;
 }

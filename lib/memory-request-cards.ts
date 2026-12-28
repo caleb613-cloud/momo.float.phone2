@@ -2,5 +2,5 @@
 import type { ToolResult } from "./tool-executor";
 
 export function pendingMemoryRequests(results: readonly ToolResult[]): NonNullable<ToolResult["pendingRequest"]>[] {
-  return results.flatMap(result => result.pendingApproval && result.pendingRequest ? [result.pendingRequest] : []);
+  return results.flatMap(result => result.pendingApproval && result.pendingRequest ? [result.pendingRequest, ...(result.morePendingRequests ?? [])] : []);
 }

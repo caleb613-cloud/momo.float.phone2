@@ -4,9 +4,11 @@
 // 名片訊息只存名字（contactCardName），渲染時即時解析——這樣未建檔的
 // 名片在使用者現場生成檔案後，所有同名舊名片自動變為可新增狀態。
 
+import { isToolFlowMessage } from "./tool-flow-message";
 import { loadCharacters } from "./character-storage";
 import { loadChatContacts, loadChatMessages, type ChatMessage } from "./chat-storage";
 import { loadCharacterWorldGroups } from "./character-world-storage";
+import { withHiddenBlocksFolded } from "./hidden-blocks";
 import type { Character } from "./character-types";
 
 export function normalizeContactName(name: string): string {
@@ -20,7 +22,10 @@ export type ResolvedContactCard = {
     isContact: boolean;
 };
 
-/** 按推薦人所在世界解析名片名字（別的世界允許同名，不跨界匹配）。 */
+/**
+ * 按推薦人所在世界解析名片名字（別的世界允許同名，不跨界匹配）。
+ * 同世界有好幾個同名的：先看誰和推薦人有關係，再取最早建立的，不跟著角色列表的順序換人。
+ */
 export function resolveContactCard(recommenderCharacterId: string, contactName: string): ResolvedContactCard {
     const normalized = normalizeContactName(contactName);
     if (!normalized) return { character: null, isContact: false };
@@ -28,9 +33,16 @@ export function resolveContactCard(recommenderCharacterId: string, contactName: 
     const characters = loadCharacters();
     const group = loadCharacterWorldGroups().find(g => g.memberIds.includes(recommenderCharacterId));
     const memberIds = new Set(group?.memberIds ?? []);
-    const character = characters.find(c =>
+    const sameName = characters.filter(c =>
         memberIds.has(c.id) && normalizeContactName(c.name || "") === normalized
-    ) ?? null;
+    );
+    const related = (id: string) => !!group?.relations.some(r =>
+        (r.fromCharacterId === recommenderCharacterId && r.toCharacterId === id)
+        || (r.toCharacterId === recommenderCharacterId && r.fromCharacterId === id));
+    const order = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+    const character = sameName.sort((a, b) =>
+        Number(related(b.id)) - Number(related(a.id)) || order(a.createdAt || "", b.createdAt || "") || order(a.id, b.id)
+    )[0] ?? null;
 
     if (!character) return { character: null, isContact: false };
     const isContact = loadChatContacts().some(contact => contact.characterId === character.id);
@@ -38,9 +50,9 @@ export function resolveContactCard(recommenderCharacterId: string, contactName: 
 }
 
 function messageHistoryLine(msg: ChatMessage, recommenderName: string): string | null {
-    if (msg.role !== "user" && msg.role !== "assistant") return null;
+    if ((msg.role !== "user" && msg.role !== "assistant") || msg.isRetracted || isToolFlowMessage(msg)) return null;
     const speaker = msg.role === "user" ? "使用者" : recommenderName;
-    const text = (msg.content || msg.mediaData?.label || "").trim();
+    const text = (msg.content ? withHiddenBlocksFolded(msg).content : msg.mediaData?.label || "").trim();
     if (!text) return null;
     return `${speaker}：${text.slice(0, 200)}`;
 }
@@ -54,10 +66,13 @@ export function buildChatContextExcerpt(
     maxChars = 1400,
 ): string {
     const messages = loadChatMessages(sessionId);
-    if (messages.length === 0) return "";
-    const cardIndex = messages.findIndex(m => m.id === cardMessageId);
+    // 一則訊息在畫面上拆成好幾個氣泡時，後面幾個的編號是「原編號__display_1」
+    const sourceId = cardMessageId.replace(/__display_\w+$/, "");
+    const cardIndex = messages.findIndex(m => m.id === sourceId);
+    // 名片已經不在了：不拿後來的對話頂替
+    if (cardIndex === -1) return "";
     // 名片訊息之前的對話（含名片後緊跟的一兩條，推薦語常拆在名片前後）
-    const end = cardIndex === -1 ? messages.length : Math.min(messages.length, cardIndex + 3);
+    const end = Math.min(messages.length, cardIndex + 3);
     const start = Math.max(0, end - maxMessages);
     const lines: string[] = [];
     for (let i = start; i < end; i++) {

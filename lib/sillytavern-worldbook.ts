@@ -27,13 +27,15 @@ const isRec = (v: unknown): v is Rec => !!v && typeof v === "object" && !Array.i
 /** 酒館專有、Float 自家匯出不會出現的條目欄位。 */
 const ST_ENTRY_MARKERS = ["keysecondary", "secondary_keys", "selectiveLogic", "extensions", "vectorized", "characterFilter", "keys"];
 
+const isSillyTavernEntry = (e: unknown): e is Rec => isRec(e) && (Array.isArray(e.key) || ST_ENTRY_MARKERS.some((f) => f in e));
+
 /** 依形狀判斷是否為酒館世界書（字典式 entries 一定是酒館；陣列式要看條目欄位）。 */
 export function isSillyTavernWorldBook(obj: unknown): boolean {
     if (!isRec(obj)) return false;
     const entries = obj.entries;
     if (isRec(entries)) return true;
     if (Array.isArray(entries)) {
-        return entries.some((e) => isRec(e) && (Array.isArray(e.key) || ST_ENTRY_MARKERS.some((f) => f in e)));
+        return entries.some(isSillyTavernEntry);
     }
     return false;
 }
@@ -47,12 +49,12 @@ function toKeyList(v: unknown): string[] {
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SLASH_REGEX = /^\/(.+)\/([a-z]*)$/;
 
-/** 酒館的 /pattern/flags 鍵：任一把是正規式就整條改用正規式，其餘關鍵字跳脫成字面。 */
+/** 酒館的 /pattern/flags 鍵：任一把是正規式就整條改用正規式，其餘關鍵字跳脫成字面。一個詞裡面就有分隔符號的也走這條，才不會被拆成兩個。 */
 function joinKeys(keys: string[]): { key: string; useRegex: boolean } {
-    const anyRegex = keys.some((k) => SLASH_REGEX.test(k));
+    const anyRegex = keys.some((k) => SLASH_REGEX.test(k) || /[,，、]/.test(k));
     if (!anyRegex) return { key: keys.join(","), useRegex: false };
     return {
-        key: keys.map((k) => { const m = SLASH_REGEX.exec(k); return FLAGGED_REGEX_KEY.test(k) ? k : m ? m[1] : escapeRegExp(k); }).join(","),
+        key: keys.map((k) => { const m = SLASH_REGEX.exec(k); return FLAGGED_REGEX_KEY.test(k) ? k : m ? m[1] : escapeRegExp(k.normalize("NFKC")).replace(/,/g, "\\,"); }).join(","),
         useRegex: true,
     };
 }
@@ -136,6 +138,13 @@ function convertEntry(raw: Rec, fallbackUid: string): WorldBookEntry {
     return entry;
 }
 
+/** 單條匯入用：酒館格式的條目轉成 Float 條目（和整本匯入同一套）；不是酒館條目就原樣回傳。 */
+export function normalizeEntryImport(raw: unknown, uid: string): unknown {
+    if (!isSillyTavernEntry(raw)) return raw;
+    const hasText = typeof raw.content === "string" || typeof raw.comment === "string" || Array.isArray(raw.key ?? raw.keys);
+    return hasText ? convertEntry(raw, uid) : raw;
+}
+
 /** 轉換；形狀不符回傳 null。fallbackName：檔案沒有 name 時用（通常是檔名）。 */
 export function convertSillyTavernWorldBook(
     obj: unknown,
@@ -149,6 +158,7 @@ export function convertSillyTavernWorldBook(
     const name = typeof root.name === "string" && root.name.trim() ? root.name.trim() : fallbackName;
     const book = makeBook(name);
     if (typeof root.description === "string") book.description = root.description;
+    if (root.enabled === false) book.enabled = false;
     book.entries = rawEntries.filter(isRec).map((e) => convertEntry(e, makeUid()));
     return book;
 }
@@ -210,5 +220,6 @@ export function toSillyTavernWorldBook(book: WorldBookConfig): Rec {
             extensions,
         };
     });
-    return { name: book.name, description: book.description ?? "", entries };
+    // 酒館沒有整本開關，它會略過這一欄；匯回 Float 時照著關
+    return { name: book.name, description: book.description ?? "", ...(book.enabled === false ? { enabled: false } : {}), entries };
 }

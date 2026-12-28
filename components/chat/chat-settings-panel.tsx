@@ -283,6 +283,8 @@ function isSearchHiddenMessage(msg: ChatMessage): boolean {
         || msg.mediaType === "tool_result"
         || msg.mediaType === "tool_notice"
         || msg.mediaType === "memory_write_request"
+        // 他寫好、還沒送到的信：聊天室看不到，這裡也不列
+        || msg.mediaData?.letterEvent === "wrote"
         || Boolean(msg.nativeToolCalls?.length && !msg.content.trim());
 }
 

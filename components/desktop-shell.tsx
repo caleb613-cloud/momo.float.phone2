@@ -1,5 +1,6 @@
 "use client";
 
+import { contentForApps } from "@/lib/retracted-messages";
 import { settleSessionMemory } from "@/lib/chat-memory-settle";
 import { useMinuteClock, useVisibleInterval } from "@/lib/use-visible-timer";
 import { Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
@@ -385,12 +386,12 @@ function serializeCustomAppBackgroundMessage(message: ChatMessage): Record<strin
     id: message.id,
     sessionId: message.sessionId,
     role: message.role,
-    content: String(message.content ?? ""),
+    content: contentForApps(message).content,
     createdAt: message.createdAt,
     status: message.status,
     senderName: message.senderName,
     mediaType: message.mediaType,
-    mediaData: message.mediaData && typeof message.mediaData === "object" ? message.mediaData : undefined,
+    mediaData: message.mediaData && typeof message.mediaData === "object" ? contentForApps(message).mediaData : undefined,
     isRetracted: message.isRetracted === true,
     origin: message.origin,
   };

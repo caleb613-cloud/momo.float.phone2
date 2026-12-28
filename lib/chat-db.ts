@@ -89,11 +89,15 @@ export async function initChatDb(): Promise<{
         }
 
         if (indexedDbHasData) {
-            const [messages, sessions, contacts] = await Promise.all([
-                chatDb.messages.toArray(),
-                chatDb.sessions.toArray(),
-                chatDb.contacts.toArray(),
-            ]);
+            // 上次搬到一半斷掉：舊的還在的那幾張表，把少的補進來
+            const data = {
+                messages: await finishTableMigration(LS_MESSAGES_KEY, chatDb.messages, await chatDb.messages.toArray()),
+                sessions: await finishTableMigration(LS_SESSIONS_KEY, chatDb.sessions, await chatDb.sessions.toArray()),
+                contacts: await finishTableMigration(LS_CONTACTS_KEY, chatDb.contacts, await chatDb.contacts.toArray()),
+            };
+            const { messages, sessions, contacts } = data;
+            // 還有沒搬完的：先不記成搬好了，下次打開再補
+            if ([LS_MESSAGES_KEY, LS_SESSIONS_KEY, LS_CONTACTS_KEY].some(key => window.localStorage.getItem(key))) return data;
             // 標記寫失敗（localStorage 配額滿）只是效能問題，絕不能連帶
             // 丟棄已讀出的 IndexedDB 資料。
             markMigrated();
@@ -102,10 +106,10 @@ export async function initChatDb(): Promise<{
         }
 
         // First run after migration: move localStorage data → IndexedDB
+        const rawMessages = window.localStorage.getItem(LS_MESSAGES_KEY);
+        const rawSessions = window.localStorage.getItem(LS_SESSIONS_KEY);
+        const rawContacts = window.localStorage.getItem(LS_CONTACTS_KEY);
         try {
-            const rawMessages = window.localStorage.getItem(LS_MESSAGES_KEY);
-            const rawSessions = window.localStorage.getItem(LS_SESSIONS_KEY);
-            const rawContacts = window.localStorage.getItem(LS_CONTACTS_KEY);
 
             const lsMessages: ChatMessage[] = rawMessages ? JSON.parse(rawMessages) : [];
             const lsSessions: ChatSession[] = rawSessions ? JSON.parse(rawSessions) : [];
@@ -114,18 +118,17 @@ export async function initChatDb(): Promise<{
             if (lsMessages.length > 0) {
                 await chatDb.messages.bulkPut(lsMessages);
             }
+            // 搬完一張就拿掉那張的舊資料：後面斷掉時，下次才知道還差哪幾張
+            window.localStorage.removeItem(LS_MESSAGES_KEY);
             if (lsSessions.length > 0) {
                 await chatDb.sessions.bulkPut(lsSessions);
             }
+            window.localStorage.removeItem(LS_SESSIONS_KEY);
             if (lsContacts.length > 0) {
                 await chatDb.contacts.bulkPut(lsContacts);
             }
-
-            // Mark as migrated and remove old localStorage data
-            window.localStorage.setItem(LS_MIGRATED_FLAG, "1");
-            window.localStorage.removeItem(LS_MESSAGES_KEY);
-            window.localStorage.removeItem(LS_SESSIONS_KEY);
             window.localStorage.removeItem(LS_CONTACTS_KEY);
+            markMigrated();
 
             console.log(`[ChatDB] Migrated from localStorage: ${lsMessages.length} messages, ${lsSessions.length} sessions, ${lsContacts.length} contacts`);
 
@@ -133,9 +136,9 @@ export async function initChatDb(): Promise<{
         } catch (err) {
             console.error("[ChatDB] Migration failed, falling back to localStorage:", err);
             // If migration fails, load from localStorage as fallback
-            const fallbackMessages: ChatMessage[] = safeParse(window.localStorage.getItem(LS_MESSAGES_KEY));
-            const fallbackSessions: ChatSession[] = safeParse(window.localStorage.getItem(LS_SESSIONS_KEY));
-            const fallbackContacts: ChatContact[] = safeParse(window.localStorage.getItem(LS_CONTACTS_KEY));
+            const fallbackMessages: ChatMessage[] = safeParse(rawMessages);
+            const fallbackSessions: ChatSession[] = safeParse(rawSessions);
+            const fallbackContacts: ChatContact[] = safeParse(rawContacts);
             return { messages: fallbackMessages, sessions: fallbackSessions, contacts: fallbackContacts };
         }
     }
@@ -146,6 +149,20 @@ export async function initChatDb(): Promise<{
         throw new Error("[ChatDB] Failed to load after 3 attempts");
     }
     return loaded;
+}
+
+/** 把這張表還留在舊儲存裡的補進來（已經有的以資料庫那份為準）；寫好了才拿掉舊的。寫不進去時這次先照樣看得到。 */
+async function finishTableMigration<T extends { id: string }>(key: string, table: { bulkPut: (rows: T[]) => PromiseLike<unknown> }, rows: T[]): Promise<T[]> {
+    const old = safeParse<T>(window.localStorage.getItem(key));
+    const have = new Set(rows.map(row => row.id));
+    const missing = Array.isArray(old) ? old.filter(row => row?.id && !have.has(row.id)) : [];
+    try {
+        if (missing.length > 0) await table.bulkPut(missing);
+        window.localStorage.removeItem(key);
+    } catch (err) {
+        console.warn("[ChatDB] Finishing migration failed, will retry next time:", err);
+    }
+    return missing.length > 0 ? [...rows, ...missing] : rows;
 }
 
 /** 寫遷移標記；失敗（如 localStorage 配額滿）只是效能問題，不應升級成資料事故。 */
@@ -212,7 +229,14 @@ const DB_BULK_PUT_CHUNK = 2000;
 export async function dbBulkPutMessages(msgs: ChatMessage[]): Promise<void> {
     if (msgs.length === 0) return;
     for (let start = 0; start < msgs.length; start += DB_BULK_PUT_CHUNK) {
-        await messageWrites.putMany(msgs.slice(start, start + DB_BULK_PUT_CHUNK));
+        try {
+            await messageWrites.putMany(msgs.slice(start, start + DB_BULK_PUT_CHUNK));
+        } catch (err) {
+            // 後面還沒輪到的也留著補寫：它們已經在畫面上，重新匯入會被當成有了
+            const rest = msgs.slice(start + DB_BULK_PUT_CHUNK);
+            if (rest.length > 0) await messageWrites.putMany(rest).catch(() => undefined);
+            throw err;
+        }
     }
 }
 

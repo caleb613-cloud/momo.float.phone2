@@ -1,13 +1,13 @@
 // 聊天裡的紅包和轉帳：收下、退回、收回、退款各只生效一次。
 // 一律先讀存著的那一則再決定：畫面手上的可能是舊的，照舊的做會重複退款。
 import { loadChatMessages, retractChatMessage, updateMessageMediaData, type ChatMessage } from "./chat-storage";
-import { MONEY_HINT, MONEY_TOO_BIG, plainDigits, readNumber } from "./number-draft";
+import { MONEY_HINT, MONEY_TOO_BIG, plainDigits, readNumber, roundMoney } from "./number-draft";
 import { creditWalletBalance, payWithWalletBalance } from "./wallet-storage";
 
 type MoneyData = NonNullable<ChatMessage["mediaData"]>;
 export type MoneyKind = "red_packet" | "transfer" | "payment_request";
 
-const cents = (value: unknown) => { const n = Number(value ?? 0); return Number.isFinite(n) ? Math.max(0, Math.round(n * 100)) : 0; };
+const cents = (value: unknown) => { const n = Number(value ?? 0); return Number.isFinite(n) ? Math.max(0, Math.round(roundMoney(n) * 100)) : 0; };
 const claimedCents = (data: MoneyData | undefined) => Object.values(data?.claimedAmounts ?? {}).reduce((sum, value) => sum + cents(value), 0);
 const isMoney = (m: ChatMessage) => m.mediaType === "red_packet" || m.mediaType === "transfer";
 /** 存著的那一則；已經刪掉就沒有，錢也不再動 */

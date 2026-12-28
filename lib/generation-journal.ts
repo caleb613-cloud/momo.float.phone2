@@ -190,6 +190,9 @@ export function giveBackInput(key: string, input: string): void {
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(GENERATION_INPUT_RECOVERED_EVENT, { detail: { key } }));
 }
 
+/** 只看不拿走：還放不回去時先留著 */
+export const peekRecoveredInput = (key: string): string => recoveredInputs.get(key) ?? "";
+
 export function takeRecoveredInput(key: string): string {
     const input = recoveredInputs.get(key) ?? "";
     recoveredInputs.delete(key);
