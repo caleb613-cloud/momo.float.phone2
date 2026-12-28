@@ -136,6 +136,31 @@ test("140 出錯的提示不當成聊天；整則包在程式碼框裡的只拿�
   assert.ok(!truncatedHistory.some(msg => msg.content.includes("換模型")));
 });
 
+test("140 斷線只收到半句：整理時標明後面不知道；只標那次回覆的最後一則，正常的和之後的不標", async () => {
+  const { id, sid } = newChar();
+  const { PARTIAL_REPLY_NOTICE } = await import("../../lib/chat-engine");
+  say(sid, "user", "約哪裡");
+  say(sid, "assistant", "先想一下。", { responseBatchId: "a" });
+  say(sid, "system", PARTIAL_REPLY_NOTICE, { mediaType: "tool_notice" });
+  say(sid, "assistant", "好。", { responseBatchId: "b" }); say(sid, "assistant", "到北站等我，改成", { responseBatchId: "b" });
+  say(sid, "assistant", "妳睡了嗎", { responseBatchId: "c" });
+  say(sid, "user", "嗯"); say(sid, "assistant", "晚安。", { responseBatchId: "d" });
+  const marked = lines(id).filter(line => line.includes("只收到前半"));
+  assert.equal(marked.length, 1); assert.match(marked[0], /到北站等我，改成（這則只收到前半/);
+  setModel(() => "[]");
+  const { runSummarizationPipeline } = await import("../../lib/memory-summarizer");
+  await runSummarizationPipeline(id, "阿澈");
+  assert.match(calls[0], /改成（這則只收到前半就斷了，後面說了什麼不知道）/);
+});
+
+test("140 收到一半 App 被關掉的那種提示也認得；整則沒收到的不亂標", async () => {
+  const { cutReplyIds } = await import("../../lib/chat-line-notes");
+  const { INTERRUPTED_PARTIAL_NOTICE, INTERRUPTED_EMPTY_NOTICE } = await import("../../lib/generation-recovery");
+  const row = (id: string, role: string, content: string) => ({ id, role, content, createdAt: "2026-12-20T02:00:00.000Z", ...(role === "system" ? { mediaType: "tool_notice" } : {}) }) as never;
+  assert.deepEqual([...cutReplyIds([row("n", "system", INTERRUPTED_PARTIAL_NOTICE), row("a", "assistant", "改成")])], ["a"]);
+  assert.deepEqual([...cutReplyIds([row("n", "system", INTERRUPTED_EMPTY_NOTICE), row("a", "assistant", "早")])], []);
+});
+
 test("141 他寫過的信：短期紀錄裡有完整內容，提到信名就對得上", async () => {
   const { id } = newChar();
   const { addOwnLetter } = await import("../../lib/future-letters");

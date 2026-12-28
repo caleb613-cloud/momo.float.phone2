@@ -20,6 +20,27 @@ export function withDeliveryNote(msg: Pick<ChatMessage, "role" | "status">, body
   return body.trim() ? `${body}\n${REJECTED}` : REJECTED;
 }
 
+const CUT_NOTICE = /^\s*⚠️[^\n]*收到一半[^\n]*下面/;
+const CUT_WITHIN_MS = 10 * 60_000;
+export const CUT_NOTE = "（這則只收到前半就斷了，後面說了什麼不知道）";
+/** 只收到前半的那幾則：提示寫在前面，斷掉的是那次回覆的最後一則 */
+export function cutReplyIds(messages: ReadonlyArray<Pick<ChatMessage, "id" | "role" | "content" | "mediaType" | "createdAt" | "responseBatchId" | "responseRoundId">>): Set<string> {
+  const ids = new Set<string>();
+  messages.forEach((notice, at) => {
+    if (!isTechnicalNotice(notice) || !CUT_NOTICE.test(notice.content)) return;
+    let last: (typeof messages)[number] | undefined;
+    for (let i = at + 1; i < messages.length && messages[i].role !== "user"; i++) {
+      const msg = messages[i];
+      if (msg.role !== "assistant") continue;
+      const turn = last?.responseRoundId ?? last?.responseBatchId;
+      if (last && turn ? (msg.responseRoundId ?? msg.responseBatchId) !== turn : Date.parse(msg.createdAt) - Date.parse(notice.createdAt) > CUT_WITHIN_MS) break;
+      last = msg;
+    }
+    if (last) ids.add(last.id);
+  });
+  return ids;
+}
+
 /** 模型把整則回覆包在程式碼框裡：只拿掉最外面那層；裡面還有別的框就不動 */
 export function unfenceReply(msg: Pick<ChatMessage, "role">, body: string): string {
   if (msg.role !== "assistant") return body;

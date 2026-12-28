@@ -8,7 +8,7 @@ import { getSystemInstructionPromptContent, isReadingDiscussMessage, isSystemIns
 import { buildGroupAdminBracketText } from "./group-admin";
 import { loadMomentPosts, loadMomentComments } from "./moments-storage";
 import type { MomentComment, MomentPost } from "./moments-types";
-import { isTechnicalNotice, quoteHead, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
+import { CUT_NOTE, cutReplyIds, isTechnicalNotice, quoteHead, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { presenceIn, wasEverIn } from "./group-membership";
 import { loadCharacters } from "./character-storage";
 import { resolveUserIdentity } from "./settings-storage";
@@ -304,6 +304,7 @@ export function loadNativeTimeline(
         // 進群前、離群後的內容他沒看到；拉他進群、移他出去的那則通知是他自己的事，留著
         const present = presenceIn(gs, messages, characterId, charName);
         const speakerName = (id: string | undefined) => { const from = messages.find(m => m.id === id); return from ? chars.find(c => c.id === from.senderCharacterId)?.name || from.senderName || "" : ""; };
+        const cut = cutReplyIds(messages);
         for (const msg of messages) {
             if (!present(msg.createdAt) && !(msg.mediaType === "group_admin_notice" && msg.mediaData?.adminTargetName === charName)) continue;
             if (msg.isRetracted) continue;
@@ -381,7 +382,7 @@ export function loadNativeTimeline(
             }
 
             if (!content.trim()) continue;
-            content = quoteHead(msg, (role, id) => role === "user" ? userName : speakerName(id)) + withDeliveryNote(msg, unfenceReply(msg, content));
+            content = quoteHead(msg, (role, id) => role === "user" ? userName : speakerName(id)) + withDeliveryNote(msg, unfenceReply(msg, content)) + (cut.has(msg.id) ? CUT_NOTE : "");
 
             entries.push({
                 id: msg.id,
@@ -398,6 +399,7 @@ export function loadNativeTimeline(
 
     if (session) {
         const messages = loadChatMessages(session.id);
+        const cut = cutReplyIds(messages);
         // 每則訊息最多產生一筆時間軸條目
         const visitDirectMessage = (msg: ChatMessage): void => {
             if (msg.isRetracted) return;
@@ -507,7 +509,7 @@ export function loadNativeTimeline(
             }
 
             if (!content.trim()) return;
-            content = quoteHead(msg, quoted => quoted === "user" ? userName : quoted === "assistant" ? charName : "") + withDeliveryNote(msg, unfenceReply(msg, content));
+            content = quoteHead(msg, quoted => quoted === "user" ? userName : quoted === "assistant" ? charName : "") + withDeliveryNote(msg, unfenceReply(msg, content)) + (cut.has(msg.id) ? CUT_NOTE : "");
 
             entries.push({
                 id: msg.id,
