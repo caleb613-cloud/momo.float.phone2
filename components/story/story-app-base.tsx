@@ -1816,7 +1816,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       const chatSession = activeGroup ? floatingChatSession : createOrGetSession(characterId);
       if (!chatSession) throw new Error("若沒有群聊建議先建一個群聊");
       // 圍觀群、被禁言：跟聊天室一樣不能說話，寫好的字留著
-      const blocked = groupSpeakBlock(chatSession);
+      const blocked = groupSpeakBlock(chatSession).replace("，只能點生成", ""); // 小手機裡沒有生成鈕
       if (blocked) { setFloatingChatDraft(text); throw new Error(blocked); }
       pushChatMessage({ sessionId: chatSession.id, role: "user", content: text, origin: "story_floating_phone" });
       setFloatingChatVersion((value) => value + 1);
@@ -2651,7 +2651,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
                     void handleFloatingChatSend();
                   }
                 }}
-                placeholder={activeGroup && !floatingChatSession ? floatingPhoneHint : "發訊息…"}
+                placeholder={activeGroup && !floatingGroupChatCandidates.length ? floatingPhoneHint : "發訊息…"}
                 disabled={floatingChatGenerating || Boolean(activeGroup && !floatingChatSession)}
               />
               <button type="button" onClick={() => { void handleFloatingChatSend(); }} disabled={!floatingChatDraft.trim() || floatingChatGenerating || Boolean(activeGroup && !floatingChatSession)} aria-label="傳送訊息">
