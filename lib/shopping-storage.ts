@@ -222,7 +222,8 @@ export function loadShoppingState(): ShoppingState {
       searchResult: normalizeSearchResult(parsed.searchResult),
       savedItems: normalizeArray(parsed.savedItems, normalizeProduct).slice(0, 80),
       cartItems: normalizeArray(parsed.cartItems, normalizeCartItem).slice(0, 80),
-      orders: normalizeArray(parsed.orders, normalizeOrder).slice(0, 80),
+      // 訂單不設上限：以前只讀最新 80 筆，更早還沒付、還沒到貨的會不見
+      orders: normalizeArray(parsed.orders, normalizeOrder),
       settings: {
         refreshPrompt: normalizeRefreshPrompt(settingsRaw.refreshPrompt),
         searchPrompt: normalizeSearchPrompt(settingsRaw.searchPrompt),

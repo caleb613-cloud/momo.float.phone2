@@ -24,6 +24,7 @@ type BlackMarketWalletResponse = {
 };
 
 type BlackMarketPurchaseResponse = BlackMarketWalletResponse & {
+  purchased?: boolean;
   theater?: unknown;
 };
 
@@ -33,10 +34,15 @@ type BlackMarketPurchasedResponse = {
   error?: string;
 };
 
+/** 伺服器有回應、但說不行；status 分得出是「沒有這一份」還是連線問題 */
+export class BlackMarketRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); this.name = "BlackMarketRequestError"; }
+}
+
 async function readJson<T>(response: Response): Promise<T> {
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data?.ok === false) {
-    throw new Error(serverErrorText(data?.error, response.status));
+    throw new BlackMarketRequestError(serverErrorText(data?.error, response.status), response.status);
   }
   return data as T;
 }
@@ -96,7 +102,9 @@ export async function deleteBlackMarketTheater(input: { id: string; authorId: st
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
-  return data.id || input.id;
+  // 回來的不是正常的結果：不知道刪了沒，不能說刪好了
+  if (!data.id) throw new Error("沒有收到刪除的結果，重新整理清單看看還在不在");
+  return data.id;
 }
 
 export async function fetchBlackMarketWallet(): Promise<BlackMarketWalletState> {
@@ -114,7 +122,8 @@ export async function checkInBlackMarketCloud(): Promise<BlackMarketWalletState>
 }
 
 export async function purchaseBlackMarketTheaterCloud(theaterId: string): Promise<{
-  wallet: BlackMarketWalletState;
+  /** 買到了但餘額這次沒讀到時沒有 */
+  wallet?: BlackMarketWalletState;
   theater?: unknown;
 }> {
   const data = await fetchJson<BlackMarketPurchaseResponse>("/api/black-market/purchase", {
@@ -122,7 +131,7 @@ export async function purchaseBlackMarketTheaterCloud(theaterId: string): Promis
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ theaterId }),
   });
-  if (!data.wallet) throw new Error(data.error || "夜間檔案購買失敗");
+  if (!data.wallet && !data.purchased) throw new Error(data.error || "夜間檔案購買失敗");
   return { wallet: data.wallet, theater: data.theater };
 }
 

@@ -216,7 +216,7 @@ export async function checkInBlackMarketCloud(account: AppAccount): Promise<Blac
 }
 
 export async function purchaseBlackMarketTheaterCloud(account: AppAccount, theaterId: string): Promise<{
-  wallet: BlackMarketWalletState;
+  wallet: BlackMarketWalletState | null;
   theater: unknown;
 }> {
   const result = await supabaseRestFetch<{ theater?: unknown }>("rpc/black_market_purchase_theater", {
@@ -228,7 +228,8 @@ export async function purchaseBlackMarketTheaterCloud(account: AppAccount, theat
     }),
   });
   if (!result.ok) throw new Error(mapBlackMarketCloudError(result.error));
-  const wallet = await loadBlackMarketCloudWallet(account);
+  // 已經成交了：餘額讀不到不能說成購買失敗
+  const wallet = await loadBlackMarketCloudWallet(account).catch(() => null);
   return { wallet, theater: result.data?.theater ?? null };
 }
 
