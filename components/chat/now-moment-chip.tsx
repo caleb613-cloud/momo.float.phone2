@@ -64,9 +64,13 @@ export function NowMomentChip({ characterId, characterName }: { characterId: str
     return [values, base].filter(Boolean).join("・");
   }, [open, characterId, result]);
 
+  /** 只認最後一次：關掉再開，先前那次晚回來的不蓋過新的 */
+  const loadSeq = useRef(0);
   const load = async (force: boolean) => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     const next = await getNowMoment(characterId, force);
+    if (seq !== loadSeq.current) return;
     setResult(next);
     setLoading(false);
   };

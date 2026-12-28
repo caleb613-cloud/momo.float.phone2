@@ -6,6 +6,7 @@
 // 不引用或改寫他說過的話；寫完整一兩句，不硬切成半句。快取以最後一則訊息為準。
 import { isToolFlowMessage } from "./tool-flow-message";
 import { toneRule } from "./tone-rule";
+import { clipText } from "./clip-text";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
@@ -38,7 +39,7 @@ const AFTER_MEET_WINDOW_MS = 1 * 60 * 60 * 1000;
  */
 export function resolveAfterOffline(input: { characterId: string; texting: boolean; offlineAt: number; lastAt: number; nowMs: number }): "meet" | "together" | null {
   const { characterId, texting, offlineAt, lastAt, nowMs } = input;
-  if (texting || !(offlineAt > lastAt) || nowMs - offlineAt >= AFTER_MEET_WINDOW_MS) return null;
+  if (texting || offlineAt > nowMs || !(offlineAt > lastAt) || nowMs - offlineAt >= AFTER_MEET_WINDOW_MS) return null;
   return !offlineNoMeeting(characterId) && meetingInviteAllowed(characterId) ? "meet" : "together";
 }
 
@@ -104,7 +105,8 @@ export function readNowCache(characterId: string, now = Date.now(), lastMsgId = 
   if ((entry.lastMsgId ?? "") !== lastMsgId) return null;
   if (lastText !== undefined && entry.lastText !== undefined && entry.lastText !== lastText) return null;
   if (scheduleKey !== undefined && entry.scheduleKey !== scheduleKey) return null;
-  return now - entry.fetchedAt < NOW_CACHE_TTL_MS ? entry : null;
+  const age = now - entry.fetchedAt;
+  return age >= 0 && age < NOW_CACHE_TTL_MS ? entry : null;
 }
 
 /**
@@ -118,7 +120,7 @@ export function getLatestStateValues(characterId: string): StateValue[] {
     const msgs = loadChatMessages(session.id, 40);
     for (let i = msgs.length - 1; i >= 0; i -= 1) {
       const m = msgs[i];
-      if (m.role === "assistant" && m.stateValues?.length) return m.stateValues;
+      if (m.role === "assistant" && !m.isRetracted && m.stateValues?.length) return m.stateValues;
     }
   } catch { /* 讀不到就當沒有 */ }
   return [];
@@ -184,7 +186,7 @@ const unquote = (t: string) => t.trim().replace(/^[「『"]|[」』"]$/g, "").tr
 export function splitNowOutput(raw: string): { line: string; mood?: string } {
   const text = raw.replace(/\r/g, "").trim();
   const moodMatch = text.match(/心情[:：]\s*([^\n]+)/);
-  const mood = moodMatch ? unquote(moodMatch[1]).slice(0, 40) : undefined;
+  const mood = moodMatch ? clipText(unquote(moodMatch[1]), 40) : undefined;
   const nowMatch = text.match(/此刻[:：]\s*([\s\S]*?)(?:\n\s*心情[:：]|$)/);
   const body = nowMatch ? nowMatch[1] : text.replace(/心情[:：][^\n]*/, "");
   return { line: unquote(body.replace(/\n+/g, " ")), mood: mood || undefined };
@@ -210,7 +212,7 @@ async function generateMoodOnly(
       { role: "system", content: `你在旁邊看著「${character.name}」。用一句 25 字內的話描述他現在的心情，第三人稱，繁體中文（台灣用語）。${toneRule()}不要引用或改寫任何對話，不是台詞，不要寫他在哪或在做什麼。只輸出那一句。` },
       { role: "user", content: [inner ? `他現在的內心（只用來判斷心情）：${inner}` : "", stateNow ? `他現在的狀態值（0～100，只用來判斷心情）：${stateNow}` : "", recent.length ? `最近幾句（只用來判斷氣氛）：\n${recent.join("\n")}` : ""].filter(Boolean).join("\n") },
     ], { temperature: 0.8, max_tokens: 80, label: character.name });
-    const mood = unquote((result.content ?? "").replace(/^心情[:：]/, "").split("\n")[0] ?? "").slice(0, 40);
+    const mood = clipText(unquote((result.content ?? "").replace(/^心情[:：]/, "").split("\n")[0] ?? ""), 40);
     if (mood) {
       writeNowCache(characterId, { line: "", schedule: "", fetchedAt: now.getTime(), lastMsgId: chat.lastId, lastText: chat.lastText, mood });
       return { line: "", timeLabel, source: "llm", mood };

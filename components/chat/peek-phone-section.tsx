@@ -150,6 +150,8 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
     setMessage("");
     const result = await generatePeek(characterId);
     setBusy(false);
+    // 等的時候已經關掉：不再打開給他看
+    if (!getPeekPrefs(characterId).enabled) return;
     if (!result.ok) {
       if (result.reason === "empty") {
         setMessage("勾選的項目目前沒有內容可看");

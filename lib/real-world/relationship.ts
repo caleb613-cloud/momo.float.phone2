@@ -6,6 +6,9 @@ export const RELATION_OPTIONS = ["朋友", "曖昧", "交往", "伴侶", "家人
 const ROMANTIC_LABELS = new Set<string>(["曖昧", "交往", "伴侶"]);
 const ROMANTIC_WORDS = /戀人|情侶|情人|男友|女友|男朋友|女朋友|老公|老婆|丈夫|妻子|愛人|戀愛|交往|曖昧|暗戀|告白|夫妻/;
 
+/** 「沒有交往」「不是情侶」：寫明不是的先拿掉，不能看到字眼就當成戀人 */
+const NOT_ROMANTIC = new RegExp(`(?:沒有?|不是|並不是|並非|從未|尚未|未曾|不算|無|非)(?:在|過|任何|談|談過|真的|正式|什麼|一般的)?(?:${ROMANTIC_WORDS.source})(?:過|中)?`, "g");
+
 export const MEET_OPTIONS: Array<{ id: Exclude<MeetMode, "">; label: string; desc: string }> = [
   { id: "yes", label: "可以見面", desc: "能實際見面、出門" },
   { id: "sometimes", label: "偶爾能見", desc: "平常線上，偶爾才見到" },
@@ -56,7 +59,7 @@ export function isRomanticRelationship(characterId: string): boolean {
   const cfg = charCfg(characterId);
   if (!cfg) return false;
   if (labelsOf(cfg).some(l => ROMANTIC_LABELS.has(l))) return true;
-  return ROMANTIC_WORDS.test(cfg.relationNote ?? "");
+  return ROMANTIC_WORDS.test((cfg.relationNote ?? "").replace(NOT_ROMANTIC, ""));
 }
 
 export function hasRelationship(characterId: string): boolean {
