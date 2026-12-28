@@ -1,5 +1,7 @@
 "use client";
 
+import { appStyle, saveAppStyle, savedAppStyle } from "@/lib/app-styles";
+import { StyleChoice } from "@/components/ui/style-choice";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   ArrowRight,
@@ -1288,6 +1290,9 @@ function SetupScreen({
   onStart: () => void;
 }) {
   const [promptEditorOpen, setPromptEditorOpen] = useState(false);
+  // 這一頁按過的優先（還沒選嘉賓也能先選）；沒按過就看第一位嘉賓上次選的
+  const [pickedStyle, setPickedStyle] = useState("");
+  const style = pickedStyle || (selectedCharacterIds[0] ? savedAppStyle("interview", selectedCharacterIds[0]).id : appStyle("interview", undefined).id);
   const [draftHostPrompt, setDraftHostPrompt] = useState(hostPrompt);
   const [draftMemoryPrompt, setDraftMemoryPrompt] = useState(memoryPrompt);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -1356,7 +1361,7 @@ function SetupScreen({
       )}
       footer={(
         <footer className="interview-foot">
-          <ActionBar label="開始錄製" note={missing} icon={<Mic size={16} strokeWidth={1.5} />} disabled={!ready} onClick={onStart} />
+          <ActionBar label="開始錄製" note={missing} icon={<Mic size={16} strokeWidth={1.5} />} disabled={!ready} onClick={() => { if (pickedStyle) saveAppStyle("interview", selectedCharacterIds, pickedStyle); onStart(); }} />
         </footer>
       )}
     >
@@ -1378,6 +1383,11 @@ function SetupScreen({
               <button type="button" key={chip} aria-pressed={theme === chip} onClick={() => onThemeChange(chip)}>{chip}</button>
             ))}
           </div>
+        </section>
+
+        <section>
+          <h2>聊法</h2>
+          <StyleChoice app="interview" className="interview-topics" value={style} onChange={(id) => { if (selectedCharacterIds.length) saveAppStyle("interview", selectedCharacterIds, id); setPickedStyle(id); }} />
         </section>
 
         <section>

@@ -181,6 +181,7 @@ import { checkPushCloudVersionDaily, markPushCloudReminded } from "@/lib/persona
 import { ErrorText } from "@/components/ui/error-text";
 import { settingsPageForMessage } from "@/lib/provider-error-text";
 import { recoverInterruptedGenerations } from "@/lib/generation-recovery";
+import { usePowerSave } from "@/lib/power-save";
 
 // 擋住自訂 App「要求回覆 → 回覆又觸發 App」的無限迴圈（整個頁面共用一份）。
 const appReplyChainGuard = createAppReplyChainGuard();
@@ -1448,6 +1449,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     }
     return `"AIVirtualPhoneUserFont", ${fallback}`;
   }, [draftTheme.fontFamily, fontDataUrl]);
+  const powerSave = usePowerSave();
   const cssOverrides = useMemo(
     () => collectCssOverrides(draftTheme),
     [draftTheme]
@@ -4348,7 +4350,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
               data-active-app={activeApp || ""}
               data-app={activeApp || ""}
               data-shadows={Number(draftTheme.cssOverrides["--desktop-global-shadow"] ?? (draftTheme.enableGlobalShadows ? "0.5" : "0")) > 0 ? "on" : "off"}
-              data-ui-motion={cssOverrides["--ui-motion"]}
+              data-ui-motion={powerSave ? "off" : cssOverrides["--ui-motion"]}
               data-type-mode={cssOverrides["--float-type-mode"] || "mixed"}
               data-font-weight={cssOverrides["--float-weight"]}
               data-leading={cssOverrides["--float-leading"]}
@@ -4528,7 +4530,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
               <NoticeMount
                 roomOpen={chatRoomOpen || showMiniChat}
                 shell={{
-                  "data-ui-motion": cssOverrides["--ui-motion"],
+                  "data-ui-motion": powerSave ? "off" : cssOverrides["--ui-motion"],
                   "data-type-mode": cssOverrides["--float-type-mode"] || "mixed",
                   "data-font-weight": cssOverrides["--float-weight"],
                   "data-custom-font": ["upload", "specified"].includes(fontDecision(Boolean(fontDataUrl), draftTheme, cssOverrides)) ? "" : undefined,

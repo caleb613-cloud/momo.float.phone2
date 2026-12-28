@@ -1,4 +1,6 @@
 "use client";
+import { appStyle } from "@/lib/app-styles";
+import { StyleChoice } from "@/components/ui/style-choice";
 import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { ArrowRight, BookOpen, Bug, Check, ChevronDown, ChevronLeft, Dices, Lock, LogOut, Map as MapIcon, MessageCircle, MoreHorizontal, Palette, RotateCcw, Save, Scroll, ScrollText, Search, Send, Store, Tent, X, Zap, type LucideIcon } from "lucide-react";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
@@ -495,6 +497,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
             }),
         },
         pacing: save.pacing,
+        style: save.style,
       };
 
       // 事件開場也帶上到目前為止的對話（之後每一輪本來就帶），不然開場那段會忘記剛剛發生什麼；不存進事件內容
@@ -1772,6 +1775,9 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                   <button key={val} type="button" aria-pressed={(save.pacing || "normal") === val} onClick={() => persistSave({ ...save, pacing: val })}>{label}</button>
                 ))}
               </div>
+
+              <h3>寫法</h3>
+              <StyleChoice app="adventure" className="adv-tags" even value={appStyle("adventure", save.style).id} onChange={style => persistSave({ ...save, style })} />
 
               {/* Manual summary button (for this world) */}
               <h3>冒險總結</h3>

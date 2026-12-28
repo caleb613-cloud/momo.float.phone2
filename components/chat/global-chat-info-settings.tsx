@@ -385,7 +385,7 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
                         <div className="menu-label-group"><span className="menu-label">傳入最近圖片</span><span className="menu-desc">所有私聊和群聊的預設視覺上下文數量</span></div>
                         <div className="menu-right gap-2">
                             <button className="ui-btn ui-btn-ghost h-11 w-11 p-0" onClick={() => changeVisionLimit(visionLimit - 1)} disabled={visionLimit <= 0}>-</button>
-                            <input type="number" min={0} max={MAX_VISION_IMAGE_PROMPT_LIMIT} value={visionLimit} onChange={event => changeVisionLimit(event.target.value)} className="ui-input h-8 text-center" style={{ width: 56, flex: "none" }} />
+                            <input type="number" min={0} max={MAX_VISION_IMAGE_PROMPT_LIMIT} value={visionLimit} onChange={event => changeVisionLimit(event.target.value)} className="ui-input num-field" />
                             <button className="ui-btn ui-btn-ghost h-11 w-11 p-0" onClick={() => changeVisionLimit(visionLimit + 1)} disabled={visionLimit >= MAX_VISION_IMAGE_PROMPT_LIMIT}>+</button>
                         </div>
                     </div>

@@ -1,0 +1,1097 @@
+/* 由 scripts/power-save-surfaces.mjs 產生，不要手改 */
+/* styles/chat-own-art.css */
+.chat-room-wrapper[data-room-back]:not(#_) > .page-body .chat-sys-msg:where([data-power-save] *) {
+  background-color: rgb(from var(--room-pill) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/chat-photo-art.css */
+:is(:is(html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"]) > .page-body) .chat-sys-msg:where([data-power-save] *) {
+  background-color: rgb(from var(--room-pill) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(:is(html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"])[data-photo-mist] > .page-body) .chat-sys-msg:where([data-power-save] *) {
+  background-color: rgb(from var(--room-pill) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"]) .room-sheet :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel):where([data-power-save] *) {
+  background-color: rgb(from var(--sheet-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000))) !important;
+}
+:is(html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"]) > .chat-custom-app-layer .chat-custom-app-shell:where([data-power-save] *) {
+  background-color: rgb(from var(--photo-tint) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(html:root:root:root .chat-info-root[data-photo] .chat-list-page.chat-info-sky) .modal-overlay :is(.modal-dialog, .modal-sheet, .chat-info-sheet):where([data-power-save] *) {
+  background-color: rgb(from var(--photo-tint) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000))) !important;
+}
+html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"] .room-sheet :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel):where([data-power-save] *) {
+  background: color-mix(in srgb, var(--photo-solid) 76%, transparent) !important;
+}
+
+/* styles/shopping.css */
+.shop-store .modal-dialog:where([data-power-save] *) {
+  background-color: rgb(from var(--shop-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/components.css */
+.modal-sheet:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.modal-dialog:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.modal-expand:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.binding-picker-dialog:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.g-dropdown:where([data-power-save] *) {
+  background-color: rgb(from var(--c-card) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.phone-shell .qa-header:where([data-power-save] *) {
+  background-color: rgb(from var(--qa-bg-canvas) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000))) !important;
+}
+.quick-action-popover:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 84%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.ui-icon-btn:where([data-power-save] *) {
+  background-color: rgb(from var(--c-card) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.ui-icon-btn[data-active="true"]:where([data-power-save] *) {
+  background-color: rgb(from var(--c-icon-active) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.multi-select-float-bar:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-card, #fff) 92%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.ui-toggle-row:where([data-power-save] *) {
+  background-color: rgb(from var(--c-card) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.ui-call-btn-muted:where([data-power-save] *) {
+  background-color: rgb(from rgba(255,255,255,0.15) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.ui-call-btn-muted[data-checked]:where([data-power-save] *) {
+  background-color: rgb(from rgba(255,255,255,0.3) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.ui-call-mic[data-state="idle"]:where([data-power-save] *) {
+  background-color: rgb(from rgba(255,255,255,0.2) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.ui-call-mic[data-state="idle-muted"]:where([data-power-save] *) {
+  background-color: rgb(from rgba(255,255,255,0.2) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.ui-call-mic[data-state="speaking"]:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-success) 90%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.ui-call-mic[data-state="busy"]:where([data-power-save] *) {
+  background-color: rgb(from rgba(255,255,255,0.1) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.ui-call-mic[data-state="text"]:where([data-power-save] *) {
+  background-color: rgb(from rgba(255,255,255,0.26) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-select-bar:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mem-undo-bar:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/phone-shell.css */
+.widget-delete-btn:where([data-power-save] *) {
+  background-color: rgb(from rgba(0, 0, 0, 0.55) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.edit-mode-edit:where([data-power-save] *),
+.edit-mode-done:where([data-power-save] *) {
+  background-color: rgb(from rgba(0, 0, 0, 0.45) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.widget-picker-sheet:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 93%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where([data-float-theme="dark"][data-float-dark="app"]) .widget-picker-sheet:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 80%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.folder-panel:where([data-power-save] *) {
+  background-color: rgb(from var(--folder-paint, var(--c-home-glass)) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/widgets.css */
+.phone-shell .icon-grid .wg-mood-bubble:where([data-power-save] *) {
+  background-color: rgb(from var(--widget-paint, var(--c-home-card)) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wg-mood-bubble:where([data-power-save] *) {
+  background-color: rgb(from var(--c-home-card) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/chat.css */
+.chat-inbox .g-dropdown:where([data-power-save] *) {
+  background-color: rgb(from var(--c-header-bg) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-tab-bar:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-card) 55%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-bottom-glass-bar:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-card) 78%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-input-bar:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-input, var(--c-page-body-bg)) 55%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-offline-turn:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-card) 56%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-sys-msg:where([data-power-save] *) {
+  background-color: rgb(from rgba(0,0,0,0.05) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-multi-select-bar:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-card) 92%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-generated-image-regen-badge:where([data-power-save] *) {
+  background-color: rgb(from rgba(0, 0, 0, 0.55) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-music-share-card:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-surface, rgba(255,255,255,0.06)) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-media-file-card:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-surface, rgba(255,255,255,0.06)) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-custom-app-shell:where([data-power-save] *) {
+  background-color: rgb(from var(--c-page-body-bg, #fff) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.reading-status-float:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 252, 237, 0.92) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.reading-footer:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 85%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.reading-nav-drawer:where([data-power-save] *) {
+  background-color: rgb(from var(--reading-warm-bg, #fffced) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.videocall-self-cam:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-page-body-bg) 20%, black) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.call-subtitle[data-role="user"]:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-success) 70%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.call-subtitle[data-role="assistant"]:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-overlay) 70%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.call-subtitle[data-interim]:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-success) 50%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.call-regenerate-btn:where([data-power-save] *) {
+  background-color: rgb(from rgba(20, 20, 24, 0.34) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.call-back-btn:where([data-power-save] *) {
+  background-color: rgb(from rgba(0, 0, 0, 0.28) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.call-back-btn:active:where([data-power-save] *) {
+  background-color: rgb(from rgba(0, 0, 0, 0.42) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.call-text-input-shell:where([data-power-save] *) {
+  background-color: rgb(from rgba(20, 20, 24, 0.34) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.feed-post-action-menu:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 96%, var(--c-page-body-bg)) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.feed-comment-modal-dialog:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 96%, var(--c-page-body-bg)) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.compose-modal:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.gcall-subtitle-bubble[data-role="user"]:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-success) 70%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.gcall-subtitle-bubble[data-role="assistant"]:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-bubble-other) 15%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.gcall-subtitle-bubble[data-interim]:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-success) 50%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.gcall-controls-bar:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 12%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.call-volume:where([data-power-save] *) {
+  background-color: rgb(from rgba(0, 0, 0, 0.26) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-room-wrapper .chat-sys-msg:where([data-power-save] *) {
+  background-color: rgb(from var(--chat-sheet) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-room-wrapper span.chat-sys-msg:where([data-power-save] *) {
+  background-color: rgb(from var(--c-input) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.chat-room-wrapper .chat-input-bar:where([data-power-save] *) {
+  background-color: rgb(from #ffffff r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000))) !important;
+}
+.watch-card:where([data-power-save] *) {
+  background-color: rgb(from var(--c-card, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where(.phone-shell) .chat-app .chat-tab-bar:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where(.phone-shell[data-app="chat"]) .chat-app .chat-tab-bar:where([data-power-save] *) {
+  background-color: rgb(from var(--ui-base-card) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+html[data-float-dark]:where([data-float-theme="dark"]) body .chat-room-wrapper.chat-viewport > .chat-input-bar[data-ui="input"]:where([data-power-save] *) {
+  background-color: rgb(from #102039 r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000))) !important;
+}
+
+/* styles/notice-bars.css */
+.chat-message-notice-bar:where([data-power-save] *),
+.incoming-call-bar:where([data-power-save] *) {
+  background: #e6ebf5;
+}
+:where(html[data-float-theme="dark"]) .chat-message-notice-bar:where([data-power-save] *),
+:where(html[data-float-theme="dark"]) .incoming-call-bar:where([data-power-save] *) {
+  background: #34383f;
+}
+
+/* styles/chat-tabbar.css */
+:is(.phone-shell .chat-app[data-dock] > .chat-tab-bar):where([data-power-save] *)::before {
+  background-color: rgb(from var(--dock-tint) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(.chat-app[data-own~="dock"]:not(#_) > .chat-tab-bar):where([data-power-save] *)::before {
+  background-color: rgb(from var(--own-paint-dock) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000))) !important;
+}
+.phone-shell .chat-app[data-dock] > .chat-tab-bar.chat-tab-bar:where([data-power-save] *) {
+  --dock-tint: rgb(64 70 94 / 97%) !important;
+}
+:where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell .chat-app[data-dock] > .chat-tab-bar.chat-tab-bar:where([data-power-save] *) {
+  --dock-tint: rgb(48 49 53 / 97%) !important;
+}
+.chat-app:is([data-own~="list"], [data-own~="listbody"], [data-own~="feed"], [data-own~="rows-dark"], [data-own~="card-dark"], [data-own~="post-dark"]):not([data-own~="dock"], #_) > .chat-tab-bar:where([data-power-save] *)::before {
+  background: var(--dock-page) !important;
+}
+
+/* styles/character.css */
+.cs-rail:where([data-power-save] *)::before {
+  background-color: rgb(from var(--cs-rail-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice:where([data-power-save] *) {
+  background-color: rgb(from rgb(46 48 66 / 40%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where([data-float-theme="dark"][data-float-dark="app"]) section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice:where([data-power-save] *) {
+  background-color: rgb(from rgb(52 58 67 / 52%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.char-app:where([data-power-save] *) {
+  --cs-rail-glass: rgb(42 50 78 / 97%) !important;
+}
+:where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell .char-app:where([data-power-save] *) {
+  --cs-rail-glass: rgb(48 49 53 / 97%) !important;
+}
+.char-app:where([data-power-save] *),
+.char-app :is(.cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note):where([data-power-save] *) {
+  --cs-sheet: rgb(52 54 72 / 92%) !important;
+}
+:root:not([data-float-theme="dark"][data-float-dark="app"]) .char-app :is(.cs-sheet, .wt-paper, .modal-dialog, .char-punched-hole-note):where([data-power-save] *) {
+  --cs-sheet: rgb(214 226 246 / 96%) !important;
+}
+
+/* styles/music.css */
+.music-tabs:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-surface) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-fab-add:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-surface) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-now-bar:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-surface) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-float:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-surface) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-playlist-play-all:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-accent-dim) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-settings-modal-dialog:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-surface-solid) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-queue-drawer:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-surface-solid) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-playlist-picker:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-surface-solid) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mini-app-titlebar:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-surface) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-settings-modal-dialog:where([data-power-save] *),
+.music-queue-drawer:where([data-power-save] *),
+.music-playlist-picker:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-tabbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(10, 11, 16, 0.92) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mp-social-btn:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-surface) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mcmt-input-bar:where([data-power-save] *) {
+  background-color: rgb(from rgba(10, 11, 16, 0.9) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mini-app-window:where([data-power-save] *) {
+  background-color: rgb(from rgba(17, 20, 31, 0.72) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mini-app-titlebar:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.05) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-tabbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(20, 23, 36, 0.82) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-now-bar:where([data-power-save] *) {
+  background-color: rgb(from rgba(20, 23, 36, 0.82) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-fab-add:where([data-power-save] *) {
+  background-color: rgb(from rgba(28, 32, 48, 0.85) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-float:where([data-power-save] *) {
+  background-color: rgb(from var(--c-music-surface) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-float[data-expanded]:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 92%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-now-bar:where([data-power-save] *) {
+  background-color: rgb(from rgba(12, 13, 18, 0.4) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mcmt-input-bar:where([data-power-save] *) {
+  background-color: rgb(from rgba(12, 13, 18, 0.5) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-fab-add:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-music-panel) 88%, var(--ui-iris)) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-tabbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(12, 13, 18, 0.4) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mini-app-window:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.92) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mini-app-window .mini-app-titlebar:where([data-power-save] *) {
+  background-color: rgb(from rgba(245, 247, 244, 0.95) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-bottom-dock:where([data-power-save] *) {
+  background-color: rgb(from rgba(12, 13, 18, 0.4) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-bottom-dock:where([data-power-save] *) {
+  background-color: rgb(from rgba(14, 14, 16, 0.4) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-app .music-fab-add:where([data-power-save] *) {
+  background-color: rgb(from var(--c-icon-active) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.music-app .music-bottom-dock:where([data-power-save] *) {
+  background-color: rgb(from var(--c-card) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where([data-float-theme="dark"][data-float-dark="app"]) .music-app .music-playlist-play-all:where([data-power-save] *) {
+  background-color: rgb(from var(--c-icon-active) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell :is(.music-settings-modal-overlay > .music-settings-modal-dialog, .music-player .music-queue-drawer, .music-player .music-playlist-picker):where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 90%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where([data-float-theme="dark"][data-float-dark="app"]) .mcmt-page .mcmt-input-bar:where([data-power-save] *) {
+  background-color: rgb(from var(--c-card) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell .mini-app-window:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell .mini-app-window .mini-app-titlebar:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where(html:not([data-float-theme="dark"])) .mcmt-input-bar:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 88%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where(html:not([data-float-theme="dark"])) .phone-shell :is(.music-settings-modal-overlay > .music-settings-modal-dialog, .music-player .music-queue-drawer, .music-player .music-playlist-picker):where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 80%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where(html:not([data-float-theme="dark"])) .music-app:where([data-own-accent]) .music-playlist-play-all:where([data-power-save] *) {
+  background-color: rgb(from var(--c-icon-active) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/mixology.css */
+.mix-menu:where([data-power-save] *) {
+  background-color: rgb(from var(--mix-sheet) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mix-sheet:where([data-power-save] *) {
+  background-color: rgb(from var(--mix-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mix-bgtune:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--mix-bg) 96%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mix-dock-drop:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--mix-bg) 72%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mix-toast:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--mix-bg) 95%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mix-confirm:where([data-power-save] *) {
+  background-color: rgb(from var(--mix-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mix-state-strip:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--mix-panel) 62%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mix-state-panel:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--mix-panel) 62%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mix-panel:not([data-plate="false"]):where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--mix-bg) 72%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mix-sheet:where([data-power-save] *),
+.mix-confirm:where([data-power-save] *) {
+  background-color: rgb(from var(--mix-sheet) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mix-toast:where([data-power-save] *) {
+  background-color: rgb(from var(--mix-sheet) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mix-bgtune:where([data-power-save] *) {
+  background-color: rgb(from var(--mix-sheet) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.mix-game-inputbar:where([data-power-save] *) {
+  background: color-mix(in srgb, var(--mix-bg) 86%, transparent);
+}
+
+/* styles/calendar.css */
+.calendar-icon-btn:where([data-power-save] *) {
+  background-color: rgb(from var(--c-calendar-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.calendar-pill-btn:where([data-power-save] *) {
+  background-color: rgb(from var(--c-calendar-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.calendar-month-scroll .calendar-pill-btn:where([data-power-save] *) {
+  background-color: rgb(from var(--c-calendar-paper) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.calendar-fab-menu:where([data-power-save] *) {
+  background-color: rgb(from var(--cal-modal) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.calendar-edit-modal:where([data-power-save] *) {
+  background-color: rgb(from var(--cal-modal) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.calendar-app-shell .calendar-fab-primary:where([data-power-save] *) {
+  background-color: rgb(from var(--c-icon-active) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.calendar-app-shell .calendar-float-bar .calendar-pill-btn:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/moments-art.css */
+:where(html:not([data-float-dark~="moments"])) .phone-shell .moments-art .moments-menu:where([data-power-save] *) {
+  background-color: rgb(from rgb(236 242 252 / 58%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where(html:not([data-float-dark~="moments"])) .moments-art .moment-art-actions .feed-post-action-menu:where([data-power-save] *) {
+  background-color: rgb(from var(--mo-pop) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where(html[data-float-theme="dark"]) .phone-shell .moments-art:is(.has-cover, .is-scrolled) .moments-menu:where([data-power-save] *) {
+  background-color: rgb(from var(--mo-pop) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where(html:not([data-float-theme="dark"])) .phone-shell .moments-art.moments-art.has-cover .moments-menu:where([data-power-save] *) {
+  background-color: rgb(from var(--own-panel, var(--own-card, rgb(240 244 252 / 72%))) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.phone-shell .moments-art:where([data-power-save] *),
+body > .moments-modal:where([data-power-save] *) {
+  --mo-panel: linear-gradient(#a9b4d4, #6b6c90);
+  --mo-pop: rgb(236 242 252 / 96%);
+}
+:where(html[data-float-theme="dark"]) .phone-shell .moments-art:where([data-power-save] *),
+:where(html[data-float-theme="dark"]) body > .moments-modal:where([data-power-save] *) {
+  --mo-panel: rgb(52 58 67 / 94%);
+  --mo-pop: rgb(52 58 67 / 94%);
+}
+
+/* styles/chat-list.css */
+:is(.phone-shell, .chat-info-root) .chat-list-page:where([data-power-save] *) {
+  --sky-panel: linear-gradient(#a9b4d4, #6b6c90);
+}
+:where([data-float-theme="dark"][data-float-dark="app"]) :is(.phone-shell, .chat-info-root) .chat-list-page:where([data-power-save] *) {
+  --sky-panel: rgb(52 58 67 / 94%);
+}
+
+/* styles/chat-sticker-art.css */
+:is(:root:not([data-float-theme="dark"]) .phone-shell .chat-app:not([data-own~="list"], [data-own~="listbody"], [data-own~="card"], [data-own~="var-card"], [data-own~="var-text-title"], [data-own~="var-text"], [data-own~="veil-light"], [data-own~="veil-dark"]) .chat-sky-inner .chat-sticker-page) :is(.sticker-pack-card, .sticker-pack-new, .sticker-library):where([data-power-save] *) {
+  background-color: rgb(from var(--st-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/chat-room-art.css */
+:is(:is(html:root:root:root:root .chat-room-wrapper[data-room-art]) > .page-body) .chat-sys-msg:where([data-power-save] *) {
+  background-color: rgb(from var(--room-received) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(:is(html:root:root:root:root .chat-room-wrapper[data-room-art]) > .page-body) .chat-offline-turn:where([data-power-save] *) {
+  background-color: rgb(from var(--room-card) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-room-art] > .page-body) .chat-sys-msg:where([data-power-save] *) {
+  background-color: rgb(from var(--room-pill) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+html:root:root:root:root:root .chat-room-wrapper[data-room-art] > .chat-day-float > .chat-day-stamp.chat-day-stamp.chat-sys-msg:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--room-shade) var(--float-shade, 58%), transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+html:root:root:root:root:root .chat-room-wrapper[data-room-back] > .chat-day-float > .chat-day-stamp.chat-day-stamp.chat-sys-msg:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--plate) 80%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/chat-call-art.css */
+[data-call-art] :is(.call-back-btn, .call-volume):where([data-power-save] *) {
+  background-color: rgb(from var(--ca-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] .call-back-btn:active:where([data-power-save] *) {
+  background-color: rgb(from rgb(255 255 255 / 40%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] :is(.call-subtitle, .gcall-subtitle-bubble)[data-role="assistant"]:where([data-power-save] *) {
+  background-color: rgb(from var(--ca-got) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] :is(.call-subtitle, .gcall-subtitle-bubble):is([data-role="user"], [data-interim]):where([data-power-save] *) {
+  background-color: rgb(from var(--ca-sent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] .call-text-input-shell:where([data-power-save] *) {
+  background-color: rgb(from var(--ca-field) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] .call-regenerate-btn:where([data-power-save] *) {
+  background-color: rgb(from var(--ca-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] :is(.ui-call-btn-muted, .ui-call-mic):where([data-power-save] *) {
+  background-color: rgb(from var(--ca-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] .ui-call-btn-muted[data-checked]:where([data-power-save] *) {
+  background-color: rgb(from rgb(246 247 250 / 92%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] .ui-call-mic[data-state="idle"]:where([data-power-save] *) {
+  background-color: rgb(from rgb(255 255 255 / 20%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] .ui-call-mic[data-state="busy"]:where([data-power-save] *) {
+  background-color: rgb(from var(--ca-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] .ui-call-mic[data-state="speaking"]:where([data-power-save] *) {
+  background-color: rgb(from rgb(222 132 82 / 88%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] .videocall-self-cam:where([data-power-save] *) {
+  background-color: rgb(from var(--ca-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art="own"] .ui-call-mic[data-state="idle"]:where([data-power-save] *) {
+  background-color: rgb(from var(--ca-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] .gcall-controls-bar:where([data-power-save] *) {
+  background-color: rgb(from var(--ca-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-call-art] .modal-dialog:where([data-power-save] *) {
+  background-color: rgb(from rgb(255 255 255 / 12%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.watch-overlay[data-call-art] .watch-error:where([data-power-save] *) {
+  background-color: rgb(from rgb(246 247 250 / 92%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.watch-overlay[data-call-art] .watch-btn:where([data-power-save] *) {
+  background-color: rgb(from var(--ca-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-float-theme="dark"] [data-call-art="sky"] .watch-status .watch-btn:where([data-power-save] *) {
+  background-color: rgb(from rgb(44 51 62 / 66%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.watch-overlay[data-call-art] .watch-card:where([data-power-save] *) {
+  background-color: rgb(from var(--ca-got) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.watch-overlay[data-call-art] > :is(.watch-caption-line, .watch-hint):where([data-power-save] *) {
+  background-color: rgb(from rgb(48 57 88 / 66%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where(html[data-float-theme="dark"]) .watch-overlay[data-call-art] > :is(.watch-caption-line, .watch-hint):where([data-power-save] *) {
+  background-color: rgb(from rgb(36 42 52 / 70%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.watch-overlay[data-call-art="sky"] :is(.watch-chat > .watch-hint, .watch-log-empty):where([data-power-save] *) {
+  background-color: rgb(from rgb(48 57 88 / 66%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where(html[data-float-theme="dark"]) .watch-overlay[data-call-art="sky"] :is(.watch-chat > .watch-hint, .watch-log-empty):where([data-power-save] *) {
+  background-color: rgb(from rgb(36 42 52 / 70%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(:root [data-call-art="photo"]) :is(.gcall-topbar, .call-name, .call-hint, .call-ended, .gcall-tile-name, .watch-title, .watch-lead, .watch-clock, .watch-history-label, .watch-log-empty, .watch-caption-line, .watch-hint, .watch-error):where([data-power-save] *) {
+  background-color: rgb(from var(--ca-under) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(:root [data-call-art="photo"]) .ui-call-btn-muted[data-checked]:where([data-power-save] *) {
+  background-color: rgb(from var(--photo-ink) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(:root [data-call-art="photo"]) .ui-call-mic:is([data-state="idle"], [data-state="idle-muted"], [data-state="text"], [data-state="busy"]):where([data-power-save] *) {
+  background-color: rgb(from var(--ca-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(:root [data-call-art="photo"]) .gcall-controls-bar :is(.ui-call-btn-muted, .ui-call-mic):where([data-power-save] *) {
+  background-color: rgb(from var(--photo-inner) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(:root [data-call-art="photo"]) .gcall-controls-bar .ui-call-btn-muted[data-checked]:where([data-power-save] *) {
+  background-color: rgb(from var(--photo-ink) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(:root [data-call-art="photo"]) .call-back-btn:active:where([data-power-save] *) {
+  background-color: rgb(from var(--photo-go) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(:root [data-call-art="photo"]) .modal-dialog.modal-dialog:where([data-power-save] *) {
+  background-color: rgb(from var(--photo-tint) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(:root [data-photo-mist][data-call-art="photo"]) .call-subtitle.call-subtitle.call-subtitle.call-subtitle[data-role="assistant"]:where([data-power-save] *),
+:is(:root [data-photo-mist][data-call-art="photo"]) .gcall-subtitle-bubble.gcall-subtitle-bubble[data-role="assistant"]:where([data-power-save] *),
+:is([data-photo-mist] [data-call-art="photo"].watch-overlay) .call-subtitle.call-subtitle.call-subtitle.call-subtitle[data-role="assistant"]:where([data-power-save] *),
+:is([data-photo-mist] [data-call-art="photo"].watch-overlay) .gcall-subtitle-bubble.gcall-subtitle-bubble[data-role="assistant"]:where([data-power-save] *) {
+  background-color: rgb(from var(--photo-mist) 40% 62% / var(--photo-mist-size) var(--photo-mist-mean) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(:root .watch-overlay[data-call-art="photo"]) > :is(.watch-caption-line, .watch-hint):where([data-power-save] *) {
+  background-color: rgb(from var(--ca-under) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/chat-sheets-art.css */
+:is(html:root:root:root:root .chat-room-wrapper[data-room-art]) .room-sheet :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel):where([data-power-save] *) {
+  background-color: rgb(from var(--sheet-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000))) !important;
+}
+:is(html:root:root:root:root .chat-room-wrapper[data-room-art]) > .chat-custom-app-layer .chat-custom-app-shell:where([data-power-save] *) {
+  background-color: rgb(from rgb(255 255 255 / 46%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(html:root:root:root:root:where([data-float-theme="dark"]) .chat-room-wrapper[data-room-art]) > .chat-custom-app-layer .chat-custom-app-shell:where([data-power-save] *) {
+  background-color: rgb(from rgb(255 255 255 / 12%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+html:root:root:root:root .chat-room-wrapper[data-room-art]:where([data-power-save] *) {
+  --sheet-glass: rgb(255 255 255 / 16%);
+}
+
+/* styles/package.css */
+.pkg-dialog:where([data-power-save] *),
+.pkg-notice:where([data-power-save] *) {
+  background-color: rgb(from var(--pkg-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/real-world.css */
+.rw-card:where([data-power-save] *) {
+  background-color: rgb(from var(--c-card) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/diary.css */
+.diary-generating-toast:where([data-power-save] *) {
+  background-color: rgb(from rgb(34 42 56 / 62%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/story.css */
+.story-more-menu:where([data-power-save] *) {
+  background-color: rgb(from var(--story-page) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.story-voice-notice:where([data-power-save] *) {
+  background-color: rgb(from rgba(30, 41, 59, 0.9) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.story-tail-editor-modal:where([data-power-save] *) {
+  background-color: rgb(from var(--c-story-card, var(--story-page)) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.story-mini-phone:where([data-power-save] *) {
+  background-color: rgb(from var(--story-cloth) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.story-dialog:where([data-power-save] *) {
+  background-color: rgb(from var(--c-story-card, var(--story-page)) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.story-ctx-menu:where([data-power-save] *) {
+  background-color: rgb(from var(--story-page) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.story-dialog:where([data-power-save] *),
+.story-tail-editor-modal:where([data-power-save] *) {
+  background-color: rgb(from var(--story-page) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.story-mini-phone:where([data-power-save] *) {
+  background-color: rgb(from var(--story-page) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.story-voice-notice:where([data-power-save] *) {
+  background-color: rgb(from var(--story-page) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.story-app-shell .modal-dialog:where([data-power-save] *) {
+  background-color: rgb(from var(--story-page) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.story-app-shell .modal-expand:where([data-power-save] *) {
+  background-color: rgb(from var(--story-page) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.story-app-shell.story-app-shell :is(.story-ctx-menu, .story-more-menu):where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--story-page) 97%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.story-app-shell :is(.story-dialog, .story-tail-editor-modal, .modal-dialog, .modal-expand, .story-mini-phone, .story-more-menu, .story-ctx-menu, .story-voice-notice):where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--story-page) 72%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/vn.css */
+:is(.vn-shell, .vna-skin) .modal-dialog:where([data-power-save] *),
+.vns-settings:where([data-power-save] *),
+.vn-end-card:where([data-power-save] *),
+.vna-naming-dialog:where([data-power-save] *) {
+  background-color: rgb(from var(--vn-ui-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.vn-menu:where([data-power-save] *) {
+  background-color: rgb(from var(--vn-ui-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.vn-history-panel:where([data-power-save] *),
+.vn-beats-panel:where([data-power-save] *),
+.vn-scene-picker:where([data-power-save] *) {
+  background-color: rgb(from var(--vn-ui-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.vn-ctx-menu:where([data-power-save] *) {
+  background-color: rgb(from var(--vn-ui-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/dwelling.css */
+.dwelling-char-picker:where([data-power-save] *) {
+  background-color: rgb(from rgba(10, 10, 13, 0.42) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.dwelling-loading-bar:where([data-power-save] *) {
+  background-color: rgb(from rgba(10, 10, 13, 0.42) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.dwelling-room-tabs:where([data-power-save] *) {
+  background-color: rgb(from rgba(10, 10, 13, 0.42) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.dw2-genbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(16, 16, 19, 0.7) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.dw2-sheet:where([data-power-save] *) {
+  background-color: rgb(from var(--dw-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.dwelling-detail-card:where([data-power-save] *) {
+  background-color: rgb(from var(--dw-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.dw-confirm-card:where([data-power-save] *) {
+  background-color: rgb(from var(--dw-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/checkphone.css */
+.cp-float-back:where([data-power-save] *),
+.cp-float-refresh:where([data-power-save] *),
+.cp-float-clear:where([data-power-save] *),
+.cp-float-settings:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.7) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-float-back:active:where([data-power-save] *),
+.cp-float-refresh:active:where([data-power-save] *),
+.cp-float-clear:active:where([data-power-save] *),
+.cp-float-settings:active:where([data-power-save] *) {
+  background-color: rgb(from rgba(0, 0, 0, 0.1) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-floating-controls :is(.cp-float-back, .cp-float-refresh, .cp-float-clear, .cp-float-settings):where([data-power-save] *) {
+  background-color: rgb(from var(--ui-surface) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-desktop-settings-popover:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-prompt-modal:where([data-power-save] *) {
+  background-color: rgb(from rgba(248, 248, 250, 0.96) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-modal-icon-container:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.1) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-messages-module .cp-float-back:where([data-power-save] *),
+.cp-messages-module .cp-float-refresh:where([data-power-save] *),
+.cp-messages-module .cp-float-clear:where([data-power-save] *) {
+  background-color: rgb(from rgba(40, 40, 44, 0.3) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-messages-module .cp-float-back:hover:where([data-power-save] *),
+.cp-messages-module .cp-float-refresh:hover:where([data-power-save] *),
+.cp-messages-module .cp-float-clear:hover:where([data-power-save] *) {
+  background-color: rgb(from rgba(50, 50, 56, 0.45) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-messages-module .cp-float-back:active:where([data-power-save] *),
+.cp-messages-module .cp-float-refresh:active:where([data-power-save] *),
+.cp-messages-module .cp-float-clear:active:where([data-power-save] *) {
+  background-color: rgb(from rgba(0, 0, 0, 0.4) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-messages-module .cp-float-clear:disabled:where([data-power-save] *),
+.cp-messages-module .cp-float-refresh:disabled:where([data-power-save] *) {
+  background-color: rgb(from rgba(20, 20, 24, 0.3) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-messages-appbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(20, 20, 24, 0.35) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-message-thread-card:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.14) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-message-detail-threadhead:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.1) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-phone-cyber-header:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.18) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-accordion-wrapper:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.14) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-phone-memo:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.08) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-memo-tape:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.15) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-memo-tape--thought:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.1) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-phone-detail-card:where([data-power-save] *) {
+  background-color: rgb(from rgba(26, 26, 30, 0.3) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-phone-tabbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.18) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-shopping-tabbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(245, 239, 234, 0.92) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-chat-tabbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(249, 242, 245, 0.9) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-xhs-profile-topbar.is-visible:where([data-power-save] *) {
+  background-color: rgb(from rgba(47, 48, 51, 0.96) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-reading-appbar .cp-float-back:where([data-power-save] *),
+.cp-reading-appbar .cp-float-refresh:where([data-power-save] *),
+.cp-reading-appbar .cp-float-clear:where([data-power-save] *) {
+  background-color: rgb(from #fff r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-reading-appbar .cp-float-refresh:where([data-power-save] *) {
+  background-color: rgb(from #fae389 r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-reading-tabbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 252, 237, 0.92) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-music-module .cp-float-back:where([data-power-save] *),
+.cp-music-module .cp-float-refresh:where([data-power-save] *),
+.cp-music-module .cp-float-clear:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.06) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-music-error-card:where([data-power-save] *) {
+  background-color: rgb(from hsl(var(--cp-music-panel-soft) / 0.5) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-music-track-list:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.025) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-weibo-tabbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(248, 246, 247, 0.94) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-telegram-bottom-nav:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.82) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-steam-appbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(8, 10, 16, 0.18) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-steam-module .cp-float-back:where([data-power-save] *),
+.cp-steam-module .cp-float-refresh:where([data-power-save] *),
+.cp-steam-module .cp-float-clear:where([data-power-save] *) {
+  background-color: rgb(from rgba(20, 24, 36, 0.6) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-youtube-appbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.96) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-x-appbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.86) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-x-bottom-nav:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.94) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-reddit-empty-appbar:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.88) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-reddit-profile-nav:where([data-power-save] *) {
+  background-color: rgb(from rgba(43, 111, 173, var(--cp-reddit-nav-opacity, 0)) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-reddit-bottom-nav:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.96) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-phone-tabbar:where([data-power-save] *) {
+  background-color: rgb(from #fdfdfc r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-messages-module .cp-float-back:where([data-power-save] *),
+.cp-messages-module .cp-float-refresh:where([data-power-save] *),
+.cp-messages-module .cp-float-clear:where([data-power-save] *) {
+  background-color: rgb(from #ffffff r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-messages-module .cp-float-back:hover:where([data-power-save] *),
+.cp-messages-module .cp-float-refresh:hover:where([data-power-save] *),
+.cp-messages-module .cp-float-clear:hover:where([data-power-save] *) {
+  background-color: rgb(from #fafafa r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-messages-module .cp-float-back:active:where([data-power-save] *),
+.cp-messages-module .cp-float-refresh:active:where([data-power-save] *),
+.cp-messages-module .cp-float-clear:active:where([data-power-save] *) {
+  background-color: rgb(from #eeeeec r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-accordion-wrapper:where([data-power-save] *),
+.cp-message-thread-card:where([data-power-save] *),
+.cp-phone-detail-card:where([data-power-save] *) {
+  background-color: rgb(from #ffffff r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-phone-memo:where([data-power-save] *) {
+  background-color: rgb(from #fafafa r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-memo-tape:where([data-power-save] *),
+.cp-memo-tape--thought:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.22) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-message-detail-threadhead:where([data-power-save] *) {
+  background-color: rgb(from #ffffff r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cp-history-modal:where([data-power-save] *) {
+  background-color: rgb(from var(--c-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/checkphone-art.css */
+.cph .cph-picker .modal-sheet:where([data-power-save] *) {
+  background-color: rgb(from var(--cph-paper) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cph .cp-history-modal:where([data-power-save] *),
+.cp-fullscreen-simulator :is(.cp-desktop-settings-popover,.cp-prompt-modal,.cp-modal-body,.modal-dialog):where([data-power-save] *) {
+  background-color: rgb(from var(--cp-sheet) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(.cp-fullscreen-inner[data-app-open]) :is(.cp-music-now-card, .cp-music-playlist-card):where([data-power-save] *) {
+  background-color: rgb(from #222c37 r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is([data-float-dark="app"] .cp-fullscreen-inner[data-app-open]) .cp-message-detail-threadhead:where([data-power-save] *) {
+  background-color: rgb(from var(--cp-control) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(.cp-fullscreen-inner[data-app-open] .cp-music-playlist-detail) .cp-music-inner-float:where([data-power-save] *) {
+  background-color: rgb(from var(--cp-surface) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(.cp-fullscreen-inner[data-app-open] .cp-music-playlist-detail) .cp-music-playlist-hero:where([data-power-save] *) {
+  background-color: rgb(from #41434c r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:is(:root:not([data-float-dark="app"]) .cp-fullscreen-inner[data-app-open]) .cp-music-inner-float:where([data-power-save] *) {
+  background-color: rgb(from var(--cp-page) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/game.css */
+.game-toast:where([data-power-save] *) {
+  background-color: rgb(from var(--gm-card-solid) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.game-runtime-floating-back:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.72) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.game-runtime-floating-back:hover:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.88) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.game-toast:where([data-power-save] *) {
+  background-color: rgb(from var(--gm-card-solid) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.game-detail-bottom-bar:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 250, 253, 0.84) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.game-studio-fab:where([data-power-save] *) {
+  background-color: rgb(from var(--gm-card-solid) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.game-bottom-tabs:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--gm-card-solid) 88%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+:where([data-float-theme="dark"][data-float-dark="app"]) .game-detail-bottom-bar:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 88%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/app-market.css */
+.custom-app-runner-capsule:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.42) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/reality-bridge.css */
+.rb-back:where([data-power-save] *),
+.rb-iconbtn:where([data-power-save] *) {
+  background-color: rgb(from var(--rb-glass) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.rb-modal:where([data-power-save] *) {
+  background-color: rgb(from var(--rb-modal) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.rb-dock:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.1) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/xiaohongshu.css */
+.xhs-app .cp-xhs-profile-topbar.is-visible:where([data-power-save] *) {
+  background-color: rgb(from var(--c-header-bg) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/world-builder.css */
+.wb-topbar-btn:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.08) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-topbar-btn:hover:not(:disabled):where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.15) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-placing-hint:where([data-power-save] *) {
+  background-color: rgb(from rgba(18, 17, 16, 0.72) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-model-loading-toast:where([data-power-save] *) {
+  background-color: rgb(from rgba(18, 17, 16, 0.72) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-model-loading-label:where([data-power-save] *) {
+  background-color: rgb(from rgba(18, 17, 16, 0.68) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-bottom-bar:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.04) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-float-panel:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.07) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-modal:where([data-power-save] *) {
+  background-color: rgb(from rgba(40, 38, 35, 0.92) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-light .wb-topbar-btn:where([data-power-save] *) {
+  background-color: rgb(from rgba(0, 0, 0, 0.06) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-light .wb-topbar-btn:hover:not(:disabled):where([data-power-save] *) {
+  background-color: rgb(from rgba(0, 0, 0, 0.12) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-light .wb-bottom-bar:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.6) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-light .wb-float-panel:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.85) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-light .wb-placing-hint:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.86) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-light .wb-model-loading-toast:where([data-power-save] *),
+.wb-light .wb-model-loading-label:where([data-power-save] *) {
+  background-color: rgb(from rgba(255, 255, 255, 0.76) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-avatar-tag:where([data-power-save] *) {
+  background-color: rgb(from rgba(18, 17, 16, 0.72) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.wb-avatar-card:where([data-power-save] *) {
+  background-color: rgb(from rgba(28, 26, 24, 0.92) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/cocreate.css */
+.cocreate-toast:where([data-power-save] *) {
+  background-color: rgb(from var(--cc-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cocreate-sheet:where([data-power-save] *) {
+  background-color: rgb(from var(--cc-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.cocreate-archive-dialog:where([data-power-save] *) {
+  background-color: rgb(from var(--cc-panel) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/qa.css */
+.qa-header:where([data-power-save] *) {
+  background-color: rgb(from var(--qa-bg-canvas) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.qa-icon-btn:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--qa-bg-surface) 70%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.qa-composer:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--qa-bg-surface) 62%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.qa-app-shell .qa-composer:where([data-power-save] *) {
+  background-color: rgb(from var(--qa-film) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/home-glass.css */
+@supports (color: rgb(from red r g b / 96%)) {
+.phone-shell[data-home-glass] .settings-inner :is(.multi-select-float-bar, .wb-select-bar, .mem-undo-bar):where([data-power-save] *) {
+  background-color: rgb(from rgb(from var(--bar) r g b / 96%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+}
+.phone-shell[data-home-glass] .ui-icon-btn[data-active="true"]:where([data-power-save] *) {
+  background-color: rgb(from var(--hg-pick) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.phone-shell[data-home-glass] .page-header-right .absolute.shadow-xl:where([data-power-save] *) {
+  background-color: rgb(from var(--hg-sheet, var(--c-panel)) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.phone-shell[data-home-glass="sky"] :is(.modal-dialog, .modal-sheet, .modal-expand, .binding-picker-dialog, .viewport-log-panel):where([data-power-save] *) {
+  background-color: rgb(from var(--hg-sheet) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000))) !important;
+}
+.phone-shell-wrap:has(.phone-shell[data-home-glass="sky"]) ~ .phone-shell-notice:where([data-power-save] *) {
+  background-color: rgb(from rgb(63 75 108 / 78%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+html:not([data-float-theme="dark"]) .phone-shell-wrap:has(.phone-shell[data-home-glass="sky"] > .phone-wallpaper:not([data-custom])) ~ .phone-shell-notice:where([data-power-save] *) {
+  background-color: rgb(from rgb(238 240 250 / 72%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+html[data-float-theme="dark"][data-float-dark="app"] .phone-shell-wrap:has(.phone-shell[data-home-glass="sky"] > .phone-wallpaper:not([data-custom])) ~ .phone-shell-notice:where([data-power-save] *) {
+  background-color: rgb(from rgb(84 89 97 / 54%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+.phone-shell-wrap:has(.phone-shell[data-home-glass="sky"][data-wallpaper-tone="light"]) ~ .phone-shell-notice:where([data-power-save] *) {
+  background-color: rgb(from rgb(247 249 253 / 94%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/game-hall.css */
+.game-hub-root .game-studio-fab:where([data-power-save] *) {
+  background-color: rgb(from var(--gh-pop) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+
+/* styles/night-desk.css */
+[data-float-theme="dark"][data-float-dark="app"] .phone-shell[data-app="resources"] .chat-tab-bar:where([data-power-save] *) {
+  background-color: rgb(from rgb(58 70 83 / 82%) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}
+[data-float-theme="dark"][data-float-dark="app"] .phone-shell[data-app="theme"] .ac-sheet:where([data-power-save] *) {
+  background-color: rgb(from color-mix(in srgb, var(--c-panel) 80%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
+}

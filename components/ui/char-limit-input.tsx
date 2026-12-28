@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { useEffect, useState } from "react";
 
 // 字數輸入：編輯期間允許清空、全選重輸，不做強制糾正；失焦或回車才落庫。
@@ -38,6 +39,8 @@ export function CharLimitInput(props: Props) {
     <label>
       <span>{label}</span>
       <input
+        className="num-field"
+        style={{ "--num-digits": 5 } as CSSProperties}
         type="number"
         min={50}
         max={10000}

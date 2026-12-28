@@ -114,7 +114,6 @@ const PLAIN_TOOL_DESC: Record<string, string> = {
     builtin_web_search: "上網搜尋，不用填金鑰",
     builtin_web_reader: "打開你貼的連結，讀裡面的內容",
     [REALITY_BRIDGE_CAPABILITY_ID]: "看你手機的電量、健康資料，也能執行你登記的捷徑",
-    [MEMORY_WRITE_CAPABILITY_ID]: "聊到重要的事當場記住。平常有自動整理，可以不開",
     [NOTE_WALL_CAPABILITY_ID]: "在公共便籤牆貼便籤",
     [MUSIC_CONTROL_CAPABILITY_ID]: "看你的歌單，幫你放歌、換歌",
     [CALENDAR_MANAGEMENT_CAPABILITY_ID]: "看和改他自己的行程",
@@ -1196,7 +1195,8 @@ export function ToolboxSettings() {
 
             <div className="flex flex-col gap-2">
                 {/* 角色電腦的開關收進 設定 → 角色電腦，與小坊的開關放在一處 */}
-                {internalCapabilities.filter(item => item.id !== AGENT_COMPUTER_CAPABILITY_ID && (NOTE_WALL_UI_ENABLED || item.id !== NOTE_WALL_CAPABILITY_ID)).map(item => {
+                {/* 寫入記憶搬到 記憶設定 → 自動整理（聊天時當場記住） */}
+                {internalCapabilities.filter(item => item.id !== AGENT_COMPUTER_CAPABILITY_ID && item.id !== MEMORY_WRITE_CAPABILITY_ID && (NOTE_WALL_UI_ENABLED || item.id !== NOTE_WALL_CAPABILITY_ID)).map(item => {
                     const summary = (
                         <div className="flex-1 flex flex-col gap-1 min-w-0">
                             <div className="flex items-center gap-[6px] min-w-0">

@@ -1,0 +1,26 @@
+/*
+ * 短數字框（天數、次數、秒數、則數、深度…）全站共用。只管大小和留白，顏色、邊線、圓角跟著各頁原本的。
+ * 高度由字級加上下 5px 撐出來（一般約 32px），字放大時一起長，數字不會被切掉。好按靠整列，不靠框大。
+ * --num-digits：最多幾位數，寬度照它算；沒給就是三位。
+ */
+.num-field.num-field {
+  box-sizing: border-box !important;
+  flex: none !important;
+  width: calc(var(--num-digits, 3) * .64em + 28px) !important;
+  min-width: 0 !important;
+  max-width: 100%;
+  padding-inline: 8px !important;
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+/* num-beside：跟選單、輸入框排在同一排的，高度照那一排原本的，只有寬度變小 */
+.num-field.num-field:not(.num-beside) {
+  height: auto !important;
+  min-height: 0 !important;
+  padding-block: 5px !important;
+  line-height: 1.5 !important;
+}
+.num-field::-webkit-outer-spin-button, .num-field::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+/* 欄位名稱在上面、數字框在下面的：靠左放，不撐滿 */
+label > .num-field, .flex-col > .num-field { align-self: flex-start; }

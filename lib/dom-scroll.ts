@@ -1,3 +1,5 @@
+import { isPowerSaving } from "./power-save";
+
 type ScrollBlock = "start" | "center" | "end" | "nearest";
 
 type ScrollWithinContainerOptions = {
@@ -13,7 +15,7 @@ export function scrollElementWithinContainer(
 ) {
     if (!container || !target) return;
 
-    const behavior = options.behavior ?? "auto";
+    const behavior = isPowerSaving() ? "auto" : options.behavior ?? "auto";
     const block = options.block ?? "nearest";
     const offsetTop = options.offsetTop ?? 0;
     const containerRect = container.getBoundingClientRect();

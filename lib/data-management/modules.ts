@@ -13,6 +13,8 @@ const RESERVED_LOCAL_STORAGE_KEYS = [
   RESTORE_PENDING_LS_KEY,
   // 深淺色：這台裝置的偏好，清快取時也不刪
   "float_color_scheme_v1",
+  // 省電模式：同上
+  "float_power_save_v1",
 ];
 
 // Never put the credential used to reach the cloud inside that same cloud
@@ -465,6 +467,9 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_story_scheme_repo_v1",
           "ai_phone_story_groups_v1",
           "ai_phone_story_novel_schemes_added_v1",
+          "float_story_daily_scheme_added_v1",
+          // 各 App 每位角色選的寫法（攻略本、漫卷、日記、在場）
+          "float_app_styles_v1",
           "story-active-page-map-v1",
           "story-last-active-character-id",
           "story-last-active-target-v1",

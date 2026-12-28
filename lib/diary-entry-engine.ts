@@ -14,6 +14,7 @@ import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
+import { appStyleRule, savedAppStyle } from "./app-styles";
 import { formatDiaryEntryContext, parseDiaryEntryContent, type ParsedDiaryEntry } from "./diary-entry-utils";
 import type { DiaryEntry, DiaryEntryTrigger } from "./diary-entry-types";
 import { beginDiaryGeneration, endDiaryGeneration, isDiaryGenerating } from "./diary-generating-tracker";
@@ -100,6 +101,7 @@ async function resolveDiaryEntryGeneration(
   // 自己的目標與心情基調（私聊、朋友圈都有）：日記寫「最近狀態」時有依據
   const drive = [buildGoalsPromptLine(character.id), buildMoodPromptLine(character.id)].filter(Boolean).join("\n");
   if (drive) messages.push({ role: "system", content: `### 自己的近況\n${drive}` });
+  messages.push({ role: "system", content: appStyleRule("diary", savedAppStyle("diary", character.id)) });
   const ownLength = lengthLimitRule("diary", "這一篇日記的文字合計");
   if (ownLength) messages.push({ role: "system", content: ownLength });
   return { character, apiConfig, preset, regexes, messages, userName };

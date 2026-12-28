@@ -6,7 +6,7 @@
 // 空間清出來或連線恢復後補寫；同一筆後來又寫過，就以後來的為準。
 
 import type Dexie from "dexie";
-import { classifyStorageError, isIndexedDbMissing, reportStorageFailure, reportStorageRecovered } from "./storage-health";
+import { classifyStorageError, isIndexedDbMissing, reportStorageFailure, reportStorageRecovered, type StorageFailureKind } from "./storage-health";
 
 type Op<T> = { type: "put"; value: T } | { type: "delete" };
 
@@ -32,6 +32,44 @@ export async function readWithReopen<R>(db: Dexie, read: () => Promise<R>, delay
 function reopen(db: Dexie): void {
     // 下一次讀寫會自己重新開啟
     try { db.close({ disableAutoOpen: false }); } catch { /* 本來就關著 */ }
+}
+
+/** 這麼久還沒寫完、也沒有失敗：當成連線卡死（iPhone 切到背景再回來常這樣），重開後補寫。筆數多的多等一下 */
+let _stallMs = (rows: number): number => Math.min(60_000, 12_000 + rows * 20);
+/** 測試用；回傳還原 */
+export function setStallForTest(ms: number): () => void {
+    const before = _stallMs;
+    _stallMs = () => ms;
+    return () => { _stallMs = before; };
+}
+
+class StalledWriteError extends Error {
+    name = "TimeoutError";
+    constructor() { super("寫入一直沒有回應"); }
+}
+
+/** 等 work；太久就丟 StalledWriteError。之後才有結果的交給 late，不再影響這一次。 */
+function orStall<R>(work: Promise<R>, rows: number, late: (ok: boolean) => void): Promise<R> {
+    return new Promise((resolve, reject) => {
+        let over = false;
+        let timer: ReturnType<typeof setTimeout>;
+        const arm = () => {
+            const ms = _stallMs(rows);
+            const from = Date.now();
+            timer = setTimeout(() => {
+                // 頁面剛才在背景被凍住：時間不算，回來再給一次機會
+                if ((typeof document !== "undefined" && document.hidden) || Date.now() - from > ms * 1.5 + 1_000) { arm(); return; }
+                over = true;
+                reject(new StalledWriteError());
+            }, ms);
+            (timer as { unref?: () => void }).unref?.();
+        };
+        arm();
+        work.then(
+            value => { clearTimeout(timer); if (over) late(true); else resolve(value); },
+            err => { clearTimeout(timer); if (over) late(false); else reject(err); },
+        );
+    });
 }
 
 const _dirty = new Set<DurableTable<never>>();
@@ -81,6 +119,11 @@ function track<R>(rows: number, work: Promise<R>): Promise<R> {
     return work;
 }
 
+let _failedRounds = 0;
+let _failedKind: StorageFailureKind = "unavailable";
+/** 補寫過還是寫不進去：是哪一種（空間滿了、連不上）；都存好了就是 null */
+export const stuckWrites = (): StorageFailureKind | null => _failedRounds > 0 && _dirty.size > 0 ? _failedKind : null;
+
 /** 正在寫的加起來是一大批 */
 export const hasBusyWrites = (): boolean => _activeRows >= BUSY_ROWS;
 
@@ -129,6 +172,8 @@ export function retryPendingWrites(): Promise<void> {
         for (const table of [..._dirty]) await table.flush();
     })().finally(() => {
         _flushing = null;
+        _failedRounds = _dirty.size === 0 ? 0 : _failedRounds + 1;
+        announceBusy();
         if (_dirty.size === 0) {
             _delay = RETRY_MIN_MS;
             reportStorageRecovered();
@@ -156,7 +201,10 @@ export class DurableTable<T> {
     private keep: Set<string> | null = null;
     private seq = 0;
     private inFlight = 0;
-    private lastSeq = new Map<string, number>();
+    /** 還有寫入在路上時，每一筆最新要存的是哪一份 */
+    private latest = new Map<string, { seq: number; op: Op<T> }>();
+    /** 卡住、還沒有結果的寫入有幾批 */
+    private stalled = 0;
     private lastReplaceSeq = 0;
     private needsReopen = false;
 
@@ -199,20 +247,20 @@ export class DurableTable<T> {
         const ops = values.map(value => [this.keyOf(value), { type: "put", value }] as [string, Op<T>]);
         this.pending.clear();
         this.keep = null;
-        for (const [key] of ops) this.lastSeq.set(key, seq);
+        for (const [key, op] of ops) this.latest.set(key, { seq, op });
         this.inFlight += 1;
         try {
-            await this.db.transaction("rw", this.table, async () => {
+            await this.guarded(this.db.transaction("rw", this.table, async () => {
                 await this.table.clear();
                 await this.table.bulkPut(values);
-            });
+            }), ops, true);
             for (const [key] of ops) this.onSaved?.(key);
             this.settle();
         } catch (err) {
             if (this.lastReplaceSeq === seq) {
                 // 這段時間裡別的寫入可能已經成功，它們的主鍵也要留著
-                this.keep = new Set([...ops.map(([key]) => key), ...this.lastSeq.keys(), ...this.pending.keys()]);
-                for (const [key, op] of ops) if (this.lastSeq.get(key) === seq) this.pending.set(key, op);
+                this.keep = new Set([...ops.map(([key]) => key), ...this.latest.keys(), ...this.pending.keys()]);
+                for (const [key, op] of ops) if (this.latest.get(key)?.seq === seq) this.pending.set(key, op);
             }
             this.fail(err);
             throw err;
@@ -226,22 +274,51 @@ export class DurableTable<T> {
     private async commit(ops: Array<[string, Op<T>]>): Promise<void> {
         const seq = ++this.seq;
         for (const [key, op] of ops) {
-            this.lastSeq.set(key, seq);
+            this.latest.set(key, { seq, op });
             this.pending.delete(key);
             if (op.type === "put") this.keep?.add(key);
         }
         this.inFlight += 1;
         try {
-            await this.run(ops);
+            await this.guarded(this.run(ops), ops, false);
             for (const [key] of ops) this.onSaved?.(key);
             this.settle();
         } catch (err) {
             if (this.lastReplaceSeq < seq) {
-                for (const [key, op] of ops) if (this.lastSeq.get(key) === seq) this.pending.set(key, op);
+                for (const [key, op] of ops) if (this.latest.get(key)?.seq === seq) this.pending.set(key, op);
             }
             this.fail(err);
             throw err;
         }
+    }
+
+    /** 卡住太久就當成失敗；後來才寫成的，不能讓它蓋掉更新的那份 */
+    private guarded(work: Promise<unknown>, ops: Array<[string, Op<T>]>, whole: boolean): Promise<unknown> {
+        return orStall(work, ops.length, ok => {
+            this.stalled -= 1;
+            if (ok) this.arrivedLate(new Map(ops), whole);
+            this.forget();
+        }).catch(err => {
+            if (err instanceof StalledWriteError) this.stalled += 1;
+            throw err;
+        });
+    }
+
+    private arrivedLate(written: Map<string, Op<T>>, whole: boolean): void {
+        for (const [key, op] of written) if (this.pending.get(key) === op) { this.pending.delete(key); this.onSaved?.(key); }
+        // 整批替換會先清空：後來才寫的每一筆都要再補一次，不只重複的那幾筆
+        for (const [key, { op }] of this.latest) {
+            const old = written.get(key);
+            if (old ? old !== op : whole && op.type === "put") this.pending.set(key, op);
+        }
+        if (this.pending.size > 0) { _dirty.add(this as unknown as DurableTable<never>); schedule(QUICK_RETRY_MS); }
+        else if (!this.keep) _dirty.delete(this as unknown as DurableTable<never>);
+        if (_dirty.size === 0) { _failedRounds = 0; announceBusy(); }
+        announce();
+    }
+
+    private forget(): void {
+        if (this.inFlight === 0 && this.stalled === 0) this.latest.clear();
     }
 
     private async run(ops: Array<[string, Op<T>]>): Promise<void> {
@@ -268,7 +345,7 @@ export class DurableTable<T> {
 
     private settle(): void {
         this.inFlight -= 1;
-        if (this.inFlight === 0) this.lastSeq.clear();
+        this.forget();
         if (this.pending.size === 0 && !this.keep && _dirty.delete(this as unknown as DurableTable<never>)) announce();
     }
 
@@ -284,6 +361,7 @@ export class DurableTable<T> {
         announce();
         listenOnce();
         const kind = classifyStorageError(err);
+        _failedKind = kind;
         if (kind !== "full") this.needsReopen = true;
         if (_flushing) {
             reportStorageFailure(err, this.db.name);
@@ -304,13 +382,37 @@ export class DurableTable<T> {
         }
         const keep = this.keep;
         if (keep) {
+            // 整批替換：清掉多的和寫進新的同一筆交易，不會只換一半
+            const ops = [...this.pending];
             try {
-                await this.db.transaction("rw", this.table, async () => {
+                await this.guarded(this.db.transaction("rw", this.table, async () => {
+                    const gone = ops.filter(([, op]) => op.type === "delete").map(([key]) => key);
+                    const stale = [...(await this.table.toCollection().primaryKeys()).filter(key => !keep.has(key)), ...gone];
+                    if (stale.length > 0) await this.table.bulkDelete(stale);
+                    const puts = ops.flatMap(([, op]) => op.type === "put" ? [op.value] : []);
+                    if (puts.length > 0) await this.table.bulkPut(puts);
+                }), ops, false);
+                if (this.keep === keep) this.keep = null;
+                for (const [key, op] of ops) if (this.pending.get(key) === op) { this.pending.delete(key); this.onSaved?.(key); }
+            } catch (err) {
+                if (classifyStorageError(err) === "unavailable") {
+                    _failedKind = "unavailable";
+                    this.needsReopen = true;
+                    reportStorageFailure(err, this.db.name);
+                    return;
+                }
+            }
+        }
+        // 空間不夠一次換完：先清掉多的，再放得下多少放多少
+        if (keep && this.keep === keep) {
+            try {
+                await this.guarded(this.db.transaction("rw", this.table, async () => {
                     const stale = (await this.table.toCollection().primaryKeys()).filter(key => !keep.has(key));
                     if (stale.length > 0) await this.table.bulkDelete(stale);
-                });
+                }), [], false);
                 if (this.keep === keep) this.keep = null;
             } catch (err) {
+                _failedKind = classifyStorageError(err);
                 this.needsReopen = classifyStorageError(err) !== "full";
                 reportStorageFailure(err, this.db.name);
                 return;

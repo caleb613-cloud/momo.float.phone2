@@ -3,7 +3,7 @@
 import { LengthSettings } from "@/components/settings/length-settings";
 import { loadLengthLimits } from "@/lib/length-limits";
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, createContext, type CSSProperties, type ReactNode } from "react";
-import { Activity, Bell, Check, ChevronRight, CloudUpload, Database, FileText, Fingerprint, Globe, HardDrive, LetterText, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MapPin, MessageSquare, Mic, PanelRightClose, UserCircle, Wrench, X, Zap } from "lucide-react";
+import { Activity, BatteryMedium, Bell, Check, ChevronRight, CloudUpload, Database, FileText, Fingerprint, Globe, HardDrive, LetterText, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MapPin, MessageSquare, Mic, PanelRightClose, UserCircle, Wrench, X, Zap } from "lucide-react";
 import { ConfirmDialog } from "./ui/modal";
 import { useAccount } from "@/lib/account-context";
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
@@ -31,6 +31,7 @@ import { useHomeGlass } from "./ui/use-home-glass";
 import { RealWorldApp } from "@/components/real-world/real-world-app";
 import { OfflinePushSettingsPage } from "@/components/chat/user-profile-panel";
 import { GlassIcon } from "./ui/glass-icon";
+import { savePowerSave, usePowerSave } from "@/lib/power-save";
 import { FloatBallAppearance } from "./settings/float-ball-appearance";
 import { Toggle } from "./ui/form";
 import { loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
@@ -279,6 +280,12 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         onNotice(next ? "已開啟懸浮球貼邊收攏" : "已關閉懸浮球貼邊收攏");
     }, [onNotice]);
 
+    const powerSave = usePowerSave();
+    const handlePowerSaveChange = (next: boolean) => {
+        if (!savePowerSave(next)) { onNotice("這台裝置存不了這個設定"); return; }
+        onNotice(next ? "已開啟省電模式" : "已關閉省電模式");
+    };
+
     /** 一列入口：圖示、名稱、說明、目前狀態（讀本機資料，不連網） */
     const linkRow = (id: typeof SETTINGS_MENU[number]["id"] | "realworld", status?: string) => {
         const item = id === "realworld" ? REAL_WORLD_ITEM : SETTINGS_MENU.find(entry => entry.id === id)!;
@@ -443,6 +450,12 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 {linkRow("realworld")}
                                 {linkRow("toolbox")}
                                 {linkRow("agentComputer")}
+                            </div>
+                        </section>
+                        <section className="settings-section">
+                            <h3 className="settings-menu-section-title">這台裝置</h3>
+                            <div className="menu-group settings-paper">
+                                {toggleRow(BatteryMedium, "省電模式", "停掉動畫和毛玻璃，保活與通知照常", powerSave, handlePowerSaveChange)}
                             </div>
                         </section>
                         {/* 微信、LINE 接入只放在「通知 › 轉到其他聊天軟體」 */}
