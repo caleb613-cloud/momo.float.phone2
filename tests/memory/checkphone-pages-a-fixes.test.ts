@@ -208,6 +208,21 @@ test("郵件、外送的時間：閏日不變成三月一日，明天的不寫�
     assert.match(takeout("2024-12-31T01:00:00+08:00"), /今天/); assert.match(takeout("2024-12-30T01:00:00+08:00"), /昨天/);
 });
 
+test("購物車負的單價當折抵：訂單金額只算正的，付款總額不低於 0；沒有折抵的照舊", async () => {
+    const sums = async (items: Any[]) => {
+        const ui = page("shopping", shop(items)); await ui.open(); ui.tab("購物車");
+        const row = (label: string) => ui.view().find(node => Array.isArray(node.props.children) && node.props.children[0]?.props?.children === label)!.props.children[1].props.children as string;
+        return ["訂單金額", "折扣", "付款總額"].map(label => Number(row(label).replace(/[$,]/g, "")));
+    };
+    const off = { ...item, id: "off", priceLabel: "-NT$2", quantityLabel: "x1" };
+    const plain = await sums([item]);
+    assert.equal(plain[0], 30); assert.ok(plain[1] < 0); assert.equal(plain[2], 30 + plain[1]);
+    const cut = await sums([item, off]);
+    assert.equal(cut[0], 30); assert.ok(cut[1] <= -2); assert.ok(Math.abs(cut[2] - (30 + cut[1])) < 0.001);
+    assert.equal((await sums([item, { ...off, priceLabel: "-NT$500" }]))[2], 0);
+    assert.deepEqual(await sums([off]), [0, -2, 0]);
+});
+
 test("購物：件數和金額對得上，不同幣別不加在一起，訂單寫幾件就是幾件", async () => {
     const cart = async (items: Any[]) => {
         const ui = page("shopping", shop(items)); await ui.open(); ui.tab("購物車");

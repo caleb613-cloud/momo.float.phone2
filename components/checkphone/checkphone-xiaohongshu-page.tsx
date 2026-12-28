@@ -17,7 +17,7 @@ import type {
   CheckPhoneXiaohongshuTone,
 } from "@/lib/checkphone-config";
 import { generateCheckPhoneXiaohongshu } from "@/lib/checkphone-engine";
-import { clearPhoneSnapshot, loadPhoneSnapshot, savePhoneSnapshot } from "@/lib/checkphone-storage";
+import { clearPhoneSnapshot, loadPhoneSnapshot, savePhoneSnapshot, XHS_READ_THREADS_STORAGE_PREFIX } from "@/lib/checkphone-storage";
 import { normalizeBilingualTextInput, splitBilingualText } from "@/lib/bilingual-text";
 import { kvGet, kvSet } from "@/lib/kv-db";
 
@@ -37,7 +37,6 @@ const XHS_TABS: Array<{ id: XiaohongshuTabId; label: string; icon?: typeof House
 ];
 
 const XHS_DECOR_CATEGORIES = ["推薦", "影片", "直播", "短劇", "穿搭", "彩妝"] as const;
-const XHS_READ_THREADS_STORAGE_PREFIX = "checkphone:xiaohongshu:readThreads";
 
 function getReadThreadsStorageKey(characterId: string, snapshotUpdatedAt: string): string {
   return `${XHS_READ_THREADS_STORAGE_PREFIX}:${characterId}:${snapshotUpdatedAt}`;

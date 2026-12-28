@@ -338,3 +338,21 @@ test("封面的字：只拿掉包住整句的引號，沒有斷詞功能也不�
     for (const line of lines) assert.equal(line.replaceAll(face, ""), "");
   }
 });
+
+test("還有字沒送出就結稿：先跳確認；取消字還在、沒出刊；確認才出刊。沒有字就照舊直接結稿", async () => {
+  start(waiting());
+  const app = open();
+  const dialog = () => app.app.render({ onClose: () => {} }).find(node => node.props.onConfirm)?.props as any;
+  app.resume().onUserInputChange("還在想");
+  await app.screen().onWrap();
+  assert.ok(dialog()); assert.equal(app.calls.compose, 0);
+  dialog().onCancel();
+  assert.deepEqual([app.screen().userInput, app.screen().phase, issues().length, app.calls.compose], ["還在想", "user", 0, 0]);
+  await app.screen().onWrap();
+  dialog().onConfirm(); await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual([issues().length, app.calls.compose], [1, 1]);
+  start(waiting());
+  const plain = open();
+  await plain.resume().onWrap();
+  assert.deepEqual([issues().length, plain.calls.compose], [1, 1]);
+});

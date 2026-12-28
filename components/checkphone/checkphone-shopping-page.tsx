@@ -219,10 +219,12 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
   const cartTotals = useMemo(() => {
     const cartItems = payload?.cartItems ?? [];
     // 不同幣別不能直接相加，只加跟合計同一種（或沒寫幣別）的
-    const orderAmount = cartItems
+    const amounts = cartItems
       .filter((item) => (currencyOfLabel(item.priceLabel) ?? cartCurrency) === cartCurrency)
-      .reduce((sum, item) => sum + Math.abs(parseMoneyLabel(item.priceLabel)) * getShoppingQuantity(item.quantityLabel), 0);
-    const discount = calculateShoppingDiscount(cartItems, orderAmount);
+      .map((item) => parseMoneyLabel(item.priceLabel) * getShoppingQuantity(item.quantityLabel));
+    const orderAmount = amounts.reduce((sum, amount) => sum + Math.max(0, amount), 0);
+    // 單價是負的那幾件是折抵
+    const discount = amounts.reduce((sum, amount) => sum + Math.max(0, -amount), calculateShoppingDiscount(cartItems, orderAmount));
     return {
       orderAmount,
       discount,

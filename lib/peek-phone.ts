@@ -20,6 +20,7 @@ import { meetingInviteAllowed } from "./world-setting-priority";
 import { clipText } from "./clip-text";
 import { beginGenerationRun } from "./generation-runs";
 import { isCharacterGone } from "./gone";
+import { loadLinkedThreadsPosts } from "./threads-client";
 
 export const PEEK_PREFS_KEY = "float_peek_prefs_v1";
 export const PEEK_HISTORY_KEY = "float_peek_history_v1";
@@ -45,8 +46,7 @@ export function peekFailLine(characterId: string): string {
   return isRemotePeek(characterId) ? PEEK_REMOTE_FAIL_LINE : PEEK_FAIL_LINE;
 }
 
-// 與 threads-client.ts / cross-app-timeline.ts 相同的 kv 鍵（只讀）。
-const THREADS_POSTS_KEY = "float_threads_posts_v1";
+// 與 cross-app-timeline.ts 相同的 kv 鍵（只讀）。
 const MUSIC_RECENT_KEY = "float_music_recent_v1";
 
 export const PEEK_SOURCE_IDS = ["music", "threads", "calendar", "ledger", "vocab"] as const;
@@ -135,6 +135,25 @@ function savePeekRecord(characterId: string, record: PeekRecord): void {
   emit();
 }
 
+/** 刪角色時拿掉他的遞手機紀錄和分享授權；回傳的函式照原樣放回去 */
+export function erasePeekData(characterId: string): () => void {
+  dropPeekRun(characterId);
+  const split = (all: Record<string, unknown>) => {
+    const { [characterId]: mine, ...others } = all && typeof all === "object" ? all : {};
+    return { mine, others };
+  };
+  const prefs = split(readJson(PEEK_PREFS_KEY, {}));
+  const history = split(readJson(PEEK_HISTORY_KEY, {}));
+  if (prefs.mine !== undefined) kvSet(PEEK_PREFS_KEY, JSON.stringify(prefs.others));
+  if (history.mine !== undefined) kvSet(PEEK_HISTORY_KEY, JSON.stringify(history.others));
+  emit();
+  return () => {
+    if (prefs.mine !== undefined) kvSet(PEEK_PREFS_KEY, JSON.stringify({ ...readJson<object>(PEEK_PREFS_KEY, {}), [characterId]: prefs.mine }));
+    if (history.mine !== undefined) kvSet(PEEK_HISTORY_KEY, JSON.stringify({ ...readJson<object>(PEEK_HISTORY_KEY, {}), [characterId]: history.mine }));
+    emit();
+  };
+}
+
 function clip(value: string, max: number): string {
   const text = value.replace(/\s+/g, " ").trim();
   return text.length > max ? `${clipText(text, max - 1)}…` : text;
@@ -170,8 +189,7 @@ export function collectPeekSummaries(sources: readonly PeekSourceId[], now: Date
           .map(p => `《${clip(p.title ?? "", 24)}》${p.artist ? `－${clip(p.artist, 12)}` : ""}`);
         if (lines.length) out.music = `最近聽：${lines.join("、")}`;
       } else if (id === "threads") {
-        const list = readJson<{ text?: string }[]>(THREADS_POSTS_KEY, []);
-        const lines = (Array.isArray(list) ? list : []).slice(0, 25).filter(p => p?.text?.trim()).slice(0, 3)
+        const lines = loadLinkedThreadsPosts().slice(0, 25).filter(p => p?.text?.trim()).slice(0, 3)
           .map(p => `「${clip(p.text ?? "", 24)}」`);
         if (lines.length) out.threads = `最近發的脆：${lines.join("、")}`;
       } else if (id === "calendar") {

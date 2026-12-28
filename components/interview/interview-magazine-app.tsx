@@ -226,6 +226,8 @@ export function InterviewMagazineApp({ onClose }: Props) {
   const [phase, setPhase] = useState<InterviewPhase>("opening");
   const [pendingLabel, setPendingLabel] = useState("");
   const [userInput, setUserInput] = useState("");
+  const [confirmWrap, setConfirmWrap] = useState(false);
+  const wrapDialog = useExit(confirmWrap ? true : null);
   const [error, setError] = useState("");
   /** 出刊時失敗：底下直接給「重試出刊」 */
   const [composeFailed, setComposeFailed] = useState(false);
@@ -932,7 +934,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
             onSubmitUserAnswer={submitUserAnswer}
             onContinue={continueInterview}
             onPause={pauseInterview}
-            onWrap={composeArticle}
+            onWrap={() => userInput.trim() ? setConfirmWrap(true) : composeArticle()}
             onAbort={exitInterviewToHome}
           />
         ) : screen === "generating" ? (
@@ -964,6 +966,17 @@ export function InterviewMagazineApp({ onClose }: Props) {
             }}
             onDeleteDraft={removeDraft}
             onDeleteIssue={removeIssue}
+          />
+        )}
+        {screen === "interview" && wrapDialog.shown && (
+          <DeleteDialog
+            closing={wrapDialog.closing}
+            title="還有話沒送出"
+            message="現在結稿，輸入框裡的字不會放進這一期。"
+            confirmLabel="直接結稿"
+            cancelLabel="先不要"
+            onCancel={() => setConfirmWrap(false)}
+            onConfirm={() => { setConfirmWrap(false); void composeArticle(); }}
           />
         )}
     </div>
