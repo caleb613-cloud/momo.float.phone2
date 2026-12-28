@@ -35,6 +35,7 @@ import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormat
 import { activationItemsFor, entryInScenes, scenesForTags } from "./worldbook-scenes";
 import { exampleDialogueSection } from "./example-dialogue";
 import { chainForPlace } from "./worldbook-chain";
+import { FLAGGED_REGEX_KEY, splitRegexKeys } from "./worldbook-keys";
 
 export type LLMMessageRole = "system" | "user" | "assistant" | "tool";
 export type LLMToolCallPayload = { id: string; name: string; args: Record<string, unknown>; thoughtSignature?: string };
@@ -1522,10 +1523,10 @@ export function buildWorldBookScan(
 
 /**
  * 拆關鍵字：一般關鍵字的半形逗號、全形逗號、頓號都算分隔（中文輸入法常打出「，」「、」）；
- * 正規式關鍵字只認半形逗號，免得拆壞 {1,3} 這類寫法。
+ * 正規式關鍵字只認括號外的半形逗號，免得拆壞 {1,3} 這類寫法。
  */
 export function splitWorldBookKeys(raw: string | undefined, useRegex = false): string[] {
-    return (raw ?? "").split(useRegex ? "," : /[,，、]/).map(k => k.trim()).filter(Boolean);
+    return useRegex ? splitRegexKeys(raw ?? "") : (raw ?? "").split(/[,，、]/).map(k => k.trim()).filter(Boolean);
 }
 
 /** 比對前統一字形：全形英數轉半形（ＡＢＣ１２３ → ABC123），再簡繁正規化。 */
@@ -1538,7 +1539,9 @@ function matchWorldBookKey(key: string, ctx: string, lowerCtx: string, useRegex:
     const k = useRegex ? normalizeScriptForMatch(key) : normalizeForWorldBookMatch(key);
     if (useRegex) {
         try {
-            return new RegExp(k, caseSensitive ? "" : "i").test(ctx);
+            const flagged = FLAGGED_REGEX_KEY.exec(k);
+            const flags = (flagged ? flagged[2].replace(/[^msu]/g, "") : "") + (caseSensitive ? "" : "i");
+            return new RegExp(flagged ? flagged[1] : k, flags).test(ctx);
         } catch {
             return false;
         }

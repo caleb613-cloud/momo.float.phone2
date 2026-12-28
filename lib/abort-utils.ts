@@ -28,15 +28,18 @@ export function attachAbortSignal(controller: AbortController, signal?: AbortSig
 /**
  * 氣泡一條條出現的間隔。畫面看不到時不等：手機切到背景會凍結計時器，
  * 這時被系統關掉的話，還沒輪到的氣泡就不見了（整則回覆其實已經收到）。
+ * skip：不等了，馬上往下走（跟 signal 不同，不算中止）。
  */
-export function revealDelay(ms: number, signal?: AbortSignal): Promise<void> {
+export function revealDelay(ms: number, signal?: AbortSignal, skip?: AbortSignal): Promise<void> {
   throwIfAborted(signal);
+  if (skip?.aborted) return Promise.resolve();
   if (typeof document === "undefined" || typeof window === "undefined") return abortableDelay(ms, signal);
   if (document.visibilityState === "hidden") return Promise.resolve();
   return new Promise((resolve, reject) => {
     const finish = (settle: () => void) => {
       clearTimeout(timeout);
       signal?.removeEventListener("abort", onAbort);
+      skip?.removeEventListener("abort", onLeave);
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", onLeave);
       window.removeEventListener("beforeunload", onLeave);
@@ -47,6 +50,7 @@ export function revealDelay(ms: number, signal?: AbortSignal): Promise<void> {
     const onHide = () => { if (document.visibilityState === "hidden") onLeave(); };
     const timeout = setTimeout(onLeave, ms);
     signal?.addEventListener("abort", onAbort, { once: true });
+    skip?.addEventListener("abort", onLeave, { once: true });
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", onLeave);
     window.addEventListener("beforeunload", onLeave);

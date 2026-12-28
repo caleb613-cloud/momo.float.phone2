@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import type { CalendarColorKey, CalendarOwnerType, CalendarScheduleItem, CalendarWeekPlan, CalendarAvailability } from "./calendar-types";
 import {
   formatIsoDate,
@@ -235,7 +236,7 @@ export function upsertCalendarScheduleItem(
     ...carryScheduleExtras(prev, item),
     ...(item.availability ? { availability: item.availability } : {}),
     ...(item.agreed ? { agreed: true } : {}),
-    ...(item.detail?.trim() ? { detail: item.detail.trim().slice(0, 80) } : {}),
+    ...(item.detail?.trim() ? { detail: clipText(item.detail.trim(), 80) } : {}),
     createdAt: item.createdAt ?? prev?.createdAt ?? now,
     updatedAt: now,
   };
@@ -437,7 +438,7 @@ export function normalizeGeneratedScheduleItems(
         ...(item.kind === "meetup" ? { kind: "meetup" as const } : {}),
         ...(item.agreed ? { agreed: true } : {}),
         ...(item.availability ? { availability: item.availability } : {}),
-        ...(item.detail?.trim() ? { detail: item.detail.trim().slice(0, 80) } : {}),
+        ...(item.detail?.trim() ? { detail: clipText(item.detail.trim(), 80) } : {}),
         createdAt: now,
         updatedAt: now,
       }))

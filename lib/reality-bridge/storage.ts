@@ -1,5 +1,6 @@
 "use client";
 
+import { clipText } from "../clip-text";
 import { kvGet, kvSet, registerKvMigration } from "../kv-db";
 import { loadActiveAccountId } from "../account-client";
 import { loadCloudBackupConfig, isCloudBackupConfigured, type CloudBackupConfig } from "../cloud-backup/config";
@@ -418,15 +419,26 @@ export function clearBridgeFeed(): void {
 
 /* ---------- 收件箱（使用者自己的 Supabase Storage） ---------- */
 
-function parseBridgeItem(name: string, text: string): BridgeItem | null {
+const PAYLOAD_MAX = 8000;
+
+/** 太長時先把裡面的長文字截短，整份還是讀得懂的 JSON；真的塞不下才從尾巴截 */
+function packPayload(payload: unknown): string {
+  for (const max of [Infinity, 2000, 400, 80]) {
+    const text = JSON.stringify(payload, (_key, value) => typeof value === "string" && value.length > max ? `${clipText(value, max)}…` : value);
+    if (text.length <= PAYLOAD_MAX) return text;
+  }
+  return clipText(JSON.stringify(payload), PAYLOAD_MAX);
+}
+
+export function parseBridgeItem(name: string, text: string): BridgeItem | null {
   try {
     const parsed = JSON.parse(text) as Record<string, unknown>;
     const type = String(parsed.type ?? "").trim().slice(0, 60);
     if (!type) return null;
     const rawPayload = parsed.payload;
     const payload = typeof rawPayload === "string"
-      ? rawPayload.slice(0, 8000)
-      : JSON.stringify(rawPayload ?? "").slice(0, 8000);
+      ? clipText(rawPayload, PAYLOAD_MAX)
+      : packPayload(rawPayload ?? "");
     return {
       id: name,
       type,

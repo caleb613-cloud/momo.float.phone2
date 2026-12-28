@@ -2,16 +2,17 @@
 
 // 設定 › 自動用 API：角色會自己做、會用到 API 的事，一次設好。每一項都是改原本的設定，原本的入口照樣能改。
 import { useState, useSyncExternalStore } from "react";
-import { AppWindow, BookOpen, Bell, Brain, CalendarDays, CalendarSync, ChevronDown, Cloud, HeartHandshake, HeartPulse, Images, MailOpen, MapPin, MessageCircleMore, PauseCircle, Wallet, type LucideIcon } from "lucide-react";
+import { AppWindow, BookOpen, Bell, Brain, CalendarDays, CalendarSync, ChevronDown, Cloud, HeartHandshake, HeartPulse, Images, MailOpen, MapPin, MessageCircleMore, MessagesSquare, PauseCircle, Wallet, type LucideIcon } from "lucide-react";
 import { Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { DayRange, type DayRangeValue } from "@/components/settings/day-range";
 import { NumberField } from "@/components/settings/number-field";
 import { commonValue, isAutoApiPaused, listAutoApiFeatures, loadAutoMemory, saveAutoMemory, setAutoApiPaused, type AutoApiFeature } from "@/lib/auto-api";
+import { orderCharacters } from "@/lib/character-view";
 import { AUTO_API_CLOUD_EVENT, autoApiCloudPending } from "@/lib/auto-api-pause";
 
 const ICONS: Record<string, LucideIcon> = {
-    invite: MapPin, letter: MailOpen, followup: MessageCircleMore, reminder: Bell, care: HeartHandshake, cloud: Cloud,
+    invite: MapPin, letter: MailOpen, followup: MessageCircleMore, reminder: Bell, aftertalk: MessagesSquare, care: HeartHandshake, cloud: Cloud,
     moments: Images, diary: BookOpen, schedule: CalendarDays, calendar: CalendarSync, apps: AppWindow, mood: HeartPulse, wallet: Wallet,
 };
 const watchCloud = (changed: () => void) => { window.addEventListener(AUTO_API_CLOUD_EVENT, changed); return () => window.removeEventListener(AUTO_API_CLOUD_EVENT, changed); };
@@ -102,7 +103,7 @@ export function AutoApiPage() {
                         )}
                         {dayLimit && <p className="auto-api-limit">{dayLimit}</p>}
                         {people.length > 1 && feature.range && common > 0 && <div className="auto-api-range"><DayRange value={feature.range.common} limit={feature.range.max} onCommit={range => askRange(feature, range)} /></div>}
-                        {people.map(person => (
+                        {orderCharacters(people).map(person => (
                             <div key={person.id} className="auto-api-person"><div className="auto-api-line">
                                 <span className="auto-api-name"><span title={person.name}>{person.name}</span>{people.length > 1 && (person.value !== common || (person.value > 0 && feature.range && !sameRange(feature.range.of(person.id), feature.range.common))) && <em>另外設定</em>}</span>
                                 <span className="auto-api-value">

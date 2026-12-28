@@ -27,6 +27,8 @@ export type StorySettingsView = "all" | "cast" | "catalog";
 type StorySettingsPageProps = {
   view?: StorySettingsView;
   characters: Character[];
+  /** 選單只列這些人（角色顯示的順序，隱藏的不在） */
+  pickable: Character[];
   activeCharacterId: string;
   activeGroupId: string;
   groups: StoryGroup[];
@@ -517,6 +519,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
           view={view}
           onClose={props.onClose}
           characters={props.characters}
+          pickable={props.pickable}
           activeCharacterId={props.activeCharacterId}
           activeGroupId={props.activeGroupId}
           groups={props.groups}

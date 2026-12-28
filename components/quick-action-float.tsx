@@ -30,6 +30,7 @@ import {
 } from "@/lib/settings-storage";
 import type { ApiConfig, BindingConfig, BindingSlot, WorldBookConfig } from "@/lib/settings-types";
 import { loadCharacters } from "@/lib/character-storage";
+import { CHARACTER_VIEW_UPDATED_EVENT, orderCharacters } from "@/lib/character-view";
 import { readThemeProfile } from "@/lib/theme-storage";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { useVisibleInterval } from "@/lib/use-visible-timer";
@@ -134,7 +135,7 @@ export function QuickActionFloat() {
     }, [enabled, open, draggingFloatingButton, floatingDockEnabled, idleTick]);
 
     const reloadData = useCallback(() => {
-        const nextCharacters = loadCharacters();
+        const nextCharacters = orderCharacters(loadCharacters());
         setConfig(loadBindingConfig());
         setApiConfigs(loadApiConfigs());
         setWorldBooks(loadWorldBooks());
@@ -169,9 +170,11 @@ export function QuickActionFloat() {
         const handleFocus = () => reloadData();
         window.addEventListener("settings-bindings-updated", handleBindingsUpdated);
         window.addEventListener("focus", handleFocus);
+        window.addEventListener(CHARACTER_VIEW_UPDATED_EVENT, reloadData);
         return () => {
             window.removeEventListener("settings-bindings-updated", handleBindingsUpdated);
             window.removeEventListener("focus", handleFocus);
+            window.removeEventListener(CHARACTER_VIEW_UPDATED_EVENT, reloadData);
         };
     }, [enabled, reloadData]);
 

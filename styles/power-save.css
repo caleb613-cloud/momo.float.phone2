@@ -14,11 +14,11 @@
   transition-delay: 0s !important;
 }
 
-/* 還在等、正在說話的樣子留著，不然會以為卡住：轉圈、輸入中的點、游標、通話 */
+/* 還在等、正在說話的樣子留著，不然會以為卡住：轉圈、游標、通話 */
 [data-power-save] :not(
   .animate-spin, .account-gate-spinner, .am-spin, .cp-spin, .mix-spin, .music-spin, .qa-spin, .pkg-spin,
   .threads-spin, .hotnews-spin, .is-spinning, .is-spinning *, [class*="spinner"], [class*="-spin"],
-  .chat-typing-dots i, .reading-loading-dots i, .cp-refresh-indicator-dots i, .cocreate-dots b,
+  .reading-loading-dots i, .cp-refresh-indicator-dots i, .cocreate-dots b,
   .note-card-loading-dots span, .diary-writing-dots i, .story-mini-phone-typing i, .story-generating-dots i,
   .cp-black-market-thinking-text i, .mix-game-thinking span, .vb-wait i, .chat-stream-cursor,
   .cocreate-step[data-running] svg, .cocreate-thinking svg, .chat-photo-card-loader-core,
@@ -28,6 +28,9 @@
   animation-delay: 0s !important;
   animation-iteration-count: 1 !important;
 }
+
+/* 正在輸入的點停住（一則一則出現時會亮很久）；旁邊有字，看得出還在等 */
+[data-power-save] .chat-typing-dots i { animation: none !important; opacity: .6; }
 
 [data-power-save] *::before,
 [data-power-save] *::after {

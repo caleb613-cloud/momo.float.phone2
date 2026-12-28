@@ -190,8 +190,8 @@ export function validateMenstrualSettings(input: {
   cycleLength: number;
   periodLength: number;
 }): string | null {
-  if (input.cycleLength < 21 || input.cycleLength > 60) return "週期長度建議在 21 到 60 天之間";
-  if (input.periodLength < 2 || input.periodLength > 10) return "經期天數建議在 2 到 10 天之間";
+  if (!(input.cycleLength >= 21 && input.cycleLength <= 60)) return "週期長度建議在 21 到 60 天之間";
+  if (!(input.periodLength >= 2 && input.periodLength <= 10)) return "經期天數建議在 2 到 10 天之間";
   return null;
 }
 

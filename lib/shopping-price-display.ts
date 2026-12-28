@@ -1,5 +1,5 @@
 // lib/shopping-price-display.ts — 購物畫面的價格顯示。只影響看到的字，不改存檔、不改送進聊天或模型的內容。讀標籤上的金額、件數也在這裡。
-import { plainAmount, plainDigits } from "./number-draft";
+import { halfWidthDigits, plainAmount } from "./number-draft";
 
 /** 只動緊接在幣別後面、還沒加逗號的數字；型號、數量不碰。 */
 function groupThousands(text: string): string {
@@ -8,14 +8,15 @@ function groupThousands(text: string): string {
 
 /** 價格標籤上的數字；讀不出來是 0 */
 export function shoppingAmountOf(label: string): number {
-    const match = plainAmount(label).replace(/[¥￥元,]/g, "").match(/-?\d+(?:\.\d+)?/);
-    const amount = match ? Number(match[0]) : 0;
+    // 只認第一個數字：「290 2 入」後面的 2 是件數，不能接成 2902
+    const match = plainAmount(label).replace(/[¥￥元,]/g, "").match(/-?\s*\d+(?:\.\d+)?/);
+    const amount = match ? Number(match[0].replace(/\s+/g, "")) : 0;
     return Number.isFinite(amount) ? amount : 0;
 }
 
 /** 數量標籤上的件數；沒寫、讀不出來、寫成負的都當一件 */
 export function shoppingQuantityOf(label?: string): number {
-    const text = plainDigits(String(label ?? ""));
+    const text = halfWidthDigits(String(label ?? "")).trim();
     const match = text.match(/\d+/);
     if (!match || /^[x×X*]?-\d/.test(text)) return 1;
     return Number.isFinite(Number(match[0])) ? Number(match[0]) : 1;

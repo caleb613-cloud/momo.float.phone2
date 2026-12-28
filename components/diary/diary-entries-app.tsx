@@ -6,6 +6,9 @@ import { Check, ChevronDown, ChevronRight, Clock3, StickyNote, Trash2, WandSpark
 import { BookBookmark, DotsThree } from "@phosphor-icons/react";
 
 import { loadCharacters } from "@/lib/character-storage";
+import { hiddenIdsIn, orderByCharacter, orderCharacters } from "@/lib/character-view";
+import { useCharacterView, useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import { isCharacterGone, isCharacterGoneError } from "@/lib/gone";
 import { generateDiaryEntryForCharacter } from "@/lib/diary-entry-engine";
@@ -632,9 +635,14 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
     entryDragRef.current = null;
   }, [clearEntryDragTimer]);
 
+  // 查名字、排程用全部的人（characters）；選單和日記本只列看得到的
+  const characterView = useCharacterView();
+  const shown = useVisibleCharacters("diary", characters);
   const books = useMemo<DiaryBook[]>(() => {
     const map = new Map<string, DiaryEntry[]>();
+    const hidden = new Set(hiddenIdsIn("diary"));
     for (const entry of entries) {
+      if (hidden.has(entry.characterId)) continue;
       const list = map.get(entry.characterId);
       if (list) list.push(entry);
       else map.set(entry.characterId, [entry]);
@@ -645,7 +653,8 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       avatar: characters.find(character => character.id === characterId)?.avatar ?? "",
       entries: characterEntries,
     }));
-  }, [entries, characters]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries, characters, characterView]);
 
   const activeBook = useMemo(
     () => (activeCharacterId ? books.find(book => book.characterId === activeCharacterId) ?? null : null),
@@ -752,7 +761,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
                 <div className="diary-spread-head"><time>{formatEntryTime(new Date().toISOString())}</time></div>
                 <div className="diary-spread-blank">
                   <h2>還沒有日記</h2>
-                  <p>{characters.length ? "讓角色先寫一篇，會從這一頁開始。" : "還沒有角色，先到「角色」建一個。"}</p>
+                  <p>{shown.length ? "讓角色先寫一篇，會從這一頁開始。" : <NoOneHere hidden={characters.length > 0}>還沒有角色，先到「角色」建一個。</NoOneHere>}</p>
                 </div>
               </div>
             )}
@@ -797,8 +806,8 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
 
       {shelfOpen ? (
         <DiaryShelfSheet
-          books={books}
-          total={entries.length}
+          books={orderByCharacter(books, book => book.characterId)}
+          total={books.reduce((sum, book) => sum + book.entries.length, 0)}
           currentId={homeBook?.characterId ?? null}
           busyIds={generatingCharacterIds}
           onPick={(characterId) => { flipFromRef.current = shootSpread(spreadWrapRef.current); setHomeBookId(characterId); setShelfOpen(false); }}
@@ -818,7 +827,8 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
 
       {writePanelOpen ? (
         <DiaryEntryWritePanel
-          characters={characters}
+          characters={shown}
+          allHidden={shown.length === 0 && characters.length > 0}
           generatingCharacterIds={generatingCharacterIds}
           onGenerateMany={generateForCharacters}
           onClose={() => setWritePanelOpen(false)}
@@ -1262,8 +1272,9 @@ function DiaryEntryTimerSettingsPanel({ characters, settings, generatingCharacte
               <strong>定時角色</strong>
               <span>{selectedIds.length ? `已選 ${selectedIds.length} 位` : "還沒選"}</span>
             </div>
+            {/* 定時是自動的設定：在手記隱藏的人也列，才看得到、關得掉 */}
             <CharacterAvatarGrid
-              characters={characters}
+              characters={orderCharacters(characters)}
               selectedIds={selectedIds}
               busyIds={generatingCharacterIds}
               disabled={busy}
@@ -1286,8 +1297,9 @@ function DiaryEntryTimerSettingsPanel({ characters, settings, generatingCharacte
   );
 }
 
-function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMany, onClose }: {
+function DiaryEntryWritePanel({ characters, allHidden, generatingCharacterIds, onGenerateMany, onClose }: {
   characters: Character[];
+  allHidden: boolean;
   generatingCharacterIds: string[];
   onGenerateMany: (characterIds: string[], trigger?: DiaryEntryTrigger) => Promise<boolean>;
   onClose: () => void;
@@ -1332,12 +1344,13 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
 
         <CharacterAvatarGrid
           characters={characters}
+          allHidden={allHidden}
           selectedIds={selectedImmediateIds}
           busyIds={generatingCharacterIds}
           disabled={busy}
           onToggle={toggleImmediateCharacter}
         />
-        {characters.length === 0 ? (
+        {characters.length === 0 && !allHidden ? (
           <button type="button" className="diary-entry-confirm-btn" onClick={() => { backToWrite = true; goAndComeBack("characters"); }}>前往角色</button>
         ) : null}
         {selectedImmediateIds.length > 0 ? (
@@ -1365,14 +1378,15 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
   );
 }
 
-function CharacterAvatarGrid({ characters, selectedIds, busyIds, disabled, onToggle }: {
+function CharacterAvatarGrid({ characters, allHidden = false, selectedIds, busyIds, disabled, onToggle }: {
   characters: Character[];
+  allHidden?: boolean;
   selectedIds: string[];
   busyIds: string[];
   disabled: boolean;
   onToggle: (characterId: string) => void;
 }) {
-  if (characters.length === 0) return <p className="diary-entry-empty-line">還沒有角色，先到「角色」建一個</p>;
+  if (characters.length === 0) return <p className="diary-entry-empty-line"><NoOneHere hidden={allHidden}>還沒有角色，先到「角色」建一個</NoOneHere></p>;
 
   return (
     <div className="diary-entry-character-grid">

@@ -36,6 +36,8 @@ export type ThreadsReply = {
 
 const AUTH_KEY = "float_threads_auth_v1";
 const POSTS_KEY = "float_threads_posts_v1";
+/** 快取的貼文是哪個帳號的 */
+const POSTS_OWNER_KEY = "float_threads_posts_owner_v1";
 const REPLIES_KEY = "float_threads_replies_v1";
 /** 每篇貼文最多保留幾則角色回覆 */
 const MAX_REPLIES_PER_POST = 20;
@@ -44,6 +46,7 @@ const REFRESH_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
 registerKvMigration(AUTH_KEY);
 registerKvMigration(POSTS_KEY);
+registerKvMigration(POSTS_OWNER_KEY);
 registerKvMigration(REPLIES_KEY);
 
 function readJson<T>(key: string, fallback: T): T {
@@ -88,6 +91,9 @@ export function normalizeThreadsPosts(raw: unknown): ThreadsPost[] {
 }
 
 export function clearThreadsAuth(): void {
+  // 以前存的快取沒寫是誰的：趁還知道帳號先記下
+  const username = loadThreadsAuth()?.username;
+  if (username && kvGet(POSTS_KEY) && !kvGet(POSTS_OWNER_KEY)) kvSet(POSTS_OWNER_KEY, username);
   kvRemove(AUTH_KEY);
 }
 
@@ -119,6 +125,12 @@ export async function connectThreads(token: string): Promise<ThreadsAuth> {
   if (!clean) throw new Error("請貼上權杖。");
   const { profile } = await callProxy<{ profile: { username?: string } }>({ action: "profile", token: clean });
   const auth: ThreadsAuth = { token: clean, username: profile?.username || "", savedAt: Date.now() };
+  // 換了帳號：前一個人的貼文快取不留（連上後會重抓）
+  const owner = kvGet(POSTS_OWNER_KEY) || loadThreadsAuth()?.username;
+  if (owner && auth.username && owner !== auth.username) {
+    kvRemove(POSTS_KEY);
+    kvRemove(POSTS_OWNER_KEY);
+  }
   saveThreadsAuth(auth);
   // 試著立刻延長；剛核發不到 24 小時的權杖官方不給延長，失敗不影響使用
   await refreshThreadsTokenIfDue(auth, true);
@@ -162,7 +174,11 @@ export async function fetchThreadsPosts(): Promise<ThreadsPost[]> {
   // 沒有貼文清單不等於沒有貼文：留住上次抓到的
   if (!Array.isArray(posts)) throw new Error("回來的貼文不完整，請稍後再試。");
   const clean = normalizeThreadsPosts(posts);
-  if (!loadThreadsAuth()) return clean;
+  const now = loadThreadsAuth();
+  if (!now) return clean;
+  // 等的時候換了帳號：這份是前一個人的，不存
+  if (now.username !== current.username || now.savedAt !== current.savedAt) return loadCachedThreadsPosts();
+  kvSet(POSTS_OWNER_KEY, current.username);
   kvSet(POSTS_KEY, JSON.stringify(clean));
   return clean;
 }

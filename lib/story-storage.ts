@@ -1060,8 +1060,13 @@ export function pushStoryMessage(
   return message;
 }
 
+let launchedAt = 0;
+/** 剛從聊天點進來：指名要看他，就算在劇情裡隱藏了也照開 */
+export const storyJustLaunched = (): boolean => Date.now() - launchedAt < 8000;
+
 /** 把指定分頁設為劇情 APP 下次開啟的目標頁，可由聊天邀請等跨 APP 流程呼叫。 */
 export function saveStoryLaunchTarget(session: StorySession): void {
+  launchedAt = Date.now();
   const ownerType: StoryOwnerType = session.ownerType === "group" ? "group" : "single";
   const ownerId = session.ownerId || session.characterId;
   const ownerKey = `${ownerType}:${ownerId}`;

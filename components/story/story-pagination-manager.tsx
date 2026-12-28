@@ -10,6 +10,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { Avatar } from "@/components/ui/primitives";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import { StoryClothCover } from "./story-cloth-cover";
 import { StoryScriptCover } from "./story-script-pages";
@@ -27,6 +28,8 @@ type StoryPaginationManagerProps = {
   view: "all" | "cast" | "catalog";
   onClose: () => void;
   characters: Character[];
+  /** 選單只列這些人（角色顯示的順序，隱藏的不在） */
+  pickable: Character[];
   activeCharacterId: string;
   activeGroupId: string;
   groups: StoryGroup[];
@@ -160,7 +163,8 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
           <div><h2>選擇見面對象</h2><p>點選角色後進入該角色上次停留的劇情分頁</p></div>
         </div>
         <div className="story-meeting-characters">
-          {props.characters.map((character) => (
+          {props.pickable.length === 0 ? <p className="story-settings-note"><NoOneHere hidden /></p> : null}
+          {props.pickable.map((character) => (
             <button
               key={character.id}
               type="button"
@@ -376,7 +380,7 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
             <header><strong>選擇多人見面對象</strong><button type="button" onClick={() => setGroupModalOpen(false)}><XMarkIcon width={16} /></button></header>
             <label className="story-settings-field"><span>多人組名稱</span><input value={groupName} onChange={(event) => setGroupName(event.target.value)} placeholder="例如：週末小隊" /></label>
             <div className="story-group-picker">
-              {props.characters.map((character) => {
+              {props.pickable.map((character) => {
                 const checked = selectedCharacterIds.includes(character.id);
                 return (
                   <label key={character.id} data-selected={checked ? "true" : undefined}>

@@ -3,7 +3,7 @@
 import { LengthSettings } from "@/components/settings/length-settings";
 import { loadLengthLimits } from "@/lib/length-limits";
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, createContext, type CSSProperties, type ReactNode } from "react";
-import { Activity, BatteryMedium, Bell, Check, ChevronRight, CloudUpload, Database, FileText, Fingerprint, Gauge, Globe, HardDrive, LetterText, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MapPin, MessageSquare, Mic, PanelRightClose, UserCircle, Wrench, X, Zap } from "lucide-react";
+import { Activity, BatteryMedium, Bell, Check, ChevronRight, CloudUpload, Database, FileText, Fingerprint, Gauge, Globe, HardDrive, LetterText, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MapPin, MessageSquare, Mic, PanelRightClose, UserCircle, Users, Wrench, X, Zap } from "lucide-react";
 import { ConfirmDialog } from "./ui/modal";
 import { useAccount } from "@/lib/account-context";
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
@@ -12,6 +12,8 @@ import { ApiSettings } from "./settings/api-settings";
 import { VoiceSettings } from "./settings/voice-settings";
 import { ImageGenerationSettings } from "./settings/image-generation-settings";
 import { AutoApiPage } from "./settings/auto-api-page";
+import { CharacterViewPage } from "./settings/character-view-page";
+import { VIEW_APPS, hasCustomOrder, hiddenIdsIn } from "@/lib/character-view";
 import { isAutoApiPaused } from "@/lib/auto-api";
 import { PresetManager } from "./settings/preset-manager";
 import { WorldBookManager } from "./settings/worldbook-manager";
@@ -66,6 +68,7 @@ type SubPage =
     | "notification"
     | "realworld"
     | "length"
+    | "characterView"
     | "push"
     | "identity"
     | "cloud"
@@ -84,6 +87,7 @@ const SETTINGS_MENU = [
     { id: "worldbook", icon: Globe, label: "世界書", desc: "世界觀設定" },
     { id: "regex", icon: Database, label: "正則規則", desc: "自動替換文字" },
     { id: "length", icon: LetterText, label: "生成字數", desc: "線下、夢境、日記等一次寫多長" },
+    { id: "characterView", icon: Users, label: "角色顯示", desc: "先後順序、每個 App 看得到誰" },
     { id: "data", icon: Layers, label: "資料管理", desc: "備份、匯入與清理空間" },
     { id: "autoApi", icon: Gauge, label: "自動用 API", desc: "角色會自己做的事，一次設好" },
     { id: "binding", icon: Link2, label: "API 套用規則", desc: "哪個角色、哪個 App 用哪組 API 與預設" },
@@ -99,7 +103,7 @@ const SETTINGS_MENU = [
 
 const REAL_WORLD_ITEM = { id: "realworld", icon: MapPin, label: "現實世界", desc: "時間、所在地、天氣、節假日、作息" };
 
-type SettingsStatus = Partial<Record<"api" | "voice" | "identity" | "presets" | "worldbook" | "regex" | "notification" | "cloud" | "length" | "autoApi", string>>;
+type SettingsStatus = Partial<Record<"api" | "voice" | "identity" | "presets" | "worldbook" | "regex" | "notification" | "cloud" | "length" | "autoApi" | "characterView", string>>;
 
 /** 首頁各列右側的目前狀態；只讀本機，讀不到就不顯示。 */
 function readSettingsStatus(): SettingsStatus {
@@ -115,6 +119,7 @@ function readSettingsStatus(): SettingsStatus {
         autoApi: read(() => isAutoApiPaused() ? "暫停中" : undefined),
         regex: read(() => total(loadRegexes().length, "條")),
         length: read(() => { const own = Object.keys(loadLengthLimits()).length; return own ? `${own} 個自訂` : undefined; }),
+        characterView: read(() => { const apps = VIEW_APPS.filter(app => hiddenIdsIn(app.id).length).length; return apps ? `${apps} 個 App 有隱藏` : hasCustomOrder() ? "自訂順序" : undefined; }),
         notification: read(() => typeof Notification === "undefined" ? undefined : Notification.permission === "granted" ? "已允許" : Notification.permission === "denied" ? "被擋住" : "還沒開"),
         cloud: read(() => {
             const at = Date.parse(loadCloudBackupState().lastCreatedAt ?? "");
@@ -338,6 +343,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 return <WorldBookManager isActive />;
             case "regex":
                 return <RegexManager isActive />;
+            case "characterView":
+                return <CharacterViewPage />;
             case "length":
                 return <LengthSettings />;
             case "data":
@@ -459,6 +466,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                             <h3 className="settings-menu-section-title">角色與我</h3>
                             <div className="menu-group settings-paper">
                                 {linkRow("identity", status.identity)}
+                                {linkRow("characterView", status.characterView)}
                                 {linkRow("presets", status.presets)}
                                 {linkRow("worldbook", status.worldbook)}
                                 {linkRow("regex", status.regex)}

@@ -30,6 +30,7 @@ import { WalletPanel } from "./wallet-panel";
 import { loadMomentsConfig, saveAutoPostDays, saveAutoPostEnabled, saveMomentsConfig, DEFAULT_MOMENTS_CONFIG, type MomentsInteractionConfig, getAllPosts } from "@/lib/moments-storage";
 import { loadChatContacts } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderByCharacter, orderCharacters } from "@/lib/character-view";
 import { triggerImmediatePost } from "@/lib/moments-engine";
 import { DayRange } from "@/components/settings/day-range";
 import {
@@ -403,7 +404,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                             <SlidersHorizontal size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
                                 <span className="ts-14 text-[var(--c-text-title)]">全域聊天資訊</span>
-                                <span className="ts-11 text-[var(--c-text)] opacity-70">私聊預設頭像、狀態列、背景、CSS 與最近圖片</span>
+                                <span className="ts-11 text-[var(--c-text)] opacity-70">私聊預設頭像、狀態列、背景、CSS、最近圖片與打字速度</span>
                             </div>
                             <ChevronRight size={16} className="text-[var(--c-icon)] opacity-50" />
                         </button>
@@ -863,6 +864,7 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
     const enriched = contacts
         .map(c => ({ ...c, char: chars.find(ch => ch.id === c.characterId) }))
         .filter(c => c.char) as (typeof contacts[number] & { char: Character })[];
+    const listed = orderByCharacter(enriched, c => c.characterId);
 
     const update = (patch: Partial<MomentsInteractionConfig>) => {
         const next = { ...config, ...patch };
@@ -940,7 +942,7 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
                             <div className="moments-days-row"><DayRange value={allDays} limit={MOMENTS_POST_DAYS_MAX} onCommit={days => changeAutoPostDays(enriched.map(c => c.characterId), days)} /></div>
                         </div>
                     )}
-                    {showAutoPostList && enriched.map(c => {
+                    {showAutoPostList && listed.map(c => {
                         const on = isAutoPostEnabled(config, c.characterId);
                         return (
                             <div key={c.characterId} className="menu-item moments-autopost-row" style={{ cursor: "default" }}>
@@ -1116,7 +1118,7 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
                     )}
                     {showCharPicker && enriched.length > 0 && (
                         <div className="chat-contact-list">
-                            {enriched.map(c => (
+                            {listed.map(c => (
                                 <div key={c.characterId} className="chat-contact-item" onClick={() => toggleSelect(c.characterId)}>
                                     <div className="chat-contact-avatar"
                                         style={selectedIds.has(c.characterId) ? { outline: "3px solid var(--c-success)", outlineOffset: "2px" } : undefined}
@@ -1564,7 +1566,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                 onChange={e => setTmCharId(e.target.value)}
                             >
                                 <option value="">選擇角色...</option>
-                                {loadCharacters().map(character => (
+                                {orderCharacters(loadCharacters()).map(character => (
                                     <option key={character.id} value={character.id}>{character.name}</option>
                                 ))}
                             </select>
