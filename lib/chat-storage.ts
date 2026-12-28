@@ -285,6 +285,8 @@ export type ChatMessage = {
         appTags?: string[];
         appHistoryText?: string;
         appHistoryRole?: ChatMessageRole;
+        /** 這張卡片的內容，同一次已經另外寫成一則文字；給角色看時只算那則 */
+        alsoAsText?: boolean;
         avatarRecommendationForCharacterId?: string;
         avatarRecommendationStatus?: "pending" | "accepted" | "declined";
         /** 內部系統事件只在聊天流裡顯示一條小橫條，不展示完整系統指令卡片。 */
