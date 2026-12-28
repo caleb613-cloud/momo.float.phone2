@@ -59,7 +59,7 @@ function clampFloatingPosition(value: number, max: number): number {
 
 function itemName<T extends { id: string; name?: string }>(items: T[], id?: string): string {
     if (!id) return "";
-    return items.find(item => item.id === id)?.name || "已刪除的配置";
+    return items.find(item => item.id === id)?.name || "已刪除的設定";
 }
 
 function getStatusSafeTop(element: HTMLElement): number {
@@ -627,7 +627,7 @@ export function QuickActionFloat() {
                                     {!currentSlot.apiConfigId ? <Check size={15} /> : null}
                                 </button>
                                 {apiConfigs.length === 0 ? (
-                                    <div className="quick-action-empty">暫無 API 配置</div>
+                                    <div className="quick-action-empty">暫無 API 設定</div>
                                 ) : apiConfigs.map(api => (
                                     <button
                                         type="button"

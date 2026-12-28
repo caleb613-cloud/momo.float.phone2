@@ -1923,7 +1923,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       if (mentionCharacter) {
         const reaction = await generateXiaohongshuCharacterMentionReply(mentionCharacter.id, latestNote, userComment, target, current.settings);
         if (!reaction) {
-          onNotice?.("該角色暫時沒有可用的小紅書回覆配置");
+          onNotice?.("該角色暫時沒有可用的小紅書回覆設定");
           return;
         }
         if (reaction.comment.trim()) {

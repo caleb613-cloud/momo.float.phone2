@@ -28,8 +28,8 @@ type CallSttWarningDialogProps = {
 };
 
 export function CallSttWarningDialog({
-    title = "語音識別提示",
-    message = "未檢測到可識別的語音，可能當前瀏覽器不支援語音識別、系統麥克風權限未開啟，或麥克風沒有輸入，可點選中間麥克風按鈕切換到文字輸入模式以繼續通話。",
+    title = "語音辨識提示",
+    message = "未偵測到可識別的語音，可能目前瀏覽器不支援語音辨識、系統麥克風權限未開啟，或麥克風沒有輸入，可點選中間麥克風按鈕切換到文字輸入模式以繼續通話。",
     onClose,
     onNeverShow,
 }: CallSttWarningDialogProps) {

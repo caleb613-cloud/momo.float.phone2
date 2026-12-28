@@ -373,7 +373,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                             <div className="user-profile-tool w-[42px] h-[42px] flex items-center justify-center">
                                 <Sticker size={22} strokeWidth={1.3} />
                             </div>
-                            <span className="ts-12 font-semibold text-[var(--c-text-title)]">表情包倉儲</span>
+                            <span className="ts-12 font-semibold text-[var(--c-text-title)]">貼圖收藏</span>
                         </button>
                         <button className="flex flex-col items-center gap-2 flex-1" onClick={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: true })); setShowCSSEditor(true); }}>
                             <div className="user-profile-tool w-[42px] h-[42px] flex items-center justify-center">

@@ -421,12 +421,12 @@ export function rollPastPushQuietHours(atMs: number): number {
 export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<BailoutArmResult> {
     if (!bailoutEnabled()) return { ok: false, reason: "這個環境還沒有部署推送服務" };
     try {
-        if (!(await hasAccountPushSubscription())) return { ok: false, reason: "當前帳號沒有可用的離線推送訂閱" };
+        if (!(await hasAccountPushSubscription())) return { ok: false, reason: "目前帳號沒有可用的離線推送訂閱" };
         const session = loadChatSessions().find(s => s.id === rule.sessionId);
-        if (!session || session.isGroup || session.contactId !== rule.characterId) return { ok: false, reason: "找不到對應的單聊會話" };
+        if (!session || session.isGroup || session.contactId !== rule.characterId) return { ok: false, reason: "找不到對應的單聊對話" };
         const history = loadChatMessages(session.id);
         const lastUser = [...history].reverse().find(m => m.role === "user");
-        if (!lastUser) return { ok: false, reason: "這個會話還沒有你的訊息，無法計算沉默時間" };
+        if (!lastUser) return { ok: false, reason: "這個對話還沒有你的訊息，無法計算沉默時間" };
         const lastUserAt = new Date(lastUser.createdAt).getTime();
 
         const effectiveConsecutive = rule.lastFiredAt && rule.lastFiredAt > lastUserAt ? rule.consecutiveCount : 0;
@@ -505,7 +505,7 @@ export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<
                 ...(idleChain ? { idleChain } : {}),
             },
         });
-        if (!posted) return { ok: false, reason: "服務端預約介面沒有確認成功" };
+        if (!posted) return { ok: false, reason: "伺服器預約介面沒有確認成功" };
         // 清理不阻塞結果：新單已掛穩；舊鍵偶爾清不掉，下次任一重掛時機會再清
         void cancelBailoutPrefix(`idle:${rule.id}:`, triggerKey);
         // 只保留這次自己掛的鍵，同字首其他鍵（舊序號、服務端續排的 "+" 鍵）一律撤銷。
@@ -524,10 +524,10 @@ export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<
 export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<BailoutArmResult> {
     if (!bailoutEnabled()) return { ok: false, reason: "這個環境還沒有部署推送服務" };
     try {
-        if (!(await hasAccountPushSubscription())) return { ok: false, reason: "當前帳號沒有可用的離線推送訂閱" };
+        if (!(await hasAccountPushSubscription())) return { ok: false, reason: "目前帳號沒有可用的離線推送訂閱" };
         if (isWithinPushQuietHours(schedule.fireAt)) return { ok: false, reason: "觸發時間落在推送安靜時段內" };
         const session = loadChatSessions().find(s => s.id === schedule.sessionId);
-        if (!session || session.isGroup || session.contactId !== schedule.characterId) return { ok: false, reason: "找不到對應的單聊會話" };
+        if (!session || session.isGroup || session.contactId !== schedule.characterId) return { ok: false, reason: "找不到對應的單聊對話" };
         const history = loadChatMessages(session.id);
         const elapsedMinutes = resolveTimedWakeElapsedMinutes(schedule, history);
 
@@ -564,7 +564,7 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
                 armAt: new Date(schedule.fireAt).toISOString(),
             },
         });
-        return posted ? { ok: true } : { ok: false, reason: "服務端預約介面沒有確認成功" };
+        return posted ? { ok: true } : { ok: false, reason: "伺服器預約介面沒有確認成功" };
     } catch (err) {
         console.warn("[PushBailout] timed wake arm failed:", err);
         return { ok: false, reason: err instanceof Error ? err.message : String(err) };

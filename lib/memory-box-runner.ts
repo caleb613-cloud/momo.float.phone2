@@ -49,7 +49,7 @@ export async function integrateBox(characterId: string, characterName: string, b
 
 async function integrateBoxInner(characterId: string, characterName: string, boxId: string): Promise<{ success: boolean; error?: string }> {
     const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId");
-    if (!apiConfig) return { success: false, error: "未配置記憶總結 API" };
+    if (!apiConfig) return { success: false, error: "還沒設定記憶總結 API" };
     const all = await loadMemoryEntriesByType(characterId, "long_term");
     const box = all.find(entry => entry.id === boxId && isBox(entry));
     if (!box) return { success: false, error: "找不到這個事件盒" };

@@ -157,7 +157,7 @@ function RedditPostCard({ post }: { post: CheckPhoneRedditPost }) {
       <div className="cp-reddit-insight-line">
         <Eye size={14} strokeWidth={2} />
         <span>{formatCompactCount(post.viewCount)} 次瀏覽</span>
-        <strong>查看更多數據</strong>
+        <strong>查看更多資料</strong>
       </div>
 
       <div className="cp-reddit-thought-card">
@@ -200,7 +200,7 @@ function RedditCommentCard({ comment }: { comment: CheckPhoneRedditComment }) {
       <div className="cp-reddit-insight-line">
         <Eye size={14} strokeWidth={2} />
         <span>{formatCompactCount(comment.viewCount)} 次瀏覽</span>
-        <strong>查看更多數據</strong>
+        <strong>查看更多資料</strong>
       </div>
 
       <div className="cp-reddit-thought-card">

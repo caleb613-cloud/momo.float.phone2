@@ -58,7 +58,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
     sources: [
       { type: "indexeddb", dbName: "AiPhoneChatDB", label: "聊天記錄" },
       { type: "indexeddb", dbName: "AiPhoneMediaCacheDB", label: "聊天與工具媒體快取" },
-      { type: "indexeddb", dbName: "AiPhoneQaDB", label: "答疑助手會話" },
+      { type: "indexeddb", dbName: "AiPhoneQaDB", label: "答疑助手對話" },
       {
         type: "kv",
         label: "聊天設定與待處理狀態",
@@ -237,7 +237,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       { type: "indexeddb", dbName: "ai_phone_theme_db_v1", label: "主題素材庫" },
       {
         type: "kv",
-        label: "桌面與主題配置",
+        label: "桌面與主題設定",
         keys: [
           "ai_phone_icon_layout_v1",
           "ai_phone_icon_layout_v2",
@@ -280,7 +280,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       { type: "indexeddb", dbName: "ai_phone_memory_db_v1", label: "記憶資料庫" },
       {
         type: "kv",
-        label: "記憶配置與計數",
+        label: "記憶設定與計數",
         keys: ["ai_phone_memory_config_v1", "ai_phone_memory_config_v1_pre_v2", "float_memory_recall_stats_v1", "float_memory_digest_backup_v1", "float_memory_links_v1", "float_memory_style_v1", "float_memory_temperament_v1", "float_group_topics_v1", "float_listen_together_v1", "float_dreams_v1", "float_dream_stories_v1", "float_char_mood_v1", "float_memory_usage_log_v1", "float_late_messages_v1", "float_changed_messages_v1", "float_core_retracted_v1", "float_memory_maintenance_v1", "float_memory_stuck_v1", "float_memory_skipped_v1", "float_hotnews_reads_v1", "float_music_recent_v1"],
         // 整理失敗的次數和下次重試時間：換了手機就不算數
         deviceKeys: MEMORY_DEVICE_KEYS,
@@ -307,7 +307,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       },
       {
         type: "localStorage",
-        label: "便籤牆本地設定",
+        label: "便籤牆本機設定",
         keys: [
           "ai_phone_note_wall_timer_settings_v1",
           "ai_phone_note_wall_local_user_v1",
@@ -358,10 +358,10 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       { type: "indexeddb", dbName: "reading-db", label: "閱讀書架與章節" },
       { type: "indexeddb", dbName: "reading-raw-files", label: "閱讀原始檔案" },
       { type: "indexeddb", dbName: "reading-appearance-assets", label: "閱讀外觀素材" },
-      { type: "indexeddb", dbName: "ai_phone_music_db_v1", label: "本地音樂" },
+      { type: "indexeddb", dbName: "ai_phone_music_db_v1", label: "本機音樂" },
       {
         type: "kv",
-        label: "內容應用配置與快取",
+        label: "內容應用設定與快取",
         keys: [
           "ai_phone_calendar_plans_v1",
           "float_strategy_games_v1",
@@ -459,7 +459,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       { type: "indexeddb", dbName: "world-builder-models", label: "世界構建模型" },
       {
         type: "kv",
-        label: "創作玩法配置",
+        label: "創作玩法設定",
         keys: [
           "ai_phone_vn_scenes_v1",
           "ai_phone_vn_sprites_v1",

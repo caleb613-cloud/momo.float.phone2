@@ -1582,7 +1582,7 @@ export async function previewXiaohongshuPromptPayload(
     context,
     settings,
   );
-  if (!resolved?.apiConfig) throw new ChatEngineError("未配置小紅書 API。");
+  if (!resolved?.apiConfig) throw new ChatEngineError("還沒設定小紅書 API。");
   const messages = assemblePromptPayload(resolved.input);
   if (firstNote && mode !== "activity") {
     const imageDataUrl = resolved.apiConfig.enableImageRecognition ? await resolveNoteImageDataUrl(firstNote) : null;

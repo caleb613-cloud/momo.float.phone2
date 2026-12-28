@@ -716,7 +716,7 @@ async function executeCompositeTool(
         return { name: toolDisplayName, success: false, error: "組合工具巢狀層級過深" };
     }
     if (!Array.isArray(tool.steps) || tool.steps.length === 0) {
-        return { name: toolDisplayName, success: false, error: "組合工具沒有配置步驟" };
+        return { name: toolDisplayName, success: false, error: "組合工具沒有設定步驟" };
     }
 
     const steps: Record<string, CompositeStepResult> = {};
@@ -896,7 +896,7 @@ async function shortcutResultMedia(
     } catch (error) {
         if (managedImage) {
             const detail = error instanceof Error ? error.message : String(error);
-            throw new Error(`快捷指令圖片讀取失敗：${detail}`);
+            throw new Error(`捷徑圖片讀取失敗：${detail}`);
         }
     }
     return [{ type, url: attachmentUrl, title: typeof record.title === "string" ? record.title.slice(0, 120) : undefined }];
@@ -987,7 +987,7 @@ async function executeRealityBridgeTool(call: ToolCall, context?: ToolExecutionC
 
     const { config, ready } = bridgeConnection();
     if (!ready) {
-        return { name: call.name, success: false, error: "現實橋未連線（需要先在資料管理裡配置雲端備份的 Supabase）" };
+        return { name: call.name, success: false, error: "現實橋未連線（需要先在資料管理裡設定雲端備份的 Supabase）" };
     }
 
     if (call.name === "檢視全部手機資料") {
@@ -1115,7 +1115,7 @@ async function executeLocalDataTool(call: ToolCall): Promise<ToolResult> {
         return {
             name: call.name,
             success: false,
-            error: "本地資料庫能力未啟用",
+            error: "本機資料庫能力未啟用",
             userNotice: "本地資料庫能力未啟用",
         };
     }
@@ -1812,7 +1812,7 @@ async function executeNoteWallTool(call: ToolCall, context?: ToolExecutionContex
         return {
             name: call.name,
             success: false,
-            error: "當前場景暫不支援便籤牆動作",
+            error: "目前場景暫不支援便籤牆動作",
             continueConversation: false,
             persistToHistory: false,
             userNotice: "當前場景暫不支援便籤牆動作",
@@ -1869,7 +1869,7 @@ async function executeMusicControlTool(call: ToolCall, context?: ToolExecutionCo
         return {
             name: call.name,
             success: false,
-            error: "當前場景暫不支援網易雲音樂動作",
+            error: "目前場景暫不支援網易雲音樂動作",
             continueConversation: false,
             persistToHistory: false,
             userNotice: "當前場景暫不支援網易雲音樂動作",
@@ -1932,7 +1932,7 @@ async function executeCalendarTool(call: ToolCall, context?: ToolExecutionContex
         return {
             name: call.name,
             success: false,
-            error: "當前場景暫不支援日曆管理動作",
+            error: "目前場景暫不支援日曆管理動作",
             continueConversation: false,
             persistToHistory: false,
             userNotice: "當前場景暫不支援日曆管理動作",
@@ -2940,7 +2940,7 @@ async function executeMemoryWriteTool(
         return {
             name: "寫入記憶",
             success: false,
-            error: "當前場景暫不支援寫入記憶",
+            error: "目前場景暫不支援寫入記憶",
             continueConversation: false,
             persistToHistory: false,
             userNotice: "當前場景暫不支援寫入記憶",
@@ -3032,7 +3032,7 @@ async function executeTimedWakeTool(call: ToolCall, context?: ToolExecutionConte
         return {
             name: "稍後主動聯絡",
             success: false,
-            error: "當前場景暫不支援稍後主動聯絡",
+            error: "目前場景暫不支援稍後主動聯絡",
             userNotice: "當前場景暫不支援稍後主動聯絡",
         };
     }
@@ -4760,7 +4760,7 @@ async function resolveMcpOAuthMetadata(
         }
     }
 
-    throw new Error("無法發現 OAuth 授權端點——該伺服器可能不支援 OAuth。若已有 Token，直接填入「訪問 Token」即可，無需授權。");
+    throw new Error("無法發現 OAuth 授權端點——該伺服器可能不支援 OAuth。若已有 Token，直接填入「存取 Token」即可，無需授權。");
 }
 
 function persistMcpOAuthState(server: McpServerConfig): void {
@@ -5158,7 +5158,7 @@ export async function startMcpOAuth(server: McpServerConfig): Promise<{ success:
             resolvedMetadata = await resolveMcpOAuthMetadata(server.url, probe.headers["www-authenticate"] || "");
         } catch (err) {
             popup.close();
-            return { success: false, error: err instanceof Error ? err.message : "無法獲取 OAuth 後設資料" };
+            return { success: false, error: err instanceof Error ? err.message : "無法取得 OAuth 後設資料" };
         }
 
         const metadata = resolvedMetadata.metadata;

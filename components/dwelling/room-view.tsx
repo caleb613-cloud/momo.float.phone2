@@ -219,7 +219,7 @@ export function RoomView({
 
     function handleToggleImage() {
         if (!imageConfigured) {
-            setTip("請先在設定中配置並開啟影像生成");
+            setTip("請先到設定裡設好並開啟影像生成");
             return;
         }
         setConfirmAction("toggle");

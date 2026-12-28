@@ -348,7 +348,7 @@ export async function rewriteCognition(
 ): Promise<{ success: boolean; error?: string }> {
     if (!newMemoriesText.trim()) return { success: false, error: "沒有新增的記憶" };
     const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId");
-    if (!apiConfig) return { success: false, error: "未配置記憶總結 API" };
+    if (!apiConfig) return { success: false, error: "還沒設定記憶總結 API" };
 
     const state = await loadCognitionState(characterId);
     const { profile, manual } = await loadProfile(characterId);

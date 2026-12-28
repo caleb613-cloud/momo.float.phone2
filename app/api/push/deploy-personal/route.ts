@@ -90,7 +90,7 @@ async function assertDedicatedProject(params: {
     return {
       ok: false,
       status: 409,
-      error: "檢測到該專案包含其他業務表，已中止個人雲部署。請使用新建的獨立 Supabase 專案。",
+      error: "偵測到該專案包含其他業務表，已中止個人雲部署。請使用新建的獨立 Supabase 專案。",
     };
   }
   if (guard !== "personal-cloud-safe-v2") {
@@ -139,7 +139,7 @@ export async function POST(request: Request) {
     || !resultCode.includes("Deno.serve")
     || resultCode.length > 600_000
   ) {
-    return NextResponse.json({ ok: false, error: "快捷指令結果入口部署包無效。" }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "捷徑結果入口部署包無效。" }, { status: 400 });
   }
   if (
     !bridgeCode.includes("现实桥服务端联动执行器")
@@ -186,7 +186,7 @@ export async function POST(request: Request) {
     const result = await deployFunction({ projectRef, token, slug: RESULT_SLUG, code: resultCode });
     if (!result.ok) {
       return NextResponse.json(
-        { ok: false, step: "部署快捷指令結果入口失敗", error: await upstreamMessage(result) },
+        { ok: false, step: "部署捷徑結果入口失敗", error: await upstreamMessage(result) },
         { status: result.status },
       );
     }

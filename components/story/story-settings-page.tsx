@@ -607,7 +607,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
               }}>恢復預設字型</button>
             ) : null}
           </div>
-          <p className="story-settings-note">遠端字型必須是可直接訪問的字型檔案，並允許跨域載入；否則瀏覽器會自動回退到預設劇情字型。</p>
+          <p className="story-settings-note">遠端字型必須是可直接開啟的字型檔案，並允許跨域載入；否則瀏覽器會自動回退到預設劇情字型。</p>
         </SettingCard>
 
         <SettingCard title="自動閱讀" hint="開啟後可在“續寫”旁啟動自動滾動，解放雙手閱讀">

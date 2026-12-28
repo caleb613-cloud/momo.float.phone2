@@ -1026,8 +1026,8 @@ export async function synthesizeCustomAppSpeech(app: InstalledCustomApp, record:
   const text = cleanText(record.text ?? record.input, 5000);
   if (!text) throw new Error("voice.tts 需要 text。");
   const config = resolveCustomAppVoiceConfig(app, record);
-  if (!config) throw new Error("未找到可用語音配置。");
-  if (config.enableTTS === false) throw new Error("當前語音配置未啟用 TTS。");
+  if (!config) throw new Error("未找到可用語音設定。");
+  if (config.enableTTS === false) throw new Error("目前語音設定未啟用 TTS。");
   const overrideVoice = cleanText(record.voiceId ?? record.voice, 160);
   const voiceConfig = overrideVoice ? { ...config, defaultVoice: overrideVoice } : config;
   const emotion = cleanText(record.emotion, 30) || undefined;
@@ -1046,7 +1046,7 @@ export async function synthesizeCustomAppSpeech(app: InstalledCustomApp, record:
 
 export function recognizeCustomAppSpeech(app: InstalledCustomApp, record: Record<string, unknown>): Promise<Record<string, unknown>> {
   const config = resolveCustomAppVoiceConfig(app, record);
-  if (config && config.enableSTT === false) throw new Error("當前語音配置未啟用 STT。");
+  if (config && config.enableSTT === false) throw new Error("目前語音設定未啟用 STT。");
   const lang = cleanText(record.lang ?? record.language, 20) || "zh-TW";
   const timeoutMs = Math.max(1000, Math.min(60_000, Number(record.timeoutMs ?? 15_000) || 15_000));
   return new Promise((resolve, reject) => {
@@ -1156,9 +1156,9 @@ export function stopCustomAppRecording(): Record<string, unknown> {
 
 export async function cloneCustomAppVoice(app: InstalledCustomApp, record: Record<string, unknown>): Promise<Record<string, unknown>> {
   const config = resolveCustomAppVoiceConfig(app, record);
-  if (!config) throw new Error("未找到可用語音配置。");
-  if (config.provider !== "Minimax") throw new Error("voice.clone 當前僅支援 Minimax 語音配置。");
-  if (!config.apiKey) throw new Error("Minimax API Key 未配置。");
+  if (!config) throw new Error("未找到可用語音設定。");
+  if (config.provider !== "Minimax") throw new Error("voice.clone 目前僅支援 Minimax 語音設定。");
+  if (!config.apiKey) throw new Error("Minimax API Key 還沒設定。");
   const voiceId = cleanText(record.voiceId, 64);
   if (!voiceId || !/^[A-Za-z0-9_-]{4,64}$/.test(voiceId)) throw new Error("voice.clone 需要合法 voiceId。");
   const dataUrl = cleanText(record.audioDataUrl ?? record.dataUrl, 25_000_000);
@@ -1329,7 +1329,7 @@ export function runCustomAppAiChat(app: InstalledCustomApp, record: Record<strin
 
 async function runCustomAppAiChatUnlimited(app: InstalledCustomApp, record: Record<string, unknown>): Promise<Record<string, unknown>> {
   const config = resolveCustomAppApiConfig(app, record);
-  if (!config) throw new Error("未找到可用 API 配置。");
+  if (!config) throw new Error("未找到可用 API 設定。");
   const rawMessages = Array.isArray(record.messages) ? record.messages : [];
   const messages = rawMessages.length > 0
     ? rawMessages.map(item => {
@@ -1369,7 +1369,7 @@ async function runCustomAppAiEmbedUnlimited(app: InstalledCustomApp, record: Rec
   // 跟記憶一樣不拿對話 API 代打向量：沒設向量 API 又沒指定 apiConfigId 就不送
   if (!config) throw new Error("還沒設定向量 API（設定 › API 套用規則 › 向量召回 API），或在請求帶 apiConfigId。");
   const embedding = await generateEmbedding(text, config);
-  if (!embedding) throw new Error("當前 API 配置不支援 embedding 或請求失敗。");
+  if (!embedding) throw new Error("目前 API 設定不支援 embedding 或請求失敗。");
   return { embedding, dimensions: embedding.length, provider: config.provider };
 }
 
@@ -1515,7 +1515,7 @@ export async function fetchCustomAppNetwork(app: InstalledCustomApp, record: Rec
     throw new Error("network.fetch 只允許 http/https URL。");
   }
   if (isBlockedNetworkHost(url.hostname)) {
-    throw new Error("network.fetch 不允許訪問本機或內網地址。");
+    throw new Error("network.fetch 不允許連到本機或內網地址。");
   }
   const allowedDomains = app.manifest.network?.allowedDomains ?? [];
   if (!allowedDomains.length || !isAllowedNetworkUrl(url, allowedDomains)) {
@@ -1867,7 +1867,7 @@ export function readCustomAppChatHistory(record: Record<string, unknown>): {
   messages: Record<string, unknown>[];
 } {
   const session = findReadableSession(record);
-  if (!session) throw new Error("chat.readHistory 找不到會話。");
+  if (!session) throw new Error("chat.readHistory 找不到對話。");
   const limit = Math.max(1, Math.min(200, Number(record.limit ?? 50) || 50));
   const before = cleanText(record.before, 80);
   let messages = loadChatMessages(session.id);
@@ -2368,7 +2368,7 @@ export async function sendCustomAppBridgeOutbox(
   const rawPayload = record.payload ?? record.text ?? record.data ?? "";
   const payload = typeof rawPayload === "string" ? rawPayload : JSON.stringify(rawPayload);
   const { config, ready } = bridgeConnection();
-  if (!ready) throw new Error("現實橋雲端儲存未配置，無法回傳。請先在現實橋 APP 裡完成配置。");
+  if (!ready) throw new Error("現實橋雲端儲存還沒設定，無法回傳。請先在現實橋 APP 裡完成設定。");
   const entry = await appendBridgeOutbox(config, {
     type,
     payload: payload.replace(/\u0000/g, "").slice(0, 2000),
@@ -2380,7 +2380,7 @@ export async function sendCustomAppBridgeOutbox(
 /** APP 讀取現實橋手機狀態快照（bridge-state/<key>.json，由快捷指令自動化覆蓋寫入） */
 export async function readCustomAppBridgeState(record: Record<string, unknown>): Promise<unknown> {
   const { config, ready } = bridgeConnection();
-  if (!ready) throw new Error("現實橋雲端儲存未配置，無法讀取。請先在現實橋 APP 裡完成配置。");
+  if (!ready) throw new Error("現實橋雲端儲存還沒設定，無法讀取。請先在現實橋 APP 裡完成設定。");
   const key = sanitizeBridgeDataKey(cleanText(record.key, 40));
   if (key) {
     const snapshot = await readBridgeStateSnapshot(config, key);

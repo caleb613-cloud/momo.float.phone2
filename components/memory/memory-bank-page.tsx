@@ -2396,7 +2396,7 @@ export function MemoryBankPage({
                                 onClick={handleSavePrompt}
                                 className="ui-btn ui-btn-primary p-2.5 w-full"
                             >
-                                <Zap size={14} className="mr-1.5" /> 儲存提詞配置
+                                <Zap size={14} className="mr-1.5" /> 儲存提詞設定
                             </button>
                         )}
                     </div>
@@ -2431,7 +2431,7 @@ export function MemoryBankPage({
                                 onClick={handleSaveCorePrompt}
                                 className="ui-btn ui-btn-primary p-2.5 w-full"
                             >
-                                <Archive size={14} className="mr-1.5" /> 儲存核心記憶提詞配置
+                                <Archive size={14} className="mr-1.5" /> 儲存核心記憶提詞設定
                             </button>
                         )}
                     </div>

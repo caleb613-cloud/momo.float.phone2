@@ -1867,7 +1867,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         console.warn("[cocreate] long-term memory summarization failed", summarizeError);
       });
       setStatus(`已把最近 ${result.messageCount} 條對話總結為一條記憶。`);
-      onNotice?.("會話記憶已總結。");
+      onNotice?.("對話記憶已總結。");
       return true;
     } catch (summaryError) {
       const message = errorMessage(summaryError);
@@ -2192,7 +2192,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               {isArchiving && (
                 <div className="cocreate-thinking">
                   <Loader2 size={16} />
-                  <span>正在總結會話記憶</span>
+                  <span>正在總結對話記憶</span>
                   <CoCreateDots />
                 </div>
               )}
@@ -2570,7 +2570,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
           <button type="button" onClick={() => { setSheet(null); createManualChapter(); }}><FilePlus size={18} />新增章節</button>
           <button type="button" onClick={() => { setSheet(null); setArchiveConfirmOpen(true); }} disabled={!canSummarizeMemory}>
             <Archive size={18} />
-            <span>總結會話記憶<small>自上次以來 {sessionMessagesSinceLastSummary} 條對話</small></span>
+            <span>總結對話記憶<small>自上次以來 {sessionMessagesSinceLastSummary} 條對話</small></span>
           </button>
         </CoCreateSheet>
       )}
@@ -2946,7 +2946,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                 </div>
               </label>
               <label className="cocreate-setting-field">
-                <span>會話記憶自動總結：每 {sharedSettings.memorySummaryInterval} 條對話</span>
+                <span>對話記憶自動總結：每 {sharedSettings.memorySummaryInterval} 條對話</span>
                 <div className="cocreate-setting-field-row">
                   <input
                     type="range"

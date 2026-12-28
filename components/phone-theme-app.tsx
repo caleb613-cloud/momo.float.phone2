@@ -850,7 +850,7 @@ export function PhoneThemeApp({
               data-ui="slider"
             />
             <p style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--c-icon)", lineHeight: 1.4 }}>
-              {"調節狀態列文字和圖示的垂直位置，適配不同裝置。可設為負值上移（頂部空間偏大的瀏覽器如 Edge 適用）。點「重置」恢復預設值。"}
+              {"調節狀態列文字和圖示的垂直位置，配合不同裝置。可設為負值上移（頂部空間偏大的瀏覽器如 Edge 適用）。點「重置」恢復預設值。"}
             </p>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
               <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text)" }}>{"隱藏靈動島"}</span>

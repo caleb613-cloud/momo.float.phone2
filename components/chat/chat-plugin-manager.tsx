@@ -26,7 +26,7 @@ import { getChatPluginRuntime, isChatPluginSafeMode, setChatPluginSafeMode } fro
 import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import { CHAT_PLUGIN_FULL_DOC } from "@/lib/chat-plugin-docs";
 
-const INSTALL_WARNING = "外掛將與應用本身擁有相同的能力（包括訪問你的 API 配置與全部聊天資料）。只安裝你信任來源的外掛。確認安裝嗎？";
+const INSTALL_WARNING = "外掛將與應用本身擁有相同的能力（包括讀取你的 API 設定與全部聊天資料）。只安裝你信任來源的外掛。確認安裝嗎？";
 
 function iconWrap(color: string) {
     return { background: `color-mix(in srgb, ${color} 15%, transparent)`, color } as const;
@@ -95,7 +95,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                 setHint({
                     ok: true,
                     text: result.upgraded
-                        ? `已升級「${result.name}」${vers}，配置與資料已保留`
+                        ? `已升級「${result.name}」${vers}，設定與資料已保留`
                         : `已安裝「${result.name}」`,
                 });
             } else {
@@ -141,7 +141,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                 const vers = result.fromVersion && result.toVersion && result.fromVersion !== result.toVersion
                     ? ` v${result.fromVersion} → v${result.toVersion}`
                     : "";
-                setUpdateHint({ id, ok: true, text: `已更新${vers}，配置與資料已保留` });
+                setUpdateHint({ id, ok: true, text: `已更新${vers}，設定與資料已保留` });
                 window.setTimeout(() => setUpdateHint(cur => (cur?.id === id && cur.ok ? null : cur)), 5000);
             } else {
                 setUpdateHint({ id, ok: false, text: result.error || "更新失敗" });
@@ -284,7 +284,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                         )}
                                         {confirmDeleteId === p.manifest.id && (
                                             <div style={{ padding: "10px 16px 0" }}>
-                                                <span className="menu-desc" style={{ color: "var(--c-danger)" }}>解除安裝將清除該外掛的配置與資料；只是升級請點「更新」，配置會保留</span>
+                                                <span className="menu-desc" style={{ color: "var(--c-danger)" }}>解除安裝將清除該外掛的設定與資料；只是升級請點「更新」，設定會保留</span>
                                             </div>
                                         )}
 

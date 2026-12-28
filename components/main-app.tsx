@@ -305,7 +305,7 @@ export function MainApp() {
         <div style={{ maxWidth: 340, textAlign: "center" }}>
           <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 12 }}>本機資料暫時讀取失敗</div>
           <div style={{ fontSize: 13, lineHeight: 1.8, opacity: 0.75, marginBottom: 20 }}>
-            瀏覽器的本地資料庫（IndexedDB）沒能開啟。資料本身還在，為了避免在讀不到資料的狀態下繼續使用把歷史記錄覆蓋掉，應用先暫停進入。
+            瀏覽器的本機資料庫（IndexedDB）沒能開啟。資料本身還在，為了避免在讀不到資料的狀態下繼續使用把歷史記錄覆蓋掉，應用先暫停進入。
             <br />可以先重試；仍然不行的話，試試關掉本站的其他標籤頁、重啟瀏覽器，或確認沒有開無痕/隱私模式。
           </div>
           <button

@@ -181,7 +181,7 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
       if (refreshed) {
         setThumbs((prev) => ({ ...prev, [assetId]: refreshed }));
       }
-      onNotice?.(result.removedPixels > 0 ? "已去除立繪邊緣底色" : "沒有檢測到可去除的邊緣底色");
+      onNotice?.(result.removedPixels > 0 ? "已去除立繪邊緣底色" : "沒有偵測到可去除的邊緣底色");
     } catch (error) {
       console.error("[VN] remove sprite background failed", error);
       onNotice?.("去底失敗，請換一張圖片或稍後重試");

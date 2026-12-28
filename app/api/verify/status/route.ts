@@ -6,7 +6,7 @@ import { isValidQueryCode, type VerificationRequestRow } from "@/lib/server/veri
 export async function GET(request: Request) {
   try {
     if (!getSupabaseServerConfig()) {
-      return NextResponse.json({ ok: false, error: "服務端 Supabase 未配置。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "伺服器 Supabase 還沒設定。" }, { status: 503 });
     }
     const url = new URL(request.url);
     const code = (url.searchParams.get("code") || "").trim().toUpperCase();

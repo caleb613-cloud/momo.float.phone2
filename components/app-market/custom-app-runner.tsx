@@ -1373,7 +1373,7 @@ export function CustomAppRunner({
         }
         return true;
       }
-      if (!current) throw new Error("目前沒有已連線的聯機房間，請先 room.create 或 room.join。");
+      if (!current) throw new Error("目前沒有已加入的連線房間，請先 room.create 或 room.join。");
       if (action === "room.report") {
         await submitContentReport({
           contentType: "online_room",
@@ -1403,7 +1403,7 @@ export function CustomAppRunner({
         onlineRoomRef.current = null;
         return true;
       }
-      throw new Error(`未知聯機動作：${action}`);
+      throw new Error(`未知連線動作：${action}`);
     }
 
     if (action.startsWith("db.")) {
@@ -2164,7 +2164,7 @@ export function CustomAppRunner({
                 <div>
                   <strong>{app.name}</strong>
                   <p>{app.description || "本機自訂 App"}</p>
-                  <span>{app.author || "本地作者"} · v{app.version}</span>
+                  <span>{app.author || "本機作者"} · v{app.version}</span>
                 </div>
               </div>
               <div className="app-market-declaration-strip">

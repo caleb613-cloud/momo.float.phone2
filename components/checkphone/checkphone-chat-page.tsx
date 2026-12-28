@@ -843,7 +843,7 @@ export function CheckPhoneChatPage({
 
   const subtitle = activeGroup
     ? formatCheckPhoneGroupActivityLabel(activeGroup.activityLabel)
-    : payload?.headerSubtitle || "會話、群聊與朋友圈";
+    : payload?.headerSubtitle || "對話、群聊與朋友圈";
   const homeTitle =
     CHAT_TABS.find((tab) => tab.id === selectedTab)?.title ?? "Chats";
   const homeDescription =
@@ -1083,7 +1083,7 @@ export function CheckPhoneChatPage({
           <div className="cp-chat-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有聊天內容</p>
-            <span className="cp-chat-hint">點重新整理同步會話群聊朋友圈與聯絡人</span>
+            <span className="cp-chat-hint">點重新整理同步對話群聊朋友圈與聯絡人</span>
           </div>
         )}
 

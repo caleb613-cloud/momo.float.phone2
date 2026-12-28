@@ -908,7 +908,7 @@ export function PhoneCalendarApp({
                   </span>
                   <span className="calendar-menstrual-care-toggle-copy">
                     <strong>讓TA關心我的經期</strong>
-                    <span>只顯示已有聊天會話的角色</span>
+                    <span>只顯示聊過天的角色</span>
                   </span>
                   <span className="calendar-menstrual-pill-switch" aria-hidden="true">
                     <span className="calendar-menstrual-pill-switch-thumb" />
@@ -955,7 +955,7 @@ export function PhoneCalendarApp({
                           })}
                         </div>
                       ) : (
-                        <div className="calendar-menstrual-empty">已有聊天會話的角色會顯示在這裡。</div>
+                        <div className="calendar-menstrual-empty">聊過天的角色會顯示在這裡。</div>
                       )}
                     </div>
                   </div>

@@ -228,7 +228,7 @@ export type NeteasePlayInfo = {
 /** Get playable URL for a Netease song, with a concrete failure reason. */
 export async function getNeteasePlayInfo(songId: number): Promise<NeteasePlayInfo> {
     const base = neteaseBase();
-    if (!base) return { url: null, trial: false, reason: "音樂 API 未配置" };
+    if (!base) return { url: null, trial: false, reason: "音樂 API 還沒設定" };
     try {
         const resp = await fetch(withNeteaseParams(`${base}/song/url?id=${songId}`));
         const data = await resp.json();
@@ -242,7 +242,7 @@ export async function getNeteasePlayInfo(songId: number): Promise<NeteasePlayInf
         const fee = d?.fee;
         const loggedIn = !!loadNeteaseCookie();
         if (fee === 1) {
-            return { url: null, trial: false, reason: loggedIn ? "VIP 歌曲，當前帳號沒有黑膠會員" : "VIP 歌曲，請先在設定中登入網易雲帳號" };
+            return { url: null, trial: false, reason: loggedIn ? "VIP 歌曲，目前帳號沒有黑膠會員" : "VIP 歌曲，請先在設定中登入網易雲帳號" };
         }
         if (fee === 4) {
             return { url: null, trial: false, reason: "付費專輯歌曲，需購買後才能播放" };
@@ -586,7 +586,7 @@ export async function getFloorComments(songId: number, parentCommentId: number, 
 /** Post a comment on a song or playlist (requires Netease login cookie) */
 export async function postSongComment(songId: number, content: string, resType: NeteaseCommentResType = 0): Promise<{ ok: boolean; message: string }> {
     const base = neteaseBase();
-    if (!base) return { ok: false, message: "API 未配置" };
+    if (!base) return { ok: false, message: "API 還沒設定" };
     if (!loadNeteaseCookie()) return { ok: false, message: "傳送評論需要先登入網易雲帳號" };
     try {
         const resp = await fetch(withNeteaseParams(`${base}/comment?t=1&type=${resType}&id=${songId}&content=${encodeURIComponent(content)}&timestamp=${Date.now()}`));
@@ -601,7 +601,7 @@ export async function postSongComment(songId: number, content: string, resType: 
 /** Subscribe / unsubscribe a playlist (requires Netease login cookie) */
 export async function subscribePlaylist(playlistId: number, subscribe: boolean): Promise<{ ok: boolean; message: string }> {
     const base = neteaseBase();
-    if (!base) return { ok: false, message: "API 未配置" };
+    if (!base) return { ok: false, message: "API 還沒設定" };
     if (!loadNeteaseCookie()) return { ok: false, message: "收藏歌單需要先登入網易雲帳號" };
     try {
         const resp = await fetch(withNeteaseParams(`${base}/playlist/subscribe?t=${subscribe ? 1 : 2}&id=${playlistId}&timestamp=${Date.now()}`));
@@ -752,7 +752,7 @@ export function getTrackPlaylistId(trackId: number): number | null {
 /** Add tracks to a Netease playlist */
 export async function addTracksToPlaylist(playlistId: number, trackIds: number[]): Promise<{ ok: boolean; message: string }> {
     const base = neteaseBase();
-    if (!base) return { ok: false, message: "API 未配置" };
+    if (!base) return { ok: false, message: "API 還沒設定" };
     try {
         const resp = await fetch(withNeteaseParams(`${base}/playlist/tracks?op=add&pid=${playlistId}&tracks=${trackIds.join(",")}&timestamp=${Date.now()}`));
         const data = await resp.json();
@@ -771,7 +771,7 @@ export async function addTracksToPlaylist(playlistId: number, trackIds: number[]
 /** Remove tracks from a Netease playlist */
 export async function removeTracksFromPlaylist(playlistId: number, trackIds: number[]): Promise<{ ok: boolean; message: string }> {
     const base = neteaseBase();
-    if (!base) return { ok: false, message: "API 未配置" };
+    if (!base) return { ok: false, message: "API 還沒設定" };
     try {
         const resp = await fetch(withNeteaseParams(`${base}/playlist/tracks?op=del&pid=${playlistId}&tracks=${trackIds.join(",")}&timestamp=${Date.now()}`));
         const data = await resp.json();

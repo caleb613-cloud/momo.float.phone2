@@ -442,7 +442,7 @@ function MascotInfoPanel({
             {showConfirmClearTools && (
                 <ConfirmDialog
                     title="清理工具呼叫歷史？"
-                    message="將移除 AI助手會話中的工具呼叫記錄、工具結果記錄，並清除助手訊息裡的原生工具呼叫後設資料。普通對話內容不會刪除。"
+                    message="將移除 AI助手對話中的工具呼叫記錄、工具結果記錄，並清除助手訊息裡的原生工具呼叫後設資料。普通對話內容不會刪除。"
                     icon={AlertCircle}
                     variant="danger"
                     confirmLabel="清理"

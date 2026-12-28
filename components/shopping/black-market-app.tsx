@@ -1254,7 +1254,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       return {
         code: "RETURN_TO_MARKET",
         title: "返回黑市？",
-        body: "將關閉目前小劇場視窗，未結束的小劇場會話會保留，之後可從暗櫃繼續。",
+        body: "將關閉目前小劇場視窗，未結束的小劇場對話會保留，之後可從暗櫃繼續。",
         hint: "不會寫入短期記憶，也不會刪除目前進度。",
         confirmLabel: "確認返回",
       };
@@ -1264,7 +1264,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         code: "SAVE_FOR_LATER",
         title: "稍後繼續？",
         body: "將暫存目前小劇場並返回黑市，之後可從暗櫃重新進入繼續。",
-        hint: "目前對話記錄會保留在本地小劇場會話中。",
+        hint: "目前對話記錄會保留在本機小劇場對話中。",
         confirmLabel: "確認暫存",
       };
     }
@@ -1272,7 +1272,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       return {
         code: "RESTART_SCENE",
         title: "重新開始？",
-        body: "這會丟棄目前未結束的小劇場會話，並重新載入開場。",
+        body: "這會丟棄目前未結束的小劇場對話，並重新載入開場。",
         hint: "已經寫入短期記憶的總結不會被刪除；目前未總結的劇情會被清空。",
         confirmLabel: "確認重開",
         danger: true,
@@ -2217,7 +2217,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
           <section className="cp-black-market-list">
             <div className="cp-black-market-section-head">
               <Archive size={16} />
-              <span>本地暗櫃</span>
+              <span>本機暗櫃</span>
               <b>{state.ownedTheaters.length}</b>
             </div>
             {state.ownedTheaters.length === 0 ? (
@@ -2301,7 +2301,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
             {studioMode === "published" ? (
               <div className="cp-black-market-studio-panel">
                 <h3>我的共享檔案</h3>
-                <p className="cp-black-market-studio-hint">這裡顯示本機發布到雲端共享市場的夜間檔案。修改或刪除只影響共享市場，已經被購買的本地副本不會變化。</p>
+                <p className="cp-black-market-studio-hint">這裡顯示本機發布到雲端共享市場的夜間檔案。修改或刪除只影響共享市場，已經被購買的本機副本不會變化。</p>
                 {publishedTheaters.length === 0 ? (
                   <div className="cp-black-market-empty">還沒有發布過夜間檔案。</div>
                 ) : (
@@ -2479,7 +2479,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                     輸出契約
                     <textarea value={draft.outputContract} onFocus={() => clearDraftSampleOnFocus("outputContract")} onChange={event => updateDraft("outputContract", event.target.value)} rows={4} />
                   </label>
-                  <p className="cp-black-market-studio-hint">AI 回覆支援普通正則渲染，也支援輸出 ```html 程式碼塊``` 作為獨立回覆畫布。畫布內可用 Theater.sendUserAction(&quot;文字&quot;) 或 data-action 按鈕把選擇回填到小劇場。</p>
+                  <p className="cp-black-market-studio-hint">AI 回覆支援普通正則渲染，也支援輸出 ```html 程式碼區塊``` 作為獨立回覆畫布。畫布內可用 Theater.sendUserAction(&quot;文字&quot;) 或 data-action 按鈕把選擇回填到小劇場。</p>
                   <details className="cp-black-market-studio-advanced">
                     <summary>高階渲染設定</summary>
                     <label>
@@ -2510,7 +2510,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                       <h3>輸出契約測試</h3>
                       <span>LOCAL_RENDER_ONLY</span>
                     </div>
-                    <p className="cp-black-market-studio-hint">這裡不請求 API。手動輸入使用者和角色的文字後，會按目前正則規則 JSON、渲染 CSS 和 ```html 程式碼塊``` 邏輯即時渲染。</p>
+                    <p className="cp-black-market-studio-hint">這裡不請求 API。手動輸入使用者和角色的文字後，會按目前正則規則 JSON、渲染 CSS 和 ```html 程式碼區塊``` 邏輯即時渲染。</p>
                     <div className="cp-black-market-studio-test-grid">
                       <label>
                         使用者測試訊息
@@ -2621,7 +2621,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
             <div className="cp-black-market-confirm-body">
               <div className="cp-black-market-confirm-code">OFFLINE_MODE</div>
               <p>{communityErrorDialog}</p>
-              <span>本地暗櫃、內建檔案與本機測試不受影響。</span>
+              <span>本機暗櫃、內建檔案與本機測試不受影響。</span>
             </div>
             <div className="cp-black-market-modal-actions cp-black-market-confirm-actions">
               <button type="button" className="is-primary" onClick={() => setCommunityErrorDialog(null)}>知道了</button>
@@ -2673,9 +2673,9 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
               <div className="cp-black-market-confirm-code">CONFIRM_PURGE</div>
               <p>
                 {deleteTarget.kind === "owned"
-                  ? "這會從本地暗櫃刪除該道具，並丟棄關聯的未完成小劇場會話。已經寫入短期記憶的劇情總結可在暗櫃的最近記錄裡單獨刪除。"
+                  ? "這會從本機暗櫃刪除該道具，並丟棄關聯的未完成小劇場對話。已經寫入短期記憶的劇情總結可在暗櫃的最近記錄裡單獨刪除。"
                   : deleteTarget.kind === "published"
-                    ? "這會從共享市場刪除該發布檔案。已經被購買到本地暗櫃的副本不會受影響。"
+                    ? "這會從共享市場刪除該發布檔案。已經被購買到本機暗櫃的副本不會受影響。"
                     : deleteTarget.kind === "draft"
                       ? "只刪這 1 份本機草稿，已經發布到共享市場的檔案不受影響。"
                       : "只刪這 1 則小劇場記憶，刪除後不會再進入該角色的短期記憶。"}

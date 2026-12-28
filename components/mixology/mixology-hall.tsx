@@ -280,7 +280,7 @@ export function MixologyHall({
         mountedRef.current = true;
         void fetchCurrentAccount()
             .then((res) => { if (mountedRef.current && res.account) setMyId(res.account.id); })
-            .catch(() => { /* 未登入/自部署：匿名瀏覽態 */ });
+            .catch(() => { /* 未登入/自己架設：匿名瀏覽態 */ });
         return () => { mountedRef.current = false; };
     }, []);
 
@@ -369,7 +369,7 @@ export function MixologyHall({
         } catch (error) {
             const message = error instanceof Error ? error.message : "暫時連不上後廚。";
             const permanent = message === CLOUD_NOT_SET_TEXT;
-            const text = permanent ? "酒材頁和配方頁只在官網營業——本地部署沒有聯網後端。" : message;
+            const text = permanent ? "酒材頁和配方頁只在官網營業——本機部署沒有聯網後端。" : message;
             // 未配後端是會話內永久狀態：快取住，自部署環境切 TAG 不反覆空打；
             // 瞬時網路錯誤不快取，下次切換自動重試
             if (permanent && lastReloadRef.current === reloadToken) {
@@ -656,7 +656,7 @@ export function MixologyHall({
                         <Wine size={36} strokeWidth={1.4} />
                         {notReady}
                         <br />
-                        本地的吧檯和酒櫃不受影響，先自己調一杯。
+                        本機的吧檯和酒櫃不受影響，先自己調一杯。
                     </div>
                 </>
             );
@@ -769,7 +769,7 @@ export function MixologyHall({
                                     onClick={() => { void editOwnMaterial(detailMaterial); }}
                                     disabled={busy}
                                     aria-label="編輯"
-                                    title="取回本地並編輯"
+                                    title="取回本機並編輯"
                                 >
                                     <Pencil size={16} />
                                 </button>
@@ -916,7 +916,7 @@ export function MixologyHall({
                                             onClick={() => setConfirm({
                                                 title: trustedNames.length > 0 ? "這杯裡有信任模式的機括" : "連料入櫃？",
                                                 body: <>
-                                                    會把「{detailRecipe.name}」以及裡面的 <b>{importable} 味材料</b>一併放進你的酒櫃（官方件直接用本地出廠版），之後在吧檯就能開局。
+                                                    會把「{detailRecipe.name}」以及裡面的 <b>{importable} 味材料</b>一併放進你的酒櫃（官方件直接用本機出廠版），之後在吧檯就能開局。
                                                     {goneCount > 0 ? <><br />{goneCount} 味材料已從酒材頁下架，這杯會缺味。</> : null}
                                                     {trustedNames.length > 0 ? (
                                                         <><br /><br />{trustedNames.map((n) => `「${n}」`).join("、")}是<b>信任模式的機括，不進沙盒，直接在你的對局頁面裡執行</b>：它能畫進正文、能自己聯網，也能讀寫這臺小手機上的資料。這和安裝聊天外掛是同一級別的信任。</>

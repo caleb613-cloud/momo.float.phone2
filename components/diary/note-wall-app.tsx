@@ -972,7 +972,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
       {error ? (
         <div className="note-wall-error">
           <strong>便籤牆暫不可用</strong>
-          <p>{error === CLOUD_NOT_SET_TEXT ? "需要配置 Supabase 環境變數並執行建表 SQL。" : error}</p>
+          <p>{error === CLOUD_NOT_SET_TEXT ? "需要設定 Supabase 環境變數並執行建表 SQL。" : error}</p>
         </div>
       ) : null}
 

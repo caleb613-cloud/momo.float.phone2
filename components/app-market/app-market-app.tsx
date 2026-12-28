@@ -1120,7 +1120,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
               : marketRefreshing ? "同步中…"
               : marketError ? "市場未同步"
               : tab === "discover" ? `${filteredMarketApps.length} 個應用`
-              : `我的發布 ${myMarketApps.length} 個 · 本地測試 ${localTestEntries.length} 個`}
+              : `我的發布 ${myMarketApps.length} 個 · 本機測試 ${localTestEntries.length} 個`}
           </span>
         </div>
         <input
@@ -1188,7 +1188,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                                 : newerMarketItemFor(installed) ? void updateInstalledAppFromMarket(installed, true)
                                 : onOpenCustomApp(installed.id)}
                             >
-                              {!installed ? "獲取" : updatingInstalledId === installed.id ? "更新中" : newerMarketItemFor(installed) ? "更新" : "開啟"}
+                              {!installed ? "取得" : updatingInstalledId === installed.id ? "更新中" : newerMarketItemFor(installed) ? "更新" : "開啟"}
                             </button>
                             <small>{item.installCount} 次安裝</small>
                           </div>
@@ -1222,7 +1222,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                           <span className="am-list-summary">
                             <span className="am-list-name-row">
                               <strong>{app.name}</strong>
-                              <span className="am-list-author">{app.author || "本地作者"} · v{app.version}</span>
+                              <span className="am-list-author">{app.author || "本機作者"} · v{app.version}</span>
                             </span>
                             <span className="am-list-facts">
                               <span>已授權能力 {app.permissions.length} 項</span>
@@ -1327,7 +1327,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
             {localTestEntries.length > 0 ? (
               <section className="app-market-section">
                 <div className="app-market-section-head">
-                  <h2>本地測試</h2>
+                  <h2>本機測試</h2>
                   <span>{localTestEntries.length} 個</span>
                 </div>
                 <div className="am-store-list motion-stack">
@@ -1389,7 +1389,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                 <div>
                   <strong>{pendingApp.name}</strong>
                   <p>{pendingApp.description || "本機自訂 App"}</p>
-                  <span>v{publishVersion || pendingApp.version} · {pendingApp.author || "本地作者"}</span>
+                  <span>v{publishVersion || pendingApp.version} · {pendingApp.author || "本機作者"}</span>
                 </div>
               </div>
 
@@ -1609,7 +1609,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                 <div>
                   <strong>{selectedInstalledApp.name}</strong>
                   <p>{selectedInstalledApp.description || "本機自訂 App"}</p>
-                  <span>{selectedInstalledApp.author || "本地作者"} · v{selectedInstalledApp.version}</span>
+                  <span>{selectedInstalledApp.author || "本機作者"} · v{selectedInstalledApp.version}</span>
                 </div>
               </div>
               <div className="app-market-declaration-strip">
@@ -1666,7 +1666,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
         <div className="app-market-overlay app-market-drawer-overlay" role="presentation" onClick={closeManualBuilder}>
           <div className="app-market-sheet app-market-manual-sheet" role="dialog" aria-modal="true" aria-label="單檔案逐項上傳" onClick={event => event.stopPropagation()}>
             <div className="app-market-sheet-head">
-              <strong>{marketEditTarget ? `編輯「${marketEditTarget.name}」` : localEditTarget ? `編輯「${localEditTarget.name}」（本地）` : "單檔案逐項上傳"}</strong>
+              <strong>{marketEditTarget ? `編輯「${marketEditTarget.name}」` : localEditTarget ? `編輯「${localEditTarget.name}」（本機）` : "單檔案逐項上傳"}</strong>
               {localEditTarget ? (
                 <button type="button" onClick={() => void exportLocalApp(localEditTarget)} aria-label={`匯出${localEditTarget.name}安裝包`} title="匯出安裝包（zip，可發給別人匯入）" disabled={busy}>
                   <Download size={18} />
@@ -1691,7 +1691,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
               {marketEditTarget ? (
                 <p className="app-market-upload-hint">{manualExistingLoading ? "正在讀取目前線上包…" : "下方會顯示目前線上包裡的檔案；只選擇需要替換的檔案，未選擇的內容會沿用原檔案。"}</p>
               ) : localEditTarget ? (
-                <p className="app-market-upload-hint">下方是本機安裝包裡的檔案；只選擇需要替換的檔案，未選擇的沿用原檔案。儲存後原地更新本機版，資料保留（僅本地，不會發市場）。</p>
+                <p className="app-market-upload-hint">下方是本機安裝包裡的檔案；只選擇需要替換的檔案，未選擇的沿用原檔案。儲存後原地更新本機版，資料保留（僅本機，不會發市場）。</p>
               ) : (
                 <p className="app-market-upload-hint">基礎資訊從 manifest.json 讀取；入口、圖示、預設、正則、世界書、綁定和資源都用檔案上傳。</p>
               )}
@@ -1887,7 +1887,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
             </div>
             <div className="app-market-sheet-body">
               <p className="app-market-delete-copy">
-                刪除後它會從應用廣場下架，已經安裝到使用者手機裡的本地副本不會被自動移除。
+                刪除後它會從應用廣場下架，已經安裝到使用者手機裡的本機副本不會被自動移除。
               </p>
               <div className="app-market-sheet-actions">
                 <button type="button" className="app-market-secondary" onClick={() => setConfirmMarketDelete(null)} disabled={publishing}>取消</button>

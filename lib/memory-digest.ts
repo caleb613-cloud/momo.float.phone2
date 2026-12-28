@@ -501,7 +501,7 @@ async function runDigestInner(
 ): Promise<{ success: boolean; error?: string; report?: DigestReport }> {
     if (digestingSet.has(characterId)) return { success: false, error: "正在消化中" };
     const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId");
-    if (!apiConfig) return { success: false, error: "未配置記憶總結 API" };
+    if (!apiConfig) return { success: false, error: "還沒設定記憶總結 API" };
 
     digestingSet.add(characterId);
     markMemoryBusy(characterId);

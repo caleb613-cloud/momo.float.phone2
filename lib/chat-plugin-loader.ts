@@ -51,7 +51,7 @@ export async function installChatPluginFromCode(code: string, opts?: {
     const { module, error } = await loadChatPluginModule(trimmed);
     if (!module) return { ok: false, error };
     if (opts?.expectedId && module.manifest.id !== opts.expectedId) {
-        return { ok: false, error: `這份程式碼的外掛 id（${module.manifest.id}）與當前外掛（${opts.expectedId}）不一致，不是它的新版本` };
+        return { ok: false, error: `這份程式碼的外掛 id（${module.manifest.id}）與目前外掛（${opts.expectedId}）不一致，不是它的新版本` };
     }
     const existing = loadChatPlugins().find(p => p.manifest.id === module.manifest.id);
     const persisted = persistChatPlugin(module.manifest, trimmed);

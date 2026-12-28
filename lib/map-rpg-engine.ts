@@ -1047,7 +1047,7 @@ async function buildCompanionDeclarePromptPayload(
   const globalApiConfig = globalSlot.apiConfigId ? apiConfigs.find(c => c.id === globalSlot.apiConfigId) ?? null : null;
   const fallback = apiConfigFallback ?? globalApiConfig ?? apiConfigs.find(c => c.apiKey) ?? apiConfigs[0] ?? null;
   const apiConfig = slot.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) ?? fallback : fallback;
-  if (!apiConfig) throw new Error("未找到可用的 API 配置");
+  if (!apiConfig) throw new Error("未找到可用的 API 設定");
   const adventureConfig = loadAdventureInteractionConfig();
 
   const filteredLog = (streamLog || []).filter(m => m.type !== "system");

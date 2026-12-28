@@ -1083,9 +1083,9 @@ export async function generateCoCreateSessionMemory(
   );
 
   if (!result.content) {
-    throw new ChatEngineError(result.error || "會話記憶總結失敗：模型返回空內容。");
+    throw new ChatEngineError(result.error || "對話記憶總結失敗：模型返回空內容。");
   }
-  if (result.wasTruncated) throw new ChatEngineError("會話記憶沒收完整，這次沒有存，對話還在，可以再總結一次。");
+  if (result.wasTruncated) throw new ChatEngineError("對話記憶沒收完整，這次沒有存，對話還在，可以再總結一次。");
 
   return {
     memory: cleanText(unwrapModelFence(result.content), 1200),

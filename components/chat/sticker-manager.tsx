@@ -62,7 +62,7 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
     }
 
     return (
-        <PageShell title="表情包管理" onBack={onBack} className="chat-sticker-page absolute inset-0 z-[100]">
+        <PageShell title="貼圖管理" onBack={onBack} className="chat-sticker-page absolute inset-0 z-[100]">
             <div className="px-5 pt-4 pb-8 h-full overflow-y-auto">
                 <div className="grid grid-cols-2 gap-4">
                     {packs.map(pack => {
@@ -103,7 +103,7 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                             </button>
                             <button
                                 type="button"
-                                aria-label={`刪除表情包組 ${pack.name}`}
+                                aria-label={`刪除貼圖組 ${pack.name}`}
                                 onClick={() => setDeletingPackId(pack.id)}
                                 className="sticker-bin absolute top-2 right-2 w-7 h-7 bg-white/60 dark:bg-black/40 backdrop-blur-md rounded-full flex items-center justify-center text-[var(--c-danger)] opacity-100 transition-opacity z-10 shadow-sm"
                             ><Trash2 size={14} /></button>
@@ -139,7 +139,7 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
 
             {deletingPackId && createPortal(
                 <ConfirmDialog
-                    title="刪除表情包組"
+                    title="刪除貼圖組"
                     message="刪除後所有表情將被清除，確定要刪除嗎？"
                     variant="danger"
                     confirmLabel="刪除"
@@ -187,7 +187,7 @@ function CreatePackDialog({
         <div className="modal-overlay" data-ui="modal" onClick={onCancel}>
             <div className="modal-dialog" onClick={e => e.stopPropagation()}>
                 <div className="modal-header">
-                    <h3 className="modal-title">建立表情包組</h3>
+                    <h3 className="modal-title">建立貼圖組</h3>
                 </div>
 
                 <div className="modal-body">
@@ -507,7 +507,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                                 value={packNoteDraft}
                                 maxLength={STICKER_PACK_NOTE_MAX}
                                 onChange={e => setPackNoteDraft(e.target.value)}
-                                placeholder="備註這套表情包的來源、整理進度等（可選）"
+                                placeholder="備註這套貼圖的來源、整理進度等（可選）"
                                 className="ui-input min-h-[72px] resize-y"
                                 rows={2}
                             />

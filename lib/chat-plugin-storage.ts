@@ -74,9 +74,9 @@ export function validateChatPluginManifest(input: unknown): { manifest?: ChatPlu
         return { error: "manifest.id 無效（2~64 位字母/數字/橫線/下劃線/點）" };
     }
     if (typeof m.name !== "string" || !m.name.trim()) return { error: "缺少 manifest.name" };
-    if (typeof m.apiVersion !== "number") return { error: "缺少 manifest.apiVersion（當前宿主為 1）" };
+    if (typeof m.apiVersion !== "number") return { error: "缺少 manifest.apiVersion（目前宿主為 1）" };
     if (m.apiVersion > CHAT_PLUGIN_API_VERSION) {
-        return { error: `外掛要求 apiVersion ${m.apiVersion}，當前宿主為 ${CHAT_PLUGIN_API_VERSION}，請升級應用` };
+        return { error: `外掛要求 apiVersion ${m.apiVersion}，目前宿主為 ${CHAT_PLUGIN_API_VERSION}，請升級應用` };
     }
     const settings = Array.isArray(m.settings)
         ? (m.settings as ChatPluginManifest["settings"])!.filter(f =>

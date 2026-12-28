@@ -222,7 +222,7 @@ export const RESOURCE_ROOT = "資源";
 async function buildIndexFromTree(source: ResourceHubSource): Promise<ShareIndex> {
     const { owner, repo, branch } = source;
     const res = await fetchWithTimeout(`https://data.jsdelivr.com/v1/packages/gh/${owner}/${repo}@${branch}?structure=flat`);
-    if (!res.ok) throw new Error(`檔案樹獲取失敗（HTTP ${res.status}）`);
+    if (!res.ok) throw new Error(`檔案樹取得失敗（HTTP ${res.status}）`);
     const data = await res.json() as { files?: Array<{ name?: string }> };
     // 只認 資源/ 下的內容：資源/<分類>/<資源子資料夾或孤立檔案>
     const paths = (data.files ?? [])

@@ -444,7 +444,7 @@ async function generateImageViaServerOrProxy(params: {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (message.includes("生圖代理連線失敗")) {
-        throw new Error("生圖代理連線失敗:當前網路可能無法訪問代理伺服器(部分地區需開啟代理),或稍後重試。");
+        throw new Error("生圖代理連線失敗:目前網路可能連不上代理伺服器(部分地區需開啟代理),或稍後重試。");
       }
       throw error;
     }
@@ -530,11 +530,11 @@ async function generateImageViaServer(params: {
       }
       const marker = "@@RESULT@@";
       const idx = text.lastIndexOf(marker);
-      if (idx < 0) throw new Error(`生圖請求失敗 ${res.status}（流式響應中斷,未收到結果）`);
+      if (idx < 0) throw new Error(`生圖請求失敗 ${res.status}（串流響應中斷,未收到結果）`);
       try {
         data = JSON.parse(text.slice(idx + marker.length)) as ServerImagePayload;
       } catch {
-        throw new Error("生圖請求失敗（流式結果解析出錯）");
+        throw new Error("生圖請求失敗（串流結果解析出錯）");
       }
       throwIfAborted(signal);
       if (data.error || !data.b64) {
@@ -712,11 +712,11 @@ async function generateNovelAiViaServer(params: {
       }
       const marker = "@@RESULT@@";
       const idx = text.lastIndexOf(marker);
-      if (idx < 0) throw new Error(`NovelAI 請求失敗 ${res.status}（流式響應中斷，未收到結果）`);
+      if (idx < 0) throw new Error(`NovelAI 請求失敗 ${res.status}（串流響應中斷，未收到結果）`);
       try {
         data = JSON.parse(text.slice(idx + marker.length)) as ServerImagePayload;
       } catch {
-        throw new Error("NovelAI 請求失敗（流式結果解析出錯）");
+        throw new Error("NovelAI 請求失敗（串流結果解析出錯）");
       }
       throwIfAborted(signal);
       if (data.error || !data.b64) {
@@ -751,7 +751,7 @@ export async function fetchNovelAiModels(apiKey: string): Promise<string[]> {
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
       if (res.status === 401 || res.status === 403) {
-        throw new Error("NovelAI API Token 無效或已失效，請重新獲取後再試。");
+        throw new Error("NovelAI API Token 無效或已失效，請重新取得後再試。");
       }
       throw new Error(`NovelAI Token 驗證失敗 ${res.status}${detail ? `: ${detail.slice(0, 160)}` : ""}`);
     }
