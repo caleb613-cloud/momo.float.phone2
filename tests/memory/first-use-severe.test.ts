@@ -127,7 +127,7 @@ test("01 27 65 66 畫面上的：只看身份頁不建範例、群聊記到申�
   assert.doesNotMatch(read("components/settings/user-identity.tsx"), /李斯特|DEFAULT_IDENTITIES/);
   saveUserIdentities([]); assert.equal(resolveUserIdentity(), null);
   assert.match(read("components/chat/chat-room.tsx"), /characterId: msg\.mediaData\?\.memoryCharacterId \|\| session\.contactId/);
-  assert.equal((read("components/ledger/ledger-app.tsx").match(/recap\.month === month && recap\.charId === charId/g) ?? []).length, 2);
+  assert.match(read("components/ledger/ledger-app.tsx"), /const recap = recaps\[recapKey\];/); // 真的換人看在 ledger-fixes
   assert.match(read("components/letters/letters-app.tsx"), /回信會一起刪掉/);
 });
 void put;
