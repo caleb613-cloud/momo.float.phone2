@@ -17,14 +17,15 @@ export function normalizeGroupName(name: string): string {
     return name.normalize("NFKC").trim().replace(QUOTES, "").replace(/\s+/g, " ").trim();
 }
 
-/** 角色在的群裡，群名（正規化後）完全相同的那一個；沒有就回 null。 */
+/** 角色在的群裡，群名（正規化後）完全相同的那一個；沒有、或有兩個以上分不出來就回 null，不自己挑。 */
 export function findMemberGroupByName<T extends GroupSessionLike>(sessions: T[], characterId: string, target: string): T | null {
     const key = normalizeGroupName(target);
     if (!key || !characterId) return null;
-    return sessions.find(s => (
+    const same = sessions.filter(s => (
         s.isGroup === true
         && (s.participantIds || []).includes(characterId)
         && !!s.groupName
         && normalizeGroupName(s.groupName) === key
-    )) ?? null;
+    ));
+    return same.length === 1 ? same[0] : null;
 }

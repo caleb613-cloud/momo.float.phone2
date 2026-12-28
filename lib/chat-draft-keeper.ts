@@ -40,9 +40,12 @@ export function installChatDraftKeeper(sessionId: string, offline: boolean, inpu
     // 聊天室剛打開的一兩秒裡輸入列會重掛，放進去的字跟著不見：這段時間看著，不見了再放一次，穩定後才刪掉存的那份
     let timer: ReturnType<typeof setTimeout> | undefined;
     const draft = readChatDraft(sessionId, offline);
+    let filled: DraftInput | null = null;
     const restore = (left: number) => {
         const target = input();
-        if (target && !target.getText()) target.appendText(draft, { focus: false });
+        // 放進去的還是同一個輸入框，字卻沒了：是她自己清掉或送出了，不再放回來
+        if (target && target === filled && !target.getText()) { dropChatDraft(sessionId, offline); return; }
+        if (target && !target.getText()) { target.appendText(draft, { focus: false }); filled = target; }
         if (left > 0) timer = setTimeout(() => restore(left - 1), 200);
         else if (target?.getText()) dropChatDraft(sessionId, offline);
     };
