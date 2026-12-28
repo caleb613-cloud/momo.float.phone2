@@ -3,6 +3,7 @@
 
 import type { MemoryConfig, MemoryEntry } from "./memory-types";
 import { loadMemoryEntries, loadMemoryEntriesByType } from "./memory-storage";
+import { attachTrace, buildTrace } from "./memory-recall-trace";
 import { resolveAuxiliaryApiConfig, resolveRerankApiConfig } from "./settings-storage";
 import { generateEmbedding, generateEmbeddings, resolveEmbeddingModel } from "./memory-embedding";
 import { buildEventRecallQuery, buildRecallQuery, dateBoosts, entityHits } from "./memory-recall-query";
@@ -86,6 +87,8 @@ function loadEntriesForPrompt(characterId: string): Promise<MemoryEntry[]> {
     return read;
 }
 
+type RankReport = Parameters<NonNullable<Parameters<typeof rankLongTermMemories>[1]["report"]>>[0];
+
 /**
  * Retrieve relevant long-term memories for prompt injection.
  * - 向量召回開啟且有設向量 API：分數 = 相似度 + 關鍵字 + 時近性 + 重要度
@@ -113,7 +116,9 @@ export async function retrieveMemoriesForPrompt(
     // 便利貼上的事跟核心記憶一起常駐，不占這裡的名額
     const now = Date.now();
     // 剛收回、還沒整理到的訊息牽涉到的記憶先不拿出來
-    const loaded = knownBy(withoutRetracted((await loadEntriesForPrompt(characterId)).filter(entry => entry.type === "long_term"), changedMessages(characterId), true), options?.asOf);
+    const stored = (await loadEntriesForPrompt(characterId)).filter(entry => entry.type === "long_term");
+    const usable = withoutRetracted(stored, changedMessages(characterId), true);
+    const loaded = knownBy(usable, options?.asOf);
     // 連結功能上線前的舊記憶：閒下來時一小批一小批補連結（只寫連結，不改記憶）
     scheduleLinkBackfill(characterId, loaded, { reload: () => loadMemoryEntriesByType(characterId, "long_term") });
     // 核心那邊擠不下的便利貼，照一般記憶想起
@@ -186,6 +191,8 @@ export async function retrieveMemoriesForPrompt(
         }
     }
 
+    // 沒帶上的停在哪一步（只記錄，見 memory-recall-trace）
+    const reported: RankReport[] = [];
     const rankOptions = {
         queryEmbedding,
         queryText: query,
@@ -204,10 +211,19 @@ export async function retrieveMemoriesForPrompt(
         floors,
         guaranteed,
         guaranteedCap,
+        report: (info: RankReport) => { reported.push(info); },
     };
     const reranked = query ? await rerankCandidates(longTermEntries, query, rankOptions) : null;
     const ranked = reranked ?? rankLongTermMemories(longTermEntries, rankOptions);
-    return expandRecalledBoxes(ranked, allLongTerm, queryEmbedding ?? queryRoutes?.[0]?.embedding ?? null, config.longTermTokenBudget, estimateTokens);
+    const result = expandRecalledBoxes(ranked, allLongTerm, queryEmbedding ?? queryRoutes?.[0]?.embedding ?? null, config.longTermTokenBudget, estimateTokens);
+    const ranking = reported.at(-1);
+    if (!ranking) return result;
+    const kept = new Set(usable.map(entry => entry.id));
+    // 沒有盒要展開時結果就是排序那份陣列：另抄一份再掛紀錄
+    return attachTrace([...result], buildTrace({
+        ...ranking, reranked: Boolean(reranked), limit: config.longTermRecallLimit, budget: config.longTermTokenBudget, pool: longTermEntries.length,
+        picked: ranked, held: stored.filter(entry => !kept.has(entry.id)),
+    }));
 }
 
 /**
@@ -221,13 +237,14 @@ async function rerankCandidates(
 ): Promise<MemoryEntry[] | null> {
     const rerankConfig = resolveRerankApiConfig();
     if (!isRerankReady(rerankConfig)) return null;
-    const candidates = rankLongTermMemories(entries, { ...options, limit: RERANK_CANDIDATES, tokenBudget: Number.MAX_SAFE_INTEGER, rng: undefined });
+    const candidates = rankLongTermMemories(entries, { ...options, limit: RERANK_CANDIDATES, tokenBudget: Number.MAX_SAFE_INTEGER, rng: undefined, report: undefined });
     if (candidates.length < 2) return null;
     const scores = await requestRerank(rerankConfig, query, candidates.map(entry => entry.content));
     if (!scores) return null;
     // 點名必到的排最前面，重排序不會把它擠掉
     const ordered = putGuaranteedFirst(orderAfterRerank(candidates, scores, options.boosts), options.guaranteed, options.guaranteedCap);
     const picked = takeWithinBudget(ordered, options.limit, options.tokenBudget, options.estimateTokens);
+    let swapped: string | undefined;
     const ruminate = options.rng ? pickRumination(entries, new Set(picked.map(entry => entry.id)), options.rng, options.ruminationChance) : null;
     if (ruminate) {
         // 點名必到的（排在最前面那幾條）不會被反芻換掉
@@ -236,11 +253,12 @@ async function rerankCandidates(
         if (picked.length >= options.limit) {
             let at = picked.length - 1;
             while (at >= 0 && kept.has(picked[at].id)) at--;
-            if (at >= 0) picked.splice(at, 1);
+            if (at >= 0) swapped = picked.splice(at, 1)[0].id;
         }
         const used = picked.reduce((sum, entry) => sum + options.estimateTokens(entry.content) + 4, 0);
         if (picked.length < options.limit && used + options.estimateTokens(ruminate.content) + 4 <= options.tokenBudget) picked.push(ruminate);
     }
+    options.report?.({ by: options.queryEmbedding || options.queryRoutes?.length ? "vector" : "keyword", ordered, swapped });
     return picked;
 }
 

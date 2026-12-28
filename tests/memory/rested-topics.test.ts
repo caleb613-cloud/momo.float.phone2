@@ -35,7 +35,7 @@ test("她說不要一直說揭蓋頭：立刻停，通話、掛斷後、主動�
   const { id, sid } = newChar();
   for (const line of VEIL) { say(sid, "user", "嗯嗯"); say(sid, "assistant", line); }
   say(sid, "user", "不要一直說揭蓋頭");
-  const rule = /說過「不要一直說揭蓋頭」：立刻停，禁止再提「揭蓋頭」，禁止換個說法、換個相關的詞講同一件事，也禁止嘴上答應不說、接著又繼續/;
+  const rule = /說過不想再聽到「揭蓋頭」：立刻停，禁止再提「揭蓋頭」，禁止換個說法、換個相關的詞講同一件事，也禁止嘴上答應不說、接著又繼續/;
   assert.match(await prompt(id), rule);
   say(sid, "assistant", "好好好，不說了，那說迎親");
   say(sid, "user", "[我向阿澈發起了語音通話]");

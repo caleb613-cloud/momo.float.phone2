@@ -237,6 +237,8 @@ export type RankOptions = {
     guaranteed?: string[];
     /** 點名必到最多幾條（沒給就是候選全部） */
     guaranteedCap?: number;
+    /** 診斷用：排好的名次和被反芻換掉的那條（只看，不影響結果） */
+    report?: (info: { by: "vector" | "keyword" | "time"; ordered: MemoryEntry[]; swapped?: string }) => void;
 };
 
 /** 連結擴散最多額外帶出幾條 */
@@ -336,6 +338,7 @@ export function rankLongTermMemories(entries: MemoryEntry[], options: RankOption
     for (const entry of guaranteedOrder) if (tryPick(entry, false)) guaranteedIds.add(entry.id);
     for (const entry of ordered) tryPick(entry, true);
     for (const entry of ordered) tryPick(entry, false);
+    let swapped: string | undefined;
     // 反芻：偶爾想起一件還放不下的事（名額滿了就換掉最後一條不是點名必到的）
     if (rng) {
         const ruminate = options.ruminationChance === undefined
@@ -348,11 +351,13 @@ export function rankLongTermMemories(entries: MemoryEntry[], options: RankOption
                 if (at >= 0) {
                     const [dropped] = picked.splice(at, 1);
                     used -= estimateTokens(dropped.content) + 4;
+                    swapped = dropped.id;
                 }
             }
             if (picked.length < limit && used + estimateTokens(ruminate.content) + 4 <= tokenBudget) picked.push(ruminate);
         }
     }
+    options.report?.({ by: queryEmbedding && queryEmbedding.length > 0 ? "vector" : hasQuerySignal ? "keyword" : "time", ordered, swapped });
     return picked;
 }
 

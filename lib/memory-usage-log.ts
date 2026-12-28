@@ -7,6 +7,7 @@ import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { MemoryEntry } from "./memory-types";
 import { recordRecall } from "./memory-dynamics";
 import { recordCoRecall } from "./memory-links";
+import { saveTrace, traceOf } from "./memory-recall-trace";
 
 export type MemoryUsageItem = {
   id: string;
@@ -82,6 +83,8 @@ export function recordMemoryUsage(
     };
     const next = [...readAll(), record].slice(-MAX_RECORDS);
     kvSet(KEY, JSON.stringify(next));
+    const trace = traceOf(longTerm);
+    if (trace) saveTrace(record.id, trace);
   } catch {
     // 紀錄失敗不影響聊天
   }

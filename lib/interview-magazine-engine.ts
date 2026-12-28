@@ -13,7 +13,6 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
 import { MacroEngine } from "./macro-engine";
-import { normalizeUserNameToMacro } from "./user-macro";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
@@ -862,7 +861,7 @@ export async function composeInterviewArticle(params: {
         a: cleanText((item as Record<string, unknown>).a, 220),
       })).filter((item) => item.q && item.a).slice(0, 3)
       : [],
-    memorySummary: normalizeUserNameToMacro(cleanText(result?.memorySummary, 360), context.userName),
+    memorySummary: cleanText(result?.memorySummary, 360),
   };
 
   // 模型沒給記憶摘要時就留空，不寫編出來的記憶。

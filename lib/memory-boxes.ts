@@ -262,6 +262,13 @@ export function recallPool(entries: MemoryEntry[]): MemoryEntry[] {
     return entries.filter(entry => isBox(entry) ? tells.has(entry.id) : !covered.has(entry.id));
 }
 
+/** 這條記憶的內容已經寫進哪一盒、由那盒代表參與排序；沒有就回 null */
+export function foldedIntoBox(entry: MemoryEntry, entries: readonly MemoryEntry[]): MemoryEntry | null {
+    if (isBox(entry)) return null;
+    const byId = new Map(entries.map(item => [item.id, item]));
+    return entries.find(box => isBox(box) && integratedIdsOf(box).includes(entry.id) && tellsBoxStory(box, byId)) ?? null;
+}
+
 /** 排好的結果裡有盒時，在盒後面接上盒裡最相關的最多 3 條（不超過預算）。 */
 export function expandRecalledBoxes(
     ranked: MemoryEntry[],
