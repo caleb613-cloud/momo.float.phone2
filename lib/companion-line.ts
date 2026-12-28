@@ -7,6 +7,7 @@ import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity 
 import { buildAiSelfIdentityLines, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { fillCardNames } from "./user-macro";
 import { exampleDialogueSection } from "./example-dialogue";
+import { clipText } from "./clip-text";
 
 /** 模型偶爾把短句包在 ``` 裡：只取框裡的字，沒收尾（被截斷）也一樣；沒包框就原樣。 */
 export function unwrapCodeFence(text: string): string {
@@ -53,7 +54,7 @@ export async function generateCompanionText(
     );
     const text = unwrapCodeFence(result.content?.replace(/\r/g, "") ?? "");
     if (!text) return null;
-    return text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text;
+    return text.length > maxChars ? `${clipText(text, maxChars - 1)}…` : text;
   } catch {
     return null;
   }

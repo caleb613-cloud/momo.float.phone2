@@ -21,7 +21,10 @@ export function keepUnreadableSave(key: string): void {
     const raw = kvGet(key);
     if (!raw) return;
     const kept = JSON.parse(kvGet(UNREADABLE_SAVES_KEY) || "{}") as Record<string, string>;
-    if (kept[key] === raw) return;
-    kvSet(UNREADABLE_SAVES_KEY, JSON.stringify({ ...kept, [key]: raw }));
+    // 以前留過別份的不蓋掉，往後排
+    let slot = key;
+    for (let n = 2; kept[slot] !== undefined && kept[slot] !== raw; n += 1) slot = `${key}#${n}`;
+    if (kept[slot] === raw) return;
+    kvSet(UNREADABLE_SAVES_KEY, JSON.stringify({ ...kept, [slot]: raw }));
   } catch { /* 留不了就算了，原本那份還在 */ }
 }
