@@ -143,5 +143,10 @@ test("109 朋友圈：暫停時他自己貼文底下排好的互動先等；回�
   await once(1); assert.equal(calls.length, 0); assert.equal(store.loadPendingReactions().length, 1);
   store.addPendingReaction({ type: "ai_comment", postId: "hers", characterId: id, fireAt: 0 });
   await once(1); assert.equal(calls.length, 1, "回她的照常"); calls.length = 0;
-  setAutoApiPaused(false); await once(0); await once(0); assert.equal(calls.length, 1); assert.equal(store.loadPendingReactions().length, 0);
+  const waiting = () => store.loadPendingReactions().filter(task => task.type === "npc_reaction").length;
+  setAutoApiPaused(false); await once(0); assert.equal(waiting(), 0); assert.equal(calls.length, 1);
+  // 路人留言引出的那則回覆也是他們自己之間的：暫停時一樣等
+  for (const task of store.loadPendingReactions()) { store.removePendingReaction(task.id); store.addPendingReaction({ ...task, fireAt: 0 }); }
+  const left = store.loadPendingReactions().length; calls.length = 0;
+  setAutoApiPaused(true); await once(left); assert.equal(calls.length, 0); assert.equal(store.loadPendingReactions().length, left);
 });
