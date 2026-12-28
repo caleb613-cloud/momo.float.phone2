@@ -137,7 +137,8 @@ import {
 import { revealDelay, throwIfAborted } from "@/lib/abort-utils";
 import { GENERATION_OTHER_TAB_MESSAGE, GenerationBusyError, beginGenerationRun, claimAcrossTabs, isAccidentalStop } from "@/lib/generation-runs";
 import { GENERATION_INPUT_RECOVERED_EVENT, beginGenerationJournal, giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
-import { GROUP_SELF_KEY, canGroupAdminAct, applyGroupAdminAction, buildGroupAdminNoticeText, getGroupMemberDisplayName, getGroupMuteRemainingMs, getGroupRole, isGroupMuted, formatMuteRemainingLabel, resolveGroupMemberKeyByName, type GroupAdminAction } from "@/lib/group-admin";
+import { GROUP_SELF_KEY, canGroupAdminAct, applyGroupAdminAction, buildGroupAdminNoticeText, getGroupMemberDisplayName, getGroupRole, groupSpeakBlock, isGroupMuted, resolveGroupMemberKeyByName, type GroupAdminAction } from "@/lib/group-admin";
+import { pendingMemoryRequests } from "@/lib/memory-request-cards";
 import { extractTextToolDirectiveText } from "@/lib/text-tool-protocol";
 import { emitChatPluginEvent, getChatPluginHookBus, runChatPluginTransform } from "@/lib/chat-plugin-hooks";
 import { nextPaint } from "@/lib/next-paint";
@@ -227,6 +228,9 @@ function hasOfflineHtmlPreview(text: string): boolean {
 // 聊天室的一列訊息：deps 每一項都沒變就沿用上次畫好的結果，不重建整列。
 // 以前載入更早的訊息、收到新回覆、串流每一幀都會把畫面上全部泡泡重畫一次，聊越久越卡。
 // 這則資料壞了、畫不出來時只有這一列顯示說明，整個聊天室照常。
+/** 從搜尋結果最多往回跳幾則 */
+const JUMP_MAX_MESSAGE_COUNT = 1000;
+
 const ChatMessageRow = memo(function ChatMessageRow({ render }: { deps: readonly unknown[]; render: () => React.ReactNode }) {
     return (
         <CrashBoundary name="聊天訊息" resetKey={render} fallback={<div className="chat-sys-msg mx-auto">這則訊息顯示不出來，資料還留著</div>}>
@@ -2332,7 +2336,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (targetId && target) {
                 pendingSearchJumpRef.current = null;
                 leaveBottom(el);
-                scrollElementWithinContainer(el, target, { behavior: "smooth", block: "center" });
+                // 直接到位：慢慢捲的途中圖片一讀好，會被當成還停在最底、又拉回最新一則
+                scrollElementWithinContainer(el, target, { block: "center" });
+                loadMoreAnchorRef.current = { messageId: targetId, offsetDelta: target.offsetTop - el.scrollTop };
+                watchLoadMoreAnchorImages(loadMoreAnchorRef.current);
                 flashMessageHighlight(targetId);
             } else {
                 pendingSearchJumpRef.current = null;
@@ -3519,17 +3526,17 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     const handleToolExecution = (results: ToolResult[], guard?: GenerationRunGuard, toolExecutionId?: string) => {
         throwIfGenerationStopped(guard);
-        const pending = results.find(result => result.pendingApproval && result.pendingRequest);
-        if (pending?.pendingRequest) {
+        // 同一批可能不只一位想記：每一筆都要有自己的確認卡
+        for (const request of pendingMemoryRequests(results)) {
             throwIfGenerationStopped(guard);
-            appendTransientMessage("system", pending.pendingRequest.content, "memory_write_request", {
-                memoryContent: pending.pendingRequest.content,
-                memoryReason: pending.pendingRequest.reason,
-                memoryImportance: pending.pendingRequest.importance,
+            appendTransientMessage("system", request.content, "memory_write_request", {
+                memoryContent: request.content,
+                memoryReason: request.reason,
+                memoryImportance: request.importance,
                 memoryRequestStatus: "pending",
                 // 群聊：是哪一位想記的，確認後寫進他自己的記憶
-                memoryCharacterId: pending.pendingRequest.characterId,
-                memoryCharacterName: session.isGroup ? groupCharacters.find(item => item.id === pending.pendingRequest?.characterId)?.name : undefined,
+                memoryCharacterId: request.characterId,
+                memoryCharacterName: session.isGroup ? groupCharacters.find(item => item.id === request.characterId)?.name : undefined,
             });
         }
         for (const result of results) {
@@ -3601,7 +3608,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             character: character?.name || "對方", user: userN, sender: msg?.senderName, fromCharacter: msg?.role === "assistant",
         });
         // General user name → "你"
-        if (userN) text = text.replace(new RegExp(userN, "g"), "你");
+        if (userN) text = text.split(userN).join("你");
         // Friend add normalization
         text = text.replace(/^.+(?=已添加了)/, "你");
         text = text.replace(/^.+向(.+)發起了好友申請\n.+通過了好友申請$/, "你已添加了$1，現在可以開始聊天了。");
@@ -4422,17 +4429,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     // 圍觀群/被禁言時使用者不能發言
     const ensureGroupSpeakPermission = (): boolean => {
-        if (!session.isGroup) return true;
-        if (session.isSpectator) {
-            showChatToast("圍觀群不能發言，只能點生成");
-            return false;
-        }
-        const muteMs = getGroupMuteRemainingMs(session, GROUP_SELF_KEY);
-        if (muteMs > 0) {
-            showChatToast(`你已被禁言，剩餘${formatMuteRemainingLabel(muteMs)}`);
-            return false;
-        }
-        return true;
+        const blocked = groupSpeakBlock(session);
+        if (blocked) showChatToast(blocked);
+        return !blocked;
     };
 
     const handleSendText = (text: string, options?: { autoReply?: boolean }): boolean => {
@@ -6015,6 +6014,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const allMsgs = loadChatMessages(session.id);
         const targetIndex = allMsgs.findIndex(msg => msg.id === messageId);
         if (targetIndex < 0) return;
+        // 畫面是從那則一路畫到最新：太久以前的一次要畫幾千則，手機會卡住
+        if (allMsgs.length - targetIndex > JUMP_MAX_MESSAGE_COUNT) {
+            showChatToast(`這則在 ${(allMsgs.length - targetIndex).toLocaleString("zh-TW")} 則以前，太遠了，還不能直接跳過去`);
+            return;
+        }
 
         let nextCount = Math.min(INITIAL_LOAD, allMsgs.length);
         while (allMsgs.length - nextCount > targetIndex) {
@@ -6046,6 +6050,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         loadMoreScrollRestoreRef.current = null;
         loadingMoreRef.current = false;
         needsInitialScrollRef.current = false;
+        // 接著關面板會重讀一次：不先說「不在底部」，會被收回最近的幾則，跳不過去
+        isNearBottomRef.current = false;
         pendingSearchJumpRef.current = {
             messageId,
             ...(fallbackMessageId && fallbackMessageId !== messageId ? { fallbackMessageId } : {}),

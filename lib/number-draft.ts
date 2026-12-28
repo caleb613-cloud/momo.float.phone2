@@ -13,3 +13,33 @@ export function numberLimitNote(text: string, { min, max }: NumberDraftRule, uni
   if (!Number.isFinite(parsed) || (parsed >= min && parsed <= max)) return "";
   return `${parsed > max ? `最多 ${max}` : `最少 ${min}`}${unit ? ` ${unit}` : ""}`;
 }
+
+/** 全形的數字、逗號、小數點、正負號換成半形，空白拿掉 */
+export function plainDigits(text: string): string {
+  return text.replace(/[\uFF0B-\uFF0E\uFF10-\uFF19]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xFEE0)).replace(/。/g, ".").replace(/\s+/g, "");
+}
+
+/** 讀她自己打的數字：認得千分位逗號、全形數字和空白；空的或看不懂回 null，不當成 0 */
+export function readNumber(text: string): number | null {
+  const plain = plainDigits(text);
+  if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)?(?:\.\d*)?$/.test(plain) || !/\d/.test(plain)) return null;
+  const value = Number(plain.replace(/,/g, ""));
+  return Number.isFinite(value) ? value : null;
+}
+
+export const MONEY_HINT = "看不懂這個金額，寫成 1200 或 1,200 都可以";
+
+/** 一筆錢：四捨五入到分，最少 0.01 */
+export function readMoney(text: string): { amount: number; error?: string } {
+  const value = readNumber(text);
+  if (value === null) return { amount: 0, error: text.trim() ? MONEY_HINT : "先填金額" };
+  const amount = Math.round(value * 100) / 100;
+  return amount >= 0.01 ? { amount } : { amount: 0, error: "金額要大於 0，最少 0.01" };
+}
+
+/** 預算：清空或 0 是取消；看不懂回 null，原本的要留著 */
+export function readBudget(text: string): number | null {
+  if (!text.trim()) return 0;
+  const value = readNumber(text);
+  return value === null || value < 0 ? null : value;
+}

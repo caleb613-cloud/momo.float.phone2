@@ -92,7 +92,7 @@ function ImpressionProfileCard({ characterId, onNotice }: { characterId: string;
         <>
         <div className="g-card memory-report-card mem-profile-card">
             <div className="mem-report-head">
-                <span className="ts-12" style={{ fontWeight: 700 }}>對你的側寫</span>
+                <span className="ts-12" style={{ fontWeight: "var(--float-weight, 400)" }}>對你的側寫</span>
                 {data.updatedAt && !empty ? <span className="ts-11 text-secondary">{shortDate(data.updatedAt)} 更新</span> : null}
             </div>
             {empty ? <p className="ts-12 text-secondary">整理核心記憶時會一起寫，也可以自己先寫</p> : null}
@@ -216,7 +216,7 @@ export function MemoryCognitionPanel({ characterId, onNotice }: { characterId: s
                 return (
                     <div key={block.id} className="g-card memory-report-card">
                         <div className="mem-report-head">
-                            <span className="ts-12" style={{ fontWeight: 700 }}>{block.label}</span>
+                            <span className="ts-12" style={{ fontWeight: "var(--float-weight, 400)" }}>{block.label}</span>
                             <div className="mem-report-actions">
                                 <span className="ts-11 text-secondary">{items.length}/{block.limit}</span>
                                 <button

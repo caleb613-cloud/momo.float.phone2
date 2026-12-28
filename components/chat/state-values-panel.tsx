@@ -49,7 +49,7 @@ export function StateValuesPanel({ stateValues }: Props) {
                 const isHigh = sv.value > 80;
                 return (
                     <div key={sv.name} className="flex items-center gap-1.5">
-                        <span className="w-12 text-right ts-10 text-[var(--c-text)] font-medium shrink-0 leading-none">
+                        <span className="w-12 text-right ts-10 text-[var(--c-text)] shrink-0 leading-none">
                             {sv.name}
                         </span>
                         <div className="state-bar-track">
@@ -62,7 +62,7 @@ export function StateValuesPanel({ stateValues }: Props) {
                                 {...(isHigh ? { "data-high": "" } : {})}
                             />
                         </div>
-                        <span className="w-[22px] text-right ts-10 font-mono text-[var(--c-text)] font-semibold shrink-0 leading-none">
+                        <span className="w-[22px] text-right ts-10 font-mono text-[var(--c-text)] shrink-0 leading-none">
                             {Math.round(sv.value)}
                         </span>
                     </div>

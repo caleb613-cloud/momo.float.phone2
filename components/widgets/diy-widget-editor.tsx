@@ -131,13 +131,13 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
         <div className="flex justify-center items-center">
           <div className="flex bg-[color-mix(in_srgb,var(--c-text-title)_6%,transparent)] p-1 rounded-full relative shadow-inner w-fit">
             <button 
-              className={`min-h-[44px] py-1.5 rounded-full items-center text-[calc(13px*var(--app-text-scale,1))] font-bold transition-all relative z-10 w-[112px] flex justify-center ${mode === "image" ? 'text-[var(--c-text-title)]' : 'text-[var(--c-text)] hover:text-[var(--c-text-title)]'}`}
+              className={`min-h-[44px] py-1.5 rounded-full items-center text-[calc(13px*var(--app-text-scale,1))] transition-all relative z-10 w-[112px] flex justify-center ${mode ==="image" ? 'text-[var(--c-text-title)]' : 'text-[var(--c-text)] hover:text-[var(--c-text-title)]'}`}
               onClick={() => setMode("image")}
             >
               <ImageIcon size={15} strokeWidth={1.5} className="mr-1.5" aria-hidden="true" />圖形挖圖
             </button>
             <button 
-              className={`min-h-[44px] py-1.5 rounded-full items-center text-[calc(13px*var(--app-text-scale,1))] font-bold transition-all relative z-10 w-[112px] flex justify-center ${mode === "code" ? 'text-[var(--c-text-title)]' : 'text-[var(--c-text)] hover:text-[var(--c-text-title)]'}`}
+              className={`min-h-[44px] py-1.5 rounded-full items-center text-[calc(13px*var(--app-text-scale,1))] transition-all relative z-10 w-[112px] flex justify-center ${mode ==="code" ? 'text-[var(--c-text-title)]' : 'text-[var(--c-text)] hover:text-[var(--c-text-title)]'}`}
               onClick={() => setMode("code")}
             >
               <Code2 size={15} strokeWidth={1.5} className="mr-1.5" aria-hidden="true" />程式碼沙盒
@@ -154,14 +154,14 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
         <div className="flex items-center gap-4 bg-[color-mix(in_srgb,var(--c-panel)_60%,transparent)] p-2 pl-4 rounded-2xl shadow-[inset_0_1px_3px_rgba(0,0,0,0.02)]">
           <input 
             type="text" 
-            className="flex-1 bg-transparent text-[calc(13px*var(--app-text-scale,1))] font-bold text-[var(--c-text-title)] placeholder-[var(--c-icon)] outline-none"
+            className="flex-1 bg-transparent text-[calc(13px*var(--app-text-scale,1))] text-[var(--c-text-title)] placeholder-[var(--c-icon)] outline-none"
             value={name} 
             onChange={e => setName(e.target.value)} 
             placeholder="元件名稱" 
           />
           <div className="w-[1px] h-6 bg-[color-mix(in_srgb,var(--c-text-title)_12%,transparent)]" />
           <select 
-            className="min-h-[44px] bg-[color-mix(in_srgb,var(--c-text-title)_6%,transparent)] border border-transparent hover:bg-[color-mix(in_srgb,var(--c-text-title)_10%,transparent)] text-[calc(13px*var(--app-text-scale,1))] font-bold text-[var(--c-text-title)] px-3 py-1.5 rounded-xl outline-none cursor-pointer transition-colors shadow-inner"
+            className="min-h-[44px] bg-[color-mix(in_srgb,var(--c-text-title)_6%,transparent)] border border-transparent hover:bg-[color-mix(in_srgb,var(--c-text-title)_10%,transparent)] text-[calc(13px*var(--app-text-scale,1))] text-[var(--c-text-title)] px-3 py-1.5 rounded-xl outline-none cursor-pointer transition-colors shadow-inner"
             value={size}
             onChange={e => setSize(e.target.value as WidgetSize)}
           >
@@ -169,7 +169,7 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
-          <button className="ml-2 min-h-[44px] bg-[var(--c-icon-active,#4A4A4A)] text-[var(--c-on-active,#fff)] font-bold text-[calc(13px*var(--app-text-scale,1))] px-6 py-1.5 rounded-xl shadow-md cursor-pointer hover:opacity-90 hover:shadow-lg active:scale-95 transition-all" onClick={handleSave}>
+          <button className="ml-2 min-h-[44px] bg-[var(--c-icon-active,#4A4A4A)] text-[var(--c-on-active,#fff)] text-[calc(13px*var(--app-text-scale,1))] px-6 py-1.5 rounded-xl shadow-md cursor-pointer hover:opacity-90 hover:shadow-lg active:scale-95 transition-all" onClick={handleSave}>
             儲存
           </button>
         </div>
@@ -182,7 +182,7 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
         <div className="flex flex-col items-center py-8 blueprint-bg border-b border-[color-mix(in_srgb,var(--c-text-title)_8%,transparent)] shadow-inner">
           <div className="flex items-center gap-3 mb-6 opacity-40">
             <span className="w-12 h-[1px] bg-[var(--c-text-title)]"></span>
-            <span className="text-[calc(10px*var(--app-text-scale,1))] font-black tracking-[0.3em] text-[var(--c-text-title)]">PREVIEW ARENA</span>
+            <span className="text-[calc(10px*var(--app-text-scale,1))] tracking-[0.3em] text-[var(--c-text-title)]">PREVIEW ARENA</span>
             <span className="w-12 h-[1px] bg-[var(--c-text-title)]"></span>
           </div>
 
@@ -203,7 +203,7 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
               />
             ) : (
               <div className="w-full h-full relative rounded-[20px] overflow-hidden" style={{ backgroundColor: bgPreviewUrl ? 'transparent' : 'var(--c-input)' }}>
-                {!bgPreviewUrl && <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-[var(--c-icon)]">尚未上傳底圖</div>}
+                {!bgPreviewUrl && <div className="absolute inset-0 flex items-center justify-center text-xs text-[var(--c-icon)]">尚未上傳底圖</div>}
                 
                 {/* Background overlay on bottom or just as base */}
                 <div 
@@ -221,7 +221,7 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
                       }}
                       onClick={() => setActiveSlotId(s.id)}
                     >
-                      <div className="absolute inset-0 flex items-center justify-center text-[calc(11px*var(--app-text-scale,1))] text-white font-black drop-shadow-md bg-black/30 backdrop-blur-[2px]">槽位 {i+1}</div>
+                      <div className="absolute inset-0 flex items-center justify-center text-[calc(11px*var(--app-text-scale,1))] text-white drop-shadow-md bg-black/30 backdrop-blur-[2px]">槽位 {i+1}</div>
                     </div>
                   ))}
                 </div>
@@ -238,10 +238,10 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
               <div className="bg-[color-mix(in_srgb,var(--c-panel)_60%,transparent)] backdrop-blur-md rounded-2xl p-5 border border-[var(--c-panel)] flex flex-col gap-4 shadow-sm">
                  <div className="flex justify-between items-center gap-4">
                    <div className="flex-1">
-                     <h4 className="text-[calc(13px*var(--app-text-scale,1))] font-bold text-[var(--c-text-title)]">1. 上傳絕美底圖</h4>
-                     <p className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)] mt-1 font-medium leading-snug">推薦使用帶透明鏤空的 PNG 作為相框</p>
+                     <h4 className="text-[calc(13px*var(--app-text-scale,1))] text-[var(--c-text-title)]">1. 上傳絕美底圖</h4>
+                     <p className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)] mt-1 leading-snug">推薦使用帶透明鏤空的 PNG 作為相框</p>
                    </div>
-                   <button className="shrink-0 min-h-[44px] bg-[var(--c-panel)] text-[var(--c-icon-active,#4A4A4A)] font-bold border border-[color-mix(in_srgb,var(--c-text-title)_14%,transparent)] shadow-sm px-4 py-2 rounded-xl text-[calc(12px*var(--app-text-scale,1))] hover:bg-[color-mix(in_srgb,var(--c-text-title)_5%,transparent)] hover:shadow-md active:scale-95 transition-all" onClick={() => fileInputRef.current?.click()}>
+                   <button className="shrink-0 min-h-[44px] bg-[var(--c-panel)] text-[var(--c-icon-active,#4A4A4A)] border border-[color-mix(in_srgb,var(--c-text-title)_14%,transparent)] shadow-sm px-4 py-2 rounded-xl text-[calc(12px*var(--app-text-scale,1))] hover:bg-[color-mix(in_srgb,var(--c-text-title)_5%,transparent)] hover:shadow-md active:scale-95 transition-all" onClick={() => fileInputRef.current?.click()}>
                      選擇圖片
                    </button>
                    <input type="file" ref={fileInputRef} className="hidden" accept="image/png,image/jpeg" onChange={handleImageUpload} />
@@ -252,10 +252,10 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
               <div className="bg-[color-mix(in_srgb,var(--c-panel)_60%,transparent)] backdrop-blur-md rounded-2xl p-5 border border-[var(--c-panel)] flex flex-col gap-4 shadow-sm transition-all duration-300">
                  <div className="flex justify-between items-center gap-4">
                    <div className="flex-1">
-                     <h4 className="text-[calc(13px*var(--app-text-scale,1))] font-bold text-[var(--c-text-title)]">2. 預留相簿槽位</h4>
-                     <p className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)] mt-1 font-medium leading-snug">在底圖下方預留出的圖片顯示區域</p>
+                     <h4 className="text-[calc(13px*var(--app-text-scale,1))] text-[var(--c-text-title)]">2. 預留相簿槽位</h4>
+                     <p className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)] mt-1 leading-snug">在底圖下方預留出的圖片顯示區域</p>
                    </div>
-                   <button className="shrink-0 min-h-[44px] bg-[var(--c-icon-active,#4A4A4A)] text-[var(--c-on-active,#fff)] font-bold shadow-md px-4 py-2 rounded-xl text-[calc(12px*var(--app-text-scale,1))] flex items-center justify-center gap-1 hover:shadow-lg active:scale-95 transition-all" onClick={addSlot}>
+                   <button className="shrink-0 min-h-[44px] bg-[var(--c-icon-active,#4A4A4A)] text-[var(--c-on-active,#fff)] shadow-md px-4 py-2 rounded-xl text-[calc(12px*var(--app-text-scale,1))] flex items-center justify-center gap-1 hover:shadow-lg active:scale-95 transition-all" onClick={addSlot}>
                      <span>+</span> 新增槽位
                    </button>
                  </div>
@@ -269,14 +269,14 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
                          {['top', 'bottom', 'left', 'right'].map(key => (
                            <label key={key} className="flex flex-col gap-2">
                              <div className="flex justify-between items-end">
-                               <span className="text-[calc(12px*var(--app-text-scale,1))] font-black text-[var(--c-text)]">{SLOT_EDGE_LABELS[key]}</span>
-                               <span className="text-xs font-black text-[var(--c-icon-active,#4A4A4A)]">{Math.round(Number(activeSlot[key as keyof DIYTemplateSlot]))}%</span>
+                               <span className="text-[calc(12px*var(--app-text-scale,1))] text-[var(--c-text)]">{SLOT_EDGE_LABELS[key]}</span>
+                               <span className="text-xs text-[var(--c-icon-active,#4A4A4A)]">{Math.round(Number(activeSlot[key as keyof DIYTemplateSlot]))}%</span>
                              </div>
                              <input type="range" min="0" max="100" step="any" className="diy-range-slider" value={activeSlot[key as keyof DIYTemplateSlot]} onChange={e => updateActiveSlot(key as keyof DIYTemplateSlot, Number(e.target.value))} />
                            </label>
                          ))}
                        </div>
-                       <button className="min-h-[44px] text-xs font-bold text-[var(--c-danger,#ef4444)] bg-[color-mix(in_srgb,var(--c-danger)_10%,transparent)] w-fit px-4 py-2 rounded-lg ml-auto hover:bg-[color-mix(in_srgb,var(--c-danger)_18%,transparent)] hover:shadow-sm transition-all" onClick={() => {
+                       <button className="min-h-[44px] text-xs text-[var(--c-danger,#ef4444)] bg-[color-mix(in_srgb,var(--c-danger)_10%,transparent)] w-fit px-4 py-2 rounded-lg ml-auto hover:bg-[color-mix(in_srgb,var(--c-danger)_18%,transparent)] hover:shadow-sm transition-all" onClick={() => {
                          setSlots(slots.filter(s => s.id !== activeSlotId));
                          setActiveSlotId(null);
                        }}>刪除目前槽位</button>
@@ -284,7 +284,7 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
                    );
                  })() : (
                    <div className="mt-2 py-6 border-2 border-dashed border-[color-mix(in_srgb,var(--c-text-title)_25%,transparent)] rounded-2xl flex items-center justify-center bg-[color-mix(in_srgb,var(--c-panel)_30%,transparent)]">
-                     <p className="text-[calc(12px*var(--app-text-scale,1))] font-bold text-[var(--c-icon)] tracking-wide">點上方預覽裡的槽位來調整位置</p>
+                     <p className="text-[calc(12px*var(--app-text-scale,1))] text-[var(--c-icon)] tracking-wide">點上方預覽裡的槽位來調整位置</p>
                    </div>
                  )}
               </div>
@@ -293,8 +293,8 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
             <div className="flex flex-col gap-3 h-full pb-4">
               <div className="flex justify-between items-center px-1">
                 <div>
-                  <h4 className="text-[calc(13px*var(--app-text-scale,1))] font-bold text-[var(--c-text-title)]">沙盒原始碼</h4>
-                  <p className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)] leading-snug mt-1 font-medium">支援純淨的 HTML/CSS/JS。<br/>使用 <code className="bg-[color-mix(in_srgb,var(--c-danger)_10%,transparent)] border border-[color-mix(in_srgb,var(--c-danger)_20%,transparent)] px-1 rounded text-[var(--c-danger)] font-mono text-[calc(10px*var(--app-text-scale,1))]">window.parent.postMessage</code> 觸發系統指令。</p>
+                  <h4 className="text-[calc(13px*var(--app-text-scale,1))] text-[var(--c-text-title)]">沙盒原始碼</h4>
+                  <p className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)] leading-snug mt-1">支援純淨的 HTML/CSS/JS。<br/>使用 <code className="bg-[color-mix(in_srgb,var(--c-danger)_10%,transparent)] border border-[color-mix(in_srgb,var(--c-danger)_20%,transparent)] px-1 rounded text-[var(--c-danger)] font-mono text-[calc(10px*var(--app-text-scale,1))]">window.parent.postMessage</code> 觸發系統指令。</p>
                 </div>
               </div>
               
@@ -304,7 +304,7 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
                   <div className="w-3 h-3 rounded-full bg-[#ff5f56] shadow-sm"></div>
                   <div className="w-3 h-3 rounded-full bg-[#ffbd2e] shadow-sm"></div>
                   <div className="w-3 h-3 rounded-full bg-[#27c93f] shadow-sm"></div>
-                  <span className="ml-3 text-[#aaaaaa] text-[calc(11px*var(--app-text-scale,1))] font-mono select-none tracking-wide font-medium">index.html</span>
+                  <span className="ml-3 text-[#aaaaaa] text-[calc(11px*var(--app-text-scale,1))] font-mono select-none tracking-wide">index.html</span>
                 </div>
                 <textarea 
                   className="w-full flex-1 p-5 bg-[#1e1e1e] text-[#d4d4d4] font-mono text-[calc(12px*var(--app-text-scale,1))] leading-relaxed focus:outline-none resize-none"

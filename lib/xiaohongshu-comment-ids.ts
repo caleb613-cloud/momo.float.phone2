@@ -19,7 +19,7 @@ export type CommentIdPlan = { id: string; replyToCommentId?: string };
  * 為本次新評論配 ID，並把「回覆本次第 N 條」換成那條的實際 ID。
  * - 新 ID 接在這則筆記現有最大編號之後，且避開所有已存在的 ID（刪過評論也不會撞號）。
  * - 對不上的本次編號（被剪掉、內容空白或寫錯）改掛 fallback，沒有就當一般評論。
- * - 其他回覆 ID（從上下文複製的真實 ID）原樣保留。
+ * - 其他回覆 ID 要真的在這則筆記裡才保留；指到不存在的留言一樣改掛 fallback，不會斷成獨立一則。
  */
 export function planXiaohongshuCommentIds(
     noteId: string,
@@ -27,6 +27,7 @@ export function planXiaohongshuCommentIds(
     comments: ReadonlyArray<{ localNumber?: number; replyToCommentId?: string }>,
     fallbackReplyToCommentId?: string,
 ): CommentIdPlan[] {
+    const real = new Set(existingIds);
     const used = new Set(existingIds);
     const prefix = `${noteId}_comment_`;
     let next = 1;
@@ -50,7 +51,10 @@ export function planXiaohongshuCommentIds(
     });
     return comments.map((comment, index) => {
         const generated = parseGeneratedCommentRef(comment.replyToCommentId);
-        if (generated === null) return { id: ids[index], replyToCommentId: comment.replyToCommentId };
+        if (generated === null) return {
+            id: ids[index],
+            replyToCommentId: comment.replyToCommentId && real.has(comment.replyToCommentId) ? comment.replyToCommentId : comment.replyToCommentId && fallbackReplyToCommentId,
+        };
         const target = byLocalNumber.get(generated);
         const replyToCommentId = target && target !== ids[index] ? target : fallbackReplyToCommentId;
         return { id: ids[index], replyToCommentId };

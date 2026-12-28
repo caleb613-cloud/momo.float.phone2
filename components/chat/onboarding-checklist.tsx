@@ -61,7 +61,7 @@ export function OnboardingChecklist({ onOpenSession }: { onOpenSession: (session
   return (
     <div className="chat-onboarding mb-3 rounded-2xl border border-[var(--c-card-border)] bg-[var(--c-card)] px-4 py-3">
       <div className="flex items-center justify-between">
-        <span className="ts-14 font-semibold text-[var(--c-text-title)]">開始使用</span>
+        <span className="ts-14 text-[var(--c-text-title)]">開始使用</span>
         <button
           type="button"
           className="ts-12 text-[var(--c-icon)]"

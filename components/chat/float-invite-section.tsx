@@ -15,7 +15,7 @@ import {
   inviteWayText,
   setInviteInterval,
 } from "@/lib/float-invites";
-import { numberLimitNote } from "@/lib/number-draft";
+import { numberLimitNote, plainDigits, readNumber } from "@/lib/number-draft";
 
 export function FloatInviteSection({ characterId, accent }: { characterId: string; accent: string }) {
   const icon = { "--icon-color": accent } as CSSProperties;
@@ -59,8 +59,8 @@ function InviteRow({ characterId, icon }: { characterId: string; icon: CSSProper
 
   // 清空不算改，恢復現在的天數；超過範圍收回 1～60
   const settle = () => {
-    const wanted = Number.parseInt(draft, 10);
-    setNote(numberLimitNote(draft, { min: 1, max: INVITE_INTERVAL_MAX }, "天"));
+    const wanted = Math.trunc(readNumber(draft) ?? Number.NaN);
+    setNote(numberLimitNote(plainDigits(draft), { min: 1, max: INVITE_INTERVAL_MAX }, "天"));
     if (Number.isFinite(wanted)) setInviteInterval(characterId, Math.min(INVITE_INTERVAL_MAX, Math.max(1, wanted)));
     else setDraft(isPreset(days) ? "" : String(days));
   };

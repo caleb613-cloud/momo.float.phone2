@@ -377,7 +377,7 @@ export function CheckPhoneTakeoutPage({ character, onBack }: CheckPhoneTakeoutPa
                   <ChevronLeft size={24} strokeWidth={2.5} />
                 </button>
                 <div style={{ display: 'flex', gap: '16px' }}>
-                  <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" style={{ fontSize: 'calc(14px*var(--app-text-scale,1))', fontWeight: 500 }}>聯絡客服</button>
+                  <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" style={{ fontSize: 'calc(14px*var(--app-text-scale,1))', fontWeight: "var(--float-weight, 400)" }}>聯絡客服</button>
                 </div>
               </div>
 

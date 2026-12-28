@@ -343,7 +343,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                 <div className="flex items-start gap-3">
                     <div className="ui-icon-circle shrink-0"><Cloud size={20} /></div>
                     <div className="flex-1 flex flex-col gap-1">
-                        <span className="menu-label font-medium">微信雲端助手</span>
+                        <span className="menu-label">微信雲端助手</span>
                         <span className="menu-desc !mt-0">
                             部署到你自己的 Supabase，無需電腦常開，雲端每 10 秒自動回覆。
                         </span>
@@ -426,7 +426,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
 
                     <button
                         type="button"
-                        className="flex h-11 w-full items-center justify-between rounded-[14px] border border-black/10 bg-black/[0.035] px-3 text-left text-[13px] font-semibold text-[var(--c-text)] transition-colors hover:bg-black/[0.055] active:scale-[0.99] focus:outline-none"
+                        className="flex h-11 w-full items-center justify-between rounded-[14px] border border-black/10 bg-black/[0.035] px-3 text-left text-[13px] text-[var(--c-text)] transition-colors hover:bg-black/[0.055] active:scale-[0.99] focus:outline-none"
                         onClick={() => setShowCloudAssistantNotes(v => !v)}
                         aria-expanded={showCloudAssistantNotes}
                     >
@@ -495,7 +495,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
             {bots.length === 0 && !addStep && (
                 <div className="ui-empty mt-2">
                     <div className="ui-icon-circle"><MessageSquare size={24} /></div>
-                    <span className="menu-label font-semibold">還沒有微信 Bot</span>
+                    <span className="menu-label">還沒有微信 Bot</span>
                     <span className="menu-desc max-w-[240px]">透過 iLink 協議，讓 AI 角色用實際的微信帳號回覆。</span>
                     <button className="ui-btn ui-btn-primary" onClick={() => { setAddStep("select-character"); setAddError(""); }}>
                         <Plus size={16} /> 新增 Bot
@@ -529,7 +529,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                     )}
                     {addStep === "scanning" && (
                         <div className="flex flex-col items-center gap-3">
-                            <span className="menu-label font-semibold">{characters.find(c => c.id === newCharacterId)?.name}</span>
+                            <span className="menu-label">{characters.find(c => c.id === newCharacterId)?.name}</span>
                             <div className="w-48 h-48 rounded-lg bg-white flex items-center justify-center overflow-hidden">
                                 {qrImgUrl ? (
                                     <img src={qrImgUrl} alt="微信登入 QR Code" className="w-full h-full object-contain" />
@@ -537,7 +537,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                                     <Loader2 size={28} className="animate-spin opacity-30" />
                                 )}
                             </div>
-                            <span className={`menu-desc !mt-0 ${qrStatus === "scaned" ? "text-amber-500 font-medium" : ""}`}>
+                            <span className={`menu-desc !mt-0 ${qrStatus === "scaned" ? "text-amber-500" : ""}`}>
                                 {qrStatusText[qrStatus] ?? "等待中…"}
                             </span>
                             {qrStatus === "expired" && (
@@ -549,7 +549,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                     )}
                     {addStep === "done" && (
                         <div className="flex flex-col items-center gap-2">
-                            <span className="menu-label font-semibold text-green-500">登入成功！</span>
+                            <span className="menu-label text-green-500">登入成功！</span>
                             <span className="menu-desc">{characters.find(c => c.id === newCharacterId)?.name} 的微信 Bot 已啟用</span>
                             {noReplyReason && <span className="menu-desc">{noReplyReason}</span>}
                         </div>

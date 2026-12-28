@@ -3,6 +3,7 @@
 import { PLAIN_TALK_RULE } from "@/lib/plain-talk";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { canvasToSmallDataUrl } from "@/lib/canvas-encode";
+import { searchHaystackOf, searchTextOf } from "@/lib/chat-search-text";
 import {
     CHAT_INITIAL_VISIBLE_MESSAGE_COUNT,
     CHAT_LOAD_MORE_MESSAGE_COUNT,
@@ -104,10 +105,10 @@ const STATUS_REGION_STARTER_RENDER = `<style>
   .cover{height:44px;background:linear-gradient(120deg,#ffb46b,#ff7d52 55%,#f65e7c)}
   .head{padding:0 14px 10px}
   .ava{width:52px;height:52px;border-radius:50%;margin-top:-24px;border:3px solid var(--bg);
-       display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#fff}
+       display:flex;align-items:center;justify-content:center;font-size:22px;font-weight: var(--float-weight, 400);color:#fff}
   .nrow{display:flex;align-items:center;gap:5px;margin-top:6px}
-  .name{font-size:15px;font-weight:700}
-  .vip{width:15px;height:15px;border-radius:50%;background:#ffa100;color:#fff;font-size:10px;font-weight:800;
+  .name{font-size:15px;font-weight: var(--float-weight, 400)}
+  .vip{width:15px;height:15px;border-radius:50%;background:#ffa100;color:#fff;font-size:10px;font-weight: var(--float-weight, 400);
        display:inline-flex;align-items:center;justify-content:center}
   .verify{color:var(--accent);font-size:11px;margin-top:2px}
   .bio{color:var(--sub);font-size:11.5px;margin-top:3px}
@@ -268,7 +269,7 @@ const SEARCH_ACTION_MEDIA_TYPES = new Set<SearchResultMediaType>([
 ]);
 
 function getSearchResultRole(msg: ChatMessage): SearchResultRole {
-    if (msg.role === "system" || (msg.mediaType && SEARCH_ACTION_MEDIA_TYPES.has(msg.mediaType))) return "system";
+    if (msg.role === "system" || msg.isRetracted || (msg.mediaType && SEARCH_ACTION_MEDIA_TYPES.has(msg.mediaType))) return "system";
     return msg.role === "user" ? "user" : "assistant";
 }
 
@@ -283,29 +284,10 @@ function isSearchHiddenMessage(msg: ChatMessage): boolean {
 
 function isSearchVisibleMessage(msg: ChatMessage): boolean {
     if (isSearchHiddenMessage(msg)) return false;
+    if (msg.isRetracted) return true;
     if (msg.mediaType && SEARCH_VISUAL_MEDIA_TYPES.has(msg.mediaType)) return true;
     if (msg.statusPanel || msg.innerMonologue) return true;
-    return Boolean(getSearchResultText(msg));
-}
-
-function getSearchResultText(msg: ChatMessage): string {
-    return (msg.content.trim() || getChatMessagePreview(msg)).trim();
-}
-
-function clipSearchText(value: unknown): string {
-    return String(value ?? "").slice(0, SEARCH_TEXT_SCAN_LIMIT);
-}
-
-function getSearchHaystack(msg: ChatMessage): string {
-    return [
-        clipSearchText(msg.content),
-        clipSearchText(getChatMessagePreview(msg)),
-        clipSearchText(msg.mediaData?.label),
-        clipSearchText(msg.mediaData?.musicTitle),
-        clipSearchText(msg.mediaData?.xiaohongshuTitle),
-        clipSearchText(msg.mediaData?.giftName),
-        clipSearchText(msg.senderName),
-    ].filter(Boolean).join("\n");
+    return Boolean(searchTextOf(msg));
 }
 
 function ChatInfoIcon({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
@@ -584,7 +566,7 @@ export function ChatSettingsPanel({
                 for (; index >= 0 && results.length < SEARCH_RESULT_LIMIT && performance.now() < until; index -= 1) {
                     const msg = msgs[index];
                     if (!isSearchVisibleMessage(msg)) continue;
-                    const haystack = getSearchHaystack(msg);
+                    const haystack = searchHaystackOf(msg, SEARCH_TEXT_SCAN_LIMIT);
                     if (haystack && haystack.toLowerCase().includes(needle)) results.push(msg);
                 }
 
@@ -1018,7 +1000,7 @@ export function ChatSettingsPanel({
                         >
                             {msg.mediaType === "poke"
                                 ? <MessageBubble msg={msg} charName={senderChar?.name} userName={userIdentity?.name || "你"} characterId={msg.senderCharacterId || session.contactId} />
-                                : getSearchResultText(msg)}
+                                : searchTextOf(msg)}
                         </div>
                     </div>
                 ) : (
@@ -1857,7 +1839,7 @@ export function ChatSettingsPanel({
             {editingAlias && (
                 <div className="modal-overlay">
                     <div className="modal-dialog">
-                        <div className="ts-17 font-semibold text-center text-[var(--c-text)]">{session.isGroup ? "修改群名" : "修改備註"}</div>
+                        <div className="ts-17 text-center text-[var(--c-text)]">{session.isGroup ? "修改群名" : "修改備註"}</div>
                         <Input
                             type="text"
                             value={session.isGroup ? groupName : alias}
@@ -1909,7 +1891,7 @@ export function ChatSettingsPanel({
             {editingBilingualPrompt && (
                 <div className="modal-overlay">
                     <div className="modal-dialog chat-bilingual-prompt-dialog">
-                        <div className="ts-17 font-semibold text-center text-[var(--c-text)]">雙語提示詞</div>
+                        <div className="ts-17 text-center text-[var(--c-text)]">雙語提示詞</div>
                         <div className="chat-bilingual-prompt-stack">
                             <div className="chat-bilingual-prompt-section">
                                 <div className="chat-bilingual-prompt-head">
@@ -2201,7 +2183,7 @@ export function ChatSettingsPanel({
                     <div className="chat-info-sheet w-full max-w-md overflow-hidden rounded-t-[24px] bg-[var(--c-page-body-bg)] px-4 pb-[max(20px,var(--home-bar,0px))] pt-4 text-[var(--c-text)] shadow-2xl sm:rounded-[24px]" onClick={event => event.stopPropagation()}>
                         <div className="mb-4 flex items-center justify-between px-1">
                             <div>
-                                <div className="ts-17 font-semibold text-[var(--c-text-title)]">設定頭像</div>
+                                <div className="ts-17 text-[var(--c-text-title)]">設定頭像</div>
                                 <div className="mt-1 ts-12 opacity-55">選擇要更換的頭像</div>
                             </div>
                             <button type="button" className="modal-header-btn modal-header-btn-muted" aria-label="關閉" onClick={() => setShowAvatarDialog(false)}><X size={18} /></button>
@@ -2212,14 +2194,14 @@ export function ChatSettingsPanel({
                                 <div className="mx-auto h-16 w-16 overflow-hidden rounded-full bg-[var(--c-input)]">
                                     {effectiveUserAvatar ? <img src={effectiveUserAvatar} className="h-full w-full object-cover" alt="我的頭像" /> : <ChatFallbackAvatar />}
                                 </div>
-                                <div className="mt-3 text-center ts-14 font-medium text-[var(--c-text-title)]">我的頭像</div>
+                                <div className="mt-3 text-center ts-14 text-[var(--c-text-title)]">我的頭像</div>
                                 <div className="mt-1 text-center ts-11 opacity-50">從相簿更換</div>
                             </button>
                             <button type="button" className="rounded-2xl bg-[var(--c-card)] p-4 text-left shadow-sm" onClick={() => characterAvatarInputRef.current?.click()}>
                                 <div className="mx-auto h-16 w-16 overflow-hidden rounded-full bg-[var(--c-input)]">
                                     {character?.avatar ? <img src={character.avatar} className="h-full w-full object-cover" alt="對方頭像" /> : <ChatFallbackAvatar />}
                                 </div>
-                                <div className="mt-3 text-center ts-14 font-medium text-[var(--c-text-title)]">{character?.name || "對方"}的頭像</div>
+                                <div className="mt-3 text-center ts-14 text-[var(--c-text-title)]">{character?.name || "對方"}的頭像</div>
                                 <div className="mt-1 text-center ts-11 opacity-50">直接更換</div>
                             </button>
                         </div>
@@ -2229,7 +2211,7 @@ export function ChatSettingsPanel({
                         )}
                         <div className="mt-2 flex items-center gap-2 rounded-xl bg-[var(--c-card)] px-3 py-2">
                             <div className="min-w-0 flex-1">
-                                <div className="ts-12 font-medium text-[var(--c-text-title)]">我更換頭像後希望對方做出反應</div>
+                                <div className="ts-12 text-[var(--c-text-title)]">我更換頭像後希望對方做出反應</div>
                                 <div className="mt-0.5 ts-10 opacity-55">開啟後寫入短期記憶並立即通知對方</div>
                             </div>
                             <Toggle checked={notifyAvatarChange} onChange={checked => { setNotifyAvatarChange(checked); updateSession({ notifyCharacterOnUserAvatarChange: checked }); }} />
@@ -2244,7 +2226,7 @@ export function ChatSettingsPanel({
                 <div className="modal-overlay modal-overlay-bottom fixed inset-0 z-[10030] flex items-end justify-center bg-black/45" role="dialog" aria-modal="true" aria-label="自訂狀態列">
                     <div className="chat-info-sheet flex max-h-[86vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-[var(--c-page-body-bg)] text-[var(--c-text)] shadow-2xl sm:rounded-2xl">
                         <div className="flex items-center justify-between px-5 pb-2 pt-4">
-                            <div className="font-bold text-[var(--c-text-title)]">自訂狀態列</div>
+                            <div className="text-[var(--c-text-title)]">自訂狀態列</div>
                             <div className="flex items-center gap-1.5">
                                 <button type="button" className="modal-header-btn modal-header-btn-muted" aria-label="狀態列方案" onClick={() => { setStatusSchemes(getSchemes(STATUS_SCHEME_TARGET)); setStatusSchemeDeleteId(null); setShowStatusSchemes(v => !v); }}><FolderOpen size={16} /></button>
                                 <button type="button" className="modal-header-btn modal-header-btn-muted" aria-label="匯入狀態列" onClick={() => statusImportInputRef.current?.click()}><Upload size={16} /></button>
@@ -2256,7 +2238,7 @@ export function ChatSettingsPanel({
                         <div className="flex-1 overflow-y-auto px-4 pb-4">
                             {showStatusSchemes && (
                                 <div className="mb-3 rounded-xl p-3" style={{ background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}>
-                                    <div className="ts-12 font-semibold text-[var(--c-text-title)]">方案</div>
+                                    <div className="ts-12 text-[var(--c-text-title)]">方案</div>
                                     {statusSchemes.length === 0 && <div className="mt-1 ts-11 opacity-45">還沒有儲存的方案</div>}
                                     {statusSchemes.map(scheme => (
                                         <div key={scheme.id} className="mt-1.5 flex items-center gap-2">
@@ -2287,7 +2269,7 @@ export function ChatSettingsPanel({
                                 </div>
                             )}
                             <div className="flex items-baseline justify-between px-1">
-                                <span className="ts-12 font-semibold text-[var(--c-text-title)]">輸出契約</span>
+                                <span className="ts-12 text-[var(--c-text-title)]">輸出契約</span>
                                 <span className="ts-10 opacity-40">整節寫進提示詞</span>
                             </div>
                             <textarea
@@ -2298,7 +2280,7 @@ export function ChatSettingsPanel({
                                 spellCheck={false}
                             />
                             <div className="mt-3 flex items-baseline justify-between px-1">
-                                <span className="ts-12 font-semibold text-[var(--c-text-title)]">輸出渲染</span>
+                                <span className="ts-12 text-[var(--c-text-title)]">輸出渲染</span>
                                 <span className="ts-10 opacity-40">HTML · 沙盒執行</span>
                             </div>
                             <textarea
@@ -2310,7 +2292,7 @@ export function ChatSettingsPanel({
                             />
                             <div className="mt-3 flex items-center justify-between px-1">
                                 <div className="flex items-baseline gap-2">
-                                    <span className="ts-12 font-semibold text-[var(--c-text-title)]">預覽</span>
+                                    <span className="ts-12 text-[var(--c-text-title)]">預覽</span>
                                     <span className="ts-10 opacity-40">範例資料可改</span>
                                 </div>
                                 <button type="button" className="modal-header-btn modal-header-btn-muted" aria-label="執行預覽" onClick={() => setPreviewHtml(draftRender)}><Play size={15} /></button>

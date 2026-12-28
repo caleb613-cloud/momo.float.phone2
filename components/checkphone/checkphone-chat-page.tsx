@@ -621,7 +621,7 @@ function CheckPhoneBubbleAvatar({
         alignItems: "center",
         justifyContent: "center",
         fontSize: "calc(13px*var(--app-text-scale,1))",
-        fontWeight: 600,
+        fontWeight: "var(--float-weight, 400)",
         flexShrink: 0,
         visibility: visible ? "visible" : "hidden",
         boxShadow: visible ? "0 6px 14px rgba(82, 88, 123, 0.05)" : "none",
@@ -929,7 +929,7 @@ export function CheckPhoneChatPage({
                       justifyContent: "center",
                       color: "var(--chat-accent)",
                       fontSize: "calc(15px*var(--app-text-scale,1))",
-                      fontWeight: 600,
+                      fontWeight: "var(--float-weight, 400)",
                       flexShrink: 0,
                     }}
                   >
@@ -946,7 +946,7 @@ export function CheckPhoneChatPage({
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
                       fontSize: "calc(15px*var(--app-text-scale,1))",
-                      fontWeight: 500,
+                      fontWeight: "var(--float-weight, 400)",
                       color: "var(--cph-ink)",
                       letterSpacing: "-0.02em",
                     }}
@@ -1124,7 +1124,7 @@ export function CheckPhoneChatPage({
                         fontSize: "calc(30px*var(--app-text-scale,1))",
                         color: "var(--cph-ink)",
                         letterSpacing: "-0.035em",
-                        fontWeight: 500,
+                        fontWeight: "var(--float-weight, 400)",
                         fontStyle: "normal",
                         lineHeight: 0.98,
                       }}
@@ -1224,7 +1224,7 @@ export function CheckPhoneChatPage({
                             justifyContent: "center",
                             fontSize: "calc(18px*var(--app-text-scale,1))",
                             color: "var(--chat-accent)",
-                            fontWeight: "600",
+                            fontWeight: "var(--float-weight, 400)",
                             flexShrink: 0,
                           }}
                       >
@@ -1262,7 +1262,7 @@ export function CheckPhoneChatPage({
                               style={{
                                   fontSize: "calc(14px*var(--app-text-scale,1))",
                                   color: "var(--cph-ink)",
-                                  fontWeight: 600,
+                                  fontWeight: "var(--float-weight, 400)",
                                 flex: "1 1 auto",
                                 minWidth: 0,
                                 display: "-webkit-box",
@@ -1404,7 +1404,7 @@ export function CheckPhoneChatPage({
                             style={{
                                 fontSize: "calc(14px*var(--app-text-scale,1))",
                                 color: "var(--cph-ink)",
-                                fontWeight: 600,
+                                fontWeight: "var(--float-weight, 400)",
                               flex: "1 1 auto",
                               minWidth: 0,
                               display: "-webkit-box",
@@ -1520,7 +1520,7 @@ export function CheckPhoneChatPage({
                             justifyContent: "center",
                               fontSize: "calc(14px*var(--app-text-scale,1))",
                               color: "var(--chat-accent)",
-                              fontWeight: "600",
+                              fontWeight: "var(--float-weight, 400)",
                           }}
                         >
                           {getInitial(item.authorLabel)}
@@ -1536,7 +1536,7 @@ export function CheckPhoneChatPage({
                             style={{
                                 fontSize: "calc(14px*var(--app-text-scale,1))",
                                 color: "var(--cph-ink)",
-                                fontWeight: 600,
+                                fontWeight: "var(--float-weight, 400)",
                             }}
                           >
                             {item.authorLabel}
@@ -1606,7 +1606,7 @@ export function CheckPhoneChatPage({
                               marginLeft: "auto",
                               color: "var(--chat-accent)",
                               fontSize: "calc(13px*var(--app-text-scale,1))",
-                              fontWeight: 500,
+                              fontWeight: "var(--float-weight, 400)",
                               lineHeight: 1,
                             }}
                           >
@@ -1676,7 +1676,7 @@ export function CheckPhoneChatPage({
                                 lineHeight: 1.5,
                               }}
                             >
-                                <strong style={{ fontWeight: 600, color: "var(--chat-accent)" }}>
+                                <strong style={{ fontWeight: "var(--float-weight, 400)", color: "var(--chat-accent)" }}>
                                 {comment.authorLabel}
                               </strong>
                               {comment.replyToLabel ? (
@@ -1691,7 +1691,7 @@ export function CheckPhoneChatPage({
                               {comment.replyToLabel ? (
                                 <strong
                                   style={{
-                                      fontWeight: 600,
+                                      fontWeight: "var(--float-weight, 400)",
                                       color: "var(--chat-accent)",
                                     marginRight: "4px",
                                   }}
@@ -1764,7 +1764,7 @@ export function CheckPhoneChatPage({
                           justifyContent: "center",
                             fontSize: "calc(16px*var(--app-text-scale,1))",
                             color: "var(--chat-accent)",
-                            fontWeight: "600",
+                            fontWeight: "var(--float-weight, 400)",
                           flexShrink: 0,
                         }}
                       >
@@ -1792,7 +1792,7 @@ export function CheckPhoneChatPage({
                             style={{
                                 fontSize: "calc(14px*var(--app-text-scale,1))",
                                 color: "var(--cph-ink)",
-                                fontWeight: 600,
+                                fontWeight: "var(--float-weight, 400)",
                               whiteSpace: "normal",
                               overflowWrap: "anywhere",
                             }}
@@ -2169,7 +2169,7 @@ export function CheckPhoneChatPage({
                           }}
                         >
                             {speakerLabel ? (
-                              <span style={{ color: "var(--chat-accent)", fontWeight: 600 }}>
+                              <span style={{ color: "var(--chat-accent)", fontWeight: "var(--float-weight, 400)" }}>
                                 {speakerLabel}
                               </span>
                             ) : null}

@@ -171,6 +171,8 @@ function buildXiaohongshuUserNameSet(extraNames: string[] = []): Set<string> {
   const names = [
     resolveUserIdentity()?.name,
     resolveUserIdentity(undefined, "xiaohongshu")?.name,
+    // 她在站內用的暱稱也算她，路人不能拿去用
+    loadXiaohongshuState().profile.nickname,
     ...extraNames,
   ].map(normalizeXiaohongshuAuthorName).filter(Boolean);
   return new Set(names);
@@ -359,13 +361,13 @@ function readReplyTargetField(fields: Record<string, string>, number: number): s
   return fields[`評論${number}回覆物件`];
 }
 
-function parseBlockComments(fields: Record<string, string>, noteId: string, source: "npc" | "character" = "npc"): ParsedLocalComment[] {
+function parseBlockComments(fields: Record<string, string>, noteId: string, source: "npc" | "character" = "npc", herNames: string[] = []): ParsedLocalComment[] {
   const numbers = Object.keys(fields)
     .map(key => /^評論(\d+)作者$/.exec(key)?.[1])
     .filter((value): value is string => Boolean(value))
     .map(Number)
     .sort((a, b) => a - b);
-  const userNames = buildXiaohongshuUserNameSet();
+  const userNames = buildXiaohongshuUserNameSet(herNames);
   const prunedNumbers = new Set<number>();
   const comments: ParsedLocalComment[] = [];
   for (const number of numbers) {
@@ -576,11 +578,11 @@ export function parseXiaohongshuNpcFeed(raw: string): ParsedXiaohongshuNpcFeed {
   return { homeNotes, videoNotes, nearbyNotes };
 }
 
-export function parseXiaohongshuNpcReaction(raw: string, noteId: string): ParsedXiaohongshuNpcReaction {
+export function parseXiaohongshuNpcReaction(raw: string, noteId: string, herNames: string[] = []): ParsedXiaohongshuNpcReaction {
   const blocks = parseBlocks(raw);
   const interaction = blocks.find(block => /使用者筆記互動|互動/.test(block.title)) ?? blocks[0];
   const commentFields = blocks.reduce<Record<string, string>>((acc, block) => ({ ...acc, ...block.fields }), {});
-  const comments = parseBlockComments(commentFields, noteId, "npc").map((comment) => ({
+  const comments = parseBlockComments(commentFields, noteId, "npc", herNames).map((comment) => ({
     authorName: comment.authorName,
     text: comment.text,
     replyTo: comment.replyTo,
@@ -613,7 +615,7 @@ export function parseXiaohongshuNpcReaction(raw: string, noteId: string): Parsed
   };
 }
 
-export function parseXiaohongshuNpcCommentReply(raw: string, noteId: string, fallbackReplyToCommentId?: string): ParsedXiaohongshuNpcCommentReply {
+export function parseXiaohongshuNpcCommentReply(raw: string, noteId: string, fallbackReplyToCommentId?: string, herNames: string[] = []): ParsedXiaohongshuNpcCommentReply {
   const blocks = parseBlocks(raw);
   const fields = blocks.reduce<Record<string, string>>((acc, block) => ({ ...acc, ...block.fields }), {});
   const numbers = Object.keys(fields)
@@ -621,7 +623,7 @@ export function parseXiaohongshuNpcCommentReply(raw: string, noteId: string, fal
     .filter((value): value is string => Boolean(value))
     .map(Number)
     .sort((a, b) => a - b);
-  const userNames = buildXiaohongshuUserNameSet();
+  const userNames = buildXiaohongshuUserNameSet(herNames);
   const prunedNumbers = new Set<number>();
   const comments: ParsedXiaohongshuNpcCommentReply["comments"] = [];
   for (const number of numbers) {
@@ -652,7 +654,7 @@ export function parseXiaohongshuNpcCommentReply(raw: string, noteId: string, fal
   return { comments };
 }
 
-export function parseXiaohongshuNpcMoreComments(raw: string): ParsedXiaohongshuNpcCommentReply {
+export function parseXiaohongshuNpcMoreComments(raw: string, herNames: string[] = []): ParsedXiaohongshuNpcCommentReply {
   const blocks = parseBlocks(raw);
   const fields = blocks.reduce<Record<string, string>>((acc, block) => ({ ...acc, ...block.fields }), {});
   const numbers = Object.keys(fields)
@@ -660,7 +662,7 @@ export function parseXiaohongshuNpcMoreComments(raw: string): ParsedXiaohongshuN
     .filter((value): value is string => Boolean(value))
     .map(Number)
     .sort((a, b) => a - b);
-  const userNames = buildXiaohongshuUserNameSet();
+  const userNames = buildXiaohongshuUserNameSet(herNames);
   const prunedNumbers = new Set<number>();
   const comments: ParsedXiaohongshuNpcCommentReply["comments"] = [];
   for (const number of numbers) {
@@ -1304,7 +1306,7 @@ export async function generateXiaohongshuNpcReactionForUserPost(
     { characterName: "小紅書NPC互動" },
     { appId: "xiaohongshu", appTags: ["xiaohongshu", "npc_user_post"], skipOutputRegex: true },
   );
-  return parseWithDebug(raw, output => parseXiaohongshuNpcReaction(output, note.id), "無法解析小紅書互動內容");
+  return parseWithDebug(raw, output => parseXiaohongshuNpcReaction(output, note.id, userNames), "無法解析小紅書互動內容");
 }
 
 export async function generateXiaohongshuCharacterActivity(
@@ -1402,7 +1404,7 @@ export async function generateXiaohongshuNpcReplyToUserComment(
     { characterName: "小紅書NPC評論回覆" },
     { appId: "xiaohongshu", appTags: ["xiaohongshu", "npc_comment_reply"], skipOutputRegex: true },
   );
-  return parseWithDebug(raw, output => parseXiaohongshuNpcCommentReply(output, note.id, userComment.id), "無法解析小紅書評論回覆");
+  return parseWithDebug(raw, output => parseXiaohongshuNpcCommentReply(output, note.id, userComment.id, userNames), "無法解析小紅書評論回覆");
 }
 
 export async function generateXiaohongshuNpcMoreComments(
@@ -1437,7 +1439,7 @@ export async function generateXiaohongshuNpcMoreComments(
     { characterName: "小紅書NPC更多評論" },
     { appId: "xiaohongshu", appTags: ["xiaohongshu", "npc_more_comments"], skipOutputRegex: true },
   );
-  return parseWithDebug(raw, parseXiaohongshuNpcMoreComments, "無法解析小紅書評論內容");
+  return parseWithDebug(raw, output => parseXiaohongshuNpcMoreComments(output, userNames), "無法解析小紅書評論內容");
 }
 
 export async function generateXiaohongshuNpcDmReply(input: {

@@ -785,7 +785,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                 <div className="min-w-0 flex flex-col gap-1.5">
                     <div className="min-w-0 flex items-center gap-[6px]">
                         <BookOpen size={16} className="shrink-0" />
-                        <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{book.name}</span>
+                        <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{book.name}</span>
                     </div>
                     <span className="menu-desc truncate">{book.description || `${book.entries?.length || 0} 個條目`}</span>
                 </div>
@@ -843,7 +843,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             {viewMode === "list" ? (
                 <>
                     <div className="flex items-center justify-between">
-                        <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">世界書</h2>
+                        <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">世界書</h2>
                         {books.length > 0 && !selectMode && (
                             <div className="flex items-center gap-2">
                                 <button type="button" className="mem-select-btn" onClick={() => setSelectMode(true)}>
@@ -875,7 +875,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                             <div className="ui-icon-circle">
                                 <BookOpen size={24} />
                             </div>
-                            <span className="menu-label font-semibold">沒有世界書</span>
+                            <span className="menu-label">沒有世界書</span>
                             <span className="menu-desc text-center max-w-[240px] !mt-0">
                                 世界書用於為 AI 提供長期記憶和背景知識，當觸發特定詞彙時自動插入設定。也支援匯入 SillyTavern 世界書。
                             </span>
@@ -900,7 +900,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                     aria-label={`重新命名分組 ${group.name}`}
                                                     onClick={() => setGroupSheet({ mode: "rename", id: group.id, name: group.name })}
                                                 >
-                                                    <span className="truncate ts-15 font-bold text-[var(--c-text-title)]">{group.name}</span>
+                                                    <span className="truncate ts-15 text-[var(--c-text-title)]">{group.name}</span>
                                                     <span className="menu-desc ts-12 shrink-0">{group.enabled ? `${inGroup.length} 本` : "整組已關"}</span>
                                                     {selectMode ? null : <Pencil size={13} className="shrink-0 opacity-40" />}
                                                 </button>
@@ -929,7 +929,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                 {ungroupedBooks.length > 0 && (
                                     <section className="flex flex-col gap-2">
                                         <div className="flex min-h-[44px] items-center gap-1.5 mx-1">
-                                            <span className="ts-15 font-bold text-[var(--c-text-title)]">未分組</span>
+                                            <span className="ts-15 text-[var(--c-text-title)]">未分組</span>
                                             <span className="menu-desc ts-12 flex-1">{ungroupedBooks.length} 本</span>
                                             {selectMode ? selectGroupButton(ungroupedBooks) : null}
                                         </div>
@@ -990,18 +990,18 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                             <h2 className="settings-menu-section-title">世界書資訊</h2>
                             <div className="ui-entry-card" style={{ cursor: "default" }}>
                                 <div className="flex flex-col gap-2">
-                                    <label className="menu-label ts-13 font-semibold ml-1">世界書名稱</label>
+                                    <label className="menu-label ts-13 ml-1">世界書名稱</label>
                                     <input
                                         type="text"
                                         value={activeBook.name}
                                         onChange={(e) => updateBook(activeBook.id, { name: e.target.value })}
                                         placeholder="世界書名稱…"
-                                        className="ui-input font-medium"
+                                        className="ui-input"
                                     />
                                 </div>
 
                                 <div className="flex flex-col gap-2">
-                                    <label className="menu-label ts-13 font-semibold ml-1">簡介描述</label>
+                                    <label className="menu-label ts-13 ml-1">簡介描述</label>
                                     <textarea
                                         value={activeBook.description || ""}
                                         onChange={(e) => updateBook(activeBook.id, { description: e.target.value })}
@@ -1012,7 +1012,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                 </div>
 
                                 <div className="flex flex-col gap-2">
-                                    <label className="menu-label ts-13 font-semibold ml-1" htmlFor="wb-group-select">分組</label>
+                                    <label className="menu-label ts-13 ml-1" htmlFor="wb-group-select">分組</label>
                                     <select
                                         id="wb-group-select"
                                         className="ui-select min-h-[44px]"
@@ -1034,7 +1034,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
 
                                 <div className="flex items-center justify-between gap-2">
                                     <div className="flex flex-col min-w-0 ml-1">
-                                        <span className="menu-label ts-13 font-semibold">整本啟用</span>
+                                        <span className="menu-label ts-13">整本啟用</span>
                                         <span className="menu-desc ts-12">
                                             {activeBook.enabled === false
                                                 ? "已關，所有條目都不會送出"
@@ -1146,7 +1146,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                             <BookOpen size={20} />
                                                         </div>
                                                         <div className="flex flex-col gap-1 flex-1">
-                                                            <span className="menu-label font-semibold break-all ts-15">
+                                                            <span className="menu-label break-all ts-15">
                                                                 {entry.comment || "(未設定名稱)"}
                                                             </span>
                                                             <div className="flex items-center gap-1.5 flex-wrap">

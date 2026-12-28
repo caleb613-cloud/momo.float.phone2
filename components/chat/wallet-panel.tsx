@@ -1,5 +1,6 @@
 "use client";
 
+import { plainDigits } from "@/lib/number-draft";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, CreditCard, Plus, Trash2, WalletCards, Wifi } from "lucide-react";
 
@@ -343,7 +344,7 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
           align-items: center;
           gap: 5px;
           font-size: calc(12px*var(--app-text-scale,1));
-          font-weight: 700;
+          font-weight: var(--float-weight, 400);
         }
         .wallet-balance-action::after {
           content: "";
@@ -358,7 +359,7 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
           justify-content: center;
           gap: 6px;
           font-size: calc(12px*var(--app-text-scale,1));
-          font-weight: 700;
+          font-weight: var(--float-weight, 400);
         }
       `}</style>
 
@@ -366,11 +367,11 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
         <section className="rounded-2xl p-5 overflow-hidden relative min-h-[156px] flex flex-col justify-between" style={{ background: "#eaf5ff", boxShadow: "0 8px 24px rgba(0,0,0,0.025)", border: "1px solid rgba(255,255,255,0.72)", color: "#172033" }}>
           <div className="relative flex items-start justify-between gap-4">
             <div>
-              <div className="ts-11 font-semibold opacity-70 tracking-[0.18em] uppercase">實際餘額</div>
-              <div className="ts-34 font-semibold mt-2" style={{ fontFamily: "Georgia, serif" }}>{formatWalletAmount(walletBalance)}</div>
+              <div className="ts-11 opacity-70 tracking-[0.18em] uppercase">實際餘額</div>
+              <div className="ts-34 mt-2" style={{ fontFamily: "Georgia, serif" }}>{formatWalletAmount(walletBalance)}</div>
               <div className="ts-12 opacity-70 mt-1">紅包、轉帳與餘額付款預設用這裡</div>
             </div>
-            <span className="ts-11 font-semibold opacity-70 tracking-[0.18em] shrink-0">{wallet.cards.length}張銀行卡</span>
+            <span className="ts-11 opacity-70 tracking-[0.18em] shrink-0">{wallet.cards.length}張銀行卡</span>
           </div>
           <div className="relative flex items-end justify-between gap-3">
             <span className="ts-12 opacity-70">{wallet.transactions.length} 筆明細</span>
@@ -389,8 +390,8 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
 
         <section className="flex flex-col gap-3">
           <div className="flex items-center justify-between px-1">
-            <h2 className="ts-15 font-bold text-[var(--c-text-title)]">銀行卡</h2>
-            <button type="button" onClick={() => setAddOpen(true)} className="min-h-[36px] px-3 rounded-full flex items-center gap-1.5 ts-12 font-semibold" style={{ background: "var(--c-icon-active)", color: "#fff" }}>
+            <h2 className="ts-15 text-[var(--c-text-title)]">銀行卡</h2>
+            <button type="button" onClick={() => setAddOpen(true)} className="min-h-[36px] px-3 rounded-full flex items-center gap-1.5 ts-12" style={{ background: "var(--c-icon-active)", color: "#fff" }}>
               <Plus size={15} />
               新增卡
             </button>
@@ -411,7 +412,7 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
           <section className="rounded-2xl bg-[var(--c-card)] p-4 flex flex-col gap-4" style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.025)" }}>
             <div className="min-w-0">
               <div className="ts-11 text-[var(--c-text)] opacity-60">目前銀行卡餘額</div>
-              <div className="ts-26 font-bold text-[var(--c-text-title)] mt-1">{formatWalletAmount(activeCard.balance)}</div>
+              <div className="ts-26 text-[var(--c-text-title)] mt-1">{formatWalletAmount(activeCard.balance)}</div>
               <div className="ts-12 text-[var(--c-text)] opacity-65 mt-1">{activeCard.title} · {getDisplayCardNumber(activeCard.maskedNumber)}</div>
             </div>
 
@@ -451,7 +452,7 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
 
         <section className="rounded-2xl bg-[var(--c-card)] px-4 py-2 flex flex-col" style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.025)" }}>
           <div className="py-3 flex items-center justify-between">
-            <h2 className="ts-15 font-bold text-[var(--c-text-title)]">明細</h2>
+            <h2 className="ts-15 text-[var(--c-text-title)]">明細</h2>
             <span className="ts-11 text-[var(--c-text)] opacity-55">餘額、銀行卡與購物付款即時同步</span>
           </div>
           {recentTransactions.length === 0 ? (
@@ -470,11 +471,11 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
                     <TransactionIcon size={18} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="ts-13 font-semibold text-[var(--c-text-title)] truncate">{transaction.title}</div>
+                    <div className="ts-13 text-[var(--c-text-title)] truncate">{transaction.title}</div>
                     <div className="ts-11 text-[var(--c-text)] opacity-60 truncate">{formatWalletTimeLabel(transaction.createdAt)} · {transaction.detail}</div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className={`ts-13 font-bold ${outgoing ? "text-[var(--c-danger)]" : "text-[var(--c-success)]"}`}>
+                    <div className={`ts-13 ${outgoing ?"text-[var(--c-danger)]" : "text-[var(--c-success)]"}`}>
                       {outgoing ? "-" : "+"}{formatWalletAmount(Math.abs(transaction.amount))}
                     </div>
                     <div className="ts-10 text-[var(--c-text)] opacity-50">餘 {formatWalletAmount(transaction.balanceAfter)}</div>
@@ -500,13 +501,13 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
                 <WalletCards size={18} className="text-[var(--c-icon)]" />
                 <span className="flex-1 min-w-0">
                   <span className="block ts-12 text-[var(--c-text)] opacity-60">目前銀行卡</span>
-                  <span className="block ts-13 font-semibold text-[var(--c-text-title)] truncate">{selectedTransferCard.title}</span>
+                  <span className="block ts-13 text-[var(--c-text-title)] truncate">{selectedTransferCard.title}</span>
                   <span className="block ts-11 text-[var(--c-text)] opacity-60 truncate">{getDisplayCardNumber(selectedTransferCard.maskedNumber)} · {formatWalletAmount(selectedTransferCard.balance)}</span>
                 </span>
               </div>
             ) : (
               <div className="flex flex-col gap-2">
-                <span className="ts-12 font-semibold text-[var(--c-text-title)]">選擇銀行卡</span>
+                <span className="ts-12 text-[var(--c-text-title)]">選擇銀行卡</span>
                 <div className="grid gap-2 max-h-[28vh] overflow-y-auto">
                   {wallet.cards.map(card => {
                     const active = selectedTransferCard.id === card.id;
@@ -520,7 +521,7 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
                       >
                         <WalletCards size={18} className="text-[var(--c-icon)]" />
                         <span className="flex-1 min-w-0">
-                          <span className="block ts-13 font-semibold text-[var(--c-text-title)] truncate">{card.title}</span>
+                          <span className="block ts-13 text-[var(--c-text-title)] truncate">{card.title}</span>
                           <span className="block ts-11 text-[var(--c-text)] opacity-60 truncate">{getDisplayCardNumber(card.maskedNumber)} · {formatWalletAmount(card.balance)}</span>
                         </span>
                       </button>
@@ -530,11 +531,11 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
               </div>
             )}
             <label className="flex flex-col gap-2">
-              <span className="ts-12 font-semibold text-[var(--c-text-title)]">{transferInputLabel}</span>
+              <span className="ts-12 text-[var(--c-text-title)]">{transferInputLabel}</span>
               <input className="ui-input" type="number" min={0.01} max={transferLimit} step={0.01} value={transferAmount} onChange={event => setTransferAmount(event.target.value)} />
             </label>
             {error ? <div className="ts-12 text-[var(--c-danger)]">{error}</div> : null}
-            <button type="button" onClick={handleBalanceTransfer} className="h-12 rounded-2xl ts-14 font-bold" style={{ background: "var(--c-icon-active)", color: "var(--c-on-active, #fff)" }}>{transferConfirmLabel}</button>
+            <button type="button" onClick={handleBalanceTransfer} className="h-12 rounded-2xl ts-14" style={{ background: "var(--c-icon-active)", color: "var(--c-on-active, #fff)" }}>{transferConfirmLabel}</button>
           </div>
         </div>
       ) : null}
@@ -547,27 +548,27 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
               <span className="ts-12 text-[var(--c-text)] opacity-60">餘額不能為負</span>
             </div>
             <label className="flex flex-col gap-2">
-              <span className="ts-12 font-semibold text-[var(--c-text-title)]">卡片名稱</span>
+              <span className="ts-12 text-[var(--c-text-title)]">卡片名稱</span>
               <input className="ui-input" value={newCardTitle} onChange={event => setNewCardTitle(event.target.value)} />
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-2 min-w-0">
-                <span className="ts-12 font-semibold text-[var(--c-text-title)]">末四碼</span>
-                <input className="ui-input" inputMode="numeric" maxLength={4} value={newCardTail} onChange={event => setNewCardTail(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="0000" />
+                <span className="ts-12 text-[var(--c-text-title)]">末四碼</span>
+                <input className="ui-input" inputMode="numeric" maxLength={4} value={newCardTail} onChange={event => setNewCardTail(plainDigits(event.target.value).replace(/\D/g, "").slice(0, 4))} placeholder="0000" />
               </label>
               <label className="flex flex-col gap-2 min-w-0">
-                <span className="ts-12 font-semibold text-[var(--c-text-title)]">初始餘額</span>
+                <span className="ts-12 text-[var(--c-text-title)]">初始餘額</span>
                 <input className="ui-input" type="number" min={0} step={0.01} value={newCardBalance} onChange={event => setNewCardBalance(event.target.value)} />
               </label>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {WALLET_STYLE_OPTIONS.map(option => (
-                <button key={option.id} type="button" onClick={() => setNewCardStyle(option.id)} className="h-10 rounded-2xl ts-12 font-semibold" style={{ border: newCardStyle === option.id ? "none" : "1px solid var(--c-card-border)", background: newCardStyle === option.id ? "var(--c-icon-active)" : "var(--c-card)", color: newCardStyle === option.id ? "var(--c-on-active, #fff)" : "var(--c-text-title)" }}>
+                <button key={option.id} type="button" onClick={() => setNewCardStyle(option.id)} className="h-10 rounded-2xl ts-12" style={{ border: newCardStyle === option.id ? "none" : "1px solid var(--c-card-border)", background: newCardStyle === option.id ? "var(--c-icon-active)" : "var(--c-card)", color: newCardStyle === option.id ? "var(--c-on-active, #fff)" : "var(--c-text-title)" }}>
                   {option.label}
                 </button>
               ))}
             </div>
-            <button type="button" onClick={handleAddCard} className="h-12 rounded-2xl ts-14 font-bold" style={{ background: "var(--c-icon-active)", color: "var(--c-on-active, #fff)" }}>新增銀行卡</button>
+            <button type="button" onClick={handleAddCard} className="h-12 rounded-2xl ts-14" style={{ background: "var(--c-icon-active)", color: "var(--c-on-active, #fff)" }}>新增銀行卡</button>
           </div>
         </div>
       ) : null}

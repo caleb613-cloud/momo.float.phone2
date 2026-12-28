@@ -88,7 +88,7 @@
 
 /* 她把字重調粗時照她的 */
 .phone-shell[data-font-weight="700"] .cocreate-app {
-  font-weight: 700;
+  font-weight: var(--float-weight, 400);
 }
 
 /* 夜晚：墨綠桌面、暖褐稿紙。紙上仍是深色字，桌面、彈窗、選單上是淺色字（見下一組） */

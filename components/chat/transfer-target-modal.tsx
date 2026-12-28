@@ -18,7 +18,7 @@ export function TransferTargetModal({ participants, onSelect, onClose }: Transfe
                 className="modal-dialog"
                 onClick={e => e.stopPropagation()}
             >
-                <div className="text-center ts-15 font-medium text-[var(--c-text-title)] mb-1">
+                <div className="text-center ts-15 text-[var(--c-text-title)] mb-1">
                     選擇收款人
                 </div>
                 <div data-sheet-scroll="" className="flex flex-col gap-0.5 max-h-[40vh] overflow-y-auto -mx-2">

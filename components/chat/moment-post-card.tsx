@@ -367,7 +367,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                     )}
                 </div>
                 <div className="feed-post-author flex-1 flex items-center gap-1">
-                    <span className="feed-post-author-name ts-15 font-bold text-[var(--c-text-title)]">{authorName}</span>
+                    <span className="feed-post-author-name ts-15 text-[var(--c-text-title)]">{authorName}</span>
                     <span className="feed-post-time">{timeAgo}</span>
                 </div>
             </div>

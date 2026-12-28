@@ -71,7 +71,7 @@ export function ContactCardGenerateFlow({
             <div className="modal-dialog contact-card-flow-dialog" onClick={e => e.stopPropagation()}>
                 {step === "confirm" && (
                     <>
-                        <div className="ts-16 font-semibold text-center text-[var(--c-text)]">生成角色檔案</div>
+                        <div className="ts-16 text-center text-[var(--c-text)]">生成角色檔案</div>
                         <p className="ts-13 text-[var(--c-text)] opacity-80 leading-relaxed">
                             檔案庫裡還沒有「{contactName}」。要根據{recommenderName}的推薦語境，為 TA 生成人設檔案嗎？
                         </p>
@@ -88,7 +88,7 @@ export function ContactCardGenerateFlow({
 
                 {step === "generating" && (
                     <>
-                        <div className="ts-16 font-semibold text-center text-[var(--c-text)]">生成角色檔案</div>
+                        <div className="ts-16 text-center text-[var(--c-text)]">生成角色檔案</div>
                         <div className="flex flex-col items-center gap-3 py-6">
                             <Loader2 size={26} className="animate-spin" style={{ color: "var(--c-icon)" }} />
                             <span className="ts-12 text-[var(--c-text)] opacity-60">正在根據聊天語境為「{contactName}」生成人設…</span>
@@ -98,7 +98,7 @@ export function ContactCardGenerateFlow({
 
                 {step === "preview" && draft && (
                     <>
-                        <div className="ts-16 font-semibold text-center text-[var(--c-text)]">確認「{contactName}」的檔案</div>
+                        <div className="ts-16 text-center text-[var(--c-text)]">確認「{contactName}」的檔案</div>
                         <div className="contact-card-flow-fields">
                             <label className="contact-card-flow-label">人設（完整角色卡）</label>
                             <textarea

@@ -426,6 +426,17 @@ function extractGeminiVisibleText(parts: unknown): string | null {
     return visible || null;
 }
 
+/** 分段回傳的正文：照順序接起來，想的內容不算 */
+function visibleTextOf(content: unknown): string {
+    if (typeof content === "string") return content.trim();
+    if (!Array.isArray(content)) return "";
+    return content.map(part => {
+        if (typeof part === "string") return part;
+        const item = part && typeof part === "object" ? part as Record<string, unknown> : {};
+        return item.thought === true || /thinking|thought|reasoning/.test(String(item.type ?? "")) || typeof item.text !== "string" ? "" : item.text;
+    }).join("").trim();
+}
+
 export function extractLLMContent(data: Record<string, unknown>, provider?: string): string | null {
     if (!data) return null;
 
@@ -435,11 +446,10 @@ export function extractLLMContent(data: Record<string, unknown>, provider?: stri
     let raw: string | null = null;
 
     // OpenAI-compatible (most providers, proxies, relays)
-    const openai = d?.choices?.[0]?.message?.content;
-    if (openai) raw = String(openai).trim();
+    raw = visibleTextOf(d?.choices?.[0]?.message?.content) || null;
 
     // Anthropic Messages API
-    if (!raw) { const anthropic = d?.content?.[0]?.text; if (anthropic) raw = String(anthropic).trim(); }
+    if (!raw) raw = visibleTextOf(d?.content) || null;
 
     // Google Gemini
     if (!raw) raw = extractGeminiVisibleText(d?.candidates?.[0]?.content?.parts);
@@ -454,9 +464,9 @@ export function extractLLMContent(data: Record<string, unknown>, provider?: stri
     if (!raw) { const legacy = d?.choices?.[0]?.text; if (legacy) raw = String(legacy).trim(); }
 
     // Last resort: reasoning models (DeepSeek-R1 / v4-pro) put their output in
-    // reasoning_content and may leave content empty when max_tokens is exhausted
-    // mid-thought. Surface the reasoning rather than reporting an empty response.
-    if (!raw) { const reasoning = d?.choices?.[0]?.message?.reasoning_content; if (reasoning) raw = String(reasoning).trim(); }
+    // reasoning_content and leave content empty even though they finished normally.
+    // 想到一半就到長度上限的不算：那是他在想的事，不是他說的話
+    if (!raw && !isTruncationFinishReason(extractFinishReason(data))) { const reasoning = d?.choices?.[0]?.message?.reasoning_content; if (reasoning) raw = String(reasoning).trim(); }
 
     if (!raw) return null;
 

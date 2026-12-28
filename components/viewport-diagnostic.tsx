@@ -94,7 +94,7 @@ export function ViewportDiagnostic({ onClose, anomaly }: { onClose: () => void; 
         wordBreak: "break-all",
       }}
     >
-      <div style={{ fontWeight: 700, marginBottom: 6 }}>畫面量測（截圖後點一下關閉）</div>
+      <div style={{ fontWeight: "var(--float-weight, 400)", marginBottom: 6 }}>畫面量測（截圖後點一下關閉）</div>
       {anomaly && <div style={{ marginBottom: 6, color: "var(--c-warning, CanvasText)" }}>偵測到：{anomaly}</div>}
       {rows.map(([label, value]) => (
         <div key={label} style={{ display: "flex", gap: 8 }}>
@@ -243,7 +243,7 @@ export function ViewportLogViewer({ onClose }: { onClose: () => void }) {
     <div className="viewport-log-overlay" role="dialog" aria-label="畫面量測紀錄" style={{ position: "fixed", inset: 0, zIndex: 99998, display: "flex", alignItems: "center", justifyContent: "center", padding: 12, background: "var(--c-overlay, rgba(0,0,0,0.45))" }}>
       <div className="viewport-log-panel" style={{ width: "min(420px, 100%)", maxHeight: "80vh", overflowY: "auto", padding: "12px 14px", borderRadius: 12, background: "var(--c-panel, Canvas)", color: "var(--c-text, CanvasText)", border: "1px solid var(--c-card-border, GrayText)", font: "12px/1.55 var(--app-font-family, system-ui)", wordBreak: "break-all" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-          <span style={{ fontWeight: 700 }}>畫面量測紀錄（最近 {entries.length} 筆）</span>
+          <span style={{ fontWeight: "var(--float-weight, 400)" }}>畫面量測紀錄（最近 {entries.length} 筆）</span>
           <button type="button" className="ui-btn ui-btn-ghost" onClick={onClose}>關閉</button>
         </div>
         {entries.length === 0 && <div>還沒有紀錄</div>}

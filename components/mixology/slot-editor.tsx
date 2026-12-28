@@ -7,6 +7,7 @@
 // 條件只有五種一句話說得清的形式，不做巢狀、不做表示式——
 // 真要寫邏輯那是另一回事，不該在這裡開口子。
 
+import { readNumber } from "@/lib/number-draft";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from "lucide-react";
 import { describeMixCondition } from "@/lib/mixology/state";
@@ -65,7 +66,7 @@ function ConditionSheet({
     const commit = () => {
         if (form === "always") { onSave(undefined); return; }
         if (form === "turn") {
-            const after = Math.max(0, Math.floor(Number(turnAfter) || 0));
+            const after = Math.max(0, Math.floor((readNumber(turnAfter) ?? 0) || 0));
             onSave({ type: "turn", after });
             return;
         }
@@ -78,11 +79,11 @@ function ConditionSheet({
         if (form === "keyword") {
             const list = words.split(/[、,，\s]+/).map((w) => w.trim()).filter(Boolean);
             if (!list.length) return;
-            const scope = Math.max(1, Math.floor(Number(within) || 1));
+            const scope = Math.max(1, Math.floor((readNumber(within) ?? 1) || 1));
             onSave({ type: "keyword", words: list, within: scope > 1 ? scope : undefined });
             return;
         }
-        const p = Math.max(0, Math.min(100, Math.floor(Number(percent) || 0)));
+        const p = Math.max(0, Math.min(100, Math.floor((readNumber(percent) ?? 0) || 0)));
         onSave({ type: "chance", percent: p });
     };
 
