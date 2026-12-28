@@ -179,7 +179,7 @@ function DiyWidgetPreviewDialog({ request, onClose }: { request: DiyWidgetPrevie
           </div>
         </div>
         <div style={{ color: "rgba(255,255,255,0.75)", fontSize: "calc(10.5px*var(--app-text-scale,1))", textAlign: "center", marginTop: 8 }}>
-          預覽為沙箱渲染，配置不會儲存
+          預覽為沙盒渲染，設定不會儲存
         </div>
       </div>
     </div>
@@ -776,7 +776,7 @@ export function MascotFloat() {
     { id: "regex", icon: Regex, label: "正則" },
     { id: "presets", icon: SlidersHorizontal, label: "預設" },
     { id: "css", icon: Paintbrush, label: "CSS" },
-    { id: "new_session", icon: RotateCcw, label: "新會話" },
+    { id: "new_session", icon: RotateCcw, label: "新對話" },
   ] as const;
   const [selectedModule, setSelectedModule] = useState<string | null>(null);
 
@@ -821,7 +821,7 @@ export function MascotFloat() {
       window.dispatchEvent(new CustomEvent("global-notice", { detail: "沒有可清理的工具呼叫歷史。" }));
       return;
     }
-    const confirmed = window.confirm(`將移除${mascotDisplayName}會話中的工具呼叫記錄、工具結果記錄，並清除訊息裡的原生工具呼叫後設資料。普通對話內容不會刪除。`);
+    const confirmed = window.confirm(`將移除${mascotDisplayName}對話中的工具呼叫記錄、工具結果記錄，並清除訊息裡的原生工具呼叫後設資料。普通對話內容不會刪除。`);
     if (!confirmed) return;
 
     const result = clearMascotToolHistoryMessages(mascotMessages);
@@ -2249,7 +2249,7 @@ export function MascotFloat() {
                           data-selected={selectedModule === m.id ? "true" : undefined}
                           onClick={() => {
                             if (m.id === "new_session") {
-                              if (window.confirm("確定要開始新會話嗎？目前 AI助手聊天記錄會被清空。")) {
+                              if (window.confirm("確定要開始新對話嗎？目前 AI助手聊天記錄會被清空。")) {
                                 resetMascotConversation();
                               }
                               setSelectedModule(null);

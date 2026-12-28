@@ -1,5 +1,6 @@
 "use client";
 
+import { serverErrorText } from "@/lib/server-error-text";
 import { useState, useEffect, useRef, useCallback, useContext } from "react";
 import { Plus, Play, Pause, AlertCircle, RefreshCw, FileEdit, Trash2, X, Check, Upload, List } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
@@ -544,7 +545,7 @@ export function VoiceSettings() {
                 });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) {
-                    throw new Error(data.message || data.error || `同步失敗 (${response.status})`);
+                    throw new Error(data.message || serverErrorText(data.error, response.status));
                 }
                 const clonedVoices = Array.isArray(data.voices) ? data.voices as VoiceOption[] : [];
                 const nextCustomVoices = uniqueOptions([...clonedVoices, ...(config.customVoices || [])]);

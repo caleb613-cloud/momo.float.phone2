@@ -65,7 +65,7 @@ export function ChatSoundsSection() {
             .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
         const activeId = getActiveChatSessionId();
         const target = sessions.find(s => s.id !== activeId) || sessions[0];
-        if (!target) { alert("還沒有聊天會話，先和角色聊一句再測試彈窗"); return; }
+        if (!target) { alert("還沒有聊天對話，先和角色聊一句再測試彈窗"); return; }
         dispatchChatMessageNotice({
             sessionId: target.id,
             body: "【提示音測試】模擬收到一則新訊息",
@@ -246,7 +246,7 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
             <PageShell title="全域聊天室 CSS" onBack={cssGuard.back} className="absolute inset-0 z-[110]">
                 {cssGuard.dialog}
                 <div className="theme-section-page">
-                    <p className="ts-13 text-[var(--c-text)] mb-3 leading-relaxed">作用於所有私聊和群聊；單獨會話 CSS 會覆蓋這裡，主頁「外觀 CSS」優先順序最低。</p>
+                    <p className="ts-13 text-[var(--c-text)] mb-3 leading-relaxed">作用於所有私聊和群聊；單獨對話 CSS 會覆蓋這裡，主頁「外觀 CSS」優先順序最低。</p>
                     <textarea className="ui-textarea font-mono ts-13 leading-relaxed flex-1" style={{ minHeight: 320, resize: "none" }} value={draftCSS} onChange={event => setDraftCSS(event.target.value)} spellCheck={false} placeholder={CHAT_SESSION_CSS_EXAMPLE} />
                     <div className="flex gap-2 mt-3 items-center">
                         <CSSSchemeBar target="chat_session" currentCSS={draftCSS} onLoad={setDraftCSS} />
@@ -344,7 +344,7 @@ export function GlobalChatInfoSettings({ onBack }: { onBack: () => void }) {
     return (
         <PageShell title="全域聊天資訊" onBack={onBack} className="absolute inset-0 z-[100]">
             <div className="page-menu chat-info-menu">
-                <div className="px-4 pb-2 ts-12 text-[var(--c-text)] opacity-65">單獨會話設定優先於這裡；這裡只改變聊天室，不會修改主頁使用者資料。狀態列仍僅用於私聊。</div>
+                <div className="px-4 pb-2 ts-12 text-[var(--c-text)] opacity-65">單獨對話設定優先於這裡；這裡只改變聊天室，不會修改主頁使用者資料。狀態列仍僅用於私聊。</div>
                 <div className="menu-group">
                     <div className="menu-item cursor-pointer" role="button" tabIndex={0} onClick={() => avatarInputRef.current?.click()} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") avatarInputRef.current?.click(); }}>
                         <User size={20} className="text-[var(--c-icon)]" />

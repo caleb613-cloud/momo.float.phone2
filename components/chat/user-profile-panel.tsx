@@ -291,7 +291,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                                 title="點選更換使用者資料頭像"
                             >
                                 {identity?.avatarUrl ? (
-                                    <img src={identity.avatarUrl} alt="User Avatar" className="w-full h-full object-cover" />
+                                    <img src={identity.avatarUrl} alt="使用者頭像" className="w-full h-full object-cover" />
                                 ) : (
                                     <User size={38} color="var(--c-icon)" />
                                 )}
@@ -371,7 +371,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                             <div className="user-profile-tool w-[42px] h-[42px] flex items-center justify-center">
                                 <Sticker size={22} strokeWidth={1.3} />
                             </div>
-                            <span className="ts-12 font-semibold text-[var(--c-text-title)]">表情包倉儲</span>
+                            <span className="ts-12 font-semibold text-[var(--c-text-title)]">表情包收藏</span>
                         </button>
                         <button className="flex flex-col items-center gap-2 flex-1" onClick={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: true })); setShowCSSEditor(true); }}>
                             <div className="user-profile-tool w-[42px] h-[42px] flex items-center justify-center">
@@ -761,9 +761,9 @@ function ApiLogViewer({ onBack }: { onBack: () => void }) {
                                                     <span className="menu-desc">{log.messages.length} 則訊息</span>
                                                 </div>
                                                 <div className="menu-desc mt-1 flex gap-3 flex-wrap">
-                                                    {log.model && <span>Model: {log.model}</span>}
+                                                    {log.model && <span>模型：{log.model}</span>}
                                                     {log.usage && (
-                                                        <span>Tokens: {log.usage.prompt_tokens ?? "—"} / {log.usage.completion_tokens ?? "—"} / {log.usage.total_tokens ?? "—"}</span>
+                                                        <span>用量（送出／回覆／合計）：{log.usage.prompt_tokens ?? "—"} / {log.usage.completion_tokens ?? "—"} / {log.usage.total_tokens ?? "—"}</span>
                                                     )}
                                                 </div>
                                             </div>
@@ -779,7 +779,7 @@ function ApiLogViewer({ onBack }: { onBack: () => void }) {
                                         {isOpen && (
                                             <div className="api-log-panel">
                                                 <div className="font-bold px-1 pt-3 pb-2 text-[var(--c-warning)]">
-                                                    Prompt ({log.messages.length} 則訊息)
+                                                    提示詞（{log.messages.length} 則訊息）
                                                 </div>
                                                 {log.messages.map((m, i) => (
                                                     <div key={i} className="api-log-entry" data-role={m.role}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { MASCOT_SESSION_ID } from "@/lib/mascot-settings";
 import type { CSSProperties } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
@@ -549,7 +550,7 @@ function QaSessionDrawer({
       <div className="qa-drawer-foot">
         <button type="button" className="qa-drawer-new qa-drawer-settings" onClick={onOpenSettings}>
           <Wrench size={15} strokeWidth={2} />
-          <span>工坊配置</span>
+          <span>工坊設定</span>
         </button>
         <button type="button" className="qa-drawer-new" onClick={onCreate}>
           <Plus size={16} strokeWidth={2} />
@@ -600,7 +601,7 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
     setQaMaxRounds(parsedRounds);
     // 留空 = 顯式不傳 max_tokens（0 哨兵），與"沒設定用預設值"區分開
     setQaMaxOutputTokens(trimmedTokens ? parsedTokens : 0);
-    onNotice?.("已儲存工坊配置。");
+    onNotice?.("已儲存工坊設定。");
     onClose();
   };
 
@@ -613,13 +614,13 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
     setPageChars(String(QA_DEFAULT_PAGE_CHARS));
     setMaxRounds(String(QA_DEFAULT_MAX_ROUNDS));
     setMaxOutTokens(String(QA_DEFAULT_MAX_OUTPUT_TOKENS));
-    onNotice?.("已恢復預設配置。");
+    onNotice?.("已恢復預設設定。");
   };
 
   return (
     <div className="qa-devnotice-backdrop" onClick={onClose}>
-      <div className="qa-devnotice" role="dialog" aria-label="工坊配置" onClick={(e) => e.stopPropagation()}>
-        <div className="qa-devnotice-title">工坊配置</div>
+      <div className="qa-devnotice" role="dialog" aria-label="工坊設定" onClick={(e) => e.stopPropagation()}>
+        <div className="qa-devnotice-title">工坊設定</div>
         <label className="qa-settings-field">
           <span>上下文預算（字元）</span>
           <input
@@ -637,7 +638,7 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
         <div className="qa-settings-hint">
           上下文滿 100% 時自動壓縮成摘要並重新累計。中文約 1 字元 ≈ 1 token；預設 {QA_DEFAULT_CONTEXT_BUDGET_CHARS.toLocaleString()}，小上下文（32k）模型建議 30000–50000。
         </div>
-        <div className="qa-settings-hint">目前會話已用 {usedChars.toLocaleString()} 字元（約 {pct}%）。</div>
+        <div className="qa-settings-hint">目前對話已用 {usedChars.toLocaleString()} 字元（約 {pct}%）。</div>
         <label className="qa-settings-field">
           <span>單頁讀取字元數</span>
           <input
@@ -757,7 +758,7 @@ function QaRepoSheet({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
         </div>
         <div className="qa-sheet-body hide-scrollbar">
           <p className="qa-sheet-note">
-            連線後可以讓工坊查閱這個倉庫的程式碼來回答問題。配置只儲存在你的瀏覽器本地，不會上傳。公開倉庫可不填 PAT。
+            連線後可以讓工坊查閱這個倉庫的程式碼來回答問題。設定只儲存在你的瀏覽器本機，不會上傳。公開倉庫可不填 PAT。
           </p>
           <label className="qa-field">
             <span className="qa-field-label">Owner（使用者名稱 / 組織）</span>
@@ -1051,7 +1052,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
       return;
     }
     setEditingMsg(null);
-    onNotice?.(andResend ? "已修改並重新發送" : "已儲存訊息內容");
+    onNotice?.(andResend ? "已修改並重新傳送" : "已儲存訊息內容");
   }, [editingMsg, editText, editImages, editFiles, snapshot.activeSessionId, onNotice]);
 
   const editResendBlockReason = editingMsg?.role === "user" && snapshot.activeSessionId
@@ -1250,11 +1251,16 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                     <details className="qa-examples">
                       <summary>工坊說明與範例</summary>
                       <div className="qa-welcome-sub">
-                        我是小坊，工坊的駐場工程師。使用問題、報錯排查、部署配置，都可以問我。
+                        我是小坊，工坊的駐場工程師。使用問題、錯誤排查、部署設定，都可以問我。
                         <br />
                         我還能動手：寫小遊戲 / APP / 劇場直接裝進本機試玩；連線倉庫後我會查原始碼答疑，填了有寫權限的 PAT 還能幫你改程式碼。
                         <br />
-                        想創作角色、世界書或美化桌面，找桌面上的小卷更合適。
+                        想創作角色、世界書或美化桌面，找「聊天」裡的 AI 助手更合適。
+                      </div>
+                      <div className="qa-suggestions">
+                        <button type="button" className="qa-suggestion" onClick={() => window.dispatchEvent(new CustomEvent("open-app", { detail: { appId: "chat", sessionId: MASCOT_SESSION_ID } }))}>
+                          開啟 AI 助手
+                        </button>
                       </div>
                       {!apiReady && (
                         <div className="qa-welcome-warn">還沒有可用的 API：請先到「設定 → API 設定」新增 LLM API。</div>
@@ -1394,7 +1400,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
           <div className="qa-devnotice" role="alertdialog" aria-label="清理工具歷史確認" onClick={(e) => e.stopPropagation()}>
             <div className="qa-devnotice-title">清理工具呼叫歷史？</div>
             <div className="qa-devnotice-text">
-              將移除本會話上下文中的工具呼叫與工具結果記錄，用於修復原生工具協議的報錯。普通對話內容不會刪除，之前的工具結論仍保留在小坊的回覆文字裡。
+              將移除本對話上下文中的工具呼叫與工具結果記錄，用於修復原生工具協議的報錯。普通對話內容不會刪除，之前的工具結論仍保留在小坊的回覆文字裡。
             </div>
             <div className="qa-devnotice-actions is-row">
               <button type="button" className="qa-devnotice-btn" onClick={() => setClearToolsOpen(false)}>
@@ -1701,17 +1707,17 @@ function QaApiLogSheet({ onClose, onNotice }: { onClose: () => void; onNotice?: 
                         <div className="qa-log-item-meta">
                           <span className="qa-log-item-time">{formatTime(log.timestamp)}</span>
                           <span className="qa-log-item-detail">
-                            {log.model ? `Model: ${log.model}` : ""}
+                            {log.model ? `模型：${log.model}` : ""}
                             {log.model && log.messages.length ? " · " : ""}
                             {log.messages.length} 條訊息
-                            {log.usage ? ` · Tokens: ${log.usage.prompt_tokens ?? "—"} / ${log.usage.completion_tokens ?? "—"} / ${log.usage.total_tokens ?? "—"}` : ""}
+                            {log.usage ? ` · 用量（送出／回覆／合計）：${log.usage.prompt_tokens ?? "—"} / ${log.usage.completion_tokens ?? "—"} / ${log.usage.total_tokens ?? "—"}` : ""}
                           </span>
                         </div>
                         <ChevronRight size={15} className={isOpen ? "qa-log-chevron-open" : ""} />
                       </button>
                       {isOpen && (
                         <div className="qa-log-item-body">
-                          <div className="qa-log-label">Prompt（{log.messages.length} 條訊息）</div>
+                          <div className="qa-log-label">提示詞（{log.messages.length} 條訊息）</div>
                           {log.messages.map((m, i) => (
                             <div key={i} className="qa-log-entry" data-role={m.role}>
                               <div className="qa-log-entry-role">[{i}] {m.role}</div>

@@ -400,7 +400,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
                     }
                     if (push.note) lines.push(`　注意：${push.note}`);
                 } else {
-                    lines.push(`離線推送：未檢測到部署${push.error ? `（${push.error}）` : ""}，如需使用請走上方部署流程`);
+                    lines.push(`離線推送：未偵測到部署${push.error ? `（${push.error}）` : ""}，如需使用請走上方部署流程`);
                 }
             } catch (err) {
                 lines.push(`離線推送：探測失敗（${err instanceof Error ? err.message : String(err)}）`);
@@ -414,7 +414,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
                     saveWeixinCloudScheduled(true);
                     lines.push("微信接入：已連線 ✓");
                 } else {
-                    lines.push("微信接入：未檢測到部署，如需使用請走上方部署流程");
+                    lines.push("微信接入：未偵測到部署，如需使用請走上方部署流程");
                 }
             } catch (err) {
                 lines.push(`微信接入：探測失敗（${err instanceof Error ? err.message : String(err)}）`);

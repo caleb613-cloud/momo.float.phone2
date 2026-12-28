@@ -985,7 +985,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                     可以<b className="rh-build-hot">讓小坊將你的修改貢獻到公開倉庫哦～</b><br />
                                     float 很快會審核，感謝您的付出～
                                 </p>
-                                <div className="rh-build-note">需要自部署版本（有自己的 fork）</div>
+                                <div className="rh-build-note">需要自己架設版本（有自己的 fork）</div>
                             </div>
                             <div className="rh-build-wall-head">
                                 <span className="rh-build-wall-line" />
@@ -1725,7 +1725,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                             <TriangleAlert className="rh-dialog-icon" aria-hidden="true" size={28} strokeWidth={1.25} />
                             <span>
                                 {confirmTrusted.names.map(n => `「${n}」`).join("、")}的程式碼<b>不進沙盒，直接在你的對局頁面裡執行</b>：
-                                它能畫進正文、能自己聯網，也能讀寫這臺小手機上的資料（包括 API 配置與聊天記錄）。
+                                它能畫進正文、能自己聯網，也能讀寫這臺小手機上的資料（包括 API 設定與聊天記錄）。
                                 這和安裝聊天外掛是同一級別的信任，只在你信任作者時入櫃。
                             </span>
                         </div>
@@ -1745,7 +1745,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                         <div className="rh-dialog-body">
                             <TriangleAlert className="rh-dialog-icon" aria-hidden="true" size={28} strokeWidth={1.25} />
                             <span>
-                                外掛將與應用本身擁有<b>相同的能力</b>（包括訪問你的 API 配置與全部聊天資料），
+                                外掛將與應用本身擁有<b>相同的能力</b>（包括讀取你的 API 設定與全部聊天資料），
                                 且安裝後立即啟用。這是其他使用者上傳的程式碼，請只安裝你信任的來源。確認安裝嗎？
                             </span>
                         </div>
@@ -1774,7 +1774,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                             </p>
                             <p>
                                 <span className="rh-notice-no">2.</span>
-                                為了保護創作者權益，從資源集市匯入的他人作品，僅限於本地執行，
+                                為了保護創作者權益，從資源集市匯入的他人作品，僅限於本機執行，
                                 <b>不能將他人的作品發布市場</b>。
                             </p>
                         </div>

@@ -191,7 +191,7 @@ async function handleAssertDedicatedProject(token: string, projectRef: string): 
     : "";
   if (guard === "shared-project-blocked") {
     return NextResponse.json(
-      { ok: false, error: "檢測到該專案包含其他業務表，已中止個人雲部署。請使用新建的獨立 Supabase 專案。" },
+      { ok: false, error: "偵測到該專案包含其他業務表，已中止個人雲部署。請使用新建的獨立 Supabase 專案。" },
       { status: 409 },
     );
   }

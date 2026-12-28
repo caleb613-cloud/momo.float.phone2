@@ -50,7 +50,7 @@ export async function downloadFile(blob: Blob, filename: string, options: Downlo
             }
         }
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        throw new Error("當前瀏覽器沒有成功開啟系統分享，請在 Safari 中重試，或匯出輕量備份後再試。");
+        throw new Error("目前瀏覽器沒有成功開啟系統分享，請在 Safari 中重試，或匯出輕量備份後再試。");
     }
 
     anchorDownload();

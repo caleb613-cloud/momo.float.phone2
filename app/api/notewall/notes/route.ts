@@ -42,7 +42,7 @@ function formatSupabaseError(err: unknown): string {
     return "Supabase 域名解析失敗，請檢查目前 Next 執行環境的網路/DNS。";
   }
   if (/fetch failed/i.test(message)) {
-    return "無法連線 Supabase，請檢查目前 Next 執行環境是否能訪問 Supabase。";
+    return "無法連線 Supabase，請檢查目前 Next 執行環境是否能連到 Supabase。";
   }
   return message;
 }

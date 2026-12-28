@@ -133,7 +133,7 @@ function createCustomAppSrcDoc(app: InstalledCustomApp, frameId: string, launchC
   const base = /<html[\s>]/i.test(body)
     ? body
     : `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-TW">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
@@ -1373,7 +1373,7 @@ export function CustomAppRunner({
         }
         return true;
       }
-      if (!current) throw new Error("目前沒有已連線的聯機房間，請先 room.create 或 room.join。");
+      if (!current) throw new Error("目前沒有已加入的連線房間，請先 room.create 或 room.join。");
       if (action === "room.report") {
         await submitContentReport({
           contentType: "online_room",
@@ -1403,7 +1403,7 @@ export function CustomAppRunner({
         onlineRoomRef.current = null;
         return true;
       }
-      throw new Error(`未知聯機動作：${action}`);
+      throw new Error(`未知連線動作：${action}`);
     }
 
     if (action.startsWith("db.")) {
@@ -2012,7 +2012,7 @@ export function CustomAppRunner({
         ok: false,
         reason: backgroundToolSentRef.current ? "timeout" : "handler_not_registered",
         error: backgroundToolSentRef.current
-          ? `AiPhone tool timeout: ${backgroundTool.payload.tool.name}`
+          ? `自裝 App 的工具太久沒有回應：${backgroundTool.payload.tool.name}`
           : `APP 未註冊工具 handler：${toolInvocationKeys(backgroundTool.payload).join(" / ")}`,
       });
     }, Math.max(1000, backgroundTool.timeoutMs ?? CUSTOM_APP_BACKGROUND_RUNNER_TIMEOUT_MS));
@@ -2022,7 +2022,7 @@ export function CustomAppRunner({
   useEffect(() => (
     () => {
       for (const [requestId, pending] of pendingToolInvocationsRef.current.entries()) {
-        pending.reject(new Error(`AiPhone tool canceled: ${requestId}`));
+        pending.reject(new Error(`自裝 App 的工具已取消：${requestId}`));
       }
       pendingToolInvocationsRef.current.clear();
     }
@@ -2164,7 +2164,7 @@ export function CustomAppRunner({
                 <div>
                   <strong>{app.name}</strong>
                   <p>{app.description || "本機自訂 App"}</p>
-                  <span>{app.author || "本地作者"} · v{app.version}</span>
+                  <span>{app.author || "本機作者"} · v{app.version}</span>
                 </div>
               </div>
               <div className="app-market-declaration-strip">

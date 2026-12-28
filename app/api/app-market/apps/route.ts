@@ -268,7 +268,7 @@ function requireAppMarketAdminKey(request: Request): boolean {
 }
 
 function unauthorizedAdmin() {
-  return NextResponse.json({ ok: false, error: "管理金鑰不正確（需配置 APP_MARKET_ADMIN_KEY 或 VERIFY_ADMIN_KEY）。" }, { status: 401 });
+  return NextResponse.json({ ok: false, error: "管理金鑰不正確（需設定 APP_MARKET_ADMIN_KEY 或 VERIFY_ADMIN_KEY）。" }, { status: 401 });
 }
 
 function isAppMarketReviewEnabled(): boolean {

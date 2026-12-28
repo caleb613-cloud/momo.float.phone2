@@ -428,7 +428,7 @@ async function streamMascotProviderRequest(
             signal: llmAbort.signal,
         });
         if (!response.ok) throw new Error(`API Stream ${response.status}: ${await response.text()}`);
-        if (!response.body) throw new Error("流式響應沒有 body。");
+        if (!response.body) throw new Error("串流響應沒有 body。");
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();

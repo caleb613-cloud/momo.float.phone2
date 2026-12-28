@@ -4,6 +4,7 @@
 // 特調不走聊天預設/正則管線——一杯特調自帶全部提示詞，正文協議由 App 自有解析器處理。
 // API 走全域性預設介面配置（與角色繫結無關，特調對局是獨立世界）。
 
+import { withTone } from "../tone-rule";
 import { PLAIN_TALK_RULE } from "../plain-talk";
 import { houseProse } from "../house-prose";
 import { ChatEngineError, sendLLMRequest, sendLLMStreamRequest } from "../chat-engine";
@@ -178,7 +179,7 @@ function buildMixMessages(
     lastReplyOverride?: string,
 ): LLMMessage[] {
     const messages: LLMMessage[] = [
-        { role: "system", content: [assembled.system, PLAIN_TALK_RULE, houseProse("base")].filter(Boolean).join("\n\n"), _debugMeta: { marker: "mixology_system" } },
+        { role: "system", content: [assembled.system, PLAIN_TALK_RULE, ...withTone(houseProse("base"))].filter(Boolean).join("\n\n"), _debugMeta: { marker: "mixology_system" } },
     ];
     const turns = limitMixTurns(session.turns, session.historyLimit);
     let lastAssistantIdx = -1;
@@ -506,7 +507,7 @@ async function runMixGeneration(
 ): Promise<MixReplyResult> {
     const apiConfig = resolveMixApiConfig();
     if (!apiConfig) {
-        throw new ChatEngineError("還沒有配置 API 介面，請先到設定裡新增。");
+        throw new ChatEngineError("還沒設定 API 介面，請先到設定裡新增。");
     }
     // 落杯前：這裡覆蓋繼續/重說/編輯後重生成三條路徑（玩家發言那條在 generateMixReply 裡，
     // 因為改寫要發生在發言落庫之前）；這些路徑沒有新發言，機括只能追加臨時提示

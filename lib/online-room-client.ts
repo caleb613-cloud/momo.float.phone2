@@ -74,8 +74,8 @@ export async function isOnlinePlayAvailable(): Promise<boolean> {
 
 async function requireAccount(): Promise<AccountProfile> {
   const result = await fetchCurrentAccount();
-  if (!result.ok || !result.account) throw new Error("聯機功能需要先登入帳號。");
-  if (result.account.status === "disabled") throw new Error("當前帳號已被停用。");
+  if (!result.ok || !result.account) throw new Error("連線功能需要先登入帳號。");
+  if (result.account.status === "disabled") throw new Error("目前帳號已被停用。");
   return result.account;
 }
 
@@ -88,7 +88,7 @@ async function roomApi(body: Record<string, unknown>): Promise<Record<string, un
   });
   const data = await response.json().catch(() => ({})) as Record<string, unknown>;
   if (!response.ok || data.ok !== true) {
-    throw new Error(String(data.error ?? `聯機房間介面失敗（HTTP ${response.status}）`));
+    throw new Error(String(data.error ?? `連線房間介面失敗（HTTP ${response.status}）`));
   }
   return data;
 }
@@ -158,7 +158,7 @@ export class OnlineRoomConnection {
     events: OnlineRoomEvents,
   ): Promise<OnlineRoomConnection> {
     const config = await fetchOnlineConfig();
-    if (!config) throw new Error("站點未配置聯機（缺少 SUPABASE_ANON_KEY）。");
+    if (!config) throw new Error("網站還沒設定連線（缺少 SUPABASE_ANON_KEY）。");
 
     const realtimeUrl = `${config.supabaseUrl.replace(/^http/, "ws")}/realtime/v1`;
     const client = new RealtimeClient(realtimeUrl, {

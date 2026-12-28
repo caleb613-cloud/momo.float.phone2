@@ -3,6 +3,7 @@
 // 刻意不走聊天的預設組裝（預設、正則是聊天格式），用 simpleLLMCall 手動組提示詞；
 // API 沿用角色的聊天繫結，使用者身分沒另綁就用預設身分，記憶用既有的檢索（以貼文內容為查詢），另帶世界書與最近的私聊。
 
+import { toneRule } from "./tone-rule";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { simpleLLMCall } from "./api-helpers";
 import { noticeLlmCut } from "./llm-cut";
@@ -98,6 +99,7 @@ export async function generateThreadsReply(
     ...(others.length ? ["", `【這篇貼文底下已有的回覆】\n${others.join("\n")}`] : []),
     "",
     PLAIN_TALK_RULE,
+    toneRule(),
     "",
     "要求：",
     "- 像在脆上留言：口語、簡短，通常一到三句，不超過 120 字",

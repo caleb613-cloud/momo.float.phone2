@@ -171,7 +171,7 @@ function looksLikeContentsEnvelope(content: string): boolean {
 export async function submitContribution(input: ContribSubmitInput): Promise<{ prNumber: number; prUrl: string }> {
     for (const file of input.files) {
         if (looksLikeContentsEnvelope(file.content)) {
-            throw new Error(`${file.path} 的內容是 GitHub API 後設資料而不是原始碼——通常是讀取檔案時映象源返回了 JSON 信封。請重新用「讀取檔案」獲取該檔案的真實內容後再提交。`);
+            throw new Error(`${file.path} 的內容是 GitHub API 後設資料而不是原始碼——通常是讀取檔案時鏡像站返回了 JSON 信封。請重新用「讀取檔案」取得該檔案的真實內容後再提交。`);
         }
     }
     const res = await fetch(input.endpoint, {

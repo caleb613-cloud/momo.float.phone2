@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   try {
     const supabase = getSupabaseServerConfig();
     if (!supabase) {
-      return NextResponse.json({ ok: false, error: "Supabase 環境變數未配置。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "Supabase 環境變數還沒設定。" }, { status: 503 });
     }
     const account = await getCurrentAccount(request);
     if (!account) {
@@ -74,7 +74,7 @@ export async function PATCH(request: Request) {
   if (SHARED_PUSH_DISABLED) return sharedPushDisabledResponse();
   try {
     if (!getSupabaseServerConfig()) {
-      return NextResponse.json({ ok: false, error: "Supabase 環境變數未配置。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "Supabase 環境變數還沒設定。" }, { status: 503 });
     }
     const account = await getCurrentAccount(request);
     if (!account) {
@@ -110,7 +110,7 @@ export async function DELETE(request: Request) {
   if (SHARED_PUSH_DISABLED) return sharedPushDisabledResponse();
   try {
     if (!getSupabaseServerConfig()) {
-      return NextResponse.json({ ok: false, error: "Supabase 環境變數未配置。" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "Supabase 環境變數還沒設定。" }, { status: 503 });
     }
     const account = await getCurrentAccount(request);
     if (!account) {

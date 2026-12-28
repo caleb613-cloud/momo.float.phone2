@@ -1,5 +1,6 @@
 // lib/float-invites.ts — 主動約你：角色偶爾在私聊裡約你（能見面約出門，不能見面約線上的事），答應就寫進日程（見面約定）。
 // 每個角色最多每 N 天一次（可設 3/5/7、自己填 1～60、關閉），只在他那邊 09:00–21:00，每天最多擲一次骰、嘗試一次生成。
+import { toneRule } from "./tone-rule";
 import { isAutoApiPaused } from "./auto-api-pause";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet } from "./kv-db";
@@ -305,6 +306,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     ask,
     ...(await inviteContextLines(characterId, now, userName)),
     PLAIN_TALK_RULE,
+    toneRule(),
     '只輸出 JSON，不要說明、不要程式碼框：{"place":"地點","when":"YYYY-MM-DD HH:MM","message":"邀約的話"}',
     "when 一定要寫幾點幾分（24 小時制），和邀約的話裡說的時間一致；禁止只寫日期。",
     // 現實世界（世界觀、能不能見面、所在地、天氣）：約的地點和方式要對得上；放最後，空一行自成一段

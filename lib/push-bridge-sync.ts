@@ -147,7 +147,7 @@ async function buildRuleSnapshot(rule: BridgeRule): Promise<Record<string, unkno
             if (auxConfig) {
                 const promptWithSentinel = rule.process.prompt
                     .replace(/\{payload\}/g, BRIDGE_EVENT_SENTINEL)
-                    .replace(/\{type\}/g, rule.matchType === "*" ? "資料" : rule.matchType);
+                    .replace(/\{type\}/g, () => rule.matchType === "*" ? "資料" : rule.matchType);
                 const processReq = buildProviderRequest(auxConfig, null, [
                     { role: "system", content: "你是「現實橋」的資料加工器。按使用者指令處理資料，只輸出處理結果本身，不要解釋。" },
                     { role: "user", content: `${promptWithSentinel}\n\n資料內容：${BRIDGE_EVENT_SENTINEL}` },

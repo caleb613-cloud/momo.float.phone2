@@ -963,6 +963,25 @@
   color: var(--rb-acc);
   flex: 0 0 auto;
 }
+.rb-code.is-example { cursor: default; border-style: dashed; }
+.rb-code.is-example .rb-copy { border: none; min-height: 32px; cursor: pointer; }
+.rb-cal-who { grid-column: 1 / -1; }
+.rb-copy-manual {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rb-line);
+  border-radius: 12px;
+  background: var(--rb-inset);
+  color: var(--rb-ink);
+  font-size: 16px;
+  line-height: 1.5;
+  word-break: break-all;
+  resize: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .rb-outbox-mini { margin-top: 12px; border-top: 1px solid var(--rb-line); padding-top: 4px; }
 .rb-outbox-btns { display: flex; gap: 10px; margin-top: 10px; }
 .rb-outbox-btns .rb-btn { flex: 1; padding: 8px 10px; font-size: 12px; }

@@ -1566,7 +1566,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       return requestId === voiceRequestIdRef.current;
     } catch (error) {
       if (requestId === voiceRequestIdRef.current) {
-        showVoiceNotice(error instanceof Error ? error.message : "語音播放失敗，請檢查語音配置");
+        showVoiceNotice(error instanceof Error ? error.message : "語音播放失敗，請檢查語音設定");
       }
       return false;
     } finally {

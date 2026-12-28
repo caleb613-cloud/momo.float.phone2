@@ -90,7 +90,7 @@ function normalizeMinimaxPitch(pitch: number | undefined): number {
 }
 
 async function synthesizeMinimax(text: string, config: VoiceApiConfig, emotion?: string): Promise<Blob | null> {
-    if (!config.apiKey) throw new Error("Minimax API Key 未配置");
+    if (!config.apiKey) throw new Error("Minimax API Key 還沒設定");
 
     const baseUrl = (config.baseUrl || "https://api.minimaxi.com/v1").replace(/\/$/, "");
     const voiceSetting: Record<string, unknown> = {
@@ -148,7 +148,7 @@ async function synthesizeMinimax(text: string, config: VoiceApiConfig, emotion?:
 // ── OpenAI TTS ──────────────────────────────────────
 
 async function synthesizeOpenAI(text: string, config: VoiceApiConfig): Promise<Blob | null> {
-    if (!config.apiKey) throw new Error("OpenAI API Key 未配置");
+    if (!config.apiKey) throw new Error("OpenAI API Key 還沒設定");
 
     const baseUrl = config.baseUrl || "https://api.openai.com/v1";
     const response = await fetchWithTimeout(`${baseUrl.replace(/\/$/, "")}/audio/speech`, {

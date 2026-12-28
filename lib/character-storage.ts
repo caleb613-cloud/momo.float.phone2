@@ -408,7 +408,7 @@ async function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (!blob) {
-        reject(new Error("canvas.toBlob failed"));
+        reject(new Error("圖片處理失敗，換一張再試"));
         return;
       }
       blob.arrayBuffer().then((ab) => resolve(new Uint8Array(ab)), reject);
@@ -442,7 +442,7 @@ async function avatarToPngBytes(avatar: string | null, name: string): Promise<Ui
           canvas.height = img.height;
           const ctx = canvas.getContext("2d");
           if (!ctx) {
-            reject(new Error("No ctx"));
+            reject(new Error("這個瀏覽器現在沒辦法處理圖片，重開 App 再試"));
             return;
           }
           ctx.drawImage(img, 0, 0);

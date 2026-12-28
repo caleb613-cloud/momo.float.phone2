@@ -511,7 +511,7 @@ ${body}
     delete pending[data.requestId];
     clearTimeout(item.timer);
     if (data.ok) item.resolve(data.result);
-    else item.reject(new Error(data.error || 'AiPhoneGame request failed'));
+    else item.reject(new Error(data.error || '遊戲這次沒有收到回應'));
   });
   var api = {
     on: function(eventName, handler){
@@ -2296,7 +2296,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         }
         return { ok: true };
       }
-      if (!current) throw new Error("目前沒有已連線的聯機房間，請先 room.create 或 room.join。");
+      if (!current) throw new Error("目前沒有已加入的連線房間，請先 room.create 或 room.join。");
       if (action === "room.report") {
         await submitContentReport({
           contentType: "online_room",
@@ -2326,7 +2326,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         gameRoomRef.current = null;
         return { ok: true };
       }
-      throw new Error(`未知聯機動作：${action}`);
+      throw new Error(`未知連線動作：${action}`);
     }
 
     if (action === "listAvailableCharacters") {
@@ -3250,14 +3250,14 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
               <>
                 {editingTemplate ? (
                   <div className="game-editing-banner">
-                    <span>MODIFYING</span>
+                    <span>修改中</span>
                     <strong>{editingTemplate.title}</strong>
                     <button type="button" onClick={closeCreatorPage}>取消修改</button>
                   </div>
                 ) : null}
                 {editingDraftId && !editingTemplate ? (
                   <div className="game-drafting-title">
-                    <span>DRAFTING</span>
+                    <span>草稿</span>
                     <strong>{draft.title.trim() || drafts.find(item => item.id === editingDraftId)?.title || "未命名草稿"}</strong>
                   </div>
                 ) : null}
@@ -3475,7 +3475,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
           >
             <div className="game-modal-head">
               <div>
-                <span>PROFILE</span>
+                <span>個人資料</span>
               </div>
               <button type="button" aria-label="關閉" disabled={profileSaving} onClick={closeProfileEditor}>
                 <X size={18} />
@@ -3575,7 +3575,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
               </button>
             </div>
             <p className="game-delete-copy">{communityErrorDialog}</p>
-            <p className="game-delete-copy">本地草稿、已裝內容和本機測試不受影響；自部署未配置雲端市場時可通過「匯入檔案」使用本地內容。</p>
+            <p className="game-delete-copy">本機草稿、已裝內容和本機測試不受影響；自己架設還沒設定雲端市場時可以用「匯入檔案」使用本機內容。</p>
             <div className="game-modal-actions">
               <button type="button" onClick={() => setCommunityErrorDialog(null)}>知道了</button>
             </div>
@@ -3808,7 +3808,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
           >
             <div className="game-modal-head">
               <div>
-                <span>NEW COLLECTION</span>
+                <span>新建櫃子</span>
               </div>
               <button
                 type="button"

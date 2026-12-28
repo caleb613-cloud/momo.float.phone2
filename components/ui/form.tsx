@@ -115,7 +115,7 @@ export function AvatarUpload({
   return (
     <button type="button" className={`ui-avatar-upload ${className ?? ""}`} onClick={onClick}>
       {src ? (
-        <img src={src} alt="avatar" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }} />
+        <img src={src} alt="頭像" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }} />
       ) : (
         <span className="ui-avatar-upload-placeholder">+</span>
       )}

@@ -254,7 +254,7 @@ export async function generateDwellingLayout(
     signal?: AbortSignal,
 ): Promise<{ layout: DwellingLayout | null; error?: string }> {
     const { apiConfig, preset, worldBooks, regexes } = resolveDwellingConfigs(characterId);
-    if (!apiConfig) return { layout: null, error: "未找到可用的 API 配置" };
+    if (!apiConfig) return { layout: null, error: "未找到可用的 API 設定" };
 
     // Load existing layout for context injection
     const oldCached = await loadDwellingLayout(characterId);
@@ -321,7 +321,7 @@ export async function generateItemHtml(
     itemPreview: string,
 ): Promise<{ html: string | null; error?: string }> {
     const { apiConfig, preset, worldBooks, regexes } = resolveDwellingConfigs(characterId);
-    if (!apiConfig) return { html: null, error: "未找到可用的 API 配置" };
+    if (!apiConfig) return { html: null, error: "未找到可用的 API 設定" };
     const appTags = ["dwelling", "explore"];
 
     try {
@@ -355,7 +355,7 @@ export async function previewDwellingPromptPayload(
     mode: DwellingRefreshMode | "explore" = "full",
 ): Promise<{ messages: LLMMessage[]; characterName: string; model: string; presetName: string }> {
     const { apiConfig, preset, worldBooks, regexes } = resolveDwellingConfigs(characterId);
-    if (!apiConfig) throw new Error("未找到可用的 API 配置");
+    if (!apiConfig) throw new Error("未找到可用的 API 設定");
     const character = loadCharacters().find(c => c.id === characterId);
     const cached = await loadDwellingLayout(characterId);
     const dwellingContext = cached ? formatDwellingContext(cached.layout, cached.updatedAt, { withIds: true }) : undefined;

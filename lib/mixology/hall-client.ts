@@ -3,6 +3,7 @@
 // 獨家特調 · 酒單/大廳客戶端：走站內 /api/mixology/*（官網專用；
 // 自部署沒配 Supabase 時介面返回 503/setupRequired，介面按未開張處理）。
 
+import { serverErrorText } from "../server-error-text";
 import { loadMixProfile } from "./storage";
 import type { MixCondition, MixMaterial, MixMaterialKind } from "./types";
 import { captureMixMatThumb } from "./mat-thumb";
@@ -58,7 +59,7 @@ async function fetchJson<T>(input: RequestInfo | URL, init?: RequestInit): Promi
     try {
         const response = await fetch(input, { ...init, credentials: "include", signal: controller.signal });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok || data?.ok === false) throw new Error(data?.error || `線上酒材暫時出錯，等一下再試（${response.status}）`);
+        if (!response.ok || data?.ok === false) throw new Error(serverErrorText(data?.error, response.status));
         return data as T;
     } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") throw new Error("請求超時，請稍後再試。");
@@ -133,7 +134,7 @@ async function putHall(body: Record<string, unknown>): Promise<unknown> {
         const data = await response.json().catch(() => ({}));
         if (!response.ok || data?.ok === false) {
             if (data?.gone) throw new MixHallGoneError(data?.error || "內容已下架");
-            throw new Error(data?.error || `線上酒材暫時出錯，等一下再試（${response.status}）`);
+            throw new Error(serverErrorText(data?.error, response.status));
         }
         return (data as { entry?: unknown }).entry;
     } catch (err) {
