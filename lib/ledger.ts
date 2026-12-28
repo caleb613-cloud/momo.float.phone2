@@ -104,6 +104,12 @@ export function isRecapStale(month: string, characterId: string, summary: MonthS
   return facts !== undefined && facts !== recapFacts(month, summary, budget);
 }
 
+/** 更早以前寫的，沒記下當時的數字：對不出帳有沒有改過 */
+export function isRecapUnchecked(month: string, characterId: string): boolean {
+  const recap = loadLedgerRecaps()[recapCacheKey(month, characterId)];
+  return !!recap?.text && recap.facts === undefined;
+}
+
 /** 月底回顧：寫過就直接回；否則（或 refresh）呼叫一次模型並存起來。失敗回 null，原本那篇照留。 */
 export async function getLedgerRecap(month: string, characterId: string, summary: MonthSummary, budget: number, refresh = false): Promise<{ text: string; cached: boolean } | null> {
   const recaps = loadLedgerRecaps();

@@ -272,6 +272,8 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
     const [chatInput, setChatInput] = usePageDraft<string>(`reading:${book.id}`, "");
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [chatting, setChatting] = useState(false);
+    /** 這句沒收到回覆的原因；她的話照樣留著，按再試一次不會多存一則 */
+    const [chatError, setChatError] = useState("");
     const [autoAnnotate, setAutoAnnotate] = useState(false);
     const [annotationBatchSize, setAnnotationBatchSize] = useState(isPdf ? 5 : 50);
     const [annotationBatchInput, setAnnotationBatchInput] = useState(String(isPdf ? 5 : 50));
@@ -1528,7 +1530,19 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
         });
         chatFollowRef.current = true;
         setChatMessages(prev => [...prev, userMsg]);
+        await requestReply(session);
+    };
 
+    const retryReply = () => {
+        const session = getSession();
+        if (!session || !companionId || chatting) return;
+        chatFollowRef.current = true;
+        void requestReply(session);
+    };
+
+    const requestReply = async (session: ChatSession) => {
+        if (!companionId) return;
+        setChatError("");
         setChatting(true);
         try {
             const sourceChapters = isPdf
@@ -1541,7 +1555,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                 )
                 : chapters;
             const discussContext = buildDiscussContext(sourceChapters);
-            if (!discussContext) return;
+            if (!discussContext) throw new Error("這一頁的內容還沒載入好");
             const rawReply = await generateReadingChat(session, book, discussContext, companionId);
             if (rawReply) {
                 const { reply, actions } = parseReadingDiscussResponse(rawReply);
@@ -1575,6 +1589,7 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
             }
         } catch (err) {
             console.error("[Reading] Chat error:", err);
+            setChatError(err instanceof Error && err.message ? err.message : "這次沒有收到回覆");
         } finally {
             setChatting(false);
         }
@@ -2701,6 +2716,12 @@ export function ReadingViewer({ book, onBack, writingMode = "horizontal" }: Prop
                                     </div>
                                 ))}
                                 {chatting && <div className="ts-13 text-[var(--c-icon)] py-1">{companion?.name} 正在思考...</div>}
+                                {!chatting && chatError && chatMessages.at(-1)?.role === "user" && (
+                                    <div className="ts-13 text-[var(--c-icon)] py-1 flex flex-wrap items-center justify-end gap-x-2" role="alert">
+                                        <span>{chatError}</span>
+                                        <button type="button" className="ui-bare-btn min-h-[36px] underline underline-offset-4" onClick={retryReply}>再試一次</button>
+                                    </div>
+                                )}
                             </div>
                             <div className="reading-chat-float-input" {...steadyTap}>
                                 <input
