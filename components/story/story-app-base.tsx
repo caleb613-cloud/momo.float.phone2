@@ -11,7 +11,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal } from "react-dom";
 import { AlertCircle } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
-import { STORY_PHONE_TRANSCRIPT_PREFIX, isStoryFailureNotice, storyRetryMessageId } from "@/lib/story-failure";
+import { STORY_PHONE_TRANSCRIPT_PREFIX, isStoryFailureNotice, storyRetryPlan, withoutTrailingFailures } from "@/lib/story-failure";
 import {
   BookOpenIcon,
   PaperAirplaneIcon,
@@ -670,8 +670,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const [contextMenuPoint, setContextMenuPoint] = useState<{ x: number; y: number } | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [continueFromId, setContinueFromId] = useState<string | null>(null);
-  /** 重寫、接著寫失敗的那次：「再試一次」照同樣的方式再做 */
-  const [failedRewrite, setFailedRewrite] = useState<{ sessionId: string; msgId: string; keepSelf: boolean; resumeCut: boolean } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ kind: "one" | "from" | "retry"; id: string; count: number } | null>(null);
   const [editingContent, setEditingContent] = useState("");
   const [cssModalOpen, setCssModalOpen] = useState(false);
@@ -1661,7 +1659,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
     if (!activeSessionId || !userText || isGenerating || activeStoryGenerationRuns.has(activeSessionId)) return;
     const sessionId = activeSessionId;
     const characterId = activeCharacterId;
-    setFailedRewrite(null);
 
     const userMessage = pushStoryMessage({
       sessionId,
@@ -1767,7 +1764,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
 
   function runAutoStart(session: StorySession, prompt: string) {
     if (!activeCharacterId || activeStoryGenerationRuns.has(session.id)) return;
-    // 先收走，重開不會自己再送一次；沒寫成時她按「續寫」才照這份再開
+    // 先收走，重開不會自己再送一次；沒寫成時她按「重新生成」或「續寫」才照這份再開
     updateStorySession(session.id, { autoStartPrompt: undefined, autoStartRequestedAt: undefined, autoStartRetry: prompt });
     setStorageVersion((value) => value + 1);
     const sessionId = session.id;
@@ -1787,6 +1784,12 @@ export function StoryApp({ onClose }: StoryAppProps) {
     // 離開劇情照樣收完存好（這次已經扣了），只有按停止才算不要
     const isCurrentGeneration = () => isStoryGenerationRunActive(sessionId, generationRunId);
 
+    // 寫成了、或又失敗了才換掉上一次的失敗訊息；中途按停止就留著，還按得到重新生成
+    const clearOldFailures = () => {
+      const rows = loadStoryMessages(sessionId), kept = withoutTrailingFailures(rows);
+      if (kept !== rows) replaceStoryMessages(sessionId, kept);
+    };
+
     void generateStoryOnce(sessionId, characterId, [...loadStoryMessages(sessionId), virtualMessage], {
       sessionFoldTags: session.foldTags,
       sessionContextExcludedTags: session.contextExcludedTags,
@@ -1804,6 +1807,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       signal: generationRun.controller.signal,
     }).then((result) => {
       if (!isCurrentGeneration() || !storySessionExists(sessionId)) return;
+      clearOldFailures();
       const assistantMessage = pushStoryMessage({
         sessionId,
         role: "assistant",
@@ -1834,8 +1838,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
     }).catch((error) => {
       if (!isCurrentGeneration() || isAbortLikeError(error) || !storySessionExists(sessionId)) return;
       if (error instanceof GenerationBusyError) { showVoiceNotice(error.message); return; }
-      const text = error instanceof Error ? error.message : "劇情自動開場失敗，請點選續寫重試。";
-      pushStoryMessage({ sessionId, role: "system", rawContent: text, renderedContent: text });
+      const text = error instanceof Error ? error.message : "劇情自動開場失敗，按「重新生成」再試一次。";
+      clearOldFailures();
+      pushStoryMessage({ sessionId, role: "system", rawContent: text, renderedContent: text, retry: { auto: true } });
       if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
       setStorageVersion((value) => value + 1);
     }).finally(() => {
@@ -2108,19 +2113,16 @@ export function StoryApp({ onClose }: StoryAppProps) {
     if (messages.slice(idx + 1).some(m => !isStoryFailureNotice(m))) setContinueFromId(msgId);
     else void handleStoryRetry(msgId, true);
   }
-  /** 失敗訊息下面的「再試一次」：使用者自己按才送，不會多存一句 */
+  /** 失敗訊息下面的「重新生成」：使用者自己按才送，照那次原本的做法，不會多存一句 */
   function handleStoryFailureRetry() {
-    if (failedRewrite?.sessionId === activeSessionId) {
-      const { msgId, keepSelf, resumeCut } = failedRewrite;
-      const idx = messages.findIndex(m => m.id === msgId);
-      if (idx === -1) return;
-      if (keepSelf && resumeCut) void handleStoryRetry(msgId, true, true);
-      else if (keepSelf) handleStoryContinueFrom(msgId);
-      else askStoryDelete("retry", msgId);
-      return;
-    }
-    const msgId = storyRetryMessageId(messages);
-    if (msgId) void handleStoryRetry(msgId);
+    const plan = storyRetryPlan(messages, currentSession?.autoStartRetry);
+    if (!plan || isGenerating || !currentSession) return;
+    if ("auto" in plan) { if (currentSession.autoStartRetry) runAutoStart(currentSession, currentSession.autoStartRetry); return; }
+    const { msgId, keepSelf, resumeCut } = plan;
+    if (keepSelf && resumeCut) void handleStoryRetry(msgId, true, true);
+    else if (keepSelf) handleStoryContinueFrom(msgId);
+    else if (messages.find(m => m.id === msgId)?.role === "user") void handleStoryRetry(msgId);
+    else askStoryDelete("retry", msgId);
   }
   async function handleStoryRetry(msgId: string, keepSelf = false, resumeCut = false) {
     const msgIndex = messages.findIndex(m => m.id === msgId);
@@ -2141,7 +2143,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
     const discardedIds = new Set(firstDiscardedMessage ? loadStoryMessagesFrom(sessionId, firstDiscardedMessage.id).map((message) => message.id) : []);
     const keptIds = new Set(loadStoryMessages(sessionId).filter((message) => !discardedIds.has(message.id)).map((message) => message.id));
     let savedRetry = false;
-    setFailedRewrite(null);
     // 沒重寫成（失敗或按了停止）：原本那幾段放回來，不會兩頭空
     const restoreDiscarded = () => {
       if (savedRetry || discarded.length === 0 || !storySessionExists(sessionId)) return;
@@ -2212,8 +2213,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       if (error instanceof GenerationBusyError) { showVoiceNotice(error.message); return; }
       const errText = error instanceof Error ? error.message : "重試失敗，請稍後再試。";
       restoreDiscarded();
-      setFailedRewrite({ sessionId, msgId, keepSelf, resumeCut });
-      const systemMessage = pushStoryMessage({ sessionId, role: "system", rawContent: errText, renderedContent: errText });
+      pushStoryMessage({ sessionId, role: "system", rawContent: errText, renderedContent: errText, retry: { msgId, keepSelf, resumeCut } });
       if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
       setStorageVersion(v => v + 1);
     } finally {
@@ -2299,7 +2299,10 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const sectionIndex = Math.max(0, ownerSessions.findIndex((session) => session.id === currentSession.id)) + 1;
   const isMainBranch = (currentSession.branchId || "main") === "main";
   const branchTitle = currentSession.branchName || (isMainBranch ? "主線劇情" : "分線劇情");
-  const storyStatus = isGenerating ? "撰寫中…" : messages.at(-1)?.cut ? "尚未寫完" : messages.length ? "可續寫" : "尚未開始";
+  // 失敗訊息不是故事內容，不算進則數
+  const writtenCount = messages.filter((message) => !isStoryFailureNotice(message)).length;
+  const lastRow = messages.at(-1);
+  const storyStatus = isGenerating ? "撰寫中…" : lastRow && isStoryFailureNotice(lastRow) ? "還沒寫成" : lastRow?.cut ? "尚未寫完" : messages.length ? "可續寫" : "尚未開始";
 
   if (settingsOpen) {
     return (
@@ -2439,7 +2442,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
                   <div className="story-meta-chapter">第{chapterNumber(sectionIndex)}章{isMainBranch ? ` · ${branchTitle}` : ""}</div>
                   <div className="story-meta-title">{isMainBranch ? storyDisplayName : branchTitle}</div>
                   <div className="story-meta-tags">{userIdentity?.name || "我"} × {storyDisplayName}</div>
-                  <div className="story-reading-stats"><span>{messages.length} 則訊息</span><strong>{storyStatus}</strong></div>
+                  <div className="story-reading-stats">{writtenCount || !messages.length ? <span>{writtenCount} 則訊息</span> : null}<strong>{storyStatus}</strong></div>
                 </div>
                 <StoryCoverPlate image={ownerMainSession?.storyAvatar} name={storyDisplayName} />
               </div>
@@ -2600,9 +2603,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
                         </div>
                       ) : null}
                       {!isGenerating && message.id === messages[messages.length - 1]?.id && isStoryFailureNotice(message)
-                        && (failedRewrite?.sessionId === activeSessionId || storyRetryMessageId(messages)) ? (
+                        && storyRetryPlan(messages, currentSession.autoStartRetry) ? (
                         <div className="story-cut" data-kind="retry" onPointerDown={(e) => e.stopPropagation()}>
-                          <button type="button" className="story-cut-btn" onClick={handleStoryFailureRetry}>再試一次</button>
+                          <button type="button" className="story-cut-btn" onClick={handleStoryFailureRetry}>重新生成</button>
                         </div>
                       ) : null}
                     </article>
@@ -2617,7 +2620,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
               />
             ) : (<>
               <div className="story-meta-desc">“有些故事，在開始之前就已經寫好了結局。”</div>
-              {messages.length ? <div className="story-folio" aria-label={`共 ${messages.length} 則訊息`}>— {messages.length} —</div> : null}
+              {writtenCount ? <div className="story-folio" aria-label={`共 ${writtenCount} 則訊息`}>— {writtenCount} —</div> : null}
             </>)}
           </div>
         </div>
@@ -2635,7 +2638,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       {moreOpen ? (
         <div className="story-more-backdrop" onClick={() => setMoreOpen(false)}>
           <div className="story-more-menu" role="menu" onClick={(event) => event.stopPropagation()}>
-            <p><strong>{userIdentity?.name || "我"}、{storyDisplayName}</strong><span>{messages.length} 則訊息 · {storyStatus}</span></p>
+            <p><strong>{userIdentity?.name || "我"}、{storyDisplayName}</strong><span>{writtenCount || !messages.length ? `${writtenCount} 則訊息 · ` : ""}{storyStatus}</span></p>
             <button type="button" role="menuitem" onClick={() => openSettings("cast")}>選擇角色</button>
             <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setQuickStoryOpen(true); }}>新劇情</button>
             {hideSpoilers ? null : <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setSheet({ kind: "know" }); }}>他現在以為的</button>}
@@ -2672,7 +2675,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         autoReadingEnabled={Boolean(uiPrefs.autoReadingEnabled)}
         autoReading={autoReading}
         currentReadExpanded={currentReadExpanded}
-        canAutoRead={messages.length > 0}
+        canAutoRead={writtenCount > 0}
         onToggleAutoReading={() => {
           if (autoReading) setAutoReading(false);
           else startAutoReading("latest");

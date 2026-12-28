@@ -156,6 +156,51 @@ test("自動開場沒寫成：按續寫照原本的邀請再開；重開不會�
     h.ui.leave();
 });
 
+test("失敗後按「重新生成」：開場照原本的再開、她送的用原句、接著寫照樣接；失敗訊息收掉，不多一則「繼續」", async () => {
+    const fail = async () => { throw new Error("請求太密"); };
+    // 開場
+    const h = await open({ reply: fail });
+    const line = "在操場的欄杆邊等我";
+    story.updateStorySession(h.s.id, { autoStartPrompt: line }); h.draw(); await tick();
+    assert.deepEqual(h.rows(), ["請求太密"]);
+    assert.ok(JSON.stringify(h.draw().map(n => n.props.children)).includes("還沒寫成"));
+    assert.equal(h.composer().canAutoRead, false);
+    h.button("重新生成")!.onClick(); await tick();
+    assert.deepEqual(h.rows(), ["請求太密"], "又失敗也只留一則");
+    let finish!: (v: unknown) => void;
+    h.env.reply = () => new Promise(resolve => { finish = resolve; });
+    h.button("重新生成")!.onClick(); await tick();
+    assert.equal(h.button("重新生成"), undefined, "寫的時候按不到第二次");
+    finish(written); await tick();
+    assert.equal(h.env.calls.length, 3);
+    assert.ok((h.env.calls[2][1] as { rawContent: string }[]).some(m => m.rawContent === line));
+    assert.deepEqual(h.rows(), ["回覆"]);
+    assert.equal(h.button("重新生成"), undefined);
+    // 她送出後失敗
+    h.env.reply = fail; h.composer().onSend("我走過去"); await tick();
+    assert.deepEqual(h.rows(), ["回覆", "我走過去", "請求太密"]);
+    h.env.reply = async () => written; h.button("重新生成")!.onClick(); await tick();
+    assert.deepEqual(h.rows(), ["回覆", "我走過去", "回覆"]);
+    // 接著寫失敗
+    h.env.reply = fail; h.composer().onContinue(); await tick();
+    assert.deepEqual(h.rows(), ["回覆", "我走過去", "回覆", "請求太密"]);
+    h.env.reply = async () => written; h.button("重新生成")!.onClick(); await tick();
+    assert.deepEqual(h.rows(), ["回覆", "我走過去", "回覆", "回覆"]);
+    h.ui.leave();
+});
+
+test("重開之後照樣按得到重新生成；以前留下、分不出要做什麼的不放", () => {
+    const row = (id: string, role: "user" | "assistant" | "system", rawContent = id, retry?: object) => ({ id, role, rawContent, ...(retry ? { retry } : {}) }) as never;
+    const again = { msgId: "a", keepSelf: false, resumeCut: false };
+    assert.deepEqual(failure.storyRetryPlan([row("a", "assistant"), row("e", "system", "錯", again)]), again);
+    assert.equal(failure.storyRetryPlan([row("e", "system", "錯", again)]), null, "那段已經刪掉");
+    assert.deepEqual(failure.storyRetryPlan([row("e", "system")], "開場"), { auto: true });
+    assert.equal(failure.storyRetryPlan([row("e", "system")]), null);
+    assert.equal(failure.storyRetryPlan([row("a", "assistant"), row("e", "system")]), null);
+    const phoneRow = row("p", "system", "【線上聊天 · 12/25】\n我：嗨");
+    assert.deepEqual(failure.withoutTrailingFailures([row("a", "assistant"), phoneRow, row("e", "system")]), [row("a", "assistant"), phoneRow]);
+});
+
 test("讀不出來：停在提示、按了再讀；平常不出現提示", async () => {
     let ok = false;
     const h = await open({ hydrated: () => ok });
