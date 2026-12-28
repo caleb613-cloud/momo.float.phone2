@@ -19,6 +19,8 @@ import * as assembler from "../../lib/short-term-assembler";
 import * as failure from "../../lib/story-failure";
 import * as file from "../../lib/story-file";
 import * as phone from "../../lib/story-phone-group";
+import * as replyFailure from "../../lib/reply-failure";
+import { formatFailureLine } from "../../lib/usage-log";
 import * as scripts from "../../lib/story-scripts";
 import * as story from "../../lib/story-storage";
 import * as world from "../../lib/story-world";
@@ -45,7 +47,7 @@ async function open(over: { reply?: () => Promise<unknown>; say?: string; hydrat
     Object.assign(page, { innerWidth: 390, innerHeight: 844, setTimeout, clearTimeout });
     const ui = mountFile(APP, "StoryApp", {
         "@/lib/story-storage": { ...story, hydrateStoryStorage: async () => {}, isStoryHydrated: () => env.hydrated(), storyJustLaunched: () => false },
-        "@/lib/story-scripts": scripts, "@/lib/story-phone-group": phone, "@/lib/story-failure": failure, "@/lib/story-file": file, "@/lib/character-storage": characters, "@/lib/chat-storage": { ...chat, hydrateChatStorage: async () => {}, markChatSessionRead: (id: string) => { env.read.push(id); } }, "@/lib/kv-db": kv, "@/lib/settings-storage": settings,
+        "@/lib/story-scripts": scripts, "@/lib/story-phone-group": phone, "@/lib/reply-failure": replyFailure, "@/lib/usage-log": { formatFailureLine }, "@/components/ui/regenerate-button": { RegenerateButton: "Regenerate" }, "@/lib/story-failure": failure, "@/lib/story-file": file, "@/lib/character-storage": characters, "@/lib/chat-storage": { ...chat, hydrateChatStorage: async () => {}, markChatSessionRead: (id: string) => { env.read.push(id); } }, "@/lib/kv-db": kv, "@/lib/settings-storage": settings,
         "@/lib/character-view": { visibleCharacters: () => characters.loadCharacters(), visibleIdIn: (_: string, id: string) => id, allHiddenIn: () => false }, "@/components/ui/use-character-view": { useVisibleCharacters: () => characters.loadCharacters() },
         "@/lib/llm-cut": cuts, "@/lib/rich-message-parser": { parseAIResponse }, "@/lib/chat-line-notes": lines, "@/lib/short-term-assembler": assembler, "@/lib/group-admin": { groupSpeakBlock }, "@/lib/generation-runs": { ...runs, claimAcrossTabs: async () => () => {} },
         "@/lib/story-engine": { getStoryRenderSignature: () => ({ regexSignature: "r", parserVersion: 10, regexes: [] }), rebuildStorySessionRenderCache: (_: string, id: string) => story.loadStoryMessages(id), generateStoryCompletion: (...args: unknown[]) => { env.calls.push(args); return env.reply(); } },
@@ -79,6 +81,22 @@ test("小手機的草稿跟著對象走；選字的 Enter 不送；連按兩下�
     const send = h.label("傳送訊息")!.onClick; send(); send(); await tick();
     assert.deepEqual(texts(`${h.a}s`), [["user", "只想告訴他的事"], ["assistant", "好的。"]]);
     assert.equal(h.input().value, "");
+    h.ui.leave();
+});
+
+test("小手機沒回成：那句下面有原因和重新生成；按了只再要一次回覆，她那句不多一則", async () => {
+    const h = await open({ say: "在" });
+    let asked = 0; h.env.wait = Promise.reject(new Error("API Error 429"));
+    h.phone(); h.type("在嗎"); h.send(); await tick();
+    assert.equal(texts(`${h.a}s`).length, 2); assert.match(texts(`${h.a}s`)[1][1], /^⚠️ 回覆失敗：/);
+    const again = () => h.find(n => n.type === "Regenerate")!;
+    again().onClick(); await tick(); assert.equal(texts(`${h.a}s`).length, 2, "又沒成也只有一行");
+    h.env.wait = Promise.resolve().then(() => { asked += 1; });
+    const press = again().onClick; press(); press(); await tick();
+    assert.equal(asked, 1);
+    assert.deepEqual(texts(`${h.a}s`), [["user", "在嗎"], ["assistant", "在"]]);
+    assert.ok(!h.find(n => n.type === "Regenerate"));
+    assert.ok(h.rows().some(text => text.includes("在嗎") && text.includes("阿澈：在")));
     h.ui.leave();
 });
 

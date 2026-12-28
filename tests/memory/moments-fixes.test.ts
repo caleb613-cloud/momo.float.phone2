@@ -284,7 +284,7 @@ test("編輯留言時那則被刪了：留著稿並說明；平常存好就關",
 
 test("圖讀不到了：改顯示描述；還在讀的時候不先閃出來", async () => {
     const { all } = world(), post = hers(all, { photoUrl: "asset://nothing", photoDescription: "一座小島" });
-    const card = mountFile("components/chat/moment-post-card.tsx", "MomentPostCard", { "@/lib/moments-storage": store, "@/lib/character-storage": { loadCharacters }, "@/lib/chat-asset-storage": { getChatImageFromIndexedDB }, "@/lib/moments-comment-threading": { buildTwoLevelMomentThreads } }, { document: undefined });
+    const card = mountFile("components/chat/moment-post-card.tsx", "MomentPostCard", { "@/lib/moments-storage": store, "@/lib/character-storage": { loadCharacters }, "@/lib/chat-asset-storage": { getChatImageFromIndexedDB }, "@/lib/moments-comment-threading": { buildTwoLevelMomentThreads }, "@/lib/moments-engine": engine }, { document: undefined });
     const shown = () => card.render({ post, onUpdate() {} }).some(n => n.props.className === "feed-post-photo-retry-stack");
     assert.equal(shown(), false);
     await until(() => shown());

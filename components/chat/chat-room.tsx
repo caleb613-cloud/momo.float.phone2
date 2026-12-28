@@ -158,6 +158,8 @@ import {
     updateStorySession,
 } from "@/lib/story-storage";
 import { ErrorText } from "@/components/ui/error-text";
+import { RegenerateButton } from "@/components/ui/regenerate-button";
+import { failureToRetry, isReplyFailureLine, openReplyFailures, pushReplyFailure } from "@/lib/reply-failure";
 
 // ── Call system message detection ──────────────────────────
 // Call messages are stored with user/assistant role for correct prompt alternation,
@@ -3547,8 +3549,21 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         });
     };
 
+    /** 沒回成的那行：前一次留下的換掉 */
+    const showReplyFailure = (content: string, mediaType?: "tool_notice") => {
+        const { message, dropped } = pushReplyFailure(session.id, content, mediaType);
+        setMessages(prev => [...prev.filter(item => !dropped.includes(item.id)), message]);
+    };
+    /** 這次回成了：之前的失敗說明收掉 */
+    const clearReplyFailures = (ids: string[]) => {
+        if (!ids.length) return;
+        deleteChatMessagesByIds(session.id, ids);
+        setMessages(prev => prev.filter(item => !ids.includes(item.id)));
+    };
+
     const persistToolNotice = (content?: string) => {
         if (!content) return;
+        if (isReplyFailureLine(content)) { showReplyFailure(content, "tool_notice"); return; }
         const msg = pushChatMessage({
             sessionId: session.id,
             role: "system",
@@ -3710,6 +3725,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const isCurrentGeneration = () => isGenerationRunActive(session.id, generationRunId);
         const generationGuard: GenerationRunGuard = { signal: generationRun.controller.signal, isActive: isCurrentGeneration, clock: { startedAt: Date.now() }, seen: history };
         let shouldRunDeclineReply = false;
+        const failedBefore = openReplyFailures(session.id);
         const journal = beginGenerationJournal("chat", session.id);
         let releaseTab: (() => void) | null = null;
 
@@ -3822,15 +3838,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 handleCallTrigger(result.triggerCall);
                 shouldRunDeclineReply = Boolean(result.hasDecline);
             }
+            if (isCurrentGeneration()) clearReplyFailures(failedBefore);
         } catch (error: any) {
             if (error instanceof GenerationBusyError) { showChatToast(error.message, 5000); return; }
             if (!isCurrentGeneration() || isAbortLikeError(error)) return;
-            const errorMsg = pushChatMessage({
-                sessionId: session.id,
-                role: "system",
-                content: `⚠️ ${errorPrefix}：${explainRequestFailure(error)}`,
-            });
-            setMessages(prev => [...prev, errorMsg]);
+            showReplyFailure(`⚠️ ${errorPrefix}：${explainRequestFailure(error)}`);
         } finally {
             journal.end();
             releaseTab?.();
@@ -4100,6 +4112,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const isCurrentGeneration = () => isGenerationRunActive(session.id, generationRunId);
         const generationGuard: GenerationRunGuard = { signal: generationRun.controller.signal, isActive: isCurrentGeneration, clock: { startedAt: Date.now() } };
         let shouldRunDeclineReply = false;
+        const failedBefore = openReplyFailures(session.id);
         const journal = beginGenerationJournal("chat", session.id);
         let releaseTab: (() => void) | null = null;
         isGeneratingRef.current = true;
@@ -4431,6 +4444,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     shouldRunDeclineReply = Boolean(lastSendResult.hasDecline);
                 }
             }
+            if (isCurrentGeneration()) clearReplyFailures(failedBefore);
             // 心情評估（角色自己開才有）：回覆完背景多跑一次，不擋畫面
             if (!session.isGroup && isCurrentGeneration()) {
                 void assessMood(session.contactId, session.id);
@@ -4439,12 +4453,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         } catch (error: any) {
             if (error instanceof GenerationBusyError) { if (ask) showChatToast(error.message, 5000); return; }
             if (!isCurrentGeneration() || isAbortLikeError(error)) return;
-            const errorMsg = pushChatMessage({
-                sessionId: session.id,
-                role: "system",
-                content: `⚠️ ${formatFailureLine(error)}`
-            });
-            setMessages(prev => [...prev, errorMsg]);
+            showReplyFailure(`⚠️ ${formatFailureLine(error)}`);
         } finally {
             journal.end();
             releaseTab?.();
@@ -5130,6 +5139,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         }
     };
 
+    /** 「重試失敗」那行是重試哪一則 */
+    const failedRetryRef = useRef<{ lineId: string; msgId: string } | null>(null);
     const handleRetry = async (msgId: string, confirmed = false) => {
         const msgIndex = messages.findIndex(m => m.id === msgId);
         if (msgIndex === -1 || messages[msgIndex].role !== "assistant") return;
@@ -5169,6 +5180,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (ended !== "restored") return;
         const letters = loadFutureLetters(), kept = new Set(letters.map(l => l.id)), lost = lettersBefore.filter(l => l.characterId === session.contactId && !kept.has(l.id));
         if (lost.length) saveFutureLetters([...letters, ...lost]);
+        // 跟著放回來的舊失敗說明不留，只留這次的；它的「重新生成」是再重試這一則
+        const failures = openReplyFailures(session.id), latest = failures.pop();
+        if (failures.length) deleteChatMessagesByIds(session.id, failures);
+        failedRetryRef.current = latest && !started.removed.some(item => item.id === latest) ? { lineId: latest, msgId } : null;
         syncMessagesFromStorage();
     };
 
@@ -5993,6 +6008,13 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     // 信的小字點一下就打開那封信
     const [openedLetter, setOpenedLetter] = useState<{ letter: FutureLetter; kind: "letter" | "reply" | "sent"; opening: boolean } | null>(null);
+    /** 失敗那行的「重新生成」：跟按「請對方回覆」一樣；重試某一則沒成的，再重試那一則 */
+    const regenerateFailed = (lineId: string) => {
+        const retry = failedRetryRef.current;
+        if (retry?.lineId === lineId) { void handleRetry(retry.msgId); return; }
+        if (!session.isGroup) bypassReplyHoldOnce(session.id);
+        void triggerAIResponse();
+    };
     const openLetter = (msg: ChatMessage) => {
         const letter = loadFutureLetters().find(item => item.id === msg.mediaData?.letterId);
         const event = msg.mediaData?.letterEvent;
@@ -6005,12 +6027,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // 所以列裡一律呼叫這組固定參照，它再轉給本次渲染的版本。
     const rowEventHandlersRef = useRef({
         handleMessagePointerDown, handleMessagePointerUp, handleMessagePointerCancel, openMessageContextMenu,
-        handleApproveMemoryWrite, handleIgnoreMemoryWrite, sendRichMessage, openLetter,
+        handleApproveMemoryWrite, handleIgnoreMemoryWrite, sendRichMessage, openLetter, regenerateFailed,
     });
     useLayoutEffect(() => {
         rowEventHandlersRef.current = {
             handleMessagePointerDown, handleMessagePointerUp, handleMessagePointerCancel, openMessageContextMenu,
-            handleApproveMemoryWrite, handleIgnoreMemoryWrite, sendRichMessage, openLetter,
+            handleApproveMemoryWrite, handleIgnoreMemoryWrite, sendRichMessage, openLetter, regenerateFailed,
         };
     });
     const rowEvents = useMemo(() => ({
@@ -6022,7 +6044,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         handleIgnoreMemoryWrite: (msg: ChatMessage) => rowEventHandlersRef.current.handleIgnoreMemoryWrite(msg),
         sendRichMessage: (...args: Parameters<typeof sendRichMessage>) => rowEventHandlersRef.current.sendRichMessage(...args),
         openLetter: (msg: ChatMessage) => rowEventHandlersRef.current.openLetter(msg),
+        regenerateFailed: (lineId: string) => rowEventHandlersRef.current.regenerateFailed(lineId),
     }), []);
+    // 沒回成、後面沒有人再說話：那一行按得到「重新生成」。重試某一則沒成的，離開過就不知道是哪一則了，照舊長按重試
+    const failedLine = isGenerating || revealState ? null : failureToRetry(projectedMessages);
+    const failedLineId = failedLine && (!failedLine.content.startsWith("⚠️ 重試失敗") || failedRetryRef.current?.lineId === failedLine.id) ? failedLine.id : null;
     // 長按開選單的那一列每次都重畫（選單裡的處理函式要是最新的）
     const activeRowRenderToken = {};
     // 有訊息沒存進手機、或後來補存好了：標出來的那幾列要跟著變
@@ -6714,7 +6740,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     // render 內讀到的值都要列進 deps；事件處理走 rowEvents（永遠呼叫最新版本），
                     // 選單只在被長按的那列出現，那列每次都重畫，選單內的處理函式不會過期。
                     const rowIsActive = activeMessageId === msg.id;
+                    const canRegenerate = msg.id === failedLineId;
                     const rowDeps = [
+                        canRegenerate,
                         renderMsg, bubbleDisplayContent, showDay, isConsecutive, followsSender,
                         rowIsActive ? activeRowRenderToken : false,
                         editingMessageId === msg.id, highlightMessageId === msg.id, expandedMonologueId === msg.id,
@@ -6840,7 +6868,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                         const displayTarget = target === userIdentity?.name ? "你" : target;
                                                         return `${displaySender} 拍了拍 ${displayTarget}`;
                                                     })()
-                                                    : msg.content.startsWith("⚠️") ? <span className="chat-error-text"><ErrorText text={msg.content} /></span> : formatSysMsgForUI(msg.content, msg)}
+                                                    : msg.content.startsWith("⚠️") ? <span className="chat-error-text"><ErrorText text={msg.content} />{canRegenerate && <RegenerateButton onClick={() => rowEvents.regenerateFailed(msg.id)} />}</span> : formatSysMsgForUI(msg.content, msg)}
                                             </>
                                         )}
                                         {activeMessageId === msg.id && (msg.mediaData?.letterEvent

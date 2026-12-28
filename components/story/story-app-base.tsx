@@ -11,6 +11,10 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal } from "react-dom";
 import { AlertCircle } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { failureToRetry, openReplyFailures, pushReplyFailure } from "@/lib/reply-failure";
+import { formatFailureLine } from "@/lib/usage-log";
+import { ErrorText } from "@/components/ui/error-text";
+import { RegenerateButton } from "@/components/ui/regenerate-button";
 import { STORY_PHONE_TRANSCRIPT_PREFIX, isStoryFailureNotice, storyRetryPlan, withoutTrailingFailures } from "@/lib/story-failure";
 import {
   BookOpenIcon,
@@ -105,7 +109,7 @@ import {
   type StoryGroup,
   type StoryOwnerType,
 } from "@/lib/story-storage";
-import { createOrGetSession, hydrateChatStorage, loadChatMessages, loadChatSessions, markChatSessionRead, pushChatMessage } from "@/lib/chat-storage";
+import { createOrGetSession, deleteChatMessagesByIds, hydrateChatStorage, loadChatMessages, loadChatSessions, markChatSessionRead, pushChatMessage } from "@/lib/chat-storage";
 import { flattenCompletionResult, generateChatCompletion } from "@/lib/chat-engine";
 import { generateGroupChatCompletion } from "@/lib/group-chat-engine";
 import { parseAIResponse } from "@/lib/rich-message-parser";
@@ -776,6 +780,13 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const floatingChatMessages = useMemo(() => floatingChatSession
     ? loadChatMessages(floatingChatSession.id).filter((item) => (item.role === "user" || item.role === "assistant") && !item.isRetracted && !isPromptHiddenChatMessage(item) && !isReadingDiscussMessage(item) && Boolean(item.content?.trim() || item.mediaType || item.mediaData?.label)).slice(-30)
     : [], [floatingChatSession, floatingChatVersion]);
+  /** 小手機裡最後那句沒回成：原因，和她問的是哪一句 */
+  const floatingFailure = useMemo(() => {
+    const all = floatingChatSession ? loadChatMessages(floatingChatSession.id) : [];
+    const failed = failureToRetry(all);
+    const asked = failed && [...all.slice(0, all.indexOf(failed))].reverse().find((item) => item.role !== "system");
+    return failed && asked?.role === "user" && asked.origin === "story_floating_phone" ? { asked: asked.content, reason: failed.content.replace(/^\s*⚠️\s*/, "") } : null;
+  }, [floatingChatSession, floatingChatVersion]);
   const floatingChatContext = useMemo(() => floatingChatMessages.map((message) => {
     // 群聊照每一則是誰說的標名；語音帶文字稿
     const sender = message.senderCharacterId ? loadCharacters().find((item) => item.id === message.senderCharacterId)?.name || message.senderName : undefined;
@@ -1852,8 +1863,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
     });
   }
 
-  async function handleFloatingChatSend() {
-    const text = floatingChatDraft.trim();
+  /** again：上次沒回成，照她那一句再要一次回覆，不再送一次那句 */
+  async function handleFloatingChatSend(again = false) {
+    const text = again ? floatingFailure?.asked ?? "" : floatingChatDraft.trim();
     if (!text || !activeCharacterId || floatingChatGenerating || floatingSendingRef.current) return;
     floatingSendingRef.current = true;
     const draftKey = floatingDraftKey;
@@ -1862,7 +1874,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
     const characterId = activeCharacterId;
     const characterName = currentCharacter?.name || "角色";
     const userName = userIdentity?.name || "使用者";
-    setFloatingChatDraft("");
+    if (!again) setFloatingChatDraft("");
     setFloatingChatGenerating(true);
     try {
       await hydrateChatStorage();
@@ -1871,8 +1883,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
       // 圍觀群、被禁言：跟聊天室一樣不能說話，寫好的字留著
       const blocked = groupSpeakBlock(chatSession).replace("，只能點生成", ""); // 小手機裡沒有生成鈕
       if (blocked) throw new Error(blocked);
-      pushChatMessage({ sessionId: chatSession.id, role: "user", content: text, origin: "story_floating_phone" });
+      if (!again) pushChatMessage({ sessionId: chatSession.id, role: "user", content: text, origin: "story_floating_phone" });
       written = true;
+      const failedBefore = openReplyFailures(chatSession.id);
       setFloatingChatVersion((value) => value + 1);
 
       const history = loadChatMessages(chatSession.id);
@@ -1920,6 +1933,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         });
         settleSessionMemory(chatSession.id);
       }
+      deleteChatMessagesByIds(chatSession.id, failedBefore);
 
       const stamp = new Date().toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
       const transcriptWith = (speaker: string) => [
@@ -1939,11 +1953,13 @@ export function StoryApp({ onClose }: StoryAppProps) {
     } catch (error) {
       const message = error instanceof Error ? error.message : "懸浮聊天傳送失敗";
       // 還沒寫進聊天就失敗：字放回去
-      if (!written) setFloatingDrafts((all) => all[draftKey] ? all : { ...all, [draftKey]: text });
+      if (!written && !again) setFloatingDrafts((all) => all[draftKey] ? all : { ...all, [draftKey]: text });
       const chatSession = floatingChatSession || loadChatSessions().find((item) => item.contactId === characterId && !item.isGroup);
-      if (chatSession) pushChatMessage({ sessionId: chatSession.id, role: "system", content: `⚠️ ${message}` });
+      // 沒回成：聊天裡留一行（前一次的換掉），小手機裡那句下面說原因、按得到重新生成
+      if (chatSession && written) pushReplyFailure(chatSession.id, `⚠️ ${formatFailureLine(error)}`);
+      else if (chatSession) pushChatMessage({ sessionId: chatSession.id, role: "system", content: `⚠️ ${message}` });
       setFloatingChatVersion((value) => value + 1);
-      showVoiceNotice(message);
+      if (!written || !floatingPhoneOpenRef.current) showVoiceNotice(message);
     } finally {
       floatingSendingRef.current = false;
       setFloatingChatGenerating(false);
@@ -2715,6 +2731,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
                   <p>{message.content || message.mediaData?.label || (message.mediaType ? `[${message.mediaType}]` : "")}</p>
                 </div>
               )) : <p className="story-mini-phone-empty">{activeGroup && !floatingChatSession ? floatingPhoneHint : "還沒有線上聊天記錄"}</p>}
+              {floatingFailure && !floatingChatGenerating ? <div data-role="system" role="status"><p><ErrorText text={floatingFailure.reason} comeBack /><RegenerateButton onClick={() => void handleFloatingChatSend(true)} /></p></div> : null}
               {floatingChatGenerating ? <div className="story-mini-phone-typing"><i /><i /><i /></div> : null}
             </div>
             <div className="story-mini-phone-composer">
