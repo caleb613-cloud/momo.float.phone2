@@ -70,10 +70,10 @@ function measureFrom(body: HTMLElement, vertical: boolean) {
 }
 
 /** 一段的字；註釋的小字不算 */
-function textsOf(block: Element): { node: Text; from: number }[] {
+export function textsOf(block: Element): { node: Text; from: number }[] {
     const out: { node: Text; from: number }[] = [];
     let from = 0;
-    for (const line of block.querySelectorAll(":scope > .reading-line")) {
+    for (const line of block.matches(".reading-line") ? [block] : block.querySelectorAll(":scope > .reading-line")) {
         const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
         for (let node = walk.nextNode() as Text | null; node; node = walk.nextNode() as Text | null) {
             if (!node.length || node.parentElement?.closest(".reading-footnote-ref")) continue;
@@ -85,7 +85,7 @@ function textsOf(block: Element): { node: Text; from: number }[] {
     return out;
 }
 
-function charRect(node: Text, at: number): DOMRect {
+export function charRect(node: Text, at: number): DOMRect {
     const range = document.createRange();
     range.setStart(node, at);
     range.setEnd(node, Math.min(node.length, at + 1));
@@ -122,6 +122,15 @@ export function spotInView(body: HTMLElement, content: HTMLElement, vertical: bo
         };
     }
     return null;
+}
+
+/** 那個字現在在不在畫面裡 */
+export function spotShown(body: HTMLElement, content: HTMLElement, vertical: boolean, spot: Pick<ReadingSpot, "chapterIndex" | "paragraphIndex" | "offset">): boolean {
+    const block = content.querySelector<HTMLElement>(`[data-chapter-index="${spot.chapterIndex}"] [data-paragraph="${spot.paragraphIndex}"]`);
+    const text = block && [...textsOf(block)].reverse().find((item) => item.from <= spot.offset);
+    if (!text) return false;
+    const at = measureFrom(body, vertical)(charRect(text.node, Math.min(text.node.length - 1, spot.offset - text.from)));
+    return at.end > 1 && at.start < (vertical ? body.clientWidth : body.clientHeight);
 }
 
 /** 捲到那個字，跟記下來的時候離畫面起點一樣遠；找不到回 false */

@@ -5,6 +5,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as characterView from "../../lib/character-view";
 import * as numbers from "../../lib/number-draft";
+import { DEFAULT_READING_APPEARANCE } from "../../lib/reading-appearance";
+import * as readingMarks from "../../lib/reading-marks";
+import * as readingSpot from "../../lib/reading-spot";
 import * as engine from "../../lib/reading-engine";
 import * as parser from "../../lib/reading-parser";
 import * as storage from "../../lib/reading-storage";
@@ -24,7 +27,7 @@ const press = { target: { closest: () => null }, currentTarget: { getBoundingCli
 /** 每本書各開一個畫面，照正式的書架那樣；草稿放在畫面外面，回來還在 */
 function reader(opts: Any = {}) {
     const chars = opts.chars ?? [{ id: "a", name: "周遠" }, { id: "b", name: "林澄" }];
-    const log = { messages: [...(opts.messages ?? [])] as Any[], notes: [...(opts.notes ?? [])] as Any[], progress: [] as Any[], chats: [] as Any[], batches: [] as Any[], updated: [] as Any[] };
+    const log = { messages: [...(opts.messages ?? [])] as Any[], notes: [...(opts.notes ?? [])] as Any[], progress: [] as Any[], chats: [] as Any[], batches: [] as Any[], skips: new Set<string>(opts.skips), marks: [...(opts.marks ?? [])] as Any[], updated: [] as Any[] };
     const drafts = opts.drafts ?? new Map<string, string>();
     let config = { ...storage.DEFAULT_READING_INTERACTION_CONFIG, readingMode: "scroll", annotationRetryCount: 0, ...opts.config };
     const body = Object.assign(new EventTarget(), { clientWidth: 240, clientHeight: 200, scrollHeight: 2000, scrollWidth: 240, scrollLeft: 0, scrollTop: 0, closest: () => null, querySelector: () => null, scrollTo() {}, getBoundingClientRect: () => ({ top: 0 }) });
@@ -46,6 +49,11 @@ function reader(opts: Any = {}) {
             saveAnnotation: async (row: Any) => { if (opts.noteFails) throw new Error("寫不進去"); log.notes = [...log.notes.filter(n => n.id !== row.id), row]; },
             saveAnnotations: async (rows: Any[]) => { if (opts.noteFails) throw new Error("寫不進去"); log.notes.push(...rows); },
             deleteAnnotation: async (id: string) => { log.notes = log.notes.filter(n => n.id !== id); }, loadRawFileBlob: async () => opts.raw ?? null,
+            removeAnnotationsForGood: async (id: string, ids: string[]) => { const gone = log.notes.filter(n => ids.includes(n.id)); log.notes = log.notes.filter(n => !ids.includes(n.id)); for (const n of gone) log.skips.add(`${n.chapterIndex}:${n.paragraphIndex}`); return gone; },
+            loadNoteSkips: async () => log.skips, clearNoteSkips: async (id: string, places: Any[]) => { for (const p of places) log.skips.delete(`${p.chapterIndex}:${p.paragraphIndex}`); },
+            loadBookAnnotations: async () => log.notes, loadMarks: async () => log.marks,
+            saveMark: async (row: Any, gone: string[] = []) => { if (opts.noteFails) throw new Error("寫不進去"); log.marks = [...log.marks.filter(n => n.id !== row.id && !gone.includes(n.id)), row]; return true; },
+            deleteMarks: async (ids: string[]) => { log.marks = log.marks.filter(n => !ids.includes(n.id)); },
         },
         "@/lib/reading-engine": {
             ...engine, generateReadingChat: async (...args: Any[]) => { log.chats.push(args); return opts.reply ? opts.reply(...args) : "知道了。"; },
@@ -59,11 +67,12 @@ function reader(opts: Any = {}) {
         "@/lib/kv-db": { hydrateKvDb: async () => {} }, "@/lib/character-storage": { loadCharacters: () => chars }, "@/lib/character-view": characterView,
         "@/components/ui/use-character-view": { useCharacterView: characterView.characterViewSnapshot }, "@/lib/rich-message-parser": { parseAIResponse },
         "@/lib/reading-parser": { ...parser, ...opts.parser }, "@/lib/number-draft": numbers, "@/lib/reading-line-wrap": wrap, "@/lib/bilingual-text": bilingual,
+        "@/lib/reading-marks": readingMarks, "@/lib/reading-spot": { ...readingSpot, scrollToSpot: () => false, spotInView: () => null, spotShown: () => false },
     }, {
         window, getComputedStyle, document: { querySelector: () => null, createElement: () => ({ getContext: () => ({ measureText: (t: string) => ({ width: t.length * 16 }) }) }) },
         ResizeObserver: class { observe() {} disconnect() {} }, setTimeout: (fn: () => void) => setImmediate(() => fn()), clearTimeout: clearImmediate, console: { ...console, error() {} },
     });
-    const view = () => page.render({ book: opts.book ?? book(), onBack() {}, writingMode: "horizontal" }) as Any[];
+    const view = () => page.render({ book: opts.book ?? book(), onBack() {}, appearance: { ...DEFAULT_READING_APPEARANCE, ...opts.appearance }, fontFamily: "serif", previewing: false, onPreview() {}, onSaveLayout() {} }) as Any[];
     const has = (node: Any, text: string) => JSON.stringify(node.props.children)?.includes(`"${text}"`);
     const app = {
         log, view, body, drafts, leave: page.leave, window,

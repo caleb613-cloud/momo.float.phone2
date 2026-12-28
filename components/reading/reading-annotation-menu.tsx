@@ -10,7 +10,7 @@ const slipOf = (root: HTMLElement, id: string) =>
     [...root.querySelectorAll<HTMLElement>("[data-annotation-id]")].find((slip) => slip.dataset.annotationId === id && slip.offsetWidth > 0);
 
 /** 複製／刪除選單。放在閱讀畫面最外層，紙條的旋轉、直排、頁面裁切都影響不到；紙條大小或捲動位置變了會跟著走 */
-export function ReadingAnnotationMenu({ press, onCopy, onDelete, onClose }: { press: AnnotationPress; onCopy: () => void; onDelete: () => void; onClose: () => void }) {
+export function ReadingAnnotationMenu({ press, onCopy, onEdit, onDelete, onClose }: { press: AnnotationPress; onCopy: () => void; /** 自己寫的才能改 */ onEdit?: () => void; onDelete: () => void; onClose: () => void }) {
     const menuRef = useRef<HTMLDivElement | null>(null);
     const closeRef = useRef(onClose);
     closeRef.current = onClose;
@@ -73,6 +73,7 @@ export function ReadingAnnotationMenu({ press, onCopy, onDelete, onClose }: { pr
             onContextMenu={(event) => event.preventDefault()}
         >
             <button type="button" className="ctx-menu-btn" onClick={run(onCopy)}>複製</button>
+            {onEdit && <button type="button" className="ctx-menu-btn" onClick={run(onEdit)}>編輯</button>}
             <button type="button" className="ctx-menu-btn ctx-menu-btn-danger" onClick={run(onDelete)}>刪除</button>
         </div>
     );

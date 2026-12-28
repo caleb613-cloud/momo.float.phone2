@@ -19,6 +19,11 @@
   --rd-danger: #a8483f;
   --rd-drop: 74 57 41;
   --system-scrim: rgb(74 64 52 / 20%);
+  /* 劃線的淡色 */
+  --rd-hl-apricot: color-mix(in srgb, var(--ui-apricot) 34%, transparent);
+  --rd-hl-sage: color-mix(in srgb, var(--ui-sage) 38%, transparent);
+  --rd-hl-sky: color-mix(in srgb, var(--ui-sky) 28%, transparent);
+  --rd-hl-rose: color-mix(in srgb, var(--ui-rose) 36%, transparent);
 }
 :where([data-float-theme="dark"][data-float-dark="app"]) .chrome {
   --rd-paper: #2e2823;
@@ -34,6 +39,10 @@
   --rd-danger: #f0a898;
   --rd-drop: 8 6 4;
   --system-scrim: rgb(8 6 4 / 62%);
+  --rd-hl-apricot: color-mix(in srgb, var(--ui-apricot) 40%, transparent);
+  --rd-hl-sage: color-mix(in srgb, var(--ui-sage) 42%, transparent);
+  --rd-hl-sky: color-mix(in srgb, var(--ui-sky) 42%, transparent);
+  --rd-hl-rose: color-mix(in srgb, var(--ui-rose) 40%, transparent);
 }
 .chrome :is(:global(.modal-overlay), :global(.reading-footer), :global(.reading-nav-drawer), :global(.reading-footnote-popover), :global(.reading-char-picker), :global(.reading-debug-card), :global(.reading-status-float), :global(.reading-annotation-menu)) {
   --c-panel: var(--rd-paper);

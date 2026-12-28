@@ -3,7 +3,8 @@
 import { splitBilingualText } from "./bilingual-text";
 import { clipText } from "./clip-text";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
-import type { BookChapter, ReadingAnnotation } from "./reading-types";
+import { markLine } from "./reading-marks";
+import type { BookChapter, ReadingAnnotation, ReadingMark } from "./reading-types";
 import { compareTime } from "./time-order";
 
 export const READING_TOGETHER_KEY = "float_reading_together_v1";
@@ -34,11 +35,14 @@ export type ReadingTogetherRecord = {
     /** 最後看的時間 */
     at: string;
     notes: ReadingNote[];
+    /** 她自己劃的線、寫的批註；上限和 notes 一樣，各算各的。舊紀錄沒有 */
+    mine?: ReadingNote[];
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayOf = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const oneLine = (text: string, max: number) => { const line = text.replace(/\s+/g, " ").trim(); return line.length > max ? `${clipText(line, max - 1)}…` : line; };
+const markText = (mark: ReadingMark) => oneLine(markLine(mark, 24), MAX_NOTE_CHARS);
 const noteText = (content: string) => oneLine(splitBilingualText(content)?.original ?? content, MAX_NOTE_CHARS);
 
 /** 讀不出來回 null：這時不寫，免得把看不懂的存檔蓋掉 */
@@ -78,6 +82,7 @@ function capNotes(notes: ReadingNote[]): ReadingNote[] {
 export function loadReadingTogether(characterId: string, afterTimestamp?: string, untilTimestamp?: string): ReadingTogetherRecord[] {
     const now = new Date().toISOString();
     const until = untilTimestamp && compareTime(untilTimestamp, now) < 0 ? untilTimestamp : now;
+    const fresh = (note: ReadingNote) => compareTime(note.at, until) <= 0 && (!afterTimestamp || compareTime(note.at, afterTimestamp) > 0);
     return (readAll() ?? [])
         .filter(item => item.characterId === characterId && item.title && Number.isFinite(Date.parse(item.at)) && compareTime(item.at, now) <= 0 && compareTime(item.startedAt ?? item.at, until) <= 0
             && !(afterTimestamp && compareTime(item.at, afterTimestamp) <= 0))
@@ -85,24 +90,29 @@ export function loadReadingTogether(characterId: string, afterTimestamp?: string
         .map(item => ({
             ...item,
             at: compareTime(item.at, until) > 0 ? until : item.at,
-            notes: (item.notes ?? []).filter(note => compareTime(note.at, until) <= 0 && (!afterTimestamp || compareTime(note.at, afterTimestamp) > 0)),
+            notes: (item.notes ?? []).filter(fresh),
+            ...(item.mine ? { mine: item.mine.filter(fresh) } : {}),
         }))
         .sort((a, b) => compareTime(a.at, b.at));
 }
 
-export type ReadingUpdate = { characterId: string; bookId: string; title: string; chapterIndex: number; chapter: string; notes: ReadingNote[] };
+export type ReadingUpdate = { characterId: string; bookId: string; title: string; chapterIndex: number; chapter: string; notes: ReadingNote[]; mine?: ReadingNote[] };
 
 export function recordReadingTogether(update: ReadingUpdate, now = new Date()): void {
     const at = now.toISOString(), day = dayOf(now), id = `${update.characterId}|${update.bookId}|${day}`;
     change(list => {
         const old = list.find(item => item.id === id);
         // 前幾天記過的同一則（回到同一頁再看一次）不重複記
-        const known = new Set(list.filter(item => item.id !== id && item.characterId === update.characterId && item.bookId === update.bookId).flatMap(item => (item.notes ?? []).map(note => note.id)));
-        const mine = new Map((old?.notes ?? []).map(note => [note.id, note]));
-        for (const note of update.notes) if (!known.has(note.id)) mine.set(note.id, { ...note, at: mine.get(note.id)?.at ?? note.at });
-        const notes = capNotes([...mine.values()]);
+        const before = list.filter(item => item.id !== id && item.characterId === update.characterId && item.bookId === update.bookId);
+        const merge = (key: "notes" | "mine") => {
+            const known = new Set(before.flatMap(item => (item[key] ?? []).map(note => note.id)));
+            const kept = new Map((old?.[key] ?? []).map(note => [note.id, note]));
+            for (const note of update[key] ?? []) if (!known.has(note.id)) kept.set(note.id, { ...note, at: kept.get(note.id)?.at ?? note.at });
+            return capNotes([...kept.values()]);
+        };
+        const notes = merge("notes"), mine = merge("mine");
         const place = old && old.chapterIndex > update.chapterIndex ? { chapterIndex: old.chapterIndex, chapter: old.chapter } : { chapterIndex: update.chapterIndex, chapter: oneLine(update.chapter, 40) };
-        const next: ReadingTogetherRecord = { id, characterId: update.characterId, bookId: update.bookId, title: oneLine(update.title, 60), day, ...place, startedAt: old?.startedAt ?? at, at, notes };
+        const next: ReadingTogetherRecord = { id, characterId: update.characterId, bookId: update.bookId, title: oneLine(update.title, 60), day, ...place, startedAt: old?.startedAt ?? at, at, notes, ...(mine.length ? { mine } : {}) };
         if (!old) return [...list, next].slice(-MAX_RECORDS);
         const same = JSON.stringify({ ...next, at: "" }) === JSON.stringify({ ...old, at: "" });
         const gap = now.getTime() - Date.parse(old.at);
@@ -121,6 +131,15 @@ export function refreshReadingNote(annotation: Pick<ReadingAnnotation, "id" | "c
     const text = noteText(annotation.content);
     change(list => list.map(item => item.notes?.some(note => note.id === annotation.id && note.text !== text)
         ? { ...item, notes: item.notes.map(note => note.id === annotation.id ? { ...note, text } : note) } : item));
+}
+/** 她刪了自己的劃線或批註 */
+export function forgetReadingMark(markId: string): void {
+    change(list => list.map(item => item.mine?.some(note => note.id === markId) ? { ...item, mine: item.mine.filter(note => note.id !== markId) } : item));
+}
+export function refreshReadingMark(mark: ReadingMark): void {
+    const text = markText(mark);
+    change(list => list.map(item => item.mine?.some(note => note.id === mark.id && note.text !== text)
+        ? { ...item, mine: item.mine.map(note => note.id === mark.id ? { ...note, text } : note) } : item));
 }
 export function forgetReadingBook(bookId: string): void { change(list => list.filter(item => item.bookId !== bookId)); unpick(item => item.bookId === bookId); }
 export function forgetReadingCharacter(characterId: string): void { change(list => list.filter(item => item.characterId !== characterId)); unpick(item => item.characterId === characterId); }
@@ -219,7 +238,7 @@ export class ReadingSession {
     get reading(): boolean { return (this.moved >= 2 && this.total >= MOVED_SECONDS) || this.total >= STAYED_SECONDS; }
 
     /** 要記下的內容；還不算在看時回 null */
-    update(title: string, chapters: readonly Pick<BookChapter, "index" | "title">[], annotations: readonly ReadingAnnotation[], now = new Date()): ReadingUpdate | null {
+    update(title: string, chapters: readonly Pick<BookChapter, "index" | "title">[], annotations: readonly ReadingAnnotation[], now = new Date(), marks: readonly ReadingMark[] = []): ReadingUpdate | null {
         if (!this.reading) return null;
         // 開始記之前看過的段落，時間從現在算（先後照舊）：整理剛好在那十幾秒跑過也不會漏
         if (!this.started) [...this.seen.keys()].forEach((key, i, keys) => this.seen.set(key, new Date(now.getTime() - (keys.length - 1 - i)).toISOString()));
@@ -234,7 +253,13 @@ export class ReadingSession {
             if (!at || !text || item.bookId !== this.who.bookId || item.characterId !== this.who.characterId) return [];
             return [{ id: item.id, chapter: oneLine(name(item.chapterIndex), 40), text, at: compareTime(item.createdAt, at) > 0 ? item.createdAt : at }];
         });
-        return { ...this.who, title, chapterIndex, chapter: name(chapterIndex), notes };
+        const mine = marks.flatMap(item => {
+            const at = this.seen.get(`${item.chapterIndex}:${item.paragraphIndex}`);
+            if (!at || item.kind !== "text" || item.bookId !== this.who.bookId) return [];
+            const written = item.updatedAt ?? item.createdAt;
+            return [{ id: item.id, chapter: oneLine(name(item.chapterIndex), 40), text: markText(item), at: compareTime(written, at) > 0 ? written : at }];
+        });
+        return { ...this.who, title, chapterIndex, chapter: name(chapterIndex), notes, mine };
     }
 }
 
@@ -246,10 +271,14 @@ export const isReadingTogetherEntry = (entry: { id: string }): boolean => entry.
 /** 第一行只寫事實（看了哪本、看到哪）；他的批註另起，不會被當成她說的話 */
 export function readingTogetherText(record: ReadingTogetherRecord, names: { user: string; character: string }): string {
     const head = `${names.user}和${names.character}一起看書《${record.title}》，看到「${record.chapter}」`;
-    if (!record.notes.length) return head;
-    return `${head}\n${names.character}寫在書上的批註：\n${record.notes.map(note => `・（${note.chapter}）${note.text}`).join("\n")}`;
+    const lines = (notes: readonly ReadingNote[]) => notes.map(note => `・（${note.chapter}）${note.text}`).join("\n");
+    return [
+        head,
+        record.notes.length ? `${names.character}寫在書上的批註：\n${lines(record.notes)}` : "",
+        record.mine?.length ? `${names.user}自己在書上劃的線、寫的批註（是${names.user}對書的看法，不是${names.user}生活裡發生的事）：\n${lines(record.mine)}` : "",
+    ].filter(Boolean).join("\n");
 }
 export function readingTogetherRule(names: { user: string; character: string }): string {
     return `（共讀紀錄是一起看書的紀錄。禁止把書裡的情節、人物做的事當成${names.user}或${names.character}真的發生過的事；禁止說看過還沒看到的章節。）`;
 }
-export const READING_SUMMARY_RULE = "前面標了「共讀紀錄」的，是一起看書的紀錄：書名、看到哪一章、我寫在書上的批註。記成一起看了哪本書、看到哪裡、我的看法，並寫出書名；禁止把書裡的情節、人物做的事當成對方或我真的發生過的事，禁止寫成看過還沒看到的章節。";
+export const READING_SUMMARY_RULE = "前面標了「共讀紀錄」的，是一起看書的紀錄：書名、看到哪一章、我寫在書上的批註。記成一起看了哪本書、看到哪裡、我的看法，並寫出書名；禁止把書裡的情節、人物做的事當成對方或我真的發生過的事，禁止寫成看過還沒看到的章節。寫明是對方自己劃的線、寫的批註的，是對方對這本書的看法，照這樣記，禁止寫成對方生活裡發生的事，也禁止寫成是我寫的。";

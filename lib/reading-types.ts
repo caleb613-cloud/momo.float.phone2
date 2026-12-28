@@ -54,6 +54,8 @@ export type ReadingProgress = {
     shortSlips?: boolean;
     /** 讀到哪一段的哪個字；換過字的大小、行距、直橫排後照這個找回原處。舊進度沒有 */
     spot?: ReadingSpot;
+    /** 每一章讀到第幾段（從 0 起）；角色寫在後面的批註先遮著。舊進度沒有，照現在的位置算 */
+    read?: Record<number, number>;
     lastReadAt: string;
 };
 
@@ -67,3 +69,29 @@ export type ReadingAnnotation = {
     content: string;
     createdAt: string;
 };
+
+/** 她自己的劃線、批註、書籤 */
+export type ReadingMark = {
+    id: string;
+    bookId: string;
+    kind: "text" | "bookmark";
+    chapterIndex: number;
+    paragraphIndex: number;
+    /** 段落裡第幾個字到第幾個字（不含）；書籤只用 start */
+    start: number;
+    end: number;
+    /** 當時那段原文，用來核對位置；書籤存那段開頭幾個字 */
+    quote: string;
+    /** 劃線的顏色；只寫批註、沒有劃線就沒有 */
+    color?: ReadingMarkColor;
+    /** 她寫的批註；只有劃線就沒有 */
+    content?: string;
+    /** PDF 書籤夾在第幾頁（從 1 起） */
+    pdfPage?: number;
+    createdAt: string;
+    updatedAt?: string;
+};
+export type ReadingMarkColor = "apricot" | "sage" | "sky" | "rose";
+
+/** 她刪過角色批註的段落：自動批註不再補寫 */
+export type ReadingNoteSkip = { id: string; bookId: string; chapterIndex: number; paragraphIndex: number; at: string };
