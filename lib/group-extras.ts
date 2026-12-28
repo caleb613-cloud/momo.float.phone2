@@ -97,7 +97,7 @@ export async function suggestGroupExtras(session: ChatSession, count = 3): Promi
     `【主要成員】\n${members.map(item => `${item.name}：${(item.persona || item.personality || "").replace(/\s+/g, " ").slice(0, 300)}`).join("\n")}`,
     have.length ? `【已經有的路人】${have.map(item => item.name).join("、")}` : "",
     "- 要跟這些成員的生活圈、世界觀合得來，例如鄰居、同事、常去的店裡的人這一類的身分。",
-    "- 禁止用主要成員、使用者或已經有的路人的名字。禁止是主要成員的情人、家人或仇人。禁止寫成有祕密的重要角色。",
+    "- 禁止用主要成員、使用者或已經有的路人的名字。禁止是主要成員的情人、家人或仇人。禁止寫成有秘密的重要角色。",
     `- 名字 ${EXTRA_NAME_MAX} 個字以內，簡介一句話、30 字以內，寫他是誰、講話什麼樣子。`,
     PLAIN_TALK_RULE, toneRule(),
     "只輸出這幾行，一行一個，繁體中文（台灣用語），格式：名字｜簡介",
