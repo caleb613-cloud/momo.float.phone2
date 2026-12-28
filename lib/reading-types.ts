@@ -1,5 +1,7 @@
 // lib/reading-types.ts — Type definitions for the Reading (閱讀) feature.
 
+import type { ReadingSpot } from "./reading-spot";
+
 export type Book = {
     id: string;
     title: string;
@@ -48,6 +50,10 @@ export type ReadingProgress = {
     progressScope?: "book" | "chapter";
     /** 儲存進度時的閱讀模式；滾動模式下 scrollPosition 存的是章節內滾動比例(0-1) */
     readingMode?: "page" | "scroll";
+    /** 豎排的比例是在批註紙條跟著內容高低之後存的；沒有這個的是舊排法，開書時換算 */
+    shortSlips?: boolean;
+    /** 讀到哪一段的哪個字；換過字的大小、行距、直橫排後照這個找回原處。舊進度沒有 */
+    spot?: ReadingSpot;
     lastReadAt: string;
 };
 
