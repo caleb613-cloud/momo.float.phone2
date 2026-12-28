@@ -9,6 +9,7 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { LlmProviderKind } from "./llm-provider-adapter";
 import { parseProviderStreamDelta } from "./llm-provider-adapter";
+import { isThoughtPart } from "./api-helpers";
 import { isStreamRejection } from "./provider-error-text";
 import { createSseJsonParser } from "./sse-json";
 
@@ -74,6 +75,15 @@ export function notePlainResult(key: string, ok: boolean): void {
 
 // ── 收 ──
 
+/** 串流中途那一段是不是在說「出錯了」；是就回它說的原因 */
+export function streamErrorOf(chunk: unknown): string | null {
+    const { error, type, message } = obj(chunk);
+    const detail = obj(error);
+    // 有的中轉站每一段都帶一個空的 error，不算
+    if (type !== "error" && (typeof error === "string" ? !error : !Object.values(detail).some(Boolean))) return null;
+    return [detail.code ?? detail.status, (typeof error === "string" ? error : detail.message) ?? message].filter(Boolean).join(" ") || "服務商中途回報錯誤";
+}
+
 async function readAll(response: Response, signal?: AbortSignal | null): Promise<string> {
     const reader = response.body?.getReader();
     if (!reader) return response.text();
@@ -127,7 +137,7 @@ function foldGemini(chunks: Json[]): Json {
         candidate = { ...candidate, ...Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined && value !== null)) };
         for (const raw of (obj(next.content).parts as unknown[] | undefined) ?? []) {
             const part = obj(raw), last = parts[parts.length - 1];
-            if (typeof part.text === "string" && last && typeof last.text === "string" && Boolean(last.thought) === Boolean(part.thought)) {
+            if (typeof part.text === "string" && last && typeof last.text === "string" && isThoughtPart(last) === isThoughtPart(part)) {
                 parts[parts.length - 1] = { ...last, ...part, text: last.text + part.text };
             } else parts.push(part);
         }
@@ -174,8 +184,8 @@ export async function readLlmJson(response: Response, kind: LlmProviderKind, key
     const chunks: Json[] = [];
     for (const event of text.replace(/\r\n/g, "\n").split("\n\n")) for (const item of parser.pushEvent(event)) chunks.push(obj(item));
     for (const item of parser.flush()) chunks.push(obj(item));
-    const failed = chunks.find(chunk => chunk.error);
-    const data = fold(kind, chunks.filter(chunk => !chunk.error));
+    const failed = chunks.find(chunk => streamErrorOf(chunk) !== null);
+    const data = fold(kind, chunks.filter(chunk => streamErrorOf(chunk) === null));
     // 還沒寫就報錯：把錯誤原樣交出去；寫到一半才報錯：跟斷線一樣
     if (failed) {
         if (chunks.some(chunk => parseProviderStreamDelta(kind, chunk).content)) throw new LlmStreamBrokenError();

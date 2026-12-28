@@ -2,7 +2,7 @@
 
 // 聊天資訊 →「他的每一天」→ 他的錢包：開關（預設關）、他現在大約有多少錢、最近的收支。
 // 收支跟著行程走（做完的行程估一次），他收下或給妳的紅包、轉帳、代付也會記。
-import { MONEY_HINT, readNumber } from "@/lib/number-draft";
+import { MONEY_HINT, MONEY_MAX, MONEY_TOO_BIG, readNumber } from "@/lib/number-draft";
 import { useEffect, useState, type CSSProperties } from "react";
 import { WalletCards } from "lucide-react";
 import { Input, Toggle } from "@/components/ui/form";
@@ -33,14 +33,15 @@ export function CharWalletSection({ characterId, accent }: { characterId: string
 
   useEffect(() => { setDraft(w.balance == null ? "" : String(w.balance)); }, [w.balance]);
 
-  const [unread, setUnread] = useState(false);
+  const [problem, setProblem] = useState("");
   const saveBalance = () => {
     const n = readNumber(draft);
-    setUnread(!!draft.trim() && n === null);
-    if (n !== null && n !== w.balance) setCharWalletBalance(characterId, n);
+    const tooBig = n !== null && Math.abs(n) > MONEY_MAX;
+    setProblem(tooBig ? MONEY_TOO_BIG : draft.trim() && n === null ? MONEY_HINT : "");
+    if (n !== null && !tooBig && n !== w.balance) setCharWalletBalance(characterId, n);
   };
 
-  const desc = unread ? MONEY_HINT : !w.enabled
+  const desc = problem ? problem : !w.enabled
     ? "他自己的錢：收支跟著行程走，紅包和轉帳也會記；每天會多呼叫幾次 AI（用輔助 API）"
     : w.balance == null
       ? "先填他現在大約有多少錢，才會開始記"
@@ -69,7 +70,7 @@ export function CharWalletSection({ characterId, accent }: { characterId: string
               value={draft}
               placeholder="例如 30000"
               aria-label="他現在大約有多少錢"
-              onChange={e => { setDraft(e.target.value); setUnread(false); }}
+              onChange={e => { setDraft(e.target.value); setProblem(""); }}
               onBlur={saveBalance}
               onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
             />

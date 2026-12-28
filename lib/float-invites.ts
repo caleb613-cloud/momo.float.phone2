@@ -1,5 +1,6 @@
 // lib/float-invites.ts — 主動約你：角色偶爾在私聊裡約你（能見面約出門，不能見面約線上的事），答應就寫進日程（見面約定）。
 // 每個角色最多每 N 天一次（可設 3/5/7、自己填 1～60、關閉），只在他那邊 09:00–21:00，每天最多擲一次骰、嘗試一次生成。
+import { isToolFlowMessage } from "./tool-flow-message";
 import { toneRule } from "./tone-rule";
 import { isAutoApiPaused } from "./auto-api-pause";
 import { PLAIN_TALK_RULE } from "./plain-talk";
@@ -15,7 +16,7 @@ import { formatZonedPromptTimestamp, getSystemTimeZone, normalizeTimeZone } from
 import { getMostRecentCharacterId } from "./recent-character";
 import { localDateString } from "./future-letters";
 import { buildCalendarScheduleMarker, loadOwnerCalendarPlans, upsertCalendarScheduleItem } from "./calendar-storage";
-import { getWeekStartIso } from "./calendar-utils";
+import { formatIsoDate, getWeekStartIso } from "./calendar-utils";
 import { retrieveCoreMemoriesForPrompt } from "./memory-service";
 import { loadMemoryConfig } from "./memory-storage";
 import { characterRestingAt } from "./proactive-timing";
@@ -216,20 +217,27 @@ function pushNote(characterId: string, content: string): void {
   }
 }
 
+function tell(text: string): void {
+  window.dispatchEvent(new CustomEvent("global-notice", { detail: text }));
+}
+
 export function acceptFloatInvite(id: string): boolean {
   const all = loadFloatInvites();
   const invite = all.find(i => i.id === id);
   if (!invite || invite.status !== "pending") return false;
+  if (invite.date < formatIsoDate(new Date())) { tell("約的那天已經過了，請他再約一次"); return false; }
   invite.status = "accepted";
-  const endMinutes = Math.min(Number(invite.time.slice(0, 2)) * 60 + Number(invite.time.slice(3)) + 120, 23 * 60 + 59);
-  const endTime = `${pad(Math.floor(endMinutes / 60))}:${pad(endMinutes % 60)}`;
+  // 行程的結束要比開始晚：23:59 的往前挪一分鐘
+  const startMinutes = Math.min(Number(invite.time.slice(0, 2)) * 60 + Number(invite.time.slice(3)), 23 * 60 + 58);
+  const clock = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+  const endTime = clock(Math.min(startMinutes + 120, 23 * 60 + 59));
   const [y, mo, d] = invite.date.split("-").map(Number);
   try {
     const itemId = `calendar_item_invite_${invite.id}`;
     upsertCalendarScheduleItem("character", invite.characterId, getWeekStartIso(new Date(y, mo - 1, d)), {
       id: itemId,
       date: invite.date,
-      startTime: invite.time,
+      startTime: clock(startMinutes),
       endTime,
       location: invite.place,
       title: invite.online ? "線上相約" : "和你出門",
@@ -238,7 +246,10 @@ export function acceptFloatInvite(id: string): boolean {
     });
     invite.calendarItemId = itemId;
   } catch (err) {
+    // 日曆沒寫進去就還沒約好：卡片留著，可以再按一次
     console.warn("[float-invites] calendar write failed", err);
+    tell("日曆沒有寫進去，還沒約好，再按一次");
+    return false;
   }
   saveFloatInvites(all);
   pushNote(invite.characterId, `約好了：${invite.date} ${invite.time} ${invite.place}`);
@@ -286,7 +297,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
   const userName = resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方";
   const session = createOrGetSession(characterId);
   const recent = loadChatMessages(session.id)
-    .filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted)
+    .filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted && !isToolFlowMessage(m))
     .slice(-10)
     .map(m => `${m.role === "user" ? userName : character.name}：${(getChatMessagePreview(m) || m.content || "").slice(0, 120)}`)
     .filter(l => l.trim().length > 0)

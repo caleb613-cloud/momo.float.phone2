@@ -1,5 +1,6 @@
 "use client";
 
+import { roundMoney } from "@/lib/number-draft";
 import { restoreChatMessages } from "@/lib/chat-storage";
 import { saveFutureLetters } from "@/lib/future-letters";
 import { useReducer, forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
@@ -41,7 +42,7 @@ import { bypassReplyHoldOnce, holdReplyIfNeeded } from "@/lib/reply-hold";
 import { ReplyHoldBanner, useReplyHold } from "@/components/chat/reply-hold-banner";
 import { assessMood } from "@/lib/mood-tracker";
 import { groupExtrasOf, isGroupExtraId, onlyExtraWords, withExtras } from "@/lib/group-extras";
-import { claimRedPacket, declineRedPacket, findGroupMoney, isMoneyOpen, retractMessage, settleTransfer } from "@/lib/chat-money";
+import { claimRedPacket, declineRedPacket, findGroupMoney, findSeenMoney, retractMessage, settleTransfer } from "@/lib/chat-money";
 import { recordCharMoney, recordCharMoneyAction, settleCharWalletSchedule } from "@/lib/char-wallet";
 import { usePresence } from "@/components/chat/now-moment-chip";
 import { generateChatCompletion, generateOfflineChatCompletion, flattenCompletionResult, ChatEngineError, PARTIAL_REPLY_NOTICE } from "@/lib/chat-engine";
@@ -137,7 +138,7 @@ import {
 import { throwIfAborted } from "@/lib/abort-utils";
 import { beginReveal, flushReveal, getRevealState, isRevealing, subscribeReveal, type Reveal } from "@/lib/reveal-queue";
 import { GENERATION_OTHER_TAB_MESSAGE, GenerationBusyError, beginGenerationRun, claimAcrossTabs, isAccidentalStop } from "@/lib/generation-runs";
-import { GENERATION_INPUT_RECOVERED_EVENT, beginGenerationJournal, giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
+import { GENERATION_INPUT_RECOVERED_EVENT, beginGenerationJournal, giveBackInput, peekRecoveredInput, takeRecoveredInput } from "@/lib/generation-journal";
 import { GROUP_SELF_KEY, canGroupAdminAct, applyGroupAdminAction, buildGroupAdminNoticeText, getGroupMemberDisplayName, getGroupRole, groupSpeakBlock, isGroupMuted, resolveGroupMemberKeyByName, type GroupAdminAction } from "@/lib/group-admin";
 import { pendingMemoryRequests } from "@/lib/memory-request-cards";
 import { extractTextToolDirectiveText } from "@/lib/text-tool-protocol";
@@ -407,6 +408,8 @@ type GenerationRunGuard = {
     isActive?: () => boolean;
     /** 開始等模型的時間：第一則出現前要扣掉已經等過的。每輪出現完就重新算（動作做完還會再等一輪） */
     clock?: { startedAt?: number };
+    /** 送出這次請求時他看得到的訊息：收紅包、收轉帳只認這裡面的 */
+    seen?: readonly ChatMessage[];
 };
 
 type AssistantMessageDraft = Omit<ChatMessage, "id" | "createdAt" | "status"> & { status?: ChatMessage["status"] };
@@ -617,7 +620,8 @@ type OfflineTextInputHandle = {
     appendText: (text: string, options?: { focus?: boolean }) => void;
     clear: () => void;
     setText: (text: string) => void;
-    restoreIfEmpty: (text: string) => void;
+    /** 回傳有沒有放進去（輸入框已經有字就不動） */
+    restoreIfEmpty: (text: string) => boolean;
 };
 
 function isTransientMessage(msg: Pick<ChatMessage, "id"> | string): boolean {
@@ -1206,8 +1210,9 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
         },
         setText: setTextAndResize,
         restoreIfEmpty: (text: string) => {
-            if (inputTextRef.current.trim()) return;
+            if (inputTextRef.current.trim()) return false;
             setTextAndResize(text);
+            return true;
         },
         getText: () => textareaRef.current?.value ?? "",
         appendText,
@@ -1905,9 +1910,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const restoreInput = () => {
             if (!offlineMode || !offlineTextInputRef.current) return;
             if (takeRecoveredInput(`offline-note:${session.id}`)) showChatToast("上次線下那段收到一半 App 就被關掉，先留住前面那段；長按可以重試（會再算一次）", 6000);
-            const input = takeRecoveredInput(`offline:${session.id}`);
-            if (!input) return;
-            offlineTextInputRef.current.restoreIfEmpty(input);
+            const input = peekRecoveredInput(`offline:${session.id}`);
+            // 輸入框裡已經有新寫的：舊的先留著，等新的送出、框空了再放回來
+            if (!input || !offlineTextInputRef.current.restoreIfEmpty(input)) return;
+            takeRecoveredInput(`offline:${session.id}`);
             showChatToast("剛才線下那段沒收到，妳寫的放回輸入框了", 5000);
         };
         const onDone = (e: Event) => {
@@ -2461,15 +2467,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         rawResponseText,
     });
 
-    const handleAIMediaAction = (actionType: string, charN: string, userN: string) => {
-        // Find the target message in current messages (most recent matching user message with pending status)
+    /** seen：送出這次請求時他看得到的訊息。等回覆時才來的不收，收回的也不換成別筆 */
+    const handleAIMediaAction = (actionType: string, charN: string, userN: string, seen: readonly ChatMessage[] = messages) => {
         const targetMediaType = actionType.includes("payment_request")
             ? "payment_request"
             : actionType.includes("red_packet") ? "red_packet" : "transfer";
-        // 讀存著的：同一輪裡第二次處理時，畫面手上的還是舊的
-        const targetMsg = [...loadChatMessages(session.id)].reverse().find(
-            m => m.role === "user" && m.mediaType === targetMediaType && isMoneyOpen(m)
-        );
+        const targetMsg = findSeenMoney(seen, session.id, targetMediaType);
         if (!targetMsg) return;
 
         let newStatus: "opened" | "received" | "declined" | "paid";
@@ -2572,11 +2575,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const moneyEligibleCount = () => session.isGroup ? Math.max(1, (session.participantIds?.length || 0) + (session.isSpectator ? 0 : 1) - 1) : 1;
     const moneySenderOf = (m: ChatMessage) => (m.mediaType === "transfer" && m.mediaData?.senderName) || getMsgSender(m);
 
-    // 每次都從存著的讀，避免 processGroupParts 迴圈裡好幾個人領取時用到舊的
-    const handleGroupMoneyAction = (kind: "red_packet" | "transfer", accept: boolean, claimerName: string, ownerName?: string) => {
+    // 狀態每次都看存著的，避免 processGroupParts 迴圈裡好幾個人領取時用到舊的
+    const handleGroupMoneyAction = (kind: "red_packet" | "transfer", accept: boolean, claimerName: string, ownerName?: string, seen: readonly ChatMessage[] = messages) => {
         // 只有群裡的角色能碰錢：路人、不在群裡的名字都不算
         if (!groupCharacters.some(item => item.name === claimerName)) return;
-        const target = findGroupMoney(loadChatMessages(session.id), kind, { claimer: claimerName, owner: ownerName, senderOf: moneySenderOf });
+        const target = findGroupMoney(seen, kind, { claimer: claimerName, owner: ownerName, senderOf: moneySenderOf });
         if (!target) return;
         const change = kind === "transfer" ? settleTransfer(target, accept)
             : accept ? claimRedPacket(target, claimerName, moneyEligibleCount()) : declineRedPacket(target, claimerName, moneyEligibleCount());
@@ -2585,14 +2588,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         pushGroupMoneyNotice(kind, accept, claimerName, ownerName || moneySenderOf(target), change.share);
     };
 
-    const handleGroupPaymentRequestAction = (action: "accept" | "decline", claimerName: string, ownerName?: string) => {
+    const handleGroupPaymentRequestAction = (action: "accept" | "decline", claimerName: string, ownerName?: string, seen: readonly ChatMessage[] = messages) => {
         if (!groupCharacters.some(item => item.name === claimerName)) return;
-        const freshMessages = loadChatMessages(session.id);
-        const targetMsg = [...freshMessages].reverse().find(m => {
-            if (m.mediaType !== "payment_request" || m.isRetracted || m.mediaData?.status !== "pending") return false;
-            if (!ownerName) return true;
-            const sender = m.mediaData?.paymentRequesterName || m.mediaData?.senderName || getMsgSender(m);
-            return sender === ownerName;
+        const targetMsg = findGroupMoney(seen, "payment_request", {
+            claimer: claimerName, owner: ownerName,
+            senderOf: m => m.mediaData?.paymentRequesterName || m.mediaData?.senderName || getMsgSender(m),
         });
         if (!targetMsg) return;
         const owner = ownerName || targetMsg.mediaData?.paymentRequesterName || targetMsg.mediaData?.senderName || getMsgSender(targetMsg);
@@ -2744,42 +2744,42 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupMoneyAction("red_packet", true, claimer, owner);
+                    handleGroupMoneyAction("red_packet", true, claimer, owner, guard?.seen);
                     continue;
                 }
                 if (part.mediaType === "decline_red_packet") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupMoneyAction("red_packet", false, claimer, owner);
+                    handleGroupMoneyAction("red_packet", false, claimer, owner, guard?.seen);
                     continue;
                 }
                 if (part.mediaType === "accept_transfer") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupMoneyAction("transfer", true, claimer, owner);
+                    handleGroupMoneyAction("transfer", true, claimer, owner, guard?.seen);
                     continue;
                 }
                 if (part.mediaType === "decline_transfer") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupMoneyAction("transfer", false, claimer, owner);
+                    handleGroupMoneyAction("transfer", false, claimer, owner, guard?.seen);
                     continue;
                 }
                 if (part.mediaType === "accept_payment_request") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupPaymentRequestAction("accept", claimer, owner);
+                    handleGroupPaymentRequestAction("accept", claimer, owner, guard?.seen);
                     continue;
                 }
                 if (part.mediaType === "decline_payment_request") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupPaymentRequestAction("decline", claimer, owner);
+                    handleGroupPaymentRequestAction("decline", claimer, owner, guard?.seen);
                     continue;
                 }
                 if (part.mediaType === "group_admin_notice") {
@@ -3266,7 +3266,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     hasDecline = true;
                 }
                 throwIfGenerationStopped(options);
-                handleAIMediaAction(p.mediaType, charN, userN);
+                handleAIMediaAction(p.mediaType, charN, userN, options?.seen);
                 continue;
             }
             // Music: convert to plain text [音樂:xxx] (stays in history for AI), auto-play
@@ -3683,7 +3683,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const generationRun = createGenerationRun(session.id);
         const generationRunId = generationRun.runId;
         const isCurrentGeneration = () => isGenerationRunActive(session.id, generationRunId);
-        const generationGuard: GenerationRunGuard = { signal: generationRun.controller.signal, isActive: isCurrentGeneration, clock: { startedAt: Date.now() } };
+        const generationGuard: GenerationRunGuard = { signal: generationRun.controller.signal, isActive: isCurrentGeneration, clock: { startedAt: Date.now() }, seen: history };
         let shouldRunDeclineReply = false;
         const journal = beginGenerationJournal("chat", session.id);
         let releaseTab: (() => void) | null = null;
@@ -3839,7 +3839,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // ── Rich media send helpers ──
     const getMoneyMediaAmount = (mediaData: ChatMessage["mediaData"]): number => {
         const amount = Number(mediaData?.amount ?? 0);
-        return Number.isFinite(amount) ? Math.max(0, Math.round(amount * 100) / 100) : 0;
+        return Number.isFinite(amount) ? Math.max(0, roundMoney(amount)) : 0;
     };
 
     const debitOutgoingMoneyMessage = (
@@ -3880,7 +3880,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const amount = actionType === "accept_red_packet"
             ? Number(data?.claimedAmounts?.[userName] ?? data?.amount ?? 0)
             : Number(data?.amount ?? 0);
-        const safeAmount = Number.isFinite(amount) ? Math.max(0, Math.round(amount * 100) / 100) : 0;
+        const safeAmount = Number.isFinite(amount) ? Math.max(0, roundMoney(amount)) : 0;
         if (safeAmount <= 0) return msg;
         const result = creditWalletBalance(
             safeAmount,
@@ -4083,6 +4083,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (!releaseTab) throw new GenerationBusyError(GENERATION_OTHER_TAB_MESSAGE);
             if (!isCurrentGeneration()) return;
             const latestMessages = loadChatMessages(session.id);
+            generationGuard.seen = latestMessages;
             if (session.isGroup) {
                 const streamedImageReplacementTasks: Promise<unknown>[] = [];
                 // 每輪 LLM 呼叫的思維鏈：中間輪掛到該輪首條氣泡，最終輪傳給 processGroupParts
@@ -5130,6 +5131,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (!target) return;
         const { data, note } = retractMessage(target, { maybeSent: isGenerating });
         setMessages(prev => prev.map(m => m.id === msgId ? { ...m, isRetracted: true, mediaData: data } : m));
+        setQuotingMessage(prev => prev?.id === msgId ? null : prev); // 正要引用它：不引用了，不然送出去又帶著原文
         if (note) showChatToast(note, 4000);
         setActiveMessageId(null);
     };
@@ -5614,7 +5616,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         ));
         const ids = listChatMessagesToDelete(msgId, true).map(m => m.id);
         void deleteWeixinCloudBeforeLocal(targetMessages, async () => {
-            deleteChatMessagesFrom(msgId);
+            // 只刪確認時列出的那些：等雲端的時候又傳來的留著
+            deleteChatMessagesByIds(session.id, ids);
             syncMessagesFromStorage();
             if (forget) await forgetRelated(ids);
         });
@@ -6005,6 +6008,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         selectedMessageIds.forEach(id => {
             if (storedIndexById.has(id)) targets.add(id);
         });
+        // 夾在中間的通話點開就看得到，不算「看不到的紀錄」，不跟著刪
+        const callIds = new Set([...voiceCallGroups.memberSet].map(index => projectedMessages[index].displaySourceId || projectedMessages[index].id));
 
         for (let i = 0; i < visibleSelectableMessageIds.length - 1; i += 1) {
             const leftId = visibleSelectableMessageIds[i];
@@ -6016,12 +6021,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (leftIndex === undefined || rightIndex === undefined || rightIndex <= leftIndex) continue;
 
             for (let storedIndex = leftIndex + 1; storedIndex < rightIndex; storedIndex += 1) {
-                targets.add(storedMessages[storedIndex].id);
+                if (!callIds.has(storedMessages[storedIndex].id)) targets.add(storedMessages[storedIndex].id);
             }
         }
 
         return [...targets];
-    }, [selectedMessageIds, session.id, visibleSelectableMessageIds]);
+    }, [projectedMessages, selectedMessageIds, session.id, visibleSelectableMessageIds, voiceCallGroups.memberSet]);
 
     // 每次重畫都重數一次：確認視窗開著時又來了新訊息，則數要跟著對
     const deletePrompt = (() => {
@@ -6517,7 +6522,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 {isExpanded && (
                                     <div className="chat-vc-group-border">
                                         {groupMessages.map((gMsg) => (
-                                            uiRole(gMsg) === "system" ? (
+                                            uiRole(gMsg) === "system" || gMsg.isRetracted ? (
                                                 <div key={gMsg.id} className="flex justify-center">
                                                     <div
                                                         onPointerDown={(e) => { e.stopPropagation(); handleMessagePointerDown(e, gMsg.id); }}
@@ -6535,7 +6540,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                         className="chat-sys-msg relative cursor-pointer"
                                                         {...(activeMessageId === gMsg.id ? { "data-active": "" } : {})}
                                                     >
-                                                        {formatSysMsgForUI(gMsg.content, gMsg)}
+                                                        {gMsg.isRetracted
+                                                            ? `${gMsg.role === "user" ? "你" : ((session.isGroup ? gMsg.senderName : character?.name) || "對方")}收回了一則訊息`
+                                                            : formatSysMsgForUI(gMsg.content, gMsg)}
                                                         {activeMessageId === gMsg.id && renderDeleteOnlyContextMenu(() => handleDeleteMessage(getStoredActionMessageId(gMsg)))}
                                                     </div>
                                                 </div>
@@ -6952,7 +6959,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 return usageLine ? <div className="chat-msg-usage-note">{usageLine}</div> : null;
                             })()}
                             {/* Voice message: text transcription bubble */}
-                            {renderMsg.mediaType === "audio" && voiceTextIds.has(msg.id) && renderMsg.mediaData?.label && (
+                            {renderMsg.mediaType === "audio" && voiceTextIds.has(msg.id) && !msg.isRetracted && renderMsg.mediaData?.label && (
                                 <div className={`chat-msg-wrapper`} data-role={uiRole(msg)} style={{ marginTop: -12 }}>
                                     {msg.role !== "user" && <div className="w-[40px] shrink-0" />}
                                     <div className="voice-msg-text-bubble">

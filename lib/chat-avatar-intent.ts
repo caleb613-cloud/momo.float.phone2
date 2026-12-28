@@ -85,7 +85,8 @@ export function findUserAvatarChangeIntent(
         const message = sessionMessages[index];
         if (message.role === "assistant") break;
         currentTurnStart = index;
-        if (message.role === "user") currentTurn.unshift(message);
+        // 收回的不算她說過、傳過
+        if (message.role === "user" && !message.isRetracted) currentTurn.unshift(message);
     }
     if (currentTurn.length === 0) return null;
 

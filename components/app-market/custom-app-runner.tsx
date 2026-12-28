@@ -1,5 +1,6 @@
 "use client";
 
+import { contentForApps } from "@/lib/retracted-messages";
 import { useCallback, useMemo, useRef, useState, useEffect, useLayoutEffect } from "react";
 import { CheckCircle2, Circle, FileJson, Layers, LoaderCircle, MoreHorizontal, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 
@@ -837,12 +838,12 @@ function serializeBridgeChatMessage(message: ChatMessage): Record<string, unknow
     id: message.id,
     sessionId: message.sessionId,
     role: message.role,
-    content: String(message.content ?? "").slice(0, 4000),
+    content: contentForApps(message).content.slice(0, 4000),
     createdAt: message.createdAt,
     status: message.status,
     senderName: message.senderName,
     mediaType: message.mediaType,
-    mediaData: message.mediaData && typeof message.mediaData === "object" ? message.mediaData : undefined,
+    mediaData: message.mediaData && typeof message.mediaData === "object" ? contentForApps(message).mediaData : undefined,
     isRetracted: message.isRetracted === true,
   };
 }

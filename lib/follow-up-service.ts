@@ -19,10 +19,11 @@ import {
     clearFollowUpSchedule,
     updateMessageMediaData,
     createResponseBatchId,
+    isChatSessionGone,
     getLatestCharacterStateValues,
 } from "./chat-storage";
 import type { ChatMessage, StateValue } from "./chat-storage";
-import { claimRedPacket, declineRedPacket, isMoneyOpen, settleTransfer } from "./chat-money";
+import { claimRedPacket, declineRedPacket, findSeenMoney, settleTransfer } from "./chat-money";
 import { generateChatCompletion, flattenCompletionResult, PARTIAL_REPLY_NOTICE } from "./chat-engine";
 import { GENERATION_OTHER_TAB_MESSAGE, GenerationBusyError, claimAcrossTabs, isGenerationRunning } from "./generation-runs";
 import { beginGenerationJournal, keepReceivedReply, type GenerationJournal } from "./generation-journal";
@@ -1019,11 +1020,8 @@ export function handleFollowUpMediaAction(
     const targetMediaType = actionType.includes("payment_request")
         ? "payment_request"
         : actionType.includes("red_packet") ? "red_packet" : "transfer";
-    // 送出時的內容只決定是哪一則；狀態看現在存著的（等回覆的時候可能收回了）
-    const seen = new Set(contextMessages.map(m => m.id));
-    const targetMsg = [...loadChatMessages(sessionId)].reverse().find(
-        m => seen.has(m.id) && m.role === "user" && m.mediaType === targetMediaType && isMoneyOpen(m)
-    );
+    // 送出時的內容決定是哪一則；狀態看現在存著的（等回覆的時候收回了就不動，不換成別筆）
+    const targetMsg = findSeenMoney(contextMessages, sessionId, targetMediaType);
     if (!targetMsg) return;
 
     const charName = resolveFollowUpSenderName(sessionId);
@@ -1156,7 +1154,11 @@ export async function parseAndSaveResponse(
     const responseBatchId = options?.responseBatchId || createResponseBatchId();
     const rawResponseText = options?.rawResponseText ?? rawText;
     const reasoningText = options?.reasoningText;
-    void contextMessages;
+    // 等回覆的時候聊天室被刪了：整則不要了（不存、不跳來電、不去生圖），底稿也收掉，下次打開不會又補回來
+    if (isChatSessionGone(sessionId)) {
+        options?.kept?.end();
+        return { hasVisible: false, newCount: MAX_FOLLOW_UPS, stateValues: [] };
+    }
     const sessions = loadChatSessions();
     const sess = sessions.find(s => s.id === sessionId);
     const previousState = sess && !sess.isGroup ? getLatestCharacterStateValues(sess.contactId) : [];

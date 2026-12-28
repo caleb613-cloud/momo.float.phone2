@@ -7,6 +7,7 @@ import type {
     RestToolPackageConfig,
     McpServerConfig,
 } from "./settings-types";
+import { noteScheduleChange } from "./schedule-changes";
 import {
     loadCompositeTools,
     loadCompositeToolPackages,
@@ -143,6 +144,8 @@ export type ToolResult = {
     userNotice?: string;
     pendingApproval?: boolean;
     pendingRequest?: MemoryWriteRequest;
+    /** 組合動作一次有好幾筆要確認時，第一筆以外的 */
+    morePendingRequests?: MemoryWriteRequest[];
     mediaAttachments?: MediaAttachment[];
 };
 
@@ -722,6 +725,9 @@ async function executeCompositeTool(
     const steps: Record<string, CompositeStepResult> = {};
     const stepResults: CompositeStepResult[] = [];
     const mediaAttachments: MediaAttachment[] = [];
+    /** 步驟裡要她確認的記憶：帶出去，確認卡才會出現 */
+    const pendingRequests: MemoryWriteRequest[] = [];
+    const pending = () => pendingRequests.length > 0 ? { pendingApproval: true, pendingRequest: pendingRequests[0], morePendingRequests: pendingRequests.slice(1) } : {};
     let last: CompositeStepResult = { name: "", success: true, data: "" };
 
     try {
@@ -760,8 +766,10 @@ async function executeCompositeTool(
             last = stored;
             stepResults.push(stored);
             mediaAttachments.push(...(result.mediaAttachments || []));
+            if (result.pendingApproval && result.pendingRequest) pendingRequests.push(result.pendingRequest, ...(result.morePendingRequests ?? []));
             if (!result.success) {
                 return {
+                    ...pending(),
                     name: toolDisplayName,
                     success: false,
                     error: `步驟 ${index + 1}「${step.toolType === "script" ? (step.name || step.saveAs || "指令碼步驟") : step.toolName}」失敗：${result.error || result.userNotice || "未知錯誤"}`,
@@ -778,6 +786,7 @@ async function executeCompositeTool(
             ? renderedOutput
             : JSON.stringify(renderedOutput, null, 2);
         return {
+            ...pending(),
             name: toolDisplayName,
             success: true,
             data: truncate(output),
@@ -2027,9 +2036,6 @@ function executeCalendarUpdateTool(args: Record<string, unknown>, characterId: s
     if (!parsed.ok) return calendarToolFailure("修改日程", parsed.error, parsed.notice);
 
     const nextWeekStart = getWeekStartIso(parseIsoDate(parsed.item.date));
-    if (found.weekStart !== nextWeekStart) {
-        deleteCalendarScheduleItem("character", characterId, found.weekStart, found.item.id);
-    }
     const saved = {
         ...parsed.item,
         ...carryScheduleExtras(old, parsed.item),
@@ -2040,7 +2046,13 @@ function executeCalendarUpdateTool(args: Record<string, unknown>, characterId: s
         id: old.id,
         createdAt: old.createdAt,
     };
+    // 新的先寫進去，成功了才拿掉原本那週的：寫失敗時原本的還在
     upsertCalendarScheduleItem("character", characterId, nextWeekStart, saved);
+    if (found.weekStart !== nextWeekStart) {
+        deleteCalendarScheduleItem("character", characterId, found.weekStart, found.item.id);
+        // 刪掉舊的那下會記成「已經取消」，補上改到哪天
+        noteScheduleChange(characterId, old.id, undefined, saved);
+    }
     syncSharedSchedule(characterId, old, saved);
     return {
         name: "修改日程",
@@ -2140,11 +2152,14 @@ function findCalendarItemByArgs(
     const keyword = cleanToolString(args.keyword ?? args.query ?? args.title, 120);
     const date = normalizeCalendarDate(args.date, { fallbackToToday: false });
 
+    // 給了編號就只認編號，給了看不懂的日期（2 月 29 日）也不放寬：找不到就說找不到，不改到、刪到別的事
+    if (cleanToolString(args.date, 24) && !date) return null;
     if (itemId) {
         for (const plan of loadOwnerCalendarPlans(ownerType, ownerId)) {
             const found = plan.items.find(item => item.id === itemId);
             if (found) return { weekStart: plan.weekStart, item: found };
         }
+        return null;
     }
 
     if (!keyword) return null;
@@ -3064,9 +3079,12 @@ async function executeTimedWakeTool(call: ToolCall, context?: ToolExecutionConte
         // 為哪一筆約定設的：改期跟著改、取消就不送
         plan: planForWake(context.characterId, intent, now + delayMinutes * 60 * 1000),
     };
-    saveTimedWakeSchedule(schedule);
-    // 離線推送兜底：到點時 App 被殺也能由服務端接管生成（動態引入避免模組環）
-    void import("./push-bailout-client").then(m => m.armTimedWakeBailout(schedule)).catch(() => undefined);
+    const replaced = saveTimedWakeSchedule(schedule);
+    // 離線推送兜底：到點時 App 被殺也能由服務端接管生成（動態引入避免模組環）；被換掉的那筆雲端也要撤
+    void import("./push-bailout-client").then(m => {
+        for (const old of replaced ?? []) m.cancelBailoutKey(`timedwake:${old.id}`);
+        return m.armTimedWakeBailout(schedule);
+    }).catch(() => undefined);
 
     return {
         name: "稍後主動聯絡",
@@ -3085,6 +3103,9 @@ function clampImportance(value: unknown): number {
 function normalizeMemoryContent(text: string): string {
     return text
         .toLowerCase()
+        // 數字中間的點和冒號有意思（1.5 和 15、10:30 和 1030），先換成別的字留著
+        .replace(/(\d)[.．](?=\d)/g, "$1點")
+        .replace(/(\d)[:：](?=\d)/g, "$1時")
         .replace(/[，。！？；：、,.!?:;\s]+/g, "")
         .trim();
 }
@@ -3151,8 +3172,15 @@ async function persistMemoryWriteRequest(
     };
 }
 
-export async function approveMemoryWriteRequest(request: MemoryWriteRequest): Promise<ToolResult> {
-    return persistMemoryWriteRequest(request, { approvedByUser: true });
+/** 同一張確認卡連按兩次：第二次等第一次的結果，不會存成兩條 */
+const approving = new Map<string, Promise<ToolResult>>();
+export function approveMemoryWriteRequest(request: MemoryWriteRequest): Promise<ToolResult> {
+    const key = `${request.characterId}\n${request.content}`;
+    const running = approving.get(key);
+    if (running) return running;
+    const task = persistMemoryWriteRequest(request, { approvedByUser: true }).finally(() => approving.delete(key));
+    approving.set(key, task);
+    return task;
 }
 
 // ── ZIP media extraction ─────────────────────
