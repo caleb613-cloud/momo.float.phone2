@@ -133,7 +133,7 @@ test("換服務商：上一家的金鑰不帶過去，換回來還在", async ()
 });
 
 test("換金鑰後才到的模型清單不存進新的帳戶", async () => {
-    const page = voicePage(); const wait = page.press("更新模型清單"); page.key("fixture-new"); page.models.done(["model-x"]); await wait; page.press("儲存");
+    const page = voicePage(); const wait = page.press("更新模型清單"); page.key("fixture-new"); page.draw(); page.models.done(["model-x"]); await wait; page.press("儲存");
     assert.equal(page.read()[0].customModels, undefined);
 });
 

@@ -131,6 +131,8 @@ export function ToolboxSettings() {
     const [compositePackages, setCompositePackages] = useState<CompositeToolPackageConfig[]>([]);
     const [compositeTools, setCompositeTools] = useState<CompositeToolConfig[]>([]);
     const [mcpServers, setMcpServers] = useState<McpServerConfig[]>([]);
+    /** 新增途中按授權、先存起來的那一筆 */
+    const newMcpAuthRef = useRef<string | null>(null);
     const [internalCapabilities, setInternalCapabilities] = useState<InternalCapabilityConfig[]>([]);
     const [customAppTools, setCustomAppTools] = useState<CustomAppToolEntry[]>([]);
     const [editRestPackageId, setEditRestPackageId] = useState<string | null>(null);
@@ -220,22 +222,22 @@ export function ToolboxSettings() {
     function persistInternal(items: InternalCapabilityConfig[]) { setInternalCapabilities(items); saveInternalCapabilities(items); }
 
     function updateRestPackage(id: string, updates: Partial<RestToolPackageConfig>) {
-        persistRestPackages(restPackages.map(pkg => pkg.id === id ? { ...pkg, ...updates, updatedAt: Date.now() } : pkg));
+        persistRestPackages(loadRestToolPackages().map(pkg => pkg.id === id ? { ...pkg, ...updates, updatedAt: Date.now() } : pkg));
     }
     function updateRestTool(id: string, updates: Partial<RestToolConfig>) {
-        persistRest(restTools.map(t => t.id === id ? { ...t, ...updates, updatedAt: Date.now() } : t));
+        persistRest(loadRestTools().map(t => t.id === id ? { ...t, ...updates, updatedAt: Date.now() } : t));
     }
     function updateCompositePackage(id: string, updates: Partial<CompositeToolPackageConfig>) {
-        persistCompositePackages(compositePackages.map(pkg => pkg.id === id ? { ...pkg, ...updates, updatedAt: Date.now() } : pkg));
+        persistCompositePackages(loadCompositeToolPackages().map(pkg => pkg.id === id ? { ...pkg, ...updates, updatedAt: Date.now() } : pkg));
     }
     function updateCompositeTool(id: string, updates: Partial<CompositeToolConfig>) {
-        persistComposite(compositeTools.map(t => t.id === id ? { ...t, ...updates, updatedAt: Date.now() } : t));
+        persistComposite(loadCompositeTools().map(t => t.id === id ? { ...t, ...updates, updatedAt: Date.now() } : t));
     }
     function updateMcpServer(id: string, updates: Partial<McpServerConfig>) {
-        persistMcp(mcpServers.map(s => s.id === id ? { ...s, ...updates, updatedAt: Date.now() } : s));
+        persistMcp(loadMcpServers().map(s => s.id === id ? { ...s, ...updates, updatedAt: Date.now() } : s));
     }
     function updateInternalCapability(id: string, updates: Partial<InternalCapabilityConfig>) {
-        persistInternal(internalCapabilities.map(item => item.id === id ? { ...item, ...updates, updatedAt: Date.now() } : item));
+        persistInternal(loadInternalCapabilities().map(item => item.id === id ? { ...item, ...updates, updatedAt: Date.now() } : item));
     }
     async function updateCustomAppToolEnabled(tool: CustomAppToolEntry, enabled: boolean) {
         const now = new Date().toISOString();
@@ -326,6 +328,15 @@ export function ToolboxSettings() {
         persist(mergeDraftIntoList(load(), editOriginalRef.current as T, draft, Date.now()));
     }
 
+    /** 內建的工作流程每次都用 App 裡的內容，改了留不住，要先說 */
+    function editedText(draft: { name: string; description: string }): boolean {
+        const original = editOriginalRef.current as { name: string; description: string } | null;
+        return Boolean(original) && (original!.name !== draft.name || original!.description !== draft.description);
+    }
+    function builtInNotice() {
+        setMcpNotice({ title: "內建的不能改", message: "內建工作流程只能開關，名稱和描述改了不會留下。按「取消」離開。", error: true });
+    }
+
     function closeRestPackage(save: boolean) {
         if (save && draftRestPackage) commitEdit(loadRestToolPackages, persistRestPackages, draftRestPackage);
         setDraftRestPackage(null);
@@ -333,6 +344,10 @@ export function ToolboxSettings() {
     }
     function closeRestTool(save: boolean) {
         if (save && draftRest) {
+            if (!draftRest.builtIn && !draftRest.endpoint.trim()) {
+                setMcpNotice({ title: "還沒填介面地址", message: "沒有網址的工具用不了，填好再按「完成」。", error: true });
+                return;
+            }
             const problem = draftRest.builtIn ? null : parameterSchemaProblem(draftRest.parameterSchema);
             if (problem) {
                 setMcpNotice({ title: "還不能儲存", message: problem, error: true });
@@ -344,12 +359,14 @@ export function ToolboxSettings() {
         setEditRestId(null);
     }
     function closeCompositePackage(save: boolean) {
+        if (save && draftCompositePackage?.builtIn && editedText(draftCompositePackage)) return builtInNotice();
         if (save && draftCompositePackage) commitEdit(loadCompositeToolPackages, persistCompositePackages, draftCompositePackage);
         setDraftCompositePackage(null);
         setEditCompositePackageId(null);
     }
     function closeCompositeTool(save: boolean) {
         if (save && draftComposite) {
+            if (draftComposite.builtIn && editedText(draftComposite)) return builtInNotice();
             const problem = parameterSchemaProblem(draftComposite.parameterSchema);
             if (problem) {
                 setMcpNotice({ title: "還不能儲存", message: problem, error: true });
@@ -361,6 +378,11 @@ export function ToolboxSettings() {
         setEditCompositeId(null);
     }
     function closeMcp(save: boolean) {
+        if (save && draftMcp && !draftMcp.url.trim()) {
+            setMcpNotice({ title: "還沒填伺服器 URL", message: "沒有網址的 MCP 工具用不了，填好再按「完成」。", error: true });
+            return;
+        }
+        if (save) newMcpAuthRef.current = null;
         if (save && draftMcp) commitEdit(loadMcpServers, persistMcp, draftMcp);
         else setMcpServers(loadMcpServers()); // 權杖可能在視窗開著時續期過
         setDraftMcp(null);
@@ -377,7 +399,7 @@ export function ToolboxSettings() {
     }
     function confirmDraftRestPackage() {
         if (!draftRestPackage) return;
-        persistRestPackages([draftRestPackage, ...restPackages]);
+        persistRestPackages([draftRestPackage, ...loadRestToolPackages()]);
         setDraftRestPackage(null);
     }
     function cancelDraftRestPackage() {
@@ -398,7 +420,7 @@ export function ToolboxSettings() {
             setMcpNotice({ title: "還不能建立", message: problem, error: true });
             return;
         }
-        persistRest([draftRest, ...restTools]);
+        persistRest([draftRest, ...loadRestTools()]);
         setDraftRest(null);
     }
     function cancelDraftRest() {
@@ -410,7 +432,7 @@ export function ToolboxSettings() {
     }
     function confirmDraftCompositePackage() {
         if (!draftCompositePackage) return;
-        persistCompositePackages([draftCompositePackage, ...compositePackages]);
+        persistCompositePackages([draftCompositePackage, ...loadCompositeToolPackages()]);
         setDraftCompositePackage(null);
     }
     function cancelDraftCompositePackage() {
@@ -427,7 +449,7 @@ export function ToolboxSettings() {
             setMcpNotice({ title: "還不能建立", message: problem, error: true });
             return;
         }
-        persistComposite([draftComposite, ...compositeTools]);
+        persistComposite([draftComposite, ...loadCompositeTools()]);
         setDraftComposite(null);
     }
     function cancelDraftComposite() {
@@ -443,7 +465,7 @@ export function ToolboxSettings() {
             setMcpNotice({ title: "還沒填伺服器 URL", message: "沒有網址的 MCP 工具用不了，填好再按「建立」。", error: true });
             return;
         }
-        persistMcp([draftMcp, ...mcpServers]);
+        persistMcp([draftMcp, ...loadMcpServers()]);
         setDraftMcp(null);
     }
     function cancelDraftMcp() {
@@ -453,23 +475,23 @@ export function ToolboxSettings() {
     function handleConfirmDelete() {
         if (!confirmDeleteId) return;
         if (confirmDeleteType === "rest") {
-            persistRest(restTools.filter(t => t.id !== confirmDeleteId));
+            persistRest(loadRestTools().filter(t => t.id !== confirmDeleteId));
             if (editRestId === confirmDeleteId) setEditRestId(null);
         } else if (confirmDeleteType === "restPackage") {
-            persistRestPackages(restPackages.filter(pkg => pkg.id !== confirmDeleteId));
-            persistRest(restTools.filter(t => t.packageId !== confirmDeleteId));
+            persistRestPackages(loadRestToolPackages().filter(pkg => pkg.id !== confirmDeleteId));
+            persistRest(loadRestTools().filter(t => t.packageId !== confirmDeleteId));
             if (editRestPackageId === confirmDeleteId) setEditRestPackageId(null);
             if (editRestId && restTools.find(t => t.id === editRestId)?.packageId === confirmDeleteId) setEditRestId(null);
         } else if (confirmDeleteType === "composite") {
-            persistComposite(compositeTools.filter(t => t.id !== confirmDeleteId));
+            persistComposite(loadCompositeTools().filter(t => t.id !== confirmDeleteId));
             if (editCompositeId === confirmDeleteId) setEditCompositeId(null);
         } else if (confirmDeleteType === "compositePackage") {
-            persistCompositePackages(compositePackages.filter(pkg => pkg.id !== confirmDeleteId));
-            persistComposite(compositeTools.filter(t => t.packageId !== confirmDeleteId));
+            persistCompositePackages(loadCompositeToolPackages().filter(pkg => pkg.id !== confirmDeleteId));
+            persistComposite(loadCompositeTools().filter(t => t.packageId !== confirmDeleteId));
             if (editCompositePackageId === confirmDeleteId) setEditCompositePackageId(null);
             if (editCompositeId && compositeTools.find(t => t.id === editCompositeId)?.packageId === confirmDeleteId) setEditCompositeId(null);
         } else {
-            persistMcp(mcpServers.filter(s => s.id !== confirmDeleteId));
+            persistMcp(loadMcpServers().filter(s => s.id !== confirmDeleteId));
             if (editMcpId === confirmDeleteId) setEditMcpId(null);
         }
         setConfirmDeleteId(null);
@@ -481,7 +503,7 @@ export function ToolboxSettings() {
         try {
             const tools = await discoverMcpTools(server.url, server);
             // 結果先放草稿，按「建立／完成」才寫入；視窗已經關掉就丟掉
-            setDraftMcp(prev => prev?.id === server.id ? { ...prev, discoveredTools: tools } : prev);
+            setDraftMcp(prev => prev?.id === server.id && prev.url === server.url && prev.accessToken === server.accessToken ? { ...prev, discoveredTools: tools } : prev);
         } catch (e) {
             setMcpNotice({ title: "發現工具失敗", message: e instanceof Error ? explainMcpDiscoverError(e.message) : "發現失敗", error: true });
         } finally {
@@ -679,6 +701,8 @@ export function ToolboxSettings() {
                 throw new Error("檔案裡沒有可匯入的工具。");
             }
 
+            // 讀檔要一會兒：照最新存著的接，這中間改過的不蓋回去
+            const restPackages = loadRestToolPackages(), restTools = loadRestTools(), compositePackages = loadCompositeToolPackages(), compositeTools = loadCompositeTools(), mcpServers = loadMcpServers();
             const now = Date.now();
             const restPackageIdMap = new Map<string, string>();
             const restToolIdMap = new Map<string, string>();
@@ -711,11 +735,14 @@ export function ToolboxSettings() {
                 };
             });
 
+            /** 每個匯入工具的新編號 → 新名字：步驟有指定編號時照編號改名 */
+            const newNameById = new Map<string, string>();
             const nextRestTools = importedRestTools.map(tool => {
                 const id = createImportedToolId("rest");
-                restToolIdMap.set(tool.id, id);
+                if (!restToolIdMap.has(tool.id)) restToolIdMap.set(tool.id, id);
                 const name = uniqueImportedName(tool.name, existingRestToolNames);
-                restToolNameMap.set(tool.name, name);
+                if (!restToolNameMap.has(tool.name)) restToolNameMap.set(tool.name, name);
+                newNameById.set(id, name);
                 return {
                     ...cloneJson(tool),
                     id,
@@ -759,15 +786,18 @@ export function ToolboxSettings() {
                 };
             });
 
-            for (const tool of importedCompositeTools) {
+            // 檔案裡有兩個同名或同編號的：各給各的，不共用
+            const compositeSlots = importedCompositeTools.map(tool => {
                 const id = createImportedToolId("composite");
-                compositeToolIdMap.set(tool.id, id);
-                compositeToolNameMap.set(tool.name, uniqueImportedName(tool.name, existingCompositeToolNames));
-            }
+                if (!compositeToolIdMap.has(tool.id)) compositeToolIdMap.set(tool.id, id);
+                const name = uniqueImportedName(tool.name, existingCompositeToolNames);
+                if (!compositeToolNameMap.has(tool.name)) compositeToolNameMap.set(tool.name, name);
+                newNameById.set(id, name);
+                return { id, name };
+            });
 
-            const nextCompositeTools = importedCompositeTools.map(tool => {
-                const id = compositeToolIdMap.get(tool.id) || createImportedToolId("composite");
-                const name = compositeToolNameMap.get(tool.name) || tool.name;
+            const nextCompositeTools = importedCompositeTools.map((tool, slot) => {
+                const { id, name } = compositeSlots[slot];
                 return {
                     ...cloneJson(tool),
                     id,
@@ -775,6 +805,12 @@ export function ToolboxSettings() {
                     name,
                     steps: (Array.isArray(tool.steps) ? tool.steps : []).map(step => {
                         const nextStep = cloneJson(step);
+                        // 內建能力、MCP 的動作名稱是固定的，不跟著匯入的同名工具改
+                        const kind = nextStep.toolType || "auto";
+                        const named = kind === "internal" || kind === "mcp" ? undefined
+                            : (nextStep.toolId ? newNameById.get(restToolIdMap.get(nextStep.toolId) || compositeToolIdMap.get(nextStep.toolId) || "") : undefined)
+                                || (kind !== "composite" ? restToolNameMap.get(nextStep.toolName ?? "") : undefined)
+                                || (kind !== "rest" ? compositeToolNameMap.get(nextStep.toolName ?? "") : undefined);
                         if (nextStep.toolId) {
                             const mappedToolId = restToolIdMap.get(nextStep.toolId) || compositeToolIdMap.get(nextStep.toolId);
                             if (mappedToolId) {
@@ -795,11 +831,7 @@ export function ToolboxSettings() {
                                 delete nextStep.serverId;
                             }
                         }
-                        if (nextStep.toolName) {
-                            nextStep.toolName = restToolNameMap.get(nextStep.toolName)
-                                || compositeToolNameMap.get(nextStep.toolName)
-                                || nextStep.toolName;
-                        }
+                        if (nextStep.toolName && named) nextStep.toolName = named;
                         return nextStep;
                     }),
                     enabled: tool.enabled !== false,
@@ -810,11 +842,11 @@ export function ToolboxSettings() {
                 };
             });
 
-            persistRestPackages([...nextRestPackages, ...restPackages]);
-            persistRest([...nextRestTools, ...restTools]);
-            persistMcp([...nextMcpServers, ...mcpServers]);
-            persistCompositePackages([...nextCompositePackages, ...compositePackages]);
-            persistComposite([...nextCompositeTools, ...compositeTools]);
+            if (nextRestPackages.length) persistRestPackages([...nextRestPackages, ...restPackages]);
+            if (nextRestTools.length) persistRest([...nextRestTools, ...restTools]);
+            if (nextMcpServers.length) persistMcp([...nextMcpServers, ...mcpServers]);
+            if (nextCompositePackages.length) persistCompositePackages([...nextCompositePackages, ...compositePackages]);
+            if (nextCompositeTools.length) persistComposite([...nextCompositeTools, ...compositeTools]);
 
             const count = nextRestPackages.length + nextRestTools.length + nextCompositePackages.length + nextCompositeTools.length + nextMcpServers.length;
             setToolboxImportMessage(`匯入完成：共匯入 ${count} 個工具設定。`);
@@ -1763,7 +1795,8 @@ export function ToolboxSettings() {
                                             setIsAuthorizing(true);
                                             const targetMcp = cloneJson(editMcp);
                                             if (isNewMcp) {
-                                                persistMcp([targetMcp, ...mcpServers]);
+                                                persistMcp([targetMcp, ...loadMcpServers()]);
+                                                newMcpAuthRef.current = targetMcp.id;
                                                 editOriginalRef.current = cloneJson(targetMcp);
                                                 setEditMcpId(targetMcp.id);
                                             }
@@ -1779,9 +1812,14 @@ export function ToolboxSettings() {
                                                     editOriginalRef.current = { ...original, ...authorized, url: targetMcp.url };
                                                 }
                                                 setDraftMcp(prev => prev?.id === targetMcp.id ? { ...prev, ...authorized } : prev);
+                                            } else if (!r.success && newMcpAuthRef.current === targetMcp.id) {
+                                                // 還沒按「建立」就先存的那筆：授權沒成功就收回，視窗裡填的留著
+                                                persistMcp(loadMcpServers().filter(s => s.id !== targetMcp.id));
+                                                setEditMcpId(null);
                                             } else {
                                                 setMcpServers(loadMcpServers());
                                             }
+                                            newMcpAuthRef.current = null;
                                             if (r.success) {
                                                 setMcpNotice({ title: "OAuth 授權成功", message: "已取得存取權杖，可以直接使用該 MCP 伺服器。" });
                                             } else {
@@ -1834,7 +1872,7 @@ export function ToolboxSettings() {
                             <div className="flex flex-col gap-1">
                                 <label className="menu-desc ml-1">執行模式</label>
                                 <Select
-                                    value={capability.mode}
+                                    value={capability.enabled ? capability.mode : "off"}
                                     onChange={e => setDraftInternal({ ...capability, mode: e.target.value as InternalCapabilityConfig["mode"], enabled: e.target.value !== "off" })}
                                 >
                                     <option value="off">關閉</option>
@@ -1974,6 +2012,9 @@ function CompositeStepsEditor({
         onChange(steps.filter((_, i) => i !== index));
     }
     function add() {
+        // 刪過中間的步驟後，照數量取名會跟現有的撞在一起
+        let number = steps.length + 1;
+        while (steps.some(step => step.saveAs === `step${number}`)) number += 1;
         onChange([
             ...steps,
             {
@@ -1982,7 +2023,7 @@ function CompositeStepsEditor({
                 toolName: "",
                 argsTemplate: "{}",
                 script: "",
-                saveAs: `step${steps.length + 1}`,
+                saveAs: `step${number}`,
             },
         ]);
     }
@@ -2071,25 +2112,33 @@ function FixedParamsEditor({
     keyPlaceholder?: string;
     valuePlaceholder?: string;
 }) {
-    const entries = Object.entries(params);
-    function update(oldKey: string, newKey: string, value: string) {
-        const next = { ...params }; if (oldKey !== newKey) delete next[oldKey]; next[newKey] = value; onChange(next);
-    }
-    function remove(key: string) { const next = { ...params }; delete next[key]; onChange(next); }
+    // 一列一列記著：兩列名稱打到一樣時，先留在畫面上，不讓其中一列的值不見
+    const [{ rows, last }, setRows] = useState<{ rows: [string, string][]; last: number }>(() => ({ rows: Object.entries(params), last: -1 }));
+    // 撞名時讓剛改的那列等著，原本就叫這個名字的照存
+    const kept = (list: [string, string][], edited: number) => list
+        .filter(([key], i) => i !== edited || !list.some((row, j) => j !== i && row[0] === key))
+        .filter(([key], i, all) => all.findIndex(row => row[0] === key) === i);
+    const same = (list: [string, string][]) => { const got = kept(list, last); return got.length === Object.keys(params).length && got.every(([key, value]) => params[key] === value); };
+    const entries = same(rows) ? rows : Object.entries(params);
+    const repeated = entries.find(([key], i) => entries.findIndex(row => row[0] === key) !== i)?.[0];
+    function commit(next: [string, string][], edited = -1) { setRows({ rows: next, last: edited }); onChange(Object.fromEntries(kept(next, edited))); }
+    const update = (at: number, key: string, value: string) => commit(entries.map((row, i) => i === at ? [key, value] : row), at);
+    const remove = (at: number) => commit(entries.filter((_, i) => i !== at));
 
     return (
         <div className="flex flex-col gap-2">
             {entries.map(([key, value], i) => (
                 <div key={i} className="flex gap-2 items-center">
                     {/* min-w-0：input 固有最小寬度 ~170px，不放開的話兩個輸入框會把窄彈窗撐出橫向滾動 */}
-                    <Input className="flex-1 min-w-0" value={key} placeholder={keyPlaceholder} onChange={e => update(key, e.target.value, value)} />
+                    <Input className="flex-1 min-w-0" value={key} placeholder={keyPlaceholder} onChange={e => update(i, e.target.value, value)} />
                     <Input className="flex-[2] min-w-0" value={value} placeholder={valuePlaceholder}
                         type={key.toLowerCase().includes("key") || key.toLowerCase().includes("token") || key.toLowerCase().includes("secret") ? "password" : "text"}
-                        onChange={e => update(key, key, e.target.value)} />
-                    <button onClick={() => remove(key)} className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="刪除"><Trash2 size={13} /></button>
+                        onChange={e => update(i, key, e.target.value)} />
+                    <button onClick={() => remove(i)} className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="刪除"><Trash2 size={13} /></button>
                 </div>
             ))}
-            <button onClick={() => onChange({ ...params, [""]: "" })} className="ui-link-btn self-start flex items-center gap-1">
+            {repeated !== undefined && <span className="menu-desc" role="alert">{repeated ? `「${repeated}」已經有了，剛改的這一列還沒存，換個名稱` : "還有一列沒填名稱，先填好"}</span>}
+            <button onClick={() => { if (!entries.some(([key]) => key === "")) commit([...entries, ["", ""]]); }} className="ui-link-btn self-start flex items-center gap-1">
                 <Plus size={14} /> 新增
             </button>
         </div>
