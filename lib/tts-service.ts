@@ -18,8 +18,27 @@ export function resolveVoiceConfig(characterId: string, appId?: ContentAppId): V
     return configs.find(c => c.id === slot.voiceConfigId) || null;
 }
 
+/** 幾句一起唸時，句子中間停多久（秒） */
+const PIECE_PAUSE = 0.5;
+
+/**
+ * 幾句接成一段送出去。MiniMax 用官方的停頓標記 <#秒數#>（t2a_v2 各模型都有寫）：
+ * 只能放在兩段唸得出聲的字中間，而且不能連著放，所以只有標點的那句直接接上。其他服務用換行。
+ */
+export function joinSpeechPieces(pieces: readonly string[], provider: string): string {
+    const speakable = (text: string) => /[\p{L}\p{N}]/u.test(text);
+    let out = "";
+    for (const piece of pieces.map(text => text.trim()).filter(Boolean)) {
+        if (!out) out = piece;
+        else if (provider !== "Minimax") out += `\n${piece}`;
+        else out += speakable(out) && speakable(piece) ? `<#${PIECE_PAUSE}#>${piece}` : piece;
+    }
+    return out;
+}
+
 /**
  * Synthesize speech from text using the given voice config.
+ * text 給好幾句時，中間停一下、合成一次。
  * Returns an audio Blob (mp3/wav) or null if synthesis failed.
  *
  * Supported providers:
@@ -27,13 +46,13 @@ export function resolveVoiceConfig(characterId: string, appId?: ContentAppId): V
  * - OpenAI: REST API → binary audio blob
  */
 export async function synthesizeSpeech(
-    text: string,
+    input: string | readonly string[],
     voiceConfig: VoiceApiConfig,
     options?: { emotion?: string },
 ): Promise<Blob | null> {
-    if (!text.trim()) return null;
-
     const provider = voiceConfig.provider;
+    const text = typeof input === "string" ? input : joinSpeechPieces(input, provider);
+    if (!text.trim()) return null;
 
     if (provider === "Minimax") {
         return synthesizeMinimax(text, voiceConfig, options?.emotion);
@@ -69,9 +88,10 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = TTS_
 
 // ── Minimax TTS ─────────────────────────────────────
 
-// MiniMax voice_setting.emotion 支援的取值（speech-01-turbo/hd、speech-02-turbo/hd 等）。
+// voice_setting.emotion 可以指定的情緒。不傳時 MiniMax 會照文字自己選最自然的（官方文件），
+// neutral 不在官方的選項裡、送出去等於不讓它選，所以遇到 neutral 一律不送。
 const MINIMAX_EMOTIONS = new Set([
-    "happy", "sad", "angry", "fearful", "disgusted", "surprised", "calm", "neutral", "fluent",
+    "happy", "sad", "angry", "fearful", "disgusted", "surprised", "calm", "fluent",
 ]);
 
 const MINIMAX_SPEED_MIN = 0.5;

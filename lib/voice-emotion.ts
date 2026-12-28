@@ -1,18 +1,14 @@
 // lib/voice-emotion.ts — 語音條合成用情緒判斷（純函數，不依賴任何模組）
 //
-// 2026-12-13 06:06 停用：實測證明 emotion 參數本身就是問題。打電話不帶 emotion
-// 聽起來完美；語音條帶 happy 太誇張、帶 calm 還是像唸稿。所以現在一律回 neutral，
-// 讓語音條合成和打電話完全一樣（同模型、同聲音、同速度、不帶 emotion），只靠文字
-// 本身（預設的說話方式＋語音世界書）帶語氣。VOICE_EMOTION_KEYWORDS 對應表留著，
-// 以後如果想再啟用情緒，拿掉 detectSpeechEmotion 裡的 early return 就好。
-//
-// 只給語音條用（components/chat/message-bubble.tsx 的 synthesizeVoiceForMessage）。
-// 通話的合成不走這裡，不要在其他地方呼叫。
+// 現在沒有地方用它。MiniMax 官方文件寫明：不傳 voice_setting.emotion 時，模型會照文字
+// 自己選最自然的情緒；指定了就照指定的唸。所以語音條、電話、劇情、漫卷都不傳，
+// 語氣靠文字本身。以前語音條把這裡回的 "neutral" 真的送出去，等於不讓模型選，
+// 聽起來才會平；neutral 也不在官方的選項裡（tts-service 遇到 neutral 一律不送）。
+// 對應表留著，只有確定要指定情緒時才用得到。
 //
 // 改對應表的方法：VOICE_EMOTION_KEYWORDS 按優先順序排，先命中先贏；要加詞就往
-// 對應情緒的陣列裡加（繁簡都寫，模型偶爾會寫簡體）。合法情緒只有下面九個
-//（MiniMax voice_setting.emotion；寫其他的會被 tts-service 過濾掉，不會出錯，
-// 只是等於沒傳）。
+// 對應情緒的陣列裡加（繁簡都寫，模型偶爾會寫簡體）。neutral 以外的才會真的送出去
+//（MiniMax voice_setting.emotion；其他的會被 tts-service 過濾掉，等於沒傳）。
 export type MinimaxEmotion =
     | "happy"
     | "sad"
@@ -24,7 +20,7 @@ export type MinimaxEmotion =
     | "neutral"
     | "fluent";
 
-/** 預設情緒：neutral，和打電話一樣不帶情緒參數。 */
+/** 預設：neutral 代表不指定，tts-service 不會送出去。 */
 export const DEFAULT_VOICE_EMOTION: MinimaxEmotion = "neutral";
 
 // 優先順序：強烈的情緒先贏。
@@ -71,9 +67,8 @@ const VOICE_EMOTION_KEYWORDS: { emotion: MinimaxEmotion; keywords: string[] }[] 
 ];
 
 /**
- * 按訊息文字判斷 MiniMax 合成情緒。目前一律回 neutral（見檔案頂部說明）：
- * 舊語音存的情緒是 happy/calm，和 neutral 不同，下次點播會重新合成一次，
- * 之後就穩定用 neutral。對應表留著，要再啟用時拿掉下面這行 early return。
+ * 按訊息文字判斷情緒。目前一律回 neutral＝不指定（見檔案頂部說明），沒有人呼叫。
+ * 已經合成好的語音條照放，不拿存著的情緒決定要不要重做。
  */
 export function detectSpeechEmotion(text: string): MinimaxEmotion {
     void text;
