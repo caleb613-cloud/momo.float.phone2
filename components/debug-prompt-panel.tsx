@@ -397,14 +397,14 @@ export function DebugPromptPanel() {
             } else {
                 const latestMessages = loadChatMessages(activeChatSession.id);
                 if (activeChatSession.isGroup) {
-                    await previewGroupPromptRequestSnapshot(activeChatSession, latestMessages);
+                    await previewGroupPromptRequestSnapshot(activeChatSession, latestMessages, { paceMarks: true });
                 } else {
                     await previewPromptRequestSnapshot(
                         activeChatSession,
                         latestMessages,
                         followUpMode
-                            ? { followUpAuto: true, appTags: ["chat", "text", "followup"] }
-                            : { appTags: ["chat", "text"] }
+                            ? { followUpAuto: true, appTags: ["chat", "text", "followup"], paceMarks: true }
+                            : { appTags: ["chat", "text"], paceMarks: true }
                     );
                 }
             }

@@ -60,6 +60,8 @@ import { ChatRulesUpdateItem } from "./chat-rules-update-item";
 import { OfflineRulesUpdateItem } from "./offline-rules-update-item";
 import { MoodTrackItem } from "./mood-track-item";
 import { GroupTopicItem } from "./group-topic-item";
+import { dropReveal } from "@/lib/reveal-queue";
+import { SessionTypingSpeed } from "@/components/chat/typing-speed-section";
 import { SessionChatSoundsSection } from "@/components/chat/session-chat-sounds";
 import { FloatInviteSection } from "@/components/chat/float-invite-section";
 import { AutoScheduleSection } from "@/components/chat/auto-schedule-section";
@@ -873,6 +875,7 @@ export function ChatSettingsPanel({
     };
 
     const handleClearHistory = () => {
+        dropReveal(session.id);
         clearOnlineChatMessages(session.id);
         setShowConfirmClear(false);
     };
@@ -1509,7 +1512,7 @@ export function ChatSettingsPanel({
                             <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.api} />
                             <div className="menu-label-group">
                                 <span className="menu-label">線上串流生成</span>
-                                <span className="menu-desc">僅目前對話：線上 AI 回覆邊生成邊顯示；關閉則整段返回</span>
+                                <span className="menu-desc">僅目前對話：線上 AI 回覆邊生成邊顯示，打字速度就不會用到；關閉則整段返回</span>
                             </div>
                             <div className="menu-right">
                                 <Toggle
@@ -1590,6 +1593,8 @@ export function ChatSettingsPanel({
                         </button>
                     </>
                 </div>
+
+                <SessionTypingSpeed session={session} accent={CONTENT_APP_ACCENTS.chat} onUpdate={updateSession} />
 
                 {/* 角色專屬提示音：私聊單獨設定，優先於全域聊天資訊 */}
                 {!session.isGroup && (

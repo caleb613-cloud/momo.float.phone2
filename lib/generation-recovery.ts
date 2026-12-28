@@ -6,7 +6,8 @@ import { appendChatOfflineTurn, loadChatOfflineTurns, parseOfflineResponse } fro
 import { PARTIAL_REPLY_NOTICE, keepPartialOffline } from "./chat-engine";
 import { loadCharacters } from "./character-storage";
 import { loadChatMessages, loadChatSessions, pushChatMessage, type ChatMessage, type ChatSession } from "./chat-storage";
-import { parseAIResponse } from "./rich-message-parser";
+import { stripPaceMarks } from "./pace-mark";
+import { parseAIResponse, type ParsedMessagePart } from "./rich-message-parser";
 import { parseAndSaveResponse } from "./follow-up-service";
 import { giveBackInput, takeInterruptedGenerations, trimPartialReply, type GenerationJournalEntry } from "./generation-journal";
 import { parseGroupChatResponse } from "./group-chat-engine";
@@ -23,27 +24,43 @@ export const INTERRUPTED_EMPTY_NOTICE = "⚠️ 上次的回覆還沒收到，Ap
 type Segment = { text: string; senderCharacterId?: string; senderName?: string };
 
 /** 只在聊天裡做一次的動作（收紅包、來電…）：前面存的時候已經做過，不補 */
-const ACTION_TYPES = new Set(["voice_call", "video_call", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "accept_payment_request", "decline_payment_request", "group_admin_notice", "poke"]);
+const ACTION_TYPES = new Set(["voice_call", "video_call", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "accept_payment_request", "decline_payment_request", "group_admin_notice"]);
+
+/** 聊天室存的時候換過字的（拍一拍、點歌）：換成一樣的再比，也照那樣補 */
+function asShown(part: ParsedMessagePart, speaker: string, background: boolean): ParsedMessagePart {
+    if (part.mediaType === "poke") {
+        const pokeSender = (part.mediaData?.pokeSender === "我" ? speaker : part.mediaData?.pokeSender) || speaker;
+        const pokeTarget = part.mediaData?.pokeTarget || "你";
+        return { content: `${pokeSender} 拍了拍 ${pokeTarget}`, mediaType: "poke", mediaData: { pokeSender, pokeTarget } };
+    }
+    const song = part.mediaType === "music" && !background ? part.mediaData?.musicTitle || part.mediaData?.label : undefined;
+    return song ? { content: `[音樂:${song}]` } : part;
+}
 
 /** 把一段回覆存成訊息；存到一半才中斷的，只補還沒存進去的那幾條。 */
-async function saveSegment(sessionId: string, segment: Segment, createdAt: number, alreadySaved: ChatMessage[]): Promise<void> {
+async function saveSegment(sessionId: string, segment: Segment, createdAt: number, alreadySaved: ChatMessage[], batch?: GenerationJournalEntry["batch"]): Promise<void> {
     const saved = alreadySaved.filter(item => item.senderCharacterId === segment.senderCharacterId || !segment.senderCharacterId);
     const iso = (offset: number) => new Date(createdAt + offset).toISOString();
     if (saved.length === 0) {
-        await parseAndSaveResponse(segment.text, sessionId, 0, undefined, [], {
+        await parseAndSaveResponse(segment.text, sessionId, 0, batch?.followUpIndex, [], {
             silent: true,
             createdAt: iso(0),
+            responseBatchId: batch?.id,
             senderCharacterId: segment.senderCharacterId,
             senderName: segment.senderName,
         });
         return;
     }
     const rest = [...saved];
-    const batch = saved[0].responseBatchId;
-    parseAIResponse(segment.text, [], { splitLines: true }).parts.forEach((part, index) => {
-        const done = rest.findIndex(item => item.content.trim() === part.content.trim());
+    const batchId = saved[0].responseBatchId;
+    const session = loadChatSessions().find(item => item.id === sessionId);
+    const speaker = segment.senderName || loadCharacters().find(item => item.id === session?.contactId)?.name || "對方";
+    // 一則則出現隔了好幾秒：補的要接在前面那則後面，不能照收到的時間插到中間
+    let after = createdAt;
+    parseAIResponse(segment.text, [], { splitLines: true }).parts.map(part => asShown(part, speaker, Boolean(batch))).forEach(part => {
+        const done = rest.findIndex(item => item.content.trim() === part.content.trim() || (part.mediaType === "poke" && item.mediaType === "poke"));
         // 存好的一則只抵一個位置：同一個人後面又說了一樣的，照樣補
-        if (done >= 0) { const [used] = rest.splice(done, 1); alreadySaved.splice(alreadySaved.indexOf(used), 1); return; }
+        if (done >= 0) { const [used] = rest.splice(done, 1); after = Math.max(after, Date.parse(used.createdAt) || 0); alreadySaved.splice(alreadySaved.indexOf(used), 1); return; }
         if (ACTION_TYPES.has(part.mediaType ?? "") || (!part.content.trim() && !part.mediaType)) return;
         pushChatMessage({
             sessionId,
@@ -51,11 +68,12 @@ async function saveSegment(sessionId: string, segment: Segment, createdAt: numbe
             content: part.content,
             mediaType: part.mediaType,
             mediaData: part.mediaData,
-            createdAt: iso(index + 1),
-            responseBatchId: batch,
+            createdAt: new Date(after += 1).toISOString(),
+            responseBatchId: batchId,
             rawResponseText: segment.text,
             senderCharacterId: segment.senderCharacterId,
             senderName: segment.senderName,
+            ...(batch?.followUpIndex ? { followUpIndex: batch.followUpIndex } : {}),
         });
     });
 }
@@ -63,13 +81,13 @@ async function saveSegment(sessionId: string, segment: Segment, createdAt: numbe
 async function recoverChat(entry: GenerationJournalEntry, session: ChatSession): Promise<void> {
     const complete = entry.receivedAt !== undefined;
     // 夾著的信沒收完就不算，也不能露在泡泡或可以改的原文裡
-    const text = takeLetterFromReply(complete ? entry.text : trimPartialReply(entry.text), { asked: !session.isGroup }).cleaned;
+    const text = takeLetterFromReply(stripPaceMarks(complete ? entry.text : trimPartialReply(entry.text), true), { asked: !session.isGroup }).cleaned;
     const baseAt = entry.receivedAt ?? entry.startedAt + 1_000;
     const notice = (content: string) => pushChatMessage({ sessionId: session.id, role: "system", content, mediaType: "tool_notice", createdAt: new Date(baseAt - 1).toISOString() });
     const needNotice = (!complete || entry.partial === true)
         && !loadChatMessages(session.id).some(item => item.content === PARTIAL_REPLY_NOTICE && Date.parse(item.createdAt) >= entry.startedAt);
     const saved = complete
-        ? loadChatMessages(session.id).filter(item => item.role === "assistant" && Date.parse(item.createdAt) >= baseAt - 5)
+        ? loadChatMessages(session.id).filter(item => item.role === "assistant" && (entry.batch ? item.responseBatchId === entry.batch.id : Date.parse(item.createdAt) >= baseAt - 5))
         : [];
     if (!text.trim()) {
         // 他主動傳的沒收到就算了；開了離線推送時雲端會接手補上，也不用說
@@ -78,6 +96,10 @@ async function recoverChat(entry: GenerationJournalEntry, session: ChatSession):
     }
     // 已經有前半段了：雲端那份保險撤掉，免得又送一次
     cancelBailoutKey(`reply:${session.id}`);
+    if (entry.batch) {
+        await saveSegment(session.id, { text, senderCharacterId: entry.batch.senderCharacterId, senderName: entry.batch.senderName }, baseAt, saved, entry.batch);
+        return;
+    }
     if (!session.isGroup) {
         if (needNotice) notice(INTERRUPTED_PARTIAL_NOTICE);
         await saveSegment(session.id, { text }, baseAt, saved);
