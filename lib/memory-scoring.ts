@@ -2,6 +2,7 @@
 // Pure helpers for memory retrieval and summarization: scoring, tolerant JSON parsing, de-duplication.
 // No browser or storage access here, so these can be checked in isolation.
 
+import { isHowKnown, mergeHowKnown } from "./memory-how-known";
 import type { MemoryCategory, MemoryEntry } from "./memory-types";
 import { memoryEventIso } from "./memory-event-time";
 import { isMemoryCategory } from "./memory-types";
@@ -442,6 +443,8 @@ export type SummaryItem = {
     aboutUser?: boolean;
     proof?: ProofRef[];
     withoutUser?: string;
+    /** 怎麼知道的（見 memory-how-known） */
+    howKnown?: string;
 };
 
 export type ProofRef = { code: string; quote: string };
@@ -545,7 +548,7 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
         items.push({ content, importance, category, tags, ...(room ? { room } : {}), ...(mood ? { mood } : {}), ...(pinDays ? { pinDays } : {}), ...(correct ? { correct } : {}),
             ...(sameEvent ? { sameEvent } : {}), ...(sameEventNew ? { sameEventNew } : {}), ...(eventTitle ? { eventTitle } : {}),
             ...(date ? { date } : {}), ...(entities.length ? { entities } : {}),
-            ...(about === undefined ? {} : { aboutUser: about }), ...(proof.length ? { proof } : {}), ...(typeof record.without_user === "string" ? { withoutUser: record.without_user.trim() } : {}) });
+            ...(about === undefined ? {} : { aboutUser: about }), ...(proof.length ? { proof } : {}), ...(typeof record.without_user === "string" ? { withoutUser: record.without_user.trim() } : {}), ...(isHowKnown(typeof record.source === "string" ? record.source.trim() : "") ? { howKnown: (record.source as string).trim() } : {}) });
         itemNo.set(rawIndex + 1, items.length);
     }
     // 只有跟著訊息改寫的（見 memory-revise）也算讀得懂：沒有新的要記
@@ -640,6 +643,8 @@ export function mergeDuplicateInto(base: MemoryEntry, item: SummaryItem, now: nu
         if (item.room === "hopes" && !metadata.hopeState) metadata.hopeState = "active";
     }
     if (item.mood && !isMemoryMood(metadata.mood)) metadata.mood = item.mood;
+    const howKnown = mergeHowKnown(metadata.howKnown, isHowKnown(item.howKnown) ? item.howKnown : undefined);
+    if (howKnown) metadata.howKnown = howKnown;
     // 又被提到一次：記下印證次數與時間（常駐認知整理時拿來算條目被印證幾次）
     metadata.confirmed = Math.max(1, Math.floor(Number(metadata.confirmed) || 1)) + 1;
     metadata.confirmedAt = iso;

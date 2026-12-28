@@ -2056,8 +2056,11 @@ function executeCalendarDeleteTool(args: Record<string, unknown>, characterId: s
     const found = findCalendarItemByArgs(args, "character", characterId);
     if (!found) return calendarToolFailure("取消日程", "未找到匹配的日程", "未找到要取消的日程");
 
-    deleteCalendarScheduleItem("character", characterId, found.weekStart, found.item.id);
-    syncSharedSchedule(characterId, found.item, null);
+    // 她說取消、已經標好的約定留在日曆上：她說沒取消時才恢復得回來
+    if (!found.item.cancelled) {
+        deleteCalendarScheduleItem("character", characterId, found.weekStart, found.item.id);
+        syncSharedSchedule(characterId, found.item, null);
+    }
     return {
         name: "取消日程",
         success: true,
@@ -2189,6 +2192,7 @@ function formatCalendarItemForTool(item: CalendarScheduleItem, ownerId?: string)
         emoji: item.emoji || "",
         source: item.source,
         ...(item.kind === "meetup" || item.agreed ? { agreed: true } : {}),
+        ...(item.cancelled ? { cancelled: true } : {}),
         ...(ownerId && isUnagreedUserPlan(item, loadUserPlanContext(ownerId)) ? { note: "只是他的打算，還沒跟使用者約好" } : {}),
     };
 }

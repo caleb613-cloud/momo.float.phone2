@@ -3,6 +3,8 @@
 // Trigger: every N events (configurable). Short-term events are NOT deleted after summarization.
 
 import { NO_MATERIAL_MESSAGE } from "./memory-types";
+import { contentWithNotes, howKnownField, isHowKnown, mergeHowKnown, settleHowKnown } from "./memory-how-known";
+import { markPastMemories } from "./her-corrections";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
 import { firstTemperamentSection, temperamentFromSummary } from "./memory-temperament";
 import { memoryPeopleSection } from "./memory-people";
@@ -135,7 +137,7 @@ async function pickRelatedMemories(
 /** 劇情、漫卷、小劇場、共創、跑團寫進時間軸時帶的標記 */
 const FICTION_MARK = "故事情節，不是真的發生";
 
-export function buildSummaryAppendix(promptTemplate: string, relatedText: string, context: { persona?: string; user?: string; fiction?: boolean; reading?: boolean } = {}): string {
+export function buildSummaryAppendix(promptTemplate: string, relatedText: string, context: { userName?: string; persona?: string; user?: string; fiction?: boolean; reading?: boolean } = {}): string {
     const lines: string[] = [];
     if (context.fiction) lines.push(`事件記錄裡標了「${FICTION_MARK}」的，是一起寫或一起玩的故事：記成「我們一起寫／玩了什麼故事」，不要當成現實發生過的事；故事裡的事不要拿來糾正舊記憶。`);
     if (context.reading) lines.push("前面標了「共讀《書名》」的，是一起看那本書時說的話：記成對那本書的看法，並寫出書名；書裡人物做的事、照書裡口氣講的話，禁止當成使用者自己現在的事。");
@@ -150,6 +152,7 @@ export function buildSummaryAppendix(promptTemplate: string, relatedText: string
     if (!/same_event/i.test(promptTemplate)) fields.push("- same_event：這條跟上面某條舊記憶明確是同一件事（同一次約會、同一場吵架、同一個計畫的後續）才填那條的代號（例如 \"M2\"）；跟這次輸出裡前面某一條是同一件事，填 \"#\" 加那條的序號（從 1 數，例如 \"#1\"）；並在 event 寫這件事的名稱（12 字內）；只是相似或提到同一個人不算，不確定就不要填");
     if (!/\bdate\b/i.test(promptTemplate)) fields.push("- date：這件事是哪一天發生的（YYYY-MM-DD，照事件記錄裡的時間；跨好幾天寫最後那天；看不出來就不填）");
     if (!/entities/i.test(promptTemplate)) fields.push("- entities：這條提到的人名、寵物名、地名、作品名等專有名稱，原樣照寫，最多 12 個；沒有就不填");
+    if (!/\bsource\b/i.test(promptTemplate)) fields.push(howKnownField(context.userName ?? "使用者"));
     if (!/\bcorrect\b/i.test(promptTemplate)) fields.push("- 如果事件記錄清楚顯示上面某條舊記憶記錯了或已經改變，可以寫一條糾正：content 寫正確的現況，correct 填那條的代號（例如 \"M3\"）；最多 2 條，沒把握就不要糾正");
     if (!/json/i.test(promptTemplate)) {
         fields.push(`- importance：1（瑣碎）到 5（非常重要）的整數；category 只能從這些分類代號選一個：${MEMORY_CATEGORIES.map(item => item.id).join("、")}；tags：1-3 個簡短關鍵詞`);
@@ -209,7 +212,7 @@ async function summarizeChunk(
     const embeddingApiConfig = config.vectorRecallEnabled ? resolveAuxiliaryApiConfig("embeddingApiConfigId") : null;
     const canEmbed = Boolean(embeddingApiConfig && resolveEmbeddingModel(embeddingApiConfig));
     const related = await pickRelatedMemories(characterId, existingLongTerm, eventsText, embeddingApiConfig);
-    const relatedText = related.length ? related.map((entry, i) => `[M${i + 1}] ${memoryEventDateKey(entry, context.timeZone)}：${entry.content}`).join("\n") : "（沒有）";
+    const relatedText = related.length ? related.map((entry, i) => `[M${i + 1}] ${memoryEventDateKey(entry, context.timeZone)}：${contentWithNotes(entry)}`).join("\n") : "（沒有）";
     // 自訂提示詞缺的新欄位另外附在後面；預設提示詞什麼都不附
     let loreCache: string | undefined;
     const lore = () => (loreCache ??= memoryWorldBookText(characterId, eventsText));
@@ -223,6 +226,7 @@ async function summarizeChunk(
             ? undefined
             : withNames([personaText.trim(), lore() ? `世界設定：\n${lore()}` : ""].filter(Boolean).join("\n\n")),
         user: context.user,
+        userName: context.userName,
         fiction: eventsText.includes(FICTION_MARK),
         reading: chunk.some(entry => /^\[共讀《/.test(entry.content)),
     });
@@ -316,6 +320,8 @@ async function summarizeChunk(
             }
             return;
         }
+        // 他寫明是自己猜的、只是沒有人說過：照猜的存，送出時會寫明是猜的
+        if (items[index].howKnown === "guess" && /沒有附上你說的話/.test(result.reason)) { items[index] = { ...items[index], correct: undefined }; return; }
         const own = ownPart(items[index], proofContext);
         refused.set(index, { reason: result.reason, original: items[index].content });
         if (own) items[index] = { ...items[index], content: own, correct: undefined };
@@ -398,6 +404,8 @@ async function summarizeChunk(
         for (const entry of chunk) if (sources[index].includes(entry.id)) counts.set(entry.sourceApp, (counts.get(entry.sourceApp) ?? 0) + 1);
         return ([...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? dominantSource) as MemoryEntry["sourceApp"];
     };
+    // 怎麼知道的：模型標的照出處再核一次，併進舊記憶時也用核過的
+    items.forEach((item, index) => { items[index] = { ...item, howKnown: settleHowKnown({ said: item.howKnown, content: item.content, story: story.has(index), proof: proofOf(index), sources: sources[index], events: chunk, names: [context.userName, "對方", context.she] }) }; });
     const buildNew = (index: number, item: SummaryItem, embedding: number[] | undefined): MemoryEntry => {
         const itemDate = resolveItemDate(item.date, earliest, latest, context.timeZone);
         // 模型沒寫日期（或寫的離這批太遠）：當成這批最後發生的，補整理很久以前的聊天才不會變成今天的事
@@ -425,6 +433,7 @@ async function summarizeChunk(
                 eventAt,
                 ...(item.entities?.length ? { entities: item.entities } : {}),
                 ...(sources[index].length ? { sourceMessageIds: sources[index] } : {}),
+                ...(item.howKnown ? { howKnown: item.howKnown } : {}),
                 ...(proofOf(index).length ? { proof: proofOf(index) } : {}),
                 sourceSessionIds,
                 batchId,
@@ -467,6 +476,7 @@ async function summarizeChunk(
                     updatedAt: now,
                     metadata: {
                         ...(current.metadata ?? {}),
+                        ...(mergeHowKnown(current.metadata?.howKnown, isHowKnown(item.howKnown) ? item.howKnown : undefined) ? { howKnown: mergeHowKnown(current.metadata?.howKnown, isHowKnown(item.howKnown) ? item.howKnown : undefined) } : {}),
                         correctedFrom: current.metadata?.correctedFrom ?? current.content,
                         // 搬來的記憶被聊天糾正過：整批移除搬家時保留
                         ...(current.metadata?.origin === "import" ? { confirmedOutsideImport: now } : {}),
@@ -594,6 +604,11 @@ async function summarizeChunk(
         console.warn("[MemorySummarizer] save failed, batch kept for retry:", error);
         return { success: false, error: `記憶寫入失敗，這批內容會在下次自動重試（${error instanceof Error ? error.message : String(error)}）` };
     }
+
+    // 她改口、取消了的：以前那幾條標成過去（字不改、不刪），新存的就是現況。不另外呼叫；標不上下次再標
+    try {
+        for (const [id, change] of markPastMemories(characterId, everything)) await patchMemoryEntry(id, change);
+    } catch (error) { console.warn("[MemorySummarizer] past marks skipped:", error); }
 
     addUnproven(characterId, [...refused].filter(([index]) => !(sources[index].length > 0 && sources[index].every(id => removedMeanwhile.has(id)))).map(([index, { reason, original }]): UnprovenMemory => {
         const { proof: _proof, ...metadata } = buildNew(index, items[index], undefined).metadata ?? {};

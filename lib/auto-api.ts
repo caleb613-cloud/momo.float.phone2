@@ -80,7 +80,7 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
   const cares = people(id => care.periodCareEnabled && care.periodCareCharacterIds.includes(id) ? 1 : 0);
   const aftertalks = people(id => isAftertalkOn(id) ? 1 : 0), aftertalkCap = getAftertalkCap(), aftertalkUsed = aftertalkUsedLately(7);
   const calendar = loadCalendarConfig();
-  const reminders = loadIdleReconnectRules().length + loadTimedWakeSchedules().length;
+  const reminders = loadIdleReconnectRules().length + loadTimedWakeSchedules().filter(item => !item.cancelled).length;
   const tasks = loadCustomAppTasks().length;
   const cap = loadCloudDailyCap();
   const followUp = loadFollowUpConfig();
