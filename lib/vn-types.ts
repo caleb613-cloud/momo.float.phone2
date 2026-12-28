@@ -26,6 +26,7 @@ export type VnBeat = {
 
 export type VnChapterMeta = {
   id: string;
+  /** 固定的編號，訊息用它認章；前面的章刪掉也不變。畫面上的第幾章看排在第幾個 */
   index: number;
   title: string;
   subtitle?: string;
@@ -47,7 +48,10 @@ export type VnSession = {
   characterId: string;
   updatedAt: string;
   chapters: VnChapterMeta[];
+  /** 目前這章的編號（對 VnChapterMeta.index） */
   activeChapterIndex: number;
+  /** 下一章要用的編號；刪過章才有，刪掉的編號不再用 */
+  nextChapterIndex?: number;
   lastMessageId?: string;
   lastMessagePreview?: string;
   layoutPrefs?: VnLayoutPrefs;

@@ -6,6 +6,7 @@ import { assertCharacterHere } from "./gone";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
 import { appWorldBooks, privateChatShared, recentPrivateChat, recentPrivateChatLines } from "./app-character-context";
+import { keepUnreadableSave } from "./keep-unreadable";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
@@ -22,7 +23,7 @@ import { buildDreamWakeReality, dreamWakeMaxChars, dreamWakeRules } from "./drea
 import { fillCardNames } from "./user-macro";
 import { loadCharacterWorldGroups } from "./character-world-storage";
 import { LLM_CUT_MESSAGES, llmCutReason } from "./llm-cut";
-import { DREAMS_KEY, DREAM_ADULT_RULE, dreamCastLines, dreamOddnessLines, dreamOddnessShort, dreamDirectionLabel, dreamDirectionLines, dreamIdentityRule, drawDreamPlan, dreamChatUse, lastDreamWake, recentDreamLines, type DreamCast, type DreamChatUse, type DreamDirection, type DreamOddness, type DreamPlan } from "./dream-variety";
+import { DREAMS_KEY, dreamCastLines, dreamOddnessLines, dreamOddnessShort, dreamDirectionLabel, dreamDirectionLines, dreamIdentityRule, drawDreamPlan, dreamChatUse, lastDreamWake, recentDreamLines, type DreamCast, type DreamChatUse, type DreamDirection, type DreamOddness, type DreamPlan } from "./dream-variety";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
 
 export { DREAMS_KEY };
@@ -223,10 +224,11 @@ export function loadDreams(): Dream[] {
   try {
     const raw = kvGet(DREAMS_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? (parsed as Dream[]) : [];
-  } catch {
-    return [];
-  }
+    if (Array.isArray(parsed)) return parsed as Dream[];
+  } catch { /* 下面把原文留一份 */ }
+  // 讀不懂：原文另外留著，之後存新的夢才不會蓋掉
+  keepUnreadableSave(DREAMS_KEY);
+  return [];
 }
 
 function saveDreams(dreams: Dream[]): void {
@@ -442,7 +444,6 @@ export async function generateDream(characterId: string, style: "inner" | "actio
     "- 共 12 到 18 個片段，有開場、發展、轉折、醒來前的收尾；以【字幕】的敘述和對白為主，照順序連起來讀就是這場夢的故事；【詩】和【記憶】可以沒有，禁止各超過兩個；留白一到三次",
     "- 所有片段都在同一場夢裡：世界、身分、年代一致；怪不怪、怪到哪裡，照上面【這場夢有多怪】",
     dreamIdentityRule({ direction }, names),
-    DREAM_ADULT_RULE,
     "- 字幕可以是旁白（沒有名字）或對白（名字：話）；對白是夢裡的人說的新話，不是聊天紀錄的回放",
     "- 不提「聊天紀錄」「訊息」「前幾天的對話」，不用引號引用聊天原句；旁白不跳出來解說夢不合邏輯",
     "- 全部用台灣繁體中文，語氣貼近你的性格，不要說「夢裡」「我夢到」這類旁白",
@@ -491,7 +492,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
           ]
         : ["只輸出醒來這一段的正文：台灣繁體中文，不要標題、標籤或說明。"];
       const extra = await simpleLLMCall(apiConfig, [
-        { role: "system", content: [`你是「${name}」。`, ...(realWorld ? ["", realWorld] : []), "", `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`, "", PLAIN_TALK_RULE, ...(house ? ["", house] : []), ...(unfinished ? ["", ...planLines, "", dreamIdentityRule(plan, names)] : []), "", DREAM_ADULT_RULE, "", "醒來那段的寫法：", ...wakeRules, "", ...output].join("\n") },
+        { role: "system", content: [`你是「${name}」。`, ...(realWorld ? ["", realWorld] : []), "", `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`, "", PLAIN_TALK_RULE, ...(house ? ["", house] : []), ...(unfinished ? ["", ...planLines, "", dreamIdentityRule(plan, names)] : []), "", "醒來那段的寫法：", ...wakeRules, "", ...output].join("\n") },
         { role: "user", content: toneAfter(`你剛做了這場夢（醒來後只剩殘影）${unfinished ? "，結尾還沒寫完" : ""}：\n${dreamText}\n\n${moodMissing ? "" : `夢的情緒：${parsed.wake.label}\n`}請${unfinished ? "把夢收住，再" : ""}寫${name}醒來之後。`) },
       ], { temperature: 0.95, label: `${name}・夢醒` });
       if (!extra.error && extra.content) {

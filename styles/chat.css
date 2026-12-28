@@ -4786,6 +4786,13 @@
   z-index: 10;
   transition: opacity 0.25s ease-out;
 }
+.reading-app-surface .reading-header-top > .reading-immersive-page {
+  left: auto;
+  right: 24px;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
 .reading-footer-actions {
   width: 100%;
   display: flex;
@@ -4973,7 +4980,7 @@
   text-align-last: left;
 }
 .reading-line-gap {
-  height: 20px;
+  height: var(--reading-paragraph-gap, 20px);
   flex: 0 0 auto;
 }
 .reading-page-container {
@@ -5260,8 +5267,10 @@
   touch-action: pan-y;
 }
 .reading-scroll-block {
-  margin-bottom: 14px;
+  margin-bottom: var(--reading-paragraph-gap, 14px);
 }
+/* 內容變動時由閱讀器照字放回原位，瀏覽器不要再補一次 */
+.reading-page-margin { padding-inline: var(--reading-page-margin, 16px); overflow-anchor: none; }
 
 .chat-bilingual-prompt-dialog {
   width: min(520px, 88vw);
@@ -7883,19 +7892,30 @@
   writing-mode: var(--reading-writing-mode, vertical-rl);
   height: 100%;
   min-height: 0;
-  padding: 6px 12px;
+  padding: max(6px, calc(var(--reading-page-margin, 16px) - 10px)) 12px; /* 上下不再縮，字才不會更靠近底部橫條 */
   touch-action: pan-x;
 }
 .reading-vertical .reading-scroll-block {
   margin-bottom: 0;
-  margin-left: 14px;
+  margin-left: var(--reading-paragraph-gap, 14px);
 }
 .reading-vertical .reading-line {
   text-align: start;
   text-align-last: start;
 }
+/* 紙條跟著字的多少高低，靠上；字多才往左多一行 */
 .reading-vertical .reading-annotation {
+  height: fit-content;
+  max-height: min(72%, 460px);
+  margin: 8px 10px 4px 14px;
+  padding: 16px 12px 14px;
+}
+/* 以前整頁高的排法，只在換算舊的閱讀位置時量一下 */
+.reading-vertical .reading-slips-full .reading-annotation {
+  height: auto;
+  max-height: none;
   margin: 4px 10px 4px 14px;
+  padding: 12px 14px 12px 16px;
 }
 .reading-footnote-ref {
   color: var(--reading-warm-brown, #8a5a2b);

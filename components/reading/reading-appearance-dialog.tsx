@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, Palette, Trash2, Type } from "lucide-react";
 import { ContentDialog } from "@/components/ui/modal";
-import { ColorInput, Select, Slider } from "@/components/ui/form";
+import { ColorInput, Select } from "@/components/ui/form";
 import type { ReadingAppearance } from "@/lib/reading-appearance";
 import { READING_FONT_OPTIONS } from "@/lib/reading-appearance";
+import { loadReadingInteractionConfig } from "@/lib/reading-storage";
+import { ReadingLayoutControls } from "./reading-layout-controls";
 
 type Props = {
     appearance: ReadingAppearance;
@@ -25,6 +27,7 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, onClose, on
     const [clearCustomFont, setClearCustomFont] = useState(false);
     const [saving, setSaving] = useState(false);
     const [previewUrl, setPreviewUrl] = useState<string | null>(backgroundUrl);
+    const [scrolls] = useState(() => loadReadingInteractionConfig().readingMode === "scroll");
     const fileRef = useRef<HTMLInputElement>(null);
     const fontFileRef = useRef<HTMLInputElement>(null);
 
@@ -134,38 +137,11 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, onClose, on
                             }));
                         }}
                     />
-                    <Slider
-                        label="字號"
-                        min={14}
-                        max={28}
-                        step={1}
-                        value={draft.fontSize}
-                        onChange={(e) => setDraft((prev) => ({ ...prev, fontSize: Number(e.target.value) }))}
-                        displayValue={`${draft.fontSize}px`}
-                    />
-                    <Slider
-                        label="行間距"
-                        min={1.4}
-                        max={2.4}
-                        step={0.1}
-                        value={draft.lineHeight}
-                        onChange={(e) => setDraft((prev) => ({ ...prev, lineHeight: Number(e.target.value) }))}
-                        displayValue={draft.lineHeight.toFixed(1)}
-                    />
+                    <ReadingLayoutControls value={draft} scrolls={scrolls} onChange={(next) => setDraft((prev) => ({ ...prev, ...next }))} />
                     <div className="reading-settings-color-row">
                         <span className="reading-settings-label-inline">文字顏色</span>
                         <ColorInput value={draft.textColor} onChange={(textColor) => setDraft((prev) => ({ ...prev, textColor }))} />
                     </div>
-                    <label className="reading-settings-label">
-                        <span>排版方向</span>
-                        <Select
-                            value={draft.writingMode}
-                            onChange={(e) => setDraft((prev) => ({ ...prev, writingMode: e.target.value as ReadingAppearance["writingMode"] }))}
-                        >
-                            <option value="horizontal">橫排</option>
-                            <option value="vertical">直排（由右至左）</option>
-                        </Select>
-                    </label>
                 </section>
 
                 <section className="reading-settings-group">

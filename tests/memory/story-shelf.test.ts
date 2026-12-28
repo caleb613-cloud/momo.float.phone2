@@ -7,6 +7,7 @@ import * as file from "../../lib/story-file";
 import * as scripts from "../../lib/story-scripts";
 import * as shelf from "../../lib/story-shelf";
 import * as story from "../../lib/story-storage";
+import { userPronouns } from "../../lib/user-pronouns";
 import * as world from "../../lib/story-world";
 
 newChar();
@@ -37,9 +38,9 @@ test("上次寫到哪一句：最後一段的結尾；思考、標籤、失敗�
 // ── 劇情設定 ──
 function settings(view?: string, over: Any = {}) {
     const box: Any = { ui: {}, settings: {}, tags: [], css: 0, redo: 0, spoil: [], repo: 0, closed: 0 };
-    const page = mountFile("components/story/story-settings-page.tsx", "StorySettingsPage", { "@/lib/story-storage": story, "@/components/ui/char-limit-input": { CharLimitInput: "limit" }, "@/components/story/story-pagination-manager": { StoryPaginationManager: "catalog" }, "@heroicons/react/24/outline": new Proxy({}, { get: (_, k) => k }), "lucide-react": new Proxy({}, { get: (_, k) => k }) }, { window: {}, document: { querySelector: () => null } });
+    const page = mountFile("components/story/story-settings-page.tsx", "StorySettingsPage", { "@/lib/story-storage": story, "@/lib/user-pronouns": { userPronouns }, "@/components/ui/char-limit-input": { CharLimitInput: "limit" }, "@/components/story/story-pagination-manager": { StoryPaginationManager: "catalog" }, "@heroicons/react/24/outline": new Proxy({}, { get: (_, k) => k }), "lucide-react": new Proxy({}, { get: (_, k) => k }) }, { window: {}, document: { querySelector: () => null } });
     const flat = (node: Any): Any[] => Array.isArray(node) ? node.flatMap(flat) : node && typeof node === "object" && "props" in node ? typeof node.type === "function" ? (/^(SettingCard|ToggleRow)$/.test(node.type.name) ? flat(node.type(node.props)) : [node]) : [node, ...flat(node.props.children)] : [];
-    const draw = () => (page.render({ view, characters: [], groups: [], ownerSessions: [], activeSessionId: "s", activeCharacterId: "a", activeGroupId: "", userName: "小雨", uiPrefs: { quickInputEnabled: true, autoReadingEnabled: true, ...over.uiPrefs }, hideSpoilers: false, settings: {}, schemeRepo: story.loadStorySchemeRepository(), boundPreset: { name: "我的預設", prompts: [{ identifier: "p", name: "條目甲", content: "內容", enabled: true }] }, foldTags: "think", contextExcludedTags: "x",
+    const draw = () => (page.render({ view, characters: [], groups: [], ownerSessions: [], activeSessionId: "s", activeCharacterId: "a", activeGroupId: "", userName: "小雨", userGender: over.userGender, uiPrefs: { quickInputEnabled: true, autoReadingEnabled: true, ...over.uiPrefs }, hideSpoilers: false, settings: {}, schemeRepo: story.loadStorySchemeRepository(), boundPreset: { name: "我的預設", prompts: [{ identifier: "p", name: "條目甲", content: "內容", enabled: true }] }, foldTags: "think", contextExcludedTags: "x",
         onClose: () => { box.closed++; }, onUiPrefsChange: (v: Any) => { box.ui = v; }, onSettingsChange: (v: Any) => { box.settings = v; }, onHideSpoilersChange: (v: Any) => box.spoil.push(v), onTagsChange: (...v: Any[]) => { box.tags = v; }, onOpenCss: () => { box.css++; }, onRebuildCache: () => { box.redo++; }, onSchemeRepoChange: () => { box.repo++; } }) as Any[]).slice(0, 1).flatMap(flat);
     const words = (node: Any): string => Array.isArray(node) ? node.map(words).join("") : node == null || typeof node === "boolean" ? "" : typeof node === "object" ? words(node.props?.children) : String(node);
     return { box, draw, words, title: () => words(draw().find(n => n.type === "strong")), text: () => draw().flatMap(n => [n.props.children].flat(3).filter(x => typeof x === "string" || typeof x === "number").concat(n.type === "catalog" ? [] : n.props.label ?? "", "\n")).join(""),
@@ -63,6 +64,11 @@ test("設定：第一頁五列；原本每一項都在對的內頁，只出現�
     }
     const css = settings("advanced"); assert.equal(css.title(), "進階"); css.go("頁面樣式"); css.go("重新整理劇情顯示"); assert.deepEqual([css.box.css, css.box.redo], [1, 1]);
     assert.doesNotMatch(PLACES.map(([name]) => { const p = settings(); p.go(name); return p.text(); }).join(""), /公用倉庫|跨域|像素|上下文|注入/);
+});
+
+test("設定：使用者人稱照人設的性別寫；沒寫性別只說寫名字", () => {
+    const options = (userGender?: string) => settings("writing", { userGender }).draw().filter(n => n.type === "option").map(n => String(n.props.children?.join?.("") ?? n.props.children));
+    assert.ok(options("女").includes("寫名字和「她」") && options("女").includes("寫「妳」")); assert.ok(options().includes("寫名字") && options().includes("寫「你」"));
 });
 
 test("設定：存的還是原本那些欄位", () => {

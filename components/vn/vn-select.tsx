@@ -1,15 +1,16 @@
 "use client";
 
-import { useMemo, useState, useRef, useLayoutEffect } from "react";
+import { useMemo, useState, useRef, useLayoutEffect, useSyncExternalStore } from "react";
 import { ChevronDown, ImagePlus } from "lucide-react";
 import { BackIcon, MoreIcon } from "./vn-ui";
+import { VnDeleteDialog } from "./vn-delete-dialog";
 import { loadCharacters } from "@/lib/character-storage";
 import { visibleCharacters } from "@/lib/character-view";
 import { NoOneHere } from "@/components/ui/no-one-here";
 import { DEFAULT_VN_SUMMARY_PROMPT } from "@/lib/vn-engine";
 import { DEFAULT_VN_BILINGUAL_PROMPT } from "@/lib/bilingual-prompt-defaults";
 import { loadMemoryConfig, saveMemoryConfig } from "@/lib/memory-storage";
-import { loadVnConfig, loadVnSessions, saveVnConfig } from "@/lib/vn-storage";
+import { getVnStorageVersion, loadVnConfig, loadVnSessions, saveVnConfig, subscribeVnStorage } from "@/lib/vn-storage";
 import { Toggle } from "@/components/ui/form";
 import { StyleChoice } from "@/components/ui/style-choice";
 import { saveAppStyle, savedAppStyle } from "@/lib/app-styles";
@@ -56,9 +57,12 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
     }));
   }, []);
 
+  const storageVersion = useSyncExternalStore(subscribeVnStorage, getVnStorageVersion, getVnStorageVersion);
   const chaptersByCharacter = useMemo(() => new Map(
     loadVnSessions().map(session => [session.characterId, session.chapters])
-  ), []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [storageVersion]);
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
 
   useLayoutEffect(() => {
     if (!activeId) return;
@@ -136,7 +140,7 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
                     <span className="vns-strip-name"><span>{char.name}</span><span className="vns-index" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span></span>
                     {char.subtitle && <span className="vns-strip-sub">{char.subtitle}</span>}
                     <span className="vns-chapter">
-                      <strong>{latest ? `第 ${latest.index + 1} 章 · ${latest.archived ? "已歸檔" : "進行中"}` : "尚未開始"}</strong>
+                      <strong>{latest ? `第 ${chapters?.length} 章 · ${latest.archived ? "已歸檔" : "進行中"}` : "尚未開始"}</strong>
                       {latest?.title}
                       {active && latest?.subtitle && <span>{latest.subtitle}</span>}
                     </span>
@@ -144,11 +148,14 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
                 </button>
                 {active && <StyleChoice app="vn" className="vns-styles" value={savedAppStyle("vn", char.id).id} onChange={id => { saveAppStyle("vn", char.id, id); refreshStyle(n => n + 1); }} />}
                 {active && <button className="vns-enter" onClick={() => onSelect(char.id)}>開始</button>}
+                {active && latest && <button type="button" className="vns-delete" onClick={() => setDeleting({ id: char.id, name: char.name })}>刪除這篇</button>}
               </div>
             );
           })}
         </div>
       )}
+
+      {deleting && <VnDeleteDialog characterId={deleting.id} characterName={deleting.name} onClose={() => setDeleting(null)} />}
 
       {/* ── Settings Modal ── */}
       {showSettings && (

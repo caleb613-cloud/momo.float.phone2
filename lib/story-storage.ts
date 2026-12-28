@@ -335,7 +335,7 @@ export function effectiveStorySettings(value: StoryCharacterSettings | undefined
     presetName: settings.presetName || "預設劇情",
     minChars: settings.minChars ?? 800,
     maxChars: settings.maxChars ?? 1500,
-    userPerspective: settings.userPerspective || "second",
+    userPerspective: settings.userPerspective || "username",
     // 啟用選擇超出倉庫範圍時回落：舊 id → 按舊文風名匹配 → 首個方案
     activeProseStyleSchemeId: known(settings.activeProseStyleSchemeId, proseSchemesFor(settings, repo.proseStyleSchemes), settings.proseStyleSchemes)
       ? settings.activeProseStyleSchemeId
@@ -511,7 +511,11 @@ export type StoryMessage = {
   ending?: StoryEnding;
   /** 這一段讓世界狀態變了什麼 */
   worldOps?: StoryWorldOp[];
+  /** 失敗訊息：那次原本在做什麼，重新生成照同樣的方式再做（舊的沒有） */
+  retry?: StoryRetry;
 };
+/** auto：自動開場；其他是哪一段、保留它接著寫還是重寫、是不是從斷點接 */
+export type StoryRetry = { auto: true } | { msgId: string; keepSelf: boolean; resumeCut: boolean };
 
 export type StoryProjectionEntry = {
   id: string;

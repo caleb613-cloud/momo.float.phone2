@@ -1739,21 +1739,6 @@ html[data-float-theme="dark"][data-float-dark] :where(.story-app-shell)[data-sto
   --story-bar-left: 33.5px;
   --story-bar-right: 34.5px;
   --story-paper-shadow: 0 10px 28px rgb(24 12 8 / 22%);
-  /* 右邊停在書籤帶旁邊，字不會捲到帶子底下；湊整數個字剩下的都放左邊 */
-  --story-leaf-start: calc(var(--story-side-x, 0px) + 20 * var(--story-side-unit, .3047px) + 16px);
-  --story-leaf-end: calc(var(--story-side-x, 0px) + 241 * var(--story-side-unit, .3047px) + 1px);
-  --story-leaf-gap: 0px;
-  --story-char: calc(var(--story-text-size) * 1.08);
-  --story-page-left: calc(var(--story-leaf-start) + 2 * var(--story-line-spare));
-  --story-page-right: var(--story-leaf-end);
-  --story-page-edge: var(--story-edge-night, 113px);
-  --story-meta-gap: 34px;
-  --story-cover-inset: 16px;
-  --story-leaf-left: 8px;
-  --story-leaf-right: 54px;
-  --story-text-size: calc(15.8px * var(--app-text-scale, 1));
-  --story-text-space: .08em;
-  --story-para-gap: 19.4px;
   --story-paper-art: url("/art/story/book-dark.webp");
   --story-paper-pos: 28% 19.5% / 118% auto;
 }
@@ -1810,7 +1795,11 @@ button.story-book-cover { display: block; border: 0; }
 
 /* 選劇本、開局這些內頁照原本的寬度 */
 .story-app-shell.story-sheet { --story-page-left: 57.5px; --story-page-right: 55px; }
-html[data-float-theme="dark"][data-float-dark] .story-app-shell.story-sheet[data-story-theme="paper"], .story-app-shell.story-sheet[data-story-theme="night"] { --story-page-left: 50.5px; --story-page-right: 78px; }
+html[data-float-theme="dark"][data-float-dark] .story-app-shell.story-sheet[data-story-theme="paper"], .story-app-shell.story-sheet[data-story-theme="night"] { --story-page-left: 50.5px; --story-page-right: 78px; --story-page-edge: var(--story-edge-night, 113px); }
+/* 夜晚的標題列：書頁上用墨色、書頁外用淺色；字跨在書頁上緣時從那條線分開 */
+html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"] > .story-shell-inner > .story-header [data-on="page"], .story-app-shell[data-art="on"][data-story-theme="night"] > .story-shell-inner > .story-header [data-on="page"] { color: #17120e; }
+html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"] > .story-shell-inner > .story-header [data-on="wall"], .story-app-shell[data-art="on"][data-story-theme="night"] > .story-shell-inner > .story-header [data-on="wall"] { color: #f3eee8; }
+html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"] > .story-shell-inner > .story-header :is(.story-aa-btn, .story-header-name, .story-running-title span, .story-running-title small), .story-app-shell[data-art="on"][data-story-theme="night"] > .story-shell-inner > .story-header :is(.story-aa-btn, .story-header-name, .story-running-title span, .story-running-title small) { background: linear-gradient(#f3eee8 var(--story-ink-split, 0px), #17120e var(--story-ink-split, 0px)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 /* 內頁：爐火和椅背留在標題列後面，內容寫在下面的書頁上 */
 html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-story-theme="paper"] :is(.story-settings-page, .story-catalog-overlay),
 .story-app-shell[data-story-theme="night"] :is(.story-settings-page, .story-catalog-overlay) { background-color: #1a100d; }
@@ -1858,17 +1847,6 @@ html[data-float-theme="dark"][data-float-dark] .phone-shell:has(.story-css-page)
 .story-app-shell :is(.story-msg-head, .story-header-person) .ui-avatar { width: 24px !important; height: 24px !important; font-size: 11px !important; box-shadow: 0 0 0 .5px var(--story-line); }
 .story-app-shell .story-header-person .ui-avatar { background: color-mix(in srgb, var(--story-header-ink) 10%, transparent); color: var(--story-header-ink); }
 .story-app-shell .story-msg-head .ui-avatar * { font-size: 11px !important; }
-/* 緞帶夾在書頁最上面：捲上來的字從緞帶底下過（圖上緞帶的四個角，單位是底圖的一格） */
-.story-ribbon-top { display: none; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: url("/art/story/book-dark.webp") center / cover no-repeat; }
-html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"] .story-ribbon-top,
-.story-app-shell[data-art="on"][data-story-theme="night"] .story-ribbon-top {
-  display: block;
-  --x: var(--story-art-x, 0px); --y: var(--story-art-y, 1px); --u: var(--story-art-unit, .3125px);
-  clip-path: polygon(
-    calc(var(--x) + 1051 * var(--u)) calc(var(--y) + 360 * var(--u)), calc(var(--x) + 1103 * var(--u)) calc(var(--y) + 362 * var(--u)),
-    calc(var(--x) + 1115 * var(--u)) calc(var(--y) + 596 * var(--u)), calc(var(--x) + 1088 * var(--u)) calc(var(--y) + 567 * var(--u)),
-    calc(var(--x) + 1060 * var(--u)) calc(var(--y) + 598 * var(--u)));
-}
 html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][data-story-theme="paper"] .story-floating-phone-ball,
 .story-app-shell[data-art="on"][data-story-theme="night"] .story-floating-phone-ball { right: 24px; background: var(--story-page); box-shadow: 0 0 0 1px var(--story-line), 0 4px 12px rgb(24 12 8 / 22%); }
 /* 選單直接壓在正文上，底色要看不出後面的字 */
