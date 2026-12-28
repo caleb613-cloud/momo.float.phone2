@@ -19,6 +19,13 @@ export function retractedSeen(history: readonly Retractable[]): boolean[] {
     return seen;
 }
 
+/** 判斷氣氛、節奏時用：拿掉他沒看到就收回的那幾則（他看過才收回的照算） */
+export function withoutUnseenRetractions<T extends Retractable>(history: readonly T[]): T[] {
+    if (!history.some(message => message.isRetracted)) return history as T[];
+    const seen = retractedSeen(history);
+    return history.filter((message, i) => !message.isRetracted || seen[i]);
+}
+
 export function unseenRetractionText(who: string): string {
     return `${who || "對方"}剛才傳了一則訊息又收回了，內容沒有看到。禁止猜內容或假裝看到，也不必特別追問。`;
 }

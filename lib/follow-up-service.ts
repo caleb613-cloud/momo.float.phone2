@@ -19,6 +19,7 @@ import {
     clearFollowUpSchedule,
     updateMessageMediaData,
     createResponseBatchId,
+    isChatSessionGone,
     getLatestCharacterStateValues,
 } from "./chat-storage";
 import type { ChatMessage, StateValue } from "./chat-storage";
@@ -1153,6 +1154,11 @@ export async function parseAndSaveResponse(
     const responseBatchId = options?.responseBatchId || createResponseBatchId();
     const rawResponseText = options?.rawResponseText ?? rawText;
     const reasoningText = options?.reasoningText;
+    // 等回覆的時候聊天室被刪了：整則不要了（不存、不跳來電、不去生圖），底稿也收掉，下次打開不會又補回來
+    if (isChatSessionGone(sessionId)) {
+        options?.kept?.end();
+        return { hasVisible: false, newCount: MAX_FOLLOW_UPS, stateValues: [] };
+    }
     const sessions = loadChatSessions();
     const sess = sessions.find(s => s.id === sessionId);
     const previousState = sess && !sess.isGroup ? getLatestCharacterStateValues(sess.contactId) : [];

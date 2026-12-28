@@ -5127,6 +5127,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (!target) return;
         const { data, note } = retractMessage(target, { maybeSent: isGenerating });
         setMessages(prev => prev.map(m => m.id === msgId ? { ...m, isRetracted: true, mediaData: data } : m));
+        setQuotingMessage(prev => prev?.id === msgId ? null : prev); // 正要引用它：不引用了，不然送出去又帶著原文
         if (note) showChatToast(note, 4000);
         setActiveMessageId(null);
     };
@@ -5611,7 +5612,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         ));
         const ids = listChatMessagesToDelete(msgId, true).map(m => m.id);
         void deleteWeixinCloudBeforeLocal(targetMessages, async () => {
-            deleteChatMessagesFrom(msgId);
+            // 只刪確認時列出的那些：等雲端的時候又傳來的留著
+            deleteChatMessagesByIds(session.id, ids);
             syncMessagesFromStorage();
             if (forget) await forgetRelated(ids);
         });
@@ -6002,6 +6004,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         selectedMessageIds.forEach(id => {
             if (storedIndexById.has(id)) targets.add(id);
         });
+        // 夾在中間的通話點開就看得到，不算「看不到的紀錄」，不跟著刪
+        const callIds = new Set([...voiceCallGroups.memberSet].map(index => projectedMessages[index].displaySourceId || projectedMessages[index].id));
 
         for (let i = 0; i < visibleSelectableMessageIds.length - 1; i += 1) {
             const leftId = visibleSelectableMessageIds[i];
@@ -6013,12 +6017,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (leftIndex === undefined || rightIndex === undefined || rightIndex <= leftIndex) continue;
 
             for (let storedIndex = leftIndex + 1; storedIndex < rightIndex; storedIndex += 1) {
-                targets.add(storedMessages[storedIndex].id);
+                if (!callIds.has(storedMessages[storedIndex].id)) targets.add(storedMessages[storedIndex].id);
             }
         }
 
         return [...targets];
-    }, [selectedMessageIds, session.id, visibleSelectableMessageIds]);
+    }, [projectedMessages, selectedMessageIds, session.id, visibleSelectableMessageIds, voiceCallGroups.memberSet]);
 
     // 每次重畫都重數一次：確認視窗開著時又來了新訊息，則數要跟著對
     const deletePrompt = (() => {
@@ -6514,7 +6518,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 {isExpanded && (
                                     <div className="chat-vc-group-border">
                                         {groupMessages.map((gMsg) => (
-                                            uiRole(gMsg) === "system" ? (
+                                            uiRole(gMsg) === "system" || gMsg.isRetracted ? (
                                                 <div key={gMsg.id} className="flex justify-center">
                                                     <div
                                                         onPointerDown={(e) => { e.stopPropagation(); handleMessagePointerDown(e, gMsg.id); }}
@@ -6532,7 +6536,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                         className="chat-sys-msg relative cursor-pointer"
                                                         {...(activeMessageId === gMsg.id ? { "data-active": "" } : {})}
                                                     >
-                                                        {formatSysMsgForUI(gMsg.content, gMsg)}
+                                                        {gMsg.isRetracted
+                                                            ? `${gMsg.role === "user" ? "你" : ((session.isGroup ? gMsg.senderName : character?.name) || "對方")}收回了一則訊息`
+                                                            : formatSysMsgForUI(gMsg.content, gMsg)}
                                                         {activeMessageId === gMsg.id && renderDeleteOnlyContextMenu(() => handleDeleteMessage(getStoredActionMessageId(gMsg)))}
                                                     </div>
                                                 </div>
@@ -6949,7 +6955,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 return usageLine ? <div className="chat-msg-usage-note">{usageLine}</div> : null;
                             })()}
                             {/* Voice message: text transcription bubble */}
-                            {renderMsg.mediaType === "audio" && voiceTextIds.has(msg.id) && renderMsg.mediaData?.label && (
+                            {renderMsg.mediaType === "audio" && voiceTextIds.has(msg.id) && !msg.isRetracted && renderMsg.mediaData?.label && (
                                 <div className={`chat-msg-wrapper`} data-role={uiRole(msg)} style={{ marginTop: -12 }}>
                                     {msg.role !== "user" && <div className="w-[40px] shrink-0" />}
                                     <div className="voice-msg-text-bubble">

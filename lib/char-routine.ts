@@ -14,6 +14,7 @@ import { formatIsoDate, getWeekStartIso } from "./calendar-utils";
 import { resolveSummaryFirstApiConfig } from "./summary-api-first";
 import { resolveUserIdentity } from "./settings-storage";
 import { cardPersonaText } from "./user-macro";
+import { withoutUnseenRetractions } from "./retracted-messages";
 import { NO_API_MESSAGE } from "./provider-error-text";
 
 export const CHAR_ROUTINE_KEY = "float_char_routine_v1";
@@ -319,7 +320,8 @@ const HEATED_RE = /吵架|生氣|氣死|煩死|不理你|不想理你|不要管�
  * uptoMs：只看這個時間（含）以前的訊息。判斷「聊到很晚才睡」時傳他最後回話的時間，
  * 否則她之後補傳的幾則（嗯嗯、戳一戳）會把吵架那段擠出視窗，誤判成沒在吵、提早睡著。
  */
-export function isChatHeated(history: ChatMessage[], uptoMs?: number): boolean {
+export function isChatHeated(all: ChatMessage[], uptoMs?: number): boolean {
+  const history = withoutUnseenRetractions(all); // 他沒看到就收回的氣話不算
   let hits = 0;
   let seen = 0;
   for (let i = history.length - 1; i >= 0 && seen < 10; i -= 1) {
