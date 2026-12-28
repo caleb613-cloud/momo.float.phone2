@@ -9,6 +9,7 @@ import { Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
 import {
     BUILTIN_SCREEN_EFFECTS,
+    CHAT_SCREEN_EFFECT_RULES_MAX,
     createChatScreenEffectRule,
     loadBuiltinScreenEffectSettings,
     loadChatScreenEffectRules,
@@ -102,7 +103,8 @@ export function ScreenEffectSettingsModal({ onClose }: { onClose: () => void }) 
                                     </div>
                                 </div>
                             ))}
-                            <button className="screen-fx-add-btn" onClick={() => updateRules([...rules, createChatScreenEffectRule()])}>
+                            {rules.length >= CHAT_SCREEN_EFFECT_RULES_MAX && <p className="screen-fx-note">最多 {CHAT_SCREEN_EFFECT_RULES_MAX} 條，刪掉用不到的才能再加</p>}
+                            <button className="screen-fx-add-btn" disabled={rules.length >= CHAT_SCREEN_EFFECT_RULES_MAX} onClick={() => updateRules([...rules, createChatScreenEffectRule()])}>
                                 <Plus size={17} /> 新增規則
                             </button>
                         </>

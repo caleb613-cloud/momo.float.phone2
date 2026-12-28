@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { loadStickerPacksForCharacters, resolvePackStickerMap, type StickerPack } from "@/lib/custom-sticker-storage";
+import { loadStickerPacksForCharacters, resolvePackStickerUrls, type StickerPack } from "@/lib/custom-sticker-storage";
 import { BUILTIN_SCREEN_EFFECTS, loadBuiltinScreenEffectSettings } from "@/lib/chat-screen-effects";
 
 // ── Emoji categories ─────────────────────────────
@@ -152,12 +152,12 @@ export function StickerPanel({ onSend, characterId, characterIds }: StickerPanel
         const packs = loadStickerPacksForCharacters(ids).filter(pack => pack.stickers.length > 0);
         setStickerPacks(packs);
         setActivePackId(prev => (prev && packs.some(pack => pack.id === prev) ? prev : packs[0]?.id ?? null));
-        Promise.all(packs.map(async pack => [pack.id, await resolvePackStickerMap(pack)] as const)).then(entries => {
+        Promise.all(packs.map(async pack => [pack.id, await resolvePackStickerUrls(pack)] as const)).then(entries => {
             if (cancelled) return;
             const next: Record<string, string> = {};
             for (const [packId, map] of entries) {
-                for (const [name, url] of Object.entries(map)) {
-                    next[`${packId}:${name}`] = url;
+                for (const [stickerId, url] of Object.entries(map)) {
+                    next[`${packId}:${stickerId}`] = url;
                 }
             }
             setPackUrlMap(next);
@@ -190,7 +190,7 @@ export function StickerPanel({ onSend, characterId, characterIds }: StickerPanel
                     </div>
                 )}
                 {activePack?.stickers.map(sticker => {
-                    const url = packUrlMap[`${activePack.id}:${sticker.name}`];
+                    const url = packUrlMap[`${activePack.id}:${sticker.id}`];
                     return (
                         <button
                             key={`${activePack.id}:${sticker.id}`}

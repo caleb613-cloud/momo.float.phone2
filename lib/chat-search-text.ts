@@ -1,7 +1,7 @@
 // lib/chat-search-text.ts — 「查詢聊天記錄」每一則顯示和拿來比對的字。收回的跟聊天室一樣，只看得到收回了。
 import { getChatMessagePreview, getSystemInstructionDisplayContent, isSystemInstructionMessage, type ChatMessage } from "./chat-storage";
 
-const SCAN_LIMIT_FALLBACK = 20_000;
+const SCAN_LIMIT_FALLBACK = 1_000_000;
 
 /** 通知裡只給他看的那段不顯示、也不給搜 */
 const shownContent = (msg: ChatMessage) => isSystemInstructionMessage(msg) || msg.mediaData?.letterEvent ? getSystemInstructionDisplayContent(msg.content) : msg.content;

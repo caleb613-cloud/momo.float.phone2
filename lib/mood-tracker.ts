@@ -3,6 +3,7 @@
 // 內心和好感度、焦慮值等狀態值由回覆本身的狀態列產生（內心獨白卡片），這裡只讀不另寫一份。
 // 只是狀態，不是台詞；不寫進聊天紀錄或記憶。裝置狀態，不進備份。
 // 評估時會帶幾條相關的舊記憶（見 memory-mood-context，最多 240 字），只讀不寫。
+import { halfWidthDigits } from "./number-draft";
 import { isToolFlowMessage } from "./tool-flow-message";
 import { isAutoApiPaused } from "./auto-api-pause";
 import { isCharacterGone } from "./gone";
@@ -67,10 +68,10 @@ const running = new Set<string>();
 /** 解析「基調：數字／冷淡：有或無」兩行；兩行都沒有回 null。 */
 export function parseMoodOutput(raw: string): { baseline: number | null; cooling: boolean } | null {
   const t = raw.replace(/\r/g, "");
-  const b = t.match(/基調[:：]\s*([+-]?\d)/)?.[1];
+  const b = halfWidthDigits(t).replace(/[−–]/g, "-").match(/基調[:：]\s*([+-]?\d+(?:\.\d+)?)/)?.[1];
   const cool = t.match(/冷淡[^:：]*[:：]\s*(有|無|是|否)/)?.[1];
   if (b == null && cool == null) return null;
-  return { baseline: b != null ? Number(b) : null, cooling: cool === "有" || cool === "是" };
+  return { baseline: b != null ? Math.max(-3, Math.min(3, Number(b))) : null, cooling: cool === "有" || cool === "是" };
 }
 
 /** 回覆完成後呼叫；沒開、正在跑、或最新一則已評估過就不做。失敗靜默。 */
@@ -114,8 +115,10 @@ export async function assessMood(characterId: string, sessionId: string): Promis
     ], { temperature: 0.7, max_tokens: 60, label: `${character.name}・心情` });
     const parsed = parseMoodOutput(result.content ?? "");
     if (!parsed || isCharacterGone(characterId)) return;
+    // 等評估的時候那則被刪掉或收回：這次的判斷不算數
+    if (!loadChatMessages(sessionId, 40).some(m => m.id === last.id && !m.isRetracted)) return;
     // 慢慢漂移：新判斷只佔四成
-    const target = parsed.baseline == null ? prevBase : Math.max(-3, Math.min(3, parsed.baseline));
+    const target = parsed.baseline == null ? prevRaw : Math.max(-3, Math.min(3, parsed.baseline));
     const baseline = Math.round((prevRaw * 0.6 + target * 0.4) * 10) / 10;
     write(characterId, { ...getMoodState(characterId), text: undefined, baseline, cooling: parsed.cooling, updatedAt: Date.now(), lastMsgId: last.id });
   } catch {
@@ -128,7 +131,8 @@ export async function assessMood(characterId: string, sessionId: string): Promis
 /** 給下一輪提示詞：心情基調與冷淡感受；沒開、沒有或太舊回空字串。 */
 export function buildMoodPromptLine(characterId: string, now: number = Date.now()): string {
   const s = getMoodState(characterId);
-  if (!s.enabled || !s.updatedAt || now - s.updatedAt > MOOD_FRESH_MS) return "";
+  // 時鐘調過、紀錄的時間在未來（留五分鐘的誤差）：不算數
+  if (!s.enabled || !s.updatedAt || now - s.updatedAt > MOOD_FRESH_MS || s.updatedAt - now > 5 * 60_000) return "";
   return [
     `【心情基調】${moodBaselineLabel(s.baseline)}（這陣子累積下來的心情，不是要說出口的話；照人設決定要不要表現出來，更新狀態值時也可參考）。`,
     s.cooling ? "你感覺對方好像在冷下來或敷衍；在不在意、要不要問，照你的人設和你們的關係。" : "",

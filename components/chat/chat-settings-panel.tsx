@@ -1,5 +1,7 @@
 "use client";
 
+import { extractHiddenBlocks } from "@/lib/hidden-blocks";
+import { isToolFlowMessage } from "@/lib/tool-flow-message";
 import { PLAIN_TALK_RULE } from "@/lib/plain-talk";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { canvasToSmallDataUrl } from "@/lib/canvas-encode";
@@ -235,7 +237,8 @@ const chatInfoIconStyle = (color: string): CSSProperties => ({
 type SearchResultRole = "user" | "assistant" | "system";
 type SearchResultMediaType = NonNullable<ChatMessage["mediaType"]>;
 const SEARCH_RESULT_LIMIT = 80;
-const SEARCH_TEXT_SCAN_LIMIT = 20_000;
+/** 一則最多查這麼長：再長的貼文也查得到最後面 */
+const SEARCH_TEXT_SCAN_LIMIT = 1_000_000;
 /** 搜尋一段最多做這麼久就讓畫面喘口氣。每段之間瀏覽器至少等 4 毫秒，切太碎時間都花在等 */
 const SEARCH_SCAN_SLICE_MS = 12;
 
@@ -371,7 +374,7 @@ export function ChatSettingsPanel({
             if (!contract && !renderHtml) throw new Error("empty");
             setDraftContract(contract);
             setDraftRender(renderHtml);
-            if (typeof parsed.previewRaw === "string" && parsed.previewRaw) setStatusPreviewRaw(parsed.previewRaw);
+            if (typeof parsed.previewRaw === "string") setStatusPreviewRaw(parsed.previewRaw);
             setPreviewHtml(renderHtml);
         } catch {
             alert("方案資料損壞，無法套用");
@@ -391,7 +394,7 @@ export function ChatSettingsPanel({
                 if (!contract && !renderHtml) throw new Error("empty");
                 setDraftContract(contract);
                 setDraftRender(renderHtml);
-                if (typeof parsed.previewRaw === "string" && parsed.previewRaw) setStatusPreviewRaw(parsed.previewRaw);
+                if (typeof parsed.previewRaw === "string") setStatusPreviewRaw(parsed.previewRaw);
                 setPreviewHtml(renderHtml);
             } catch {
                 alert("匯入失敗：不是有效的狀態列設定檔");
@@ -603,10 +606,11 @@ export function ChatSettingsPanel({
         setChatTransferBusy(true);
         setChatTransferStatus(null);
         try {
+            const count = loadChatMessages(session.id).length; // 下載時又傳來的不在檔案裡，不能算進去
             const blob = await createChatRecordExport(session, characterName);
             const safeName = characterName.replace(/[\\/:*?"<>|]+/g, "-").slice(0, 40) || "聊天";
             await downloadFile(blob, `Float-${safeName}-聊天記錄.json`);
-            setChatTransferStatus({ success: true, message: `已匯出 ${loadChatMessages(session.id).length} 則訊息。` });
+            setChatTransferStatus({ success: true, message: `已匯出 ${count} 則訊息。` });
         } catch (error) {
             setChatTransferStatus({ success: false, message: error instanceof Error ? error.message : "匯出失敗" });
         } finally {
@@ -640,8 +644,12 @@ export function ChatSettingsPanel({
     const effectiveUserAvatar = resolveChatUserAvatar(session, userIdentity?.avatarUrl);
     const [notifyAvatarChange, setNotifyAvatarChange] = useState(session.notifyCharacterOnUserAvatarChange !== false);
 
+    /** 連著選兩張圖：只認最後選的那張 */
+    const avatarPickRef = useRef(0);
     const updateOwnAvatar = async (file: File) => {
+        const pick = ++avatarPickRef.current;
         const avatarUrl = await fileToAvatarDataUrl(file);
+        if (pick !== avatarPickRef.current) return;
         updateSession({ userAvatarOverride: avatarUrl });
         if (notifyAvatarChange) {
             const occurredAt = new Date();
@@ -662,7 +670,9 @@ export function ChatSettingsPanel({
     };
 
     const updateCharacterAvatar = async (file: File) => {
+        const pick = ++avatarPickRef.current;
         const avatar = await fileToAvatarDataUrl(file);
+        if (pick !== avatarPickRef.current) return;
         const latest = loadCharacters();
         saveCharacters(latest.map(item => item.id === session.contactId
             ? { ...item, avatar, updatedAt: new Date().toISOString() }
@@ -804,7 +814,7 @@ export function ChatSettingsPanel({
                 ?? presets.find(item => item.builtIn)
                 ?? null;
             const recentMessages = loadChatMessages(session.id)
-                .filter(msg => !msg.isRetracted && (msg.role === "user" || msg.role === "assistant"))
+                .filter(msg => !msg.isRetracted && !isToolFlowMessage(msg) && (msg.role === "user" || msg.role === "assistant"))
                 .slice(-30);
             const historyMessages: Parameters<typeof sendLLMRequest>[2] = recentMessages.map(msg => ({
                 role: msg.role === "user" ? "user" : "assistant",
@@ -829,12 +839,12 @@ export function ChatSettingsPanel({
                 { characterName: charLabel, userName: userLabel },
                 { skipOutputRegex: true, appId: "chat-remark", debugSessionId: session.id },
             );
-            const unwrappedRemark = rawRemark
+            const unwrappedRemark = extractHiddenBlocks(rawRemark).cleaned
                 .trim()
                 .replace(/^\[給使用者備註[:：]\s*([\s\S]*?)\]$/, "$1")
-                .replace(/^[“\"']|[”\"']$/g, "")
+                .trim()
                 .split(/\r?\n/, 1)[0]
-                .trim();
+                .replace(/^[\s“”"'「」『』]+|[\s“”"'「」『』]+$/g, "");
             const nextRemark = Array.from(unwrappedRemark).slice(0, 20).join("");
             if (!nextRemark) throw new Error("AI 沒有生成有效備註，請重試");
 
@@ -918,12 +928,12 @@ export function ChatSettingsPanel({
     };
 
     const saveBilingualPromptDraft = () => {
-        setBilingualTranslationPrompt(bilingualPromptDraft);
-        setOfflineBilingualTranslationPrompt(offlineBilingualPromptDraft);
-        updateSession({
-            bilingualTranslationPrompt: bilingualPromptDraft,
-            offlineBilingualTranslationPrompt: offlineBilingualPromptDraft,
-        });
+        // 清空就是用預設：畫面和真的送出去的要一樣
+        const online = bilingualPromptDraft.trim() ? bilingualPromptDraft : defaultBilingualPrompt;
+        const offline = offlineBilingualPromptDraft.trim() ? offlineBilingualPromptDraft : defaultOfflineBilingualPrompt;
+        setBilingualTranslationPrompt(online);
+        setOfflineBilingualTranslationPrompt(offline);
+        updateSession({ bilingualTranslationPrompt: online, offlineBilingualTranslationPrompt: offline });
         setEditingBilingualPrompt(false);
     };
 
@@ -2134,7 +2144,7 @@ export function ChatSettingsPanel({
                                 value={searchQuery}
                                 onChange={e => setSearchQuery(e.target.value)}
                                 onKeyDown={e => {
-                                    if (e.key === "Enter") {
+                                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                                         e.preventDefault();
                                         runSearch();
                                     }

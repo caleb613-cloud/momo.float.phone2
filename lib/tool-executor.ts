@@ -1,3 +1,4 @@
+import { readNumber } from "./number-draft";
 import type {
     CompositeToolConfig,
     CompositeToolPackageConfig,
@@ -294,6 +295,22 @@ function truncate(text: string): string {
     return text;
 }
 
+/** 清單太長時從尾巴整筆拿掉並寫明少了幾筆，不從中間切斷 JSON */
+function fitJson(value: unknown, pretty = false): string {
+    const write = (v: unknown) => pretty ? JSON.stringify(v, null, 2) : JSON.stringify(v);
+    const full = write(value);
+    if (typeof full !== "string" || full.length <= MAX_RESULT_LENGTH || !value || typeof value !== "object" || Array.isArray(value)) return truncate(full ?? "");
+    const lists = Object.entries(value as Record<string, unknown>).filter((entry): entry is [string, unknown[]] => Array.isArray(entry[1]));
+    const longest = lists.sort((a, b) => write(b[1]).length - write(a[1]).length)[0];
+    if (!longest) return truncate(full);
+    const [key, list] = longest;
+    for (let kept = list.length - 1; kept >= 0; kept -= 1) {
+        const text = write({ ...value, [key]: list.slice(0, kept), omitted: list.length - kept });
+        if (text.length <= MAX_RESULT_LENGTH) return text;
+    }
+    return truncate(full);
+}
+
 // ── Parse tool calls from LLM output ──────────
 
 export type ToolFetch = { actor?: string; name: string };
@@ -317,6 +334,8 @@ export type ToolCall = {
     name: string;
     args: Record<string, unknown>;
     actor?: string;
+    /** 參數寫壞了讀不出來：不執行，把原因告訴他 */
+    argsError?: string;
 };
 
 type ParsedToolCallSpan = {
@@ -443,8 +462,9 @@ export function parseToolCalls(text: string): { cleanText: string; toolCalls: To
             pos = start + 1;
             continue;
         }
-        const args = parseToolArgsJson(span.argsRaw) || {};
-        toolCalls.push({ name: span.name, args, actor: span.actor });
+        const args = parseToolArgsJson(span.argsRaw);
+        const broken = !args && /^[{｛]/.test(span.argsRaw.trim());
+        toolCalls.push({ name: span.name, args: args || {}, actor: span.actor, ...(broken ? { argsError: "動作參數的 JSON 寫壞了，沒有執行" } : {}) });
         spans.push(span);
         pos = span.end;
     }
@@ -493,6 +513,7 @@ async function executeSingleToolCall(
     hint: ToolExecutionHint,
 ): Promise<ToolResult> {
     throwIfAborted(context?.signal);
+    if (call.argsError) return { name: call.name, success: false, error: call.argsError, userNotice: `${call.name}失敗：${call.argsError}` };
     const preferredType = hint.toolType && hint.toolType !== "auto" && hint.toolType !== "script" ? hint.toolType : undefined;
     const restTools = loadRestTools();
     const restPackages = loadRestToolPackages();
@@ -1197,7 +1218,11 @@ function objectStringMapArg(value: unknown, fieldName: string): Record<string, s
 }
 
 function optionalBooleanArg(value: unknown): boolean | undefined {
-    return typeof value === "boolean" ? value : undefined;
+    if (typeof value === "boolean") return value;
+    const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+    if (/^(?:true|1|yes|y|是|開)$/.test(text)) return true;
+    if (/^(?:false|0|no|n|否|關)$/.test(text)) return false;
+    return undefined;
 }
 
 function validateHttpEndpoint(endpoint: string): void {
@@ -1315,7 +1340,7 @@ function resolveOptionalAiRestPackageId(args: Record<string, unknown>, packages:
     const packageName = optionalStringArg(args, "packageName")?.trim();
     if (!hasPackageId && !hasPackageName) return undefined;
     if (!packageId && !packageName) return undefined;
-    return assertAiOwnedRestPackage(findRestPackageByIdOrName(packages, args)).id;
+    return assertAiOwnedRestPackage(findRestPackageByIdOrName(packages, { packageId, packageName })).id;
 }
 
 function summarizeRestTool(tool: RestToolConfig): string {
@@ -1391,7 +1416,7 @@ function resolveOptionalAiCompositePackageId(args: Record<string, unknown>, pack
     const packageName = optionalStringArg(args, "packageName")?.trim();
     if (!hasPackageId && !hasPackageName) return undefined;
     if (!packageId && !packageName) return undefined;
-    return assertAiOwnedCompositePackage(findCompositePackageByIdOrName(packages, args)).id;
+    return assertAiOwnedCompositePackage(findCompositePackageByIdOrName(packages, { packageId, packageName })).id;
 }
 
 function normalizeCompositeStep(raw: unknown, index: number): CompositeToolStep {
@@ -1429,6 +1454,7 @@ function normalizeCompositeStep(raw: unknown, index: number): CompositeToolStep 
 
 function normalizeCompositeSteps(value: unknown): CompositeToolStep[] {
     if (!Array.isArray(value)) throw new Error("steps 必須是陣列");
+    if (value.length === 0) throw new Error("steps 至少要有一個步驟");
     return value.map((item, index) => normalizeCompositeStep(item, index));
 }
 
@@ -1989,13 +2015,13 @@ function executeCalendarListTool(args: Record<string, unknown>, characterId: str
     return {
         name: "檢視日程",
         success: true,
-        data: truncate(JSON.stringify({
+        data: fitJson({
             ownerType: "character",
             ownerId: characterId,
             weekStart,
             dates: getWeekDates(weekStart),
             items: sortScheduleItems(plan?.items ?? []).map(item => formatCalendarItemForTool(item, characterId)),
-        })),
+        }),
         continueConversation: true,
         persistToHistory: true,
         userNotice: "已檢視日程",
@@ -2390,18 +2416,26 @@ async function executeSendFileTool(call: ToolCall): Promise<ToolResult> {
 }
 
 function inferMediaAttachmentType(url: string, title: string): MediaAttachment["type"] {
-    const source = `${title} ${url.split(/[?#]/)[0]}`.toLowerCase();
-    if (/\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(source)) return "image";
-    if (/\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(source)) return "audio";
-    if (/\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(source)) return "video";
+    // 先看網址的副檔名，網址沒有才看標題
+    for (const source of [url.split(/[?#]/)[0], title.trim()]) {
+        if (/\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(source)) return "image";
+        if (/\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(source)) return "audio";
+        if (/\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(source)) return "video";
+    }
     return "file";
 }
 
 function musicToolSuccess(name: string, data: unknown, options?: { continueConversation?: boolean; userNotice?: string; persistToHistory?: boolean }): ToolResult {
+    // 播放器自己說沒成功（沒有音源、播不出來）：不能告訴他已經放了
+    const failed = data && typeof data === "object" && (data as { ok?: unknown }).ok === false ? data as { message?: unknown } : null;
+    if (failed) {
+        const error = typeof failed.message === "string" && failed.message ? failed.message : "播放器沒有成功";
+        return { name, success: false, error, userNotice: options?.userNotice || error, continueConversation: options?.continueConversation ?? true, persistToHistory: options?.persistToHistory ?? true };
+    }
     return {
         name,
         success: true,
-        data: truncate(typeof data === "string" ? data : JSON.stringify(data, null, 2)),
+        data: typeof data === "string" ? truncate(data) : fitJson(data, true),
         continueConversation: options?.continueConversation ?? true,
         persistToHistory: options?.persistToHistory ?? true,
         ...(options?.userNotice ? { userNotice: options.userNotice } : {}),
@@ -2532,8 +2566,8 @@ async function executeMusicQueueTool(args: Record<string, unknown>): Promise<Too
     if (result || !bridge) return result!;
 
     const limit = clampToolInteger(args.limit, 1, 50, 10);
-    const replace = Boolean(args.replace);
-    const playFirst = Boolean(args.playFirst ?? args.play_first);
+    const replace = boolArg(args.replace);
+    const playFirst = boolArg(args.playFirst ?? args.play_first);
     const playlistId = args.playlistId ?? args.playlist_id;
     const source = cleanToolString(args.source, 20);
     const songId = args.songId ?? args.song_id ?? args.id;
@@ -2748,7 +2782,7 @@ function boolArg(value: unknown): boolean {
 }
 
 function numberArg(value: unknown, min: number, max: number, fallback: number): number {
-    const parsed = typeof value === "number" ? value : Number(value);
+    const parsed = typeof value === "number" ? value : typeof value === "string" ? readNumber(value) ?? Number.NaN : Number.NaN;
     if (!Number.isFinite(parsed)) return fallback;
     return Math.max(min, Math.min(max, Math.round(parsed)));
 }
@@ -2966,6 +3000,16 @@ async function executeMemoryWriteTool(
         };
     }
 
+    if (args.content !== undefined && args.content !== null && typeof args.content === "object") {
+        return {
+            name: "寫入記憶",
+            success: false,
+            error: "content 必須是一段文字",
+            continueConversation: false,
+            persistToHistory: false,
+            userNotice: "記憶內容格式不對，未寫入",
+        };
+    }
     const content = String(args.content ?? "").trim();
     if (!content) {
         return {
@@ -2989,7 +3033,7 @@ async function executeMemoryWriteTool(
     }
 
     const importance = clampImportance(args.importance);
-    const reason = String(args.reason ?? "").trim() || undefined;
+    const reason = (typeof args.reason === "object" ? "" : String(args.reason ?? "")).trim() || undefined;
 
     const duplicate = await isDuplicateLongTermMemory(context.characterId, content);
     if (duplicate) {
@@ -3066,7 +3110,19 @@ async function executeTimedWakeTool(call: ToolCall, context?: ToolExecutionConte
         };
     }
 
-    const delayMinutes = numberArg(call.args.delayMinutes ?? call.args.delay_minutes, 1, 10080, 15);
+    // 沒填才用 15；填了但是負的、0 或看不懂，不能自己改成別的時間去找她
+    const rawDelay = call.args.delayMinutes ?? call.args.delay_minutes;
+    const wantedDelay = typeof rawDelay === "string" ? readNumber(rawDelay.trim().replace(/\s*(?:分鐘?|分钟|minutes?|mins?)$/i, "")) : rawDelay;
+    const delayGiven = rawDelay !== undefined && rawDelay !== null && rawDelay !== "";
+    if (delayGiven && !(typeof wantedDelay === "number" && Number.isFinite(wantedDelay) && wantedDelay > 0)) {
+        return {
+            name: "稍後主動聯絡",
+            success: false,
+            error: "delayMinutes 要是大於 0 的分鐘數",
+            userNotice: "稍後主動聯絡的時間不對，沒有設定",
+        };
+    }
+    const delayMinutes = numberArg(wantedDelay, 1, 10080, 15);
     const now = Date.now();
     const schedule = {
         id: makeTimedWakeId(context.sessionId),
@@ -3639,7 +3695,7 @@ function detectBlockedPage(url: string, text: string): string | null {
 // Vercel 共用 IP 容易觸發，故小紅書連結優先直抓，Jina 只作備援。
 
 function isXiaohongshuUrl(url: string): boolean {
-    return /(^|\.)(xhslink\.com|xiaohongshu\.com|rednote\.com)/i.test(url);
+    return /(?:^|\/\/|\.)(xhslink\.com|xiaohongshu\.com|rednote\.com)(?=$|[/:?#])/i.test(url);
 }
 
 function extractJsonStringField(html: string, field: string): string {
@@ -5386,8 +5442,8 @@ function waitForAuthCallback(popup: Window, expectedState: string): Promise<stri
 
 export function formatToolResults(results: ToolResult[]): string {
     const items = results.map(r => {
-        if (r.success && r.data) {
-            return `<action_result name="${r.name}">${r.data}</action_result>`;
+        if (r.success) {
+            return `<action_result name="${r.name}">${r.data || "已完成，沒有回傳內容"}</action_result>`;
         }
         return `<action_result name="${r.name}" error="${r.error || "未知錯誤"}"></action_result>`;
     }).join("\n");

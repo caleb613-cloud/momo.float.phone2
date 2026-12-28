@@ -1,5 +1,6 @@
 "use client";
 
+import { isToolFlowMessage } from "@/lib/tool-flow-message";
 import { useCallback, useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { kvGet, kvSet } from "@/lib/kv-db";
@@ -17,7 +18,7 @@ export function readProgress(): Progress {
   const characters = loadCharacters();
   const characterIds = new Set(characters.map(c => c.id));
   const chatted = loadChatSessions().some(
-    s => !s.isGroup && characterIds.has(s.contactId) && loadChatMessages(s.id, 50).some(m => m.role === "assistant"),
+    s => !s.isGroup && characterIds.has(s.contactId) && loadChatMessages(s.id).some(m => m.role === "assistant" && !isToolFlowMessage(m) && Boolean(m.content?.trim() || m.mediaType)),
   );
   return { api: loadApiConfigs().some(isChatApiConfigReady), character: characters.length > 0, chat: chatted };
 }

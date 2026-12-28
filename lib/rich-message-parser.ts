@@ -9,6 +9,7 @@
  *   5. Parse each segment for rich-media markers (direct matching, no placeholders)
  */
 
+import { MONEY_MAX, roundMoney } from "./number-draft";
 import { stripPaceMarks } from "./pace-mark";
 import { stripFeelingMark } from "./feeling-mark";
 import type { ChatMessage } from "./chat-storage";
@@ -82,7 +83,7 @@ const RICH_PATTERNS: {
         build: (m) => ({
             content: "",
             mediaType: "red_packet",
-            mediaData: { amount: parseFloat(m[1]), count: parseInt(m[2], 10), label: m[3] || "恭喜發財", status: "pending" },
+            mediaData: { amount: roundMoney(parseFloat(m[1])), count: parseInt(m[2], 10), label: m[3] || "恭喜發財", status: "pending" },
         }),
     },
     {
@@ -91,7 +92,7 @@ const RICH_PATTERNS: {
         build: (m) => ({
             content: "",
             mediaType: "red_packet",
-            mediaData: { amount: parseFloat(m[1]), count: 1, label: m[2] || "恭喜發財", status: "pending" },
+            mediaData: { amount: roundMoney(parseFloat(m[1])), count: 1, label: m[2] || "恭喜發財", status: "pending" },
         }),
     },
     {
@@ -101,7 +102,7 @@ const RICH_PATTERNS: {
             content: "",
             mediaType: "transfer",
             mediaData: {
-                amount: parseFloat(m[1]),
+                amount: roundMoney(parseFloat(m[1])),
                 label: m[2]?.trim() || "轉賬",
                 status: "pending" as const,
                 senderName: m[3]?.trim() || "",
@@ -116,7 +117,7 @@ const RICH_PATTERNS: {
             content: "",
             mediaType: "payment_request" as const,
             mediaData: {
-                amount: parseFloat(m[1]),
+                amount: roundMoney(parseFloat(m[1])),
                 paymentRequestAmountLabel: m[1],
                 paymentRequestItemsText: m[2].trim(),
                 label: "代付請求",
@@ -388,6 +389,13 @@ const RICH_PATTERNS: {
         build: () => ({ content: "", mediaType: "decline_payment_request" as const }),
     },
 ];
+
+/** 他寫的金額是 0、不到一分或大到存不下：不出卡片，跟她自己轉帳的規則一樣 */
+function isWorthlessMoney({ mediaType, mediaData }: ParsedMessagePart): boolean {
+    if (mediaType !== "red_packet" && mediaType !== "transfer" && mediaType !== "payment_request") return false;
+    const amount = mediaData?.amount ?? 0;
+    return !(amount >= 0.01 && amount <= MONEY_MAX);
+}
 
 type RichPatternCandidate = {
     index: number;
@@ -779,8 +787,8 @@ export function parseAIResponse(rawText: string, previousState: StateValue[], op
     const bubbles = options?.splitLines
         ? parts.flatMap(p => p.mediaType ? [p] : splitChatLines(stripTextToolDirectives(p.content)).map(content => ({ ...p, content })))
         : parts;
-    const cleaned = bubbles.map(p => {
-        if (p.mediaType) return p;
+    const cleaned = bubbles.filter(p => !isWorthlessMoney(p)).map(p => {
+        if (p.mediaType) return { ...p, content: restore(p.content) };
         const display = stripTextToolDirectives(restore(p.content));
         return { ...p, content: display };
     }).filter(p => p.mediaType || !isInvisibleOrWhitespaceOnly(p.content));

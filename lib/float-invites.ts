@@ -12,6 +12,7 @@ import { loadChatSessions, loadChatMessages, createOrGetSession, pushChatMessage
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { appRealWorldSection, isAiSelfCharacter } from "./real-world/prompt";
 import { getMeetMode } from "./real-world/relationship";
+import { meetingInviteAllowed } from "./world-setting-priority";
 import { formatZonedPromptTimestamp, getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { getMostRecentCharacterId } from "./recent-character";
 import { localDateString } from "./future-letters";
@@ -67,6 +68,8 @@ function pickInviteKind(characterId: string): { kind: "inperson" | "online" | "s
   if (m.mode === "no") return { kind: "online", note: "" };
   if (m.mode === "sometimes") return { kind: Math.random() < INVITE_IN_PERSON_CHANCE_SOMETIMES ? "inperson" : "online", note: "" };
   if (m.mode === "special" && m.note) return { kind: "special", note: m.note };
+  // 平行世界、知道自己是角色又沒另選見面方式：跟私聊的見面卡同一套，不約出門
+  if (!meetingInviteAllowed(characterId)) return { kind: "online", note: "" };
   return { kind: "inperson", note: "" };
 }
 
@@ -76,6 +79,7 @@ export function inviteWayText(characterId: string): string {
   if (mode === "no") return "約你一起做線上的事，像視訊、看同一部片，白天才會開口";
   if (mode === "sometimes") return "有時約見面，有時約線上的事，白天才會開口";
   if (mode === "special" && note) return "照你們能見面的方式約，白天才會開口";
+  if (!meetingInviteAllowed(characterId)) return "約你一起做線上的事，像視訊、看同一部片，白天才會開口";
   return "約你出門，白天才會開口";
 }
 
@@ -181,8 +185,10 @@ export function parseInviteOutput(
   const when = typeof o.when === "string" ? o.when.trim() : "";
   if (!place || place.length > INVITE_PLACE_MAX) return null;
   if (!message || message.length > INVITE_MESSAGE_MAX) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T]+(\d{1,2})[:：](\d{2}))?/.exec(when);
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?!\d)(?:[ T]+(\d{1,2})[:：](\d{2})(?!\d))?/.exec(when);
   if (!m) return null;
+  // 寫了時間但寫壞了（19:599）：不拿半截來用
+  if (m[4] === undefined && /\d\s*[:：]\s*\d/.test(when.slice(m[0].length)) && !readSpokenTime(when.slice(m[0].length))) return null;
   const y = Number(m[1]);
   const mo = Number(m[2]);
   const d = Number(m[3]);
@@ -195,6 +201,9 @@ export function parseInviteOutput(
     const mm = Number(m[5]);
     if (hh > 23 || mm > 59) return null;
     time = `${pad(hh)}:${pad(mm)}`;
+    // 話裡明白說了另一個時間：卡片會跟他說的打架，這次就不約
+    const said = readSpokenTime(message);
+    if (said && said !== time) return null;
   } else {
     time = readSpokenTime(when.slice(m[0].length)) ?? readSpokenTime(message);
   }
@@ -335,7 +344,8 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     { temperature: 0.9, max_tokens: 300, label: character.name },
   );
   const parsed = result.content ? parseInviteOutput(result.content, now) : null;
-  if (!parsed || isCharacterGone(characterId)) return false;
+  // 等回答的時候她可能已經關掉邀約
+  if (!parsed || isCharacterGone(characterId) || getInviteInterval(characterId) === 0) return false;
   const online = pick.kind === "online" || (pick.kind === "special" && parsed.online === true);
 
   const invite: FloatInvite = {

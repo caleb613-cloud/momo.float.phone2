@@ -25,7 +25,7 @@ function buildSrcDoc(html: string, raw: string, frameId: string, kind: "status" 
     const serializedRaw = serializeForInlineScript(raw);
     const inject = `<script>window.STATUS_RAW=${serializedRaw};window.STORY_RAW=${serializedRaw};window.STORY_TAIL_KIND=${JSON.stringify(kind)};${kind === "theater" ? `window.THEATER_RAW=${serializedRaw};` : ""}</` + `script>`;
     return /<head[\s>]/i.test(base)
-        ? base.replace(/<head([^>]*)>/i, `<head$1>${inject}`)
+        ? base.replace(/<head([^>]*)>/i, (_, attrs: string) => `<head${attrs}>${inject}`)
         : inject + base;
 }
 

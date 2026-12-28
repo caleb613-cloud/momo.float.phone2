@@ -25,6 +25,8 @@ export function composeRealWorldMessage(lines: string[], blocks: string[]): stri
  * 現實世界設定行裡，前面的系統訊息已經講過的不再講一次（例如線下格式已經帶了關係與能不能見面）。
  * 比對去掉句尾標點後的整句；只看系統訊息，不看聊天內容。
  */
+const isEdge = (char: string | undefined): boolean => char === undefined || /[\s\p{P}\p{S}]/u.test(char);
+
 export function dropLinesAlreadySent(lines: string[], messages: SystemLikeMessage[]): string[] {
     const sent = messages
         .filter(message => message.role === "system" && typeof message.content === "string")
@@ -33,7 +35,12 @@ export function dropLinesAlreadySent(lines: string[], messages: SystemLikeMessag
     if (!sent) return lines;
     return lines.filter(line => {
         const core = line.trim().replace(/[。.]+$/, "");
-        return !core || !sent.includes(core);
+        if (!core) return true;
+        // 要整句一樣：前面說「不可以見面」，不算已經說過「可以見面」
+        for (let at = sent.indexOf(core); at >= 0; at = sent.indexOf(core, at + 1)) {
+            if (isEdge(sent[at - 1]) && isEdge(sent[at + core.length])) return false;
+        }
+        return true;
     });
 }
 

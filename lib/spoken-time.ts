@@ -1,5 +1,7 @@
 // 從一句話裡讀出約定的時間（「晚上七點」「下午3點半」「19:30」）。讀不出唯一一個就回 null，不猜。
 
+import { halfWidthDigits } from "./number-draft";
+
 const DIGITS: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 
 function toNumber(text: string): number {
@@ -28,7 +30,8 @@ function to24(part: string | undefined, hour: number): number | null {
   return hour >= 5 && hour <= 11 ? hour + 12 : null;
 }
 
-export function readSpokenTime(text: string): string | null {
+export function readSpokenTime(input: string): string | null {
+  const text = halfWidthDigits(input);
   const found = new Set<string>();
   for (const m of text.matchAll(TIME_RE)) {
     if (OTHER_EVENT_RE.test(text.slice((m.index ?? 0) + m[0].length))) return null;

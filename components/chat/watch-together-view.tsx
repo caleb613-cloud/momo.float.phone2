@@ -260,7 +260,7 @@ export function WatchTogetherView({ chatSessionId, characterName, messages, isGe
 
   const applyCalibrate = () => {
     const m = calibrate.trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/) ;
-    if (!m) { setNote("校正格式像 03:12"); return; }
+    if (!m || Number(m[3]) > 59 || (m[1] && Number(m[2]) > 59)) { setNote("校正格式像 03:12"); return; }
     const sec = Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
     report(sec, playingRef.current);
     setPos(sec);
@@ -268,7 +268,7 @@ export function WatchTogetherView({ chatSessionId, characterName, messages, isGe
     setNote("");
   };
 
-  const nearby = info && hasCaptions ? cuesAround(info.cues, pos, 1)[0] : undefined;
+  const nearby = info && hasCaptions ? cuesAround(info.cues, pos, 1, 0)[0] : undefined;
   const clock = fmtWatchClock(pos);
   const resumeSession = session && !target && !resumed ? session : null;
 

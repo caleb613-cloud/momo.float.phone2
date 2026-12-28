@@ -1,3 +1,4 @@
+import { shoppingQuantityOf } from "./shopping-price-display";
 import { loadChatMessages, loadChatSessions } from "./chat-storage";
 import { loadShoppingState } from "./shopping-storage";
 import type { ShoppingOrder } from "./shopping-types";
@@ -27,10 +28,8 @@ type LoadShoppingGiftOptions = {
 };
 
 function parseGiftQuantity(label?: string): number {
-  const match = String(label ?? "").match(/\d+/);
-  const amount = match ? Number(match[0]) : 1;
-  if (!Number.isFinite(amount)) return 1;
-  return Math.min(50, Math.max(1, Math.round(amount)));
+  // 跟購物合計同一套：全形也讀，寫 0 件就是沒有
+  return Math.min(50, shoppingQuantityOf(label));
 }
 
 function parseTimestamp(value?: string): number {

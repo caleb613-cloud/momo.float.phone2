@@ -4,7 +4,7 @@
 // 只讀視角 + 下載；寫入永遠由角色自己完成，保持"這是 TA 的電腦"的感覺。
 // 排版對齊聊天資訊頁：menu-group 卡片 + chat-info-icon 彩色圓片 + 預設 menu-label 字號。
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronRight, FileText, Folder, Image as ImageIcon, Laptop, Loader2 } from "lucide-react";
 import { PageShell } from "@/components/ui/page-shell";
 import { connectionErrorText } from "@/lib/connection-error-text";
@@ -53,20 +53,25 @@ export function CharacterComputerPage({ characterId, characterName, onClose }: {
     const [readySave, setReadySave] = useState<{ blob: Blob; name: string } | null>(null);
     const [preview, setPreview] = useState<{ name: string; path: string; kind: "text" | "image"; content: string; truncated?: boolean } | null>(null);
 
+    /** 第幾次開資料夾：連點兩個時只認後來那個 */
+    const loadRef = useRef(0);
     const load = useCallback(async (target: string) => {
+        const run = ++loadRef.current;
         setLoading(true);
         setError("");
         setListFailed(null);
         try {
             const data = await agentComputerRequest<{ entries: Entry[] }>("list", workspace, { path: target });
+            if (run !== loadRef.current) return; // 又點了別的資料夾：晚到的這份不要
             const sorted = [...data.entries].sort((a, b) => (Number(b.dir) - Number(a.dir)) || a.name.localeCompare(b.name, "zh"));
             setEntries(sorted);
             setPath(target);
         } catch (err) {
+            if (run !== loadRef.current) return;
             setListFailed({ path: target, reason: connectionErrorText(err) ? "先看手機網路，再看電腦服務有沒有開著" : err instanceof Error ? err.message : String(err) });
             setEntries([]);
         } finally {
-            setLoading(false);
+            if (run === loadRef.current) setLoading(false);
         }
     }, [workspace]);
 

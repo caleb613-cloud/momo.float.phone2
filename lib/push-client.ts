@@ -43,7 +43,7 @@ export function savePushQuietHours(value: string): void {
 /** 某個時間點是否落在安靜時段內（支援跨零點，如 23:00-08:00）。格式非法視為未啟用。 */
 export function isWithinPushQuietHours(atMs: number): boolean {
     const setting = loadPushQuietHours();
-    const match = setting.match(/^(\d{1,2}):(\d{2})\s*[-~—]\s*(\d{1,2}):(\d{2})$/);
+    const match = setting.match(/^([01]?\d|2[0-3]):([0-5]\d)\s*[-~—]\s*([01]?\d|2[0-3]):([0-5]\d)$/);
     if (!match) return false;
     const startMinutes = Number(match[1]) * 60 + Number(match[2]);
     const endMinutes = Number(match[3]) * 60 + Number(match[4]);
@@ -301,28 +301,34 @@ export async function enableOfflinePush(): Promise<{ ok: boolean; error?: string
 export async function disableOfflinePush(): Promise<{ ok: boolean; error?: string }> {
     const registration = await getReadyRegistration(2000);
     const subscription = registration ? await registration.pushManager.getSubscription().catch(() => null) : null;
+    // 伺服器那邊刪掉、或瀏覽器這邊退訂，有一邊成功就不會再收到；兩邊都失敗要說
+    let stillOn = false;
     if (subscription) {
-        await fetch("/api/push/subscribe", {
+        const removed = await fetch("/api/push/subscribe", {
             method: "DELETE",
             credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ endpoint: subscription.endpoint }),
-        }).catch(() => undefined);
-        await subscription.unsubscribe().catch(() => undefined);
+        }).then(response => response.ok, () => false);
+        const left = await subscription.unsubscribe().catch(() => false);
+        stillOn = !removed && !left;
     }
     const personalRegistration = await getPersonalPushRegistration(false);
     const personalSubscription = personalRegistration
         ? await personalRegistration.pushManager.getSubscription().catch(() => null)
         : null;
     if (personalSubscription) {
+        let removed = false;
         if (isPersonalPushCloudActive()) {
-            await personalPushFetch("subscribe", {
+            removed = await personalPushFetch("subscribe", {
                 method: "DELETE",
                 body: JSON.stringify({ endpoint: personalSubscription.endpoint }),
-            }).catch(() => undefined);
+            }).then(response => response.ok, () => false);
         }
-        await personalSubscription.unsubscribe().catch(() => undefined);
+        const left = await personalSubscription.unsubscribe().catch(() => false);
+        stillOn ||= !removed && !left;
     }
+    if (stillOn) return { ok: false, error: "沒有關成功，可能還會收到推送，等網路好一點再試一次。" };
     markAccountPushSubscribed(null);
     return { ok: true };
 }

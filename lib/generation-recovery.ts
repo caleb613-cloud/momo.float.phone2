@@ -87,9 +87,12 @@ async function recoverChat(entry: GenerationJournalEntry, session: ChatSession):
     const notice = (content: string) => pushChatMessage({ sessionId: session.id, role: "system", content, mediaType: "tool_notice", createdAt: new Date(baseAt - 1).toISOString() });
     const needNotice = (!complete || entry.partial === true)
         && !loadChatMessages(session.id).some(item => item.content === PARTIAL_REPLY_NOTICE && Date.parse(item.createdAt) >= entry.startedAt);
-    const saved = complete
-        ? loadChatMessages(session.id).filter(item => item.role === "assistant" && (entry.batch ? item.responseBatchId === entry.batch.id : Date.parse(item.createdAt) >= baseAt - 5))
-        : [];
+    const existing = complete ? loadChatMessages(session.id) : [];
+    // 她又說了話之後的是下一輪：那裡剛好有一樣的句子，不能當成這輪已經存過
+    const nextTurn = existing.find(item => item.role === "user" && Date.parse(item.createdAt) > baseAt);
+    const until = nextTurn ? Date.parse(nextTurn.createdAt) : Infinity;
+    const saved = existing.filter(item => item.role === "assistant"
+        && (entry.batch ? item.responseBatchId === entry.batch.id : Date.parse(item.createdAt) >= baseAt - 5 && Date.parse(item.createdAt) < until));
     if (!text.trim()) {
         // 他主動傳的沒收到就算了；開了離線推送時雲端會接手補上，也不用說
         if (!entry.background && !isPersonalPushCloudActive()) notice(INTERRUPTED_EMPTY_NOTICE);
