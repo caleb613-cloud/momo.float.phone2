@@ -3,6 +3,7 @@
  * 舊版英文約束（使用者沒改過時）送出前換成台灣繁體版。純函式，方便測試。
  */
 import { formatChatUiTime } from "./chat-time";
+import { halfWidthDigits } from "./number-draft";
 
 // 標籤寫法 → 程式內部用的鍵名。舊模板／舊資料的寫法也換到同一個鍵，兩種都認得。
 const TAGGED_FIELD_KEY_ALIASES: Array<[RegExp, string]> = [
@@ -27,7 +28,7 @@ const TAGGED_FIELD_KEY_ALIASES: Array<[RegExp, string]> = [
 
 /** 「回覆對象」的值：評論2、留言 2 或只寫 2，讀成編號；讀不出回 NaN。 */
 export function parseReplyTargetNumber(value: string): number {
-  return Number(/^(?:(?:評論|留言)\s*)?(\d+)$/.exec(value.trim())?.[1] ?? NaN);
+  return Number(/^(?:(?:評論|留言)\s*)?(\d+)$/.exec(halfWidthDigits(value).trim())?.[1] ?? NaN);
 }
 
 export function applyTaggedFieldKeyAliases(key: string): string {
@@ -118,13 +119,13 @@ const LEGACY_ASSETS_LINES: Array<[string, string]> = [
 ];
 
 export function upgradeLegacyCheckPhoneAssetsExample(content: string): string {
-  if (!content.includes("checkphone_assets_instruction")) return content;
-  return content
+  // 只換資產這一段；使用者在別處自己寫的同樣一行不動
+  return content.replace(/<checkphone_assets_instruction>[\s\S]*?<\/checkphone_assets_instruction>/g, (section) => section
     .split("\n")
     .map((line) => {
       const trimmed = line.replace(/\r$/, "");
       const hit = LEGACY_ASSETS_LINES.find(([legacy]) => trimmed === legacy);
       return hit ? line.replace(hit[0], hit[1]) : line;
     })
-    .join("\n");
+    .join("\n"));
 }
