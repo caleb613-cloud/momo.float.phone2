@@ -29,7 +29,7 @@ export function MemoryRoomGrid({ counts, onOpen }: { counts: Record<MemoryRoom, 
                 const Icon = ROOM_ICONS[room.id];
                 return (
                     <button key={room.id} type="button" className="g-card mem-room-card" aria-label={`${room.label}，${counts[room.id]} 條，${room.hint}`} onClick={() => onOpen(room.id)}>
-                        <Icon className="mem-room-icon" size={24} strokeWidth={1.3} aria-hidden />
+                        <Icon className="mem-room-icon" size={20} strokeWidth={1.3} aria-hidden />
                         <span className="mem-room-count">{counts[room.id]} 條</span>
                         <span className="mem-room-name">{room.label}</span>
                         <span className="mem-room-hint">{room.hint}</span>
@@ -46,7 +46,7 @@ export function MemoryRoomHead({ room, count }: { room: MemoryRoom | "all"; coun
     const Icon = info ? ROOM_ICONS[info.id] : null;
     return (
         <div className="mem-room-head">
-            {Icon ? <Icon className="mem-room-icon" size={22} strokeWidth={1.3} aria-hidden /> : null}
+            {Icon ? <Icon className="mem-room-icon" size={18} strokeWidth={1.3} aria-hidden /> : null}
             <span className="mem-room-name">{info?.label ?? "全部的長期記憶"}</span>
             <span className="mem-room-count">{count} 條</span>
             {info ? <span className="mem-room-hint">{info.hint}</span> : null}
