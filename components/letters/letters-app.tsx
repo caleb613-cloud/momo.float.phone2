@@ -2,6 +2,7 @@
 // 所有的信都在這裡（float_future_letters_v1）；聊天資訊只留「他會主動寫信給你」的開關。
 "use client";
 
+import { ErrorText } from "@/components/ui/error-text";
 import { goAndComeBack } from "@/lib/mascot-events";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
@@ -234,7 +235,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
             <CharTabs chars={[{ id: "", name: "全部" }, ...chars]} value={filter} onChange={setFilter} label="和誰的信" badge={unreadOf} />
           )}
           <LetterCounts letters={pool} />
-          {error && <p className="letters-error" role="alert">{error}</p>}
+          {error && <p className="letters-error" role="alert"><ErrorText text={error} comeBack /></p>}
           {rows.length === 0 ? (
             <div className="letters-none">
               <LetterSeal />
@@ -321,7 +322,9 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
                 {unread && <button type="button" className="letter-pill" onClick={act.run}>{act.label}</button>}
                 {write}
                 {!unread && <button type="button" className="letter-link" onClick={act.run}><span>{act.label}</span></button>}
+                {isLetterReplyStuck(featured) && <button type="button" className="letter-link" onClick={() => void askReply(featured.id)}><span>重新生成</span></button>}
               </div>
+              {error && <p className="letters-error" role="alert"><ErrorText text={error} comeBack /></p>}
             </section>
           ) : (
             <section className="letters-now">

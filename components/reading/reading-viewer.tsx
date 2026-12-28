@@ -1,5 +1,8 @@
 "use client";
 
+import { ErrorText } from "@/components/ui/error-text";
+import { RegenerateButton } from "@/components/ui/regenerate-button";
+import { explainRequestFailure } from "@/lib/usage-log";
 import { ReadingAnnotationMenu, type AnnotationPress } from "@/components/reading/reading-annotation-menu";
 import { plainDigits } from "@/lib/number-draft";
 import { Fragment, useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from "react";
@@ -881,6 +884,8 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
     useEffect(() => { refreshChatMessages(); }, [refreshChatMessages, companionId]);
 
     const [annotationError, setAnnotationError] = useState<string | null>(null);
+    /** 沒寫成的那一批：她按「重新生成」就照同一批再要一次 */
+    const [annotationRetry, setAnnotationRetry] = useState<{ request: AnnotationBatchRequest; companionId: string; message: string } | null>(null);
     const loadExistingAnnotationsForItems = useCallback(async (items: ParagraphRef[]) => {
         const chapterIndexes = [...new Set(items.map((item) => item.chapterIndex))];
         const itemKeys = new Set(items.map((item) => `${item.chapterIndex}:${item.paragraphIndex}`));
@@ -1086,12 +1091,15 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                 });
             } else {
                 setAnnotationError("這幾段沒有寫批註");
+                setAnnotationRetry({ request, companionId, message: "這幾段沒有寫批註" });
             }
             return true;
         } catch (err) {
             failedBatchesRef.current.add(batchKey);
             console.error("[Reading] Annotation error:", err);
-            setAnnotationError(`批註失敗: ${err instanceof Error ? err.message : String(err)}`);
+            const message = `批註失敗：${explainRequestFailure(err)}`;
+            setAnnotationError(message);
+            setAnnotationRetry({ request, companionId, message });
             return false;
         } finally {
             inFlightBatchesRef.current.delete(batchKey);
@@ -2552,7 +2560,10 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                     </div>
                 </div>
                 {annotationError && (
-                    <div className="reading-header-status" style={{ color: "var(--c-danger)" }}>{annotationError}</div>
+                    <div className="reading-header-status" style={{ color: "var(--c-danger)" }}>
+                        <ErrorText text={annotationError} comeBack />
+                        {annotationRetry?.message === annotationError && annotationRetry.companionId === companionId && !generating && <RegenerateButton onClick={() => void executeBatchAnnotation(annotationRetry.request, { force: true })} />}
+                    </div>
                 )}
             </header>
 

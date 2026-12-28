@@ -6,7 +6,9 @@ import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
-import { createOrGetSession, pushChatMessage } from "./chat-storage";
+import { createOrGetSession, loadChatMessages, pushChatMessage } from "./chat-storage";
+import { NO_API_MESSAGE } from "./provider-error-text";
+import { explainRequestFailure } from "./usage-log";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { loadLedger, monthKey, summarizeMonth } from "./ledger";
@@ -229,7 +231,7 @@ export function parsePeekOutput(
 
 export type PeekGenResult =
   | { ok: true; steps: PeekStep[]; closing: string; sources: PeekSourceId[] }
-  | { ok: false; reason: "empty" | "failed" };
+  | { ok: false; reason: "empty" | "failed"; /** 沒連上的原因，給她看的 */ why?: string };
 
 export async function generatePeek(characterId: string, now: Date = new Date()): Promise<PeekGenResult> {
   const prefs = getPeekPrefs(characterId);
@@ -241,7 +243,7 @@ export async function generatePeek(characterId: string, now: Date = new Date()):
   const character = loadCharacters().find(c => c.id === characterId);
   const slot = resolveBinding(loadBindingConfig(), characterId, "chat");
   const apiConfig = slot.apiConfigId ? loadApiConfigs().find(c => c.id === slot.apiConfigId) : undefined;
-  if (!character || !apiConfig) return { ok: false, reason: "failed" };
+  if (!character || !apiConfig) return { ok: false, reason: "failed", ...(character ? { why: NO_API_MESSAGE } : {}) };
 
   const userName = resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方";
   const most = Math.min(PEEK_STEPS_MAX, available.length);
@@ -269,11 +271,11 @@ export async function generatePeek(characterId: string, now: Date = new Date()):
       { temperature: 0.9, max_tokens: 600, label: character.name },
     );
     const parsed = result.content ? parsePeekOutput(result.content, available) : null;
-    if (!parsed) return { ok: false, reason: "failed" };
+    if (!parsed) return { ok: false, reason: "failed", why: result.content ? "模型有回，但格式不對，讀不出來" : explainRequestFailure(new Error(result.error || "模型沒有回內容")) };
     return { ok: true, ...parsed, sources: [...new Set(parsed.steps.map(s => s.app))] };
   } catch (err) {
     console.warn("[peek-phone] generate failed", err);
-    return { ok: false, reason: "failed" };
+    return { ok: false, reason: "failed", why: explainRequestFailure(err) };
   }
 }
 
@@ -287,9 +289,12 @@ function pushToChat(characterId: string, role: "system" | "assistant", content: 
   }
 }
 
-/** 失敗時留一句平淡的話在聊天室。 */
+/** 失敗時留一句平淡的話在聊天室；連著幾次都沒成只留一句。 */
 export function pushPeekFailure(characterId: string): void {
-  pushToChat(characterId, "system", peekFailLine(characterId));
+  const line = peekFailLine(characterId), session = createOrGetSession(characterId);
+  const last = loadChatMessages(session.id).at(-1);
+  if (last?.role === "system" && last.content === line) return;
+  pushToChat(characterId, "system", line);
 }
 
 /** 播完或被搶回：存歷史、聊天室只留不含細節的一句，沒被搶回才送他的收尾話。被搶回的只存播過的，收尾不存。 */

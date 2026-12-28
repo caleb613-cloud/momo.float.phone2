@@ -225,7 +225,7 @@ export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPagePr
               </div>
             )}
 
-            {error ? <CheckPhoneDebugErrorCard error={error} debugRawOutput={debugRawOutput} /> : null}
+            {error ? <CheckPhoneDebugErrorCard onRetry={handleRefresh} error={error} debugRawOutput={debugRawOutput} /> : null}
 
             {payload && (
               <div data-cp-list="" className="cp-email-list">

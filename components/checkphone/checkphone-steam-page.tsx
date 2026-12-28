@@ -295,6 +295,7 @@ export function CheckPhoneSteamPage({ character, onBack }: CheckPhoneSteamPagePr
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析遊戲庫內容。"
             error={error}
             debugParseMode={debugParseMode}

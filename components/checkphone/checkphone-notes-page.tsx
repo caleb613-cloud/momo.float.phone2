@@ -263,7 +263,7 @@ export function CheckPhoneNotesPage({
           </div>
         )}
 
-        {error ? <CheckPhoneDebugErrorCard error={error} debugRawOutput={debugRawOutput} /> : null}
+        {error ? <CheckPhoneDebugErrorCard onRetry={handleRefresh} error={error} debugRawOutput={debugRawOutput} /> : null}
 
         {payload && (
           <div data-cp-list="">

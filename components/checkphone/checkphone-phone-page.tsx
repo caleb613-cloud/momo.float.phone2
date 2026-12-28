@@ -288,6 +288,7 @@ export function CheckPhonePhonePage({ character, onBack }: CheckPhonePhonePagePr
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析電話內容。"
             error={error}
             debugParseMode={debugParseMode}

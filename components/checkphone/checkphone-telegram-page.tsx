@@ -304,7 +304,7 @@ export function CheckPhoneTelegramPage({ character, onBack }: CheckPhoneTelegram
           </div>
         )}
 
-        {error ? <CheckPhoneDebugErrorCard error={error} debugRawOutput={debugRawOutput} /> : null}
+        {error ? <CheckPhoneDebugErrorCard onRetry={handleRefresh} error={error} debugRawOutput={debugRawOutput} /> : null}
 
         {!activeThread && payload && (
           <>

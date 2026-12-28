@@ -900,6 +900,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析小紅書內容。"
             error={error}
             debugParseMode={debugParseMode}

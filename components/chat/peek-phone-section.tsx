@@ -1,6 +1,7 @@
 "use client";
 
 // 私聊聊天資訊 → 他查你的手機：預設關閉、逐項勾選來源；手動按下才會執行。本體角色與沒綁私聊 API 的角色不顯示。
+import { ErrorText } from "@/components/ui/error-text";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Smartphone, Lock } from "lucide-react";
@@ -156,7 +157,8 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
       if (result.reason === "empty") {
         setMessage("勾選的項目目前沒有內容可看");
       } else {
-        setMessage(peekFailLine(characterId));
+        const line = peekFailLine(characterId);
+        setMessage(result.why ? line.replace("（這次沒連上）", `：${result.why}`) : line);
         pushPeekFailure(characterId);
       }
       return;
@@ -204,7 +206,7 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
             <div className="menu-item">
               <div className="menu-label-group">
                 <span className="menu-label">{remote ? "分享畫面給他看" : "讓他看看我的手機"}</span>
-                {message && <span className="menu-desc">{message}</span>}
+                {message && <span className="menu-desc"><ErrorText text={message} comeBack /></span>}
               </div>
               <div className="menu-right">
                 <button

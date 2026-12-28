@@ -201,7 +201,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
           </div>
         )}
 
-        {error ? <CheckPhoneDebugErrorCard error={error} debugRawOutput={debugRawOutput} /> : null}
+        {error ? <CheckPhoneDebugErrorCard onRetry={handleRefresh} error={error} debugRawOutput={debugRawOutput} /> : null}
 
         {payload && !selectedAlbum && !selectedPhoto && (
           <div ref={listRef} className="cp-photos-scroll">

@@ -359,6 +359,7 @@ export function CheckPhoneRedditPage({ character, onBack }: CheckPhoneRedditPage
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析 Reddit 內容。"
             error={error}
             debugParseMode={debugParseMode}

@@ -466,6 +466,7 @@ export function CheckPhoneMusicPage({ character, onBack }: CheckPhoneMusicPagePr
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             error={error}
             debugRawOutput={debugRawOutput}
             debugParseError={debugParseError}

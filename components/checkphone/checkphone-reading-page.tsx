@@ -256,6 +256,7 @@ export function CheckPhoneReadingPage({ character, onBack }: CheckPhoneReadingPa
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             error={error}
             debugRawOutput={debugRawOutput}
             debugSanitizedOutput={debugSanitizedOutput}

@@ -75,6 +75,8 @@ import type { BlackMarketOwnedTheater, BlackMarketRenderRule, BlackMarketSceneSe
 import { IFRAME_ERROR_CAPTURE_SCRIPT } from "@/lib/qa-iframe-error-bridge";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { connectionErrorText } from "@/lib/connection-error-text";
+import { ErrorText } from "@/components/ui/error-text";
+import { RegenerateButton } from "@/components/ui/regenerate-button";
 
 type BlackMarketAppProps = {
   onClose: () => void;
@@ -972,6 +974,8 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
   const [sceneInput, setSceneInput] = useState("");
   const [editingSceneMessageId, setEditingSceneMessageId] = useState<string | null>(null);
   const [sceneBusy, setSceneBusy] = useState<BlackMarketSceneBusy>(null);
+  /** 上一次沒寫成的原因；messageId 是重寫哪一則沒寫成（她送出的那句不用記） */
+  const [sceneFailure, setSceneFailure] = useState<{ sessionId: string; text: string; messageId?: string } | null>(null);
   const [studioTestUserMessage, setStudioTestUserMessage] = useState(BLACK_MARKET_STUDIO_TEST_USER_SAMPLE);
   const [studioTestAssistantMessage, setStudioTestAssistantMessage] = useState(BLACK_MARKET_STUDIO_TEST_ASSISTANT_SAMPLE);
   const fullTheaterRequestsRef = useRef<Record<string, Promise<BlackMarketTheaterTemplate>>>({});
@@ -1421,18 +1425,29 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
   async function requestSceneReply(submittedSessionId: string, content: string, replaceFrom?: string): Promise<void> {
     const run = ++sceneRunRef.current;
     setSceneBusy("reply");
+    setSceneFailure(null);
     setSceneInput("");
     try {
       const result = await generateBlackMarketSceneReply(submittedSessionId, content, { replaceFrom });
       showSceneIfSame(result.session);
     } catch (err) {
-      if (run === sceneRunRef.current) showNotice("error", failureText(err, "劇情生成失敗"));
+      // 原因留在最後那句下面，按得到重新生成
+      if (run === sceneRunRef.current) setSceneFailure({ sessionId: submittedSessionId, text: failureText(err, "劇情生成失敗"), messageId: replaceFrom });
       const restored = getBlackMarketSceneSession(submittedSessionId);
       if (restored) showSceneIfSame(restored);
     } finally {
       if (run === sceneRunRef.current) setSceneBusy(null);
     }
   }
+
+  /** 最後那句沒有回應、或上次重寫沒成：原因和重新生成放在劇情最後 */
+  const unwrittenScene = (() => {
+    if (!activeScene || activeScene.status !== "active" || sceneBusy || editingSceneMessageId) return null;
+    const failure = sceneFailure?.sessionId === activeScene.id ? sceneFailure : null;
+    const last = activeScene.messages[activeScene.messages.length - 1];
+    const message = failure?.messageId ? activeScene.messages.find(item => item.id === failure.messageId) : last?.role === "user" ? last : undefined;
+    return message ? { message, reason: failure?.text } : null;
+  })();
 
   // 自己送出時捲到新訊息；回覆來時人還在底部才跟著捲，往上翻舊的不拉走
   const sceneFlowRef = useRef<HTMLDivElement>(null);
@@ -2965,6 +2980,12 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                           <i aria-hidden="true" />
                         </div>
                       </article>
+                    ) : null}
+                    {unwrittenScene ? (
+                      <p className="cp-black-market-scene-empty" role="status">
+                        {unwrittenScene.reason ? <>沒寫成：<ErrorText text={unwrittenScene.reason} comeBack /></> : "這句還沒有回應。"}
+                        <RegenerateButton onClick={() => void (unwrittenScene.message.role === "user" ? retrySceneFromUserMessage : retrySceneFromAssistantMessage)(unwrittenScene.message)} />
+                      </p>
                     ) : null}
                   </div>
                   {activeScene.summary ? (

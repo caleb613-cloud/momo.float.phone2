@@ -243,6 +243,7 @@ export function CheckPhoneMessagesPage({ character, onBack }: CheckPhoneMessages
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析訊息內容。"
             error={error}
             debugParseMode={debugParseMode}

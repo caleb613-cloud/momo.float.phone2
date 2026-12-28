@@ -347,6 +347,7 @@ export function CheckPhoneXPage({ character, onBack }: CheckPhoneXPageProps) {
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="X 內容解析失敗"
             error={error}
             debugParseMode={debugParseMode}

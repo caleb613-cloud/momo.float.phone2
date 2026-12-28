@@ -88,6 +88,8 @@ type ManifestState = {
   loaded: boolean;
   error: string | null;
   debugRawOutput: string | null;
+  /** 沒成的是「一次更新幾個」那次：桌面上的重新生成補不到它 */
+  batchFailed?: boolean;
 };
 
 const CHECKPHONE_EMBEDDED_APP_IDS = [
@@ -282,11 +284,12 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
   useEffect(() => {
     if (!activeCharId || !storedState?.loaded || manifestLoading || batchLoading) return;
     const saved = readPhoneManifestCache(activeCharId);
-    const failure = takeCheckPhoneFailure(`${activeCharId}:manifest`) ?? takeCheckPhoneFailure(`${activeCharId}:batch`);
+    const desktopFailure = takeCheckPhoneFailure(`${activeCharId}:manifest`);
+    const failure = desktopFailure ?? takeCheckPhoneFailure(`${activeCharId}:batch`);
     if (!failure && (!saved || saved === storedState.manifest)) return;
     setStates((prev) => ({
       ...prev,
-      [activeCharId]: { ...prev[activeCharId], manifest: saved ?? prev[activeCharId].manifest, error: failure ?? prev[activeCharId].error },
+      [activeCharId]: { ...prev[activeCharId], manifest: saved ?? prev[activeCharId].manifest, error: failure ?? prev[activeCharId].error, batchFailed: failure ? !desktopFailure : prev[activeCharId].batchFailed },
     }));
   }, [activeCharId, storedState, manifestLoading, batchLoading]);
   const manifest = activeState?.manifest ?? null;
@@ -655,6 +658,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
           {activeState?.error ? (
             <CheckPhoneDebugErrorCard
               error={activeState.error}
+              onRetry={activeState.batchFailed ? undefined : handleGenerate}
               debugRawOutput={activeState.debugRawOutput}
             />
           ) : null}
