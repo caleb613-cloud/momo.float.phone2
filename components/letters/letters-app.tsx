@@ -130,8 +130,8 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
       )}
       {deleteTarget && (
         <ConfirmDialog
-          title="要刪掉這封信嗎？"
-          message={deleteTarget.delivered ? "刪掉就不能再看，無法復原。" : "刪掉就不會寄出，無法復原。"}
+          title={deleteTarget.reply ? `要刪掉這封信和${nameOf(deleteTarget)}的回信嗎？` : "要刪掉這封信嗎？"}
+          message={deleteTarget.reply ? `${nameOf(deleteTarget)}寫給你的回信會一起刪掉，兩封都不能再看，無法復原。` : deleteTarget.delivered ? "刪掉就不能再看，無法復原。" : "刪掉就不會寄出，無法復原。"}
           variant="danger"
           confirmLabel="刪除"
           onConfirm={() => {

@@ -3,7 +3,7 @@
 // 出題（和改版前開的舊局）照舊：角色設定＋核心記憶＋相關記憶＋最近私聊。API 用角色的聊天繫結。
 // 每一步都是「模型回來、解析成功」才寫進存檔，失敗不改心動值也不推進回合。
 
-import { privateChatShared } from "./app-character-context";
+import { recentPrivateChatLines } from "./app-character-context";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
 import { appStyle, appStyleRule } from "./app-styles";
@@ -11,7 +11,6 @@ import { lengthLimitText, lengthTokenCap } from "./length-limits";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
 import type { Character } from "./character-types";
-import { createOrGetSession, loadChatMessages, getChatMessagePreview } from "./chat-storage";
 import { kvGet, kvSet } from "./kv-db";
 import { llmCutReason, llmResumeInstruction, type LlmCut } from "./llm-cut";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
@@ -418,13 +417,7 @@ async function buildBrief(characterId: string, query: string): Promise<Brief> {
     const { bio, ...base } = briefBase(characterId);
     const { character, apiConfig, userName } = base;
 
-    const session = createOrGetSession(character.id);
-    const recent = (privateChatShared() ? loadChatMessages(session.id) : [])
-        .filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted)
-        .slice(-16)
-        .map(m => `${m.role === "user" ? userName : character.name}：${(getChatMessagePreview(m) || m.content || "").slice(0, 160)}`)
-        .filter(line => line.trim().length > 0)
-        .join("\n");
+    const recent = recentPrivateChatLines(character.id, { char: character.name, user: userName }, 16, 160);
 
     let coreText = "";
     let longTermText = "";
@@ -988,6 +981,8 @@ const REFUSALS = [
     /(?:不要|別|停止|不准)(?:再(?:繼續)?追|(?:再)?(?:繼續)?(?:追求|糾纏|纏著?))(?:我|\u0002)/,
     /拒絕(?:了)?(?:你|他|她|\u0001)?(?:的)?(?:告白|追求|心意|感情|表白)/,
 ];
+/** 「我不是在開玩笑」「沒騙你」是在說認真的 */
+const MEANS_IT = /(?:不是|沒有|沒|別以為我|不)(?:在)?(?:跟你)?(?:開玩笑|騙你|逗你|鬧你|假裝|說反話)/g;
 /** 玩笑、反話、撒嬌，或前面先否定掉：不算 */
 const NOT_SERIOUS = /騙你|開玩笑|才怪|逗你|鬧你|反話|嘴硬|口是心非|假裝|哼|才(?:不|沒)|(?:換|該|輪到)我(?:來)?追/;
 /** 句尾帶撒嬌的語氣：分不出認真還是鬧著玩 */
@@ -1000,7 +995,7 @@ const SAYS_YES = /(?<!不|不能|不會|不想|不可能|沒|沒有|沒辦法|�
 /** 使用者這個回應是不是明確拒絕交往。拿不準的當作不是，交給提示詞判斷 */
 export function isClearRefusal(raw: string, charName = "", userName = ""): boolean {
     const text = raw.replace(/[妳您]/g, "你");
-    if (NOT_SERIOUS.test(text) || SAYS_YES.test(text)) return false;
+    if (NOT_SERIOUS.test(text.replace(MEANS_IT, "")) || SAYS_YES.test(text)) return false;
     let plain = text;
     if (charName) plain = plain.split(charName).join("\u0001");
     if (userName) plain = plain.split(userName).join("\u0002");
@@ -1012,12 +1007,16 @@ export function isClearRefusal(raw: string, charName = "", userName = ""): boole
     });
 }
 
-const TOGETHER = /(?<![收放擺疊綁堆靠擠站坐黏])在一起了|開始交往|交往了|成(?:為|了)(?:情侶|戀人|男女朋友|一對)|追到(?:你|妳|他|她)了/;
+const TOGETHER = /(?<![收放擺疊綁堆靠擠站坐黏])在一起了|(?:開始|正式)交往|交往了|(?:確定|確認)(?:了)?(?:關係|交往)|(?:他們|兩人|兩個人|彼此)(?:就|已經|終於)?是(?:情侶|戀人|男女朋友|一對)|成(?:為|了)(?:情侶|戀人|男女朋友|一對)|追到(?:你|妳|他|她)了/;
 const NOT_TOGETHER = /沒|不|未|無法|別|如果|要是|假如|以為|想像|希望|原本|本來|差點|曾經|夢|若|差一點/;
+/** 整句都不算數的：如果、希望、夢見這類 */
+const NOT_REAL = /如果|要是|假如|以為|想像|希望|原本|本來|差點|曾經|夢|若|差一點/;
+/** 句子裡說死在一起了。「沒」「不」只看同一個逗號內的：「不再猶豫，開始交往了」是在一起 */
+const claimsTogether = (sentence: string): boolean => !NOT_REAL.test(sentence) && sentence.split(/[，,、；;]/).some(clause => TOGETHER.test(clause) && !NOT_TOGETHER.test(clause.replace(/不再(?!在一起|交往)|忍不住/g, "")));
 /** 結局有沒有寫成在一起：只認說死的句子，沒有、如果、希望這類不算 */
 export function saysTogether(ending: Pick<StrategyEnding, "title" | "text" | "comment">): boolean {
     if (!NOT_TOGETHER.test(ending.title) && /^.{0,6}(?:在一起|交往|追到)(?:了|吧)?[。！!]?$/.test(ending.title.trim())) return true;
-    return [ending.title, ending.text, ending.comment].some(part => (part.match(/[^。！？!?\n]+/g) ?? []).some(sentence => TOGETHER.test(sentence) && !NOT_TOGETHER.test(sentence)));
+    return [ending.title, ending.text, ending.comment].some(part => (part.match(/[^。！？!?\n]+/g) ?? []).some(sentence => claimsTogether(sentence)));
 }
 
 /** 從零開始的局：結局老實照心動值，沒追到就是沒追到 */

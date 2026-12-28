@@ -8,7 +8,7 @@ import {
     CHAT_LOAD_MORE_MESSAGE_COUNT,
     CHAT_REQUEST_REPLY_EVENT,
     ChatSession,
-    clearChatSessionMessages,
+    clearOnlineChatMessages,
     clearChatSessionToolHistory,
     saveChatSessions,
     loadChatSessions,
@@ -889,7 +889,7 @@ export function ChatSettingsPanel({
     };
 
     const handleClearHistory = () => {
-        clearChatSessionMessages(session.id);
+        clearOnlineChatMessages(session.id);
         setShowConfirmClear(false);
     };
 
@@ -1722,7 +1722,7 @@ export function ChatSettingsPanel({
                         <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
                         <div className="menu-label-group">
                             <span className="menu-label menu-label-danger">清空線上聊天記錄</span>
-                            <span className="menu-desc">不影響線下模式記錄</span>
+                            <span className="menu-desc">線下模式和共讀的討論會留著</span>
                         </div>
                     </button>
                     <button
@@ -1993,7 +1993,7 @@ export function ChatSettingsPanel({
             {showConfirmClear && (
                 <ConfirmDialog
                     title="確定要清空線上聊天記錄嗎？"
-                    message="只清空普通聊天記錄，不影響線下模式記錄。清空後無法恢復。是否繼續？"
+                    message="只清空普通聊天記錄，線下模式和共讀的討論會留著。清空後無法恢復。是否繼續？"
                     icon={AlertCircle}
                     variant="danger"
                     confirmLabel="清空"

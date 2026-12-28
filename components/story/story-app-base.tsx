@@ -1,4 +1,7 @@
 "use client";
+import { isReadingDiscussMessage } from "@/lib/chat-storage";
+import { withActorName, withDeliveryNote } from "@/lib/chat-line-notes";
+import { directMessageBody, isPromptHiddenChatMessage } from "@/lib/short-term-assembler";
 import { settleSessionMemory } from "@/lib/chat-memory-settle";
 import { LLM_CUT_MESSAGES, llmResumeInstruction } from "@/lib/llm-cut";
 
@@ -742,11 +745,13 @@ export function StoryApp({ onClose }: StoryAppProps) {
     return loadChatSessions().find((item) => item.contactId === activeCharacterId && !item.isGroup) || null;
   }, [activeCharacterId, activeGroup, floatingChatVersion, floatingGroupChatCandidates, floatingGroupSessionId]);
   const floatingChatMessages = useMemo(() => floatingChatSession
-    ? loadChatMessages(floatingChatSession.id).filter((item) => item.role === "user" || item.role === "assistant").slice(-30)
+    ? loadChatMessages(floatingChatSession.id).filter((item) => (item.role === "user" || item.role === "assistant") && !item.isRetracted && !isPromptHiddenChatMessage(item) && !isReadingDiscussMessage(item)).slice(-30)
     : [], [floatingChatSession, floatingChatVersion]);
   const floatingChatContext = useMemo(() => floatingChatMessages.map((message) => {
-    const name = message.role === "user" ? (userIdentity?.name || "使用者") : (currentCharacter?.name || "角色");
-    const text = message.content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    // 群聊照每一則是誰說的標名；語音帶文字稿
+    const sender = message.senderCharacterId ? loadCharacters().find((item) => item.id === message.senderCharacterId)?.name || message.senderName : undefined;
+    const name = message.role === "user" ? (userIdentity?.name || "使用者") : (sender || (floatingChatSession?.isGroup ? "群裡的人" : currentCharacter?.name) || "角色");
+    const text = withDeliveryNote(message, withActorName(directMessageBody(message), name)).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     return `${new Date(message.createdAt).toLocaleString()} ${name}：${text}`;
   }).join("\n"), [currentCharacter?.name, floatingChatMessages, userIdentity?.name]);
   const isGenerating = Boolean(activeSessionId) && generatingSessionIds.has(activeSessionId);

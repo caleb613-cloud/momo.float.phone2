@@ -6,7 +6,7 @@ import { simpleLLMCall } from "./api-helpers";
 import { llmCutReason, llmResumeInstruction, noticeLlmCut } from "./llm-cut";
 import { joinResume, resumeAddition } from "./dream-story";
 import { loadCharacters } from "./character-storage";
-import { askAboutLetterLine, canAskFrom, hisLetterCameUp, pushLetterNotice, receivedLetterNote, toldNotToAsk, writtenLetterNote } from "./letter-notices";
+import { askAboutLetterLine, canAskFrom, hisLetterCameUp, pushLetterNotice, receivedLetterNote, removeLetterNotice, toldNotToAsk, writtenLetterNote } from "./letter-notices";
 import { isCharacterGone } from "./gone";
 import { houseProse } from "./house-prose";
 import { APP_NO_INVENTED_HISTORY_RULE, appWorldBooks, buildAppWorldSetting, formatUserIdentityLines, loadAppMemories, recentPrivateChatLines } from "./app-character-context";
@@ -85,7 +85,7 @@ export function loadFutureLetters(): FutureLetter[] {
   }
 }
 
-function saveFutureLetters(letters: FutureLetter[]): void {
+export function saveFutureLetters(letters: FutureLetter[]): void {
   kvSet(FUTURE_LETTERS_KEY, JSON.stringify(letters));
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(FUTURE_LETTERS_UPDATED_EVENT));
 }
@@ -298,8 +298,11 @@ function tryNotice(push: () => void): void {
   try { push(); } catch (err) { console.warn("[future-letters] notice failed", err); }
 }
 
+/** 還沒寄到就刪掉的：他記得自己寫過什麼的那一行也拿掉，不然私聊還帶著整封信 */
 export function deleteFutureLetter(id: string): void {
+  const letter = loadFutureLetters().find(l => l.id === id);
   removeLetters([id]);
+  if (letter && !isUserLetter(letter) && !letter.delivered) removeLetterNotice(letter.characterId, letter.id, "wrote");
 }
 export function removeLetters(ids: readonly string[]): void {
   saveFutureLetters(loadFutureLetters().filter(l => !ids.includes(l.id)));
