@@ -42,7 +42,7 @@ import { bypassReplyHoldOnce, holdReplyIfNeeded } from "@/lib/reply-hold";
 import { ReplyHoldBanner, useReplyHold } from "@/components/chat/reply-hold-banner";
 import { assessMood } from "@/lib/mood-tracker";
 import { groupExtrasOf, isGroupExtraId, onlyExtraWords, withExtras } from "@/lib/group-extras";
-import { claimRedPacket, declineRedPacket, findGroupMoney, findSeenMoney, retractMessage, settleTransfer } from "@/lib/chat-money";
+import { claimRedPacket, declineRedPacket, findGroupMoney, findSeenMoney, isRefundStuck, REFUND_STUCK, retractMessage, settleTransfer } from "@/lib/chat-money";
 import { recordCharMoney, recordCharMoneyAction, settleCharWalletSchedule } from "@/lib/char-wallet";
 import { usePresence } from "@/components/chat/now-moment-chip";
 import { generateChatCompletion, generateOfflineChatCompletion, flattenCompletionResult, ChatEngineError, PARTIAL_REPLY_NOTICE } from "@/lib/chat-engine";
@@ -2533,6 +2533,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         } else {
             const change = targetMediaType === "transfer" ? settleTransfer(targetMsg, newStatus === "received")
                 : newStatus === "opened" ? claimRedPacket(targetMsg, charN) : declineRedPacket(targetMsg, charN);
+            if (newStatus === "declined" && isRefundStuck(targetMsg)) showChatToast(REFUND_STUCK, 4000);
             if (!change) return;
             updatedMediaData = change.data;
         }
@@ -2576,13 +2577,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const moneySenderOf = (m: ChatMessage) => (m.mediaType === "transfer" && m.mediaData?.senderName) || getMsgSender(m);
 
     // 狀態每次都看存著的，避免 processGroupParts 迴圈裡好幾個人領取時用到舊的
-    const handleGroupMoneyAction = (kind: "red_packet" | "transfer", accept: boolean, claimerName: string, ownerName?: string, seen: readonly ChatMessage[] = messages) => {
+    const handleGroupMoneyAction = (kind: "red_packet" | "transfer", accept: boolean, claimerName: string, claimerId: string | undefined, ownerName?: string, seen: readonly ChatMessage[] = messages) => {
         // 路人不能碰錢，角色替他寫也不算
         if (groupExtrasOf(session).some(item => item.name === claimerName)) return;
-        const target = findGroupMoney(seen, kind, { claimer: claimerName, owner: ownerName, senderOf: moneySenderOf });
+        const target = findGroupMoney(seen, kind, { claimer: claimerName, claimerId, owner: ownerName, senderOf: moneySenderOf });
         if (!target) return;
         const change = kind === "transfer" ? settleTransfer(target, accept)
-            : accept ? claimRedPacket(target, claimerName, moneyEligibleCount()) : declineRedPacket(target, claimerName, moneyEligibleCount());
+            : accept ? claimRedPacket(target, claimerName, moneyEligibleCount(), undefined, claimerId) : declineRedPacket(target, claimerName, moneyEligibleCount(), claimerId);
+        if (!accept && isRefundStuck(target)) showChatToast(REFUND_STUCK, 4000);
         if (!change) return;
         setMessages(prev => prev.map(m => m.id === target.id ? { ...m, mediaData: change.data } : m));
         pushGroupMoneyNotice(kind, accept, claimerName, ownerName || moneySenderOf(target), change.share);
@@ -2721,6 +2723,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             const parts = stripInvalidStickerParts(rawParts, r.characterId);
             let attachedState = false;
             let savedAnyPart = false;
+            /** 標記裡寫的是哪一位：寫自己就是他；別的名字剛好一位才認，同名分不出來給空字串 */
+            const claimerIdOf = (name: string): string | undefined => {
+                if (name === r.characterName) return r.characterId;
+                const same = groupCharacters.filter(item => item.name === name);
+                return same.length > 1 ? "" : same[0]?.id;
+            };
             for (const part of parts) {
                 throwIfGenerationStopped(guard);
                 // Filter action types
@@ -2744,28 +2752,28 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupMoneyAction("red_packet", true, claimer, owner, guard?.seen);
+                    handleGroupMoneyAction("red_packet", true, claimer, claimerIdOf(claimer), owner, guard?.seen);
                     continue;
                 }
                 if (part.mediaType === "decline_red_packet") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupMoneyAction("red_packet", false, claimer, owner, guard?.seen);
+                    handleGroupMoneyAction("red_packet", false, claimer, claimerIdOf(claimer), owner, guard?.seen);
                     continue;
                 }
                 if (part.mediaType === "accept_transfer") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupMoneyAction("transfer", true, claimer, owner, guard?.seen);
+                    handleGroupMoneyAction("transfer", true, claimer, claimerIdOf(claimer), owner, guard?.seen);
                     continue;
                 }
                 if (part.mediaType === "decline_transfer") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupMoneyAction("transfer", false, claimer, owner, guard?.seen);
+                    handleGroupMoneyAction("transfer", false, claimer, claimerIdOf(claimer), owner, guard?.seen);
                     continue;
                 }
                 if (part.mediaType === "accept_payment_request") {
@@ -5129,7 +5137,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const handleRetractMessage = (msgId: string) => {
         const target = loadChatMessages(session.id).find(m => m.id === msgId);
         if (!target) return;
-        const { data, note } = retractMessage(target, { maybeSent: isGenerating });
+        const { data, note, kept } = retractMessage(target, { maybeSent: isGenerating });
+        if (kept) { showChatToast(note, 4000); setActiveMessageId(null); return; }
         setMessages(prev => prev.map(m => m.id === msgId ? { ...m, isRetracted: true, mediaData: data } : m));
         setQuotingMessage(prev => prev?.id === msgId ? null : prev); // 正要引用它：不引用了，不然送出去又帶著原文
         if (note) showChatToast(note, 4000);

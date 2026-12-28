@@ -1077,10 +1077,10 @@ export function handleFollowUpMediaAction(
             paymentPayerName: charName,
         });
     } else {
-        // 退回的要把錢還回去，跟在聊天室裡一樣
-        if (targetMediaType === "transfer") settleTransfer(targetMsg, newStatus === "received");
-        else if (newStatus === "opened") claimRedPacket(targetMsg, charName);
-        else declineRedPacket(targetMsg, charName);
+        // 退回的要把錢還回去，跟在聊天室裡一樣；沒動到的（已經處理過、退不回去）就不寫他收了或退了
+        const change = targetMediaType === "transfer" ? settleTransfer(targetMsg, newStatus === "received")
+            : newStatus === "opened" ? claimRedPacket(targetMsg, charName) : declineRedPacket(targetMsg, charName);
+        if (!change) return;
     }
     const walletSession = loadChatSessions().find(s => s.id === sessionId);
     if (walletSession && !walletSession.isGroup) recordCharMoneyAction(walletSession.contactId, actionType, targetMsg.mediaData);

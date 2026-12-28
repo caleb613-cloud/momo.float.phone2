@@ -97,7 +97,8 @@ function zoned(date: Date, timeZone: string): { min: number; dow: number } {
   }
 }
 
-const toMin = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+/** 「8:00」跟「08:00」一樣，日曆本來就收 */
+const toMin = (clock: string): number => { const t = /^\d:/.test(clock) ? `0${clock}` : clock; return Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)); };
 const inWindow = (m: number, s: number, e: number): boolean => (s < e ? m >= s && m < e : m >= s || m < e);
 /** 視窗長度（分鐘） */
 const windowLen = (s: number, e: number): number => (e > s ? e - s : e + 1440 - s);
