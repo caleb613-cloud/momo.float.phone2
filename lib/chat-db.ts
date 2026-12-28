@@ -3,7 +3,7 @@
 // Provides async persistence behind the synchronous in-memory cache in chat-storage.ts.
 
 import Dexie from "dexie";
-import { DurableTable } from "./durable-table";
+import { restoreRescued, DurableTable } from "./durable-table";
 import type { ChatMessage, ChatSession, ChatContact } from "./chat-storage";
 
 // ── Database Schema ──────────────────────────────
@@ -52,6 +52,8 @@ export async function initChatDb(): Promise<{
     if (typeof window === "undefined") {
         return { messages: [], sessions: [], contacts: [] };
     }
+    // 上次沒存進去的先接回來
+    await restoreRescued(chatDb);
 
     const alreadyMigrated = window.localStorage.getItem(LS_MIGRATED_FLAG);
 

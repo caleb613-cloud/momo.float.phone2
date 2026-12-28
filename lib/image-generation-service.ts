@@ -1,3 +1,4 @@
+import { savingBlocked } from "./save-gate";
 import type { ImageGenerationSettings, NovelAiPreset } from "./settings-types";
 import { loadBindingConfig, loadImageGenerationSettings, resolveBinding, resolveUserIdentity, DEFAULT_NOVELAI_PRESET } from "./settings-storage";
 import {
@@ -850,6 +851,8 @@ export async function generateImageFromConfiguredApi(params: {
   settings?: ImageGenerationSettings;
   signal?: AbortSignal;
 }): Promise<ImageGenerationResult | null> {
+  const blocked = savingBlocked();
+  if (blocked) throw new Error(blocked);
   // 顯式傳入 settings 的配置測試/工具呼叫保持原樣；正常業務呼叫才讀取繫結。
   const settings = params.settings ?? resolveImageGenerationTarget(params.characterId, params.appId).settings;
   try {
