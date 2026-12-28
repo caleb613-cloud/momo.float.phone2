@@ -41,7 +41,8 @@ async function saveSegment(sessionId: string, segment: Segment, createdAt: numbe
     const batch = saved[0].responseBatchId;
     parseAIResponse(segment.text, [], { splitLines: true }).parts.forEach((part, index) => {
         const done = rest.findIndex(item => item.content.trim() === part.content.trim());
-        if (done >= 0) { rest.splice(done, 1); return; }
+        // 存好的一則只抵一個位置：同一個人後面又說了一樣的，照樣補
+        if (done >= 0) { const [used] = rest.splice(done, 1); alreadySaved.splice(alreadySaved.indexOf(used), 1); return; }
         if (ACTION_TYPES.has(part.mediaType ?? "") || (!part.content.trim() && !part.mediaType)) return;
         pushChatMessage({
             sessionId,
@@ -117,8 +118,12 @@ function recoverOffline(entry: GenerationJournalEntry): void {
 function recoverCalendar(entry: GenerationJournalEntry): void {
     if (!entry.text.trim() || !entry.input) return;
     const plan = JSON.parse(entry.input) as { weekStart: string; dates?: string[]; members?: Parameters<typeof recoverBatchText>[0] };
-    // 最後一行可能只寫到一半
-    const text = entry.text.slice(0, entry.text.lastIndexOf("\n") + 1);
+    // 最後一行可能只寫到一半；欄位跟上面寫完的一樣齊、最後一欄也有字的才留
+    const cut = entry.text.lastIndexOf("\n") + 1, tail = entry.text.slice(cut).trim();
+    const fields = (line: string) => line.split("|").length;
+    const full = Math.max(0, ...entry.text.slice(0, cut).split("\n").filter(line => /\d{4}-\d{2}-\d{2}\s*\|/.test(line)).map(fields));
+    const whole = full >= 6 && /^\W*(?:\d+[.)、]\s*)?\d{4}-\d{2}-\d{2}\s*\|/.test(tail) && fields(tail) >= full && tail.split("|").at(-1)!.trim() !== "";
+    const text = whole ? entry.text : entry.text.slice(0, cut);
     if (plan.members) recoverBatchText(plan.members, plan.weekStart, text);
     else if (plan.dates) saveScheduleText(entry.ownerId, plan.weekStart, plan.dates, text, true);
 }

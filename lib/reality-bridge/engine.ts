@@ -1,5 +1,7 @@
 "use client";
 
+import { isAutoApiPaused } from "../auto-api-pause";
+import { addBridgeWaiting } from "./storage";
 import { unwrapModelFence } from "../model-wrap";
 import { NO_API_MESSAGE } from "../provider-error-text";
 import { simpleLLMCall } from "../api-helpers";
@@ -371,16 +373,27 @@ export async function applyServerBridgeEntry(meta: {
   return { sessionId };
 }
 
-/** 處理一條收件箱資料：匹配規則 → 加工 → 執行動作 → 記錄流水。 */
-export async function processBridgeItem(item: BridgeItem): Promise<BridgeFeedEntry> {
-  const rules = loadBridgeRules().filter(rule =>
-    rule.enabled && (rule.matchType === "*" || rule.matchType === item.type));
+/** 這條規則跑起來會不會用到模型 */
+const usesModel = (rule: BridgeRule): boolean =>
+  (rule.process?.mode === "ai" && Boolean(rule.process.prompt)) || Boolean(rule.actions?.chat?.characterId && rule.actions.chat.requestReply);
+
+/**
+ * 處理一條收件箱資料：匹配規則 → 加工 → 執行動作 → 記錄流水。
+ * auto：自動收到的（不是她按同步）；全部暫停時，會用到模型的規則先留著，恢復後再跑。
+ * only：只跑這幾條（把先前留著的補跑）。
+ */
+export async function processBridgeItem(item: BridgeItem, { auto = false, only }: { auto?: boolean; only?: readonly string[] } = {}): Promise<BridgeFeedEntry> {
+  const matched = loadBridgeRules().filter(rule =>
+    rule.enabled && (rule.matchType === "*" || rule.matchType === item.type) && (!only || only.includes(rule.id)));
+  const waiting = auto && isAutoApiPaused() ? matched.filter(usesModel) : [];
+  if (waiting.length > 0) addBridgeWaiting({ item, ruleIds: waiting.map(rule => rule.id) });
+  const rules = matched.filter(rule => !waiting.includes(rule));
   const entry: BridgeFeedEntry = {
     id: item.id,
     type: item.type,
     payload: item.payload.slice(0, 2000),
-    rules: rules.map(rule => rule.name),
-    actions: [],
+    rules: matched.map(rule => rule.name),
+    actions: waiting.map(rule => `「${rule.name}」暫停中，恢復後再處理`),
     receivedAt: new Date().toISOString(),
   };
   let processFailed = false;
@@ -405,12 +418,12 @@ export async function processBridgeItem(item: BridgeItem): Promise<BridgeFeedEnt
   }
   // 「允許自定義APP訂閱」總開關：不管有沒有命中規則，每條資料都廣播一次
   // （規則動作已廣播過則不重複；加工文本取最後一次加工結果）
-  if (loadBridgeSettings().broadcastToApps && !entry.actions.includes(BROADCAST_ACTION_NOTE)) {
+  if (!only && loadBridgeSettings().broadcastToApps && !entry.actions.includes(BROADCAST_ACTION_NOTE)) {
     // 加工失敗時 processed 給空字串，不拿原文頂替
     broadcastBridgeItemToApps(item, processFailed ? "" : entry.processed ?? item.payload);
     entry.actions.push(BROADCAST_ACTION_NOTE);
   }
-  if (rules.length === 0 && entry.actions.length === 0) entry.actions.push("僅存檔（無匹配規則）");
+  if (matched.length === 0 && entry.actions.length === 0) entry.actions.push("僅存檔（無匹配規則）");
   appendBridgeFeed(entry);
   return entry;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { goAndComeBack } from "@/lib/mascot-events";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Clock3, StickyNote, Trash2, WandSparkles, X } from "lucide-react";
 import { BookBookmark, DotsThree } from "@phosphor-icons/react";
@@ -150,12 +151,15 @@ function DiaryWritingStatus({ label = "寫入中" }: { label?: string }) {
   );
 }
 
+let backToWrite = false;
+
 export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesAppProps) {
   const [entries, setEntries] = useState<DiaryEntry[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [settings, setSettings] = useState<DiaryEntryTimerSettings>(() => loadDiaryEntryTimerSettings());
   const [timerSettingsOpen, setTimerSettingsOpen] = useState(false);
-  const [writePanelOpen, setWritePanelOpen] = useState(false);
+  // 去建角色之前開著「讓TA寫」：回來時直接接著選
+  const [writePanelOpen, setWritePanelOpen] = useState(() => { const back = backToWrite; backToWrite = false; return back; });
   const [fontPanelOpen, setFontPanelOpen] = useState(false);
   const [activeEntry, setActiveEntry] = useState<DiaryEntry | null>(null);
   const [photoMenu, setPhotoMenu] = useState<{ entryId: string; anchor: DOMRect } | null>(null);
@@ -1318,7 +1322,7 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
         <header>
           <div>
             <h2>讓TA寫一篇</h2>
-            <p>選擇角色後確認，會並行生成日記。</p>
+            {characters.length ? <p>選擇角色後確認，會並行生成日記。</p> : null}
           </div>
           <button type="button" className="diary-icon-btn" onClick={onClose} aria-label="關閉">
             <X size={18} strokeWidth={1.3} />
@@ -1332,6 +1336,9 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
           disabled={busy}
           onToggle={toggleImmediateCharacter}
         />
+        {characters.length === 0 ? (
+          <button type="button" className="diary-entry-confirm-btn" onClick={() => { backToWrite = true; goAndComeBack("characters"); }}>前往角色</button>
+        ) : null}
         {selectedImmediateIds.length > 0 ? (
           <div className="diary-entry-style">
             <span>寫法</span>

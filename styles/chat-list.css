@@ -628,3 +628,5 @@
 @media (max-height: 720px) {
   .chat-list-horizon { height: max(0px, calc(51.5cqh - 1px - var(--page-header-safe-top, 48px) - var(--page-header-content-height, 54px) - var(--sky-tabs-height) - 260px * (var(--app-text-scale, 1) - 1))); }
 }
+/* 新手清單還在的時候，更矮的螢幕再縮一段天空：第三步的說明才不會被分頁列擋住 */
+@media (max-height: 600px) { .chat-list-page:has(.chat-onboarding) .chat-list-horizon { height: max(0px, calc(36cqh - var(--page-header-safe-top, 48px) - var(--page-header-content-height, 54px) - var(--sky-tabs-height))); } }

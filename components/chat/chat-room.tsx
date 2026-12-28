@@ -40,6 +40,7 @@ import { StateValuesPanel } from "./state-values-panel";
 import { bypassReplyHoldOnce, holdReplyIfNeeded } from "@/lib/reply-hold";
 import { ReplyHoldBanner, useReplyHold } from "@/components/chat/reply-hold-banner";
 import { assessMood } from "@/lib/mood-tracker";
+import { claimRedPacket, declineRedPacket, findGroupMoney, isMoneyOpen, retractMessage, settleTransfer } from "@/lib/chat-money";
 import { recordCharMoney, recordCharMoneyAction, settleCharWalletSchedule } from "@/lib/char-wallet";
 import { usePresence } from "@/components/chat/now-moment-chip";
 import { generateChatCompletion, generateOfflineChatCompletion, flattenCompletionResult, ChatEngineError, PARTIAL_REPLY_NOTICE } from "@/lib/chat-engine";
@@ -166,6 +167,8 @@ function hasUnparsedVoiceTag(raw: string, batch: ChatMessage[]): boolean {
     return !batch.some(m => m.mediaType === "audio");
 }
 /** Returns the effective UI role: call messages render as "system" regardless of stored role */
+/** 紅包和轉帳：文字存在 mediaData.label */
+const hasMoneyLabel = (m: ChatMessage) => m.mediaType === "red_packet" || m.mediaType === "transfer";
 const ACTION_MEDIA_TYPES = new Set(["poke", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "accept_payment_request", "decline_payment_request", "group_admin_notice"]);
 // 拍一拍/群管理通知/通話留痕渲染成灰色系統小字，沒有 💭 面板入口——
 // 狀態列/內心獨白/狀態值掛上去會被顯示層吞掉，掛載時必須跳過它們
@@ -897,7 +900,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" /></svg>, label: "照片牆", onClick: () => onOpenRichModal("photo") },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="7" y1="8" x2="17" y2="8" /><line x1="7" y1="12" x2="14" y2="12" /><line x1="7" y1="16" x2="11" y2="16" /></svg>, label: "文字圖片", onClick: () => onOpenRichModal("text_photo") },
         { icon: <AlertCircle size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "系統指令", onClick: () => onOpenRichModal("system_instruction") },
-        { icon: <Clapperboard size={22} strokeWidth={1.5} color={theaterMode ? "var(--c-icon-active)" : "var(--c-text)"} />, label: "番外指令模式", active: theaterMode, onClick: onToggleTheaterMode },
+        { icon: <Clapperboard size={22} strokeWidth={1.5} color={theaterMode ? "var(--c-icon-active)" : "var(--c-text)"} />, label: "番外指令", active: theaterMode, onClick: onToggleTheaterMode },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" ry="2" /></svg>, label: "視訊通話", onClick: onStartVideoCall },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="22" /></svg>, label: "語音通話", onClick: onStartVoiceCall },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>, label: "紅包", onClick: () => onOpenRichModal("red_packet") },
@@ -997,7 +1000,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 className="chat-input-textarea"
                 disabled={inputLocked}
                 placeholder={inputLocked
-                    ? (isSpectator ? "圍觀中，你不在這個群裡" : `禁言中，剩餘${Math.ceil(muteRemainingMs / 60000)}分鐘`)
+                    ? (isSpectator ? "只圍觀不發言\n按星星續聊" : `禁言中\n剩餘${Math.ceil(muteRemainingMs / 60000)}分鐘`)
                     : (theaterMode ? "寫下番外指令..." : undefined)}
             />
 
@@ -1013,13 +1016,13 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                         <circle cx="12" cy="10" r="3" />
                     </svg>
                 </button>
-                <button data-key="emoji" onClick={onToggleEmojiPanel} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
+                <button data-key="emoji" aria-label="表情" onClick={onToggleEmojiPanel} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><line x1="9" y1="9" x2="9.01" y2="9" /><line x1="15" y1="9" x2="15.01" y2="9" /></svg>
                 </button>
-                <button data-key="sticker" onClick={onToggleStickerPanel} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
+                <button data-key="sticker" aria-label="表情包" onClick={onToggleStickerPanel} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z" /><polyline points="14 3 14 8 21 8" /><path d="M8 13h0" /><path d="M16 13h0" /><path d="M10 17c.5.3 1.2.5 2 .5s1.5-.2 2-.5" /></svg>
                 </button>
-                <button data-key="plus" onClick={onTogglePlusMenu} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
+                <button data-key="plus" aria-label="更多功能" onClick={onTogglePlusMenu} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" /></svg>
                 </button>
                 <button
@@ -1046,6 +1049,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     <button
                         data-key="reply"
                         className="ui-bare-btn text-[var(--c-text)]"
+                        aria-label={!inputLocked && inputText.trim() ? "傳送並請對方回覆" : "請對方回覆"}
                         title={!inputLocked && inputText.trim() ? "傳送輸入框內容並觸發回覆" : "觸發 AI 主動回覆"}
                         onClick={() => {
                             const trimmed = readDraft().trim();
@@ -1071,7 +1075,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
             {showPlusMenu && (
                 <div className="chat-plus-menu">
                     {plusMenuItems.map((item, i) => (
-                        <div key={`${item.label}-${i}`} onClick={item.onClick} className="chat-plus-menu-item flex flex-col items-center gap-1.5 cursor-pointer" {...(item.active ? { "data-active": "" } : {})}>
+                        <div key={`${item.label}-${i}`} role="button" tabIndex={0} onClick={item.onClick} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); item.onClick(); } }} className="chat-plus-menu-item flex flex-col items-center gap-1.5 cursor-pointer" {...(item.active ? { "data-active": "" } : {})}>
                             <div className="chat-plus-icon-box">
                                 {item.icon}
                             </div>
@@ -2438,8 +2442,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const targetMediaType = actionType.includes("payment_request")
             ? "payment_request"
             : actionType.includes("red_packet") ? "red_packet" : "transfer";
-        const targetMsg = [...messages].reverse().find(
-            m => m.role === "user" && m.mediaType === targetMediaType && m.mediaData?.status === "pending"
+        // 讀存著的：同一輪裡第二次處理時，畫面手上的還是舊的
+        const targetMsg = [...loadChatMessages(session.id)].reverse().find(
+            m => m.role === "user" && m.mediaType === targetMediaType && isMoneyOpen(m)
         );
         if (!targetMsg) return;
 
@@ -2488,17 +2493,22 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             rawResponseText = `[${charN}拒收了${userN}的轉賬]`;
         }
 
-        const refundReason = actionType === "decline_red_packet" ? "紅包退回" : actionType === "decline_transfer" ? "轉賬退回" : null;
-        const updatedMediaData = {
-            ...(refundReason ? refundOutgoingMoneyMessage(targetMsg, refundReason) : targetMsg.mediaData),
-            status: newStatus,
-            ...(targetMediaType === "payment_request" ? {
+        let updatedMediaData: ChatMessage["mediaData"];
+        if (targetMediaType === "payment_request") {
+            updatedMediaData = {
+                ...targetMsg.mediaData,
+                status: newStatus,
                 paymentResolvedAt: new Date().toISOString(),
                 paymentPayerId: session.contactId,
                 paymentPayerName: charN,
-            } : {}),
-        };
-        updateMessageMediaData(targetMsg.id, updatedMediaData);
+            };
+            updateMessageMediaData(targetMsg.id, updatedMediaData);
+        } else {
+            const change = targetMediaType === "transfer" ? settleTransfer(targetMsg, newStatus === "received")
+                : newStatus === "opened" ? claimRedPacket(targetMsg, charN) : declineRedPacket(targetMsg, charN);
+            if (!change) return;
+            updatedMediaData = change.data;
+        }
         if (!session.isGroup) recordCharMoneyAction(session.contactId, actionType, targetMsg.mediaData);
         setMessages(prev => prev.map(m =>
             m.id === targetMsg.id ? { ...m, mediaData: updatedMediaData } : m
@@ -2519,119 +2529,34 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const getMsgSender = (m: ChatMessage) =>
         m.role === "user" ? (userIdentity?.name || "你") : (m.senderName || "未知");
 
-    // 紅包：按 ownerName 匹配發送人，領取/退回
-    // 拼手氣紅包：隨機分配金額（二倍均值法）
-    const calcRedPacketShare = (totalAmount: number, claimedAmounts: Record<string, number>, totalRecipients: number): number => {
-        const claimedTotal = Object.values(claimedAmounts).reduce((s, v) => s + v, 0);
-        const remaining = totalAmount - claimedTotal;
-        const claimedCount = Object.keys(claimedAmounts).length;
-        const leftCount = totalRecipients - claimedCount;
-        if (leftCount <= 1) return Math.round(remaining * 100) / 100; // 最後一個人拿剩餘
-        const avg = remaining / leftCount;
-        const max = avg * 2;
-        const share = Math.max(0.01, Math.random() * max);
-        return Math.round(Math.min(share, remaining - 0.01 * (leftCount - 1)) * 100) / 100;
-    };
-
-    const handleGroupRedPacketAction = (action: "accept" | "decline", claimerName: string, ownerName?: string) => {
-        // 從 localStorage 讀最新資料，避免 processGroupParts 迴圈中多人領取時閉包過期
-        const freshMessages = loadChatMessages(session.id);
-        const targetMsg = [...freshMessages].reverse().find(m => {
-            if (m.mediaType !== "red_packet") return false;
-            if (m.mediaData?.status !== "pending" && m.mediaData?.status !== "opened") return false;
-            // 已被領完的跳過
-            if (m.mediaData?.status === "opened") {
-                const cnt = m.mediaData?.count || 1;
-                if ((m.mediaData?.claimedBy?.length || 0) >= cnt) return false;
-            }
-            if (!ownerName) return true;
-            return getMsgSender(m) === ownerName;
-        });
-        if (!targetMsg) return;
-        // 已領過的不能重複領
-        if (targetMsg.mediaData?.claimedBy?.includes(claimerName)) return;
-        const owner = ownerName || getMsgSender(targetMsg);
+    const pushGroupMoneyNotice = (kind: "red_packet" | "transfer", accept: boolean, claimerName: string, owner: string, share?: number) => {
         const ownerDisplay = owner === (userIdentity?.name) ? "你" : owner;
-        // 發紅包的人自己不能領
-        if (claimerName === owner) return;
-        const totalRecipients = targetMsg.mediaData?.count || 1;
-        // 已領滿則拒絕
-        if ((targetMsg.mediaData?.claimedBy?.length || 0) >= totalRecipients) return;
-        if (action === "accept") {
-            const prevAmounts = targetMsg.mediaData?.claimedAmounts || {};
-            const share = calcRedPacketShare(targetMsg.mediaData?.amount || 0, prevAmounts, totalRecipients);
-            const claimedBy = [...(targetMsg.mediaData?.claimedBy || []), claimerName];
-            const claimedAmounts = { ...prevAmounts, [claimerName]: share };
-            // 所有人都領完才標記 opened，否則保持 pending 讓其他人繼續領
-            const allClaimed = claimedBy.length >= totalRecipients;
-            const newStatus = allClaimed ? "opened" as const : "pending" as const;
-            const updatedData = { ...targetMsg.mediaData, status: newStatus, claimedBy, claimedAmounts };
-            updateMessageMediaData(targetMsg.id, updatedData);
-            setMessages(prev => prev.map(m => m.id === targetMsg.id ? { ...m, mediaData: updatedData } : m));
-            const sysMsg = pushChatMessage({
-                sessionId: session.id,
-                role: "assistant",
-                content: `${claimerName}領取了${ownerDisplay}的紅包，金額:${share}元`,
-                mediaType: "accept_red_packet",
-                mediaData: { claimer: claimerName, owner: ownerDisplay },
-                senderName: claimerName,
-                ...buildAssistantActionEditMeta(`[${claimerName}領取了${ownerDisplay}的紅包]`),
-            });
-            setMessages(prev => [...prev, sysMsg]);
-        } else {
-            const sysMsg = pushChatMessage({
-                sessionId: session.id,
-                role: "assistant",
-                content: `${claimerName}退回了${ownerDisplay}的紅包`,
-                mediaType: "decline_red_packet",
-                mediaData: { claimer: claimerName, owner: ownerDisplay },
-                senderName: claimerName,
-                ...buildAssistantActionEditMeta(`[${claimerName}退回了${ownerDisplay}的紅包]`),
-            });
-            setMessages(prev => [...prev, sysMsg]);
-        }
-    };
-
-    // 轉賬：按 ownerName 匹配發送人，且驗證 claimerName === recipientName
-    const handleGroupTransferAction = (action: "accept" | "decline", claimerName: string, ownerName?: string) => {
-        const freshMessages = loadChatMessages(session.id);
-        const targetMsg = [...freshMessages].reverse().find(m => {
-            if (m.mediaType !== "transfer" || m.mediaData?.status !== "pending") return false;
-            if (!ownerName) return true;
-            const sender = m.mediaData?.senderName || getMsgSender(m);
-            return sender === ownerName;
-        });
-        if (!targetMsg) return;
-        // 驗證：只有收款人才能接受/拒收
-        const recipient = targetMsg.mediaData?.recipientName;
-        if (recipient && recipient !== claimerName) return; // 非收款人，操作無效
-        const owner = ownerName || targetMsg.mediaData?.senderName || getMsgSender(targetMsg);
-        const ownerDisplay = owner === (userIdentity?.name) ? "你" : owner;
-        const newStatus = action === "accept" ? "received" as const : "declined" as const;
-        const refundData = action === "decline" && targetMsg.role === "user"
-            ? refundOutgoingMoneyMessage(targetMsg, "轉賬退回")
-            : targetMsg.mediaData;
-        const updatedData = { ...refundData, status: newStatus };
-        updateMessageMediaData(targetMsg.id, updatedData);
-        setMessages(prev => prev.map(m => m.id === targetMsg.id ? { ...m, mediaData: updatedData } : m));
-        const isAccept = action === "accept";
-        const sysText = isAccept
-            ? `${claimerName}領取了${ownerDisplay}的轉帳`
-            : `${claimerName}退回了${ownerDisplay}的轉帳`;
+        const verb = accept ? "領取了" : "退回了";
         const sysMsg = pushChatMessage({
             sessionId: session.id,
             role: "assistant",
-            content: sysText,
-            mediaType: isAccept ? "accept_transfer" : "decline_transfer",
+            content: `${claimerName}${verb}${ownerDisplay}的${kind === "red_packet" ? "紅包" : "轉帳"}${share === undefined ? "" : `，金額:${share}元`}`,
+            mediaType: `${accept ? "accept" : "decline"}_${kind}` as ChatMessage["mediaType"],
             mediaData: { claimer: claimerName, owner: ownerDisplay },
             senderName: claimerName,
-            ...buildAssistantActionEditMeta(
-                isAccept
-                    ? `[${claimerName}領取了${ownerDisplay}的轉賬]`
-                    : `[${claimerName}退回了${ownerDisplay}的轉賬]`
-            ),
+            ...buildAssistantActionEditMeta(`[${claimerName}${verb}${ownerDisplay}的${kind === "red_packet" ? "紅包" : "轉賬"}]`),
         });
         setMessages(prev => [...prev, sysMsg]);
+    };
+
+    /** 這個群裡，發的人以外有幾個人能領 */
+    const moneyEligibleCount = () => session.isGroup ? Math.max(1, (session.participantIds?.length || 0) + (session.isSpectator ? 0 : 1) - 1) : 1;
+    const moneySenderOf = (m: ChatMessage) => (m.mediaType === "transfer" && m.mediaData?.senderName) || getMsgSender(m);
+
+    // 每次都從存著的讀，避免 processGroupParts 迴圈裡好幾個人領取時用到舊的
+    const handleGroupMoneyAction = (kind: "red_packet" | "transfer", accept: boolean, claimerName: string, ownerName?: string) => {
+        const target = findGroupMoney(loadChatMessages(session.id), kind, { claimer: claimerName, owner: ownerName, senderOf: moneySenderOf });
+        if (!target) return;
+        const change = kind === "transfer" ? settleTransfer(target, accept)
+            : accept ? claimRedPacket(target, claimerName, moneyEligibleCount()) : declineRedPacket(target, claimerName, moneyEligibleCount());
+        if (!change) return;
+        setMessages(prev => prev.map(m => m.id === target.id ? { ...m, mediaData: change.data } : m));
+        pushGroupMoneyNotice(kind, accept, claimerName, ownerName || moneySenderOf(target), change.share);
     };
 
     const handleGroupPaymentRequestAction = (action: "accept" | "decline", claimerName: string, ownerName?: string) => {
@@ -2771,28 +2696,28 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupRedPacketAction("accept", claimer, owner);
+                    handleGroupMoneyAction("red_packet", true, claimer, owner);
                     continue;
                 }
                 if (part.mediaType === "decline_red_packet") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupRedPacketAction("decline", claimer, owner);
+                    handleGroupMoneyAction("red_packet", false, claimer, owner);
                     continue;
                 }
                 if (part.mediaType === "accept_transfer") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupTransferAction("accept", claimer, owner);
+                    handleGroupMoneyAction("transfer", true, claimer, owner);
                     continue;
                 }
                 if (part.mediaType === "decline_transfer") {
                     throwIfGenerationStopped(guard);
                     const claimer = part.mediaData?.claimer || r.characterName;
                     const owner = part.mediaData?.owner;
-                    handleGroupTransferAction("decline", claimer, owner);
+                    handleGroupMoneyAction("transfer", false, claimer, owner);
                     continue;
                 }
                 if (part.mediaType === "accept_payment_request") {
@@ -3885,19 +3810,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 ...mediaData,
                 walletTransactionId: result.transaction.id,
             },
-        };
-    };
-
-    const refundOutgoingMoneyMessage = (msg: ChatMessage, reason: "紅包退回" | "轉賬退回"): ChatMessage["mediaData"] => {
-        const data = msg.mediaData;
-        if (!data?.walletTransactionId || data.walletRefundTransactionId) return data;
-        const amount = getMoneyMediaAmount(data);
-        if (amount <= 0) return data;
-        const result = creditWalletBalance(amount, reason, `${reason}：${data.label || msg.content || "聊天款項"}`, "聊天退款");
-        if (!result.ok || !result.transaction) return data;
-        return {
-            ...data,
-            walletRefundTransactionId: result.transaction.id,
         };
     };
 
@@ -5123,8 +5035,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     };
 
     const handleRetractMessage = (msgId: string) => {
-        retractChatMessage(msgId, { maybeSent: isGenerating });
-        setMessages(prev => prev.map(m => m.id === msgId ? { ...m, isRetracted: true } : m));
+        const target = loadChatMessages(session.id).find(m => m.id === msgId);
+        if (!target) return;
+        const { data, note } = retractMessage(target, { maybeSent: isGenerating });
+        setMessages(prev => prev.map(m => m.id === msgId ? { ...m, isRetracted: true, mediaData: data } : m));
+        if (note) showChatToast(note, 4000);
         setActiveMessageId(null);
     };
 
@@ -5134,7 +5049,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setEditingResponseContent("");
         setEditingMessageId(msg.id);
         // 語音條的文字存在 mediaData.label 裡，content 是空的
-        setEditingContent(msg.mediaType === "audio" ? (msg.mediaData?.label || msg.content) : msg.content);
+        // 紅包的祝福、轉帳的備註也是：卡片和角色讀到的都是 label
+        setEditingContent(msg.mediaType === "audio" ? (msg.mediaData?.label || msg.content) : hasMoneyLabel(msg) ? (msg.mediaData?.label ?? "") : msg.content);
         setActiveMessageId(null);
     };
 
@@ -5157,6 +5073,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             const nextMediaData = { ...originalMessage.mediaData, label: nextContent };
             updateMessageMediaData(editingMessageId, nextMediaData);
             setMessages(prev => prev.map(m => m.id === editingMessageId ? { ...m, mediaData: nextMediaData } : m));
+        } else if (originalMessage && hasMoneyLabel(originalMessage)) {
+            // content 清空：以前改的字留在那裡，會跟卡片上的不一樣
+            const patch = { content: "", mediaData: { ...originalMessage.mediaData, label: nextContent } };
+            updateChatMessage(editingMessageId, patch);
+            setMessages(prev => prev.map(m => m.id === editingMessageId ? { ...m, ...patch } : m));
         } else {
             editChatMessage(editingMessageId, nextContent);
             setMessages(prev => prev.map(m => m.id === editingMessageId ? { ...m, content: nextContent } : m));
@@ -6870,7 +6791,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                 displayContent={msg.displayProjected ? undefined : bubbleDisplayContent}
                                                 charName={character?.name}
                                                 userName={userIdentity?.name || "你"}
-                                                groupSize={session.isGroup ? (session.participantIds?.length || 0) + (session.isSpectator ? 0 : 1) : undefined}
+                    groupSize={session.isGroup ? (session.participantIds?.length || 0) + (session.isSpectator ? 0 : 1) : undefined}
                                                 onShowDetail={setMediaDetailMsg}
                                                 characterId={msg.senderCharacterId || session.contactId}
                                                 onUpdate={handleBubbleUpdate}
@@ -7466,6 +7387,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 <MediaDetailModal
                     msg={mediaDetailMsg}
                     userName={userIdentity?.name || "你"}
+                    eligible={moneyEligibleCount()}
                     groupSize={session.isGroup ? (session.participantIds?.length || 0) + (session.isSpectator ? 0 : 1) : undefined}
                     onAccept={(updatedMsg, sysText, actionType) => {
                         const walletUpdatedMsg = updatedMsg.role === "assistant"

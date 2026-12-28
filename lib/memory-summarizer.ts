@@ -305,7 +305,14 @@ async function summarizeChunk(
     const refused = new Map<number, { reason: string; original: string }>();
     const dropped = new Set<number>();
     proofs.forEach((result, index) => {
-        if (result.ok) return;
+        if (result.ok) {
+            // 一條裡只有一部分有根據：存有根據的，剩下的進待核對
+            if (result.keep && result.rest) {
+                refused.set(index, { reason: result.reason ?? "", original: result.rest });
+                items[index] = { ...items[index], content: result.keep, correct: undefined };
+            }
+            return;
+        }
         const own = ownPart(items[index], proofContext);
         refused.set(index, { reason: result.reason, original: items[index].content });
         if (own) items[index] = { ...items[index], content: own, correct: undefined };

@@ -2,6 +2,7 @@
 // 所有的信都在這裡（float_future_letters_v1）；聊天資訊只留「他會主動寫信給你」的開關。
 "use client";
 
+import { goAndComeBack } from "@/lib/mascot-events";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { LetterReader, LetterSeal } from "./letter-envelope";
@@ -270,7 +271,11 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
   const mine = !!featured && isUserLetter(featured);
   const reply = mine && !!featured?.reply;
   const act = featured && actionOf(featured);
-  const write = (
+  const write = ready && chars.length === 0 ? (
+    <button type="button" className={unread ? "letter-link" : "letter-pill"} onClick={() => goAndComeBack("characters")}>
+      <span>前往角色</span>
+    </button>
+  ) : (
     <button type="button" className={unread ? "letter-link" : "letter-pill"} disabled={!writeTo} onClick={() => goWrite(featured?.characterId)}>
       <span>寫一封信</span>
     </button>
@@ -304,7 +309,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
           ) : (
             <section className="letters-now">
               <h2>{chars.length ? "還沒有信" : "還沒有角色"}</h2>
-              <p className="letters-when">{chars.length ? "寄給他，或請他寫一封給未來的你" : "先到「角色」建一個，才有人能通信"}</p>
+              <p className="letters-when">{chars.length ? "寄給他，或請他寫一封給未來的你" : "先建一位角色，才有人能通信"}</p>
               <div className="letters-actions">{write}</div>
             </section>
           )}

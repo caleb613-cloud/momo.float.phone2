@@ -5,6 +5,7 @@ import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { normalizeForDedup, type ProofRef, type SummaryItem } from "./memory-scoring";
 import { spoken } from "./memory-revise";
 import { quotedText, withoutQuoteHead } from "./chat-line-notes";
+import { AGREED, answerOf, canon, changedLater, claimsToKnow, conflictWith, sharesMatter } from "./memory-stance";
 import type { MemoryEntry } from "./memory-types";
 import type { NativeTimelineEntry } from "./short-term-assembler";
 
@@ -31,6 +32,8 @@ const isTalk = (entry: Entry) => entry.sourceApp === "moments" || (entry.sourceA
 
 /** 這則裡使用者自己說的話；分不出的紀錄回整則 */
 function ownWords(entry: Entry, user: string): string[] {
+  // 現實橋、自訂 App 寫進來的提醒和事件不是她開口說的
+  if (entry.sourceApp === "custom_app") return [];
   if (!isTalk(entry)) return [entry.content];
   if (entry.sourceApp !== "moments") return entry.byUser ? [withoutQuoteHead(spoken(entry.content))] : [];
   const meta = entry.momentsMeta;
@@ -73,56 +76,122 @@ const mentions = (text: string, user: string, she: string) => text.split(/[，�
 /** 她是做那件事的人；「阿澈幫她準備」是別人做的，不算 */
 const doesIt = (text: string, user: string, she: string) => text.split(/[，。；！？\n]/).some(clause => [user, "對方", ...(she ? [she] : [])].some(word => { const at = clause.indexOf(word); return at >= 0 && !/我|[幫替給為把對陪叫讓問送教等找接約被]$/.test(clause.slice(0, at)); }));
 
-export type ProofResult = { ok: true; proof?: Array<{ id: string; quote: string }> } | { ok: false; reason: string };
+/** keep：有一段找不到根據，只存 keep；rest 是拿掉的那段 */
+export type ProofResult = { ok: true; proof?: Array<{ id: string; quote: string }>; keep?: string; rest?: string; reason?: string } | { ok: false; reason: string };
+type Support = { at: number; text: string; speaker: "her" | "him"; flip?: boolean };
+
+const isQuestion = (text: string) => /[嗎呢？?]|(.)[不沒]\1|好不好|還是/.test(text);
+/** 她這句短答前面，他最後那一輪問了什麼 */
+function askedBefore(events: readonly Entry[], at: number): number[] {
+  let end = at - 1;
+  while (end >= 0 && at - end <= ANSWER_WITHIN && (events[end].byUser || !isTalk(events[end]))) end -= 1;
+  const burst: number[] = [];
+  for (let i = end; i >= 0 && at - i <= ANSWER_WITHIN && isTalk(events[i]) && !events[i].byUser; i -= 1) burst.unshift(i);
+  return burst;
+}
+
+const STRONG = /喜歡|最愛|愛吃|愛喝|習慣|答應|同意|約好|說好|怕|過敏|不敢|想要/;
+/**
+ * 一條裡有好幾件她的事：喜好、答應、害怕這些每一件都要自己有根據，不能靠旁邊那句一起過。
+ * 沒根據的那段拿掉（放待核對），其餘照存。
+ */
+function splitUnsupported(content: string, supports: readonly Support[], user: string, she: string, same: Same): { keep: string; rest: string } | null {
+  const parts = content.split(/(?<=[，；。])/), names = { user, she };
+  let hers = false;
+  const bad = parts.map(part => {
+    const who = [user, "對方", ...(she ? [she] : [])].map(word => part.indexOf(word)).filter(at => at >= 0), me = part.indexOf("我");
+    if (who.length || me >= 0) hers = who.length > 0 && (me < 0 || Math.min(...who) < me);
+    if (!hers || !STRONG.test(part)) return false;
+    return !supports.some(item => sharesMatter(same(part), same(item.text)) && !conflictWith(same(part), { ...item, text: same(item.text) }, names));
+  });
+  if (!bad.some(Boolean) || bad.every(Boolean)) return null;
+  const tidy = (list: string[]) => list.join("").replace(/[，；]$/, "").replace(/^(?:也|還|而且|並且|又)/, "");
+  const keep = tidy(parts.filter((_, i) => !bad[i])), rest = tidy(parts.filter((_, i) => bad[i]));
+  return { keep: keep.includes(user) || !content.startsWith(user) ? keep : `${user}${keep}`, rest: rest.includes(user) ? rest : `${user}${rest}` };
+}
 
 /** 模型附的出處一筆一筆比對；有一筆站得住就算 */
-function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, content: string, same: Same): ProofResult {
+function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, content: string, same: Same, she = ""): ProofResult {
   let reason = "沒有附上你說的話";
-  const good: Array<{ id: string; quote: string }> = [];
+  const good: Array<{ id: string; quote: string }> = [], supports: Support[] = [], names = { user, she };
+  const claim = same(content);
   for (const { code, quote } of refs) {
     const at = /^T\d+$/.test(code) ? Number(code.slice(1)) - 1 : -1, entry = events[at];
     if (!entry) { reason = "附的代號不存在"; continue; }
     const mine = ownWords(entry, user);
     if (!mine.length) { if (!good.length) reason = "那句不是你說的"; continue; }
-    if (!holds(mine, quote, same)) { reason = "附的那句話在聊天裡找不到"; continue; }
-    if (isTalk(entry) && entry.sourceApp === "chat" && normalizeForDedup(mine[0]).length <= SHORT && ANSWER.test(normalizeForDedup(mine[0]))) {
+    if (!holds(mine, quote, same)) {
+      const piece = normalizeForDedup(same(quote));
+      reason = piece && piece.length < SHORT && mine.some(text => normalizeForDedup(same(text)).includes(piece)) ? "附的話太短，看不出是在說這件事" : "附的那句話在聊天裡找不到";
+      continue;
+    }
+    const whole = mine.find(text => holds([text], quote, same)) ?? mine[0], short = normalizeForDedup(mine[0]);
+    let support: Support = { at, text: whole, speaker: "her" };
+    if (isTalk(entry) && entry.sourceApp === "chat" && short.length <= SHORT && ANSWER.test(short)) {
       // 只回了「好」「不要」：要看得出在回哪一句。「我先去忙」這種不是在回答，照一般的話比對
-      const asked = refs.find(ref => { const i = Number(ref.code.slice(1)) - 1; const line = events[i]; return line && i < at && at - i <= ANSWER_WITHIN && !line.byUser && holds([spoken(line.content)], ref.quote, same); });
       // 用引用回的：在回哪一句已經寫在那則上
-      const quoted = quotedText(spoken(entry.content));
-      if (quoted) {
-        if (!related(same(quoted), same(content), same(user))) { reason = "回答的不是這件事"; continue; }
-        good.push({ id: entry.id, quote: quote.slice(0, 60) });
-        continue;
+      let question = quotedText(spoken(entry.content));
+      if (!question) {
+        const asked = refs.find(ref => { const i = Number(ref.code.slice(1)) - 1; const line = events[i]; return line && i < at && at - i <= ANSWER_WITHIN && !line.byUser && holds([spoken(line.content)], ref.quote, same); });
+        if (!asked) { reason = "只回了一兩個字，看不出是在答應什麼"; continue; }
+        // 他連問好幾件事：短答算在回最後那一問
+        const burst = askedBefore(events, at), last = burst.filter(i => isQuestion(spoken(events[i].content))).at(-1) ?? burst.at(-1);
+        const lastText = last === undefined ? "" : spoken(events[last].content);
+        if (last !== undefined && last !== Number(asked.code.slice(1)) - 1 && !related(same(lastText), claim, same(user))) { reason = "他後來又問了別的，看不出你在回哪一句"; continue; }
+        const askedText = spoken(events[Number(asked.code.slice(1)) - 1].content);
+        question = related(same(askedText), claim, same(user)) && last !== undefined && related(same(lastText), claim, same(user)) ? lastText : askedText;
       }
-      if (!asked) { reason = "只回了一兩個字，看不出是在答應什麼"; continue; }
-      if (!related(same(spoken(events[Number(asked.code.slice(1)) - 1].content)), same(content), same(user))) { reason = "回答的不是這件事"; continue; }
-    } else if (!related(same(quote), same(content), same(user))) { reason = "附的那句話跟這件事無關"; continue; }
+      if (!related(same(question), claim, same(user))) { reason = "回答的不是這件事"; continue; }
+      const answer = answerOf(short);
+      if (!answer) { reason = "看不出你答應了沒有"; continue; }
+      support = { at, text: question, speaker: "him", flip: answer === "no" };
+    } else if (!related(same(quote), claim, same(user))) { reason = "附的那句話跟這件事無關"; continue; }
+    else if (AGREED.test(content) && !sharesMatter(claim, same(whole))) { reason = "只有日期一樣，看不出你答應了"; continue; }
+    const clash = conflictWith(claim, { ...support, text: same(support.text) }, names);
+    // 一條裡有好幾件事：這句只跟其中一件相反，另外那件還有別的根據時，留給下面分開看
+    if (clash) { reason = clash; continue; }
+    if (isTalk(entry) && events.some((later, i) => i > at && i - at <= 12 && later.byUser && !refs.some(ref => Number(ref.code.slice(1)) - 1 === i) && changedLater(claim, same(ownWords(later, user)[0] ?? "")))) { reason = "你後來改口了"; continue; }
     good.push({ id: entry.id, quote: quote.slice(0, 60) });
+    supports.push(support);
   }
-  return good.length ? { ok: true, proof: good.slice(0, 4) } : { ok: false, reason };
+  if (!good.length) return { ok: false, reason };
+  const split = splitUnsupported(content, supports, user, she, same);
+  return { ok: true, proof: good.slice(0, 4), ...(split ? { ...split, reason: "這一段找不到你說過的話" } : {}) };
 }
 
-const YES = /^(?:好|嗯|對|可以|ok|行|要|沒問題|當然|是)/i;
-
 /** 模型整批都沒附出處（舊提示詞、看不懂新欄位）：程式自己在聊天裡找，不重跑 */
-function findOwn(content: string, events: readonly Entry[], user: string, same: Same): ProofResult {
-  const text = same(content);
+function findOwn(content: string, events: readonly Entry[], user: string, same: Same, she = ""): ProofResult {
+  const text = same(content), names = { user, she };
+  let reason = "沒有附上你說的話，聊天裡也找不到";
   const near = (words: string) => normalizeForDedup(words).length >= SHORT && (covered(same(words), text) >= 0.35 || shared(same(words), text) >= 3);
+  const stands = (support: Support): boolean => {
+    const clash = conflictWith(text, { ...support, text: same(support.text) }, names)
+      || (events.some((later, i) => i > support.at && i - support.at <= 12 && later.byUser && changedLater(text, same(ownWords(later, user)[0] ?? ""))) ? "你後來改口了" : "");
+    if (clash) reason = clash;
+    return !clash;
+  };
+  const passed = (proof: Array<{ id: string; quote: string }>, support: Support): ProofResult => {
+    const split = splitUnsupported(content, [support, ...events.flatMap((entry, at): Support[] => at === support.at ? [] : ownWords(entry, user).map(words => ({ at, text: words, speaker: "her" })))], user, she, same);
+    return { ok: true, proof, ...(split ? { ...split, reason: "這一段找不到你說過的話" } : {}) };
+  };
   for (const [at, entry] of events.entries()) {
-    const mine = ownWords(entry, user);
-    if (mine.some(near)) return { ok: true, proof: [{ id: entry.id, quote: mine.find(near)!.slice(0, 60) }] };
+    const mine = ownWords(entry, user), hit = mine.find(near);
+    if (hit && (!AGREED.test(content) || sharesMatter(text, same(hit))) && stands({ at, text: hit, speaker: "her" })) return passed([{ id: entry.id, quote: hit.slice(0, 60) }], { at, text: hit, speaker: "her" });
+    if (hit) continue;
     if (entry.sourceApp === "chat" && entry.byUser && mine[0] && normalizeForDedup(mine[0]).length <= SHORT) {
+      const answer = answerOf(normalizeForDedup(mine[0]));
+      if (!answer) continue;
       const quoted = quotedText(spoken(entry.content));
       if (quoted) {
-        if (near(quoted) && YES.test(normalizeForDedup(mine[0]))) return { ok: true, proof: [{ id: entry.id, quote: mine[0] }] };
+        if (near(quoted) && stands({ at, text: quoted, speaker: "him", flip: answer === "no" })) return passed([{ id: entry.id, quote: mine[0] }], { at, text: quoted, speaker: "him", flip: answer === "no" });
         continue;
       }
-      const asked = events[at - 1];
-      if (asked && !asked.byUser && isTalk(asked) && near(spoken(asked.content)) && YES.test(normalizeForDedup(mine[0]))) return { ok: true, proof: [{ id: asked.id, quote: spoken(asked.content).slice(0, 60) }, { id: entry.id, quote: mine[0] }] };
+      const burst = askedBefore(events, at), last = burst.filter(i => isQuestion(spoken(events[i].content))).at(-1) ?? burst.at(-1);
+      const asked = last === undefined ? undefined : events[last];
+      if (asked && near(spoken(asked.content)) && stands({ at, text: spoken(asked.content), speaker: "him", flip: answer === "no" })) return passed([{ id: asked.id, quote: spoken(asked.content).slice(0, 60) }, { id: entry.id, quote: mine[0] }], { at, text: spoken(asked.content), speaker: "him", flip: answer === "no" });
     }
   }
-  return { ok: false, reason: "沒有附上你說的話，聊天裡也找不到" };
+  return { ok: false, reason };
 }
 
 // ── 故事裡的事 ──
@@ -151,24 +220,25 @@ export const asStory = (content: string): string => FICTION_ITEM.test(content) ?
 export type ProofContext = { user: string; /** 使用者的代名詞，沒設性別就空的 */ she?: string; same?: Same };
 
 /** 每條的結果，跟 items 同順序 */
-export function checkProof(items: readonly SummaryItem[], events: readonly Entry[], { user, she = "", same = text => text }: ProofContext): ProofResult[] {
+export function checkProof(items: readonly SummaryItem[], events: readonly Entry[], { user, she = "", same: script = text => text }: ProofContext): ProofResult[] {
+  const same: Same = text => canon(script(text));
   const silent = items.every(item => item.aboutUser === undefined && !item.proof?.length);
   const fiction = events.some(entry => FICTION.test(entry.content));
   return items.map(item => {
     if (fiction && FICTION_ITEM.test(item.content)) return { ok: true };
     const strict = strongClaim(item.content, user, she);
-    if (silent) return strict || mentions(item.content, user, she) ? findOwn(item.content, events, user, same) : { ok: true };
+    if (silent) return strict || mentions(item.content, user, she) ? findOwn(item.content, events, user, same, she) : { ok: true };
     // 模型說沒寫到、其實寫到了：有附就照附的查，沒附就自己在聊天裡找
-    if (item.aboutUser === false && !strict && doesIt(item.content, user, she) && !item.proof?.length) return findOwn(item.content, events, user, same);
+    if (item.aboutUser === false && !strict && doesIt(item.content, user, she) && !item.proof?.length) return findOwn(item.content, events, user, same, she);
     const about = item.aboutUser === true || strict || (item.aboutUser === undefined ? mentions : doesIt)(item.content, user, she);
-    return about ? checkRefs(item.proof ?? [], events, user, item.content, same) : { ok: true };
+    return about ? checkRefs(item.proof ?? [], events, user, item.content, same, she) : { ok: true };
   });
 }
 
 /** 核對沒過時還能存的部分：模型給的「只剩我自己的事」，而且真的拿掉了 */
 export function ownPart(item: SummaryItem, { user, she = "" }: ProofContext): string {
   const text = item.withoutUser?.trim() ?? "";
-  return text && normalizeForDedup(text) !== normalizeForDedup(item.content) && normalizeForDedup(text).length >= SHORT && !strongClaim(text, user, she) ? text : "";
+  return text && normalizeForDedup(text) !== normalizeForDedup(item.content) && normalizeForDedup(text).length >= SHORT && !strongClaim(text, user, she) && !doesIt(text, user, she) && !claimsToKnow(text, { user, she }) ? text : "";
 }
 
 /** 繁簡不同也要對得上：真的有對不上的才載入轉換 */

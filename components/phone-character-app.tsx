@@ -2443,8 +2443,8 @@ function CharArchiveView({
         />
         {isEditing ? (
           <div className="cs-photo-actions">
-            <button type="button" disabled={avatarBusy} onClick={() => fileRef.current?.click()}>{avatarBusy ? "處理中…" : "更換照片"}</button>
-            <button type="button" aria-expanded={showUrlInput} onClick={() => setShowUrlInput((v) => !v)}>貼圖片網址</button>
+            <button type="button" className="cs-btn" disabled={avatarBusy} onClick={() => fileRef.current?.click()}>{avatarBusy ? "處理中…" : "更換照片"}</button>
+            <button type="button" className="cs-btn" aria-expanded={showUrlInput} onClick={() => setShowUrlInput((v) => !v)}>貼圖片網址</button>
           </div>
         ) : (
           <h2>{name || "未命名"}</h2>

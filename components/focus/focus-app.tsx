@@ -1,8 +1,9 @@
 // components/focus/focus-app.tsx — 專注：番茄鐘陪伴。以結束時間為準，切換 App 或重新整理都不會走掉。
 "use client";
 
+import { goAndComeBack } from "@/lib/mascot-events";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { ChevronDown, Coffee, Pause, Play, UserRound } from "lucide-react";
+import { ChevronDown, ChevronRight, Coffee, Pause, Play, UserRound } from "lucide-react";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { OwnCSS, type InkSpot } from "@/components/ui/own-css";
 import { PageShell } from "@/components/ui/page-shell";
@@ -281,7 +282,9 @@ export function FocusApp({ onClose }: { onClose: () => void }) {
                 <UserRound size={22} strokeWidth={1} aria-hidden="true" />
                 <label htmlFor="fcs-companion">陪你的人</label>
                 {chars.length === 0 ? (
-                  <span className="fcs-pick-empty">還沒有角色，先到「角色」建一個</span>
+                  <button type="button" className="fcs-pick-empty" onClick={() => goAndComeBack("characters")}>
+                    還沒有角色，前往角色<ChevronRight size={15} strokeWidth={1.2} aria-hidden="true" />
+                  </button>
                 ) : (
                   <>
                     <select id="fcs-companion" value={charId} onChange={e => setCharId(e.target.value)}>

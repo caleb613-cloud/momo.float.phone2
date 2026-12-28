@@ -1630,15 +1630,23 @@ function stopReactionPoll() {
     if (cancelReactionPoll) { cancelReactionPoll(); cancelReactionPoll = null; }
 }
 
+/** 這個互動是在回她（她的貼文，或她留的言）嗎；他們自己之間的不是 */
+function answersUser(task: PendingReaction): boolean {
+    if (loadMomentPosts().find(post => post.id === task.postId)?.authorType === "user") return true;
+    return Boolean(task.triggeringCommentIds?.length) && loadMomentComments(task.postId).some(comment => comment.authorType === "user" && task.triggeringCommentIds!.includes(comment.id));
+}
+
 function pollPendingReactions() {
     // Check scheduled posts
     pollScheduledPosts();
 
     // Check pending reaction tasks
     const now = Date.now();
-    const tasks = loadPendingReactions();
+    const tasks = loadPendingReactions(), paused = isAutoApiPaused();
     for (const task of tasks) {
         if (task.fireAt > now || firingSet.has(task.id)) continue;
+        // 全部暫停：他自己那則貼文底下的互動先等著；她發的文、她留的言照常回
+        if (paused && !answersUser(task)) continue;
         firingSet.add(task.id);
         executeReactionTask(task)
             .then(() => removePendingReaction(task.id))       // remove only on success
