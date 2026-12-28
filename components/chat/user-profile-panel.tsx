@@ -1311,7 +1311,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
             consecutiveCount: 0,
             createdAt: Date.now(),
         };
-        upsertIdleReconnectRule(rule);
+        for (const old of upsertIdleReconnectRule(rule)) void cancelBailoutPrefix(`idle:${old.id}:`);
         setTmBusy(true);
         setTmHint("已儲存本機規則，正在預約離線推送...");
         const armResult = await armIdleReconnectBailout(rule);
@@ -1349,7 +1349,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
             intent: "主動聯絡",
             source: "user",
         };
-        saveTimedWakeSchedule(schedule);
+        for (const old of saveTimedWakeSchedule(schedule)) cancelBailoutKey(`timedwake:${old.id}`);
         setTmBusy(true);
         setTmHint("已儲存本機定時，正在預約離線推送...");
         const armResult = await armTimedWakeBailout(schedule);

@@ -98,14 +98,21 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
         });
     };
 
+    /** 第幾次選圖：換了一張或移除後，前一張晚讀完、晚存完的都不算 */
+    const pickRef = useRef(0);
+    const [picking, setPicking] = useState(false);
     const handleImageSelect = () => fileRef.current?.click();
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
+        const pick = ++pickRef.current;
+        const stale = () => pick !== pickRef.current;
+        setPicking(true);
         const img = new Image();
         const objectUrl = URL.createObjectURL(file);
         img.onload = () => {
+            if (stale()) { URL.revokeObjectURL(objectUrl); return; }
             const canvas = document.createElement("canvas");
             const maxSize = 800;
             let w = img.width, h = img.height;
@@ -116,17 +123,21 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
             canvas.width = w;
             canvas.height = h;
             const ctx = canvas.getContext("2d");
-            if (!ctx) return;
+            if (!ctx) { setPicking(false); return; }
             ctx.drawImage(img, 0, 0, w, h);
             canvas.toBlob(blob => {
                 URL.revokeObjectURL(objectUrl);
+                if (stale()) return;
+                setPicking(false);
                 if (!blob) return;
                 // Preview from blob URL (no localStorage cost)
                 setPhotoPreview(URL.createObjectURL(blob));
+                setPhotoAssetId(null);
                 // Persist to IndexedDB
                 saveChatImageToIndexedDB(blob).then(assetId => {
-                    setPhotoAssetId(assetId);
+                    if (!stale()) setPhotoAssetId(assetId);
                 }).catch(err => {
+                    if (stale()) return;
                     // 圖沒存成就不留預覽，免得發出去才發現沒有圖
                     setPhotoPreview(null);
                     setPhotoAssetId(null);
@@ -136,6 +147,8 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
         };
         img.onerror = () => {
             URL.revokeObjectURL(objectUrl);
+            if (stale()) return;
+            setPicking(false);
             window.dispatchEvent(new CustomEvent("global-notice", { detail: "這張圖片讀不出來，請換一張" }));
         };
         img.src = objectUrl;
@@ -143,6 +156,8 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
     };
 
     const handleRemovePhoto = () => {
+        pickRef.current += 1;
+        setPicking(false);
         if (photoPreview) URL.revokeObjectURL(photoPreview);
         setPhotoAssetId(null);
         setPhotoPreview(null);
@@ -199,7 +214,7 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
     };
 
     // 圖片還在存的時候先不能發，免得發出去沒有圖
-    const canPublish = text.trim().length > 0 && !(photoPreview && !photoAssetId);
+    const canPublish = text.trim().length > 0 && !picking && !(photoPreview && !photoAssetId);
     const [confirmDiscard, setConfirmDiscard] = useState(false);
     const requestClose = () => {
         if (text.trim() || photoPreview || location || (showLocation && locationDraft.trim())) setConfirmDiscard(true);

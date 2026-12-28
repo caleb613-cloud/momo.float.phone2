@@ -130,6 +130,14 @@ export function uninstallChatPlugin(id: string): void {
     if (fragments[id]) { delete fragments[id]; writeJson(FRAGMENTS_KEY, fragments); }
 }
 
+/** 全部清空：跟一個一個解除安裝一樣，私有資料和提示詞片段也清掉，重裝不會又冒出來 */
+export function uninstallAllChatPlugins(): void {
+    const ids = new Set([...loadChatPlugins().map(p => p.manifest.id), ...Object.keys(readJson<Record<string, unknown>>(FRAGMENTS_KEY, {}) ?? {})]);
+    saveChatPlugins([]);
+    for (const id of ids) kvRemove(DATA_PREFIX + id);
+    kvRemove(FRAGMENTS_KEY);
+}
+
 export function setChatPluginEnabled(id: string, enabled: boolean): void {
     const plugins = loadChatPlugins();
     const target = plugins.find(p => p.manifest.id === id);

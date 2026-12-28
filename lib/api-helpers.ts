@@ -413,10 +413,7 @@ function stripReasoningMarkup(text: string): string {
 function extractGeminiVisibleText(parts: unknown): string | null {
     if (!Array.isArray(parts)) return null;
     const visible = parts
-        .filter((part) => {
-            const item = part && typeof part === "object" ? part as Record<string, unknown> : {};
-            return item.thought !== true && item.type !== "thinking" && item.type !== "thought";
-        })
+        .filter((part) => !isThoughtPart(part))
         .map((part) => {
             const item = part && typeof part === "object" ? part as Record<string, unknown> : {};
             return typeof item.text === "string" ? item.text.trim() : "";
@@ -426,14 +423,20 @@ function extractGeminiVisibleText(parts: unknown): string | null {
     return visible || null;
 }
 
+/** 分段回傳裡「他在想」的那一段：各家標法不同（thought、thinking、reasoning），每條讀回覆的路都用這個判斷 */
+export function isThoughtPart(part: unknown): boolean {
+    const item = part && typeof part === "object" ? part as Record<string, unknown> : {};
+    return item.thought === true || /thinking|thought|reasoning/.test(String(item.type ?? ""));
+}
+
 /** 分段回傳的正文：照順序接起來，想的內容不算 */
-function visibleTextOf(content: unknown): string {
+export function visibleTextOf(content: unknown): string {
     if (typeof content === "string") return content.trim();
     if (!Array.isArray(content)) return "";
     return content.map(part => {
         if (typeof part === "string") return part;
         const item = part && typeof part === "object" ? part as Record<string, unknown> : {};
-        return item.thought === true || /thinking|thought|reasoning/.test(String(item.type ?? "")) || typeof item.text !== "string" ? "" : item.text;
+        return isThoughtPart(part) || typeof item.text !== "string" ? "" : item.text;
     }).join("").trim();
 }
 

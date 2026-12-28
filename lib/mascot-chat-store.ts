@@ -121,7 +121,11 @@ function withTimestamp(msg: MascotMsg): MascotMsg {
 }
 
 function normalizeMessages(nextMessages: MascotMsg[]): MascotMsg[] {
-    return nextMessages.map(withTimestamp).slice(-MAX_STORED_MASCOT_MESSAGES);
+    const kept = nextMessages.map(withTimestamp).slice(-MAX_STORED_MASCOT_MESSAGES);
+    if (nextMessages.length <= MAX_STORED_MASCOT_MESSAGES) return kept;
+    // 剛好從一次呼叫中間切開：開頭只剩結果、找不到是誰呼叫的，下次送出會被服務商退回
+    const start = kept.findIndex(msg => !(msg.role === "tool" && msg.toolCallId));
+    return start > 0 ? kept.slice(start) : kept;
 }
 
 export type ClearMascotToolHistoryResult = {
@@ -237,7 +241,14 @@ export function deleteMascotMessageWithLinkedTools(
     let cleanedMessages = 0;
 
     if (idsToRemove.size > 0) {
+        // 有的服務商每一輪都從同一個編號算起：只動這一輪（從呼叫那則到下一次又用到同編號之前）
+        const calls = (msg: MascotMsg) => Boolean(msg.toolCalls?.some(call => idsToRemove.has(call.id)));
+        let from = rawIndex;
+        while (from > 0 && !calls(nextMessages[from])) from -= 1;
+        const next = nextMessages.findIndex((msg, index) => index > Math.max(from, rawIndex) && calls(msg));
+        const to = next < 0 ? nextMessages.length : next;
         nextMessages.forEach((msg, index) => {
+            if (index < from || index >= to) return;
             if (index !== rawIndex && msg.role === "tool" && msg.toolCallId && idsToRemove.has(msg.toolCallId)) {
                 indexesToDelete.add(index);
                 return;
@@ -681,6 +692,15 @@ export async function generateMascotReply({
                         : undefined;
                     const displayName = call.name;
                     const protocolName = nativeCall?.name || call.name;
+                    // 按了停止：剩下的不做。照樣留一筆結果，不然這次呼叫沒有下文，之後送出會被退回
+                    if (abortRequested) {
+                        workingMessages = normalizeMessages([...workingMessages, {
+                            role: "tool", text: "已停止，沒有執行", hidden: false, displayText: "已停止，沒有執行",
+                            toolCallId: nativeCall?.id || "", toolName: protocolName, toolDisplayName: displayName, toolSuccess: false,
+                            createdAt: new Date().toISOString(),
+                        }]);
+                        continue;
+                    }
 
                     const runningMessage: MascotMsg = {
                         role: "tool",
@@ -732,7 +752,9 @@ export async function generateMascotReply({
             window.dispatchEvent(new CustomEvent("global-notice", { detail: abortRequested ? "操作已中止" : gotSomething ? "AI助手已完成操作 ✓" : "AI助手這次沒有回覆，再傳一次試試" }));
         }
     } catch (err) {
-        if ((err as Error).name !== "AbortError" && !abortRequested) {
+        // 停止時收到一半的「正在呼叫…」不留著
+        if ((err as Error).name === "AbortError" || abortRequested) publishMessages(workingMessages);
+        else {
             publishMessages([...workingMessages, { role: "mascot", text: `出錯了...${(err as Error).message}`, createdAt: new Date().toISOString() }]);
             if (!isMascotPanelOpen() && typeof window !== "undefined") {
                 window.dispatchEvent(new CustomEvent("global-notice", { detail: "AI助手生成失敗了..." }));

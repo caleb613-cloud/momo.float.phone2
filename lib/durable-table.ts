@@ -311,7 +311,10 @@ export class DurableTable<T> {
         const box = store();
         if (!box) return;
         this.noteWritten(box, whole ? [] : ops);
-        const names = whole || ops.length > 200 ? rescueKeys(this.rescueName) : ops.map(([key]) => this.rescueName + key);
+        const names = whole ? rescueKeys(this.rescueName)
+            // 筆數多時反過來找，只拿掉這次寫好的那幾筆：別的分頁還沒存好的不能動
+            : ops.length > 200 ? (written => rescueKeys(this.rescueName).filter(name => written.has(name)))(new Set(ops.map(([key]) => this.rescueName + key)))
+            : ops.map(([key]) => this.rescueName + key);
         for (const name of names) if ((whole || name !== this.replacedName) && !this.open.has(name.slice(this.rescueName.length))) box.removeItem(name);
     }
 

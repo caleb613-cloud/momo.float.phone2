@@ -6,7 +6,7 @@ import { isShortTermSourceAllowed } from "./memory-types";
 import { missingSummaryRequest } from "./round-summary";
 import { geminiBlockedMessage, isGeminiSafetyReason } from "./gemini-safety";
 import { createSseJsonParser } from "./sse-json";
-import { LlmStreamBrokenError, canStream, notePlainResult, noteStreamRejected, readLlmJson, streamKey } from "./llm-stream-collect";
+import { LlmStreamBrokenError, canStream, notePlainResult, noteStreamRejected, readLlmJson, streamErrorOf, streamKey } from "./llm-stream-collect";
 import { maybeAppendShortcutCapability } from "./offline-shortcut-capability";
 import { loadCharacters } from "./character-storage";
 import { buildScreenEffectPromptHint } from "./chat-screen-effects";
@@ -155,6 +155,7 @@ import {
 import { parseOfflineResponse, extractThinkingTag, type ParsedOfflineResponse } from "./chat-offline-storage";
 import { throwIfAborted } from "./abort-utils";
 import { withoutSecrets } from "./plain-error";
+import { withoutUnseenRetractions } from "./retracted-messages";
 import { armShortcutContinuation, SHORTCUT_VISION_OFF_NOTE, type ShortcutContinuationHandle, type ShortcutContinuationStyle } from "./shortcut-continuation-client";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE, explainProviderError } from "./provider-error-text";
 
@@ -831,6 +832,12 @@ function parseWholeJsonResponse(providerKind: LlmProviderKind, body: string): Re
     }
 }
 
+/** 串流中途回報出錯：已經說完的照常用，還沒說完的當成斷線（留文字、不做動作、不重送） */
+function midStreamError(chunk: unknown, finished: boolean, written: boolean): Error | undefined {
+    const reason = finished ? null : streamErrorOf(chunk);
+    return reason === null ? undefined : written ? new ChatEngineError(new LlmStreamBrokenError().message) : new ChatEngineError(`API Stream Error ${withoutSecrets(reason)}`);
+}
+
 async function readSseStream(
     response: Response,
     providerKind: ChatCompletionStreamResult["providerKind"],
@@ -854,7 +861,12 @@ async function readSseStream(
     // 容錯解析：中轉把長 JSON 行切開時做碎片重組，不再靜默丟增量（見 sse-json.ts）
     const sseParser = createSseJsonParser();
     const metaCollector = createStreamMetaCollector();
+    // 收到一半斷線：已經收到的字要留著（這次已經扣了），不整段丟掉
+    let interruptedError: unknown;
     const handleParsed = async (parsed: unknown) => {
+        if (interruptedError !== undefined) return;
+        interruptedError = midStreamError(parsed, Boolean(metaCollector.finishReason()), Boolean(content.trim()));
+        if (interruptedError !== undefined) return;
         metaCollector.push(parsed);
         const parts = parseProviderStreamDelta(providerKind, parsed);
         if (parts.reasoning) {
@@ -878,8 +890,6 @@ async function readSseStream(
         }
     };
 
-    // 收到一半斷線：已經收到的字要留著（這次已經扣了），不整段丟掉
-    let interruptedError: unknown;
     // 有的中轉站不理會 stream，直接回一整份 JSON：讀得懂就用，不必為此再送一次
     let plainBody = "";
     let sawData = false;
@@ -904,6 +914,7 @@ async function readSseStream(
         for (const eventText of parsed.events) {
             await handleEvent(eventText);
         }
+        if (interruptedError !== undefined) { void reader.cancel().catch(() => undefined); break; }
     }
     buffer += decoder.decode();
     if (buffer.trim()) {
@@ -917,7 +928,7 @@ async function readSseStream(
         content += finalContent;
         await callbacks?.onDelta?.(finalContent);
     }
-    if (interruptedError !== undefined && !content.trim()) throw interruptedError;
+    if (interruptedError !== undefined && (!content.trim() || !canKeepPartial())) throw interruptedError;
     if (!content && !sawData) {
         const whole = parseWholeJsonResponse(providerKind, plainBody);
         if (whole?.content) {
@@ -1345,7 +1356,11 @@ export async function sendLLMToolStreamRequest(
         // 容錯解析：中轉把超長工具引數 JSON 行切開時做碎片重組，
         // 不再因單行 JSON Parse error 殺掉整條流（寫 APP 大引數時高發）
         const sseParser = createSseJsonParser();
+        let interruptedError: unknown;
         const handleParsedDelta = async (data: unknown) => {
+            if (interruptedError !== undefined) return;
+            interruptedError = midStreamError(data, Boolean(toolStreamMeta.finishReason()), Boolean(content.trim()));
+            if (interruptedError !== undefined) return;
             toolStreamMeta.push(data);
             {
                     const delta = parseProviderStreamDelta(request.providerKind, data);
@@ -1381,7 +1396,6 @@ export async function sendLLMToolStreamRequest(
                     }
             }
         };
-        let interruptedError: unknown;
         let plainBody = "";
         let sawData = false;
         let sawEnd = false;
@@ -1411,6 +1425,7 @@ export async function sendLLMToolStreamRequest(
                     await handleParsedDelta(data);
                 }
             }
+            if (interruptedError !== undefined) { void reader.cancel().catch(() => undefined); break; }
         }
 
         sawEnd ||= isEnd(buffer);
@@ -1428,7 +1443,7 @@ export async function sendLLMToolStreamRequest(
             content += finalContent;
             await callbacks?.onDelta?.(finalContent);
         }
-        if (interruptedError !== undefined && !content.trim()) throw interruptedError;
+        if (interruptedError !== undefined && (!content.trim() || !options?.keepPartial || options.signal?.aborted)) throw interruptedError;
         // 要求串流卻回一整份 JSON：讀得懂就用，不必再送一次
         const whole = !content && toolDrafts.size === 0 && !sawData ? parseWholeJsonResponse(request.providerKind, plainBody) : null;
         if (whole?.reasoning) {
@@ -2434,7 +2449,7 @@ export function renderPrivateChatTailSection(
         }
         case "rhythm": {
             // 此刻的節奏：對方這輪的長短、情緒、連發和前幾輪比有明顯變化才帶（本機計算，最多兩點）
-            const rhythm = buildRhythmHint(historyForPrompt, character.name);
+            const rhythm = buildRhythmHint(withoutUnseenRetractions(historyForPrompt), character.name);
             return rhythm ? [rhythm] : [];
         }
         case "opener": {

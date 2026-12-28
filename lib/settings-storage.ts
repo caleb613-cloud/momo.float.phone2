@@ -482,6 +482,18 @@ function parseWorldBookEntry(e: any): WorldBookEntry {
     };
 }
 
+/** 檔案裡編號重複的條目，第二條起換新編號：編號一樣的話，刪一條會連另一條一起刪掉 */
+function withUniqueEntryUids(book: WorldBookConfig): WorldBookConfig {
+    const seen = new Set<string>();
+    book.entries = book.entries.map(entry => {
+        let uid = entry.uid;
+        while (seen.has(uid)) uid = generateId("wb-entry");
+        seen.add(uid);
+        return uid === entry.uid ? entry : { ...entry, uid };
+    });
+    return book;
+}
+
 export function parseWorldBookFromJson(text: string, fallbackName?: string): WorldBookConfig | null {
     try {
         const obj = JSON.parse(text);
@@ -489,7 +501,7 @@ export function parseWorldBookFromJson(text: string, fallbackName?: string): Wor
 
         // 酒館（SillyTavern）世界書：依形狀自動辨識並轉換
         const st = convertSillyTavernWorldBook(obj, fallbackName || "匯入的世界書", createWorldBook, () => generateId("wb-entry"));
-        if (st) return st;
+        if (st) return withUniqueEntryUids(st);
 
         if (isUnsupportedWorldBookFormat(obj)) throw new Error(UNSUPPORTED_IMPORT_FORMAT);
 
@@ -508,7 +520,7 @@ export function parseWorldBookFromJson(text: string, fallbackName?: string): Wor
             wb.entries = parsedEntries;
         }
 
-        return wb;
+        return withUniqueEntryUids(wb);
     } catch (e) {
         if (e instanceof Error && e.message === UNSUPPORTED_IMPORT_FORMAT) throw e;
         return null;
@@ -1051,6 +1063,7 @@ export function removeApiConfigReferences(apiConfigId: string): void {
         "mascotApiConfigId",
         "qaApiConfigId",
         "reasoningTranslateApiConfigId",
+        "rerankApiConfigId",
     ] as const;
     for (const field of auxFields) {
         if (next[field] === apiConfigId) {

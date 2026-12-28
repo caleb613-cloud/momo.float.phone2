@@ -15,12 +15,15 @@ import {
 export type HoldToTalkRecState = "idle" | "recording" | "transcribing";
 
 const MIN_RECORDING_MS = 400;
+const TOO_SHORT_MESSAGE = "說話時間太短，請按住說完再鬆開";
 
 export type HoldToTalkOptions = {
     /** 用於按角色繫結解析辨識設定 */
     characterId?: string;
     /** 當前是否允許開始錄音（如通話狀態是否 IDLE） */
     canStart: () => boolean;
+    /** 通話還在不在：掛斷後就不再送出去辨識 */
+    isActive?: () => boolean;
     /** 錄音真正開始（麥克風已開啟） */
     onRecordingStart?: () => void;
     /** 鬆手後進入轉寫階段 */
@@ -49,6 +52,8 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
     const recordingRef = useRef<ActiveCallRecording | null>(null);
     const startedAtRef = useRef(0);
     const startingRef = useRef(false);
+    /** 按著的是哪一根手指；放開就清掉 */
+    const pressRef = useRef<number | null>(null);
     const mountedRef = useRef(true);
     const optionsRef = useRef(options);
     optionsRef.current = options;
@@ -77,7 +82,12 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
         try {
             const recording = await startCallRecording();
             startingRef.current = false;
-            if (!mountedRef.current) { recording.cancel(); return; }
+            // 麥克風開得慢：開好時已經放開、離開或不能說話了，就不錄
+            if (!mountedRef.current || pressRef.current === null || !optionsRef.current.canStart()) {
+                recording.cancel();
+                if (pressRef.current === null) fail(TOO_SHORT_MESSAGE);
+                return;
+            }
             recordingRef.current = recording;
             startedAtRef.current = Date.now();
             setRecState("recording");
@@ -96,7 +106,7 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
         const heldMs = Date.now() - startedAtRef.current;
         if (heldMs < MIN_RECORDING_MS) {
             recording.cancel();
-            fail("說話時間太短，請按住說完再鬆開");
+            fail(TOO_SHORT_MESSAGE);
             return;
         }
 
@@ -104,6 +114,7 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
         optionsRef.current.onTranscribeStart?.();
         try {
             const blob = await recording.stop();
+            if (!mountedRef.current || optionsRef.current.isActive?.() === false) return;
             if (!blob) { fail("沒有錄到聲音"); return; }
             const config = resolveCloudSttConfig(optionsRef.current.characterId);
             if (!config) { fail("找不到可用的語音辨識設定"); return; }
@@ -118,23 +129,36 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
         }
     }, [fail]);
 
+    /** 系統把按住打斷（跳出通知、滑到別處）：不是她要送出，錄到的丟掉 */
+    const handleCancel = useCallback(() => {
+        const recording = recordingRef.current;
+        if (!recording) return;
+        recordingRef.current = null;
+        recording.cancel();
+        fail("這次被打斷了，沒有送出");
+    }, [fail]);
+
+    /** 只認一開始按下去的那根手指 */
+    const letGo = (e: React.PointerEvent): boolean => {
+        e.preventDefault();
+        if (pressRef.current !== e.pointerId) return false;
+        pressRef.current = null;
+        return true;
+    };
+
     return {
         recState,
         error,
         pressHandlers: {
             onPointerDown: (e) => {
                 e.preventDefault();
+                if (pressRef.current !== null) return;
+                pressRef.current = e.pointerId;
                 try { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
                 void handlePress();
             },
-            onPointerUp: (e) => {
-                e.preventDefault();
-                void handleRelease();
-            },
-            onPointerCancel: (e) => {
-                e.preventDefault();
-                void handleRelease();
-            },
+            onPointerUp: (e) => { if (letGo(e)) void handleRelease(); },
+            onPointerCancel: (e) => { if (letGo(e)) handleCancel(); },
             onContextMenu: (e) => { e.preventDefault(); },
         },
     };
