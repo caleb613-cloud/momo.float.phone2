@@ -8,6 +8,7 @@ import { textOf, type Captured } from "./helpers/her-setup";
 import "./helpers/fake-idb";
 import { adaptPresetFactoryText } from "../../lib/preset-factory-compat";
 import { upgradeDMPrompt } from "../../lib/map-prompt-compat";
+import { TONE_RULE } from "../../lib/tone-rule-text";
 import { upgradeMixFactoryText, createBuiltinBase, createBuiltinGlass } from "../../lib/mixology/builtin";
 import { assembleMixPrompt } from "../../lib/mixology/assembler";
 
@@ -180,6 +181,7 @@ test("閱讀：反應跟著書走、不爆雷、不損她；批註和討論都�
     const annotate = await run(() => rd.generateAnnotations(book, chapter, [], CHAR));
     const chat = await run(() => rd.generateReadingChat(session, book, { chapterTitle: "第一章", chapterContent: "[1] 港口的燈還沒有熄。", annotations: [] } as never, CHAR));
     for (const [name, text] of [["批註", annotate], ["討論", chat]] as const) {
+        assert.equal(text.split(TONE_RULE).length - 1, 1, `${name}：口氣規則一次`);
         for (const rule of ["心情跟著書走", "禁止爆雷", "禁止拿書裡的事貶低", "禁止編造", "本來就知道這本書的，也禁止講出或暗示"]) assert.equal(text.split(rule).length - 1, 1, `${name}：${rule}`);
         assert.match(text, /禁止用星號（\*）或括號包裹動作描寫、神態描寫或旁白/);
     }
