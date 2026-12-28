@@ -4259,15 +4259,21 @@
 .reading-annotation-interactive {
   position: relative;
 }
+/* 選單掛在閱讀畫面最外層，位置由 reading-annotation-menu.tsx 算；直排的書也維持橫排 */
 .reading-annotation-menu {
-  display: none;
   position: absolute;
-  left: 0;
-  bottom: -40px;
-  padding: 4px 0;
-}
-.reading-annotation-interactive .reading-annotation-menu {
+  z-index: 60;
   display: flex;
+  padding: 4px 0;
+  writing-mode: horizontal-tb;
+  touch-action: manipulation;
+}
+.reading-annotation-menu .ctx-menu-btn { min-height: 36px; }
+/* 長按是叫選單，不選字 */
+.reading-annotation-interactive, .reading-ann-pin, .reading-annotation-menu {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .reading-annotation-name {
   font-size: calc(9.9px*var(--app-text-scale,1));
@@ -4315,13 +4321,6 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-.reading-ann-pin-body .reading-annotation-menu[data-open="true"] {
-  display: flex;
-  position: static;
-  margin-top: 6px;
-  padding: 4px 0;
-  align-self: flex-start;
 }
 .reading-annotation-text {
   font-family: var(--reading-font-family, var(--app-font-family));
