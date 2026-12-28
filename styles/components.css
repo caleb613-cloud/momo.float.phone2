@@ -4517,6 +4517,8 @@
 .typing-speed-lines { display: flex; flex-direction: column; gap: 6px; }
 .typing-speed-lines > span { visibility: hidden; font-size: calc(13.5px*var(--app-text-scale,1)); line-height: 1.6; color: var(--c-text-title); }
 .typing-speed-lines > span[data-shown] { visibility: visible; }
+/* 夜裡的卡片是透明的：選中的那格要看得出來 */
+[data-float-theme="dark"] .chat-list-page .chat-sound-mode button.is-active { background: var(--sky-fill, rgb(255 255 255 / 20%)); }
 .typing-speed-note { padding: 4px 24px 14px; }
 
 /* 聊天資訊頁的編輯區左邊距對齊 chat-info-icon 圓片（24+36+12） */
