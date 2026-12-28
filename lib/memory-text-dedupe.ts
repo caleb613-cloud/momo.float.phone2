@@ -104,7 +104,7 @@ export type TextMergeRecord = {
     /** 合併後那條的 updatedAt：還一樣才把它換回合併前的樣子 */
     targetAfterUpdatedAt: string;
     /** 被併掉、沒有另存的那條 */
-    merged: Pick<SummaryItem, "content" | "importance" | "category" | "tags" | "room" | "mood" | "entities">;
+    merged: Pick<SummaryItem, "content" | "importance" | "category" | "tags" | "room" | "mood" | "entities" | "howKnown">;
     /** 被併掉那條記的時間（那批事件的起訖） */
     timeSpan: string;
     /** 被併掉那條的其他時間與來源（事情發生的時間、便利貼、來自哪些對話），分開時一起放回 */
@@ -130,8 +130,10 @@ export async function saveTextMergeRecords(characterId: string, records: TextMer
     if (records.length === 0) return;
     // 上次寫到一半失敗、這次重來的同一筆：換成新的，不留兩筆
     const key = (record: TextMergeRecord) => `${record.targetId}|${record.merged.content}|${record.timeSpan}`;
-    const fresh = new Set(records.map(key));
-    const next = [...loadTextMergeRecords(characterId).filter(record => !fresh.has(key(record))), ...records].slice(-TEXT_MERGE_BACKUP_KEEP);
+    // 同一批裡重複的只留第一筆：它記的才是合併前的樣子
+    const fresh = new Map<string, TextMergeRecord>();
+    for (const record of records) if (!fresh.has(key(record))) fresh.set(key(record), record);
+    const next = [...loadTextMergeRecords(characterId).filter(record => !fresh.has(key(record))), ...fresh.values()].slice(-TEXT_MERGE_BACKUP_KEEP);
     await write(textMergeBackupKey(characterId), JSON.stringify(next));
 }
 
@@ -163,6 +165,7 @@ export function buildTextMergeRecord(input: {
             ...(input.item.room ? { room: input.item.room } : {}),
             ...(input.item.mood ? { mood: input.item.mood } : {}),
             ...(input.item.entities?.length ? { entities: input.item.entities } : {}),
+            ...(input.item.howKnown ? { howKnown: input.item.howKnown } : {}),
         },
         timeSpan: input.timeSpan,
         ...(input.extra ? { extra: input.extra } : {}),
@@ -174,11 +177,12 @@ export function buildTextMergeRecord(input: {
  * 分開一筆合併：被併掉的那條另存回來；被併進去那條在合併後沒再改過，就換回合併前的樣子（向量沿用現在的）。
  * 那條之後又被改過（或已經刪了）就不動它，只把被併掉的另存回來。
  */
-/** 合併之後才歸的事件盒、搬的房間照現在的，不退回去。 */
+/** 合併之後才歸的事件盒、搬的房間照現在的，不退回去；合併之後拆了盒的也不放回去。 */
 function keepPlacement(before: MemoryEntry["metadata"], now: MemoryEntry["metadata"]): MemoryEntry["metadata"] {
     const out: Record<string, unknown> = { ...(before ?? {}) };
     for (const key of ["boxId", "room", "roomFrom", "roomMovedAt"]) {
         if (now && key in now) out[key] = now[key];
+        else delete out[key];
     }
     return out;
 }
@@ -207,6 +211,7 @@ export function planTextMergeUndo(
         metadata: {
             scoreV: 2,
             ...(record.extra ?? {}),
+            ...(record.merged.howKnown ? { howKnown: record.merged.howKnown } : {}),
             ...(record.merged.entities?.length ? { entities: record.merged.entities } : {}),
             ...(record.merged.room === "unresolved" ? { unresolvedState: "open" } : {}),
             ...(record.merged.room === "hopes" ? { hopeState: "active" } : {}),

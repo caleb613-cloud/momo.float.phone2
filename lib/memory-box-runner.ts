@@ -48,6 +48,9 @@ export async function integrateBox(characterId: string, characterName: string, b
     }
 }
 
+/** 寫經過會用到的內容和日期：等模型的時候變了，那份經過就過期 */
+const whatItSays = (entry: MemoryEntry | undefined) => entry && JSON.stringify([entry.content, entry.metadata?.timeSpan, entry.createdAt]);
+
 async function integrateBoxInner(characterId: string, characterName: string, boxId: string): Promise<{ success: boolean; error?: string }> {
     const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId");
     if (!apiConfig) return { success: false, error: "還沒設定記憶總結 API" };
@@ -80,7 +83,7 @@ async function integrateBoxInner(characterId: string, characterName: string, box
     const iso = new Date().toISOString();
     // 等模型的時候盒被拆掉、或她改了經過：不寫回去。盒裡的記憶被改過或刪掉：這次的經過已經過期，也不寫
     const latest = new Map((await loadMemoryEntriesByType(characterId, "long_term", { strict: true })).map(entry => [entry.id, entry]));
-    if (members.some(member => !latest.has(member.id) || latest.get(member.id)!.content !== member.content)) {
+    if (members.some(member => whatItSays(latest.get(member.id)) !== whatItSays(member))) {
         return { success: false, error: "盒裡的記憶剛被改過，請再整合一次" };
     }
     if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };

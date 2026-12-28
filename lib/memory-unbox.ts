@@ -7,7 +7,8 @@
 
 import type { MemoryEntry } from "./memory-types";
 import { kvGet, kvSetAsync } from "./kv-db";
-import { isBox, isLegacySimilarityBox } from "./memory-boxes";
+import { integratedIdsOf, isBox, isIntegrated, isLegacySimilarityBox } from "./memory-boxes";
+import type { saveMemoryBatch } from "./memory-storage";
 
 export const UNBOX_BACKUP_PREFIX = "float_memory_unbox_v1_";
 export const UNBOX_BACKUP_KEEP = 20;
@@ -28,6 +29,12 @@ function withoutEmbedding(entry: MemoryEntry): MemoryEntry {
     return rest;
 }
 
+function withoutBoxId(entry: MemoryEntry): MemoryEntry {
+    const metadata = { ...(entry.metadata ?? {}) };
+    delete metadata.boxId;
+    return { ...entry, metadata };
+}
+
 /** 拆這些盒（純函式）：備份紀錄＋要更新的成員（拿掉 boxId）＋要拿掉的盒。 */
 export function planUnbox(boxIds: string[], entries: MemoryEntry[], now: number, makeId: () => string): UnboxPlan | null {
     const wanted = new Set(boxIds);
@@ -35,11 +42,7 @@ export function planUnbox(boxIds: string[], entries: MemoryEntry[], now: number,
     if (boxes.length === 0) return null;
     const boxSet = new Set(boxes.map(box => box.id));
     const members = entries.filter(entry => !isBox(entry) && boxSet.has(String(entry.metadata?.boxId ?? "")));
-    const memberUpdates = members.map(entry => {
-        const metadata = { ...(entry.metadata ?? {}) };
-        delete metadata.boxId;
-        return { ...entry, metadata };
-    });
+    const memberUpdates = members.map(withoutBoxId);
     return {
         record: {
             id: makeId(),
@@ -54,7 +57,7 @@ export function planUnbox(boxIds: string[], entries: MemoryEntry[], now: number,
 
 /**
  * 復原一筆拆盒（純函式）：盒放回去；成員還在、而且現在沒在別的盒裡的才放回盒裡。
- * 盒的成員清單只留真的放回去的，和本來就指著這盒的。
+ * 盒的成員清單只留真的放回去的，和本來就指著這盒的。整合時有幾條照原本的記著，少了就不再拿經過出來講（見 isStaleBox）。
  */
 export function planRestore(record: UnboxRecord, entries: MemoryEntry[]): { boxes: MemoryEntry[]; memberUpdates: MemoryEntry[] } {
     const byId = new Map(entries.map(entry => [entry.id, entry]));
@@ -79,7 +82,11 @@ export function planRestore(record: UnboxRecord, entries: MemoryEntry[]): { boxe
             const keep = attached.get(box.id) ?? new Set<string>();
             const memberIds = (Array.isArray(box.metadata?.memberIds) ? box.metadata!.memberIds.map(String) : []).filter(id => keep.has(id));
             const metadata: Record<string, unknown> = { ...(box.metadata ?? {}), memberIds };
-            if (Array.isArray(box.metadata?.integratedIds)) metadata.integratedIds = box.metadata!.integratedIds.map(String).filter(id => keep.has(id));
+            if (isIntegrated(box) || Array.isArray(box.metadata?.integratedIds)) {
+                const told = integratedIdsOf(box);
+                metadata.integratedIds = told.filter(id => keep.has(id));
+                metadata.integratedMembers = Math.max(told.length, Number(box.metadata?.integratedMembers) || 0);
+            }
             return { ...box, metadata };
         });
     return { boxes, memberUpdates };
@@ -119,17 +126,41 @@ export type UnboxDeps = {
     load: () => Promise<MemoryEntry[]>;
     save: (entry: MemoryEntry) => Promise<unknown>;
     remove: (ids: string[]) => Promise<void>;
+    /** 成員和盒寫成同一筆交易，不會只拆一半；沒給就先逐條存成員，再拿掉盒 */
+    batch?: typeof saveMemoryBatch;
     backup: (record: UnboxRecord) => Promise<void>;
     now?: () => number;
 };
 
-/** 拆盒的步驟：先備份（失敗就整個不動），再改成員，最後才拿掉盒。 */
+/** 拆盒的步驟：先備份（失敗就整個不動），再改成員，最後才拿掉盒。寫不進去會丟錯，盒留著。 */
 export async function runUnbox(boxIds: string[], deps: UnboxDeps): Promise<{ boxes: number; members: number }> {
     const now = (deps.now ?? Date.now)();
     const plan = planUnbox(boxIds, await deps.load(), now, () => `unbox_${now}_${Math.random().toString(36).slice(2, 8)}`);
     if (!plan) return { boxes: 0, members: 0 };
     await deps.backup(plan.record);
-    for (const member of plan.memberUpdates) await deps.save(member);
-    await deps.remove(plan.deleteBoxIds);
-    return { boxes: plan.deleteBoxIds.length, members: plan.memberUpdates.length };
+    // 等備份的時候成員可能被刪掉或改過：照現在的樣子只拿掉盒號，不把舊資料寫回去
+    const removing = new Set(plan.deleteBoxIds);
+    const isMember = (entry: MemoryEntry) => removing.has(String(entry.metadata?.boxId ?? ""));
+    let members = 0;
+    if (deps.batch) {
+        const saved = await deps.batch([], [
+            ...plan.memberUpdates.map(({ id }) => ({ id, change: (current: MemoryEntry) => {
+                if (!isMember(current)) return null;
+                members++;
+                return withoutBoxId(current);
+            } })),
+            ...plan.deleteBoxIds.map(id => ({ id, change: () => "delete" as const })),
+        ]);
+        if (!saved) throw new Error("記憶資料庫打不開");
+    } else {
+        const latest = new Map((await deps.load()).map(entry => [entry.id, entry]));
+        for (const { id } of plan.memberUpdates) {
+            const current = latest.get(id);
+            if (!current || !isMember(current)) continue;
+            if ((await deps.save(withoutBoxId(current))) === false) throw new Error("記憶資料庫打不開");
+            members++;
+        }
+        await deps.remove(plan.deleteBoxIds);
+    }
+    return { boxes: plan.deleteBoxIds.length, members };
 }
