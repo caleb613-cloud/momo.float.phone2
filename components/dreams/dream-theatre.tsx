@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Ellipsis, Feather, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import {
+    DREAMS_KEY,
     DREAMS_UPDATED_EVENT,
     deleteDream,
     dreamFragmentDuration,
@@ -11,11 +12,12 @@ import {
     loadDreams,
     type Dream,
 } from "@/lib/dream-theatre";
-import { deleteDreamStory, dreamStoryTitle, isDreamStoryEnded, loadDreamStories, loadDreamStyle, saveDreamStyle, type DreamStory } from "@/lib/dream-story";
+import { DREAM_STORIES_KEY, deleteDreamStory, dreamStoryTitle, isDreamStoryEnded, loadDreamStories, loadDreamStyle, saveDreamStyle, type DreamStory } from "@/lib/dream-story";
 import { OFFLINE_STYLE_LABELS, type OfflineStyle } from "@/lib/chat-offline-bridge";
 import { DreamWriter } from "./dream-writer";
 import { ErrorText } from "@/components/ui/error-text";
 import { isGenerationRunning, runGenerationOnce, takeGenerationFailure } from "@/lib/generation-runs";
+import { kvReload } from "@/lib/kv-db";
 import { useGenerationRunning } from "@/lib/use-generation-running";
 
 type Props = {
@@ -134,7 +136,13 @@ export function DreamTheatre({ characterId, characterName }: Props) {
     useEffect(() => {
         refresh();
         window.addEventListener(DREAMS_UPDATED_EVENT, refresh);
-        return () => window.removeEventListener(DREAMS_UPDATED_EVENT, refresh);
+        // 別的分頁可能寫過、改過或刪過：回到這頁先讀最新的，才不會拿舊的存回去
+        const onShow = () => { if (!document.hidden) void Promise.all([kvReload(DREAMS_KEY), kvReload(DREAM_STORIES_KEY)]).then(refresh); };
+        document.addEventListener("visibilitychange", onShow);
+        return () => {
+            window.removeEventListener(DREAMS_UPDATED_EVENT, refresh);
+            document.removeEventListener("visibilitychange", onShow);
+        };
     }, [refresh]);
 
     // 離開期間沒寫成：回來說一聲
