@@ -144,7 +144,7 @@ test("備份和還原：跟其他設定同一個模組；還原後馬上照備�
     }
 });
 
-test("背景工作不受影響：全部隱藏，定時日記照寫、自動用 API 的名單和開關一樣", () => {
+test("背景工作不受影響：全部隱藏，定時日記照寫、主動功能 的名單和開關一樣", () => {
     start();
     saveDiaryEntryTimerSettings({ ...loadDiaryEntryTimerSettings(), enabled: true, intervalHours: 1, characterIds: [], lastRunAtByCharacter: Object.fromEntries(["a", "b", "c", "d"].map(id => [id, "2026-01-01T00:00:00Z"])) });
     const now = Date.parse("2026-06-01T00:00:00Z");

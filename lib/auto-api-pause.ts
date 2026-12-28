@@ -1,4 +1,4 @@
-// lib/auto-api-pause.ts — 「自動用 API」的全部暫停。各功能要自己送出前看這個；設定不動，恢復就照原本的。
+// lib/auto-api-pause.ts — 「主動功能」的全部暫停。各功能要自己送出前看這個；設定不動，恢復就照原本的。
 // 單獨一個檔、只靠 kv：每個功能都要讀它，不能反過來把那些功能都載進來。
 import { kvGet, kvRemove, kvSet, registerKvMigration } from "./kv-db";
 

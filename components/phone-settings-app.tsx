@@ -89,7 +89,7 @@ const SETTINGS_MENU = [
     { id: "length", icon: LetterText, label: "生成字數", desc: "線下、夢境、日記等一次寫多長" },
     { id: "characterView", icon: Users, label: "角色顯示", desc: "先後順序、每個 App 看得到誰" },
     { id: "data", icon: Layers, label: "資料管理", desc: "備份、匯入與清理空間" },
-    { id: "autoApi", icon: Gauge, label: "自動用 API", desc: "角色會自己做的事，一次設好" },
+    { id: "autoApi", icon: Gauge, label: "主動功能", desc: "他會自己做的事，會自動用到 API" },
     { id: "binding", icon: Link2, label: "API 套用規則", desc: "哪個角色、哪個 App 用哪組 API 與預設" },
     { id: "notification", icon: Bell, label: "通知", desc: "提示音、離線推送、背景保活" },
     { id: "cloud", icon: CloudUpload, label: "雲服務部署", desc: "備份 / 微信 / 推送一站設定" },
@@ -459,6 +459,15 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 {linkRow("voice", status.voice)}
                                 {linkRow("imageGeneration")}
                                 {linkRow("binding")}
+                            </div>
+                        </section>
+                        <section className="settings-section">
+                            <h3 className="settings-menu-section-title">生成與主動</h3>
+                            <div className="menu-group settings-paper">
+                                {linkRow("presets", status.presets)}
+                                {linkRow("worldbook", status.worldbook)}
+                                {linkRow("regex", status.regex)}
+                                {linkRow("length", status.length)}
                                 {linkRow("autoApi", status.autoApi)}
                             </div>
                         </section>
@@ -466,13 +475,9 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                             <h3 className="settings-menu-section-title">角色與我</h3>
                             <div className="menu-group settings-paper">
                                 {linkRow("identity", status.identity)}
-                                {linkRow("characterView", status.characterView)}
-                                {linkRow("presets", status.presets)}
-                                {linkRow("worldbook", status.worldbook)}
-                                {linkRow("regex", status.regex)}
-                                {linkRow("length", status.length)}
                                 {linkRow("realworld")}
                                 {linkRow("toolbox")}
+                                {linkRow("characterView", status.characterView)}
                                 {linkRow("agentComputer")}
                             </div>
                         </section>
