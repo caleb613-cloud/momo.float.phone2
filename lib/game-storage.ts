@@ -15,22 +15,40 @@ import type {
   GameTemplateDraft,
   GameTemplateSource,
 } from "./game-types";
+import { clipText } from "./clip-text";
+import { gameSlotId } from "./game-slot-id";
 import { kvGet, kvRemove, kvSet, registerKvMigration } from "./kv-db";
+import { compareTime } from "./time-order";
 
 const GAME_STATE_KEY = "ai_phone_game_state_v1";
 const GAME_DRAFTS_KEY = "ai_phone_game_hall_drafts_v1";
 const MAX_GAME_PROJECTION_EVENTS = 500;
+// 事件編號是「遊戲編號：事件：角色」組出來的，截短了重送會認不得、不同事件也會併成一筆
+const EVENT_ID_MAX = 512;
+// 滿了就擋下新增，不擠掉舊的；已經超量的舊資料照樣讀、照樣改
+export const GAME_INSTALL_LIMIT = 200;
+export const GAME_DRAFT_LIMIT = 80;
+export const GAME_COLLECTION_LIMIT = 80;
 export const GAME_UPDATED_EVENT = "ai-phone-game-updated";
 
 registerKvMigration(GAME_STATE_KEY);
 registerKvMigration(GAME_DRAFTS_KEY);
+
+export class GameLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GameLimitError";
+  }
+}
+
+const installFullMessage = `收藏的遊戲已經滿 ${GAME_INSTALL_LIMIT} 款，先移除一些再加入。`;
 
 function createId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength);
+  return clipText(String(value ?? "").replace(/\u0000/g, "").trim(), maxLength);
 }
 
 function cleanHtml(value: unknown): string {
@@ -53,9 +71,8 @@ function normalizeTags(value: unknown): string[] {
     try {
       const parsed = JSON.parse(value) as unknown;
       if (Array.isArray(parsed)) return normalizeTags(parsed);
-    } catch {
-      return value.split(/[,\s，、]+/).map(item => cleanText(item, 24)).filter(Boolean).slice(0, 8);
-    }
+    } catch { /* 不是 JSON：照分隔符號拆 */ }
+    return value.split(/[,\s，、]+/).map(item => cleanText(item, 24)).filter(Boolean).slice(0, 8);
   }
   return [];
 }
@@ -63,10 +80,13 @@ function normalizeTags(value: unknown): string[] {
 export function normalizeGameRoleSlot(value: unknown): GameRoleSlot | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
-  const id = cleanText(record.id, 64).replace(/[^\p{L}\p{N}_-]/gu, "_");
+  const id = gameSlotId(record.id);
   const label = cleanText(record.label, 40);
   if (!id || !label) return null;
-  const min = clampNumber(record.min, 0, 12, record.required === false ? 0 : 1);
+  const fallbackMin = record.required === false ? 0 : 1;
+  // 空白和負數當成沒填；明確寫 0 的照舊
+  const unfilled = (typeof record.min === "string" && !record.min.trim()) || Number(record.min) < 0;
+  const min = clampNumber(unfilled ? fallbackMin : record.min, 0, 12, fallbackMin);
   const max = Math.max(min, clampNumber(record.max, 1, 12, Math.max(1, min)));
   return {
     id,
@@ -115,6 +135,7 @@ export function normalizeGameTemplate(value: unknown): GameTemplate | null {
     favoriteCount: clampNumber(record.favoriteCount ?? record.favorite_count, 0, Number.MAX_SAFE_INTEGER, 0),
     commentCount: clampNumber(record.commentCount ?? record.comment_count, 0, Number.MAX_SAFE_INTEGER, 0),
     likedByMe: record.likedByMe === true || record.liked_by_me === true,
+    ...(record.favoritedByMe === true || record.favorited_by_me === true ? { favoritedByMe: true } : {}),
     createdAt: cleanText(record.createdAt ?? record.created_at, 80) || new Date().toISOString(),
     updatedAt: cleanText(record.updatedAt ?? record.updated_at, 80) || new Date().toISOString(),
   };
@@ -123,7 +144,7 @@ export function normalizeGameTemplate(value: unknown): GameTemplate | null {
 function normalizeAssignment(value: unknown): GameRoleAssignment | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
-  const slotId = cleanText(record.slotId, 64);
+  const slotId = cleanText(record.slotId, 128);
   const characterIds = Array.isArray(record.characterIds)
     ? record.characterIds.map(id => cleanText(id, 160)).filter(Boolean).slice(0, 12)
     : [];
@@ -202,9 +223,10 @@ function normalizeDraft(value: unknown): GameTemplateDraft | null {
     synopsis: "",
     playNote,
     coverImage: cleanText(record.coverImage, 300000),
-    tagsText: cleanText(record.tagsText, 300) || "互動",
+    tagsText: typeof record.tagsText === "string" ? cleanText(record.tagsText, 300) : "互動",
     authorName: cleanText(record.authorName, 80),
-    roleSlotsText: cleanText(record.roleSlotsText, 12000) || "[]",
+    // 這是一整段 JSON，截短就整份讀不出來
+    roleSlotsText: cleanText(record.roleSlotsText, Infinity) || "[]",
     pickerHtml: cleanHtml(record.pickerHtml),
     gameHtml: cleanHtml(record.gameHtml),
     allowExternalControl: record.allowExternalControl !== false,
@@ -214,7 +236,7 @@ function normalizeDraft(value: unknown): GameTemplateDraft | null {
 function normalizeGameProjectionEntry(value: unknown): GameProjectionEntry | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
-  const id = cleanText(record.id, 160);
+  const id = cleanText(record.id, EVENT_ID_MAX);
   const localGameId = cleanText(record.localGameId, 160);
   const remoteTemplateId = cleanText(record.remoteTemplateId, 160);
   const templateTitle = cleanText(record.templateTitle, 80);
@@ -238,9 +260,13 @@ function normalizeGameProjectionEntry(value: unknown): GameProjectionEntry | nul
   };
 }
 
+// 第一次存檔前每次讀到的玩家代號要一樣
+let unsavedUserId = "";
+
 function createDefaultGameState(): GameState {
+  unsavedUserId ||= `game_user_${Math.random().toString(36).slice(2, 10)}`;
   return {
-    userId: `game_user_${Math.random().toString(36).slice(2, 10)}`,
+    userId: unsavedUserId,
     displayName: "本機玩家",
     avatarUrl: "",
     likedGameIds: [],
@@ -253,59 +279,129 @@ function createDefaultGameState(): GameState {
   };
 }
 
+// 讀出來的狀態記著當時的內容，存回去時只套用這次改過的部分。
+// 用 symbol：展開複製會帶著走，寫進 JSON 時不會出現。
+const LOADED = Symbol("gameStateLoaded");
+type LoadedMark = { raw: string | null; state: GameState };
+type TrackedGameState = GameState & { [LOADED]?: LoadedMark };
+
+function track(state: GameState, raw: string | null): GameState {
+  (state as TrackedGameState)[LOADED] = {
+    raw,
+    state: {
+      ...state,
+      likedGameIds: [...state.likedGameIds],
+      installedGames: [...state.installedGames],
+      collectionFolders: [...state.collectionFolders],
+      hiddenDefaultCollectionIds: [...state.hiddenDefaultCollectionIds],
+      saves: [...state.saves],
+      gameEvents: [...state.gameEvents],
+    },
+  };
+  return state;
+}
+
+/** base 是呼叫端當時讀到的，mine 是它要存的，theirs 是現在存著的 */
+function mergeList<T>(base: T[], mine: T[], theirs: T[], keyOf: (item: T) => string): T[] {
+  if (mine.length === base.length && mine.every((item, index) => item === base[index])) return theirs;
+  const before = new Map(base.map(item => [keyOf(item), item]));
+  const latest = new Map(theirs.map(item => [keyOf(item), item]));
+  const mineKeys = new Set(mine.map(keyOf));
+  const kept = mine.flatMap(item => {
+    const key = keyOf(item);
+    if (!before.has(key)) return [item];
+    const current = latest.get(key);
+    if (current === undefined) return []; // 別處已經刪掉
+    return [before.get(key) === item ? current : item];
+  });
+  const addedElsewhere = theirs.filter(item => !before.has(keyOf(item)) && !mineKeys.has(keyOf(item)));
+  return [...addedElsewhere, ...kept];
+}
+
+function mergeWithStored(state: GameState): GameState {
+  const loaded = (state as TrackedGameState)[LOADED];
+  if (!loaded || loaded.raw === kvGet(GAME_STATE_KEY)) return state;
+  const base = loaded.state;
+  const current = loadGameState();
+  const pick = <T,>(before: T, mine: T, theirs: T): T => mine === before ? theirs : mine;
+  const self = (id: string) => id;
+  return {
+    ...state,
+    userId: pick(base.userId, state.userId, current.userId),
+    displayName: pick(base.displayName, state.displayName, current.displayName),
+    avatarUrl: pick(base.avatarUrl, state.avatarUrl, current.avatarUrl),
+    likedGameIds: mergeList(base.likedGameIds, state.likedGameIds, current.likedGameIds, self),
+    installedGames: mergeList(base.installedGames, state.installedGames, current.installedGames, item => item.localId),
+    collectionFolders: mergeList(base.collectionFolders, state.collectionFolders, current.collectionFolders, item => item.id),
+    hiddenDefaultCollectionIds: mergeList(base.hiddenDefaultCollectionIds, state.hiddenDefaultCollectionIds, current.hiddenDefaultCollectionIds, self),
+    saves: mergeList(base.saves, state.saves, current.saves, item => item.localGameId),
+    gameEvents: mergeList(base.gameEvents, state.gameEvents, current.gameEvents,
+      item => JSON.stringify([item.localGameId, item.characterId, item.id])),
+  };
+}
+
 export function loadGameState(): GameState {
   const raw = typeof window !== "undefined" ? kvGet(GAME_STATE_KEY) : null;
-  if (!raw) return createDefaultGameState();
+  if (!raw) return track(createDefaultGameState(), null);
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    return {
+    return track({
       userId: cleanText(parsed.userId, 160) || createDefaultGameState().userId,
       displayName: cleanText(parsed.displayName, 80) || "本機玩家",
       avatarUrl: cleanText(parsed.avatarUrl, 120000),
       likedGameIds: Array.isArray(parsed.likedGameIds)
-        ? parsed.likedGameIds.map(id => cleanText(id, 160)).filter(Boolean).slice(0, 2000)
+        ? parsed.likedGameIds.map(id => cleanText(id, 160)).filter(Boolean)
         : [],
       installedGames: Array.isArray(parsed.installedGames)
-        ? parsed.installedGames.map(normalizeInstalledGame).filter(Boolean).slice(0, 200) as GameInstalledItem[]
+        ? parsed.installedGames.map(normalizeInstalledGame).filter(Boolean) as GameInstalledItem[]
         : [],
       collectionFolders: Array.isArray(parsed.collectionFolders)
-        ? parsed.collectionFolders.map(normalizeCollectionFolder).filter(Boolean).slice(0, 80) as GameCollectionFolder[]
+        ? parsed.collectionFolders.map(normalizeCollectionFolder).filter(Boolean) as GameCollectionFolder[]
         : [],
       hiddenDefaultCollectionIds: Array.isArray(parsed.hiddenDefaultCollectionIds)
         ? [...new Set(parsed.hiddenDefaultCollectionIds.map(id => cleanText(id, 160)).filter(Boolean))].slice(0, 20)
         : [],
       saves: Array.isArray(parsed.saves)
-        ? parsed.saves.map(normalizeSave).filter(Boolean).slice(0, 500) as GameSaveRecord[]
+        ? parsed.saves.map(normalizeSave).filter(Boolean) as GameSaveRecord[]
         : [],
       gameEvents: Array.isArray(parsed.gameEvents)
         ? parsed.gameEvents.map(normalizeGameProjectionEntry).filter(Boolean).slice(-MAX_GAME_PROJECTION_EVENTS) as GameProjectionEntry[]
         : [],
       updatedAt: cleanText(parsed.updatedAt, 80) || new Date().toISOString(),
-    };
+    }, raw);
   } catch {
     return createDefaultGameState();
   }
 }
 
-export function saveGameState(state: GameState): GameState {
+export function saveGameState(input: GameState): GameState {
+  const state = mergeWithStored(input);
   const next: GameState = {
     ...state,
     displayName: cleanText(state.displayName, 80) || "本機玩家",
     avatarUrl: cleanText(state.avatarUrl, 120000),
-    likedGameIds: [...new Set((state.likedGameIds ?? []).map(id => cleanText(id, 160)).filter(Boolean))].slice(0, 2000),
-    installedGames: state.installedGames.slice(0, 200),
+    likedGameIds: [...new Set((state.likedGameIds ?? []).map(id => cleanText(id, 160)).filter(Boolean))],
+    installedGames: [...state.installedGames],
     collectionFolders: (state.collectionFolders ?? [])
       .map(normalizeCollectionFolder)
-      .filter(Boolean)
-      .slice(0, 80) as GameCollectionFolder[],
+      .filter(Boolean) as GameCollectionFolder[],
     hiddenDefaultCollectionIds: [...new Set((state.hiddenDefaultCollectionIds ?? []).map(id => cleanText(id, 160)).filter(Boolean))].slice(0, 20),
-    saves: state.saves.slice(0, 500),
+    saves: [...state.saves],
     gameEvents: [...(state.gameEvents ?? [])]
-      .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+      .sort((a, b) => compareTime(a.timestamp, b.timestamp))
       .slice(-MAX_GAME_PROJECTION_EVENTS),
     updatedAt: new Date().toISOString(),
   };
-  kvSet(GAME_STATE_KEY, JSON.stringify(next));
+  // 超量時才去讀現在有幾筆
+  if (next.installedGames.length > GAME_INSTALL_LIMIT && next.installedGames.length > loadGameState().installedGames.length) {
+    throw new GameLimitError(installFullMessage);
+  }
+  if (next.collectionFolders.length > GAME_COLLECTION_LIMIT && next.collectionFolders.length > loadGameState().collectionFolders.length) {
+    throw new GameLimitError(`分類已經滿 ${GAME_COLLECTION_LIMIT} 個，先刪掉一些再新增。`);
+  }
+  const raw = JSON.stringify(next);
+  kvSet(GAME_STATE_KEY, raw);
+  track(next, raw);
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(GAME_UPDATED_EVENT));
   return next;
 }
@@ -320,6 +416,7 @@ export function installGameTemplate(template: GameTemplate): GameInstallResult {
   if (!normalized) return { ok: false, state, error: "遊戲包無效。" };
   const existing = state.installedGames.find(item => item.remoteTemplateId === normalized.id);
   if (existing) return { ok: false, state, installedGame: existing, error: "已經安裝過這個遊戲。" };
+  if (state.installedGames.length >= GAME_INSTALL_LIMIT) return { ok: false, state, error: installFullMessage };
   const installedGame: GameInstalledItem = {
     localId: createId("installed_game"),
     remoteTemplateId: normalized.id,
@@ -378,10 +475,18 @@ export function upsertLocalTestGame(
   const normalized = normalizeGameTemplate(template);
   const state = loadGameState();
   if (!normalized) return { ok: false, state, error: "遊戲包無效。" };
-  const localId = `${GAME_LOCAL_TEST_PREFIX}${draftId}`;
+  // 讀回來會截到 160 字，這裡要用同一個寫法才找得到上次那款
+  const localId = cleanText(`${GAME_LOCAL_TEST_PREFIX}${draftId}`, 160);
   const existing = state.installedGames.find(item => item.localId === localId);
+  if (!existing && state.installedGames.length >= GAME_INSTALL_LIMIT) return { ok: false, state, error: installFullMessage };
+  const slotIds = new Set(normalized.roleSlots.map(slot => slot.id));
   const installedGame: GameInstalledItem = existing
-    ? { ...existing, remoteTemplateId: normalized.id, templateSnapshot: normalized }
+    ? {
+        ...existing,
+        remoteTemplateId: normalized.id,
+        templateSnapshot: normalized,
+        roleAssignments: existing.roleAssignments.filter(item => slotIds.has(item.slotId)),
+      }
     : {
         localId,
         remoteTemplateId: normalized.id,
@@ -456,6 +561,8 @@ export function loadGameSave(localId: string): unknown {
 
 export function saveGameSave(localId: string, data: unknown): GameState {
   const state = loadGameState();
+  // 遊戲移除後才送到的進度不寫回去
+  if (!state.installedGames.some(item => item.localId === localId)) return state;
   const now = new Date().toISOString();
   const existing = state.saves.find(item => item.localGameId === localId);
   const save: GameSaveRecord = {
@@ -490,7 +597,7 @@ export function recordGameProjectionEvent(input: {
   const characterId = cleanText(input.characterId, 160);
   if (!localGameId || !remoteTemplateId || !characterId) return { entry: null, state };
   const entry: GameProjectionEntry = {
-    id: cleanText(input.eventId, 160) || createId("game_event"),
+    id: cleanText(input.eventId, EVENT_ID_MAX) || createId("game_event"),
     localGameId,
     remoteTemplateId,
     templateTitle: cleanText(input.templateTitle, 80) || "未命名遊戲",
@@ -502,22 +609,28 @@ export function recordGameProjectionEvent(input: {
   };
   const next = saveGameState({
     ...state,
-    gameEvents: [entry, ...(state.gameEvents ?? []).filter(item => item.id !== entry.id || item.localGameId !== localGameId || item.characterId !== characterId)],
+    // 放在最後：同一時刻的記錄照寫入順序，滿額時丟掉的才是最早那筆
+    gameEvents: [...(state.gameEvents ?? []).filter(item => item.id !== entry.id || item.localGameId !== localGameId || item.characterId !== characterId), entry],
   });
-  return { entry, state: next };
+  return { entry: next.gameEvents.includes(entry) ? entry : null, state: next };
 }
 
-export function deleteGameProjectionEvent(eventId: string): { ok: boolean; state: GameState; error?: string } {
+/** 舊資料裡不同遊戲、角色可能用同一個編號：帶 owner 指定是哪一筆，沒帶只刪第一筆 */
+export function deleteGameProjectionEvent(
+  eventId: string,
+  owner?: Pick<GameProjectionEntry, "localGameId" | "characterId">,
+): { ok: boolean; state: GameState; error?: string } {
   const state = loadGameState();
-  const id = cleanText(eventId, 160);
+  const id = cleanText(eventId, EVENT_ID_MAX);
   if (!id) return { ok: false, state, error: "遊戲記錄 ID 無效。" };
-  const existing = state.gameEvents.find(item => item.id === id);
+  const existing = state.gameEvents.find(item => item.id === id
+    && (!owner || (item.localGameId === owner.localGameId && item.characterId === owner.characterId)));
   if (!existing) return { ok: false, state, error: "沒有找到這條遊戲記錄。" };
   return {
     ok: true,
     state: saveGameState({
       ...state,
-      gameEvents: state.gameEvents.filter(item => item.id !== id),
+      gameEvents: state.gameEvents.filter(item => item !== existing),
     }),
   };
 }
@@ -530,9 +643,9 @@ export function loadGameProjectionEntries(
   if (!id) return [];
   const entries = loadGameState().gameEvents
     .filter(entry => entry.characterId === id)
-    .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    .sort((a, b) => compareTime(a.timestamp, b.timestamp));
   if (!options?.afterTimestamp) return entries;
-  return entries.filter(entry => entry.timestamp > options.afterTimestamp!);
+  return entries.filter(entry => compareTime(entry.timestamp, options.afterTimestamp!) > 0);
 }
 
 export function parseGameRoleSlots(text: string): GameRoleSlot[] {
@@ -574,6 +687,8 @@ export function loadGameDrafts(): GameHallDraft[] {
       const draft = normalizeDraft(record.draft);
       const id = cleanText(record.id, 160);
       if (!id || !draft) return null;
+      // 沒填標題的：清單和編輯器顯示同一個名字
+      if (!cleanText((record.draft as Record<string, unknown>).title, 80)) draft.title = cleanText(record.title, 80) || draft.title;
       return {
         id,
         title: cleanText(record.title, 80) || draft.title || "未命名遊戲",
@@ -591,12 +706,15 @@ export function loadGameDrafts(): GameHallDraft[] {
 }
 
 export function saveGameDrafts(drafts: GameHallDraft[]): GameHallDraft[] {
-  const next = drafts.slice(0, 80);
-  kvSet(GAME_DRAFTS_KEY, JSON.stringify(next));
-  return next;
+  if (drafts.length > GAME_DRAFT_LIMIT && drafts.length > loadGameDrafts().length) {
+    throw new GameLimitError(`草稿已經滿 ${GAME_DRAFT_LIMIT} 份，先刪掉一些再存。`);
+  }
+  kvSet(GAME_DRAFTS_KEY, JSON.stringify(drafts));
+  return drafts;
 }
 
 export function deleteAllGameData(): void {
   kvRemove(GAME_STATE_KEY);
   kvRemove(GAME_DRAFTS_KEY);
+  unsavedUserId = "";
 }
