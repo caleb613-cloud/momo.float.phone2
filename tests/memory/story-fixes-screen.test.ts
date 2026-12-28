@@ -38,16 +38,16 @@ async function open(over: { reply?: () => Promise<unknown>; say?: string; hydrat
     for (const who of [s, story.createOrGetStorySession(b)]) story.updateStorySession(who.id, { settings: { floatingPhoneEnabled: true } as never });
     for (const [role, rawContent] of over.before ?? []) story.pushStoryMessage({ sessionId: s.id, role, rawContent, renderedContent: rawContent, regexSignature: "r", parserVersion: 10 });
     kv.kvSet("story-last-active-character-id", a); kv.kvSet("story-last-active-target-v1", JSON.stringify({ ownerType: "single", ownerId: a }));
-    const env = { calls: [] as unknown[][], reply: over.reply ?? (async () => written), say: over.say ?? "好的。", exports: [] as Blob[], hydrated: over.hydrated ?? (() => true) };
+    const env = { calls: [] as unknown[][], reply: over.reply ?? (async () => written), say: over.say ?? "好的。", exports: [] as Blob[], read: [] as string[], wait: Promise.resolve(), hydrated: over.hydrated ?? (() => true) };
     const page = new EventTarget();
     Object.assign(page, { innerWidth: 390, innerHeight: 844, setTimeout, clearTimeout });
     const ui = mountFile(APP, "StoryApp", {
         "@/lib/story-storage": { ...story, hydrateStoryStorage: async () => {}, isStoryHydrated: () => env.hydrated(), storyJustLaunched: () => false },
-        "@/lib/story-scripts": scripts, "@/lib/story-phone-group": phone, "@/lib/story-failure": failure, "@/lib/story-file": file, "@/lib/character-storage": characters, "@/lib/chat-storage": { ...chat, hydrateChatStorage: async () => {} }, "@/lib/kv-db": kv, "@/lib/settings-storage": settings,
+        "@/lib/story-scripts": scripts, "@/lib/story-phone-group": phone, "@/lib/story-failure": failure, "@/lib/story-file": file, "@/lib/character-storage": characters, "@/lib/chat-storage": { ...chat, hydrateChatStorage: async () => {}, markChatSessionRead: (id: string) => { env.read.push(id); } }, "@/lib/kv-db": kv, "@/lib/settings-storage": settings,
         "@/lib/character-view": { visibleCharacters: () => characters.loadCharacters(), visibleIdIn: (_: string, id: string) => id, allHiddenIn: () => false }, "@/components/ui/use-character-view": { useVisibleCharacters: () => characters.loadCharacters() },
         "@/lib/llm-cut": cuts, "@/lib/rich-message-parser": { parseAIResponse }, "@/lib/chat-line-notes": lines, "@/lib/short-term-assembler": assembler, "@/lib/group-admin": { groupSpeakBlock }, "@/lib/generation-runs": { ...runs, claimAcrossTabs: async () => () => {} },
         "@/lib/story-engine": { getStoryRenderSignature: () => ({ regexSignature: "r", parserVersion: 10, regexes: [] }), rebuildStorySessionRenderCache: (_: string, id: string) => story.loadStoryMessages(id), generateStoryCompletion: (...args: unknown[]) => { env.calls.push(args); return env.reply(); } },
-        "@/lib/chat-engine": { generateChatCompletion: async () => ({ parts: [{ text: env.say }] }), flattenCompletionResult }, "@/lib/generation-journal": { beginGenerationJournal: () => ({ end() {} }), takeRecoveredInput: () => null },
+        "@/lib/chat-engine": { generateChatCompletion: async () => { await env.wait; return { parts: [{ text: env.say }] }; }, flattenCompletionResult }, "@/lib/generation-journal": { beginGenerationJournal: () => ({ end() {} }), takeRecoveredInput: () => null },
         "@/lib/memory-summarizer": { maybeRunSummarization: async () => {} }, "@/lib/download-utils": { downloadFile: async (blob: Blob) => { env.exports.push(blob); } }, "@/lib/use-page-draft": drafts,
     }, { window: page, document: page, requestAnimationFrame: () => 0 });
     const draw = (): Node[] => ui.render({ onClose() {} });
@@ -87,6 +87,18 @@ test("他只在心裡想：不當成傳來的訊息，想的留在內心欄，�
     assert.deepEqual([reply.content, reply.innerMonologue], ["", "千萬別讓她知道"]);
     assert.ok(h.rows().every(text => !text.includes("千萬別讓她知道")));
     h.ui.leave();
+});
+
+test("小手機先關掉、他後來才回：紅點留著；開著看到的照樣算讀過", async () => {
+    for (const close of [true, false]) {
+        const h = await open();
+        let go!: () => void; h.env.wait = new Promise(resolve => { go = resolve; });
+        h.phone(); h.type("等一下"); h.send(); await tick();
+        if (close) { h.find(n => n.props.className === "story-mini-phone-overlay")!.onClick(); h.draw(); }
+        go(); await tick();
+        assert.equal(h.env.read.length, close ? 0 : 1);
+        h.ui.leave();
+    }
 });
 
 test("續寫：剛在小手機聊的留著、也帶進這一次；中間的失敗訊息照樣收掉", async () => {
