@@ -19,6 +19,11 @@ export function mascotNavigate(app: string, mode?: string) {
   window.dispatchEvent(new CustomEvent("mascot-navigate", { detail: { app, mode } }));
 }
 
+/** 去別的 App 做一件事，按返回時回到現在這個 App（例：還沒角色，先去「角色」建一位） */
+export function goAndComeBack(app: "characters" | "settings", mode?: string) {
+  window.dispatchEvent(new CustomEvent("mascot-navigate", { detail: { app, mode, comeBack: true } }));
+}
+
 // ── Mascot → Desktop: widgets / DIY templates changed in kv, re-hydrate ──
 export const DESKTOP_WIDGETS_CHANGED_EVENT = "mascot-widgets-changed";
 

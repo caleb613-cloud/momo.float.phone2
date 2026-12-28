@@ -1,5 +1,6 @@
 "use client";
 
+import { goAndComeBack } from "@/lib/mascot-events";
 import { appStyle, saveAppStyle, savedAppStyle } from "@/lib/app-styles";
 import { StyleChoice } from "@/components/ui/style-choice";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -182,6 +183,9 @@ const INK_SPOTS: Record<string, InkSpot> = {
   panel: { at: [".interview-drawer", ".interview-dialog"], paint: "panel" },
 };
 
+/** 策劃到一半去建角色：回來接著寫，題目留著 */
+let parkedPlan: { theme: string } | null = null;
+
 export function InterviewMagazineApp({ onClose }: Props) {
   const [screen, setScreen] = useState<Screen>("home");
   const [ready, setReady] = useState(false);
@@ -220,6 +224,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
     setReady(true);
     const loadedCharacters = loadCharacters();
     const loadedIdentities = loadUserIdentities();
+    if (parkedPlan) { setTheme(parkedPlan.theme); setScreen("setup"); parkedPlan = null; }
     setCharacters(loadedCharacters);
     setUserIdentities(loadedIdentities);
     const firstCharacterId = loadedCharacters[0]?.id ?? "";
@@ -1361,7 +1366,9 @@ function SetupScreen({
       )}
       footer={(
         <footer className="interview-foot">
-          <ActionBar label="開始錄製" note={missing} icon={<Mic size={16} strokeWidth={1.5} />} disabled={!ready} onClick={() => { if (pickedStyle) saveAppStyle("interview", selectedCharacterIds, pickedStyle); onStart(); }} />
+          {characters.length === 0
+            ? <ActionBar label="前往角色" note="要先有一位受訪嘉賓" icon={<ChevronRight size={18} strokeWidth={1.3} />} disabled={!ready} onClick={() => { parkedPlan = { theme }; goAndComeBack("characters"); }} />
+            : <ActionBar label="開始錄製" note={missing} icon={<Mic size={16} strokeWidth={1.5} />} disabled={!ready} onClick={() => { if (pickedStyle) saveAppStyle("interview", selectedCharacterIds, pickedStyle); onStart(); }} />}
         </footer>
       )}
     >
@@ -1406,7 +1413,7 @@ function SetupScreen({
 
         <section>
           <h2>受訪嘉賓<small>已選 {selectedCharacterIds.length} 位</small></h2>
-          {characters.length === 0 ? <p className="interview-none">還沒有角色，先到「角色」新增一位。</p> : null}
+          {characters.length === 0 ? <p className="interview-none">還沒有角色，建好一位再回來接著選。</p> : null}
           <div className="interview-roster">
             {characters.map((character) => {
               const active = selectedCharacterIds.includes(character.id);

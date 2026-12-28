@@ -58,7 +58,7 @@ import {
 } from "./xiaohongshu-types";
 import { resolveCharacterXiaohongshuDisplayName } from "./xiaohongshu-character-profile";
 import { planXiaohongshuCommentIds, toGeneratedCommentRef } from "./xiaohongshu-comment-ids";
-import { normalizeProviderErrorText } from "./provider-error-text";
+import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE, normalizeProviderErrorText } from "./provider-error-text";
 
 type ParsedBlock = {
   title: string;
@@ -883,6 +883,11 @@ function resolveXiaohongshuNpcApiConfig(): ApiConfig | null {
   return configs[0] ?? null;
 }
 
+/** 一組都沒有就去建一組；有了但這裡選的那組不在了，才是去重選 */
+function noApiError(): ChatEngineError {
+  return new ChatEngineError(loadApiConfigs().length ? BOUND_API_GONE_MESSAGE : NO_API_MESSAGE);
+}
+
 function hasVisionParts(messages: LLMMessage[]): boolean {
   return messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === "image_url"));
 }
@@ -1236,7 +1241,7 @@ export async function generateXiaohongshuNpcFeed(
   userXiaohongshuName = "",
 ): Promise<XiaohongshuNote[]> {
   const apiConfig = resolveXiaohongshuNpcApiConfig();
-  if (!apiConfig) throw new ChatEngineError("還沒設定可用的 API，請到設定 › API 套用規則。");
+  if (!apiConfig) throw noApiError();
   const prompt = [
     buildXiaohongshuNpcPrompt(
       settings,
@@ -1271,7 +1276,7 @@ export async function generateXiaohongshuNpcReactionForUserPost(
   settings: XiaohongshuSettings,
 ): Promise<ParsedXiaohongshuNpcReaction> {
   const apiConfig = resolveXiaohongshuNpcApiConfig();
-  if (!apiConfig) throw new ChatEngineError("還沒設定可用的 API，請到設定 › API 套用規則。");
+  if (!apiConfig) throw noApiError();
   const userNames = getUserXiaohongshuNamesFromNote(note);
   const context = [
     buildXiaohongshuNpcPrompt(
@@ -1363,7 +1368,7 @@ export async function generateXiaohongshuNpcReplyToUserComment(
   targetComment?: XiaohongshuComment,
 ): Promise<ParsedXiaohongshuNpcCommentReply> {
   const apiConfig = resolveXiaohongshuNpcApiConfig();
-  if (!apiConfig) throw new ChatEngineError("還沒設定可用的 API，請到設定 › API 套用規則。");
+  if (!apiConfig) throw noApiError();
   const commentContext = formatXiaohongshuCommentContext(note, userComment, targetComment);
   const userNames = Array.from(new Set([
     ...getUserXiaohongshuNamesFromNote(note),
@@ -1401,7 +1406,7 @@ export async function generateXiaohongshuNpcMoreComments(
   settings: XiaohongshuSettings,
 ): Promise<ParsedXiaohongshuNpcCommentReply> {
   const apiConfig = resolveXiaohongshuNpcApiConfig();
-  if (!apiConfig) throw new ChatEngineError("還沒設定可用的 API，請到設定 › API 套用規則。");
+  if (!apiConfig) throw noApiError();
   const commentContext = formatXiaohongshuNoteCommentContext(note);
   const userNames = getUserXiaohongshuNamesFromNote(note);
   const prompt = [
@@ -1438,7 +1443,7 @@ export async function generateXiaohongshuNpcDmReply(input: {
   settings: XiaohongshuSettings;
 }): Promise<ParsedXiaohongshuNpcDmReply> {
   const apiConfig = resolveXiaohongshuNpcApiConfig();
-  if (!apiConfig) throw new ChatEngineError("還沒設定可用的 API，請到設定 › API 套用規則。");
+  if (!apiConfig) throw noApiError();
   const prompt = [
     buildXiaohongshuNpcPrompt(
       input.settings,

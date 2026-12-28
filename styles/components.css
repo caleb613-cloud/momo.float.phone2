@@ -4709,6 +4709,11 @@
   text-decoration: none;
 }
 
+/* API 卡片右下的編輯、刪除：圖示一樣大，按得到的範圍撐到 44px 高 */
+.api-card-icon { position: relative; justify-content: center; width: 32px; margin-right: -7px; }
+.api-card-icon + .api-card-icon { margin-left: 0; }
+.api-card-icon::after { content: ""; position: absolute; inset: -13px -3px; }
+
 /* 聊天工具箱裡只有小圖示的按鈕（刪除、新增、更多）：外觀不變，透明外框把點按範圍擴到 44px 高，
    左右只擴到和隔壁按鈕的間距一半，不搶隔壁的點擊 */
 .toolbox-tap {

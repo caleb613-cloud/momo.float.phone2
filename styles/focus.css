@@ -189,7 +189,7 @@
 }
 .fcs-pick option { background: var(--fcs-pop); color: var(--fcs-on-cloud); }
 .fcs-pick-arrow { position: absolute; right: 4px; pointer-events: none; }
-.fcs-pick-empty { flex: 1; padding: 6px 0 6px 12px; font-size: var(--art-small); text-align: right; }
+.fcs-pick-empty { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-height: 44px; padding: 6px 0 6px 12px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--art-small); text-align: right; }
 
 .fcs-with { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
 /* 剛做完：下面還有時長要選，頭像和話改成並排，省高度 */

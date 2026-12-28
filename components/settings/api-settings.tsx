@@ -335,7 +335,8 @@ export function ApiSettings() {
                                         event.stopPropagation();
                                         openEditor(config);
                                     }}
-                                    className="ui-link-btn"
+                                    aria-label={`編輯 ${config.name || config.provider}`}
+                                    className="ui-link-btn api-card-icon"
                                 >
                                     <FileEdit size={18} />
                                 </button>
@@ -345,7 +346,8 @@ export function ApiSettings() {
                                         event.stopPropagation();
                                         setConfirmDeleteId(config.id);
                                     }}
-                                    className="ui-link-btn"
+                                    aria-label={`刪除 ${config.name || config.provider}`}
+                                    className="ui-link-btn api-card-icon"
                                     data-variant="danger"
                                 >
                                     <Trash2 size={18} />
