@@ -9,8 +9,9 @@ import { addFriendRequest, loadFriendRequests } from "../../lib/friend-request-s
 import { handleAcceptFriendRequest, parseAddFriendResponse, triggerDeleteFriendReaction } from "../../lib/friend-request-engine";
 import { addFriend } from "../../lib/add-friend";
 import { buildChatContextExcerpt, resolveContactCard } from "../../lib/contact-card";
-import { addCharacterWorldRelation, getCharacterWorldGroupId } from "../../lib/character-world-storage";
+import { addCharacterWorldRelation, createCharacterWorldGroup, getCharacterWorldGroupId, moveCharacterToWorld } from "../../lib/character-world-storage";
 import { loadBindingConfig, saveBindingConfig, saveUserIdentities } from "../../lib/settings-storage";
+import { parseLetterInReply } from "../../lib/letter-tag";
 import { greetingFor } from "../../components/chat/chat-contacts-list";
 
 (globalThis as { React?: unknown }).React = React;
@@ -106,4 +107,20 @@ test("P171、P172 問候用他私聊綁的身份，每個人各留各的", () =>
     assert.equal(greetingFor({ [id]: SECRET }, "other", "公開名"), "我是公開名");
     assert.equal(greetingFor({ [id]: SECRET }, id), SECRET);
     assert.equal(greetingFor({ [id]: "" }, id), "", "清空就是不寫，不會自己填回去");
+});
+
+test("P169 目的世界已經不在：留在原本的世界；目的存在照樣搬", () => {
+    const { id } = newChar();
+    const from = createCharacterWorldGroup("原本"), to = createCharacterWorldGroup("新的");
+    moveCharacterToWorld(id, from.id);
+    moveCharacterToWorld(id, "deleted");
+    assert.equal(getCharacterWorldGroupId(id), from.id);
+    moveCharacterToWorld(id, to.id);
+    assert.equal(getCharacterWorldGroupId(id), to.id);
+});
+
+test("P173、P174、P175 信的天數：負數不收，全形和千分位照數字讀，原本的寫法不變", () => {
+    const days = (value: string) => parseLetterInReply(`標題：月光\n幾天後寄到：${value}\n晚安`)?.days;
+    for (const bad of ["-3", "－3", "負3天", "很快"]) assert.equal(days(bad), undefined, bad);
+    for (const [value, want] of [["１２", 12], ["1,000", 365], ["１，０００", 365], ["5", 5], ["約 3 天後", 3], ["3-5 天", 3], ["0", 1], ["900", 365]] as const) assert.equal(days(value), want, value);
 });

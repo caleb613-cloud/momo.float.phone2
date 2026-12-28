@@ -201,8 +201,10 @@ export function deleteCharacterWorldGroup(groupId: string): void {
 }
 
 export function moveCharacterToWorld(characterId: string, groupId: string): void {
+    const groups = loadCharacterWorldGroups();
+    if (!groups.some(group => group.id === groupId)) return; // 目的地已經不在：留在原本的世界
     const now = new Date().toISOString();
-    saveCharacterWorldGroups(loadCharacterWorldGroups().map(group => {
+    saveCharacterWorldGroups(groups.map(group => {
         const nextMemberIds = group.memberIds.filter(id => id !== characterId);
         const receivesMember = group.id === groupId;
         const memberIds = receivesMember ? [...nextMemberIds, characterId] : nextMemberIds;
