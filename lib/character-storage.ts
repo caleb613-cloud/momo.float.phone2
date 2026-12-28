@@ -66,7 +66,7 @@ export function loadCharacters(): Character[] {
         needsSave = true;
       }
       // Sanitize avatars: only keep data-URLs and http(s) URLs
-      if (char.avatar && !char.avatar.startsWith("data:") && !char.avatar.startsWith("http://") && !char.avatar.startsWith("https://")) {
+      if (char.avatar && (typeof char.avatar !== "string" || (!char.avatar.startsWith("data:") && !char.avatar.startsWith("http://") && !char.avatar.startsWith("https://")))) {
         char.avatar = null;
         needsSave = true;
       }
@@ -74,7 +74,8 @@ export function loadCharacters(): Character[] {
     });
 
     if (needsSave) {
-      setTimeout(() => saveCharacters(chars), 0);
+      // 等的這一下有人存過新的（刪除、改人設）就不寫，免得把舊名單蓋回去；還缺的下次讀取再補
+      setTimeout(() => { if (kvGet(STORAGE_KEY) === raw) saveCharacters(chars); }, 0);
     }
     _charsCache = chars;
     return chars;
@@ -219,8 +220,13 @@ export function parseCharacterFromJson(
     if (UNSUPPORTED_CHARACTER_IMPORT_FIELDS.some((field) => hasImportContent(src[field]) || hasImportContent(obj[field]))) {
       throw new Error(CHAR_BLOCKED_FIELDS);
     }
+    // 只認文字和數字，空白的跳過
+    const firstText = (...values: unknown[]) =>
+      values.map(v => typeof v === "string" || typeof v === "number" ? String(v) : "").find(v => v.trim()) ?? "";
+    const name = firstText(src.name);
+    const persona = firstText(src.description, src.persona);
     // 沒名字也沒人設：不是角色卡
-    if (!String(src.name ?? "").trim() && !String(src.description ?? src.persona ?? "").trim()) return null;
+    if (!name && !persona) return null;
 
     const polaroidStyle = typeof src.polaroidStyle === "number" && Number.isFinite(src.polaroidStyle)
       ? Math.max(0, Math.min(4, Math.round(src.polaroidStyle)))
@@ -239,8 +245,8 @@ export function parseCharacterFromJson(
       : undefined;
 
     return {
-      name: String(src.name ?? ""),
-      persona: String(src.description ?? src.persona ?? ""),
+      name,
+      persona,
       avatar: validAvatar(src.avatar),
       personality: typeof src.personality === "string" && src.personality.trim() ? src.personality : undefined,
       tags: Array.isArray(src.tags) ? src.tags.map(String) : [],
@@ -434,7 +440,11 @@ function drawInitialsAvatar(ctx: CanvasRenderingContext2D, name: string): void {
   ctx.font = "bold 160px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText((name ?? "").charAt(0) || "?", 200, 210);
+  // 表情可能佔好幾個字元（膚色、國旗、組合表情），要整個一起取
+  const first = typeof Intl !== "undefined" && "Segmenter" in Intl
+    ? new Intl.Segmenter().segment(name ?? "")[Symbol.iterator]().next().value?.segment
+    : [...(name ?? "")][0];
+  ctx.fillText(first || "?", 200, 210);
 }
 
 async function avatarToPngBytes(avatar: string | null, name: string): Promise<Uint8Array> {

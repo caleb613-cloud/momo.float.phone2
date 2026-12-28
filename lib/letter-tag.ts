@@ -19,6 +19,13 @@ export type LetterInReply = { title: string; days: number; body: string };
 
 const search = (re: RegExp, text: string, from: number) => { re.lastIndex = from; const m = re.exec(text); return m ? { start: m.index, end: m.index + m[0].length } : null; };
 
+/** 天數：全形數字、千分位都認；負數不是天數 */
+function parseDays(text: string): number {
+  const plain = text.normalize("NFKC").replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
+  const found = /([-−負负]?)\s*(\d+)/.exec(plain);
+  return found && !found[1] ? Number(found[2]) : NaN;
+}
+
 /** 信的三樣都要有：標題、幾天後寄到、正文；少一樣就不是一封能寄的信 */
 export function parseLetterInReply(block: string): LetterInReply | null {
   const lines = block.replace(/\r/g, "").replace(/^\s*```[a-z]*[ \t]*$/gim, "").trim().split("\n");
@@ -27,7 +34,7 @@ export function parseLetterInReply(block: string): LetterInReply | null {
     const field = /^\s*[【\[]?\s*(標題|标题|幾天後寄到|几天后寄到)\s*[】\]]?\s*[：:]\s*(.*)$/.exec(lines[i]);
     if (!field) continue;
     if (/題|题/.test(field[1])) title ||= field[2].trim().replace(/^[「『"“]|[」』"”]$/g, "").trim();
-    else if (Number.isNaN(days)) days = Number(/\d{1,4}/.exec(field[2])?.[0] ?? NaN);
+    else if (Number.isNaN(days)) days = parseDays(field[2]);
     last = i;
   }
   const body = lines.slice(last + 1).join("\n").trim();
