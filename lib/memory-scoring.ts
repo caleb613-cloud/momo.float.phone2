@@ -239,7 +239,7 @@ export type RankOptions = {
     /** 點名必到最多幾條（沒給就是候選全部） */
     guaranteedCap?: number;
     /** 診斷用：排好的名次和被反芻換掉的那條（只看，不影響結果） */
-    report?: (info: { by: "vector" | "keyword" | "time"; ordered: MemoryEntry[]; swapped?: string }) => void;
+    report?: (info: { by: "vector" | "keyword" | "time"; ordered: MemoryEntry[]; swapped?: string; noRoom?: ReadonlySet<string> }) => void;
 };
 
 /** 連結擴散最多額外帶出幾條 */
@@ -320,13 +320,15 @@ export function rankLongTermMemories(entries: MemoryEntry[], options: RankOption
     const pickedIds = new Set<string>();
     const perCategory = new Map<string, number>();
     let used = 0;
+    /** 輪到時字數放不下的（說明原因用） */
+    const noRoom = new Set<string>();
 
     const tryPick = (entry: MemoryEntry, respectCap: boolean): boolean => {
         if (picked.length >= limit || pickedIds.has(entry.id)) return false;
         const key = entry.category ?? "";
         if (respectCap && key && (perCategory.get(key) ?? 0) >= perCategoryCap) return false;
         const tokens = estimateTokens(entry.content) + 4;
-        if (used + tokens > tokenBudget) return false;
+        if (used + tokens > tokenBudget) { noRoom.add(entry.id); return false; }
         picked.push(entry);
         pickedIds.add(entry.id);
         perCategory.set(key, (perCategory.get(key) ?? 0) + 1);
@@ -346,19 +348,21 @@ export function rankLongTermMemories(entries: MemoryEntry[], options: RankOption
             ? pickRumination(entries, pickedIds, rng)
             : pickRumination(entries, pickedIds, rng, options.ruminationChance);
         if (ruminate) {
+            const cost = estimateTokens(ruminate.content) + 4;
             if (picked.length >= limit) {
                 let at = picked.length - 1;
                 while (at >= 0 && guaranteedIds.has(picked[at].id)) at--;
-                if (at >= 0) {
+                // 換了也放不下就不換，留原本選好的
+                if (at >= 0 && used - (estimateTokens(picked[at].content) + 4) + cost <= tokenBudget) {
                     const [dropped] = picked.splice(at, 1);
                     used -= estimateTokens(dropped.content) + 4;
                     swapped = dropped.id;
                 }
             }
-            if (picked.length < limit && used + estimateTokens(ruminate.content) + 4 <= tokenBudget) picked.push(ruminate);
+            if (picked.length < limit && used + cost <= tokenBudget) picked.push(ruminate);
         }
     }
-    options.report?.({ by: queryEmbedding && queryEmbedding.length > 0 ? "vector" : hasQuerySignal ? "keyword" : "time", ordered, swapped });
+    options.report?.({ by: queryEmbedding && queryEmbedding.length > 0 ? "vector" : hasQuerySignal ? "keyword" : "time", ordered, swapped, noRoom });
     return picked;
 }
 
@@ -377,9 +381,10 @@ export function putGuaranteedFirst<T extends { id: string }>(ordered: T[], guara
  * 模型給的重要度換成 0～1：提示詞要的是 1（瑣碎）到 5（非常重要）的整數，1 → 0、5 → 1。
  * 只有小於 1 的小數才當成已經是 0～1 的分數。之前把 1 當成 0～1 的滿分，瑣碎的事反而變成最重要。
  */
+const isBlank = (value: unknown): boolean => value === null || value === undefined || (typeof value === "string" && !value.trim());
 export function importanceFromLevel(value: unknown, scale?: ImportanceScale): number {
     // 沒給（null、空字串）不是 0 分
-    const level = value === null || value === undefined || value === "" ? NaN : Number(value);
+    const level = isBlank(value) ? NaN : Number(value);
     if (!Number.isFinite(level)) return 0.5;
     if (scale === "unit") return clamp01(level);
     if (level >= 1) return clamp01((Math.round(Math.min(level, 5)) - 1) / 4);
@@ -393,7 +398,7 @@ export type ImportanceScale = "unit" | "level";
  * 都不超過 1 時，有小數或 0 才是 0～1（自訂提示詞可能這樣要）。沒給的不算。同一批一起判斷，免得 0～1 的 1.0 被當成「1 瑣碎」。
  */
 export function importanceScaleOf(values: unknown[]): ImportanceScale {
-    const numbers = values.filter(value => value !== null && value !== undefined && value !== "").map(Number).filter(Number.isFinite);
+    const numbers = values.filter(value => !isBlank(value)).map(Number).filter(Number.isFinite);
     if (numbers.some(n => n > 1)) return "level";
     return numbers.some(n => n === 0 || !Number.isInteger(n) || n < 1) ? "unit" : "level";
 }
@@ -710,7 +715,8 @@ export function pickRelatedForSummary(
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3);
     const used = pool.filter(entry => {
         const last = recall?.[entry.id]?.last;
-        return typeof last === "number" && now - last <= RELATED_RECENT_USE_MS;
+        // 寫在未來的（手機時間調過）不算剛用過
+        return typeof last === "number" && last <= now && now - last <= RELATED_RECENT_USE_MS;
     }).sort((a, b) => (recall![b.id].last) - (recall![a.id].last)).slice(0, 3);
     const reserved = new Set([...pins, ...used].map(entry => entry.id)).size;
 

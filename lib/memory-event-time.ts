@@ -21,11 +21,19 @@ export function memoryEventIso(entry: Pick<MemoryEntry, "createdAt" | "metadata"
     return at ? new Date(at).toISOString() : entry.createdAt;
 }
 
+/** 是不是真的有這一天（YYYY-MM-DD） */
+export function isDateKey(value: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [y, m, d] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(y, m - 1, d));
+    return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
 /** 這件事是哪一天（YYYY-MM-DD，照指定時區）。只記了日期的（搬家來的、手動改過的）就是那一天，不換時區，免得出國時差一天。 */
 export function memoryEventDateKey(entry: Pick<MemoryEntry, "createdAt" | "metadata">, timeZone: string): string {
     const span = typeof entry.metadata?.timeSpan === "string" ? entry.metadata.timeSpan : "";
     const end = span.split("~").pop()!.trim();
-    return /^\d{4}-\d{2}-\d{2}$/.test(end) ? end : zonedDateKey(memoryEventIso(entry), timeZone);
+    return isDateKey(end) ? end : zonedDateKey(memoryEventIso(entry), timeZone);
 }
 
 /** 同樣的經歷隔這麼多天以上再發生，算另一次 */
@@ -65,7 +73,7 @@ function zoneOffset(at: number, timeZone: string): number {
 }
 
 /** 日期（YYYY-MM-DD）那天的起訖；沒給時區就照本機 */
-function localDayBounds(dateKey: string, timeZone?: string): { start: number; end: number } | null {
+function localDayBounds(dateKey: string, timeZone?: string): { start: number; end: number; noon: number } | null {
     const m = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!m) return null;
     if (timeZone) {
@@ -78,18 +86,19 @@ function localDayBounds(dateKey: string, timeZone?: string): { start: number; en
             const nextWall = wall + DAY_MS;
             let next = nextWall - zoneOffset(nextWall, timeZone);
             next = nextWall - zoneOffset(next, timeZone);
-            return { start, end: next - 1 };
+            const noonWall = wall + DAY_MS / 2;
+            return { start, end: next - 1, noon: noonWall - zoneOffset(noonWall - zoneOffset(noonWall, timeZone), timeZone) };
         } catch { /* 時區壞掉：照本機 */ }
     }
     const start = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
     if (!Number.isFinite(start) || localDateKey(start) !== dateKey) return null;
-    return { start, end: new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1).getTime() - 1 };
+    return { start, end: new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1).getTime() - 1, noon: new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12).getTime() };
 }
 
 /** 手動改成某一天：當天中午（本機時區） */
 export function eventAtForDateKey(dateKey: string): string | null {
     const day = localDayBounds(dateKey);
-    return day ? new Date(day.start + DAY_MS / 2).toISOString() : null;
+    return day ? new Date(day.noon).toISOString() : null;
 }
 
 /**
@@ -109,6 +118,6 @@ export function resolveItemDate(date: string | undefined, earliest: string, late
         return { timeSpan: `${new Date(start).toISOString()} ~ ${new Date(end).toISOString()}`, eventAt: new Date(end).toISOString() };
     }
     // 那天沒有事件（前後一天的容錯）：記成那天
-    const noon = new Date(day.start + DAY_MS / 2).toISOString();
+    const noon = new Date(day.noon).toISOString();
     return { timeSpan: `${date.trim()} ~ ${date.trim()}`, eventAt: noon };
 }

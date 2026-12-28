@@ -6,6 +6,8 @@
 // 純函式，不碰儲存。
 
 import type { MemoryEntry } from "./memory-types";
+import { clipTail, clipText } from "./clip-text";
+import { isDateKey } from "./memory-event-time";
 
 export type RecallRoute = { text: string; weight: number };
 
@@ -33,17 +35,20 @@ function isTextMessage(msg: HistoryLike): boolean {
     return Boolean(text) && !/^data:/.test(text);
 }
 
+/** 內嵌的圖片資料；「metadata:這裡是…」這種一般的字不算 */
+const DATA_URL = /(?<![a-z0-9])data:(?:[\w.+-]+\/|[;,])[^\s]*/gi;
+
 /** 長訊息照標點拆段；太短的段併到前一段。 */
 export function splitSegments(text: string): string[] {
-    const clean = text.replace(/data:[^\s]+/g, "").trim();
-    if (clean.length <= SEGMENT_SPLIT_OVER) return clean ? [clean.slice(0, SEGMENT_MAX_CHARS)] : [];
+    const clean = text.replace(DATA_URL, "").trim();
+    if (clean.length <= SEGMENT_SPLIT_OVER) return clean ? [clipText(clean, SEGMENT_MAX_CHARS)] : [];
     const parts = clean.split(/(?<=[。！？!?；;\n])/).map(part => part.trim()).filter(Boolean);
     const out: string[] = [];
     for (const part of parts) {
         if (out.length && (part.length < 8 || out[out.length - 1].length < 8)) out[out.length - 1] += part;
         else out.push(part);
     }
-    return out.map(part => part.slice(0, SEGMENT_MAX_CHARS));
+    return out.map(part => clipText(part, SEGMENT_MAX_CHARS));
 }
 
 /**
@@ -63,13 +68,14 @@ export function buildRecallQuery(history: HistoryLike[]): RecallQuery | null {
     if (userSegments.length === 0) return null;
     const routes: RecallRoute[] = userSegments.map(text => ({ text, weight: 1 }));
     const assistant = lastAssistant >= 0 ? textMessages[lastAssistant].content.trim() : "";
-    if (assistant) routes.push({ text: assistant.slice(-300), weight: CHARACTER_ROUTE_WEIGHT });
+    if (assistant) routes.push({ text: clipTail(assistant, 300), weight: CHARACTER_ROUTE_WEIGHT });
     return { routes, userText: userMessages.map(msg => msg.content.trim()).join("\n") };
 }
 
 /** 事件前面的「[私聊 12/01 10:00]」這類標籤（含時間），查詢時拿掉，免得被當成提到的日期。 */
 function stripEventLabel(text: string): string {
-    return text.split("\n").map(line => line.replace(/^\s*\[[^\]\n]{0,60}\]\s*/, "")).join("\n").trim();
+    // 第一行一定是標籤；後面幾行有寫日期時間的才算，她自己用方括號寫的字要留著
+    return text.split("\n").map((line, i) => line.replace(/^\s*\[([^\]\n]{0,60})\]\s*/, (all, label: string) => i === 0 || /\d{1,2}[/:]\d{1,2}/.test(label) ? "" : all)).join("\n").trim();
 }
 
 const MAX_EVENTS = 6;
@@ -87,6 +93,16 @@ export function buildEventRecallQuery(events: string[]): RecallQuery | null {
 
 // ── 實體 ───────────────────────────────────────────────
 
+/** 話裡有沒有這個標籤：英文數字要整個字才算（csy 不會對到 abcsyx） */
+export function saysTag(text: string, tag: string): boolean {
+    if (!/^[a-z0-9]|[a-z0-9]$/i.test(tag)) return text.includes(tag);
+    const alnum = (char: string | undefined) => Boolean(char && /[a-z0-9]/i.test(char));
+    for (let at = text.indexOf(tag); at >= 0; at = text.indexOf(tag, at + 1)) {
+        if (!(alnum(tag[0]) && alnum(text[at - 1])) && !(alnum(tag.at(-1)) && alnum(text[at + tag.length]))) return true;
+    }
+    return false;
+}
+
 /** 使用者文字裡出現了哪條記憶的標籤（兩個字以上、不是太常見的標籤）。回傳 記憶 id → 命中幾個。 */
 export function entityHits(userText: string, entries: MemoryEntry[]): Map<string, number> {
     const hits = new Map<string, number>();
@@ -102,7 +118,7 @@ export function entityHits(userText: string, entries: MemoryEntry[]): Map<string
     for (const entry of entries) {
         let count = 0;
         for (const tag of new Set((entry.tags ?? []).map(tag => tag.trim().toLowerCase()))) {
-            if (tag.length >= 2 && (tagCount.get(tag) ?? 0) <= maxDf && text.includes(tag)) count++;
+            if (tag.length >= 2 && (tagCount.get(tag) ?? 0) <= maxDf && saysTag(text, tag)) count++;
         }
         if (count > 0) hits.set(entry.id, count);
     }
@@ -132,7 +148,10 @@ function dayStart(year: number, month: number, day: number): number {
 
 /** 前面還連著數字的不從中間開始讀：「123 週前」不是 23 週前 */
 const N = "(?<![\\d百千])(\\d{1,2}|[一二兩三四五六七八九十]{1,3})(?!\\d)";
-const DAYS_AGO = "(?<![\\d百千])(\\d{1,4}|[一二兩三四五六七八九十]{1,3})";
+/** 幾天前、幾週前的數字：「1.5 天」「-2 天」讀不懂就不套日期；「3-5 天」的 5 照讀 */
+const AGO = "(?<![\\d百千]|\\d\\.|(?<![\\d一二兩三四五六七八九十天週月年日號])[-\u2212])";
+const DAYS_AGO = `${AGO}(\\d{1,3}(?:[,，]\\d{3})+(?!\\d)|\\d{1,4}|[一二兩三四五六七八九十]{1,3})`;
+const N_AGO = `${AGO}(\\d{1,2}|[一二兩三四五六七八九十]{1,3})(?!\\d)`;
 
 /**
  * 從使用者文字找出指到的日期範圍（本機時間）：
@@ -141,7 +160,9 @@ const DAYS_AGO = "(?<![\\d百千])(\\d{1,4}|[一二兩三四五六七八九十]{
  * 上上週／上週／這週、上上個月／上個月／這個月、今天、昨天、前天、大前天、這幾天、最近（簡體寫法也認）。
  * 沒寫年份的月份或日期：比今天晚就當去年。
  */
-export function parseDateRanges(text: string, now: number): DateRange[] {
+export function parseDateRanges(said: string, now: number): DateRange[] {
+    // 全形的數字、斜線、橫線跟半形一樣讀
+    const text = said.replace(/[０-９．／－]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
     const ranges: DateRange[] = [];
     const today = new Date(now);
     const y = today.getFullYear();
@@ -151,11 +172,14 @@ export function parseDateRanges(text: string, now: number): DateRange[] {
     const real = (year: number, month: number, day: number): boolean => new Date(year, month - 1, day).getDate() === day;
     const consumed: Array<[number, number]> = [];
     const overlaps = (i: number, len: number) => consumed.some(([s, e]) => i < e && i + len > s);
-    const take = (re: RegExp, fn: (m: RegExpMatchArray) => DateRange | null) => {
+    const take = (re: RegExp, fn: (m: RegExpMatchArray) => DateRange | null | "none") => {
         for (const m of text.matchAll(re)) {
             if (m.index === undefined || overlaps(m.index, m[0].length)) continue;
             const range = fn(m);
-            if (range) { ranges.push(range); consumed.push([m.index, m.index + m[0].length]); }
+            if (!range) continue;
+            // none：寫明了哪一天但沒有那天，不能改當成整個月或今年的同一天
+            if (range !== "none") ranges.push(range);
+            consumed.push([m.index, m.index + m[0].length]);
         }
     };
     const yearOf = (word: string | undefined, month: number): number => {
@@ -180,21 +204,23 @@ export function parseDateRanges(text: string, now: number): DateRange[] {
     };
     const around = (center: number, days: number): DateRange => ({ start: shift(center, -days), end: shift(center, days + 1) });
     // 寫出年份的
-    take(/(?<!\d)(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})[號\u53f7日]?(?!\d)/g, m => {
-        const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
-        if (!(year >= 1990 && year <= y + 1 && month >= 1 && month <= 12 && day >= 1 && real(year, month, day))) return null;
+    const inYear = (year: number) => year >= 1900 && year <= y + 1;
+    const fullDate = (year: number, month: number, day: number): DateRange | "none" => {
+        if (!(inYear(year) && month >= 1 && month <= 12 && day >= 1 && real(year, month, day))) return "none";
         const start = dayStart(year, month, day);
         return { start: shift(start, -1), end: shift(start, 2) };
-    });
+    };
+    take(/(?<!\d)(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})[號\u53f7日]?(?!\d)/g, m => fullDate(Number(m[1]), Number(m[2]), Number(m[3])));
+    take(new RegExp(`(?<!\\d)(\\d{4})年${N}月${N}[號\\u53f7日]`, "g"), m => fullDate(Number(m[1]), num(m[2]), num(m[3])));
     take(new RegExp(`(?<!\\d)(\\d{4})年${N}月(份)?`, "g"), m => {
         const year = Number(m[1]); const month = num(m[2]);
-        if (!(year >= 1990 && year <= y + 1 && month >= 1 && month <= 12)) return null;
+        if (!(inYear(year) && month >= 1 && month <= 12)) return "none";
         return { start: dayStart(year, month, 1), end: dayStart(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1, 1) };
     });
     take(new RegExp(`(?:(去年|前年|今年)的?\\s*)?${N}月${N}[號\\u53f7日]`, "g"), m => {
         const month = num(m[2]); const day = num(m[3]);
         if (!(month >= 1 && month <= 12 && day >= 1 && day <= 31)) return null;
-        return dayRange(m[1], month, day);
+        return dayRange(m[1], month, day) ?? "none";
     });
     take(new RegExp(`(?:(去年|前年|今年)的?\\s*)?${N}月(份)?`, "g"), m => {
         const month = num(m[2]);
@@ -214,20 +240,20 @@ export function parseDateRanges(text: string, now: number): DateRange[] {
     take(/(去年|前年)的?今天/g, m => around(dayStart(yearOf(m[1], today.getMonth() + 1), today.getMonth() + 1, today.getDate()), 1));
     // 幾天前、幾週前、幾個月前、幾年前：越久前說得越粗，前後放寬一點
     take(new RegExp(`${DAYS_AGO}天前`, "g"), m => {
-        const count = num(m[1]);
+        const count = num(m[1].replace(/[,，]/g, ""));
         return count >= 1 ? around(dayStart(y, today.getMonth() + 1, today.getDate() - count), count <= 3 ? 0 : count <= 10 ? 1 : 3) : null;
     });
     take(/(好)?(幾|几)天前|前(幾|几)天/g, () => ({ start: shift(todayStart, -7), end: shift(todayStart, -1) }));
-    take(new RegExp(`${N}(?:個|个)?(?:週|周|禮拜|礼拜|星期)前`, "g"), m => {
+    take(new RegExp(`${N_AGO}(?:個|个)?(?:週|周|禮拜|礼拜|星期)前`, "g"), m => {
         const count = num(m[1]);
         return count >= 1 ? around(shift(todayStart, -count * 7), 3) : null;
     });
-    take(new RegExp(`${N}(?:個|个)月前`, "g"), m => {
+    take(new RegExp(`${N_AGO}(?:個|个)月前`, "g"), m => {
         const count = num(m[1]);
         return count >= 1 ? around(monthsAgo(count), count === 1 ? 7 : 15) : null;
     });
     take(/半年前/g, () => around(monthsAgo(6), 30));
-    take(new RegExp(`(?<!\\d)${N}年前`, "g"), m => {
+    take(new RegExp(`(?<!\\d)${N_AGO}年前`, "g"), m => {
         const count = num(m[1]);
         if (!(count >= 1)) return null;
         return count === 1 ? around(monthsAgo(12), 45) : { start: dayStart(y - count, 1, 1), end: dayStart(y - count + 1, 1, 1) };
@@ -277,7 +303,7 @@ export function memoryTimeRange(entry: MemoryEntry): DateRange | null {
     // 只有日期（搬家來的）當成本機那天中午，不要被當成 UTC 半夜而跑到前一天
     const [a, b] = span.split("~").map(part => {
         const text = part.trim();
-        return Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(text) ? `${text}T12:00:00` : text);
+        return !/^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(text) : isDateKey(text) ? Date.parse(`${text}T12:00:00`) : NaN;
     });
     if (Number.isFinite(a)) return { start: a, end: Number.isFinite(b) ? b : a };
     const created = Date.parse(entry.createdAt);

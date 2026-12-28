@@ -80,12 +80,15 @@ export function parseRescore(text: string, batch: MemoryEntry[]): Map<string, nu
     const data = extractJson(text, "[");
     if (!Array.isArray(data)) return out;
     const valid = (value: unknown) => typeof value === "number" || (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)));
-    const rows = data.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object" && valid((row as Record<string, unknown>).importance));
-    // 刻度只看有效的分數，免得一個 null 被當成 0、整批誤判成 0～1
+    const entryOf = (row: Record<string, unknown>) => {
+        const match = /^R(\d+)$/i.exec(String(row.id ?? "").trim());
+        return match ? batch[Number(match[1]) - 1] : undefined;
+    };
+    const rows = data.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object" && valid((row as Record<string, unknown>).importance) && Boolean(entryOf(row as Record<string, unknown>)));
+    // 刻度只看有效的分數，而且真的有那一條：混進一個 null 或不存在的編號，整批會誤判成 0～1、瑣事變滿分
     const scale = importanceScaleOf(rows.map(row => row.importance));
     for (const row of rows) {
-        const match = /^R(\d+)$/i.exec(String(row.id ?? "").trim());
-        const entry = match ? batch[Number(match[1]) - 1] : undefined;
+        const entry = entryOf(row);
         const value = Number(row.importance);
         if (!entry || !Number.isFinite(value)) continue;
         if (!out.has(entry.id)) out.set(entry.id, importanceFromLevel(value, scale));

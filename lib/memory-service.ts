@@ -137,7 +137,7 @@ async function pickMemories(
     // 連結功能上線前的舊記憶：閒下來時一小批一小批補連結（只寫連結，不改記憶）
     scheduleLinkBackfill(characterId, loaded, { reload: () => loadMemoryEntriesByType(characterId, "long_term") });
     // 核心那邊擠不下的便利貼，照一般記憶想起
-    const shown = shownPins(loaded, now, config.coreMemoryTokenBudget);
+    const shown = shownPins(loaded, options?.asOf ?? now, config.coreMemoryTokenBudget);
     const allLongTerm = loaded.filter(entry => !shown.has(entry.id));
     // 事件盒：整合過的盒代表整盒參與排序，被想起時再展開盒裡最相關的幾條
     const longTermEntries = recallPool(allLongTerm);
@@ -287,13 +287,16 @@ async function rerankCandidates(
         // 點名必到的（排在最前面那幾條）不會被反芻換掉
         const named = new Set(options.guaranteed ?? []);
         const kept = new Set(picked.filter(entry => named.has(entry.id)).slice(0, options.guaranteedCap ?? named.size).map(entry => entry.id));
-        if (picked.length >= options.limit) {
-            let at = picked.length - 1;
-            while (at >= 0 && kept.has(picked[at].id)) at--;
-            if (at >= 0) swapped = picked.splice(at, 1)[0].id;
+        const cost = (entry: MemoryEntry) => options.estimateTokens(entry.content) + 4;
+        const used = picked.reduce((sum, entry) => sum + cost(entry), 0);
+        const full = picked.length >= options.limit;
+        let at = picked.length - 1;
+        while (full && at >= 0 && kept.has(picked[at].id)) at--;
+        // 換了也放不下就不換，留原本選好的
+        if ((!full || at >= 0) && used - (full ? cost(picked[at]) : 0) + cost(ruminate) <= options.tokenBudget) {
+            if (full) swapped = picked.splice(at, 1)[0].id;
+            picked.push(ruminate);
         }
-        const used = picked.reduce((sum, entry) => sum + options.estimateTokens(entry.content) + 4, 0);
-        if (picked.length < options.limit && used + options.estimateTokens(ruminate.content) + 4 <= options.tokenBudget) picked.push(ruminate);
     }
     options.report?.({ by: options.queryEmbedding || options.queryRoutes?.length ? "vector" : "keyword", ordered, swapped });
     return picked;

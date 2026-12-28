@@ -6,6 +6,7 @@
 
 import type { ApiConfig } from "./settings-types";
 import { buildRequestHeaders, determineBaseUrl } from "./api-helpers";
+import { clipTail, clipText } from "./clip-text";
 import { jinaModelName } from "./memory-embedding";
 
 export const RERANK_CANDIDATES = 50;
@@ -18,6 +19,9 @@ export function rerankUrl(baseUrl: string): string {
     return /\/rerank$/i.test(base) ? base : `${base}/rerank`;
 }
 
+/** 空白、null 不是 0 */
+const numberOf = (value: unknown): number => typeof value === "number" || (typeof value === "string" && value.trim()) ? Number(value) : NaN;
+
 /** 讀回傳的分數：{ results | data: [{ index, relevance_score | score }] }。看不懂回傳 null。 */
 export function parseRerankResponse(data: unknown, count: number): Map<number, number> | null {
     const record = data && typeof data === "object" ? data as Record<string, unknown> : {};
@@ -27,8 +31,8 @@ export function parseRerankResponse(data: unknown, count: number): Map<number, n
     for (const item of list) {
         if (!item || typeof item !== "object") continue;
         const row = item as Record<string, unknown>;
-        const index = Number(row.index);
-        const score = Number(row.relevance_score ?? row.score);
+        const index = numberOf(row.index);
+        const score = numberOf(row.relevance_score ?? row.score);
         if (!Number.isInteger(index) || index < 0 || index >= count || !Number.isFinite(score)) continue;
         if (!scores.has(index)) scores.set(index, score);
     }
@@ -93,8 +97,8 @@ export async function requestRerank(
             headers: rerankHeaders(config, baseUrl),
             body: JSON.stringify({
                 model: jinaModelName(config.defaultModel.trim(), baseUrl),
-                query: query.slice(-RERANK_QUERY_MAX_CHARS),
-                documents: documents.map(text => text.slice(0, RERANK_DOC_MAX_CHARS)),
+                query: clipTail(query, RERANK_QUERY_MAX_CHARS),
+                documents: documents.map(text => clipText(text, RERANK_DOC_MAX_CHARS)),
                 top_n: documents.length,
             }),
             signal: controller.signal,
@@ -123,7 +127,8 @@ export function takeWithinBudget<T extends { id?: string; content: string; categ
     estimate: (text: string) => number,
 ): T[] {
     const out: T[] = [];
-    const taken = new Set<T>();
+    // 同一條排進來兩次的只算一次
+    const taken = new Set<unknown>();
     const skipped = new Set<unknown>();
     const perCategory = new Map<string, number>();
     const cap = Math.max(1, Math.ceil(limit / 2));
@@ -131,13 +136,13 @@ export function takeWithinBudget<T extends { id?: string; content: string; categ
     const pass = (respectCap: boolean) => {
         for (const item of ordered) {
             if (out.length >= limit) return;
-            if (taken.has(item)) continue;
+            if (taken.has(item.id ?? item)) continue;
             const key = item.category ?? "";
             if (respectCap && key && (perCategory.get(key) ?? 0) >= cap) continue;
             const cost = estimate(item.content) + 4;
             if (used + cost > tokenBudget) { skipped.add(item); continue; }
             out.push(item);
-            taken.add(item);
+            taken.add(item.id ?? item);
             perCategory.set(key, (perCategory.get(key) ?? 0) + 1);
             used += cost;
         }

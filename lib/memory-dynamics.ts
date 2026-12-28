@@ -12,6 +12,8 @@ export type RecallStat = {
     lastDay: string;
     /** 最後一次被想起的時間（毫秒） */
     last: number;
+    /** 手機日期往回調時記過的那一天（YYYY-MM-DD），調回來不再多算 */
+    back?: string;
 };
 
 type RecallStore = Record<string, Record<string, RecallStat>>;
@@ -52,14 +54,20 @@ export function recordRecall(characterId: string, memoryIds: string[], at = Date
         const store = readStore();
         const today = dayKey(at);
         const stats = { ...(store[characterId] ?? {}) };
-        let changed = false;
+        let changed = false, touched = false;
         for (const id of memoryIds) {
             const prev = stats[id];
-            if (prev?.lastDay === today) continue;
-            stats[id] = { days: (prev?.days ?? 0) + 1, lastDay: today, last: at };
+            if (prev?.back === today) continue;
+            if (prev?.lastDay === today) {
+                // 日期調回來了：同一天，只把最後時間補回來
+                if (prev.back && dayKey(prev.last) !== today) { stats[id] = { ...prev, last: at }; touched = true; }
+                continue;
+            }
+            stats[id] = prev && today < prev.lastDay ? { ...prev, days: prev.days + 1, last: at, back: today }
+                : { days: (prev?.days ?? 0) + 1, lastDay: today, last: at };
             changed = true;
         }
-        if (!changed) return false;
+        if (!changed && !touched) return false;
         const ids = Object.keys(stats);
         if (ids.length > MAX_PER_CHARACTER) {
             ids.sort((a, b) => stats[a].last - stats[b].last)
@@ -69,7 +77,7 @@ export function recordRecall(characterId: string, memoryIds: string[], at = Date
         const next = { ...store, [characterId]: stats };
         kvSet(RECALL_STATS_KEY, JSON.stringify(next));
         cache = next;
-        return true;
+        return changed;
     } catch {
         // 紀錄失敗不影響聊天
         return false;
