@@ -4987,6 +4987,7 @@
 /* 只寫批註沒劃線的：字旁一條虛線，知道批的是哪幾個字 */
 .reading-hl:not([data-color]) { text-decoration: underline dotted 1.5px var(--rd-pill, currentColor); text-underline-offset: .28em; }
 .reading-annotation[data-own] { background: var(--rd-fiber), var(--rd-slip-own); }
+:where(html[data-float-theme="dark"][data-float-dark]) .reading-annotation[data-own] { background: var(--rd-fiber), color-mix(in srgb, var(--rd-slip-own) 55%, var(--rd-slip)); }
 .reading-line-indent {
   text-indent: 2em;
 }

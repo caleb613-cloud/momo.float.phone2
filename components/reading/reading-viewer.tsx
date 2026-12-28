@@ -2578,7 +2578,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         const observer = new ResizeObserver(() => {
             const spot = verticalSpotRef.current;
             if (body.scrollWidth === spot.width) return;
-            if (spotRef.current?.firm && spotRef.current.mode === "vertical" && restoreSpot()) return;
+            if (spotRef.current?.firm && restoreSpot()) return;
             if (!spot.touched) {
                 scrollToChapterFraction(scrollFractionRef.current, chapterIndexRef.current, true);
                 return;
@@ -3550,7 +3550,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                     <div className="reading-nav-backdrop" onClick={() => setShowNavigationDialog(false)} />
                     <aside className="reading-nav-drawer">
                         <header className="reading-nav-header">
-                            <div className={markStyles.tabs} role="tablist">
+                            <div className={`${markStyles.tabs} reading-serif`} role="tablist">
                                 {([["chapters", "目錄"], ["notes", "筆記"]] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={drawerTab === id} onClick={() => setDrawerTab(id)}>{label}</button>)}
                             </div>
                             <button type="button" className="reading-nav-close" onClick={() => setShowNavigationDialog(false)} aria-label="關閉">

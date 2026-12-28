@@ -61,12 +61,14 @@ export function mergeHighlight(next: ReadingMark, placed: readonly PlacedMark[],
     return { mark: { ...next, start, end, quote: paragraph.slice(start, end) }, replaced };
 }
 
-/** 長按時先選到標點為止的一小句；選到的是標點就只選那個字 */
+/** 長按時先選到標點為止的一小句；按在標點上就選它前面那句 */
 export function clauseAt(paragraph: string, at: number): { start: number; end: number } {
     const stop = /[，。、；：！？,.;:!?…—\s「」『』（）()《》“”]/;
     const chars = Array.from({ length: paragraph.length }, (_, i) => stop.test(paragraph[i]));
-    const spot = Math.max(0, Math.min(paragraph.length - 1, at));
-    if (chars[spot]) return wholeRange(paragraph, spot, spot + 1);
+    const pressed = Math.max(0, Math.min(paragraph.length - 1, at));
+    const before = chars.lastIndexOf(false, pressed), after = chars.indexOf(false, pressed);
+    if (before < 0 && after < 0) return wholeRange(paragraph, pressed, pressed + 1);
+    const spot = before >= 0 ? before : after;
     let start = spot, end = spot + 1;
     while (start > 0 && !chars[start - 1]) start -= 1;
     while (end < paragraph.length && !chars[end]) end += 1;

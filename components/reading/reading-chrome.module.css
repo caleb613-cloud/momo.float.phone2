@@ -22,7 +22,7 @@
   /* 劃線的淡色 */
   --rd-hl-apricot: color-mix(in srgb, var(--ui-apricot) 34%, transparent);
   --rd-hl-sage: color-mix(in srgb, var(--ui-sage) 38%, transparent);
-  --rd-hl-sky: color-mix(in srgb, var(--ui-sky) 28%, transparent);
+  --rd-hl-sky: color-mix(in srgb, color-mix(in srgb, var(--ui-sky) 62%, var(--ui-sage)) 34%, transparent);
   --rd-hl-rose: color-mix(in srgb, var(--ui-rose) 36%, transparent);
 }
 :where([data-float-theme="dark"][data-float-dark="app"]) .chrome {
@@ -41,7 +41,7 @@
   --system-scrim: rgb(8 6 4 / 62%);
   --rd-hl-apricot: color-mix(in srgb, var(--ui-apricot) 40%, transparent);
   --rd-hl-sage: color-mix(in srgb, var(--ui-sage) 42%, transparent);
-  --rd-hl-sky: color-mix(in srgb, var(--ui-sky) 42%, transparent);
+  --rd-hl-sky: color-mix(in srgb, color-mix(in srgb, var(--ui-sky) 62%, var(--ui-sage)) 42%, transparent);
   --rd-hl-rose: color-mix(in srgb, var(--ui-rose) 40%, transparent);
 }
 .chrome :is(:global(.modal-overlay), :global(.reading-footer), :global(.reading-nav-drawer), :global(.reading-footnote-popover), :global(.reading-char-picker), :global(.reading-debug-card), :global(.reading-status-float), :global(.reading-annotation-menu)) {
@@ -199,7 +199,7 @@
   font-family: var(--rd-face-small);
   font-weight: var(--float-weight, 400);
 }
-.chrome.chrome :is(:global(.reading-settings-heading span), :global(.reading-settings-label > span), :global(.reading-settings-label-inline), :global(.reading-settings-toggle-label), :global(.modal-overlay .ui-slider-label), :global(.reading-option-card-label), :global(.reading-reset-float-btn), :global(.modal-overlay .ui-btn), :global(.modal-overlay .ui-btn span), :global(.reading-footer-text-btn), :global(.reading-nav-title), :global(.reading-nav-chapter-name), :global(.reading-footnote-popover-label), :global(.reading-loading-title), :global(.chat-contact-name), :global(.ctx-menu-btn), :global(.reading-settings-close), :global(.reading-settings-done), :global(.reading-settings-choice)) {
+.chrome.chrome :is(:global(.reading-settings-heading span), :global(.reading-settings-label > span), :global(.reading-settings-label-inline), :global(.reading-settings-toggle-label), :global(.modal-overlay .ui-slider-label), :global(.reading-option-card-label), :global(.reading-reset-float-btn), :global(.modal-overlay .ui-btn), :global(.modal-overlay .ui-btn span), :global(.reading-footer-text-btn), :global(.reading-nav-title), :global(.reading-nav-chapter-name), :global(.reading-footnote-popover-label), :global(.reading-loading-title), :global(.chat-contact-name), :global(.ctx-menu-btn), :global(.reading-settings-close), :global(.reading-settings-done), :global(.reading-settings-choice), :global(.reading-serif), :global(.reading-serif button)) {
   font-family: var(--rd-face);
   font-weight: var(--float-weight, 400);
 }

@@ -154,7 +154,8 @@ export function ReadingSelector({ bodyRef, vertical, paragraphOf, onBusy, onColo
             {range && tail && seen.includes(tail) && <span className={styles.knob} data-edge="end" style={knob(tail, "end")} {...grab("end")} />}
             {range && !holding && seen.length > 0 && (
                 <ReadingMarkMenu
-                    near={{ left: Math.min(...seen.map((box) => box.left)), top: Math.min(...seen.map((box) => box.top)), right: Math.max(...seen.map((box) => box.right)), bottom: Math.max(...seen.map((box) => box.bottom)) }}
+                    // 多留一圈，選單不蓋到把手
+                    near={{ left: Math.min(...seen.map((box) => box.left)) - 12, top: Math.min(...seen.map((box) => box.top)) - 12, right: Math.max(...seen.map((box) => box.right)) + 12, bottom: Math.max(...seen.map((box) => box.bottom)) + 12 }}
                     onColor={(color) => finish(() => onColor(range, color))()}
                     actions={[{ label: "寫批註", run: finish(() => onNote(range)) }, { label: "複製", run: finish(() => onCopy(quote)) }]}
                 />

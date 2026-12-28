@@ -226,3 +226,47 @@ test("記著的陪讀角色刪掉了：換成還在的人", async () => {
     const app = await open({ chars: [{ id: "b", name: "林澄" }] });
     await app.ask(); assert.equal(app.log.chats[0][3], "b");
 });
+
+// ── 她自己的劃線、批註、書籤 ──
+const paras = (count: number) => Array.from({ length: count }, (_, i) => `第${i}段的字`);
+const close = async (app: Any) => { app.button("自動批註").onClick(); app.view().find((x: Any) => x.props.title === "關閉自動批註").props.onConfirm(); await app.settle(); };
+
+test("刪掉他的批註：重開自動批註、換人、重進書都不補回來；她自己按「請他批註」才重寫", async () => {
+    const annotate = (...args: Any[]) => args[2].filter((t: Any) => !args[5]?.skip?.has(`${t.chapterIndex}:${t.paragraphIndex}`)).map((t: Any, i: number) => note(`w${args[4]}${t.paragraphIndex}-${i}`, { paragraphIndex: t.paragraphIndex, characterId: args[4] }));
+    const opts = { closed: true, chapters: [chapter(0, paras(2))], notes: [note("n0"), note("n1", { paragraphIndex: 1 })], annotate };
+    const app = await open(opts);
+    app.view().find(x => x.props["data-annotation-id"] === "n0").props.onPointerDown({ ...press, button: 0 }); await app.settle();
+    app.view().find(x => x.props.onDelete && x.props.press).props.onDelete(); await app.settle();
+    const ask = app.view().find(x => x.props.title === "刪除這則批註？")!; assert.match(ask.props.message, /1 則/); ask.props.onConfirm(); await app.settle();
+    assert.deepEqual(app.log.notes.map(n => n.id), ["n1"]); assert.deepEqual([...app.log.skips], ["0:0"]);
+    await app.auto("2"); await close(app); await app.auto("2"); await close(app);
+    assert.ok(app.log.batches.length >= 1);
+    assert.ok(app.log.batches.every(args => args[5].skip.has("0:0")), "送的時候知道那段不收");
+    assert.ok(!app.log.notes.some(n => n.paragraphIndex === 0));
+    // 重進書、換人：整批都刪過就連送都不送
+    const again = await open({ ...opts, notes: [], skips: ["0:0", "0:1"], progress: { companionCharacterId: "b" } });
+    await again.auto("2"); await again.settle(10); assert.equal(again.log.batches.length, 0);
+    // 自己按
+    again.button("請他批註").onClick(); again.view().find(x => x.props.title === "請他批註" && x.props.onConfirm).props.onConfirm(); await again.settle(10);
+    assert.equal(again.log.batches.length, 1); assert.equal(again.log.batches[0][5].skip, undefined);
+    assert.equal(again.log.notes.length, 2); assert.equal(again.log.skips.size, 0);
+});
+
+test("劃線、寫批註都存得進去；聊天和批註都帶上她寫的；沒存成會說、字還在", async () => {
+    const app = await open({ chapters: [chapter(0, ["河邊起霧了，燈還亮著。"])], annotate: () => [] });
+    const range = { chapterIndex: 0, paragraphIndex: 0, start: 0, end: 5 };
+    const pick = () => app.view().find(x => x.props.onColor && x.props.paragraphOf)!.props;
+    pick().onColor(range, "sage"); await app.settle();
+    assert.deepEqual(app.log.marks.map(m => [m.quote, m.color, m.content]), [["河邊起霧了", "sage", undefined]]);
+    pick().onColor({ ...range, start: 3, end: 8 }, "rose"); await app.settle();
+    assert.deepEqual(app.log.marks.map(m => [m.quote, m.color]), [["河邊起霧了，燈還", "rose"]], "疊在一起的併成一條");
+    pick().onNote({ ...range, start: 6, end: 11 }); await app.settle();
+    app.aria("批註").onChange({ target: { value: "像在等人" } }); app.view().find(x => x.props.title === "寫批註").props.onConfirm(); await app.settle();
+    assert.equal(app.log.marks.at(-1).content, "像在等人");
+    const own = app.view().find(x => x.props["data-annotation-id"] === app.log.marks.at(-1).id)!; assert.equal(own.props["data-own"], "");
+    await app.ask(); assert.equal(app.log.chats[0][2].marks.length, 2); assert.equal(app.log.chats.length, 1);
+    const bad = await open({ noteFails: true });
+    bad.view().find(x => x.props.onColor && x.props.paragraphOf)!.props.onNote({ ...range, end: 4 }); await bad.settle();
+    bad.aria("批註").onChange({ target: { value: "別弄丟" } }); bad.view().find(x => x.props.title === "寫批註").props.onConfirm(); await bad.settle();
+    assert.equal(bad.aria("批註").value, "別弄丟"); assert.equal(bad.log.marks.length, 0);
+});
