@@ -165,6 +165,11 @@ export function loadCachedThreadsPosts(): ThreadsPost[] {
   return normalizeThreadsPosts(posts);
 }
 
+/** 給角色看的貼文：解除連結後不再給，存著的留在這台，重新連結就恢復 */
+export function loadLinkedThreadsPosts(): ThreadsPost[] {
+  return loadThreadsAuth() ? loadCachedThreadsPosts() : [];
+}
+
 export async function fetchThreadsPosts(): Promise<ThreadsPost[]> {
   const auth = loadThreadsAuth();
   if (!auth) throw new Error("還沒連結脆帳號。");

@@ -28,6 +28,7 @@ export function CheckPhoneDebugErrorCard({
   const [open, setOpen] = useState(true);
   const [showReason, setShowReason] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const markerRef = useRef<HTMLSpanElement | null>(null);
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
 
@@ -50,6 +51,7 @@ export function CheckPhoneDebugErrorCard({
     setOpen(true);
     setShowReason(false);
     setCopied(false);
+    setCopyFailed(false);
   }, [error, reasonText]);
 
   useEffect(() => {
@@ -61,6 +63,7 @@ export function CheckPhoneDebugErrorCard({
   }, []);
 
   async function handleCopy() {
+    setCopyFailed(false);
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(reasonText);
@@ -82,6 +85,7 @@ export function CheckPhoneDebugErrorCard({
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
       setCopied(false);
+      setCopyFailed(true);
     }
   }
 
@@ -117,7 +121,7 @@ export function CheckPhoneDebugErrorCard({
                 <pre>{reasonText}</pre>
               </div>
               <button type="button" className="ui-btn ui-btn-outline cp-sync-error-copy" onClick={handleCopy}>
-                {copied ? "已複製" : "複製"}
+                {copied ? "已複製" : copyFailed ? "複製失敗" : "複製"}
               </button>
             </>
           )}
