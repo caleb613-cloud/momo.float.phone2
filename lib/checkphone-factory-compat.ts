@@ -2,6 +2,7 @@
  * 查手機提示詞的新舊相容：出廠模板改了用語與幾處內容，但使用者手機裡存著舊版副本（不升版、不覆蓋）。
  * 送出前逐段比對：跟舊出廠逐字相同的換成新的，自己改過的行原樣保留。純函式，方便測試。
  */
+import { LEGACY_NOTES_CONTENT_LINE, NOTES_CONTENT_LINES } from "./no-copy-rule";
 import { adaptTurnTypoFactoryText } from "./preset-factory-compat";
 import { upgradeLegacyCheckPhoneAssetsExample } from "./checkphone-text-compat";
 
@@ -127,6 +128,7 @@ const FACTORY_CHANGES: Record<string, ReadonlyArray<readonly [string, string]>> 
       lines("規則：", "- 範例只看格式，不得照抄內容。", "- 生成 10-20個對話串")],
   ],
   notes: [
+    [LEGACY_NOTES_CONTENT_LINE, NOTES_CONTENT_LINES],
     ["[時間]<相對時間或具體時間>", `[時間]${ISO_LINE}`],
     ["- 每條包含標題、時間、置頂、標籤、圖片描述、正文六個欄位",
       lines("- 每條包含標題、時間、置頂、標籤、圖片描述、正文六個欄位", `- [時間] ${ISO_RULE}`)],
