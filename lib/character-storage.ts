@@ -16,6 +16,10 @@ const UNSUPPORTED_CHARACTER_IMPORT_FIELDS = [
   "mes_example",
   "scenario",
 ] as const;
+const hasImportContent = (value: unknown): boolean => Array.isArray(value) ? value.some(hasImportContent)
+  : typeof value === "string" ? value.trim() !== ""
+  : value && typeof value === "object" ? Object.values(value).some(hasImportContent)
+  : value !== null && value !== undefined;
 registerKvMigration(STORAGE_KEY);
 registerKvMigration(BG_ITEMS_STORAGE_KEY);
 
@@ -210,7 +214,8 @@ export function parseCharacterFromJson(
       ? obj.data as Record<string, unknown>
       : obj;
 
-    if (UNSUPPORTED_CHARACTER_IMPORT_FIELDS.some((field) => field in src || field in obj)) {
+    // 很多工具匯出時會帶上空的開場白、場景：沒有內容就不用擋
+    if (UNSUPPORTED_CHARACTER_IMPORT_FIELDS.some((field) => hasImportContent(src[field]) || hasImportContent(obj[field]))) {
       throw new Error(CHAR_BLOCKED_FIELDS);
     }
     // 沒名字也沒人設：不是角色卡
