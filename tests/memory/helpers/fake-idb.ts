@@ -1,5 +1,6 @@
 // 測試用的最小 IndexedDB：只有記憶庫用到的部分（開庫升級、物件庫、索引 getAll／count／openKeyCursor、鍵範圍、put、delete、交易完成）。
 // 要在所有 lib 模組之後 import：Dexie 載入時會記下當時的 indexedDB，裝在它之後就不會被 Dexie 拿去用。
+import { turnOffSaveGateForTest } from "../../../lib/save-gate";
 type Row = Record<string, unknown>;
 type Store = { keyPath: string; rows: Map<string, Row>; indexes: Map<string, string | string[]> };
 type Db = { version: number; stores: Map<string, Store> };
@@ -146,6 +147,7 @@ const fakeIndexedDB = {
 
 (globalThis as Record<string, unknown>).indexedDB = fakeIndexedDB;
 (globalThis as Record<string, unknown>).IDBKeyRange = FakeKeyRange;
+turnOffSaveGateForTest();
 
 export function resetFakeIndexedDB(): void {
     dbs.clear();

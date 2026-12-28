@@ -1,5 +1,7 @@
 "use client";
 
+import { isAutoApiPaused } from "../auto-api-pause";
+import { addBridgeWaiting } from "./storage";
 import { unwrapModelFence } from "../model-wrap";
 import { NO_API_MESSAGE } from "../provider-error-text";
 import { simpleLLMCall } from "../api-helpers";
@@ -30,6 +32,7 @@ import {
   type BridgeItem,
   type BridgeRule,
 } from "./types";
+import { bridgeCharacterId, fillBridgeTemplate } from "./text";
 import {
   appendBridgeFeed,
   appendBridgeOutbox,
@@ -44,18 +47,11 @@ import {
 
 const BRIDGE_SOURCE = { id: "reality_bridge", name: "現實橋" };
 
-function fillTemplate(template: string, item: BridgeItem): string {
-  return template
-    .replace(/\{payload\}/g, item.payload)
-    .replace(/\{type\}/g, item.type);
-}
-
 /** 展開 {{user}}/{{char}} 等宏：現實橋訊息屬於模板性質，寫入前先替換 */
 function expandBridgeMacros(text: string, characterId?: string): string {
   if (!text.includes("{{")) return text;
-  const charName = characterId
-    ? (loadCharacters().find(item => item.id === characterId)?.name ?? "")
-    : "";
+  // 不知道是哪位也不能變成空白，句子會少一個人
+  const charName = (characterId && loadCharacters().find(item => item.id === characterId)?.name) || "角色";
   const userName = resolveUserIdentity(characterId)?.name || "使用者";
   try {
     return new MacroEngine(charName, userName).expand(text);
@@ -65,17 +61,20 @@ function expandBridgeMacros(text: string, characterId?: string): string {
 }
 
 const BRIDGE_AI_BLANK = "AI 沒有給出加工結果，後面的動作都沒有做";
+const BRIDGE_AI_CUT = "AI 的加工結果沒寫完，後面的動作都沒有做";
+/** 停在半個標記上（「【備」）：歷史只留前面讀得懂的部分 */
+const dropOpenMark = (text: string) => text.replace(/[【\[［「『（(<][^】\]］」』）)>\n]*$/, "").trimEnd();
 
 /** 加工失敗（AI 回空白、沒設定 API）一律丟錯，由呼叫方停下來：原文可能有店名、卡號，不能當成加工結果往下送 */
 async function processText(rule: BridgeRule, item: BridgeItem): Promise<{ text: string; cut?: boolean }> {
   const mode = rule.process?.mode ?? "raw";
   if (mode === "template" && rule.process.template) {
-    return { text: fillTemplate(rule.process.template, item).slice(0, 4000) };
+    return { text: fillBridgeTemplate(rule.process.template, item).slice(0, 4000) };
   }
   if (mode === "ai" && rule.process.prompt) {
     const config = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") ?? loadApiConfigs()[0];
     if (!config) throw new Error(`${NO_API_MESSAGE}。後面的動作都沒有做`);
-    const prompt = fillTemplate(rule.process.prompt, item);
+    const prompt = fillBridgeTemplate(rule.process.prompt, item);
     const result = await simpleLLMCall(config, [
       { role: "system", content: "你是「現實橋」的資料加工器。按使用者指令處理資料，只輸出處理結果本身，不要解釋。" },
       // 指令裡已經用 {payload} 放了資料，就不再附一次
@@ -83,7 +82,7 @@ async function processText(rule: BridgeRule, item: BridgeItem): Promise<{ text: 
     ], { temperature: 0.5 });
     const text = unwrapModelFence(result.content ?? "").trim();
     if (!text) throw new Error(result.error ? `${result.error}。後面的動作都沒有做` : BRIDGE_AI_BLANK);
-    return { text: text.slice(0, 4000), cut: result.wasTruncated === true };
+    return result.wasTruncated ? { text: dropOpenMark(text).slice(0, 4000), cut: true } : { text: text.slice(0, 4000) };
   }
   return { text: item.payload };
 }
@@ -152,9 +151,13 @@ async function runChatAction(
   return "寫入聊天（回應失敗）";
 }
 
-async function runActions(rule: BridgeRule, item: BridgeItem, text: string): Promise<string[]> {
+/** chatDone：聊天那則已經由服務端寫好時，那則在誰的聊天裡 */
+async function runActions(rule: BridgeRule, item: BridgeItem, text: string, chatDone?: string): Promise<string[]> {
   const done: string[] = [];
   const actions = rule.actions ?? {};
+  const aboutId = bridgeCharacterId(chatDone ? { ...actions, chat: { characterId: chatDone, role: "user", requestReply: false } } : actions);
+  // 同一個訊號可以同時有文字、卡片和短期記憶；畫面上都留，角色只讀到一次
+  const textIn = actions.chat?.characterId || chatDone;
 
   if (actions.chat?.characterId) {
     done.push(await runChatAction(actions.chat, text));
@@ -179,11 +182,12 @@ async function runActions(rule: BridgeRule, item: BridgeItem, text: string): Pro
       characterId: actions.timeline.characterId,
       summary: expandBridgeMacros(text, actions.timeline.characterId).slice(0, 200),
       detail: item.payload.slice(0, 1000),
+      ...([textIn, actions.card?.characterId].includes(actions.timeline.characterId) ? { data: { alsoInChat: true } } : {}),
     });
     done.push("寫入時間線");
   }
   if (actions.notify) {
-    sendBrowserNotification("現實橋 · " + item.type, { body: expandBridgeMacros(text).slice(0, 120) });
+    sendBrowserNotification("現實橋 · " + item.type, { body: expandBridgeMacros(text, aboutId).slice(0, 120) });
     done.push("系統通知");
   }
   if (actions.calendar) {
@@ -210,7 +214,7 @@ async function runActions(rule: BridgeRule, item: BridgeItem, text: string): Pro
       startTime,
       endTime,
       location: "",
-      title: expandBridgeMacros(text).slice(0, 60),
+      title: expandBridgeMacros(text, aboutId).slice(0, 60),
       source: "manual",
     });
     done.push("寫入日曆");
@@ -229,6 +233,7 @@ async function runActions(rule: BridgeRule, item: BridgeItem, text: string): Pro
         appCardTitle: item.type,
         appCardBody: cardText.slice(0, 2000),
         appCardSummary: cardText.slice(0, 200),
+        ...(textIn === actions.card.characterId ? { alsoAsText: true } : {}),
       } as ChatMessage["mediaData"],
     });
     notifyChatUpdated(session.id);
@@ -251,7 +256,7 @@ async function runActions(rule: BridgeRule, item: BridgeItem, text: string): Pro
   if (actions.outbox?.type) {
     const { config, ready } = bridgeConnection();
     if (ready) {
-      await appendBridgeOutbox(config, { type: actions.outbox.type, payload: expandBridgeMacros(text).slice(0, 2000), source: "rule" });
+      await appendBridgeOutbox(config, { type: actions.outbox.type, payload: expandBridgeMacros(text, aboutId).slice(0, 2000), source: "rule" });
       done.push("回傳 iPhone");
     }
   }
@@ -341,7 +346,7 @@ export async function applyServerBridgeEntry(meta: {
       actions: { ...rule.actions, chat: undefined, notify: undefined, shortcut: undefined },
     };
     try {
-      actionNotes.push(...await runActions(deferredRule, item, text));
+      actionNotes.push(...await runActions(deferredRule, item, text, meta.chat?.characterId));
     } catch (err) {
       console.warn("[現實橋] 服務端事件補賬失敗", rule.name, err);
     }
@@ -367,16 +372,27 @@ export async function applyServerBridgeEntry(meta: {
   return { sessionId };
 }
 
-/** 處理一條收件箱資料：匹配規則 → 加工 → 執行動作 → 記錄流水。 */
-export async function processBridgeItem(item: BridgeItem): Promise<BridgeFeedEntry> {
-  const rules = loadBridgeRules().filter(rule =>
-    rule.enabled && (rule.matchType === "*" || rule.matchType === item.type));
+/** 這條規則跑起來會不會用到模型 */
+const usesModel = (rule: BridgeRule): boolean =>
+  (rule.process?.mode === "ai" && Boolean(rule.process.prompt)) || Boolean(rule.actions?.chat?.characterId && rule.actions.chat.requestReply);
+
+/**
+ * 處理一條收件箱資料：匹配規則 → 加工 → 執行動作 → 記錄流水。
+ * auto：自動收到的（不是她按同步）；全部暫停時，會用到模型的規則先留著，恢復後再跑。
+ * only：只跑這幾條（把先前留著的補跑）。
+ */
+export async function processBridgeItem(item: BridgeItem, { auto = false, only }: { auto?: boolean; only?: readonly string[] } = {}): Promise<BridgeFeedEntry> {
+  const matched = loadBridgeRules().filter(rule =>
+    rule.enabled && (rule.matchType === "*" || rule.matchType === item.type) && (!only || only.includes(rule.id)));
+  const waiting = auto && isAutoApiPaused() ? matched.filter(usesModel) : [];
+  if (waiting.length > 0) addBridgeWaiting({ item, ruleIds: waiting.map(rule => rule.id) });
+  const rules = matched.filter(rule => !waiting.includes(rule));
   const entry: BridgeFeedEntry = {
     id: item.id,
     type: item.type,
     payload: item.payload.slice(0, 2000),
-    rules: rules.map(rule => rule.name),
-    actions: [],
+    rules: matched.map(rule => rule.name),
+    actions: waiting.map(rule => `「${rule.name}」暫停中，恢復後再處理`),
     receivedAt: new Date().toISOString(),
   };
   let processFailed = false;
@@ -391,7 +407,8 @@ export async function processBridgeItem(item: BridgeItem): Promise<BridgeFeedEnt
       markBridgeRuleRun(rule.id);
       const { text, cut } = await processText(rule, item).catch(error => { processFailed = true; throw error; });
       if (text !== item.payload) entry.processed = text.slice(0, 2000);
-      if (cut) entry.actions.push("加工結果沒寫完");
+      // 半截的結果只留在歷史，不交給後面的動作和其他 App
+      if (cut) { processFailed = true; entry.error = BRIDGE_AI_CUT; continue; }
       entry.actions.push(...await runActions(rule, item, text));
     } catch (err) {
       entry.error = err instanceof Error ? err.message : String(err);
@@ -400,12 +417,12 @@ export async function processBridgeItem(item: BridgeItem): Promise<BridgeFeedEnt
   }
   // 「允許自定義APP訂閱」總開關：不管有沒有命中規則，每條資料都廣播一次
   // （規則動作已廣播過則不重複；加工文本取最後一次加工結果）
-  if (loadBridgeSettings().broadcastToApps && !entry.actions.includes(BROADCAST_ACTION_NOTE)) {
+  if (!only && loadBridgeSettings().broadcastToApps && !entry.actions.includes(BROADCAST_ACTION_NOTE)) {
     // 加工失敗時 processed 給空字串，不拿原文頂替
-    broadcastBridgeItemToApps(item, entry.processed ?? (processFailed ? "" : item.payload));
+    broadcastBridgeItemToApps(item, processFailed ? "" : entry.processed ?? item.payload);
     entry.actions.push(BROADCAST_ACTION_NOTE);
   }
-  if (rules.length === 0 && entry.actions.length === 0) entry.actions.push("僅存檔（無匹配規則）");
+  if (matched.length === 0 && entry.actions.length === 0) entry.actions.push("僅存檔（無匹配規則）");
   appendBridgeFeed(entry);
   return entry;
 }

@@ -44,7 +44,7 @@ test("私聊線下（出廠）：組好的提示詞兩種寫法都有第三人�
     assert.match(out, LENGTH, style);
     assert.match(out, /夏以晝用名字或他／她，不寫成「我」/);
     assert.match(out, /不用「你」「妳」/);
-    assert.match(out, /每輪約 4–7 句/);
+    assert.match(out, /每一千字約 4–7 句/);
     assert.match(out, /只寫發生過的/);
     assert.ok(!out.includes(OFFLINE_WRITING_RULES[0].replace(/\{\{(char|user)\}\}/g, "")), "出廠的舊人稱行換掉了");
     assert.equal(/也可以寫出他們的心思/.test(out), style === "inner", "配角的心思只有內心寫法才寫");
@@ -65,7 +65,7 @@ test("群聊線下（出廠）：組好的提示詞兩種寫法都有第三人�
     } as unknown as Parameters<typeof assembleGroupPromptPayload>[0]));
     assert.match(out, /每個角色用名字或他／她，不寫成「我」/, style);
     assert.match(out, LENGTH, style);
-    assert.match(out, /每輪約 4–7 句/);
+    assert.match(out, /每一千字約 4–7 句/);
   }
 });
 
@@ -140,7 +140,7 @@ test("攻略本：每個世界與小說玩法都要第三人稱、篇幅變長�
     assert.match(rules, /一律寫「妳」/);
     assert.match(rules, /500～800 字/);
     assert.match(rules, /4–7 句/);
-    assert.match(rules, /每個 25～60 字/);
+    assert.match(rules, /每個約 10～35 字/); assert.match(rules, /至少一個是普通、沒有曖昧的反應/); assert.match(rules, /禁止文藝腔、雙關和機智的回嘴/); assert.doesNotMatch(rules, /接受、試探、閃躲/);
     assert.ok(!/150～300/.test(rules));
   }
 });

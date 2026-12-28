@@ -238,8 +238,18 @@ function MarkdownSegment({
         const voicePlaceholders: Array<{ token: string; html: string }> = [];
         const semanticPlaceholders: Array<{ token: string; html: string }> = [];
         let voiceIndex = 0;
+        const customTagPlaceholders: Array<{ token: string; html: string }> = [];
+        // 故事裡傳來的訊息、看到的動態：夾在書裡的紙條。第一行是誰、什麼時候，其餘是內容；只放純文字，不朗讀
+        const source = content.includes("<story_slip") ? content.replace(/<story_slip\b[^>]*>([\s\S]*?)<\/story_slip>/gi, (_whole, inner: string) => {
+            const lines = inner.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "").split("\n").map((line) => line.trim()).filter(Boolean);
+            if (!lines.length) return "";
+            const [head, ...rest] = lines.length > 1 ? lines : ["", lines[0]];
+            const token = `STORYCUSTOMTAGPLACEHOLDER${customTagPlaceholders.length}END`;
+            customTagPlaceholders.push({ token, html: `<aside class="story-slip">${head ? `<small>${escapeHtmlAttribute(head)}</small>` : ""}${rest.map((line) => `<p>${escapeHtmlAttribute(line)}</p>`).join("")}</aside>` });
+            return `\n\n${token}\n\n`;
+        }) : content;
         const voicePrepared = voiceIdPrefix
-            ? content.replace(/「([^」\n]+)」|⌈([^⌈⌋]+)⌋/g, (_whole, standardInner: string | undefined, legacyInner: string | undefined) => {
+            ? source.replace(/「([^」\n]+)」|⌈([^⌈⌋]+)⌋/g, (_whole, standardInner: string | undefined, legacyInner: string | undefined) => {
                 // “”按劇情格式約定是環境聲（非人聲），不算對白、不配朗讀按鈕
                 const parsed = legacyInner == null
                     ? { text: (standardInner ?? "").trim(), speaker: undefined }
@@ -260,7 +270,7 @@ function MarkdownSegment({
             })
             // 沒開語音也標出對白：旁白用灰字、對白用正文色（見 story.css .story-dialogue）
             // 裡面帶 Markdown 或 HTML 的不包，照原本的管線處理
-            : content.replace(/「([^」\n*_~<>`]+)」/g, (_whole, inner: string) => {
+            : source.replace(/「([^」\n*_~<>`]+)」/g, (_whole, inner: string) => {
                 const token = `STORYVOICEPLACEHOLDER${voicePlaceholders.length}END`;
                 voicePlaceholders.push({ token, html: `<span class="story-dialogue">「${escapeHtmlAttribute(inner)}」</span>` });
                 return token;
@@ -280,8 +290,6 @@ function MarkdownSegment({
         // 為了防止它們在後續被 sanitize 掉，我們需要把它們暫時替換為特殊佔位符，
         // 等 sanitize 完畢後再還原。
         let customTagsPrepared = scenePrepared;
-        const customTagPlaceholders: Array<{ token: string; html: string }> = [];
-        
         customTagsPrepared = customTagsPrepared.replace(/<(story_[a-zA-Z0-9_-]+)([^>]*)>([\s\S]*?)<\/\1>/g, (wholeMatch, tagName, attrs, innerHTML) => {
             const token = `STORYCUSTOMTAGPLACEHOLDER${customTagPlaceholders.length}END`;
             // 不轉義 innerHTML，允許使用者在方案裡直接寫 <div class="..."> 等 HTML
@@ -341,6 +349,7 @@ function MarkdownSegment({
         for (const placeholder of semanticPlaceholders) {
             trimmed = trimmed.replace(placeholder.token, placeholder.html);
         }
+        trimmed = trimmed.replace(/<p>\s*(STORYCUSTOMTAGPLACEHOLDER\d+END)\s*<\/p>/g, "$1");
         for (const placeholder of customTagPlaceholders) {
             trimmed = trimmed.replace(placeholder.token, placeholder.html);
         }
@@ -555,7 +564,7 @@ function HtmlPageSegment({ html, onOptionSelect, htmlPageMode, serifIframeFallba
         <iframe
             ref={iframeRef}
             srcDoc={srcDoc}
-            title="HTML content"
+            title="HTML 內容"
             sandbox="allow-scripts"
             style={{
                 width: "100%",

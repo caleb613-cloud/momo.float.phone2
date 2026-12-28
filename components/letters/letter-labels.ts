@@ -1,5 +1,5 @@
 // components/letters/letter-labels.ts — 時光信畫面上的字：日期、標題、這封信現在在哪。只讀資料，不改。
-import { formatWrittenDate, isUserLetter, type FutureLetter } from "@/lib/future-letters";
+import { formatWrittenDate, isUserLetter, letterArrivalDay, type FutureLetter } from "@/lib/future-letters";
 
 export type ReadKind = "letter" | "reply" | "sent";
 
@@ -22,7 +22,7 @@ const HAN = ["零", "一", "兩", "三", "四", "五", "六", "七", "八", "九
 
 function daysBetween(letter: FutureLetter): number {
   const from = Date.parse(formatWrittenDate(letter.writtenAt));
-  const to = Date.parse(letter.deliverOn);
+  const to = Date.parse(letterArrivalDay(letter));
   return Number.isNaN(from) || Number.isNaN(to) ? 0 : Math.round((to - from) / 86_400_000);
 }
 

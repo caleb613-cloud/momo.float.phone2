@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { createPortal } from "react-dom";
 import { Check, Eraser, Image as ImageIcon, ImagePlus, Loader2, Trash2, User, Mountain, AlertCircle } from "lucide-react";
 import { loadCharacters } from "@/lib/character-storage";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import {
   loadVnScenes,
   addVnScene,
@@ -53,6 +55,7 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
   const builtinRef = useRef<HTMLDivElement>(null);
 
   const characters = loadCharacters();
+  const pickable = useVisibleCharacters("vnmode", characters);
 
   // Load data
   const reload = useCallback(() => {
@@ -181,7 +184,7 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
       if (refreshed) {
         setThumbs((prev) => ({ ...prev, [assetId]: refreshed }));
       }
-      onNotice?.(result.removedPixels > 0 ? "已去除立繪邊緣底色" : "沒有檢測到可去除的邊緣底色");
+      onNotice?.(result.removedPixels > 0 ? "已去除立繪邊緣底色" : "沒有偵測到可去除的邊緣底色");
     } catch (error) {
       console.error("[VN] remove sprite background failed", error);
       onNotice?.("去底失敗，請換一張圖片或稍後重試");
@@ -255,12 +258,13 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
               >
                 {tab === "scenes" && <option value="">所有角色</option>}
                 {tab === "sprites" && <option value="">選擇角色</option>}
-                {characters.map((c) => (
+                {pickable.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
             </span>
           </div>
+          {pickable.length === 0 && characters.length > 0 ? <p className="vna-assets-subtitle"><NoOneHere hidden /></p> : null}
         </div>
 
         <div className="vna-assets-body">

@@ -1,5 +1,8 @@
 "use client";
 
+import { goAndComeBack } from "@/lib/mascot-events";
+import { appStyle, saveAppStyle, savedAppStyle } from "@/lib/app-styles";
+import { StyleChoice } from "@/components/ui/style-choice";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   ArrowRight,
@@ -22,6 +25,8 @@ import { OwnCSS, useOwnCSS, useOwnInk, useOwnText, type InkSpot } from "@/compon
 import { PageShell } from "@/components/ui/page-shell";
 
 import { loadCharacters } from "@/lib/character-storage";
+import { allHiddenIn, visibleCharacters } from "@/lib/character-view";
+import { useVisibleCharacters } from "@/components/ui/use-character-view";
 import type { Character } from "@/lib/character-types";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import {
@@ -49,6 +54,7 @@ import {
   deleteInterviewMagazineProjectionEventForIssue,
   recordInterviewMagazineProjectionEvent,
 } from "@/lib/interview-magazine-memory";
+import { getIssueQuote } from "@/lib/interview-quote";
 import {
   INTERVIEW_MAGAZINE_DEFAULT_HOST_PROMPT,
   INTERVIEW_MAGAZINE_DEFAULT_MEMORY_PROMPT,
@@ -179,6 +185,9 @@ const INK_SPOTS: Record<string, InkSpot> = {
   panel: { at: [".interview-drawer", ".interview-dialog"], paint: "panel" },
 };
 
+/** 策劃到一半去建角色：回來接著寫，題目留著 */
+let parkedPlan: { theme: string } | null = null;
+
 export function InterviewMagazineApp({ onClose }: Props) {
   const [screen, setScreen] = useState<Screen>("home");
   const [ready, setReady] = useState(false);
@@ -217,9 +226,10 @@ export function InterviewMagazineApp({ onClose }: Props) {
     setReady(true);
     const loadedCharacters = loadCharacters();
     const loadedIdentities = loadUserIdentities();
+    if (parkedPlan) { setTheme(parkedPlan.theme); setScreen("setup"); parkedPlan = null; }
     setCharacters(loadedCharacters);
     setUserIdentities(loadedIdentities);
-    const firstCharacterId = loadedCharacters[0]?.id ?? "";
+    const firstCharacterId = visibleCharacters("interview_magazine", loadedCharacters)[0]?.id ?? "";
     setSelectedCharacterIds(firstCharacterId ? [firstCharacterId] : []);
     setUserIdentityId(resolveSuggestedIdentityId(firstCharacterId ? [firstCharacterId] : [], loadedIdentities));
   }, []);
@@ -234,6 +244,11 @@ export function InterviewMagazineApp({ onClose }: Props) {
     setUserIdentityId(resolveSuggestedIdentityId(selectedCharacterIds, userIdentities));
   }, [selectedCharacterIds, userIdentities, userIdentityId]);
 
+  // 嘉賓全都隱藏了的專訪和錄音先不列；還有一位看得到就留著
+  const pickable = useVisibleCharacters("interview_magazine", characters);
+  const shownIssues = issues.filter((issue) => !allHiddenIn("interview_magazine", issue.characterIds ?? []));
+  const shownDrafts = drafts.filter((draft) => !allHiddenIn("interview_magazine", draft.characterIds ?? []));
+  const nextIssueNumber = issues.reduce((largest, issue) => Math.max(largest, issue.issueNumber || 0), 0) + 1;
   const activeCharacters = useMemo(
     () => selectedCharacterIds
       .map((id) => characters.find((character) => character.id === id))
@@ -781,8 +796,9 @@ export function InterviewMagazineApp({ onClose }: Props) {
         <OwnCSS own={own} scope=".interview-app" />
         {screen === "setup" ? (
           <SetupScreen
-            issueNumber={issues.reduce((largest, issue) => Math.max(largest, issue.issueNumber || 0), 0) + 1}
-            characters={characters}
+            issueNumber={nextIssueNumber}
+            characters={pickable}
+            allHidden={pickable.length === 0 && characters.length > 0}
             selectedCharacterIds={selectedCharacterIds}
             userIdentities={userIdentities}
             selectedUserIdentityId={userIdentityId}
@@ -821,7 +837,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
         ) : screen === "generating" ? (
           <GeneratingScreen
             theme={theme}
-            issueNumber={issues.reduce((largest, issue) => Math.max(largest, issue.issueNumber || 0), 0) + 1}
+            issueNumber={nextIssueNumber}
             onBack={cancelGenerating} />
         ) : screen === "article" && activeIssue ? (
           <ArticleScreen
@@ -834,8 +850,9 @@ export function InterviewMagazineApp({ onClose }: Props) {
           />
         ) : ready && (
           <HomeScreen
-            issues={issues}
-            drafts={drafts}
+            issues={shownIssues}
+            drafts={shownDrafts}
+            nextIssueNumber={nextIssueNumber}
             scrollMemory={homeScrollRef}
             onClose={onClose}
             onNewIssue={() => setScreen("setup")}
@@ -868,16 +885,6 @@ function Strip({ left, right }: { left: ReactNode; right?: ReactNode }) {
       <SmallCaps>{right}</SmallCaps>
     </div>
   );
-}
-
-/** 封面的大引言：用專訪裡現成的欄位，不另外呼叫模型 */
-function getCoverQuote(issue: InterviewIssue): { text: string; quoted: boolean; speaker: string } {
-  const quote = issue.article.pullQuote?.trim() || issue.article.qa?.find((item) => item.a?.trim())?.a.trim();
-  if (!quote) return { text: issue.article.title || issue.theme, quoted: false, speaker: "" };
-  const bare = quote.replace(/[「」『』“”"\s，。、！？,.!?…]/g, "");
-  const said = issue.transcript.find((message) => message.role === "character"
-    && message.content.replace(/[「」『』“”"\s，。、！？,.!?…]/g, "").includes(bare));
-  return { text: quote, quoted: true, speaker: said?.speakerName || getIssueGuestNames(issue).join("、") };
 }
 
 function getUserLabel(name?: string): string {
@@ -1029,6 +1036,7 @@ function IssueCredits({ guests, user }: { guests: string; user?: string }) {
 function HomeScreen({
   issues,
   drafts,
+  nextIssueNumber,
   scrollMemory,
   onClose,
   onNewIssue,
@@ -1039,6 +1047,7 @@ function HomeScreen({
 }: {
   issues: InterviewIssue[];
   drafts: InterviewDraft[];
+  nextIssueNumber: number;
   scrollMemory: RefObject<number>;
   onClose: () => void;
   onNewIssue: () => void;
@@ -1075,10 +1084,6 @@ function HomeScreen({
     return () => window.clearTimeout(timer);
   }, [coverKey]);
   const backIssues = issues.slice(1);
-  const nextIssueNumber = useMemo(
-    () => issues.reduce((largest, issue) => Math.max(largest, issue.issueNumber || 0), 0) + 1,
-    [issues],
-  );
   const scrollToBackIssues = () => {
     const target = backIssuesRef.current;
     const body = target?.closest<HTMLElement>(".page-body");
@@ -1149,7 +1154,7 @@ function HomeScreen({
               key={current.id}
               intro={intro}
               number={current.issueNumber}
-              quote={getCoverQuote(current)}
+              quote={getIssueQuote(current)}
               theme={current.article.title?.trim() || current.theme}
               credits={<IssueCredits guests={getIssueGuestNames(current).join("、")} user={getUserLabel(current.userName)} />}
             >
@@ -1193,7 +1198,7 @@ function HomeScreen({
                         <span>{issue.theme}</span>
                       </small>
                       <strong>{issue.article.title || issue.theme}</strong>
-                      <span className="interview-row-text">{issue.article.subtitle}</span>
+                      {issue.article.subtitle ? <span className="interview-row-text">{issue.article.subtitle}</span> : null}
                       <small>{getIssueParticipantText(issue)}</small>
                     </button>
                     <button type="button" className="interview-trash" aria-label={`刪除這期刊物：${issue.article.title || issue.theme}`} onClick={() => setPendingDeleteIssue(issue)}>
@@ -1266,6 +1271,7 @@ function HomeScreen({
 function SetupScreen({
   issueNumber,
   characters,
+  allHidden,
   selectedCharacterIds,
   userIdentities,
   selectedUserIdentityId,
@@ -1282,6 +1288,7 @@ function SetupScreen({
 }: {
   issueNumber: number;
   characters: Character[];
+  allHidden: boolean;
   selectedCharacterIds: string[];
   userIdentities: UserIdentity[];
   selectedUserIdentityId: string;
@@ -1297,6 +1304,9 @@ function SetupScreen({
   onStart: () => void;
 }) {
   const [promptEditorOpen, setPromptEditorOpen] = useState(false);
+  // 這一頁按過的優先（還沒選嘉賓也能先選）；沒按過就看第一位嘉賓上次選的
+  const [pickedStyle, setPickedStyle] = useState("");
+  const style = pickedStyle || (selectedCharacterIds[0] ? savedAppStyle("interview", selectedCharacterIds[0]).id : appStyle("interview", undefined).id);
   const [draftHostPrompt, setDraftHostPrompt] = useState(hostPrompt);
   const [draftMemoryPrompt, setDraftMemoryPrompt] = useState(memoryPrompt);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -1365,7 +1375,11 @@ function SetupScreen({
       )}
       footer={(
         <footer className="interview-foot">
-          <ActionBar label="開始錄製" note={missing} icon={<Mic size={16} strokeWidth={1.5} />} disabled={!ready} onClick={onStart} />
+          {allHidden
+            ? <ActionBar label="去設定" note="嘉賓都隱藏了，到「角色顯示」打開" icon={<ChevronRight size={18} strokeWidth={1.3} />} onClick={() => { parkedPlan = { theme }; goAndComeBack("settings", "characterView"); }} />
+            : characters.length === 0
+            ? <ActionBar label="前往角色" note="要先有一位受訪嘉賓" icon={<ChevronRight size={18} strokeWidth={1.3} />} onClick={() => { parkedPlan = { theme }; goAndComeBack("characters"); }} />
+            : <ActionBar label="開始錄製" note={missing} icon={<Mic size={16} strokeWidth={1.5} />} disabled={!ready} onClick={() => { if (pickedStyle) saveAppStyle("interview", selectedCharacterIds, pickedStyle); onStart(); }} />}
         </footer>
       )}
     >
@@ -1390,6 +1404,11 @@ function SetupScreen({
         </section>
 
         <section>
+          <h2>聊法</h2>
+          <StyleChoice app="interview" className="interview-topics" value={style} onChange={(id) => { if (selectedCharacterIds.length) saveAppStyle("interview", selectedCharacterIds, id); setPickedStyle(id); }} />
+        </section>
+
+        <section>
           <h2>共同受訪身分</h2>
           <div className="interview-select">
             <select aria-label="共同受訪身分" value={selectedUserIdentityId} onChange={(e) => onUserIdentityChange(e.target.value)}>
@@ -1405,7 +1424,7 @@ function SetupScreen({
 
         <section>
           <h2>受訪嘉賓<small>已選 {selectedCharacterIds.length} 位</small></h2>
-          {characters.length === 0 ? <p className="interview-none">還沒有角色，先到「角色」新增一位。</p> : null}
+          {characters.length === 0 && !allHidden ? <p className="interview-none">還沒有角色，建好一位再回來接著選。</p> : null}
           <div className="interview-roster">
             {characters.map((character) => {
               const active = selectedCharacterIds.includes(character.id);
@@ -1669,8 +1688,8 @@ function ArticleScreen({
 
           {issue.article.pullQuote && (
             <blockquote>
-              <CoverQuote text={issue.article.pullQuote} quoted full />
-              <cite>{getCoverQuote(issue).speaker}</cite>
+              <CoverQuote text={getIssueQuote(issue).text} quoted={getIssueQuote(issue).quoted} full />
+              {getIssueQuote(issue).quoted ? <cite>{getIssueQuote(issue).speaker}</cite> : null}
             </blockquote>
           )}
 
@@ -1702,7 +1721,7 @@ function ArticleScreen({
         </div>
         <CoverFace
           number={issue.issueNumber}
-          quote={getCoverQuote(issue)}
+          quote={getIssueQuote(issue)}
           theme={title}
           credits={<IssueCredits guests={guestLabel} user={getUserLabel(issue.userName)} />}
         >

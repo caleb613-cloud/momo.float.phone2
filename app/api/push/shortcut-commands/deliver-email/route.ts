@@ -162,7 +162,7 @@ export async function POST(request: Request) {
         console.warn("[DeliverEmail] failed:", message);
         // 「郵件服務尚未配置」是呼叫方需要知道的配置結論，可以回傳；
         // 其餘錯誤可能帶庫結構細節，公開路由上一律收斂成一句話。
-        const configurationIssue = /尚未配置|收件郵箱/.test(message);
+        const configurationIssue = /尚未配置|郵件服務還沒設定|收件郵箱/.test(message);
         return NextResponse.json(
             { ok: false, delivered: false, error: configurationIssue ? message : "代發郵件失敗。" },
             { status: configurationIssue ? 503 : 500 },

@@ -10,7 +10,7 @@
 //   等不到就這輪不帶位置（10 分鐘內的結果可以用），晚到的結果只留給下一輪。
 // - 進出隱藏地點只記「哪個地點、什麼時候」，不記座標，用來在提示詞補一句「剛回到家附近」之類的參考。
 
-import { loadRealWorldSettings, REAL_WORLD_UPDATED_EVENT, type PrivacyZone, type RealWorldSettings } from "./types";
+import { loadRealWorldSettings, LOCATION_SHARE_ALL, REAL_WORLD_UPDATED_EVENT, saveRealWorldSettings, type LocationShare, type PrivacyZone, type RealWorldSettings } from "./types";
 import { readGeoCache } from "./weather";
 
 export type LocationResult =
@@ -35,10 +35,25 @@ export const PRESENCE_WINDOW_MS = 2 * 60 * 60 * 1000;
 const PRESENCE_KEY = "float-location-presence-v1";
 const LOOKUP_URL = "https://api.bigdatacloud.net/data/reverse-geocode-client";
 
-type Job = { promise: Promise<LocationResult | null>; deadlineAt: number | null };
+type Job = { promise: Promise<LocationResult | null>; deadlineAt: number | null; startedAt: number };
+/** 剛成功過，短時間切來切去不用重抓 */
+export const JUST_LOCATED_MS = 60 * 1000;
+/** 跑這麼久還沒回來就當卡住（切到背景時會停在半路），重新開始 */
+const STUCK_MS = 10 * 1000;
+/** 打開時失敗，隔多久再試 */
+const RETRY_WAIT_MS = 1500;
 
 let current: LocationResult | null = null;
 let job: Job | null = null;
+/** 這次開著的期間她拒絕過授權：不再跳 */
+let declined = false;
+let lastSuccessAt = 0;
+let lastFailure: { reason: string; at: number } | null = null;
+
+/** 最近一次成功的時間（0＝這次打開後還沒有）與最近一次失敗的原因；只在記憶體。 */
+export function getLocationHistory(): { successAt: number; failure: { reason: string; at: number } | null } {
+  return { successAt: lastSuccessAt, failure: lastFailure };
+}
 /** 設定一改就換代，查到一半的結果作廢 */
 let generation = 0;
 /** 上一次查地名：座標只在記憶體 */
@@ -49,7 +64,8 @@ if (typeof window !== "undefined") {
   window.addEventListener(REAL_WORLD_UPDATED_EVENT, () => {
     const s = loadRealWorldSettings();
     // 只有定位相關設定真的變了才換代（其他欄位存檔不影響查到一半的結果）
-    const key = JSON.stringify(s.location) + "|" + s.user.virtualName;
+    // 補上隱藏地點的城市不算改設定
+    const key = JSON.stringify({ ...s.location, zones: s.location.zones.map(({ city: _city, country: _country, ...zone }) => zone) }) + "|" + s.user.virtualName;
     if (key === lastLocationKey) return;
     lastLocationKey = key;
     generation += 1;
@@ -61,9 +77,20 @@ if (typeof window !== "undefined") {
   });
 }
 
-function setCurrent(next: LocationResult | null): void {
-  current = next;
-  if (next) recordPresence(next);
+/** rough：先拿到的一般精度，誤差大，不拿來記進出隱藏地點 */
+function setCurrent(next: LocationResult | null, rough = false): void {
+  if (next?.kind === "fail") {
+    lastFailure = { reason: next.reason, at: next.at };
+    // 失敗不蓋掉還在有效時間內的結果
+    const kept = getLocationResult();
+    if (!kept || kept.kind === "fail") current = next;
+  } else {
+    current = next;
+    if (next) {
+      lastSuccessAt = next.at;
+      if (!rough) recordPresence(next);
+    }
+  }
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(LOCATION_UPDATED_EVENT));
 }
 
@@ -94,7 +121,7 @@ export function matchPrivacyZone(zones: PrivacyZone[], lat: number, lng: number,
 }
 
 /** 向手機要一次定位（不重用舊座標）。 */
-export function getDevicePosition(timeoutMs = 15000): Promise<GeolocationPosition> {
+export function getDevicePosition(timeoutMs = 15000, highAccuracy = true): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       reject(new Error("這台裝置不支援定位"));
@@ -108,9 +135,10 @@ export function getDevicePosition(timeoutMs = 15000): Promise<GeolocationPositio
         if (done) return;
         done = true;
         window.clearTimeout(guard);
+        if (err.code === 1) declined = true;
         reject(new Error(err.code === 1 ? "沒有定位權限，請到手機設定允許" : err.code === 3 ? "定位逾時" : "暫時拿不到定位"));
       },
-      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 },
+      { enableHighAccuracy: highAccuracy, timeout: timeoutMs, maximumAge: 0 },
     );
   });
 }
@@ -134,8 +162,8 @@ function pickText(v: unknown): string {
 }
 
 /** 圈外才呼叫：只讀國家、城市、區三個文字欄位，其他全部丟掉。 */
-async function reverseLookup(lat: number, lng: number): Promise<{ city: string; district: string; country: string }> {
-  const url = `${LOOKUP_URL}?latitude=${lat.toFixed(5)}&longitude=${lng.toFixed(5)}&localityLanguage=zh`;
+async function reverseLookup(lat: number, lng: number, digits = 5): Promise<{ city: string; district: string; country: string }> {
+  const url = `${LOOKUP_URL}?latitude=${lat.toFixed(digits)}&longitude=${lng.toFixed(digits)}&localityLanguage=zh`;
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), 8000);
   try {
@@ -159,6 +187,30 @@ async function reverseLookup(lat: number, lng: number): Promise<{ city: string; 
   }
 }
 
+/** 隱藏地點在哪個城市：每個只查一次，座標先粗到約 1 公里才送出去。查不到的隔一段再試 */
+const ZONE_RETRY_MS = 30 * 60 * 1000;
+const zoneTriedAt = new Map<string, number>();
+let fillingZones: Promise<void> | null = null;
+export function fillZoneCities(now = Date.now()): Promise<void> {
+  if (fillingZones) return fillingZones;
+  const s = loadRealWorldSettings();
+  const todo = s.location.enabled ? s.location.zones.filter(zone => !zone.city && now - (zoneTriedAt.get(zone.id) ?? -Infinity) >= ZONE_RETRY_MS) : [];
+  if (!todo.length) return Promise.resolve();
+  fillingZones = (async () => {
+    for (const zone of todo) {
+      zoneTriedAt.set(zone.id, now);
+      try {
+        const place = await reverseLookup(zone.lat, zone.lng, 2);
+        // 查的時候她可能改了名字、範圍或刪掉：照最新的補
+        const latest = loadRealWorldSettings();
+        if (!latest.location.zones.some(item => item.id === zone.id && item.lat === zone.lat && item.lng === zone.lng)) continue;
+        saveRealWorldSettings({ ...latest, location: { ...latest.location, zones: latest.location.zones.map(item => item.id === zone.id ? { ...item, ...(place.city ? { city: place.city } : {}), ...(place.country ? { country: place.country } : {}) } : item) } });
+      } catch { /* 晚點再試 */ }
+    }
+  })().finally(() => { fillingZones = null; });
+  return fillingZones;
+}
+
 /** 查地名：10 分鐘內、離上次不到 50 公尺就用上次的（只在記憶體）。fresh＝手動重新定位，一定重查。 */
 async function lookupPlace(lat: number, lng: number, gen: number, fresh: boolean): Promise<{ city: string; district: string; country: string }> {
   const now = Date.now();
@@ -179,53 +231,114 @@ async function permissionState(): Promise<"granted" | "denied" | "prompt" | "unk
   }
 }
 
+/** 座標換成結果：先比對隱藏地點，圈外且誤差夠小才查地名。 */
+async function resolvePosition(pos: GeolocationPosition, gen: number, fresh: boolean): Promise<LocationResult> {
+  const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+  // 隱藏地點用這次的座標重新比對，比對完才考慮重用查過的地名
+  const hit = matchPrivacyZone(loadRealWorldSettings().location.zones, lat, lng, accuracy);
+  if (hit) return { kind: "zone", zoneName: hit.zone.name, maybe: hit.maybe, at: Date.now() };
+  if (!(accuracy <= MAX_ACCURACY_M)) return { kind: "fail", reason: "定位誤差太大，先用填的城市", at: Date.now() };
+  const place = await lookupPlace(lat, lng, gen, fresh);
+  return { kind: "place", ...place, at: Date.now() };
+}
+
+const failed = (err: unknown): LocationResult => ({ kind: "fail", reason: err instanceof Error ? err.message : "暫時拿不到定位", at: Date.now() });
+const wait = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
+
+/**
+ * 打開 Float、從背景回來時：一定真的去定位一次。
+ * 先用一般精度快速拿到，再用高精度更新；都沒拿到就隔一下用高精度再試一次。最多約 40 秒，不擋畫面和聊天。
+ * 還沒授權時可以跳出系統詢問；拒絕過就不再跳。剛成功不到 1 分鐘、功能關著都不呼叫。
+ */
+export function locateOnForeground(): Promise<LocationResult | null> {
+  if (typeof window === "undefined" || !loadRealWorldSettings().location.enabled) return Promise.resolve(null);
+  if (current && current.kind !== "fail" && Date.now() - current.at < JUST_LOCATED_MS) return Promise.resolve(current);
+  if (job && Date.now() - job.startedAt < STUCK_MS) return job.promise;
+  const created: Job = { deadlineAt: null, startedAt: Date.now(), promise: Promise.resolve(null) };
+  // 換掉卡住的那次：它晚到的結果不算
+  job = created;
+  const gen = generation;
+  const stale = () => job !== created || gen !== generation;
+  created.promise = (async (): Promise<LocationResult | null> => {
+    const perm = await permissionState();
+    if (stale()) return current;
+    if (perm === "granted") declined = false;
+    if (perm === "denied" || (declined && perm !== "granted")) {
+      setCurrent(failed(new Error("沒有定位權限，請到手機設定允許")));
+      return current;
+    }
+    let got: LocationResult | null = null;
+    let last: LocationResult | null = null;
+    // 高精度拿到就結束；只有一般精度時再更新一次，更新失敗就留著
+    for (const step of [{ high: false, timeout: 6000, again: 0 }, { high: true, timeout: 15000, again: RETRY_WAIT_MS }, { high: true, timeout: 12000, again: 0 }]) {
+      try {
+        const result = await resolvePosition(await getDevicePosition(step.timeout, step.high), gen, false);
+        if (stale()) return current;
+        if (result.kind !== "fail") {
+          got = result;
+          setCurrent(result, !step.high);
+          if (step.high) break;
+          continue;
+        }
+        last = result;
+      } catch (err) {
+        if (stale()) return current;
+        last = failed(err);
+      }
+      if (declined || (got && step.high)) break;
+      if (step.again) await wait(step.again);
+      if (stale()) return current;
+    }
+    if (!got && last) setCurrent(last);
+    return got ?? last;
+  })();
+  return track(created);
+}
+
+/** 跑完就讓出位置，下一次呼叫一定是新的 */
+function track(created: Job): Promise<LocationResult | null> {
+  created.promise = created.promise.finally(() => { if (job === created) job = null; });
+  void created.promise.catch(() => null);
+  return created.promise;
+}
+
 /** 真的去定位一次。background：沒授權就不定位（不跳授權）；turn：已拒絕就不定位（前景可以跳授權）。 */
 function startJob(opts: { background?: boolean; fresh?: boolean; deadlineAt: number | null }): Job {
-  const promise = (async (): Promise<LocationResult | null> => {
+  const created: Job = { deadlineAt: opts.deadlineAt, startedAt: Date.now(), promise: Promise.resolve(null) };
+  job = created;
+  created.promise = (async (): Promise<LocationResult | null> => {
     const s = loadRealWorldSettings();
     if (!s.location.enabled || typeof window === "undefined") {
       setCurrent(null);
       return null;
     }
     const perm = await permissionState();
-    if (opts.background && perm !== "granted" && perm !== "unknown") return current;
+    if (opts.background && perm !== "granted" && (perm !== "unknown" || declined)) return current;
     const gen = generation;
+    // 設定改了，或這次卡太久已經被換掉
+    const stale = () => gen !== generation || job !== created;
     let result: LocationResult;
     try {
       if (perm === "denied") throw new Error("沒有定位權限，請到手機設定允許");
       const pos = await getDevicePosition();
-      if (gen !== generation) return current;
-      const { latitude: lat, longitude: lng, accuracy } = pos.coords;
-      // 隱藏地點用這次的座標重新比對，比對完才考慮重用查過的地名
-      const hit = matchPrivacyZone(loadRealWorldSettings().location.zones, lat, lng, accuracy);
-      if (hit) {
-        result = { kind: "zone", zoneName: hit.zone.name, maybe: hit.maybe, at: Date.now() };
-      } else if (!(accuracy <= MAX_ACCURACY_M)) {
-        result = { kind: "fail", reason: "定位誤差太大，先用填的城市", at: Date.now() };
-      } else {
-        const place = await lookupPlace(lat, lng, gen, opts.fresh === true);
-        if (gen !== generation) return current;
-        result = { kind: "place", ...place, at: Date.now() };
-      }
+      if (stale()) return current;
+      result = await resolvePosition(pos, gen, opts.fresh === true);
     } catch (err) {
-      result = { kind: "fail", reason: err instanceof Error ? err.message : "暫時拿不到定位", at: Date.now() };
+      result = failed(err);
     }
-    if (gen !== generation) return current;
+    if (stale()) return current;
     setCurrent(result);
     return result;
   })();
-  const created: Job = { promise, deadlineAt: opts.deadlineAt };
-  job = created;
-  void promise.catch(() => null).finally(() => {
-    if (job === created) job = null;
-  });
+  void track(created);
   return created;
 }
 
 /** 重新定位一次（排程、設定頁用）。已有定位在跑就共用。功能關著直接清空；查到一半設定改了就丟掉結果。
  *  background：排程呼叫時傳 true，沒授權就不定位（不跳授權）。fresh：手動重新定位，不重用查過的地名。 */
 export function refreshUserLocation(opts?: { background?: boolean; fresh?: boolean }): Promise<LocationResult | null> {
-  if (job) return job.promise;
+  // 手動重新定位時，卡住的那次不等
+  if (job && (opts?.background || Date.now() - job.startedAt < STUCK_MS)) return job.promise;
   return startJob({ background: opts?.background, fresh: opts?.fresh, deadlineAt: null }).promise;
 }
 
@@ -265,8 +378,8 @@ export async function locationForTurn(characterId: string, budgetMs = TURN_BUDGE
   if (gen !== generation || !locationVisibleTo(loadRealWorldSettings(), characterId)) return null;
   if (!settled.done) return recentResult();
   const r = settled.value;
-  // 共用到的可能是背景排程直接交回的舊結果：一樣只收 10 分鐘內的
-  return r && r.kind !== "fail" && Date.now() - r.at <= TURN_STALE_MS ? r : null;
+  // 這次沒拿到，或共用到背景排程交回的舊結果：一樣只收 10 分鐘內的
+  return r && r.kind !== "fail" && Date.now() - r.at <= TURN_STALE_MS ? r : recentResult();
 }
 
 // ── 離開／回到隱藏地點（只記地點名字與時間，不記座標） ──
@@ -323,18 +436,21 @@ function agoText(ms: number): string {
 }
 
 /** 這輪結果搭配的進出說明；結果和紀錄對不上（例如晚到的結果已經改了紀錄）或超過 2 小時就不說。 */
-export function presencePhrase(s: RealWorldSettings, r: LocationResult | null, now = Date.now()): { kind: "left" | "returned"; text: string } | null {
+export function presencePhrase(s: RealWorldSettings, r: LocationResult | null, now = Date.now()): { kind: "left" | "returned" | "out"; text: string } | null {
   const note = readPresence();
   if (!note || !r || r.kind === "fail" || note.from === null) return null;
   const names = new Set(s.location.zones.map(z => z.name));
-  if (now - note.since > PRESENCE_WINDOW_MS || now < note.since) return null;
+  if (now < note.since) return null;
+  // 出門久了：r 是這一輪剛拿到的位置，還在外面才說；不報出門多久
+  const stillOut = r.kind === "place" && note.zone === "" && note.from && names.has(note.from) ? { kind: "out" as const, text: `還在外面，沒有回${note.from}` } : null;
+  if (now - note.since > PRESENCE_WINDOW_MS) return stillOut;
   const gap = note.since - note.fromSeen;
   const sure = gap >= 0 && gap <= 30 * 60 * 1000;
   // 轉換大約發生在最後一次看到前一個狀態與第一次看到新狀態之間
   const at = note.since - Math.max(0, gap) / 2;
   if (r.kind === "place" && note.zone === "" && note.from && names.has(note.from)) {
     if (sure) return { kind: "left", text: now - at < 3 * 60 * 1000 ? `剛離開${note.from}附近` : `${agoText(now - at)}離開${note.from}附近` };
-    if (now - note.fromSeen > PRESENCE_WINDOW_MS) return null;
+    if (now - note.fromSeen > PRESENCE_WINDOW_MS) return stillOut;
     return { kind: "left", text: `已經離開${note.from}附近（${agoText(now - note.fromSeen)}還在）` };
   }
   if (r.kind === "zone" && note.zone === r.zoneName && note.from === "" && names.has(r.zoneName)) {
@@ -352,10 +468,24 @@ export function formatPlace(r: Extract<LocationResult, { kind: "place" }>, preci
   return base;
 }
 
-/** 天氣跟著定位：只拿城市名，在隱藏地點或失敗時回空（用填的城市）。r 沒給就用記憶體裡的結果。 */
+/** 定位開著時角色會知道哪些 */
+export const locationShare = (s: RealWorldSettings): LocationShare => s.location.share ?? { ...LOCATION_SHARE_ALL, weather: s.location.weatherFollow };
+
+/** 天氣跟著定位：只拿城市名；在隱藏地點用那裡的城市（還沒查到就回空，用填的城市）。r 沒給就用記憶體裡的結果。 */
 export function locatedWeatherCity(s: RealWorldSettings, r: LocationResult | null = getLocationResult()): string {
-  if (!s.location.enabled || !s.location.weatherFollow) return "";
+  if (!s.location.enabled || !locationShare(s).weather) return "";
+  if (r?.kind === "zone") return s.location.zones.find(zone => zone.name === r.zoneName)?.city ?? "";
   return r?.kind === "place" ? r.city : "";
+}
+
+/** 沒有這一輪的定位時查天氣用的城市：填的城市，沒填就第一個查到城市的隱藏地點 */
+export function homeWeatherCity(s: RealWorldSettings): string {
+  return s.user.city.trim() || (s.location.enabled && locationShare(s).weather ? s.location.zones.find(zone => zone.city)?.city ?? "" : "");
+}
+
+/** 提示詞可以寫出來的「使用者在哪個地方」（不是這一輪的定位）。定位開著、又不想讓角色知道在哪裡時，只給虛擬地名 */
+export function userPlaceLabel(s: RealWorldSettings): string {
+  return s.user.virtualName || (s.location.enabled && !locationShare(s).where ? "" : s.user.city);
 }
 
 /** 比城市名用：臺／台、去掉市縣區等字尾、忽略大小寫空白。 */
@@ -363,16 +493,20 @@ function cityKeyLoose(name: string): string {
   return name.trim().toLowerCase().replace(/臺/g, "台").replace(/\s+/g, "").replace(/(市|縣|區|都|府|省|city|county)$/i, "");
 }
 
-/** 離開平常所在地：定位到的城市和填的真實城市不同（填了才比）；國家不同算出國。r 沒給就用記憶體裡的結果。 */
+/** 平常會待的城市：每個隱藏地點的城市，加上自己填過的城市。在這些城市之間移動不算出遠門 */
+function usualPlaces(s: RealWorldSettings): { cities: string[]; countries: string[] } {
+  const cities = [s.user.city, ...s.location.zones.map(zone => zone.city ?? "")].map(cityKeyLoose).filter(Boolean);
+  const countries = [readGeoCache(s.user.city)?.country ?? "", ...s.location.zones.map(zone => zone.country ?? "")].map(cityKeyLoose).filter(Boolean);
+  return { cities: [...new Set(cities)], countries: [...new Set(countries)] };
+}
+
+/** 離開平常所在地：不在任何一個平常的城市；國家也都不同算出國。一個平常的城市都不知道就不判斷。r 沒給就用記憶體裡的結果。 */
 export function awayFromHome(s: RealWorldSettings, r: LocationResult | null = getLocationResult()): { away: boolean; abroad: boolean } {
-  if (!s.location.enabled || r?.kind !== "place" || !s.user.city.trim() || !r.city) return { away: false, abroad: false };
-  const a = cityKeyLoose(r.city);
-  const b = cityKeyLoose(s.user.city);
-  const away = !!a && !!b && !a.includes(b) && !b.includes(a);
-  if (!away) return { away: false, abroad: false };
-  const homeCountry = readGeoCache(s.user.city)?.country ?? "";
-  const abroad = !!homeCountry && !!r.country && cityKeyLoose(homeCountry) !== cityKeyLoose(r.country);
-  return { away, abroad };
+  if (!s.location.enabled || r?.kind !== "place") return { away: false, abroad: false };
+  const { cities, countries } = usualPlaces(s), here = cityKeyLoose(r.city), land = cityKeyLoose(r.country);
+  const abroad = !!land && countries.length > 0 && !countries.includes(land);
+  if (!here || !cities.length) return { away: abroad, abroad };
+  return { away: abroad || !cities.some(city => here.includes(city) || city.includes(here)), abroad };
 }
 
 export function locationVisibleTo(s: RealWorldSettings, characterId: string): boolean {
@@ -381,25 +515,27 @@ export function locationVisibleTo(s: RealWorldSettings, characterId: string): bo
 }
 
 /** 給提示詞的一句；不能看、沒結果或失敗回空。r 是這一輪取得的結果（不從記憶體另外讀）。
- *  填了虛擬地名時不帶查到的細節（隱藏地點名字照用）。 */
+ *  只寫她選了要給的：出門和回來、去外地和出國、現在在哪裡各自獨立，關掉的不從別句帶出來。
+ *  填了虛擬地名時不帶查到的細節（隱藏地點名字照用），離開平常的城市才恢復。 */
 export function buildUserLocationLine(s: RealWorldSettings, characterId: string, userName: string, r: LocationResult | null, now = Date.now()): string {
   if (!locationVisibleTo(s, characterId)) return "";
   if (!r || r.kind === "fail") return "";
+  const share = locationShare(s);
   const tail = `（只是參考，以${userName}說的為準）`;
-  const moved = presencePhrase(s, r, now);
+  const moved = share.outings ? presencePhrase(s, r, now) : null;
+  const line = (text: string) => text ? `${userName}現在的定位：${text}${tail}` : "";
   if (r.kind === "zone") {
-    if (moved?.kind === "returned") return `${userName}現在的定位：${r.maybe ? "可能" : ""}${moved.text}${tail}`;
-    return `${userName}現在的定位：${r.maybe ? "可能" : ""}在${r.zoneName}附近${tail}`;
+    const maybe = r.maybe ? "可能" : "";
+    if (moved?.kind === "returned") return line(`${maybe}${moved.text}`);
+    return share.where ? line(`${maybe}在${r.zoneName}附近`) : "";
   }
-  const leftNote = moved?.kind === "left" ? moved.text : "";
+  const leftNote = moved && moved.kind !== "returned" ? moved.text : "";
   const { away, abroad } = awayFromHome(s, r);
-  // 在平常的城市又填了虛擬地名：不帶查到的細節（只說離開了哪個隱藏地點）；離開平常所在地時虛擬地名先不套用
-  if (s.user.virtualName && !away) return leftNote ? `${userName}現在的定位：${leftNote}${tail}` : "";
-  const place = formatPlace(r, s.location.precision);
-  if (!place) return leftNote ? `${userName}現在的定位：${leftNote}${tail}` : "";
-  const where = abroad ? `${r.country ? `${r.country}的` : ""}${place}` : place;
-  const note = abroad ? "，正在國外" : away ? "，不在平常住的城市（在外地）" : "";
-  return `${userName}現在的定位：在${where}一帶${note}${leftNote ? `，${leftNote}` : ""}${tail}`;
+  const trip = !share.trips ? "" : abroad ? "正在國外" : away ? "不在平常住的城市（在外地）" : "";
+  const place = share.where && !(s.user.virtualName && !away) ? formatPlace(r, s.location.precision) : "";
+  // 出了遠門就不用再說「還沒回家附近」
+  const note = trip && moved?.kind === "out" ? "" : leftNote;
+  return line([place ? `在${abroad && share.trips && r.country && r.country !== place ? `${r.country}的` : ""}${place}一帶` : "", trip, note].filter(Boolean).join("，"));
 }
 
 /** 設定頁用：讀一次座標，當作隱藏地點的中心（不查地圖）。誤差太大就拒絕，免得圈設錯地方。 */
@@ -414,7 +550,12 @@ export async function captureZoneCenter(): Promise<{ lat: number; lng: number; a
 export function resetLocationStateForTests(): void {
   current = null;
   job = null;
+  declined = false;
+  lastSuccessAt = 0;
+  lastFailure = null;
   lookupCache = null;
   presence = undefined;
+  zoneTriedAt.clear();
+  fillingZones = null;
   generation += 1;
 }

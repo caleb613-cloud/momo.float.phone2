@@ -7,6 +7,8 @@
 // 圖片／語音等富媒體在 LINE 上以文字描述代替（LINE 圖片訊息要公開網址，v1 不做）。
 // 對方傳來的圖片：經服務端取回、壓縮後照手機傳圖存進聊天，看得懂圖的模型就看得到。
 
+import { serverErrorText } from "./server-error-text";
+import { settleChatMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
 import { type LineBotConfig, saveLineServerConfig } from "./line-storage";
 import { createOrGetSession, loadChatMessages, loadChatSessions, pushChatMessage, getLatestCharacterStateValues } from "./chat-storage";
@@ -159,7 +161,7 @@ async function sendLineMessages(
         if (res.ok) return;
         // replyToken 過期／已用過：改走 Push，不丟訊息。
         if (res.error !== "invalid_reply_token") {
-            throw new Error(`LINE 回覆失敗: ${res.error || res.message || "unknown"}`);
+            throw new Error(`LINE 回覆失敗: ${serverErrorText(res.error || res.message)}`);
         }
     }
     const pushRes = await postLineAction({
@@ -170,7 +172,23 @@ async function sendLineMessages(
         token: bot.channelAccessToken,
     });
     if (!pushRes.ok) {
-        throw new Error(`LINE 推送失敗: ${pushRes.error || pushRes.message || "unknown"}`);
+        throw new Error(`LINE 推送失敗: ${serverErrorText(pushRes.error || pushRes.message)}`);
+    }
+}
+
+/** 伺服器說 Bot 對不上或還認不出來：帶著要怎麼補的說明 */
+class LineDeniedError extends Error {
+    constructor(message: string, readonly retry: boolean) { super(message); }
+}
+
+function parseLineDenied(text: string): LineDeniedError | null {
+    try {
+        const data = JSON.parse(text) as { error?: string; message?: string };
+        if (!data.message || !/^line_(token_missing|token_mismatch|bot_unknown|verify_unavailable)$/.test(data.error || "")) return null;
+        // 還認不出來和 LINE 暫時問不到，之後會自己好，輪詢不要停
+        return new LineDeniedError(data.message, data.error === "line_bot_unknown" || data.error === "line_verify_unavailable");
+    } catch {
+        return null;
     }
 }
 
@@ -178,7 +196,9 @@ async function pollLineInbox(channelAccessToken: string, signal?: AbortSignal): 
     const res = await fetch(`/api/line?action=poll&token=${encodeURIComponent(channelAccessToken)}`, { signal });
     if (!res.ok) {
         const text = await res.text().catch(() => "");
-        throw new Error(`poll ${res.status}: ${text.slice(0, 200)}`);
+        const denied = parseLineDenied(text);
+        if (denied) throw denied;
+        throw new Error(serverErrorText(text.slice(0, 200), res.status));
     }
     return res.json() as Promise<LinePollResponse>;
 }
@@ -218,15 +238,15 @@ export async function fetchLineServerConfig(channelAccessToken: string): Promise
 }
 
 /** 設定頁：把白名單寫回服務端。 */
-export async function saveLineWhitelistRemote(channelAccessToken: string, whitelist: string[]): Promise<boolean> {
+export async function saveLineWhitelistRemote(channelAccessToken: string, whitelist: string[]): Promise<{ ok: boolean; message?: string }> {
     const res = await postLineAction({ action: "save-config", whitelist, token: channelAccessToken });
-    return !!res.ok;
+    return { ok: !!res.ok, message: res.message };
 }
 
 /** 設定頁：清除已鎖定的擁有者，下一位傳訊者會重新鎖定。 */
-export async function resetLineOwnerRemote(channelAccessToken: string): Promise<boolean> {
+export async function resetLineOwnerRemote(channelAccessToken: string): Promise<{ ok: boolean; message?: string }> {
     const res = await postLineAction({ action: "reset-owner", token: channelAccessToken });
-    return !!res.ok;
+    return { ok: !!res.ok, message: res.message };
 }
 
 // ── 處理一則佇列裡的 LINE 訊息 ───────────────────────────────
@@ -361,6 +381,7 @@ async function handleIncomingLineMessage(
         }
         notifyUI(session.id);
         // 與手機內私聊回覆後相同的背景收尾（心情、日程花費結算），各自有開關與節流
+        settleChatMemory(bot.characterId);
         void assessMood(bot.characterId, session.id);
         void settleCharWalletSchedule(bot.characterId);
 
@@ -429,6 +450,7 @@ export async function runLineLoop(
     onStatusChange: (status: "running" | "error", message?: string) => void,
 ): Promise<void> {
     let consecutiveErrors = 0;
+    let waiting = false;
     onStatusChange("running");
 
     while (!signal.aborted) {
@@ -436,6 +458,7 @@ export async function runLineLoop(
             const data = await pollLineInbox(bot.channelAccessToken, signal);
             if (signal.aborted) break;
             consecutiveErrors = 0;
+            if (waiting) { waiting = false; onStatusChange("running"); }
 
             if (data.config) {
                 saveLineServerConfig({
@@ -461,8 +484,14 @@ export async function runLineLoop(
             }
         } catch (err: unknown) {
             if (signal.aborted) break;
-            consecutiveErrors++;
             const errMsg = err instanceof Error ? err.message : String(err);
+            if (err instanceof LineDeniedError) {
+                waiting = true;
+                onStatusChange("error", errMsg);
+                if (!err.retry) return;
+            } else {
+                consecutiveErrors++;
+            }
             console.warn(`[LineBridge] poll error (${consecutiveErrors}):`, errMsg);
 
             if (consecutiveErrors >= 5) {

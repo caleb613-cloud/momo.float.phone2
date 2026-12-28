@@ -147,7 +147,7 @@
   background: #f2b184;
   box-shadow: 0 0 0 1.5px rgb(24 26 38 / 42%);
   color: #1c2745 !important;
-  font: 600 calc(10.5px * var(--app-text-scale, 1))/calc(16px * var(--app-text-scale, 1)) var(--sky-num, var(--float-body)) !important;
+  font: var(--float-weight, 400) calc(10.5px * var(--app-text-scale, 1))/calc(16px * var(--app-text-scale, 1)) var(--sky-num, var(--float-body)) !important;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
   text-align: center;

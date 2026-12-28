@@ -21,27 +21,6 @@ export type UserIdentity = {
     customSettings: string;
 };
 
-const DEFAULT_IDENTITIES: UserIdentity[] = [
-    {
-        id: "identity-1",
-        name: "李斯特",
-        bio: "一個普通的上班族，喜歡在週末去咖啡館看書。",
-        gender: "男",
-        age: "26",
-        occupation: "程式設計師",
-        customSettings: "性格溫和，說話帶有一點理性邏輯。",
-    },
-    {
-        id: "identity-2",
-        name: "匿名使用者",
-        bio: "神秘的過客。",
-        gender: "保密",
-        age: "未知",
-        occupation: "自由職業者",
-        customSettings: "說話簡短，帶有神秘色彩。",
-    }
-];
-
 function fileToDataUrl(file: File, maxSize = 400, quality = 0.8): Promise<string> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -73,13 +52,8 @@ export function UserIdentitySettings() {
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
     useEffect(() => {
-        const saved = loadUserIdentities();
-        if (saved.length > 0) {
-            setIdentitiesRaw(saved);
-        } else {
-            setIdentitiesRaw(DEFAULT_IDENTITIES);
-            saveUserIdentities(DEFAULT_IDENTITIES);
-        }
+        // 只是打開看看：不先放範例，不然會被當成她本人套用到聊天
+        setIdentitiesRaw(loadUserIdentities());
     }, []);
 
     const setIdentities = useCallback((next: UserIdentity[]) => {
@@ -135,7 +109,7 @@ export function UserIdentitySettings() {
     return (
         <div className="flex flex-col gap-6">
             <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">使用者身份</h2>
+                <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">使用者身份</h2>
             </div>
 
             {identities.length === 0 ? (
@@ -143,7 +117,7 @@ export function UserIdentitySettings() {
                     <div className="ui-icon-circle">
                         <User size={24} />
                     </div>
-                    <span className="menu-label font-semibold">沒有身份卡片</span>
+                    <span className="menu-label">沒有身份卡片</span>
                     <span className="menu-desc max-w-[240px]">
                         在這裡管理你的身份資訊，讓角色更了解你。
                     </span>
@@ -171,7 +145,7 @@ export function UserIdentitySettings() {
                             }}
                         >
                             <div className="min-w-0 flex flex-col gap-1">
-                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{identity.name || "未命名身份"}</span>
+                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{identity.name || "未命名身份"}</span>
                                 <span className="menu-desc truncate">{identity.occupation || identity.bio || identity.gender || "未填寫身份資訊"}</span>
                             </div>
                             <div className="flex items-end justify-between gap-2">
@@ -279,7 +253,7 @@ export function UserIdentitySettings() {
                                                     value={identity.name}
                                                     onChange={(e) => updateIdentity(identity.id, { name: e.target.value })}
                                                     placeholder="你希望角色怎麼稱呼你…"
-                                                    className="font-medium"
+                                                    className=""
                                                 />
                                             </div>
                                             <div className="flex flex-col gap-1 w-[90px] shrink-0">

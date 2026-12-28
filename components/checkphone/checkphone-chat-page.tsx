@@ -63,28 +63,28 @@ type ChatTextPart =
 const CHAT_TABS: Array<{ id: ChatTabId; label: string; title: string; description: string; icon: LucideIcon }> = [
   {
     id: "conversations",
-    label: "Chats",
+    label: "聊天",
     title: "Chats",
     description: "Private threads and recent words.",
     icon: MessageCircle,
   },
   {
     id: "groups",
-    label: "Groups",
+    label: "群組",
     title: "Group Chats",
     description: "Shared rooms and loose plans.",
     icon: Users,
   },
   {
     id: "moments",
-    label: "Moments",
+    label: "動態",
     title: "Moments",
     description: "Public traces from the day.",
     icon: Aperture,
   },
   {
     id: "contacts",
-    label: "Contacts",
+    label: "聯絡人",
     title: "Contacts",
     description: "Names and nearby orbits.",
     icon: UserCircle,
@@ -231,7 +231,7 @@ function parseCheckPhoneTimeRank(timeLabel: string): number {
     return makeDate(new Date(todayStart.getTime() - 2 * 86_400_000), beforeYesterdayTime[1], beforeYesterdayTime[2]);
   }
 
-  const weekdayTime = label.match(/^(星期|周)([日一二三四五六])\s*(\d{1,2}):(\d{2})$/);
+  const weekdayTime = label.match(/^(星期|[周週])([日一二三四五六])\s*(\d{1,2}):(\d{2})$/);
   if (weekdayTime) {
     const weekdayMap: Record<string, number> = { 日: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
     const targetDay = weekdayMap[weekdayTime[2]];
@@ -239,7 +239,7 @@ function parseCheckPhoneTimeRank(timeLabel: string): number {
     return makeDate(new Date(todayStart.getTime() - diff * 86_400_000), weekdayTime[3], weekdayTime[4]);
   }
 
-  const weekdayOnly = label.match(/^(星期|周)([日一二三四五六])$/);
+  const weekdayOnly = label.match(/^(星期|[周週])([日一二三四五六])$/);
   if (weekdayOnly) {
     const weekdayMap: Record<string, number> = { 日: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
     const targetDay = weekdayMap[weekdayOnly[2]];
@@ -621,7 +621,7 @@ function CheckPhoneBubbleAvatar({
         alignItems: "center",
         justifyContent: "center",
         fontSize: "calc(13px*var(--app-text-scale,1))",
-        fontWeight: 600,
+        fontWeight: "var(--float-weight, 400)",
         flexShrink: 0,
         visibility: visible ? "visible" : "hidden",
         boxShadow: visible ? "0 6px 14px rgba(82, 88, 123, 0.05)" : "none",
@@ -689,7 +689,7 @@ function CheckPhoneChatComposer() {
             whiteSpace: "nowrap",
           }}
         >
-          Type a message...
+          輸入訊息…
         </span>
         <Smile size={17} strokeWidth={2} style={{ flexShrink: 0 }} />
       </div>
@@ -843,7 +843,7 @@ export function CheckPhoneChatPage({
 
   const subtitle = activeGroup
     ? formatCheckPhoneGroupActivityLabel(activeGroup.activityLabel)
-    : payload?.headerSubtitle || "會話、群聊與朋友圈";
+    : payload?.headerSubtitle || "對話、群聊與朋友圈";
   const homeTitle =
     CHAT_TABS.find((tab) => tab.id === selectedTab)?.title ?? "Chats";
   const homeDescription =
@@ -929,7 +929,7 @@ export function CheckPhoneChatPage({
                       justifyContent: "center",
                       color: "var(--chat-accent)",
                       fontSize: "calc(15px*var(--app-text-scale,1))",
-                      fontWeight: 600,
+                      fontWeight: "var(--float-weight, 400)",
                       flexShrink: 0,
                     }}
                   >
@@ -946,7 +946,7 @@ export function CheckPhoneChatPage({
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
                       fontSize: "calc(15px*var(--app-text-scale,1))",
-                      fontWeight: 500,
+                      fontWeight: "var(--float-weight, 400)",
                       color: "var(--cph-ink)",
                       letterSpacing: "-0.02em",
                     }}
@@ -1083,7 +1083,7 @@ export function CheckPhoneChatPage({
           <div className="cp-chat-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有聊天內容</p>
-            <span className="cp-chat-hint">點重新整理同步會話群聊朋友圈與聯絡人</span>
+            <span className="cp-chat-hint">點重新整理同步對話群聊朋友圈與聯絡人</span>
           </div>
         )}
 
@@ -1124,7 +1124,7 @@ export function CheckPhoneChatPage({
                         fontSize: "calc(30px*var(--app-text-scale,1))",
                         color: "var(--cph-ink)",
                         letterSpacing: "-0.035em",
-                        fontWeight: 500,
+                        fontWeight: "var(--float-weight, 400)",
                         fontStyle: "normal",
                         lineHeight: 0.98,
                       }}
@@ -1224,7 +1224,7 @@ export function CheckPhoneChatPage({
                             justifyContent: "center",
                             fontSize: "calc(18px*var(--app-text-scale,1))",
                             color: "var(--chat-accent)",
-                            fontWeight: "600",
+                            fontWeight: "var(--float-weight, 400)",
                             flexShrink: 0,
                           }}
                       >
@@ -1262,7 +1262,7 @@ export function CheckPhoneChatPage({
                               style={{
                                   fontSize: "calc(14px*var(--app-text-scale,1))",
                                   color: "var(--cph-ink)",
-                                  fontWeight: 600,
+                                  fontWeight: "var(--float-weight, 400)",
                                 flex: "1 1 auto",
                                 minWidth: 0,
                                 display: "-webkit-box",
@@ -1404,7 +1404,7 @@ export function CheckPhoneChatPage({
                             style={{
                                 fontSize: "calc(14px*var(--app-text-scale,1))",
                                 color: "var(--cph-ink)",
-                                fontWeight: 600,
+                                fontWeight: "var(--float-weight, 400)",
                               flex: "1 1 auto",
                               minWidth: 0,
                               display: "-webkit-box",
@@ -1520,7 +1520,7 @@ export function CheckPhoneChatPage({
                             justifyContent: "center",
                               fontSize: "calc(14px*var(--app-text-scale,1))",
                               color: "var(--chat-accent)",
-                              fontWeight: "600",
+                              fontWeight: "var(--float-weight, 400)",
                           }}
                         >
                           {getInitial(item.authorLabel)}
@@ -1536,7 +1536,7 @@ export function CheckPhoneChatPage({
                             style={{
                                 fontSize: "calc(14px*var(--app-text-scale,1))",
                                 color: "var(--cph-ink)",
-                                fontWeight: 600,
+                                fontWeight: "var(--float-weight, 400)",
                             }}
                           >
                             {item.authorLabel}
@@ -1606,7 +1606,7 @@ export function CheckPhoneChatPage({
                               marginLeft: "auto",
                               color: "var(--chat-accent)",
                               fontSize: "calc(13px*var(--app-text-scale,1))",
-                              fontWeight: 500,
+                              fontWeight: "var(--float-weight, 400)",
                               lineHeight: 1,
                             }}
                           >
@@ -1676,7 +1676,7 @@ export function CheckPhoneChatPage({
                                 lineHeight: 1.5,
                               }}
                             >
-                                <strong style={{ fontWeight: 600, color: "var(--chat-accent)" }}>
+                                <strong style={{ fontWeight: "var(--float-weight, 400)", color: "var(--chat-accent)" }}>
                                 {comment.authorLabel}
                               </strong>
                               {comment.replyToLabel ? (
@@ -1691,7 +1691,7 @@ export function CheckPhoneChatPage({
                               {comment.replyToLabel ? (
                                 <strong
                                   style={{
-                                      fontWeight: 600,
+                                      fontWeight: "var(--float-weight, 400)",
                                       color: "var(--chat-accent)",
                                     marginRight: "4px",
                                   }}
@@ -1735,7 +1735,7 @@ export function CheckPhoneChatPage({
                       }}
                     >
                       <Search size={16} strokeWidth={2.1} />
-                      <span>Search contacts...</span>
+                      <span>搜尋聯絡人…</span>
                     </div>
                   {payload.contacts.map((item) => (
                     <article
@@ -1764,7 +1764,7 @@ export function CheckPhoneChatPage({
                           justifyContent: "center",
                             fontSize: "calc(16px*var(--app-text-scale,1))",
                             color: "var(--chat-accent)",
-                            fontWeight: "600",
+                            fontWeight: "var(--float-weight, 400)",
                           flexShrink: 0,
                         }}
                       >
@@ -1792,7 +1792,7 @@ export function CheckPhoneChatPage({
                             style={{
                                 fontSize: "calc(14px*var(--app-text-scale,1))",
                                 color: "var(--cph-ink)",
-                                fontWeight: 600,
+                                fontWeight: "var(--float-weight, 400)",
                               whiteSpace: "normal",
                               overflowWrap: "anywhere",
                             }}
@@ -2169,7 +2169,7 @@ export function CheckPhoneChatPage({
                           }}
                         >
                             {speakerLabel ? (
-                              <span style={{ color: "var(--chat-accent)", fontWeight: 600 }}>
+                              <span style={{ color: "var(--chat-accent)", fontWeight: "var(--float-weight, 400)" }}>
                                 {speakerLabel}
                               </span>
                             ) : null}

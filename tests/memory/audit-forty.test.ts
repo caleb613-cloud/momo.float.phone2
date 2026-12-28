@@ -49,7 +49,7 @@ test("現實橋：去掉外層程式碼框、寫到一半有標示、{payload} �
     reply = { content: "```\n180 元\n```" };
     assert.equal((await runBridge()).entry.processed, "180 元");
     reply = { content: "180", finish: "length" };
-    assert.ok((await runBridge("從 {payload} 留下金額")).entry.actions.includes("加工結果沒寫完"));
+    assert.match((await runBridge("從 {payload} 留下金額")).entry.error ?? "", /加工結果沒寫完/);
     const user = sent.at(-1)!.messages.at(-1)!.content;
     assert.equal(user.split(PAYLOAD).length - 1, 1);
 });

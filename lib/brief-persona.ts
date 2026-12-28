@@ -55,6 +55,7 @@ export async function generateBriefPersonaText(character: Character): Promise<st
     if (result.error || !result.content) {
         throw new Error(result.error || "模型返回了空內容，請重試。");
     }
+    if (result.wasTruncated) throw new Error("這次沒收完整，原本的簡介沒有動，可以再試一次。");
     const brief = unwrapModelFence(result.content).trim();
     if (!brief) throw new Error("模型返回了空內容，請重試。");
     return brief;

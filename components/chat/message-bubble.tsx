@@ -4,13 +4,15 @@ import { Fragment, useState, useEffect, useCallback, useRef, useMemo, memo } fro
 import { findCustomStickerByName, resolveCustomStickerUrl } from "@/lib/custom-sticker-storage";
 import { isMediaStoreRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
-import { ChatMessage, createOrGetSession, loadChatAppSettings, resolveMeetingInviteCardConfig, updateMessageMediaStatus, updateMessageMediaData } from "@/lib/chat-storage";
+import { claimRedPacket, declineRedPacket, settleTransfer } from "@/lib/chat-money";
+import { ChatMessage, createOrGetSession, loadChatAppSettings, resolveMeetingInviteCardConfig, updateMessageMediaData } from "@/lib/chat-storage";
 import { resolveContactCard } from "@/lib/contact-card";
 import { loadCharacters } from "@/lib/character-storage";
 import { CHAT_OPEN_SESSION_EVENT, dispatchOpenAddContact } from "@/lib/chat-notification-events";
 import { ContactCardGenerateFlow } from "@/components/chat/contact-card-generate-flow";
 import { MediaPreviewOverlay } from "@/components/chat/media-preview-overlay";
 import { findStickerByName } from "@/lib/sticker-data";
+import { StickerImage } from "./sticker-image";
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { detectSpeechEmotion } from "@/lib/voice-emotion";
 import { isInvisibleOrWhitespaceOnly } from "@/lib/rich-message-parser";
@@ -37,6 +39,7 @@ import { toCustomAppIconId } from "@/lib/custom-app-types";
 import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import { CustomStatusFrame } from "@/components/chat/custom-status-frame";
 import { FloatInviteCard } from "@/components/chat/float-invite-card";
+import { inviteBubbleText } from "@/lib/float-invites";
 import { CHAT_PLUGIN_SLOTS_CHANGED_EVENT, getChatPluginRuntime } from "@/lib/chat-plugin-runtime";
 
 interface MessageBubbleProps {
@@ -137,7 +140,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
             if (msg.mediaType?.startsWith("plugin:")) {
                 return <PluginKindBubble msg={msg} kind={msg.mediaType.slice("plugin:".length)} />;
             }
-            const textBubble = <TextBubble content={displayContent ?? msg.content} onActionSelect={onActionSelect} defaultTranslationExpanded={defaultTranslationExpanded} />;
+            const textBubble = <TextBubble content={inviteBubbleText(displayContent ?? msg.content, msg.mediaData?.floatInviteId)} onActionSelect={onActionSelect} defaultTranslationExpanded={defaultTranslationExpanded} />;
             return (
                 <>
                     {textBubble}
@@ -368,7 +371,7 @@ function buildChatHtmlDocument(html: string, inline = false): string {
                 var b=document.body;
                 if(!b)return;
                 var h=Math.max(Math.ceil(b.getBoundingClientRect().height),b.scrollHeight||0,80);
-                window.parent.postMessage({type:"_chat_inline_html_resize",h:h},"*");
+                window.parent.postMessage({type:"_chat_inline_html_resize",h:h,w:Math.max(b.scrollWidth||0,document.documentElement.scrollWidth||0)},"*");
             };
             window.addEventListener("load",send);
             if(window.ResizeObserver&&document.body){new ResizeObserver(function(){n=0;send();}).observe(document.body);}
@@ -394,12 +397,17 @@ function ChatHtmlInlineFrame({
 }) {
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const [height, setHeight] = useState(240);
+    // 自己寫死寬度、比泡泡寬的卡片：照原寬排好再等比縮進來（只量一次，免得寬度互相追著跑）
+    const [fit, setFit] = useState<{ width: number; scale: number } | null>(null);
+    const fitChecked = useRef(false);
     const [expanded, setExpanded] = useState(false);
     const allowFullscreen = variant !== "offline";
     const srcDoc = useMemo(() => buildChatHtmlDocument(html, true), [html]);
 
     useEffect(() => {
         setHeight(240);
+        setFit(null);
+        fitChecked.current = false;
     }, [srcDoc]);
 
     useEffect(() => {
@@ -408,6 +416,12 @@ function ChatHtmlInlineFrame({
             if (iframeRef.current && e.source !== iframeRef.current.contentWindow) return;
             if (e.data.type === "_chat_inline_html_resize" && typeof e.data.h === "number") {
                 setHeight(Math.max(80, Math.ceil(e.data.h)));
+                const frame = iframeRef.current;
+                if (frame?.closest(".chat-bubble-html-preview") && frame.clientWidth && !fitChecked.current) {
+                    fitChecked.current = true;
+                    const width = Math.min(Number(e.data.w) || 0, 960);
+                    if (width > frame.clientWidth + 4) setFit({ width, scale: frame.clientWidth / width });
+                }
             }
             if (e.data.type === "_chat_action" && typeof e.data.text === "string") {
                 onActionSelect?.(e.data.text);
@@ -418,13 +432,16 @@ function ChatHtmlInlineFrame({
     }, [onActionSelect]);
 
     return (
-        <div className="chat-html-inline" data-chat-html-inline="" data-variant={variant}>
+        <div className="chat-html-inline" data-chat-html-inline="" data-variant={variant}
+            style={fit ? { height: `min(${Math.round(height * fit.scale)}px, 36vh, 340px)` } : undefined}>
             <iframe
                 ref={iframeRef}
                 className="chat-html-inline-frame"
                 srcDoc={srcDoc}
                 title="AI 生成互動內容"
-                style={{ height }}
+                style={fit
+                    ? { height, width: fit.width, maxWidth: "none", maxHeight: `calc(min(36vh, 340px) / ${fit.scale})`, transform: `scale(${fit.scale})`, transformOrigin: "0 0" }
+                    : { height }}
             />
             {allowFullscreen ? (
                 <button
@@ -1135,7 +1152,7 @@ function buildAppCardSrcDoc(html: string): string {
     const safeHtml = stripAppCardExecutableHtml(html);
     if (/<html[\s>]/i.test(safeHtml)) return safeHtml;
     return `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-TW">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
@@ -1750,16 +1767,7 @@ function StickerBubble({ msg, characterId }: { msg: ChatMessage; characterId?: s
 
     const imgUrl = d?.stickerUrl || resolvedUrl;
     if (imgUrl) {
-        return (
-            <div className="chat-sticker chat-sticker-image sticker-bounce p-1">
-                <img
-                    src={imgUrl}
-                    alt={label || "表情包"}
-                    className="w-[120px] h-[120px] object-contain"
-                    style={{ WebkitTouchCallout: 'none', userSelect: 'none', pointerEvents: 'none' }}
-                />
-            </div>
-        );
+        return <StickerImage key={imgUrl} url={imgUrl} label={label || "表情包"} />;
     }
     // 2. Fallback: look up emoji from built-in sticker data
     const matched = label ? findStickerByName(label) : undefined;
@@ -1801,11 +1809,13 @@ interface MediaDetailModalProps {
     msg: ChatMessage;
     userName: string;
     groupSize?: number;
+    /** 發的人以外有幾個人能領（群紅包退回時用） */
+    eligible?: number;
     onAccept: (updatedMsg: ChatMessage, sysText: string, actionType: string) => void;
     onClose: () => void;
 }
 
-export function MediaDetailModal({ msg, userName, groupSize, onAccept, onClose }: MediaDetailModalProps) {
+export function MediaDetailModal({ msg, userName, eligible, onAccept, onClose }: MediaDetailModalProps) {
     const money = useMoneySymbol(msg.sessionId);
     const d = msg.mediaData;
     const isRedPacket = msg.mediaType === "red_packet";
@@ -1834,50 +1844,30 @@ export function MediaDetailModal({ msg, userName, groupSize, onAccept, onClose }
     const paymentDone = isPaid || isDeclined || d?.status === "canceled";
 
     // Can user act?
-    const canClaimRedPacket = isRedPacket && !isFromUser && !allClaimed && !isDeclined && !alreadyClaimed;
-    const canActTransfer = isTransfer && !isFromUser && !transferDone && isRecipient;
+    const canClaimRedPacket = isRedPacket && !isFromUser && !allClaimed && !isDeclined && !alreadyClaimed && !msg.isRetracted && !d?.declinedBy?.includes(userName);
+    const canActTransfer = isTransfer && !isFromUser && !transferDone && isRecipient && !msg.isRetracted;
     const canActPaymentRequest = isPaymentRequest && !isFromUser && !paymentDone;
 
-    // 拼手氣：隨機分配（二倍均值法）
-    const calcShare = (): number => {
-        const total = d?.amount || 0;
-        const claimedTotal = Object.values(claimedAmounts).reduce((s, v) => s + v, 0);
-        const remaining = total - claimedTotal;
-        const leftCount = totalRecipients - claimedBy.length;
-        if (leftCount <= 1) return Math.round(remaining * 100) / 100;
-        const max = (remaining / leftCount) * 2;
-        const share = Math.max(0.01, Math.random() * max);
-        return Math.round(Math.min(share, remaining - 0.01 * (leftCount - 1)) * 100) / 100;
-    };
-
+    // 已經被處理過（另一邊剛退回、收回）就只關掉，不再動錢
     const handleRedPacketAccept = () => {
-        const share = totalRecipients > 1 ? calcShare() : (d?.amount || 0);
-        const newClaimedBy = [...claimedBy, userName];
-        const newClaimedAmounts = { ...claimedAmounts, [userName]: share };
-        const newAllClaimed = newClaimedBy.length >= totalRecipients;
-        const newStatus = newAllClaimed ? "opened" as const : "pending" as const;
-        const updatedData = { ...d, status: newStatus, claimedBy: newClaimedBy, claimedAmounts: newClaimedAmounts };
-        updateMessageMediaData(msg.id, updatedData);
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}領取了${senderDisplay}的紅包，金額:${share}元`, "accept_red_packet");
+        const change = claimRedPacket(msg, userName, eligible);
+        if (!change) { onClose(); return; }
+        onAccept({ ...msg, mediaData: change.data }, `${userName}領取了${senderDisplay}的紅包，金額:${change.share}元`, "accept_red_packet");
     };
 
     const handleRedPacketDecline = () => {
-        const updatedData = { ...d, status: "declined" as const };
-        updateMessageMediaStatus(msg.id, "declined");
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}退回了${senderDisplay}的紅包`, "decline_red_packet");
+        const change = declineRedPacket(msg, userName, eligible);
+        if (!change) { onClose(); return; }
+        onAccept({ ...msg, mediaData: change.data }, `${userName}退回了${senderDisplay}的紅包`, "decline_red_packet");
     };
 
-    const handleTransferAccept = () => {
-        updateMessageMediaStatus(msg.id, "received");
-        const updatedData = { ...d, status: "received" as const };
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}領取了${senderDisplay}的轉帳`, "accept_transfer");
+    const settle = (accept: boolean) => {
+        const change = settleTransfer(msg, accept);
+        if (!change) { onClose(); return; }
+        onAccept({ ...msg, mediaData: change.data }, `${userName}${accept ? "領取" : "拒收"}了${senderDisplay}的轉帳`, accept ? "accept_transfer" : "decline_transfer");
     };
-
-    const handleTransferDecline = () => {
-        updateMessageMediaStatus(msg.id, "declined");
-        const updatedData = { ...d, status: "declined" as const };
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}拒收了${senderDisplay}的轉帳`, "decline_transfer");
-    };
+    const handleTransferAccept = () => settle(true);
+    const handleTransferDecline = () => settle(false);
 
     const handlePaymentRequestAccept = () => {
         const amount = Number(d?.amount ?? d?.paymentRequestAmountLabel ?? 0);
@@ -1932,6 +1922,7 @@ export function MediaDetailModal({ msg, userName, groupSize, onAccept, onClose }
     if (isRedPacket) {
         if (isDeclined) statusText = "已退回";
         else if (alreadyClaimed && userShare != null) statusText = `你領取了 ${money}${userShare.toFixed(2)}`;
+        else if (d?.declinedBy?.includes(userName)) statusText = "你退回了這個紅包";
         else if (allClaimed) statusText = "紅包已領完";
         else if (isFromUser) statusText = "你發出的紅包";
     } else {

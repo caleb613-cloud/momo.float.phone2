@@ -1,5 +1,6 @@
 "use client";
 
+import { connectionErrorText } from "@/lib/connection-error-text";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   AlertTriangle,
@@ -46,6 +47,8 @@ import {
   describeImportErrors,
   downloadBackupBlob,
   formatBytes,
+  BackupIncompleteError,
+  describeBackupGaps,
   importBackupBlob,
   inspectData,
   readBackupManifest,
@@ -65,7 +68,8 @@ import { isRestorePending } from "@/lib/data-management/restore-pending";
 import { dynamicImageDaysFor, loadDynamicImageRange, saveDynamicImageRange, type DynamicImageRange } from "@/lib/dynamic-image-range";
 import { clearStorageCategory, scanStorageSpace, type StorageCategoryId, type StorageCategoryStat } from "@/lib/storage-space";
 import { isAndroidBrowser, isIOSBrowser } from "@/lib/download-utils";
-import type { BackupManifest, DataModuleId, DataSnapshot, ImportResult, ModuleStats } from "@/lib/data-management/types";
+import { waitForWrites } from "@/lib/durable-table";
+import type { BackupGap, BackupManifest, DataModuleId, DataSnapshot, ImportResult, ModuleStats } from "@/lib/data-management/types";
 
 type PendingImport = {
   file: File;
@@ -270,6 +274,8 @@ function formatTime(value?: string): string {
 type RestartNotice = {
   title: string;
   summary: string;
+  /** 清理後的重開說明另寫：沒有匯入任何東西 */
+  cleared?: boolean;
 };
 
 /**
@@ -280,11 +286,12 @@ type RestartNotice = {
  * 當前頁面不僅看到的還是舊資料，接下來任何一次寫入都會用記憶體裡的舊值把剛恢復的資料
  * 覆蓋掉。以前只用一條 2.2 秒的 toast 提示「請重新整理」，使用者基本看不到，改成彈窗。
  */
-function buildRestartMessage(summary: string): string {
+function buildRestartMessage({ summary, cleared }: RestartNotice): string {
   const standalone = typeof window !== "undefined" && getRuntimePwaDisplayMode() !== "browser";
   const howTo = standalone
     ? "請把 App 完全關掉（在多工畫面往上滑掉），再重新打開。"
     : "請把 App 完全關掉再重開：點下方按鈕，或自己關掉頁面再進來。";
+  if (cleared) return `${summary}\n\n選中的資料已經從本機清掉，但目前頁面還留著舊的暫存資料。${howTo}\n\n重開之前繼續用，清掉的資料可能又被存回來。`;
   return `${summary}\n\n資料已經寫進本機，但目前頁面還在用舊的暫存資料。${howTo}\n\n重開之前繼續用，舊的暫存資料可能會蓋掉剛匯入的內容。`;
 }
 
@@ -298,6 +305,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
   const [pendingExport, setPendingExport] = useState<PendingExport | null>(null);
   const [exportSaving, setExportSaving] = useState(false);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
+  const [incompleteImport, setIncompleteImport] = useState<{ moduleIds: DataModuleId[]; overwrite: boolean; gaps: BackupGap[] } | null>(null);
   const [restartNotice, setRestartNotice] = useState<RestartNotice | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -360,20 +368,26 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     }
   };
 
-  const openRestore = async () => {
-    const next = !showRestore;
-    setShowRestore(next);
-    if (!next) return;
+  const [restoreError, setRestoreError] = useState("");
+  const loadRestoreList = async () => {
     setRestoreLoading(true);
+    setRestoreError("");
     try {
       saveCloudBackupConfig(cloudConfig);
       setRestoreList(await listCloudBackups(cloudConfig));
     } catch (error) {
-      onNotice?.(error instanceof Error ? error.message : "讀取雲端備份列表失敗。");
+      // 沒讀到不等於沒有備份：把原因留在清單的位置
+      setRestoreError(connectionErrorText(error) ?? (error instanceof Error ? error.message : "讀取雲端備份列表失敗。"));
       setRestoreList([]);
     } finally {
       setRestoreLoading(false);
     }
+  };
+
+  const openRestore = () => {
+    const next = !showRestore;
+    setShowRestore(next);
+    if (next) void loadRestoreList();
   };
 
   const confirmRestore = (pending: PendingCloudRestore) => runAction("恢復中", async () => {
@@ -527,9 +541,17 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     setConfirmRequest({ type: "import", moduleIds: selectedImportModules, labels, overwrite });
   };
 
-  const executeImport = (moduleIds: DataModuleId[], overwrite = false) => runAction("匯入中", async () => {
+  const executeImport = (moduleIds: DataModuleId[], overwrite = false, allowGaps = false) => runAction("匯入中", async () => {
     if (!pendingImport) return "請先選擇備份檔案。";
-    const result: ImportResult = await importBackupBlob(pendingImport.file, moduleIds, { overwrite });
+    let result: ImportResult;
+    try {
+      result = await importBackupBlob(pendingImport.file, moduleIds, { overwrite, allowGaps });
+    } catch (error) {
+      // 備份少了東西：什麼都還沒寫，讓使用者看過再決定
+      if (!(error instanceof BackupIncompleteError)) throw error;
+      setIncompleteImport({ moduleIds, overwrite, gaps: error.gaps });
+      return;
+    }
     const importedCount = result.added + result.overwritten;
     if (importedCount === 0 && result.errors.length > 0) {
       throw new Error(`匯入失敗：${describeImportErrors(result.errors)}`);
@@ -556,7 +578,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       void handlePersist();
       return;
     }
-    void runAction("更新保護", async () => "瀏覽器不允許網頁主動關閉持久化保護，請在瀏覽器的網站設定中撤銷或清除站點資料。");
+    void runAction("更新保護", async () => "瀏覽器不允許網頁主動關閉持久化保護，請在瀏覽器的網站設定中撤銷或清除網站資料。");
   };
 
   const handleClearSelected = () => {
@@ -572,7 +594,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     const result = await clearModules(moduleIds);
     setSelectedClearModules([]);
     const errorNote = result.errors.length > 0 ? `，另有 ${result.errors.length} 個錯誤` : "";
-    setRestartNotice({ title: "清理完成，請把 App 完全關掉再重開", summary: `已清理 ${result.removed} 項${errorNote}。` });
+    setRestartNotice({ title: "清理完成，請把 App 完全關掉再重開", summary: `已清理 ${result.removed} 項${errorNote}。`, cleared: true });
   });
 
   const executeMediaMaintenance = () => runAction("媒體清理中", async () => {
@@ -725,7 +747,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
         </div>
       </div>
 
-      <div className="data-section settings-section">
+      <div id="data-cloud-backup" className="data-section settings-section">
         <DataSectionTitle>雲端備份</DataSectionTitle>
         <div className="menu-group">
           <div className="menu-item data-readonly-item">
@@ -793,7 +815,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
 
             {showRestore && (
               <div className="data-cloud-restore">
-                <div className="data-cloud-status">恢復會合並寫入：同 ID 以雲端為準，本機額外資料會保留。</div>
+                <div className="data-cloud-status">恢復時會合併資料：同 ID 以雲端為準，本機額外資料會保留。</div>
                 {busy === "恢復中" ? (
                   <div className="data-cloud-progress" role="status">
                     <div className="data-cloud-progress-track">
@@ -805,6 +827,13 @@ export function DataManagement({ onNotice }: DataManagementProps) {
                   </div>
                 ) : restoreLoading ? (
                   <div className="data-cloud-status"><Loader2 size={14} className="animate-spin" /> 讀取雲端備份…</div>
+                ) : restoreError ? (
+                  <div className="data-cloud-result is-err" role="alert">
+                    讀不到雲端備份，備份還在不在現在看不出來。{restoreError}
+                    <div style={{ marginTop: 8 }}>
+                      <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => void loadRestoreList()}>再試一次</button>
+                    </div>
+                  </div>
                 ) : restoreList.length === 0 ? (
                   <div className="data-cloud-status">雲端還沒有備份。</div>
                 ) : (
@@ -1150,11 +1179,11 @@ export function DataManagement({ onNotice }: DataManagementProps) {
             <DataSettingsIcon icon={Trash2} color="#E5484D" />
             <div className="menu-label-group">
               <span className="menu-label">清理模組</span>
-              <span className="menu-desc">已選擇 {selectedClearModules.length} / {DATA_MODULES.length} 個模組，清理前會先嚐試備份</span>
+              <span className="menu-desc">已選擇 {selectedClearModules.length} / {DATA_MODULES.length} 個模組。清理不會自動備份，請先匯出</span>
             </div>
             <div className="menu-right data-inline-actions">
               <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => setSelectedClearModules([])}>
-                清空
+                取消勾選
               </button>
             </div>
           </div>
@@ -1198,7 +1227,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
                   ? "將按規則壓縮/清理過期動態媒體：4 天以上壓縮圖片，7 天以上清理聊天圖片、朋友圈/小紅書真實圖和本機音樂，並清理確定無引用的舊主題素材。桌布、圖示、dock、字型等仍在引用的常駐資源不會刪除。是否繼續？"
                   : confirmRequest.type === "orphan-theme"
                     ? "將掃描目前仍被引用的主題素材，只刪除確定無引用的舊圖片、舊字型、舊 dock、舊圖示皮膚等素材。是否繼續？"
-                    : `清理 ${confirmRequest.labels} 會刪除對應資料。建議先備份。是否繼續？`
+                    : `會從這台裝置刪掉：${confirmRequest.labels}。清理不會自動備份，刪掉後只能用自己匯出的備份檔還原。`
           }
           icon={confirmRequest.type === "export" ? Download : confirmRequest.type === "import" ? Upload : confirmRequest.type === "media-maintenance" ? Archive : AlertTriangle}
           variant={confirmRequest.type === "clear" || confirmRequest.type === "media-maintenance" || confirmRequest.type === "orphan-theme" || (confirmRequest.type === "import" && confirmRequest.overwrite) ? "danger" : "action"}
@@ -1211,8 +1240,22 @@ export function DataManagement({ onNotice }: DataManagementProps) {
                   ? "立即執行"
                   : "確認清理"
           }
+          extraAction={confirmRequest.type === "clear" ? { label: "先匯出備份", onClick: () => handleExport(confirmRequest.moduleIds) } : undefined}
           onConfirm={handleConfirmRequest}
           onCancel={() => setConfirmRequest(null)}
+        />
+      )}
+
+      {incompleteImport && (
+        <ConfirmDialog
+          title="這份備份少了內容"
+          message={`${describeBackupGaps(incompleteImport.gaps)}。手機上的資料還沒有變動，建議換一份完整的備份。`}
+          icon={AlertTriangle}
+          variant="danger"
+          cancelLabel="先不匯入"
+          confirmLabel="照樣匯入"
+          onConfirm={() => { const again = incompleteImport; setIncompleteImport(null); void executeImport(again.moduleIds, again.overwrite, true); }}
+          onCancel={() => setIncompleteImport(null)}
         />
       )}
 
@@ -1237,14 +1280,14 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               <h3 className="modal-title">{restartNotice.title}</h3>
             </div>
             <div className="modal-body" data-ui="modal-body" style={{ textAlign: "left", width: "100%" }}>
-              <p style={{ whiteSpace: "pre-line" }}>{buildRestartMessage(restartNotice.summary)}</p>
+              <p style={{ whiteSpace: "pre-line" }}>{buildRestartMessage(restartNotice)}</p>
             </div>
             <div className="modal-footer" data-ui="modal-footer" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <button
                 type="button"
                 className="ui-btn ui-btn-primary"
                 style={{ width: "100%", whiteSpace: "nowrap" }}
-                onClick={() => window.location.reload()}
+                onClick={() => { void waitForWrites(15_000).finally(() => window.location.reload()); }}
               >
                 <RotateCcw size={16} /> 立即重新開啟
               </button>

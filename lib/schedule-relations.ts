@@ -14,6 +14,17 @@ const MAX_SHARED_LINES = 24;
 const MAX_OTHER_LINES = 24;
 
 const mentions = (text: string | undefined, name: string): boolean => name.length >= 2 && !!text && text.includes(name);
+const escapeName = (name: string): string => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** 明確寫一起做的事才算同行：「和他吃飯」「一起」「約好」。只提到名字、替他準備、瞞著他的都不算。 */
+export function isTogetherItem(text: string, name: string): boolean {
+  if (!mentions(text, name)) return false;
+  const who = escapeName(name);
+  if (new RegExp(`(?:瞞|背|避開|躲|不讓|別讓|不想讓|不告訴|沒告訴|別告訴)[^，。；！？]{0,4}${who}`).test(text)) return false;
+  if (new RegExp(`(?:和|跟|與|陪|約|找)[^，。；！？]{0,6}${who}(?!的(?:禮物|生日|驚喜|事|資料|報告|信|東西)|有關|無關)`).test(text)) return true;
+  return new RegExp(`${who}[^，。；！？]{0,8}(?:一起|一同|同行|約好|約了|相約|碰面|會合)|(?:一起|一同|同行|約好|約了|相約|碰面|會合)[^，。；！？]{0,8}${who}`).test(text);
+}
+
 const itemText = (item: CalendarScheduleItem): string => `${item.title} ${item.location} ${item.detail ?? ""}`;
 const profileText = (c: Character): string => `${c.persona ?? ""}\n${c.personality ?? ""}`;
 
@@ -115,20 +126,21 @@ export function buildRelatedScheduleLines(characterId: string, weekStart: string
   const others: string[] = [];
   for (const person of findScheduleRelatedCharacters(characterId, weekStart)) {
     const items = (loadCalendarWeekPlan("character", person.id, weekStart)?.items ?? [])
-      .filter(item => wanted.has(item.date) && item.kind !== "meetup" && !item.agreed && !userNames.some(name => mentions(`${item.title} ${item.location}`, name)));
+      .filter(item => wanted.has(item.date) && !item.cancelled && item.kind !== "meetup" && !item.agreed && !userNames.some(name => mentions(`${item.title} ${item.location}`, name)));
     for (const item of items) {
-      const line = `${item.date} ${item.startTime}-${item.endTime} ${person.name.trim()}：${item.title.slice(0, 40)}${item.location ? ` @${item.location.slice(0, 20)}` : ""}`;
-      if (mentions(itemText(item), selfName)) shared.push(line);
-      else others.push(line);
+      const when = `${item.date} ${item.startTime}-${item.endTime} ${person.name.trim()}`;
+      if (isTogetherItem(itemText(item), selfName)) shared.push(`${when}：${item.title.slice(0, 40)}${item.location ? ` @${item.location.slice(0, 20)}` : ""}`);
+      // 別人自己的事只給時段：做什麼、在哪裡、為了誰都不寫（可能是瞞著他的）
+      else if (item.availability !== "free") others.push(`${when}：忙`);
     }
   }
   if (shared.length === 0 && others.length === 0) return [];
   return [
     ...(shared.length > 0
-      ? [`別人已經排好、有${selfName}一起的事：`, ...shared.sort().slice(0, MAX_SHARED_LINES), `這些事也要出現在${selfName}的日程裡：日期、開始時間和地點照上面寫，內容換成${selfName}的角度。`]
+      ? [`別人已經排好、有${selfName}一起的事：`, ...shared.sort().slice(0, MAX_SHARED_LINES), `這些事也要出現在${selfName}的日程裡：日期、開始時間和地點照上面寫，內容換成${selfName}的角度。跟${selfName}已經固定的行程撞到時，保留固定的那件，這件不排。`]
       : []),
     ...(others.length > 0
-      ? ["他認識的人那幾天在忙什麼（只用來避免撞在一起，不要寫成他知道的事）：", ...others.sort().slice(0, MAX_OTHER_LINES), "要跟這些人見面或共事時，挑對方有空的時間，或跟對方正在做的事對得上。"]
+      ? ["他認識的人那幾天忙碌的時段（只用來避開，他不知道對方在忙什麼，禁止猜或寫出來）：", ...others.sort().slice(0, MAX_OTHER_LINES), "要跟這些人見面或共事時，挑對方有空的時間。"]
       : []),
   ];
 }

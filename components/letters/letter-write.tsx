@@ -1,14 +1,15 @@
 // components/letters/letter-write.tsx — 寫一封信：我寫慢信給他，或請他寫一封給未來的我。
-// 寄信、請他寫信的流程和聊天資訊頁「寫給未來的信」相同（同一份資料、同一個生成鍵）。
+// 請他寫信同一個角色同時只跑一次；還沒寄出的字離開也留著。
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import {
   SLOW_LETTER_DEFAULT_DELAY, SLOW_LETTER_DELAYS, SLOW_LETTER_MAX_CHARS,
-  localDateString, sendSlowLetter, writeFutureLetter,
+  letterArrivalDay, localDateString, sendSlowLetter, writeFutureLetter,
 } from "@/lib/future-letters";
 import { isGenerationRunning, runGenerationOnce } from "@/lib/generation-runs";
 import { useGenerationFailure, useGenerationRunning } from "@/lib/use-generation-running";
+import { HisLetterDays, HisLettersToggle } from "./his-letters-toggle";
 import { giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
 
 /** 封好的那封：誰寫的、哪天到 */
@@ -65,7 +66,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
       });
       setNote("");
       typed.current.note = "";
-      if (here.current) onSealed({ mode: "his", characterId, date: result.letter.deliverOn, cut: result.cut });
+      if (here.current) onSealed({ mode: "his", characterId, date: letterArrivalDay(result.letter), cut: result.cut });
     } catch (err) {
       setError(err instanceof Error ? err.message : "這次沒寫成，晚點再試");
     }
@@ -77,7 +78,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
     if (result.ok) {
       setBody("");
       typed.current.body = "";
-      onSealed({ mode: "mine", characterId, date: result.letter.deliverOn });
+      onSealed({ mode: "mine", characterId, date: letterArrivalDay(result.letter) });
     } else {
       setSendError(result.error);
     }
@@ -119,7 +120,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
         <>
           <div className="letter-sheet letters-ask">
             <p className="letter-title">請{name}寫一封給未來的信</p>
-            <p className="letters-hint">他自己挑日子，到那天才會寄到</p>
+            <p className="letters-hint">他自己挑日子，那天早上或中午會寄到</p>
             <textarea
               className="letters-paper-input"
               aria-label="想跟他說的話"
@@ -132,6 +133,10 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
           </div>
           {error && <p className="letters-error" role="alert">{error}</p>}
           <button type="button" className="letter-pill" disabled={writing} onClick={() => void askHim()}>{writing ? "寫信中…" : "請他寫"}</button>
+          <div className="letters-auto">
+            <div>他會主動寫信給你<small>跟著回覆一起寫，不多用 API</small><small><HisLetterDays characterId={characterId} /></small></div>
+            <HisLettersToggle characterId={characterId} />
+          </div>
         </>
       )}
     </div>

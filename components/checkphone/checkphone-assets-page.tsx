@@ -353,7 +353,7 @@ export function CheckPhoneAssetsPage({ character, onBack }: CheckPhoneAssetsPage
       )}
 
       <div className="cp-assets-body" ref={bodyRef}>
-        {!loaded && <div className="cp-assets-status">Reading portfolio...</div>}
+        {!loaded && <div className="cp-assets-status">讀取中…</div>}
 
         {loaded && !payload && !loading && (
           <div className="cp-assets-status cp-empty-copy">

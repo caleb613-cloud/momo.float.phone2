@@ -53,10 +53,10 @@ function MonthSheet({ offset, todayIso, itemsByDate, cycleMap, isPromise, select
       <div className="calendar-month-grid">
         {days.map(({ iso, day, weekday, row, lunar, holiday }) => {
           const items = itemsByDate.get(iso) ?? [];
-          const specials = items.filter(isPromise);
+          const specials = items.filter(item => !item.cancelled && isPromise(item));
           const special = specials.find(item => item.kind === "meetup" || item.agreed) ?? specials[0];
           const cycle = cycleMap?.get(iso) ?? null;
-          const plain = items.find(item => !isPromise(item));
+          const plain = items.find(item => item.cancelled || !isPromise(item));
           const holidayLines = holiday ? holidayNameLines(holiday.name) : [];
           return (
             <button
@@ -118,7 +118,7 @@ function DayAgenda({ items, now, isPromise, onEditItem, highlight, highlightRef 
   return (
     <ul className="calendar-agenda-list">
       {items.map(item => {
-        const state = agendaStateOf(item, now);
+        const state = item.cancelled ? "past" : agendaStateOf(item, now);
         const open = openId === item.id;
         return (
           <li key={item.id} className="calendar-agenda-item" data-state={state} data-kind={isPromise(item) && item.kind === "meetup" ? "meetup" : undefined}>
@@ -129,7 +129,7 @@ function DayAgenda({ items, now, isPromise, onEditItem, highlight, highlightRef 
                 <b>{item.title}</b>
                 {item.location ? <small>{item.location}</small> : null}
               </span>
-              <span className="calendar-agenda-now">{state === "now" ? "現在" : state === "past" ? "已結束" : "待開始"}</span>
+              <span className="calendar-agenda-now">{item.cancelled ? "已取消" : state === "now" ? "現在" : state === "past" ? "已結束" : "待開始"}</span>
               <ChevronDown size={16} className="calendar-agenda-chevron" aria-hidden="true" />
             </button>
             {open ? (
@@ -241,10 +241,11 @@ export function CalendarMonthPage({
   const dayItems = itemsByDate.get(selectedIso) ?? [];
   const highlightRef = useRef<HTMLButtonElement>(null);
   // 與下方清單使用同一個時區與起訖判斷，重疊行程分別計數。
-  const elapsed = dayItems.filter(item => agendaStateOf(item, now) === "past").length;
-  const highlight = dayItems.find(item => agendaStateOf(item, now) === "now")
-    ?? dayItems.find(item => agendaStateOf(item, now) === "later")
-    ?? dayItems[dayItems.length - 1];
+  const live = dayItems.filter(item => !item.cancelled);
+  const elapsed = live.filter(item => agendaStateOf(item, now) === "past").length;
+  const highlight = live.find(item => agendaStateOf(item, now) === "now")
+    ?? live.find(item => agendaStateOf(item, now) === "later")
+    ?? live[live.length - 1] ?? dayItems[dayItems.length - 1];
   const status = highlight && agendaStateOf(highlight, now);
 
   return (
@@ -252,7 +253,7 @@ export function CalendarMonthPage({
       <div className="calendar-month-header">
         <div className="calendar-apple-topbar">
           <button type="button" className="calendar-pill-btn calendar-back-btn" onClick={onClose} aria-label="返回桌面">
-            <ChevronLeft size={19} />
+            <ChevronLeft size={24} strokeWidth={1.2} />
           </button>
           <h1 className="calendar-topbar-space">日曆</h1>
           <div className="calendar-topbar-actions">
@@ -261,7 +262,7 @@ export function CalendarMonthPage({
               今天
             </button>
             <button type="button" className="calendar-icon-btn" onClick={onOpenTheme} aria-label="主題與自訂">
-              <Palette size={17} />
+              <Palette size={21} strokeWidth={1.2} />
             </button>
           </div>
         </div>
@@ -280,9 +281,9 @@ export function CalendarMonthPage({
           <div className="calendar-day-summary">
             {highlight ? (
               <>
-                <p aria-label={`${dayItems.length} 條行程，已結束 ${elapsed} 條`}>{elapsed}/{dayItems.length}</p>
+                <p aria-label={`${live.length} 條行程，已結束 ${elapsed} 條`}>{elapsed}/{live.length}</p>
                 <div className="calendar-day-progress" aria-hidden="true">
-                  <span style={{ width: `${elapsed / dayItems.length * 100}%` }} />
+                  <span style={{ width: `${live.length ? elapsed / live.length * 100 : 0}%` }} />
                 </div>
               </>
             ) : null}
@@ -296,7 +297,7 @@ export function CalendarMonthPage({
                   highlightRef.current?.focus({ preventScroll: true });
                 }}
               >
-                <b>{status === "now" ? "進行中" : status === "later" ? "下一個" : "已結束"}</b>
+                <b>{highlight.cancelled ? "已取消" : status === "now" ? "進行中" : status === "later" ? "下一個" : "已結束"}</b>
                 <span>{highlight.startTime}–{highlight.endTime}</span>
                 <strong>{highlight.title}</strong>
                 <ChevronDown size={16} aria-hidden="true" />

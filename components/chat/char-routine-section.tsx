@@ -108,9 +108,9 @@ export function CharRoutineSection({ characterId, accent }: { characterId: strin
           ))}
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
             {routine.busy.length < 6 && (
-              <button type="button" className="ts-12 font-medium" onClick={() => commit({ ...routine, busy: [...routine.busy, { label: "上班", start: "09:00", end: "18:00", days: [1, 2, 3, 4, 5] }] })}>＋ 加忙碌時段</button>
+              <button type="button" className="ts-12" onClick={() => commit({ ...routine, busy: [...routine.busy, { label: "上班", start: "09:00", end: "18:00", days: [1, 2, 3, 4, 5] }] })}>＋ 加忙碌時段</button>
             )}
-            <button type="button" className="ts-12 font-medium" disabled={busy} onClick={() => void generate()}>{busy ? "產生中…" : "依人設產生"}</button>
+            <button type="button" className="ts-12" disabled={busy} onClick={() => void generate()}>{busy ? "產生中…" : "依人設產生"}</button>
             {(routine.sleepStart || routine.busy.length > 0) && (
               <button type="button" className="ts-12 opacity-60" onClick={() => setConfirmClear(true)}>清除</button>
             )}

@@ -1,3 +1,5 @@
+import { PLAIN_TALK_RULE } from "./plain-talk";
+import { toneRule } from "./tone-rule";
 import { getChatImageFromIndexedDB } from "./chat-asset-storage";
 import { nextPaint } from "./next-paint";
 import { userTimeText } from "./user-now-text";
@@ -57,7 +59,7 @@ import {
 } from "./xiaohongshu-types";
 import { resolveCharacterXiaohongshuDisplayName } from "./xiaohongshu-character-profile";
 import { planXiaohongshuCommentIds, toGeneratedCommentRef } from "./xiaohongshu-comment-ids";
-import { normalizeProviderErrorText } from "./provider-error-text";
+import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE, normalizeProviderErrorText } from "./provider-error-text";
 
 type ParsedBlock = {
   title: string;
@@ -169,6 +171,8 @@ function buildXiaohongshuUserNameSet(extraNames: string[] = []): Set<string> {
   const names = [
     resolveUserIdentity()?.name,
     resolveUserIdentity(undefined, "xiaohongshu")?.name,
+    // 她在站內用的暱稱也算她，路人不能拿去用
+    loadXiaohongshuState().profile.nickname,
     ...extraNames,
   ].map(normalizeXiaohongshuAuthorName).filter(Boolean);
   return new Set(names);
@@ -357,13 +361,13 @@ function readReplyTargetField(fields: Record<string, string>, number: number): s
   return fields[`評論${number}回覆物件`];
 }
 
-function parseBlockComments(fields: Record<string, string>, noteId: string, source: "npc" | "character" = "npc"): ParsedLocalComment[] {
+function parseBlockComments(fields: Record<string, string>, noteId: string, source: "npc" | "character" = "npc", herNames: string[] = []): ParsedLocalComment[] {
   const numbers = Object.keys(fields)
     .map(key => /^評論(\d+)作者$/.exec(key)?.[1])
     .filter((value): value is string => Boolean(value))
     .map(Number)
     .sort((a, b) => a - b);
-  const userNames = buildXiaohongshuUserNameSet();
+  const userNames = buildXiaohongshuUserNameSet(herNames);
   const prunedNumbers = new Set<number>();
   const comments: ParsedLocalComment[] = [];
   for (const number of numbers) {
@@ -574,11 +578,11 @@ export function parseXiaohongshuNpcFeed(raw: string): ParsedXiaohongshuNpcFeed {
   return { homeNotes, videoNotes, nearbyNotes };
 }
 
-export function parseXiaohongshuNpcReaction(raw: string, noteId: string): ParsedXiaohongshuNpcReaction {
+export function parseXiaohongshuNpcReaction(raw: string, noteId: string, herNames: string[] = []): ParsedXiaohongshuNpcReaction {
   const blocks = parseBlocks(raw);
   const interaction = blocks.find(block => /使用者筆記互動|互動/.test(block.title)) ?? blocks[0];
   const commentFields = blocks.reduce<Record<string, string>>((acc, block) => ({ ...acc, ...block.fields }), {});
-  const comments = parseBlockComments(commentFields, noteId, "npc").map((comment) => ({
+  const comments = parseBlockComments(commentFields, noteId, "npc", herNames).map((comment) => ({
     authorName: comment.authorName,
     text: comment.text,
     replyTo: comment.replyTo,
@@ -611,7 +615,7 @@ export function parseXiaohongshuNpcReaction(raw: string, noteId: string): Parsed
   };
 }
 
-export function parseXiaohongshuNpcCommentReply(raw: string, noteId: string, fallbackReplyToCommentId?: string): ParsedXiaohongshuNpcCommentReply {
+export function parseXiaohongshuNpcCommentReply(raw: string, noteId: string, fallbackReplyToCommentId?: string, herNames: string[] = []): ParsedXiaohongshuNpcCommentReply {
   const blocks = parseBlocks(raw);
   const fields = blocks.reduce<Record<string, string>>((acc, block) => ({ ...acc, ...block.fields }), {});
   const numbers = Object.keys(fields)
@@ -619,7 +623,7 @@ export function parseXiaohongshuNpcCommentReply(raw: string, noteId: string, fal
     .filter((value): value is string => Boolean(value))
     .map(Number)
     .sort((a, b) => a - b);
-  const userNames = buildXiaohongshuUserNameSet();
+  const userNames = buildXiaohongshuUserNameSet(herNames);
   const prunedNumbers = new Set<number>();
   const comments: ParsedXiaohongshuNpcCommentReply["comments"] = [];
   for (const number of numbers) {
@@ -650,7 +654,7 @@ export function parseXiaohongshuNpcCommentReply(raw: string, noteId: string, fal
   return { comments };
 }
 
-export function parseXiaohongshuNpcMoreComments(raw: string): ParsedXiaohongshuNpcCommentReply {
+export function parseXiaohongshuNpcMoreComments(raw: string, herNames: string[] = []): ParsedXiaohongshuNpcCommentReply {
   const blocks = parseBlocks(raw);
   const fields = blocks.reduce<Record<string, string>>((acc, block) => ({ ...acc, ...block.fields }), {});
   const numbers = Object.keys(fields)
@@ -658,7 +662,7 @@ export function parseXiaohongshuNpcMoreComments(raw: string): ParsedXiaohongshuN
     .filter((value): value is string => Boolean(value))
     .map(Number)
     .sort((a, b) => a - b);
-  const userNames = buildXiaohongshuUserNameSet();
+  const userNames = buildXiaohongshuUserNameSet(herNames);
   const prunedNumbers = new Set<number>();
   const comments: ParsedXiaohongshuNpcCommentReply["comments"] = [];
   for (const number of numbers) {
@@ -880,6 +884,11 @@ function resolveXiaohongshuNpcApiConfig(): ApiConfig | null {
     return configs.find(config => config.id === apiConfigId) ?? null;
   }
   return configs[0] ?? null;
+}
+
+/** 一組都沒有就去建一組；有了但這裡選的那組不在了，才是去重選 */
+function noApiError(): ChatEngineError {
+  return new ChatEngineError(loadApiConfigs().length ? BOUND_API_GONE_MESSAGE : NO_API_MESSAGE);
 }
 
 function hasVisionParts(messages: LLMMessage[]): boolean {
@@ -1235,7 +1244,7 @@ export async function generateXiaohongshuNpcFeed(
   userXiaohongshuName = "",
 ): Promise<XiaohongshuNote[]> {
   const apiConfig = resolveXiaohongshuNpcApiConfig();
-  if (!apiConfig) throw new ChatEngineError("還沒設定可用的 API，請到設定 › API 套用規則。");
+  if (!apiConfig) throw noApiError();
   const prompt = [
     buildXiaohongshuNpcPrompt(
       settings,
@@ -1243,6 +1252,8 @@ export async function generateXiaohongshuNpcFeed(
       { userXiaohongshuName },
     ),
     XIAOHONGSHU_NPC_TONE_LINE,
+    PLAIN_TALK_RULE,
+    toneRule(),
     buildNpcNowLine(),
     formatNpcFeedUserContext(userIpLocation),
     formatFollowedAccountsForPrompt(followedAccounts),
@@ -1269,7 +1280,7 @@ export async function generateXiaohongshuNpcReactionForUserPost(
   settings: XiaohongshuSettings,
 ): Promise<ParsedXiaohongshuNpcReaction> {
   const apiConfig = resolveXiaohongshuNpcApiConfig();
-  if (!apiConfig) throw new ChatEngineError("還沒設定可用的 API，請到設定 › API 套用規則。");
+  if (!apiConfig) throw noApiError();
   const userNames = getUserXiaohongshuNamesFromNote(note);
   const context = [
     buildXiaohongshuNpcPrompt(
@@ -1278,6 +1289,8 @@ export async function generateXiaohongshuNpcReactionForUserPost(
       { userXiaohongshuName: userNames[0], extraReservedNames: userNames },
     ),
     XIAOHONGSHU_NPC_TONE_LINE,
+    PLAIN_TALK_RULE,
+    toneRule(),
     buildNpcNowLine(),
     "<user_xiaohongshu_post>",
     formatXiaohongshuUserPostContext(note),
@@ -1293,7 +1306,7 @@ export async function generateXiaohongshuNpcReactionForUserPost(
     { characterName: "小紅書NPC互動" },
     { appId: "xiaohongshu", appTags: ["xiaohongshu", "npc_user_post"], skipOutputRegex: true },
   );
-  return parseWithDebug(raw, output => parseXiaohongshuNpcReaction(output, note.id), "無法解析小紅書互動內容");
+  return parseWithDebug(raw, output => parseXiaohongshuNpcReaction(output, note.id, userNames), "無法解析小紅書互動內容");
 }
 
 export async function generateXiaohongshuCharacterActivity(
@@ -1360,7 +1373,7 @@ export async function generateXiaohongshuNpcReplyToUserComment(
   targetComment?: XiaohongshuComment,
 ): Promise<ParsedXiaohongshuNpcCommentReply> {
   const apiConfig = resolveXiaohongshuNpcApiConfig();
-  if (!apiConfig) throw new ChatEngineError("還沒設定可用的 API，請到設定 › API 套用規則。");
+  if (!apiConfig) throw noApiError();
   const commentContext = formatXiaohongshuCommentContext(note, userComment, targetComment);
   const userNames = Array.from(new Set([
     ...getUserXiaohongshuNamesFromNote(note),
@@ -1374,6 +1387,8 @@ export async function generateXiaohongshuNpcReplyToUserComment(
       { userXiaohongshuName: userNames[0], extraReservedNames: userNames },
     ),
     XIAOHONGSHU_NPC_TONE_LINE,
+    PLAIN_TALK_RULE,
+    toneRule(),
     buildNpcNowLine(),
     "<xiaohongshu_comment_context>",
     commentContext,
@@ -1389,7 +1404,7 @@ export async function generateXiaohongshuNpcReplyToUserComment(
     { characterName: "小紅書NPC評論回覆" },
     { appId: "xiaohongshu", appTags: ["xiaohongshu", "npc_comment_reply"], skipOutputRegex: true },
   );
-  return parseWithDebug(raw, output => parseXiaohongshuNpcCommentReply(output, note.id, userComment.id), "無法解析小紅書評論回覆");
+  return parseWithDebug(raw, output => parseXiaohongshuNpcCommentReply(output, note.id, userComment.id, userNames), "無法解析小紅書評論回覆");
 }
 
 export async function generateXiaohongshuNpcMoreComments(
@@ -1397,7 +1412,7 @@ export async function generateXiaohongshuNpcMoreComments(
   settings: XiaohongshuSettings,
 ): Promise<ParsedXiaohongshuNpcCommentReply> {
   const apiConfig = resolveXiaohongshuNpcApiConfig();
-  if (!apiConfig) throw new ChatEngineError("還沒設定可用的 API，請到設定 › API 套用規則。");
+  if (!apiConfig) throw noApiError();
   const commentContext = formatXiaohongshuNoteCommentContext(note);
   const userNames = getUserXiaohongshuNamesFromNote(note);
   const prompt = [
@@ -1407,6 +1422,8 @@ export async function generateXiaohongshuNpcMoreComments(
       { userXiaohongshuName: userNames[0], extraReservedNames: userNames },
     ),
     XIAOHONGSHU_NPC_TONE_LINE,
+    PLAIN_TALK_RULE,
+    toneRule(),
     buildNpcNowLine(),
     "<xiaohongshu_note_comment_context>",
     commentContext,
@@ -1422,7 +1439,7 @@ export async function generateXiaohongshuNpcMoreComments(
     { characterName: "小紅書NPC更多評論" },
     { appId: "xiaohongshu", appTags: ["xiaohongshu", "npc_more_comments"], skipOutputRegex: true },
   );
-  return parseWithDebug(raw, parseXiaohongshuNpcMoreComments, "無法解析小紅書評論內容");
+  return parseWithDebug(raw, output => parseXiaohongshuNpcMoreComments(output, userNames), "無法解析小紅書評論內容");
 }
 
 export async function generateXiaohongshuNpcDmReply(input: {
@@ -1433,7 +1450,7 @@ export async function generateXiaohongshuNpcDmReply(input: {
   settings: XiaohongshuSettings;
 }): Promise<ParsedXiaohongshuNpcDmReply> {
   const apiConfig = resolveXiaohongshuNpcApiConfig();
-  if (!apiConfig) throw new ChatEngineError("還沒設定可用的 API，請到設定 › API 套用規則。");
+  if (!apiConfig) throw noApiError();
   const prompt = [
     buildXiaohongshuNpcPrompt(
       input.settings,
@@ -1442,6 +1459,8 @@ export async function generateXiaohongshuNpcDmReply(input: {
     ),
     "",
     XIAOHONGSHU_NPC_TONE_LINE,
+    PLAIN_TALK_RULE,
+    toneRule(),
     buildNpcNowLine(),
     "<xiaohongshu_dm_context>",
     formatXiaohongshuDmContext({ ...input, note: findDmSourceNote(input.messages) }),
@@ -1576,7 +1595,7 @@ export async function previewXiaohongshuPromptPayload(
     context,
     settings,
   );
-  if (!resolved?.apiConfig) throw new ChatEngineError("未配置小紅書 API。");
+  if (!resolved?.apiConfig) throw new ChatEngineError("還沒設定小紅書 API。");
   const messages = assemblePromptPayload(resolved.input);
   if (firstNote && mode !== "activity") {
     const imageDataUrl = resolved.apiConfig.enableImageRecognition ? await resolveNoteImageDataUrl(firstNote) : null;

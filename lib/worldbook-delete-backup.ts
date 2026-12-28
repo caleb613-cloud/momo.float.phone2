@@ -9,6 +9,8 @@ import { loadCharacters } from "./character-storage";
 
 export const WORLD_BOOK_DELETE_KEY = "float_worldbook_delete_v1";
 export const WORLD_BOOK_DELETE_KEEP = 3;
+/** 備份留幾天；之後自動清掉 */
+export const WORLD_BOOK_DELETE_DAYS = 7;
 
 /** 綁定的位置：全域、某個 App、某個角色、某個角色的某個 App */
 type SlotRef = { characterId?: string; appId?: string };
@@ -27,6 +29,17 @@ export function loadWorldBookDeleteRecords(): WorldBookDeleteRecord[] {
   } catch {
     return [];
   }
+}
+
+/** 清掉滿 7 天的刪除備份。只動備份這一份；日期讀不出來的留著 */
+export function purgeWorldBookDeletes(now = Date.now()): WorldBookDeleteRecord[] {
+  const records = loadWorldBookDeleteRecords();
+  const kept = records.filter(record => !(now - Date.parse(record?.at ?? "") >= WORLD_BOOK_DELETE_DAYS * 86_400_000));
+  if (kept.length !== records.length) {
+    if (kept.length) kvSet(WORLD_BOOK_DELETE_KEY, JSON.stringify(kept));
+    else kvRemove(WORLD_BOOK_DELETE_KEY);
+  }
+  return kept;
 }
 
 export function eachSlot(config: BindingConfig): Array<{ ref: SlotRef; slot: BindingSlot }> {

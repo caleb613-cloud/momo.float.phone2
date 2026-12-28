@@ -9,6 +9,8 @@
  *   5. Parse each segment for rich-media markers (direct matching, no placeholders)
  */
 
+import { stripPaceMarks } from "./pace-mark";
+import { stripFeelingMark } from "./feeling-mark";
 import type { ChatMessage } from "./chat-storage";
 import type { StateValue } from "./chat-storage";
 import { parseStateValues, mergeStateValues } from "./state-value-parser";
@@ -16,6 +18,7 @@ import { stripActionShells } from "./action-parser";
 import { stripTextToolDirectives } from "./text-tool-protocol";
 import { splitChatLines, splitParagraphs } from "./chat-bubble-split";
 import { extractHiddenBlock } from "./hidden-blocks";
+import { stripLetterFromReply } from "./letter-tag";
 import {
     formatCustomAppDirectiveSummary,
     getCustomAppDirectiveSyntaxHead,
@@ -652,6 +655,7 @@ function parseSegment(segment: string, parts: ParsedMessagePart[]) {
 
 /** splitLines：線上聊天用，純文字的單換行也拆成下一個氣泡（規則見 chat-bubble-split.ts）。 */
 export function parseAIResponse(rawText: string, previousState: StateValue[], options?: { splitLines?: boolean }): ParsedAIResponse {
+    rawText = stripFeelingMark(stripPaceMarks(rawText)); // 保險：正常在引擎那邊就拿掉了
     const acceptedAvatarRecommendation = /[\[【]\s*接受頭像推薦\s*[\]】]/.test(rawText);
     const declinedAvatarRecommendation = /[\[【]\s*拒絕頭像推薦\s*[\]】]/.test(rawText);
     const characterRemarkMatch = rawText.match(/[\[【]\s*(?:給使用者備註|給你備註|使用者備註)\s*[：:]\s*([^\]】\n]{1,40})\s*[\]】]/);
@@ -705,7 +709,7 @@ export function parseAIResponse(rawText: string, previousState: StateValue[], op
 
     // 2. Extract display-only status panel, then inner monologue
     //    簡體、全形括號、收尾寫錯或漏寫都在這裡認（規則見 hidden-blocks.ts）
-    const status = extractHiddenBlock(actionCleaned, "status");
+    const status = extractHiddenBlock(stripLetterFromReply(actionCleaned), "status");
     const mono = extractHiddenBlock(status.cleaned, "inner");
 
     // 2.1. Collapse residual blank lines left by tag extraction

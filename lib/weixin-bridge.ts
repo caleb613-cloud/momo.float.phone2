@@ -2,6 +2,8 @@
 // WeChat iLink Bot 核心收發邏輯。
 // 所有 iLink 請求通過 /api/weixin 代理轉發（解決 CORS）。
 
+import { serverErrorText } from "./server-error-text";
+import { settleChatMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
 import { type WeixinBotConfig } from "./weixin-storage";
 import { createOrGetSession, loadChatMessages, loadChatSessions, pushChatMessage, getLatestCharacterStateValues } from "./chat-storage";
@@ -822,7 +824,7 @@ async function ilinkCall<T = unknown>(
     });
     if (!res.ok) {
         const text = await res.text().catch(() => "");
-        throw new Error(`proxy ${res.status}: ${text}`);
+        throw new Error(serverErrorText(text, res.status));
     }
     return res.json() as Promise<T>;
 }
@@ -1011,6 +1013,7 @@ async function handleIncomingMessage(
 
     // 5. 通知 chat-room 從 storage 重新載入（格式完整）
     notifyUI(session.id);
+    settleChatMemory(bot.characterId);
 
     // 6. 逐條回覆微信（文字直接發；富媒體卡片先渲染成圖片再發）
     if (weixinOutbox.length === 0) return;

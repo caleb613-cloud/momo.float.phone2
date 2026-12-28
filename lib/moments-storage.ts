@@ -6,10 +6,14 @@ import { loadCharacters } from "./character-storage";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { DEFAULT_MOMENTS_BILINGUAL_PROMPT } from "./bilingual-prompt-defaults";
 import {
-    frequencyIntervalHours,
     GENERATED_NPC_TAG,
-    getAutoPostFrequency,
+    getAutoPostDays,
+    isAutoPostEnabled,
     normalizeAutoPostFields,
+    pickNextPostAt,
+    setAutoPostDaysPatch,
+    setAutoPostEnabledPatch,
+    type MomentsPostDays,
     type MomentsPostFrequency,
 } from "./moments-autopost";
 import { canCharacterSeeMomentPost, getVisibleMomentCommentsForCharacter } from "./character-world-storage";
@@ -296,13 +300,12 @@ export function getOrCreateSchedule(characterId: string): AIMomentSchedule {
     const schedules = loadAIMomentSchedule();
     let entry = schedules.find(s => s.characterId === characterId);
     if (!entry) {
-        // First time: set nextPostAfter to a random time based on config
+        // 第一則也照她設的天數排
         const cfg = loadMomentsConfig();
-        const delayMs = (cfg.postIntervalMinHours * 0.02 + Math.random() * cfg.postIntervalMinHours * 0.08) * 60 * 60 * 1000;
         entry = {
             characterId,
             lastPostTime: 0,
-            nextPostAfter: Date.now() + delayMs,
+            nextPostAfter: pickNextPostAt(getAutoPostDays(cfg, characterId), 0, Date.now()),
         };
         schedules.push(entry);
         saveAIMomentSchedule(schedules);
@@ -316,17 +319,14 @@ export function updateScheduleAfterPost(characterId: string): void {
     if (entry) {
         const cfg = loadMomentsConfig();
         entry.lastPostTime = Date.now();
-        // 依角色的發帖頻率縮放既有的發帖間隔（中＝原間隔）
-        const { min, max } = frequencyIntervalHours(cfg, getAutoPostFrequency(cfg, characterId));
-        const delayMs = (min + Math.random() * (max - min)) * 60 * 60 * 1000;
-        entry.nextPostAfter = Date.now() + delayMs;
+        entry.nextPostAfter = pickNextPostAt(getAutoPostDays(cfg, characterId), entry.lastPostTime, entry.lastPostTime);
         saveAIMomentSchedule(schedules);
     }
 }
 
 /**
- * 使用者剛開啟某角色的自動發帖、或調整頻率時呼叫：
- * 已逾期的排程延到幾小時內（不在開關當下立刻打模型），太遠的拉回新頻率的上限內。
+ * 使用者剛開啟某角色的自動發帖、或改了天數時呼叫：從上次發文的時間照新範圍重排。
+ * 原本排好的還落在新範圍裡就不動；照新範圍已經過期的，排在接下來幾小時內（不在開關當下立刻打模型）。
  */
 export function rescheduleForAutoPostChange(characterId: string): void {
     const schedules = loadAIMomentSchedule();
@@ -334,14 +334,11 @@ export function rescheduleForAutoPostChange(characterId: string): void {
     if (!entry) return; // 沒有排程時，下次輪詢的 getOrCreateSchedule 會給首發延遲
     const cfg = loadMomentsConfig();
     const now = Date.now();
-    const { min, max } = frequencyIntervalHours(cfg, getAutoPostFrequency(cfg, characterId));
-    if (entry.nextPostAfter <= now) {
-        entry.nextPostAfter = now + (min * 0.02 + Math.random() * min * 0.08) * 60 * 60 * 1000;
-    } else if (entry.nextPostAfter > now + max * 60 * 60 * 1000) {
-        entry.nextPostAfter = now + (min + Math.random() * (max - min)) * 60 * 60 * 1000;
-    } else {
-        return;
-    }
+    const days = getAutoPostDays(cfg, characterId);
+    const since = entry.lastPostTime > 0 ? entry.lastPostTime : now;
+    const DAY = 86_400_000;
+    if (entry.nextPostAfter > now && entry.nextPostAfter >= since + days.min * DAY && entry.nextPostAfter <= since + days.max * DAY) return;
+    entry.nextPostAfter = pickNextPostAt(days, entry.lastPostTime, now);
     saveAIMomentSchedule(schedules);
 }
 
@@ -397,7 +394,24 @@ export type MomentsInteractionConfig = {
     autoPostDefaultOn: boolean;
     autoPostEnabledCharacterIds: string[];
     autoPostFrequency: Record<string, MomentsPostFrequency>;
+    autoPostDays?: Record<string, MomentsPostDays>;
 };
+
+/** 改幾位角色的發文天數並重排；範圍不合就不存、回 false。朋友圈設定和「主動功能」頁共用 */
+export function saveAutoPostDays(characterIds: readonly string[], days: MomentsPostDays): boolean {
+    const config = loadMomentsConfig();
+    const patch = setAutoPostDaysPatch(config, characterIds, days);
+    if (!patch) return false;
+    saveMomentsConfig({ ...config, ...patch });
+    for (const id of characterIds) if (isAutoPostEnabled(config, id)) rescheduleForAutoPostChange(id);
+    return true;
+}
+
+export function saveAutoPostEnabled(characterId: string, enabled: boolean): void {
+    const config = loadMomentsConfig();
+    saveMomentsConfig({ ...config, ...setAutoPostEnabledPatch(config, characterId, enabled) });
+    if (enabled) rescheduleForAutoPostChange(characterId);
+}
 
 export const DEFAULT_MOMENTS_CONFIG: MomentsInteractionConfig = {
     postIntervalMinHours: 24,
@@ -415,6 +429,7 @@ export const DEFAULT_MOMENTS_CONFIG: MomentsInteractionConfig = {
     autoPostDefaultOn: false,
     autoPostEnabledCharacterIds: [],
     autoPostFrequency: {},
+    autoPostDays: {},
 };
 
 /** 舊版生成配角自動放進停用名單的角色（帶「配角」標籤），遷移判斷時不算使用者的操作。 */

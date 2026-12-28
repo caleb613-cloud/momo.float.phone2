@@ -173,7 +173,8 @@ test("自拍：帶自己的，附參考圖用法；使用者的額外提示詞�
     dump("2-自拍", "周遠在私聊發自拍，使用者填了額外提示詞「水彩畫風」");
     const [{ who, prompt }] = calls;
     assert.deepEqual(who, ["周遠"]);
-    for (const rule of ["禁止照抄參考圖的姿勢、表情、視線、構圖、背景和打光", "手臂能伸到的距離", "禁止證件照式的正面置中", "跟第 1 張參考圖的畫風一致。禁止換成別種畫風，禁止改成真人"]) assert.ok(prompt.includes(rule), rule);
+    for (const rule of ["禁止照抄參考圖的姿勢、表情、視線、構圖、背景和打光", "手臂能伸到的距離", "禁止證件照式的正面置中", "像真人被手機拍到的照片。參考圖是插畫也一樣：五官、髮型仍要認得出是參考圖裡的人", "禁止正對鏡頭擺姿勢、雙手對稱擺放", "禁止誇張皺眉、噘嘴、擠臉", "禁止棚拍打光、大光圈人像虛化、修圖感", "禁止缺手、多手指，禁止近鏡頭把手放大變形", "禁止杯子、手機、食物比臉還大"]) assert.ok(prompt.includes(rule), rule);
+    assert.doesNotMatch(prompt, /禁止改成真人|髮型和畫風/, "以前那條跟現在要的相反");
     assert.ok(prompt.endsWith("【優先要求】跟上面衝突時以這段為準，包括畫風：\n水彩畫風"));
 });
 
@@ -183,7 +184,7 @@ test("兩人同框：兩張都帶，標號跟實際順序一致，只用一種�
     dump("3-兩人同框", "周遠和林澄合照，兩個人的參考圖畫風不同（OpenAI 相容）");
     const order = (sent: Sent) => { sent.who.forEach((name, index) => assert.match(sent.prompt, new RegExp(`第 ${index + 1} 張：${name}`))); return sent.who; };
     assert.deepEqual([order(calls[0]), calls[0].fields], [["周遠", "林澄"], ["image[]", "image[]"]]);
-    assert.match(calls[0].prompt, /整張只用一種畫風和一套打光，跟第 1 張參考圖的畫風一致；其他人保留自己的五官和髮型.*禁止像拼貼/);
+    assert.match(calls[0].prompt, /像真人被手機拍到的照片。.*每個人五官、髮型仍要認得出.*整張只用一套打光，禁止像拼貼/);
     use({ baseUrl: GOOGLE, model: "gemini-2.5-flash-image" });
     calls = [];
     await draw(description);
@@ -253,6 +254,16 @@ test("沒有參考圖的人：使用者和沒設定的角色不會被套上別�
     // 發圖者沒有參考圖、被拍的人有：重新生成時一樣有開關
     assert.equal(hasCharacterReferenceImage("c_shen"), false);
     assert.equal(hasCharacterReferenceImage("c_shen", "沈以安拍林澄"), true);
+});
+
+test("有人入鏡但沒有參考圖：也帶拍法和像真人；NovelAI 的描述說明不加長", async () => {
+    await draw("周遠靠在欄杆上吃冰，朋友幫他拍", false);
+    assert.match(calls[0].prompt, /【拍法】[\s\S]*【畫風】像真人被手機拍到的照片。/);
+    assert.doesNotMatch(calls[0].prompt, /【參考圖】|參考圖是插畫/);
+    const rule = createBuiltinPreset().prompts.map(item => item.content).find(text => text.includes("### 發照片"))!;
+    assert.match(rule, /手在哪、看哪裡、拍得多近，禁止只寫一個名詞/);
+    saveImageGenerationSettings({ ...loadImageGenerationSettings(), provider: "novelai" });
+    assert.doesNotMatch(adaptPresetFactoryText(rule), /手在哪、看哪裡/);
 });
 
 test("NovelAI：特徵跟著入鏡的人", async () => {

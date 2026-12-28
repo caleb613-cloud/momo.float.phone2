@@ -96,8 +96,8 @@ test("35 回合的夢：第一回到最後一回都在，結尾完整，只按�
       assert.doesNotMatch(last, /由阿澈推進/);
     } else {
       assert.match(last, /由阿澈推進/);
-      assert.match(last, /換動作、換姿勢、換地方/);
-      assert.match(last, /禁止停在上一段的同一個動作、同一個姿勢/);
+      assert.match(last, /照自己的心意帶著走/);
+      assert.match(last, /同一個動作或姿勢可以延續好幾段[\s\S]*禁止為了推進或避免重複，每一段都換動作/);
       if (QUIET.indexOf(round) > 0) assert.ok(last.includes(`已經連續 ${QUIET.indexOf(round) + 1} 次`) || /已經連續 \d+ 次/.test(last));
     }
   }

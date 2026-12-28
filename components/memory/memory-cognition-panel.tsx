@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Check, Edit3, Plus, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { COGNITION_BLOCKS, type CognitionBlockId } from "@/lib/memory-types";
-import { PROFILE_FIELDS, loadCognitionState, loadProfile, saveCognitionBlock, type CognitionItem, type ImpressionProfile } from "@/lib/memory-cognition";
+import { PROFILE_FIELDS, PROFILE_FIELD_MAX, loadCognitionState, loadProfile, saveCognitionBlock, saveProfile, type CognitionItem, type ImpressionProfile, type ProfileFieldId } from "@/lib/memory-cognition";
 
 type Item = CognitionItem;
 type State = Record<CognitionBlockId, Item[]>;
@@ -38,24 +38,93 @@ function ProfileFields({ profile }: { profile: ImpressionProfile }) {
     );
 }
 
-function ImpressionProfileCard({ characterId }: { characterId: string }) {
+const ITEM_TEXT_LIMIT = 200;
+const iconButton = { border: "none", background: "transparent", color: "inherit", display: "flex", padding: 4 } as const;
+
+function TextEditor({ draft, onDraft, onSubmit, onCancel, limit = ITEM_TEXT_LIMIT }: { draft: string; onDraft: (text: string) => void; onSubmit: () => void; onCancel: () => void; limit?: number }) {
+    return (
+        <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6 }}>
+            <input
+                className="ui-input"
+                style={{ flex: 1, minWidth: 0 }}
+                value={draft}
+                maxLength={limit}
+                autoFocus
+                onChange={event => onDraft(event.target.value)}
+                onKeyDown={event => { if (event.key === "Enter") onSubmit(); }}
+            />
+            <button aria-label="確定" onClick={onSubmit} disabled={!draft.trim()} style={iconButton}>
+                <Check size={16} />
+            </button>
+            <button aria-label="取消" onClick={onCancel} style={iconButton}>
+                <X size={16} />
+            </button>
+        </div>
+    );
+}
+
+function ImpressionProfileCard({ characterId, onNotice }: { characterId: string; onNotice: (msg: string) => void }) {
     const [data, setData] = useState<ProfileState | null>(null);
     const [showPrevious, setShowPrevious] = useState(false);
+    const [editing, setEditing] = useState<ProfileFieldId | null>(null);
+    const [draft, setDraft] = useState("");
+    const [clearing, setClearing] = useState<ProfileFieldId | null>(null);
     useEffect(() => {
         let cancelled = false;
+        setEditing(null);
+        setClearing(null);
         loadProfile(characterId).then(next => { if (!cancelled) setData(next); }).catch(() => undefined);
         return () => { cancelled = true; };
     }, [characterId]);
     if (!data) return null;
     const empty = Object.keys(data.profile).length === 0;
     const previous = data.history[data.history.length - 1];
+    const save = async (field: ProfileFieldId, text: string) => {
+        try {
+            await saveProfile(characterId, { [field]: text }, { by: field });
+            setData(await loadProfile(characterId));
+            setEditing(null);
+        } catch {
+            onNotice("儲存失敗，請再試一次");
+        }
+    };
     return (
+        <>
         <div className="g-card memory-report-card mem-profile-card">
             <div className="mem-report-head">
-                <span className="ts-12" style={{ fontWeight: 700 }}>對你的側寫</span>
+                <span className="ts-12" style={{ fontWeight: "var(--float-weight, 400)" }}>對你的側寫</span>
                 {data.updatedAt && !empty ? <span className="ts-11 text-secondary">{shortDate(data.updatedAt)} 更新</span> : null}
             </div>
-            {empty ? <p className="ts-12 text-secondary">整理核心記憶時會一起寫</p> : <ProfileFields profile={data.profile} />}
+            {empty ? <p className="ts-12 text-secondary">整理核心記憶時會一起寫，也可以自己先寫</p> : null}
+            {PROFILE_FIELDS.map(field => {
+                const text = data.profile[field.id];
+                const submit = () => { if (draft.trim()) void save(field.id, draft); };
+                return (
+                    <div key={field.id} style={{ padding: "4px 0" }}>
+                        {editing === field.id ? (
+                            <>
+                                <span className="ts-12 text-secondary">{field.label}</span>
+                                <TextEditor draft={draft} onDraft={setDraft} onSubmit={submit} onCancel={() => setEditing(null)} limit={PROFILE_FIELD_MAX} />
+                            </>
+                        ) : (
+                            <div style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
+                                <div className="ts-12 leading-[1.7]" style={{ flex: 1, minWidth: 0 }}>
+                                    <span className="text-secondary">{field.label}：{text ? "" : "還沒有內容"}</span>{text}
+                                    {text && data.manual.includes(field.id) ? <span className="mem-origin-badge is-manual" style={{ marginLeft: 6 }}>手動</span> : null}
+                                </div>
+                                <button aria-label={`編輯${field.label}`} onClick={() => { setEditing(field.id); setDraft(text ?? ""); }} style={iconButton}>
+                                    <Edit3 size={14} />
+                                </button>
+                                {text ? (
+                                    <button aria-label={`清空${field.label}`} onClick={() => setClearing(field.id)} style={{ ...iconButton, color: "#e5484d" }}>
+                                        <Trash2 size={14} />
+                                    </button>
+                                ) : null}
+                            </div>
+                        )}
+                    </div>
+                );
+            })}
             {previous ? (
                 <>
                     <button type="button" className="mem-profile-toggle ts-12 text-secondary" onClick={() => setShowPrevious(value => !value)}>
@@ -65,10 +134,20 @@ function ImpressionProfileCard({ characterId }: { characterId: string }) {
                 </>
             ) : null}
         </div>
+            {clearing ? (
+                <ConfirmDialog
+                    title={`清空「${PROFILE_FIELDS.find(field => field.id === clearing)!.label}」？`}
+                    message="清掉的內容不會再被寫回來，之後有新的事才會重新寫。"
+                    icon={AlertCircle}
+                    variant="danger"
+                    confirmLabel="清空"
+                    onConfirm={() => { const field = clearing; setClearing(null); void save(field, ""); }}
+                    onCancel={() => setClearing(null)}
+                />
+            ) : null}
+        </>
     );
 }
-
-const ITEM_TEXT_LIMIT = 200;
 
 export function MemoryCognitionPanel({ characterId, onNotice }: { characterId: string; onNotice: (msg: string) => void }) {
     const [state, setState] = useState<State | null>(null);
@@ -127,35 +206,17 @@ export function MemoryCognitionPanel({ characterId, onNotice }: { characterId: s
         closeEditor();
     };
 
-    const renderEditor = (onSubmit: () => void) => (
-        <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6 }}>
-            <input
-                className="ui-input"
-                style={{ flex: 1, minWidth: 0 }}
-                value={draft}
-                maxLength={ITEM_TEXT_LIMIT}
-                autoFocus
-                onChange={event => setDraft(event.target.value)}
-                onKeyDown={event => { if (event.key === "Enter") onSubmit(); }}
-            />
-            <button aria-label="確定" onClick={onSubmit} disabled={!draft.trim()} style={{ border: "none", background: "transparent", color: "inherit", display: "flex", padding: 4 }}>
-                <Check size={16} />
-            </button>
-            <button aria-label="取消" onClick={closeEditor} style={{ border: "none", background: "transparent", color: "inherit", display: "flex", padding: 4 }}>
-                <X size={16} />
-            </button>
-        </div>
-    );
+    const renderEditor = (onSubmit: () => void) => <TextEditor draft={draft} onDraft={setDraft} onSubmit={onSubmit} onCancel={closeEditor} />;
 
     return (
         <>
-            <ImpressionProfileCard characterId={characterId} />
+            <ImpressionProfileCard characterId={characterId} onNotice={onNotice} />
             {COGNITION_BLOCKS.map(block => {
                 const items = state[block.id] ?? [];
                 return (
                     <div key={block.id} className="g-card memory-report-card">
                         <div className="mem-report-head">
-                            <span className="ts-12" style={{ fontWeight: 700 }}>{block.label}</span>
+                            <span className="ts-12" style={{ fontWeight: "var(--float-weight, 400)" }}>{block.label}</span>
                             <div className="mem-report-actions">
                                 <span className="ts-11 text-secondary">{items.length}/{block.limit}</span>
                                 <button

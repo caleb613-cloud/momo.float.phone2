@@ -79,7 +79,7 @@ export default function AppMarketAdminPage() {
   async function decide(item: CustomAppMarketItem, action: "approve" | "reject") {
     if (busyId) return;
     const message = action === "approve"
-      ? `確認通過「${item.name}」並上架到公共市場？`
+      ? `確認讓「${item.name}」通過，並上架到公共市場？`
       : `確認拒絕「${item.name}」？`;
     if (!window.confirm(message)) return;
     setBusyId(item.id);

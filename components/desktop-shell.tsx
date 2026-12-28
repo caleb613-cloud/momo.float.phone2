@@ -1,10 +1,12 @@
 "use client";
 
+import { settleSessionMemory } from "@/lib/chat-memory-settle";
 import { useMinuteClock, useVisibleInterval } from "@/lib/use-visible-timer";
 import { Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
 import { updateStatusBarTone } from "@/lib/bg-tone";
 import { useWallpaperInk } from "@/components/use-wallpaper-ink";
+import { SavingGuard } from "@/components/saving-guard";
 import { NoticeMount } from "@/components/notice-mount";
 import { startDiaryEntryTimerService, stopDiaryEntryTimerService } from "@/lib/diary-entry-timer-service";
 import { startFollowUpService, stopFollowUpService } from "@/lib/follow-up-service";
@@ -179,6 +181,7 @@ import { checkPushCloudVersionDaily, markPushCloudReminded } from "@/lib/persona
 import { ErrorText } from "@/components/ui/error-text";
 import { settingsPageForMessage } from "@/lib/provider-error-text";
 import { recoverInterruptedGenerations } from "@/lib/generation-recovery";
+import { usePowerSave } from "@/lib/power-save";
 
 // 擋住自訂 App「要求回覆 → 回覆又觸發 App」的無限迴圈（整個頁面共用一份）。
 const appReplyChainGuard = createAppReplyChainGuard();
@@ -1097,6 +1100,10 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   const [glassPaintPass, setGlassPaintPass] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [activeApp, setActiveApp] = useState<DesktopIconId | null>(null);
+  // 從某個 App 去「角色」「設定」辦一件事：關掉那邊時回到原本的 App
+  const [comeBack, setComeBack] = useState<{ at: DesktopIconId; to: DesktopIconId } | null>(null);
+  const closeOrComeBack = () => { setComeBack(null); setActiveApp(comeBack && comeBack.at === activeApp ? comeBack.to : null); };
+  useEffect(() => { setComeBack(prev => prev && prev.at !== activeApp ? null : prev); }, [activeApp]);
   const [customApps, setCustomApps] = useState<InstalledCustomApp[]>([]);
   // 自定義 APP 桌面圖示樣式偏好（global = 忽略上傳圖示走全域效果）
   const [customAppIconStyles, setCustomAppIconStyles] = useState<Record<string, CustomAppIconStyle>>({});
@@ -1446,6 +1453,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     }
     return `"AIVirtualPhoneUserFont", ${fallback}`;
   }, [draftTheme.fontFamily, fontDataUrl]);
+  const powerSave = usePowerSave();
   const cssOverrides = useMemo(
     () => collectCssOverrides(draftTheme),
     [draftTheme]
@@ -1930,8 +1938,10 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   // Listen for mascot navigation events
   useEffect(() => {
     const onMascotNav = (e: Event) => {
-      const { app, mode } = (e as CustomEvent).detail ?? {};
+      const { app, mode, comeBack: back } = (e as CustomEvent).detail ?? {};
       setNotice(null);
+      const from = activeAppRef.current;
+      setComeBack(back && from && from !== app ? { at: app, to: from } : null);
       if (app === "desktop") setActiveApp(null);
       else if (app) {
         setActiveApp(app as DesktopIconId);
@@ -2339,10 +2349,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
 .wb-initial-mark{width:72px;height:72px;display:grid;place-items:center;border:1px solid rgba(245,198,104,.32);border-radius:18px;background:rgba(255,255,255,.07);color:#f5c668}
 .wb-initial-mark span{width:28px;height:28px;border:2px solid rgba(245,198,104,.26);border-top-color:#f5c668;border-radius:50%;animation:wbInitialSpin .9s linear infinite}
 .wb-initial-copy{display:flex;flex-direction:column;gap:7px;align-items:center}
-.wb-initial-copy span{color:#f5c668;font-size: calc(11px*var(--app-text-scale,1));font-weight:700;letter-spacing:.08em}
+.wb-initial-copy span{color:#f5c668;font-size: calc(11px*var(--app-text-scale,1));font-weight: var(--float-weight, 400);letter-spacing:.08em}
 .wb-initial-copy h1{margin:0;color:rgba(255,248,232,.96);font-size: calc(21px*var(--app-text-scale,1));line-height:1.3;font-weight:750;letter-spacing:.06em}
 .wb-initial-copy p{margin:0;color:rgba(255,248,232,.58);font-size: calc(13px*var(--app-text-scale,1));line-height:1.5}
-.wb-initial-back{appearance:none;-webkit-appearance:none;min-height:44px;padding:0 18px;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(255,255,255,.07);color:rgba(255,248,232,.76);font:inherit;font-size: calc(13px*var(--app-text-scale,1));font-weight:600;cursor:pointer}
+.wb-initial-back{appearance:none;-webkit-appearance:none;min-height:44px;padding:0 18px;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(255,255,255,.07);color:rgba(255,248,232,.76);font:inherit;font-size: calc(13px*var(--app-text-scale,1));font-weight: var(--float-weight, 400);cursor:pointer}
 @keyframes wbInitialSpin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.wb-initial-mark span{animation:none}}
 </style>
 </head>
@@ -4125,6 +4135,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
         <PhoneChatApp
           key={activeApp}
           initialTab={activeApp === "moments" ? "feeds" : "messages"}
+          initialListTab={activeApp === "group_chat" ? "group" : "all"}
           onClose={() => {
             setActiveApp(null);
             setActiveChatSession(null);
@@ -4163,7 +4174,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     if (activeApp === "characters") {
       return (
         <PhoneCharacterApp
-          onClose={() => setActiveApp(null)}
+          onClose={closeOrComeBack}
           onNotice={setNotice}
         />
       );
@@ -4172,7 +4183,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     if (activeApp === "settings") {
       return (
         <PhoneSettingsApp
-          onClose={() => setActiveApp(null)}
+          onClose={closeOrComeBack}
           onNotice={setNotice}
         />
       );
@@ -4321,6 +4332,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
   return (
     <>
       <CrashBoundary name="天氣排程" fallback={null}><RealWorldWeatherScheduler /></CrashBoundary>
+      <CrashBoundary name="還在存的提醒" fallback={null}><SavingGuard /></CrashBoundary>
       <CrashBoundary name="時光信排程" fallback={null}><FutureLettersScheduler /></CrashBoundary>
       <CrashBoundary name="邀約排程" fallback={null}><FloatInvitesScheduler /></CrashBoundary>
       <CrashBoundary name="日程排程" fallback={null}><AutoScheduleScheduler /></CrashBoundary>
@@ -4345,7 +4357,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
               data-active-app={activeApp || ""}
               data-app={activeApp || ""}
               data-shadows={Number(draftTheme.cssOverrides["--desktop-global-shadow"] ?? (draftTheme.enableGlobalShadows ? "0.5" : "0")) > 0 ? "on" : "off"}
-              data-ui-motion={cssOverrides["--ui-motion"]}
+              data-ui-motion={powerSave ? "off" : cssOverrides["--ui-motion"]}
               data-type-mode={cssOverrides["--float-type-mode"] || "mixed"}
               data-font-weight={cssOverrides["--float-weight"]}
               data-leading={cssOverrides["--float-leading"]}
@@ -4525,7 +4537,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
               <NoticeMount
                 roomOpen={chatRoomOpen || showMiniChat}
                 shell={{
-                  "data-ui-motion": cssOverrides["--ui-motion"],
+                  "data-ui-motion": powerSave ? "off" : cssOverrides["--ui-motion"],
                   "data-type-mode": cssOverrides["--float-type-mode"] || "mixed",
                   "data-font-weight": cssOverrides["--float-weight"],
                   "data-custom-font": ["upload", "specified"].includes(fontDecision(Boolean(fontDataUrl), draftTheme, cssOverrides)) ? "" : undefined,
@@ -4576,6 +4588,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                               if (p.mediaType === "voice_call" || p.mediaType === "video_call") continue;
                               pushChatMessage({ sessionId: sid, role: "assistant", content: p.content, mediaType: p.mediaType, mediaData: p.mediaData });
                             }
+                            settleSessionMemory(sid);
                             scheduleFollowUp(sid, 0, stateValues);
                           }).catch(() => {}).finally(() => {
                             kvRemove("chat-generating:" + sid);

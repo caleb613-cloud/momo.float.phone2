@@ -2560,11 +2560,6 @@
     font-family: inherit;
 }
 
-.mix-cond-num {
-    width: 52px;
-    text-align: center;
-}
-
 /* 變數比較的值：可能是數字也可能是文字（時段=深夜），比數字框寬一點 */
 .mix-cond-val {
     width: 76px;

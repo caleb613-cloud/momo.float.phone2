@@ -27,18 +27,21 @@ export type GenerationJournalEntry = {
     input?: string;
     /** 他自己主動傳的（追問、定時）：一個字都沒收到就不用提 */
     background?: boolean;
+    /** 整輪收完才開始一則則出現的（追發、主動傳）：這幾則是哪一批、誰說的 */
+    batch?: { id: string; senderCharacterId?: string; senderName?: string; followUpIndex?: number };
 };
 
 type LiveJournal = { entry: GenerationJournalEntry; dirty: boolean; wroteAt: number };
 const live = new Map<string, LiveJournal>();
 let listening = false;
 
-function write(item: LiveJournal): void {
+function write(item: LiveJournal): boolean {
     item.dirty = false;
     item.wroteAt = Date.now();
     try {
         localStorage.setItem(JOURNAL_PREFIX + item.entry.key, JSON.stringify(item.entry));
-    } catch { /* 空間滿了：少一份底稿，不影響生成 */ }
+        return true;
+    } catch { item.dirty = true; return false; /* 空間滿了：不影響生成，下次要存時再補這一段 */ }
 }
 
 /** 切到背景、鎖屏、要關掉時把手上的字全部寫下去。 */
@@ -81,10 +84,10 @@ function listen(): void {
     window.addEventListener("pageshow", onStay);
 }
 
-export type GenerationJournal = { append: (text: string) => void; received: (text: string) => void; markPartial: () => void; reset: () => void; end: () => void };
+export type GenerationJournal = { append: (text: string) => void; /** 有沒有真的寫下去；沒有的話就不要慢慢出現 */ received: (text: string) => boolean; markPartial: () => void; reset: () => void; end: () => void };
 
 export function beginGenerationJournal(kind: GenerationJournalKind, ownerId: string, input?: string, background = false): GenerationJournal {
-    if (typeof localStorage === "undefined") return { append: () => undefined, received: () => undefined, markPartial: () => undefined, reset: () => undefined, end: () => undefined };
+    if (typeof localStorage === "undefined") return { append: () => undefined, received: () => true, markPartial: () => undefined, reset: () => undefined, end: () => undefined };
     listen();
     const key = `${kind}:${ownerId}`;
     const item: LiveJournal = { entry: { key, kind, ownerId, startedAt: Date.now(), text: "", ...(input ? { input } : {}), ...(background ? { background } : {}) }, dirty: false, wroteAt: 0 };
@@ -100,10 +103,10 @@ export function beginGenerationJournal(kind: GenerationJournalKind, ownerId: str
         },
         /** 整則收完、要開始一條條存之前 */
         received: text => {
-            if (!current()) return;
+            if (!current()) return false;
             item.entry.text = text;
             item.entry.receivedAt = Date.now();
-            write(item);
+            return write(item);
         },
         markPartial: () => {
             if (!current()) return;
@@ -123,6 +126,29 @@ export function beginGenerationJournal(kind: GenerationJournalKind, ownerId: str
             live.delete(key);
             if (closing) endedWhileClosing.add(key);
             else remove(key);
+        },
+    };
+}
+
+/** 整輪已經收到、要一則則出現：每一批自己一份底稿，同一個聊天室可以同時有好幾批 */
+export function keepReceivedReply(sessionId: string, text: string, batch: NonNullable<GenerationJournalEntry["batch"]>): { saved: boolean; end: () => void } {
+    if (typeof localStorage === "undefined") return { saved: true, end: () => undefined };
+    listen();
+    const key = `chat:${sessionId}#${batch.id}`;
+    const at = Date.now();
+    const item: LiveJournal = { entry: { key, kind: "chat", ownerId: sessionId, startedAt: at, receivedAt: at, text, background: true, batch }, dirty: false, wroteAt: 0 };
+    live.set(key, item);
+    const saved = write(item);
+    // 別的分頁看到這把鎖就不會來接
+    const lock = claimAcrossTabs(key);
+    return {
+        saved,
+        end: () => {
+            if (live.get(key) !== item) return;
+            live.delete(key);
+            if (closing) endedWhileClosing.add(key);
+            else remove(key);
+            void lock.then(release => release?.());
         },
     };
 }

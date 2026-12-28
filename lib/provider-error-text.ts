@@ -1,4 +1,5 @@
 // 廠商錯誤訊息可能是簡體、繁體或 OpenCC 轉過的寫法；比對關鍵字前先統一成同一種。
+import { THINKING_REJECTED_TEXT, isThinkingRejection } from "./thinking-level";
 
 const CHAR_MAP: Record<string, string> = {
     参: "參", 数: "數", 当: "當", 请: "請", 体: "體", 图: "圖", 视: "視", 觉: "覺",
@@ -26,6 +27,10 @@ export function normalizeProviderErrorText(text: string): string {
 export const NO_API_MESSAGE = "還沒有可用的 API，先到「API 設定」加一組";
 export const MISSING_API_KEY_MESSAGE = "這組 API 還沒填 API Key，到「API 設定」補上";
 export const MISSING_API_URL_MESSAGE = "這組 API 還沒填 Base URL，到「API 設定」補上";
+/** 這個 App 的角色全都隱藏了（設定 › 角色顯示） */
+export const ALL_HIDDEN_MESSAGE = "這裡的角色都隱藏了，到「角色顯示」打開";
+/** 上面已經有標題寫「角色都隱藏了」時用 */
+export const SHOW_HIDDEN_MESSAGE = "到「角色顯示」打開，紀錄都還在";
 export const BOUND_API_GONE_MESSAGE = "原本選的 API 已經刪掉了，到「API 套用規則」重選";
 
 /** 對話引擎的錯誤把原文另外收在 rawMessage；要認代碼時讀這個。 */
@@ -37,7 +42,8 @@ export function rawErrorMessage(error: unknown): string {
 }
 
 /** 句子裡指到哪一頁設定；沒指到就回傳 null。 */
-export function settingsPageForMessage(text: string): "api" | "binding" | "data" | "imageGeneration" | null {
+export function settingsPageForMessage(text: string): "api" | "binding" | "data" | "imageGeneration" | "characterView" | null {
+    if (text.includes("到「角色顯示」")) return "characterView";
     if (text.includes("到「資料管理」")) return "data";
     if (text.includes("「影像生成 API」")) return "imageGeneration";
     if (text.includes("「API 套用規則」")) return "binding";
@@ -59,14 +65,24 @@ function providerDetail(raw: string): string {
 
 /** 串流請求是不是被「這個服務不收串流」擋下（還沒開始寫、不算錢）。其他錯誤都不能自動改用一般請求再送，會多扣一次。 */
 export function isStreamingUnsupportedError(error: unknown): boolean {
-    return /API (?:Tool )?Stream (?:Error )?(?:400|404|405|415|422|501)\b/.test(rawErrorMessage(error));
+    const found = /API (?:Tool )?Stream (?:Error )?(\d{3})\b([\s\S]*)/.exec(rawErrorMessage(error));
+    return !!found && isStreamRejection(Number(found[1]), found[2]);
+}
+
+/** 這個拒收跟串流有關嗎：內容太長、圖片、模型名稱這些錯，換傳法也沒用，只會多扣一次 */
+export function isStreamRejection(status: number, text: string): boolean {
+    if (![400, 404, 405, 415, 422, 501].includes(status)) return false;
+    // 推理強度被拒：換傳法再送也一樣，只會多扣一次
+    if (isThinkingRejection(status, text)) return false;
+    return /stream|sse/i.test(text) || !/image|vision|圖片|图片|context|token|model|too long|過長|过长|太長/i.test(text);
 }
 
 /**
  * 把模型 API 的原始錯誤翻成一句白話。認不得就回傳 null，由呼叫方保留原文。
  * 認得的樣子：「API 錯誤 401: …」「API Error 401: …」「HTTP 401」與瀏覽器自己的連線錯誤。
  */
-export function explainProviderError(error: unknown): string | null {
+/** full：設定頁的測試連線用，服務商給的說明不截短 */
+export function explainProviderError(error: unknown, full = false): string | null {
     const raw = rawErrorMessage(error);
     const name = error && typeof error === "object" && "name" in error ? String((error as { name?: unknown }).name) : "";
     if (!raw && !name) return null;
@@ -80,6 +96,7 @@ export function explainProviderError(error: unknown): string | null {
     const status = Number(/(?:Error|錯誤|HTTP|status)[^\d\n]{0,3}([1-5]\d{2})\b/i.exec(text)?.[1] ?? 0);
     if (status >= 400) {
         const tail = `（${status}）`;
+        if (isThinkingRejection(status, text)) return `${THINKING_REJECTED_TEXT}${tail}`;
         if (/insufficient[_ ]?(?:quota|balance|user[_ ]quota|credit)|exceeded your current quota|credit balance|billing|餘額|餘额|余额|欠費|欠费|額度不足|额度不足/i.test(text) || status === 402) {
             return `帳號額度用完了，到服務商那邊儲值，或到「API 設定」換一組${tail}`;
         }
@@ -98,7 +115,7 @@ export function explainProviderError(error: unknown): string | null {
         if (status === 408 || status === 504 || status === 524) return `服務商太久沒回應，等一下再試${tail}`;
         if (status >= 500) return `服務商那邊暫時出錯，等一下再試${tail}`;
         const detail = providerDetail(raw).replace(/\s+/g, " ");
-        return `服務商拒絕了這次請求${tail}${detail ? `：${detail.length > 80 ? `${detail.slice(0, 80)}…` : detail}` : ""}`;
+        return `服務商拒絕了這次請求${tail}${detail ? `：${!full && detail.length > 80 ? `${detail.slice(0, 80)}…` : detail}` : ""}`;
     }
 
     if (/blockReason:|finishReason[:=]\s*(?:content_filter|safety|prohibited|blocklist)|內容.{0,6}過濾/i.test(text)) return null;

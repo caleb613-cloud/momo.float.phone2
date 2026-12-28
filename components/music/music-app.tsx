@@ -329,19 +329,6 @@ export default function MusicApp({ onClose }: Props) {
                     {dailyView ? "每日推薦" : activePlaylist && tab === "recommend" ? "歌單詳情" : tab === "recommend" ? "" : tab === "search" ? "搜尋" : tab === "mine" ? "我的" : "裝置上的音樂"}
                 </div>
                 <div className="music-header-right">
-                    {tab === "local" && (
-                    <button
-                        className="music-header-action"
-                        onClick={() => setShowCssEditor(true)}
-                        title="自訂樣式"
-
-                    >
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5z" />
-                            <path d="M19 15l.75 2.25L22 18l-2.25.75L19 21l-.75-2.25L16 18l2.25-.75z" />
-                        </svg>
-                    </button>
-                    )}
                     <button className="music-header-action" onClick={() => setShowSettings(true)} title="設定" aria-label="設定">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
                             <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
@@ -500,7 +487,7 @@ export default function MusicApp({ onClose }: Props) {
                 </button>
                 <button className="music-tabbar-item" {...(tab === "local" ? { "data-active": "" } : {})} onClick={() => { setTab("local"); setActivePlaylist(null); }}>
                     <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
-                    <span>本地</span>
+                    <span>裝置上</span>
                 </button>
             </div>)}
             </div>
@@ -509,7 +496,7 @@ export default function MusicApp({ onClose }: Props) {
             {showSettings && (
                 <div className="music-settings-modal-overlay" onClick={() => setShowSettings(false)}>
                     <div className="music-settings-modal-dialog" onClick={(e) => e.stopPropagation()}>
-                        <MusicSettingsTab onBack={() => setShowSettings(false)} onSaved={onSettingsSaved} />
+                        <MusicSettingsTab onBack={() => setShowSettings(false)} onSaved={onSettingsSaved} onOpenCss={() => { setShowSettings(false); setShowCssEditor(true); }} />
                     </div>
                 </div>
             )}
@@ -904,7 +891,7 @@ function MineTab({ player, formatTime, onPlayNetease, onPlayAll, activePlaylist,
                         </button>
                         <button onClick={onGoLocal}>
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v10" /><path d="m8 9 4 4 4-4" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>
-                            本地
+                            裝置上
                         </button>
                         <button onClick={() => { setMineTab("music"); setMineSub("created"); }}>
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h13" /><path d="M3 12h9" /><path d="M3 18h6" /><circle cx="17.5" cy="17" r="2.5" /><path d="M20 17V9l3-1" /></svg>
@@ -1569,7 +1556,7 @@ function PlaylistsTab({ player, formatTime, onPlayNetease, onPlayAll, activePlay
 }
 
 // ── Settings Tab ──
-function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: () => void }) {
+function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; onSaved: () => void; onOpenCss: () => void }) {
     const [config, setConfig] = useState<MusicApiConfig>(() => loadMusicApiConfig());
     const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
     const [testing, setTesting] = useState(false);
@@ -1789,7 +1776,7 @@ function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: ()
 
                                 {qrImg && (
                                     <div className="music-qr-wrap">
-                                        <img src={qrImg} alt="QR Code" className="music-qr-img" />
+                                        <img src={qrImg} alt="QR 碼" className="music-qr-img" />
                                     </div>
                                 )}
                             </>
@@ -1914,6 +1901,14 @@ function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: ()
                         </div>
                     )}
                     {bgMsg && <div className="music-qr-status">{bgMsg}</div>}
+                </div>
+
+                <div className="music-settings-section music-qr-section">
+                    <div className="music-settings-label">自訂樣式</div>
+                    <div className="music-settings-hint">用 CSS 改音樂頁面的樣子</div>
+                    <div className="music-settings-actions" style={{ marginTop: 8 }}>
+                        <button className="music-settings-btn" onClick={onOpenCss}>編輯樣式</button>
+                    </div>
                 </div>
             </div>
         </div>

@@ -1,5 +1,8 @@
 "use client";
 
+import { serverErrorText } from "./server-error-text";
+import { isAutoApiPaused } from "./auto-api-pause";
+import { settleChatMemory } from "./chat-memory-settle";
 import type { CustomAppPermission, CustomAppPromptProfile, InstalledCustomApp } from "./custom-app-types";
 import {
   appendCustomAppTimelineEntry,
@@ -10,6 +13,7 @@ import {
 } from "./custom-app-storage";
 import { buildCustomAppChatTags } from "./custom-app-tags";
 import { hydrateKvDb } from "./kv-db";
+import { claimAcrossTabs } from "./generation-runs";
 import { loadCharacters } from "./character-storage";
 import {
   addChatContact,
@@ -39,7 +43,7 @@ import {
   upsertCalendarScheduleItem,
 } from "./calendar-storage";
 import type { CalendarOwnerType, CalendarScheduleItem } from "./calendar-types";
-import { formatIsoDate, getWeekStartIso, normalizeTime } from "./calendar-utils";
+import { formatIsoDate, getWeekStartIso, isCalendarTimeRangeAllowed, isRealIsoDate, normalizeTime } from "./calendar-utils";
 import { simpleLLMCall } from "./api-helpers";
 import { generateEmbedding } from "./memory-embedding";
 import { loadMemoryConfig, loadMemoryEntriesByType, saveMemoryEntry } from "./memory-storage";
@@ -76,7 +80,7 @@ import {
   payWithWalletAccount,
   WALLET_BALANCE_ACCOUNT_ID,
 } from "./wallet-storage";
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { kvGet, kvReload, kvSet, registerKvMigration } from "./kv-db";
 import { CUSTOM_APP_AI_LIMIT, CUSTOM_APP_MAX_TOKENS_CAP, customAppAiLimiter, runWithCallLimit } from "./app-call-limiter";
 import {
   appendBridgeOutbox,
@@ -126,6 +130,8 @@ export type CustomAppScheduledTask = {
   createdAt: string;
   updatedAt: string;
   lastError?: string;
+  /** 做到哪一步：關掉重開、暫停後恢復都照這個接著做。started 是那一步已經開始、還不知道做完沒有；error 是正在做失敗後的補救 */
+  progress?: { list: "action" | "onSuccess" | "onFailure"; next: number; started?: boolean; error?: string };
 };
 
 export type CustomAppWorldActivation = {
@@ -353,7 +359,7 @@ function resolveCalendarOwner(record: Record<string, unknown>): { ownerType: Cal
 
 function normalizeWeekStart(record: Record<string, unknown>): string {
   const explicit = cleanText(record.weekStart, 40);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(explicit)) return explicit;
+  if (isRealIsoDate(explicit)) return explicit;
   const dateText = cleanText(record.date, 40);
   const date = dateText ? new Date(`${dateText}T00:00:00`) : new Date();
   return getWeekStartIso(Number.isNaN(date.getTime()) ? new Date() : date);
@@ -364,8 +370,9 @@ function normalizeCalendarItem(record: Record<string, unknown>, index = 0): Omit
   const startTime = normalizeTime(cleanText(record.startTime ?? record.start, 20)) ?? "";
   const endTime = normalizeTime(cleanText(record.endTime ?? record.end, 20)) ?? "";
   const title = cleanText(record.title ?? record.name, 120);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("calendar item date 必須是 YYYY-MM-DD。");
+  if (!isRealIsoDate(date)) throw new Error("calendar item date 必須是真的有的日期，格式 YYYY-MM-DD。");
   if (!startTime || !endTime) throw new Error("calendar item 需要 startTime/endTime。");
+  if (!isCalendarTimeRangeAllowed(startTime, endTime)) throw new Error("calendar item 的 startTime 要早於 endTime。");
   if (!title) throw new Error("calendar item 需要 title。");
   return {
     id: cleanText(record.id, 120) || `calendar_item_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 8)}`,
@@ -378,15 +385,17 @@ function normalizeCalendarItem(record: Record<string, unknown>, index = 0): Omit
   };
 }
 
+/** 「他還不知道」的條目不交給小應用：它拿到就能自己放進提示詞。 */
 function serializeWorldBook(book: WorldBookConfig, includeEntries = true): Record<string, unknown> {
+  const entries = book.entries.filter(entry => !entry.hiddenFromChar);
   return {
     id: book.id,
     name: book.name,
     description: book.description,
     createdAt: book.createdAt,
     updatedAt: book.updatedAt,
-    entries: includeEntries ? book.entries : undefined,
-    entryCount: book.entries.length,
+    entries: includeEntries ? entries : undefined,
+    entryCount: entries.length,
   };
 }
 
@@ -1024,8 +1033,8 @@ export async function synthesizeCustomAppSpeech(app: InstalledCustomApp, record:
   const text = cleanText(record.text ?? record.input, 5000);
   if (!text) throw new Error("voice.tts 需要 text。");
   const config = resolveCustomAppVoiceConfig(app, record);
-  if (!config) throw new Error("未找到可用語音配置。");
-  if (config.enableTTS === false) throw new Error("當前語音配置未啟用 TTS。");
+  if (!config) throw new Error("未找到可用語音設定。");
+  if (config.enableTTS === false) throw new Error("目前語音設定未啟用 TTS。");
   const overrideVoice = cleanText(record.voiceId ?? record.voice, 160);
   const voiceConfig = overrideVoice ? { ...config, defaultVoice: overrideVoice } : config;
   const emotion = cleanText(record.emotion, 30) || undefined;
@@ -1044,8 +1053,8 @@ export async function synthesizeCustomAppSpeech(app: InstalledCustomApp, record:
 
 export function recognizeCustomAppSpeech(app: InstalledCustomApp, record: Record<string, unknown>): Promise<Record<string, unknown>> {
   const config = resolveCustomAppVoiceConfig(app, record);
-  if (config && config.enableSTT === false) throw new Error("當前語音配置未啟用 STT。");
-  const lang = cleanText(record.lang ?? record.language, 20) || "zh-CN";
+  if (config && config.enableSTT === false) throw new Error("目前語音設定未啟用 STT。");
+  const lang = cleanText(record.lang ?? record.language, 20) || "zh-TW";
   const timeoutMs = Math.max(1000, Math.min(60_000, Number(record.timeoutMs ?? 15_000) || 15_000));
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -1154,9 +1163,9 @@ export function stopCustomAppRecording(): Record<string, unknown> {
 
 export async function cloneCustomAppVoice(app: InstalledCustomApp, record: Record<string, unknown>): Promise<Record<string, unknown>> {
   const config = resolveCustomAppVoiceConfig(app, record);
-  if (!config) throw new Error("未找到可用語音配置。");
-  if (config.provider !== "Minimax") throw new Error("voice.clone 當前僅支援 Minimax 語音配置。");
-  if (!config.apiKey) throw new Error("Minimax API Key 未配置。");
+  if (!config) throw new Error("未找到可用語音設定。");
+  if (config.provider !== "Minimax") throw new Error("voice.clone 目前僅支援 Minimax 語音設定。");
+  if (!config.apiKey) throw new Error("Minimax API Key 還沒設定。");
   const voiceId = cleanText(record.voiceId, 64);
   if (!voiceId || !/^[A-Za-z0-9_-]{4,64}$/.test(voiceId)) throw new Error("voice.clone 需要合法 voiceId。");
   const dataUrl = cleanText(record.audioDataUrl ?? record.dataUrl, 25_000_000);
@@ -1170,7 +1179,7 @@ export async function cloneCustomAppVoice(app: InstalledCustomApp, record: Recor
   const response = await fetch("/api/voice/minimax-clone", { method: "POST", body: form });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data?.ok === false) {
-    throw new Error(cleanText(data?.message ?? data?.error, 500) || `voice.clone 失敗 (${response.status})`);
+    throw new Error(cleanText(data?.message, 500) || serverErrorText(cleanText(data?.error, 500), response.status));
   }
   const clonedVoice = {
     id: voiceId,
@@ -1256,14 +1265,17 @@ export function writeCustomAppWorld(app: InstalledCustomApp, record: Record<stri
   book.name = cleanText(record.name, 120) || book.name;
   book.description = cleanText(record.description, 1000) || book.description;
   if (Array.isArray(record.entries)) {
-    book.entries = record.entries.map((entry, index) => normalizeWorldBookEntry(asRecord(entry), index));
+    // 小應用看不到「他還不知道」的條目，整批換掉時要替使用者留著
+    const hidden = book.entries.filter(entry => entry.hiddenFromChar);
+    const next = record.entries.map((entry, index) => normalizeWorldBookEntry(asRecord(entry), index));
+    book.entries = [...next.filter(entry => !hidden.some(item => item.uid === entry.uid)), ...hidden];
   } else if (record.entry && typeof record.entry === "object") {
     const entry = normalizeWorldBookEntry(asRecord(record.entry), book.entries.length);
-    book.entries = [...book.entries.filter(item => item.uid !== entry.uid), entry];
+    if (!book.entries.some(item => item.uid === entry.uid && item.hiddenFromChar)) book.entries = [...book.entries.filter(item => item.uid !== entry.uid), entry];
   } else if (operation === "deleteEntry") {
     const uid = cleanText(record.uid ?? record.entryId, 120);
     if (!uid) throw new Error("world.deleteEntry 需要 uid。");
-    book.entries = book.entries.filter(entry => entry.uid !== uid);
+    book.entries = book.entries.filter(entry => entry.uid !== uid || entry.hiddenFromChar);
   }
   book.updatedAt = Date.now();
   const next = existing ? books.map(item => item.id === existing.id ? book : item) : [book, ...books];
@@ -1327,7 +1339,7 @@ export function runCustomAppAiChat(app: InstalledCustomApp, record: Record<strin
 
 async function runCustomAppAiChatUnlimited(app: InstalledCustomApp, record: Record<string, unknown>): Promise<Record<string, unknown>> {
   const config = resolveCustomAppApiConfig(app, record);
-  if (!config) throw new Error("未找到可用 API 配置。");
+  if (!config) throw new Error("未找到可用 API 設定。");
   const rawMessages = Array.isArray(record.messages) ? record.messages : [];
   const messages = rawMessages.length > 0
     ? rawMessages.map(item => {
@@ -1367,7 +1379,7 @@ async function runCustomAppAiEmbedUnlimited(app: InstalledCustomApp, record: Rec
   // 跟記憶一樣不拿對話 API 代打向量：沒設向量 API 又沒指定 apiConfigId 就不送
   if (!config) throw new Error("還沒設定向量 API（設定 › API 套用規則 › 向量召回 API），或在請求帶 apiConfigId。");
   const embedding = await generateEmbedding(text, config);
-  if (!embedding) throw new Error("當前 API 配置不支援 embedding 或請求失敗。");
+  if (!embedding) throw new Error("目前 API 設定不支援 embedding 或請求失敗。");
   return { embedding, dimensions: embedding.length, provider: config.provider };
 }
 
@@ -1513,7 +1525,7 @@ export async function fetchCustomAppNetwork(app: InstalledCustomApp, record: Rec
     throw new Error("network.fetch 只允許 http/https URL。");
   }
   if (isBlockedNetworkHost(url.hostname)) {
-    throw new Error("network.fetch 不允許訪問本機或內網地址。");
+    throw new Error("network.fetch 不允許連到本機或內網地址。");
   }
   const allowedDomains = app.manifest.network?.allowedDomains ?? [];
   if (!allowedDomains.length || !isAllowedNetworkUrl(url, allowedDomains)) {
@@ -1865,7 +1877,7 @@ export function readCustomAppChatHistory(record: Record<string, unknown>): {
   messages: Record<string, unknown>[];
 } {
   const session = findReadableSession(record);
-  if (!session) throw new Error("chat.readHistory 找不到會話。");
+  if (!session) throw new Error("chat.readHistory 找不到對話。");
   const limit = Math.max(1, Math.min(200, Number(record.limit ?? 50) || 50));
   const before = cleanText(record.before, 80);
   let messages = loadChatMessages(session.id);
@@ -2046,6 +2058,7 @@ async function generateCustomAppTextUnlimited(app: InstalledCustomApp, record: R
       });
     },
   });
+  if (!session.isGroup) settleChatMemory(session.contactId, 2);
   const serializedMessages = appendMessages.map(serializeCustomAppContextMessage);
   return {
     text: flattenCompletionResult(completion),
@@ -2365,7 +2378,7 @@ export async function sendCustomAppBridgeOutbox(
   const rawPayload = record.payload ?? record.text ?? record.data ?? "";
   const payload = typeof rawPayload === "string" ? rawPayload : JSON.stringify(rawPayload);
   const { config, ready } = bridgeConnection();
-  if (!ready) throw new Error("現實橋雲端儲存未配置，無法回傳。請先在現實橋 APP 裡完成配置。");
+  if (!ready) throw new Error("現實橋雲端儲存還沒設定，無法回傳。請先在現實橋 APP 裡完成設定。");
   const entry = await appendBridgeOutbox(config, {
     type,
     payload: payload.replace(/\u0000/g, "").slice(0, 2000),
@@ -2377,7 +2390,7 @@ export async function sendCustomAppBridgeOutbox(
 /** APP 讀取現實橋手機狀態快照（bridge-state/<key>.json，由快捷指令自動化覆蓋寫入） */
 export async function readCustomAppBridgeState(record: Record<string, unknown>): Promise<unknown> {
   const { config, ready } = bridgeConnection();
-  if (!ready) throw new Error("現實橋雲端儲存未配置，無法讀取。請先在現實橋 APP 裡完成配置。");
+  if (!ready) throw new Error("現實橋雲端儲存還沒設定，無法讀取。請先在現實橋 APP 裡完成設定。");
   const key = sanitizeBridgeDataKey(cleanText(record.key, 40));
   if (key) {
     const snapshot = await readBridgeStateSnapshot(config, key);
@@ -2480,55 +2493,83 @@ export function runDueCustomAppTasks(onNotice?: HostNotice): Promise<number> {
 
 async function runDueCustomAppTasksOnce(onNotice?: HostNotice): Promise<number> {
   await hydrateKvDb();
+  if (isAutoApiPaused()) return 0;
   const now = Date.now();
-  const apps = new Map(loadInstalledCustomApps().map(app => [app.id, app]));
-  let tasks = loadCustomAppTasks();
-  const due = tasks.filter(task => task.status === "pending" && new Date(task.runAt).getTime() <= now);
-  if (due.length === 0) return 0;
-
+  // running：上次做到一半就被關掉的
+  const isDue = (task: CustomAppScheduledTask) => task.status === "running" || (task.status === "pending" && new Date(task.runAt).getTime() <= now);
+  if (!loadCustomAppTasks().some(isDue)) return 0;
+  // 別的分頁正在做就讓它做完，那邊的 running 不是斷掉的
+  const release = await claimAcrossTabs("custom-app-tasks");
+  if (!release) return 0;
   let executed = 0;
-  for (const task of due) {
-    // 執行前重讀一次：別處（例如另一個分頁）可能已經處理過這筆。
-    tasks = loadCustomAppTasks();
-    const current = tasks.find(item => item.id === task.id && item.appId === task.appId);
-    if (!current || current.status !== "pending") continue;
-    const app = apps.get(task.appId);
-    const startedAt = new Date().toISOString();
-    tasks = tasks.map(item => item.id === task.id && item.appId === task.appId
-      ? { ...item, status: "running" as const, updatedAt: startedAt }
-      : item);
-    saveTasks(tasks);
-    try {
-      if (!app) throw new Error("應用已解除安裝。");
-      for (const action of taskActionList(task.action)) {
-        await executeCustomAppHostAction(app, action, onNotice);
-      }
-      for (const action of taskActionList(task.onSuccess)) {
-        await executeCustomAppHostAction(app, action, onNotice);
-      }
-      const finishedAt = new Date().toISOString();
-      tasks = loadCustomAppTasks().map(item => item.id === task.id && item.appId === task.appId
-        ? { ...item, status: "done" as const, updatedAt: finishedAt, lastError: undefined }
-        : item);
-      executed += 1;
-    } catch (err) {
-      const failedAt = new Date().toISOString();
-      let message = err instanceof Error ? err.message : String(err);
-      if (app) {
-        try {
-          for (const action of taskActionList(task.onFailure)) {
-            await executeCustomAppHostAction(app, action, onNotice);
-          }
-        } catch (callbackErr) {
-          const callbackMessage = callbackErr instanceof Error ? callbackErr.message : String(callbackErr);
-          message = `${message}；失敗回呼也失敗：${callbackMessage}`;
-        }
-      }
-      tasks = loadCustomAppTasks().map(item => item.id === task.id && item.appId === task.appId
-        ? { ...item, status: "failed" as const, updatedAt: failedAt, lastError: message }
-        : item);
+  try {
+    await kvReload(CUSTOM_APP_TASKS_KEY);
+    const apps = new Map(loadInstalledCustomApps().map(app => [app.id, app]));
+    for (const task of loadCustomAppTasks().filter(isDue)) {
+      if (isAutoApiPaused()) break;
+      if (await runCustomAppTask(task, apps.get(task.appId), onNotice)) executed += 1;
     }
-    saveTasks(tasks);
+  } finally {
+    release();
   }
   return executed;
+}
+
+/** 做一件工作，每一步前後都記下做到哪。做完回 true；暫停就停在下一步前面，等恢復再接著做 */
+async function runCustomAppTask(due: CustomAppScheduledTask, app: InstalledCustomApp | undefined, onNotice?: HostNotice): Promise<boolean> {
+  const save = (patch: Partial<CustomAppScheduledTask>) => saveTasks(loadCustomAppTasks().map(item => item.id === due.id && item.appId === due.appId
+    ? { ...item, updatedAt: new Date().toISOString(), ...patch }
+    : item));
+  // 執行前重讀一次：這一輪前面的工作跑的時候，這筆可能被取消了
+  const task = loadCustomAppTasks().find(item => item.id === due.id && item.appId === due.appId);
+  if (!task || task.status !== due.status) return false;
+  // 斷在某一步中間（更新前就卡住的沒有記錄，也算）：做了沒有不知道，不猜、不重做，講清楚停在哪
+  if (task.status === "running" && (!task.progress || task.progress.started)) {
+    const at = task.progress;
+    const where = !at ? "" : `${at.list === "onSuccess" ? "完成後的" : at.list === "onFailure" ? "失敗補救的" : ""}第 ${at.next + 1} 步`;
+    const lastError = `上次做到${where || "一半"}時中斷了，不確定${where ? "那一步" : ""}有沒有完成，所以沒有重做，後面的也沒做。`;
+    save({ status: "failed", progress: undefined, lastError: at?.error ? `${at.error}；${lastError}` : lastError });
+    if (app) createCustomAppNotification(app, { title: `${app.name}有一件工作沒做完`, body: lastError }, onNotice);
+    return false;
+  }
+  let at: NonNullable<CustomAppScheduledTask["progress"]> = task.progress ?? { list: "action", next: 0 };
+  /** 全部做完回 true，遇到暫停回 false */
+  const runList = async (): Promise<boolean> => {
+    const list = taskActionList(task[at.list]);
+    while (at.next < list.length) {
+      if (isAutoApiPaused()) {
+        save({ status: "pending", progress: at });
+        return false;
+      }
+      save({ status: "running", progress: { ...at, started: true } });
+      await executeCustomAppHostAction(app!, list[at.next], onNotice);
+      at = { ...at, next: at.next + 1 };
+      save({ status: "running", progress: at });
+    }
+    return true;
+  };
+  try {
+    if (!app) throw new Error("應用已解除安裝。");
+    if (at.list === "action") {
+      if (!await runList()) return false;
+      at = { list: "onSuccess", next: 0 };
+    }
+    if (at.list === "onSuccess") {
+      if (!await runList()) return false;
+      save({ status: "done", progress: undefined, lastError: undefined });
+      return true;
+    }
+  } catch (err) {
+    at = { list: "onFailure", next: 0, error: err instanceof Error ? err.message : String(err) };
+  }
+  let message = at.error ?? "";
+  if (app) {
+    try {
+      if (!await runList()) return false;
+    } catch (callbackErr) {
+      message = `${message}；失敗回呼也失敗：${callbackErr instanceof Error ? callbackErr.message : String(callbackErr)}`;
+    }
+  }
+  save({ status: "failed", progress: undefined, lastError: message });
+  return false;
 }

@@ -1,7 +1,11 @@
-// lib/float-invites.ts — 主動約你出門：角色偶爾在私聊裡約你，答應就寫進日程（見面約定）。
-// 每個角色最多每 N 天一次（可設 3/5/7/關閉），只在他那邊 09:00–21:00，每天最多擲一次骰、嘗試一次生成。
+// lib/float-invites.ts — 主動約你：角色偶爾在私聊裡約你（能見面約出門，不能見面約線上的事），答應就寫進日程（見面約定）。
+// 每個角色最多每 N 天一次（可設 3/5/7、自己填 1～60、關閉），只在他那邊 09:00–21:00，每天最多擲一次骰、嘗試一次生成。
+import { toneRule } from "./tone-rule";
+import { isAutoApiPaused } from "./auto-api-pause";
+import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvSet } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
+import { isCharacterGone } from "./gone";
 import { loadCharacters } from "./character-storage";
 import { loadChatSessions, loadChatMessages, createOrGetSession, pushChatMessage, getChatMessagePreview } from "./chat-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
@@ -16,6 +20,8 @@ import { retrieveCoreMemoriesForPrompt } from "./memory-service";
 import { loadMemoryConfig } from "./memory-storage";
 import { characterRestingAt } from "./proactive-timing";
 import { fillCardNames } from "./user-macro";
+import { exampleDialogueSection } from "./example-dialogue";
+import { readSpokenTime } from "./spoken-time";
 
 export const FLOAT_INVITES_KEY = "float_invites_v1";
 export const FLOAT_INVITE_PREFS_KEY = "float_invite_prefs_v1";
@@ -25,6 +31,8 @@ export const FLOAT_INVITES_UPDATED_EVENT = "float-invites-updated";
 
 export const INVITE_INTERVAL_OPTIONS = [3, 5, 7, 0] as const; // 0 = 關閉
 export const INVITE_DEFAULT_INTERVAL = 5;
+export const INVITE_INTERVAL_MAX = 60;
+const isInterval = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 0 && Number(value) <= INVITE_INTERVAL_MAX;
 export const INVITE_CHANCE = 0.25;
 export const INVITE_HOUR_FROM = 9;
 export const INVITE_HOUR_TO = 21;
@@ -61,6 +69,15 @@ function pickInviteKind(characterId: string): { kind: "inperson" | "online" | "s
   return { kind: "inperson", note: "" };
 }
 
+/** 設定頁那句說明：照你們能不能見面，約的事不一樣 */
+export function inviteWayText(characterId: string): string {
+  const { mode, note } = getMeetMode(characterId);
+  if (mode === "no") return "約你一起做線上的事，像視訊、看同一部片，白天才會開口";
+  if (mode === "sometimes") return "有時約見面，有時約線上的事，白天才會開口";
+  if (mode === "special" && note) return "照你們能見面的方式約，白天才會開口";
+  return "約你出門，白天才會開口";
+}
+
 function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = kvGet(key);
@@ -85,6 +102,16 @@ export function getFloatInvite(id: string): FloatInvite | undefined {
   return loadFloatInvites().find(i => i.id === id);
 }
 
+const INVITE_DETAIL = /\n(?:💻|📍) [^\n]*・\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}\s*$/u;
+/**
+ * 泡泡上只留他說的話，地點和時間看下面那張卡。存檔不改：角色和記憶整理照樣讀得到約了什麼。
+ * 卡片找不到了（邀約紀錄已清掉）就整句照顯示，不能看不出約了什麼。
+ */
+export function inviteBubbleText(content: string, inviteId: string | undefined): string {
+  if (!inviteId || !INVITE_DETAIL.test(content) || !getFloatInvite(inviteId)) return content;
+  return content.replace(INVITE_DETAIL, "").trim() || content;
+}
+
 export type LiveFloatInvite = FloatInvite & { /** 答應過、但日曆上那一項已經刪掉 */ cancelled?: boolean };
 
 /** 卡片顯示用：答應之後在日曆改了時間地點或刪掉，卡片跟著變（存檔的邀約不改）。 */
@@ -105,11 +132,11 @@ export function loadInvitePrefs(): Record<string, number> {
 
 export function getInviteInterval(characterId: string): number {
   const v = loadInvitePrefs()[characterId];
-  return (INVITE_INTERVAL_OPTIONS as readonly number[]).includes(v) ? v : INVITE_DEFAULT_INTERVAL;
+  return isInterval(v) ? v : INVITE_DEFAULT_INTERVAL;
 }
 
 export function setInviteInterval(characterId: string, days: number): void {
-  if (!(INVITE_INTERVAL_OPTIONS as readonly number[]).includes(days)) return;
+  if (!isInterval(days)) return;
   kvSet(FLOAT_INVITE_PREFS_KEY, JSON.stringify({ ...loadInvitePrefs(), [characterId]: days }));
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(FLOAT_INVITES_UPDATED_EVENT));
 }
@@ -132,7 +159,7 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-/** 嚴格驗證模型輸出；任何不合就回 null（不重試）。日期限明天起 7 天內。 */
+/** 嚴格驗證模型輸出；任何不合就回 null（不重試）。日期限明天起 7 天內；時間沒給就從那句話裡讀，讀不出來也回 null。 */
 export function parseInviteOutput(
   text: string,
   now: Date = new Date(),
@@ -153,7 +180,7 @@ export function parseInviteOutput(
   const when = typeof o.when === "string" ? o.when.trim() : "";
   if (!place || place.length > INVITE_PLACE_MAX) return null;
   if (!message || message.length > INVITE_MESSAGE_MAX) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(when);
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T]+(\d{1,2})[:：](\d{2}))?/.exec(when);
   if (!m) return null;
   const y = Number(m[1]);
   const mo = Number(m[2]);
@@ -161,13 +188,16 @@ export function parseInviteOutput(
   const target = new Date(y, mo - 1, d);
   if (target.getFullYear() !== y || target.getMonth() !== mo - 1 || target.getDate() !== d) return null;
   if (target < addDaysLocal(now, 1) || target > addDaysLocal(now, 7)) return null;
-  let time = "14:00";
+  let time: string | null;
   if (m[4] !== undefined) {
     const hh = Number(m[4]);
     const mm = Number(m[5]);
     if (hh > 23 || mm > 59) return null;
     time = `${pad(hh)}:${pad(mm)}`;
+  } else {
+    time = readSpokenTime(when.slice(m[0].length)) ?? readSpokenTime(message);
   }
+  if (!time) return null;
   return { place, date: `${m[1]}-${m[2]}-${m[3]}`, time, message, ...(o.online === true ? { online: true } : {}) };
 }
 
@@ -274,9 +304,13 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     `你是「${character.name}」。`,
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
+    exampleDialogueSection(character, userName),
     ask,
     ...(await inviteContextLines(characterId, now, userName)),
-    '只輸出 JSON，不要說明、不要程式碼框：{"place":"地點","when":"YYYY-MM-DD 或 YYYY-MM-DD HH:MM","message":"邀約的話"}',
+    PLAIN_TALK_RULE,
+    toneRule(),
+    '只輸出 JSON，不要說明、不要程式碼框：{"place":"地點","when":"YYYY-MM-DD HH:MM","message":"邀約的話"}',
+    "when 一定要寫幾點幾分（24 小時制），和邀約的話裡說的時間一致；禁止只寫日期。",
     // 現實世界（世界觀、能不能見面、所在地、天氣）：約的地點和方式要對得上；放最後，空一行自成一段
     appRealWorldSection({ characterId, characterName: character.name, characterTimeZone: character.timeZone, userName }),
   ].filter(Boolean).join("\n");
@@ -290,7 +324,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     { temperature: 0.9, max_tokens: 300, label: character.name },
   );
   const parsed = result.content ? parseInviteOutput(result.content, now) : null;
-  if (!parsed) return false;
+  if (!parsed || isCharacterGone(characterId)) return false;
   const online = pick.kind === "online" || (pick.kind === "special" && parsed.online === true);
 
   const invite: FloatInvite = {
@@ -322,7 +356,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
  * 今天已擲過骰就不再擲，所以不會連打模型。
  */
 export async function maybeSendFloatInvite(now: Date = new Date()): Promise<void> {
-  if (typeof window === "undefined" || running) return;
+  if (typeof window === "undefined" || running || isAutoApiPaused()) return;
   running = true;
   try {
     const invites = loadFloatInvites();
@@ -335,7 +369,7 @@ export async function maybeSendFloatInvite(now: Date = new Date()): Promise<void
       .map(s => s.contactId)
       .filter(id => {
         if (!canInvite(id)) return false;
-        const days = (INVITE_INTERVAL_OPTIONS as readonly number[]).includes(prefs[id]) ? prefs[id] : INVITE_DEFAULT_INTERVAL;
+        const days = isInterval(prefs[id]) ? prefs[id] : INVITE_DEFAULT_INTERVAL;
         if (days === 0) return false;
         if (state[id] === today) return false;
         const mine = invites.filter(i => i.characterId === id);

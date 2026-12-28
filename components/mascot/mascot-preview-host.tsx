@@ -41,7 +41,7 @@ function CardPreviewDialog({ request, onClose }: { request: MascotCardPreview; o
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, gap: 12 }}>
-          <span style={{ color: "#f2f2f5", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <span style={{ color: "#f2f2f5", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {request.title} · {request.displayName}
           </span>
           <button
@@ -56,7 +56,7 @@ function CardPreviewDialog({ request, onClose }: { request: MascotCardPreview; o
           <CustomStatusFrame html={request.renderHtml} raw={request.previewRaw} kind={request.kind} title={request.title} />
         </div>
         <div style={{ color: "rgba(255,255,255,0.45)", fontSize: "calc(10.5px*var(--app-text-scale,1))", textAlign: "center", marginTop: 8 }}>
-          用示例資料沙箱渲染，不影響已儲存的配置
+          用示例資料沙盒渲染，不影響已儲存的設定
         </div>
       </div>
     </div>

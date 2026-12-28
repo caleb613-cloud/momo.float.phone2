@@ -52,7 +52,7 @@ test("圍觀群線下：沒人打字時由成員推進，不提使用者", async
   assert.equal(log.calls, 1);
   dumpSent("線下-圍觀群-第07輪", log.sent);
   const notes = log.sent.find(m => m.content.includes("【從這裡接】"))!.content;
-  assert.match(notes, /由在場的成員推進】所以|由在場的成員推進】在場的成員要自己做出下一步/);
+  assert.match(notes, /由在場的成員推進】在場的成員照自己的心意帶著走/);
   assert.match(notes, /已經連續 6 次/);
   assert.doesNotMatch(notes, /小滿|兩人此刻/);
 });

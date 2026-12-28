@@ -1,32 +1,43 @@
 "use client";
 
-import { Component, useState, useEffect, useCallback, useMemo, type CSSProperties, type ReactNode } from "react";
-import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Edit3, X, Check, ChevronRight, Filter, Sparkles, RotateCcw, PackageX, CheckSquare, Square, MessageSquareText, type LucideIcon } from "lucide-react";
+import { HOW_KNOWN, howKnownLabel, howKnownOf, type HowKnown } from "@/lib/memory-how-known";
+import { Component, useState, useEffect, useCallback, useMemo, useRef, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
+import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Edit3, X, Check, ChevronRight, Filter, Link2, Sparkles, RotateCcw, PackageX, CheckSquare, Square, MessageSquareText, type LucideIcon } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { getMemoryEventSourceTag, MEMORY_SOURCE_TAG_ORDER, MemoryTimeline } from "./memory-timeline";
 import { Toggle } from "@/components/ui/form";
+import { useTabScroll } from "./use-tab-scroll";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { useCharacterView } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import type { MemoryEntry, MemoryConfig } from "@/lib/memory-types";
-import { DEFAULT_CORE_MEMORY_PROMPT, DEFAULT_SUMMARIZATION_PROMPT, MEMORY_CATEGORIES, memoryCategoryLabel, isMemoryCategory, isShortTermSourceAllowed, type MemoryCategory } from "@/lib/memory-types";
+import { DEFAULT_CORE_MEMORY_PROMPT, DEFAULT_MEMORY_CONFIG, DEFAULT_SUMMARIZATION_PROMPT, MEMORY_CATEGORIES, memoryCategoryLabel, isMemoryCategory, isShortTermSourceAllowed, type MemoryCategory } from "@/lib/memory-types";
 import { selectActiveCoreEntries, coreVersionOf } from "@/lib/core-memory-versions";
+import { countByRoom, MemoryRoomGrid, MemoryRoomHead, MemoryShowAll } from "./memory-room-grid";
 import { MemoryCognitionPanel } from "./memory-cognition-panel";
 import { MemoryImportRow } from "./memory-import-row";
 import { MemorySearchInput } from "./memory-search-input";
 import { UnboxRow } from "./unbox-row";
 import { ReviseRow } from "./revise-row";
 import { SkippedRow } from "./skipped-row";
+import { UnprovenRow } from "./unproven-row";
 import { TextMergeRow } from "./text-merge-row";
 import { DeleteRestoreRow } from "./delete-restore-row";
 import { DeletedCharacterMemories } from "./deleted-character-memories";
 import { CalibrateSheet } from "./calibrate-sheet";
 import { memoryDateLabel } from "@/lib/memory-injector";
 import { RescoreRow } from "./rescore-row";
-import { EmbeddingApiRow, EmbeddingSetupHint, useEmbeddingSetup } from "./embedding-api-row";
+import { EmbeddingSetupHint, useEmbeddingSetup } from "./embedding-api-row";
+import { MemoryApiPanel } from "./memory-api-panel";
 import { embeddingSetupUsable } from "@/lib/embedding-setup";
+import { RememberNowRow } from "@/components/memory/remember-now-row";
 import { SummaryTierRow } from "./summary-tier-row";
 import { ContextRangeRow } from "./context-range-row";
 import { SUMMARY_TIERS, type SummaryTierId } from "@/lib/memory-types";
+import { countPendingEvents } from "@/lib/memory-pending";
+import { CORE_BACKOFF_KEY, SUMMARY_BACKOFF_KEY, loadBackoff } from "@/lib/memory-backoff";
 import {
     loadMemoryConfig,
     saveMemoryConfig,
@@ -38,6 +49,7 @@ import {
     getAllCharacterIdsWithMemories,
     getMemoryCountByType,
     getLastSummarizedTimestamp,
+    getSummaryDoneAt,
     getLastCoreSummarizedTimestamp,
 } from "@/lib/memory-storage";
 import { hydrateChatStorage, loadChatMessages, loadChatSessions } from "@/lib/chat-storage";
@@ -54,6 +66,7 @@ import { boxMemberIds, isBox } from "@/lib/memory-boxes";
 import { userEditMeta } from "@/lib/memory-patch";
 import { compareByMemoryTime, isDateKey, memoryDateKey, memoryShortDateRange, refreshBoxTimeSpan, withMemoryDate } from "@/lib/memory-date-edit";
 import { getSystemTimeZone, normalizeTimeZone } from "@/lib/character-time";
+import { dismissedUndo, dismissUndo } from "@/lib/dismissed-undo";
 import { deleteWithBackup, lastDeleteRecord, restoreDeleted, type DeleteRecord } from "@/lib/memory-delete-backup";
 import { integrateBox } from "@/lib/memory-box-runner";
 import { MEMORY_BUSY_MESSAGE, unboxBoxes } from "@/lib/memory-unbox-runner";
@@ -115,7 +128,7 @@ const MEMORY_SOURCE_OPTIONS: Array<{ key: MemorySourceKey; label: string }> = [
     { key: "story", label: "劇情小劇場" },
     { key: "vn", label: "漫卷" },
     { key: "adventure", label: "地圖冒險" },
-    { key: "custom_app", label: "自定義應用" },
+    { key: "custom_app", label: "自訂應用" },
     { key: "threads", label: "脆" },
     { key: "dwelling", label: "棲所" },
     { key: "hotnews", label: "熱點日報" },
@@ -132,6 +145,8 @@ type MemoryEditorState = {
     room: MemoryRoom | "";
     /** 便利貼天數，0＝不貼 */
     pinDays: number;
+    /** 怎麼知道的；空字串＝沒標 */
+    howKnown: HowKnown | "";
     tagsText: string;
     /** 編輯既有長期記憶時：這條記的是哪一天（YYYY-MM-DD）；沒改就不寫 */
     dateKey?: string;
@@ -267,13 +282,23 @@ type CharacterMemoryInfo = {
     shortTermCount: number;
 };
 
+type MemorySettingsPage = "home" | "run" | "style" | "old" | "auto" | "api" | "sources" | "context" | "advanced";
+const MEMORY_SETTINGS_TITLES: Record<MemorySettingsPage, string> = {
+    home: "記憶設定", run: "現在整理", style: "記憶個性", old: "整理舊記憶", auto: "自動整理", api: "記憶用的 API", sources: "哪些內容會記住", context: "聊天時帶多少", advanced: "提示詞和截斷量",
+};
+const formatTemperamentDay = (iso: string) => { const at = new Date(iso); return Number.isFinite(at.getTime()) ? `${at.getMonth() + 1}/${at.getDate()} ` : ""; };
+
 type Props = {
+    /** 標題列按返回時先問這個：有值就只退一層（回房間卡片、回記憶設定首頁） */
+    backRef?: MutableRefObject<(() => void) | null>;
     view: MemoryView;
     selectedCharId?: string;
     /** 打開某位角色時先停在哪一頁，沒給就是短期 */
     openTab?: MemoryTab;
     onSelectChar: (charId: string) => void;
     onNotice?: (msg: string) => void;
+    /** 記憶設定進到哪一頁，標題列跟著換 */
+    onSettingsTitle?: (title: string) => void;
     filterOpen?: boolean;
     onFilterOpenChange?: (open: boolean) => void;
     onFilterStateChange?: (state: { visible: boolean; activeCount: number }) => void;
@@ -288,6 +313,8 @@ export function MemoryBankPage({
     filterOpen = false,
     onFilterOpenChange,
     onFilterStateChange,
+    onSettingsTitle,
+    backRef,
 }: Props) {
     const [config, setConfig] = useState<MemoryConfig>(loadMemoryConfig);
     const embeddingSetup = useEmbeddingSetup();
@@ -311,7 +338,17 @@ export function MemoryBankPage({
     const [styleManual, setStyleManual] = useState(false);
     const [rumination, setRumination] = useState<{ value: number; manual: boolean }>({ value: DEFAULT_RUMINATION_TENDENCY, manual: false });
     const [ruminationPickerOpen, setRuminationPickerOpen] = useState(false);
-    const [roomFilter, setRoomFilter] = useState<MemoryRoom | "all">("all");
+    /** 「長期」頁：null＝七張房間卡片，其他＝進到那間（或全部）的清單 */
+    const [openRoom, setOpenRoom] = useState<MemoryRoom | "all" | null>(null);
+    const roomCounts = useMemo(() => countByRoom(longTermEntries), [longTermEntries]);
+    const enterRoom = (room: MemoryRoom | "all" | null) => { setOpenRoom(room); setCategoryFilter("all"); setMemorySearchQuery(""); setEntryMenuId(null); setSelectMode(false); setSelectedIds(new Set()); };
+    // 標題列的返回：在房間裡先回到房間卡片
+    useEffect(() => {
+        if (!backRef) return;
+        backRef.current = view === "settings" && settingsPage !== "home" ? () => setSettingsPage("home") : view === "detail" && activeTab === "long" && (openRoom !== null || memorySearchQuery) ? () => enterRoom(null) : null;
+        return () => { backRef.current = null; };
+    });
+    useEffect(() => { setOpenRoom(null); }, [selectedCharId]);
     const [integratingBoxId, setIntegratingBoxId] = useState<string | null>(null);
     const [confirmUnboxId, setConfirmUnboxId] = useState<string | null>(null);
     const [recallDays, setRecallDays] = useState<Record<string, number>>({});
@@ -323,7 +360,11 @@ export function MemoryBankPage({
     const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
     const [lastDelete, setLastDelete] = useState<DeleteRecord | null>(null);
     /** 這次開著時收起的那筆復原提示（換角色或重新整理後再出現） */
-    const [hiddenDeleteId, setHiddenDeleteId] = useState<string | null>(null);
+    // 按叉收起的是哪一次：每個角色各記一份，重進也不再出現
+    const [hiddenDeletes, setHiddenDeletes] = useState<Record<string, string>>({});
+    const undoPlace = `memory:${selectedCharId}`;
+    const hiddenDeleteId = hiddenDeletes[undoPlace] ?? dismissedUndo(undoPlace);
+    const setHiddenDeleteId = (id: string) => { dismissUndo(undoPlace, id); setHiddenDeletes(prev => ({ ...prev, [undoPlace]: id })); };
     const [restoringDelete, setRestoringDelete] = useState(false);
     /** 對話校準：正在校準的那條，與上一次校準（可以復原） */
     const [calibrating, setCalibrating] = useState<MemoryEntry | null>(null);
@@ -340,7 +381,14 @@ export function MemoryBankPage({
     /** 從聊天挑起訖：打開時讀一次整理會讀到的事件 */
     const [pickEntries, setPickEntries] = useState<NativeTimelineEntry[] | null>(null);
     const [summaryStatus, setSummaryStatus] = useState<SummaryStatus | null>(null);
-    const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
+    /** 記憶設定：首頁只有入口，點進去才是細項 */
+    const [settingsPage, setSettingsPage] = useState<MemorySettingsPage>("home");
+    const settingsRef = useRef<HTMLDivElement>(null);
+    const settingsHomeTop = useRef(0);
+    const settingsScroller = () => { let node = settingsRef.current?.parentElement ?? null; while (node && !/auto|scroll/.test(getComputedStyle(node).overflowY)) node = node.parentElement; return node; };
+    const openSettingsPage = (page: MemorySettingsPage) => { settingsHomeTop.current = settingsScroller()?.scrollTop ?? 0; setSettingsPage(page); };
+    useEffect(() => { setSettingsPage("home"); settingsHomeTop.current = 0; }, [view]);
+    useEffect(() => { const box = settingsScroller(); if (box) box.scrollTop = settingsPage === "home" ? settingsHomeTop.current : 0; onSettingsTitle?.(MEMORY_SETTINGS_TITLES[settingsPage]); }, [settingsPage, onSettingsTitle]);
     const [activeTimelineTags, setActiveTimelineTags] = useState<Set<string>>(new Set());
     const [memorySearchQuery, setMemorySearchQuery] = useState("");
     // 記憶多時只先畫前面一批卡片，避免一次渲染數百張拖慢畫面。
@@ -349,6 +397,13 @@ export function MemoryBankPage({
 
     const disabledSourceCount = MEMORY_SOURCE_OPTIONS
         .filter(source => !isShortTermSourceAllowed(config.shortTermAllowedSources, source.key)).length;
+
+    const characterView = useCharacterView();
+    const pickable = useMemo(() => {
+        const infoOf = new Map(characters.map(info => [info.character.id, info]));
+        return visibleCharacters("resources", characters.map(info => info.character)).map(character => infoOf.get(character.id)!);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [characters, characterView]);
 
     // Resolve selected character object from ID
     const selectedChar = selectedCharId
@@ -409,6 +464,7 @@ export function MemoryBankPage({
         }
 
         if (isCancelled?.()) return;
+        // 沒自訂順序：有記憶的排前面（原本的樣子）
         setCharacters(infos);
 
         // 短期計數逐個非同步補齊：loadNativeTimeline 是全量組裝，重資料賬號
@@ -437,7 +493,8 @@ export function MemoryBankPage({
                 fullTimeline ?? loadNativeTimeline(charId),
                 loadMemoryConfig().shortTermAllowedSources,
             );
-            setSummaryStatus(buildSummaryStatus(timeline, getLastSummarizedTimestamp(charId), SUMMARIZE_RANGE_OPTIONS.map(option => option.value)));
+            // 則數跟自動整理用同一個算法，畫面上滿了就真的會整理
+            setSummaryStatus({ ...buildSummaryStatus(timeline, getLastSummarizedTimestamp(charId), SUMMARIZE_RANGE_OPTIONS.map(option => option.value)), pending: countPendingEvents(charId) });
         } catch {
             setSummaryStatus(null);
         }
@@ -515,6 +572,8 @@ export function MemoryBankPage({
         setCalibrating(null);
     }, [selectedCharId]);
 
+    const tabScrollRef = useTabScroll(view === "list" ? undefined : selectedCharId, activeTab, view === "detail", !loading);
+
     // 換分頁或換角色時離開多選
     useEffect(() => {
         setSelectMode(false);
@@ -565,7 +624,6 @@ export function MemoryBankPage({
             setEntryMenuId(null);
             exitSelectMode();
             setLastDelete(lastDeleteRecord(selectedCharId) ?? null);
-            setHiddenDeleteId(null);
             loadCharacterList();
             showNotice(`已刪除 ${targets.length} 條，可以復原`);
         } catch (error) {
@@ -836,7 +894,7 @@ export function MemoryBankPage({
     const saveSummaryTier = (id: SummaryTierId) => {
         const tier = SUMMARY_TIERS.find(item => item.id === id);
         if (!tier) return;
-        const next = { ...config, summarizedRawTail: tier.keep, summarizationEventInterval: tier.every };
+        const next = { ...config, summarizationEventInterval: tier.every };
         setConfig(next);
         saveMemoryConfig(next);
     };
@@ -907,7 +965,7 @@ export function MemoryBankPage({
 
     const openCreateMemoryEditor = (type: MemoryEntry["type"]) => {
         setEntryMenuId(null);
-        setMemoryEditor({ type, content: "", importanceLevel: 4, category: "", room: "", pinDays: 0, tagsText: "" });
+        setMemoryEditor({ type, content: "", importanceLevel: 4, category: "", room: "", pinDays: 0, howKnown: "", tagsText: "" });
     };
 
     const openEditMemoryEditor = (entry: MemoryEntry) => {
@@ -923,6 +981,7 @@ export function MemoryBankPage({
             category: isMemoryCategory(entry.category) ? entry.category : "",
             room: isMemoryRoom(entry.metadata?.room) ? entry.metadata.room as MemoryRoom : "",
             pinDays: isPinned(entry, Date.now()) ? Math.max(1, Math.ceil(((pinnedUntilOf(entry) ?? Date.now()) - Date.now()) / 86_400_000)) : 0,
+            howKnown: howKnownOf(entry) ?? "",
             tagsText: (entry.tags ?? []).join("、"),
         });
     };
@@ -934,8 +993,10 @@ export function MemoryBankPage({
             showNotice("記憶內容不能為空");
             return;
         }
-        if (content.length > MANUAL_MEMORY_CONTENT_LIMIT) {
-            showNotice(`記憶內容過長，請控制在 ${MANUAL_MEMORY_CONTENT_LIMIT} 字以內`);
+        // 以前整理就存得比較長的：不用先刪字，不比原本長就能存
+        const limit = Math.max(MANUAL_MEMORY_CONTENT_LIMIT, memoryEditor.entry?.content.trim().length ?? 0);
+        if (content.length > limit) {
+            showNotice(`記憶內容過長，請控制在 ${limit} 字以內`);
             return;
         }
 
@@ -965,6 +1026,8 @@ export function MemoryBankPage({
             }
             const sourceMeta = { ...(source?.metadata ?? {}) };
             if (isLong && !memoryEditor.room) delete sourceMeta.room;
+            if (isLong && memoryEditor.howKnown) roomMeta.howKnown = memoryEditor.howKnown;
+            else if (isLong) delete sourceMeta.howKnown;
             // 便利貼：選了天數就從現在算起；選不貼就拿掉
             if (isLong) {
                 const wasPinned = source ? isPinned(source, Date.now()) : false;
@@ -1083,21 +1146,31 @@ export function MemoryBankPage({
         const byCategory = type === "long_term" && categoryFilter !== "all"
             ? entries.filter(entry => categoryFilter === "none" ? !isMemoryCategory(entry.category) : entry.category === categoryFilter)
             : entries;
-        const baseEntries = type === "long_term" && roomFilter !== "all"
-            ? byCategory.filter(entry => roomOf(entry) === roomFilter)
+        const baseEntries = type === "long_term" && openRoom && openRoom !== "all"
+            ? byCategory.filter(entry => roomOf(entry) === openRoom)
             : byCategory;
         const visibleEntries = query
             ? [...newestLongTermEntries, ...coreEntries].filter(entry => entry.content.toLowerCase().includes(query))
             : baseEntries;
+        /** 還沒選房間：先放七張卡片，清單、分類和工具列進到房間才出現 */
+        const showRooms = type === "long_term" && !query && !openRoom && entries.length > 0;
+        /** 只看一間時不放「清除」：它清的是全部房間 */
+        const oneRoom = type === "long_term" && !query && openRoom !== null && openRoom !== "all";
         return (
             <>
-                <MemorySearchInput value={memorySearchQuery} onCommit={setMemorySearchQuery} />
+                {type === "long_term" ? (
+                    <div className="mem-search-row">
+                        <MemorySearchInput value={memorySearchQuery} onCommit={setMemorySearchQuery} />
+                        {openRoom !== "all" && !query && entries.length > 0 ? <MemoryShowAll onClick={() => enterRoom("all")} /> : null}
+                    </div>
+                ) : <MemorySearchInput value={memorySearchQuery} onCommit={setMemorySearchQuery} />}
+                {type === "long_term" && !query && openRoom && entries.length > 0 ? <MemoryRoomHead room={openRoom} count={openRoom === "all" ? entries.length : roomCounts[openRoom]} /> : null}
                 {query && (
                     <p className="ts-12 text-secondary" style={{ padding: "2px 4px" }}>
                         找到 {visibleEntries.length} 條含「{memorySearchQuery.trim()}」的記憶（長期＋核心）
                     </p>
                 )}
-                {type === "long_term" && !query && entries.length > 0 && (
+                {type === "long_term" && !query && !showRooms && entries.length > 0 && (
                     <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: "2px 0", flexShrink: 0 }}>
                         {([
                             { id: "all" as const, label: "全部" },
@@ -1111,22 +1184,6 @@ export function MemoryBankPage({
                                 style={{ border: "none", flexShrink: 0, height: 26, padding: "0 12px", fontSize: 12, letterSpacing: 0 }}
                                 aria-pressed={categoryFilter === option.id}
                                 onClick={() => setCategoryFilter(option.id)}
-                            >
-                                {option.label}
-                            </button>
-                        ))}
-                    </div>
-                )}
-                {type === "long_term" && !query && entries.length > 0 && (
-                    <div className="mem-room-filter" style={{ display: "flex", gap: 6, overflowX: "auto", padding: "2px 0", flexShrink: 0 }}>
-                        {([{ id: "all" as const, label: "所有房間" }, ...MEMORY_ROOMS.map(room => ({ id: room.id as MemoryRoom, label: room.label }))]).map(option => (
-                            <button
-                                key={option.id}
-                                type="button"
-                                className={`mem-origin-badge${roomFilter === option.id ? " is-manual" : ""}`}
-                                style={{ border: "none", flexShrink: 0, height: 26, padding: "0 12px", fontSize: 12, letterSpacing: 0 }}
-                                aria-pressed={roomFilter === option.id}
-                                onClick={() => setRoomFilter(option.id)}
                             >
                                 {option.label}
                             </button>
@@ -1159,7 +1216,7 @@ export function MemoryBankPage({
                         </button>
                     </div>
                 )}
-                {entries.length > 0 && !selectMode && (
+                {entries.length > 0 && !selectMode && !showRooms && (
                     <div className="mem-entry-toolbar">
                         <button
                             className="mem-entry-add-btn"
@@ -1168,13 +1225,13 @@ export function MemoryBankPage({
                             <Plus size={15} strokeWidth={1.8} />
                             <span>新增{label}</span>
                         </button>
-                        <button
+                        {oneRoom ? null : <button
                             className="mem-entry-clear-btn"
                             onClick={() => setConfirmClearAll(true)}
                         >
                             <Trash2 size={15} strokeWidth={1.8} />
                             <span>清除{label}</span>
-                        </button>
+                        </button>}
                         <button
                             className="mem-select-btn"
                             onClick={() => { setEntryMenuId(null); setSelectMode(true); }}
@@ -1214,9 +1271,9 @@ export function MemoryBankPage({
                         onClick={() => setEntryMenuId(null)}
                     />
                 )}
-                {visibleEntries.length === 0 ? (
+                {showRooms ? <MemoryRoomGrid counts={roomCounts} onOpen={enterRoom} /> : visibleEntries.length === 0 ? (
                     <div className="mem-empty-card">
-                        <p>{query ? `找不到含「${memorySearchQuery.trim()}」的長期或核心記憶。` : emptyText}</p>
+                        <p>{query ? `找不到含「${memorySearchQuery.trim()}」的長期或核心記憶。` : entries.length > 0 ? "這裡還沒有記憶。" : emptyText}</p>
                         {!query && (<button className="mem-empty-add-btn" onClick={() => openCreateMemoryEditor(type)}>
                             <Plus size={14} />
                             <span>新增{label}</span>
@@ -1261,7 +1318,7 @@ export function MemoryBankPage({
                                         </span>
                                     )}
                                     <span className={`mem-origin-badge ${isManualMemoryEntry(entry) ? "is-manual" : ""}`}>
-                                        {isManualMemoryEntry(entry) ? "MANUAL" : "AUTO"}
+                                        {isManualMemoryEntry(entry) ? "手動" : "自動"}
                                     </span>
                                     <button
                                         aria-label="編輯這條記憶"
@@ -1330,13 +1387,15 @@ export function MemoryBankPage({
                                                 : null)
                                             : null}
                                         {roomOf(entry) === "hopes" || (entry.metadata?.hopeState && !isMisanchoredLegacyPromise(entry))
-                                            ? <span className="mem-origin-badge">{HOPE_STATE_LABEL[hopeStateOf(entry)]}</span>
+                                            // 房間已經寫「盼著」，還在盼就不再寫一次
+                                            ? (roomOf(entry) === "hopes" && hopeStateOf(entry) === "active" ? null : <span className="mem-origin-badge">{HOPE_STATE_LABEL[hopeStateOf(entry)]}</span>)
                                             : null}
                                         {isDormant(entry) && <span className="mem-origin-badge">沉下去了</span>}
                                         {isPinned(entry, Date.now()) && (() => {
                                             const until = new Date(pinnedUntilOf(entry)!);
                                             return <span className="mem-origin-badge is-manual">便利貼 到 {until.getMonth() + 1}/{until.getDate()}</span>;
                                         })()}
+                                        {howKnownOf(entry) && <span className="mem-origin-badge">{howKnownLabel(howKnownOf(entry))}</span>}
                                         {isMemoryCategory(entry.category) && <span className="mem-origin-badge">{memoryCategoryLabel(entry.category)}</span>}
                                         {isBox(entry) && <span className="mem-origin-badge is-manual">事件盒 · {boxMemberIds(entry).filter(id => longTermEntries.some(item => item.id === id)).length} 條{entry.metadata?.sealed ? "（已封盒）" : ""}</span>}
                                         {!isBox(entry) && entry.metadata?.boxId && longTermEntries.some(item => item.id === entry.metadata?.boxId) ? <span className="mem-origin-badge">在事件盒裡</span> : null}
@@ -1408,7 +1467,7 @@ export function MemoryBankPage({
         return (
             <div className="flex flex-col absolute inset-0 overflow-hidden" style={{ padding: "0 16px" }}>
                 {/* Content */}
-                <div className="memory-detail-scroll flex-1 overflow-y-auto flex flex-col gap-2 min-h-0">
+                <div ref={tabScrollRef} className="memory-detail-scroll flex-1 overflow-y-auto flex flex-col gap-2 min-h-0">
                     <MemoryDetailBoundary>
                     {loading ? (
                         <p className="text-center ts-14 mt-10 text-secondary">
@@ -1446,6 +1505,8 @@ export function MemoryBankPage({
                                 variant="core"
                                 pending={countPendingForCore(longTermEntries.filter(entry => !isBox(entry)), getLastCoreSummarizedTimestamp(selectedCharId!))}
                                 lastAt={getLastCoreSummarizedTimestamp(selectedCharId!)}
+                                doneAt={getSummaryDoneAt(selectedCharId!, "core")}
+                                failure={loadBackoff(CORE_BACKOFF_KEY, selectedCharId!)}
                                 autoOn={config.autoBuildCoreEnabled ?? true}
                                 every={config.coreSummarizationInterval ?? 5}
                                 busy={rebuildingCore}
@@ -1461,8 +1522,10 @@ export function MemoryBankPage({
                                 pending={summaryStatus ? summaryStatus.pending : null}
                                 oldestPending={summaryStatus?.oldestPending}
                                 lastAt={summaryStatus?.watermark ?? null}
+                                doneAt={getSummaryDoneAt(selectedCharId!, "long")}
+                                failure={loadBackoff(SUMMARY_BACKOFF_KEY, selectedCharId!)}
                                 autoOn={config.autoSummarizeEnabled ?? true}
-                                every={config.summarizationEventInterval ?? 50}
+                                every={config.summarizationEventInterval ?? DEFAULT_MEMORY_CONFIG.summarizationEventInterval}
                                 busy={summarizing}
                                 onRun={() => void handleManualSummarize("auto")}
                                 onPickRange={() => setSummarizeRangeOpen(true)}
@@ -1574,7 +1637,8 @@ export function MemoryBankPage({
                         ? "記錄穩定、長期影響角色判斷的事實，例如關係身份、重大約定、長期設定。"
                         : "記錄一次重要事件、承諾、偏好、關係變化，後續對話會參考。";
                     const contentLength = memoryEditor.content.trim().length;
-                    const overLimit = contentLength > MANUAL_MEMORY_CONTENT_LIMIT;
+                    const contentLimit = Math.max(MANUAL_MEMORY_CONTENT_LIMIT, memoryEditor.entry?.content.trim().length ?? 0);
+                    const overLimit = contentLength > contentLimit;
                     return (
                         <div className="modal-overlay modal-overlay-bottom" data-ui="modal" onClick={() => savingMemory ? undefined : setMemoryEditor(null)}>
                             <div className="modal-sheet mem-edit-sheet" data-ui="modal-sheet" onClick={event => event.stopPropagation()}>
@@ -1672,6 +1736,19 @@ export function MemoryBankPage({
                                                 </select>
                                             </label>
                                             <label className="ts-12" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                                <span style={{ width: 56 }}>來源</span>
+                                                <select
+                                                    className="ui-select"
+                                                    style={{ flex: 1 }}
+                                                    value={memoryEditor.howKnown}
+                                                    disabled={savingMemory}
+                                                    onChange={event => setMemoryEditor(prev => prev ? { ...prev, howKnown: event.target.value as HowKnown | "" } : prev)}
+                                                >
+                                                    <option value="">沒標</option>
+                                                    {HOW_KNOWN.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                                                </select>
+                                            </label>
+                                            <label className="ts-12" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                                                 <span style={{ width: 56 }}>標籤</span>
                                                 <input
                                                     className="ui-input"
@@ -1685,8 +1762,8 @@ export function MemoryBankPage({
                                         </div>
                                     )}
                                     <div className={`mem-edit-footer ${overLimit ? "is-over-limit" : ""}`}>
-                                        <span>{isCore ? "CORE" : "LONG TERM"}</span>
-                                        <span>{contentLength}/{MANUAL_MEMORY_CONTENT_LIMIT}</span>
+                                        <span>{isCore ? "核心" : "長期"}</span>
+                                        <span>{contentLength}/{contentLimit}</span>
                                     </div>
                                     <button
                                         className="ui-btn ui-btn-primary mem-edit-save-btn"
@@ -1789,12 +1866,50 @@ export function MemoryBankPage({
         const isCoreModified = currentCorePrompt !== (config.coreMemoryPrompt ?? DEFAULT_CORE_MEMORY_PROMPT);
         const isCoreDefault = (config.coreMemoryPrompt ?? DEFAULT_CORE_MEMORY_PROMPT) === DEFAULT_CORE_MEMORY_PROMPT;
 
+        const temperament = selectedCharId ? loadTemperament(selectedCharId) : {};
+        const entryRow = (page: MemorySettingsPage, Icon: LucideIcon, label: string, desc: string, status?: string) => (
+            <button key={page} type="button" className="menu-item settings-row settings-row-link" onClick={() => openSettingsPage(page)}>
+                <span className="settings-row-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.75} /></span>
+                <span className="settings-tools-menu-copy">
+                    <span className="menu-label">{label}</span>
+                    <span className="menu-desc settings-tools-menu-desc">{desc}</span>
+                </span>
+                {status ? <span className="settings-row-status">{status}</span> : null}
+                <ChevronRight size={16} className="settings-account-chevron" aria-hidden="true" />
+            </button>
+        );
+
         return (
-            <div className="page-menu memory-settings-menu">
-                {/* Manual summarize */}
-                {selectedCharId && (
+            <div ref={settingsRef} className="page-menu memory-settings-menu">
+                {settingsPage === "home" ? (
                     <>
-                        <p className="menu-group-desc mx-2">手動操作</p>
+                        {selectedCharId ? (
+                            <>
+                                <div className="menu-group settings-paper">
+                                    <h3 className="settings-menu-section-title mem-set-title">{selectedChar?.name ?? "這位角色"}</h3>
+                                    {entryRow("run", Zap, "現在整理", "手動整理、消化和沒整理到的", summaryStatus ? (summaryStatus.pending > 0 ? `${summaryStatus.pending} 則沒整理` : "都整理好了") : undefined)}
+                                    {entryRow("style", Brain, "記憶個性", "怎麼聯想、多常想起放不下的事", styleManual || rumination.manual ? "你選的" : temperament.inferredAt ? ASSOCIATION_STYLES.find(style => style.id === associationStyle)?.label : "還沒評估")}
+                                    {entryRow("old", Archive, "整理舊記憶", "搬家、合併、拆盒、復原、重新評分")}
+                                </div>
+                            </>
+                        ) : null}
+                        <div className="menu-group settings-paper">
+                            <h3 className="settings-menu-section-title mem-set-title">所有角色</h3>
+                            {entryRow("auto", Clock, "自動整理", "哪些自動做、多久一次", (config.autoSummarizeEnabled ?? true) ? `每 ${config.summarizationEventInterval ?? DEFAULT_MEMORY_CONFIG.summarizationEventInterval} 則` : "關")}
+                            {entryRow("api", Link2, "記憶用的 API", "整理、向量、重排序", (config.vectorRecallEnabled ?? true) && embeddingSetup.setup && embeddingSetupUsable(embeddingSetup.setup) ? "向量已設好" : "沒用向量")}
+                            {entryRow("sources", Filter, "哪些內容會記住", "聊天、日記、劇情這些來源", disabledSourceCount === 0 ? "全部開啟" : `關 ${disabledSourceCount} 項`)}
+                            {entryRow("context", Users, "聊天時帶多少", "讀幾則原文、想起幾條記憶", `最多 ${config.longTermRecallLimit} 條`)}
+                        </div>
+                        <div className="menu-group settings-paper">
+                            <h3 className="settings-menu-section-title mem-set-title">進階</h3>
+                            {entryRow("advanced", FileText, "提示詞和截斷量", "平常不用動", isDefault && isCoreDefault ? undefined : "提示詞改過")}
+                        </div>
+                    </>
+                ) : null}
+
+                {selectedCharId ? (
+                    <>
+                        {settingsPage === "run" ? (
                         <div className="menu-group">
                             <div className="menu-item">
                                 <MemorySettingsIcon icon={Zap} color={BINDING_ACCENTS.memory} />
@@ -1866,76 +1981,6 @@ export function MemoryBankPage({
                                     </button>
                                 </div>
                             </div>
-                            <MemoryImportRow
-                                characterId={selectedCharId}
-                                characterName={selectedChar?.name ?? ""}
-                                onNotice={showNotice}
-                                onChanged={() => void loadDetailData(selectedCharId)}
-                            />
-                            <UnboxRow
-                                characterId={selectedCharId}
-                                onNotice={showNotice}
-                                onChanged={() => void loadDetailData(selectedCharId)}
-                                refreshKey={longTermEntries}
-                            />
-                            <ReviseRow
-                                characterId={selectedCharId}
-                                onNotice={showNotice}
-                                onChanged={() => void loadDetailData(selectedCharId)}
-                                refreshKey={longTermEntries}
-                            />
-                            <SkippedRow
-                                characterId={selectedCharId}
-                                characterName={selectedChar?.name ?? ""}
-                                onNotice={showNotice}
-                                onChanged={() => void loadDetailData(selectedCharId)}
-                                refreshKey={longTermEntries}
-                            />
-                            <DeleteRestoreRow
-                                characterId={selectedCharId}
-                                onNotice={showNotice}
-                                onChanged={() => void loadDetailData(selectedCharId)}
-                                refreshKey={longTermEntries}
-                            />
-                            <TextMergeRow
-                                characterId={selectedCharId}
-                                onNotice={showNotice}
-                                onChanged={() => void loadDetailData(selectedCharId)}
-                                refreshKey={longTermEntries}
-                            />
-                            <RescoreRow
-                                characterId={selectedCharId}
-                                characterName={selectedChar?.name ?? ""}
-                                onNotice={showNotice}
-                                onChanged={() => void loadDetailData(selectedCharId)}
-                                refreshKey={longTermEntries}
-                            />
-                        </div>
-
-                        <p className="menu-group-desc mx-2">記憶個性</p>
-                        <div className="menu-group mem-style-row-group">
-                            <button type="button" className="menu-item mem-style-row" onClick={() => setStylePickerOpen(true)}>
-                                <MemorySettingsIcon icon={Brain} color={BINDING_ACCENTS.memory} />
-                                <div className="menu-label-group">
-                                    <span className="menu-label">聯想方式</span>
-                                    <span className="menu-desc">想起一件事時，順著什麼想起別的事</span>
-                                </div>
-                                <div className="menu-right">
-                                    <span className="ts-13 text-secondary">{ASSOCIATION_STYLES.find(style => style.id === associationStyle)?.label}{styleManual ? "" : "（自動）"}</span>
-                                    <ChevronRight size={16} />
-                                </div>
-                            </button>
-                            <button type="button" className="menu-item mem-style-row" onClick={() => setRuminationPickerOpen(true)}>
-                                <MemorySettingsIcon icon={Brain} color={BINDING_ACCENTS.memory} />
-                                <div className="menu-label-group">
-                                    <span className="menu-label">反芻傾向</span>
-                                    <span className="menu-desc">沒聊到時，多常想起放不下的事</span>
-                                </div>
-                                <div className="menu-right">
-                                    <span className="ts-13 text-secondary">{ruminationLabel(rumination.value)}{rumination.manual ? "" : "（自動）"}</span>
-                                    <ChevronRight size={16} />
-                                </div>
-                            </button>
                             {digestReports.length > 0 ? (
                                 <button type="button" className="menu-item mem-digest-log-row" onClick={() => setDigestReportsOpen(true)}>
                                     <MemorySettingsIcon icon={FileText} color={BINDING_ACCENTS.memory} />
@@ -1949,7 +1994,92 @@ export function MemoryBankPage({
                                     </div>
                                 </button>
                             ) : null}
+                            <UnprovenRow
+                                characterId={selectedCharId}
+                                onNotice={showNotice}
+                                onChanged={() => void loadDetailData(selectedCharId)}
+                                refreshKey={longTermEntries}
+                            />
+                            <SkippedRow
+                                characterId={selectedCharId}
+                                characterName={selectedChar?.name ?? ""}
+                                onNotice={showNotice}
+                                onChanged={() => void loadDetailData(selectedCharId)}
+                                refreshKey={longTermEntries}
+                            />
                         </div>
+                        ) : null}
+
+                        {settingsPage === "old" ? (
+                        <div className="menu-group">
+                            <MemoryImportRow
+                                characterId={selectedCharId}
+                                characterName={selectedChar?.name ?? ""}
+                                onNotice={showNotice}
+                                onChanged={() => void loadDetailData(selectedCharId)}
+                            />
+                            <TextMergeRow
+                                characterId={selectedCharId}
+                                onNotice={showNotice}
+                                onChanged={() => void loadDetailData(selectedCharId)}
+                                refreshKey={longTermEntries}
+                            />
+                            <DeleteRestoreRow
+                                characterId={selectedCharId}
+                                onNotice={showNotice}
+                                onChanged={() => void loadDetailData(selectedCharId)}
+                                refreshKey={longTermEntries}
+                            />
+                            <RescoreRow
+                                characterId={selectedCharId}
+                                characterName={selectedChar?.name ?? ""}
+                                onNotice={showNotice}
+                                onChanged={() => void loadDetailData(selectedCharId)}
+                                refreshKey={longTermEntries}
+                            />
+                            <UnboxRow
+                                characterId={selectedCharId}
+                                onNotice={showNotice}
+                                onChanged={() => void loadDetailData(selectedCharId)}
+                                refreshKey={longTermEntries}
+                            />
+                            <ReviseRow
+                                characterId={selectedCharId}
+                                onNotice={showNotice}
+                                onChanged={() => void loadDetailData(selectedCharId)}
+                                refreshKey={longTermEntries}
+                            />
+                        </div>
+                        ) : null}
+
+                        {settingsPage === "style" ? (
+                            <>
+                                <p className="menu-group-desc mx-2 mem-temperament-note">
+                                    {temperament.inferredAt
+                                        ? <>{`${formatTemperamentDay(temperament.inferredAt)}照人設判斷`}{temperament.reason ? `：${temperament.reason}` : ""}</>
+                                        : "還沒評估，第一次整理時會判斷。"}
+                                </p>
+                                <div className="menu-group mem-style-row-group">
+                                    {[
+                                        { label: "聯想方式", desc: "想起一件事時，順著什麼想起別的事", manual: styleManual, known: Boolean(temperament.style), value: ASSOCIATION_STYLES.find(style => style.id === associationStyle), open: () => setStylePickerOpen(true) },
+                                        { label: "反芻傾向", desc: "沒聊到時，多常想起放不下的事", manual: rumination.manual, known: temperament.rumination !== undefined, value: RUMINATION_LEVELS.find(level => level.label === ruminationLabel(rumination.value)), open: () => setRuminationPickerOpen(true) },
+                                    ].map(row => (
+                                        <button key={row.label} type="button" className="menu-item mem-style-row" onClick={row.open}>
+                                            <MemorySettingsIcon icon={Brain} color={BINDING_ACCENTS.memory} />
+                                            <div className="menu-label-group">
+                                                <span className="menu-label">{row.label}</span>
+                                                <span className="menu-desc">{row.manual || row.known ? row.value?.hint : row.desc}</span>
+                                            </div>
+                                            <div className="menu-right">
+                                                <span className="ts-13 text-secondary">{row.manual ? `${row.value?.label}・你選的` : row.known ? row.value?.label : "還沒評估"}</span>
+                                                <ChevronRight size={16} />
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
+                                <p className="menu-group-desc mx-2">你選的優先；選「跟著個性」就照他的判斷。</p>
+                            </>
+                        ) : null}
 
                         {stylePickerOpen ? (
                             <div className="modal-overlay modal-overlay-bottom" data-ui="modal" onClick={() => setStylePickerOpen(false)}>
@@ -2124,7 +2254,7 @@ export function MemoryBankPage({
                             />
                         ) : null}
                     </>
-                )}
+                ) : null}
 
                 {confirmResetPrompt ? (
                     <ConfirmDialog
@@ -2142,63 +2272,7 @@ export function MemoryBankPage({
                     />
                 ) : null}
 
-                {/* Memory source filter — one entry row, full picker lives in a bottom sheet */}
-                <p className="menu-group-desc mx-2">記憶來源</p>
-                <div className="menu-group">
-                    <button type="button" className="menu-item" onClick={() => setSourcePickerOpen(true)}>
-                        <MemorySettingsIcon icon={Filter} color={BINDING_ACCENTS.memory} />
-                        <div className="menu-label-group">
-                            <span className="menu-label">記憶來源</span>
-                            <span className="menu-desc">選擇哪些內容參與記憶</span>
-                        </div>
-                        <div className="menu-right">
-                            <span className="menu-desc mr-1">{disabledSourceCount === 0 ? "全部開啟" : `已關閉 ${disabledSourceCount} 項`}</span>
-                            <ChevronRight size={16} />
-                        </div>
-                    </button>
-                </div>
-
-                {sourcePickerOpen ? (
-                    <div className="modal-overlay modal-overlay-bottom" data-ui="modal" onClick={() => setSourcePickerOpen(false)}>
-                        <div className="modal-sheet memory-source-sheet" data-ui="modal-sheet" onClick={event => event.stopPropagation()}>
-                            <div className="modal-header" data-ui="modal-header">
-                                <span style={{ width: 28 }} />
-                                <h3 className="modal-title">記憶來源</h3>
-                                <button className="modal-header-btn modal-header-btn-muted" onClick={() => setSourcePickerOpen(false)}><X size={18} /></button>
-                            </div>
-                            <div className="modal-body modal-body-tight" data-ui="modal-body">
-                                <div className="memory-source-chips" style={{ "--chip-accent": "var(--c-icon-active)" } as CSSProperties}>
-                                    {MEMORY_SOURCE_OPTIONS.map(source => {
-                                        const allowed = config.shortTermAllowedSources ?? {};
-                                        const isChecked = isShortTermSourceAllowed(allowed, source.key);
-                                        return (
-                                            <button
-                                                key={source.key}
-                                                type="button"
-                                                className="memory-source-chip"
-                                                data-off={isChecked ? undefined : ""}
-                                                aria-pressed={isChecked}
-                                                onClick={() => {
-                                                    const next = {
-                                                        ...config,
-                                                        shortTermAllowedSources: { ...allowed, [source.key]: !isChecked },
-                                                    };
-                                                    setConfig(next);
-                                                    saveMemoryConfig(next);
-                                                }}
-                                            >
-                                                {source.label}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                ) : null}
-
-                {/* Feature toggles */}
-                <p className="menu-group-desc mx-2">自動化</p>
+                {settingsPage === "auto" ? (
                 <div className="menu-group">
                     <div className="menu-item">
                         <MemorySettingsIcon icon={Clock} color={BINDING_ACCENTS.memory} />
@@ -2214,6 +2288,8 @@ export function MemoryBankPage({
                             }} />
                         </div>
                     </div>
+                    <SummaryTierRow config={config} onPick={saveSummaryTier} onCustom={saveInterval} />
+                    <RememberNowRow />
                     <div className="menu-item">
                         <MemorySettingsIcon icon={Brain} color={BINDING_ACCENTS.embedding} />
                         <div className="menu-label-group">
@@ -2228,6 +2304,17 @@ export function MemoryBankPage({
                             }} />
                         </div>
                     </div>
+                    <MemorySettingsSliderItem
+                        icon={Brain}
+                        color={BINDING_ACCENTS.embedding}
+                        label="核心記憶總結間隔"
+                        desc="新增幾條長期記憶自動提煉一次"
+                        value={config.coreSummarizationInterval ?? 5}
+                        min={1}
+                        max={20}
+                        step={1}
+                        onChange={saveCoreInterval}
+                    />
                     <div className="menu-item">
                         <MemorySettingsIcon icon={Sparkles} color={BINDING_ACCENTS.memory} />
                         <div className="menu-label-group">
@@ -2242,7 +2329,13 @@ export function MemoryBankPage({
                             }} />
                         </div>
                     </div>
-                    <EmbeddingApiRow setup={embeddingSetup.setup} apiConfigs={embeddingSetup.apiConfigs} onChanged={embeddingSetup.refresh} />
+                </div>
+                ) : null}
+
+                {settingsPage === "api" ? (
+                    <>
+                        <MemoryApiPanel onChanged={embeddingSetup.refresh} />
+                        <div className="menu-group">
                     <div className="menu-item">
                         <MemorySettingsIcon icon={Search} color={BINDING_ACCENTS.embedding} />
                         <div className="menu-label-group">
@@ -2260,89 +2353,60 @@ export function MemoryBankPage({
                             }} />
                         </div>
                     </div>
-                </div>
+                        </div>
+                    </>
+                ) : null}
 
-                {/* Token budget sliders */}
-                <p className="menu-group-desc mx-2">控制截斷量</p>
+                {settingsPage === "sources" ? (
+                    <>
+                        <p className="menu-group-desc mx-2">關掉的不會整理成記憶，聊天時也不帶它的近況。</p>
+                        <div className="menu-group mem-source-page">
+                                <div className="memory-source-list">
+                                    {MEMORY_SOURCE_OPTIONS.map(source => {
+                                        const allowed = config.shortTermAllowedSources ?? {};
+                                        const isChecked = isShortTermSourceAllowed(allowed, source.key);
+                                        return (
+                                            <div key={source.key} className="memory-source-item" data-off={isChecked ? undefined : ""}>
+                                                <span>{source.label}</span>
+                                                <Toggle
+                                                    label={source.label}
+                                                    checked={isChecked}
+                                                    onChange={checked => {
+                                                        const next = { ...config, shortTermAllowedSources: { ...allowed, [source.key]: checked } };
+                                                        setConfig(next);
+                                                        saveMemoryConfig(next);
+                                                    }}
+                                                />
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                        </div>
+                    </>
+                ) : null}
+
+                {settingsPage === "context" ? (
                 <div className="menu-group">
                     <ContextRangeRow config={config} onChange={next => { setConfig(next); saveMemoryConfig(next); }} />
-                    <MemorySettingsSliderItem
-                        icon={Users}
-                        color={BINDING_ACCENTS.voice}
-                        label="短期記憶+最近上下文"
-                        desc="聊天歷史、朋友圈、群聊與跨應用近期事件截斷量"
-                        value={config.shortTermTokenBudget}
-                        min={MEMORY_TOKEN_BUDGET_MIN.shortTermTokenBudget}
-                        max={MEMORY_TOKEN_BUDGET_MAX}
-                        step={MEMORY_TOKEN_BUDGET_STEP.shortTermTokenBudget}
-                        onChange={value => saveBudget("shortTermTokenBudget", value)}
-                    />
-                    <MemorySettingsSliderItem
-                        icon={Archive}
-                        color={BINDING_ACCENTS.memory}
-                        label="長期記憶"
-                        desc="總結記憶注入量"
-                        value={config.longTermTokenBudget}
-                        min={MEMORY_TOKEN_BUDGET_MIN.longTermTokenBudget}
-                        max={MEMORY_TOKEN_BUDGET_MAX}
-                        step={MEMORY_TOKEN_BUDGET_STEP.longTermTokenBudget}
-                        onChange={value => saveBudget("longTermTokenBudget", value)}
-                    />
                     <MemorySettingsSliderItem
                         icon={Archive}
                         color={BINDING_ACCENTS.memory}
                         label="長期記憶每次最多帶入條數"
                         desc="每次回覆最多參考幾條長期記憶"
-                        value={config.longTermRecallLimit ?? 12}
+                        value={config.longTermRecallLimit}
                         min={1}
                         max={50}
                         step={1}
                         onChange={saveRecallLimit}
                     />
-                    <MemorySettingsSliderItem
-                        icon={Brain}
-                        color={BINDING_ACCENTS.embedding}
-                        label="核心記憶"
-                        desc="高優先順序里程碑注入量"
-                        value={config.coreMemoryTokenBudget}
-                        min={MEMORY_TOKEN_BUDGET_MIN.coreMemoryTokenBudget}
-                        max={MEMORY_TOKEN_BUDGET_MAX}
-                        step={MEMORY_TOKEN_BUDGET_STEP.coreMemoryTokenBudget}
-                        onChange={value => saveBudget("coreMemoryTokenBudget", value)}
-                    />
                 </div>
+                ) : null}
 
-                {/* Summarization interval */}
-                <p className="menu-group-desc mx-2">自動總結間隔</p>
-                <div className="menu-group">
-                    <SummaryTierRow config={config} onPick={saveSummaryTier} />
-                    <MemorySettingsSliderItem
-                        icon={Clock}
-                        color={BINDING_ACCENTS.api}
-                        label="總結間隔"
-                        desc="每 N 條事件自動觸發總結"
-                        value={config.summarizationEventInterval ?? 50}
-                        min={10}
-                        max={200}
-                        step={10}
-                        onChange={saveInterval}
-                    />
-                    <MemorySettingsSliderItem
-                        icon={Brain}
-                        color={BINDING_ACCENTS.embedding}
-                        label="核心記憶總結間隔"
-                        desc="每 N 條長期記憶自動觸發核心記憶總結"
-                        value={config.coreSummarizationInterval ?? 5}
-                        min={1}
-                        max={20}
-                        step={1}
-                        onChange={saveCoreInterval}
-                    />
-                </div>
-
+                {settingsPage === "advanced" ? (
+                <>
                 {/* Summarization Prompt Editor */}
-                <p className="menu-group-desc mx-2">長期記憶提示詞</p>
-                <div className="menu-group">
+                <details className="menu-group mem-prompt-fold">
+                    <summary className="menu-item"><span className="menu-label-group"><span className="menu-label">長期記憶提示詞</span><span className="menu-desc">{isDefault ? "照預設" : "你改過"}</span></span><ChevronRight size={16} /></summary>
                     <div className="menu-item">
                         <MemorySettingsIcon icon={FileText} color={BINDING_ACCENTS.preset} />
                         <div className="menu-label-group">
@@ -2370,14 +2434,14 @@ export function MemoryBankPage({
                                 onClick={handleSavePrompt}
                                 className="ui-btn ui-btn-primary p-2.5 w-full"
                             >
-                                <Zap size={14} className="mr-1.5" /> 儲存提詞配置
+                                <Zap size={14} className="mr-1.5" /> 儲存提詞設定
                             </button>
                         )}
                     </div>
-                </div>
+                </details>
 
-                <p className="menu-group-desc mx-2">核心記憶提示詞</p>
-                <div className="menu-group">
+                <details className="menu-group mem-prompt-fold">
+                    <summary className="menu-item"><span className="menu-label-group"><span className="menu-label">核心記憶提示詞</span><span className="menu-desc">{isCoreDefault ? "照預設" : "你改過"}</span></span><ChevronRight size={16} /></summary>
                     <div className="menu-item">
                         <MemorySettingsIcon icon={FileText} color={BINDING_ACCENTS.embedding} />
                         <div className="menu-label-group">
@@ -2405,11 +2469,49 @@ export function MemoryBankPage({
                                 onClick={handleSaveCorePrompt}
                                 className="ui-btn ui-btn-primary p-2.5 w-full"
                             >
-                                <Archive size={14} className="mr-1.5" /> 儲存核心記憶提詞配置
+                                <Archive size={14} className="mr-1.5" /> 儲存核心記憶提詞設定
                             </button>
                         )}
                     </div>
+                </details>
+                <p className="menu-group-desc mx-2">截斷量</p>
+                <div className="menu-group">
+                    <MemorySettingsSliderItem
+                        icon={Users}
+                        color={BINDING_ACCENTS.voice}
+                        label="短期記憶+最近上下文"
+                        desc="聊天歷史、朋友圈、群聊與跨應用近期事件截斷量"
+                        value={config.shortTermTokenBudget}
+                        min={MEMORY_TOKEN_BUDGET_MIN.shortTermTokenBudget}
+                        max={MEMORY_TOKEN_BUDGET_MAX}
+                        step={MEMORY_TOKEN_BUDGET_STEP.shortTermTokenBudget}
+                        onChange={value => saveBudget("shortTermTokenBudget", value)}
+                    />
+                    <MemorySettingsSliderItem
+                        icon={Archive}
+                        color={BINDING_ACCENTS.memory}
+                        label="長期記憶"
+                        desc="總結記憶注入量"
+                        value={config.longTermTokenBudget}
+                        min={MEMORY_TOKEN_BUDGET_MIN.longTermTokenBudget}
+                        max={MEMORY_TOKEN_BUDGET_MAX}
+                        step={MEMORY_TOKEN_BUDGET_STEP.longTermTokenBudget}
+                        onChange={value => saveBudget("longTermTokenBudget", value)}
+                    />
+                    <MemorySettingsSliderItem
+                        icon={Brain}
+                        color={BINDING_ACCENTS.embedding}
+                        label="核心記憶"
+                        desc="高優先順序里程碑注入量"
+                        value={config.coreMemoryTokenBudget}
+                        min={MEMORY_TOKEN_BUDGET_MIN.coreMemoryTokenBudget}
+                        max={MEMORY_TOKEN_BUDGET_MAX}
+                        step={MEMORY_TOKEN_BUDGET_STEP.coreMemoryTokenBudget}
+                        onChange={value => saveBudget("coreMemoryTokenBudget", value)}
+                    />
                 </div>
+                </>
+                ) : null}
             </div>
         );
     }
@@ -2432,7 +2534,8 @@ export function MemoryBankPage({
                     </p>
 
                     <div className="mem-picker-chips">
-                        {characters.map(({ character }) => (
+                        {pickable.length === 0 && characters.length > 0 ? <p className="mem-picker-hint"><NoOneHere hidden /></p> : null}
+                        {pickable.map(({ character }) => (
                             <button type="button"
                                 key={character.id}
                                 className="ui-chip"
@@ -2461,7 +2564,7 @@ export function MemoryBankPage({
 
                     <div className="mem-picker-footer">
                         <span>OBSERVER · 記憶觀察員</span>
-                        <span>{characters.length} PROFILES · {characters.reduce((s, c) => s + c.shortTermCount + c.coreCount + c.longTermCount, 0)} RECORDS</span>
+                        <span>{characters.length} 位角色 · {characters.reduce((s, c) => s + c.shortTermCount + c.coreCount + c.longTermCount, 0)} 條記憶</span>
                         <span>{new Date().toLocaleDateString("zh-TW", { year: "numeric", month: "2-digit", day: "2-digit" })}</span>
                     </div>
                 </div>

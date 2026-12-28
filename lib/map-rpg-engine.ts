@@ -1,6 +1,10 @@
 // lib/map-rpg-engine.ts
 // RPG Map Mode — LLM integration for world generation + event expansion
 
+import { withTone } from "./tone-rule";
+import { PLAIN_TALK_RULE } from "./plain-talk";
+import { houseProse } from "./house-prose";
+import { appStyle, appStyleRule } from "./app-styles";
 import type { WorldSkeleton, WorldSkeletonInput, EventScene, GameSave, WorldNPC, QuestLine, EncounterSeed, CharacterAgent, AgentDecision, RichRegion, Declaration, CharStats } from "./map-types";
 import { nextPaint } from "./next-paint";
 import { usedPhrasesNote } from "./story-continuity";
@@ -549,7 +553,48 @@ export type DMContext = {
   };
   declarations?: import("./map-types").Declaration[];
   pacing?: "relaxed" | "normal" | "fast";
+  /** 寫法代號 */
+  style?: string;
 };
+
+/** 從存檔重建結局要用的世界設定：重開後補寫，也拿得到當場結稿那一份主線、密檔和成員 */
+export function rebuildEndingContext(
+  save: GameSave,
+  skeleton: import("./map-types").WorldSkeleton,
+  names: { nameOf: (id: string) => string; playerName: string; currentLocation: string; previousDialogue?: string },
+): DMContext {
+  const { stages, synopsis } = skeleton.mainQuest;
+  const here = save.agents.filter(agent => agent.currentNodeId === save.currentNodeId);
+  const finished = new Set(save.agents.flatMap(agent => agent.completedSideQuests));
+  return {
+    worldLore: skeleton.world.lore,
+    currentLocation: names.currentLocation,
+    eventType: "main_quest",
+    eventBrief: stages[stages.length - 1]?.brief ?? synopsis,
+    companionNames: here.map(agent => names.nameOf(agent.characterId)),
+    playerName: names.playerName,
+    recentJournal: save.journal.map(entry => entry.text),
+    keyChoices: save.keyChoices,
+    gameTime: formatGameTime(save.gameDay, save.gameTime),
+    dmDossier: skeleton.dmDossier,
+    director: save.director,
+    mainQuestSynopsis: synopsis,
+    mainQuestStages: stages.map((stage, i) => ({ brief: stage.brief, result: save.director.mainArc.stageResults.find(done => done.stage === i)?.outcome })),
+    richRegions: skeleton.richRegions,
+    sideQuestStatus: Object.fromEntries(skeleton.sideQuests.map(quest => [quest.id, finished.has(quest.id) ? "已完成" : "未觸發"])),
+    mainQuestNodeMap: Object.fromEntries(stages.map((stage, i) => [i, stage.locationHint])),
+    previousDialogue: names.previousDialogue,
+    partyStatus: {
+      hp: save.hp,
+      maxHp: save.maxHp,
+      items: save.director.keyItems,
+      playerStats: save.playerStats,
+      companions: here.map(agent => ({ name: names.nameOf(agent.characterId), affinity: agent.affinity, stats: agent.stats, status: "" })),
+    },
+    pacing: save.pacing,
+    style: save.style,
+  };
+}
 
 /** Truncate an array of strings from the oldest, keeping newest within token budget */
 function truncateByTokenBudget(items: string[], budget: number): string[] {
@@ -726,7 +771,13 @@ ${ctx.partyStatus.companions.map(c => `${c.name}：好感${c.affinity} ${formatS
 
 ${ending ? endingChoices(ctx) : dmRulesBlock(ctx)}日誌：${truncateByTokenBudget(ctx.recentJournal, tokenConfig.journalTokenBudget).join("；")}
 ${ctx.previousDialogue ? `\n對話歷史：\n${truncateByTokenBudget(ctx.previousDialogue.split("\n"), tokenConfig.dialogueTokenBudget).join("\n")}` : ""}
-${ctx.declarations?.length ? `\n# 本輪宣告\n${ctx.declarations.map(d => `${d.speaker}：\n  說：「${d.speech}」\n  做：${d.action}`).join("\n\n")}` : ""}${dmUsedNote(ctx)}`;
+${ctx.declarations?.length ? `\n# 本輪宣告\n${ctx.declarations.map(d => [`${d.speaker}：`, d.speech ? `  說：「${d.speech}」` : "", d.action ? `  做：${d.action}` : ""].filter(Boolean).join("\n")).join("\n\n")}` : ""}${dmUsedNote(ctx)}`;
+}
+
+/** 故事裡只說白話的原因；模型名稱、finish 這些留在除錯記錄 */
+export function emptyReason(error?: string): string {
+  const plain = error && !/finishReason|model=|provider=/i.test(error) ? error.replace(/[。.\s]+$/, "") : "這一輪沒有收到內容";
+  return /再試|重試/.test(plain) ? plain : `${plain}，再試一次。`;
 }
 
 export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneResult> {
@@ -734,17 +785,17 @@ export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMS
   const scenePrompt = getActivePrompt("scene", DEFAULT_DM_SCENE_PROMPT);
   const playerName = dmPlayerName(ctx);
   const messages = [
-    { role: "system", content: renderUserNameMacro(scenePrompt, playerName) },
+    { role: "system", content: `${renderUserNameMacro(scenePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, ...withTone(houseProse("base")), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
     { role: "user", content: renderUserNameMacro(userMsg, playerName) },
   ];
   dmLog("DM場景·傳送", formatDebugMessages(messages, apiConfig));
 
   const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.8 });
 
-  dmLog("DM場景·返回", result.content ? `[${result.content.length}字] ${result.content}` : `[空] error=${result.error} finish=${result.finishReason} truncated=${result.wasTruncated}`);
+  dmLog("DM場景·返回", result.content ? `[${result.content.length}字] ${result.content}` : `[空] model=${apiConfig.defaultModel} error=${result.error} finish=${result.finishReason} truncated=${result.wasTruncated}`);
 
   if (!result.content) {
-    throw new Error(`DM呼叫失敗: ${result.error || "返回空內容"}（模型: ${apiConfig.defaultModel}，finish: ${result.finishReason || "unknown"}）`);
+    throw new Error(emptyReason(result.error));
   }
 
   try {
@@ -997,7 +1048,7 @@ async function buildCompanionDeclarePromptPayload(
   const globalApiConfig = globalSlot.apiConfigId ? apiConfigs.find(c => c.id === globalSlot.apiConfigId) ?? null : null;
   const fallback = apiConfigFallback ?? globalApiConfig ?? apiConfigs.find(c => c.apiKey) ?? apiConfigs[0] ?? null;
   const apiConfig = slot.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) ?? fallback : fallback;
-  if (!apiConfig) throw new Error("未找到可用的 API 配置");
+  if (!apiConfig) throw new Error("未找到可用的 API 設定");
   const adventureConfig = loadAdventureInteractionConfig();
 
   const filteredLog = (streamLog || []).filter(m => m.type !== "system");
@@ -1128,17 +1179,17 @@ async function dmResolve(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneR
   const resolvePrompt = getActivePrompt("resolve", DEFAULT_DM_RESOLVE_PROMPT);
   const playerName = dmPlayerName(ctx);
   const messages = [
-    { role: "system", content: renderUserNameMacro(resolvePrompt, playerName) },
+    { role: "system", content: `${renderUserNameMacro(resolvePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, ...withTone(houseProse("base")), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
     { role: "user", content: renderUserNameMacro(userMsg, playerName) },
   ];
   dmLog("DM裁決·傳送", formatDebugMessages(messages, apiConfig));
 
   const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.8 });
 
-  dmLog("DM裁決·返回", result.content ? `[${result.content.length}字] ${result.content}` : `[空] error=${result.error}`);
+  dmLog("DM裁決·返回", result.content ? `[${result.content.length}字] ${result.content}` : `[空] model=${apiConfig.defaultModel} error=${result.error} finish=${result.finishReason} truncated=${result.wasTruncated}`);
 
   if (!result.content) {
-    throw new Error(`DM裁決失敗: ${result.error || "返回空內容"}`);
+    throw new Error(emptyReason(result.error));
   }
 
   try {
@@ -1453,7 +1504,7 @@ export async function generateEnding(ctx: DMContext, apiConfig: ApiConfig): Prom
   const endingPrompt = getActivePrompt("ending", DEFAULT_DM_ENDING_PROMPT);
   const playerName = dmPlayerName(ctx);
   const messages = [
-    { role: "system", content: renderUserNameMacro(endingPrompt, playerName) },
+    { role: "system", content: `${renderUserNameMacro(endingPrompt, playerName)}\n\n${[PLAIN_TALK_RULE, ...withTone(houseProse("base")), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
     { role: "user", content: renderUserNameMacro(userMsg, playerName) },
   ];
 
@@ -1461,9 +1512,11 @@ export async function generateEnding(ctx: DMContext, apiConfig: ApiConfig): Prom
 
   const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.8 });
 
-  dmLog("DM結局·返回", result.content || "(空)");
+  dmLog("DM結局·返回", result.content || `[空] model=${apiConfig.defaultModel} error=${result.error} finish=${result.finishReason}`);
 
-  if (!result.content) throw new Error(`結局生成失敗: ${result.error || "空內容"}`);
+  if (!result.content) throw new Error(`結局沒寫成：${emptyReason(result.error)}`);
+  // 收束語是最後一欄；停在它前面就是沒寫完
+  if (result.wasTruncated && !/"closing"\s*:\s*"(?:[^"\\]|\\.)*"/.test(result.content)) throw new Error("結局沒收完整，這次沒有存，可以再試一次。");
 
   try {
     return parseEnding(result.content);
@@ -1495,9 +1548,12 @@ export const DEFAULT_ADVENTURE_SUMMARY_PROMPT = `你是一個故事總結助手�
 
 import { loadAdventureSummaryConfig, saveAdventureSummary, loadAdventureSummary as loadSummaryFromStorage } from "./map-storage";
 
-/** 同一個世界同時只總結一次（手動、自動、收尾都走這裡）；正在寫就丟 GenerationBusyError。 */
-export function generateAdventureSummary(save: GameSave, worldName: string, apiConfig: ApiConfig, customPrompt?: string): Promise<string> {
-  return runGenerationOnce(`adventure-summary:${save.worldId}`, () => writeAdventureSummary(save, worldName, apiConfig, customPrompt));
+/** 上次總結沒收完整時的日誌條數：自動總結要再多走一輪間隔才試，不會每一步都多送一次 */
+const summaryCutAt = new Map<string, number>();
+
+/** 同一個世界同時只總結一次（手動、自動、收尾都走這裡）；正在寫就丟 GenerationBusyError。別的分頁在寫時，只有她按的（ask）才問，自己跑的直接讓開。 */
+export function generateAdventureSummary(save: GameSave, worldName: string, apiConfig: ApiConfig, customPrompt?: string, options: { ask?: boolean } = {}): Promise<string> {
+  return runGenerationOnce(`adventure-summary:${save.worldId}`, () => writeAdventureSummary(save, worldName, apiConfig, customPrompt), undefined, options);
 }
 
 async function writeAdventureSummary(
@@ -1521,7 +1577,12 @@ async function writeAdventureSummary(
     { role: "user", content: `世界：${worldName}\n玩家天數：第${save.gameDay}天\n\n日誌：\n${journalText}` },
   ], { temperature: 0.5 });
 
-  if (!result.content) throw new Error(`總結生成失敗: ${result.error || "空內容"}`);
+  if (!result.content) throw new Error(emptyReason(result.error));
+  if (result.wasTruncated) {
+    summaryCutAt.set(save.worldId, save.journal.length);
+    throw new Error("總結沒收完整，留著原本的，可以再按一次");
+  }
+  summaryCutAt.delete(save.worldId);
 
   const summary = normalizeUserNameToMacro(unwrapModelFence(result.content).trim(), summaryUserName);
 
@@ -1553,6 +1614,6 @@ export function shouldAutoSummarize(save: GameSave): boolean {
   const config = loadAdventureSummaryConfig();
   if (!config.interval || config.interval <= 0) return false;
   const existing = loadSummaryFromStorage(save.worldId);
-  const lastCount = existing?.journalCount || 0;
+  const lastCount = Math.max(existing?.journalCount || 0, summaryCutAt.get(save.worldId) ?? 0);
   return save.journal.length - lastCount >= config.interval;
 }

@@ -11,6 +11,7 @@ import {
     LEGACY_SPLIT_SUMMARIZATION_PROMPT,
     LEGACY_FIRST_PERSON_SUMMARIZATION_PROMPT,
     LEGACY_ROOM_SUMMARIZATION_PROMPT,
+    LEGACY_SHORT_SUMMARIZATION_PROMPT,
 } from "./memory-types";
 import { kvGet, kvSet, registerKvMigration, registerDynamicPrefix } from "./kv-db";
 import { openIndexedDbAtLeast } from "./idb-open";
@@ -27,6 +28,16 @@ const CONFIG_KEY = "ai_phone_memory_config_v1";
 /** 設定遷移到第 2 版前的原始內容，只寫一次，供出問題時對照或還原。 */
 export const CONFIG_PRE_V2_BACKUP_KEY = "ai_phone_memory_config_v1_pre_v2";
 const OLD_DEFAULT_LONG_TERM_BUDGET = 100000;
+
+/** 還是舊預設（12 條、3000 token）的換成新預設，只換一次；自己改過的不動。null＝換過了 */
+export function migrateRecallLimit(stored: Partial<MemoryConfig>): Partial<MemoryConfig> | null {
+    if (stored.recallLimitMigrated === true) return null;
+    return {
+        recallLimitMigrated: true,
+        ...(stored.longTermRecallLimit === undefined || stored.longTermRecallLimit === 12 ? { longTermRecallLimit: DEFAULT_MEMORY_CONFIG.longTermRecallLimit } : {}),
+        ...(stored.longTermTokenBudget === 3000 ? { longTermTokenBudget: DEFAULT_MEMORY_CONFIG.longTermTokenBudget } : {}),
+    };
+}
 
 function hasBrowserApi(): boolean {
     return typeof window !== "undefined" && typeof indexedDB !== "undefined";
@@ -487,9 +498,9 @@ export function loadMemoryConfig(): MemoryConfig {
         if (!raw) return { ...DEFAULT_MEMORY_CONFIG };
         const stored = JSON.parse(raw) as Partial<MemoryConfig>;
         // 上下文範圍改版：預算還是舊預設才換新的，改過的不動；做過就記旗標存回去（只寫一次）
-        const contextPatch = migrateContextRange(stored);
-        if (contextPatch) {
-            Object.assign(stored, contextPatch);
+        const contextPatch = migrateContextRange(stored), recallPatch = migrateRecallLimit(stored);
+        if (contextPatch || recallPatch) {
+            Object.assign(stored, contextPatch, recallPatch);
             if ((stored.configVersion ?? 1) >= 2) kvSet(CONFIG_KEY, JSON.stringify(stored));
         }
         if ((stored.configVersion ?? 1) >= 2) {
@@ -497,7 +508,7 @@ export function loadMemoryConfig(): MemoryConfig {
             // 還是上一版預設（第三人稱拆條）就改用新版預設；只在讀取時換，不改寫已存設定
             const storedPrompt = merged.summarizationPrompt?.trim();
             if (storedPrompt === LEGACY_SPLIT_SUMMARIZATION_PROMPT.trim() || storedPrompt === LEGACY_FIRST_PERSON_SUMMARIZATION_PROMPT.trim()
-                || storedPrompt === LEGACY_ROOM_SUMMARIZATION_PROMPT.trim()) {
+                || storedPrompt === LEGACY_ROOM_SUMMARIZATION_PROMPT.trim() || storedPrompt === LEGACY_SHORT_SUMMARIZATION_PROMPT.trim()) {
                 merged.summarizationPrompt = DEFAULT_SUMMARIZATION_PROMPT;
             }
             return merged;
@@ -522,6 +533,9 @@ const EVENT_COUNTER_PREFIX = "ai_phone_mem_evt_count_";
 const LAST_SUMMARY_TS_PREFIX = "ai_phone_mem_last_sum_";
 const CORE_COUNTER_PREFIX = "ai_phone_mem_core_count_";
 const LAST_CORE_SUMMARY_TS_PREFIX = "ai_phone_mem_last_core_sum_";
+/** 真正整理完的那一刻（只給卡片顯示；整理到哪一則看 LAST_SUMMARY_TS_PREFIX） */
+const SUMMARY_DONE_PREFIX = "ai_phone_mem_sum_done_";
+const CORE_DONE_PREFIX = "ai_phone_mem_core_done_";
 /** 常駐認知整理到哪裡：只有認知那次失敗、進度落後核心記憶時才有值 */
 const COGNITION_BEHIND_PREFIX = "ai_phone_mem_cog_behind_";
 registerKvMigration(CONFIG_KEY);
@@ -530,6 +544,8 @@ registerDynamicPrefix(EVENT_COUNTER_PREFIX);
 registerDynamicPrefix(LAST_SUMMARY_TS_PREFIX);
 registerDynamicPrefix(CORE_COUNTER_PREFIX);
 registerDynamicPrefix(LAST_CORE_SUMMARY_TS_PREFIX);
+registerDynamicPrefix(SUMMARY_DONE_PREFIX);
+registerDynamicPrefix(CORE_DONE_PREFIX);
 registerDynamicPrefix(COGNITION_BEHIND_PREFIX);
 
 export function getEventCounter(characterId: string): number {
@@ -588,6 +604,18 @@ export function getLastCoreSummarizedTimestamp(characterId: string): string | nu
 export function setLastCoreSummarizedTimestamp(characterId: string, ts: string): void {
     if (typeof window === "undefined") return;
     kvSet(LAST_CORE_SUMMARY_TS_PREFIX + characterId, ts);
+}
+
+/** 上次整理（long）、提煉（core）完成的時間；舊資料沒有就回 null */
+export function getSummaryDoneAt(characterId: string, kind: "long" | "core"): string | null {
+    if (typeof window === "undefined") return null;
+    return (kind === "core" ? kvGet(CORE_DONE_PREFIX + characterId) : kvGet(SUMMARY_DONE_PREFIX + characterId)) || null;
+}
+
+export function markSummaryDone(characterId: string, kind: "long" | "core", at = new Date().toISOString()): void {
+    if (typeof window === "undefined") return;
+    if (kind === "core") kvSet(CORE_DONE_PREFIX + characterId, at);
+    else kvSet(SUMMARY_DONE_PREFIX + characterId, at);
 }
 
 /** 常駐認知落後時，要從哪裡補起（空字串＝從頭）；沒落後回 null。 */

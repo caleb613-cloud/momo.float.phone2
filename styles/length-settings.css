@@ -1,0 +1,27 @@
+/* 設定 › 生成字數（components/settings/length-settings.tsx）：上面 App 名稱，下面同一行最低、最高 */
+.length-settings { display: flex; flex-direction: column; gap: 10px; & > .menu-group { margin: 0; } & > p { margin-block: 0; } }
+.length-row {
+  display: grid;
+  gap: 8px;
+  padding: 14px 18px;
+  & + & { border-top: 1px solid var(--ui-hairline); }
+}
+.length-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  & > label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+  & > label > span { color: var(--c-text); font-size: calc(13px * var(--app-text-scale, 1)); }
+  & .num-field {
+    border: 1px solid var(--c-input-border);
+    border-radius: var(--ui-radius);
+    background: transparent;
+    color: var(--c-text-title);
+    /* 還沒填過：淡色斜著看也讀得到，但跟自己填的深色分得出 */
+    &::placeholder { color: var(--c-text); opacity: .62; }
+    &:not(:placeholder-shown) { border-color: var(--c-icon-active); }
+    &:focus-visible { border-color: var(--c-icon-active); outline: none; }
+  }
+  & small, & small[data-out] { width: 100%; color: var(--c-danger); font-size: calc(12px * var(--app-text-scale, 1)); }
+}
+.length-copy { display: flex; flex-direction: column; gap: 2px; }

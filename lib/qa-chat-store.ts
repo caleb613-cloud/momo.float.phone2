@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { reportStorageFailure } from "./storage-health";
 import { callQaAgent, compactQaContext, formatQaErrorMessage, type QaContextEntry } from "./qa-agent-engine";
 import { findQaTool, formatQaToolSubtitle, type QaCreatedContent, type QaProposedCommit } from "./qa-agent-tools";
@@ -323,7 +324,7 @@ export function getQaChatSnapshot(): QaChatSnapshot {
 
 /** 重新命名對話：只改標題，不碰 updatedAt——改個名字不該把會話頂到時間序最前 */
 export function renameQaSession(id: string, title: string): void {
-    const trimmed = title.trim().slice(0, 80);
+    const trimmed = clipText(title.trim(), 80);
     if (!trimmed) return;
     updateSession(id, (s) => ({ ...s, title: trimmed }));
 }
@@ -449,7 +450,7 @@ export function getQaEditAndResendBlockReason(sessionId: string, msgId: string):
     if (messageIndex < 0) return "訊息已不存在。";
     const message = session.messages[messageIndex];
     if (message.role !== "user") return "只有使用者訊息可以修改後重新發送。";
-    if (!userMessageTurnId(session, messageIndex)) return "這條訊息缺少完整的回覆輪次，無法安全重新發送。";
+    if (!userMessageTurnId(session, messageIndex)) return "這條訊息缺少完整的回覆輪次，無法安全重新傳送。";
 
     const turnIds = resendTurnIds(session, messageIndex);
     const visibleSideEffects = session.messages.slice(messageIndex + 1).some((candidate) =>
@@ -478,7 +479,7 @@ export function updateQaMessageContent(
     if (filesError) return { ok: false, reason: filesError };
 
     const session = sessions.find((candidate) => candidate.id === sessionId);
-    if (!session) return { ok: false, reason: "會話已不存在。" };
+    if (!session) return { ok: false, reason: "對話已不存在。" };
     const messageIndex = session.messages.findIndex((message) => message.id === msgId);
     if (messageIndex < 0) return { ok: false, reason: "訊息已不存在。" };
     const message = session.messages[messageIndex];
@@ -537,7 +538,7 @@ export function editAndResendQaMessage(
     if (blocked) return { ok: false, reason: blocked };
 
     const session = sessions.find((candidate) => candidate.id === sessionId);
-    if (!session || activeSessionId !== sessionId) return { ok: false, reason: "當前會話已經切換，請重新操作。" };
+    if (!session || activeSessionId !== sessionId) return { ok: false, reason: "目前對話已經切換，請重新操作。" };
     const messageIndex = session.messages.findIndex((message) => message.id === msgId);
     if (messageIndex < 0) return { ok: false, reason: "訊息已不存在。" };
     const removedTurns = resendTurnIds(session, messageIndex);
@@ -566,7 +567,7 @@ export function stopQaGeneration() {
 
 function autoTitle(text: string): string {
     const compact = text.replace(/\s+/g, " ").trim();
-    return compact.length > 18 ? `${compact.slice(0, 18)}…` : compact || "新對話";
+    return compact.length > 18 ? `${clipText(compact, 18)}…` : compact || "新對話";
 }
 
 export async function sendQaMessage(
@@ -610,7 +611,7 @@ export async function sendQaMessage(
 
     updateSession(sessionId, (s) => ({
         ...s,
-        title: s.messages.length === 0 ? autoTitle(trimmed || "（圖片/附件）") : s.title,
+        title: s.messages.length === 0 && s.title === "新對話" ? autoTitle(trimmed || "（圖片/附件）") : s.title,
         updatedAt: Date.now(),
         messages: [...s.messages, ...(options?.silentUser ? [] : [userMsg]), assistantMsg].slice(-MAX_MESSAGES_PER_SESSION),
         context: [...sessionContext(s), { ...nextEntry, turn: assistantMsg.id }],
@@ -733,9 +734,9 @@ export async function sendQaMessage(
                 commitNow: async (proposal) => {
                     const config = loadQaGithubConfig();
                     if (!config) {
-                        stagedCommit = { proposal, status: "canceled", error: "倉庫配置已丟失。" };
+                        stagedCommit = { proposal, status: "canceled", error: "倉庫設定已丟失。" };
                         paintAssistant({ pendingCommit: stagedCommit }, { force: true, persist: false });
-                        return { ok: false, error: "倉庫配置已丟失。" };
+                        return { ok: false, error: "倉庫設定已丟失。" };
                     }
                     stagedCommit = { proposal, status: "applying" };
                     paintAssistant({ pendingCommit: stagedCommit }, { force: true, persist: false });
@@ -756,7 +757,7 @@ export async function sendQaMessage(
                 },
                 onStreamFallback: (reason) => {
                     paintAssistant(
-                        { streamNote: `流式傳輸中斷，已切換為整段獲取——需等完整生成後一次性顯示，請稍候。原因：${reason}` },
+                        { streamNote: `串流中斷，已切換為整段取得——需等完整生成後一次性顯示，請稍候。原因：${reason}` },
                         { force: true, persist: false },
                     );
                 },
@@ -920,7 +921,7 @@ export async function applyQaCommit(msgId: string): Promise<void> {
     if (!found || found.pending.status !== "pending") return;
     const config = loadQaGithubConfig();
     if (!config) {
-        patchPendingCommit(found.sessionId, msgId, { status: "canceled", error: "倉庫配置已丟失。" });
+        patchPendingCommit(found.sessionId, msgId, { status: "canceled", error: "倉庫設定已丟失。" });
         return;
     }
     patchPendingCommit(found.sessionId, msgId, { status: "applying" });

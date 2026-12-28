@@ -1,7 +1,8 @@
+import "./helpers/env";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildDreamStoryMessages, editDreamStoryTurn, newDreamStory, type DreamStory } from "../../lib/dream-story";
+import { buildDreamStoryMessages, editDreamStoryTurn, newDreamStory, saveDreamStory, type DreamStory } from "../../lib/dream-story";
 
 const ctx = { name: "夏以晝", userName: "小美", realWorld: "" };
 
@@ -11,6 +12,7 @@ test("編輯夢的一段：之後的生成以改過的為準", () => {
     { role: "user", text: "我牽起他的手。", at: 2 },
     { role: "char", text: "他愣了一下。", at: 3 },
   ] };
+  saveDreamStory(story);
   const edited = editDreamStoryTurn(story, 0, "  浪聲很大，燈塔在遠處閃。  ");
   assert.equal(edited.turns[0].text, "浪聲很大，燈塔在遠處閃。");
   assert.equal(story.turns[0].text, "海很安靜。", "不改原物件");
@@ -24,6 +26,7 @@ test("編輯夢的一段：之後的生成以改過的為準", () => {
 
 test("編輯被切斷的那段：斷點保留，接著寫從改過的結尾接", () => {
   const story: DreamStory = { ...newDreamStory("c1", "", "inner", false), turns: [{ role: "char", text: "他伸手連同她那", at: 1, cut: "length" }] };
+  saveDreamStory(story);
   const edited = editDreamStoryTurn(story, 0, "他伸手，把她的傘也收了過來");
   assert.equal(edited.turns[0].cut, "length");
   const msgs = buildDreamStoryMessages(ctx, edited, { kind: "resume" });

@@ -1,3 +1,4 @@
+import { lengthLimitRule } from "./length-limits";
 import { loadCharacters } from "./character-storage";
 import { usedPhrasesNote } from "./story-continuity";
 import { nextPaint } from "./next-paint";
@@ -196,12 +197,23 @@ function formatCastForPrompt(session: CoCreateSession): string {
   return [intro, "", ...blocks].join("\n\n").replace(/\n{3,}/g, "\n\n");
 }
 
+/** 他的近況只帶最新幾筆：太多會把前面寫好的稿子擠出去 */
+const COCREATE_OTHER_EVENTS = 10;
+
+/** 還在寫的章節，字在稿紙（對話）上，章節裡還是空的 */
+function isDraftOnPaper(session: CoCreateSession, chapter: CoCreateChapter): boolean {
+  return !chapter.content?.trim() && session.messages.some((message) => (
+    !message.promptHidden && message.mode === "write" && (message.role === "user" || message.role === "assistant")
+    && (message.chapterId || session.activeChapterId) === chapter.id && Boolean(message.content.trim())
+  ));
+}
+
 function formatChaptersForPrompt(session: CoCreateSession): string {
   if (session.chapters.length === 0) return "暫無章節目錄。";
   return session.chapters.map((chapter) => {
     const active = chapter.id === session.activeChapterId ? " · ⭐ 當前章節" : "";
     const state = chapter.archivedAt ? "archived" : "draft";
-    const head = `- **第 ${chapter.num} 章** ${chapter.title} / ${chapter.titleEn} — \`${state}\` · ${chapter.words} 字${active}`;
+    const head = `- **第 ${chapter.num} 章** ${chapter.title} / ${chapter.titleEn} — \`${state}\` · ${isDraftOnPaper(session, chapter) ? "正文還在稿紙上" : `${chapter.words} 字`}${active}`;
     const summary = chapter.summary ? `\n  - 摘要：${chapter.summary}` : "";
     return `${head}${summary}`;
   }).join("\n");
@@ -211,7 +223,7 @@ function formatArchivedChaptersForPrompt(session: CoCreateSession): string {
   const archived = session.chapters.filter((chapter) => Boolean(chapter.archivedAt));
   if (archived.length === 0) return "暫無已結束章節。";
   const recentFullCount = Math.max(0, Math.min(10, Number(session.settings?.recentFullTextChapters ?? 2)));
-  const fullTextChapters = archived.slice(-recentFullCount).filter((chapter) => chapter.content?.trim());
+  const fullTextChapters = (recentFullCount > 0 ? archived.slice(-recentFullCount) : []).filter((chapter) => chapter.content?.trim());
   if (fullTextChapters.length === 0) return "已結束章節的標題與摘要見上方章節目錄。";
   const intro = `> 按時間順序，最近 ${fullTextChapters.length} 章全文；更早的章節請用「檢視」動作讀取。`;
   const blocks = fullTextChapters.map((chapter) => [
@@ -275,7 +287,7 @@ function formatCurrentChapterForPrompt(session: CoCreateSession, mode: CoCreateM
     `> 第 ${chapter.num} 章 · ${chapter.title} / ${chapter.titleEn}（後設資料見上方章節目錄）`,
     "",
     "### 當前正文",
-    body || "（暫無正文）",
+    body || (isDraftOnPaper(session, chapter) ? "（這一章還沒存進章節，寫好的正文就在前面的對話裡，照那些接。對話裡看不到的段落禁止自己補編。）" : "（暫無正文）"),
   ].join("\n");
 }
 
@@ -303,6 +315,7 @@ export function buildCoCreateUsedNote(session: CoCreateSession, userName: string
     names: { char: "", user: userName },
     others: session.cast.map((member) => member.name),
     latest: [...session.messages].reverse().find((message) => message.role === "user")?.content,
+    userTexts: session.messages.filter((message) => message.role === "user").map((message) => message.content),
   });
   return used ? `${used}\n只管接下來新寫的正文，禁止因此去改已經寫好的段落；${userName}指定的用語、作家筆記裡刻意重複的伏筆照常寫。` : "";
 }
@@ -533,7 +546,7 @@ export async function generateCoCreateReply(
   const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(
     runtime.character.id,
     COCREATE_APP_ID,
-    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions },
+    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions, maxOtherEvents: COCREATE_OTHER_EVENTS },
   );
   const cocreateActivationContext = [
     wbActivationContext,
@@ -577,6 +590,8 @@ export async function generateCoCreateReply(
   });
   const usedNote = mode === "write" ? buildCoCreateUsedNote(workingSession, runtime.userName) : "";
   if (usedNote) llmMessages.push({ role: "system", content: usedNote });
+  const ownLength = mode === "write" ? lengthLimitRule("cocreate", "這一輪寫的故事正文", runtime.userName) : "";
+  if (ownLength) llmMessages.push({ role: "system", content: ownLength });
 
   const toolNotices: string[] = [];
   const toolDebugs: string[] = [];
@@ -846,7 +861,7 @@ export async function previewCoCreatePromptPayload(
   const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(
     runtime.character.id,
     COCREATE_APP_ID,
-    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions },
+    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions, maxOtherEvents: COCREATE_OTHER_EVENTS },
   );
   const cocreateActivationContext = [
     wbActivationContext,
@@ -888,6 +903,8 @@ export async function previewCoCreatePromptPayload(
   });
   const usedNote = mode === "write" ? buildCoCreateUsedNote(workingSession, runtime.userName) : "";
   if (usedNote) llmMessages.push({ role: "system", content: usedNote });
+  const ownLength = mode === "write" ? lengthLimitRule("cocreate", "這一輪寫的故事正文", runtime.userName) : "";
+  if (ownLength) llmMessages.push({ role: "system", content: ownLength });
   return {
     messages: previewMessagesForApi(runtime.apiConfig, runtime.preset, llmMessages),
     characterName: `共創:${runtime.character.name}`,
@@ -973,6 +990,8 @@ export async function generateCoCreateChapterAutoArchive(
   }
 
   const raw = unwrapModelFence(result.content);
+  // 摘要收好、短評才斷的照收；摘要本身斷掉的不存
+  if (result.wasTruncated && !/<\/chapter_summary>/i.test(raw)) throw new CoCreateCutError("這一章的摘要沒收完整，先不存；這一章再改過就會重寫一次。");
   const summary = cleanText(extractXmlTag(raw, "chapter_summary"), 1500)
     || cleanText(stripArchiveXml(raw), 1500);
   // 短評寫到一半就斷：有寫到的留著
@@ -992,6 +1011,9 @@ export async function generateCoCreateChapterAutoArchive(
 // ─────────────────────────────────────────────────────────────────────────────
 // Session memory summary (bypasses preset) — uses memory-summary API binding
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** 摘要寫到一半就停了：要跟使用者說，也不要馬上自動再送一次 */
+export class CoCreateCutError extends ChatEngineError {}
 
 export type CoCreateSessionMemoryResult = {
   memory: string;
@@ -1061,8 +1083,9 @@ export async function generateCoCreateSessionMemory(
   );
 
   if (!result.content) {
-    throw new ChatEngineError(result.error || "會話記憶總結失敗：模型返回空內容。");
+    throw new ChatEngineError(result.error || "對話記憶總結失敗：模型返回空內容。");
   }
+  if (result.wasTruncated) throw new ChatEngineError("對話記憶沒收完整，這次沒有存，對話還在，可以再總結一次。");
 
   return {
     memory: cleanText(unwrapModelFence(result.content), 1200),

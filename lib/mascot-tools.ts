@@ -20,7 +20,7 @@ import type { ToolCall, ToolResult } from "./tool-executor";
 import type { MascotPageContext } from "./mascot-context";
 import type { Prompt } from "./settings-types";
 import type { StoryCharacterSettings, StoryTailScheme } from "./story-storage";
-import { CHARACTER_CARD_PROMPT, CHARACTER_WORLD_PROMPT, WORLDBOOK_PROMPT, PRESET_PROMPT, GENERAL_PRESET_PROMPT, REGEX_PROMPT, CSS_PROMPT, WIDGET_PROMPT, MIXOLOGY_PROMPT } from "./mascot-prompts";
+import { PERSONA_SECTIONS, CHARACTER_CARD_PROMPT, CHARACTER_WORLD_PROMPT, WORLDBOOK_PROMPT, PRESET_PROMPT, GENERAL_PRESET_PROMPT, REGEX_PROMPT, CSS_PROMPT, WIDGET_PROMPT, MIXOLOGY_PROMPT } from "./mascot-prompts";
 import {
     buildCssAssetNineSliceCss,
     calibrateCssAssetNineSlice,
@@ -252,7 +252,7 @@ const CREATE_CHARACTER_SCHEMA = {
     type: "object",
     properties: {
         name: { type: "string", description: "角色全名" },
-        persona: { type: "string", description: "完整人設（7 段式 markdown）" },
+        persona: { type: "string", description: `完整人設（${PERSONA_SECTIONS.length} 個板塊的 markdown：${PERSONA_SECTIONS.join("/")}）` },
         personality: { type: "string", description: "性格簡介（80-200 字）" },
         briefPersona: { type: "string", description: "簡量版人設（可選，100-200 字）：寫給同世界且與該角色有關聯的其他角色看，讓它們提到或與它互動時不 OOC" },
     },
@@ -1110,7 +1110,7 @@ export const MASCOT_TOOL_PACKAGES: MascotToolPackage[] = [
         description: "建立 / 修改 / 檢視 角色卡。角色由 name/persona/personality 三個欄位組成，可另寫簡量人設 briefPersona（給同世界有關聯的角色看，防 OOC）。",
         subTools: [
             { name: "讀取角色", description: "不傳 name 時列出所有角色；傳 name 時返回完整欄位。", parameterSchema: READ_CHARACTER_SCHEMA },
-            { name: "建立角色", description: "新建一張角色卡。persona 必須包含 7 段式人設（基礎資訊/外貌/世界觀/性格/補充資訊/經歷）。", parameterSchema: CREATE_CHARACTER_SCHEMA },
+            { name: "建立角色", description: `新建一張角色卡。persona 必須包含 ${PERSONA_SECTIONS.length} 個板塊（${PERSONA_SECTIONS.join("/")}）。`, parameterSchema: CREATE_CHARACTER_SCHEMA },
             { name: "更新角色欄位", description: "修改某角色的單個欄位（name/persona/personality）。", parameterSchema: UPDATE_CHARACTER_FIELD_SCHEMA },
         ],
         usageGuide: CHARACTER_CARD_PROMPT,
@@ -1770,7 +1770,7 @@ async function resolveChatSession(sessionName: string | undefined, ctx: MascotTo
     const { loadChatSessions } = await import("./chat-storage");
     const { loadCharacters } = await import("./character-storage");
     const sessions = loadChatSessions();
-    if (sessions.length === 0) return { error: "還沒有任何聊天會話，先和角色發起聊天再來改 CSS" };
+    if (sessions.length === 0) return { error: "還沒有任何聊天對話，先和角色發起聊天再來改 CSS" };
     const chars = loadCharacters();
     const charNameById = new Map(chars.map((c) => [c.id, c.name || ""]));
 
@@ -1787,7 +1787,7 @@ async function resolveChatSession(sessionName: string | undefined, ctx: MascotTo
         });
         if (matched) return { sessionId: matched.id, displayName: buildDisplayName(matched) };
         const choices = sessions.map((s) => buildDisplayName(s));
-        return { error: `找不到匹配「${sessionName}」的聊天會話`, choices };
+        return { error: `找不到匹配「${sessionName}」的聊天對話`, choices };
     }
 
     // 沒傳 sessionName：優先用當前頁面的 sessionId
@@ -1798,7 +1798,7 @@ async function resolveChatSession(sessionName: string | undefined, ctx: MascotTo
     }
     // 沒法定位 → 列出選項
     const choices = sessions.map((s) => buildDisplayName(s));
-    return { error: "請用 sessionName 指定要操作哪個聊天會話", choices };
+    return { error: "請用 sessionName 指定要操作哪個聊天對話", choices };
 }
 
 async function resolveStorySession(sessionName: string | undefined, ctx: MascotToolContext): Promise<
@@ -1808,7 +1808,7 @@ async function resolveStorySession(sessionName: string | undefined, ctx: MascotT
     const { loadStorySessions } = await import("./story-storage");
     const { loadCharacters } = await import("./character-storage");
     const sessions = loadStorySessions();
-    if (sessions.length === 0) return { error: "還沒有任何劇情會話" };
+    if (sessions.length === 0) return { error: "還沒有任何劇情對話" };
     const chars = loadCharacters();
     const charNameById = new Map(chars.map((c) => [c.id, c.name || ""]));
 
@@ -1821,7 +1821,7 @@ async function resolveStorySession(sessionName: string | undefined, ctx: MascotT
         const matched = sessions.find((s) => buildDisplayName(s).toLowerCase().includes(lowered));
         if (matched) return { sessionId: matched.id, displayName: buildDisplayName(matched) };
         const choices = sessions.map((s) => buildDisplayName(s));
-        return { error: `找不到匹配「${sessionName}」的劇情會話`, choices };
+        return { error: `找不到匹配「${sessionName}」的劇情對話`, choices };
     }
 
     const ctxSessionId = ctx.pageContext.fields.storySessionId || ctx.pageContext.fields.sessionId;
@@ -1830,7 +1830,7 @@ async function resolveStorySession(sessionName: string | undefined, ctx: MascotT
         if (session) return { sessionId: session.id, displayName: buildDisplayName(session) };
     }
     const choices = sessions.map((s) => buildDisplayName(s));
-    return { error: "請用 sessionName 指定要操作哪個劇情會話", choices };
+    return { error: "請用 sessionName 指定要操作哪個劇情對話", choices };
 }
 
 async function readCssAt(location: string, ctx: MascotToolContext, sessionName?: string): Promise<{ css: string; sessionId?: string; displayName?: string; note?: string; choices?: string[] }> {
@@ -1901,7 +1901,7 @@ async function handleReadCss(args: Record<string, unknown>, ctx: MascotToolConte
         return {
             name: "讀取CSS",
             success: false,
-            error: `${result.note}。可選會話：${result.choices.map((c) => `「${c}」`).join("、")}`,
+            error: `${result.note}。可選對話：${result.choices.map((c) => `「${c}」`).join("、")}`,
         };
     }
 
@@ -1956,7 +1956,7 @@ async function writeCssAt(location: string, css: string, ctx: MascotToolContext,
         const { loadChatSessions, saveChatSessions } = await import("./chat-storage");
         const sessions = loadChatSessions();
         const idx = sessions.findIndex((s) => s.id === resolved.sessionId);
-        if (idx < 0) throw new Error("找不到當前會話");
+        if (idx < 0) throw new Error("找不到目前的對話");
         (sessions[idx] as Record<string, unknown>).customCSS = trimmed;
         saveChatSessions(sessions);
         if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("chat-session-css-updated", { detail: { sessionId: resolved.sessionId, css: trimmed } }));
@@ -2062,7 +2062,7 @@ async function handlePreviewStatusBar(args: Record<string, unknown>, ctx: Mascot
         renderHtml: cfg.renderHtml,
         previewRaw: cfg.previewRaw || "",
     });
-    if (!handled) return { name: NAME, success: false, error: "預覽彈窗當前不可用（桌寵介面未掛載）" };
+    if (!handled) return { name: NAME, success: false, error: "預覽彈窗目前不可用（桌寵介面未掛載）" };
     return { name: NAME, success: true, data: `已彈出「${displayName}」的狀態列預覽，使用者可直接檢視效果。` };
 }
 
@@ -2119,14 +2119,14 @@ async function handlePreviewMeetingInviteCard(): Promise<ToolResult> {
     const NAME = "預覽邀請見面卡片";
     const { loadChatAppSettings, resolveMeetingInviteCardConfig } = await import("./chat-storage");
     const cfg = resolveMeetingInviteCardConfig(loadChatAppSettings());
-    if (!cfg.renderHtml.trim()) return { name: NAME, success: false, error: "當前沒有邀請卡片 HTML，請先用 寫邀請見面卡片 寫入" };
+    if (!cfg.renderHtml.trim()) return { name: NAME, success: false, error: "目前沒有邀請卡片 HTML，請先用 寫邀請見面卡片 寫入" };
     const { requestMeetingInvitePreview } = await import("./mascot-events");
     const handled = requestMeetingInvitePreview({
         displayName: cfg.mode === "custom" ? "當前自定義方案" : "Float 預設方案",
         renderHtml: cfg.renderHtml,
         previewRaw: cfg.previewRaw,
     });
-    if (!handled) return { name: NAME, success: false, error: "預覽彈窗當前不可用（桌寵介面未掛載）" };
+    if (!handled) return { name: NAME, success: false, error: "預覽彈窗目前不可用（桌寵介面未掛載）" };
     return { name: NAME, success: true, data: "已彈出邀請見面卡片 HTML 預覽，示例按鈕僅展示樣式，不會建立真實劇情。" };
 }
 
@@ -2169,7 +2169,7 @@ async function storySchemeTarget(
     // 方案定義統一存於公用倉庫（所有角色共享）；會話設定裡只保留“啟用哪一個”
     const { loadStorySessions, loadStorySchemeRepository, STORY_DEFAULT_STATUS_SCHEME, STORY_DEFAULT_THEATER_SCHEME } = await import("./story-storage");
     const session = loadStorySessions().find((item) => item.id === resolved.sessionId);
-    if (!session) return { err: { name: toolName, success: false, error: "找不到該劇情會話" } as ToolResult };
+    if (!session) return { err: { name: toolName, success: false, error: "找不到該劇情對話" } as ToolResult };
     const settings = session.settings || {};
     const repo = loadStorySchemeRepository();
     const schemes = kind === "status" ? repo.statusSchemes : repo.theaterSchemes;
@@ -2229,7 +2229,7 @@ async function handleListStorySchemes(args: Record<string, unknown>, ctx: Mascot
     }
     const { loadStorySessions, loadStorySchemeRepository, STORY_DEFAULT_STATUS_SCHEME, STORY_DEFAULT_THEATER_SCHEME } = await import("./story-storage");
     const session = loadStorySessions().find((item) => item.id === resolved.sessionId);
-    if (!session) return { name: NAME, success: false, error: "找不到該劇情會話" };
+    if (!session) return { name: NAME, success: false, error: "找不到該劇情對話" };
     const settings = session.settings || {};
     const repo = loadStorySchemeRepository();
     const activeStatusId = settings.activeStatusSchemeId || STORY_DEFAULT_STATUS_SCHEME.id;
@@ -2367,7 +2367,7 @@ async function handleDeleteStoryScheme(args: Record<string, unknown>, ctx: Masco
     if (r.err) return r.err;
     const { repo, schemes, activeId } = r.ok;
     if (schemes.length <= 1) {
-        return { name: NAME, success: false, error: `公用倉庫裡每個類別至少要保留一個方案；當前只有 1 個${STORY_SCHEME_KIND_LABEL[kind]}，不能刪。` };
+        return { name: NAME, success: false, error: `公用倉庫裡每個類別至少要保留一個方案；目前只有 1 個${STORY_SCHEME_KIND_LABEL[kind]}，不能刪。` };
     }
     const target = findStorySchemeByName(schemes, args.schemeName as string | undefined, activeId);
     if (!target) {
@@ -2728,7 +2728,7 @@ async function handleDeleteCharacterRelation(args: Record<string, unknown>): Pro
     const { deleteCharacterWorldRelation } = await import("./character-world-storage");
     const worldName = typeof args.worldName === "string" ? args.worldName : "";
     const relationId = typeof args.relationId === "string" ? args.relationId : "";
-    if (!relationId) return { name: "刪除關係", success: false, error: "缺少 relationId，先用「列出世界卷宗」獲取" };
+    if (!relationId) return { name: "刪除關係", success: false, error: "缺少 relationId，先用「列出世界卷宗」取得" };
     const world = await resolveCharacterWorldIdByName(worldName);
     if (!world) return { name: "刪除關係", success: false, error: `找不到世界卷宗：${worldName}` };
     deleteCharacterWorldRelation(world.id, relationId);
@@ -3340,7 +3340,7 @@ async function handlePreviewDiyWidget(args: Record<string, unknown>): Promise<To
         size: template.size,
         htmlString: template.htmlString,
     });
-    if (!handled) return { name: "預覽DIY元件", success: false, error: "預覽彈窗當前不可用（桌寵介面未掛載）" };
+    if (!handled) return { name: "預覽DIY元件", success: false, error: "預覽彈窗目前不可用（桌寵介面未掛載）" };
     return { name: "預覽DIY元件", success: true, data: `已彈出「${template.name}」的預覽，使用者可直接檢視效果。` };
 }
 

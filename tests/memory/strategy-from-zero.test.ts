@@ -3,7 +3,7 @@ import { newChar, put, setModel } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import {
+import { storyRules,
     STRATEGY_KEY, answerStrategyQuiz, answerStrategyScene, courtshipStage, draftStrategyQuiz, finishStrategyGame, loadStrategyGames, maxGainOf, parseSceneOutput, pickMeet,
     rerollStrategyScene, retryStrategyOptions, sceneCutMidway, sceneUnfinished, startStrategyGame, strategyTranscript, usedMoves,
     type StrategyGame, type StrategyRound,
@@ -73,8 +73,8 @@ test("從零開始：開場、中段、最後一回、結局都不帶私聊、�
             all = check();
             assert.equal(sent.length, 1);
             assert.equal(game.affection, (i - 1) * 5);
-            assert.match(all, new RegExp(`第 ${i}/5 段，階段：${["", "", "試探", "靠近", "心動", "心動"][i]}`));
-            assert.match(all, /用過的招，禁止重複】\n- 撿起東西等她開口/);
+            assert.match(all, new RegExp(`第 ${i}/5 段，階段：${["", "", "試探", "試探", "靠近", "心動"][i]}`));
+            assert.match(all, /他做過的事，禁止重複】\n- 撿起東西等她開口/);
             assert.equal(/這是最後一段/.test(all), i === 5);
             if (i === 3) dump(`${label}-2-中段第3回`);
             if (i === 5) dump(`${label}-3-最後一回`);
@@ -109,14 +109,28 @@ test("心動最低 0：扣到底不會變負的，重寫這段也算得回原本
 
 test("階段照總回合數分配；相遇每局不同、避開最近用過的；沒標招就從前文整理", () => {
     const names = (n: number) => Array.from({ length: n }, (_, i) => courtshipStage(i + 1, n)).join("");
-    assert.equal(names(5), "01233");
-    assert.equal(names(8), "00112233");
-    assert.equal(names(12), "000111222333");
+    assert.deepEqual([1, 2, 3, 5, 8, 12].map(names), ["0", "03", "013", "01123", "01112233", "011112222333"]);
     const meets: string[] = [];
     for (let i = 0; i < 6; i++) meets.unshift(pickMeet("novel", meets, () => 0));
     assert.equal(new Set(meets.map(m => m.split("・")[0])).size, 6);
     assert.equal(new Set(meets.map(m => m.split("・")[2])).size, 6);
     assert.deepEqual(usedMoves([{ scene: "風很大。阿澈把外套掛在椅背上。她沒說話。", affectionAfter: 0 }], "阿澈"), ["阿澈把外套掛在椅背上。"]);
+});
+
+test("節奏和走向：每段要往前走，不點明出招；結局兩個人都在場", async () => {
+    const people = { character: { name: "阿澈" } as never, userName: "小晴", userGender: "女" };
+    const zero = storyRules(people, { mode: "novel", fromZero: true, totalRounds: 8 });
+    for (const rule of [/每一段先有一件兩人之間真的在發生的事/, /禁止為了撩人安排巧合或製造事件，禁止旁白點明他在出招/, /禁止每一段都收在一句漂亮話/, /處境或關係要有看得見的變化/, /禁止整段停在同一個瞬間，禁止重講上一段/]) assert.match(zero, rule);
+    // 原本的禁止都還在
+    for (const rule of [/禁止糾纏、逼問、強行碰觸、拿人情要求回報，禁止把拒絕當成害羞/, /禁止只靠說好聽的話/, /明確說不想交往/, /對白約 4–7 句/, /第三人稱敘事/, /不替小晴說話、決定反應/]) assert.match(zero, rule);
+    assert.doesNotMatch(storyRules(people, { mode: "novel", fromZero: true, totalRounds: 8, afterFrom: 8 }), /處境或關係要有看得見的變化/);
+});
+
+test("選項只有對白、只有動作、很短：都讀得到，不當成沒寫完", () => {
+    const read = (options: string) => parseSceneOutput(`【招】幫忙撿傘\n【劇情】\n${SCENE}\n【選項】\n${options}\n【以為】無\n【他那邊】無`)!.options;
+    assert.deepEqual(read("A. 「喔，謝謝。」\nB. 把傘收好先走\nC. 看了一下時間。「我趕車，先走了，傘你拿著吧。」"), ["「喔，謝謝。」", "把傘收好先走", "看了一下時間。「我趕車，先走了，傘你拿著吧。」"]);
+    assert.deepEqual(read("A.「好啊」\nB.點頭\nC.「不用啦，我自己來」"), ["「好啊」", "點頭", "「不用啦，我自己來」"]);
+    assert.equal(sceneUnfinished({ scene: SCENE, options: ["「好啊」", "點頭", "「不用」"], affectionAfter: 0 }), false);
 });
 
 test("選項的各種寫法都認得", () => {

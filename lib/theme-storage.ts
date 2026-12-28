@@ -121,7 +121,7 @@ function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
     };
     image.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error("Failed to decode image"));
+      reject(new Error("圖片讀不出來，換一張再試"));
     };
     image.src = url;
   });
@@ -132,7 +132,7 @@ function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string, quality?: num
     canvas.toBlob(
       (blob) => {
         if (!blob) {
-          reject(new Error("Failed to encode image"));
+          reject(new Error("圖片處理失敗，換一張再試"));
           return;
         }
         resolve(blob);
@@ -175,7 +175,7 @@ async function normalizeRasterBlob(blob: Blob): Promise<Blob> {
   if (sourceMime === "image/webp") {
     let quality = 0.9;
     let encoded = await canvasToSmallBlob(canvas, quality);
-    if (!encoded) throw new Error("Failed to encode image");
+    if (!encoded) throw new Error("圖片處理失敗，換一張再試");
     // iPhone Safari 寫不出 webp：有透明的只能給 PNG，尺寸沒變就留原檔（PNG 只會更大）
     if (encoded.type === "image/png") return scale === 1 ? blob : encoded;
     while (encoded.size > IMAGE_TARGET_SIZE_BYTES && quality > 0.5) {

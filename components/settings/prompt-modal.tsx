@@ -45,7 +45,7 @@ export function PromptModal({
                 }}
             >
                 <div className="text-center mb-4">
-                    <h3 className="m-0 ts-17 font-semibold" style={{ color: "var(--c-text)" }}>{title}</h3>
+                    <h3 className="m-0 ts-17" style={{ color: "var(--c-text)" }}>{title}</h3>
                     {description && <p className="ts-13" style={{ margin: "4px 0 0", color: "var(--c-text)" }}>{description}</p>}
                 </div>
 
@@ -79,7 +79,7 @@ export function PromptModal({
                     </button>
                     <button
                         onClick={() => { onConfirm(value); onCancel(); }}
-                        className="flex-1 bg-none border-none ts-17 cursor-pointer font-semibold"
+                        className="flex-1 bg-none border-none ts-17 cursor-pointer"
                         style={{ padding: "12px 0", color: "var(--c-icon-active)" }}
                     >
                         {confirmText}

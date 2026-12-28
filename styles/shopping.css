@@ -267,7 +267,7 @@
 .shop-empty p { margin: 0; font: var(--shop-weight) calc(16px * var(--app-text-scale, 1))/1.5 var(--shop-serif); letter-spacing: .03em; color: var(--shop-ink); }
 .shop-empty > span { font-size: var(--shop-small); line-height: 1.6; }
 .shop-empty:has(.shop-empty-photo) { justify-content: flex-start; padding: 0 0 24px; }
-.shop-empty-photo { width: 100%; aspect-ratio: 1.2; margin-bottom: 14px; }
+.shop-empty-photo { width: 100%; aspect-ratio: 1.2; max-height: calc(100dvh - 440px); margin-bottom: 14px; } /* 矮螢幕先讓說明和按鈕留在第一屏 */
 .shop-empty:has(.shop-empty-photo) > :not(.shop-empty-photo) { margin-inline: 20px; }
 
 /* ── 選單與面板 ── */

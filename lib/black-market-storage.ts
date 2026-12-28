@@ -1,3 +1,4 @@
+import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 import { BLACK_MARKET_BUILTIN_THEATERS } from "./black-market-builtins";
 import { kvGet, kvKeysWithPrefix, kvSet, registerDynamicPrefix, registerKvMigration } from "./kv-db";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
@@ -325,11 +326,12 @@ export function loadBlackMarketState(): BlackMarketState {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     return {
       wallet: normalizeWallet(parsed.wallet),
-      ownedTheaters: normalizeArray(parsed.ownedTheaters, normalizeOwnedTheater).slice(0, 200),
+      ownedTheaters: normalizeArray(parsed.ownedTheaters, normalizeOwnedTheater),
       activeTheaters: normalizeArray(parsed.activeTheaters, normalizeActiveTheater).slice(0, 20),
       updatedAt: cleanText(parsed.updatedAt, 80) || new Date().toISOString(),
     };
   } catch {
+    keepUnreadableSave(BLACK_MARKET_STATE_KEY);
     return createDefaultBlackMarketState();
   }
 }
@@ -343,7 +345,8 @@ export function saveBlackMarketState(state: BlackMarketState): BlackMarketState 
       transactions: state.wallet.transactions.slice(0, 200),
       updatedAt: new Date().toISOString(),
     },
-    ownedTheaters: state.ownedTheaters.slice(0, 200),
+    // 買到的不設上限：擠掉的會再扣一次點
+    ownedTheaters: [...state.ownedTheaters, ...unreadableRows(kvGet(BLACK_MARKET_STATE_KEY), parsed => (parsed as { ownedTheaters?: unknown } | null)?.ownedTheaters, item => Boolean(normalizeOwnedTheater(item))) as BlackMarketOwnedTheater[]],
     activeTheaters: state.activeTheaters.slice(0, 20),
     updatedAt: new Date().toISOString(),
   };

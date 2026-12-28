@@ -5,7 +5,8 @@ import { useEffect } from "react";
 import { bgSetTimeout } from "@/lib/bg-timer";
 import { hydrateKvDb } from "@/lib/kv-db";
 import { processBridgeItem } from "@/lib/reality-bridge/engine";
-import { bridgeConnection, loadBridgeSettings, pullBridgeInbox } from "@/lib/reality-bridge/storage";
+import { isAutoApiPaused } from "@/lib/auto-api-pause";
+import { bridgeConnection, loadBridgeSettings, pullBridgeInbox, takeBridgeWaiting } from "@/lib/reality-bridge/storage";
 
 export const REALITY_BRIDGE_FEED_UPDATED_EVENT = "reality-bridge-feed-updated";
 
@@ -19,11 +20,13 @@ async function pollOnce(force = false): Promise<number> {
     const settings = loadBridgeSettings();
     /* force = 使用者手動點重新整理，是明確意圖，不受自動接收開關限制 */
     if (!settings.enabled && !force) return 0;
+    // 暫停時先收下的：恢復後一筆一筆補
+    for (let next = isAutoApiPaused() ? null : takeBridgeWaiting(); next; next = isAutoApiPaused() ? null : takeBridgeWaiting()) await processBridgeItem(next.item, { auto: true, only: next.ruleIds });
     const { config, ready } = bridgeConnection();
     if (!ready) return 0;
     const items = await pullBridgeInbox(config);
     for (const item of items) {
-      await processBridgeItem(item);
+      await processBridgeItem(item, { auto: !force });
     }
     if (items.length > 0 && typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent(REALITY_BRIDGE_FEED_UPDATED_EVENT));

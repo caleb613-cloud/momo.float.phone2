@@ -1,5 +1,7 @@
+import { lengthLimitRule } from "./length-limits";
 import { loadCharacters } from "./character-storage";
 import { nextPaint } from "./next-paint";
+import { unwrapModelFence } from "./model-wrap";
 import type { Character } from "./character-types";
 import type { ChatMessage } from "./chat-storage";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
@@ -12,7 +14,7 @@ import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { maybeRunSummarization } from "./memory-summarizer";
 import { prepareShortTermContext } from "./short-term-assembler";
-import { adaptNeuroPace, adaptTheaterSummaryPrompt } from "./black-market-builtins";
+import { adaptNeuroPace, adaptTheaterContract, adaptTheaterSummaryPrompt } from "./black-market-builtins";
 import {
   appendBlackMarketSceneMessage,
   endBlackMarketSceneSession,
@@ -136,7 +138,7 @@ function isNearSceneEnd(session: BlackMarketSceneSession, template: BlackMarketT
 
 function buildSceneDirective(template: BlackMarketTheaterTemplate, characterName: string, userName: string, fewTurnsLeft: boolean): string {
   const aiInstruction = expandBlackMarketMacros(adaptNeuroPace(template.aiInstruction, fewTurnsLeft), characterName, userName);
-  const outputContract = expandBlackMarketMacros(template.outputContract, characterName, userName);
+  const outputContract = expandBlackMarketMacros(adaptTheaterContract(template.outputContract), characterName, userName);
   return [
     "<scene_directive>",
     "【劇情指令】",
@@ -184,9 +186,10 @@ async function buildScenePromptMessages(session: BlackMarketSceneSession, templa
     storyMeet: "theater",
   }));
 
+  const ownLength = lengthLimitRule("blackmarket", "這一輪的正文（不含膠片、畫布這類格式）", userName);
   messages.push({
     role: "system",
-    content: buildSceneDirective(template, session.characterName, userName, isNearSceneEnd(session, template)),
+    content: buildSceneDirective(template, session.characterName, userName, isNearSceneEnd(session, template)) + (ownLength ? `\n${ownLength}` : ""),
     _debugMeta: { marker: "blackMarketSceneDirective", depth: 0, order: Number.MAX_SAFE_INTEGER },
   });
 
@@ -195,7 +198,7 @@ async function buildScenePromptMessages(session: BlackMarketSceneSession, templa
 
 export async function generateBlackMarketSceneReply(sessionId: string, userText: string): Promise<BlackMarketSceneGenerationResult> {
   const current = getBlackMarketSceneSession(sessionId);
-  if (!current) throw new ChatEngineError("小劇場會話不存在。");
+  if (!current) throw new ChatEngineError("小劇場對話不存在。");
   if (current.status !== "active") throw new ChatEngineError("小劇場已經結束。");
   const owned = findOwnedTheater(current.localTheaterId);
   if (!owned) throw new ChatEngineError("暗櫃中沒有找到這份夜間檔案。");
@@ -243,7 +246,7 @@ function formatSceneTranscript(session: BlackMarketSceneSession): string {
 
 export async function summarizeAndRecordBlackMarketScene(sessionId: string): Promise<BlackMarketSceneSummaryResult> {
   const session = getBlackMarketSceneSession(sessionId);
-  if (!session) throw new ChatEngineError("小劇場會話不存在。");
+  if (!session) throw new ChatEngineError("小劇場對話不存在。");
   const owned = findOwnedTheater(session.localTheaterId);
   if (!owned) throw new ChatEngineError("暗櫃中沒有找到這份夜間檔案。");
   if (session.messages.length === 0) throw new ChatEngineError("小劇場還沒有可總結的劇情。");
@@ -274,8 +277,9 @@ export async function summarizeAndRecordBlackMarketScene(sessionId: string): Pro
   const result = await simpleLLMCall(apiConfig, [{ role: "user", content: prompt }], {
     temperature: 0.3,
   });
-  const summary = (result.content || "").trim();
+  const summary = unwrapModelFence(result.content || "").trim();
   if (!summary) throw new ChatEngineError(result.error || "記憶總結為空。");
+  if (result.wasTruncated) throw new ChatEngineError("記憶沒收完整，這次沒有寫入，小劇場還在，可以再按一次。");
 
   const ended = endBlackMarketSceneSession(sessionId, summary);
   const finalSession = ended ?? session;

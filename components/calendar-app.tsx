@@ -1,5 +1,6 @@
 "use client";
 
+import { isAutoApiPaused } from "@/lib/auto-api-pause";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bot, Check, ChevronLeft, HeartPulse, Plus, Trash2, Users, Wand2, X } from "lucide-react";
 import { Avatar } from "./ui/primitives";
@@ -23,6 +24,9 @@ import {
 } from "@/lib/calendar-storage";
 import { createDefaultScheduleDraft, generateTodayCalendarSchedule, generateWeeklyCalendarSchedule, remainingWeekDates } from "@/lib/calendar-engine";
 import { loadCharacters } from "@/lib/character-storage";
+import { allHiddenIn, hasCustomOrder, orderByCharacter, visibleCharacters } from "@/lib/character-view";
+import { useCharacterView } from "@/components/ui/use-character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { loadChatSessions } from "@/lib/chat-storage";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import {
@@ -36,6 +40,7 @@ import {
   pickScheduleColorKey,
   sanitizeScheduleEmoji,
 } from "@/lib/calendar-utils";
+import { readNumber } from "@/lib/number-draft";
 import {
   buildMenstrualDayMap,
   cancelFinishCurrentPeriod,
@@ -51,6 +56,7 @@ import {
   type MenstrualRecord,
 } from "@/lib/menstrual-storage";
 import { scheduleTimeZoneOf } from "@/lib/char-routine";
+import { settleCancelledPlans } from "@/lib/cancelled-plans";
 import { isUserPromise, loadUserPlanContext, NO_USER_PLAN_CONTEXT } from "@/lib/schedule-user-plan";
 import { syncSharedSchedule } from "@/lib/schedule-relations";
 import { CalendarMonthPage } from "./calendar/month-page";
@@ -62,6 +68,13 @@ import { useGenerationRunning } from "@/lib/use-generation-running";
 import { hasAutoAttemptedToday, noteAutoAttempt } from "@/lib/calendar-auto-attempt";
 
 /** 整週排完的提示；有幾天沒排到就講清楚是哪幾天 */
+/** 只排今天、寫到一半：說清楚排到幾點 */
+function describeTodayResult(result: { items?: { endTime: string }[]; missingDates?: string[] }): string {
+  if (!result.missingDates?.length) return "今天的行程已生成";
+  const last = (result.items ?? []).map(item => item.endTime).sort().at(-1);
+  return `今天的行程${last ? `只排到 ${last}` : "沒排完"}，可以再按一次`;
+}
+
 function describeWeekResult(missingDates: string[] | undefined, done: string): string {
   if (!missingDates?.length) return done;
   return `其他天排好了，${missingDates.map(date => `${formatMonthDay(date)} ${getWeekdayLabel(date)}`).join("、")}沒排完，可以再按一次`;
@@ -94,7 +107,7 @@ function buildOwnerOptions(): OwnerOption[] {
     name: identity?.name?.trim() || "我",
     avatar: identity?.avatarUrl || null,
   });
-  for (const char of loadCharacters()) {
+  for (const char of visibleCharacters("calendar", loadCharacters())) {
     options.push({
       key: `character:${char.id}`,
       ownerType: "character",
@@ -125,8 +138,9 @@ function buildPeriodCareCharacterOptions(): PeriodCareCharacterOption[] {
       latestSessionByCharacter.set(session.contactId, session);
     }
   }
-  return Array.from(latestSessionByCharacter.values())
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  // 經期關心是自動的設定：在日曆隱藏的人也列，才關得掉
+  const recentFirst = Array.from(latestSessionByCharacter.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return (hasCustomOrder() ? orderByCharacter(recentFirst, session => session.contactId) : recentFirst)
     .map(session => {
       const character = characterById.get(session.contactId)!;
       return {
@@ -276,9 +290,11 @@ export function PhoneCalendarApp({
     [showMenstrualSettings],
   );
 
+  const characterView = useCharacterView();
   useEffect(() => {
     setOwners(buildOwnerOptions());
-  }, []);
+  }, [characterView]);
+  const allHidden = useMemo(() => allHiddenIn("calendar", loadCharacters().map(item => item.id)), [owners]);
 
   const refreshPlans = () => {
     if (!selectedOwner) return;
@@ -287,6 +303,8 @@ export function PhoneCalendarApp({
 
   useEffect(() => {
     if (!selectedOwner) return;
+    // 她剛說取消、他還沒回的先標上再讀
+    if (selectedOwner.ownerType === "character") settleCancelledPlans(selectedOwner.ownerId);
     setOwnerPlans(loadOwnerCalendarPlans(selectedOwner.ownerType, selectedOwner.ownerId));
   }, [selectedOwner]);
 
@@ -308,7 +326,7 @@ export function PhoneCalendarApp({
 
   // 每週自動生成（僅角色）
   useEffect(() => {
-    if (!selectedOwner || !autoGenerateEnabled || selectedOwner.ownerType !== "character" || isGenerating) return;
+    if (isAutoApiPaused() || !selectedOwner || !autoGenerateEnabled || selectedOwner.ownerType !== "character" || isGenerating) return;
     const autoKey = `${selectedOwner.ownerType}:${selectedOwner.ownerId}:${weekStart}`;
     // 今天自動排過這一週（成功或失敗）就不再自動送：重新打開日曆不會每次都多扣一次，要重排按「排這一週」
     if (autoAttemptedRef.current.has(autoKey) || hasAutoAttemptedToday(autoKey)) return;
@@ -438,15 +456,15 @@ export function PhoneCalendarApp({
     setShowGenerateConfirm(false);
     setIsGenerating(true);
     const result = generateScope === "today"
-      ? await generateTodayCalendarSchedule(selectedOwner.ownerType, selectedOwner.ownerId)
-      : await generateWeeklyCalendarSchedule(selectedOwner.ownerType, selectedOwner.ownerId, weekStart);
+      ? await generateTodayCalendarSchedule(selectedOwner.ownerType, selectedOwner.ownerId, { ask: true })
+      : await generateWeeklyCalendarSchedule(selectedOwner.ownerType, selectedOwner.ownerId, weekStart, undefined, { ask: true });
     setIsGenerating(false);
     if (!result.success) {
       onNotice?.(result.error || "生成失敗");
       return;
     }
     refreshPlans();
-    onNotice?.(generateScope === "today" ? "今天的行程已生成" : describeWeekResult(result.missingDates, "這週的行程排好了，每天都有細節"));
+    onNotice?.(generateScope === "today" ? describeTodayResult(result) : describeWeekResult(result.missingDates, "這週的行程排好了，每天都有細節"));
   };
 
   // ── 經期 ──
@@ -476,8 +494,8 @@ export function PhoneCalendarApp({
   };
 
   const handleSaveMenstrualSettings = () => {
-    const cycleLength = Number(menstrualDraft.cycleLength);
-    const periodLength = Number(menstrualDraft.periodLength);
+    const cycleLength = readNumber(menstrualDraft.cycleLength) ?? Number.NaN;
+    const periodLength = readNumber(menstrualDraft.periodLength) ?? Number.NaN;
     const error = validateMenstrualSettings({ cycleLength, periodLength });
     if (error) {
       onNotice?.(error);
@@ -590,6 +608,7 @@ export function PhoneCalendarApp({
         </button>
       ))}
     </section>
+    {allHidden ? <p className="calendar-all-hidden"><NoOneHere hidden /></p> : null}
     </>
   );
 
@@ -866,9 +885,10 @@ export function PhoneCalendarApp({
             <div className="modal-body hide-scrollbar flex flex-col gap-3 pb-10" data-ui="modal-body">
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="menu-desc ml-1">週期長度</label>
+                  <label className="menu-desc ml-1">週期長度（21～60 天）</label>
                   <Input
                     type="number"
+                    className="num-field"
                     min={21}
                     max={60}
                     value={menstrualDraft.cycleLength}
@@ -876,9 +896,10 @@ export function PhoneCalendarApp({
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="menu-desc ml-1">經期天數</label>
+                  <label className="menu-desc ml-1">經期天數（2～10 天）</label>
                   <Input
                     type="number"
+                    className="num-field"
                     min={2}
                     max={10}
                     value={menstrualDraft.periodLength}
@@ -899,7 +920,7 @@ export function PhoneCalendarApp({
                   </span>
                   <span className="calendar-menstrual-care-toggle-copy">
                     <strong>讓TA關心我的經期</strong>
-                    <span>只顯示已有聊天會話的角色</span>
+                    <span>只顯示聊過天的角色</span>
                   </span>
                   <span className="calendar-menstrual-pill-switch" aria-hidden="true">
                     <span className="calendar-menstrual-pill-switch-thumb" />
@@ -946,7 +967,7 @@ export function PhoneCalendarApp({
                           })}
                         </div>
                       ) : (
-                        <div className="calendar-menstrual-empty">已有聊天會話的角色會顯示在這裡。</div>
+                        <div className="calendar-menstrual-empty">聊過天的角色會顯示在這裡。</div>
                       )}
                     </div>
                   </div>
@@ -1045,8 +1066,8 @@ export function PhoneCalendarApp({
             </div>
             <div className="calendar-confirm-desc">
               {autoGenerateEnabled
-                ? "關閉後將不再自動為角色生成每週行程"
-                : <>每週將自動為 <strong>{selectedOwner.name}</strong> 生成行程安排</>}
+                ? "這個開關所有角色共用。關閉後，打開誰的日曆都不會自動排這一週。角色自己的「自動排他的每一天」是另一個開關，在現實世界 › 角色，要另外關。"
+                : "這個開關所有角色共用。開啟後，打開哪位角色的日曆、那一週還沒有行程，就會自動排，每次都會用到 API。同一位的同一週，一天最多自動排一次。角色自己的「自動排他的每一天」在現實世界 › 角色，兩個分開算。"}
             </div>
             <div className="calendar-confirm-footer">
               <button type="button" className="calendar-block-btn" data-variant="ghost" onClick={() => setShowAutoConfirm(false)}>取消</button>

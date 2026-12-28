@@ -90,8 +90,8 @@ export function applyMixMacros(
 ): string {
     const esc = options?.escapeHtml ? escapeForHtml : (v: string) => v;
     const replaced = text
-        .replace(/\{\{\s*char\s*\}\}/gi, esc(charName))
-        .replace(/\{\{\s*user\s*\}\}/gi, esc(userName));
+        // 一次換完：名字照原樣放進去，名字裡的 $& 或 {{user}} 不會再被換一次
+        .replace(/\{\{\s*(char|user)\s*\}\}/gi, (_all, who: string) => esc(who.toLowerCase() === "char" ? charName : userName));
     // {{狀態.好感度}}：取小票裡勾了「記住」的值；沒有這個值時整個宏留空，不留佔位符
     return replaced.replace(/\{\{\s*狀態\s*[.．。]\s*([^}]+?)\s*\}\}/g, (_all, name: string) => {
         const value = state?.[String(name).trim()];

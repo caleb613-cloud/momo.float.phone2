@@ -10,6 +10,7 @@ import {
     saveImageGenerationSettings,
 } from "@/lib/settings-storage";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import type { Character } from "@/lib/character-types";
 import { getChatImageFromIndexedDB, saveChatImageToIndexedDB } from "@/lib/chat-asset-storage";
 import { clampFaceCrop } from "@/lib/face-crop";
@@ -73,7 +74,7 @@ function assertImageReadable(file: File): Promise<void> {
         const url = URL.createObjectURL(file);
         const image = document.createElement("img");
         image.onload = () => { URL.revokeObjectURL(url); resolve(); };
-        image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Failed to decode image")); };
+        image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("圖片讀不出來，換一張再試")); };
         image.src = url;
     });
 }
@@ -157,7 +158,7 @@ export function ImageGenerationSettings() {
         } else {
             setSettings(loaded);
         }
-        const loadedCharacters = loadCharacters();
+        const loadedCharacters = orderCharacters(loadCharacters());
         setCharacters(loadedCharacters);
         setSelectedCharacterId(loadedCharacters[0]?.id || null);
     }, []);
@@ -549,7 +550,7 @@ export function ImageGenerationSettings() {
     return (
         <div className="flex flex-col gap-6 pb-8">
             <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">影像生成 API</h2>
+                <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">影像生成 API</h2>
             </div>
 
             <div className="menu-group">
@@ -624,7 +625,7 @@ export function ImageGenerationSettings() {
                         {/* 預設管理欄 */}
                         <div className="flex flex-col gap-2 rounded-xl bg-[var(--c-input)]/40 p-3 border border-[var(--c-card-border)]">
                             <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                <label className="menu-label text-sm font-semibold">NovelAI 參數預設</label>
+                                <label className="menu-label text-sm">NovelAI 參數預設</label>
                                 <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                                     <button
                                         type="button"
@@ -757,7 +758,7 @@ export function ImageGenerationSettings() {
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className="flex flex-col gap-1">
-                                <label className="menu-desc ml-1">步數：{naiSettings.activePreset.steps}</label>
+                                <label className="menu-desc ml-1">步數（1～50）</label>
                                 <NumberField
                                     key={naiSettings.activePresetId}
                                     integer
@@ -769,7 +770,7 @@ export function ImageGenerationSettings() {
                             </div>
 
                             <div className="flex flex-col gap-1">
-                                <label className="menu-desc ml-1">提示詞相關度：{naiSettings.activePreset.scale}</label>
+                                <label className="menu-desc ml-1">提示詞相關度（1～30）</label>
                                 <NumberField
                                     key={naiSettings.activePresetId}
                                     min={1}
@@ -812,7 +813,7 @@ export function ImageGenerationSettings() {
                                     onChange={(e) => updateActivePreset({ qualityToggle: e.target.checked })}
                                     className="rounded border-[var(--c-card-border)]"
                                 />
-                                <span className="text-xs font-medium">啟用品質詞</span>
+                                <span className="text-xs">啟用品質詞</span>
                             </label>
                             <label className="flex min-h-11 items-center gap-2 cursor-pointer">
                                 <input
@@ -821,7 +822,7 @@ export function ImageGenerationSettings() {
                                     onChange={(e) => updateActivePreset({ smea: e.target.checked })}
                                     className="rounded border-[var(--c-card-border)]"
                                 />
-                                <span className="text-xs font-medium">啟用 SMEA</span>
+                                <span className="text-xs">啟用 SMEA</span>
                             </label>
                         </div>
                     </>
@@ -830,7 +831,7 @@ export function ImageGenerationSettings() {
                     <>
                         <div className="flex flex-col gap-2 rounded-xl bg-[var(--c-input)]/40 p-3 border border-[var(--c-card-border)]">
                             <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                <label className="menu-label text-sm font-semibold">OpenAI API 設定預設</label>
+                                <label className="menu-label text-sm">OpenAI API 設定預設</label>
                                 <div className="grid grid-cols-2 gap-2 sm:flex">
                                     <button type="button" onClick={addOpenAiPreset} className="ui-btn ui-btn-soft-action min-h-11 !px-3 !py-2 text-xs flex items-center gap-1"><Plus size={14} />新增預設</button>
                                     {openaiPresets.length > 1 && <button type="button" onClick={() => setPendingDeleteOpenAiPresetId(activeOpenAiPresetId)} className="ui-btn ui-btn-danger min-h-11 !px-3 !py-2 text-xs flex items-center gap-1"><Trash2 size={14} />刪除預設</button>}
@@ -916,6 +917,9 @@ export function ImageGenerationSettings() {
                                     {isFetchingModels ? "抓取中" : "抓取模型"}
                                 </button>
                             </div>
+                            {/gemini-2\.5-flash-image/i.test(activeOpenAiPreset.model) && (
+                                <span className="menu-desc ml-1">Google 官方文件寫這個模型最早 2027/3/15 停用，建議先換新的生圖模型（官方建議 gemini-3.1-flash-lite-image）。設定不會自動改。</span>
+                            )}
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
@@ -1050,7 +1054,7 @@ export function ImageGenerationSettings() {
                                 onCommit={(defaultExpirationSeconds) => commitHostingNumber({ defaultExpirationSeconds })}
                                 disabled={settings.imageHosting.provider !== "imgbb"}
                             />
-                            <span className="menu-desc ml-1">0 表示不過期。</span>
+                            <span className="menu-desc ml-1">可填 0 到 15552000（180 天），0 表示不過期。</span>
                         </div>
                         <div className="flex flex-col gap-1">
                             <label className="menu-desc ml-1">上傳上限 KB</label>
@@ -1062,7 +1066,7 @@ export function ImageGenerationSettings() {
                                 onCommit={(kb) => commitHostingNumber({ maxUploadBytes: kb * 1024 })}
                                 disabled={settings.imageHosting.provider !== "imgbb"}
                             />
-                            <span className="menu-desc ml-1">預設 900KB，適合 CSS 主題素材。</span>
+                            <span className="menu-desc ml-1">可填 64 到 32768。預設 900KB，適合 CSS 主題素材。</span>
                         </div>
                     </div>
 
@@ -1119,7 +1123,7 @@ export function ImageGenerationSettings() {
                                         ) : character.avatar ? (
                                             <img src={character.avatar} alt="" className="h-full w-full object-cover" />
                                         ) : (
-                                            <span className="flex h-full w-full items-center justify-center ts-13 font-semibold text-[var(--c-icon)]">
+                                            <span className="flex h-full w-full items-center justify-center ts-13 text-[var(--c-icon)]">
                                                 {character.name.slice(0, 1)}
                                             </span>
                                         )}

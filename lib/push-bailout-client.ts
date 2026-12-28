@@ -3,6 +3,9 @@
 // App 被殺則由服務端 cron 到點接管生成並推送。組裝用的就是前臺同一條
 // buildChatPromptMessages → buildProviderRequest 鏈路，零新邏輯。
 
+import { autoApiCloudPending, isAutoApiPaused, setAutoApiCloudPending } from "./auto-api-pause";
+import { RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
+import { HIDDEN_ENTRIES_CHANGED_EVENT } from "./worldbook-groups";
 import { bgSetInterval } from "./bg-timer";
 import { buildChatPromptMessages } from "./chat-engine";
 import { buildProviderRequest, stripPromptCacheControl, toLlmRequestMessages, type LlmRequestPayload } from "./llm-provider-adapter";
@@ -22,6 +25,7 @@ import {
     loadMenstrualConfig,
     loadMenstrualRecords,
 } from "./menstrual-storage";
+import { wakeIntentText } from "./plan-wakes";
 import { loadTimedWakeSchedules, type TimedWakeSchedule } from "./timed-wake-storage";
 import {
     IDLE_RECONNECT_MAX_CONSECUTIVE,
@@ -89,6 +93,29 @@ const HEARTBEAT_INTERVAL_MS = 30_000;
 export type BailoutArmResult =
     | { ok: true }
     | { ok: false; reason: string };
+
+const PAUSED_RESULT: BailoutArmResult = { ok: false, reason: "「主動功能」現在全部暫停，恢復後會自己掛上" };
+
+/** 會自己發生的那幾種單；她送出訊息後的回覆保險（reply:）不在裡面 */
+const AUTO_JOB_PREFIXES = ["followup:", "idle:", "timedwake:", "periodcare:"];
+const CANCEL_RETRY_MS = 60_000;
+let cancelRetry: ReturnType<typeof setTimeout> | undefined;
+/** 雲端每一種都回說撤了才算撤掉；沒撤成就記著，一分鐘後和連線恢復時再撤 */
+async function cancelAutoBailouts(): Promise<void> {
+    clearTimeout(cancelRetry);
+    if (peekAccountPushSubscribed() !== false) setAutoApiCloudPending(true);
+    const done = await Promise.all(AUTO_JOB_PREFIXES.map(prefix => cancelBailoutPrefix(prefix)));
+    if (!isAutoApiPaused()) return;
+    const left = done.includes(false);
+    setAutoApiCloudPending(left);
+    clearTimeout(cancelRetry);
+    if (left) cancelRetry = setTimeout(retryPendingCancel, CANCEL_RETRY_MS);
+}
+/** 還暫停著、又還沒撤成，才再撤一次；都撤好了就不送 */
+function retryPendingCancel(): void {
+    if (autoApiCloudPending()) void refreshScheduledBailouts();
+}
+if (typeof window !== "undefined") window.addEventListener("online", retryPendingCancel);
 
 function bailoutEnabled(): boolean {
     // 離線任務只寫使用者自己的個人雲；單機自部署與賬號站點使用同一鏈路。
@@ -264,7 +291,7 @@ export async function armFollowUpBailout(
     delaySec: number,
     fireAt: number,
 ): Promise<void> {
-    if (!bailoutEnabled()) return;
+    if (!bailoutEnabled() || isAutoApiPaused()) return;
     try {
         if (!(await hasAccountPushSubscription())) return;
         if (isWithinPushQuietHours(fireAt + FOLLOWUP_BAILOUT_GRACE_MS)) return; // 安靜時段不打擾
@@ -292,7 +319,7 @@ export async function armFollowUpBailout(
 
         // 組裝耗時不短——上傳前複核排期還在且沒被改過（使用者可能已回覆觸發了取消）
         const latestSchedule = loadFollowUpSchedule(sessionId);
-        if (!latestSchedule || latestSchedule.count !== prevCount || Math.abs(latestSchedule.fireAt - fireAt) > 1000) return;
+        if (!latestSchedule || latestSchedule.count !== prevCount || Math.abs(latestSchedule.fireAt - fireAt) > 1000 || isAutoApiPaused()) return;
 
         await pushJobsFetch({
             method: "POST",
@@ -342,6 +369,7 @@ async function postBailoutJob(input: {
     weixinBotId?: string;
     shortcutContinuation?: OfflineShortcutContinuation | null;
 }): Promise<boolean> {
+    if (isAutoApiPaused() && input.kind !== "reply_bailout") return false;
     const response = await pushJobsFetch({
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -365,6 +393,10 @@ async function postBailoutJob(input: {
             },
         }),
     }).catch(() => null);
+    if (isAutoApiPaused() && input.kind !== "reply_bailout") {
+        cancelBailoutKey(input.triggerKey);
+        return false;
+    }
     return Boolean(response && response.ok);
 }
 
@@ -380,15 +412,16 @@ export function cancelBailoutKey(triggerKey: string): void {
 }
 
 /** 撤銷一批兜底預約（字首）。excludeKey 可保留一個剛掛上的新鍵（先掛後清模式）。
- *  返回 Promise 以便呼叫方在重掛前先等撤銷落地。 */
-export async function cancelBailoutPrefix(triggerPrefix: string, excludeKey?: string): Promise<void> {
-    if (!bailoutEnabled()) return;
-    if (peekAccountPushSubscribed() === false) return;
-    await pushJobsFetch({
+ *  返回 Promise 以便呼叫方在重掛前先等撤銷落地；雲端沒確認撤掉時是 false。 */
+export async function cancelBailoutPrefix(triggerPrefix: string, excludeKey?: string): Promise<boolean> {
+    if (!bailoutEnabled()) return true;
+    if (peekAccountPushSubscribed() === false) return true;
+    const response = await pushJobsFetch({
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(excludeKey ? { triggerPrefix, excludeKey } : { triggerPrefix }),
     }).catch(() => undefined);
+    return response?.ok === true;
 }
 
 /** 把本地安靜時段設定編成服務端可用的視窗（分鐘制 + 時區偏移），未啟用返回 null。 */
@@ -417,14 +450,15 @@ export function rollPastPushQuietHours(atMs: number): number {
  *  連發上限內的下一發：App 開著時，客戶端拉回這一發後立刻用最新紀錄重掛；
  *  App 沒開時由服務端續排（新版服務端會接上這一發說的話與新的現在）。 */
 export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<BailoutArmResult> {
-    if (!bailoutEnabled()) return { ok: false, reason: "當前環境不支援服務端離線預約" };
+    if (isAutoApiPaused()) return PAUSED_RESULT;
+    if (!bailoutEnabled()) return { ok: false, reason: "這個環境還沒有部署推送服務" };
     try {
-        if (!(await hasAccountPushSubscription())) return { ok: false, reason: "當前帳號沒有可用的離線推送訂閱" };
+        if (!(await hasAccountPushSubscription())) return { ok: false, reason: "目前帳號沒有可用的離線推送訂閱" };
         const session = loadChatSessions().find(s => s.id === rule.sessionId);
-        if (!session || session.isGroup || session.contactId !== rule.characterId) return { ok: false, reason: "找不到對應的單聊會話" };
+        if (!session || session.isGroup || session.contactId !== rule.characterId) return { ok: false, reason: "找不到對應的單聊對話" };
         const history = loadChatMessages(session.id);
         const lastUser = [...history].reverse().find(m => m.role === "user");
-        if (!lastUser) return { ok: false, reason: "這個會話還沒有你的訊息，無法計算沉默時間" };
+        if (!lastUser) return { ok: false, reason: "這個對話還沒有你的訊息，無法計算沉默時間" };
         const lastUserAt = new Date(lastUser.createdAt).getTime();
 
         const effectiveConsecutive = rule.lastFiredAt && rule.lastFiredAt > lastUserAt ? rule.consecutiveCount : 0;
@@ -503,7 +537,7 @@ export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<
                 ...(idleChain ? { idleChain } : {}),
             },
         });
-        if (!posted) return { ok: false, reason: "服務端預約介面沒有確認成功" };
+        if (!posted) return { ok: false, reason: "伺服器預約介面沒有確認成功" };
         // 清理不阻塞結果：新單已掛穩；舊鍵偶爾清不掉，下次任一重掛時機會再清
         void cancelBailoutPrefix(`idle:${rule.id}:`, triggerKey);
         // 只保留這次自己掛的鍵，同字首其他鍵（舊序號、服務端續排的 "+" 鍵）一律撤銷。
@@ -520,12 +554,14 @@ export async function armIdleReconnectBailout(rule: IdleReconnectRule): Promise<
 /** 定時喚醒（稍後主動聯絡）兜底：建立/重新整理時把到點生成預約到服務端。
  *  "已過X分鐘"的語境按預定觸發時刻精確烤入。 */
 export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<BailoutArmResult> {
-    if (!bailoutEnabled()) return { ok: false, reason: "當前環境不支援服務端離線預約" };
+    if (isAutoApiPaused()) return PAUSED_RESULT;
+    if (!bailoutEnabled()) return { ok: false, reason: "這個環境還沒有部署推送服務" };
+    if (schedule.cancelled) return { ok: false, reason: "這件事已經取消" };
     try {
-        if (!(await hasAccountPushSubscription())) return { ok: false, reason: "當前帳號沒有可用的離線推送訂閱" };
+        if (!(await hasAccountPushSubscription())) return { ok: false, reason: "目前帳號沒有可用的離線推送訂閱" };
         if (isWithinPushQuietHours(schedule.fireAt)) return { ok: false, reason: "觸發時間落在推送安靜時段內" };
         const session = loadChatSessions().find(s => s.id === schedule.sessionId);
-        if (!session || session.isGroup || session.contactId !== schedule.characterId) return { ok: false, reason: "找不到對應的單聊會話" };
+        if (!session || session.isGroup || session.contactId !== schedule.characterId) return { ok: false, reason: "找不到對應的單聊對話" };
         const history = loadChatMessages(session.id);
         const elapsedMinutes = resolveTimedWakeElapsedMinutes(schedule, history);
 
@@ -533,7 +569,7 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
         const { llmMessages, character, config, preset, regexes, userIdentity } = await buildChatPromptMessages(
             session,
             history,
-            { noLiveLocation: true, appTags: ["chat", "text", wakeTag], timedWakeElapsedMinutes: elapsedMinutes, timedWakeIntent: schedule.intent, now: schedule.fireAt },
+            { noLiveLocation: true, appTags: ["chat", "text", wakeTag], timedWakeElapsedMinutes: elapsedMinutes, timedWakeIntent: wakeIntentText(schedule), now: schedule.fireAt },
         );
         maybeAppendCallInvite(llmMessages, schedule.characterId);
         maybeAppendShortcutCapability(llmMessages, { continuationAvailable: true });
@@ -562,7 +598,7 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
                 armAt: new Date(schedule.fireAt).toISOString(),
             },
         });
-        return posted ? { ok: true } : { ok: false, reason: "服務端預約介面沒有確認成功" };
+        return posted ? { ok: true } : { ok: false, reason: "伺服器預約介面沒有確認成功" };
     } catch (err) {
         console.warn("[PushBailout] timed wake arm failed:", err);
         return { ok: false, reason: err instanceof Error ? err.message : String(err) };
@@ -571,7 +607,7 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
 
 /** 經期關懷兜底：預測未來 7 天內的關懷日，為選中的角色各掛一單（每週期冪等）。 */
 export async function armPeriodCareBailouts(): Promise<void> {
-    if (!bailoutEnabled()) return;
+    if (!bailoutEnabled() || isAutoApiPaused()) return;
     try {
         const config = loadMenstrualConfig();
         if (!config.periodCareEnabled || config.periodCareCharacterIds.length === 0) return;
@@ -646,7 +682,10 @@ const OUTBOX_PULL_TIMEBOX_MS = 1_500;
 
 /** 重新整理所有"已知觸發時刻"的兜底快照（切後臺/啟動時呼叫，保證上下文最新）。 */
 export async function refreshScheduledBailouts(): Promise<void> {
-    if (refreshingScheduled || !bailoutEnabled()) return;
+    if (!bailoutEnabled()) { setAutoApiCloudPending(false); return; }
+    // 全部暫停：撤掉已經掛好的。沒撤成會自己再試，每次切到背景、重新打開也會再撤一次
+    if (isAutoApiPaused()) { await cancelAutoBailouts(); return; }
+    if (refreshingScheduled) return;
     refreshingScheduled = true;
     try {
         // 先把服務端已經送出、還沒拉回的訊息併進來：不然冷場規則的 lastFiredAt 還是舊的，
@@ -683,6 +722,14 @@ export function installScheduledBailoutRefresher(): void {
         if (document.hidden) void refreshScheduledBailouts();
     });
     window.setTimeout(() => { void refreshScheduledBailouts(); }, 20_000);
+    // 她喊停或又自己提起：雲端那份是照之前的聊天準備的，重新準備一次（不呼叫模型）
+    window.addEventListener(RESTED_TOPICS_CHANGED_EVENT, () => { void refreshScheduledBailouts(); });
+    // 世界書有條目改成（或不再是）「他還不知道」：雲端先備好的那幾份重做；追問那份不能重做，直接撤掉，App 開著時照常追問
+    window.addEventListener(HIDDEN_ENTRIES_CHANGED_EVENT, () => {
+        if (!bailoutEnabled()) return;
+        void cancelBailoutPrefix("followup:");
+        void refreshScheduledBailouts();
+    });
 }
 
 /** 撤銷追問兜底預約：帶 count 只撤該輪的精確鍵，不帶則撤該會話全部。 */

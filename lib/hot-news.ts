@@ -82,7 +82,11 @@ export async function fetchHotNewsDigest(): Promise<HotNewsDigest> {
     throw new Error(typeof reason === "string" && reason ? reason : `熱點日報讀取失敗（${res.status}），等一下再試`);
   }
   const digest = normalizeDigest(data);
-  if (!digest) throw new Error("熱點日報回傳的內容不完整，再試一次");
+  // 有給新聞、但沒有一則能用：留住上次的
+  if (!digest || (!digest.items.length && (data as { items: unknown[] }).items.length)) throw new Error("熱點日報回傳的內容不完整，再試一次");
+  // 等的時候已經存了更新的一份：不用舊的蓋掉
+  const saved = loadCachedDigest();
+  if (saved?.items.length && Date.parse(saved.updatedAt) > Date.parse(digest.updatedAt)) return saved;
   saveCachedDigest(digest);
   return digest;
 }

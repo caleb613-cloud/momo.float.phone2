@@ -93,7 +93,7 @@ export async function sendShortcutEmail(input: {
   idempotencyKey: string;
 }): Promise<{ id: string }> {
   const provider = getShortcutEmailProviderConfig();
-  if (!provider) throw new Error("郵件服務尚未配置。");
+  if (!provider) throw new Error("郵件服務還沒設定。");
   const to = normalizeShortcutEmailAddress(input.to);
   if (!isValidShortcutEmailAddress(to)) throw new Error("收件郵箱無效。");
   const response = await fetch("https://api.resend.com/emails", {
@@ -121,7 +121,7 @@ export async function sendShortcutEmail(input: {
 
 export async function beginShortcutEmailVerification(userId: string, rawRecipient: unknown): Promise<string> {
   const provider = getShortcutEmailProviderConfig();
-  if (!provider || !verificationSecret()) throw new Error("郵件服務尚未配置。");
+  if (!provider || !verificationSecret()) throw new Error("郵件服務還沒設定。");
   const recipient = normalizeShortcutEmailAddress(rawRecipient);
   if (!isValidShortcutEmailAddress(recipient)) throw new Error("請輸入有效的郵箱地址。");
 
@@ -176,10 +176,10 @@ export async function confirmShortcutEmailVerification(userId: string, rawCode: 
   const row = await loadShortcutEmailRow(userId);
   const recipient = normalizeShortcutEmailAddress(row?.recipient);
   if (!row?.verification_hash || !row.verification_expires_at || !recipient) {
-    throw new Error("請先發送驗證碼。");
+    throw new Error("請先傳送驗證碼。");
   }
-  if (Date.parse(row.verification_expires_at) <= Date.now()) throw new Error("驗證碼已過期，請重新發送。");
-  if (Number(row.verification_attempts) >= 5) throw new Error("驗證碼嘗試次數過多，請重新發送。");
+  if (Date.parse(row.verification_expires_at) <= Date.now()) throw new Error("驗證碼已過期，請重新傳送。");
+  if (Number(row.verification_attempts) >= 5) throw new Error("驗證碼嘗試次數過多，請重新傳送。");
   const actual = Buffer.from(verificationHash(userId, recipient, code), "hex");
   const expected = Buffer.from(row.verification_hash, "hex");
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {

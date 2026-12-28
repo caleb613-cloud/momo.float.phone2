@@ -8,7 +8,7 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error("Failed to decode image"));
+    image.onerror = () => reject(new Error("圖片讀不出來，換一張再試"));
     image.src = dataUrl;
   });
 }
@@ -17,7 +17,7 @@ function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string): Promise<Blob
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (!blob) {
-        reject(new Error("Failed to encode image"));
+        reject(new Error("圖片處理失敗，換一張再試"));
         return;
       }
       resolve(blob);
@@ -63,7 +63,7 @@ function pixelMatchesColor(data: Uint8ClampedArray, offset: number, color: RgbaC
 
 function removeConnectedEdgeBackground(canvas: HTMLCanvasElement, tolerance: number, feather: number) {
   const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) throw new Error("Canvas is unavailable");
+  if (!context) throw new Error("這個瀏覽器現在沒辦法處理圖片，重開 App 再試");
 
   const { width, height } = canvas;
   const imageData = context.getImageData(0, 0, width, height);
@@ -150,7 +150,7 @@ export async function removeConnectedEdgeBackgroundFromDataUrl(
   options: { tolerance?: number; feather?: number } = {},
 ): Promise<{ blob: Blob; removedPixels: number; color: RgbaColor }> {
   if (typeof document === "undefined") {
-    throw new Error("Canvas is unavailable");
+    throw new Error("這個瀏覽器現在沒辦法處理圖片，重開 App 再試");
   }
 
   const image = await loadImage(dataUrl);
@@ -162,7 +162,7 @@ export async function removeConnectedEdgeBackgroundFromDataUrl(
 
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) {
-    throw new Error("Canvas is unavailable");
+    throw new Error("這個瀏覽器現在沒辦法處理圖片，重開 App 再試");
   }
 
   context.clearRect(0, 0, width, height);

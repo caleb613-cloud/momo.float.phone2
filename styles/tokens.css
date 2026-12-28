@@ -239,6 +239,11 @@
 
   /* 橙、藍、紫只用作局部識別。透光表面不需要每列重新取樣。 */
   --ui-sky: #5689d7;
+  /* 角色數值條：彩度和明度差不多的一組 */
+  --ui-rose: #ec8ba0;
+  --ui-lilac: #a08fd6;
+  --ui-amber-soft: #e99d5c;
+  --ui-sage: #6fae9f;
   --ui-apricot: #f89a53;
   --ui-iris: #508ec7;
   --ui-depth: #142342;
@@ -304,6 +309,7 @@
   --mist-sheet: rgb(214 226 246 / 88%);          /* 彈窗、面板：厚一點 */
   --mist-solid: rgb(208 220 242);                /* 浮在清單上的列 */
   --mist-danger: rgb(104 14 28);
+  --mist-danger-dark: #ffcfc8;                   /* 深色玻璃上的刪除類 */
   --mist-good: rgb(12 60 42);
   --mist-warn: rgb(82 42 2);
 }
@@ -323,6 +329,10 @@
   --c-input: #2a3449;
   --ui-iris: #8fcaff;
   --ui-sky: #86b7ff;
+  --ui-rose: #f7a3b3;
+  --ui-lilac: #b9abea;
+  --ui-amber-soft: #f0b07a;
+  --ui-sage: #8fc9ba;
   --ui-pickup: #ffab54;
   --ui-exception: #ff7182;
   --ui-on-signal: #101624;

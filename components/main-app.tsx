@@ -10,6 +10,7 @@ import { MediaMaintenanceScheduler } from "@/components/media-maintenance-schedu
 import { MemoryMaintenanceScheduler } from "@/components/memory-maintenance-scheduler";
 import { DesktopShell } from "./desktop-shell";
 import { CrashBoundary } from "./crash-boundary";
+import { OtherTabPromptHost } from "./other-tab-prompt";
 import { OfflinePushRevampAnnouncement } from "./offline-push-revamp-announcement";
 import { SplashAnimation } from "./splash-animation";
 import { ViewportWatcher } from "./viewport-diagnostic";
@@ -173,7 +174,7 @@ function SplashScreen({ ready = false, onEnter }: { ready?: boolean; onEnter?: (
                 className={ready ? "splash-enter-button splash-enter-button-show" : "splash-enter-button"}
                 onClick={onEnter}
                 disabled={!ready}
-                aria-label="Enter"
+                aria-label="進入"
               >
                 <ArrowRight size={18} strokeWidth={1.8} />
               </button>
@@ -303,9 +304,9 @@ export function MainApp() {
     return (
       <main className="app-root" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100dvh", padding: "0 28px", background: "#0c0c12", color: "#e8e8ef" }}>
         <div style={{ maxWidth: 340, textAlign: "center" }}>
-          <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 12 }}>本機資料暫時讀取失敗</div>
+          <div style={{ fontSize: 17, fontWeight: "var(--float-weight, 400)", marginBottom: 12 }}>本機資料暫時讀取失敗</div>
           <div style={{ fontSize: 13, lineHeight: 1.8, opacity: 0.75, marginBottom: 20 }}>
-            瀏覽器的本地資料庫（IndexedDB）沒能開啟。資料本身還在，為了避免在讀不到資料的狀態下繼續使用把歷史記錄覆蓋掉，應用先暫停進入。
+            瀏覽器的本機資料庫（IndexedDB）沒能開啟。資料本身還在，為了避免在讀不到資料的狀態下繼續使用把歷史記錄覆蓋掉，應用先暫停進入。
             <br />可以先重試；仍然不行的話，試試關掉本站的其他標籤頁、重啟瀏覽器，或確認沒有開無痕/隱私模式。
           </div>
           <button
@@ -332,6 +333,7 @@ export function MainApp() {
               initialThemeProfile={preparedDesktopTheme?.profile}
               initialThemeAssets={preparedDesktopTheme?.assets}
             />
+            <CrashBoundary name="分頁提醒" fallback={null}><OtherTabPromptHost /></CrashBoundary>
             <CrashBoundary name="公告" fallback={null}><OfflinePushRevampAnnouncement /></CrashBoundary>
             <CrashBoundary name="雲端備份排程" fallback={null}><CloudBackupScheduler /></CrashBoundary>
             <CrashBoundary name="現實橋排程" fallback={null}><RealityBridgeScheduler /></CrashBoundary>

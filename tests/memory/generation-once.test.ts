@@ -1,9 +1,12 @@
 // 生成不中斷、不重複扣次數：同一件事只送一次、斷線留住收到的字、關掉再開接得回來（假模型）
 import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import { createInitialSave } from "../../lib/map-storage";
+import { generateAdventureSummary } from "../../lib/map-rpg-engine";
 import assert from "node:assert/strict";
-import { GenerationBusyError, beginGenerationRun, claimAcrossTabs, isAccidentalStop, isGenerationRunning, runGenerationOnce, takeGenerationFailure } from "../../lib/generation-runs";
-import { beginGenerationJournal, takeInterruptedGenerations, takeRecoveredInput, trimPartialReply } from "../../lib/generation-journal";
+import { GenerationBusyError, beginGenerationRun, claimAcrossTabs, isAccidentalStop, isGenerationRunning, isOtherTabWriting, runGenerationOnce, setOtherTabPrompt, takeGenerationFailure } from "../../lib/generation-runs";
+import { beginGenerationJournal, flushGenerationJournals, takeInterruptedGenerations, takeRecoveredInput, trimPartialReply } from "../../lib/generation-journal";
 import { recoverInterruptedGenerations } from "../../lib/generation-recovery";
 import { generateChatCompletion, generateOfflineChatCompletion, sendLLMStreamRequest } from "../../lib/chat-engine";
 import { requestScheduleText } from "../../lib/calendar-engine";
@@ -15,6 +18,8 @@ import { hasAutoAttemptedToday, noteAutoAttempt } from "../../lib/calendar-auto-
 import { loadChatMessages, loadChatSessions, pushChatMessage, saveChatSessions, type ChatSession } from "../../lib/chat-storage";
 import { loadChatOfflineTurns } from "../../lib/chat-offline-storage";
 import { loadApiConfigs } from "../../lib/settings-storage";
+
+import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 
 const JOURNAL = "float_generation_journal_v1:";
 const LONG = "河堤的風今天特別大，路燈一盞一盞亮著。".repeat(8);
@@ -68,7 +73,7 @@ test("同一件事在跑時再按不會再送；失敗原因留給回來的畫�
     assert.equal(takeGenerationFailure("k"), null);
 });
 
-test("兩個分頁：別的分頁拿著鎖就不送；鎖卡住時再按一次放行；自己的鎖不擋自己", async () => {
+test("兩個分頁：別的分頁拿著鎖就不送；再按幾次、等多久都不放行，明確選再送一次才放行；自己的鎖不擋自己", async () => {
     const locked = new Set<string>();
     const locks = {
         request: async (name: string, _options: unknown, callback: (lock: unknown) => Promise<void> | void) => {
@@ -90,11 +95,35 @@ test("兩個分頁：別的分頁拿著鎖就不送；鎖卡住時再按一次�
         await new Promise(resolve => setTimeout(resolve, 0));
         assert.equal(locked.size, 0);
         locked.add("float-generation:b");
-        assert.equal(await claimAcrossTabs("b", 10_000), null);
-        assert.equal(await claimAcrossTabs("b", 10_300), null, "連點不算再按一次");
-        assert.ok(await claimAcrossTabs("b", 12_000));
-        assert.equal(await claimAcrossTabs("b", 90_000), null);
+        const realNow = Date.now;
+        for (const later of [0, 300, 1_200, 30_000, 90_000]) {
+            Date.now = () => realNow() + later;
+            assert.equal(await claimAcrossTabs("b", { ask: true }), null, `過了 ${later} 毫秒再按`);
+        }
+        Date.now = realNow;
+        assert.equal(await isOtherTabWriting("b"), true);
+        assert.equal(await isOtherTabWriting("c"), false);
+        let asked = 0;
+        let answer = false;
+        let whileAsking = () => {};
+        setOtherTabPrompt(async () => { asked += 1; whileAsking(); return answer; });
+        let sent = 0;
+        const press = (ask = true) => runGenerationOnce("b", async () => { sent += 1; }, undefined, { ask });
+        await assert.rejects(press(), GenerationBusyError);
+        assert.deepEqual([asked, sent], [1, 0], "選等它寫完：不送");
+        answer = true;
+        await assert.rejects(press(false), GenerationBusyError);
+        assert.deepEqual([asked, sent], [1, 0], "背景自己跑的不問也不送");
+        await press();
+        assert.deepEqual([asked, sent], [2, 1], "明確選再送一次才送，而且只送一次");
+        await assert.rejects(press(false), GenerationBusyError, "放行只管那一次");
+        // 問的時候那邊寫完了：照常拿著鎖送
+        whileAsking = () => locked.delete("float-generation:b");
+        const release = await claimAcrossTabs("b", { ask: true });
+        assert.equal(locked.has("float-generation:b"), true);
+        release!();
     } finally {
+        setOtherTabPrompt(null);
         Object.defineProperty(globalThis.navigator, "locks", { value: undefined, configurable: true });
     }
 });
@@ -262,7 +291,7 @@ test("聊天室正在回時，背景不同時再送一次；按過停止的背�
     await running;
 });
 
-test("日程寫到一半被關掉：寫完的那幾天存起來，沒寫到的留原本的，不重送", async () => {
+for (const tail of ["殘缺的下一列", "沒有換行就停"]) test(`日程寫到一半被關掉（${tail}）：寫完的那幾天存起來，沒寫到的留原本的，不重送`, async () => {
     const { id } = newChar();
     const next = new Date();
     next.setDate(next.getDate() + 7);
@@ -272,7 +301,7 @@ test("日程寫到一半被關掉：寫完的那幾天存起來，沒寫到的�
     saveCalendarWeekPlan({ id: "p", ownerType: "character", ownerId: id, weekStart, updatedAt: "", items: [
         { id: "old", date: dates[2], weekday: "", startTime: "09:00", endTime: "10:00", location: "", title: "舊的", colorKey: "blue", source: "generated", createdAt: "", updatedAt: "" },
     ] } as never);
-    const text = `${["07", "09", "12", "15", "19", "22"].map(time => line(dates[0], time, "新的")).join("\n")}\n${dates[1]}|週二|07:0`;
+    const text = `${["07", "09", "12", "15", "19", "22"].map(time => line(dates[0], time, "新的")).join("\n")}${tail === "沒有換行就停" ? "" : `\n${dates[1]}|週二|07:0`}`;
     localStorage.setItem(`${JOURNAL}calendar:${id}`, JSON.stringify({ kind: "calendar", ownerId: id, startedAt: Date.now(), text, input: JSON.stringify({ weekStart, dates }) }));
     calls = 0;
     assert.equal(await recoverInterruptedGenerations(), 1);
@@ -280,4 +309,51 @@ test("日程寫到一半被關掉：寫完的那幾天存起來，沒寫到的�
     assert.equal(items.filter(item => item.date === dates[0] && item.title === "新的").length, 6);
     assert.deepEqual(items.filter(item => item.date !== dates[0]).map(item => item.title), ["舊的"]);
     assert.equal(calls, 0);
+});
+
+test("冒險總結：自己跑的遇到別的分頁在寫不問也不送，手動按的才問", async () => {
+    newChar();
+    const save = createInitialSave("w-tab", "l1_0");
+    Object.defineProperty(globalThis.navigator, "locks", { value: { request: async (_name: string, _options: unknown, callback: (lock: unknown) => unknown) => callback(null) }, configurable: true });
+    let asked = 0;
+    setOtherTabPrompt(async () => { asked += 1; return false; });
+    script();
+    try {
+        await assert.rejects(generateAdventureSummary(save, "霧鎮", loadApiConfigs()[0]), GenerationBusyError);
+        assert.deepEqual([asked, calls], [0, 0]);
+        await assert.rejects(generateAdventureSummary(save, "霧鎮", loadApiConfigs()[0], undefined, { ask: true }), GenerationBusyError);
+        assert.deepEqual([asked, calls], [1, 0]);
+    } finally {
+        setOtherTabPrompt(null);
+        Object.defineProperty(globalThis.navigator, "locks", { value: undefined, configurable: true });
+    }
+    // 畫面上：只有手動那顆按鈕要問；自己跑的回覆都帶 source
+    const view = readFileSync("components/map/map-view.tsx", "utf8");
+    assert.equal(view.match(/generateAdventureSummary\([^;]*ask: true/g)?.length, 1);
+    const room = readFileSync("components/chat/chat-room.tsx", "utf8");
+    assert.match(room, /void triggerAIResponse\(!detail\?\.source\)/);
+    for (const file of ["lib/custom-app-host-api.ts", "lib/reality-bridge/engine.ts"]) assert.match(readFileSync(file, "utf8"), /source: "(?:custom_app|reality_bridge)"/);
+});
+
+test("104 群聊存到一半被關掉：同一個人後面又說一樣的，照樣補，順序不變", async () => {
+    const a = newChar().id, first = loadCharacters();
+    const b = newChar().id; saveCharacters([...first.map(c => ({ ...c, name: "阿澈" })), ...loadCharacters().map(c => ({ ...c, name: "小嵐" }))]);
+    const id = "g104"; saveChatSessions([{ id, contactId: `group:${id}`, isGroup: true, groupName: "群", participantIds: [a, b], unreadCount: 0, isPinned: false, updatedAt: "" } as never]);
+    const receivedAt = Date.now() - 500, text = "[阿澈]: 好的。\n[小嵐]: 你也幫我拿傘。\n[阿澈]: 好的。";
+    pushChatMessage({ sessionId: id, role: "assistant", content: "好的。", senderCharacterId: a, senderName: "阿澈", createdAt: new Date(receivedAt).toISOString() } as never);
+    localStorage.setItem(`${JOURNAL}chat:${id}`, JSON.stringify({ key: `chat:${id}`, kind: "chat", ownerId: id, startedAt: receivedAt - 1000, receivedAt, text }));
+    calls = 0; await recoverInterruptedGenerations();
+    const lines = () => loadChatMessages(id).filter(m => m.role === "assistant").map(m => [m.senderName, m.content]);
+    assert.deepEqual(lines(), [["阿澈", "好的。"], ["小嵐", "你也幫我拿傘。"], ["阿澈", "好的。"]]);
+    await recoverInterruptedGenerations(); assert.equal(lines().length, 3); assert.equal(calls, 0);
+});
+
+test("105 底稿寫不進去一次：空間恢復後再存，會補上最後那段", () => {
+    const real = localStorage.setItem, journal = beginGenerationJournal("chat", "j105");
+    journal.append("想喝紅茶"); flushGenerationJournals();
+    localStorage.setItem = () => { throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); };
+    journal.append("，半糖少冰"); flushGenerationJournals();
+    localStorage.setItem = real; flushGenerationJournals();
+    assert.equal(JSON.parse(localStorage.getItem(`${JOURNAL}chat:j105`)!).text, "想喝紅茶，半糖少冰");
+    journal.end();
 });

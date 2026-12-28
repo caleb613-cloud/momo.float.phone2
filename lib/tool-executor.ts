@@ -80,6 +80,7 @@ import {
     searchLocalDataRecords,
 } from "./local-data-fs";
 import { makeTimedWakeId, saveTimedWakeSchedule } from "./timed-wake-storage";
+import { planForWake } from "./plan-wakes";
 import { resolveUserIdentity } from "./settings-storage";
 import { attachAbortSignal, isAbortError, throwIfAborted } from "./abort-utils";
 import {
@@ -715,7 +716,7 @@ async function executeCompositeTool(
         return { name: toolDisplayName, success: false, error: "組合工具巢狀層級過深" };
     }
     if (!Array.isArray(tool.steps) || tool.steps.length === 0) {
-        return { name: toolDisplayName, success: false, error: "組合工具沒有配置步驟" };
+        return { name: toolDisplayName, success: false, error: "組合工具沒有設定步驟" };
     }
 
     const steps: Record<string, CompositeStepResult> = {};
@@ -895,7 +896,7 @@ async function shortcutResultMedia(
     } catch (error) {
         if (managedImage) {
             const detail = error instanceof Error ? error.message : String(error);
-            throw new Error(`快捷指令圖片讀取失敗：${detail}`);
+            throw new Error(`捷徑圖片讀取失敗：${detail}`);
         }
     }
     return [{ type, url: attachmentUrl, title: typeof record.title === "string" ? record.title.slice(0, 120) : undefined }];
@@ -986,7 +987,7 @@ async function executeRealityBridgeTool(call: ToolCall, context?: ToolExecutionC
 
     const { config, ready } = bridgeConnection();
     if (!ready) {
-        return { name: call.name, success: false, error: "現實橋未連線（需要先在資料管理裡配置雲端備份的 Supabase）" };
+        return { name: call.name, success: false, error: "現實橋未連線（需要先在資料管理裡設定雲端備份的 Supabase）" };
     }
 
     if (call.name === "檢視全部手機資料") {
@@ -1114,7 +1115,7 @@ async function executeLocalDataTool(call: ToolCall): Promise<ToolResult> {
         return {
             name: call.name,
             success: false,
-            error: "本地資料庫能力未啟用",
+            error: "本機資料庫能力未啟用",
             userNotice: "本地資料庫能力未啟用",
         };
     }
@@ -1811,7 +1812,7 @@ async function executeNoteWallTool(call: ToolCall, context?: ToolExecutionContex
         return {
             name: call.name,
             success: false,
-            error: "當前場景暫不支援便籤牆動作",
+            error: "目前場景暫不支援便籤牆動作",
             continueConversation: false,
             persistToHistory: false,
             userNotice: "當前場景暫不支援便籤牆動作",
@@ -1868,7 +1869,7 @@ async function executeMusicControlTool(call: ToolCall, context?: ToolExecutionCo
         return {
             name: call.name,
             success: false,
-            error: "當前場景暫不支援網易雲音樂動作",
+            error: "目前場景暫不支援網易雲音樂動作",
             continueConversation: false,
             persistToHistory: false,
             userNotice: "當前場景暫不支援網易雲音樂動作",
@@ -1931,7 +1932,7 @@ async function executeCalendarTool(call: ToolCall, context?: ToolExecutionContex
         return {
             name: call.name,
             success: false,
-            error: "當前場景暫不支援日曆管理動作",
+            error: "目前場景暫不支援日曆管理動作",
             continueConversation: false,
             persistToHistory: false,
             userNotice: "當前場景暫不支援日曆管理動作",
@@ -2055,8 +2056,11 @@ function executeCalendarDeleteTool(args: Record<string, unknown>, characterId: s
     const found = findCalendarItemByArgs(args, "character", characterId);
     if (!found) return calendarToolFailure("取消日程", "未找到匹配的日程", "未找到要取消的日程");
 
-    deleteCalendarScheduleItem("character", characterId, found.weekStart, found.item.id);
-    syncSharedSchedule(characterId, found.item, null);
+    // 她說取消、已經標好的約定留在日曆上：她說沒取消時才恢復得回來
+    if (!found.item.cancelled) {
+        deleteCalendarScheduleItem("character", characterId, found.weekStart, found.item.id);
+        syncSharedSchedule(characterId, found.item, null);
+    }
     return {
         name: "取消日程",
         success: true,
@@ -2188,6 +2192,7 @@ function formatCalendarItemForTool(item: CalendarScheduleItem, ownerId?: string)
         emoji: item.emoji || "",
         source: item.source,
         ...(item.kind === "meetup" || item.agreed ? { agreed: true } : {}),
+        ...(item.cancelled ? { cancelled: true } : {}),
         ...(ownerId && isUnagreedUserPlan(item, loadUserPlanContext(ownerId)) ? { note: "只是他的打算，還沒跟使用者約好" } : {}),
     };
 }
@@ -2939,7 +2944,7 @@ async function executeMemoryWriteTool(
         return {
             name: "寫入記憶",
             success: false,
-            error: "當前場景暫不支援寫入記憶",
+            error: "目前場景暫不支援寫入記憶",
             continueConversation: false,
             persistToHistory: false,
             userNotice: "當前場景暫不支援寫入記憶",
@@ -3031,7 +3036,7 @@ async function executeTimedWakeTool(call: ToolCall, context?: ToolExecutionConte
         return {
             name: "稍後主動聯絡",
             success: false,
-            error: "當前場景暫不支援稍後主動聯絡",
+            error: "目前場景暫不支援稍後主動聯絡",
             userNotice: "當前場景暫不支援稍後主動聯絡",
         };
     }
@@ -3056,6 +3061,8 @@ async function executeTimedWakeTool(call: ToolCall, context?: ToolExecutionConte
         fireAt: now + delayMinutes * 60 * 1000,
         delayMinutes,
         intent,
+        // 為哪一筆約定設的：改期跟著改、取消就不送
+        plan: planForWake(context.characterId, intent, now + delayMinutes * 60 * 1000),
     };
     saveTimedWakeSchedule(schedule);
     // 離線推送兜底：到點時 App 被殺也能由服務端接管生成（動態引入避免模組環）
@@ -4037,30 +4044,9 @@ async function executeWebReaderTool(tool: RestToolConfig, args: Record<string, u
     }
 }
 
-async function executeBuiltinWeatherTool(tool: RestToolConfig, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> {
-    const city = String(args.q ?? args.city ?? args.location ?? "").trim().slice(0, 40);
-    if (!city) return { name: tool.name, success: false, error: "缺少城市名稱" };
-    try {
-        throwIfAborted(signal);
-        const { lookupWeather, rainChanceAhead } = await import("./real-world/weather");
-        const w = await lookupWeather(city);
-        const source = w.source === "cwa" ? "中央氣象署" : "Open-Meteo";
-        const rain = rainChanceAhead(w);
-        return {
-            name: tool.name,
-            success: true,
-            data: `${w.resolvedName || city}：${w.text}，現在 ${w.tempC}°C（體感 ${w.feelsC}°C），今天 ${w.minC}～${w.maxC}°C，${rain.label}降雨機率 ${rain.pct}%，濕度 ${w.humidity}%（資料來源：${source}）`,
-        };
-    } catch {
-        return { name: tool.name, success: false, error: `查不到「${city}」的天氣，換個寫法（例如加上「市」或用英文）再試` };
-    }
-}
-
 async function executeRestTool(tool: RestToolConfig, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> {
     if (tool.id === "builtin_web_search") return executeWebSearchTool(tool, args, signal);
     if (tool.id === "builtin_web_reader") return executeWebReaderTool(tool, args, signal);
-    // 天氣查詢沒填 WeatherAPI Key：改用內建天氣（現實世界 App 同一套，免 Key，有氣象署授權碼時台灣用氣象署）
-    if (tool.id === "builtin_weather" && !String(tool.fixedParams?.key ?? "").trim()) return executeBuiltinWeatherTool(tool, args, signal);
     try {
         throwIfAborted(signal);
         const typedFixed: Record<string, unknown> = {};
@@ -4496,7 +4482,7 @@ async function mcpRequest(
         const json = parseMcpJsonRpcText(res.text);
         return { result: json.result, error: normalizeMcpJsonRpcError(json.error), headers: res.headers };
     } catch {
-        return { error: { code: -1, message: "Invalid JSON response" }, headers: res.headers };
+        return { error: { code: -1, message: "對方伺服器回的內容讀不懂" }, headers: res.headers };
     }
 }
 
@@ -4778,7 +4764,7 @@ async function resolveMcpOAuthMetadata(
         }
     }
 
-    throw new Error("無法發現 OAuth 授權端點——該伺服器可能不支援 OAuth。若已有 Token，直接填入「訪問 Token」即可，無需授權。");
+    throw new Error("無法發現 OAuth 授權端點——該伺服器可能不支援 OAuth。若已有 Token，直接填入「存取 Token」即可，無需授權。");
 }
 
 function persistMcpOAuthState(server: McpServerConfig): void {
@@ -5072,7 +5058,7 @@ function renderMcpOAuthPopupLoading(popup: Window, server: McpServerConfig): voi
     const targetName = /notion/i.test(`${server.name} ${server.url}`) ? "Notion" : "MCP";
     const title = `正在連線 ${targetName}`;
     const html = `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-TW">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5176,7 +5162,7 @@ export async function startMcpOAuth(server: McpServerConfig): Promise<{ success:
             resolvedMetadata = await resolveMcpOAuthMetadata(server.url, probe.headers["www-authenticate"] || "");
         } catch (err) {
             popup.close();
-            return { success: false, error: err instanceof Error ? err.message : "無法獲取 OAuth 後設資料" };
+            return { success: false, error: err instanceof Error ? err.message : "無法取得 OAuth 後設資料" };
         }
 
         const metadata = resolvedMetadata.metadata;

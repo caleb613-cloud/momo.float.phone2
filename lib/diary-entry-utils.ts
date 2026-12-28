@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { looksLikeJson, parseLlmJson } from "./llm-json";
 import type { DiaryEntryBlock, DiaryEntryTodoItem } from "./diary-entry-types";
 
@@ -9,7 +10,15 @@ export type ParsedDiaryEntry = {
   tags: string[];
   body: string;
   blocks: DiaryEntryBlock[];
+  /** 寫到一半就停了：先留著半篇，畫面標明 */
+  cut?: boolean;
 };
+
+/** 正文有沒有寫到一半斷掉。cut 是模型自己回報停在上限；正文已經收好、只是後面的分段沒寫完的不算 */
+function bodyCutOff(raw: string, cut: boolean): boolean {
+  if (cut) return !/"(?:body|content)"\s*:\s*"(?:[^"\\]|\\.)*"\s*[,}]/.test(raw);
+  return looksLikeJson(raw) && /"(?:body|content|text)"\s*:\s*"(?:[^"\\]|\\.)*$/.test(raw);
+}
 
 function cleanText(value: unknown, maxLength: number): string {
   return String(value ?? "")
@@ -140,8 +149,9 @@ export function readableDiaryBlocks(entry: { body: string; blocks: DiaryEntryBlo
   ];
 }
 
-export function parseDiaryEntryContent(content: string): ParsedDiaryEntry {
+export function parseDiaryEntryContent(content: string, finishedEarly = false): ParsedDiaryEntry {
   const trimmed = content.trim();
+  const cut = bodyCutOff(trimmed, finishedEarly) ? { cut: true } : {};
   const parsed = parseLlmJson(trimmed);
 
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -149,13 +159,14 @@ export function parseDiaryEntryContent(content: string): ParsedDiaryEntry {
     const body = looksLikeJson(trimmed) ? "" : cleanMultilineText(trimmed, 3000);
     if (!body) throw new Error("這篇沒寫完整，再試一次");
     return {
-      title: body.slice(0, 20) || "未命名日記",
+      title: clipText(body, 20) || "未命名日記",
       dateLabel: "",
       mood: "",
       weather: "",
       tags: [],
       body,
       blocks: normalizeBlocks([], body),
+      ...cut,
     };
   }
 
@@ -174,13 +185,14 @@ export function parseDiaryEntryContent(content: string): ParsedDiaryEntry {
   if (!combinedBody) throw new Error("這篇沒寫完整，再試一次");
 
   return {
-    title: cleanText(record.title ?? record.heading, 80) || combinedBody.slice(0, 20) || "未命名日記",
+    title: cleanText(record.title ?? record.heading, 80) || clipText(combinedBody, 20) || "未命名日記",
     dateLabel: cleanText(record.dateLabel ?? record.date ?? record.date_label, 40),
     mood: cleanText(record.mood, 60),
     weather: cleanText(record.weather, 60),
     tags: normalizeTags(record.tags ?? record.labels),
     body: combinedBody,
     blocks,
+    ...cut,
   };
 }
 

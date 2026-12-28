@@ -1,3 +1,4 @@
+import { withThinkingLevel } from "./thinking-level";
 import { geminiSafetySettings } from "./gemini-safety";
 import type { LLMContentPart, LLMMessage } from "./llm-prompt-assembler";
 import type { ApiConfig, PresetConfig } from "./settings-types";
@@ -257,7 +258,7 @@ export function buildProviderRequest(
     const providerKind = providerKindForConfig(config, { nativeToolProtocol });
 
     if (options.tools && options.tools.length > 0 && !nativeToolProtocol) {
-        throw new Error("當前 API 配置未啟用原生工具呼叫。");
+        throw new Error("目前 API 設定未啟用原生工具呼叫。");
     }
 
     // 影像識別關閉時的總閘：無論哪條路徑塞入了 image_url part，一律降級為
@@ -265,13 +266,14 @@ export function buildProviderRequest(
     const guardedMessages = config.enableImageRecognition === true ? messages : stripVisionParts(messages);
     const providerMessages = ensureProviderHasUserMessage(normalizeNativeToolMessageAdjacency(guardedMessages));
 
+    const leveled = (request: LlmRequestPayload): LlmRequestPayload => ({ ...request, body: withThinkingLevel(request.body, request.providerKind, config) });
     if (providerKind === "anthropic") {
-        return buildAnthropicRequest(config, preset, baseUrl, providerMessages, options);
+        return leveled(buildAnthropicRequest(config, preset, baseUrl, providerMessages, options));
     }
     if (providerKind === "gemini") {
-        return buildGeminiRequest(config, preset, baseUrl, providerMessages, options);
+        return leveled(buildGeminiRequest(config, preset, baseUrl, providerMessages, options));
     }
-    return buildOpenAICompatibleRequest(config, preset, baseUrl, providerMessages, options);
+    return leveled(buildOpenAICompatibleRequest(config, preset, baseUrl, providerMessages, options));
 }
 
 // 剝離邏輯收斂到 api-helpers（更底層，微信助手執行時也照抄同一份正則）；

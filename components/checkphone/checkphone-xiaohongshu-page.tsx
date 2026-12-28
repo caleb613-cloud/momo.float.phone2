@@ -1208,7 +1208,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
               </div>
 
               <div className="cp-xhs-comment-section">
-                <div className="cp-xhs-comment-count">共 {formatCount(activeNoteEngagementCounts?.commentCount ?? activeNote.commentCount)} 條評論</div>
+                <div className="cp-xhs-comment-count">共 {formatCount(activeNoteEngagementCounts?.commentCount ?? activeNote.commentCount)} 則留言</div>
                 <div className="cp-xhs-comment-list">
                   <XiaohongshuCommentList comments={activeNote.comments} />
                 </div>

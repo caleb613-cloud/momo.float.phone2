@@ -1757,8 +1757,8 @@ export function MixologyGame({ sessionId, onBack, onToast, onBusyChange }: GameP
                             const result = rerunMixFilters(sessionId);
                             setSession(getMixSession(sessionId));
                             if (!result.rules) onToast("目前方案裡沒有「進上下文」的濾網規則，歷史沒有改動。");
-                            else if (!result.changed) onToast(`按 ${result.rules} 條規則重跑了 ${result.total} 條回覆，沒有需要改的。`);
-                            else onToast(`按 ${result.rules} 條規則重跑了 ${result.total} 條回覆，${result.changed} 條有改動。`);
+                            else if (!result.changed) onToast(`按 ${result.rules} 條規則重跑了 ${result.total} 則回覆，沒有需要改的。`);
+                            else onToast(`按 ${result.rules} 條規則重跑了 ${result.total} 則回覆，${result.changed} 則有改動。`);
                         } catch (error) {
                             onToast(error instanceof Error ? error.message : "重跑失敗");
                         }

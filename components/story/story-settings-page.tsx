@@ -1,5 +1,6 @@
 "use client";
 
+import { CharLimitInput } from "@/components/ui/char-limit-input";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeftIcon, PhotoIcon, PlusIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Maximize2, Play, Download, Upload } from "lucide-react";
@@ -9,6 +10,7 @@ import { StoryPaginationManager, type StoryBranchCreateInput } from "@/component
 import { downloadFile } from "@/lib/download-utils";
 import type { Character } from "@/lib/character-types";
 import type { PresetConfig } from "@/lib/settings-types";
+import { effectiveStorySettings, proseSchemesFor } from "@/lib/story-storage";
 import type { StoryCharacterSettings, StoryGroup, StoryProseStyleScheme, StoryQuickInputScheme, StorySchemeRepository, StorySession, StoryTailScheme, StoryUiPrefs } from "@/lib/story-storage";
 import {
   STORY_DEFAULT_STATUS_RENDER,
@@ -25,6 +27,8 @@ export type StorySettingsView = "all" | "cast" | "catalog";
 type StorySettingsPageProps = {
   view?: StorySettingsView;
   characters: Character[];
+  /** 選單只列這些人（角色顯示的順序，隱藏的不在） */
+  pickable: Character[];
   activeCharacterId: string;
   activeGroupId: string;
   groups: StoryGroup[];
@@ -32,6 +36,8 @@ type StorySettingsPageProps = {
   activeSessionId: string;
   userName: string;
   uiPrefs: StoryUiPrefs;
+  hideSpoilers: boolean;
+  onHideSpoilersChange: (hide: boolean) => void;
   settings: StoryCharacterSettings;
   /** 公用方案倉庫：文風/狀態列/小劇場/快捷輸入方案的定義（所有角色共享）。 */
   schemeRepo: StorySchemeRepository;
@@ -58,26 +64,6 @@ type StorySettingsPageProps = {
   onOpenCss: () => void;
   onRebuildCache: () => void;
 };
-
-function normalizeSettings(value: StoryCharacterSettings, repo: StorySchemeRepository): StoryCharacterSettings {
-  return {
-    ...value,
-    presetName: value.presetName || "預設劇情",
-    minChars: value.minChars ?? 800,
-    maxChars: value.maxChars ?? 1500,
-    userPerspective: value.userPerspective || "second",
-    // 啟用選擇超出倉庫範圍時回落：舊 id → 按舊文風名匹配 → 首個方案
-    activeProseStyleSchemeId: repo.proseStyleSchemes.some((item) => item.id === value.activeProseStyleSchemeId)
-      ? value.activeProseStyleSchemeId
-      : repo.proseStyleSchemes.find((item) => item.name === value.proseStyle)?.id || repo.proseStyleSchemes[0].id,
-    activeStatusSchemeId: repo.statusSchemes.some((item) => item.id === value.activeStatusSchemeId)
-      ? value.activeStatusSchemeId
-      : repo.statusSchemes[0].id,
-    activeTheaterSchemeId: repo.theaterSchemes.some((item) => item.id === value.activeTheaterSchemeId)
-      ? value.activeTheaterSchemeId
-      : repo.theaterSchemes[0].id,
-  };
-}
 
 function ProseStyleEditor({
   schemes,
@@ -142,44 +128,6 @@ function ProseStyleEditor({
         />
       ) : null}
     </div>
-  );
-}
-
-// 劇情字數輸入：編輯期間允許清空、全選重輸，不做強制糾正；失焦或回車才落庫。
-// 存成 0 或超過 10000 時原樣保留使用者數字，由生成引擎在提示詞裡收斂到 50–10000。
-function CharLimitInput({ label, value, onCommit }: { label: string; value: number; onCommit: (value: number) => void }) {
-  const [draft, setDraft] = useState(String(value));
-  const [focused, setFocused] = useState(false);
-  useEffect(() => {
-    if (!focused) setDraft(String(value));
-  }, [value, focused]);
-  const commitDraft = () => {
-    const trimmed = draft.trim();
-    const parsed = trimmed === "" ? NaN : Number(trimmed);
-    if (!Number.isFinite(parsed)) {
-      setDraft(String(value));
-      return;
-    }
-    onCommit(Math.trunc(parsed));
-    setDraft(String(Math.trunc(parsed)));
-  };
-  const outOfRange = value < 50 || value > 10000;
-  return (
-    <label>
-      <span>{label}</span>
-      <input
-        type="number"
-        min={50}
-        max={10000}
-        inputMode="numeric"
-        value={draft}
-        onFocus={() => setFocused(true)}
-        onBlur={() => { setFocused(false); commitDraft(); }}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-      />
-      <small className="story-char-limit-hint" data-out={outOfRange ? "true" : undefined}>{outOfRange ? `已儲存 ${value}，生成時按 50–10000 生效` : "範圍 50–10000"}</small>
-    </label>
   );
 }
 
@@ -461,7 +409,7 @@ const returnToSettings = (node: HTMLElement | null) => {
 };
 
 export function StorySettingsPage(props: StorySettingsPageProps) {
-  const normalized = useMemo(() => normalizeSettings(props.settings, props.schemeRepo), [props.settings, props.schemeRepo]);
+  const normalized = useMemo(() => effectiveStorySettings(props.settings, props.schemeRepo), [props.settings, props.schemeRepo]);
   const repo = props.schemeRepo;
   // 方案定義 → 公用倉庫；啟用選擇 → 當前角色設定
   const patchRepo = (updates: Partial<StorySchemeRepository>) => {
@@ -571,6 +519,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
           view={view}
           onClose={props.onClose}
           characters={props.characters}
+          pickable={props.pickable}
           activeCharacterId={props.activeCharacterId}
           activeGroupId={props.activeGroupId}
           groups={props.groups}
@@ -626,7 +575,11 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
             <CharLimitInput label="最多字數" value={normalized.maxChars ?? 1500} onCommit={(maxChars) => patchSettings({ maxChars })} />
           </div>
           <label className="story-settings-field"><span>使用者人稱</span><select value={normalized.userPerspective} onChange={(event) => patchSettings({ userPerspective: event.target.value as StoryCharacterSettings["userPerspective"] })}><option value="second">第二人稱“你”</option><option value="third">第三人稱“TA”</option><option value="username">使用使用者名稱“{props.userName}”</option></select></label>
-          <ProseStyleEditor schemes={repo.proseStyleSchemes} activeId={normalized.activeProseStyleSchemeId!} onChange={(proseStyleSchemes, activeProseStyleSchemeId) => { patchRepo({ proseStyleSchemes }); patchSettings({ activeProseStyleSchemeId }); }} />
+          <ProseStyleEditor schemes={proseSchemesFor(normalized, repo.proseStyleSchemes)} activeId={normalized.activeProseStyleSchemeId!} onChange={(proseStyleSchemes, activeProseStyleSchemeId) => { patchRepo({ proseStyleSchemes }); patchSettings({ activeProseStyleSchemeId }); }} />
+        </SettingCard>
+
+        <SettingCard title="會劇透的內容">
+          <ToggleRow title="顯示會劇透的內容" detail="關掉後，選單裡的「他現在以為的」，和故事檔案裡還沒解開的事、秘密都會藏起來" checked={!props.hideSpoilers} onChange={(value) => props.onHideSpoilersChange(!value)} />
         </SettingCard>
 
         <SettingCard title="語音與播放">
@@ -663,7 +616,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
               }}>恢復預設字型</button>
             ) : null}
           </div>
-          <p className="story-settings-note">遠端字型必須是可直接訪問的字型檔案，並允許跨域載入；否則瀏覽器會自動回退到預設劇情字型。</p>
+          <p className="story-settings-note">遠端字型必須是可直接開啟的字型檔案，並允許跨域載入；否則瀏覽器會自動回退到預設劇情字型。</p>
         </SettingCard>
 
         <SettingCard title="自動閱讀" hint="開啟後可在“續寫”旁啟動自動滾動，解放雙手閱讀">

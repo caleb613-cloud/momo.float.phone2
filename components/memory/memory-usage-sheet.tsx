@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RoomSheetPortal } from "@/components/chat/room-sheet";
 import { X } from "lucide-react";
-import { Textarea, Select } from "@/components/ui/form";
+import { Input, Textarea, Select } from "@/components/ui/form";
 import { deleteMemoryEntry, loadMemoryConfig, loadMemoryEntries, patchMemoryEntry } from "@/lib/memory-storage";
 import { userEditMeta } from "@/lib/memory-patch";
 import { memoryCategoryLabel, type MemoryEntry } from "@/lib/memory-types";
 import { isEditableUsageItem, type MemoryUsageItem, type MemoryUsageRecord } from "@/lib/memory-usage-log";
+import { TRACE_BY_LABEL, explainLeftOut, loadTrace } from "@/lib/memory-recall-trace";
 import { resolveAuxiliaryApiConfig } from "@/lib/settings-storage";
 import { generateEmbedding, resolveEmbeddingModel } from "@/lib/memory-embedding";
 
@@ -44,6 +45,36 @@ function formatTime(at: number): string {
   const d = new Date(at);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())} 檢索`;
+}
+
+const MAX_FOUND = 8;
+
+/** 他沒想起某件事時：打幾個字，看那條記憶這次停在哪一步。只有最近二十次回覆有紀錄。 */
+function LeftOutLookup({ record, entries }: { record: MemoryUsageRecord; entries: Record<string, MemoryEntry> }) {
+  const [query, setQuery] = useState("");
+  const trace = useMemo(() => loadTrace(record.id), [record.id]);
+  const all = useMemo(() => Object.values(entries), [entries]);
+  if (!trace) return null;
+  const words = query.trim().toLowerCase();
+  const usedIds = new Set(record.items.map(item => item.id));
+  const found = words ? all.filter(entry => entry.type === "long_term" && entry.content.toLowerCase().includes(words)) : [];
+  return (
+    <div className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+      <div>有件事他沒想起來？</div>
+      <div style={{ color: "var(--c-text)", fontSize: "0.85em" }}>
+        打那件事的幾個字，看它這次為什麼沒帶上。這次依{TRACE_BY_LABEL[trace.by]}從 {trace.pool} 條裡挑，一次最多帶 {trace.limit} 條。
+      </div>
+      <Input value={query} placeholder="例如：青蘋果" aria-label="找沒帶上的記憶" onChange={e => setQuery(e.target.value)} />
+      {words && found.length === 0 && <div style={{ color: "var(--c-text)", fontSize: "0.85em" }}>記憶庫裡沒有這幾個字，可能還沒整理成記憶</div>}
+      {found.slice(0, MAX_FOUND).map(entry => (
+        <div key={entry.id} style={{ display: "flex", flexDirection: "column", gap: 2, wordBreak: "break-word" }}>
+          <div>{entry.content.length > 60 ? `${entry.content.slice(0, 60)}…` : entry.content}</div>
+          <div style={{ color: "var(--c-text)", fontSize: "0.85em" }}>{explainLeftOut(entry, trace, usedIds, all, record.at)}</div>
+        </div>
+      ))}
+      {found.length > MAX_FOUND && <div style={{ color: "var(--c-text)", fontSize: "0.85em" }}>還有 {found.length - MAX_FOUND} 條，多打幾個字縮小範圍</div>}
+    </div>
+  );
 }
 
 export function MemoryUsageSheet({ record, onClose }: { record: MemoryUsageRecord; onClose: () => void }) {
@@ -108,7 +139,9 @@ export function MemoryUsageSheet({ record, onClose }: { record: MemoryUsageRecor
   const saveContent = async (id: string) => {
     const content = draft.trim();
     if (!content) { setError(id, "記憶內容不能為空"); return; }
-    if (content.length > CONTENT_LIMIT) { setError(id, `記憶內容過長，請控制在 ${CONTENT_LIMIT} 字以內`); return; }
+    // 以前就存得比較長的，不比原本長就能存
+    const limit = Math.max(CONTENT_LIMIT, entries[id]?.content.trim().length ?? 0);
+    if (content.length > limit) { setError(id, `記憶內容過長，請控制在 ${limit} 字以內`); return; }
     const ok = await persist(id, async source => {
       const changed = source.content.trim() !== content;
       const embedding = source.type === "long_term"
@@ -230,6 +263,7 @@ export function MemoryUsageSheet({ record, onClose }: { record: MemoryUsageRecor
           {record.items.length === 0
             ? <div style={{ textAlign: "center", color: "var(--c-text)", padding: 24 }}>這次回覆沒有用到記憶</div>
             : record.items.map(renderItem)}
+          {loaded && <LeftOutLookup record={record} entries={entries} />}
         </div>
       </div>
     </div>

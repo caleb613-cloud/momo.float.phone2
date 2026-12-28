@@ -7,6 +7,10 @@ import { loadCharacters } from "./character-storage";
 import { memoryTimeRange } from "./memory-recall-query";
 import { memoryEventIso } from "./memory-event-time";
 import { boxMemberIds, boxTitle, isBox } from "./memory-boxes";
+import { getSystemTimeZone } from "./character-time";
+import { dayNote } from "./date-anchors";
+import { HOW_KNOWN_RULE, howKnownNote } from "./memory-how-known";
+import { sentNoteOf } from "./memory-sent-notes";
 
 const DAY_MS = 86_400_000;
 
@@ -70,13 +74,16 @@ export function formatLongTermMemories(memories: MemoryEntry[], options: { now?:
         const label = isBox(entry) ? `事件：${boxTitle(entry)}` : memoryCategoryLabel(entry.category);
         const date = memoryDateLabel(entry, now, timeZone);
         const head = [label ? `[${label}]` : "", date].filter(Boolean).join(" ");
-        return head ? `${head} ${entry.content}` : entry.content;
+        // 記憶裡的「明天」是記下那天的明天：附上真正的日期，免得每天都當成明天。盒是好幾天整合的，不附
+        const days = isBox(entry) || entry.metadata?.origin === "import" ? "" : dayNote(entry.content, new Date(memoryEventIso(entry)), new Date(now), timeZone || getSystemTimeZone());
+        return `${head ? `${head} ` : ""}${entry.content}${howKnownNote(entry)}${days}${sentNoteOf(entry)?.text ?? ""}`;
     };
     const lines: string[] = [];
     for (const group of groupRecalledMemories(memories)) {
         lines.push(`- ${line(group.entry)}`);
         for (const member of group.details) lines.push(`  - 當時記下：${line(member)}`);
     }
+    if (memories.some(howKnownNote)) lines.push(HOW_KNOWN_RULE);
     return lines.join("\n");
 }
 
@@ -86,6 +93,7 @@ export function formatLongTermMemories(memories: MemoryEntry[], options: { now?:
  */
 export const MEMORY_USE_NOTE = [
     "（這些是你心裡本來就知道的事，不是要交代的資料：",
+    "- 裡面的「我」就是你自己，「對方」是正在跟你說話的人，寫到名字的就是那個人。禁止把誰對誰做的事對調。",
     "- 禁止條列、報日期、整段複述；聊到相關的，用你自己的話帶到一點就好，沒關係就不要提。對方問是哪一天，才說日期。",
     "- 禁止每次都拿同一件舊事出來講：最近聊天裡已經說過的，換別的，或聊現在的事。",
     "- 每條前面的時間是給你分新舊的：剛發生的當近況接著聊，隔很久的當往事講，禁止把往事說成剛剛的事。",
@@ -96,6 +104,7 @@ export const MEMORY_USE_NOTE = [
 export const GROUP_MEMORY_USE_NOTE = [
     "### 各成員想起的事怎麼用",
     "- 成員區塊裡的記憶只有那位成員自己知道：禁止讓別的成員知道、接話或附和；其中私下聊到的，禁止在群裡說出來或暗示，本人自己在群裡說起才接。",
+    "- 記憶裡的「我」是那位成員自己，「對方」是使用者，寫到名字的就是那個人。禁止把誰對誰做的事對調。",
     "- 禁止條列、報日期、整段複述；聊到相關的，用那位成員自己的話帶到一點就好，沒關係就不要提。",
     "- 禁止每次都拿同一件舊事出來講；群裡最近已經說過的，換別的或聊現在的事。",
     "- 剛發生的當近況，隔很久的當往事；後來改了、取消了、已經做完的，以最新的為準，禁止再催、再約。",
@@ -159,6 +168,8 @@ export const OTHER_MEMORY_MAX_CHARACTERS = 4;
 
 /** 其他在場角色每人最多想起幾條（多人同場時每個角色照一般的條數各自想起，最多 15 條） */
 export const OTHER_MEMORY_MAX_ITEMS = 15;
+/** 每位其他在場角色的便利貼和約定最多幾 token */
+export const OTHER_PROMISE_BUDGET = 400;
 /** 其他在場角色每人至少分到的 token 預算 */
 export const OTHER_MEMORY_MIN_BUDGET = 300;
 
@@ -176,19 +187,29 @@ export function otherMemoryConfig(config: MemoryConfig, count: number): MemoryCo
 }
 
 /** 多人劇情：其他在場角色各自想起的事，每人一小段。 */
-export function formatOtherCharacterMemories(list: Array<{ name: string; memories: MemoryEntry[]; timeZone?: string }>, now = Date.now()): string {
+export function formatOtherCharacterMemories(list: Array<{ name: string; memories: MemoryEntry[]; timeZone?: string; /** 他自己的便利貼和約定 */ promises?: MemoryEntry[] }>, now = Date.now()): string {
     const blocks = list
-        .filter(item => item.memories.length > 0)
-        .map(item => `【${item.name}】\n${formatLongTermMemories(item.memories, { now, timeZone: item.timeZone ?? null })}`);
+        .filter(item => item.memories.length > 0 || item.promises?.length)
+        .map(item => `【${item.name}】\n${[item.promises?.length ? formatCoreMemories(item.promises, now) : "", item.memories.length ? formatLongTermMemories(item.memories, { now, timeZone: item.timeZone ?? null }) : ""].filter(Boolean).join("\n")}`);
     return blocks.length ? `# 其他在場角色記得的事\n各自只知道自己記得的，不要互相轉述：\n${blocks.join("\n")}` : "";
 }
 
-export function formatCoreMemories(memories: MemoryEntry[]): string {
+const RELATIVE_DAY = /明天|明早|明晚|後天|大後天|(?:下下|下|這|本)(?:個)?(?:週|星期|禮拜)[一二三四五六日天]/;
+/** 核心記憶、常駐認知裡的「明天」：有可信日期就附真正的日期；好幾天整合起來、說不準是哪天寫的，寫明時間不明。只改送出的文字。 */
+function coreDayNote(entry: MemoryEntry, now: number): string {
+    if (entry.id.startsWith("mem_pins_") || !RELATIVE_DAY.test(entry.content)) return "";
+    const own = entry.metadata?.origin === "user_manual" || entry.id.includes("_manual_");
+    const said = typeof entry.metadata?.eventDate === "string" ? entry.metadata.eventDate : own && !entry.metadata?.editedByUser ? entry.createdAt : "";
+    const note = said ? dayNote(entry.content, new Date(said), new Date(now), characterTimeZone(entry) || getSystemTimeZone()) : "";
+    return note || "（裡面的「明天」「下週」是以前寫的，時間不明，禁止當成從今天算）";
+}
+
+export function formatCoreMemories(memories: MemoryEntry[], now = Date.now()): string {
     if (memories.length === 0) return "";
 
     const lines: string[] = [];
     for (const entry of memories) {
-        lines.push(`- ${entry.content}`);
+        lines.push(`- ${entry.content}${coreDayNote(entry, now)}`);
     }
     return lines.join("\n");
 }

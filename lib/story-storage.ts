@@ -1,7 +1,12 @@
+import { ROUND_SUMMARY_MAX, clipAtSentence } from "./round-summary";
 import Dexie from "dexie";
+import { currentSummary, storyProseOf } from "./story-continuity";
 import { DurableTable, readWithReopen } from "./durable-table";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { hydrateKvDb, kvGet, kvSet, registerKvMigration } from "./kv-db";
+import type { StoryEnding, StoryFileEdit, StoryFileOp } from "./story-file";
+import type { StoryWorldEdit, StoryWorldOp } from "./story-world";
+import type { StoryScriptState } from "./story-scripts";
 import { noteLateMessage } from "./late-messages";
 
 export type StoryUiPrefs = {
@@ -139,7 +144,16 @@ export const STORY_NOVEL_PROSE_STYLE_SCHEMES: StoryProseStyleScheme[] = [
 const LEGACY_STORY_INNER = "貼近角色寫，把他當下的念頭、感受和心裡的拉扯寫出來（可以用 *心聲*），跟動作、場景交錯，不要整段停在獨白裡。";
 const LEGACY_STORY_ACTION = "像鏡頭一樣只拍外在：動作、表情、語氣、停頓和手邊的東西；不寫角色心裡在想什麼、感覺如何，不用 *心聲*，也不用「他覺得」「他心想」這類句子，情緒全讓人從細節裡看出來。";
 /** 文風方案的提示詞：舊出廠「只拍外在、不寫內心」換成新版「側重」寫法（內心與動作只是比重不同） */
+const LEGACY_CINEMA_PROMPT = "使用清晰鏡頭感與場面\u6392\u7a0b推進劇情，語言\u524b\u5236，畫面明確。";
+const LEGACY_FACTORY_PROSE: Record<string, string> = {
+  [LEGACY_CINEMA_PROMPT]: "style-cinema",
+  "使用清晰鏡頭感與場面調度推進劇情，用語克制，畫面明確。": "style-cinema",
+  "節奏舒緩，重視細小動作、感官變化和情緒遞進，避免突然跳轉關係。": "style-delicate",
+};
 export function upgradeStoryProsePrompt(prompt: string): string {
+  // 整段仍是舊出廠的才換
+  const factory = LEGACY_FACTORY_PROSE[prompt.trim()];
+  if (factory) return STORY_DEFAULT_PROSE_STYLE_SCHEMES.find(scheme => scheme.id === factory)?.prompt ?? prompt;
   return prompt.split(LEGACY_STORY_ACTION).join(STORY_ACTION_EMPHASIS).split(LEGACY_STORY_INNER).join(STORY_INNER_EMPHASIS);
 }
 /** 狀態列、小劇場方案的提示詞：舊出廠寫「在正文末尾」，跟輸出格式說的位置打架；整段仍是舊出廠的才換，改過的不動 */
@@ -157,13 +171,24 @@ export function upgradeStoryTailPrompt(prompt: string): string {
 }
 /** 舊使用者的倉庫補上小說筆法兩個方案（只補一次、只補缺的；刪掉後不會再自動加回，不改目前啟用的方案） */
 const STORY_NOVEL_SCHEMES_ADDED_KEY = "ai_phone_story_novel_schemes_added_v1";
+/** 同樣只補一次：輕鬆日常 */
+const STORY_DAILY_SCHEME_ADDED_KEY = "float_story_daily_scheme_added_v1";
+const STORY_DAILY_PROSE_STYLE: StoryProseStyleScheme = { id: "style-daily", name: "輕鬆日常", prompt: "寫生活裡的小事、鬥嘴和細節，對白多、節奏快，好笑從各人的個性來。禁止硬塞衝突或沉重的過去。" };
+/** 以前的預設。不再列給新使用者；選著它的角色照用，倉庫裡有的不刪 */
+export const STORY_NATURAL_PROSE_STYLE: StoryProseStyleScheme = { id: "style-natural", name: "自然文風", prompt: "自然、連貫地推進場景，動作與對白比例均衡，不替使用者決定心理和行動。" };
+/** 這位選的是「自然文風」、倉庫裡卻沒有（從來沒存過倉庫）：補在最後，選擇才不會被換掉 */
+export function proseSchemesFor(settings: StoryCharacterSettings | undefined, schemes: StoryProseStyleScheme[]): StoryProseStyleScheme[] {
+  const id = STORY_NATURAL_PROSE_STYLE.id;
+  return settings?.activeProseStyleSchemeId === id && !schemes.some(item => item.id === id) && !settings.proseStyleSchemes?.some(item => item.id === id)
+    ? [...schemes, { ...STORY_NATURAL_PROSE_STYLE }] : schemes;
+}
 
 /** 文風方案內建預設（首次使用/倉庫為空時注入公用倉庫）。 */
 export const STORY_DEFAULT_PROSE_STYLE_SCHEMES: StoryProseStyleScheme[] = [
-  { id: "style-natural", name: "自然文風", prompt: "自然、連貫地推進場景，動作與對白比例均衡，不替使用者決定心理和行動。" },
-  { id: "style-delicate", name: "細膩慢熱", prompt: "節奏舒緩，重視細小動作、感官變化和情緒遞進，避免突然跳轉關係。" },
-  { id: "style-cinema", name: "電影感敘事", prompt: "使用清晰鏡頭感與場面排程推進劇情，語言剋制，畫面明確。" },
   ...STORY_NOVEL_PROSE_STYLE_SCHEMES,
+  { id: "style-delicate", name: "細膩慢熱", prompt: "一場只推進一點點，把試探、停頓和兩人之間的距離寫細。關係每往前一步，都要有前面發生過的事撐著。禁止突然親近或突然告白。" },
+  { id: "style-cinema", name: "電影感", prompt: "以畫面和對白為主，場景切得乾脆，少用形容詞，情緒留在動作和沒說完的話裡。禁止旁白解釋心情。" },
+  STORY_DAILY_PROSE_STYLE,
 ];
 
 /** 快捷輸入面板內建預設方案。 */
@@ -261,6 +286,12 @@ export function loadStorySchemeRepository(): StorySchemeRepository {
     kvSet(STORY_NOVEL_SCHEMES_ADDED_KEY, "1");
     if (missing.length) kvSet(STORY_SCHEME_REPO_KEY, JSON.stringify({ ...item, proseStyleSchemes }));
   }
+  if (proseStyleSchemes.length && kvGet(STORY_DAILY_SCHEME_ADDED_KEY) !== "1") {
+    const missing = !proseStyleSchemes.some((scheme) => scheme.id === STORY_DAILY_PROSE_STYLE.id);
+    if (missing) proseStyleSchemes.push({ ...STORY_DAILY_PROSE_STYLE });
+    kvSet(STORY_DAILY_SCHEME_ADDED_KEY, "1");
+    if (missing) kvSet(STORY_SCHEME_REPO_KEY, JSON.stringify({ ...item, proseStyleSchemes }));
+  }
   return {
     proseStyleSchemes: proseStyleSchemes.length ? proseStyleSchemes : fallback.proseStyleSchemes,
     statusSchemes: statusSchemes.length ? statusSchemes : fallback.statusSchemes,
@@ -290,6 +321,29 @@ export function loadStoryTailSchemes(settings: StoryCharacterSettings | undefine
   };
 }
 
+/** 真正生效的劇情設定：沒存過的欄位補上畫面顯示的預設。設定頁、預覽和送出都用這一份 */
+export function effectiveStorySettings(value: StoryCharacterSettings | undefined, repo: StorySchemeRepository = loadStorySchemeRepository()): StoryCharacterSettings {
+  const settings = value ?? {};
+  const known = (id: string | undefined, shared: { id: string }[], own?: { id: string }[]) => !!id && [...shared, ...(own ?? [])].some((item) => item.id === id);
+  return {
+    ...settings,
+    presetName: settings.presetName || "預設劇情",
+    minChars: settings.minChars ?? 800,
+    maxChars: settings.maxChars ?? 1500,
+    userPerspective: settings.userPerspective || "second",
+    // 啟用選擇超出倉庫範圍時回落：舊 id → 按舊文風名匹配 → 首個方案
+    activeProseStyleSchemeId: known(settings.activeProseStyleSchemeId, proseSchemesFor(settings, repo.proseStyleSchemes), settings.proseStyleSchemes)
+      ? settings.activeProseStyleSchemeId
+      : repo.proseStyleSchemes.find((item) => item.name === settings.proseStyle)?.id || repo.proseStyleSchemes[0]?.id,
+    activeStatusSchemeId: known(settings.activeStatusSchemeId, repo.statusSchemes, settings.statusSchemes)
+      ? settings.activeStatusSchemeId
+      : repo.statusSchemes[0]?.id,
+    activeTheaterSchemeId: known(settings.activeTheaterSchemeId, repo.theaterSchemes, settings.theaterSchemes)
+      ? settings.activeTheaterSchemeId
+      : repo.theaterSchemes[0]?.id,
+  };
+}
+
 /** 解析某角色當前啟用的文風/狀態列/小劇場方案（公用倉庫 + 舊資料回退）。 */
 export function resolveActiveStorySchemes(settings: StoryCharacterSettings | undefined): {
   proseStyle: StoryProseStyleScheme | null;
@@ -304,7 +358,7 @@ export function resolveActiveStorySchemes(settings: StoryCharacterSettings | und
   // 與設定頁 normalizeSettings、resolveActiveQuickInputScheme 的回落語義一致，
   // 避免該角色的文風/尾部輸出靜默失效。
   return {
-    proseStyle: repo.proseStyleSchemes.find((item) => item.id === settings?.activeProseStyleSchemeId) || pickProse || repo.proseStyleSchemes[0] || null,
+    proseStyle: proseSchemesFor(settings, repo.proseStyleSchemes).find((item) => item.id === settings?.activeProseStyleSchemeId) || pickProse || repo.proseStyleSchemes[0] || null,
     status: repo.statusSchemes.find((item) => item.id === settings?.activeStatusSchemeId) || pickStatus || repo.statusSchemes[0] || null,
     theater: repo.theaterSchemes.find((item) => item.id === settings?.activeTheaterSchemeId) || pickTheater || repo.theaterSchemes[0] || null,
   };
@@ -413,6 +467,16 @@ export type StorySession = {
   uiPrefs?: StoryUiPrefs;
   /** 劇情 APP 專屬設定；每個角色的唯一會話各自獨立儲存。 */
   settings?: StoryCharacterSettings;
+  /** 這條分線選的劇本（lib/story-scripts.ts）；自由開始的沒有 */
+  script?: StoryScriptState;
+  /** 故事檔案裡使用者自己改、補、刪的（lib/story-file.ts） */
+  fileEdits?: StoryFileEdit[];
+  /** 這一局有沒有在記世界狀態（lib/story-world.ts）；舊的局沒有這欄＝關 */
+  worldOn?: boolean;
+  /** 世界狀態裡使用者自己改、補、刪、鎖住的 */
+  worldEdits?: StoryWorldEdit[];
+  /** 走到結局後收進書架的時間 */
+  shelvedAt?: string;
   lastMessageId?: string;
   lastMessagePreview?: string;
   lastMessageAt?: string;
@@ -427,11 +491,19 @@ export type StoryMessage = {
   rawContent: string;
   renderedContent?: string;
   storySummary?: string;
+  /** 她改過正文、摘要沒跟著改：讀的時候改用正文 */
+  summaryStale?: boolean;
   regexSignature?: string;
   parserVersion?: number;
   createdAt: string;
   /** 模型寫到一半停了（length／safety／other）：段落下方顯示原因與「接著寫」 */
   cut?: "length" | "safety" | "gemini_safety" | "other";
+  /** 這一段回覆帶的故事檔案變動、他那邊、結局；跟著這一段一起刪、一起還原 */
+  fileOps?: StoryFileOp[];
+  hisSide?: string;
+  ending?: StoryEnding;
+  /** 這一段讓世界狀態變了什麼 */
+  worldOps?: StoryWorldOp[];
 };
 
 export type StoryProjectionEntry = {
@@ -459,6 +531,12 @@ const messageWrites = new DurableTable<StoryMessage>(storyDb, storyDb.messages, 
 
 const STORY_GROUPS_KEY = "ai_phone_story_groups_v1";
 registerKvMigration(STORY_GROUPS_KEY);
+
+/** 「顯示會劇透的內容」：預設顯示，只在關掉時存一筆；所有劇情共用 */
+const STORY_HIDE_SPOILERS_KEY = "story-hide-spoilers-v1";
+registerKvMigration(STORY_HIDE_SPOILERS_KEY);
+export const loadStoryHideSpoilers = (): boolean => kvGet(STORY_HIDE_SPOILERS_KEY) === "1";
+export const saveStoryHideSpoilers = (hide: boolean): void => kvSet(STORY_HIDE_SPOILERS_KEY, hide ? "1" : "");
 
 let _hydrated = false;
 let _sessionsCache: StorySession[] = [];
@@ -772,6 +850,7 @@ export type CreateStorySessionOptions = {
   branchOrder?: number;
   inheritRecentMemory?: boolean;
   independentStory?: boolean;
+  script?: StoryScriptState;
   baseSession?: StorySession;
 };
 
@@ -818,6 +897,9 @@ export function createOrGetStorySession(characterId: string, options: CreateStor
     inheritRecentMemory: branchId === "main" ? true : Boolean(options.inheritRecentMemory),
     inheritRecentMemoryLocked: branchId !== "main" && Boolean(options.inheritRecentMemory),
     independentStory: branchId === "main" ? false : Boolean(options.independentStory),
+    ...(options.script ? { script: options.script } : {}),
+    // 新的局預設記；主線自己關掉過，分線照著關
+    worldOn: base?.worldOn !== false,
     createdAt: now,
     updatedAt: now,
     foldTags: base?.foldTags ?? "think,thinking,story_status,story_theater",
@@ -941,6 +1023,22 @@ export function updateStorySession(sessionId: string, updates: Partial<StorySess
   return next;
 }
 
+const storyPreview = (message: StoryMessage) => (message.renderedContent || message.rawContent).replace(/\s+/g, " ").trim().slice(0, 64);
+
+/** 刪掉、改掉最後一則以後，會話記的「最後一則」跟著換；不動更新時間，清單的先後不變 */
+function syncLastStoryMessage(sessionId: string): void {
+  const session = _sessionsCache.find((item) => item.id === sessionId);
+  if (!session) return;
+  const last = loadStoryMessages(sessionId).at(-1);
+  if (session.lastMessageId === last?.id && (!last || session.lastMessagePreview === storyPreview(last))) return;
+  updateStorySession(sessionId, {
+    lastMessageId: last?.id,
+    lastMessagePreview: last ? storyPreview(last) : "",
+    lastMessageAt: last?.createdAt,
+    updatedAt: session.updatedAt,
+  });
+}
+
 export function pushStoryMessage(
   input: Omit<StoryMessage, "id" | "createdAt">
 ): StoryMessage {
@@ -952,11 +1050,9 @@ export function pushStoryMessage(
   _messagesCache.push(message);
   messageWrites.put(message).catch(() => undefined);
 
-  const previewSource = message.renderedContent || message.rawContent;
-  const preview = previewSource.replace(/\s+/g, " ").trim().slice(0, 64);
   updateStorySession(message.sessionId, {
     lastMessageId: message.id,
-    lastMessagePreview: preview,
+    lastMessagePreview: storyPreview(message),
     lastMessageAt: message.createdAt,
     updatedAt: message.createdAt,
   });
@@ -964,8 +1060,13 @@ export function pushStoryMessage(
   return message;
 }
 
+let launchedAt = 0;
+/** 剛從聊天點進來：指名要看他，就算在劇情裡隱藏了也照開 */
+export const storyJustLaunched = (): boolean => Date.now() - launchedAt < 8000;
+
 /** 把指定分頁設為劇情 APP 下次開啟的目標頁，可由聊天邀請等跨 APP 流程呼叫。 */
 export function saveStoryLaunchTarget(session: StorySession): void {
+  launchedAt = Date.now();
   const ownerType: StoryOwnerType = session.ownerType === "group" ? "group" : "single";
   const ownerId = session.ownerId || session.characterId;
   const ownerKey = `${ownerType}:${ownerId}`;
@@ -981,33 +1082,55 @@ export function saveStoryLaunchTarget(session: StorySession): void {
 
 /** Delete a single story message */
 export function deleteStoryMessage(messageId: string): void {
+    const sessionId = _messagesCache.find(m => m.id === messageId)?.sessionId;
     _messagesCache = _messagesCache.filter(m => m.id !== messageId);
     messageWrites.deleteMany([messageId]).catch(() => undefined);
+    if (sessionId) syncLastStoryMessage(sessionId);
 }
 
-/** Delete a message and all messages after it (by createdAt in same session) */
+/** 「刪除以下」會動到的：照畫面的先後，這一則和它後面的。這個會話裡沒有這一則就是空的 */
+export function loadStoryMessagesFrom(sessionId: string, messageId: string): StoryMessage[] {
+    const all = loadStoryMessages(sessionId);
+    const start = all.findIndex(m => m.id === messageId);
+    return start < 0 ? [] : all.slice(start);
+}
+
+/** Delete a message and all messages after it (display order, same session) */
 export function deleteStoryMessagesFrom(sessionId: string, messageId: string): void {
-    const msg = _messagesCache.find(m => m.id === messageId);
-    if (!msg) return;
-    const idsToDelete = _messagesCache
-        .filter(m => m.sessionId === sessionId && m.createdAt >= msg.createdAt)
-        .map(m => m.id);
-    _messagesCache = _messagesCache.filter(m => !idsToDelete.includes(m.id));
-    messageWrites.deleteMany(idsToDelete).catch(() => undefined);
+    const ids = new Set(loadStoryMessagesFrom(sessionId, messageId).map(m => m.id));
+    if (!ids.size) return;
+    _messagesCache = _messagesCache.filter(m => !ids.has(m.id));
+    messageWrites.deleteMany([...ids]).catch(() => undefined);
+    syncLastStoryMessage(sessionId);
+}
+
+const pairs = (text: string) => { const key = text.replace(/[\s\p{P}\p{S}]+/gu, ""); return new Set(Array.from({ length: Math.max(0, key.length - 1) }, (_, i) => key.slice(i, i + 2))); };
+/** 摘要寫到、原本的正文也有的字詞，新的正文裡不見了 */
+function dropsWordsOf(summary: string, before: string, after: string): boolean {
+    const old = pairs(before), now = pairs(after);
+    return [...pairs(summary)].some(pair => old.has(pair) && !now.has(pair));
 }
 
 /** Edit a story message's rawContent (renderedContent will be rebuilt by cache invalidation) */
 export function editStoryMessage(messageId: string, newRawContent: string): void {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx === -1) return;
+    const before = _messagesCache[idx];
+    // 改掉的字摘要裡也有（紅磚改成白榕）：存著的摘要是舊版的事，先標起來。改錯字、潤句子不影響。
+    // 標過的一直標著，重新摘要才拿掉：再改一次不會讓舊摘要又算數
+    const summary = before.storySummary?.trim() ?? "";
+    const stale = before.role === "assistant" && Boolean(summary) && (before.summaryStale || (newRawContent !== before.rawContent
+        && dropsWordsOf(summary, storyProseOf(before.rawContent), storyProseOf(newRawContent))));
     _messagesCache[idx] = {
-        ..._messagesCache[idx],
+        ...before,
+        summaryStale: stale || undefined,
         rawContent: newRawContent,
         renderedContent: undefined,
         regexSignature: undefined,
         parserVersion: undefined,
     };
     messageWrites.put(_messagesCache[idx]).catch(() => undefined);
+    syncLastStoryMessage(before.sessionId);
 }
 
 export function replaceStoryMessages(sessionId: string, messages: StoryMessage[]): void {
@@ -1031,7 +1154,7 @@ function compactProjectionText(text: string, maxLen = 160): string {
     .replace(/\s+/g, " ")
     .trim();
   if (!plain) return "";
-  return plain.length > maxLen ? `${plain.slice(0, maxLen)}...` : plain;
+  return maxLen >= ROUND_SUMMARY_MAX ? clipAtSentence(plain, maxLen) : plain.length > maxLen ? `${plain.slice(0, maxLen)}...` : plain;
 }
 
 export function loadStoryProjectionEntries(
@@ -1054,7 +1177,7 @@ export function loadStoryProjectionEntries(
     if (options?.afterTimestamp && current.createdAt <= options.afterTimestamp && !options.lateIds?.has(`story_projection_${current.id}`)) continue;
 
     if (!current.storySummary) continue;
-    const summaryText = compactProjectionText(current.storySummary, 500);
+    const summaryText = compactProjectionText(currentSummary(current), ROUND_SUMMARY_MAX);
     if (!summaryText) continue;
 
     const ts = formatChatTimestamp(current.createdAt);

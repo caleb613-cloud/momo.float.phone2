@@ -232,18 +232,12 @@ html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"] {
   html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"] .room-sheet :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) { background: color-mix(in srgb, var(--photo-solid) 76%, transparent) !important; }
 }
 
-/* 量到輸入列的實際高度之前先留夠：單排輸入列的高度（chat-input-row.css）。AI 助手的在 chat-sheets-art.css */
-html:root:root:root:root .chat-room-wrapper[data-room-art="photo"]:not(.mascot-chat-session) {
-  --chat-bottom-reserve: calc(56px + max(34px, env(safe-area-inset-bottom, 0px)));
-  &[data-keyboard="open"] { --chat-bottom-reserve: 54px; }
-}
-
 /* ── AI 助手：沒放頭像的那一圈 ── */
 html:root:root:root:root:root .mascot-chat-session.chat-room-wrapper[data-room-art="photo"] {
   /* 最後一句離輸入列遠一點，不落在淡掉的那一截裡（一般聊天室本來就夠遠） */
   & > .page-body::after { flex-basis: calc(var(--chat-bottom-reserve) + 20px); }
-  & [data-role="user"] > .chat-msg-avatar:not(:has(img)) { border-color: var(--photo-line); background: var(--photo-tint); }
-  &[data-photo-mist] [data-role="user"] > .chat-msg-avatar:not(:has(img)) { background: var(--mist); }
+  & [data-role="user"] > div.chat-msg-avatar:where([data-blank]) { border-color: var(--photo-line); background: var(--photo-tint); }
+  &[data-photo-mist] [data-role="user"] > div.chat-msg-avatar:where([data-blank]) { background: var(--mist); }
   & .mascot-pending-thumb { background: var(--photo-inner); }
 }
 
@@ -279,8 +273,6 @@ html:root:root:root .chat-info-root[data-photo] .chat-list-page.chat-info-sky {
   & :is(.menu-group, .chat-list-menu, .chat-info-menu) { -webkit-backdrop-filter: none; backdrop-filter: none; }
   & .chat-info-menu .menu-item:not(:last-child)::after { background: var(--photo-hair); }
   & .chat-info-icon { border-color: var(--photo-line); background: var(--photo-inner) !important; }
-  /* 分組小標題直接壓在圖上 */
-  & .page-menu > .ts-12.font-medium { width: fit-content; margin: 12px 4px 8px; padding: 2px 10px; border-radius: 999px; background: var(--photo-pill); }
   & :is(.ui-btn, .modal-header-btn, .chat-bilingual-prompt-reset, .ui-icon-circle, .chat-sound-mode, .screen-fx-tabs, .screen-fx-card, .screen-fx-field, .screen-fx-pill-btn, .group-topic-card, .rounded-2xl, .peek-sheet-lock) { background: var(--photo-inner); color: var(--photo-ink); }
   & :is(.ui-btn-primary, .ui-btn-success, .ui-btn-action, .screen-fx-cta, .chat-sound-mode button.is-active, .screen-fx-tabs button[data-active]) { background: var(--photo-go); color: var(--photo-ink); }
   & :is(.ui-btn-danger, .peek-grab-btn) { background: var(--photo-go); color: var(--photo-danger); }

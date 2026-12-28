@@ -53,7 +53,7 @@ export function AppCrashBoundary({ appId, appName, onClose, children }: {
             fallback={(error, retry) => (
                 <div role="alert" style={{ height: "100%", padding: "72px 20px 20px", display: "flex", flexDirection: "column", gap: 12, background: "var(--c-page-body-bg)" }}>
                     <div className="menu-group" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
-                        <span className="menu-label" style={{ fontWeight: 600 }}>「{appName}」打不開</span>
+                        <span className="menu-label" style={{ fontWeight: "var(--float-weight, 400)" }}>「{appName}」打不開</span>
                         <span className="menu-desc">可能是其中一筆資料壞了。資料都還在，沒有刪掉；其他 App 可以照常用。</span>
                         <span className="menu-desc" style={{ wordBreak: "break-all", opacity: 0.75 }}>{error}</span>
                     </div>

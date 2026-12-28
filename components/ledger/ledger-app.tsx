@@ -1,6 +1,7 @@
 // components/ledger/ledger-app.tsx — 記帳：收支、月預算、分類合計與角色月底回顧。
 "use client";
 
+import { MONEY_HINT, readBudget, readMoney } from "@/lib/number-draft";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Ellipsis, Trash2, X } from "lucide-react";
 import { BagIcon, BowlIcon, BusIcon, CalendarIcon, HouseIcon, MoreIcon, PadIcon, PencilIcon, PlusIcon, WalletIcon } from "@/components/ledger/ledger-icons";
@@ -12,12 +13,14 @@ import { RollingNumber } from "@/components/ui/rolling-number";
 import { useOwnPage } from "@/components/ui/use-own-page";
 import { SKY_LINE_BELOW, trackSkySides } from "@/lib/home-glass-sides";
 import { loadCharacters } from "@/lib/character-storage";
+import { visibleCharacters } from "@/lib/character-view";
+import { NoOneHere } from "@/components/ui/no-one-here";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { localDateString } from "@/lib/future-letters";
 import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORY,
-  getLedgerRecap,
+  getLedgerRecap, isRecapStale, isRecapUnchecked,
   loadLedger,
   monthKey,
   saveLedger,
@@ -94,13 +97,17 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(() => localDateString());
+  const [amountNote, setAmountNote] = useState("");
   const [budgetText, setBudgetText] = useState("");
+  const [budgetNote, setBudgetNote] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [shown, setShown] = useState(LIST_PAGE);
   const [chars, setChars] = useState<CharLite[]>([]);
   const [charId, setCharId] = useState("");
-  const [recap, setRecap] = useState<{ month: string; text: string } | null>(null);
-  const [recapBusy, setRecapBusy] = useState(false);
+  const [recap, setRecap] = useState<{ month: string; charId: string; text: string } | null>(null);
+  // 正在等哪一位說哪個月；換人、換月份時不會把他的話接到別人名下
+  const [recapFor, setRecapFor] = useState<string | null>(null);
+  const recapBusy = recapFor === `${charId}:${month}`;
   // 剛記的那一筆：清單裡只有它有進場動作
   const [addedId, setAddedId] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -141,7 +148,7 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
     const d = loadLedger();
     setData(d);
     setBudgetText(d.budget > 0 ? String(d.budget) : "");
-    const list = loadCharacters().map(c => ({ id: c.id, name: c.name }));
+    const list = visibleCharacters("ledger", loadCharacters()).map(c => ({ id: c.id, name: c.name }));
     setChars(list);
     setCharId(pickDefaultCharacterId(list));
     setLoaded(true);
@@ -163,15 +170,16 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
   };
 
   const add = () => {
-    const value = Number(amount);
-    if (!Number.isFinite(value) || value <= 0) {
+    const money = readMoney(amount);
+    setAmountNote(money.error ?? "");
+    if (money.error) {
       amountRef.current?.focus();
       return;
     }
     const entry = {
       id: `le_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       type: kind,
-      amount: Math.round(value * 100) / 100,
+      amount: money.amount,
       category: kind === "income" ? INCOME_CATEGORY : category,
       note: note.trim().slice(0, 60),
       date: date || localDateString(),
@@ -183,15 +191,20 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
     setMonth(entry.date.slice(0, 7));
   };
 
-  const budgetUnchanged = (() => { const v = Number(budgetText.trim() || 0); return (Number.isFinite(v) && v > 0 ? v : 0) === data.budget; })();
+  const budgetUnchanged = readBudget(budgetText) === data.budget;
 
   const saveBudget = () => {
-    const v = Number(budgetText);
-    commit({ ...data, budget: Number.isFinite(v) && v > 0 ? v : 0 });
+    const budget = readBudget(budgetText);
+    // 看不懂就不存，原本的預算留著
+    if (budget === null) { setBudgetNote(true); return; }
+    setBudgetNote(false);
+    setBudgetText(budget > 0 ? String(budget) : "");
+    commit({ ...data, budget });
     setEditingBudget(false);
   };
 
   const closeBudget = () => {
+    setBudgetNote(false);
     setBudgetText(data.budget > 0 ? String(data.budget) : "");
     setEditingBudget(false);
   };
@@ -216,13 +229,16 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
     commit({ ...data, entries: data.entries.filter(e => e.id !== id) });
   };
 
-  const runRecap = async () => {
-    if (!charId || recapBusy) return;
-    setRecapBusy(true);
-    setRecap(null);
-    const r = await getLedgerRecap(month, charId, summary, data.budget);
-    setRecap({ month, text: r ? r.text : "這次沒說上話，晚點再試一次。" });
-    setRecapBusy(false);
+  const runRecap = async (refresh = false) => {
+    if (!charId || recapFor) return;
+    setRecapFor(`${charId}:${month}`);
+    if (!refresh) setRecap(null);
+    try {
+      const r = await getLedgerRecap(month, charId, summary, data.budget, refresh);
+      setRecap({ month, charId, text: r ? r.text : "這次沒說上話，晚點再試一次。" });
+    } finally {
+      setRecapFor(null);
+    }
   };
 
   const categories = kind === "income" ? [INCOME_CATEGORY] : EXPENSE_CATEGORIES;
@@ -286,7 +302,7 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
               <>
                 <label className="ledger-budget-label" htmlFor="ledger-budget">這個月的零用錢</label>
                 <span className="ledger-budget-edit">
-                  <input id="ledger-budget" autoFocus className="ledger-input" inputMode="decimal" placeholder="設一個數字" value={budgetText} onChange={e => setBudgetText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !budgetUnchanged) saveBudget(); if (e.key === "Escape") closeBudget(); }} />
+                  <input id="ledger-budget" autoFocus className="ledger-input" inputMode="decimal" placeholder="設一個數字" value={budgetText} onChange={e => { setBudgetText(e.target.value); setBudgetNote(false); }} onKeyDown={e => { if (e.key === "Enter" && !budgetUnchanged) saveBudget(); if (e.key === "Escape") closeBudget(); }} />
                   {/* 數字沒改時顯示「已存」且不能按，免得按了看起來沒反應 */}
                   <button type="button" className="ledger-text-btn" disabled={budgetUnchanged} onClick={saveBudget}>{budgetUnchanged && data.budget > 0 ? "已存" : "存"}</button>
                   <button type="button" className="ledger-icon-btn" aria-label="收起" onClick={closeBudget}><X size={18} strokeWidth={1.2} aria-hidden="true" /></button>
@@ -300,11 +316,13 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
               </button>
             )}
           </div>
+          {editingBudget && budgetNote && <p className="ledger-hint" role="alert">{MONEY_HINT}；清空就是不設預算</p>}
           <div className="ledger-kinds" data-kind={kind}>
             <button type="button" className="ledger-kind" aria-pressed={kind === "expense"} onClick={() => chooseKind("expense")}>花出去</button>
             <button type="button" className="ledger-kind" aria-pressed={kind === "income"} onClick={() => chooseKind("income")}>收進來</button>
           </div>
-          <input ref={amountRef} className="ledger-input ledger-amount" aria-label="多少錢" inputMode="decimal" placeholder="多少錢" value={amount} onChange={e => setAmount(e.target.value)} onKeyDown={e => { if (e.key === "Enter") add(); }} />
+          <input ref={amountRef} className="ledger-input ledger-amount" aria-label="多少錢" inputMode="decimal" placeholder="多少錢" value={amount} onChange={e => { setAmount(e.target.value); setAmountNote(""); }} onKeyDown={e => { if (e.key === "Enter") add(); }} />
+          {amountNote && <p className="ledger-hint" role="alert">{amountNote}</p>}
           <div key={kind} className="ledger-cats" data-single={categories.length === 1 ? "1" : "0"}>
             {categories.map(c => (
               <button key={c} type="button" className="ledger-cat-btn" aria-pressed={category === c} onClick={() => setCategory(c)}><CategoryIcon name={c} size={24.5} /><span>{c}</span></button>
@@ -339,16 +357,22 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
         <section className="ledger-panel">
           <h3 className="ledger-heading">月底回顧</h3>
           {chars.length === 0 ? (
-            <p className="ledger-hint">還沒有角色，先到「角色」建一個</p>
+            <p className="ledger-hint"><NoOneHere hidden={loadCharacters().length > 0}>還沒有角色，先到「角色」建一個</NoOneHere></p>
           ) : (
-            <select aria-label="月底回顧角色" className="ledger-input ledger-select" value={charId} onChange={e => { setCharId(e.target.value); setRecap(null); }}>
+            <select aria-label="月底回顧角色" className="ledger-input ledger-select" value={charId} onChange={e => setCharId(e.target.value)}>
               {chars.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           )}
-          <button type="button" className="ledger-line-btn" disabled={!charId || recapBusy || count === 0} onClick={() => void runRecap()}>
+          <button type="button" className="ledger-line-btn" disabled={!charId || recapFor !== null || count === 0} onClick={() => void runRecap()}>
             {recapBusy ? "TA 在翻帳本…" : "請 TA 說說這個月"}
           </button>
-          {recap && recap.month === month && <p className="ledger-recap" aria-live="polite">{recap.text}</p>}
+          {recap && recap.month === month && recap.charId === charId && <p className="ledger-recap" aria-live="polite">{recap.text}</p>}
+          {recap && recap.month === month && recap.charId === charId && !recapBusy && (isRecapStale(month, charId, summary, data.budget) || isRecapUnchecked(month, charId)) && (
+            <>
+              <p className="ledger-hint">{isRecapUnchecked(month, charId) ? "這篇比較早寫，沒記下當時的金額，跟現在的帳可能對不上" : "這個月的帳後來改過，上面還是照舊的金額說的"}</p>
+              <button type="button" className="ledger-line-btn" onClick={() => void runRecap(true)}>照新的金額再說一次（用一次 API）</button>
+            </>
+          )}
           <p className="ledger-hint">只會告訴 TA 各分類的合計，不含備註</p>
         </section>
 

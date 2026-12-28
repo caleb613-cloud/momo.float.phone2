@@ -2,10 +2,15 @@
 // Unified API helpers — single source of truth for provider URL resolution,
 // request headers, and response parsing. All LLM-calling modules should use these.
 
+import { savingBlocked } from "./save-gate";
 import { geminiBlockedMessage, geminiSafetySettings, isGeminiSafetyReason } from "./gemini-safety";
 import type { ApiConfig } from "./settings-types";
 import { pushApiLog } from "./api-log-store";
+import { withoutSecrets } from "./plain-error";
 import { noteLlmRequest } from "./llm-activity";
+import { withThinkingLevel } from "./thinking-level";
+import { LlmStreamBrokenError, canStream, notePlainResult, noteStreamRejected, readLlmJson, streamKey } from "./llm-stream-collect";
+import type { LlmProviderKind } from "./llm-provider-adapter";
 import { applyAnthropicSampling, sendWithAnthropicSamplingRetry } from "./anthropic-sampling";
 import { MISSING_API_KEY_MESSAGE, MISSING_API_URL_MESSAGE, explainProviderError } from "./provider-error-text";
 
@@ -107,11 +112,13 @@ export async function simpleLLMCall(
     messages: { role: string; content: string }[],
     options?: { temperature?: number; max_tokens?: number; signal?: AbortSignal; label?: string },
     /** status：對方回的 HTTP 狀態（連不上就沒有） */
-): Promise<{ content: string | null; error?: string; finishReason?: string; wasTruncated?: boolean; status?: number }> {
+): Promise<{ content: string | null; error?: string; finishReason?: string; wasTruncated?: boolean; status?: number; rawError?: string }> {
     const baseUrl = determineBaseUrl(config);
     if (!baseUrl || !config.apiKey) {
         return { content: null, error: baseUrl ? MISSING_API_KEY_MESSAGE : MISSING_API_URL_MESSAGE };
     }
+    const blocked = savingBlocked();
+    if (blocked) return { content: null, error: blocked };
 
     const headers = buildRequestHeaders(config, baseUrl);
     const temperature = options?.temperature ?? 0.7;
@@ -124,6 +131,10 @@ export async function simpleLLMCall(
     try {
         let fetchUrl: string;
         let body: string;
+        // 邊收邊等：iPhone 太久收不到資料會切斷（見 llm-stream-collect.ts）
+        let kind: LlmProviderKind;
+        let key: string;
+        let stream: boolean;
         // Anthropic 原生端點：取樣參數依模型整理，被 400 擋下時拿掉重送一次
         let anthropicBody: Record<string, unknown> | null = null;
 
@@ -144,10 +155,19 @@ export async function simpleLLMCall(
                 max_tokens: max_tokens ?? SIMPLE_ANTHROPIC_AUTO_MAX_TOKENS,
             };
             applyAnthropicSampling(anthropicBody, config.defaultModel);
+            anthropicBody = withThinkingLevel(anthropicBody, "anthropic", config);
+            kind = "anthropic";
+            key = streamKey(fetchUrl, config.defaultModel);
+            stream = canStream(key);
+            if (stream) anthropicBody.stream = true;
             body = JSON.stringify(anthropicBody);
         } else if (isNativeGoogleApi(config)) {
             // Google Gemini API
-            fetchUrl = `${baseUrl.replace(/\/$/, "")}/models/${config.defaultModel}:generateContent?key=${config.apiKey}`;
+            const modelUrl = `${baseUrl.replace(/\/$/, "")}/models/${config.defaultModel}`;
+            kind = "gemini";
+            key = streamKey(modelUrl, config.defaultModel);
+            stream = canStream(key);
+            fetchUrl = stream ? `${modelUrl}:streamGenerateContent?alt=sse&key=${config.apiKey}` : `${modelUrl}:generateContent?key=${config.apiKey}`;
             // Remove Authorization header for Gemini (uses URL key)
             delete headers["Authorization"];
             const parts = messages.map(m => ({
@@ -156,23 +176,27 @@ export async function simpleLLMCall(
             }));
             // 原本不送 safetySettings（交給官方預設）；API 設定選了門檻才送
             const safetySettings = geminiSafetySettings(config, undefined);
-            body = JSON.stringify({
+            body = JSON.stringify(withThinkingLevel({
                 contents: parts,
                 generationConfig: {
                     temperature,
                     ...(max_tokens ? { maxOutputTokens: max_tokens } : {}),
                 },
                 ...(safetySettings ? { safetySettings } : {}),
-            });
+            }, "gemini", config));
         } else {
             // OpenAI-compatible (all others including proxies/relays/custom)
             fetchUrl = buildChatCompletionsUrl(baseUrl);
-            body = JSON.stringify({
+            kind = "openai-compatible";
+            key = streamKey(fetchUrl, config.defaultModel);
+            stream = canStream(key);
+            body = JSON.stringify(withThinkingLevel({
                 model: config.defaultModel,
                 messages,
                 temperature,
                 ...(max_tokens ? { max_tokens } : {}),
-            });
+                ...(stream ? { stream: true } : {}),
+            }, "openai-compatible", config));
         }
 
         const bodySize = body.length;
@@ -185,7 +209,11 @@ export async function simpleLLMCall(
             : await fetch(fetchUrl, { method: "POST", headers, body, signal });
 
         if (!res.ok) {
-            const errText = await res.text().catch(() => "");
+            const errRaw = await res.text().catch(() => "");
+            if (stream) noteStreamRejected(key, res.status, errRaw);
+            else notePlainResult(key, false);
+            // 有的服務會把收到的金鑰寫在錯誤裡：進記錄和畫面前先遮掉
+            const errText = withoutSecrets(errRaw, config.apiKey);
             console.warn("[simpleLLMCall] API error:", res.status, errText.slice(0, 300));
             pushApiLog({
                 characterName: options?.label,
@@ -195,10 +223,11 @@ export async function simpleLLMCall(
                 rawResponse: `[API 錯誤 ${res.status}] ${errText.slice(0, 2000)}`,
             });
             const rawError = `API 錯誤 ${res.status}: ${errText.slice(0, 2000)}`;
-            return { content: null, error: explainProviderError(rawError) ?? rawError.slice(0, 220), status: res.status };
+            return { content: null, error: explainProviderError(rawError) ?? rawError.slice(0, 220), status: res.status, rawError };
         }
 
-        const data = await res.json();
+        const data = stream ? await readLlmJson(res, kind, key, signal) : await res.json();
+        if (!stream) notePlainResult(key, true);
 
         // Extract content — try multiple response formats for maximum compatibility
         const content = extractLLMContent(data, config.provider);
@@ -220,15 +249,17 @@ export async function simpleLLMCall(
 
         return { content, finishReason, wasTruncated };
     } catch (err) {
-        console.warn("[simpleLLMCall] fetch error:", err);
+        const failText = withoutSecrets(err instanceof Error ? err.message : String(err), config.apiKey);
+        console.warn("[simpleLLMCall] fetch error:", failText);
         pushApiLog({
             characterName: options?.label,
             source: "background",
             model: config.defaultModel,
             messages: messages.map(m => ({ role: m.role, content: m.content })),
-            rawResponse: `[請求失敗] ${err instanceof Error ? err.message : String(err)}`,
+            rawResponse: `[請求失敗] ${failText}`,
         });
-        return { content: null, error: explainProviderError(err) ?? `請求失敗: ${err instanceof Error ? err.message : String(err)}` };
+        if (err instanceof LlmStreamBrokenError) return { content: null, error: err.message };
+        return { content: null, error: explainProviderError(err) ?? `請求失敗: ${failText}` };
     } finally {
         if (hangTimer) clearTimeout(hangTimer);
     }
@@ -395,6 +426,17 @@ function extractGeminiVisibleText(parts: unknown): string | null {
     return visible || null;
 }
 
+/** 分段回傳的正文：照順序接起來，想的內容不算 */
+function visibleTextOf(content: unknown): string {
+    if (typeof content === "string") return content.trim();
+    if (!Array.isArray(content)) return "";
+    return content.map(part => {
+        if (typeof part === "string") return part;
+        const item = part && typeof part === "object" ? part as Record<string, unknown> : {};
+        return item.thought === true || /thinking|thought|reasoning/.test(String(item.type ?? "")) || typeof item.text !== "string" ? "" : item.text;
+    }).join("").trim();
+}
+
 export function extractLLMContent(data: Record<string, unknown>, provider?: string): string | null {
     if (!data) return null;
 
@@ -404,11 +446,10 @@ export function extractLLMContent(data: Record<string, unknown>, provider?: stri
     let raw: string | null = null;
 
     // OpenAI-compatible (most providers, proxies, relays)
-    const openai = d?.choices?.[0]?.message?.content;
-    if (openai) raw = String(openai).trim();
+    raw = visibleTextOf(d?.choices?.[0]?.message?.content) || null;
 
     // Anthropic Messages API
-    if (!raw) { const anthropic = d?.content?.[0]?.text; if (anthropic) raw = String(anthropic).trim(); }
+    if (!raw) raw = visibleTextOf(d?.content) || null;
 
     // Google Gemini
     if (!raw) raw = extractGeminiVisibleText(d?.candidates?.[0]?.content?.parts);
@@ -423,9 +464,9 @@ export function extractLLMContent(data: Record<string, unknown>, provider?: stri
     if (!raw) { const legacy = d?.choices?.[0]?.text; if (legacy) raw = String(legacy).trim(); }
 
     // Last resort: reasoning models (DeepSeek-R1 / v4-pro) put their output in
-    // reasoning_content and may leave content empty when max_tokens is exhausted
-    // mid-thought. Surface the reasoning rather than reporting an empty response.
-    if (!raw) { const reasoning = d?.choices?.[0]?.message?.reasoning_content; if (reasoning) raw = String(reasoning).trim(); }
+    // reasoning_content and leave content empty even though they finished normally.
+    // 想到一半就到長度上限的不算：那是他在想的事，不是他說的話
+    if (!raw && !isTruncationFinishReason(extractFinishReason(data))) { const reasoning = d?.choices?.[0]?.message?.reasoning_content; if (reasoning) raw = String(reasoning).trim(); }
 
     if (!raw) return null;
 

@@ -4,6 +4,7 @@
 // 入口：聊天設定 →「擴充套件外掛」。UI 使用 app 統一的 page-menu / menu-group / menu-item 設計語言。
 // 方案 B（無沙箱直接執行）：安裝非官方來源外掛前給一次明確的風險確認。
 
+import type { CSSProperties } from "react";
 import { useVisibleInterval } from "@/lib/use-visible-timer";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, FileText, Puzzle, ScrollText, Settings2, Download } from "lucide-react";
@@ -25,7 +26,7 @@ import { getChatPluginRuntime, isChatPluginSafeMode, setChatPluginSafeMode } fro
 import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import { CHAT_PLUGIN_FULL_DOC } from "@/lib/chat-plugin-docs";
 
-const INSTALL_WARNING = "外掛將與應用本身擁有相同的能力（包括訪問你的 API 配置與全部聊天資料）。只安裝你信任來源的外掛。確認安裝嗎？";
+const INSTALL_WARNING = "外掛將與應用本身擁有相同的能力（包括讀取你的 API 設定與全部聊天資料）。只安裝你信任來源的外掛。確認安裝嗎？";
 
 function iconWrap(color: string) {
     return { background: `color-mix(in srgb, ${color} 15%, transparent)`, color } as const;
@@ -94,7 +95,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                 setHint({
                     ok: true,
                     text: result.upgraded
-                        ? `已升級「${result.name}」${vers}，配置與資料已保留`
+                        ? `已升級「${result.name}」${vers}，設定與資料已保留`
                         : `已安裝「${result.name}」`,
                 });
             } else {
@@ -140,7 +141,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                 const vers = result.fromVersion && result.toVersion && result.fromVersion !== result.toVersion
                     ? ` v${result.fromVersion} → v${result.toVersion}`
                     : "";
-                setUpdateHint({ id, ok: true, text: `已更新${vers}，配置與資料已保留` });
+                setUpdateHint({ id, ok: true, text: `已更新${vers}，設定與資料已保留` });
                 window.setTimeout(() => setUpdateHint(cur => (cur?.id === id && cur.ok ? null : cur)), 5000);
             } else {
                 setUpdateHint({ id, ok: false, text: result.error || "更新失敗" });
@@ -194,15 +195,15 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                 )}
 
                 {/* 已安裝外掛 */}
-                <div>
-                    <div className="settings-menu-section-title">已安裝外掛</div>
-                    <span className="menu-desc" style={{ margin: "6px 8px 12px", display: "flex", alignItems: "center", gap: 6 }}>
+                <div className="menu-group">
+                    <p className="menu-group-title">已安裝外掛</p>
+                    <span className="menu-group-desc" style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         <span style={{ width: 7, height: 7, borderRadius: 999, background: statusColor, flex: "0 0 auto" }} />
                         {statusText}
                     </span>
 
                     {plugins.length === 0 ? (
-                        <div className="menu-group">
+                        <div className="menu-group-part">
                             <div className="ui-empty">
                                 <Puzzle size={30} strokeWidth={1.2} />
                                 <div>
@@ -212,7 +213,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                             </div>
                         </div>
                     ) : (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                        <>
                             {plugins.map(p => {
                                 const errorCount = pluginErrors(p.manifest.id);
                                 const hasSettings = (p.manifest.settings?.length ?? 0) > 0;
@@ -220,14 +221,14 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                 const running = p.enabled && !safeMode && runtimeState.activeIds.includes(p.manifest.id);
                                 const notRunning = p.enabled && !safeMode && !running;
                                 return (
-                                    <div className="menu-group" key={p.manifest.id}>
+                                    <div className="menu-group-part" key={p.manifest.id}>
                                         {/* 頭部 */}
                                         <div className="menu-item" style={{ cursor: "default", alignItems: "flex-start" }}>
                                             <div className="menu-icon" style={iconWrap("#8b5cf6")}>
                                                 <Puzzle size={17} strokeWidth={1.6} />
                                             </div>
                                             <div className="menu-label-group">
-                                                <span className="menu-label" style={{ fontWeight: 600 }}>
+                                                <span className="menu-label" style={{ fontWeight: "var(--float-weight, 400)" }}>
                                                     {p.manifest.name}
                                                     {p.manifest.version && <span style={{ opacity: 0.5, fontWeight: 400, marginLeft: 6 }}>v{p.manifest.version}</span>}
                                                     {p.manifest.author && <span style={{ opacity: 0.5, fontWeight: 400, marginLeft: 6 }}>{p.manifest.author}</span>}
@@ -283,7 +284,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                         )}
                                         {confirmDeleteId === p.manifest.id && (
                                             <div style={{ padding: "10px 16px 0" }}>
-                                                <span className="menu-desc" style={{ color: "var(--c-danger)" }}>解除安裝將清除該外掛的配置與資料；只是升級請點「更新」，配置會保留</span>
+                                                <span className="menu-desc" style={{ color: "var(--c-danger)" }}>解除安裝將清除該外掛的設定與資料；只是升級請點「更新」，設定會保留</span>
                                             </div>
                                         )}
 
@@ -291,7 +292,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                         <div style={{ display: "flex", gap: 10, padding: "12px 16px 14px" }}>
                                             <button
                                                 className="ui-btn ui-btn-outline"
-                                                style={{ flex: 1, minHeight: 40, fontWeight: 600 }}
+                                                style={{ flex: 1, minHeight: 40, fontWeight: "var(--float-weight, 400)" }}
                                                 disabled={updating}
                                                 onClick={() => {
                                                     setConfirmDeleteId(null);
@@ -303,7 +304,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                             </button>
                                             <button
                                                 className={`ui-btn ${confirmDeleteId === p.manifest.id ? "ui-btn-danger" : "ui-btn-outline"}`}
-                                                style={{ flex: 1, minHeight: 40, fontWeight: 600, ...(confirmDeleteId === p.manifest.id ? {} : { color: "var(--c-danger)", borderColor: "color-mix(in srgb, var(--c-danger) 45%, transparent)" }) }}
+                                                style={{ flex: 1, minHeight: 40, fontWeight: "var(--float-weight, 400)", ...(confirmDeleteId === p.manifest.id ? {} : { color: "var(--c-danger)", borderColor: "color-mix(in srgb, var(--c-danger) 45%, transparent)" }) }}
                                                 onClick={() => handleDelete(p.manifest.id)}
                                                 onBlur={() => setConfirmDeleteId(null)}
                                             >
@@ -313,14 +314,14 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                     </div>
                                 );
                             })}
-                        </div>
+                        </>
                     )}
                 </div>
 
                 {/* 安裝 */}
-                <div>
-                    <div className="settings-menu-section-title">安裝外掛</div>
-                    <div className="menu-group" style={{ marginTop: 10 }}>
+                <div className="menu-group">
+                    <p className="menu-group-title">安裝外掛</p>
+                    <div className="menu-group-part">
                         <button className="menu-item" disabled={installing} onClick={() => { setHint(null); handlePickFile(); }}>
                             <div className="menu-icon" style={iconWrap("#38bdf8")}>
                                 <Download size={17} strokeWidth={1.6} />
@@ -329,7 +330,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                             <div className="menu-right"><ChevronRight size={16} /></div>
                         </button>
                         {hint && (
-                            <div style={{ padding: "10px 16px 0" }}>
+                            <div style={{ padding: "10px 16px 14px" }}>
                                 <span className="menu-desc" style={{ color: hint.ok ? "var(--c-success)" : "var(--c-danger)" }}>{hint.text}</span>
                             </div>
                         )}
@@ -338,9 +339,9 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                 </div>
 
                 {/* 執行日誌 */}
-                <div>
-                    <div className="settings-menu-section-title">執行日誌</div>
-                    <div className="menu-group" style={{ marginTop: 10 }}>
+                <div className="menu-group">
+                    <p className="menu-group-title">執行日誌</p>
+                    <div className="menu-group-part">
                         <button className="menu-item" onClick={() => setShowErrors(v => !v)}>
                             <div className="menu-icon" style={iconWrap("#94a3b8")}>
                                 <ScrollText size={17} strokeWidth={1.6} />
@@ -374,9 +375,9 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                 </div>
 
                 {/* 製作說明 */}
-                <div>
-                    <div className="settings-menu-section-title">製作說明</div>
-                    <div className="menu-group" style={{ marginTop: 10 }}>
+                <div className="menu-group">
+                    <p className="menu-group-title">製作說明</p>
+                    <div className="menu-group-part">
                         <button className="menu-item" onClick={() => setShowGuide(v => !v)}>
                             <div className="menu-icon" style={iconWrap("#f472b6")}>
                                 <FileText size={17} strokeWidth={1.6} />
@@ -434,7 +435,7 @@ function PluginSettingRow({ field, value, onChange }: {
                 <input className="ui-input" type="text" defaultValue={typeof current === "string" ? current : ""} onBlur={e => onChange(e.target.value)} />
             )}
             {field.type === "number" && (
-                <input className="ui-input" type="number" style={{ width: 140 }} defaultValue={typeof current === "number" ? current : 0} onBlur={e => onChange(Number(e.target.value) || 0)} />
+                <input className="ui-input num-field" type="number" style={{ "--num-digits": 6 } as CSSProperties} defaultValue={typeof current === "number" ? current : 0} onBlur={e => onChange(Number(e.target.value) || 0)} />
             )}
             {field.type === "select" && (
                 <select className="ui-select" value={typeof current === "string" ? current : ""} onChange={e => onChange(e.target.value)}>

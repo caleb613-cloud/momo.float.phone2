@@ -168,7 +168,7 @@ export function CheckPhoneMessagesPage({ character, onBack }: CheckPhoneMessages
               type="button"
               className="cp-cyber-btn"
               onClick={selectedThread ? () => setSelectedThreadId(null) : onBack}
-              aria-label={selectedThread ? "Back to Messages" : "Back"}
+              aria-label={selectedThread ? "返回訊息" : "返回"}
             >
               <ChevronLeft size={20} strokeWidth={2.5} />
             </button>
@@ -231,7 +231,7 @@ export function CheckPhoneMessagesPage({ character, onBack }: CheckPhoneMessages
             />
           </div>
         )}
-        {!loaded && <div className="cp-messages-status">Reading inbox...</div>}
+        {!loaded && <div className="cp-messages-status">讀取中…</div>}
 
         {loaded && !payload && !loading && (
           <div className="cp-messages-status cp-empty-copy">

@@ -1,6 +1,7 @@
 // lib/reading-engine.ts — LLM integration for Reading feature.
 // All prompts go through the preset system via assemblePromptPayload. No extra message push.
 
+import { NO_API_MESSAGE } from "./provider-error-text";
 import { unwrapModelFence } from "./model-wrap";
 import type { Book, BookChapter, ReadingAnnotation } from "./reading-types";
 import type { ChatSession } from "./chat-storage";
@@ -46,8 +47,8 @@ export type ReadingDiscussContext = {
     annotations: ReadingAnnotation[];
     /** 這次討論實際聚焦的章節（PDF 一頁可能跨章，不一定是畫面上的章節）。 */
     focusChapterIndex?: number;
-    /** 聚焦章節的段落數，用來檢查模型給的段落編號。 */
-    focusParagraphCount?: number;
+    /** 這次真的給他看的段落（章節內的編號，從 0 起）。新增批註只限這些。 */
+    paragraphIndexes: number[];
 };
 
 function buildReadingBilingualInstruction(enabled: boolean, customPrompt?: string): string {
@@ -200,11 +201,27 @@ function formatBatchAnnotationHistory(annotations: ReadingAnnotation[], targets:
     return lines.length > 0 ? `${lines.join("\n")}\n（以上是已經寫過的，不要重複同樣的內容）` : "（暫無批註）";
 }
 
-function formatAnnotationActionContext(annotations: ReadingAnnotation[]): string {
+/** 自己寫的附 ID，可以改、可以刪；別人寫的不給 ID，只能看 */
+export function formatAnnotationActionContext(annotations: ReadingAnnotation[], characterId: string): string {
     if (annotations.length === 0) return "（當前範圍暫無批註）";
-    return annotations
-        .map((annotation) => `- ID=${annotation.id} | 段落=${annotation.paragraphIndex + 1} | 角色=${annotation.characterName} | 內容=${annotation.content}`)
-        .join("\n");
+    const line = (annotation: ReadingAnnotation) => `段落=${annotation.paragraphIndex + 1} | 角色=${annotation.characterName} | 內容=${annotation.content}`;
+    const mine = annotations.filter((annotation) => annotation.characterId === characterId);
+    const others = annotations.filter((annotation) => annotation.characterId !== characterId);
+    return [
+        mine.length ? `你寫的（可以修改、刪除）：\n${mine.map((annotation) => `- ID=${annotation.id} | ${line(annotation)}`).join("\n")}` : "",
+        others.length ? `別人寫的（只能看，禁止修改或刪除）：\n${others.map((annotation) => `- ${line(annotation)}`).join("\n")}` : "",
+    ].filter(Boolean).join("\n");
+}
+
+/** 陪讀只能動自己寫的、這次給他看過的批註；新增只限這次給他看的段落 */
+export function allowedDiscussActions(
+    actions: ReadingDiscussAction[],
+    context: Pick<ReadingDiscussContext, "annotations" | "paragraphIndexes">,
+    characterId: string,
+): ReadingDiscussAction[] {
+    const paragraphs = new Set(context.paragraphIndexes);
+    const mine = new Set(context.annotations.filter((annotation) => annotation.characterId === characterId).map((annotation) => annotation.id));
+    return actions.filter((action) => action.type === "add_annotation" ? paragraphs.has(action.paragraphIndex) : mine.has(action.annotationId));
 }
 
 /** 任何以【新增/刪除/修改批註開頭的行都當動作行：認得的就執行，認不得的也不留在聊天泡泡裡。 */
@@ -320,7 +337,7 @@ export async function generateAnnotationBatch(
         chapterContent: formatBatchChapterContent(targets),
         annotationHistory: formatBatchAnnotationHistory(existingAnnotations, targets),
     });
-    if (!resolved) throw new Error("未找到 API 配置，請在設定中綁定 API");
+    if (!resolved) throw new Error("未找到 API 設定，請在設定中綁定 API");
 
     const { input, apiConfig, preset } = resolved;
     const llmMessages = assemblePromptPayload(input);
@@ -381,7 +398,7 @@ export async function previewReadingAnnotationPrompt(
         chapterContent: formatBatchChapterContent(targets),
         annotationHistory: formatBatchAnnotationHistory(existingAnnotations, targets),
     });
-    if (!resolved?.apiConfig) throw new Error("未找到 API 配置，請在設定中綁定 API");
+    if (!resolved?.apiConfig) throw new Error("未找到 API 設定，請在設定中綁定 API");
 
     const llmMessages = assemblePromptPayload(resolved.input);
     return {
@@ -406,10 +423,10 @@ export async function previewReadingDiscussPrompt(
         bookTitle: book.title,
         chapterTitle: context.chapterTitle,
         chapterContent: context.chapterContent,
-        annotationHistory: formatAnnotationActionContext(context.annotations),
+        annotationHistory: formatAnnotationActionContext(context.annotations, characterId),
         history,
     });
-    if (!resolved?.apiConfig) throw new Error("未找到 API 配置，請在設定中綁定 API");
+    if (!resolved?.apiConfig) throw new Error("未找到 API 設定，請在設定中綁定 API");
 
     const llmMessages = assemblePromptPayload(resolved.input);
     return {
@@ -436,10 +453,10 @@ export async function generateReadingChat(
         bookTitle: book.title,
         chapterTitle: context.chapterTitle,
         chapterContent: context.chapterContent,
-        annotationHistory: formatAnnotationActionContext(context.annotations),
+        annotationHistory: formatAnnotationActionContext(context.annotations, characterId),
         history,
     });
-    if (!resolved) return null;
+    if (!resolved) throw new Error(NO_API_MESSAGE);
 
     const { input, apiConfig, preset } = resolved;
     const llmMessages = assemblePromptPayload(input);
@@ -452,7 +469,7 @@ export async function generateReadingChat(
         input.appTags,
         input.userIdentity?.name,
     );
-    if (!responseText) return null;
+    if (!responseText) throw new Error("這次沒有收到回覆");
 
     // Return raw text — caller is responsible for parsing and saving (like chat-room's splitAndSaveAIMessages)
     return responseText;

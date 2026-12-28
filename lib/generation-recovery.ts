@@ -1,16 +1,21 @@
 // lib/generation-recovery.ts — 開啟 App 時，把上次生成到一半就被關掉的回覆接回來。
 // 只存已經收到的字、只交還她寫的內容；不重新送出（API 按次計費），要不要再要一次由她決定。
 
+import { settleSessionMemory } from "./chat-memory-settle";
 import { appendChatOfflineTurn, loadChatOfflineTurns, parseOfflineResponse } from "./chat-offline-storage";
 import { PARTIAL_REPLY_NOTICE, keepPartialOffline } from "./chat-engine";
 import { loadCharacters } from "./character-storage";
 import { loadChatMessages, loadChatSessions, pushChatMessage, type ChatMessage, type ChatSession } from "./chat-storage";
-import { parseAIResponse } from "./rich-message-parser";
+import { stripPaceMarks } from "./pace-mark";
+import { stripFeelingMark } from "./feeling-mark";
+import { parseAIResponse, type ParsedMessagePart } from "./rich-message-parser";
 import { parseAndSaveResponse } from "./follow-up-service";
 import { giveBackInput, takeInterruptedGenerations, trimPartialReply, type GenerationJournalEntry } from "./generation-journal";
 import { parseGroupChatResponse } from "./group-chat-engine";
 import { cancelBailoutKey } from "./push-bailout-client";
 import { isPersonalPushCloudActive } from "./personal-push-cloud";
+import { onlyExtraWords, withExtras } from "./group-extras";
+import { takeLetterFromReply } from "./letter-tag";
 import { recoverBatchText } from "./calendar-batch";
 import { saveScheduleText } from "./calendar-engine";
 
@@ -20,26 +25,43 @@ export const INTERRUPTED_EMPTY_NOTICE = "⚠️ 上次的回覆還沒收到，Ap
 type Segment = { text: string; senderCharacterId?: string; senderName?: string };
 
 /** 只在聊天裡做一次的動作（收紅包、來電…）：前面存的時候已經做過，不補 */
-const ACTION_TYPES = new Set(["voice_call", "video_call", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "accept_payment_request", "decline_payment_request", "group_admin_notice", "poke"]);
+const ACTION_TYPES = new Set(["voice_call", "video_call", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "accept_payment_request", "decline_payment_request", "group_admin_notice"]);
+
+/** 聊天室存的時候換過字的（拍一拍、點歌）：換成一樣的再比，也照那樣補 */
+function asShown(part: ParsedMessagePart, speaker: string, background: boolean): ParsedMessagePart {
+    if (part.mediaType === "poke") {
+        const pokeSender = (part.mediaData?.pokeSender === "我" ? speaker : part.mediaData?.pokeSender) || speaker;
+        const pokeTarget = part.mediaData?.pokeTarget || "你";
+        return { content: `${pokeSender} 拍了拍 ${pokeTarget}`, mediaType: "poke", mediaData: { pokeSender, pokeTarget } };
+    }
+    const song = part.mediaType === "music" && !background ? part.mediaData?.musicTitle || part.mediaData?.label : undefined;
+    return song ? { content: `[音樂:${song}]` } : part;
+}
 
 /** 把一段回覆存成訊息；存到一半才中斷的，只補還沒存進去的那幾條。 */
-async function saveSegment(sessionId: string, segment: Segment, createdAt: number, alreadySaved: ChatMessage[]): Promise<void> {
+async function saveSegment(sessionId: string, segment: Segment, createdAt: number, alreadySaved: ChatMessage[], batch?: GenerationJournalEntry["batch"]): Promise<void> {
     const saved = alreadySaved.filter(item => item.senderCharacterId === segment.senderCharacterId || !segment.senderCharacterId);
     const iso = (offset: number) => new Date(createdAt + offset).toISOString();
     if (saved.length === 0) {
-        await parseAndSaveResponse(segment.text, sessionId, 0, undefined, [], {
+        await parseAndSaveResponse(segment.text, sessionId, 0, batch?.followUpIndex, [], {
             silent: true,
             createdAt: iso(0),
+            responseBatchId: batch?.id,
             senderCharacterId: segment.senderCharacterId,
             senderName: segment.senderName,
         });
         return;
     }
     const rest = [...saved];
-    const batch = saved[0].responseBatchId;
-    parseAIResponse(segment.text, [], { splitLines: true }).parts.forEach((part, index) => {
-        const done = rest.findIndex(item => item.content.trim() === part.content.trim());
-        if (done >= 0) { rest.splice(done, 1); return; }
+    const batchId = saved[0].responseBatchId;
+    const session = loadChatSessions().find(item => item.id === sessionId);
+    const speaker = segment.senderName || loadCharacters().find(item => item.id === session?.contactId)?.name || "對方";
+    // 一則則出現隔了好幾秒：補的要接在前面那則後面，不能照收到的時間插到中間
+    let after = createdAt;
+    parseAIResponse(segment.text, [], { splitLines: true }).parts.map(part => asShown(part, speaker, Boolean(batch))).forEach(part => {
+        const done = rest.findIndex(item => item.content.trim() === part.content.trim() || (part.mediaType === "poke" && item.mediaType === "poke"));
+        // 存好的一則只抵一個位置：同一個人後面又說了一樣的，照樣補
+        if (done >= 0) { const [used] = rest.splice(done, 1); after = Math.max(after, Date.parse(used.createdAt) || 0); alreadySaved.splice(alreadySaved.indexOf(used), 1); return; }
         if (ACTION_TYPES.has(part.mediaType ?? "") || (!part.content.trim() && !part.mediaType)) return;
         pushChatMessage({
             sessionId,
@@ -47,24 +69,26 @@ async function saveSegment(sessionId: string, segment: Segment, createdAt: numbe
             content: part.content,
             mediaType: part.mediaType,
             mediaData: part.mediaData,
-            createdAt: iso(index + 1),
-            responseBatchId: batch,
+            createdAt: new Date(after += 1).toISOString(),
+            responseBatchId: batchId,
             rawResponseText: segment.text,
             senderCharacterId: segment.senderCharacterId,
             senderName: segment.senderName,
+            ...(batch?.followUpIndex ? { followUpIndex: batch.followUpIndex } : {}),
         });
     });
 }
 
 async function recoverChat(entry: GenerationJournalEntry, session: ChatSession): Promise<void> {
     const complete = entry.receivedAt !== undefined;
-    const text = complete ? entry.text : trimPartialReply(entry.text);
+    // 夾著的信沒收完就不算，也不能露在泡泡或可以改的原文裡
+    const text = takeLetterFromReply(stripFeelingMark(stripPaceMarks(complete ? entry.text : trimPartialReply(entry.text), true), !session.isGroup), { asked: !session.isGroup }).cleaned;
     const baseAt = entry.receivedAt ?? entry.startedAt + 1_000;
     const notice = (content: string) => pushChatMessage({ sessionId: session.id, role: "system", content, mediaType: "tool_notice", createdAt: new Date(baseAt - 1).toISOString() });
     const needNotice = (!complete || entry.partial === true)
         && !loadChatMessages(session.id).some(item => item.content === PARTIAL_REPLY_NOTICE && Date.parse(item.createdAt) >= entry.startedAt);
     const saved = complete
-        ? loadChatMessages(session.id).filter(item => item.role === "assistant" && Date.parse(item.createdAt) >= baseAt - 5)
+        ? loadChatMessages(session.id).filter(item => item.role === "assistant" && (entry.batch ? item.responseBatchId === entry.batch.id : Date.parse(item.createdAt) >= baseAt - 5))
         : [];
     if (!text.trim()) {
         // 他主動傳的沒收到就算了；開了離線推送時雲端會接手補上，也不用說
@@ -73,13 +97,17 @@ async function recoverChat(entry: GenerationJournalEntry, session: ChatSession):
     }
     // 已經有前半段了：雲端那份保險撤掉，免得又送一次
     cancelBailoutKey(`reply:${session.id}`);
+    if (entry.batch) {
+        await saveSegment(session.id, { text, senderCharacterId: entry.batch.senderCharacterId, senderName: entry.batch.senderName }, baseAt, saved, entry.batch);
+        return;
+    }
     if (!session.isGroup) {
         if (needNotice) notice(INTERRUPTED_PARTIAL_NOTICE);
         await saveSegment(session.id, { text }, baseAt, saved);
         return;
     }
     const nameToId = new Map(loadCharacters().filter(c => session.participantIds?.includes(c.id)).map(c => [c.name, c.id]));
-    const parts = parseGroupChatResponse(text, nameToId).filter(part => part.responseText.trim());
+    const parts = onlyExtraWords(parseGroupChatResponse(text, withExtras(nameToId, session))).filter(part => part.responseText.trim());
     if (parts.length === 0) {
         notice(INTERRUPTED_EMPTY_NOTICE);
         return;
@@ -106,7 +134,7 @@ function recoverOffline(entry: GenerationJournalEntry): void {
         if (entry.input) giveBackInput(entry.key, entry.input);
         return;
     }
-    appendChatOfflineTurn({ sessionId: entry.ownerId, userContent: entry.input ?? "", assistantContent: content, summary: "", summaryTag: "summary", rawText });
+    appendChatOfflineTurn({ sessionId: entry.ownerId, userContent: entry.input ?? "", assistantContent: content, summary: "", summaryTag: "summary", rawText, unfinished: true });
     giveBackInput(`offline-note:${entry.ownerId}`, "1");
 }
 
@@ -114,8 +142,12 @@ function recoverOffline(entry: GenerationJournalEntry): void {
 function recoverCalendar(entry: GenerationJournalEntry): void {
     if (!entry.text.trim() || !entry.input) return;
     const plan = JSON.parse(entry.input) as { weekStart: string; dates?: string[]; members?: Parameters<typeof recoverBatchText>[0] };
-    // 最後一行可能只寫到一半
-    const text = entry.text.slice(0, entry.text.lastIndexOf("\n") + 1);
+    // 最後一行可能只寫到一半；欄位跟上面寫完的一樣齊、最後一欄也有字的才留
+    const cut = entry.text.lastIndexOf("\n") + 1, tail = entry.text.slice(cut).trim();
+    const fields = (line: string) => line.split("|").length;
+    const full = Math.max(0, ...entry.text.slice(0, cut).split("\n").filter(line => /\d{4}-\d{2}-\d{2}\s*\|/.test(line)).map(fields));
+    const whole = full >= 6 && /^\W*(?:\d+[.)、]\s*)?\d{4}-\d{2}-\d{2}\s*\|/.test(tail) && fields(tail) >= full && tail.split("|").at(-1)!.trim() !== "";
+    const text = whole ? entry.text : entry.text.slice(0, cut);
     if (plan.members) recoverBatchText(plan.members, plan.weekStart, text);
     else if (plan.dates) saveScheduleText(entry.ownerId, plan.weekStart, plan.dates, text, true);
 }
@@ -138,8 +170,14 @@ export async function recoverInterruptedGenerations(): Promise<number> {
             }
             const session = loadChatSessions().find(item => item.id === entry.ownerId);
             if (!session) continue;
-            if (entry.kind === "offline") recoverOffline(entry);
-            else await recoverChat(entry, session);
+            if (entry.kind === "offline") {
+                const before = loadChatOfflineTurns(entry.ownerId).length;
+                recoverOffline(entry);
+                if (loadChatOfflineTurns(entry.ownerId).length > before) settleSessionMemory(session.id, 2);
+            } else {
+                await recoverChat(entry, session);
+                settleSessionMemory(session.id);
+            }
         } catch (error) {
             console.warn("[GenerationRecovery] 接不回來:", entry.key, error);
         }

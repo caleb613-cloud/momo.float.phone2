@@ -29,7 +29,7 @@ async function restoreScrubbed(characterId: string, record: ReviseRecord): Promi
     }
     const { profile } = await loadProfile(characterId);
     const field = from.field as ProfileFieldId;
-    if (!profile[field]?.includes(text)) await saveProfile(characterId, { ...profile, [field]: [text, profile[field]].filter(Boolean).join("，") });
+    if (!profile[field]?.includes(text)) await saveProfile(characterId, { ...profile, [field]: [text, profile[field]].filter(Boolean).join("，") }, { restore: true });
     return true;
 }
 

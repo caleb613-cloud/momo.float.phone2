@@ -72,15 +72,15 @@ export class ChatPluginPageBoundary extends Component<ChatPluginPageBoundaryProp
         return (
             <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 12, maxWidth: 420, margin: "0 auto" }}>
                 <div className="menu-group" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
-                    <span className="menu-label" style={{ fontWeight: 600 }}>「{this.props.page}」頁面出錯了</span>
+                    <span className="menu-label" style={{ fontWeight: "var(--float-weight, 400)" }}>「{this.props.page}」頁面出錯了</span>
                     <span className="menu-desc">
-                        頁面渲染崩潰，通常由某個已匯入外掛的損壞資料引起。可先複製錯誤詳情反饋，
+                        頁面渲染崩潰，通常由某個已匯入外掛的損壞資料引起。可先複製錯誤詳情回饋，
                         再用下面的按鈕自救：安全模式會跳過全部外掛載入；仍無法進入時可清空已匯入外掛（不可恢復）。
                     </span>
                     <span className="menu-desc" style={{ wordBreak: "break-all", opacity: 0.75 }}>{this.state.error}</span>
                 </div>
                 <button className="ui-btn ui-btn-outline" onClick={this.copyDiagnostics}>
-                    {this.state.copied ? "已複製，可貼上到反饋裡" : "複製錯誤詳情"}
+                    {this.state.copied ? "已複製，可貼上到回饋裡" : "複製錯誤詳情"}
                 </button>
                 <button className="ui-btn ui-btn-primary" onClick={this.enterSafeMode}>
                     進入外掛安全模式並重新整理

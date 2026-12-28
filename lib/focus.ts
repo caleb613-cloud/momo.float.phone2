@@ -1,4 +1,6 @@
 // lib/focus.ts — 專注（番茄鐘陪伴）：以結束時間為準的計時、歷史紀錄與角色陪伴語。
+import { toneRule } from "./tone-rule";
+import { PLAIN_TALK_RULE } from "./plain-talk";
 import { kvGet, kvRemove, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { unwrapCodeFence } from "./companion-line";
@@ -8,6 +10,7 @@ import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity 
 import { buildAiSelfIdentityLines, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { localDateString } from "./future-letters";
 import { fillCardNames } from "./user-macro";
+import { exampleDialogueSection } from "./example-dialogue";
 import { getMeetMode } from "./real-world/relationship";
 import { meetingInviteAllowed } from "./world-setting-priority";
 import { buildCompanionContext } from "./companion-context";
@@ -185,12 +188,18 @@ function companionPlace(characterId: string, userName: string): string {
   return `你隔著手機陪著。你人不在${userName}身邊，禁止說得像坐在旁邊或待在同一個地方。`;
 }
 
-async function generateLine(characterId: string, moment: FocusMoment, minutes: number): Promise<string | null> {
+/** 角色和要用的 API；少一樣就問不了模型 */
+function lineSource(characterId: string) {
   const character = loadCharacters().find(c => c.id === characterId);
-  if (!character) return null;
-  const slot = resolveBinding(loadBindingConfig(), characterId, "chat");
-  const apiConfig = slot.apiConfigId ? loadApiConfigs().find(c => c.id === slot.apiConfigId) : undefined;
-  if (!apiConfig) return null;
+  const slot = character && resolveBinding(loadBindingConfig(), characterId, "chat");
+  const apiConfig = slot?.apiConfigId ? loadApiConfigs().find(c => c.id === slot.apiConfigId) : undefined;
+  return character && apiConfig ? { character, apiConfig } : null;
+}
+
+async function generateLine(characterId: string, moment: FocusMoment, minutes: number): Promise<string | null> {
+  const source = lineSource(characterId);
+  if (!source) return null;
+  const { character, apiConfig } = source;
   const userName = resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方";
   const system: string[] = [];
   if (isAiSelfCharacter(characterId)) system.push(...buildAiSelfIdentityLines(resolveAiSelfModelName(characterId), userName));
@@ -198,8 +207,11 @@ async function generateLine(characterId: string, moment: FocusMoment, minutes: n
     `你是「${character.name}」。`,
     character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
+    exampleDialogueSection(character, userName),
     buildCompanionContext(characterId, userName),
     `${userName}${moment === "end" ? "剛完成" : "正在用"}番茄鐘專注 ${minutes} 分鐘，${companionPlace(characterId, userName)}${MOMENT_HINT[moment]}`,
+    PLAIN_TALK_RULE,
+    toneRule(),
     `用你自己的口吻，繁體中文（台灣用語），一句話，不超過 ${FOCUS_LINE_MAX} 個字，不要引號、不要動作描寫、不要多餘說明。`,
   );
   try {
@@ -226,7 +238,7 @@ export async function fireFocusMoment(sessionId: string, moment: FocusMoment): P
   const s = loadFocusSession();
   if (!s || s.id !== sessionId || s.phase !== "focus" || s.fired[moment]) return;
   s.fired[moment] = true;
-  const canCall = s.calls < FOCUS_MAX_MODEL_CALLS;
+  const canCall = s.calls < FOCUS_MAX_MODEL_CALLS && lineSource(s.characterId) !== null;
   if (canCall) s.calls += 1;
   saveFocusSession(s);
   const generated = canCall ? await generateLine(s.characterId, moment, s.minutes) : null;

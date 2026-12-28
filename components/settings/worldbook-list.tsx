@@ -31,7 +31,7 @@ export function WorldbookList({ entries }: WorldbookListProps) {
                         onClick={() => setExpandedId(expandedId === entry.uid ? null : entry.uid)}
                     >
                         <div className="flex justify-between items-start">
-                            <span className="menu-label font-medium line-clamp-1">
+                            <span className="menu-label line-clamp-1">
                                 {entry.comment || "無標題條目"}
                             </span>
                             <span className="ui-badge" data-variant={entry.disable ? "muted" : "success"}>
@@ -51,7 +51,7 @@ export function WorldbookList({ entries }: WorldbookListProps) {
                     {expandedId === entry.uid && (
                         <div className="ui-collapsible-body">
                             <div className="mt-3 flex flex-col gap-2">
-                                <span className="menu-desc font-mono !ts-11">UID: {entry.uid}</span>
+                                <span className="menu-desc font-mono !ts-11">編號：{entry.uid}</span>
                                 <pre className="ui-code-block max-h-60 m-0">
                                     {entry.content}
                                 </pre>

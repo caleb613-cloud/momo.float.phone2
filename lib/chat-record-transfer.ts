@@ -1,3 +1,4 @@
+import { waitForWrites } from "./durable-table";
 import {
   CHAT_MESSAGE_PUSHED_EVENT,
   loadChatMessages,
@@ -179,10 +180,13 @@ export async function importChatRecordFile(
   } catch (error) {
     // 落庫失敗必須如實丟擲（批次寫入按塊提交，重試時已寫入的部分會被
     // 自動去重跳過），絕不能吞掉錯誤讓使用者以為匯入成功、重啟後資料消失。
-    throw new Error(`聊天記錄寫入本地資料庫失敗（已寫入的部分在重試時會自動跳過）：${
+    throw new Error(`聊天記錄寫入本機資料庫失敗（已寫入的部分在重試時會自動跳過）：${
       error instanceof Error ? error.message : String(error)
     }`);
   }
+  // 畫面說完成之前，要真的都寫進手機
+  const left = await waitForWrites();
+  if (left > 0) throw new Error(`還有 ${left} 筆沒存進手機（多半是空間滿了），先別關掉，清出空間後再匯入一次`);
   if (inserted > 0 && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("chat-messages-updated", { detail: { sessionId: targetSession.id } }));
     window.dispatchEvent(new CustomEvent(CHAT_MESSAGE_PUSHED_EVENT, { detail: { imported: true, sessionId: targetSession.id } }));

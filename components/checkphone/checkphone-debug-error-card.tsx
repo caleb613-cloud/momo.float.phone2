@@ -1,5 +1,6 @@
 "use client";
 
+import { explainGenerateError } from "@/lib/generate-error";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
@@ -30,6 +31,7 @@ export function CheckPhoneDebugErrorCard({
   const markerRef = useRef<HTMLSpanElement | null>(null);
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
 
+  const explained = useMemo(() => explainGenerateError(error, title), [error, title]);
   const reasonText = useMemo(() => {
     const rawOutput = debugRawOutput?.trim() || debugSanitizedOutput?.trim() || "";
     const normalizedError = error.replace(/\r\n/g, "\n").trim();
@@ -39,6 +41,8 @@ export function CheckPhoneDebugErrorCard({
     const detail = detailParts.join("\n");
     const errorText = detail ? `${normalizedError}\n${detail}` : normalizedError;
 
+    // 沒有收到內容（還沒送出就停了）、也沒有更多說明：不給一個空白的「AI 原始輸出」
+    if (!rawOutput) return (explainProviderError(error) || detail || error.length > 120) ? `錯誤資訊：${errorText}` : "";
     return `錯誤資訊：${errorText}\nAI原始輸出：${rawOutput}`;
   }, [debugNormalizeError, debugParseError, debugRawOutput, debugSanitizedOutput, error]);
 
@@ -98,12 +102,12 @@ export function CheckPhoneDebugErrorCard({
         </button>
 
         <div className="modal-header cp-sync-error-header" data-ui="modal-header">
-          <h3 className="modal-title">{title || "哎呀，抱歉~同步資料失敗了呢~"}</h3>
+          <h3 className="modal-title">{explained.title}</h3>
         </div>
 
         <div className="modal-body cp-sync-error-body" data-ui="modal-body">
-          {!showReason ? <p className="mb-3"><ErrorText text={explainProviderError(error) ?? (error.length > 120 ? `${error.slice(0, 120)}…` : error)} /></p> : null}
-          {!showReason ? (
+          {!showReason ? <p className="mb-3"><ErrorText text={explained.text} comeBack /></p> : null}
+          {!reasonText ? null : !showReason ? (
             <button type="button" className="ui-btn ui-btn-primary" onClick={() => setShowReason(true)}>
               檢視原因
             </button>

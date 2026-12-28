@@ -65,7 +65,7 @@ export function VerificationApplicationsClosed() {
   return (
     <main className="vr-root">
       <div className="vr-brand">Float</div>
-      <div className="vr-brand-sub">訪問資格查詢 · Adult Verification</div>
+      <div className="vr-brand-sub">使用資格查詢 · Adult Verification</div>
 
       <section className="vr-card">
         <div className="vr-note">{VERIFY_APPLICATIONS_CLOSED_MESSAGE}</div>

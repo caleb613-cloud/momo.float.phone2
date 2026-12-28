@@ -5,6 +5,7 @@
 // 連續發光光帶；金色系二次爆裂，熄滅後留下隨機明滅的閃爍餘暉。
 
 import { useEffect, useRef } from "react";
+import { isPowerSaving } from "@/lib/power-save";
 
 export const FIREWORKS_DURATION_MS = 5800;
 
@@ -63,6 +64,7 @@ export function FireworksCanvas() {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
     useEffect(() => {
+        if (isPowerSaving()) return;
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext("2d");
         if (!canvas || !ctx) return;

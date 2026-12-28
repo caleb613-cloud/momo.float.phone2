@@ -8,7 +8,7 @@
 // Token 與取回的 key 經站點代理透傳，不儲存不記錄。
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { Check, CloudUpload, ExternalLink, Loader2, MessageSquare, Satellite } from "lucide-react";
+import { Check, ChevronRight, CloudUpload, ExternalLink, Loader2, MessageSquare, Satellite } from "lucide-react";
 import {
     isCloudBackupConfigured,
     loadCloudBackupConfig,
@@ -32,12 +32,15 @@ import { Alert } from "@/components/ui/feedback";
 
 const SUPABASE_TOKENS_URL = "https://supabase.com/dashboard/account/tokens";
 
+/** 三列各自的設定頁：資料管理的雲端備份、微信接入、離線推送 */
+export type CloudServicePage = "data" | "weixin" | "push";
+
 /** 設定頁「雲服務部署」獨立條目的整頁形態。 */
-export function CloudServicesPage() {
+export function CloudServicesPage({ onOpenPage }: { onOpenPage: (page: CloudServicePage) => void }) {
     return (
         <div className="page-menu">
             <div className="menu-group" style={{ padding: "18px 16px" }}>
-                <CloudServicesSetup />
+                <CloudServicesSetup onOpenPage={onOpenPage} />
             </div>
         </div>
     );
@@ -133,7 +136,7 @@ async function callSupabaseAdmin<T>(payload: Record<string, unknown>): Promise<T
     return data;
 }
 
-export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () => void }) {
+export function CloudServicesSetup({ onConfigChanged, onOpenPage }: { onConfigChanged?: () => void; onOpenPage: (page: CloudServicePage) => void }) {
     const [cloudReady, setCloudReady] = useState(false);
     const [pushActive, setPushActive] = useState(false);
     const [pushOutdated, setPushOutdated] = useState(false);
@@ -400,7 +403,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
                     }
                     if (push.note) lines.push(`　注意：${push.note}`);
                 } else {
-                    lines.push(`離線推送：未檢測到部署${push.error ? `（${push.error}）` : ""}，如需使用請走上方部署流程`);
+                    lines.push(`離線推送：未偵測到部署${push.error ? `（${push.error}）` : ""}，如需使用請走上方部署流程`);
                 }
             } catch (err) {
                 lines.push(`離線推送：探測失敗（${err instanceof Error ? err.message : String(err)}）`);
@@ -414,7 +417,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
                     saveWeixinCloudScheduled(true);
                     lines.push("微信接入：已連線 ✓");
                 } else {
-                    lines.push("微信接入：未檢測到部署，如需使用請走上方部署流程");
+                    lines.push("微信接入：未偵測到部署，如需使用請走上方部署流程");
                 }
             } catch (err) {
                 lines.push(`微信接入：探測失敗（${err instanceof Error ? err.message : String(err)}）`);
@@ -441,18 +444,19 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
         <label className="flex items-center gap-3 rounded-[14px] bg-black/[0.03] px-3 py-2.5">
             <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
             <span className="menu-label flex-1">{label}</span>
-            {deployed && <span className="text-[11px] font-semibold text-green-600">已部署</span>}
+            {deployed && <span className="text-[11px] text-green-600">已部署</span>}
         </label>
     );
 
     const statusCard = (
+        page: CloudServicePage,
         icon: ReactNode,
         label: string,
         deployed: boolean,
         deployedText: string,
         outdated = false,
     ) => (
-        <div className="flex items-center gap-3 rounded-[16px] bg-black/[0.03] px-3.5 py-3">
+        <button type="button" className="flex w-full items-center gap-3 rounded-[16px] bg-black/[0.03] px-3.5 py-3 text-left" onClick={() => onOpenPage(page)}>
             <span
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow-sm"
                 style={{ color: deployed ? "var(--c-success, #16a34a)" : "var(--c-text, #999)" } as CSSProperties}
@@ -464,7 +468,8 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
                 <span className="menu-desc !mt-0 min-w-0 truncate">{deployed ? deployedText : "未部署"}</span>
             </div>
             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${deployed ? "bg-green-500" : "bg-black/15"}`} />
-        </div>
+            <ChevronRight size={16} className="settings-account-chevron" aria-hidden="true" />
+        </button>
     );
 
     return (
@@ -479,7 +484,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
                     <ExternalLink size={15} strokeWidth={1.8} />
                     開啟 Supabase 權杖頁
                 </button>
-                <p className="text-center text-[calc(11px*var(--app-text-scale,1))] font-medium leading-relaxed text-gray-400">
+                <p className="text-center text-[calc(11px*var(--app-text-scale,1))] leading-relaxed text-gray-400">
                     生成 Access Token 後複製貼上；只用一次，不儲存<br />
                     sbp_fc… 細粒度 Token 需要授權目標組織及部署權限
                 </p>
@@ -509,7 +514,7 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
             {/* 換裝置重連：雲端服務還活著，只是本機丟了連線標記——不需要重新部署 */}
             <button
                 type="button"
-                className="self-center text-[calc(12px*var(--app-text-scale,1))] font-semibold text-gray-500 underline underline-offset-2 hover:text-gray-700 disabled:opacity-40"
+                className="self-center text-[calc(12px*var(--app-text-scale,1))] text-gray-500 underline underline-offset-2 hover:text-gray-700 disabled:opacity-40"
                 onClick={openConnectDialog}
                 disabled={Boolean(busy)}
             >
@@ -518,9 +523,9 @@ export function CloudServicesSetup({ onConfigChanged }: { onConfigChanged?: () =
 
             {/* 三項狀態 */}
             <div className="flex flex-col gap-2">
-                {statusCard(<CloudUpload size={17} strokeWidth={1.9} />, "雲備份", cloudReady, `已部署 · ${configuredUrl.replace(/^https?:\/\//, "").replace(/\.supabase\.co$/, "")}`)}
-                {statusCard(<MessageSquare size={17} strokeWidth={1.9} />, "微信接入", weixinDeployed, "雲端函式與定時任務已部署")}
-                {statusCard(<Satellite size={17} strokeWidth={1.9} />, "離線推送", pushActive, "已部署到你的 Supabase", pushOutdated)}
+                {statusCard("data", <CloudUpload size={17} strokeWidth={1.9} />, "雲備份", cloudReady, `已部署 · ${configuredUrl.replace(/^https?:\/\//, "").replace(/\.supabase\.co$/, "")}`)}
+                {statusCard("weixin", <MessageSquare size={17} strokeWidth={1.9} />, "微信接入", weixinDeployed, "雲端函式與定時任務已部署")}
+                {statusCard("push", <Satellite size={17} strokeWidth={1.9} />, "離線推送", pushActive, "已部署到你的 Supabase", pushOutdated)}
             </div>
 
             {/* 結果彈窗（成功/失敗統一） */}

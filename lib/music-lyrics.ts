@@ -13,7 +13,7 @@ export function parseLrc(lrc: string | undefined | null): LyricLine[] {
     let offset = 0;
     const out: LyricLine[] = [];
     for (const raw of lrc.split(/\r?\n/)) {
-        const off = raw.match(/^\s*\[offset:\s*(-?\d+)\s*\]/i);
+        const off = raw.match(/^\s*\[offset:\s*([+-]?\d+)\s*\]/i);
         if (off) { offset = parseInt(off[1], 10) / 1000; continue; }
         const stamps: number[] = [];
         TIME_TAG.lastIndex = 0;
@@ -35,12 +35,17 @@ export function parseLrc(lrc: string | undefined | null): LyricLine[] {
 export function mergeTranslation(lines: LyricLine[], tlyric: string | undefined | null): LyricLine[] {
     const trans = parseLrc(tlyric).filter((l) => l.text);
     if (lines.length === 0 || trans.length === 0) return lines;
-    const map = new Map<number, string>();
-    for (const t of trans) map.set(Math.round(t.time * 2), t.text);
-    return lines.map((l) => {
-        const hit = map.get(Math.round(l.time * 2));
-        return hit && l.text ? { ...l, trans: hit } : l;
-    });
+    // 每句翻譯給時間最近的那一行；兩句搶同一行時給比較近的
+    const best = new Map<number, { text: string; gap: number }>();
+    for (const t of trans) {
+        let at = -1, gap = 0.5;
+        lines.forEach((l, i) => {
+            const away = Math.abs(l.time - t.time);
+            if (l.text && (at < 0 ? away <= gap : away < gap)) { at = i; gap = away; }
+        });
+        if (at >= 0 && gap < (best.get(at)?.gap ?? Infinity)) best.set(at, { text: t.text, gap });
+    }
+    return lines.map((l, i) => (best.has(i) ? { ...l, trans: best.get(i)!.text } : l));
 }
 
 /** 目前時間對應的行索引；尚未到第一句回 -1。二分搜尋。 */

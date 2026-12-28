@@ -35,7 +35,7 @@ export const MIX_CARD_WORLD_FIELDS: MixCardFieldSpec<MixCardWorldKey>[] = [
     { key: "worldview", label: "世界觀" },
     { key: "cognition", label: "對{{user}}的初始認知", aliases: ["初始認知", "對user的初始認知"] },
     { key: "relations", label: "關係與身份" },
-    { key: "plot", label: "當前劇情" },
+    { key: "plot", label: "當前劇情", aliases: ["目前劇情"] },
     { key: "extra", label: "附加設定" },
 ];
 

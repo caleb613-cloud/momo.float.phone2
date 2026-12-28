@@ -14,6 +14,7 @@ import {
 import { getLineBotStatus } from "@/lib/use-line-bridge";
 import { fetchLineServerConfig, saveLineWhitelistRemote, resetLineOwnerRemote } from "@/lib/line-bridge";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import type { Character } from "@/lib/character-types";
 import { Toggle, Select } from "@/components/ui/form";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
@@ -81,7 +82,7 @@ export function LineSettings() {
 
     useEffect(() => {
         setBots(loadLineBots());
-        setCharacters(loadCharacters());
+        setCharacters(orderCharacters(loadCharacters()));
         setServerConfig(loadLineServerConfig());
         void refreshServer();
         const handler = () => refresh();
@@ -104,7 +105,7 @@ export function LineSettings() {
     };
 
     const openAdd = () => {
-        const list = loadCharacters();
+        const list = orderCharacters(loadCharacters());
         setNewCharacterId(list[0]?.id || "");
         setNewToken("");
         setAddError("");
@@ -153,8 +154,8 @@ export function LineSettings() {
         setBusy("whitelist");
         setNotice(null);
         try {
-            const ok = await saveLineWhitelistRemote(active.channelAccessToken, list);
-            if (!ok) throw new Error("儲存失敗，請檢查 Vercel 環境變數與 Supabase 是否設定好。");
+            const saved = await saveLineWhitelistRemote(active.channelAccessToken, list);
+            if (!saved.ok) throw new Error(saved.message || "儲存失敗，請檢查 Vercel 環境變數與 Supabase 是否設定好。");
             setNotice({ ok: true, text: "白名單已儲存。" });
             await refreshServer();
         } catch (err) {
@@ -172,8 +173,8 @@ export function LineSettings() {
         setBusy("reset-owner");
         setNotice(null);
         try {
-            const ok = await resetLineOwnerRemote(active.channelAccessToken);
-            if (!ok) throw new Error("重設失敗，請檢查 Vercel 環境變數與 Supabase 是否設定好。");
+            const reset = await resetLineOwnerRemote(active.channelAccessToken);
+            if (!reset.ok) throw new Error(reset.message || "重設失敗，請檢查 Vercel 環境變數與 Supabase 是否設定好。");
             setNotice({ ok: true, text: "擁有者已清除，下一位傳訊的人會重新鎖定為擁有者。" });
             await refreshServer();
         } catch (err) {
@@ -230,7 +231,7 @@ export function LineSettings() {
             {/* 伺服器狀態 */}
             <div className="settings-paper">
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span className="menu-label font-medium">伺服器狀態</span>
+                    <span className="menu-label">伺服器狀態</span>
                     <button
                         type="button"
                         onClick={async () => {
@@ -260,20 +261,23 @@ export function LineSettings() {
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 6 }}>
                     {flag(!!serverStatus?.configured.secret, "Channel secret（Vercel 環境變數）")}
-                    {flag(!!serverStatus?.configured.token, "Channel access token（Vercel 環境變數，後備）")}
+                    {flag(!!serverStatus?.configured.token, "Channel access token（Vercel 環境變數，選填）")}
                     {flag(!!serverStatus?.configured.supabase, "Supabase（佇列與擁有者儲存）")}
                     <span className="menu-desc !mt-0">
                         佇列待回覆：{serverStatus?.queuePending ?? "—"} 則
                         {serverStatus?.ownerLocked ? " · 擁有者已鎖定" : " · 擁有者尚未鎖定"}
                     </span>
                 </div>
-                <span className="menu-desc !mt-0">webhook 要先在 LINE Developers 設好並按 Verify 通過，上面三項才會全打勾。</span>
+                <span className="menu-desc !mt-0">webhook 要先在 LINE Developers 設好並按 Verify 通過。</span>
+                {serverStatus && !serverStatus.configured.token && (
+                    <span className="menu-desc !mt-0">Vercel 沒放 token 時，會向 LINE 確認手機填的 token 是不是同一個 Bot。認不出來就在 LINE Developers 再按一次 Verify，或把 token 放進 Vercel 的 LINE_CHANNEL_ACCESS_TOKEN 再重新部署。</span>
+                )}
             </div>
             </section>
 
             {/* 擁有者與白名單 */}
             <div className="settings-paper" style={{ marginBottom: 14 }}>
-                <span className="menu-label font-medium">擁有者與白名單</span>
+                <span className="menu-label">擁有者與白名單</span>
                 <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6 }}>
                     <span className="menu-desc !mt-0">
                         擁有者：{serverConfig?.ownerUserId ? <code>{serverConfig.ownerUserId}</code> : "尚未鎖定（第一位傳訊的人會自動鎖定）"}
@@ -314,7 +318,7 @@ export function LineSettings() {
             {/* Bot 列表 */}
             {bots.length === 0 ? (
                 <div className="settings-paper" style={{ marginBottom: 14 }}>
-                    <span className="menu-label font-semibold">還沒有 LINE Bot</span>
+                    <span className="menu-label">還沒有 LINE Bot</span>
                     <span className="menu-desc max-w-[240px]">透過 LINE 官方 Messaging API，讓 AI 角色以 LINE Bot 身份回覆訊息。</span>
                     <div style={{ marginTop: 10 }}>
                         <button type="button" className="ui-btn ui-btn-primary" onClick={openAdd}>
@@ -333,7 +337,7 @@ export function LineSettings() {
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                     <span className="menu-label">{char?.name ?? bot.nickname ?? bot.characterId}</span>
                                     <span className={`menu-desc !mt-0 ${status.status === "running" ? "text-green-500" : status.status === "error" ? "text-red-500" : ""}`}>
-                                        {statusText(bot.id)}{status.message ? `：${status.message}` : ""}
+                                        {statusText(bot.id)}{status.message && status.status !== "error" ? `：${status.message}` : ""}
                                     </span>
                                 </div>
                                 {statusIcon(bot.id)}

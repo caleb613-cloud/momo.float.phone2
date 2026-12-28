@@ -4,6 +4,7 @@ import { memo, useCallback, useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Trash2, Plus, Smile, ImagePlus, Check, ChevronDown, ChevronRight, Info, Pencil, Sticker, Layers } from "lucide-react";
 import { loadCharacters } from "@/lib/character-storage";
+import { orderCharacters } from "@/lib/character-view";
 import type { Character } from "@/lib/character-types";
 import {
     loadStickerPacks,
@@ -36,7 +37,7 @@ const dialogHost = () => document.querySelector(".chat-sticker-page")?.closest("
 
 export function StickerManager({ onBack }: { onBack: () => void }) {
     const contactIds = new Set(loadChatContacts().map(c => c.characterId));
-    const characters = loadCharacters().filter(c => contactIds.has(c.id));
+    const characters = orderCharacters(loadCharacters()).filter(c => contactIds.has(c.id));
     const [packs, setPacks] = useState<StickerPack[]>([]);
     const [editingPack, setEditingPack] = useState<StickerPack | null>(null);
     const [showCreateDialog, setShowCreateDialog] = useState(false);
@@ -77,12 +78,12 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                                 style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.025)" }}
                             >
                                 <div className="sticker-disc w-[46px] h-[46px] rounded-full bg-[var(--c-card)] shadow-sm flex items-center justify-center shrink-0 text-[var(--c-icon)]">
-                                    <Sticker size={24} />
+                                    <Sticker size={24} strokeWidth={1.3} />
                                 </div>
                                 
                                 <div className="flex flex-col w-full gap-2.5">
                                 <div className="flex flex-col w-full gap-0.5">
-                                    <span className="ts-16 text-[var(--c-text-title)] font-bold truncate max-w-full leading-tight">{pack.name}</span>
+                                    <span className="ts-16 text-[var(--c-text-title)] truncate max-w-full leading-tight">{pack.name}</span>
                                     <span className="ts-12 text-[var(--c-text)] opacity-70">{pack.stickers.length === 0 ? "空相簿" : `${pack.stickers.length} 個表情`}</span>
                                     {pack.note?.trim() && (
                                         <span className="ts-11 text-[var(--c-text)] opacity-50 truncate mt-1">{pack.note.trim()}</span>
@@ -92,10 +93,10 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                                 {assignedNames.length > 0 && (
                                     <div className="flex flex-wrap gap-1.5 max-w-full w-full">
                                         {assignedNames.slice(0, 2).map(name => (
-                                            <span key={name} className="px-2 py-0.5 rounded-md ts-10 font-medium truncate max-w-full" style={{ background: "color-mix(in srgb, var(--c-icon) 8%, transparent)", color: "var(--c-text)" }}>{name}</span>
+                                            <span key={name} className="px-2 py-0.5 rounded-md ts-10 truncate max-w-full" style={{ background: "color-mix(in srgb, var(--c-icon) 8%, transparent)", color: "var(--c-text)" }}>{name}</span>
                                         ))}
                                         {assignedNames.length > 2 && (
-                                            <span className="px-1.5 py-0.5 rounded-md ts-10 font-bold" style={{ background: "color-mix(in srgb, var(--c-icon) 8%, transparent)", color: "var(--c-text)" }}>+{assignedNames.length - 2}</span>
+                                            <span className="px-1.5 py-0.5 rounded-md ts-10" style={{ background: "color-mix(in srgb, var(--c-icon) 8%, transparent)", color: "var(--c-text)" }}>+{assignedNames.length - 2}</span>
                                         )}
                                     </div>
                                 )}
@@ -106,7 +107,7 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                                 aria-label={`刪除表情包組 ${pack.name}`}
                                 onClick={() => setDeletingPackId(pack.id)}
                                 className="sticker-bin absolute top-2 right-2 w-7 h-7 bg-white/60 dark:bg-black/40 backdrop-blur-md rounded-full flex items-center justify-center text-[var(--c-danger)] opacity-100 transition-opacity z-10 shadow-sm"
-                            ><Trash2 size={14} /></button>
+                            ><Trash2 size={14} strokeWidth={1.7} /></button>
                         </div>
                         );
                     })}
@@ -114,12 +115,12 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                     {/* Add tile */}
                     <button
                         onClick={() => setShowCreateDialog(true)}
-                        className="sticker-pack-new w-full min-h-[160px] bg-transparent rounded-[22px] flex flex-col items-center justify-center gap-3 cursor-pointer transition-transform duration-200 active:scale-[0.96] border-[1.5px] border-dashed border-[var(--c-card-border)] opacity-60 hover:opacity-100"
+                        className="sticker-pack-new w-full min-h-[160px] bg-transparent rounded-[22px] flex flex-col items-center justify-center gap-3 cursor-pointer transition-transform duration-200 active:scale-[0.96] border-[1.5px] border-dashed border-[var(--c-card-border)]"
                     >
                         <div className="sticker-disc w-[46px] h-[46px] rounded-full bg-[var(--c-card)] shadow-sm flex items-center justify-center text-[var(--c-icon)]">
-                            <Plus size={24} />
+                            <Plus size={24} strokeWidth={1.3} />
                         </div>
-                        <span className="ts-14 font-medium text-[var(--c-text)]">新建圖集</span>
+                        <span className="ts-16 text-[var(--c-text-title)] leading-tight">新建圖集</span>
                     </button>
                 </div>
             </div>
@@ -291,19 +292,19 @@ const StickerCard = memo(function StickerCard({
                 {imageUrl ? (
                     <img src={imageUrl} alt={sticker.name} className="w-full h-full object-contain drop-shadow-sm" />
                 ) : (
-                    <span className="ts-12 font-medium text-[var(--c-text)] opacity-40">...</span>
+                    <span className="ts-12 text-[var(--c-text)] opacity-40">...</span>
                 )}
                 <button
                     type="button"
                     aria-label={`刪除表情 ${sticker.name}`}
                     onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(true); }}
                     className="sticker-bin absolute top-1.5 right-1.5 w-6 h-6 bg-white/60 dark:bg-black/40 backdrop-blur-md rounded-full flex items-center justify-center text-[var(--c-danger)] opacity-100 transition-opacity z-10 shadow-sm"
-                ><Trash2 size={12} /></button>
+                ><Trash2 size={12} strokeWidth={1.7} /></button>
             </div>
             <div className="w-full px-1">
                 {isEditing ? (
                     <input
-                        className="ts-13 font-medium text-center text-[var(--c-text-title)] bg-transparent border-b-2 border-[var(--c-icon-active)] outline-none max-w-full p-0 w-full"
+                        className="ts-13 text-center text-[var(--c-text-title)] bg-transparent border-b-2 border-[var(--c-icon-active)] outline-none max-w-full p-0 w-full"
                         value={editingValue}
                         onChange={e => onEditingValueChange(e.target.value)}
                         onBlur={() => onCommitName(sticker.id)}
@@ -313,7 +314,7 @@ const StickerCard = memo(function StickerCard({
                     />
                 ) : (
                     <span
-                        className="ts-13 text-[var(--c-text)] font-medium truncate w-full block text-center transition-colors hover:text-[var(--c-icon-active)] select-none"
+                        className="ts-13 text-[var(--c-text)] truncate w-full block text-center transition-colors hover:text-[var(--c-icon-active)] select-none"
                         onClick={() => onStartEdit(sticker)}
                     >{sticker.name}</span>
                 )}
@@ -339,7 +340,7 @@ const StickerCard = memo(function StickerCard({
 // ── Pack Editor (sub-page) ──
 
 function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void }) {
-    const characters = loadCharacters();
+    const characters = orderCharacters(loadCharacters());
     const [currentPack, setCurrentPack] = useState(pack);
     const [urlMap, setUrlMap] = useState<Record<string, string>>({});
     const [assignedCharIds, setAssignedCharIds] = useState<string[]>([]);
@@ -457,7 +458,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                             setIsEditingPackName(false);
                         }
                     }}
-                    className="ui-input h-9 w-full min-w-0 px-2 text-center font-bold"
+                    className="ui-input h-9 w-full min-w-0 px-2 text-center"
                     aria-label="圖集名稱"
                 />
             ) : currentPack.name}
@@ -469,7 +470,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                     aria-label={isEditingPackName ? "儲存圖集名稱" : "編輯圖集名稱"}
                     className="w-10 h-10 flex items-center justify-center rounded-full text-[var(--c-icon)] active:scale-95 transition-transform bg-transparent border-none cursor-pointer"
                 >
-                    {isEditingPackName ? <Check size={20} /> : <Pencil size={18} />}
+                    {isEditingPackName ? <Check size={20} strokeWidth={1.4} /> : <Pencil size={18} strokeWidth={1.4} />}
                 </button>
             }
             className="chat-sticker-page absolute inset-0 z-[100]"
@@ -484,7 +485,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                         className="w-full flex items-center justify-between px-1 py-1.5 text-left text-[var(--c-text)] bg-transparent border-none cursor-pointer"
                     >
                         <span className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-[calc(12px*var(--app-text-scale,1))] font-bold opacity-60 uppercase tracking-[0.1em] shrink-0">備註</span>
+                            <span className="text-[calc(12px*var(--app-text-scale,1))] text-[var(--c-text-title)] uppercase tracking-[0.1em] shrink-0">備註</span>
                             <span
                                 role="button"
                                 tabIndex={0}
@@ -493,13 +494,13 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                                 className="flex items-center justify-center text-[var(--c-icon)] opacity-50 active:opacity-100 transition-opacity shrink-0"
                                 aria-label="備註說明"
                             >
-                                <Info size={14} />
+                                <Info size={14} strokeWidth={1.7} />
                             </span>
                             {!isNoteExpanded && currentPack.note?.trim() ? (
                                 <span className="ts-11 opacity-50 truncate">{currentPack.note.trim()}</span>
                             ) : null}
                         </span>
-                        {isNoteExpanded ? <ChevronDown size={17} className="shrink-0" /> : <ChevronRight size={17} className="shrink-0" />}
+                        {isNoteExpanded ? <ChevronDown size={17} strokeWidth={1.4} className="shrink-0" /> : <ChevronRight size={17} strokeWidth={1.4} className="shrink-0" />}
                     </button>
                     {isNoteExpanded && (
                         <div className="flex flex-col gap-2 px-1 pt-1">
@@ -521,7 +522,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
 
                 {/* Character assignment section */}
                 <div className="px-6 pt-4 pb-2 shrink-0">
-                    <div className="text-[calc(12px*var(--app-text-scale,1))] font-bold text-[var(--c-text)] opacity-60 uppercase mb-3 px-1 tracking-[0.1em]">智慧角色綁定</div>
+                    <div className="text-[calc(12px*var(--app-text-scale,1))] text-[var(--c-text-title)] uppercase mb-3 px-1 tracking-[0.1em]">智慧角色綁定</div>
                     <div className="flex flex-wrap gap-2.5 px-1">
                         {characters.map(c => {
                             const active = assignedCharIds.includes(c.id);
@@ -542,14 +543,14 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                 {/* Sticker grid canvas */}
                 <div className="sticker-library flex-1 mt-4 bg-[var(--c-card)] rounded-t-[32px] p-6 shadow-[0_-8px_32px_rgba(0,0,0,0.02)] border-t border-[var(--c-card-border)]/30 min-h-0 overflow-y-auto">
                     <div className="flex items-center justify-between mb-5 px-1">
-                        <div className="text-[calc(18px*var(--app-text-scale,1))] font-bold text-[var(--c-text-title)]">表情庫 <span className="text-[var(--c-text)] opacity-50 font-medium ml-1 text-base">{currentPack.stickers.length}</span></div>
+                        <div className="text-[calc(18px*var(--app-text-scale,1))] text-[var(--c-text-title)]">表情庫 <span className="text-[var(--c-text)] opacity-50 ml-1 text-base">{currentPack.stickers.length}</span></div>
                         <button
                             type="button"
                             onClick={() => setShowBatchDialog(true)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full ts-12 font-semibold active:scale-95 transition-transform"
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full ts-12 active:scale-95 transition-transform"
                             style={{ background: "color-mix(in srgb, var(--c-icon-active) 12%, transparent)", color: "var(--c-icon-active)" }}
                         >
-                            <Layers size={14} /> 批次匯入
+                            <Layers size={14} strokeWidth={1.7} /> 批次匯入
                         </button>
                     </div>
                     
@@ -573,8 +574,8 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                                 onClick={() => setShowAddDialog(true)}
                                 className="w-full aspect-square rounded-[20px] bg-transparent border-[1.5px] border-dashed border-[var(--c-icon)]/30 flex flex-col items-center justify-center gap-1.5 text-[var(--c-icon)] cursor-pointer opacity-80 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5 transition-all active:scale-95"
                             >
-                                <Plus size={26} strokeWidth={2}/>
-                                <span className="ts-11 font-medium">新增</span>
+                                <Plus size={26} strokeWidth={1.3} />
+                                <span className="ts-11">新增</span>
                             </button>
                         </div>
                     </div>
@@ -731,14 +732,14 @@ function AddStickerDialog({
                                     className="w-full h-[120px] rounded-[var(--ui-radius)] border border-[var(--c-input-border)] bg-[var(--c-input)] flex items-center justify-center cursor-pointer"
                                     onClick={() => fileInputRef.current?.click()}
                                 >
-                                    <img src={previewSrc} alt="preview" className="max-w-full max-h-full object-contain" />
+                                    <img src={previewSrc} alt="預覽圖" className="max-w-full max-h-full object-contain" />
                                 </div>
                             ) : (
                                 <button
                                     onClick={() => fileInputRef.current?.click()}
                                     className="w-full h-[120px] rounded-[var(--ui-radius)] border border-dashed border-[var(--c-input-border)] bg-[var(--c-input)] flex flex-col items-center justify-center gap-2 text-[var(--c-icon)] cursor-pointer"
                                 >
-                                    <ImagePlus size={28} />
+                                    <ImagePlus size={28} strokeWidth={1.3} />
                                     <span className="ts-13">選擇圖片</span>
                                 </button>
                             )}
@@ -953,8 +954,8 @@ function BatchAddStickerDialog({
                                 onClick={() => fileInputRef.current?.click()}
                                 className="w-full h-[118px] rounded-[var(--ui-radius)] border border-dashed border-[var(--c-input-border)] bg-[var(--c-input)] flex flex-col items-center justify-center gap-2 text-[var(--c-icon)] cursor-pointer"
                             >
-                                <ImagePlus size={30} />
-                                <span className="ts-13 font-medium">選擇多張圖片</span>
+                                <ImagePlus size={30} strokeWidth={1.3} />
+                                <span className="ts-13">選擇多張圖片</span>
                                 <span className="ts-11 opacity-60">或在下方貼上URL列表</span>
                             </button>
                         ) : (
@@ -1010,7 +1011,7 @@ function BatchAddStickerDialog({
                                                 aria-label="移除"
                                                 onClick={() => removeRow(r.id)}
                                                 className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[var(--c-danger)] bg-black/5 dark:bg-white/10"
-                                            ><Trash2 size={14} /></button>
+                                            ><Trash2 size={14} strokeWidth={1.7} /></button>
                                         </div>
                                     );
                                 })}

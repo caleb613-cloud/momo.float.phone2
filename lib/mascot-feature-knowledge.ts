@@ -98,7 +98,7 @@ const OWNER_FEATURES: MascotFeatureKnowledgeRecord = {
             title: "全域聊天資訊",
             location: "聊天 → 我的 → 離線推送與定時訊息下方 → 全域聊天資訊",
             facts: [
-                "使用者頭像、聊天背景、聊天室 CSS 與傳入最近圖片數量對私聊和群聊通用；全域狀態列只對私聊生效。",
+                "使用者頭像、聊天背景、聊天室 CSS 與傳入最近圖片數量、打字速度、回覆則數對私聊和群聊通用；全域狀態列只對私聊生效。",
                 "優先順序為：單獨會話設定 ＞ 全域聊天資訊；CSS 額外遵循：單獨會話 CSS ＞ 全域聊天室 CSS ＞ 主頁外觀 CSS。",
                 "全域狀態列和全域聊天室 CSS 可以從與單獨會話相同的資源方案中匯入。",
                 "「聊天室自定義 CSS 樣式」下方有「全部角色恢復預設」：一鍵清空所有私聊和群聊的單獨 CSS（會先確認並顯示數量），全部回落到全域聊天室 CSS；正在開啟的聊天室會立即生效。",
@@ -160,8 +160,8 @@ const OWNER_FEATURES: MascotFeatureKnowledgeRecord = {
         },
         {
             id: "appearance-icon-url",
-            title: "外觀 App 圖示 URL",
-            location: "外觀 App → Icons",
+            title: "桌面圖示換圖",
+            location: "主題 App → 圖示 → 換圖",
             facts: [
                 "每個內建 App 與自定義 App 圖示下面都有獨立圖床 URL 輸入框，填寫直鏈後點“應用 URL”即可替換該圖示。",
                 "也仍可直接點選圖示從相簿上傳；清空 URL 並應用或點圖示上的還原按鈕會恢復預設圖示。",

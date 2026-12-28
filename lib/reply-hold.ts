@@ -2,7 +2,9 @@
 // 只對設了作息的角色生效；沒設作息維持立即回覆。標記只存在本機（裝置狀態，不進備份）。
 
 import { kvGet, kvSet } from "./kv-db";
-import type { ChatMessage } from "./chat-storage";
+import { loadChatSessions, type ChatMessage } from "./chat-storage";
+import { resolveUserIdentity } from "./settings-storage";
+import { userPronouns } from "./user-pronouns";
 import type { RoutineState } from "./char-routine";
 import { NO_ROUTINE, currentItemAt, hasSpokenDuring, itemAvailability, itemEndsAt, loadCharRoutine, loadScheduleHints, loadTodayItems, resolveRoutineState, scheduleTimeZoneOf, todayAtClock } from "./char-routine";
 import { isAiSelfCharacter } from "./real-world/prompt";
@@ -87,26 +89,33 @@ function hm(ms: number, timeZone: string): string {
   }
 }
 
+/** 照目前的使用者身份叫她或他；沒填性別就說「對方」 */
+function userPronoun(sessionId: string): string {
+  const contactId = loadChatSessions().find(session => session.id === sessionId)?.contactId;
+  return userPronouns(resolveUserIdentity(contactId, "chat")?.gender).third || "對方";
+}
+
 /** 給提示詞用：剛被叫醒或剛醒的狀態行；沒有或已過 20 分鐘回 null。 */
 export function getWakeStatusLine(sessionId: string, timeZone: string, now: Date = new Date()): string | null {
   const w = readWakes()[sessionId];
   if (!w || now.getTime() - w.atMs > WAKE_NOTE_MS) return null;
+  const ta = userPronoun(sessionId);
   const since = hm(w.sinceMs, timeZone);
-  const fromWhen = since ? `她從 ${since} 開始傳的訊息` : "她傳的訊息";
+  const fromWhen = since ? `${ta}從 ${since} 開始傳的訊息` : `${ta}傳的訊息`;
   const at = w.triggerAt ? hm(w.triggerAt, timeZone) : "";
   const woken = w.trigger === "poke"
-    ? `她${at ? ` ${at} ` : "剛剛"}戳了你一下`
+    ? `${ta}${at ? ` ${at} ` : "剛剛"}戳了你一下`
     : w.trigger === "burst"
-      ? `她${at ? `到 ${at} ` : ""}連傳了好幾則訊息`
-      : `她${at ? ` ${at} ` : "剛"}傳來的訊息`;
+      ? `${ta}${at ? `到 ${at} ` : ""}連傳了好幾則訊息`
+      : `${ta}${at ? ` ${at} ` : "剛"}傳來的訊息`;
   if (w.kind === "sleep") {
     return w.forced
       ? `狀態：你本來在睡覺，被吵醒了：叫醒你的是${woken}。聊天紀錄裡更早的訊息和戳一戳是你睡著前或睡著時的事，不是剛剛叫醒你的。剛醒，${fromWhen}你現在才看到。睏不睏、口氣怎麼樣、會不會因此有情緒，照你的人設和你們的關係自己判斷。`
-      : `狀態：你剛睡醒，才看到${fromWhen}（你睡著時她傳的）。剛起床的狀態和反應照你的人設自己判斷。`;
+      : `狀態：你剛睡醒，才看到${fromWhen}（你睡著時${ta}傳的）。剛起床的狀態和反應照你的人設自己判斷。`;
   }
   const what = w.label ? `（${w.label}）` : "";
   return w.forced
-    ? `狀態：你正在忙${what}，被她催著抽空看手機，才看到${fromWhen}。`
+    ? `狀態：你正在忙${what}，被${ta}催著抽空看手機，才看到${fromWhen}。`
     : `狀態：你剛忙完${what}，才看到${fromWhen}。`;
 }
 

@@ -2,6 +2,8 @@
 // 使用者的內建預設副本存在本機，升版會覆蓋自訂內容，所以不升版：
 // 組裝時若副本裡的行仍與舊版出廠原文逐字相同，才在記憶體中換成新版；
 // 改過的行對不上就原樣保留，也不回寫儲存資料。新使用者直接拿到新原文（builtin-preset 引用這裡的常數）。
+import { LEGACY_ROUND_SUMMARY_RULES } from "./round-summary";
+import { loadImageGenerationSettings } from "./settings-storage";
 
 // ── 朋友圈留言：照設定的關係，同群、同世界的人算認識 ──────────────────────
 export const LEGACY_MOMENTS_COMMENT_RELATION_LINE =
@@ -20,8 +22,16 @@ export const GROUP_NO_ACTION_MARKS_RULE = "- 不要用星號（*）或括號包�
 /** 上一版出廠原文：會把每個群都推向吵架鬥嘴，逐字相同才換新 */
 export const PREV_GROUP_TENSION_RULE = "- 群裡可以吃醋、較勁、陰陽怪氣或氣氛緊繃，不必一團和氣。";
 export const GROUP_TENSION_RULE = "- 群裡的氣氛照成員彼此的關係：真的有過節或在意時可以吃醋、較勁、緊繃，客氣的、上下級的就維持那樣；不必一團和氣，也不要硬製造衝突或鬥嘴。";
+/** 上一版出廠原文：「翻舊賬」 */
+export const PREV_GROUP_SPECTATOR_ADVANCE_RULE = "- 本群沒有使用者發言，每輪由角色們自主推進：接著上一輪的話題聊、挑起新話題、翻舊賬、分享各自近況、發生摩擦都可以。";
+export const GROUP_SPECTATOR_ADVANCE_RULE = "- 本群沒有使用者發言，每輪由角色們自主推進：接著上一輪的話題聊、挑起新話題、聊起以前的事、分享各自近況、發生摩擦都可以。";
+/** 上一版出廠原文：沒說先挑誰接得上話 */
+export const PREV2_GROUP_WHO_SPEAKS_RULE = "- 不必每個角色都發言，照話題和人設自然決定誰加入；可以來回好幾輪，也可以一兩句就停，不必每人只講一次。";
 export const PREV_GROUP_WHO_SPEAKS_RULE = "- 不必每個角色都發言，照話題自然決定誰加入；可以來回吵好幾輪，也不必每人只講一次。";
-export const GROUP_WHO_SPEAKS_RULE = "- 不必每個角色都發言，照話題和人設自然決定誰加入；可以來回好幾輪，也可以一兩句就停，不必每人只講一次。";
+export const GROUP_WHO_SPEAKS_RULE = "- 不必每個角色都發言：照話題和人設，先看這句話誰接得上，換順序只在這些人裡換；可以來回好幾輪，也可以一兩句就停，不必每人只講一次。一句就答得完的問題或邀約，答了就好，禁止為了輪到自己硬接話或另開話題。";
+/** 上一版出廠原文：沒有例外，只有一個人答得出來時也要求換人 */
+export const PREV_GROUP_ORDER_VARY_RULE = "- **連續輪次的發言順序不得相同，每一輪的順序都必須發生變化**：尤其本輪第一個開口的角色不要和上一輪相同；穿插次序也要換。例如上一輪是 A➡️B➡️A➡️B➡️C，下一輪就要換成不同順序，如 C➡️A➡️B➡️A。每次輸出前對照上一輪自檢，若順序雷同必須重排。";
+export const GROUP_ORDER_VARY_RULE = `${PREV_GROUP_ORDER_VARY_RULE.replace(/。$/, "；")}例外：{{user}}點名的人，或只有一個人看得到、聽得到、答得出來時，就由那個人接著回，可以連續幾輪都先開口，也可以整輪只有那個人說話，這時不必為了換順序找別人插話。`;
 export const PREV_GROUP_QUESTION_RULE = "- 當{{user}}丟擲問題的時候，不要所有人都回應，有人回應，有人接話/諷刺/調侃/捧場。";
 export const GROUP_QUESTION_RULE = "- {{user}}問問題時，不要所有人都回應；誰回、誰接話、誰不出聲，照各自的人設和彼此的關係。";
 export const GROUP_LENGTH_RULE =
@@ -170,7 +180,10 @@ const LEGACY_GROUP_RULES: ReadonlyArray<readonly [string, string | null]> = [
     ["- Do not output the time. The system will handle time display automatically.", GROUP_NO_TIME_RULE],
     ["- 輕鬆、幽默、有趣、有梗，碎片化、口語化", GROUP_TONE_RULE],
     [PREV_GROUP_TENSION_RULE, GROUP_TENSION_RULE],
+    [PREV_GROUP_SPECTATOR_ADVANCE_RULE, GROUP_SPECTATOR_ADVANCE_RULE],
     [PREV_GROUP_WHO_SPEAKS_RULE, GROUP_WHO_SPEAKS_RULE],
+    [PREV2_GROUP_WHO_SPEAKS_RULE, GROUP_WHO_SPEAKS_RULE],
+    [PREV_GROUP_ORDER_VARY_RULE, GROUP_ORDER_VARY_RULE],
     [PREV_GROUP_QUESTION_RULE, GROUP_QUESTION_RULE],
     ["【示例】[蕭齊]: [照片:使用參考圖:雨夜計程車後座，蕭齊側臉貼著車窗，霓虹燈光在車窗玻璃上暈開紅藍光斑，近景特寫，昏暗氛圍]", GROUP_PHOTO_EXAMPLE],
     [[
@@ -291,10 +304,14 @@ export function adaptDiaryFactoryText(content: string): string {
 }
 
 // ── 發照片：寫清楚誰入鏡、誰拍的，生圖才知道帶誰的參考圖 ──────────
-const PHOTO_WHO_RULE =
+/** 有人入鏡時畫面要寫到什麼。NovelAI 吃的是短標籤，那條路拿掉這句（見 adaptPhotoFactoryText） */
+const PHOTO_SCENE_RULE = "有人入鏡就寫他正在做什麼、手在哪、看哪裡、拍得多近，禁止只寫一個名詞。";
+const PREV_PHOTO_WHO_RULE =
     "- 描述開頭寫清楚誰入鏡、誰拍的：入鏡的每個人都寫全名，禁止用代稱或代名詞；寫明是自拍、別人幫忙拍，還是{{char}}拍別人或拍東西。拍的是別人或東西時，{{char}}是拍攝者，禁止寫成自己入鏡。沒有人入鏡就寫明畫面裡沒有人。";
-const GROUP_PHOTO_WHO_RULE =
+const PREV_GROUP_PHOTO_WHO_RULE =
     "- 描述開頭寫清楚誰入鏡、誰拍的：入鏡的每個人都寫全名，禁止用代稱或代名詞；寫明是自拍、別人幫忙拍，還是發圖的角色拍別人或拍東西。拍的是別人或東西時，發圖的角色是拍攝者，禁止寫成自己入鏡。沒有人入鏡就寫明畫面裡沒有人。";
+const PHOTO_WHO_RULE = PREV_PHOTO_WHO_RULE + PHOTO_SCENE_RULE;
+const GROUP_PHOTO_WHO_RULE = PREV_GROUP_PHOTO_WHO_RULE + PHOTO_SCENE_RULE;
 const PHOTO_REFERENCE_NOTE = "（畫面裡有任何角色入鏡就使用參考圖，不限發圖的人；只有景物、食物或物件時不使用參考圖。）";
 export const PRIVATE_PHOTO_FORMAT = `【格式】[照片:使用參考圖:描述] 或 [照片:不使用參考圖:描述]${PHOTO_REFERENCE_NOTE}\n${PHOTO_WHO_RULE}`;
 export const GROUP_PHOTO_FORMAT = `【格式】[角色名]: [照片:使用參考圖:描述] 或 [角色名]: [照片:不使用參考圖:描述]${PHOTO_REFERENCE_NOTE}\n${GROUP_PHOTO_WHO_RULE}`;
@@ -304,6 +321,8 @@ const MOMENTS_ACTION_PHOTO_BASE = "- 照片裡有任何角色入鏡，必須使�
 export const MOMENTS_ACTION_PHOTO_RULE = `${MOMENTS_ACTION_PHOTO_BASE}\n${PHOTO_WHO_RULE}`;
 export const GROUP_MOMENTS_PHOTO_RULE = `${MOMENTS_ACTION_PHOTO_BASE}\n${GROUP_PHOTO_WHO_RULE}`;
 const LEGACY_PHOTO_RULES: ReadonlyArray<readonly [string, string]> = [
+    [PREV_PHOTO_WHO_RULE, PHOTO_WHO_RULE],
+    [PREV_GROUP_PHOTO_WHO_RULE, GROUP_PHOTO_WHO_RULE],
     ["【格式】[照片:使用參考圖:描述] 或 [照片:不使用參考圖:描述]（生成{{char}}照片時必須使用參考圖，場景可不使用參考圖。）", PRIVATE_PHOTO_FORMAT],
     ["【格式】[角色名]: [照片:使用參考圖:描述] 或 [角色名]: [照片:不使用參考圖:描述]（生成角色本人照片時必須使用參考圖，場景可不使用參考圖。）", GROUP_PHOTO_FORMAT],
     ["- **照片中只要出現{{char}}本人，必須輸出[照片:使用參考圖:照片描述]；只有畫面完全不出現{{char}}、僅為景物、食物或物件時，才輸出[照片:不使用參考圖:照片描述]。**", MOMENTS_PHOTO_RULE],
@@ -312,10 +331,15 @@ const LEGACY_PHOTO_RULES: ReadonlyArray<readonly [string, string]> = [
 ];
 const LEGACY_PHOTO_LINES = new Map(LEGACY_PHOTO_RULES);
 
+function usesNovelAi(): boolean {
+    try { return loadImageGenerationSettings().provider === "novelai"; } catch { return false; }
+}
+
 /** 發照片的說明：整行仍是舊出廠原文才換；改過的行不動。 */
 export function adaptPhotoFactoryText(content: string): string {
     if (!content || !content.includes("參考圖")) return content;
-    return content.split("\n").map(line => LEGACY_PHOTO_LINES.get(line) ?? line).join("\n");
+    const text = content.split("\n").map(line => LEGACY_PHOTO_LINES.get(line) ?? line).join("\n");
+    return usesNovelAi() ? text.split(PHOTO_SCENE_RULE).join("") : text;
 }
 
 // ── 小紅書用字：「點贊」→「點讚」、「回覆物件」→「回覆對象」──────────
@@ -445,6 +469,7 @@ const STORY_APP_FIXES: ReadonlyMap<string, string> = new Map([
     ["回答長度控制在 60-160 箇中文字；如果問題很尖銳，可以短一點，但必須有細節。", "回答長度控制在 60-160 個中文字；如果問題很尖銳，可以短一點，但必須有細節。"],
     ["回覆簡短自然，像朋友間的討論，不要寫長文分析。", "像聊天一樣回，1 到 3 句；{{user}}想深聊時可以多寫。"],
     ["請以{{char}}的口吻對其中你覺得有趣的段落髮表評論。", "請以{{char}}的口吻對其中你覺得有趣的段落發表評論。"],
+    ["- <options>\"選項A\"|\"選項B\"</options> 需要使用者選擇時輸出", "- <options>\"選項A\"|\"選項B\"</options> 需要使用者選擇時輸出；選項裡說出口的話用「」包住，動作直接寫，不加「」"],
 ]);
 const STORY_APP_BLOCK = /<(?:story_output_format|vn_output_format|adventure_instruction|reading_instruction)>/;
 const VN_TEMPLATE_NOTE = "【模板】（只示範格式；場景、立繪換成上面清單裡的）";
@@ -457,6 +482,8 @@ export function adaptStoryAppFactoryText(content: string): string {
 }
 
 /** 組裝時對任何條目呼叫：只換仍與舊版出廠原文逐字相同的部分，沒命中原樣回傳。 */
-export function adaptPresetFactoryText(content: string): string {
+export function adaptPresetFactoryText(raw: string): string {
+    let content = raw;
+    for (const [legacy, fresh] of LEGACY_ROUND_SUMMARY_RULES) content = swap(content, legacy, fresh);
     return swap(adaptDiaryFactoryText(adaptStoryAppFactoryText(adaptXiaohongshuFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content)))))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
 }

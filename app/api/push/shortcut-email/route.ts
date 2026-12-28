@@ -12,7 +12,7 @@ import { formatSupabaseRestError, getSupabaseServerConfig } from "@/lib/server/s
 // 未配置站點 Supabase 與未登入是兩回事：單機模式下賬號永遠是 local_user，
 // 若把配置缺失也報成「請先登入」，自部署使用者會以為要開賬號系統。
 const notConfigured = () =>
-  NextResponse.json({ ok: false, error: "站點尚未配置 Supabase（部署環境缺 SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY，不是應用內的個人雲），郵件自動通道未開通。請站點主人按 README「郵件自動執行」配置並執行一體指令碼。" }, { status: 503 });
+  NextResponse.json({ ok: false, error: "網站還沒設定 Supabase（部署環境缺 SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY，不是應用內的個人雲），郵件自動通道未開通。請網站主人按 README「郵件自動執行」設定並執行一體指令碼。" }, { status: 503 });
 
 export async function GET(request: Request) {
   try {
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, verificationExpiresAt });
   } catch (err) {
     const message = formatSupabaseRestError(err);
-    const status = /尚未配置/.test(message) ? 503 : /頻繁/.test(message) ? 429 : /郵箱/.test(message) ? 400 : 500;
+    const status = /尚未配置|郵件服務還沒設定/.test(message) ? 503 : /頻繁/.test(message) ? 429 : /郵箱/.test(message) ? 400 : 500;
     return NextResponse.json({ ok: false, error: message }, { status });
   }
 }

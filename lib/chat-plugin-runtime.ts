@@ -119,7 +119,7 @@ class ChatPluginRuntime {
             kvRemove(BOOT_GUARD_KEY);
             recordChatPluginLog({
                 pluginId: "*", where: "runtime", level: "error",
-                message: "檢測到連續多次啟動中斷，疑似外掛導致崩潰，已自動進入安全模式。可在外掛管理頁退出安全模式。",
+                message: "偵測到連續多次啟動中斷，疑似外掛導致崩潰，已自動進入安全模式。可在外掛管理頁退出安全模式。",
             });
             emitDom(CHAT_PLUGIN_TOAST_EVENT, { text: "外掛疑似導致崩潰，已進入安全模式" });
             this.finishStart();

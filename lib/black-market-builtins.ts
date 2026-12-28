@@ -113,7 +113,7 @@ const CSS_OPHIRA = [
   ".bm-sym-arrow{color:#8a5f92;}",
   ".bm-sym-m{color:#c8a8d4;}",
 ].join("\n");
-const CONTRACT_OPHIRA = [
+export const LEGACY_CONTRACT_OPHIRA = [
   "每輪嚴格按【固定順序】輸出：",
   "",
   "① 膠片幀（必出，一行）：【膠片|幀一|幀二|幀三】 三個夢境關鍵畫面，各 4-10 字，會渲染成一條電影膠片。",
@@ -126,6 +126,32 @@ const CONTRACT_OPHIRA = [
   "  · 第二人稱「你」，不少於 600 字，2-4 段。動作用 *星號*、臺詞用「直角引號」。夢不必合邏輯，但要有畫面。",
   optionalCanvasNote("一卷正在放映的夢境膠片 / 流動的投影光斑——可點選某一幀把它「看清」。"),
 ].join("\n");
+
+const CONTRACT_OPHIRA = [
+  "每輪嚴格按【固定順序】輸出：",
+  "",
+  "① 膠片幀（必出，一行）：【膠片|幀一|幀二|幀三】 三個夢境關鍵畫面，各 4-10 字，會渲染成一條電影膠片。",
+  "  · 示例：【膠片|空蕩的走廊|沒接的電話|背對你的人】",
+  "",
+  "② 正文（必出）：【正文】 另起，一半是夢境旁白（朦朧、象徵、寬銀幕感），一半是 {{char}} 看著投影時的現實反應。",
+  "  · 第二人稱「你」，不少於 600 字，2-4 段。動作用 *星號*、臺詞用「直角引號」。夢不必合邏輯，但要有畫面。正文只讓人看見畫面，禁止解釋象徵是什麼意思。",
+  "",
+  "③ 象徵（必出，1-2 個，各一行，放在最後）：【象徵|夢裡的意象|它可能在暗示什麼】 只是其中一種讀法，{{user}} 看完夢、自己點開才會看到。別替 {{char}} 把話挑明承認。",
+  "  · 示例：【象徵|那扇關不上的門|也許 ta 怕你隨時會走】",
+  optionalCanvasNote("一卷正在放映的夢境膠片 / 流動的投影光斑——可點選某一幀把它「看清」。"),
+].join("\n");
+/** 已經買到手的檔案存的是舊契約；沒改過的送出前換成先播夢、解讀放最後 */
+export function adaptTheaterContract(contract: string): string {
+  return contract === LEGACY_CONTRACT_OPHIRA ? CONTRACT_OPHIRA : contract;
+}
+
+const SYMBOL_RE = /[ \t]*【象徵\|[^|【】]*\|[^|【】]*】[ \t]*\n?/g;
+/** 夢境錄影帶的回覆：夢先播，解讀另外拿出來收在最後（以前的回覆解讀寫在前面，也一樣） */
+export function splitDreamReading(content: string): { dream: string; reading: string } {
+  const found = content.match(SYMBOL_RE) ?? [];
+  if (found.length === 0) return { dream: content, reading: "" };
+  return { dream: content.replace(SYMBOL_RE, "").replace(/\n{3,}/g, "\n\n").trim(), reading: found.map(line => line.trim()).join("\n") };
+}
 
 const NEURO_PACE_LINE = "【推進】回應 {{user}}，把這場「讀心 vs 設防」的拉扯推進一步；本檔案剩餘回合較少，節奏可以更緊。";
 const NEURO_SUMMARY_PROMPT = "請總結讀心術檔案中 {{user}} 讀到的關鍵的、沒說出口的念頭、{{char}} 的防守反應與關係變化，寫成 1 條短期記憶。";

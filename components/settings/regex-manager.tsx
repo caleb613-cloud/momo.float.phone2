@@ -552,7 +552,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
             {viewMode === "list" ? (
                 <>
                     <div className="flex items-center">
-                        <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">正則規則</h2>
+                        <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">正則規則</h2>
                     </div>
 
                     {groups.length === 0 ? (
@@ -560,7 +560,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                             <div className="ui-icon-circle">
                                 <Database size={24} />
                             </div>
-                            <span className="menu-label font-semibold">沒有正則組</span>
+                            <span className="menu-label">沒有正則組</span>
                             <span className="menu-desc max-w-[240px]">
                                 正則用於在傳送給 AI 或收到 AI 回覆時進行進階的文字替換與格式處理。
                             </span>
@@ -591,7 +591,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                     <div className="min-w-0 flex flex-col gap-1.5">
                                         <div className="min-w-0 flex items-center gap-[6px]">
                                             <Database size={16} className="shrink-0" />
-                                            <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{group.name}</span>
+                                            <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{group.name}</span>
                                         </div>
                                         <span className="menu-desc truncate">{group.description || `${group.rules?.length || 0} 個規則`}</span>
                                     </div>
@@ -633,18 +633,18 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                             <h2 className="settings-menu-section-title">規則資訊</h2>
                             <div className="ui-entry-card" style={{ cursor: "default" }}>
                                 <div className="flex flex-col gap-2">
-                                    <label className="menu-label ts-13 font-semibold ml-1">正則組名稱</label>
+                                    <label className="menu-label ts-13 ml-1">正則組名稱</label>
                                     <input
                                         type="text"
                                         value={activeGroup.name}
                                         onChange={(e) => updateGroup(activeGroup.id, { name: e.target.value })}
                                         placeholder="正則組名稱…"
-                                        className="ui-input font-medium"
+                                        className="ui-input"
                                     />
                                 </div>
 
                                 <div className="flex flex-col gap-2">
-                                    <label className="menu-label ts-13 font-semibold ml-1">簡介描述</label>
+                                    <label className="menu-label ts-13 ml-1">簡介描述</label>
                                     <textarea
                                         value={activeGroup.description || ""}
                                         onChange={(e) => updateGroup(activeGroup.id, { description: e.target.value })}
@@ -835,7 +835,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                             <Database size={20} />
                                                         </div>
                                                         <div className="flex flex-col gap-1 flex-1">
-                                                            <span className="menu-label font-semibold break-all ts-15">
+                                                            <span className="menu-label break-all ts-15">
                                                                 {rule.scriptName || "(未命名規則)"}
                                                             </span>
                                                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -876,7 +876,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                                 value={rule.scriptName}
                                                                 onChange={(e) => updateRule(rule.id, { scriptName: e.target.value })}
                                                                 placeholder="例：遮蔽廣告詞"
-                                                                className="ui-input ts-14 font-medium"
+                                                                className="ui-input ts-14"
                                                             />
                                                         </div>
 
@@ -1026,13 +1026,13 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                                 <label className="menu-desc">最小深度</label>
                                                                 <input type="number" value={rule.minDepth ?? ""} placeholder="-1"
                                                                     onChange={(e) => updateRule(rule.id, { minDepth: e.target.value ? Number(e.target.value) : undefined })}
-                                                                    className="ui-input ts-13" />
+                                                                    className="ui-input ts-13 num-field num-beside" />
                                                             </div>
                                                             <div className="flex flex-col gap-1 w-[72px]">
                                                                 <label className="menu-desc">最大深度</label>
                                                                 <input type="number" value={rule.maxDepth ?? ""} placeholder="∞"
                                                                     onChange={(e) => updateRule(rule.id, { maxDepth: e.target.value ? Number(e.target.value) : undefined })}
-                                                                    className="ui-input ts-13" />
+                                                                    className="ui-input ts-13 num-field num-beside" />
                                                             </div>
                                                         </div>
 
@@ -1192,7 +1192,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
             {previewHtml && (
                 <div className="regex-preview fixed inset-0 z-[999] flex flex-col" style={{ background: "var(--c-page-body-bg)" }}>
                     <header className="flex items-center justify-between px-4 shrink-0" style={{ height: 48, marginTop: 48 }}>
-                        <span className="menu-label font-semibold ts-15">渲染預覽</span>
+                        <span className="menu-label ts-15">渲染預覽</span>
                         <button onClick={() => setPreviewHtml(null)} aria-label="關閉渲染預覽" className="w-[32px] h-[32px] rounded-full flex items-center justify-center" style={{ background: "var(--c-card)", color: "var(--c-text)" }}>
                             <X size={18} />
                         </button>

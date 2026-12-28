@@ -1,4 +1,6 @@
 "use client";
+import { appStyle } from "@/lib/app-styles";
+import { StyleChoice } from "@/components/ui/style-choice";
 import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { ArrowRight, BookOpen, Bug, Check, ChevronDown, ChevronLeft, Dices, Lock, LogOut, Map as MapIcon, MessageCircle, MoreHorizontal, Palette, RotateCcw, Save, Scroll, ScrollText, Search, Send, Store, Tent, X, Zap, type LucideIcon } from "lucide-react";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
@@ -14,10 +16,11 @@ import {
 import { ADVENTURE_THEMES } from "./map-text-stream";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity, resolveAuxiliaryApiConfig } from "@/lib/settings-storage";
-import { expandEvent, companionDeclare, resolveRound, rollD100, ROLL_LABELS, formatGameTime, pickEncounter, shouldTriggerEncounter, setDMDebugCallback, shouldAutoSummarize, hasUnsummarizedJournal, generateAdventureSummary, generateEnding, type EndingResult, DEFAULT_DM_ENDING_PROMPT } from "@/lib/map-rpg-engine";
+import { type DMContext, expandEvent, companionDeclare, resolveRound, rollD100, ROLL_LABELS, formatGameTime, pickEncounter, shouldTriggerEncounter, setDMDebugCallback, shouldAutoSummarize, hasUnsummarizedJournal, generateAdventureSummary, generateEnding, rebuildEndingContext, type EndingResult, DEFAULT_DM_ENDING_PROMPT } from "@/lib/map-rpg-engine";
 import { STAT_LABELS, ALL_STATS } from "@/lib/map-types";
 import MapRenderer, { goalOf, MapStrip } from "./map-renderer";
 import MapTextStream from "./map-text-stream";
+import { FREE_MODE_STARTED_TEXT, freeModeDeclarations, joinPlayerAction, refreshRoundContext, settleRound, splitPlayerAction, type RoundResult } from "@/lib/map-round";
 import { usePageDraft } from "@/lib/use-page-draft";
 import { steadyTap } from "@/lib/steady-tap";
 import { NO_API_MESSAGE } from "@/lib/provider-error-text";
@@ -494,6 +497,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
             }),
         },
         pacing: save.pacing,
+        style: save.style,
       };
 
       // 事件開場也帶上到目前為止的對話（之後每一輪本來就帶），不然開場那段會忘記剛剛發生什麼；不存進事件內容
@@ -567,10 +571,18 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
   const writeEnding = useCallback(async (endedSave: GameSave, apiConfig: ApiConfig) => {
     setEndingLoading(true);
     try {
-      let ctx: import("@/lib/map-rpg-engine").DMContext;
-      try { ctx = JSON.parse(eventContextRef.current); } catch { ctx = { worldLore: skeleton.world.lore, currentLocation: currentNode?.name || "", eventType: "", eventBrief: "", companionNames: [], recentJournal: [], keyChoices: endedSave.keyChoices, gameTime: formatGameTime(endedSave.gameDay, endedSave.gameTime) }; }
-      ctx.director = endedSave.director;
-      ctx.recentJournal = endedSave.journal.map(j => j.text);
+      let ctx: import("@/lib/map-rpg-engine").DMContext | null = null;
+      try { ctx = JSON.parse(eventContextRef.current); } catch { /* 重開後沒有這一輪的資料：從存檔重建 */ }
+      ctx ??= rebuildEndingContext(endedSave, skeleton, {
+        nameOf: charName,
+        playerName: userIdentity?.name || "玩家",
+        currentLocation: currentNode?.name || "",
+        previousDialogue: streamRef.current
+          .filter(m => m.type !== "system" && !m.id.startsWith(ENDING_ID_PREFIX))
+          .map(m => m.speaker ? `${m.speaker}: ${m.text}` : m.text)
+          .join("\n"),
+      });
+      ctx = refreshRoundContext(ctx, endedSave, { nameOf: charName, locationOf: id => allNodes.find(n => n.id === id)?.name });
       const ending = await generateEnding(ctx, apiConfig);
       // 先存進紀錄：動畫看到一半離開，結局也還在
       pushMessages(...[...ending.paragraphs, ending.closing].map((text, i): StreamMessage => ({ id: `${ENDING_ID_PREFIX}${Date.now()}_${i}`, type: "narration", text })));
@@ -584,7 +596,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
     } finally {
       setEndingLoading(false);
     }
-  }, [skeleton, currentNode, pushMessages]);
+  }, [skeleton, currentNode, pushMessages, charName, userIdentity, allNodes]);
 
   const handleRetryEnding = useCallback(() => {
     const apiConfigs = loadApiConfigs();
@@ -597,6 +609,83 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
     void writeEnding(saveRef.current, apiConfig);
   }, [save.agents, pushMessages, writeEnding]);
 
+  // ── Growth roll ref (defined below, used by finishRound) ──
+  const runGrowthRollRef = useRef<(s: GameSave) => GameSave>((s) => s);
+
+  // ── 裁決前後：一般選項和自由交流的「裁決」共用 ──
+  /** 這一輪要給主持人看的資料，狀態都照最新存檔 */
+  const roundContext = useCallback((previousDialogue: string): DMContext => {
+    let ctx: DMContext;
+    try { ctx = JSON.parse(eventContextRef.current); } catch { ctx = { worldLore: "", currentLocation: "", eventType: "", eventBrief: "", companionNames: [], recentJournal: [], keyChoices: [], gameTime: "" }; }
+    return { ...refreshRoundContext(ctx, saveRef.current, { nameOf: charName, locationOf: id => allNodes.find(n => n.id === id)?.name }), previousDialogue };
+  }, [charName, allNodes]);
+
+  /** 裁決回來：先寫進存檔，再顯示敘事和下一步的選項 */
+  const finishRound = useCallback((continuation: RoundResult, declarations: Declaration[], actionText: string, dmCtx: DMContext, apiConfig: ApiConfig) => {
+    if (continuation.worldEvents?.length) setWorldEvents(continuation.worldEvents);
+    const settled = settleRound(saveRef.current, continuation, {
+      actionText,
+      mainQuestEvent: activeEventMetaRef.current?.type === "main_quest",
+      nodes: allNodes,
+      nameOf: charName,
+      playerName: userIdentity?.name || "玩家",
+      mainQuestStageCount: skeleton.mainQuest.stages.length,
+    });
+    if (settled.notes.length) pushMessages(...settled.notes.map((note): StreamMessage => ({ id: mkId(), ...note })));
+    const newSave = settled.save;
+    persistSave(newSave);
+
+    const closeEvent = () => {
+      clearPendingRound();
+      setInEvent(false);
+      setCurrentChoices(null);
+      setActiveEvent(null);
+      setActiveEventMeta(null);
+      setAccumulatedEvent(null);
+    };
+
+    // ── Death check: HP=0 → show death dialog ──
+    if (newSave.hp <= 0) {
+      pushMessages({ id: mkId(), type: "system", text: "你倒下了..." });
+      setShowDeathDialog(true);
+      closeEvent();
+      return;
+    }
+
+    // ── Ending check: DM decides ending ──
+    if (continuation.ending) {
+      pushSceneToStream(continuation);
+      pushMessages({ id: mkId(), type: "system", text: ENDING_STARTED_TEXT });
+      persistSave({ ...newSave, completed: true });
+      closeEvent();
+      void writeEnding(newSave, apiConfig);
+      return;
+    }
+
+    if (continuation.dialogues.length > 0) {
+      pushSceneToStream(continuation);
+      setActiveEvent(continuation);
+      const declared = declarations.map(d => ({ speaker: d.speaker, text: d.speech && d.action ? `${d.speech}（${d.action}）` : d.speech || d.action, emotion: d.emotion || "neutral" }));
+      setAccumulatedEvent(prev => prev ? {
+        ...prev,
+        dialogues: [...prev.dialogues, ...declared, ...continuation.dialogues],
+        choices: continuation.choices,
+      } : continuation);
+      setEventContext(JSON.stringify(dmCtx));
+      if (continuation.choices && continuation.choices.length > 0) {
+        setCurrentChoices(continuation.choices);
+        clearPendingRound(); // success — clear pending action
+        setTimeout(() => inputRef.current?.focus(), 200);
+        return;
+      }
+    }
+    // Event finished — run growth roll
+    pushMessages({ id: mkId(), type: "system", text: "—— 事件結束 ——" });
+    const grownSave = runGrowthRollRef.current(newSave);
+    if (grownSave !== newSave) persistSave(grownSave);
+    closeEvent();
+  }, [allNodes, charName, userIdentity, skeleton, pushMessages, persistSave, clearPendingRound, pushSceneToStream, writeEnding]);
+
   // ── Handle player action — Collect-Resolve-Narrate loop ──
   const actionRunningRef = useRef(false);
   const handlePlayerAction = useCallback(async (actionText: string, skipDisplay?: boolean) => {
@@ -606,21 +695,16 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
     // ── Phase 2: Player declares ──
     const playerName = userIdentity?.name || "你";
     if (!skipDisplay) {
-      // Parse "說：「xxx」\n做：xxx" format for display — sync streamRef so companions see it
-      const sayMatch = actionText.match(/說：「(.+?)」/);
-      const doMatch = actionText.match(/做：(.+)/);
-      if (sayMatch) {
-        const msg: StreamMessage = { id: mkId(), type: "player", speaker: playerName, text: sayMatch[1] };
+      // sync streamRef so companions see it
+      const said = splitPlayerAction(actionText);
+      const structured = /^(?:說：「|做：)/.test(actionText);
+      if (said.speech) {
+        const msg: StreamMessage = { id: mkId(), type: "player", speaker: playerName, text: said.speech };
         pushMessages(msg);
         streamRef.current = [...streamRef.current, msg];
       }
-      if (doMatch) {
-        const msg: StreamMessage = { id: mkId(), type: "narration", text: `${playerName}${doMatch[1]}` };
-        pushMessages(msg);
-        streamRef.current = [...streamRef.current, msg];
-      }
-      if (!sayMatch && !doMatch) {
-        const msg: StreamMessage = { id: mkId(), type: "narration", text: `${playerName}：${actionText}` };
+      if (said.action) {
+        const msg: StreamMessage = { id: mkId(), type: "narration", text: structured ? `${playerName}${said.action}` : `${playerName}：${said.action}` };
         pushMessages(msg);
         streamRef.current = [...streamRef.current, msg];
       }
@@ -706,257 +790,13 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       // ── Phase 4: DM resolves all declarations ──
       setLoadingPhase("dm");
       const allDeclarations: Declaration[] = [
-        { speaker: playerName, speech: actionText, action: actionText },
+        { speaker: playerName, ...splitPlayerAction(actionText) },
         ...companionDecls,
       ];
 
-      let dmCtx: import("@/lib/map-rpg-engine").DMContext;
-      try { dmCtx = JSON.parse(eventContext); } catch { dmCtx = { worldLore: "", currentLocation: "", eventType: "", eventBrief: "", companionNames: [], recentJournal: [], keyChoices: [], gameTime: "" }; }
-      dmCtx.previousDialogue = prevDialogue;
-      dmCtx.director = save.director;
-      dmCtx.recentJournal = saveRef.current.journal.map(j => j.text);
-
+      const dmCtx = roundContext(prevDialogue);
       const continuation = await resolveRound(dmCtx, allDeclarations, apiConfig);
-
-      // Update Director
-      const ev = continuation as EventScene & { gained?: string[]; lost?: string[]; npcsInvolved?: string[]; moveTo?: string; worldEvents?: string[] };
-      if (ev.worldEvents?.length) setWorldEvents(ev.worldEvents);
-      const updatedDirector = { ...save.director };
-
-      if (continuation.advanceMainQuest && activeEventMeta?.type === "main_quest") {
-        updatedDirector.mainArc = {
-          ...updatedDirector.mainArc,
-          currentStage: updatedDirector.mainArc.currentStage + 1,
-          stageResults: [...updatedDirector.mainArc.stageResults, {
-            stage: updatedDirector.mainArc.currentStage,
-            outcome: continuation.journalEntry || actionText,
-            itemsGained: ev.gained || [],
-            npcsInvolved: ev.npcsInvolved || [],
-          }],
-        };
-      }
-
-      // Process gained/lost — detect stat bonuses
-      // Parse stat growth: "力量+5" or "小雪:感知+5" — supports all 7 stats
-      // Parse gained (items only, no stat growth — growth is automatic)
-      const newPlayerStats = { ...save.playerStats };
-      let updatedAgents = [...save.agents];
-      if (ev.gained?.length) updatedDirector.keyItems = [...new Set([...updatedDirector.keyItems, ...ev.gained])];
-
-      // Parse lost — HP, stat decreases, and items
-      const statNameMap: Record<string, string> = { 力量: "str", 體質: "con", 敏捷: "dex", 智力: "int", 感知: "per", 魅力: "cha", 運氣: "lck" };
-      const lossPattern = /^(?:(.+?)[：:])?(.+?)(-\d+)$/;
-      const lostItems: string[] = [];
-      let hpChange = 0;
-      for (const item of ev.lost || []) {
-        const m = item.match(lossPattern);
-        if (m && (m[2] === "HP" || m[2] === "hp")) {
-          // HP loss: "HP-15" or "小雪:HP-10"
-          const target = m[1] || "";
-          const delta = parseInt(m[3] || "0");
-          if (!target) {
-            hpChange += delta;
-          } else {
-            updatedAgents = updatedAgents.map(a => {
-              const ch = characters.find(c => c.id === a.characterId);
-              if (ch?.name === target) return { ...a, hp: Math.max(0, a.hp + delta) };
-              return a;
-            });
-          }
-        } else if (m && statNameMap[m[2]]) {
-          // Stat loss: "體質-5" or "小雪:力量-3"
-          const target = m[1] || "";
-          const stat = statNameMap[m[2]] as import("@/lib/map-types").StatKey;
-          const delta = parseInt(m[3] || "0");
-          if (!target) {
-            (newPlayerStats as Record<string, number>)[stat] = Math.max(1, (newPlayerStats[stat] || 50) + delta);
-            pushMessages({ id: mkId(), type: "system", text: `${STAT_LABELS[stat]} ${delta}` });
-          } else {
-            updatedAgents = updatedAgents.map(a => {
-              const ch = characters.find(c => c.id === a.characterId);
-              if (ch?.name === target) return { ...a, stats: { ...a.stats, [stat]: Math.max(1, (a.stats[stat] || 50) + delta) } };
-              return a;
-            });
-          }
-        } else {
-          lostItems.push(item);
-        }
-      }
-      // Apply HP change
-      const newHp = hpChange ? Math.max(0, save.hp + hpChange) : save.hp;
-      if (hpChange) pushMessages({ id: mkId(), type: "system", text: `HP ${hpChange}（${save.hp}→${newHp}）` });
-      if (lostItems.length) updatedDirector.keyItems = updatedDirector.keyItems.filter(i => !lostItems.includes(i));
-      if (ev.npcsInvolved?.length) updatedDirector.keyNpcsMet = [...new Set([...updatedDirector.keyNpcsMet, ...ev.npcsInvolved])];
-
-      // Gained/lost system messages
-      if (ev.gained?.length) pushMessages({ id: mkId(), type: "system", text: `獲得：${ev.gained.join("、")}` });
-      if (lostItems.length) pushMessages({ id: mkId(), type: "system", text: `失去：${lostItems.join("、")}` });
-
-      const newJournal = [...saveRef.current.journal];
-      if (ev.journalEntry) {
-        newJournal.push({
-          id: `j_${Date.now()}`, timestamp: formatGameTime(save.gameDay, save.gameTime),
-          realTime: new Date().toISOString(), locationName: currentNode?.name || "",
-          text: ev.journalEntry, type: activeEventMeta?.type === "main_quest" ? "main" : "side",
-        });
-      }
-
-      // Handle position change from DM
-      let newNodeId = save.currentNodeId;
-      let newNodeType = save.currentNodeType;
-      let newDiscovered = [...new Set([...save.discoveredNodes, ...(ev.unlocks || [])])];
-
-      // Unified move_to handling: string = everyone moves; object = per-person
-      const fuzzyNode = (name: string) =>
-        allNodes.find(n => n.name === name)
-        || allNodes.find(n => n.name.includes(name))
-        || allNodes.find(n => name.includes(n.name));
-
-      const discoverNode = (nodeId: string) => {
-        if (!newDiscovered.includes(nodeId)) newDiscovered.push(nodeId);
-        for (const n of allNodes) {
-          if (n.regionIdx === allNodes.find(x => x.id === nodeId)?.regionIdx && !newDiscovered.includes(n.id)) {
-            newDiscovered.push(n.id);
-          }
-        }
-      };
-
-      const moveAgent = (charName: string, destName: string) => {
-        const destNode = fuzzyNode(destName);
-        if (!destNode) return;
-        updatedAgents = updatedAgents.map(a => {
-          const ch = characters.find(c => c.id === a.characterId);
-          if (ch?.name === charName) {
-            return { ...a, currentNodeId: destNode.id, currentNodeType: destNode.type, discoveredNodes: [...new Set([...a.discoveredNodes, destNode.id])] };
-          }
-          return a;
-        });
-        discoverNode(destNode.id);
-      };
-
-      const rawMoveTo = ev.moveTo;
-      if (rawMoveTo && typeof rawMoveTo === "string") {
-        // String: everyone moves to the same place
-        const targetNode = fuzzyNode(rawMoveTo);
-        if (targetNode) {
-          newNodeId = targetNode.id;
-          newNodeType = targetNode.type;
-          discoverNode(targetNode.id);
-          pushMessages({ id: mkId(), type: "location", text: `你來到了 ${targetNode.name}` });
-          // All agents follow
-          for (const a of updatedAgents) {
-            const ch = characters.find(c => c.id === a.characterId);
-            if (ch) moveAgent(ch.name, rawMoveTo);
-          }
-        }
-      } else if (rawMoveTo && typeof rawMoveTo === "object") {
-        // Object: per-person moves
-        for (const [who, destName] of Object.entries(rawMoveTo as Record<string, string>)) {
-          if (who === "你" || who === (userIdentity?.name || "玩家")) {
-            // Player
-            const targetNode = fuzzyNode(destName);
-            if (targetNode) {
-              newNodeId = targetNode.id;
-              newNodeType = targetNode.type;
-              discoverNode(targetNode.id);
-              pushMessages({ id: mkId(), type: "location", text: `你來到了 ${targetNode.name}` });
-            }
-          } else {
-            // Agent
-            moveAgent(who, destName);
-          }
-        }
-      }
-
-      const newSave: GameSave = {
-        ...save,
-        currentNodeId: newNodeId,
-        currentNodeType: newNodeType,
-        hp: newHp,
-        playerStats: newPlayerStats,
-        agents: updatedAgents,
-        director: updatedDirector,
-        journal: newJournal,
-        keyChoices: actionText ? [...save.keyChoices, actionText] : save.keyChoices,
-        mainQuestStage: ev.advanceMainQuest ? Math.min(save.mainQuestStage + 1, skeleton.mainQuest.stages.length) : save.mainQuestStage,
-        discoveredNodes: newDiscovered,
-        visitedNodes: newNodeId !== save.currentNodeId ? [...new Set([...save.visitedNodes, newNodeId])] : save.visitedNodes,
-        timestamp: new Date().toISOString(),
-      };
-      persistSave(newSave);
-
-      // ── Death check: HP=0 → show death dialog ──
-      if (newHp <= 0) {
-        pushMessages({ id: mkId(), type: "system", text: "你倒下了..." });
-        setShowDeathDialog(true);
-        clearPendingRound();
-        setInEvent(false);
-        setCurrentChoices(null);
-        setActiveEvent(null);
-        setActiveEventMeta(null);
-        setAccumulatedEvent(null);
-        if (false) {
-          // dead code to preserve original block structure
-        }
-        return;
-      }
-
-      // ── Ending check: DM decides ending ──
-      if ((continuation as { ending?: boolean }).ending) {
-        pushSceneToStream(continuation);
-        pushMessages({ id: mkId(), type: "system", text: ENDING_STARTED_TEXT });
-        clearPendingRound();
-        persistSave({ ...newSave, completed: true });
-        setInEvent(false);
-        setCurrentChoices(null);
-        setActiveEvent(null);
-        setActiveEventMeta(null);
-        setAccumulatedEvent(null);
-        void writeEnding(newSave, apiConfig);
-        return;
-      }
-
-      // Push DM continuation to stream
-      if (continuation.dialogues.length > 0) {
-        pushSceneToStream(continuation);
-        setActiveEvent(continuation);
-        // Include companion declarations in accumulated dialogue for next round context
-        const declDialogues = companionDecls.map(d => ({ speaker: d.speaker, text: `${d.speech}（${d.action}）`, emotion: d.emotion }));
-        setAccumulatedEvent(prev => prev ? {
-          ...prev,
-          dialogues: [...prev.dialogues, { speaker: playerName, text: actionText, emotion: "neutral" }, ...declDialogues, ...continuation.dialogues],
-          choices: continuation.choices,
-        } : continuation);
-        setEventContext(JSON.stringify(dmCtx));
-
-        if (continuation.choices && continuation.choices.length > 0) {
-          setCurrentChoices(continuation.choices);
-          clearPendingRound(); // success — clear pending action
-          setTimeout(() => inputRef.current?.focus(), 200);
-        } else {
-          // Event finished — run growth roll
-          clearPendingRound();
-          pushMessages({ id: mkId(), type: "system", text: "—— 事件結束 ——" });
-          const grownSave = runGrowthRollRef.current(newSave);
-          if (grownSave !== newSave) persistSave(grownSave);
-          setCurrentChoices(null);
-          setInEvent(false);
-          setActiveEvent(null);
-          setActiveEventMeta(null);
-          setAccumulatedEvent(null);
-        }
-      } else {
-        // Event finished — run growth roll
-        clearPendingRound();
-        pushMessages({ id: mkId(), type: "system", text: "—— 事件結束 ——" });
-        const grownSave = runGrowthRollRef.current(newSave);
-        if (grownSave !== newSave) persistSave(grownSave);
-        setCurrentChoices(null);
-        setInEvent(false);
-        setActiveEvent(null);
-        setActiveEventMeta(null);
-        setAccumulatedEvent(null);
-      }
+      finishRound(continuation, allDeclarations, actionText, dmCtx, apiConfig);
     } catch (e) {
       console.warn("[MapView] Event action error:", e);
       pushMessages({ id: mkId(), type: "system", text: `發生錯誤：${e instanceof Error ? e.message : String(e)}` });
@@ -974,10 +814,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
         }
       }
     }
-  }, [eventContext, accumulatedEvent, save, currentNode, activeEventMeta, persistSave, allNodes, characters, pushMessages, pushSceneToStream, userIdentity, skeleton, writeEnding, clearPendingRound]);
-
-  // ── Growth roll ref (defined below, used by handlePlayerAction) ──
-  const runGrowthRollRef = useRef<(s: GameSave) => GameSave>((s) => s);
+  }, [save, persistSave, characters, pushMessages, userIdentity, skeleton, roundContext, finishRound]);
 
   // ── Growth roll — called when event ends, for each checked stat ──
   const runGrowthRoll = useCallback((currentSave: GameSave): GameSave => {
@@ -1173,13 +1010,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
     const action = freeAction.trim();
     setFreeText("");
     setFreeAction("");
-    // Combine: "說：xxx｜做：xxx" or just one
-    // Always use prefix format so handlePlayerAction can parse correctly
-    const combined = speech && action
-      ? `說：「${speech}」\n做：${action}`
-      : speech
-        ? `說：「${speech}」`
-        : `做：${action}`;
+    const combined = joinPlayerAction(speech, action);
     if (inEvent) {
       handlePlayerAction(combined);
     } else {
@@ -1209,7 +1040,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       pushMessages({ id: mkId(), type: "system", text: "—— 自由交流結束 ——" });
     } else {
       setFreeMode(true);
-      pushMessages({ id: mkId(), type: "system", text: "—— 自由交流模式 ——" });
+      pushMessages({ id: mkId(), type: "system", text: FREE_MODE_STARTED_TEXT });
     }
     setShowEventActionDrawer(false);
   }, [freeMode, pushMessages]);
@@ -1244,7 +1075,8 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
 
   // ── Direct DM resolve (skip companion LLM, use free-mode chat as declarations) ──
   const handleDirectResolve = useCallback(async () => {
-    if (!inEvent || eventContinueLoading) return;
+    if (!inEvent || eventContinueLoading || actionRunningRef.current) return;
+    actionRunningRef.current = true;
     setEventContinueLoading(true);
     setFreeMode(false);
     pushMessages({ id: mkId(), type: "system", text: "—— DM 裁決中 ——" });
@@ -1260,30 +1092,8 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
 
       const playerName = userIdentity?.name || "你";
 
-      // Build declarations from recent stream (free-mode chat)
       const recentStream = streamRef.current;
-      const playerMsgs = recentStream.filter(m => m.type === "player");
-      const lastPlayerMsg = playerMsgs[playerMsgs.length - 1];
-      const playerDecl: Declaration = {
-        speaker: playerName,
-        speech: lastPlayerMsg?.text || "",
-        action: lastPlayerMsg?.text || "（基於之前的討論行動）",
-      };
-
-      const companionDecls: Declaration[] = [];
-      for (const a of save.agents) {
-        const ch = characters.find(c => c.id === a.characterId);
-        if (!ch) continue;
-        const charMsgs = recentStream.filter(m => m.type === "character" && m.speaker === ch.name);
-        const lastMsg = charMsgs[charMsgs.length - 1];
-        companionDecls.push({
-          speaker: ch.name,
-          speech: lastMsg?.text || "",
-          action: lastMsg?.text || "跟隨隊伍",
-        });
-      }
-
-      const allDeclarations: Declaration[] = [playerDecl, ...companionDecls];
+      const allDeclarations = freeModeDeclarations(recentStream, playerName, save.agents.map(a => charName(a.characterId)));
 
       // Build DM context
       const prevDialogue = recentStream
@@ -1291,60 +1101,19 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
         .map(m => m.speaker ? `${m.speaker}: ${m.text}` : m.text)
         .join("\n");
 
-      let dmCtx: import("@/lib/map-rpg-engine").DMContext;
-      try { dmCtx = JSON.parse(eventContext); } catch { dmCtx = { worldLore: "", currentLocation: "", eventType: "", eventBrief: "", companionNames: [], recentJournal: [], keyChoices: [], gameTime: "" }; }
-      dmCtx.previousDialogue = prevDialogue;
-      dmCtx.director = save.director;
-      dmCtx.recentJournal = save.journal.map(j => j.text);
-
+      const dmCtx = roundContext(prevDialogue);
       setLoadingPhase("dm");
       const continuation = await resolveRound(dmCtx, allDeclarations, apiConfig);
-
-      // Reuse the same result processing as handlePlayerAction
-      // (This duplicates some logic but keeps it self-contained)
-      const ev = continuation as EventScene & { gained?: string[]; lost?: string[]; npcsInvolved?: string[]; moveTo?: string | Record<string, string>; worldEvents?: string[] };
-      if (ev.worldEvents?.length) setWorldEvents(ev.worldEvents);
-
-      if (continuation.dialogues.length > 0) {
-        pushSceneToStream(continuation);
-        setActiveEvent(continuation);
-        setAccumulatedEvent(prev => prev ? {
-          ...prev,
-          dialogues: [...prev.dialogues, ...allDeclarations.map(d => ({ speaker: d.speaker, text: `${d.speech}（${d.action}）`, emotion: "neutral" })), ...continuation.dialogues],
-          choices: continuation.choices,
-        } : continuation);
-        setEventContext(JSON.stringify(dmCtx));
-
-        if (continuation.choices && continuation.choices.length > 0) {
-          setCurrentChoices(continuation.choices);
-          setLastFailedAction(null);          setTimeout(() => inputRef.current?.focus(), 200);
-        } else {
-          setLastFailedAction(null);          pushMessages({ id: mkId(), type: "system", text: "—— 事件結束 ——" });
-          setCurrentChoices(null);
-          setInEvent(false);
-          setActiveEvent(null);
-          setActiveEventMeta(null);
-          setAccumulatedEvent(null);
-        }
-      } else {
-        pushMessages({ id: mkId(), type: "system", text: "—— 事件結束 ——" });
-        setCurrentChoices(null);
-        setInEvent(false);
-        setActiveEvent(null);
-        setActiveEventMeta(null);
-        setAccumulatedEvent(null);
-      }
-
-      // Save (simplified — skipping stat/item/position processing here, handled by handlePlayerAction for full events)
-      persistSave({ ...save, timestamp: new Date().toISOString() });
+      finishRound(continuation, allDeclarations, joinPlayerAction(allDeclarations[0].speech, allDeclarations[0].action), dmCtx, apiConfig);
 
     } catch (e) {
       pushMessages({ id: mkId(), type: "system", text: `裁決失敗：${e instanceof Error ? e.message : String(e)}` });
     } finally {
+      actionRunningRef.current = false;
       setEventContinueLoading(false);
       setLoadingPhase("");
     }
-  }, [inEvent, eventContinueLoading, eventContext, save, characters, userIdentity, pushMessages, pushSceneToStream, persistSave]);
+  }, [inEvent, eventContinueLoading, save, charName, userIdentity, pushMessages, roundContext, finishRound]);
 
   // ── Handle interaction button click ──
   const handleInteraction = useCallback((ia: NodeInteraction) => {
@@ -2007,6 +1776,9 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                 ))}
               </div>
 
+              <h3>寫法</h3>
+              <StyleChoice app="adventure" className="adv-tags" even value={appStyle("adventure", save.style).id} onChange={style => persistSave({ ...save, style })} />
+
               {/* Manual summary button (for this world) */}
               <h3>冒險總結</h3>
               <button type="button" className="adv-main" onClick={async () => {
@@ -2021,7 +1793,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                 }
                 pushMessages({ id: mkId(), type: "system", text: "正在總結冒險經歷..." });
                 try {
-                  await generateAdventureSummary(save, skeleton.world.name, apiConfig);
+                  await generateAdventureSummary(save, skeleton.world.name, apiConfig, undefined, { ask: true });
                   pushMessages({ id: mkId(), type: "system", text: "冒險總結已更新" });
                 } catch (e) {
                   pushMessages({ id: mkId(), type: "system", text: `總結失敗：${e instanceof Error ? e.message : String(e)}` });

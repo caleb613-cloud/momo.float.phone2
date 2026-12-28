@@ -1,4 +1,7 @@
-import { loadChatSessions } from "./chat-storage";
+import { ROUND_SUMMARY_MAX, clipAtSentence, privateSummaries, withoutPrivateSummaries } from "./round-summary";
+import { loadChatMessages, loadChatSessions } from "./chat-storage";
+import { loadCharacters } from "./character-storage";
+import { presenceIn, wasEverIn } from "./group-membership";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 
@@ -16,6 +19,7 @@ export type ChatOfflineTurn = {
     reasoningText?: string; // 模型思維鏈（reasoning/CoT）內容
     thinkingText?: string; // 預設格式 <thinking> 標籤解析出的思維鏈（展示優先於 reasoningText）
     thinkingTag?: string; // 實際用於提取思維鏈的標籤名（preset.thinking_tag 或預設 thinking）
+    unfinished?: boolean; // 斷線或寫到長度上限，正文只有前面那段
     createdAt: string;
 };
 
@@ -61,6 +65,7 @@ function normalizeTurn(value: unknown): ChatOfflineTurn | null {
         reasoningText: typeof item.reasoningText === "string" ? item.reasoningText : undefined,
         thinkingText: typeof item.thinkingText === "string" ? item.thinkingText : undefined,
         thinkingTag: typeof item.thinkingTag === "string" ? item.thinkingTag : undefined,
+        ...(item.unfinished === true ? { unfinished: true } : {}),
         createdAt: item.createdAt,
     };
 }
@@ -101,6 +106,7 @@ export function appendChatOfflineTurn(input: {
     reasoningText?: string;
     thinkingText?: string;
     thinkingTag?: string;
+    unfinished?: boolean;
 }): ChatOfflineTurn {
     const turn: ChatOfflineTurn = {
         id: createTurnId(),
@@ -113,6 +119,7 @@ export function appendChatOfflineTurn(input: {
         reasoningText: input.reasoningText,
         thinkingText: input.thinkingText,
         thinkingTag: input.thinkingTag,
+        ...(input.unfinished ? { unfinished: true } : {}),
         createdAt: new Date().toISOString(),
     };
     saveChatOfflineTurns(input.sessionId, [...loadChatOfflineTurns(input.sessionId), turn]);
@@ -122,7 +129,7 @@ export function appendChatOfflineTurn(input: {
 export function updateChatOfflineTurn(
     sessionId: string,
     turnId: string,
-    patch: Partial<Pick<ChatOfflineTurn, "userContent" | "assistantContent" | "summary" | "summaryTag" | "rawText" | "reasoningText" | "thinkingText" | "thinkingTag">>,
+    patch: Partial<Pick<ChatOfflineTurn, "userContent" | "assistantContent" | "summary" | "summaryTag" | "rawText" | "reasoningText" | "thinkingText" | "thinkingTag" | "unfinished">>,
 ): ChatOfflineTurn | null {
     let updated: ChatOfflineTurn | null = null;
     const turns = loadChatOfflineTurns(sessionId).map((turn) => {
@@ -161,7 +168,7 @@ function compactProjectionText(text: string, maxLen: number): string {
         .replace(/\s+/g, " ")
         .trim();
     if (!plain) return "";
-    return plain.length > maxLen ? `${plain.slice(0, maxLen)}...` : plain;
+    return maxLen >= ROUND_SUMMARY_MAX ? clipAtSentence(plain, maxLen) : plain.length > maxLen ? `${plain.slice(0, maxLen)}...` : plain;
 }
 
 export function loadChatOfflineProjectionEntries(
@@ -170,23 +177,29 @@ export function loadChatOfflineProjectionEntries(
 ): ChatOfflineProjectionEntry[] {
     const sessions = loadChatSessions().filter((session) => {
         if (session.id === options?.excludeSessionId) return false;
-        if (session.isGroup) return session.participantIds?.includes(characterId);
+        if (session.isGroup) return wasEverIn(session, characterId);
         return session.contactId === characterId;
     });
 
+    const name = loadCharacters().find(item => item.id === characterId)?.name ?? "";
     const entries: ChatOfflineProjectionEntry[] = [];
     for (const session of sessions) {
+        const present = session.isGroup ? presenceIn(session, loadChatMessages(session.id), characterId, name) : null;
         for (const turn of loadChatOfflineTurns(session.id)) {
+            if (present && !present(turn.createdAt)) continue;
             if (options?.afterTimestamp && turn.createdAt <= options.afterTimestamp) continue;
-            const summaryText = compactProjectionText(turn.summary, 500);
+            const summaryText = compactProjectionText(turn.summary, ROUND_SUMMARY_MAX);
             if (!summaryText) continue;
             const ts = formatChatTimestamp(turn.createdAt);
+            // 只有部分人知道的事：只給名單上的人
+            const mine = session.isGroup ? privateSummaries(turn.rawText, turn.summaryTag || "summary").filter(item => name && item.who.includes(name))
+                .map(item => `（只有${item.who.join("、")}知道，其他人不知情）${compactProjectionText(item.text, ROUND_SUMMARY_MAX)}`) : [];
             entries.push({
                 id: `chat_offline_projection_${turn.id}`,
                 sessionId: session.id,
                 ...(session.isGroup ? { groupSessionId: session.id } : {}),
                 timestamp: turn.createdAt,
-                content: `[事件 ${ts}] ${summaryText}`,
+                content: [`[事件 ${ts}] ${summaryText}`, ...mine].join("\n"),
             });
         }
     }
@@ -237,8 +250,8 @@ export function parseOfflineResponse(rawText: string, summaryTag: string): Parse
     }
     return {
         rawText: trimmed,
-        content: content.trim(),
-        summary: summary.trim(),
+        content: withoutPrivateSummaries(content),
+        summary: withoutPrivateSummaries(summary),
         summaryTag: effectiveSummaryTag,
     };
 }

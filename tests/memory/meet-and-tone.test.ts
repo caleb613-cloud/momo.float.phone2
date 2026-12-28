@@ -67,6 +67,7 @@ test("小紅書：網友五個入口都是台灣口吻，自訂提示詞也帶�
         for (const run of runs) {
             const text = await sent(run);
             assert.equal(count(text, XIAOHONGSHU_NPC_TONE_LINE), 1);
+            assert.equal(count(text, "【感情不是買賣】"), 1);
             assert.ok(!/求助、種草|看戲(的)?[、/]蹲後續/.test(text));
         }
     }
