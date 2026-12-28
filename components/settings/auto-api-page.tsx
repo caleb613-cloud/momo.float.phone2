@@ -1,18 +1,20 @@
 "use client";
 
 // 設定 › 自動用 API：角色會自己做、會用到 API 的事，一次設好。每一項都是改原本的設定，原本的入口照樣能改。
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { AppWindow, BookOpen, Bell, Brain, CalendarDays, CalendarSync, ChevronDown, Cloud, HeartHandshake, HeartPulse, Images, MailOpen, MapPin, MessageCircleMore, PauseCircle, Wallet, type LucideIcon } from "lucide-react";
 import { Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { DayRange, type DayRangeValue } from "@/components/settings/day-range";
 import { NumberField } from "@/components/settings/number-field";
 import { commonValue, isAutoApiPaused, listAutoApiFeatures, loadAutoMemory, saveAutoMemory, setAutoApiPaused, type AutoApiFeature } from "@/lib/auto-api";
+import { AUTO_API_CLOUD_EVENT, autoApiCloudPending } from "@/lib/auto-api-pause";
 
 const ICONS: Record<string, LucideIcon> = {
     invite: MapPin, letter: MailOpen, followup: MessageCircleMore, reminder: Bell, care: HeartHandshake, cloud: Cloud,
     moments: Images, diary: BookOpen, schedule: CalendarDays, calendar: CalendarSync, apps: AppWindow, mood: HeartPulse, wallet: Wallet,
 };
+const watchCloud = (changed: () => void) => { window.addEventListener(AUTO_API_CLOUD_EVENT, changed); return () => window.removeEventListener(AUTO_API_CLOUD_EVENT, changed); };
 const GROUPS = [
     { id: "reach", title: "會主動找你" },
     { id: "life", title: "他自己的生活" },
@@ -26,6 +28,7 @@ export function AutoApiPage() {
     const [features, setFeatures] = useState(listAutoApiFeatures);
     const [memory, setMemory] = useState(loadAutoMemory);
     const [paused, setPaused] = useState(isAutoApiPaused);
+    const cloudPending = useSyncExternalStore(watchCloud, autoApiCloudPending, () => false);
     const [open, setOpen] = useState<string | null>(null);
     const [ask, setAsk] = useState<Ask | null>(null);
     const refresh = () => setFeatures(listAutoApiFeatures());
@@ -122,6 +125,7 @@ export function AutoApiPage() {
                         <span className="settings-tools-menu-copy">
                             <span className="menu-label">全部暫停</span>
                             <span className="menu-desc settings-tools-menu-desc">{paused ? "設定都還在，關掉就照原本的" : "先都停下來，原本的設定會留著"}</span>
+                            {paused && cloudPending && <span className="menu-desc settings-tools-menu-desc auto-api-cost" role="status">雲端先排好的還沒撤掉，連上後會自動再撤</span>}
                         </span>
                         <span className="menu-right settings-tools-menu-toggle"><Toggle checked={paused} label="全部暫停" onChange={next => { setAutoApiPaused(next); setPaused(next); }} /></span>
                     </div>

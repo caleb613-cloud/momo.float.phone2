@@ -347,7 +347,15 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
             case "notification":
                 return <NotificationSettings onNotice={onNotice} onOpenPage={openPage} />;
             case "cloud":
-                return <CloudServicesPage />;
+                return <CloudServicesPage onOpenPage={page => {
+                    openPage(page);
+                    // 資料管理很長：直接捲到雲端備份那段
+                    if (page === "data") window.requestAnimationFrame(() => {
+                        // 停在平常第一段的位置，標題才不會被頂列蓋住
+                        const target = document.getElementById("data-cloud-backup"), first = target?.parentElement?.querySelector(".data-section");
+                        if (target && first) pageBodyRef.current?.scrollBy({ top: target.getBoundingClientRect().top - first.getBoundingClientRect().top, behavior: "auto" });
+                    });
+                }} />;
             case "weixin":
                 return <WeixinSettings onOpenCloudServices={() => openPage("cloud")} />;
             case "line":

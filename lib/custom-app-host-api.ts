@@ -13,6 +13,7 @@ import {
 } from "./custom-app-storage";
 import { buildCustomAppChatTags } from "./custom-app-tags";
 import { hydrateKvDb } from "./kv-db";
+import { claimAcrossTabs } from "./generation-runs";
 import { loadCharacters } from "./character-storage";
 import {
   addChatContact,
@@ -79,7 +80,7 @@ import {
   payWithWalletAccount,
   WALLET_BALANCE_ACCOUNT_ID,
 } from "./wallet-storage";
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { kvGet, kvReload, kvSet, registerKvMigration } from "./kv-db";
 import { CUSTOM_APP_AI_LIMIT, CUSTOM_APP_MAX_TOKENS_CAP, customAppAiLimiter, runWithCallLimit } from "./app-call-limiter";
 import {
   appendBridgeOutbox,
@@ -129,6 +130,8 @@ export type CustomAppScheduledTask = {
   createdAt: string;
   updatedAt: string;
   lastError?: string;
+  /** 做到哪一步：關掉重開、暫停後恢復都照這個接著做。started 是那一步已經開始、還不知道做完沒有；error 是正在做失敗後的補救 */
+  progress?: { list: "action" | "onSuccess" | "onFailure"; next: number; started?: boolean; error?: string };
 };
 
 export type CustomAppWorldActivation = {
@@ -2486,55 +2489,81 @@ async function runDueCustomAppTasksOnce(onNotice?: HostNotice): Promise<number> 
   await hydrateKvDb();
   if (isAutoApiPaused()) return 0;
   const now = Date.now();
-  const apps = new Map(loadInstalledCustomApps().map(app => [app.id, app]));
-  let tasks = loadCustomAppTasks();
-  const due = tasks.filter(task => task.status === "pending" && new Date(task.runAt).getTime() <= now);
-  if (due.length === 0) return 0;
-
+  // running：上次做到一半就被關掉的
+  const isDue = (task: CustomAppScheduledTask) => task.status === "running" || (task.status === "pending" && new Date(task.runAt).getTime() <= now);
+  if (!loadCustomAppTasks().some(isDue)) return 0;
+  // 別的分頁正在做就讓它做完，那邊的 running 不是斷掉的
+  const release = await claimAcrossTabs("custom-app-tasks");
+  if (!release) return 0;
   let executed = 0;
-  for (const task of due) {
-    if (isAutoApiPaused()) break;
-    // 執行前重讀一次：別處（例如另一個分頁）可能已經處理過這筆。
-    tasks = loadCustomAppTasks();
-    const current = tasks.find(item => item.id === task.id && item.appId === task.appId);
-    if (!current || current.status !== "pending") continue;
-    const app = apps.get(task.appId);
-    const startedAt = new Date().toISOString();
-    tasks = tasks.map(item => item.id === task.id && item.appId === task.appId
-      ? { ...item, status: "running" as const, updatedAt: startedAt }
-      : item);
-    saveTasks(tasks);
-    try {
-      if (!app) throw new Error("應用已解除安裝。");
-      for (const action of taskActionList(task.action)) {
-        await executeCustomAppHostAction(app, action, onNotice);
-      }
-      for (const action of taskActionList(task.onSuccess)) {
-        await executeCustomAppHostAction(app, action, onNotice);
-      }
-      const finishedAt = new Date().toISOString();
-      tasks = loadCustomAppTasks().map(item => item.id === task.id && item.appId === task.appId
-        ? { ...item, status: "done" as const, updatedAt: finishedAt, lastError: undefined }
-        : item);
-      executed += 1;
-    } catch (err) {
-      const failedAt = new Date().toISOString();
-      let message = err instanceof Error ? err.message : String(err);
-      if (app) {
-        try {
-          for (const action of taskActionList(task.onFailure)) {
-            await executeCustomAppHostAction(app, action, onNotice);
-          }
-        } catch (callbackErr) {
-          const callbackMessage = callbackErr instanceof Error ? callbackErr.message : String(callbackErr);
-          message = `${message}；失敗回呼也失敗：${callbackMessage}`;
-        }
-      }
-      tasks = loadCustomAppTasks().map(item => item.id === task.id && item.appId === task.appId
-        ? { ...item, status: "failed" as const, updatedAt: failedAt, lastError: message }
-        : item);
+  try {
+    await kvReload(CUSTOM_APP_TASKS_KEY);
+    const apps = new Map(loadInstalledCustomApps().map(app => [app.id, app]));
+    for (const task of loadCustomAppTasks().filter(isDue)) {
+      if (isAutoApiPaused()) break;
+      if (await runCustomAppTask(task, apps.get(task.appId), onNotice)) executed += 1;
     }
-    saveTasks(tasks);
+  } finally {
+    release();
   }
   return executed;
+}
+
+/** 做一件工作，每一步前後都記下做到哪。做完回 true；暫停就停在下一步前面，等恢復再接著做 */
+async function runCustomAppTask(due: CustomAppScheduledTask, app: InstalledCustomApp | undefined, onNotice?: HostNotice): Promise<boolean> {
+  const save = (patch: Partial<CustomAppScheduledTask>) => saveTasks(loadCustomAppTasks().map(item => item.id === due.id && item.appId === due.appId
+    ? { ...item, updatedAt: new Date().toISOString(), ...patch }
+    : item));
+  // 執行前重讀一次：這一輪前面的工作跑的時候，這筆可能被取消了
+  const task = loadCustomAppTasks().find(item => item.id === due.id && item.appId === due.appId);
+  if (!task || task.status !== due.status) return false;
+  // 斷在某一步中間（更新前就卡住的沒有記錄，也算）：做了沒有不知道，不猜、不重做，講清楚停在哪
+  if (task.status === "running" && (!task.progress || task.progress.started)) {
+    const at = task.progress;
+    const where = !at ? "" : `${at.list === "onSuccess" ? "完成後的" : at.list === "onFailure" ? "失敗補救的" : ""}第 ${at.next + 1} 步`;
+    const lastError = `上次做到${where || "一半"}時中斷了，不確定${where ? "那一步" : ""}有沒有完成，所以沒有重做，後面的也沒做。`;
+    save({ status: "failed", progress: undefined, lastError: at?.error ? `${at.error}；${lastError}` : lastError });
+    if (app) createCustomAppNotification(app, { title: `${app.name}有一件工作沒做完`, body: lastError }, onNotice);
+    return false;
+  }
+  let at: NonNullable<CustomAppScheduledTask["progress"]> = task.progress ?? { list: "action", next: 0 };
+  /** 全部做完回 true，遇到暫停回 false */
+  const runList = async (): Promise<boolean> => {
+    const list = taskActionList(task[at.list]);
+    while (at.next < list.length) {
+      if (isAutoApiPaused()) {
+        save({ status: "pending", progress: at });
+        return false;
+      }
+      save({ status: "running", progress: { ...at, started: true } });
+      await executeCustomAppHostAction(app!, list[at.next], onNotice);
+      at = { ...at, next: at.next + 1 };
+      save({ status: "running", progress: at });
+    }
+    return true;
+  };
+  try {
+    if (!app) throw new Error("應用已解除安裝。");
+    if (at.list === "action") {
+      if (!await runList()) return false;
+      at = { list: "onSuccess", next: 0 };
+    }
+    if (at.list === "onSuccess") {
+      if (!await runList()) return false;
+      save({ status: "done", progress: undefined, lastError: undefined });
+      return true;
+    }
+  } catch (err) {
+    at = { list: "onFailure", next: 0, error: err instanceof Error ? err.message : String(err) };
+  }
+  let message = at.error ?? "";
+  if (app) {
+    try {
+      if (!await runList()) return false;
+    } catch (callbackErr) {
+      message = `${message}；失敗回呼也失敗：${callbackErr instanceof Error ? callbackErr.message : String(callbackErr)}`;
+    }
+  }
+  save({ status: "failed", progress: undefined, lastError: message });
+  return false;
 }
