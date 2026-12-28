@@ -415,6 +415,8 @@ type ChatPromptBuildOptions = {
     timedWakeElapsedMinutes?: number;
     timedWakeIntent?: string;
     periodCareContext?: string;
+    /** 群聊剛結束，他私下來找：那一段話接在最後（見 group-aftertalk） */
+    groupAftertalk?: string;
     appId?: string;
     appTags?: string[];
     attachedImages?: string[];
@@ -2166,6 +2168,8 @@ export type PrivateChatTailContext = {
     nowRealityLines: string[];
     statusRegionMode: string;
     proactiveTurn: boolean;
+    /** 群聊剛完來私下找她：這次要講的是群裡的事，不帶「上次沒下文的可以從這裡開口」 */
+    groupAftertalk?: boolean;
     /** 語音、視訊通話：回覆會唸出來，不帶邀請卡、備註標記這些要輸出標記的段落（[內心] 照帶，通話畫面會收起來） */
     isCall?: boolean;
     /** 她傳了訊息、他本來就要回的那一次：可以順便寫一封信 */
@@ -2397,7 +2401,7 @@ export function renderPrivateChatTailSection(
             return followUp && !repeatsHeldTopic(ctx, followUp) ? quiet(followUp) : [];
         }
         case "proactiveFollowUp": {
-            if (!ctx.proactiveTurn) return [];
+            if (!ctx.proactiveTurn || ctx.groupAftertalk) return [];
             const proactiveFollowUp = buildProactiveFollowUpLine(historyForPrompt, userName, now.getTime(), ctx.pins ?? "");
             return proactiveFollowUp ? quiet(proactiveFollowUp) : [];
         }
@@ -2500,7 +2504,7 @@ export function appendPrivateChatTail(
     }
 }
 
-const SCHEDULE_TAG = /^(\s*<(?:follow_up|timed_wake|proactive_wake|idle_reconnect|period_care)[a-z_]*>)/;
+const SCHEDULE_TAG = /^(\s*<(?:follow_up|timed_wake|proactive_wake|idle_reconnect|period_care|group_aftertalk)[a-z_]*>)/;
 /** 他先開口的那一輪：排程說明占用了使用者的欄位（有的服務一定要由使用者收尾），寫明那不是她說的話 */
 function markScheduleNotUser(messages: LLMMessage[], userName: string): void {
     for (const message of messages) {
@@ -2719,6 +2723,7 @@ export async function buildChatPromptMessages(
     const proactiveTurn = (options?.followUpCount ?? 0) > 0
         || options?.timedWakeElapsedMinutes != null
         || Boolean(options?.periodCareContext)
+        || Boolean(options?.groupAftertalk)
         || (effectiveAppTags ?? []).some(tag => tag === "idle_wake" || tag === "timed_wake" || tag === "user_timed_wake" || tag === "period_care");
     const llmMessages = assemblePromptPayload({
         character,
@@ -2789,11 +2794,13 @@ export async function buildChatPromptMessages(
         nowRealityLines,
         statusRegionMode: statusRegionCfg.mode,
         proactiveTurn,
+        groupAftertalk: Boolean(options?.groupAftertalk),
         isCall: effectiveAppTags?.some(tag => tag === "voice" || tag === "video") === true,
         // 最後說話的是她才算在回她：點生成續寫、系統事件觸發的都不附
         mayWriteLetter: options?.mayWriteLetter === true && !promptProfile
             && historyForPrompt.filter(message => message.role === "user" || message.role === "assistant").slice(-1).some(isRealUserHistoryMessage),
     };
+    if (options?.groupAftertalk) llmMessages.push({ role: "user", content: options.groupAftertalk });
     if (proactiveTurn) markScheduleNotUser(llmMessages, userIdentity?.name?.trim() || "對方");
     appendPrivateChatTail(llmMessages, privateTail);
     if (avatarChangeIntent) {
@@ -3476,8 +3483,9 @@ async function generateChatCompletionCore(
     const requestAppTags = mergeAppTags(options?.appTags, options?.promptProfile?.appTags, options?.appId ?? "chat");
 
     // 追問有自己的排期時兜底（followup:key），這裡只為普通回覆生成掛單。
+    // 群聊後私下來找的那次失敗就算了，不讓雲端再送一次。
     // 不 await：掛單失敗或慢都不拖累本地生成；生成先結束則通過 closed 標記補撤銷。
-    if (!session.isGroup && (options?.appId ?? "chat") === "chat" && !(requestAppTags ?? []).includes("followup")) {
+    if (!session.isGroup && (options?.appId ?? "chat") === "chat" && !(requestAppTags ?? []).includes("followup") && !options?.groupAftertalk) {
         // 雲端兜底可能在另一臺機器上生成並經真實微信傳送。把本輪最後一條
         // 使用者輸入/系統指令作為因果錨點帶過去，避免回覆拉回本地後因手機與
         // 雲伺服器存在亞秒級時鐘偏差，被按 createdAt 重排到觸發訊息前面。
