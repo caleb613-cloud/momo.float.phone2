@@ -1838,6 +1838,7 @@
   font-family: inherit;
   box-sizing: border-box;
   --wg-filter: none;
+  container: my-space / size;
 }
 
 /* 頂部導航區 */
@@ -1880,13 +1881,14 @@
   align-items: center;
 }
 .wg-ms-avatar {
-  width: 85px;
-  height: 85px;
+  width: auto;
+  aspect-ratio: 1;
+  flex: 0 1 85px;
+  min-height: 40px;
   border-radius: 50%;
   background: var(--c-home-border);
   overflow: hidden;
   cursor: pointer;
-  flex-shrink: 0;
   transition: transform 110ms ease-out;
   box-shadow: 0 0 0 2px var(--wg-line), 0 0 0 5px color-mix(in srgb, var(--ui-apricot) 20%, transparent);
 }
@@ -1945,6 +1947,13 @@
   font-weight: 500;
   font-size: calc(11px * var(--app-text-scale, 1));
   color: var(--c-home-sub); line-height: 1.12;
+}
+/* 矮螢幕的格子不到 200px：頭像和間距縮小，三個數字才留在卡片裡 */
+.wg-ms-center { min-height: 0; }
+@container my-space (max-height: 200px) {
+  .wg-ms-name { margin-block: 5px 4px; font-size: calc(14px * var(--app-text-scale, 1)); }
+  .wg-ms-stat { padding-top: 6px; gap: 2px; }
+  .wg-ms-avatar .wg-upload-hint { width: 2em; white-space: normal; line-height: 1.2; } /* 圓變小：四個字排成兩行 */
 }
 
 /* ══════════════════════════════════════════

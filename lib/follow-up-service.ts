@@ -16,12 +16,12 @@ import {
     loadAllFollowUpSchedules,
     saveFollowUpSchedule,
     clearFollowUpSchedule,
-    updateMessageMediaStatus,
     updateMessageMediaData,
     createResponseBatchId,
     getLatestCharacterStateValues,
 } from "./chat-storage";
 import type { ChatMessage, StateValue } from "./chat-storage";
+import { claimRedPacket, declineRedPacket, isMoneyOpen, settleTransfer } from "./chat-money";
 import { generateChatCompletion, flattenCompletionResult, PARTIAL_REPLY_NOTICE } from "./chat-engine";
 import { GENERATION_OTHER_TAB_MESSAGE, GenerationBusyError, claimAcrossTabs, isGenerationRunning } from "./generation-runs";
 import { beginGenerationJournal, type GenerationJournal } from "./generation-journal";
@@ -947,8 +947,10 @@ export function handleFollowUpMediaAction(
     const targetMediaType = actionType.includes("payment_request")
         ? "payment_request"
         : actionType.includes("red_packet") ? "red_packet" : "transfer";
-    const targetMsg = [...contextMessages].reverse().find(
-        m => m.role === "user" && m.mediaType === targetMediaType && m.mediaData?.status === "pending"
+    // 送出時的內容只決定是哪一則；狀態看現在存著的（等回覆的時候可能收回了）
+    const seen = new Set(contextMessages.map(m => m.id));
+    const targetMsg = [...loadChatMessages(sessionId)].reverse().find(
+        m => seen.has(m.id) && m.role === "user" && m.mediaType === targetMediaType && isMoneyOpen(m)
     );
     if (!targetMsg) return;
 
@@ -1005,7 +1007,10 @@ export function handleFollowUpMediaAction(
             paymentPayerName: charName,
         });
     } else {
-        updateMessageMediaStatus(targetMsg.id, newStatus as "opened" | "received" | "declined");
+        // 退回的要把錢還回去，跟在聊天室裡一樣
+        if (targetMediaType === "transfer") settleTransfer(targetMsg, newStatus === "received");
+        else if (newStatus === "opened") claimRedPacket(targetMsg, charName);
+        else declineRedPacket(targetMsg, charName);
     }
     const walletSession = loadChatSessions().find(s => s.id === sessionId);
     if (walletSession && !walletSession.isGroup) recordCharMoneyAction(walletSession.contactId, actionType, targetMsg.mediaData);

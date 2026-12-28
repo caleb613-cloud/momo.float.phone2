@@ -751,6 +751,8 @@ function CommentList({
 }
 
 export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBusyChange }: XiaohongshuAppProps) {
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const [state, setState] = useState<XiaohongshuState>(() => loadXiaohongshuState());
   const [characters, setCharacters] = useState<Character[]>([]);
   const [selectedTab, setSelectedTab] = useState<XiaohongshuTabId>("home");
@@ -977,7 +979,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       setDebugRawOutput("");
       setDebugParseError(message);
     }
-    onNotice?.(message);
+    // 畫面開著就看中央那張，不再疊一條；放到背景生成的才跳提示
+    if (!visibleRef.current) onNotice?.(message);
   }
 
   function resolveAuthorAvatar(source: XiaohongshuAuthorType, authorId: string, authorName: string, seed: string): string {

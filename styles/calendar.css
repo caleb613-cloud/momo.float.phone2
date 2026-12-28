@@ -1500,6 +1500,16 @@
   z-index: 20;
 }
 
+/* 矮螢幕看月曆：「＋」移到角色列右邊，不壓在日期上 */
+@media (max-height: 700px) {
+  .calendar-app-shell:has(.calendar-month-scroll) {
+    & .calendar-fab-stack { top: calc(var(--page-header-safe-top, 48px) + var(--page-header-content-height, 42px) + 1px); bottom: auto; }
+    & .calendar-fab { width: 42px; height: 42px; border-radius: 14px; }
+    & .calendar-fab-menu { top: 50px; bottom: auto; transform-origin: top right; }
+    & .calendar-owner-strip { margin-right: 66px; }
+  }
+}
+
 .calendar-fab {
   width: 48px;
   height: 48px;

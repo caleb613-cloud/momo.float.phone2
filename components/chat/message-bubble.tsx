@@ -4,7 +4,8 @@ import { Fragment, useState, useEffect, useCallback, useRef, useMemo, memo } fro
 import { findCustomStickerByName, resolveCustomStickerUrl } from "@/lib/custom-sticker-storage";
 import { isMediaStoreRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
-import { ChatMessage, createOrGetSession, loadChatAppSettings, resolveMeetingInviteCardConfig, updateMessageMediaStatus, updateMessageMediaData } from "@/lib/chat-storage";
+import { claimRedPacket, declineRedPacket, settleTransfer } from "@/lib/chat-money";
+import { ChatMessage, createOrGetSession, loadChatAppSettings, resolveMeetingInviteCardConfig, updateMessageMediaData } from "@/lib/chat-storage";
 import { resolveContactCard } from "@/lib/contact-card";
 import { loadCharacters } from "@/lib/character-storage";
 import { CHAT_OPEN_SESSION_EVENT, dispatchOpenAddContact } from "@/lib/chat-notification-events";
@@ -1808,11 +1809,13 @@ interface MediaDetailModalProps {
     msg: ChatMessage;
     userName: string;
     groupSize?: number;
+    /** 發的人以外有幾個人能領（群紅包退回時用） */
+    eligible?: number;
     onAccept: (updatedMsg: ChatMessage, sysText: string, actionType: string) => void;
     onClose: () => void;
 }
 
-export function MediaDetailModal({ msg, userName, groupSize, onAccept, onClose }: MediaDetailModalProps) {
+export function MediaDetailModal({ msg, userName, eligible, onAccept, onClose }: MediaDetailModalProps) {
     const money = useMoneySymbol(msg.sessionId);
     const d = msg.mediaData;
     const isRedPacket = msg.mediaType === "red_packet";
@@ -1841,50 +1844,30 @@ export function MediaDetailModal({ msg, userName, groupSize, onAccept, onClose }
     const paymentDone = isPaid || isDeclined || d?.status === "canceled";
 
     // Can user act?
-    const canClaimRedPacket = isRedPacket && !isFromUser && !allClaimed && !isDeclined && !alreadyClaimed;
-    const canActTransfer = isTransfer && !isFromUser && !transferDone && isRecipient;
+    const canClaimRedPacket = isRedPacket && !isFromUser && !allClaimed && !isDeclined && !alreadyClaimed && !msg.isRetracted && !d?.declinedBy?.includes(userName);
+    const canActTransfer = isTransfer && !isFromUser && !transferDone && isRecipient && !msg.isRetracted;
     const canActPaymentRequest = isPaymentRequest && !isFromUser && !paymentDone;
 
-    // 拼手氣：隨機分配（二倍均值法）
-    const calcShare = (): number => {
-        const total = d?.amount || 0;
-        const claimedTotal = Object.values(claimedAmounts).reduce((s, v) => s + v, 0);
-        const remaining = total - claimedTotal;
-        const leftCount = totalRecipients - claimedBy.length;
-        if (leftCount <= 1) return Math.round(remaining * 100) / 100;
-        const max = (remaining / leftCount) * 2;
-        const share = Math.max(0.01, Math.random() * max);
-        return Math.round(Math.min(share, remaining - 0.01 * (leftCount - 1)) * 100) / 100;
-    };
-
+    // 已經被處理過（另一邊剛退回、收回）就只關掉，不再動錢
     const handleRedPacketAccept = () => {
-        const share = totalRecipients > 1 ? calcShare() : (d?.amount || 0);
-        const newClaimedBy = [...claimedBy, userName];
-        const newClaimedAmounts = { ...claimedAmounts, [userName]: share };
-        const newAllClaimed = newClaimedBy.length >= totalRecipients;
-        const newStatus = newAllClaimed ? "opened" as const : "pending" as const;
-        const updatedData = { ...d, status: newStatus, claimedBy: newClaimedBy, claimedAmounts: newClaimedAmounts };
-        updateMessageMediaData(msg.id, updatedData);
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}領取了${senderDisplay}的紅包，金額:${share}元`, "accept_red_packet");
+        const change = claimRedPacket(msg, userName, eligible);
+        if (!change) { onClose(); return; }
+        onAccept({ ...msg, mediaData: change.data }, `${userName}領取了${senderDisplay}的紅包，金額:${change.share}元`, "accept_red_packet");
     };
 
     const handleRedPacketDecline = () => {
-        const updatedData = { ...d, status: "declined" as const };
-        updateMessageMediaStatus(msg.id, "declined");
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}退回了${senderDisplay}的紅包`, "decline_red_packet");
+        const change = declineRedPacket(msg, userName, eligible);
+        if (!change) { onClose(); return; }
+        onAccept({ ...msg, mediaData: change.data }, `${userName}退回了${senderDisplay}的紅包`, "decline_red_packet");
     };
 
-    const handleTransferAccept = () => {
-        updateMessageMediaStatus(msg.id, "received");
-        const updatedData = { ...d, status: "received" as const };
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}領取了${senderDisplay}的轉帳`, "accept_transfer");
+    const settle = (accept: boolean) => {
+        const change = settleTransfer(msg, accept);
+        if (!change) { onClose(); return; }
+        onAccept({ ...msg, mediaData: change.data }, `${userName}${accept ? "領取" : "拒收"}了${senderDisplay}的轉帳`, accept ? "accept_transfer" : "decline_transfer");
     };
-
-    const handleTransferDecline = () => {
-        updateMessageMediaStatus(msg.id, "declined");
-        const updatedData = { ...d, status: "declined" as const };
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}拒收了${senderDisplay}的轉帳`, "decline_transfer");
-    };
+    const handleTransferAccept = () => settle(true);
+    const handleTransferDecline = () => settle(false);
 
     const handlePaymentRequestAccept = () => {
         const amount = Number(d?.amount ?? d?.paymentRequestAmountLabel ?? 0);
@@ -1939,6 +1922,7 @@ export function MediaDetailModal({ msg, userName, groupSize, onAccept, onClose }
     if (isRedPacket) {
         if (isDeclined) statusText = "已退回";
         else if (alreadyClaimed && userShare != null) statusText = `你領取了 ${money}${userShare.toFixed(2)}`;
+        else if (d?.declinedBy?.includes(userName)) statusText = "你退回了這個紅包";
         else if (allClaimed) statusText = "紅包已領完";
         else if (isFromUser) statusText = "你發出的紅包";
     } else {

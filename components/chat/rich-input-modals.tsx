@@ -1,5 +1,6 @@
 "use client";
 
+import { parseMoneyInput } from "@/lib/chat-money";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { CallSttWarningDialog, hideCallSttWarningPermanently, isCallSttWarningHidden } from "./call-stt-warning-dialog";
 import { isAndroidBrowser } from "./voice-input-platform";
@@ -107,11 +108,12 @@ export function RedPacketModal({ mode, isGroup, currencySymbol = "$", onSend, on
     // Brand-specific colors: WeChat red packet / transfer (CSS variables)
     const color = isRedPacket ? "var(--c-redpacket)" : "var(--c-transfer)";
 
+    const cnt = isRedPacket ? (isGroup ? Math.max(1, parseInt(count, 10) || 1) : 1) : undefined;
+    const money = parseMoneyInput(amount, cnt);
+
     const handleSend = () => {
-        const num = parseFloat(amount);
-        if (!num || num <= 0) return;
-        const cnt = isRedPacket ? (isGroup ? Math.max(1, parseInt(count, 10) || 1) : 1) : undefined;
-        onSend(num, label.trim() || defaultLabel, cnt);
+        if (!money.amount) return;
+        onSend(money.amount, label.trim() || defaultLabel, cnt);
     };
 
     return (
@@ -152,6 +154,7 @@ export function RedPacketModal({ mode, isGroup, currencySymbol = "$", onSend, on
                                 style={{ borderBottom: `2px solid ${color}` }}
                                         />
                         </div>
+                        {money.error && <p role="alert" className="ts-12 mt-1.5 text-center text-[var(--c-danger)]">{money.error}</p>}
                     </div>
                     {isRedPacket && isGroup && (
                         <div>
@@ -184,12 +187,12 @@ export function RedPacketModal({ mode, isGroup, currencySymbol = "$", onSend, on
                         >取消</button>
                         <button
                             onClick={handleSend}
-                            disabled={!parseFloat(amount)}
+                            disabled={!money.amount}
                             className="room-sheet-go flex-1 py-2.5 rounded-lg border-none ts-14 font-semibold"
                             style={{
-                                background: parseFloat(amount) ? color : "var(--c-icon)",
-                                color: parseFloat(amount) ? "#fff" : "var(--c-panel)",
-                                cursor: parseFloat(amount) ? "pointer" : "default",
+                                background: money.amount ? color : "var(--c-icon)",
+                                color: money.amount ? "#fff" : "var(--c-panel)",
+                                cursor: money.amount ? "pointer" : "default",
                             }}
                         >{isRedPacket ? "塞入紅包" : "確認轉帳"}</button>
                     </div>

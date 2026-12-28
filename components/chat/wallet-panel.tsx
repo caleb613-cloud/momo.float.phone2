@@ -313,8 +313,16 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
         .wallet-card-stack .cp-premium-bank-card {
           flex: 0 0 86%;
           min-width: 0;
+          min-height: max-content; /* 字放大也不裁掉 */
           cursor: grab;
           box-shadow: 0 16px 34px rgba(0, 0, 0, 0.26), inset 0 1px 1px rgba(255, 255, 255, 0.1);
+        }
+        @media (max-width: 380px) {
+          .wallet-card-stack .cp-premium-bank-card { padding: 14px 18px; }
+          .wallet-card-stack .cp-card-logo-mark svg { width: 16px; height: 16px; }
+          .wallet-card-stack .cp-card-bank-name { font-size: calc(11px * var(--app-text-scale, 1)); letter-spacing: .04em; }
+          .wallet-card-stack .cp-card-custom-label { flex: none; font-size: calc(9.5px * var(--app-text-scale, 1)); letter-spacing: .1em; white-space: nowrap; }
+          .wallet-card-stack .cp-card-number { font-size: calc(12.5px * var(--app-text-scale, 1)); letter-spacing: .03em; }
         }
         .wallet-card-stack .cp-premium-bank-card:active {
           cursor: grabbing;

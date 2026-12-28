@@ -41,6 +41,7 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
     const selectedChars = [...selectedIds]
         .map(id => chars.find(c => c.id === id))
         .filter(Boolean) as Character[];
+    const newFriends = selectedChars.filter(c => !friendIds.has(c.id));
 
     const userName = resolveUserIdentity(undefined, "group_chat")?.name || "我";
     const defaultName = isSpectator
@@ -71,7 +72,7 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                                                 )}
                                             </div>
                                             <span className="chat-contact-name">{char.name}</span>
-                                            {!friendIds.has(char.id) && <span className="chat-contact-name opacity-60">還沒加好友，建立時一起加</span>}
+                                            {!friendIds.has(char.id) && <span className="chat-contact-name opacity-60">未加好友</span>}
                                         </div>
                                     );
                                 })}
@@ -120,14 +121,18 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                                 </div>
                             ))}
                         </div>
+                        {newFriends.length > 0 && (
+                            <p className="w-full m-0 ts-12 text-[var(--c-text)] [overflow-wrap:anywhere]">
+                                建立時會一起加為好友：{newFriends.map(c => c.name).join("、")}
+                            </p>
+                        )}
                         <label
                             className="flex items-start gap-2 w-full cursor-pointer select-none"
-                            onClick={() => setIsSpectator(prev => !prev)}
                         >
                             <input
                                 type="checkbox"
                                 checked={isSpectator}
-                                onChange={() => {}}
+                                onChange={e => setIsSpectator(e.target.checked)}
                                 className="mt-[3px] shrink-0"
                             />
                             <span className="ts-13 text-[var(--c-text)]">

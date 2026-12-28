@@ -1100,6 +1100,10 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   const [glassPaintPass, setGlassPaintPass] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [activeApp, setActiveApp] = useState<DesktopIconId | null>(null);
+  // 從某個 App 去「角色」「設定」辦一件事：關掉那邊時回到原本的 App
+  const [comeBack, setComeBack] = useState<{ at: DesktopIconId; to: DesktopIconId } | null>(null);
+  const closeOrComeBack = () => { setComeBack(null); setActiveApp(comeBack && comeBack.at === activeApp ? comeBack.to : null); };
+  useEffect(() => { setComeBack(prev => prev && prev.at !== activeApp ? null : prev); }, [activeApp]);
   const [customApps, setCustomApps] = useState<InstalledCustomApp[]>([]);
   // 自定義 APP 桌面圖示樣式偏好（global = 忽略上傳圖示走全域效果）
   const [customAppIconStyles, setCustomAppIconStyles] = useState<Record<string, CustomAppIconStyle>>({});
@@ -1934,8 +1938,10 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   // Listen for mascot navigation events
   useEffect(() => {
     const onMascotNav = (e: Event) => {
-      const { app, mode } = (e as CustomEvent).detail ?? {};
+      const { app, mode, comeBack: back } = (e as CustomEvent).detail ?? {};
       setNotice(null);
+      const from = activeAppRef.current;
+      setComeBack(back && from && from !== app ? { at: app, to: from } : null);
       if (app === "desktop") setActiveApp(null);
       else if (app) {
         setActiveApp(app as DesktopIconId);
@@ -4167,7 +4173,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     if (activeApp === "characters") {
       return (
         <PhoneCharacterApp
-          onClose={() => setActiveApp(null)}
+          onClose={closeOrComeBack}
           onNotice={setNotice}
         />
       );
@@ -4176,7 +4182,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     if (activeApp === "settings") {
       return (
         <PhoneSettingsApp
-          onClose={() => setActiveApp(null)}
+          onClose={closeOrComeBack}
           onNotice={setNotice}
         />
       );
