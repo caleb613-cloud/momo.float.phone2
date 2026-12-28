@@ -40,6 +40,7 @@ import { StateValuesPanel } from "./state-values-panel";
 import { bypassReplyHoldOnce, holdReplyIfNeeded } from "@/lib/reply-hold";
 import { ReplyHoldBanner, useReplyHold } from "@/components/chat/reply-hold-banner";
 import { assessMood } from "@/lib/mood-tracker";
+import { groupExtrasOf, isGroupExtraId, onlyExtraWords, withExtras } from "@/lib/group-extras";
 import { claimRedPacket, declineRedPacket, findGroupMoney, isMoneyOpen, retractMessage, settleTransfer } from "@/lib/chat-money";
 import { recordCharMoney, recordCharMoneyAction, settleCharWalletSchedule } from "@/lib/char-wallet";
 import { usePresence } from "@/components/chat/now-moment-chip";
@@ -1925,6 +1926,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     // Flat array of group characters for components that need it
     const groupCharacters = useMemo(() => [...groupCharMap.values()], [groupCharMap]);
+    /** 群裡這句是誰說的：路人用他自己的頭像，不能拿角色的來頂 */
+    const groupSpeakerOf = (id: string, name?: string): { name: string; avatar?: string | null } | undefined => {
+        if (!isGroupExtraId(id)) return groupCharMap.get(id) || character || undefined;
+        return groupExtrasOf(session).find(item => item.id === id) ?? { name: name || "路人" };
+    };
     const groupCharacterNames = useMemo(() => groupCharacters.map(item => item.name).filter(Boolean).join("、"), [groupCharacters]);
 
     const activeRegexes = useMemo<RegexConfig[]>(() => {
@@ -2550,6 +2556,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
     // 每次都從存著的讀，避免 processGroupParts 迴圈裡好幾個人領取時用到舊的
     const handleGroupMoneyAction = (kind: "red_packet" | "transfer", accept: boolean, claimerName: string, ownerName?: string) => {
+        // 路人不能碰錢，角色替他寫也不算
+        if (groupExtrasOf(session).some(item => item.name === claimerName)) return;
         const target = findGroupMoney(loadChatMessages(session.id), kind, { claimer: claimerName, owner: ownerName, senderOf: moneySenderOf });
         if (!target) return;
         const change = kind === "transfer" ? settleTransfer(target, accept)
@@ -2560,6 +2568,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     };
 
     const handleGroupPaymentRequestAction = (action: "accept" | "decline", claimerName: string, ownerName?: string) => {
+        if (groupExtrasOf(session).some(item => item.name === claimerName)) return;
         const freshMessages = loadChatMessages(session.id);
         const targetMsg = [...freshMessages].reverse().find(m => {
             if (m.mediaType !== "payment_request" || m.mediaData?.status !== "pending") return false;
@@ -2666,7 +2675,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         for (const r of results) {
             throwIfGenerationStopped(guard);
             // 被踢出或禁言中的角色本輪不再發聲
-            if (!(session.participantIds || []).includes(r.characterId)) continue;
+            if (!(session.participantIds || []).includes(r.characterId) && !groupExtrasOf(session).some(item => item.id === r.characterId)) continue;
             if (isGroupMuted(session, r.characterId)) continue;
             const responseBatchId = createResponseBatchId();
             const { parts: rawParts, stateValues, freshStateValues, statusPanel, innerMonologue } = parseAIResponse(r.responseText, getCurrentStateForCharacter(r.characterId), { splitLines: true });
@@ -2976,7 +2985,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     };
 
     const hasKnownGroupSenderPrefix = (text: string) => {
-        return groupCharacters.some((groupCharacter) => {
+        return [...groupCharacters, ...groupExtrasOf(session)].some((groupCharacter) => {
             const escapedName = groupCharacter.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
             return new RegExp(`^\\[${escapedName}\\]:\\s*`, "m").test(text);
         });
@@ -3661,8 +3670,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                             streamParseFrameRef.current = window.requestAnimationFrame(() => {
                                 streamParseFrameRef.current = 0;
                                 if (!isCurrentGeneration()) return;
-                                const nameToId = new Map(groupCharacters.map(item => [item.name, item.id]));
-                                const rawParts = parseGroupChatResponse(streamAccumRef.current, nameToId, userIdentity?.name);
+                                const nameToId = withExtras(new Map(groupCharacters.map(item => [item.name, item.id])), session);
+                                const rawParts = onlyExtraWords(parseGroupChatResponse(streamAccumRef.current, nameToId, userIdentity?.name));
                                 const parts = rawParts
                                     .filter(item => item.responseText.trim())
                                     .map(item => ({
@@ -4029,8 +4038,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         streamParseFrameRef.current = window.requestAnimationFrame(() => {
                             streamParseFrameRef.current = 0;
                             if (!isCurrentGeneration()) return;
-                            const nameToId = new Map(groupCharacters.map(item => [item.name, item.id]));
-                            const rawParts = parseGroupChatResponse(streamAccumRef.current, nameToId, userIdentity?.name);
+                            const nameToId = withExtras(new Map(groupCharacters.map(item => [item.name, item.id])), session);
+                            const rawParts = onlyExtraWords(parseGroupChatResponse(streamAccumRef.current, nameToId, userIdentity?.name));
                             const parts = rawParts
                                 .filter(item => item.responseText.trim())
                                 .map(item => ({
@@ -4142,8 +4151,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     onNativeToolAssistantTurn: async ({ content, rawContent, reasoning, openRouterReasoningDetails, toolCalls }) => {
                         if (!isCurrentGeneration()) return;
                         savedGroupPart = true;
-                        const nameToId = new Map(groupCharacters.map(item => [item.name, item.id]));
-                        const visibleResults = parseGroupChatResponse(content, nameToId, userIdentity?.name)
+                        const nameToId = withExtras(new Map(groupCharacters.map(item => [item.name, item.id])), session);
+                        const visibleResults = onlyExtraWords(parseGroupChatResponse(content, nameToId, userIdentity?.name))
                             .filter(item => item.responseText.trim());
                         if (visibleResults.length > 0) {
                             await processGroupParts(visibleResults, setMessages, generationGuard, reasoning, { instantReveal: isSessionStreamingEnabled(session, true) });
@@ -5196,15 +5205,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             const firstRoundIndex = storedMessages.findIndex(msg => msg.id === roundMessages[0].id);
             const stateCutoff = storedMessages[firstRoundIndex];
 
-            const nameToId = new Map<string, string>();
-            groupCharacters.forEach((groupCharacter) => {
-                nameToId.set(groupCharacter.name, groupCharacter.id);
-            });
+            const nameToId = withExtras(new Map(groupCharacters.map(item => [item.name, item.id])), session);
+            // 已經拿掉的路人：這一輪原本有他的話就照認
+            for (const msg of roundMessages) if (isGroupExtraId(msg.senderCharacterId) && msg.senderName && !nameToId.has(msg.senderName)) nameToId.set(msg.senderName, msg.senderCharacterId!);
             if (!hasKnownGroupSenderPrefix(editedResponseContent)) {
                 showChatToast("群聊編輯內容需要保留 [角色名]: 字首");
                 return;
             }
-            const segments = parseGroupChatResponse(editedResponseContent, nameToId);
+            const segments = onlyExtraWords(parseGroupChatResponse(editedResponseContent, nameToId));
             if (segments.length === 0) {
                 showChatToast("沒有識別到可編輯的群聊成員字首");
                 return;
@@ -6551,7 +6559,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         isMultiSelectable, isMultiSelected, isBlacklistEventExpanded, voiceTextIds.has(msg.id),
                         msg.role === "user" && !!replyHold && Date.parse(msg.createdAt) >= replyHold.sinceMs,
                         session.isGroup ? session : null, session.isGroup, session.contactId, session.collapseBilingualTranslation,
-                        character, userIdentity, effectiveUserAvatar, groupCharMap, renderDisplayText, showTokenUsage,
+                        character, userIdentity, effectiveUserAvatar, groupCharMap, session.groupExtras, renderDisplayText, showTokenUsage,
                         statusRegionCfg.renderHtml, chatTimeDayKey, isMessageUnsaved(getStoredActionMessageId(msg)),
                     ];
 
@@ -6732,13 +6740,13 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                 <div className="chat-msg-avatar flex flex-col items-center gap-1 shrink-0">
                                                     {(() => {
                                                         const senderChar = session.isGroup && msg.senderCharacterId
-                                                            ? groupCharMap.get(msg.senderCharacterId) || character
+                                                            ? groupSpeakerOf(msg.senderCharacterId, msg.senderName)
                                                             : character;
                                                         return (
                                                             <>
                                                     <div onDoubleClick={() => {
                                                         const targetChar = session.isGroup && msg.senderCharacterId
-                                                            ? groupCharMap.get(msg.senderCharacterId) || character
+                                                            ? groupSpeakerOf(msg.senderCharacterId, msg.senderName)
                                                             : character;
                                                         if (targetChar) rowEvents.sendRichMessage("poke", { pokeTarget: targetChar.name });
                                                     }} className="w-[40px] h-[40px] rounded-[20px] bg-[var(--c-input)] overflow-hidden cursor-pointer">
@@ -6920,7 +6928,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         {session.isGroup && streamPreview.parts && streamPreview.parts.length > 0 ? (
                             /* 按空行定型：寫完的段落立即成為獨立氣泡（與最終拆條同規則），只有最後一段帶游標打字 */
                             streamPreview.parts.map((part, i) => {
-                                const senderChar = groupCharMap.get(part.characterId) || character;
+                                const senderChar = groupSpeakerOf(part.characterId, part.characterName);
                                 const isLastPart = i === (streamPreview.parts?.length ?? 0) - 1;
                                 return part.texts.map((segText, j) => {
                                     const isTyping = isLastPart && j === part.texts.length - 1;
