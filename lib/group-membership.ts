@@ -28,8 +28,10 @@ export function presenceIn(session: Pick<ChatSession, "memberChanges" | "partici
 
 /** 這一盒話題從頭到尾他都在場 */
 export function sawTopic(session: Pick<ChatSession, "id" | "memberChanges" | "participantIds">, characterId: string, name: string, box: { from: string; to: string }): boolean {
-  const present = presenceIn(session, loadChatMessages(session.id), characterId, name);
-  return present(box.from) && present(box.to);
+  const messages = loadChatMessages(session.id), present = presenceIn(session, messages, characterId, name);
+  // 頭尾都在還不夠：中間離開過，那一段他沒看到
+  return present(box.from) && present(box.to)
+    && !changesOf(session, messages, characterId, name).some(change => change.type === "leave" && change.at > box.from && change.at <= box.to);
 }
 
 /** 現在在群裡、或以前待過的群 */
