@@ -219,3 +219,37 @@ test("字型：註解不算、根層級後寫的生效、不認得的模式不�
     assert.equal(fontDecision(false, theme("", "A"), { "--float-type-mode": "unknown" }), "specified");
     assert.equal(fontDecision(false, theme("", "A"), { "--float-type-mode": "serif" }), "mode");
 });
+
+test("匯入後自己的桌布還在桌布庫，包裡的也加進去，不重複", async () => {
+    reset();
+    await assets.writeThemeAssetRecords([record("mine"), record("other"), record("shared")]);
+    assets.writeThemeProfile(profile({ wallpaperAssetId: "mine", wallpaperLibrary: ["mine", "other", "shared"] }));
+    const file = await pack(
+        { themeProfile: { wallpaperAssetId: "theirs", wallpaperLibrary: ["theirs", "shared"] }, desktop: {}, assets: [entry("theirs", "a.png"), entry("shared", "b.png")] },
+        { "a.png": "b", "b.png": "a" },
+    );
+    const first = await pkg.installThemePackageFile(file);
+    const second = await pkg.installThemePackageFile(file);
+    for (const result of [first, second]) {
+        assert.equal(result.themeProfile.wallpaperAssetId, "theirs");
+        assert.deepEqual([...result.themeProfile.wallpaperLibrary].sort(), ["mine", "other", "shared", "theirs"]);
+    }
+    assert.deepEqual(assets.readThemeProfile().wallpaperLibrary, second.themeProfile.wallpaperLibrary);
+});
+
+test("匯出只帶正在用的桌布，沒在用的不打包也不算缺，本機桌布庫不動（TH34）", async () => {
+    reset();
+    await assets.writeThemeAssetRecords([record("used"), record("idle"), record("icon"), record("frame")]);
+    widgets.saveDIYTemplates([{ ...template, bgAssetId: "frame" }]);
+    const mine = assets.writeThemeProfile(profile({ wallpaperAssetId: "used", wallpaperLibrary: ["idle", "used", "lost", "icon"], iconSkins: { chat: "icon" } }));
+    const { result, manifest } = await exported(snapshot(mine));
+    assert.deepEqual(manifest.themeProfile.wallpaperLibrary, ["used"]);
+    assert.deepEqual(manifest.assets.map((a: { id: string }) => a.id).sort(), ["frame", "icon", "used"]);
+    assert.equal(result.missingAssetCount, 0);
+    assert.deepEqual(assets.readThemeProfile().wallpaperLibrary, mine.wallpaperLibrary);
+
+    const none = await exported(snapshot({ wallpaperLibrary: ["idle"] }));
+    assert.deepEqual(none.manifest.themeProfile.wallpaperLibrary, []);
+    assert.equal(none.manifest.assets.some((a: { id: string }) => a.id === "idle"), false);
+    assert.equal(none.result.summary.hasWallpaper, false);
+});

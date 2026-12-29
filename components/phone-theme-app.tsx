@@ -688,7 +688,7 @@ export function PhoneThemeApp({
         >
           <div className="flex flex-col gap-4">
             <p className="ts-13 leading-relaxed text-[var(--c-text)]">
-              主題包會包含主題色、桌布、圖示、桌面元件、自訂元件，以及桌面圖示和元件位置。
+              主題包會包含主題色、目前使用的桌布、圖示、桌面元件、自訂元件，以及桌面圖示和元件位置。
             </p>
             <div className="grid grid-cols-2 gap-8 py-1">
               <button

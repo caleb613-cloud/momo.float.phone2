@@ -533,7 +533,12 @@ async function loadZip(file: File) {
 export async function createThemePackageBlob(input: CreateThemePackageInput): Promise<CreatedThemePackage> {
   const JSZip = (await import("jszip")).default;
   const zip = new JSZip();
-  const sourceProfile = normalizeThemeProfile(input.themeProfile);
+  const fullProfile = normalizeThemeProfile(input.themeProfile);
+  // 桌布庫是自己的收藏，包裡只帶正在用的那張
+  const sourceProfile = {
+    ...fullProfile,
+    wallpaperLibrary: fullProfile.wallpaperAssetId ? [fullProfile.wallpaperAssetId] : []
+  };
   const sourceTemplates = loadDIYTemplates();
   const referencedIds = collectPackageAssetIds(sourceProfile, sourceTemplates);
   const assetRecords = await readThemeAssetRecords(referencedIds);
@@ -631,7 +636,12 @@ export async function installThemePackageFile(file: File): Promise<InstalledThem
     if (packaged.has(id)) return renamed.get(id) ?? id;
     return local.has(id) || isDirectAssetUrl(id) ? id : null;
   };
-  const themeProfile = writeThemeProfile(mapProfileAssets(manifest.themeProfile, remap));
+  const imported = mapProfileAssets(manifest.themeProfile, remap);
+  // 桌布庫是併起來：自己上傳的留著，包裡的接在後面
+  const themeProfile = writeThemeProfile({
+    ...imported,
+    wallpaperLibrary: Array.from(new Set([...readThemeProfile().wallpaperLibrary, ...imported.wallpaperLibrary]))
+  });
   const incoming = manifest.desktop.diyTemplates.map((template) =>
     template.bgAssetId ? { ...template, bgAssetId: remap(template.bgAssetId) ?? undefined } : template
   );
