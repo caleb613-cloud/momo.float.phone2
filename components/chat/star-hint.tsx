@@ -15,5 +15,5 @@ export function StarHint({ messages, quiet, unsaved }: { messages: readonly Chat
   useEffect(() => { if (waiting && learned) rememberStarLearned(); }, [waiting, learned]);
   if (!waiting || learned) return null;
   const hidden = quiet || unsaved(waiting.id);
-  return <div className="chat-msg-rejected-note chat-star-hint" data-side="self" data-quiet={hidden ? "" : undefined} aria-hidden={hidden || undefined}>傳完按右下的星星，才會有回覆</div>;
+  return <div className="chat-star-hint" data-quiet={hidden ? "" : undefined} aria-hidden={hidden || undefined}><span className="chat-sys-msg">傳完按右下的星星，才會有回覆</span></div>;
 }

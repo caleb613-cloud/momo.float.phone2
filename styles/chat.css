@@ -1396,8 +1396,9 @@
   -webkit-user-select: none;
 }
 .chat-msg-rejected-note[data-side="self"] { text-align: end; padding-inline: 0 var(--room-trail, 8px); align-self: flex-end; }
-/* 新手提示：最後一則下面的一行小字。他開始回的時候只藏起來、位置留著，畫面才不會跳 */
-.chat-star-hint { margin: -8px 0 6px; }
+/* 新手提示：最後一則下面一顆系統提示，靠右對齊她的泡泡。他開始回的時候只藏起來、位置留著，畫面才不會跳 */
+.chat-star-hint { display: flex; justify-content: flex-end; margin: -8px 0 calc(6px + 16px * (var(--app-text-scale, 1) - 1)); padding-inline-end: var(--room-trail, 8px); }
+.chat-star-hint > .chat-sys-msg { cursor: default; }
 .chat-star-hint[data-quiet] { visibility: hidden; }
 .chat-msg-usage-note {
   align-self: flex-start;

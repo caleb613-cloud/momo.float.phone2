@@ -48,9 +48,9 @@ test("聊天室把每一種不該出現的情況都算進去", () => {
 test("那行字：他開始回只藏起來、位置留著；他回了才整行拿掉；學會了記一筆，什麼都不放", () => {
   let learned = false, saved = 0;
   const hint = mountFile("components/chat/star-hint.tsx", "StarHint", { "@/lib/star-hint": { waitsForStar, starHintLearned: () => learned, rememberStarLearned: () => { saved++; } } });
-  const mine = say("user"), draw = (messages: Msg[], quiet = false, unsaved = false) => hint.render({ messages, quiet, unsaved: () => unsaved }).map(node => [node.props.children, node.props["data-quiet"]]);
+  const mine = say("user"), draw = (messages: Msg[], quiet = false, unsaved = false) => hint.render({ messages, quiet, unsaved: () => unsaved }).filter(node => node.type === "div").map(node => [node.props.children.props.className, node.props.children.props.children, node.props["data-quiet"] === "" ? "藏" : "露"].join("｜"));
   const TEXT = "傳完按右下的星星，才會有回覆";
-  assert.deepEqual(draw([mine]), [[TEXT, undefined]]); assert.deepEqual(draw([mine], true), [[TEXT, ""]]); assert.deepEqual(draw([mine], false, true), [[TEXT, ""]]);
+  assert.deepEqual(draw([mine]), [`chat-sys-msg｜${TEXT}｜露`]); assert.deepEqual(draw([mine], true), [`chat-sys-msg｜${TEXT}｜藏`]); assert.deepEqual(draw([mine], false, true), [`chat-sys-msg｜${TEXT}｜藏`]);
   assert.deepEqual(draw([mine, say("assistant")]), []); assert.equal(saved, 0);
   learned = true; assert.deepEqual(draw([mine, say("assistant"), say("user")]), []); assert.equal(saved, 1);
 });
