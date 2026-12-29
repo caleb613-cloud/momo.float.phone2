@@ -105,6 +105,31 @@ function declarationItems(value: unknown, key: string): unknown[] {
   return [];
 }
 
+// 固定檔名（存在才讀）加上 manifest.resources 宣告的檔案，合併成一份清單
+function readDeclarations(
+  app: InstalledCustomApp,
+  filenames: string[],
+  declared: string[] | undefined,
+  key: string,
+  warnings: string[],
+): unknown[] {
+  const seen = new Set<string>();
+  const items: unknown[] = [];
+  for (const path of [...filenames, ...(declared ?? [])]) {
+    const filename = path.replace(/\\/g, "/").replace(/^\.?\//, "").replace(/^\/+/, "");
+    const lower = filename.toLowerCase();
+    if (!lower.endsWith(".json") || seen.has(lower)) continue;
+    seen.add(lower);
+    if (!filenames.includes(path) && !readDeclarationText(app, filename)) {
+      warnings.push(`找不到宣告的檔案 ${filename}，已跳過。`);
+      continue;
+    }
+    const parsed = parseJsonAsset(app, filename, warnings);
+    if (parsed) items.push(...declarationItems(parsed, key));
+  }
+  return items;
+}
+
 function sourceRef(raw: unknown, fallback: string, index: number): string {
   const record = asRecord(raw);
   return cleanText(record.id ?? record.identifier ?? record.name ?? fallback, 120) || `item-${index + 1}`;
@@ -112,6 +137,42 @@ function sourceRef(raw: unknown, fallback: string, index: number): string {
 
 function finalResourceId(app: InstalledCustomApp, kind: ImportKind, ref: string): string {
   return `custom_app_${cleanId(app.id)}_${kind}_${cleanId(ref) || "item"}`;
+}
+
+function hashText(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return hash.toString(36);
+}
+
+// 編號會濾掉中文，同一包裡不同名稱可能算出同一個編號。只有撞號時，名稱含非英數字元的那幾個
+// 才加上名稱雜湊；沒撞號和純英數的編號跟以前一樣。keep 用來挑出沿用原編號的那一個（已經存過的資料）。
+function distinctIds(
+  items: Array<{ base: string; ref: string }>,
+  keep?: (base: string, indexes: number[]) => number | undefined,
+): string[] {
+  const groups = new Map<string, number[]>();
+  items.forEach((item, index) => groups.set(item.base, [...(groups.get(item.base) ?? []), index]));
+  const ids = items.map(item => item.base);
+  for (const [base, indexes] of groups) {
+    if (new Set(indexes.map(index => items[index].ref)).size < 2) continue;
+    const foreign = indexes.filter(index => /[^\x00-\x7f]/.test(items[index].ref));
+    const kept = foreign.length === indexes.length ? keep?.(base, indexes) : undefined;
+    for (const index of foreign) {
+      if (kept !== undefined && items[index].ref === items[kept].ref) continue;
+      ids[index] = `${base}_${hashText(items[index].ref)}`;
+    }
+  }
+  return ids;
+}
+
+// 以前撞號只會存下一份：同名的那個沿用原編號（改過名就沿用給最後一個，和以前的覆蓋結果一致），重匯入不會變兩份
+function keepStored<T extends { id: string; name: string }>(stored: T[], items: Array<{ name: string }>) {
+  return (base: string, indexes: number[]): number | undefined => {
+    const old = stored.find(item => item.id === base);
+    if (!old) return undefined;
+    return indexes.find(index => items[index].name === old.name) ?? indexes[indexes.length - 1];
+  };
 }
 
 function customAppPromptPrefix(appId: string): string {
@@ -233,6 +294,8 @@ function removeAttachedPromptEntries(appId: string): number {
 function importPresets(app: InstalledCustomApp, raw: unknown, warnings: string[]): ImportedPresets {
   const refs = new Map<string, string>();
   const prompts: Prompt[] = [];
+  const sources: string[] = [];
+  const pendingRefs: Array<[unknown, number]> = [];
   declarationItems(raw, "presets").forEach((entry, index) => {
     const fallback = `${app.name} 預設 ${index + 1}`;
     const rawRecord = asRecord(entry);
@@ -240,13 +303,12 @@ function importPresets(app: InstalledCustomApp, raw: unknown, warnings: string[]
     if (promptEntry && !Array.isArray(rawRecord.prompts)) {
       const ref = sourceRef(entry, promptEntry.name, index);
       const identifier = customAppPromptIdentifier(app, ref, index);
+      for (const key of [ref, promptEntry.identifier, promptEntry.name]) pendingRefs.push([key, prompts.length]);
+      sources.push(ref);
       prompts.push({
         ...scopePromptForApp(app, promptEntry, rawRecord.tags, identifier),
         marker: false,
       });
-      rememberRef(refs, ref, identifier);
-      rememberRef(refs, promptEntry.identifier, identifier);
-      rememberRef(refs, promptEntry.name, identifier);
       return;
     }
 
@@ -256,20 +318,19 @@ function importPresets(app: InstalledCustomApp, raw: unknown, warnings: string[]
       return;
     }
     const ref = sourceRef(entry, parsed.name, index);
-    let firstIdentifier = "";
+    const firstIndex = prompts.length;
     parsed.prompts.forEach((prompt, promptIndex) => {
       const promptRef = `${ref}_${prompt.identifier || prompt.name || promptIndex + 1}`;
       const identifier = customAppPromptIdentifier(app, promptRef, prompts.length + promptIndex);
-      if (!firstIdentifier) firstIdentifier = identifier;
+      for (const key of [prompt.identifier, prompt.name]) pendingRefs.push([key, prompts.length]);
+      sources.push(promptRef);
       prompts.push(scopePromptForApp(app, prompt, rawRecord.tags, identifier));
-      rememberRef(refs, prompt.identifier, identifier);
-      rememberRef(refs, prompt.name, identifier);
     });
-    if (firstIdentifier) {
-      rememberRef(refs, ref, firstIdentifier);
-      rememberRef(refs, parsed.name, firstIdentifier);
-    }
+    for (const key of [ref, parsed.name]) pendingRefs.push([key, firstIndex]);
   });
+  distinctIds(prompts.map((prompt, index) => ({ base: prompt.identifier, ref: sources[index] })))
+    .forEach((identifier, index) => { prompts[index].identifier = identifier; });
+  for (const [key, index] of pendingRefs) rememberRef(refs, key, prompts[index].identifier);
   return {
     count: attachPromptEntriesToBuiltInPreset(app, prompts),
     refs,
@@ -293,6 +354,7 @@ function importRegexes(app: InstalledCustomApp, raw: unknown, warnings: string[]
 } {
   const refs = new Map<string, string>();
   const items: RegexConfig[] = [];
+  const sources: string[] = [];
   declarationItems(raw, "regexes").forEach((entry, index) => {
     const fallback = `${app.name} 正則 ${index + 1}`;
     const parsed = parseRegexFromJson(JSON.stringify(entry), fallback);
@@ -312,10 +374,15 @@ function importRegexes(app: InstalledCustomApp, raw: unknown, warnings: string[]
     scoped.updatedAt = now;
     if (!scoped.createdAt) scoped.createdAt = now;
     items.push(scoped);
-    rememberRef(refs, ref, id);
-    rememberRef(refs, scoped.name, id);
-    rememberRef(refs, id, id);
+    sources.push(ref);
   });
+  distinctIds(items.map((item, index) => ({ base: item.id, ref: sources[index] })), keepStored(loadRegexes(), items))
+    .forEach((id, index) => {
+      items[index].id = id;
+      rememberRef(refs, sources[index], id);
+      rememberRef(refs, items[index].name, id);
+      rememberRef(refs, id, id);
+    });
   return { items, refs };
 }
 
@@ -325,6 +392,7 @@ function importWorldBooks(app: InstalledCustomApp, raw: unknown, warnings: strin
 } {
   const refs = new Map<string, string>();
   const items: WorldBookConfig[] = [];
+  const sources: string[] = [];
   declarationItems(raw, "worldbooks").forEach((entry, index) => {
     const fallback = `${app.name} 世界書 ${index + 1}`;
     const parsed = parseWorldBookFromJson(JSON.stringify({ name: fallback, ...asRecord(entry) }));
@@ -342,10 +410,15 @@ function importWorldBooks(app: InstalledCustomApp, raw: unknown, warnings: strin
     parsed.updatedAt = now;
     if (!parsed.createdAt) parsed.createdAt = now;
     items.push(parsed);
-    rememberRef(refs, ref, id);
-    rememberRef(refs, parsed.name, id);
-    rememberRef(refs, id, id);
+    sources.push(ref);
   });
+  distinctIds(items.map((item, index) => ({ base: item.id, ref: sources[index] })), keepStored(loadWorldBooks(), items))
+    .forEach((id, index) => {
+      items[index].id = id;
+      rememberRef(refs, sources[index], id);
+      rememberRef(refs, items[index].name, id);
+      rememberRef(refs, id, id);
+    });
   return { items, refs };
 }
 
@@ -368,7 +441,13 @@ function normalizeDeclaredSlot(
   const record = asRecord(raw);
   const slot: BindingSlot = {};
   const presetRef = record.presetId ?? record.preset ?? record.presetName;
-  const presetId = resolveRef(presetRef, refs.presets);
+  let presetId = resolveRef(presetRef, refs.presets);
+  const declared = cleanText(presetRef, 160);
+  // APP 自帶的預設條目是掛在內建預設底下的：綁定要指向那份預設，不是條目編號
+  if (presetId && presetId !== declared) {
+    const presets = loadPresets();
+    presetId = presets.some(item => item.id === declared) ? declared : findBuiltInPreset(presets)?.id;
+  }
   if (presetId) slot.presetId = presetId;
   const regexRefs = stringArray(record.regexIds ?? record.regexes ?? record.regex);
   const regexIds = regexRefs.map(item => resolveRef(item, refs.regexes)).filter(Boolean) as string[];
@@ -425,15 +504,18 @@ function applyAppDefaultBinding(app: InstalledCustomApp, slot: BindingSlot): boo
 export function applyCustomAppRegistrations(app: InstalledCustomApp): CustomAppRegistrationSummary {
   if (typeof window === "undefined") return { ...EMPTY_SUMMARY };
   const warnings: string[] = [];
-  const presetsRaw = parseJsonAsset(app, "presets.json", warnings);
-  const regexRaw = parseJsonAsset(app, "regex.json", warnings);
-  const worldBooksRaw = parseJsonAsset(app, "worldbooks.json", warnings);
+  const declared = app.manifest.resources;
+  const presetsRaw = readDeclarations(app, ["presets.json"], declared?.presets, "presets", warnings);
+  const regexRaw = readDeclarations(app, ["regex.json", "regexes.json"], declared?.regexes, "regexes", warnings);
+  const worldBooksRaw = readDeclarations(app, ["worldbooks.json"], declared?.worldBooks, "worldbooks", warnings);
   const bindingsRaw = parseJsonAsset(app, "bindings.json", warnings);
 
   const presets = importPresets(app, presetsRaw, warnings);
   const regexes = importRegexes(app, regexRaw, warnings);
   const worldBooks = importWorldBooks(app, worldBooksRaw, warnings);
 
+  regexes.items = upsertById([], regexes.items);
+  worldBooks.items = upsertById([], worldBooks.items);
   if (regexes.items.length > 0) {
     saveRegexes(upsertById(loadRegexes(), regexes.items));
   }

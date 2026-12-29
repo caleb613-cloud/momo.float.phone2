@@ -14,6 +14,12 @@ function cleanId(value: unknown): string {
     .replace(/^-+|-+$/g, "");
 }
 
+function hashText(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return hash.toString(36);
+}
+
 function stringArray(value: unknown, maxLength = 120): string[] {
   if (!Array.isArray(value)) return [];
   return Array.from(new Set(value.map(item => cleanText(item, maxLength)).filter(Boolean)));
@@ -56,8 +62,11 @@ function addMinor(builder: GroupBuilder, tags: string[], label?: string): void {
   const key = tagKey(tags);
   if (builder.minorKeys.has(key)) return;
   builder.minorKeys.add(key);
+  let id = `${builder.id}_${cleanId(tags.join("_")) || builder.minors.length + 1}`;
+  // 中文會被編號濾掉而撞在一起：第一個沿用原編號，後面的加上標籤雜湊
+  if (builder.minors.some(minor => minor.id === id)) id = `${id}_${hashText(key)}`;
   builder.minors.push({
-    id: `${builder.id}_${cleanId(tags.join("_")) || builder.minors.length + 1}`,
+    id,
     label: cleanText(label, 80) || tagLabel(tags),
     tags,
   });
