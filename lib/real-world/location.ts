@@ -27,6 +27,7 @@ const FRESH_MS = 45 * 60 * 1000;
 export const TURN_BUDGET_MS = 5000;
 /** 這輪等不到新定位時，多舊以內的結果還能用 */
 export const TURN_STALE_MS = 10 * 60 * 1000;
+const NO_PERMISSION = "沒有定位權限，請到手機設定允許";
 /** 查地名的結果在記憶體裡重用多久、新座標離上次多近才重用 */
 export const LOOKUP_REUSE_MS = 10 * 60 * 1000;
 export const LOOKUP_REUSE_M = 50;
@@ -88,9 +89,9 @@ if (typeof window !== "undefined") {
 function setCurrent(next: LocationResult | null, rough = false): void {
   if (next?.kind === "fail") {
     lastFailure = { reason: next.reason, at: next.at };
-    // 失敗不蓋掉還在有效時間內的結果
+    // 失敗不蓋掉還在有效時間內的結果；權限被收回的話，先前的位置也不再用
     const kept = getLocationResult();
-    if (!kept || kept.kind === "fail") current = next;
+    if (next.reason === NO_PERMISSION || !kept || kept.kind === "fail") current = next;
   } else {
     current = next;
     if (next) {
@@ -142,7 +143,7 @@ export function getDevicePosition(timeoutMs = 15000, highAccuracy = true): Promi
         done = true;
         window.clearTimeout(guard);
         if (err.code === 1) declined = true;
-        reject(new Error(err.code === 1 ? "沒有定位權限，請到手機設定允許" : err.code === 3 ? "定位逾時" : "暫時拿不到定位"));
+        reject(new Error(err.code === 1 ? NO_PERMISSION : err.code === 3 ? "定位逾時" : "暫時拿不到定位"));
       },
       { enableHighAccuracy: highAccuracy, timeout: timeoutMs, maximumAge: 0 },
     );
@@ -274,7 +275,7 @@ export function locateOnForeground(): Promise<LocationResult | null> {
     if (stale()) return current;
     if (perm === "granted") declined = false;
     if (perm === "denied" || (declined && perm !== "granted")) {
-      setCurrent(failed(new Error("沒有定位權限，請到手機設定允許")));
+      setCurrent(failed(new Error(NO_PERMISSION)));
       return current;
     }
     let got: LocationResult | null = null;
@@ -334,7 +335,7 @@ function startJob(opts: { background?: boolean; fresh?: boolean; deadlineAt: num
     const stale = () => gen !== generation || job !== created || !stillEnabled();
     let result: LocationResult;
     try {
-      if (perm === "denied") throw new Error("沒有定位權限，請到手機設定允許");
+      if (perm === "denied") throw new Error(NO_PERMISSION);
       const pos = await getDevicePosition();
       if (stale()) return current;
       result = await resolvePosition(pos, gen, opts.fresh === true);

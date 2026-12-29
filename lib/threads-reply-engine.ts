@@ -93,7 +93,7 @@ export async function generateThreadsReply(
   const name = character.name?.trim() || "角色";
   const identityLines = formatUserIdentityLines(identity, userName);
   // 最近的私聊：貼文常接著私聊裡聊過的事（例如考試），回覆要對得上
-  const recentLines = recentPrivateChat(character.id, { char: name, user: userName }, 10, 160).map(line => line.text);
+  const recentLines = recentPrivateChat(character.id, { char: name, user: userName }, 10, 160, undefined, true).map(line => line.text);
   // 每則照長度截斷時可能切在表情中間，半個字元拿掉
   const recent = recentLines.join("\n").replace(/\p{Surrogate}/gu, "");
   const worldSetting = buildAppWorldSetting(character.id, "threads", [postText, recent, coreText, longTermText].filter(Boolean).join("\n"), { char: name, user: userName },
