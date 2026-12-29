@@ -1794,7 +1794,8 @@ function shouldRunRule(
     const po = rule.promptOnly === true;
     const fires =
         (md && isMarkdown) ||
-        (po && isPrompt) ||
+        // 只勾「僅歷史訊息」：聊天紀錄只有送出去時才拿得到，等同只改送給他的內容
+        ((po || (rule.historyOnly === true && !md)) && isPrompt) ||
         (!md && !po && !isMarkdown && !isPrompt);
     if (!fires) return false;
 

@@ -1271,12 +1271,16 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
     },
 ];
 
+/** 只有寫入記憶會真的等她按同意；其他能力一直都是直接做，沒有「執行前確認」 */
+export const canAskFirst = (id: string): boolean => id === MEMORY_WRITE_CAPABILITY_ID;
+
 export function loadInternalCapabilities(): InternalCapabilityConfig[] {
     if (typeof window === "undefined") return BUILTIN_INTERNAL_CAPABILITIES.map(item => ({ ...item }));
     try {
         const raw = kvGet(INTERNAL_CAPABILITIES_KEY);
         const items: InternalCapabilityConfig[] = raw ? JSON.parse(raw) : [];
-        return ensureBuiltinInternalCapabilities(items);
+        // 以前選過「執行前確認」的照實際行為當成自動
+        return ensureBuiltinInternalCapabilities(items).map(item => item.mode === "confirm" && !canAskFirst(item.id) ? { ...item, mode: "auto" } : item);
     } catch {
         return ensureBuiltinInternalCapabilities([]);
     }
