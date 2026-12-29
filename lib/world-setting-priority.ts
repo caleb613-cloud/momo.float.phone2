@@ -26,6 +26,7 @@ const NO_MEET_VIEWS = new Set<WorldView>(["ai_self", "parallel", "aware_fiction"
 /**
  * 私聊要不要附上「可以邀請線下見面」的邀請卡規則。
  * 不能見面、或世界觀說無法見面而使用者沒另選見面方式時不附，免得和世界觀互相矛盾。
+ * 平行、架空選「特殊方式」也不附：聊天裡見不到、不能約，要用她寫的方式才見得到。
  */
 export function meetingInviteAllowed(characterId: string): boolean {
     try {
@@ -33,7 +34,7 @@ export function meetingInviteAllowed(characterId: string): boolean {
         if (!ch) return true;
         if (ch.worldView === "ai_self") return false;
         if (ch.meetMode === "no") return false;
-        if (!ch.meetMode && NO_MEET_VIEWS.has(ch.worldView)) return false;
+        if ((!ch.meetMode || ch.meetMode === "special") && NO_MEET_VIEWS.has(ch.worldView)) return false;
         return true;
     } catch {
         return true;

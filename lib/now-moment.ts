@@ -25,6 +25,7 @@ import { formatZonedChineseDateTime, getSystemTimeZone, normalizeTimeZone } from
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { loadRealWorldSettings } from "./real-world/types";
+import { getMeetMode } from "./real-world/relationship";
 import { readWeatherCache } from "./real-world/weather";
 import { fillCardNames } from "./user-macro";
 
@@ -43,7 +44,9 @@ const AFTER_MEET_WINDOW_MS = 1 * 60 * 60 * 1000;
 export function resolveAfterOffline(input: { characterId: string; texting: boolean; offlineAt: number; lastAt: number; nowMs: number }): "meet" | "together" | null {
   const { characterId, texting, offlineAt, lastAt, nowMs } = input;
   if (texting || offlineAt > nowMs || !(offlineAt > lastAt) || nowMs - offlineAt >= AFTER_MEET_WINDOW_MS) return null;
-  return !offlineNoMeeting(characterId) && meetingInviteAllowed(characterId) ? "meet" : "together";
+  // 特殊方式只是聊天裡不能約：線下那段照舊算見到（有寫描述的由 offlineNoMeeting 決定）
+  const canMeet = meetingInviteAllowed(characterId) || getMeetMode(characterId).mode === "special";
+  return !offlineNoMeeting(characterId) && canMeet ? "meet" : "together";
 }
 
 /** 剛結束線下時給旁白的那句。 */
