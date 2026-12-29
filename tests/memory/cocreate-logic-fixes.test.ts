@@ -134,3 +134,33 @@ test("模型刪章重排的時候，同時手動改別章：改的字留著，�
     const out = mergeCoCreateInBackground(stored, sent, written);
     assert.deepEqual(out.chapters.map(c => [c.num, c.content]), [["01", "手動改的"], ["02", "03"]]);
 });
+
+const three = () => {
+    const s = make("甲");
+    for (const content of ["乙", "丙"]) s.chapters.push({ ...db.createNextCoCreateChapter(s.chapters), content });
+    return s;
+};
+const drop = (s: any, i: number) => ({ ...s, chapters: db.reindexCoCreateChapters(s.chapters.filter((_: any, at: number) => at !== i)) });
+const seen = (s: any) => s.chapters.map((c: any) => `${c.num} ${c.content}`);
+
+test("等搭檔寫的時候刪掉前面的章，搭檔追加的字留著，章號照現在的", async () => {
+    const { mergeCoCreateInBackground: merge } = await import("../../lib/cocreate-keep");
+    const sent = three();
+    const written = go(sent, "追加", "章節/02/正文", { content: "新" }).session;
+    assert.match(written.chapters[1].content, /新/);
+    assert.deepEqual(seen(merge(drop(sent, 0), sent, written)), [`01 ${written.chapters[1].content}`, "02 丙"]);
+    // 兩邊各刪一章，剩下的照順序接
+    assert.deepEqual(seen(merge(drop(sent, 1), sent, go(sent, "刪除", "章節/01").session)), ["01 丙"]);
+});
+
+test("搭檔刪的那章同時被手動改過：留著，後面的章號往後排，不重複", async () => {
+    const { mergeCoCreateInBackground: merge } = await import("../../lib/cocreate-keep");
+    const sent = three();
+    const stored = { ...sent, chapters: sent.chapters.map((c, i) => i ? c : { ...c, content: "甲改過" }) };
+    const out = merge(stored, sent, go(sent, "刪除", "章節/01").session);
+    assert.deepEqual(seen(out), ["01 甲改過", "02 乙", "03 丙"]);
+    assert.deepEqual(out.chapters.map(c => c.titleEn), sent.chapters.map(c => c.titleEn));
+    // 兩邊同時各加一章，也不同號
+    const add = (s: any, content: string) => ({ ...s, chapters: [...s.chapters, { ...db.createNextCoCreateChapter(s.chapters), content }] });
+    assert.deepEqual(seen(merge(add(sent, "她的"), sent, add(sent, "搭檔的"))).slice(3), ["04 她的", "05 搭檔的"]);
+});

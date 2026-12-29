@@ -29,6 +29,16 @@ function addNew<T extends { id: string }>(stored: readonly T[], sent: readonly T
   return [...stored, ...written.filter((item) => !known.has(item.id) && !handled.has(item.id))];
 }
 
+type Chapter = CoCreateSession["chapters"][number];
+const AUTO_TITLE = /^CHAPTER\s+\d+$/i;
+/** 換章號：自動取的英文標題跟著換 */
+const renumber = (chapter: Chapter, num: string): Chapter => chapter.num === num ? chapter
+  : { ...chapter, num, titleEn: AUTO_TITLE.test(chapter.titleEn || "") ? `CHAPTER ${num}` : chapter.titleEn };
+/** 只看內容，不看章號：刪了別章重排不算改過這一章 */
+const chapterBody = (chapter: Chapter) => ({ ...chapter, num: "", updatedAt: "", titleEn: AUTO_TITLE.test(chapter.titleEn || "") ? "" : chapter.titleEn });
+const ordinal = (index: number) => String(index + 1).padStart(2, "0");
+const inOrder = (chapters: readonly Chapter[]) => chapters.every((chapter, index) => chapter.num === ordinal(index));
+
 /**
  * 寫完（或寫到一半）要合進現在這份：這次真的改到的欄位和章節才寫進去，其他照現在的。
  * 同一章兩邊都改過時留她改的。earlier 是這次已經套過的中間版本，跟它一樣就不算她改的。
@@ -50,20 +60,23 @@ export function mergeCoCreateInBackground(stored: CoCreateSession, sent: CoCreat
   next.revisions = lists<CoCreateSession["revisions"][number]>("revisions", 80);
   next.toolArtifacts = lists<CoCreateSession["toolArtifacts"][number]>("toolArtifacts", 20);
   const now = new Map(written.chapters.map((chapter) => [chapter.id, chapter]));
-  const unchanged = (chapter: CoCreateSession["chapters"][number]) => versions.some((version) => same(chapter, version.chapters.find((item) => item.id === chapter.id)));
+  const versionsOf = (id: string) => versions.flatMap((version) => version.chapters.filter((item) => item.id === id));
   const sentIds = new Set(sent.chapters.map((chapter) => chapter.id));
   const chapters = stored.chapters.flatMap((chapter) => {
-    const theirs = now.get(chapter.id);
-    if (!unchanged(chapter)) {
-      // 刪了別章、後面重排：她沒動過的章號跟著換，才不會兩章同一個號碼
-      const moved = theirs && versions.some((version) => version.chapters.some((item) => item.id === chapter.id && item.num === chapter.num));
-      return [moved ? { ...chapter, num: theirs.num } : chapter];
+    const theirs = now.get(chapter.id), before = versionsOf(chapter.id);
+    if (!before.some((item) => same(chapterBody(chapter), chapterBody(item)))) {
+      // 刪了別章、後面重排：她沒動過的章號跟著換
+      return [theirs && before.some((item) => item.num === chapter.num) ? renumber(chapter, theirs.num) : chapter];
     }
     // 這次動作刪掉的章節
     if (!theirs) return sentIds.has(chapter.id) ? [] : [chapter];
-    return [theirs];
+    // 等的時候她刪了別章，章號照現在的
+    return [before.some((item) => item.num === chapter.num) ? theirs : renumber(theirs, chapter.num)];
   });
   const added = written.chapters.filter((chapter) => !sentIds.has(chapter.id) && !stored.chapters.some((item) => item.id === chapter.id)
     && !earlier.some((version) => version.chapters.some((item) => item.id === chapter.id)));
-  return { ...next, chapters: [...chapters, ...added] };
+  const all = [...chapters, ...added];
+  // 兩邊都照順序編號的，或合起來有兩章同號，就照現在的順序重編
+  const reorder = (inOrder(stored.chapters) && inOrder(written.chapters)) || new Set(all.map((chapter) => chapter.num)).size < all.length;
+  return { ...next, chapters: reorder ? all.map((chapter, index) => renumber(chapter, ordinal(index))) : all };
 }
