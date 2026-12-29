@@ -27,6 +27,7 @@ import { orderCharacters } from "@/lib/character-view";
 import { collectCharacterWorldBooks, countCardWorldBooks, readCardWorldBooks, restoreCharacterWorldBooks, type CardWorldBook } from "@/lib/character-worldbook-transfer";
 import { createWorldBook } from "@/lib/settings-storage";
 import { generateBriefPersonaText, isBriefPersonaStale } from "@/lib/brief-persona";
+import { noticeRoutineAfterEdit } from "@/lib/char-routine";
 import { findNpcNameClashes, generateSupportingCharacters, materializeSupportingCharacter, type GeneratedSupportingCharacter } from "@/lib/npc-generator";
 import {
   addCharacterWorldRelation,
@@ -291,8 +292,10 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
 
   function updateChars(edited: Character[]) {
     const next = mergeCharacterEdits(characters, edited, loadCharacters(), charactersCleared());
+    const before = loadCharacters().map(item => ({ ...item }));
     setCharacters(next);
     saveCharacters(next);
+    noticeRoutineAfterEdit(before, next);
     // 角色增刪會影響世界成員歸屬（normalize），同步重新整理分組
     setWorldGroups(loadCharacterWorldGroups());
   }

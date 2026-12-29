@@ -2563,8 +2563,10 @@ async function handleUpdateCharacterField(args: Record<string, unknown>, ctx: Ma
     backupIds.add(chars[idx].id);
 
     char.updatedAt = now;
+    const before = chars[idx];
     chars[idx] = char as typeof chars[number];
     saveCharacters(chars);
+    (await import("./char-routine")).noticeRoutineAfterEdit([before], [chars[idx]]);
     return {
         name: "更新角色欄位",
         success: true,

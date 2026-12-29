@@ -85,6 +85,20 @@ export function saveCharRoutine(characterId: string, routine: CharRoutine | null
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(CHAR_ROUTINE_UPDATED_EVENT));
 }
 
+/** 改了人設，作息不會跟著換（重排要用一次 API）：設過作息的提醒一句，換不換由她決定 */
+export function noticeRoutineAfterEdit(before: readonly Character[], after: readonly Character[]): void {
+  if (typeof window === "undefined") return;
+  const old = new Map(before.map(item => [item.id, item]));
+  const text = (item: Character) => `${item.persona?.trim() ?? ""}\n${item.personality?.trim() ?? ""}`;
+  const changed = after.filter(item => old.has(item.id) && text(old.get(item.id)!) !== text(item)).filter(item => {
+    const routine = loadCharRoutine(item.id);
+    return Boolean(routine && (routine.sleepStart || routine.busy.length));
+  });
+  if (!changed.length) return;
+  const who = changed.length > 1 ? `${changed[0].name}等 ${changed.length} 位` : changed[0].name || "他";
+  window.dispatchEvent(new CustomEvent("global-notice", { detail: `人設改了，${who}的作息還是原本的，要換就到「現實世界」的角色頁更新` }));
+}
+
 // ── 時間計算（角色時區） ──────────────────────────────────────────────
 const DOW: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
