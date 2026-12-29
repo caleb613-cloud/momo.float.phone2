@@ -125,6 +125,7 @@ import { stripFeelingMark } from "./feeling-mark";
 import { buildLiveNowPromptLine } from "./now-moment";
 import { simulatesTyping } from "./typing-speed";
 import { buildReplyCountRule } from "./reply-count";
+import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { usedOpeningsText } from "./proactive-openings";
 import { buildOpenerHint, buildRhythmHint } from "./chat-rhythm";
 import { todayLines } from "./date-anchors";
@@ -2818,17 +2819,18 @@ export async function buildChatPromptMessages(
         : usesNativeActions
             ? webBrowsingRules(enabledTools)
             : formatToolsForPrompt(enabledTools);
+    const languageClues = { speakers: [character], user: userIdentity, books: worldBooks, history: historyForPrompt };
     const chatBilingualInstruction = !session.isGroup
-        ? buildChatBilingualInstruction(session.bilingualTranslationEnabled !== false, "single", session.bilingualTranslationPrompt)
+        ? slimBilingualRule(buildChatBilingualInstruction(session.bilingualTranslationEnabled !== false, "single", session.bilingualTranslationPrompt), "chat", languageClues)
         : "";
     // 狀態區宏：按會話配置解析（native=原文/off=空/custom=契約）；群聊條目不含宏，不受影響
     const statusRegionCfg = getStatusRegionConfig(session.id);
     const offlineBilingualInstruction = !session.isGroup
-        ? buildOfflineBilingualInstruction(
+        ? slimBilingualRule(buildOfflineBilingualInstruction(
             session.bilingualTranslationEnabled !== false,
             "single",
             session.offlineBilingualTranslationPrompt,
-        )
+        ), "offline", languageClues)
         : "";
 
     const llmMessages = assemblePromptPayload({
@@ -2955,6 +2957,7 @@ export async function buildChatPromptMessages(
     if (!proactiveTurn && !isOfflineMode) appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt, effectiveAppTags);
     // 用詞和口氣：線上接在回話前的提醒後面，線下接在這一輪的寫法後面；後面又接了別的就移到最後
     withChatTone(llmMessages);
+    slimChatPrompt(llmMessages, { blacklisted: session.isBlacklisted === true });
     recordPromptSplit(llmMessages, character.name);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled, privateTail: session.isGroup ? undefined : privateTail };

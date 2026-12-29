@@ -23,8 +23,8 @@ test("出廠三個地方都用同一套要求，正文篇幅不縮；存著的�
     assert.equal(adaptPresetFactoryText(`開頭\n${legacy}\n結尾`), `開頭\n${fresh}\n結尾`);
     assert.equal(adaptPresetFactoryText(`${legacy.slice(0, -3)}我改過`), `${legacy.slice(0, -3)}我改過`);
   }
-  assert.match(factory("chat_offline_format"), /正文照寫法不寫出來的感受，只寫在這裡/);
-  assert.doesNotMatch(factory("group_chat_offline_format"), /只寫在這裡/, "群聊每個成員都會讀到，不寫別人看不出來的");
+  assert.match(factory("chat_offline_format"), /正文沒寫到的也寫在這裡/);
+  assert.doesNotMatch(factory("group_chat_offline_format"), /寫在這裡/, "群聊每個成員都會讀到，不寫別人看不出來的");
 });
 
 test("超過 800 字：最後一句寫完再停，放寬到 1200；那句太長就退前一個句尾；整段沒有句尾才照字數切", () => {

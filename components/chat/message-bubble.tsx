@@ -4,6 +4,7 @@ import { Fragment, useState, useEffect, useCallback, useRef, useMemo, memo } fro
 import { findCustomStickerByName, resolveCustomStickerUrl } from "@/lib/custom-sticker-storage";
 import { isMediaStoreRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
+import { senderNameNow } from "@/lib/group-sender-name";
 import { claimRedPacket, declineRedPacket, settlePaymentRequest, settleTransfer } from "@/lib/chat-money";
 import { ChatMessage, createOrGetSession, loadChatAppSettings, resolveMeetingInviteCardConfig } from "@/lib/chat-storage";
 import { resolveContactCard } from "@/lib/contact-card";
@@ -44,6 +45,8 @@ interface MessageBubbleProps {
     msg: ChatMessage;
     onUpdate?: (updated: ChatMessage) => void;
     charName?: string;
+    /** 群裡說這句的人現在的名字（訊息裡存的是當時的） */
+    senderName?: string;
     userName?: string;
     onSystemMessage?: (text: string) => void;
     groupSize?: number;
@@ -97,7 +100,7 @@ function PluginKindBubble({ msg, kind }: { msg: ChatMessage; kind: string }) {
  * Renders a message bubble based on its mediaType.
  * Falls back to ReactMarkdown for plain text messages.
  */
-export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charName, userName, onSystemMessage, groupSize, onShowDetail, characterId, onMusicPlay, onActionSelect, onMeetingInviteAction, displayContent, defaultTranslationExpanded = false }: MessageBubbleProps) {
+export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charName, senderName, userName, onSystemMessage, groupSize, onShowDetail, characterId, onMusicPlay, onActionSelect, onMeetingInviteAction, displayContent, defaultTranslationExpanded = false }: MessageBubbleProps) {
     switch (msg.mediaType) {
         case "red_packet":
             return <RedPacketBubble msg={msg} charName={charName} userName={userName} groupSize={groupSize} onShowDetail={onShowDetail} />;
@@ -108,9 +111,9 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         case "contact_card":
             return <ContactCardBubble msg={msg} characterId={characterId} />;
         case "payment_request":
-            return <PaymentRequestBubble msg={msg} charName={charName} userName={userName} onShowDetail={onShowDetail} />;
+            return <PaymentRequestBubble msg={msg} charName={charName} senderName={senderName} userName={userName} onShowDetail={onShowDetail} />;
         case "app_card":
-            return <AppCardBubble msg={msg} characterId={characterId} characterName={msg.senderName || charName} />;
+            return <AppCardBubble msg={msg} characterId={characterId} characterName={senderName || msg.senderName || charName} />;
         case "image":
             return <ImageBubble msg={msg} onUpdate={onUpdate} characterId={characterId} />;
         case "location":
@@ -172,6 +175,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         if (prev.msg.mediaUrl !== next.msg.mediaUrl) return false;
     }
     if (prev.charName !== next.charName) return false;
+    if (prev.senderName !== next.senderName) return false;
     if (prev.userName !== next.userName) return false;
     if (prev.groupSize !== next.groupSize) return false;
     if (prev.characterId !== next.characterId) return false;
@@ -918,8 +922,8 @@ function TransferBubble({ msg, charName, userName, onShowDetail }: {
 
 // ── Payment Request ─────────────────────────────
 
-function PaymentRequestBubble({ msg, charName, userName, onShowDetail }: {
-    msg: ChatMessage; charName?: string; userName?: string;
+function PaymentRequestBubble({ msg, charName, senderName, userName, onShowDetail }: {
+    msg: ChatMessage; charName?: string; senderName?: string; userName?: string;
     onShowDetail?: (msg: ChatMessage) => void;
 }) {
     const money = useMoneySymbol(msg.sessionId);
@@ -927,7 +931,7 @@ function PaymentRequestBubble({ msg, charName, userName, onShowDetail }: {
     const status = d?.status;
     const isPaid = status === "paid";
     const isDeclined = status === "declined";
-    const requester = msg.role === "user" ? (userName || "你") : (msg.senderName || charName || "對方");
+    const requester = msg.role === "user" ? (userName || "你") : (senderName || msg.senderName || charName || "對方");
     const amount = typeof d?.amount === "number" ? amountText(d.amount) : d?.paymentRequestAmountLabel || "0.00";
     const itemsText = d?.paymentRequestItemsText || (d?.paymentRequestItems || [])
         .map(item => `${item.title}/${item.detail}/${item.priceLabel}/${item.quantityLabel}`)
@@ -1835,7 +1839,7 @@ export function MediaDetailModal({ msg, userName, eligible, onAccept, onClose }:
     if (!isRedPacket && !isTransfer && !isPaymentRequest) return null;
 
     const isFromUser = msg.role === "user";
-    const senderDisplay = isFromUser ? userName : (d?.senderName || msg.senderName || "對方");
+    const senderDisplay = isFromUser ? userName : ((d?.senderName === msg.senderName ? undefined : d?.senderName) || senderNameNow(msg) || "對方");
 
     // ── Red packet state ──
     const claimedBy = d?.claimedBy || [];

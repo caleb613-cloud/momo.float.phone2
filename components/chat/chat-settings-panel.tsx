@@ -218,6 +218,7 @@ import { MessageBubble, isStandaloneHtmlPreviewContent } from "./message-bubble"
 import { ScreenEffectSettingsModal } from "./screen-effect-settings-modal";
 import { GroupExtrasSection } from "./group-extras-section";
 import { groupExtrasOf, isGroupExtraId } from "@/lib/group-extras";
+import { senderNameNow } from "@/lib/group-sender-name";
 
 type ChatSettingsPanelProps = {
     /** 使用者自己放的背景圖；有的話鋪這張，不鋪天空 */
@@ -994,7 +995,7 @@ export function ChatSettingsPanel({
             : character;
         const senderName = msg.role === "user"
             ? "我"
-            : (session.isGroup ? (msg.senderName || senderChar?.name || characterName) : characterName);
+            : (session.isGroup ? (senderNameNow(msg) || senderChar?.name || characterName) : characterName);
         const isSystemMessage = resultRole === "system";
         const isStandaloneHtmlPreview = !msg.mediaType && isStandaloneHtmlPreviewContent(msg.content);
         const isMediaBubble = (msg.mediaType && SEARCH_MEDIA_BUBBLE_TYPES.has(msg.mediaType)) || isStandaloneHtmlPreview;

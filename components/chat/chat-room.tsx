@@ -46,6 +46,7 @@ import { bypassReplyHoldOnce, holdReplyIfNeeded } from "@/lib/reply-hold";
 import { ReplyHoldBanner, useReplyHold } from "@/components/chat/reply-hold-banner";
 import { assessMood } from "@/lib/mood-tracker";
 import { groupExtrasOf, isGroupExtraId, onlyExtraWords, withExtras } from "@/lib/group-extras";
+import { senderNameNow } from "@/lib/group-sender-name";
 import { claimRedPacket, declineRedPacket, findGroupMoney, findSeenMoney, isRefundStuck, REFUND_STUCK, refundDeletedMoney, retractMessage, settleTransfer } from "@/lib/chat-money";
 import { recordCharMoney, recordCharMoneyAction, settleCharWalletSchedule } from "@/lib/char-wallet";
 import { usePresence } from "@/components/chat/now-moment-chip";
@@ -1945,6 +1946,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [session.id, offlineMode]);
 
+    const [charactersRevision, setCharactersRevision] = useState(0);
     // Group chat: map of characterId → Character for quick lookup
     const groupCharMap = useMemo(() => {
         if (!session.isGroup) return new Map<string, Character>();
@@ -1955,7 +1957,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (c) map.set(id, c);
         }
         return map;
-    }, [session.isGroup, session.participantIds]);
+        // charactersRevision：角色改名、換頭像時重讀，每一列也跟著重畫
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [session.isGroup, session.participantIds, charactersRevision]);
 
     // Flat array of group characters for components that need it
     const groupCharacters = useMemo(() => [...groupCharMap.values()], [groupCharMap]);
@@ -2120,6 +2124,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const refreshAvatars = () => {
             const latestCharacter = loadCharacters().find(item => item.id === session.contactId) || null;
             setCharacter(latestCharacter);
+            setCharactersRevision(value => value + 1);
             setUserIdentity(resolveUserIdentity(session.contactId, "chat"));
         };
         window.addEventListener(CHARACTERS_UPDATED_EVENT, refreshAvatars);
@@ -3691,11 +3696,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const formatSysMsgForUI = (content: string, msg?: ChatMessage): string => {
         const userN = userIdentity?.name;
         let text = callNoticeText(content, {
-            character: character?.name || "對方", user: userN, sender: msg?.senderName, fromCharacter: msg?.role === "assistant",
+            character: character?.name || "對方", user: userN, sender: msg && senderNameNow(msg), fromCharacter: msg?.role === "assistant",
         });
         // General user name → "你"
         // 名字裡剛好有她名字的（她叫「安」、他叫「小安」）先收起來，不然會變成「小你」
-        const names = [character?.name, msg?.senderName].filter((name): name is string => !!name && !!userN && name !== userN && name.includes(userN));
+        const names = [character?.name, msg && senderNameNow(msg)].filter((name): name is string => !!name && !!userN && name !== userN && name.includes(userN));
         names.forEach((name, i) => { text = text.split(name).join(`\u0001${i}\u0001`); });
         if (userN) text = text.split(userN).join("你");
         names.forEach((name, i) => { text = text.split(`\u0001${i}\u0001`).join(name); });
@@ -6666,7 +6671,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                         {...(activeMessageId === gMsg.id ? { "data-active": "" } : {})}
                                                     >
                                                         {gMsg.isRetracted
-                                                            ? `${gMsg.role === "user" ? "你" : ((session.isGroup ? gMsg.senderName : character?.name) || "對方")}收回了一則訊息`
+                                                            ? `${gMsg.role === "user" ? "你" : ((session.isGroup ? senderNameNow(gMsg) : character?.name) || "對方")}收回了一則訊息`
                                                             : formatSysMsgForUI(gMsg.content, gMsg)}
                                                         {activeMessageId === gMsg.id && renderDeleteOnlyContextMenu(() => handleDeleteMessage(getStoredActionMessageId(gMsg)))}
                                                     </div>
@@ -6675,7 +6680,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                 <div key={gMsg.id} className={`flex ${gMsg.role === "user" ? "justify-end" : "justify-start"}`} data-call-line={gMsg.role}>
                                                     <div className="flex flex-col min-w-0">
                                                         {session.isGroup && gMsg.role !== "user" && (
-                                                            <span className="chat-group-sender-name">{gMsg.senderName || ""}{renderGroupRoleBadge(gMsg.senderCharacterId)}</span>
+                                                            <span className="chat-group-sender-name">{senderNameNow(gMsg) || ""}{renderGroupRoleBadge(gMsg.senderCharacterId)}</span>
                                                         )}
                                                         <div
                                                             onPointerDown={(e) => { e.stopPropagation(); handleMessagePointerDown(e, gMsg.id); }}
@@ -6739,7 +6744,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         ? Date.parse(msg.createdAt) - Date.parse(prevVisibleMsg.createdAt) : NaN;
                     const followsSender = !!prevVisibleMsg && !afterBreak && !prevVisibleMsg.isRetracted
                         && uiRole(msg) === "assistant" && uiRole(prevVisibleMsg) === "assistant"
-                        && (!session.isGroup || (prevVisibleMsg.senderCharacterId === msg.senderCharacterId && prevVisibleMsg.senderName === msg.senderName))
+                        && (!session.isGroup || (prevVisibleMsg.senderCharacterId === msg.senderCharacterId && senderNameNow(prevVisibleMsg) === senderNameNow(msg)))
                         && gapMs >= 0 && gapMs <= 3 * 60_000
                         && (isChatVisualMedia(prevVisibleMsg) || !!getMessageDisplayContent(prevVisibleMsg).trim());
                     // Hide bubbles with no visible content (empty text, stripped music tags, etc.)
@@ -6925,7 +6930,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                         className="chat-sys-msg mx-auto relative cursor-pointer"
                                         {...(activeMessageId === msg.id ? { "data-active": "" } : {})}
                                     >
-                                        {msg.role === "user" ? "你" : ((session.isGroup ? msg.senderName : character?.name) || "對方")}收回了一則訊息
+                                        {msg.role === "user" ? "你" : ((session.isGroup ? senderNameNow(msg) : character?.name) || "對方")}收回了一則訊息
                                         {activeMessageId === msg.id && renderDeleteOnlyContextMenu(() => handleDeleteMessage(getStoredActionMessageId(msg)), () => startMultiSelectFromMessage(msg))}
                                     </div>
                                 ) : (
@@ -6952,8 +6957,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                         setExpandedThinkingId(prev => prev === msg.id ? null : msg.id);
                                                     }}
                                                     className="chat-monologue-heart flex items-center justify-center shrink-0 w-[40px] h-[24px] relative cursor-pointer"
-                                                    title={session.isGroup ? `${msg.senderName || "群成員"}的摺疊狀態` : "檢視摺疊狀態"}
-                                                    aria-label={session.isGroup ? `${msg.senderName || "群成員"}的摺疊狀態` : "檢視摺疊狀態"}
+                                                    title={session.isGroup ? `${senderNameNow(msg) || "群成員"}的摺疊狀態` : "檢視摺疊狀態"}
+                                                    aria-label={session.isGroup ? `${senderNameNow(msg) || "群成員"}的摺疊狀態` : "檢視摺疊狀態"}
                                                     {...(activeMessageId === msg.id ? { "data-active": "" } : {})}
                                                 >
                                                     <span className="chat-monologue-heart ts-18 leading-none inline-block" {...(expandedMonologueId === msg.id ? { "data-active": "" } : {})}><svg viewBox="0 0 16 16" width="18" height="18" style={{display:"block"}}><path d="M8 14s-6-4-6-8c0-2.5 1.5-4 3.5-4 1 0 2 .5 2.5 1.5C8.5 2.5 9.5 2 10.5 2 12.5 2 14 3.5 14 6c0 4-6 8-6 8z" fill="currentColor"/></svg></span>
@@ -6990,7 +6995,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                             {...(isStandaloneHtmlPreview ? { "data-html": "true" } : {})}
                                         >
                                             {session.isGroup && msg.role !== "user" && !followsSender && (
-                                                <span className="chat-group-sender-name">{msg.senderName || ""}{renderGroupRoleBadge(msg.senderCharacterId)}</span>
+                                                <span className="chat-group-sender-name">{senderNameNow(msg) || ""}{renderGroupRoleBadge(msg.senderCharacterId)}</span>
                                             )}
                                             <div
                                             {...(editingMessageId !== msg.id ? {
@@ -7024,6 +7029,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                 userName={userIdentity?.name || "你"}
                     groupSize={session.isGroup ? (session.participantIds?.length || 0) + (session.isSpectator ? 0 : 1) : undefined}
                                                 onShowDetail={setMediaDetailMsg}
+                                                senderName={session.isGroup && msg.role !== "user" ? senderNameNow(msg) : undefined}
                                                 characterId={msg.senderCharacterId || session.contactId}
                                                 onUpdate={handleBubbleUpdate}
                                                 onSystemMessage={handleBubbleSystemMessage}
@@ -7137,7 +7143,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                     </div>
                                     {/* Signature */}
                                     <div className="chat-thought-sig">
-                                        — {session.isGroup ? (msg.senderName || "群成員") : (character?.name || "TA")}
+                                        — {session.isGroup ? (senderNameNow(msg) || "群成員") : (character?.name || "TA")}
                                     </div>
                                 </div>
                             )}
