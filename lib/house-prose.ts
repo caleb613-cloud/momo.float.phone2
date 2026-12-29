@@ -1,6 +1,7 @@
 // lib/house-prose.ts — 內建文風：每個會生成長文的 App 預設都帶的一份寫法，只寫在這裡，各 App 照種類組合。
 // 線上聊天和通話不帶。設定 › 預設的「內建文風」可以關（存在 ChatAppSettings，跟著備份）。
-// 綁了「20-文風校正」世界書時，內建的第一、二部分不送，其他照送。
+// 綁了「20-文風校正」世界書時，內建的第一、二部分不送（那本書沒有的幾條另外補），其他照送。
+import { swapWholeLines } from "./whole-line";
 import { withoutToneLines } from "./tone-rule-text";
 import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
@@ -19,6 +20,15 @@ const STYLE_DIARY = "像他寫給自己看的日記，細節從他會注意的�
 /** 信：同樣只換正面的引導 */
 const STYLE_LETTER = "像他寫給收信那個人的信，細節從他會注意的小事取，長短和口氣照他平常的習慣";
 
+/** 文風世界書裡沒有的那幾條：綁了書也要送，見 BOOK_LACKS */
+const COMMON_LINES = {
+  reply: "- 禁止先肯定、打分數、捧場再回應，也禁止「收下了」「記在心裡了」這類簽收的話。說這個人自己的感受、喜好或意見；真心欣賞照個性說。",
+  contrast: "- 禁止「不是……，而是……」「與其說……不如說……」這種先否定再翻轉的句子，也禁止旁白硬湊對比來評角色（嘴上……倒是……、剛才還……這會兒……、更……的是……）。直接寫是什麼、說了什麼、做了什麼。",
+};
+const FICTION_LINES = {
+  pose: "- 同一個動作可以延續好幾段，朝向、姿勢、手上拿的東西接著上一刻。禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。",
+};
+
 const COMMON = [
   `【文風】寫得細膩、具體、有畫面，${STYLE_NOVEL}。只管文字，不改角色的性格、口吻和關係。`,
   "- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。",
@@ -31,7 +41,8 @@ const COMMON = [
   "- 猛地、狠狠、死死、緩緩、無比、極致、徹底這類空洞副詞連著用。",
   "【禁用 AI 腔】敘述和對白都一樣：",
   "- 禁止安慰範本：接住你、穩穩地接住（真的伸手接東西時除外）、承接情緒、我一直都在、把自己交給我、你值得、允許自己脆弱、好好被愛。要安慰，就說這個人此刻會說的話，或直接做一件事。",
-  "- 禁止「不是……，而是……」「與其說……不如說……」這種先否定再翻轉的句子，直接寫是什麼。",
+  COMMON_LINES.reply,
+  COMMON_LINES.contrast,
   "- 禁止對仗宣言、三個一組的排比、「一半是……一半是……」。",
   "- 禁止沉默蔓延、情緒翻湧這類讓抽象的東西自己動起來的句子。",
   "- 禁止在段尾補一句點題、昇華、總結或預告，禁止用破折號製造停頓。",
@@ -58,7 +69,7 @@ const FICTION = [
   "- 預設只寫現在。禁止由氣味、觸感或物品固定帶出回憶，劇情需要或使用者提起時才寫。",
   "【角色帶著劇情走】",
   "- 他此刻想要什麼、在意什麼，就照自己的個性去做、去說、去要，不是等使用者安排。",
-  "- 同一個動作可以延續好幾段。禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。",
+  FICTION_LINES.pose,
 ].join("\n");
 
 const RHYTHM = [
@@ -102,7 +113,7 @@ const SENSE_DREAM = [
 ].join("\n");
 
 /** 每一種長文都帶，綁了文風世界書也帶 */
-export const CLOTHES_RULE = "- 角色穿什麼，照他的個性、職業、年代，和當下的場合、天氣來，場合換了就跟著換。設定或前文寫明穿著的照那個。除此之外，禁止預設白襯衫配西裝褲。";
+export const CLOTHES_RULE = "- 角色穿什麼，照他的個性、職業、年代，和當下的場合、天氣來，場合換了就跟著換。設定或前文寫明穿著的照那個。除此之外，禁止預設白襯衫配西裝褲。吃的、喝的、禮物、隨身物品也照他的習慣、季節和場合選，禁止幾輪都用同一種。";
 const CLOTHES = `【穿著】\n${CLOTHES_RULE}`;
 
 // 日記、信、專訪：不是當面一來一往，跟使用者互動的那幾條不放
@@ -141,8 +152,8 @@ const MOMENTS = ["【重要的時刻】", ONCE, WAIT].join("\n");
 
 export type ProseSection = "common" | "fiction" | "first" | "interview" | "cocreate";
 export const PROSE_SECTIONS: ReadonlyArray<{ id: ProseSection; label: string; where: string; note?: string }> = [
-  { id: "common", label: "共用", where: "每個長文 App 都帶", note: "日記、信和專訪不是當面一來一往，「像真的人」只帶前半，「合常理」只帶前三行；共創、冒險和特調不帶這兩段。綁了「20-文風校正」世界書時，只送「穿著」「像真的人」和「合常理」。" },
-  { id: "fiction", label: "線下和劇情", where: "線下、劇情、夢境、攻略本、黑市小劇場、漫卷", note: "夢境不帶「重要的時刻」。綁了「20-文風校正」世界書時，只送「重要的時刻」。" },
+  { id: "common", label: "共用", where: "每個長文 App 都帶", note: "日記、信和專訪不是當面一來一往，「像真的人」只帶前半，「合常理」只帶前三行；共創、冒險和特調不帶這兩段。綁了「20-文風校正」世界書時，只送「穿著」「像真的人」「合常理」，和那本書沒有的幾條。" },
+  { id: "fiction", label: "線下和劇情", where: "線下、劇情、夢境、攻略本、黑市小劇場、漫卷", note: "夢境不帶「重要的時刻」。綁了「20-文風校正」世界書時，只送「重要的時刻」和那本書沒有的幾條。" },
   { id: "first", label: "日記和信", where: "日記、時光信" },
   { id: "interview", label: "專訪", where: "在場" },
   { id: "cocreate", label: "共創", where: "一起寫的作品正文" },
@@ -152,6 +163,24 @@ export const PROSE_DEFAULTS: Record<ProseSection, string> = {
   fiction: [FICTION, MOMENTS, RHYTHM].join("\n"),
   first: FIRST, interview: INTERVIEW, cocreate: COCREATE,
 };
+
+/** 改過的那一段裡，跟以前出廠一字不差的整行，送出時換成現在的（存著的不動）；她自己改過的行對不上，照原樣 */
+const LINE_UPGRADES: Partial<Record<ProseSection, ReadonlyArray<readonly [string, string]>>> = {
+  common: [
+    ["- 禁止「不是……，而是……」「與其說……不如說……」這種先否定再翻轉的句子，直接寫是什麼。", COMMON_LINES.reply + "\n" + COMMON_LINES.contrast],
+    ["- 角色穿什麼，照他的個性、職業、年代，和當下的場合、天氣來，場合換了就跟著換。設定或前文寫明穿著的照那個。除此之外，禁止預設白襯衫配西裝褲。", CLOTHES_RULE],
+  ],
+  fiction: [
+    ["- 同一個動作可以延續好幾段。禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。", FICTION_LINES.pose],
+  ],
+};
+/** 真的要送出去的那一段 */
+const sentProse = (section: ProseSection): string => editedProse(section) === undefined ? PROSE_DEFAULTS[section]
+  : (LINE_UPGRADES[section] ?? []).reduce((text, [from, to]) => swapWholeLines(text, from, to), proseText(section));
+
+/** 綁了「20-文風校正」時第一、二部分不送，但這幾條那本書裡沒有：單獨補上（她刪掉或改過的不補） */
+const BOOK_LACKS = new Set<string>([...Object.values(COMMON_LINES), ...Object.values(FICTION_LINES)]);
+const BOOK_EXTRA_HEAD = "【補充】";
 
 /** 她改過的那一段；沒改過回 undefined。空字串是她清空了，那段就不送 */
 export function editedProse(section: ProseSection): string | undefined {
@@ -207,9 +236,11 @@ export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { 
     return block.text;
   };
   const people = new Set(["像真的人", "合常理"]), wear = (block: { head: string }) => block.head === "穿著";
-  const common = blocks(proseText("common"));
-  const story = fiction ? blocks(proseText("fiction")) : [];
+  const common = blocks(sentProse("common"));
+  const story = fiction ? blocks(sentProse("fiction")) : [];
+  const extra = base ? [] : [...common, ...story].flatMap(block => block.text.split("\n")).filter(line => BOOK_LACKS.has(line));
   const parts = [
+    ...(extra.length ? [{ head: "補充", text: [BOOK_EXTRA_HEAD, ...extra].join("\n") }] : []),
     ...common.filter(block => base && !people.has(block.head) && !wear(block)),
     ...story.filter(block => base && block.head !== "重要的時刻" && block.head !== "節奏"),
     ...common.filter(wear),

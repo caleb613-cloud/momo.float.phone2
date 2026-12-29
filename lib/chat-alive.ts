@@ -54,10 +54,15 @@ export const LEGACY_CHAT_TIMING_RULE =
   "- **Timing**: Your reply must strictly match the social logic and daily rhythm from the current time context above. For example, late at night you should not ask \"Have you had lunch yet?\".";
 export const PREV_CHAT_RESPOND_RULE =
   "- **接話**: 先接住對方實際說的事，用你自己的看法、反應，或只有你們之間才有的細節回應；安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
-export const CHAT_RESPOND_RULE =
+export const PREV2_CHAT_RESPOND_RULE =
   "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止先把對方剛說的話換句話重講一遍，第一句就說你自己的反應。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
-export const CHAT_NO_REPEAT_RULE =
+export const CHAT_RESPOND_RULE =
+  "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止先把對方剛說的話換句話重講一遍，也禁止先肯定、打分數、捧場，或用「收下了」「記在心裡了」這類簽收的話開頭，第一句就說你自己的感受、喜好或意見；真心欣賞照個性說。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
+/** 上一版出廠原文：逐字相同才換新 */
+export const PREV_CHAT_NO_REPEAT_RULE =
   "- **不重複**: 句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。";
+export const CHAT_NO_REPEAT_RULE =
+  "- **不重複**: 句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。吃的、喝的、禮物、隨身物品照{{char}}的習慣、季節和場合選，禁止幾輪都用同一種。";
 export const CHAT_TIMING_RULE =
   "- **時間**: 說的話要合乎上面的時間與作息，例如深夜不問「吃午餐了沒」。";
 export const LEGACY_CHAT_FULL_EXAMPLE = [
@@ -154,6 +159,8 @@ export function adaptChatOutputRules(identifier: string, content: string, aiSelf
   }
   next = swapWholeLines(next, PREV_CHAT_STYLE_RULE, CHAT_STYLE_RULE);
   next = swapWholeLines(next, PREV_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
+  next = swapWholeLines(next, PREV2_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
+  next = swapWholeLines(next, PREV_CHAT_NO_REPEAT_RULE, CHAT_NO_REPEAT_RULE);
   next = swapWholeLines(next, LEGACY_CHAT_FLEXIBLE_RULE, CHAT_RESPOND_RULE);
   next = swapWholeLines(next, LEGACY_CHAT_NO_REPETITION_RULE, CHAT_NO_REPEAT_RULE);
   next = swapWholeLines(next, LEGACY_CHAT_TIMING_RULE, CHAT_TIMING_RULE);
