@@ -1969,7 +1969,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
       ].join("\n");
       // 給模型看的照舊寫「使用者」；畫面上沒設身份名稱時跟小手機一樣寫「我」
       const transcript = transcriptWith(userName);
-      if (storySessionId) {
+      // 等的時候這條分線刪掉了：私聊照存，劇情這邊不再補一筆
+      if (storySessionId && storySessionExists(storySessionId)) {
         pushStoryMessage({ sessionId: storySessionId, role: "system", rawContent: transcript, renderedContent: transcriptWith(userIdentity?.name || "我") });
         if (activeSessionIdRef.current === storySessionId) setMessages(loadStoryMessages(storySessionId));
       }

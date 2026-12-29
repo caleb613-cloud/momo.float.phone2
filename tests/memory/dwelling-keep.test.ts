@@ -189,7 +189,7 @@ async function app(opts: Row = {}) {
         saveItemHtml: async (...args: any[]) => { state.explored.push(args); }, loadAllItemHtmlForChar: () => ({}),
     };
     const view = mountFile("components/dwelling/dwelling-app.tsx", "DwellingApp", {
-        "@/lib/character-storage": { loadCharacters: () => chars }, "@/lib/character-view": { visibleIdIn: (_: string, id: string) => id === state.hidden ? "" : id },
+        "@/lib/character-storage": { loadCharacters: () => state.chars ?? chars }, "@/lib/character-view": { visibleIdIn: (_: string, id: string) => id === state.hidden ? "" : id },
         "@/components/ui/use-character-view": { useVisibleCharacters: (_: string, list: any[]) => (state.shown ??= new Map()).get(`${state.hidden}${list.length}`) ?? state.shown.set(`${state.hidden}${list.length}`, list.filter(c => c.id !== state.hidden)).get(`${state.hidden}${list.length}`) },
         "@/lib/dwelling-engine": { generateDwellingLayout: async () => { state.called++; return state.go ? state.go() : { layout: home("新屋") }; }, generateItemHtml: async () => state.explore ? state.explore() : { html: "內容" } },
         "@/lib/dwelling-storage": storage, "@/lib/dwelling-regenerate": regen, "@/lib/dwelling-item-page": pages,
@@ -288,4 +288,14 @@ test("DH78、DH79 讀不到、沒刪成：都說一聲；讀不到時沒有「�
     y.ask(); y.button("揮手告別").onClick(); await tick();
     assert.deepEqual(y.message(), ["沒有刪掉", "房間還在，再試一次"]);
     assert.ok(y.house()); assert.deepEqual(y.state.dropped, []);
+});
+
+test("DH50 收起來的時候角色刪掉了：再打開不停在他的房間；還在的人照舊", async () => {
+    const x = await app({ chars: [{ id: "p50", name: "甲" }, { id: "q50", name: "乙" }, { id: "r50", name: "丙" }] });
+    const reopen = async () => { x.props.visible = false; x.draw(); await tick(); x.props.visible = true; x.draw(); await tick(); };
+    nodesOf(x.draw(), "dwelling-char-chip")[0].onClick(); await tick(); assert.ok(x.house());
+    await reopen(); assert.ok(x.house(), "沒刪的照舊停在原本那間");
+    x.props.visible = false; x.draw(); x.state.chars = x.chars.slice(1); await reopen();
+    assert.equal(x.house(), undefined); assert.equal(nodesOf(x.draw(), "dwelling-char-chip").length, 2);
+    x.state.chars = []; await reopen(); assert.equal(x.house(), undefined);
 });

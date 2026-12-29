@@ -42,7 +42,7 @@ import {
 } from "./calendar-engine";
 import { buildRelatedScheduleLines } from "./schedule-relations";
 import { loadScheduleThreads, parseThreadLines, saveScheduleThreads } from "./schedule-threads";
-import { isUserPromise, loadUserPlanContext, namesUser, type UserPlanContext } from "./schedule-user-plan";
+import { isUserPromise, loadUserPlanContext, mayNameUser, type UserPlanContext } from "./schedule-user-plan";
 import { claimAcrossTabs } from "./generation-runs";
 import { beginGenerationJournal, isPageClosing } from "./generation-journal";
 
@@ -167,7 +167,7 @@ function recentPublicLines(member: Member, user: UserPlanContext): string[] {
     const date = formatIsoDate(day);
     for (const item of loadCalendarWeekPlan("character", member.character.id, getWeekStartIso(day))?.items ?? []) {
       if (item.date !== date || item.kind === "meetup" || item.agreed || item.source === "manual") continue;
-      if (namesUser(`${item.title} ${item.location}`, user)) continue;
+      if (mayNameUser(`${item.title} ${item.location}`, user)) continue;
       lines.push(`${date} ${item.startTime} ${item.title.slice(0, 24)}`);
     }
   }
@@ -213,7 +213,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     const routine = loadCharRoutine(character.id);
     const ownBook = fillNames(joinEntries([...selfEntriesOf(i), ...activeEntries(member.bookIds.filter(id => !sharedIds.includes(id)), personas[i])]), character, userNameOf(member));
     const kept = oldItems(member, weekStart).filter(item => isKept(item, member));
-    const threads = loadScheduleThreads(character.id, dates[0]).filter(thread => !namesUser(thread.text, user));
+    const threads = loadScheduleThreads(character.id, dates[0]).filter(thread => !mayNameUser(thread.text, user));
     // 批次外的人已經排好、跟他一起的事；批次裡的人這次會一起重排，舊的不看
     const related = buildRelatedScheduleLines(character.id, weekStart, dates, userNameOf(member))
       .filter(line => !names.some(name => new RegExp(`\\d ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}：`).test(line)));
@@ -229,7 +229,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
       routine ? `作息習慣（大概）：${describeRoutine(routine)}（規律程度：${REGULARITY_LABEL[routine.regularity]}）` : "",
       recent.length ? `前幾天排過的（接得上、不要重複）：\n${recent.join("\n")}` : "",
       threads.length ? `還沒做完的事：${threads.map(thread => thread.text).join("；")}` : "",
-      `他自己的事（同樣只給他用）：\n${buildLifeScheduleLines(character.id, dates, { batch: true, hideNames: user.names, hideIf: text => namesUser(text, user) })}`,
+      `他自己的事（同樣只給他用）：\n${buildLifeScheduleLines(character.id, dates, { batch: true, hideNames: user.names, hideIf: text => mayNameUser(text, user) })}`,
       kept.length ? `這些時段已經有安排，繞開它們、不要輸出：${kept.map(item => `${item.date} ${item.startTime}-${item.endTime}`).join("、")}` : "",
       hasRelated ? related.join("\n") : "",
       restedTopicLines(restedTopicsOf(character.id), [], userNameOf(member), character.name).join("\n"),

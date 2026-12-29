@@ -243,16 +243,16 @@ test("PDF 畫面：離開就關檔，還沒開好就離開的也關", async () =
 
 // ── 書架 ──
 async function shelf(opts: Any = {}) {
-    const box = { books: [...(opts.books ?? [])] as Any[], removed: 0 };
+    const box = { books: [...(opts.books ?? [])] as Any[], removed: 0, alerts: [] as string[] };
     let active = true;
     const view = mountFile("components/reading/reading-shelf.tsx", "ReadingShelf", {
         "./reading-shelf.module.css": styles, "./reading-book-art": art, "@/lib/reading-parser": parser, "@/lib/kv-db": { kvGet: () => "", kvSet() {}, kvRemove() {} },
         "@/lib/reading-storage": {
             ...storage, loadBooks: () => box.books, loadProgress: opts.progress ?? (async () => null), addBook: async (row: Any) => { box.books = [row, ...box.books]; },
-            saveChapters: async () => { if (opts.saveFails) throw new Error("寫不進去"); }, deleteBook: async (id: string) => { box.removed++; await opts.deleting; box.books = box.books.filter(b => b.id !== id); },
+            saveChapters: async () => { if (opts.saveFails) throw new Error("寫不進去"); }, deleteBook: async (id: string) => { box.removed++; await opts.deleting; if (opts.deleteFails && !opts.stillGone) throw opts.deleteFails; box.books = box.books.filter(b => b.id !== id); if (opts.deleteFails) throw opts.deleteFails; },
         },
         "react/jsx-runtime": (() => { const jsx = (type: unknown, props: Any) => { if (props["data-shelf-row"] === "" && props.ref) props.ref.current ??= row; if (props.className === "ruler" && props.ref) props.ref.current ??= { offsetHeight: 260 }; return { type, props }; }; return { jsx, jsxs: jsx, Fragment: "f" }; })(),
-    }, { ResizeObserver: class { observe() {} disconnect() {} }, window: { setTimeout: () => 1, clearTimeout() {} }, CSS: { escape: (text: string) => text }, confirm: () => true, alert() {}, console: { ...console, error() {} } });
+    }, { ResizeObserver: class { observe() {} disconnect() {} }, window: { setTimeout: () => 1, clearTimeout() {} }, CSS: { escape: (text: string) => text }, confirm: () => true, alert(text: string) { box.alerts.push(text); }, console: { ...console, error() {} } });
     const row = { clientWidth: 390, clientHeight: 310, scrollLeft: 0, getBoundingClientRect: () => ({ top: 100 }), querySelector: () => null, querySelectorAll: () => [], closest: () => ({ clientWidth: 390, clientHeight: 720, getBoundingClientRect: () => ({ width: 390, top: 0 }) }) };
     const draw = () => view.render({ active, onOpenBook() {} }) as Any[];
     const app = {
@@ -308,4 +308,26 @@ test("劃線、批註、書籤：存、併、刪；刪書一起刪、別本不�
     await tab.clearNoteSkips("b1", [{ chapterIndex: 0, paragraphIndex: 0 }]); assert.deepEqual([...await tab.loadNoteSkips("b1")], ["0:1"]);
     await tab.deleteBook("b1");
     assert.deepEqual([...db.data.marks.keys()], ["m3"]); assert.equal(db.data.noteSkips.size, 0); assert.deepEqual([...db.data.annotations.keys()], ["n4"]);
+});
+
+test("RE43 PDF 原始檔案沒刪成：不當成都刪好了，書架說得出來；一般的書不受影響", async () => {
+    const db = shelfDb(), tab = db.tab();
+    await tab.addBook(book("p", { format: "pdf" })); await tab.addBook(book("t"));
+    await tab.deleteBook("t");
+    await assert.rejects(tab.deleteBook("p"), { name: "RawFileLeftError" });
+    assert.equal(db.data.books.size, 0); assert.deepEqual(tab.loadBooks(), []);
+    const remove = async (opts: Any) => { const s = await shelf({ books: [{ ...book("a"), title: "風的故事" }], ...opts }); s.on("a").onContextMenu({ preventDefault() {} }); s.aria("刪除《風的故事》").onClick(); await tick(); await tick(); return s; };
+    const left = await remove({ deleteFails: Object.assign(new Error("留著"), { name: "RawFileLeftError" }), stillGone: true });
+    assert.match(left.box.alerts[0], /原始檔案還留在手機裡/); assert.equal(left.on("a"), undefined);
+    const kept = await remove({ deleteFails: new Error("忙碌") }); assert.match(kept.box.alerts[0], /沒有刪掉/); assert.ok(kept.on("a"));
+});
+
+test("QZ01、QZ02、QZ04、QZ05 上一行說是例句、說不想刪、一組例句連著寫：都不動批註；真的要動的照做", () => {
+    const run = (text: string) => engine.parseReadingDiscussResponse(text);
+    const cut = "【刪除批註 ID=n1】", fix = "【修改批註 ID=n1】新字";
+    for (const text of ["我不會刪除，例如：\n" + cut, "我不會刪除，例如：\n\n- **" + cut + "**", "請不要這樣寫：\n" + fix, "我不想刪" + cut, "我不想刪：\n" + cut, "範例：" + cut + cut, "範例：" + cut + "、" + cut, "例如：\n" + cut + "\n" + fix]) {
+        assert.deepEqual(run(text).actions, [], text); assert.ok(run(text).reply.includes("批註 ID=n1"), "字照留");
+    }
+    for (const text of ["好，我拿掉。\n" + cut, "這則不要了：\n" + cut, "我改寫成：\n" + fix, "特別想改這句：\n" + fix, "不想改了，直接刪掉" + cut, "不要再這樣寫了，改成：\n" + fix, "格式是【修改批註 ID=x】字，好，我改這則：\n" + fix]) assert.equal(run(text).actions.length, 1, text);
+    assert.equal(run("例如：\n【新增批註 段落=1】風大").actions.length, 1, "新增照舊收");
 });

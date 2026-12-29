@@ -127,6 +127,8 @@ export const isReplyOnTheWay = (letter: FutureLetter): boolean => isUserLetter(l
 /** 收到、寫回信、送到三個時刻：照這封信自己的時間算，不是打開 App 的時間 */
 function replyMoments(letter: FutureLetter) {
   const receivedAt = letterArrivesAt(letter);
+  // 日期壞到算不出來：回 Invalid Date，不丟錯，免得一封壞的擋住後面的信
+  if (Number.isNaN(receivedAt.getTime())) return { receivedAt, arrival: receivedAt, writtenAt: receivedAt };
   const arrival = replyArrival(letter.id, receivedAt, userLetterZone());
   return { receivedAt, arrival, writtenAt: replyWrittenAt(letter.id, receivedAt, arrival) };
 }
@@ -488,6 +490,9 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, wri
 let delivering = false;
 let replying = false;
 
+/** 等的時候同一個編號可能換成別封信（還原備份）：人、寄出時間、內容都一樣才是原來那封 */
+const sameLetter = (a: FutureLetter, b: FutureLetter): boolean => a.id === b.id && a.characterId === b.characterId && a.writtenAt === b.writtenAt && a.body === b.body;
+
 export const letterReplyRunKey = (id: string) => `letter-reply:${id}`;
 
 /** 自動那次沒寫成（或寫到一半 App 被關掉）：不再自己重送，由她決定要不要再請他回 */
@@ -506,7 +511,7 @@ export function writeSlowLetterReply(id: string, options: { ask?: boolean } = {}
     if (!target || !target.replyPending) return;
     // 真的要送出去才記次數：還沒設好 API 不算，設好之後照樣會自動回
     const reply = await writeReplyLetter(target, () => {
-      if (isCharacterGone(target.characterId) || !loadFutureLetters().some(l => l.id === id && l.replyPending)) return false;
+      if (isCharacterGone(target.characterId) || !loadFutureLetters().some(l => sameLetter(l, target) && l.replyPending)) return false;
       claimLetter(id, "reply");
       saveFutureLetters(loadFutureLetters().map(l => l.id === id ? { ...l, replyTries: (l.replyTries ?? 0) + 1 } : l));
       return true;
@@ -515,7 +520,7 @@ export function writeSlowLetterReply(id: string, options: { ask?: boolean } = {}
     if (!reply || isCharacterGone(target.characterId)) return;
     const all = loadFutureLetters();
     const letter = all.find(l => l.id === id);
-    if (!letter || !letter.replyPending) return;
+    if (!letter || !sameLetter(letter, target) || !letter.replyPending) return;
     const { arrival, writtenAt } = replyMoments(letter);
     letter.replyPending = false;
     letter.replyDraft = reply.text;
@@ -574,12 +579,12 @@ export function finishSlowLetterReply(id: string): Promise<void> {
     const target = loadFutureLetters().find(l => l.id === id);
     if (!target?.reply || !target.replyCut) return;
     const written = target.reply;
-    const more = await writeReplyLetter(target, () => !isCharacterGone(target.characterId) && loadFutureLetters().some(l => l.id === id && l.reply === written), written);
+    const more = await writeReplyLetter(target, () => !isCharacterGone(target.characterId) && loadFutureLetters().some(l => sameLetter(l, target) && l.reply === written), written);
     if (!more || isCharacterGone(target.characterId)) return;
     if (!/[\p{L}\p{N}]/u.test(resumeAddition(written, more.text))) throw new Error("這次沒有接下去，可以再按一次");
     const all = loadFutureLetters();
     const letter = all.find(l => l.id === id);
-    if (!letter || letter.reply !== written) return;
+    if (!letter || !sameLetter(letter, target) || letter.reply !== written) return;
     letter.reply = joinResume(written, more.text);
     if (more.cut) letter.replyCut = true;
     else delete letter.replyCut;

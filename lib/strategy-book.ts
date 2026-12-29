@@ -1066,10 +1066,13 @@ const ALREADY_WON = /(?:也|已經|早就)(?:很|好)?喜歡(?:上)?(?:你|他|�
 const TURNED_ROUND = /(?:怎麼會|怎麼可能|誰說|哪有|以為|不是|沒說|沒有說|難道|如果|要是|假如|萬一)[^，。！？]*$/;
 const SAYS_YES = /(?<!不|不能|不會|不想|不可能|沒|沒有|沒辦法|無法)答應你(?=的(?:告白|追求|交往|心意|感情)|[了吧啊呀]?\s*(?:[。！!，,～~…]|$)|[^。！？!?，,\n]{0,6}(?:在一起|交往|當))|(?<!不)願意(?:跟|和)你|(?<!不要|不想|不能|不會|不|別)(?:在一起|交往)吧|(?<!不會|不可能|不想|別|沒有)改變主意/;
 
+/** 只是道謝、道歉，或答應一起做件事、當朋友：不是答應交往，也不算鬆口。「一起走下去」「一起生活」這類照舊算 */
+const JUST_POLITE = /(?:謝謝|感謝|多謝|謝了?)(?:你|妳|您)?(?:這麼|那麼|一直|願意|曾經|也|都|過)*(?:喜歡|愛)過?(?:著)?(?:我|\u0002)|抱(?=歉|怨|憾)|願意(?:跟|和)[你妳您](?=(?:繼續)?[做當](?:一輩子的?|普通|一般|好|平常)*(?:的)?朋友(?!以上|以外|之外)|(?:一起|一塊)(?:搬(?!家|去|來|到|進|出)|吃飯|做(?:作業|報告|功課)|讀書|念書|工作|加班|打掃|整理|收拾))/g;
+
 /** 使用者這個回應是不是明確拒絕交往。拿不準的當作不是，交給提示詞判斷 */
 export function isClearRefusal(raw: string, charName = "", userName = ""): boolean {
     // 一句話中間換行：接回來再看（前後都沒有標點的才接）
-    const text = raw.replace(/[妳您]/g, "你").replace(/([^\s。！？!?，,、；;…～~」』])[ \t]*\n[ \t]*(?=[^\s\n])/g, "$1");
+    const text = raw.replace(JUST_POLITE, "").replace(/[妳您]/g, "你").replace(/([^\s。！？!?，,、；;…～~」』])[ \t]*\n[ \t]*(?=[^\s\n])/g, "$1");
     /** 「我不想跟他交往，我喜歡的是你」拒絕的是別人 */
     const someoneElse = /喜歡的(?:人)?(?:一直)?(?:都)?是你/.test(text);
     if (NOT_SERIOUS.test(text.replace(MEANS_IT, "")) || SAYS_YES.test(text)) return false;
@@ -1091,7 +1094,7 @@ const SOFTENED = /喜歡|愛你|在一起|交往|答應|願意|心動|改變主�
 export function refusalStands(choices: readonly string[], charName = "", userName = ""): boolean {
     for (let i = choices.length - 1; i >= 0; i -= 1) {
         if (isClearRefusal(choices[i], charName, userName)) return true;
-        if (SOFTENED.test(choices[i])) return false;
+        if (SOFTENED.test(choices[i].replace(JUST_POLITE, ""))) return false;
     }
     return false;
 }
@@ -1101,7 +1104,9 @@ const NOT_TOGETHER = /沒|不|未|無法|別|如果|要是|假如|以為|想像|
 /** 整句都不算數的：如果、希望、夢見這類 */
 const NOT_REAL = /如果|要是|假如|以為|想像|希望|差點|曾經|夢|若|差一點/;
 /** 句子裡說死在一起了。「沒」「不」只看同一個逗號內的：「不再猶豫，開始交往了」是在一起 */
-const claimsTogether = (sentence: string): boolean => !NOT_REAL.test(sentence) && sentence.split(/[，,、；;]/).some(clause => TOGETHER.test(clause) && !NOT_TOGETHER.test(clause.replace(/不再(?!在一起|交往)|忍不住|毫不|毫無|不禁|不由得|不知不覺|不約而同/g, "")));
+/** 「大家都希望天晴，兩人交往了」：希望的是天氣，跟後半句無關 */
+const WEATHER_WISH = /希望(?:明天|今天|這天|那天|晚上|早點|快點|趕快|會|能|可以)*(?:天晴|放晴|天氣(?:好|變好|晴朗)|出太陽|下雨|下雪|雨停|雨快停|別下雨|不要下雨)(?=[，,、；;])/g;
+const claimsTogether = (sentence: string): boolean => !NOT_REAL.test(sentence.replace(WEATHER_WISH, "")) && sentence.split(/[，,、；;]/).some(clause => TOGETHER.test(clause) && !NOT_TOGETHER.test(clause.replace(/不再(?!在一起|交往)|忍不住|毫不|毫無|不禁|不由得|不知不覺|不約而同|不久(?=.*(?:在一起|交往|關係|情侶|戀人|男女朋友|一對|追到))/g, "")));
 /** 結局有沒有寫成在一起：只認說死的句子，沒有、如果、希望這類不算 */
 export function saysTogether(ending: Pick<StrategyEnding, "title" | "text" | "comment">): boolean {
     if (!NOT_TOGETHER.test(ending.title) && /^.{0,6}(?:在一起|交往|追到)(?:了|吧)?[。！!]?$/.test(ending.title.trim())) return true;

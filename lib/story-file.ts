@@ -9,8 +9,9 @@ import { storyPace, storyScriptPrompt, type StoryScriptState } from "./story-scr
 
 export type StoryFileKind = "person" | "date" | "said" | "open" | "belief";
 export type StoryFileOp =
-  | { t: "add"; id: string; kind: StoryFileKind; text: string; truth?: string; first?: string }
-  | { t: "set"; target: string; kind: StoryFileKind; text: string; truth?: string; why?: string }
+  // stale：她改過正文，這條寫的事已經不在裡面（見 editStoryMessage）；留著不刪，讀的時候跳過
+  | { t: "add"; id: string; kind: StoryFileKind; text: string; truth?: string; first?: string; stale?: true }
+  | { t: "set"; target: string; kind: StoryFileKind; text: string; truth?: string; why?: string; stale?: true }
   | { t: "done"; target: string };
 export type StoryFileItem = {
   id: string; kind: StoryFileKind; text: string;
@@ -47,7 +48,8 @@ const PROMPT_MAX: Record<StoryFileKind, number> = { person: 12, date: 14, said: 
 export function storyLineNumber(text: string): number {
   const plain = halfWidthDigits(text).trim();
   const digits = plain.match(/\d+/g) ?? [];
-  return digits.length === 1 && !/[-−]\s*\d/.test(plain) ? Number(digits[0]) : Number.NaN;
+  // 「.1」是省略 0 的小數；「No.1」是編號
+  return digits.length === 1 && !/[-−]\s*\d|(?<![A-Za-z])[.。]\s*\d/.test(plain) ? Number(digits[0]) : Number.NaN;
 }
 
 // 1.20 和 120 是不同的數字：數字中間的點留著
@@ -69,11 +71,14 @@ const pairsOf = cached((s: string) => new Set(Array.from({ length: Math.max(0, s
 const coreOf = cached((text: string) => bare(text.replace(/星期|禮拜|周/g, "週").replace(/說好|答應|約好|一起|[會要想將再也了著過的就把他她你我您妳]/g, "")));
 
 /** 一句說會、一句說不會：是相反的兩件事 */
-const denies = cached((text: string) => (text.replace(/還沒|有沒有|是不是|會不會|能不能|要不要|不知道|不曉得|不過|不但|不只|不久|沒想到|不小心|忍不住|差別|特別|別人|分別/g, "").match(/[不沒未無別]/g) ?? []).length % 2);
+const denials = (text: string) => (text.replace(/有沒有|是不是|會不會|能不能|要不要|不知道|不曉得|不過|不但|不只|不久|沒想到|不小心|忍不住|差別|特別|別人|分別/g, "").match(/[不沒未無別]/g) ?? []).length % 2;
+const denies = cached(denials);
+/** 沒了結的事：「還沒還傘」和「還傘」是同一件 */
+const deniesOpen = cached((text: string) => denials(text.replace(/還沒/g, "")));
 const numbersOf = cached((text: string) => text.normalize("NFKC").match(/\d+(?:\.\d+)?/g) ?? []);
 /** 都寫了數字、個數一樣、數目不同（1.20 元和 120 元）：也是兩件事 */
 const otherNumbers = (a: string, b: string): boolean => { const x = numbersOf(a), y = numbersOf(b); return x.length > 0 && x.length === y.length && x.some((n, i) => Number(n) !== Number(y[i])); };
-const opposite = (a: string, b: string): boolean => denies(a) !== denies(b) || otherNumbers(a, b);
+const opposite = (a: string, b: string, open = false): boolean => (open ? deniesOpen(a) !== deniesOpen(b) : denies(a) !== denies(b)) || otherNumbers(a, b);
 /** 只差在一個詞、而且兩邊寫的不一樣（看海／看山、六點／七點）：是兩件事，不是換個說法 */
 function otherThing(a: string, b: string): boolean {
   const x = coreOf(a), y = coreOf(b);
@@ -96,9 +101,9 @@ function alike(a: string, b: string): boolean {
   return p.size + q.size > 0 && (2 * same) / (p.size + q.size) >= 0.6;
 }
 /** 人物的年齡、工作會變，還是同一個人；其他的差一個詞就是另一件事 */
-const same = (kind: StoryFileKind, a: string, b: string) => alike(a, b) && (kind === "person" ? !otherPerson(a, b) : !otherThing(a, b) && !opposite(a, b));
+const same = (kind: StoryFileKind, a: string, b: string) => alike(a, b) && (kind === "person" ? !otherPerson(a, b) : !otherThing(a, b) && !opposite(a, b, kind === "open"));
 /** 給世界狀態用：換個說法還是同一件事 */
-export const sameStoryThing = (a: string, b: string): boolean => bareOf(a) === bareOf(b) || (alike(a, b) && !otherThing(a, b) && !opposite(a, b));
+export const sameStoryThing = (a: string, b: string): boolean => bareOf(a) === bareOf(b) || (alike(a, b) && !otherThing(a, b) && !opposite(a, b, true));
 /** 只寫了什麼時候，沒寫發生什麼（「初冬傍晚」）：不是重要的日子 */
 export function onlyTime(text: string): boolean {
   const left = bare(text)
@@ -156,6 +161,7 @@ export function buildStoryFile(turns: readonly FileTurn[], edits: readonly Story
   for (const turn of turns) {
     if (turn.role !== "assistant" || !turn.fileOps?.length) continue;
     for (const op of turn.fileOps) {
+      if (op.t !== "done" && op.stale) continue;
       if (op.t === "done") {
         const item = items.get(op.target);
         solved.add(op.target);
@@ -186,7 +192,7 @@ export function buildStoryFile(turns: readonly FileTurn[], edits: readonly Story
         if (!twin.first && bare(op.text).length > bare(twin.text).length) twin.text = op.text;
         continue;
       }
-      const { t: _t, ...item } = op;
+      const { t: _t, stale: _stale, ...item } = op;
       items.set(op.id, item);
     }
   }
