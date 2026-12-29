@@ -2903,6 +2903,9 @@ export async function buildChatPromptMessages(
     if (proactiveTurn) markScheduleNotUser(llmMessages, userIdentity?.name?.trim() || "對方");
     if (options?.paceMarks && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {
         if (simulatesTyping(session.id)) llmMessages.push({ role: "system", content: buildPaceRule(character.name) });
+    }
+    // 則數範圍：雲端代發的主動訊息收不到快慢標記，但她設的則數一樣要照
+    if ((options?.paceMarks || proactiveTurn) && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {
         const countRule = buildReplyCountRule(session.id);
         if (countRule) llmMessages.push({ role: "system", content: countRule });
     }
