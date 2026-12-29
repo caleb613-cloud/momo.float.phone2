@@ -254,6 +254,8 @@ export function deleteMapWorld(id: string): void {
   const saveIds = _savesCache.filter(s => s.worldId === id).map(s => s.id);
   markDeleted([id], []);
   dropDeleted();
+  // 冒險總結一起清掉；寫不進去時由儲存層重試並提示
+  kvRemove(ADVENTURE_SUMMARY_KEY_PREFIX + id);
   worldWrites.deleteMany([id]).catch(() => undefined);
   saveWrites.deleteMany(saveIds).catch(() => undefined);
   mapDb.saves.where("worldId").equals(id).delete().catch(() => undefined);
@@ -286,8 +288,10 @@ export function saveGame(save: GameSave): void {
   const gone = dropDeleted();
   if (gone.saves.includes(save.id) || gone.worlds.includes(save.worldId)) return;
   const idx = _savesCache.findIndex(s => s.id === save.id);
+  const prev = _savesCache[idx];
   if (idx >= 0) _savesCache[idx] = save;
   else _savesCache.push(save);
+  if (prev) dropAbandonedSummary(prev, save);
   saveWrites.put(save).catch(() => undefined);
 }
 
@@ -633,13 +637,63 @@ export type AdventureSummary = {
   userName?: string;
 };
 
-export function loadAdventureSummary(worldId: string): AdventureSummary | null {
+/** lastEntry 是涵蓋到的最後一則；rewound 是回到存檔點、還沒往下走時記的那個點。舊資料兩個都沒有 */
+export type StoredSummary = AdventureSummary & { lastEntry?: string; rewound?: { saveId: string; length: number; last: string } };
+
+/** 存著的原樣；清掉內容的那種也讀得到（算自動總結的間隔用） */
+export function loadStoredSummary(worldId: string): StoredSummary | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = kvGet(ADVENTURE_SUMMARY_KEY_PREFIX + worldId);
     if (raw) return JSON.parse(raw);
   } catch { /* ignore */ }
   return null;
+}
+
+export function loadAdventureSummary(worldId: string): AdventureSummary | null {
+  const summary = loadStoredSummary(worldId);
+  return summary?.text ? summary : null;
+}
+
+export function journalMark(save: GameSave, count: number): string {
+  const entry = save.journal[count - 1];
+  return entry ? `${entry.id}|${entry.text}` : "";
+}
+
+/**
+ * 這份存檔從 prev 變成 next，總結講的那段路是不是被捨棄了。
+ * "rewound"：只是回到前面，還沒往下走；"walked"：已經走上別條路；null：跟總結無關。
+ */
+export function abandonedSummaryPath(prev: GameSave, next: GameSave, given?: StoredSummary): "rewound" | "walked" | null {
+  if (!prev.journal || !next.journal || prev.journal === next.journal) return null;
+  const summary = given ?? loadStoredSummary(next.worldId);
+  const count = summary?.journalCount;
+  if (!summary?.text || !count) return null;
+  const covers = (save: GameSave) => summary.lastEntry
+    ? journalMark(save, count) === summary.lastEntry
+    : !!save.journal[count - 1] && compareTime(save.journal[count - 1].realTime, summary.timestamp) <= 0;
+  if (covers(next)) return null;
+  const point = summary.rewound?.saveId === next.id ? summary.rewound : undefined;
+  if (point) return next.journal.length > point.length || (next.journal.length === point.length && journalMark(next, point.length) !== point.last) ? "walked" : "rewound";
+  // 別份存檔寫的總結不歸這份管
+  if (!covers(prev)) return null;
+  let shared = 0;
+  while (shared < next.journal.length && journalMark(next, shared + 1) === journalMark(prev, shared + 1)) shared++;
+  return next.journal.length > shared ? "walked" : "rewound";
+}
+
+/** 走上別條路才清內容；留下條數，自動總結照間隔算，不會馬上多打一次 */
+export function dropAbandonedSummary(prev: GameSave, next: GameSave): void {
+  const state = abandonedSummaryPath(prev, next);
+  if (!state) return;
+  const summary = loadStoredSummary(next.worldId)!;
+  const length = next.journal.length;
+  if (state === "rewound") {
+    saveAdventureSummary(next.worldId, { ...summary, rewound: { saveId: next.id, length, last: journalMark(next, length) } } as StoredSummary);
+    return;
+  }
+  const kept = Math.min(summary.rewound?.length ?? length, length);
+  saveAdventureSummary(next.worldId, { text: "", timestamp: summary.timestamp, journalCount: kept });
 }
 
 export function saveAdventureSummary(worldId: string, summary: AdventureSummary): void {

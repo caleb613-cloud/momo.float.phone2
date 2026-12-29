@@ -689,11 +689,35 @@ function endingChoices(ctx: DMContext): string {
 
 /** 主持人看不到角色卡：每個同伴帶一小段（優先用簡介），不然會叫他去認自己身上的東西。能不能見面那類句子不帶，冒險裡一律見得到。 */
 const COMPANION_BRIEF_MAX = 120;
-/** 只認「能不能見面」的說法；光是提到手機、訊息（例如職業）照帶 */
-const MEETING_LIMIT_RE = /見面|見不到|見得到|碰不到|跨世界|另一個世界|不同世界|時空|隔著|(?:只能|僅能|只有|只會|只靠|僅靠|僅限|透過|通過|藉由).{0,8}(?:手機|訊息)|(?:手機|訊息).{0,8}(?:聯絡|聯繫|交流|相處|認識|往來|對話)|手機(?:裡|裏|內|中(?!心)|那頭|另一端)/;
+/** 只認「能不能見面、只能隔著手機」的說法；光是提到手機、訊息（職業、習慣）照帶 */
+function meetingLimitRe(playerName?: string): RegExp {
+  const name = playerName?.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const other = `(?:她|他|妳|你|對方|使用者|兩人|彼此${name ? `|${name}` : ""})`;
+  // 手機行、手機公司、維修手機這類是在講工作或東西
+  const device = "(?:手機|螢幕|訊息|簡訊|私訊|通訊軟體|聊天軟體|聊天室|聊天視窗|對話框)(?![行店廠館鋪殼膜架]|公司|維修|配件|遊戲|保護)";
+  const channel = "(?:唯一|僅有)的?(?:窗口|管道|方式|聯繫|聯絡|途徑|橋樑|通道|媒介|連結|交集|接觸)";
+  const gap = "[^，,；;]";
+  return new RegExp([
+    "見面|見過面|見不到|見得到|碰不到|跨世界|另一個世界|不同世界|時空|隔著",
+    // 人在另一頭、在裡面
+    "(?:手機|螢幕|訊息)的?(?:那頭|那端|另一[頭端邊側]|彼端)",
+    `(?:存在|活|住|困|棲身|待|生活|出現)(?:在|於)${gap}{0,6}?${device}`,
+    `${device}[裡裏內中]的(?:他|她|你|人|戀人|男友|女友|角色|AI|存在)`,
+    `${other}(?:只|就)?在${gap}{0,3}?(?:手機|螢幕)[裡裏內](?=$|[。！？，]|陪|等)`,
+    // 只剩這一條路
+    `${device}.{0,10}${channel}`,
+    `${channel}.{0,8}${device}`,
+    `(?:只能用|僅能用|(?:只|僅)(?:能|會)?(?:靠|在|透過|通過|藉由)|只能|僅能|僅限|只限|只有(?:在|透過|通過))(?:著)?(?:一[支部台])?(?:她的|你的|妳的|對方的)?${device}`,
+    // 關係是隔著裝置維持的
+    `(?:靠|用|透過|通過|藉由|藉著|以|在)${gap}{0,4}?${device}${gap}{0,6}?(?:(?:跟|和|與|同|陪著?|關心|照顧|安慰|喜歡上?|愛上|找到)${other}|交往|戀愛|相愛|相戀|相處|認識|維繫|陪伴)`,
+    "(?:透過|通過)螢幕.{0,8}(?:看|望|陪|守)",
+    `${device}${gap}{0,8}?(?:聯絡|聯繫|交流|相處|認識|往來|對話|戀愛|相戀|交往|陪伴)`,
+  ].join("|"));
+}
 function companionBriefs(ctx: DMContext): string {
   if (!ctx.companionNames.length) return "";
   const characters = loadCharacters();
+  const limit = meetingLimitRe(ctx.playerName);
   return ctx.companionNames.flatMap((name, i) => {
     const id = ctx.companionIds?.[i];
     // 沒帶編號又有同名的卡：認不出是哪一張，寧可不寫簡介
@@ -701,7 +725,7 @@ function companionBriefs(ctx: DMContext): string {
     const card = same.length === 1 ? same[0] : undefined;
     const full = card ? fillCardNames(card.briefPersona?.trim() || [card.persona, card.personality].filter(Boolean).join("\n"), name, ctx.playerName) : "";
     const parts = (full.match(/[^。！？\n]+[。！？]?/g) ?? []).map(part => part.replace(/【[^】]*】/g, "").trim())
-      .filter(part => part && !MEETING_LIMIT_RE.test(part));
+      .filter(part => part && !limit.test(part));
     let brief = "";
     for (const part of parts) {
       if ((brief + part).length > COMPANION_BRIEF_MAX) break;
@@ -1636,7 +1660,7 @@ export const DEFAULT_ADVENTURE_SUMMARY_PROMPT = `你是一個故事總結助手�
 - 語氣自然，像在講述一個冒險故事
 - 輸出純文本，不要標題或列表`;
 
-import { loadAdventureSummaryConfig, saveAdventureSummary, loadAdventureSummary as loadSummaryFromStorage, getMapWorld, type AdventureSummary } from "./map-storage";
+import { loadAdventureSummaryConfig, saveAdventureSummary, loadStoredSummary, getMapWorld, loadSavesForWorld, journalMark, abandonedSummaryPath, dropAbandonedSummary, type StoredSummary } from "./map-storage";
 import { compareTime } from "./time-order";
 
 /** 上次總結沒收完整時的日誌條數：自動總結要再多走一輪間隔才試，不會每一步都多送一次 */
@@ -1693,7 +1717,12 @@ async function writeAdventureSummary(
     userName: summaryUserName,
     lastEntry: journalMark(save, save.journal.length),
   };
+  // 寫的時候回到存檔點、又走了別條路：這份講的是被捨棄的那段
+  const current = loadSavesForWorld(save.worldId).find(item => item.id === save.id);
+  if (current && abandonedSummaryPath(save, current, record) === "walked") throw new Error("寫的時候冒險改走別的路線了，這份總結沒有存，可以再按一次");
   saveAdventureSummary(save.worldId, record);
+  // 只回到存檔點、還沒往下走：先記著，走了才清
+  if (current) dropAbandonedSummary(save, current);
 
   return summary;
 }
@@ -1705,17 +1734,12 @@ function resolveAdventureSummaryUserName(save: GameSave): string {
   return identity?.name?.trim() || "玩家";
 }
 
-/** 總結涵蓋到的最後一則：回到存檔點改走別的路，條數一樣也認得出來 */
-type StoredSummary = AdventureSummary & { lastEntry?: string };
-function journalMark(save: GameSave, count: number): string {
-  const entry = save.journal[count - 1];
-  return entry ? `${entry.id}|${entry.text}` : "";
-}
-
 /** 上次總結之後有沒有新的日誌；沒有就不用再總結一次（每次離開都會問到） */
 export function hasUnsummarizedJournal(save: GameSave): boolean {
-  const summary: StoredSummary | null = loadSummaryFromStorage(save.worldId);
+  const summary: StoredSummary | null = loadStoredSummary(save.worldId);
   const count = summary?.journalCount || 0;
+  // 走上別條路清掉的：要重寫
+  if (summary && !summary.text) return true;
   if (save.journal.length > count) return true;
   if (!summary || save.journal.length === 0) return false;
   if (summary.lastEntry && save.journal.length === count && summary.lastEntry !== journalMark(save, count)) return true;
@@ -1727,7 +1751,7 @@ export function hasUnsummarizedJournal(save: GameSave): boolean {
 export function shouldAutoSummarize(save: GameSave): boolean {
   const config = loadAdventureSummaryConfig();
   if (!config.interval || config.interval <= 0) return false;
-  const existing = loadSummaryFromStorage(save.worldId);
+  const existing = loadStoredSummary(save.worldId);
   const lastCount = Math.max(existing?.journalCount || 0, summaryCutAt.get(save.worldId) ?? 0);
   return save.journal.length - lastCount >= config.interval;
 }
