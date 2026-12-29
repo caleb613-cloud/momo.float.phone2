@@ -1,0 +1,62 @@
+// 新手提示：他還沒回時最後一則下面說一聲按星星；收過三次回覆就永遠不出現；不該出現的情況都不出現
+import "./helpers/env";
+import "./helpers/fake-idb";
+import test, { beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as chat from "../../lib/chat-storage";
+import { DATA_MODULES } from "../../lib/data-management/modules";
+import { kvGet, kvRemove } from "../../lib/kv-db";
+import { rememberStarLearned, starHintLearned, waitsForStar } from "../../lib/star-hint";
+import { mountFile } from "./helpers/mount-file";
+
+type Msg = chat.ChatMessage;
+const KEY = "float_star_hint_done_v1";
+let n = 0;
+const say = (role: Msg["role"], over: Partial<Msg> = {}): Msg => ({ id: `m${++n}`, sessionId: "s", role, content: "嗯", status: "sent", createdAt: new Date(n * 1000).toISOString(), ...over }) as Msg;
+const push = (sessionId: string, roles: string) => { for (const role of roles) chat.pushChatMessage({ sessionId, role: role === "我" ? "user" : role === "他" ? "assistant" : "system", content: "嗯" } as never); };
+let s: string;
+beforeEach(() => { kvRemove(KEY); for (const item of chat.loadChatSessions()) for (const m of chat.loadChatMessages(item.id)) chat.deleteChatMessage(m.id); s = chat.createOrGetSession("a").id; });
+
+test("算幾次：傳了又等到回覆才算一次；連著傳、連著回、他先開口、旁白都不多算；三次就記住，之後刪光紀錄也不再出現", () => {
+  push(s, "他他"); assert.equal(starHintLearned(), false, "他先開口的不算");
+  push(s, "我我他他"); push(s, "我系他"); assert.equal(starHintLearned(), false);
+  assert.equal(kvGet(KEY) ?? null, null, "還沒學會就不記");
+  push(chat.createOrGetSession("b").id, "我他"); assert.equal(starHintLearned(), true, "不同聊天一起算"); rememberStarLearned();
+  for (const item of chat.loadChatSessions()) for (const m of chat.loadChatMessages(item.id)) chat.deleteChatMessage(m.id);
+  assert.equal(starHintLearned(), true);
+});
+
+test("已經聊很久的人：第一次問就是會了；要存的只有一個 1，會進備份", () => {
+  push(s, "我他".repeat(40)); assert.equal(starHintLearned(), true); rememberStarLearned(); assert.equal(kvGet(KEY), "1");
+  assert.equal(DATA_MODULES.filter(module => module.sources.some(source => source.type === "kv" && source.keys?.includes(KEY))).length, 1);
+});
+
+test("什麼時候出現：停在她傳的那一則才出現；他回了、收回了都不出現", () => {
+  const mine = say("user");
+  assert.equal(waitsForStar([]), null); assert.equal(waitsForStar([say("assistant")]), null);
+  assert.equal(waitsForStar([say("assistant"), mine]), mine); assert.equal(waitsForStar([mine, say("system")]), mine, "骰子的旁白跳過");
+  assert.equal(waitsForStar([mine, say("assistant")]), null); assert.equal(waitsForStar([say("user", { isRetracted: true })]), null);
+});
+
+test("聊天室把每一種不該出現的情況都算進去", () => {
+  const room = readFileSync("components/chat/chat-room.tsx", "utf8"), at = room.indexOf("const noStarNeeded ="), quiet = room.slice(at, room.indexOf(";", at));
+  for (const need of ["isMultiSelectMode", "isGenerating", "revealState", "failedLine", "replyHold", "isBlacklisted", '"sleep"', '"dnd"', '"busy"', "isKeyboardAutoSendEnabled", "isSpectator", "isGroupMuted"]) assert.ok(quiet.includes(need), need);
+  assert.match(room, /\{!offlineMode && <StarHint /);
+});
+
+test("那行字：他開始回只藏起來、位置留著；他回了才整行拿掉；學會了記一筆，什麼都不放", () => {
+  let learned = false, saved = 0;
+  const hint = mountFile("components/chat/star-hint.tsx", "StarHint", { "@/lib/star-hint": { waitsForStar, starHintLearned: () => learned, rememberStarLearned: () => { saved++; } } });
+  const mine = say("user"), draw = (messages: Msg[], quiet = false, unsaved = false) => hint.render({ messages, quiet, unsaved: () => unsaved }).map(node => [node.props.children, node.props["data-quiet"]]);
+  const TEXT = "傳完按右下的星星，才會有回覆";
+  assert.deepEqual(draw([mine]), [[TEXT, undefined]]); assert.deepEqual(draw([mine], true), [[TEXT, ""]]); assert.deepEqual(draw([mine], false, true), [[TEXT, ""]]);
+  assert.deepEqual(draw([mine, say("assistant")]), []); assert.equal(saved, 0);
+  learned = true; assert.deepEqual(draw([mine, say("assistant"), say("user")]), []); assert.equal(saved, 1);
+});
+
+});
+  const lines = (props: object) => (intro.render(props as never) as any[]).filter(node => node.type === "p").map(words);
+  assert.deepEqual(lines({ group: false, spectator: false, style: "inner" }), ["寫你在做什麼、說了什麼，他會接著寫", "「內心」多寫他的心思，按一下換成多寫動作", "按回到傳訊息"]);
+  assert.deepEqual(lines({ group: true, spectator: false, style: "action" }), ["寫你在做什麼、說了什麼，他們會接著寫", "「動作」多寫他們的動作，按一下換成多寫心思", "按回到傳訊息"]);
+  assert.equal(lines({ group: true, spectator: true, style: "inner" }).length, 2); assert.equal(lines({ group: false, spectator: false, style: null }).length, 2);
