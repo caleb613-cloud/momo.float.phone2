@@ -188,7 +188,7 @@ export function PhoneCalendarApp({
   const [showAutoConfirm, setShowAutoConfirm] = useState(false);
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
   const autoAttemptedRef = useRef<Set<string>>(new Set());
-  const [editingItem, setEditingItem] = useState<(CalendarEventDraft & { originalDate?: string }) | null>(null);
+  const [editingItem, setEditingItem] = useState<(CalendarEventDraft & { originalDate?: string; /** 打開時別週已經有同一個編號的：那是另一筆，不能動到 */ twinWeeks?: string[] }) | null>(null);
   const autoGenerateEnabled = config.autoGenerateEnabled;
 
   const [menstrualDraft, setMenstrualDraft] = useState<{
@@ -377,8 +377,22 @@ export function PhoneCalendarApp({
     });
   };
 
+  const copiesOf = (itemId: string) => selectedOwner
+    ? loadOwnerCalendarPlans(selectedOwner.ownerType, selectedOwner.ownerId).flatMap(plan => plan.items.filter(item => item.id === itemId).map(item => ({ weekStart: plan.weekStart, item })))
+    : [];
+
+  /** 打開的那一筆現在存著的樣子：先看它原本那一週，不在了再看是不是搬到別週；同編號的另一筆不算 */
+  const findEditing = () => {
+    if (!editingItem?.id) return undefined;
+    const openedWeek = getWeekStartIso(parseIsoDate(editingItem.originalDate || editingItem.date));
+    const copies = copiesOf(editingItem.id);
+    return copies.find(copy => copy.weekStart === openedWeek) ?? copies.find(copy => !editingItem.twinWeeks?.includes(copy.weekStart));
+  };
+
   const openEditItem = (item: CalendarScheduleItem) => {
+    const itemWeek = getWeekStartIso(parseIsoDate(item.date));
     setEditingItem({
+      twinWeeks: copiesOf(item.id).map(copy => copy.weekStart).filter(week => week !== itemWeek),
       id: item.id,
       ownerKey: selectedOwner?.key,
       date: item.date,
@@ -401,7 +415,7 @@ export function PhoneCalendarApp({
       return;
     }
     // 照現在存著的那筆改：打開之後可能在別處改過、刪掉了
-    const original = editingItem.id ? loadOwnerCalendarPlans(selectedOwner.ownerType, selectedOwner.ownerId).flatMap(plan => plan.items).find(item => item.id === editingItem.id) : undefined;
+    const saved = findEditing(), original = saved?.item;
     if (editingItem.id && !original) {
       onNotice?.("這筆行程已經在別處刪掉了，沒有儲存；要留的話請另外新增");
       return;
@@ -424,11 +438,11 @@ export function PhoneCalendarApp({
     }
     const firstWeekStart = getWeekStartIso(parseIsoDate(startDate));
     // 跨周移動：先從原來的周刪除
-    if (editingItem.id && original) {
-      const originalWeekStart = getWeekStartIso(parseIsoDate(original.date));
-      if (originalWeekStart !== firstWeekStart) {
-        deleteCalendarScheduleItem(selectedOwner.ownerType, selectedOwner.ownerId, originalWeekStart, editingItem.id);
-      }
+    let keepId = editingItem.id;
+    if (editingItem.id && saved && saved.weekStart !== firstWeekStart) {
+      // 要搬去的那一週已經有同編號的另一筆：這筆換新編號，兩筆都留著
+      if (copiesOf(editingItem.id).some(copy => copy.weekStart === firstWeekStart)) keepId = undefined;
+      deleteCalendarScheduleItem(selectedOwner.ownerType, selectedOwner.ownerId, saved.weekStart, editingItem.id);
     }
     // 她只改了時間或地點：忙不忙、約好的標記、細節要跟著留下（狀態和晚點回覆都看它）
     const extras = carryScheduleExtras(original, editingItem);
@@ -438,7 +452,7 @@ export function PhoneCalendarApp({
       day.setDate(day.getDate() + offset);
       const dayIso = formatIsoDate(day);
       upsertCalendarScheduleItem(selectedOwner.ownerType, selectedOwner.ownerId, getWeekStartIso(parseIsoDate(dayIso)), {
-        id: offset === 0 ? editingItem.id : undefined,
+        id: offset === 0 ? keepId : undefined,
         date: dayIso,
         startTime: editingItem.startTime,
         endTime: editingItem.endTime,
@@ -467,9 +481,8 @@ export function PhoneCalendarApp({
       onNotice?.("這個角色現在不在日曆裡，沒有刪除");
       return;
     }
-    const original = loadOwnerCalendarPlans(selectedOwner.ownerType, selectedOwner.ownerId).flatMap(plan => plan.items).find(item => item.id === editingItem.id);
-    const targetWeekStart = getWeekStartIso(parseIsoDate(original?.date || editingItem.originalDate || editingItem.date));
-    deleteCalendarScheduleItem(selectedOwner.ownerType, selectedOwner.ownerId, targetWeekStart, editingItem.id);
+    const saved = findEditing(), original = saved?.item;
+    if (saved) deleteCalendarScheduleItem(selectedOwner.ownerType, selectedOwner.ownerId, saved.weekStart, editingItem.id);
     const together = original && selectedOwner.ownerType === "character" ? syncSharedSchedule(selectedOwner.ownerId, original, null) : [];
     setEditingItem(null);
     refreshPlans();

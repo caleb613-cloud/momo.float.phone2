@@ -6,20 +6,34 @@ function groupThousands(text: string): string {
     return text.replace(/([$€£₩]\s*|^\s*)(\d{4,})(?![\d,])/g, (_, lead: string, digits: string) => lead + digits.replace(/\B(?=(\d{3})+$)/g, ","));
 }
 
+const PRICE = "-?\\s*\\d+(?:,\\d+)*(?:\\.\\d+)?";
+/** 後面接這些的是件數、容量，不是價格 */
+const COUNT_UNIT = "個(?!.{0,2}幣)|[入件組包盒瓶份片支條張雙袋罐杯顆粒本套箱對枚串束克斤吋]|公克|公斤|毫升|公升|公分|(?:ml|kg|cm|mm|g|l|pcs?)(?![a-z])";
+/** 標籤上寫價格的那幾個字：先認幣別旁邊的，再認「元」前面的，都沒有才取第一個不是件數的；沒寫價格回 null */
+function priceTextOf(label: string): string | null {
+    const text = plainAmount(label).replace(/[−﹣]/g, "-");
+    const marked = text.match(new RegExp(`[$¥￥€£₩]\\s*(${PRICE})`)) ?? text.match(new RegExp(`(${PRICE})\\s*[元圓塊]`));
+    const plain = marked || /未定|待定|洽詢|洽談|面議|待議/.test(text) ? null
+        : text.match(new RegExp(`(${PRICE})(?![\\d.,]*\\d)(?!\\s*(?:${COUNT_UNIT}))`, "i"));
+    return (marked ?? plain)?.[1].replace(/\s+/g, "") ?? null;
+}
+/** 逗號位置不對的（1,20）不猜是多少 */
+const isMisgrouped = (price: string) => price.includes(",") && !/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(price);
+
 /** 價格標籤上的數字；讀不出來是 0 */
 export function shoppingAmountOf(label: string): number {
-    // 只認第一個數字：「290 2 入」後面的 2 是件數，不能接成 2902
-    const match = plainAmount(label).replace(/[¥￥元,]/g, "").match(/-?\s*\d+(?:\.\d+)?/);
-    const amount = match ? Number(match[0].replace(/\s+/g, "")) : 0;
+    const price = priceTextOf(label);
+    const amount = price && !isMisgrouped(price) ? Number(price.replace(/,/g, "")) : 0;
     return Number.isFinite(amount) ? amount : 0;
 }
 
 /** 不能結帳的商品：沒寫價格、讀不出來的，或寫成負的（會抵掉別件）。寫明免費、0 元的可以。回要說的話，沒問題回空字串 */
 export function unpayableItemNote(items: readonly { title: string; priceLabel: string }[]): string {
     for (const { title, priceLabel } of items) {
-        const label = plainAmount(priceLabel).trim();
+        const label = plainAmount(priceLabel).trim(), price = priceTextOf(priceLabel);
         if (/^[-−]/.test(label) || shoppingAmountOf(priceLabel) < 0) return `「${title}」的價格是負的，先從購物車拿掉才能結帳。`;
-        if (!/\d/.test(label) && !/免費|贈|free/i.test(label)) return `「${title}」沒有寫價格，先從購物車拿掉才能結帳。`;
+        if (price && isMisgrouped(price)) return `「${title}」的價格看不懂，先從購物車拿掉才能結帳。`;
+        if (!price && !/免費|贈|free/i.test(label)) return `「${title}」沒有寫價格，先從購物車拿掉才能結帳。`;
     }
     return "";
 }

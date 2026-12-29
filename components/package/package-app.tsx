@@ -77,6 +77,14 @@ const EMPTY_DRAFT: FormDraft = {
   courierHint: "",
 };
 
+const draftOf = (parcel: PackageParcel): FormDraft => ({
+  nickname: parcel.nickname,
+  platform: parcel.platform,
+  trackingNumber: parcel.trackingNumber,
+  lastMileNumber: parcel.lastMileNumber ?? "",
+  courierHint: parcel.courierHint ?? "",
+});
+
 function formatTime(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -177,6 +185,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   const addDraftRef = useRef<FormDraft>(EMPTY_DRAFT);
   /** 改到一半的內容，一個包裹一份 */
   const editDraftsRef = useRef<Record<string, FormDraft>>({});
+  /** 打開編輯時包裹原本的樣子：沒改過的欄位存的時候照最新的 */
+  const editBasesRef = useRef<Record<string, FormDraft>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const refreshingAll = isGenerationRunning(REFRESH_ALL_KEY);
@@ -420,37 +430,35 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   function openEditForm(parcel: PackageParcel) {
     setEditingId(parcel.id);
     // 上次改到一半按了左上角返回：接著改；按「取消」或存好了才清空
-    setDraft(editDraftsRef.current[parcel.id] ?? {
-      nickname: parcel.nickname,
-      platform: parcel.platform,
-      trackingNumber: parcel.trackingNumber,
-      lastMileNumber: parcel.lastMileNumber ?? "",
-      courierHint: parcel.courierHint ?? "",
-    });
+    const kept = editDraftsRef.current[parcel.id];
+    if (!kept) editBasesRef.current[parcel.id] = draftOf(parcel);
+    setDraft(kept ?? draftOf(parcel));
     setFormFrom("detail");
     setFormError(null);
     setView("form");
   }
 
   function submitForm() {
-    const trackingNumber = normalizeTrackingNumber(draft.trackingNumber);
+    const target = editingId ? loadParcels().find(p => p.id === editingId) : undefined;
+    // 別頁可能改過：這裡沒碰的欄位用最新的，不拿打開時的舊值蓋回去
+    const base = editingId ? editBasesRef.current[editingId] : undefined;
+    const form: FormDraft = target && base ? { ...draftOf(target), ...Object.fromEntries(Object.entries(draft).filter(([field, value]) => value !== base[field as keyof FormDraft])) } : draft;
+    const trackingNumber = normalizeTrackingNumber(form.trackingNumber);
     if (!isPlausibleTrackingNumber(trackingNumber)) {
       setFormError("物流單號格式不正確。請貼上淘寶 / 蝦皮 App 裡的「物流單號」（不是訂單編號）。");
       return;
     }
-    const lastMileNumber = normalizeTrackingNumber(draft.lastMileNumber);
+    const lastMileNumber = normalizeTrackingNumber(form.lastMileNumber);
     if (lastMileNumber && !isPlausibleTrackingNumber(lastMileNumber)) {
       setFormError("第二組物流單號格式不正確，請檢查後再儲存。");
       return;
     }
-    const before = editingId ? parcels.find(p => p.id === editingId) : undefined;
     // 以前就存成一樣的，只改名稱時照樣存得了
-    if (lastMileNumber && lastMileNumber === trackingNumber && !(before?.trackingNumber === trackingNumber && before.lastMileNumber === lastMileNumber)) {
+    if (lastMileNumber && lastMileNumber === trackingNumber && !(target?.trackingNumber === trackingNumber && target.lastMileNumber === lastMileNumber)) {
       setFormError("兩組單號一樣。台灣段沒有另外的單號時，第二組留空就好。");
       return;
     }
     if (editingId) {
-      const target = parcels.find(p => p.id === editingId);
       if (!target) return;
       // 單號改了，舊快照不再適用，清空後重新查詢
       const snapshots =
@@ -458,11 +466,11 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
           ? target.snapshots
           : {};
       updateParcel(editingId, {
-        nickname: draft.nickname.trim(),
-        platform: draft.platform,
+        nickname: form.nickname.trim(),
+        platform: form.platform,
         trackingNumber,
         lastMileNumber: lastMileNumber || undefined,
-        courierHint: draft.courierHint.trim() || undefined,
+        courierHint: form.courierHint.trim() || undefined,
         snapshots,
         lastError: undefined,
         numberErrors: undefined,
