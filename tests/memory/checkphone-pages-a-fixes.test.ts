@@ -306,3 +306,10 @@ test("同一格換了貼圖就換圖，沒換的照舊", () => {
     const src = (label: string) => { const show = () => ui.render({ label, characterId: "甲" }).find(node => node.type === "img")?.props.src; show(); return show(); };
     assert.equal(src("一"), "mock:一"); assert.equal(src("二"), "mock:二"); assert.equal(src("二"), "mock:二");
 });
+
+test("CZ14～17 沒有的日子和時刻不往後挪：13 月、平年 2/29、24:59、28:60 都當讀不出來；真的有的照排", () => {
+    const rank = localFn(file("chat"), "parseCheckPhoneTimeRank", { Date: at("2026-03-01T12:00:00") });
+    for (const label of ["2023-02-29 12:00", "2023年2月29日 12:00", "13月1日 12:00", "13/1 12:00", "24:59", "昨天 24:30", "2024年2月29日 28:60"]) assert.equal(rank(label), 0, label);
+    assert.equal(rank("2024年2月29日 23:30"), new Date(2024, 1, 29, 23, 30).getTime()); assert.equal(rank("2024-02-29 08:05"), new Date(2024, 1, 29, 8, 5).getTime());
+    assert.equal(rank("昨天 24:00"), new Date(2026, 2, 1).getTime()); assert.ok(rank("2月29日 12:00") === new Date(2024, 1, 29, 12).getTime());
+});

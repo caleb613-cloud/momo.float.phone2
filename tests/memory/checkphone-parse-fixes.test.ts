@@ -169,3 +169,12 @@ test("舊出廠提示詞：資產段以外自己寫的行不動；CRLF 換行的
     assert.notEqual(fresh, notes);
     assert.equal(adaptCheckPhoneFactoryText(notes.replace(/\n/g, "\r\n"), new Map()), fresh);
 });
+
+test("CZ08～10、13 第七本相簿的照片也找得到是哪一本；退款中的不算待收貨，還沒送完的算", async () => {
+    const book = (index: number) => `#相簿${index}\n[名稱]冊${index}\n##照片1\n[標題]圖${index}\n[描述]描述${index}`;
+    const payload = await read("photos", lines(7, book)); assert.equal(payload.photos.length, 7);
+    assert.ok(payload.photos.every((photo: { albumId: string }) => payload.albums.some((album: { id: string }) => album.id === photo.albumId)));
+    const pending = (status: string) => normalizeShoppingPayload(parseShoppingBlockPayload(`#訂單1\n[狀態]${status}\n[商品1名稱]餐具`).parsed)!.stats.pendingCount;
+    for (const status of ["待退款", "已取消，等待退款", "退款中"]) assert.equal(pending(status), 0, status);
+    for (const status of ["未完成配送", "待出貨", "配送中"]) assert.equal(pending(status), 1, status);
+});

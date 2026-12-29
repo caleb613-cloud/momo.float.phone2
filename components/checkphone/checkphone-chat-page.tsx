@@ -220,16 +220,26 @@ function parseCheckPhoneTimeRank(timeLabel: string): number {
   if (label === "昨天") return dayBefore(1).getTime();
   if (label === "前天") return dayBefore(2).getTime();
 
+  // 24:00 是隔天零點；24:59、28:60 這種時間沒有
   const makeDate = (base: Date, hour: string, minute: string) =>
-    Number(hour) > 24 || Number(minute) > 59 ? 0 : new Date(base.getFullYear(), base.getMonth(), base.getDate(), Number(hour), Number(minute)).getTime();
+    Number(hour) * 60 + Number(minute) > 1440 || Number(minute) > 59 ? 0 : new Date(base.getFullYear(), base.getMonth(), base.getDate(), Number(hour), Number(minute)).getTime();
+  /** 沒有的日子（13 月、平年 2/29）讀不出來，不往後挪 */
+  const dateOf = (year: number, month: string, day: string) => {
+    const base = new Date(year, Number(month) - 1, Number(day));
+    return base.getMonth() === Number(month) - 1 && base.getDate() === Number(day) ? base : null;
+  };
   // 沒寫年份：往回找最近有這一天的那年（2 月 29 日不會變成 3 月 1 日）；哪一年都沒有就是讀不出來
   const latestDate = (month: string, day: string, hour: string, minute: string) => {
     for (let year = now.getFullYear(); year > now.getFullYear() - 9; year -= 1) {
-      const base = new Date(year, Number(month) - 1, Number(day));
-      const time = makeDate(base, hour, minute);
-      if (base.getDate() === Number(day) && time <= now.getTime() + 86_400_000) return time;
+      const base = dateOf(year, month, day);
+      const time = base ? makeDate(base, hour, minute) : 0;
+      if (time && time <= now.getTime() + 86_400_000) return time;
     }
     return 0;
+  };
+  const fullDate = (year: string, month: string, day: string, hour: string, minute: string) => {
+    const base = dateOf(Number(year), month, day);
+    return base ? makeDate(base, hour, minute) : 0;
   };
 
   const todayTime = label.match(/^(?:今天\s*)?(\d{1,2}):(\d{2})$/);
@@ -264,19 +274,13 @@ function parseCheckPhoneTimeRank(timeLabel: string): number {
   const dateTime = label.match(/^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})$/);
   if (dateTime) {
     if (!dateTime[1]) return latestDate(dateTime[2], dateTime[3], dateTime[4], dateTime[5]);
-    return new Date(Number(dateTime[1]), Number(dateTime[2]) - 1, Number(dateTime[3]), Number(dateTime[4]), Number(dateTime[5])).getTime();
+    return fullDate(dateTime[1], dateTime[2], dateTime[3], dateTime[4], dateTime[5]);
   }
 
   const numericDateTime = label.match(/^(?:(\d{4})[/-])?(\d{1,2})[/-](\d{1,2})\s+(\d{1,2}):(\d{2})$/);
   if (numericDateTime) {
     if (!numericDateTime[1]) return latestDate(numericDateTime[2], numericDateTime[3], numericDateTime[4], numericDateTime[5]);
-    return new Date(
-      Number(numericDateTime[1]),
-      Number(numericDateTime[2]) - 1,
-      Number(numericDateTime[3]),
-      Number(numericDateTime[4]),
-      Number(numericDateTime[5]),
-    ).getTime();
+    return fullDate(numericDateTime[1], numericDateTime[2], numericDateTime[3], numericDateTime[4], numericDateTime[5]);
   }
 
   const parsed = Date.parse(label);

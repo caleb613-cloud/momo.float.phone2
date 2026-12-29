@@ -108,7 +108,7 @@ function calculateShoppingDiscount(items: CheckPhoneShoppingCartItem[], orderAmo
 
 /** 件數：「1,200」是一千兩百件，不是一件 */
 function getShoppingQuantity(label?: string): number {
-  return shoppingQuantityOf(label?.replace(/(\d)[,，](?=\d{3}(?!\d))/g, "$1"));
+  return shoppingQuantityOf(label?.normalize("NFKC").replace(/(\d)[,，](?=\d{3}(?!\d))/g, "$1"));
 }
 
 function countShoppingItems(items: CheckPhoneShoppingOrderItem[]): number {

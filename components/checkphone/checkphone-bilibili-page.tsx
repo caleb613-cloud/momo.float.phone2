@@ -81,14 +81,14 @@ function calculateBilibiliProgress(progressLabel: string, durationLabel: string)
   // 全形數字、％ 也要讀得到
   const label = progressLabel.normalize("NFKC");
   // 有寫百分比就照百分比；「還沒看完」不是看完
-  const percentMatch = label.match(/(\d+(?:\.\d+)?)%/);
+  const percentMatch = label.match(/(\d+(?:\.\d+)?)\s*%/);
   if (percentMatch) return Math.min(100, Math.max(0, Number(percentMatch[1])));
-  if (/(?<![沒没未])看完/.test(label)) return 100;
+  if (/(?<![沒没未]|[沒没未]有|尚未完全|還沒全部)看完/.test(label)) return 100;
   if (label.includes("剛開始")) return 2;
 
   const [currentLabel] = label.split("/");
   const current = parseBilibiliDurationToSeconds(currentLabel ?? "");
-  const total = parseBilibiliDurationToSeconds(durationLabel);
+  const total = parseBilibiliDurationToSeconds(durationLabel.normalize("NFKC"));
   if (current > 0 && total > 0) return Math.min(100, Math.max(0, (current / total) * 100));
 
   return 0;
