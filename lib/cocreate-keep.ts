@@ -54,7 +54,11 @@ export function mergeCoCreateInBackground(stored: CoCreateSession, sent: CoCreat
   const sentIds = new Set(sent.chapters.map((chapter) => chapter.id));
   const chapters = stored.chapters.flatMap((chapter) => {
     const theirs = now.get(chapter.id);
-    if (!unchanged(chapter)) return [chapter];
+    if (!unchanged(chapter)) {
+      // 刪了別章、後面重排：她沒動過的章號跟著換，才不會兩章同一個號碼
+      const moved = theirs && versions.some((version) => version.chapters.some((item) => item.id === chapter.id && item.num === chapter.num));
+      return [moved ? { ...chapter, num: theirs.num } : chapter];
+    }
     // 這次動作刪掉的章節
     if (!theirs) return sentIds.has(chapter.id) ? [] : [chapter];
     return [theirs];

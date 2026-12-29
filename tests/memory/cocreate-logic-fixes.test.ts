@@ -123,3 +123,14 @@ test("記憶動態截字不切半個字", () => {
     const entry = recordCoCreateProjectionEvent({ characterId: "c", sessionId: "s", title: "書", partnerName: "甲", userName: "乙", memory: "字".repeat(1199) + "🍎結尾" })!;
     assert.ok((entry.memory as any).isWellFormed());
 });
+
+test("模型刪章重排的時候，同時手動改別章：改的字留著，章號不重複", async () => {
+    const { mergeCoCreateInBackground } = await import("../../lib/cocreate-keep");
+    const sent = make("一");
+    for (const num of ["02", "03"]) sent.chapters.push({ ...sent.chapters[0], id: `c${num}`, num, title: num, content: num });
+    const written = go(sent, "刪除", "章節/01").session;
+    assert.deepEqual(written.chapters.map(c => c.num), ["01", "02"]);
+    const stored = { ...sent, chapters: sent.chapters.map((c, i) => i === 1 ? { ...c, content: "手動改的" } : c) };
+    const out = mergeCoCreateInBackground(stored, sent, written);
+    assert.deepEqual(out.chapters.map(c => [c.num, c.content]), [["01", "手動改的"], ["02", "03"]]);
+});
