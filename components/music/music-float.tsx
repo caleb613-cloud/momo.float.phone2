@@ -168,7 +168,14 @@ export default function MusicFloat({ hidden }: { hidden?: boolean }) {
     }, [player, clampPos, dismissFloat, expanded, pos]);
 
     const handlePointerUp = useCallback((e: React.PointerEvent) => finishPointer(e), [finishPointer]);
-    const handlePointerCancel = useCallback((e: React.PointerEvent) => finishPointer(e), [finishPointer]);
+    // 被系統打斷不算點、也不算滑掉：停在剛才的位置
+    const handlePointerCancel = useCallback((e: React.PointerEvent) => {
+        const d = dragRef.current;
+        if (!d.active || d.pointerId !== e.pointerId) return;
+        d.active = false;
+        d.pointerId = null;
+        if (d.moved) collapsedPosRef.current = null;
+    }, []);
 
     if (!player || !player.currentTrack || hidden || player.floatDismissed) return null;
 

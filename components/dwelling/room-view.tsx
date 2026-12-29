@@ -152,6 +152,7 @@ export function RoomView({
         const target = e.currentTarget;
         const { clientX, clientY, pointerId } = e;
         clearDragTimer();
+        suppressClickRef.current = false; // 手機拖完不一定會有點擊，別把下一次點擊吃掉
         const st = {
             id: furnitureId, pointerId, target: target as HTMLElement,
             startX: clientX, startY: clientY, timer: 0,

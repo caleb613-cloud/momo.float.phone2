@@ -4,6 +4,7 @@ import { mountFile } from "./helpers/mount-file";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as clip from "../../lib/clip-text";
+import * as wrap from "../../lib/reading-line-wrap";
 import * as engine from "../../lib/reading-engine";
 import * as parser from "../../lib/reading-parser";
 import * as storage from "../../lib/reading-storage";
@@ -364,4 +365,34 @@ test("QZ24 批註的提示詞預覽也有她寫的字，跟真的送出去的一
     const { id } = newChar(), chapter = { id: "c", bookId: "b1", index: 0, title: "一", paragraphs: ["春天想喝檸檬茶"] };
     const mark = { id: "m", kind: "text", bookId: "b1", chapterIndex: 0, paragraphIndex: 0, start: 0, end: 2, quote: "春天", content: "我以前也等過夜車", createdAt: "2026-01-01T00:00:00Z" };
     assert.match(JSON.stringify((await engine.previewReadingAnnotationPrompt(book("b1") as Any, chapter as Any, [], id, [mark as Any])).messages), /等過夜車/);
+});
+
+// ── 標「低」的（2026-12-29） ──
+test("匯入：檔案最後多一個換行不會把整份併成一段；全形章號也分章", () => {
+    const three = ["霧起了。", "河很寬。", "他回家了。"]; for (const tail of ["", "\n", "\n\n"]) assert.deepEqual(parser.parseTxtContent(three.join("\n") + tail).chapters[0].paragraphs, three);
+    assert.equal(parser.parseTxtContent("一\n二\n\n三\n四").chapters[0].paragraphs.length, 2);
+    assert.deepEqual(parser.parseTxtContent("第１章 起\n雨\n第２章 落\n晴").chapters.map(c => c.title), ["第１章 起", "第２章 落"]);
+});
+
+test("旗子、合起來的表情：斷行和書脊書名都不拆開；一般書名照舊", () => {
+    const lines = wrap.wrapTextToLines("甲🇹🇼🇯🇵", 2, text => [...text].length); assert.ok(lines.every(line => [...line].filter(c => /\p{Regional_Indicator}/u.test(c)).length % 2 === 0)); assert.equal(lines.join(""), "甲🇹🇼🇯🇵");
+    for (const n of [23, 24]) assert.doesNotMatch(art.spineTitle("書".repeat(n) + "👩‍🌾" + "後面還有字").text, /\u200D…|👩…/);
+    assert.equal(art.spineTitle("河邊的霧").text, "河邊的霧"); assert.equal(art.spineTitle("書".repeat(26)).text, "書".repeat(25) + "…");
+});
+
+test("新增批註和內容中間空了一行：照樣接回去；兩個動作之間空行不亂接", () => {
+    const run = (text: string) => engine.parseReadingDiscussResponse(text).actions;
+    assert.deepEqual(run("好。\n【新增批註 段落=1】\n\n霧很好看"), [{ type: "add_annotation", paragraphIndex: 0, content: "霧很好看" }]);
+    assert.equal(run("【新增批註 段落=1】\n\n【刪除批註 ID=n1】").filter(a => a.type === "add_annotation").length, 0);
+});
+
+test("打開閱讀：背景圖還在讀就離開，不留下沒回收的；沒離開照樣換上", async () => {
+    for (const quit of [true, false]) {
+        const slow = gate(), made: string[] = [];
+        const view = mountFile("components/reading/reading-app.tsx", "ReadingApp", {
+            "./reading-shelf.module.css": styles, "./reading-book.module.css": styles, "./reading-chrome.module.css": styles, "./reading-book-flight": { prefersStill: () => true }, "@/lib/reading-storage": { hydrateReadingStorage: async () => {} },
+            "@/lib/reading-appearance": { ...appearance, loadReadingAppearance: () => appearance.DEFAULT_READING_APPEARANCE, loadReadingBackground: () => slow.shut, loadReadingCustomFont: async () => null },
+        }, { URL: { createObjectURL: () => { made.push("x"); return "blob:x"; }, revokeObjectURL() {} } });
+        view.render({ onClose() {} }); if (quit) view.leave(); slow.open(new Blob(["圖"])); await tick(); assert.equal(made.length, quit ? 0 : 1);
+    }
 });

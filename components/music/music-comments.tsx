@@ -231,7 +231,7 @@ function CommentItem({ comment, songId, resType = 0 }: { comment: NeteaseComment
     return (
         <div className="mcmt-item">
             <div className="mcmt-ava">
-                {comment.avatarUrl ? <img src={comment.avatarUrl} alt="" /> : <span>{comment.userName.slice(0, 1)}</span>}
+                {comment.avatarUrl ? <img src={comment.avatarUrl} alt="" /> : <span>{Array.from(comment.userName)[0]}</span>}
             </div>
             <div className="mcmt-body">
                 <div className="mcmt-name">{comment.userName}</div>

@@ -94,6 +94,14 @@ function yearlyDays(written: string, today: string): Array<{ what: string; day: 
   });
 }
 
+/** 她自己行事曆上的約：寫了他的名字才算跟他約的；沒寫是誰、又只有他一個人時也算。跟別人的不能說成跟他約好 */
+function withHim(characterId: string, item: { title: string; location?: string; detail?: string }): boolean {
+  const chars = loadCharacters(), text = `${item.title} ${item.detail ?? ""}`;
+  const name = chars.find(c => c.id === characterId)?.name?.trim();
+  if (name && (text.includes(name) || (/^[\u4e00-\u9fff]{3}$/.test(name) && text.includes(name.slice(1))))) return true;
+  return chars.length === 1 && !/[跟和與陪找]|約(?!會|定|好)/.test(text);
+}
+
 /** 接下來幾天裡的生日、紀念日、約好的日子 */
 export function specialDaysAhead(characterId: string, userName: string, texts: { his: string; hers: string }, now = Date.now()): string[] {
   const today = zonedDay(new Date(now), userLetterZone());
@@ -109,7 +117,7 @@ export function specialDaysAhead(characterId: string, userName: string, texts: {
     const off = new Set(cancelledPlanItems(characterId, items.filter(item => item.date >= today), now));
     for (const item of items) {
       if (off.has(item) || item.cancelled) continue;
-      if (item.kind === "meetup" || item.agreed) add(item.date, `你和${userName}約好的「${item.title}」`);
+      if ((item.kind === "meetup" || item.agreed) && (owner === "character" || withHim(characterId, item))) add(item.date, `你和${userName}約好的「${item.title}」`);
       else if (SPECIAL_RE.test(item.title)) add(item.date, `${whose}行事曆上的「${item.title}」`);
     }
   }

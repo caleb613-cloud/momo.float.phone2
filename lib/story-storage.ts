@@ -307,6 +307,11 @@ export function loadStorySchemeRepository(): StorySchemeRepository {
 
 /** 儲存公用方案倉庫並廣播變更事件。 */
 export function saveStorySchemeRepository(repo: StorySchemeRepository): void {
+  // 第一次存：畫面上已經列出全部預設，她拿掉的就是不要，之後不再補回來
+  if (kvGet(STORY_SCHEME_REPO_KEY) === null) {
+    kvSet(STORY_NOVEL_SCHEMES_ADDED_KEY, "1");
+    kvSet(STORY_DAILY_SCHEME_ADDED_KEY, "1");
+  }
   kvSet(STORY_SCHEME_REPO_KEY, JSON.stringify(repo));
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(STORY_SCHEME_REPO_EVENT));
@@ -513,7 +518,11 @@ export type StoryMessage = {
   worldOps?: StoryWorldOp[];
   /** 失敗訊息：那次原本在做什麼，重新生成照同樣的方式再做（舊的沒有） */
   retry?: StoryRetry;
+  /** 小手機聊完接回來的逐字稿：每一句是聊天室的哪一則（舊的沒有） */
+  phone?: StoryPhoneSource;
 };
+/** content：接回來當時那則的原文；text：逐字稿裡的那一句 */
+export type StoryPhoneSource = { sessionId: string; lines: { id: string; content: string; text: string }[] };
 /** auto：自動開場；其他是哪一段、保留它接著寫還是重寫、是不是從斷點接 */
 export type StoryRetry = { auto: true } | { msgId: string; keepSelf: boolean; resumeCut: boolean };
 

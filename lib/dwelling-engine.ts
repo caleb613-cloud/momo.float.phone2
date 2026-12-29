@@ -1,4 +1,5 @@
 import type { DwellingFurniture, DwellingLayout, DwellingMarker, DwellingPosition } from "./dwelling-storage";
+import { clipText } from "./clip-text";
 import { recordAppRecall } from "./memory-usage-log";
 import { loadDwellingLayout, readItemHtmlCache } from "./dwelling-storage";
 import { fillLayoutIds, mergeDwellingItems, realRooms } from "./dwelling-regenerate";
@@ -156,12 +157,12 @@ export function resolveFurnitureMarker(f: DwellingFurniture): DwellingMarker {
 
 function sanitizeLayoutExtras(rooms: DwellingLayout["rooms"]): void {
     for (const room of rooms) {
-        if (typeof room.en === "string") room.en = room.en.trim().toUpperCase().slice(0, 24) || undefined;
+        if (typeof room.en === "string") room.en = clipText(room.en.trim().toUpperCase(), 24) || undefined;
         else room.en = undefined;
         if (typeof room.imagePrompt === "string") room.imagePrompt = room.imagePrompt.trim() || undefined;
         else room.imagePrompt = undefined;
         for (const f of room.furniture) {
-            if (typeof f.en === "string") f.en = f.en.trim().toUpperCase().slice(0, 24) || undefined;
+            if (typeof f.en === "string") f.en = clipText(f.en.trim().toUpperCase(), 24) || undefined;
             else f.en = undefined;
             const m = f.marker as unknown;
             if (m && typeof m === "object"

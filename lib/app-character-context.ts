@@ -13,7 +13,7 @@ import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memo
 import { loadMemoryConfig } from "./memory-storage";
 import { isShortTermSourceAllowed } from "./memory-types";
 import { loadBindingConfig, loadWorldBooks, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
-import { isWorldBookEntryActivated } from "./llm-prompt-assembler";
+import { worldBookMatcher } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { chainForPlace } from "./worldbook-chain";
 import { filterActiveWorldBooks } from "./worldbook-groups";
@@ -70,7 +70,7 @@ export const recentPrivateChatLines = (...args: Parameters<typeof recentPrivateC
 
 /**
  * 這個 App 綁定的世界書（沒另綁就照角色預設、再沒有就全域）：停用的不讀、只在「其他 App」場合用的才算；
- * 常駐條目一律帶，關鍵字條目比對 scanText。巨集（名字、{{random}} 等）跟聊天用同一套展開。
+ * 常駐條目照勾選的觸發機率（跟聊天一樣），關鍵字條目比對 scanText。巨集（名字、{{random}} 等）跟聊天用同一套展開。
  * chain：觸發的條目展開後再比對一輪其他條目（夢境用）。
  */
 export function buildAppWorldSetting(characterId: string, appId: string, scanText: string, names: { char: string; user: string }, options: { chain?: boolean; /** 條目自己設了「看最近幾則」時，給它那幾則的字 */ recent?: (depth: number) => string } = {}): string {
@@ -82,8 +82,9 @@ export function buildAppWorldSetting(characterId: string, appId: string, scanTex
         const engine = new MacroEngine(names.char, names.user);
         const candidates = books.flatMap(book => (book.entries || []).filter(entry =>
             !entry.disable && entryInScenes(entry, ["other_apps"]) && entry.content?.trim()));
-        const firstRound = candidates.filter(entry => isWorldBookEntryActivated(entry, scanText, options.recent));
-        const entries = chainForPlace(!!options.chain, firstRound, candidates, engine, isWorldBookEntryActivated);
+        const matches = worldBookMatcher();
+        const firstRound = candidates.filter(entry => matches(entry, scanText, options.recent));
+        const entries = chainForPlace(!!options.chain, firstRound, candidates, engine, matches);
         return entries
             .sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50))
             .map(entry => postProcessTrim(engine.expand(entry.content.replace(/\{\{(char|user)\}\}/gi, m => m.toLowerCase()))).trim())

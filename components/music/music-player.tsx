@@ -282,6 +282,9 @@ export default function MusicPlayer() {
         return () => clearTimeout(t);
     }, [addResult]);
 
+    // 拖到一半被系統打斷：不跳過去
+    const handleProgressCancel = useCallback(() => setIsDragging(false), []);
+
     const handleLike = useCallback(async () => {
         if (!player.currentTrack) return;
         const newLiked = !liked;
@@ -353,7 +356,9 @@ export default function MusicPlayer() {
             showMusicToast("裝置上的歌沒有歌手主頁");
             return;
         }
+        const asked = trackIdRef.current;
         const detail = await getNeteaseSongDetail(neteaseId);
+        if (trackIdRef.current !== asked) return; // 等的時候換歌了
         const first = detail?.artistList?.[0];
         if (!first) {
             showMusicToast("沒有找到歌手資訊");
@@ -544,7 +549,7 @@ export default function MusicPlayer() {
                     onPointerDown={handleProgressDown}
                     onPointerMove={handleProgressMove}
                     onPointerUp={handleProgressUp}
-                    onPointerCancel={handleProgressUp}
+                    onPointerCancel={handleProgressCancel}
                 >
                     {waveBars.map((h, i) => {
                         const lit = (i + 0.5) / WAVE_BAR_COUNT <= progress;

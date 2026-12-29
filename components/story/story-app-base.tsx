@@ -108,7 +108,7 @@ import {
   type StoryGroup,
   type StoryOwnerType,
 } from "@/lib/story-storage";
-import { createOrGetSession, deleteChatMessagesByIds, hydrateChatStorage, loadChatMessages, loadChatSessions, markChatSessionRead, pushChatMessage } from "@/lib/chat-storage";
+import { createOrGetSession, deleteChatMessagesByIds, hydrateChatStorage, loadChatMessages, loadChatSessions, markChatSessionRead, pushChatMessage, type ChatMessage } from "@/lib/chat-storage";
 import { flattenCompletionResult, generateChatCompletion } from "@/lib/chat-engine";
 import { generateGroupChatCompletion } from "@/lib/group-chat-engine";
 import { parseAIResponse } from "@/lib/rich-message-parser";
@@ -802,9 +802,11 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const floatingChatDraft = floatingDrafts[floatingDraftKey] ?? "";
   const setFloatingChatDraft = (text: string, key = floatingDraftKey) => setFloatingDrafts((all) => ({ ...all, [key]: text }));
   const floatingPhoneHint = floatingGroupChatCandidates.length ? "先在上面選一個群聊" : "若沒有群聊建議先建一個群聊";
-  const floatingChatMessages = useMemo(() => floatingChatSession
+  const readFloatingChat = () => floatingChatSession
     ? loadChatMessages(floatingChatSession.id).filter((item) => (item.role === "user" || item.role === "assistant") && !item.isRetracted && !isPromptHiddenChatMessage(item) && !isReadingDiscussMessage(item) && Boolean(item.content?.trim() || item.mediaType || item.mediaData?.label)).slice(-30)
-    : [], [floatingChatSession, floatingChatVersion]);
+    : [];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const floatingChatMessages = useMemo(readFloatingChat, [floatingChatSession, floatingChatVersion]);
   /** 小手機裡最後那句沒回成：原因，和她問的是哪一句 */
   const floatingFailure = useMemo(() => {
     const all = floatingChatSession ? loadChatMessages(floatingChatSession.id) : [];
@@ -812,13 +814,14 @@ export function StoryApp({ onClose }: StoryAppProps) {
     const asked = failed && [...all.slice(0, all.indexOf(failed))].reverse().find((item) => item.role !== "system");
     return failed && asked?.role === "user" && asked.origin === "story_floating_phone" ? { asked: asked.content, reason: failed.content.replace(/^\s*⚠️\s*/, "") } : null;
   }, [floatingChatSession, floatingChatVersion]);
-  const floatingChatContext = useMemo(() => floatingChatMessages.map((message) => {
+  /** 送出那一刻才讀：剛在聊天室收回、改過的不會帶到舊的 */
+  const readFloatingChatContext = () => readFloatingChat().map((message) => {
     // 群聊照每一則是誰說的標名；語音帶文字稿
     const sender = message.senderCharacterId ? loadCharacters().find((item) => item.id === message.senderCharacterId)?.name || message.senderName : undefined;
     const name = message.role === "user" ? (userIdentity?.name || "使用者") : (sender || (floatingChatSession?.isGroup ? "群裡的人" : currentCharacter?.name) || "角色");
     const text = withDeliveryNote(message, withActorName(directMessageBody(message), name)).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     return `${new Date(message.createdAt).toLocaleString()} ${name}：${text}`;
-  }).join("\n"), [currentCharacter?.name, floatingChatMessages, userIdentity?.name]);
+  }).join("\n");
   const isGenerating = Boolean(activeSessionId) && generatingSessionIds.has(activeSessionId);
   const latestAssistantMessageId = useMemo(
     () => [...messages].reverse().find((message) => message.role === "assistant")?.id || "",
@@ -1750,7 +1753,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         script: currentSession?.script,
         fileEdits: currentSession?.fileEdits,
         world: currentSession?.worldOn ? { edits: currentSession.worldEdits } : undefined,
-        floatingChatContext,
+        floatingChatContext: readFloatingChatContext(),
         participantIds: currentSession?.participantIds || [characterId],
         storyMemory: {
           independent: currentSession?.independentStory,
@@ -1844,7 +1847,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       script: session.script,
       fileEdits: session.fileEdits,
       world: session.worldOn ? { edits: session.worldEdits } : undefined,
-      floatingChatContext,
+      floatingChatContext: readFloatingChatContext(),
       participantIds: session.participantIds || [characterId],
       storyMemory: {
         independent: session.independentStory,
@@ -1915,13 +1918,18 @@ export function StoryApp({ onClose }: StoryAppProps) {
       // 圍觀群、被禁言：跟聊天室一樣不能說話，寫好的字留著
       const blocked = groupSpeakBlock(chatSession).replace("，只能點生成", ""); // 小手機裡沒有生成鈕
       if (blocked) throw new Error(blocked);
-      if (!again) pushChatMessage({ sessionId: chatSession.id, role: "user", content: text, origin: "story_floating_phone" });
+      const asked = again
+        ? loadChatMessages(chatSession.id).filter((item) => item.role === "user" && item.content === text).at(-1)
+        : pushChatMessage({ sessionId: chatSession.id, role: "user", content: text, origin: "story_floating_phone" });
       written = true;
       const failedBefore = openReplyFailures(chatSession.id);
       setFloatingChatVersion((value) => value + 1);
 
       const history = loadChatMessages(chatSession.id);
       const replyLines: string[] = [];
+      /** 每一句是聊天室的哪一則：之後收回、刪掉、改過，送劇情時才拿得掉 */
+      const replySources: { id: string; content: string; text: string }[] = [];
+      const addReplyLine = (saved: ChatMessage, line: string) => { replyLines.push(line); replySources.push({ id: saved.id, content: saved.content ?? "", text: line }); };
       if (activeGroup) {
         const results = await generateGroupChatCompletion(chatSession, history, undefined, { appTags: ["group_chat", "text"] });
         if (!results.length) throw new Error("群聊沒有返回可顯示的聊天內容");
@@ -1929,7 +1937,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
           const parsed = parseAIResponse(result.responseText, []);
           const parts = parsed.parts.length ? parsed.parts : [{ content: onlyInner(parsed) ? "" : result.responseText }];
           parts.forEach((part, index) => {
-            pushChatMessage({
+            const saved = pushChatMessage({
               sessionId: chatSession.id, role: "assistant", content: part.content,
               mediaType: part.mediaType, mediaData: part.mediaData,
               senderCharacterId: result.characterId, senderName: result.characterName,
@@ -1940,7 +1948,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
               freshStateValues: index === 0 && parsed.freshStateValues.length ? parsed.freshStateValues : undefined,
             });
             const visible = part.content.trim() || part.mediaData?.label || (part.mediaType ? `[${part.mediaType}]` : "");
-            if (visible) replyLines.push(`${result.characterName}：${visible}`);
+            if (visible) addReplyLine(saved, `${result.characterName}：${visible}`);
           });
         });
       } else {
@@ -1951,7 +1959,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         const parsed = parseAIResponse(rawReply, previousState);
         const parts = parsed.parts.length ? parsed.parts : [{ content: onlyInner(parsed) ? "" : rawReply }];
         parts.forEach((part, index) => {
-          pushChatMessage({
+          const saved = pushChatMessage({
             sessionId: chatSession.id, role: "assistant", content: part.content,
             mediaType: part.mediaType, mediaData: part.mediaData,
             senderCharacterId: characterId, senderName: characterName, origin: "story_floating_phone",
@@ -1961,7 +1969,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
             freshStateValues: index === 0 && parsed.freshStateValues.length ? parsed.freshStateValues : undefined,
           });
           const visible = part.content.trim() || part.mediaData?.label || (part.mediaType ? `[${part.mediaType}]` : "");
-          if (visible) replyLines.push(`${characterName}：${visible}`);
+          if (visible) addReplyLine(saved, `${characterName}：${visible}`);
         });
         settleSessionMemory(chatSession.id);
       }
@@ -1977,7 +1985,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
       const transcript = transcriptWith(userName);
       // 等的時候這條分線刪掉了：私聊照存，劇情這邊不再補一筆
       if (storySessionId && storySessionExists(storySessionId)) {
-        pushStoryMessage({ sessionId: storySessionId, role: "system", rawContent: transcript, renderedContent: transcriptWith(userIdentity?.name || "我") });
+        pushStoryMessage({ sessionId: storySessionId, role: "system", rawContent: transcript, renderedContent: transcriptWith(userIdentity?.name || "我"),
+          ...(asked ? { phone: { sessionId: chatSession.id, lines: [{ id: asked.id, content: asked.content ?? "", text: `${userName}：${text}` }, ...replySources] } } : {}) });
         if (activeSessionIdRef.current === storySessionId) setMessages(loadStoryMessages(storySessionId));
       }
       // 這輪聊天就在懸浮小手機裡完成，使用者已經看過，不在劇情 APP 外保留未讀紅點；先關掉的、已經切到別的聊天的還沒看到，紅點留著
@@ -2237,7 +2246,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         script: currentSession?.script,
         fileEdits: currentSession?.fileEdits,
         world: currentSession?.worldOn ? { edits: currentSession.worldEdits } : undefined,
-        floatingChatContext,
+        floatingChatContext: readFloatingChatContext(),
         participantIds: currentSession?.participantIds || [characterId],
         storyMemory: {
           independent: currentSession?.independentStory,

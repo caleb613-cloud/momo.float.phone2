@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 import { BLACK_MARKET_BUILTIN_THEATERS } from "./black-market-builtins";
 import { kvGet, kvKeysWithPrefix, kvSet, registerDynamicPrefix, registerKvMigration } from "./kv-db";
@@ -39,7 +40,7 @@ registerKvMigration(BLACK_MARKET_SCENE_SESSIONS_KEY);
 registerDynamicPrefix(BLACK_MARKET_THEATER_EVENT_PREFIX);
 
 function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength);
+  return clipText(String(value ?? "").replace(/\u0000/g, "").trim(), maxLength);
 }
 
 function normalizeArray<T>(value: unknown, guard: (item: unknown) => T | null): T[] {
@@ -564,10 +565,12 @@ export function endBlackMarketSceneSession(sessionId: string, summary?: string):
 
   if (updated) {
     const state = loadBlackMarketState();
+    // 同一份檔案還跟別的角色演到一半：還是進行中
+    const stillActive = next.some(item => item.localTheaterId === updated!.localTheaterId && item.status === "active");
     saveBlackMarketState({
       ...state,
       ownedTheaters: state.ownedTheaters.map(item => item.localId === updated!.localTheaterId
-        ? { ...item, status: "used", lastUsedAt: now }
+        ? { ...item, status: stillActive ? "active" : "used", lastUsedAt: now }
         : item),
     });
   }
@@ -787,7 +790,8 @@ export function purchaseBlackMarketTheater(template: BlackMarketTheaterTemplate)
   return { ok: true, state: next, ownedTheater, transaction };
 }
 
-export function copyBlackMarketTheaterToVault(template: BlackMarketTheaterTemplate): BlackMarketPurchaseResult {
+/** purchasedAt：從雲端取回買過的，照當時買的時間記 */
+export function copyBlackMarketTheaterToVault(template: BlackMarketTheaterTemplate, purchasedAt?: string): BlackMarketPurchaseResult {
   const normalized = normalizeBlackMarketTheaterTemplate(template);
   const state = loadBlackMarketState();
   if (!normalized) return { ok: false, state, error: "夜間檔案無效。" };
@@ -800,7 +804,7 @@ export function copyBlackMarketTheaterToVault(template: BlackMarketTheaterTempla
   const ownedTheater: BlackMarketOwnedTheater = {
     localId: createId("owned_theater"),
     remoteTemplateId: normalized.id,
-    purchasedAt: new Date().toISOString(),
+    purchasedAt: purchasedAt && Number.isFinite(Date.parse(purchasedAt)) ? purchasedAt : new Date().toISOString(),
     templateSnapshot: normalized,
     status: "unused",
     useCount: 0,

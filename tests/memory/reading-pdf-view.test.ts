@@ -34,9 +34,9 @@ async function pdf(props: Any = {}) {
         IntersectionObserver: class { constructor(_: unknown, options: Any) { watch.push(options); } observe() {} disconnect() {} },
     });
     const all = { bookId: "b1", preloadEnabled: false, ...props }, settle = async () => { for (let i = 0; i < 6; i++) { view.render(all); await tick(); } };
-    const pinch = async (to: number) => {
+    const pinch = async (to: number, end = "touchend") => {
         const touch = (type: string, x: number) => Object.assign(new Event(type), { touches: [{ clientX: 0, clientY: 0 }, { clientX: x, clientY: 0 }], preventDefault() {} });
-        for (const [type, x] of [["touchstart", 50], ["touchmove", 50 * to], ["touchend", 0]] as const) wrapper.dispatchEvent(touch(type, x));
+        for (const [type, x] of [["touchstart", 50], ["touchmove", 50 * to], [end, 0]] as const) wrapper.dispatchEvent(touch(type, x));
         await settle();
     };
     await settle(); return { container, drawn, watch, pinch, leave: view.leave };
@@ -48,6 +48,10 @@ test("RE152 雙指放大後照倍率重畫，畫好前先留著原本的；同�
     await page.pinch(2); assert.equal(canvas(page.container).width, 700); assert.equal(canvas(page.container).style.width, "350px"); assert.deepEqual(page.drawn, [1, 1]);
     await page.pinch(0.1); assert.equal(canvas(page.container).width, 700, "縮回來用清楚的那張"); assert.equal(page.drawn.length, 2);
     await page.pinch(9); assert.equal(canvas(page.container).width, 1050); page.leave();
+});
+
+test("RE153 雙指放大到一半被系統打斷：照放到的大小算，也按得到恢復", async () => {
+    const page = await pdf(); await page.pinch(2, "touchcancel"); assert.equal(canvas(page.container).width, 700); page.leave();
 });
 
 test("RE145、RE146 關掉預先載入：只看有沒有進到畫面；開著照舊提早畫", async () => {

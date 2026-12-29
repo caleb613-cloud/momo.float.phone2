@@ -1,3 +1,5 @@
+import { wholeChars } from "@/lib/reading-line-wrap";
+
 /** 書的圖全部集中在這裡；換圖只改這個檔。spine-01 和 cover-01 是同一本。
  *  圖四周有透明邊（留給影子），所以記下實體在畫布上的位置：畫布寬、高、左、上、實體寬、高。 */
 export type Piece = { src: string; shadow: string; ratio: number; tall: number; frame: { left: string; top: string; width: string; height: string } };
@@ -78,7 +80,7 @@ export function arrangeBooks<T extends { title: string }>(books: T[]): T[] {
 export function spineTitle(title: string) {
     let length = 0;
     let text = "";
-    for (const char of title.trim()) {
+    for (const char of wholeChars(title.trim())) {
         if (length + charWidth(char) > 25) { text += "…"; length += 1; break; }
         text += char;
         length += charWidth(char);

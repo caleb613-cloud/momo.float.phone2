@@ -95,7 +95,8 @@ export function parseStoryResponse(
   let textForSummary = closed;
   if (options?.foldTags) {
     for (const tag of options.foldTags.split(",").map(t => t.trim()).filter(Boolean)) {
-      if (tag.toLowerCase() === effectiveSummaryTag) continue;
+      // 改過摘要的名稱、模型還是寫成 summary 的也讀得到
+      if (tag.toLowerCase() === effectiveSummaryTag || tag.toLowerCase() === "summary") continue;
       const escaped = escapeTagName(tag);
       textForSummary = textForSummary.replace(new RegExp(`<${escaped}>[\\s\\S]*?</${escaped}>`, "gi"), "");
     }

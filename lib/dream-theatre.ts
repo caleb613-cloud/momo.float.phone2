@@ -1,6 +1,7 @@
 // lib/dream-theatre.ts — 夢境劇場：偷看角色一場已經忘掉的夢。
 // 一次模型呼叫，輸出固定的「行首標籤」純文字，再由寬鬆的解析器拆成片段。
 // API／使用者身分／記憶的取法照 threads-reply-engine；只存本機，進備份（記憶模組）。
+import { clipText } from "./clip-text";
 import { toneAfter } from "./tone-rule";
 import { assertCharacterHere } from "./gone";
 import { plainTalkAndRested } from "./rested-topics";
@@ -98,7 +99,7 @@ const TAGS: Record<string, DreamFragmentType | "wake" | "wakeStory"> = {
   醒來後: "wakeStory",
 };
 
-const clip = (s: string, n = MAX_LINE_CHARS) => (s.length > n ? `${s.slice(0, n)}…` : s);
+const clip = (s: string, n = MAX_LINE_CHARS) => (s.length > n ? `${clipText(s, n)}…` : s);
 
 const TAG_LINE = new RegExp(`^[【\\[]\\s*(${Object.keys(TAGS).join("|")})\\s*[】\\]]`);
 const SENTENCE_END = /[。！？!?…」』）)]$/;
@@ -216,7 +217,7 @@ export function cleanWakeStory(raw: string, cut = false): string {
   if (length < 20 || (length < 60 && !SENTENCE_END.test(text))) return "";
   const limit = Math.round(DREAM_PEEK_WAKE_MAX_CHARS * 1.6);
   if (text.length > limit) {
-    const cut = text.slice(0, limit);
+    const cut = clipText(text, limit);
     const end = Math.max(cut.lastIndexOf("。"), cut.lastIndexOf("」"), cut.lastIndexOf("！"), cut.lastIndexOf("？"));
     text = end > limit * 0.6 ? cut.slice(0, end + 1) : `${cut}…`;
   }
@@ -284,7 +285,7 @@ export function dropQuotedSentences(text: string, recent: string): string {
 
 /**
  * 夢境劇場讀的世界書：夢境劇場自己的 App 綁定；沒另外設定就沿用棲所（棲所沒另綁就是角色預設，再沒有就是全域），
- * 停用的不讀、只在「其他 App」場合用的才算；常駐條目一律帶，關鍵字條目比對核心記憶與夢裡正在寫的內容（不比對私聊）。
+ * 停用的不讀、只在「其他 App」場合用的才算；常駐條目照勾選的觸發機率，關鍵字條目比對核心記憶與夢裡正在寫的內容（不比對私聊）。
  */
 export function buildDreamWorldSetting(characterId: string, scanText: string, names: { char: string; user: string }, segments: readonly string[] = []): string {
   // 條目自己設了「看最近幾則」：在夢裡一段算一則；偷看沒有段落，照原本比對全部

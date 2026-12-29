@@ -71,7 +71,7 @@ import { useVisibleCharacters } from "@/components/ui/use-character-view";
 import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import { resolveUserIdentity } from "@/lib/settings-storage";
-import type { BlackMarketOwnedTheater, BlackMarketRenderRule, BlackMarketSceneSession, BlackMarketState, BlackMarketTheaterProjectionEntry, BlackMarketTheaterTemplate } from "@/lib/black-market-types";
+import type { BlackMarketOwnedTheater, BlackMarketPurchasedTheater, BlackMarketRenderRule, BlackMarketSceneSession, BlackMarketState, BlackMarketTheaterProjectionEntry, BlackMarketTheaterTemplate } from "@/lib/black-market-types";
 import { IFRAME_ERROR_CAPTURE_SCRIPT } from "@/lib/qa-iframe-error-bridge";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { connectionErrorText } from "@/lib/connection-error-text";
@@ -175,6 +175,8 @@ function formatBlackMarketDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString("zh-CN", {
+    // 不是今年的寫出年份，才分得出是哪一年
+    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const }),
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -896,11 +898,17 @@ function parseDraftRenderRules(source: string): BlackMarketRenderRule[] {
     const id = String(record.id ?? "").trim();
     const pattern = String(record.pattern ?? "").trim();
     if (!id || !pattern) throw new Error(`第 ${index + 1} 條渲染規則缺少 id 或 pattern。`);
+    const flags = String(record.flags ?? "g").trim().slice(0, 12) || "g";
+    try {
+      new RegExp(pattern, normalizeRegexFlags(flags));
+    } catch {
+      throw new Error(`第 ${index + 1} 條渲染規則的 pattern 寫錯了，套用不到畫面上。`);
+    }
     return {
       id,
       name: String(record.name ?? "渲染規則").trim().slice(0, 80),
       pattern,
-      flags: String(record.flags ?? "g").trim().slice(0, 12) || "g",
+      flags,
       className: String(record.className ?? "bm-render-rule").trim().slice(0, 120) || "bm-render-rule",
       template: String(record.template ?? "<span>$&</span>").trim().slice(0, 2000) || "<span>$&</span>",
     };
@@ -938,6 +946,9 @@ function createDraftPreviewTemplate(draft: TheaterDraft, renderRules: BlackMarke
     updatedAt: "",
   };
 }
+
+/** 暫存或返回時還沒送出的那句，照場次記著，繼續時放回輸入框；只留在這次開啟期間 */
+const sceneDrafts = new Map<string, string>();
 
 /** 還在等的那幾場（回覆或總結）：離開再進來看得到還在寫，不會再送一次 */
 const sceneJobs = new Map<string, { kind: "reply" | "summary"; done: Promise<void> }>();
@@ -1189,12 +1200,12 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     return fullTemplate;
   }
 
-  function copyPurchasedTheatersToVault(theaters: BlackMarketTheaterTemplate[]): number {
+  function copyPurchasedTheatersToVault(theaters: BlackMarketPurchasedTheater[]): number {
     const known = new Set(loadBlackMarketState().ownedTheaters.map(item => item.remoteTemplateId));
     let added = 0;
     for (const theater of theaters) {
       if (known.has(theater.id)) continue;
-      const result = copyBlackMarketTheaterToVault(theater);
+      const result = copyBlackMarketTheaterToVault(theater, theater.purchasedAt);
       if (result.ok) {
         known.add(theater.id);
         added += 1;
@@ -1262,7 +1273,9 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       session.localTheaterId === item.localId && session.status === "active"
     );
     setLaunchOwnedId(item.localId);
-    setLaunchCharacterId((existing && visibleIdIn("blackmarket", existing.characterId, characters)) || pickDefaultCharacterId(pickable));
+    // 那場的角色已經刪掉的：照平常預選
+    const partner = existing && characters.some(item => item.id === existing.characterId) ? existing.characterId : "";
+    setLaunchCharacterId((partner && visibleIdIn("blackmarket", partner, characters)) || pickDefaultCharacterId(pickable));
     setExternalCanvasAllowed(false);
     setExternalCanvasRequest(null);
     setActiveScene(null);
@@ -1279,6 +1292,12 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
 
   function closeSceneLayer(): void {
     sceneRunRef.current += 1;
+    if (activeScene) {
+      // 正在改舊的那句不算：那句本來就在劇情裡
+      const unsent = activeScene.status === "active" && !editingSceneMessageId ? sceneInput : "";
+      if (unsent.trim()) sceneDrafts.set(activeScene.id, unsent);
+      else sceneDrafts.delete(activeScene.id);
+    }
     setLaunchOwnedId(null);
     setActiveScene(null);
     setExternalCanvasAllowed(false);
@@ -1381,6 +1400,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     if (resumableLaunchScene) {
       const scene = getBlackMarketSceneSession(resumableLaunchScene.id) ?? resumableLaunchScene;
       setActiveScene(scene);
+      setSceneInput(sceneDrafts.get(scene.id) ?? "");
       const job = sceneJobs.get(scene.id);
       if (job) {
         const run = ++sceneRunRef.current;
@@ -1949,7 +1969,8 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     if (!title) throw new Error("商品標題不能為空。");
     if (!openingHtml) throw new Error("開場畫布不能為空。");
     if (!aiInstruction) throw new Error("劇情指令不能為空。");
-    if (draft.price.trim() && readNumber(draft.price) === null) throw new Error("定價看不懂，寫成 120 或 1,200 都可以");
+    // 空著是免費；看不懂的、負的不當成免費
+    if (draft.price.trim() && !((readNumber(draft.price) ?? -1) >= 0)) throw new Error("定價看不懂，寫成 120 或 1,200 都可以");
     const now = new Date().toISOString();
     return {
       id: existing?.id || `bm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
@@ -1967,7 +1988,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       authorName: draft.authorName.trim() || account.displayName || "匿名賣家",
       source: "community",
       version: existing ? existing.version + 1 : 1,
-      durationTurns: 8,
+      durationTurns: existing?.durationTurns ?? 8,
       allowExternalControl: draft.allowExternalControl,
       openingHtml,
       aiInstruction,
@@ -2316,7 +2337,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         </nav>
 
         <div className="cp-black-market-inventory-head">
-          <span>──[ INVENTORY · {selectedTab === "market" ? catalog.length : selectedTab === "vault" ? state.ownedTheaters.length : selectedTab === "ledger" ? state.wallet.transactions.length : 1} ENTRIES ]</span>
+          <span>──[ INVENTORY · {selectedTab === "market" ? catalog.length : selectedTab === "vault" ? state.ownedTheaters.length : selectedTab === "ledger" ? state.wallet.transactions.length : studioMode === "published" ? publishedTheaters.length : studioMode === "drafts" ? studioDrafts.length : 1} ENTRIES ]</span>
           <b>[{selectedTab.toUpperCase()}]</b>
         </div>
 

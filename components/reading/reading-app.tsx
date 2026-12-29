@@ -87,13 +87,17 @@ export default function ReadingApp({ onClose }: Props) {
     useEffect(() => {
         void openShelf();
         setAppearance(loadReadingAppearance());
+        let left = false;
         void loadReadingBackground().then((blob) => {
+            // 已經離開了，或等的時候選了新的
+            if (left || backgroundUrlRef.current) return;
             updateBackgroundUrl(blob ? URL.createObjectURL(blob) : null);
         });
         void loadReadingCustomFont().then((blob) => {
             void loadCustomFontFace(blob);
         });
         return () => {
+            left = true;
             if (backgroundUrlRef.current) URL.revokeObjectURL(backgroundUrlRef.current);
             if (customFontUrlRef.current) URL.revokeObjectURL(customFontUrlRef.current);
         };

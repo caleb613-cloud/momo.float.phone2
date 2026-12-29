@@ -2487,15 +2487,23 @@ async function handleReadCharacter(args: Record<string, unknown>, ctx: MascotToo
     }
     const { char, error } = findCharacterCard(chars, name, ctx);
     if (!char) return { name: "讀取角色", success: false, error };
+    return { name: "讀取角色", success: true, data: characterCardText(char) };
+}
+
+/** 給模型看的角色卡欄位 */
+export type MascotCardFields = Pick<import("./character-types").Character, "id" | "name" | "personality" | "briefPersona" | "timeZone" | "persona" | "exampleDialogue">;
+
+/** 角色卡給模型看的文字；「讀取角色」和使用者自己帶上的編輯中內容共用 */
+export function characterCardText(char: MascotCardFields): string {
     const parts: string[] = [];
-    parts.push(`id: ${char.id}`);
+    parts.push(`id: ${char.id || "（還沒建立）"}`);
     parts.push(`name: ${char.name || ""}`);
     parts.push(`personality: ${char.personality || ""}`);
     parts.push(`briefPersona: ${char.briefPersona || "（未設定）"}`);
     parts.push(`timeZone: ${char.timeZone || "（未設定）"}`);
     parts.push(`persona:\n${char.persona || ""}`);
     parts.push(`exampleDialogue:\n${char.exampleDialogue || "（未設定）"}`);
-    return { name: "讀取角色", success: true, data: parts.join("\n") };
+    return parts.join("\n");
 }
 
 async function handleCreateCharacter(args: Record<string, unknown>): Promise<ToolResult> {

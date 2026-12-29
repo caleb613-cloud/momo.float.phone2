@@ -1,4 +1,5 @@
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
+import { clipText } from "./clip-text";
 import { nothingFoundText } from "./generate-error";
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "./settings-storage";
 import type { CheckPhoneShoppingProduct, CheckPhoneShoppingTone } from "./checkphone-config";
@@ -145,7 +146,7 @@ function resolveShoppingApiConfig(): ApiConfig | null {
 }
 
 function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength);
+  return clipText(String(value ?? "").replace(/\u0000/g, "").trim(), maxLength);
 }
 
 /** 送出去的搜尋詞最多這麼長；預覽也照這個 */

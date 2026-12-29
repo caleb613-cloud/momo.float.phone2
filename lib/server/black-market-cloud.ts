@@ -1,8 +1,10 @@
 import type { AppAccount } from "./account-auth";
+import { clipText } from "../clip-text";
 import { encodeSupabaseFilter, supabaseRestFetch } from "./supabase-rest";
 import type {
   BlackMarketRenderRule,
   BlackMarketTheaterRarity,
+  BlackMarketPurchasedTheater,
   BlackMarketTheaterTemplate,
   BlackMarketTransaction,
   BlackMarketTransactionType,
@@ -38,7 +40,7 @@ type PurchasedTheaterRecord = {
 };
 
 function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength);
+  return clipText(String(value ?? "").replace(/\u0000/g, "").trim(), maxLength);
 }
 
 function clampCredits(value: unknown): number {
@@ -233,7 +235,7 @@ export async function purchaseBlackMarketTheaterCloud(account: AppAccount, theat
   return { wallet, theater: result.data?.theater ?? null };
 }
 
-export async function loadPurchasedBlackMarketTheatersCloud(account: AppAccount): Promise<BlackMarketTheaterTemplate[]> {
+export async function loadPurchasedBlackMarketTheatersCloud(account: AppAccount): Promise<BlackMarketPurchasedTheater[]> {
   // 一次最多 200 筆：買過更多的接著往下讀，讀到沒有為止
   const PAGE = 200;
   const rows: PurchasedTheaterRecord[] = [];
@@ -245,7 +247,8 @@ export async function loadPurchasedBlackMarketTheatersCloud(account: AppAccount)
     rows.push(...result.data);
     if (result.data.length < PAGE) break;
   }
-  return rows
-    .map(normalizePurchasedTheater)
-    .filter((item): item is BlackMarketTheaterTemplate => Boolean(item));
+  return rows.flatMap(row => {
+    const theater = normalizePurchasedTheater(row);
+    return theater ? [{ ...theater, purchasedAt: cleanText(row.created_at, 80) || undefined }] : [];
+  });
 }

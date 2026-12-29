@@ -108,7 +108,7 @@ export const hasVisibleText = (text: string): boolean => /[^\s\p{Cf}\p{Cc}\u115f
 
 export type BulkRow = { word: string; meaning: string; /** 原本貼的那一行 */ line: string };
 
-/** 每行 `單字<Tab>、：、: 、空格-空格 或 -` 接意思，依此優先序找第一個分隔；音標（/…/、[…]）裡的不算。看不懂的行 row 是 null；空行不列。 */
+/** 每行 `單字<Tab>、：、: 、空格-空格 或 -` 接意思，依此優先序找第一個分隔，但「 - 」寫在冒號前面時用「 - 」（後面的冒號是意思裡的）；音標（/…/、[…]）裡的不算。看不懂的行 row 是 null；空行不列。 */
 export function readBulk(text: string): { line: string; row: BulkRow | null }[] {
   const seps = [/\t/, /[：:]/, /\s[-–—]\s/, /-/];
   const out: { line: string; row: BulkRow | null }[] = [];
@@ -117,8 +117,12 @@ export function readBulk(text: string): { line: string; row: BulkRow | null }[] 
     let row: BulkRow | null = null;
     const masked = maskPhonetic(line);
     for (const sep of seps) {
-      const m = sep.exec(masked);
+      let m = sep.exec(masked);
       if (!m) continue;
+      if (sep === seps[1]) {
+        const dash = seps[2].exec(masked);
+        if (dash && dash.index < m.index && masked.slice(0, dash.index).trim()) m = dash;
+      }
       const word = line.slice(0, m.index).trim();
       const meaning = line.slice(m.index + m[0].length).trim();
       if (hasVisibleText(word) && hasVisibleText(meaning)) row = { word, meaning, line };

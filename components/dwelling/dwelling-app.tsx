@@ -129,6 +129,10 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     const [itemDetail, setItemDetail] = useState<ItemDetail | null>(null);
     const [imageEnabled, setImageEnabled] = useState(true);
     const [imageConfigured, setImageConfigured] = useState(false);
+    /** 生成完那一刻有沒有開著，要看最新的，不是送出時的 */
+    const idleRef = useRef({ visible, onIdle });
+    idleRef.current = { visible, onIdle };
+    const releaseIfHidden = () => { if (!idleRef.current.visible) idleRef.current.onIdle?.(); };
     const activeCharIdRef = useRef<string | null>(null);
     const activeRoomIdxRef = useRef(0);
     /** 最近一次按的是哪一件：晚回來的別件不搶畫面 */
@@ -251,7 +255,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         if (!result.ok) {
             cs.error = result.error;
             rerender();
-            if (!visible && onIdle) onIdle();
+            releaseIfHidden();
             return;
         }
         const newLayout = result.layout;
@@ -277,8 +281,8 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             if (activeCharIdRef.current === charId) setActiveRoomIdx(idx => idx < newLayout.rooms.length ? idx : 0);
         }
         rerender();
-        if (!visible && onIdle) onIdle();
-    }, [visible, onIdle]);
+        releaseIfHidden();
+    }, []);
 
     async function handleRefresh(mode: DwellingRefreshMode) {
         if (!activeCharId) return;

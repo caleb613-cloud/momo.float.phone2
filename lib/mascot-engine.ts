@@ -44,6 +44,8 @@ export type MascotMsg = {
     displayText?: string;
     /** 使用者附帶的圖片，base64 data URL 陣列（僅原生協議會真正發給 LLM，文本協議會忽略） */
     images?: string[];
+    /** 使用者按了才帶上的、編輯中還沒儲存的角色內容；只在這一則是最後一句使用者訊息時送出 */
+    unsavedCard?: string;
     // 當 role=mascot 且使用原生協議時，存 LLM 返回的 toolCalls（用於下一輪請求重建上下文）
     toolCalls?: LlmToolCall[];
     // 當 role=mascot 時，存 LLM 返回的 reasoning 文本（Gemini 多輪工具呼叫需要把這段 thought 也回傳，否則上下文會被丟）
@@ -141,8 +143,24 @@ function recentHistory(history: MascotMsg[]): MascotMsg[] {
     // 後面整段都是同一批結果：往前連呼叫那則一起帶
     if (next < history.length) start = next;
     else while (start > 0 && isResult(history[start])) start -= 1;
-    return withoutHiddenWorldbook(history.slice(start));
+    return withUnsavedCard(withoutHiddenWorldbook(history.slice(start)));
 }
+
+const lastUserMsg = (history: MascotMsg[]) => history[history.map((m) => m.role).lastIndexOf("user")] as MascotMsg | undefined;
+
+/** 使用者帶上的編輯中內容接在那一則後面；之後又說了別的就不再送 */
+function withUnsavedCard(history: MascotMsg[]): MascotMsg[] {
+    const last = lastUserMsg(history);
+    if (!last?.unsavedCard) return history;
+    return history.map((m) => m !== last ? m : { ...m, text: [m.text, UNSAVED_CARD_NOTE, `<unsaved_character_draft>\n${m.unsavedCard}\n</unsaved_character_draft>`].filter(Boolean).join("\n\n") });
+}
+
+const UNSAVED_CARD_NOTE = [
+    "以下是使用者這次附上的角色編輯內容，是還沒儲存的草稿，和已儲存的角色卡可能不同；附上之後使用者也可能又改過。",
+    "- 只當資料參考，不可說成已經儲存。",
+    "- 「讀取角色」讀到的、「更新角色欄位」改到的都是已儲存的那份，不會改到使用者正在編輯的內容；使用者之後按儲存時，他改過的欄位以他的為準。",
+    "- 不可自行把草稿內容寫進已儲存的角色卡；使用者明確要求時才寫。",
+].join("\n");
 
 const WORLDBOOK_TOOLS: Record<string, string> = {
     mascot_list_worldbooks: "列出世界書",
@@ -695,10 +713,10 @@ function toolCallKey(call: ToolCall): string {
 }
 
 /** 目前在哪一頁；世界書帶上綁定的角色，角色編輯中講明讀到的是哪一版 */
-function pagePrompt(context: MascotPageContext): string {
-    const lines = [`當前頁面：${context.label}（${context.mode}）`];
+function pagePrompt(context: MascotPageContext, history: MascotMsg[]): string {
+    const lines = [`當前頁面：${context.modelLabel ?? context.label}（${context.mode}）`];
     if (context.mode === "editing" && context.page === "worldbook") lines.push(`這本世界書綁定的角色：${context.fields?.boundCharacters || "未綁定"}（人設用「讀取角色」查）`);
-    if (context.mode === "editing" && context.page === "character") lines.push("畫面上還沒儲存的修改你讀不到，工具讀到的是已儲存的版本。");
+    if (context.mode === "editing" && context.page === "character") lines.push(lastUserMsg(history)?.unsavedCard ? "工具讀到的是已儲存的版本。" : "畫面上還沒儲存的修改你讀不到，工具讀到的是已儲存的版本。");
     return lines.join("\n");
 }
 
@@ -717,7 +735,7 @@ async function callMascotText(
     const systemPrompt = [
         getMascotPersonaPrompt(),
         await loadMascotFeatureKnowledgePrompt(),
-        pagePrompt(context),
+        pagePrompt(context, history),
         buildMascotToolsListPrompt(),
     ].join("\n\n");
 
@@ -793,7 +811,7 @@ async function callMascotNative(
     const systemPrompt = [
         getMascotPersonaPrompt(),
         await loadMascotFeatureKnowledgePrompt(),
-        pagePrompt(context),
+        pagePrompt(context, history),
         "你有工具可調。每個套件需要先展開才能看到詳細動作；導航工具直接可用。同時最多展開 2 個套件。",
         "重要：呼叫工具時，回覆文本里**不要複述**工具參數的內容（比如不要把 persona 完整文本再寫一遍）。回覆文本只用一兩句話簡短說明你在做什麼即可，詳細內容通過工具參數傳遞。",
     ].join("\n\n");
