@@ -1,4 +1,4 @@
-import { reindexCoCreateChapters } from "./cocreate-storage";
+import { capCoCreateRevisions, deleteCoCreateChapter, restoreCoCreateChapter } from "./cocreate-chapters";
 import type { LlmToolCall, LlmToolDefinition } from "./llm-provider-adapter";
 import type {
   CoCreateCastMember,
@@ -540,7 +540,7 @@ function updateChapterInSession(
   return {
     ...session,
     chapters: session.chapters.map((chapter) => (chapter.id === chapterId ? updater(chapter) : chapter)),
-    revisions: revision ? [...session.revisions, revision].slice(-80) : session.revisions,
+    revisions: revision ? capCoCreateRevisions([...session.revisions, revision]) : session.revisions,
   };
 }
 
@@ -1188,18 +1188,7 @@ function handle刪除(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOu
         { type: "delete_chapter", chapterId: chapter.id },
         {
           chapter,
-          immediateApply: (session) => {
-            const remaining = reindexCoCreateChapters(session.chapters.filter((item) => item.id !== chapter.id));
-            return {
-              ...session,
-              chapters: remaining,
-              revisions: session.revisions.filter((rev) => rev.chapterId !== chapter.id),
-              toolArtifacts: session.toolArtifacts.filter((artifact) => artifact.chapterId !== chapter.id),
-              activeChapterId: session.activeChapterId === chapter.id
-                ? remaining[0]?.id || ""
-                : session.activeChapterId,
-            };
-          },
+          immediateApply: (session) => deleteCoCreateChapter(session, chapter.id, { toolName: "刪除", summary }),
           previewBefore: makePreview(formatChapterDoc(chapter), 600),
           previewAfter: "(刪除)",
           artifactType: "mutation",
@@ -1437,17 +1426,8 @@ export function applyCoCreatePendingMutation(
   if (op.type === "delete_chapter") {
     const chapter = baseSession.chapters.find((item) => item.id === op.chapterId);
     if (!chapter) return { session: baseSession, success: false, notice: "刪除失敗：目標章節不存在。", error: "目標章節不存在。" };
-    const remaining = reindexCoCreateChapters(baseSession.chapters.filter((item) => item.id !== chapter.id));
     return {
-      session: {
-        ...baseSession,
-        chapters: remaining,
-        revisions: baseSession.revisions.filter((rev) => rev.chapterId !== chapter.id),
-        toolArtifacts: baseSession.toolArtifacts.filter((artifact) => artifact.chapterId !== chapter.id),
-        activeChapterId: baseSession.activeChapterId === chapter.id
-          ? remaining[0]?.id || ""
-          : baseSession.activeChapterId,
-      },
+      session: deleteCoCreateChapter(baseSession, chapter.id, { toolName: "刪除", summary: `刪除：第 ${chapter.num} 章《${chapter.title}》。` }),
       success: true,
       notice: `已刪除第 ${chapter.num} 章。`,
     };
@@ -1530,6 +1510,12 @@ export function rollbackCoCreateRevision(
 ): { session: CoCreateSession; success: boolean; notice: string; error?: string } {
   const revision = session.revisions.find((item) => item.id === revisionId);
   if (!revision) return { session, success: false, notice: "修訂記錄不存在。", error: "修訂記錄不存在。" };
+  if (revision.deletedChapter) {
+    const restored = restoreCoCreateChapter(session, revision);
+    if (!restored) return { session, success: false, notice: "這一章已經在章節目錄裡。", error: "這一章已經在章節目錄裡。" };
+    const back = restored.chapters.find((item) => item.id === revision.chapterId)!;
+    return { session: restored, success: true, notice: `已復原第 ${back.num} 章《${back.title}》，章節序號已重排。` };
+  }
   const chapter = session.chapters.find((item) => item.id === revision.chapterId);
   if (!chapter) return { session, success: false, notice: "目標章節不存在，無法回滾。", error: "目標章節不存在。" };
 

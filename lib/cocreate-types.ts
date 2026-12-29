@@ -10,6 +10,8 @@ export type CoCreateMessage = {
   content: string;
   authorName?: string;
   chapterId?: string;
+  /** 舊訊息沒記是哪一章，讀檔時先掛在目前那章；刪章時不跟著收起來 */
+  chapterGuessed?: boolean;
   promptHidden?: boolean;
   rawResponseText?: string;
   nativeToolCalls?: { id: string; name: string; args: Record<string, unknown> }[];
@@ -49,6 +51,8 @@ export type CoCreateChapter = {
   memoryEntries?: CoCreateMemoryEntry[];
   archiveNote?: string;
   archivedAt?: string;
+  /** 刪掉又復原的時間：搭檔正在寫的那次刪章，不會把剛復原的再刪掉 */
+  restoredAt?: string;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -90,6 +94,8 @@ export type CoCreateRevision = {
   afterSummary?: string;
   summary: string;
   createdAt: string;
+  /** 刪章才有：整章的內容、原本排在它前面的章，還有當時含這章對話的共創摘要 */
+  deletedChapter?: { chapter: CoCreateChapter; after: string[]; rollingSummary?: string; summarizedAt?: string };
 };
 
 export type CoCreatePendingMutationOperation =

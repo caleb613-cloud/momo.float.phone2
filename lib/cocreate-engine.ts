@@ -39,6 +39,8 @@ import {
   type CoCreateToolResult,
 } from "./cocreate-tools";
 import { unwrapModelFence } from "./model-wrap";
+import { shownCoCreateMessages, staleCoCreateEvents } from "./cocreate-chapters";
+import { loadCoCreateProjectionEntries } from "./cocreate-memory";
 import { nativeToolProtocolForConfig, toLlmRequestMessages, type LlmRequestMessage, type LlmToolCall } from "./llm-provider-adapter";
 import {
   COCREATE_APP_ID,
@@ -343,12 +345,13 @@ export function buildCoCreateUsedNote(session: CoCreateSession, userName: string
     if (last !== undefined && last.length + paragraph.length <= 600) texts[texts.length - 1] = `${last}\n${paragraph}`;
     else if (paragraph.trim()) texts.push(paragraph);
   }
+  const messages = shownCoCreateMessages(session);
   const used = usedPhrasesNote({
     texts: texts.slice(-60),
     names: { char: "", user: userName },
     others: session.cast.map((member) => member.name),
-    latest: [...session.messages].reverse().find((message) => message.role === "user")?.content,
-    userTexts: session.messages.filter((message) => message.role === "user").map((message) => message.content),
+    latest: [...messages].reverse().find((message) => message.role === "user")?.content,
+    userTexts: messages.filter((message) => message.role === "user").map((message) => message.content),
   });
   return used ? `${used}\n只管接下來新寫的正文，禁止因此去改已經寫好的段落；${userName}指定的用語、作家筆記裡刻意重複的伏筆照常寫。` : "";
 }
@@ -379,7 +382,7 @@ function maskHiddenSecrets(message: ChatMessage, secrets: string[]): ChatMessage
 
 function buildHistory(session: CoCreateSession): ChatMessage[] {
   const secrets = session.cast.filter((member) => member.secretHidden && member.secret?.trim()).map((member) => member.secret!.trim());
-  return session.messages
+  return shownCoCreateMessages(session)
     .filter((message) => message.role !== "system")
     .map((message) => maskHiddenSecrets(messageToHistory(message, session.id), secrets));
 }
@@ -588,7 +591,7 @@ export async function generateCoCreateReply(
   const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(
     runtime.character.id,
     COCREATE_APP_ID,
-    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions, maxOtherEvents: COCREATE_OTHER_EVENTS },
+    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions, maxOtherEvents: COCREATE_OTHER_EVENTS, excludeEvents: staleCoCreateEvents(workingSession, loadCoCreateProjectionEntries(runtime.character.id)) },
   );
   const cocreateActivationContext = [
     wbActivationContext,
@@ -913,7 +916,7 @@ export async function previewCoCreatePromptPayload(
   const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(
     runtime.character.id,
     COCREATE_APP_ID,
-    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions, maxOtherEvents: COCREATE_OTHER_EVENTS },
+    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions, maxOtherEvents: COCREATE_OTHER_EVENTS, excludeEvents: staleCoCreateEvents(workingSession, loadCoCreateProjectionEntries(runtime.character.id)) },
   );
   const cocreateActivationContext = [
     wbActivationContext,
@@ -1102,7 +1105,7 @@ export async function generateCoCreateSessionMemory(
   }
 
   const since = options?.sinceTimestamp;
-  const candidateMessages = session.messages.filter((message) => (
+  const candidateMessages = shownCoCreateMessages(session).filter((message) => (
     message.role !== "system"
     && message.role !== "tool"
     && !message.promptHidden

@@ -210,6 +210,7 @@ function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSessi
         memoryEntries,
         archiveNote: chapter?.archiveNote,
         archivedAt,
+        ...(chapter?.restoredAt ? { restoredAt: chapter.restoredAt } : {}),
         createdAt: chapter?.createdAt,
         updatedAt: chapter?.updatedAt,
       } satisfies CoCreateChapter;
@@ -229,6 +230,7 @@ function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSessi
       role,
       mode: normalizeMode(message.mode),
       chapterId: message.chapterId || activeChapterId || undefined,
+      ...(!message.chapterId && activeChapterId ? { chapterGuessed: true } : {}),
     };
   });
   const settings = normalizeSettings(item.settings);

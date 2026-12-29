@@ -1,5 +1,6 @@
 // lib/cocreate-keep.ts — 共創寫完要存的時候，跟現在存著的合起來：
 // 重寫、改字重送在寫成之前不動存檔；寫成才換掉舊的那段。等的時候她另外寫的、改的都留著。純函式。
+import { capCoCreateRevisions, deletedCoCreateChapters, isAutoTitleEn, ordinal, renumber } from "./cocreate-chapters";
 import type { CoCreateMessage, CoCreateSession } from "./cocreate-types";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -30,13 +31,8 @@ function addNew<T extends { id: string }>(stored: readonly T[], sent: readonly T
 }
 
 type Chapter = CoCreateSession["chapters"][number];
-const AUTO_TITLE = /^CHAPTER\s+\d+$/i;
-/** 換章號：自動取的英文標題跟著換 */
-const renumber = (chapter: Chapter, num: string): Chapter => chapter.num === num ? chapter
-  : { ...chapter, num, titleEn: AUTO_TITLE.test(chapter.titleEn || "") ? `CHAPTER ${num}` : chapter.titleEn };
 /** 只看內容，不看章號：刪了別章重排不算改過這一章 */
-const chapterBody = (chapter: Chapter) => ({ ...chapter, num: "", updatedAt: "", titleEn: AUTO_TITLE.test(chapter.titleEn || "") ? "" : chapter.titleEn });
-const ordinal = (index: number) => String(index + 1).padStart(2, "0");
+const chapterBody = (chapter: Chapter) => ({ ...chapter, num: "", updatedAt: "", titleEn: isAutoTitleEn(chapter) ? "" : chapter.titleEn });
 const inOrder = (chapters: readonly Chapter[]) => chapters.every((chapter, index) => chapter.num === ordinal(index));
 
 /**
@@ -57,7 +53,7 @@ export function mergeCoCreateInBackground(stored: CoCreateSession, sent: CoCreat
     if (!same(written[key], sent[key]) && untouched(key)) (next as Record<string, unknown>)[key] = written[key];
   }
   next.pendingMutations = lists<CoCreateSession["pendingMutations"][number]>("pendingMutations", 12);
-  next.revisions = lists<CoCreateSession["revisions"][number]>("revisions", 80);
+  next.revisions = capCoCreateRevisions(lists<CoCreateSession["revisions"][number]>("revisions", Infinity));
   next.toolArtifacts = lists<CoCreateSession["toolArtifacts"][number]>("toolArtifacts", 20);
   const now = new Map(written.chapters.map((chapter) => [chapter.id, chapter]));
   const versionsOf = (id: string) => versions.flatMap((version) => version.chapters.filter((item) => item.id === id));
@@ -78,5 +74,19 @@ export function mergeCoCreateInBackground(stored: CoCreateSession, sent: CoCreat
   const all = [...chapters, ...added];
   // 兩邊都照順序編號的，或合起來有兩章同號，就照現在的順序重編
   const reorder = (inOrder(stored.chapters) && inOrder(written.chapters)) || new Set(all.map((chapter) => chapter.num)).size < all.length;
+  if (next.revisions.some((revision) => revision.deletedChapter)) {
+    const present = new Set(all.map((chapter) => chapter.id)), seen = new Set<string>();
+    next.revisions = next.revisions.flatMap((revision) => {
+      if (!revision.deletedChapter) return [revision];
+      // 那章其實還在，或兩邊都刪了同一章：不留多的刪章紀錄
+      if (present.has(revision.chapterId) || seen.has(revision.chapterId)) return [];
+      seen.add(revision.chapterId);
+      // 她刪掉的那章，等的時候搭檔又寫了字：復原時看得到
+      const theirs = now.get(revision.chapterId), kept = revision.deletedChapter;
+      return [theirs && versionsOf(revision.chapterId).some((item) => same(chapterBody(item), chapterBody(kept.chapter))) ? { ...revision, deletedChapter: { ...kept, chapter: renumber(theirs, kept.chapter.num) } } : revision];
+    });
+  }
+  // 搭檔想刪、但她改過所以留下來的章：摘要也照現在的
+  if (deletedCoCreateChapters(written).some((revision) => all.some((chapter) => chapter.id === revision.chapterId))) next.rollingSummary = stored.rollingSummary;
   return { ...next, chapters: reorder ? all.map((chapter, index) => renumber(chapter, ordinal(index))) : all };
 }

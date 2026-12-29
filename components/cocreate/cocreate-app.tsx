@@ -49,7 +49,6 @@ import {
   createDefaultCoCreateSession,
   getStoredCoCreateSession,
   createNextCoCreateChapter,
-  reindexCoCreateChapters,
   deleteCoCreateSession,
   ensureActiveCoCreateChapter,
   getActiveCoCreateChapter,
@@ -82,6 +81,7 @@ import {
   discardCoCreatePendingMutation,
   rollbackCoCreateRevision,
 } from "@/lib/cocreate-tools";
+import { capCoCreateRevisions, deleteCoCreateChapter, deletedCoCreateChapters, listedCoCreateRevisions, shownCoCreateMessages } from "@/lib/cocreate-chapters";
 import { mergeCoCreateInBackground, settleCoCreateMessages } from "@/lib/cocreate-keep";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { incrementEventCounter } from "@/lib/memory-storage";
@@ -717,8 +717,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     ? session.chapters.findIndex((chapter) => chapter.id === activeChapter.id)
     : -1;
   const visibleMessages = useMemo(
-    () => session.messages.filter((message) => !message.promptHidden),
-    [session.messages],
+    () => shownCoCreateMessages(session).filter((message) => !message.promptHidden),
+    [session.messages, session.revisions, session.chapters],
   );
   // 緊接在回覆前面的過程／動作步驟併進那則回覆；其餘自己一段
   const messageRows = useMemo(() => {
@@ -800,17 +800,17 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   const hasWriteContent = Boolean(activeChapter?.content) || visibleMessages.length > 0 || showArchiveNote;
   const sessionMessagesSinceLastSummary = useMemo(() => {
     const since = session.lastMemorySummarizedAt;
-    return session.messages.filter((message) => (
+    return shownCoCreateMessages(session).filter((message) => (
       message.role !== "system"
       && message.role !== "tool"
       && !message.promptHidden
       && (!since || message.createdAt > since)
     )).length;
-  }, [session.messages, session.lastMemorySummarizedAt]);
+  }, [session.messages, session.revisions, session.chapters, session.lastMemorySummarizedAt]);
   const canSummarizeMemory = sessionMessagesSinceLastSummary >= 2 && !isGenerating && !isArchiving;
   const sessionTitle = session.title.trim() || "未命名共創";
   const pendingMutations = [...session.pendingMutations].reverse();
-  const recentRevisions = [...session.revisions].slice(-6).reverse();
+  const recentRevisions = listedCoCreateRevisions(session);
   const editingCast = editingCastId ? session.cast.find((member) => member.id === editingCastId) || null : null;
   const castDeleteTarget = castDeleteTargetId ? session.cast.find((member) => member.id === castDeleteTargetId) || null : null;
   const editingWork = editingWorkId ? library.sessions.find((item) => item.id === editingWorkId) || null : null;
@@ -931,7 +931,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     return {
       title: normalizeEditableText(readerTitleRef.current?.innerText || editingChapterTitle),
       titleEn: normalizeEditableText(readerTitleEnRef.current?.innerText || editingChapterTitleEn),
-      content: normalizeEditableText(readerBodyRef.current?.innerText || editingChapterContent),
+      // 正文可以整個刪光；其他欄位空著照舊用原本的
+      content: normalizeEditableText(readerBodyRef.current?.innerText ?? editingChapterContent),
       summary: normalizeEditableText(readerSummaryRef.current?.innerText || editingChapterSummary),
     };
   }
@@ -1213,7 +1214,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       chapters: session.chapters.map((chapter) => (
         chapter.id === editingChapter.id ? nextChapter : chapter
       )),
-      revisions: [
+      revisions: capCoCreateRevisions([
         ...session.revisions,
         {
           id: createClientId("cocreate_revision"),
@@ -1230,7 +1231,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
           summary: revisionSummary,
           createdAt: now,
         },
-      ].slice(-80),
+      ]),
       updatedAt: now,
     });
     setEditingChapterTitle(nextTitle);
@@ -1326,25 +1327,11 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   }
 
   function deleteChapter(chapter: CoCreateChapter): void {
-    const targetIndex = session.chapters.findIndex((item) => item.id === chapter.id);
-    if (targetIndex < 0) return;
-    const remainingChapters = reindexCoCreateChapters(session.chapters.filter((item) => item.id !== chapter.id));
-    const nextActiveChapter = remainingChapters[targetIndex] || remainingChapters[targetIndex - 1] || remainingChapters[0] || null;
-    persistSession({
-      ...session,
-      // 刪的不是目前這章就留在原地
-      activeChapterId: remainingChapters.some((item) => item.id === session.activeChapterId) ? session.activeChapterId : nextActiveChapter?.id || "",
-      chapters: remainingChapters,
-      revisions: session.revisions.filter((revision) => revision.chapterId !== chapter.id),
-      pendingMutations: session.pendingMutations.filter((mutation) => mutation.chapterId !== chapter.id),
-      toolArtifacts: session.toolArtifacts.filter((artifact) => artifact.chapterId !== chapter.id),
-      rollingSummary: [...remainingChapters].reverse()
-        .map((item) => item.memoryEntries?.[item.memoryEntries.length - 1]?.text?.trim())
-        .find((text): text is string => Boolean(text)),
-    });
+    if (!session.chapters.some((item) => item.id === chapter.id)) return;
+    persistSession(deleteCoCreateChapter(session, chapter.id, { toolName: "手動刪除章節", summary: `刪除：第 ${chapter.num} 章《${chapter.title}》。` }));
     if (session.messages.some((message) => message.id === editingUserMessageId && getMessageChapterId(message) === chapter.id)) dropMessageEdit();
     setChapterDeleteTargetId(null);
-    setStatus(`已刪除第 ${chapter.num} 章，章節序號已重排。`);
+    setStatus(`已刪除第 ${chapter.num} 章，章節序號已重排。到「最近修訂」可以復原。`);
   }
 
   function createManualChapter(): void {
@@ -1436,8 +1423,9 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       if (!stored) return;
       const here = mountedRef.current && sessionRef.current.id === draft.id;
       const base = !working ? stored : here ? mergeWorking(sessionRef.current, working, applied) : mergeCoCreateInBackground(stored, draft, working, applied);
-      // 等的時候刪掉的章節，這次寫的不再掛回去
-      const gone = new Set(draft.chapters.filter((chapter) => !base.chapters.some((item) => item.id === chapter.id)).map((chapter) => chapter.id));
+      // 等的時候刪掉的章節，這次寫的不再掛回去；能復原的跟著那章收起來
+      const restorable = new Set(deletedCoCreateChapters(base).map((revision) => revision.chapterId));
+      const gone = new Set(draft.chapters.filter((chapter) => !base.chapters.some((item) => item.id === chapter.id) && !restorable.has(chapter.id)).map((chapter) => chapter.id));
       const messages = working
         ? settleCoCreateMessages(stored.messages, draft.messages, replacing ?? new Set(), live.filter((message) => !gone.has(message.chapterId ?? "")), { edited: new Set(editedId ? [editedId] : []), original })
         : stored.messages;
@@ -1682,6 +1670,12 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     return { written, failure };
   }
 
+  /** 從這一段開始、看得到的都要換掉；刪掉的章收起來的對話不動 */
+  const shownFrom = (index: number): Set<string> => {
+    const shown = new Set(shownCoCreateMessages(session));
+    return new Set(session.messages.slice(index).filter((message) => shown.has(message)).map((message) => message.id));
+  };
+
   /** 重寫前：畫面先收起要換掉的那幾段，存檔不動 */
   function showDraft(draft: CoCreateSession): CoCreateSession {
     sessionRef.current = draft;
@@ -1721,18 +1715,17 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
           content,
           authorName: userName,
         };
-        const nextMessages = session.messages.flatMap((message, index) => {
-          if (index < targetIndex) return [message];
-          if (index === targetIndex) return [nextMessage];
-          return [];
-        });
+        const dropping = shownFrom(targetIndex + 1);
+        const nextMessages = session.messages.flatMap((message, index) => (
+          index === targetIndex ? [nextMessage] : dropping.has(message.id) ? [] : [message]
+        ));
         const draft = showDraft({
           ...session,
           activeChapterId: chapterId || session.activeChapterId,
           messages: nextMessages,
         });
         const { written, failure } = await runCoCreateGeneration(draft, nextMessage.mode as CoCreateMode, chapterId || draft.activeChapterId, content,
-          new Set(session.messages.slice(targetIndex + 1).map((message) => message.id)), editingId);
+          dropping, editingId);
         // 沒寫成：原本的都還在，改好的字放回輸入框，再送一次就好。輸入框已經在打別的就不動它
         let typing = false;
         if (!written && !again) setInput((current) => { typing = Boolean(current) && current !== content; return current || content; });
@@ -1766,7 +1759,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     const interval = snapshot.settings?.memorySummaryInterval ?? sharedSettings.memorySummaryInterval ?? 20;
     if (!Number.isFinite(interval) || interval <= 0) return;
     const since = snapshot.lastMemorySummarizedAt;
-    const newCount = snapshot.messages.filter((message) => (
+    const newCount = shownCoCreateMessages(snapshot).filter((message) => (
       message.role !== "system"
       && message.role !== "tool"
       && !message.promptHidden
@@ -1808,7 +1801,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       setError("請先選擇一個共創搭檔角色。");
       return;
     }
-    const previousUser = [...session.messages.slice(0, targetIndex)]
+    const dropping = shownFrom(targetIndex);
+    const previousUser = shownCoCreateMessages({ ...session, messages: session.messages.slice(0, targetIndex) })
       .reverse()
       .find((item) => item.role === "user");
     if (!previousUser) {
@@ -1827,12 +1821,12 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       const draft = showDraft({
         ...session,
         activeChapterId: chapterId || session.activeChapterId,
-        messages: session.messages.slice(0, targetIndex),
+        messages: session.messages.filter((message) => !dropping.has(message.id)),
       });
       const generationMode = previousUser.mode === "discuss" ? "discuss" : "write";
       setMode(generationMode);
       const { failure } = await runCoCreateGeneration(draft, generationMode, chapterId || draft.activeChapterId, previousUser.content,
-        new Set(session.messages.slice(targetIndex).map((item) => item.id)));
+        dropping);
       if (failure) setFailedReply({ sessionId: draft.id, reason: failure, from });
     } finally {
       sendingRef.current = false;
@@ -1911,7 +1905,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         return true;
       }
       // 記到快照裡最後一條訊息為止；總結期間若有新訊息，下次還會算進去。
-      const lastIncluded = snapshot.messages.reduce((latest, message) => (
+      const lastIncluded = shownCoCreateMessages(snapshot).reduce((latest, message) => (
         message.createdAt > latest ? message.createdAt : latest
       ), "");
       const summarizedAt = new Date().toISOString();
@@ -1919,7 +1913,10 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       const targetChapterId = snapshot.activeChapterId;
       const current = latestSession(snapshot.id);
       if (!current) return true;
-      if (snapshot.chapters.some((chapter) => chapter.id === targetChapterId) && !current.chapters.some((chapter) => chapter.id === targetChapterId)) {
+      // 等的時候刪掉的章，只要對話有進這次總結就不存
+      const removed = new Set(deletedCoCreateChapters(current).map((revision) => revision.chapterId));
+      const included = (id: string) => id === targetChapterId || shownCoCreateMessages(snapshot).some((message) => message.chapterId === id && !message.chapterGuessed && message.createdAt > (sinceTimestamp || ""));
+      if (snapshot.chapters.some((chapter) => (removed.has(chapter.id) || !current.chapters.some((item) => item.id === chapter.id)) && included(chapter.id))) {
         setStatus("這一章已經刪掉，這次的記憶沒有存。");
         return true;
       }
@@ -2487,7 +2484,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
                         <span>{revision.summary}</span>
                         <small>{formatShortDate(revision.createdAt)}</small>
                       </p>
-                      <button type="button" className="cocreate-more" onClick={() => setRollbackTargetId(revision.id)} aria-label="回滾這次修訂" title="回到這次修訂之前">
+                      <button type="button" className="cocreate-more" onClick={() => setRollbackTargetId(revision.id)} aria-label={revision.deletedChapter ? "復原這一章" : "回滾這次修訂"} title={revision.deletedChapter ? "復原這一章" : "回到這次修訂之前"}>
                         <RotateCcw size={17} strokeWidth={1.25} />
                       </button>
                     </article>
@@ -2969,14 +2966,14 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
       {rollbackTarget && (
         <div className="cocreate-modal-backdrop" role="presentation">
           <section className="cocreate-archive-dialog" role="dialog" aria-modal="true" aria-labelledby="cocreate-rollback-title">
-            <h2 id="cocreate-rollback-title">回到這次修訂之前？</h2>
+            <h2 id="cocreate-rollback-title">{rollbackTarget.deletedChapter ? "復原這一章？" : "回到這次修訂之前？"}</h2>
             <p>
-              {rollbackChapter ? `第 ${rollbackChapter.num} 章《${rollbackChapter.title}》` : "這一章"}會換回「{rollbackTarget.summary}」之前的內容。目前的內容和之後改過的部分會被蓋掉，這筆修訂記錄也會移除，無法復原。
+              {rollbackTarget.deletedChapter ? `《${rollbackTarget.deletedChapter.chapter.title}》的標題、正文和對話會回到原本的位置，章節序號會自動重排。` : <>{rollbackChapter ? `第 ${rollbackChapter.num} 章《${rollbackChapter.title}》` : "這一章"}會換回「{rollbackTarget.summary}」之前的內容。目前的內容和之後改過的部分會被蓋掉，這筆修訂記錄也會移除，無法復原。</>}
             </p>
             <div className="cocreate-archive-actions">
               <button type="button" onClick={() => setRollbackTargetId(null)}>取消</button>
               <button type="button" className="cocreate-danger-action" onClick={() => { setRollbackTargetId(null); rollbackRevision(rollbackTarget.id); }}>
-                確認回滾
+                {rollbackTarget.deletedChapter ? "復原" : "確認回滾"}
               </button>
             </div>
           </section>
@@ -2987,7 +2984,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         <div className="cocreate-modal-backdrop" role="presentation">
           <section className="cocreate-archive-dialog" role="dialog" aria-modal="true" aria-labelledby="cocreate-chapter-delete-title">
             <h2 id="cocreate-chapter-delete-title">刪除這一章？</h2>
-            <p>第 {chapterDeleteTarget.num} 章《{chapterDeleteTarget.title}》會被刪除；對應對話、修訂、待確認修改和動作記錄也會一起移除。刪除後章節序號會自動重排。</p>
+            <p>第 {chapterDeleteTarget.num} 章《{chapterDeleteTarget.title}》會被刪除，這一章的對話也會收起來，不再送給搭檔；待確認修改和動作記錄會移除。刪除後章節序號會自動重排。想拿回來，到下面的「最近修訂」復原。</p>
             <div className="cocreate-archive-actions">
               <button type="button" onClick={() => setChapterDeleteTargetId(null)}>取消</button>
               <button type="button" className="cocreate-danger-action" onClick={() => deleteChapter(chapterDeleteTarget)}>
