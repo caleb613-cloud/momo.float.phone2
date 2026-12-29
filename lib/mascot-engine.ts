@@ -623,6 +623,14 @@ function toolCallKey(call: ToolCall): string {
         : value);
 }
 
+/** 目前在哪一頁；世界書帶上綁定的角色，角色編輯中講明讀到的是哪一版 */
+function pagePrompt(context: MascotPageContext): string {
+    const lines = [`當前頁面：${context.label}（${context.mode}）`];
+    if (context.mode === "editing" && context.page === "worldbook") lines.push(`這本世界書綁定的角色：${context.fields?.boundCharacters || "未綁定"}（人設用「讀取角色」查）`);
+    if (context.mode === "editing" && context.page === "character") lines.push("畫面上還沒儲存的修改你讀不到，工具讀到的是已儲存的版本。");
+    return lines.join("\n");
+}
+
 // ── 文本協議：傳送請求 ────────────────────────────────
 
 async function callMascotText(
@@ -638,7 +646,7 @@ async function callMascotText(
     const systemPrompt = [
         getMascotPersonaPrompt(),
         await loadMascotFeatureKnowledgePrompt(),
-        `當前頁面：${context.label}（${context.mode}）`,
+        pagePrompt(context),
         buildMascotToolsListPrompt(),
     ].join("\n\n");
 
@@ -714,7 +722,7 @@ async function callMascotNative(
     const systemPrompt = [
         getMascotPersonaPrompt(),
         await loadMascotFeatureKnowledgePrompt(),
-        `當前頁面：${context.label}（${context.mode}）`,
+        pagePrompt(context),
         "你有工具可調。每個套件需要先展開才能看到詳細動作；導航工具直接可用。同時最多展開 2 個套件。",
         "重要：呼叫工具時，回覆文本里**不要複述**工具參數的內容（比如不要把 persona 完整文本再寫一遍）。回覆文本只用一兩句話簡短說明你在做什麼即可，詳細內容通過工具參數傳遞。",
     ].join("\n\n");
