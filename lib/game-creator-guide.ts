@@ -35,6 +35,7 @@ export const GAME_SINGLE_FILE_EXAMPLE_HTML = `<!doctype html>
     var selectedCharacterId = "";
     var selectedCharacterName = "";
     var playerName = "玩家";
+    var starting = false;
 
     function escapeText(value) {
       return String(value == null ? "" : value).replace(/[&<>"]/g, function(ch) {
@@ -67,28 +68,48 @@ export const GAME_SINGLE_FILE_EXAMPLE_HTML = `<!doctype html>
           selectedCharacterName = btn.getAttribute("data-name") || "";
           Array.prototype.forEach.call(box.querySelectorAll(".character"), function(item) { item.classList.remove("is-active"); });
           btn.classList.add("is-active");
-          document.getElementById("start").disabled = false;
+          document.getElementById("start").disabled = starting;
         };
       });
     }
 
     async function startGame() {
+      if (starting) return;
+      starting = true;
+      var button = document.getElementById("start");
+      button.disabled = true;
+      // 開始時就記住是誰：等回覆的時候玩家可能又點了別的角色
+      var characterId = selectedCharacterId;
+      var characterName = selectedCharacterName;
       var log = document.getElementById("log");
-      log.textContent = "正在讓 " + selectedCharacterName + " 進入遊戲...";
-      var pkg = await AiPhoneGame.getRoleLightPackage(selectedCharacterId);
-      var result = await AiPhoneGame.callLLM({
-        characterId: selectedCharacterId,
-        messages: pkg.messages.concat([
-          { role: "system", content: "你正在參與一個小手機 iframe 小遊戲。請以角色第一人稱進入開場，語氣自然，輸出 3 句以內。" },
-          { role: "user", content: "玩家開啟一扇陌生的門，門後傳來微弱的音樂聲。" }
-        ])
-      });
-      log.textContent = result.content || "沒有返回內容。";
-      await AiPhoneGame.saveGame({ selectedCharacterId: selectedCharacterId, lastText: log.textContent });
-      await AiPhoneGame.recordGameEvent({
-        characterIds: [selectedCharacterId],
-        summary: playerName + "和" + selectedCharacterName + "開啟了《示例小遊戲》，" + selectedCharacterName + "陪" + playerName + "進入了門後的第一幕。"
-      });
+      log.textContent = "正在讓 " + characterName + " 進入遊戲...";
+      var shown = "";
+      try {
+        var pkg = await AiPhoneGame.getRoleLightPackage(characterId);
+        var result = await AiPhoneGame.callLLM({
+          characterId: characterId,
+          messages: pkg.messages.concat([
+            { role: "system", content: "你正在參與一個小手機 iframe 小遊戲。請以角色第一人稱進入開場，語氣自然，輸出 3 句以內。" },
+            { role: "user", content: "玩家開啟一扇陌生的門，門後傳來微弱的音樂聲。" }
+          ])
+        });
+        if (!result.content) {
+          log.textContent = "沒有返回內容，請再按一次「開始劇情」。";
+          return;
+        }
+        shown = result.content;
+        log.textContent = shown;
+        await AiPhoneGame.saveGame({ selectedCharacterId: characterId, lastText: result.content });
+        await AiPhoneGame.recordGameEvent({
+          characterIds: [characterId],
+          summary: playerName + "和" + characterName + "開啟了《示例小遊戲》，" + characterName + "陪" + playerName + "進入了門後的第一幕。"
+        });
+      } catch (err) {
+        log.textContent = (shown ? shown + "\\n" : "") + "沒有成功：" + (err && err.message ? err.message : String(err)) + "\\n可以再按一次「開始劇情」重試。";
+      } finally {
+        starting = false;
+        button.disabled = false;
+      }
     }
 
     document.getElementById("start").onclick = startGame;
@@ -341,7 +362,7 @@ await AiPhoneGame.room.send({ type: "speak", text: "我覺得是3號" });
 AiPhoneGame.on("room.state", ({ state }) => renderGame(state));
 if (room.isHost) await AiPhoneGame.room.setState({ phase: "vote", round: 2 });
 
-// 房主特權與退出；房間被關/被踢/房主掉線時收到 room.closed
+// 房主特權與退出；房間被關/被踢/房主掉線/滿員/自己斷線太久時收到 room.closed
 await AiPhoneGame.room.kick(playerId);
 await AiPhoneGame.room.close();
 await AiPhoneGame.room.leave();

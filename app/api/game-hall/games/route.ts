@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { gameSlotId } from "@/lib/game-slot-id";
 import { getCurrentAccount } from "@/lib/server/account-auth";
 import type { GameRoleSlot, GameTemplate } from "@/lib/game-types";
 
@@ -57,7 +58,7 @@ function normalizeTags(value: unknown): string[] {
 function normalizeSlot(value: unknown): GameRoleSlot | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
-  const id = cleanText(record.id, 64).replace(/[^\w-]/g, "_");
+  const id = gameSlotId(record.id);
   const label = cleanText(record.label, 40);
   if (!id || !label) return null;
   const min = clampNumber(record.min, 0, 12, record.required === false ? 0 : 1);
@@ -125,14 +126,18 @@ function normalizeGame(raw: unknown, options: { requireHtml?: boolean } = {}): G
   };
 }
 
-function buildPayload(input: Record<string, unknown>, existing?: GameTemplate | null): Record<string, unknown> {
+/** currentVersion 有值代表改稿：讚、收藏、留言、建立時間等一律不寫，保留資料庫裡的 */
+function buildPayload(input: Record<string, unknown>, currentVersion?: number): Record<string, unknown> {
   const now = new Date().toISOString();
   const id = cleanText(input.id, 160) || `game_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const title = cleanText(input.title, 80);
   const pickerHtml = cleanHtml(input.pickerHtml ?? input.picker_html);
   const gameHtml = cleanHtml(input.gameHtml ?? input.game_html);
   if (!title || !pickerHtml || !gameHtml) throw new Error("missing_required_game_fields");
-  return {
+  const roleSlots = normalizeSlots(input.roleSlots ?? input.role_slots);
+  const repeated = roleSlots.find((slot, index) => roleSlots.findIndex(other => other.id === slot.id) !== index);
+  if (repeated) throw new Error(`角色槽編號「${repeated.id}」重複了，每個角色槽要用不同的編號`);
+  const payload = {
     id,
     title,
     code_name: cleanText(input.codeName ?? input.code_name, 80) || id.toUpperCase(),
@@ -145,18 +150,22 @@ function buildPayload(input: Record<string, unknown>, existing?: GameTemplate | 
     author_name: cleanText(input.authorName ?? input.author_name, 80) || "匿名作者",
     author_avatar: cleanText(input.authorAvatar ?? input.author_avatar, 2000),
     source: "community",
-    version: existing ? existing.version + 1 : clampNumber(input.version, 1, 9999, 1),
-    role_slots: normalizeSlots(input.roleSlots ?? input.role_slots),
+    role_slots: roleSlots,
     picker_html: pickerHtml,
     game_html: gameHtml,
     allow_external_control: normalizeBoolean(input.allowExternalControl ?? input.allow_external_control),
-    purchase_count: existing?.purchaseCount ?? 0,
-    rating: existing?.rating ?? 0,
-    like_count: existing?.likeCount ?? clampNumber(input.likeCount ?? input.like_count, 0, Number.MAX_SAFE_INTEGER, 0),
-    favorite_count: existing?.favoriteCount ?? clampNumber(input.favoriteCount ?? input.favorite_count, 0, Number.MAX_SAFE_INTEGER, 0),
-    comment_count: existing?.commentCount ?? clampNumber(input.commentCount ?? input.comment_count, 0, Number.MAX_SAFE_INTEGER, 0),
-    created_at: existing?.createdAt ?? now,
     updated_at: now,
+  };
+  if (currentVersion !== undefined) return { ...payload, version: currentVersion + 1 };
+  return {
+    ...payload,
+    version: clampNumber(input.version, 1, 9999, 1),
+    purchase_count: 0,
+    rating: 0,
+    like_count: clampNumber(input.likeCount ?? input.like_count, 0, Number.MAX_SAFE_INTEGER, 0),
+    favorite_count: clampNumber(input.favoriteCount ?? input.favorite_count, 0, Number.MAX_SAFE_INTEGER, 0),
+    comment_count: clampNumber(input.commentCount ?? input.comment_count, 0, Number.MAX_SAFE_INTEGER, 0),
+    created_at: now,
   };
 }
 
@@ -177,7 +186,7 @@ function isMissingGameTableError(message: string): boolean {
 async function supabaseFetch<T>(
   path: string,
   init?: RequestInit,
-): Promise<{ ok: true; data: T; status: number } | { ok: false; error: string; status: number }> {
+): Promise<{ ok: true; data: T; status: number; total?: number } | { ok: false; error: string; status: number }> {
   const config = getSupabaseConfig();
   if (!config) return { ok: false, error: "missing_supabase_env", status: 503 };
   const response = await fetch(`${config.url}/rest/v1/${path}`, {
@@ -210,7 +219,18 @@ async function supabaseFetch<T>(
     }
     return { ok: false, error: message, status: response.status };
   }
-  return { ok: true, data: data as T, status: response.status };
+  const total = Number(response.headers.get("content-range")?.split("/")[1] ?? NaN);
+  return { ok: true, data: data as T, status: response.status, total: Number.isFinite(total) ? total : undefined };
+}
+
+/** 重新數筆數；清單一次最多回 1000 筆，所以要資料庫另外給總數。讀不到回 null。 */
+async function countRows(path: string): Promise<number | null> {
+  try {
+    const result = await supabaseFetch<unknown[]>(path, { headers: { Prefer: "count=exact" } });
+    return result.ok && Array.isArray(result.data) ? result.total ?? result.data.length : null;
+  } catch {
+    return null;
+  }
 }
 
 function encodeFilter(value: string): string {
@@ -330,14 +350,20 @@ export async function PUT(request: Request) {
     const record = body && typeof body === "object" ? body as Record<string, unknown> : {};
     const id = cleanText(record.id, 160);
     if (!id) throw new Error("missing_required_game_fields");
-    const existing = normalizeGame(record);
+    const owned = `game_hall_games?id=eq.${encodeFilter(id)}&author_id=eq.${encodeFilter(account.id)}&deleted_at=is.null`;
+    const currentResult = await supabaseFetch<Array<{ version?: unknown }>>(`${owned}&select=version&limit=1`);
+    if (!currentResult.ok) return NextResponse.json({ ok: false, error: currentResult.error }, { status: currentResult.status });
+    const current = currentResult.data[0];
+    if (!current) return NextResponse.json({ ok: false, error: "沒有找到可修改的已發布遊戲。" }, { status: 404 });
+    const currentVersion = clampNumber(current.version, 1, 9999, 1);
     const payload = buildPayload({
       ...record,
       authorId: account.id,
       authorName: cleanText(record.authorName ?? record.author_name, 80) || account.displayName,
-    }, existing);
+    }, currentVersion);
     const result = await supabaseFetch<unknown[]>(
-      `game_hall_games?id=eq.${encodeFilter(id)}&author_id=eq.${encodeFilter(account.id)}&deleted_at=is.null&select=${REST_GAME_COLUMNS}`,
+      // 帶版本條件：讀完到寫入之間被別處改過就不蓋掉
+      `${owned}&version=eq.${currentVersion}&select=${REST_GAME_COLUMNS}`,
       {
         method: "PATCH",
         headers: { Prefer: "return=representation" },
@@ -346,7 +372,7 @@ export async function PUT(request: Request) {
     );
     if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
     const game = normalizeGame(result.data[0]);
-    if (!game) return NextResponse.json({ ok: false, error: "沒有找到可修改的已發布遊戲。" }, { status: 404 });
+    if (!game) return NextResponse.json({ ok: false, error: "這款遊戲剛剛在別的地方改過，重新整理後再發布一次。" }, { status: 409 });
     return NextResponse.json({ ok: true, game });
   } catch (err) {
     return NextResponse.json({ ok: false, error: formatSupabaseError(err) }, { status: getSupabaseConfig() ? 400 : 503 });
@@ -367,7 +393,7 @@ export async function PATCH(request: Request) {
     if (!id) return NextResponse.json({ ok: false, error: "missing_required_game_fields" }, { status: 400 });
 
     const currentResult = await supabaseFetch<unknown[]>(
-      `game_hall_games?id=eq.${encodeFilter(id)}&deleted_at=is.null&select=id,like_count,favorite_count,comment_count`,
+      `game_hall_games?id=eq.${encodeFilter(id)}&deleted_at=is.null&select=id,like_count,favorite_count`,
     );
     if (!currentResult.ok) return NextResponse.json({ ok: false, error: currentResult.error }, { status: currentResult.status });
     const current = currentResult.data[0] as Record<string, unknown> | undefined;
@@ -377,7 +403,6 @@ export async function PATCH(request: Request) {
     let favorited = false;
     let likeCount = clampNumber(current.like_count, 0, Number.MAX_SAFE_INTEGER, 0);
     let favoriteCount = clampNumber(current.favorite_count, 0, Number.MAX_SAFE_INTEGER, 0);
-    const commentCount = clampNumber(current.comment_count, 0, Number.MAX_SAFE_INTEGER, 0);
 
     if (action === "toggle_like") {
       const existingLike = await supabaseFetch<unknown[]>(
@@ -405,6 +430,7 @@ export async function PATCH(request: Request) {
         likeCount += 1;
         liked = true;
       }
+      likeCount = await countRows(`game_hall_likes?game_id=eq.${encodeFilter(id)}&select=game_id`) ?? likeCount;
     } else if (action === "favorite" || action === "unfavorite") {
       const shouldFavorite = action === "favorite";
       const existingFavorite = await supabaseFetch<unknown[]>(
@@ -423,6 +449,7 @@ export async function PATCH(request: Request) {
         );
         if (!added.ok) return NextResponse.json({ ok: false, error: added.error }, { status: added.status });
         favorited = true;
+        favoriteCount += 1;
       } else if (!shouldFavorite && alreadyFavorited) {
         const removed = await supabaseFetch<unknown[]>(
           `game_hall_favorites?game_id=eq.${encodeFilter(id)}&user_id=eq.${encodeFilter(userId)}`,
@@ -430,34 +457,34 @@ export async function PATCH(request: Request) {
         );
         if (!removed.ok) return NextResponse.json({ ok: false, error: removed.error }, { status: removed.status });
         favorited = false;
+        favoriteCount = Math.max(0, favoriteCount - 1);
       } else {
         favorited = alreadyFavorited;
       }
-      const favorites = await supabaseFetch<unknown[]>(
-        `game_hall_favorites?game_id=eq.${encodeFilter(id)}&select=game_id`,
-      );
-      if (!favorites.ok) return NextResponse.json({ ok: false, error: favorites.error }, { status: favorites.status });
-      favoriteCount = favorites.data.length;
+      favoriteCount = await countRows(`game_hall_favorites?game_id=eq.${encodeFilter(id)}&select=game_id`) ?? favoriteCount;
     } else {
       return NextResponse.json({ ok: false, error: "unknown_game_reaction" }, { status: 400 });
     }
 
-    const updateResult = await supabaseFetch<unknown[]>(
-      `game_hall_games?id=eq.${encodeFilter(id)}&deleted_at=is.null&select=${REST_GAME_COLUMNS}`,
-      {
-        method: "PATCH",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({
-          like_count: likeCount,
-          favorite_count: favoriteCount,
-          comment_count: commentCount,
-          updated_at: new Date().toISOString(),
-        }),
-      },
-    );
-    if (!updateResult.ok) return NextResponse.json({ ok: false, error: updateResult.error }, { status: updateResult.status });
-    const game = normalizeGame(updateResult.data[0]);
-    return NextResponse.json({ ok: true, game: game ? { ...game, likedByMe: liked } : undefined, liked, favorited, likeCount, favoriteCount });
+    // 讚或收藏那一筆已經存好了：總數寫不回去也要回成功，不然她再按一次會變成取消。下次有人按會重新數。
+    let game: GameTemplate | null = null;
+    try {
+      const updateResult = await supabaseFetch<unknown[]>(
+        `game_hall_games?id=eq.${encodeFilter(id)}&deleted_at=is.null&select=${REST_GAME_COLUMNS}`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({
+            ...(action === "toggle_like" ? { like_count: likeCount } : { favorite_count: favoriteCount }),
+            updated_at: new Date().toISOString(),
+          }),
+        },
+      );
+      if (updateResult.ok) game = normalizeGame(updateResult.data[0]);
+    } catch { /* 同上 */ }
+    // 收藏的回覆不知道有沒有按過讚，就不要帶這一欄
+    const reply: Partial<GameTemplate> | undefined = game ? { ...game, likedByMe: action === "toggle_like" ? liked : undefined } : undefined;
+    return NextResponse.json({ ok: true, game: reply, liked, favorited, likeCount, favoriteCount });
   } catch (err) {
     return NextResponse.json({ ok: false, error: formatSupabaseError(err) }, { status: getSupabaseConfig() ? 400 : 503 });
   }

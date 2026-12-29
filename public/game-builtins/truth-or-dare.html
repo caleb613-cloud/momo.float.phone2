@@ -295,7 +295,7 @@
       return {name:"你"};
     },
     async lightPkg(id){
-      if(has("getRoleLightPackage")){ try{ return await HOST.getRoleLightPackage(id,{recent:true}); }catch(e){} }
+      if(has("getRoleLightPackage")){ try{ return await HOST.getRoleLightPackage(id,{recent:true}); }catch(e){ return null; } }
       return {messages:[]};
     },
     async llm(opts){
@@ -314,7 +314,7 @@
     async save(d){ if(has("saveGame")){ try{ return await HOST.saveGame(d); }catch(e){} } },
     async load(){ if(has("loadGame")){ try{ return await HOST.loadGame(); }catch(e){} } return null; },
     /* 真的寫進去才回 true */
-    async record(d){ if(!has("recordGameEvent")){ console.log("[recordGameEvent]",d); return true; } try{ const r=await HOST.recordGameEvent(d); return !(r&&r.ok===false); }catch(e){ return false; } },
+    async record(d){ if(!has("recordGameEvent")){ console.log("[recordGameEvent]",d); return true; } try{ const r=await HOST.recordGameEvent(d); if(r&&r.preview) return "preview"; return !(r&&r.ok===false); }catch(e){ return false; } },
     async setTitleBar(d){ if(has("setTitleBar")){ try{ return await HOST.setTitleBar(d); }catch(e){} } },
     async close(){ if(has("closeGame")){ try{ return await HOST.closeGame(); }catch(e){} } }
   };
@@ -395,7 +395,7 @@
     });
   }
 
-  function initial(name){ const n=(name||"?").trim(); return esc(n.charAt(0)||"?"); }
+  function initial(name){ const n=(name||"?").trim(); return esc(Array.from(n)[0]||"?"); }
 
   function togglePick(c, el){
     const i = S.chosen.findIndex(x=>x.id===c.id);
@@ -445,12 +445,15 @@
   function newEventId(){ return "tod_"+Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
 
   function resumeGame(saved){
+    // 在場的人已經不在名單上：不接著玩，存檔原樣留著
+    if(saved.seats.some(s=> s.type==="char" && !S.all.some(c=>c.id===s.id))){ flashHint("這一晚有人已經不在名單上，沒辦法接著玩"); return; }
     S.eventId = saved.eventId || newEventId();
     S.chosen = saved.chosen||[]; S.player = saved.player||S.player; S.seats = saved.seats;
-    S.round = saved.round||0; S.log = saved.log||[]; S.recorded = false; S.lastTargetIdx = -1;
+    S.round = saved.round||0; S.log = saved.log||[]; S.recorded = false; S.lastTargetIdx = Number.isInteger(saved.lastTargetIdx)? saved.lastTargetIdx : -1;
     S.pending = saved.pending||null; S.skipped = !!saved.skipped; S.seen = saved.seen||[];
     show("screen-table");
     renderSeats();
+    renderHistory();
     if(!S.pending){ renderIdle(); return; }
     const p = S.pending;
     $("roundTag").textContent = `第 ${S.round} 輪`;
@@ -465,6 +468,7 @@
 
   // 已經寫好的回答（和接話）直接擺出來
   function showWritten(p){
+    removeQuiet(); // 答過了就不能再換題
     const who = (name,text,react)=> `<div class="bubble${react?" react":""} fade"${react?' style="margin-top:10px"':""}><div class="avatar">${initial(name)}</div>
       <div class="body"><div class="nm">${esc(name)}</div><div class="txt">${esc(text)}</div></div></div>`;
     $("answerArea").innerHTML = who(p.target.type==="me"? S.player.name : p.target.name, p.answer) + (p.reaction? who(p.reactorName, p.reaction, true) : "");
@@ -532,6 +536,7 @@
   async function spin(){
     if(S.busy) return; S.busy=true;
     $("spinBtn").disabled=true;
+    const eb=$("endBtn"); if(eb) eb.disabled=true;
     clearActive();
     S.round++;
     S.skipped=false;
@@ -627,8 +632,13 @@
   function parseMatch(raw){
     const t = String(raw||"").replace(/<think(?:ing)?>[\s\S]*?(?:<\/think(?:ing)?>|$)/gi,"").replace(/```[a-z]*/gi,"").replace(/\*\*/g,"");
     const pick = (label)=>{ const m=t.match(new RegExp("(?:^|\\n)[\\s\\-#]*"+label+"\\s*[：:]\\s*(.+)")); return m? m[1].replace(/<\/?[a-z][^>]*>/gi,"").replace(/^[「『"]|[」』"]$/g,"").trim() : ""; };
-    const question=pick("題目"), a=pick("選項(?:一|1)"), b=pick("選項(?:二|2)"), ans=pick("答案");
-    const his = /^(?:選項)?\s*[1一]/.test(ans)||ans===a ? 0 : /^(?:選項)?\s*[2二]/.test(ans)||ans===b ? 1 : -1;
+    const question=pick("題目"), a=pick("選項(?:一|1)"), b=pick("選項(?:二|2)");
+    const norm = (x)=> x.normalize("NFKC").replace(/[\s。.!]+$/,"");
+    const ans = norm(pick("答案"));
+    // 只寫編號最明確；其次整句等於某個選項（「一杯茶」不是第一項）；最後才看開頭的編號
+    const lead = (re)=> new RegExp("^(?:選項)?\\s*"+re).test(ans);
+    const his = lead("[1一]$") ? 0 : lead("[2二]$") ? 1 : ans===norm(a) ? 0 : ans===norm(b) ? 1
+      : lead("[1一](?![0-9]|[.,][0-9])") ? 0 : lead("[2二](?![0-9]|[.,][0-9])") ? 1 : -1;
     return question && a && b && a!==b && his>=0 ? {question,options:[a,b],his} : null;
   }
 
@@ -702,7 +712,7 @@
 
   const matchHit = (m)=> m.mine===m.his;
   /* 寫進現場和記憶時，題目裡的「你」換成名字，才知道問的是誰 */
-  const matchQuestion = (e)=> e.match.iGuess ? e.prompt : String(e.prompt).replace(/你(?!們)/g, S.player.name);
+  const matchQuestion = (e)=> e.match.iGuess ? e.prompt : String(e.prompt).replace(/迷你|你(?!們)/g, w=> w==="迷你" ? w : S.player.name);
   /* 誰選、誰猜、有沒有中：現場、散場和記憶都用這一句 */
   function matchNote(m){
     const me=S.player.name, him=m.partnerName, mine=m.options[m.mine], his=m.options[m.his];
@@ -769,6 +779,7 @@
         <div class="loading"><span>主持人正在出題</span><span class="dots"><i></i><i></i><i></i></span></div>
       </div>`;
 
+    await S.rosterReady; // 再玩一局時，等最新的角色簡介讀回來
     const names = seatNames(true);
     const asked = askedNote();
     let prompt = "";
@@ -821,6 +832,21 @@
     if(isMe) bindQuiet(target, ()=> runPrompt(target,type));
   }
 
+  /* 打到一半的回答跟著存檔走；存檔最多每 0.8 秒一次 */
+  let draftTimer=null, draftDirty=false;
+  function saveDraft(){
+    if(draftTimer){ draftDirty=true; return; }
+    persist();
+    draftTimer=setTimeout(()=>{ draftTimer=null; if(draftDirty){ draftDirty=false; saveDraft(); } }, 800);
+  }
+  function keepDraft(){
+    const box=$("ans"), p=S.pending;
+    if(!box||!p) return;
+    if(p.draft) box.value=p.draft;
+    box.addEventListener("input", ()=>{ if(S.pending!==p) return; p.draft=box.value; saveDraft(); });
+  }
+  const removeQuiet = ()=>{ const q=document.querySelector(".card-top .quiet"); if(q) q.remove(); };
+
   function renderPlayerAnswer(target, type, prompt){
     const area=$("answerArea");
     if(type==="truth"){
@@ -845,6 +871,7 @@
         await finishTurn(target,type,prompt, v || "（笑著完成了這個大冒險）");
       });
     }
+    keepDraft();
   }
 
   async function renderCharAnswer(target, type, prompt){
@@ -894,14 +921,19 @@
   }
 
   async function getPkg(id){
-    if(S.pkgCache[id]) return S.pkgCache[id];
-    const p = await API.lightPkg(id); S.pkgCache[id]=p||{messages:[]}; return S.pkgCache[id];
+    const cache = S.pkgCache; // 換局後舊的那次讀取不能寫進新的一局
+    if(cache[id]) return cache[id];
+    const p = await API.lightPkg(id);
+    if(!p) return {messages:[]}; // 讀失敗不記住，下次再讀
+    return (cache[id]=p);
   }
 
   /* 角色說的話只留文字：拿掉思考、``` 包裹、JSON 外殼和標籤，不讓代碼出現在畫面上 */
   function plainLine(raw){
     let t=String(raw||"").replace(/<think(?:ing)?>[\s\S]*?(?:<\/think(?:ing)?>|$)/gi,"").replace(/```(?:[a-z]*[ \t]*(?:\r?\n|$)|json|text)?/gi,"").trim();
     if(/^\{\s*"/.test(t)){
+      // 模型自己的思考欄位不是角色說的話
+      t=t.replace(/"(?:reasoning(?:_content)?|thinking|thoughts?|analysis)"\s*:\s*"(?:[^"\\]|\\.)*"?/gi,"");
       const m=t.match(/"(?:say|content|text|answer|question|prompt|reply|line)"\s*:\s*"((?:[^"\\]|\\.)*)/) || t.match(/:\s*"((?:[^"\\]|\\.)*)/);
       if(!m) return "";
       try{ t=JSON.parse('"'+m[1]+'"'); }catch(e){ t=m[1].replace(/\\u[0-9a-f]{0,4}$/i,"").replace(/\\n/g,"\n").replace(/\\(.)/g,"$1"); }
@@ -960,7 +992,7 @@
         characterId: reactor.id,
         messages:[
           ...(pkg.messages||[]),
-          {role:"system",content:`你正在旁觀${S.player.name}等人玩真心話大冒險。剛才${target.name}${type==="truth"?"回答了一個真心話":"完成了一個大冒險"}。請以你自己的性格，給一句簡短的現場反應（起鬨、調侃、感慨或追問都行）。只輸出你說的話，不超過30字。${tableNote()}`},
+          {role:"system",content:`你正在旁觀${S.player.name}等人玩真心話大冒險。剛才${target.name}${type==="truth"?"回答了一個真心話":"完成了一個大冒險"}。請以你自己的性格，給一句簡短的現場反應（起鬨、調侃、感慨或追問都行）。${type==="dare"?`有沒有做到，一律依${target.name}實際的回答判斷。`:""}只輸出你說的話，不超過30字。${tableNote()}`},
           {role:"user",content:`${type==="truth"?"真心話的題目":"大冒險的任務"}是：「${prompt}」。${target.name}的回答是：「${answer}」。`}
         ]
       });
@@ -972,7 +1004,8 @@
   /* ============ 收尾一個回合 ============ */
   async function finishTurn(target,type,prompt,answer){
     // 玩家作答後，也讓一個角色反應；已經答了就不能再換題
-    const quiet=document.querySelector(".card-top .quiet"); if(quiet) quiet.remove();
+    removeQuiet();
+    const box=$("ans"); if(box) box.readOnly=true; // 送出後的字不會再收
     S.pending = {target,type,prompt,answer}; persist();
     const area=$("answerArea");
     const reactor = pickReactor(target);
@@ -1028,7 +1061,7 @@
   function persist(){
     API.save({
       chosen:S.chosen, player:S.player, seats:S.seats,
-      round:S.round, log:S.log, recorded:S.recorded, eventId:S.eventId, pending:S.pending, skipped:S.skipped, seen:S.seen.slice(-20), v:1
+      round:S.round, log:S.log, recorded:S.recorded, eventId:S.eventId, lastTargetIdx:S.lastTargetIdx, pending:S.pending, skipped:S.skipped, seen:S.seen.slice(-20), v:1
     });
   }
 
@@ -1070,6 +1103,7 @@
       $("againMemo").addEventListener("click", ()=>{ if(!S.recorded) writeMemory(); });
       return;
     }
+    if(saved==="preview"){ $("memoNote").textContent = "這次是試玩，沒有寫進他們的記憶"; persist(); return; }
     $("memoNote").textContent = `已把今晚寫進 ${S.chosen.map(c=>c.name).join("、")} 的記憶`;
     persist();
   }
@@ -1102,7 +1136,8 @@
       return `${names}圍坐在一起，原本要玩真心話大冒險，但還沒正式開始這一晚就散了。`;
     }
     // 取最多 3 個亮點：優先玩家參與的、以及真心話坦白
-    const sorted = [...S.log].sort((a,b)=>{
+    // 同分時新的優先：後來的回答常是在更正前面的
+    const sorted = [...S.log].reverse().sort((a,b)=>{
       const sa=(a.isPlayer?2:0)+(a.type==="truth"?1:0);
       const sb=(b.isPlayer?2:0)+(b.type==="truth"?1:0);
       return sb-sa;
@@ -1113,24 +1148,33 @@
       const q = trim(e.prompt, 24), a = String(e.answer||"").replace(/\s+/g," ").trim();
       const head = e.type==="truth" ? `${e.targetName}回答了真心話「${q}」` : `${e.targetName}玩了大冒險挑戰「${q}」`;
       // 當場的說明優先留；說明可能在接話的人那句裡
-      const said = clarifyOf(a, 60) || (e.reactorName && CLARIFY_RE.test(e.reaction||"") && String(e.reaction).length<=40 ? `${e.reactorName}說「${e.reaction}」` : "");
+      const own = clarifyOf(a, 60);
+      // 短回答整句保留：只挑說明那一句，後面的更正會不見
+      const whole = own && a.length<=60;
+      const said = whole ? "" : own || (e.reactorName && CLARIFY_RE.test(e.reaction||"") && String(e.reaction).length<=40 ? `${e.reactorName}說「${e.reaction}」` : "");
       if(said) return `${head}，當場說明：${said}`;
-      if(a.length>30) return head;
+      if(!whole && a.length>30) return head;
       return e.type==="truth" ? `${e.targetName}被問到「${q}」時說「${a}」` : `${e.targetName}抽到大冒險「${q}」，回應是「${a}」`;
     });
     // 寫不下就少寫一件，不從句子中間切斷；只寫真的發生的事
     let s = `今晚${names}一起玩了真心話大冒險，一共 ${S.log.length} 個回合。`;
-    let first = true;
-    for(const h of highlights){
-      if(s.length + h.length + 1 > 220) break;
-      s = first ? s + h + "。" : s.slice(0,-1) + "；" + h + "。";
-      first = false;
+    let room = 220 - s.length;
+    const kept = [];
+    for(let i=0;i<highlights.length;i++){
+      if(highlights[i].length + 1 > room) break;
+      room -= highlights[i].length + 1;
+      kept.push({e:picks[i], h:highlights[i]});
     }
-    return s;
+    // 挑完照發生的先後寫，更正才排在原話後面
+    const rank = (e)=> (e.isPlayer?2:0)+(e.type==="truth"?1:0);
+    kept.sort((a,b)=> rank(b.e)-rank(a.e) || S.log.indexOf(a.e)-S.log.indexOf(b.e));
+    return kept.length ? s + kept.map(k=>k.h).join("；") + "。" : s;
   }
 
   /* ============ 再來一局 ============ */
   function resetForReplay(){
+    S.pkgCache={}; // 人設和近況可能改了，換局重新讀
+    S.rosterReady=refreshRoster();
     S.round=0; S.log=[]; S.recorded=false; S.eventId=newEventId(); S.pending=null; S.skipped=false; S.seen=[]; S.lastTargetIdx=-1; curRotation=0;
     $("bottleWrap").style.transition="none";
     $("bottleWrap").style.transform="translate(-50%,-50%) rotate(0deg)";
@@ -1139,6 +1183,16 @@
     renderSeats();
     renderIdle();
     persist();
+  }
+
+  /* 只更新簡介和關係；不叫模型 */
+  async function refreshRoster(){
+    try{
+      const list = await API.listCharacters();
+      if(!Array.isArray(list)) return;
+      S.all = list;
+      S.chosen = S.chosen.map(c=>{ const n=list.find(x=>x.id===c.id); return n? {...c, subtitle:n.subtitle, relations:n.relations} : c; });
+    }catch(e){}
   }
 
   /* ============ 螢幕切換 ============ */

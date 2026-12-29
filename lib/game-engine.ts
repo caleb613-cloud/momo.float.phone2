@@ -2,6 +2,7 @@ import { loadCharacters } from "./character-storage";
 import { buildEraTimeLine } from "./chat-alive";
 import { buildCharacterTimeContext } from "./character-time";
 import { nextPaint } from "./next-paint";
+import { clipTail, clipText } from "./clip-text";
 import type { Character } from "./character-types";
 import { ChatEngineError, sendLLMRequest } from "./chat-engine";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
@@ -82,6 +83,8 @@ function resolveGameConfigs(characterId?: string): GameConfigs {
 
 const RECENT_TEXT_MAX = 1500;
 const RECENT_LINE_MAX = 200;
+/** 長句從中間省略時，句尾留幾個字：改口和最後決定通常在那裡 */
+const RECENT_LINE_TAIL = 80;
 
 /** 滑手機類的紀錄每種最多帶幾筆：剛連看好幾篇小紅書時，不讓那些占滿整桌。對話、見面、日記不限 */
 const RECENT_SAME_APP_MAX = 3;
@@ -100,9 +103,12 @@ export function pickRecentLines(events: string[]): string[] {
       if (count > RECENT_SAME_APP_MAX) continue;
       perApp.set(app, count);
     }
-    const line = text.length > RECENT_LINE_MAX ? `${text.slice(0, RECENT_LINE_MAX)}…` : text;
-    if (used + line.length > RECENT_TEXT_MAX) break;
-    used += line.length;
+    const line = text.length > RECENT_LINE_MAX
+      ? `${clipText(text, RECENT_LINE_MAX - RECENT_LINE_TAIL - 1)}…${clipTail(text, RECENT_LINE_TAIL)}`
+      : text;
+    const cost = line.length + (picked.length ? 1 : 0); // 行與行之間的換行也算
+    if (used + cost > RECENT_TEXT_MAX) break;
+    used += cost;
     picked.unshift(line);
   }
   return picked;
@@ -150,13 +156,31 @@ export async function buildGameRolePackage(input: {
   recent?: boolean;
 }): Promise<GameRolePackage> {
   await nextPaint(); // 先讓「生成中」畫出來
+  const before = resolveGameConfigs(input.characterId);
+  if (!before.character) throw new ChatEngineError(`Character not found: ${input.characterId}`);
+
+  const memConfig = loadMemoryConfig();
+  const userNameOf = () => resolveUserIdentity(input.characterId, GAME_BINDING_APP_ID)?.name || "使用者";
+  const custom = input.activationContext?.trim();
+
+  // 這裡只拿想起記憶用的那段；送出用的內容等查完記憶再組，期間收回的訊息、刪掉的記錄、關掉的來源才不會照送
+  const recall = input.mode === "full"
+    ? prepareShortTermContext(input.characterId, GAME_PROMPT_APP_ID, { userName: userNameOf(), history: [], activationOnly: true })
+    : null;
+
+  const [memories, coreMemories] = await Promise.all([
+    retrieveMemoriesForPrompt(input.characterId,
+      custom || recall?.wbActivationContext || before.character.persona || before.character.name,
+      memConfig,
+      // 呼叫端給了自己的查詢文字就照那段查；否則跟其他 App 一樣照最近幾件事逐件查
+      !custom && recall?.recallEvents.length ? { events: recall.recallEvents } : undefined).catch(() => null),
+    retrieveCoreMemoriesForPrompt(input.characterId, memConfig).catch(() => null),
+  ]);
+
   const configs = resolveGameConfigs(input.characterId);
   if (!configs.character) throw new ChatEngineError(`Character not found: ${input.characterId}`);
-
   const userIdentity = resolveUserIdentity(input.characterId, GAME_BINDING_APP_ID);
-  const userName = userIdentity?.name || "使用者";
-  const memConfig = loadMemoryConfig();
-
+  const userName = userNameOf();
   const shortTerm = input.mode === "full"
     ? prepareShortTermContext(input.characterId, GAME_PROMPT_APP_ID, { userName, history: [] })
     : null;
@@ -164,17 +188,10 @@ export async function buildGameRolePackage(input: {
   const recentLines = !shortTerm && input.recent
     ? pickRecentLines(prepareShortTermContext(input.characterId, GAME_PROMPT_APP_ID, { userName, history: [], activationOnly: true }).recallEvents)
     : [];
-  const activationContext = input.activationContext?.trim()
+  const activationContext = custom
     || shortTerm?.wbActivationContext
     || configs.character.persona
     || configs.character.name;
-
-  const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(input.characterId, activationContext, memConfig,
-      // 呼叫端給了自己的查詢文字就照那段查；否則跟其他 App 一樣照最近幾件事逐件查
-      !input.activationContext?.trim() && shortTerm?.recallEvents.length ? { events: shortTerm.recallEvents } : undefined).catch(() => null),
-    retrieveCoreMemoriesForPrompt(input.characterId, memConfig).catch(() => null),
-  ]);
 
   const quiet = quietFor(input.characterId);
   const messages = assemblePromptPayload({
