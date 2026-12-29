@@ -59,13 +59,14 @@ export function characterBookMarks(characterId: string, bookIds: ReadonlySet<str
     const binding = config.characterBindings.find(item => item.characterId === characterId);
     const own = [binding?.defaults, ...Object.values(binding?.appOverrides ?? {})].flatMap(slot => slot?.worldBookIds ?? []);
     const marks = new Map<string, string>();
-    // 他自己有預設的書就不讀全域那幾本
-    if (!binding?.defaults?.worldBookIds?.length) for (const id of config.globalDefaults.worldBookIds ?? []) if (bookIds.has(id)) marks.set(id, "全域預設");
+    // 他自己有預設的書就不讀全域那幾本；加掛的照讀
+    const added = binding?.defaults?.worldBookMode === "append";
+    if (added || !binding?.defaults?.worldBookIds?.length) for (const id of config.globalDefaults.worldBookIds ?? []) if (bookIds.has(id)) marks.set(id, "全域預設");
     const shared = marks.size > 0;
     for (const id of own) if (bookIds.has(id)) marks.set(id, IN_USE);
     const count = [...marks.values()].filter(label => label === IN_USE).length;
     const note = count > 0
-        ? `${who}有 ${count} 本，標著「${IN_USE}」${shared ? "；沒另外設的地方跟著全域預設" : ""}`
+        ? `${who}有 ${count} 本，標著「${IN_USE}」${!shared ? "" : added ? "；全域預設那幾本也會讀" : "；沒另外設的地方跟著全域預設"}`
         : shared ? `${who}沒有自己的世界書，跟著全域預設那幾本` : `${who}還沒有世界書，到「API 套用規則」勾選後才會用到`;
     return { note, marks };
 }

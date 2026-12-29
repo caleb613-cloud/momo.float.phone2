@@ -64,14 +64,6 @@ test("開場白、場景略過，世界觀和世界書照樣讀進去並綁對�
     check(copied.list, copied.list.find(c => c.name === "甲（2）")!.id, "甲", copied.rows[0], "copy");
 });
 
-test("外部卡附的世界書沒收進來：說出名字和幾條；空的、沒附的不提", () => {
-    const book = (entries: unknown) => cardNotes.cardSkippedNotes(JSON.stringify({ spec: "chara_card_v2", data: { name: "甲", character_book: { name: "霧港", entries } } }));
-    assert.deepEqual(book([{}, {}]), ["卡裡附的世界書「霧港」（2 條）沒有收進來，要用得另外匯入世界書檔"]);
-    assert.match(book({ 0: {}, 1: {}, 2: {} })[0], /3 條/);
-    for (const none of [[], null, undefined]) assert.deepEqual(book(none), []);
-    for (const bad of ["壞掉", "null", "[1]", null]) assert.deepEqual(cardNotes.cardSkippedNotes(bad), []);
-});
-
 test("「用在」點下去：一處直接開，同一個人的開他的設定，好幾處先問；世界書和正則一樣", () => {
     const [a, b, gone] = [person("林澄"), person("小安"), "gone"];
     store.saveCharacters([a, b]);

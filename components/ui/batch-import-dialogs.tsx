@@ -38,6 +38,7 @@ export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, str
     setConflict(null);
   };
 
+  const unit = noun === "角色" ? "位" : "本";
   const overwriteNote = conflict && (!conflict.req.candidates || targetId) ? conflict.req.overwriteNote?.(targetId || undefined) : "";
 
   const dialogs = (
@@ -63,8 +64,8 @@ export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, str
             <div className="modal-body" data-ui="modal-body">
               <p style={{ wordBreak: "break-all" }}>「{conflict.req.itemName}」（{conflict.req.fileName}）</p>
               {conflict.req.candidates && (
-                <select className="ui-input" style={{ marginTop: 12, width: "100%" }} aria-label={`要覆蓋哪一位${noun}`} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
-                  <option value="">同名的有 {conflict.req.candidates.length} 位，要覆蓋先選一位</option>
+                <select className="ui-input" style={{ marginTop: 12, width: "100%" }} aria-label={`要覆蓋哪一${unit}${noun}`} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+                  <option value="">同名的有 {conflict.req.candidates.length} {unit}，要覆蓋先選一{unit}</option>
                   {conflict.req.candidates.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </select>
               )}

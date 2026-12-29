@@ -4,7 +4,8 @@
 // 匯入：逐本建立世界書再綁回角色；同名且內容、開關都一樣就沿用既有那本，不一樣就另存「名稱（2）」，
 // 既有的世界書與綁定一律不覆蓋、不刪除。沒有 worldBooks 欄位的舊卡照舊匯入。
 
-import { uniqueCopyName, normalizeImportName } from "./batch-import";
+import { uniqueCopyName, normalizeImportName, type ConflictChoice, type ConflictRequest } from "./batch-import";
+import { bindingUsageText, worldBookPlaces } from "./binding-usage";
 import {
     loadBindingConfig,
     loadWorldBooks,
@@ -234,4 +235,115 @@ export function countCardWorldBooks(cardJson: string | null): number {
         const src = isRec(obj) && isRec(obj.data) && Array.isArray(obj.data.worldBooks) ? obj.data : obj;
         return isRec(src) && Array.isArray(src.worldBooks) ? src.worldBooks.length : 0;
     } catch { return 0; }
+}
+
+// ── 外部角色卡自己附的世界書（character_book，酒館格式）──
+
+/** 卡裡附的那一本。book 是 null 就是沒附或讀不懂；讀不懂的部分寫在 notes。 */
+export type CardOwnBook = {
+    book: { name: string; description?: string; enabled?: boolean; entries: WorldBookEntry[] } | null;
+    notes: string[];
+};
+
+/** 有寫出東西、讀得懂的條目；內容不是文字的算壞掉 */
+const readableEntry = (raw: unknown): raw is Record<string, unknown> => {
+    if (!isRec(raw) || (raw.content !== undefined && raw.content !== null && typeof raw.content !== "string")) return false;
+    const keys = raw.keys ?? raw.key;
+    return [raw.content, raw.comment, raw.name, ...(Array.isArray(keys) ? keys : [keys])].some(v => typeof v === "string" && v.trim() !== "");
+};
+
+/** 讀外部卡附的世界書；沒附、空的什麼都不說。 */
+export function readCardOwnBook(cardJson: string | null, characterName = ""): CardOwnBook {
+    let obj: unknown;
+    try { obj = JSON.parse(cardJson ?? "null"); } catch { return { book: null, notes: [] }; }
+    if (!isRec(obj)) return { book: null, notes: [] };
+    const entriesOf = (raw: unknown): unknown[] => !isRec(raw) ? [] : Array.isArray(raw.entries) ? raw.entries : isRec(raw.entries) ? Object.values(raw.entries) : [];
+    const attached = [...(isRec(obj.data) ? [obj.data] : []), obj].map(layer => layer.character_book);
+    const raw = attached.find(item => entriesOf(item).length > 0);
+    const named = (book: unknown) => isRec(book) && typeof book.name === "string" && book.name.trim() ? `「${book.name.trim()}」` : "";
+    if (!isRec(raw)) {
+        const broken = attached.find(item => typeof item === "string" ? item.trim() : isRec(item) && typeof item.entries === "string" && item.entries.trim());
+        return { book: null, notes: broken ? [`卡裡附的世界書${named(broken)}讀不懂，沒有收進來，要用得另外匯入世界書檔`] : [] };
+    }
+    const all = entriesOf(raw);
+    const good = all.filter(readableEntry).map(entry => {
+        // 酒館把真正的位置（例如照深度插入）放在 extensions，外面那一欄只分角色前後
+        const real = isRec(entry.extensions) ? entry.extensions.position : undefined;
+        return typeof real === "number" ? { ...entry, position: real } : entry;
+    });
+    let parsed: WorldBookConfig | null = null;
+    if (good.length > 0) {
+        const fallback = characterName.trim() ? `${characterName.trim()}的世界書` : "角色卡世界書";
+        try {
+            parsed = parseWorldBookFromJson(JSON.stringify({ name: typeof raw.name === "string" ? raw.name.trim() : "", description: raw.description, enabled: raw.enabled, entries: good }), fallback);
+        } catch { parsed = null; }
+    }
+    if (!parsed || parsed.entries.length === 0) return { book: null, notes: [`卡裡附的世界書${named(raw)}（${all.length} 條）讀不懂，沒有收進來，要用得另外匯入世界書檔`] };
+    const lost = all.length - parsed.entries.length;
+    return {
+        book: { name: parsed.name, ...(parsed.description ? { description: parsed.description } : {}), ...(parsed.enabled === false ? { enabled: false } : {}), entries: parsed.entries },
+        notes: lost > 0 ? [`卡裡附的世界書有 ${lost} 條讀不懂，沒有收進來`] : [],
+    };
+}
+
+/** 掛到角色預設。原本就有自己的書：接在後面；沒有的：用加掛，全域和 App 的書照讀，不會因為多了這本就讀不到。 */
+function bindToCharacter(config: BindingConfig, characterId: string, bookId: string): BindingConfig {
+    const at = config.characterBindings.findIndex(b => b.characterId === characterId);
+    const base: CharacterBinding = at >= 0 ? config.characterBindings[at] : { characterId, defaults: {}, appOverrides: {} };
+    const own = base.defaults?.worldBookIds ?? [];
+    if (own.includes(bookId)) return config;
+    const defaults: BindingSlot = { ...base.defaults, worldBookIds: [...own, bookId], ...(own.length === 0 ? { worldBookMode: "append" as const } : {}) };
+    const next = { ...base, defaults };
+    return { ...config, characterBindings: at >= 0 ? config.characterBindings.map((b, i) => i === at ? next : b) : [...config.characterBindings, next] };
+}
+
+/**
+ * 把卡裡附的世界書收進來、掛給這個角色，回傳結果裡要寫的那一句。
+ * 手機上有同名的：內容一樣就直接用那本，不一樣就問（ask），不自己覆蓋。
+ */
+export async function importCardOwnBook(
+    characterId: string,
+    card: NonNullable<CardOwnBook["book"]>,
+    fileName: string,
+    makeBook: (name: string) => WorldBookConfig,
+    ask: (req: ConflictRequest) => Promise<ConflictChoice>,
+): Promise<string> {
+    const key = normalizeImportName(card.name), sig = entriesSignature(card.entries);
+    const ownIds = () => loadBindingConfig().characterBindings.find(b => b.characterId === characterId)?.defaults?.worldBookIds ?? [];
+    const prefer = (list: WorldBookConfig[]) => { const own = ownIds(); return list.find(b => own.includes(b.id)) ?? list[0]; };
+    const books = loadWorldBooks();
+    // 「名稱（2）」也算：上次另存的那本，再匯入時認得回來
+    const same = prefer(books.filter(b => [b.name, b.name.replace(/（\d+）\s*$/, "")].some(n => normalizeImportName(n) === key) && entriesSignature(b.entries) === sig));
+    const off = card.entries.filter(entry => entry.disable).length;
+    const count = `${card.entries.length} 條${off > 0 ? `，其中 ${off} 條在卡裡是停用的，照樣停用` : ""}`;
+    const done = (book: WorldBookConfig, text: string) => {
+        saveBindingConfig(bindToCharacter(loadBindingConfig(), characterId, book.id));
+        return `${text}，掛給這個角色${isWorldBookActive(book, loadWorldBookGroups()) ? "" : "；這本現在是關著的，要用得先打開"}`;
+    };
+    if (same) return done(same, `附的世界書「${same.name}」（${count}）手機上已經有一樣的，直接用那本`);
+
+    const twins = books.filter(b => normalizeImportName(b.name) === key);
+    let choice: ConflictChoice | null = null;
+    let targetId = prefer(twins)?.id ?? "";
+    if (twins.length > 0) {
+        const usedBy = (id: string) => worldBookPlaces(id).filter(place => place.characterId !== characterId).map(place => place.label);
+        choice = await ask({
+            fileName, itemName: card.name,
+            overwriteNote: (id = targetId) => { const used = usedBy(id); return used.length > 0 ? `這本也${bindingUsageText(used)}，那裡讀到的也會換` : ""; },
+            ...(twins.length > 1 ? { candidates: twins.map(b => ({ id: b.id, label: `${b.name}・${b.entries.length} 條・${bindingUsageText(worldBookPlaces(b.id).map(p => p.label)).replace(/，.*$/, "")}` })), onPick: (id: string) => { targetId = id; } } : {}),
+        });
+    }
+    if (choice === "skip") return `附的世界書「${card.name}」略過了，沒有掛給這個角色`;
+    // 問的時候別處可能改過，重讀一次再寫
+    const now = loadWorldBooks();
+    const old = choice === "overwrite" ? now.find(b => b.id === targetId) : undefined;
+    if (old) {
+        const next: WorldBookConfig = { ...old, description: card.description || old.description, entries: card.entries, updatedAt: Date.now() };
+        saveWorldBooks(now.map(b => b.id === old.id ? next : b));
+        return done(next, `附的世界書「${next.name}」（${count}）換成卡裡的內容`);
+    }
+    const name = now.some(b => normalizeImportName(b.name) === key) ? uniqueCopyName(card.name, now.map(b => b.name)) : card.name;
+    const book: WorldBookConfig = { ...makeBook(name), description: card.description ?? "", ...(card.enabled === false ? { enabled: false } : {}), entries: card.entries };
+    saveWorldBooks([book, ...now]);
+    return done(book, name === card.name ? `附的世界書「${name}」收了 ${count}` : `附的世界書另存成「${name}」，收了 ${count}`);
 }

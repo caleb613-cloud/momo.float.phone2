@@ -1,4 +1,4 @@
-// lib/character-card-notes.ts — 角色卡匯入時，哪些東西沒有收進來，要在結果裡講清楚。
+// lib/character-card-notes.ts — 角色卡匯入時，哪些東西沒有收進來，要在結果裡講清楚。附的世界書在 character-worldbook-transfer。
 
 const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -23,13 +23,5 @@ export function cardSkippedNotes(cardJson: string | null): string[] {
 
   const skipped = SKIPPED_FIELDS.filter(({ keys }) => keys.some(key => layers.some(layer => hasContent(layer[key])))).map(({ label }) => label);
   if (skipped.length > 0) notes.push(`略過了${skipped.join("和")}，沒有加進人設`);
-
-  // 外部卡自己附的世界書（格式跟 Float 的不同）
-  const book = layers.map(layer => layer.character_book).find(isRec);
-  const entries = Array.isArray(book?.entries) ? book.entries : isRec(book?.entries) ? Object.values(book.entries) : [];
-  if (entries.length > 0) {
-    const name = typeof book?.name === "string" && book.name.trim() ? `「${book.name.trim()}」` : "";
-    notes.push(`卡裡附的世界書${name}（${entries.length} 條）沒有收進來，要用得另外匯入世界書檔`);
-  }
   return notes;
 }
