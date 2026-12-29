@@ -15,7 +15,7 @@ export const REPLY_HOLD_EVENT = "float-reply-hold-changed";
 const MAX_HOLD_MS = 12 * 3_600_000;
 const BURST_MS = 5 * 60_000;
 
-export type ReplyHold = { kind: "sleep" | "busy"; untilMs: number; sinceMs: number };
+export type ReplyHold = { kind: "sleep" | "busy"; untilMs: number; sinceMs: number; /** 在忙什麼：忙完回的那則接得上 */ label?: string };
 
 function readAll(): Record<string, ReplyHold> {
   try {
@@ -65,7 +65,7 @@ const WAKE_NOTE_MS = 20 * 60_000;
 /** 兩邊時鐘差一點點沒關係 */
 const CLOCK_SLACK_MS = 60_000;
 /** trigger：這次真正叫醒他的事（剛戳、連發、或她剛傳的那則），triggerAt 是那件事的時間。 */
-type WakeNote = { kind: "sleep" | "busy"; label?: string; sinceMs: number; atMs: number; forced: boolean; trigger?: "poke" | "burst" | "message"; triggerAt?: number };
+type WakeNote = { kind: "sleep" | "busy"; label?: string; sinceMs: number; atMs: number; forced: boolean; trigger?: "poke" | "burst" | "message"; triggerAt?: number; /** 被叫時手上那件忙到什麼時候 */ untilMs?: number };
 
 function readWakes(): Record<string, WakeNote> {
   try {
@@ -84,7 +84,9 @@ function recordWake(sessionId: string, note: WakeNote): void {
   kvSet(REPLY_WAKE_KEY, JSON.stringify(all));
 }
 
+/** 沒給時區＝不寫幾點 */
 function hm(ms: number, timeZone: string): string {
+  if (!timeZone) return "";
   try {
     return new Intl.DateTimeFormat("en-GB", { timeZone, hour12: false, hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
   } catch {
@@ -103,6 +105,8 @@ export function getWakeStatusLine(sessionId: string, timeZone: string, now: Date
   const w = readWakes()[sessionId];
   // 手機時間往回調過：還沒發生的不算
   if (!w || now.getTime() - w.atMs > WAKE_NOTE_MS || w.atMs - now.getTime() > CLOCK_SLACK_MS) return null;
+  // 忙到一半被叫過，現在那件已經結束：不再說「正在忙」，照作息和日程
+  if (w.kind === "busy" && w.forced && w.untilMs && now.getTime() >= w.untilMs) return null;
   const ta = userPronoun(sessionId);
   const since = hm(w.sinceMs, timeZone);
   const fromWhen = since ? `${ta}從 ${since} 開始傳的訊息` : `${ta}傳的訊息`;
@@ -120,7 +124,7 @@ export function getWakeStatusLine(sessionId: string, timeZone: string, now: Date
   const what = w.label ? `（${w.label}）` : "";
   return w.forced
     ? `狀態：你正在忙${what}，被${ta}催著抽空看手機，才看到${fromWhen}。`
-    : `狀態：你剛忙完${what}，才看到${fromWhen}。`;
+    : `狀態：你剛忙完${what}，才看到${fromWhen}。這件已經忙完，禁止說還在忙它，禁止裝作訊息是剛剛才傳來的。`;
 }
 
 /** 尾端連續使用者訊息的起點時間與近 5 分鐘內的則數（忽略系統訊息）。 */
@@ -155,6 +159,8 @@ export function holdReplyIfNeeded(sessionId: string, characterId: string, all: C
     const nowItem = currentItemAt(loadTodayItems(characterId, now, tz), now, tz);
     const nowAv = nowItem ? itemAvailability(nowItem) : null;
     if (!routine && nowAv !== "dnd" && nowAv !== "sleep") {
+      // 沒設作息、只靠日程「繁忙」擋著的：忙完也要記下來，那則回覆才知道自己剛忙完
+      if (held && (reason === "woke" || now.getTime() >= held.untilMs)) recordWake(sessionId, { kind: held.kind, label: held.label, sinceMs: held.sinceMs, atMs: now.getTime(), forced: false });
       if (held) clearReplyHold(sessionId);
       return false;
     }
@@ -170,7 +176,7 @@ export function holdReplyIfNeeded(sessionId: string, characterId: string, all: C
     const sinceMs = held?.sinceMs ?? run?.firstAt ?? now.getTime();
     // 時段結束自己醒來／忙完：帶「剛醒」狀態回
     if (reason === "woke") {
-      if (held) recordWake(sessionId, { kind: held.kind, sinceMs, atMs: now.getTime(), forced: false });
+      if (held) recordWake(sessionId, { kind: held.kind, label: held.label, sinceMs, atMs: now.getTime(), forced: false });
       clearReplyHold(sessionId);
       return false;
     }
@@ -182,8 +188,8 @@ export function holdReplyIfNeeded(sessionId: string, characterId: string, all: C
     if (reason === "forced" || poked || burst) {
       const trigger = poked ? "poke" : burst ? "burst" : "message";
       const triggerAt = poked ? recentPoke : run?.lastAt;
-      if (resting) recordWake(sessionId, { kind: state.kind as "sleep" | "busy", label, sinceMs, atMs: now.getTime(), forced: true, trigger, triggerAt });
-      else if (held) recordWake(sessionId, { kind: held.kind, sinceMs, atMs: now.getTime(), forced: false });
+      if (resting) recordWake(sessionId, { kind: state.kind as "sleep" | "busy", label, sinceMs, atMs: now.getTime(), forced: true, trigger, triggerAt, untilMs: state.endsAt?.getTime() });
+      else if (held) recordWake(sessionId, { kind: held.kind, label: held.label, sinceMs, atMs: now.getTime(), forced: false });
       if (held) clearReplyHold(sessionId);
       return false;
     }
@@ -191,7 +197,7 @@ export function holdReplyIfNeeded(sessionId: string, characterId: string, all: C
     if (now.getTime() - run.firstAt > MAX_HOLD_MS || !resting || !state.endsAt) {
       // 不用再等了（時間到了，或作息、日程改掉了）：標記一起收掉，頂部才不會還說他在睡
       if (held) {
-        if (now.getTime() >= held.untilMs) recordWake(sessionId, { kind: held.kind, sinceMs, atMs: now.getTime(), forced: false });
+        if (now.getTime() >= held.untilMs) recordWake(sessionId, { kind: held.kind, label: held.label, sinceMs, atMs: now.getTime(), forced: false });
         clearReplyHold(sessionId);
       }
       return false;
@@ -201,7 +207,7 @@ export function holdReplyIfNeeded(sessionId: string, characterId: string, all: C
       if (held) clearReplyHold(sessionId);
       return false;
     }
-    const next: ReplyHold = { kind: state.kind as "sleep" | "busy", untilMs: Math.min(state.endsAt.getTime(), run.firstAt + MAX_HOLD_MS), sinceMs: run.firstAt };
+    const next: ReplyHold = { kind: state.kind as "sleep" | "busy", untilMs: Math.min(state.endsAt.getTime(), run.firstAt + MAX_HOLD_MS), sinceMs: run.firstAt, ...(label ? { label } : {}) };
     if (!isSameHold(held, next) || held?.sinceMs !== next.sinceMs) writeHold(sessionId, next);
     return true;
   } catch {

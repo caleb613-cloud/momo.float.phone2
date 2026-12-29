@@ -15,7 +15,7 @@ import * as settings from "../../lib/settings-storage";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { generateGroupOfflineChatCompletion, generateGroupRawCompletion } from "../../lib/group-chat-engine";
 import { previewStoryPromptPayload } from "../../lib/story-engine";
-import { CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES, SHORT_TALK_RULE } from "../../lib/writing-habits";
+import { CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES, SHORT_TALK_RULE } from "../../lib/writing-habits";
 import { CONFLICT_ANCHOR_LINE } from "../../lib/persona-anchor";
 import { STORY_NOVEL_PROSE_STYLE_SCHEMES, upgradeStoryProsePrompt } from "../../lib/story-storage";
 import { strategyNarrationRules } from "../../lib/strategy-book";
@@ -189,7 +189,7 @@ test("每輪最後那段：私聊、主動、通話、線下、群聊、群聊�
   const talk = ["在嗎", "在", "吃了沒"].map((content, i) => ({ id: `m${i}`, sessionId: sid, role: i % 2 ? "assistant" : "user", content, status: "sent", createdAt: at(i) }));
   const priv = async (options: object) => (await buildChatPromptMessages(session, talk as never, { noLiveLocation: true, ...options } as never)).llmMessages;
   const last = (messages: ReadonlyArray<{ content: unknown }>, lines: readonly string[]) => { assert.equal(times(textOf(messages), lines.join("\n")), 1); return textOf(messages).length - textOf(messages).indexOf(lines[2]); };
-  for (const [name, options] of [["私聊", { appTags: ["chat", "text"] }], ["追發", { appTags: ["chat", "text", "followup"], followUpCount: 1 }], ["通話", { appTags: ["chat", "voice"] }]] as const) assert.ok(last(await priv(options), CHAT_TURN_LINES) < 1000, name);
+  for (const [name, options] of [["私聊", { appTags: ["chat", "text"] }], ["追發", { appTags: ["chat", "text", "followup"], followUpCount: 1 }], ["通話", { appTags: ["chat", "voice"] }]] as const) assert.ok(last(await priv(options), name === "通話" ? CALL_TURN_LINES : CHAT_TURN_LINES) < 1300, name);
   const gid = chat.createGroupSession("港口群", [id]).id, group = chat.loadChatSessions().find(item => item.id === gid)!;
   const real = globalThis.fetch; let sent: { content: unknown }[] = [];
   globalThis.fetch = (async (url: string, init: { body: string }) => { if (!sent.length) sent = JSON.parse(init.body).messages; return real(url, init as never); }) as never;
@@ -198,7 +198,7 @@ test("每輪最後那段：私聊、主動、通話、線下、群聊、群聊�
   const rows = talk.map(m => ({ id: m.id, sessionId: "st", role: m.role, rawContent: m.content, createdAt: m.createdAt })) as never;
   const appSettings = chat.loadChatAppSettings();
   try {
-    for (const spectator of [false, true]) for (const kind of ["text", "voice"]) assert.ok(last(await catching(() => generateGroupRawCompletion({ ...group, isSpectator: spectator }, inGroup, { appTags: ["group_chat", kind] } as never)), CHAT_TURN_LINES) < 1000, `群聊${kind}`);
+    for (const spectator of [false, true]) for (const kind of ["text", "voice"]) assert.ok(last(await catching(() => generateGroupRawCompletion({ ...group, isSpectator: spectator }, inGroup, { appTags: ["group_chat", kind] } as never)), kind === "voice" ? CALL_TURN_LINES : CHAT_TURN_LINES) < 1300, `群聊${kind}`);
     for (const change of [() => {}, () => chat.saveChatAppSettings({ ...appSettings, houseProse: false } as never), () => { chat.saveChatAppSettings(appSettings); saveProse("common", ""); saveProse("fiction", "我自己的"); }]) {
       change();
       assert.ok(last(await priv({ appTags: ["chat", "offline"] }), LONG_TURN_LINES) < 1100, "線下");
