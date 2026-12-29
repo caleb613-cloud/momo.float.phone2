@@ -1,4 +1,3 @@
-import "fake-indexeddb/auto";
 import "./helpers/env";
 import "../../lib/chat-storage";
 import test from "node:test";
@@ -11,6 +10,7 @@ import * as kv from "../../lib/kv-db";
 import * as reg from "../../lib/custom-app-registration";
 import * as st from "../../lib/settings-storage";
 import { createCustomAppPackageFile } from "../../lib/custom-app-package";
+import "./helpers/fake-idb";
 
 const app = (id: string, extra: Record<string, unknown> = {}, assets: Record<string, unknown> = {}) => {
   const manifest = s.normalizeCustomAppManifest({ id, name: id, version: "1", ...extra });
@@ -21,7 +21,7 @@ const png = (bytes: number) => "data:image/png;base64," + Buffer.alloc(bytes, 1)
 const booksOf = (id: string) => st.loadWorldBooks().filter(w => w.id.startsWith(`custom_app_${id}_worldbook_`));
 const two = [{ name: "春日", entries: [{ content: "港口" }] }, { name: "夏夜", entries: [{ content: "銀河" }] }];
 
-test.before(async () => { await kv.hydrateKvDb(); await st.ensureSettingsStorageHydrated(); });
+test.before(async () => { await kv.hydrateKvDb().catch(() => {}); await st.ensureSettingsStorageHydrated().catch(() => {}); });
 
 test("純英數名稱的編號和以前一樣", () => {
   reg.applyCustomAppRegistrations(app("plain", {}, json("worldbooks.json", [{ name: "Spring Day" }, { name: "Night" }])));

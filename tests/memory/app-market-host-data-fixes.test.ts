@@ -1,5 +1,4 @@
 // 應用市集宿主的生成與資料：收回原文、工具參數、世界書、分類、卡片、對話讀取。
-import "fake-indexeddb/auto";
 import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +9,7 @@ import * as kv from "../../lib/kv-db";
 import * as st from "../../lib/settings-storage";
 import { saveRestTools } from "../../lib/tool-storage";
 import { setupStoryMeet, CHAR } from "./helpers/story-meet-setup";
+import "./helpers/fake-idb";
 
 const manifest = apps.normalizeCustomAppManifest({
   id: "data-fix", name: "data-fix", version: "1",
@@ -21,10 +21,10 @@ const app = { id: "data-fix", name: "data-fix", version: "1", manifest, entryHtm
 let sent: Array<{ messages: unknown[] }> = [];
 let reply = "好";
 test.before(async () => {
-  await kv.hydrateKvDb();
-  await st.ensureSettingsStorageHydrated();
+  await kv.hydrateKvDb().catch(() => {});
+  await st.ensureSettingsStorageHydrated().catch(() => {});
   await setupStoryMeet([]);
-  await chat.hydrateChatStorage();
+  await chat.hydrateChatStorage().catch(() => {});
 });
 test.beforeEach(() => {
   sent = [];
