@@ -72,7 +72,7 @@ test("按深度插入的系統條目包上 worldInfo 標籤（轉成 user 訊息
 test("見面邀請卡與此刻：不能見面、平行／架空沒另選見面方式時不附邀請；平行的此刻標明是對方那邊的時間", async () => {
     const { kvSet } = await import("../../lib/kv-db");
     const { REAL_WORLD_KEY } = await import("../../lib/real-world/types");
-    const { meetingInviteAllowed, isSeparateWorld } = await import("../../lib/world-setting-priority");
+    const { agreedMeetingCounts, meetingInviteAllowed, isSeparateWorld } = await import("../../lib/world-setting-priority");
     const { buildNowBlock } = await import("../../lib/chat-alive");
     kvSet(REAL_WORLD_KEY, JSON.stringify({
         user: { city: "", timeZone: "Asia/Taipei" },
@@ -83,7 +83,7 @@ test("見面邀請卡與此刻：不能見面、平行／架空沒另選見面�
     }));
     assert.equal(meetingInviteAllowed("par"), false);
     assert.equal(meetingInviteAllowed("parYes"), true, "使用者明確選了可以見面");
-    assert.equal(meetingInviteAllowed("far"), true, "遠距離偶爾能見");
+    assert.equal(meetingInviteAllowed("far"), false, "遠距離不主動發邀請"); assert.equal(agreedMeetingCounts("far"), true, "說好的見面照算");
     assert.equal(meetingInviteAllowed("no"), false);
     assert.equal(meetingInviteAllowed("def"), true);
     assert.equal(meetingInviteAllowed("unknown"), true);

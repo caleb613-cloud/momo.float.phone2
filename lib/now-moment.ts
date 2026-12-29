@@ -17,7 +17,7 @@ import { loadChatMessages, loadChatSessions, type ChatMessage, type StateValue }
 import { buildInnerThoughtCarryLine } from "./chat-alive";
 import { lastOfflineSceneAt, offlineNoMeeting } from "./chat-offline-bridge";
 import { extractHiddenBlocks } from "./hidden-blocks";
-import { meetingInviteAllowed } from "./world-setting-priority";
+import { agreedMeetingCounts } from "./world-setting-priority";
 import { buildRoutineNowLines, getRoutineState, loadCharRoutine, NO_ROUTINE, loadScheduleHints, scheduleTimeZoneOf } from "./char-routine";
 import { getReplyHold, getWakeStatusLine } from "./reply-hold";
 import { describeScheduleNow, scheduleNowKey } from "./schedule-now";
@@ -45,7 +45,7 @@ export function resolveAfterOffline(input: { characterId: string; texting: boole
   const { characterId, texting, offlineAt, lastAt, nowMs } = input;
   if (texting || offlineAt > nowMs || !(offlineAt > lastAt) || nowMs - offlineAt >= AFTER_MEET_WINDOW_MS) return null;
   // 特殊方式只是聊天裡不能約：線下那段照舊算見到（有寫描述的由 offlineNoMeeting 決定）
-  const canMeet = meetingInviteAllowed(characterId) || getMeetMode(characterId).mode === "special";
+  const canMeet = agreedMeetingCounts(characterId) || getMeetMode(characterId).mode === "special";
   return !offlineNoMeeting(characterId) && canMeet ? "meet" : "together";
 }
 

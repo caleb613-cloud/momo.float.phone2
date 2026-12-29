@@ -14,7 +14,7 @@ import { localDateString } from "./future-letters";
 import { fillCardNames } from "./user-macro";
 import { exampleDialogueSection } from "./example-dialogue";
 import { getMeetMode } from "./real-world/relationship";
-import { meetingInviteAllowed } from "./world-setting-priority";
+import { agreedMeetingCounts } from "./world-setting-priority";
 import { buildCompanionContext } from "./companion-context";
 
 export const FOCUS_SESSION_KEY = "float_focus_session_v1";
@@ -196,8 +196,8 @@ const MOMENT_HINT: Record<FocusMoment, string> = {
 /** 人在哪裡陪照世界觀：見得到面的照舊在旁邊；見不到面、平常只靠手機的，隔著手機陪。 */
 function companionPlace(characterId: string, userName: string): string {
   const mode = getMeetMode(characterId).mode;
-  if (meetingInviteAllowed(characterId) && mode === "yes") return "你在旁邊陪伴。";
-  if (meetingInviteAllowed(characterId) && mode === "special") return `你陪著${userName}；人在不在旁邊照你們見面的方式。`;
+  if (agreedMeetingCounts(characterId) && mode === "yes") return "你在旁邊陪伴。";
+  if (agreedMeetingCounts(characterId) && mode === "special") return `你陪著${userName}；人在不在旁邊照你們見面的方式。`;
   return `你隔著手機陪著。你人不在${userName}身邊，禁止說得像坐在旁邊或待在同一個地方。`;
 }
 
