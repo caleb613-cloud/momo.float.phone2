@@ -437,6 +437,8 @@ type ChatPromptBuildOptions = {
     excludeOfflineSessionId?: string;
     promptProfile?: CustomAppPromptProfile;
     extraWorldBookIds?: string[];
+    /** 這次指定用哪一個 API 設定（自訂 App 生成） */
+    apiConfigId?: string;
     worldBookActivationContext?: string;
     activateAllWorldBooks?: boolean;
     toolsAllowed?: boolean;
@@ -2629,12 +2631,14 @@ export async function buildChatPromptMessages(
     const bindings = loadBindingConfig();
     const activeSlot = resolveBinding(bindings, character.id, resolvedAppId);
 
-    if (!activeSlot.apiConfigId) {
+    // 自訂 App 指定了模型就照它（跟多人生成同一套），沒指定照使用者的綁定
+    const apiConfigId = options?.apiConfigId || activeSlot.apiConfigId;
+    if (!apiConfigId) {
         throw new ChatEngineError(NO_API_MESSAGE);
     }
 
     const apiConfigs = loadApiConfigs();
-    const config = apiConfigs.find(c => c.id === activeSlot.apiConfigId);
+    const config = apiConfigs.find(c => c.id === apiConfigId);
     if (!config) throw new ChatEngineError(BOUND_API_GONE_MESSAGE);
 
     const presets = loadPresets();
