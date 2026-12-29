@@ -52,7 +52,7 @@ export function MeetFields({ value, onChange, look = "world" }: FieldsProps) {
   const unchosen = !value.meetMode && apart;
   const hint = value.worldView === "ai_self" ? "本體只能透過手機相處，不能見面" : unchosen ? "還沒選：目前當作不能見面，請選一個" : "";
   const current = unchosen ? "" : value.meetMode || defaultMeetModeForView(value.worldView);
-  const note = { value: value.meetNote, maxLength: MEET_NOTE_MAX, placeholder: "例：只能在夢裡見面", onChange: (e: { target: { value: string } }) => onChange({ meetNote: e.target.value }) };
+  const note = { value: value.meetNote, maxLength: MEET_NOTE_MAX, placeholder: "例：只能在夢裡見面", label: "怎麼見面", minHeight: 44, onChange: (text: string) => onChange({ meetNote: text.replace(/\n/g, "") }) }; // 只有一段話，不收換行
   if (look === "card") return (
     <>
       <h4>能不能見面</h4>
@@ -64,7 +64,7 @@ export function MeetFields({ value, onChange, look = "world" }: FieldsProps) {
           ))}
         </div>
       )}
-      {value.worldView !== "ai_self" && value.meetMode === "special" && <input className="cs-input" aria-label="怎麼見面" {...note} />}
+      {value.worldView !== "ai_self" && value.meetMode === "special" && <AutoResizingTextarea {...note} />}
     </>
   );
   return (
@@ -82,7 +82,7 @@ export function MeetFields({ value, onChange, look = "world" }: FieldsProps) {
       )}
       {value.worldView !== "ai_self" && value.meetMode === "special" && (
         <div className="rw-field">
-          <input className="rw-input" aria-label="怎麼見面" {...note} />
+          <AutoResizingTextarea {...note} className="rw-input" />
         </div>
       )}
     </>

@@ -137,5 +137,5 @@ test("共用元件：兩種樣式選項一樣、按了回報同一個值；特�
     assert.deepEqual(world.limits, [name === "MeetFields" ? rw.MEET_NOTE_MAX : rw.WORLD_NOTE_MAX]);
   }
   const meet = fields("MeetFields"), count = (value: rw.WorldViewValue, type: string) => meet.render({ look: "card", value, onChange() { } }).filter(node => node.type === type).length;
-  assert.equal(count({ ...base, meetMode: "yes" }, "input"), 0); assert.equal(count({ ...base, worldView: "ai_self" }, "button"), 0);
+  assert.equal(count({ ...base, meetMode: "yes" }, "textarea"), 0); assert.equal(count(base, "textarea"), 1); assert.equal(count({ ...base, worldView: "ai_self" }, "button"), 0);
 });

@@ -68,7 +68,7 @@ export function useBatchImportUi(noun: string) {
                   {conflict.req.candidates.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </select>
               )}
-              {overwriteNote && <p style={{ marginTop: 12 }}>{overwriteNote}</p>}
+              {overwriteNote && <p style={{ marginTop: 12, whiteSpace: "pre-line", textWrap: "pretty" }}>{overwriteNote}</p>}
               <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, justifyContent: "center" }}>
                 <input
                   type="checkbox"

@@ -61,7 +61,8 @@ export function AutoResizingTextarea({
       placeholder={placeholder}
       maxLength={maxLength}
       aria-label={label}
-      style={{ minHeight }}
+      rows={1}
+      style={{ minHeight, resize: "none" }}
     />
   );
 }

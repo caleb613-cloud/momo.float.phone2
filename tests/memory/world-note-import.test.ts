@@ -90,7 +90,7 @@ test("覆蓋前說清楚會換掉什麼；會弄丟自己寫的，選過「套�
   const files = ["周遠", "林澄", "許和"].map(name => jsonFile(cardOf(name, { worldView: "parallel", worldNote: "卡上的" })));
   const all = { choice: "overwrite" as const, applyAll: true };
   const { asked } = await run(files, [all, all]);
-  assert.deepEqual(asked, [{ name: "周遠", said: "覆蓋會一起換掉世界觀（預設換成平行）、世界觀補充" }, { name: "林澄", said: "覆蓋會一起換掉世界觀（預設換成平行）、世界觀補充。原本寫的補充不會留備份" }]);
+  assert.deepEqual(asked, [{ name: "周遠", said: "覆蓋會一起換掉世界觀（預設換成平行）、世界觀補充" }, { name: "林澄", said: "覆蓋會一起換掉世界觀（預設換成平行）、世界觀補充\n原本寫的補充不會留備份" }]);
   assert.equal(rw.worldViewValueOf(c.id).worldNote, "卡上的", "沒有要弄丟的就照「套用到全部」");
   assert.deepEqual((await run([jsonFile(cardOf("周遠", { worldView: "parallel", worldNote: "卡上的" })), jsonFile(cardOf("林澄"))])).asked.map(item => item.said), ["", ""]);
 });
@@ -157,6 +157,6 @@ test("能不能見面：換了方式沒寫描述，原本寫的描述留著；�
   assert.deepEqual(rw.loadRealWorldSettings().characters[one.id], { ...rw.defaultRealWorldCharacter(), ...REST });
   const all = { choice: "overwrite" as const, applyAll: true };
   const second = await run([jsonFile(cardOf("周遠")), jsonFile(cardOf("周遠", { meetNote: "打開遊戲時" }))], [all, all]);
-  assert.deepEqual(second.asked.map(item => item.said), ["", "覆蓋會一起換掉見面描述。原本寫的見面描述不會留備份"]);
+  assert.deepEqual(second.asked.map(item => item.said), ["", "覆蓋會一起換掉見面描述\n原本寫的見面描述不會留備份"]);
   assert.equal(rw.loadRealWorldSettings().characters[one.id].meetNote, "打開遊戲時");
 });

@@ -61,5 +61,5 @@ export function describeCardOverwrite(current: WorldViewValue, { patch }: CardRe
     changes("meetNote") ? "見面描述" : "",
   ].filter(Boolean);
   const lost = [changes("worldNote") && current.worldNote ? "補充" : "", changes("meetNote") && current.meetNote ? "見面描述" : ""].filter(Boolean).join("和");
-  return { text: items.length ? `覆蓋會一起換掉${items.join("、")}${lost ? `。原本寫的${lost}不會留備份` : ""}` : "", losesNote: Boolean(lost) };
+  return { text: items.length ? `覆蓋會一起換掉${items.join("、")}${lost ? `\n原本寫的${lost}不會留備份` : ""}` : "", losesNote: Boolean(lost) };
 }
