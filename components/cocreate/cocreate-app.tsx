@@ -53,6 +53,7 @@ import {
   ensureActiveCoCreateChapter,
   getActiveCoCreateChapter,
   loadCoCreateLibrary,
+  redirectedCoCreateChapter,
   saveCoCreateLibrary,
   saveCoCreateSession,
   setActiveCoCreateSession,
@@ -713,6 +714,11 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
   const activeChapter = useMemo(
     () => getActiveCoCreateChapter(session),
     [session],
+  );
+  // 改舊的一句會寫回那一句原本的章節，不換章
+  const redirected = useMemo(
+    () => editingUserMessageId ? null : redirectedCoCreateChapter(session),
+    [session, editingUserMessageId],
   );
   const activeChapterIndex = activeChapter
     ? session.chapters.findIndex((chapter) => chapter.id === activeChapter.id)
@@ -2622,6 +2628,11 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               </button>
             )}
           </div>
+          {redirected && (
+            <p className="cocreate-note cocreate-send-note" role="status">
+              這一章已歸檔，會{redirected.isNew ? "新開" : mode === "write" ? "寫進" : "接在"}第 {redirected.num} 章
+            </p>
+          )}
           <div className="cocreate-input-row">
             <button type="button" className="cocreate-plus" onClick={() => setSheet("tools")} aria-label="寫作工具" title="新增章節、總結記憶">
               <Plus size={22} strokeWidth={1.25} />

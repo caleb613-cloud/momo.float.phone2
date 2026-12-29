@@ -548,14 +548,14 @@ html, body { min-height: 100%; }
   // 的 DOM（srcdoc、opaque origin），iframe 元素本身又只有 CSS 預設白底
   //（.custom-app-runner-frame background #ffffff），所以深色 App（天氣、信箱）
   // 的狀態列會被取樣成白色。由 App 自己讀自己文件頂部的顏色、報給宿主；宿主
-  // 寫到 iframe 元素的 background-color 上（並標記 data-top-color-reported），
+  // 記在 iframe 元素的 --app-top-color 上（並標記 data-top-color-reported），
   // iOS 邊緣取樣（lib/ios-status-bar-edge.ts）就會讀到它。
   // 只處理實色與漸層首色標（天氣／信箱頂部都是實色）；頂部若是圖片則回 null，
   // 宿主維持上一頁的顏色，不會拉白。
   var lastTopColor = null;
   function normalizeTopColor(value){
     var v = String(value || '').trim();
-    var hex = v.match(/^#([\da-f]{3,8})$/i);
+    var hex = v.match(/^#([\\da-f]{3,8})$/i);
     if (hex) {
       var h = hex[1];
       if (h.length === 3) h = h.split('').map(function(c){ return c + c; }).join('');
@@ -565,7 +565,7 @@ html, body { min-height: 100%; }
       }
       return null;
     }
-    var m = v.match(/^rgba?\(([^)]+)\)$/);
+    var m = v.match(/^rgba?\\(([^)]+)\\)$/);
     if (!m) return null;
     var parts = m[1].split(',').map(function(s){ return parseFloat(s); });
     if (parts.length < 3 || parts.some(function(n){ return !isFinite(n); })) return null;
@@ -589,7 +589,7 @@ html, body { min-height: 100%; }
       try { cs = getComputedStyle(el); } catch (e) { continue; }
       if (!cs || cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') continue;
       var bg = String(cs.backgroundColor || '');
-      var m = bg.match(/rgba?\(([^)]+)\)/);
+      var m = bg.match(/rgba?\\(([^)]+)\\)/);
       if (m) {
         var parts = m[1].split(',').map(function(s){ return parseFloat(s); });
         var alpha = parts.length >= 4 ? parts[3] : 1;
@@ -597,14 +597,14 @@ html, body { min-height: 100%; }
         // 透明底：若有漸層，取首色標；若是圖片，取不到，繼續往下一層。
         var img = String(cs.backgroundImage || '');
         if (img && img.indexOf('gradient(') >= 0) {
-          var stop = img.match(/rgba?\([^)]+\)|#[\da-f]{3,8}/i);
+          var stop = img.match(/rgba?\\([^)]+\\)|#[\\da-f]{3,8}/i);
           if (stop) return normalizeTopColor(stop[0]);
         }
         continue;
       }
       var img2 = String(cs.backgroundImage || '');
       if (img2 && img2.indexOf('gradient(') >= 0) {
-        var stop2 = img2.match(/rgba?\([^)]+\)|#[\da-f]{3,8}/i);
+        var stop2 = img2.match(/rgba?\\([^)]+\\)|#[\\da-f]{3,8}/i);
         if (stop2) return normalizeTopColor(stop2[0]);
       }
     }
@@ -2139,14 +2139,15 @@ export function CustomAppRunner({
       }
       if (record.type === "app.top-color") {
         // #51：沙盒 iframe 內的 App 上報自己的頂部實色（見注入腳本里的 reporter）。
-        // 寫到 iframe 元素的 background-color 上，讓 iOS 邊緣取樣（
-        // lib/ios-status-bar-edge.ts）讀到它；同時標記 data-top-color-reported，
+        // 記在 iframe 元素的 --app-top-color 上，讓 iOS 邊緣取樣（
+        // lib/ios-status-bar-edge.ts）讀到它。不能直接當 iframe 的底色：頁面沒鋪底的 App
+        // 會透出來，整頁變成頂欄的顏色。同時標記 data-top-color-reported，
         // 取樣器才會採用這個 iframe（未上報的 iframe 只有 CSS 預設白底，會被跳過）。
         const color = String(record.color ?? "");
         if (/^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/.test(color) || /^#[0-9a-f]{6}$/i.test(color)) {
           const frame = iframeRef.current;
           if (frame) {
-            frame.style.setProperty("background-color", color);
+            frame.style.setProperty("--app-top-color", color);
             frame.setAttribute("data-top-color-reported", "true");
           }
         }
@@ -2173,7 +2174,7 @@ export function CustomAppRunner({
     setFrameFailure(null);
     const frame = iframeRef.current;
     if (frame) {
-      frame.style.removeProperty("background-color");
+      frame.style.removeProperty("--app-top-color");
       frame.removeAttribute("data-top-color-reported");
     }
   }, [srcDoc]);
