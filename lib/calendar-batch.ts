@@ -7,7 +7,7 @@ import type { CalendarScheduleItem } from "./calendar-types";
 import type { Character } from "./character-types";
 import type { LLMMessage } from "./llm-prompt-assembler";
 import { GROUP_REST_SILENCE, restedTopicLines, restedTopicsOf } from "./rested-topics";
-import { isWorldBookEntryActivated } from "./llm-prompt-assembler";
+import { worldBookMatcher } from "./llm-prompt-assembler";
 import { loadCharacters } from "./character-storage";
 import { getCharacterWorldGroup } from "./character-world-storage";
 import { loadApiConfigs, loadBindingConfig, loadPresets, loadRegexes, loadWorldBooks, resolveBinding, resolveUserIdentity } from "./settings-storage";
@@ -73,7 +73,7 @@ export type BatchProgress = Record<string, { status: BatchStatus; note?: string 
 function settingChars(members: readonly Member[]): number {
   const personas = members.map(({ character }) => `${character.persona ?? ""}\n${character.personality ?? ""}`);
   const bookIds = [...new Set(members.flatMap(member => member.bookIds))];
-  return personas.join("").length + joinEntries(activeEntries(bookIds, personas.join("\n"))).length;
+  return personas.join("").length + joinEntries(activeEntries(bookIds, personas.join("\n"), mayFire)).length;
 }
 
 /** 能一起排的角色：不是本體、有綁日曆 API。 */
@@ -148,11 +148,15 @@ function isKept(item: CalendarScheduleItem, member: SavedMember): boolean {
 const fillNames = (text: string, character: Character, userName: string): string => fillCardNames(text, character.name, userName);
 const mentionsSelf = (entry: WorldBookEntry): boolean => /\{\{\s*char\s*\}\}/i.test(entry.content);
 
-function activeEntries(bookIds: readonly string[], context: string): WorldBookEntry[] {
+type Matcher = ReturnType<typeof worldBookMatcher>;
+/** 只估字數、不送出：會抽的都算進去，機率 0 的不算 */
+const mayFire: Matcher = worldBookMatcher(entry => !(entry.useProbability && typeof entry.probability === "number" && entry.probability <= 0));
+
+function activeEntries(bookIds: readonly string[], context: string, matches: Matcher): WorldBookEntry[] {
   const books = filterActiveWorldBooks(loadWorldBooks().filter(book => bookIds.includes(book.id)));
   const candidates = books.flatMap(book => book.entries ?? []).filter(entry => !entry.disable && entryInScenes(entry, ["other_apps"]));
   // 幾個角色共用：名字留給後面各自填，這裡只定隨機抽選
-  return chainForPlace(false, candidates.filter(entry => isWorldBookEntryActivated(entry, context)), candidates, new MacroEngine("{{char}}", "{{user}}"), isWorldBookEntryActivated)
+  return chainForPlace(false, candidates.filter(entry => matches(entry, context)), candidates, new MacroEngine("{{char}}", "{{user}}"), matches)
     .sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50));
 }
 
@@ -198,9 +202,10 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     .filter(relation => memberIds.has(relation.fromCharacterId) && memberIds.has(relation.toCharacterId))
     .map(relation => `${members[memberIds.get(relation.fromCharacterId)!].character.name}是${members[memberIds.get(relation.toCharacterId)!].character.name}的${relation.label}`);
   // 共用的世界書只寫一次；寫到 {{char}} 的條目指的是角色自己，改放進每個人自己那段
-  const sharedEntries = activeEntries(sharedIds, personas.join("\n"));
+  const matches = worldBookMatcher();
+  const sharedEntries = activeEntries(sharedIds, personas.join("\n"), matches);
   // 寫角色自己的條目，各看各的人設才算觸發：別人會插花不代表他也會
-  const selfEntriesOf = (i: number) => activeEntries(sharedIds, personas[i]).filter(mentionsSelf);
+  const selfEntriesOf = (i: number) => activeEntries(sharedIds, personas[i], matches).filter(mentionsSelf);
   const userNames = [...new Set(members.map(userNameOf))];
   const sharedUser = userNames.length === 1 ? userNames[0] : "使用者";
   const sharedBook = fillCardNames(joinEntries(sharedEntries.filter(entry => !mentionsSelf(entry))), "", sharedUser);
@@ -211,7 +216,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     const { character, dates } = member;
     const user = loadUserPlanContext(character.id);
     const routine = loadCharRoutine(character.id);
-    const ownBook = fillNames(joinEntries([...selfEntriesOf(i), ...activeEntries(member.bookIds.filter(id => !sharedIds.includes(id)), personas[i])]), character, userNameOf(member));
+    const ownBook = fillNames(joinEntries([...selfEntriesOf(i), ...activeEntries(member.bookIds.filter(id => !sharedIds.includes(id)), personas[i], matches)]), character, userNameOf(member));
     const kept = oldItems(member, weekStart).filter(item => isKept(item, member));
     const threads = loadScheduleThreads(character.id, dates[0]).filter(thread => !mayNameUser(thread.text, user));
     // 批次外的人已經排好、跟他一起的事；批次裡的人這次會一起重排，舊的不看

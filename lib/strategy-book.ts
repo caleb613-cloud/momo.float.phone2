@@ -389,7 +389,9 @@ export function parseQuizPick(raw: string): { picked: number; reason: string } |
 /** 他到底選了哪個：「不是 A，我選 B」是 B；「A、B 或 C」「A 或」還沒決定，不替他挑 */
 function pickedLetter(raw: string): string | null {
     // 要是單獨的一個字母，英文單字裡的不算；大寫的先看（a 可能是冠詞）
-    const text = /(?:^|[^A-Za-z])[A-C](?![A-Za-z])/.test(raw) ? raw : raw.replace(/(?<![A-Za-z])[a-c](?![A-Za-z])/g, char => char.toUpperCase());
+    // 「不是 A，我選 b」：接在「選」後面的小寫也是選項
+    const chosen = raw.replace(/((?:選|选|挑|答案是|答案：)\s*(?:了|的是|擇|择)?\s*)([a-c])(?![A-Za-z])/g, (_, before: string, char: string) => before + char.toUpperCase());
+    const text = /(?:^|[^A-Za-z])[A-C](?![A-Za-z])/.test(chosen) ? chosen : chosen.replace(/(?<![A-Za-z])[a-c](?![A-Za-z])/g, char => char.toUpperCase());
     const rest = text.replace(/(?:不是|不(?:會|会|想|太想|該|该)?(?:選|选|挑)|[沒没]有?(?:選|选|挑)|不要|排除|而非)\s*[A-C](?![A-Za-z])/g, "")
         // 「原本想選 A，最後我選 B」：前面那個已經改掉了
         .replace(/(?:原本|本來|本来|一開始|一开始|起初|差點|差点)(?:是|會|会|想|要|打算)*\s*(?:選|选|挑)?\s*[A-C](?![A-Za-z])/g, "");

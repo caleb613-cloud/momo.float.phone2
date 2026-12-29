@@ -15,6 +15,9 @@ import { giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
 /** 封好的那封：誰寫的、哪天到 */
 export type SealedLetter = { mode: "mine" | "his"; characterId: string; date: string; cut?: boolean };
 
+/** 選好的天數跟沒寄出的字一起留著：切到別人再回來不會變回預設 */
+const keptDays = new Map<string, number>();
+
 export function LetterWrite({ characterId, name, initialMode = "mine", onSealed }: {
   characterId: string;
   name: string;
@@ -24,7 +27,8 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
   const [mode, setMode] = useState(initialMode);
   const [note, setNote] = useState("");
   const [body, setBody] = useState("");
-  const [days, setDays] = useState<number>(SLOW_LETTER_DEFAULT_DELAY);
+  const [days, setDays] = useState<number>(() => keptDays.get(characterId) ?? SLOW_LETTER_DEFAULT_DELAY);
+  const pickDays = (next: number) => { keptDays.set(characterId, next); setDays(next); };
   const [sendError, setSendError] = useState("");
   const [error, setError] = useState("");
   const runKey = `letter:${characterId}`;
@@ -81,6 +85,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
     if (result.ok) {
       setBody("");
       typed.current.body = "";
+      keptDays.delete(characterId);
       onSealed({ mode: "mine", characterId, date: letterArrivalDay(result.letter) });
     } else {
       setSendError(result.error);
@@ -113,7 +118,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
           <div className="letters-days" role="radiogroup" aria-label="幾天後送到">
             <span>幾天後送到</span>
             {SLOW_LETTER_DELAYS.map(d => (
-              <button key={d} type="button" role="radio" aria-checked={days === d} onClick={() => setDays(d)}><span>{d} 天</span></button>
+              <button key={d} type="button" role="radio" aria-checked={days === d} onClick={() => pickDays(d)}><span>{d} 天</span></button>
             ))}
           </div>
           {sendError && <p className="letters-error" role="alert">{sendError}</p>}

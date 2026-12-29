@@ -159,10 +159,6 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
     [transferCardId, wallet.cards],
   );
   const walletBalance = useMemo(() => getWalletBalance(wallet), [wallet]);
-  const recentTransactions = useMemo(
-    () => wallet.transactions.slice(0, 60),
-    [wallet.transactions],
-  );
 
   useEffect(() => {
     const container = cardStackRef.current;
@@ -474,10 +470,10 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
             <h2 className="ts-15 text-[var(--c-text-title)]">明細</h2>
             <span className="ts-11 text-[var(--c-text)] opacity-55">餘額、銀行卡與購物付款即時同步</span>
           </div>
-          {recentTransactions.length === 0 ? (
+          {wallet.transactions.length === 0 ? (
             <div className="py-8 text-center ts-12 text-[var(--c-text)] opacity-60">還沒有明細</div>
           ) : (
-            recentTransactions.map(transaction => {
+            wallet.transactions.map(transaction => {
               const outgoing = transaction.amount < 0;
               const TransactionIcon = transaction.kind === "payment"
                 ? CreditCard

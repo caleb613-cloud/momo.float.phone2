@@ -200,9 +200,9 @@ const FIXED_CUE = /逐字|一字不[差漏改]|照[念唸著]|固定(?:說|回|�
 export function fixedLines(sources: readonly string[]): string[] {
   const found = new Set<string>();
   for (const source of sources) {
-    for (const line of source.split(/[\n。！？!?]+(?![」』”])/)) {
+    for (const line of source.split(/[\n。！？!?]+(?![」』”"])/)) {
       if (!FIXED_CUE.test(line)) continue;
-      const quoted = [...line.matchAll(/[「『“]([^「」『』“”]{2,60})[」』”]/g)].map(m => m[1]);
+      const quoted = [...line.matchAll(/[「『“"]([^「」『』“”"]{2,60})[」』”"]/g)].map(m => m[1]);
       const after = /[：:]\s*([^：:「『“]{2,60})$/.exec(line)?.[1];
       for (const text of quoted.length ? quoted : after ? [after] : []) found.add(text.trim());
     }

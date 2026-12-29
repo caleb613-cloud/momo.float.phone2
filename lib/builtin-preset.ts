@@ -48,6 +48,12 @@ export function applyRecallPlacement<T extends { identifier: string }>(order: T[
     return next.every((entry, i) => entry === order[i]) ? order : next;
 }
 
+/** 「套用新排列」會搬的是哪幾條，照這份預設真的有的寫 */
+export function recallPlacementText(order: ReadonlyArray<{ identifier: string }>): string {
+    const names = [["calendarSchedule", "日程"], ["memoryLongTerm", "長期記憶"]].filter(([id]) => order.some(entry => entry.identifier === id)).map(([, name]) => `「${name}」`);
+    return names.length === 1 ? `${names[0]}這一條` : `${names.join("和")}兩條`;
+}
+
 export function createBuiltinPreset(): PresetConfig {
     const now = Date.now();
     return {

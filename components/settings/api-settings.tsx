@@ -260,7 +260,7 @@ export function ApiSettings() {
             } else {
                 throw new Error("服務商沒有給模型清單，直接輸入模型名稱就好");
             }
-            modelNames = [...new Set(modelNames.filter(name => typeof name === "string" && name.trim()))];
+            modelNames = [...new Set(modelNames.map(name => typeof name === "string" ? name.trim() : "").filter(Boolean))];
             if (!stillSame(config, false)) return;
             setFetchedModels(prev => ({ ...prev, [config.id]: modelNames }));
             setTestResult(prev => ({ ...prev, [config.id]: { success: modelNames.length > 0, notice: modelNames.length > 0 && Boolean(config.defaultModel) && !modelNames.includes(config.defaultModel), message: modelNames.length === 0

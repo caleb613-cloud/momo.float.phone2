@@ -2,7 +2,7 @@
 
 import { connectionErrorText } from "./connection-error-text";
 import { serverErrorText } from "./server-error-text";
-import type { BlackMarketTheaterTemplate, BlackMarketWalletState } from "./black-market-types";
+import type { BlackMarketPurchasedTheater, BlackMarketTheaterTemplate, BlackMarketWalletState } from "./black-market-types";
 
 type BlackMarketListResponse = {
   ok: boolean;
@@ -32,7 +32,7 @@ type BlackMarketPurchaseResponse = BlackMarketWalletResponse & {
 
 type BlackMarketPurchasedResponse = {
   ok: boolean;
-  theaters?: BlackMarketTheaterTemplate[];
+  theaters?: BlackMarketPurchasedTheater[];
   error?: string;
 };
 
@@ -140,7 +140,7 @@ export async function purchaseBlackMarketTheaterCloud(theaterId: string): Promis
   return { wallet: data.wallet, theater: data.theater };
 }
 
-export async function fetchPurchasedBlackMarketTheatersCloud(): Promise<BlackMarketTheaterTemplate[]> {
+export async function fetchPurchasedBlackMarketTheatersCloud(): Promise<BlackMarketPurchasedTheater[]> {
   const data = await fetchJson<BlackMarketPurchasedResponse>("/api/black-market/purchase", { cache: "no-store" });
   if (!Array.isArray(data.theaters)) throw new Error("沒有收到購買清單，再試一次");
   return data.theaters;

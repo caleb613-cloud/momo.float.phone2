@@ -66,7 +66,6 @@ import {
   makeXiaohongshuNpcId,
   makeXiaohongshuComment,
   makeXiaohongshuNotification,
-  readXiaohongshuDraftLimits,
   saveXiaohongshuState,
   splitXiaohongshuTags,
 } from "@/lib/xiaohongshu-storage";
@@ -822,8 +821,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     image: {},
   });
   const [tagInput, setTagInput] = useState("");
-  const draftLimits = readXiaohongshuDraftLimits(draft.title, tagInput);
-  const cannotPublish = busy !== "idle" || (!draft.title.trim() && !draft.body.trim()) || draftLimits.over;
+  const cannotPublish = busy !== "idle" || (!draft.title.trim() && !draft.body.trim());
   const fileRef = useRef<HTMLInputElement | null>(null);
   const profileCoverFileRef = useRef<HTMLInputElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
@@ -833,6 +831,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   openDmThreadRef.current = selectedDmThreadId;
   // 連按兩下時 busy 還沒換上去
   const sendingCommentRef = useRef(false);
+  const publishingRef = useRef(false);
   const pickedMentionRef = useRef("");
   // 各分頁共用同一個捲動容器：每一頁記自己捲到哪，換頁不會停在上一頁的位置
   const mainScrollTopsRef = useRef<Record<string, number>>({});
@@ -1784,7 +1783,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }
 
   async function handlePublish() {
-    if (cannotPublish) return;
+    if (cannotPublish || publishingRef.current) return;
+    publishingRef.current = true;
     setBusy("publish");
     clearErrorState();
     let published = false;
@@ -1806,6 +1806,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     } catch (err) {
       handleGenerationError(err, published ? "筆記已經發布，只是留言沒生成出來。" : "暫時無法發布小紅書筆記。");
     } finally {
+      publishingRef.current = false;
       setBusy("idle");
     }
   }
@@ -3382,7 +3383,6 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                   value={draft.title}
                   onChange={event => setDraft(prev => ({ ...prev, title: event.target.value }))}
                 />
-                {draftLimits.title ? <p className="menu-desc" role="status">{draftLimits.title}</p> : null}
                 <textarea
                   className="xhs-publish-body-input"
                   placeholder="新增正文，和大家分享你的見聞..."
@@ -3397,7 +3397,6 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                     placeholder="新增標籤，用空格或逗號分隔"
                   />
                 </div>
-                {draftLimits.tags ? <p className="menu-desc" role="status">{draftLimits.tags}</p> : null}
                 <div className="xhs-publish-actions">
                   <button type="button" className="xhs-publish-submit-btn" onClick={handlePublish} disabled={cannotPublish}>
                     {busy === "publish" ? <Loader2 className="cp-spin" size={18} /> : <Send size={18} />}

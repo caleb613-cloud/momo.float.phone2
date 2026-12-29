@@ -265,7 +265,7 @@ function tidyDiscussActions(text: string): string {
             // 同一行前面說是舉例的，照原樣留在話裡
             EXAMPLE_LEAD_RE.test(whole.slice(whole.lastIndexOf("\n", at - 1) + 1, at)) ? all : `\n【新增批註 段落=${no}】${cleanAnnotationText(body).replace(/\s*\n\s*/g, " ")}\n`)
         .replace(/[ \t]*(?:[-•·][ \t]*)?(?:\*\*)?(【\s*(?:新增|刪除|修改)批註[^】\n]*】)(?:\*\*)?/g, "\n$1")
-        .replace(/(【\s*(?:新增|修改)批註[^】\n]*】)[ \t]*\n(?=[^\n【])/g, "$1");
+        .replace(/(【\s*(?:新增|修改)批註[^】\n]*】)[ \t]*\n(?:[ \t]*\n)?(?=[^\s【])/g, "$1");
 }
 
 /** 批註內容：學前文寫的 [角色:名字] 和外層的 ``` 不是內容 */

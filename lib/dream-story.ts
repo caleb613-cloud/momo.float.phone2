@@ -1,6 +1,7 @@
 // lib/dream-story.ts — 夢境劇場的「寫一場夢」：她給主題或開頭（也可以不給），角色接著寫，一輪一輪往下做夢。
 // 寫法照私聊線下模式的小說筆法（第三人稱、分段、約 1000 字、內心／動作），規則全從 chat-offline-bridge 取。
 // 素材（角色卡、世界書、核心記憶；私聊照抽到的決定）跟偷看一場夢同一套 loadDreamContext；沒給主題就抽一個方向（lib/dream-variety.ts）；夢只存在夢境劇場，不寫回聊天與記憶。
+import { clipText } from "./clip-text";
 import { toneRule } from "./tone-rule";
 import { assertCharacterHere } from "./gone";
 import { plainTalkAndRested } from "./rested-topics";
@@ -159,7 +160,7 @@ export function deleteDreamStory(id: string): void {
 
 export function newDreamStory(characterId: string, seed: string, style: OfflineStyle = DEFAULT_OFFLINE_STYLE, aware = false): DreamStory {
   const now = Date.now();
-  const theme = seed.trim().slice(0, SEED_MAX);
+  const theme = clipText(seed.trim(), SEED_MAX);
   return {
     id: `dreamstory_${now}_${Math.random().toString(36).slice(2, 8)}`,
     characterId,
@@ -178,7 +179,7 @@ export function dreamStoryTitle(story: DreamStory): string {
   const base = story.seed || story.turns.find(t => t.role === "char")?.text || "";
   const line = base.replace(/\s+/g, " ").trim();
   if (!line) return "一場夢";
-  return line.length > 18 ? `${line.slice(0, 18)}…` : line;
+  return line.length > 18 ? `${clipText(line, 18)}…` : line;
 }
 
 const fill = (s: string, char: string, user: string) => s.replace(/\{\{char\}\}/gi, char).replace(/\{\{user\}\}/gi, user);

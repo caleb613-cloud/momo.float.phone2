@@ -39,11 +39,15 @@ export function readableItemPage(raw: string | null | undefined): string | null 
         const afterOpen = text.slice(start).replace(/^```[^\n`]*(?:\n|$)/, "");
         const end = afterOpen.lastIndexOf(FENCE);
         body = (end >= 0 ? afterOpen.slice(0, end) : afterOpen).trim();
+        // 只寫了結尾的外框：內容在前面
+        if (!body) body = text.slice(0, start).trim();
     }
     const at = body.search(/<(?:!doctype|!--|[a-z][\w-]*[\s>])/i);
     // 沒有頁面、只有文字：照文字顯示，外框拿掉
     if (at < 0) return /<\/?[a-z!]|<$/i.test(body) ? null : body || null;
-    const page = body.slice(at).trim();
+    // 一段話裡夾著粗體、換行這類標記：前面的字也是內容
+    const inline = /^<(?:b|strong|i|em|u|s|br|mark)[\s/>]/i.test(body.slice(at));
+    const page = (inline ? body : body.slice(at)).trim();
     if (!isWholePage(page) || isBlankPage(page)) return null;
     return `${FENCE}html\n${page}\n${FENCE}`;
 }

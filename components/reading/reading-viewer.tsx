@@ -34,6 +34,7 @@ import {
     DEFAULT_READING_INTERACTION_CONFIG,
 } from "@/lib/reading-storage";
 import { steadyTap } from "@/lib/steady-tap";
+import { clipText } from "@/lib/clip-text";
 import { usePageDraft } from "@/lib/use-page-draft";
 import { generateAnnotationBatch, generateReadingChat, parseReadingDiscussResponse,
     allowedDiscussActions, type ReadingDiscussAction, type ReadingDiscussContext } from "@/lib/reading-engine";
@@ -1188,7 +1189,8 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
 
     const handleAnnotationDialogConfirm = async () => {
         if (!annotationDialogMode) return;
-        const size = clampBatchSize(Number(annotationBatchInput));
+        // 清空了就按確定：照原本的數量，不當成 1
+        const size = clampBatchSize(annotationBatchInput.trim() ? Number(annotationBatchInput) : annotationBatchSize);
         setAnnotationBatchSize(size);
         setAnnotationBatchInput(String(size));
 
@@ -1233,7 +1235,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         }
         const total = Math.max(1, pdfTotalPages || 1);
         const typedStart = Number(pdfPrefetchStartInput), typedEnd = Number(pdfPrefetchEndInput);
-        if (!pdfPrefetchStartInput.trim() || !pdfPrefetchEndInput.trim() || typedStart < 1 || typedEnd < typedStart || typedStart > total) {
+        if (!pdfPrefetchStartInput.trim() || !pdfPrefetchEndInput.trim() || typedStart < 1 || typedEnd < typedStart || typedEnd > total) {
             setAnnotationError(`頁碼要從 1 到 ${total}，結束頁不能比開始頁前面`);
             return;
         }
@@ -1504,6 +1506,9 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             const firstPage = chapter?.pageStart ?? chapter?.paragraphPages?.[0] ?? 1;
             setChapterIndex(index);
             setPdfJumpPage(firstPage);
+        } else if (isScrollMode && index === chapterIndex) {
+            // 已經在這一章：沒有換章可以等，直接捲回章首
+            scrollToChapterFraction(0, index);
         } else {
             goToChapter(index);
         }
@@ -2489,12 +2494,12 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         }
         if (isPdf) {
             const at = Math.max(1, pdfCurrentPage), chapter = chapters[shownChapterIndex], paragraph = Math.max(0, chapter?.paragraphPages?.indexOf(at) ?? 0);
-            await putMark(newMark({ kind: "bookmark", chapterIndex: shownChapterIndex, paragraphIndex: paragraph, start: 0, end: 0, quote: (chapter?.paragraphPages?.[paragraph] === at ? chapter.paragraphs[paragraph] : "").slice(0, 60), pdfPage: at }));
+            await putMark(newMark({ kind: "bookmark", chapterIndex: shownChapterIndex, paragraphIndex: paragraph, start: 0, end: 0, quote: (chapter?.paragraphPages?.[paragraph] === at ? clipText(chapter.paragraphs[paragraph], 60) : ""), pdfPage: at }));
             return;
         }
         const spot = isScrollMode ? (scrollRef.current && scrollContentRef.current ? spotInView(scrollRef.current, scrollContentRef.current, isVertical) : null) : spotOfPage(txtPages[txtPage]?.filter((item) => item.kind === "line"));
         if (!spot) return;
-        await putMark(newMark({ kind: "bookmark", chapterIndex: spot.chapterIndex, paragraphIndex: spot.paragraphIndex, start: spot.offset, end: spot.offset, quote: paragraphOf(spot.chapterIndex, spot.paragraphIndex).slice(spot.offset, spot.offset + 60) }));
+        await putMark(newMark({ kind: "bookmark", chapterIndex: spot.chapterIndex, paragraphIndex: spot.paragraphIndex, start: spot.offset, end: spot.offset, quote: clipText(paragraphOf(spot.chapterIndex, spot.paragraphIndex).slice(spot.offset), 60) }));
     };
     /** 從清單跳過去：跟換排版一樣照「第幾段第幾個字」找 */
     const jumpToNote = (item: NoteItem) => {
@@ -3136,7 +3141,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                     {companion?.avatar ? (
                         <img src={companion.avatar} alt="" className="w-full h-full object-cover rounded-full" />
                     ) : (
-                        <span className="ts-13">{companion?.name?.[0] || "?"}</span>
+                        <span className="ts-13">{Array.from(companion?.name ?? "")[0] || "?"}</span>
                     )}
                 </button>
             )}
@@ -3167,7 +3172,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                                 {companion?.avatar ? (
                                     <img src={companion.avatar} alt="" className="w-full h-full object-cover rounded-full" />
                                 ) : (
-                                    <span className="ts-12">{companion?.name?.[0] || "?"}</span>
+                                    <span className="ts-12">{Array.from(companion?.name ?? "")[0] || "?"}</span>
                                 )}
                             </button>
                             <button
@@ -3196,7 +3201,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                                     {companion?.avatar ? (
                                         <img src={companion.avatar} alt="" className="w-full h-full object-cover rounded-full" />
                                     ) : (
-                                        <span className="ts-12">{companion?.name?.[0] || "?"}</span>
+                                        <span className="ts-12">{Array.from(companion?.name ?? "")[0] || "?"}</span>
                                     )}
                                 </div>
                                 <div className="reading-chat-float-header-copy">

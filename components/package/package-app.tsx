@@ -463,9 +463,11 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
     }
     if (editingId) {
       if (!target) return;
-      // 單號改了，舊快照不再適用，清空後重新查詢
+      // 換掉的單號，舊快照不再適用；沒動到的那一段查過的留著
       const sameNumbers = trackingNumber === target.trackingNumber && lastMileNumber === (target.lastMileNumber ?? "");
-      const snapshots = sameNumbers ? target.snapshots : {};
+      const reasons = Object.entries(target.numberErrors ?? {}).filter(([n]) => n === trackingNumber || n === lastMileNumber);
+      const still = <T,>(rows: Record<string, T>) => Object.fromEntries(Object.entries(rows).filter(([n]) => n === trackingNumber || n === lastMileNumber));
+      const snapshots = sameNumbers ? target.snapshots : still(target.snapshots);
       updateParcel(editingId, {
         nickname: form.nickname.trim(),
         platform: form.platform,
@@ -474,7 +476,7 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
         courierHint: form.courierHint.trim() || undefined,
         snapshots,
         // 只改名稱：沒查到的原因還是同一個，留著
-        ...(sameNumbers ? {} : { lastError: undefined, numberErrors: undefined }),
+        ...(sameNumbers ? {} : { lastError: undefined, numberErrors: reasons.length > 0 ? Object.fromEntries(reasons) : undefined }),
       });
       delete editDraftsRef.current[editingId];
       setNotice("已儲存修改。");

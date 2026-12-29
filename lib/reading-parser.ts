@@ -149,7 +149,7 @@ export function decodeTxtArrayBuffer(buffer: ArrayBuffer, preferredEncoding?: st
 
 // ── Chapter heading patterns ──
 const CHAPTER_PATTERNS = [
-    /^第[零一二三四五六七八九十百千\d]+[章節回捲集篇]/,       // 第X章, 第X節, 第X回...
+    /^第[零一二三四五六七八九十百千\d０-９]+[章節回捲集篇]/,       // 第X章, 第X節, 第X回...
     /^Chapter\s+\d+/i,                                        // Chapter 1
     /^CHAPTER\s+[IVXLCDM\d]+/,                                // CHAPTER IV
     /^卷[零一二三四五六七八九十百千\d]+/,                       // 卷一
@@ -184,7 +184,7 @@ export function parseTxtContent(text: string, fileName?: string, mode: TxtParagr
 
     // auto 模式：對整本書探測一次段落格式，所有章節共用同一結論，
     // 避免短章節裡夾雜的空白行讓個別章節誤判成別的格式。
-    const resolvedMode = mode === "auto" ? detectParagraphMode(lines) : mode;
+    const resolvedMode = mode === "auto" ? detectParagraphMode(trimBlankEdges(lines)) : mode;
 
     // First pass: find chapter boundaries
     const chapterStarts: { lineIdx: number; title: string }[] = [];

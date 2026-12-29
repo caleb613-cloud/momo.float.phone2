@@ -5175,11 +5175,13 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             return;
         }
 
+        // 等的時候這則已經不在了：沒有要重來的，信也不動
+        if (!loadChatMessages(session.id).some(m => m.id === msgId)) { setActiveMessageId(null); return; }
         // 那次回覆夾著的信也當沒寫過
         const withdrawn = session.isGroup ? [] : withdrawHisLetters(session.contactId, messages[msgIndex].createdAt);
         // 這則和後面的先收起來當舊版本，再從聊天紀錄拿掉
         setActiveMessageId(null);
-        const started = beginRegenerate(session.id, msgId);
+        const started = beginRegenerate(session.id, msgId, withdrawn);
         if (!started) return;
         syncMessagesFromStorage();
 

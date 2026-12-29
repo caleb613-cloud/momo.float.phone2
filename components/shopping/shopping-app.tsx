@@ -91,8 +91,9 @@ type ShoppingSettingsTab = "prompts" | "shipping";
 type ShoppingPromptDrafts = {
   refreshPrompt: string;
   searchPrompt: string;
-  deliveryMinMinutes: number;
-  deliveryMaxMinutes: number;
+  /** 正在清空重打時是空的 */
+  deliveryMinMinutes: number | "";
+  deliveryMaxMinutes: number | "";
 };
 
 type ShoppingCartFeedback = {
@@ -202,7 +203,8 @@ function orderMatchesSearch(order: ShoppingOrder, normalizedQuery: string, nowMs
     order.note,
     order.paymentCardLabel,
     order.paidAt,
-    ...shipping.timeline.flatMap(event => [event.label, event.timeLabel]),
+    // 還沒走到的那幾步不算：搜「已到貨」不該找到還在路上的
+    ...shipping.timeline.flatMap(event => [new Date(event.timestamp).getTime() <= nowMs ? event.label : "", event.timeLabel]),
     ...order.items.flatMap(item => [
       item.title,
       item.merchantLabel,
@@ -852,7 +854,12 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
   }
 
   function handleSavePrompt() {
-    const deliverySettings = normalizeDeliverySettings(promptDrafts);
+    // 空著就存的，照原本的
+    const { deliveryMinMinutes, deliveryMaxMinutes } = promptDrafts;
+    const deliverySettings = normalizeDeliverySettings({
+      deliveryMinMinutes: deliveryMinMinutes === "" ? state.settings.deliveryMinMinutes : deliveryMinMinutes,
+      deliveryMaxMinutes: deliveryMaxMinutes === "" ? state.settings.deliveryMaxMinutes : deliveryMaxMinutes,
+    });
     persist(current => ({
       ...current,
       settings: {
@@ -914,7 +921,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     const amount = Number(value);
     setPromptDrafts(current => ({
       ...current,
-      [key]: normalizeDeliveryMinutes(amount, key === "deliveryMinMinutes" ? DEFAULT_DELIVERY_MIN_MINUTES : DEFAULT_DELIVERY_MAX_MINUTES),
+      [key]: value.trim() === "" ? "" : normalizeDeliveryMinutes(amount, key === "deliveryMinMinutes" ? DEFAULT_DELIVERY_MIN_MINUTES : DEFAULT_DELIVERY_MAX_MINUTES),
     }));
   }
 
@@ -1116,6 +1123,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     setWalletState(paymentResult.state);
     const paidOrder: ShoppingOrder = {
       ...order,
+      paymentStatus: "paid_by_user",
       paymentCardId: paymentSource.id,
       paymentCardLabel: paymentSource.id === WALLET_BALANCE_ACCOUNT_ID ? "餘額支付" : `${paymentSource.title}（${paymentSource.description.replace(" · 銀行卡", "")}）`,
       paymentTransactionId: paymentResult.transaction.id,

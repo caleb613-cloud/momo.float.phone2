@@ -31,7 +31,8 @@ export const SHOPPING_CURRENCY_PATTERN = /[A-Za-z]+\s*\$|[€£₩]|日圓|人�
 
 /** 自己改過的提示詞若已經講了幣別，就照她寫的，不再加。 */
 export function withShoppingCurrency(prompt: string, template: string = prompt): string {
-  if (/幣|[$¥￥€£₩]|日圓|美元|歐元|韓元|泰銖|\d\s*元/.test(template)) return prompt;
+  // 硬幣、錢幣這種東西不算講了幣別
+  if (/(?<![硬錢紙]|紀念)幣|[$¥￥€£₩]|日圓|美元|歐元|韓元|泰銖|\d\s*元/.test(template)) return prompt;
   let currency = TWD;
   try {
     currency = BY_COUNTRY[readGeoCache(loadRealWorldSettings().user.city)?.countryCode ?? ""] ?? TWD;

@@ -158,6 +158,12 @@ function deniedOnlyIn(a: string, b: string): boolean {
   });
 }
 
+/** 正文是在問（「我答應他了嗎？」），分段把問號弄丟了 */
+function lostQuestion(body: string, told: string): boolean {
+  if (/[？?]/.test(told)) return false;
+  return [...body.matchAll(/([^。！？!?\n]+)[？?]/g)].some(([, said]) => said.trim().length > 0 && told.includes(said.trim()));
+}
+
 function blockLength(block: DiaryEntryBlock): number {
   if (block.type === "correction") return Math.max(block.text.length, block.replacement?.length ?? 0);
   if (block.type === "image") return 0;
@@ -179,8 +185,10 @@ export function readableDiaryBlocks(entry: { body: string; blocks: DiaryEntryBlo
     const whole = lettersOf(body), part = lettersOf(blocks.map(block => block.type === "image" ? "" : block.type === "todo" ? block.items.map(item => item.text).join("") : block.type === "correction" ? block.replacement || block.text : block.text).join(""));
     // 分段跟正文說的相反（正文「沒有答應」，分段「答應」）：照正文
     const told = blocks.map(block => block.type === "paragraph" || block.type === "quote" ? block.text : block.type === "correction" ? block.replacement ?? "" : "").join("\n");
-    const reversed = deniedOnlyIn(body, told) || deniedOnlyIn(told, body);
-    const stopped = part.length > 0 && part.length < whole.length && whole.startsWith(part);
+    const reversed = deniedOnlyIn(body, told) || deniedOnlyIn(told, body) || lostQuestion(body, told);
+    // 分段照正文切在字數上限，後面只剩表情：也算少了
+    const lostEmoji = told.length > 0 && body.startsWith(told) && /\p{Extended_Pictographic}/u.test(body.slice(told.length));
+    const stopped = lostEmoji || (part.length > 0 && part.length < whole.length && whole.startsWith(part));
     if (!body || (!stopped && !reversed && (body.length - shown < 20 || shown > body.length * 0.8))) return blocks;
   }
   const paragraphs = body.split(/\n+/).map(text => text.trim()).filter(Boolean);

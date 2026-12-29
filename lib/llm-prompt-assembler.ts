@@ -33,6 +33,7 @@ import { buildGroupAdminBracketText } from "./group-admin";
 import { normalizeScriptForMatch } from "./simplified-normalizer";
 import { buildAiSelfStableBlock, buildRealWorldPromptBlock, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { adaptChatOutputRules, adaptFactoryTone } from "./chat-alive";
+import { pairFormatTag } from "./format-tag-pair";
 import { adaptPresetFactoryText, adaptSpectatorOfflineText } from "./preset-factory-compat";
 import { buildStoryHabitBlock, buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
@@ -854,6 +855,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
         const userPersonaText = buildUserPersonaText(userIdentity, resolvedUserName);
         const processingOrder = buildProcessingOrder(preset!);
+        const formatIsOn = (identifier: string) => processingOrder.some(item => item.identifier === identifier && isPromptEnabled(item, preset!.prompt_order));
 
         // Classify WB entries for marker placement
         const wbBeforeEntries = activatedWBEntries.filter(e => isWBBeforePosition(e));
@@ -928,6 +930,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             // Expand macros in prompt content
             const charIsAiSelf = isAiSelfCharacter(character.id);
             let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, adaptPresetFactoryText(adaptFactoryTone(p.content)), charIsAiSelf), character.id, charIsAiSelf, input.offlineStyle), character.id)));
+            content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;
 
@@ -1590,6 +1593,7 @@ export function isWorldBookEntryActivated(
     entry: WorldBookEntry,
     contextText: string,
     scopedContext?: (depth: number) => string,
+    passes: (entry: WorldBookEntry) => boolean = passesProbability,
 ): boolean {
     if (entry.constant) return true;
 
@@ -1617,7 +1621,7 @@ export function isWorldBookEntryActivated(
         if (!pass) return false;
     }
 
-    return passesProbability(entry);
+    return passes(entry);
 }
 
 /** Probability gate: if useProbability is enabled, roll a random check */
@@ -1629,9 +1633,28 @@ function passesProbability(entry: WorldBookEntry): boolean {
     return true;
 }
 
-/** 組提示詞用：常駐條目也照勾選的觸發機率。記憶整理等其他地方仍走 isWorldBookEntryActivated，常駐一律帶 */
+/** 組提示詞用：常駐條目也照勾選的觸發機率。記憶整理仍走 isWorldBookEntryActivated，常駐一律帶 */
 function entryFires(entry: WorldBookEntry, contextText: string, scopedContext?: (depth: number) => string): boolean {
     return isWorldBookEntryActivated(entry, contextText, scopedContext) && (!entry.constant || passesProbability(entry));
+}
+
+/** 一份請求用一個：同一條只抽一次，這一段帶了、另一段就不會又沒帶 */
+export function worldBookRoll(): (entry: WorldBookEntry) => boolean {
+    const rolled = new Map<string, boolean>();
+    return entry => {
+        const id = `${entry.uid}\u0000${entry.content}`;
+        const known = rolled.get(id);
+        if (known !== undefined) return known;
+        const passed = passesProbability(entry);
+        rolled.set(id, passed);
+        return passed;
+    };
+}
+
+/** 不走組裝器、自己掃世界書的地方用：跟聊天一樣，常駐條目也照勾選的觸發機率 */
+export function worldBookMatcher(passes = worldBookRoll()) {
+    return (entry: WorldBookEntry, contextText: string, scopedContext?: (depth: number) => string): boolean =>
+        entry.constant ? passes(entry) : isWorldBookEntryActivated(entry, contextText, scopedContext, passes);
 }
 
 // ── Regex Processing ─────────────────
@@ -2203,6 +2226,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
 
     // 2. Per-member <member> blocks — preset-driven marker iteration
     const processingOrder = preset ? buildProcessingOrder(preset) : [];
+    const formatIsOn = (identifier: string) => processingOrder.some(item => item.identifier === identifier && isPromptEnabled(item, preset!.prompt_order));
     /** 各成員排在聊天紀錄之後的資料（想起的記憶等），全部成員跑完後一起放到聊天紀錄後面 */
     const memberAfterBlocks: string[] = [];
 
@@ -2422,6 +2446,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             }
 
             let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, activeTags.includes("spectator") ? adaptSpectatorOfflineText(adaptPresetFactoryText(p.content)) : adaptPresetFactoryText(p.content), input.offlineStyle)));
+            content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;
 

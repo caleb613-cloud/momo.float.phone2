@@ -67,7 +67,7 @@ export const promisedPlans = (memories: string): Plan[] => (memories.match(/^ *-
 function dueToday(text: string, today: string): boolean {
   const month = Number(today.slice(5, 7)), date = Number(today.slice(8, 10));
   // 有寫年份的，年份也要對
-  return [...text.matchAll(new RegExp(`(?:(\\d{4}) ?[/年] ?)?(?<!\\d)0?${month}(?:/|月 ?)0?${date}(?!\\d| ?記的)`, "g"))].some(match => !match[1] || match[1] === today.slice(0, 4)) || text.includes("就是今天");
+  return [...text.matchAll(new RegExp(`(?:(\\d{4}) *[/年] *)?(?<!\\d)0?${month}(?:/|月 ?)0?${date}(?!\\d| ?記的)`, "g"))].some(match => !match[1] || match[1] === today.slice(0, 4)) || text.includes("就是今天");
 }
 
 /** 這次先不主動提的那幾件。plans：他知道的約定、便利貼、目標，一條一件 */
