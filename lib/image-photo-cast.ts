@@ -121,14 +121,35 @@ export function resolvePhotoCast(params: {
   const implied: Array<{ id: string; pos: number }> = [];
   let photographer: string | undefined;
 
-  // 寫明入鏡、沒入鏡
-  for (const match of text.matchAll(new RegExp(`(${K})(?:本人)?(?:並)?(?:沒有|沒|未|不)(?:入鏡|出鏡|出現|在畫面|在鏡頭)`, "g"))) mark(match[1], "out");
+  // 寫明入鏡、沒入鏡（「某某和某某都沒入鏡」一起算）
+  const list = `${K}(?:(?:和|跟|與|、|及)${K})*`;
+  for (const match of text.matchAll(new RegExp(`(${list})(?:兩人|兩個人|倆)?(?:本人)?(?:也|都|並|皆|全|均|同樣)*(?:沒有|沒|未|不)(?:入鏡|出鏡|出現|在畫面|在鏡頭)`, "g"))) {
+    for (const char of match[1]) if (isToken(char)) mark(char, "out");
+  }
   for (const match of text.matchAll(new RegExp(`(${K})(?:本人)?(?:也|一起|都|同時)*(?:入鏡|出鏡)`, "g"))) mark(match[1], "strong");
+
+  // 「畫面裡只有某某」「只有某某入鏡」「只有某某一個人」：就只有這些人
+  const only = new Set<string>();
+  const END = "(?=$|[，。；,;！？!?\\n])";
+  const onlyShot = new RegExp([
+    `(?:畫面|鏡頭|照片|構圖)(?:裡|中|內|上)?面?(?:只有|只剩下?|僅有)(${list})(?:一個?人)?(?=$|[，。；,;！？!?\\n]|入鏡|出鏡)`,
+    `(?:只有|只剩下?|僅有)(${list})(?:一個?人)?(?:入鏡|出鏡|在(?:畫面|鏡頭)(?:裡|中|內|上))`,
+    `(?:只有|只剩下?|僅有)(${list})一個?人${END}`,
+  ].join("|"), "g");
+  for (const match of text.matchAll(onlyShot)) {
+    if (/(?:不是|不|並非)$/.test(text.slice(0, match.index))) continue;
+    for (const char of match[1] || match[2] || match[3]) {
+      if (!isToken(char) || marks[at(char)] === "out") continue;
+      mark(char, "strong");
+      only.add(tokens[at(char)].id);
+    }
+  }
 
   // 自拍：同一句有名字就是那個人，沒有就是發圖者
   for (const match of text.matchAll(/自拍(?![棒桿架])|對(?:著)?鏡(?:子)?拍/g)) {
     const before = text.slice(0, match.index);
-    if (/(?:不是|並非|非|不像)$/.test(before)) continue;
+    // 「沒有自拍」「不是在自拍」不算（「要不自拍一張」是提議，算）
+    if (/(?:不是在?|並非|非|不像|沒有?在?|(?<!要)不(?:想|要|肯|在)?|未曾?)$/.test(before)) continue;
     const clause = /[^，。；,;！？\n]*$/.exec(before)?.[0] ?? "";
     const owners = [...clause].filter(char => isToken(char) && marks[at(char)] !== "out");
     const next = text[match.index + match[0].length];
@@ -223,7 +244,8 @@ export function resolvePhotoCast(params: {
 
   // 句子省略了發圖者：「和林澄在海邊」「和林澄的合照」
   const others = () => [...position.keys()].filter(id => !shooters.has(id) || strong.has(id));
-  const groupShot = /合照|合影|同框/.exec(text);
+  // 「不是合照」「沒有同框」不算
+  const groupShot = [...text.matchAll(/合照|合影|同框/g)].find(match => !/(?:不是|並非|非|不算|不像|沒有?|未)$/.test(text.slice(0, match.index)));
   if (groupShot && others().length === 1 && !/(?:路人|朋友|同事|家人|同學|粉絲|[貓狗])[^，。]{0,4}$/.test(text.slice(0, groupShot.index))) {
     const partner = [...shooters].find(id => !strong.has(id)) ?? senderId;
     if (partner && !out.has(partner)) { appear(partner, text.length); strong.add(partner); }
@@ -233,7 +255,7 @@ export function resolvePhotoCast(params: {
     appear(senderId, withMark.index);
   }
 
-  const subjects = [...position].filter(([id]) => !out.has(id) && (strong.has(id) || !shooters.has(id))).sort((a, b) => a[1] - b[1]).map(([id]) => id);
+  const subjects = [...position].filter(([id]) => !out.has(id) && (only.size === 0 || only.has(id)) && (strong.has(id) || !shooters.has(id))).sort((a, b) => a[1] - b[1]).map(([id]) => id);
   const photographerId = [...shooters].find(id => !subjects.includes(id));
 
   if (NOBODY.test(text) && strong.size === 0) return { kind: "none", subjects: [], photographerId };

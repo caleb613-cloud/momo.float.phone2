@@ -122,6 +122,9 @@ export function loadCustomAppToolsForContext(appId?: string): Array<RegisteredCu
       .filter(tool => customAppToolVisibleInContext(app, tool, appId))
       .map(tool => withApp(app, tool))
   ));
+  // 應用呼叫工具時，自己的排在別人共用的同名工具前面
+  const ownId = customAppIdFromContext(appId);
+  if (ownId) items.sort((a, b) => Number(b.appId === ownId) - Number(a.appId === ownId));
   return dedupeByAppAndId(items);
 }
 

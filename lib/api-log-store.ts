@@ -4,6 +4,7 @@
 // 通用 LLM 呼叫）共用這份日誌，統一在「底層呼叫大模型日誌」面板檢視。
 
 import { kvGet, kvSet, kvRemove, registerKvMigration } from "./kv-db";
+import { clipText } from "./clip-text";
 
 export type DebugInfo = {
     id: string;
@@ -73,7 +74,7 @@ function _measureRing(key: string): { raw: string; sizes: number[] } {
 
 function truncateForLog(text: string, limit: number): string {
     if (text.length <= limit) return text;
-    return `${text.slice(0, limit)}\n…[日誌截斷：原文共 ${text.length} 字元]`;
+    return `${clipText(text, limit)}\n…[日誌截斷：原文共 ${text.length} 字元]`;
 }
 
 function truncateMessagesForLog(messages: DebugInfo["messages"]): DebugInfo["messages"] {
@@ -146,8 +147,14 @@ export function getApiLogs(): DebugInfo[] { return _loadLogs(API_LOGS_KEY); }
 export function clearApiLogs(): void { try { kvRemove(API_LOGS_KEY); } catch { } }
 
 /** 工坊專用呼叫記錄（僅工坊 UI 讀取，與底層日誌完全隔離）。 */
-export function getQaApiLogs(): DebugInfo[] { return _loadLogs(QA_LOGS_KEY); }
-export function clearQaApiLogs(): void { try { kvRemove(QA_LOGS_KEY); } catch { } }
+export function getQaApiLogs(): DebugInfo[] {
+    // 面板開著時會一直來問：內容沒變就沿用上次解析好的，不重解析
+    const raw = typeof window !== "undefined" ? kvGet(QA_LOGS_KEY) : null;
+    if (!_qaParsed || _qaParsed.raw !== raw) _qaParsed = { raw, logs: _loadLogs(QA_LOGS_KEY) };
+    return _qaParsed.logs;
+}
+let _qaParsed: { raw: string | null; logs: DebugInfo[] } | null = null;
+export function clearQaApiLogs(): void { _qaParsed = null; try { kvRemove(QA_LOGS_KEY); } catch { } }
 
 /** 追加一條呼叫日誌（id/timestamp 自動生成、超限文本截斷），超出數量/體積上限時裁掉最舊的記錄。 */
 export function pushApiLog(entry: Omit<DebugInfo, "id" | "timestamp">): void {

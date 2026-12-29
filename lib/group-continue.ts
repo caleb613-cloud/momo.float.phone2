@@ -2,18 +2,19 @@
 // 緊貼生成的一段提示：隔了多久、是接著聊還是重新開口、話題從哪裡來、私聊不能拿到群裡。
 // 語氣、親疏、誰話多話少一律照各自人設和彼此關係，這裡不寫任何氣氛。純函式。
 import type { ChatMessage } from "./chat-storage";
+import { isReplyFailure } from "./chat-line-notes";
 import { describeGapPlain } from "./chat-alive";
 
 /** 上一則到現在不到這麼久，算同一段聊天 */
 const SAME_TALK_MS = 60 * 60 * 1000;
 
-type Turn = Pick<ChatMessage, "role" | "createdAt" | "mediaType" | "isRetracted" | "retractedUnseen">;
+type Turn = Pick<ChatMessage, "role" | "createdAt" | "mediaType" | "isRetracted" | "retractedUnseen"> & Partial<Pick<ChatMessage, "content" | "toolExecutionId">>;
 
 /** 這次是不是「沒有新訊息就生成」：最後一則不是使用者的，也不是工具流程的中段。 */
 export function isGroupContinuation(history: readonly Turn[]): boolean {
-    // 還沒人看到就收回的，等於沒說
+    // 還沒人看到就收回的，等於沒說；沒回成留下的那行也不算
     let end = history.length - 1;
-    while (end >= 0 && history[end].isRetracted && history[end].retractedUnseen) end -= 1;
+    while (end >= 0 && ((history[end].isRetracted && history[end].retractedUnseen) || isReplyFailure(history[end]))) end -= 1;
     const last = history[end];
     if (!last) return true;
     if (last.mediaType === "tool_result" || last.mediaType === "tool_notice" || last.mediaType === "memory_write_request") return false;

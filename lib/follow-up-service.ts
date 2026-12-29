@@ -6,6 +6,7 @@
  */
 
 import { isAutoApiPaused } from "./auto-api-pause";
+import { pushReplyFailure } from "./reply-failure";
 import { aftertalkPromptFor, isAftertalkWanted, markAftertalkUsed, planAftertalk, unmarkAftertalkUsed, type AftertalkPlan } from "./group-aftertalk";
 import { settleSessionMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
@@ -306,11 +307,7 @@ export async function requestBackgroundChatReply(sessionId: string): Promise<{ o
     } catch (error: any) {
         if (quietIfBusy(error, sessionId)) return { ok: false, skipped: "already_running" };
         console.error("[BackgroundReply] Error:", error);
-        pushChatMessage({
-            sessionId,
-            role: "system",
-            content: `⚠️ 後臺回覆失敗：${explainRequestFailure(error)}`,
-        });
+        pushReplyFailure(sessionId, `⚠️ 後臺回覆失敗：${explainRequestFailure(error)}`);
         window.dispatchEvent(new CustomEvent("followup-fired", { detail: { sessionId } }));
         return { ok: false };
     } finally {

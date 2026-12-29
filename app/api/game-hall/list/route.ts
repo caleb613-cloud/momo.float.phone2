@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { gameSlotId } from "@/lib/game-slot-id";
 import type { GameRoleSlot, GameTemplate } from "@/lib/game-types";
 import {
   formatSupabaseRestError,
@@ -32,7 +33,7 @@ function normalizeTags(value: unknown): string[] {
 function normalizeSlot(value: unknown): GameRoleSlot | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
-  const id = cleanText(record.id, 64).replace(/[^\w-]/g, "_");
+  const id = gameSlotId(record.id);
   const label = cleanText(record.label, 40);
   if (!id || !label) return null;
   const min = clampNumber(record.min, 0, 12, record.required === false ? 0 : 1);

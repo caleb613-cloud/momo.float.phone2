@@ -3,7 +3,8 @@
 // API／使用者身分／記憶的取法照 threads-reply-engine；只存本機，進備份（記憶模組）。
 import { toneAfter } from "./tone-rule";
 import { assertCharacterHere } from "./gone";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { plainTalkAndRested } from "./rested-topics";
+import { quietFor } from "./rested-text";
 import { houseProse } from "./house-prose";
 import { appWorldBooks, privateChatShared, recentPrivateChat, recentPrivateChatLines } from "./app-character-context";
 import { keepUnreadableSave } from "./keep-unreadable";
@@ -378,7 +379,7 @@ export async function loadDreamContext(characterId: string, extraScan = "", sour
     // 夢境是想像：本體角色不套本體規則，改說明這是一起想像的
     imaginative: true,
   });
-  return { character, apiConfig, name, userName, identity, identityLines, recent, chat, chatUse, coreText, longTermText, relation, mood, worldSetting, realWorld };
+  return { character, apiConfig, name, userName, identity, identityLines, recent, chat: quietFor(character.id)(chat), chatUse, coreText, longTermText, relation, mood, worldSetting, realWorld };
 }
 
 /** 角色卡、世界書、身分、關係、記憶：偷看與寫夢的提示詞共用這一段。私聊只有「最近的回憶」和「白天的影子」才放；跟著私聊走的心情只給醒來那段。 */
@@ -424,7 +425,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
     "",
     ...dreamMaterialLines(ctx),
     "",
-    PLAIN_TALK_RULE,
+    plainTalkAndRested(character.id, userName),
     ...(house ? ["", house] : []),
     "",
     ...planLines,
@@ -492,7 +493,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
           ]
         : ["只輸出醒來這一段的正文：台灣繁體中文，不要標題、標籤或說明。"];
       const extra = await simpleLLMCall(apiConfig, [
-        { role: "system", content: [`你是「${name}」。`, ...(realWorld ? ["", realWorld] : []), "", `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`, "", PLAIN_TALK_RULE, ...(house ? ["", house] : []), ...(unfinished ? ["", ...planLines, "", dreamIdentityRule(plan, names)] : []), "", "醒來那段的寫法：", ...wakeRules, "", ...output].join("\n") },
+        { role: "system", content: [`你是「${name}」。`, ...(realWorld ? ["", realWorld] : []), "", `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`, "", plainTalkAndRested(character.id, userName), ...(house ? ["", house] : []), ...(unfinished ? ["", ...planLines, "", dreamIdentityRule(plan, names)] : []), "", "醒來那段的寫法：", ...wakeRules, "", ...output].join("\n") },
         { role: "user", content: toneAfter(`你剛做了這場夢（醒來後只剩殘影）${unfinished ? "，結尾還沒寫完" : ""}：\n${dreamText}\n\n${moodMissing ? "" : `夢的情緒：${parsed.wake.label}\n`}請${unfinished ? "把夢收住，再" : ""}寫${name}醒來之後。`) },
       ], { temperature: 0.95, label: `${name}・夢醒` });
       if (!extra.error && extra.content) {

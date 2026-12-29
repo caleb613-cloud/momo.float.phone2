@@ -177,7 +177,7 @@ function formatIsoDate(date) {
 }
 
 function parseIsoDate(value) {
-    if (!looksLikeIsoDate(value)) return null;
+    if (!looksLikeIsoDate(value) || !/^.{10}($|[T ])/.test(String(value))) return null;
     var date = new Date(String(value).slice(0, 10) + "T00:00:00");
     // 2 月 30 日這種不存在的日期會被自動往後推，要擋下來
     return Number.isNaN(date.getTime()) || formatIsoDate(date) !== String(value).slice(0, 10) ? null : date;
@@ -309,6 +309,7 @@ lookups.contacts.forEach(function (contact) {
         characterId: contact.characterId,
         contactRecordId: contact.id,
         name: contact.nickname || character.name || contact.characterId,
+        realName: character.name || "",
         wechatID: character.wechatID || "",
         tags: Array.isArray(character.tags) ? character.tags : [],
         personality: compactText(character.personality, 120),
@@ -341,7 +342,7 @@ lookups.sessions.forEach(function (session) {
 });
 
 rows = rows
-    .filter(function (row) { return matchesQuery(row, query, ["name", "wechatID", "characterId", "lastMessagePreview", "personality"]); })
+    .filter(function (row) { return matchesQuery(row, query, ["name", "realName", "wechatID", "characterId", "lastMessagePreview", "personality"]); })
     .sort(function (a, b) {
         return String(b.lastActiveAt || b.addedAt || "").localeCompare(String(a.lastActiveAt || a.addedAt || ""));
     });
@@ -381,6 +382,8 @@ var rows = lookups.sessions.map(function (session) {
     return {
         sessionId: session.id,
         name: name,
+        contactNickname: lookups.contactNickname(session),
+        realName: session.isGroup ? "" : (lookups.charById.get(session.contactId) || {}).name || "",
         type: session.isGroup ? "group" : "direct",
         participantNames: participants,
         lastMessagePreview: compactText(session.lastMessagePreview, 160) || "暫無訊息",
@@ -390,7 +393,7 @@ var rows = lookups.sessions.map(function (session) {
         isMuted: Boolean(session.isMuted)
     };
 }).filter(function (row) {
-    return matchesQuery(row, query, ["sessionId", "name", "lastMessagePreview"]);
+    return matchesQuery(row, query, ["sessionId", "name", "contactNickname", "realName", "lastMessagePreview"]);
 }).sort(function (a, b) {
     if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
     return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
@@ -485,7 +488,8 @@ function pickTier(tests) {
 }
 var matches = exactSessionId ? lookups.sessions.filter(function (session) { return session.id === exactSessionId; }) : [];
 var sameName = false;
-if (!matches.length && namedTarget) {
+// 指定的 sessionId 找不到時不拿名字頂替，免得讀到另一個同名的對話
+if (!exactSessionId && namedTarget) {
     var query = normalizeQuery(namedTarget);
     var isNamed = function (session) { return lookups.sessionName(session).toLowerCase() === query || lookups.contactNickname(session).toLowerCase() === query; };
     matches = pickTier([
@@ -532,7 +536,7 @@ if (!target) {
 
 if (matches.length === 0) {
     return [
-        "沒有找到匹配的微信會話：target=" + target,
+        exactSessionId ? "這個 sessionId 已經找不到（可能已刪除）：" + exactSessionId + "。先確認要看哪一個，再指定下面的 sessionId。" : "沒有找到匹配的微信會話：target=" + target,
         "可選會話：",
         lookups.sessions.slice(0, 8).map(function (session, index) {
             return indexedLine(index, joinNonEmpty([
@@ -547,7 +551,7 @@ if (matches.length === 0) {
 
 var session = matches[0];
 var allMessages = await readSessionMessages(session.id);
-var includeSystem = Boolean(input.includeSystem);
+var includeSystem = input.includeSystem === true;
 var filtered = allMessages.filter(function (message) {
     if (!message) return false;
     if (!includeSystem && (message.role === "system" || message.role === "tool" || message.mediaType === "tool_call" || message.mediaType === "tool_result")) return false;
@@ -631,7 +635,7 @@ if ((input.date && !parseIsoDate(input.date)) || (input.weekStart && !parseIsoDa
     return "沒有這個日期：" + (input.date && !parseIsoDate(input.date) ? input.date : input.weekStart) + "，要用 YYYY-MM-DD";
 }
 var anchor = parseIsoDate(input.date) || parseIsoDate(input.weekStart) || new Date();
-var weekStart = parseIsoDate(input.weekStart) ? String(input.weekStart).slice(0, 10) : getWeekStartIso(anchor);
+var weekStart = getWeekStartIso(parseIsoDate(input.weekStart) || anchor);
 var weekDates = getWeekDates(weekStart);
 var raw = await readPhoneKv("ai_phone_calendar_plans_v1");
 var store = parseJsonText(raw, { plans: [] });
@@ -639,7 +643,10 @@ var plans = Array.isArray(store.plans) ? store.plans : [];
 var plan = plans.find(function (item) {
     return item && item.ownerType === "user" && item.ownerId === "self" && item.weekStart === weekStart;
 }) || null;
-var items = Array.isArray(plan && plan.items) ? plan.items.slice() : [];
+// 取消的不算，不在這七天裡的也不算進總數
+var items = (Array.isArray(plan && plan.items) ? plan.items : []).filter(function (item) {
+    return item && !item.cancelled && weekDates.includes(item.date);
+});
 
 items.sort(function (a, b) {
     if (String(a.date || "") !== String(b.date || "")) return String(a.date || "").localeCompare(String(b.date || ""));
@@ -692,9 +699,11 @@ var raw = await readPhoneKv("ai_phone_shopping_state_v1");
 var state = parseJsonText(raw, { orders: [] });
 var orders = Array.isArray(state.orders) ? state.orders : [];
 var rows = orders.map(function (order) {
-    // 下單時就把後面的時間也排好了，還沒到的不算
+    // 下單時就把後面的時間也排好了，還沒到的、時間看不懂的不算；照時間排，不看原本順序
     var shipping = (Array.isArray(order.shippingTimeline) ? order.shippingTimeline : []).filter(function (event) {
-        return event && !(new Date(event.timestamp).getTime() > Date.now());
+        return event && new Date(event.timestamp).getTime() <= Date.now();
+    }).sort(function (a, b) {
+        return new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
     });
     return {
         orderId: order.id || "",

@@ -211,7 +211,7 @@
   font-family: var(--rd-face);
   font-weight: var(--float-weight, 400);
 }
-.chrome :is(:global(.reading-header .reading-header-title), :global(.reading-header .reading-header-status), :global(.reading-immersive-page)) { font-family: var(--rd-face-small); font-weight: var(--float-weight, 400); }
+.chrome :is(:global(.reading-header .reading-header-title), :global(.reading-header .reading-header-status), :global(.reading-header .reading-header-status .error-settings-link), :global(.reading-immersive-page)) { font-family: var(--rd-face-small); font-weight: var(--float-weight, 400); }
 
 /* ── 動效：彈窗輕輕浮上來（離場在 reading-panel-exit.tsx）、按下的回饋 ── */
 @media (prefers-reduced-motion: no-preference) {
