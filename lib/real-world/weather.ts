@@ -4,6 +4,7 @@
 // 「一般天氣預報－今明 36 小時天氣預報」（F-C0032-001）；氣象署查不到、沒填或連不上就照用全球天氣。
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { normalizeTimeZone } from "@/lib/character-time";
+import { isCharacterGone } from "@/lib/gone";
 import { loadRealWorldSettings, weatherSourceOf, type WeatherSource } from "./types";
 import { homeWeatherCity, locatedWeatherCity } from "./location";
 
@@ -431,8 +432,9 @@ export function collectWeatherCities(): string[] {
   add(locatedWeatherCity(s));
   // 沒帶定位的地方（群聊、其他 App）用的那個城市也要有
   add(homeWeatherCity(s));
-  for (const c of Object.values(s.characters)) {
-    if (c.worldView !== "ai_self") add(c.city);
+  for (const [id, c] of Object.entries(s.characters)) {
+    // 刪掉的角色設定留著，但不再查
+    if (c.worldView !== "ai_self" && c.city.trim() && !isCharacterGone(id)) add(c.city);
   }
   return [...seen.values()];
 }

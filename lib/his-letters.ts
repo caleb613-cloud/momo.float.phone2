@@ -94,11 +94,22 @@ function yearlyDays(written: string, today: string): Array<{ what: string; day: 
   });
 }
 
+const namesIn = (text: string, raw?: string): boolean => {
+  const name = raw?.trim();
+  return Boolean(name && (text.includes(name) || (/^[\u4e00-\u9fff]{3}$/.test(name) && text.includes(name.slice(1)))));
+};
+
+/** 她行事曆上的紀念日、情人節寫著別的角色、沒寫到他：那是她跟別人的事，不拿給他看 */
+function aboutSomeoneElse(characterId: string, item: { title: string; detail?: string }): boolean {
+  const text = `${item.title} ${item.detail ?? ""}`;
+  const chars = loadCharacters();
+  return !namesIn(text, chars.find(c => c.id === characterId)?.name) && chars.some(c => c.id !== characterId && namesIn(text, c.name));
+}
+
 /** 她自己行事曆上的約：寫了他的名字才算跟他約的；沒寫是誰、又只有他一個人時也算。跟別人的不能說成跟他約好 */
 function withHim(characterId: string, item: { title: string; location?: string; detail?: string }): boolean {
   const chars = loadCharacters(), text = `${item.title} ${item.detail ?? ""}`;
-  const name = chars.find(c => c.id === characterId)?.name?.trim();
-  if (name && (text.includes(name) || (/^[\u4e00-\u9fff]{3}$/.test(name) && text.includes(name.slice(1))))) return true;
+  if (namesIn(text, chars.find(c => c.id === characterId)?.name)) return true;
   return chars.length === 1 && !/[跟和與陪找]|約(?!會|定|好)/.test(text);
 }
 
@@ -118,7 +129,7 @@ export function specialDaysAhead(characterId: string, userName: string, texts: {
     for (const item of items) {
       if (off.has(item) || item.cancelled) continue;
       if ((item.kind === "meetup" || item.agreed) && (owner === "character" || withHim(characterId, item))) add(item.date, `你和${userName}約好的「${item.title}」`);
-      else if (SPECIAL_RE.test(item.title)) add(item.date, `${whose}行事曆上的「${item.title}」`);
+      else if (SPECIAL_RE.test(item.title) && (owner === "character" || !aboutSomeoneElse(characterId, item))) add(item.date, `${whose}行事曆上的「${item.title}」`);
     }
   }
   return out.sort((a, b) => a.day.localeCompare(b.day)).slice(0, 3).map(({ day, line }) => `${line}，還有 ${daysBetween(today, day)} 天`);

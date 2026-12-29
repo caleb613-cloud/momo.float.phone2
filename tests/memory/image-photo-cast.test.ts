@@ -300,3 +300,12 @@ test("發照片的說明：新預設寫明誰入鏡誰拍的；舊副本沒改�
         assert.equal(adaptPresetFactoryText(`${line}我自己加的`), `${line}我自己加的`);
     }
 });
+
+test("手寫字條、便條、卡片：沒說有人就不附發圖者的長相；說了有人照舊", () => {
+    const people = [{ id: "a", name: "周遠" }, { id: "b", name: "林澄" }];
+    const cast = (description: string, extra = {}) => resolvePhotoCast({ description, people, senderId: "a", ...extra }).subjects;
+    for (const text of ["只是林澄的手寫字條，寫著「周遠」", "一張手寫字條，上面寫著「早點睡」", "冰箱上的便利貼：記得吃飯", "桌上的便條紙", "手寫卡片，字有點歪"]) assert.deepEqual(cast(text), [], text);
+    for (const text of ["拿著手寫字條，低頭笑", "字條旁邊露出我的手", "他舉著一張便條紙", "坐在窗邊寫字條", "窗邊的咖啡"]) assert.deepEqual(cast(text), ["a"], text);
+    assert.deepEqual(cast("一張手寫字條", { useReferenceImage: true }), ["a"]);
+    assert.deepEqual(cast("林澄拿著字條"), ["b"]);
+});
