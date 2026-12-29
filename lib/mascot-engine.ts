@@ -1,7 +1,7 @@
 // lib/mascot-engine.ts
 // 小卷 LLM 引擎：雙協議（原生工具 + 文本協議），agent 迴圈由 UI 層驅動。
 
-import { resolveAuxiliaryApiConfig } from "./settings-storage";
+import { loadWorldBooks, resolveAuxiliaryApiConfig } from "./settings-storage";
 import { getMascotPersonaPrompt } from "./mascot-settings";
 import { loadMascotFeatureKnowledgePrompt } from "./mascot-feature-knowledge";
 import type { MascotPageContext } from "./mascot-context";
@@ -141,7 +141,25 @@ function recentHistory(history: MascotMsg[]): MascotMsg[] {
     // 後面整段都是同一批結果：往前連呼叫那則一起帶
     if (next < history.length) start = next;
     else while (start > 0 && isResult(history[start])) start -= 1;
-    return history.slice(start);
+    return withoutHiddenWorldbook(history.slice(start));
+}
+
+const WORLDBOOK_READS = new Set(["列出世界書", "讀取詞條"]);
+/**
+ * 以前讀過的世界書留在對話裡，每次都會再送一次：後來設成「他還不知道」、或已經刪掉的詞條不再送。
+ * 只改送出去的這份，存著的對話不動。
+ */
+function withoutHiddenWorldbook(history: MascotMsg[]): MascotMsg[] {
+    const isRead = (m: MascotMsg) => m.role === "tool" && m.toolSuccess !== false && WORLDBOOK_READS.has(m.toolDisplayName || m.toolName || "");
+    if (!history.some(isRead)) return history;
+    const known = new Set(loadWorldBooks().flatMap((book) => (book.entries || []).filter((e) => !e.hiddenFromChar).map((e) => e.uid)));
+    return history.map((m) => {
+        if (!isRead(m)) return m;
+        const uid = /^uid: (.*)$/m.exec(m.text)?.[1];
+        if (uid !== undefined) return known.has(uid) ? m : { ...m, text: "（這個詞條現在看不到了）" };
+        const text = m.text.split("\n").filter((line) => { const row = /^· \[([^\]]*)\] /.exec(line); return !row || known.has(row[1]); }).join("\n");
+        return text === m.text ? m : { ...m, text };
+    });
 }
 
 function historyToTextMessages(history: MascotMsg[]): TextHistoryMessage[] {

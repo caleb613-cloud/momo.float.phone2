@@ -18,7 +18,7 @@
 import type { LlmToolDefinition } from "./llm-provider-adapter";
 import type { ToolCall, ToolResult } from "./tool-executor";
 import type { MascotPageContext } from "./mascot-context";
-import type { Prompt } from "./settings-types";
+import type { Prompt, WorldBookConfig } from "./settings-types";
 import type { StoryCharacterSettings, StoryTailScheme } from "./story-storage";
 import { PERSONA_SECTIONS, CHARACTER_CARD_PROMPT, CHARACTER_WORLD_PROMPT, WORLDBOOK_PROMPT, PRESET_PROMPT, GENERAL_PRESET_PROMPT, REGEX_PROMPT, CSS_PROMPT, WIDGET_PROMPT, MIXOLOGY_PROMPT } from "./mascot-prompts";
 import {
@@ -2499,9 +2499,19 @@ async function handleUpdateCharacterField(args: Record<string, unknown>, ctx: Ma
 
 // ── Worldbook Handlers ──────────────────────────
 
+/** 「他還不知道」的詞條任何入口都不送給模型：小助手當作沒有；那本只剩這種詞條時連書名都不列 */
+function worldbooksForModel(books: WorldBookConfig[]): WorldBookConfig[] {
+    return books.flatMap((book) => {
+        const entries = (book.entries || []).filter((e) => !e.hiddenFromChar);
+        if (entries.length === (book.entries || []).length) return [book];
+        return entries.length > 0 ? [{ ...book, entries }] : [];
+    });
+}
+const NO_ENTRY_NOTE = "（設成「他還不知道」的詞條這裡看不到也改不了，要請使用者自己到世界書調整）";
+
 async function handleListWorldbooks(args: Record<string, unknown>): Promise<ToolResult> {
     const { loadWorldBooks } = await import("./settings-storage");
-    const books = loadWorldBooks();
+    const books = worldbooksForModel(loadWorldBooks());
     const name = args.name as string | undefined;
     if (!name) {
         if (books.length === 0) return { name: "列出世界書", success: true, data: "（沒有世界書）" };
@@ -2509,7 +2519,7 @@ async function handleListWorldbooks(args: Record<string, unknown>): Promise<Tool
         return { name: "列出世界書", success: true, data: `共 ${books.length} 個世界書：\n${lines.join("\n")}` };
     }
     const book = books.find((b) => b.name === name);
-    if (!book) return { name: "列出世界書", success: false, error: `找不到世界書：${name}` };
+    if (!book) return { name: "列出世界書", success: false, error: `找不到世界書：${name}${NO_ENTRY_NOTE}` };
     if (!book.entries || book.entries.length === 0) return { name: "列出世界書", success: true, data: `世界書 ${name} 暫無詞條` };
     const lines = book.entries.map((e) => `· [${e.uid}] ${e.comment || "(無備註)"} — keys: ${e.key || "(無)"} ${e.constant ? "[常駐]" : ""} ${e.position === 0 ? "(前置)" : "(後置)"}`);
     return { name: "列出世界書", success: true, data: `世界書 ${name} 共 ${book.entries.length} 條詞條：\n${lines.join("\n")}` };
@@ -2517,11 +2527,11 @@ async function handleListWorldbooks(args: Record<string, unknown>): Promise<Tool
 
 async function handleReadWorldbookEntry(args: Record<string, unknown>): Promise<ToolResult> {
     const { loadWorldBooks } = await import("./settings-storage");
-    const books = loadWorldBooks();
+    const books = worldbooksForModel(loadWorldBooks());
     const book = books.find((b) => b.name === args.worldbook);
-    if (!book) return { name: "讀取詞條", success: false, error: `找不到世界書：${args.worldbook}` };
+    if (!book) return { name: "讀取詞條", success: false, error: `找不到世界書：${args.worldbook}${NO_ENTRY_NOTE}` };
     const entry = book.entries?.find((e) => e.comment === args.entryComment || e.uid === args.entryComment);
-    if (!entry) return { name: "讀取詞條", success: false, error: `找不到詞條：${args.entryComment}` };
+    if (!entry) return { name: "讀取詞條", success: false, error: `找不到詞條：${args.entryComment}${NO_ENTRY_NOTE}` };
     const parts: string[] = [];
     parts.push(`uid: ${entry.uid}`);
     parts.push(`comment: ${entry.comment || ""}`);
@@ -2568,8 +2578,8 @@ async function handleUpdateWorldbookEntry(args: Record<string, unknown>): Promis
     if (bookIdx < 0) return { name: "更新詞條", success: false, error: `找不到世界書：${args.worldbook}` };
     const book = { ...books[bookIdx] };
     const entries = [...(book.entries || [])];
-    const entryIdx = entries.findIndex((e) => e.uid === args.entryUid);
-    if (entryIdx < 0) return { name: "更新詞條", success: false, error: `找不到詞條 uid：${args.entryUid}` };
+    const entryIdx = entries.findIndex((e) => e.uid === args.entryUid && !e.hiddenFromChar);
+    if (entryIdx < 0) return { name: "更新詞條", success: false, error: `找不到詞條 uid：${args.entryUid}${NO_ENTRY_NOTE}` };
     const entry = { ...entries[entryIdx] };
     const field = args.field as string;
     const value = args.value as string;
@@ -2594,8 +2604,8 @@ async function handleDeleteWorldbookEntry(args: Record<string, unknown>): Promis
     if (bookIdx < 0) return { name: "刪除詞條", success: false, error: `找不到世界書：${args.worldbook}` };
     const book = { ...books[bookIdx] };
     const before = book.entries?.length || 0;
-    book.entries = (book.entries || []).filter((e) => e.uid !== args.entryUid);
-    if (book.entries.length === before) return { name: "刪除詞條", success: false, error: `找不到詞條 uid：${args.entryUid}` };
+    book.entries = (book.entries || []).filter((e) => e.uid !== args.entryUid || e.hiddenFromChar);
+    if (book.entries.length === before) return { name: "刪除詞條", success: false, error: `找不到詞條 uid：${args.entryUid}${NO_ENTRY_NOTE}` };
     book.updatedAt = Date.now();
     books[bookIdx] = book;
     saveWorldBooks(books);
