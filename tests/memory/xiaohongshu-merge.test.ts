@@ -2,9 +2,9 @@
 import { calls, newChar, setModel } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyNpcMoreComments, generateXiaohongshuNpcFeed, parseXiaohongshuCharacterActivity, parseXiaohongshuNpcDmReply, parseXiaohongshuNpcFeed, parseXiaohongshuNpcMoreComments, parseXiaohongshuNpcReaction } from "../../lib/xiaohongshu-engine";
+import { applyNpcCommentReply, applyNpcMoreComments, generateXiaohongshuNpcFeed, parseXiaohongshuCharacterActivity, parseXiaohongshuNpcDmReply, parseXiaohongshuNpcFeed, parseXiaohongshuNpcMoreComments, parseXiaohongshuNpcReaction } from "../../lib/xiaohongshu-engine";
 import { mergeXiaohongshuGenerated } from "../../lib/xiaohongshu-merge";
-import { createDefaultXiaohongshuState, loadXiaohongshuState, saveXiaohongshuState } from "../../lib/xiaohongshu-storage";
+import { createDefaultXiaohongshuState, loadXiaohongshuState, makeXiaohongshuComment, makeXiaohongshuNotification, saveXiaohongshuState } from "../../lib/xiaohongshu-storage";
 import type { XiaohongshuState } from "../../lib/xiaohongshu-types";
 
 const FEED = "#首頁筆記1\n[作者]小河\n[標題]下雨天\n[正文]第一行\n第二行\n\n第三行\n[點贊]1.2萬\n[評論1作者]阿土\n[評論1內容]好美\n#首頁筆記2\n[作者]小山\n[標題]爬山\n[正文]走了三小時";
@@ -54,4 +54,24 @@ test("亂七八糟的回覆：不丟例外、不存空筆記；認不得時只�
         await assert.rejects(generateXiaohongshuNpcFeed(createDefaultXiaohongshuState().settings));
         assert.equal(calls.length, 1);
     }
+});
+
+test("生成中刪了留言：它的通知不回來，同時新來的通知都在；回覆它的那則連通知都不收", () => {
+    const [plain] = parseXiaohongshuNpcFeed(FEED).homeNotes;
+    const said = (text: string) => makeXiaohongshuComment({ noteId: plain.id, authorType: "npc", authorId: "x", authorName: "路人", text });
+    const [gone, kept] = [said("一"), said("二")];
+    const tell = (c: { id: string; text: string }) => makeXiaohongshuNotification({ type: "comment", noteId: plain.id, commentId: c.id, actorName: "路人", text: c.text, unread: true });
+    const mine = { ...plain, source: "user" as const, comments: [gone, kept] };
+    const base: XiaohongshuState = { ...createDefaultXiaohongshuState(), notes: [mine], notifications: [tell(gone), tell(kept)] };
+    const parsed = parseXiaohongshuNpcMoreComments("#更多評論\n[評論1作者]路人\n[評論1內容]同一句\n[評論2作者]路人\n[評論2內容]同一句");
+    // 第一則回覆被刪的那則、第二則回覆還在的那則，作者和字都一樣
+    const applied = applyNpcCommentReply(mine, { comments: [{ ...parsed.comments[0], replyToCommentId: gone.id }, { ...parsed.comments[1], replyToCommentId: kept.id }] }, kept.id);
+    const next = { ...base, notes: [applied.note], notifications: [...applied.notifications, ...base.notifications] };
+    const taken = { ...said("撞號"), id: applied.note.comments[3].id };
+    const dm = makeXiaohongshuNotification({ type: "dm", actorName: "路人", text: "在嗎", unread: true });
+    const latest = { ...base, notes: [{ ...mine, comments: [kept, taken] }], notifications: [dm, base.notifications[1]] };
+    const merged = mergeXiaohongshuGenerated(base, next, latest);
+    assert.deepEqual(merged.notifications.map(n => n.text), ["同一句", "在嗎", "二"]);
+    // 撞號換過編號的留言，通知跟著指到新編號
+    assert.equal(merged.notes[0].comments.find(c => c.id === merged.notifications[0].commentId)?.text, "同一句");
 });
