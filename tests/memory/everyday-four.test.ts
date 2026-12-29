@@ -6,6 +6,9 @@ import { cleanupDeletedCharacter } from "../../lib/character-delete";
 import { removeCharacterChatReferences } from "../../lib/character-chat-cleanup";
 import { chatDb } from "../../lib/chat-db";
 import * as chat from "../../lib/chat-storage";
+import { refundDeletedMoney } from "../../lib/chat-money";
+import { loadShoppingState, saveShoppingState } from "../../lib/shopping-storage";
+import { settleShoppingPaymentRequest } from "../../lib/shopping-payment-request";
 import { createDefaultWalletState, getWalletBalance, loadWalletState, payWithWalletBalance, saveWalletState } from "../../lib/wallet-storage";
 
 // 測試環境沒有資料庫：刪除當作成功，看的是記憶體裡那份
@@ -49,4 +52,26 @@ test("刪角色中途失敗：聊天已經清掉的退一次，再刪一次不�
     await cleanupDeletedCharacter({ id, name: "周遠" }, false);
     assert.equal(balance(), start);
     assert.equal(loadWalletState().transactions.filter(item => item.title === "轉帳退回").length, 1);
+});
+
+test("刪掉還沒回的代付請求：訂單不再等，跟收回一樣；不扣款、不刪訂單；回過的、別處還有同一則的不動", async () => {
+    const ask = (key: string, paymentStatus = "payment_requested", status = "pending") => {
+        const state = loadShoppingState();
+        saveShoppingState({ ...state, orders: [{ id: key, summary: "傘", items: [{ id: `${key}i`, title: "傘", merchantLabel: "小店", previewIcon: "傘", detail: "", priceLabel: "NT$30", quantityLabel: "x1" }], merchantLabel: "小店", timeLabel: "今天", totalLabel: "NT$30", note: "等著", statusLabel: "等待代付", paymentStatus, paymentRequestId: `r${key}` } as never, ...state.orders] });
+        return chat.pushChatMessage({ sessionId: sid, role: "user", content: "", mediaType: "payment_request", mediaData: { status, amount: 30, shoppingOrderId: key, paymentRequestId: `r${key}` } as never });
+    };
+    const order = (key: string) => loadShoppingState().orders.find(item => item.id === key)!;
+    const drop = (message: chat.ChatMessage) => { const gone = chat.loadChatMessages(sid).filter(item => item.id === message.id); chat.deleteChatMessage(message.id); return refundDeletedMoney(gone); };
+    const one = ask(`${sid}o1`);
+    assert.equal(refundDeletedMoney([one]), 0); assert.equal(order(`${sid}o1`).paymentStatus, "payment_requested", "還在的不動");
+    assert.equal(drop(one), 0);
+    assert.deepEqual([order(`${sid}o1`).paymentStatus, order(`${sid}o1`).statusLabel, balance()], ["payment_canceled", "已取消", start]);
+    assert.equal(settleShoppingPaymentRequest({ orderId: `${sid}o1`, requestId: `r${sid}o1`, accepted: true }), null, "晚到的回覆不能翻案");
+    drop(ask(`${sid}o2`, "paid_by_character", "paid")); assert.equal(order(`${sid}o2`).paymentStatus, "paid_by_character");
+    const copied = ask(`${sid}o3`);
+    session({ id: `${sid}c`, contactId: `${id}c` });
+    chat.pushChatMessage({ sessionId: `${sid}c`, role: "user", content: "", mediaType: "payment_request", mediaData: copied.mediaData });
+    drop(copied); assert.equal(order(`${sid}o3`).paymentStatus, "payment_requested");
+    ask(`${sid}o4`); await removeCharacterChatReferences(id);
+    assert.equal(order(`${sid}o4`).paymentStatus, "payment_canceled", "刪角色也一樣");
 });
