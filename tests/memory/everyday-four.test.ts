@@ -9,6 +9,10 @@ import * as chat from "../../lib/chat-storage";
 import { refundDeletedMoney } from "../../lib/chat-money";
 import { loadShoppingState, saveShoppingState } from "../../lib/shopping-storage";
 import { settleShoppingPaymentRequest } from "../../lib/shopping-payment-request";
+import { loadCharacters, saveCharacters } from "../../lib/character-storage";
+import { senderNameNow } from "../../lib/group-sender-name";
+import * as currency from "../../lib/currency";
+import { mountFile } from "./helpers/mount-file";
 import { createDefaultWalletState, getWalletBalance, loadWalletState, payWithWalletBalance, saveWalletState } from "../../lib/wallet-storage";
 
 // 測試環境沒有資料庫：刪除當作成功，看的是記憶體裡那份
@@ -74,4 +78,18 @@ test("刪掉還沒回的代付請求：訂單不再等，跟收回一樣；不�
     drop(copied); assert.equal(order(`${sid}o3`).paymentStatus, "payment_requested");
     ask(`${sid}o4`); await removeCharacterChatReferences(id);
     assert.equal(order(`${sid}o4`).paymentStatus, "payment_canceled", "刪角色也一樣");
+});
+
+test("群裡舊泡泡：照編號顯示現在的名字；刪掉的角色、路人、沒記編號的用存著的；存著的訊息不改", () => {
+    session({ id: `${sid}n`, contactId: `group_n${sid}`, isGroup: true, groupName: "小隊", participantIds: [id] });
+    const said = (senderCharacterId: string | undefined, senderName: string, over: object = {}) => chat.pushChatMessage({ sessionId: `${sid}n`, role: "assistant", content: "嗨", senderCharacterId, senderName, ...over });
+    const [his, gone, extra, plain] = [said(id, "周遠"), said("不在了", "許和"), said("extra_1", "老闆"), said(undefined, "周遠")];
+    const before = JSON.stringify(chat.loadChatMessages(`${sid}n`));
+    saveCharacters(loadCharacters().map(item => item.id === id ? { ...item, name: "顧言" } : item));
+    assert.deepEqual([his, gone, extra, plain].map(senderNameNow), ["顧言", "許和", "老闆", "周遠"]);
+    assert.equal(JSON.stringify(chat.loadChatMessages(`${sid}n`)), before);
+    const pay = { ...his, mediaType: "payment_request", mediaData: { amount: 5, status: "pending" } };
+    const modal = mountFile("components/chat/message-bubble.tsx", "MediaDetailModal", { "@/lib/group-sender-name": { senderNameNow }, "@/lib/currency": currency });
+    const text = JSON.stringify(modal.render({ msg: pay, userName: "小滿", onAccept() {}, onClose() {} }).map(node => node.props.children), (key, value) => key === "_owner" ? undefined : value);
+    assert.ok(text.includes("顧言") && !text.includes("周遠"));
 });

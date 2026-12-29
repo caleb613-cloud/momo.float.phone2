@@ -59,6 +59,7 @@ import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { Avatar } from "@/components/ui/primitives";
 import { usePageDraft } from "@/lib/use-page-draft";
 import { StoryHtmlRenderer, type StoryVoiceSegment } from "@/components/ui/story-html-renderer";
+import { senderNameNow } from "@/lib/group-sender-name";
 import { userPronouns } from "@/lib/user-pronouns";
 import { readStoryVoiceSegments, storySpeechText } from "@/lib/story-voice-groups";
 import { StorySettingsPage, type StorySettingsView, STORY_DEFAULT_STATUS_RENDER, STORY_DEFAULT_THEATER_RENDER } from "@/components/story/story-settings-page";
@@ -2760,7 +2761,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
             <div className="story-mini-phone-messages" ref={miniPhoneScrollRef}>
               {floatingChatMessages.length ? floatingChatMessages.map((message) => (
                 <div key={message.id} data-role={message.role}>
-                  <small>{message.role === "user" ? (userIdentity?.name || "我") : (message.senderName || currentCharacter.name)} · {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
+                  <small>{message.role === "user" ? (userIdentity?.name || "我") : (senderNameNow(message) || currentCharacter.name)} · {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
                   <p>{message.content || message.mediaData?.label || (message.mediaType ? `[${message.mediaType}]` : "")}</p>
                 </div>
               )) : <p className="story-mini-phone-empty">{activeGroup && !floatingChatSession ? floatingPhoneHint : "還沒有線上聊天記錄"}</p>}
