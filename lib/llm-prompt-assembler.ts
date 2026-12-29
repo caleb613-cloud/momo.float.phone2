@@ -33,9 +33,10 @@ import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request"
 import { buildGroupAdminBracketText } from "./group-admin";
 import { normalizeScriptForMatch } from "./simplified-normalizer";
 import { buildAiSelfStableBlock, buildRealWorldPromptBlock, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
-import { adaptChatOutputRules, adaptFactoryTone } from "./chat-alive";
+import { adaptChatOutputRules } from "./chat-alive";
 import { pairFormatTag } from "./format-tag-pair";
-import { adaptPresetFactoryText, adaptSpectatorOfflineText } from "./preset-factory-compat";
+import { currentPresetText } from "./preset-current";
+import { adaptSpectatorOfflineText } from "./preset-factory-compat";
 import { buildStoryHabitBlock, buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
 import { storyWorldNote } from "./real-world/relationship";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
@@ -936,7 +937,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
             // Expand macros in prompt content
             const charIsAiSelf = isAiSelfCharacter(character.id);
-            let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, adaptPresetFactoryText(adaptFactoryTone(p.content)), charIsAiSelf), character.id, charIsAiSelf, input.offlineStyle), character.id)));
+            let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, currentPresetText(p.identifier, p.content), charIsAiSelf), character.id, charIsAiSelf, input.offlineStyle), character.id)));
             content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;
@@ -2472,7 +2473,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 continue;
             }
 
-            let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, activeTags.includes("spectator") ? adaptSpectatorOfflineText(adaptPresetFactoryText(p.content)) : adaptPresetFactoryText(p.content), input.offlineStyle)));
+            let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, activeTags.includes("spectator") ? adaptSpectatorOfflineText(currentPresetText(p.identifier, p.content)) : currentPresetText(p.identifier, p.content), input.offlineStyle, members.map(m => m.character.id))));
             content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;

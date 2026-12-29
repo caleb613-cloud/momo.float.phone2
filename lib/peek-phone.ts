@@ -18,7 +18,7 @@ import { loadCalendarWeekPlan } from "./calendar-storage";
 import { getWeekStartIso, timeToMinutes } from "./calendar-utils";
 import { fillCardNames } from "./user-macro";
 import { buildCompanionContext } from "./companion-context";
-import { meetingInviteAllowed } from "./world-setting-priority";
+import { agreedMeetingCounts } from "./world-setting-priority";
 import { clipText } from "./clip-text";
 import { beginGenerationRun } from "./generation-runs";
 import { isCharacterGone } from "./gone";
@@ -41,7 +41,7 @@ export const PEEK_REMOTE_FAIL_LINE = "畫面沒有分享成功（這次沒連上
 
 /** 不能見面：隔著螢幕分享畫面給他看 */
 export function isRemotePeek(characterId: string): boolean {
-  return !meetingInviteAllowed(characterId);
+  return !agreedMeetingCounts(characterId);
 }
 
 export function peekFailLine(characterId: string): string {

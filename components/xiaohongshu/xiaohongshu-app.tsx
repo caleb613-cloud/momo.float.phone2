@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 
 import { getChatImageFromIndexedDB, saveChatImageToIndexedDB } from "@/lib/chat-asset-storage";
-import { loadCharacters } from "@/lib/character-storage";
+import { CHARACTERS_UPDATED_EVENT, charactersCleared, loadCharacters } from "@/lib/character-storage";
 import { hiddenIdsIn, isHiddenIn, orderByCharacter } from "@/lib/character-view";
 import { useCharacterView, useVisibleCharacters } from "@/components/ui/use-character-view";
 import { NoOneHere } from "@/components/ui/no-one-here";
@@ -849,6 +849,14 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     return hidden.size ? state.notes.filter(note => note.source !== "character" || !hidden.has(note.authorId)) : state.notes;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.notes, characterView]);
+  // 刪掉的角色：貼文只從首頁略過，資料和別的頁照舊。清單讀不到（不是真的空）就先照列
+  const homeNotes = useMemo(() => {
+    const roster = loadCharacters();
+    if (!roster.length && !charactersCleared()) return shownNotes;
+    const ids = new Set(roster.map(character => character.id));
+    return shownNotes.filter(note => note.source !== "character" || ids.has(note.authorId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownNotes, characters]);
   const hiddenNames = new Set(characters.filter(item => isHiddenIn("xiaohongshu", item.id)).flatMap(item => [item.name, resolveCharacterXiaohongshuDisplayName(item)]));
   const shownNotifications = hiddenNames.size ? state.notifications.filter(item => item.type === "dm" || !hiddenNames.has(item.threadName?.trim() || item.actorName)) : state.notifications;
   const joining = (ids: string[]) => ids.filter(id => !isHiddenIn("xiaohongshu", id));
@@ -909,12 +917,14 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
 
   const hiddenFeedNoteIds = useMemo(() => new Set(state.feedHiddenNoteIds), [state.feedHiddenNoteIds]);
   const followedAccountKeys = useMemo(() => new Set(state.socialGraph.following.map(accountKey)), [state.socialGraph.following]);
-  const discoverNotes = useMemo(() => shownNotes.filter(note => note.type === "post" && note.feedScope !== "nearby" && !hiddenFeedNoteIds.has(note.id)).sort(newestFirst), [hiddenFeedNoteIds, shownNotes]);
+  const discoverNotes = useMemo(() => homeNotes.filter(note => note.type === "post" && note.feedScope !== "nearby" && !hiddenFeedNoteIds.has(note.id)).sort(newestFirst), [hiddenFeedNoteIds, homeNotes]);
   const nearbyNotes = useMemo(() => shownNotes.filter(note => note.type === "post" && note.feedScope === "nearby" && !hiddenFeedNoteIds.has(note.id)).sort(newestFirst), [hiddenFeedNoteIds, shownNotes]);
-  const followedNotes = useMemo(() => shownNotes.filter(note => note.source !== "user" && !hiddenFeedNoteIds.has(note.id) && followedAccountKeys.has(noteAuthorKey(note))).sort(newestFirst), [followedAccountKeys, hiddenFeedNoteIds, shownNotes]);
-  const videoNotes = useMemo(() => shownNotes.filter(note => note.type === "video" && !hiddenFeedNoteIds.has(note.id)).sort(newestFirst), [hiddenFeedNoteIds, shownNotes]);
+  const followedNotes = useMemo(() => homeNotes.filter(note => note.source !== "user" && !hiddenFeedNoteIds.has(note.id) && followedAccountKeys.has(noteAuthorKey(note))).sort(newestFirst), [followedAccountKeys, hiddenFeedNoteIds, homeNotes]);
+  const videoNotes = useMemo(() => homeNotes.filter(note => note.type === "video" && !hiddenFeedNoteIds.has(note.id)).sort(newestFirst), [hiddenFeedNoteIds, homeNotes]);
   const activeHomeNotes = homeFeedTab === "follow" ? followedNotes : homeFeedTab === "video" ? videoNotes : discoverNotes;
-  const activeVideoNoteIndex = useMemo(() => videoNotes.findIndex(note => note.id === selectedNoteId), [selectedNoteId, videoNotes]);
+  // 從收藏點開刪掉的角色的影片，也要能滑到上下一支
+  const swipeVideos = useMemo(() => selectedNote?.type === "video" && !hiddenFeedNoteIds.has(selectedNote.id) && !videoNotes.includes(selectedNote) ? [...videoNotes, selectedNote].sort(newestFirst) : videoNotes, [hiddenFeedNoteIds, selectedNote, videoNotes]);
+  const activeVideoNoteIndex = useMemo(() => swipeVideos.findIndex(note => note.id === selectedNoteId), [selectedNoteId, swipeVideos]);
   const activeVideoCaption = selectedNote?.type === "video" ? selectedNote.body : "";
   const myNotes = useMemo(() => state.notes.filter(note => note.source === "user").sort(newestFirst), [state.notes]);
   const profileNotes = useMemo(() => {
@@ -1358,7 +1368,10 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }
 
   useEffect(() => {
-    setCharacters(loadCharacters());
+    const refresh = () => setCharacters(loadCharacters());
+    refresh();
+    window.addEventListener(CHARACTERS_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(CHARACTERS_UPDATED_EVENT, refresh);
   }, []);
 
   useEffect(() => {
@@ -2241,7 +2254,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }
 
   function handleClearAllContent() {
-    const visibleFeedIds = new Set([...discoverNotes, ...nearbyNotes, ...videoNotes].map(note => note.id));
+    const visibleFeedIds = new Set(shownNotes.filter(note => !hiddenFeedNoteIds.has(note.id)).map(note => note.id));
     visibleFeedIds.forEach(noteId => deleteXiaohongshuProjectionEventsForNote(noteId));
     setState((current) => saveXiaohongshuState({
       ...current,
@@ -2422,7 +2435,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   function getSiblingVideo(direction: "previous" | "next") {
     if (activeVideoNoteIndex < 0) return undefined;
     const nextIndex = direction === "previous" ? activeVideoNoteIndex - 1 : activeVideoNoteIndex + 1;
-    return videoNotes[nextIndex];
+    return swipeVideos[nextIndex];
   }
 
   function settleVideoDrag(nextNoteId?: string) {

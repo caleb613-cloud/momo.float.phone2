@@ -319,13 +319,6 @@ export function adaptSpectatorOfflineText(content: string): string {
     return content.includes("<group_chat_offline_format>") ? SPECTATOR_OFFLINE_WORDS.reduce((text, [from, to]) => text.split(from).join(to), content) : content;
 }
 
-function swap(content: string, legacy: string, next: string | null): string {
-    if (!content.includes(legacy)) return content;
-    if (next !== null) return content.split(legacy).join(next);
-    // 整行拿掉：連同前面的換行一起拿，不留空行
-    return content.split(`\n${legacy}`).join("").split(legacy).join("");
-}
-
 /** 朋友圈留言條目：舊出廠原文的行換成照關係的新原文；改過的行不動。 */
 export function adaptMomentsCommentFactoryText(content: string): string {
     if (!content || !content.includes("<moments_comment_instruction>")) return content;
@@ -597,6 +590,6 @@ export function adaptStoryAppFactoryText(content: string): string {
 /** 組裝時對任何條目呼叫：只換仍與舊版出廠原文逐字相同的部分，沒命中原樣回傳。 */
 export function adaptPresetFactoryText(raw: string): string {
     let content = raw;
-    for (const [legacy, fresh] of LEGACY_ROUND_SUMMARY_RULES) content = swap(content, legacy, fresh);
-    return swap(adaptDiaryFactoryText(adaptStoryAppFactoryText(adaptXiaohongshuFactoryText(adaptVoiceFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content))))))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
+    for (const [legacy, fresh] of LEGACY_ROUND_SUMMARY_RULES) content = swapWholeLines(content, legacy, fresh);
+    return swapWholeLines(adaptDiaryFactoryText(adaptStoryAppFactoryText(adaptXiaohongshuFactoryText(adaptVoiceFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content))))))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
 }

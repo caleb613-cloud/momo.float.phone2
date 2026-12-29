@@ -7,6 +7,7 @@ import { localFn } from "./helpers/local-fn";
 import { kvGet, kvSet } from "../../lib/kv-db";
 import * as store from "../../lib/settings-storage";
 import * as built from "../../lib/builtin-preset";
+import * as presetNow from "../../lib/preset-current";
 import * as tags from "../../lib/content-tag-utils";
 import * as params from "../../lib/generation-parameters";
 import * as profiles from "../../lib/custom-app-tag-profiles";
@@ -164,7 +165,7 @@ function presetPage(obj: Record<string, unknown> = { prompts: [line("一", "手�
     class FileReader { onload?: (e: unknown) => void; onerror?: (e: unknown) => void; readAsText() { readers.push(this); } }
     const page = mountFile("components/settings/preset-manager.tsx", "PresetManager", {
         "@/lib/settings-storage": { ...store, loadPresets: () => list, savePresets: (next: any[]) => { list = next; } },
-        "@/lib/builtin-preset": built, "@/lib/content-tag-utils": tags, "@/lib/generation-parameters": params, "@/lib/custom-app-tag-profiles": profiles,
+        "@/lib/preset-current": presetNow, "@/lib/builtin-preset": built, "@/lib/content-tag-utils": tags, "@/lib/generation-parameters": params, "@/lib/custom-app-tag-profiles": profiles,
         "@/lib/custom-app-storage": { loadInstalledCustomApps: () => [] }, "@/lib/use-touch-sort": { useTouchSort: () => ({ containerRef: { current: null } }) },
         "../phone-settings-app": { SettingsContext: { val: { setOverrideBack: (fn: any) => { back = fn?.(); }, setSubpageTitle() {}, setSubpageRightAction() {} } } },
         "@/components/ui/swipe-actions": { useSwipeActions: () => ({ consumeClickSuppression: () => false, close() {} }) },
@@ -194,6 +195,24 @@ test("條目改名途中剛好跟系統條目同名：寫好的正文還在；�
     assert.equal(written.now().prompts[0].content, "手寫內容");
     const empty = presetPage({ prompts: [line("一", "")] }); open(empty); type(empty, "日程");
     assert.equal(empty.now().prompts[0].identifier, "calendarSchedule");
+});
+
+test("條目內文顯示成送出時的寫法：只換顯示；沒改就離開不存；改了只存那一條；刪掉的不會自己長回來；匯出照存著的", async () => {
+    const old = "回答長度控制在 60-160 箇中文字；如果問題很尖銳，可以短一點，但必須有細節。", now = built.createBuiltinPreset().prompts.find(p => p.identifier === "interview_character_answer")!.content;
+    const stored = now.replace("60-160 個中文字", "60-160 箇中文字"), other = "- 只輸出上述塊格式內容。"; assert.ok(stored.includes(old));
+    const start = () => { const page = presetPage({ prompts: [line("interview_character_answer", stored), line("checkphone_chat", other)] }); page.draw().find(node => node.props.className === "flex justify-between items-start gap-2 cursor-pointer")!.props.onClick(); return page; };
+    const box = (page: ReturnType<typeof presetPage>) => page.draw().find(node => node.type === "textarea" && node.props.placeholder === "在此輸入提示詞內容…")!.props;
+    const wide = (page: ReturnType<typeof presetPage>) => page.draw().find(node => node.props.onClose && node.props.placeholder === "在此輸入提示詞內容…");
+    const page = start(), before = page.now();
+    assert.equal(box(page).value, now); assert.equal(page.now(), before, "打開看不存");
+    box(page).onChange({ target: { value: now } }); assert.equal(page.now(), before, "沒改就不算改");
+    page.draw().find(node => node.props.className?.includes?.("absolute top-2 right-2"))!.props.onClick();
+    assert.equal(wide(page)!.props.value, now); wide(page)!.props.onChange(now); wide(page)!.props.onClose(); assert.equal(page.now(), before, "放大頁按勾、沒改也不存");
+    page.click("多選"); page.click("全選可見"); await page.click("匯出"); assert.deepEqual(page.files[0].map((item: any) => item.content), [stored, other], "匯出跟以前一樣是存著的");
+    const edited = start(), short = now.replace("；如果問題很尖銳，可以短一點，但必須有細節", "");
+    box(edited).onChange({ target: { value: short } }); assert.equal(box(edited).value, short);
+    assert.deepEqual(edited.now().prompts.map((item: any) => item.content), [short, other], "只存那一條");
+    box(edited).onChange({ target: { value: stored } }); assert.equal(box(edited).value, stored, "打字途中照她打的顯示");
 });
 
 test("替換條目：整份預設、好幾條、讀不出來都不動原本那條，並說原因", () => {
