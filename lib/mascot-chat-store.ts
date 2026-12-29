@@ -4,6 +4,7 @@ import { getMascotContext, type MascotPageContext } from "./mascot-context";
 import { mascotFillField } from "./mascot-events";
 import {
     mascotChatWithTools,
+    stripMascotActionMarkup,
     type MascotMsg,
 } from "./mascot-engine";
 import { PAGE_GREETINGS } from "./mascot-prompts";
@@ -28,6 +29,8 @@ const MASCOT_DB_VERSION = 2;
 const MASCOT_CHAT_STORE = "chat";
 const MASCOT_MESSAGES_KEY = "messages"; // 舊版單會話鍵，僅用於遷移
 const MASCOT_STATE_KEY = "state";
+/** 每次寫入換一個記號：記號沒變代表沒有別的分頁寫過，不用把整份讀回來比對 */
+const MASCOT_REV_KEY = "rev";
 const MAX_STORED_MASCOT_MESSAGES = 50;
 const MAX_MASCOT_SESSIONS = 30;
 
@@ -37,6 +40,10 @@ export type MascotSession = {
     createdAt: number;
     updatedAt: number;
     messages: MascotMsg[];
+    /** 標題是照第一句自動取的（清空對話時一起清掉） */
+    autoTitled?: boolean;
+    /** 這串展開過的工具集（切走時記下） */
+    expandedPackageIds?: string[];
 };
 
 type PersistedMascotState = {
@@ -58,8 +65,14 @@ let sessions: MascotSession[] = [];
 let activeSessionId: string | null = null;
 let hydrated = false;
 let hydratePromise: Promise<void> | null = null;
-/** 開機時舊對話沒讀出來：之後存檔要把資料庫裡的一起留著，不能用空的蓋掉 */
-let loadFailed = false;
+/** 上次和資料庫對齊時的對話、記號；開機沒讀出來時 diskKnown 維持 false，存檔前先併回資料庫裡的 */
+let synced = new Map<string, MascotSession>();
+let diskRev: unknown;
+let diskKnown = false;
+const deletedIds = new Set<string>();
+/** 清空對話時加一：還在跑的舊回覆看到號碼不對就整個放掉 */
+let runId = 0;
+let pendingSend = "";
 let isThinking = false;
 let abortRequested = false;
 let abortController: AbortController | null = null;
@@ -83,6 +96,25 @@ function emit() {
     }
 }
 
+/** 併入資料庫裡的對話：這個分頁新增或改過的用自己的，沒動過的跟著資料庫（含被別的分頁刪掉） */
+function mergeWithDisk(stored: MascotSession[]) {
+    const mine = new Map(sessions.map((s) => [s.id, s]));
+    const merged: MascotSession[] = [];
+    for (const kept of stored) {
+        if (!kept?.id || !Array.isArray(kept.messages) || deletedIds.has(kept.id)) continue;
+        const local = mine.get(kept.id);
+        merged.push(local && local !== synced.get(kept.id) ? local : { ...kept, messages: normalizeMessages(kept.messages) });
+        mine.delete(kept.id);
+    }
+    for (const local of mine.values()) {
+        if (synced.get(local.id) !== local) merged.push(local);
+    }
+    if (merged.length === 0) return;
+    sessions = merged.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_MASCOT_SESSIONS);
+    if (!sessions.some((s) => s.id === activeSessionId)) activeSessionId = sessions[0]?.id ?? null;
+    messages = getActiveMascotSession()?.messages ?? [];
+}
+
 function persistState() {
     if (typeof indexedDB === "undefined") return;
     try {
@@ -92,19 +124,31 @@ function persistState() {
                 if (!req.result.objectStoreNames.contains(MASCOT_CHAT_STORE)) return;
                 const tx = req.result.transaction(MASCOT_CHAT_STORE, "readwrite");
                 const store = tx.objectStore(MASCOT_CHAT_STORE);
-                if (loadFailed) {
+                let written: MascotSession[] = [];
+                let rev = "";
+                const write = () => {
+                    written = sessions;
+                    rev = makeMascotSessionId();
+                    store.put({ sessions, activeSessionId } satisfies PersistedMascotState, MASCOT_STATE_KEY);
+                    store.put(rev, MASCOT_REV_KEY);
+                };
+                const stamp = store.get(MASCOT_REV_KEY);
+                stamp.onsuccess = () => {
+                    if (diskKnown && stamp.result === diskRev) return write();
                     const existing = store.get(MASCOT_STATE_KEY);
                     existing.onsuccess = () => {
-                        const kept = (existing.result as PersistedMascotState | undefined)?.sessions ?? [];
-                        const known = new Set(sessions.map((session) => session.id));
-                        sessions = [...sessions, ...kept.filter((session) => session?.id && !known.has(session.id))];
-                        loadFailed = false;
-                        store.put({ sessions, activeSessionId } satisfies PersistedMascotState, MASCOT_STATE_KEY);
+                        const state = existing.result as PersistedMascotState | undefined;
+                        if (state && Array.isArray(state.sessions)) mergeWithDisk(state.sessions);
+                        write();
+                        emit();
                     };
-                } else {
-                    store.put({ sessions, activeSessionId } satisfies PersistedMascotState, MASCOT_STATE_KEY);
-                }
-                tx.oncomplete = () => req.result.close();
+                };
+                tx.oncomplete = () => {
+                    synced = new Map(written.map((s) => [s.id, s]));
+                    diskRev = rev;
+                    diskKnown = true;
+                    req.result.close();
+                };
                 tx.onabort = () => { reportStorageFailure(tx.error, "吉祥物對話"); req.result.close(); };
             } catch (err) {
                 // Keep in-memory chat usable even if persistence fails.
@@ -124,8 +168,13 @@ function normalizeMessages(nextMessages: MascotMsg[]): MascotMsg[] {
     const kept = nextMessages.map(withTimestamp).slice(-MAX_STORED_MASCOT_MESSAGES);
     if (nextMessages.length <= MAX_STORED_MASCOT_MESSAGES) return kept;
     // 剛好從一次呼叫中間切開：開頭只剩結果、找不到是誰呼叫的，下次送出會被服務商退回
-    const start = kept.findIndex(msg => !(msg.role === "tool" && msg.toolCallId));
-    return start > 0 ? kept.slice(start) : kept;
+    const isResult = (msg: MascotMsg) => msg.role === "tool" && !!msg.toolCallId;
+    const start = kept.findIndex(msg => !isResult(msg));
+    if (start >= 0) return kept.slice(start);
+    // 整段都是同一批結果：往前連呼叫那則一起留
+    let from = nextMessages.length - kept.length;
+    while (from > 0 && isResult(nextMessages[from])) from -= 1;
+    return nextMessages.slice(from).map(withTimestamp);
 }
 
 export type ClearMascotToolHistoryResult = {
@@ -174,12 +223,14 @@ export function clearMascotToolHistoryMessages(nextMessages: MascotMsg[]): Clear
             continue;
         }
 
-        if (!hasMascotNativeToolReplayMetadata(msg)) {
+        // 文字協議的動作指令寫在原文裡，也要拿掉
+        const text = msg.role === "mascot" ? stripMascotActionMarkup(msg.text) : msg.text;
+        if (!hasMascotNativeToolReplayMetadata(msg) && text === msg.text) {
             cleanedMessagesList.push(msg);
             continue;
         }
 
-        const cleaned: MascotMsg = { ...msg };
+        const cleaned: MascotMsg = { ...msg, text };
         delete cleaned.toolCalls;
         delete cleaned.reasoning;
         delete cleaned.openRouterReasoningDetails;
@@ -341,8 +392,22 @@ export function setMascotMessages(updater: MascotMsg[] | ((prev: MascotMsg[]) =>
     publishMessages(next);
 }
 
+function rememberExpandedPackages() {
+    const ids = loadExpandedPackages();
+    sessions = sessions.map((session) => session.id === activeSessionId && (session.expandedPackageIds ?? []).join() !== ids.join()
+        ? { ...session, expandedPackageIds: ids }
+        : session);
+}
+
+function restoreExpandedPackages() {
+    const ids = getActiveMascotSession()?.expandedPackageIds;
+    if (ids?.length) saveExpandedPackages(ids);
+    else clearExpandedPackages();
+}
+
 export function createMascotSession(): string | null {
     if (!hydrated || isThinking) return null;
+    rememberExpandedPackages();
     clearExpandedPackages();
     const now = Date.now();
     const greeting = defaultGreetingMessage();
@@ -365,7 +430,11 @@ export function switchMascotSession(sessionId: string): boolean {
     if (!hydrated || isThinking) return false;
     const session = sessions.find((item) => item.id === sessionId);
     if (!session) return false;
-    activeSessionId = session.id;
+    if (session.id !== activeSessionId) {
+        rememberExpandedPackages();
+        activeSessionId = session.id;
+        restoreExpandedPackages();
+    }
     messages = normalizeMessages(session.messages);
     persistState();
     emit();
@@ -375,7 +444,7 @@ export function switchMascotSession(sessionId: string): boolean {
 export function renameMascotSession(sessionId: string, title: string): boolean {
     const nextTitle = title.replace(/\s+/g, " ").trim();
     if (!nextTitle || !hydrated || isThinking || !sessions.some((session) => session.id === sessionId)) return false;
-    sessions = sessions.map((session) => session.id === sessionId ? { ...session, title: nextTitle } : session);
+    sessions = sessions.map((session) => session.id === sessionId ? { ...session, title: nextTitle, autoTitled: false } : session);
     persistState();
     emit();
     return true;
@@ -384,7 +453,9 @@ export function renameMascotSession(sessionId: string, title: string): boolean {
 export function deleteMascotSession(sessionId: string): boolean {
     if (!hydrated || isThinking || !sessions.some((session) => session.id === sessionId)) return false;
     sessions = sessions.filter((session) => session.id !== sessionId);
-    if (activeSessionId === sessionId) {
+    deletedIds.add(sessionId);
+    const wasActive = activeSessionId === sessionId;
+    if (wasActive) {
         activeSessionId = sessions[0]?.id ?? null;
         messages = sessions[0]?.messages ?? [];
     }
@@ -402,6 +473,7 @@ export function deleteMascotSession(sessionId: string): boolean {
         activeSessionId = replacement.id;
         messages = replacement.messages;
     }
+    if (wasActive) restoreExpandedPackages();
     persistState();
     emit();
     return true;
@@ -414,7 +486,21 @@ function defaultGreetingMessage(): MascotMsg | null {
 
 export function resetMascotConversation(options: { withGreeting?: boolean } = {}) {
     const withGreeting = options.withGreeting !== false;
+    // 還在跑的回覆作廢：不再寫回、不再呼叫模型
+    runId += 1;
+    abortController?.abort();
+    abortController = null;
+    isThinking = false;
     clearExpandedPackages();
+    const active = getActiveMascotSession();
+    if (active) {
+        const first = messages.find((msg) => msg.role === "user");
+        const auto = active.autoTitled || active.title === "之前的對話"
+            || (!!first && active.title === autoMascotSessionTitle(first.text || "（圖片）"));
+        sessions = sessions.map((session) => session.id === active.id
+            ? { ...session, title: auto ? "新對話" : session.title, autoTitled: false, expandedPackageIds: [] }
+            : session);
+    }
     const greeting = withGreeting ? defaultGreetingMessage() : null;
     publishMessages(greeting ? [greeting] : []);
 }
@@ -446,7 +532,14 @@ export async function hydrateMascotChat(): Promise<void> {
             finishWithMessages([], false);
             return;
         }
-        const req = openMascotDb();
+        let req: IDBOpenDBRequest;
+        try {
+            req = openMascotDb();
+        } catch {
+            // 和開庫失敗一樣處理；之後每次存檔都會再開一次，開得起來就把舊對話併回來
+            finishWithMessages([], false);
+            return;
+        }
         req.onsuccess = () => {
             try {
                 if (!req.result.objectStoreNames.contains(MASCOT_CHAT_STORE)) {
@@ -456,6 +549,7 @@ export async function hydrateMascotChat(): Promise<void> {
                 }
                 const tx = req.result.transaction(MASCOT_CHAT_STORE, "readonly");
                 const store = tx.objectStore(MASCOT_CHAT_STORE);
+                const stamp = store.get(MASCOT_REV_KEY);
                 const stateGet = store.get(MASCOT_STATE_KEY);
                 stateGet.onsuccess = () => {
                     const state = stateGet.result as PersistedMascotState | undefined;
@@ -469,6 +563,9 @@ export async function hydrateMascotChat(): Promise<void> {
                             ? state.activeSessionId
                             : sessions[0]?.id ?? null;
                         messages = sessions.find((session) => session.id === activeSessionId)?.messages ?? [];
+                        synced = new Map(sessions.map((session) => [session.id, session]));
+                        diskRev = stamp.result;
+                        diskKnown = true;
                         hydrated = true;
                         emit();
                         req.result.close();
@@ -489,17 +586,15 @@ export async function hydrateMascotChat(): Promise<void> {
                     };
                 };
                 stateGet.onerror = () => {
-                    loadFailed = true;
                     req.result.close();
                     finishWithMessages([], false);
                 };
             } catch {
-                loadFailed = true;
                 try { req.result.close(); } catch {}
                 finishWithMessages([], false);
             }
         };
-        req.onerror = () => { loadFailed = true; finishWithMessages([], false); };
+        req.onerror = () => finishWithMessages([], false);
     });
     return hydratePromise;
 }
@@ -528,7 +623,7 @@ export async function appendMascotMessage({
     const workingMessages = normalizeMessages([...messages, userMsg]);
     if (shouldAutoTitle && activeSessionId) {
         sessions = sessions.map((session) => session.id === activeSessionId
-            ? { ...session, title: autoMascotSessionTitle(trimmed || "（圖片）") }
+            ? { ...session, title: autoMascotSessionTitle(trimmed || "（圖片）"), autoTitled: true }
             : session);
     }
     publishMessages(workingMessages);
@@ -540,12 +635,15 @@ export async function generateMascotReply({
 }: {
     context?: MascotPageContext;
 } = {}): Promise<void> {
-    await hydrateMascotChat();
+    // 讀好了就不等：等的空檔會讓同一次送出跑兩遍
+    if (!hydrated) await hydrateMascotChat();
     if (isThinking) return;
     const latestVisibleMessage = [...messages].reverse().find((msg) => !msg.hidden && msg.role !== "tool");
     if (latestVisibleMessage?.role !== "user") return;
 
     let workingMessages = normalizeMessages(messages);
+    const run = ++runId;
+    const stale = () => run !== runId;
     setThinking(true);
 
     const MAX_ROUNDS = 8;
@@ -561,6 +659,10 @@ export async function generateMascotReply({
     };
 
     let gotSomething = false; // 有寫出字、或有工具做成，才算完成
+    let done = 0;
+    let failed = 0;
+    let hitLimit = false;
+    let unknownFetchRounds = 0; // 要過不存在工具集的輪數，一輪要幾個都算一次
     try {
         for (let round = 0; round < MAX_ROUNDS; round += 1) {
             if (abortRequested) break;
@@ -571,6 +673,7 @@ export async function generateMascotReply({
             const streamToolIds = new Set<string>();
             const streamToolMessages: MascotMsg[] = [];
             const paintStream = async (force = false) => {
+                if (stale()) return;
                 const now = Date.now();
                 if (!force && streamedDisplay.length - lastStreamPaintLength < 12 && now - lastStreamPaintAt < 50) return;
                 lastStreamPaintAt = now;
@@ -621,7 +724,9 @@ export async function generateMascotReply({
                     },
                 },
             );
+            if (stale()) return;
             if (streamedDisplay) await paintStream(true);
+            if (stale()) return;
 
             const displayReply = response.reply.join("\n").trim();
             if (displayReply) gotSomething = true;
@@ -645,24 +750,32 @@ export async function generateMascotReply({
             publishMessages(workingMessages);
 
             if (response.toolFetches.length > 0) {
+                if (response.toolFetches.some((fetch) => !findPackageByLabel(fetch.name))) unknownFetchRounds += 1;
                 for (const fetch of response.toolFetches) {
                     const pkg = findPackageByLabel(fetch.name);
-                    if (!pkg) continue;
+                    if (!pkg) {
+                        // 不留結果的話，下一輪會把同一份內容原樣再送一次
+                        workingMessages = normalizeMessages([...workingMessages, {
+                            role: "tool", text: `沒有「${fetch.name}」這個工具集`, hidden: false, displayText: `沒有「${fetch.name}」這個工具集`,
+                            toolName: `展開${fetch.name}`, toolDisplayName: `展開${fetch.name}`, toolSuccess: false,
+                            createdAt: new Date().toISOString(),
+                        }]);
+                        publishMessages(workingMessages);
+                        continue;
+                    }
                     expandedPackageIds = touchExpandedPackage(expandedPackageIds, pkg.id);
                     saveExpandedPackages(expandedPackageIds);
 
                     const guideContent = `「${pkg.label}」已展開，詳細動作如下：\n${buildMascotPackageSchemaPrompt(pkg.label, response.protocol)}`;
 
                     if (response.protocol === "native") {
-                        const loaderName = getMascotNativeLoaderName(pkg.id);
-                        const loaderCall = response.nativeToolCalls?.find((call) => call.name === loaderName);
                         workingMessages = normalizeMessages([...workingMessages, {
                             role: "tool",
                             text: guideContent,
                             hidden: false,
                             displayText: `展開「${pkg.label}」工具集`,
-                            toolCallId: loaderCall?.id || "",
-                            toolName: loaderCall?.name || loaderName,
+                            toolCallId: fetch.nativeCall?.id || "",
+                            toolName: fetch.nativeCall?.name || getMascotNativeLoaderName(pkg.id),
                             toolDisplayName: `展開${pkg.label}`,
                             toolSuccess: true,
                             createdAt: new Date().toISOString(),
@@ -681,24 +794,22 @@ export async function generateMascotReply({
                     }
                     publishMessages(workingMessages);
                 }
-                continue;
             }
 
+            // 同一輪又展開又做事：兩邊都要有結果，不然這次呼叫沒有下文
             if (response.toolCalls.length > 0) {
-                for (let i = 0; i < response.toolCalls.length; i += 1) {
-                    const call = response.toolCalls[i];
-                    const nativeCall = response.protocol === "native"
-                        ? response.nativeToolCalls?.[i]
-                        : undefined;
+                for (const call of response.toolCalls) {
+                    const nativeCall = response.protocol === "native" ? call.nativeCall : undefined;
                     const displayName = call.name;
                     const protocolName = nativeCall?.name || call.name;
+                    const stopped = (): MascotMsg => ({
+                        role: "tool", text: "已停止，沒有執行", hidden: false, displayText: "已停止，沒有執行",
+                        toolCallId: nativeCall?.id || "", toolName: protocolName, toolDisplayName: displayName, toolSuccess: false,
+                        createdAt: new Date().toISOString(),
+                    });
                     // 按了停止：剩下的不做。照樣留一筆結果，不然這次呼叫沒有下文，之後送出會被退回
                     if (abortRequested) {
-                        workingMessages = normalizeMessages([...workingMessages, {
-                            role: "tool", text: "已停止，沒有執行", hidden: false, displayText: "已停止，沒有執行",
-                            toolCallId: nativeCall?.id || "", toolName: protocolName, toolDisplayName: displayName, toolSuccess: false,
-                            createdAt: new Date().toISOString(),
-                        }]);
+                        workingMessages = normalizeMessages([...workingMessages, stopped()]);
                         continue;
                     }
 
@@ -715,10 +826,20 @@ export async function generateMascotReply({
                     const runningIdx = workingMessages.length - 1;
                     publishMessages(workingMessages);
                     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+                    if (stale()) return;
+                    // 畫面更新的空檔按了停止
+                    if (abortRequested) {
+                        workingMessages = normalizeMessages([...workingMessages.slice(0, -1), stopped()]);
+                        publishMessages(workingMessages);
+                        continue;
+                    }
 
                     // 複用同一上下文，確保多輪工具呼叫共享角色備份狀態。
                     toolCtx.history = workingMessages;
                     const result = await executeMascotToolCall(call, toolCtx);
+                    if (stale()) return;
+                    if (result.success) done += 1;
+                    else failed += 1;
                     if (result.success) gotSomething = true;
                     if (result.success) mascotFillField({ field: call.name, value: result.data || "" });
 
@@ -739,19 +860,26 @@ export async function generateMascotReply({
                     workingMessages = normalizeMessages(updated);
                     publishMessages(workingMessages);
                 }
-                continue;
             }
 
-            break;
+            if (response.toolFetches.length === 0 && response.toolCalls.length === 0) break;
+            // 說過沒有還一直要：不再問下去
+            if (unknownFetchRounds > 1 && response.toolCalls.length === 0 && response.toolFetches.every((fetch) => !findPackageByLabel(fetch.name))) break;
+            hitLimit = round === MAX_ROUNDS - 1;
         }
 
         if (abortRequested) {
             publishMessages([...workingMessages, { role: "user", text: "[使用者中止了操作]", hidden: false, createdAt: new Date().toISOString() }]);
         }
         if (!isMascotPanelOpen() && typeof window !== "undefined") {
-            window.dispatchEvent(new CustomEvent("global-notice", { detail: abortRequested ? "操作已中止" : gotSomething ? "AI助手已完成操作 ✓" : "AI助手這次沒有回覆，再傳一次試試" }));
+            const detail = abortRequested ? "操作已中止"
+                : hitLimit ? `AI助手做到 ${MAX_ROUNDS} 輪上限就停了，成功 ${done} 個動作`
+                : failed > 0 ? (done > 0 ? `AI助手有 ${failed} 個動作沒成功，點開看看` : "AI助手的操作沒有成功，點開看看")
+                : gotSomething ? "AI助手已完成操作 ✓" : "AI助手這次沒有回覆，再傳一次試試";
+            window.dispatchEvent(new CustomEvent("global-notice", { detail }));
         }
     } catch (err) {
+        if (stale()) return;
         // 停止時收到一半的「正在呼叫…」不留著
         if ((err as Error).name === "AbortError" || abortRequested) publishMessages(workingMessages);
         else {
@@ -761,8 +889,10 @@ export async function generateMascotReply({
             }
         }
     } finally {
-        setThinking(false);
-        abortController = null;
+        if (!stale()) {
+            setThinking(false);
+            abortController = null;
+        }
     }
 }
 
@@ -775,8 +905,18 @@ export async function sendMascotMessage({
     images?: string[];
     context?: MascotPageContext;
 }): Promise<void> {
-    const accepted = await appendMascotMessage({ text, images });
-    if (accepted) await generateMascotReply({ context });
+    // 同一句在前一次還沒接手前又送一次（連點）：只算一次
+    const key = JSON.stringify([text.trim(), images]);
+    if (pendingSend === key) return;
+    pendingSend = key;
+    let reply: Promise<void> | undefined;
+    try {
+        const accepted = await appendMascotMessage({ text, images });
+        if (accepted) reply = generateMascotReply({ context });
+    } finally {
+        pendingSend = "";
+    }
+    await reply;
 }
 
 export function getMascotLastPreview(): string {

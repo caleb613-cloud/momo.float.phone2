@@ -18,7 +18,8 @@
 import type { LlmToolDefinition } from "./llm-provider-adapter";
 import type { ToolCall, ToolResult } from "./tool-executor";
 import type { MascotPageContext } from "./mascot-context";
-import type { Prompt } from "./settings-types";
+import type { Prompt, WorldBookConfig, WorldBookEntry } from "./settings-types";
+import { clipText } from "./clip-text";
 import type { StoryCharacterSettings, StoryTailScheme } from "./story-storage";
 import { PERSONA_SECTIONS, CHARACTER_CARD_PROMPT, CHARACTER_WORLD_PROMPT, WORLDBOOK_PROMPT, PRESET_PROMPT, GENERAL_PRESET_PROMPT, REGEX_PROMPT, CSS_PROMPT, WIDGET_PROMPT, MIXOLOGY_PROMPT } from "./mascot-prompts";
 import {
@@ -1329,6 +1330,33 @@ function formatExampleArgs(schema: Record<string, unknown>): string {
     return JSON.stringify(example);
 }
 
+/** 名字完全相同的優先；沒有才找包含的，而且只能有一個。對到好幾個時回傳 many，不自己挑 */
+function matchByName<T>(items: T[], key: string, names: ((item: T) => string)[]): { item?: T; many: T[] } {
+    if (!key) return { many: [] };
+    let found: T[] = [];
+    for (const name of names) {
+        found = items.filter((item) => name(item) === key);
+        if (found.length > 0) break;
+    }
+    if (found.length === 0) found = items.filter((item) => names.some((name) => name(item).includes(key)));
+    return found.length === 1 ? { item: found[0], many: found } : { many: found };
+}
+
+const textArg = (value: unknown): string => typeof value === "string" ? value.trim() : "";
+
+/** 開始標籤要在結束標籤前面 */
+function hasTagPair(text: string, open: string, close: string): boolean {
+    const start = text.indexOf(open);
+    return start >= 0 && text.lastIndexOf(close) > start;
+}
+
+/** 桌面頁碼只收 1～9 的整數；沒傳是第 1 頁 */
+function parseDesktopPage(value: unknown): number | null {
+    if (value === undefined || value === null) return 1;
+    const page = typeof value === "number" ? value : /^[1-9]$/.test(textArg(value)) ? Number(textArg(value)) : NaN;
+    return Number.isInteger(page) && page >= 1 && page <= 9 ? page : null;
+}
+
 function numberOption(value: unknown, fallback: number): number {
     if (typeof value === "number" && Number.isFinite(value)) return value;
     if (typeof value === "string" && value.trim()) {
@@ -1543,7 +1571,7 @@ export async function executeMascotToolCall(call: ToolCall, ctx: MascotToolConte
             case "生成九宮格CSS": return await handleBuildNineSliceCss(call.args);
 
             // ─── 角色 ───
-            case "讀取角色": return await handleReadCharacter(call.args);
+            case "讀取角色": return await handleReadCharacter(call.args, ctx);
             case "建立角色": return await handleCreateCharacter(call.args);
             case "更新角色欄位": return await handleUpdateCharacterField(call.args, ctx);
 
@@ -1778,20 +1806,25 @@ async function resolveChatSession(sessionName: string | undefined, ctx: MascotTo
         if (s.isGroup) return s.groupName || "群聊";
         return s.alias || charNameById.get(s.contactId) || s.contactId;
     };
+    const ctxSessionId = ctx.pageContext.fields.sessionId;
 
-    if (sessionName) {
-        const lowered = sessionName.toLowerCase();
-        const matched = sessions.find((s) => {
-            const display = buildDisplayName(s).toLowerCase();
-            return display === lowered || display.includes(lowered);
-        });
+    const key = textArg(sessionName).toLowerCase();
+    if (key) {
+        const byId = sessions.find((s) => s.id.toLowerCase() === key);
+        if (byId) return { sessionId: byId.id, displayName: buildDisplayName(byId) };
+        const { item, many } = matchByName(sessions, key, [
+            (s) => buildDisplayName(s).toLowerCase(),
+            // 有備註的單聊，用角色原名也找得到
+            (s) => (s.isGroup ? buildDisplayName(s) : charNameById.get(s.contactId) || "").toLowerCase(),
+        ]);
+        const matched = item ?? many.find((s) => s.id === ctxSessionId);
         if (matched) return { sessionId: matched.id, displayName: buildDisplayName(matched) };
+        if (many.length > 1) return { error: `有好幾個對話符合「${sessionName}」，sessionName 改填對話 id`, choices: many.map((s) => `${buildDisplayName(s)}（id: ${s.id}）`) };
         const choices = sessions.map((s) => buildDisplayName(s));
         return { error: `找不到匹配「${sessionName}」的聊天對話`, choices };
     }
 
     // 沒傳 sessionName：優先用當前頁面的 sessionId
-    const ctxSessionId = ctx.pageContext.fields.sessionId;
     if (ctxSessionId) {
         const session = sessions.find((s) => s.id === ctxSessionId);
         if (session) return { sessionId: session.id, displayName: buildDisplayName(session) };
@@ -1811,20 +1844,26 @@ async function resolveStorySession(sessionName: string | undefined, ctx: MascotT
     if (sessions.length === 0) return { error: "還沒有任何劇情對話" };
     const chars = loadCharacters();
     const charNameById = new Map(chars.map((c) => [c.id, c.name || ""]));
+    const charName = (s: typeof sessions[number]) => charNameById.get((s as Record<string, unknown>).characterId as string || "") || "";
 
     const buildDisplayName = (s: typeof sessions[number]): string => {
-        return s.title || charNameById.get((s as Record<string, unknown>).characterId as string || "") || s.id;
+        return s.title || charName(s) || s.id;
     };
+    const ctxSessionId = ctx.pageContext.fields.storySessionId || ctx.pageContext.fields.sessionId;
 
-    if (sessionName) {
-        const lowered = sessionName.toLowerCase();
-        const matched = sessions.find((s) => buildDisplayName(s).toLowerCase().includes(lowered));
+    const key = textArg(sessionName).toLowerCase();
+    if (key) {
+        const byId = sessions.find((s) => s.id.toLowerCase() === key);
+        if (byId) return { sessionId: byId.id, displayName: buildDisplayName(byId) };
+        const { item, many } = matchByName(sessions, key, [(s) => buildDisplayName(s).toLowerCase(), (s) => charName(s).toLowerCase()]);
+        // 主線和分線同名時，照目前開著的那一個
+        const matched = many.find((s) => s.id === ctxSessionId) ?? item;
         if (matched) return { sessionId: matched.id, displayName: buildDisplayName(matched) };
+        if (many.length > 1) return { error: `有好幾個劇情對話符合「${sessionName}」，sessionName 改填對話 id`, choices: many.map((s) => `${buildDisplayName(s)}（${s.branchName || "主線劇情"}，id: ${s.id}）`) };
         const choices = sessions.map((s) => buildDisplayName(s));
         return { error: `找不到匹配「${sessionName}」的劇情對話`, choices };
     }
 
-    const ctxSessionId = ctx.pageContext.fields.storySessionId || ctx.pageContext.fields.sessionId;
     if (ctxSessionId) {
         const session = sessions.find((s) => s.id === ctxSessionId);
         if (session) return { sessionId: session.id, displayName: buildDisplayName(session) };
@@ -1994,13 +2033,19 @@ async function statusBarSession(
     return { ok: resolved };
 }
 
+/** 群聊不套私聊的全域狀態列，跟群聊送出時一樣 */
+async function isGroupSession(sessionId: string): Promise<boolean> {
+    const { loadChatSessions } = await import("./chat-storage");
+    return !!loadChatSessions().find((s) => s.id === sessionId)?.isGroup;
+}
+
 async function handleReadStatusBar(args: Record<string, unknown>, ctx: MascotToolContext): Promise<ToolResult> {
     const NAME = "讀取線上狀態列";
     const r = await statusBarSession(args.sessionName as string | undefined, ctx, NAME);
     if (r.err) return r.err;
     const { sessionId, displayName } = r.ok;
     const { getStatusRegionConfig, isCustomStatusRegionActive } = await import("./chat-status-region");
-    const cfg = getStatusRegionConfig(sessionId);
+    const cfg = getStatusRegionConfig(sessionId, !(await isGroupSession(sessionId)));
     const active = isCustomStatusRegionActive(cfg);
     const lines = [
         `會話：${displayName}`,
@@ -2026,21 +2071,19 @@ async function handleWriteStatusBar(args: Record<string, unknown>, ctx: MascotTo
     if (!contract) return { name: NAME, success: false, error: "contract 不能為空" };
     if (!renderHtml) return { name: NAME, success: false, error: "renderHtml 不能為空——契約與渲染缺一，自定義狀態列不會生效" };
     // 最常見也最致命的寫法錯誤：契約沒寫包裹要求，AI 會把欄位當普通訊息發出來
-    if (!contract.includes("[狀態列]") || !contract.includes("[/狀態列]")) {
+    if (!hasTagPair(contract, "[狀態列]", "[/狀態列]")) {
         return { name: NAME, success: false, error: "契約裡必須出現 [狀態列] 與 [/狀態列]：既要在【格式】裡給出成對標籤，也要用一句話要求 AI 把內容整塊包裹輸出。缺了這條，AI 會把狀態列欄位當成普通聊天訊息發出來。" };
     }
     if (contract.includes("{{char}}")) {
         return { name: NAME, success: false, error: "契約裡不能用 {{char}}：群聊的共享條目裡它會展開成全體成員名字的拼接（如「甲、乙、丙」）。改用第二人稱「你」。" };
     }
+    if (!previewRaw) return { name: NAME, success: false, error: "previewRaw 不能為空——照契約格式給一份示例資料，預覽才畫得出來" };
     const r = await statusBarSession(args.sessionName as string | undefined, ctx, NAME);
     if (r.err) return r.err;
     const { sessionId, displayName } = r.ok;
-    const { saveStatusRegionConfig, STATUS_REGION_UPDATED_EVENT } = await import("./chat-status-region");
+    const { saveStatusRegionConfig } = await import("./chat-status-region");
+    // 儲存時會廣播一次，聊天資訊頁開著時跟著重新整理
     saveStatusRegionConfig(sessionId, { mode: "custom", contract, renderHtml, previewRaw });
-    // 廣播：聊天資訊頁開著時同步重新整理，使用者立刻能在輸入框裡看到並繼續手改
-    if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent(STATUS_REGION_UPDATED_EVENT, { detail: { sessionId } }));
-    }
     return {
         name: NAME,
         success: true,
@@ -2054,7 +2097,7 @@ async function handlePreviewStatusBar(args: Record<string, unknown>, ctx: Mascot
     if (r.err) return r.err;
     const { sessionId, displayName } = r.ok;
     const { getStatusRegionConfig } = await import("./chat-status-region");
-    const cfg = getStatusRegionConfig(sessionId);
+    const cfg = getStatusRegionConfig(sessionId, !(await isGroupSession(sessionId)));
     if (!cfg.renderHtml.trim()) return { name: NAME, success: false, error: `「${displayName}」還沒有渲染程式碼，先用 寫線上狀態列 寫入` };
     const { requestStatusBarPreview } = await import("./mascot-events");
     const handled = requestStatusBarPreview({
@@ -2099,8 +2142,10 @@ async function handleWriteMeetingInviteCard(args: Record<string, unknown>): Prom
     if (!contract) return { name: NAME, success: false, error: "contract 不能為空" };
     if (!renderHtml) return { name: NAME, success: false, error: "renderHtml 不能為空；邀請卡片支援並需要完整 HTML/CSS/JS" };
     if (!previewRaw) return { name: NAME, success: false, error: "previewRaw 不能為空，否則無法確認卡片渲染效果" };
-    if (!/data-meeting-action\s*=\s*["']accept["']/i.test(renderHtml)
-        || !/data-meeting-action\s*=\s*["']decline["']/i.test(renderHtml)) {
+    // 註解裡寫的不算按鈕
+    const visibleHtml = renderHtml.replace(/<!--[\s\S]*?-->/g, "");
+    if (!/data-meeting-action\s*=\s*["']accept["']/i.test(visibleHtml)
+        || !/data-meeting-action\s*=\s*["']decline["']/i.test(visibleHtml)) {
         return { name: NAME, success: false, error: "HTML 必須同時包含 data-meeting-action=\"accept\" 與 data-meeting-action=\"decline\"，否則同意/拒絕按鈕無法執行" };
     }
     const { loadChatAppSettings, saveChatAppSettings } = await import("./chat-storage");
@@ -2236,7 +2281,7 @@ async function handleListStorySchemes(args: Record<string, unknown>, ctx: Mascot
     const activeTheaterId = settings.activeTheaterSchemeId || STORY_DEFAULT_THEATER_SCHEME.id;
     const fmt = (list: StoryTailScheme[], activeId: string) => list.map((item) => {
         const mark = item.id === activeId ? "★啟用" : "  ";
-        const summary = item.prompt.replace(/\s+/g, " ").trim().slice(0, 50);
+        const summary = clipText(item.prompt.replace(/\s+/g, " ").trim(), 50);
         return `${mark} ${item.name} — ${summary}${item.prompt.replace(/\s+/g, " ").trim().length > 50 ? "…" : ""}`;
     });
     const lines = [
@@ -2292,7 +2337,7 @@ async function handleCreateStoryScheme(args: Record<string, unknown>, ctx: Masco
     if (!renderHtml) return { name: NAME, success: false, error: "renderHtml 不能為空——契約與渲染缺一，方案畫不出卡片" };
     if (!preview) return { name: NAME, success: false, error: "preview 不能為空——沒有示例資料，使用者在設定頁預覽會一片空白" };
     const tag = STORY_SCHEME_TAG[kind];
-    if (!prompt.includes(tag) || !prompt.includes(tag.replace("<", "</"))) {
+    if (!hasTagPair(prompt, tag, tag.replace("<", "</"))) {
         return { name: NAME, success: false, error: `契約裡必須出現成對的 ${tag} 與 ${tag.replace("<", "</")}：既要在契約裡畫出標籤，也要明確要求 AI 把內容用這對標籤包裹輸出。缺了標籤劇情解析不到塊，方案等於沒生效。` };
     }
     const r = await storySchemeTarget(args, ctx, NAME);
@@ -2301,7 +2346,7 @@ async function handleCreateStoryScheme(args: Record<string, unknown>, ctx: Masco
     if (schemes.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
         return { name: NAME, success: false, error: `已存在同名方案「${name}」。想改內容請用 更新劇情方案；想另建一套請換個名字。` };
     }
-    const id = `${kind === "status" ? "story_status" : "story_theater"}-${Date.now()}`;
+    const id = `${kind === "status" ? "story_status" : "story_theater"}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const scheme: StoryTailScheme = { id, name, prompt, renderHtml, preview };
     // 方案存入公用倉庫（所有角色共享）；activate 只改這一個角色的啟用選擇
     if (kind === "status") repo.statusSchemes = [...repo.statusSchemes, scheme];
@@ -2336,14 +2381,14 @@ async function handleUpdateStoryScheme(args: Record<string, unknown>, ctx: Masco
     }
     if (typeof args.prompt === "string" && args.prompt.trim()) {
         const tag = STORY_SCHEME_TAG[kind];
-        if (!args.prompt.includes(tag) || !args.prompt.includes(tag.replace("<", "</"))) {
+        if (!hasTagPair(args.prompt, tag, tag.replace("<", "</"))) {
             return { name: NAME, success: false, error: `新契約裡必須出現成對的 ${tag} 與 ${tag.replace("<", "</")}，否則劇情解析不到塊。` };
         }
         updates.prompt = args.prompt.trim();
     }
     if (typeof args.renderHtml === "string" && args.renderHtml.trim()) updates.renderHtml = args.renderHtml.trim();
     if (typeof args.preview === "string" && args.preview.trim()) updates.preview = args.preview.trim();
-    if (!updates.name && !updates.prompt && !updates.renderHtml && !updates.preview && args.activate === undefined) {
+    if (!updates.name && !updates.prompt && !updates.renderHtml && !updates.preview && args.activate !== true) {
         return { name: NAME, success: false, error: "沒有要改的欄位：至少傳 name/prompt/renderHtml/preview 之一，或傳 activate 切換啟用。" };
     }
     const nextSchemes = schemes.map((item) => item.id === target.id ? { ...item, ...updates } : item);
@@ -2406,7 +2451,7 @@ async function handleOverwriteCss(args: Record<string, unknown>, ctx: MascotTool
     const sessionName = args.sessionName as string | undefined;
     if (!location || !CSS_LOCATION_LABELS[location]) return { name: "覆寫CSS", success: false, error: `未知位置：${location}` };
     const result = await writeCssAt(location, css, ctx, sessionName);
-    return { name: "覆寫CSS", success: true, data: `已覆寫 ${location}${result.displayName ? `（${result.displayName}）` : ""} 的 CSS，共 ${css.length} 字元` };
+    return { name: "覆寫CSS", success: true, data: `已覆寫 ${location}${result.displayName ? `（${result.displayName}）` : ""} 的 CSS，共 ${css.trim().length} 字元` };
 }
 
 async function handleClearCss(args: Record<string, unknown>, ctx: MascotToolContext): Promise<ToolResult> {
@@ -2419,7 +2464,19 @@ async function handleClearCss(args: Record<string, unknown>, ctx: MascotToolCont
 
 // ── Character Handlers ──────────────────────────
 
-async function handleReadCharacter(args: Record<string, unknown>): Promise<ToolResult> {
+/** 用名字或 id 找角色卡；同名時照正在編輯的那張，沒有就請它指定 id */
+function findCharacterCard<T extends { id: string; name: string }>(chars: T[], name: unknown, ctx?: MascotToolContext): { char?: T; error: string } {
+    const key = textArg(name);
+    const byId = chars.find((c) => c.id === key);
+    if (byId) return { char: byId, error: "" };
+    const same = key ? chars.filter((c) => (c.name || "").trim() === key) : [];
+    const char = same.length === 1 ? same[0] : same.find((c) => c.id === ctx?.pageContext.fields._characterId);
+    if (char) return { char, error: "" };
+    if (same.length > 1) return { error: `有 ${same.length} 張角色卡都叫「${key}」，name 改填角色 id：${same.map((c) => c.id).join("、")}` };
+    return { error: `找不到角色：${key}` };
+}
+
+async function handleReadCharacter(args: Record<string, unknown>, ctx: MascotToolContext): Promise<ToolResult> {
     const { loadCharacters } = await import("./character-storage");
     const chars = loadCharacters();
     const name = args.name as string | undefined;
@@ -2428,26 +2485,30 @@ async function handleReadCharacter(args: Record<string, unknown>): Promise<ToolR
         const lines = chars.map((c) => `· ${c.name || "(未命名)"} [id: ${c.id}]`);
         return { name: "讀取角色", success: true, data: `共 ${chars.length} 個角色：\n${lines.join("\n")}` };
     }
-    const char = chars.find((c) => c.name === name);
-    if (!char) return { name: "讀取角色", success: false, error: `找不到角色：${name}` };
+    const { char, error } = findCharacterCard(chars, name, ctx);
+    if (!char) return { name: "讀取角色", success: false, error };
     const parts: string[] = [];
     parts.push(`id: ${char.id}`);
     parts.push(`name: ${char.name || ""}`);
     parts.push(`personality: ${char.personality || ""}`);
     parts.push(`briefPersona: ${char.briefPersona || "（未設定）"}`);
+    parts.push(`timeZone: ${char.timeZone || "（未設定）"}`);
     parts.push(`persona:\n${char.persona || ""}`);
+    parts.push(`exampleDialogue:\n${char.exampleDialogue || "（未設定）"}`);
     return { name: "讀取角色", success: true, data: parts.join("\n") };
 }
 
 async function handleCreateCharacter(args: Record<string, unknown>): Promise<ToolResult> {
     const { loadCharacters, saveCharacters } = await import("./character-storage");
     const chars = loadCharacters();
-    if (chars.find((c) => c.name === args.name)) return { name: "建立角色", success: false, error: "已存在同名角色" };
+    const name = textArg(args.name);
+    if (!name) return { name: "建立角色", success: false, error: "name 不能為空" };
+    if (chars.find((c) => (c.name || "").trim() === name)) return { name: "建立角色", success: false, error: "已存在同名角色" };
     const now = new Date().toISOString();
     const briefPersona = typeof args.briefPersona === "string" ? args.briefPersona.trim() : "";
     const newChar = {
-        id: `char_${Date.now()}`,
-        name: args.name as string,
+        id: `char_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name,
         avatar: null,
         persona: args.persona as string,
         personality: args.personality as string,
@@ -2465,10 +2526,16 @@ async function handleUpdateCharacterField(args: Record<string, unknown>, ctx: Ma
     const { loadCharacters, saveCharacters } = await import("./character-storage");
     const { backupCharacterVersion, getCharacterCurrentVersion } = await import("./character-version-storage");
     const chars = loadCharacters();
-    const idx = chars.findIndex((c) => c.name === args.name);
-    if (idx < 0) return { name: "更新角色欄位", success: false, error: `找不到角色：${args.name}` };
+    const found = findCharacterCard(chars, args.name, ctx);
+    if (!found.char) return { name: "更新角色欄位", success: false, error: found.error };
+    const idx = chars.indexOf(found.char);
     const field = args.field as string;
-    const value = args.value as string;
+    let value = args.value as string;
+    if (field === "name") {
+        value = textArg(value);
+        if (!value) return { name: "更新角色欄位", success: false, error: "name 不能為空" };
+        if (chars.some((c, i) => i !== idx && (c.name || "").trim() === value)) return { name: "更新角色欄位", success: false, error: `已存在同名角色：${value}` };
+    }
     const now = new Date().toISOString();
     const char = { ...chars[idx] } as Record<string, unknown>;
     if (field === "name" || field === "persona" || field === "personality") {
@@ -2499,35 +2566,86 @@ async function handleUpdateCharacterField(args: Record<string, unknown>, ctx: Ma
 
 // ── Worldbook Handlers ──────────────────────────
 
+/** 「他還不知道」的詞條任何入口都不送給模型：小助手當作沒有；那本只剩這種詞條時連書名都不列 */
+function worldbooksForModel(books: WorldBookConfig[]): WorldBookConfig[] {
+    return books.flatMap((book) => {
+        const entries = (book.entries || []).filter((e) => !e.hiddenFromChar);
+        if (entries.length === (book.entries || []).length) return [book];
+        return entries.length > 0 ? [{ ...book, entries }] : [];
+    });
+}
+const NO_ENTRY_NOTE = "（設成「他還不知道」的詞條這裡看不到也改不了，要請使用者自己到世界書調整）";
+
+/** 用書名或 id 找世界書（前後空白不算）；同名好幾本時請它指定 id */
+function findWorldbook(books: WorldBookConfig[], name: unknown): { book?: WorldBookConfig; error?: string } {
+    const key = textArg(name);
+    const visible = worldbooksForModel(books);
+    const byId = visible.find((b) => b.id === key);
+    if (byId) return { book: books.find((b) => b.id === byId.id) };
+    const same = visible.filter((b) => (b.name || "").trim() === key);
+    if (same.length > 1) return { error: `有 ${same.length} 本世界書都叫「${key}」，worldbook 改填 id：${same.map((b) => b.id).join("、")}` };
+    const id = same[0]?.id;
+    return { book: books.find((b) => id ? b.id === id : (b.name || "").trim() === key) };
+}
+
+/** 布林值只認 true / false（含文字寫法）；其他回傳 null */
+function parseFlag(value: unknown): boolean | null {
+    const text = String(value).trim().toLowerCase();
+    return text === "true" ? true : text === "false" ? false : null;
+}
+
+/** 位置只認 0～7 的整數或舊的文字寫法；其他回傳 null */
+function parseEntryPosition(value: unknown): WorldBookEntry["position"] | null {
+    const text = String(value).trim();
+    if (/^[0-7]$/.test(text)) return Number(text);
+    return ["before_char", "after_char", "before_em", "after_em", "before_an", "after_an"].includes(text) ? text as WorldBookEntry["position"] : null;
+}
+const BAD_POSITION = "position 只能是 0（角色描述前）或 1（角色描述後）這類整數代號";
+
 async function handleListWorldbooks(args: Record<string, unknown>): Promise<ToolResult> {
     const { loadWorldBooks } = await import("./settings-storage");
-    const books = loadWorldBooks();
+    const books = worldbooksForModel(loadWorldBooks());
     const name = args.name as string | undefined;
     if (!name) {
         if (books.length === 0) return { name: "列出世界書", success: true, data: "（沒有世界書）" };
-        const lines = books.map((b) => `· ${b.name}（${b.entries?.length || 0} 條詞條）`);
+        const lines = books.map((b) => `· ${b.name}（${b.entries?.length || 0} 條詞條）${books.some((o) => o !== b && o.name?.trim() === b.name?.trim()) ? ` [id: ${b.id}]` : ""}`);
         return { name: "列出世界書", success: true, data: `共 ${books.length} 個世界書：\n${lines.join("\n")}` };
     }
-    const book = books.find((b) => b.name === name);
-    if (!book) return { name: "列出世界書", success: false, error: `找不到世界書：${name}` };
+    const found = findWorldbook(books, name);
+    if (found.error) return { name: "列出世界書", success: false, error: found.error };
+    const book = found.book;
+    if (!book) return { name: "列出世界書", success: false, error: `找不到世界書：${name}${NO_ENTRY_NOTE}` };
     if (!book.entries || book.entries.length === 0) return { name: "列出世界書", success: true, data: `世界書 ${name} 暫無詞條` };
-    const lines = book.entries.map((e) => `· [${e.uid}] ${e.comment || "(無備註)"} — keys: ${e.key || "(無)"} ${e.constant ? "[常駐]" : ""} ${e.position === 0 ? "(前置)" : "(後置)"}`);
+    const lines = book.entries.map((e) => `· [${e.uid}] ${e.comment || "(無備註)"} — keys: ${e.key || "(無)"} ${e.constant ? "[常駐]" : ""} ${e.position === 0 || e.position === "before_char" ? "(前置)" : "(後置)"}`);
     return { name: "列出世界書", success: true, data: `世界書 ${name} 共 ${book.entries.length} 條詞條：\n${lines.join("\n")}` };
 }
 
 async function handleReadWorldbookEntry(args: Record<string, unknown>): Promise<ToolResult> {
     const { loadWorldBooks } = await import("./settings-storage");
-    const books = loadWorldBooks();
-    const book = books.find((b) => b.name === args.worldbook);
-    if (!book) return { name: "讀取詞條", success: false, error: `找不到世界書：${args.worldbook}` };
-    const entry = book.entries?.find((e) => e.comment === args.entryComment || e.uid === args.entryComment);
-    if (!entry) return { name: "讀取詞條", success: false, error: `找不到詞條：${args.entryComment}` };
+    const books = worldbooksForModel(loadWorldBooks());
+    const found = findWorldbook(books, args.worldbook);
+    if (found.error) return { name: "讀取詞條", success: false, error: found.error };
+    const book = found.book;
+    if (!book) return { name: "讀取詞條", success: false, error: `找不到世界書：${args.worldbook}${NO_ENTRY_NOTE}` };
+    // uid 優先，免得別條的備註剛好寫成這個 uid
+    let entry = book.entries?.find((e) => e.uid === args.entryComment);
+    if (!entry) {
+        const same = (book.entries || []).filter((e) => e.comment === args.entryComment);
+        if (same.length > 1) return { name: "讀取詞條", success: false, error: `有 ${same.length} 條詞條備註相同，entryComment 改填 uid：${same.map((e) => e.uid).join("、")}` };
+        entry = same[0];
+    }
+    if (!entry) return { name: "讀取詞條", success: false, error: `找不到詞條：${args.entryComment}${NO_ENTRY_NOTE}` };
     const parts: string[] = [];
     parts.push(`uid: ${entry.uid}`);
     parts.push(`comment: ${entry.comment || ""}`);
     parts.push(`key: ${entry.key || ""}`);
     parts.push(`constant: ${entry.constant}`);
     parts.push(`position: ${entry.position}`);
+    if (entry.disable) parts.push("disable: true（已停用）");
+    if (entry.scenes) parts.push(`scenes（只在這些場合用）: ${entry.scenes.join("、")}`);
+    if (entry.probability !== undefined) parts.push(`probability（啟用機率）: 機率：${entry.probability}${entry.useProbability === false ? "（未啟用機率判定）" : ""}`);
+    if (entry.scanDepth !== undefined) parts.push(`scanDepth（掃描深度）: 掃描深度：${entry.scanDepth}`);
+    if (entry.keySecondary) parts.push(`keySecondary（次要關鍵字）: ${entry.keySecondary}\nkeyLogic: ${["含任一", "不含全部", "不含任一", "含全部"][entry.keyLogic ?? 0]}`);
     parts.push(`content:\n${entry.content || ""}`);
     return { name: "讀取詞條", success: true, data: parts.join("\n") };
 }
@@ -2535,10 +2653,19 @@ async function handleReadWorldbookEntry(args: Record<string, unknown>): Promise<
 async function handleCreateWorldbookEntry(args: Record<string, unknown>): Promise<ToolResult> {
     const { loadWorldBooks, saveWorldBooks, createWorldBook } = await import("./settings-storage");
     const books = loadWorldBooks();
-    let bookIdx = books.findIndex((b) => b.name === args.worldbook);
+    const bookName = textArg(args.worldbook);
+    if (!bookName) return { name: "建立詞條", success: false, error: "worldbook 不能為空" };
+    if (!textArg(args.content)) return { name: "建立詞條", success: false, error: "content 不能為空" };
+    const constant = args.constant === undefined || args.constant === null ? false : parseFlag(args.constant);
+    if (constant === null) return { name: "建立詞條", success: false, error: "constant 只能是 true 或 false" };
+    const position = args.position === undefined || args.position === null || args.position === "" ? 0 : parseEntryPosition(args.position);
+    if (position === null) return { name: "建立詞條", success: false, error: BAD_POSITION };
+    if (!constant && !textArg(args.key)) return { name: "建立詞條", success: false, error: "非常駐詞條要有 key，否則永遠不會觸發" };
+    const found = findWorldbook(books, bookName);
+    if (found.error) return { name: "建立詞條", success: false, error: found.error };
+    let bookIdx = found.book ? books.indexOf(found.book) : -1;
     if (bookIdx < 0) {
-        const newBook = createWorldBook(args.worldbook as string);
-        books.push(newBook);
+        books.push(createWorldBook(bookName));
         bookIdx = books.length - 1;
     }
     const book = { ...books[bookIdx] };
@@ -2549,8 +2676,8 @@ async function handleCreateWorldbookEntry(args: Record<string, unknown>): Promis
         comment: args.comment as string,
         use_regex: false,
         disable: false,
-        constant: (args.constant as boolean) ?? false,
-        position: numberOption(args.position, 0),
+        constant,
+        position,
         insertion_order: 100,
         role: 0,
     };
@@ -2558,27 +2685,38 @@ async function handleCreateWorldbookEntry(args: Record<string, unknown>): Promis
     book.updatedAt = Date.now();
     books[bookIdx] = book;
     saveWorldBooks(books);
-    return { name: "建立詞條", success: true, data: `已在《${args.worldbook}》建立詞條「${args.comment}」(uid: ${newEntry.uid})` };
+    return { name: "建立詞條", success: true, data: `已在《${book.name}》建立詞條「${args.comment}」(uid: ${newEntry.uid})` };
 }
 
 async function handleUpdateWorldbookEntry(args: Record<string, unknown>): Promise<ToolResult> {
     const { loadWorldBooks, saveWorldBooks } = await import("./settings-storage");
     const books = loadWorldBooks();
-    const bookIdx = books.findIndex((b) => b.name === args.worldbook);
-    if (bookIdx < 0) return { name: "更新詞條", success: false, error: `找不到世界書：${args.worldbook}` };
+    const found = findWorldbook(books, args.worldbook);
+    if (!found.book) return { name: "更新詞條", success: false, error: found.error || `找不到世界書：${args.worldbook}` };
+    const bookIdx = books.indexOf(found.book);
     const book = { ...books[bookIdx] };
     const entries = [...(book.entries || [])];
-    const entryIdx = entries.findIndex((e) => e.uid === args.entryUid);
-    if (entryIdx < 0) return { name: "更新詞條", success: false, error: `找不到詞條 uid：${args.entryUid}` };
+    const matches = entries.filter((e) => e.uid === args.entryUid && !e.hiddenFromChar);
+    if (matches.length === 0) return { name: "更新詞條", success: false, error: `找不到詞條 uid：${args.entryUid}${NO_ENTRY_NOTE}` };
+    if (matches.length > 1) return { name: "更新詞條", success: false, error: DUPLICATE_UID };
+    const entryIdx = entries.indexOf(matches[0]);
     const entry = { ...entries[entryIdx] };
     const field = args.field as string;
     const value = args.value as string;
     if (field === "key") entry.key = value;
-    else if (field === "content") entry.content = value;
-    else if (field === "comment") entry.comment = value;
-    else if (field === "constant") entry.constant = value === "true";
-    else if (field === "position") entry.position = parseInt(value, 10) || 0;
-    else return { name: "更新詞條", success: false, error: `不支援的欄位：${field}` };
+    else if (field === "content") {
+        if (!textArg(value)) return { name: "更新詞條", success: false, error: "content 不能為空" };
+        entry.content = value;
+    } else if (field === "comment") entry.comment = value;
+    else if (field === "constant") {
+        const constant = parseFlag(value);
+        if (constant === null) return { name: "更新詞條", success: false, error: "constant 只能是 true 或 false" };
+        entry.constant = constant;
+    } else if (field === "position") {
+        const position = parseEntryPosition(value);
+        if (position === null) return { name: "更新詞條", success: false, error: BAD_POSITION };
+        entry.position = position;
+    } else return { name: "更新詞條", success: false, error: `不支援的欄位：${field}` };
     entries[entryIdx] = entry;
     book.entries = entries;
     book.updatedAt = Date.now();
@@ -2587,15 +2725,19 @@ async function handleUpdateWorldbookEntry(args: Record<string, unknown>): Promis
     return { name: "更新詞條", success: true, data: `已更新詞條 ${args.entryUid} 的 ${field}` };
 }
 
+const DUPLICATE_UID = "這本書裡有好幾條詞條用了同一個 uid，分不出是哪一條，請使用者到世界書裡調整";
+
 async function handleDeleteWorldbookEntry(args: Record<string, unknown>): Promise<ToolResult> {
     const { loadWorldBooks, saveWorldBooks } = await import("./settings-storage");
     const books = loadWorldBooks();
-    const bookIdx = books.findIndex((b) => b.name === args.worldbook);
-    if (bookIdx < 0) return { name: "刪除詞條", success: false, error: `找不到世界書：${args.worldbook}` };
+    const found = findWorldbook(books, args.worldbook);
+    if (!found.book) return { name: "刪除詞條", success: false, error: found.error || `找不到世界書：${args.worldbook}` };
+    const bookIdx = books.indexOf(found.book);
     const book = { ...books[bookIdx] };
+    if ((book.entries || []).filter((e) => e.uid === args.entryUid && !e.hiddenFromChar).length > 1) return { name: "刪除詞條", success: false, error: DUPLICATE_UID };
     const before = book.entries?.length || 0;
-    book.entries = (book.entries || []).filter((e) => e.uid !== args.entryUid);
-    if (book.entries.length === before) return { name: "刪除詞條", success: false, error: `找不到詞條 uid：${args.entryUid}` };
+    book.entries = (book.entries || []).filter((e) => e.uid !== args.entryUid || e.hiddenFromChar);
+    if (book.entries.length === before) return { name: "刪除詞條", success: false, error: `找不到詞條 uid：${args.entryUid}${NO_ENTRY_NOTE}` };
     book.updatedAt = Date.now();
     books[bookIdx] = book;
     saveWorldBooks(books);
@@ -2607,21 +2749,19 @@ async function handleDeleteWorldbookEntry(args: Record<string, unknown>): Promis
 async function resolveCharacterIdByName(name: string): Promise<{ id: string; name: string } | null> {
     const { loadCharacters } = await import("./character-storage");
     const chars = loadCharacters();
-    const exact = chars.find((c) => c.name === name);
-    if (exact) return { id: exact.id, name: exact.name };
-    const fuzzy = chars.find((c) => c.name && c.name.includes(name));
-    if (fuzzy) return { id: fuzzy.id, name: fuzzy.name };
-    return null;
+    const key = name.trim();
+    const found = chars.find((c) => c.id === key) ?? matchByName(chars, key, [(c) => c.name || ""]).item;
+    return found ? { id: found.id, name: found.name } : null;
 }
 
-async function resolveCharacterWorldIdByName(name: string): Promise<{ id: string; name: string; isDefault: boolean } | null> {
+/** exact：刪除這種收不回的動作只認完整名稱或 id */
+async function resolveCharacterWorldIdByName(name: string, exact = false): Promise<{ id: string; name: string; isDefault: boolean } | null> {
     const { loadCharacterWorldGroups, DEFAULT_CHARACTER_WORLD_ID } = await import("./character-world-storage");
     const groups = loadCharacterWorldGroups();
-    const exact = groups.find((g) => g.name === name);
-    if (exact) return { id: exact.id, name: exact.name, isDefault: exact.id === DEFAULT_CHARACTER_WORLD_ID };
-    const fuzzy = groups.find((g) => g.name.includes(name));
-    if (fuzzy) return { id: fuzzy.id, name: fuzzy.name, isDefault: fuzzy.id === DEFAULT_CHARACTER_WORLD_ID };
-    return null;
+    const key = name.trim();
+    const match = matchByName(groups, key, [(g) => g.name]).item;
+    const found = groups.find((g) => g.id === key) ?? (!exact || match?.name === key ? match : undefined);
+    return found ? { id: found.id, name: found.name, isDefault: found.id === DEFAULT_CHARACTER_WORLD_ID } : null;
 }
 
 async function handleListCharacterWorlds(): Promise<ToolResult> {
@@ -2634,7 +2774,8 @@ async function handleListCharacterWorlds(): Promise<ToolResult> {
     const lines: string[] = [];
     for (const group of groups) {
         lines.push(`· ${group.name} [id: ${group.id}]${group.id === DEFAULT_CHARACTER_WORLD_ID ? "（預設世界，不可改名/刪除）" : ""}`);
-        if (group.description.trim()) lines.push(`  描述：${group.description.trim().replace(/\s+/g, " ").slice(0, 80)}`);
+        const description = group.description.trim().replace(/\s+/g, " ");
+        if (description) lines.push(`  描述：${clipText(description, 80)}${description.length > 80 ? "…（後面已截斷）" : ""}`);
         const memberNames = group.memberIds.map((id) => nameById.get(id) || id);
         lines.push(`  成員（${memberNames.length}）：${memberNames.join("、") || "（空）"}`);
         if (group.relations.length > 0) {
@@ -2647,9 +2788,10 @@ async function handleListCharacterWorlds(): Promise<ToolResult> {
 }
 
 async function handleCreateCharacterWorld(args: Record<string, unknown>): Promise<ToolResult> {
-    const { createCharacterWorldGroup } = await import("./character-world-storage");
+    const { createCharacterWorldGroup, loadCharacterWorldGroups } = await import("./character-world-storage");
     const name = typeof args.name === "string" ? args.name.trim() : "";
     if (!name) return { name: "建立世界卷宗", success: false, error: "name 不能為空" };
+    if (loadCharacterWorldGroups().some((g) => g.name.trim() === name)) return { name: "建立世界卷宗", success: false, error: `已存在同名世界卷宗「${name}」` };
     const group = createCharacterWorldGroup(name);
     return { name: "建立世界卷宗", success: true, data: `已建立世界卷宗「${group.name}」(${group.id})` };
 }
@@ -2662,6 +2804,8 @@ async function handleRenameCharacterWorld(args: Record<string, unknown>): Promis
     const world = await resolveCharacterWorldIdByName(name);
     if (!world) return { name: "重新命名世界卷宗", success: false, error: `找不到世界卷宗：${name}。用「列出世界卷宗」確認名稱。` };
     if (world.isDefault) return { name: "重新命名世界卷宗", success: false, error: "預設世界不可改名" };
+    const { loadCharacterWorldGroups } = await import("./character-world-storage");
+    if (loadCharacterWorldGroups().some((g) => g.id !== world.id && g.name.trim() === newName)) return { name: "重新命名世界卷宗", success: false, error: `已存在同名世界卷宗「${newName}」` };
     renameCharacterWorldGroup(world.id, newName);
     return { name: "重新命名世界卷宗", success: true, data: `世界卷宗「${world.name}」已改名為「${newName}」` };
 }
@@ -2679,8 +2823,8 @@ async function handleUpdateCharacterWorldDescription(args: Record<string, unknow
 async function handleDeleteCharacterWorld(args: Record<string, unknown>): Promise<ToolResult> {
     const { deleteCharacterWorldGroup } = await import("./character-world-storage");
     const name = typeof args.name === "string" ? args.name : "";
-    const world = await resolveCharacterWorldIdByName(name);
-    if (!world) return { name: "刪除世界卷宗", success: false, error: `找不到世界卷宗：${name}` };
+    const world = await resolveCharacterWorldIdByName(name, true);
+    if (!world) return { name: "刪除世界卷宗", success: false, error: `找不到世界卷宗：${name}。刪除要給完整名稱或 id，用「列出世界卷宗」確認。` };
     if (world.isDefault) return { name: "刪除世界卷宗", success: false, error: "預設世界不可刪除" };
     deleteCharacterWorldGroup(world.id);
     return { name: "刪除世界卷宗", success: true, data: `已刪除世界卷宗「${world.name}」，其成員已並回預設世界` };
@@ -2720,17 +2864,23 @@ async function handleAddCharacterRelation(args: Record<string, unknown>): Promis
     if (missing.length > 0) {
         return { name: "新增關係", success: false, error: `${missing.join("、")}不在世界「${world.name}」裡。先用「移動角色到世界」把角色移進去。` };
     }
+    if (group?.relations.some((r) => r.fromCharacterId === from.id && r.toCharacterId === to.id && r.label.trim() === label)) {
+        return { name: "新增關係", success: true, data: `這條關係本來就有，沒有重複新增：${from.name} 是 ${to.name} 的${label}（世界：${world.name}）` };
+    }
     addCharacterWorldRelation(world.id, from.id, to.id, label);
     return { name: "新增關係", success: true, data: `已新增關係：${from.name} 是 ${to.name} 的${label}（世界：${world.name}）` };
 }
 
 async function handleDeleteCharacterRelation(args: Record<string, unknown>): Promise<ToolResult> {
-    const { deleteCharacterWorldRelation } = await import("./character-world-storage");
+    const { deleteCharacterWorldRelation, loadCharacterWorldGroups } = await import("./character-world-storage");
     const worldName = typeof args.worldName === "string" ? args.worldName : "";
     const relationId = typeof args.relationId === "string" ? args.relationId : "";
     if (!relationId) return { name: "刪除關係", success: false, error: "缺少 relationId，先用「列出世界卷宗」取得" };
     const world = await resolveCharacterWorldIdByName(worldName);
     if (!world) return { name: "刪除關係", success: false, error: `找不到世界卷宗：${worldName}` };
+    if (!loadCharacterWorldGroups().find((g) => g.id === world.id)?.relations.some((r) => r.id === relationId)) {
+        return { name: "刪除關係", success: false, error: `世界「${world.name}」裡沒有關係 ${relationId}` };
+    }
     deleteCharacterWorldRelation(world.id, relationId);
     return { name: "刪除關係", success: true, data: `已刪除世界「${world.name}」中的關係 ${relationId}` };
 }
@@ -2767,14 +2917,27 @@ function createPresetPromptIdentifier(name: string, requested: unknown, existing
     return candidate;
 }
 
-function rebuildPresetPromptOrder(prompts: Prompt[], previousOrder: Array<{ identifier: string; enabled: boolean }> | undefined) {
-    const previousEnabled = new Map((previousOrder || []).map((entry) => [entry.identifier, entry.enabled]));
-    return prompts
-        .filter((prompt) => prompt.identifier)
-        .map((prompt) => ({
-            identifier: prompt.identifier,
-            enabled: previousEnabled.get(prompt.identifier) ?? prompt.enabled,
-        }));
+/** 只增不重排：原本的順序和開關照舊，新條目插在指定那條後面 */
+function insertPresetPromptOrder(prompts: Prompt[], previousOrder: Array<{ identifier: string; enabled: boolean }> | undefined, added: Prompt, after: string | undefined) {
+    const ids = new Set(prompts.map((prompt) => prompt.identifier));
+    const order = (previousOrder || []).filter((entry) => ids.has(entry.identifier));
+    const listed = new Set(order.map((entry) => entry.identifier));
+    for (const prompt of prompts) {
+        if (prompt !== added && prompt.identifier && !listed.has(prompt.identifier)) order.push({ identifier: prompt.identifier, enabled: prompt.enabled ?? true });
+    }
+    const at = after ? order.findIndex((entry) => entry.identifier === after) : -1;
+    order.splice(at < 0 ? order.length : at + 1, 0, { identifier: added.identifier, enabled: added.enabled ?? true });
+    return order;
+}
+
+const PROMPT_ROLES = ["system", "user", "assistant"];
+
+/** ◇ 開頭的是系統佔位條目：名字要認得、同一個預設不能放兩次 */
+function presetMarkerError(name: string, usedIds: Set<string>): string {
+    if (!name.startsWith("◇ ")) return "";
+    const id = MARKER_NAMES[name];
+    if (!id) return `沒有「${name}」這個標記位，可用：${Object.keys(MARKER_NAMES).join("、")}`;
+    return usedIds.has(id) ? `這個預設已經有「${name}」了` : "";
 }
 
 async function handleListPresets(): Promise<ToolResult> {
@@ -2782,7 +2945,8 @@ async function handleListPresets(): Promise<ToolResult> {
     const presets = loadPresets();
     if (presets.length === 0) return { name: "列出預設", success: true, data: "（沒有預設）" };
     const lines = presets.map((p) => {
-        const featureTag = (p.prompts || []).some((x) => (x as Record<string, unknown>).featureTag);
+        // 通用型：條目標了劇情以外的適用範圍
+        const featureTag = (p.prompts || []).some((x) => x.featureTag || (x.tags || []).some((tag) => !tag.startsWith("story")));
         return `· ${p.name}${p.builtIn ? "（內建）" : ""} — ${featureTag ? "通用型" : "劇情型"} [id: ${p.id}]`;
     });
     return { name: "列出預設", success: true, data: `共 ${presets.length} 個預設：\n${lines.join("\n")}` };
@@ -2791,8 +2955,9 @@ async function handleListPresets(): Promise<ToolResult> {
 async function handleReadPreset(args: Record<string, unknown>): Promise<ToolResult> {
     const { loadPresets } = await loadPresetStorage();
     const presets = loadPresets();
-    const preset = presets.find((p) => p.name === args.name || p.name.includes(args.name as string));
-    if (!preset) return { name: "讀取預設", success: false, error: `找不到預設：${args.name}` };
+    const { item, many } = matchByName(presets, textArg(args.name), [(p) => p.name]);
+    const preset = item ?? many.find((p) => p.name === textArg(args.name));
+    if (!preset) return { name: "讀取預設", success: false, error: many.length ? `有好幾個預設符合「${args.name}」，改填完整名稱：${many.map((p) => p.name).join("、")}` : `找不到預設：${args.name}` };
     const parts: string[] = [];
     parts.push(`id: ${preset.id}`);
     parts.push(`name: ${preset.name}`);
@@ -2812,7 +2977,7 @@ async function handleReadPreset(args: Record<string, unknown>): Promise<ToolResu
         if (p.role && p.role !== "system") segs.push(`role=${p.role}`);
         // 摘要：僅前 100 字
         if (p.content) {
-            const snippet = p.content.replace(/\s+/g, " ").slice(0, 100);
+            const snippet = clipText(p.content.replace(/\s+/g, " "), 100);
             segs.push(`— ${snippet}${p.content.length > 100 ? "..." : ""}`);
         } else if (!p.marker) {
             segs.push("(無內容)");
@@ -2857,13 +3022,15 @@ async function handleCreateStoryPreset(args: Record<string, unknown>): Promise<T
     const newPreset = createPreset(args.name as string);
     newPreset.description = (args.description as string) || "";
 
+    const usedIds = new Set<string>();
     for (let i = 0; i < promptInputs.length; i++) {
         const input = promptInputs[i];
-        const name = input.name as string;
+        const name = textArg(input.name);
         const isMarker = name.startsWith("◇ ");
-        const identifier = isMarker && MARKER_NAMES[name]
-            ? MARKER_NAMES[name]
-            : (input.identifier as string) || name.replace(/[^\w一-鿿]/g, "").slice(0, 30) || `prompt_${i}`;
+        const markerError = presetMarkerError(name, usedIds);
+        if (markerError) return { name: "建立劇情預設", success: false, error: markerError };
+        const identifier = createPresetPromptIdentifier(name, isMarker ? undefined : input.identifier, usedIds);
+        usedIds.add(identifier);
         const prompt = {
             identifier,
             name,
@@ -2913,8 +3080,9 @@ async function handleCloneBuiltinPreset(args: Record<string, unknown>): Promise<
 async function handleDuplicatePreset(args: Record<string, unknown>): Promise<ToolResult> {
     const { loadPresets, savePresetsAsync } = await loadPresetStorage();
     const presets = loadPresets();
-    const source = presets.find((p) => p.name === args.sourceName || p.name.includes(args.sourceName as string));
-    if (!source) return { name: "複製預設", success: false, error: `找不到源預設：${args.sourceName}` };
+    const { item, many } = matchByName(presets, textArg(args.sourceName), [(p) => p.name]);
+    const source = item ?? many.find((p) => p.name === textArg(args.sourceName));
+    if (!source) return { name: "複製預設", success: false, error: many.length ? `有好幾個預設符合「${args.sourceName}」，改填完整名稱：${many.map((p) => p.name).join("、")}` : `找不到源預設：${args.sourceName}` };
     const newName = args.newName as string;
     if (presets.find((p) => p.name === newName)) return { name: "複製預設", success: false, error: `已存在同名預設：${newName}` };
     const copy = JSON.parse(JSON.stringify(source)) as typeof source;
@@ -2942,6 +3110,9 @@ async function handleAddPresetPrompt(args: Record<string, unknown>): Promise<Too
     const preset = { ...presets[idx], prompts: [...(presets[idx].prompts || [])] };
     const existingIds = new Set(preset.prompts.map((prompt) => prompt.identifier).filter(Boolean));
     const isMarker = name.startsWith("◇ ");
+    const markerError = presetMarkerError(name, existingIds);
+    if (markerError) return { name: "新增預設條目", success: false, error: markerError };
+    if (args.role && !PROMPT_ROLES.includes(args.role as string)) return { name: "新增預設條目", success: false, error: `role 只能是 ${PROMPT_ROLES.join("/")}` };
     const content = isMarker ? "" : (typeof args.content === "string" ? args.content : "");
     const enabled = typeof args.enabled === "boolean" ? args.enabled : true;
     const prompt: Prompt = {
@@ -2962,16 +3133,16 @@ async function handleAddPresetPrompt(args: Record<string, unknown>): Promise<Too
         if (tags.length > 0) prompt.tags = tags;
     }
 
-    const insertAfterIndex = typeof args.insertAfterIndex === "number" && Number.isFinite(args.insertAfterIndex)
-        ? Math.trunc(args.insertAfterIndex)
-        : null;
-    if (insertAfterIndex !== null && insertAfterIndex >= 0 && insertAfterIndex < preset.prompts.length) {
-        preset.prompts.splice(insertAfterIndex + 1, 0, prompt);
-    } else {
-        preset.prompts.push(prompt);
+    const rawAfter = args.insertAfterIndex;
+    const insertAfterIndex = rawAfter === undefined || rawAfter === null ? null : Number(String(rawAfter).trim() || NaN);
+    if (insertAfterIndex !== null && !(Number.isInteger(insertAfterIndex) && insertAfterIndex >= 0 && insertAfterIndex < preset.prompts.length)) {
+        return { name: "新增預設條目", success: false, error: `insertAfterIndex 要是 0～${preset.prompts.length - 1} 的整數；要加在最後就不要傳` };
     }
+    const after = insertAfterIndex === null ? undefined : preset.prompts[insertAfterIndex].identifier;
+    if (insertAfterIndex !== null) preset.prompts.splice(insertAfterIndex + 1, 0, prompt);
+    else preset.prompts.push(prompt);
 
-    preset.prompt_order = rebuildPresetPromptOrder(preset.prompts, preset.prompt_order);
+    preset.prompt_order = insertPresetPromptOrder(preset.prompts, preset.prompt_order, prompt, after);
     preset.updatedAt = Date.now();
     presets[idx] = preset;
     await savePresetsAsync(presets);
@@ -2987,14 +3158,23 @@ async function handleUpdatePresetPrompt(args: Record<string, unknown>): Promise<
     if (idx < 0) return { name: "更新預設條目", success: false, error: `找不到預設 id：${args.presetId}` };
     const preset = { ...presets[idx], prompts: [...presets[idx].prompts] };
     const promptIdx = args.promptIndex as number;
-    if (promptIdx < 0 || promptIdx >= preset.prompts.length) return { name: "更新預設條目", success: false, error: `promptIndex 越界（共 ${preset.prompts.length} 條）` };
+    if (!Number.isInteger(Number(promptIdx)) || promptIdx < 0 || promptIdx >= preset.prompts.length) return { name: "更新預設條目", success: false, error: `promptIndex 越界（共 ${preset.prompts.length} 條）` };
     const prompt = { ...preset.prompts[promptIdx] };
     const field = args.field as string;
     const value = args.value as string;
     if (field === "name") prompt.name = value;
-    else if (field === "role") prompt.role = value as "system" | "user" | "assistant";
-    else if (field === "content") prompt.content = value;
-    else if (field === "identifier") prompt.identifier = value;
+    else if (field === "role") {
+        if (!PROMPT_ROLES.includes(value)) return { name: "更新預設條目", success: false, error: `role 只能是 ${PROMPT_ROLES.join("/")}` };
+        prompt.role = value as "system" | "user" | "assistant";
+    } else if (field === "content") prompt.content = value;
+    else if (field === "identifier") {
+        const next = textArg(value);
+        if (!next) return { name: "更新預設條目", success: false, error: "identifier 不能為空" };
+        if (preset.prompts.some((p, i) => i !== Number(promptIdx) && p.identifier === next)) return { name: "更新預設條目", success: false, error: `identifier「${next}」已經有別的條目在用` };
+        // 順序表跟著改名，位置和開關不變
+        preset.prompt_order = preset.prompt_order?.map((entry) => entry.identifier === prompt.identifier ? { ...entry, identifier: next } : entry);
+        prompt.identifier = next;
+    }
     else return { name: "更新預設條目", success: false, error: `不支援的欄位：${field}` };
     preset.prompts[promptIdx] = prompt;
     preset.updatedAt = Date.now();
@@ -3009,7 +3189,12 @@ async function handleUpdatePresetInfo(args: Record<string, unknown>): Promise<To
     const idx = presets.findIndex((p) => p.id === args.presetId);
     if (idx < 0) return { name: "更新預設資訊", success: false, error: `找不到預設 id：${args.presetId}` };
     const preset = { ...presets[idx] };
-    if (args.name !== undefined) preset.name = args.name as string;
+    if (args.name !== undefined) {
+        const name = textArg(args.name);
+        if (!name) return { name: "更新預設資訊", success: false, error: "name 不能為空" };
+        if (presets.some((p, i) => i !== idx && p.name === name)) return { name: "更新預設資訊", success: false, error: `已存在同名預設：${name}` };
+        preset.name = name;
+    }
     if (args.description !== undefined) preset.description = args.description as string;
     preset.updatedAt = Date.now();
     presets[idx] = preset;
@@ -3030,8 +3215,9 @@ async function handleListRegexGroups(): Promise<ToolResult> {
 async function handleReadRegexGroup(args: Record<string, unknown>): Promise<ToolResult> {
     const { loadRegexes } = await import("./settings-storage");
     const groups = loadRegexes();
-    const group = groups.find((g) => g.name === args.name || g.name.includes(args.name as string));
-    if (!group) return { name: "讀取正則組", success: false, error: `找不到正則組：${args.name}` };
+    const { item, many } = matchByName(groups, textArg(args.name), [(g) => g.name]);
+    const group = item ?? many.find((g) => g.name === textArg(args.name));
+    if (!group) return { name: "讀取正則組", success: false, error: many.length ? `有好幾個正則組符合「${args.name}」，改填完整名稱：${many.map((g) => g.name).join("、")}` : `找不到正則組：${args.name}` };
     const lines: string[] = [`id: ${group.id}`, `name: ${group.name}`, `rules:`];
     (group.rules || []).forEach((r) => {
         lines.push(`  [${r.id}] ${r.disabled ? "❌" : "✅"} ${r.scriptName}`);
@@ -3089,12 +3275,34 @@ function normalizeRegexDepth(value: unknown): number | undefined {
     return undefined;
 }
 
+/** 只檢查有給的欄位（新規則要先補齊 tags 和 findRegex）；回傳錯在哪，沒錯回空字串 */
+async function regexRuleError(rule: Record<string, unknown>): Promise<string> {
+    if ("tags" in rule) {
+        const tags = Array.isArray(rule.tags) ? rule.tags.map((tag) => String(tag).trim()) : String(rule.tags ?? "").split(/[\s,，、/]+/);
+        const scopes = [["chat", "聊天"], ["group_chat", "群聊"], ["story", "劇情", "故事", "故事模式"], ["offline", "線下"]]
+            .filter((words) => words.some((word) => tags.includes(word))).length;
+        if (scopes > 1 || (scopes === 0 && !tags.includes("text"))) return "tags 是必填的適用範圍，聊天、群聊、劇情、線下四選一";
+    }
+    if ("findRegex" in rule) {
+        const { regexFromString } = await import("./llm-prompt-assembler");
+        if (!textArg(rule.findRegex) || !regexFromString(String(rule.findRegex))) return `findRegex 不是可用的正則：${rule.findRegex ?? ""}`;
+    }
+    const min = normalizeRegexDepth(rule.minDepth);
+    const max = normalizeRegexDepth(rule.maxDepth);
+    if (min !== undefined && max !== undefined && min >= 0 && max >= 0 && min > max) return `minDepth（${min}）比 maxDepth（${max}）大，沒有訊息會符合`;
+    return "";
+}
+
 async function handleCreateRegexGroup(args: Record<string, unknown>): Promise<ToolResult> {
     const { loadRegexes, saveRegexes, createRegexGroup } = await import("./settings-storage");
     const groups = loadRegexes();
     if (groups.find((g) => g.name === args.name)) return { name: "建立正則組", success: false, error: "已存在同名正則組" };
     const newGroup = createRegexGroup(args.name as string);
     const rules = (args.rules as Array<Record<string, unknown>>) || [];
+    for (const rule of rules) {
+        const error = await regexRuleError({ ...rule, tags: rule.tags, findRegex: rule.findRegex });
+        if (error) return { name: "建立正則組", success: false, error };
+    }
     newGroup.rules = rules.map(normalizeRule) as typeof newGroup.rules;
     groups.push(newGroup);
     saveRegexes(groups);
@@ -3107,7 +3315,10 @@ async function handleAddRegexRule(args: Record<string, unknown>): Promise<ToolRe
     const idx = groups.findIndex((g) => g.name === args.groupName);
     if (idx < 0) return { name: "新增正則規則", success: false, error: `找不到正則組：${args.groupName}` };
     const group = { ...groups[idx], rules: [...(groups[idx].rules || [])] };
-    const newRule = normalizeRule(args.rule as Record<string, unknown>);
+    const rule = args.rule as Record<string, unknown>;
+    const error = await regexRuleError({ ...rule, tags: rule?.tags, findRegex: rule?.findRegex });
+    if (error) return { name: "新增正則規則", success: false, error };
+    const newRule = normalizeRule(rule);
     group.rules.push(newRule as typeof group.rules[number]);
     group.updatedAt = Date.now();
     groups[idx] = group;
@@ -3124,6 +3335,12 @@ async function handleUpdateRegexRule(args: Record<string, unknown>): Promise<Too
     const ruleIdx = group.rules.findIndex((r) => r.id === args.ruleId);
     if (ruleIdx < 0) return { name: "更新正則規則", success: false, error: `找不到規則 id：${args.ruleId}` };
     const updates = { ...(args.updates as Record<string, unknown>) };
+    const depthChanged = "minDepth" in updates || "maxDepth" in updates;
+    const error = await regexRuleError({
+        ...updates,
+        ...(depthChanged ? { minDepth: "minDepth" in updates ? updates.minDepth : group.rules[ruleIdx].minDepth, maxDepth: "maxDepth" in updates ? updates.maxDepth : group.rules[ruleIdx].maxDepth } : {}),
+    });
+    if (error) return { name: "更新正則規則", success: false, error };
     if ("substituteRegex" in updates) updates.substituteRegex = numberOption(updates.substituteRegex, 0);
     if ("tags" in updates) updates.tags = normalizeMascotRegexRuleTags(updates.tags);
     if ("minDepth" in updates) updates.minDepth = normalizeRegexDepth(updates.minDepth);
@@ -3213,10 +3430,12 @@ async function handleListWidgetCatalog(): Promise<ToolResult> {
     return { name: "列出元件目錄", success: true, data: lines.join("\n") };
 }
 
+const PAGE_RULE = "page 只能是 1～9 的整數";
+
 async function handleReadDesktopLayout(args: Record<string, unknown>): Promise<ToolResult> {
     const deps = await widgetToolDeps();
-    const page = numberOption(args.page, 1);
-    if (page < 1 || page > 9) return { name: "檢視桌面佈局", success: false, error: `頁碼不合法：${page}` };
+    const page = parseDesktopPage(args.page);
+    if (page === null) return { name: "檢視桌面佈局", success: false, error: `頁碼不合法：${args.page}。${PAGE_RULE}` };
     const widgets = deps.storage.loadWidgets();
     const grid = deps.storage.buildOccupancyGrid(desktopPageIcons(deps, page), widgets, page);
     const lines: string[] = [];
@@ -3261,8 +3480,10 @@ async function handleCreateDiyWidget(args: Record<string, unknown>): Promise<Too
 
     const autoPlace = args.autoPlace !== false;
     let placement = "未上桌（autoPlace=false）。之後可用「擺放元件」擺上桌面。";
-    if (autoPlace) {
-        const page = numberOption(args.page, 1);
+    const page = parseDesktopPage(args.page);
+    if (autoPlace && page === null) {
+        placement = `模板已建立，但頁碼不合法（${args.page}），沒擺上桌面。${PAGE_RULE}`;
+    } else if (autoPlace && page !== null) {
         const spot = resolveWidgetSpot(deps, size, page);
         if (spot.ok) {
             const widgets = deps.storage.placeWidget(deps.storage.loadWidgets(), {
@@ -3288,6 +3509,7 @@ async function handleUpdateDiyWidget(args: Record<string, unknown>): Promise<Too
 
     const target = { ...templates[idx] };
     const changed: string[] = [];
+    if (target.mode !== "code" && textArg(args.htmlString)) return { name: "更新DIY元件", success: false, error: "這個模板是圖片模式，改 HTML 不會有任何效果；要用 HTML 請另外「建立DIY元件」" };
     if (typeof args.name === "string" && args.name.trim()) { target.name = args.name.trim(); changed.push("名稱"); }
     if (typeof args.htmlString === "string" && args.htmlString.trim()) {
         if (args.htmlString.length > DIY_HTML_MAX_LENGTH) return { name: "更新DIY元件", success: false, error: `htmlString 過長（上限 ${DIY_HTML_MAX_LENGTH}）` };
@@ -3363,7 +3585,8 @@ async function handlePlaceWidget(args: Record<string, unknown>): Promise<ToolRes
         label = entry.name;
     }
 
-    const page = numberOption(args.page, 1);
+    const page = parseDesktopPage(args.page);
+    if (page === null) return { name: "擺放元件", success: false, error: `頁碼不合法：${args.page}。${PAGE_RULE}` };
     const row = typeof args.row === "number" ? args.row : undefined;
     const col = typeof args.col === "number" ? args.col : undefined;
     const spot = resolveWidgetSpot(deps, size, page, row, col);
@@ -3412,6 +3635,9 @@ async function handleRemoveDiyWidget(args: Record<string, unknown>): Promise<Too
 async function handleNavigate(args: Record<string, unknown>): Promise<ToolResult> {
     const page = args.page as string;
     const subpage = args.subpage as string | undefined;
+    const { ICONS } = await import("./desktop-config");
+    const pages = ["desktop", ...NAVIGATE_SCHEMA.properties.page.enum];
+    if (!pages.includes(page) && !Object.prototype.hasOwnProperty.call(ICONS, page)) return { name: "導航", success: false, error: `沒有「${page}」這個頁面。可用：${NAVIGATE_SCHEMA.properties.page.enum.join("/")}` };
     const { mascotNavigate } = await import("./mascot-events");
     mascotNavigate(page, subpage);
     return { name: "導航", success: true, data: `已跳轉到 ${page}${subpage ? `:${subpage}` : ""}` };
