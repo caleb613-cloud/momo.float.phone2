@@ -40,8 +40,11 @@ export const PREV_GROUP_ORDER_VARY_RULE = "- **連續輪次的發言順序不得
 export const GROUP_ORDER_VARY_RULE = `${PREV_GROUP_ORDER_VARY_RULE.replace(/。$/, "；")}例外：{{user}}點名的人，或只有一個人看得到、聽得到、答得出來時，就由那個人接著回，可以連續幾輪都先開口，也可以整輪只有那個人說話，這時不必為了換順序找別人插話。`;
 export const PREV_GROUP_QUESTION_RULE = "- 當{{user}}丟擲問題的時候，不要所有人都回應，有人回應，有人接話/諷刺/調侃/捧場。";
 export const GROUP_QUESTION_RULE = "- {{user}}問問題時，不要所有人都回應；誰回、誰接話、誰不出聲，照各自的人設和彼此的關係。";
-export const GROUP_LENGTH_RULE =
+/** 上一版出廠原文：逐字相同才換新 */
+export const PREV_GROUP_LENGTH_RULE =
     "- 每則訊息的長短照當下情境和各自的人設：群聊裡短訊息常見，一兩個字也可以；有話要說時寫長一點也行，不必硬拆成很短的句子，也不必刻意湊長。";
+export const GROUP_LENGTH_RULE =
+    "- 每則訊息的長短、每個人傳幾則，照各自當下的心情、忙不忙和人設：群聊裡短訊息常見，一兩個字也可以；事情重要或真的有話要說時，偶爾可以有一則長的，禁止每次長篇；不必硬拆成很短的句子，也不必刻意湊長。";
 /** 上一版出廠原文：逐字相同才換新 */
 const PREV_GROUP_REALISTIC_RULE = "- 貼近角色真實的樣子：不要油膩霸總、不要生硬做作，互動要像真實生活裡會發生的。";
 export const GROUP_REALISTIC_RULE = `${PREV_GROUP_REALISTIC_RULE}吃的、喝的、禮物、隨身物品照各自的習慣、季節和場合選，禁止幾輪都用同一種。`;
@@ -200,6 +203,7 @@ const LEGACY_GROUP_RULES: ReadonlyArray<readonly [string, string | null]> = [
     ["- Do not output the time. The system will handle time display automatically.", GROUP_NO_TIME_RULE],
     ["- 輕鬆、幽默、有趣、有梗，碎片化、口語化", GROUP_TONE_RULE],
     [PREV_GROUP_TENSION_RULE, GROUP_TENSION_RULE],
+    [PREV_GROUP_LENGTH_RULE, GROUP_LENGTH_RULE],
     [PREV_GROUP_REALISTIC_RULE, GROUP_REALISTIC_RULE],
     [PREV2_GROUP_TONE_RULE, GROUP_TONE_RULE],
     [PREV2_GROUP_CALL_VOICE_RULE, GROUP_CALL_VOICE_RULE],
@@ -380,11 +384,17 @@ export function adaptPhotoFactoryText(content: string): string {
 // ── 語音條：說話要像在錄音，不寫成書面句子 ──────────
 const LEGACY_PRIVATE_VOICE_FORMAT = "【格式】[語音條:語音內容文字]（只寫說出口的話，禁止任何形式的動作描寫）";
 const LEGACY_GROUP_VOICE_FORMAT = "【格式】[角色名]: [語音條:語音內容文字]（只寫說出口的話，禁止任何形式的動作描寫）";
-export const PRIVATE_VOICE_FORMAT = `${LEGACY_PRIVATE_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照{{char}}的個性和當下心情，禁止寫成書面句子。`;
-export const GROUP_VOICE_FORMAT = `${LEGACY_GROUP_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照這個角色的個性和當下心情，禁止寫成書面句子。`;
+const PREV_PRIVATE_VOICE_FORMAT = `${LEGACY_PRIVATE_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照{{char}}的個性和當下心情，禁止寫成書面句子。`;
+const PREV_GROUP_VOICE_FORMAT = `${LEGACY_GROUP_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照這個角色的個性和當下心情，禁止寫成書面句子。`;
+/** 照電話的講法：同一個聲音唸連著講的口語才自然，單獨一句打字的短句唸起來是平的 */
+const voiceRule = (who: string, self: string) => `這段會直接唸出聲音給${who}聽，照講電話的樣子說：一口氣連著講的純口語，想到哪說到哪，句子之間接得上，語氣詞、口頭禪、停頓照${self}的個性。長短照${self}的個性和當下心情，沒什麼好說就短，有話要說就連著說幾句；禁止每則都一樣長，禁止為了湊長度重複。禁止寫成打字聊天的短句或書面句子，禁止表情符號和換行。`;
+export const PRIVATE_VOICE_FORMAT = `${LEGACY_PRIVATE_VOICE_FORMAT}${voiceRule("{{user}}", "{{char}}")}`;
+export const GROUP_VOICE_FORMAT = `${LEGACY_GROUP_VOICE_FORMAT}${voiceRule("群裡的人", "這個角色")}`;
 const LEGACY_VOICE_LINES: ReadonlyMap<string, string> = new Map([
     [LEGACY_PRIVATE_VOICE_FORMAT, PRIVATE_VOICE_FORMAT],
+    [PREV_PRIVATE_VOICE_FORMAT, PRIVATE_VOICE_FORMAT],
     [LEGACY_GROUP_VOICE_FORMAT, GROUP_VOICE_FORMAT],
+    [PREV_GROUP_VOICE_FORMAT, GROUP_VOICE_FORMAT],
 ]);
 const CALL_MOOD_RULES: ReadonlyArray<readonly [string, string]> = [
     [PREV_VOICE_CALL_MOOD_RULE, VOICE_CALL_MOOD_RULE],

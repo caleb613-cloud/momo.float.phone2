@@ -9,6 +9,7 @@ import * as lines from "../../lib/chat-line-notes";
 import { clipText } from "../../lib/clip-text";
 import * as runs from "../../lib/generation-runs";
 import { groupVoiceQuotes } from "../../lib/story-voice-groups";
+import { quoteVoiceEmotions } from "../../lib/voice-emotion";
 import { userPronouns } from "../../lib/user-pronouns";
 import { groupSpeakBlock } from "../../lib/group-admin";
 import * as kv from "../../lib/kv-db";
@@ -393,7 +394,7 @@ test("書頁：標籤裡、強調裡、場景裡的對白都看得到，錢號�
     const { marked } = await import("marked");
     const html = (content: string, voice = true) => {
         const render = localFn("components/ui/story-html-renderer.tsx", "MarkdownSegment", {
-            groupVoiceQuotes,
+            groupVoiceQuotes, quoteVoiceEmotions,
             useMemo: (make: () => unknown) => make(), useRef: () => ({ current: null }), useEffect() {}, useLayoutEffect() {}, marked, isSafeTag: (tag: string) => /^(?:div|p|b|em|span|small|aside|br)$/i.test(tag), scopeStyles: (x: string) => x, markStyledTags: (x: string) => x,
             escapeHtmlAttribute: (x: string) => x.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"), encodeSpoken: localFn("components/ui/story-html-renderer.tsx", "encodeSpoken"), parseLegacyStoryVoiceMarker: (text: string) => ({ text }),
             exports: {}, require: () => ({ jsx: (_: unknown, p: object) => p, jsxs: (_: unknown, p: object) => p }),

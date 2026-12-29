@@ -1626,10 +1626,11 @@ export function StoryApp({ onClose }: StoryAppProps) {
     setPlayingVoiceSegmentId(segment.id);
 
     try {
-      const cacheKey = `${voiceConfig.id}:${voiceConfig.speechSpeed ?? 1}:${pieces.join("\n")}`;
+      // 換了模型、音色、音高，或旁白寫明的語氣不同：不能拿剛才那份聲音來放
+      const cacheKey = `${[voiceConfig.id, voiceConfig.speechSpeed ?? 1, voiceConfig.model, voiceConfig.defaultVoice, voiceConfig.speechPitch ?? 0, voiceConfig.languageBoost, segment.emotion].join(":")}:${pieces.join("\n")}`;
       let blob = storyVoiceCache.get(cacheKey) || null;
       if (!blob) {
-        blob = await synthesizeSpeech(pieces, voiceConfig);
+        blob = await synthesizeSpeech(pieces, voiceConfig, { emotion: segment.emotion });
         if (blob) cacheStoryVoice(cacheKey, blob);
       }
       if (requestId !== voiceRequestIdRef.current) return false;

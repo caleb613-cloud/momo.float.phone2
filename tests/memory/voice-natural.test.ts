@@ -145,7 +145,7 @@ test("真的組出來的提示詞：線上、劇情、漫卷各只有一次；�
     const character = { ...createCharacter({ name: "周遠", persona: "寡言", avatar: null, tags: [] } as never), id: "vn1" };
     const whole = (appId: string, appTags: string[]) => assemblePromptPayload({ character, history: [], preset: createBuiltinPreset(), worldBooks: [], regexes: [], userIdentity: null, appId, appTags } as never)
         .map((item: { content: unknown }) => String(item.content)).join("\n");
-    const voice = "要像真的按著錄音鍵講話", talk = "對白要像真的說出口的話", keep = "只寫說出口的話，禁止任何形式的動作描寫";
+    const voice = "照講電話的樣子說", talk = "對白要像真的說出口的話", keep = "只寫說出口的話，禁止任何形式的動作描寫";
     const chat = whole("chat", ["chat", "text"]);
     assert.deepEqual([count(chat, voice), count(chat, keep), count(chat, talk)], [1, 1, 0]);
     assert.ok(chat.includes("照周遠的個性和當下心情"));

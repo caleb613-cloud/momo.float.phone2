@@ -97,6 +97,8 @@ export type StoryVoiceSegment = {
     /** 這一組每一句，照順序 */
     pieces: string[];
     speaker?: string;
+    /** 旁白寫明了這組是怎麼說的才有（見 voice-emotion） */
+    emotion?: string;
 };
 
 /** 畫面上同一則裡的對白 → 照順序的每一組 */
@@ -105,7 +107,7 @@ export function readStoryVoiceSegments(root: ParentNode, groupId?: string): Stor
     for (const element of Array.from(root.querySelectorAll<HTMLElement>("[data-story-voice-group]"))) {
         const id = element.dataset.storyVoiceGroup, text = element.dataset.storyVoiceText;
         if (!id || !text || (groupId && id !== groupId)) continue;
-        const segment = segments.get(id) ?? { id, pieces: [], ...(element.dataset.storyVoiceSpeaker ? { speaker: decodeURIComponent(element.dataset.storyVoiceSpeaker) } : {}) };
+        const segment = segments.get(id) ?? { id, pieces: [], ...(element.dataset.storyVoiceSpeaker ? { speaker: decodeURIComponent(element.dataset.storyVoiceSpeaker) } : {}), ...(element.dataset.storyVoiceEmotion ? { emotion: element.dataset.storyVoiceEmotion } : {}) };
         segment.pieces.push(decodeURIComponent(text));
         segments.set(id, segment);
     }

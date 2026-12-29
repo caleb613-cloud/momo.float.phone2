@@ -90,7 +90,7 @@ export function buildGroupNowBlock(input: {
         .filter(item => item.text);
     for (const item of states) lines.push(`${item.name}：${item.text}`);
     if (!lines.length) return "";
-    if (states.length) lines.push("這是各成員照自己的作息大概在做什麼；誰會出現、回得快慢、語氣受不受影響，照各自人設決定。沒列到的成員照人設自己判斷。");
+    if (states.length) lines.push("這是各成員照自己的作息大概在做什麼；誰會出現、回得快慢和長短、語氣受不受影響，照各自人設決定。沒列到的成員照人設自己判斷。");
     lines.push("時間只是背景，不用每次都提。");
     return `### 此刻（群成員）\n${lines.map(l => `- ${l}`).join("\n")}`;
 }
