@@ -3,7 +3,7 @@
 // 劇情 App 的內頁：選劇本、開局、故事檔案（記下的事、他以為的、世界狀態）、結局。
 // 疊在正文上面，不拆掉正文，關掉就回到原本讀到的地方。
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { addStoryFileItem, buildStoryFile, editStoryFileItem, STORY_FILE_SECTIONS, type StoryEnding, type StoryFileEdit, type StoryFileItem, type StoryFileKind } from "@/lib/story-file";
 import { cleanScriptAnswer, rollStoryDice, STORY_PACES, STORY_SCRIPT_BOOKS, storyScriptBook, storyScriptCover, type StoryPace, type StoryScriptState } from "@/lib/story-scripts";
@@ -214,6 +214,8 @@ function WorldPage({ messages, session, hideSpoilers, onWorld }: { messages: Sto
 type Props = {
   sheet: StorySheet | null;
   onSheet: (sheet: StorySheet | null) => void;
+  /** 書頁邊緣落在哪裡，跟正文那本同一套算法 */
+  placeArt: (shell: HTMLElement) => void;
   /** 在書架上挑劇本時還沒有 */
   session?: StorySession;
   messages: StoryMessage[];
@@ -233,11 +235,22 @@ type Props = {
 };
 const nothing = () => undefined;
 
-export function StoryScriptPages({ sheet, onSheet, session, messages, cast, theme, showArt, wallpaper, style, hideSpoilers = false, onEdits = nothing, onWorld = nothing, onStart = nothing, onShelve = nothing, onContinue = nothing }: Props) {
+export function StoryScriptPages({ sheet, onSheet, placeArt, session, messages, cast, theme, showArt, wallpaper, style, hideSpoilers = false, onEdits = nothing, onWorld = nothing, onStart = nothing, onShelve = nothing, onContinue = nothing }: Props) {
   // 填到一半退出去再回來還在；關掉劇情才清
   const [drafts, setDrafts] = useState<Record<string, { answers: Record<string, string>; pace: StoryPace }>>({});
   const needsFile = sheet?.kind === "file" && sheet.tab !== "world";
   const items = useMemo(() => (needsFile ? buildStoryFile(messages, session?.fileEdits) : []), [needsFile, messages, session?.fileEdits]);
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const open = Boolean(sheet);
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    if (!open || !shell) return;
+    placeArt(shell);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => placeArt(shell));
+    observer.observe(shell);
+    return () => observer.disconnect();
+  }, [open, placeArt]);
   if (!sheet) return null;
 
   const close = () => onSheet(sheet.kind === "script" && sheet.from !== "shelf" ? { kind: "scripts" } : null);
@@ -333,6 +346,7 @@ export function StoryScriptPages({ sheet, onSheet, session, messages, cast, them
 
   return (
     <div
+      ref={shellRef}
       className={`story-app-shell story-sheet${session ? ` story-session-${session.id}` : ""}`}
       data-story-theme={theme}
       data-art={showArt ? "on" : "off"}
@@ -372,7 +386,8 @@ export function StoryScriptPages({ sheet, onSheet, session, messages, cast, them
 }
 
 function StoryPageArt({ theme, ending }: { theme: string; ending: boolean }) {
-  const [day, night] = ending ? ["/art/story-scripts/ending.webp", "/art/story-scripts/ending-dark.webp"] : ["/art/story/book.webp", "/art/story/book-dark.webp"];
-  if (theme === "night") return <ArtBackdrop src={night} darkSrc={night} />;
-  return <ArtBackdrop src={day} darkSrc={theme === "paper" ? night : undefined} />;
+  const [day, night] = ending ? ["/art/story-scripts/ending.webp", "/art/story-scripts/ending-dark.webp"] : ["/art/story/book.webp", "/art/story/book-dark-read.webp"];
+  const className = ending ? undefined : "story-book-art";
+  if (theme === "night") return <ArtBackdrop className={className} src={night} darkSrc={night} />;
+  return <ArtBackdrop className={className} src={day} darkSrc={theme === "paper" ? night : undefined} />;
 }

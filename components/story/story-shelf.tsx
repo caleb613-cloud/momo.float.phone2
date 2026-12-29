@@ -219,6 +219,7 @@ export function StoryShelf(props: Props) {
       <StoryScriptPages
         sheet={sheet}
         onSheet={setSheet}
+        placeArt={placeArt}
         messages={[]}
         theme="paper"
         showArt

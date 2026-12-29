@@ -296,19 +296,26 @@ type StoryComposerAppendRequest = {
 const STORY_GENERATION_STATUS = ["整理場景", "續寫劇情", "打磨對白", "寫入故事"];
 const STORY_BOOK_ART = "/art/story/book.webp";
 const STORY_BOOK_ART_DARK = "/art/story/book-dark-read.webp";
-/** 底圖是 1290×2795、置中鋪滿；書頁上緣在圖上的高度（白天、夜晚的書不一樣高），正文從這裡往下排 */
-const STORY_ART = { width: 1290, height: 2795, dayEdge: 246, nightEdge: 364 };
+/** 底圖是 1290×2795、置中鋪滿；書頁上緣在圖上的高度，正文從這裡往下排 */
+const STORY_ART = { width: 1290, height: 2795, dayEdge: 246 };
 /** 夜晚的書：左右、裝訂線、紙邊跟白天那張同一組數字，只有書頁上緣停在標題列正下方，標題列整條留在爐火上 */
 const STORY_NIGHT = { height: 2953, edge: 404, gap: 6 };
-/** 底圖是 center / cover：把倍率和書頁邊緣落在畫面的哪裡交給 CSS。書架、書頁共用 */
+/** 夜晚的設定、書架、目錄：舊的那張書放大到 118%，平常往上收 19.5%；書頁上緣在圖上的高度 */
+const STORY_PAPER = { zoom: 1.18, shift: 0.195, edge: 340, gap: 8 };
+/** 底圖是 center / cover：把倍率和書頁邊緣落在畫面的哪裡交給 CSS。書架、書頁、劇本頁共用 */
 function placeStoryArt(shell: HTMLElement): void {
   const scale = Math.max(shell.clientWidth / STORY_ART.width, shell.clientHeight / STORY_ART.height);
   const top = (shell.clientHeight - STORY_ART.height * scale) / 2;
   shell.style.setProperty("--story-edge-day", `${Math.round(top + STORY_ART.dayEdge * scale)}px`);
-  shell.style.setProperty("--story-edge-night", `${Math.round(top + STORY_ART.nightEdge * scale)}px`);
   const header = shell.querySelector<HTMLElement>(":scope > .story-shell-inner > .story-header");
+  const paperScale = (shell.clientWidth * STORY_PAPER.zoom) / STORY_ART.width;
+  const title = header ?? shell.querySelector<HTMLElement>(".story-settings-header");
+  const headerBottom = title ? title.offsetTop + title.offsetHeight : 0;
+  // 比較矮的螢幕書會被收得太上面，書頁上緣穿過標題：最多只收到標題列正下方
+  const paperTop = Math.max((shell.clientHeight - STORY_ART.height * paperScale) * STORY_PAPER.shift, headerBottom - STORY_PAPER.gap - STORY_PAPER.edge * paperScale);
+  shell.style.setProperty("--story-paper-top", `${paperTop}px`);
   if (!header) return;
-  const nightTop = header.offsetTop + header.offsetHeight - STORY_NIGHT.gap;
+  const nightTop = headerBottom - STORY_NIGHT.gap;
   shell.style.setProperty("--story-night-top", `${nightTop}px`);
   shell.style.setProperty("--story-night-pos", `50% ${nightTop - STORY_NIGHT.edge * scale}px`);
   shell.style.setProperty("--story-night-size", `${STORY_ART.width * scale}px ${STORY_NIGHT.height * scale}px`);
@@ -2766,6 +2773,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       <StoryScriptPages
         sheet={sheet}
         onSheet={setSheet}
+        placeArt={placeStoryArt}
         session={currentSession}
         messages={messages}
         theme={uiPrefs.theme || "paper"}
