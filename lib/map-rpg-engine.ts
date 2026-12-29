@@ -1151,12 +1151,10 @@ async function buildCompanionDeclarePromptPayload(
   const adventureConfig = loadAdventureInteractionConfig();
 
   const filteredLog = (streamLog || []).filter(m => m.type !== "system");
-  // 玩家做的動作在紀錄裡是「名字：動作」的旁白，一樣算他說的
-  const playerPrefix = `${userIdentity?.name || "你"}：`;
   const pastHistory: import("./chat-storage").ChatMessage[] = filteredLog.map((m, i) => ({
     id: m.id || `sl_${i}`,
     sessionId: "",
-    role: (m.type === "player" || m.by === "player" || (m.type === "narration" && m.text.startsWith(playerPrefix)) ? "user" : "assistant") as "user" | "assistant",
+    role: (m.type === "player" ? "user" : "assistant") as "user" | "assistant",
     content: m.speaker ? `${m.speaker}: ${m.text}` : m.text,
     status: "sent" as const,
     createdAt: new Date(Date.now() - (filteredLog.length - i) * 1000).toISOString(),
@@ -1166,8 +1164,10 @@ async function buildCompanionDeclarePromptPayload(
     options?.instruction?.trim() || `現在輪到你了。你會怎麼說、怎麼做？`,
     userIdentity?.name,
   );
+  // 玩家做的動作在紀錄裡是「名字：動作」的旁白：送出的對話裡算他說的；想起記憶照舊只認他說的話
+  const playerPrefix = `${userIdentity?.name || "你"}：`;
   const history = [
-    ...pastHistory,
+    ...pastHistory.map((m, i) => filteredLog[i].by === "player" || (filteredLog[i].type === "narration" && filteredLog[i].text.startsWith(playerPrefix)) ? { ...m, role: "user" as const } : m),
     { id: "adv_declare", sessionId: "", role: "user" as const, content: historyContent, status: "sent" as const, createdAt: new Date().toISOString() },
   ];
 
@@ -1178,10 +1178,8 @@ async function buildCompanionDeclarePromptPayload(
 
   const memConfig = loadMemoryConfig();
   // 用劇情裡真的說過、發生過的內容去想起，不是「現在輪到你了」這句固定的話
-  // 想起記憶照舊只把玩家說的話當成他說的；上面把動作也算玩家，是給送出的對話看的
-  const recallHistory = pastHistory.map((m, i) => ({ ...m, role: (filteredLog[i].type === "player" ? "user" : "assistant") as "user" | "assistant" }));
   const recallSource = filteredLog.some(m => m.type === "player")
-    ? { history: recallHistory }
+    ? { history: pastHistory }
     : pastHistory.length ? { events: pastHistory.slice(-10).map(m => m.content) } : undefined;
   const [memResults, coreResults] = await Promise.all([
     retrieveMemoriesForPrompt(characterId, recallContext, memConfig, recallSource).catch(() => null),
