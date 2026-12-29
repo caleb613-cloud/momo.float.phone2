@@ -233,3 +233,15 @@ test("按過「加進去」的、存著出廠小說筆法的：送出時換成�
   assert.equal(upgradeStoryProsePrompt(old), inner.prompt); assert.equal(upgradeStoryProsePrompt(inner.prompt), inner.prompt);
   assert.equal(upgradeStoryProsePrompt(`${old}多寫雨。`), `${old}多寫雨。`);
 });
+
+test("補進來的禁止：長文每種 App 各一次；線上只有「我在」、實詞重複、要命、乖乖的；每輪那段沒變長；舊出廠原文換新，改過的不動", () => {
+  const words = ["囚籠、牢籠", "吞拆入腹", "拿「女人」代稱使用者", "拿「乖乖的」形容使用者", "單獨一句「我在」", "無時無刻不在提醒他", "他不知道的是", "同一個實詞在一段回覆裡禁止重複用", "禁止拿網、火焰、潮水、電流當通用比喻", "連續三段寫同一種東西", "交代力道和分寸", "倍兒"], fiction = ["禁止標「他感覺到」", "禁止接著反省或講道理"];
+  for (const tags of LONG) { const text = one(tags), story = !/diary|interview|cocreate/.test(tags[0]); for (const word of words) assert.equal(times(text, word), 1, `${tags.join("/")} ${word}`); for (const word of fiction) assert.equal(times(text, word), story ? 1 : 0, `${tags.join("/")} ${word}`); }
+  for (const word of ["單獨一句「我在」", "同一個實詞在一次回覆裡禁止重複用", "要命", "拿「乖乖的」形容對方"]) assert.equal(times(CHAT_TALK_RULES, word), 1, word);
+  assert.doesNotMatch(CHAT_TALK_RULES, /囚籠|女人|五感/); assert.match(SHORT_TALK_RULE, /霸總套話/); assert.doesNotMatch([...CHAT_TURN_LINES, ...LONG_TURN_LINES].join(), /囚籠|實詞|乖乖/);
+  const old = "- 同一個比喻、意象、句型，同一篇和前幾輪只用一次。";
+  try {
+    saveProse("common", `【比喻與重複】\n${old}\n- 我自己的一條。`); let sent = houseProse("base"); assert.equal(times(sent, "同一個實詞"), 1); assert.match(sent, /我自己的一條/);
+    saveProse("common", `【比喻與重複】\n${old}我加的。`); sent = houseProse("base"); assert.equal(times(sent, "同一個實詞"), 0); assert.ok(sent.includes(`${old}我加的。`));
+  } finally { saveProse("common", null); }
+});
