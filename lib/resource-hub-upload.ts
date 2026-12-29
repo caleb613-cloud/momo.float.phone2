@@ -191,7 +191,9 @@ export async function uploadViaService(endpoint: string, payload: UploadPayload)
     if (!res.ok || data.ok === false) {
         throw new Error(data.error || `上傳服務返回 HTTP ${res.status}`);
     }
-    if (data.ok !== true && !data.prUrl) {
+    // 只回了作品位置也是收到了：憑證要記下，作者之後才管得到自己的作品
+    const placed = typeof data.path === "string" && data.path.startsWith(`${RESOURCE_ROOT}/`) && !data.error;
+    if (data.ok !== true && !data.prUrl && !placed) {
         throw new Error("上傳服務沒有回覆成功確認，請先確認投稿是否已送出，再決定要不要重試");
     }
     recordMyUpload({
