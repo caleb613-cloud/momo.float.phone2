@@ -70,3 +70,15 @@ test("合併有備份，可以分開：被併掉的另存回來，被併進去�
     await removeTextMergeRecord("c9", record.id, write);
     assert.equal(loadTextMergeRecords("c9").length, 0);
 });
+
+test("借和還是兩件事：不管誰先記、寫不寫名字都不併；同一件「還」說兩次照併", () => {
+    const differ = (a: string, b: string) => { assert.equal(isNearDuplicateText(a, b), false, `${a}｜${b}`); assert.equal(isNearDuplicateText(b, a), false, `${b}｜${a}`); };
+    differ("阿澈借我一本夏天的詩集", "阿澈還我一本夏天的詩集"); differ("小晴借阿澈一本夏天的詩集", "小晴還阿澈一本夏天的詩集"); differ("小晴把夏天的詩集給阿澈了", "小晴把夏天的詩集還給阿澈了");
+    assert.equal(isNearDuplicateText("阿澈還我一本夏天的詩集了", "阿澈還我一本夏天的詩集"), true); assert.equal(isNearDuplicateText("小晴借阿澈一本夏天的詩集呢", "小晴借阿澈一本夏天的詩集"), true);
+});
+
+test("沒意思的「還」多一個少一個照樣認得出是同一件", () => {
+    for (const [a, b] of [["和小花一起去看電影還有吃了火鍋", "和小花一起去看電影有吃了火鍋"], ["小花覺得還是海邊的夕陽最漂亮", "小花覺得是海邊的夕陽最漂亮"], ["小花還很喜歡草莓口味的蛋糕", "小花很喜歡草莓口味的蛋糕"], ["小花說她還想再去一次海邊散步", "小花說她想再去一次海邊散步"], ["小花跟圖書館借了書還買了草莓蛋糕", "小花跟圖書館借了書買了草莓蛋糕"]]) {
+        assert.equal(isNearDuplicateText(a, b), true, a); assert.equal(isNearDuplicateText(b, a), true, b);
+    }
+});

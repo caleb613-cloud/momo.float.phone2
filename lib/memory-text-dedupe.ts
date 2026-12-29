@@ -15,6 +15,9 @@ import { kvGet, kvSetAsync } from "./kv-db";
 
 /** 比對時忽略的語助詞與程度詞（多一個少一個不改變意思） */
 const FILLER_CHARS = /[的了著呢啊吧呀喔哦嗎很也都就又還]/g;
+/** 「還給、還我、還清」是歸還，不是沒意思的「還」 */
+const RETURNED = /還(?=給|[我你妳您他她]|完|清|錢|債)|歸還/g;
+const countOf = (text: string, char: string) => text.split(char).length - 1;
 /** 時間說法：兩條要一樣才可能是同一件事 */
 const TIME_WORDS = /今天|昨天|前天|明天|後天|今早|今晚|昨晚|明早|明晚|早上|中午|下午|晚上|半夜|凌晨|週末|上週|下週|這週|本週|上個月|下個月|這個月|去年|今年|明年|生日|紀念日|星期.|週[一二三四五六日天]/g;
 const NEGATION = /[不沒別未無]/g;
@@ -25,7 +28,7 @@ const MAX_TIME_GAP_MS = 3 * 86_400_000;
 /** 新的那條比舊的多出幾個字以內才併（多出來的可能是新的事，併了會丟掉；見 SOFT_EXTRA） */
 const MAX_NEW_EXTRA_CHARS = 3;
 
-type Shape = { core: string; digits: string; times: string; negations: number };
+type Shape = { core: string; digits: string; times: string; negations: number; returned: number; lent: number; again: number };
 
 function shapeOf(content: string): Shape {
     const norm = normalizeForDedup(content);
@@ -34,6 +37,9 @@ function shapeOf(content: string): Shape {
         digits: (norm.match(/\d+/g) ?? []).join(","),
         times: [...new Set(norm.match(TIME_WORDS) ?? [])].sort().join(","),
         negations: (norm.match(NEGATION) ?? []).length,
+        returned: (norm.match(RETURNED) ?? []).length,
+        lent: countOf(norm, "借"),
+        again: countOf(norm, "還"),
     };
 }
 
@@ -60,6 +66,8 @@ export function isNearDuplicateText(candidate: string, existing: string): boolea
     const a = shapeOf(candidate);
     const b = shapeOf(existing);
     if (a.digits !== b.digits || a.times !== b.times || a.negations !== b.negations) return false;
+    // 一條說借、一條說還（「小晴借阿澈」「小晴還阿澈」），或只有一條說歸還，是兩件事
+    if (a.returned !== b.returned || (a.lent - b.lent) * (a.again - b.again) < 0) return false;
     const aLen = Array.from(a.core).length;
     const bLen = Array.from(b.core).length;
     if (Math.min(aLen, bLen) < MIN_CHARS) return false;
