@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { ArrowRight, BookOpen, Drama, House, Paintbrush, Paperclip, Regex, RotateCcw, SlidersHorizontal, Square } from "lucide-react";
+import { ArrowRight, BookOpen, Check, Drama, House, Paintbrush, Paperclip, PenLine, Regex, RotateCcw, SlidersHorizontal, Square, X } from "lucide-react";
 import {
   getMascotState,
   isMascotPanelOpen,
@@ -13,7 +13,8 @@ import {
   closeMascotPanel,
   deactivateMascot,
 } from "@/lib/mascot-state";
-import { getMascotContext, subscribeMascotContext } from "@/lib/mascot-context";
+import { getMascotContext, getMascotUnsavedCard, subscribeMascotContext, type MascotUnsavedCard } from "@/lib/mascot-context";
+import type { MascotCardFields } from "@/lib/mascot-tools";
 import { mascotNavigate, DIY_WIDGET_PREVIEW_EVENT, type DiyWidgetPreviewEventDetail, type DiyWidgetPreviewRequest } from "@/lib/mascot-events";
 import { DIY_WIDGET_GUARD_STYLE } from "@/components/widgets/diy-widget-renderer";
 import { MediaPreviewOverlay } from "@/components/chat/media-preview-overlay";
@@ -532,6 +533,11 @@ export function MascotFloat() {
   const panelOpen = useSyncExternalStore(subscribeMascot, isMascotPanelOpen, () => false);
   const widgetRect = useSyncExternalStore(subscribeMascot, getMascotWidgetRect, () => null);
   const context = useSyncExternalStore(subscribeMascotContext, getMascotContext, () => getMascotContext());
+
+  // 編輯中還沒儲存的角色內容：按下那一刻抄一份；登記換掉（儲存、關掉、換角色）就作廢
+  const unsavedCard = useSyncExternalStore(subscribeMascotContext, getMascotUnsavedCard, () => null);
+  const [carried, setCarried] = useState<{ from: MascotUnsavedCard; card: MascotCardFields } | null>(null);
+  const carriedCard = carried && carried.from === unsavedCard ? carried.card : undefined;
 
   const [floatPos, setFloatPos] = useState<{ left: number; top: number } | null>(null);
   const floatPosRef = useRef<{ left: number; top: number } | null>(null);
@@ -1197,8 +1203,9 @@ export function MascotFloat() {
     // 還沒讀完的圖不能留到下一則：取消並說清楚
     if (cancelReadingImages(draftKey)) showNotice("圖片還沒讀完，這次沒有附上，需要的話請再選一次。");
     editDraft(draftKey, () => EMPTY_DRAFT);
-    await sendMascotMessage({ text, images, context });
-  }, [chatInput, isThinking, context, pendingImages, draftKey, editDraft, cancelReadingImages]);
+    setCarried(null);
+    await sendMascotMessage({ text, images, context, ...(carriedCard ? { unsavedCard: carriedCard } : {}) });
+  }, [chatInput, isThinking, context, carriedCard, pendingImages, draftKey, editDraft, cancelReadingImages]);
 
   // Select a module from grid (show teleport confirmation)
   const handleModuleSelect = useCallback((moduleId: string) => {
@@ -2013,6 +2020,12 @@ export function MascotFloat() {
           border-color: var(--mascot-accent-border, var(--msc-line));
           color: var(--mascot-accent, var(--msc-accent));
         }
+        /* 帶上編輯中的內容：跟模組按鈕同一個樣子，靠左貼著輸入列 */
+        .mascot-carry {
+          display: flex;
+          margin-bottom: 8px;
+        }
+        .mascot-carry .mascot-grid-btn { padding: 6px 10px; }
         .mascot-grid-icon {
           font-size: calc(14px*var(--app-text-scale,1));
           line-height: 1;
@@ -2348,6 +2361,7 @@ export function MascotFloat() {
                               if (window.confirm("確定要開始新對話嗎？目前 AI助手聊天記錄會被清空。")) {
                                 cancelReadingImages(draftKey);
                                 editDraft(draftKey, () => EMPTY_DRAFT);
+                                setCarried(null);
                                 resetMascotConversation();
                               }
                               setSelectedModule(null);
@@ -2527,6 +2541,25 @@ export function MascotFloat() {
 	                          })}
 	                        </div>
 	                      )}
+                      {unsavedCard && (
+                        <div className="mascot-carry">
+                          <button
+                            type="button"
+                            className="mascot-grid-btn"
+                            data-selected={carriedCard ? "true" : undefined}
+                            aria-pressed={!!carriedCard}
+                            title={carriedCard ? "再按一次就不帶" : undefined}
+                            disabled={isThinking}
+                            onClick={() => setCarried(carriedCard ? null : { from: unsavedCard, card: unsavedCard.read() })}
+                          >
+                            {carriedCard
+                              ? <Check className="mascot-grid-icon" size={14} strokeWidth={1.5} aria-hidden="true" />
+                              : <PenLine className="mascot-grid-icon" size={14} strokeWidth={1.5} aria-hidden="true" />}
+                            {carriedCard ? "已帶上編輯中的內容" : "帶上編輯中的內容"}
+                            {carriedCard && <X size={12} strokeWidth={1.5} aria-hidden="true" />}
+                          </button>
+                        </div>
+                      )}
                       <div className="mascot-chat-row">
 	                        <label
 	                          className="mascot-chat-attach"
