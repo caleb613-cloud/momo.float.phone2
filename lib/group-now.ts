@@ -3,7 +3,7 @@
 // 私聊最新訊息旁有「此刻」，群聊以前沒有：成員半夜在睡也照樣秒回、上班中也聊得飛快。
 // 只讀本機設定與已載入的歷史，不增加請求；只給狀態與事實，怎麼反應由各成員照人設決定。
 
-import { getRoutineState, loadCharRoutine, loadScheduleHints, type CharRoutine, type ScheduleHints } from "./char-routine";
+import { getRoutineState, loadCharRoutine, loadScheduleHints, ongoingPlanText, type CharRoutine, type ScheduleHints } from "./char-routine";
 import { describeGapPlain } from "./chat-alive";
 import { toGroupVisibleItem } from "./schedule-relations";
 import { GOAL_TERM_LABEL, GOAL_TERMS, loadCharGoals } from "./char-goals";
@@ -70,7 +70,8 @@ export function describeMemberNow(member: GroupNowMember, now: Date, spokeAt?: n
     }
     if (state.kind === "busy") return `正在忙（${state.label}${until(state.endsAt)}），${state.dnd ? "沒辦法看手機" : "只能抽空看手機"}`;
     if (state.rest) return `休息中（${state.label}${until(state.endsAt)}）`;
-    return "空閒";
+    const doing = ongoingPlanText(member.hints, now, member.timeZone);
+    return doing ? `${doing}，看得到訊息` : "空閒";
 }
 
 /** 「### 此刻（群成員）」段；沒有任何可說的（沒人設作息、間隔不到一小時）回空字串。 */
