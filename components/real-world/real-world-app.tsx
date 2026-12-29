@@ -233,7 +233,7 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
             ) : (
               <>
                 {!cfg.meetMode && (cfg.worldView === "parallel" || cfg.worldView === "aware_fiction") && (
-                  <p className="rw-hint">還沒選：目前當作可以見面，請選一個</p>
+                  <p className="rw-hint">還沒選：目前當作不能見面，請選一個</p>
                 )}
                 <div className="rw-views">
                   {MEET_OPTIONS.map(o => {

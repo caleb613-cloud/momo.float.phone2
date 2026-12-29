@@ -414,9 +414,9 @@ export async function runGroupTopicBoxes(session: ChatSession, userName?: string
     return result;
 }
 
-function safeRealWorldGroupBlock(members: Array<{ id: string; name: string }>, userName: string): string {
+function safeRealWorldGroupBlock(members: Array<{ id: string; name: string }>, userName: string, offline: boolean): string {
     try {
-        return buildRealWorldGroupBlock(members, userName);
+        return buildRealWorldGroupBlock(members, userName, { offline });
     } catch {
         return "";
     }
@@ -726,7 +726,7 @@ async function buildGroupChatPromptMessages(
             buildGroupCharLanguageLine(members.map(m => ({ id: m.character.id, name: m.character.name }))),
             buildAiSelfGroupBlock(members.map(m => ({ id: m.character.id, name: m.character.name }))),
             // 每位成員一行所在地／天氣／世界觀（只讀快取，不逐一查天氣）
-            safeRealWorldGroupBlock(members.map(m => ({ id: m.character.id, name: m.character.name })), userName),
+            safeRealWorldGroupBlock(members.map(m => ({ id: m.character.id, name: m.character.name })), userName, isOfflineMode),
             buildRelationshipGroupBlock(members.map(m => ({ id: m.character.id, name: m.character.name })), userName),
         ].filter(Boolean).join("\n\n"),
         promptTimestampOptions: groupPromptTimestampOptions,
