@@ -56,10 +56,11 @@ export function MeetFields({ value, onChange, look = "world" }: FieldsProps) {
   const hint = value.worldView === "ai_self" ? "本體只能透過手機相處，不能見面" : unchosen ? "還沒選：目前當作不能見面，請選一個" : "";
   const current = unchosen ? "" : value.meetMode || defaultMeetModeForView(value.worldView);
   const note = { value: value.meetNote, maxLength: MEET_NOTE_MAX, placeholder: "例：只能在夢裡見面", label: "怎麼見面", minHeight: 44, onChange: (text: string) => onChange({ meetNote: text.replace(/\n/g, "") }) }; // 只有一段話，不收換行
+  const unwritten = value.meetNote.trim() ? "" : "還沒填：寫下怎麼見面，他才知道有這個限制";
   if (look === "card") return (
     <>
       <h4>能不能見面</h4>
-      <small>{hint || (current === "special" ? `自己描述怎麼見，最多 ${MEET_NOTE_MAX} 字` : MEET_OPTIONS.find(o => o.id === current)?.desc)}</small>
+      <small>{hint || (current === "special" ? unwritten || `自己描述怎麼見，最多 ${MEET_NOTE_MAX} 字` : MEET_OPTIONS.find(o => o.id === current)?.desc)}</small>
       {value.worldView !== "ai_self" && (
         <div className="cs-choices">
           {MEET_OPTIONS.map(o => (
@@ -86,6 +87,7 @@ export function MeetFields({ value, onChange, look = "world" }: FieldsProps) {
       {value.worldView !== "ai_self" && value.meetMode === "special" && (
         <div className="rw-field">
           <AutoResizingTextarea {...note} className="rw-input" />
+          {unwritten && <p className="rw-hint">{unwritten}</p>}
         </div>
       )}
     </>

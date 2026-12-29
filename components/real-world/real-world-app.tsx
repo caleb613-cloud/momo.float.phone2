@@ -287,7 +287,7 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
                 return (
                   <button key={c.id} type="button" className="rw-char" onClick={() => { tops.current[page] = bodyRef.current?.scrollTop ?? 0; setOpenId(c.id); }}>
                     <span>{c.name}</span>
-                    <span className="rw-char-sub">{[cfg?.virtualName || cfg?.city, view?.label].filter(Boolean).join("・")}</span>
+                    <span className="rw-char-sub">{[cfg?.worldView === "ai_self" ? "" : cfg?.virtualName || cfg?.city, view?.label].filter(Boolean).join("・")}</span>
                   </button>
                 );
               })}

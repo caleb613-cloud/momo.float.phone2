@@ -38,6 +38,8 @@ import { dismissedUndo, dismissUndo } from "@/lib/dismissed-undo";
 import { deleteWorldBooks, describeWorldBookBindings, loadWorldBookDeleteRecords, purgeWorldBookDeletes, WORLD_BOOK_DELETE_DAYS, restoreWorldBooks, type WorldBookDeleteRecord } from "@/lib/worldbook-delete-backup";
 import { normalizeEntryImport, toSillyTavernWorldBook } from "@/lib/sillytavern-worldbook";
 import { WorldBookDocxPreview } from "./worldbook-docx-preview";
+import { characterBookMarks, worldBookPlaces } from "@/lib/binding-usage";
+import { consumeCharacterDeepLink } from "@/lib/character-deeplink";
 import { BindingUsageLine } from "./binding-usage-line";
 import { scrollToSwipeItem, useListScroll } from "./use-list-scroll";
 import {
@@ -117,12 +119,21 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
     const importingRef = useRef(false);
     // Word 世界書：解析完排隊，一份一份給她預覽、確認後才存
     const [docxQueue, setDocxQueue] = useState<{ fileName: string; draft: DocxWorldBookDraft }[]>([]);
-    const batchUi = useBatchImportUi("世界書");
+    const batchUi = useBatchImportUi("世界書", {
+        skip: "這本不匯入，原本的不變",
+        copy: "兩本都留著，新的會多一個編號",
+        overwrite: "內容換成新的，舊內容不會留；綁給誰不變",
+    });
 
     const { setSubpageTitle, setOverrideBack, setSubpageRightAction } = useContext(SettingsContext);
 
+    /** 從哪個角色的檔案進來的：列表上標出他在用的 */
+    const [forCharacter, setForCharacter] = useState<string | null>(null);
+
     // Initial load
     useEffect(() => {
+        const linked = consumeCharacterDeepLink("worldbook");
+        if (linked) setForCharacter(linked);
         const loaded = loadWorldBooks();
         if (loaded.length > 0) {
             setBooks(loaded);
@@ -795,7 +806,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                         <BookOpen size={16} className="shrink-0" />
                         <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{book.name}</span>
                     </div>
-                    <span className="menu-desc truncate">{book.description || `${book.entries?.length || 0} 個條目`}</span>
+                    <span className="menu-desc truncate">{own?.marks.has(book.id) && <span className="text-[var(--c-text-title)]">{own.marks.get(book.id)}・</span>}{book.description || `${book.entries?.length || 0} 個條目`}</span>
                 </div>
                 <div className="flex items-center justify-between gap-1 -mb-2 -mr-1">
                     <span className="menu-desc ts-12">{book.enabled === false ? "整本已關" : `條目 ${book.entries?.length || 0}`}</span>
@@ -836,9 +847,14 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         window.addEventListener("settings-bindings-updated", onBindings);
         return () => window.removeEventListener("settings-bindings-updated", onBindings);
     }, []);
-    const usageLabels = useMemo(
-        () => (viewMode === "detail" && isActive && activeBookId ? describeWorldBookBindings(activeBookId) : []),
+    const usagePlaces = useMemo(
+        () => (viewMode === "detail" && isActive && activeBookId ? worldBookPlaces(activeBookId) : []),
         [viewMode, isActive, activeBookId, bindingRevision],
+    );
+
+    const own = useMemo(
+        () => (forCharacter ? characterBookMarks(forCharacter, new Set(books.map(book => book.id))) : null),
+        [forCharacter, books, bindingRevision],
     );
 
     if (!isLoaded) return null;
@@ -850,7 +866,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
             {viewMode === "list" ? (
                 <>
-                    <div className="flex items-center justify-between">
+                    <div className="wb-list-head flex items-center justify-between">
                         <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">世界書</h2>
                         {books.length > 0 && !selectMode && (
                             <div className="flex items-center gap-2">
@@ -867,6 +883,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                             </div>
                         )}
                     </div>
+                    {own && books.length > 0 && <p className="menu-desc ts-12 mx-2 !mt-0">{own.note}</p>}
                     {/* 收起之後平常不出現，按「多選」時還在這裡 */}
                     {lastDelete && undoHidden === selectMode && (
                         <div className="mem-undo-bar !mt-0" role="status">
@@ -992,7 +1009,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                 </button>
                             </div>
 
-                            <BindingUsageLine labels={usageLabels} />
+                            <BindingUsageLine places={usagePlaces} />
 
                             <section className="settings-section">
                             <h2 className="settings-menu-section-title">世界書資訊</h2>

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import * as store from "../../lib/character-storage";
 import type { Character } from "../../lib/character-types";
 import * as transfer from "../../lib/character-worldbook-transfer";
+import * as cardNotes from "../../lib/character-card-notes";
 import * as versions from "../../lib/character-version-storage";
 import * as batch from "../../lib/batch-import";
 import * as time from "../../lib/character-time";
@@ -34,7 +35,7 @@ function importer(start: Character[], over: { answer?: Partial<batch.ConflictAns
     const got = { list: start, rows: [] as batch.BatchResultRow[], asked: [] as batch.ConflictRequest[], bound: [] as Rec[], writes: 0 };
     const screen = mountFile(APP, "CharListView", {
         "@/lib/character-storage": { ...store, hasSavedBackgroundItems: () => true }, "@/lib/character-view": { orderCharacters: (list: unknown) => list }, "@/lib/character-board-view": view,
-        "@/lib/character-world-storage": { DEFAULT_CHARACTER_WORLD_ID: "d" }, "@/lib/batch-import": batch, "@/lib/kv-db": { kvGet: () => null }, "@/lib/character-version-storage": versions,
+        "@/lib/character-world-storage": { DEFAULT_CHARACTER_WORLD_ID: "d" }, "@/lib/batch-import": batch, "@/lib/character-card-notes": cardNotes, "@/lib/kv-db": { kvGet: () => null }, "@/lib/character-version-storage": versions,
         "@/components/ui/batch-import-dialogs": { useBatchImportUi: () => ({ begin() { }, setProgress() { }, setResults: (rows: batch.BatchResultRow[]) => { got.rows = rows; }, askConflict: async (req: batch.ConflictRequest) => { got.asked.push(req); return { choice: "overwrite", applyAll: true, ...over.answer }; } }) },
         "@/lib/real-world/types": realWorld, "@/lib/real-world/card": realWorldCard,
         "@/lib/character-worldbook-transfer": { ...transfer, restoreCharacterWorldBooks: (id: string, books: Rec[]) => { if (over.failBook) throw new Error("滿了"); got.bound.push({ id, books }); return { created: books.length, reused: 0 }; } },
@@ -93,11 +94,11 @@ test("匯入：兩個世界都有同名的，先問要覆蓋哪一位，只改�
     assert.equal(asked, 2);
 });
 
-test("匯入：大寫副檔名照收；不收的只說真的不收的欄位；世界書沒進來要說", async () => {
+test("匯入：大寫副檔名照收；場景略過要說；世界書沒進來要說", async () => {
     const { got, run } = importer([]);
     await run([card({ name: "甲" }, "A.JSON"), card({ name: "乙", scenario: "外出" }), card({ name: "丙", worldBooks: [{ name: "雨", entries: null }, book("雪")] }), card({ name: "丁" }, "圖.gif")]);
-    assert.deepEqual(got.rows.map(row => row.outcome), ["success", "fail", "success", "fail"]);
-    assert.match(got.rows[1].reason!, /開場白或場景/); assert.doesNotMatch(got.rows[1].reason!, /示例對話/);
+    assert.deepEqual(got.rows.map(row => row.outcome), ["success", "success", "success", "fail"]);
+    assert.equal(got.rows[1].reason, "略過了場景，沒有加進人設");
     assert.match(got.rows[2].reason!, /1 本世界書讀不懂/);
     const broken = importer([], { failBook: true });
     await broken.run([card({ name: "甲", worldBooks: [book("雨")] })]);
