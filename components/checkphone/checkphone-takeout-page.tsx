@@ -285,6 +285,7 @@ export function CheckPhoneTakeoutPage({ character, onBack }: CheckPhoneTakeoutPa
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析外送內容。"
             error={error}
             debugParseMode={debugParseMode}

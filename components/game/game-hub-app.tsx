@@ -62,7 +62,7 @@ import {
   type GameAbility,
 } from "@/lib/game-access";
 import { buildGameRolePackage, callGameLLM, gameRelationsOf } from "@/lib/game-engine";
-import { describeCallLimit, gameBridgeTimeoutMs, GAME_EVENT_LIMIT, GAME_EVENT_SUMMARY_MAX, GAME_LLM_LIMIT, gameEventLimiter, gameLlmLimiter, runWithCallLimit } from "@/lib/app-call-limiter";
+import { gameBridgeTimeoutMs, GAME_EVENT_LIMIT, GAME_EVENT_SUMMARY_MAX, GAME_LLM_LIMIT, gameEventLimiter, gameLlmLimiter, runWithCallLimit } from "@/lib/app-call-limiter";
 import { downloadFile } from "@/lib/download-utils";
 import {
   createDefaultGameDraft,
@@ -86,6 +86,8 @@ import {
   saveGameSave,
   saveGameState,
 } from "@/lib/game-storage";
+import { gameSlotId } from "@/lib/game-slot-id";
+import { clipText } from "@/lib/clip-text";
 import type {
   GameCollectionFolder,
   GameComment,
@@ -135,6 +137,8 @@ type RuntimeSession = {
   /** 回來時要先問的：權限（跟重新開啟一樣再問一次），或剛才那次失敗要不要重試 */
   returnStep: "permission" | "failed" | null;
   leftRoom: boolean;
+  /** 這一局的遊玩次數記過了 */
+  counted?: boolean;
   /** 不在時記下的事件，回來才檢查要不要整理記憶（整理會叫模型） */
   summarizeOnReturn: Map<string, string>;
 };
@@ -258,6 +262,8 @@ function formatGameRelativeTime(value: string, now: number | null): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   if (now === null) return formatGameDate(value);
+  // 差一兩分鐘多半是裝置時鐘沒對準，差更多才當成未來的時間照實寫
+  if (date.getTime() - now > 5 * 60000) return date.toLocaleDateString("zh-TW", { month: "long", day: "numeric" });
   const diffMinutes = Math.max(1, Math.round((now - date.getTime()) / 60000));
   if (diffMinutes < 60) return `${diffMinutes}分鐘前`;
   if (diffMinutes < 1440) return `${Math.round(diffMinutes / 60)}小時前`;
@@ -278,11 +284,11 @@ function isInlineImage(value: string): boolean {
 
 function initials(name: string): string {
   const trimmed = name.trim();
-  return trimmed ? trimmed.slice(0, 2).toUpperCase() : "玩家";
+  return trimmed ? Array.from(trimmed).slice(0, 2).join("").toUpperCase() : "玩家";
 }
 
 function displayGameAuthorName(value: string): string {
-  const trimmed = value.replace(/^@+/, "").trim();
+  const trimmed = value.trim().replace(/^@+/, "").trim();
   if (!trimmed || trimmed === "本機玩家" || trimmed === "匿名作者" || trimmed === "匿名玩家") {
     return "匿名";
   }
@@ -713,7 +719,14 @@ function GameIframe({
 
 function parseBridgeMessages(value: unknown): LLMMessage[] {
   if (!Array.isArray(value)) throw new Error("messages 必須是陣列。");
-  return value.slice(0, 160).map((item): LLMMessage => {
+  // 超過上限時留開頭的系統提示和最新的訊息，最後一句才是目前要回應的
+  let kept = value;
+  if (value.length > 160) {
+    let head = 0;
+    while (head < 40 && (value[head] as Record<string, unknown> | null)?.role === "system") head += 1;
+    kept = [...value.slice(0, head), ...value.slice(head - 160)];
+  }
+  return kept.map((item): LLMMessage => {
     if (!item || typeof item !== "object") throw new Error("messages 記憶體在無效條目。");
     const record = item as Record<string, unknown>;
     const role = record.role === "assistant" || record.role === "user" || record.role === "system"
@@ -722,7 +735,7 @@ function parseBridgeMessages(value: unknown): LLMMessage[] {
     if (typeof record.content !== "string") throw new Error("目前遊戲橋接只允許文本 messages。");
     return {
       role,
-      content: record.content.slice(0, 120000),
+      content: clipText(record.content, 120000),
       _debugMeta: { marker: "gameBridgeMessage", depth: 0, order: 0 },
     };
   });
@@ -732,20 +745,24 @@ function assignmentMap(assignments: GameRoleAssignment[]): Map<string, string[]>
   return new Map(assignments.map(item => [item.slotId, item.characterIds]));
 }
 
-function normalizeAssignmentPayload(payload: unknown, slots: GameRoleSlot[], characters: Character[]): GameRoleAssignment[] {
+function normalizeAssignmentPayload(payload: unknown, slots: GameRoleSlot[], characters: Character[], pickable: Character[] = characters): GameRoleAssignment[] {
   if (!payload || typeof payload !== "object") throw new Error("角色選擇結果無效。");
   const record = payload as Record<string, unknown>;
   const rawSlots = record.slots && typeof record.slots === "object" ? record.slots as Record<string, unknown> : record;
   const characterIds = new Set(characters.map(item => item.id));
+  const pickableIds = new Set(pickable.map(item => item.id));
   const result: GameRoleAssignment[] = [];
 
   for (const slot of slots) {
     const raw = rawSlots[slot.id];
     const list = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
-    const selected = Array.from(new Set(list.map(item => String(item)).filter(id => characterIds.has(id)))).slice(0, slot.max);
-    if (selected.length < slot.min) {
-      throw new Error(`${slot.label} 至少需要選擇 ${slot.min} 個角色。`);
+    const selected = Array.from(new Set(list.map(item => String(item)).filter(id => characterIds.has(id))));
+    if (selected.some(id => !pickableIds.has(id))) throw new Error("有角色已經不能選了，請重新選角。");
+    const min = slot.required ? Math.max(1, slot.min) : slot.min;
+    if (selected.length < min) {
+      throw new Error(`${slot.label} 至少需要選擇 ${min} 個角色。`);
     }
+    if (selected.length > slot.max) throw new Error(`${slot.label} 超過人數上限（最多 ${slot.max} 個角色）。`);
     result.push({ slotId: slot.id, characterIds: selected });
   }
 
@@ -756,6 +773,43 @@ function createDraftId(): string {
   return `game_draft_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+const MAX_ROLE_SLOTS = 12;
+
+/** 槽位 JSON 有問題就回白話說明；沒問題回空字串 */
+function roleSlotsProblem(text: string): string {
+  if (!text.trim()) return "";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = null;
+  }
+  if (!Array.isArray(parsed)) return "角色槽位 JSON 的格式不對，請改好再測試或發布。";
+  if (parsed.length > MAX_ROLE_SLOTS) return `角色槽位最多 ${MAX_ROLE_SLOTS} 個，目前有 ${parsed.length} 個。`;
+  if (parseGameRoleSlots(text).length !== parsed.length) return "有角色槽位缺少 id 或 label，請補齊再測試或發布。";
+  const ids = parsed.map(item => gameSlotId((item as { id?: unknown }).id));
+  if (new Set(ids).size !== ids.length) return "有兩個角色槽位的 id 相同（符號和空格會視為底線），請改成不同的 id。";
+  return "";
+}
+
+/** 有沒有舊版槽位內容（含寫壞的 JSON），決定編輯頁要不要留著槽位欄位 */
+function hasRoleSlotsText(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed !== "" && trimmed !== "[]";
+}
+
+function isAnonymousWork(template: GameTemplate): boolean {
+  return displayGameAuthorName(template.authorName) === "匿名" && !template.authorAvatar;
+}
+
+/** 記錄編號有長度上限；太長的改用前段加指紋，才不會截掉後面的差異 */
+function boundedEventKey(key: string): string {
+  if (key.length <= 160) return key;
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i += 1) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
+  return `${clipText(key, 140)}#${(hash >>> 0).toString(36)}`;
+}
+
 function createTemplateFromDraft(
   draft: GameTemplateDraft,
   state: GameState,
@@ -764,6 +818,8 @@ function createTemplateFromDraft(
 ): GameTemplate {
   const title = draft.title.trim();
   const gameHtml = sanitizeHtml(draft.gameHtml);
+  const slotsProblem = roleSlotsProblem(draft.roleSlotsText);
+  if (slotsProblem) throw new Error(slotsProblem);
   const roleSlots = parseGameRoleSlots(draft.roleSlotsText);
   const pickerHtml = roleSlots.length > 0 ? sanitizeHtml(draft.pickerHtml) : GAME_EMPTY_PICKER_HTML;
   if (!title) throw new Error("遊戲標題不能為空。");
@@ -868,6 +924,8 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
   const commentPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const commentPressTriggeredRef = useRef(false);
   const gameRoomRef = useRef<OnlineRoomConnection | null>(null);
+  // 每次建房、進房或離房就加一；比這個舊的連線和事件一律作廢
+  const roomTicketRef = useRef(0);
   const gameEventSenderRef = useRef<((event: string, payload: unknown) => void) | null>(null);
   const registerGameEventSender = useCallback((sender: ((event: string, payload: unknown) => void) | null) => {
     gameEventSenderRef.current = sender;
@@ -878,6 +936,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
   // 元件解除安裝兜底：退房（房主退房 = 關房），還沒送出去的模型呼叫取消
   useEffect(() => () => {
     sessionsRef.current.forEach(session => session.desk.close());
+    roomTicketRef.current += 1;
     gameRoomRef.current?.leave();
     gameRoomRef.current = null;
   }, []);
@@ -912,6 +971,18 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
   const previewGameSaveRef = useRef<unknown>(null);
   const fullGameRequestsRef = useRef<Record<string, Promise<GameTemplate>>>({});
+  const loadSeqRef = useRef(0);
+  // 換了一份編輯內容就加一；慢回來的讀檔、發布結果只准動原本那一份
+  const editorRef = useRef(0);
+  const draftIdRef = useRef(editingDraftId);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
+  const lastSavedRef = useRef<{ editor: number; id: string } | null>(null);
+  const anonymousTouchedRef = useRef(false);
+  const publishingRef = useRef(false);
+  const [keepRoleSlots, setKeepRoleSlots] = useState(false);
 
   const builtinCatalog = useMemo(() => getGameCatalog(), []);
   const catalog = useMemo(() => [...communityGames, ...builtinCatalog], [builtinCatalog, communityGames]);
@@ -1035,17 +1106,44 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     setNotice({ id: Date.now(), tone, text });
   }
 
-  function syncCloudInstalledTemplates(templates: GameTemplate[]): { added: number; refreshed: number } {
+  function selectDraft(id: string | null): void {
+    draftIdRef.current = id;
+    setEditingDraftId(id);
+  }
+
+  /** 草稿箱寫入；滿了等寫不進去時說明原因，畫面維持原樣 */
+  function commitDrafts(next: GameHallDraft[]): boolean {
+    try {
+      const saved = saveGameDrafts(next);
+      draftsRef.current = saved;
+      setDrafts(saved);
+      return true;
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "草稿儲存失敗");
+      return false;
+    }
+  }
+
+  function leaveRoom(): void {
+    roomTicketRef.current += 1;
+    gameRoomRef.current?.leave();
+    gameRoomRef.current = null;
+  }
+
+  function syncCloudInstalledTemplates(templates: GameTemplate[], removedMeanwhile?: Set<string>): { added: number; refreshed: number; full?: string } {
     if (templates.length === 0) return { added: 0, refreshed: 0 };
     const cloudTemplates = new Map(templates.map(template => [template.id, template]));
     const existingIds = new Set(loadGameState().installedGames.map(item => item.remoteTemplateId));
     let added = 0;
+    let full: string | undefined;
     for (const template of templates) {
-      if (existingIds.has(template.id)) continue;
+      if (existingIds.has(template.id) || removedMeanwhile?.has(template.id)) continue;
       const result = installGameTemplate(template);
       if (result.ok && result.installedGame) {
         existingIds.add(template.id);
         added += 1;
+      } else if (!result.ok) {
+        full = result.error;
       }
     }
 
@@ -1053,7 +1151,8 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     let refreshed = 0;
     const installedGames = latest.installedGames.map(item => {
       const cloudTemplate = cloudTemplates.get(item.remoteTemplateId);
-      if (!cloudTemplate) return item;
+      // 雲端回的是舊版就保留手上的
+      if (!cloudTemplate || cloudTemplate.version < item.templateSnapshot.version) return item;
       if (
         item.templateSnapshot.version === cloudTemplate.version
         && item.templateSnapshot.updatedAt === cloudTemplate.updatedAt
@@ -1076,7 +1175,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         installedGames,
       }));
     }
-    return { added, refreshed };
+    return { added, refreshed, full };
   }
 
   async function ensureFullGameTemplate(template: GameTemplate): Promise<GameTemplate> {
@@ -1103,7 +1202,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       showNotice("error", "先給收藏夾起個名字");
       return;
     }
-    if (state.collectionFolders.some(folder => folder.name === name)) {
+    if (state.collectionFolders.some(folder => folder.name === name) || libraryCollections.some(item => item.name === name)) {
       showNotice("info", "已經有同名收藏夾了");
       return;
     }
@@ -1119,7 +1218,12 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       createdAt: now,
       updatedAt: now,
     };
-    setState(saveGameCollectionFolders([folder, ...state.collectionFolders]));
+    try {
+      setState(saveGameCollectionFolders([folder, ...state.collectionFolders]));
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "收藏夾建立失敗");
+      return;
+    }
     setActiveCollectionId(folder.id);
     setNewCollectionName("");
     setNewCollectionOpen(false);
@@ -1157,6 +1261,22 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       ? latest.installedGames.map(item => item.remoteTemplateId)
       : existing?.gameIds ?? []);
     const removedGames = latest.installedGames.filter(item => gameIdsToRemove.has(item.remoteTemplateId));
+    // 確認視窗開著時別處可能有變動：最後一個櫃子不刪，多出來的遊戲要再看過
+    const folderCount = latest.collectionFolders.length
+      + (latest.hiddenDefaultCollectionIds.includes(DEFAULT_GAME_COLLECTION_ID) ? 0 : 1);
+    if (folderCount <= 1) {
+      setState(latest);
+      setDeleteCollectionTarget(null);
+      setCollectionDeleteBlockedOpen(true);
+      return;
+    }
+    const confirmed = new Set(target.games.map(item => item.localId));
+    if (removedGames.some(item => !confirmed.has(item.localId))) {
+      setState(latest);
+      setDeleteCollectionTarget({ ...target, games: removedGames, count: removedGames.length });
+      showNotice("info", "裡面的遊戲有變動，請再確認一次");
+      return;
+    }
     const removedLocalIds = new Set(removedGames.map(item => item.localId));
     const nextState = saveGameState({
       ...latest,
@@ -1185,33 +1305,44 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
   }
 
   async function loadCommunityGames(showResult = false): Promise<void> {
+    const seq = ++loadSeqRef.current;
+    const installedBefore = state.installedGames.map(item => item.remoteTemplateId);
     setCommunityLoading(true);
     setCommunityError(null);
     try {
       const games = await fetchGameHallTemplates(account.id);
-      let restored = { added: 0, refreshed: 0 };
+      if (seq !== loadSeqRef.current) return;
+      let restored: { added: number; refreshed: number; full?: string } = { added: 0, refreshed: 0 };
       try {
-        restored = syncCloudInstalledTemplates(await fetchInstalledGameHallTemplates());
+        const cloudInstalled = await fetchInstalledGameHallTemplates();
+        if (seq !== loadSeqRef.current) return;
+        // 等回應的這段時間她移除掉的，不要又裝回來
+        const installedNow = new Set(loadGameState().installedGames.map(item => item.remoteTemplateId));
+        restored = syncCloudInstalledTemplates(cloudInstalled, new Set(installedBefore.filter(id => !installedNow.has(id))));
       } catch (err) {
         console.warn("[GameHub] Cloud installed games restore failed:", err);
       }
+      if (seq !== loadSeqRef.current) return;
       setCommunityGames(games.map(game => ({
         ...game,
         likedByMe: game.likedByMe || state.likedGameIds.includes(game.id),
         favoritedByMe: game.favoritedByMe || installedTemplateIds.has(game.id),
       })));
-      if (restored.added > 0 && !showResult) {
+      if (restored.full) {
+        showNotice("error", restored.full);
+      } else if (restored.added > 0 && !showResult) {
         showNotice("success", `已恢復 ${restored.added} 個雲端小櫃遊戲`);
       } else if (showResult) {
         const suffix = restored.added > 0 ? `，恢復 ${restored.added} 個小櫃遊戲` : "";
         showNotice("success", games.length > 0 ? `同步 ${games.length} 個共享遊戲${suffix}` : "共享大廳暫時為空");
       }
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       const message = err instanceof Error ? err.message : "共享大廳暫時不可用";
       setCommunityError(message);
       if (showResult) showNotice("error", message);
     } finally {
-      setCommunityLoading(false);
+      if (seq === loadSeqRef.current) setCommunityLoading(false);
     }
   }
 
@@ -1226,6 +1357,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     } catch (err) {
       patchTemplateLocal(template.id, { favoriteCount: previousCount });
       console.warn("[GameHub] Favorite state update failed:", err);
+      showNotice("error", `收藏數沒有同步到大廳：${err instanceof Error ? err.message : "請稍後再試"}`);
     }
   }
 
@@ -1320,8 +1452,8 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     showNotice("info", "已從收藏櫃移除");
   }
 
-  function deleteGameRecord(eventId: string): void {
-    const result = deleteGameProjectionEvent(eventId);
+  function deleteGameRecord(entry: GameProjectionEntry): void {
+    const result = deleteGameProjectionEvent(entry.id, entry);
     setState(result.state);
     setRecordMenuId(null);
     if (!result.ok) {
@@ -1381,7 +1513,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       summarizeOnReturn: new Map(),
     }]);
     activateSession(key);
-    if (nextStage === "game" && !isPreviewGame(item.localId)) setState(markGamePlayed(item.localId));
+    if (nextStage === "game") countPlay(key);
     setSelectedTemplate(null);
   }
 
@@ -1408,6 +1540,13 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     updateSessions(list => list.map(session => session.key === key ? { ...session, ...patch } : session));
   }
 
+  function countPlay(key: string): void {
+    const session = sessionsRef.current.find(item => item.key === key);
+    if (!session || session.counted || isPreviewGame(session.game.localId)) return;
+    patchSession(key, { counted: true });
+    setState(markGamePlayed(session.game.localId));
+  }
+
   function activateSession(key: string | null): void {
     activeKeyRef.current = key;
     setActiveKey(key);
@@ -1416,8 +1555,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
   function dropSession(key: string): void {
     sessionsRef.current.find(session => session.key === key)?.desk.close();
     if (activeKeyRef.current === key) {
-      gameRoomRef.current?.leave();
-      gameRoomRef.current = null;
+      leaveRoom();
       activateSession(null);
     }
     updateSessions(list => list.filter(session => session.key !== key));
@@ -1444,8 +1582,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       dropSession(session.key);
       return false;
     }
-    gameRoomRef.current?.leave();
-    gameRoomRef.current = null;
+    leaveRoom();
     activateSession(null);
     patchSession(session.key, { held: true, leftRoom: hadRoom, returnStep: null, settledAt: 0 });
     return true;
@@ -1490,12 +1627,13 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       continueHeldSession(session.key);
       return;
     }
+    if (session.stage !== "permission") return;
     const nextStage = session.game.templateSnapshot.roleSlots.length > 0 ? "picker" : "game";
     const template = session.game.templateSnapshot;
     const granted = workshopGameAbilities(template);
     patchSession(session.key, { advancedAllowed: template.allowExternalControl, granted, stage: nextStage });
     if (granted.length > 0) setState(grantGameAbilities(session.game.localId, granted));
-    if (nextStage === "game" && !isPreviewGame(session.game.localId)) setState(markGamePlayed(session.game.localId));
+    if (nextStage === "game") countPlay(session.key);
   }
 
   function answerFailedCall(retry: boolean): void {
@@ -1574,10 +1712,13 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
   }
 
   function resetDraft(): void {
-    setEditingDraftId(null);
+    editorRef.current += 1;
+    anonymousTouchedRef.current = false;
+    selectDraft(null);
     setEditingImportedFrom(null);
     setEditingTemplateId(null);
     setAdvancedStudioOpen(false);
+    setKeepRoleSlots(false);
     setPublishAnonymously(false);
     setDraft(createDefaultGameDraft());
   }
@@ -1617,56 +1758,58 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
 
   function saveDraft(): void {
     const now = new Date().toISOString();
-    const id = editingDraftId || createDraftId();
+    const id = draftIdRef.current || createDraftId();
     const title = draft.title.trim() || "未命名遊戲";
     const tags = parseAllowedGameTags(draft.tagsText);
-    const normalizedDraft = { ...draft, tagsText: (tags.length > 0 ? tags : ["互動"]).join(" ") };
+    const normalizedDraft = { ...draft, title: draft.title.trim() ? draft.title : title, tagsText: (tags.length > 0 ? tags : ["互動"]).join(" ") };
+    const existing = draftsRef.current.find(item => item.id === id);
+    // 編輯已釋出遊戲時存草稿：寫入關聯，草稿標籤顯示「已釋出」，之後釋出即同步更新原條目
+    const publishedTemplateId = editingTemplateId || existing?.publishedTemplateId;
+    const saved = commitDrafts([
+      {
+        id,
+        title,
+        draft: normalizedDraft,
+        publishedTemplateId,
+        // 關聯草稿存了新內容但還沒提交更新：卡片在「已釋出」旁提示有未釋出改動
+        hasUnpublishedChanges: publishedTemplateId ? true : undefined,
+        // 來源標記跟著草稿走：改了內容再存也洗不掉，否則禁釋出形同虛設
+        importedFrom: editingImportedFrom || existing?.importedFrom,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+      },
+      ...draftsRef.current.filter(item => item.id !== id),
+    ]);
+    if (!saved) return;
     setDraft(normalizedDraft);
     creatorBaseRef.current = normalizedDraft;
-    setDrafts(current => {
-      const existing = current.find(item => item.id === id);
-      // 編輯已釋出遊戲時存草稿：寫入關聯，草稿標籤顯示「已釋出」，之後釋出即同步更新原條目
-      const publishedTemplateId = editingTemplate?.id || existing?.publishedTemplateId;
-      return saveGameDrafts([
-        {
-          id,
-          title,
-          draft: normalizedDraft,
-          publishedTemplateId,
-          // 關聯草稿存了新內容但還沒提交更新：卡片在「已釋出」旁提示有未釋出改動
-          hasUnpublishedChanges: publishedTemplateId ? true : undefined,
-          // 來源標記跟著草稿走：改了內容再存也洗不掉，否則禁釋出形同虛設
-          importedFrom: editingImportedFrom || existing?.importedFrom,
-          createdAt: existing?.createdAt || now,
-          updatedAt: now,
-        },
-        ...current.filter(item => item.id !== id),
-      ]);
-    });
-    // 從「修改已釋出」進入的存草稿：轉入草稿編輯模式，後續釋出走草稿關聯（同步更新原條目）
-    if (editingTemplate?.id) {
-      setEditingTemplateId(null);
-      setEditingDraftId(id);
-    }
+    lastSavedRef.current = { editor: editorRef.current, id };
+    // 之後再存、試玩、發布都沿用同一份；從「修改已釋出」進來的也轉入草稿編輯
+    selectDraft(id);
+    setEditingTemplateId(null);
     showNotice("success", "草稿已儲存");
   }
 
   function editDraft(item: GameHallDraft): void {
     setStudioMenuId(null);
-    setEditingDraftId(item.id);
+    editorRef.current += 1;
+    anonymousTouchedRef.current = false;
+    selectDraft(item.id);
     setEditingImportedFrom(item.importedFrom || null);
     setEditingTemplateId(null);
     setDraft(item.draft);
-    setAdvancedStudioOpen(parseGameRoleSlots(item.draft.roleSlotsText).length > 0);
-    setPublishAnonymously(false);
+    setKeepRoleSlots(hasRoleSlotsText(item.draft.roleSlotsText));
+    setAdvancedStudioOpen(hasRoleSlotsText(item.draft.roleSlotsText));
+    const original = communityGames.find(game => game.id === item.publishedTemplateId);
+    setPublishAnonymously(Boolean(original && isAnonymousWork(original)));
     setCreatorPageOpen(true);
     setMainView("studio");
   }
 
   function deleteDraft(id: string): void {
     setStudioMenuId(null);
-    setDrafts(current => saveGameDrafts(current.filter(item => item.id !== id)));
-    if (editingDraftId === id) setEditingDraftId(null);
+    if (!commitDrafts(draftsRef.current.filter(item => item.id !== id))) return;
+    if (draftIdRef.current === id) selectDraft(null);
     showNotice("info", "草稿已刪除");
   }
 
@@ -1703,9 +1846,11 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
 
   // 匯入草稿 JSON：整張建立表單自動填好（與「上傳 HTML」共用一個入口，按副檔名分流）
   async function importDraftIntoForm(file: File): Promise<void> {
+    const editor = editorRef.current;
     try {
       const payload = JSON.parse(await file.text()) as { type?: string; draft?: Record<string, unknown>; title?: string; importedFrom?: unknown };
-      if (payload?.type !== "ai-phone-game-draft" || !payload.draft || typeof payload.draft !== "object") {
+      if (editor !== editorRef.current) return;
+      if (payload?.type !== "ai-phone-game-draft" || !payload.draft || typeof payload.draft !== "object" || Array.isArray(payload.draft)) {
         throw new Error("不是有效的遊戲草稿檔案（需要從草稿箱「匯出檔案」生成）");
       }
       const importedFrom = typeof payload.importedFrom === "string" && payload.importedFrom.trim()
@@ -1715,26 +1860,34 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       const base = createDefaultGameDraft();
       const incoming = payload.draft;
       const importedDraft = { ...base } as Record<string, unknown>;
+      let accepted = 0;
       for (const key of Object.keys(base)) {
         const value = incoming[key];
-        if (typeof value === typeof (base as Record<string, unknown>)[key]) importedDraft[key] = value;
+        if (typeof value !== typeof (base as Record<string, unknown>)[key]) continue;
+        importedDraft[key] = value;
+        accepted += 1;
       }
+      if (accepted === 0) throw new Error("這個草稿檔案裡沒有可匯入的內容");
       const nextDraft = importedDraft as GameTemplateDraft;
-      setEditingDraftId(null);
+      editorRef.current += 1;
+      selectDraft(null);
       setEditingImportedFrom(importedFrom);
       setEditingTemplateId(null);
       setDraft(nextDraft);
-      setAdvancedStudioOpen(parseGameRoleSlots(nextDraft.roleSlotsText).length > 0);
+      setKeepRoleSlots(hasRoleSlotsText(nextDraft.roleSlotsText));
+      setAdvancedStudioOpen(hasRoleSlotsText(nextDraft.roleSlotsText));
       const title = (typeof payload.title === "string" && payload.title.trim()) || nextDraft.title.trim() || "匯入的遊戲";
       showNotice("success", importedFrom
         ? `已匯入草稿「${title}」，這是集市來的作品，可本機試玩但不能發布到大廳`
         : `已匯入草稿「${title}」，檢查後可存草稿或發布`);
     } catch (err) {
+      if (editor !== editorRef.current) return;
       showNotice("error", err instanceof Error ? err.message : "匯入失敗");
     }
   }
 
   async function editPublished(template: GameTemplate): Promise<void> {
+    const editor = ++editorRef.current;
     let fullTemplate = template;
     try {
       fullTemplate = await ensureFullGameTemplate(template);
@@ -1742,13 +1895,16 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       showNotice("error", err instanceof Error ? err.message : "遊戲詳情載入失敗");
       return;
     }
+    if (editor !== editorRef.current) return;
     setStudioMenuId(null);
+    anonymousTouchedRef.current = false;
     setEditingTemplateId(fullTemplate.id);
-    setEditingDraftId(null);
+    selectDraft(null);
     setEditingImportedFrom(null);
     setDraft(draftFromTemplate(fullTemplate));
+    setKeepRoleSlots(fullTemplate.roleSlots.length > 0);
     setAdvancedStudioOpen(fullTemplate.roleSlots.length > 0);
-    setPublishAnonymously(displayGameAuthorName(fullTemplate.authorName) === "匿名" && !fullTemplate.authorAvatar);
+    setPublishAnonymously(isAnonymousWork(fullTemplate));
     setCreatorPageOpen(true);
     setMainView("studio");
   }
@@ -1773,8 +1929,10 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       showNotice("error", "請選擇 HTML 或草稿 JSON 檔案");
       return;
     }
+    const editor = editorRef.current;
     try {
       const text = await file.text();
+      if (editor !== editorRef.current) return;
       const html = text.replace(/^\uFEFF/, "");
       if (!html.trim()) {
         showNotice("error", "HTML 檔案為空");
@@ -1783,17 +1941,21 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       updateDraft("gameHtml", html);
       showNotice("success", `已匯入 ${file.name}`);
     } catch {
+      if (editor !== editorRef.current) return;
       showNotice("error", "讀取 HTML 檔案失敗");
     }
   }
 
   async function uploadCoverFile(file: File | null): Promise<void> {
     if (!file) return;
+    const editor = editorRef.current;
     try {
       const image = await compressImageFile(file, { width: 704, height: 640, quality: 0.84 });
+      if (editor !== editorRef.current) return;
       updateDraft("coverImage", image);
       showNotice("success", "封面已載入");
     } catch (err) {
+      if (editor !== editorRef.current) return;
       showNotice("error", err instanceof Error ? err.message : "封面讀取失敗");
     }
   }
@@ -1884,16 +2046,17 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         ...createTemplateFromDraft(draft, state, editingTemplate),
         source: "local" as const,
         updatedAt: now,
-        ...(editingDraftId?.startsWith(WORKSHOP_DRAFT_ID_PREFIX) ? { workshopGame: true } : {}),
+        ...(draftIdRef.current?.startsWith(WORKSHOP_DRAFT_ID_PREFIX) ? { workshopGame: true } : {}),
       };
       // 穩定 key：優先用草稿 id；若是未儲存的新草稿，先存草稿再測，保證重複測試冪等
-      let draftId = editingDraftId;
+      let draftId = draftIdRef.current;
       if (!draftId) {
         draftId = createDraftId();
         const title = draft.title.trim() || "未命名遊戲";
-        setEditingDraftId(draftId);
+        const linked = editingTemplateId || undefined;
+        if (!commitDrafts([{ id: draftId, title, draft, publishedTemplateId: linked, hasUnpublishedChanges: linked ? true : undefined, importedFrom: editingImportedFrom || undefined, createdAt: now, updatedAt: now }, ...draftsRef.current])) return;
+        selectDraft(draftId);
         creatorBaseRef.current = draft;
-        setDrafts(current => saveGameDrafts([{ id: draftId as string, title, draft, importedFrom: editingImportedFrom || undefined, createdAt: now, updatedAt: now }, ...current]));
       }
       const result = upsertLocalTestGame(draftId, template);
       if (!result.ok || !result.installedGame) {
@@ -1913,23 +2076,37 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       showNotice("error", "這是從資源集市匯入的作品，只能本機試玩，不能發布到共享大廳");
       return;
     }
+    if (publishingRef.current) return;
+    publishingRef.current = true;
     setPublishing(true);
+    const editor = editorRef.current;
+    const startDraftId = draftIdRef.current;
+    const startStored = draftsRef.current.find(item => item.id === startDraftId);
+    const sentDraft = draft;
     try {
       // 關聯釋出：修改已釋出模式用該模板；否則草稿帶關聯時解析出已釋出條目 → 同步更新同一條目
       let existingPublished = editingTemplate;
-      const linkedId = !existingPublished && editingDraftId
-        ? drafts.find(item => item.id === editingDraftId)?.publishedTemplateId
-        : undefined;
-      if (!existingPublished && linkedId) {
+      const linkedId = existingPublished ? undefined : editingTemplateId || startStored?.publishedTemplateId;
+      if (linkedId) {
         try {
           const known = publishedGames.find(item => item.id === linkedId);
           existingPublished = known ? await ensureFullGameTemplate(known) : await fetchGameHallTemplate(linkedId);
-        } catch {
-          existingPublished = null; // 大廳條目已不存在：退化為釋出新條目，成功後改寫關聯
+        } catch (err) {
+          // 原作確定被刪掉了：解除關聯，讓她看過匿名開關再決定要不要發成新的
+          if (err instanceof Error && err.message === "沒有找到遊戲。") {
+            if (editor === editorRef.current) setEditingTemplateId(null);
+            commitDrafts(draftsRef.current.map(item => item.publishedTemplateId === linkedId
+              ? { ...item, publishedTemplateId: undefined, hasUnpublishedChanges: undefined }
+              : item));
+            throw new Error("原本發布的作品已經不在了，這次沒有送出。再按一次會發布成新的作品。");
+          }
+          // 讀不到就停：改送新增會多出一份，也認不出原作是不是匿名
+          throw new Error(`讀不到原本發布的作品，這次沒有送出，請稍後再試一次。${err instanceof Error ? `（${err.message}）` : ""}`);
         }
       }
-      const template = await prepareTemplateForPublish(createTemplateFromDraft(draft, state, existingPublished, {
-        anonymous: publishAnonymously,
+      const template = await prepareTemplateForPublish(createTemplateFromDraft(sentDraft, state, existingPublished, {
+        // 原作是匿名的就維持匿名，除非她這次自己動過開關
+        anonymous: publishAnonymously || Boolean(!anonymousTouchedRef.current && existingPublished && isAnonymousWork(existingPublished)),
         authorId: account.id,
         authorName: state.displayName,
         authorAvatar: state.avatarUrl,
@@ -1938,25 +2115,43 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         ? await updateGameTemplate(template)
         : await publishGameTemplate(template);
       setCommunityGames(current => mergeTemplate(current, published));
+      const sameEditor = editor === editorRef.current;
+      const draftId = startDraftId ?? (lastSavedRef.current?.editor === editor ? lastSavedRef.current.id : null);
       // 釋出後保留草稿並寫入關聯：草稿標籤變「已釋出」，下次釋出即同步更新，不產生新條目
-      if (editingDraftId) {
+      if (draftId) {
         const now = new Date().toISOString();
-        setDrafts(current => saveGameDrafts(current.map(item =>
-          item.id === editingDraftId
-            ? { ...item, title: draft.title.trim() || item.title, draft, publishedTemplateId: published.id, hasUnpublishedChanges: undefined, updatedAt: now }
-            : item,
-        )));
+        commitDrafts(draftsRef.current.map(item => {
+          if (item.id !== draftId) return item;
+          // 送出後她又存過的內容留著，只補上關聯
+          const resaved = item.draft !== startStored?.draft && JSON.stringify(item.draft) !== JSON.stringify(sentDraft);
+          return resaved
+            ? { ...item, publishedTemplateId: published.id, hasUnpublishedChanges: true }
+            : { ...item, title: sentDraft.title.trim() || item.title, draft: sentDraft, publishedTemplateId: published.id, hasUnpublishedChanges: undefined, updatedAt: now };
+        }));
       }
-      setEditingDraftId(null);
+      const done = existingPublished ? "遊戲已同步修改" : "遊戲已發布到共享大廳";
+      // 已經離開原本那一份：不動目前的畫面
+      if (!sameEditor) {
+        showNotice("success", done);
+        return;
+      }
+      if (JSON.stringify(draftRef.current) !== JSON.stringify(sentDraft)) {
+        if (!draftId) setEditingTemplateId(published.id);
+        showNotice("info", `${done}；送出後改的內容還沒送出去`);
+        return;
+      }
+      editorRef.current += 1;
+      selectDraft(null);
       setEditingTemplateId(null);
       setStudioMode("published");
       setCreatorPageOpen(false);
       setCreatorGuideOpen(false);
       setMainView("studio");
-      showNotice("success", existingPublished ? "遊戲已同步修改" : "遊戲已發布到共享大廳");
+      showNotice("success", done);
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "發布失敗");
     } finally {
+      publishingRef.current = false;
       setPublishing(false);
     }
   }
@@ -1966,11 +2161,11 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       await deleteGameTemplate({ id: template.id, authorId: template.authorId });
       setCommunityGames(current => current.filter(item => item.id !== template.id));
       // 清掉指向該條目的草稿關聯：標籤回到「未釋出」，之後釋出會作為新條目
-      setDrafts(current => current.some(item => item.publishedTemplateId === template.id)
-        ? saveGameDrafts(current.map(item => item.publishedTemplateId === template.id
+      if (draftsRef.current.some(item => item.publishedTemplateId === template.id)) {
+        commitDrafts(draftsRef.current.map(item => item.publishedTemplateId === template.id
           ? { ...item, publishedTemplateId: undefined, hasUnpublishedChanges: undefined }
-          : item))
-        : current);
+          : item));
+      }
       showNotice("success", "已從共享大廳刪除");
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "刪除失敗");
@@ -1990,19 +2185,19 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     const wasLiked = Boolean(template.likedByMe || state.likedGameIds.includes(template.id));
     const nextLiked = !wasLiked;
     const nextCount = Math.max(0, template.likeCount + (nextLiked ? 1 : -1));
-    const nextLikedIds = nextLiked
-      ? [...new Set([...state.likedGameIds, template.id])]
-      : state.likedGameIds.filter(id => id !== template.id);
-    setState(saveLikedGameIds(nextLikedIds));
+    // 別款的讚可能同時在送：每次都拿最新清單，只動這一款
+    const markLiked = (liked: boolean) => {
+      const others = loadGameState().likedGameIds.filter(id => id !== template.id);
+      setState(saveLikedGameIds(liked ? [...others, template.id] : others));
+    };
+    markLiked(nextLiked);
     patchTemplateLocal(template.id, { likedByMe: nextLiked, likeCount: nextCount });
     try {
       const result = await toggleGameLike({ gameId: template.id, userId: account.id });
       patchTemplateLocal(template.id, { likedByMe: result.liked, likeCount: result.likeCount });
-      setState(saveLikedGameIds(result.liked
-        ? [...new Set([...nextLikedIds, template.id])]
-        : nextLikedIds.filter(id => id !== template.id)));
+      markLiked(result.liked);
     } catch (err) {
-      setState(saveLikedGameIds(state.likedGameIds));
+      markLiked(wasLiked);
       patchTemplateLocal(template.id, { likedByMe: wasLiked, likeCount: template.likeCount });
       showNotice("error", err instanceof Error ? err.message : "按讚失敗");
     }
@@ -2257,20 +2452,22 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         selfName: connection.selfName,
         players: connection.players(),
       });
-      const current = gameRoomRef.current && !gameRoomRef.current.isClosed ? gameRoomRef.current : null;
+      const active = activeKeyRef.current === sessionKey;
+      const current = active && gameRoomRef.current && !gameRoomRef.current.isClosed ? gameRoomRef.current : null;
 
       if (action === "room.create" || action === "room.join") {
-        if (current) {
-          current.leave();
-          gameRoomRef.current = null;
-        }
+        if (!active) throw new Error("已離開這一局，沒有加入房間。");
+        leaveRoom();
+        const ticket = roomTicketRef.current;
+        const live = () => ticket === roomTicketRef.current;
         const events = {
           onMessage: (message: { from: { userId: string; name: string }; payload: unknown; sentAt: number }) => {
-            postGameEvent("room.message", { from: message.from, payload: message.payload, sentAt: message.sentAt });
+            if (live()) postGameEvent("room.message", { from: message.from, payload: message.payload, sentAt: message.sentAt });
           },
-          onPlayers: (players: unknown[]) => postGameEvent("room.players", { players }),
-          onState: (roomState: Record<string, unknown>) => postGameEvent("room.state", { state: roomState }),
+          onPlayers: (players: unknown[]) => { if (live()) postGameEvent("room.players", { players }); },
+          onState: (roomState: Record<string, unknown>) => { if (live()) postGameEvent("room.state", { state: roomState }); },
           onClosed: (reason: string) => {
+            if (!live()) return;
             gameRoomRef.current = null;
             postGameEvent("room.closed", { reason });
           },
@@ -2285,6 +2482,12 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
               : {},
           }, events)
           : await OnlineRoomConnection.join({ namespace, code: String(record.code ?? "") }, events);
+        // 連上時她已經離開這一局（或又開了別的房）：馬上退掉
+        if (!live()) {
+          connection.leave();
+          if (!findSession()) return null;
+          throw new Error("已離開這一局，沒有加入房間。");
+        }
         gameRoomRef.current = connection;
         return publicRoomInfo(connection);
       }
@@ -2293,10 +2496,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
         return current ? { ...publicRoomInfo(current), state: current.state() } : null;
       }
       if (action === "room.leave") {
-        if (current) {
-          current.leave();
-          gameRoomRef.current = null;
-        }
+        if (active) leaveRoom();
         return { ok: true };
       }
       if (!current) throw new Error("目前沒有已加入的連線房間，請先 room.create 或 room.join。");
@@ -2321,11 +2521,23 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       if (action === "room.getState") return current.state();
       if (action === "room.players") return current.players();
       if (action === "room.kick") {
-        await current.kick(String(record.userId ?? ""));
+        try {
+          await current.kick(String(record.userId ?? ""));
+        } catch (err) {
+          showNotice("error", err instanceof Error ? err.message : "移出玩家失敗");
+          throw err;
+        }
         return { ok: true };
       }
       if (action === "room.close") {
-        await current.close();
+        try {
+          await current.close();
+        } catch (err) {
+          showNotice("error", err instanceof Error ? err.message : "關閉房間失敗");
+          throw err;
+        }
+        // close 已經收掉連線，再叫 leave 會多送一次關房
+        roomTicketRef.current += 1;
         gameRoomRef.current = null;
         return { ok: true };
       }
@@ -2360,11 +2572,11 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
     }
 
     if (action === "submitRoleAssignments") {
-      const nextAssignments = normalizeAssignmentPayload(payload, template.roleSlots, characters);
+      const nextAssignments = normalizeAssignmentPayload(payload, template.roleSlots, characters, visibleCharacters("game", characters));
       patchSession(sessionKey, { assignments: nextAssignments, stage: "game" });
       if (!isPreviewGame(runtimeGame.localId)) {
         setState(saveGameRoleAssignments(runtimeGame.localId, nextAssignments));
-        setState(markGamePlayed(runtimeGame.localId));
+        countPlay(sessionKey);
       }
       return { ok: true };
     }
@@ -2431,9 +2643,9 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       }
       const record = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
       // 記憶摘要有長度上限；同一個 eventId 只記一次；每局有頻率上限，避免灌爆短期記憶。
-      const summary = typeof record.summary === "string" ? record.summary.trim().slice(0, GAME_EVENT_SUMMARY_MAX) : "";
+      const summary = typeof record.summary === "string" ? clipText(record.summary.trim(), GAME_EVENT_SUMMARY_MAX) : "";
       if (!summary) throw new Error("recordGameEvent 需要 summary。");
-      const eventId = typeof record.eventId === "string" ? record.eventId.trim().slice(0, 80) : "";
+      const eventId = typeof record.eventId === "string" ? record.eventId.trim() : "";
       const rawCharacterIds = Array.isArray(record.characterIds)
         ? record.characterIds
         : typeof record.characterId === "string"
@@ -2447,12 +2659,16 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
       const playerIdentity = resolveUserIdentity(undefined, "game");
       const playerName = playerIdentity?.name?.trim() || state.displayName || "玩家";
       // 編號是各個遊戲自己取的，不同遊戲可能一樣：這個遊戲記過的才算重複
-      const existingEventIds = new Set((loadGameState().gameEvents ?? []).filter(item => item.localGameId === runtimeGame.localId).map(item => item.id));
-      const eventKey = (characterId: string) => `${runtimeGame.localId}:${eventId}:${characterId}`;
-      const fresh = characterIds.filter(characterId => !eventId || !(existingEventIds.has(eventKey(characterId)) || existingEventIds.has(`${eventId}:${characterId}`)));
+      const existingEventIds = new Set((loadGameState().gameEvents ?? []).filter(item => item.localGameId === runtimeGame.localId).map(item => `${item.characterId}\n${item.id}`));
+      const fullKey = (characterId: string) => `${runtimeGame.localId}:${eventId}:${characterId}`;
+      const eventKey = (characterId: string) => boundedEventKey(fullKey(characterId));
+      // 以前存的：太長的直接截斷，更早的沒有遊戲編號
+      const seen = (characterId: string) => [eventKey(characterId), `${eventId}:${characterId}`, ...(eventId.length <= 80 ? [fullKey(characterId).slice(0, 160)] : [])]
+        .some(key => existingEventIds.has(`${characterId}\n${key}`));
+      const fresh = characterIds.filter(characterId => !eventId || !seen(characterId));
       if (fresh.length === 0) return { ok: true, recorded: 0, duplicate: true };
-      const eventSlot = gameEventLimiter.tryAcquire(runtimeGame.localId);
-      if (!eventSlot.ok) throw new Error(describeCallLimit(eventSlot.reason, GAME_EVENT_LIMIT));
+      const eventSlot = gameEventLimiter.tryAcquire(sessionKey);
+      if (!eventSlot.ok) throw new Error(`記憶寫得太頻繁：這一局每 ${Math.round(GAME_EVENT_LIMIT.windowMs / 60000)} 分鐘最多 ${GAME_EVENT_LIMIT.maxPerWindow} 次，請稍後再試。`);
       eventSlot.release();
       let nextState: GameState | null = null;
       let recorded = 0;
@@ -2576,7 +2792,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
                     title: "刪除這則遊玩記錄？",
                     message: `「${title}」和${entry.characterName}的這則記錄會被刪除，無法復原。`,
                     confirmLabel: "刪除",
-                    run: () => deleteGameRecord(entry.id),
+                    run: () => deleteGameRecord(entry),
                   });
                 }}
               >
@@ -3379,7 +3595,10 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
                     <input
                       type="checkbox"
                       checked={publishAnonymously}
-                      onChange={event => setPublishAnonymously(event.target.checked)}
+                      onChange={event => {
+                        anonymousTouchedRef.current = true;
+                        setPublishAnonymously(event.target.checked);
+                      }}
                     />
                     <span>
                       <strong>匿名發布</strong>
@@ -3414,13 +3633,17 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
                 </div>
                 {/* 角色槽位屬於舊的模板級選人通路（現行做法是遊戲 HTML 內自行選人），
                     入口不再對新草稿開放；僅在編輯已帶槽位的存量作品時顯示以保持相容。 */}
-                {parseGameRoleSlots(draft.roleSlotsText).length > 0 ? (
+                {keepRoleSlots || parseGameRoleSlots(draft.roleSlotsText).length > 0 ? (
                   <details className="game-advanced-details" open={advancedStudioOpen} onToggle={event => setAdvancedStudioOpen(event.currentTarget.open)}>
                     <summary>進階設定：角色槽位與獨立選擇頁（舊版相容）</summary>
                     <div className="game-studio-panel">
                       <h3>角色槽位 JSON</h3>
                       <p className="game-studio-hint">該作品使用了舊版角色槽位機制，此處保留編輯能力。清空為 [] 後將改為遊戲內自行選人。</p>
-                      <textarea value={draft.roleSlotsText} rows={10} spellCheck={false} onChange={event => updateDraft("roleSlotsText", event.target.value)} />
+                      <textarea value={draft.roleSlotsText} rows={10} spellCheck={false} onChange={event => {
+                        setKeepRoleSlots(true);
+                        updateDraft("roleSlotsText", event.target.value);
+                      }} />
+                      {roleSlotsProblem(draft.roleSlotsText) ? <p className="game-studio-hint" role="alert">{roleSlotsProblem(draft.roleSlotsText)}</p> : null}
                     </div>
                     <div className="game-studio-panel">
                       <h3>獨立角色選擇 HTML</h3>
@@ -3517,7 +3740,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
                   placeholder="輸入遊戲大廳暱稱"
                   onChange={event => setProfileDraftName(event.target.value)}
                   onKeyDown={event => {
-                    if (event.key === "Enter") void saveProfileEditor();
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing) void saveProfileEditor();
                   }}
                 />
               </label>
@@ -3837,7 +4060,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
                   placeholder="比如：約會小遊戲"
                   onChange={event => setNewCollectionName(event.target.value)}
                   onKeyDown={event => {
-                    if (event.key === "Enter") createCollectionFolder();
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing) createCollectionFolder();
                   }}
                 />
               </label>

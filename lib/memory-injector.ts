@@ -11,6 +11,7 @@ import { getSystemTimeZone } from "./character-time";
 import { dayNote } from "./date-anchors";
 import { HOW_KNOWN_RULE, howKnownNote } from "./memory-how-known";
 import { sentNoteOf } from "./memory-sent-notes";
+import { quietFor } from "./rested-text";
 
 const DAY_MS = 86_400_000;
 
@@ -72,19 +73,28 @@ export function formatLongTermMemories(memories: MemoryEntry[], options: { now?:
     const now = options.now ?? Date.now();
     const timeZone = options.timeZone === undefined ? characterTimeZone(memories[0]) : options.timeZone ?? undefined;
 
+    // 只在講「她叫我別提」的句子不送；整條都是的就不列（存著的不動）
+    const quiet = quietFor(memories[0].characterId);
+
     const line = (entry: MemoryEntry) => {
+        const content = quiet(entry.content);
+        if (!content && entry.content) return "";
         // 事件盒帶標題；每條帶日期（相對＋絕對），讓角色知道是多久以前的事
         const label = isBox(entry) ? `事件：${boxTitle(entry)}` : memoryCategoryLabel(entry.category);
         const date = memoryDateLabel(entry, now, timeZone);
         const head = [label ? `[${label}]` : "", date].filter(Boolean).join(" ");
         // 記憶裡的「明天」是記下那天的明天：附上真正的日期，免得每天都當成明天。盒是好幾天整合的，不附
         const days = isBox(entry) || entry.metadata?.origin === "import" ? "" : dayNote(entry.content, new Date(memoryEventIso(entry)), new Date(now), timeZone || getSystemTimeZone());
-        return `${head ? `${head} ` : ""}${entry.content}${howKnownNote(entry)}${days}${sentNoteOf(entry)?.text ?? ""}`;
+        return `${head ? `${head} ` : ""}${content}${howKnownNote(entry)}${days}${sentNoteOf(entry)?.text ?? ""}`;
     };
     const lines: string[] = [];
     for (const group of groupRecalledMemories(memories, timeZone || getSystemTimeZone())) {
-        lines.push(`- ${line(group.entry)}`);
-        for (const member of group.details) lines.push(`  - 當時記下：${line(member)}`);
+        const top = line(group.entry);
+        if (top) lines.push(`- ${top}`);
+        for (const member of group.details) {
+            const text = line(member);
+            if (text) lines.push(`${top ? "  " : ""}- 當時記下：${text}`);
+        }
     }
     if (memories.some(howKnownNote)) lines.push(HOW_KNOWN_RULE);
     return lines.join("\n");
@@ -210,9 +220,11 @@ function coreDayNote(entry: MemoryEntry, now: number): string {
 export function formatCoreMemories(memories: MemoryEntry[], now = Date.now()): string {
     if (memories.length === 0) return "";
 
+    const quiet = quietFor(memories[0].characterId);
     const lines: string[] = [];
     for (const entry of memories) {
-        lines.push(`- ${entry.content}${coreDayNote(entry, now)}`);
+        const content = quiet(entry.content);
+        if (content || !entry.content) lines.push(`- ${content}${coreDayNote(entry, now)}`);
     }
     return lines.join("\n");
 }

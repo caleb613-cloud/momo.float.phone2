@@ -36,8 +36,11 @@ registerKvMigration(CUSTOM_APP_ICON_STYLE_KEY);
 registerDynamicPrefix(CUSTOM_APP_DATA_PREFIX);
 registerDynamicPrefix(CUSTOM_APP_TIMELINE_PREFIX);
 
-const MAX_TEXT_LENGTH = 1800000;
-const MAX_ASSET_BYTES = 2 * 1024 * 1024;
+// 兩個上限都比照市集整包上限（5 MB）；超過一律明講，不截斷、不略過
+const MAX_TEXT_LENGTH = 5 * 1024 * 1024;
+const MAX_ASSET_BYTES = 5 * 1024 * 1024;
+const MAX_CHARACTER_ID_LENGTH = 1000;
+const MAX_TIMELINE_ENTRIES = 500;
 
 export type CustomAppTimelineEntry = {
   id: string;
@@ -54,7 +57,9 @@ export type CustomAppTimelineEntry = {
 const CUSTOM_APP_TIMELINE_EVENT_ID_KEYS = ["appEventId", "eventId", "relatedEventId", "orderId"];
 
 function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength);
+  const text = String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength);
+  // 截斷點落在表情等雙碼元字元中間時，整個字元一起拿掉
+  return /[\uD800-\uDBFF]$/.test(text) ? text.slice(0, -1) : text;
 }
 
 function cleanId(value: unknown): string {
@@ -116,6 +121,15 @@ function addPrimaryTag(target: Set<string>, tags: unknown): void {
   if (primary) target.add(primary);
 }
 
+// 場景的標籤：取第一個非空的 tags、appTags、tag（正規化後的空陣列不能擋掉後面的值）
+function sceneConflictTags(scene: CustomAppChatScene): string[] {
+  for (const value of [scene.tags, scene.appTags, scene.tag]) {
+    const list = stringArray(value, 80, 30);
+    if (list.length > 0) return list;
+  }
+  return [];
+}
+
 function dataUrlToText(dataUrl: string): string {
   const comma = dataUrl.indexOf(",");
   if (comma < 0) return "";
@@ -164,7 +178,7 @@ export function getCustomAppPrimaryTags(app: Pick<InstalledCustomApp, "manifest"
   addPrimaryTag(tags, app.manifest.primaryTags);
   const chat = app.manifest.extensions?.chat ?? app.manifest.chatExtensions;
   for (const scene of chat?.scenes ?? []) {
-    addPrimaryTag(tags, scene.tags ?? scene.appTags ?? scene.tag);
+    addPrimaryTag(tags, sceneConflictTags(scene));
   }
   for (const directive of chat?.directives ?? app.manifest.chatDirectives ?? []) {
     addPrimaryTag(tags, directive.tags);
@@ -191,6 +205,7 @@ export function getCustomAppPrimaryTags(app: Pick<InstalledCustomApp, "manifest"
 export function getCustomAppInstallConflict(
   app: Pick<InstalledCustomApp, "id" | "name" | "manifest">,
   installed: Array<Pick<InstalledCustomApp, "id" | "name" | "manifest">> = loadInstalledCustomApps(),
+  ignoreTags?: ReadonlySet<string>,
 ): { type: "name" | "tag"; app: Pick<InstalledCustomApp, "id" | "name">; tag?: string } | null {
   const appName = normalizeConflictName(app.name);
   const appTags = new Set(getCustomAppPrimaryTags(app));
@@ -201,7 +216,7 @@ export function getCustomAppInstallConflict(
     }
     if (appTags.size > 0) {
       const otherTags = getCustomAppPrimaryTags(other);
-      const overlap = otherTags.find(tag => appTags.has(tag));
+      const overlap = otherTags.find(tag => appTags.has(tag) && !ignoreTags?.has(tag));
       if (overlap) return { type: "tag", app: other, tag: overlap };
     }
   }
@@ -708,9 +723,11 @@ async function fileBlobToDataUrl(file: Blob, mime: string): Promise<string> {
   return bytesToDataUrl(bytes, mime);
 }
 
-async function readZipAsset(file: { async: (type: "uint8array") => Promise<Uint8Array> }, path: string): Promise<CustomAppAsset | null> {
+async function readZipAsset(file: { async: (type: "uint8array") => Promise<Uint8Array> }, path: string): Promise<CustomAppAsset> {
   const bytes = await file.async("uint8array");
-  if (bytes.byteLength > MAX_ASSET_BYTES) return null;
+  if (bytes.byteLength > MAX_ASSET_BYTES) {
+    throw new Error(`資源檔案「${path}」超過 ${MAX_ASSET_BYTES / 1024 / 1024} MB，請壓縮或移除後再匯入。`);
+  }
   const mime = guessMime(path);
   return {
     path,
@@ -853,6 +870,21 @@ export function uninstallCustomApp(appId: string, options: { deleteData?: boolea
     kvRemove(`${CUSTOM_APP_DATA_PREFIX}${id}`);
     for (const key of kvKeysWithPrefix(`${CUSTOM_APP_DATA_PREFIX}${id}/`)) kvRemove(key);
     kvRemove(`${CUSTOM_APP_TIMELINE_PREFIX}${id}`);
+    // 排程工作、通知、紅點是宿主另外記的，一起清掉（不然重裝同一包會補扣舊的付款）
+    for (const key of ["ai_phone_custom_app_tasks_v1", "ai_phone_custom_app_notifications_v1"]) {
+      try {
+        const rows = JSON.parse(kvGet(key) || "[]") as Array<{ appId?: string }>;
+        if (Array.isArray(rows) && rows.some(row => row.appId === id)) kvSet(key, JSON.stringify(rows.filter(row => row.appId !== id)));
+      } catch { /* 讀不懂的原樣留著 */ }
+    }
+    try {
+      const badges = JSON.parse(kvGet("ai_phone_custom_app_badges_v1") || "{}") as Record<string, number>;
+      if (badges[id] !== undefined) {
+        delete badges[id];
+        kvSet("ai_phone_custom_app_badges_v1", JSON.stringify(badges));
+      }
+    } catch { /* 同上 */ }
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("ai-phone-custom-app-host-state-updated"));
   }
 }
 
@@ -934,7 +966,7 @@ function loadCustomAppTimelineForApp(appId: string): CustomAppTimelineEntry[] {
       if (!item || typeof item !== "object") return null;
       const record = item as Record<string, unknown>;
       const summary = cleanText(record.summary, 2000);
-      const characterId = cleanText(record.characterId, 160);
+      const characterId = cleanText(record.characterId, MAX_CHARACTER_ID_LENGTH);
       if (!summary || !characterId) return null;
       return {
         id: cleanText(record.id, 160) || `tl_${Date.now().toString(36)}`,
@@ -957,7 +989,7 @@ function saveCustomAppTimelineForApp(appId: string, entries: CustomAppTimelineEn
   const id = cleanId(appId);
   const normalized = entries
     .filter(item => item.characterId && item.summary)
-    .slice(0, 500);
+    .slice(0, MAX_TIMELINE_ENTRIES);
   kvSet(`${CUSTOM_APP_TIMELINE_PREFIX}${id}`, JSON.stringify(normalized));
 }
 
@@ -977,10 +1009,16 @@ export function appendCustomAppTimelineEntry(
   },
 ): CustomAppTimelineEntry {
   const appId = cleanId(app.id);
-  const characterId = cleanText(input.characterId, 160);
+  const characterId = cleanText(input.characterId, MAX_CHARACTER_ID_LENGTH + 1);
   const summary = cleanText(input.summary, 2000);
   if (!appId || !characterId || !summary) {
     throw new Error("memory.addTimeline 需要 appId、characterId 和 summary。");
+  }
+  if (characterId.length > MAX_CHARACTER_ID_LENGTH) throw new Error("memory.addTimeline 的 characterId 太長。");
+  // new Date 會把不存在的日期（例如平年 2/29）默默挪到下個月
+  const day = /^\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(String(input.createdAt ?? ""));
+  if (day && new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))).getUTCDate() !== Number(day[3])) {
+    throw new Error("memory.addTimeline 的 createdAt 是不存在的日期。");
   }
   const timestamp = new Date(input.createdAt || Date.now());
   const data = cleanRecord(input.data) ?? {};
@@ -997,9 +1035,12 @@ export function appendCustomAppTimelineEntry(
     createdAt: Number.isNaN(timestamp.getTime()) ? new Date().toISOString() : timestamp.toISOString(),
     data: Object.keys(data).length > 0 ? data : undefined,
   };
-  const next = [entry, ...loadCustomAppTimelineForApp(appId)]
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, 500);
+  let next = [entry, ...loadCustomAppTimelineForApp(appId)]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // 滿了之後補寫較早的事件：淘汰原有最舊的一筆，不能回報成功卻沒存到剛寫的這筆
+  if (next.indexOf(entry) >= MAX_TIMELINE_ENTRIES) {
+    next = [...next.filter(item => item !== entry).slice(0, MAX_TIMELINE_ENTRIES - 1), entry];
+  }
   saveCustomAppTimelineForApp(appId, next);
   return entry;
 }
@@ -1020,13 +1061,21 @@ export function deleteCustomAppTimelineEntries(
   if (!id) return { ok: true, deletedCount: 0, deletedIds: [] };
 
   const entryId = cleanText(input.entryId ?? input.id, 160);
-  const characterId = cleanText(input.characterId, 160);
+  const characterId = cleanText(input.characterId, MAX_CHARACTER_ID_LENGTH);
   const appEventId = getCustomAppTimelineEventId(input as Record<string, unknown>);
   if (!entryId && (!characterId || !appEventId)) {
     throw new Error("memory.deleteTimeline 需要 entryId，或 characterId + appEventId。");
   }
 
   const current = loadCustomAppTimelineForApp(id);
+  // entryId 指到的那一筆跟同時給的角色或事件編號對不上：條件互相矛盾，一筆都不刪
+  const target = entryId ? current.find(entry => entry.id === entryId) : undefined;
+  if (target) {
+    const targetEventId = getCustomAppTimelineEventId(target.data);
+    if ((characterId && target.characterId !== characterId) || (appEventId && targetEventId && targetEventId !== appEventId)) {
+      return { ok: true, deletedCount: 0, deletedIds: [] };
+    }
+  }
   const deleted: CustomAppTimelineEntry[] = [];
   const next = current.filter(entry => {
     const matchedByEntryId = Boolean(entryId && entry.id === entryId);
@@ -1051,6 +1100,13 @@ export function deleteCustomAppTimelineEntries(
   };
 }
 
+// 依時間點比較（帶不同時區偏移的字串不能直接比大小）；解析不了才退回字串比較
+function isLaterTimestamp(value: string, after: string): boolean {
+  const a = Date.parse(value);
+  const b = Date.parse(after);
+  return Number.isNaN(a) || Number.isNaN(b) ? value > after : a > b;
+}
+
 export function loadCustomAppTimelineEntries(
   characterId?: string,
   options?: { afterTimestamp?: string },
@@ -1060,8 +1116,17 @@ export function loadCustomAppTimelineEntries(
   return entries
     .filter(entry => entry.data?.alsoInChat !== true)
     .filter(entry => !characterId || entry.characterId === characterId)
-    .filter(entry => !options?.afterTimestamp || entry.createdAt > options.afterTimestamp)
+    .filter(entry => !options?.afterTimestamp || isLaterTimestamp(entry.createdAt, options.afterTimestamp))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+function readEntryHtml(text: string): string {
+  const entryHtml = text.replace(/\u0000/g, "").trim();
+  if (!entryHtml) throw new Error("入口檔案為空。");
+  if (entryHtml.length > MAX_TEXT_LENGTH) {
+    throw new Error(`入口檔案太大（上限 ${MAX_TEXT_LENGTH / 1024 / 1024} MB），請精簡後再匯入。`);
+  }
+  return entryHtml;
 }
 
 export async function loadCustomAppPackage(file: File): Promise<InstalledCustomApp> {
@@ -1073,8 +1138,7 @@ export async function loadCustomAppPackage(file: File): Promise<InstalledCustomA
   const entryPath = normalizeAssetPath(manifest.entry || "index.html");
   const entryFile = zip.file(entryPath);
   if (!entryFile) throw new Error(`應用包缺少入口檔案：${entryPath}`);
-  const entryHtml = cleanText(await entryFile.async("text"), MAX_TEXT_LENGTH);
-  if (!entryHtml) throw new Error("入口檔案為空。");
+  const entryHtml = readEntryHtml(await entryFile.async("text"));
 
   const assets: Record<string, CustomAppAsset> = {};
   const iconPath = normalizeAssetPath(manifest.icon || "icon.png");
@@ -1085,7 +1149,6 @@ export async function loadCustomAppPackage(file: File): Promise<InstalledCustomA
     const normalizedPath = normalizeAssetPath(path);
     if (!normalizedPath || normalizedPath === "manifest.json" || normalizedPath === entryPath) continue;
     const asset = await readZipAsset(entry as unknown as { async: (type: "uint8array") => Promise<Uint8Array> }, normalizedPath);
-    if (!asset) continue;
     assets[normalizedPath] = asset;
     if (normalizedPath === iconPath) iconDataUrl = asset.dataUrl;
   }
@@ -1094,7 +1157,7 @@ export async function loadCustomAppPackage(file: File): Promise<InstalledCustomA
     const iconFile = zip.file(iconPath);
     if (iconFile) {
       const asset = await readZipAsset(iconFile as unknown as { async: (type: "uint8array") => Promise<Uint8Array> }, iconPath);
-      iconDataUrl = asset?.dataUrl ?? "";
+      iconDataUrl = asset.dataUrl;
     }
   }
 
@@ -1115,7 +1178,7 @@ export async function loadCustomAppPackage(file: File): Promise<InstalledCustomA
 }
 
 export async function loadSingleHtmlCustomApp(file: File): Promise<InstalledCustomApp> {
-  const entryHtml = cleanText(await file.text(), MAX_TEXT_LENGTH);
+  const entryHtml = readEntryHtml(await file.text());
   const name = file.name.replace(/\.[^.]+$/, "") || "自定義 APP";
   const id = generateCustomAppRuntimeId(name);
   const permissions: CustomAppPermission[] = [
@@ -1171,7 +1234,9 @@ export function installCustomApp(app: InstalledCustomApp): InstalledCustomApp {
   });
   if (!normalized) throw new Error("應用包資料無效。");
   const apps = loadInstalledCustomApps();
-  const conflict = getCustomAppInstallConflict(normalized, apps);
+  // 更新已安裝的同一個 APP：它原本就帶著的主標籤不重新判衝突
+  const previous = apps.find(item => item.id === normalized.id);
+  const conflict = getCustomAppInstallConflict(normalized, apps, previous ? new Set(getCustomAppPrimaryTags(previous)) : undefined);
   if (conflict) throw new Error(formatInstallConflict(conflict));
   saveInstalledCustomApps([normalized, ...apps.filter(item => item.id !== normalized.id)]);
   return normalized;

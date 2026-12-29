@@ -8,7 +8,8 @@
 
 import { simpleLLMCall } from "./api-helpers";
 import { noticeLlmCut } from "./llm-cut";
-import { loadApiConfigs, loadBindingConfig, resolveBinding } from "./settings-storage";
+import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
+import { restedBlock } from "./rested-topics";
 import { createCharacter, loadCharacters, saveCharacters } from "./character-storage";
 import {
     addCharacterWorldRelation,
@@ -230,12 +231,13 @@ async function runGeneration(
         ? `請為對話中提到的「${options.fixedName}」生成完整檔案。${trimmedHint}`
         : `本次請生成 ${safeCount} 位配角。${trimmedHint}`;
 
+    const userLabel = resolveUserIdentity(targetCharacterId, "chat")?.name?.trim() || "使用者";
     // 讀記憶的時候可能被刪了：不把他的設定和記憶送出去
     assertCharacterHere(targetCharacterId);
     const result = await simpleLLMCall(
         apiConfig,
         [
-            { role: "system", content: systemPrompt },
+            { role: "system", content: [systemPrompt, restedBlock([character], userLabel, [hint])].filter(Boolean).join("\n\n") },
             { role: "user", content: userPrompt },
         ],
         // 每位配角約 600~900 token；思考模型還會先燒隱藏思考 token，

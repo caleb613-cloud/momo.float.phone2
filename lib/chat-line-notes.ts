@@ -13,6 +13,17 @@ export function isTechnicalNotice(msg: Pick<ChatMessage, "role" | "content" | "m
   return msg.role === "system" && (!msg.mediaType || msg.mediaType === "tool_notice") && /^\s*⚠️/.test(msg.content ?? "");
 }
 
+/** 沒收到回覆的那幾種。不含：收到一半的、動作沒做成的、會自己再試或自己發生的（追發、主動聯絡、經期關心…） */
+const REPLY_FAILED = /^\s*⚠️\s*(?:回覆失敗|沒有收到回覆|傳送失敗|重試失敗|後臺回覆失敗|上次的回覆還沒收到|這次沒有收到他說的話|這次的回覆沒有一段對得上)/;
+export const isReplyFailureLine = (content: string | undefined): boolean => REPLY_FAILED.test(content ?? "");
+export const isReplyFailure = (msg: Pick<ChatMessage, "role"> & Partial<Pick<ChatMessage, "content" | "mediaType" | "toolExecutionId">>): boolean =>
+  msg.role === "system" && (!msg.mediaType || msg.mediaType === "tool_notice") && !msg.toolExecutionId && isReplyFailureLine(msg.content);
+/** 沒回成留下的那行不算說過話：判斷她這次有沒有傳新訊息、最後一句是什麼時略過，重新生成才跟第一次一樣 */
+export function lastRealMessage<T extends Parameters<typeof isReplyFailure>[0]>(history: readonly T[]): T | undefined {
+  for (let i = history.length - 1; i >= 0; i -= 1) if (!isReplyFailure(history[i])) return history[i];
+  return undefined;
+}
+
 const REJECTED = "[系統標註：這條訊息已發出，但被對方拒收了]";
 /** 封鎖期間被拒收的那句：每次出現都要看得出沒送達 */
 export function withDeliveryNote(msg: Pick<ChatMessage, "role" | "status">, body: string): string {

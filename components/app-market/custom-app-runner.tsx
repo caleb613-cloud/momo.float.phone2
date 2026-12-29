@@ -164,6 +164,7 @@ html, body { min-height: 100%; }
   var pending = {};
   var eventHandlers = {};
   var toolHandlers = {};
+  var launchedHandlers = [];
   var seq = 0;
 
   // ── 首屏失敗上報 ──
@@ -211,12 +212,13 @@ html, body { min-height: 100%; }
       var node = el.childNodes[i];
       if (node.nodeType === 3) text += node.nodeValue;
     }
-    return text.replace(/\s+/g, '');
+    return text.replace(/\\s+/g, '');
   }
   var SKIP_TAGS = { SCRIPT:1, STYLE:1, LINK:1, TEMPLATE:1, META:1, TITLE:1, HEAD:1, NOSCRIPT:1 };
   var MEDIA_TAGS = { IMG:1, SVG:1, CANVAS:1, VIDEO:1, AUDIO:1, IFRAME:1, INPUT:1, BUTTON:1, TEXTAREA:1, SELECT:1, HR:1 };
   function renderedSomething(){
     if (!document.body) return false;
+    if (ownText(document.body)) return true;
     var nodes = document.body.querySelectorAll('*');
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
@@ -224,6 +226,15 @@ html, body { min-height: 100%; }
       if (SKIP_TAGS[tag]) continue;
       if (MEDIA_TAGS[tag]) return true;
       if (ownText(el)) return true;
+      // 只用背景圖或漸層畫出來的畫面也算有內容
+      var style = getComputedStyle(el);
+      if (style.backgroundImage && style.backgroundImage !== 'none') return true;
+      // 沒鋪滿整頁的色塊也算；整頁一色的底不算，那正是白畫面的樣子
+      if (style.backgroundColor && style.backgroundColor !== 'transparent' && style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+        var box = el.getBoundingClientRect();
+        var area = box.width * box.height;
+        if (area > 0 && area < innerWidth * innerHeight * 0.9) return true;
+      }
     }
     return false;
   }
@@ -284,6 +295,11 @@ html, body { min-height: 100%; }
       var list = eventHandlers[data.event] || [];
       var wildcard = eventHandlers['*'] || [];
       var handlers = list.concat(wildcard);
+      // 每訂閱一次宿主就補送一次啟動事件，已經收過的函式不再叫
+      if (data.event === 'app.launched' && !data.backgroundRunId) {
+        handlers = handlers.filter(function(handler){ return launchedHandlers.indexOf(handler) < 0; });
+        launchedHandlers = launchedHandlers.concat(handlers);
+      }
       var jobs = handlers.map(function(handler){
         return Promise.resolve().then(function(){ return handler(data.payload, data.event); });
       });
@@ -642,14 +658,47 @@ html, body { min-height: 100%; }
   return `${safeBridge}${base}`;
 }
 
+// 0 代表不要快取，只有沒填或填錯才用預設
+function geoMaximumAge(value: unknown, fallback: number): number {
+  const age = value === undefined || value === null || value === "" ? NaN : Number(value);
+  return Number.isFinite(age) ? Math.max(0, age) : fallback;
+}
+
+// APP 自己指了對話卻沒給角色時，不帶啟動情境的角色，免得讀成另一個人的
+function withLaunchContext(launch: object, record: Record<string, unknown>): Record<string, unknown> {
+  const base: Record<string, unknown> = { ...launch };
+  if (record.sessionId && !record.characterId) delete base.characterId;
+  return { ...base, ...record };
+}
+
 function hasPermission(app: InstalledCustomApp, permission: string): boolean {
   return app.permissions.includes(permission as never);
 }
 
-function collectionName(value: unknown): string {
-  const text = String(value ?? "").trim().replace(/[^\w.-]+/g, "_").slice(0, 80);
-  if (!text) throw new Error("collection 不能為空。");
-  return text;
+// 純英數的表名照舊。含中文等其他字的舊算法全壓成底線、不同表會混在一起，改用字碼當表名；
+// 這種表還沒寫過新表名前，照樣讀舊表名裡的資料（舊表不改不刪）。
+const CUSTOM_APP_NAMED_COLLECTIONS = "__named_collections";
+
+function collectionName(value: unknown): { name: string; legacy: string } {
+  const raw = String(value ?? "").trim();
+  if (!raw) throw new Error("collection 不能為空。");
+  const legacy = raw.replace(/[^\w.-]+/g, "_").slice(0, 80);
+  if (!/[^\x00-\x7f]/.test(raw)) return { name: legacy, legacy };
+  const name = `u~${Array.from(raw).slice(0, 80).map(char => char.codePointAt(0)!.toString(16)).join("-")}`;
+  return { name, legacy };
+}
+
+function openCollection(appId: string, value: unknown) {
+  const { name, legacy } = collectionName(value);
+  const named = name === legacy ? [] : readCustomAppCollection(appId, CUSTOM_APP_NAMED_COLLECTIONS);
+  const created = name === legacy || named.some(row => row.id === name);
+  return {
+    rows: readCustomAppCollection(appId, created ? name : legacy),
+    write(next: Array<Record<string, unknown>>) {
+      writeCustomAppCollection(appId, name, next);
+      if (!created) writeCustomAppCollection(appId, CUSTOM_APP_NAMED_COLLECTIONS, [...named, { id: name }]);
+    },
+  };
 }
 
 function recordId(value?: unknown): string {
@@ -1027,13 +1076,27 @@ export function CustomAppRunner({
     };
   }, [getFrameAudioChannel]);
 
+  const uninstallingRef = useRef(false);
+  const [uninstalling, setUninstalling] = useState(false);
+  const [uninstallError, setUninstallError] = useState("");
   const handleUninstall = useCallback(async (deleteData: boolean) => {
-    const removal = await removeCustomAppRegistrationsAsync(app.id, { deleteResources: deleteData });
-    const removalText = formatCustomAppRegistrationRemovalSummary(removal);
-    await uninstallCustomAppAsync(app.id, { deleteData });
-    const base = deleteData ? `已解除安裝「${app.name}」並刪除資料` : `已解除安裝「${app.name}」`;
-    onNotice?.(removalText ? `${base}，${removalText}` : base);
-    onClose();
+    if (uninstallingRef.current) return;
+    uninstallingRef.current = true;
+    setUninstalling(true);
+    setUninstallError("");
+    try {
+      const removal = await removeCustomAppRegistrationsAsync(app.id, { deleteResources: deleteData });
+      const removalText = formatCustomAppRegistrationRemovalSummary(removal);
+      await uninstallCustomAppAsync(app.id, { deleteData });
+      const base = deleteData ? `已解除安裝「${app.name}」並刪除資料` : `已解除安裝「${app.name}」`;
+      onNotice?.(removalText ? `${base}，${removalText}` : base);
+      onClose();
+    } catch (err) {
+      setUninstallError(err instanceof Error ? err.message : String(err));
+    } finally {
+      uninstallingRef.current = false;
+      setUninstalling(false);
+    }
   }, [app, onNotice, onClose]);
 
   const updateCurrentApp = useCallback(async () => {
@@ -1181,7 +1244,7 @@ export function CustomAppRunner({
         network: app.manifest.network ?? {},
         sdk: {
           app: ["getManifest", "getCapabilities", "getLaunchContext", "getAssetUrl", "close"],
-          ai: ["generate", "chat", "embed", "classify"],
+          ai: ["generate", "generateImage", "chat", "embed", "classify"],
           user: ["getProfile", "getPersona", "getPreferences"],
           network: ["fetch"],
           voice: ["readProfiles", "tts", "stt", "record", "stopRecord", "clone", "play", "stopPlayback", "pausePlayback", "resumePlayback"],
@@ -1216,7 +1279,8 @@ export function CustomAppRunner({
       }
       if (eventName === "chat.message.created") requireAnyPermission(["chat.read", "chat.read.background"]);
       subscribedEventsRef.current.add(eventName);
-      if (eventName === "app.launched") {
+      // 後臺就是為了啟動事件拉起時只走後臺那一次，不重複送
+      if (eventName === "app.launched" && backgroundEvent?.eventName !== "app.launched") {
         window.setTimeout(() => postHostEvent("app.launched", buildLaunchEventPayload(app, launchContext)), 0);
       }
       if (backgroundEvent && (eventName === backgroundEvent.eventName || eventName === "*")) {
@@ -1411,8 +1475,7 @@ export function CustomAppRunner({
     if (action.startsWith("db.")) {
       if (action === "db.list" || action === "db.get") requirePermission("app.data.read");
       else requirePermission("app.data.write");
-      const collection = collectionName(record.collection);
-      const rows = readCustomAppCollection(app.id, collection);
+      const { rows, write } = openCollection(app.id, record.collection);
       if (action === "db.create") {
         const row = {
           ...(record.data && typeof record.data === "object" ? record.data as Record<string, unknown> : {}),
@@ -1420,14 +1483,23 @@ export function CustomAppRunner({
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
-        writeCustomAppCollection(app.id, collection, [row, ...rows]);
+        // 自己指定的編號已經存在時改那一筆，不再多一筆同號的
+        const existing = String((record.data as Record<string, unknown> | undefined)?.id ?? "").trim()
+          ? rows.findIndex(item => String(item.id) === row.id)
+          : -1;
+        if (existing >= 0) {
+          const merged = { ...rows[existing], ...row, createdAt: rows[existing].createdAt ?? row.createdAt };
+          write(rows.map((item, index) => index === existing ? merged : item));
+          return merged;
+        }
+        write([row, ...rows]);
         return row;
       }
       if (action === "db.update") {
         const id = recordId(record.id);
         const patch = record.patch && typeof record.patch === "object" ? record.patch as Record<string, unknown> : {};
         let updated: Record<string, unknown> | null = null;
-        writeCustomAppCollection(app.id, collection, rows.map(row => {
+        write(rows.map(row => {
           if (String(row.id) !== id) return row;
           updated = { ...row, ...patch, id, updatedAt: new Date().toISOString() };
           return updated;
@@ -1444,7 +1516,7 @@ export function CustomAppRunner({
       }
       if (action === "db.delete") {
         const id = recordId(record.id);
-        writeCustomAppCollection(app.id, collection, rows.filter(row => String(row.id) !== id));
+        write(rows.filter(row => String(row.id) !== id));
         return true;
       }
     }
@@ -1683,7 +1755,7 @@ export function CustomAppRunner({
           {
             enableHighAccuracy: record.highAccuracy !== false,
             timeout: Math.min(30000, Math.max(1000, Number(record.timeoutMs) || 10000)),
-            maximumAge: Math.max(0, Number(record.maximumAgeMs) || 30000),
+            maximumAge: geoMaximumAge(record.maximumAgeMs, 30000),
           },
         );
       });
@@ -1702,7 +1774,7 @@ export function CustomAppRunner({
           timestamp: pos.timestamp,
         }),
         err => postHostEvent("geo.error", { message: err?.message ?? "定位失敗" }),
-        { enableHighAccuracy: record.highAccuracy !== false, maximumAge: Math.max(0, Number(record.maximumAgeMs) || 5000) },
+        { enableHighAccuracy: record.highAccuracy !== false, maximumAge: geoMaximumAge(record.maximumAgeMs, 5000) },
       );
       return { ok: true };
     }
@@ -1748,11 +1820,7 @@ export function CustomAppRunner({
 
     if (action === "chat.readHistory") {
       requireAnyPermission(["chat.read", "chat.read.background"]);
-      const mergedRecord = {
-        ...launchRecord,
-        ...record,
-      };
-      return readCustomAppChatHistory(mergedRecord);
+      return readCustomAppChatHistory(withLaunchContext(launchRecord, record));
     }
 
     if (action === "chat.sendMessage") {
@@ -1860,11 +1928,7 @@ export function CustomAppRunner({
     }
     if (action === "memory.readShortTerm") {
       requirePermission("memory.readShortTerm");
-      const mergedRecord = {
-        ...(launchContext && typeof launchContext === "object" ? launchContext : {}),
-        ...record,
-      };
-      return readCustomAppShortTermMemory(app, mergedRecord);
+      return readCustomAppShortTermMemory(app, withLaunchContext(launchRecord, record));
     }
     if (action === "memory.search") {
       requirePermission("memory.search");
@@ -1900,7 +1964,9 @@ export function CustomAppRunner({
     }
     if (action === "notifications.markRead") {
       requirePermission("notifications.write");
-      return markCustomAppNotificationsRead(app.id, String(record.id ?? ""));
+      const id = String(record.id ?? "").trim();
+      if (!id) throw new Error("notifications.markRead 需要 id；要全部標為已讀請用 markAllRead。");
+      return markCustomAppNotificationsRead(app.id, id);
     }
     if (action === "notifications.markAllRead") {
       requirePermission("notifications.write");
@@ -1916,7 +1982,8 @@ export function CustomAppRunner({
     }
     if (action === "notifications.incrementBadge") {
       requirePermission("notifications.write");
-      return incrementCustomAppBadge(app.id, Number(record.delta ?? 1) || 1);
+      const delta = Number(record.delta ?? 1);
+      return incrementCustomAppBadge(app.id, Number.isFinite(delta) ? delta : 1);
     }
 
     if (action === "tasks.schedule") {
@@ -2227,11 +2294,12 @@ export function CustomAppRunner({
               <p className="app-market-delete-copy">
                 將移除桌面圖示、權限授權和執行檔案。聊天記錄裡的 APP 卡片會保留。
               </p>
+              {uninstallError ? <div className="app-market-error" role="alert">{uninstallError}</div> : null}
               <div className="app-market-sheet-actions stacked">
-                <button type="button" className="app-market-secondary" onClick={() => void handleUninstall(false)}>
+                <button type="button" className="app-market-secondary" onClick={() => void handleUninstall(false)} disabled={uninstalling}>
                   解除安裝並保留資料
                 </button>
-                <button type="button" className="app-market-danger" onClick={() => void handleUninstall(true)}>
+                <button type="button" className="app-market-danger" onClick={() => void handleUninstall(true)} disabled={uninstalling}>
                   解除安裝並刪除資料
                 </button>
                 <button type="button" className="app-market-secondary" onClick={() => setConfirmDelete(false)}>

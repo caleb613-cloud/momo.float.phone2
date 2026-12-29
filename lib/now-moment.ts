@@ -8,7 +8,8 @@
 import { isToolFlowMessage } from "./tool-flow-message";
 import { toneAfter } from "./tone-rule";
 import { clipText } from "./clip-text";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { plainTalkAndRested, restedBlock } from "./rested-topics";
+import { quietFor } from "./rested-text";
 import { kvGet, kvSet } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
@@ -271,11 +272,12 @@ async function generateMoodOnly(
   const inner = buildInnerThoughtCarryLine(chat.msgs);
   const stateNow = formatStateValues(getLatestStateValues(characterId));
   const recent = chat.msgs.slice(-6).map(m => `${m.role === "user" ? "對方" : "他"}：${m.content.replace(/\s+/g, " ").trim().slice(0, 40)}`);
+  const rested = restedBlock(characterId, resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方");
   if (!inner && !stateNow && recent.length === 0) return { line: "", timeLabel, source: "none" };
   try {
     const result = await simpleLLMCall(apiConfig, [
-      { role: "system", content: `你在旁邊看著「${character.name}」。用一句 25 字內的話描述他現在的心情，第三人稱，繁體中文（台灣用語）。不要引用或改寫任何對話，不是台詞，不要寫他在哪或在做什麼。只輸出那一句。` },
-      { role: "user", content: toneAfter([inner ? `他現在的內心（只用來判斷心情）：${inner}` : "", stateNow ? `他現在的狀態值（0～100，只用來判斷心情）：${stateNow}` : "", recent.length ? `最近幾句（只用來判斷氣氛）：\n${recent.join("\n")}` : ""].filter(Boolean).join("\n")) },
+      { role: "system", content: `你在旁邊看著「${character.name}」。用一句 25 字內的話描述他現在的心情，第三人稱，繁體中文（台灣用語）。不要引用或改寫任何對話，不是台詞，不要寫他在哪或在做什麼。只輸出那一句。${rested ? `\n\n${rested}` : ""}` },
+      { role: "user", content: toneAfter([inner ? `他現在的內心（只用來判斷心情）：${inner}` : "", stateNow ? `他現在的狀態值（0～100，只用來判斷心情）：${stateNow}` : "", recent.length ? `最近幾句（只用來判斷氣氛）：\n${quietFor(characterId)(recent.join("\n"))}` : ""].filter(Boolean).join("\n")) },
     ], { temperature: 0.8, max_tokens: 80, label: character.name });
     const mood = clipText(unquote((result.content ?? "").replace(/^心情[:：]/, "").split("\n")[0] ?? ""), 40);
     if (mood) {
@@ -352,7 +354,7 @@ export async function getNowMoment(characterId: string, force = false): Promise<
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
     `輸出兩行，繁體中文（台灣用語）：第一行以「此刻：」開頭，用第三人稱寫他此刻在哪、在做什麼、什麼狀態，一到兩句完整的句子，${NOW_LINE_MAX} 字以內；第二行以「心情：」開頭，用 25 字內描述他現在的心情（例：有點累，但想到對方就心軟；不是台詞）。`,
     "絕對不要引用、轉述或改寫他說過的任何台詞和對話內容，不要引號，不要寫他心裡的對白；只寫看得到的狀態與動作。",
-    PLAIN_TALK_RULE,
+    plainTalkAndRested(characterId, userName),
     "照他的人設與性格，不要寫成卑微討好、低聲下氣。不要寫和當下情境矛盾的悠閒活動。",
     texting || (afterMeet && !holding) ? "" : "線上沒在見面時，不要寫你們正在見面或剛約會的場景。",
     mode,
@@ -366,7 +368,7 @@ export async function getNowMoment(characterId: string, force = false): Promise<
     ...routineLines,
     inner ? `他現在的內心（只用來判斷心情，不要引用）：${inner}` : "",
     (() => { const v = formatStateValues(getLatestStateValues(characterId)); return v ? `他現在的狀態值（0～100，只用來判斷心情）：${v}` : ""; })(),
-    moodLines.length ? `最近幾句（只用來判斷氣氛和他人在哪，不要引用或改寫）：\n${moodLines.join("\n")}` : "",
+    moodLines.length ? `最近幾句（只用來判斷氣氛和他人在哪，不要引用或改寫）：\n${quietFor(characterId)(moodLines.join("\n"))}` : "",
     chat.lastAt > 0 ? `最後一則訊息是 ${minutesAgo(chat.lastAt)} 分鐘前。` : "",
   ].filter(Boolean).join("\n");
 

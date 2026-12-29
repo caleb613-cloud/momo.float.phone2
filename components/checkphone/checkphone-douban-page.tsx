@@ -293,6 +293,7 @@ export function CheckPhoneDoubanPage({ character, onBack }: CheckPhoneDoubanPage
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析豆瓣內容。"
             error={error}
             debugParseMode={debugParseMode}

@@ -79,7 +79,8 @@ export async function loginAccount(input: {
     credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
-  });
+  }).catch(() => null);
+  if (!response) return { ok: false, account: null, error: "網路異常，請稍後再試。" };
   const data = await response.json().catch(() => ({})) as AccountResponse;
   if (!response.ok || !data.ok) return { ok: false, account: null, error: data.error || "登入失敗。" };
   return { ok: true, account: data.account ?? null };

@@ -511,7 +511,11 @@ export type StoryMessage = {
   ending?: StoryEnding;
   /** 這一段讓世界狀態變了什麼 */
   worldOps?: StoryWorldOp[];
+  /** 失敗訊息：那次原本在做什麼，重新生成照同樣的方式再做（舊的沒有） */
+  retry?: StoryRetry;
 };
+/** auto：自動開場；其他是哪一段、保留它接著寫還是重寫、是不是從斷點接 */
+export type StoryRetry = { auto: true } | { msgId: string; keepSelf: boolean; resumeCut: boolean };
 
 export type StoryProjectionEntry = {
   id: string;

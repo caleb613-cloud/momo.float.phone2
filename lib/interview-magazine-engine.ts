@@ -688,6 +688,7 @@ function buildAnswerMessages(context: InterviewContext, guest: InterviewGuestCon
     recentBlocks,
     unifiedRecentItems,
     worldBookActivationContext,
+    hers: [params.theme, params.lastUserAnswer ?? "", ...params.transcript.filter((message) => message.role === "user").map((message) => message.content)],
     interviewTheme: params.theme,
     interviewHostName: INTERVIEW_MAGAZINE_HOST_NAME,
     interviewGuests: context.guestListText,

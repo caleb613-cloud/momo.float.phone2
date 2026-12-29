@@ -155,6 +155,8 @@ export function normalizeBlackMarketTheaterTemplate(value: unknown): BlackMarket
     rating: Math.min(5, Math.max(0, Number(record.rating) || 0)),
     createdAt: cleanText(record.createdAt, 80) || new Date().toISOString(),
     updatedAt: cleanText(record.updatedAt, 80) || new Date().toISOString(),
+    // 資源集市匯入件的來源（倉庫＋原始路徑），重新匯入時靠它認回同一份
+    ...(typeof record.hubSource === "string" && record.hubSource ? { hubSource: record.hubSource } : {}),
   };
 }
 

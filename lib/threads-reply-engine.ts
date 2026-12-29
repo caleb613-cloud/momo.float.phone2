@@ -4,7 +4,8 @@
 // API 沿用角色的聊天繫結，使用者身分沒另綁就用預設身分，記憶用既有的檢索（以貼文內容為查詢），另帶世界書與最近的私聊。
 
 import { toneAfter } from "./tone-rule";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { plainTalkAndRested } from "./rested-topics";
+import { quietFor } from "./rested-text";
 import { simpleLLMCall } from "./api-helpers";
 import { noticeLlmCut } from "./llm-cut";
 import { loadCharacters } from "./character-storage";
@@ -115,6 +116,7 @@ export async function generateThreadsReply(
   // 貼文可能是幾天前發的：附上發文與現在的時間，免得隔了兩天還叫她「今天早點睡」
   const postedAt = userTimeText(post.timestamp ?? "");
   const nowText = userTimeText();
+  const recentSent = quietFor(character.id)(recent);
   const systemPrompt = [
     `你是「${name}」。請完全以「${name}」的身分、語氣和你們的關係，回覆${userName}在脆（Threads）上發的一篇貼文。`,
     ...(realWorld ? ["", realWorld] : []),
@@ -126,10 +128,10 @@ export async function generateThreadsReply(
     ...(identityLines.length ? ["", `【${userName}的資料】\n${identityLines.join("\n")}`] : []),
     ...(coreText ? ["", `【你對${userName}的核心記憶】\n${coreText}`] : []),
     ...(longTermText ? ["", `【和這篇貼文可能有關的記憶】\n${longTermText}`] : []),
-    ...(recent ? ["", `【最近的私聊】\n${recent}`] : []),
+    ...(recentSent ? ["", `【最近的私聊】\n${recentSent}`] : []),
     ...(others.length ? ["", `【這篇貼文底下已有的回覆】\n${others.join("\n")}`] : []),
     "",
-    PLAIN_TALK_RULE,
+    plainTalkAndRested(character.id, userName, [postText]),
     "",
     "要求：",
     "- 像在脆上留言：口語、簡短，通常一到三句，不超過 120 字",
