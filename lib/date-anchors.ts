@@ -46,6 +46,11 @@ export function futureDaysIn(text: string, saidOn: string): Array<{ word: string
     if (!m[1] && daysBetween(saidOn, day) < -180) day = at(Number(saidOn.slice(0, 4)) + 1);
     if (nextDay(day, 0) === day && daysBetween(saidOn, day) >= 0) add(m[0], day);
   }
+  // 「2027-01-04」這種寫法
+  for (const m of text.matchAll(/(?<![\d-])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d-])/g)) {
+    const day = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+    if (Number(m[2]) >= 1 && Number(m[2]) <= 12 && Number(m[3]) >= 1 && Number(m[3]) <= 31 && nextDay(day, 0) === day && daysBetween(saidOn, day) >= 0) add(m[0], day);
+  }
   // 只說幾號：這個月還沒過就是這個月，過了就是下個月
   for (const m of text.matchAll(/(^|[^\d月/])(\d{1,2}) ?號(?!線|碼|公車|樓|房|出口)/g)) {
     const date = Number(m[2]);

@@ -40,7 +40,7 @@ function GrowField({ value, onChange, placeholder, label, autoFocus, maxLength =
   return (
     <span className="story-grow" data-value={value || placeholder}>
       <textarea rows={1} value={value} placeholder={placeholder} aria-label={label} autoFocus={autoFocus} maxLength={maxLength}
-        onChange={(event) => onChange(event.target.value.replace(/\n/g, ""))} />
+        onChange={(event) => onChange(event.target.value.replace(/([^\s])\n+(?=\S)/g, "$1 ").replace(/\n/g, ""))} />
     </span>
   );
 }

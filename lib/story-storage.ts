@@ -307,6 +307,11 @@ export function loadStorySchemeRepository(): StorySchemeRepository {
 
 /** 儲存公用方案倉庫並廣播變更事件。 */
 export function saveStorySchemeRepository(repo: StorySchemeRepository): void {
+  // 第一次存：畫面上已經列出全部預設，她拿掉的就是不要，之後不再補回來
+  if (kvGet(STORY_SCHEME_REPO_KEY) === null) {
+    kvSet(STORY_NOVEL_SCHEMES_ADDED_KEY, "1");
+    kvSet(STORY_DAILY_SCHEME_ADDED_KEY, "1");
+  }
   kvSet(STORY_SCHEME_REPO_KEY, JSON.stringify(repo));
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(STORY_SCHEME_REPO_EVENT));

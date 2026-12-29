@@ -71,7 +71,8 @@ function rowKeys(list: readonly LedgerEntry[]): string[] {
   return list.map(({ id }) => {
     const n = (seen.get(id) ?? 0) + 1;
     seen.set(id, n);
-    return n > 1 ? `${id}#${n}` : id;
+    // 中間隔一個打不出來的字：舊帳的編號自己就叫「a#2」也不會撞到
+    return n > 1 ? `${id}\u0000${n}` : id;
   });
 }
 

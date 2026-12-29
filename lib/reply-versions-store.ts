@@ -6,6 +6,7 @@ import { DELETED_PREVIEW } from "./chat-line-notes";
 import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 import type { ChatMessage } from "./chat-storage";
 import type { FeelingRecord } from "./feeling-aftermath";
+import type { FutureLetter } from "./future-letters";
 
 export const REPLY_VERSIONS_PREFIX = "float_reply_versions_v1:";
 registerDynamicPrefix(REPLY_VERSIONS_PREFIX);
@@ -35,7 +36,7 @@ export type ReplyVersions = {
     current: number;
     versions: ReplyVersion[];
     /** 正在重新生成：沒生出來（失敗、停止、App 被關掉）就照這份放回去 */
-    pending?: { at: string; removed: ChatMessage[] };
+    pending?: { at: string; removed: ChatMessage[]; /** 一起收走的信 */ letters?: FutureLetter[] };
 };
 
 const cache = new Map<string, { raw: string; value: ReplyVersions | null }>();

@@ -108,7 +108,7 @@ const same = (kind: StoryFileKind, a: string, b: string) => alike(a, b) && (kind
 export const sameStoryThing = (a: string, b: string): boolean => bareOf(a) === bareOf(b) || (alike(a, b) && !otherThing(a, b) && !opposite(a, b, true));
 /** 只寫了什麼時候，沒寫發生什麼（「初冬傍晚」）：不是重要的日子 */
 export function onlyTime(text: string): boolean {
-  const left = bare(text)
+  const left = bare(halfWidthDigits(text))
     .replace(/[0-9零一二三四五六七八九十百]+(?:年|月|日|號|點|分|週|天|個月|歲)?|星期[一二三四五六日天]|禮拜[一二三四五六日天]|週[一二三四五六日末]/g, "")
     .replace(/[初早晚深盛仲暮]?[春夏秋冬](?:天|日|季|夜)?/g, "")
     .replace(/清晨|早晨|早上|上午|中午|正午|午後|下午|傍晚|黃昏|晚上|夜晚|入夜|深夜|半夜|午夜|凌晨|今天|明天|昨天|後天|前天|當天|那天|這天|隔天|某天|今晚|昨晚|那晚|今年|去年|明年|月初|月底|年初|年底/g, "")
@@ -303,7 +303,7 @@ export function extractStoryExtras(raw: string, ctx: { shown: readonly StoryFile
 // ── 畫面 ──
 
 /** 整行都包在括號裡的是場外補充，不是她說的話 */
-export const isStoryAside = (line: string): boolean => /^\s*(?:（[^（）]+）|\([^()]+\))\s*$/.test(line);
+export const isStoryAside = (line: string): boolean => /^\s*(?:（(?:[^（）]|（[^（）]*）)+）|\((?:[^()]|\([^()]*\))+\))\s*$/.test(line);
 export function splitStoryAsides(text: string): Array<{ aside: boolean; text: string }> {
   const out: Array<{ aside: boolean; text: string }> = [];
   for (const line of text.split("\n")) {

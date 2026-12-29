@@ -33,6 +33,7 @@ import { buildGroupAdminBracketText } from "./group-admin";
 import { normalizeScriptForMatch } from "./simplified-normalizer";
 import { buildAiSelfStableBlock, buildRealWorldPromptBlock, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { adaptChatOutputRules, adaptFactoryTone } from "./chat-alive";
+import { pairFormatTag } from "./format-tag-pair";
 import { adaptPresetFactoryText, adaptSpectatorOfflineText } from "./preset-factory-compat";
 import { buildStoryHabitBlock, buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
@@ -854,6 +855,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
         const userPersonaText = buildUserPersonaText(userIdentity, resolvedUserName);
         const processingOrder = buildProcessingOrder(preset!);
+        const formatIsOn = (identifier: string) => processingOrder.some(item => item.identifier === identifier && isPromptEnabled(item, preset!.prompt_order));
 
         // Classify WB entries for marker placement
         const wbBeforeEntries = activatedWBEntries.filter(e => isWBBeforePosition(e));
@@ -928,6 +930,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             // Expand macros in prompt content
             const charIsAiSelf = isAiSelfCharacter(character.id);
             let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, adaptPresetFactoryText(adaptFactoryTone(p.content)), charIsAiSelf), character.id, charIsAiSelf, input.offlineStyle), character.id)));
+            content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;
 
@@ -2203,6 +2206,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
 
     // 2. Per-member <member> blocks — preset-driven marker iteration
     const processingOrder = preset ? buildProcessingOrder(preset) : [];
+    const formatIsOn = (identifier: string) => processingOrder.some(item => item.identifier === identifier && isPromptEnabled(item, preset!.prompt_order));
     /** 各成員排在聊天紀錄之後的資料（想起的記憶等），全部成員跑完後一起放到聊天紀錄後面 */
     const memberAfterBlocks: string[] = [];
 
@@ -2422,6 +2426,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             }
 
             let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, activeTags.includes("spectator") ? adaptSpectatorOfflineText(adaptPresetFactoryText(p.content)) : adaptPresetFactoryText(p.content), input.offlineStyle)));
+            content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;
 

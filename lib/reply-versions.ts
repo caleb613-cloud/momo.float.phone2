@@ -8,7 +8,7 @@ import { isBeingSummarized, lateMessageIds, noteLateMessage } from "./late-messa
 import { noteChangedMessage } from "./changed-messages";
 import { getLastSummarizedTimestamp } from "./memory-storage";
 import { feelingsAt, putFeelingsAt } from "./feeling-aftermath";
-import { loadFutureLetters } from "./future-letters";
+import { loadFutureLetters, saveFutureLetters, type FutureLetter } from "./future-letters";
 import { parseAIResponse } from "./rich-message-parser";
 import { loadWeixinBots } from "./weixin-storage";
 import { kvKeysWithPrefix } from "./kv-db";
@@ -102,7 +102,7 @@ function capture(sessionId: string, all: readonly ChatMessage[], start: number, 
 }
 
 /** 重新生成之前：先把現在這版整份寫下來，再從聊天紀錄拿掉。回傳要送出去的那段聊天和拿掉的。 */
-export function beginRegenerate(sessionId: string, messageId: string): { history: ChatMessage[]; removed: ChatMessage[] } | null {
+export function beginRegenerate(sessionId: string, messageId: string, /** 那次回覆夾著、先收走的信 */ letters: FutureLetter[] = []): { history: ChatMessage[]; removed: ChatMessage[] } | null {
     const all = loadChatMessages(sessionId);
     const index = all.findIndex(item => item.id === messageId);
     if (index < 0 || all[index].role !== "assistant") return null;
@@ -116,7 +116,7 @@ export function beginRegenerate(sessionId: string, messageId: string): { history
     }
     const now = capture(sessionId, all, start, known?.versions[known.current].from ?? all[start - 1]?.createdAt ?? "");
     const versions = known ? known.versions.map((item, i) => i === known.current ? now : item) : [now];
-    const group: ReplyVersions = { anchorId: all[start - 1]?.id ?? "", current: known?.current ?? 0, versions, pending: { at: new Date().toISOString(), removed: all.slice(index) } };
+    const group: ReplyVersions = { anchorId: all[start - 1]?.id ?? "", current: known?.current ?? 0, versions, pending: { at: new Date().toISOString(), removed: all.slice(index), ...(letters.length ? { letters } : {}) } };
     writeReplyVersions(sessionId, group);
     const removed = deleteChatMessagesFrom(messageId);
     return { history: all.slice(0, index), removed };
@@ -151,13 +151,18 @@ function settlePending(sessionId: string): "new" | "restored" | "gone" {
         const owners = memoryOwners(sessionId);
         const kept = new Set(all.map(item => item.id));
         for (const item of previous.messages) if (!kept.has(item.id)) noteChangedMessage(owners, item, item.content?.trim() || item.mediaData?.label || "", null);
+        // 等的時候她把同一次回覆前面留著的那幾則刪了：其他版本裡也有，一起刪，跟平常刪掉一樣
+        if (previous.messages.some(item => saysSomething(item) && !kept.has(item.id) && !removed.some(gone => gone.id === item.id))) {
+            writeReplyVersions(sessionId, null);
+            return "new";
+        }
         const versions = [...group.versions, capture(sessionId, all, start, at)].slice(-MAX_REPLY_VERSIONS);
         writeReplyVersions(sessionId, { ...settled, versions, current: versions.length - 1 });
         return "new";
     }
     restoreChatMessages(removed);
-    // 同一次回覆裡沒被拿掉的那幾則，原文也照原本的
-    const prefix = previous.messages.filter(item => all.some(live => live.id === item.id));
+    // 同一次回覆裡沒被拿掉的那幾則，原文也照原本的；等的時候她改過字的照她改的
+    const prefix = previous.messages.filter(item => all.some(live => live.id === item.id && live.content === item.content));
     if (prefix.length) swapChatMessages(sessionId, [], prefix);
     const character = privateCharacter(sessionId);
     if (character) putFeelingsAt(character, feelingKeys(start > 0 ? all.slice(0, start) : [], previous.messages), previous.feelings ?? []);
@@ -221,6 +226,12 @@ export async function settleInterruptedRegenerations(): Promise<void> {
         if (!readReplyVersions(sessionId)?.pending) continue;
         const release = await claimAcrossTabs(`chat:${sessionId}`);
         if (!release) continue; // 別的分頁還在生成
-        try { finishRegenerate(sessionId); } finally { release(); }
+        try {
+            const letters = readReplyVersions(sessionId)?.pending?.letters ?? [];
+            if (finishRegenerate(sessionId) !== "restored") continue;
+            // 原本那版放回來了，夾著的信也放回來
+            const now = loadFutureLetters(), lost = letters.filter(letter => !now.some(item => item.id === letter.id));
+            if (lost.length) saveFutureLetters([...now, ...lost]);
+        } finally { release(); }
     }
 }
