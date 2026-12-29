@@ -177,14 +177,14 @@ export async function connectThreads(token: string): Promise<ThreadsAuth> {
   // 換了帳號：前一個人的貼文快取不留（連上後會重抓）
   const previous = loadThreadsAuth();
   const owner = kvGet(POSTS_OWNER_KEY) || (previous && ownerTag(previous));
-  if (owner && !isOwnTag(owner, auth)) {
+  if (owner === UNKNOWN_OWNER || (!owner && kvGet(POSTS_KEY))) {
+    // 很久以前中斷連結留下的，看不出是誰的：不當成這個帳號的（存著的不刪，抓到新的才換掉）；再連一次也一樣
+    kvSet(POSTS_OWNER_KEY, UNKNOWN_OWNER);
+  } else if (owner && !isOwnTag(owner, auth)) {
     kvRemove(POSTS_KEY);
     kvRemove(POSTS_OWNER_KEY);
   } else if (owner) {
     kvSet(POSTS_OWNER_KEY, ownerTag(auth));
-  } else if (kvGet(POSTS_KEY)) {
-    // 很久以前中斷連結留下的，看不出是誰的：不當成這個帳號的（存著的不刪，抓到新的才換掉）
-    kvSet(POSTS_OWNER_KEY, UNKNOWN_OWNER);
   }
   saveThreadsAuth(auth);
   tagThreadsReplies(auth);

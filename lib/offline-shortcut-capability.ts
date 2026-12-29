@@ -187,7 +187,7 @@ export function maybeAppendShortcutCapability(
   const described = actions.map(action => ({ action, parameters: describeActionParameters(action) }));
   const menu = described
     .map(({ action, parameters }) => {
-      const description = action.description ? `（${action.description.slice(0, 40)}）` : "";
+      const description = action.description ? `（${Array.from(action.description).slice(0, 200).join("")}）` : "";
       // 郵件送達由 iOS 自動化無確認執行，推送送達要對方點一下通知——差別會
       // 影響角色怎麼措辭（"我去看一眼" vs "幫我點一下"），所以逐條標出來。
       const channel = action.deliveryMode === "email" ? "〔自動執行〕" : "〔需對方點確認〕";

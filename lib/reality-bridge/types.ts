@@ -78,6 +78,8 @@ export type BridgeFeedEntry = {
   actions: string[];
   error?: string;
   receivedAt: string;
+  /** 雲端跑過、這裡已經補做的那條聯動和時間：同一筆再送來不重做 */
+  replayed?: string;
 };
 
 export type BridgeOutboxEntry = {

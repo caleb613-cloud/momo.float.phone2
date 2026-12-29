@@ -472,7 +472,8 @@ export type QaAgentCallbacks = {
 
 // 輪數用盡/輸出截斷時給使用者的可見提示——否則未執行的指令被流過濾器隱藏，
 // 表現為"話說到一半突然斷了"。截斷本身會自動續接，提示只在輪數預算也用完時出現。
-const QA_ROUNDS_EXHAUSTED_NOTICE = "\n\n（這輪的工具呼叫次數用完了，還有操作沒執行——回覆「繼續」我會接著完成。）";
+// 最後一輪要求的動作照樣做完，只是不再請模型接著說；結果留在上下文，回覆「繼續」就接得上
+const QA_ROUNDS_EXHAUSTED_NOTICE = "\n\n（這輪的工具呼叫次數用完了——回覆「繼續」我會接著完成。）";
 const QA_TRUNCATED_NOTICE = "\n\n（回覆被輸出長度上限截斷，且本輪的自動續寫次數也用完了——回覆「繼續」我會接著寫；經常出現的話，建議在工坊配置裡調大「單輪工具呼叫上限」。）";
 
 // 截斷/CONTINUE 尾標後的自動接力提示（作為使用者不可見的系統訊息喂回給模型）
@@ -736,10 +737,10 @@ async function callQaAgentText(apiConfig: ApiConfig, history: QaEngineMessage[],
             options?.onContext?.({ role: "assistant", content: result.content + notice });
             return;
         }
-        if (round === maxRounds - 1) {
-            const notice = truncated ? QA_TRUNCATED_NOTICE : QA_ROUNDS_EXHAUSTED_NOTICE;
-            await callbacks?.onDelta?.(notice);
-            options?.onContext?.({ role: "assistant", content: stripThinkBlocks(result.content) + notice });
+        const exhausted = round === maxRounds - 1 ? (truncated ? QA_TRUNCATED_NOTICE : QA_ROUNDS_EXHAUSTED_NOTICE) : "";
+        if (exhausted && toolCalls.length === 0) {
+            await callbacks?.onDelta?.(exhausted);
+            options?.onContext?.({ role: "assistant", content: stripThinkBlocks(result.content) + exhausted });
             return;
         }
 
@@ -754,6 +755,12 @@ async function callQaAgentText(apiConfig: ApiConfig, history: QaEngineMessage[],
             const block = `${toolResult.success ? "" : "（失敗）"}${toolResult.resultForModel}`;
             options?.onContext?.({ role: "tool", name: toolResult.name, content: block });
             resultBlocks.push(`【${toolResult.name}】${toolResult.success ? "" : "（失敗）"}\n${toolResult.resultForModel}`);
+        }
+        if (exhausted) {
+            if (options?.signal?.aborted) throw new DOMException("aborted", "AbortError");
+            await callbacks?.onDelta?.(exhausted);
+            options?.onContext?.({ role: "assistant", content: exhausted.trim() });
+            return;
         }
         if (truncated || wantsContinue) await callbacks?.onAutoContinue?.(truncated ? "truncated" : "marked");
         const followUp = truncated ? QA_AUTO_CONTINUE_TRUNCATED : wantsContinue ? QA_AUTO_CONTINUE_MARKED : QA_CONTINUE_FALLBACK_PROMPT;
@@ -873,10 +880,10 @@ async function callQaAgentNative(apiConfig: ApiConfig, history: QaEngineMessage[
             options?.onContext?.({ role: "assistant", content: (result.content || "") + notice });
             return;
         }
-        if (round === maxRounds - 1) {
-            const notice = truncated ? QA_TRUNCATED_NOTICE : QA_ROUNDS_EXHAUSTED_NOTICE;
-            await callbacks?.onDelta?.(notice);
-            options?.onContext?.({ role: "assistant", content: stripThinkBlocks(result.content || "") + notice });
+        const exhausted = round === maxRounds - 1 ? (truncated ? QA_TRUNCATED_NOTICE : QA_ROUNDS_EXHAUSTED_NOTICE) : "";
+        if (exhausted && nativeCalls.length === 0 && textCalls.length === 0) {
+            await callbacks?.onDelta?.(exhausted);
+            options?.onContext?.({ role: "assistant", content: stripThinkBlocks(result.content || "") + exhausted });
             return;
         }
 
@@ -906,7 +913,7 @@ async function callQaAgentNative(apiConfig: ApiConfig, history: QaEngineMessage[
         }
 
         // 文本協議兜底呼叫：結果以 user 訊息塊回傳；截斷/CONTINUE 時把接力提示併入同一條
-        if (truncated || wantsContinue) await callbacks?.onAutoContinue?.(truncated ? "truncated" : "marked");
+        if (!exhausted && (truncated || wantsContinue)) await callbacks?.onAutoContinue?.(truncated ? "truncated" : "marked");
         const followUp = truncated ? QA_AUTO_CONTINUE_TRUNCATED : wantsContinue ? QA_AUTO_CONTINUE_MARKED : QA_CONTINUE_FALLBACK_PROMPT;
         if (textCalls.length > 0) {
             const resultBlocks: string[] = [];
@@ -926,6 +933,12 @@ async function callQaAgentNative(apiConfig: ApiConfig, history: QaEngineMessage[
         } else if (truncated || wantsContinue) {
             // 沒有任何可執行呼叫（純截斷或純 CONTINUE 尾標）：單獨喂接力提示
             working.push({ role: "user", content: `[系統提示，使用者不可見]\n${followUp}` });
+        }
+        if (exhausted) {
+            if (options?.signal?.aborted) throw new DOMException("aborted", "AbortError");
+            await callbacks?.onDelta?.(exhausted);
+            options?.onContext?.({ role: "assistant", content: exhausted.trim() });
+            return;
         }
     }
 }
