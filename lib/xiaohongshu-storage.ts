@@ -1,3 +1,4 @@
+import { currentDefaultName } from "./old-default-names";
 import { clipText } from "./clip-text";
 import { halfWidthDigits } from "./number-draft";
 import { toLegacyXiaohongshuWording, XIAOHONGSHU_FACTORY_UPGRADES } from "./preset-factory-compat";
@@ -303,9 +304,9 @@ export function normalizeXiaohongshuNote(raw: unknown): XiaohongshuNote | null {
   if (!raw || typeof raw !== "object") return null;
   const record = raw as Record<string, unknown>;
   const id = cleanText(record.id, 160) || makeId("xhs_note");
-  const title = cleanText(record.title, XIAOHONGSHU_TITLE_MAX);
+  const title = currentDefaultName(cleanText(record.title, XIAOHONGSHU_TITLE_MAX));
   const body = (record.source === "user" ? cleanTyped : cleanMultiline)(record.body ?? record.content ?? record.text, 3000);
-  const authorName = cleanText(record.authorName ?? record.author_name, 60);
+  const authorName = currentDefaultName(cleanText(record.authorName ?? record.author_name, 60));
   if (!title && !body) return null;
   const comments = Array.isArray(record.comments)
     ? record.comments.map(comment => normalizeXiaohongshuComment(comment, id)).filter((comment): comment is XiaohongshuComment => Boolean(comment))

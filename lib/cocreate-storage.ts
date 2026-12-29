@@ -1,3 +1,4 @@
+import { currentDefaultName } from "./old-default-names";
 import { guardBrokenSave } from "./keep-broken-copy";
 import { kvGet, registerKvMigration } from "./kv-db";
 import type {
@@ -206,7 +207,7 @@ function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSessi
       return {
         id: chapter?.id || createChapterId(num),
         num,
-        title: chapter?.title || title.title,
+        title: currentDefaultName(String(chapter?.title || "")) || title.title,
         titleEn: chapter?.titleEn || title.titleEn,
         words: Number(chapter?.words ?? String(chapter?.content || "").replace(/\s+/g, "").length),
         content: chapter?.content,

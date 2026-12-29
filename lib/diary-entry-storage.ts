@@ -1,3 +1,4 @@
+import { currentDefaultName } from "./old-default-names";
 import { clipText } from "./clip-text";
 import { bodyFromBlocks, cleanMultilineText, cleanText, DIARY_BODY_MAX, normalizeBlocks, normalizeTags } from "./diary-entry-utils";
 import { keepUnreadableSave } from "./keep-unreadable";
@@ -99,7 +100,7 @@ export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
       : new Date().toISOString();
   const body = cleanMultilineText(record.body ?? record.content ?? record.text, DIARY_BODY_MAX);
   const blocks = normalizeBlocks(record.blocks, body);
-  const title = cleanText(record.title, 80) || clipText(body, 20) || "未命名日記";
+  const title = currentDefaultName(cleanText(record.title, 80)) || clipText(body, 20) || "未命名日記";
   const photo = normalizePhoto(record.photo);
 
   return {

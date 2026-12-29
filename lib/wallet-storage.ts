@@ -1,3 +1,4 @@
+import { currentDefaultName } from "./old-default-names";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { roundMoney } from "./number-draft";
 import { clipText } from "./clip-text";
@@ -77,7 +78,7 @@ function normalizeCard(value: unknown): WalletCard | null {
   const title = cleanText(record.title, 80);
   if (!id || !title) return null;
   // 只改系統自己開的那張舊名字，她自己取一樣的名字照留
-  const normalizedTitle = title === "備用餘額卡" && id === DEFAULT_WALLET_BANK_CARD_ID ? "儲蓄卡" : title;
+  const normalizedTitle = title === "備用餘額卡" && id === DEFAULT_WALLET_BANK_CARD_ID ? "儲蓄卡" : currentDefaultName(title);
   const rawStyle = cleanText(record.cardStyle, 40);
   const cardStyle = rawStyle === "graphite" || rawStyle === "silver" ? rawStyle : "obsidian";
   const now = new Date().toISOString();
@@ -88,8 +89,8 @@ function normalizeCard(value: unknown): WalletCard | null {
     maskedNumber: cleanText(record.maskedNumber, 40) || "**** **** **** 0000",
     cardStyle,
     balance: normalizeMoney(record.balance),
-    note: cleanText(record.note, 240),
-    accentLabel: cleanText(record.accentLabel, 24) || "儲蓄",
+    note: currentDefaultName(cleanText(record.note, 240)),
+    accentLabel: currentDefaultName(cleanText(record.accentLabel, 24)) || "儲蓄",
     isDefault: record.isDefault === true,
     createdAt: cleanText(record.createdAt, 80) || now,
     updatedAt: cleanText(record.updatedAt, 80) || now,
@@ -103,7 +104,7 @@ function normalizeTransaction(value: unknown): WalletTransaction | null {
   const rawCardId = cleanText(record.cardId, 120);
   const cardId = rawCardId === LEGACY_DEFAULT_WALLET_CARD_ID ? WALLET_BALANCE_ACCOUNT_ID : rawCardId;
   // 以前有存成空白標題的：錢已經動過，明細不能不見
-  const title = cleanText(record.title, 120) || "交易";
+  const title = currentDefaultName(cleanText(record.title, 120)) || "交易";
   const rawKind = cleanText(record.kind, 40);
   const kind = rawKind === "payment" || rawKind === "adjustment" || rawKind === "transfer_out" || rawKind === "refund"
     ? rawKind
@@ -117,9 +118,9 @@ function normalizeTransaction(value: unknown): WalletTransaction | null {
     title,
     amount: normalizeSignedMoney(record.amount),
     kind,
-    category: cleanText(record.category, 80) || "餘額",
+    category: currentDefaultName(cleanText(record.category, 80)) || "餘額",
     createdAt: cleanText(record.createdAt, 80),
-    detail: cleanText(record.detail, 400),
+    detail: currentDefaultName(cleanText(record.detail, 400)),
     balanceAfter: normalizeMoney(record.balanceAfter),
     relatedOrderId: cleanText(record.relatedOrderId, 120) || undefined,
   };

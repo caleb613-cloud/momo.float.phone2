@@ -564,6 +564,7 @@ function CharListView({
   const currentGroup = worldGroups.find(g => g.id === currentWorldId)
     ?? worldGroups.find(g => g.id === DEFAULT_CHARACTER_WORLD_ID)
     ?? worldGroups[0];
+  const homeWorldName = worldGroups.find(g => g.id === DEFAULT_CHARACTER_WORLD_ID)?.name ?? "預設世界";
   const memberSet = new Set(currentGroup?.memberIds ?? []);
   const worldCharacters = characters.filter(c => memberSet.has(c.id));
   /** 選單用的先後（設定 › 角色顯示）；存檔的 characters 不照它排 */
@@ -1765,13 +1766,14 @@ function CharListView({
       {showWorldEditor && currentGroup && (
         <WorldCaseSheet
           group={currentGroup}
+          homeName={homeWorldName}
           onRename={name => renameCharacterWorldGroup(currentGroup.id, name)}
           onUpdateDescription={description => updateCharacterWorldDescription(currentGroup.id, description)}
           onDelete={() => {
             deleteCharacterWorldGroup(currentGroup.id);
             setShowWorldEditor(false);
             selectWorld(DEFAULT_CHARACTER_WORLD_ID);
-            onNotice("世界已刪除，角色移回預設世界");
+            onNotice(`世界已刪除，角色移回「${homeWorldName}」`);
           }}
           onClose={() => setShowWorldEditor(false)}
         />

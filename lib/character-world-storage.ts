@@ -1,3 +1,4 @@
+import { currentDefaultName } from "./old-default-names";
 import { loadCharacters } from "./character-storage";
 import { loadChatContacts } from "./chat-storage";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
@@ -8,6 +9,10 @@ const CHARACTER_WORLDS_KEY = "ai_phone_character_worlds_v1";
 const CHARACTERS_KEY = "ai_phone_characters_v1";
 export const CHARACTER_WORLDS_UPDATED_EVENT = "character-worlds-updated";
 export const DEFAULT_CHARACTER_WORLD_ID = "world_default";
+const DEFAULT_CHARACTER_WORLD_NAME = "預設世界";
+
+/** 沒取過名字的預設世界：這個名字不算世界觀，不送給角色 */
+export const isUnnamedWorld = (group: Pick<CharacterWorldGroup, "id" | "name">): boolean => group.id === DEFAULT_CHARACTER_WORLD_ID && group.name === DEFAULT_CHARACTER_WORLD_NAME;
 
 registerKvMigration(CHARACTER_WORLDS_KEY);
 
@@ -45,7 +50,7 @@ function dispatchUpdated(): void {
 function createDefaultGroup(memberIds: string[], now = new Date().toISOString()): CharacterWorldGroup {
     return {
         id: DEFAULT_CHARACTER_WORLD_ID,
-        name: "預設世界",
+        name: DEFAULT_CHARACTER_WORLD_NAME,
         description: "",
         memberIds,
         relations: [],
@@ -113,7 +118,7 @@ function normalizeGroups(groups: CharacterWorldGroup[], known: Character[] | nul
 
             return {
                 id: group.id,
-                name: group.name.trim() || "未命名世界",
+                name: (group.id === DEFAULT_CHARACTER_WORLD_ID ? currentDefaultName(group.name.trim()) : group.name.trim()) || "未命名世界",
                 description: typeof group.description === "string" ? group.description.trim() : "",
                 memberIds: members,
                 relations,
@@ -369,7 +374,7 @@ export function formatCharacterRelationsForPrompt(characterId: string): string {
         .filter((name): name is string => Boolean(name));
 
     const lines: string[] = [];
-    lines.push(`當前世界觀：${group.name}。`);
+    if (!isUnnamedWorld(group)) lines.push(`當前世界觀：${group.name}。`);
     if (worldDescription) {
         lines.push(`世界觀描述：${worldDescription}`);
     }
