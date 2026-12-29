@@ -15,6 +15,7 @@ import { loadChatMessages, loadChatSessions, pushChatMessage, retractChatMessage
 import { loadBindingConfig, saveBindingConfig, saveUserIdentities, saveWorldBooks } from "../../lib/settings-storage";
 import { REAL_WORLD_KEY } from "../../lib/real-world/types";
 import { mountFile } from "./helpers/mount-file";
+import { appendChatOfflineTurn, clearChatOfflineTurns } from "../../lib/chat-offline-storage";
 import type { FutureLetter } from "../../lib/future-letters";
 
 const DAY = "2024-02-29T12:00:00+08:00", ARRIVED = "2024-02-28T02:00:00.000Z", at = (time: string) => setClock(Date.parse(time));
@@ -146,4 +147,19 @@ test("桌面的信：時光信隱藏的人不跳，打開顯示又跳；寫信�
   const sealed: unknown[] = [], paper = await load("components/letters/letter-write.tsx", "LetterWrite"), draw = () => paper.draw({ characterId: a, name: "阿生", initialMode: "his", onSealed: (v: unknown) => sealed.push(v) });
   setModel(() => "寄達日：2024-03-10\n標題：平安\n一路順風"); draw(); const go = () => draw().find(n => n.props.className === "letter-pill")!.props.onClick(), tab = (i: number) => draw().filter(n => n.props.role === "tab")[i].props.onClick();
   go(); await tick(); await tick(); await tick(); assert.equal(sealed.length, 1); go(); tab(0); draw(); await tick(); await tick(); await tick(); assert.equal(sealed.length, 1); assert.equal(future.loadFutureLetters().length, 3); paper.end();
+});
+
+test("TX01、TX02 群裡線下叫別人、名字只有一個字：都不算提到他的信；叫他的、沒叫誰的照算", () => {
+  const b = `${a}b`; saveCharacters([...loadCharacters(), { ...loadCharacters()[0], id: b, name: "阿明" }]); saveChatSessions([...loadChatSessions(), { id: "g2", contactId: "g2", isGroup: true, participantIds: [a, b], unreadCount: 0, isPinned: false, updatedAt: "" } as never]);
+  const since = "2024-02-01T00:00:00Z", heard = () => [notices.hisLetterCameUp(a, since), notices.hisLetterCameUp(b, since)];
+  const meet = (userContent: string) => { clearChatOfflineTurns("g2"); appendChatOfflineTurn({ sessionId: "g2", userContent, assistantContent: "他笑了笑。", summary: "", summaryTag: "" }); return heard(); };
+  assert.deepEqual(meet("阿明，你的信收到了！"), [false, true]); assert.deepEqual(meet("你的信收到了"), [true, true]); clearChatOfflineTurns("g2");
+  saveCharacters(loadCharacters().map(c => c.id === b ? { ...c, name: "晴" } : c));
+  const say = (text: string) => { const m = said(text, { sessionId: "g2", createdAt: "2024-02-29T03:30:00Z" }), got = heard(); retractChatMessage(m.id); return got; };
+  assert.deepEqual(say("晴，你的信收到了！"), [false, true]); assert.deepEqual(say("今天晴天，你的信收到了"), [true, true]);
+});
+
+test("TX03 叫他別問別的事（薪水）：信還是可以問；別再問、別問收到沒的照算", () => {
+  const told = (text: string) => { const { id, sid } = newChar(); pushChatMessage({ sessionId: sid, role: "user", content: text, createdAt: "2024-02-29T03:00:00Z" } as never); return notices.toldNotToAsk(id, "2024-02-29T02:00:00.000Z"); };
+  assert.deepEqual(["別問我薪水了", "別問我了", "不要一直問我收到沒", "別問我信的事", "別再問我東問西"].map(told), [false, true, true, true, true]);
 });

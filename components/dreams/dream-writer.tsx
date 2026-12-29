@@ -56,6 +56,8 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
     const [waking, setWaking] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const mountedRef = useRef(true);
+    const typedRef = useRef("");
+    typedRef.current = started ? input : seed;
     const runningStoryRef = useRef<string | undefined>(undefined);
     useEffect(() => {
         mountedRef.current = true;
@@ -70,7 +72,10 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
         const finishedId = runningStoryRef.current;
         runningStoryRef.current = undefined;
         const saved = finishedId ? loadDreamStories().find(item => item.id === finishedId) : undefined;
-        if (saved) setStory(current => (!current || current.id === saved.id || current.turns.length === 0 ? saved : current));
+        if (saved && (!story || story.id === saved.id || story.turns.length === 0)) {
+            setStory(saved);
+            setStyle(saved.style);
+        }
         const failure = takeGenerationFailure(runKey);
         if (failure) setError(failure);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -80,9 +85,11 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
         const restore = () => {
             // 沒有地方放的先留著
             if (ended) return;
+            // 已經在寫別的：退回來的先留著，下次打開再放回去
+            if (typedRef.current.trim()) return;
             const text = takeRecoveredInput(inputKey);
-            if (text && started) setInput(current => current || text);
-            else if (text) setSeed(current => current || text);
+            if (text && started) setInput(text);
+            else if (text) setSeed(text);
         };
         restore();
         window.addEventListener(GENERATION_INPUT_RECOVERED_EVENT, restore);

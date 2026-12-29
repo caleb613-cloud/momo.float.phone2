@@ -3,6 +3,7 @@ import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mountFile } from "./helpers/mount-file";
+import { localFn } from "./helpers/local-fn";
 import * as chat from "../../lib/chat-storage";
 import * as rich from "../../lib/rich-message-parser";
 import * as line from "../../lib/line-protocol";
@@ -200,4 +201,9 @@ test("推送有沒有新版：換了專案、剛重新部署過，慢回來的�
     const moved = make(), first = moved.lib.checkPushCloudVersionDaily(); await settle(); moved.move(); moved.old(); await first; assert.equal(moved.lib.isPushCloudOutdated(), false);
     const redone = make(), second = redone.lib.checkPushCloudVersionDaily(); await settle(); redone.lib.clearPushCloudOutdated(); redone.old(); await second; assert.equal(redone.lib.isPushCloudOutdated(), false);
     const usual = make(), both = Promise.all([usual.lib.checkPushCloudVersionDaily(), usual.lib.checkPushCloudVersionDaily()]); await settle(); usual.old(); assert.deepEqual(await both, [true, true]); assert.equal(usual.asked(), 1); assert.equal(usual.lib.isPushCloudOutdated(), true);
+});
+
+test("微信 Bot 的狀態：雲端在回就寫雲端，用自己電腦的才寫本機電腦", () => {
+    const say = (deployed: boolean) => localFn("components/settings/weixin-settings.tsx", "statusLabel", { statusTick: 0, bots: [{ id: "b", enabled: true }], cloudSyncConfig: { enabled: true }, weixinCloudDeployed: deployed, getWeixinBotStatus: () => ({ status: "stopped" }), noReplyReason: "" })("b");
+    assert.match(say(true), /雲端負責自動回覆/); assert.doesNotMatch(say(true), /本機電腦/); assert.match(say(false), /本機電腦負責自動回覆/);
 });

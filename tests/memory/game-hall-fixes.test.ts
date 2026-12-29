@@ -259,16 +259,18 @@ test("名單晚到才發現滿員就退房；一直沒名單也會結束", async
     assert.equal(joined.isClosed, false);
 });
 
-test("房主消失 30 秒結束房間，中途回來就不算", async () => {
+test("房主消失 50 秒結束房間，中途回來就不算", async () => {
     const r = room();
     await r.open();
     r.sync(me);
-    r.advance(29_000);
+    r.advance(49_000);
     r.sync(me, host);
     r.advance(60_000);
     assert.deepEqual(r.closed, []);
     r.sync(me);
-    r.advance(30_001);
+    r.advance(49_000);
+    assert.deepEqual(r.closed, []);
+    r.advance(1_001);
     assert.deepEqual(r.closed, ["host_left"]);
 });
 

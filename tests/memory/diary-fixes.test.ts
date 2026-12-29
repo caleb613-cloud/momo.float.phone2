@@ -145,3 +145,9 @@ test("畫面：縮短間隔照存著的比，要確認；選了又被隱藏的�
   const card = mountFile(file, "DiaryEntryCardContent", modules).render({ entry: make({ body: `${"字".repeat(129)}🍎!` }) }).find(n => n.props.className === "diary-entry-card-text")!.props.children;
   assert.equal(card, `${"字".repeat(129)}...`);
 });
+
+test("DX07 匯入：備份裡空白的一篇不多加一篇空手記；只有照片的、有字的照收", async () => {
+  const photoOnly = make({ id: "p", body: " ", photo: { source: "upload", assetId: "diary_photo_1" } as never });
+  assert.deepEqual(await store.mergeImportedDiaries(JSON.stringify([make({ id: "e", body: "  " }), photoOnly, make({ id: "t" })]), true), { added: 2, replaced: 0 });
+  assert.deepEqual(rows().map(entry => entry.id).sort(), ["p", "t"]);
+});

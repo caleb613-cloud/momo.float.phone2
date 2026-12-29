@@ -924,7 +924,7 @@ export function BindingManager() {
                                     ))}
                                 </div>
                                 <p className="binding-mode-hint">
-                                    {worldBookMode === "append" ? "角色預設的世界書照讀，再加上這裡選的。" : "只讀這裡選的，角色預設的世界書不讀。"}
+                                    {worldBookMode === "append" ? "角色預設的世界書照讀，再加上這裡選的。" : selectedIds.length === 0 ? "這裡還沒選書，照讀角色預設的世界書。" : "只讀這裡選的，角色預設的世界書不讀。"}
                                 </p>
                             </div>
                         )}

@@ -11,7 +11,16 @@ export function formatOfflineTurnXml(turn: ChatOfflineTurn): string {
     const summaryTag = turn.summaryTag?.trim() || "summary";
     const raw = turn.rawText?.trim();
     // 摘要是後來補提的：原文裡沒有，接在後面，之後才讀得到（跟畫面上那份一樣）
-    if (raw) return turn.summary?.trim() && !raw.includes(`<${summaryTag}>`) && !raw.includes("<summary>") ? `${raw}\n<${summaryTag}>\n${turn.summary.trim()}\n</${summaryTag}>` : raw;
+    if (raw) {
+        const summary = turn.summary?.trim();
+        if (!summary) return raw;
+        // 只留了空標籤的，也算沒有
+        const kept = [summaryTag, "summary"].reduce((text, tag) => {
+            const from = text.indexOf(`<${tag}>`), to = text.indexOf(`</${tag}>`, from);
+            return from >= 0 && to > from && !text.slice(from + tag.length + 2, to).trim() ? (text.slice(0, from).trimEnd() + text.slice(to + tag.length + 3)).trim() : text;
+        }, raw);
+        return !kept.includes(`<${summaryTag}>`) && !kept.includes("<summary>") ? `${kept}\n<${summaryTag}>\n${summary}\n</${summaryTag}>` : raw;
+    }
     // rawText 缺失（舊資料）時重建完整 XML：思維鏈（thinkingText）存在則按原標籤拼回，
     // 保證歷史上下文裡保留這一輪的思考內容
     const thinkingTag = turn.thinkingTag?.trim() || "thinking";

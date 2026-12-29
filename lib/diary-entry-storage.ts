@@ -200,8 +200,8 @@ export async function mergeImportedDiaries(raw: string, overwrite: boolean): Pro
   const all = new Map(before);
   let added = 0, replaced = 0;
   for (const entry of incoming) {
-    // 空白的不拿來蓋掉有字的
-    if (all.has(entry.id) && !entry.body && entry.blocks.length === 0) continue;
+    // 空白的不拿來蓋掉有字的，也不多加一篇空的（有照片的留著）
+    if (!entry.body && entry.blocks.length === 0 && (all.has(entry.id) || !entry.photo)) continue;
     if (!all.has(entry.id)) added += 1;
     else if (overwrite) replaced += 1;
     else continue;

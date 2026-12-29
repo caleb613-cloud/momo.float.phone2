@@ -33,6 +33,8 @@ type Tab = "review" | "words" | "wrong";
 type AddMode = "one" | "bulk";
 type CharLite = { id: string; name: string; avatar: string | null };
 const LIST_PAGE = 80;
+/** 沒有提示列的畫面（答題、單字庫）用全站的提示 */
+const sayUnsaved = () => window.dispatchEvent(new CustomEvent("global-notice", { detail: UNREAD_NOTICE }));
 const UNREAD_NOTICE = "單字庫這次沒讀到，還沒存；等一下再按一次";
 const TABS = [["review", "複習"], ["words", "單字庫"], ["wrong", "錯題本"]] as const;
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -373,7 +375,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
       return;
     }
     setConfirmId(null);
-    if (!commit(latest => latest.filter(w => w.id !== id))) return;
+    if (!commit(latest => latest.filter(w => w.id !== id))) { sayUnsaved(); return; }
     // 刪掉的是這一輪最後還沒答的那個：照已經答過的收尾
     if (queue !== null && stats.done > 0 && round.length === 1 && round[0] === id) sayCheer(stats);
   };
@@ -407,7 +409,20 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
   const answer = (remembered: boolean) => {
     if (!card) return;
     // 照答題的那一刻算日子：畫面可能是昨天開的
-    if (!commit(latest => latest.map(w => (w.id === card.id ? applyAnswer(w, remembered, localDateString()) : w)))) return;
+    const now = localDateString();
+    let stale = false;
+    if (!commit(latest => {
+      // 別的分頁剛刪掉、或今天已經答過的：這一題不算，跳過
+      stale = !latest.some(w => w.id === card.id && w.due <= now);
+      return stale ? latest : latest.map(w => (w.id === card.id ? applyAnswer(w, remembered, now) : w));
+    })) { sayUnsaved(); return; }
+    if (stale) {
+      const left = round.slice(1);
+      setFlippedId(null);
+      setQueue(left.length > 0 || stats.done > 0 ? left : null);
+      if (left.length === 0 && stats.done > 0) sayCheer(stats);
+      return;
+    }
     if (!isCalm()) {
       const key = ++leaveKey.current;
       const gone: Leaving = { key, word: card, flipped, remembered, height: deckRef.current?.offsetHeight ?? 0 };

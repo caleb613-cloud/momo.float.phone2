@@ -29,7 +29,8 @@ type LoadShoppingGiftOptions = {
 
 function parseGiftQuantity(label?: string): number {
   // 跟購物合計同一套：全形也讀，寫 0 件就是沒有
-  return Math.min(50, shoppingQuantityOf(label));
+  // 付了幾件就能送幾件；上限只擋模型寫出來的離譜數量
+  return Math.min(999, shoppingQuantityOf(label));
 }
 
 function parseTimestamp(value?: string): number {

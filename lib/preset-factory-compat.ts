@@ -5,6 +5,7 @@
 import { LEGACY_ROUND_SUMMARY_RULES } from "./round-summary";
 import { ANNOTATION_REACT_RULE, DISCUSS_FOCUS_LINE, LEGACY_ANNOTATION_REACT_RULE, LEGACY_DISCUSS_FOCUS_LINE } from "./reading-mood";
 import { loadImageGenerationSettings } from "./settings-storage";
+import { swapWholeLines } from "./whole-line";
 
 // ── 朋友圈留言：照設定的關係，同群、同世界的人算認識 ──────────────────────
 export const LEGACY_MOMENTS_COMMENT_RELATION_LINE =
@@ -245,6 +246,17 @@ const LEGACY_MOMENTS_RULES: ReadonlyArray<readonly [string, string]> = [
     [LEGACY_MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_STRANGER_RULE],
 ];
 
+/** 圍觀群的線下：她不在場，鏡頭照群成員走（其餘規則不變） */
+const SPECTATOR_OFFLINE_WORDS: ReadonlyArray<readonly [string, string]> = [
+    ["而是以 {{user}} 為中心、有鏡頭焦點的群像小說片段。", "而是以群成員之間的互動為中心、有鏡頭焦點的群像小說片段。"],
+    ["- 每輪先根據 {{user}} 的輸入、當前衝突、關係張力", "- 每輪先根據當前衝突、關係張力"],
+    ["鏡頭可以跟隨 {{user}} 和當前最相關的角色", "鏡頭可以跟隨當前最相關的角色"],
+    ["注意力自然落回了{{user}}身上。", "注意力自然落回了 B 身上。"],
+];
+export function adaptSpectatorOfflineText(content: string): string {
+    return content.includes("<group_chat_offline_format>") ? SPECTATOR_OFFLINE_WORDS.reduce((text, [from, to]) => text.split(from).join(to), content) : content;
+}
+
 function swap(content: string, legacy: string, next: string | null): string {
     if (!content.includes(legacy)) return content;
     if (next !== null) return content.split(legacy).join(next);
@@ -256,7 +268,7 @@ function swap(content: string, legacy: string, next: string | null): string {
 export function adaptMomentsCommentFactoryText(content: string): string {
     if (!content || !content.includes("<moments_comment_instruction>")) return content;
     let next = content;
-    for (const [legacy, fresh] of LEGACY_MOMENTS_RULES) next = swap(next, legacy, fresh);
+    for (const [legacy, fresh] of LEGACY_MOMENTS_RULES) next = swapWholeLines(next, legacy, fresh);
     return next;
 }
 
@@ -264,7 +276,7 @@ export function adaptMomentsCommentFactoryText(content: string): string {
 export function adaptGroupChatFactoryText(content: string): string {
     if (!content) return content;
     let next = content;
-    for (const [legacy, fresh] of LEGACY_GROUP_RULES) next = swap(next, legacy, fresh);
+    for (const [legacy, fresh] of LEGACY_GROUP_RULES) next = swapWholeLines(next, legacy, fresh);
     return next;
 }
 

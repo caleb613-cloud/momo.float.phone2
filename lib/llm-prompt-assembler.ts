@@ -33,7 +33,7 @@ import { buildGroupAdminBracketText } from "./group-admin";
 import { normalizeScriptForMatch } from "./simplified-normalizer";
 import { buildAiSelfStableBlock, buildRealWorldPromptBlock, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { adaptChatOutputRules, adaptFactoryTone } from "./chat-alive";
-import { adaptPresetFactoryText } from "./preset-factory-compat";
+import { adaptPresetFactoryText, adaptSpectatorOfflineText } from "./preset-factory-compat";
 import { buildStoryHabitBlock, buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
 import { activationItemsFor, entryInScenes, scenesForTags } from "./worldbook-scenes";
@@ -2421,7 +2421,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 continue;
             }
 
-            let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, adaptPresetFactoryText(p.content), input.offlineStyle)));
+            let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, activeTags.includes("spectator") ? adaptSpectatorOfflineText(adaptPresetFactoryText(p.content)) : adaptPresetFactoryText(p.content), input.offlineStyle)));
             content = postProcessTrim(content).trim();
             if (!content) continue;
 

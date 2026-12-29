@@ -110,7 +110,7 @@ import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, List
 import { MessageMenu, type MessageMenuItem } from "./message-menu";
 import { setDebugChatState } from "@/lib/debug-store";
 import { setChatActive } from "@/lib/music-action-queue";
-import { getMusicControlBridge } from "@/lib/music-control-bridge";
+import { getMusicControlBridge, type PlayResult } from "@/lib/music-control-bridge";
 import { findPlayableMatch, getNeteaseLyrics, getNeteaseSongDetail } from "@/lib/music-service";
 import { approveMemoryWriteRequest } from "@/lib/tool-executor";
 import type { MemoryWriteRequest, ToolResult } from "@/lib/tool-executor";
@@ -773,7 +773,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onSendText: (text: string, options?: { autoReply?: boolean }) => boolean;
     onStopGeneration: () => void;
     onTriggerAIResponse: () => void;
-	onSendSticker: (name: string, url?: string) => void;
+	onSendSticker: (name: string, url?: string) => boolean | void;
     draftRef: RefObject<string>;
 }>(function ChatTextInputBar({
     draftRef,
@@ -969,7 +969,8 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     query={inputText}
                     characterIds={suggestCharacterIds}
                     onSend={(name, url) => {
-                        onSendSticker(name, url);
+                        // 沒送成（他正在回）：打到一半的字留著
+                        if (onSendSticker(name, url) === false) return;
                         clearDraft();
                     }}
                     onClose={() => setSuggestClosed(true)}
@@ -2463,6 +2464,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 // Only handle call if this ChatRoom is currently visible
                 if (!isChatRoomElementVisible(wrapperRef.current)) return;
                 setCallInitiator("character");
+                setCallInitiatorName(detail.characterName || ""); // 桌面橫幅接聽的群來電，帶著誰打的
                 if (detail.type === "voice") setShowVoiceCall(true);
                 else if (detail.type === "video") setShowVideoCall(true);
                 // Dismiss the global incoming-call bar (if showing)
@@ -2753,7 +2755,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     const isHidden = !mountedRef.current || !isChatRoomElementVisible(wrapperRef.current);
                     if (isHidden) {
                         window.dispatchEvent(new CustomEvent("ai-call-trigger", {
-                            detail: { sessionId: session.id, type: callType, characterName: r.characterName },
+                            detail: { sessionId: session.id, type: callType, characterName: r.characterName, characterId: r.characterId },
                         }));
                     } else {
                         setCallInitiator("character");
@@ -2940,23 +2942,23 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         try {
             const found = await findPlayableMatch(title, artist);
             if (!found) {
-                const playMsg = pushChatMessage({ sessionId: session.id, role: "system", content: `${charName}播放了「${title}」`, mediaType: "music_notify" });
                 const failMsg = pushChatMessage({ sessionId: session.id, role: "system", content: "沒有找到這個音樂哦~", mediaType: "music_not_found", mediaData: { musicTitle: title } });
-                setMessages(prev => [...prev, playMsg, failMsg]);
+                setMessages(prev => [...prev, failMsg]);
                 return;
             }
 
             let playedTitle = title;
+            let played: PlayResult | undefined;
             const { result: match, playUrl } = found;
             if (match.source === "local" && match.localTrack) {
-                await musicBridge.playTrack(match.localTrack);
+                played = await musicBridge.playTrack(match.localTrack);
                 playedTitle = match.localTrack.title;
             } else if (match.source === "netease" && match.neteaseResult && playUrl) {
                 const r = match.neteaseResult;
                 const detail = await getNeteaseSongDetail(r.id);
                 const lyrics = await getNeteaseLyrics(r.id);
                 playedTitle = detail?.name || r.name;
-                await musicBridge.playTrack({
+                played = await musicBridge.playTrack({
                     id: `netease_${r.id}`,
                     title: playedTitle,
                     artist: detail?.artists || r.artists,
@@ -2967,13 +2969,13 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     addedAt: new Date().toISOString(),
                 });
             }
-            const okMsg = pushChatMessage({ sessionId: session.id, role: "system", content: `${charName}播放了「${playedTitle}」`, mediaType: "music_notify" });
+            // 沒真的播出來就照實說
+            const okMsg = pushChatMessage({ sessionId: session.id, role: "system", content: played?.ok ? `${charName}播放了「${playedTitle}」` : played?.message || `「${playedTitle}」沒有播出來，稍後再試`, mediaType: "music_notify" });
             setMessages(prev => [...prev, okMsg]);
         } catch (err) {
             console.warn("[AutoPlay] Failed:", err);
-            const playMsg = pushChatMessage({ sessionId: session.id, role: "system", content: `${charName}播放了「${title}」`, mediaType: "music_notify" });
             const failMsg = pushChatMessage({ sessionId: session.id, role: "system", content: "沒有找到這個音樂哦~" });
-            setMessages(prev => [...prev, playMsg, failMsg]);
+            setMessages(prev => [...prev, failMsg]);
         }
     };
 
@@ -3103,13 +3105,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 return;
             }
             const { result: match, playUrl } = found;
+            let played: PlayResult | undefined;
             if (match.source === "local" && match.localTrack) {
-                await musicBridge.playTrack(match.localTrack);
+                played = await musicBridge.playTrack(match.localTrack);
             } else if (match.source === "netease" && match.neteaseResult && playUrl) {
                 const r = match.neteaseResult;
                 const detail = await getNeteaseSongDetail(r.id);
                 const lyrics = await getNeteaseLyrics(r.id);
-                await musicBridge.playTrack({
+                played = await musicBridge.playTrack({
                     id: `netease_${r.id}`,
                     title: detail?.name || r.name,
                     artist: detail?.artists || r.artists,
@@ -3120,7 +3123,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     addedAt: new Date().toISOString(),
                 });
             }
-            clearChatToast();
+            if (played && !played.ok) showChatToast(played.message, 2600);
+            else clearChatToast();
         } catch {
             showChatToast("沒有找到該音樂哦~");
         }
@@ -3162,10 +3166,16 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // 訊息（與本次聊天生成同一份來源）；只處理 1:1 私聊，群聊走另一條
     // 生成路（processGroupParts），不在此處理。
     const regenerateVoiceMessageLabel = async (
+        label: string,
         guard?: GenerationRunGuard,
     ): Promise<string | null> => {
         if (session.isGroup) return null;
-        const history = loadChatMessages(session.id);
+        // 帶上這一條原本要說的話：不帶的話他會重新回答一次，兩條語音說成同一件事、或跟文字對不上
+        const now = new Date();
+        const history: ChatMessage[] = [...loadChatMessages(session.id), {
+            id: `_voice_${now.getTime()}`, sessionId: session.id, role: "system", status: "sent", createdAt: now.toISOString(),
+            content: `[你這一條語音要說的是：「${label}」。用平常講話的口吻把這段話說出來，意思、人和事都不變；禁止改成回答別的，禁止提到這段說明。]`,
+        }];
         const regenController = new AbortController();
         const onGuardAbort = () => regenController.abort();
         if (guard?.signal) {
@@ -3356,7 +3366,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             for (let pi = 0; pi < filteredParts.length; pi += 1) {
                 const part = filteredParts[pi];
                 if (part.mediaType === "audio" && part.mediaData?.label?.trim()) {
-                    voiceRegenTasks.set(pi, regenerateVoiceMessageLabel(options));
+                    voiceRegenTasks.set(pi, regenerateVoiceMessageLabel(part.mediaData.label.trim(), options));
                 }
             }
         }
@@ -4619,7 +4629,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 cancelled: false,
             }).then(async payload => {
                 await before;
-                if (payload.cancelled) return;
+                if (payload.cancelled) {
+                    // 外掛沒讓它送出去：字放回空的輸入框，她又打了新的就不動
+                    if (chatTextInputRef.current?.getText() === "") {
+                        chatTextInputRef.current.appendText(text, { focus: false });
+                        if (quotingMessage) setQuotingMessage(current => current ?? quotingMessage);
+                    }
+                    return;
+                }
                 const finalText = typeof payload.text === "string" ? payload.text.trim() : trimmed;
                 if (finalText) commit(finalText);
             }).catch(error => { console.warn("[ChatPlugin] beforeSend failed:", error); });
@@ -6245,13 +6262,13 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     }, [session.id, stopLoadMoreAnchorTracking]);
 
     // Shared handler: reload messages + re-trigger scroll-to-bottom after call ends
-    const returnFromCall = (hide: () => void) => {
+    const returnFromCall = (hide: () => void, declined?: boolean) => {
         hide();
         setCallMinimized(false);
         needsInitialScrollRef.current = true;
         prevMsgCountRef.current = 0;
         syncMessagesFromStorage();
-        triggerReply();
+        if (!declined) triggerReply(); // 群聊來電拒接：不回話
     };
 
     const editingMessage = editingMessageId ? messages.find(m => m.id === editingMessageId) : null;
@@ -6266,7 +6283,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 characters={groupCharacters}
                 initiator={callInitiator}
                 initiatorName={callInitiatorName}
-                onEnd={() => returnFromCall(() => setShowVoiceCall(false))}
+                onEnd={declined => returnFromCall(() => setShowVoiceCall(false), declined)}
             />
         );
     }
@@ -6279,7 +6296,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 characters={groupCharacters}
                 initiator={callInitiator}
                 initiatorName={callInitiatorName}
-                onEnd={() => returnFromCall(() => setShowVideoCall(false))}
+                onEnd={declined => returnFromCall(() => setShowVideoCall(false), declined)}
             />
         );
     }
@@ -7249,7 +7266,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 onSendText={handleSendText}
                 onStopGeneration={clearStuckGeneration}
                 onTriggerAIResponse={() => { if (!session.isGroup) bypassReplyHoldOnce(session.id); void triggerAIResponse(); }}
-                onSendSticker={(name, url) => { setShowStickerPanel(false); sendRichMessage("sticker", { label: name, stickerUrl: url }); }}
+                onSendSticker={(name, url) => { setShowStickerPanel(false); return sendRichMessage("sticker", { label: name, stickerUrl: url }); }}
             />
             ))}
 

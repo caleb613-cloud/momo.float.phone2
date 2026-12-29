@@ -77,6 +77,8 @@ type ItemDetail = {
 };
 
 const charStates = new Map<string, CharState>();
+/** 正開著的畫面怎麼重畫：回桌面時畫面會拆掉，之前送出的生成晚回來，要通知的是重開後的那一個 */
+const redraws = new Set<() => void>();
 
 function getCharState(charId: string): CharState {
     let s = charStates.get(charId);
@@ -115,7 +117,12 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     const [activeCharId, setActiveCharId] = useState<string | null>(null);
     const [activeRoomIdx, setActiveRoomIdx] = useState(0);
     const [, forceUpdate] = useState(0);
-    const rerender = () => forceUpdate(n => n + 1);
+    const rerender = () => redraws.forEach(redraw => redraw());
+    useEffect(() => {
+        const redraw = () => forceUpdate(n => n + 1);
+        redraws.add(redraw);
+        return () => { redraws.delete(redraw); };
+    }, []);
     /** 要刪誰的房間：按下時就記住，中途換了人也不會刪錯 */
     const [deleteCharId, setDeleteCharId] = useState<string | null>(null);
     const [showRefreshConfirm, setShowRefreshConfirm] = useState(false);
@@ -124,6 +131,8 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     const [imageConfigured, setImageConfigured] = useState(false);
     const activeCharIdRef = useRef<string | null>(null);
     const activeRoomIdxRef = useRef(0);
+    /** 最近一次按的是哪一件：晚回來的別件不搶畫面 */
+    const lastPickRef = useRef("");
 
     useEffect(() => {
         setImageEnabled(loadDwellingImageEnabled());
@@ -145,7 +154,6 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
 
     useEffect(() => {
         if (visible) {
-            if (activeCharId) { const cs = getCharState(activeCharId); cs.error = null; cs.errorTitle = undefined; }
             rerender();
         }
     }, [visible, activeCharId]);
@@ -192,8 +200,8 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         // 收起來時不動；再打開時還沒讀到的重讀一次
         if (!activeCharId || visible === false) return;
         const cs = getCharState(activeCharId);
-        cs.error = null;
-        cs.errorTitle = undefined;
+        // 沒讀到的會重讀；其他的錯誤（例如收起來時生成失敗）等她看過才清
+        if (cs.errorTitle === "讀取失敗") { cs.error = null; cs.errorTitle = undefined; }
         if (cs.loaded) { rerender(); return; }
         let cancelled = false;
         (async () => {
@@ -265,6 +273,8 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             }
         } else {
             cs.itemHtmlCache = {};
+            // 新房子的房間比較少：回到第一間
+            if (activeCharIdRef.current === charId) setActiveRoomIdx(idx => idx < newLayout.rooms.length ? idx : 0);
         }
         rerender();
         if (!visible && onIdle) onIdle();
@@ -320,19 +330,20 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         while (cs.swapping) await cs.swapping;
         cs.generatingImageRooms.delete(roomId);
 
-        // 生成期間佈局被重建/刪除：丟棄這張圖
-        if (cs.version !== version || cs.layout !== layout) {
+        // 生成期間佈局被重建/刪除：丟棄這張圖；只是移了標註、更新了物品，就放回現在這一間
+        const now = cs.version === version ? cs.layout?.rooms.find(r => r.id === roomId) : undefined;
+        if (!now || !cs.layout) {
             if (assetId) void deleteMediaRef(assetId);
             rerender();
             return;
         }
 
         if (assetId) {
-            const old = room.imageAssetId;
-            room.imageAssetId = assetId;
+            const old = now.imageAssetId;
+            now.imageAssetId = assetId;
             if (old && old !== assetId) void deleteMediaRef(old);
             if (url) roomImageUrls.set(assetId, url);
-            await saveDwellingLayout(charId, layout);
+            await saveDwellingLayout(charId, cs.layout);
         } else {
             cs.imageErrors[roomId] = error || "生成失敗";
         }
@@ -373,6 +384,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     }, [activeCharId, activeRoomIdx, imageEnabled, imageConfigured, visible, csForImage, roomForImage, handleGenerateRoomImage]);
 
     function openItemDetail(room: DwellingRoom, furniture: DwellingFurniture, item: DwellingFurnitureItem, html: string) {
+        lastPickRef.current = itemKey(room.id, item.id);
         setItemDetail({
             roomId: room.id,
             roomName: room.name,
@@ -396,6 +408,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         if (cs.loadingItemKeys.has(key) || cs.swapping) return; // already loading
         const version = cs.version;
         cs.loadingItemKeys.add(key);
+        lastPickRef.current = key;
         cs.lastItemError = null;
         rerender();
 
@@ -405,13 +418,15 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         while (cs.swapping) await cs.swapping;
         if (cs.version !== version) { rerender(); return; }
         cs.loadingItemKeys.delete(key);
+        // 等的時候物品換過了，這件已經不在：不存也不打開
+        if (!cs.layout?.rooms.some(r => r.id === roomId && r.furniture.some(f => f.items.some(i => i.id === item.id)))) { rerender(); return; }
         if (html) {
             cs.itemHtmlCache[key] = html;
             void saveItemHtml(charId, roomId, item.id, html);
             const currentRoom = activeCharIdRef.current === charId ? cs.layout?.rooms[activeRoomIdxRef.current] : null;
-            if (currentRoom?.id === roomId) openItemDetail(room, furniture, item, html);
+            if (currentRoom?.id === roomId && lastPickRef.current === key) openItemDetail(room, furniture, item, html);
         }
-        cs.lastItemError = error || null;
+        if (error) cs.lastItemError = error;
         rerender();
     }
 

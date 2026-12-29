@@ -49,11 +49,13 @@ export function storyLineNumber(text: string): number {
   const plain = halfWidthDigits(text).trim();
   const digits = plain.match(/\d+/g) ?? [];
   // 「.1」是省略 0 的小數；「No.1」是編號
-  return digits.length === 1 && !/[-−]\s*\d|(?<![A-Za-z])[.。]\s*\d/.test(plain) ? Number(digits[0]) : Number.NaN;
+  return digits.length === 1 && !/^\D*(?:不|別|勿)/.test(plain) && !/[-−]\s*\d|(?<![A-Za-z])[.。]\s*\d/.test(plain) ? Number(digits[0]) : Number.NaN;
 }
 
 // 1.20 和 120 是不同的數字：數字中間的點留著
-const bare = (text: string) => text.replace(/(\d)[.．](?=\d)/g, "$1點").replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
+/** 負的數字前面寫成「負」：-10 度和 10 度不是同一件事 */
+const signed = (text: string) => text.replace(/(?<![\dA-Za-z)])[-−－](?=\d)|(?:負|零下)\s*(?=\d)/g, "負");
+const bare = (text: string) => signed(text).replace(/(\d)[.．](?=\d)/g, "$1點").replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
 /** 同一句會跟檔案裡每一條比，拆好的留著用；滿了就整批丟掉重來 */
 const cached = <T,>(make: (text: string) => T) => {
   const kept = new Map<string, T>();
@@ -75,7 +77,7 @@ const denials = (text: string) => (text.replace(/有沒有|是不是|會不會|�
 const denies = cached(denials);
 /** 沒了結的事：「還沒還傘」和「還傘」是同一件 */
 const deniesOpen = cached((text: string) => denials(text.replace(/還沒/g, "")));
-const numbersOf = cached((text: string) => text.normalize("NFKC").match(/\d+(?:\.\d+)?/g) ?? []);
+const numbersOf = cached((text: string) => signed(text.normalize("NFKC")).match(/負?\d+(?:\.\d+)?/g)?.map(n => n.replace("負", "-")) ?? []);
 /** 都寫了數字、個數一樣、數目不同（1.20 元和 120 元）：也是兩件事 */
 const otherNumbers = (a: string, b: string): boolean => { const x = numbersOf(a), y = numbersOf(b); return x.length > 0 && x.length === y.length && x.some((n, i) => Number(n) !== Number(y[i])); };
 const opposite = (a: string, b: string, open = false): boolean => (open ? deniesOpen(a) !== deniesOpen(b) : denies(a) !== denies(b)) || otherNumbers(a, b);

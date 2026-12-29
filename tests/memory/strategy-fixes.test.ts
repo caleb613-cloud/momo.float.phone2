@@ -183,3 +183,9 @@ test("等的時候她又打了字：不清掉、不蓋掉；沒動過的照清�
 test("選項前後多的符號照樣清掉：結尾的分號、斜線、空白，開頭的編號；負號留著", () => {
     assert.deepEqual(parseTidyOptions("A. 牽起他的手； \nB. 先回家 /\nC. -10 度也要出門｜"), ["牽起他的手", "先回家", "-10 度也要出門"]);
 });
+
+test("SX09～SX11 他選哪個：還在兩個之間、只說不挑哪個，不替他選；改過主意照最後的", () => {
+    const pick = (text: string) => { const p = book.parseQuizPick(`【選擇】${text}\n【理由】看心情。`); return p && "ABC"[p.picked]; };
+    for (const text of ["我選 A 或者 B", "選 A 或是 C", "我不會挑 A", "不挑 B", "不想選 C"]) assert.equal(pick(text), null, text);
+    for (const [text, want] of [["原本想選 A，最後我選 B", "B"], ["本來 A，還是 C 好了", "C"], ["我不會挑 A，挑 C", "C"], ["我選 B，雖然原本想選 A", "B"], ["我挑 A", "A"]] as const) assert.equal(pick(text), want, text);
+});

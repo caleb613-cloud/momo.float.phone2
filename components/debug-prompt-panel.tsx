@@ -37,7 +37,7 @@ import { buildOfflinePromptHistory } from "@/lib/offline-prompt-builder";
 import { EXTRA_PROMPT_APPS, type ExtraPromptAppId } from "@/components/debug-prompt-registry";
 import { previewCheckPhonePromptPayload } from "@/lib/checkphone-engine";
 import { CHECKPHONE_APP_SPECS, type CheckPhoneAppId } from "@/lib/checkphone-config";
-import { hydrateReadingStorage, loadBooks, loadChapters, loadAnnotations } from "@/lib/reading-storage";
+import { hydrateReadingStorage, loadBooks, loadChapters, loadAnnotations, loadMarks } from "@/lib/reading-storage";
 import { previewReadingAnnotationPrompt, previewReadingDiscussPrompt } from "@/lib/reading-engine";
 import { previewDwellingPromptPayload, type DwellingRefreshMode } from "@/lib/dwelling-engine";
 import { loadDiaryEntries } from "@/lib/diary-entry-storage";
@@ -552,6 +552,8 @@ export function DebugPromptPanel() {
                 const chapter = chaptersBookId === readingBookId ? readingChapters.find(item => String(item.index) === readingChapterIndex) : undefined;
                 if (!book || !chapter) throw new Error(book && chaptersBookId !== readingBookId ? "這本書的章節還沒讀好，等一下再按" : "請先選擇書籍與章節");
                 const annotations = await loadAnnotations(book.id, chapter.index);
+                // 她自己劃的、寫的也會一起送，預覽才看得到一樣的
+                const marks = await loadMarks(book.id);
                 if (readingMode === "discuss") {
                     const session = chatSessionOptions.find(option => !option.session.isGroup && option.session.contactId === extraCharacterId)?.session;
                     if (!session) throw new Error("沒有找到這個角色的聊天會話，無法預覽閱讀對話");
@@ -565,9 +567,11 @@ export function DebugPromptPanel() {
                         ].join("\n"),
                         annotations,
                         paragraphIndexes: chapter.paragraphs.map((_, index) => index),
+                        marks,
+                        focusChapterIndex: chapter.index,
                     }, extraCharacterId);
                 } else {
-                    result = await previewReadingAnnotationPrompt(book, chapter, annotations, extraCharacterId);
+                    result = await previewReadingAnnotationPrompt(book, chapter, annotations, extraCharacterId, marks);
                 }
             } else if (extraAppId === "dwelling") {
                 result = await previewDwellingPromptPayload(extraCharacterId, dwellingMode);

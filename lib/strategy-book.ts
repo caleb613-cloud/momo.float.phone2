@@ -390,8 +390,10 @@ export function parseQuizPick(raw: string): { picked: number; reason: string } |
 function pickedLetter(raw: string): string | null {
     // 要是單獨的一個字母，英文單字裡的不算；大寫的先看（a 可能是冠詞）
     const text = /(?:^|[^A-Za-z])[A-C](?![A-Za-z])/.test(raw) ? raw : raw.replace(/(?<![A-Za-z])[a-c](?![A-Za-z])/g, char => char.toUpperCase());
-    const rest = text.replace(/(?:不是|不選|不选|不會選|不会选|沒選|没选|不想選|不要|排除|而非)\s*[A-C](?![A-Za-z])/g, "");
-    const or = "\\s*(?:、|或|還是|还是|/|／)\\s*";
+    const rest = text.replace(/(?:不是|不(?:會|会|想|太想|該|该)?(?:選|选|挑)|[沒没]有?(?:選|选|挑)|不要|排除|而非)\s*[A-C](?![A-Za-z])/g, "")
+        // 「原本想選 A，最後我選 B」：前面那個已經改掉了
+        .replace(/(?:原本|本來|本来|一開始|一开始|起初|差點|差点)(?:是|會|会|想|要|打算)*\s*(?:選|选|挑)?\s*[A-C](?![A-Za-z])/g, "");
+    const or = "\\s*(?:、|或者|或是|或|還是|还是|/|／)\\s*";
     const said = rest.match(new RegExp(`(?:選|选|挑|答案是|答案：)\\s*(?:了|的是|擇|择)?\\s*([A-C])(?![A-Za-z])(?!${or}(?:[A-C]|$))`));
     if (said) return said[1];
     if (new RegExp(`(?<![A-Za-z])[A-C]${or}(?:[A-C](?![A-Za-z])|$)`).test(rest.trim())) return null;

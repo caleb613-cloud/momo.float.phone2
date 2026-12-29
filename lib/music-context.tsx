@@ -7,8 +7,8 @@ import { getAudioBlob, markTrackPlayed } from "./music-storage";
 import { findPlayableMatch, getNeteaseLyricsWithTranslation, getNeteasePlayUrl, getNeteasePlayInfo, getNeteaseSongDetail } from "./music-service";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { recordMusicPlay } from "./cross-app-timeline";
-import { registerMusicControlBridge } from "./music-control-bridge";
-import { QUEUE_MAX_SIZE } from "./music-queue";
+import { registerMusicControlBridge, type PlayResult } from "./music-control-bridge";
+import { currentPlayTurn, playTurnPassed, QUEUE_MAX_SIZE, takePlayTurn } from "./music-queue";
 
 // ── Types ──
 
@@ -91,6 +91,10 @@ function persistQueue(q: MusicTrack[]): void {
     try { kvSet(QUEUE_STORAGE_KEY, JSON.stringify(q.slice(0, QUEUE_MAX_SIZE))); } catch { /* ignore */ }
 }
 
+/** 開始播要等多久：網路慢時先當成正在載入，不一直等下去 */
+const PLAY_WAIT_MS = 5000;
+const REPLACED: PlayResult = { ok: false, message: "已經改播別首" };
+
 // ── Provider ──
 
 export function MusicProvider({ children }: { children: ReactNode }) {
@@ -170,7 +174,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
                 if (nextTrack) {
                     // Defer to avoid state conflicts
-                    setTimeout(() => loadAndPlay(nextTrack!), 0);
+                    const turn = currentPlayTurn();
+                    setTimeout(() => loadAndPlay(nextTrack!, turn), 0);
                 }
                 return q;
             });
@@ -188,9 +193,37 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         }
     }, []);
 
-    const loadAndPlay = useCallback(async (track: MusicTrack) => {
+    /** 還沒播出聲的那首：真的開始播了才記下來 */
+    const unplayedRef = useRef<MusicTrack | null>(null);
+    const startAudio = useCallback(async (): Promise<PlayResult> => {
+        const audio = audioRef.current, track = unplayedRef.current;
+        if (!audio) return { ok: false, message: "音樂播放器未就緒" };
+        const name = track ? `「${track.title}」` : "音樂";
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const started = Promise.resolve(audio.play()).then(() => {
+            if (!track || unplayedRef.current !== track) return;
+            unplayedRef.current = null;
+            recordMusicPlay(track);
+            if (!track.id.startsWith("netease_")) void markTrackPlayed(track.id, track.lastPlayedAt).catch(() => undefined);
+        });
+        try {
+            await Promise.race([started, new Promise<void>(resolve => { timer = setTimeout(resolve, PLAY_WAIT_MS); })]);
+            return { ok: true, message: `正在播放${name}` };
+        } catch (error) {
+            if (track && unplayedRef.current !== track) return REPLACED;
+            // Autoplay blocked — user interaction needed
+            const blocked = (error as { name?: string } | null)?.name === "NotAllowedError";
+            return { ok: false, message: blocked ? `${name}已經選好，按一下播放就會開始` : `${name}沒有播出來，稍後再試` };
+        } finally {
+            clearTimeout(timer);
+        }
+    }, []);
+
+    const loadAndPlay = useCallback(async (track: MusicTrack, autoTurn?: number): Promise<PlayResult> => {
         const audio = audioRef.current;
-        if (!audio) return;
+        if (!audio) return { ok: false, message: "音樂播放器未就緒" };
+        const turn = autoTurn ?? takePlayTurn();
+        if (playTurnPassed(turn)) return REPLACED;
 
         cleanupBlobUrl();
         audio.pause();
@@ -199,63 +232,71 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         if (track.id.startsWith("netease_")) {
             const nid = parseInt(track.id.replace("netease_", ""), 10);
             const playUrl = await getNeteasePlayUrl(nid);
-            if (!playUrl) return;
+            if (playTurnPassed(turn)) return REPLACED;
+            if (!playUrl) return { ok: false, message: "沒有找到可播放的音樂" };
             audio.src = playUrl;
         } else {
             // Local tracks: load blob from IndexedDB
             const blob = await getAudioBlob(track.id);
-            if (!blob) return;
+            if (playTurnPassed(turn)) return REPLACED;
+            if (!blob) return { ok: false, message: `找不到「${track.title}」的音樂檔` };
             const url = URL.createObjectURL(blob);
             blobUrlRef.current = url;
             audio.src = url;
-            const playedAt = new Date().toISOString();
-            void markTrackPlayed(track.id, playedAt).catch(() => undefined);
-            track = { ...track, lastPlayedAt: playedAt };
+            track = { ...track, lastPlayedAt: new Date().toISOString() };
         }
 
-        recordMusicPlay(track);
+        unplayedRef.current = track;
         setCurrentTrack(track);
         setCurrentTime(0);
-
-        try {
-            await audio.play();
-        } catch {
-            // Autoplay blocked — user interaction needed
-        }
-    }, [cleanupBlobUrl]);
+        return { ...await startAudio(), track };
+    }, [cleanupBlobUrl, startAudio]);
 
     const playTrack = useCallback((track: MusicTrack) => {
         setFloatDismissed(false);
-        loadAndPlay(track);
+        void loadAndPlay(track);
     }, [loadAndPlay]);
 
-    /** Play from a direct URL (for online streaming) */
-    const playUrl = useCallback((url: string, track: MusicTrack) => {
+    const startUrl = useCallback(async (url: string, track: MusicTrack): Promise<PlayResult> => {
         const audio = audioRef.current;
-        if (!audio) return;
+        if (!audio) return { ok: false, message: "音樂播放器未就緒" };
+        takePlayTurn();
         setFloatDismissed(false);
         cleanupBlobUrl();
         audio.pause();
         audio.src = url;
+        unplayedRef.current = track;
         setCurrentTrack(track);
         setCurrentTime(0);
-        audio.play().catch(() => {});
-    }, [cleanupBlobUrl]);
+        return { ...await startAudio(), track };
+    }, [cleanupBlobUrl, startAudio]);
+
+    /** Play from a direct URL (for online streaming) */
+    const playUrl = useCallback((url: string, track: MusicTrack) => { void startUrl(url, track); }, [startUrl]);
+
+    // 從佇列接下一首的線上歌沒帶歌詞：播到的時候補上，跟直接點播一樣
+    const lyricless = currentTrack?.id.startsWith("netease_") && currentTrack.lyrics === undefined ? currentTrack.id : "";
+    useEffect(() => {
+        if (!lyricless) return;
+        let gone = false;
+        void getNeteaseLyricsWithTranslation(parseInt(lyricless.replace("netease_", ""), 10)).then(found => {
+            if (!gone) setCurrentTrack(cur => cur?.id === lyricless && cur.lyrics === undefined ? { ...cur, lyrics: found.lyrics, tlyric: found.tlyric || cur.tlyric } : cur);
+        }).catch(() => undefined);
+        return () => { gone = true; };
+    }, [lyricless]);
 
     const pause = useCallback(() => {
         audioRef.current?.pause();
     }, []);
 
-    const resume = useCallback(() => {
-        audioRef.current?.play().catch(() => {});
-    }, []);
+    const resume = useCallback(() => { void startAudio(); }, [startAudio]);
 
     const togglePlay = useCallback(() => {
         const audio = audioRef.current;
         if (!audio) return;
-        if (audio.paused) audio.play().catch(() => {});
+        if (audio.paused) void startAudio();
         else audio.pause();
-    }, []);
+    }, [startAudio]);
 
     const next = useCallback(() => {
         if (queue.length === 0 || !currentTrack) return;
@@ -304,6 +345,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     }, []);
 
     const stop = useCallback(() => {
+        takePlayTurn();
+        unplayedRef.current = null;
         const audio = audioRef.current;
         if (audio) {
             audio.pause();
@@ -326,6 +369,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     }, []);
 
     const dismissFloat = useCallback(() => {
+        takePlayTurn();
         audioRef.current?.pause();
         setFloatDismissed(true);
     }, []);
@@ -333,19 +377,22 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const openFullPlayer = useCallback(() => { setFloatDismissed(false); setShowFullPlayer(true); }, []);
     const closeFullPlayer = useCallback(() => setShowFullPlayer(false), []);
 
-    const playResolvedTrack = useCallback(async (track: MusicTrack): Promise<{ ok: boolean; message: string; track?: MusicTrack }> => {
+    const playResolvedTrack = useCallback(async (track: MusicTrack): Promise<PlayResult> => {
         setFloatDismissed(false);
-        setQueueRaw(prev => prev.some(item => item.id === track.id) ? prev : [track, ...prev]);
+        setQueueRaw(prev => prev.some(item => item.id === track.id) ? prev : [track, ...prev].slice(0, QUEUE_MAX_SIZE));
 
         if (track.id.startsWith("netease_")) {
+            const turn = takePlayTurn();
             const nid = parseInt(track.id.replace("netease_", ""), 10);
             const info = await getNeteasePlayInfo(nid);
+            if (playTurnPassed(turn)) return REPLACED;
             const url = info.url;
             if (!url) return { ok: false, message: info.reason || "沒有找到可播放的音樂" };
             const [detail, lyr] = await Promise.all([
                 getNeteaseSongDetail(nid).catch(() => null),
                 getNeteaseLyricsWithTranslation(nid),
             ]);
+            if (playTurnPassed(turn)) return REPLACED;
             const resolvedTrack: MusicTrack = {
                 ...track,
                 title: detail?.name || track.title,
@@ -354,16 +401,16 @@ export function MusicProvider({ children }: { children: ReactNode }) {
                 lyrics: lyr.lyrics || track.lyrics,
                 tlyric: lyr.tlyric || track.tlyric,
             };
-            playUrl(url, resolvedTrack);
-            return { ok: true, message: `正在播放「${resolvedTrack.title}」`, track: resolvedTrack };
+            return startUrl(url, resolvedTrack);
         }
 
-        playTrack(track);
-        return { ok: true, message: `正在播放「${track.title}」`, track };
-    }, [playTrack, playUrl]);
+        return loadAndPlay(track);
+    }, [loadAndPlay, startUrl]);
 
-    const playByQuery = useCallback(async (query: string, artist?: string): Promise<{ ok: boolean; message: string; track?: MusicTrack }> => {
+    const playByQuery = useCallback(async (query: string, artist?: string): Promise<PlayResult> => {
+        const turn = takePlayTurn();
         const found = await findPlayableMatch(query, artist);
+        if (playTurnPassed(turn)) return REPLACED;
         if (!found) return { ok: false, message: "沒有找到可播放的音樂" };
         const { result, playUrl: onlineUrl } = found;
         if (result.source === "local" && result.localTrack) {
@@ -375,6 +422,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
                 getNeteaseSongDetail(r.id).catch(() => null),
                 getNeteaseLyricsWithTranslation(r.id),
             ]);
+            if (playTurnPassed(turn)) return REPLACED;
             const track: MusicTrack = {
                 id: `netease_${r.id}`,
                 title: detail?.name || r.name,
@@ -387,12 +435,11 @@ export function MusicProvider({ children }: { children: ReactNode }) {
                 addedAt: new Date().toISOString(),
             };
             setFloatDismissed(false);
-            setQueueRaw(prev => prev.some(item => item.id === track.id) ? prev : [track, ...prev]);
-            playUrl(onlineUrl, track);
-            return { ok: true, message: `正在播放「${track.title}」`, track };
+            setQueueRaw(prev => prev.some(item => item.id === track.id) ? prev : [track, ...prev].slice(0, QUEUE_MAX_SIZE));
+            return startUrl(onlineUrl, track);
         }
         return { ok: false, message: "沒有找到可播放的音樂" };
-    }, [playResolvedTrack, playUrl]);
+    }, [playResolvedTrack, startUrl]);
 
     const addToQueue = useCallback(async (
         tracksToAdd: MusicTrack[],
@@ -412,14 +459,20 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         const nextQueue = merged.slice(0, QUEUE_MAX_SIZE);
         setQueueRaw(nextQueue);
 
-        if (options?.playFirst) {
-            await playResolvedTrack(cleanTracks[0]);
-        }
+        // 照真的放進去的算：重複的只算一次，超過上限的說清楚
+        const inQueue = new Set(nextQueue.map(track => track.id));
+        const wanted = new Set(cleanTracks.map(track => track.id));
+        const kept = [...wanted].filter(id => inQueue.has(id)).length;
+        const full = `播放列表最多 ${QUEUE_MAX_SIZE} 首`;
+        const message = kept === 0
+            ? `${full}，已經滿了，沒有加進去`
+            : `${options?.replace ? "已替換" : "已加入"}播放列表，共 ${kept} 首${kept < wanted.size ? `；${full}，其餘 ${wanted.size - kept} 首沒加進去` : ""}`;
+        const played = options?.playFirst ? await playResolvedTrack(cleanTracks[0]) : null;
 
         return {
-            ok: true,
-            message: options?.replace ? `已替換播放列表，共 ${cleanTracks.length} 首` : `已加入播放列表，共 ${cleanTracks.length} 首`,
-            queue: nextQueue.length > 0 ? nextQueue : cleanTracks,
+            ok: kept > 0 || Boolean(played?.ok),
+            message: played && (kept === 0 || !played.ok) ? (kept === 0 ? played.message : `${message}；${played.message}`) : message,
+            queue: nextQueue,
         };
     }, [playResolvedTrack, queue]);
 

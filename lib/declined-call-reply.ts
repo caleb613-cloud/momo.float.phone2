@@ -11,9 +11,15 @@ import { formatFailureLine } from "./usage-log";
 export async function replyToDeclinedCall(sessionId: string): Promise<void> {
     const session = findChatSessionById(sessionId);
     if (!session) return;
+    // 群聊拒接不回話；開著的聊天室重讀，通話紀錄才看得到
+    if (session.isGroup) {
+        window.dispatchEvent(new CustomEvent("chat-messages-updated", { detail: { sessionId } }));
+        return;
+    }
     kvSet("chat-generating:" + sessionId, JSON.stringify({ startedAt: Date.now() }));
     try {
         const text = flattenCompletionResult(await generateChatCompletion(session, loadChatMessages(sessionId), { appTags: ["chat", "text"] }));
+        if (!findChatSessionById(sessionId)) return; // 等的時候聊天刪掉了，回覆不寫進去
         const { parts, stateValues } = parseAIResponse(text, [], { splitLines: true });
         for (const p of parts) {
             if (p.mediaType === "voice_call" || p.mediaType === "video_call") continue;

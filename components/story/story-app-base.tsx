@@ -796,6 +796,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
     if (activeGroup) return storyPhoneGroup(activeGroup, floatingGroupChatCandidates, floatingGroupPick);
     return loadChatSessions().find((item) => item.contactId === activeCharacterId && !item.isGroup) || null;
   }, [activeCharacterId, activeGroup, floatingChatVersion, floatingGroupChatCandidates, floatingGroupPick]);
+  const floatingShownIdRef = useRef<string | undefined>(undefined);
+  floatingShownIdRef.current = floatingChatSession?.id;
   const floatingDraftKey = activeGroup ? `g:${floatingChatSession?.id ?? ""}` : `c:${activeCharacterId}`;
   const floatingChatDraft = floatingDrafts[floatingDraftKey] ?? "";
   const setFloatingChatDraft = (text: string, key = floatingDraftKey) => setFloatingDrafts((all) => ({ ...all, [key]: text }));
@@ -1697,6 +1699,26 @@ export function StoryApp({ onClose }: StoryAppProps) {
     if (kept !== rows) replaceStoryMessages(sessionId, kept);
   }
 
+  /** 收到她這一句的回覆：記成兩則新的動靜，該整理就整理 */
+  function countStoryRound(characterId: string) {
+    const memoryCharacterIds = currentSession?.participantIds?.length ? currentSession.participantIds : [characterId];
+    const storyCharacters = memoryCharacterIds
+      .map((id) => characters.find((character) => character.id === id))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+    if (!storyCharacters.length || currentSession?.independentStory) return;
+    void (async () => {
+      try {
+        for (const storyCharacter of storyCharacters) {
+          incrementEventCounter(storyCharacter.id);
+          incrementEventCounter(storyCharacter.id);
+          await maybeRunSummarization(storyCharacter.id, storyCharacter.name);
+        }
+      } catch (err) {
+        console.warn("[StoryApp] Memory counter/summarization failed:", err);
+      }
+    })();
+  }
+
   async function handleSend(userTextInput: string) {
     const userText = userTextInput.trim();
     if (!activeSessionId || !userText || isGenerating || activeStoryGenerationRuns.has(activeSessionId)) return;
@@ -1758,23 +1780,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       openEndingIfAny(sessionId, assistantMessage);
       setStorageVersion((value) => value + 1);
 
-      const memoryCharacterIds = currentSession?.participantIds?.length ? currentSession.participantIds : [characterId];
-      const storyCharacters = memoryCharacterIds
-        .map((id) => characters.find((character) => character.id === id))
-        .filter((item): item is NonNullable<typeof item> => Boolean(item));
-      if (storyCharacters.length && !currentSession?.independentStory) {
-        void (async () => {
-          try {
-            for (const storyCharacter of storyCharacters) {
-              incrementEventCounter(storyCharacter.id);
-              incrementEventCounter(storyCharacter.id);
-              await maybeRunSummarization(storyCharacter.id, storyCharacter.name);
-            }
-          } catch (err) {
-            console.warn("[StoryApp] Memory counter/summarization failed:", err);
-          }
-        })();
-      }
+      countStoryRound(characterId);
     } catch (error) {
       if (!isCurrentGeneration() || isAbortLikeError(error) || !storySessionExists(sessionId)) return;
       if (error instanceof GenerationBusyError) { showVoiceNotice(error.message); return; }
@@ -1974,8 +1980,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
         pushStoryMessage({ sessionId: storySessionId, role: "system", rawContent: transcript, renderedContent: transcriptWith(userIdentity?.name || "我") });
         if (activeSessionIdRef.current === storySessionId) setMessages(loadStoryMessages(storySessionId));
       }
-      // 這輪聊天就在懸浮小手機裡完成，使用者已經看過，不在劇情 APP 外保留未讀紅點；先關掉的還沒看到，紅點留著
-      if (floatingPhoneOpenRef.current && mountedRef.current) markChatSessionRead(chatSession.id);
+      // 這輪聊天就在懸浮小手機裡完成，使用者已經看過，不在劇情 APP 外保留未讀紅點；先關掉的、已經切到別的聊天的還沒看到，紅點留著
+      if (floatingPhoneOpenRef.current && mountedRef.current && (floatingShownIdRef.current ?? chatSession.id) === chatSession.id) markChatSessionRead(chatSession.id);
       setFloatingChatVersion((value) => value + 1);
     } catch (error) {
       const message = error instanceof Error ? error.message : "懸浮聊天傳送失敗";
@@ -2255,6 +2261,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
       if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
       openEndingIfAny(sessionId, assistantMessage);
       setStorageVersion(v => v + 1);
+      // 上次沒回成、這次才第一次回到她那句：跟一次就成功的一樣算。重寫已經有的回覆不重算
+      if (retryMessage.role === "user" && discarded.length === 0) countStoryRound(characterId);
     } catch (error) {
       if (!isCurrentGeneration() || isAbortLikeError(error) || !storySessionExists(sessionId)) return;
       if (error instanceof GenerationBusyError) { showVoiceNotice(error.message); return; }

@@ -160,3 +160,10 @@ test("圓環：還沒用完時唸出來的進度不到 100", () => {
   const now = (ratio: number) => ring.render({ ready: true, ratio, amount: ratio, label: "預算已用", value: "", size: "s", over: false, progress: true })[0].props["aria-valuenow"];
   assert.deepEqual([now(.999), now(.5), now(1), now(1.2)], [99, 50, 100, 100]);
 });
+
+test("LX01、LX02 另一頁改過預算：打開預算欄是現在的數字；整個月都是看不懂日期的帳就不請他說", () => {
+  put([], 50); const one = open(), two = open(); two.budget("61"); one.add("3"); one.press("ledger-budget-open"); assert.equal(one.input("ledger-budget").value, "61");
+  one.type("ledger-budget", "7"); one.type("多少錢", "1"); assert.equal(one.input("ledger-budget").value, "7", "打到一半的不動");
+  const button = () => { const page = open(); return page.of("請 TA 說說這個月")!.disabled; };
+  newChar(); put([row(50, "e", "2024-02-31")]); assert.equal(button(), true); put([row(50, "e", "2024-02-31"), row()]); assert.equal(button(), false);
+});

@@ -121,6 +121,8 @@ export function DreamTheatre({ characterId, characterName }: Props) {
     const [stories, setStories] = useState<DreamStory[]>([]);
     /** 寫一場夢：null 關著；"new" 新的一場；或打開的那場 */
     const [writing, setWriting] = useState<DreamStory | "new" | null>(null);
+    const openRef = useRef(false);
+    openRef.current = Boolean(playing || writing);
     // 內心／動作：跟寫一場夢共用（記住上次選的）
     const [style, setStyle] = useState<OfflineStyle>("inner");
     useEffect(() => { setStyle(loadDreamStyle()); }, []);
@@ -157,7 +159,8 @@ export function DreamTheatre({ characterId, characterName }: Props) {
         try {
             const dream = await runGenerationOnce(runKey, () => generateDream(characterId, style));
             refresh();
-            setPlaying(dream);
+            // 等的時候她去看別場、寫別場：不換掉眼前的，新的在清單最上面
+            if (!openRef.current) setPlaying(dream);
         } catch (e) {
             setError(e instanceof Error ? e.message : "這場夢沒抓住，再試一次");
         }
@@ -245,7 +248,7 @@ export function DreamTheatre({ characterId, characterName }: Props) {
 
             {writing && (
                 <DreamWriter characterId={characterId} characterName={characterName}
-                    story={writing === "new" ? null : writing} onClose={() => { setWriting(null); refresh(); }} />
+                    story={writing === "new" ? null : writing} onClose={() => { setWriting(null); setStyle(loadDreamStyle()); refresh(); }} />
             )}
 
             {playing && <DreamStage dream={playing} onExit={() => setPlaying(null)} />}

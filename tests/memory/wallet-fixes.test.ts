@@ -217,3 +217,16 @@ test("他的錢包：等的時候改了地點或細節，舊估價不扣，下�
   }
   const same = open(); plan(same, [{ location: "百貨", detail: "購物" }]); setModel(() => "1|-10|採買"); await own.settleCharWalletSchedule(same, AT); assert.equal(has(same), 90);
 });
+
+test("WY08 明細裡的金額看不懂：原文另存一份，之後存新的不會弄丟；看得懂的不另存", () => {
+  for (const field of ["amount", "balanceAfter"]) {
+    kvSet(UNREADABLE_SAVES_KEY, "{}"); raw({ transactions: [{ ...load().transactions[0], [field]: "8,8,8" }] }); wallet.saveWalletState(load()); assert.match(kept()!, /8,8,8/, field);
+  }
+  wallet.saveWalletState(wallet.createDefaultWalletState()); kvSet(UNREADABLE_SAVES_KEY, "{}"); raw({ transactions: [{ ...load().transactions[0], amount: "1,234.5" }] });
+  assert.equal(load().transactions[0].amount, 1234.5); assert.equal(kept(), undefined);
+});
+
+test("WY07 行程收入會超過存得準的上限：那筆不記，餘額照舊；沒超過的照記", async () => {
+  const full = open(); own.setCharWalletBalance(full, numbers.MONEY_MAX); plan(full, [{}]); setModel(() => "1|1|收入"); await own.settleCharWalletSchedule(full, AT); assert.equal(has(full), numbers.MONEY_MAX);
+  const id = open(); plan(id, [{}]); setModel(() => "1|1|收入"); await own.settleCharWalletSchedule(id, AT); assert.equal(has(id), 101);
+});

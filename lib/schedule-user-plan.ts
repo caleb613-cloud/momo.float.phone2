@@ -89,6 +89,13 @@ export function mentionsJointActivity(text: string, names: readonly string[]): b
 const jointWithUser = (text: string, { names, short = [] }: UserPlanContext): boolean =>
   mentionsJointActivity(text, names) || short.some(name => new RegExp(`(?:${WITH})\\s*${escapeRe(name)}${NOT_A_NAME}`).test(text));
 
+/** 標題裡每次提到她都只是替她買、幫她拿：不是一起去 */
+const onlyForHer = (title: string, context: UserPlanContext): boolean => {
+  const all = [...context.names, ...(context.short ?? [])];
+  const rest = title.replace(new RegExp(`(?:替|幫|給|為)\\s*(?:${all.map(escapeRe).join("|")})`, "g"), "");
+  return rest !== title && !namesUser(rest, context);
+};
+
 type PlanItem = Pick<CalendarScheduleItem, "title"> & Partial<Pick<CalendarScheduleItem, "detail" | "source" | "kind" | "agreed">>;
 
 /** 沒寫名字、但明顯是跟別人的事 */
@@ -103,9 +110,10 @@ export function isUserPromise(item: PlanItem, context: UserPlanContext): boolean
   if (item.kind !== "meetup" && !item.agreed) return false;
   if (item.kind === "meetup" && !context.canMeet) return false;
   const text = `${item.title} ${item.detail ?? ""}`;
-  // 細節裡只是順便提到她（替她買便當）不算一起
-  if (namesUser(item.title, context) || jointWithUser(item.detail ?? "", context)) return true;
-  return !(OTHER_PEOPLE_RE.test(text) || context.others.some(name => text.includes(name)));
+  const withOthers = OTHER_PEOPLE_RE.test(text) || context.others.some(name => text.includes(name));
+  // 細節裡只是順便提到她（替她買便當）不算一起；標題寫著跟別人去、順便替她買的也不算
+  if ((namesUser(item.title, context) && !(withOthers && onlyForHer(item.title, context))) || jointWithUser(item.detail ?? "", context)) return true;
+  return !withOthers;
 }
 
 /** AI 排的、要使用者一起參與、卻沒真的約好的條目（標錯的約定也算）。 */

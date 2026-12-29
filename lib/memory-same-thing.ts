@@ -83,7 +83,7 @@ const PART_OF_DAY: Array<[RegExp, string]> = [
 
 function factsOf(text: string, selfNames: readonly string[]): Facts {
     const facts: Facts = { dates: new Set(), months: new Set(), weekdays: new Set(), relative: new Set(), times: new Set(), partOfDay: new Set(), halves: new Set(), numbers: new Map(), emoji: new Set(), clauses: [], body: "" };
-    let s = text.normalize("NFKC").toLowerCase();
+    let s = text.normalize("NFKC").replace(/\u2212/g, "-").toLowerCase();
     for (const name of selfNames) if (name) s = s.split(name.toLowerCase()).join("她");
     s = s.replace(/妳|你|對方|使用者/g, "她").replace(/\p{Extended_Pictographic}/gu, icon => { facts.emoji.add(icon); return " "; });
     const take = (pattern: RegExp, read: (match: string[]) => boolean | void) => {
@@ -112,7 +112,12 @@ function factsOf(text: string, selfNames: readonly string[]): Facts {
     // 「有一點、早一點」是程度，不是一點鐘
     s = s.replace(/[有早晚差好多少快慢大小高低再這那]一?點(?![半整\d])|一點(?=[點也都])/g, "");
     const clock = (hour: number, minute: number) => { if (!(hour >= 0 && hour <= 24 && minute < 60)) return false; facts.times.add(String((hour % 12) * 60 + minute)); if (hour > 12) facts.halves.add("下午"); };
-    take(/(?<!\d)(\d{1,2}):(\d{2})(?!\d)/g, m => { if (/^0/.test(m[1])) facts.halves.add("上午"); return clock(+m[1], +m[2]); });
+    take(/(?<!\d)(\d{1,2}):(\d{2})(?!\d)/g, m => {
+        if (/^0/.test(m[1])) facts.halves.add("上午");
+        // 只寫 12:30、沒說早晚的是中午；00:30 才是半夜
+        else if (m[1] === "12" && !facts.partOfDay.size) facts.halves.add("下午");
+        return clock(+m[1], +m[2]);
+    });
     take(new RegExp(`${N}點(?:(半)|整|(一刻)|(三刻)|${N}分|(\\d{2}|[二三四五]?十[一二三四五六七八九]?))?`, "g"), m => clock(readNumber(m[1]), m[2] ? 30 : m[3] ? 15 : m[4] ? 45 : m[5] || m[6] ? readNumber(m[5] || m[6]) : 0));
     const quantity = (value: number, unit: string) => {
         if (!Number.isFinite(value)) return false;

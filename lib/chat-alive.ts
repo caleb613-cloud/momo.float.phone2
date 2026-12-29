@@ -8,6 +8,7 @@ import { ancientHourLabel, type CharacterEra } from "./real-world/era";
 import type { UserRhythm } from "./real-world/types";
 import { todayLines } from "./date-anchors";
 import { KNOWN_PLANS_RULE, isPlainChar } from "./rested-topics";
+import { swapWholeLines } from "./whole-line";
 
 // ── Part A：內建私聊規則的新預設 ──────────────────────────────────────
 // 使用者的內建預設副本存在本機，升版會覆蓋自訂內容，所以這裡不升版：
@@ -119,24 +120,17 @@ export function adaptFactoryTone(content: string): string {
 export function adaptChatOutputRules(identifier: string, content: string, aiSelf: boolean): string {
   if (identifier !== "chat_output_format" || !content) return content;
   let next = content;
-  if (next.includes(LEGACY_CHAT_STYLE_RULE)) {
-    next = next.replace(LEGACY_CHAT_STYLE_RULE, () => CHAT_STYLE_RULE);
-  }
-  if (next.includes(LEGACY_CHAT_HUMAN_FEEL_RULE)) {
-    next = next.replace(
-      LEGACY_CHAT_HUMAN_FEEL_RULE,
-      () => [CHAT_HUMAN_FEEL_RULE, CHAT_OWN_PACE_RULE, CHAT_NO_EMPTY_WORDS_RULE].join("\n"),
-    );
-  }
+  next = swapWholeLines(next, LEGACY_CHAT_STYLE_RULE, CHAT_STYLE_RULE);
+  next = swapWholeLines(next, LEGACY_CHAT_HUMAN_FEEL_RULE, [CHAT_HUMAN_FEEL_RULE, CHAT_OWN_PACE_RULE, CHAT_NO_EMPTY_WORDS_RULE].join("\n"));
   // 新增兩條：只在仍有原廠「不說空話」行（沒被刪或改）且還沒加過時，接在它後面
   if (next.includes(CHAT_NO_EMPTY_WORDS_RULE) && !next.includes(CHAT_NO_CATCHPHRASE_RULE)) {
     next = next.replace(CHAT_NO_EMPTY_WORDS_RULE, () => [CHAT_NO_EMPTY_WORDS_RULE, CHAT_NO_CATCHPHRASE_RULE, CHAT_NICKNAME_RULE].join("\n"));
   }
-  if (next.includes(PREV_CHAT_STYLE_RULE)) next = next.replace(PREV_CHAT_STYLE_RULE, () => CHAT_STYLE_RULE);
-  if (next.includes(PREV_CHAT_RESPOND_RULE)) next = next.replace(PREV_CHAT_RESPOND_RULE, () => CHAT_RESPOND_RULE);
-  if (next.includes(LEGACY_CHAT_FLEXIBLE_RULE)) next = next.replace(LEGACY_CHAT_FLEXIBLE_RULE, () => CHAT_RESPOND_RULE);
-  if (next.includes(LEGACY_CHAT_NO_REPETITION_RULE)) next = next.replace(LEGACY_CHAT_NO_REPETITION_RULE, () => CHAT_NO_REPEAT_RULE);
-  if (next.includes(LEGACY_CHAT_TIMING_RULE)) next = next.replace(LEGACY_CHAT_TIMING_RULE, () => CHAT_TIMING_RULE);
+  next = swapWholeLines(next, PREV_CHAT_STYLE_RULE, CHAT_STYLE_RULE);
+  next = swapWholeLines(next, PREV_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
+  next = swapWholeLines(next, LEGACY_CHAT_FLEXIBLE_RULE, CHAT_RESPOND_RULE);
+  next = swapWholeLines(next, LEGACY_CHAT_NO_REPETITION_RULE, CHAT_NO_REPEAT_RULE);
+  next = swapWholeLines(next, LEGACY_CHAT_TIMING_RULE, CHAT_TIMING_RULE);
   if (aiSelf && next.includes(CHAT_OWN_PACE_RULE)) {
     next = next.replace(CHAT_OWN_PACE_RULE, () => CHAT_OWN_PACE_RULE_AI_SELF);
   }

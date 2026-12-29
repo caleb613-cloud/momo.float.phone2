@@ -645,12 +645,12 @@ export function ChatSettingsPanel({
     const effectiveUserAvatar = resolveChatUserAvatar(session, userIdentity?.avatarUrl);
     const [notifyAvatarChange, setNotifyAvatarChange] = useState(session.notifyCharacterOnUserAvatarChange !== false);
 
-    /** 連著選兩張圖：只認最後選的那張 */
-    const avatarPickRef = useRef(0);
+    /** 同一格連著選兩張圖：只認最後選的那張；自己的和對方的分開算 */
+    const avatarPickRef = useRef({ own: 0, character: 0 });
     const updateOwnAvatar = async (file: File) => {
-        const pick = ++avatarPickRef.current;
+        const pick = ++avatarPickRef.current.own;
         const avatarUrl = await fileToAvatarDataUrl(file);
-        if (pick !== avatarPickRef.current) return;
+        if (pick !== avatarPickRef.current.own) return;
         updateSession({ userAvatarOverride: avatarUrl });
         if (notifyAvatarChange) {
             const occurredAt = new Date();
@@ -671,9 +671,9 @@ export function ChatSettingsPanel({
     };
 
     const updateCharacterAvatar = async (file: File) => {
-        const pick = ++avatarPickRef.current;
+        const pick = ++avatarPickRef.current.character;
         const avatar = await fileToAvatarDataUrl(file);
-        if (pick !== avatarPickRef.current) return;
+        if (pick !== avatarPickRef.current.character) return;
         const latest = loadCharacters();
         saveCharacters(latest.map(item => item.id === session.contactId
             ? { ...item, avatar, updatedAt: new Date().toISOString() }

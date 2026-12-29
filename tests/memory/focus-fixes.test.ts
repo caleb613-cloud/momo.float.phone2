@@ -115,3 +115,16 @@ test("七天內超過兩百輪一筆都不少；更早的照舊只留兩百筆",
   const later = focus.startFocusSession(id, 15, "focus", at + 60 * 86_400_000); focus.completeFocusSession(later.id, later.endAt!);
   assert.equal(history().length, 200);
 });
+
+test("FZ06 做完了一直存不進去：說一次，不每秒說", () => {
+  const said: string[] = [], on = (e: Event) => said.push((e as CustomEvent).detail); window.addEventListener("global-notice", on);
+  const s = focus.startFocusSession(id, 25), full = page({ completeFocusSession: () => { throw new Error("已滿"); } });
+  setClock(s.endAt! + 1); for (let i = 0; i < 4; i += 1) full.pulse(); window.removeEventListener("global-notice", on);
+  assert.equal(said.length, 1); assert.match(said[0], /還沒存進手機/); assert.ok(focus.loadFocusSession());
+});
+
+test("FZ02 還沒送出去就出錯：不算在三次裡，照樣有一句可以看", async () => {
+  const s = focus.startFocusSession(id, 25), [mine] = loadCharacters(), broken = { ...mine, get personality(): string { throw new Error("讀不到"); } };
+  saveCharacters([mine]); Object.defineProperty(loadCharacters()[0], "personality", Object.getOwnPropertyDescriptor(broken, "personality") ?? {});
+  await focus.fireFocusMoment(s.id, "half"); assert.equal(calls.length, 0); assert.equal(focus.loadFocusSession()!.calls, 0); assert.ok(focus.loadFocusSession()!.lines.half);
+});

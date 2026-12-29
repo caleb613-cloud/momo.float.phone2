@@ -207,6 +207,8 @@ export function FocusApp({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener(FOCUS_UPDATED_EVENT, refresh);
   }, [refresh]);
 
+  /** 說過「還沒存進去」的那一輪，不每秒說一次 */
+  const unsavedRef = useRef("");
   const tick = useCallback(() => {
     const t = Date.now();
     const s = loadFocusSession();
@@ -218,6 +220,10 @@ export function FocusApp({ onClose }: { onClose: () => void }) {
       } catch (err) {
         // 存不進去：這一輪還在，下一秒或下次打開再結算
         console.warn("[focus] history save failed", err);
+        if (unsavedRef.current !== s.id) {
+          unsavedRef.current = s.id;
+          window.dispatchEvent(new CustomEvent("global-notice", { detail: "這輪專注做完了，但還沒存進手機；頁面開著會自動再試" }));
+        }
         return;
       }
       refresh();

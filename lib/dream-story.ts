@@ -105,7 +105,8 @@ export function loadDreamStories(): DreamStory[] {
   try {
     const raw = kvGet(DREAM_STORIES_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? (parsed as unknown[]).filter(isStory) : [];
+    // 壞掉的一段略過，其餘照讀
+    return Array.isArray(parsed) ? (parsed as unknown[]).filter(isStory).map(s => (s.turns.every(Boolean) ? s : { ...s, turns: s.turns.filter(Boolean) })) : [];
   } catch {
     keepUnreadableSave(DREAM_STORIES_KEY);
     return [];
@@ -411,7 +412,8 @@ export function cleanDreamStoryOutput(raw: string): string {
   let text = String(raw ?? "").replace(/\r/g, "");
   text = text.replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, "");
   const content = /<content>([\s\S]*?)(?:<\/content>|$)/i.exec(text);
-  if (content) text = content[1];
+  // 還在思考就被切斷：沒收尾的思考不是正文
+  text = content ? content[1] : text.replace(/<think(?:ing)?>[\s\S]*$/i, "");
   return text.replace(/```[a-zA-Z]*/g, "").trim();
 }
 
@@ -432,7 +434,7 @@ export async function generateDreamStoryTurn(page: DreamStory, action: DreamStor
   if (action.kind === "wake" && !story.turns.some(t => t.role === "char")) throw new Error("夢還沒開始");
   // 世界書關鍵字也比對這場夢正在寫的內容
   const dreamScan = [story.seed, ...story.turns.slice(-4).map(t => t.text), action.kind === "user" ? action.text : ""].filter(Boolean).join("\n");
-  const ctx = await loadDreamContext(story.characterId, dreamScan, { direction: story.direction, shadow: story.shadow, before: story.createdAt });
+  const ctx = await loadDreamContext(story.characterId, dreamScan, { direction: story.direction, shadow: story.shadow, before: story.createdAt, segments: [story.seed, ...story.turns.map(t => t.text), action.kind === "user" ? action.text : ""].filter(Boolean) });
   // 接著寫照按下「醒來」那時的狀態；以前沒存的，用那一段寫下的時間推
   const wakingResume = action.kind === "resume" && lastTurn?.role === "wake";
   const wakeReality = wakingResume && lastTurn.reality !== undefined

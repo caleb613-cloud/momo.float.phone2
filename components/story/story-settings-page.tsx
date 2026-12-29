@@ -495,6 +495,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
       window.alert("請填寫以 http:// 或 https:// 開頭的字型網址");
       return;
     }
+    fontPickRef.current += 1; // 還在讀的檔案不要了
     props.onUiPrefsChange({
       ...props.uiPrefs,
       customFontDataUrl: undefined,
@@ -616,6 +617,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
             <button type="button" className="story-font-apply" onClick={applyCustomFontUrl} disabled={fontUrlDraft.trim() === (props.uiPrefs.customFontUrl || "")}>{fontUrlDraft.trim() && fontUrlDraft.trim() === props.uiPrefs.customFontUrl ? "已套用" : "套用字型網址"}</button>
             {(props.uiPrefs.customFontDataUrl || props.uiPrefs.customFontUrl) ? (
               <button type="button" className="story-font-reset" onClick={() => {
+                fontPickRef.current += 1; // 還在讀的檔案不要了
                 setFontUrlDraft("");
                 props.onUiPrefsChange({ ...props.uiPrefs, customFontDataUrl: undefined, customFontUrl: undefined, customFontName: undefined });
               }}>恢復預設字型</button>

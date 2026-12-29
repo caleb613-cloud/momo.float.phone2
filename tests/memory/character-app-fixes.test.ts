@@ -327,3 +327,9 @@ test("配角：補充要求不會跟著換主角送出去；同名的提醒、�
     of("input").find(input => input.value === " 丙")!.onChange(typed("丁")); of("input").find(input => input.value === "乙")!.onChange(typed("戊"));
     assert.equal(show().filter(node => /同名/.test(String(node.props.children))).length, 0);
 });
+
+test("編輯時別處剛改了名字：修改前的備份是最新那張卡，不是畫面上的舊名", () => {
+    const one = app(); one.child().onEdit(one.a); store.saveCharacters([{ ...one.a, name: "甲二" }, one.b]);
+    one.child().onSave({ ...one.a, persona: "新的" }, true);
+    assert.deepEqual(one.names(), ["甲二：新的", "乙：原本的"]); assert.deepEqual(versions.loadCharacterVersions(one.a.id).map(v => v.data.name), ["甲二"]);
+});

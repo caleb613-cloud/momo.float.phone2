@@ -261,7 +261,9 @@ const UPDATE_ACTION_RE = /^【\s*修改批註\s*(?:ID|id)?\s*[:：=]?\s*([^\s】
 /** 批註動作各自成一行：寫在話後面、前面有項目符號或粗體、內容換行寫、改用 [批註:N]…[/批註] 的都認得 */
 function tidyDiscussActions(text: string): string {
     return text
-        .replace(/[\[【]\s*批註\s*[:：]\s*第?\s*(\d+)\s*段?\s*[\]】]([\s\S]*?)[\[【]\s*[/／]\s*批註\s*[\]】]/g, (_all, no: string, body: string) => `\n【新增批註 段落=${no}】${cleanAnnotationText(body).replace(/\s*\n\s*/g, " ")}\n`)
+        .replace(/[\[【]\s*批註\s*[:：]\s*第?\s*(\d+)\s*段?\s*[\]】]([\s\S]*?)[\[【]\s*[/／]\s*批註\s*[\]】]/g, (all, no: string, body: string, at: number, whole: string) =>
+            // 同一行前面說是舉例的，照原樣留在話裡
+            EXAMPLE_LEAD_RE.test(whole.slice(whole.lastIndexOf("\n", at - 1) + 1, at)) ? all : `\n【新增批註 段落=${no}】${cleanAnnotationText(body).replace(/\s*\n\s*/g, " ")}\n`)
         .replace(/[ \t]*(?:[-•·][ \t]*)?(?:\*\*)?(【\s*(?:新增|刪除|修改)批註[^】\n]*】)(?:\*\*)?/g, "\n$1")
         .replace(/(【\s*(?:新增|修改)批註[^】\n]*】)[ \t]*\n(?=[^\n【])/g, "$1");
 }
@@ -454,6 +456,7 @@ export async function previewReadingAnnotationPrompt(
     chapter: BookChapter,
     existingAnnotations: ReadingAnnotation[],
     characterId: string,
+    marks: readonly ReadingMark[] = [],
 ): Promise<{ messages: LLMMessage[]; characterName: string; model: string; presetName: string }> {
     const character = loadCharacters().find(c => c.id === characterId);
     if (!character) throw new Error("角色不存在");
@@ -468,6 +471,7 @@ export async function previewReadingAnnotationPrompt(
         chapterTitle: chapter.title,
         chapterContent: formatBatchChapterContent(targets),
         annotationHistory: formatBatchAnnotationHistory(existingAnnotations, targets),
+        her: herBatchMarks(marks, targets),
     });
     if (!resolved?.apiConfig) throw new Error("未找到 API 設定，請在設定中綁定 API");
 

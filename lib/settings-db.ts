@@ -103,12 +103,29 @@ export async function hydrateSettingsDb(): Promise<void> {
     console.log(`[SettingsDB] Loaded: ${_presets.length} presets, ${_worldBooks.length} worldBooks, ${_regexes.length} regexes`);
 }
 
+/** 舊清單裡兩筆不一樣的東西用了同一個編號：第二筆起換新編號，不然搬進去只剩最後一筆 */
+function splitSameIds<T extends { id: string }>(list: T[] | null): T[] | null {
+    if (!list) return list;
+    const used = new Set(list.map(item => item.id));
+    const kept = new Map<string, string>();
+    return list.flatMap(item => {
+        const text = JSON.stringify(item);
+        const first = kept.get(item.id);
+        if (first === undefined) { kept.set(item.id, text); return [item]; }
+        if (first === text) return [];
+        let n = 2;
+        while (used.has(`${item.id}_${n}`)) n += 1;
+        used.add(`${item.id}_${n}`);
+        return [{ ...item, id: `${item.id}_${n}` }];
+    });
+}
+
 /**
  * 把舊的那一種搬進新庫。新庫裡有的不蓋；第一次搬（還沒標記過）才補漏掉的那幾筆。
  * 舊的那份確定都在新庫了才拿掉；讀不懂、或沒寫成的，原文留著。
  */
 async function moveLegacy<T extends { id: string }>(key: string, table: Dexie.Table<T, string>, stored: T[], migrated: boolean): Promise<{ items: T[]; done: boolean }> {
-    const old = readLegacy<T>(key);
+    const old = splitSameIds(readLegacy<T>(key));
     if (!old || old.length === 0) return { items: stored, done: true };
     // 早就標成搬完、新庫裡也有東西：多半是她後來自己刪改過，不把舊的補回來
     if (migrated && stored.length > 0) return { items: stored, done: true };

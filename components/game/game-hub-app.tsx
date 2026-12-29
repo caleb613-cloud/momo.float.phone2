@@ -758,9 +758,9 @@ function normalizeAssignmentPayload(payload: unknown, slots: GameRoleSlot[], cha
     const list = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
     const selected = Array.from(new Set(list.map(item => String(item)).filter(id => characterIds.has(id))));
     if (selected.some(id => !pickableIds.has(id))) throw new Error("有角色已經不能選了，請重新選角。");
-    const min = slot.required ? Math.max(1, slot.min) : slot.min;
-    if (selected.length < min) {
-      throw new Error(`${slot.label} 至少需要選擇 ${min} 個角色。`);
+    // 只看下限：以前安裝時會把沒寫必選的也存成 required，分不出是不是作者要的
+    if (selected.length < slot.min) {
+      throw new Error(`${slot.label} 至少需要選擇 ${slot.min} 個角色。`);
     }
     if (selected.length > slot.max) throw new Error(`${slot.label} 超過人數上限（最多 ${slot.max} 個角色）。`);
     result.push({ slotId: slot.id, characterIds: selected });
