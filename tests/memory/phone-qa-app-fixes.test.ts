@@ -168,6 +168,9 @@ test("設定：小數輪數不存；欄位能捲、儲存列不跟著捲", () =>
     assert.deepEqual(saved, []);
     assert.equal(closed, false);
     assert.match(notices[0], /整數/);
+    const [, fields, actions] = byLabel(nodes, "工坊設定").props.children as Array<{ props: any }>;
+    assert.equal(fields.props.style.overflowY, "auto");
+    assert.equal(actions.props.className, "qa-devnotice-actions is-row");
 });
 
 test("倉庫驗證回來前改了欄位：舊結果丟掉", async () => {

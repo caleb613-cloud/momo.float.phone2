@@ -3,7 +3,7 @@ import { normalizeTimeZone } from "./character-time";
 import type { DownloadResult } from "./download-utils";
 import { exampleDialogueField } from "./example-dialogue";
 import { isOwnHandFontId } from "./hand-fonts";
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { kvGet, kvReload, kvSet, registerKvMigration } from "./kv-db";
 
 /** Thrown when a character card contains fields unsupported by the current schema */
 export const CHAR_BLOCKED_FIELDS = "CHAR_BLOCKED_FIELDS";
@@ -91,6 +91,13 @@ export function charactersCleared(): boolean {
     const saved: unknown = JSON.parse(kvGet(STORAGE_KEY) ?? "null");
     return Array.isArray(saved) && saved.length === 0;
   } catch { return false; }
+}
+
+/** 別的視窗可能改過（例如刪了角色）：重讀資料庫再回傳 */
+export async function reloadCharacters(): Promise<Character[]> {
+  await kvReload(STORAGE_KEY);
+  _charsCache = null;
+  return loadCharacters();
 }
 
 export function saveCharacters(chars: Character[]): void {

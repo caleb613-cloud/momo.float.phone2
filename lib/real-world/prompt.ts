@@ -1,19 +1,33 @@
 // lib/real-world/prompt.ts — 私聊提示詞的「現實世界」段落。同步、只讀快取，不連網。
 import { loadChatPlugins } from "@/lib/chat-plugin-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "@/lib/settings-storage";
-import { normalizeTimeZone } from "@/lib/character-time";
+import { getSystemTimeZone, normalizeTimeZone } from "@/lib/character-time";
 import { resolvePromptTimeAware } from "@/lib/prompt-time";
 import { describeHolidayToday } from "./holidays";
 import { getAiSelfModelState } from "./ai-self-model";
 import { AI_SELF_HANDOFF_LINE, buildAiSelfProfileLine } from "./self-profile";
-import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldSettings, type WorldView, type MeetMode } from "./types";
-import { buildRelationshipLine, describeMeetMode, getMeetMode } from "./relationship";
+import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldCharacter, type RealWorldSettings, type WorldView, type MeetMode } from "./types";
+import { buildRelationshipLine, describeMeetMode, resolveMeetMode } from "./relationship";
 import { canSendRealMoney, crossWorldMoneyLine, moneyGapText } from "./money";
 import { describeWeather, rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
 import { awayFromHome, buildUserLocationLine, homeWeatherCity, locatedWeatherCity, locationShare, locationVisibleTo, userPlaceLabel, type LocationResult } from "./location";
 import { isFuturePromptNow, resolvePromptNow } from "@/lib/prompt-now";
 
 const STALE_MS = 3 * 60 * 60 * 1000;
+/** 手機時間可能小幅調整；資料時間比現在晚更多就當作不可信（跟桌面天氣一樣） */
+const CLOCK_SLACK_MS = 10 * 60 * 1000;
+const isCurrent = (fetchedAt: number, now: number) => now - fetchedAt <= STALE_MS && fetchedAt - now <= CLOCK_SLACK_MS;
+
+/** 高低溫和整天的降雨是當地那一天的，過了午夜就拿掉（氣象署的降雨是 12 小時時段，留著） */
+function forToday(w: WeatherEntry, fallbackZone: string | undefined, now: number): WeatherEntry {
+  const timeZone = normalizeTimeZone(w.timezone) ?? normalizeTimeZone(fallbackZone) ?? getSystemTimeZone();
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone });
+  if (day.format(w.fetchedAt) === day.format(now)) return w;
+  return { ...w, minC: Number.NaN, maxC: Number.NaN, rainChance: w.source === "cwa" ? w.rainChance : Number.NaN };
+}
+
+/** 群聊那一句天氣：沒有氣溫就只寫天氣 */
+const groupWeather = (w: WeatherEntry) => `天氣 ${w.text}${Number.isFinite(w.tempC) ? ` ${w.tempC}°C` : ""}`;
 
 export type RealWorldPromptInput = {
   characterId: string;
@@ -34,6 +48,13 @@ export type RealWorldPromptInput = {
   /** 想像類 App（劇情、漫卷、共創、攻略本、夢境、查手機）：本體角色不套本體規則，改用一句「一起想像」 */
   imaginative?: boolean;
 };
+
+/** 她明確選了見面方式才有的那句（私聊、群聊同一套）；世界觀本身說得清楚時回空。 */
+function chosenMeetDesc(ch: RealWorldCharacter | undefined): string {
+  const view = ch?.worldView ?? "default";
+  if (view === "ai_self" || !ch?.meetMode) return "";
+  return describeMeetMode(resolveMeetMode(ch)) || (ch.meetMode === "yes" && view !== "same" && view !== "default" ? "可以實際見面" : "");
+}
 
 /** 世界觀那句。她選的見面方式跟世界觀的預設不同時，這句只說住在哪裡，能不能見面照她選的寫。 */
 function viewLine(view: WorldView, meet: MeetMode): string {
@@ -72,8 +93,9 @@ function weatherTip(w: WeatherEntry): string {
   return "";
 }
 
-function weatherText(label: string, who: string, w: WeatherEntry | null): string {
-  if (!w || Date.now() - w.fetchedAt > STALE_MS) return "";
+function weatherText(label: string, who: string, entry: WeatherEntry | null, timeZone: string | undefined): string {
+  if (!entry || !isCurrent(entry.fetchedAt, Date.now())) return "";
+  const w = forToday(entry, timeZone, Date.now());
   const tip = weatherTip(w);
   return `${who}${label ? `（${label}）` : "的天氣"}：${describeWeather(w)}${tip ? `。提示：${tip}` : ""}`;
 }
@@ -158,7 +180,7 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
     lines.push(...buildAiSelfIdentityLines(modelState?.model || input.modelName, userName));
     if (modelState?.pendingNotice && modelState.previous) {
       lines.push(`提醒：你剛換了模型，原本是 ${modelState.previous}，現在是 ${modelState.model}。可以自然地提一下，不用每次都講。`);
-      lines.push(AI_SELF_HANDOFF_LINE);
+      if (buildAiSelfProfileLine(input.characterId)) lines.push(AI_SELF_HANDOFF_LINE);
     }
     const profileLine = buildAiSelfProfileLine(input.characterId);
     if (profileLine) lines.push(profileLine);
@@ -169,7 +191,7 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
   const relLine = buildRelationshipLine(input.characterId, userName);
   if (relLine) lines.push(relLine);
   // 世界觀已說明見面狀況；只有使用者明確選了才補一句
-  const meetDesc = aiSelf || !ch?.meetMode ? "" : describeMeetMode(getMeetMode(input.characterId)) || (ch.meetMode === "yes" && view !== "same" && view !== "default" ? "可以實際見面" : "");
+  const meetDesc = chosenMeetDesc(ch);
   if (meetDesc) lines.push(`你們能不能見面：${meetDesc}`);
   // 隔著世界給不了真的錢（想像類 App 不套）
   if (!input.imaginative && !canSendRealMoney(input.characterId, s)) lines.push(crossWorldMoneyLine(userName, moneyGapText(input.characterId, s)));
@@ -186,8 +208,10 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
   // 天氣照查，不能寫的城市就不寫是哪裡
   const weatherLabel = showLocated ? located : s.user.virtualName || (userCity === s.user.city ? userPlaceLabel(s) : "");
   const locLine = canSeeLocation ? buildUserLocationLine(s, input.characterId, userName, turnLocation, now.getTime()) : "";
+  // 這一輪寫得出她在別的城市時，填的那個是平常住的地方，不是現在所在地
+  const userElsewhere = !showLocated && turnLocation?.kind === "place" && locationShare(s).where && awayFromHome(s, turnLocation).away;
   // 定位已經寫了「在○○一帶」（同一個地方）就不再另寫一行所在地
-  if (userLabel && !(locLine && locLine.startsWith(`${userName}現在的定位：在${userLabel}`))) live.push(`${userName}所在地：${userLabel}`);
+  if (userLabel && !(locLine && locLine.startsWith(`${userName}現在的定位：在${userLabel}`))) live.push(`${userName}${userElsewhere ? "平常住在" : "所在地"}：${userLabel}`);
   if (locLine) live.push(locLine);
   const timeAware = resolvePromptTimeAware(input.timeAware);
   const userLocal = s.user.timeZone && timeAware && !input.hasNowBlock ? localTime(s.user.timeZone, now) : "";
@@ -201,10 +225,10 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
 
   const beforeWeather = live.length;
   if (s.weatherEnabled && !future && !weatherCompanionActive()) {
-    const uw = userCity ? weatherText(weatherLabel, `${userName}那邊`, readWeatherCache(userCity)) : "";
+    const uw = userCity ? weatherText(weatherLabel, `${userName}那邊`, readWeatherCache(userCity), s.user.timeZone) : "";
     if (uw) live.push(uw);
     if (!aiSelf && ch?.city && charLabel) {
-      const cw = weatherText(charLabel, "你這邊", readWeatherCache(ch.city));
+      const cw = weatherText(charLabel, "你這邊", readWeatherCache(ch.city), input.characterTimeZone);
       if (cw) live.push(cw);
     }
     if (live.length > beforeWeather) live.push(WEATHER_MENTION_GUIDE);
@@ -237,7 +261,7 @@ export function buildAiSelfStableBlock(input: { characterId: string; userName?: 
     // 剛換模型的提醒跟完整現實世界段同一句（只在換模型後的下一輪帶）
     if (modelState?.pendingNotice && modelState.previous) {
       lines.push(`提醒：你剛換了模型，原本是 ${modelState.previous}，現在是 ${modelState.model}。可以自然地提一下，不用每次都講。`);
-      lines.push(AI_SELF_HANDOFF_LINE);
+      if (buildAiSelfProfileLine(input.characterId)) lines.push(AI_SELF_HANDOFF_LINE);
     }
     const profileLine = buildAiSelfProfileLine(input.characterId);
     if (profileLine) lines.push(profileLine);
@@ -259,11 +283,11 @@ export function buildAppRealWorldBlock(input: { characterId: string; characterNa
   }
 }
 
-function groupViewText(view: WorldView, userName: string): string {
+function groupViewText(view: WorldView, userName: string, meet: MeetMode): string {
   switch (view) {
     case "same": return `同世界，和${userName}在同一個現實世界`;
     case "same_far": return `遠距離，和${userName}同一個世界但分隔兩地`;
-    case "parallel": return `平行，在另一個真實世界，只靠手機和${userName}相通`;
+    case "parallel": return `平行，在另一個真實世界，${meet && meet !== "no" ? "平常" : "只"}靠手機和${userName}相通`;
     case "aware_fiction": return "架空，知道自己出自遊戲或動畫";
     default: return "";
   }
@@ -275,10 +299,12 @@ export type GroupRealWorldDeps = {
   /** 組裝用的現在（毫秒）；在未來時不帶天氣 */
   now?: number;
   realNow?: number;
+  /** 群聊線下：沒選見面方式的不另外寫「不能見面」 */
+  offline?: boolean;
 };
 
 /**
- * 群聊：每位成員一行所在地／天氣／世界觀。只讀設定與天氣快取，不連網；
+ * 群聊：每位成員一行所在地／天氣／世界觀／能不能見面。只讀設定與天氣快取，不連網；
  * 本體成員由本體段說明，這裡略過；什麼都沒設的成員不列。
  */
 export function buildRealWorldGroupBlock(members: Array<{ id: string; name: string }>, userName: string, deps: GroupRealWorldDeps = {}): string {
@@ -299,10 +325,14 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
     else if (view === "parallel") parts.push("所在地 他的世界（不說真實城市）");
     if (s.weatherEnabled && !future && !weatherCompanionActive() && ch.city && place) {
       const w = readWeather(ch.city);
-      if (w && realNow - w.fetchedAt <= STALE_MS) parts.push(`天氣 ${w.text} ${w.tempC}°C`);
+      if (w && isCurrent(w.fetchedAt, realNow)) parts.push(groupWeather(w));
     }
-    const viewText = groupViewText(view, who);
+    const viewText = groupViewText(view, who, ch.meetMode);
     if (viewText) parts.push(`世界觀 ${viewText}`);
+    // 平行、架空沒選：線上聊天當作不能見面（線下照舊見得到）
+    const unchosenApart = !deps.offline && !ch.meetMode && (view === "parallel" || view === "aware_fiction");
+    const meetDesc = unchosenApart ? describeMeetMode({ mode: "no", note: "" }) : chosenMeetDesc(ch);
+    if (meetDesc) parts.push(`能不能見面 ${meetDesc}`);
     if (!canSendRealMoney(m.id, s)) parts.push(`${moneyGapText(m.id, s)}，不能轉帳、發紅包或代付請求給${who}`);
     if (parts.length) lines.push(`${m.name}：${parts.join("；")}`);
   }
@@ -313,7 +343,7 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
     if (userPlace) userParts.push(`所在地 ${userPlace}`);
     if (s.weatherEnabled && !future && !weatherCompanionActive() && s.user?.city && userPlace) {
       const w = readWeather(s.user.city);
-      if (w && realNow - w.fetchedAt <= STALE_MS) userParts.push(`天氣 ${w.text} ${w.tempC}°C`);
+      if (w && isCurrent(w.fetchedAt, realNow)) userParts.push(groupWeather(w));
     }
     if (userParts.length) lines.push(`${who}（使用者）：${userParts.join("；")}`);
   }
