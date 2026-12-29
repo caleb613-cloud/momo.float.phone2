@@ -4,6 +4,7 @@
 
 import { DELETED_PREVIEW } from "./chat-line-notes";
 import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
+import { clearReplaced } from "./replaced-replies";
 import type { ChatMessage } from "./chat-storage";
 import type { FeelingRecord } from "./feeling-aftermath";
 import type { FutureLetter } from "./future-letters";
@@ -41,16 +42,20 @@ export type ReplyVersions = {
 
 const cache = new Map<string, { raw: string; value: ReplyVersions | null }>();
 
+export function parseReplyVersions(raw: string): ReplyVersions | null {
+    try {
+        const saved = JSON.parse(raw) as ReplyVersions;
+        if (saved && Array.isArray(saved.versions) && saved.versions.length > 0 && saved.versions.every(item => Array.isArray(item?.messages)) && saved.versions[saved.current]) return saved;
+    } catch { /* 壞掉當作沒有 */ }
+    return null;
+}
+
 export function readReplyVersions(sessionId: string): ReplyVersions | null {
     const raw = kvGet(REPLY_VERSIONS_PREFIX + sessionId);
     if (!raw) return null;
     const known = cache.get(sessionId);
     if (known?.raw === raw) return known.value;
-    let value: ReplyVersions | null = null;
-    try {
-        const saved = JSON.parse(raw) as ReplyVersions;
-        if (saved && Array.isArray(saved.versions) && saved.versions.length > 0 && saved.versions.every(item => Array.isArray(item?.messages)) && saved.versions[saved.current]) value = saved;
-    } catch { /* 壞掉當作沒有 */ }
+    const value = parseReplyVersions(raw);
     cache.set(sessionId, { raw, value });
     return value;
 }
@@ -94,6 +99,7 @@ export function syncVersionQuotes(sessionId: string, quoted: ReadonlySet<string>
 /** 聊天紀錄清空、聊天室刪掉 */
 export function clearReplyVersions(sessionId: string): void {
     writeReplyVersions(sessionId, null);
+    clearReplaced(sessionId);
     if (kvGet(REPLY_ACTIONS_PREFIX + sessionId) !== null) kvRemove(REPLY_ACTIONS_PREFIX + sessionId);
 }
 

@@ -99,7 +99,7 @@ function dbApi(name: string, db: Db) {
     return {
         name,
         get version() { return db.version; },
-        objectStoreNames: { contains: (n: string) => db.stores.has(n) },
+        get objectStoreNames() { return Object.assign([...db.stores.keys()], { contains: (n: string) => db.stores.has(n) }); },
         createObjectStore(n: string, opts: { keyPath: string }) {
             const store: Store = { keyPath: opts.keyPath, rows: new Map(), indexes: new Map() };
             db.stores.set(n, store);
