@@ -2410,10 +2410,14 @@ export function renderPrivateChatTailSection(
             // 她在畫面上看到的那句「此刻」還有效：他答的要跟畫面一致（本體沒有這句）
             const seenNow = aiSelf || ctx.noLiveNow ? "" : buildLiveNowPromptLine(character.id, now, userName, "chat", historyForPrompt);
             if (!resolvePromptTimeAware(loadChatAppSettings().timeAware)) {
-                return [[...buildCareLines(userName, realWorld.user.rhythm, historyForPrompt), ...(seenNow ? [seenNow] : []), ...(letterLine ? [letterLine] : [])].join("\n")];
+                // 晚回跟時間感知開關無關：剛忙完、剛醒還是要讓他知道，只是不寫幾點
+                const woke = aiSelf ? null : getWakeStatusLine(session.id, "", now);
+                return [[...(woke ? [woke] : []), ...buildCareLines(userName, realWorld.user.rhythm, historyForPrompt), ...(seenNow ? [seenNow] : []), ...(letterLine ? [letterLine] : [])].join("\n")];
             }
             const userTz = normalizeTimeZone(realWorld.user.timeZone) || getSystemTimeZone();
             const routine = aiSelf ? null : loadCharRoutine(character.id);
+            // 沒設作息、只有日程標「繁忙」也會晚回：一樣要知道自己剛忙完
+            const woke = aiSelf ? null : getWakeStatusLine(session.id, normalizeTimeZone(character.timeZone) || userTz, now);
             const nowBlock = buildNowBlock({
                 now,
                 userTimeZone: userTz,
@@ -2425,7 +2429,7 @@ export function renderPrivateChatTailSection(
                 separateWorld: !aiSelf && isSeparateWorld(character.id),
                 userRhythm: realWorld.user.rhythm,
                 history: historyForPrompt,
-                routineLines: routine ? withWakeStatus(buildRoutineNowLines(routine, historyForPrompt, now, normalizeTimeZone(character.timeZone) || userTz, loadScheduleHints(character.id, now)), getWakeStatusLine(session.id, normalizeTimeZone(character.timeZone) || userTz, now)) : undefined,
+                routineLines: routine ? withWakeStatus(buildRoutineNowLines(routine, historyForPrompt, now, normalizeTimeZone(character.timeZone) || userTz, loadScheduleHints(character.id, now)), woke) : woke ? [woke] : undefined,
             });
             // 此刻／現實：現在幾點、作息之外，所在地、天氣、節假日也放在這裡，緊貼最新訊息
             const reality = ctx.nowRealityLines.map(line => `- ${line}`).join("\n");
@@ -2515,6 +2519,7 @@ export function renderPrivateChatTailSection(
                 aiSelfModel: aiSelf ? resolveAiSelfModelName(character.id) : undefined,
                 conflict: isChatHeated(historyForPrompt) || countRecentApologies(historyForPrompt) >= 2,
                 alreadySaid: state.realWorldMessage,
+                call: ctx.isCall,
             }), chatTone()].filter(Boolean).join("\n\n")];
     }
 }

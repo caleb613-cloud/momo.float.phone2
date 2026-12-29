@@ -214,7 +214,7 @@ test("專注、背單字：帶現在時間、使用者資料、世界觀；沒�
   }
   await setWorldView("default");
   saveUserIdentities([{ id: "u1", name: USER_NAME, bio: "長".repeat(900) } as never]);
-  for (const text of await ask()) assert.ok(text.length < 900 && !text.includes("世界觀"));
+  for (const text of await ask()) assert.ok(text.length < 950 && !text.includes("長".repeat(900)) && !text.includes("世界觀"));
   saveUserIdentities([{ id: "u1", name: USER_NAME } as never]);
   for (const text of await ask()) assert.ok(!text.includes("的資料：") && !text.includes("undefined"));
   const { generateCompanionText } = await import("../../lib/companion-line");

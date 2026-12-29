@@ -40,8 +40,11 @@ export const PREV_GROUP_ORDER_VARY_RULE = "- **連續輪次的發言順序不得
 export const GROUP_ORDER_VARY_RULE = `${PREV_GROUP_ORDER_VARY_RULE.replace(/。$/, "；")}例外：{{user}}點名的人，或只有一個人看得到、聽得到、答得出來時，就由那個人接著回，可以連續幾輪都先開口，也可以整輪只有那個人說話，這時不必為了換順序找別人插話。`;
 export const PREV_GROUP_QUESTION_RULE = "- 當{{user}}丟擲問題的時候，不要所有人都回應，有人回應，有人接話/諷刺/調侃/捧場。";
 export const GROUP_QUESTION_RULE = "- {{user}}問問題時，不要所有人都回應；誰回、誰接話、誰不出聲，照各自的人設和彼此的關係。";
-export const GROUP_LENGTH_RULE =
+/** 上一版出廠原文：逐字相同才換新 */
+export const PREV_GROUP_LENGTH_RULE =
     "- 每則訊息的長短照當下情境和各自的人設：群聊裡短訊息常見，一兩個字也可以；有話要說時寫長一點也行，不必硬拆成很短的句子，也不必刻意湊長。";
+export const GROUP_LENGTH_RULE =
+    "- 每則訊息的長短、每個人傳幾則，照各自當下的心情、忙不忙和人設：群聊裡短訊息常見，一兩個字也可以；事情重要或真的有話要說時，偶爾可以有一則長的，禁止每次長篇；不必硬拆成很短的句子，也不必刻意湊長。";
 /** 上一版出廠原文：逐字相同才換新 */
 const PREV_GROUP_REALISTIC_RULE = "- 貼近角色真實的樣子：不要油膩霸總、不要生硬做作，互動要像真實生活裡會發生的。";
 export const GROUP_REALISTIC_RULE = `${PREV_GROUP_REALISTIC_RULE}吃的、喝的、禮物、隨身物品照各自的習慣、季節和場合選，禁止幾輪都用同一種。`;
@@ -200,6 +203,7 @@ const LEGACY_GROUP_RULES: ReadonlyArray<readonly [string, string | null]> = [
     ["- Do not output the time. The system will handle time display automatically.", GROUP_NO_TIME_RULE],
     ["- 輕鬆、幽默、有趣、有梗，碎片化、口語化", GROUP_TONE_RULE],
     [PREV_GROUP_TENSION_RULE, GROUP_TENSION_RULE],
+    [PREV_GROUP_LENGTH_RULE, GROUP_LENGTH_RULE],
     [PREV_GROUP_REALISTIC_RULE, GROUP_REALISTIC_RULE],
     [PREV2_GROUP_TONE_RULE, GROUP_TONE_RULE],
     [PREV2_GROUP_CALL_VOICE_RULE, GROUP_CALL_VOICE_RULE],
