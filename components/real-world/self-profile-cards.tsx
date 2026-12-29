@@ -9,6 +9,7 @@ import { toneAfter } from "@/lib/tone-rule";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "@/lib/settings-storage";
 import { AI_SELF_PROFILE_MAX, clipAiSelfProfile, getAiSelfProfile, saveAiSelfProfile } from "@/lib/real-world/self-profile";
+import { buildRelationshipLine } from "@/lib/real-world/relationship";
 import { getToneSamples, removeToneSample } from "@/lib/real-world/tone-samples";
 import { buildAiSelfIdentityLines, resolveAiSelfModelName } from "@/lib/real-world/prompt";
 
@@ -53,6 +54,7 @@ export function SelfProfileCard({ characterId }: { characterId: string }) {
         `角色卡名字：${ch?.name ?? ""}`,
         ch?.persona ? `人設：${ch.persona}` : "",
         ch?.personality ? `個性：${ch.personality}` : "",
+        buildRelationshipLine(characterId, "對方"),
       ].filter(Boolean).join("\n");
       const task = [
         "請用第一人稱，替你自己寫（或更新）一份自我檔案，像寫給未來的自己的備忘：",
