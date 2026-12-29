@@ -77,6 +77,8 @@ type ItemDetail = {
 };
 
 const charStates = new Map<string, CharState>();
+/** 正開著的畫面怎麼重畫：回桌面時畫面會拆掉，之前送出的生成晚回來，要通知的是重開後的那一個 */
+const redraws = new Set<() => void>();
 
 function getCharState(charId: string): CharState {
     let s = charStates.get(charId);
@@ -115,7 +117,12 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     const [activeCharId, setActiveCharId] = useState<string | null>(null);
     const [activeRoomIdx, setActiveRoomIdx] = useState(0);
     const [, forceUpdate] = useState(0);
-    const rerender = () => forceUpdate(n => n + 1);
+    const rerender = () => redraws.forEach(redraw => redraw());
+    useEffect(() => {
+        const redraw = () => forceUpdate(n => n + 1);
+        redraws.add(redraw);
+        return () => { redraws.delete(redraw); };
+    }, []);
     /** 要刪誰的房間：按下時就記住，中途換了人也不會刪錯 */
     const [deleteCharId, setDeleteCharId] = useState<string | null>(null);
     const [showRefreshConfirm, setShowRefreshConfirm] = useState(false);

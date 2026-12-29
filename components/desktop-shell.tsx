@@ -1409,6 +1409,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     // ── 資料夾 ──
     // 從開啟的資料夾裡拖出來時：記來原始檔夾（取消時把成員放回去）
     sourceFolderId: string | null;
+    placed: boolean; // 現在的預覽裡真的擺得下
     initialFolders: DesktopFolderMap;
     // ── 碰撞裁決（iOS 手感）──
     // 懸浮圖示矩形和目標圖示矩形從分開變為相交的那一刻裁決一次：
@@ -2852,6 +2853,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       initialWidgets: widgetsRef.current,
       initialDock: dockRef.current,
       sourceFolderId: null,
+      placed: false,
       initialFolders: foldersRef.current,
       contactId: null,
       contactIntent: null,
@@ -2887,6 +2889,20 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     if (!drag) return;
     drag.active = true;
     drag.pending = false;
+    // 從底欄或資料夾拖出來後，原本那顆會被拆掉，觸控事件到不了 document：
+    // 直接在那顆上擋，安卓才不會拖到一半送取消、圖示彈回去
+    const held = drag.element;
+    const hold = (event: TouchEvent) => {
+      if (editDragRef.current === drag && event.cancelable) event.preventDefault();
+    };
+    const release = () => {
+      held.removeEventListener("touchmove", hold);
+      held.removeEventListener("touchend", release);
+      held.removeEventListener("touchcancel", release);
+    };
+    held.addEventListener("touchmove", hold, { passive: false });
+    held.addEventListener("touchend", release);
+    held.addEventListener("touchcancel", release);
     // Clone element for ghost
     const ghost = ghostRef.current;
     if (ghost) {
@@ -2951,6 +2967,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     setLayout(drag.initialLayout);
     setWidgets(drag.initialWidgets);
     setDock(drag.initialDock);
+    drag.placed = false;
   }
 
   /** 取消“成組”意圖：停表 + 熄滅高亮 + 解除武裝 */
@@ -3130,6 +3147,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     const clamped = Math.max(0, Math.min(index, nextDock.length));
     nextDock.splice(clamped, 0, iconId);
     setDock(nextDock);
+    drag.placed = true;
     if (drag.sourcePage === DOCK_PAGE_KEY) {
       // Reordering within the dock — pages untouched.
       setLayout(drag.initialLayout);
@@ -3167,7 +3185,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
             // Target cell taken: land on the nearest free cell rather than evict.
             const used = new Set(tgtArr.map((ic) => `${ic.row},${ic.col}`));
             const free = findNearestFreeCell(tRow, tCol, occ, used);
-            if (!free) { resetDragPreview(drag); return; } // 這頁滿了：整個回到拖起前
+            if (!free) { resetDragPreview(drag); drag.placed = false; return; } // 這頁滿了：整個回到拖起前
             next[tPage] = [...tgtArr, { id: iconId, row: free.row, col: free.col }];
           } else {
             next[tPage] = [...tgtArr, { id: iconId, row: tRow, col: tCol }];
@@ -3205,6 +3223,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
         }
         setLayout(trimEmptyTrailingPages(next, drag.initialWidgets));
         setWidgets(drag.initialWidgets); // reset widgets completely to initial state
+        drag.placed = true;
       }
     } else {
       const draggedWidget = drag.initialWidgets.find(w => w.id === drag.itemId);
@@ -3409,9 +3428,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     // 成組必須已"武裝"（圈亮了才算數）：快速滑過圖示時鬆手只彈回，不誤進組
     const isMergeDrop = Boolean(!cancelled && drag.active && drag.itemType === "icon"
       && drag.mergeArmed && drag.mergeTargetIconId && drag.mergeTargetPage);
-    // 放手時哪裡都找不到這個圖示（從資料夾拖到滿頁）＝沒放成
-    const lost = drag.itemType === "icon" && !dockRef.current.includes(drag.itemId as DesktopIconId)
-      && !getDesktopIconLayoutItems(layoutRef.current).some((icon) => icon.id === drag.itemId);
+    // 從資料夾拖到滿頁、元件上，哪裡都沒擺進去＝沒放成。看拖曳自己記的，不看畫面：放得快時畫面還沒更新
+    const lost = drag.sourceFolderId !== null && !drag.placed;
     const hasTarget = !cancelled && drag.active && ((drag.targetPage && !lost) || isMergeDrop);
     // 入組落庫若拋異常，絕不能讓拖拽預覽態（dock 已被摘掉圖示）成為終局——
     // 按取消處理整體還原，圖示回到原位而不是憑空消失
@@ -4962,19 +4980,19 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                         <ActiveAppBody render={renderAppBody} />
                       </AppCrashBoundary>
                     </section>
+                    {/* DwellingApp stays mounted while generating — auto-unmounts when idle */}
+                    {dwellingMounted && (
+                      <section className="phone-app-pane" style={activeApp !== "dwelling" ? { display: "none" } : undefined}>
+                        <AppCrashBoundary appId="dwelling" appName="棲所" onClose={() => { setActiveApp(null); setDwellingMounted(false); }}>
+                          <DwellingApp
+                            onClose={() => setActiveApp(null)}
+                            visible={activeApp === "dwelling"}
+                            onIdle={() => { if (activeApp !== "dwelling") setDwellingMounted(false); }}
+                          />
+                        </AppCrashBoundary>
+                      </section>
+                    )}
                   </>
-                )}
-                {/* DwellingApp stays mounted while generating — auto-unmounts when idle。放在 activeApp 外面，回桌面才不會被拆掉 */}
-                {dwellingMounted && (
-                  <section className="phone-app-pane" style={activeApp !== "dwelling" ? { display: "none" } : undefined}>
-                    <AppCrashBoundary appId="dwelling" appName="棲所" onClose={() => { setActiveApp(null); setDwellingMounted(false); }}>
-                      <DwellingApp
-                        onClose={() => setActiveApp(null)}
-                        visible={activeApp === "dwelling"}
-                        onIdle={() => { if (activeApp !== "dwelling") setDwellingMounted(false); }}
-                      />
-                    </AppCrashBoundary>
-                  </section>
                 )}
                 {xiaohongshuMounted && (
                   <section className="phone-app-pane" data-ui-surface="" style={activeApp !== "xiaohongshu" ? { display: "none" } : undefined}>
@@ -5061,7 +5079,6 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                     const iconImageUrl = iconSkinUrl || customIconUrl;
                     const hasImageIcon = Boolean(iconImageUrl);
                     const isDragging = dragItem?.type === "icon" && dragItem.id === iconId;
-                    const badgeCount = customApp ? customAppBadges[customApp.id] ?? 0 : iconId === "letters" ? unopenedLetters : 0;
                     return (
                       <button
                         key={iconId}
@@ -5099,11 +5116,6 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                           ) : iconImageUrl ? null : (
                             <CustomAppGlyph seed={customApp?.name || icon.label} className="icon-glyph" />
                           )}
-                          {badgeCount > 0 ? (
-                            <span className="desktop-icon-badge" aria-label={`${badgeCount} 條未讀`}>
-                              {badgeCount > 99 ? "99+" : badgeCount}
-                            </span>
-                          ) : null}
                         </span>
                         <span className="icon-label" data-long={icon.label.length > 3 || undefined}>{icon.label}</span>
                       </button>

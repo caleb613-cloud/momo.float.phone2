@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import * as store from "../../lib/memory-storage";
 import * as view from "../../lib/character-view";
 import * as time from "../../lib/time-order";
-import * as dates from "../../lib/memory-date-edit";
 import { createCharacter, loadCharacters, saveCharacters } from "../../lib/character-storage";
 import type { MemoryEntry } from "../../lib/memory-types";
 import { mountFile } from "./helpers/mount-file";
@@ -119,7 +118,6 @@ function home(load = store.loadMemoryEntries) {
         "@/lib/character-storage": { loadCharacters },
         "@/lib/character-view": view,
         "@/lib/time-order": time,
-        "@/lib/memory-date-edit": dates,
         "@/lib/memory-storage": { loadMemoryEntries: (...args: Parameters<typeof load>) => { reads++; return load(...args); } },
     }, {
         document: page,
@@ -133,7 +131,6 @@ function home(load = store.loadMemoryEntries) {
         page, delays, opened, notices, leave: screen.leave, reads: () => reads,
         rows: () => all("button"),
         texts: () => all("span").map(p => p.children),
-        days: () => all("time").map(p => p.children),
         names: () => all("strong").map(p => p.children),
         notes: () => all("p").map(p => p.children),
         nameStyle: () => all("strong")[0].style,
@@ -247,21 +244,6 @@ test("RS17–20 長名字可斷行；一位讀不到，其他照常列並提示"
     await failed.wait();
     assert.deepEqual(failed.notes(), ["暫時讀不到記憶，請稍後再試。"]);
     failed.leave();
-});
-
-test("RS05/06 首頁日期寫事件日，跟記憶庫同一個寫法", async () => {
-    const [a] = people("小滿");
-    await store.saveMemoryBatch([
-        row(a.id, "改過日期", { createdAt: "2025-06-01T12:00:00Z", metadata: { timeSpan: "2025-07-15 ~ 2025-07-15" } as never }),
-        row(a.id, "跨兩天", { createdAt: "2025-05-01T12:00:00Z", metadata: { timeSpan: "2025-04-02 ~ 2025-04-03" } as never }),
-        row(a.id, "沒記事件日", { createdAt: "2025-03-09T12:00:00Z" }),
-    ]);
-    const screen = home();
-    await screen.wait();
-    assert.deepEqual(screen.days(), ["7/15", "4/2–4/3", "3/9"]);
-    const saved = await store.loadMemoryEntries(a.id);
-    for (const entry of saved) assert.ok(screen.days().includes(dates.memoryShortDateRange(entry)));
-    screen.leave();
 });
 
 test("RS21/22 返回角色清單後，設定不再指定前一個角色", () => {

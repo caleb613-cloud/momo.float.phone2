@@ -1,6 +1,7 @@
 // 棲所：刪對人、刪乾淨、新的沒存成舊的還在、慢回來的不蓋掉新的、各間各人的東西不混。
 import "./helpers/env";
 import { mountFile } from "./helpers/mount-file";
+import { localFn } from "./helpers/local-fn";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -298,4 +299,16 @@ test("DH50 收起來的時候角色刪掉了：再打開不停在他的房間；
     x.props.visible = false; x.draw(); x.state.chars = x.chars.slice(1); await reopen();
     assert.equal(x.house(), undefined); assert.equal(nodesOf(x.draw(), "dwelling-char-chip").length, 2);
     x.state.chars = []; await reopen(); assert.equal(x.house(), undefined);
+});
+
+test("SH29、SH30 生成到一半回桌面再打開：之前送出的那次好了，重開後的畫面會跟著更新", () => {
+    const file = "components/dwelling/dwelling-app.tsx", redraws = new Set<() => void>(), drawn: string[] = [];
+    const open = (name: string) => localFn(file, { has: "redraws.add(redraw)", inner: true }, { redraws, forceUpdate: () => drawn.push(name) })();
+    const oldRerender = localFn(file, "rerender", { redraws });
+    open("第一次")();
+    const leave = open("重開後");
+    oldRerender();
+    assert.deepEqual(drawn, ["重開後"]);
+    leave(); oldRerender();
+    assert.deepEqual(drawn, ["重開後"]);
 });

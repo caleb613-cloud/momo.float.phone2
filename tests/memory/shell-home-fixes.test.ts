@@ -43,7 +43,8 @@ test("從資料夾拖到放不下的頁：圖示回資料夾；放得下照常",
     const full = dropKit(drag);
     full.commitDrop();
     assert.equal(full.set.folders, drag.initialFolders);
-    const fit = dropKit(dragging({ sourceFolderId: "folder:a" }), { layout: { page1: [icon("diary")] } });
+    // 移到空格馬上放手：畫面還沒更新（layoutRef 裡還沒有它），照樣算放成
+    const fit = dropKit(dragging({ sourceFolderId: "folder:a", placed: true, initialLayout: { page1: [] } }));
     fit.commitDrop();
     assert.equal(fit.set.kept, true);
 });
@@ -56,6 +57,22 @@ test("底欄圖示拖到滿頁：底欄不少那一顆", () => {
         findNearestFreeCell: () => null, setDock: (v: string[]) => { dock = v; }, setLayout: () => {}, setWidgets: () => {}, resetDragPreview: () => { dock = initialDock; },
     })({ itemType: "icon", itemId: "settings", sourcePage: "dock", sourceFolderId: null, initialDock, initialWidgets: [], initialLayout: { page1: [icon("chat")] } }, "page1", 1, 1);
     assert.deepEqual(dock, initialDock);
+});
+
+test("底欄、資料夾拖出來的那顆被拆掉後，還是擋得住瀏覽器捲動；放手就不再擋", () => {
+    const on: Record<string, (event: unknown) => void> = {}, editDragRef: { current: any } = { current: null };
+    const element = { cloneNode: () => ({ style: {} }), addEventListener: (type: string, fn: any) => { on[type] = fn; }, removeEventListener: (type: string) => { delete on[type]; } };
+    editDragRef.current = dragging({ active: false, element });
+    localFn(SHELL, "activateDragAt", { editDragRef, ghostRef: { current: null }, shellRef: { current: null }, workspaceRef: { current: null }, setDragItem: () => {}, updateGhostPos: () => {} })(1, 0, 0);
+    let blocked = 0;
+    const move = () => on.touchmove({ cancelable: true, preventDefault: () => { blocked++; } });
+    move();
+    assert.equal(blocked, 1);
+    editDragRef.current = null;
+    move();
+    assert.equal(blocked, 1);
+    on.touchend({});
+    assert.deepEqual(Object.keys(on), []);
 });
 
 test("滑到一半被系統取消：留在原頁", () => {

@@ -7,7 +7,6 @@ import { VnAssetPage } from "./vn/vn-asset-page";
 import { loadCharacters } from "@/lib/character-storage";
 import { subscribeCharacterView, visibleCharacters } from "@/lib/character-view";
 import { loadMemoryEntries } from "@/lib/memory-storage";
-import { memoryShortDateRange } from "@/lib/memory-date-edit";
 import { compareTime } from "@/lib/time-order";
 import { PageShell } from "./ui/page-shell";
 import { FeaturedCard, type FeaturedCardItem } from "./ui/card-grid";
@@ -33,7 +32,7 @@ const RESOURCE_MENU: Omit<FeaturedCardItem, "onClick">[] = [
     },
 ];
 
-type RecentEntry = { id: string; characterId: string; content: string; date: string; day: string; tab: MemoryTab };
+type RecentEntry = { id: string; characterId: string; content: string; date: string; tab: MemoryTab };
 
 /** 切回前景的重讀最短間隔；在這段時間內再切回來就延後一次做，不丟掉 */
 const RESUME_REREAD_MS = 3000;
@@ -66,7 +65,7 @@ function RecentMemories({ onOpen, onNotice }: { onOpen: (id: string, tab: Memory
                 try { entries = await loadMemoryEntries(character.id, { strict: true }); }
                 catch { unread = true; continue; }
                 for (const entry of entries.filter(e => e.type !== "cognition" && e.content.trim()).slice(-5)) {
-                    recent.push({ id: entry.id, characterId: character.id, content: entry.content, date: entry.createdAt, day: memoryShortDateRange(entry), tab: entry.type === "core" ? "core" : "long" });
+                    recent.push({ id: entry.id, characterId: character.id, content: entry.content, date: entry.createdAt, tab: entry.type === "core" ? "core" : "long" });
                 }
                 recent.sort((a, b) => compareTime(b.date, a.date));
                 recent.length = Math.min(5, recent.length);
@@ -139,7 +138,7 @@ function RecentMemories({ onOpen, onNotice }: { onOpen: (id: string, tab: Memory
                             <button key={item.id} type="button" onClick={() => open(item)}>
                                 {/* 超長的名字要能斷行，日期才不會被推出畫面 */}
                                 <strong style={{ overflowWrap: "anywhere" }}>{names.get(item.characterId)}</strong>
-                                <time>{item.day}</time>
+                                <time dateTime={item.date}>{new Date(item.date).toLocaleDateString("zh-TW")}</time>
                                 <span>{item.content}</span>
                             </button>
                         ))}
