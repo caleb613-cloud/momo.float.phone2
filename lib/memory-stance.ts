@@ -41,7 +41,7 @@ const negatedAround = (clause: string, at: number, size: number): boolean => {
   return NEGATION.test(marked.slice(Math.max(0, at - 4), at)) !== NEGATION.test(marked.slice(at + size, at + size + 3));
 };
 
-const PERSON = /朋友|同事|同學|媽|爸|哥|弟|姊|姐|妹|老師|老闆|主管|室友|鄰居|奶奶|爺爺|外婆|外公|阿姨|叔叔|舅舅|男友|女友|老公|老婆|客戶|家人|大家|別人|人家|他們|她們|他|她|(?:小|阿|老)[\u4e00-\u9fff](?=喜歡|不|很|愛|怕|要|想|說|會|有|在|去|也|最)/g;
+export const PERSON = /朋友|同事|同學|媽|爸|哥|弟|姊|姐|妹|老師|老闆|主管|室友|鄰居|奶奶|爺爺|外婆|外公|阿姨|叔叔|舅舅|男友|女友|老公|老婆|客戶|家人|大家|別人|人家|他們|她們|他|她|(?:小|阿|老)[\u4e00-\u9fff](?=喜歡|不|很|愛|怕|要|想|說|會|有|在|去|也|最)/g;
 /** 她的話裡，那件事是別人的：「我朋友喜歡抹茶」 */
 function aboutSomeoneElse(clause: string, at: number, claim: string): boolean {
   const before = clause.slice(0, at + 1);
