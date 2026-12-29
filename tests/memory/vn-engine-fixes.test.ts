@@ -11,6 +11,8 @@ import {
     archiveChapter, createOrGetVnSession, deleteVnMessage, loadVnMessages, pushVnMessage, startNewChapter, updateChapterBeats,
 } from "../../lib/vn-storage";
 import type { VnMessage } from "../../lib/vn-storage";
+import { RESTED_TOPICS_KEY } from "../../lib/rested-topics";
+import { kvRemove, kvSet } from "../../lib/kv-db";
 
 const sent: string[] = [];
 let reply = "";
@@ -192,4 +194,16 @@ test("章節總結：只收摘要標籤裡的字；送出的是分開的原字",
     assert.ok(sent[0].includes("3 < 5") && !sent[0].includes("我不答應搬家了") && !sent[0].includes("未選的暗號"));
     reply = "兩人和好了。";
     assert.equal(await summarizeVnChapter(r.id, history), "兩人和好了。");
+});
+
+test("不要再提的清單照帶、只放一次，也只送一次；思考沒收尾也不多送", async () => {
+    const r = await rig(), before = sent.length;
+    kvSet(RESTED_TOPICS_KEY, JSON.stringify({ [r.id]: [{ word: "許願瓶", said: "", at: "2026-01-01T00:00:00Z" }] }));
+    try {
+        reply = "<think>先想一下\n<scene>雨停了</scene>";
+        const result = await generateVnCompletion(r.id, [r.push(scene("我們走吧"))]);
+        assert.deepEqual(result.frames.map(f => f.text), ["雨停了"]);
+        assert.equal(sent.length - before, 1);
+        assert.equal(sent.at(-1)!.split("禁止再提「許願瓶」").length - 1, 1);
+    } finally { kvRemove(RESTED_TOPICS_KEY); }
 });

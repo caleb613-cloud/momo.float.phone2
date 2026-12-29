@@ -59,7 +59,7 @@ function phone() {
         if (wait) { await vn.hydrateVnStorage(); await tick(); }
         return vn;
     }
-    return { tab, data, hold };
+    return { tab, data, hold, box };
 }
 
 async function story(vn: Any, who = "甲") {
@@ -217,4 +217,42 @@ test("還原接進來的章：刪這邊的「以下」不刪到那邊；寫這�
     assert.deepEqual(ids(vn.loadVnHistory("s", 3)), ["早1", "新1", "晚1", "新2", "後1"]);
     vn.deleteVnMessagesFrom("s", "新1"); await tick();
     assert.deepEqual([...p.data.messages.keys()].sort(), ["早1", "晚1"].sort());
+});
+
+// 還原備份：一筆一筆用備份的蓋上去，手機上多的留著；開始前會清掉刪除記號（ensureNoPendingWrites）
+const backupOf = (p: Any) => structuredClone(p.data);
+const restore = (p: Any, saved: Any) => { p.box.clear(); for (const name of Object.keys(saved)) for (const [id, item] of saved[name]) p.data[name].set(id, structuredClone(item)); };
+
+test("開著的時候還原備份：之後寫的存得進去，還原前的舊內容不蓋回去", async () => {
+    const p = phone(), vn = await p.tab(), v = await story(vn);
+    const first = await v.say("一"), second = await v.say("二", "assistant");
+    vn.archiveChapter(v.id, 0); vn.updateChapterSummary(v.id, 0, "備份時的總結"); await tick();
+    const saved = backupOf(p);
+    vn.updateChapterSummary(v.id, 0, "備份後的總結"); vn.editVnMessage(first.id, "一改"); await v.say("三"); await tick();
+    restore(p, saved);
+    await v.say("四"); vn.editVnMessage(second.id, "二還原後改"); await tick();
+    const again = await p.tab();
+    assert.deepEqual(texts(again, v.id), ["一", "二還原後改", "三", "四"]);
+    assert.equal(again.createOrGetVnSession("甲").chapters[0].summaryContent, "備份時的總結");
+});
+
+test("刪掉整篇再還原備份：回來的不會又被刪，之後寫的也在", async () => {
+    const p = phone(), vn = await p.tab(), v = await story(vn);
+    await v.say("一"); const saved = backupOf(p);
+    assert.equal(vn.deleteVnScope(await vn.readVnDeleteScope("甲")), true); await tick();
+    assert.equal(p.data.messages.size, 0);
+    restore(p, saved);
+    const back = await p.tab(), id = back.createOrGetVnSession("甲").id;
+    back.pushVnMessage({ sessionId: id, role: "user", rawContent: "二", chapterIndex: 0 }); await tick();
+    assert.deepEqual(texts(await p.tab(), id), ["一", "二"]);
+});
+
+test("同一個角色有兩份存檔：空的那份比較新，也不擋住寫過的", async () => {
+    const p = phone(), vn = await p.tab();
+    vn.createOrGetVnSession("甲"); await tick();
+    p.data.sessions.set("舊", { id: "舊", characterId: "甲", updatedAt: "2024-01-01T00:00:00.000Z", activeChapterIndex: 0, chapters: [{ id: "c", index: 0, title: "第一章", startMessageId: "m", archived: false }] });
+    p.data.messages.set("m", row("舊", "m", "2024-01-01T00:00:00.000Z"));
+    const again = await p.tab();
+    assert.equal(again.createOrGetVnSession("甲").id, "舊");
+    assert.deepEqual(texts(again, "舊"), ["m"]);
 });
