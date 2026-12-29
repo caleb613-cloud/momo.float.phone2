@@ -381,7 +381,7 @@ const bottle = await AiPhoneGame.cloud.takeRandom({ collection: "bottles" }); //
 
 - 遊戲權威邏輯（發牌、分身份、回合判定）全部放在**房主客戶端**，用 \`room.setState\` 下發；其他玩家只用 \`room.send\` 把自己的操作報給房主。
 - 遊戲畫面始終從 \`room.state\` 渲染，\`room.send\` 的訊息只當事件用——新玩家進房自動收到最新 state。
-- 房主掉線 30 秒後房間自動結束（reason 為 \`host_left\`），本版本不支援房主遷移，請做好收尾介面。
+- 房主掉線 50 秒後房間自動結束（reason 為 \`host_left\`），本版本不支援房主遷移，請做好收尾介面。
 - 限速每人每秒 25 條、單條 16000 字元；適合回合制與低頻同步，不適合動作類幀同步。
 - 內容安全：請在聯機 UI 裡放舉報入口——\`AiPhoneGame.room.report(原因)\` 舉報當前房間、\`AiPhoneGame.cloud.report({ id, reason })\` 舉報一條雲端內容（如排行榜/漂流瓶條目）。
 

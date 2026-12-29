@@ -13,6 +13,7 @@ import { deleteWithBackup, listDeleteRecordOwners, restoreDeleted, type DeleteDe
 import { deleteMemoryEntries, deleteMemoryEntry, loadMemoryEntries, saveMemoryEntry } from "./memory-storage";
 import type { MemoryEntry } from "./memory-types";
 import { markCharacterDeleted, markCharacterDeleting, unmarkCharacterDeleting } from "./gone";
+import { purgeGameCharacter } from "./game-character-delete";
 
 export type CharacterDeleteDeps = DeleteDeps & {
     /** strict：讀不到要丟錯，不能當成沒有記憶 */
@@ -70,6 +71,7 @@ export async function cleanupDeletedCharacter(
     let cleaning = false;
     // 從現在起他正在等的生成、整理、回信都不再寫回來
     markCharacterDeleting(character.id);
+    purges.push(() => purgeGameCharacter(character.id, withMemories));
     try {
         if (withMemories) {
             const own = (await deps.load(character.id, { strict: true })).filter(entry => entry.characterId === character.id);
