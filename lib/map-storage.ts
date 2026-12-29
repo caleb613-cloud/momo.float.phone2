@@ -140,41 +140,42 @@ const DELETED_KEEP = 500;
 const deletedKey = () => `${RESCUE_PREFIX}${mapDb.name}-deleted`;
 let _deletedRaw: string | null = null;
 let _deleted: Deleted = { worlds: [], saves: [] };
-/** 存不進 localStorage 時，至少這一頁記得 */
-let _deletedUnsaved = false;
+/** 存不進 localStorage 的，至少這一頁記得；讀的時候跟別的分頁記的合在一起 */
+let _deletedUnsaved: Deleted = { worlds: [], saves: [] };
 
 function box(): Storage | null {
   try { return typeof window === "undefined" ? null : window.localStorage ?? null; } catch { return null; }
 }
 
+const mergeDeleted = (now: Deleted, added: Deleted): Deleted => ({
+  worlds: [...new Set([...now.worlds, ...added.worlds])].slice(-DELETED_KEEP),
+  saves: [...new Set([...now.saves, ...added.saves])].slice(-DELETED_KEEP),
+});
+
 /** 沒有變的話每次都是同一個物件 */
 function readDeleted(): Deleted {
-  if (_deletedUnsaved) return _deleted;
   try {
     const raw = box()?.getItem(deletedKey()) ?? null;
     if (raw !== _deletedRaw) {
       _deletedRaw = raw;
       const value = raw ? JSON.parse(raw) as Partial<Deleted> : {};
-      _deleted = { worlds: Array.isArray(value.worlds) ? value.worlds : [], saves: Array.isArray(value.saves) ? value.saves : [] };
+      _deleted = mergeDeleted({ worlds: Array.isArray(value.worlds) ? value.worlds : [], saves: Array.isArray(value.saves) ? value.saves : [] }, _deletedUnsaved);
     }
   } catch { /* 讀不出來：照上次的 */ }
   return _deleted;
 }
 
 function markDeleted(worlds: string[], saves: string[]): void {
-  const now = readDeleted();
-  _deleted = {
-    worlds: [...new Set([...now.worlds, ...worlds])].slice(-DELETED_KEEP),
-    saves: [...new Set([...now.saves, ...saves])].slice(-DELETED_KEEP),
-  };
+  const added = { worlds, saves };
+  _deleted = mergeDeleted(readDeleted(), added);
   try {
     const store = box();
-    if (!store) { _deletedUnsaved = true; return; }
+    if (!store) throw new Error("沒有 localStorage");
     const raw = JSON.stringify(_deleted);
     store.setItem(deletedKey(), raw);
     _deletedRaw = raw;
-    _deletedUnsaved = false;
-  } catch { _deletedUnsaved = true; }
+    _deletedUnsaved = { worlds: [], saves: [] };
+  } catch { _deletedUnsaved = mergeDeleted(_deletedUnsaved, added); }
 }
 
 let _dropped: Deleted | null = null;

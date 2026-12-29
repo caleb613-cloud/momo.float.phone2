@@ -10,8 +10,8 @@ const KEEP = 500;
 const NONE: VnDeleted = { sessions: [], chapters: [] };
 let raw: string | null = null;
 let list: VnDeleted = NONE;
-/** 存不進 localStorage 時，至少這一頁記得 */
-let unsaved = false;
+/** 存不進 localStorage 的，至少這一頁記得；讀的時候跟別的分頁記的合在一起 */
+let unsaved: VnDeleted = NONE;
 
 function box(): Storage | null {
   try { return typeof window === "undefined" ? null : window.localStorage ?? null; } catch { return null; }
@@ -25,28 +25,31 @@ function parse(text: string | null): VnDeleted {
   } catch { return NONE; }
 }
 
+function merge(now: VnDeleted, added: VnDeleted): VnDeleted {
+  if (added === NONE) return now;
+  return {
+    sessions: [...new Set([...now.sessions, ...added.sessions])].slice(-KEEP),
+    chapters: [...now.chapters.filter((item) => !added.chapters.some((other) => other.id === item.id)), ...added.chapters].slice(-KEEP),
+  };
+}
+
 /** 沒有變的話每次都是同一個物件 */
 export function readVnDeleted(): VnDeleted {
-  if (unsaved) return list;
   let now: string | null = null;
   try { now = box()?.getItem(VN_DELETED_KEY) ?? null; } catch { return list; }
-  if (now !== raw) { raw = now; list = parse(now); }
+  if (now !== raw) { raw = now; list = merge(parse(now), unsaved); }
   return list;
 }
 
 export function markVnDeleted(sessions: string[], chapters: VnDeletedChapter[]): void {
-  const now = readVnDeleted();
-  const next: VnDeleted = {
-    sessions: [...new Set([...now.sessions, ...sessions])].slice(-KEEP),
-    chapters: [...now.chapters.filter((item) => !chapters.some((added) => added.id === item.id)), ...chapters].slice(-KEEP),
-  };
-  const text = JSON.stringify(next);
-  list = next;
+  const added = { sessions, chapters };
+  list = merge(readVnDeleted(), added);
   try {
     const store = box();
-    if (!store) { unsaved = true; return; }
+    if (!store) throw new Error("沒有 localStorage");
+    const text = JSON.stringify(list);
     store.setItem(VN_DELETED_KEY, text);
     raw = text;
-    unsaved = false;
-  } catch { unsaved = true; }
+    unsaved = NONE;
+  } catch { unsaved = merge(unsaved, added); }
 }
