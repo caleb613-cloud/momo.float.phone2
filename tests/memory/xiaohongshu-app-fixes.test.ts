@@ -209,6 +209,14 @@ test("標題和標籤離上限多近：遠的沒有話，快到、到了、超�
     assert.deepEqual(at("茶", "字".repeat(19)), ["", "標籤「字字字字字字…」最多 18 字，超過 1 字，刪短才能發布", true]);
 });
 
+test("同一瞬間按兩次發布：只發一篇、只叫一次路人", async () => {
+    let calls = 0;
+    const { p, render } = rig({ notes: [] }, { generateXiaohongshuNpcReactionForUserPost: async (n: any) => { calls++; return e.parseXiaohongshuNpcReaction("#使用者筆記互動\n[評論1作者]路人\n[評論1內容]想去", n.id); } });
+    p.setDraft({ title: "茶", body: "", tags: [] }); render();
+    await Promise.all([p.handlePublish(), p.handlePublish()]);
+    assert.deepEqual([calls, load().notes.length], [1, 1]);
+});
+
 test("刪留言：那則和底下回覆的通知一起刪，別則、別篇、沒編號的、讚和私信都留著", () => {
     const reply = com({ id: "r", replyToCommentId: "c" }), other = com({ id: "o" });
     const { p } = rig({ notes: [note({ comments: [named(), reply, other] }), note({ id: "m", comments: [com({ noteId: "m" })] })], notifications: [

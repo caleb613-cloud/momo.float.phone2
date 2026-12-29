@@ -4336,3 +4336,10 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 整份存檔讀不懂時，第一次寫入前先把原文逐字另存到 `ai_phone_xiaohongshu_unreadable_v1`，存好才蓋；另存失敗就不動原檔並提示。最多留三份，先留的不蓋掉。共用檔 `lib/keep-broken-copy.ts`，不依賴小紅書。
 - 沒證明：沒在瀏覽器和 iPhone 看畫面、沒用真的中文輸入法和真的 IndexedDB 寫入失敗試過；沒打真的模型。筆記正文超過 3000 字、文字圖片超過 500 字仍會默默截掉，這次沒改。
 - 測試：`keep-broken-copy.test.ts`、`xiaohongshu-app-fixes.test.ts`、`xiaohongshu-merge.test.ts`、`xiaohongshu-data-fixes.test.ts`。
+
+## Sylus 第六組合併：共創、小紅書（evan/sylus-batch-f，從 main a8ea0d9f 開）
+
+- 收 claude/cocreate-record-fixes 9fe936ca、claude/xiaohongshu-limit-fixes a2b887de。遊戲那塊 main 已有，沒有再動到。
+- 小紅書發布頁的上限提醒（標題 80 字、標籤 6 個、每個 18 字）和「超過不能發布」先照 main，等決定；算法 `readXiaohongshuDraftLimits` 和測試留著。現在超過的照舊截掉。
+- 小紅書：同一瞬間按兩次發布，路人只叫一次。
+- 沒證明：真的 iPhone、真的模型。兩個分頁各改同一本作品，仍是後存的蓋掉先存的（main 也一樣）。
