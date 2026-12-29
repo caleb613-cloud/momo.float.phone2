@@ -1,5 +1,4 @@
 // 現實世界：關係判斷、語氣範本、自我檔案、提示詞段落的查錯修正。
-import "fake-indexeddb/auto";
 import "./helpers/env";
 import "../../lib/chat-storage";
 import test from "node:test";
@@ -14,6 +13,7 @@ import { importWeatherAppData } from "../../lib/real-world/migration";
 import { formatPromptEventLabel, stripPromptEventTimestamps } from "../../lib/prompt-time";
 import { parseWttr } from "../../lib/real-world/weather";
 import { kvSet } from "../../lib/kv-db";
+import "./helpers/fake-idb";
 
 const configure = (character: object = {}, other: object = {}) =>
     saveRealWorldSettings(normalizeRealWorldSettings({ characters: { a: character }, ...other }));

@@ -1,5 +1,4 @@
 // 定位：關掉或刪掉之後不再定位、不再送座標、不寫回；等待中的改動不被舊值蓋掉。座標都是假的。
-import "fake-indexeddb/auto";
 import "./helpers/env";
 import "../../lib/chat-storage";
 import test from "node:test";
@@ -9,6 +8,7 @@ import ts from "typescript";
 import { kvSet, kvRemove } from "../../lib/kv-db";
 import * as types from "../../lib/real-world/types";
 import * as loc from "../../lib/real-world/location";
+import "./helpers/fake-idb";
 
 const { loadRealWorldSettings: load, normalizeRealWorldSettings: norm, saveRealWorldSettings: save } = types;
 const GEO = "float_real_world_geocode_cache_v2";
