@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { isOtherTabWriting, setOtherTabPrompt } from "@/lib/generation-runs";
 
@@ -12,24 +12,36 @@ export function OtherTabPromptHost() {
   const [asks, setAsks] = useState<Ask[]>([]);
   const [writing, setWriting] = useState(true);
   const current = asks[0];
-  const key = current?.key;
+  const pendingRef = useRef(new Set<Ask>());
 
   useEffect(() => {
-    setOtherTabPrompt(nextKey => new Promise(resolve => setAsks(prev => [...prev, { key: nextKey, answer: resolve }])));
-    return () => setOtherTabPrompt(null);
+    const pending = pendingRef.current;
+    setOtherTabPrompt(nextKey => new Promise(resolve => {
+      const ask: Ask = { key: nextKey, answer: resend => { pending.delete(ask); resolve(resend); } };
+      pending.add(ask);
+      setAsks(prev => [...prev, ask]);
+    }));
+    return () => {
+      setOtherTabPrompt(null);
+      // 視窗收掉了就當作不再送一次，不讓呼叫端一直等
+      pending.forEach(ask => ask.answer(false));
+    };
   }, []);
 
   useEffect(() => {
-    if (!key) return;
+    if (!current) return;
+    let live = true;
     setWriting(true);
-    const timer = window.setInterval(() => { void isOtherTabWriting(key).then(setWriting); }, CHECK_MS);
-    return () => window.clearInterval(timer);
-  }, [key]);
+    const timer = window.setInterval(() => {
+      void isOtherTabWriting(current.key).then(next => { if (live) setWriting(next); });
+    }, CHECK_MS);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [current]);
 
   if (!current) return null;
   const answer = (resend: boolean) => {
     current.answer(resend);
-    setAsks(prev => prev.slice(1));
+    setAsks(prev => prev.filter(ask => ask !== current));
   };
   return (
     <ConfirmDialog
