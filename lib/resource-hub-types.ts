@@ -66,7 +66,7 @@ export function markAssetImageName(name: string): string {
 
 /** 展示/下載/匯入時把標記摘掉，使用者看到的是乾淨的檔名 */
 export function stripAssetImageMark(name: string): string {
-    return name.replace(/\.asset(\.[^.]+)$/i, "$1");
+    return name.replace(/\.asset(\.(?:jpe?g|png|webp|gif))$/i, "$1");
 }
 
 /** 索引分流：true = 進 images（只展示），false = 進 files（可下載可匯入） */

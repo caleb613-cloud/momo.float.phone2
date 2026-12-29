@@ -109,6 +109,8 @@ export function normalizeGameTemplate(value: unknown): GameTemplate | null {
     gameHtml,
     allowExternalControl: record.allowExternalControl === true || record.allow_external_control === true,
     ...(record.workshopGame === true || record.authorId === WORKSHOP_GAME_AUTHOR_ID ? { workshopGame: true } : {}),
+    // 資源集市匯入件的來源（倉庫＋原始路徑），重新匯入時靠它認回同一份
+    ...(typeof record.hubSource === "string" && record.hubSource ? { hubSource: record.hubSource } : {}),
     purchaseCount: clampNumber(record.purchaseCount ?? record.purchase_count, 0, Number.MAX_SAFE_INTEGER, 0),
     rating: Math.min(5, Math.max(0, Number(record.rating) || 0)),
     likeCount: clampNumber(record.likeCount ?? record.like_count, 0, Number.MAX_SAFE_INTEGER, 0),

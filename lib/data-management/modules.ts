@@ -460,6 +460,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_resource_hub_source_v1",
           "ai_phone_resource_hub_flowers_sent_v1",
           "ai_phone_resource_hub_flowers_seen_v1",
+          "ai_phone_resource_hub_flowers_seen_v2",
           "ai_phone_resource_hub_notice_v2",
           "ai_phone_resource_hub_key_backup_v1",
         ],
