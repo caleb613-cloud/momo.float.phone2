@@ -190,7 +190,7 @@ const topMaskReader = () => {
 type Surface = { color: Color; image: string; sizes: string[]; top: number; width: number; height: number; opacity: number; /** 只染色的濾鏡層 */ tintOnly?: boolean };
 
 /** Representative top color, not a screenshot or a promise of image continuity. */
-const readTopSurfaces = (edge: HTMLElement): Surface[] => {
+export const readTopSurfaces = (edge: HTMLElement | null): Surface[] => {
   const hits = document.elementsFromPoint?.(Math.round(innerWidth / 2), 1) ?? [];
   // 裝飾用的光暈層不收點擊（pointer-events: none），點不到但看得到：排在它的外層前面
   // 彈窗開著時背後整頁設成 inert（日曆），一樣點不到但看得到：往裡面找，不然會抓到更底下的白底
@@ -218,11 +218,12 @@ const readTopSurfaces = (edge: HTMLElement): Surface[] => {
     // 宿主看不到 iframe 文件裡面（srcdoc 沙盒、opaque origin），白底會把深色
     // App（天氣、信箱）的狀態列拉白。跳過它：顏色維持上一頁的取樣（殼底色），
     // 等 App 自己上報頂色（custom-app-runner `app.top-color`，iframe 元素被寫
-    // 上 background-color＋data-top-color-reported="true"）後再採用。
+    // 上 --app-top-color＋data-top-color-reported="true"）後再採用。
     if (element instanceof HTMLIFrameElement && element.getAttribute("data-top-color-reported") !== "true") continue;
     const style = getComputedStyle(element);
     if (style.visibility === "hidden" || style.display === "none" || style.opacity === "0") continue;
-    const color = parseStatusBarColor(style.backgroundColor) ?? [0, 0, 0, 0];
+    const reported = element instanceof HTMLIFrameElement ? element.style.getPropertyValue("--app-top-color") : "";
+    const color = parseStatusBarColor(reported || style.backgroundColor) ?? [0, 0, 0, 0];
     const image = style.backgroundImage === "none" ? "" : style.backgroundImage;
     const bounds = element.getBoundingClientRect();
     // 頂欄裡的小標籤、按鈕（點按範圍有外擴，1px 處也點得到）不能代表整條頂色

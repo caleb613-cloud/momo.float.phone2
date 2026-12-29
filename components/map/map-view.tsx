@@ -18,7 +18,7 @@ import {
 import { ADVENTURE_THEMES } from "./map-text-stream";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity, resolveAuxiliaryApiConfig } from "@/lib/settings-storage";
-import { type DMContext, expandEvent, companionDeclare, resolveRound, rollD100, ROLL_LABELS, formatGameTime, pickEncounter, shouldTriggerEncounter, setDMDebugCallback, shouldAutoSummarize, hasUnsummarizedJournal, generateAdventureSummary, generateEnding, rebuildEndingContext, type EndingResult, DEFAULT_DM_ENDING_PROMPT } from "@/lib/map-rpg-engine";
+import { type DMContext, expandEvent, companionDeclare, resolveRound, rollD100, ROLL_LABELS, formatGameTime, pickEncounter, shouldTriggerEncounter, setDMDebugCallback, shouldAutoSummarize, hasUnsummarizedJournal, generateAdventureSummary, generateEnding, rebuildEndingContext, companionsHere, GONE_COMPANION, type EndingResult, DEFAULT_DM_ENDING_PROMPT } from "@/lib/map-rpg-engine";
 import { STAT_LABELS, ALL_STATS } from "@/lib/map-types";
 import MapRenderer, { goalOf, MapStrip } from "./map-renderer";
 import MapTextStream, { PLAYER_AVATAR } from "./map-text-stream";
@@ -255,7 +255,11 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
     // Multiple agents or no agents: use global default
     return resolveUserIdentity(undefined, "adventure");
   }, [save.agents]);
-  const charName = useCallback((id: string) => characters.find(c => c.id === id)?.name || id, [characters]);
+  // 每次看現在的名單：這一局開著時刪掉的也算
+  const charName = useCallback((id: string) => {
+    const card = loadCharacters().find(c => c.id === id);
+    return card ? card.name || "同伴" : GONE_COMPANION;
+  }, []);
 
   const avatarMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -507,9 +511,8 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
       if (!apiConfig?.apiKey) throw new Error(NO_API_MESSAGE);
 
-      const companionIds = save.agents
-        .filter(a => a.currentNodeId === save.currentNodeId)
-        .map(a => a.characterId);
+      const present = companionsHere(save, charName);
+      const companionIds = present.map(a => a.characterId);
       const companionNames = companionIds.map(id => charName(id));
 
       const stagesWithResults = skeleton.mainQuest.stages.map((s, i) => ({
@@ -555,12 +558,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
           maxHp: save.maxHp,
           items: save.director.keyItems,
           playerStats: save.playerStats,
-          companions: save.agents
-            .filter(a => a.currentNodeId === save.currentNodeId)
-            .map(a => {
-              const ch = characters.find(c => c.id === a.characterId);
-              return { name: ch?.name || a.characterId, affinity: a.affinity, stats: a.stats, status: "" };
-            }),
+          companions: present.map(a => ({ name: charName(a.characterId), affinity: a.affinity, stats: a.stats, status: "" })),
         },
         pacing: save.pacing,
         style: save.style,
@@ -607,7 +605,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
         setEventLoading(false);
       }
     }
-  }, [skeleton, nodeMap, characters, userIdentity, pushMessages, persistSave, isStale, setFailedEvent]);
+  }, [skeleton, nodeMap, charName, userIdentity, pushMessages, persistSave, isStale, setFailedEvent]);
   const triggerEventRef = useRef(triggerEvent);
   triggerEventRef.current = triggerEvent;
 
@@ -805,7 +803,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
 
       // ── Phase 3: Companions declare — detect already-replied from stream ──
       // 只有在場的同伴聽得到這裡的話
-      const companionIds = save.agents.filter(a => a.currentNodeId === save.currentNodeId).map(a => a.characterId);
+      const companionIds = companionsHere(save, charName).map(a => a.characterId);
 
       // Include full stream log (narration + NPC + player + character + rolls) so DM sees free-chat context too
       const prevDialogue = streamRef.current
@@ -876,7 +874,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
         setLoadingPhase("");
       }
     }
-  }, [characters, pushMessages, userIdentity, roundContext, finishRound, applyAffinity, autoSummarize, isStale]);
+  }, [charName, pushMessages, userIdentity, roundContext, finishRound, applyAffinity, autoSummarize, isStale]);
 
   // ── Growth roll — called when event ends, for each checked stat ──
   const runGrowthRoll = useCallback((currentSave: GameSave): GameSave => {
@@ -930,7 +928,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
 
       if (apiConfig?.apiKey) {
-        const companionIds = save.agents.filter(a => a.currentNodeId === save.currentNodeId).map(a => a.characterId);
+        const companionIds = companionsHere(save, charName).map(a => a.characterId);
         if (companionIds.length > 0) {
           setEventContinueLoading(true);
           setLoadingPhase("companions");
@@ -965,7 +963,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
     setActiveEventMeta(null);
     setAccumulatedEvent(null);
     clearPendingRound();
-  }, [save, characters, userIdentity, pushMessages, clearPendingRound, isStale]);
+  }, [save, characters, charName, userIdentity, pushMessages, clearPendingRound, isStale]);
 
   // ── Handle choice click — if statCheck, everyone rolls, then proceed ──
   const handleChoiceClick = useCallback(async (choice: EventChoice) => {
@@ -1172,7 +1170,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const playerName = userIdentity?.name || "你";
 
       const recentStream = streamRef.current;
-      const allDeclarations = freeModeDeclarations(recentStream, playerName, save.agents.filter(a => a.currentNodeId === save.currentNodeId).map(a => charName(a.characterId)));
+      const allDeclarations = freeModeDeclarations(recentStream, playerName, companionsHere(save, charName).map(a => charName(a.characterId)));
 
       // Build DM context
       const prevDialogue = recentStream
