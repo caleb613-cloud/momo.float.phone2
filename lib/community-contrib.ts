@@ -29,8 +29,8 @@ export function saveContribFork(repo: string): void {
 export function normalizeForkRepo(input: string): string | null {
     const trimmed = String(input || "").trim()
         .replace(/^https?:\/\/(www\.)?github\.com\//i, "")
-        .replace(/\.git$/i, "")
-        .replace(/\/+$/, "");
+        .replace(/\/+$/, "")
+        .replace(/\.git$/i, "");
     return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/.test(trimmed) ? trimmed : null;
 }
 
@@ -206,6 +206,11 @@ export type MergedContribution = {
  *  免限流、零函式額度；讀不到或格式不對再退回下方的直連 search 兜底。 */
 export const CONTRIB_WALL_PATH = "_wall.json";
 
+/** 照實際時刻新到舊排（時區寫法不同也對）；沒有日期的排最後 */
+function newestFirst(a: MergedContribution, b: MergedContribution): number {
+    return (Date.parse(b.mergedAt) || 0) - (Date.parse(a.mergedAt) || 0);
+}
+
 /** 解析 _wall.json 快照；形狀不對返回 null（呼叫方退回直連兜底） */
 export function parseContribWallJson(text: string): MergedContribution[] | null {
     try {
@@ -213,10 +218,11 @@ export function parseContribWallJson(text: string): MergedContribution[] | null 
         if (!data || !Array.isArray(data.items)) return null;
         return data.items
             .map((raw) => {
+                if (!raw || typeof raw !== "object") return null;   // 壞項目只丟自己
                 const item = raw as Record<string, unknown>;
                 const number = Number(item.number) || 0;
                 const title = typeof item.title === "string" ? item.title.trim() : "";
-                if (!number || !title) return null;
+                if (!Number.isInteger(number) || number <= 0 || !title) return null;
                 return {
                     number,
                     title,
@@ -226,7 +232,7 @@ export function parseContribWallJson(text: string): MergedContribution[] | null 
                 };
             })
             .filter((entry): entry is MergedContribution => Boolean(entry))
-            .sort((a, b) => (b.mergedAt || "").localeCompare(a.mergedAt || ""));
+            .sort(newestFirst);
     } catch {
         return null;
     }
@@ -265,5 +271,5 @@ export async function fetchMergedContributions(): Promise<MergedContribution[]> 
             mergedAt: String((item.pull_request as Record<string, unknown> | undefined)?.merged_at || item.closed_at || ""),
             url: String(item.html_url || ""),
         };
-    }).sort((a, b) => (b.mergedAt || "").localeCompare(a.mergedAt || ""));
+    }).sort(newestFirst);
 }
