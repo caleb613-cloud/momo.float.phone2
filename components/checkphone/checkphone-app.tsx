@@ -76,7 +76,7 @@ import {
   saveCheckPhoneSettings,
   type CheckPhoneSettings,
 } from "@/lib/checkphone-settings";
-import { DEFAULT_CHECKPHONE_BILINGUAL_PROMPT } from "@/lib/bilingual-prompt-defaults";
+import { DEFAULT_CHECKPHONE_BILINGUAL_PROMPT, normalizeCheckPhoneBilingualPrompt } from "@/lib/bilingual-prompt-defaults";
 
 type CheckPhoneAppProps = {
   onClose: () => void;
@@ -118,7 +118,7 @@ const CHECKPHONE_EMBEDDED_APP_IDS = [
 
 function sanitizeCheckPhoneAppIds(value: unknown): CheckPhoneAppId[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((appId): appId is CheckPhoneAppId => typeof appId === "string" && isCheckPhoneAppId(appId));
+  return [...new Set(value.filter((appId): appId is CheckPhoneAppId => typeof appId === "string" && isCheckPhoneAppId(appId)))];
 }
 
 function buildCalendar({ date, time }: { date: string; time: string }) {
@@ -155,10 +155,16 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
   // Desktop Swiping State
   const [desktopPage, setDesktopPage] = useState(0);
   const [touchStartX, setTouchStartX] = useState<number>(0);
+  const [touchStartY, setTouchStartY] = useState<number>(0);
 
-  const handleTouchStart = (e: React.TouchEvent) => setTouchStartX(e.touches[0].clientX);
+  const handleTouchStart = (e: React.TouchEvent) => {
+    setTouchStartX(e.touches[0].clientX);
+    setTouchStartY(e.touches[0].clientY);
+  };
   const handleTouchEnd = (e: React.TouchEvent) => {
     const diff = Math.abs(touchStartX - e.changedTouches[0].clientX);
+    // 上下滑時手指會歪一點，不算翻頁
+    if (Math.abs(touchStartY - e.changedTouches[0].clientY) > diff) return;
     if (diff > 40) { // sensitivity
       if (touchStartX > e.changedTouches[0].clientX) {
         setDesktopPage(Math.min(1, desktopPage + 1));
@@ -185,6 +191,9 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchAppIds, setBatchAppIds] = useState<CheckPhoneAppId[]>([]);
   const [batchStatus, setBatchStatus] = useState<{ success: boolean; message: string } | null>(null);
+  // 誰的批次視窗開著：寫完時還開著就在視窗裡說，關了就留到桌面上說
+  const batchViewRef = useRef<string | null>(null);
+  batchViewRef.current = batchOpen ? activeCharId : null;
   const [unreadAppIdsByCharacter, setUnreadAppIdsByCharacter] = useState<Record<string, CheckPhoneAppId[]>>({});
   const [promptEditorOpen, setPromptEditorOpen] = useState(false);
   const [promptDraft, setPromptDraft] = useState(DEFAULT_CHECKPHONE_BILINGUAL_PROMPT);
@@ -199,12 +208,10 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
     const all = loadCharacters();
     setCharacters(all);
     setCheckPhoneSettings(loadCheckPhoneSettings());
-    setUnreadAppIdsByCharacter(Object.fromEntries(
+    const syncUnread = () => setUnreadAppIdsByCharacter(Object.fromEntries(
       all.map((character) => [character.id, loadCheckPhoneUnreadAppIds(character.id)]),
     ));
-
-    (async () => {
-      await hydrateCheckPhoneStorage();
+    const syncManifests = () => {
       const map: Record<string, CheckPhoneManifest> = {};
       for (const char of all) {
         const m = readPhoneManifestCache(char.id);
@@ -213,7 +220,11 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
         }
       }
       setManifestsCacheMap(map);
-    })();
+    };
+    syncUnread();
+    void hydrateCheckPhoneStorage().then(syncManifests);
+    // 上次開著時按的、這時才寫完：選角頁的解鎖和紅點也跟著更新
+    return subscribeCheckPhoneRefresh(() => { syncUnread(); syncManifests(); });
   }, []);
 
   useEffect(() => {
@@ -331,7 +342,8 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
   }
 
   function saveCheckPhonePromptDraft() {
-    updateCheckPhoneSettings({ bilingualTranslationPrompt: promptDraft });
+    // 清空就是改回預設，跟下次讀出來的一致
+    updateCheckPhoneSettings({ bilingualTranslationPrompt: normalizeCheckPhoneBilingualPrompt(promptDraft) });
     setPromptEditorOpen(false);
   }
 
@@ -390,7 +402,8 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
   }, [activeCharacter, selectedAppId]);
 
   async function handleGenerate() {
-    if (!activeCharId || manifestLoading) return;
+    // 舊桌面還沒讀完：先等，不要多送一次
+    if (!activeCharId || manifestLoading || !storedState?.loaded) return;
     const runKey = `${activeCharId}:manifest`;
     beginCheckPhoneRefresh(runKey);
     setStates((prev) => ({
@@ -455,20 +468,22 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
     // 選到的應用一起標成更新中：點進去看得到在寫，也不會再單獨送一次
     const appKeys = batchAppIds.map((appId) => `${activeCharId}:${appId}`);
     [batchKey, ...appKeys].forEach(beginCheckPhoneRefresh);
-    let status: { success: boolean; message: string } = { success: false, message: "批次生成失敗，請再試一次。" };
+    const characterId = activeCharId;
+    let status: { success: boolean; message: string; partial?: boolean } = { success: false, message: "批次生成失敗，請再試一次。" };
     try {
-      status = await runBatch(activeCharId, batchAppIds);
+      status = await runBatch(characterId, batchAppIds);
     } catch (err) {
       if (err instanceof Error) status = { success: false, message: err.message };
     } finally {
-      setBatchStatus(status);
+      const watching = mountedRef.current && batchViewRef.current === characterId;
+      if (watching) setBatchStatus(status);
       appKeys.forEach((key) => endCheckPhoneRefresh(key));
-      // 視窗還開著就看視窗裡的說明；人已經離開，回來時才在桌面上說
-      endCheckPhoneRefresh(batchKey, status.success || mountedRef.current ? undefined : status.message);
+      // 視窗還開著就看視窗裡的說明；人已經離開，回來時才在桌面上說。只寫好一部分的也要說是哪個沒好
+      endCheckPhoneRefresh(batchKey, watching || (status.success && !status.partial) ? undefined : status.message.replace(/。$/, ""));
     }
   }
 
-  async function runBatch(characterId: string, appIds: CheckPhoneAppId[]): Promise<{ success: boolean; message: string }> {
+  async function runBatch(characterId: string, appIds: CheckPhoneAppId[]): Promise<{ success: boolean; message: string; partial?: boolean }> {
     const previousSnapshots = await Promise.all(appIds.map((appId) => loadPhoneSnapshot(characterId, appId)));
     const result = await generateCheckPhoneAppBatch(characterId, appIds);
     const now = new Date().toISOString();
@@ -493,16 +508,19 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
     if (result.error) return { success: false, message: result.error };
     const failures = result.items.filter((item) => !item.payload).map((item) => checkPhoneUiLabel(CHECKPHONE_APP_SPECS[item.appId].label));
     return failures.length > 0
-      ? { success: savedCount > 0, message: `已更新 ${savedCount} 個；${failures.join("、")}沒有更新，已保留上次內容，可單獨重試。` }
+      ? { success: savedCount > 0, partial: true, message: `已更新 ${savedCount} 個；${failures.join("、")}沒有更新，已保留上次內容，可單獨重試。` }
       : { success: true, message: `已用一次 API 呼叫更新 ${savedCount} 個應用。` };
   }
 
   const handleBack = () => {
     if (activeCharId) {
+      // 看過的失敗說明不留到下次進來
+      setStates((prev) => prev[activeCharId]?.error ? { ...prev, [activeCharId]: { ...prev[activeCharId], error: null, debugRawOutput: null } } : prev);
       setActiveCharId(null);
       setSelectedAppId(null);
       setDesktopPage(0);
       setEnterFrom(null);
+      setSettingsOpen(false);
     } else {
       onClose();
     }
@@ -637,7 +655,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
                     <LayoutGrid size={20} strokeWidth={1.2} />
                   </button>
                 )}
-                <button className="cp-float-refresh" onClick={handleGenerate} aria-label="重新整理" disabled={!!activeState?.loading}>
+                <button className="cp-float-refresh" onClick={handleGenerate} aria-label="重新整理" disabled={!activeState || activeState.loading}>
                   <RefreshCw size={19} strokeWidth={1.2} className={activeState?.loading ? "cp-spin" : undefined} />
                 </button>
                 <button
@@ -668,7 +686,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
             </div>
           )}
 
-          {!manifest && !activeState?.loading && (
+          {!manifest && activeState && !activeState.loading && (
             <div className="cp-screen-empty">
               <LockMark open={false} />
               <strong>{activeCharacter.name || "未命名"}</strong>
@@ -679,7 +697,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
             </div>
           )}
 
-          {activeState?.loading && !manifest && (
+          {(!activeState || activeState.loading) && !manifest && (
             <div className="cp-screen-loading" role="status">
               <strong>{activeCharacter.name || "未命名"}</strong>
               <span className="cp-loading-line"></span>
@@ -761,8 +779,8 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
             <ContentDialog
               title="批次生成手機內容"
               confirmLabel={batchLoading ? "生成中…" : `生成所選（${batchAppIds.length}/4）`}
-              cancelLabel="取消"
-              onCancel={() => { if (!batchLoading) setBatchOpen(false); }}
+              cancelLabel={batchLoading ? "關閉" : "取消"}
+              onCancel={() => setBatchOpen(false)}
               onConfirm={handleBatchGenerate}
             >
               <div className="flex flex-col gap-3">
@@ -896,7 +914,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
   const formatHistoryContent = (content: string, characterName: string) =>
     content.replace(/^\[查手機(?: \((.*?)\))?\]\s*/, (_, time?: string) => (time ? `${time}　` : ""))
       .replace(/手機的([^的]+)APP/, (_, label: string) => `手機的${checkPhoneUiLabel(label)}APP`)
-      .replace(/\{\{user\}\}/g, "你").replace(/\{\{char\}\}/g, characterName);
+      .replace(/\{\{user\}\}/g, "你").replace(/\{\{char\}\}/g, () => characterName);
 
   const devices: CheckPhoneDevice[] = shown.map(character => {
     const desktop = manifestsCacheMap[character.id];

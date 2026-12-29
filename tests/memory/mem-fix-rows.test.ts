@@ -49,12 +49,26 @@ test("復原刪除：照確認框那一次放回去，不是別處後來刪的�
 });
 
 test("刪角色的選項：換人後讀不到數量就不顯示，讀得到照常", async () => {
-    const view = mount("character/delete-memories-option.tsx", "DeleteMemoriesOption", { "@/lib/memory-storage": { getMemoryCount: async (id: string) => { if (id === "乙") throw new Error("讀不到"); return 39; } } });
-    for (const [characterId, shown] of [["甲", true], ["乙", false], ["甲", true]] as const) {
+    const view = mount("character/delete-memories-option.tsx", "DeleteMemoriesOption", { "@/lib/vn-character-delete": { describeVnDelete: () => [] }, "@/lib/game-character-delete": { describeGameDelete: () => [] }, "@/lib/memory-storage": { getMemoryCount: async (id: string) => { if (id === "乙") throw new Error("讀不到"); return id === "丙" ? 0 : 39; } }, "@/lib/character-phone-data": { hasCharacterPhoneData: async (id: string) => id !== "甲" } });
+    for (const [characterId, shown] of [["甲", true], ["乙", false], ["甲", true], ["丙", true]] as const) {
         view({ characterId });
         await tick();
         assert.equal(view({ characterId }).length > 0, shown);
     }
+});
+
+test("刪角色的選項：有查手機內容才寫，勾了講明刪了救不回來；兩樣都沒有就不顯示", async () => {
+    const text = async (count: number, phone: boolean, checked = true) => {
+        const view = mount("character/delete-memories-option.tsx", "DeleteMemoriesOption", { "@/lib/vn-character-delete": { describeVnDelete: () => [] }, "@/lib/game-character-delete": { describeGameDelete: () => [] }, "@/lib/memory-storage": { getMemoryCount: async () => count }, "@/lib/character-phone-data": { hasCharacterPhoneData: async () => phone } });
+        view({ characterId: "甲", checked }); await tick();
+        const words = (tree: any): string => Array.isArray(tree) ? tree.map(words).join("") : typeof tree === "object" && tree ? "" : String(tree ?? "");
+        return view({ characterId: "甲", checked }).map((node: any) => words(node.props.children)).join(" ");
+    };
+    assert.match(await text(3, true), /3 條記憶和查手機內容.*記憶庫復原.*查手機內容刪了救不回來/);
+    assert.doesNotMatch(await text(3, false), /查手機/);
+    assert.match(await text(0, true), /一起刪除他的查手機內容/);
+    assert.doesNotMatch(await text(3, true, false), /救不回來/);
+    assert.equal(await text(0, false), "");
 });
 
 test("搬家：部分失敗只留沒成功的，全部成功清空，失敗留原文；草稿分角色", async () => {

@@ -1,7 +1,7 @@
 import Dexie from "dexie";
 import { DurableTable, readWithReopen, waitForWrites } from "./durable-table";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
-import { byVnOrder, clipText, compareTime, findVnChapter, nextVnChapterIndex, withoutVnChapters } from "./vn-chapter";
+import { byVnOrder, clipText, compareTime, findVnChapter, nextVnChapterIndex, vnSummaryOf, withoutVnChapters } from "./vn-chapter";
 import { markVnDeleted, readVnDeleted, VN_DELETED_KEY, type VnDeleted } from "./vn-deleted";
 import type { VnSession, VnMessage, VnChapterMeta, VnLayoutPrefs, VnBeat, VnFrameAudio } from "./vn-types";
 export type { VnSession, VnMessage, VnChapterMeta, VnLayoutPrefs, VnBeat };
@@ -381,13 +381,14 @@ function removeVnMessages(ids: string[]): void {
     const left = _messagesCache.filter((m) => m.sessionId === sessionId).sort(byVnOrder);
     let changed = false;
     const chapters = session.chapters.map((chapter) => {
+      if (!removed.some((m) => m.sessionId === sessionId && m.chapterIndex === chapter.index)) return chapter;
       const startGone = lost.has(chapter.startMessageId);
       const endGone = chapter.endMessageId !== undefined && lost.has(chapter.endMessageId);
-      if (!startGone && !endGone) return chapter;
       changed = true;
       const own = left.filter((m) => m.chapterIndex === chapter.index);
       return {
         ...chapter,
+        contentChanged: true,
         ...(startGone ? { startMessageId: own[0]?.id ?? "" } : {}),
         ...(endGone ? { endMessageId: own.at(-1)?.id } : {}),
       };
@@ -438,6 +439,7 @@ export function editVnMessage(messageId: string, newRawContent: string): void {
   }
   _messagesCache[idx] = next;
   messageWrites.put(next).catch(() => undefined);
+  if (before.rawContent !== newRawContent) updateVnChapterKeepingTime(next.sessionId, next.chapterIndex, { contentChanged: true });
   const session = _sessionsCache.find((s) => s.id === next.sessionId);
   if (session?.lastMessageId === messageId) updateVnSession(session.id, { lastMessagePreview: previewOf(next), updatedAt: session.updatedAt });
 }
@@ -487,6 +489,12 @@ function updateVnChapter(sessionId: string, chapterIndex: number, update: (chapt
   const updates = chapter && update(chapter);
   if (!session || !updates) return;
   updateVnSession(sessionId, { chapters: session.chapters.map((item) => (item === chapter ? { ...item, ...updates } : item)) });
+}
+
+/** 只改章的標記，不算一次新的活動 */
+function updateVnChapterKeepingTime(sessionId: string, chapterIndex: number, updates: Partial<VnChapterMeta>): void {
+  const session = _sessionsCache.find((s) => s.id === sessionId);
+  if (session) updateVnSession(sessionId, { chapters: session.chapters.map((item) => (item.index === chapterIndex ? { ...item, ...updates } : item)), updatedAt: session.updatedAt });
 }
 
 export function updateChapterBeats(sessionId: string, chapterIndex: number, beats: VnBeat[]): void {
@@ -551,7 +559,7 @@ export function updateChapterSummary(
   chapterIndex: number,
   summary: string
 ): void {
-  updateVnChapter(sessionId, chapterIndex, () => ({ summaryContent: summary, summaryTimestamp: new Date().toISOString() }));
+  updateVnChapter(sessionId, chapterIndex, () => ({ summaryContent: summary, summaryTimestamp: new Date().toISOString(), contentChanged: undefined }));
 }
 
 export function updateChapterStartMessageId(
@@ -634,6 +642,33 @@ export function deleteVnScope(scope: VnDeleteScope): boolean {
   return true;
 }
 
+// ── 刪角色 ──
+
+/** 這個角色存著的漫卷（舊資料可能不只一份） */
+export function listVnSessionsOf(characterId: string): VnSession[] {
+  dropDeleted();
+  return _sessionsCache.filter((session) => session.characterId === characterId);
+}
+
+/** 刪掉這個角色全部的漫卷。讀不到、刪完還看得到都丟錯，不當成刪好了 */
+export async function deleteVnSessionsOf(characterId: string): Promise<void> {
+  await hydrateVnStorage();
+  if (!_hydrated) throw new Error("讀不到漫卷存檔");
+  const known = listVnSessionsOf(characterId).map((session) => session.id);
+  // 別的分頁剛寫的也算進來
+  await readVnDeleteScope(characterId);
+  const ids = [...new Set([...known, ...listVnSessionsOf(characterId).map((session) => session.id)])];
+  if (!ids.length) return;
+  markVnDeleted(ids, []);
+  dropDeleted(true);
+  await waitForWrites(4_000);
+  const left = await Promise.all([
+    vnDb.sessions.where("characterId").equals(characterId).toArray(),
+    vnDb.messages.where("sessionId").anyOf(ids).toArray(),
+  ]);
+  if (left.some((rows) => rows.length)) throw new Error("漫卷存檔還沒刪乾淨");
+}
+
 export type VnProjectionEntry = {
   id: string;
   timestamp: string;
@@ -661,11 +696,12 @@ export function loadVnProjectionEntries(
   const projections: VnProjectionEntry[] = [];
 
   for (const chapter of session.chapters) {
-    if (!chapter.archived || !chapter.summaryContent) continue;
+    const summary = vnSummaryOf(chapter);
+    if (!chapter.archived || !summary) continue;
     const ts = chapter.summaryTimestamp || session.updatedAt;
     if (options?.afterTimestamp && compareTime(ts, options.afterTimestamp) <= 0) continue;
 
-    const snippet = compactText(chapter.summaryContent, 500);
+    const snippet = compactText(summary, 500);
     if (!snippet) continue;
 
     const formattedTs = formatChatTimestamp(ts);

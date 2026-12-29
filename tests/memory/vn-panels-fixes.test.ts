@@ -35,7 +35,7 @@ function chapters() {
         "@/lib/character-storage": { loadCharacters: () => [{ id, name: "甲" }] },
         "@/lib/vn-storage": db, "@/lib/generation-runs": runs,
         "@/lib/use-generation-running": { useGenerationRunning: runs.isGenerationRunning, useGenerationFailure() {} },
-        "@/lib/vn-chapter": { autoVnChapterTitle: (n: number) => `第 ${n}` },
+        "@/lib/vn-chapter": { autoVnChapterTitle: (n: number) => `第 ${n}`, isVnSummaryStale: () => false },
         "@/lib/vn-engine": { summarizeVnChapter: () => { mock.calls++; return mock.sum(); } },
         "@/lib/usage-log": { explainRequestFailure: (error: Error) => error.message },
     });

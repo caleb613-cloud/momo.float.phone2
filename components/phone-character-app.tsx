@@ -76,7 +76,7 @@ import { mascotNavigate, notifyMascotPageContext } from "@/lib/mascot-events";
 import { setCharacterDeepLink } from "@/lib/character-deeplink";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { normalizeTimeZone } from "@/lib/character-time";
-import { cleanupDeletedCharacter } from "@/lib/character-delete";
+import { characterDeletedNotice, characterDeleteFailure, cleanupDeletedCharacter, type CharacterCleanup } from "@/lib/character-delete";
 import { openingBoardView, viewForNewPhoto } from "@/lib/character-board-view";
 import { DeleteMemoriesOption } from "@/components/character/delete-memories-option";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
@@ -409,7 +409,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
             }}
             onDelete={async (withMemories) => {
               const characterId = view.id;
-              let removed = 0;
+              let removed: CharacterCleanup = { memories: 0, phone: false };
               if (characterId) {
                 const name = characters.find((c) => c.id === characterId)?.name ?? "";
                 removed = await cleanupDeletedCharacter({ id: characterId, name }, withMemories);
@@ -417,7 +417,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                 if (startChatChar?.id === characterId) setStartChatChar(null);
               }
               setView({ type: "list", id: null, isEditing: false });
-              onNotice(removed ? `已刪除檔案和 ${removed} 條記憶，記憶可在記憶庫復原` : "已刪除檔案");
+              onNotice(characterDeletedNotice(removed));
             }}
             onExportJson={async () => {
               const c = view.id ? characters.find(x => x.id === view.id) : null;
@@ -1669,7 +1669,7 @@ function CharListView({
                   if (target.type === 'char') {
                     const removed = await cleanupDeletedCharacter({ id: target.id, name: characters.find(c => c.id === target.id)?.name ?? "" }, deleteMemories);
                     onUpdateChars(characters.filter(c => c.id !== target.id));
-                    onNotice?.(removed ? `已刪除檔案和 ${removed} 條記憶，記憶可在記憶庫復原` : "已刪除檔案");
+                    onNotice?.(characterDeletedNotice(removed));
                   } else {
                     onUpdateBgItems((bgItems || []).filter(b => b.id !== target.id));
                     onNotice?.("已丟掉道具");
@@ -1678,7 +1678,7 @@ function CharListView({
                 } catch (error) {
                   console.error("[Character] delete failed:", error);
                   setDeleteBusy(false);
-                  onNotice?.("刪除失敗，請重試");
+                  onNotice?.(characterDeleteFailure(error));
                 }
               }}>{deleteBusy ? "刪除中…" : "刪除"}</button>
             </div>
@@ -2828,7 +2828,7 @@ function CharArchiveView({
                 } catch (error) {
                   console.error("[Character] delete failed:", error);
                   setDeleteBusy(false);
-                  onNotice?.("刪除失敗，請重試");
+                  onNotice?.(characterDeleteFailure(error));
                 }
               }}>{deleteBusy ? "刪除中…" : "刪除"}</button>
             </div>

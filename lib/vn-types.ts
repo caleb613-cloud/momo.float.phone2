@@ -35,6 +35,8 @@ export type VnChapterMeta = {
   archived: boolean;
   summaryContent?: string;
   summaryTimestamp?: string;
+  /** 原文改過或刪過、之後還沒重新總結：舊總結留著但不採用 */
+  contentChanged?: boolean;
   beats?: VnBeat[];
   activeBeatIndex?: number;
 };

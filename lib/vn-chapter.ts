@@ -12,6 +12,11 @@ export function findVnChapter(session: Pick<VnSession, "chapters">, index: numbe
   return session.chapters.find((chapter) => chapter.index === index);
 }
 
+/** 有總結，但總結之後那章原文改過 */
+export const isVnSummaryStale = (chapter: VnChapterMeta): boolean => Boolean(chapter.summaryContent && chapter.contentChanged);
+/** 可以拿去用的總結；過期的不算 */
+export const vnSummaryOf = (chapter: VnChapterMeta): string | undefined => isVnSummaryStale(chapter) ? undefined : chapter.summaryContent;
+
 function numberToChinese(n: number): string {
   const digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
   if (n <= 10) return digits[n];

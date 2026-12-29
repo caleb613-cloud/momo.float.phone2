@@ -14,7 +14,7 @@ import {
   loadVnMessagesForChapter,
   isVnChapterGone,
 } from "@/lib/vn-storage";
-import { autoVnChapterTitle } from "@/lib/vn-chapter";
+import { autoVnChapterTitle, isVnSummaryStale } from "@/lib/vn-chapter";
 import { summarizeVnChapter } from "@/lib/vn-engine";
 import { getGenerationNote, isGenerationRunning, runGenerationOnce } from "@/lib/generation-runs";
 import { useGenerationFailure, useGenerationRunning } from "@/lib/use-generation-running";
@@ -135,16 +135,16 @@ export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChapte
                     <small>第 {i + 1} 章 · {ch.archived ? "已歸檔" : "進行中"}</small>
                     <span className="vnc-chapter-title">{ch.title}</span>
                     {ch.subtitle && <span className="vnc-chapter-sub">{ch.subtitle}</span>}
-                    {ch.summaryContent && <span className="vnc-summary-badge">已生成記憶</span>}
+                    {ch.summaryContent && <span className="vnc-summary-badge">{isVnSummaryStale(ch) ? "總結已過期，目前不採用" : "已生成記憶"}</span>}
                   </span>
                 </button>
-                {/* Summarize button for archived chapters without summary */}
+                {/* Summarize button for archived chapters without a usable summary */}
                 <div className="vnc-actions">
-                  {ch.archived && !ch.summaryContent && (
+                  {ch.archived && (!ch.summaryContent || isVnSummaryStale(ch)) && (
                     <button
                       className="vnc-action-btn"
-                      title="生成全域記憶"
-                      aria-label="生成全域記憶"
+                      title={ch.summaryContent ? "重新總結" : "生成全域記憶"}
+                      aria-label={ch.summaryContent ? "重新總結" : "生成全域記憶"}
                       data-loading={summarizing === ch.index ? "true" : undefined}
                       disabled={summaryRunning}
                       onClick={() => handleSummarize(ch.index)}

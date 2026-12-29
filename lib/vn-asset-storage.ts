@@ -176,6 +176,21 @@ export async function deleteVnSprite(id: string): Promise<void> {
   await deleteThemeAsset(removed.assetId);
 }
 
+/** 刪角色：他專屬的場景和立繪。所有角色共用的、別人的不動；還有別的素材在用的圖不刪 */
+export async function deleteVnCharacterAssets(characterId: string): Promise<void> {
+  if (!characterId) return;
+  const mine = (asset: { characterId: string }) => asset.characterId === characterId;
+  const all = [...readScenes(), ...readSprites()];
+  const used = new Set(all.filter((asset) => !mine(asset)).map((asset) => asset.assetId));
+  // 圖先刪、清單後改：圖刪不掉時清單還在，再刪一次找得到
+  for (const assetId of new Set(all.filter(mine).map((asset) => asset.assetId))) {
+    if (!used.has(assetId) && !isBuiltinAssetId(assetId)) await deleteThemeAsset(assetId);
+  }
+  const scenes = readScenes(), sprites = readSprites();
+  if (scenes.some(mine)) writeScenes(scenes.filter((scene) => !mine(scene)));
+  if (sprites.some(mine)) writeSprites(sprites.filter((sprite) => !mine(sprite)));
+}
+
 // ── Layout update ──
 
 export function updateVnSceneLayout(id: string, layout: VnAssetLayout): void {

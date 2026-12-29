@@ -29,7 +29,7 @@ import { closeVnMarkup, decodeXmlEntities, parseVnResponse, stripVnThinking } fr
 import { clipTail, clipText } from "./clip-text";
 import { assertCharacterHere } from "./gone";
 import type { VnMessage } from "./vn-storage";
-import { findVnChapter } from "./vn-chapter";
+import { findVnChapter, vnSummaryOf } from "./vn-chapter";
 import { createOrGetVnSession, formatBeatsForPrompt, loadVnConfig, loadVnMessages, loadVnSessions } from "./vn-storage";
 import { DEFAULT_VN_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./bilingual-prompt-defaults";
 
@@ -208,7 +208,7 @@ async function buildVnPromptMessages(
     budget: memConfig.shortTermTokenBudget,
     summaryOf: message => {
       const chapter = findVnChapter({ chapters }, chapterOf.get(message.id) ?? -1);
-      if (chapter?.archived) return chapter.summaryContent ? chapter.summaryContent.replace(/<[^>]+>/g, " ") : undefined;
+      if (chapter?.archived) return vnSummaryOf(chapter)?.replace(/<[^>]+>/g, " ");
       // 還在寫的這一章沒有總結：留那一段開頭和結尾的幾句，線索才接得上
       if (message.role !== "assistant") return undefined;
       const prose = storyProseOf(message.content).replace(/\s+/g, " ");

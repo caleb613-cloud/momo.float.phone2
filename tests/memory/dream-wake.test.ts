@@ -32,7 +32,7 @@ test("醒來段落太短不算，太長截在句尾", () => {
 
 test("醒來規則：她不在身邊、不替她編事、照真實此刻、不引用聊天；以為是真的會寫出落差", () => {
   const rules = dreamWakeRules({ char: "夏以晝", user: "小美" }, false).join("\n");
-  assert.match(rules, /300～500 字/);
+  assert.match(rules, /只寫 200～300 字，禁止超過 300 字/);
   assert.match(rules, /小美不在身邊/);
   assert.match(rules, /不要寫小美出現/);
   assert.match(rules, /你醒來的此刻/);

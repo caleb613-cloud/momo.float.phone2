@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { compareTime } from "./time-order";
 import { kvGet, kvKeysWithPrefix, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
@@ -43,7 +44,7 @@ function cleanText(value: unknown, maxLength: number): string {
     .replace(/\r\n?/g, "\n")
     .replace(/\s+/g, " ")
     .trim();
-  return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
+  return text.length > maxLength ? `${clipText(text, maxLength)}...` : text;
 }
 
 function loadEventsByKey(key: string): InterviewMagazineProjectionEntry[] {
@@ -61,7 +62,7 @@ function loadEventsByKey(key: string): InterviewMagazineProjectionEntry[] {
         && typeof (entry as Partial<InterviewMagazineProjectionEntry>).timestamp === "string"
         && typeof (entry as Partial<InterviewMagazineProjectionEntry>).content === "string"
       )
-      .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+      .sort((a, b) => compareTime(a.timestamp, b.timestamp));
   } catch {
     return [];
   }
@@ -70,13 +71,14 @@ function loadEventsByKey(key: string): InterviewMagazineProjectionEntry[] {
 function saveEventsByKey(key: string, events: InterviewMagazineProjectionEntry[]): void {
   if (typeof window === "undefined") return;
   const compacted = [...events]
-    .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+    .sort((a, b) => compareTime(a.timestamp, b.timestamp))
     .slice(-MAX_INTERVIEW_PROJECTION_EVENTS);
   kvSet(key, JSON.stringify(compacted));
 }
 
 export function recordInterviewMagazineProjectionEvent(input: RecordInterviewMagazineProjectionInput): InterviewMagazineProjectionEntry | null {
-  const characterIds = [...new Set(input.characterIds.map((id) => cleanText(id, 160)).filter(Boolean))];
+  // 編號照原樣：截短會跟別人的撞在一起
+  const characterIds = [...new Set(input.characterIds.filter((id) => id?.trim()))];
   if (!input.issueId || characterIds.length === 0) return null;
 
   const userName = cleanText(input.userName, 80) || "共同受訪者";
@@ -116,7 +118,8 @@ export function recordInterviewMagazineProjectionEvent(input: RecordInterviewMag
   for (const characterId of characterIds) {
     const key = storageKey(characterId);
     const current = loadEventsByKey(key);
-    saveEventsByKey(key, [entry, ...current.filter((item) => item.id !== entry.id)]);
+    // 剛記的排最後：同一刻的滿了 120 筆，拿掉的是先記的
+    saveEventsByKey(key, [...current.filter((item) => item.id !== entry.id), entry]);
   }
 
   return entry;
