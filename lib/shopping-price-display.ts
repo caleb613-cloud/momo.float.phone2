@@ -8,7 +8,7 @@ function groupThousands(text: string): string {
 
 const PRICE = "-?\\s*\\d+(?:,\\d+)*(?:\\.\\d+)?";
 /** 後面接這些的是件數、容量，不是價格 */
-const COUNT_UNIT = "[入件個組包盒瓶份片支條張雙袋罐杯顆粒本套箱對枚串束克斤吋]|公克|公斤|毫升|公升|公分|(?:ml|kg|cm|mm|g|l|pcs?)(?![a-z])";
+const COUNT_UNIT = "個(?!.{0,2}幣)|[入件組包盒瓶份片支條張雙袋罐杯顆粒本套箱對枚串束克斤吋]|公克|公斤|毫升|公升|公分|(?:ml|kg|cm|mm|g|l|pcs?)(?![a-z])";
 /** 標籤上寫價格的那幾個字：先認幣別旁邊的，再認「元」前面的，都沒有才取第一個不是件數的；沒寫價格回 null */
 function priceTextOf(label: string): string | null {
     const text = plainAmount(label).replace(/[−﹣]/g, "-");

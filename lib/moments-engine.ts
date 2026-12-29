@@ -575,7 +575,7 @@ async function generateNPCReactionsViaLLM(
 
     const rawResponse = await callLLM(apiConfig, preset, messages, `NPC-for-${character.name}`, regexes, appTags, userName);
     if (!rawResponse || isCharacterGone(character.id) || !momentPostExists(post.id)) return;
-    assertStillSaid(post);
+    assertStillSaid(post, rawResponse);
 
     // 簡體 NPC 標籤（[NPC点赞]/[NPC评论]、回复）先正規化為繁體，否則讚／留言靜默消失。
     // 動作標籤（[訊息]/[群訊息]…）同時剝掉再解析：NPC 回應不派發動作，
@@ -869,12 +869,20 @@ const momentPostExists = (postId: string): boolean => loadMomentPosts().some(pos
 /** 找記憶的時候改過的，照改好的送出去；刪掉的回 undefined，不送 */
 const latestPost = (post: MomentPost): MomentPost | undefined => loadMomentPosts().find(item => item.id === post.id);
 const wordsOnly = (text = ""): string => text.replace(/[\s\p{P}\p{S}]/gu, "");
-/** 送出去以後貼文（或在回的那幾則留言）的字改了：回來的話是照舊內容寫的，不放上去。只改標點不算 */
-function assertStillSaid(post: MomentPost, asked: readonly MomentComment[] = []): void {
+/** 改掉的那幾個字（連續三個字以上，本來就很短的看整段）回來的話裡還寫著 */
+function repeatsRemoved(before: string | undefined, after: string | undefined, reply: string): boolean {
+    const old = wordsOnly(before), now = wordsOnly(after), size = Math.min(3, old.length);
+    if (!size || old === now) return false;
+    for (let i = 0; i + size <= old.length; i += 1) { const piece = old.slice(i, i + size); if (!now.includes(piece) && reply.includes(piece)) return true; }
+    return false;
+}
+/** 送出去以後貼文（或在回的那幾則留言）改過，回來的話又寫到改掉的字：不放上去。沒寫到的照放，不浪費那次呼叫 */
+function assertStillSaid(post: MomentPost, response: string, asked: readonly MomentComment[] = []): void {
+    const reply = wordsOnly(response);
     const now = latestPost(post), comments = loadMomentComments(post.id);
-    const changed = (now && (["content", "photoDescription", "location"] as const).some(key => wordsOnly(now[key]) !== wordsOnly(post[key])))
-        || asked.some(comment => { const later = comments.find(item => item.id === comment.id); return later && wordsOnly(later.content) !== wordsOnly(comment.content); });
-    if (changed) throw new MomentsCallError("內容改過了，這次照舊內容寫的沒有放上去");
+    const changed = (now && (["content", "photoDescription", "location"] as const).some(key => repeatsRemoved(post[key], now[key], reply)))
+        || asked.some(comment => { const later = comments.find(item => item.id === comment.id); return later && repeatsRemoved(comment.content, later.content, reply); });
+    if (changed) throw new MomentsCallError("內容改過了，這次寫到改掉的字，沒有放上去");
 }
 
 async function generateAIComment(asked: MomentPost, character: Character): Promise<boolean> {
@@ -904,7 +912,7 @@ async function generateAIComment(asked: MomentPost, character: Character): Promi
         input.userIdentity?.name,
     );
     if (!responseText || isCharacterGone(character.id) || !momentPostExists(post.id)) return false;
-    assertStillSaid(post);
+    assertStillSaid(post, responseText);
 
     // 心裡想的先拿掉：不留出去，裡面寫的動作也不做
     const { cleanText: commentText, actions } = parseActionTags(extractHiddenBlocks(responseText).cleaned, { ignoreHeader: OWN_REPLY_HEADER_RE });
@@ -1038,7 +1046,7 @@ async function generateTargetedNPCReply(
     );
     // 等的時候貼文、她那則留言可能已經刪掉
     if (!responseText || !loadMomentComments(post.id).some(comment => comment.id === triggeringComment.id)) return false;
-    assertStillSaid(post, [triggeringComment]);
+    assertStillSaid(post, responseText, [triggeringComment]);
 
     // 路人不是他：夾帶的動作拿掉、不做
     const { cleanText } = parseActionTags(responseText, { ignoreHeader: OWN_REPLY_HEADER_RE });
@@ -1126,7 +1134,7 @@ async function triggerCharacterReply(
         input.userIdentity?.name,
     );
     if (!responseText || isCharacterGone(characterId) || !momentPostExists(post.id)) return false;
-    assertStillSaid(post, visibleNewComments);
+    assertStillSaid(post, responseText, visibleNewComments);
 
     // 心裡想的先拿掉：不當成回覆，裡面寫的動作也不做
     const spoken = extractHiddenBlocks(responseText).cleaned;

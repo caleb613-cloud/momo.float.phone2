@@ -106,13 +106,13 @@ test("TX06 一封日期壞掉的回信不擋別封", () => {
 });
 
 // ── 朋友圈 ──
-test("FX08 等留言的時候她改了貼文：照舊內容寫的不放上去、留著可以重新生成；只改標點照放", async () => {
-    for (const [after, kept] of [["我回家了", false], ["我家在海路八號！", true]] as const) {
+test("FX08 等留言的時候她改了貼文：寫到改掉的字才不放、留著可以重新生成；只改標點、沒寫到的照放", async () => {
+    for (const [after, said, kept] of [["我回家了", "海路八號嗎？", false], ["我家在海路八號！", "海路八號嗎？", true], ["我回家了", "早點休息", true]] as const) {
         const { id: a } = newChar(); saveChatContacts([]); addChatContact(a);
         momentStore.saveMomentsConfig({ ...momentStore.DEFAULT_MOMENTS_CONFIG, likeProb: 0 }); momentStore.savePendingReactions([]);
         momentStore.saveMomentPosts([]);
         const post = momentStore.addMomentPost({ authorType: "user", authorId: "user", content: "我家在海路八號", visibility: [a] })!;
-        setModel(() => { momentStore.updateMomentPost(post.id, { content: after }); return "海路八號嗎？"; });
+        setModel(() => { momentStore.updateMomentPost(post.id, { content: after }); return said; });
         momentStore.addPendingReaction({ type: "ai_comment", postId: post.id, characterId: a, fireAt: Date.now() - 1 });
         moments.startMomentsService(); moments.stopMomentsService();
         await until(() => momentStore.loadPendingReactions().every(task => task.failed)); await new Promise(r => setTimeout(r, 5));
