@@ -21,7 +21,7 @@ import { prepareGroupShortTermContext, prepareShortTermContext } from "../../lib
 import {
     loadReadingTogether, MAX_NOTES, MAX_NOTES_CHARS, pageSpot, pdfSpot, readingTogetherRule, READING_SUMMARY_RULE, READING_TOGETHER_KEY,
     forgetReadingBook, forgetReadingCharacter, isReadingCompanionPicked, pickReadingCompanion, READING_PICKED_KEY,
-    ReadingSession, recordReadingTogether, scrollSpot, type ReadingSpot,
+    ReadingSession, readingTogetherText, recordReadingTogether, scrollSpot, type ReadingSpot,
 } from "../../lib/reading-together";
 import type { ReadingAnnotation } from "../../lib/reading-types";
 
@@ -280,7 +280,7 @@ test("看書畫面：有陪讀角色才計時；回到書架、螢幕關掉不�
     pickReadingCompanion(id, "b1");
     const lib = { isReadingCompanionPicked, pageSpot, pdfSpot, ReadingSession, recordReadingTogether, scrollSpot };
     const view = mountFile("components/reading/use-reading-together.ts", "useReadingTogether",
-        { "@/lib/reading-together": lib, "@/lib/chat-storage": { isReadingDiscussMessage, loadChatMessages, loadChatSessions }, "@/lib/reading-storage": { hasAnnotationBy: async () => false }, "@/lib/gone": { isCharacterGone: (who: string) => !loadCharacters().some(item => item.id === who) } },
+        { "@/lib/reading-together": lib, "@/lib/chat-storage": { isReadingDiscussMessage, loadChatMessages, loadChatSessions }, "@/lib/reading-storage": { hasAnnotationBy: async () => false, loadBooks: () => [] }, "@/lib/gone": { isCharacterGone: (who: string) => !loadCharacters().some(item => item.id === who) } },
         { window: { setInterval: (fn: () => void) => { tick = fn; return 1; }, clearInterval: () => { tick = () => {}; } }, document: { get hidden() { return hidden; } } });
     const body = { current: { clientHeight: 500, closest: () => away ? {} : null } };
     const pages = [[{ chapterIndex: 1, paragraphIndex: 0 }], [{ chapterIndex: 1, paragraphIndex: 1 }], [{ chapterIndex: 1, paragraphIndex: 2 }]];
@@ -304,7 +304,7 @@ test("自動帶上的角色不記；親手選過、在陪讀聊過這本、或�
         let tick = () => {};
         const view = mountFile("components/reading/use-reading-together.ts", "useReadingTogether",
             { "@/lib/reading-together": { isReadingCompanionPicked, pageSpot, pdfSpot, ReadingSession, recordReadingTogether, scrollSpot }, "@/lib/gone": { isCharacterGone: () => false },
-                "@/lib/chat-storage": { isReadingDiscussMessage, loadChatMessages, loadChatSessions }, "@/lib/reading-storage": { hasAnnotationBy: async () => over.stored ?? false } },
+                "@/lib/chat-storage": { isReadingDiscussMessage, loadChatMessages, loadChatSessions }, "@/lib/reading-storage": { hasAnnotationBy: async () => over.stored ?? false, loadBooks: () => [] } },
             { window: { setInterval: (fn: () => void) => { tick = fn; return 1; }, clearInterval: () => {} }, document: { hidden: false } });
         view.render({ book, chapters, chapterIndex: 1, companionId: id, annotations: over.annotations?.map(item => ({ ...item, characterId: item.characterId || id })) ?? [], body: { current: { clientHeight: 500, closest: () => null } }, mode: "page", pdfPage: 1, page: 0, pages: [[{ chapterIndex: 1, paragraphIndex: 0 }]] });
         const wait = (seconds: number) => { for (let i = 0; i < seconds; i++) tick(); };
@@ -343,4 +343,41 @@ test("送出的規則只用「禁止」，不放範例句", () => {
         assert.match(rule, /禁止把書裡的情節、人物做的事當成/);
         assert.doesNotMatch(rule, /例如|比如|像是|不要|不可以|不能/);
     }
+});
+
+test("QZ07 整理只到那時候：之後才看到的章名不說；那時已經看到的照說；舊紀錄照讀", () => {
+    const { id } = newChar(), until = (text: string) => new Date(Date.parse("2026-12-29T" + text + "+08:00")).toISOString();
+    const text = (time?: string) => readingTogetherText(loadReadingTogether(id, undefined, time && until(time))[0], { user: "小滿", character: "阿澈" });
+    at("2026-12-29T18:00:00"); read(id, [[spot("a", 0, 0), 60]], []);
+    at("2026-12-29T19:00:00"); read(id, [[spot("a", 0, 0), 60]], [note(id, "n1", 0, 0, "序的感想")]);
+    assert.match(text("18:30:00"), /看到「第一章 港口」/, "還在同一章，停在中間也說得出來");
+    at("2026-12-29T19:10:00"); read(id, [[spot("c", 2, 0), 60]], []);
+    at("2026-12-29T20:00:00");
+    assert.doesNotMatch(text("19:05:00"), /第三章/); assert.match(text("19:05:00"), /看到「第一章 港口」\n/);
+    assert.doesNotMatch(text("18:30:00"), /看到|第三章/); assert.match(text(), /看到「第三章 退潮」/);
+    // 以前存的沒有記到這一章的時間：不確定就不說
+    const list = JSON.parse(kvGet(READING_TOGETHER_KEY)!); for (const item of list) delete item.chapterAt; kvSet(READING_TOGETHER_KEY, JSON.stringify(list));
+    assert.match(text(), /看到「第三章 退潮」/); assert.doesNotMatch(text("18:30:00"), /第三章/);
+});
+
+test("QZ13、QZ14 收回的問句、同名的另一本書，都不算她選過他陪這本", () => {
+    const run = (which: { id: string; title: string; createdAt?: string }, others: unknown[], media: object, over: object = {}) => {
+        kvRemove(READING_TOGETHER_KEY); kvRemove(READING_PICKED_KEY);
+        const { id, sid } = newChar(); let tick = () => {};
+        const line = pushChatMessage({ sessionId: sid, role: "user", content: "這段好美", origin: "reading_discuss", mediaData: { readingBookTitle: "潮聲", ...media } } as never);
+        const view = mountFile("components/reading/use-reading-together.ts", "useReadingTogether",
+            { "@/lib/reading-together": { isReadingCompanionPicked, pageSpot, pdfSpot, ReadingSession, recordReadingTogether, scrollSpot }, "@/lib/gone": { isCharacterGone: () => false },
+                "@/lib/chat-storage": { isReadingDiscussMessage, loadChatSessions, loadChatMessages: () => [{ ...line, ...over }] }, "@/lib/reading-storage": { hasAnnotationBy: async () => false, loadBooks: () => [which, ...others] } },
+            { window: { setInterval: (fn: () => void) => { tick = fn; return 1; }, clearInterval: () => {} }, document: { hidden: false } });
+        view.render({ book: which, chapters, chapterIndex: 1, companionId: id, annotations: [], marks: [], body: { current: { clientHeight: 500, closest: () => null } }, mode: "page", pdfPage: 1, page: 0, pages: [[{ chapterIndex: 1, paragraphIndex: 0 }]] });
+        for (let i = 0; i < 100; i++) tick();
+        return loadReadingTogether(id).length;
+    };
+    const old = { ...book, createdAt: "2026-01-01T00:00:00.000Z" }, twin = { ...old, id: "b9" };
+    assert.equal(run(old, [], {}), 1, "以前只記書名的，書架上只有這本：照舊算");
+    assert.equal(run(old, [], {}, { isRetracted: true, retractedUnseen: true }), 0, "收回了");
+    assert.equal(run(old, [twin], {}), 0, "舊訊息、兩本同名：分不出來就不算");
+    assert.equal(run({ ...old, createdAt: "2027-01-01T00:00:00.000Z" }, [], {}), 0, "聊的時候這本還沒匯入");
+    assert.equal(run(old, [twin], { readingBookId: "b1" }), 1, "新訊息記得是哪一本");
+    assert.equal(run(old, [twin], { readingBookId: "b9" }), 0, "是另一本");
 });
