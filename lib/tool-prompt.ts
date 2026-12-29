@@ -35,14 +35,14 @@ export function webBrowsingRules(tools: EnabledTool[]): string {
     return ["查網頁規則（重要）：", ...(view ? [
         WEB_ASKED_RULE.replace(how, "必須先用「檢視網頁」打開使用者給的連結讀取，讀完才回覆；沒有連結就請使用者貼連結或截圖。"),
         WEB_NO_FAKE_RULE,
-        "- 截圖裡只有 ID/暱稱、沒有連結時，請使用者貼主頁連結，不要瞎掰。",
+        "- 截圖裡只有 ID/暱稱、沒有連結時，請使用者貼主頁連結，禁止瞎掰。",
         WEB_LINK_RULE.replace("，不必先搜尋；", "；"),
         WEB_VIDEO_RULE,
     ] : [
         WEB_ASKED_RULE.replace(how, "必須先用「網頁搜尋」依平台+ID+暱稱搜尋，看過搜尋結果才回覆，只說結果裡有寫的。"),
         WEB_NO_FAKE_RULE,
         WEB_ONLY_NAME_RULE,
-        "- 你打不開連結。使用者給了連結時，只能說搜尋結果裡查到的；影片畫面、台詞、聲音沒看到、沒聽到，就不要假裝看過、聽過。",
+        "- 你打不開連結。使用者給了連結時，只能說搜尋結果裡查到的；影片畫面、台詞、聲音沒看到、沒聽到，禁止假裝看過、聽過。",
     ])].join("\n");
 }
 
