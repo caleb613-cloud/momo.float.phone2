@@ -6,8 +6,8 @@ import { resolvePromptTimeAware } from "@/lib/prompt-time";
 import { describeHolidayToday } from "./holidays";
 import { getAiSelfModelState } from "./ai-self-model";
 import { AI_SELF_HANDOFF_LINE, buildAiSelfProfileLine } from "./self-profile";
-import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldSettings, type WorldView, type MeetMode } from "./types";
-import { buildRelationshipLine, describeMeetMode, getMeetMode } from "./relationship";
+import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldCharacter, type RealWorldSettings, type WorldView, type MeetMode } from "./types";
+import { buildRelationshipLine, describeMeetMode, resolveMeetMode } from "./relationship";
 import { canSendRealMoney, crossWorldMoneyLine, moneyGapText } from "./money";
 import { describeWeather, rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
 import { awayFromHome, buildUserLocationLine, homeWeatherCity, locatedWeatherCity, locationShare, locationVisibleTo, userPlaceLabel, type LocationResult } from "./location";
@@ -48,6 +48,13 @@ export type RealWorldPromptInput = {
   /** 想像類 App（劇情、漫卷、共創、攻略本、夢境、查手機）：本體角色不套本體規則，改用一句「一起想像」 */
   imaginative?: boolean;
 };
+
+/** 她明確選了見面方式才有的那句（私聊、群聊同一套）；世界觀本身說得清楚時回空。 */
+function chosenMeetDesc(ch: RealWorldCharacter | undefined): string {
+  const view = ch?.worldView ?? "default";
+  if (view === "ai_self" || !ch?.meetMode) return "";
+  return describeMeetMode(resolveMeetMode(ch)) || (ch.meetMode === "yes" && view !== "same" && view !== "default" ? "可以實際見面" : "");
+}
 
 /** 世界觀那句。她選的見面方式跟世界觀的預設不同時，這句只說住在哪裡，能不能見面照她選的寫。 */
 function viewLine(view: WorldView, meet: MeetMode): string {
@@ -184,7 +191,7 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
   const relLine = buildRelationshipLine(input.characterId, userName);
   if (relLine) lines.push(relLine);
   // 世界觀已說明見面狀況；只有使用者明確選了才補一句
-  const meetDesc = aiSelf || !ch?.meetMode ? "" : describeMeetMode(getMeetMode(input.characterId)) || (ch.meetMode === "yes" && view !== "same" && view !== "default" ? "可以實際見面" : "");
+  const meetDesc = chosenMeetDesc(ch);
   if (meetDesc) lines.push(`你們能不能見面：${meetDesc}`);
   // 隔著世界給不了真的錢（想像類 App 不套）
   if (!input.imaginative && !canSendRealMoney(input.characterId, s)) lines.push(crossWorldMoneyLine(userName, moneyGapText(input.characterId, s)));
@@ -276,11 +283,11 @@ export function buildAppRealWorldBlock(input: { characterId: string; characterNa
   }
 }
 
-function groupViewText(view: WorldView, userName: string): string {
+function groupViewText(view: WorldView, userName: string, meet: MeetMode): string {
   switch (view) {
     case "same": return `同世界，和${userName}在同一個現實世界`;
     case "same_far": return `遠距離，和${userName}同一個世界但分隔兩地`;
-    case "parallel": return `平行，在另一個真實世界，只靠手機和${userName}相通`;
+    case "parallel": return `平行，在另一個真實世界，${meet && meet !== "no" ? "平常" : "只"}靠手機和${userName}相通`;
     case "aware_fiction": return "架空，知道自己出自遊戲或動畫";
     default: return "";
   }
@@ -292,10 +299,12 @@ export type GroupRealWorldDeps = {
   /** 組裝用的現在（毫秒）；在未來時不帶天氣 */
   now?: number;
   realNow?: number;
+  /** 群聊線下：沒選見面方式的不另外寫「不能見面」 */
+  offline?: boolean;
 };
 
 /**
- * 群聊：每位成員一行所在地／天氣／世界觀。只讀設定與天氣快取，不連網；
+ * 群聊：每位成員一行所在地／天氣／世界觀／能不能見面。只讀設定與天氣快取，不連網；
  * 本體成員由本體段說明，這裡略過；什麼都沒設的成員不列。
  */
 export function buildRealWorldGroupBlock(members: Array<{ id: string; name: string }>, userName: string, deps: GroupRealWorldDeps = {}): string {
@@ -318,8 +327,12 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
       const w = readWeather(ch.city);
       if (w && isCurrent(w.fetchedAt, realNow)) parts.push(groupWeather(w));
     }
-    const viewText = groupViewText(view, who);
+    const viewText = groupViewText(view, who, ch.meetMode);
     if (viewText) parts.push(`世界觀 ${viewText}`);
+    // 平行、架空沒選：線上聊天當作不能見面（線下照舊見得到）
+    const unchosenApart = !deps.offline && !ch.meetMode && (view === "parallel" || view === "aware_fiction");
+    const meetDesc = unchosenApart ? describeMeetMode({ mode: "no", note: "" }) : chosenMeetDesc(ch);
+    if (meetDesc) parts.push(`能不能見面 ${meetDesc}`);
     if (!canSendRealMoney(m.id, s)) parts.push(`${moneyGapText(m.id, s)}，不能轉帳、發紅包或代付請求給${who}`);
     if (parts.length) lines.push(`${m.name}：${parts.join("；")}`);
   }
