@@ -1312,7 +1312,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                 })}
                                                             </div>
                                                             <span className="menu-desc">記憶與整理：整理長期記憶時一起參考這條（預設不帶）</span>
-                                                            <span className="menu-desc">只限打字：勾的私聊、群聊只在打字聊天時用，線下和通話不送</span>
+                                                            <span className="menu-desc">只限打字：私聊、群聊只在打字聊天時用，通話不送；線下只看有沒有勾「線下」</span>
                                                         </div>
 
                                                         <div className="flex flex-col gap-1">
