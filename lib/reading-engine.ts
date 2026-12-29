@@ -30,6 +30,7 @@ import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memo
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
+import { llmCutReason, noticeLlmCut } from "./llm-cut";
 import { DEFAULT_READING_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./bilingual-prompt-defaults";
 
 export type ReadingDiscussAction =
@@ -171,6 +172,7 @@ async function callReadingLLM(
     regexes?: RegexConfig[],
     appTags?: string[],
     userName?: string,
+    onCut?: () => void,
 ): Promise<string> {
     return sendLLMRequest(
         config,
@@ -178,7 +180,7 @@ async function callReadingLLM(
         messages,
         regexes ?? [],
         { characterName, userName },
-        { appId: "reading", appTags },
+        { appId: "reading", appTags, ...(onCut ? { onFinishReason: (reason: string | undefined) => { noticeLlmCut(reason, "reading"); if (llmCutReason(reason)) onCut(); } } : {}) },
     );
 }
 
@@ -412,6 +414,7 @@ export async function generateAnnotationBatch(
 
     const { input, apiConfig, preset } = resolved;
     const llmMessages = assemblePromptPayload(input);
+    let cut = false;
     const responseText = await callReadingLLM(
         apiConfig!,
         preset,
@@ -420,6 +423,7 @@ export async function generateAnnotationBatch(
         input.regexes,
         input.appTags,
         input.userIdentity?.name,
+        () => { cut = true; },
     );
     if (!responseText) throw new Error("API 返回空內容");
     // 等的時候角色刪掉了：這些批註沒有主人，不收
@@ -434,6 +438,8 @@ export async function generateAnnotationBatch(
         const relativeIndex = parseInt(match[1], 10) - 1;
         const content = cleanAnnotationText(match[2]);
         const target = targets[relativeIndex];
+        // 寫到長度上限才停：最後那則沒收尾、話也沒說完的不留（只有這一則時照留，不為了它再送一次）
+        if (cut && results.length > 0 && pattern.lastIndex >= responseText.trimEnd().length && !/[。！？!?…～~」』）)]$/.test(content)) continue;
         const repeated = results.some(item => item.content === content && item.chapterIndex === target?.chapterIndex && item.paragraphIndex === target?.paragraphIndex);
         if (content && target && !repeated && !skipped.includes(relativeIndex + 1)) {
             results.push({

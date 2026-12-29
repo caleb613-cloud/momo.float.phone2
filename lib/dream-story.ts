@@ -465,6 +465,9 @@ export async function generateDreamStoryTurn(page: DreamStory, action: DreamStor
   await kvReload(DREAM_STORIES_KEY);
   const stored = loadDreamStories().find(s => s.id === story.id);
   if (before && !stored) throw new Error(DREAM_GONE);
+  // 等的時候別的分頁已經醒了、或那段已經補完：不接在後面，免得醒了又繼續夢、結尾寫兩次
+  if (stored && action.kind !== "resume" && isDreamStoryEnded(stored) && !isDreamStoryEnded(story)) throw new Error("這場夢已經醒了，這次寫的沒有放進去");
+  if (stored && action.kind === "resume" && story.turns.at(-1)?.cut && !stored.turns[story.turns.length - 1]?.cut) throw new Error("這一段已經補完了，這次寫的沒有放進去");
   const turns: DreamStoryTurn[] = [...(stored ?? story).turns];
   if (action.kind === "resume") {
     // 接在斷掉的那段後面（同一段），斷點的標記換成這次的結果

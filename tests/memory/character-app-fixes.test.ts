@@ -122,6 +122,7 @@ test("合併：只套用自己改的；別處改的、新增的、刪掉的都�
     assert.deepEqual(store.mergeCharacterEdits([a], [{ ...a, briefPersona: undefined }], [copy(a, { briefPersona: "舊" })])[0].briefPersona, "舊", "沒改到的欄位不動");
     assert.equal(store.mergeCharacterEdits([{ ...a, briefPersona: "舊" }], [{ ...a, briefPersona: undefined }], [copy(a, { briefPersona: "舊" })])[0].briefPersona, undefined, "自己清掉的照清");
     assert.deepEqual(store.mergeCharacterEdits([a, b], [a, b], []), [a, b], "剛好讀不出來時不當成全刪了");
+    assert.deepEqual(store.mergeCharacterEdits([a, b], [a, b, mine], [], true).map(x => x.name), [mine.name], "BX02 別頁真的刪光了：只留剛加的，不把刪掉的帶回來");
 });
 
 function app(over: { deleting?: Promise<number>; exporting?: () => Promise<unknown> } = {}) {

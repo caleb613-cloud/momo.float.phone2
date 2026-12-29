@@ -215,6 +215,8 @@ test("邀約時間：寫壞的不拿半截用、話和卡片對不上不約、�
     assert.equal(invite({ message: "那天晚上八點見" })?.time, "20:00");
     assert.equal(invite({ when: "2024-03-01", message: "下午３點半見" })?.time, "15:30");
     assert.equal(readSpokenTime("明天下午３點半到"), "15:30");
+    assert.equal(readSpokenTime("上午 我們 19:30 見"), null, "CX08 上午和 19:30 對不上，不猜");
+    assert.equal(readSpokenTime("晚上 我們七點見"), "19:00"); assert.equal(readSpokenTime("早上，我們 19:30 見"), "19:30", "隔著標點的照舊不算");
 });
 
 test("平行世界沒另選見面方式：約線上的；等回答時關掉就不送", async () => {

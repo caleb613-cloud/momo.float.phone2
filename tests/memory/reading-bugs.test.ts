@@ -4,6 +4,7 @@ import { mountFile } from "./helpers/mount-file";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as clip from "../../lib/clip-text";
+import * as cuts from "../../lib/llm-cut";
 import * as wrap from "../../lib/reading-line-wrap";
 import * as engine from "../../lib/reading-engine";
 import * as parser from "../../lib/reading-parser";
@@ -395,4 +396,21 @@ test("打開閱讀：背景圖還在讀就離開，不留下沒回收的；沒�
         }, { URL: { createObjectURL: () => { made.push("x"); return "blob:x"; }, revokeObjectURL() {} } });
         view.render({ onClose() {} }); if (quit) view.leave(); slow.open(new Blob(["圖"])); await tick(); assert.equal(made.length, quit ? 0 : 1);
     }
+});
+
+test("RE106 批註寫到上限停在半句：最後那則不留，前面寫完的照收；有說完的、平常收尾的都不動", async () => {
+    const run = async (text: string, finish = "length") => {
+        const { id } = newChar(), said: string[] = [];
+        const lib = mountFile("lib/reading-engine.ts", "generateAnnotationBatch", {
+            "./clip-text": clip, "./chat-storage": chat, "./character-storage": chars, "./reading-storage": storage, "./settings-storage": settings, "./model-wrap": reply, "./llm-cut": { ...cuts, noticeLlmCut: (reason: string) => { said.push(reason); } },
+            "./memory-storage": { loadMemoryConfig: () => ({}) }, "./memory-injector": { formatCoreMemories: () => "", formatLongTermMemories: () => "" }, "./memory-service": { retrieveCoreMemoriesForPrompt: async () => [], retrieveMemoriesForPrompt: async () => [] },
+            "./short-term-assembler": { prepareShortTermContext: () => ({ recentBlocks: [], truncatedHistory: [], unifiedRecentItems: [] }) }, "./llm-prompt-assembler": { assemblePromptPayload: () => [] }, "./bilingual-prompt-defaults": { resolveBilingualPrompt: () => "" },
+            "./chat-engine": { sendLLMRequest: async (_: Any, __: Any, ___: Any, ____: Any, _____: Any, options: Any) => { options.onFinishReason(finish); return text; } },
+        }).out as typeof engine;
+        const got = await lib.generateAnnotationBatch(book() as Any, "一", [0, 1].map(paragraphIndex => ({ chapterIndex: 0, paragraphIndex, text: "河邊" })) as Any, [], id);
+        assert.deepEqual(said, [finish], "內容可能不完整的提醒照舊"); return got.map(item => item.content);
+    };
+    assert.deepEqual(await run("[批註:1]霧很好看。[/批註]\n[批註:2]我們說好在"), ["霧很好看。"]);
+    assert.deepEqual(await run("[批註:1]霧很好看。[/批註]\n[批註:2]我們說好了。"), ["霧很好看。", "我們說好了。"]);
+    assert.deepEqual(await run("[批註:1]霧很好看[/批註]\n[批註:2]再走一段", "stop"), ["霧很好看", "再走一段"]); assert.deepEqual(await run("[批註:1]我們說好在"), ["我們說好在"]);
 });

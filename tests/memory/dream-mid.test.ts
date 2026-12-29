@@ -181,3 +181,15 @@ test("兩指按下又放開：不會跳出長按選單", () => {
         part.onPointerDown({ clientX: 1, clientY: 1 }); assert.equal(waits.size, 1); part.onPointerDown({ clientX: 9, clientY: 9, isPrimary: false }); part.onPointerUp({}); assert.equal(waits.size, 0);
     } finally { [win.setTimeout, win.clearTimeout] = before; }
 });
+
+test("DZ02～04 等的時候別的分頁已經醒了、或那段已經補完：晚到的不接在後面；沒有變就照常", async () => {
+    const { id } = newChar(), base = sample(id, "other", [turn("走到河邊")]); let during = () => {};
+    setModel(() => { during(); return LONG; });
+    for (const kind of ["continue", "wake"] as const) {
+        dream.saveDreamStory(base); during = () => dream.saveDreamStory({ ...base, turns: [...base.turns, turn("他醒了", "wake")] });
+        await assert.rejects(dream.generateDreamStoryTurn(base, { kind }), /已經醒了/); assert.deepEqual(dream.loadDreamStories().find(s => s.id === "other")!.turns.map(t => t.role), ["char", "wake"]);
+    }
+    const cut = sample(id, "cut", [turn("打開門後", "char", { cut: "length" })]); dream.saveDreamStory(cut); during = () => dream.saveDreamStory({ ...cut, turns: [turn("打開門後夢就結束了。")] });
+    await assert.rejects(dream.generateDreamStoryTurn(cut, { kind: "resume" }), /已經補完/); assert.equal(dream.loadDreamStories().find(s => s.id === "cut")!.turns[0].text, "打開門後夢就結束了。");
+    during = () => {}; dream.saveDreamStory(cut); assert.ok((await dream.generateDreamStoryTurn(cut, { kind: "resume" })).turns[0].text.includes("雨停")); dream.saveDreamStory(base); assert.equal((await dream.generateDreamStoryTurn(base, { kind: "wake" })).turns.length, 2);
+});
