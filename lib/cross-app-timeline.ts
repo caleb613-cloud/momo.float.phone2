@@ -6,6 +6,7 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { readDwellingLayoutCache } from "./dwelling-storage";
 import { loadLinkedThreadsPosts, loadThreadsAuth } from "./threads-client";
+import { readableNewsText } from "./hot-news-text";
 
 export type CrossAppSource = "threads" | "music" | "dwelling" | "hotnews";
 
@@ -168,22 +169,39 @@ export function recordHotNewsRead(item: { link: string; title: string; sourceNam
     try {
         const list = readKvArray<HotNewsRead>(HOT_NEWS_READS_KEY);
         const ms = Date.parse(readAt);
-        if (list.some(r => r.link === item.link && ms - Date.parse(r.at) < 60 * 60 * 1000)) return;
+        // 手機時間往回調過：時間在後面的舊紀錄不擋這次
+        const recent = list.find(r => r?.link === item.link && ms >= Date.parse(r.at) && ms - Date.parse(r.at) < 60 * 60 * 1000);
+        if (recent) {
+            // 一小時內再點同一則不多記，但標題更正過就換成新的
+            if (recent.title !== item.title) {
+                kvSet(HOT_NEWS_READS_KEY, JSON.stringify(list.map(r => r === recent ? { ...r, title: item.title, sourceName: item.sourceName || undefined } : r)));
+            }
+            return;
+        }
         const next = [{ link: item.link, title: item.title, sourceName: item.sourceName || undefined, at: readAt }, ...list].slice(0, HOT_NEWS_READS_MAX);
         kvSet(HOT_NEWS_READS_KEY, JSON.stringify(next));
     } catch { /* 記錄失敗不影響開新聞 */ }
 }
 
+/** 跟 clip 一樣長，但不把表情切成半個 */
+function clipHotNews(value: string): string {
+    const text = value.replace(/\s+/g, " ").trim();
+    return text.length > SUMMARY_MAX ? `${text.slice(0, SUMMARY_MAX - 1).replace(/[\ud800-\udbff]$/, "")}…` : text;
+}
+
 function loadHotNewsItems(userName: string, cutoffMs: number): CrossAppItem[] {
     return readKvArray<HotNewsRead>(HOT_NEWS_READS_KEY)
         .filter(r => r && r.link && r.title && Date.parse(r.at) >= cutoffMs)
+        // 角色看到的字跟畫面上一致
+        .map(r => ({ ...r, title: readableNewsText(r.title), sourceName: readableNewsText(r.sourceName) }))
+        .filter(r => r.title)
         // 同一刻點開兩則：晚記的那則加上連結，編號才不會一樣
         .map((r, i, all) => ({
             id: all.some((other, j) => j > i && other.at === r.at) ? `hotnews_${r.at}_${r.link}` : `hotnews_${r.at}`,
             source: "hotnews" as const,
             label: CROSS_APP_LABELS.hotnews,
             timestamp: new Date(r.at).toISOString(),
-            summary: clip(`${userName}看了新聞：「${r.title}」${r.sourceName ? `（${r.sourceName}）` : ""}`),
+            summary: clipHotNews(`${userName}看了新聞：「${r.title}」${r.sourceName ? `（${r.sourceName}）` : ""}`),
         }));
 }
 
