@@ -83,8 +83,9 @@ async function resolveDiaryEntryGeneration(
   // 等的時候收回的話、刪掉的日記：近況照現在的重讀一次
   const recent = prepareShortTermContext(character.id, "diary", { history: [] });
   // 找記憶的時候刪掉的那篇不給他看；日期寫在以後的也不當成以前的事
-  const still = new Set(loadDiaryEntries().map(entry => entry.id)), soon = Date.now() + 60 * 60 * 1000;
-  const past = entries.filter(entry => entry.characterId === character.id && (still.has(entry.id) || !stored.has(entry.id)) && !(Date.parse(entry.createdAt) > soon));
+  const still = new Map(loadDiaryEntries().map(entry => [entry.id, entry])), soon = Date.now() + 60 * 60 * 1000;
+  // 等的時候改過的，帶改好的那份
+  const past = entries.map(entry => still.get(entry.id) ?? entry).filter(entry => entry.characterId === character.id && (still.has(entry.id) || !stored.has(entry.id)) && !(Date.parse(entry.createdAt) > soon));
 
   const messages = assemblePromptPayload({
     character,
@@ -97,7 +98,7 @@ async function resolveDiaryEntryGeneration(
     appTags: ["diary", "entries"],
     longTermMemories: formatLongTermMemories(memories),
     coreMemories: formatCoreMemories(coreMemories),
-    worldBookActivationContext: prepared.wbActivationContext,
+    worldBookActivationContext: recent.wbActivationContext,
     recentBlocks: recent.recentBlocks,
     unifiedRecentItems: recent.unifiedRecentItems,
     diaryEntryContext: formatDiaryEntryContext(past),

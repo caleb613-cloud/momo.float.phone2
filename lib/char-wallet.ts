@@ -193,7 +193,7 @@ export async function settleCharWalletSchedule(characterId: string, now: Date = 
     if (!cur.enabled || cur.balance == null || isCharacterGone(characterId)) return;
     // 等的時候行程刪掉、改期、改成別的事，或錢包關掉又打開、已經略過的：不扣，改過的下次照新的估
     const today = new Map(loadTodayItems(characterId, now, tz).map(item => [item.id, item]));
-    const unchanged = (item: (typeof asked)[number]) => { const live = today.get(item.id); return !!live && live.startTime === item.startTime && live.endTime === item.endTime && live.title === item.title; };
+    const unchanged = (item: (typeof asked)[number]) => { const live = today.get(item.id); return !!live && live.startTime === item.startTime && live.endTime === item.endTime && live.title === item.title && (live.location ?? "") === (item.location ?? "") && (live.detail ?? "") === (item.detail ?? ""); };
     const open = asked.filter(item => unchanged(item) && !cur.settledItemIds.includes(item.id));
     const openIds = new Set(open.map(item => item.id));
     const booked = entries.filter(entry => openIds.has(entry.itemId)).map(({ itemId: _id, ...entry }) => entry);

@@ -264,3 +264,34 @@ test("時間軸：換日光節約那天不重複、不少一天", () => {
     assert.deepEqual([add("2024-11-03", 1), add("2024-03-11", -1), add("2024-03-09", 2)], ["2024-11-04", "2024-03-10", "2024-03-11"]);
   } finally { process.env.TZ = old ?? "Asia/Taipei"; }
 });
+
+// ── 查錯高項 CX01、02、03、05 ──
+const LATER = "2024-03-04";
+test("兩週有同一個編號：改、刪第二週的，第一週的不動；搬到第一週兩筆都留；搬走或刪掉的照舊處理", async () => {
+  const twins = async () => { put(a, [item({ title: "第一週" })]); put(a, [item({ title: "第二週", date: LATER })], LATER); const app = await page(); app.pick("阿生");
+    const copy = [...(app.of("itemsByDate").itemsByDate as Map<string, CalendarScheduleItem[]>).values()].flat().find(x => x.date === LATER)!; app.of("onEditItem").onEditItem(copy);
+    const form = () => app.draw().find(n => "draft" in n.props)!.props; return { ...app, form, change: (over: object) => form().onChange({ ...form().draft, ...over }) }; };
+  const titles = () => [WEEK, LATER].map(week => list(a, week).map(x => x.title));
+  let app = await twins(); app.change({ title: "改過" }); app.form().onSave(); assert.deepEqual(titles(), [["第一週"], ["改過"]]);
+  app = await twins(); app.form().onDelete(); app.press("確認刪除"); assert.deepEqual(titles(), [["第一週"], []]);
+  app = await twins(); app.change({ date: NEXT, endDate: NEXT }); app.form().onSave(); assert.deepEqual(titles(), [["第一週", "第二週"], []]); assert.equal(new Set(list(a).map(x => x.id)).size, 2);
+  app = await twins(); put(a, [], LATER); app.form().onSave(); assert.deepEqual(titles(), [["第一週"], []]); assert.match(app.notices.at(-1)!, /已經在別處刪掉/);
+  put(a, []); put(a, [item({ title: "只有一筆", date: LATER })], LATER); const one = await page(); one.pick("阿生"); const form = one.edit("m");
+  put(a, [], LATER); put(a, [item({ title: "只有一筆", date: LATER })], "2024-03-11"); form()!.onSave(); assert.deepEqual([list(a, LATER).length, list(a, "2024-03-11").length], [1, 0], "打開之後搬到別週的還找得到");
+});
+
+test("睡到隔天、隔天那行寫到一半就斷：隔天原本的晚餐留著，也算還沒排；寫完整的照換", () => {
+  const dinner = item({ id: "d", date: NEXT, title: "晚餐", startTime: "18:00", endTime: "19:00" }), night = row(DAY, "22:00", "07:00", "睡覺");
+  for (const broken of [`${NEXT}|週五|`, `${NEXT}|週五|09:00|`, `${NEXT}|週五|九點|十點|家|🍎|看書`]) {
+    put(a, [dinner]); const saved = engine.saveScheduleText(a, WEEK, [DAY, NEXT], `${night}\n${broken}`, true);
+    assert.ok(list(a).some(x => x.title === "晚餐"), broken); assert.ok(saved.incomplete.includes(NEXT)); assert.ok(list(a).some(x => x.date === DAY && x.title === "睡覺"));
+  }
+  put(a, [dinner]); engine.saveScheduleText(a, WEEK, [DAY, NEXT], `${night}\n${row(NEXT, "10:00", "22:00", "看展")}\n【排完】`, false);
+  assert.deepEqual(list(a).filter(x => x.date === NEXT).map(x => x.title), ["睡覺", "看展"]);
+});
+
+test("名字只有一個字：她的私事不進幾個角色共用的提示；月底、這個月的照寫", async () => {
+  asUser("月"); const text = async (thread: string) => { threads.saveScheduleThreads(a, "2024-02-28", [thread]); sent = []; reply = () => "【排完】"; await batch.generateScheduleBatches([a, b], WEEK); return sent.join("\n"); };
+  for (const secret of ["月的私人診斷結果", "整理月的診斷結果", "陪診：月生病了", "月"]) assert.ok(!(await text(secret)).includes(`還沒做完的事：${secret}`), secret);
+  for (const plain of ["月底交報告", "整理這個月的帳", "整理10月的帳", "看月亮"]) assert.ok((await text(plain)).includes(`還沒做完的事：${plain}`), plain);
+});

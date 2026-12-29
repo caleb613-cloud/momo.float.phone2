@@ -241,3 +241,13 @@ test("雲端回覆：刪除收到看不懂的不算成功；買到但沒有餘�
     reply('{"ok":false,"error":"沒有"}', 404); await assert.rejects(client.fetchBlackMarketTheater("a"), (error: unknown) => error instanceof client.BlackMarketRequestError && error.status === 404);
   } finally { globalThis.fetch = before; }
 });
+
+test("負號寫法不同、只有件數、逗號位置不對：結帳和代付都擋下，不扣錢；看得懂的照原價", () => {
+  for (const [label, why] of [["NT$−8", /負的/], ["NT$−８", /負的/], ["2 入，價格未定", /沒有寫價格/], ["一盒 12 入", /沒有寫價格/], ["500ml", /沒有寫價格/], ["NT$1,20", /看不懂/], ["12,34 元", /看不懂/]] as const) {
+    const ui = store([item(), item("神祕箱", label)]); ui.buy(); assert.equal(mine(), 1000, label); assert.equal(orders().length, 0); assert.ok(ui.all().some(n => why.test(text(n))), label);
+    const ask = store([item("神祕箱", label)]); ask.ask(); assert.equal(cards().length, 0, label);
+  }
+  for (const [label, amount] of [["NT$1,290", 1290], ["NT$12,345.5", 12345.5], ["1,234,567", 1234567], ["NT$290 2 入", 290], ["2 入 NT$290", 290], ["3 組 299 元", 299], ["120", 120], ["＄２９０", 290], ["12.5元", 12.5], ["免費", 0], ["免費 2 入", 0], ["¥28.8", 28.8]] as const) {
+    assert.equal(price.shoppingAmountOf(label), amount, label); assert.equal(price.unpayableItemNote([{ title: "杯子", priceLabel: label }]), "", label);
+  }
+});
