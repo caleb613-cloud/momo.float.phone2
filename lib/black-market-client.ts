@@ -69,8 +69,8 @@ async function fetchJson<T>(input: RequestInfo | URL, init?: RequestInit): Promi
 
 export async function fetchBlackMarketTheaters(): Promise<BlackMarketTheaterTemplate[]> {
   const data = await fetchJson<BlackMarketListResponse>("/api/black-market/theaters", { cache: "no-store" });
-  // 還沒建好、或回來的不是清單：不是「市場是空的」
-  if (data.setupRequired) throw new Error(serverErrorText(data.error));
+  // 沒設雲端市場的照舊是空的，不每次打開都跳提示；回來的不是清單才算沒讀到
+  if (data.setupRequired) return [];
   if (!Array.isArray(data.theaters)) throw new Error("沒有收到市場清單，再試一次");
   return data.theaters;
 }

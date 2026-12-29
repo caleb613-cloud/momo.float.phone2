@@ -363,10 +363,10 @@ test("錢包同步中：要付的先按不了，免費的照領；買的時候�
   const later = await market(); later.press("暗櫃"); later.press("介紹"); assert.ok(later.all().some(n => n.props["aria-label"] === "夜間檔案預覽"));
 });
 
-test("市場還沒建好、清單壞掉都不當成空的；買過 201 份都恢復", async () => {
+test("沒設雲端市場的照舊是空的；清單壞掉不當成空的；買過 201 份都恢復", async () => {
   const before = globalThis.fetch, reply = (body: string) => { globalThis.fetch = (async () => new Response(body)) as typeof fetch; };
   try {
-    reply('{"ok":true,"theaters":[],"setupRequired":true,"error":"共享表還沒建立"}'); await assert.rejects(client.fetchBlackMarketTheaters(), /還沒建立/);
+    reply('{"ok":true,"theaters":[],"setupRequired":true,"error":"共享表還沒建立"}'); assert.deepEqual(await client.fetchBlackMarketTheaters(), []);
     reply("<html>"); await assert.rejects(client.fetchPurchasedBlackMarketTheatersCloud(), /沒有收到/); reply('{"ok":true,"theaters":[]}'); assert.deepEqual(await client.fetchBlackMarketTheaters(), []);
   } finally { globalThis.fetch = before; }
   const rows = Array.from({ length: 201 }, (_, i) => ({ theater_id: `t${i}`, template_snapshot: play(`t${i}`) })); let asked = 0;
