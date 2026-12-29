@@ -57,6 +57,8 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
     const [sending, setSending] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
     const offsetRef = useRef(0);
+    /** 這次送出成功、畫面先補上的那幾則 */
+    const ownRef = useRef<NeteaseComment[]>([]);
     const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const showToast = useCallback((text: string) => {
@@ -71,11 +73,14 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
         let cancelled = false;
         setLoading(true);
         offsetRef.current = 0;
+        ownRef.current = [];
         getSongCommentPage(songId, 0, PAGE_SIZE, resType).then(page => {
             if (cancelled) return;
+            // 還在載入時送出的：回來的這份沒有就接在前面
+            const own = ownRef.current.filter(mine => !page.comments.some(c => c.content === mine.content));
             setHotComments(page.hotComments);
-            setComments(page.comments);
-            setTotal(page.total);
+            setComments([...own, ...page.comments]);
+            setTotal(page.total + own.length);
             setHasMore(page.hasMore);
             offsetRef.current = page.comments.length;
             setLoading(false);
@@ -87,6 +92,11 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
         if (loadingMore || !hasMore) return;
         setLoadingMore(true);
         const page = await getSongCommentPage(songId, offsetRef.current, PAGE_SIZE, resType);
+        if (page.failed) {
+            setLoadingMore(false);
+            showToast("沒載入成功，再按一次");
+            return;
+        }
         setComments(prev => {
             const seen = new Set(prev.map(c => c.id));
             return [...prev, ...page.comments.filter(c => !seen.has(c.id))];
@@ -94,7 +104,7 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
         offsetRef.current += page.comments.length;
         setHasMore(page.hasMore);
         setLoadingMore(false);
-    }, [songId, loadingMore, hasMore, resType]);
+    }, [songId, loadingMore, hasMore, resType, showToast]);
 
     const handleSend = useCallback(async () => {
         const content = draft.trim();
@@ -104,9 +114,10 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
         setSending(false);
         showToast(result.message);
         if (result.ok) {
-            setDraft("");
+            // 等的時候接著打的下一則留著
+            setDraft(current => current.startsWith(draft) ? current.slice(draft.length).trimStart() : current);
             // Optimistic prepend to the latest list
-            setComments(prev => [{
+            const mine: NeteaseComment = {
                 id: -Date.now(),
                 userName: "我",
                 content,
@@ -114,7 +125,9 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
                 time: Date.now(),
                 ipLocation: "",
                 replyCount: 0,
-            }, ...prev]);
+            };
+            ownRef.current = [mine, ...ownRef.current];
+            setComments(prev => [mine, ...prev]);
             setTotal(prev => prev + 1);
         }
     }, [draft, sending, songId, resType, showToast]);

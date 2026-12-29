@@ -94,7 +94,7 @@ export async function saveTrack(track: MusicTrack, audioBlob: Blob): Promise<voi
 
 export async function deleteTrack(trackId: string): Promise<void> {
     const db = await openDb();
-    if (!db) return;
+    if (!db) throw new Error("手機的資料庫暫時連不上，歌曲沒刪掉，再試一次");
     const tx = db.transaction([META_STORE, AUDIO_STORE], "readwrite");
     tx.objectStore(META_STORE).delete(trackId);
     tx.objectStore(AUDIO_STORE).delete(trackId);
@@ -113,19 +113,29 @@ export async function getAudioBlob(trackId: string): Promise<Blob | null> {
     return blob instanceof Blob ? blob : null;
 }
 
-export async function updateTrackMeta(trackId: string, updates: Partial<MusicTrack>): Promise<void> {
+/** 這首有沒有按過喜歡（播放佇列裡的是當時的複本，要讀存著的） */
+export async function isTrackLiked(trackId: string): Promise<boolean> {
     const db = await openDb();
-    if (!db) return;
+    if (!db) return false;
+    const track: MusicTrack | undefined = await runRequest(db.transaction(META_STORE, "readonly").objectStore(META_STORE).get(trackId));
+    return track?.liked === true;
+}
+
+/** 回傳有沒有真的存進去 */
+export async function updateTrackMeta(trackId: string, updates: Partial<MusicTrack>): Promise<boolean> {
+    const db = await openDb();
+    if (!db) return false;
     const tx = db.transaction(META_STORE, "readwrite");
     const store = tx.objectStore(META_STORE);
     const existing: MusicTrack | undefined = await runRequest(store.get(trackId));
-    if (!existing) return;
+    if (!existing) return false;
     store.put({ ...existing, ...updates, id: trackId });
     await new Promise<void>((res, rej) => {
         tx.oncomplete = () => res();
         tx.onerror = () => rej(tx.error);
         tx.onabort = () => rej(tx.error ?? new Error("寫入中止"));
     });
+    return true;
 }
 
 export async function markTrackPlayed(trackId: string, playedAt = new Date().toISOString()): Promise<void> {

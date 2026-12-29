@@ -9,7 +9,7 @@ import {
     generateTrackId, parseFilename, getAudioDuration,
     type MusicTrack,
 } from "@/lib/music-storage";
-import { buildPlayQueue } from "@/lib/music-queue";
+import { buildPlayQueue, playTurnPassed, takePlayTurn } from "@/lib/music-queue";
 import { noticeSaveError } from "@/lib/storage-health";
 import { Pause, Play } from "lucide-react";
 import { useMusicControls, useMusicPlayer, type MusicControlsValue } from "@/lib/music-context";
@@ -91,11 +91,13 @@ export default function MusicApp({ onClose }: Props) {
 
     const refreshPlaylists = () => {
         const run = ++playlistsRunRef.current;
-        getUserPlaylists().then(p => {
+        // 連不上會走 catch、留著原本看得到的；真的一張都沒有，存著的舊歌單也清掉
+        getUserPlaylists({ throwOnError: true }).then(p => {
             if (run !== playlistsRunRef.current) return;
             setPlaylists(p);
             setPlaylistsLoading(false);
             if (p.length > 0) kvSet("music-playlists-cache", JSON.stringify(p));
+            else kvRemove("music-playlists-cache");
         }).catch(() => { if (run === playlistsRunRef.current) setPlaylistsLoading(false); });
     };
 
@@ -205,7 +207,12 @@ export default function MusicApp({ onClose }: Props) {
 
     const handleDelete = async (trackId: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        await deleteTrack(trackId);
+        try {
+            await deleteTrack(trackId);
+        } catch (err) {
+            noticeSaveError(err, "刪除");
+            return;
+        }
         setTracks(prev => prev.filter(t => t.id !== trackId));
         if (player.currentTrack?.id === trackId) player.stop();
         player.removeFromQueue(trackId);
@@ -226,14 +233,17 @@ export default function MusicApp({ onClose }: Props) {
     /** Play a Netease song. list＝畫面上的清單，整份當佇列；沒有清單（動態）才只加這一首 */
     const handlePlayNetease = useCallback(async (result: NeteaseSearchResult, list?: NeteaseSearchResult[]) => {
         const trackId = `netease_${result.id}`;
+        const turn = takePlayTurn();
         beginMusicLoadingToast(trackId);
         const info = await getNeteasePlayInfo(result.id);
+        if (playTurnPassed(turn)) return;
         if (!info.url) {
             showMusicToast(info.reason || "載入失敗，請稍後重試", 2600);
             return;
         }
         const detail = await getNeteaseSongDetail(result.id);
         const lyrics = await getNeteaseLyrics(result.id);
+        if (playTurnPassed(turn)) return;
         const track = toMusicTrack(result, { lyrics, coverUrl: detail?.coverUrl, name: detail?.name, artists: detail?.artists });
         if (list) {
             player.setQueue(buildPlayQueue(list.map(r => toMusicTrack(r)), track));
@@ -247,15 +257,14 @@ export default function MusicApp({ onClose }: Props) {
     /** Play all tracks from a playlist — replace queue */
     const handlePlayAllNetease = useCallback(async (results: NeteaseSearchResult[]) => {
         if (results.length === 0) return;
-        const queue = results.map(r => toMusicTrack(r));
-        player.setQueue(queue);
-
+        const turn = takePlayTurn();
         beginMusicLoadingToast(`netease_${results[0].id}`);
         let playable: { song: NeteaseSearchResult; url: string; index: number; trial: boolean } | null = null;
         let firstReason = "";
         for (let i = 0; i < results.length; i++) {
             const song = results[i];
             const info = await getNeteasePlayInfo(song.id);
+            if (playTurnPassed(turn)) return;
             if (info.url) {
                 playable = { song, url: info.url, index: i, trial: info.trial };
                 break;
@@ -271,9 +280,12 @@ export default function MusicApp({ onClose }: Props) {
         beginMusicLoadingToast(`netease_${playable.song.id}`);
         const detail = await getNeteaseSongDetail(playable.song.id);
         const lyrics = await getNeteaseLyrics(playable.song.id);
+        if (playTurnPassed(turn)) return;
         const track = toMusicTrack(playable.song, { lyrics, coverUrl: detail?.coverUrl, name: detail?.name, artists: detail?.artists });
+        // 有歌可播才換掉原本的佇列；歌單超過上限時，正在播的這首一定在裡面
+        player.setQueue(buildPlayQueue(results.map(r => toMusicTrack(r)), track));
         player.playUrl(playable.url, track);
-        if (playable.index > 0) showMusicToast(`已跳過 ${playable.index} 首不可播放歌曲`);
+        if (playable.index > 0) showMusicToast(`已跳過 ${playable.index} 首不可播放歌曲${playable.trial ? "，目前播放 30 秒試聽" : ""}`, playable.trial ? 2600 : 2000);
         else if (playable.trial) showMusicToast("VIP 歌曲，目前播放 30 秒試聽", 2600);
     }, [beginMusicLoadingToast, player, showMusicToast, toMusicTrack]);
 
@@ -306,6 +318,10 @@ export default function MusicApp({ onClose }: Props) {
         }
     };
 
+    // 切到別的分頁時，開著的歌單和每日推薦不在畫面上：標題和返回都照看得到的
+    const dailyOpen = Boolean(dailyView) && tab === "recommend";
+    const playlistOpen = Boolean(activePlaylist) && (tab === "recommend" || tab === "mine");
+
     return (
         <div className="music-app" data-own-accent={ownAccent ? "" : undefined} style={appBgStyle(bgCfg)} {...(player.currentTrack ? { "data-nowbar": "" } : {})}>
             {customCss && <SessionCustomCSS css={customCss} scope=".music-app" />}
@@ -326,8 +342,8 @@ export default function MusicApp({ onClose }: Props) {
             <div className="music-header">
                 <div className="music-header-left">
                     <button className="music-header-action" onClick={() => {
-                        if (dailyView) { setDailyView(null); }
-                        else if (activePlaylist) { setActivePlaylist(null); }
+                        if (dailyOpen) { setDailyView(null); }
+                        else if (playlistOpen) { setActivePlaylist(null); }
                         else { onClose(); }
                     }} title="返回" aria-label="返回">
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
@@ -336,7 +352,7 @@ export default function MusicApp({ onClose }: Props) {
                     </button>
                 </div>
                 <div className="music-header-title">
-                    {dailyView ? "每日推薦" : activePlaylist && tab === "recommend" ? "歌單詳情" : tab === "recommend" ? "" : tab === "search" ? "搜尋" : tab === "mine" ? "我的" : "裝置上的音樂"}
+                    {dailyOpen ? "每日推薦" : activePlaylist && tab === "recommend" ? "歌單詳情" : tab === "recommend" ? "" : tab === "search" ? "搜尋" : tab === "mine" ? "我的" : "裝置上的音樂"}
                 </div>
                 <div className="music-header-right">
                     <button className="music-header-action" onClick={() => setShowSettings(true)} title="設定" aria-label="設定">
@@ -1276,30 +1292,30 @@ function OnlineSearchTab({ initialQuery, player, formatTime, onPlayNetease }: {
     const [results, setResults] = useState<NeteaseSearchResult[]>([]);
     const [searching, setSearching] = useState(Boolean(initialQuery));
     const [searchedFor, setSearchedFor] = useState("");
+    const [failed, setFailed] = useState(false);
+    const searchRunRef = useRef(0);
 
-    const doSearch = async () => {
-        const keyword = query.trim();
-        if (!keyword) return;
+    const search = async (keyword: string) => {
+        // 只收最後一次搜尋的結果
+        const run = ++searchRunRef.current;
         setSearching(true);
-        try {
-            const r = await searchNetease(keyword);
-            setResults(r);
-            setSearchedFor(keyword);
-        } catch { /* ignore */ }
+        const r = await searchNetease(keyword, 20, { throwOnError: true }).catch(() => null);
+        if (run !== searchRunRef.current) return;
+        setFailed(!r);
+        setResults(r ?? []);
+        setSearchedFor(keyword);
         setSearching(false);
+    };
+    const doSearch = () => {
+        const keyword = query.trim();
+        if (keyword) void search(keyword);
     };
 
     // 從熱搜進來：先列出結果，要聽哪一首自己點
     useEffect(() => {
-        if (!initialQuery) return;
-        let cancelled = false;
-        void searchNetease(initialQuery).then(r => {
-            if (cancelled) return;
-            setResults(r);
-            setSearchedFor(initialQuery);
-            setSearching(false);
-        });
-        return () => { cancelled = true; };
+        if (initialQuery) void search(initialQuery);
+        return () => { searchRunRef.current += 1; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [initialQuery]);
 
     return (
@@ -1347,7 +1363,7 @@ function OnlineSearchTab({ initialQuery, player, formatTime, onPlayNetease }: {
                     <div className="music-empty-icon">
                         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
                     </div>
-                    <div className="music-empty-text">{searchedFor ? `找不到「${searchedFor}」` : "搜尋網易雲音樂"}</div>
+                    <div className="music-empty-text">{failed ? "連不上音樂服務，再試一次" : searchedFor ? `找不到「${searchedFor}」` : "搜尋網易雲音樂"}</div>
                 </div>
             )}
         </div>
@@ -1373,9 +1389,12 @@ function PlaylistsTab({ player, formatTime, onPlayNetease, onPlayAll, activePlay
     const [subDelta, setSubDelta] = useState(0);
     const [subscribing, setSubscribing] = useState(false);
     const [showComments, setShowComments] = useState(false);
+    /** 打開這張歌單之後她按的收藏：比較早送出的查詢晚回來時，照她按的 */
+    const collectedRef = useRef<boolean | null>(null);
 
     // Fetch rich playlist meta (play count / tags / description)
     useEffect(() => {
+        collectedRef.current = null;
         setShowComments(false);
         setSubDelta(0);
         setIsSubscribed(false);
@@ -1392,22 +1411,29 @@ function PlaylistsTab({ player, formatTime, onPlayNetease, onPlayAll, activePlay
         }
         getPlaylistDetail(activePlaylist.id).then(d => {
             if (cancelled || !d) return;
+            const collected = collectedRef.current;
             setDetail(d);
-            setIsSubscribed(!!d.subscribed);
-            setSubDelta(0);
-            writeMusicCache(cacheKey, d);
+            if (collected === null) {
+                setIsSubscribed(!!d.subscribed);
+                setSubDelta(0);
+            }
+            writeMusicCache(cacheKey, collected === null ? d : { ...d, subscribed: collected });
         });
         return () => { cancelled = true; };
     }, [activePlaylist]);
 
+    const shownIdRef = useRef<number | undefined>(undefined);
+    shownIdRef.current = activePlaylist?.id;
     const handleCollect = async () => {
         if (!activePlaylist || subscribing) return;
         const next = !isSubscribed;
+        const forId = activePlaylist.id;
         setSubscribing(true);
-        const result = await subscribePlaylist(activePlaylist.id, next);
+        const result = await subscribePlaylist(forId, next);
         setSubscribing(false);
         onToast(result.message);
-        if (result.ok) {
+        if (result.ok && shownIdRef.current === forId) {
+            collectedRef.current = next;
             setIsSubscribed(next);
             setSubDelta(d => d + (next ? 1 : -1));
         }
@@ -1422,19 +1448,24 @@ function PlaylistsTab({ player, formatTime, onPlayNetease, onPlayAll, activePlay
 
         let cancelled = false;
         const cacheKey = `music-playlist-tracks-${activePlaylist.id}`;
+        let shown = false;
         try {
             const cached = kvGet(cacheKey);
-            if (cached) { setTracks(JSON.parse(cached)); setLoadingTracks(false); }
+            if (cached) { setTracks(JSON.parse(cached)); setLoadingTracks(false); shown = true; }
             else { setLoadingTracks(true); }
         } catch { setLoadingTracks(true); }
 
-        getPlaylistTracks(activePlaylist.id).then((nextTracks) => {
+        getPlaylistTracks(activePlaylist.id, { throwOnError: true }).then((nextTracks) => {
             if (cancelled) return;
             setTracks(nextTracks);
             setLoadingTracks(false);
             if (nextTracks.length > 0) kvSet(cacheKey, JSON.stringify(nextTracks));
+            else kvRemove(cacheKey);
         }).catch(() => {
-            if (!cancelled) setLoadingTracks(false);
+            if (cancelled) return;
+            // 存著的還看得到就留著
+            setLoadingTracks(false);
+            if (!shown) onToast("連不上音樂服務，稍後再打開");
         });
 
         return () => { cancelled = true; };
@@ -1642,15 +1673,18 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
         applyBg({ ...bg, playerMode: mode });
     };
 
+    const accountRef = useRef(0);
     // Check login status on mount when API is configured
     useEffect(() => {
-        const base = config.baseUrl.trim();
-        if (!base) return;
+        const base = config.baseUrl.trim(), account = accountRef.current;
+        if (!base) { setLoginNickname(null); return; }
+        let cancelled = false;
         checkLoginStatus(base).then(s => {
-            if (s.loggedIn && s.nickname) {
-                setLoginNickname(s.nickname);
-            }
+            // 換了網址、剛登入或登出：之前問的那次不算
+            if (cancelled || account !== accountRef.current) return;
+            setLoginNickname(s.loggedIn && s.nickname ? s.nickname : null);
         });
+        return () => { cancelled = true; };
     }, [config.baseUrl]);
 
     // Cleanup polling on unmount
@@ -1696,11 +1730,15 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
         setQrStatus("請用網易雲音樂 App 掃碼");
         setQrPolling(true);
 
+        let missed = 0;
         pollRef.current = setInterval(async () => {
             const res = await checkQrStatus(base, key);
             if (run !== loginRunRef.current) return;
+            const wasMissing = missed >= 3;
+            missed = res.code === 0 ? missed + 1 : 0;
             if (res.code === 803) {
                 loginRunRef.current += 1;
+                accountRef.current += 1;
                 forgetMusicAccount();
                 // Authorized — save auth cookie for subsequent API calls
                 if (res.cookie) saveNeteaseCookie(res.cookie);
@@ -1716,10 +1754,15 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
             } else if (res.code === 802) {
                 setQrStatus("已掃碼，請在手機上確認");
             } else if (res.code === 800) {
+                loginRunRef.current += 1;
                 if (pollRef.current) clearInterval(pollRef.current);
                 setQrPolling(false);
                 setQrImg(null);
                 setQrStatus("QR Code 已過期，請重新取得");
+            } else if (missed === 3) {
+                setQrStatus("連不上音樂服務，登入還沒成功，恢復連線後會接著等");
+            } else if (wasMissing && res.code) {
+                setQrStatus("請用網易雲音樂 App 掃碼");
             }
             // 801 = waiting, do nothing
         }, 2000);
@@ -1727,6 +1770,7 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
 
     const handleLogout = () => {
         loginRunRef.current += 1;
+        accountRef.current += 1;
         if (pollRef.current) clearInterval(pollRef.current);
         setQrPolling(false);
         setQrImg(null);

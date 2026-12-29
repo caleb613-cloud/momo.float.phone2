@@ -110,7 +110,7 @@ import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, List
 import { MessageMenu, type MessageMenuItem } from "./message-menu";
 import { setDebugChatState } from "@/lib/debug-store";
 import { setChatActive } from "@/lib/music-action-queue";
-import { getMusicControlBridge } from "@/lib/music-control-bridge";
+import { getMusicControlBridge, type PlayResult } from "@/lib/music-control-bridge";
 import { findPlayableMatch, getNeteaseLyrics, getNeteaseSongDetail } from "@/lib/music-service";
 import { approveMemoryWriteRequest } from "@/lib/tool-executor";
 import type { MemoryWriteRequest, ToolResult } from "@/lib/tool-executor";
@@ -2940,23 +2940,23 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         try {
             const found = await findPlayableMatch(title, artist);
             if (!found) {
-                const playMsg = pushChatMessage({ sessionId: session.id, role: "system", content: `${charName}播放了「${title}」`, mediaType: "music_notify" });
                 const failMsg = pushChatMessage({ sessionId: session.id, role: "system", content: "沒有找到這個音樂哦~", mediaType: "music_not_found", mediaData: { musicTitle: title } });
-                setMessages(prev => [...prev, playMsg, failMsg]);
+                setMessages(prev => [...prev, failMsg]);
                 return;
             }
 
             let playedTitle = title;
+            let played: PlayResult | undefined;
             const { result: match, playUrl } = found;
             if (match.source === "local" && match.localTrack) {
-                await musicBridge.playTrack(match.localTrack);
+                played = await musicBridge.playTrack(match.localTrack);
                 playedTitle = match.localTrack.title;
             } else if (match.source === "netease" && match.neteaseResult && playUrl) {
                 const r = match.neteaseResult;
                 const detail = await getNeteaseSongDetail(r.id);
                 const lyrics = await getNeteaseLyrics(r.id);
                 playedTitle = detail?.name || r.name;
-                await musicBridge.playTrack({
+                played = await musicBridge.playTrack({
                     id: `netease_${r.id}`,
                     title: playedTitle,
                     artist: detail?.artists || r.artists,
@@ -2967,13 +2967,13 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     addedAt: new Date().toISOString(),
                 });
             }
-            const okMsg = pushChatMessage({ sessionId: session.id, role: "system", content: `${charName}播放了「${playedTitle}」`, mediaType: "music_notify" });
+            // 沒真的播出來就照實說
+            const okMsg = pushChatMessage({ sessionId: session.id, role: "system", content: played?.ok ? `${charName}播放了「${playedTitle}」` : played?.message || `「${playedTitle}」沒有播出來，稍後再試`, mediaType: "music_notify" });
             setMessages(prev => [...prev, okMsg]);
         } catch (err) {
             console.warn("[AutoPlay] Failed:", err);
-            const playMsg = pushChatMessage({ sessionId: session.id, role: "system", content: `${charName}播放了「${title}」`, mediaType: "music_notify" });
             const failMsg = pushChatMessage({ sessionId: session.id, role: "system", content: "沒有找到這個音樂哦~" });
-            setMessages(prev => [...prev, playMsg, failMsg]);
+            setMessages(prev => [...prev, failMsg]);
         }
     };
 
@@ -3103,13 +3103,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 return;
             }
             const { result: match, playUrl } = found;
+            let played: PlayResult | undefined;
             if (match.source === "local" && match.localTrack) {
-                await musicBridge.playTrack(match.localTrack);
+                played = await musicBridge.playTrack(match.localTrack);
             } else if (match.source === "netease" && match.neteaseResult && playUrl) {
                 const r = match.neteaseResult;
                 const detail = await getNeteaseSongDetail(r.id);
                 const lyrics = await getNeteaseLyrics(r.id);
-                await musicBridge.playTrack({
+                played = await musicBridge.playTrack({
                     id: `netease_${r.id}`,
                     title: detail?.name || r.name,
                     artist: detail?.artists || r.artists,
@@ -3120,7 +3121,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     addedAt: new Date().toISOString(),
                 });
             }
-            clearChatToast();
+            if (played && !played.ok) showChatToast(played.message, 2600);
+            else clearChatToast();
         } catch {
             showChatToast("沒有找到該音樂哦~");
         }
