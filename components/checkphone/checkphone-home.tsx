@@ -62,7 +62,7 @@ export function readLockNotice(device: CheckPhoneDevice): LockNotice | null {
   // 聊天沒有逐則未讀，看的是「有新內容、還沒點開」
   const chat = device.unread.includes("chat") ? readPhoneSnapshotCache<CheckPhoneChatPayload>(id, "chat") : null;
   // 存著的是當時抄下來的：上次之後收回、刪掉的不能從鎖屏露出來
-  const talk = chat && recheckCheckPhoneChatPayload(id, { ...chat.payload, groups: [], momentsFeed: [] }).conversations.find(item => item.messages?.at(-1)?.direction === "incoming");
+  const talk = chat && recheckCheckPhoneChatPayload(id, chat.payload).conversations.find(item => item.messages?.at(-1)?.direction === "incoming");
   if (chat && talk) add(chat.updatedAt, "chat", "聊天", talk.preview, talk.timeLabel);
 
   const telegram = readPhoneSnapshotCache<CheckPhoneTelegramPayload>(id, "telegram");
