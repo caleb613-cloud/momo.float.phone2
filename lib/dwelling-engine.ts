@@ -4,6 +4,8 @@ import { loadDwellingLayout } from "./dwelling-storage";
 import { mergeDwellingItems, realRooms } from "./dwelling-regenerate";
 import { readableItemPage } from "./dwelling-item-page";
 import { isTruncationFinishReason } from "./api-helpers";
+import { noticeLlmCut } from "./llm-cut";
+import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
 import { loadCharacters } from "./character-storage";
 import {
@@ -60,20 +62,24 @@ async function buildDwellingMessages(
     /** 真的要生成才算「被想起」；預覽提示詞不算 */
     countRecall = false,
 ): Promise<LLMMessage[]> {
-    const character = loadCharacters().find(c => c.id === characterId);
-    if (!character) throw new Error("角色不存在");
+    if (!loadCharacters().some(c => c.id === characterId)) throw new Error("角色不存在");
 
-    const userIdentity = resolveUserIdentity(characterId, "dwelling");
     const memConfig = loadMemoryConfig();
-    const { recentBlocks, wbActivationContext, unifiedRecentItems, recallEvents } = prepareShortTermContext(characterId, "dwelling", {
-        userName: userIdentity?.name ?? "使用者",
+    const shortTerm = () => prepareShortTermContext(characterId, "dwelling", {
+        userName: resolveUserIdentity(characterId, "dwelling")?.name ?? "使用者",
         history: [],
     });
+    const { wbActivationContext, recallEvents } = shortTerm();
 
     const [memories, coreMemories] = await Promise.all([
         retrieveMemoriesForPrompt(characterId, wbActivationContext, memConfig, { events: recallEvents }).catch(() => null),
         retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
     ]);
+    // 查記憶要一會兒：最近的對話用現在的，這中間收回的、關掉的來源不送
+    const latest = shortTerm();
+    const userIdentity = resolveUserIdentity(characterId, "dwelling");
+    const character = loadCharacters().find(c => c.id === characterId);
+    if (!character || isCharacterGone(characterId)) throw new Error(CHARACTER_GONE_MESSAGE);
     if (countRecall) recordAppRecall(characterId, memories);
 
     return upgradeDwellingItemsPrompt(assemblePromptPayload({
@@ -88,9 +94,9 @@ async function buildDwellingMessages(
         scheduleSummary: buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)),
         coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
         longTermMemories: memories ? formatLongTermMemories(memories) : "",
-        worldBookActivationContext: wbActivationContext,
-        recentBlocks,
-        unifiedRecentItems,
+        worldBookActivationContext: latest.wbActivationContext,
+        recentBlocks: latest.recentBlocks,
+        unifiedRecentItems: latest.unifiedRecentItems,
         dwellingContext,
         dwellingRoom: macros?.dwellingRoom,
         dwellingFurniture: macros?.dwellingFurniture,
@@ -169,13 +175,15 @@ function sanitizeLayoutExtras(rooms: DwellingLayout["rooms"]): void {
 
 // ── Strip markdown fences + parse JSON ────────
 
-function extractJSON(text: string): unknown | null {
+function extractJSON(text: string, cut = false): unknown | null {
     let s = text.trim();
 
     // Strip thinking / reasoning tags
     s = s.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
     s = s.replace(/<thinking>[\s\S]*?<\/thinking>/gi, "").trim();
     s = s.replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, "").trim();
+    // 還在想就停在長度上限：後面都是草稿，不是答案
+    if (cut) s = s.replace(/<(?:think|thinking|reasoning)>[\s\S]*$/i, "").trim();
 
     // Try markdown fence first
     const fenceMatch = s.match(/```(?:json)?\s*([\s\S]*?)```/);
@@ -268,16 +276,19 @@ export async function generateDwellingLayout(
     try {
         const llmMessages = await buildDwellingMessages(characterId, preset, worldBooks, regexes, appTags, dwellingContext, undefined, true);
 
+        let cut = false;
         const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, {
             characterName: loadCharacters().find(c => c.id === characterId)?.name,
         }, {
             appId: "dwelling",
             appTags,
+            onFinishReason: reason => { cut = isTruncationFinishReason(reason); noticeLlmCut(reason, "dwelling"); },
         });
 
+        if (isCharacterGone(characterId)) return { layout: null, error: CHARACTER_GONE_MESSAGE };
         if (!rawOutput) return { layout: null, error: "LLM 返回為空" };
 
-        const parsed = extractJSON(rawOutput);
+        const parsed = extractJSON(rawOutput, cut);
         if (!parsed || typeof parsed !== "object") {
             return { layout: null, error: "無法解析 LLM 返回的 JSON" };
         }
@@ -336,6 +347,7 @@ export async function generateItemHtml(
             onFinishReason: reason => { cut = isTruncationFinishReason(reason); },
         });
 
+        if (isCharacterGone(characterId)) return { html: null, error: CHARACTER_GONE_MESSAGE };
         const html = readableItemPage(rawOutput);
         // 頁面收完整就算停在上限也能看；只有文字時看不出有沒有寫完，停在上限就不收
         if (!html || (cut && !html.startsWith("```html"))) return { html: null, error: "這次沒收完整，先不算探索過，可以再探索一次。" };

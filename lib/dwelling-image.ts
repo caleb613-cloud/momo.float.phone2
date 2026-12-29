@@ -117,11 +117,12 @@ export async function generateDwellingRoomImage(
             return { assetId: null, error: msg };
         } finally {
             clearTimeout(timer);
-            inflightByRoom.delete(key);
             inflightControllers.delete(key);
         }
     })();
 
+    // 登記好才掛清除：沒開生圖會當場結束，寫在裡面會先清掉才登記，這間房就一直拿到同一個失敗
     inflightByRoom.set(key, run);
+    void run.then(() => { inflightByRoom.delete(key); });
     return run;
 }
