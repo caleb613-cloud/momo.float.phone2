@@ -8,6 +8,8 @@ import { kvGet, kvRemove, kvSet, registerKvMigration } from "./kv-db";
 export type ThreadsAuth = {
   token: string;
   username: string;
+  /** 脆給的帳號編號，認帳號用它；以前存的連結沒有，重新連結時補上 */
+  userId?: string;
   savedAt: number;
   /** 上次成功延長權杖的時間 */
   refreshedAt?: number;
@@ -32,13 +34,15 @@ export type ThreadsReply = {
   characterName: string;
   text: string;
   createdAt: number;
-  /** 回的是哪個帳號的貼文；以前存的回覆沒有這欄 */
+  /** 回的是哪個帳號的貼文（帳號名稱）；以前存的回覆沒有這欄 */
   owner?: string;
+  /** 同一個帳號的編號；有這欄就只認它 */
+  ownerId?: string;
 };
 
 const AUTH_KEY = "float_threads_auth_v1";
 const POSTS_KEY = "float_threads_posts_v1";
-/** 快取的貼文是哪個帳號的 */
+/** 快取的貼文是哪個帳號的："id:編號"；舊資料只有名稱（名稱裡不會有冒號） */
 const POSTS_OWNER_KEY = "float_threads_posts_owner_v1";
 const REPLIES_KEY = "float_threads_replies_v1";
 /** 每篇貼文最多保留幾則角色回覆 */
@@ -63,6 +67,30 @@ function readJson<T>(key: string, fallback: T): T {
 export function loadThreadsAuth(): ThreadsAuth | null {
   const auth = readJson<ThreadsAuth | null>(AUTH_KEY, null);
   return auth && typeof auth.token === "string" && auth.token ? auth : null;
+}
+
+type Account = Pick<ThreadsAuth, "username" | "userId">;
+
+const ownerTag = (auth: Account): string => (auth.userId ? `id:${auth.userId}` : auth.username);
+const isOwnTag = (tag: string, auth: Account): boolean => (tag.startsWith("id:") ? tag === ownerTag(auth) : tag === auth.username);
+
+/** 這則回覆是不是回給這個帳號的；沒記帳號的舊回覆照算 */
+export function isOwnThreadsReply(reply: Pick<ThreadsReply, "owner" | "ownerId">, auth: Account): boolean {
+  if (reply.ownerId && auth.userId) return reply.ownerId === auth.userId;
+  return !reply.owner || reply.owner === auth.username;
+}
+
+/** 只記了名稱的舊回覆：名稱對得上就補上帳號編號，其他欄位不動 */
+function tagThreadsReplies(auth: Account): void {
+  const stored = readJson<ThreadsReply[]>(REPLIES_KEY, []);
+  if (!auth.userId || !Array.isArray(stored)) return;
+  let changed = false;
+  const next = stored.map(r => {
+    if (!r || r.ownerId || r.owner !== auth.username) return r;
+    changed = true;
+    return { ...r, ownerId: auth.userId };
+  });
+  if (changed) kvSet(REPLIES_KEY, JSON.stringify(next));
 }
 
 export const THREADS_REPLIES_CHANGED_EVENT = "float-threads-replies-changed";
@@ -102,8 +130,8 @@ let connectSeq = 0;
 export function clearThreadsAuth(): void {
   unlinkSeq += 1;
   // 以前存的快取沒寫是誰的：趁還知道帳號先記下
-  const username = loadThreadsAuth()?.username;
-  if (username && kvGet(POSTS_KEY) && !kvGet(POSTS_OWNER_KEY)) kvSet(POSTS_OWNER_KEY, username);
+  const auth = loadThreadsAuth();
+  if (auth?.username && kvGet(POSTS_KEY) && !kvGet(POSTS_OWNER_KEY)) kvSet(POSTS_OWNER_KEY, ownerTag(auth));
   kvRemove(AUTH_KEY);
 }
 
@@ -137,19 +165,24 @@ export async function connectThreads(token: string): Promise<ThreadsAuth> {
   const unlinks = unlinkSeq;
   const superseded = "已經改用後來貼上的權杖，這次沒有連結。";
   const unlinked = "連結中斷了，需要的話請再貼一次權杖。";
-  const { profile } = await callProxy<{ profile: { username?: string } }>({ action: "profile", token: clean });
+  const { profile } = await callProxy<{ profile: { id?: string; username?: string } }>({ action: "profile", token: clean });
   if (attempt !== connectSeq) throw new Error(superseded);
-  const auth: ThreadsAuth = { token: clean, username: profile?.username || "", savedAt: Date.now() };
+  const userId = typeof profile?.id === "string" ? profile.id.trim() : "";
+  const auth: ThreadsAuth = { token: clean, username: profile?.username || "", ...(userId ? { userId } : {}), savedAt: Date.now() };
   // 等的時候按了中斷連結：什麼都不存
   if (unlinks !== unlinkSeq) return auth;
   if (!auth.username) throw new Error("讀不到脆的帳號資料，請稍後再試。");
   // 換了帳號：前一個人的貼文快取不留（連上後會重抓）
-  const owner = kvGet(POSTS_OWNER_KEY) || loadThreadsAuth()?.username;
-  if (owner && owner !== auth.username) {
+  const previous = loadThreadsAuth();
+  const owner = kvGet(POSTS_OWNER_KEY) || (previous && ownerTag(previous));
+  if (owner && !isOwnTag(owner, auth)) {
     kvRemove(POSTS_KEY);
     kvRemove(POSTS_OWNER_KEY);
+  } else if (owner) {
+    kvSet(POSTS_OWNER_KEY, ownerTag(auth));
   }
   saveThreadsAuth(auth);
+  tagThreadsReplies(auth);
   // 試著立刻延長；剛核發不到 24 小時的權杖官方不給延長，失敗不影響使用
   await refreshThreadsTokenIfDue(auth, true);
   if (attempt !== connectSeq) throw new Error(superseded);
@@ -183,8 +216,8 @@ export async function refreshThreadsTokenIfDue(auth: ThreadsAuth, force = false)
 /** 快取的貼文：確定是別的帳號的（例如還原了備份）就不給；沒記帳號的舊快取照給 */
 export function loadCachedThreadsPosts(): ThreadsPost[] {
   const owner = kvGet(POSTS_OWNER_KEY);
-  const username = loadThreadsAuth()?.username;
-  if (owner && username && owner !== username) return [];
+  const auth = loadThreadsAuth();
+  if (owner && auth?.username && !isOwnTag(owner, auth)) return [];
   const posts = readJson<ThreadsPost[]>(POSTS_KEY, []);
   return normalizeThreadsPosts(posts);
 }
@@ -217,7 +250,7 @@ export async function fetchThreadsPosts(): Promise<ThreadsPost[]> {
   if (!now || now.username !== current.username || now.savedAt !== current.savedAt) return loadLinkedThreadsPosts();
   if (seq < savedFetchSeq) return loadCachedThreadsPosts();
   savedFetchSeq = seq;
-  kvSet(POSTS_OWNER_KEY, current.username);
+  kvSet(POSTS_OWNER_KEY, ownerTag(current));
   kvSet(POSTS_KEY, JSON.stringify(clean));
   return clean;
 }
@@ -240,7 +273,9 @@ export function addThreadsReply(reply: ThreadsReply): ThreadsReply[] {
   const stored = loadThreadsReplies();
   // 空白的不存；同一則重送只留一份
   if (!reply.text.trim() || stored.some(r => r.id === reply.id && r.postId === reply.postId && r.characterId === reply.characterId && r.text === reply.text)) return stored;
-  const all = [...stored, { ...reply, owner: reply.owner ?? (loadThreadsAuth()?.username || undefined) }];
+  const auth = loadThreadsAuth();
+  const account = reply.owner || reply.ownerId ? {} : { owner: auth?.username || undefined, ownerId: auth?.userId };
+  const all = [...stored, { ...reply, ...account }];
   const samePost = all.filter(r => r.postId === reply.postId);
   const overflow = new Set(samePost.slice(0, Math.max(0, samePost.length - MAX_REPLIES_PER_POST)));
   // 照項目本身淘汰：新留言撞到舊編號時不會兩則一起不見

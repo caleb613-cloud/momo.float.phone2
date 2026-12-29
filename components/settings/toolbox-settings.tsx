@@ -31,6 +31,7 @@ import {
     MEMORY_WRITE_CAPABILITY_ID,
     SEND_FILE_CAPABILITY_ID,
     TIMED_WAKE_CAPABILITY_ID,
+    canAskFirst,
     AGENT_COMPUTER_CAPABILITY_ID,
     LOCAL_DATA_LIBRARY_CAPABILITY_ID,
     loadInternalCapabilities,
@@ -292,7 +293,7 @@ export function ToolboxSettings() {
     }
 
     function defaultInternalMode(id: string): InternalCapabilityConfig["mode"] {
-        return id === NOTE_WALL_CAPABILITY_ID || id === MUSIC_CONTROL_CAPABILITY_ID || id === CALENDAR_MANAGEMENT_CAPABILITY_ID || id === LOCAL_DATA_LIBRARY_CAPABILITY_ID || id === TOOLBOX_MANAGEMENT_CAPABILITY_ID ? "auto" : "confirm";
+        return canAskFirst(id) ? "confirm" : "auto";
     }
 
     function isAutoOnlyInternalCapability(id: string): boolean {
@@ -1876,15 +1877,15 @@ export function ToolboxSettings() {
                                     onChange={e => setDraftInternal({ ...capability, mode: e.target.value as InternalCapabilityConfig["mode"], enabled: e.target.value !== "off" })}
                                 >
                                     <option value="off">關閉</option>
-                                    <option value="confirm">執行前確認</option>
+                                    {canAskFirst(capability.id) && <option value="confirm">執行前確認</option>}
                                     <option value="auto">自動執行</option>
                                 </Select>
                             </div>
                             <div className="ui-group-card">
                                 <span className="menu-label">建議</span>
                                 <span className="menu-desc !mt-0">
-                                    {capability.id === NOTE_WALL_CAPABILITY_ID || capability.id === MUSIC_CONTROL_CAPABILITY_ID
-                                        ? "這是服務型工具，開啟後日常提示詞裡只會出現服務入口，具體工具會在角色取得後返回。"
+                                    {!canAskFirst(capability.id)
+                                        ? "開啟後，他需要時會直接做，不會先問你。不想讓他用就選「關閉」。"
                                         : "預設使用「執行前確認」。這樣角色可以提出工具請求，但真正落庫前仍由你決定。"}
                                 </span>
                             </div>

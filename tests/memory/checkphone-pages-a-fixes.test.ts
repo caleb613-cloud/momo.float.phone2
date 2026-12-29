@@ -119,6 +119,20 @@ test("重開存著的朋友圈：不再給他看、刪掉的貼文和留言不�
     for (const word of ["給他看的花", "留言一", "補的動態"]) assert.ok(ui.text().includes(word), word);
 });
 
+test("重開存著的朋友圈：圖說拿掉、留言改過，畫面跟著現在的樣子，存檔不動", async () => {
+    const post = moments.addMomentPost({ authorType: "user", authorId: "user", visibility: ["甲"], content: "陽台", photoDescription: "舊的圖說" } as Any)!;
+    const note = moments.addMomentComment({ postId: post.id, authorType: "user", authorId: "user", content: "舊的留言" } as Any);
+    const stored = chatPage({ momentsFeed: [{ id: `real_moment_${post.id}`, authorLabel: "小滿", authorAccent: "", timeLabel: "10:00", body: "陽台", mediaLabel: "有圖", photoDescription: "舊的圖說", likeCountLabel: "0 贊", commentCountLabel: "1 評論", comments: [{ id: note.id, authorLabel: "小滿", timeLabel: "", text: "舊的留言" }] }] });
+    const before = JSON.stringify(stored);
+    const usual = page("chat", stored); await usual.open(); usual.tab("動態");
+    assert.match(usual.text(), /舊的圖說/); assert.match(usual.text(), /舊的留言/);
+
+    moments.updateMomentPost(post.id, { photoDescription: undefined }); moments.updateMomentComment(note.id, { content: "新的留言" });
+    const ui = page("chat", stored); await ui.open(); ui.tab("動態");
+    assert.doesNotMatch(ui.text(), /舊的|有圖/); assert.match(ui.text(), /新的留言/);
+    assert.equal(JSON.stringify(ui.saved()), before);
+});
+
 test("核對只在讀進來時做一次，重畫、換分頁不再翻聊天紀錄", async () => {
     const sid = chat.createOrGetSession("甲").id;
     const message = chat.pushChatMessage({ sessionId: sid, role: "user", content: "早安" } as Any)!;

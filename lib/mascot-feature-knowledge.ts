@@ -240,7 +240,8 @@ export async function loadMascotFeatureKnowledgePrompt(): Promise<string> {
     try {
         const db = await openKnowledgeDb();
         let record = await readKnowledgeRecord(db);
-        if (!record || record.revision !== OWNER_FEATURES.revision) {
+        // 連內容一起比：改了條目卻忘了換 revision 時，本機那份也要跟著換
+        if (!record || record.revision !== OWNER_FEATURES.revision || JSON.stringify(record.entries) !== JSON.stringify(OWNER_FEATURES.entries)) {
             record = OWNER_FEATURES;
             await writeKnowledgeRecord(db, record);
         }

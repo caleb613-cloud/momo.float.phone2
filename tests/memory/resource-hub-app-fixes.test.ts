@@ -75,6 +75,23 @@ test("上傳、編輯、下架：沒有成功確認就不改本機記錄", async
     assert.equal(upload.loadMyUploads().length, 0);
 });
 
+test("上傳服務只回作品位置也算成功：管理憑證留下、只送一次", async () => {
+    let sent = 0;
+    const payload = { folder: "分類", name: "新", author: "", description: "", files: [] };
+    serve(() => { sent += 1; return reply({ path: "資源/分類/新的" }); });
+    assert.deepEqual(await upload.uploadViaService(EP, payload), { merged: false, prUrl: undefined });
+    assert.equal(sent, 1);
+    const [saved] = upload.loadMyUploads();
+    assert.equal(saved.path, "資源/分類/新的");
+    assert.ok(saved.ownerKey);
+    kvSet(RECORDS, "[]");
+    for (const body of [{ path: "" }, { path: "/upload" }, { path: "資源/分類/新的", error: "失敗" }]) {
+        serve(() => reply(body));
+        await assert.rejects(upload.uploadViaService(EP, payload));
+    }
+    assert.equal(upload.loadMyUploads().length, 0);
+});
+
 test("本機投稿記錄：同批重複只留一筆，超過 200 筆不丟", () => {
     upload.mergeMyUploads([record("a"), record("a")]);
     upload.mergeMyUploads(Array.from({ length: 205 }, (_, i) => record(String(i))));

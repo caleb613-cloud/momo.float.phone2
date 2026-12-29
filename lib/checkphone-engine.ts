@@ -62,6 +62,7 @@ import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { getAllPosts, loadMomentComments } from "./moments-storage";
+import type { MomentPost } from "./moments-types";
 import {
   canCharacterSeeMomentPost,
   getVisibleMomentCommentsForCharacter,
@@ -1204,6 +1205,15 @@ function extractRealGroups(
     .filter(Boolean) as CheckPhoneChatPayload["groups"];
 }
 
+/** 貼文的配圖與圖說，照原文現在的樣子 */
+function realMomentMedia(post: MomentPost): Pick<CheckPhoneChatPayload["momentsFeed"][number], "mediaLabel" | "photoUrl" | "photoDescription"> {
+  return {
+    mediaLabel: post.photoUrl || post.photoDescription ? "有圖" : "文字",
+    photoUrl: post.photoUrl,
+    photoDescription: post.photoDescription,
+  };
+}
+
 function extractRealMoments(characterId: string, userName: string): CheckPhoneChatPayload["momentsFeed"] {
   const posts = getAllPosts()
     .filter((post) =>
@@ -1225,9 +1235,7 @@ function extractRealMoments(characterId: string, userName: string): CheckPhoneCh
           : "朋友圈",
       timeLabel: formatChatUiTime(post.createdAt),
       body: post.content.trim(),
-      mediaLabel: post.photoUrl || post.photoDescription ? "有圖" : "文字",
-      photoUrl: post.photoUrl,
-      photoDescription: post.photoDescription,
+      ...realMomentMedia(post),
       likeCountLabel: `${likes.length} 贊`,
       commentCountLabel: `${comments.length} 評論`,
       comments: comments.slice(0, 8).map((comment) => ({
@@ -1267,7 +1275,7 @@ function buildRealCheckPhoneChatPayload(characterId: string): CheckPhoneChatPayl
 }
 
 /**
- * 存著的聊天快照，真實的部分照來源現在的樣子再看一次：收回的換成收回字樣；刪掉的、隱藏的、角色看不到的拿掉。
+ * 存著的聊天快照，真實的部分照來源現在的樣子再看一次：收回的換成收回字樣；改過的貼文、配圖、留言用最新的；刪掉的、隱藏的、角色看不到的拿掉。
  * 補充內容原樣。回傳新的一份，不改存檔。
  */
 export function recheckCheckPhoneChatPayload(characterId: string, payload: CheckPhoneChatPayload): CheckPhoneChatPayload {
@@ -1300,12 +1308,16 @@ export function recheckCheckPhoneChatPayload(characterId: string, payload: Check
       const post = posts.get(item.id);
       if (!post || !canCharacterSeeMomentPost(post, characterId)) return [];
       const visible = getVisibleMomentCommentsForCharacter(post, characterId, loadMomentComments(post.id));
-      const visibleIds = new Set(visible.map((comment) => comment.id));
+      const visibleById = new Map(visible.map((comment) => [comment.id, comment]));
       const saved = item.comments ?? [];
-      const comments = saved.filter((comment) => visibleIds.has(comment.id));
+      const comments = saved.flatMap((comment) => {
+        const source = visibleById.get(comment.id);
+        return source ? [{ ...comment, text: source.content.trim() }] : [];
+      });
       return [{
         ...item,
         body: post.content.trim(),
+        ...realMomentMedia(post),
         comments,
         commentCountLabel: comments.length < saved.length ? `${visible.length} 評論` : item.commentCountLabel,
       }];
