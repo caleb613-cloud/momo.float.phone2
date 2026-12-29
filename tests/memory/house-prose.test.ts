@@ -132,9 +132,9 @@ test("像真的人：日記、信、專訪只有前四條適用的；重要的�
 test("自己改一段：下一次就送改過的、其他段不變；恢復後跟原本一字不差；跟原本一樣就不算改過", () => {
   turn(undefined);
   const before = houseProse("story");
-  saveProse("fiction", PROSE_DEFAULTS.fiction.replace("- 結尾停在一個畫面、一個動作或一句話上。", "- 結尾留一句對白。"));
+  saveProse("fiction", PROSE_DEFAULTS.fiction.replace("- 禁止每一輪都照鋪陳、升溫、高潮、收尾走一遍。", "- 結尾留一句對白。"));
   const edited = one(["chat", "offline"]);
-  assert.match(edited, /結尾留一句對白/); assert.doesNotMatch(edited, /結尾停在一個畫面/);
+  assert.match(edited, /結尾留一句對白/); assert.doesNotMatch(edited, /禁止每一輪都照鋪陳/);
   assert.equal(partsOf(edited), "一二人次");
   assert.equal(houseProse("first"), houseProse("first")); assert.doesNotMatch(houseProse("first"), /結尾留一句對白/);
   saveProse("fiction", PROSE_DEFAULTS.fiction);

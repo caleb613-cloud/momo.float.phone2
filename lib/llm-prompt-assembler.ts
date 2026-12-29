@@ -698,6 +698,9 @@ function worldBookDepthOrder(entry: WorldBookEntry): number {
 const TRADITIONAL_OUTPUT_INSTRUCTION =
     "【語言】所有回覆與結構化輸出（工具標籤、動作標籤、查手機各區塊、朋友圈、回覆標記等）一律使用繁體中文，不要輸出簡體中文；區塊標題與欄位名稱也必須用繁體。";
 
+/** 寫法規則放在輸出格式後面，離模型開始寫的地方近一點 */
+const AFTER_FORMAT = 900;
+
 /** 說話口氣那條放在整包最後面；聊天的在組完後段之後才放（withChatTone），這裡不放 */
 function toneForTags(tags: readonly string[], messages: LLMMessage[]): LLMMessage[] {
     return tags.includes("chat") || tags.includes("group_chat") ? messages : withToneLast(messages);
@@ -743,7 +746,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const houseKind = houseProseKindForTags(activeTags);
     const house = houseKind ? houseProse(houseKind, worldBooks) : "";
     const mergeProse = houseKind === "story" && sendsHouseBase(worldBooks) ? mergeHouseProse : (text: string) => text;
-    if (house) blocks.push({ text: house, role: "system", depth: 0, order: -2, marker: "HouseProse" });
+    if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
     if (wantsPlainTalk(activeTags)) blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const rested = input.skipRestedTopics ? "" : restedBlock(character.id, resolvedUserName, input.hers ?? (OWN_HISTORY_APPS.has(appId) ? latestOwnWords(history) : []));
     if (rested) blocks.push({ text: rested, role: "system", depth: 0, order: -1, marker: "RestedTopics" });
@@ -2138,7 +2141,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const houseKind = houseProseKindForTags(activeTags);
     const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator") }) : "";
     const mergeProse = houseKind === "story" && sendsHouseBase(groupBooks) ? mergeHouseProse : (text: string) => text;
-    if (house) blocks.push({ text: house, role: "system", depth: 0, order: -2, marker: "HouseProse" });
+    if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
     blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 

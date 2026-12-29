@@ -5,7 +5,7 @@ import { swapWholeLines } from "./whole-line";
 import { withoutToneLines } from "./tone-rule-text";
 import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
-import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
+import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, offlineProseRules, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
 
 /** story 線下、劇情、攻略本、黑市小劇場、漫卷；dream 夢境（沒有「重要的時刻」）；first 時光信；diary 日記；interview 專訪；cocreate 共創；base 其他長文（冒險、特調） */
 export type HouseProseKind = "base" | "story" | "dream" | "first" | "diary" | "interview" | "cocreate";
@@ -23,33 +23,58 @@ const STYLE_LETTER = "像他寫給收信那個人的信，細節從他會注意�
 /** 文風世界書裡沒有的那幾條：綁了書也要送，見 BOOK_LACKS */
 const COMMON_LINES = {
   detail: "- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。動作只留帶著情緒或看得出個性的那一筆，拿掉也不影響的景物不寫。",
-  ends: "- 禁止第一句先替整段下結論，禁止在段尾補一句點題、昇華、總結或預告，禁止習慣性用表態、承諾、宣誓收尾，禁止用破折號製造停頓。",
-  reply: "- 禁止先肯定、打分數、捧場再回應，也禁止「收下了」「記在心裡了」這類簽收的話。說這個人自己的感受、喜好或意見；真心欣賞照個性說。",
-  contrast: "- 禁止「不是……，而是……」「與其說……不如說……」這種先否定再翻轉的句子，也禁止旁白硬湊對比來評角色（嘴上……倒是……、剛才還……這會兒……、更……的是……）。直接寫是什麼、說了什麼、做了什麼。",
+  forward: "- 內容要往下走，禁止把上一段換句話再說一次，也禁止為了拉長把同一層意思換句話講好幾遍。沒有新東西就往下寫。",
+  dark: "- 禁止為了文學感或顯得複雜，替角色添加設定裡沒有的陰暗面、執念或創傷。普通的時刻就讓它普通。",
+  adverbs: "- 猛地、狠狠、死死、緩緩、無比、極致、徹底這類空洞副詞連著用；輕輕、微微、故意這類詞一輪用超過一次。",
+  reaction: "- 禁止用現成的身體反應起筆或交代情緒：攥緊手、瞪大眼、瞳孔一縮、倒抽一口氣、身體一僵、眉頭一皺。改寫這個人此刻才有的反應。",
+  reply: "- 禁止先肯定、打分數、捧場再回應：說得對、問得好、很棒。也禁止簽收式的話：收下了、記在心裡了、記住了。說這個人自己的感受、喜好或意見；真心欣賞照個性說。",
+  flip: "- 禁止先否定再翻轉的句子：不是……，而是……、與其說……不如說……。直接寫是什麼。",
+  contrast: "- 禁止硬湊對比來評角色：嘴上……倒是……、剛才還……這會兒……、更／最／真正／令人……的是……、說不清是……還是……。只寫他說了什麼、做了什麼；嘴硬心軟這類反差，讓讀的人自己看出來。",
+  turn: "- 禁止拿倒是、反倒、偏偏、居然硬做轉折；事情真的出乎意料才用。",
+  opening: "- 禁止第一句先替整段下結論。開頭從他的新反應、動作或直接回話切進去，讓事情往前走一點。",
+  ends: "- 禁止在段尾補一句點題、昇華、總結或預告。停在一個具體的動作、眼前的細節或順口的一句上，可以沒說完。",
+  vows: "- 禁止習慣性用表態、承諾、宣誓收尾，禁止用好不好、行不行收尾，禁止每次都擺出等對方回話的樣子。真的有事要問照樣問；到了需要使用者回應的時刻照樣停。",
+  dash: "- 禁止用破折號製造停頓。",
+  explain: "- 對白禁止像說明書，把前因後果和自己的動機解釋一遍。對白帶著當下的顧慮、掩飾、試探或偏心，可以欲言又止。",
+  accuse: "- 禁止用「是誰……」「到底是誰……」這種句型追究以前的事、逼人承認。有火氣或想追究，從眼前的東西、沉默或平實的一句話切入，照個性來。",
+  mold: "- 禁止套霸總、高冷、深情的通用樣板，禁止把人設的形容詞直接念出來，禁止寫久了變成另一個人。設定裡的不同面都用得到，看當下這件事露出哪一面；禁止每次都是同一種反應。",
 };
+/** 當面說話才用得到：日記、信、專訪不送 */
+const FACE_TO_FACE = new Set([COMMON_LINES.explain, COMMON_LINES.accuse]);
 const FICTION_LINES = {
   knows: "- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事，也禁止用剛好路過、剛好聽見這類巧合讓他知道。",
-  others: "- 場上其他人有自己的事要辦，會插話、走開、打斷他；禁止為了回到兩人世界，就讓他們莫名離開。",
+  others: "- 場上其他人照自己的身分和要辦的事反應，會插話、走開、打斷他，帶正事來的會把話說完；禁止為了回到兩人世界，就讓他們莫名離開。",
   pose: "- 同一個動作可以延續好幾段，朝向、姿勢、手上拿的東西接著上一刻。禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。",
 };
 
+const COMMON_HEAD = "【禁用 AI 腔】敘述和對白都一樣，每一條一律禁止，換了詞但句型一樣也算。角色固定的口頭禪、角色卡和世界書寫明的說法除外。";
+const ENDINGS = [COMMON_LINES.opening, COMMON_LINES.ends, COMMON_LINES.vows, COMMON_LINES.dash, COMMON_LINES.explain, COMMON_LINES.accuse, COMMON_LINES.mold].join("\n");
 const COMMON = [
   `【文風】寫得細膩、具體、有畫面，${STYLE_NOVEL}。只管文字，不改角色的性格、口吻和關係。`,
   COMMON_LINES.detail,
   "- 重要的地方寫細，過場一兩句帶過，禁止每段一樣濃。",
-  "- 內容要往下走，禁止把上一段換句話再說一次。",
-  "- 禁止為了文學感，替角色添加設定裡沒有的陰暗面、執念或創傷。普通的時刻就讓它普通。",
+  COMMON_LINES.forward,
+  COMMON_LINES.dark,
   "【禁用套話】以下寫法一律禁止，換了詞但意思一樣也算：",
   "- 嘴角勾起一抹弧度、眼底閃過一絲、眸色一暗、低沉沙啞的嗓音、指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、骨節分明的手、灼熱的視線、薄唇輕啟、空氣凝固、時間靜止、全世界只剩下、理智的弦斷了、心臟被一隻無形的手攥緊、溫柔得能滴出水、指尖微微顫抖。",
   "- 「不容拒絕」「不容置疑」等「不容……」的任何變體；直接貼上「強勢」「霸道」「佔有慾」的標籤；揉進骨血、烙印在神經上這類佔有說法。要表現強勢，就寫他實際做了什麼。",
-  "- 猛地、狠狠、死死、緩緩、無比、極致、徹底這類空洞副詞連著用。",
-  "【禁用 AI 腔】敘述和對白都一樣：",
+  COMMON_LINES.adverbs,
+  COMMON_LINES.reaction,
+  COMMON_HEAD,
   "- 禁止安慰範本：接住你、穩穩地接住（真的伸手接東西時除外）、承接情緒、我一直都在、把自己交給我、你值得、允許自己脆弱、好好被愛。要安慰，就說這個人此刻會說的話，或直接做一件事。",
   COMMON_LINES.reply,
+  COMMON_LINES.flip,
   COMMON_LINES.contrast,
+  COMMON_LINES.turn,
   "- 禁止對仗宣言、三個一組的排比、「一半是……一半是……」。",
   "- 禁止沉默蔓延、情緒翻湧這類讓抽象的東西自己動起來的句子。",
+  COMMON_LINES.opening,
   COMMON_LINES.ends,
+  COMMON_LINES.vows,
+  COMMON_LINES.dash,
+  COMMON_LINES.explain,
+  COMMON_LINES.accuse,
+  COMMON_LINES.mold,
   "【比喻與重複】",
   "- 一段最多一個比喻，不必每段都有。喻體從眼前的東西取，禁止老是從角色的職業或能力取。",
   "- 同一個比喻、意象、句型，同一篇和前幾輪只用一次。",
@@ -81,24 +106,25 @@ const RHYTHM = [
   "- 句子有長有短：感受和場景用連貫的長句，動作急的時候用短句。禁止整段都是碎短句。",
   "- 一句話單獨成段，一場最多一次；對白另起一段不算。",
   "- 禁止每一輪都照鋪陳、升溫、高潮、收尾走一遍。",
-  "- 結尾停在一個畫面、一個動作或一句話上。",
 ].join("\n");
 
 // 下面三段文風世界書裡沒有，綁了書也照送
 const PEOPLE_FIGHT = "- 吵架照他的個性吵，禁止突然講道理、像諮商師分析雙方、草草道歉或一秒變溫柔，也禁止每次都是同一套。誤會要有根據，使用者說清楚了就要聽進去，禁止故意聽不懂來拖戲。";
+const PEOPLE_BUSY_ONLY = "- 他有自己的工作、朋友和計畫，會忙、會拒絕、會有別的打算，禁止隨時都在等使用者。";
+const PEOPLE_BUSY = `${PEOPLE_BUSY_ONLY}在同一個地方原地打轉時，讓工作、朋友、外面的事自然進來；禁止固定隔幾輪來一次，禁止打斷重要的場面。怎麼發展不限。`;
 const PEOPLE = [
   "【像真的人】",
   "- 他可以吃醋、嘴硬、不甘心、說反話、想岔、逃避，也可以一時想不通。照他的個性來，禁止每次都成熟體面、說得剛剛好。",
   "- 情緒要有過程：生氣不會因為一句話就好，心結不會因為一次道歉就解開。態度要變，得先發生讓他改變的事。",
   "- 個性不能突然翻轉：高傲的人放下自尊、克制的人變直接，都要有鋪陳。",
-  "- 他有自己的工作、朋友和計畫，會忙、會拒絕、會有別的打算，禁止隨時都在等使用者。",
+  PEOPLE_BUSY,
   "- 使用者可以拒絕、沉默、說謊、走開，照這樣接下去寫後果，禁止硬把劇情拉回來，禁止說教。",
   PEOPLE_FIGHT,
   "- 禁止用車禍、重病、綁架或突然出現的壞人硬推劇情，除非設定或使用者寫了。",
   "- 使用者明確說停或不要時，一律停下，禁止用「個性如此」當理由。",
 ].join("\n");
 
-const SENSE_REAL = "- 設定裡明寫的特殊能力、科技和世界規則照設定；設定沒寫的，一律照現實。提到過去的事，日期要對得上；不確定是哪天就說得模糊，禁止一律說成昨天。";
+const SENSE_REAL = "- 設定裡明寫的特殊能力、科技和世界規則照設定；設定沒寫的，一律照現實。發生過的事禁止當成沒發生，前後說法要一致。提到過去的事，日期要對得上；不確定是哪天就說得模糊，禁止一律說成昨天。";
 const SENSE_BASE = [
   "【合常理】",
   "- 說的話、給的理由、前因後果都要符合現實邏輯：東西的用途、身體的感覺、天氣、時間、距離，照真實生活的常理。禁止編不成立的因果，逗人、撩人時也一樣，要逗就用說得通的話逗。",
@@ -174,15 +200,26 @@ export const PROSE_DEFAULTS: Record<ProseSection, string> = {
 const LINE_UPGRADES: Partial<Record<ProseSection, ReadonlyArray<readonly [string, string]>>> = {
   common: [
     ["- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。", COMMON_LINES.detail],
-    ["- 禁止在段尾補一句點題、昇華、總結或預告，禁止用破折號製造停頓。", COMMON_LINES.ends],
+    ["- 內容要往下走，禁止把上一段換句話再說一次。", COMMON_LINES.forward],
+    ["- 禁止為了文學感，替角色添加設定裡沒有的陰暗面、執念或創傷。普通的時刻就讓它普通。", COMMON_LINES.dark],
+    ["- 猛地、狠狠、死死、緩緩、無比、極致、徹底這類空洞副詞連著用。", COMMON_LINES.adverbs + "\n" + COMMON_LINES.reaction],
+    ["【禁用 AI 腔】敘述和對白都一樣：", COMMON_HEAD],
+    // 先否定再翻轉、硬湊對比那一行：最早的版本、上一版
+    ["- 禁止「不是……，而是……」「與其說……不如說……」這種先否定再翻轉的句子，直接寫是什麼。", COMMON_LINES.reply + "\n" + COMMON_LINES.flip + "\n" + COMMON_LINES.contrast + "\n" + COMMON_LINES.turn],
+    ["- 禁止「不是……，而是……」「與其說……不如說……」這種先否定再翻轉的句子，也禁止旁白硬湊對比來評角色（嘴上……倒是……、剛才還……這會兒……、更……的是……）。直接寫是什麼、說了什麼、做了什麼。", COMMON_LINES.flip + "\n" + COMMON_LINES.contrast + "\n" + COMMON_LINES.turn],
+    ["- 禁止先肯定、打分數、捧場再回應，也禁止「收下了」「記在心裡了」這類簽收的話。說這個人自己的感受、喜好或意見；真心欣賞照個性說。", COMMON_LINES.reply],
+    ["- 禁止在段尾補一句點題、昇華、總結或預告，禁止用破折號製造停頓。", ENDINGS],
+    ["- 禁止第一句先替整段下結論，禁止在段尾補一句點題、昇華、總結或預告，禁止習慣性用表態、承諾、宣誓收尾，禁止用破折號製造停頓。", ENDINGS],
     ["- 誤會要有根據，使用者說清楚了就要聽進去，禁止故意聽不懂來拖戲。", PEOPLE_FIGHT],
+    [PEOPLE_BUSY_ONLY, PEOPLE_BUSY],
     ["- 設定裡明寫的特殊能力、科技和世界規則照設定；設定沒寫的，一律照現實。", SENSE_REAL],
-    ["- 禁止「不是……，而是……」「與其說……不如說……」這種先否定再翻轉的句子，直接寫是什麼。", COMMON_LINES.reply + "\n" + COMMON_LINES.contrast],
+    ["- 設定裡明寫的特殊能力、科技和世界規則照設定；設定沒寫的，一律照現實。提到過去的事，日期要對得上；不確定是哪天就說得模糊，禁止一律說成昨天。", SENSE_REAL],
     ["- 角色穿什麼，照他的個性、職業、年代，和當下的場合、天氣來，場合換了就跟著換。設定或前文寫明穿著的照那個。除此之外，禁止預設白襯衫配西裝褲。", CLOTHES_RULE],
   ],
   fiction: [
     ["- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事。", FICTION_LINES.knows],
     ["- 場上其他人有自己的事，會插話、走開、打斷他。", FICTION_LINES.others],
+    ["- 場上其他人有自己的事要辦，會插話、走開、打斷他；禁止為了回到兩人世界，就讓他們莫名離開。", FICTION_LINES.others],
     ["- 第一次見面、第一次知道某件事、第一次做某件事，只發生一次。前面發生過的，禁止再寫成第一次。", ONCE],
     ["- 同一個動作可以延續好幾段。禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。", FICTION_LINES.pose],
   ],
@@ -193,7 +230,7 @@ const sentProse = (section: ProseSection): string => editedProse(section) === un
 
 /** 綁了「20-文風校正」時第一、二部分不送，但這幾條那本書裡沒有：單獨補上（她刪掉或改過的不補） */
 const BOOK_LACKS = new Set<string>([...Object.values(COMMON_LINES), ...Object.values(FICTION_LINES)]);
-const BOOK_EXTRA_HEAD = "【補充】";
+const BOOK_EXTRA_HEAD = "【補充】敘述和對白都一樣，每一條一律禁止，換了詞但句型一樣也算。角色固定的口頭禪、角色卡和世界書寫明的說法除外。";
 
 /** 她改過的那一段；沒改過回 undefined。空字串是她清空了，那段就不送 */
 export function editedProse(section: ProseSection): string | undefined {
@@ -241,9 +278,12 @@ export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { 
   const defaults = DEFAULT_BLOCKS();
   // 某一種 App 只帶半段的，她沒改過才換成那半段；改過就照她寫的整段送
   const variant = (block: { head: string; text: string }): string => {
+    if (alone && (block.head === "禁用 AI 腔" || block.head === "補充")) return block.text.split("\n").filter(line => !FACE_TO_FACE.has(line)).join("\n");
     if (block.text !== defaults.get(block.head)) return canReply ? block.text : block.text.split("\n").filter(line => line !== WAIT).join("\n");
     if (block.head === "文風" && (diary || kind === "first")) return block.text.replace(STYLE_NOVEL, diary ? STYLE_DIARY : STYLE_LETTER);
     if (block.head === "像真的人" && alone) return PEOPLE_ALONE;
+    // 夢境的場面照那邊的規矩走
+    if (block.head === "像真的人" && kind === "dream") return block.text.replace(PEOPLE_BUSY, PEOPLE_BUSY_ONLY);
     if (block.head === "合常理") return kind === "dream" ? `${SENSE_DREAM}\n${SENSE_TALK}` : alone ? SENSE_BASE : block.text;
     if (block.head === "重要的時刻" && !canReply) return block.text.split("\n").filter(line => line !== WAIT).join("\n");
     return block.text;
@@ -284,6 +324,7 @@ const merges = (): ReadonlyArray<readonly [ProseSection, string, string]> => [
   ["common", OFFLINE_WRITING_RULES[2], ""],
   ["common", OFFLINE_CONCRETE_RULE, ""],
   ["fiction", OFFLINE_NOVEL_RULES[1], OFFLINE_NOVEL_RULES[1].replace("**節奏**：動作用短句推，情緒落下時句子放長、停一拍；", "**場面連貫**：")],
+  ["common", `${offlineProseRules()[2]}\n`, ""],
   ["fiction", "每一個動作、每一句對白前後，都寫出他心裡的那一層（例如嘴上說的和心裡想的不一樣）。", "念頭混在動作和對白裡寫，嘴上說的和心裡想的可以不一樣。"],
   ["fiction", "，每個動作與對白都帶出他心裡的那一層。", "，混在動作和對白裡寫。"],
 ];
