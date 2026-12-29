@@ -247,9 +247,11 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
   };
 
   const count = summary.list.length;
+  // 日期不存在、分不出收支的不算進合計；全都是這種就沒有東西可以說
+  const countable = count - summary.odd;
 
   const runRecap = async (refresh = false) => {
-    if (!charId || recapBusy || count === 0) return;
+    if (!charId || recapBusy || countable === 0) return;
     setRecapsFor(list => [...list, recapKey]);
     setRecaps(all => ({ ...all, [recapKey]: { text: refresh ? all[recapKey]?.text : undefined } }));
     try {
@@ -328,7 +330,7 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
                 </span>
               </>
             ) : (
-              <button type="button" className="ledger-budget-open" onClick={() => setEditingBudget(true)}>
+              <button type="button" className="ledger-budget-open" onClick={() => { closeBudget(); setEditingBudget(true); }}>
                 <span className="ledger-budget-label">這個月的零用錢</span>
                 <span className="ledger-budget-value" data-unset={budget > 0 ? "0" : "1"}>{budget > 0 ? fmt(budget) : "設一個數字"}</span>
                 <PencilIcon size={14} />
@@ -382,7 +384,7 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
               {chars.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           )}
-          <button type="button" className="ledger-line-btn" disabled={!charId || recapBusy || count === 0} onClick={() => void runRecap()}>
+          <button type="button" className="ledger-line-btn" disabled={!charId || recapBusy || countable === 0} onClick={() => void runRecap()}>
             {recapBusy ? "TA 在翻帳本…" : "請 TA 說說這個月"}
           </button>
           {recap?.text && <p className="ledger-recap" aria-live="polite">{recap.text}</p>}
@@ -390,7 +392,7 @@ export function LedgerApp({ onClose }: { onClose: () => void }) {
           {recap?.text && !recapBusy && (isRecapStale(month, charId, summary, data.budget) || isRecapUnchecked(month, charId)) && (
             <>
               <p className="ledger-hint">{isRecapUnchecked(month, charId) ? "這篇比較早寫，沒記下當時的金額，跟現在的帳可能對不上" : "這個月的帳後來改過，上面還是照舊的金額說的"}</p>
-              <button type="button" className="ledger-line-btn" disabled={count === 0} onClick={() => void runRecap(true)}>照新的金額再說一次（用一次 API）</button>
+              <button type="button" className="ledger-line-btn" disabled={countable === 0} onClick={() => void runRecap(true)}>照新的金額再說一次（用一次 API）</button>
             </>
           )}
           <p className="ledger-hint">只會告訴 TA 各分類的合計，不含備註</p>

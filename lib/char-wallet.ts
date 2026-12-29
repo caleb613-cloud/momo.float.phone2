@@ -196,15 +196,21 @@ export async function settleCharWalletSchedule(characterId: string, now: Date = 
     const unchanged = (item: (typeof asked)[number]) => { const live = today.get(item.id); return !!live && live.startTime === item.startTime && live.endTime === item.endTime && live.title === item.title && (live.location ?? "") === (item.location ?? "") && (live.detail ?? "") === (item.detail ?? ""); };
     const open = asked.filter(item => unchanged(item) && !cur.settledItemIds.includes(item.id));
     const openIds = new Set(open.map(item => item.id));
-    const booked = entries.filter(entry => openIds.has(entry.itemId)).map(({ itemId: _id, ...entry }) => entry);
+    let balance = cur.balance;
+    const booked = entries.filter(entry => openIds.has(entry.itemId)).flatMap(({ itemId: _id, ...entry }) => {
+      const next = round(balance + entry.amount);
+      // 跟聊天入帳一樣：大到存不準的那筆不記
+      if (Math.abs(next) > MONEY_MAX) return [];
+      balance = next;
+      return [entry];
+    });
     const missed: Record<string, number> = {};
     for (const item of open) if (!answered.has(item.id)) missed[item.id] = (cur.missed?.[item.id] ?? 0) + 1;
     const closed = open.filter(item => answered.has(item.id) || missed[item.id] >= SETTLE_TRIES).map(item => item.id);
     for (const id of closed) delete missed[id];
-    const delta = booked.reduce((s, e) => s + e.amount, 0);
     writeOne(characterId, {
       ...cur,
-      balance: round(cur.balance + delta),
+      balance,
       entries: [...booked, ...cur.entries].sort((a, b) => b.at - a.at).slice(0, ENTRY_MAX),
       settledItemIds: keepSettled(characterId, [...cur.settledItemIds, ...closed], now, tz),
       missed,

@@ -667,7 +667,8 @@ export function saveScheduleText(ownerId: string, weekStart: string, dates: read
   markScheduleDaysRefined(ownerId, done.filter(date => !incomplete.includes(date)));
   // 沒寫完就停的看不到「未完」那幾行：不能當成都了結了
   const threads = parseThreadLines(stripCodeFences(rawText));
-  if (threads.length > 0 || incomplete.length === 0) saveScheduleThreads(ownerId, done[done.length - 1], threads);
+  // 一筆都沒放進去的那次也不算：安排沒採用，上次沒做完的還是沒做完
+  if (added.length > 0 && (threads.length > 0 || incomplete.length === 0)) saveScheduleThreads(ownerId, done[done.length - 1], threads);
   return { items: added, incomplete, ...(added.length === 0 ? { blocked: true as const } : {}) };
 }
 

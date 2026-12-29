@@ -228,7 +228,7 @@ function hasUnreadable(parsed: Record<string, unknown>): boolean {
   const rows = (value: unknown, ok: (row: unknown) => boolean) => value !== undefined && (!Array.isArray(value) || !value.every(ok));
   return isGarbledMoney(parsed.balance)
     || rows(parsed.cards, row => Boolean(normalizeCard(row)) && !isGarbledMoney((row as { balance?: unknown }).balance))
-    || rows(parsed.transactions, row => Boolean(normalizeTransaction(row)));
+    || rows(parsed.transactions, row => Boolean(normalizeTransaction(row)) && !isGarbledMoney((row as { amount?: unknown }).amount) && !isGarbledMoney((row as { balanceAfter?: unknown }).balanceAfter));
 }
 
 export function loadWalletState(): WalletState {
