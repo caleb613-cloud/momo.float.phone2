@@ -2,8 +2,8 @@
 // 共讀紀錄的計時：看書畫面開著、有選陪讀角色時每秒看一次停在哪裡。規則都在 lib/reading-together.ts
 import { useEffect, useRef, type RefObject } from "react";
 import { isCharacterGone } from "@/lib/gone";
-import { isReadingDiscussMessage, loadChatMessages, loadChatSessions } from "@/lib/chat-storage";
-import { hasAnnotationBy } from "@/lib/reading-storage";
+import { isReadingDiscussMessage, loadChatMessages, loadChatSessions, type ChatMessage } from "@/lib/chat-storage";
+import { hasAnnotationBy, loadBooks } from "@/lib/reading-storage";
 import { isReadingCompanionPicked, pageSpot, pdfSpot, ReadingSession, recordReadingTogether, scrollSpot, type ReadingSpot, type ScrollBlock } from "@/lib/reading-together";
 import type { Book, BookChapter, ReadingAnnotation, ReadingMark } from "@/lib/reading-types";
 
@@ -37,10 +37,14 @@ export function spotNow(place: Omit<ReadingPlace, "book" | "companionId" | "anno
     return scrollSpot(blocks, body.getBoundingClientRect(), place.mode === "vertical");
 }
 
-/** 在陪讀裡跟他聊過這本 */
-function talkedAbout(characterId: string, title: string): boolean {
+/** 在陪讀裡跟他聊過這本；收回的不算。以前的訊息只記書名：書架上有同名的、或這本是之後才匯入的，分不出是哪一本就不算 */
+function talkedAbout(characterId: string, book: Book): boolean {
+    const sameTitle = loadBooks().some(item => item.id !== book.id && item.title === book.title);
+    const added = Date.parse(book.createdAt);
+    const about = (msg: ChatMessage) => msg.mediaData?.readingBookId ? msg.mediaData.readingBookId === book.id
+        : msg.mediaData?.readingBookTitle === book.title && !sameTitle && !(Date.parse(msg.createdAt) < added);
     return loadChatSessions().some(session => !session.isGroup && session.contactId === characterId
-        && loadChatMessages(session.id).some(msg => isReadingDiscussMessage(msg) && msg.mediaData?.readingBookTitle === title));
+        && loadChatMessages(session.id).some(msg => isReadingDiscussMessage(msg) && !msg.isRetracted && about(msg)));
 }
 
 export function useReadingTogether(place: ReadingPlace): void {
@@ -61,7 +65,7 @@ export function useReadingTogether(place: ReadingPlace): void {
             chosen ||= isReadingCompanionPicked(characterId, book.id)
                 || annotations.some(item => item.bookId === book.id && item.characterId === characterId)
                 // 聊天可能很長，十秒看一次就好
-                || (waited++ % 10 === 0 && talkedAbout(characterId, book.title));
+                || (waited++ % 10 === 0 && talkedAbout(characterId, book));
             return chosen;
         };
         const timer = window.setInterval(() => {

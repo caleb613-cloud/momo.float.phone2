@@ -103,6 +103,8 @@ function tryMergeJsonArrayByKey(existingRaw: string, incomingRaw: string): strin
 
   let changed = false;
   for (const item of incoming) {
+    // 壞掉的一格（null）跳過，不連累其他列；有內容但認不出是哪一筆的，整份不合
+    if (item === null) continue;
     const key = getArrayMergeKey(item);
     if (!key) return null;
     const existingIndex = indexByKey.get(key);
@@ -199,9 +201,12 @@ export function keepLocalExtras(key: string, existingRaw: string, incomingRaw: s
     return incomingRaw;
   }
   const extras = (mine: unknown[], theirs: unknown[]): unknown[] | null => {
-    if (mine.length === 0 || [...mine, ...theirs].some((item) => getArrayMergeKey(item) === null)) return null;
-    const known = new Set(theirs.map(getArrayMergeKey));
-    const rest = mine.filter((item) => !known.has(getArrayMergeKey(item)));
+    // 壞掉的一格（null）不連累其他列；兩邊都要是有編號的清單才合
+    const isKeyed = (list: unknown[]) => { const rows = list.filter((item) => item !== null); return rows.length === 0 || rows.some((item) => getArrayMergeKey(item) !== null); };
+    if (!isKeyed(mine) || !isKeyed(theirs)) return null;
+    const known = new Set(theirs.map((item) => getArrayMergeKey(item) ?? JSON.stringify(item)));
+    // 手機上認不出編號的那幾列也留著，備份裡一模一樣的除外
+    const rest = mine.filter((item) => item !== null && !known.has(getArrayMergeKey(item) ?? JSON.stringify(item)));
     return rest.length > 0 ? [...theirs, ...rest] : null;
   };
   if (Array.isArray(existing) && Array.isArray(incoming)) {

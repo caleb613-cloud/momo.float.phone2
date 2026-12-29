@@ -251,6 +251,12 @@ const nextIsoDate = (iso: string): string => {
 };
 
 export function parseScheduleLines(rawText: string, dates: readonly string[]): CalendarScheduleItem[] {
+  const { own, spilt } = readScheduleRows(rawText, dates);
+  return joinSpill(normalizeGeneratedScheduleItems(own), normalizeGeneratedScheduleItems(spilt));
+}
+
+/** 讀得懂的每一行；own 是寫在那一天的，spilt 是從前一晚接過來的 */
+function readScheduleRows(rawText: string, dates: readonly string[]) {
   const wanted = new Set(dates);
   const lines = stripCodeFences(rawText)
     .split(/\r?\n/)
@@ -362,7 +368,7 @@ export function parseScheduleLines(rawText: string, dates: readonly string[]): C
   // 同一件事寫了兩行的只留一行
   const seen = new Set<string>();
   const unique = parsed.filter(item => { const key = [item.spill, item.date, item.startTime, item.endTime, plainTitle(item.title)].join("|"); return seen.has(key) ? false : (seen.add(key), true); });
-  return joinSpill(normalizeGeneratedScheduleItems(unique.filter(item => !item.spill)), normalizeGeneratedScheduleItems(unique.filter(item => item.spill)));
+  return { own: unique.filter(item => !item.spill), spilt: unique.filter(item => item.spill) };
 }
 
 const plainTitle = (title: string) => title.replace(/繼續|接著|[\s\p{P}]/gu, "");
@@ -391,10 +397,11 @@ function joinSpill(own: CalendarScheduleItem[], spilt: CalendarScheduleItem[]): 
   return sortScheduleItems([...kept, ...written]);
 }
 
-/** 只有從前一晚接過來的那段、模型自己沒寫到的日子：不算排過 */
+/** 只有從前一晚接過來的那段、模型自己沒寫到的日子：不算排過。只寫了日期就斷掉、看不懂的行也不算寫到 */
 function spillOnlyDates(rawText: string, items: readonly CalendarScheduleItem[]): Set<string> {
-  const written = new Set([...rawText.matchAll(/(\d{4}-\d{2}-\d{2})\s*\|/g)].map(match => match[1]));
-  return new Set(written.size ? items.map(item => item.date).filter(date => !written.has(date)) : []);
+  if (!/\d{4}-\d{2}-\d{2}\s*\|/.test(rawText)) return new Set();
+  const dates = items.map(item => item.date), written = new Set(readScheduleRows(rawText, dates).own.map(item => item.date));
+  return new Set(dates.filter(date => !written.has(date)));
 }
 
 /**

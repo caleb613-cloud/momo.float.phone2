@@ -133,18 +133,30 @@ export function normalizeBlocks(value: unknown, fallbackBody = ""): DiaryEntryBl
     .map(text => ({ type: "paragraph", text }));
 }
 
-/** 只有分段、沒有整篇正文時，把分段接成正文（待辦、更正、畫面描述都算） */
+/** 只有分段、沒有整篇正文時，把分段接成正文（待辦、更正、畫面描述都算）；只劃掉、沒寫新字的不算他寫下的事 */
 export function bodyFromBlocks(blocks: readonly DiaryEntryBlock[]): string {
-  return blocks.map(block => {
+  const body = blocks.map(block => {
     if (block.type === "paragraph" || block.type === "quote") return block.text;
-    if (block.type === "correction") return block.replacement || block.text;
+    if (block.type === "correction") return block.replacement || "";
     if (block.type === "image") return block.description;
     if (block.type === "todo") return block.items.map(item => `${item.done ? "完成" : "待辦"}：${item.text}`).join("\n");
     return "";
   }).filter(Boolean).join("\n\n");
+  // 整篇都是劃掉的字：照樣存得起來，但要看得出是劃掉的
+  return body || blocks.flatMap(block => block.type === "correction" ? [`（劃掉）${block.text}`] : []).join("\n\n");
 }
 
 const lettersOf = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
+
+const DENIAL = /還沒有?|沒有|尚未|[沒不未別]/g;
+/** a 寫了「沒有答應」，b 只有「答應」：同一句話意思相反 */
+function deniedOnlyIn(a: string, b: string): boolean {
+  const other = lettersOf(b);
+  return a.split(/[。！？!?；;，,\n]+/).some(sentence => {
+    const said = lettersOf(sentence), bare = said.replace(DENIAL, "");
+    return bare !== said && bare.length >= 2 && !other.includes(said) && other.includes(bare);
+  });
+}
 
 function blockLength(block: DiaryEntryBlock): number {
   if (block.type === "correction") return Math.max(block.text.length, block.replacement?.length ?? 0);
@@ -165,8 +177,11 @@ export function readableDiaryBlocks(entry: { body: string; blocks: DiaryEntryBlo
     const shown = blocks.reduce((sum, block) => sum + blockLength(block), 0);
     // 分段剛好是正文的前半：後面那句再短也不能少（「收到邀請，但最後我沒去」）
     const whole = lettersOf(body), part = lettersOf(blocks.map(block => block.type === "image" ? "" : block.type === "todo" ? block.items.map(item => item.text).join("") : block.type === "correction" ? block.replacement || block.text : block.text).join(""));
+    // 分段跟正文說的相反（正文「沒有答應」，分段「答應」）：照正文
+    const told = blocks.map(block => block.type === "paragraph" || block.type === "quote" ? block.text : block.type === "correction" ? block.replacement ?? "" : "").join("\n");
+    const reversed = deniedOnlyIn(body, told) || deniedOnlyIn(told, body);
     const stopped = part.length > 0 && part.length < whole.length && whole.startsWith(part);
-    if (!body || (!stopped && (body.length - shown < 20 || shown > body.length * 0.8))) return blocks;
+    if (!body || (!stopped && !reversed && (body.length - shown < 20 || shown > body.length * 0.8))) return blocks;
   }
   const paragraphs = body.split(/\n+/).map(text => text.trim()).filter(Boolean);
   return [

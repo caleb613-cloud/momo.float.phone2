@@ -279,6 +279,7 @@ export type ChatMessage = {
         mediaCompressedAt?: string;
         mediaCleanedAt?: string;
         readingBookTitle?: string; // 閱讀討論所屬書名，用於 prompt 短期記憶邊界
+        readingBookId?: string; // 是哪一本（同名的書分得開）；舊訊息沒有
         appId?: string;
         appName?: string;
         appCardTitle?: string;
