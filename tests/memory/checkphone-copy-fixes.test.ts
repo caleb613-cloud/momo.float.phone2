@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import * as cp from "../../lib/checkphone-engine";
 import { savePhoneSnapshot } from "../../lib/checkphone-storage";
 import type { CheckPhoneChatPayload } from "../../lib/checkphone-config";
-import { createGroupSession, deleteChatMessagesByIds, pushChatMessage, retractChatMessage } from "../../lib/chat-storage";
+import { createGroupSession, deleteChatMessagesByIds, loadChatSessions, pushChatMessage, retractChatMessage, saveChatSessions } from "../../lib/chat-storage";
 import { addMomentComment, addMomentPost, deleteMomentComment, deleteMomentPost, updateMomentPost } from "../../lib/moments-storage";
 
 const table = Object.getPrototypeOf((new Dexie("stub") as unknown as { Table: { prototype: object } }).Table.prototype) as Record<string, unknown>;
@@ -106,11 +106,14 @@ test("換句話說的、夾在別的字裡的、太短的都不藏", async () =>
 });
 
 test("沒收回的原文也有同一句就照留；別的角色的手機不受影響", async () => {
-    const r = setup(), said = r.say(), kept = await r.make(SECRET);
+    const text = "今晚的星星特別亮喔", first = setup(), before = loadChatSessions(), r = setup();
+    // 兩位的會話都在，收回的只有第二位那邊
+    saveChatSessions([...before, ...loadChatSessions()]);
+    const said = r.say(text), kept = await r.make(text), theirs = { ...kept, conversations: kept.conversations.filter(item => item.id === "s1") };
     retractChatMessage(said.id);
-    const other = setup(), theirs = await other.make(SECRET);
-    assert.deepEqual(extra(other.look(theirs)), extra(theirs));
-    r.say();
+    assert.ok(!has(r.look(kept), text));
+    assert.deepEqual(extra(first.look(theirs)), extra(theirs));
+    r.say(text);
     assert.deepEqual(extra(r.look(kept)), extra(kept));
 });
 

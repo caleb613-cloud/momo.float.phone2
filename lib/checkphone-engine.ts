@@ -61,7 +61,7 @@ import { assemblePromptPayload } from "./llm-prompt-assembler";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
-import { getAllPosts, loadAllMomentComments, loadMomentComments } from "./moments-storage";
+import { getAllPosts, loadMomentComments } from "./moments-storage";
 import {
   canCharacterSeeMomentPost,
   getVisibleMomentCommentsForCharacter,
@@ -97,6 +97,7 @@ import { formatPromptTimestamp } from "./prompt-time";
 import { buildRelationshipLine, describeMeetMode, getMeetMode } from "./real-world/relationship";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
 import { compareTime } from "./time-order";
+import { loadAllMomentComments } from "./moments-storage";
 
 function buildCheckPhoneBilingualInstruction(enabled: boolean, customPrompt?: string): string {
   const prompt = enabled ? normalizeCheckPhoneBilingualPrompt(customPrompt) : "";
@@ -1266,6 +1267,55 @@ function buildRealCheckPhoneChatPayload(characterId: string): CheckPhoneChatPayl
 }
 
 /**
+ * 存著的聊天快照，真實的部分照來源現在的樣子再看一次：收回的換成收回字樣；刪掉的、隱藏的、角色看不到的拿掉。
+ * 補充內容只藏跟這些原文一模一樣的句子，其他原樣。回傳新的一份，不改存檔。
+ */
+export function recheckCheckPhoneChatPayload(characterId: string, payload: CheckPhoneChatPayload): CheckPhoneChatPayload {
+  const sessions = loadChatSessions();
+  const recheckThread = <T extends CheckPhoneChatPayload["conversations"][number] | CheckPhoneChatPayload["groups"][number]>(item: T, prefix: string): T[] => {
+    if (!item?.id?.startsWith(prefix)) return [item];
+    const session = sessions.find((entry) => entry.id === item.id.slice(prefix.length));
+    if (!session || !(session.isGroup ? session.participantIds?.includes(characterId) : session.contactId === characterId)) return [];
+    const missing = new Set((item.messages ?? []).map((message) => message.id));
+    const live = new Map<string, ChatMessage>();
+    const all = loadChatMessages(session.id);
+    // 存的是最近幾則：從最新的往回找，找齊就停
+    for (let index = all.length - 1; index >= 0 && missing.size > 0; index -= 1) {
+      if (missing.delete(all[index].id) && isVisibleChatMessage(all[index])) live.set(all[index].id, all[index]);
+    }
+    const messages = (item.messages ?? []).flatMap((message) => {
+      const source = live.get(message.id);
+      return source ? [{ ...message, text: getCheckPhoneRealChatText(source) }] : [];
+    });
+    const latest = messages[messages.length - 1];
+    return latest ? [{ ...item, messages, preview: latest.text, timeLabel: latest.timeLabel }] : [];
+  };
+  const posts = new Map(getAllPosts().map((post) => [`real_moment_${post.id}`, post]));
+  const shown: CheckPhoneChatPayload = {
+    ...payload,
+    conversations: (payload.conversations ?? []).flatMap((item) => recheckThread(item, "real_conv_")),
+    groups: (payload.groups ?? []).flatMap((item) => recheckThread(item, "real_group_")),
+    momentsFeed: (payload.momentsFeed ?? []).flatMap((item) => {
+      if (!item?.id?.startsWith("real_moment_")) return [item];
+      const post = posts.get(item.id);
+      if (!post || !canCharacterSeeMomentPost(post, characterId)) return [];
+      const visible = getVisibleMomentCommentsForCharacter(post, characterId, loadMomentComments(post.id));
+      const visibleIds = new Set(visible.map((comment) => comment.id));
+      const saved = item.comments ?? [];
+      const comments = saved.filter((comment) => visibleIds.has(comment.id));
+      return [{
+        ...item,
+        body: post.content.trim(),
+        comments,
+        commentCountLabel: comments.length < saved.length ? `${visible.length} 評論` : item.commentCountLabel,
+      }];
+    }),
+    contacts: payload.contacts ?? [],
+  };
+  return hideWithdrawnCopies(characterId, payload, shown);
+}
+
+/**
  * 補充內容裡跟原文一樣的句子，短於這個長度不藏：「好」「晚安」「明天見」補充裡本來就常出現，藏了會誤傷。
  * 中文一個字算 1，英文單字和數字一個算 2。
  */
@@ -1283,7 +1333,7 @@ const copyPattern = (sentence: string) => new RegExp(
 
 /**
  * 補充內容裡，跟已經收回、隱藏、刪掉的原文一模一樣的句子也藏起來（換句話說的不處理）。
- * 還看得到的原文也有同一句就照留。原文已經刪掉的，拿快照存著的真實內容來比；快照也沒有就比不到。
+ * 貼文分不出是後來才隱藏、還是從來沒給他看過，兩種都算看不到。還看得到的原文也有同一句就照留。原文已經刪掉的，拿快照存著的真實內容來比；快照也沒有就比不到。
  */
 function hideWithdrawnCopies(characterId: string, saved: CheckPhoneChatPayload, shown: CheckPhoneChatPayload): CheckPhoneChatPayload {
   const extra = <T extends { id: string }>(items: T[] | undefined) => (items ?? []).filter((item) => !item?.id?.startsWith("real_"));
@@ -1381,55 +1431,6 @@ function hideWithdrawnCopies(characterId: string, saved: CheckPhoneChatPayload, 
     }),
     contacts: shown.contacts.map((item) => ({ ...item, note: clean(item.note) })),
   };
-}
-
-/**
- * 存著的聊天快照，真實的部分照來源現在的樣子再看一次：收回的換成收回字樣；刪掉的、隱藏的、角色看不到的拿掉。
- * 補充內容只藏跟這些原文一模一樣的句子，其他原樣。回傳新的一份，不改存檔。
- */
-export function recheckCheckPhoneChatPayload(characterId: string, payload: CheckPhoneChatPayload): CheckPhoneChatPayload {
-  const sessions = loadChatSessions();
-  const recheckThread = <T extends CheckPhoneChatPayload["conversations"][number] | CheckPhoneChatPayload["groups"][number]>(item: T, prefix: string): T[] => {
-    if (!item?.id?.startsWith(prefix)) return [item];
-    const session = sessions.find((entry) => entry.id === item.id.slice(prefix.length));
-    if (!session || !(session.isGroup ? session.participantIds?.includes(characterId) : session.contactId === characterId)) return [];
-    const missing = new Set((item.messages ?? []).map((message) => message.id));
-    const live = new Map<string, ChatMessage>();
-    const all = loadChatMessages(session.id);
-    // 存的是最近幾則：從最新的往回找，找齊就停
-    for (let index = all.length - 1; index >= 0 && missing.size > 0; index -= 1) {
-      if (missing.delete(all[index].id) && isVisibleChatMessage(all[index])) live.set(all[index].id, all[index]);
-    }
-    const messages = (item.messages ?? []).flatMap((message) => {
-      const source = live.get(message.id);
-      return source ? [{ ...message, text: getCheckPhoneRealChatText(source) }] : [];
-    });
-    const latest = messages[messages.length - 1];
-    return latest ? [{ ...item, messages, preview: latest.text, timeLabel: latest.timeLabel }] : [];
-  };
-  const posts = new Map(getAllPosts().map((post) => [`real_moment_${post.id}`, post]));
-  const shown: CheckPhoneChatPayload = {
-    ...payload,
-    conversations: (payload.conversations ?? []).flatMap((item) => recheckThread(item, "real_conv_")),
-    groups: (payload.groups ?? []).flatMap((item) => recheckThread(item, "real_group_")),
-    momentsFeed: (payload.momentsFeed ?? []).flatMap((item) => {
-      if (!item?.id?.startsWith("real_moment_")) return [item];
-      const post = posts.get(item.id);
-      if (!post || !canCharacterSeeMomentPost(post, characterId)) return [];
-      const visible = getVisibleMomentCommentsForCharacter(post, characterId, loadMomentComments(post.id));
-      const visibleIds = new Set(visible.map((comment) => comment.id));
-      const saved = item.comments ?? [];
-      const comments = saved.filter((comment) => visibleIds.has(comment.id));
-      return [{
-        ...item,
-        body: post.content.trim(),
-        comments,
-        commentCountLabel: comments.length < saved.length ? `${visible.length} 評論` : item.commentCountLabel,
-      }];
-    }),
-    contacts: payload.contacts ?? [],
-  };
-  return hideWithdrawnCopies(characterId, payload, shown);
 }
 
 /** 給模型看的聊天資料：現在的真實內容，加上次快照的摘要（送出前才組，上次之後收回的不會再帶出去） */
