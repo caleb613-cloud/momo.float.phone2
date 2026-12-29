@@ -29,6 +29,7 @@ import {
     resolveVisionImagePromptLimit,
     type ChatMessage,
 } from "@/lib/chat-storage";
+import { refundDeletedMoney } from "@/lib/chat-money";
 import {
     GROUP_SELF_KEY,
     applyGroupAdminAction,
@@ -891,7 +892,9 @@ export function ChatSettingsPanel({
 
     const handleClearHistory = () => {
         dropReveal(session.id);
+        const gone = loadChatMessages(session.id);
         clearOnlineChatMessages(session.id);
+        refundDeletedMoney(gone);
         setShowConfirmClear(false);
     };
 
@@ -910,7 +913,9 @@ export function ChatSettingsPanel({
 
     const handleDeleteSession = () => {
         if (offlineHistoryBusy) return;
+        const gone = loadChatMessages(session.id);
         removeChatSessionCompletely(session.id);
+        refundDeletedMoney(gone);
         setShowConfirmDeleteSession(false);
         onSessionDeleted?.();
     };

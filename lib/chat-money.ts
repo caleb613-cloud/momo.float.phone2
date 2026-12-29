@@ -1,6 +1,6 @@
 // 聊天裡的紅包和轉帳：收下、退回、收回、退款各只生效一次。
 // 一律先讀存著的那一則再決定：畫面手上的可能是舊的，照舊的做會重複退款。
-import { loadChatMessages, retractChatMessage, updateMessageMediaData, type ChatMessage } from "./chat-storage";
+import { loadChatMessages, loadChatSessions, retractChatMessage, updateMessageMediaData, type ChatMessage } from "./chat-storage";
 import { clipText } from "./clip-text";
 import { MONEY_HINT, MONEY_MAX, MONEY_TOO_BIG, plainDigits, readNumber, roundMoney } from "./number-draft";
 import { cancelShoppingPaymentRequest } from "./shopping-payment-request";
@@ -162,6 +162,19 @@ export function retractMessage(message: ChatMessage, options?: Parameters<typeof
     if (m.mediaType === "payment_request" && m.role === "user" && isMoneyOpen(m)) cancelShoppingPaymentRequest({ orderId: data?.shoppingOrderId, requestId: data?.paymentRequestId });
     retractChatMessage(m.id, options);
     return { data, note };
+}
+
+/**
+ * 她傳的紅包、轉帳還沒人收就整則刪掉（刪除、刪除以下、重試換掉、清空）：以後沒有人收得到，剩下的退回餘額，跟收回一樣。
+ * 刪完再呼叫，gone 是剛刪掉的那幾則；還在的、別處還有同一筆（匯入的複本）的不退。回退了多少
+ */
+export function refundDeletedMoney(gone: readonly ChatMessage[]): number {
+    const open = gone.filter(m => isMoney(m) && m.role === "user" && isMoneyOpen(m) && m.mediaData?.walletTransactionId);
+    if (!open.length) return 0;
+    const left = loadChatSessions().flatMap(session => loadChatMessages(session.id));
+    const kept = new Set(left.map(m => m.id)), held = new Set(left.map(m => m.mediaData?.walletTransactionId));
+    return roundMoney(open.filter(m => !kept.has(m.id) && !held.has(m.mediaData!.walletTransactionId))
+        .reduce((sum, m) => sum + refundRest(m, m.mediaData!, m.mediaType === "red_packet" ? "紅包退回" : "轉帳退回").refunded, 0));
 }
 
 /**
