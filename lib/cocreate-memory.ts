@@ -46,7 +46,8 @@ function cleanText(value: unknown, maxLength: number): string {
     .replace(/\r\n?/g, "\n")
     .replace(/\s+/g, " ")
     .trim();
-  return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
+  // 不把表情切一半
+  return text.length > maxLength ? `${text.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, "")}...` : text;
 }
 
 function loadEventsByKey(key: string): CoCreateProjectionEntry[] {

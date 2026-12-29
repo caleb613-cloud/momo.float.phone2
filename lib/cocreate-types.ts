@@ -85,19 +85,22 @@ export type CoCreateRevision = {
   afterTitleEn?: string;
   beforeContent?: string;
   afterContent?: string;
+  /** 手動改摘要才有；回滾時退回原摘要 */
+  beforeSummary?: string;
+  afterSummary?: string;
   summary: string;
   createdAt: string;
 };
 
 export type CoCreatePendingMutationOperation =
-  | { type: "set_chapter"; chapterId: string; nextTitle?: string; nextTitleEn?: string; nextContent?: string }
+  | { type: "set_chapter"; chapterId: string; nextTitle?: string; nextTitleEn?: string; nextContent?: string; append?: string }
   | { type: "create_chapter"; chapter: CoCreateChapter }
   | { type: "delete_chapter"; chapterId: string }
-  | { type: "set_cast"; memberId: string; nextMember: CoCreateCastMember }
+  | { type: "set_cast"; memberId: string; nextMember: CoCreateCastMember; baseMember?: CoCreateCastMember }
   | { type: "create_cast"; member: CoCreateCastMember }
   | { type: "delete_cast"; memberId: string }
-  | { type: "set_dossier"; content: string }
-  | { type: "set_notebook"; content: string };
+  | { type: "set_dossier"; content: string; append?: string }
+  | { type: "set_notebook"; content: string; append?: string };
 
 export type CoCreatePendingMutation = {
   id: string;

@@ -181,7 +181,8 @@ export function createDefaultCoCreateSession(
 function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSession | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Partial<CoCreateSession>;
-  if (!Array.isArray(item.messages)) return null;
+  // 缺訊息欄位但章節還在的作品照收，不然下次存檔就整本不見
+  if (!Array.isArray(item.messages) && !Array.isArray(item.chapters)) return null;
   const chapters = Array.isArray(item.chapters)
     ? item.chapters.map((chapter, index) => {
       const num = String(chapter?.num || padChapterNumber(index + 1)).padStart(2, "0");
@@ -203,7 +204,7 @@ function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSessi
         num,
         title: chapter?.title || title.title,
         titleEn: chapter?.titleEn || title.titleEn,
-        words: Number(chapter?.words || 0),
+        words: Number(chapter?.words ?? String(chapter?.content || "").replace(/\s+/g, "").length),
         content: chapter?.content,
         summary: chapter?.summary,
         memoryEntries,
@@ -214,8 +215,8 @@ function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSessi
       } satisfies CoCreateChapter;
     })
     : DEFAULT_CHAPTERS;
-  const activeChapterId = item.activeChapterId || chapters.find((chapter) => !chapter.archivedAt)?.id || chapters[0]?.id || "";
-  const messages = item.messages.map((message) => {
+  const activeChapterId = chapters.find((chapter) => chapter.id === item.activeChapterId)?.id || chapters.find((chapter) => !chapter.archivedAt)?.id || chapters[0]?.id || "";
+  const messages = (Array.isArray(item.messages) ? item.messages : []).filter((message) => message && typeof message === "object").map((message) => {
     const role: CoCreateMessage["role"] = message.role === "tool"
       ? "tool"
       : message.role === "assistant"
@@ -254,6 +255,7 @@ function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSessi
       && typeof (mutation as Partial<CoCreatePendingMutation>).toolName === "string"
       && typeof (mutation as Partial<CoCreatePendingMutation>).summary === "string"
       && typeof (mutation as Partial<CoCreatePendingMutation>).operation === "object"
+      && (mutation as Partial<CoCreatePendingMutation>).operation !== null
     ))
     : [];
   const backendLogs = Array.isArray(item.backendLogs)
@@ -336,7 +338,8 @@ export function loadCoCreateLibrary(fallbackPartnerId = ""): CoCreateLibrary {
       if (normalized) return normalized;
     }
   } catch {
-    // Fall through to legacy migration/default creation.
+    // 讀不出來：先給空的，但不拿空的蓋掉手機裡那份
+    return { activeSessionId: "", sessions: [], settings: createDefaultCoCreateSettings() };
   }
 
   const legacy = loadLegacySession(fallbackPartnerId);

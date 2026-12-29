@@ -31,6 +31,7 @@ import {
   getCoCreateNativeToolDefinitions,
   coCreateNativeToolCallToTextCall,
   CUT_ACTION_NOTE,
+  findCoCreateActionEnd,
   parseCoCreateToolFlow,
   pruneCoCreateToolArtifacts,
   NATIVE_TOOL_TO_COCREATE_NAME,
@@ -119,6 +120,33 @@ function formatToolDebug(round: number, session: CoCreateSession, toolCalls: CoC
   ].join("\n");
 }
 
+const NOTHING_CHANGED_REPLY = "這次的修改沒有做成，作品沒有變動。";
+
+/** 一次生成裡的動作：討論只能看；前幾輪追加過的不再寫一次；記著有沒有任何一個做成 */
+function createActionRunner(toolTurn: number, disabledToolNames: string[], autoAccept: boolean, mode: CoCreateMode) {
+  const appended = new Set<string>();
+  let thisRound: string[] = [];
+  let attempted = false, succeeded = false;
+  return {
+    run(session: CoCreateSession, calls: CoCreateToolCall[], basis: CoCreateChapter[]) {
+      const execution = executeCoCreateToolCalls(session, calls, toolTurn, disabledToolNames, { autoAccept, basis, readOnly: mode === "discuss", alreadyAppended: appended });
+      execution.results.forEach((result, i) => {
+        attempted = true;
+        if (!result.success) return;
+        succeeded = true;
+        if (result.name === "追加") thisRound.push(JSON.stringify(calls[i].args));
+      });
+      return execution;
+    },
+    endRound() {
+      for (const key of thisRound) appended.add(key);
+      thisRound = [];
+    },
+    /** 動作全部沒做成時，不能說已經寫好或處理好了 */
+    fallback: (usual: string) => (attempted && !succeeded ? NOTHING_CHANGED_REPLY : usual),
+  };
+}
+
 function findStreamActionStart(text: string, fromIndex: number): number {
   const pattern = /\[[^\[\]]{0,120}?(?:執行動作|工具呼叫)/g;
   pattern.lastIndex = fromIndex;
@@ -127,6 +155,10 @@ function findStreamActionStart(text: string, fromIndex: number): number {
 }
 
 function getStreamActionEnd(text: string, startIndex: number): number | null {
+  const complete = findCoCreateActionEnd(text, startIndex);
+  if (complete !== null) return complete;
+  // 指令開頭是對的但還沒寫完：正文裡的「]」不能當結尾
+  if (/^\[[^\[\]]{0,40}?(?:執行動作|工具呼叫)\s*[:：]/.test(text.slice(startIndex))) return null;
   const closeBracket = text.indexOf("]", startIndex);
   if (closeBracket < 0) return null;
   const header = text.slice(startIndex, closeBracket + 1);
@@ -338,12 +370,18 @@ function messageToHistory(message: CoCreateMessage, sessionId: string): ChatMess
   };
 }
 
+/** 以前檢視拿到的結果裡，現在藏起來的暗線不再送出去 */
+function maskHiddenSecrets(message: ChatMessage, secrets: string[]): ChatMessage {
+  if (!message.nativeToolResult || secrets.length === 0) return message;
+  const mask = (text: string) => secrets.reduce((out, secret) => out.split(secret).join("（暗線已隱藏）"), text);
+  return { ...message, content: mask(message.content), nativeToolResult: { ...message.nativeToolResult, content: mask(message.nativeToolResult.content) } };
+}
+
 function buildHistory(session: CoCreateSession): ChatMessage[] {
-  return [
-    ...session.messages
-      .filter((message) => message.role !== "system")
-      .map((message) => messageToHistory(message, session.id)),
-  ];
+  const secrets = session.cast.filter((member) => member.secretHidden && member.secret?.trim()).map((member) => member.secret!.trim());
+  return session.messages
+    .filter((message) => message.role !== "system")
+    .map((message) => maskHiddenSecrets(messageToHistory(message, session.id), secrets));
 }
 
 function nativeActionPromptHint(variant: "write" | "read"): string {
@@ -392,6 +430,7 @@ async function runNativeCoCreateLoop(params: {
     callbacks,
   } = params;
   let workingSession = params.workingSession;
+  const actions = createActionRunner(toolTurn, disabledToolNames, autoAccept, mode);
   const nativeTools = getCoCreateNativeToolDefinitions(disabledToolNames, {
     variant: mode === "discuss" ? "read" : "write",
   });
@@ -445,7 +484,7 @@ async function runNativeCoCreateLoop(params: {
     if (result.toolCalls.length === 0) {
       workingSession = finalizeCoCreateToolArtifacts(workingSession);
       return {
-        content: cleanText(cleanOutput, mode === "write" ? WRITE_OUTPUT_LIMIT : DISCUSS_OUTPUT_LIMIT) || (mode === "write" ? "我已經把正文寫入章節，我們可以繼續往下推進。" : "我們先把這個方向拆開看。"),
+        content: cleanText(cleanOutput, mode === "write" ? WRITE_OUTPUT_LIMIT : DISCUSS_OUTPUT_LIMIT) || actions.fallback(mode === "write" ? "我已經把正文寫入章節，我們可以繼續往下推進。" : "我們先把這個方向拆開看。"),
         model: runtime.apiConfig.defaultModel,
         presetName: runtime.preset?.name || "內建預設",
         updatedSession: workingSession,
@@ -463,10 +502,12 @@ async function runNativeCoCreateLoop(params: {
       toolCalls: result.toolCalls,
     });
 
+    const basis = workingSession.chapters;
     const textCalls = result.toolCalls.map(coCreateNativeToolCallToTextCall);
     await callbacks?.onToolStart?.(textCalls.map((call) => call.name));
     toolDebugs.push(formatToolDebug(round + 1, workingSession, textCalls));
-    const execution = executeCoCreateToolCalls(workingSession, textCalls, toolTurn, disabledToolNames, { autoAccept });
+    const execution = actions.run(workingSession, textCalls, basis);
+    actions.endRound();
     workingSession = execution.session;
     toolNotices.push(...execution.notices);
     await callbacks?.onWorkingSessionUpdate?.(workingSession);
@@ -505,7 +546,7 @@ async function runNativeCoCreateLoop(params: {
 
   workingSession = finalizeCoCreateToolArtifacts(workingSession);
   return {
-    content: cleanText(lastCleanOutput, mode === "write" ? WRITE_OUTPUT_LIMIT : DISCUSS_OUTPUT_LIMIT) || "我已經處理了這些資料，我們繼續。",
+    content: cleanText(lastCleanOutput, mode === "write" ? WRITE_OUTPUT_LIMIT : DISCUSS_OUTPUT_LIMIT) || actions.fallback("我已經處理了這些資料，我們繼續。"),
     model: runtime.apiConfig.defaultModel,
     presetName: runtime.preset?.name || "內建預設",
     updatedSession: workingSession,
@@ -598,6 +639,7 @@ export async function generateCoCreateReply(
   const toolDebugs: string[] = [];
   let lastCleanOutput = "";
   const rawOutputs: string[] = [];
+  const actions = createActionRunner(toolTurn, disabledToolNames, autoAccept, mode);
 
   if (usesNativeActions) {
     return runNativeCoCreateLoop({
@@ -619,6 +661,7 @@ export async function generateCoCreateReply(
     let raw = "";
     let cleanOutput = "";
     let toolCalls: CoCreateToolCall[] = [];
+    const basis = workingSession.chapters;
 
     if (workingSession.settings.streamingEnabled) {
       let streamedRaw = "";
@@ -630,7 +673,8 @@ export async function generateCoCreateReply(
 
       const emitStreamText = async (text: string) => {
         const normalized = text.replace(/\r\n?/g, "\n");
-        if (!normalized.trim()) return;
+        // 單獨一段換行也要留著
+        if (!normalized || (!streamVisibleText && !normalized.trim())) return;
         streamVisibleText += normalized;
         lastCleanOutput = streamVisibleText.trim();
         await callbacks?.onAssistantDelta?.(normalized);
@@ -673,6 +717,10 @@ export async function generateCoCreateReply(
             if (final) {
               await emitStreamText(`\n\n${CUT_ACTION_NOTE}`);
               processedIndex = streamedRaw.length;
+              // 開始了但沒做成的動作要收掉，畫面才不會一直轉
+              for (const id of pendingStreamIds.splice(0)) {
+                await callbacks?.onToolCallResult?.({ id, name: "動作", notice: "這個動作沒寫完，沒有執行。", content: "" });
+              }
             }
             return;
           }
@@ -691,7 +739,7 @@ export async function generateCoCreateReply(
           streamedToolCalls.push(...calls);
           await callbacks?.onToolStart?.(calls.map((call) => call.name));
           toolDebugs.push(formatToolDebug(round + 1, workingSession, calls));
-          const execution = executeCoCreateToolCalls(workingSession, calls, toolTurn, disabledToolNames, { autoAccept });
+          const execution = actions.run(workingSession, calls, basis);
           workingSession = execution.session;
           toolNotices.push(...execution.notices);
           resultContents.push(execution.resultContent);
@@ -738,6 +786,8 @@ export async function generateCoCreateReply(
         // 串流中途已經執行過動作（寫入、追加等）：不能再整輪重跑，否則同樣的動作會在已改過的會話上再做一次。
         // 保留已完成的部分，直接結束這次生成。
         // 已經收到文字的也一樣留下來，再送一次會多扣一次。
+        // 為了認動作而扣著的最後幾個字，先放出來
+        await processAvailableStream(true);
         if (streamedToolCalls.length > 0 || streamVisibleText.trim()) {
           rawOutputs.push(streamedRaw.trim());
           workingSession = finalizeCoCreateToolArtifacts(workingSession);
@@ -781,7 +831,7 @@ export async function generateCoCreateReply(
         }
         await callbacks?.onToolStart?.(segment.toolCalls.map((call) => call.name));
         toolDebugs.push(formatToolDebug(round + 1, workingSession, segment.toolCalls));
-        const execution = executeCoCreateToolCalls(workingSession, segment.toolCalls, toolTurn, disabledToolNames, { autoAccept });
+        const execution = actions.run(workingSession, segment.toolCalls, basis);
         workingSession = execution.session;
         toolNotices.push(...execution.notices);
         resultContents.push(execution.resultContent);
@@ -799,6 +849,7 @@ export async function generateCoCreateReply(
       }
       lastCleanOutput = cleanOutput;
     }
+    actions.endRound();
 
     rawOutputs.push(raw);
     lastCleanOutput = cleanOutput || lastCleanOutput;
@@ -806,7 +857,7 @@ export async function generateCoCreateReply(
     if (toolCalls.length === 0) {
       workingSession = finalizeCoCreateToolArtifacts(workingSession);
       return {
-        content: cleanText(cleanOutput || raw, mode === "write" ? WRITE_OUTPUT_LIMIT : DISCUSS_OUTPUT_LIMIT) || (mode === "write" ? "我已經把正文寫入章節，我們可以繼續往下推進。" : "我們先把這個方向拆開看。"),
+        content: cleanText(cleanOutput || raw, mode === "write" ? WRITE_OUTPUT_LIMIT : DISCUSS_OUTPUT_LIMIT) || actions.fallback(mode === "write" ? "我已經把正文寫入章節，我們可以繼續往下推進。" : "我們先把這個方向拆開看。"),
         model: runtime.apiConfig.defaultModel,
         presetName: runtime.preset?.name || "內建預設",
         updatedSession: workingSession,
@@ -824,7 +875,7 @@ export async function generateCoCreateReply(
 
   workingSession = finalizeCoCreateToolArtifacts(workingSession);
   return {
-    content: cleanText(lastCleanOutput, mode === "write" ? WRITE_OUTPUT_LIMIT : DISCUSS_OUTPUT_LIMIT) || "我已經處理了這些資料，我們繼續。",
+    content: cleanText(lastCleanOutput, mode === "write" ? WRITE_OUTPUT_LIMIT : DISCUSS_OUTPUT_LIMIT) || actions.fallback("我已經處理了這些資料，我們繼續。"),
     model: runtime.apiConfig.defaultModel,
     presetName: runtime.preset?.name || "內建預設",
     updatedSession: workingSession,
@@ -992,9 +1043,13 @@ export async function generateCoCreateChapterAutoArchive(
 
   const raw = unwrapModelFence(result.content);
   // 摘要收好、短評才斷的照收；摘要本身斷掉的不存
-  if (result.wasTruncated && !/<\/chapter_summary>/i.test(raw)) throw new CoCreateCutError("這一章的摘要沒收完整，先不存；這一章再改過就會重寫一次。");
+  const cutMessage = "這一章的摘要沒收完整，先不存；這一章再改過就會重寫一次。";
+  if (result.wasTruncated && !/<\/chapter_summary>/i.test(raw)) throw new CoCreateCutError(cutMessage);
+  // 有標籤卻拿不到摘要（空的、沒收尾、只有短評）：不拿別的字頂替
+  const tagged = /<(?:chapter_summary|archive_note)/i.test(raw);
   const summary = cleanText(extractXmlTag(raw, "chapter_summary"), 1500)
-    || cleanText(stripArchiveXml(raw), 1500);
+    || (tagged ? "" : cleanText(stripArchiveXml(raw), 1500));
+  if (!summary && tagged) throw new CoCreateCutError(cutMessage);
   // 短評寫到一半就斷：有寫到的留著
   const archiveNote = cleanText(extractXmlTag(raw, "archive_note") || (raw.match(/<archive_note>([^<]+)/i)?.[1] ?? ""), 700);
 
@@ -1026,7 +1081,11 @@ function formatSessionMessagesForMemory(messages: CoCreateMessage[], userName: s
   return messages.map((message, index) => {
     if (message.role === "system" || message.role === "tool") return null;
     if (message.promptHidden) return null;
-    const who = message.role === "user" ? userName : message.role === "assistant" ? partnerName : message.authorName || "系統";
+    // 署當時寫的人：之後換了搭檔或改了名字，舊的話不算到新的頭上
+    const stored = message.authorName?.trim();
+    const who = message.role === "user"
+      ? (stored && stored !== "使用者" ? stored : userName)
+      : message.role === "assistant" ? stored || partnerName : stored || "系統";
     const body = message.content?.trim();
     if (!body) return null;
     return `${index + 1}. [${who}] ${body}`;
@@ -1047,6 +1106,7 @@ export async function generateCoCreateSessionMemory(
     message.role !== "system"
     && message.role !== "tool"
     && !message.promptHidden
+    && message.content.trim()
     && (!since || message.createdAt > since)
   ));
   if (candidateMessages.length < 2) return null;
@@ -1088,8 +1148,11 @@ export async function generateCoCreateSessionMemory(
   }
   if (result.wasTruncated) throw new ChatEngineError("對話記憶沒收完整，這次沒有存，對話還在，可以再總結一次。");
 
+  const memory = cleanText(unwrapModelFence(result.content), 1200);
+  if (!memory) throw new ChatEngineError("對話記憶總結失敗：模型返回空內容。");
+
   return {
-    memory: cleanText(unwrapModelFence(result.content), 1200),
+    memory,
     messageCount: candidateMessages.length,
     model: apiConfig.defaultModel,
   };
