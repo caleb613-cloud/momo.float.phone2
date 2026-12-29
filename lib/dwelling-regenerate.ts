@@ -20,10 +20,10 @@ export async function regenerateDwellingSafely(deps: {
 /** 物品清單裡看得懂的列；沒給清單、或給了卻一列都看不懂，回 null（不當成清空） */
 export function realItems(items: unknown): DwellingFurnitureItem[] | null {
     if (!Array.isArray(items)) return null;
-    // 沒名稱也沒描述的（{}、[]）看不出是什麼東西，不拿來換掉原本的
-    const says = (value: unknown) => typeof value === "string" && value.trim() !== "";
-    const real = items.filter((item): item is DwellingFurnitureItem => Boolean(item) && typeof item === "object" && !Array.isArray(item) && (says(item.name) || says(item.preview)));
-    return items.length > 0 && real.length === 0 ? null : real;
+    const real = items.filter((item): item is DwellingFurnitureItem => Boolean(item) && typeof item === "object" && !Array.isArray(item));
+    // 整列都是空的（{}）看不出是什麼東西，不拿來換掉原本的
+    const says = (item: DwellingFurnitureItem) => Object.values(item).some(value => typeof value === "string" && value.trim() !== "");
+    return items.length > 0 && !real.some(says) ? null : real;
 }
 
 /** 完整生成的房子：拿掉空的房間、家具、物品列；沒有一間像樣的（有名字、有家具）就回 null，不拿來換掉舊的 */

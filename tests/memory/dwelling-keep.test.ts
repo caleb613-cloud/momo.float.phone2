@@ -310,7 +310,7 @@ test("DH01～DH04、HZ01、HZ02 更新物品：編號不撞、不跑錯桌、不
     assert.deepEqual(ids([{ id: "r1", furniture: [desk("a", [item("b1")])] }])[0], [["a_item_1"], ["b1"]], "沒更新到的那件留原編號");
     assert.deepEqual(ids([{ id: "r1", furniture: [desk("a", [item("new")]), desk("a", [item("again")])] }])[0], [["new"], ["b1"]], "同一張重送，不換掉另一張");
     assert.deepEqual(ids([{ id: "r2", name: "臥室", furniture: [desk("unknown", [item("second")])] }]), [[["a1", "a2"], ["b1"]], [["second"]]], "房號對得上就不去同名的別間");
-    for (const junk of [{}, [], { id: "x" }]) assert.deepEqual(ids([{ id: "r1", furniture: [desk("a", [junk])] }])[0][0], ["a1", "a2"]);
+    for (const junk of [{}, [], { name: " " }]) assert.deepEqual(ids([{ id: "r1", furniture: [desk("a", [junk])] }])[0][0], ["a1", "a2"]);
     // 探索過又被換掉的舊編號，新物品不能拿來用；還在的照留
     const seen = (_: string, id: string) => id === "gone" || id === "a1";
     assert.deepEqual(ids([{ id: "r1", furniture: [desk("a", [item("a1"), item("gone")])] }], seen)[0][0], ["a1", "a_item_2"]);
