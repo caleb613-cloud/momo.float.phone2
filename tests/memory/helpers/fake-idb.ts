@@ -110,6 +110,7 @@ function dbApi(name: string, db: Db) {
                 pending: 0, finished: false,
                 oncomplete: undefined as undefined | (() => void), onerror: undefined as undefined | (() => void), onabort: undefined as undefined | (() => void), error: null as unknown, undo: [] as Array<() => void>, failed: false,
                 fail(error: unknown) { tx.failed = true; tx.finished = true; tx.error = error; for (const undo of tx.undo.reverse()) undo(); later(() => (tx.onabort ?? tx.onerror)?.()); },
+                abort() { tx.fail(new DOMException("aborted", "AbortError")); },
                 done() { if (tx.pending === 0 && !tx.finished) { tx.finished = true; later(() => tx.oncomplete?.()); } },
                 objectStore(n: string) {
                     const store = db.stores.get(n);
