@@ -459,3 +459,12 @@ test("小劇場改名：真的送出去的指令、呼叫資料、總結都用�
   const x = theater({ macro: (char, user) => t => t.replace("CHAR", char).replace("USER", user), seen: t => sent.push(t) }); await x.out.generateBlackMarketSceneReply(s.id, "你好"); await x.out.summarizeAndRecordBlackMarketScene(s.id);
   assert.match(sent[0], /周遠看著小滿/); assert.match(sent[0], /"characterName":"周遠","userName":"小滿"/); assert.match(sent[1], /角色：周遠\\n使用者：小滿/); assert.doesNotMatch(sent.join(""), /舊名|舊身分/);
 });
+
+test("購物首頁搜尋框有字時切分類：照那幾個字篩；清掉字就整類都在；那一類沒有就說沒有", () => {
+  const goods = (name: string, tagLabel: string) => ({ ...item(name), tagLabel }), kinds = shopEngine.SHOPPING_RECOMMENDATION_CATEGORIES, [a, b] = kinds;
+  const ui = store([], {}, { catalog: { categories: [{ ...a, items: [goods("霧面杯", a.title), goods("耳機", a.title)] }, { ...b, items: [goods("檯燈", b.title)] }], recommendations: [] } });
+  const box = (value: string) => ui.all().find(n => n.props["aria-label"] === "搜尋商品")!.props.onChange({ target: { value } }), tab = (name: string) => ui.all().find(n => n.props.role === "tab" && text(n).startsWith(name))!.props.onClick(ev);
+  const seen = () => ["霧面杯", "耳機", "檯燈"].filter(name => ui.all().some(n => String(n.props.className ?? "").includes("shop-name") && text(n) === name || n.props["aria-label"] === name || (n.type === "strong" && text(n) === name)));
+  tab(a.title); assert.deepEqual(seen(), ["霧面杯", "耳機"]); box("霧"); tab(a.title); assert.deepEqual(seen(), ["霧面杯"]); assert.ok(ui.shows("1 款"));
+  tab(b.title); assert.deepEqual(seen(), []); assert.ok(ui.shows(`${b.title}裡沒有「霧」相關的商品`)); box(""); tab(b.title); assert.deepEqual(seen(), ["檯燈"]);
+});

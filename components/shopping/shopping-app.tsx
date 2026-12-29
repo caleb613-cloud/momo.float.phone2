@@ -675,9 +675,15 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     : state.catalog.recommendations.length > 0
       ? [{ id: "featured", title: "精選推薦", subtitle: "為你推薦", items: state.catalog.recommendations }]
       : [];
-  const visibleCatalogCategories = selectedCategoryId === "all"
+  const normalizedHomeSearchQuery = normalizeShoppingSearchValue(searchInput);
+  const pickedCategories = selectedCategoryId === "all"
     ? catalogCategories
     : catalogCategories.filter(category => category.id === selectedCategoryId || category.title === selectedCategoryId);
+  // 搜尋框裡有字：每一類都照那幾個字篩
+  const visibleCatalogCategories = normalizedHomeSearchQuery
+    ? pickedCategories.map(category => ({ ...category, items: category.items.filter(item => productMatchesSearch(item, normalizedHomeSearchQuery)) }))
+    : pickedCategories;
+  const nothingMatchesHere = Boolean(normalizedHomeSearchQuery) && pickedCategories.some(category => category.items.length > 0);
   const searchResultProducts = state.searchResult?.items ?? [];
   const allCatalogProducts = mergeShoppingProducts(searchResultProducts, interleaveCategories(catalogCategories));
   const artIndex = useMemo(
@@ -687,7 +693,6 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     [state.catalog, state.searchResult],
   );
   const artOf = (product: Parameters<typeof findShoppingArt>[1]) => findShoppingArt(artIndex, product);
-  const normalizedHomeSearchQuery = normalizeShoppingSearchValue(searchInput);
   const filteredAllCatalogProducts = normalizedHomeSearchQuery
     ? allCatalogProducts.filter(item => productMatchesSearch(item, normalizedHomeSearchQuery))
     : allCatalogProducts;
@@ -708,14 +713,18 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
       : "還沒有商品"
     : selectedCategoryId === "search"
       ? `沒有「${state.searchResult?.query ?? searchInput.trim()}」相關商品`
-      : `還沒有${selectedCategoryLabel}商品`;
+      : nothingMatchesHere
+        ? `${selectedCategoryLabel}裡沒有「${searchInput.trim()}」相關的商品`
+        : `還沒有${selectedCategoryLabel}商品`;
   const emptyHomeHint = selectedCategoryId === "search"
     ? "可換個關鍵詞搜尋，或點重新整理生成分類推薦"
     : selectedCategoryId === "all"
       ? normalizedHomeSearchQuery
         ? "可點選搜尋新物品生成相關商品，或換個關鍵詞"
         : "可搜尋商品，或點重新整理生成分類推薦"
-      : "可切回全部，或點重新整理生成分類推薦";
+      : nothingMatchesHere
+        ? "可切回全部，或換個關鍵詞"
+        : "可切回全部，或點重新整理生成分類推薦";
   const activeOrderShipping = activeOrder ? resolveOrderShipping(activeOrder, nowTick) : null;
   const normalizedCartSearchQuery = normalizeShoppingSearchValue(sectionSearchInputs.cart);
   const normalizedOrderSearchQuery = normalizeShoppingSearchValue(sectionSearchInputs.orders);
