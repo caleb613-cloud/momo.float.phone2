@@ -48,7 +48,7 @@ export const GROUP_PAYMENT_REPLY_RULE = "- {{user}}或角色發出轉賬、紅�
 export const GROUP_NO_TIME_RULE = "- 不要輸出時間，系統會自動顯示。";
 /** 上一版出廠原文：逐字相同才換新 */
 const PREV_GROUP_TONE_RULE = "- 口語化、可以碎片化；幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗";
-export const GROUP_TONE_RULE = `${PREV_GROUP_TONE_RULE}；禁止先肯定、打分數、捧場，或用「收下了」「記在心裡了」這類簽收的話開頭，直接說各自的感受、喜好或意見，真心欣賞照個性說`;
+export const GROUP_TONE_RULE = `${PREV_GROUP_TONE_RULE}；禁止先肯定、打分數、捧場，或用「收下了」「記在心裡了」這類簽收的話開頭，直接說各自的感受、喜好或意見，真心欣賞照個性說；禁止習慣性用表態、承諾、宣誓收尾`;
 // 通話：接話的規則聊天格式那條沒帶到，接在「照心情說」那一行
 const CALL_OWN_REACTION = "；禁止先肯定、打分數、捧場或用簽收的話開頭，直接說自己的感受或意見";
 const PREV_VOICE_CALL_MOOD_RULE = "- 必須符合 {{char}} 當下的心情、所處時段和情境";

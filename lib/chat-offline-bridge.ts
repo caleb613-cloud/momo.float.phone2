@@ -1,5 +1,6 @@
 import { lengthLimitRule, storyLengthRule } from "./length-limits";
 import { userPronouns } from "./user-pronouns";
+import { swapWholeLines } from "./whole-line";
 export { userPronouns };
 // lib/chat-offline-bridge.ts — 線上聊天與線下場景互通：
 // 1) 線上私聊帶上最近一次線下的正文片段（限長），切回聊天的第一輪加一句提示；
@@ -38,8 +39,11 @@ const DIALOGUE_BY_LENGTH = "每一千字約 4–7 句";
 const DIALOGUE_PER_TURN = "每輪約 4–7 句";
 export const OFFLINE_CONTENT_RULE_NOVEL =
   `- <content> 中寫本輪線下互動正文，像小說裡的一段章節，分成幾個段落。${OFFLINE_LENGTH_TEXT}平淡的過場也要把當下的畫面寫足，但不重複前文、不硬湊字數。`;
+/** 上一版的小說筆法：會把動作一筆一筆交代成流水帳。按過「加進去」的人存著這一行，組裝時換新 */
+export const PREVIOUS_OFFLINE_NOVEL_RULE =
+  `- ${OFFLINE_NOVEL_MARKER}：光影、聲音、溫度、場景裡的物件，和{{char}}的動作、神情、對白交織著寫。先寫清楚他做了什麼、往哪裡移動、現場因此有什麼改變，再挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫。`;
 export const OFFLINE_NOVEL_RULES = [
-  `- ${OFFLINE_NOVEL_MARKER}：光影、聲音、溫度、場景裡的物件，和{{char}}的動作、神情、對白交織著寫。先寫清楚他做了什麼、往哪裡移動、現場因此有什麼改變，再挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫。`,
+  `- ${OFFLINE_NOVEL_MARKER}：光影、聲音、溫度、場景裡的物件，和{{char}}的動作、神情、對白交織著寫。挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫；其他動作讓人看得懂就好，換了位置要看得出來，禁止一步一步交代。`,
   "- **節奏**：動作用短句推，情緒落下時句子放長、停一拍；對白另起一段，前後用動作或環境隔開，不要整段只有對白或只有描寫。前文放下的杯子、沒關的窗、淋濕的外套會留在原處，直到有人動它。",
 ];
 /** 線下寫法：只是描寫的側重——內心（預設，側重念頭與感受）或動作（側重動作、神情、場景，內心寫得少）；都不是禁令。存在會話的 offlineStyle。 */
@@ -59,8 +63,10 @@ export const LEGACY_GROUP_OFFLINE_CONTENT_RULE =
   "- <content> 中寫本輪群成員互動正文，可以包含多個角色的動作、對話、環境和氛圍，但必須是連續線下敘事文本。";
 export const GROUP_OFFLINE_CONTENT_RULE_NOVEL =
   `- <content> 中寫本輪群成員互動的連續線下敘事，像小說裡的一段章節，分成幾個段落。${OFFLINE_LENGTH_TEXT}不重複前文、不硬湊字數。`;
-export const GROUP_OFFLINE_NOVEL_RULE =
+export const PREVIOUS_GROUP_OFFLINE_NOVEL_RULE =
   `- ${OFFLINE_NOVEL_MARKER}：光影、聲音、溫度、場景裡的物件，和角色們的動作、神情、對白交織著寫。先寫清楚誰做了什麼、往哪裡移動、現場因此有什麼改變，再挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫。`;
+export const GROUP_OFFLINE_NOVEL_RULE =
+  `- ${OFFLINE_NOVEL_MARKER}：光影、聲音、溫度、場景裡的物件，和角色們的動作、神情、對白交織著寫。挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫；其他動作讓人看得懂誰做了什麼就好，換了位置要看得出來，禁止一步一步交代。`;
 export const GROUP_OFFLINE_STYLE_RULES: Record<OfflineStyle, string> = {
   inner: "- **側重內心**：貼近鏡頭跟著的主要角色寫，把他們當下的念頭、感受和心裡的拉扯寫出來，跟動作、場景交錯著走；每個人只想得到自己知道的事；動作和神情照常寫，只是比重少一些。",
   action: "- **側重看得見的**：以角色們的動作、表情、語氣、停頓和手邊的東西為主，情緒多半從細節裡透出來；內心照常可以寫，只是比重少一些、點到為止；每個人只想得到自己知道的事。",
@@ -119,7 +125,7 @@ export function adaptGroupOfflineFormatRules(identifier: string, content: string
 }
 
 function adaptGroupOfflineWriting(raw: string, style: OfflineStyle): string {
-  const content = upgradeOptinLength(raw);
+  const content = upgradeOptin(raw);
   // 改過格式、按了「加進去」的：寫法佔位換成目前選的寫法
   if (content.includes(OFFLINE_STYLE_TOKEN)) return content.split(OFFLINE_STYLE_TOKEN).join(offlineStyleTokenText(style, true));
   if (!content.includes(LEGACY_GROUP_OFFLINE_CONTENT_RULE) || content.includes(OFFLINE_NOVEL_MARKER)) return content;
@@ -146,8 +152,9 @@ export const OFFLINE_OPTIN_HEADING = "## 小說筆法（按「加進去」加的
 const OFFLINE_OPTIN_LENGTH = `- **篇幅**：<content> 分成幾個段落。${OFFLINE_LENGTH_TEXT}不重複前文、不硬湊字數。`;
 /** 以前按「加進去」存下的那一行：組裝時換成現在的，存檔不改；自己改過的對不上就不動 */
 export const PREVIOUS_OFFLINE_OPTIN_LENGTH = "- **篇幅**：<content> 每輪以 1000 字左右為準，分成幾個段落，很重要的場面可以稍微超過一些；不重複前文、不硬湊字數。";
-function upgradeOptinLength(content: string): string {
-  return content.includes(PREVIOUS_OFFLINE_OPTIN_LENGTH) ? content.split(PREVIOUS_OFFLINE_OPTIN_LENGTH).join(OFFLINE_OPTIN_LENGTH) : content;
+function upgradeOptin(content: string): string {
+  const next = content.includes(PREVIOUS_OFFLINE_OPTIN_LENGTH) ? content.split(PREVIOUS_OFFLINE_OPTIN_LENGTH).join(OFFLINE_OPTIN_LENGTH) : content;
+  return swapWholeLines(swapWholeLines(next, PREVIOUS_OFFLINE_NOVEL_RULE, OFFLINE_NOVEL_RULES[0]), PREVIOUS_GROUP_OFFLINE_NOVEL_RULE, GROUP_OFFLINE_NOVEL_RULE);
 }
 const OFFLINE_OPTIN_TARGETS = { chat_offline_format: "</chat_offline_format>", group_chat_offline_format: "</group_chat_offline_format>" } as const;
 export type OfflineOptinIdentifier = keyof typeof OFFLINE_OPTIN_TARGETS;
@@ -162,7 +169,8 @@ export function offlineOptinBlock(identifier: OfflineOptinIdentifier): string {
 export function findOfflineOptin(identifier: string, content: string): string | undefined {
   if (!(identifier in OFFLINE_OPTIN_TARGETS) || !content) return undefined;
   const block = offlineOptinBlock(identifier as OfflineOptinIdentifier);
-  return [block, block.replace(OFFLINE_OPTIN_LENGTH, () => PREVIOUS_OFFLINE_OPTIN_LENGTH)].find(item => content.includes(item));
+  const older = block.replace(OFFLINE_NOVEL_RULES[0], () => PREVIOUS_OFFLINE_NOVEL_RULE).replace(GROUP_OFFLINE_NOVEL_RULE, () => PREVIOUS_GROUP_OFFLINE_NOVEL_RULE);
+  return [block, older].flatMap(item => [item, item.replace(OFFLINE_OPTIN_LENGTH, () => PREVIOUS_OFFLINE_OPTIN_LENGTH)]).find(item => content.includes(item));
 }
 
 /** 這段線下格式需要按「加進去」嗎：只有兩個線下條目、自動換新換不到（改過）且還沒加過時才要 */
@@ -227,7 +235,7 @@ export const OFFLINE_FOCUS_HINTS = [
   "讓一個聲音進來：雨聲、遠處的車、水壺或時鐘，影響{char}說話的快慢和停頓。",
   "寫一點溫度或觸感：手的冷熱、杯子的燙、衣服的濕或吹進來的風，牽動{char}的下一個動作。",
   "讓場景裡一件具體的東西參與進來：被拿起、遞出、放下，或擋在兩人之間。",
-  "從{user}剛才的一個字或一個動作接起，讓它成為這一段的起點。",
+  "從{char}對{user}剛才某個字、某個動作的反應寫起，讓那個反應成為這一段的起點。",
   "給{char}一個沒說出口的小動作，讓情緒從動作裡透出來。",
   "寫兩人之間的距離：站位、視線的高低、誰先靠近或退開。",
   "讓時間在場景裡走：天色變了、湯涼了、雨小了，給這一段一點流動感。",
@@ -287,6 +295,9 @@ export type OfflineTurnReminderInput = {
   focus?: OfflineFocusTurn;
 };
 
+/** 開頭直接寫角色的反應：線下和劇情每輪的提醒共用 */
+const noReplay = (userName: string): string => `禁止在開頭重播${userName}剛做的動作、剛說的話，內心戲也禁止再翻譯一遍`;
+
 export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): string {
   const { charName, userName, novel, group } = input;
   const { third, second } = userPronouns(input.userGender);
@@ -315,7 +326,7 @@ export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): strin
   }
   lines.push(absent
     ? `- ${userName}不在場：禁止寫${userName}出現、說話或被誰察覺；鏡頭跟著在場的成員，寫他們彼此之間的事。`
-    : `- ${userName}的言行只照${userName}實際寫的，不編${userName}沒說、沒做、沒遇到的事。`);
+    : `- ${userName}的言行只照${userName}實際寫的，不編${userName}沒說、沒做、沒遇到的事；${noReplay(userName)}。`);
   if (novel) lines.push(`${FOCUS_LEAD}${offlineFocusHintText(group ? "角色們" : charName, userName, input.rand ?? Math.random, absent || input.noMeeting === true, input.focus)}`);
   return lines.join("\n");
 }
@@ -328,7 +339,7 @@ export function adaptOfflineFormatRules(identifier: string, content: string, cha
   // 改過格式、按了「加進去」的：本體拿掉整段（照原本規則），其他角色把寫法佔位換成目前選的寫法
   if (next.includes(OFFLINE_STYLE_TOKEN)) {
     if (aiSelf) next = removeOfflineOptin("chat_offline_format", next).split(`${OFFLINE_STYLE_TOKEN}\n`).join("").split(OFFLINE_STYLE_TOKEN).join("");
-    else next = upgradeOptinLength(next).split(OFFLINE_STYLE_TOKEN).join(offlineStyleTokenText(style));
+    else next = upgradeOptin(next).split(OFFLINE_STYLE_TOKEN).join(offlineStyleTokenText(style));
   }
   if (next.includes(LEGACY_OFFLINE_CONTENT_RULE)) {
     next = next.replace(LEGACY_OFFLINE_CONTENT_RULE, () => OFFLINE_CONTENT_RULE);
@@ -406,7 +417,7 @@ export function buildStoryTurnReminder(input: StoryTurnReminderInput): string {
     "- 段落分明、標點正確；對白另起一段、用「」，穿插在動作和場景之間。",
     `- 場上${userName}以外的配角可以說話、行動${allowInner ? "，也可以寫出他們的心思（換到誰就另起一段、看得出是誰的感受；角色禁止知道別人沒說出口的心思）" : "，同樣只寫看得見的"}。`,
     "- 輕輕、微微、故意這類詞一輪最多一次，句型和前幾輪錯開，多寫此刻場景裡的細節。",
-    `- ${userName}的言行只照${userName}實際寫的，不編${userName}沒說、沒做、沒遇到的事。`,
+    `- ${userName}的言行只照${userName}實際寫的，不編${userName}沒說、沒做、沒遇到的事；${noReplay(userName)}。`,
     USER_SPEECH_RULE.split("{{user}}").join(userName),
     // 字數放最後一條，整個請求只講這一次；夾在前面會被「寫到他說完就收」蓋過去，寫一半就停
     storyLengthRule(input.length.minChars, input.length.maxChars, userName),

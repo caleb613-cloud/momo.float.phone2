@@ -62,7 +62,7 @@ export const CHAT_RESPOND_RULE =
 export const PREV_CHAT_NO_REPEAT_RULE =
   "- **不重複**: 句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。";
 export const CHAT_NO_REPEAT_RULE =
-  "- **不重複**: 句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。吃的、喝的、禮物、隨身物品照{{char}}的習慣、季節和場合選，禁止幾輪都用同一種。";
+  "- **不重複**: 句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。禁止習慣性用表態、承諾、宣誓收尾。吃的、喝的、禮物、隨身物品照{{char}}的習慣、季節和場合選，禁止幾輪都用同一種。";
 export const CHAT_TIMING_RULE =
   "- **時間**: 說的話要合乎上面的時間與作息，例如深夜不問「吃午餐了沒」。";
 export const LEGACY_CHAT_FULL_EXAMPLE = [
