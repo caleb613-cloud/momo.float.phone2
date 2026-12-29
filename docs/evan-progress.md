@@ -3957,3 +3957,10 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 重看存著的聊天快照時，真實貼文的配圖、圖說、「有圖／文字」標示和留言內容都照現在的原文（CZ01～03）；角色補的動態不動，存檔不改寫，不多打 API。
 - 讚數照舊留快照當時的（CZ04，報告列懷疑）。CZ05、CZ06 要模型把原文抄寫或轉述進補充對話才會發生，等回覆時或存好以後才收回、隱藏都一樣，沒改。
 - 測試：`checkphone-high-fixes.test.ts` 4 項（修正前全紅），`checkphone-pages-a-fixes.test.ts` 加一項畫面測試。沒打真的模型，沒在瀏覽器看真的圖片。
+
+### Sylus 第三組合併審查（evan/sylus-batch-c，從 evan/settings-3 開）
+
+- 在場：只收草稿和引言兩塊。摘要承諾的新判斷（`lib/interview-stance.ts`）沒收：它等於多一套記憶規則，會把真的決定丟掉。例：「我不會做菜，所以報名了課」，摘要寫「甲打算學做菜」，main 會記，新的不記。`lib/interview-magazine-engine.ts`、`lib/memory-stance.ts` 維持 main。
+- 在場：另存草稿後的提醒（錄音畫面一行、錄音室那一列的字）是新外觀，先不畫，資料照存；對應測試「提醒畫在實錄下面」一起拿掉。
+- 查手機：整份收，只改 `recheckCheckPhoneChatPayload`，不多打 API。
+- 冒險：不在這裡，另外在 `evan/sylus-map`，等擁有者決定支線按鈕和建世界的 API 綁定。
