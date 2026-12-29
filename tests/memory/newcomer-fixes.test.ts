@@ -114,7 +114,7 @@ test("從角色檔案進世界書：標出他的；自己沒有就標全域那�
     config({ globalDefaults: { worldBookIds: ["g"] }, characterBindings: [{ characterId: a.id, defaults: { worldBookIds: ["x", "刪掉的"] }, appOverrides: { chat: { worldBookIds: ["y"] } } }] });
     const books = new Set(["g", "x", "y", "z"]);
     const own = usage.characterBookMarks(a.id, books)!;
-    assert.deepEqual([...own.marks], [["x", "林澄在用"], ["y", "林澄在用"]]); assert.match(own.note, /^林澄有 2 本/);
+    assert.deepEqual([...own.marks], [["x", "使用中"], ["y", "使用中"]]); assert.match(own.note, /^林澄有 2 本，標著「使用中」/);
     const shared = usage.characterBookMarks(b.id, books)!;
     assert.deepEqual([...shared.marks], [["g", "全域預設"]]); assert.match(shared.note, /沒有自己的世界書/);
     config({}); const none = usage.characterBookMarks(b.id, books)!;

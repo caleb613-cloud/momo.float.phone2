@@ -128,10 +128,21 @@
 .modal-dialog .modal-footer {
   width: 100%;
   padding: 0;
+  flex-wrap: wrap;
 }
 
+/* 按鈕平分一排、字不折行；真的放不下才整顆換到下一排 */
 .modal-dialog .modal-footer .ui-btn {
   flex: 1;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+
+/* 世界書列表的標題列：窄螢幕縮小留白，字不折行 */
+.wb-list-head > *, .wb-list-head button { white-space: nowrap; }
+@media (max-width: 359px) {
+  .wb-list-head > div { gap: 6px; }
+  .wb-list-head > div > button { padding-inline: 10px; gap: 4px; }
 }
 
 .offline-push-revamp-notice {

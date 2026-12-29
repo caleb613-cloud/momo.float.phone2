@@ -47,6 +47,9 @@ export function bindingUsageText(labels: readonly string[]): string {
     return names.length > 3 ? `用在：${shown}等 ${names.length} 處` : `用在：${shown}`;
 }
 
+/** 列表上標他自己的那幾本；上面那句已經寫了名字，這裡不重複 */
+const IN_USE = "使用中";
+
 /** 從角色檔案進世界書時：哪幾本是這個角色的，和一句說明。角色不在了就沒有。 */
 export function characterBookMarks(characterId: string, bookIds: ReadonlySet<string>): { note: string; marks: Map<string, string> } | null {
     const name = loadCharacters().find(character => character.id === characterId)?.name.trim();
@@ -59,10 +62,10 @@ export function characterBookMarks(characterId: string, bookIds: ReadonlySet<str
     // 他自己有預設的書就不讀全域那幾本
     if (!binding?.defaults?.worldBookIds?.length) for (const id of config.globalDefaults.worldBookIds ?? []) if (bookIds.has(id)) marks.set(id, "全域預設");
     const shared = marks.size > 0;
-    for (const id of own) if (bookIds.has(id)) marks.set(id, `${who}在用`);
-    const count = [...marks.values()].filter(label => label !== "全域預設").length;
+    for (const id of own) if (bookIds.has(id)) marks.set(id, IN_USE);
+    const count = [...marks.values()].filter(label => label === IN_USE).length;
     const note = count > 0
-        ? `${who}有 ${count} 本，標著「${who}在用」${shared ? "；沒另外設的地方跟著全域預設" : ""}`
+        ? `${who}有 ${count} 本，標著「${IN_USE}」${shared ? "；沒另外設的地方跟著全域預設" : ""}`
         : shared ? `${who}沒有自己的世界書，跟著全域預設那幾本` : `${who}還沒有世界書，到「API 套用規則」勾選後才會用到`;
     return { note, marks };
 }

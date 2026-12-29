@@ -866,7 +866,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
             {viewMode === "list" ? (
                 <>
-                    <div className="flex items-center justify-between">
+                    <div className="wb-list-head flex items-center justify-between">
                         <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">世界書</h2>
                         {books.length > 0 && !selectMode && (
                             <div className="flex items-center gap-2">
