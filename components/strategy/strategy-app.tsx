@@ -643,7 +643,8 @@ function GameView({ game, char, onBack, onNew, onList }: {
                             const now = workByGame.get(game.id) ?? EMPTY_WORK;
                             // 等的時候她自己改了：留她的
                             if (!sameQuiz(now, before)) throw new Error("你剛才改過題目，出好的這題就沒有蓋上去");
-                            patchWork(game.id, { quizQ: d.question, quizOpts: now.quizOpts.map((p, i) => ({ ...p, text: d.options[i] ?? p.text })) });
+                            // 換了一題，剛才猜的不算
+                            patchWork(game.id, { guess: undefined, quizQ: d.question, quizOpts: now.quizOpts.map((p, i) => ({ ...p, text: d.options[i] ?? p.text })) });
                         })} />
                     )}
                     {ended && <FootButton icon={<Plus size={19} strokeWidth={1.2} aria-hidden="true" />} label="開新的一局" onClick={onNew} />}

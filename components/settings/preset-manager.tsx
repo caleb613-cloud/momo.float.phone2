@@ -11,7 +11,7 @@ import {
     resetBuiltinPreset,
     UNSUPPORTED_IMPORT_FORMAT,
 } from "@/lib/settings-storage";
-import { applyRecallPlacement } from "@/lib/builtin-preset";
+import { applyRecallPlacement, recallPlacementText } from "@/lib/builtin-preset";
 import type { GenerationParameterKey, PresetConfig, Prompt, PromptOrderEntry } from "@/lib/settings-types";
 import {
     GENERATION_PARAMETER_KEYS,
@@ -1475,7 +1475,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                     const done = arranged === preset.prompt_order;
                                     return (
                                         <div className="ui-entry-card preset-rearrange-card" style={{ cursor: "default" }}>
-                                            <p className="menu-desc ts-12">只把「日程」和「長期記憶」兩條移到「短期記憶」（聊天紀錄）後面，跟新版內建預設一樣；其他條目都不動。</p>
+                                            <p className="menu-desc ts-12">只把{recallPlacementText(preset.prompt_order ?? [])}移到「短期記憶」（聊天紀錄）後面，跟新版內建預設一樣；其他條目都不動。</p>
                                             <button
                                                 type="button"
                                                 className="ui-btn ui-btn-outline w-full"
@@ -2022,7 +2022,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                 return (
                     <ConfirmDialog
                         title="套用新排列？"
-                        message="只把「日程」和「長期記憶」兩條移到「短期記憶」後面，其他條目的位置、開關和內容都不變。"
+                        message={`只把${recallPlacementText(targetPreset.prompt_order ?? [])}移到「短期記憶」後面，其他條目的位置、開關和內容都不變。`}
                         confirmLabel="套用"
                         onConfirm={() => {
                             updatePreset(targetPreset.id, { prompt_order: arranged });

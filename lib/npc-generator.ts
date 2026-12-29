@@ -29,6 +29,7 @@ import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memo
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import type { Character } from "./character-types";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
+import { clipText } from "./clip-text";
 
 export type GeneratedSupportingCharacter = {
     name: string;
@@ -126,7 +127,7 @@ function buildMomentsContext(character: Character, maxPosts = 6, maxChars = 1600
 
         const lines: string[] = [];
         for (const post of posts) {
-            const content = (post.content || "").trim().slice(0, 120);
+            const content = clipText((post.content || "").trim(), 120);
             if (content) lines.push(`動態：${content}`);
             const likeNames = getVisibleMomentLikesForCharacter(post, character.id, post.likes)
                 .map(like => like.authorType === "user" ? "使用者" : like.authorType === "npc" ? like.authorName : nameById.get(like.authorId))
@@ -138,12 +139,12 @@ function buildMomentsContext(character: Character, maxPosts = 6, maxChars = 1600
                     : comment.authorType === "npc"
                         ? (comment.authorName || "路人")
                         : (nameById.get(comment.authorId) || "路人");
-                const text = (comment.content || "").trim().slice(0, 60);
+                const text = clipText((comment.content || "").trim(), 60);
                 if (text) lines.push(`  ${author} 評論：${text}`);
             }
         }
         let context = lines.join("\n");
-        if (context.length > maxChars) context = context.slice(0, maxChars);
+        if (context.length > maxChars) context = clipText(context, maxChars);
         return context;
     } catch {
         return "";

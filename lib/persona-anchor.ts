@@ -20,6 +20,9 @@ const TO_OTHERS = /(?:對|跟|和|向|面對|在)[^，,；;]{0,6}(?:陌生人|�
 /** 只在某種時候才那樣說話：平常不是，拿來提醒會帶偏 */
 const ONLY_WHEN = /(?:時候?|之後|以後|起來|場合|狀態下)(?:[，,會就才也都]|說話|講話|語氣|$)|^(?:如果|一旦|只有|當)/;
 
+/** 只有吵架、生氣時才那樣對使用者說話：排在平常的後面 */
+const ONLY_ANGRY = /(?:吵架|吵起來|爭執|冷戰|生氣|發火|動怒|氣頭上)[^，,。]{0,3}(?:時|才)/;
+
 function fillMacros(text: string, charName: string, userName: string): string {
     return text.replace(/\{\{\s*char\s*\}\}/gi, () => charName).replace(/\{\{\s*user\s*\}\}/gi, () => userName);
 }
@@ -51,7 +54,8 @@ function styleLine(character: Character, userName: string, who: string): string 
     const usual = sentences.filter(line => !toUser.includes(line) && !TO_OTHERS.test(line) && !ONLY_WHEN.test(line));
     // 怎麼對使用者說話的排前面；整句放得下才放，不切半句
     const picked: string[] = [];
-    for (const line of [...new Set([...toUser.slice(0, 2), ...usual.slice(0, 2)])]) {
+    const calm = toUser.filter(line => !ONLY_ANGRY.test(line));
+    for (const line of [...new Set([...calm.slice(0, 2), ...usual.slice(0, 2), ...toUser.slice(0, 2)])]) {
         if (!picked.length) picked.push(clip(line, STYLE_MAX));
         else if ([...picked, line].join("。").length <= STYLE_MAX) picked.push(line);
     }

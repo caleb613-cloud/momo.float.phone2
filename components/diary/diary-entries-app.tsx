@@ -351,11 +351,25 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
       const baseEntries = loadDiaryEntries();
       const results = await Promise.all(targets.map(async character => {
         try {
-          return {
-            status: "fulfilled" as const,
-            character,
-            draft: await generateDiaryEntryForCharacter(character.id, baseEntries, trigger),
-          };
+          const draft = await generateDiaryEntryForCharacter(character.id, baseEntries, trigger);
+          if (isCharacterGone(character.id)) return null;
+          // 寫好一篇就先存：別人還在寫的時候 App 被關掉也不會少
+          let entry: DiaryEntry;
+          try {
+            entry = createDiaryEntry({
+              characterId: character.id,
+              characterName: character.name,
+              title: draft.title,
+              mood: draft.mood,
+              weather: draft.weather,
+              tags: draft.tags,
+              body: draft.body,
+              blocks: draft.blocks,
+              trigger,
+              cut: draft.cut,
+            });
+          } catch { return { status: "rejected" as const, character, reason: "" }; }
+          return { status: "fulfilled" as const, character, entry };
         } catch (error) {
           if (isCharacterGoneError(error)) return null; // 等的時候他被刪了：不寫、不通知
           return { status: "rejected" as const, character, reason: explainRequestFailure(error) };
@@ -372,22 +386,7 @@ export function DiaryEntriesApp({ onBack, onNotice, onOpenNotes }: DiaryEntriesA
           failReason ||= result.reason;
           continue;
         }
-        try {
-          createdEntries.push(createDiaryEntry({
-            characterId: result.character.id,
-            characterName: result.character.name,
-            title: result.draft.title,
-            mood: result.draft.mood,
-            weather: result.draft.weather,
-            tags: result.draft.tags,
-            body: result.draft.body,
-            blocks: result.draft.blocks,
-            trigger,
-            cut: result.draft.cut,
-          }));
-        } catch {
-          failedNames.push(result.character.name);
-        }
+        createdEntries.push(result.entry);
       }
 
       if (createdEntries.length > 0) flipFromRef.current = shootSpread(spreadWrapRef.current);
