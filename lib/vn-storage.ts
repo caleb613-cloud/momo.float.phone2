@@ -631,10 +631,10 @@ function vnDeleteScope(characterId: string, chapterId?: string): VnDeleteScope |
     chapters: chapters.length,
     messages: messages.length,
     summarized: chapters.some((item) => Boolean(item.chapter.summaryContent)),
-    // 內文、總結、節拍也算：視窗開著時別的分頁改過，要看過新的再確認
+    // 內文、語音、總結、節拍也算：視窗開著時別的分頁改過，要看過新的再確認
     stamp: JSON.stringify([
-      chapters.map((item) => [item.sessionId, item.chapter.id, item.position, item.chapter.title, item.chapter.summaryContent ?? "", item.chapter.beats ?? []]),
-      messages.map((m) => [m.id, m.rawContent]),
+      chapters.map((item) => [item.sessionId, item.chapter.id, item.position, item.chapter.title, item.chapter.subtitle ?? "", item.chapter.summaryContent ?? "", item.chapter.beats ?? []]),
+      messages.map((m) => [m.id, m.rawContent, Object.entries(m.frameAudio ?? {}).map(([frame, audio]) => [frame, audio.synthesizedFromText, audio.updatedAt])]),
     ]),
   };
 }

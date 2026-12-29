@@ -129,18 +129,20 @@ function mergeMixWork(base: MixSession, next: MixSession, latest: MixSession): M
     return {
         ...latest,
         charName: latest.charName !== base.charName ? latest.charName : next.charName,
+        userName: latest.userName !== base.userName ? latest.userName : next.userName,
         state: overlayMixChanges(next.state, base.state, latest.state),
         mechanismStore: overlayMixStore(next.mechanismStore, base.mechanismStore, latest.mechanismStore),
     };
 }
 
-/** 酒櫃裡改過角色本名的舊局，下一次生成起跟著卡走；卡被刪了照舊用快照 */
-function withCardCharName(session: MixSession): MixSession {
-    const id = mixSlotFirstId(session.recipe.slots, "character");
-    const card = id ? getMixMaterial(id) : null;
-    if (card?.kind !== "character") return session;
-    const charName = card.charName?.trim() || card.name;
-    return charName && charName !== session.charName ? { ...session, charName } : session;
+/** 改過角色本名、換了面具或改了面具上的名字：下一次生成起跟著走；材料被刪、面具沒填名字照舊用快照 */
+function withCurrentNames(session: MixSession): MixSession {
+    const slots = session.recipe.slots;
+    const card = getMixMaterial(mixSlotFirstId(slots, "character") ?? "");
+    const mask = getMixMaterial(mixSlotFirstId(slots, "persona") ?? "");
+    const charName = (card?.kind === "character" && (card.charName?.trim() || card.name)) || session.charName;
+    const userName = (mask?.kind === "persona" && mask.userName?.trim()) || session.userName;
+    return charName !== session.charName || userName !== session.userName ? { ...session, charName, userName } : session;
 }
 
 /** 對局用的 API：「各 App 的 API › 獨家特調」；沒設時用全域預設（與原本相同）。 */
@@ -630,7 +632,7 @@ async function runMixGeneration(
     // 中途小票改了記住的值也不換人，注入過格式要求的機括必須自己收尾
     let turnRoster = roster;
     if (!skipBeforeSend) {
-        const before = await runBeforeSendHooks(withCardCharName(session));
+        const before = await runBeforeSendHooks(withCurrentNames(session));
         working = before.session;
         mechanismBefore = mixStoreDelta(session.mechanismStore, working.mechanismStore);
         extraNote = before.note;
@@ -764,7 +766,7 @@ export async function generateMixReply(
     if (!trimmed) throw new ChatEngineError("先說點什麼吧。");
     // 落杯前鉤子放在發言落庫之前跑：機括改寫的是玩家這一句本身
     //（比如把「/擲骰」換成一段帶隨機數的指令），落庫的就是改寫後的版本
-    const before = await runBeforeSendHooks(withCardCharName(current), trimmed);
+    const before = await runBeforeSendHooks(withCurrentNames(current), trimmed);
     const spoken = (before.text ?? trimmed).trim() || trimmed;
     const userTurn: MixTurn = {
         id: createMixId("mixturn"),
@@ -897,8 +899,9 @@ export async function continueMix(sessionId: string, signal?: AbortSignal, onDel
  * 返回是否真的換了，呼叫方據此決定要不要提示一句。
  */
 export function refreshMixOpening(sessionId: string): { session: MixSession; changed: boolean } | null {
-    const current = getMixSession(sessionId);
-    if (!current) return null;
+    const saved = getMixSession(sessionId);
+    if (!saved) return null;
+    const current = withCurrentNames(saved);
     const onlyOpening = current.turns.length === 1 && current.turns[0].role === "assistant";
     // 有原文 = 玩家手改過或濾網洗過這句，不拿卡上的蓋掉
     if (!onlyOpening || current.turns[0].rawText !== undefined) return { session: current, changed: false };
