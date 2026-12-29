@@ -1,4 +1,4 @@
-// 新手提示：他還沒回時最後一則下面說一聲按星星；收過三次回覆就永遠不出現；不該出現的情況都不出現
+// 新手提示：他還沒回時最後一則下面說一聲按星星；收過三次回覆就永遠不出現；不該出現的情況都不出現。線下的空白畫面說明
 import "./helpers/env";
 import "./helpers/fake-idb";
 import test, { beforeEach } from "node:test";
@@ -55,8 +55,11 @@ test("那行字：他開始回只藏起來、位置留著；他回了才整行�
   learned = true; assert.deepEqual(draw([mine, say("assistant"), say("user")]), []); assert.equal(saved, 1);
 });
 
-});
+test("線下的空白畫面：說可以寫什麼、那兩顆是什麼；圍觀不叫她寫；本體沒有換寫法", () => {
+  const words = (node: any): string => Array.isArray(node) ? node.map(words).join("") : node == null || typeof node === "boolean" ? "" : typeof node === "object" ? words(node.props?.children) : String(node);
+  const intro = mountFile("components/chat/chat-room.tsx", "OfflineIntro", { "@/lib/chat-offline-bridge": { OFFLINE_STYLE_LABELS: { inner: "內心", action: "動作" } } });
   const lines = (props: object) => (intro.render(props as never) as any[]).filter(node => node.type === "p").map(words);
   assert.deepEqual(lines({ group: false, spectator: false, style: "inner" }), ["寫你在做什麼、說了什麼，他會接著寫", "「內心」多寫他的心思，按一下換成多寫動作", "按回到傳訊息"]);
   assert.deepEqual(lines({ group: true, spectator: false, style: "action" }), ["寫你在做什麼、說了什麼，他們會接著寫", "「動作」多寫他們的動作，按一下換成多寫心思", "按回到傳訊息"]);
   assert.equal(lines({ group: true, spectator: true, style: "inner" }).length, 2); assert.equal(lines({ group: false, spectator: false, style: null }).length, 2);
+});

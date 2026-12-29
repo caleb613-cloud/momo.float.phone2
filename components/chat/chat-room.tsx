@@ -1133,6 +1133,26 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     );
 }));
 
+/** 還沒寫過線下的空白畫面：可以寫什麼、下面那兩顆是什麼。寫了就不在 */
+function OfflineIntro({ group, spectator, style }: { group: boolean; spectator: boolean; style: OfflineStyle | null }) {
+    const who = group ? "他們" : "他";
+    return (
+        <div className="chat-offline-intro">
+            {!spectator && <p>寫你在做什麼、說了什麼，{who}會接著寫</p>}
+            {style && <p>「{OFFLINE_STYLE_LABELS[style]}」{style === "inner" ? `多寫${who}的心思，按一下換成多寫動作` : `多寫${who}的動作，按一下換成多寫心思`}</p>}
+            <p>
+                按
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z" />
+                    <path d="M8 9h8" />
+                    <path d="M8 13h5" />
+                </svg>
+                回到傳訊息
+            </p>
+        </div>
+    );
+}
+
 const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     isOfflineGenerating: boolean;
     isSpectator: boolean;
@@ -6415,6 +6435,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                             <div className="chat-offline-empty">
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0Z" /><circle cx="12" cy="10" r="3" /></svg>
                                 線下模式
+                                <OfflineIntro
+                                    group={!!session.isGroup}
+                                    spectator={!!session.isGroup && !!session.isSpectator}
+                                    style={!session.isGroup && isAiSelfCharacter(session.contactId) ? null : normalizeOfflineStyle(session.offlineStyle)}
+                                />
                             </div>
                         ) : null}
                         {hasMoreOfflineTurns && (
