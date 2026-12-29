@@ -48,7 +48,7 @@ function normalizeAssetRecord(value: unknown): CssAssetRecord | null {
     if (typeof row.mediaRef !== "string" || !row.mediaRef.trim()) return null;
     const now = Date.now();
     return {
-        id: row.id,
+        id: row.id.trim(),
         label: typeof row.label === "string" && row.label.trim() ? row.label.trim() : "未命名素材",
         kind: normalizeKind(row.kind),
         mediaRef: row.mediaRef,
@@ -94,11 +94,19 @@ export function getCssAssetRecord(assetId: string): CssAssetRecord | null {
     return loadCssAssetRecords().find(record => record.id === id) ?? null;
 }
 
+// 裝置時間往回調時，剛存的那筆仍要排在最前面，才不會一存就被上限淘汰。records 已由新到舊排序。
+function nextUpdatedAt(records: CssAssetRecord[]): number {
+    return Math.max(Date.now(), (records[0]?.updatedAt ?? 0) + 1);
+}
+
 export function saveCssAssetRecord(input: SaveCssAssetRecordInput): CssAssetRecord {
+    if (!input.mediaRef?.trim()) throw new Error("素材沒有圖片內容，沒有存進素材庫。");
     const now = Date.now();
     const records = loadCssAssetRecords();
-    const id = input.id || createCssAssetId();
+    const id = input.id?.trim() || createCssAssetId();
     const existing = records.find(record => record.id === id);
+    // 舊網址只對應舊圖片：換了圖就不沿用
+    const hosted = existing?.mediaRef === input.mediaRef ? existing : undefined;
     const record: CssAssetRecord = {
         id,
         label: input.label.trim() || existing?.label || "未命名素材",
@@ -109,11 +117,11 @@ export function saveCssAssetRecord(input: SaveCssAssetRecordInput): CssAssetReco
         width: input.width,
         height: input.height,
         prompt: input.prompt ?? existing?.prompt,
-        publicUrl: input.publicUrl ?? existing?.publicUrl,
-        deleteUrl: input.deleteUrl ?? existing?.deleteUrl,
+        publicUrl: input.publicUrl ?? hosted?.publicUrl,
+        deleteUrl: input.deleteUrl ?? hosted?.deleteUrl,
         sourceAssetId: input.sourceAssetId ?? existing?.sourceAssetId,
         createdAt: input.createdAt ?? existing?.createdAt ?? now,
-        updatedAt: input.updatedAt ?? now,
+        updatedAt: input.updatedAt ?? nextUpdatedAt(records),
     };
     const next = [record, ...records.filter(item => item.id !== id)];
     persistCssAssetRecords(next);
@@ -124,11 +132,13 @@ export function updateCssAssetRecord(assetId: string, patch: Partial<CssAssetRec
     const records = loadCssAssetRecords();
     const index = records.findIndex(record => record.id === assetId);
     if (index < 0) return null;
+    const mediaChanged = patch.mediaRef !== undefined && patch.mediaRef !== records[index].mediaRef;
     const updated = normalizeAssetRecord({
         ...records[index],
+        ...(mediaChanged ? { publicUrl: undefined, deleteUrl: undefined } : {}),
         ...patch,
         id: records[index].id,
-        updatedAt: Date.now(),
+        updatedAt: nextUpdatedAt(records),
     });
     if (!updated) return null;
     records[index] = updated;
