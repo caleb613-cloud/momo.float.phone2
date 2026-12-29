@@ -105,6 +105,18 @@ test("小手機沒回成：那句下面有原因和重新生成；按了只再�
     h.ui.leave();
 });
 
+test("小手機聊完接回劇情：每一句記得是聊天室的哪一則；送出時才讀聊天，剛收回的不帶", async () => {
+    const h = await open({ say: "好的。" });
+    h.phone(); h.type("在嗎"); h.send(); await tick();
+    const rows = chat.loadChatMessages(`${h.a}s`).filter(m => m.role !== "system"), saved = story.loadStoryMessages(h.s.id).at(-1)!;
+    assert.deepEqual(saved.phone, { sessionId: `${h.a}s`, lines: rows.map((m, i) => ({ id: m.id, content: m.content, text: saved.rawContent.split("\n")[i + 1] })) });
+    chat.retractChatMessage(rows[0].id);
+    h.composer().onSend("走吧"); await tick();
+    const context = (h.env.calls.at(-1)![2] as { floatingChatContext: string }).floatingChatContext;
+    assert.match(context, /好的/); assert.doesNotMatch(context, /在嗎/);
+    h.ui.leave();
+});
+
 test("他只在心裡想：不當成傳來的訊息，想的留在內心欄，劇情裡也不出現", async () => {
     const h = await open({ say: "[內心]千萬別讓她知道[/內心]" });
     h.phone(); h.type("在嗎"); h.send(); await tick();

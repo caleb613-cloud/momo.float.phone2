@@ -121,7 +121,7 @@ test("送出前：帶屬性的、沒收尾的思考和小劇場都不送；正�
 });
 
 test("送出前：失敗訊息不送、小手機的紀錄照送；改過正文的舊摘要不跟著送", async () => {
-    const out = await prompt([row("user", "早"), row("system", "服務端錯誤碼 503"), row("system", "【線上聊天 · 16:00】\n我：新約定"), row("assistant", "<content>約在樹下。</content><summary>約在紅磚牆</summary>", { storySummary: "約在紅磚牆", summaryStale: true }), row("assistant", "<content>天黑了。</content><summary>天色暗下</summary>", { storySummary: "天色暗下" }), row("user", "走吧")]);
+    const out = await prompt([row("user", "早"), row("system", "服務端錯誤碼 503"), row("system", "【線上聊天 · 16:00】\n我：新約定"), row("assistant", "<content>約在樹下。</content><summary>約在紅磚牆</summary>", { storySummary: "約在紅磚牆", summaryStale: true }), row("assistant", "<content>天黑了。</content><summary>天色暗下</summary>", { storySummary: "天色暗下" }), row("user", "走吧")], { settings: { floatingPhoneInContext: true } });
     assert.doesNotMatch(out, /503|紅磚牆/);
     for (const kept of ["新約定", "約在樹下", "天色暗下"]) assert.match(out, new RegExp(kept));
 });

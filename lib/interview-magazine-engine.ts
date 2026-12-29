@@ -17,7 +17,7 @@ import { loadCharacters } from "./character-storage";
 import type { Character } from "./character-types";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
-import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
+import { assemblePromptPayload, worldBookRoll, type LLMMessage } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
@@ -289,14 +289,14 @@ function formatUserSnapshot(snapshot: InterviewUserSnapshot | null, guestListTex
   ].filter(Boolean).join("\n") || "（未提供共同受訪者資料）";
 }
 
-function snapshotWorldBooks(worldBooks: WorldBookConfig[]): InterviewWorldBookSnapshot[] {
+function snapshotWorldBooks(worldBooks: WorldBookConfig[], passes: (entry: WorldBookConfig["entries"][number]) => boolean = () => true): InterviewWorldBookSnapshot[] {
   // 跟嘉賓回答同一個場合：限定私聊、記憶整理用的條目不給主持人和編輯
   const scenes = scenesForTags([INTERVIEW_MAGAZINE_APP_ID]);
   return filterActiveWorldBooks(worldBooks).map((book) => ({
     id: book.id,
     name: book.name,
     entries: (book.entries || [])
-      .filter((entry) => !entry.disable && entryInScenes(entry, scenes))
+      .filter((entry) => !entry.disable && entryInScenes(entry, scenes) && (!entry.constant || passes(entry)))
       .map((entry) => ({
         key: entry.key,
         comment: entry.comment,
@@ -458,10 +458,12 @@ function formatGuestCards(context: InterviewContext): string {
 
 function formatGuestWorldBooks(context: InterviewContext): string {
   if (context.guests.every((guest) => guest.worldBookSnapshot.length === 0)) return "（未提供補充資料）";
+  // 常駐條目照勾選的觸發機率；幾位嘉賓共用的書，同一條只抽一次
+  const passes = worldBookRoll();
   return context.guests
     .map((guest) => [
       `【${guest.character.name} 的補充資料】`,
-      formatWorldBooks(guest.worldBookSnapshot, cardText(guest.character.name, context.userName)),
+      formatWorldBooks(snapshotWorldBooks(guest.worldBooks, passes), cardText(guest.character.name, context.userName)),
     ].join("\n"))
     .join("\n\n");
 }
