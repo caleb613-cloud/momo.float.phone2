@@ -44,6 +44,9 @@ export type XiaohongshuNote = {
   recentLikeNames: string[];
   recentSaveNames: string[];
   comments: XiaohongshuComment[];
+  /** 按過讚、收藏過的角色；同名的兩位各算各的 */
+  likedByCharacterIds?: string[];
+  savedByCharacterIds?: string[];
   imageAssetId?: string;
   imageAssetIds?: string[];
   imageDescription?: string;

@@ -50,7 +50,7 @@ export function planXiaohongshuCommentIds(
             byLocalNumber.set(comment.localNumber, ids[index]);
         }
     });
-    return comments.map((comment, index) => {
+    const plan = comments.map((comment, index): CommentIdPlan => {
         const generated = parseGeneratedCommentRef(comment.replyToCommentId);
         if (generated === null) return {
             id: ids[index],
@@ -60,4 +60,15 @@ export function planXiaohongshuCommentIds(
         const replyToCommentId = target && target !== ids[index] ? target : fallbackReplyToCommentId;
         return { id: ids[index], replyToCommentId };
     });
+    // 本次新留言互相回覆繞成一圈時，從其中一則斷開
+    const byId = new Map(plan.map(item => [item.id, item]));
+    for (const item of plan) {
+        const seen = new Set([item.id]);
+        for (let parent = item.replyToCommentId; parent; parent = byId.get(parent)?.replyToCommentId) {
+            if (parent === item.id) { item.replyToCommentId = fallbackReplyToCommentId; break; }
+            if (seen.has(parent)) break;
+            seen.add(parent);
+        }
+    }
+    return plan;
 }
