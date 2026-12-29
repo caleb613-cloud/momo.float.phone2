@@ -191,11 +191,11 @@ function market() {
 }
 const settle = async (one: ReturnType<typeof market>) => { for (let i = 0; i < 4; i++) { one.draw(); await tick(); } };
 
-test("更新回來不搶畫面；正在看的應用被移除就關掉", async () => {
+test("更新回來不搶畫面；正在看的應用被移除就關掉；待審的不寫已上架", async () => {
     const one = market(); await settle(one);
     const tab = (label: string) => one.draw().find(node => node.props.role === "tab" && one.words(node).includes(label))!.props.onClick();
     tab("創作"); await settle(one);
-    // 待審的標籤要不要改成「待上架」等 Amber 看過圖再決定，先不檢查
+    assert.ok(one.draw().some(node => node.props["data-status"] === "pending" && one.words(node) === "待上架"));
     tab("已安裝"); await settle(one);
     const update = one.draw().find(node => node.type === "button" && node.props.className === "app-market-secondary" && one.words(node) === "更新")!;
     update.props.onClick();

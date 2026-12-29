@@ -1900,6 +1900,7 @@ export interface GroupAssemblerInput {
     groupName?: string;
     memberNames?: string;
     worldBookActivationContext?: string;
+    activateAllWorldBooks?: boolean;      // 同 AssemblerInput
     worldBookCrossAppContext?: string;
     worldBookScanDepth?: number;
     recentBlocks?: RecentBlock[];
@@ -2171,7 +2172,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             const bookEngine = new MacroEngine((bookBinderNames.get(wb.id) ?? []).join("、"), resolvedUserName);
             applyTimeContextToMacroEngine(bookEngine, groupTimeContext, timeAware);
             const candidates = (wb.entries || []).filter(entry => !entry.disable && entryInScenes(entry, wbScenes));
-            const firstRound = candidates.filter(entry => entryFires(entry, activationContext, scopedActivation));
+            const firstRound = candidates.filter(entry => input.activateAllWorldBooks || entryFires(entry, activationContext, scopedActivation));
             const activated = chainForPlace(usesWorldBookChain(activeTags), firstRound, candidates, bookEngine, isWorldBookEntryActivated);
             activated.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
                 atDepthInjections.push({ entry, engine: bookEngine });
@@ -2244,7 +2245,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         const ownCandidates = m.worldBooks
             .filter(wb => !isSharedBook(wb.id))
             .flatMap(wb => (wb.entries || []).filter(entry => !entry.disable && entryInScenes(entry, wbScenes)));
-        const ownFirstRound = ownCandidates.filter(entry => entryFires(entry, activationContext, scopedActivation));
+        const ownFirstRound = ownCandidates.filter(entry => input.activateAllWorldBooks || entryFires(entry, activationContext, scopedActivation));
         const activatedEntries = chainForPlace(usesWorldBookChain(activeTags), ownFirstRound, ownCandidates, engine, isWorldBookEntryActivated);
         // 獨享書的 at-depth 條目:按深度插入聊天曆史({{char}}=該成員),不進成員塊
         activatedEntries.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
