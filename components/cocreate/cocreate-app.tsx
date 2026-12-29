@@ -2978,7 +2978,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
             </p>
             <div className="cocreate-archive-actions">
               <button type="button" onClick={() => setRollbackTargetId(null)}>取消</button>
-              <button type="button" className="cocreate-danger-action" onClick={() => { setRollbackTargetId(null); rollbackRevision(rollbackTarget.id); }}>
+              <button type="button" className={rollbackTarget.deletedChapter ? undefined : "cocreate-danger-action"} onClick={() => { setRollbackTargetId(null); rollbackRevision(rollbackTarget.id); }}>
                 {rollbackTarget.deletedChapter ? "復原" : "確認回滾"}
               </button>
             </div>

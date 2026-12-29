@@ -144,6 +144,7 @@ async function open() {
 test("畫面：刪章後稿紙不顯示、存檔還在；重寫前面那段也不會把它們弄丟；從「最近修訂」復原後又看得到", async () => {
     const x = await open(); assert.equal(x.said(), 7);
     await x.press(/^章節$/); await x.press(/^刪除第 02 章/);
+    assert.equal(x.draw().find(n => n.type === "button" && /確認刪除/.test(words(n)))!.props.className, "cocreate-danger-action");
     assert.match(words(x.draw().find(n => n.props["aria-labelledby"] === "cocreate-chapter-delete-title")), /對話也會收起來.*最近修訂/);
     await x.press(/確認刪除/); assert.equal(x.saved().messages.length, 7);
     await x.press(/^正文$/); assert.equal(x.said(), 5);
@@ -152,7 +153,9 @@ test("畫面：刪章後稿紙不顯示、存檔還在；重寫前面那段也�
     const sheet: any = x.draw().find(n => n.props.title && /　/.test(String(n.props.title)))!;
     [sheet.props.children].flat(3).filter(Boolean).find((n: any) => /重試以下/.test(words(n))).props.onClick(); await settle(); x.draw();
     assert.deepEqual(x.saved().messages.map((m: any) => m.content).sort(), ["乙章問", "乙章答", "新的回答", "甲章問"].sort());
-    await x.press(/^章節$/); await x.press(/復原這一章/); await x.press(/^復原$/); await x.press(/^正文$/);
+    await x.press(/^章節$/); await x.press(/復原這一章/);
+    assert.ok(!x.draw().find(n => n.type === "button" && words(n) === "復原")!.props.className, "復原不是危險動作，不用紅色");
+    await x.press(/^復原$/); await x.press(/^正文$/);
     assert.equal(x.said(), 4); assert.deepEqual(x.saved().chapters.map((c: any) => c.num + c.title), ["01甲章", "02乙章", "03丙章"]);
 });
 
