@@ -4177,3 +4177,5 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 角色刪掉以後才回來的總結，不會再替他長出一筆共創動態。
 - 測試：`tests/memory/cocreate-record-fixes.test.ts`。
 - 沒證明：沒打真的模型，沒用 iPhone 試。「含到」是照時間判斷：舊資料查不到摘要從哪裡開始時，當作從頭開始，會寧可少帶一次。
+
+共創作品庫讀不出來：打開只顯示空的、不動原檔；新建或存任何一本之前，先把原文逐字另存到 `ai_phone_cocreate_unreadable_v1`，存好才蓋。不同的壞檔最多留 3 份，先留的不蓋掉；另存失敗就不蓋原檔，用現有的提示說明。正常時不多存。跟小紅書共用 `lib/keep-broken-copy.ts`。還沒有畫面可以取回另存的那份。測試在 `cocreate-record-fixes.test.ts`、`keep-broken-copy.test.ts`。

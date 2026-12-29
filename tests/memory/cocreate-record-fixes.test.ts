@@ -123,3 +123,24 @@ test("刪除確認視窗：寫明會清幾條共創動態、作品留著、救�
     assert.match(words(view.render({ characterId: a.id, checked: false, onChange() {} })[0]), /勾了也會刪掉共創動態 1 條（作品會留著），刪了救不回來/);
     assert.deepEqual(cm.describeCoCreateDelete("沒寫過"), []);
 });
+
+test("作品庫讀不出來：打開不動原檔；新建一本之前先逐字另存，沒存好就不蓋；正常時不多存", async () => {
+    const LIB = "ai_phone_cocreate_library_v1", COPY = "ai_phone_cocreate_unreadable_v1";
+    const { kvGet, kvRemove, kvSet } = await import("../../lib/kv-db");
+    const db = await import("../../lib/cocreate-storage");
+    const wait = () => new Promise(resolve => setTimeout(resolve, 20));
+    for (const bad of ['{"sessions":[{"id"', "[]", '{"sessions":{}}', '{"sessions":[null]}']) {
+        kvSet(LIB, bad); kvRemove(COPY);
+        db.loadCoCreateLibrary("A");
+        assert.equal(kvGet(LIB), bad, "只是打開"); assert.equal(kvGet(COPY), null);
+        db.createCoCreateSession("新的一本", "A");
+        await wait();
+        assert.ok(Object.values(JSON.parse(kvGet(COPY)!)).includes(bad), "逐字留著");
+        assert.ok(db.loadCoCreateLibrary("A").sessions.some(item => item.title === "新的一本"), "新的看得到");
+    }
+    kvRemove(LIB); kvRemove(COPY);
+    db.createCoCreateSession("好的", "A"); db.createCoCreateSession("又一本", "A");
+    await wait();
+    assert.equal(kvGet(COPY), null);
+    assert.equal(JSON.parse(kvGet(LIB)!).sessions.length, 2);
+});

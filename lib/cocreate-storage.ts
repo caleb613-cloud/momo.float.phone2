@@ -1,4 +1,5 @@
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { guardBrokenSave } from "./keep-broken-copy";
+import { kvGet, registerKvMigration } from "./kv-db";
 import type {
   CoCreateCastMember,
   CoCreateChapter,
@@ -17,6 +18,9 @@ const COCREATE_LEGACY_SESSION_KEY = "ai_phone_cocreate_session_v1";
 const COCREATE_LIBRARY_KEY = "ai_phone_cocreate_library_v1";
 registerKvMigration(COCREATE_LEGACY_SESSION_KEY);
 registerKvMigration(COCREATE_LIBRARY_KEY);
+/** 整份讀不懂的作品庫原文 */
+const COCREATE_UNREADABLE_KEY = "ai_phone_cocreate_unreadable_v1";
+registerKvMigration(COCREATE_UNREADABLE_KEY);
 
 const DEFAULT_CAST: CoCreateCastMember[] = [];
 
@@ -311,6 +315,11 @@ function normalizeLibrary(value: unknown, fallbackPartnerId = ""): CoCreateLibra
   return { activeSessionId, sessions: syncedSessions, settings };
 }
 
+/** 外層完整、每一本都是作品資料才算讀得懂 */
+const wholeLibrary = (value: unknown) => Array.isArray((value as Partial<CoCreateLibrary> | null)?.sessions)
+  && (value as CoCreateLibrary).sessions.every((session) => session && typeof session === "object");
+const librarySave = guardBrokenSave({ key: COCREATE_LIBRARY_KEY, copyKey: COCREATE_UNREADABLE_KEY, readable: (raw) => wholeLibrary(JSON.parse(raw)), what: "共創" });
+
 function loadLegacySession(fallbackPartnerId = ""): CoCreateSession | null {
   if (typeof window === "undefined") return null;
   try {
@@ -333,11 +342,13 @@ export function loadCoCreateLibrary(fallbackPartnerId = ""): CoCreateLibrary {
     return { activeSessionId: "", sessions: [], settings: createDefaultCoCreateSettings() };
   }
   try {
-    const raw = kvGet(COCREATE_LIBRARY_KEY);
+    const raw = librarySave.read();
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       const normalized = normalizeLibrary(parsed, fallbackPartnerId);
-      if (normalized) return normalized;
+      if (normalized && wholeLibrary(parsed)) librarySave.ok(raw);
+      // 格式不對也一樣先給空的，不蓋
+      return normalized ?? { activeSessionId: "", sessions: [], settings: createDefaultCoCreateSettings() };
     }
   } catch {
     // 讀不出來：先給空的，但不拿空的蓋掉手機裡那份
@@ -359,7 +370,7 @@ export function saveCoCreateLibrary(library: CoCreateLibrary): CoCreateLibrary {
     ? library.activeSessionId
     : sessions[0]?.id || "";
   const next = { activeSessionId, sessions, settings };
-  kvSet(COCREATE_LIBRARY_KEY, JSON.stringify(next));
+  librarySave.write(JSON.stringify(next));
   return next;
 }
 
