@@ -190,7 +190,8 @@ function keepPlacement(before: MemoryEntry["metadata"], now: MemoryEntry["metada
         if (now && key in now) out[key] = now[key];
         else delete out[key];
     }
-    return out;
+    // 原本就沒有這一格的，分開後也沒有
+    return before || Object.keys(out).length ? out : undefined;
 }
 
 export function planTextMergeUndo(

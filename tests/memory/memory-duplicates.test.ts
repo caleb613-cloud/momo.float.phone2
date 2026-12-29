@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { saveUserIdentities, loadBindingConfig, saveBindingConfig } from "../../lib/settings-storage";
 import { deleteMemoryEntry, loadMemoryEntriesByType, patchMemoryEntry } from "../../lib/memory-storage";
 import { isSameMemory, planDuplicateMerge } from "../../lib/memory-duplicates";
-import { duplicateContext, loadDuplicateGroups, markNotSame, mergeDuplicates, undoDuplicateMerge, unmarkNotSame } from "../../lib/memory-duplicates-runner";
+import { duplicateContext, loadDuplicateGroups, markNotSame, mergeDuplicates, undoDuplicateMerge, unmarkNotSame, type DuplicateMergeResult } from "../../lib/memory-duplicates-runner";
 import { loadTextMergeRecords, textMergeBackupKey } from "../../lib/memory-text-dedupe";
 import { undoTextMerge } from "../../lib/memory-text-merge-runner";
 import { kvGet } from "../../lib/kv-db";
@@ -33,6 +33,7 @@ function setup() {
     return { id, add, all, seed, groups: () => loadDuplicateGroups(id) };
 }
 const texts = (entries: MemoryEntry[]) => entries.map(entry => entry.content);
+const doneOf = (result: DuplicateMergeResult) => { assert.equal(result.status, "ok"); return (result as Extract<DuplicateMergeResult, { status: "ok" }>).done; };
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 test("四種說法講同一件事：找得出來，預覽跟併完一樣，復原後四條整條一模一樣；全程不打 API", async () => {
@@ -53,7 +54,7 @@ test("四種說法講同一件事：找得出來，預覽跟併完一樣，復�
     assert.deepEqual((kept.metadata!.sourceMessageIds as string[]).sort(), ["msg0", "msg1", "msg2", "msg3"], "收回訊息時還跟得到");
     assert.equal(loadTextMergeRecords(x.id).length, 3, "合併紀錄裡看得到");
     assert.equal((await x.groups()).length, 0);
-    assert.equal(await undoDuplicateMerge(x.id, (result as { done: never }).done), "ok");
+    assert.equal(await undoDuplicateMerge(x.id, doneOf(result)), "ok");
     assert.deepEqual(plain(await x.all()), before);
     assert.equal(loadTextMergeRecords(x.id).length, 0);
     assert.equal((await x.groups())[0].length, 4, "復原後照樣列著");
@@ -76,8 +77,9 @@ test("在合併紀錄裡一筆一筆分開，先分哪筆都逐字還原；一�
     const result = await mergeDuplicates(x.id, group);
     assert.deepEqual(texts(await x.all()), ["林澄養了一隻叫豆花的貓"]);
     assert.equal(loadTextMergeRecords(x.id).length, 3 - 1);
-    await undoDuplicateMerge(x.id, (result as { done: never }).done);
-    assert.equal((await x.all()).length, 3);
+    await undoDuplicateMerge(x.id, doneOf(result));
+    assert.deepEqual(plain(await x.all()), plain([...group].sort((a, b) => a.id < b.id ? -1 : 1)), "沒有其他欄位的舊記憶也整條一樣");
+    assert.equal((await mergeDuplicates(x.id, group)).status, "ok", "復原後同一個畫面再按一次還併得起來");
 });
 
 test("取消一條：那條不動，之後也不再跟留下的那條列在一起；復原後又列回來", async () => {
@@ -89,7 +91,7 @@ test("取消一條：那條不動，之後也不再跟留下的那條列在一�
     assert.ok(texts(await x.all()).includes(TOLD[3]));
     assert.equal((await x.all()).length, 2);
     assert.equal((await x.groups()).length, 0);
-    await undoDuplicateMerge(x.id, (result as { done: never }).done);
+    await undoDuplicateMerge(x.id, doneOf(result));
     assert.equal((await x.groups())[0].length, 4);
 });
 
@@ -124,13 +126,13 @@ test("留底寫不進去、記憶寫不進去：一條都沒動，也不留下�
 test("復原寫不進去：併完的樣子還在，紀錄也在，再按一次照樣還原", async () => {
     const x = setup();
     await x.seed();
-    const before = plain(await x.all()), result = await mergeDuplicates(x.id, (await x.groups())[0]) as { done: never };
+    const before = plain(await x.all()), result = await mergeDuplicates(x.id, (await x.groups())[0]);
     const merged = plain(await x.all());
     idbFaults.op = kind => { if (kind === "put") throw new Error("滿了"); };
-    await assert.rejects(undoDuplicateMerge(x.id, result.done));
+    await assert.rejects(undoDuplicateMerge(x.id, doneOf(result)));
     idbFaults.op = undefined;
     assert.deepEqual(plain(await x.all()), merged);
-    assert.equal(await undoDuplicateMerge(x.id, result.done), "ok");
+    assert.equal(await undoDuplicateMerge(x.id, doneOf(result)), "ok");
     assert.deepEqual(plain(await x.all()), before);
 });
 
@@ -158,7 +160,7 @@ test("另一個分頁先改過、刪掉、併過：這邊整組不動；同時�
     assert.deepEqual(twice.map(result => result.status).sort(), ["busy", "ok"]);
     assert.equal((await mergeDuplicates(z.id, same)).status, "changed", "舊畫面再按一次");
     assert.equal((await z.all()).length, 1);
-    const { done } = twice.find(result => result.status === "ok") as { done: { recordIds: string[]; notSame: string[] } };
+    const done = doneOf(twice.find(result => result.status === "ok")!);
     await undoDuplicateMerge(z.id, done);
     assert.equal(await undoDuplicateMerge(z.id, done), "ok", "另一邊也按了復原：不會多出來");
     assert.deepEqual(plain(await z.all()), before);

@@ -105,7 +105,7 @@ export function DuplicateList({ characterId, onNotice, onChanged }: { characterI
     const { names, now } = duplicateContext(characterId);
     return (
         <div className="mem-dup-list">
-            <p className="menu-group-desc mx-2">找到 {groups.length} 組。按了才會合併，之後也能到「合併紀錄」分開，留最近 {TEXT_MERGE_BACKUP_KEEP} 筆。</p>
+            <p className="menu-group-desc mx-2">找到 {groups.length} 組，按了才合併。最近 {TEXT_MERGE_BACKUP_KEEP} 筆都能分開。</p>
             {groups.slice(0, limit).map(group => {
                 const key = group[0].id, state = settled[key];
                 if (state) return (
@@ -160,7 +160,7 @@ export function DuplicateList({ characterId, onNotice, onChanged }: { characterI
                 );
             })}
             {groups.length > limit ? (
-                <button type="button" className="mem-sum-range mem-dup-more" onClick={() => setLimit(value => value + RENDER_BATCH)}>再看 {Math.min(RENDER_BATCH, groups.length - limit)} 組（還有 {groups.length - limit} 組）</button>
+                <button type="button" className="mem-sum-range mem-dup-more" onClick={() => setLimit(value => value + RENDER_BATCH)}>顯示更多（還有 {groups.length - limit} 組）</button>
             ) : null}
         </div>
     );
