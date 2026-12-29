@@ -2,7 +2,7 @@
 
 import { clipText } from "@/lib/clip-text";
 import { CharLimitInput } from "@/components/ui/char-limit-input";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeftIcon, PhotoIcon, PlusIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Maximize2, Play, Download, Upload } from "lucide-react";
 import { TextExpandModal } from "@/components/ui/modal";
@@ -637,6 +637,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
                 max={120}
                 step={4}
                 value={props.uiPrefs.autoReadingSpeed ?? 36}
+                style={{ "--story-range": ((props.uiPrefs.autoReadingSpeed ?? 36) - 12) / 108 } as CSSProperties}
                 onChange={(event) => props.onUiPrefsChange({ ...props.uiPrefs, autoReadingSpeed: Number(event.target.value) })}
               />
               <div><small>慢</small><small>快</small></div>
