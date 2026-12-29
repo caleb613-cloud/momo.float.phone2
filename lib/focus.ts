@@ -217,18 +217,20 @@ async function generateLine(characterId: string, moment: FocusMoment, minutes: n
   const { character, apiConfig } = source;
   const userName = resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方";
   const system: string[] = [];
-  if (isAiSelfCharacter(characterId)) system.push(...buildAiSelfIdentityLines(resolveAiSelfModelName(characterId), userName));
-  system.push(
-    `你是「${character.name}」。`,
-    character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
-    character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
-    exampleDialogueSection(character, userName),
-    buildCompanionContext(characterId, userName),
-    `${userName}${moment === "end" ? "剛完成" : "正在用"}番茄鐘專注 ${minutes} 分鐘，${companionPlace(characterId, userName)}${MOMENT_HINT[moment]}`,
-    plainTalkAndRested(characterId, userName),
-    `用你自己的口吻，${writtenChinese()}，一句話，不超過 ${FOCUS_LINE_MAX} 個字，不要引號、不要動作描寫、不要多餘說明。`,
-  );
+  let sending = false;
   try {
+    if (isAiSelfCharacter(characterId)) system.push(...buildAiSelfIdentityLines(resolveAiSelfModelName(characterId), userName));
+    system.push(
+      `你是「${character.name}」。`,
+      character.persona ? `人設：\n${fillCardNames(character.persona, character.name, userName)}` : "",
+      character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
+      exampleDialogueSection(character, userName),
+      buildCompanionContext(characterId, userName),
+      `${userName}${moment === "end" ? "剛完成" : "正在用"}番茄鐘專注 ${minutes} 分鐘，${companionPlace(characterId, userName)}${MOMENT_HINT[moment]}`,
+      plainTalkAndRested(characterId, userName),
+      `用你自己的口吻，${writtenChinese()}，一句話，不超過 ${FOCUS_LINE_MAX} 個字，不要引號、不要動作描寫、不要多餘說明。`,
+    );
+    sending = true;
     const result = await simpleLLMCall(
       apiConfig,
       [
@@ -241,6 +243,8 @@ async function generateLine(characterId: string, moment: FocusMoment, minutes: n
     const line = result.content && !isCharacterGone(characterId) ? clampLine(result.content, result.wasTruncated) : "";
     return line || null;
   } catch {
+    // 還沒送出去就出錯：不算用掉一次
+    if (!sending) notSent?.();
     return null;
   }
 }

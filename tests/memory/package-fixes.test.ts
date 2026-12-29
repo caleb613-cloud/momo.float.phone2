@@ -231,3 +231,17 @@ test("別頁換了單號：舊的編輯頁只改名稱，新單號和查到的�
   old.press("編輯"); old.fill(1, "圍巾"); old.back(); store.patchParcel(A, p => ({ ...p, trackingNumber: A })); old.press("編輯"); old.submit();
   saved = store.loadParcels()[0]; assert.deepEqual([saved.nickname, saved.trackingNumber], ["圍巾", A]);
 });
+
+test("PZ01 沒查到以後只改名稱：原因留著；換了單號才清掉", async () => {
+  store.saveParcels([pkg(A)]); const ui = page(() => ({ ok: false, error: "查不到包裹" }) as Answer);
+  ui.press("物流詳情"); store.patchParcel(A, p => ({ ...p, numberErrors: { [A]: "查不到包裹" } }));
+  ui.press("編輯"); ui.fill(1, "外套"); ui.submit(); assert.deepEqual(store.loadParcels()[0].numberErrors, { [A]: "查不到包裹" });
+  ui.press("編輯"); ui.fill(0, B); ui.submit(); assert.equal(store.loadParcels()[0].numberErrors, undefined);
+});
+
+test("PZ02 兩件同單號，等的時候第二件換了單號：不說兩個都更新了", async () => {
+  store.saveParcels([pkg(A), pkg(A, { id: "x" })]); let open!: () => void;
+  const ui = page(n => new Promise<Answer>(done => { open = () => done({ ok: true, snapshot: snap(n, "in_transit") }); }));
+  ui.press("全部更新"); await settle(); store.patchParcel("x", p => ({ ...p, trackingNumber: C })); open(); await settle();
+  assert.equal(ui.sent.length, 1); assert.match(ui.notice(), /1 個已更新，1 個剛改過單號/); assert.deepEqual(store.loadParcels().find(p => p.id === "x")!.snapshots, {});
+});

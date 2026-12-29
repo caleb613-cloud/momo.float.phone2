@@ -110,13 +110,16 @@ export function hisLetterCameUp(characterId: string, since: string): boolean {
   const mine = nameOf(characterId);
   for (const session of loadChatSessions()) {
     // 群裡指名叫別人（「阿明，你的信收到了」）說的是那個人的信
-    const others = session.isGroup ? (session.participantIds ?? []).filter(id => id !== characterId).map(nameOf).filter(name => name.length >= 2 && name !== mine) : [];
-    const toSomeoneElse = (text: string | undefined) => Boolean(text && others.some(name => text.includes(name)) && !(mine && text.includes(mine)));
+    const others = session.isGroup ? (session.participantIds ?? []).filter(id => id !== characterId).map(nameOf).filter(name => name && name !== mine) : [];
+    // 一個字的名字要是在叫人才算：「晴，你的信」；「晴天」不是
+    const calls = (text: string, name: string) => name.length >= 2 ? text.includes(name)
+      : new RegExp(`(?:^|[\\s，,。！!？?、…「@])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[\\s，,。！!？?：:～~]|[你妳])`).test(text);
+    const toSomeoneElse = (text: string | undefined) => Boolean(text && others.some(name => calls(text, name)) && !(mine && calls(text, mine)));
     if (session.isGroup ? !session.participantIds?.includes(characterId) : session.contactId !== characterId) continue;
     const said = (m: ChatMessage) => compareTime(m.createdAt, since) > 0 && !m.isRetracted && !m.nativeToolCalls?.length && m.mediaType !== "tool_call"
       && (m.role === "user" ? !toSomeoneElse(m.content) && heard(m.content, "user") : m.role === "assistant" && (!session.isGroup || m.senderCharacterId === characterId) && heard(m.content, "character"));
     if (loadChatMessages(session.id).some(said)) return true;
-    if (loadChatOfflineTurns(session.id).some(turn => compareTime(turn.createdAt, since) > 0 && (heard(turn.userContent, "user") || heard(turn.assistantContent, "character")))) return true;
+    if (loadChatOfflineTurns(session.id).some(turn => compareTime(turn.createdAt, since) > 0 && ((!toSomeoneElse(turn.userContent) && heard(turn.userContent, "user")) || heard(turn.assistantContent, "character")))) return true;
   }
   return false;
 }
@@ -125,8 +128,8 @@ export function hisLetterCameUp(characterId: string, since: string): boolean {
 export function toldNotToAsk(characterId: string, since: string): boolean {
   return loadChatSessions().some(session => !session.isGroup && session.contactId === characterId
     && loadChatMessages(session.id).some(m => m.role === "user" && compareTime(m.createdAt, since) > 0 && !m.isRetracted
-      // 「不要問老闆薪水」是別件事
-      && /(?:別|不要|不想你)(?:再|又|一直|老是)*問(?=$|[了我東這那啦喔哦囉嘛吧啊信來，,。！!？?；;～~\s])/.test(m.content)));
+      // 「不要問老闆薪水」「別問我薪水」是別件事
+      && /(?:別|不要|不想你)(?:再|又|一直|老是)*問我?(?=$|[了東這那啦喔哦囉嘛吧啊信來有收為，,。！!？?；;～~\s])/.test(m.content)));
 }
 
 /** 她那邊的隔天起才可以問 */
