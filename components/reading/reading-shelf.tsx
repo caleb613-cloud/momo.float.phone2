@@ -453,9 +453,12 @@ export function ReadingShelf({ active, takenId, onOpenBook: openBook, onClose, a
         deletingRef.current = true;
         try {
             await deleteBook(bookId);
-        } catch {
-            alert("這本書沒有刪掉，再試一次");
-            return;
+        } catch (err) {
+            if (!(err instanceof Error && err.name === "RawFileLeftError")) {
+                alert("這本書沒有刪掉，再試一次");
+                return;
+            }
+            alert("書刪掉了，但 PDF 原始檔案還留在手機裡。到設定的「儲存空間佔用」清理「閱讀原始檔案」就會清掉。");
         } finally {
             deletingRef.current = false;
         }

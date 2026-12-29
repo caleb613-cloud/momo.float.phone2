@@ -1431,13 +1431,21 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         const merged = mergeHighlight(newMark({ kind: "text", ...range, quote: text.slice(range.start, range.end), color }), placedMarks.get(`${range.chapterIndex}:${range.paragraphIndex}`) ?? [], text);
         void putMark(merged.mark, merged.replaced);
     };
+    const composeSavingRef = useRef(false);
     const saveCompose = async () => {
-        if (!compose) return;
+        if (!compose || composeSavingRef.current) return;
         const content = compose.text.trim(), old = compose.id ? marksRef.current.find((mark) => mark.id === compose.id) : undefined;
         if (!content && !old?.color) { setCompose({ ...compose, error: "寫點什麼再儲存，或按取消。" }); return; }
         const mark = old ? { ...old, content: content || undefined, updatedAt: new Date().toISOString() } : newMark({ kind: "text", ...compose.range, quote: compose.quote, content });
-        if (await putMark(mark)) setCompose(null);
-        else setCompose({ ...compose, error: "沒有存進手機，字還在，再按一次儲存。" });
+        composeSavingRef.current = true;
+        const saved = await putMark(mark);
+        composeSavingRef.current = false;
+        // 存的時候她可能又打了字：後來的字留在框裡，再存就是改同一則；已經換去寫別則的不動
+        setCompose((now) => {
+            if (now && now.range !== compose.range) return now;
+            if (!saved) return { ...(now ?? compose), error: "沒有存進手機，字還在，再按一次儲存。" };
+            return !now || now.text === compose.text ? null : { ...now, id: mark.id };
+        });
     };
     const editMark = (mark: ReadingMark) => {
         setMarkMenu(null);
@@ -1449,22 +1457,27 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
         const his = noteDelete.items.filter((item) => item.from === "his").map((item) => item.id);
         const mine = noteDelete.items.filter((item) => item.from !== "his").map((item) => item.id);
         setNoteDelete(null);
-        try {
-            if (his.length) {
+        // 兩邊存在不同地方，各刪各的；只刪成一邊要說清楚是哪一邊
+        let hisLeft = false, mineLeft = false;
+        if (his.length) {
+            try {
                 await removeAnnotationsForGood(book.id, his);
                 const gone = new Set(his);
                 setAnnotations((prev) => prev.filter((item) => !gone.has(item.id)));
                 setBookNotes((prev) => prev && prev.filter((item) => !gone.has(item.id)));
-            }
-            if (mine.length) {
+            } catch { hisLeft = true; }
+        }
+        if (mine.length) {
+            try {
                 await deleteMarks(mine);
                 const gone = new Set(mine);
                 setMarks((prev) => prev.filter((item) => !gone.has(item.id)));
-            }
-            setMarksError("");
-        } catch {
-            setMarksError("沒有刪掉，再試一次");
+            } catch { mineLeft = true; }
         }
+        setMarksError(!hisLeft && !mineLeft ? ""
+            : hisLeft && mine.length && !mineLeft ? `自己的 ${mine.length} 則刪掉了，角色寫的 ${his.length} 則沒有刪掉，再試一次`
+            : mineLeft && his.length && !hisLeft ? `角色寫的 ${his.length} 則刪掉了，自己的 ${mine.length} 則沒有刪掉，再試一次`
+            : "沒有刪掉，再試一次");
     };
 
     const handleConfirmDelete = () => {
@@ -1806,7 +1819,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
             role: "user",
             content: text,
             origin: "reading_discuss",
-            mediaData: { readingBookTitle: book.title },
+            mediaData: { readingBookTitle: book.title, readingBookId: book.id },
         });
         setChatInput(""); // 存好了才清，沒存成字還在
         chatFollowRef.current = true;
@@ -1842,7 +1855,12 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                 )
                 : chapters;
             const before = askedRef.current.get(asked);
-            const discussContext = before && before.questionId === questionId ? before.context : buildDiscussContext(sourceChapters);
+            // 再試一次：問的還是原本那一段，批註和劃線用現在的，這中間刪掉的不送
+            const discussContext = before && before.questionId === questionId ? {
+                ...before.context,
+                marks: marksRef.current,
+                annotations: (await loadAnnotations(book.id, before.context.focusChapterIndex ?? chapterIndex)).filter((item) => before.context.paragraphIndexes.includes(item.paragraphIndex)),
+            } : buildDiscussContext(sourceChapters);
             if (!discussContext) throw new Error("這一頁的內容還沒載入好");
             askedRef.current.set(asked, { questionId, context: discussContext });
             const rawReply = await generateReadingChat(session, book, discussContext, companionId);
@@ -1861,7 +1879,7 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
                             content: saveParts[i].content,
                             mediaType: saveParts[i].mediaType,
                             origin: "reading_discuss",
-                            mediaData: { ...saveParts[i].mediaData, readingBookTitle: book.title },
+                            mediaData: { ...saveParts[i].mediaData, readingBookTitle: book.title, readingBookId: book.id },
                             statusPanel: i === 0 && statusPanel ? statusPanel : undefined,
                             innerMonologue: i === 0 && innerMonologue ? innerMonologue : undefined,
                             stateValues: i === 0 && stateValues.length > 0 ? stateValues : undefined,
