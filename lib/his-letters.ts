@@ -159,11 +159,12 @@ export function keepHisLetter(characterId: string, written: LetterInReply, now =
   return letter;
 }
 
-/** 她重試那次回覆：那次夾著、還沒寄到的信也當沒寫過。已經送到或她偷看過的留著。 */
-export function withdrawHisLetters(characterId: string, since: string): void {
+/** 她重試那次回覆：那次夾著、還沒寄到的信也當沒寫過。已經送到或她偷看過的留著。回傳撤下的那幾封，重試沒成時放回去。 */
+export function withdrawHisLetters(characterId: string, since: string): FutureLetter[] {
   const gone = ownLetters(characterId).filter(l => !l.delivered && !l.peeked && compareTime(l.writtenAt, since) >= 0);
-  if (!gone.length) return;
+  if (!gone.length) return gone;
   removeLetters(gone.map(l => l.id));
   releaseLetterClaim(characterId, "own");
   savePref(characterId, ({ prevAt, lastAt: _last, ...rest }) => prevAt ? { ...rest, lastAt: prevAt } : rest);
+  return gone;
 }

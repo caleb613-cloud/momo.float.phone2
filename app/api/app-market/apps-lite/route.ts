@@ -25,8 +25,10 @@ function normalizeMarketItem(row: MarketListRow, optimized: boolean): CustomAppM
   if (!id || !appId || !name) return null;
   const permissions = normalizePermissions(row.permissions); const manifest = normalizeManifest(row.manifest, { appId, name, version, permissions });
   const authorName = cleanText((manifest as { author?: unknown }).author, 60) || "匿名作者"; const updatedAt = cleanText(row.updated_at, 80) || new Date().toISOString();
-  const hasIcon = row.has_icon === true || row.has_icon === "true"; const fallbackIcon = cleanText(row.icon_data_url, 300000);
-  const iconDataUrl = optimized ? (hasIcon ? `/api/app-market/icon?id=${encodeURIComponent(id)}&v=${encodeURIComponent(updatedAt)}` : undefined) : (fallbackIcon.startsWith("data:image/") ? fallbackIcon : undefined);
+  const hasIcon = row.has_icon === true || row.has_icon === "true"; const fallbackIcon = cleanText(row.icon_data_url, 300001);
+  // 直接查表的舊部署：和詳情同一套判斷（公開桶網址，或沒被舊版截斷的 base64），並一樣只下發站內圖示引用
+  const usableIcon = /^https?:\/\//i.test(fallbackIcon) ? fallbackIcon.length <= 2000 : fallbackIcon.startsWith("data:image/") && fallbackIcon.length < 300000;
+  const iconDataUrl = (optimized ? hasIcon : usableIcon) ? `/api/app-market/icon?id=${encodeURIComponent(id)}&v=${encodeURIComponent(updatedAt)}` : undefined;
   return { id, appId, name, version, changelog: cleanText(row.changelog, 4000) || undefined, description: cleanText(row.description, 800) || undefined, iconDataUrl, permissions, manifest, packageUrl: "", packagePath: "", packageKind: normalizePackageKind(row.package_kind), packageSize: clampCount(row.package_size), authorId: cleanText(row.author_id, 160) || "anonymous", authorName, authorAvatar: cleanText(row.author_avatar, 2000) || undefined, reviewStatus: normalizeReviewStatus(row.review_status), installCount: clampCount(row.install_count), likeCount: clampCount(row.like_count), createdAt: cleanText(row.created_at, 80) || updatedAt, updatedAt };
 }
 async function loadRows(authorId: string | null): Promise<{ ok: true; data: MarketListRow[]; optimized: boolean } | { ok: false; error: string; status: number }> {

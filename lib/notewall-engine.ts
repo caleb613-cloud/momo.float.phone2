@@ -99,10 +99,17 @@ function formatNoteWallReplyContext(candidates: NoteWallReplyCandidate[], option
   }).join("\n\n");
 }
 
+/** 這次要回的便籤和留言裡，她自己寫的 */
+const herNoteWords = (candidates: readonly NoteWallReplyCandidate[]): string[] => {
+  const characterIds = new Set(loadCharacters().map(character => character.id));
+  return candidates.flatMap(({ note, comments }) => [...(note.authorType === "user" ? [note.summary, note.body] : []), ...comments.filter(comment => !characterIds.has(comment.authorId) && !comment.deletedAt).slice(-8).map(comment => comment.body)].filter((text): text is string => Boolean(text)));
+};
+
 async function resolveNoteWallGeneration(
   characterId: string,
   appTags: string[],
   noteWallContext = "",
+  hers: readonly string[] = [],
 ): Promise<ResolvedNoteWallGeneration> {
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find(entry => entry.id === characterId);
@@ -156,6 +163,7 @@ async function resolveNoteWallGeneration(
     recentBlocks: prepared.recentBlocks,
     unifiedRecentItems: prepared.unifiedRecentItems,
     noteWallContext,
+    hers,
   });
   return { character, apiConfig, preset, regexes, messages, userName };
 }
@@ -192,6 +200,7 @@ export async function generateNoteWallCharacterReplies(
     characterId,
     ["diary", "notewall_reply"],
     formatNoteWallReplyContext(candidates, { characterId }),
+    herNoteWords(candidates),
   );
 
   const raw = await sendLLMRequest(
@@ -216,6 +225,7 @@ export async function previewNoteWallPromptPayload(
     characterId,
     mode === "reply" ? ["diary", "notewall_reply"] : ["diary", "notewall"],
     mode === "reply" ? formatNoteWallReplyContext(candidates, { characterId }) : formatNoteWallContext(notes, { characterId }),
+    mode === "reply" ? herNoteWords(candidates) : [],
   );
   return {
     messages: previewMessagesForApi(resolved.apiConfig, resolved.preset, resolved.messages),

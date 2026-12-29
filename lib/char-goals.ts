@@ -2,6 +2,7 @@
 // 日程生成時讀它，每天排 0～2 項相關的事；私聊時當成他自己的生活背景（不是要一直講）。
 // 不改人設原文：達成的事另外記，提示詞裡接在人設後面。跟備份走（聊天設定與待處理狀態）。
 import { toneAfter } from "./tone-rule";
+import { restedBlock } from "./rested-topics";
 import { isCharacterGone } from "./gone";
 import { kvGet, kvSet } from "./kv-db";
 import { loadCharacters } from "./character-storage";
@@ -162,7 +163,7 @@ export async function suggestCharGoals(characterId: string): Promise<number> {
   try {
     const result = await simpleLLMCall(apiConfig, [
       { role: "system", content: system },
-      { role: "user", content: toneAfter("請輸出。") },
+      { role: "user", content: toneAfter([restedBlock(characterId, resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方"), "請輸出。"].filter(Boolean).join("\n\n")) },
     ], { temperature: 0.8, max_tokens: 300, label: `${character.name}・目標` });
     if (isCharacterGone(characterId)) return 0;
     if (result.error || !result.content?.trim()) return -1;

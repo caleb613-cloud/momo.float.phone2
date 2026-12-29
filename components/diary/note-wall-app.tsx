@@ -1,5 +1,8 @@
 "use client";
 
+import { ErrorText } from "@/components/ui/error-text";
+import { RegenerateButton } from "@/components/ui/regenerate-button";
+import { explainRequestFailure } from "@/lib/usage-log";
 import { CLOUD_NOT_SET_TEXT } from "@/lib/server-error-text";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent, type TextareaHTMLAttributes, type TouchEvent } from "react";
 import { ChevronLeft, Clock3, Flame, MessageCircle, PenLine, RotateCw, Trash2, UserRound, WandSparkles, X } from "lucide-react";
@@ -740,6 +743,8 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
     setTimerSettings(next);
   };
 
+  /** 沒寫成的角色和原因：設定那頁看得到，按「重新生成」只再要沒成的那幾位。定時跑的不列 */
+  const [failedRuns, setFailedRuns] = useState<{ post?: NoteWallFailure[]; comment?: NoteWallFailure[] }>({});
   const handleGenerateForCharacters = useCallback(async (characterIds: string[], trigger: "manual" | "timer" = "manual") => {
     const uniqueIds = Array.from(new Set(characterIds.filter(Boolean)));
     if (uniqueIds.length === 0) return;
@@ -753,6 +758,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
     }
     const targetIds = targets.map(character => character.id);
     setGeneratingCharacterIds(prev => Array.from(new Set([...prev, ...targetIds])));
+    if (trigger === "manual") setFailedRuns(prev => ({ ...prev, post: undefined }));
     try {
       const latest = await fetchNoteWall().catch(() => ({ board, notes }));
       const generatedResults = await Promise.all(targets.map(async character => {
@@ -762,18 +768,18 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
             character,
             generated: await generateNoteWallCharacterNote(character.id, latest.notes, trigger),
           };
-        } catch {
-          return { status: "rejected" as const, character };
+        } catch (err) {
+          return { status: "rejected" as const, character, reason: explainRequestFailure(err) };
         }
       }));
       const placementNotes = [...latest.notes];
       const createdNotes: NoteWallNote[] = [];
-      const failedNames: string[] = [];
+      const failed: NoteWallFailure[] = [];
 
       for (const result of generatedResults) {
         if (isCharacterGone(result.character.id)) continue; // 等的時候他被刪了：不貼、不算失敗
         if (result.status === "rejected") {
-          failedNames.push(result.character.name);
+          failed.push({ id: result.character.id, name: result.character.name, reason: result.reason });
           continue;
         }
         const { character, generated } = result;
@@ -802,10 +808,11 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
           });
           placementNotes.push(created);
           createdNotes.push(created);
-        } catch {
-          failedNames.push(character.name);
+        } catch (err) {
+          failed.push({ id: character.id, name: character.name, reason: explainRequestFailure(err) });
         }
       }
+      if (trigger === "manual" && failed.length > 0) setFailedRuns(prev => ({ ...prev, post: failed }));
 
       if (createdNotes.length > 0) {
         setNotes(prev => {
@@ -815,13 +822,13 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
         await refresh();
       }
 
-      if (createdNotes.length === 1 && failedNames.length === 0) {
+      if (createdNotes.length === 1 && failed.length === 0) {
         const characterName = targets.find(character => character.id === createdNotes[0]?.authorId)?.name ?? createdNotes[0]?.authorName ?? "角色";
         notify(`${characterName} 已寫入便籤。`);
       } else if (createdNotes.length > 0) {
-        notify(`已讓 ${createdNotes.length} 個角色寫入便籤${failedNames.length ? `，${failedNames.length} 個失敗` : ""}。`);
+        notify(`已讓 ${createdNotes.length} 個角色寫入便籤${failed.length ? `，${failed.length} 個失敗` : ""}。`);
       } else {
-        notify(failedNames.length ? `角色便籤生成失敗：${failedNames.join("、")}` : "角色便籤生成失敗。");
+        notify(failed.length ? `角色便籤生成失敗：${describeFailures(failed)}` : "角色便籤生成失敗。");
       }
     } finally {
       setGeneratingCharacterIds(prev => prev.filter(id => !targetIds.includes(id)));
@@ -832,7 +839,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
     await handleGenerateForCharacters([characterId], trigger);
   }, [handleGenerateForCharacters]);
 
-  const handleReplyForCharacters = useCallback(async (characterIds: string[]) => {
+  const handleReplyForCharacters = useCallback(async (characterIds: string[], trigger: "manual" | "timer" = "manual") => {
     const uniqueIds = Array.from(new Set(characterIds.filter(Boolean)));
     if (uniqueIds.length === 0) return;
     const storedCharacters = loadCharacters();
@@ -845,6 +852,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
     }
     const targetIds = targets.map(character => character.id);
     setReplyingCharacterIds(prev => Array.from(new Set([...prev, ...targetIds])));
+    if (trigger === "manual") setFailedRuns(prev => ({ ...prev, comment: undefined }));
     try {
       const latest = await fetchNoteWall().catch(() => ({ board, notes }));
       const candidateNotes = selectReplyCandidateNotes(latest.notes);
@@ -863,19 +871,19 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
             character,
             replies: await generateNoteWallCharacterReplies(character.id, candidates),
           };
-        } catch {
-          return { status: "rejected" as const, character };
+        } catch (err) {
+          return { status: "rejected" as const, character, reason: explainRequestFailure(err) };
         }
       }));
 
       let repliedCharacterCount = 0;
       let createdCommentCount = 0;
-      const failedNames: string[] = [];
+      const failed: NoteWallFailure[] = [];
 
       for (const result of replyResults) {
         if (isCharacterGone(result.character.id)) continue;
         if (result.status === "rejected") {
-          failedNames.push(result.character.name);
+          failed.push({ id: result.character.id, name: result.character.name, reason: result.reason });
           continue;
         }
         if (result.replies.length === 0) continue;
@@ -901,18 +909,20 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
           repliedCharacterCount += 1;
           createdCommentCount += createdCount;
         } else {
-          failedNames.push(result.character.name);
+          const refused = createdResults.find(item => item.status === "rejected") as PromiseRejectedResult;
+          failed.push({ id: result.character.id, name: result.character.name, reason: explainRequestFailure(refused.reason) });
         }
       }
+      if (trigger === "manual" && failed.length > 0) setFailedRuns(prev => ({ ...prev, comment: failed }));
 
       if (createdCommentCount > 0) await refresh();
 
-      if (targets.length === 1 && createdCommentCount > 0 && failedNames.length === 0) {
+      if (targets.length === 1 && createdCommentCount > 0 && failed.length === 0) {
         notify(`${targets[0].name} 已回覆 ${createdCommentCount} 條便籤。`);
       } else if (createdCommentCount > 0) {
-        notify(`已讓 ${repliedCharacterCount} 個角色回覆 ${createdCommentCount} 條便籤${failedNames.length ? `，${failedNames.length} 個失敗` : ""}。`);
-      } else if (failedNames.length > 0) {
-        notify(`角色回覆生成失敗：${failedNames.join("、")}`);
+        notify(`已讓 ${repliedCharacterCount} 個角色回覆 ${createdCommentCount} 條便籤${failed.length ? `，${failed.length} 個失敗` : ""}。`);
+      } else if (failed.length > 0) {
+        notify(`角色回覆生成失敗：${describeFailures(failed)}`);
       } else {
         notify("這次沒有生成可發布的評論。");
       }
@@ -921,8 +931,8 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
     }
   }, [actorId, board, characters, notes, notify, refresh]);
 
-  const handleReplyForCharacter = useCallback(async (characterId: string) => {
-    await handleReplyForCharacters([characterId]);
+  const handleReplyForCharacter = useCallback(async (characterId: string, trigger: "manual" | "timer" = "manual") => {
+    await handleReplyForCharacters([characterId], trigger);
   }, [handleReplyForCharacters]);
 
   const checkDueTimers = useCallback(async () => {
@@ -939,7 +949,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
         const due = !lastTime || now - lastTime >= timerSettings.intervalMinutes * 60 * 1000;
         if (due) {
           await handleGenerateForCharacter(characterId, "timer");
-          await handleReplyForCharacter(characterId);
+          await handleReplyForCharacter(characterId, "timer");
           const stamp = new Date().toISOString();
           setTimerSettings(prev => ({
             ...prev,
@@ -1273,6 +1283,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
           settings={timerSettings}
           generatingCharacterIds={generatingCharacterIds}
           replyingCharacterIds={replyingCharacterIds}
+          failedRuns={failedRuns}
           onChange={updateTimer}
           onGenerateMany={handleGenerateForCharacters}
           onReplyMany={handleReplyForCharacters}
@@ -1615,12 +1626,18 @@ function NoteDetail({ note, actorId, userName, onNotice, onClose }: {
   );
 }
 
-function TimerSettingsPanel({ characters, allHidden, settings, generatingCharacterIds, replyingCharacterIds, onChange, onGenerateMany, onReplyMany, onClose }: {
+type NoteWallFailure = { id: string; name: string; reason: string };
+/** 「阿澈（請求過多…）」；大家原因一樣就只說一次 */
+const describeFailures = (failed: NoteWallFailure[]): string => new Set(failed.map(item => item.reason)).size === 1
+  ? `${failed.map(item => item.name).join("、")}（${failed[0].reason}）` : failed.map(item => `${item.name}（${item.reason}）`).join("、");
+
+function TimerSettingsPanel({ characters, allHidden, settings, generatingCharacterIds, replyingCharacterIds, failedRuns, onChange, onGenerateMany, onReplyMany, onClose }: {
   characters: Character[];
   allHidden: boolean;
   settings: NoteWallTimerSettings;
   generatingCharacterIds: string[];
   replyingCharacterIds: string[];
+  failedRuns: { post?: NoteWallFailure[]; comment?: NoteWallFailure[] };
   onChange: (settings: NoteWallTimerSettings) => void;
   onGenerateMany: (characterIds: string[], trigger?: "manual" | "timer") => Promise<void> | void;
   onReplyMany: (characterIds: string[]) => Promise<void> | void;
@@ -1790,6 +1807,16 @@ function TimerSettingsPanel({ characters, allHidden, settings, generatingCharact
               {confirmingComments ? "評論中" : `確認讓 ${selectedCommentCharacterIds.length} 個角色評論`}
             </button>
           ) : null}
+          {failedRuns.post && (
+            <p className="nw-timer-hint" role="status">
+              便籤沒寫成：<ErrorText text={describeFailures(failedRuns.post)} comeBack /><RegenerateButton disabled={busy} onClick={() => void onGenerateMany(failedRuns.post!.map(item => item.id), "manual")} />
+            </p>
+          )}
+          {failedRuns.comment && (
+            <p className="nw-timer-hint" role="status">
+              評論沒寫成：<ErrorText text={describeFailures(failedRuns.comment)} comeBack /><RegenerateButton disabled={busy} onClick={() => void onReplyMany(failedRuns.comment!.map(item => item.id))} />
+            </p>
+          )}
         </div>
       </section>
     </div>

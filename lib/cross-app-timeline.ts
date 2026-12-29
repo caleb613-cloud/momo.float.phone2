@@ -5,7 +5,8 @@
 
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { readDwellingLayoutCache } from "./dwelling-storage";
-import { loadLinkedThreadsPosts } from "./threads-client";
+import { loadLinkedThreadsPosts, loadThreadsAuth } from "./threads-client";
+import { readableNewsText } from "./hot-news-text";
 
 export type CrossAppSource = "threads" | "music" | "dwelling" | "hotnews";
 
@@ -92,7 +93,10 @@ function parseThreadsTime(value: string | undefined): number {
     return Date.parse(value.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
 }
 
-type RawReply = { id?: string; postId?: string; characterId?: string; characterName?: string; text?: string; createdAt?: number };
+type RawReply = { id?: string; postId?: string; characterId?: string; characterName?: string; text?: string; createdAt?: number; owner?: string };
+
+/** 脆的摘要：剛好截在表情中間時整顆不要 */
+const clipThreads = (value: string): string => clip(value).replace(/[\uD800-\uDBFF](?=…$)/, "");
 
 function loadThreadsItems(characterId: string, userName: string, cutoffMs: number): CrossAppItem[] {
     const items: CrossAppItem[] = [];
@@ -107,19 +111,22 @@ function loadThreadsItems(characterId: string, userName: string, cutoffMs: numbe
             source: "threads",
             label: CROSS_APP_LABELS.threads,
             timestamp: new Date(ms).toISOString(),
-            summary: clip(`${userName}在脆發文：「${text || "（圖片或無文字貼文）"}」`),
+            summary: clipThreads(`${userName}在脆發文：「${text || "（圖片或無文字貼文）"}」`),
         });
     }
     const replies = readKvArray<RawReply>(THREADS_REPLIES_KEY);
+    const account = loadThreadsAuth()?.username;
     for (let i = replies.length - 1; i >= 0 && items.length < 60; i--) {
         const r = replies[i];
         if (!r || r.characterId !== characterId || typeof r.createdAt !== "number" || r.createdAt < cutoffMs) continue;
+        // 回別的帳號貼文的那些，不算在現在這位身上
+        if (r.owner && account && r.owner !== account) continue;
         items.push({
             id: `threads_reply_${r.id ?? r.createdAt}`,
             source: "threads",
             label: CROSS_APP_LABELS.threads,
             timestamp: new Date(r.createdAt).toISOString(),
-            summary: clip(`你在脆回覆了${userName}的貼文：「${r.text ?? ""}」`),
+            summary: clipThreads(`你在脆回覆了${userName}的貼文：「${r.text ?? ""}」`),
         });
     }
     return items;
@@ -162,22 +169,39 @@ export function recordHotNewsRead(item: { link: string; title: string; sourceNam
     try {
         const list = readKvArray<HotNewsRead>(HOT_NEWS_READS_KEY);
         const ms = Date.parse(readAt);
-        if (list.some(r => r.link === item.link && ms - Date.parse(r.at) < 60 * 60 * 1000)) return;
+        // 手機時間往回調過：時間在後面的舊紀錄不擋這次
+        const recent = list.find(r => r?.link === item.link && ms >= Date.parse(r.at) && ms - Date.parse(r.at) < 60 * 60 * 1000);
+        if (recent) {
+            // 一小時內再點同一則不多記，但標題更正過就換成新的
+            if (recent.title !== item.title) {
+                kvSet(HOT_NEWS_READS_KEY, JSON.stringify(list.map(r => r === recent ? { ...r, title: item.title, sourceName: item.sourceName || undefined } : r)));
+            }
+            return;
+        }
         const next = [{ link: item.link, title: item.title, sourceName: item.sourceName || undefined, at: readAt }, ...list].slice(0, HOT_NEWS_READS_MAX);
         kvSet(HOT_NEWS_READS_KEY, JSON.stringify(next));
     } catch { /* 記錄失敗不影響開新聞 */ }
 }
 
+/** 跟 clip 一樣長，但不把表情切成半個 */
+function clipHotNews(value: string): string {
+    const text = value.replace(/\s+/g, " ").trim();
+    return text.length > SUMMARY_MAX ? `${text.slice(0, SUMMARY_MAX - 1).replace(/[\ud800-\udbff]$/, "")}…` : text;
+}
+
 function loadHotNewsItems(userName: string, cutoffMs: number): CrossAppItem[] {
     return readKvArray<HotNewsRead>(HOT_NEWS_READS_KEY)
         .filter(r => r && r.link && r.title && Date.parse(r.at) >= cutoffMs)
+        // 角色看到的字跟畫面上一致
+        .map(r => ({ ...r, title: readableNewsText(r.title), sourceName: readableNewsText(r.sourceName) }))
+        .filter(r => r.title)
         // 同一刻點開兩則：晚記的那則加上連結，編號才不會一樣
         .map((r, i, all) => ({
             id: all.some((other, j) => j > i && other.at === r.at) ? `hotnews_${r.at}_${r.link}` : `hotnews_${r.at}`,
             source: "hotnews" as const,
             label: CROSS_APP_LABELS.hotnews,
             timestamp: new Date(r.at).toISOString(),
-            summary: clip(`${userName}看了新聞：「${r.title}」${r.sourceName ? `（${r.sourceName}）` : ""}`),
+            summary: clipHotNews(`${userName}看了新聞：「${r.title}」${r.sourceName ? `（${r.sourceName}）` : ""}`),
         }));
 }
 

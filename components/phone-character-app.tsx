@@ -20,6 +20,7 @@ import {
   CHAR_BLOCKED_FIELDS,
   characterFileCode,
   generateWechatID,
+  charactersCleared,
   mergeCharacterEdits,
 } from "@/lib/character-storage";
 import { orderCharacters } from "@/lib/character-view";
@@ -280,8 +281,14 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
     try { kvSet(WORLD_TAB_KEY, worldId); } catch { }
   }
 
+  /** 這位在別的地方刪掉了；清單剛好讀不出來的不算 */
+  function deletedElsewhere(id: string): boolean {
+    const latest = loadCharacters();
+    return (latest.length > 0 || charactersCleared()) && !latest.some(c => c.id === id);
+  }
+
   function updateChars(edited: Character[]) {
-    const next = mergeCharacterEdits(characters, edited, loadCharacters());
+    const next = mergeCharacterEdits(characters, edited, loadCharacters(), charactersCleared());
     setCharacters(next);
     saveCharacters(next);
     // 角色增刪會影響世界成員歸屬（normalize），同步重新整理分組
@@ -369,7 +376,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
             }}
             onSave={(data, createVersion) => {
               const existing = view.id ? characters.find((c) => c.id === view.id) : null;
-              if (existing && loadCharacters().length > 0 && !loadCharacters().some(c => c.id === existing.id)) {
+              if (existing && deletedElsewhere(existing.id)) {
                 onNotice("這位角色已經在別的地方刪除，沒有存進去");
                 return;
               }
@@ -396,6 +403,10 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
             onRestoreVersion={(version) => {
               const existing = view.id ? characters.find((c) => c.id === view.id) : null;
               if (!existing) return;
+              if (deletedElsewhere(existing.id)) {
+                onNotice("這位角色已經在別的地方刪除，沒有切換");
+                return;
+              }
               const activeVersion = switchCharacterVersion(existing, version);
               const restored: Character = {
                 ...version.data,

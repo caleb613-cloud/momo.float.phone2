@@ -110,6 +110,8 @@ export type TextMergeRecord = {
     /** 被併掉那條的其他時間與來源（事情發生的時間、便利貼、來自哪些對話），分開時一起放回 */
     extra?: Record<string, unknown>;
     sourceApp: MemoryEntry["sourceApp"];
+    /** 補進那條後面的字（原樣）；沒有就是那條的字沒動 */
+    added?: string;
 };
 
 export function textMergeBackupKey(characterId: string): string {
@@ -148,6 +150,7 @@ export function buildTextMergeRecord(input: {
     timeSpan: string;
     extra?: Record<string, unknown>;
     sourceApp: MemoryEntry["sourceApp"];
+    added?: string;
     now: number;
 }): TextMergeRecord {
     const { embedding: _embedding, ...targetBefore } = input.target;
@@ -170,6 +173,7 @@ export function buildTextMergeRecord(input: {
         timeSpan: input.timeSpan,
         ...(input.extra ? { extra: input.extra } : {}),
         sourceApp: input.sourceApp,
+        ...(input.added ? { added: input.added } : {}),
     };
 }
 
@@ -194,8 +198,12 @@ export function planTextMergeUndo(
     now: number,
 ): { revived: MemoryEntry; restoredTarget: MemoryEntry | null } {
     const iso = new Date(now).toISOString();
-    const restoredTarget = current && current.updatedAt === record.targetAfterUpdatedAt
-        ? { ...record.targetBefore, metadata: keepPlacement(record.targetBefore.metadata, current.metadata), ...(current.embedding ? { embedding: current.embedding } : {}) }
+    const added = record.added ?? "";
+    const untouched = current && current.updatedAt === record.targetAfterUpdatedAt && (!added || current.content === record.targetBefore.content + added);
+    const restoredTarget = current && !untouched && added && current.content.includes(added)
+        // 之後又補過別的：只拿掉這次補的那段，其他照現在的
+        ? { ...current, content: current.content.replace(added, () => ""), updatedAt: iso }
+        : untouched ? { ...record.targetBefore, metadata: keepPlacement(record.targetBefore.metadata, current.metadata), ...(current.embedding ? { embedding: current.embedding } : {}) }
         : null;
     const revived: MemoryEntry = {
         id: `mem_lt_unmerged_${now}_${Math.random().toString(36).slice(2, 8)}`,

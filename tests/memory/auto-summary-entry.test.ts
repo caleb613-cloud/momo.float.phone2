@@ -148,7 +148,7 @@ test("每個會存私聊回覆的地方都有收尾，引擎自己不再加", ()
     const room = read("components/chat/chat-room.tsx");
     assert.equal(room.match(/settleChatMemory\(session\.contactId\)/g)?.length, 2, "一般回覆、事件觸發的回覆");
     assert.equal(room.match(/settleChatMemory\(session\.contactId, 2\)/g)?.length, 2, "線下送出、線下重試");
-    for (const path of ["components/chat/voice-call-screen.tsx", "components/chat/video-call-screen.tsx", "components/desktop-shell.tsx", "components/story/story-app-base.tsx",
+    for (const path of ["components/chat/voice-call-screen.tsx", "components/chat/video-call-screen.tsx", "lib/declined-call-reply.ts", "components/story/story-app-base.tsx",
         "lib/line-bridge.ts", "lib/weixin-bridge.ts", "lib/weixin-cloud-sync.ts", "lib/push-outbox-client.ts", "lib/generation-recovery.ts", "lib/custom-app-host-api.ts"]) {
         assert.match(read(path), /settle(?:Chat|Session)Memory\([^)]/, path);
     }

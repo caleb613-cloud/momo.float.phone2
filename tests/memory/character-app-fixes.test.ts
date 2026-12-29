@@ -158,6 +158,31 @@ test("刪一位的時候別處改了另一位、編輯時別處刪了另一位�
     assert.deepEqual(plain.names(), ["甲：新的", "乙：原本的"]); assert.match(plain.notices.at(-1)!, /已備份舊卡/);
 });
 
+test("別處把角色刪光了：舊畫面存檔不會把人帶回來", () => {
+    const edit = app(); edit.child().onEdit(edit.a); store.saveCharacters([]);
+    edit.child().onSave({ ...edit.a, persona: "舊頁" }, true);
+    assert.deepEqual(edit.names(), []); assert.match(edit.notices.at(-1)!, /已經在別的地方刪除/);
+});
+test("別處把角色刪光了：舊畫面放新角色，只多那一位", () => {
+    const add = app(), page = add.child(); store.saveCharacters([]);
+    page.onUpdateChars([add.a, add.b, make("丙")]);
+    assert.deepEqual(add.names(), ["丙：原本的"]);
+});
+test("別處刪掉的角色：舊畫面換版本不會重建它的歷史", () => {
+    const back = app(); versions.backupCharacterVersion(back.a, "manual"); versions.backupCharacterVersion({ ...back.a, persona: "第二版" }, "manual");
+    back.child().onSelect(back.a);
+    const second = versions.loadCharacterVersions(back.a.id).find(item => item.version === 2)!;
+    versions.clearCharacterVersions(back.a.id); store.saveCharacters([back.b]);
+    back.child().onRestoreVersion(second);
+    assert.equal(versions.loadCharacterVersions(back.a.id).length, 0);
+    assert.deepEqual(back.names(), ["乙：原本的"]); assert.match(back.notices.at(-1)!, /已經在別的地方刪除/);
+});
+test("角色清單剛好讀不出來：照畫面上的存，不當成全刪了", () => {
+    const unread = app(), open = unread.child(); store.saveCharacters("壞掉" as never);
+    open.onUpdateChars([{ ...unread.a, persona: "新的" }, unread.b]);
+    assert.deepEqual(unread.names(), ["甲：新的", "乙：原本的"]);
+});
+
 test("照片牆的「開始聊天」提示：人刪了就收掉，不會加回聯絡人；還在的照樣能開始聊", async () => {
     const one = app(); one.child().onBoardOpen(true); one.child().onPlacementDone(one.a);
     const stale = button(one.show(), "開始聊天")!;

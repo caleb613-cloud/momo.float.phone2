@@ -17,6 +17,16 @@ function push(entry: QaErrorEntry) {
     if (entries.length > MAX_ENTRIES) entries.splice(0, entries.length - MAX_ENTRIES);
 }
 
+/** 拒絕原因什麼型別都有（BigInt、循環參照…）：轉不成 JSON 就直接轉文字，記錄本身不能再出錯 */
+function describeReason(reason: unknown): string {
+    if (typeof reason === "string") return reason;
+    try {
+        return JSON.stringify(reason ?? "未知") ?? String(reason);
+    } catch {
+        try { return String(reason); } catch { return "未知"; }
+    }
+}
+
 export function installQaErrorLog(): void {
     if (installed || typeof window === "undefined") return;
     installed = true;
@@ -32,7 +42,7 @@ export function installQaErrorLog(): void {
         let message: string;
         const reason: unknown = event.reason;
         if (reason instanceof Error) message = reason.message;
-        else message = typeof reason === "string" ? reason : JSON.stringify(reason ?? "未知");
+        else message = describeReason(reason);
         push({ ts: Date.now(), kind: "unhandledrejection", message: message.slice(0, 400) });
     });
     // 收集來自遊戲/劇場 iframe 的執行時報錯（見 qa-iframe-error-bridge）
@@ -43,7 +53,7 @@ export function installQaErrorLog(): void {
         const loc = typeof data.source_loc === "string" && data.source_loc ? data.source_loc : undefined;
         push({
             ts: Date.now(),
-            kind: "error",
+            kind: data.kind === "unhandledrejection" ? "unhandledrejection" : "error",
             message: `[${origin}] ${String(data.message ?? "").slice(0, 360)}`,
             source: loc,
         });
