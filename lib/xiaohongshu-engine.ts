@@ -1645,12 +1645,21 @@ export async function previewXiaohongshuPromptPayload(
   };
 }
 
-/** 角色的讚和收藏按人算：同名的兩位各算一次，同一位不重算 */
+/** 還沒有編號的舊名單：第一次記編號時用「name:名字」占著，之後同名的角色來才認得出已經算過 */
+const LEGACY_VOTER = "name:";
+
+/** 角色的讚和收藏按人算：同名的兩位各算一次，同一位不重算；舊名單上不知道編號的，當成已經算過 */
 function characterVotes(note: XiaohongshuNote, characterId: string, displayName: string, liked: boolean, saved: boolean) {
-  const vote = (wants: boolean, names: string[], ids?: string[]) => ({
-    add: wants && !(ids ? ids.includes(characterId) : names.includes(clipXiaohongshuText(displayName.trim(), 24))),
-    ids: wants ? Array.from(new Set([...(ids ?? []), characterId])) : ids,
-  });
+  const name = clipXiaohongshuText(displayName.trim(), 24);
+  const vote = (wants: boolean, names: string[], ids?: string[]) => {
+    const known = ids?.length ? ids : names.map(item => LEGACY_VOTER + item);
+    const counted = known.includes(characterId) || known.includes(LEGACY_VOTER + name);
+    return {
+      add: wants && !counted,
+      // 認出來的那位換成編號，另一位同名的才會另外算
+      ids: wants ? Array.from(new Set([...(known.includes(characterId) ? known : known.filter(id => id !== LEGACY_VOTER + name)), characterId])) : ids,
+    };
+  };
   const like = vote(liked, note.recentLikeNames, note.likedByCharacterIds);
   const save = vote(saved, note.recentSaveNames, note.savedByCharacterIds);
   return {

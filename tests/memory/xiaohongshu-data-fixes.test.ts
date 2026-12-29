@@ -140,3 +140,17 @@ test("刪一篇的記憶不連到別篇；時間照實際先後；截字不切�
     post({ body: "甲".repeat(499) + "😀" });
     assert.doesNotMatch(events()[0].content, /[\uD800-\uDFFF]/u);
 });
+
+test("舊筆記名單上的人還沒有編號：別人先讚過之後，他再讚不重算、不重發通知；重開也一樣", () => {
+    const old = note({ likeCount: 1, saveCount: 1, recentLikeNames: ["澈"], recentSaveNames: ["澈"] });
+    const kept = structuredClone(old);
+    const second = reload({ notes: [e.applyCharacterReaction(old, who("b", "林"), liked).note] }).notes[0];
+    assert.deepEqual(old, kept);
+    assert.equal(second.likeCount, 2);
+    const again = e.applyCharacterReaction(second, who("a", "澈"), liked);
+    assert.deepEqual([again.note.likeCount, again.note.saveCount, again.notifications.length], [2, 2, 0]);
+    // 名單上那位認出來以後，另一位同名的照樣另算一次
+    const twin = e.applyCharacterReaction(again.note, who("c", "澈"), liked).note;
+    assert.deepEqual([twin.likeCount, twin.saveCount], [3, 3]);
+    assert.equal(e.applyCharacterReaction(twin, who("a", "澈"), liked).note.likeCount, 3);
+});
