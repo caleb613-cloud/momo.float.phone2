@@ -87,6 +87,8 @@ import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { addChatContact, createOrGetSession, loadChatContacts } from "@/lib/chat-storage";
 import { ErrorText } from "@/components/ui/error-text";
 import { AutoResizingTextarea } from "@/components/ui/auto-resizing-textarea";
+import { WorldViewFields } from "@/components/real-world/world-view-fields";
+import { REAL_WORLD_UPDATED_EVENT, rebaseWorldView, saveWorldViewValue, worldViewChanges, worldViewValueOf, type WorldViewValue } from "@/lib/real-world/types";
 
 type ViewType = "list" | "detail";
 
@@ -237,6 +239,8 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
   const [characters, setCharacters] = useState<Character[]>(() => loadCharacters());
   const [bgItems, setBgItems] = useState<CanvasBgItem[]>(() => loadBackgroundItems());
   const [pendingPlacementChar, setPendingPlacementChar] = useState<Character | null>(null);
+  /** 新角色的世界觀：等角色真的存進去才寫 */
+  const newWorldRef = useRef<{ id: string; patch: Partial<WorldViewValue> } | null>(null);
   const [pendingPolaroidStyle, setPendingPolaroidStyle] = useState<number>(0);
   const [boardOpen, setBoardOpen] = useState(false);
   // 首頁停在哪位：一打開是最近聊過的
@@ -301,6 +305,18 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
     setWorldGroups(loadCharacterWorldGroups());
   }
 
+  /** 角色存好以後才寫世界觀；沒寫進去要說，角色本身不受影響 */
+  function saveWorldView(id: string, patch: Partial<WorldViewValue>): boolean {
+    try {
+      saveWorldViewValue(id, patch);
+      return true;
+    } catch (error) {
+      console.error("[Character] save world view failed:", error);
+      onNotice("角色存好了，世界觀沒有存進去，請再試一次");
+      return false;
+    }
+  }
+
   function updateBgItems(next: CanvasBgItem[]) {
     setBgItems(next);
     saveBackgroundItems(next);
@@ -351,6 +367,9 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
             onStartCharPlacement={(char: Character) => setPendingPlacementChar(char)}
             onPlacementDone={(placed: Character) => {
               setPendingPlacementChar(null);
+              const world = newWorldRef.current;
+              newWorldRef.current = null;
+              if (world?.id === placed.id) saveWorldView(placed.id, world.patch);
               setSelectedId(placed.id);
               // 首頁停在新角色時就有「開始聊天」，只有照片牆需要另外提示
               if (boardOpen) setStartChatChar(placed);
@@ -361,7 +380,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                 setWorldGroups(loadCharacterWorldGroups());
               }
             }}
-            onClearPendingPlacement={() => setPendingPlacementChar(null)}
+            onClearPendingPlacement={() => { newWorldRef.current = null; setPendingPlacementChar(null); }}
             onNotice={onNotice}
           />
         )}
@@ -380,7 +399,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                 setView({ type: "list", id: null, isEditing: false });
               }
             }}
-            onSave={(data, createVersion) => {
+            onSave={(data, createVersion, world) => {
               const existing = view.id ? characters.find((c) => c.id === view.id) : null;
               if (existing && deletedElsewhere(existing.id)) {
                 onNotice("這位角色已經在別的地方刪除，沒有存進去");
@@ -397,12 +416,14 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                   updatedAt: new Date().toISOString(),
                 };
                 updateChars(characters.map((c) => (c.id === existing.id ? updated : c)));
+                if (!saveWorldView(existing.id, world)) return; // 留在編輯，寫的字還在
                 setView({ type: "detail", id: existing.id, isEditing: false });
                 onNotice(createVersion
                   ? `已備份舊卡，現在是 V${nextVersion}`
                   : `已覆蓋舊版本，現在是 V${nextVersion}`);
               } else {
                 const newChar = createCharacter(data);
+                newWorldRef.current = { id: newChar.id, patch: world };
                 setPendingPlacementChar(newChar);
                 setView({ type: "list", id: null, isEditing: false });
               }
@@ -2083,7 +2104,7 @@ function CharArchiveView({
   onBack: () => void;
   onEdit: () => void;
   onCancelEdit?: () => void;
-  onSave?: (data: CharacterImportData, createVersion: boolean) => void;
+  onSave?: (data: CharacterImportData, createVersion: boolean, world: Partial<WorldViewValue>) => void;
   onRestoreVersion?: (version: CharacterVersion) => void;
   onDelete: (withMemories: boolean) => void | Promise<void>;
   onExportJson: () => void;
@@ -2138,6 +2159,13 @@ function CharArchiveView({
   const [urlInput, setUrlInput] = useState("");
   const [avatarBusy, setAvatarBusy] = useState(false);
   const avatarRequest = useRef(0);
+  // 世界觀跟「現實世界」是同一份，不在角色卡裡；按了儲存才寫
+  const [world, setWorld] = useState(() => { const base = worldViewValueOf(char.id); return { base, now: base }; });
+  useEffect(() => {
+    const sync = () => setWorld((draft) => rebaseWorldView(draft, worldViewValueOf(char.id)));
+    window.addEventListener(REAL_WORLD_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(REAL_WORLD_UPDATED_EVENT, sync);
+  }, [char.id]);
   const signature = useSignatureDraft(char, isEditing);
   const heroPhotoRef = usePortraitFly(char.id, isEditing);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -2222,6 +2250,7 @@ function CharArchiveView({
     if (timeZone !== (char.timeZone || "")) return true;
     if (avatar !== (char.avatar || null)) return true;
     if (signature.dirty) return true;
+    if (Object.keys(worldViewChanges(world)).length > 0) return true;
     if (polaroidStyle !== (char.polaroidStyle ?? 0)) return true;
     if (polaroidSize !== (char.polaroidSize ?? "random")) return true;
     if (polaroidImageX !== (char.polaroidImageX ?? 50)) return true;
@@ -2263,6 +2292,8 @@ function CharArchiveView({
       setTags(char.tags || []);
       setTagInput("");
       setAvatar(char.avatar || null);
+      const base = worldViewValueOf(char.id);
+      setWorld({ base, now: base });
       setPolaroidStyle(char.polaroidStyle ?? 0);
       setPolaroidSize(char.polaroidSize ?? "random");
       setPolaroidImageX(char.polaroidImageX ?? 50);
@@ -2342,7 +2373,7 @@ function CharArchiveView({
         polaroidImageX: clampCharacterImageValue(polaroidImageX, 0, 100, 50),
         polaroidImageY: clampCharacterImageValue(polaroidImageY, 0, 100, 50),
         polaroidImageZoom: clampCharacterImageValue(polaroidImageZoom, 1, 3, 1),
-      }, createVersion);
+      }, createVersion, worldViewChanges(world));
     }
   }
 
@@ -2679,6 +2710,12 @@ function CharArchiveView({
           </>
         )}
       </section>
+
+      {isEditing && (
+        <section className="cs-panel cs-prose">
+          <WorldViewFields look="card" value={world.now} onChange={(patch) => setWorld((draft) => ({ ...draft, now: { ...draft.now, ...patch } }))} />
+        </section>
+      )}
 
       {isEditing && (
         <section className="cs-panel cs-prose">

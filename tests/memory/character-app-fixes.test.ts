@@ -12,6 +12,7 @@ import * as view from "../../lib/character-board-view";
 import { findNpcNameClashes } from "../../lib/npc-generator";
 import * as brief from "../../lib/brief-persona";
 import { characterDeletedNotice, characterDeleteFailure } from "../../lib/character-delete";
+import * as realWorld from "../../lib/real-world/types";
 import { mountFile } from "./helpers/mount-file";
 
 const APP = "components/phone-character-app.tsx";
@@ -213,7 +214,7 @@ test("新增角色時重畫，還是同一張卡", () => {
 function form(char = make(), over: { brief?: () => Promise<string>; existing?: boolean; globals?: Rec } = {}) {
     const saved: Rec[] = [], notices: string[] = [];
     const screen = mountFile(APP, "CharArchiveView", {
-        "@/lib/canvas-encode": { canvasToSmallBlob: async () => new Blob(["ok"]) }, "@/lib/character-storage": store, "@/lib/character-time": time, "@/lib/character-version-storage": versions,
+        "@/lib/real-world/types": realWorld, "@/lib/canvas-encode": { canvasToSmallBlob: async () => new Blob(["ok"]) }, "@/lib/character-storage": store, "@/lib/character-time": time, "@/lib/character-version-storage": versions,
         "@/components/character/signature-field": { useSignatureDraft: () => ({ dirty: false, value: {} }) }, "@/components/character/character-home": { usePortraitFly: () => null, portraitStyle: () => ({}), Portrait: "Portrait" },
         "@/lib/brief-persona": { ...brief, generateBriefPersonaText: over.brief },
     }, { ...env(), ...over.globals });
