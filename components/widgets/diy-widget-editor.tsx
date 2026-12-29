@@ -13,6 +13,9 @@ type DIYWidgetEditorProps = {
 
 const SLOT_EDGE_LABELS: Record<string, string> = { top: "距上緣", bottom: "距下緣", left: "距左緣", right: "距右緣" };
 const SIZES: WidgetSize[] = ["2x2", "2x4", "4x4"];
+/** 槽位的寬高至少留這麼多（百分比），拉到底也還看得到、點得到 */
+const SLOT_MIN = 5;
+const OPPOSITE_EDGE = { top: "bottom", bottom: "top", left: "right", right: "left" } as const;
 
 export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorProps) {
   const [mode, setMode] = useState<"image" | "code">(template?.mode === "code" ? "code" : "image");
@@ -25,6 +28,9 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
   const [slots, setSlots] = useState<DIYTemplateSlot[]>(template?.slots || []);
   const [activeSlotId, setActiveSlotId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // 只認最後一次選的圖；讀完之前不給儲存
+  const uploadRef = useRef({ latest: 0, busy: false });
+  const [uploading, setUploading] = useState(false);
 
   // Code Mode State
   const [htmlString, setHtmlString] = useState(
@@ -32,6 +38,9 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
   );
 
   useEffect(() => {
+    uploadRef.current.latest += 1;
+    uploadRef.current.busy = false;
+    setUploading(false);
     if (template) {
        setMode(template.mode === "code" as any ? "code" : "image");
        setSize(template.size);
@@ -52,28 +61,49 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
   }, [template]);
 
   useEffect(() => {
-    if (bgAssetId) {
-      getThemeAssetMap([bgAssetId]).then(map => {
-        if (map[bgAssetId]) setBgPreviewUrl(map[bgAssetId]);
-      });
-    } else {
+    if (!bgAssetId) {
       setBgPreviewUrl(null);
+      return;
     }
+    let current = true;
+    getThemeAssetMap([bgAssetId]).then(
+      map => { if (current) setBgPreviewUrl(map[bgAssetId] ?? null); },
+      () => { if (current) setBgPreviewUrl(null); },
+    );
+    return () => { current = false; };
   }, [bgAssetId]);
 
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    const upload = uploadRef.current;
+    const turn = ++upload.latest;
+    upload.busy = true;
+    setUploading(true);
     try {
       const id = await saveThemeAssetFromBlob(file, 'bg');
-      setBgAssetId(id);
+      if (turn === upload.latest) setBgAssetId(id);
     } catch (e) {
       console.error(e);
-      window.alert("上傳失敗");
+      if (turn === upload.latest) window.alert("上傳失敗");
+    } finally {
+      if (turn === upload.latest) {
+        upload.busy = false;
+        setUploading(false);
+      }
     }
   }
 
   function handleSave() {
+    if (mode === "image" && uploadRef.current.busy) return;
+    if (!name.trim()) {
+      window.alert("請先填元件名稱");
+      return;
+    }
+    if (mode === "code" && !htmlString.trim()) {
+      window.alert("請先填入程式碼");
+      return;
+    }
     const newTemplate: DIYWidgetTemplate = {
       id: template?.id || `diy-${Date.now()}`,
       name,
@@ -90,8 +120,11 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
   }
 
   function addSlot() {
+    const stamp = `slot-${Date.now()}`;
+    let id = stamp;
+    for (let n = 2; slots.some(s => s.id === id); n++) id = `${stamp}-${n}`;
     const newSlot: DIYTemplateSlot = {
-      id: `slot-${Date.now()}`,
+      id,
       top: 10,
       bottom: 10,
       left: 10,
@@ -101,9 +134,11 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
     setActiveSlotId(newSlot.id);
   }
 
-  function updateActiveSlot(key: keyof DIYTemplateSlot, val: number) {
+  function updateActiveSlot(key: keyof typeof OPPOSITE_EDGE, val: number) {
     if (!activeSlotId) return;
-    setSlots(slots.map(s => s.id === activeSlotId ? { ...s, [key]: val } : s));
+    setSlots(slots.map(s => s.id === activeSlotId
+      ? { ...s, [key]: Math.max(0, Math.min(val, 100 - SLOT_MIN - s[OPPOSITE_EDGE[key]])) }
+      : s));
   }
 
   const [rows, cols] = WIDGET_SIZE_CELLS[size];
@@ -169,7 +204,7 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
-          <button className="ml-2 min-h-[44px] bg-[var(--c-icon-active,#4A4A4A)] text-[var(--c-on-active,#fff)] text-[calc(13px*var(--app-text-scale,1))] px-6 py-1.5 rounded-xl shadow-md cursor-pointer hover:opacity-90 hover:shadow-lg active:scale-95 transition-all" onClick={handleSave}>
+          <button className="ml-2 min-h-[44px] bg-[var(--c-icon-active,#4A4A4A)] text-[var(--c-on-active,#fff)] text-[calc(13px*var(--app-text-scale,1))] px-6 py-1.5 rounded-xl shadow-md cursor-pointer hover:opacity-90 hover:shadow-lg active:scale-95 transition-all disabled:opacity-40" onClick={handleSave} disabled={uploading && mode === "image"}>
             儲存
           </button>
         </div>
@@ -272,7 +307,7 @@ export function DIYWidgetEditor({ template, onSave, onClose }: DIYWidgetEditorPr
                                <span className="text-[calc(12px*var(--app-text-scale,1))] text-[var(--c-text)]">{SLOT_EDGE_LABELS[key]}</span>
                                <span className="text-xs text-[var(--c-icon-active,#4A4A4A)]">{Math.round(Number(activeSlot[key as keyof DIYTemplateSlot]))}%</span>
                              </div>
-                             <input type="range" min="0" max="100" step="any" className="diy-range-slider" value={activeSlot[key as keyof DIYTemplateSlot]} onChange={e => updateActiveSlot(key as keyof DIYTemplateSlot, Number(e.target.value))} />
+                             <input type="range" min="0" max="100" step="any" className="diy-range-slider" value={activeSlot[key as keyof DIYTemplateSlot]} onChange={e => updateActiveSlot(key as keyof typeof OPPOSITE_EDGE, Number(e.target.value))} />
                            </label>
                          ))}
                        </div>

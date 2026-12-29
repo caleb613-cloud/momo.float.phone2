@@ -86,3 +86,12 @@ test("LINE 問不到就拒絕，不當成通過；訊息照中文說明", async 
     const res = await get("poll", "mine");
     assert.equal(res.status, 503); assert.equal(res.error, "line_verify_unavailable"); assert.match(res.message!, /稍後會再試/);
 });
+
+test("LINE 群組和多人聊天室不收、不存，也不會被認成擁有者；一對一照舊", async () => {
+    reset("mine"); rows.default.owner_user_id = null;
+    const said = (source: object) => webhook("secret", { destination: MINE, events: [{ type: "message", webhookEventId: "e", replyToken: "r", timestamp: 1, source, message: { type: "text", text: "晚安" } }] }).then(res => res.json());
+    for (const source of [{ type: "group", groupId: "Cg", userId: OTHER }, { type: "room", roomId: "Rr", userId: OTHER }]) {
+        const res = await said(source); assert.deepEqual([res.enqueued, res.ignored, rows.default.owner_user_id], [0, 1, null]);
+    }
+    assert.equal((await said({ type: "user", userId: OWNER })).ignored, 0);
+});

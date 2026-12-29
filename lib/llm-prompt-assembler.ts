@@ -1662,7 +1662,7 @@ const _regexFromStringCache = new Map<string, RegExp | null>();
  * 呼叫方若自行驅動匹配（exec/test 迴圈等），需在每次使用前 reset lastIndex 或複製例項；
  * 直接用 replace/matchAll 等一次性 API 則無需處理。
  */
-function regexFromString(input: string): RegExp | null {
+export function regexFromString(input: string): RegExp | null {
     if (_regexFromStringCache.has(input)) return _regexFromStringCache.get(input)!;
     let compiled: RegExp | null = null;
     try {
@@ -1794,7 +1794,8 @@ function shouldRunRule(
     const po = rule.promptOnly === true;
     const fires =
         (md && isMarkdown) ||
-        (po && isPrompt) ||
+        // 只勾「僅歷史訊息」：聊天紀錄只有送出去時才拿得到，等同只改送給他的內容
+        ((po || (rule.historyOnly === true && !md)) && isPrompt) ||
         (!md && !po && !isMarkdown && !isPrompt);
     if (!fires) return false;
 

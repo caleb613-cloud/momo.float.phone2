@@ -82,3 +82,9 @@ test("P43 正則深度：最新一則是 0，往前遞增；不限或最小 0 �
     for (const range of [{}, { minDepth: 0 }, { minDepth: -1 }]) assert.equal(hit(range, plain), "換換換");
   }
 });
+
+test("SET101 只勾「僅歷史訊息」也會改送出去的聊天；只改顯示的照舊不送；沒勾的規則不變", () => {
+  const sent = (rule: object) => prompt([say("薄荷好喝"), reply("嗯")], { rules: [{ placement: [1], findRegex: "/薄荷/g", replaceString: "紅茶", ...rule }] });
+  assert.ok(sent({ historyOnly: true }).includes("紅茶好喝")); assert.ok(!sent({ historyOnly: true }).includes("薄荷"));
+  assert.ok(sent({ historyOnly: true, markdownOnly: true }).includes("薄荷好喝")); assert.ok(sent({}).includes("薄荷好喝"));
+});

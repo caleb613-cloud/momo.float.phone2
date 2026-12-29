@@ -207,6 +207,8 @@ async function handleWebhook(request: Request): Promise<NextResponse> {
     let ignored = 0;
     for (const ev of events) {
         if (ev.kind === "ignore") continue;
+        // 只回一對一：LINE 群組和多人聊天室的不收、不存，也不拿來認擁有者
+        if (ev.targetId !== ev.userId) { ignored++; continue; }
         if (!isLineSenderAllowed(ev.userId, ownerState, env.ownerUserId)) {
             ignored++;
             // 留一筆 ignored 記錄，擁有者才能在 Supabase 查到他的 userId 加白名單。

@@ -487,12 +487,15 @@ export async function runLineLoop(
             }
 
             if (data.items?.length) {
-                const again = new Set(data.items.filter(item => handledItems.has(item.id)).map(item => item.id));
-                for (const item of data.items) {
+                // 只回一對一：以前排進來的群組訊息記成處理過，不進私聊、不生成、不回
+                const direct = data.items.filter(item => item.targetId === item.userId);
+                for (const item of data.items) if (item.targetId !== item.userId) await reportHandled(bot.channelAccessToken, item.id, "done", "群組訊息不回");
+                const again = new Set(direct.filter(item => handledItems.has(item.id)).map(item => item.id));
+                for (const item of direct) {
                     const handled = handledItems.get(item.id);
                     if (handled) await reportHandled(bot.channelAccessToken, item.id, handled.status, handled.note);
                 }
-                for (const group of groupLineBurst(data.items.filter(item => !again.has(item.id)))) {
+                for (const group of groupLineBurst(direct.filter(item => !again.has(item.id)))) {
                     if (signal.aborted) break;
                     try {
                         await handleIncomingLineMessage(bot, group, signal);

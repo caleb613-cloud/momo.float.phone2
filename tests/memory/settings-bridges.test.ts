@@ -90,6 +90,12 @@ test("LINE：同一群不同人分開算；生成失敗、送不出去都記成�
     const refused = lineBot({ sendFails: true }); await refused.run(); assert.deepEqual(refused.acks.map(ack => ack.status), ["failed"]);
 });
 
+test("LINE：排著的群組訊息不進私聊、不生成、不回，記成處理過；同一批的一對一照回", async () => {
+    const bot = lineBot({ items: [item({ id: "g1", targetId: "g" }), item({ id: "2" })] }); await bot.run();
+    assert.equal(bot.sent.length, 1); assert.deepEqual(bot.acks.map(ack => [ack.id, ack.status]), [["g1", "done"], ["2", "done"]]);
+    const only = lineBot({ items: [item({ id: "g1", targetId: "g" })], reply: () => { throw new Error("不該生成"); } }); await only.run(); assert.deepEqual([only.sent.length, only.saved.length, only.acks.map(ack => ack.status)], [0, 0, ["done"]]);
+});
+
 test("LINE：等回覆時停用就不傳出去；回報沒送到，再收到同一則只補回報、不再傳一次", async () => {
     const off = lineBot({ reply: stop => { stop.abort(); return "舊回覆"; } }); await off.run(); assert.equal(off.sent.length, 0); assert.ok(off.saved.some(message => message.content === "舊回覆"));
     const twice = lineBot({ polls: 2, ackFails: true }); await twice.run(); assert.equal(twice.sent.length, 1); assert.equal(twice.acks.length, 2);

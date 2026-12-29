@@ -282,7 +282,7 @@ export function normalizeThemeProfile(raw: unknown): ThemeProfile {
     : base.name;
 
   // ── Wallpaper ──
-  base.wallpaperAssetId = typeof source.wallpaperAssetId === "string" ? source.wallpaperAssetId : null;
+  base.wallpaperAssetId = typeof source.wallpaperAssetId === "string" ? source.wallpaperAssetId.trim() || null : null;
   base.wallpaperLibrary = normalizeWallpaperLibrary(source.wallpaperLibrary);
   if (base.wallpaperAssetId && !base.wallpaperLibrary.includes(base.wallpaperAssetId)) {
     base.wallpaperLibrary = [base.wallpaperAssetId, ...base.wallpaperLibrary];
@@ -310,8 +310,9 @@ export function normalizeThemeProfile(raw: unknown): ThemeProfile {
   const resolvedIconSchemes = sourceIconSchemes.length > 0
     ? sourceIconSchemes
     : [{ ...createDefaultIconScheme(), iconSkins: legacyIconSkins }];
+  const activeId = typeof source.activeIconSchemeId === "string" ? source.activeIconSchemeId.trim() : "";
   const activeIconScheme =
-    resolvedIconSchemes.find((item) => item.id === source.activeIconSchemeId) ?? resolvedIconSchemes[0];
+    resolvedIconSchemes.find((item) => item.id === activeId) ?? resolvedIconSchemes[0];
   base.iconSchemes = resolvedIconSchemes;
   base.activeIconSchemeId = activeIconScheme.id;
   base.iconSkins = activeIconScheme.iconSkins;

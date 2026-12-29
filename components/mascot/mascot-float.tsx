@@ -52,6 +52,34 @@ const MASCOT_FLOAT_HEIGHT = 64;
 const MASCOT_FLOAT_RIGHT = 6;
 const MASCOT_FLOAT_BOTTOM = 112;
 
+type MascotDraft = { text: string; images: string[] };
+const EMPTY_DRAFT: MascotDraft = { text: "", images: [] };
+const MAX_PENDING_IMAGES = 4;
+
+function showNotice(detail: string): void {
+  window.dispatchEvent(new CustomEvent("global-notice", { detail }));
+}
+
+/** 不讓球超出畫面，也不壓到狀態列和手機底部橫條 */
+function clampFloatPos(shell: HTMLElement | null | undefined, left: number, top: number): { left: number; top: number } {
+  const maxLeft = (shell?.clientWidth ?? 390) - MASCOT_FLOAT_WIDTH - 4;
+  const maxTop = (shell?.clientHeight ?? 844) - MASCOT_FLOAT_HEIGHT - 34;
+  return { left: Math.min(maxLeft, Math.max(4, left)), top: Math.min(maxTop, Math.max(48, top)) };
+}
+
+/** 長按選單超出訊息清單（或面板）可見範圍時，挪回看得到、點得到的地方 */
+function keepMenuVisible(menu: HTMLDivElement | null): void {
+  const list = menu?.closest(".mascot-chat-messages");
+  if (!menu || !list) return;
+  const panel = list.closest(".mascot-panel") ?? list;
+  const listRect = list.getBoundingClientRect();
+  const visibleTop = Math.max(listRect.top, panel.getBoundingClientRect().top);
+  const rect = menu.getBoundingClientRect();
+  if (rect.top < visibleTop) menu.style.top = `${menu.offsetTop + visibleTop - rect.top}px`;
+  const shift = rect.left < listRect.left ? listRect.left - rect.left : Math.min(0, listRect.right - rect.right);
+  if (shift) menu.style.marginLeft = `${shift}px`;
+}
+
 function isLikelyImageFile(file: File): boolean {
   return file.type.startsWith("image/") || IMAGE_FILE_EXT_RE.test(file.name) || !file.type;
 }
@@ -198,6 +226,7 @@ function NineSliceCalibrationDialog({
   const height = Math.max(1, Math.round(request.height || 1));
   const [values, setValues] = useState<NineSliceValues>(() => normalizeInitial(request.initial));
   const [imageUrl, setImageUrl] = useState("");
+  const [imageFailed, setImageFailed] = useState(false);
   const [sampleText, setSampleText] = useState("一行文字");
   const [step, setStep] = useState<NineSliceStep>(1);
   const editableTextRef = useRef<HTMLSpanElement | null>(null);
@@ -213,13 +242,15 @@ function NineSliceCalibrationDialog({
   useEffect(() => {
     let cancelled = false;
     let objectUrl = "";
+    setImageFailed(false);
     (async () => {
       const { loadMediaObjectUrl } = await import("@/lib/media-cache-storage");
       const url = await loadMediaObjectUrl(request.mediaRef);
       if (cancelled) { if (url) URL.revokeObjectURL(url); return; }
       objectUrl = url || "";
       setImageUrl(objectUrl);
-    })();
+      setImageFailed(!objectUrl);
+    })().catch(() => { if (!cancelled) setImageFailed(true); });
     return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [request.mediaRef]);
 
@@ -266,6 +297,8 @@ function NineSliceCalibrationDialog({
   };
 
   const confirm = () => {
+    // 看不到圖就沒辦法校準，不能把沒看過的數值當成確認過的交出去
+    if (!imageUrl || imageFailed) return;
     detail.resolve({
       ...values,
       minWidth: Math.max(1, values.displayLeft + values.displayRight),
@@ -336,7 +369,9 @@ function NineSliceCalibrationDialog({
   const previewZoom = 3.4;
   const previewImgWidth = Math.max(1, Math.round(baseImgWidth * previewZoom));
   const stepTitle = step === 1 ? "整體縮放" : step === 2 ? "裁剪四角" : "文字留白";
-  const stepHint = step === 1
+  const stepHint = imageFailed
+    ? "讀不到這張圖片，沒辦法校準。請關閉後換一張圖再試。"
+    : step === 1
     ? "只看一個字和底圖的比例。先把整張氣泡縮到和聊天字號匹配。"
     : step === 2
       ? "把圓角、尾巴、雲朵等裝飾放到虛線外側；中間拉伸區儘量保持無裝飾。"
@@ -366,7 +401,7 @@ function NineSliceCalibrationDialog({
           } as React.CSSProperties}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="mascot-nine-img" src={imageUrl} alt="" draggable={false} />
+          <img className="mascot-nine-img" src={imageUrl} alt="" draggable={false} onError={() => setImageFailed(true)} />
           {step === 1 ? (
             <span className="mascot-nine-scale-word">字</span>
           ) : (
@@ -390,7 +425,7 @@ function NineSliceCalibrationDialog({
           )}
         </div>
       ) : (
-        <div className="mascot-nine-loading">載入圖片…</div>
+        <div className="mascot-nine-loading">{imageFailed ? "圖片讀取失敗" : "載入圖片…"}</div>
       )}
     </div>
   );
@@ -606,7 +641,6 @@ export function MascotFloat() {
   }, [state, widgetRect]);
 
   // Chat state
-  const [chatInput, setChatInput] = useState("");
   const mascotChat = useSyncExternalStore(subscribeMascotChat, getMascotChatSnapshot, getMascotChatSnapshot);
   const mascotSettings = useSyncExternalStore(subscribeMascotSettings, getMascotSettingsSnapshot, getMascotSettingsSnapshot);
   const mascotDisplayName = mascotSettings.nickname || "AI助手";
@@ -614,8 +648,34 @@ export function MascotFloat() {
   const isThinking = mascotChat.isThinking;
   const [mascotAvatarUrl, setMascotAvatarUrl] = useState(mascotSettings.avatarImage || "/mascot.png");
   const [moduleDrawerOpen, setModuleDrawerOpen] = useState(false);
-  // 待發送圖片（media-store:// 引用列表）
-  const [pendingImages, setPendingImages] = useState<string[]>([]);
+  // 還沒送出的文字和圖片按對話分開放（只留在記憶體），換對話不會帶過去
+  const [drafts, setDrafts] = useState<Record<string, MascotDraft>>({});
+  const draftKey = mascotChat.activeSessionId ?? "";
+  const { text: chatInput, images: pendingImages } = drafts[draftKey] ?? EMPTY_DRAFT;
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
+  /** 還在讀的那幾批圖；從這裡拿掉就代表取消 */
+  const readingBatchesRef = useRef(new Set<{ key: string }>());
+  const editDraft = useCallback((key: string, edit: (draft: MascotDraft) => MascotDraft) => {
+    setDrafts((all) => ({ ...all, [key]: edit(all[key] ?? EMPTY_DRAFT) }));
+  }, []);
+  const setChatInput = (text: string) => editDraft(draftKey, (draft) => ({ ...draft, text }));
+  const removePendingImage = (index: number) => editDraft(draftKey, (draft) => ({ ...draft, images: draft.images.filter((_, i) => i !== index) }));
+  const cancelReadingImages = useCallback((key: string) => {
+    let cancelled = false;
+    for (const batch of readingBatchesRef.current) {
+      if (batch.key === key) cancelled = readingBatchesRef.current.delete(batch);
+    }
+    return cancelled;
+  }, []);
+  // 對話還沒載入完就打的字，載入後歸到目前這段對話
+  useEffect(() => {
+    if (!draftKey) return;
+    setDrafts((all) => {
+      const { "": early, ...rest } = all;
+      return early ? { ...rest, [draftKey]: rest[draftKey] ?? early } : all;
+    });
+  }, [draftKey]);
   // ref → blob object URL 快取，渲染預覽用
   const [imagePreviewCache, setImagePreviewCache] = useState<Record<string, string>>({});
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
@@ -684,9 +744,14 @@ export function MascotFloat() {
   const handlePickImages = useCallback(async (files: File[] | FileList | null) => {
     if (!files || files.length === 0) return;
     const pickedFiles = Array.from(files);
+    const batch = { key: draftKey };
+    readingBatchesRef.current.add(batch);
+    let rejected = 0;
     const refs: string[] = [];
     const previews: Record<string, string> = {};
     for (const file of pickedFiles) {
+      // 看起來不像圖片的，要真的解得出來才收
+      const looksLikeImage = file.type.startsWith("image/") || IMAGE_FILE_EXT_RE.test(file.name);
       if (!isLikelyImageFile(file)) {
         console.warn("[Mascot] 檔案 MIME 不像圖片，仍按圖片嘗試處理:", file.type || "(empty)", file.name);
       }
@@ -695,6 +760,7 @@ export function MascotFloat() {
         try {
           blob = await compressImageToBlob(file);
         } catch (e) {
+          if (!looksLikeImage) { rejected += 1; continue; }
           console.warn("[Mascot] 圖片壓縮失敗，使用原圖:", e);
         }
         const ref = await blobToDataUrl(blob);
@@ -704,11 +770,15 @@ export function MascotFloat() {
         console.warn("[Mascot] 圖片處理失敗:", e);
       }
     }
+    if (!readingBatchesRef.current.delete(batch)) return;
+    if (rejected > 0) showNotice(`只能附上圖片，有 ${rejected} 個檔案沒有加入。`);
     if (refs.length > 0) {
+      const over = (draftsRef.current[batch.key]?.images.length ?? 0) + refs.length - MAX_PENDING_IMAGES;
+      if (over > 0) showNotice(`一次最多 ${MAX_PENDING_IMAGES} 張圖，有 ${over} 張沒有加入。`);
       setImagePreviewCache((prev) => ({ ...prev, ...previews }));
-      setPendingImages((prev) => [...prev, ...refs].slice(0, 4));
+      editDraft(batch.key, (draft) => ({ ...draft, images: [...draft.images, ...refs].slice(0, MAX_PENDING_IMAGES) }));
     }
-  }, [compressImageToBlob]);
+  }, [compressImageToBlob, draftKey, editDraft]);
 
   // 缺失的預覽懶載入：發現沒快取的 ref → 載入 blob → 生成 object URL
   useEffect(() => {
@@ -750,7 +820,8 @@ export function MascotFloat() {
         if (current) current.reject(new Error("新的九宮格校準請求已開啟，上一輪已取消。"));
         return detail;
       });
-      if (!isMascotPanelOpen()) toggleMascotPanel();
+      // 收成小元件時只跳校準視窗，不偷偷把面板設成開啟
+      if (getMascotState() !== "widget" && !isMascotPanelOpen()) toggleMascotPanel();
     };
     window.addEventListener(NINE_SLICE_CALIBRATION_EVENT, handler);
     return () => window.removeEventListener(NINE_SLICE_CALIBRATION_EVENT, handler);
@@ -766,6 +837,8 @@ export function MascotFloat() {
     window.addEventListener(DIY_WIDGET_PREVIEW_EVENT, handler);
     return () => window.removeEventListener(DIY_WIDGET_PREVIEW_EVENT, handler);
   }, []);
+  // 換頁就收掉上一頁的預覽
+  useEffect(() => { setDiyWidgetPreview(null); }, [context.page]);
 
   const chatScrollRef = useRef<HTMLDivElement>(null);
 
@@ -782,10 +855,10 @@ export function MascotFloat() {
 
   // Worldbook confirmation state: show binding info before entering chat
   const [wbConfirmed, setWbConfirmed] = useState(false);
-  // Reset confirmation when leaving worldbook page
+  // 離開編輯中的世界書（回列表或換頁）就要重新確認，換一本不沿用上一本的確認
   useEffect(() => {
-    if (context.page !== "worldbook") setWbConfirmed(false);
-  }, [context.page]);
+    if (context.page !== "worldbook" || context.mode !== "editing") setWbConfirmed(false);
+  }, [context.page, context.mode]);
 
   // Refresh worldbook context when panel opens (re-reads binding info)
   useEffect(() => {
@@ -910,7 +983,7 @@ export function MascotFloat() {
   const renderMascotMessageMenu = (rawIndex: number) => {
     if (activeMascotMessageIndex !== rawIndex) return null;
     return (
-      <div className="mascot-msg-context-menu" onPointerDown={(event) => event.stopPropagation()}>
+      <div ref={keepMenuVisible} className="mascot-msg-context-menu" onPointerDown={(event) => event.stopPropagation()}>
         <button type="button" onClick={() => handleCopyMascotMessage(rawIndex)}>複製</button>
         <button type="button" data-danger="true" onClick={() => handleDeleteMascotMessage(rawIndex)}>刪除</button>
       </div>
@@ -953,12 +1026,7 @@ export function MascotFloat() {
     if (dragState.current.moved) {
       // 不讓球被拖出畫面，也不壓到狀態列和手機底部橫條
       const shell = floatRef.current?.closest<HTMLElement>("[data-ui='phone-screen']");
-      const maxLeft = (shell?.clientWidth ?? 390) - MASCOT_FLOAT_WIDTH - 4;
-      const maxTop = (shell?.clientHeight ?? 844) - MASCOT_FLOAT_HEIGHT - 34;
-      setFloatPos({
-        left: Math.min(maxLeft, Math.max(4, dragState.current.startLeft + dx)),
-        top: Math.min(maxTop, Math.max(48, dragState.current.startTop + dy)),
-      });
+      setFloatPos(clampFloatPos(shell, dragState.current.startLeft + dx, dragState.current.startTop + dy));
     }
   }, []);
 
@@ -969,6 +1037,30 @@ export function MascotFloat() {
     if (longPressTriggered.current) { longPressTriggered.current = false; return; }
     if (!wasDrag) toggleMascotPanel();
   }, []);
+
+  // 手勢被系統取消：只收掉長按計時，不收回也不開面板
+  const handlePointerCancel = useCallback(() => {
+    if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; }
+    dragState.current = null;
+    longPressTriggered.current = false;
+  }, []);
+
+  // 拖過位置的球，畫面變小（轉向、縮視窗）時挪回範圍內
+  const floatMoved = floatPos !== null;
+  useEffect(() => {
+    if (state !== "floating" || !floatMoved || typeof ResizeObserver === "undefined") return;
+    const shell = floatRef.current?.closest<HTMLElement>("[data-ui='phone-screen']");
+    if (!shell) return;
+    const observer = new ResizeObserver(() => {
+      setFloatPos((pos) => {
+        if (!pos) return pos;
+        const next = clampFloatPos(shell, pos.left, pos.top);
+        return next.left === pos.left && next.top === pos.top ? pos : next;
+      });
+    });
+    observer.observe(shell);
+    return () => observer.disconnect();
+  }, [state, floatMoved]);
 
   const scrollMascotChatToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
     const el = chatScrollRef.current;
@@ -1101,11 +1193,12 @@ export function MascotFloat() {
   const handleSend = useCallback(async () => {
     const text = chatInput.trim();
     if ((!text && pendingImages.length === 0) || isThinking) return;
-    setChatInput("");
     const images = pendingImages;
-    setPendingImages([]);
+    // 還沒讀完的圖不能留到下一則：取消並說清楚
+    if (cancelReadingImages(draftKey)) showNotice("圖片還沒讀完，這次沒有附上，需要的話請再選一次。");
+    editDraft(draftKey, () => EMPTY_DRAFT);
     await sendMascotMessage({ text, images, context });
-  }, [chatInput, isThinking, context, pendingImages]);
+  }, [chatInput, isThinking, context, pendingImages, draftKey, editDraft, cancelReadingImages]);
 
   // Select a module from grid (show teleport confirmation)
   const handleModuleSelect = useCallback((moduleId: string) => {
@@ -1128,7 +1221,9 @@ export function MascotFloat() {
     setSelectedModule(null);
   }, [selectedModule]);
 
-  if (state === "widget") return null;
+  // 收成小元件時（例如從全螢幕聊天室叫工具），預覽和校準視窗一樣要出得來
+  const collapsed = state === "widget";
+  if (collapsed && !nineSliceCalibration && !diyWidgetPreview) return null;
 
   const isDesktop = context.page === "desktop";
 
@@ -2186,7 +2281,7 @@ export function MascotFloat() {
       )}
 
       {/* ── Animating / Floating mascot ── */}
-      {(state === "animating_in" || state === "animating_out") ? (
+      {collapsed ? null : (state === "animating_in" || state === "animating_out") ? (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img className="mascot-flight-img" src={mascotAvatarUrl} alt={mascotDisplayName} style={animStyle} />
       ) : (
@@ -2204,6 +2299,7 @@ export function MascotFloat() {
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerCancel}
             onContextMenu={(e) => e.preventDefault()}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -2250,6 +2346,8 @@ export function MascotFloat() {
                           onClick={() => {
                             if (m.id === "new_session") {
                               if (window.confirm("確定要開始新對話嗎？目前 AI助手聊天記錄會被清空。")) {
+                                cancelReadingImages(draftKey);
+                                editDraft(draftKey, () => EMPTY_DRAFT);
                                 resetMascotConversation();
                               }
                               setSelectedModule(null);
@@ -2315,7 +2413,7 @@ export function MascotFloat() {
                                 /* eslint-disable-next-line @next/next/no-img-element */
                                 <img src={previewUrl} alt="" />
                               )}
-                              <button type="button" onClick={() => setPendingImages((arr) => arr.filter((_, i) => i !== idx))} aria-label="刪除">✕</button>
+                              <button type="button" onClick={() => removePendingImage(idx)} aria-label="刪除">✕</button>
                             </div>
                           );
                         })}
@@ -2423,7 +2521,7 @@ export function MascotFloat() {
 	                                ) : (
 	                                  <div className="mascot-msg-image-loading" />
 	                                )}
-	                                <button type="button" onClick={() => setPendingImages((arr) => arr.filter((_, i) => i !== idx))} aria-label="刪除">✕</button>
+	                                <button type="button" onClick={() => removePendingImage(idx)} aria-label="刪除">✕</button>
 	                              </div>
 	                            );
 	                          })}
