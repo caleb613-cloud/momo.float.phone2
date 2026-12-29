@@ -124,7 +124,7 @@ test("請他取備註：工具呼叫不當對話、內心不當備註、空引�
         const { sid } = newChar(), out: Record<string, unknown> & { history?: unknown[] } = {};
         chat.pushChatMessage({ sessionId: sid, role: "assistant", content: "測試資料", ...extra } as never);
         await localFn("components/chat/chat-settings-panel.tsx", "requestCharacterRemark", {
-            ...settings, ...chat, isToolFlowMessage, extractHiddenBlocks, session: chat.loadChatSessions()[0], character: chars.loadCharacters()[0], refreshingCharacterRemark: false, userIdentity: { name: "小晴" }, PLAIN_TALK_RULE: "", toneAfter: (text: string) => text,
+            ...settings, ...chat, isToolFlowMessage, extractHiddenBlocks, session: chat.loadChatSessions()[0], character: chars.loadCharacters()[0], refreshingCharacterRemark: false, userIdentity: { name: "小晴" }, plainTalkAndRested: () => "", toneAfter: (text: string) => text,
             setRefreshingCharacterRemark() {}, setCharacterRemarkForUser() {}, updateSession: (x: object) => Object.assign(out, x),
             sendLLMRequest: async (_: unknown, __: unknown, m: unknown[]) => { out.history = m.slice(1, -1); return answer; }, alert: (text: string) => { out.error = text; },
         })();

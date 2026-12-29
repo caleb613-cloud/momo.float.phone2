@@ -9,6 +9,8 @@ import { dropEmptyFences, unwrapModelFence } from "./model-wrap";
 import { loadCharacters } from "./character-storage";
 import { nextPaint } from "./next-paint";
 import { recordAppRecall } from "./memory-usage-log";
+import { NO_API_MESSAGE } from "./provider-error-text";
+import { explainRequestFailure } from "./usage-log";
 import { loadChatContacts, loadChatSessions } from "./chat-storage";
 import type { Character } from "./character-types";
 import {
@@ -27,6 +29,7 @@ import {
     loadPendingReactions,
     addPendingReaction,
     removePendingReaction,
+    updatePendingReaction,
     loadMomentsConfig,
     updateMomentPost,
 } from "./moments-storage";
@@ -363,6 +366,8 @@ async function resolveAssemblerInput(
         customStickerExample: getCustomStickerExample(characterId),
         // NPC 任務不是以角色身分發言，不套本體說明
         skipAiSelfBlock: isNPC,
+        // 角色自己寫的由 momentsCareBlock 放；路人不知道你們的約定
+        skipRestedTopics: true,
         // 角色自己發朋友圈、留言：帶現實世界（所在地、天氣），範例不再寫死地名
         includeRealWorld: !isNPC,
     };
@@ -408,7 +413,7 @@ async function triggerAIPost(characterId: string): Promise<boolean> {
             input.regexes,
             input.appTags,
             input.userIdentity?.name,
-        );
+        ).catch(() => null);
         if (!responseText || isCharacterGone(characterId)) return false;
 
         // 心裡想的先拿掉：不發出去，裡面寫的動作也不做
@@ -524,6 +529,9 @@ async function buildNPCReactionMessages(
     };
 }
 
+/** 模型沒回：要給她看原因的會記在那則貼文下面，其他的算了 */
+class MomentsCallError extends Error {}
+
 async function callLLM(
     config: ApiConfig,
     preset: PresetConfig | null,
@@ -532,10 +540,11 @@ async function callLLM(
     regexes?: RegexConfig[],
     appTags?: string[],
     userName?: string,
-): Promise<string | null> {
+): Promise<string> {
+    let text = "";
     try {
         // 整份回覆包在 ``` 裡的先拆掉，不然反引號會留在貼文和留言上
-        return unwrapModelFence(await sendLLMRequest(
+        text = unwrapModelFence(await sendLLMRequest(
             config,
             preset,
             messages,
@@ -545,8 +554,10 @@ async function callLLM(
         ));
     } catch (err) {
         console.warn(`[Moments] LLM call failed for ${characterName}:`, err);
-        return null;
+        throw new MomentsCallError(explainRequestFailure(err));
     }
+    if (!text.trim()) throw new MomentsCallError("模型沒有回內容");
+    return text;
 }
 
 /** Single LLM call to generate both NPC comments and NPC likes for a character's post. */
@@ -858,7 +869,7 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
     if (!resolved) return false;
 
     const { input, apiConfig, preset } = resolved;
-    if (!apiConfig) return false;
+    if (!apiConfig) throw new MomentsCallError(NO_API_MESSAGE);
 
     // Assemble prompt via shared pipeline
     const llmMessages = assemblePromptPayload(input);
@@ -987,7 +998,7 @@ async function generateTargetedNPCReply(
     if (!resolved) return false;
 
     const { input, apiConfig, preset } = resolved;
-    if (!apiConfig) return false;
+    if (!apiConfig) throw new MomentsCallError(NO_API_MESSAGE);
 
     const llmMessages = assemblePromptPayload(input);
     llmMessages.push({ role: "system", content: momentsRules() });
@@ -1069,7 +1080,7 @@ async function triggerCharacterReply(
     if (!resolved) return false;
 
     const { input, apiConfig, preset, character } = resolved;
-    if (!apiConfig) return false;
+    if (!apiConfig) throw new MomentsCallError(NO_API_MESSAGE);
 
     // Assemble prompt via shared pipeline
     const llmMessages = assemblePromptPayload(input);
@@ -1700,15 +1711,49 @@ function pollPendingReactions() {
     const now = Date.now();
     const tasks = loadPendingReactions(), paused = isAutoApiPaused();
     for (const task of tasks) {
-        if (task.fireAt > now || firingSet.has(task.id)) continue;
+        // 沒回應成的停在那裡，不自己重送
+        if (task.failed || task.fireAt > now || firingSet.has(task.id)) continue;
         // 全部暫停：他自己那則貼文底下的互動先等著；她發的文、她留的言照常回
         if (paused && !answersUser(task)) continue;
-        firingSet.add(task.id);
-        executeReactionTask(task)
-            .then(() => removePendingReaction(task.id))       // remove only on success
-            .catch(err => console.error("[Moments] Reaction task error, will retry:", err))
-            .finally(() => firingSet.delete(task.id));
+        runReactionTask(task);
     }
+}
+
+function runReactionTask(task: PendingReaction): Promise<void> {
+    firingSet.add(task.id);
+    let shown = Boolean(task.failed); // 貼文下面那行有變才通知
+    return executeReactionTask(task)
+        .then(() => removePendingReaction(task.id))       // remove only on success
+        .catch(err => {
+            // 在回她的：把原因留在貼文下面，等她自己按，不重送（API 按次算）
+            if (answersUser(task)) shown = true, updatePendingReaction(task.id, { failed: err instanceof MomentsCallError ? err.message : explainRequestFailure(err) });
+            else if (err instanceof MomentsCallError) removePendingReaction(task.id);
+            else console.error("[Moments] Reaction task error, will retry:", err);
+        })
+        .finally(() => { firingSet.delete(task.id); if (shown) dispatchMomentsUpdated(); });
+}
+
+export type FailedMomentReaction = { id: string; who: string; text: string; reason: string; running: boolean };
+
+/** 這則貼文底下沒回應成的：她發的文沒人留言成、她留的言沒回成。那則留言刪了就不列 */
+export function failedMomentReactions(postId: string): FailedMomentReaction[] {
+    const comments = loadMomentComments(postId), chars = loadCharacters();
+    return loadPendingReactions().flatMap(task => {
+        if (task.postId !== postId || !task.failed) return [];
+        if (task.triggeringCommentIds?.length && !comments.some(comment => task.triggeringCommentIds!.includes(comment.id))) return [];
+        const who = task.type === "npc_reply" ? task.targetNpcName : chars.find(char => char.id === task.characterId)?.name;
+        if (!who) return [];
+        return [{ id: task.id, who, text: task.type === "ai_comment" ? "的留言沒寫成" : "沒回成你的留言", reason: task.failed, running: firingSet.has(task.id) }];
+    });
+}
+
+/** 她按「重新生成」：照那次原本的再送一次 */
+export async function retryMomentReaction(taskId: string): Promise<void> {
+    const task = loadPendingReactions().find(item => item.id === taskId);
+    if (!task?.failed || firingSet.has(taskId)) return;
+    const run = runReactionTask({ ...task, retried: true });
+    dispatchMomentsUpdated();
+    await run;
 }
 
 async function executeReactionTask(task: PendingReaction) {
@@ -1732,7 +1777,7 @@ async function executeReactionTask(task: PendingReaction) {
             if (!character) return;
             const likeProb = loadMomentsConfig().likeProb;
             let didLike = false;
-            if (Math.random() < likeProb) {
+            if (!task.retried && Math.random() < likeProb) {
                 didLike = addMomentLike(post.id, character.id);
                 if (didLike) dispatchMomentsUpdated();
             }

@@ -162,7 +162,7 @@ test("事件外打的話生成失敗，離開再進來還能重試", async () =>
     assert.equal(again.save().pendingEvent.failedEvent, undefined);
 });
 
-test("同伴補回覆：好感和宣告都不漏；改口就重新回；不在場的聽不到", async () => {
+test("同伴補回覆：好感和宣告都不漏；改口也不重問；不在場的聽不到", async () => {
     const r = rig({ team: ["A", "B"], pending: {} }), ok = r.mock.talk;
     r.mock.talk = async (who: string) => who === "A" ? ok(who) : { speaker: "乙", failed: true };
     r.choose(); await r.settle();
@@ -176,8 +176,22 @@ test("同伴補回覆：好感和宣告都不漏；改口就重新回；不在�
 
     const changed = rig({ team: ["A"], pending: {} });
     changed.mock.resolve = fail; changed.say("帶我去古塔"); await changed.settle();
+    changed.mock.resolve = async () => scene();
     changed.say("我不去了"); await changed.settle();
+    // 這一輪已經回過的不再打一次 API，他說過的話照樣交給裁決
+    assert.equal(changed.declared.length, 1);
+    assert.deepEqual(changed.judged[1].ds.map((d: any) => d.speaker), ["小滿", "甲"]);
+    assert.match(JSON.stringify(changed.judged[1].ds[0]), /我不去了/);
+    // 這輪裁決完，下一句才輪到他再回
+    changed.say("走吧"); await changed.settle();
     assert.equal(changed.declared.length, 2);
+
+    // 有兩位、一位沒回成就改口：只補沒回過的那位
+    const half = rig({ team: ["A", "B"], pending: {} }), answer = half.mock.talk;
+    half.mock.talk = async (who: string) => who === "A" ? answer(who) : { speaker: "乙", failed: true };
+    half.say("帶我去古塔"); await half.settle();
+    half.mock.talk = answer; half.say("我不去了"); await half.settle();
+    assert.deepEqual(half.declared.map(d => d.who).filter(who => who === "A").length, 1);
 
     const split = rig({ team: ["A", "B"], remote: true, pending: {}, people: [{ id: "A", name: "小月" }, { id: "B", name: "小月" }] });
     split.say("石城密語"); await split.settle();

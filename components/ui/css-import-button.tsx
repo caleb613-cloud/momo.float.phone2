@@ -100,6 +100,7 @@ function showNotice(message: string): void {
 export function CSSImportButton({ onImport, buttonStyle }: CSSImportButtonProps) {
   const markerRef = useRef<HTMLSpanElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pickRef = useRef(0);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
@@ -130,11 +131,15 @@ export function CSSImportButton({ onImport, buttonStyle }: CSSImportButtonProps)
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    // 只認最後選的那個檔案，先選的讀得慢也不能蓋回來
+    const pick = ++pickRef.current;
 
     try {
       const css = await readCSSImportFile(file);
+      if (pick !== pickRef.current) return;
       setPendingImport({ fileName: file.name, css });
     } catch (error) {
+      if (pick !== pickRef.current) return;
       console.error("[CSSImport] import failed:", error);
       showNotice(error instanceof Error ? error.message : "CSS 檔案讀取失敗");
     }

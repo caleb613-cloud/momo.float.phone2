@@ -4,7 +4,7 @@ import { uploadAppIconToStorage } from "@/lib/server/app-market-assets";
 import { getCurrentAccount } from "@/lib/server/account-auth";
 import { encodeSupabaseFilter, formatSupabaseRestError, getSupabaseServerConfig, supabaseRestFetch } from "@/lib/server/supabase-rest";
 
-type IconRow = { id?: unknown; icon_data_url?: unknown; review_status?: unknown; author_id?: unknown };
+type IconRow = { id?: unknown; icon_data_url?: unknown; review_status?: unknown; author_id?: unknown; updated_at?: unknown };
 function cleanText(value: unknown, maxLength: number): string { return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength); }
 function cleanId(value: unknown): string { return cleanText(value, 120).toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, ""); }
 function decodeDataUrl(value: string): { mime: string; bytes: Buffer } | null {
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     if (!getSupabaseServerConfig()) return new Response(null, { status: 404 });
     const url = new URL(request.url); const id = cleanId(url.searchParams.get("id"));
     if (!id) return new Response(null, { status: 400 });
-    const result = await supabaseRestFetch<IconRow[]>(`custom_app_market_apps?id=eq.${encodeSupabaseFilter(id)}&deleted_at=is.null&select=id,icon_data_url,review_status,author_id&limit=1`);
+    const result = await supabaseRestFetch<IconRow[]>(`custom_app_market_apps?id=eq.${encodeSupabaseFilter(id)}&deleted_at=is.null&select=id,icon_data_url,review_status,author_id,updated_at&limit=1`);
     if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
     const row = result.data[0]; if (!row) return new Response(null, { status: 404 });
     const isPublic = row.review_status === "approved";
@@ -49,8 +49,10 @@ export async function GET(request: Request) {
     if (isPublic) {
       const migrated = await uploadAppIconToStorage(id, stored);
       if (migrated) {
+        // 只在這一列讀出來之後沒被改過時才回寫，避免舊圖示蓋掉作者剛更新的
+        const unchanged = row.updated_at ? `&updated_at=eq.${encodeSupabaseFilter(String(row.updated_at))}` : "";
         await supabaseRestFetch(
-          `custom_app_market_apps?id=eq.${encodeSupabaseFilter(id)}&deleted_at=is.null`,
+          `custom_app_market_apps?id=eq.${encodeSupabaseFilter(id)}&deleted_at=is.null${unchanged}`,
           { method: "PATCH", body: JSON.stringify({ icon_data_url: migrated }) },
         ).catch(() => null);
         return new Response(null, { status: 302, headers: { ...cacheHeaders, Location: migrated } });

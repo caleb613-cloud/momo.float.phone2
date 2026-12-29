@@ -5,8 +5,9 @@ import { Brain, Filter, MoreHorizontal, Sparkles } from "lucide-react";
 import { MemoryBankPage, type MemoryTab } from "./memory/memory-bank-page";
 import { VnAssetPage } from "./vn/vn-asset-page";
 import { loadCharacters } from "@/lib/character-storage";
-import { visibleCharacters } from "@/lib/character-view";
+import { subscribeCharacterView, visibleCharacters } from "@/lib/character-view";
 import { loadMemoryEntries } from "@/lib/memory-storage";
+import { compareTime } from "@/lib/time-order";
 import { PageShell } from "./ui/page-shell";
 import { FeaturedCard, type FeaturedCardItem } from "./ui/card-grid";
 
@@ -31,45 +32,118 @@ const RESOURCE_MENU: Omit<FeaturedCardItem, "onClick">[] = [
     },
 ];
 
-type RecentEntry = { id: string; characterId: string; name: string; content: string; date: string; tab: MemoryTab };
+type RecentEntry = { id: string; characterId: string; content: string; date: string; tab: MemoryTab };
 
-function RecentMemories({ onOpen }: { onOpen: (id: string, tab: MemoryTab) => void }) {
-    const [items, setItems] = useState<RecentEntry[] | null>(null);
-    const [failed, setFailed] = useState(false);
+/** 切回前景的重讀最短間隔；在這段時間內再切回來就延後一次做，不丟掉 */
+const RESUME_REREAD_MS = 3000;
+
+const recentRoster = () => visibleCharacters("resources", loadCharacters());
+
+function RecentMemories({ onOpen, onNotice }: { onOpen: (id: string, tab: MemoryTab) => void; onNotice?: (msg: string) => void }) {
+    const [data, setData] = useState<{ items: RecentEntry[]; unread: boolean } | null>(null);
+    /** 畫面上可以出現的角色：改名、隱藏、刪除不用等重讀就生效 */
+    const [people, setPeople] = useState<ReturnType<typeof recentRoster>>([]);
+    const rosterChangedRef = useRef<() => void>(() => {});
     useEffect(() => {
         let closed = false;
+        let running = false;
+        let again = false;
+        let readIds = "";
+        let resumedAt = 0;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const idsOf = (list: ReturnType<typeof recentRoster>) => JSON.stringify(list.map(c => c.id));
+
         async function readRecent() {
             // 只讀本機已存的記憶。逐位讀取，避免同時載入所有角色的向量。
             const recent: RecentEntry[] = [];
-            for (const character of visibleCharacters("resources", loadCharacters())) {
+            const roster = recentRoster();
+            readIds = idsOf(roster);
+            let unread = false;
+            for (const character of roster) {
                 if (closed) return;
-                const entries = await loadMemoryEntries(character.id, { strict: true });
+                let entries: Awaited<ReturnType<typeof loadMemoryEntries>>;
+                try { entries = await loadMemoryEntries(character.id, { strict: true }); }
+                catch { unread = true; continue; }
                 for (const entry of entries.filter(e => e.type !== "cognition" && e.content.trim()).slice(-5)) {
-                    recent.push({ id: entry.id, characterId: character.id, name: character.name, content: entry.content, date: entry.createdAt, tab: entry.type === "core" ? "core" : "long" });
+                    recent.push({ id: entry.id, characterId: character.id, content: entry.content, date: entry.createdAt, tab: entry.type === "core" ? "core" : "long" });
                 }
-                recent.sort((a, b) => b.date.localeCompare(a.date));
+                recent.sort((a, b) => compareTime(b.date, a.date));
                 recent.length = Math.min(5, recent.length);
             }
-            if (!closed) setItems(recent);
+            if (closed) return;
+            setPeople(recentRoster());
+            setData({ items: recent, unread });
         }
-        void readRecent().catch(() => { if (!closed) setFailed(true); });
-        return () => { closed = true; };
+        // 同一時間只跑一輪；讀到一半又有變動，讀完再讀一次
+        async function refresh() {
+            if (running) { again = true; return; }
+            running = true;
+            do {
+                again = false;
+                try { await readRecent(); }
+                catch { if (!closed) setData({ items: [], unread: true }); }
+            } while (again && !closed);
+            running = false;
+        }
+        const rosterChanged = () => {
+            const roster = recentRoster();
+            setPeople(roster);
+            // 只有看得到的人變了才重讀；改名之類只換畫面上的名字
+            if (idsOf(roster) !== readIds) void refresh();
+        };
+        const resume = () => {
+            if (document.visibilityState === "hidden" || timer !== undefined) return;
+            timer = setTimeout(() => {
+                timer = undefined;
+                resumedAt = Date.now();
+                setPeople(recentRoster());
+                void refresh();
+            }, Math.max(100, resumedAt + RESUME_REREAD_MS - Date.now()));
+        };
+        rosterChangedRef.current = rosterChanged;
+        window.addEventListener("characters-updated", rosterChanged);
+        window.addEventListener("focus", resume);
+        window.addEventListener("pageshow", resume);
+        document.addEventListener("visibilitychange", resume);
+        const unsubscribeView = subscribeCharacterView(rosterChanged);
+        void refresh();
+        return () => {
+            closed = true;
+            clearTimeout(timer);
+            window.removeEventListener("characters-updated", rosterChanged);
+            window.removeEventListener("focus", resume);
+            window.removeEventListener("pageshow", resume);
+            document.removeEventListener("visibilitychange", resume);
+            unsubscribeView();
+        };
     }, []);
+
+    const names = new Map(people.map(c => [c.id, c.name]));
+    const items = data?.items.filter(item => names.has(item.characterId)) ?? [];
+    const open = (item: RecentEntry) => {
+        // 按下去那一刻再查一次：角色可能已經在別處刪掉或隱藏
+        if (recentRoster().some(c => c.id === item.characterId)) { onOpen(item.characterId, item.tab); return; }
+        onNotice?.(loadCharacters().some(c => c.id === item.characterId) ? "這位角色已經在設定中隱藏" : "這位角色已經不在了");
+        rosterChangedRef.current();
+    };
 
     return (
         <section className="resource-recent">
             <h3 className="settings-menu-section-title">最近的記憶</h3>
             <div className="resource-glass">
-                {failed ? <p>暫時讀不到記憶，請稍後再試。</p>
-                    : !items ? <p role="status">正在讀取記憶…</p>
-                    : !items.length ? <p>還沒有記憶。整理過的長期與核心記憶會出現在這裡。</p>
-                    : items.map(item => (
-                        <button key={item.id} type="button" onClick={() => onOpen(item.characterId, item.tab)}>
-                            <strong>{item.name}</strong>
-                            <time dateTime={item.date}>{new Date(item.date).toLocaleDateString("zh-TW")}</time>
-                            <span>{item.content}</span>
-                        </button>
-                    ))}
+                {!data ? <p role="status">正在讀取記憶…</p>
+                    : !items.length ? <p>{data.unread ? "暫時讀不到記憶，請稍後再試。" : "還沒有記憶。整理過的長期與核心記憶會出現在這裡。"}</p>
+                    : <>
+                        {items.map(item => (
+                            <button key={item.id} type="button" onClick={() => open(item)}>
+                                {/* 超長的名字要能斷行，日期才不會被推出畫面 */}
+                                <strong style={{ overflowWrap: "anywhere" }}>{names.get(item.characterId)}</strong>
+                                <time dateTime={item.date}>{new Date(item.date).toLocaleDateString("zh-TW")}</time>
+                                <span>{item.content}</span>
+                            </button>
+                        ))}
+                        {data.unread ? <p>有些記憶暫時讀不到，請稍後再試。</p> : null}
+                    </>}
             </div>
         </section>
     );
@@ -200,7 +274,7 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onBackFromVn
                                 ))}
                             </div>
                         </div>
-                        <RecentMemories onOpen={(id, tab) => { handleSelectChar(id); setMemoryOpenTab(tab); setMemoryFromMain(true); setCurrentPage("memory"); }} />
+                        <RecentMemories onNotice={onNotice} onOpen={(id, tab) => { handleSelectChar(id); setMemoryOpenTab(tab); setMemoryFromMain(true); setCurrentPage("memory"); }} />
                     </div>
                 )}
 

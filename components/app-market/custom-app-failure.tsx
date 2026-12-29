@@ -85,8 +85,9 @@ export function CustomAppFailurePanel({ detail, closeLabel = "返回桌面", onC
         area.style.opacity = "0";
         document.body.appendChild(area);
         area.select();
-        document.execCommand("copy");
+        const done = document.execCommand("copy");
         document.body.removeChild(area);
+        if (!done) throw new Error("複製失敗");
       }
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);

@@ -1,4 +1,5 @@
 "use client";
+import { explainRequestFailure } from "@/lib/usage-log";
 import { appStyle } from "@/lib/app-styles";
 import { StyleChoice } from "@/components/ui/style-choice";
 import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
@@ -39,6 +40,8 @@ type Props = {
 
 /** 結局的段落用這個開頭的編號存進紀錄：看完、離開後都還翻得到 */
 const ENDING_ID_PREFIX = "ending_";
+const RESOLVE_FAILED = "裁決失敗：";
+const isResolveFailure = (message: StreamMessage | undefined): boolean => message?.type === "system" && message.text.startsWith(RESOLVE_FAILED);
 const ENDING_STARTED_TEXT = "—— 主線完成，正在寫結局 ——";
 
 const INTERACTION_ICONS: Record<NodeInteraction["type"], LucideIcon> = {
@@ -97,8 +100,6 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
   const completedCompanionsRef = useRef(completedCompanions);
   completedCompanionsRef.current = completedCompanions;
   const roundDeclsRef = useRef<RoundDecl[]>((save.pendingEvent as PendingExtra | undefined)?.roundDecls || []);
-  /** 已回覆名單是針對哪一句話的：改口就要重新回 */
-  const roundActionRef = useRef(save.pendingEvent?.lastAction || null);
   const [freeMode, setFreeMode] = useState(false);
   const [showSaveConfirm, setShowSaveConfirm] = useState(false);
   const [worldTheme, setWorldTheme] = useState<WorldTheme>(() => loadWorldTheme(world.id));
@@ -618,7 +619,6 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
   /** 這一輪結束：下一輪、下一個事件每個人都要重新回應 */
   const clearPendingRound = useCallback(() => {
     roundDeclsRef.current = [];
-    roundActionRef.current = null;
     completedCompanionsRef.current = [];
     setCompletedCompanions([]);
     lastFailedActionRef.current = null;
@@ -778,8 +778,6 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
     actionRunningRef.current = true;
     const epoch = epochRef.current;
     const save = saveRef.current;
-    if (roundActionRef.current !== actionText) clearPendingRound();
-    roundActionRef.current = actionText;
     // ── Phase 2: Player declares ──
     const playerName = userIdentity?.name || "你";
     if (!skipDisplay) {
@@ -822,6 +820,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
 
 
       // Check which companions already completed (persisted in pendingEvent.completedCompanions)
+      // 上一句沒送成就改口的也算回過：不再多打一次，他說過的話已經在對話裡
       const alreadyDone = new Set(completedCompanionsRef.current);
       const pendingIds = companionIds.filter(cid => !alreadyDone.has(cid));
 
@@ -882,7 +881,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
         setLoadingPhase("");
       }
     }
-  }, [characters, pushMessages, userIdentity, roundContext, finishRound, clearPendingRound, applyAffinity, autoSummarize, isStale]);
+  }, [characters, pushMessages, userIdentity, roundContext, finishRound, applyAffinity, autoSummarize, isStale]);
 
   // ── Growth roll — called when event ends, for each checked stat ──
   const runGrowthRoll = useCallback((currentSave: GameSave): GameSave => {
@@ -1160,7 +1159,9 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
     const epoch = epochRef.current;
     setEventContinueLoading(true);
     setFreeMode(false);
-    pushMessages({ id: mkId(), type: "system", text: "—— DM 裁決中 ——" });
+    // 上次裁決沒成再按一次：沿用那一輪，失敗那行收掉，不再多一行「裁決中」
+    if (isResolveFailure(streamRef.current[streamRef.current.length - 1])) setStreamMessages(prev => isResolveFailure(prev[prev.length - 1]) ? prev.slice(0, -1) : prev);
+    else pushMessages({ id: mkId(), type: "system", text: "—— DM 裁決中 ——" });
 
     try {
       const apiConfigs = loadApiConfigs();
@@ -1193,7 +1194,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       if (isStale(epoch)) return;
       // 留在自由交流，原本那些話還在，可以再按一次裁決
       setFreeMode(true);
-      pushMessages({ id: mkId(), type: "system", text: `裁決失敗：${e instanceof Error ? e.message : String(e)}` });
+      pushMessages({ id: mkId(), type: "system", text: `${RESOLVE_FAILED}${explainRequestFailure(e)}` });
     } finally {
       if (epoch === epochRef.current) {
         actionRunningRef.current = false;
@@ -1314,7 +1315,6 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
     setAccumulatedEvent(null);
     lastFailedActionRef.current = pending?.lastAction || null;
     setLastFailedAction(lastFailedActionRef.current);
-    roundActionRef.current = lastFailedActionRef.current;
     roundDeclsRef.current = pending?.roundDecls || [];
     completedCompanionsRef.current = pending?.completedCompanions || [];
     setCompletedCompanions(completedCompanionsRef.current);
@@ -1463,6 +1463,12 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               handlePlayerAction(action, true);
             }}>
               <RotateCcw aria-hidden="true" size={16} strokeWidth={1.3} />重新生成（原操作）
+            </button>
+          )}
+          {/* 裁決沒成：照同一輪的討論再要一次 */}
+          {inEvent && !eventLoading && !eventContinueLoading && isResolveFailure(lastMessage) && (
+            <button type="button" className="adv-retry" onClick={handleDirectResolve}>
+              <RotateCcw aria-hidden="true" size={16} strokeWidth={1.3} />重新生成
             </button>
           )}
           {/* Event choices (only during event with choices) */}

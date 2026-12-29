@@ -405,6 +405,7 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析 YouTube 內容。"
             error={error}
             debugParseMode={debugParseMode}

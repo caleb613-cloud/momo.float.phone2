@@ -340,7 +340,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
           </div>
         )}
 
-        {error ? <CheckPhoneDebugErrorCard error={error} debugRawOutput={debugRawOutput} /> : null}
+        {error ? <CheckPhoneDebugErrorCard onRetry={handleRefresh} error={error} debugRawOutput={debugRawOutput} /> : null}
 
         {payload && !selectedProduct && !activeOrder && (
           <>

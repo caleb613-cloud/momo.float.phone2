@@ -12,6 +12,7 @@ import * as engine from "../../lib/reading-engine";
 import * as parser from "../../lib/reading-parser";
 import * as storage from "../../lib/reading-storage";
 import * as bilingual from "../../lib/bilingual-text";
+import { explainRequestFailure } from "../../lib/usage-log";
 import * as wrap from "../../lib/reading-line-wrap";
 import { parseAIResponse } from "../../lib/rich-message-parser";
 
@@ -64,6 +65,7 @@ function reader(opts: Any = {}) {
             loadChatMessages: (id: string) => log.messages.filter(m => m.sessionId === id), isReadingDiscussMessage: (m: Any) => m.origin === "reading_discuss",
             pushChatMessage: (m: Any) => { if (opts.chatFails) throw new Error("寫不進去"); const row = { ...m, id: `m${log.messages.length}` }; log.messages.push(row); return row; },
         },
+        "@/components/ui/regenerate-button": { RegenerateButton: "Regenerate" }, "@/lib/usage-log": { explainRequestFailure },
         "@/lib/kv-db": { hydrateKvDb: async () => {} }, "@/lib/character-storage": { loadCharacters: () => chars }, "@/lib/character-view": characterView,
         "@/components/ui/use-character-view": { useCharacterView: characterView.characterViewSnapshot }, "@/lib/rich-message-parser": { parseAIResponse },
         "@/lib/reading-parser": { ...parser, ...opts.parser }, "@/lib/number-draft": numbers, "@/lib/reading-line-wrap": wrap, "@/lib/bilingual-text": bilingual,
@@ -180,13 +182,34 @@ test("自動批註失敗：同一批只送一次，畫面重畫也不再送；�
     await app.auto("1"); assert.equal(app.log.batches.length, 2); assert.equal(app.log.notes.length, 1);
 });
 
+test("批註沒寫成：原因後面有重新生成，按了同一批再要一次，成功就收掉；換人陪讀不放別人的那顆", async () => {
+    let fail = true;
+    const app = await open({ closed: true, annotate: () => { if (fail) throw new Error("API Error 429"); return [note("好")]; } });
+    await app.auto("1"); await app.settle(12);
+    const again = () => app.view().find(x => x.type === "Regenerate")?.props;
+    assert.ok(app.view().some(x => /^批註失敗：.*429/.test(String(x.props.text)) || /^批註失敗：/.test(String(x.props.text)))); fail = false;
+    const press = again().onClick; press(); press(); await app.settle(12);
+    assert.equal(app.log.batches.length, 2); assert.deepEqual(app.log.batches[1][2], app.log.batches[0][2]);
+    assert.equal(app.log.notes.length, 1); assert.equal(again(), undefined);
+});
+
+test("自動批註沒成再按重新生成：她刪過的段落照舊不補；自己按「寫批註」沒成的才重寫", async () => {
+    let fail = true;
+    const app = await open({ closed: true, chapters: [chapter(0, ["一。", "二。"])], skips: ["0:0"], annotate: () => { if (fail) throw new Error("API Error 429"); return [note("好", { paragraphIndex: 1 })]; } });
+    await app.auto("2"); await app.settle(12); fail = false;
+    app.view().find(x => x.type === "Regenerate").props.onClick(); await app.settle(12);
+    assert.equal(app.log.batches.length, 2);
+    assert.ok(app.log.batches[1][5].skip.has("0:0")); assert.deepEqual([...app.log.skips], ["0:0"]);
+});
+
 test("自動批註：從正在讀的那一批開始；寫好卻沒存進手機會說，不重送", async () => {
     const paragraphs = Array.from({ length: 11 }, (_, i) => `第${i}段`);
     const app = await open({ closed: true, chapters: [chapter(0, paragraphs)], progress: { scrollPosition: 0.5 } });
     await app.auto("5"); assert.equal(app.log.batches[0][2][0].paragraphIndex, 5);
     const full = await open({ closed: true, noteFails: true });
     await full.auto("1"); await full.settle(10); assert.equal(full.log.batches.length, 1);
-    assert.ok(full.view().some(x => String(x.props.children).includes("沒有存進手機")));
+    assert.ok(full.view().some(x => String(x.props.text).includes("沒有存進手機")));
+    assert.ok(!full.view().some(x => x.type === "Regenerate"), "寫好了只是沒存進去：不請她再花一次");
 });
 
 test("往下讀到新的一章：新章從頭記，不會記成讀完", async () => {

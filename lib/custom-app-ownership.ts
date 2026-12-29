@@ -24,11 +24,37 @@ export type MarketOwnershipData = {
   itemByAppId: Map<string, CustomAppMarketItem>;
 };
 
+function parseVersionParts(value: string): bigint[] | null {
+  const normalized = value.trim().replace(/^[vV]/, "");
+  if (!/^\d+(?:[._-]\d+)*$/.test(normalized)) return null;
+  return normalized.split(/[._-]/).map(part => BigInt(part));
+}
+
+/** 純數字版號比大小；任一邊不是純數字版號回傳 null。 */
+export function compareCustomAppVersions(a: string, b: string): number | null {
+  const left = parseVersionParts(a);
+  const right = parseVersionParts(b);
+  if (!left || !right) return null;
+  for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+    const l = left[i] ?? BigInt(0);
+    const r = right[i] ?? BigInt(0);
+    if (l > r) return 1;
+    if (l < r) return -1;
+  }
+  return 0;
+}
+
+/** 同一 appId 的兩筆條目誰比較新：先比更新時間，同時間再比版號。 */
+export function isLaterCustomAppMarketItem(item: CustomAppMarketItem, other: CustomAppMarketItem): boolean {
+  const diff = new Date(item.updatedAt).getTime() - new Date(other.updatedAt).getTime();
+  return diff > 0 || (diff === 0 && (compareCustomAppVersions(item.version, other.version) ?? 0) > 0);
+}
+
 export function buildMarketItemByAppId(...lists: CustomAppMarketItem[][]): Map<string, CustomAppMarketItem> {
   const map = new Map<string, CustomAppMarketItem>();
   for (const item of lists.flat()) {
     const existing = map.get(item.appId);
-    if (!existing || new Date(item.updatedAt).getTime() > new Date(existing.updatedAt).getTime()) {
+    if (!existing || isLaterCustomAppMarketItem(item, existing)) {
       map.set(item.appId, item);
     }
   }

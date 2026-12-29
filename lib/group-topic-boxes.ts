@@ -306,8 +306,10 @@ export function planTopicBatch(lines: TopicLine[], state: GroupTopicState, manua
     if (!state.through && !state.olderUntil && pending.length > TOPIC_BATCH_MAX) {
         const batch = pending.slice(-TOPIC_BATCH_MAX);
         const olderUntil = pending[pending.length - TOPIC_BATCH_MAX - 1].at;
-        const through = batch[batch.length - 1].at, olderSkipIds = idsAt(batch, olderUntil);
-        return { batch, apply: s => ({ ...s, through, throughIds: idsAt(batch, through), olderUntil, olderSkipIds: olderSkipIds.length ? olderSkipIds : undefined, olderThrough: undefined, olderThroughIds: undefined }) };
+        // 同一刻、但不屬於「更早的」：這批裡的，還有最近 40 則裡的（之後往後整理會輪到，不能回頭補時又拿一次）；
+        // 反過來，更早的那幾則跟水位同一刻時也記成過了，留給回頭補，不會往後整理時又送一次
+        const through = batch[batch.length - 1].at, olderSkipIds = idsAt(lines.slice(pending.length - TOPIC_BATCH_MAX), olderUntil);
+        return { batch, apply: s => ({ ...s, through, throughIds: idsAt(pending, through), olderUntil, olderSkipIds: olderSkipIds.length ? olderSkipIds : undefined, olderThrough: undefined, olderThroughIds: undefined }) };
     }
     const forward = nextTopicBatch(lines, state.through, { manual, throughIds: state.throughIds });
     if (forward.length) {
