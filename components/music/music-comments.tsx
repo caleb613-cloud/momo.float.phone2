@@ -55,15 +55,15 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
     const [loadingMore, setLoadingMore] = useState(false);
     const [draft, setDraft] = useState("");
     const [sending, setSending] = useState(false);
-    const [toast, setToast] = useState<string | null>(null);
+    const [toast, setToast] = useState<{ text: string; failed: boolean } | null>(null);
     const offsetRef = useRef(0);
     /** 這次送出成功、畫面先補上的那幾則 */
     const ownRef = useRef<NeteaseComment[]>([]);
     const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const showToast = useCallback((text: string) => {
+    const showToast = useCallback((text: string, failed = false) => {
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-        setToast(text);
+        setToast({ text, failed });
         toastTimerRef.current = setTimeout(() => setToast(null), 2200);
     }, []);
 
@@ -112,7 +112,7 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
         setSending(true);
         const result = await postSongComment(songId, content, resType);
         setSending(false);
-        showToast(result.message);
+        showToast(result.message, !result.ok);
         if (result.ok) {
             // 等的時候接著打的下一則留著
             setDraft(current => current.startsWith(draft) ? current.slice(draft.length).trimStart() : current);
@@ -204,7 +204,7 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
                 </button>
             </div>
 
-            {toast && <div className="music-toast music-toast-ok mcmt-toast">{toast}</div>}
+            {toast && <div className={`music-toast ${toast.failed ? "music-toast-err" : "music-toast-ok"} mcmt-toast`}>{toast.text}</div>}
         </div>
     );
 }

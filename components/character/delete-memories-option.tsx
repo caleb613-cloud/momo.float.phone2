@@ -6,6 +6,8 @@ import { describeVnDelete } from "@/lib/vn-character-delete";
 import { hasCharacterPhoneData } from "@/lib/character-phone-data";
 import { getMemoryCount } from "@/lib/memory-storage";
 import { describeGameDelete } from "@/lib/game-character-delete";
+import { describeCoCreateDelete } from "@/lib/cocreate-memory";
+import { describeDwellingDelete } from "@/lib/dwelling-character-delete";
 
 export function DeleteMemoriesOption({ characterId, checked, disabled, onChange }: {
   characterId: string;
@@ -17,6 +19,12 @@ export function DeleteMemoriesOption({ characterId, checked, disabled, onChange 
   const extras: string[] = [];
   const [found, setFound] = useState<{ id: string; count: number; phone: boolean } | null>(null);
   extras.push(...describeVnDelete(characterId));
+  const [dwelling, setDwelling] = useState<{ id: string; lines: string[] } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void describeDwellingDelete(characterId).then(lines => { if (!cancelled) setDwelling({ id: characterId, lines }); });
+    return () => { cancelled = true; };
+  }, [characterId]);
   useEffect(() => {
     let cancelled = false;
     Promise.all([getMemoryCount(characterId), hasCharacterPhoneData(characterId)]).then(
@@ -25,7 +33,7 @@ export function DeleteMemoriesOption({ characterId, checked, disabled, onChange 
     );
     return () => { cancelled = true; };
   }, [characterId]);
-  extras.push(...describeGameDelete(characterId));
+  extras.push(...describeGameDelete(characterId), ...describeCoCreateDelete(characterId), ...(dwelling?.id === characterId ? dwelling.lines : []));
   // 換人之後數到之前，不拿上一位的數字頂著
   const { count, phone } = found?.id === characterId ? found : { count: 0, phone: false };
   if (!count && !phone && !extras.length) return null;

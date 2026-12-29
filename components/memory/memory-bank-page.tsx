@@ -24,6 +24,7 @@ import { ReviseRow } from "./revise-row";
 import { SkippedRow } from "./skipped-row";
 import { UnprovenRow } from "./unproven-row";
 import { TextMergeRow } from "./text-merge-row";
+import { DuplicateList, DuplicateRow } from "./duplicate-list";
 import { DeleteRestoreRow } from "./delete-restore-row";
 import { DeletedCharacterMemories } from "./deleted-character-memories";
 import { CalibrateSheet } from "./calibrate-sheet";
@@ -285,9 +286,9 @@ type CharacterMemoryInfo = {
     shortTermCount: number;
 };
 
-type MemorySettingsPage = "home" | "run" | "style" | "old" | "auto" | "api" | "sources" | "context" | "advanced";
+type MemorySettingsPage = "home" | "run" | "style" | "old" | "repeats" | "auto" | "api" | "sources" | "context" | "advanced";
 const MEMORY_SETTINGS_TITLES: Record<MemorySettingsPage, string> = {
-    home: "記憶設定", run: "現在整理", style: "記憶個性", old: "整理舊記憶", auto: "自動整理", api: "記憶用的 API", sources: "哪些內容會記住", context: "聊天時帶多少", advanced: "提示詞和截斷量",
+    home: "記憶設定", run: "現在整理", style: "記憶個性", old: "整理舊記憶", repeats: "重複的記憶", auto: "自動整理", api: "記憶用的 API", sources: "哪些內容會記住", context: "聊天時帶多少", advanced: "提示詞和截斷量",
 };
 const formatTemperamentDay = (iso: string) => { const at = new Date(iso); return Number.isFinite(at.getTime()) ? `${at.getMonth() + 1}/${at.getDate()} ` : ""; };
 
@@ -348,7 +349,7 @@ export function MemoryBankPage({
     // 標題列的返回：在房間裡先回到房間卡片
     useEffect(() => {
         if (!backRef) return;
-        backRef.current = view === "settings" && settingsPage !== "home" ? () => setSettingsPage("home") : view === "detail" && activeTab === "long" && (openRoom !== null || memorySearchQuery) ? () => enterRoom(null) : null;
+        backRef.current = view === "settings" && settingsPage !== "home" ? () => setSettingsPage(settingsPage === "repeats" ? "old" : "home") : view === "detail" && activeTab === "long" && (openRoom !== null || memorySearchQuery) ? () => enterRoom(null) : null;
         return () => { backRef.current = null; };
     });
     useEffect(() => { setOpenRoom(null); }, [selectedCharId]);
@@ -2057,6 +2058,7 @@ export function MemoryBankPage({
                                 onNotice={showNotice}
                                 onChanged={() => void loadDetailData(selectedCharId)}
                             />
+                            <DuplicateRow onOpen={() => setSettingsPage("repeats")} />
                             <TextMergeRow
                                 characterId={selectedCharId}
                                 onNotice={showNotice}
@@ -2089,6 +2091,10 @@ export function MemoryBankPage({
                                 refreshKey={longTermEntries}
                             />
                         </div>
+                        ) : null}
+
+                        {settingsPage === "repeats" ? (
+                            <DuplicateList characterId={selectedCharId} onNotice={showNotice} onChanged={() => void loadDetailData(selectedCharId)} />
                         ) : null}
 
                         {settingsPage === "style" ? (

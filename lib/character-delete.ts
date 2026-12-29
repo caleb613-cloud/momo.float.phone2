@@ -14,6 +14,8 @@ import { deleteMemoryEntries, deleteMemoryEntry, loadMemoryEntries, saveMemoryEn
 import type { MemoryEntry } from "./memory-types";
 import { markCharacterDeleted, markCharacterDeleting, unmarkCharacterDeleting } from "./gone";
 import { purgeGameCharacter } from "./game-character-delete";
+import { purgeCoCreateCharacter } from "./cocreate-memory";
+import { purgeDwellingCharacter } from "./dwelling-character-delete";
 
 export type CharacterDeleteDeps = DeleteDeps & {
     /** strict：讀不到要丟錯，不能當成沒有記憶 */
@@ -66,12 +68,14 @@ export async function cleanupDeletedCharacter(
     // 別的 App 裡跟著他的資料
     const purges: (() => unknown)[] = [];
     let record: DeleteRecord | null = null;
-    if (withMemories) purges.push(() => purgeVnCharacter(character.id));
+    if (withMemories) purges.push(() => purgeVnCharacter(character.id), () => purgeCoCreateCharacter(character.id));
     let phone: ErasedPhoneData | undefined;
     let cleaning = false;
     // 從現在起他正在等的生成、整理、回信都不再寫回來
     markCharacterDeleting(character.id);
     purges.push(() => purgeGameCharacter(character.id, withMemories));
+    // 棲所放最後：前面哪一步沒成，房間都還完整
+    if (withMemories) purges.push(() => purgeDwellingCharacter(character.id));
     try {
         if (withMemories) {
             const own = (await deps.load(character.id, { strict: true })).filter(entry => entry.characterId === character.id);

@@ -51,6 +51,7 @@ import {
   expandBlackMarketMacros,
   generateBlackMarketSceneReply,
   summarizeAndRecordBlackMarketScene,
+  withCurrentNames,
 } from "@/lib/black-market-scene-engine";
 import {
   BlackMarketRequestError,
@@ -1028,6 +1029,8 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       ?? state.ownedTheaters.find(item => item.remoteTemplateId === selectedTemplateId)?.templateSnapshot ?? null,
     [catalog, selectedTemplateId, state.ownedTheaters],
   );
+  /** 畫面上的名字照現在的：演到一半改了名，標籤和畫布裡的都跟著 */
+  const sceneNames = useMemo(() => activeScene && withCurrentNames(activeScene), [activeScene]);
   const launchOwnedTheater = useMemo(
     () => state.ownedTheaters.find(item => item.localId === launchOwnedId) ?? null,
     [launchOwnedId, state.ownedTheaters],
@@ -1386,8 +1389,8 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
   }
 
   function expandForScene(text: string): string {
-    const characterName = activeScene?.characterName || launchCharacter?.name || "角色";
-    const userName = activeScene?.userName || resolveSceneUserName(launchCharacter);
+    const characterName = sceneNames?.characterName || launchCharacter?.name || "角色";
+    const userName = sceneNames?.userName || resolveSceneUserName(launchCharacter);
     return expandBlackMarketMacros(text, characterName, userName);
   }
 
@@ -3006,7 +3009,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                       return (
                         <article key={message.id} className={`cp-black-market-scene-message is-${message.role}`}>
                           <div className="cp-black-market-scene-message-head">
-                            <span>{message.role === "assistant" ? activeScene.characterName : activeScene.userName}</span>
+                            <span>{message.role === "assistant" ? (sceneNames ?? activeScene).characterName : (sceneNames ?? activeScene).userName}</span>
                             <span className="cp-black-market-scene-message-actions" aria-label="訊息操作">
                               <button
                                 type="button"
@@ -3052,8 +3055,8 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                           <BlackMarketSceneMessageContent
                             content={message.content}
                             template={launchOwnedTheater.templateSnapshot}
-                            characterName={activeScene.characterName}
-                            userName={activeScene.userName}
+                            characterName={(sceneNames ?? activeScene).characterName}
+                            userName={(sceneNames ?? activeScene).userName}
                             messageId={message.id}
                             allowExternalControl={externalCanvasAllowed && launchOwnedTheater.templateSnapshot.allowExternalControl}
                           />
@@ -3062,7 +3065,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                     })}
                     {sceneBusy === "reply" ? (
                       <article className="cp-black-market-scene-message is-assistant is-thinking" aria-live="polite">
-                        <span>{activeScene.characterName}</span>
+                        <span>{(sceneNames ?? activeScene).characterName}</span>
                         <div className="cp-black-market-thinking-text">
                           正在思考中
                           <i aria-hidden="true" />

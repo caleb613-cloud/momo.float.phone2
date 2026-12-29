@@ -99,6 +99,14 @@ export function expandBlackMarketMacros(text: string, characterName?: string, us
   return postProcessTrim(engine.expand(text || "")).trim();
 }
 
+/** 這一場現在的名字：演到一半角色或人設改了名，一律用新的；角色刪掉了、讀不到的照存著的。只換名字，劇情文字不動 */
+export function withCurrentNames(session: BlackMarketSceneSession): BlackMarketSceneSession {
+  const character = loadCharacters().find(item => item.id === session.characterId);
+  if (!character) return session;
+  const userName = resolveUserIdentity(character.id, BLACK_MARKET_BINDING_APP_ID)?.name?.trim() || resolveUserIdentity(character.id, "chat")?.name?.trim();
+  return { ...session, characterName: character.name || session.characterName, userName: userName || session.userName };
+}
+
 function findOwnedTheater(localTheaterId: string): BlackMarketOwnedTheater | undefined {
   return loadBlackMarketState().ownedTheaters.find(item => item.localId === localTheaterId);
 }
@@ -152,11 +160,12 @@ function buildSceneDirective(template: BlackMarketTheaterTemplate, characterName
   ].filter(Boolean).join("\n");
 }
 
-async function buildScenePromptMessages(session: BlackMarketSceneSession, template: BlackMarketTheaterTemplate): Promise<{
+async function buildScenePromptMessages(stored: BlackMarketSceneSession, template: BlackMarketTheaterTemplate): Promise<{
   messages: LLMMessage[];
   configs: SceneConfigs;
 }> {
   await nextPaint(); // 先讓「生成中」畫出來
+  const session = withCurrentNames(stored);
   const configs = resolveSceneConfigs(session.characterId);
   const userIdentity = resolveUserIdentity(session.characterId, BLACK_MARKET_BINDING_APP_ID);
   const userName = session.userName || userIdentity?.name || "使用者";
@@ -229,10 +238,10 @@ export async function generateBlackMarketSceneReply(sessionId: string, userText:
   const stored = cut < 0 ? withUser : current;
   const { messages, configs } = await buildScenePromptMessages(withUser, owned.templateSnapshot);
   assertSceneUnchanged(stored);
-  const userName = withUser.userName || resolveUserIdentity(withUser.characterId, BLACK_MARKET_BINDING_APP_ID)?.name || "使用者";
+  const { characterName, userName } = withCurrentNames(withUser);
   const reply = await sendLLMRequest(configs.apiConfig, configs.preset, messages, configs.regexes, {
-    characterName: withUser.characterName,
-    userName,
+    characterName,
+    userName: userName || "使用者",
   }, {
     appId: BLACK_MARKET_PROMPT_APP_ID,
     appTags: BLACK_MARKET_PROMPT_TAGS,
@@ -264,8 +273,9 @@ function formatSceneTranscript(session: BlackMarketSceneSession): string {
 }
 
 export async function summarizeAndRecordBlackMarketScene(sessionId: string): Promise<BlackMarketSceneSummaryResult> {
-  const session = getBlackMarketSceneSession(sessionId);
-  if (!session) throw new ChatEngineError("小劇場對話不存在。");
+  const kept = getBlackMarketSceneSession(sessionId);
+  if (!kept) throw new ChatEngineError("小劇場對話不存在。");
+  const session = withCurrentNames(kept);
   const owned = findOwnedTheater(session.localTheaterId);
   if (!owned) throw new ChatEngineError("暗櫃中沒有找到這份夜間檔案。");
   if (session.messages.length === 0) throw new ChatEngineError("小劇場還沒有可總結的劇情。");
@@ -304,7 +314,7 @@ export async function summarizeAndRecordBlackMarketScene(sessionId: string): Pro
   // 同一場剛剛已經寫過了：用那一份，不再寫一次
   if (now?.status === "ended" && now.summaryWrittenAt) return { session: now, summary: now.summary || "" };
   assertSceneUnchanged(session);
-  const finalSession = endBlackMarketSceneSession(sessionId, summary) ?? session;
+  const finalSession = withCurrentNames(endBlackMarketSceneSession(sessionId, summary) ?? session);
   const timestamp = finalSession.endedAt || new Date().toISOString();
   recordBlackMarketTheaterProjectionEvent({
     sessionId,

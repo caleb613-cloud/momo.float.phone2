@@ -15,6 +15,9 @@ import { kvGet, kvSetAsync } from "./kv-db";
 
 /** 比對時忽略的語助詞與程度詞（多一個少一個不改變意思） */
 const FILLER_CHARS = /[的了著呢啊吧呀喔哦嗎很也都就又還]/g;
+/** 「還給、還我、還清」是歸還，不是沒意思的「還」 */
+const RETURNED = /還(?=給|[我你妳您他她]|完|清|錢|債)|歸還/g;
+const countOf = (text: string, char: string) => text.split(char).length - 1;
 /** 時間說法：兩條要一樣才可能是同一件事 */
 const TIME_WORDS = /今天|昨天|前天|明天|後天|今早|今晚|昨晚|明早|明晚|早上|中午|下午|晚上|半夜|凌晨|週末|上週|下週|這週|本週|上個月|下個月|這個月|去年|今年|明年|生日|紀念日|星期.|週[一二三四五六日天]/g;
 const NEGATION = /[不沒別未無]/g;
@@ -25,7 +28,7 @@ const MAX_TIME_GAP_MS = 3 * 86_400_000;
 /** 新的那條比舊的多出幾個字以內才併（多出來的可能是新的事，併了會丟掉；見 SOFT_EXTRA） */
 const MAX_NEW_EXTRA_CHARS = 3;
 
-type Shape = { core: string; digits: string; times: string; negations: number };
+type Shape = { core: string; digits: string; times: string; negations: number; returned: number; lent: number; again: number };
 
 function shapeOf(content: string): Shape {
     const norm = normalizeForDedup(content);
@@ -34,6 +37,9 @@ function shapeOf(content: string): Shape {
         digits: (norm.match(/\d+/g) ?? []).join(","),
         times: [...new Set(norm.match(TIME_WORDS) ?? [])].sort().join(","),
         negations: (norm.match(NEGATION) ?? []).length,
+        returned: (norm.match(RETURNED) ?? []).length,
+        lent: countOf(norm, "借"),
+        again: countOf(norm, "還"),
     };
 }
 
@@ -60,6 +66,8 @@ export function isNearDuplicateText(candidate: string, existing: string): boolea
     const a = shapeOf(candidate);
     const b = shapeOf(existing);
     if (a.digits !== b.digits || a.times !== b.times || a.negations !== b.negations) return false;
+    // 一條說借、一條說還（「小晴借阿澈」「小晴還阿澈」），或只有一條說歸還，是兩件事
+    if (a.returned !== b.returned || (a.lent - b.lent) * (a.again - b.again) < 0) return false;
     const aLen = Array.from(a.core).length;
     const bLen = Array.from(b.core).length;
     if (Math.min(aLen, bLen) < MIN_CHARS) return false;
@@ -112,6 +120,8 @@ export type TextMergeRecord = {
     sourceApp: MemoryEntry["sourceApp"];
     /** 補進那條後面的字（原樣）；沒有就是那條的字沒動 */
     added?: string;
+    /** 她在「重複的記憶」自己選了合併的：被併掉那條的原樣（含向量），分開時整條照原樣放回去，不重算 */
+    mergedEntry?: MemoryEntry;
 };
 
 export function textMergeBackupKey(characterId: string): string {
@@ -131,7 +141,7 @@ export function loadTextMergeRecords(characterId: string): TextMergeRecord[] {
 export async function saveTextMergeRecords(characterId: string, records: TextMergeRecord[], write = kvSetAsync): Promise<void> {
     if (records.length === 0) return;
     // 上次寫到一半失敗、這次重來的同一筆：換成新的，不留兩筆
-    const key = (record: TextMergeRecord) => `${record.targetId}|${record.merged.content}|${record.timeSpan}`;
+    const key = (record: TextMergeRecord) => `${record.targetId}|${record.merged.content}|${record.timeSpan}|${record.mergedEntry?.id ?? ""}`;
     // 同一批裡重複的只留第一筆：它記的才是合併前的樣子
     const fresh = new Map<string, TextMergeRecord>();
     for (const record of records) if (!fresh.has(key(record))) fresh.set(key(record), record);
@@ -188,7 +198,8 @@ function keepPlacement(before: MemoryEntry["metadata"], now: MemoryEntry["metada
         if (now && key in now) out[key] = now[key];
         else delete out[key];
     }
-    return out;
+    // 原本就沒有這一格的，分開後也沒有
+    return before || Object.keys(out).length ? out : undefined;
 }
 
 export function planTextMergeUndo(
@@ -199,13 +210,13 @@ export function planTextMergeUndo(
 ): { revived: MemoryEntry; restoredTarget: MemoryEntry | null } {
     const iso = new Date(now).toISOString();
     const added = record.added ?? "";
-    const untouched = current && current.updatedAt === record.targetAfterUpdatedAt && (!added || current.content === record.targetBefore.content + added);
+    const untouched = current && current.updatedAt === record.targetAfterUpdatedAt && current.content === record.targetBefore.content + added;
     const restoredTarget = current && !untouched && added && current.content.includes(added)
         // 之後又補過別的：只拿掉這次補的那段，其他照現在的
         ? { ...current, content: current.content.replace(added, () => ""), updatedAt: iso }
         : untouched ? { ...record.targetBefore, metadata: keepPlacement(record.targetBefore.metadata, current.metadata), ...(current.embedding ? { embedding: current.embedding } : {}) }
         : null;
-    const revived: MemoryEntry = {
+    const revived: MemoryEntry = record.mergedEntry ?? {
         id: `mem_lt_unmerged_${now}_${Math.random().toString(36).slice(2, 8)}`,
         characterId,
         sourceApp: record.sourceApp,

@@ -5,6 +5,7 @@ import { ChevronLeft, RefreshCw, Trash2, Wand2, X } from "lucide-react";
 import type { Character } from "@/lib/character-types";
 import { loadCharacters } from "@/lib/character-storage";
 import { visibleIdIn } from "@/lib/character-view";
+import { assertCharacterHere, isCharacterGone } from "@/lib/gone";
 import { useVisibleCharacters } from "@/components/ui/use-character-view";
 import { NoOneHere } from "@/components/ui/no-one-here";
 import type { DwellingLayout, DwellingRoom, DwellingFurniture, DwellingFurnitureItem } from "@/lib/dwelling-storage";
@@ -241,6 +242,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         const result = await regenerateDwellingSafely({
             generate: () => generateDwellingLayout(charId, mode),
             commit: async (layout) => {
+                assertCharacterHere(charId); // 等的時候角色刪掉了：不再替他長出一間房
                 if (mode !== "full") { await saveDwellingLayout(charId, layout); return; }
                 const oldRefs = collectRoomImageRefs(cs.layout);
                 await swapHouse(cs, () => replaceDwellingData(charId, layout)).catch(err => {
@@ -335,7 +337,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         cs.generatingImageRooms.delete(roomId);
 
         // 生成期間佈局被重建/刪除：丟棄這張圖；只是移了標註、更新了物品，就放回現在這一間
-        const now = cs.version === version ? cs.layout?.rooms.find(r => r.id === roomId) : undefined;
+        const now = cs.version === version && !isCharacterGone(charId) ? cs.layout?.rooms.find(r => r.id === roomId) : undefined;
         if (!now || !cs.layout) {
             if (assetId) void deleteMediaRef(assetId);
             rerender();
@@ -420,7 +422,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
 
         // 等的時候房間刪掉或整間重建了：這是舊房子的東西，不存也不打開
         while (cs.swapping) await cs.swapping;
-        if (cs.version !== version) { rerender(); return; }
+        if (cs.version !== version || isCharacterGone(charId)) { rerender(); return; }
         cs.loadingItemKeys.delete(key);
         // 等的時候物品換過了，這件已經不在：不存也不打開
         if (!cs.layout?.rooms.some(r => r.id === roomId && r.furniture.some(f => f.items.some(i => i.id === item.id)))) { rerender(); return; }

@@ -66,6 +66,7 @@ import {
   makeXiaohongshuNpcId,
   makeXiaohongshuComment,
   makeXiaohongshuNotification,
+  readXiaohongshuDraftLimits,
   saveXiaohongshuState,
   splitXiaohongshuTags,
 } from "@/lib/xiaohongshu-storage";
@@ -821,7 +822,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     image: {},
   });
   const [tagInput, setTagInput] = useState("");
-  const cannotPublish = busy !== "idle" || (!draft.title.trim() && !draft.body.trim());
+  const draftLimits = readXiaohongshuDraftLimits(draft.title, tagInput);
+  const cannotPublish = busy !== "idle" || (!draft.title.trim() && !draft.body.trim()) || draftLimits.over;
   const fileRef = useRef<HTMLInputElement | null>(null);
   const profileCoverFileRef = useRef<HTMLInputElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
@@ -3383,6 +3385,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                   value={draft.title}
                   onChange={event => setDraft(prev => ({ ...prev, title: event.target.value }))}
                 />
+                {draftLimits.title ? <p className="menu-desc" role="status">{draftLimits.title}</p> : null}
                 <textarea
                   className="xhs-publish-body-input"
                   placeholder="新增正文，和大家分享你的見聞..."
@@ -3397,6 +3400,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                     placeholder="新增標籤，用空格或逗號分隔"
                   />
                 </div>
+                {draftLimits.tags ? <p className="menu-desc" role="status">{draftLimits.tags}</p> : null}
                 <div className="xhs-publish-actions">
                   <button type="button" className="xhs-publish-submit-btn" onClick={handlePublish} disabled={cannotPublish}>
                     {busy === "publish" ? <Loader2 className="cp-spin" size={18} /> : <Send size={18} />}

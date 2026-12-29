@@ -332,3 +332,10 @@ test("歌手頁：只能試聽的說一聲；熱門寫的首數跟列出來的�
     const lib = mountFile("lib/music-lyrics.ts", "x", { "./clip-text": clip, "./music-control-bridge": { getMusicControlBridge: () => ({ getState: () => ({ isPlaying: true, currentTime: 1, duration: 9, currentTrack: local("甲", { lyrics: `[00:00.00]${"詞".repeat(59)}🌿` }) }) }) } }).out;
     assert.match(lib.buildListenTogetherBlock("s"), /詞詞/); assert.doesNotMatch(lib.buildListenTogetherBlock("s"), /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
 });
+
+test("評論沒送出：用錯誤樣式、打的字還在；送出了是平常的樣式", async () => {
+    for (const ok of [false, true]) {
+        const ui = comments({ getSongCommentPage: async () => page(), postSongComment: async () => ({ ok, message: ok ? "評論已傳送" : "傳送失敗" }) }); ui.write("好聽"); ui.send(); await tick();
+        const toast = byClass(ui.draw(), "mcmt-toast")[0]; assert.equal(toast.className, `music-toast music-toast-${ok ? "ok" : "err"} mcmt-toast`); assert.equal(text(toast.children), ok ? "評論已傳送" : "傳送失敗"); assert.equal(ui.field().value, ok ? "" : "好聽");
+    }
+});

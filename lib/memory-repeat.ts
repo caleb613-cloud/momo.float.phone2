@@ -58,6 +58,15 @@ function otherDay(a: RepeatSide, b: RepeatSide): boolean {
     return Math.abs(dayNumber(a.day) - dayNumber(b.day)) >= 7;
 }
 
+/** 記下的時候還沒到的那幾天：「12/31」「後天」「下週六」。只寫「週六」要 planned（在約、在盼）才當成接下來那個週六 */
+export function upcomingDays(side: RepeatSide, planned: boolean): number[] {
+    const at = { ...side, content: tidy(side.content) }, from = dayNumber(side.day), { days, recent } = daysOf(at);
+    if (days.length && !recent) return days.filter(day => day > from);
+    const week = weekOf(at);
+    if (!Number.isFinite(from) || days.length || (week === null && !planned)) return [];
+    return weekdaysOf(at.content).map(weekday => week === null ? from + ((weekday - weekdayOf(from) + 7) % 7 || 7) : week * 7 - 3 + weekday).filter(day => day > from);
+}
+
 const PERSON = /媽媽|爸爸|爸媽|哥哥|弟弟|姊姊|姐姐|妹妹|同事|朋友|同學|老師|老闆|室友|鄰居|奶奶|爺爺|外婆|外公|阿姨|叔叔|舅舅|醫生|[小阿](?![時心吃聲])[\u4e00-\u9fff]/g;
 /** 句子裡她和他以外的人 */
 function peopleIn(text: string, known: readonly string[], names: RepeatNames): Set<string> {
