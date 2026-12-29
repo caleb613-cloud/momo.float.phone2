@@ -1389,6 +1389,8 @@ export function prepareShortTermContext(
         activationOnly?: boolean;
         /** 其他 App 的近況最多帶最新幾筆，把預算留給目前這份對話（共創）。不給就照預算全帶。 */
         maxOtherEvents?: number;
+        /** 這幾筆（事件 id）不帶：共創刪掉的章留下的總結 */
+        excludeEvents?: ReadonlySet<string>;
         /** 私聊：帶上共讀紀錄 */
         includeReading?: boolean;
         /** 只讀取該時間之後的跨應用最近事件；劇情分線用它隔離建立前的短期記憶。 */
@@ -1436,6 +1438,7 @@ export function prepareShortTermContext(
     });
 
     timeline = filterTimelineByAllowedSources(timeline, memConfig.shortTermAllowedSources);
+    if (options?.excludeEvents?.size) timeline = timeline.filter(e => !options.excludeEvents!.has(e.id));
 
     // Activation context: full timeline for keyword matching (not truncated)
     const wbActivationContext = timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content).join("\n");

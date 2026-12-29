@@ -64,7 +64,7 @@ test("刪角色有勾：他的遊玩記錄也刪，別人的留著；沒有記�
     assert.deepEqual(picked(), [["乙"], []]);
     assert.deepEqual([db.loadGameProjectionEntries("甲").length, db.loadGameProjectionEntries("乙").length], [0, 1]);
     const view = mountFile("components/character/delete-memories-option.tsx", "DeleteMemoriesOption", {
-        "@/lib/memory-storage": { getMemoryCount: async () => 0 }, "@/lib/game-character-delete": del.mine, "@/lib/vn-character-delete": { describeVnDelete: () => [] },
+        "@/lib/memory-storage": { getMemoryCount: async () => 0 }, "@/lib/game-character-delete": del.mine, "@/lib/cocreate-memory": { describeCoCreateDelete: () => [] }, "@/lib/vn-character-delete": { describeVnDelete: () => [] },
     });
     const nodes = view.render({ characterId: "乙", checked: true, onChange() {} });
     assert.match(JSON.stringify(nodes.map(n => n.props.children)), /遊玩記錄 1 條/);
