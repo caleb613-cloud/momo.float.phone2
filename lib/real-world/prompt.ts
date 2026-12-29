@@ -7,7 +7,7 @@ import { describeHolidayToday } from "./holidays";
 import { getAiSelfModelState } from "./ai-self-model";
 import { AI_SELF_HANDOFF_LINE, buildAiSelfProfileLine } from "./self-profile";
 import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldCharacter, type RealWorldSettings, type WorldView, type MeetMode } from "./types";
-import { buildRelationshipLine, describeMeetMode, resolveMeetMode } from "./relationship";
+import { buildRelationshipLine, describeMeetMode, meetNoteTail, resolveMeetMode, worldNoteLine, worldNoteText } from "./relationship";
 import { canSendRealMoney, crossWorldMoneyLine, moneyGapText } from "./money";
 import { describeWeather, rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
 import { awayFromHome, buildUserLocationLine, homeWeatherCity, locatedWeatherCity, locationShare, locationVisibleTo, userPlaceLabel, type LocationResult } from "./location";
@@ -187,12 +187,14 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
   }
   const vl = viewLine(view, ch?.meetMode ?? "");
   if (vl) lines.push(vl);
+  const note = worldNoteLine(input.characterId, input.characterName, userName);
+  if (note) lines.push(note);
 
   const relLine = buildRelationshipLine(input.characterId, userName);
   if (relLine) lines.push(relLine);
   // 世界觀已說明見面狀況；只有使用者明確選了才補一句
   const meetDesc = chosenMeetDesc(ch);
-  if (meetDesc) lines.push(`你們能不能見面：${meetDesc}`);
+  if (meetDesc) lines.push(`你們能不能見面：${meetDesc}${meetNoteTail(ch)}`);
   // 隔著世界給不了真的錢（想像類 App 不套）
   if (!input.imaginative && !canSendRealMoney(input.characterId, s)) lines.push(crossWorldMoneyLine(userName, moneyGapText(input.characterId, s)));
 
@@ -293,6 +295,12 @@ function groupViewText(view: WorldView, userName: string, meet: MeetMode): strin
   }
 }
 
+/** 群聊裡一位成員的世界觀補充：寫明只用在他自己身上 */
+export function memberWorldNote(member: { id: string; name: string }, userName: string, cfg?: RealWorldCharacter): string {
+  const note = worldNoteText(member.id, member.name, userName, cfg);
+  return note ? `世界觀補充（${userName}寫的，只用在${member.name}身上；跟其他規則寫的不同時，包含能不能見面、怎樣算見面，都照這段）：${note}` : "";
+}
+
 export type GroupRealWorldDeps = {
   settings?: RealWorldSettings;
   readWeather?: (city: string) => WeatherEntry | null;
@@ -332,8 +340,11 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
     // 平行、架空沒選：線上聊天當作不能見面（線下照舊見得到）
     const unchosenApart = !deps.offline && !ch.meetMode && (view === "parallel" || view === "aware_fiction");
     const meetDesc = unchosenApart ? describeMeetMode({ mode: "no", note: "" }) : chosenMeetDesc(ch);
-    if (meetDesc) parts.push(`能不能見面 ${meetDesc}`);
+    if (meetDesc) parts.push(`能不能見面 ${meetDesc}${meetNoteTail(ch)}`);
     if (!canSendRealMoney(m.id, s)) parts.push(`${moneyGapText(m.id, s)}，不能轉帳、發紅包或代付請求給${who}`);
+    // 她寫的補充放這位成員的最後：可能有好幾行，前面幾項才不會被隔開
+    const note = memberWorldNote(m, who, ch);
+    if (note) parts.push(note);
     if (parts.length) lines.push(`${m.name}：${parts.join("；")}`);
   }
   // 使用者自己的所在地與天氣（私聊一直有，群聊以前只列成員）；群聊不帶即時定位，只用設定的城市
@@ -351,10 +362,11 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
 }
 
 /** 群聊：列出本體成員（是 AI 本人、目前模型），沒有本體成員就回空。 */
-export function buildAiSelfGroupBlock(members: Array<{ id: string; name: string }>): string {
+export function buildAiSelfGroupBlock(members: Array<{ id: string; name: string }>, userName = "對方"): string {
   const lines = members
     .filter(m => isAiSelfCharacter(m.id))
-    .map(m => `${m.name}：是 AI 本人，目前模型是 ${resolveAiSelfModelName(m.id) || "未知"}；不寫實體動作、不編造行程，只用手機說話；給不了真的錢，不轉帳、不發紅包`);
+    .map(m => ({ ...m, note: memberWorldNote(m, userName.trim() || "對方") }))
+    .map(m => `${m.name}：是 AI 本人，目前模型是 ${resolveAiSelfModelName(m.id) || "未知"}；不寫實體動作、不編造行程，只用手機說話；給不了真的錢，不轉帳、不發紅包${m.note ? `；${m.note}` : ""}`);
   return lines.length ? `### 本體\n${lines.map(l => `- ${l}`).join("\n")}` : "";
 }
 

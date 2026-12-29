@@ -12,6 +12,7 @@ import * as context from "../../lib/mascot-context";
 import * as events from "../../lib/mascot-events";
 import * as state from "../../lib/mascot-state";
 import { executeMascotToolCall } from "../../lib/mascot-tools";
+import * as realWorld from "../../lib/real-world/types";
 import { mountFile } from "./helpers/mount-file";
 
 type Rec = Record<string, any>;
@@ -31,7 +32,7 @@ const card = (over: Partial<Character> = {}): Character => ({ ...createCharacter
 /** 角色編輯畫面：真的頁面狀態，畫面以外的模組都是空的 */
 function editor(char = card(), existing = true) {
     const screen = mountFile("components/phone-character-app.tsx", "CharArchiveView", {
-        "@/lib/character-storage": store, "@/lib/character-time": time, "@/lib/mascot-events": events, "@/lib/mascot-context": context,
+        "@/lib/real-world/types": realWorld, "@/lib/character-storage": store, "@/lib/character-time": time, "@/lib/mascot-events": events, "@/lib/mascot-context": context,
         "@/components/character/signature-field": { useSignatureDraft: () => ({ dirty: false, value: {} }) },
         "@/components/character/character-home": { usePortraitFly: () => null, portraitStyle: () => ({}), Portrait: "Portrait" },
     }, { window: Object.assign(new EventTarget(), { innerWidth: 390, innerHeight: 840 }) });

@@ -33,6 +33,7 @@ import { MacroEngine } from "./macro-engine";
 import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
 import { STORY_HABIT_LINE } from "./story-meet";
+import { storyWorldNote } from "./real-world/relationship";
 import { currentSummary, foldDroppedTurns, keptWords, storyTurnNotes } from "./story-continuity";
 import { buildStoryFilePrompt, extractStoryExtras, type StoryExtras, type StoryFileEdit, type StoryFileItem } from "./story-file";
 import { buildStoryWorldPrompt, extractStoryWorld, type StoryWorldEdit, type StoryWorldItem, type StoryWorldOp } from "./story-world";
@@ -469,6 +470,9 @@ async function buildStoryPromptMessages(
       role: "system",
       content: `# 多人見面劇情\n當前場景共有以下角色：\n${roster}\n請讓每個角色保持各自人設、稱呼和行動邏輯，按場景自然分配對白與反應；不要把多人合併成同一個說話者，也不要代替使用者決定行動。`,
     });
+    // 主角色那份組裝時已經帶了；其他在場的各寫各的
+    const otherNotes = others.map((item) => storyWorldNote(item.id, item.name, userIdentity?.name?.trim() || "對方")).filter(Boolean);
+    if (otherNotes.length) messages.push({ role: "system", content: `# 其他在場角色的世界觀補充\n${otherNotes.map((note) => `- ${note}`).join("\n")}` });
     const otherText = formatOtherCharacterMemories(otherMemories);
     if (otherText) messages.push({ role: "system", content: otherText });
     const rested = restedBlock(participantCharacters, userIdentity?.name ?? "使用者", latestOwnWords(historyMessages));

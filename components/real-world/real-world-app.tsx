@@ -9,7 +9,7 @@ import { useHomeGlass } from "@/components/ui/use-home-glass";
 import { Toggle } from "@/components/ui/form";
 import { loadCharacters, saveCharacters } from "@/lib/character-storage";
 import { hasCustomOrder, orderCharacters } from "@/lib/character-view";
-import { MEET_OPTIONS, RELATION_OPTIONS, defaultMeetModeForView } from "@/lib/real-world/relationship";
+import { RELATION_OPTIONS } from "@/lib/real-world/relationship";
 import { getMostRecentCharacterId } from "@/lib/recent-character";
 import { consumeCharacterDeepLink } from "@/lib/character-deeplink";
 import {
@@ -18,13 +18,14 @@ import {
   saveRealWorldSettings,
   REAL_WORLD_UPDATED_EVENT,
   WORLD_VIEWS,
+  worldViewValueOf,
   type RealWorldCharacter,
   type RealWorldSettings,
   type UserRhythmMode,
-  type WorldView,
 } from "@/lib/real-world/types";
 import { getAiSelfModelState } from "@/lib/real-world/ai-self-model";
 import { SelfProfileCard, ToneSamplesCard } from "./self-profile-cards";
+import { MeetFields, WorldViewFields } from "./world-view-fields";
 import { readGeoCache, refreshRealWorldWeather } from "@/lib/real-world/weather";
 import { KnowPage, MyLocationCard, PrivacyCard, RwLink, useHereText, ZonesPage } from "./where-pages";
 import { myWeather, WeatherPage } from "./weather-page";
@@ -191,14 +192,7 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
         <div ref={bodyRef} className="rw-body">
           <div className="rw-card">
             <h3 className="rw-title">世界觀</h3>
-            <div className="rw-views">
-              {WORLD_VIEWS.map(v => (
-                <button key={v.id} type="button" className="rw-view" aria-pressed={cfg.worldView === v.id} onClick={() => updateChar(openChar.id, { worldView: v.id as WorldView })}>
-                  <span className="rw-view-name">{v.label}</span>
-                  <span className="rw-view-desc">{v.desc}</span>
-                </button>
-              ))}
-            </div>
+            <WorldViewFields value={worldViewValueOf(openChar.id, settings)} onChange={patch => updateChar(openChar.id, patch)} />
           </div>
           <div className="rw-card">
             <h3 className="rw-title">他在哪裡</h3>
@@ -228,31 +222,7 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
           )}
           <div className="rw-card">
             <h3 className="rw-title">能不能見面</h3>
-            {cfg.worldView === "ai_self" ? (
-              <p className="rw-hint">本體只能透過手機相處，不能見面</p>
-            ) : (
-              <>
-                {!cfg.meetMode && (cfg.worldView === "parallel" || cfg.worldView === "aware_fiction") && (
-                  <p className="rw-hint">還沒選：目前當作不能見面，請選一個</p>
-                )}
-                <div className="rw-views">
-                  {MEET_OPTIONS.map(o => {
-                    const on = (cfg.meetMode || defaultMeetModeForView(cfg.worldView)) === o.id && (cfg.meetMode !== "" || cfg.worldView !== "parallel" && cfg.worldView !== "aware_fiction");
-                    return (
-                      <button key={o.id} type="button" className="rw-view" aria-pressed={on} onClick={() => updateChar(openChar.id, { meetMode: o.id })}>
-                        <span className="rw-view-name">{o.label}</span>
-                        <span className="rw-view-desc">{o.desc}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {cfg.meetMode === "special" && (
-                  <div className="rw-field">
-                    <input className="rw-input" value={cfg.meetNote} maxLength={100} placeholder="例：只能在夢裡見面" onChange={e => updateChar(openChar.id, { meetNote: e.target.value })} />
-                  </div>
-                )}
-              </>
-            )}
+            <MeetFields value={worldViewValueOf(openChar.id, settings)} onChange={patch => updateChar(openChar.id, patch)} />
           </div>
           <div className="rw-card">
             <h3 className="rw-title">你們的關係</h3>

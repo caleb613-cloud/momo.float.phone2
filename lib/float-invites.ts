@@ -68,9 +68,9 @@ function pickInviteKind(characterId: string): { kind: "inperson" | "online" | "s
   const m = getMeetMode(characterId);
   if (m.mode === "no") return { kind: "online", note: "" };
   if (m.mode === "sometimes") return { kind: Math.random() < INVITE_IN_PERSON_CHANCE_SOMETIMES ? "inperson" : "online", note: "" };
-  if (m.mode === "special" && m.note) return { kind: "special", note: m.note };
-  // 平行世界、知道自己是角色又沒另選見面方式：跟私聊的見面卡同一套，不約出門
+  // 平行世界、知道自己是角色，沒選見面方式或選了特殊方式：跟私聊的見面卡同一套，不約出門
   if (!meetingInviteAllowed(characterId)) return { kind: "online", note: "" };
+  if (m.mode === "special" && m.note) return { kind: "special", note: m.note };
   return { kind: "inperson", note: "" };
 }
 
@@ -79,8 +79,8 @@ export function inviteWayText(characterId: string): string {
   const { mode, note } = getMeetMode(characterId);
   if (mode === "no") return "約你一起做線上的事，像視訊、看同一部片，白天才會開口";
   if (mode === "sometimes") return "有時約見面，有時約線上的事，白天才會開口";
-  if (mode === "special" && note) return "照你們能見面的方式約，白天才會開口";
   if (!meetingInviteAllowed(characterId)) return "約你一起做線上的事，像視訊、看同一部片，白天才會開口";
+  if (mode === "special" && note) return "照你們能見面的方式約，白天才會開口";
   return "約你出門，白天才會開口";
 }
 
