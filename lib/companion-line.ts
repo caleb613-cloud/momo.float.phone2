@@ -1,6 +1,6 @@
 // lib/companion-line.ts — 記帳、背單字共用：用角色的對話綁定一次性生成短句，失敗回 null。
 import { toneAfter, writtenChinese } from "./tone-rule";
-import { plainTalkAndRested } from "./rested-topics";
+import { shortTalkAndRested } from "./rested-topics";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
@@ -51,7 +51,7 @@ export async function generateCompanionText(
     exampleDialogueSection(character, userName),
     context?.(userName) ?? "",
     situation(userName),
-    plainTalkAndRested(characterId, userName, [userPrompt, situation(userName)]),
+    shortTalkAndRested(characterId, userName, [userPrompt, situation(userName)]),
     `用你自己的口吻，${writtenChinese()}，不超過 ${maxChars} 個字，不要引號、不要動作描寫、不要多餘說明。`,
   );
   try {

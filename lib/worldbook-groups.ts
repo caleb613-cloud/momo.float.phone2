@@ -100,6 +100,12 @@ export const hiddenEntriesKey = (books: readonly WorldBookConfig[]): string =>
 export const HIDDEN_ENTRIES_CHANGED_EVENT = "worldbook-hidden-entries-changed";
 
 /** 送給模型前一律先過這裡：拿掉整本關閉、所在分組關閉的書，和「他還不知道」的條目。沒有要拿的就回傳原陣列，不多配置。 */
+/** 每個人都綁了的那幾本 */
+export function sharedBooks<T extends { id: string }>(perPerson: readonly (readonly T[])[]): T[] {
+    const [first = [], ...rest] = perPerson;
+    return first.filter(book => rest.every(books => books.some(item => item.id === book.id)));
+}
+
 export function filterActiveWorldBooks<T extends Pick<WorldBookConfig, "enabled" | "groupId"> & { entries?: WorldBookConfig["entries"] }>(
     books: T[],
     groups: WorldBookGroup[] = loadWorldBookGroups(),

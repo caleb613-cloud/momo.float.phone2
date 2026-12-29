@@ -254,7 +254,7 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
     letterLengthRule(userName, 150, 500),
     APP_NO_INVENTED_HISTORY_RULE,
     plainTalkAndRested(characterId, userName, [userNote ?? ""]),
-    houseProse("first", appWorldBooks(characterId, "letters")),
+    houseProse("first", appWorldBooks(characterId, "letters"), { scenes: ["other_apps"] }),
     writingMomentRule(new Date(), characterLetterZone(characterId), userName),
     `今天（${userName}那邊）是 ${today}。請依信的內容自己挑一個寄達日，必須在今天起 3 天到 1 年之間，挑得有道理（例如一個之後的節點、或剛好想起這封信的時候）。`,
     "輸出格式嚴格如下，不要加任何其他說明或程式碼框：",
@@ -455,7 +455,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, wri
     letterLengthRule(userName, 100, 400),
     APP_NO_INVENTED_HISTORY_RULE,
     plainTalkAndRested(letter.characterId, userName, [letter.body]),
-    houseProse("first", appWorldBooks(letter.characterId, "letters")),
+    houseProse("first", appWorldBooks(letter.characterId, "letters"), { scenes: ["other_apps"] }),
     "只輸出回信正文，不要標題、不要說明、不要程式碼框。",
     appRealWorldSection({
       characterId: letter.characterId,
