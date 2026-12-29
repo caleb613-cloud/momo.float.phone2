@@ -16,7 +16,7 @@
   --adv-moss-line: rgb(208 198 146 / 62%);
   --adv-roll-fg: var(--adv-wood-fg);
   --adv-dice: linear-gradient(145deg, #ead9b6, #cfb58a);
-  --adv-paper-image: url("/art/map/sheet.webp");
+  --adv-paper-image: url("/art/map/sheet-flat.webp");
   --adv-page-paper: var(--parch-solid) var(--adv-paper-image) 62% 30% / 150% auto;
   /* 底部可以按到的東西離螢幕最底至少 34px；鍵盤打開 --home-bar 變 0 時也是 0 */
   --adv-bar: max(var(--home-bar, 0px), min(34px, var(--home-bar, 0px) * 2));
