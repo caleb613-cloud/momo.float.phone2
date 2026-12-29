@@ -91,6 +91,27 @@ export const PREV_PROACTIVE_OPEN_RULE =
 // 主動訊息要有個具體由頭，不然容易變成每次都一樣的「在幹嘛」「想你了」
 export const PROACTIVE_OPEN_RULE =
   "如果主動發訊息，內容要像你自然想起TA後主動開口。怎麼開口、用什麼語氣，照人設和你們的關係，用你自己的方式；可以關心、分享近況、邀請繼續聊天，或任何符合你性格的主動開場。開口要有個具體的由頭：你這段時間遇到的事、TA最近要記得的事、上次沒聊完的話題，或此刻想到的一件小事；不要只丟一句空泛的「在幹嘛」「想你了」，想念也要說得出為什麼想起TA。";
+
+// 主動找她的四種（固定時間、冷場重連、稍後聯絡、追發）：隔多久寫成背景；內容那行後面接同一段限制。舊原文整行比對才換，她改過的不動
+export const PREV_PROACTIVE_GAP_LINE =
+  "{{user}} 上一條訊息已經是約 {{timedWakeElapsedMinutes}} 分鐘前。現在請根據你的性格、你們的關係、最近聊天上下文和當前時間，決定要不要主動發訊息。";
+export const PROACTIVE_GAP_LINE =
+  "現在請根據你的性格、你們的關係、最近聊天上下文和當前時間，決定要不要主動發訊息。（背景，只用來判斷時段：{{user}} 上一條訊息約 {{timedWakeElapsedMinutes}} 分鐘前。）";
+export const PREV_FOLLOW_UP_GAP_LINE =
+  "你已經在未收到{{user}}回覆的情況下主動傳送了{{count}}條訊息。距你上次發訊息已過{{delay}}秒。請根據{{char}}的性格決定是靜默還是繼續發訊息。";
+export const FOLLOW_UP_GAP_LINE =
+  "請根據{{char}}的性格決定是靜默還是繼續發訊息。（背景，只用來判斷時段：你已主動傳送{{count}}條訊息，距上次{{delay}}秒，{{user}}還沒回。）";
+export const PROACTIVE_LIMITS = [
+  "禁止拿{{user}}沒回、隔了多久當話題，禁止猜{{user}}為什麼沒回；{{user}}說過要去做的事可以問。",
+  "一次只講一件事；可以只有一則、可以很短、可以沒有句號、沒說完也行。禁止固定則數和固定結構，禁止照完整示例的則數和順序；另外寫明則數範圍時照那裡。",
+  "說自己在做什麼要跟「當前正在進行的日程」一致，沒有日程才看「此刻」；禁止同一次說兩件衝突的事。",
+  "能不能見面照設定；設定寫不能見面，或寫了條件而現在沒達到時，禁止說去接{{user}}、去找{{user}}或當面見。",
+].join("");
+export const PREV_PROACTIVE_CONTENT_LINES = [
+  "內容必須自然，符合你的角色狀態和你們當前關係，並遵循chat_output_format的格式。",
+  "如果傳送訊息，內容必須自然，遵循chat_output_format的格式，不要機械複述當時的想法。",
+  "如果繼續發訊息，內容應該自然，遵循chat_output_format的格式，不要重複之前說過的話。",
+] as const;
 export const LEGACY_PERIOD_CARE_RULE = "不要爹味說教，不要醫療診斷，不要誇張恐嚇。";
 export const PERIOD_CARE_RULE = "不要爹味說教，不要醫療診斷，不要誇張恐嚇。語氣和親近程度照人設和你們的關係，不要預設是情侶。";
 export const LEGACY_NOTES_ROMANCE_RULE = "- 可以有少量曖昧、剋制、自我整理式表達，但不要寫成長文";
@@ -106,6 +127,11 @@ export function adaptFactoryTone(content: string): string {
   if (next.includes(LEGACY_PROACTIVE_OPEN_RULE)) next = next.split(LEGACY_PROACTIVE_OPEN_RULE).join(PROACTIVE_OPEN_RULE);
   // 上一版出廠原文（還沒有「具體由頭」那句）：整句逐字比對才換；新版是它的延長，已換過的不會再套
   if (next.includes(PREV_PROACTIVE_OPEN_RULE) && !next.includes(PROACTIVE_OPEN_RULE)) next = next.split(PREV_PROACTIVE_OPEN_RULE).join(PROACTIVE_OPEN_RULE);
+  if (/<(?:proactive_wake|idle_reconnect|timed_wake|follow_up)_instruction>/.test(next)) {
+    next = swapWholeLines(next, PREV_PROACTIVE_GAP_LINE, PROACTIVE_GAP_LINE);
+    next = swapWholeLines(next, PREV_FOLLOW_UP_GAP_LINE, FOLLOW_UP_GAP_LINE);
+    for (const line of PREV_PROACTIVE_CONTENT_LINES) next = swapWholeLines(next, line, line + PROACTIVE_LIMITS);
+  }
   if (next.includes("<period_care_instruction>") && next.includes(LEGACY_PERIOD_CARE_RULE) && !next.includes(PERIOD_CARE_RULE)) {
     next = next.replace(LEGACY_PERIOD_CARE_RULE, () => PERIOD_CARE_RULE);
   }

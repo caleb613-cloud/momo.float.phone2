@@ -12,7 +12,7 @@ import { NOTES_CONTENT_LINES } from "./no-copy-rule";
 import { ANNOTATION_REACT_RULE, DISCUSS_FOCUS_LINE } from "./reading-mood";
 import { GROUP_MOMENTS_PHOTO_RULE, GROUP_PHOTO_FORMAT, MOMENTS_ACTION_PHOTO_RULE, MOMENTS_PHOTO_RULE, PRIVATE_PHOTO_FORMAT } from "./preset-factory-compat";
 import { GROUP_VOICE_FORMAT, PRIVATE_VOICE_FORMAT, STORY_DIALOGUE_LINE, VN_DIALOGUE_LINE } from "./preset-factory-compat";
-import { CHAT_IMMERSION_LINE, CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_TIMING_RULE, CHAT_FULL_EXAMPLE, CHAT_STYLE_RULE, CHAT_HUMAN_FEEL_RULE, CHAT_OWN_PACE_RULE, CHAT_NO_EMPTY_WORDS_RULE, CHAT_NO_CATCHPHRASE_RULE, CHAT_NICKNAME_RULE, PROACTIVE_OPEN_RULE, PERIOD_CARE_RULE, NOTES_ROMANCE_RULE } from "./chat-alive";
+import { FOLLOW_UP_GAP_LINE, PREV_PROACTIVE_CONTENT_LINES, PROACTIVE_GAP_LINE, PROACTIVE_LIMITS, CHAT_IMMERSION_LINE, CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_TIMING_RULE, CHAT_FULL_EXAMPLE, CHAT_STYLE_RULE, CHAT_HUMAN_FEEL_RULE, CHAT_OWN_PACE_RULE, CHAT_NO_EMPTY_WORDS_RULE, CHAT_NO_CATCHPHRASE_RULE, CHAT_NICKNAME_RULE, PROACTIVE_OPEN_RULE, PERIOD_CARE_RULE, NOTES_ROMANCE_RULE } from "./chat-alive";
 
 export const BUILTIN_PRESET_ID = "builtin_default_v1";
 export const BUILTIN_PRESET_VERSION = 266; // 升版本會用出廠內容重寫使用者的內建預設副本（自定義會丟），非必要不升
@@ -551,8 +551,8 @@ export function createBuiltinPreset(): PresetConfig {
                 content: [
                     "<follow_up_instruction>",
                     "{{timeContext}}",
-                    "你已經在未收到{{user}}回覆的情況下主動傳送了{{count}}條訊息。距你上次發訊息已過{{delay}}秒。請根據{{char}}的性格決定是靜默還是繼續發訊息。",
-                    "如果繼續發訊息，內容應該自然，遵循chat_output_format的格式，不要重複之前說過的話。",
+                    FOLLOW_UP_GAP_LINE,
+                    PREV_PROACTIVE_CONTENT_LINES[2] + PROACTIVE_LIMITS,
                     "{{statusRegionExampleLine}}",
                     "</follow_up_instruction>",
                 ].join("\n"),
@@ -569,7 +569,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "<timed_wake_instruction>",
                     "{{timeContext}}",
                     "到了你之前打算主動找 {{user}} 的時間點（約 {{timedWakeElapsedMinutes}} 分鐘前你這麼決定的）——你當時想著：“{{timedWakeIntent}}”。這不是睡醒，而是你之前約好這會兒主動聯絡。現在你可以主動發訊息，或先按住不發。",
-                    "如果傳送訊息，內容必須自然，遵循chat_output_format的格式，不要機械複述當時的想法。",
+                    PREV_PROACTIVE_CONTENT_LINES[1] + PROACTIVE_LIMITS,
                     "{{statusRegionExampleLine}}",
                     "</timed_wake_instruction>",
                 ].join("\n"),
@@ -585,9 +585,9 @@ export function createBuiltinPreset(): PresetConfig {
                 content: [
                     "<proactive_wake_instruction>",
                     "{{timeContext}}",
-                    "{{user}} 上一條訊息已經是約 {{timedWakeElapsedMinutes}} 分鐘前。現在請根據你的性格、你們的關係、最近聊天上下文和當前時間，決定要不要主動發訊息。",
+                    PROACTIVE_GAP_LINE,
                     PROACTIVE_OPEN_RULE,
-                    "內容必須自然，符合你的角色狀態和你們當前關係，並遵循chat_output_format的格式。",
+                    PREV_PROACTIVE_CONTENT_LINES[0] + PROACTIVE_LIMITS,
                     "{{statusRegionExampleLine}}",
                     "</proactive_wake_instruction>",
                 ].join("\n"),
@@ -603,9 +603,9 @@ export function createBuiltinPreset(): PresetConfig {
                 content: [
                     "<idle_reconnect_instruction>",
                     "{{timeContext}}",
-                    "{{user}} 上一條訊息已經是約 {{timedWakeElapsedMinutes}} 分鐘前。現在請根據你的性格、你們的關係、最近聊天上下文和當前時間，決定要不要主動發訊息。",
+                    PROACTIVE_GAP_LINE,
                     PROACTIVE_OPEN_RULE,
-                    "內容必須自然，符合你的角色狀態和你們當前關係，並遵循chat_output_format的格式。",
+                    PREV_PROACTIVE_CONTENT_LINES[0] + PROACTIVE_LIMITS,
                     "{{statusRegionExampleLine}}",
                     "</idle_reconnect_instruction>",
                 ].join("\n"),

@@ -125,6 +125,7 @@ import { stripFeelingMark } from "./feeling-mark";
 import { buildLiveNowPromptLine } from "./now-moment";
 import { simulatesTyping } from "./typing-speed";
 import { buildReplyCountRule } from "./reply-count";
+import { usedOpeningsText } from "./proactive-openings";
 import { buildOpenerHint, buildRhythmHint } from "./chat-rhythm";
 import { todayLines } from "./date-anchors";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
@@ -2214,7 +2215,7 @@ export function buildPrivateChatRealWorldParts(input: {
 export type PrivateChatTailKey =
     | "blacklist" | "meetingInvite" | "remark" | "realWorld" | "pins" | "offlineReminder"
     | "now" | "innerCarry" | "innerRule" | "goals" | "wallet" | "mood" | "offlineBridge"
-    | "rhythm" | "opener" | "followUp" | "proactiveFollowUp" | "hisLetter" | "restedTopics" | "corrections" | "personaAnchor";
+    | "rhythm" | "opener" | "followUp" | "proactiveFollowUp" | "usedOpenings" | "hisLetter" | "restedTopics" | "corrections" | "personaAnchor";
 
 /** 會隨「現在」或最新幾則聊天改變的段落：微信雲端回覆不能在同步那一刻寫死，改成到點再挑對應時段的版本。 */
 export const PRIVATE_CHAT_TAIL_TIMED_KEYS: readonly PrivateChatTailKey[] = ["now", "innerCarry", "mood", "offlineBridge", "opener", "followUp"];
@@ -2491,6 +2492,12 @@ export function renderPrivateChatTailSection(
             const proactiveFollowUp = buildProactiveFollowUpLine(historyForPrompt, userName, now.getTime(), ctx.pins ?? "");
             return proactiveFollowUp ? quiet(proactiveFollowUp) : [];
         }
+        case "usedOpenings": {
+            // 他前幾次先開口的第一則：讓他換個樣子。她說過不要提的字不再貼一次
+            if (!ctx.proactiveTurn || ctx.groupAftertalk) return [];
+            const used = usedOpeningsText(historyForPrompt, text => restedFor(ctx).some(item => text.includes(item.word)));
+            return used ? [used] : [];
+        }
         case "hisLetter": {
             if (!ctx.mayWriteLetter || ctx.proactiveTurn || ctx.isCall) return [];
             const offer = hisLetterOffer(character.id, userName, {
@@ -2578,6 +2585,7 @@ export function appendPrivateChatTail(
         try {
             emit("followUp");
             emit("proactiveFollowUp");
+            emit("usedOpenings");
         } catch { /* 接續提示失敗不影響回覆 */ }
         try {
             emit("hisLetter");
@@ -2903,6 +2911,9 @@ export async function buildChatPromptMessages(
     if (proactiveTurn) markScheduleNotUser(llmMessages, userIdentity?.name?.trim() || "對方");
     if (options?.paceMarks && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {
         if (simulatesTyping(session.id)) llmMessages.push({ role: "system", content: buildPaceRule(character.name) });
+    }
+    // 則數範圍：雲端代發的主動訊息收不到快慢標記，但她設的則數一樣要照
+    if ((options?.paceMarks || proactiveTurn) && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {
         const countRule = buildReplyCountRule(session.id);
         if (countRule) llmMessages.push({ role: "system", content: countRule });
     }

@@ -49,6 +49,7 @@ async function saveSegment(sessionId: string, segment: Segment, createdAt: numbe
             responseBatchId: batch?.id,
             senderCharacterId: segment.senderCharacterId,
             senderName: segment.senderName,
+            ...(batch?.proactiveId ? { proactiveId: batch.proactiveId } : {}),
         });
         return;
     }
@@ -75,6 +76,7 @@ async function saveSegment(sessionId: string, segment: Segment, createdAt: numbe
             senderCharacterId: segment.senderCharacterId,
             senderName: segment.senderName,
             ...(batch?.followUpIndex ? { followUpIndex: batch.followUpIndex } : {}),
+            ...(batch?.proactiveId ? { proactiveId: batch.proactiveId } : {}),
         });
     });
 }

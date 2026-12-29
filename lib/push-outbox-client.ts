@@ -63,6 +63,12 @@ export function seenByCloud(messages: ChatMessage[], at: string): ChatMessage[] 
     return Number.isFinite(until) ? messages.filter(m => !(Date.parse(m.createdAt) > until)) : messages;
 }
 
+/** 雲端代發的固定時間、冷場重連、稍後聯絡：照掛單時的種類認，標成他先開口的那一次。追發看 followUpIndex；認不出來的不標 */
+export function cloudProactiveId(entry: { id: string; trigger_key: string | null; meta?: unknown }): string | undefined {
+    return /^(?:idle|timedwake):/.test(entry.trigger_key ?? "") || (entry.meta as { idleReconnect?: { ruleId?: string } } | null)?.idleReconnect?.ruleId
+        ? `outbox_${entry.id}` : undefined;
+}
+
 function clearTimedWakeIfHandled(triggerKey: string | null): void {
     const timedWakeId = getTimedWakeIdFromTriggerKey(triggerKey);
     if (timedWakeId) removeTimedWakeSchedule(timedWakeId);
@@ -359,7 +365,7 @@ async function consumeServerOutboxPass(options?: ConsumeOptions): Promise<void> 
                         meta.prevCount ?? 0,
                         followUpIndex,
                         seenByCloud(existingMessages, typeof meta.armAt === "string" ? meta.armAt : entry.created_at),
-                        { silent: options?.silent !== false, responseBatchId, ...(shortcutMarker ? { shortcutMarker } : {}) },
+                        { silent: options?.silent !== false, responseBatchId, proactiveId: cloudProactiveId(entry), ...(shortcutMarker ? { shortcutMarker } : {}) },
                     );
                     settleSessionMemory(sessionId);
                     if (hasVisible && newCount < 10) scheduleFollowUp(sessionId, newCount, stateValues);

@@ -77,7 +77,7 @@ test("主動路徑：角色卡、常駐世界書、核心記憶、便利貼（�
 test("冷場重連、固定時間：寫出她多久沒說話；開口要有具體由頭，不是空泛的「在幹嘛」「想你了」", async () => {
     for (const name of ["冷場重連", "固定時間"] as const) {
         const text = all(await proactive(name, EVENING));
-        assert.ok(text.includes("上一條訊息已經是約 300 分鐘前"), name);
+        assert.ok(text.includes("上一條訊息約 300 分鐘前"), name);
         assert.ok(text.includes("具體的由頭"), `${name}：主動開口規則有新那句`);
         assert.ok(text.includes("不要只丟一句空泛的「在幹嘛」「想你了」"), name);
     }
