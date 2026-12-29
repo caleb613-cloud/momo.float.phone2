@@ -563,6 +563,8 @@ async function fireFollowUp(sched: { sessionId: string; count: number; delaySec?
         const annotatedMessages: ChatMessage[] = [];
         let currentRound = 0;
         for (const [index, msg] of latestMessages.entries()) {
+            // 對方回過話就重新算第幾次追問
+            if (msg.role === "user") currentRound = 0;
             // When we encounter a new follow-up round, insert a marker
             if (msg.role === "assistant" && msg.followUpIndex && msg.followUpIndex > currentRound) {
                 currentRound = msg.followUpIndex;

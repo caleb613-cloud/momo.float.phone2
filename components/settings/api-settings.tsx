@@ -254,9 +254,9 @@ export function ApiSettings() {
             let modelNames: string[] = [];
             if (isGoogleNative && Array.isArray(data?.models)) {
                 // Gemini 原生：name 可能是 "models/gemini-2.5-pro" 或純名字
-                modelNames = data.models.map((m: { name: string }) => (m.name || "").replace(/^models\//, ""));
+                modelNames = data.models.map((m: { name?: string } | null) => (m?.name || "").replace(/^models\//, ""));
             } else if (Array.isArray(data?.data)) {
-                modelNames = data.data.map((m: { id: string }) => m.id);
+                modelNames = data.data.map((m: { id: string } | null) => m?.id ?? "");
             } else {
                 throw new Error("服務商沒有給模型清單，直接輸入模型名稱就好");
             }
@@ -284,6 +284,8 @@ export function ApiSettings() {
             return;
         }
 
+        // 儲存時會去掉模型名稱前後的空白：測的要跟存的一樣
+        const asSaved = { ...config, defaultModel: config.defaultModel.trim() };
         setIsTesting(prev => ({ ...prev, [config.id]: true }));
         setTestResult(prev => ({ ...prev, [config.id]: { success: false, message: "" } }));
 
@@ -291,7 +293,7 @@ export function ApiSettings() {
             // 向量模型配置：測 /embeddings 端點。原來一律測 /chat/completions，
             // 導致 embedding 配置永遠 404「測試失敗」。
             if (isEmbeddingModelName(config.defaultModel)) {
-                const embedding = await generateEmbedding("你好", config, { throwOnError: true });
+                const embedding = await generateEmbedding("你好", asSaved, { throwOnError: true });
                 if (!embedding) throw new Error("模型沒給向量資料，確認這是不是向量模型");
                 if (!stillSame(config, true)) return;
                 setTestResult(prev => ({
@@ -301,7 +303,7 @@ export function ApiSettings() {
                 return;
             }
             const result = await simpleLLMCall(
-                config,
+                asSaved,
                 [{ role: "user", content: "你好" }],
                 // Cap (not spend): reasoning models (deepseek-reasoner / gemini-pro 等) burn
                 // tokens on hidden reasoning first, so a tiny cap leaves the visible

@@ -125,3 +125,16 @@ test("同名的兩個人都掛著這本書：看得出有兩位", () => {
     const names = new Map([["a", "小晴"], ["b", "小晴"], ["c", "周遠"]]);
     assert.deepEqual(shelf.labelBindings([{ characterId: "a" }, { characterId: "b" }, { characterId: "c" }, { characterId: "a" }], names), ["小晴（2 位同名）", "周遠"]);
 });
+
+test("加掛世界書：還沒選書時說照讀角色預設的，選了才說不讀", async () => {
+    const page = await rules({ globalDefaults: { apiConfigId: "a" }, characterBindings: [{ characterId: "c", defaults: { worldBookIds: ["甲"] }, appOverrides: {} }] }, { character: "c" });
+    page.named(`${types.CONTENT_APP_LABELS.chat} App 設定`)!.props.onClick(); page.press("世界書");
+    assert.match(page.text(), /照讀角色預設的世界書/); assert.doesNotMatch(page.text(), /角色預設的世界書不讀/); assert.deepEqual(store.resolveBinding(page.read(), "c", "chat").worldBookIds, ["甲"]);
+    page.press("乙"); assert.match(page.text(), /角色預設的世界書不讀/); assert.deepEqual(store.resolveBinding(page.read(), "c", "chat").worldBookIds, ["乙"]);
+});
+
+test("身份頭像：選了圖還在讀時貼上網址，慢的那張不蓋回來", async () => {
+    const page = identities([person("甲")]); page.press("編輯 甲"); const slow = page.pick();
+    page.draw().find(node => node.props.placeholder === "或貼上圖片網址...")!.props.onChange({ target: { value: "https://new.invalid/a.png" } });
+    page.readers[0].onload(); await slow; page.press("儲存"); assert.equal(store.loadUserIdentities()[0].avatarUrl, "https://new.invalid/a.png");
+});

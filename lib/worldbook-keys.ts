@@ -2,9 +2,16 @@
 export function splitRegexKeys(raw: string): string[] {
   const parts = [""];
   let depth = 0;
+  let inSet = false; // [ ] 裡面的括號只是字，不算開合
   for (let i = 0; i < raw.length; i += 1) {
     const char = raw[i];
     if (char === "\\") { parts[parts.length - 1] += char + (raw[i += 1] ?? ""); continue; }
+    if (inSet) {
+      if (char === "]") { inSet = false; depth -= 1; }
+      parts[parts.length - 1] += char;
+      continue;
+    }
+    if (char === "[") inSet = true;
     if ("([{".includes(char)) depth += 1;
     else if (")]}".includes(char)) depth -= 1;
     if (depth < 0) break;

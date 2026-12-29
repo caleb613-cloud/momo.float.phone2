@@ -219,7 +219,7 @@ export function UserIdentitySettings() {
                                                     input.onchange = async () => {
                                                         const file = input.files?.[0];
                                                         if (!file) return;
-                                                        const turn = editTurnRef.current;
+                                                        const turn = ++editTurnRef.current;
                                                         try {
                                                             const dataUrl = await fileToDataUrl(file);
                                                             if (turn === editTurnRef.current) updateIdentity(identity.id, { avatarUrl: dataUrl });
@@ -250,7 +250,7 @@ export function UserIdentitySettings() {
                                                 <Input
                                                     type="text"
                                                     value={identity.avatarUrl?.startsWith("data:") ? "" : (identity.avatarUrl || "")}
-                                                    onChange={(e) => updateIdentity(identity.id, { avatarUrl: e.target.value })}
+                                                    onChange={(e) => { editTurnRef.current += 1; /* 還在讀的那張圖不要了 */ updateIdentity(identity.id, { avatarUrl: e.target.value }); }}
                                                     placeholder="或貼上圖片網址..."
                                                     className="flex-1 ts-12 px-[10px] py-[6px]"
                                                 />

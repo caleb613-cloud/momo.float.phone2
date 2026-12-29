@@ -46,6 +46,7 @@ import {
     resolveUserIdentity,
 } from "./settings-storage";
 import { estimateTokens } from "./token-counter";
+import { retractedSeen } from "./retracted-messages";
 import { assemblePromptPayload, applyOutputRegex, getLastAssemblyBreakdown, type LLMMessage, type LLMContentPart } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { getStatusRegionConfig, resolveStatusRegionSection, resolveStatusRegionExampleLine, resolveStatusRegionComposition, resolveStatusRegionFullExample } from "./chat-status-region";
@@ -88,7 +89,7 @@ import { resolveContextRangeMode } from "./context-range";
 import { nextPaint } from "./next-paint";
 import { parseActionTags, dispatchActions } from "./action-parser";
 import { findEnabledToolForSchema, getEnabledTools, type EnabledTool } from "./tool-storage";
-import { formatToolsForPrompt, formatToolSchema, hasWebTools, WEB_BROWSING_RULES } from "./tool-prompt";
+import { formatToolsForPrompt, formatToolSchema, webBrowsingRules } from "./tool-prompt";
 import { parseToolCalls, parseToolFetches, executeToolCalls, formatToolResults } from "./tool-executor";
 import type { ToolCall, ToolResult } from "./tool-executor";
 import { getCustomStickerNames, getCustomStickerExample } from "./custom-sticker-storage";
@@ -398,10 +399,13 @@ function stripVisionPromptImageData(msg: ChatMessage): ChatMessage {
 export function applyVisionImagePromptLimit(history: ChatMessage[], limitValue: unknown): ChatMessage[] {
     const limit = normalizeVisionImagePromptLimit(limitValue);
     let remaining = limit;
+    const seen = history.some(msg => msg.isRetracted) ? retractedSeen(history) : null;
 
     for (let index = history.length - 1; index >= 0; index -= 1) {
         const msg = history[index];
         if (!isVisionPromptImageMessage(msg) || !hasVisionPromptImageData(msg)) continue;
+        // 他還沒看到就收回的那張不會送出去，不占名額
+        if (msg.isRetracted && !seen?.[index]) continue;
         if (remaining > 0) {
             remaining -= 1;
             continue;
@@ -2799,7 +2803,7 @@ export async function buildChatPromptMessages(
     const toolsPrompt = !toolsEnabled
         ? ""
         : usesNativeActions
-            ? (hasWebTools(enabledTools) ? WEB_BROWSING_RULES : "")
+            ? webBrowsingRules(enabledTools)
             : formatToolsForPrompt(enabledTools);
     const chatBilingualInstruction = !session.isGroup
         ? buildChatBilingualInstruction(session.bilingualTranslationEnabled !== false, "single", session.bilingualTranslationPrompt)
@@ -4010,6 +4014,8 @@ export async function previewPromptPayload(
         const annotated: ChatMessage[] = [];
         let currentRound = 0;
         for (const [index, msg] of history.entries()) {
+            // 對方回過話就重新算第幾次追問
+            if (msg.role === "user") currentRound = 0;
             if (msg.role === "assistant" && msg.followUpIndex && msg.followUpIndex > currentRound) {
                 currentRound = msg.followUpIndex;
                 const silenceSec = silenceBefore(history, index);
@@ -4071,6 +4077,8 @@ export async function previewPromptRequestSnapshot(
         const annotated: ChatMessage[] = [];
         let currentRound = 0;
         for (const [index, msg] of history.entries()) {
+            // 對方回過話就重新算第幾次追問
+            if (msg.role === "user") currentRound = 0;
             if (msg.role === "assistant" && msg.followUpIndex && msg.followUpIndex > currentRound) {
                 currentRound = msg.followUpIndex;
                 const silenceSec = silenceBefore(history, index);

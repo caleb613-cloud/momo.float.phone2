@@ -159,7 +159,8 @@ export function directMessageBody(msg: ChatMessage): string {
             const appName = msg.mediaData?.appName || "APP";
             const title = msg.mediaData?.appCardTitle || msg.mediaData?.label || "應用卡片";
             const body = msg.mediaData?.appCardBody || msg.mediaData?.appCardSummary || msg.content;
-            content = body ? `[${appName}卡片:${title}]${body}` : `[${appName}卡片:${title}]`;
+            // 卡片有指定給角色看的文字：跟聊天紀錄送的同一份
+            content = msg.mediaData?.appHistoryText?.trim() || (body ? `[${appName}卡片:${title}]${body}` : `[${appName}卡片:${title}]`);
         }
         else if (msg.mediaType === "voice_call" || msg.mediaType === "video_call") content = `[我發起了${msg.mediaType === "voice_call" ? "語音" : "影片"}通話]`;
         else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}]`;
@@ -551,7 +552,11 @@ export function loadNativeTimeline(
             let nonSystem = 0;
             let foundUser = false;
             let countedTokens = 0;
+            // 整理過的那段裡，補進來得晚、還沒整理的幾則（見 late-messages）：走到整理水位之後只挑這幾則
+            const unread = budgetStop && budgetStop.countAfter !== null ? lateMessageIds(characterId) : new Set<string>();
+            let onlyUnread = false;
             for (let i = messages.length - 1; i >= 0; i -= 1) {
+                if (onlyUnread && !unread.has(messages[i].id)) continue;
                 const total = entries.length - start;
                 if (directTail !== undefined) {
                     if (total >= directTail && nonSystem >= directTail && (!needsLastUser || foundUser)) break;
@@ -561,7 +566,11 @@ export function loadNativeTimeline(
                     const next = messages[i].createdAt;
                     const oldestKept = entries[entries.length - 1].timestamp;
                     if (next < oldestKept) {
-                        if (budgetStop.countAfter !== null && compareTime(next, budgetStop.countAfter) <= 0) break;
+                        if (budgetStop.countAfter !== null && compareTime(next, budgetStop.countAfter) <= 0) {
+                            if (unread.size === 0) break;
+                            onlyUnread = true;
+                            if (!unread.has(messages[i].id)) continue;
+                        }
                         if (countedTokens > budgetStop.tokens && (budgetStop.notAfter === undefined || next <= budgetStop.notAfter)) break;
                     }
                 }

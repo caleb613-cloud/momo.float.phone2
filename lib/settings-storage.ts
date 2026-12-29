@@ -686,6 +686,8 @@ function normalizeApiConfig(config: LegacyApiConfig): ApiConfig {
     delete rest.toolProtocol;
     return {
         ...(rest as ApiConfig),
+        // 很舊的設定沒有模型這一格：當成還沒選，不然打開編輯按儲存會出錯
+        defaultModel: typeof config.defaultModel === "string" ? config.defaultModel : "",
         enableNativeTools: typeof config.enableNativeTools === "boolean"
             ? config.enableNativeTools
             : true,

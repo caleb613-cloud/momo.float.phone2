@@ -40,9 +40,16 @@ function peopleBetween(text: string, names: VoiceNames): Who[] | null {
 /** 這句後面緊接著的旁白寫明是誰說的 */
 function saidBy(after: string, names: VoiceNames): Who | "other" | null {
     const clause = after.split(/[，。！？；…、,.!?;]/)[0];
-    if (!SAID.test(clause)) return null;
+    // 結尾是冒號：講的是下一句是誰說的
+    if (!SAID.test(clause) || /[：:]\s*$/.test(clause)) return null;
     const who = peopleIn(clause, names);
     return who ?? (HOW.test(clause.slice(0, SAID.exec(clause)!.index).trim()) ? null : "other");
+}
+
+/** 這句前面用冒號帶出來的是誰（「她說：」） */
+function ledBy(before: string, names: VoiceNames): Who | null {
+    const line = before.split("\n").pop()!.trimEnd();
+    return /[：:]$/.test(line) ? peopleIn(line.slice(0, -1).split(/[，。！？；…、：:,.!?;]+/).pop()!, names) : null;
 }
 
 /**
@@ -68,7 +75,11 @@ export function groupVoiceQuotes(source: string, quotes: readonly VoiceQuote[], 
             && cast.every(a => cast.every(b => samePerson(a, b)))
             && length + quote.text.length <= STORY_VOICE_GROUP_MAX;
         if (joins) { people = cast; length += quote.text.length; }
-        else { people = own && own !== "other" ? [own] : []; length = quote.text.length; }
+        else {
+            const lead = ledBy(source.slice(before?.end ?? 0, quote.start), names);
+            people = own && own !== "other" ? [own] : lead ? [lead] : [];
+            length = quote.text.length;
+        }
         groups.push(joins ? groups[i - 1] : (groups[i - 1] ?? -1) + 1);
     });
     return groups;

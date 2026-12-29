@@ -773,7 +773,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onSendText: (text: string, options?: { autoReply?: boolean }) => boolean;
     onStopGeneration: () => void;
     onTriggerAIResponse: () => void;
-	onSendSticker: (name: string, url?: string) => void;
+	onSendSticker: (name: string, url?: string) => boolean | void;
     draftRef: RefObject<string>;
 }>(function ChatTextInputBar({
     draftRef,
@@ -969,7 +969,8 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     query={inputText}
                     characterIds={suggestCharacterIds}
                     onSend={(name, url) => {
-                        onSendSticker(name, url);
+                        // 沒送成（他正在回）：打到一半的字留著
+                        if (onSendSticker(name, url) === false) return;
                         clearDraft();
                     }}
                     onClose={() => setSuggestClosed(true)}
@@ -3164,10 +3165,16 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // 訊息（與本次聊天生成同一份來源）；只處理 1:1 私聊，群聊走另一條
     // 生成路（processGroupParts），不在此處理。
     const regenerateVoiceMessageLabel = async (
+        label: string,
         guard?: GenerationRunGuard,
     ): Promise<string | null> => {
         if (session.isGroup) return null;
-        const history = loadChatMessages(session.id);
+        // 帶上這一條原本要說的話：不帶的話他會重新回答一次，兩條語音說成同一件事、或跟文字對不上
+        const now = new Date();
+        const history: ChatMessage[] = [...loadChatMessages(session.id), {
+            id: `_voice_${now.getTime()}`, sessionId: session.id, role: "system", status: "sent", createdAt: now.toISOString(),
+            content: `[你這一條語音要說的是：「${label}」。用平常講話的口吻把這段話說出來，意思、人和事都不變；禁止改成回答別的，禁止提到這段說明。]`,
+        }];
         const regenController = new AbortController();
         const onGuardAbort = () => regenController.abort();
         if (guard?.signal) {
@@ -3358,7 +3365,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             for (let pi = 0; pi < filteredParts.length; pi += 1) {
                 const part = filteredParts[pi];
                 if (part.mediaType === "audio" && part.mediaData?.label?.trim()) {
-                    voiceRegenTasks.set(pi, regenerateVoiceMessageLabel(options));
+                    voiceRegenTasks.set(pi, regenerateVoiceMessageLabel(part.mediaData.label.trim(), options));
                 }
             }
         }
@@ -4621,7 +4628,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 cancelled: false,
             }).then(async payload => {
                 await before;
-                if (payload.cancelled) return;
+                if (payload.cancelled) {
+                    // 外掛沒讓它送出去：字放回空的輸入框，她又打了新的就不動
+                    if (chatTextInputRef.current?.getText() === "") {
+                        chatTextInputRef.current.appendText(text, { focus: false });
+                        if (quotingMessage) setQuotingMessage(current => current ?? quotingMessage);
+                    }
+                    return;
+                }
                 const finalText = typeof payload.text === "string" ? payload.text.trim() : trimmed;
                 if (finalText) commit(finalText);
             }).catch(error => { console.warn("[ChatPlugin] beforeSend failed:", error); });
@@ -7251,7 +7265,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 onSendText={handleSendText}
                 onStopGeneration={clearStuckGeneration}
                 onTriggerAIResponse={() => { if (!session.isGroup) bypassReplyHoldOnce(session.id); void triggerAIResponse(); }}
-                onSendSticker={(name, url) => { setShowStickerPanel(false); sendRichMessage("sticker", { label: name, stickerUrl: url }); }}
+                onSendSticker={(name, url) => { setShowStickerPanel(false); return sendRichMessage("sticker", { label: name, stickerUrl: url }); }}
             />
             ))}
 

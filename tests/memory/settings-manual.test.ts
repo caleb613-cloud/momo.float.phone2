@@ -117,3 +117,10 @@ test("測試連線：等的時候換了模型，舊的成功不掛在新的上�
     const usual = apiPage({ reply: Promise.resolve({ content: `${"字".repeat(79)}🌙尾巴` }) }); await usual.press("測試連線"); assert.match(usual.all(), /字{20}/); assert.doesNotMatch(usual.all(), /[\ud800-\udbff](?![\udc00-\udfff])/); assert.doesNotMatch(usual.all(), /fixture-value/);
     usual.change("m", "m2"); usual.by("取消").onClick(); usual.draw(); usual.by("編輯 甲").onClick(); assert.doesNotMatch(usual.all(), /字{20}/);
 });
+
+test("API：模型清單夾了空的一列照樣能選；很舊、沒有模型那一格的設定按儲存不出錯；測試用的模型名稱跟存的一樣", async () => {
+    const page = apiPage({ list: Promise.resolve({ data: [{ id: "m" }, null, {}] }) }); await page.press("抓取模型"); assert.match(page.all(), /拿到 1 個模型/);
+    store.saveApiConfigs([{ id: "舊", name: "舊", provider: "OpenAI", apiKey: "fixture" } as any]); assert.equal(store.loadApiConfigs()[0].defaultModel, "");
+    const asked: string[] = [], run = localFn("components/settings/api-settings.tsx", "testConnection", { missingFieldMessage: () => null, setIsTesting() {}, setTestResult() {}, stillSame: () => true, isEmbeddingModelName: () => false, clipText: (t: string) => t, simpleLLMCall: async (config: any) => { asked.push(config.defaultModel); return { content: "好" }; } });
+    await run({ id: "甲", defaultModel: "  m2  " }); assert.deepEqual(asked, ["m2"]);
+});

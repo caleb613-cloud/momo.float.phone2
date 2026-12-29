@@ -43,7 +43,7 @@ async function open(over: { /** 平常打開：先到書架 */ shelf?: boolean; 
     for (const who of [s, story.createOrGetStorySession(b)]) story.updateStorySession(who.id, { settings: { floatingPhoneEnabled: true } as never });
     for (const [role, rawContent] of over.before ?? []) story.pushStoryMessage({ sessionId: s.id, role, rawContent, renderedContent: rawContent, regexSignature: "r", parserVersion: 10 });
     kv.kvSet("story-last-active-character-id", a); kv.kvSet("story-last-active-target-v1", JSON.stringify({ ownerType: "single", ownerId: a }));
-    const env = { calls: [] as unknown[][], reply: over.reply ?? (async () => written), say: over.say ?? "好的。", exports: [] as Blob[], read: [] as string[], wait: Promise.resolve(), hydrated: over.hydrated ?? (() => true) };
+    const env = { calls: [] as unknown[][], reply: over.reply ?? (async () => written), say: over.say ?? "好的。", exports: [] as Blob[], read: [] as string[], counted: [] as string[], wait: Promise.resolve(), hydrated: over.hydrated ?? (() => true) };
     const page = new EventTarget();
     Object.assign(page, { innerWidth: 390, innerHeight: 844, setTimeout, clearTimeout });
     const ui = mountFile(APP, "StoryApp", {
@@ -53,7 +53,7 @@ async function open(over: { /** 平常打開：先到書架 */ shelf?: boolean; 
         "@/lib/llm-cut": cuts, "@/lib/rich-message-parser": { parseAIResponse }, "@/lib/chat-line-notes": lines, "@/lib/short-term-assembler": assembler, "@/lib/group-admin": { groupSpeakBlock }, "@/lib/generation-runs": { ...runs, claimAcrossTabs: async () => () => {} },
         "@/lib/story-engine": { getStoryRenderSignature: () => ({ regexSignature: "r", parserVersion: 10, regexes: [] }), rebuildStorySessionRenderCache: (_: string, id: string) => story.loadStoryMessages(id), generateStoryCompletion: (...args: unknown[]) => { env.calls.push(args); return env.reply(); } },
         "@/lib/chat-engine": { generateChatCompletion: async () => { await env.wait; return { parts: [{ text: env.say }] }; }, flattenCompletionResult }, "@/lib/generation-journal": { beginGenerationJournal: () => ({ end() {} }), takeRecoveredInput: () => null },
-        "@/lib/memory-summarizer": { maybeRunSummarization: async () => {} }, "@/lib/download-utils": { downloadFile: async (blob: Blob) => { env.exports.push(blob); } }, "@/lib/use-page-draft": drafts, "@/lib/user-pronouns": { userPronouns },
+        "@/lib/memory-storage": { incrementEventCounter: (id: string) => { env.counted.push(id); } }, "@/lib/memory-summarizer": { maybeRunSummarization: async () => {} }, "@/lib/download-utils": { downloadFile: async (blob: Blob) => { env.exports.push(blob); } }, "@/lib/use-page-draft": drafts, "@/lib/user-pronouns": { userPronouns },
     }, { window: page, document: page, requestAnimationFrame: () => 0 });
     const draw = (): Node[] => ui.render({ onClose() {} });
     draw(); await tick(); draw();
@@ -398,4 +398,19 @@ test("書頁：標籤裡、強調裡、場景裡的對白都看得到，錢號�
     assert.doesNotMatch(html("【「春」咖啡店】"), /story-voice-play/);
     assert.match(html("他說「早」。"), /story-voice-play/);
     assert.match(html("「壞\uD83D字」"), /story-voice-segment/);
+});
+
+test("RY75 第一次斷線、按重新生成才成功：跟一次就成功的一樣算進整理；重寫已經有的那段不重算", async () => {
+    let fail = true;
+    const h = await open({ reply: async () => { if (fail) throw new Error("斷線"); return written; } });
+    h.composer().onSend("早"); await tick(); assert.deepEqual(h.env.counted, []);
+    fail = false;
+    const retry = h.draw().find(n => n.type === "Regenerate" || (n.type === "button" && n.props.children === "重新生成"))!.props.onClick; retry(); await tick();
+    assert.deepEqual(h.rows(), ["早", "回覆"]); assert.deepEqual(h.env.counted, [h.a, h.a]);
+    h.ui.leave();
+});
+
+test("RX15 群組小手機：等的時候切去看另一群，先前那群的回覆不算看過", () => {
+    const seen = (showing: string, from: string) => localFn(APP, { expr: "floatingPhoneOpenRef.current && mountedRef.current && (" }, { floatingPhoneOpenRef: { current: true }, mountedRef: { current: true }, floatingShownIdRef: { current: showing }, chatSession: { id: from } })();
+    assert.equal(seen("二", "一"), false); assert.equal(seen("一", "一"), true);
 });

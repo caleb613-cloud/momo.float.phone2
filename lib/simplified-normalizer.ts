@@ -271,8 +271,10 @@ const SIMPLIFIED_CHAR_PAIRS = [
 ].join("");
 
 const SIMPLIFIED_CHAR_MAP: Map<string, string> = new Map();
-for (let i = 0; i + 1 < SIMPLIFIED_CHAR_PAIRS.length; i += 2) {
-    SIMPLIFIED_CHAR_MAP.set(SIMPLIFIED_CHAR_PAIRS[i], SIMPLIFIED_CHAR_PAIRS[i + 1]);
+// 照「字」配對：表裡有佔兩個單位的罕用字，照單位切會從那裡開始整排錯位。分段切壞的那幾個字（\uFFFD）略過
+const PAIR_CHARS = Array.from(SIMPLIFIED_CHAR_PAIRS.replace(/\uFFFD\uFFFD/g, "\uFFFD"));
+for (let i = 0; i + 1 < PAIR_CHARS.length; i += 2) {
+    if (PAIR_CHARS[i] !== "\uFFFD" && PAIR_CHARS[i + 1] !== "\uFFFD") SIMPLIFIED_CHAR_MAP.set(PAIR_CHARS[i], PAIR_CHARS[i + 1]);
 }
 
 /**
