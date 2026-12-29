@@ -3,6 +3,7 @@
 import { loadChatMessages, retractChatMessage, updateMessageMediaData, type ChatMessage } from "./chat-storage";
 import { clipText } from "./clip-text";
 import { MONEY_HINT, MONEY_MAX, MONEY_TOO_BIG, plainDigits, readNumber, roundMoney } from "./number-draft";
+import { cancelShoppingPaymentRequest } from "./shopping-payment-request";
 import { creditWalletBalance, findSettledOrder, payWithWalletBalance } from "./wallet-storage";
 
 type MoneyData = NonNullable<ChatMessage["mediaData"]>;
@@ -158,6 +159,7 @@ export function retractMessage(message: ChatMessage, options?: Parameters<typeof
             note = claimedCents(data) > 0 && back.refunded ? `已收回，沒領走的 ${back.refunded.toFixed(2)} 元退回餘額` : back.refunded ? `已收回，${back.refunded.toFixed(2)} 元退回餘額` : "";
         } else if (data.status === "opened" || data.status === "received") note = `已收回訊息，${what}已經被收下，錢不會退回`;
     }
+    if (m.mediaType === "payment_request" && m.role === "user" && isMoneyOpen(m)) cancelShoppingPaymentRequest({ orderId: data?.shoppingOrderId, requestId: data?.paymentRequestId });
     retractChatMessage(m.id, options);
     return { data, note };
 }

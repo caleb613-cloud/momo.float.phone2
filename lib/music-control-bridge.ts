@@ -11,6 +11,8 @@ export type MusicControlSnapshot = {
     volume: number;
 };
 
+export type PlayResult = { ok: boolean; message: string; track?: MusicTrack };
+
 export type MusicControlBridge = {
     getState: () => MusicControlSnapshot;
     playTrack: (track: MusicTrack) => Promise<{ ok: boolean; message: string; track?: MusicTrack }>;

@@ -168,7 +168,7 @@ test("生成目標：空的算失敗、一樣的只收一條、她先填的那�
 
 test("寫 0 件的商品不會變成一份禮物；全形件數讀得出來", () => {
     const count = localFn("lib/shopping-gift-utils.ts", "parseGiftQuantity", { shoppingQuantityOf });
-    assert.deepEqual([count("x 0"), count("×３"), count("×3"), count("x 999")], [0, 3, 3, 50]);
+    assert.deepEqual([count("x 0"), count("×３"), count("×3"), count("x 60"), count("x 5000")], [0, 3, 3, 60, 999]);
 });
 
 test("冷場規則：同一個時間重送不多算一次", () => {

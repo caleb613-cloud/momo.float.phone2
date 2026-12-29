@@ -17,17 +17,21 @@ function normalizeArray<T>(value: unknown, guard: (item: unknown) => T | null): 
   return Array.isArray(value) ? value.map(guard).filter((item): item is T => Boolean(item)) : [];
 }
 
+/** 提示詞寫多長就存多長：以前只留 12000 字，後面的不說一聲就不見 */
+const promptText = (value: unknown) => String(value ?? "").replace(/\u0000/g, "").trim();
+
 function normalizeRefreshPrompt(value: unknown): string {
-  const prompt = cleanText(value, 12000);
+  const prompt = promptText(value);
   if (!prompt) return DEFAULT_SHOPPING_REFRESH_PROMPT;
-  if (prompt.includes("#最近瀏覽1") || prompt.includes("生成 8 到 12 條最近瀏覽")) {
+  // 舊出廠的兩處都在才算；自己寫的只提到其中一個就照她的
+  if (prompt.includes("#最近瀏覽1") && prompt.includes("生成 8 到 12 條最近瀏覽")) {
     return DEFAULT_SHOPPING_REFRESH_PROMPT;
   }
   return upgradeShoppingRefreshPrompt(prompt);
 }
 
 function normalizeSearchPrompt(value: unknown): string {
-  return upgradeShoppingWording(cleanText(value, 12000)) || DEFAULT_SHOPPING_SEARCH_PROMPT;
+  return upgradeShoppingWording(promptText(value)) || DEFAULT_SHOPPING_SEARCH_PROMPT;
 }
 
 function normalizeDeliveryMinutes(value: unknown, fallback: number): number {
@@ -67,7 +71,8 @@ function normalizeCategory(value: unknown): ShoppingCategory | null {
   const record = value as Record<string, unknown>;
   const title = currentShoppingCategoryTitle(cleanText(record.title, 80));
   const template = SHOPPING_RECOMMENDATION_CATEGORIES.find(category => category.title === title);
-  const items = normalizeArray(record.items, normalizeProduct).slice(0, 12);
+  // 舊版沒分類的推薦整批放在「精選推薦」，最多 60 件，不照單一分類的 12 件截
+  const items = normalizeArray(record.items, normalizeProduct).slice(0, record.id === "featured" ? 60 : 12);
   if (!title || items.length === 0) return null;
   return {
     id: cleanText(record.id, 80) || template?.id || title,
@@ -220,8 +225,9 @@ export function loadShoppingState(): ShoppingState {
         recommendations,
       },
       searchResult: normalizeSearchResult(parsed.searchResult),
-      savedItems: normalizeArray(parsed.savedItems, normalizeProduct).slice(0, 80),
-      cartItems: normalizeArray(parsed.cartItems, normalizeCartItem).slice(0, 80),
+      // 收藏、購物車也不設上限：放第 81 款時，最早那款會不說一聲就不見
+      savedItems: normalizeArray(parsed.savedItems, normalizeProduct),
+      cartItems: normalizeArray(parsed.cartItems, normalizeCartItem),
       // 訂單不設上限：以前只讀最新 80 筆，更早還沒付、還沒到貨的會不見
       orders: normalizeArray(parsed.orders, normalizeOrder),
       settings: {

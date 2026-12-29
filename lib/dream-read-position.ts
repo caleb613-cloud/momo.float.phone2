@@ -9,7 +9,9 @@ type Stored = Record<string, DreamReadPosition & { at: number }>;
 function readAll(): Stored {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(DREAM_READ_POSITION_KEY) ?? "{}");
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Stored) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    // 壞掉的一筆略過，不擋其他夢記位置
+    return Object.fromEntries(Object.entries(parsed as Stored).filter(([, position]) => position && typeof position === "object"));
   } catch {
     return {};
   }

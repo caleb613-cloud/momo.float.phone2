@@ -14,6 +14,7 @@ import * as gone from "../../lib/gone";
 import * as kv from "../../lib/kv-db";
 import * as money from "../../lib/chat-money";
 import * as numbers from "../../lib/number-draft";
+import * as gifts from "../../lib/shopping-gift-utils";
 import * as pay from "../../lib/shopping-payment-request";
 import * as price from "../../lib/shopping-price-display";
 import * as shop from "../../lib/shopping-storage";
@@ -250,4 +251,125 @@ test("負號寫法不同、只有件數、逗號位置不對：結帳和代付�
   for (const [label, amount] of [["NT$1,290", 1290], ["NT$12,345.5", 12345.5], ["1,234,567", 1234567], ["NT$290 2 入", 290], ["2 入 NT$290", 290], ["3 組 299 元", 299], ["120", 120], ["＄２９０", 290], ["12.5元", 12.5], ["免費", 0], ["免費 2 入", 0], ["¥28.8", 28.8]] as const) {
     assert.equal(price.shoppingAmountOf(label), amount, label); assert.equal(price.unpayableItemNote([{ title: "杯子", priceLabel: label }]), "", label);
   }
+});
+
+// ── 標「中」的（2026-12-29） ──
+test("訂單金額照狀態寫：等代付、被拒絕、收回的不寫實付；件數把同一款的數量算進去", () => {
+  const cup = item("杯子", "NT$10", "x 3");
+  for (const [state, label] of [["payment_requested", "待付金額"], ["payment_declined", "未付金額"], ["payment_canceled", "未付金額"], [undefined, "實付金額"]] as const) {
+    const ui = store([], {}, { orders: [order(1, { items: [cup], paymentStatus: state })] });
+    ui.all().find(n => n.props.className === "shop-nav")!.props.children[1].props.onClick(); assert.ok(ui.shows("3 件"));
+    ui.all().find(n => String(n.props.className) === "shop-row shop-order")!.props.onClick(ev);
+    assert.equal(text(ui.all().find(n => n.props.className === "shop-total")!.props.children[0]), label);
+    assert.ok(ui.all().some(n => n.props.className === "shop-line" && text(n) === "商品總數3"));
+  }
+});
+
+test("付了 60 件就能送 60 件；三件 1.005 合計進位到 3.02；負號在幣別前面也是負的；不贈送不當成免費", () => {
+  shop.saveShoppingState({ ...shop.createDefaultShoppingState(), orders: [order(1, { items: [item("糖", "1", "x 60")], statusLabel: "已到貨", paymentStatus: undefined })] });
+  assert.equal(gifts.loadDeliveredShoppingGifts().length, 60);
+  assert.equal(price.shoppingTotal([item("紙", "1.005", "x 3")]), 3.02); assert.equal(price.shoppingTotal([item("屋", "9999999999999.99")]), 9999999999999.99);
+  assert.equal(price.shoppingAmountOf("-NT$80"), -80); assert.equal(price.shoppingAmountOf("NT$80-100"), 80); assert.equal(price.shoppingAmountOf("- 杯子 80 元"), 80);
+  for (const label of ["不贈送，售價洽詢", "非免費"]) assert.match(price.unpayableItemNote([{ title: "箱", priceLabel: label }]), /沒有寫價格/);
+  for (const label of ["贈品", "免費", "滿額贈"]) assert.equal(price.unpayableItemNote([{ title: "箱", priceLabel: label }]), "");
+});
+
+test("收回還沒回的代付請求：訂單改成取消，他之後答應也不扣；付過的收回不動", () => {
+  const ui = store(); ui.ask(); const seen = chat.loadChatMessages(sid);
+  money.retractMessage(cards().at(-1)!); assert.equal(orders()[0].paymentStatus, "payment_canceled");
+  answers.room(true, seen); assert.equal(his(), 100); assert.equal(orders()[0].paymentStatus, "payment_canceled");
+  const paid = store(); paid.ask(); answers.room(true); money.retractMessage(cards().at(-1)!); assert.equal(orders()[0].paymentStatus, "paid_by_character");
+});
+
+test("第 81 款收藏、購物車不擠掉舊的；舊版 60 件推薦再存一次還是 60 件；自己寫的長提示詞、提到舊範例的都照留", () => {
+  const many = Array.from({ length: 81 }, (_, i) => item(`p${i}`));
+  shop.saveShoppingState({ ...shop.createDefaultShoppingState(), cartItems: many, savedItems: many });
+  assert.deepEqual([shop.loadShoppingState().cartItems.length, shop.loadShoppingState().savedItems.length], [81, 81]);
+  kv.kvSet("ai_phone_shopping_state_v1", JSON.stringify({ catalog: { recommendations: many.slice(0, 60) } }));
+  shop.saveShoppingState(shop.loadShoppingState()); assert.equal(shop.loadShoppingState().catalog.recommendations.length, 60);
+  const mineText = `我自己寫的，不要輸出 #最近瀏覽1${"字".repeat(12000)}結尾`, base = shop.createDefaultShoppingState();
+  shop.saveShoppingState({ ...base, settings: { ...base.settings, refreshPrompt: mineText } }); assert.equal(shop.loadShoppingState().settings.refreshPrompt, mineText);
+  shop.saveShoppingState({ ...base, settings: { ...base.settings, refreshPrompt: "生成 8 到 12 條最近瀏覽\n#最近瀏覽1" } }); assert.equal(shop.loadShoppingState().settings.refreshPrompt, shopEngine.DEFAULT_SHOPPING_REFRESH_PROMPT);
+});
+
+test("清空購物痕跡連搜尋框一起清；搜尋等很久時去看別頁，回來不把那頁關掉；沒離開就照常跳到結果", async () => {
+  const found = { result: { query: "茶", items: [item("茶")], generatedAt: "x" } }, box = (ui: ReturnType<typeof store>) => ui.all().find(n => n.props["aria-label"] === "搜尋商品")!.props;
+  const a = store(); box(a).onChange({ target: { value: "給小滿的禮物" } }); a.clear(); assert.equal(box(a).value, "");
+  const slow = held<object>(), b = store([], { generateShoppingSearchResults: () => slow.wait }, { orders: [order(1)] }), p = b.search("茶");
+  b.all().find(n => n.props.className === "shop-nav")!.props.children[1].props.onClick(); b.all().find(n => String(n.props.className) === "shop-row shop-order")!.props.onClick(ev);
+  slow.finish(found); await p; assert.ok(b.all().some(n => n.props.className === "shop-scroll shop-order-detail")); assert.equal(shop.loadShoppingState().searchResult?.query, "茶");
+  const c = store([], { generateShoppingSearchResults: async () => found }); await c.search("茶"); assert.ok(c.all().some(n => n.props.role === "tab" && n.props["aria-selected"] && /搜尋：茶/.test(text(n))));
+});
+
+test("分類寫簡體的新名稱也歸得對；搜尋詞剛好出現在自訂提示詞裡照樣送；預覽跟實際送的一樣長", async () => {
+  const back = shopEngine.parseShoppingCatalog("#推荐1\n[分类]美妆保养\n[名称]口紅\n[店铺]店\n[价格]NT$10\n[说明]紅\n[详情]紅\n[图标]💄")!; assert.equal(back.categories[0].title, "美妝保養");
+  const seen = async (query: string, searchPrompt?: string) => String((await shopEngine.previewShoppingPromptPayload("search", { query, searchPrompt })).messages.map(m => m.content).join("\n"));
+  assert.match(await seen("2", "搜尋 12 款商品"), /當前搜尋詞：2/); assert.doesNotMatch(await seen("茶", "找{{query}}"), /當前搜尋詞/); assert.match(await seen("$&x", "找{{query}}"), /找\$&x/);
+  const long = "長".repeat(100); assert.ok(!(await seen(long, "找{{query}}")).includes("長".repeat(81)));
+});
+
+test("小劇場：重新開始清掉編輯、照現在的身分；很長的一句只存一次；劇情裡的 $2 不被換掉", async () => {
+  const owned = bm.copyBlackMarketTheaterToVault(play()).ownedTheater!, s = bm.startBlackMarketSceneSession({ localTheaterId: owned.localId, characterId: id, characterName: "舊名", userName: "舊身分" }).session!; say(s.id, "上一句"); say(s.id, "答", "assistant");
+  const ui = await market({}, { auto: owned.localId }); ui.all().find(n => n.type === "button" && text(n).includes("周遠"))?.props.onClick(ev); ui.press("繼續小劇場");
+  ui.press("編輯並重回"); assert.ok(ui.button("重寫")); ui.pressAll("重新開始小劇場", "確認重開"); assert.ok(ui.button("傳送"), "不再是編輯中");
+  const fresh = bm.loadBlackMarketSceneSessions()[0]; assert.deepEqual([fresh.characterName, fresh.userName], ["周遠", "小滿"]);
+  const long = "字".repeat(29999) + "🍒尾"; say(fresh.id, long); await theater().out.generateBlackMarketSceneReply(fresh.id, long); assert.equal(lines(fresh.id)!.length, 2);
+  const file = "components/shopping/black-market-app.tsx", fn = (name: string, env = {}) => localFn(file, name, env), escapeSceneHtml = fn("escapeSceneHtml");
+  const show = (content: string, rule: object) => fn("renderSceneMessageHtml", { escapeSceneHtml, normalizeRegexFlags: fn("normalizeRegexFlags"), restoreRenderedHtmlMarkers: fn("restoreRenderedHtmlMarkers"), sanitizeRenderHtml: (t: string) => t, preserveRenderedHtmlSegment: escapeSceneHtml })(content, { renderRules: [rule] });
+  assert.equal(show("【借我$2|真話】", { pattern: "【(.*?)\\|(.*?)】", flags: "g", template: "$1/$2/$&/$7" }), "借我$2/真話/【借我$2|真話】/$7");
+  assert.equal(show("abcdefghij", { pattern: "(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)", flags: "g", template: "$10-$1" }), "j-a"); assert.equal(show("ab", { pattern: "(a)(b)", flags: "g", template: "$10" }), "a0");
+});
+
+test("還在寫的那場暫存再進來：看得到還在寫，不會再送一次；總結也一樣", async () => {
+  const owned = bm.copyBlackMarketTheaterToVault(play()).ownedTheater!, s = scene(id, owned); say(s.id, "你好");
+  let replies = 0, sums = 0; const late = held<string>(), sum = held<object>();
+  const ui = await market({}, { auto: owned.localId, ai: { reply: () => { replies++; return late.wait; }, summary: () => { sums++; return sum.wait; } } });
+  const back = () => { ui.pressAll("稍後繼續", "確認暫存", "暗櫃", "啟封"); ui.all().find(n => n.type === "button" && text(n).includes("周遠"))?.props.onClick(ev); ui.press("繼續小劇場"); };
+  ui.all().find(n => n.type === "button" && text(n).includes("周遠"))?.props.onClick(ev); ui.press("繼續小劇場"); ui.press("重新生成"); await settle(); back();
+  assert.ok(!ui.button("重新生成") || ui.button("重新生成")!.disabled); late.finish("在"); await settle(); assert.equal(replies, 1); assert.deepEqual(lines(s.id), ["你好", "在"]); assert.ok(ui.all().some(n => n.props.content === "在"));
+  ui.pressAll("結束並寫入記憶", "確認寫入"); await settle(); back(); assert.equal(ui.button("結束並寫入記憶")!.disabled, true); sum.finish({ content: "記得" }); await settle(); assert.equal(sums, 1); assert.equal(records(), 1);
+});
+
+test("草稿：連存、存了再發布都是同一份；從已發布的改來試演也記得原作；看不懂的定價不當成免費", async () => {
+  const ui = await market(); ui.pressAll("發布", "建立發布"); ui.field("檔案名字").onChange({ target: { value: "甲" } }); ui.press("存草稿"); ui.field("檔案名字").onChange({ target: { value: "乙" } }); ui.press("存草稿");
+  assert.deepEqual(drafts().map((d: { title: string }) => d.title), ["乙"]); ui.press("發布共享"); await settle(); assert.equal(drafts().length, 1); assert.equal(drafts()[0].sourceTemplateId, ui.sent.publish[0].id);
+  kv.kvRemove(DRAFTS); const edit = await market({ fetchBlackMarketTheaters: async () => [play("mine", { authorId: "me" })] }); edit.press("發布"); edit.press("修改"); await settle(); edit.press("本機測試"); assert.equal(drafts()[0].sourceTemplateId, "mine");
+  for (const typed of ["1,20", "1\n20"]) { const bad = await market(); bad.pressAll("發布", "建立發布"); bad.field("價格").onChange({ target: { value: typed } }); bad.press("發布共享"); await settle(); assert.equal(bad.sent.publish.length, 0); assert.match(bad.notice(), /定價看不懂/); }
+});
+
+test("匯入草稿：讀檔時改了字就不蓋掉；連選兩份用後來那份；格式不對的不動原稿", async () => {
+  const ui = await market(); ui.pressAll("發布", "建立發布");
+  const pick = (body: string | Promise<string>) => ui.all().find(n => n.props.type === "file")!.props.onChange({ target: { files: [{ text: async () => body }] } }), file = (title: string) => JSON.stringify({ type: "ai-phone-theater-draft", draft: { title } }), name = () => ui.field("檔案名字").value;
+  const first = held<string>(); pick(first.wait); pick(file("後選")); await settle(); assert.equal(name(), "後選"); first.finish(file("先選")); await settle(); assert.equal(name(), "後選");
+  const slow = held<string>(); pick(slow.wait); ui.field("檔案名字").onChange({ target: { value: "手寫" } }); slow.finish(file("舊稿")); await settle(); assert.equal(name(), "手寫"); assert.match(ui.notice(), /沒有匯入/);
+  pick(JSON.stringify({ type: "ai-phone-theater-draft", draft: [] })); await settle(); assert.equal(name(), "手寫");
+});
+
+test("發布等很久時又改了：離開前照樣提醒，再發布更新同一份；較早的清單晚回來，剛發布的還在", async () => {
+  const slow = held<void>(), stale = held<never[]>(); let n = 0, closed = 0; const calls: string[] = [];
+  const ui = await market({ fetchBlackMarketTheaters: () => n++ ? stale.wait : Promise.resolve([]), publishBlackMarketTheater: async (t: any) => { await slow.wait; calls.push("新增"); return t; }, updateBlackMarketTheater: async (t: any) => { calls.push("更新"); return t; } });
+  ui.pressAll("發布", "建立發布"); ui.press("發布共享"); ui.all(); ui.field("檔案名字").onChange({ target: { value: "又改了" } }); ui.press("重新整理黑市劇場"); slow.finish(); await settle();
+  stale.finish([]); await settle(); ui.press("關閉"); assert.equal(ui.all().filter(el => el.props.className === "cp-black-market-published-card").length, 1);
+  ui.all().find(el => el.props["aria-label"] === "返回購物")!.props.onClick(ev); assert.ok(ui.shows("還沒存草稿")); assert.equal(closed, 0);
+  ui.press("取消"); ui.pressAll("建立發布", "儲存修改"); await settle(); assert.deepEqual(calls, ["新增", "更新"]);
+});
+
+test("錢包同步中：要付的先按不了，免費的照領；買的時候簽到按不了；下架的在暗櫃還看得到介紹", async () => {
+  const wallet = held<typeof credits>(), ui = await market({ fetchBlackMarketTheaters: async () => [play()], fetchBlackMarketWallet: () => wallet.wait });
+  const buttons = (label: string) => ui.all().filter(n => n.type === "button" && text(n).startsWith(label)).map(n => n.props);
+  assert.equal(buttons("購買")[0].disabled, true); assert.ok(!buttons("免費")[0].disabled); buttons("免費")[0].onClick(ev); await settle(); assert.equal(bm.loadBlackMarketState().ownedTheaters.length, 1);
+  wallet.finish(credits); await settle(); const deal = held<object>(), shop2 = await market({ fetchBlackMarketTheaters: async () => [play("賣")], purchaseBlackMarketTheaterCloud: () => deal.wait });
+  shop2.all().find(n => n.type === "button" && text(n).startsWith("購買"))!.props.onClick(ev); await settle(); assert.equal(shop2.all().find(n => n.type === "button" && text(n).startsWith("簽到"))!.props.disabled, true); deal.finish({ theater: play("賣") }); await settle();
+  const later = await market(); later.press("暗櫃"); later.press("介紹"); assert.ok(later.all().some(n => n.props["aria-label"] === "夜間檔案預覽"));
+});
+
+test("市場還沒建好、清單壞掉都不當成空的；買過 201 份都恢復", async () => {
+  const before = globalThis.fetch, reply = (body: string) => { globalThis.fetch = (async () => new Response(body)) as typeof fetch; };
+  try {
+    reply('{"ok":true,"theaters":[],"setupRequired":true,"error":"共享表還沒建立"}'); await assert.rejects(client.fetchBlackMarketTheaters(), /還沒建立/);
+    reply("<html>"); await assert.rejects(client.fetchPurchasedBlackMarketTheatersCloud(), /沒有收到/); reply('{"ok":true,"theaters":[]}'); assert.deepEqual(await client.fetchBlackMarketTheaters(), []);
+  } finally { globalThis.fetch = before; }
+  const rows = Array.from({ length: 201 }, (_, i) => ({ theater_id: `t${i}`, template_snapshot: play(`t${i}`) })); let asked = 0;
+  const cloud = mountFile("lib/server/black-market-cloud.ts", "x", { "./supabase-rest": { encodeSupabaseFilter: encodeURIComponent, supabaseRestFetch: async (path: string) => { asked++; const p = new URL(path, "https://x.test").searchParams, from = Number(p.get("offset") ?? 0); return { ok: true, data: rows.slice(from, from + Number(p.get("limit"))) }; } } }).out;
+  assert.equal((await cloud.loadPurchasedBlackMarketTheatersCloud({ id: "me" })).length, 201); assert.equal(asked, 2);
 });

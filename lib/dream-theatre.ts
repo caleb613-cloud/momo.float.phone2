@@ -6,12 +6,11 @@ import { assertCharacterHere } from "./gone";
 import { plainTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { houseProse } from "./house-prose";
-import { appWorldBooks, privateChatShared, recentPrivateChat, recentPrivateChatLines } from "./app-character-context";
-import { keepUnreadableSave } from "./keep-unreadable";
+import { appWorldBooks, recentPrivateChat, recentPrivateChatLines } from "./app-character-context";
+import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
-import { loadChatMessages, loadChatSessions } from "./chat-storage";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { isPinsDigestEntry, retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { loadMemoryConfig } from "./memory-storage";
@@ -151,7 +150,9 @@ function collectDream(raw: string): { fragments: DreamFragment[]; wake: DreamWak
         current = { type: "poem", lines: body.split(/[／/｜|]/).map(s => s.trim()).filter(Boolean) };
       } else if (kind === "subtitle") {
         const sp = /^([^：:「『]{1,10})[:：]\s*(.+)$/.exec(body);
-        current = sp ? { type: "subtitle", lines: [sp[2].trim()], speaker: sp[1].trim() } : { type: "subtitle", lines: body ? [body] : [] };
+        // 「12:30，門開了」是時間，不是名字
+        const clock = /^[^：:]*\d[:：]\d/.test(body);
+        current = sp && !clock ? { type: "subtitle", lines: [sp[2].trim()], speaker: sp[1].trim() } : { type: "subtitle", lines: body ? [body] : [] };
       } else {
         current = { type: "memory", lines: body ? [body] : [] };
       }
@@ -201,6 +202,8 @@ export function parseDreamOutput(raw: string, cut = false): { fragments: DreamFr
  */
 export function cleanWakeStory(raw: string, cut = false): string {
   let text = String(raw ?? "").replace(/\r/g, "").replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, "").replace(/```[a-zA-Z]*/g, "").trim();
+  // 還在思考就被切斷：沒收尾的思考不是正文（寫完了只是忘了收尾、後面有【醒來後】的照取）
+  if (cut || !/[【\[]\s*醒來後\s*[】\]]/.test(text)) text = text.replace(/<think(?:ing)?>[\s\S]*$/i, "").trim();
   const marks = [...text.matchAll(/[【\[]\s*醒來後\s*[】\]]\s*[:：]?/g)];
   const mark = marks[marks.length - 1];
   if (mark) text = text.slice(mark.index + mark[0].length);
@@ -220,12 +223,14 @@ export function cleanWakeStory(raw: string, cut = false): string {
   return text;
 }
 
+const isDream = (d: unknown): d is Dream => Boolean(d) && Array.isArray((d as Dream).fragments) && Boolean((d as Dream).wake);
+
 export function loadDreams(): Dream[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = kvGet(DREAMS_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(parsed)) return parsed as Dream[];
+    if (Array.isArray(parsed)) return parsed.filter(isDream);
   } catch { /* 下面把原文留一份 */ }
   // 讀不懂：原文另外留著，之後存新的夢才不會蓋掉
   keepUnreadableSave(DREAMS_KEY);
@@ -233,7 +238,9 @@ export function loadDreams(): Dream[] {
 }
 
 function saveDreams(dreams: Dream[]): void {
-  kvSet(DREAMS_KEY, JSON.stringify(dreams.slice(0, DREAM_MAX_SAVED)));
+  // 讀不懂的那幾場原樣留著
+  const kept = unreadableRows(kvGet(DREAMS_KEY), parsed => parsed, isDream);
+  kvSet(DREAMS_KEY, JSON.stringify([...dreams.slice(0, DREAM_MAX_SAVED), ...kept]));
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(DREAMS_UPDATED_EVENT));
 }
 
@@ -279,8 +286,9 @@ export function dropQuotedSentences(text: string, recent: string): string {
  * 夢境劇場讀的世界書：夢境劇場自己的 App 綁定；沒另外設定就沿用棲所（棲所沒另綁就是角色預設，再沒有就是全域），
  * 停用的不讀、只在「其他 App」場合用的才算；常駐條目一律帶，關鍵字條目比對核心記憶與夢裡正在寫的內容（不比對私聊）。
  */
-export function buildDreamWorldSetting(characterId: string, scanText: string, names: { char: string; user: string }): string {
-  return buildAppWorldSetting(characterId, "dreams", scanText, names, { chain: true });
+export function buildDreamWorldSetting(characterId: string, scanText: string, names: { char: string; user: string }, segments: readonly string[] = []): string {
+  // 條目自己設了「看最近幾則」：在夢裡一段算一則；偷看沒有段落，照原本比對全部
+  return buildAppWorldSetting(characterId, "dreams", scanText, names, { chain: true, ...(segments.length ? { recent: (depth: number) => segments.slice(-depth).join("\n") } : {}) });
 }
 
 /** 他認識的人：設定過的角色關係，只取名字和關係；沒設定就是空的 */
@@ -303,9 +311,8 @@ export function dreamKnownPeople(characterId: string): Array<{ name: string; rel
 
 /** 這個角色最近有沒有私聊（沒有就不抽「最近的回憶」與影子） */
 export function hasRecentPrivateChat(characterId: string): boolean {
-  if (!privateChatShared()) return false;
-  const session = loadChatSessions().find(s => s.contactId === characterId);
-  return Boolean(session && loadChatMessages(session.id).some(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted));
+  // 跟真的取材同一套條件：只剩工具紀錄、撤回的不算聊過
+  return recentPrivateChat(characterId, { char: "角色", user: "使用者" }, 1).length > 0;
 }
 
 /** 偷看與寫夢共用的素材：角色卡、身分、核心記憶、關係、世界書、現實世界。只讀，不寫任何東西；最近的私聊照 source 決定放不放。 */
@@ -314,7 +321,7 @@ export type DreamContext = Awaited<ReturnType<typeof loadDreamContext>>;
  * extraScan：寫一場夢時正在寫的內容（主題、最近幾段、她這一步），只拿去比對世界書關鍵字。
  * source：這場夢抽到的方向與影子；before＝夢開始的時間，之後才聊的不帶進來，每一輪看到的才一樣。
  */
-export async function loadDreamContext(characterId: string, extraScan = "", source: DreamPlan & { before?: number } = {}) {
+export async function loadDreamContext(characterId: string, extraScan = "", source: DreamPlan & { before?: number; /** 寫到現在的每一段（含她這一步） */ segments?: readonly string[] } = {}) {
   const character = loadCharacters().find(c => c.id === characterId);
   if (!character) throw new Error("找不到這個角色。");
 
@@ -367,7 +374,7 @@ export async function loadDreamContext(characterId: string, extraScan = "", sour
   try { relation = buildRelationshipLine(character.id, userName).replace(/照這個關係互動。$/, "").trim(); } catch { /* 沒設關係不擋 */ }
   const mood = buildMoodPromptLine(character.id);
   // 世界設定：關鍵字比對記憶與夢裡正在寫的內容（帶兩人名字，用角色名當鍵的條目也會中）；私聊只在「最近的回憶」才比對
-  const worldSetting = buildDreamWorldSetting(character.id, [name, userName, chatUse === "memory" ? chat : "", coreText, longTermText, extraScan].filter(Boolean).join("\n"), { char: name, user: userName });
+  const worldSetting = buildDreamWorldSetting(character.id, [name, userName, chatUse === "memory" ? chat : "", coreText, longTermText, extraScan].filter(Boolean).join("\n"), { char: name, user: userName }, source.segments?.length ? [...(chatUse === "memory" && chat ? chat.split("\n") : []), ...source.segments] : []);
 
   // 現實世界（世界觀、所在地、天氣；本體角色的身分說明也在裡面）
   const realWorld = buildAppRealWorldBlock({
@@ -493,7 +500,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
           ]
         : ["只輸出醒來這一段的正文：台灣繁體中文，不要標題、標籤或說明。"];
       const extra = await simpleLLMCall(apiConfig, [
-        { role: "system", content: [`你是「${name}」。`, ...(realWorld ? ["", realWorld] : []), "", `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`, "", plainTalkAndRested(character.id, userName), ...(house ? ["", house] : []), ...(unfinished ? ["", ...planLines, "", dreamIdentityRule(plan, names)] : []), "", "醒來那段的寫法：", ...wakeRules, "", ...output].join("\n") },
+        { role: "system", content: [`你是「${name}」。`, ...(realWorld ? ["", realWorld] : []), "", `【你的角色設定】\n${fillCardNames(character.persona, name, userName).trim() || "（暫無）"}`, ...(character.personality?.trim() ? ["", `【性格】\n${fillCardNames(character.personality, name, userName).trim()}`] : []), ...(ctx.worldSetting ? ["", `【世界設定（參考）】\n${ctx.worldSetting}`] : []), "", plainTalkAndRested(character.id, userName), ...(house ? ["", house] : []), ...(unfinished ? ["", ...planLines, "", dreamIdentityRule(plan, names)] : []), "", "醒來那段的寫法：", ...wakeRules, "", ...output].join("\n") },
         { role: "user", content: toneAfter(`你剛做了這場夢（醒來後只剩殘影）${unfinished ? "，結尾還沒寫完" : ""}：\n${dreamText}\n\n${moodMissing ? "" : `夢的情緒：${parsed.wake.label}\n`}請${unfinished ? "把夢收住，再" : ""}寫${name}醒來之後。`) },
       ], { temperature: 0.95, label: `${name}・夢醒` });
       if (!extra.error && extra.content) {

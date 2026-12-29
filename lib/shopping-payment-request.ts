@@ -148,6 +148,16 @@ export function formatShoppingPaymentRequestHistory(input: {
   return `[代付請求:${amount}:${itemsText}]`;
 }
 
+/** 請求還沒回就收回了：他不會再看到，那筆訂單不用一直等 */
+export function cancelShoppingPaymentRequest(input: { orderId?: string; requestId?: string }): boolean {
+  if (!input.orderId || !input.requestId) return false;
+  const state = loadShoppingState();
+  const target = state.orders.find(order => order.id === input.orderId && order.paymentRequestId === input.requestId && order.paymentStatus === "payment_requested");
+  if (!target) return false;
+  saveShoppingState({ ...state, orders: state.orders.map(order => order === target ? { ...order, statusLabel: "已取消", paymentStatus: "payment_canceled" as const } : order) });
+  return true;
+}
+
 export function settleShoppingPaymentRequest(input: {
   orderId?: string;
   requestId?: string;

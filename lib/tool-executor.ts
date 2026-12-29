@@ -2572,21 +2572,17 @@ async function executeMusicPlayTool(args: Record<string, unknown>): Promise<Tool
     if (songId !== undefined && songId !== null && String(songId).trim()) {
         const track = await resolveMusicTrackById(source, songId);
         if (!track) return { name: "播放音樂", success: false, error: "沒有找到指定歌曲" };
-        const played = await bridge.playTrack(track);
-        return musicToolSuccess("播放音樂", played, {
-            continueConversation: false,
-            persistToHistory: false,
-            userNotice: played.message,
-        });
+        return musicPlayed(await bridge.playTrack(track));
     }
 
     if (!query) return { name: "播放音樂", success: false, error: "缺少 query 或 songId" };
-    const played = await bridge.playByQuery(query);
-    return musicToolSuccess("播放音樂", played, {
-        continueConversation: false,
-        persistToHistory: false,
-        userNotice: played.message,
-    });
+    return musicPlayed(await bridge.playByQuery(query));
+}
+
+/** 照真的有沒有播出來回報；沒播成也不多送一輪 */
+function musicPlayed(played: { ok: boolean; message: string; track?: MusicTrack }): ToolResult {
+    const quiet = { continueConversation: false, persistToHistory: false, userNotice: played.message };
+    return played.ok ? musicToolSuccess("播放音樂", played, quiet) : { name: "播放音樂", success: false, error: played.message, ...quiet };
 }
 
 async function executeMusicQueueTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -2639,6 +2635,11 @@ function executeMusicSwitchTool(args: Record<string, unknown>): ToolResult {
         resume: "已繼續播放",
         stop: "已停止播放",
     };
+    // 沒有歌可以切、可以接著播：照實說，不報成功
+    const state = bridge.getState();
+    const nothing = !state.currentTrack && normalizedAction === "resume" ? "現在沒有正在聽的歌"
+        : (normalizedAction === "next" || normalizedAction === "prev" || normalizedAction === "previous") && (!state.currentTrack || state.queue.length === 0) ? "播放列表裡沒有可以切換的歌" : "";
+    if (nothing) return { name: "切換音樂", success: false, error: nothing, continueConversation: false, persistToHistory: false, userNotice: nothing };
     switch (normalizedAction) {
         case "next":
             bridge.next();

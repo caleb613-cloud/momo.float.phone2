@@ -339,6 +339,11 @@ function productAsCartItem(product: ShoppingProductDetail | ShoppingProduct, qua
   };
 }
 
+/** 買了幾件：同一款買三件算三件 */
+function pieceCount(items: readonly { quantityLabel?: string }[]): number {
+  return items.reduce((sum, item) => sum + shoppingQuantityOf(item.quantityLabel), 0);
+}
+
 function buildOrderFromCart(
   cartItems: ShoppingCartItem[],
   totalLabel: string,
@@ -366,7 +371,7 @@ function buildOrderFromCart(
     totalLabel,
     merchantLabel,
     summary,
-    note: options.note ?? `已結算購物車中的 ${cartItems.length} 件商品。`,
+    note: options.note ?? `已結算購物車中的 ${pieceCount(cartItems)} 件商品。`,
     shippingTimeline: options.skipShipping ? [] : buildShippingTimeline(id, now, settings),
     paymentStatus: options.paymentStatus,
     paymentRequestId: options.paymentRequestId,
@@ -758,12 +763,15 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     setSelectedTab(tabId);
   }
 
+  const viewRef = useRef("");
+  viewRef.current = [selectedTab, selectedCategoryId, selectedOrderId, selectedProduct?.id].join("|");
+
   async function handleRefresh() {
     if (loading) return;
     setLoadingTask("refresh");
     setError(null);
     setDebugRawOutput(null);
-    const cleared = clearedRef.current;
+    const cleared = clearedRef.current, view = viewRef.current;
     const result = await generateShoppingCatalog(state.settings.refreshPrompt);
     if (cleared !== clearedRef.current) {
       setLoadingTask(null);
@@ -775,9 +783,12 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
         catalog: result.catalog!,
         generatedAt: new Date().toISOString(),
       }));
-      setSelectedProduct(null);
-      setSelectedOrderId(null);
-      setTranslationPreview(null);
+      // 等的時候她去看訂單、商品：不關掉她正在看的
+      if (viewRef.current === view) {
+        setSelectedProduct(null);
+        setSelectedOrderId(null);
+        setTranslationPreview(null);
+      }
     }
     setError(result.error ?? null);
     setDebugRawOutput(result.rawOutput ?? null);
@@ -816,7 +827,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     setLoadingTask("search");
     setError(null);
     setDebugRawOutput(null);
-    const cleared = clearedRef.current;
+    const cleared = clearedRef.current, view = viewRef.current;
     const result = await generateShoppingSearchResults(query, state.settings.searchPrompt);
     if (cleared !== clearedRef.current) {
       setLoadingTask(null);
@@ -827,10 +838,12 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
         ...current,
         searchResult: result.result!,
       }));
-      setSelectedCategoryId("search");
-      setSelectedProduct(null);
-      setSelectedOrderId(null);
-      setTranslationPreview(null);
+      if (viewRef.current === view) {
+        setSelectedCategoryId("search");
+        setSelectedProduct(null);
+        setSelectedOrderId(null);
+        setTranslationPreview(null);
+      }
     }
     setError(result.error ?? null);
     setDebugRawOutput(result.rawOutput ?? null);
@@ -861,6 +874,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     setSelectedTab("home");
     setSelectedCategoryId("all");
     setSectionSearchInputs({ orders: "", cart: "", account: "" });
+    setSearchInput("");
     setClearConfirmOpen(false);
   }
 
@@ -1538,7 +1552,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                         <em>{shipping.statusLabel}</em>
                       </span>
                       <span className="shop-sub">{order.merchantLabel}</span>
-                      <span className="shop-sub">{order.timeLabel} · {order.items.length} 件</span>
+                      <span className="shop-sub">{order.timeLabel} · {pieceCount(order.items)} 件</span>
                       <span className="shop-price">{priceInItemsCurrency(displayShoppingPrice(order.totalLabel), order.items)}</span>
                     </span>
                     {shipping.timeline.length > 0 && (
@@ -1585,7 +1599,9 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                     ? `等待${activeOrder.payerCharacterName || "TA"}代付`
                     : activeOrder.paymentStatus === "payment_declined"
                       ? `${activeOrder.payerCharacterName || "TA"}已拒絕代付`
-                      : activeOrder.paymentCardLabel ?? "未記錄付款方式"}
+                      : activeOrder.paymentStatus === "payment_canceled"
+                        ? "已收回代付請求"
+                        : activeOrder.paymentCardLabel ?? "未記錄付款方式"}
                 </span>
               </div>
             </section>
@@ -1635,8 +1651,8 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
             </section>
 
             <section className="shop-block">
-              <div className="shop-line"><span>商品總數</span><span>{activeOrder.items.length}</span></div>
-              <div className="shop-total"><span>實付金額</span><strong>{priceInItemsCurrency(displayShoppingPrice(activeOrder.totalLabel), activeOrder.items)}</strong></div>
+              <div className="shop-line"><span>商品總數</span><span>{pieceCount(activeOrder.items)}</span></div>
+              <div className="shop-total"><span>{activeOrder.paymentStatus === "payment_requested" ? "待付金額" : activeOrder.paymentStatus === "payment_declined" || activeOrder.paymentStatus === "payment_canceled" ? "未付金額" : "實付金額"}</span><strong>{priceInItemsCurrency(displayShoppingPrice(activeOrder.totalLabel), activeOrder.items)}</strong></div>
             </section>
           </div>
         </PageShell>

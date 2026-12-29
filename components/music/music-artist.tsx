@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useMusicPlayer } from "@/lib/music-context";
-import { buildPlayQueue } from "@/lib/music-queue";
+import { buildPlayQueue, playTurnPassed, takePlayTurn } from "@/lib/music-queue";
 import type { MusicTrack } from "@/lib/music-storage";
 import {
     getArtistDetail, getArtistTopSongs, getArtistAlbums,
@@ -67,8 +67,16 @@ export default function MusicArtistPage({ artistId, artistName, onClose }: Props
     }, [toast]);
 
     const playSong = useCallback(async (song: NeteaseSearchResult) => {
+        const turn = takePlayTurn();
         setPendingSongId(song.id);
+        // 等的時候改點別首或停了：這首不播，轉圈留給後來那首
+        const passed = () => {
+            if (!playTurnPassed(turn)) return false;
+            setPendingSongId(current => current === song.id ? null : current);
+            return true;
+        };
         const info = await getNeteasePlayInfo(song.id);
+        if (passed()) return;
         if (!info.url) {
             setPendingSongId(null);
             setToast(info.reason || "這首歌暫時無法播放");
@@ -79,6 +87,7 @@ export default function MusicArtistPage({ artistId, artistName, onClose }: Props
             getNeteaseSongDetail(song.id).catch(() => null),
             getNeteaseLyrics(song.id).catch(() => ""),
         ]);
+        if (passed()) return;
         const toTrack = (s: NeteaseSearchResult): MusicTrack => ({
             id: `netease_${s.id}`,
             title: s.name,

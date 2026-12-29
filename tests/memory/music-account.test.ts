@@ -104,7 +104,7 @@ test("MS32 選歌單時換歌了：收藏的還是按喜歡的那一首", async 
   const added: unknown[] = [], player: Record<string, unknown> = { currentTrack: { id: "netease_1", title: "甲" }, queue: [], playMode: "sequence", isPlaying: false, currentTime: 0, duration: 0, volume: 1 };
   const ui = mountFile("components/music/music-player.tsx", "MusicPlayer", {
     "@/lib/music-context": { useMusicPlayer: () => player, useMusicControls: () => player, useMusicProgress: () => player, useMusicTime: () => player },
-    "@/lib/music-service": { isNeteaseConfigured: () => true, getUserPlaylists: async () => [list(3)], getSongCommentPage: async () => ({ total: 0 }), recordTrackPlaylist: (id: number, to: number) => added.push(["記", id, to]), addTracksToPlaylist: async (to: number, ids: number[]) => { added.push([to, ids]); return { ok: true, message: "" }; } },
+    "@/lib/music-service": { isNeteaseConfigured: () => true, getUserPlaylists: async () => [list(3)], getSongCommentPage: async () => ({ total: 0 }), getTrackPlaylistId: () => null, recordTrackPlaylist: (id: number, to: number) => added.push(["記", id, to]), addTracksToPlaylist: async (to: number, ids: number[]) => { added.push([to, ids]); return { ok: true, message: "" }; } },
     "@/lib/music-bg": bg, "@/lib/music-lyrics": lyrics, "@/lib/cover-color": { ...cover, extractCoverPalette: async () => cover.DEFAULT_COVER_PALETTE },
   });
   ui.render(); await tick(); const like = ui.render().find(el => el.props.className === "mp-social-btn")!; await like.props.onClick(); await tick();

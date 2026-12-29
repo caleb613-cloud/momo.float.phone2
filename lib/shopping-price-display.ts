@@ -22,7 +22,9 @@ const isMisgrouped = (price: string) => price.includes(",") && !/^-?\d{1,3}(?:,\
 
 /** 價格標籤上的數字；讀不出來是 0 */
 export function shoppingAmountOf(label: string): number {
-    const price = priceTextOf(label);
+    const found = priceTextOf(label);
+    // 負號寫在幣別前面（-NT$80）一樣是負的
+    const price = found && !found.startsWith("-") && /^\s*[-−﹣]\s*(?:[A-Za-z]{0,3}\s*[$¥￥€£₩]|[A-Za-z]{2,3}\s*\d)/.test(plainAmount(label)) ? `-${found}` : found;
     const amount = price && !isMisgrouped(price) ? Number(price.replace(/,/g, "")) : 0;
     return Number.isFinite(amount) ? amount : 0;
 }
@@ -33,7 +35,8 @@ export function unpayableItemNote(items: readonly { title: string; priceLabel: s
         const label = plainAmount(priceLabel).trim(), price = priceTextOf(priceLabel);
         if (/^[-−]/.test(label) || shoppingAmountOf(priceLabel) < 0) return `「${title}」的價格是負的，先從購物車拿掉才能結帳。`;
         if (price && isMisgrouped(price)) return `「${title}」的價格看不懂，先從購物車拿掉才能結帳。`;
-        if (!price && !/免費|贈|free/i.test(label)) return `「${title}」沒有寫價格，先從購物車拿掉才能結帳。`;
+        // 「不贈送」「非免費」不是免費
+        if (!price && !/(?<!不|非|無|未)(?:免費|贈)|free/i.test(label)) return `「${title}」沒有寫價格，先從購物車拿掉才能結帳。`;
     }
     return "";
 }
@@ -50,7 +53,8 @@ const toCents = roundMoney;
 
 /** 合計收到分：畫面、扣款、代付紀錄都是同一個數字 */
 export function shoppingTotal(items: readonly { priceLabel: string; quantityLabel?: string }[]): number {
-    return toCents(items.reduce((sum, item) => sum + shoppingAmountOf(item.priceLabel) * shoppingQuantityOf(item.quantityLabel), 0));
+    // 1.005 × 3 在電腦裡是 3.01499…，先收到 15 位再進位到分
+    return toCents(Number(items.reduce((sum, item) => sum + shoppingAmountOf(item.priceLabel) * shoppingQuantityOf(item.quantityLabel), 0).toPrecision(15)));
 }
 
 /** 價格標籤的幣別統一顯示成 NT$（舊資料和模型可能寫 ¥ 或 $），金額加千分位，小數照原樣。 */
