@@ -458,12 +458,11 @@ function migrateLegacyDesktopIconId(id: string, customIconIds = getInstalledCust
 }
 
 /** Validate an IconPosition[] page, dedup by id and position */
-function normalizePageV2(raw: unknown, pageWidgets: WidgetInstance[], folderIds: Set<string> = new Set()): IconPosition[] {
+function normalizePageV2(raw: unknown, pageWidgets: WidgetInstance[], folderIds: Set<string> = new Set(), seenIds: Set<DesktopIconId> = new Set()): IconPosition[] {
   if (!Array.isArray(raw)) return [];
 
   const allKnown = new Set<string>(Object.keys(ICONS));
   const customIconIds = getInstalledCustomIconIds();
-  const seenIds = new Set<DesktopIconId>();
   const seenCells = new Set<string>();
   const widgetOcc = buildWidgetOccupancy(pageWidgets);
   const result: IconPosition[] = [];
@@ -540,10 +539,11 @@ function normalizeLayout(raw: unknown, widgets: WidgetInstance[], dockIds: Set<D
     ...widgets.map((widget) => widget.page).filter((page) => Number.isInteger(page) && page >= 1)
   );
   const layout = {} as DesktopLayout;
+  const seenIds = new Set<DesktopIconId>(); // 同一個圖示跨頁也只留第一個
   for (let page = 1; page <= maxPage; page += 1) {
     const pageKey = getDesktopPageKey(page);
     // Icons that live in the dock must never also appear on a page.
-    layout[pageKey] = normalizePageV2(candidate[pageKey], widgets.filter(w => w.page === page), folderIds)
+    layout[pageKey] = normalizePageV2(candidate[pageKey], widgets.filter(w => w.page === page), folderIds, seenIds)
       .filter((ic) => !dockIds.has(ic.id));
   }
 
@@ -1149,7 +1149,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   if (activeApp === "shopping" && !shoppingMounted) setShoppingMounted(true);
   const [widgets, setWidgets] = useState<WidgetInstance[]>([]);
   const [incomingCall, setIncomingCall] = useState<{
-    sessionId: string; type: "voice" | "video"; charName: string; charAvatar: string | null; isGroup?: boolean;
+    sessionId: string; type: "voice" | "video"; charName: string; charAvatar: string | null; isGroup?: boolean; charId?: string;
   } | null>(null);
   // 桌面來電橫幅顯示期間迴圈振動（開關在聊天主頁"語音/影片來電振動"）
   // + 迴圈來電鈴聲（角色專屬提示音優先，其餘在"全域聊天資訊 → 提示音"）
@@ -1978,9 +1978,14 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
       const chars = loadCharacters();
       const isGroup = !!session.isGroup;
       // Group chat: use characterName from event detail; 1:1: use session.contactId
+      // 同名的人靠編號分；沒帶編號的只在群成員裡認名字，剛好一位才算
+      const namesakes = isGroup && !detail.characterId
+        ? chars.filter(c => c.name === detail.characterName && session.participantIds?.includes(c.id))
+        : [];
       const char = isGroup
-        ? (detail.characterName ? chars.find(c => c.name === detail.characterName) : null)
+        ? (detail.characterId ? chars.find(c => c.id === detail.characterId) : namesakes.length === 1 ? namesakes[0] : undefined)
         : chars.find(c => c.id === session.contactId);
+      const charId: string | undefined = isGroup ? detail.characterId || char?.id : undefined;
       const charName = isGroup
         ? (detail.characterName || session.groupName || "群聊")
         : (session.alias || char?.name || "未知");
@@ -1991,7 +1996,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
           sessionId: detail.sessionId,
           role: "assistant",
           content: `[我向群聊發起了${callLabel}]`,
-          ...(char ? { senderCharacterId: char.id, senderName: detail.characterName || charName } : {}),
+          ...(charId ? { senderCharacterId: charId, senderName: detail.characterName || charName } : {}),
         });
       } else {
         const userName = resolveUserIdentity(session.contactId, "chat")?.name || "你";
@@ -2007,6 +2012,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
         charName,
         charAvatar: char?.avatar || null,
         isGroup,
+        charId,
       });
       sendBrowserNotification("來電", {
         body: `${charName} ${isGroup ? "群" : ""}${detail.type === "voice" ? "語音通話" : "視訊通話"}`,
@@ -2518,6 +2524,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
           else setChatInitSessionId(null);
           return;
         }
+        if (!Object.hasOwn(ICONS, nextAppId)) {
+          setNotice("這個 App 已經不在了。");
+          return;
+        }
         setCustomAppLaunchContext(customAppId
           ? {
             appId: customAppId,
@@ -2557,6 +2567,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
   const handleMiniShareDone = useCallback(() => setMiniSharePayload(null), []);
   const handleMiniChatExpand = useCallback(() => {
     setShowMiniChat(false);
+    setMiniChatSoundSessionId(null); // 小窗沒了，該會話不再算"即時聊天"
     musicOverlayControllerRef.current?.closeFullPlayer();
     setActiveApp("chat" as IconId);
     const sid = miniSessionRef.current?.id;
@@ -2580,6 +2591,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     }
     setChatMessageNotice(null);
     setShowMiniChat(false);
+    setMiniChatSoundSessionId(null);
     // 全螢幕播放頁蓋在 App 上面，不收起來會跟聊天室疊在一起
     musicOverlayControllerRef.current?.closeFullPlayer();
     setActiveApp("chat" as IconId);
@@ -2651,7 +2663,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     drag.dragging = false;
     if (drag.dy < -44) {
       setNoticeDragY(-220); // slide away, then unmount
-      window.setTimeout(() => setChatMessageNotice(null), 170);
+      chatMessageNoticeTimerRef.current = window.setTimeout(() => setChatMessageNotice(null), 170);
     } else {
       setNoticeDragY(0); // bounce back + resume auto-dismiss
       armNoticeAutoDismiss();
@@ -3149,18 +3161,18 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
 
         if (fromOutside) {
           // Coming out of the dock (or an open folder) onto a page.
-          setDock(fromDock ? drag.initialDock.filter((id) => id !== iconId) : drag.initialDock);
           const tgtArr = (next[tPage] ?? []).filter((ic) => ic.id !== iconId);
           const occupant = tgtArr.find((ic) => ic.row === tRow && ic.col === tCol);
           if (occupant) {
             // Target cell taken: land on the nearest free cell rather than evict.
             const used = new Set(tgtArr.map((ic) => `${ic.row},${ic.col}`));
             const free = findNearestFreeCell(tRow, tCol, occ, used);
-            if (!free) return;
+            if (!free) { resetDragPreview(drag); return; } // 這頁滿了：整個回到拖起前
             next[tPage] = [...tgtArr, { id: iconId, row: free.row, col: free.col }];
           } else {
             next[tPage] = [...tgtArr, { id: iconId, row: tRow, col: tCol }];
           }
+          setDock(fromDock ? drag.initialDock.filter((id) => id !== iconId) : drag.initialDock);
         } else {
           setDock(drag.initialDock); // undo any prior dock preview
           const sourcePage = drag.sourcePage as DesktopPageKey;
@@ -3389,15 +3401,18 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     return true;
   }
 
-  function commitDrop() {
+  function commitDrop(cancelled = false) {
     const drag = editDragRef.current;
     if (!drag) return;
 
     // Read target from ref (NOT React state — avoids stale closure)
     // 成組必須已"武裝"（圈亮了才算數）：快速滑過圖示時鬆手只彈回，不誤進組
-    const isMergeDrop = Boolean(drag.active && drag.itemType === "icon"
+    const isMergeDrop = Boolean(!cancelled && drag.active && drag.itemType === "icon"
       && drag.mergeArmed && drag.mergeTargetIconId && drag.mergeTargetPage);
-    const hasTarget = drag.active && (drag.targetPage || isMergeDrop);
+    // 放手時哪裡都找不到這個圖示（從資料夾拖到滿頁）＝沒放成
+    const lost = drag.itemType === "icon" && !dockRef.current.includes(drag.itemId as DesktopIconId)
+      && !getDesktopIconLayoutItems(layoutRef.current).some((icon) => icon.id === drag.itemId);
+    const hasTarget = !cancelled && drag.active && ((drag.targetPage && !lost) || isMergeDrop);
     // 入組落庫若拋異常，絕不能讓拖拽預覽態（dock 已被摘掉圖示）成為終局——
     // 按取消處理整體還原，圖示回到原位而不是憑空消失
     let mergeCommitted = false;
@@ -3536,14 +3551,16 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     activateDragAt(pointerId, x, y);
   }
 
-  function renameFolder(folderId: string, name: string) {
+  /** 回傳實際存下的名字，輸入框跟著顯示 */
+  function renameFolder(folderId: string, name: string): string {
     const folder = foldersRef.current[folderId];
-    if (!folder) return;
+    if (!folder) return name;
     const trimmed = name.trim().slice(0, 24) || "資料夾";
-    if (trimmed === folder.name) return;
+    if (trimmed === folder.name) return trimmed;
     const next = { ...foldersRef.current, [folderId]: { ...folder, name: trimmed } };
     setFolders(next);
     writeDesktopFolders(next);
+    return trimmed;
   }
 
   function handleItemPointerDown(
@@ -4017,6 +4034,18 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     setSwipeDrag(0);
     if (targetPageIndex !== page) setCurrentPageIndex(targetPageIndex);
   }, [editMode, getSwipePageWidth, pageCount, setSwipeDrag]);
+
+  // 系統取消（來電、手勢被接走）：拖到一半整個還原，滑到一半留在原頁
+  const handleSwipeCancel = useCallback((e: React.PointerEvent) => {
+    cancelLongPress();
+    swipeLayerRef.current?.classList.remove("phone-swipe-dragging");
+    editTapRef.current = null;
+    if (editDragRef.current?.pointerId === e.pointerId) commitDrop(true);
+    if (swipeRef.current.pointerId !== e.pointerId) return;
+    swipeRef.current.pointerId = null;
+    swipeRef.current.deltaX = 0;
+    setSwipeDrag(0);
+  }, [setSwipeDrag]);
 
   const handleCloseXiaohongshu = useCallback((isBusy?: boolean) => {
     const shouldKeepMounted = isBusy ?? xiaohongshuBusy;
@@ -4597,7 +4626,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                         // __fromBar prevents desktop-shell handler from re-showing the bar
                         setTimeout(() => {
                           window.dispatchEvent(new CustomEvent("ai-call-trigger", {
-                            detail: { sessionId: call.sessionId, type: call.type, __fromBar: true },
+                            detail: {
+                              sessionId: call.sessionId, type: call.type, __fromBar: true,
+                              ...(call.isGroup ? { characterName: call.charName, characterId: call.charId } : {}),
+                            },
                           }));
                         }, 600);
                       }}
@@ -4630,7 +4662,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                       <img src={chatMessageNotice.avatar} alt="" className="chat-message-notice-avatar" />
                     ) : (
                       <span className="chat-message-notice-avatar chat-message-notice-avatar-fallback">
-                        {chatMessageNotice.title[0] || "消"}
+                        {Array.from(chatMessageNotice.title)[0] || "消"}
                       </span>
                     )}
                     <div className="chat-message-notice-text">
@@ -4687,7 +4719,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 onPointerDown={handleSwipeStart}
                 onPointerMove={handleSwipeMove}
                 onPointerUp={handleSwipeEnd}
-                onPointerCancel={handleSwipeEnd}
+                onPointerCancel={handleSwipeCancel}
               >
                 {/* Edit mode Done button */}
                 {editMode && !activeApp && (
@@ -4749,7 +4781,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                                   // 長按進編輯後放開手指會補一個點擊；編輯中點元件只能搬動或刪除，不觸發裡面的按鈕
                                   onClickCapture={editMode ? (e) => {
                                     const target = e.target as HTMLElement;
-                                    if (target.closest(".widget-delete-btn") || shouldBypassDesktopItemPointerCapture(target)) return;
+                                    if (target.closest(".widget-delete-btn, .wg-couple-hidden-badge") || shouldBypassDesktopItemPointerCapture(target)) return;
                                     e.stopPropagation();
                                     e.preventDefault();
                                   } : undefined}
@@ -4930,19 +4962,19 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                         <ActiveAppBody render={renderAppBody} />
                       </AppCrashBoundary>
                     </section>
-                    {/* DwellingApp stays mounted while generating — auto-unmounts when idle */}
-                    {dwellingMounted && (
-                      <section className="phone-app-pane" style={activeApp !== "dwelling" ? { display: "none" } : undefined}>
-                        <AppCrashBoundary appId="dwelling" appName="棲所" onClose={() => { setActiveApp(null); setDwellingMounted(false); }}>
-                          <DwellingApp
-                            onClose={() => setActiveApp(null)}
-                            visible={activeApp === "dwelling"}
-                            onIdle={() => { if (activeApp !== "dwelling") setDwellingMounted(false); }}
-                          />
-                        </AppCrashBoundary>
-                      </section>
-                    )}
                   </>
+                )}
+                {/* DwellingApp stays mounted while generating — auto-unmounts when idle。放在 activeApp 外面，回桌面才不會被拆掉 */}
+                {dwellingMounted && (
+                  <section className="phone-app-pane" style={activeApp !== "dwelling" ? { display: "none" } : undefined}>
+                    <AppCrashBoundary appId="dwelling" appName="棲所" onClose={() => { setActiveApp(null); setDwellingMounted(false); }}>
+                      <DwellingApp
+                        onClose={() => setActiveApp(null)}
+                        visible={activeApp === "dwelling"}
+                        onIdle={() => { if (activeApp !== "dwelling") setDwellingMounted(false); }}
+                      />
+                    </AppCrashBoundary>
+                  </section>
                 )}
                 {xiaohongshuMounted && (
                   <section className="phone-app-pane" data-ui-surface="" style={activeApp !== "xiaohongshu" ? { display: "none" } : undefined}>
@@ -5011,7 +5043,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   style={{ "--dock-count": Math.max(1, dock.length) } as CSSProperties}
                   onPointerMove={handleSwipeMove}
                   onPointerUp={handleSwipeEnd}
-                  onPointerCancel={handleSwipeEnd}
+                  onPointerCancel={handleSwipeCancel}
                 >
                   {dockSkinUrl && (
                     <span className="dock-skin-layer" style={{ backgroundImage: `url("${dockSkinUrl}")` }} />
@@ -5029,6 +5061,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                     const iconImageUrl = iconSkinUrl || customIconUrl;
                     const hasImageIcon = Boolean(iconImageUrl);
                     const isDragging = dragItem?.type === "icon" && dragItem.id === iconId;
+                    const badgeCount = customApp ? customAppBadges[customApp.id] ?? 0 : iconId === "letters" ? unopenedLetters : 0;
                     return (
                       <button
                         key={iconId}
@@ -5066,6 +5099,11 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                           ) : iconImageUrl ? null : (
                             <CustomAppGlyph seed={customApp?.name || icon.label} className="icon-glyph" />
                           )}
+                          {badgeCount > 0 ? (
+                            <span className="desktop-icon-badge" aria-label={`${badgeCount} 條未讀`}>
+                              {badgeCount > 99 ? "99+" : badgeCount}
+                            </span>
+                          ) : null}
                         </span>
                         <span className="icon-label" data-long={icon.label.length > 3 || undefined}>{icon.label}</span>
                       </button>
@@ -5246,9 +5284,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                       aria-label="資料夾名稱"
                       onClick={(e) => e.stopPropagation()}
                       onPointerDown={(e) => e.stopPropagation()}
-                      onBlur={(e) => renameFolder(openFolderId, e.target.value)}
+                      onBlur={(e) => { e.target.value = renameFolder(openFolderId, e.target.value); }}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                        // 輸入法選字用的 Enter 不算確認
+                        if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) (e.target as HTMLInputElement).blur();
                       }}
                     />
                     <div className="folder-panel" onClick={(e) => e.stopPropagation()}>
