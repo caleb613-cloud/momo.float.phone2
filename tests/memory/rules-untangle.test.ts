@@ -6,6 +6,7 @@ import { createBuiltinPreset } from "../../lib/builtin-preset";
 import { adaptFactoryTone, buildCareLines, CHAT_FULL_EXAMPLE, PREV_CHAT_FULL_EXAMPLE } from "../../lib/chat-alive";
 import * as bridge from "../../lib/chat-offline-bridge";
 import { adaptPresetFactoryText, CALL_EXAMPLE_LINES, GROUP_DRIFT_RULE, GROUP_EACH_OTHER_RULE, GROUP_MIX_SPEAKERS_RULE, GROUP_OFFLINE_EXAMPLE, GROUP_VOICE_CALL_EXAMPLE } from "../../lib/preset-factory-compat";
+import { HOUSE_PROSE_LEAD } from "../../lib/house-prose";
 import { STORY_SUMMARY_RULE } from "../../lib/round-summary";
 import { usedPhrasesNote } from "../../lib/story-continuity";
 import { AI_SELF_TURN_LINES, CALL_TALK_RULES, CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES } from "../../lib/writing-habits";
@@ -63,4 +64,9 @@ test("線下：停在對白不算重複句型，停在短敘述照舊算；感�
     const adapt = id === "chat_offline_format" ? bridge.adaptOfflineFormatRules : bridge.adaptGroupOfflineFormatRules;
     assert.notEqual(old, bridge.offlineOptinBlock(id)); assert.match(adapt(id, mine), /不必每句都配動作或環境/); assert.equal(bridge.removeOfflineOptin(id, mine), `<${id}>\n我的\n</${id}>`);
   }
+});
+
+test("她的世界書優先：明寫了不同做法的那一條照它，其他禁止照舊；每輪最後也寫明，書還是放得下", () => {
+  assert.match(HOUSE_PROSE_LEAD, /每一條「禁止」[^。]*照樣有效。使用者的世界書、角色卡明寫了不同做法時，只有那一條照它們，其他的禁止照舊有效。/);
+  for (const lines of [CHAT_TURN_LINES, CALL_TURN_LINES, LONG_TURN_LINES]) assert.match(lines[2], /^- 一律禁止[\s\S]*角色卡、世界書明寫了不同說法或做法時，只有那一條照它們。$/);
 });
