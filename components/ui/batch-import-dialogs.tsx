@@ -42,7 +42,8 @@ export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, str
 
   const dialogs = (
     <>
-      {progress && (
+      {/* 問同名時先收起來：兩層疊著，進度條會透過毛玻璃變成一道白光 */}
+      {progress && !conflict && (
         <div className="modal-overlay" data-ui="modal">
           <div className="modal-dialog" data-ui="modal-dialog">
             <div className="modal-header" data-ui="modal-header">
@@ -60,7 +61,7 @@ export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, str
             <div className="modal-header" data-ui="modal-header">
               <h3 className="modal-title">已有同名{noun}</h3>
             </div>
-            <div className="modal-body" data-ui="modal-body">
+            <div className="modal-body batch-body" data-ui="modal-body">
               <p style={{ wordBreak: "break-all" }}>「{conflict.req.itemName}」（{conflict.req.fileName}）</p>
               {conflict.req.candidates && (
                 <select className="ui-input" style={{ marginTop: 12, width: "100%" }} aria-label={`要覆蓋哪一位${noun}`} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
@@ -97,7 +98,7 @@ export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, str
             <div className="modal-header" data-ui="modal-header">
               <h3 className="modal-title">匯入結果</h3>
             </div>
-            <div className="modal-body" data-ui="modal-body" style={{ textAlign: "left", width: "100%" }}>
+            <div className="modal-body batch-body" data-ui="modal-body" style={{ textAlign: "left", width: "100%" }}>
               <p style={{ marginBottom: 8 }}>{summarizeBatch(results)}</p>
               <ul className="batch-results">
                 {results.map((r, i) => (
