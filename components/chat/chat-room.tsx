@@ -5159,8 +5159,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         }
 
         // 那次回覆夾著的信也當沒寫過
-        const lettersBefore = loadFutureLetters();
-        if (!session.isGroup) withdrawHisLetters(session.contactId, messages[msgIndex].createdAt);
+        const withdrawn = session.isGroup ? [] : withdrawHisLetters(session.contactId, messages[msgIndex].createdAt);
         // 這則和後面的先收起來當舊版本，再從聊天紀錄拿掉
         setActiveMessageId(null);
         const started = beginRegenerate(session.id, msgId);
@@ -5178,7 +5177,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         // 沒有拿到新的回覆（斷線、沒設定 API、按了停止）：原本那則放回來
         const ended = finishRegenerate(session.id);
         if (ended !== "restored") return;
-        const letters = loadFutureLetters(), kept = new Set(letters.map(l => l.id)), lost = lettersBefore.filter(l => l.characterId === session.contactId && !kept.has(l.id));
+        // 只放回這次撤下的；等的時候她自己刪掉的別封不動
+        const letters = loadFutureLetters(), kept = new Set(letters.map(l => l.id)), lost = withdrawn.filter(l => !kept.has(l.id));
         if (lost.length) saveFutureLetters([...letters, ...lost]);
         // 跟著放回來的舊失敗說明不留，只留這次的；它的「重新生成」是再重試這一則
         const failures = openReplyFailures(session.id), latest = failures.pop();

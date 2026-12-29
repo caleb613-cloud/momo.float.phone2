@@ -474,6 +474,14 @@ async function summarizeChunk(
         for (const item of stale) if (item.after !== null && from.includes(item.id)) reread.add(item.id);
         return true;
     };
+    /** 她自己說的那幾則全收回或改掉了：剩下的來源是他問的那句，撐不起她的事 */
+    const answerGone = (refs: readonly { id: string }[], gone: ReadonlySet<string>) => {
+        const hers = refs.filter(ref => chunk.some(entry => entry.id === ref.id && entry.byUser));
+        return hers.length > 0 && hers.every(ref => gone.has(ref.id));
+    };
+    const rereadAnswers = (refs: readonly { id: string }[], { stale }: ReturnType<typeof staleAt>) => {
+        for (const change of stale) if (change.after !== null && refs.some(ref => ref.id === change.id)) reread.add(change.id);
+    };
     const meanwhile = staleAt();
     const skippedNow = new Set(items.flatMap((_, index) => outdated(sources[index], meanwhile) ? [index] : []));
     // 還有別的來源的：只拿掉講到收回或舊說法的那幾句，剩下的下次整理再照新的改
@@ -481,7 +489,15 @@ async function summarizeChunk(
         if (skippedNow.has(index)) return;
         let content = item.content;
         for (const change of meanwhile.stale) if (sources[index].includes(change.id) && content) content = dropClauses(content, change.before);
-        if (content === item.content) return;
+        if (content === item.content) {
+            // 「好」這種短答在記憶裡找不到是哪幾句：跟沒附出處一樣，只留他自己的事
+            if (!answerGone(proofOf(index), meanwhile.gone)) return;
+            rereadAnswers(proofOf(index), meanwhile);
+            const own = ownPart(item, proofContext);
+            if (own) { items[index] = { ...item, content: own, correct: undefined }; proofs[index] = { ok: true }; }
+            else skippedNow.add(index);
+            return;
+        }
         if (content) items[index] = { ...item, content, correct: undefined };
         else { skippedNow.add(index); for (const change of meanwhile.stale) if (change.after !== null && sources[index].includes(change.id)) reread.add(change.id); }
     });
@@ -589,7 +605,13 @@ async function summarizeChunk(
     if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     if (sourcesBefore.size > 0 && removedSources().size === chunk.length) return { success: false, error: SOURCES_GONE_MESSAGE };
     const latestState = staleAt();
-    for (let i = toSave.length - 1; i >= 0; i -= 1) if (outdated(sourceIds(toSave[i]), latestState)) toSave.splice(i, 1);
+    for (let i = toSave.length - 1; i >= 0; i -= 1) {
+        const refs = Array.isArray(toSave[i].metadata?.proof) ? toSave[i].metadata!.proof as Array<{ id: string }> : [];
+        // 算向量的時候才收回答覆的
+        const answerJustGone = answerGone(refs, latestState.gone) && !answerGone(refs, meanwhile.gone);
+        if (answerJustGone) rereadAnswers(refs, latestState);
+        if (outdated(sourceIds(toSave[i]), latestState) || answerJustGone) toSave.splice(i, 1);
+    }
     // 寫入失敗時不推進水位線、不重置計數：下次觸發會重新總結這批（重複的會被合併，不會變兩份）。
     try {
         // 文字合併的備份先寫好才寫記憶；備份寫不進去就整批下次重試，不會併了卻沒有備份
