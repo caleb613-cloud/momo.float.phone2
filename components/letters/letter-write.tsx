@@ -11,6 +11,7 @@ import { isGenerationRunning, runGenerationOnce } from "@/lib/generation-runs";
 import { useGenerationFailure, useGenerationRunning } from "@/lib/use-generation-running";
 import { HisLetterDays, HisLettersToggle } from "./his-letters-toggle";
 import { giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
+import { takePageDraft, useDraftOnHide } from "@/lib/use-page-draft";
 
 /** 封好的那封：誰寫的、哪天到 */
 export type SealedLetter = { mode: "mine" | "his"; characterId: string; date: string; cut?: boolean };
@@ -44,13 +45,16 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
   // 還沒寄出的字留著：切到別的角色、離開再回來都還在
   const typed = useRef({ note, body });
   typed.current = { note, body };
+  // App 被收掉或重新整理也留著；送出中的那句由重送的紀錄管
+  useDraftOnHide(runKey, writing ? "" : note);
+  useDraftOnHide(slowKey, body);
   useEffect(() => {
     if (writing) return; // 還在寫：等有結果再說，寫成的那句不用放回來
-    const saved = takeRecoveredInput(runKey);
+    const saved = takeRecoveredInput(runKey) || takePageDraft(runKey);
     if (saved) setNote(current => current || saved);
   }, [runKey, writing]);
   useEffect(() => {
-    const saved = takeRecoveredInput(slowKey);
+    const saved = takeRecoveredInput(slowKey) || takePageDraft(slowKey);
     if (saved) setBody(current => current || saved);
     return () => {
       if (typed.current.note.trim()) giveBackInput(runKey, typed.current.note);

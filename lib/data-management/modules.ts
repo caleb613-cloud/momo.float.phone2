@@ -585,6 +585,7 @@ export const UNCLASSIFIED_CACHE_KEYS: Record<string, string> = {
   ai_phone_mcp_oauth_pending_v1: "授權進行中的暫存",
   float_viewport_log_v1: "畫面診斷紀錄",
   float_chat_draft_v1: "退到背景時輸入框裡打到一半的字，放回去就刪",
+  float_page_drafts_v1: "退到背景時各頁打到一半的字，回到畫面就刪",
   float_verify_query_code: "驗證頁查詢碼",
   float_app_market_admin_key: "管理頁暫存",
   float_verify_admin_key: "管理頁暫存",

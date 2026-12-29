@@ -33,6 +33,9 @@ const OWNED_BY_PERSON = new RegExp(`^(?:本人)?的[^，。；、,;\\n\uE000-\uF
 const ASIDE_AFTER = /^(?:的|(?:家|房間|房|辦公室|公司|店|桌|座位|書桌|床)(?:裡|內|上|外|門口|的|$)|(?:剛|昨天|之前|親手)?(?:送|給|買|寄|做|寫|畫|煮|留|選|挑|推薦|借)(?:給)?(?:我|你|妳|他|她|[\uE000-\uF8FF])?的)/;
 const ASIDE_BEFORE = /(?:送給|寄給|留給|寫給|傳給|買給|準備給|等著?|想著?|想念|沒有|沒拍到|除了|送)$/;
 const NOBODY = /(?:沒有|沒|無)(?:任何|半個)?人(?:物)?(?:入鏡|出鏡|出現)|(?:畫面|鏡頭|照片|構圖)(?:裡|中|內|上)?(?:面)?(?:完全)?(?:沒有|無|不含|不出現|沒出現)(?:任何)?(?:人(?!群|潮|影|行)|角色)|不含人物|空無一人|無人(?:入鏡|出鏡|的)|(?:只|僅|純)(?:有|拍|是)?(?:景物|風景|物品|物件|食物|靜物|景色)|拍的是[^，。]{0,14}景物|\bno (?:humans?|people|person)\b/i;
+/** 拍的是紙上的字；「拿著字條」「他舉著卡片」這類寫到人的不算 */
+const NOTE = /字條|紙條|便條|便利貼|便箋|手寫(?:的)?(?:卡|信)|信紙/;
+const SOMEONE = new RegExp(`${BODY}|[他她人拿握舉捧抱穿戴坐站躺靠看望低]`);
 const HELPERS = /(?:路人|朋友|同事|店員|別人|旁人|同學|家人|助理|攝影師|有人)[^，。；,;\n]{0,6}$/;
 const K = "[\uE000-\uF8FF]";
 const GAP = "[^\uE000-\uF8FF，。；,;！？\\n]";
@@ -265,6 +268,7 @@ export function resolvePhotoCast(params: {
     return { kind: "named", subjects: [senderId], photographerId };
   }
   if (photographerId || (senderId && out.has(senderId))) return { kind: "none", subjects: [], photographerId };
+  if (!params.useReferenceImage && NOTE.test(text) && !SOMEONE.test(text)) return { kind: "none", subjects: [] };
   return { kind: "unnamed", subjects: senderId ? [senderId] : [] };
 }
 

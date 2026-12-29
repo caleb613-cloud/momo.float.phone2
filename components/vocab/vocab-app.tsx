@@ -210,6 +210,8 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
   /** 唸不出來的是哪一張 */
   const [muteId, setMuteId] = useState<string | null>(null);
   const [stats, setStats] = useState({ done: 0, forgot: 0 });
+  // 這一輪誰陪了幾個：背到一半換人時，後來的人只算他陪的
+  const withRef = useRef<Record<string, { done: number; forgot: number }>>({});
   const [cheer, setCheer] = useState<{ who: CharLite; line: string | null } | null>(null);
   const [wordIn, setWordIn] = useState("");
   const [meaningIn, setMeaningIn] = useState("");
@@ -377,7 +379,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
     setConfirmId(null);
     if (!commit(latest => latest.filter(w => w.id !== id))) { sayUnsaved(); return; }
     // 刪掉的是這一輪最後還沒答的那個：照已經答過的收尾
-    if (queue !== null && stats.done > 0 && round.length === 1 && round[0] === id) sayCheer(stats);
+    if (queue !== null && stats.done > 0 && round.length === 1 && round[0] === id) sayCheer();
   };
 
   // 上一輪的那句晚到時，不要跑到新一輪的結尾
@@ -387,6 +389,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
     setQueue(null);
     setFlippedId(null);
     setStats({ done: 0, forgot: 0 });
+    withRef.current = {};
     setCheer(null);
   };
 
@@ -399,9 +402,10 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
 
   const deckRef = useRef<HTMLDivElement>(null);
   const leaveKey = useRef(0);
-  const sayCheer = (tally: { done: number; forgot: number }) => {
+  const sayCheer = () => {
     const who = chars.find(c => c.id === charId);
-    if (!who || isCharacterGone(who.id)) return;
+    const tally = withRef.current[charId];
+    if (!who || !tally || isCharacterGone(who.id)) return;
     const current = roundRef.current;
     setCheer({ who, line: null });
     void sayVocabCheer(who.id, tally.done, tally.forgot).then(line => { if (roundRef.current === current) setCheer({ who, line }); });
@@ -420,7 +424,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
       const left = round.slice(1);
       setFlippedId(null);
       setQueue(left.length > 0 || stats.done > 0 ? left : null);
-      if (left.length === 0 && stats.done > 0) sayCheer(stats);
+      if (left.length === 0 && stats.done > 0) sayCheer();
       return;
     }
     if (!isCalm()) {
@@ -433,9 +437,11 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
     const rest = round.slice(1);
     const tally = { done: stats.done + 1, forgot: stats.forgot + (remembered ? 0 : 1) };
     setStats(tally);
+    const mine = withRef.current[charId] ?? { done: 0, forgot: 0 };
+    withRef.current[charId] = { done: mine.done + 1, forgot: mine.forgot + (remembered ? 0 : 1) };
     setFlippedId(null);
     setQueue(rest);
-    if (rest.length === 0) sayCheer(tally);
+    if (rest.length === 0) sayCheer();
   };
 
   const voice = useEnglishVoice();

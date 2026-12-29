@@ -75,7 +75,7 @@ function page(characterId: string, story: dream.DreamStory | null, write: () => 
     const view = mountFile("components/dreams/dream-writer.tsx", "DreamWriter", {
         "@/lib/chat-offline-bridge": bridge, "@/lib/dream-read-position": position, "@/lib/generation-runs": tab.runs, "@/lib/generation-journal": tab.journal,
         "@/lib/dream-story": { ...dream, generateDreamStoryTurn: write }, "@/lib/use-generation-running": { useGenerationRunning: (key: string) => tab.runs.isGenerationRunning(key) },
-        "@/lib/use-page-draft": { usePageDraft: (key: string, empty: string) => [drafts.get(key) ?? empty, (next: any) => { drafts.set(key, typeof next === "function" ? next(drafts.get(key) ?? empty) : next); }], readPageDraft, writePageDraft },
+        "@/lib/use-page-draft": { usePageDraft: (key: string, empty: string) => [drafts.get(key) ?? empty, (next: any) => { drafts.set(key, typeof next === "function" ? next(drafts.get(key) ?? empty) : next); }], readPageDraft, writePageDraft, useDraftOnHide: () => {} },
     }, { document: new EventTarget() });
     const draw = (): any[] => { view.render({ characterId, characterName: "阿澈", story, onClose() {} }); return view.render({ characterId, characterName: "阿澈", story, onClose() {} }); };
     return {

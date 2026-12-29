@@ -117,7 +117,7 @@ test("寄達日壞掉的那封不送、不擋別封；沒拆的照真正先後",
 async function load(file: string, name: string, extra: Record<string, unknown> = {}) {
   const modules: Record<string, unknown> = {}, win = Object.assign(new EventTarget(), { setTimeout, clearTimeout, matchMedia: () => ({ matches: false }) });
   for (const [, path] of readFileSync(file, "utf8").matchAll(/from "@\/(lib\/[^"]+)"/g)) modules[`@/${path}`] = { ...await import(`../../${path}`) };
-  Object.assign(modules, { "@/lib/mascot-events": {}, "./letter-labels": await import("../../components/letters/letter-labels"), "@/lib/use-generation-running": { useGenerationRunning: () => false, useGenerationFailure() {} }, "./letter-scene": { preloadLetterScene() {}, preloadNewLetter: async () => {}, motionOff: () => true },
+  Object.assign(modules, { "@/lib/mascot-events": {}, "./letter-labels": await import("../../components/letters/letter-labels"), "@/lib/use-generation-running": { useGenerationRunning: () => false, useGenerationFailure() {} }, "@/lib/use-page-draft": { useDraftOnHide() {}, takePageDraft: () => "" }, "./letter-scene": { preloadLetterScene() {}, preloadNewLetter: async () => {}, motionOff: () => true },
     "@/components/ui/use-character-view": { useCharacterView: () => JSON.stringify(view.hiddenIdsIn("letters")) } }, extra);
   const base = mountFile(file, name, { ...modules }, { window: win, document: { querySelector: () => null } }), listeners = (event: Event) => win.dispatchEvent(new Event(event.type)); window.addEventListener(future.FUTURE_LETTERS_UPDATED_EVENT, listeners);
   return { draw: base.render, end: () => window.removeEventListener(future.FUTURE_LETTERS_UPDATED_EVENT, listeners) };

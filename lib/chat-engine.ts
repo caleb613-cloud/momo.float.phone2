@@ -3584,11 +3584,12 @@ export async function generateChatCompletion(
         shortcutCancelled: false,
     };
     try {
+        // 記送出時放的那首：等回覆的時候常常已經換歌或停了。面對面的場景他不知道在放什麼，不記
+        const playing = !session.isGroup && session.contactId && !options?.appTags?.includes("offline") && !isListenTogetherOff(session.id) ? getListenTogetherNow() : null;
         const result = await generateChatCompletionCore(session, history, options, callbacks, bailoutRef);
         // 一起聽紀錄只在真的回覆完才記（預先組雲端提示詞的路徑不會留下紀錄）
-        if (!session.isGroup && session.contactId && !isListenTogetherOff(session.id)) {
-            const playing = getListenTogetherNow();
-            if (playing) recordListenTogether(session.contactId, { title: playing.title, artist: playing.artist });
+        if (playing && !isListenTogetherOff(session.id)) {
+            recordListenTogether(session.contactId, { title: playing.title, artist: playing.artist });
         }
         return result;
     } catch (err) {
