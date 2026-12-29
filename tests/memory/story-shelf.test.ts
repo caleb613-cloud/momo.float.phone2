@@ -27,6 +27,20 @@ test("書架：只打開過沒寫的不算一本；照最近寫的排；停在�
     assert.equal(books[0].cover, "圖");
 });
 
+test("第幾章：還沒寫的主線不算，第一個故事就是第一章；主線寫過、只有主線、分線刪掉以後都對；標題、書架、目錄同一份", () => {
+    const main = session("m"), wrote = session("m", { lastMessageId: "x", lastMessageAt: "2026-01-01" }), one = session("s1", { branchId: "script_1", branchName: "雨夜" }), two = session("s2", { branchId: "b", branchName: "晴天" });
+    const say = (list: Any[]) => [shelf.storyChapters(list).length, ...list.map(item => shelf.storyChapterOf(list, item.id))];
+    assert.deepEqual([say([main]), say([wrote]), say([main, one]), say([main, one, two]), say([wrote, one, two]), say([main, two]), say([one])], [[1, 1], [1, 1], [1, 0, 1], [2, 0, 1, 2], [3, 1, 2, 3], [1, 0, 1], [1, 1]]);
+    const cast = shelf.storyCasts([who("a", "周遠")], [who("a")], [])[0], book = (page: string) => shelf.storyShelfBooks([cast], () => [main, one], { [shelf.storyCastKey(cast)]: page })[0];
+    assert.deepEqual([book("s1").chapter, book("s1").sessions.length, book("m").chapter], [1, 1, 0]);
+    const catalog = (list: Any[]) => { const page = mountFile("components/story/story-pagination-manager.tsx", "StoryPaginationManager", { "@/lib/story-storage": story, "@/lib/story-file": file, "@/lib/story-shelf": shelf }); return (page.render({ characters: [who("a", "周遠")], groups: [], sessions: list, activeCharacterId: "a", activeGroupId: "", activeSessionId: "s1", userName: "小晴" }) as Any[]); };
+    const text = (node: Any): string => [node?.props?.children].flat(4).filter(x => typeof x === "string" || typeof x === "number").join("");
+    for (const [list, total, numbers] of [[[main, one, two], "共 2 章", ["", "第 1 章", "第 2 章"]], [[wrote, one], "共 2 章", ["第 1 章", "第 2 章"]]] as [Any[], string, string[]][]) {
+        const nodes = catalog(list); assert.ok(nodes.some(n => n.type === "p" && text(n) === total), total);
+        assert.deepEqual(nodes.filter(n => n.props.className === "story-directory-number").map(text), numbers);
+    }
+});
+
 test("上次寫到哪一句：最後一段的結尾；思考、標籤、失敗訊息不算；太長收短，不切壞表情", () => {
     const line = (...rows: [string, string][]) => shelf.storyLastLine(rows.map(([role, rawContent]) => ({ role, rawContent })) as Any);
     assert.equal(line(["assistant", "<think>構思。</think><content>他走過橋，風很大。「等我。」</content><story_status>心情</story_status>"], ["system", "連線失敗"]), "他走過橋，風很大。「等我。」");

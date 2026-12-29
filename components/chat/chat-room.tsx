@@ -54,6 +54,8 @@ import { usePresence } from "@/components/chat/now-moment-chip";
 import { generateChatCompletion, generateOfflineChatCompletion, flattenCompletionResult, ChatEngineError, PARTIAL_REPLY_NOTICE } from "@/lib/chat-engine";
 import { explainRequestFailure, formatFailureLine, formatMetaLine, takeResponseMeta } from "@/lib/usage-log";
 import { isAiSelfCharacter } from "@/lib/real-world/prompt";
+import { meetsOnlyInImagination } from "@/lib/real-world/relationship";
+import { REAL_WORLD_UPDATED_EVENT } from "@/lib/real-world/types";
 import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, type OfflineStyle } from "@/lib/chat-offline-bridge";
 import { recordAiSelfActualModel } from "@/lib/real-world/ai-self-model";
 import { splitProseLines } from "@/lib/prose-segments";
@@ -101,6 +103,8 @@ import { generateGroupChatCompletion, generateGroupOfflineChatCompletion, parseG
 import { appendChatOfflineTurn, deleteChatOfflineTurn, deleteChatOfflineTurnsFrom, extractThinkingTag, loadChatOfflineTurns, parseOfflineResponse, saveChatOfflineTurns, updateChatOfflineTurn, type ChatOfflineTurn } from "@/lib/chat-offline-storage";
 import { applyDisplayRegex, applyEditRegex } from "@/lib/llm-prompt-assembler";
 import { scheduleFollowUp, cancelFollowUp, cancelBackgroundGeneration, isBackgroundReplyGenerating } from "@/lib/follow-up-service";
+import { StarHint } from "@/components/chat/star-hint";
+import { isKeyboardAutoSendEnabled } from "@/lib/keyboard-auto-send-config";
 import { useKeyboardDismissAutoSend } from "@/components/chat/use-keyboard-dismiss-auto-send";
 import { cancelBailoutKey } from "@/lib/push-bailout-client";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
@@ -1130,6 +1134,35 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
         </div>
     );
 }));
+
+function onRealWorldChange(changed: () => void) {
+    window.addEventListener(REAL_WORLD_UPDATED_EVENT, changed);
+    return () => window.removeEventListener(REAL_WORLD_UPDATED_EVENT, changed);
+}
+
+/** 還沒寫過線下的空白畫面：可以寫什麼、下面那兩顆是什麼。寫了就不在 */
+function OfflineIntro({ characterId, group, spectator, style }: { characterId: string; group: boolean; spectator: boolean; style: OfflineStyle | null }) {
+    const who = group ? "他們" : "他";
+    // 聊天室一直掛著：在別處選好了，這一行要跟著消失
+    const imagined = useSyncExternalStore(onRealWorldChange, () => !group && meetsOnlyInImagination(characterId), () => false);
+    return (
+        <div className="chat-offline-intro">
+            {!spectator && <p>寫你在做什麼、說了什麼，{who}會接著寫</p>}
+            {style && <p>「{OFFLINE_STYLE_LABELS[style]}」{style === "inner" ? `多寫${who}的心思，按一下換成多寫動作` : `多寫${who}的動作，按一下換成多寫心思`}</p>}
+            <p>
+                按
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z" />
+                    <path d="M8 9h8" />
+                    <path d="M8 13h5" />
+                </svg>
+                回到傳訊息
+            </p>
+            {/* 放不下就在逗號後面換行 */}
+            {imagined && <p><span>還沒選能不能見面，</span><span>他會寫成想像</span></p>}
+        </div>
+    );
+}
 
 const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     isOfflineGenerating: boolean;
@@ -6088,6 +6121,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // 沒回成、後面沒有人再說話：那一行按得到「重新生成」。重試某一則沒成的，離開過就不知道是哪一則了，照舊長按重試
     const failedLine = isGenerating || revealState ? null : failureToRetry(projectedMessages);
     const failedLineId = failedLine && (!failedLine.content.startsWith("⚠️ 重試失敗") || failedRetryRef.current?.lineId === failedLine.id) ? failedLine.id : null;
+    // 正在回、上一輪沒回成、多選、會自己回、晚點才回、睡覺或忙碌、只能圍觀、禁言、封鎖：不用按星星，或按了也沒用
+    const noStarNeeded = isMultiSelectMode || isGenerating || !!revealState || !!failedLine || !!replyHold || !!session.isBlacklisted
+            || headerPresence?.status === "sleep" || headerPresence?.status === "dnd" || headerPresence?.status === "busy"
+            || isKeyboardAutoSendEnabled(session.id)
+            || (!!session.isGroup && (!!session.isSpectator || isGroupMuted(session, GROUP_SELF_KEY)));
     // 長按開選單的那一列每次都重畫（選單裡的處理函式要是最新的）
     const activeRowRenderToken = {};
     // 有訊息沒存進手機、或後來補存好了：標出來的那幾列要跟著變
@@ -6408,6 +6446,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                             <div className="chat-offline-empty">
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0Z" /><circle cx="12" cy="10" r="3" /></svg>
                                 線下模式
+                                <OfflineIntro
+                                    characterId={session.contactId}
+                                    group={!!session.isGroup}
+                                    spectator={!!session.isGroup && !!session.isSpectator}
+                                    style={!session.isGroup && isAiSelfCharacter(session.contactId) ? null : normalizeOfflineStyle(session.offlineStyle)}
+                                />
                             </div>
                         ) : null}
                         {hasMoreOfflineTurns && (
@@ -7206,7 +7250,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     </div>
                 )}
                 {/* Scroll anchor: browser keeps this in view when content above changes height */}
-                <div style={{ overflowAnchor: 'auto', height: 1 }} />
+                <div style={{ overflowAnchor: 'auto', minHeight: 1, flexShrink: 0 }}>
+                    {!offlineMode && <StarHint messages={messages} quiet={noStarNeeded} unsaved={isMessageUnsaved} />}
+                </div>
             </div>
 
             {/* Input Bar — absolute at bottom, same layer as header */}

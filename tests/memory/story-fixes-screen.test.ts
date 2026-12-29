@@ -350,6 +350,18 @@ test("⋯ 只剩這一本的；目錄能換一本；刪掉多人組回書架", a
     h.ui.leave();
 });
 
+test("第一個故事是劇本：標題是第一章，匯出的目錄沒有空的主線；主線寫過的還是第二章", async () => {
+    for (const [before, title, listed] of [[[] as ["user" | "assistant", string][], "第一章", false], [[["assistant", "舊的一段"]], "第二章", true]] as [["user" | "assistant", string][], string, boolean][]) {
+        const h = await open({ shelf: true, before }), s = h.shelf()!;
+        s.onStartBlank(s.casts.find((c: any) => c.ownerId === h.a), { independent: true, opening: false }); h.draw(); await tick();
+        assert.equal(h.draw().find(n => n.props.className === "story-meta-chapter")!.props.children, title);
+        const blobs: Blob[] = [], real = globalThis.Blob; globalThis.Blob = class extends real { constructor(parts?: BlobPart[], options?: BlobPropertyBag) { super(parts, options); blobs.push(this); } } as typeof Blob;
+        try { h.composer().onOpenCatalog(); h.find(n => n.props.view === "catalog")!.onExportAll(); } finally { globalThis.Blob = real; }
+        assert.equal((await blobs[0].text()).includes("目錄\n主線"), listed);
+        h.ui.leave();
+    }
+});
+
 // ── 其他頁 ──
 test("故事檔案的待核對：關掉劇透時【秘密】也藏；改到一半按鎖住，鎖的是改好的", () => {
     let edits: world.StoryWorldEdit[] = [];

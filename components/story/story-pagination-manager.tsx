@@ -14,6 +14,7 @@ import type { Character } from "@/lib/character-types";
 import { StoryClothCover } from "./story-cloth-cover";
 import { StoryScriptCover } from "./story-script-pages";
 import { storyEndingIndex } from "@/lib/story-file";
+import { storyChapterOf, storyChapters } from "@/lib/story-shelf";
 import { loadStoryMessages, type StoryGroup, type StorySession } from "@/lib/story-storage";
 import { fileToUserAvatarDataUrl } from "@/lib/user-avatar-image";
 
@@ -156,7 +157,7 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
               </div>
               <div className="story-book-meta">
                 <h1>{title}</h1>
-                <p>共 {props.sessions.length} 章</p>
+                <p>共 {storyChapters(props.sessions).length} 章</p>
                 <p>{pairText}</p>
                 {activeGroup ? (
                   <p className="story-book-group">
@@ -216,7 +217,8 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
                 </div>
               </div>
               <div className="story-directory-list">
-                {props.sessions.map((session, index) => {
+                {props.sessions.map((session) => {
+                  const chapter = storyChapterOf(props.sessions, session.id);
                   const isMain = (session.branchId || "main") === "main";
                   const isSelected = deleteSelection.includes(session.id);
                   return (
@@ -237,7 +239,7 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
                           props.onSessionSelect(session.id);
                         }
                       }}>
-                        <span className="story-directory-number">第 {index + 1} 章</span>
+                        <span className="story-directory-number">{chapter ? `第 ${chapter} 章` : ""}</span>
                         <span>
                           {isMain ? <strong>主線劇情</strong> : (
                             <input

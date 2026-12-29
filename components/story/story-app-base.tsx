@@ -129,7 +129,7 @@ import { GENERATION_OTHER_TAB_MESSAGE, GenerationBusyError, claimAcrossTabs, isA
 import { StoryClothCover } from "./story-cloth-cover";
 import { StoryScriptPages, type StorySheet } from "./story-script-pages";
 import { StoryShelf } from "./story-shelf";
-import { storyCastKey, storyCasts, storyPlainText, storyShelfBooks, type StoryCast, type StoryShelfBook } from "@/lib/story-shelf";
+import { storyCastKey, storyCasts, storyChapterOf, storyChapters, storyPlainText, storyShelfBooks, type StoryCast, type StoryShelfBook } from "@/lib/story-shelf";
 import { splitStoryAsides } from "@/lib/story-file";
 import { storyScriptBook, storyScriptOpening, type StoryScriptState } from "@/lib/story-scripts";
 import { beginGenerationJournal, takeRecoveredInput } from "@/lib/generation-journal";
@@ -1516,7 +1516,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
   }
 
   function handleExportAllStories() {
-    const sessions = loadStorySessionsForOwner(activeOwnerType, activeOwnerId);
+    const sessions = storyChapters(loadStorySessionsForOwner(activeOwnerType, activeOwnerId));
     let branchIndex = 0;
     const chapters = sessions.map((session) => {
       if ((session.branchId || "main") !== "main") branchIndex += 1;
@@ -2356,7 +2356,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
 
   const sessionScope = `.story-session-${currentSession.id}`;
   const showBookArt = !uiPrefs.wallpaper && !customCssHasBackground(currentSession.customCSS);
-  const sectionIndex = Math.max(0, ownerSessions.findIndex((session) => session.id === currentSession.id)) + 1;
+  const sectionIndex = storyChapterOf(ownerSessions, currentSession.id);
   const isMainBranch = (currentSession.branchId || "main") === "main";
   const branchTitle = currentSession.branchName || (isMainBranch ? "主線劇情" : "分線劇情");
   // 失敗訊息不是故事內容，不算進則數
@@ -2496,7 +2496,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
             <div className="story-meta">
               <div className="story-meta-layout">
                 <div className="story-meta-body">
-                  <div className="story-meta-chapter">第{chapterNumber(sectionIndex)}章{isMainBranch ? ` · ${branchTitle}` : ""}</div>
+                  <div className="story-meta-chapter">{[sectionIndex ? `第${chapterNumber(sectionIndex)}章` : "", isMainBranch ? branchTitle : ""].filter(Boolean).join(" · ")}</div>
                   <div className="story-meta-title">{isMainBranch ? storyDisplayName : branchTitle}</div>
                   <div className="story-meta-tags">{userIdentity?.name || "我"} × {storyDisplayName}</div>
                   <div className="story-reading-stats">{writtenCount || !messages.length ? <span>{writtenCount} 則訊息</span> : null}<strong>{storyStatus}</strong></div>

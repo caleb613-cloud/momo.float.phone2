@@ -927,6 +927,11 @@
   opacity: 0.55;
 }
 
+.chat-offline-intro { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; text-wrap: balance; }
+.chat-offline-intro p { margin: 0; }
+.chat-offline-intro p > span { display: inline-block; }
+.chat-offline-intro svg { display: inline; margin-inline: 4px; vertical-align: -2px; }
+
 .chat-offline-time {
   align-self: center;
   padding: 2px 0;
@@ -1392,6 +1397,10 @@
   -webkit-user-select: none;
 }
 .chat-msg-rejected-note[data-side="self"] { text-align: end; padding-inline: 0 var(--room-trail, 8px); align-self: flex-end; }
+/* 新手提示：最後一則下面一顆系統提示，靠右對齊她的泡泡。他開始回的時候只藏起來、位置留著，畫面才不會跳 */
+.chat-star-hint { display: flex; justify-content: flex-end; margin: -8px 0 calc(6px + 16px * (var(--app-text-scale, 1) - 1)); padding-inline-end: var(--room-trail, 8px); }
+.chat-star-hint > .chat-sys-msg { cursor: default; }
+.chat-star-hint[data-quiet] { visibility: hidden; }
 .chat-msg-usage-note {
   align-self: flex-start;
   margin-left: 46px; /* 對齊角色頭像右緣 */

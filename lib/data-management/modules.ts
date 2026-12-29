@@ -178,6 +178,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_length_limits_v1",
           "float_character_view_v1",
           "float_onboarding_dismissed_v1",
+          "float_star_hint_done_v1",
           "ai_phone_media_maintenance_config_v1",
           "float_dynamic_image_range_v1",
           // 以下原本落在「快取與未分類」：輕量匯出帶不到、「清理快取」會刪掉。
