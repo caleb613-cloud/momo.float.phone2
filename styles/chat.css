@@ -1170,7 +1170,7 @@
 .ctx-menu {
   background: var(--ctx-menu-bg, #2c2c2c);
   border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  box-shadow: var(--ctx-menu-shadow, 0 4px 12px rgba(0,0,0,0.15));
   z-index: 50;
   white-space: nowrap;
 }
@@ -1199,7 +1199,7 @@
 .ctx-menu-btn {
   background: transparent;
   border: none;
-  color: #fff;
+  color: var(--ctx-menu-ink, #fff);
   padding: 0 12px;
   font-size: calc(12.6px*var(--app-text-scale,1));
   cursor: pointer;
@@ -1211,7 +1211,7 @@
   color: color-mix(in srgb, var(--ui-light) 78%, var(--ctx-menu-bg, #2c2c2c));
 }
 .ctx-menu-btn:not(:last-of-type) {
-  border-right: 1px solid rgba(255,255,255,0.1);
+  border-right: 1px solid var(--ctx-menu-line, rgba(255,255,255,0.1));
 }
 .ctx-menu-triangle {
   border-left: 6px solid transparent;
@@ -4399,6 +4399,10 @@
   background: none;
   width: 100%;
 }
+.reading-header-mark svg { transition: fill .15s; }
+.reading-header--immersive .reading-header-mark { opacity: 0; pointer-events: none; }
+/* 夾著書籤的那段，工具列收起來也看得到 */
+.reading-header--immersive .reading-header-mark[aria-pressed="true"] { opacity: .85; }
 .reading-header-right-group {
   margin-left: auto;
   display: flex;
@@ -4973,6 +4977,17 @@
   text-align-last: justify;
   text-justify: inter-character;
 }
+/* 選字由閱讀器自己做，系統的選字選單才不會疊上來 */
+.reading-line[data-line] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.reading-hl { color: inherit; background: none; cursor: pointer; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.reading-hl[data-color="apricot"] { background: var(--rd-hl-apricot); }
+.reading-hl[data-color="sage"] { background: var(--rd-hl-sage); }
+.reading-hl[data-color="sky"] { background: var(--rd-hl-sky); }
+.reading-hl[data-color="rose"] { background: var(--rd-hl-rose); }
+/* 只寫批註沒劃線的：字旁一條虛線，知道批的是哪幾個字 */
+.reading-hl:not([data-color]) { text-decoration: underline dotted 1.5px var(--rd-pill, currentColor); text-underline-offset: .28em; }
+.reading-annotation[data-own] { background: var(--rd-fiber), var(--rd-slip-own); }
+:where(html[data-float-theme="dark"][data-float-dark]) .reading-annotation[data-own] { background: var(--rd-fiber), color-mix(in srgb, var(--rd-slip-own) 55%, var(--rd-slip)); }
 .reading-line-indent {
   text-indent: 2em;
 }

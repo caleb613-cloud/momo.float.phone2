@@ -3,7 +3,8 @@
 
 import { NO_API_MESSAGE } from "./provider-error-text";
 import { unwrapModelFence } from "./model-wrap";
-import type { Book, BookChapter, ReadingAnnotation } from "./reading-types";
+import { marksForPrompt } from "./reading-marks";
+import type { Book, BookChapter, ReadingAnnotation, ReadingMark } from "./reading-types";
 import type { ChatSession } from "./chat-storage";
 import { loadChatMessages } from "./chat-storage";
 import { clipText } from "./clip-text";
@@ -46,6 +47,8 @@ export type ReadingDiscussContext = {
     chapterTitle: string;
     chapterContent: string;
     annotations: ReadingAnnotation[];
+    /** 她自己在這本書劃的線、寫的批註；送的時候只留這次給他看的段落 */
+    marks?: ReadingMark[];
     /** 這次討論實際聚焦的章節（PDF 一頁可能跨章，不一定是畫面上的章節）。 */
     focusChapterIndex?: number;
     /** 這次真的給他看的段落（章節內的編號，從 0 起）。新增批註只限這些。 */
@@ -65,7 +68,9 @@ async function resolveReadingInput(
         bookTitle: string;
         chapterTitle: string;
         chapterContent: string;
+        /** 已經寫在書上的；her：她自己劃的、寫的，等查到她的身分名才寫得出來 */
         annotationHistory: string;
+        her?: (userName: string) => string;
         /** 陪讀聊天的會話；歷史等記憶查好了才讀，這中間收回的就不會送出去 */
         sessionId?: string;
     },
@@ -146,7 +151,7 @@ async function resolveReadingInput(
         bookTitle: options.bookTitle,
         chapterTitle: options.chapterTitle,
         chapterContent: options.chapterContent,
-        annotationHistory: options.annotationHistory,
+        annotationHistory: [options.annotationHistory, options.her?.(userIdentity?.name || "使用者")].filter(Boolean).join("\n\n"),
         chatBilingualInstruction: buildReadingBilingualInstruction(
             readingConfig.bilingualTranslationEnabled === true,
             readingConfig.bilingualTranslationPrompt,
@@ -206,6 +211,17 @@ function formatBatchAnnotationHistory(annotations: ReadingAnnotation[], targets:
 
     return lines.length > 0 ? `${lines.join("\n")}\n（以上是已經寫過的，不要重複同樣的內容）` : "（暫無批註）";
 }
+
+/** 她在這一批段落劃的、寫的；編號跟這次正文一樣從 1 起 */
+const herBatchMarks = (marks: readonly ReadingMark[] | undefined, targets: AnnotationTarget[]) => {
+    const numbers = new Map(targets.map((target, index) => [`${target.chapterIndex}:${target.paragraphIndex}`, index + 1]));
+    return (userName: string) => marksForPrompt(marks ?? [], userName, (chapterIndex, paragraphIndex) => numbers.get(`${chapterIndex}:${paragraphIndex}`) ?? 0);
+};
+const herDiscussMarks = (context: ReadingDiscussContext) => {
+    const shown = new Set(context.paragraphIndexes);
+    return (userName: string) => marksForPrompt(context.marks ?? [], userName, (chapterIndex, paragraphIndex) =>
+        chapterIndex === context.focusChapterIndex && shown.has(paragraphIndex) ? paragraphIndex + 1 : 0);
+};
 
 /** 自己寫的附 ID，可以改、可以刪；別人寫的不給 ID，只能看 */
 export function formatAnnotationActionContext(annotations: ReadingAnnotation[], characterId: string): string {
@@ -354,16 +370,23 @@ export async function generateAnnotationBatch(
     targets: AnnotationTarget[],
     existingAnnotations: ReadingAnnotation[],
     characterId: string,
+    /** marks：她在書上劃的、寫的；skip：她刪過批註的段落（「章:段」），寫了也不收 */
+    options: { marks?: readonly ReadingMark[]; skip?: ReadonlySet<string> } = {},
 ): Promise<ReadingAnnotation[]> {
     const character = loadCharacters().find(c => c.id === characterId);
     if (!character) throw new Error("角色不存在");
     if (targets.length === 0) return [];
+    const skipped = targets.flatMap((target, index) => options.skip?.has(`${target.chapterIndex}:${target.paragraphIndex}`) ? [index + 1] : []);
 
     const resolved = await resolveReadingInput(characterId, ["reading", "annotate"], {
         bookTitle: book.title,
         chapterTitle: batchTitle,
         chapterContent: formatBatchChapterContent(targets),
-        annotationHistory: formatBatchAnnotationHistory(existingAnnotations, targets),
+        annotationHistory: [
+            formatBatchAnnotationHistory(existingAnnotations, targets),
+            skipped.length ? `第 ${skipped.join("、")} 段不收批註，禁止寫這幾段。` : "",
+        ].filter(Boolean).join("\n"),
+        her: herBatchMarks(options.marks, targets),
     });
     if (!resolved) throw new Error("未找到 API 設定，請在設定中綁定 API");
 
@@ -392,7 +415,7 @@ export async function generateAnnotationBatch(
         const content = cleanAnnotationText(match[2]);
         const target = targets[relativeIndex];
         const repeated = results.some(item => item.content === content && item.chapterIndex === target?.chapterIndex && item.paragraphIndex === target?.paragraphIndex);
-        if (content && target && !repeated) {
+        if (content && target && !repeated && !skipped.includes(relativeIndex + 1)) {
             results.push({
                 id: `ra_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                 bookId: book.id,
@@ -453,6 +476,7 @@ export async function previewReadingDiscussPrompt(
         chapterTitle: context.chapterTitle,
         chapterContent: context.chapterContent,
         annotationHistory: formatAnnotationActionContext(context.annotations, characterId),
+        her: herDiscussMarks(context),
         sessionId: session.id,
     });
     if (!resolved?.apiConfig) throw new Error("未找到 API 設定，請在設定中綁定 API");
@@ -481,6 +505,7 @@ export async function generateReadingChat(
         chapterTitle: context.chapterTitle,
         chapterContent: context.chapterContent,
         annotationHistory: formatAnnotationActionContext(context.annotations, characterId),
+        her: herDiscussMarks(context),
         sessionId: session.id,
     });
     if (!resolved) throw new Error(NO_API_MESSAGE);
