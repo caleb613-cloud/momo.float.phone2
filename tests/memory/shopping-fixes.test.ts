@@ -413,8 +413,9 @@ test("一份檔案跟兩個角色演：結束一場，另一場還在演就還�
 });
 
 test("換手機取回買過的：照當時買的時間記；不是今年的寫出年份", async () => {
-  const cloud = mountFile("lib/server/black-market-cloud.ts", "x", { "../clip-text": clip, "./supabase-rest": { encodeSupabaseFilter: String, supabaseRestFetch: async () => ({ ok: true, data: [{ theater_id: "t", created_at: "2024-02-29T10:01:00Z", template_snapshot: play("t") }] }) } }).out;
+  const cloud = mountFile("lib/server/black-market-cloud.ts", "x", { "../clip-text": clip, "./supabase-rest": { encodeSupabaseFilter: String, supabaseRestFetch: async () => ({ ok: true, data: [{ theater_id: "t", created_at: "2024-02-29T10:01:00Z", template_snapshot: play("t", { title: "字".repeat(79) + "🍒" }) }] }) } }).out;
   const got = await cloud.loadPurchasedBlackMarketTheatersCloud({ id: "me" });
+  assert.equal(got[0].title, "字".repeat(79));
   await market({ fetchPurchasedBlackMarketTheatersCloud: async () => got });
   assert.equal(bm.loadBlackMarketState().ownedTheaters[0].purchasedAt, "2024-02-29T10:01:00Z");
   bm.copyBlackMarketTheaterToVault(play("bad"), "看不懂"); assert.ok(Date.parse(bm.loadBlackMarketState().ownedTheaters[0].purchasedAt) > Date.parse("2025-01-01"));

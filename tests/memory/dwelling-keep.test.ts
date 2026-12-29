@@ -399,9 +399,9 @@ test("DH39、DH40 探索的頁面：只寫了結尾外框的照收；粗體前�
 });
 
 test("DH49 送出時還開著、寫好時已經切走：要通知外面可以收起來；一直開著就不通知", async () => {
-    for (const away of [true, false]) {
+    for (const [away, made] of [[true, { layout: home("新屋") }], [false, { layout: home("新屋") }], [true, { layout: null, error: "斷線" }]] as const) {
         const w = wait(), x = await app({ go: () => w.pending }); let idle = 0; (x.props as Row).onIdle = () => { idle++; };
-        x.rebuild(); await tick(); if (away) { x.props.visible = false; x.draw(); } w.finish({ layout: home("新屋") }); await tick(); await tick(); assert.equal(idle, away ? 1 : 0);
+        x.rebuild(); await tick(); if (away) { x.props.visible = false; x.draw(); } w.finish(made); await tick(); await tick(); assert.equal(idle, away ? 1 : 0);
     }
 });
 

@@ -159,7 +159,9 @@ test("接著寫的那句打到一半離開，回來還在；別場看不到；�
     const w = later<void>(), y = writer(id, a, async () => { await w.wait; throw Error("斷線"); }); assert.equal(y.field().value, "打到一半");
     const sent = y.label("送出").onClick(); await tick(); y.draw(); y.leave(); w.done(); await sent;
     const z = writer(id, a); z.draw(); assert.equal(z.field().value, "打到一半"); assert.equal(journal.takeRecoveredInput("dream:draftA") || "", ""); z.leave();
-    const ok = writer(id, a, async () => a); await ok.label("送出").onClick(); ok.draw(); ok.leave(); assert.equal(writer(id, a).field().value, "");
+    // 沒寫成、還留在這頁：再改過才離開，回來是改過的
+    const stay = writer(id, a, async () => { throw Error("斷線"); }); await stay.label("送出").onClick(); stay.draw(); stay.field().onChange({ target: { value: "改過的" } }); stay.draw(); stay.leave();
+    const ok = writer(id, a, async () => a); assert.equal(ok.field().value, "改過的"); await ok.label("送出").onClick(); ok.draw(); ok.leave(); assert.equal(writer(id, a).field().value, "");
 });
 
 test("改到一半沒存就按繼續、醒來：不照舊的那段往下寫，先請她存；存了就照常", async () => {

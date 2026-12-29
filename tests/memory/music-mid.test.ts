@@ -262,6 +262,8 @@ test("工具切歌、播歌：沒有歌可切、沒播成都回報沒成功，�
 test("換歌先放新歌的長度；停了之後「繼續」不會放出沒有名字的歌；清單清空後單曲循環照樣重播", async () => {
     const p = provider(); p.draw().playTrack(local("甲", { duration: 300 })); await tick(); p.audio().duration = 300; p.audio().dispatchEvent(new Event("loadedmetadata")); assert.equal(p.draw().duration, 300);
     p.draw().playUrl("unit:2", online(2, { duration: 60 })); assert.equal(p.draw().duration, 60); await tick();
+    p.draw().playTrack(local("丙", { duration: 90 })); await tick(); assert.equal(p.draw().duration, 90);
+    p.draw().stop(); p.draw().playUrl("unit:3", online(3)); await tick(); assert.equal(p.draw().isPlaying, true, "停了之後直接點線上的歌照播");
     p.draw().stop(); p.bridge().resume(); await tick(); assert.equal(p.draw().isPlaying, false); assert.equal(p.audio().paused, true);
     p.draw().playTrack(local("乙")); await tick(); assert.equal(p.draw().isPlaying, true); p.draw().pause(); p.draw().resume(); await tick(); assert.equal(p.draw().isPlaying, true);
     p.bridge().setPlayMode("repeat-one"); p.draw().setQueue([]); p.draw(); p.audio().paused = true; p.audio().dispatchEvent(new Event("ended")); await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(p.audio().paused, false);
@@ -316,6 +318,8 @@ test("設定：改了網址，舊網址的測試結果不掛上來；壓圖時�
     let stored: Record<string, unknown> = { image: "", playerImage: "", playerMode: "follow" }; const old = { ...stored };
     const run = pull("components/music/music-app.tsx", "handleBgUpload", { fileToCompressedDataUrl: () => pic.wait, applyBg: (next: Record<string, unknown>) => { stored = next; }, bg: old, loadMusicBg: () => stored, setBgUrlDraft() {}, setPlayerUrlDraft() {}, setBgMsg() {}, bgFileRef: {}, playerFileRef: {} })([{}], "app");
     stored = { ...stored, playerMode: "custom" }; pic.done("data:新圖"); await run; assert.deepEqual([stored.image, stored.playerMode], ["data:新圖", "custom"]);
+    await pull("components/music/music-app.tsx", "handleBgUpload", { fileToCompressedDataUrl: async () => "data:播放頁", applyBg: (next: Record<string, unknown>) => { stored = next; }, bg: old, loadMusicBg: () => stored, setBgUrlDraft() {}, setPlayerUrlDraft() {}, setBgMsg() {}, bgFileRef: {}, playerFileRef: {} })([{}], "player");
+    assert.deepEqual([stored.image, stored.playerImage], ["data:新圖", "data:播放頁"], "換播放頁的圖不把另一張換回舊的");
 });
 
 test("歌手頁：只能試聽的說一聲；熱門寫的首數跟列出來的一樣；歌詞剛好截在表情中間不留半個", async () => {
