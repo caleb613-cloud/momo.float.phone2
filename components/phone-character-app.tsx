@@ -73,6 +73,8 @@ import {
   switchCharacterVersion,
   type CharacterVersion,
 } from "@/lib/character-version-storage";
+import { setMascotUnsavedCard } from "@/lib/mascot-context";
+import type { MascotCardFields } from "@/lib/mascot-tools";
 import { mascotNavigate, notifyMascotPageContext } from "@/lib/mascot-events";
 import { setCharacterDeepLink } from "@/lib/character-deeplink";
 import { kvGet, kvSet } from "@/lib/kv-db";
@@ -2166,15 +2168,21 @@ function CharArchiveView({
       page: "character",
       mode: isEditing ? "editing" : "viewing",
       label: `角色編輯 · ${name || "新角色"}`,
-      fields: {
-        _characterId: char.id || "",
-        name,
-        persona,
-        personality,
-        timeZone,
-      },
+      modelLabel: `角色編輯 · ${char.name || "新角色"}`, // 還沒儲存的名字不送給模型
+      fields: { _characterId: char.id || "" },
     });
-  }, [isEditing, name, persona, personality, timeZone, char.id]);
+  }, [isEditing, name, char.name, char.id]);
+
+  // 有還沒儲存的改動才讓小助手出現「帶上」按鈕；只登記一次，打字不通知，內容等按了才讀
+  const cardNow: MascotCardFields = { id: isExisting ? char.id : "", name, personality, briefPersona, timeZone, persona, exampleDialogue };
+  const cardRef = useRef(cardNow);
+  cardRef.current = cardNow;
+  const cardChanged = isEditing && (["name", "personality", "briefPersona", "timeZone", "persona", "exampleDialogue"] as const).some((key) => cardNow[key] !== (char[key] || ""));
+  useEffect(() => {
+    if (!cardChanged) return;
+    setMascotUnsavedCard({ read: () => cardRef.current });
+    return () => setMascotUnsavedCard(null);
+  }, [cardChanged, char.id]);
 
   // Listen for mascot fill events (unified)
   useEffect(() => {
