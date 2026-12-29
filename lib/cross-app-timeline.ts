@@ -5,7 +5,7 @@
 
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { readDwellingLayoutCache } from "./dwelling-storage";
-import { loadLinkedThreadsPosts } from "./threads-client";
+import { loadLinkedThreadsPosts, loadThreadsAuth } from "./threads-client";
 
 export type CrossAppSource = "threads" | "music" | "dwelling" | "hotnews";
 
@@ -92,7 +92,10 @@ function parseThreadsTime(value: string | undefined): number {
     return Date.parse(value.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
 }
 
-type RawReply = { id?: string; postId?: string; characterId?: string; characterName?: string; text?: string; createdAt?: number };
+type RawReply = { id?: string; postId?: string; characterId?: string; characterName?: string; text?: string; createdAt?: number; owner?: string };
+
+/** 脆的摘要：剛好截在表情中間時整顆不要 */
+const clipThreads = (value: string): string => clip(value).replace(/[\uD800-\uDBFF](?=…$)/, "");
 
 function loadThreadsItems(characterId: string, userName: string, cutoffMs: number): CrossAppItem[] {
     const items: CrossAppItem[] = [];
@@ -107,19 +110,22 @@ function loadThreadsItems(characterId: string, userName: string, cutoffMs: numbe
             source: "threads",
             label: CROSS_APP_LABELS.threads,
             timestamp: new Date(ms).toISOString(),
-            summary: clip(`${userName}在脆發文：「${text || "（圖片或無文字貼文）"}」`),
+            summary: clipThreads(`${userName}在脆發文：「${text || "（圖片或無文字貼文）"}」`),
         });
     }
     const replies = readKvArray<RawReply>(THREADS_REPLIES_KEY);
+    const account = loadThreadsAuth()?.username;
     for (let i = replies.length - 1; i >= 0 && items.length < 60; i--) {
         const r = replies[i];
         if (!r || r.characterId !== characterId || typeof r.createdAt !== "number" || r.createdAt < cutoffMs) continue;
+        // 回別的帳號貼文的那些，不算在現在這位身上
+        if (r.owner && account && r.owner !== account) continue;
         items.push({
             id: `threads_reply_${r.id ?? r.createdAt}`,
             source: "threads",
             label: CROSS_APP_LABELS.threads,
             timestamp: new Date(r.createdAt).toISOString(),
-            summary: clip(`你在脆回覆了${userName}的貼文：「${r.text ?? ""}」`),
+            summary: clipThreads(`你在脆回覆了${userName}的貼文：「${r.text ?? ""}」`),
         });
     }
     return items;
