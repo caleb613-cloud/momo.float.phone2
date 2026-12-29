@@ -288,6 +288,10 @@ test("鎖屏通知：私聊收回之後不再露出原文，沒收回的和他�
     retractChatMessage(said.id);
     assert.doesNotMatch(text(real) ?? "", /九月/);
     assert.equal(text(talk("supp_conv_1", "s1", "門牌是八月")), "門牌是八月");
+    // 動態已經刪掉、抄在補充對話裡的：鎖屏要用整份快照比
+    const copied: any = talk("supp_conv_1", "s1", "鑰匙放在花盆底下");
+    copied.chat.payload.momentsFeed = [{ id: "real_moment_gone", body: "鑰匙放在花盆底下", comments: [] }];
+    assert.equal(text(copied), undefined);
 });
 
 test("左右滑換人：手勢被系統收走就不換，平常放開照換", () => {
