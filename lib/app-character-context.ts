@@ -6,7 +6,7 @@
 
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { quoteHead, speakerRole, userSpeaker, withActorName, withDeliveryNote } from "./chat-line-notes";
-import { createOrGetSession, isReadingDiscussMessage, loadChatMessages } from "./chat-storage";
+import { isReadingDiscussMessage, loadChatMessages, loadChatSessions } from "./chat-storage";
 import { directMessageBody, getReadingBookTitle, isPromptHiddenChatMessage } from "./short-term-assembler";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
@@ -47,7 +47,9 @@ export function recentPrivateChat(characterId: string, names: { char: string; us
         const user = userSpeaker(names.user, resolveUserIdentity(characterId, "chat")?.name, "私聊");
         const nameOf = (role: string | undefined) => role === "user" ? user : role === "assistant" ? names.char : "";
         const out: Array<{ role: "user" | "assistant"; text: string }> = [];
-        const messages = loadChatMessages(createOrGetSession(characterId).id);
+        // 只讀：還沒聊過就是沒有，不幫他開一個空的聊天室
+        const session = loadChatSessions().find(item => item.contactId === characterId);
+        const messages = session ? loadChatMessages(session.id) : [];
         for (let i = messages.length - 1; i >= 0 && out.length < limit; i -= 1) {
             const msg = messages[i], role = speakerRole(msg);
             if ((role !== "user" && role !== "assistant") || msg.isRetracted || isPromptHiddenChatMessage(msg)) continue;
