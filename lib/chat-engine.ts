@@ -129,6 +129,7 @@ import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { usedOpeningsText } from "./proactive-openings";
 import { buildOpenerHint, buildRhythmHint } from "./chat-rhythm";
 import { todayLines } from "./date-anchors";
+import { specialMeetNote } from "./real-world/relationship";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
 import { chatTone, withChatTone } from "./tone-rule";
 import { buildCharLanguageLine } from "./char-language";
@@ -2401,7 +2402,7 @@ export function renderPrivateChatTailSection(
                 userGender: userIdentity?.gender,
                 novel,
                 factoryLength: state.llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)),
-                noMeeting,
+                noMeeting: noMeeting && !specialMeetNote(character.id),
                 focus: offlineFocusTurn(ctx.session.id),
             })];
         }

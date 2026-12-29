@@ -2472,7 +2472,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 continue;
             }
 
-            let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, activeTags.includes("spectator") ? adaptSpectatorOfflineText(adaptPresetFactoryText(p.content)) : adaptPresetFactoryText(p.content), input.offlineStyle)));
+            let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, activeTags.includes("spectator") ? adaptSpectatorOfflineText(adaptPresetFactoryText(p.content)) : adaptPresetFactoryText(p.content), input.offlineStyle, members.map(m => m.character.id))));
             content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;

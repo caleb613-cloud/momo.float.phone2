@@ -25,7 +25,7 @@ import { formatZonedChineseDateTime, getSystemTimeZone, normalizeTimeZone } from
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { loadRealWorldSettings } from "./real-world/types";
-import { getMeetMode } from "./real-world/relationship";
+import { getMeetMode, specialMeetNote } from "./real-world/relationship";
 import { readWeatherCache } from "./real-world/weather";
 import { fillCardNames } from "./user-macro";
 
@@ -49,11 +49,11 @@ export function resolveAfterOffline(input: { characterId: string; texting: boole
   return !offlineNoMeeting(characterId) && canMeet ? "meet" : "together";
 }
 
-/** 剛結束線下時給旁白的那句。 */
-export function afterOfflineModeLine(kind: "meet" | "together", minutesAgo: number): string {
+/** 剛結束線下時給旁白的那句。special：她寫了特殊見面方式，不說成沒見到 */
+export function afterOfflineModeLine(kind: "meet" | "together", minutesAgo: number, special = false): string {
   return kind === "meet"
     ? `他 ${minutesAgo} 分鐘前剛和對方實際見完面，寫他見面之後此刻在做什麼、什麼狀態。`
-    : `他 ${minutesAgo} 分鐘前剛結束和對方一起的那段（不是真的見面），寫他之後此刻在做什麼、什麼狀態。`;
+    : `他 ${minutesAgo} 分鐘前剛結束和對方一起的那段${special ? "" : "（不是真的見面）"}，寫他之後此刻在做什麼、什麼狀態。`;
 }
 /** 最後一則訊息在這個時間內，視為他正在跟使用者傳訊息 */
 const TEXTING_WINDOW_MS = 10 * 60 * 1000;
@@ -348,7 +348,7 @@ export async function getNowMoment(characterId: string, force = false): Promise<
     : texting
     ? "他現在正拿著手機在跟對方傳訊息。寫他在哪、一邊回訊息一邊是什麼狀態和神情，心情照他現在的內心。"
     : afterOffline
-      ? afterOfflineModeLine(afterOffline, minutesAgo(offlineAt))
+      ? afterOfflineModeLine(afterOffline, minutesAgo(offlineAt), Boolean(specialMeetNote(characterId)))
       : "他現在沒在跟對方聊天。照下面他這個時段的日程和作息寫：在睡就寫在睡、在忙或上班就寫在做那件事；沒有日程就照人設和時間合理想像。";
   const userName = resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方";
   const system = [

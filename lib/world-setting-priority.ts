@@ -17,6 +17,10 @@ export const OFFLINE_WORLD_SETTING_LINE =
 export const GROUP_OFFLINE_WORLD_SETTING_LINE =
     "- **設定優先**：每位成員的角色卡、世界設定與遠距離設定（世界觀、現在的身分、時間線）先決定能寫什麼，寫法只決定怎麼寫；設定寫明和{{user}}在不同世界或不能見面的成員，不寫成真的和{{user}}見了面，可寫成想像或隔著手機的互動。";
 
+/** 她自己寫了怎樣算見面的角色：照她寫的，前半句照舊 */
+export const OFFLINE_OWN_MEET_LINE = `${OFFLINE_WORLD_SETTING_LINE.slice(0, -1)}；設定寫了線下或某種方式算真的見到，就照設定寫成真的見到。`;
+export const GROUP_OFFLINE_OWN_MEET_LINE = `${GROUP_OFFLINE_WORLD_SETTING_LINE.slice(0, -1)}；設定寫了線下或某種方式算真的見到的成員，照設定寫成真的見到。`;
+
 /** 見面邀請卡的補充：設定寫明不能見面就不發。 */
 export const MEETING_INVITE_GUARD_LINE = "角色卡或世界書寫明你們不能見面（例如不在同一個世界）時，不要發邀請卡。";
 
