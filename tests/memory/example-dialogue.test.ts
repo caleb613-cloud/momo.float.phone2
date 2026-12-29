@@ -54,8 +54,8 @@ test("整理記憶的那次呼叫看不到示例對話", async () => {
 test("只有自己開口的地方讀這一欄；記憶、總結、搜尋的檔案都沒有", () => {
   const root = resolve(__dirname, "../../lib");
   const users = readdirSync(root).filter(f => /\.ts$/.test(f) && /exampleDialogue/.test(readFileSync(resolve(root, f), "utf8"))).sort();
-  // mascot-tools：小助手幫忙看角色卡時照卡上寫的列出來
-  assert.deepEqual(users, ["character-storage.ts", "character-types.ts", "companion-line.ts", "example-dialogue.ts", "float-invites.ts", "focus.ts", "future-letters.ts", "llm-prompt-assembler.ts", "mascot-tools.ts", "threads-reply-engine.ts"]);
+  // mascot-tools：小助手幫忙看角色卡時照卡上寫的列出來；prompt-slim：聊天時只看裡面有沒有外語，不會送出去
+  assert.deepEqual(users, ["character-storage.ts", "character-types.ts", "companion-line.ts", "example-dialogue.ts", "float-invites.ts", "focus.ts", "future-letters.ts", "llm-prompt-assembler.ts", "mascot-tools.ts", "prompt-slim.ts", "threads-reply-engine.ts"]);
 });
 
 test("匯入：自家欄位、外部卡的 mes_example；沒有就不帶欄位；別的不支援欄位照舊擋", () => {
