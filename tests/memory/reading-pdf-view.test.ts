@@ -43,11 +43,11 @@ async function pdf(props: Any = {}) {
 }
 const canvas = (el: El) => el.children[0].children[0];
 
-test("RE152 雙指放大後照倍率重畫，畫好前先留著原本的；同樣大小不重畫；最多 4 倍", async () => {
+test("RE152 雙指放大後照倍率重畫，畫好前先留著原本的；同樣大小不重畫；最多 3 倍", async () => {
     const page = await pdf(); assert.equal(canvas(page.container).width, 350); assert.deepEqual(page.drawn, [1]);
     await page.pinch(2); assert.equal(canvas(page.container).width, 700); assert.equal(canvas(page.container).style.width, "350px"); assert.deepEqual(page.drawn, [1, 1]);
     await page.pinch(0.1); assert.equal(canvas(page.container).width, 700, "縮回來用清楚的那張"); assert.equal(page.drawn.length, 2);
-    await page.pinch(9); assert.equal(canvas(page.container).width, 1400); page.leave();
+    await page.pinch(9); assert.equal(canvas(page.container).width, 1050); page.leave();
 });
 
 test("RE145、RE146 關掉預先載入：只看有沒有進到畫面；開著照舊提早畫", async () => {

@@ -308,8 +308,8 @@ export function PdfPageRenderer({
                 reportedPageRef.current = 0;
 
                 const { effectiveWidth, scrollParent, renderDpr } = getRenderMetrics();
-                // 雙指放大後照放大的倍率重畫才清楚；封頂 4 倍，整本放大也不吃光記憶體
-                const pixelRatio = Math.min(renderDpr * scale, 4);
+                // 雙指放大後照放大的倍率重畫才清楚；封頂 3 倍，放大後連續翻很多頁也不吃光記憶體
+                const pixelRatio = Math.min(renderDpr * scale, 3);
                 const pageRoot = scrollParent || wrapperRef.current;
                 const firstPage = await pdf.getPage(1);
                 const firstViewport = firstPage.getViewport({ scale: 1 });
