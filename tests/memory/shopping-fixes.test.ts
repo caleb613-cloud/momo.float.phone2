@@ -119,15 +119,15 @@ const say = (scene: string, content: string, role: "user" | "assistant" = "user"
 const lines = (scene: string) => bm.getBlackMarketSceneSession(scene)?.messages.map(m => m.content);
 const records = () => bm.loadAllBlackMarketTheaterProjectionEntries().length;
 /** 真的場次引擎，只換掉提示詞組裝和模型 */
-function theater(ai: { reply?: () => unknown; summary?: () => unknown; recall?: Promise<unknown> } = {}) {
+function theater(ai: { reply?: () => unknown; summary?: () => unknown; recall?: Promise<unknown>; macro?: (char: string, user: string) => (t: string) => string; seen?: (t: string) => void } = {}) {
   const count = { reply: 0, summary: 0 };
   const out = mountFile("lib/black-market-scene-engine.ts", "generateBlackMarketSceneReply", {
     "./black-market-storage": bm, "./black-market-builtins": builtins, "./gone": gone, "./character-storage": characters, "./next-paint": { nextPaint: async () => {} },
-    "./macro-engine": { MacroEngine: class { expand(t: string) { return t; } }, postProcessTrim: (t: string) => t }, "./model-wrap": { unwrapModelFence: (t: string) => t },
+    "./macro-engine": { MacroEngine: class { constructor(readonly char: string, readonly user: string) {} expand(t: string) { return ai.macro ? ai.macro(this.char, this.user)(t) : t; } }, postProcessTrim: (t: string) => t }, "./model-wrap": { unwrapModelFence: (t: string) => t },
     "./settings-storage": { loadBindingConfig: () => ({}), resolveAppBinding: () => ({ apiConfigId: "a" }), loadApiConfigs: () => [{ id: "a" }], loadPresets: () => [], loadRegexes: () => [], loadWorldBooks: () => [], resolveUserIdentity: () => ({ name: "小滿" }) },
     "./memory-service": { retrieveMemoriesForPrompt: async () => ai.recall ?? null, retrieveCoreMemoriesForPrompt: async () => null }, "./memory-storage": { loadMemoryConfig: () => ({}), incrementEventCounter() {} }, "./memory-summarizer": { maybeRunSummarization: async () => {} },
     "./short-term-assembler": { prepareShortTermContext: (_a: unknown, _b: unknown, o: { history: unknown[] }) => ({ truncatedHistory: o.history }) }, "./llm-prompt-assembler": { assemblePromptPayload: (o: { history: unknown[] }) => [...o.history] },
-    "./chat-engine": { ChatEngineError: Error, sendLLMRequest: async () => { count.reply++; return ai.reply ? ai.reply() : "新的回覆"; } }, "./api-helpers": { simpleLLMCall: async () => { count.summary++; return ai.summary ? ai.summary() : { content: "記得" }; } },
+    "./chat-engine": { ChatEngineError: Error, sendLLMRequest: async (...args: unknown[]) => { count.reply++; ai.seen?.(JSON.stringify(args)); return ai.reply ? ai.reply() : "新的回覆"; } }, "./api-helpers": { simpleLLMCall: async (...args: unknown[]) => { count.summary++; ai.seen?.(JSON.stringify(args)); return ai.summary ? ai.summary() : { content: "記得" }; } },
   }).out as typeof engine;
   return { out, count };
 }
@@ -440,4 +440,22 @@ test("發布：負的定價、寫錯的渲染規則會說；改舊作品不動�
   price().onChange({ target: { value: "-1" } }); next.press("發布共享"); await settle(); assert.equal(next.sent.publish.length, 0); assert.match(next.notice(), /定價看不懂/);
   const rules = localFn("components/shopping/black-market-app.tsx", "parseDraftRenderRules", { normalizeRegexFlags: localFn("components/shopping/black-market-app.tsx", "normalizeRegexFlags") });
   assert.throws(() => rules(JSON.stringify([{ id: "a", pattern: "(" }])), /第 1 條渲染規則的 pattern 寫錯/); assert.equal(rules(JSON.stringify([{ id: "a", pattern: "【(.+?)】" }])).length, 1);
+});
+
+test("小劇場演到一半改名：送給模型、寫進記憶、畫面標籤都是新名字；存著的劇情一個字都沒動；角色不在了照舊名", async () => {
+  const owned = bm.copyBlackMarketTheaterToVault(play("names", { aiInstruction: "{{char}}看著{{user}}", memorySummaryPrompt: "總結{{char}}和{{user}}" })).ownedTheater!, s = bm.startBlackMarketSceneSession({ localTheaterId: owned.localId, characterId: id, characterName: "舊名", userName: "舊身分" }).session!;
+  say(s.id, "舊名你好"); say(s.id, "舊名點頭", "assistant"); const story = JSON.stringify(bm.getBlackMarketSceneSession(s.id)!.messages);
+  const x = theater();
+  assert.deepEqual([x.out.withCurrentNames(s).characterName, x.out.withCurrentNames(s).userName], ["周遠", "小滿"]);
+  const ui = await market({}, { auto: owned.localId }); ui.press("繼續小劇場"); const labels = ui.all().filter(n => n.props.className === "cp-black-market-scene-message-head").map(n => text((n.props.children as El[])[0])); assert.deepEqual(labels, ["小滿", "周遠"]);
+  assert.ok(ui.all().filter(n => "characterName" in n.props && "content" in n.props).every(n => n.props.characterName === "周遠" && n.props.userName === "小滿")); assert.ok(ui.all().some(n => n.props.content === "舊名點頭"));
+  await x.out.generateBlackMarketSceneReply(s.id, "再來"); assert.equal(JSON.stringify(bm.getBlackMarketSceneSession(s.id)!.messages.slice(0, 2)), story);
+  await x.out.summarizeAndRecordBlackMarketScene(s.id); const note = bm.loadAllBlackMarketTheaterProjectionEntries()[0].content; assert.match(note, /周遠和小滿經歷/); assert.doesNotMatch(note, /舊名|舊身分/);
+  assert.equal(x.out.withCurrentNames({ ...s, characterId: "刪掉的" }).characterName, "舊名");
+});
+
+test("小劇場改名：真的送出去的指令、呼叫資料、總結都用新名字", async () => {
+  const sent: string[] = [], owned = bm.copyBlackMarketTheaterToVault(play("sent", { aiInstruction: "CHAR看著USER", memorySummaryPrompt: "" })).ownedTheater!, s = bm.startBlackMarketSceneSession({ localTheaterId: owned.localId, characterId: id, characterName: "舊名", userName: "舊身分" }).session!; say(s.id, "你好");
+  const x = theater({ macro: (char, user) => t => t.replace("CHAR", char).replace("USER", user), seen: t => sent.push(t) }); await x.out.generateBlackMarketSceneReply(s.id, "你好"); await x.out.summarizeAndRecordBlackMarketScene(s.id);
+  assert.match(sent[0], /周遠看著小滿/); assert.match(sent[0], /"characterName":"周遠","userName":"小滿"/); assert.match(sent[1], /角色：周遠\\n使用者：小滿/); assert.doesNotMatch(sent.join(""), /舊名|舊身分/);
 });
