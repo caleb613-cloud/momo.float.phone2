@@ -27,19 +27,20 @@ function parse(text: string | null): VnDeleted {
 
 /** 沒有變的話每次都是同一個物件 */
 export function readVnDeleted(): VnDeleted {
-  if (unsaved) return list;
   let now: string | null = null;
   try { now = box()?.getItem(VN_DELETED_KEY) ?? null; } catch { return list; }
-  if (now !== raw) { raw = now; list = parse(now); }
+  // 這一頁還有存不進去的：別的分頁後來刪的也要一起算
+  if (now !== raw) { raw = now; list = unsaved ? merge(parse(now), list) : parse(now); }
   return list;
 }
 
+const merge = (now: VnDeleted, more: VnDeleted): VnDeleted => ({
+  sessions: [...new Set([...now.sessions, ...more.sessions])].slice(-KEEP),
+  chapters: [...now.chapters.filter((item) => !more.chapters.some((added) => added.id === item.id)), ...more.chapters].slice(-KEEP),
+});
+
 export function markVnDeleted(sessions: string[], chapters: VnDeletedChapter[]): void {
-  const now = readVnDeleted();
-  const next: VnDeleted = {
-    sessions: [...new Set([...now.sessions, ...sessions])].slice(-KEEP),
-    chapters: [...now.chapters.filter((item) => !chapters.some((added) => added.id === item.id)), ...chapters].slice(-KEEP),
-  };
+  const next = merge(readVnDeleted(), { sessions, chapters });
   const text = JSON.stringify(next);
   list = next;
   try {
