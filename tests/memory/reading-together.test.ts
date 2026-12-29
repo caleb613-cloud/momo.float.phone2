@@ -381,3 +381,9 @@ test("QZ13、QZ14 收回的問句、同名的另一本書，都不算她選過�
     assert.equal(run(old, [twin], { readingBookId: "b1" }), 1, "新訊息記得是哪一本");
     assert.equal(run(old, [twin], { readingBookId: "b9" }), 0, "是另一本");
 });
+
+test("QZ09 每一章都沒停滿 15 秒：記停最久的那章，不記最後閃過的結局", () => {
+    const { id } = newChar();
+    read(id, [[spot("a", 0, 0), 10], [spot("b", 0, 1), 4], [spot("end", 2, 0), 1]], []);
+    assert.equal(loadReadingTogether(id)[0].chapter, "第一章 港口");
+});

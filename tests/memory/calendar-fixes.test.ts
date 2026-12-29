@@ -295,3 +295,15 @@ test("名字只有一個字：她的私事不進幾個角色共用的提示；�
   for (const secret of ["月的私人診斷結果", "整理月的診斷結果", "陪診：月生病了", "月"]) assert.ok(!(await text(secret)).includes(`還沒做完的事：${secret}`), secret);
   for (const plain of ["月底交報告", "整理這個月的帳", "整理10月的帳", "看月亮"]) assert.ok((await text(plain)).includes(`還沒做完的事：${plain}`), plain);
 });
+
+test("CX04 排出來的全被手動行程擋掉：上次沒做完的事還在；有放進去的照舊更新", () => {
+  threads.saveScheduleThreads(a, "2024-02-28", ["複習英文"]); put(a, [item({ source: "manual", title: "值班" })]);
+  assert.ok(engine.saveScheduleText(a, WEEK, [DAY], `${row()}\n【排完】`, false).blocked); assert.equal(threads.loadScheduleThreads(a, DAY)[0]?.text, "複習英文");
+  assert.equal(engine.saveScheduleText(a, WEEK, [DAY], `${row(DAY, "14:00", "15:00")}\n【排完】`, false).blocked, undefined); assert.deepEqual(threads.loadScheduleThreads(a, DAY), []);
+});
+
+test("CX06 標題寫跟別人去、順便替她買：不算跟她約好；真的有她的照算", () => {
+  const promise = (title: string) => userPlan.isUserPromise({ title, agreed: true, source: "generated" }, context());
+  for (const title of ["跟同事逛街順便替小滿買便當", "和阿明逛街，幫小滿拿包裹"]) assert.equal(promise(title), false, title);
+  for (const title of ["跟同事和小滿逛街", "替小滿買便當", "跟小滿逛街，替小滿拿包", "小滿和同事吃飯"]) assert.equal(promise(title), true, title);
+});

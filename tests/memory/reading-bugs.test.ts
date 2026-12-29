@@ -331,3 +331,37 @@ test("QZ01、QZ02、QZ04、QZ05 上一行說是例句、說不想刪、一組例
     for (const text of ["好，我拿掉。\n" + cut, "這則不要了：\n" + cut, "我改寫成：\n" + fix, "特別想改這句：\n" + fix, "不想改了，直接刪掉" + cut, "不要再這樣寫了，改成：\n" + fix, "格式是【修改批註 ID=x】字，好，我改這則：\n" + fix]) assert.equal(run(text).actions.length, 1, text);
     assert.equal(run("例如：\n【新增批註 段落=1】風大").actions.length, 1, "新增照舊收");
 });
+
+test("QZ03 同一行說是舉例的 [批註:1]…[/批註]：不貼到書上，字照留；平常寫的照貼", () => {
+    const run = (text: string) => engine.parseReadingDiscussResponse(text);
+    const shown = run("舉例： [批註:1]這只是示範[/批註]"); assert.deepEqual(shown.actions, []); assert.match(shown.reply, /這只是示範/);
+    assert.deepEqual(run("我寫一句。[批註:1]風大[/批註]").actions, [{ type: "add_annotation", paragraphIndex: 0, content: "風大" }]);
+});
+
+test("RE137 進度沒讀到：不說成未開始閱讀；真的沒看過的照舊", async () => {
+    for (const fails of [true, false]) {
+        const app = await shelf({ books: [{ ...book("a"), title: "風的故事" }], progress: async () => { if (fails) throw new Error("斷線"); return null; } });
+        app.on("a").onContextMenu({ preventDefault() {} });
+        assert.equal(app.draw().some(x => x.props.children === "未開始閱讀"), !fails); assert.equal(app.draw().some(x => x.props.children === "進度暫時讀不到"), fails);
+    }
+});
+
+test("RE142 讀不出來的字型：說一聲、不存，原本的外觀照舊；好的照存", async () => {
+    for (const bad of [true, false]) {
+        const saved: string[] = [];
+        const view = mountFile("components/reading/reading-app.tsx", "ReadingApp", {
+            "./reading-shelf.module.css": styles, "./reading-book.module.css": styles, "./reading-chrome.module.css": styles, "./reading-book-flight": { prefersStill: () => true }, "@/lib/reading-storage": { hydrateReadingStorage: async () => {} },
+            "@/lib/reading-appearance": { ...appearance, loadReadingAppearance: () => appearance.DEFAULT_READING_APPEARANCE, saveReadingAppearance: (next: Any) => { saved.push("外觀"); return next; }, loadReadingBackground: async () => null, loadReadingCustomFont: async () => null, saveReadingCustomFont: async () => { saved.push("字型"); } },
+        }, { URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} }, document: { fonts: { add() {} } }, FontFace: class { async load() { if (bad) throw new Error("壞檔"); } } });
+        const draw = () => view.render({ onClose() {} }) as Any[]; draw(); await tick();
+        const save = draw().find(x => x.props.onSaveAppearance)!.props.onSaveAppearance(appearance.DEFAULT_READING_APPEARANCE, { backgroundFile: null, clearBackground: false, customFontFile: new File(["x"], "a.ttf"), clearCustomFont: false });
+        if (bad) await assert.rejects(save, /字型檔讀不出來/); else await save;
+        assert.deepEqual(saved, bad ? [] : ["外觀", "字型"]);
+    }
+});
+
+test("QZ24 批註的提示詞預覽也有她寫的字，跟真的送出去的一樣", async () => {
+    const { id } = newChar(), chapter = { id: "c", bookId: "b1", index: 0, title: "一", paragraphs: ["春天想喝檸檬茶"] };
+    const mark = { id: "m", kind: "text", bookId: "b1", chapterIndex: 0, paragraphIndex: 0, start: 0, end: 2, quote: "春天", content: "我以前也等過夜車", createdAt: "2026-01-01T00:00:00Z" };
+    assert.match(JSON.stringify((await engine.previewReadingAnnotationPrompt(book("b1") as Any, chapter as Any, [], id, [mark as Any])).messages), /等過夜車/);
+});

@@ -291,3 +291,11 @@ test("圖讀不到了：改顯示描述；還在讀的時候不先閃出來", as
     assert.equal(shown(), true);
     card.leave();
 });
+
+test("FX06 寫留言的時候貼文刪掉了：不存一筆看不到的留言，字留著並說明", () => {
+    const { a, all } = world(), post = his(a, all), notices: string[] = [], on = (e: Event) => notices.push((e as CustomEvent).detail); window.addEventListener("global-notice", on);
+    let closed = 0;
+    const send = localFn("components/chat/moments-feed.tsx", { has: "這則留言已經刪掉了", inner: true }, { ...store, ...feedTools, composerText: "寫到一半", activeComposer: { postId: post.id }, closeComposer: () => { closed += 1; }, refreshPosts() {}, onUserComment() {} });
+    store.deleteMomentPost(post.id); send(); window.removeEventListener("global-notice", on);
+    assert.deepEqual([comments(post.id), closed, notices], [[], 0, ["這則貼文已經刪掉了，留言沒有送出"]]);
+});

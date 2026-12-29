@@ -308,6 +308,8 @@ export function PdfPageRenderer({
                 reportedPageRef.current = 0;
 
                 const { effectiveWidth, scrollParent, renderDpr } = getRenderMetrics();
+                // 雙指放大後照放大的倍率重畫才清楚；封頂 4 倍，整本放大也不吃光記憶體
+                const pixelRatio = Math.min(renderDpr * scale, 4);
                 const pageRoot = scrollParent || wrapperRef.current;
                 const firstPage = await pdf.getPage(1);
                 const firstViewport = firstPage.getViewport({ scale: 1 });
@@ -370,8 +372,8 @@ export function PdfPageRenderer({
                         const page = await pdf.getPage(pageNum);
                         const viewport = page.getViewport({ scale: 1 });
                         const cssHeight = effectiveWidth * (viewport.height / viewport.width);
-                        const bufferWidth = Math.round(effectiveWidth * renderDpr * scale);
-                        const bufferHeight = Math.round(cssHeight * renderDpr * scale);
+                        const bufferWidth = Math.round(effectiveWidth * pixelRatio);
+                        const bufferHeight = Math.round(cssHeight * pixelRatio);
                         const renderScale = bufferWidth / viewport.width;
                         const scaledViewport = page.getViewport({ scale: renderScale });
 
@@ -423,7 +425,8 @@ export function PdfPageRenderer({
                     if (reused && Math.abs(parseFloat(reused.style.width || "0") - effectiveWidth) < 1) {
                         pageWrapper.style.height = reused.style.height || `${defaultCssHeight}px`;
                         pageWrapper.replaceChildren(reused, ...annotationPinFactoryRef.current(i));
-                        renderedPagesRef.current.add(i);
+                        // 放大以後舊的不夠清楚：先擺著，畫好再換
+                        if (reused.width >= Math.round(effectiveWidth * pixelRatio) - 1) renderedPagesRef.current.add(i);
                     } else {
                         const placeholder = document.createElement("div");
                         placeholder.style.width = "100%";
@@ -487,7 +490,7 @@ export function PdfPageRenderer({
                         void renderPage(pageNum);
                         preloadNeighborhood(pageNum);
                     }
-                }, { root: scrollParent, threshold: 0.01, rootMargin: PRELOAD_ROOT_MARGIN });
+                }, { root: scrollParent, threshold: 0.01, rootMargin: preloadEnabled ? PRELOAD_ROOT_MARGIN : "0px" });
 
                 for (const child of Array.from(container.children)) {
                     observerRef.current.observe(child);

@@ -1,8 +1,8 @@
 import type { DwellingFurniture, DwellingLayout, DwellingMarker, DwellingPosition } from "./dwelling-storage";
 import { recordAppRecall } from "./memory-usage-log";
-import { loadDwellingLayout } from "./dwelling-storage";
-import { mergeDwellingItems, realRooms } from "./dwelling-regenerate";
-import { readableItemPage } from "./dwelling-item-page";
+import { loadDwellingLayout, readItemHtmlCache } from "./dwelling-storage";
+import { fillLayoutIds, mergeDwellingItems, realRooms } from "./dwelling-regenerate";
+import { hasOpenBlock, readableItemPage } from "./dwelling-item-page";
 import { isTruncationFinishReason } from "./api-helpers";
 import { noticeLlmCut } from "./llm-cut";
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
@@ -25,7 +25,8 @@ import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
-import { formatPromptTimestamp, type PromptTimestampOptions } from "./prompt-time";
+import { formatPromptTimestamp, getPromptTimestampOptionsForTimeContext, type PromptTimestampOptions } from "./prompt-time";
+import { buildCharacterTimeContext } from "./character-time";
 
 // ── Resolve configs (same pattern as story-engine) ──
 
@@ -241,6 +242,12 @@ export function formatDwellingContext(
     return lines.join("\n");
 }
 
+/** 重新生成時附上的現有房子：更新時間照她設的時區，跟同一則提示詞裡其他時間一致 */
+function currentHouseContext(characterId: string, cached: { layout: DwellingLayout; updatedAt: string }): string {
+    const timeZone = loadCharacters().find(c => c.id === characterId)?.timeZone;
+    return formatDwellingContext(cached.layout, cached.updatedAt, { withIds: true, timestampOptions: getPromptTimestampOptionsForTimeContext(buildCharacterTimeContext(timeZone)) });
+}
+
 /** 送給模型的佈局沒有描述、圖示、位置的原值，不能要求照抄；這些本來就沿用原佈局，只收物品就好。 */
 export const DWELLING_ITEMS_OUTPUT_LINE = '輸出 JSON：{"rooms":[{"id":"原房間 id","furniture":[{"id":"原傢俱 id","items":[{"id":"物品 id","name":"物品名","preview":"一句話描述"}]}]}]}。每個房間和每件傢俱都要列出，items 寫更新後的全部物品（含沒變的）。禁止輸出房間和傢俱的其他欄位，那些會沿用原本的。';
 const OLD_ITEMS_OUTPUT_LINE = "輸出完整 JSON（和原佈局相同格式），保持所有房間和傢俱的 id/name/description/icon/label/position 不變，只更新 items。";
@@ -266,7 +273,7 @@ export async function generateDwellingLayout(
 
     // Load existing layout for context injection
     const oldCached = await loadDwellingLayout(characterId);
-    const dwellingContext = oldCached ? formatDwellingContext(oldCached.layout, oldCached.updatedAt, { withIds: true }) : undefined;
+    const dwellingContext = oldCached ? currentHouseContext(characterId, oldCached) : undefined;
 
     // items mode requires existing layout
     if (mode === "items" && !oldCached) mode = "full";
@@ -301,10 +308,12 @@ export async function generateDwellingLayout(
         let layout = obj as DwellingLayout;
         if (mode === "items" && oldCached) {
             // Items mode: merge new items into old layout structure
-            layout = mergeDwellingItems(oldCached.layout, layout);
+            layout = mergeDwellingItems(oldCached.layout, layout, (roomId, itemId) => readItemHtmlCache(characterId, roomId, itemId) !== null);
+            if (layout === oldCached.layout) return { layout: null, error: "這次回來的物品都對不上，房間照舊，可以再試一次" };
         } else {
             const rooms = realRooms(obj.rooms);
             if (!rooms) return { layout: null, error: "LLM 返回格式不正確（缺少 rooms）" };
+            fillLayoutIds(rooms);
             layout = { ...layout, rooms };
         }
 
@@ -350,7 +359,7 @@ export async function generateItemHtml(
         if (isCharacterGone(characterId)) return { html: null, error: CHARACTER_GONE_MESSAGE };
         const html = readableItemPage(rawOutput);
         // 頁面收完整就算停在上限也能看；只有文字時看不出有沒有寫完，停在上限就不收
-        if (!html || (cut && !html.startsWith("```html"))) return { html: null, error: "這次沒收完整，先不算探索過，可以再探索一次。" };
+        if (!html || (cut && (!html.startsWith("```html") || hasOpenBlock(html)))) return { html: null, error: "這次沒收完整，先不算探索過，可以再探索一次。" };
         return { html };
     } catch (e) {
         const msg = e instanceof Error ? e.message : "生成失敗";
@@ -366,7 +375,7 @@ export async function previewDwellingPromptPayload(
     if (!apiConfig) throw new Error("未找到可用的 API 設定");
     const character = loadCharacters().find(c => c.id === characterId);
     const cached = await loadDwellingLayout(characterId);
-    const dwellingContext = cached ? formatDwellingContext(cached.layout, cached.updatedAt, { withIds: true }) : undefined;
+    const dwellingContext = cached ? currentHouseContext(characterId, cached) : undefined;
     const appTags = mode === "explore"
         ? ["dwelling", "explore"]
         : ["dwelling", mode === "items" ? "items" : "full"];

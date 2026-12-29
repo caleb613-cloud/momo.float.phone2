@@ -299,3 +299,79 @@ test("DH50 收起來的時候角色刪掉了：再打開不停在他的房間；
     assert.equal(x.house(), undefined); assert.equal(nodesOf(x.draw(), "dwelling-char-chip").length, 2);
     x.state.chars = []; await reopen(); assert.equal(x.house(), undefined);
 });
+
+test("DH01～DH04、HZ01、HZ02 更新物品：編號不撞、不跑錯桌、不跑錯房；看不懂的整列照舊", () => {
+    const desk = (id: string, items: any[]) => ({ id, label: "書桌", icon: "", position: "center", items });
+    const old = (): any => ({ rooms: [{ id: "r1", name: "臥室", description: "", furniture: [desk("a", [item("a1"), item("a2")]), desk("b", [item("b1")])] }, { id: "r2", name: "臥室", description: "", furniture: [desk("c", [item("c1")])] }] });
+    const ids = (rooms: any, explored?: any) => regen.mergeDwellingItems(old(), { rooms } as never, explored).rooms.map(r => r.furniture.map(f => f.items.map(i => i.id)));
+    const noId = { name: "新的", preview: "" };
+    assert.deepEqual(ids([{ id: "r1", furniture: [desk("a", [item("i"), item("i")])] }])[0], [["i", "a_item_2"], ["b1"]]);
+    assert.deepEqual(ids([{ id: "r1", furniture: [desk("a", [noId]), desk("b", [item("a_item_1")])] }])[0], [["a_item_2"], ["a_item_1"]], "補的編號避開同一間的別張桌子");
+    assert.deepEqual(ids([{ id: "r1", furniture: [desk("a", [item("b1")])] }])[0], [["a_item_1"], ["b1"]], "沒更新到的那件留原編號");
+    assert.deepEqual(ids([{ id: "r1", furniture: [desk("a", [item("new")]), desk("a", [item("again")])] }])[0], [["new"], ["b1"]], "同一張重送，不換掉另一張");
+    assert.deepEqual(ids([{ id: "r2", name: "臥室", furniture: [desk("unknown", [item("second")])] }]), [[["a1", "a2"], ["b1"]], [["second"]]], "房號對得上就不去同名的別間");
+    for (const junk of [{}, [], { name: " " }]) assert.deepEqual(ids([{ id: "r1", furniture: [desk("a", [junk])] }])[0][0], ["a1", "a2"]);
+    // 探索過又被換掉的舊編號，新物品不能拿來用；還在的照留
+    const seen = (_: string, id: string) => id === "gone" || id === "a1";
+    assert.deepEqual(ids([{ id: "r1", furniture: [desk("a", [item("a1"), item("gone")])] }], seen)[0][0], ["a1", "a_item_2"]);
+    const same = old(); assert.equal(regen.mergeDwellingItems(same, { rooms: [{ id: "else" }] } as never), same, "一件都對不上：原本那份");
+});
+
+test("HZ06 有一張桌子沒有物品欄、另一張夾著空的：整間還讀得到", async () => {
+    const { tab, handle } = openTab("mixed"), data = home();
+    data.rooms[0].furniture[0].items.push(null); data.rooms[0].furniture.push({ id: "lamp", label: "燈" }, null); data.rooms.push(null);
+    await handle.layouts.put({ characterId: "a", data, updatedAt: "2026-01-01T00:00:00.000Z" });
+    const got = (await tab.loadDwellingLayout("a")).layout;
+    assert.deepEqual(got.rooms.map((r: any) => r.furniture.map((f: any) => f.items.length)), [[2, 0]]);
+});
+
+test("DH46 停在第二間時整間重建只剩一間：回到第一間", async () => {
+    const data = home("舊屋"); data.rooms.push(room("r2", "書房"));
+    const x = await app({ data }); nodesOf(x.draw(), "dwelling-room-tab")[1].onClick(); assert.equal(x.house().room.name, "書房");
+    x.rebuild(); await tick(); assert.equal(x.house()?.room.name, "新屋");
+});
+
+test("DH48 收起來時生成失敗：再打開還看得到原因，按知道了才消失", async () => {
+    const w = wait(), x = await app({ go: () => w.pending });
+    x.rebuild(); x.props.visible = false; x.draw(); w.finish({ layout: null, error: "斷線" }); await tick();
+    x.props.visible = true; x.draw(); await tick(); assert.deepEqual(x.message(), ["生成失敗", "斷線"]);
+    x.button("知道了").onClick(); assert.equal(x.message()[0], undefined);
+});
+
+test("DH54、DH55、HZ04 晚回來的探索：不搶走正在看的、不蓋掉沒看過的錯誤、換掉的物品不打開", async () => {
+    const pick = (x: any, i: number) => { const p = x.house(), f = p.room.furniture[0]; return p.onExploreItem(f, f.items[i]); };
+    const shown = (x: any) => x.draw().find((n: any) => n.type === "Html")?.props.content;
+    for (const second of [{ html: "第二件" }, { error: "另一筆斷線" }]) {
+        const w = wait(); let n = 0; const x = await app({ explore: () => ++n === 1 ? w.pending : second });
+        const p = pick(x, 0); await pick(x, 1); w.finish({ html: "第一件" }); await p;
+        assert.equal(x.state.explored.length, second.html ? 2 : 1, "第一件照存");
+        if (second.html) assert.match(shown(x), /第二件/); else assert.deepEqual(x.message(), ["探索失敗", "另一筆斷線"]);
+    }
+    const w = wait(), next = home("舊屋"); next.rooms[0].furniture[0].items = [item("cup")];
+    const y = await app({ explore: () => w.pending, go: () => ({ layout: next }) }), p = pick(y, 0);
+    nodesOf(y.draw(), "dw-tab-action")[0].onClick(); nodesOf(y.draw(), "dw-confirm-option")[0].onClick(); await tick();
+    w.finish({ html: "舊信" }); await p; assert.equal(shown(y), undefined); assert.equal(y.state.explored.length, 0);
+});
+
+test("DH56 生圖時移了標註：圖放回現在這一間，位置也留著", async () => {
+    const w = wait(), x = await app({ images: true, url: () => w.pending });
+    x.house().onMoveMarker("desk", { x: 0.2, y: 0.4 }); w.finish("blob:x"); await tick();
+    assert.equal(x.house().room.imageAssetId, "img"); assert.deepEqual(x.house().room.furniture[0].marker, { x: 0.2, y: 0.4 }); assert.deepEqual(x.state.dropped, []);
+});
+
+test("DH57、DH69、DH71、DH72 房間畫面：重畫失敗說一聲、藏得起舊圖、同編號只展開一件、沒編號的家具也打得開", () => {
+    const stage = (more: Row) => {
+        const view = mountFile("components/dwelling/room-view.tsx", "RoomView", { "@/lib/dwelling-engine": { resolveFurnitureMarker: () => ({ x: 0.5, y: 0.5 }) }, "@/lib/dwelling-image": { DWELLING_IMAGE_CANCELED_ERROR: "已停止生成" }, "@/lib/dwelling-storage": { dwellingItemKey: (r: string, i: string) => r + i } }, { setTimeout: () => 0, clearTimeout() {} });
+        const props: Row = { room: room(), itemHtmlCache: {}, loadingItemKeys: new Set(), imageStatus: "ambient", imageEnabled: true, imageConfigured: true, imageError: null, ...more };
+        return { props, draw: () => { view.render(props); view.render(props); return view.render(props); } };
+    };
+    const old = { ...room(), imageAssetId: "old" }, tip = (s: any) => nodesOf(s.draw(), "dw2-tip")[0]?.children;
+    const s = stage({ room: old, imageStatus: "ready", imageUrl: "blob:old", imageConfigured: false });
+    assert.equal(tip(s), undefined); s.props.imageError = "斷線"; assert.equal(tip(s), "沒有畫成新的圖，原本的還在"); assert.equal(nodesOf(s.draw(), "dw2-img").length, 1);
+    const toggle = (v: any) => v.draw().find((n: any) => n.props.className === "dw2-op" && n.props.children === "✦").props.onClick();
+    toggle(s); assert.ok(s.draw().some((n: any) => n.props.children === "確認"));
+    const none = stage({ imageConfigured: false }); toggle(none); assert.match(tip(none), /先到設定/);
+    const twin = room(); twin.furniture[0].id = ""; twin.furniture[0].items[1].id = "d1";
+    const t = stage({ room: twin }); nodesOf(t.draw(), "dw2-pt")[0].onClick(); nodesOf(t.draw(), "dw2-srow")[0].onClick();
+    assert.equal(nodesOf(t.draw(), "dw2-cta").length, 1);
+});

@@ -3,7 +3,7 @@
 import { clipText } from "@/lib/clip-text";
 import { noticeSaveError } from "@/lib/storage-health";
 import { useState, useEffect, useCallback, useLayoutEffect, useMemo, useRef } from "react";
-import { getAllPosts, deleteMomentPost, getUnreadMomentsNotifications, loadMomentComments, saveMomentsLastSeen, addMomentComment } from "@/lib/moments-storage";
+import { getAllPosts, loadMomentPosts, deleteMomentPost, getUnreadMomentsNotifications, loadMomentComments, saveMomentsLastSeen, addMomentComment } from "@/lib/moments-storage";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadChatContacts } from "@/lib/chat-storage";
 import { resolveUserIdentity, USER_IDENTITIES_UPDATED_EVENT } from "@/lib/settings-storage";
@@ -301,6 +301,11 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
         const text = composerText.trim();
         const target = activeComposer;
         if (!text || !target) return;
+        // 寫的時候整則貼文刪掉了：不留一筆看不到的留言，字先留著
+        if (!loadMomentPosts().some(post => post.id === target.postId)) {
+            window.dispatchEvent(new CustomEvent("global-notice", { detail: "這則貼文已經刪掉了，留言沒有送出" }));
+            return;
+        }
         // 寫的時候那則留言被刪了：不寫成接不上的回覆，字先留著
         if (target.replyTo && !loadMomentComments(target.postId).some(comment => comment.id === target.replyTo!.commentId)) {
             window.dispatchEvent(new CustomEvent("global-notice", { detail: "這則留言已經刪掉了，回覆沒有送出" }));

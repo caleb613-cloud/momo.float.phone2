@@ -341,3 +341,12 @@ test("陪讀的訊息記下是哪一本，同名的書分得開", async () => {
     const app = await open(); await app.ask(); await app.settle();
     assert.deepEqual(app.log.messages.map((m: Any) => m.mediaData.readingBookId), ["b1", "b1"]);
 });
+
+test("QZ18、QZ19 夾書籤：還在存時連按只夾一個，存好再按是拿掉；書已經刪掉會說", async () => {
+    const wait = gate(), pdf = { book: book("b1", { format: "pdf" }), chapters: [pages(5)], closed: true };
+    const app = await open({ ...pdf, saving: () => wait.shut }), tap = () => app.aria("夾書籤").onClick;
+    const first = tap(); first(); first(); wait.open(true); await app.settle(); assert.equal(app.log.marks.length, 1);
+    app.view().find(x => /書籤/.test(x.props["aria-label"] ?? "") && x.props.onClick)!.props.onClick(); await app.settle(); assert.equal(app.log.marks.length, 0);
+    const gone = await open({ ...pdf, saving: async () => false }); gone.aria("夾書籤").onClick(); await gone.settle();
+    assert.ok(gone.view().some(x => x.props.role === "alert" && x.props.children === "這本書已經從書架刪掉了，沒有存"));
+});

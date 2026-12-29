@@ -360,8 +360,11 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
   async function refreshParcel(parcel: PackageParcel, use: PackageProvider, done: Map<string, NumberOutcome>): Promise<NumberOutcome> {
     const outcomes: NumberOutcome[] = [];
     for (const n of parcelNumbers(parcel)) {
+      // 另一件查過同一個單號了：這件等的時候換了單號就不算更新到
+      const known = done.get(n);
+      const mine = known && loadParcels().some(p => p.id === parcel.id && parcelNumbers(p).includes(n));
       // eslint-disable-next-line no-await-in-loop
-      const outcome = done.get(n) ?? await queryNumber(parcel.id, n, use);
+      const outcome: NumberOutcome = known ? (mine ? known : "gone") : await queryNumber(parcel.id, n, use);
       if (outcome === "ok" || outcome === "failed") done.set(n, outcome);
       outcomes.push(outcome);
       if (outcome === "nokey" || outcome === "gone") break;
@@ -461,10 +464,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
     if (editingId) {
       if (!target) return;
       // 單號改了，舊快照不再適用，清空後重新查詢
-      const snapshots =
-        trackingNumber === target.trackingNumber && lastMileNumber === (target.lastMileNumber ?? "")
-          ? target.snapshots
-          : {};
+      const sameNumbers = trackingNumber === target.trackingNumber && lastMileNumber === (target.lastMileNumber ?? "");
+      const snapshots = sameNumbers ? target.snapshots : {};
       updateParcel(editingId, {
         nickname: form.nickname.trim(),
         platform: form.platform,
@@ -472,8 +473,8 @@ export function PackageApp({ onClose }: { onClose: () => void }) {
         lastMileNumber: lastMileNumber || undefined,
         courierHint: form.courierHint.trim() || undefined,
         snapshots,
-        lastError: undefined,
-        numberErrors: undefined,
+        // 只改名稱：沒查到的原因還是同一個，留著
+        ...(sameNumbers ? {} : { lastError: undefined, numberErrors: undefined }),
       });
       delete editDraftsRef.current[editingId];
       setNotice("已儲存修改。");

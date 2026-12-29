@@ -881,8 +881,9 @@ function resolveImageCast(params: {
 }): { cast: PhotoCast; nameOf: (id: string) => string } {
   const { characterId, appId } = params;
   const unnamed: PhotoCast = { kind: "unnamed", subjects: characterId ? [characterId] : [] };
-  // 棲所只畫房間；沒有指定角色也不用參考圖的（素材、頭像）照描述畫就好
-  if (appId === "dwelling" || (!characterId && !params.useReferenceImage)) return { cast: unnamed, nameOf: () => "" };
+  // 棲所只畫沒有人的房間，角色長相不送；沒有指定角色也不用參考圖的（素材、頭像）照描述畫就好
+  if (appId === "dwelling") return { cast: { kind: "unnamed", subjects: [] }, nameOf: () => "" };
+  if ((!characterId && !params.useReferenceImage)) return { cast: unnamed, nameOf: () => "" };
   const user = resolveUserIdentity(characterId, appId);
   // 使用者沒有參考圖設定：認得出她入鏡，只是為了不帶錯別人的
   const userId = user ? `user:${user.id}` : undefined;

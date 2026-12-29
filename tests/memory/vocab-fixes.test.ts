@@ -22,11 +22,11 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 10));
 const word = (name: string, over: object = {}) => ({ ...vocab.newWord(name, `${name}的意思`), id: `id_${name}`, ...over });
 const saved = () => (JSON.parse(kv.kvGet(vocab.VOCAB_KEY) ?? "[]") as vocab.VocabWord[]).map(w => w?.word);
 
-function page() {
+function page(over: object = {}) {
   const win = Object.assign(new EventTarget(), { matchMedia: () => ({ matches: true }), setTimeout, clearTimeout });
   const doc = Object.assign(new EventTarget(), { querySelector: () => null, hidden: false });
   const app = mountFile("components/vocab/vocab-app.tsx", "VocabApp", {
-    "@/lib/vocab": vocab, "@/lib/vocab-speech": speech, "@/lib/gone": gone, "@/lib/kv-db": kv, "@/lib/character-storage": { loadCharacters }, "@/lib/future-letters": { localDateString },
+    "@/lib/vocab": { ...vocab, ...over }, "@/lib/vocab-speech": speech, "@/lib/gone": gone, "@/lib/kv-db": kv, "@/lib/character-storage": { loadCharacters }, "@/lib/future-letters": { localDateString },
     "@/lib/character-view": { visibleCharacters: (_: string, list: unknown[]) => list }, "@/lib/recent-character": { pickDefaultCharacterId: (list: { id: string }[]) => list[0]?.id ?? "" },
   }, { window: win, document: doc });
   type El = { type: unknown; props: Record<string, any> };
@@ -37,7 +37,7 @@ function page() {
   const inputs = () => all().filter(n => n.type === "input"), box = () => all().find(n => n.type === "textarea")!.props;
   all();
   return {
-    all, find, press, box, doc,
+    all, find, press, box, doc, win,
     cls: (name: string) => all().find(n => n.props.className === name)?.props,
     notice: () => all().find(n => n.props.className === "vb-small vb-notice")!.props.children as string,
     one(name: string, meaning = "義") { press("加單字"); inputs()[0].props.onChange({ target: { value: name } }); inputs()[1].props.onChange({ target: { value: meaning } }); press("加進來"); },
@@ -141,4 +141,18 @@ test("他看手機的摘要：待複習照指定的那天算", () => {
   vocab.saveVocab([word("a")] as vocab.VocabWord[]);
   assert.match(collectPeekSummaries(["vocab"], new Date("2024-02-28T12:00:00+08:00")).vocab!, /待複習 0 個/);
   assert.match(collectPeekSummaries(["vocab"]).vocab!, /待複習 1 個/);
+});
+
+test("VZ01、VZ04 兩頁同時開：別頁刪掉的、今天答過的那題跳過，不升兩格、不算做完一題；平常的照升", async () => {
+  vocab.saveVocab([word("cat")] as vocab.VocabWord[]); let sent = 0; setModel(() => { sent += 1; return "好"; });
+  const one = page(), two = page(), late = page(); one.press("記住了"); two.press("記住了");
+  const box = () => vocab.loadVocab().map(w => w.box); assert.deepEqual(box(), [2]); await settle(); assert.equal(sent, 1, "只有真的答的那頁說一句");
+  vocab.saveVocab([]); late.press("記住了"); await settle(); assert.deepEqual([saved(), sent], [[], 1]);
+});
+
+test("VZ02、VZ03 存檔沒讀到：答題和刪除都說一聲，字和題目還在", () => {
+  vocab.saveVocab([word("cat")] as vocab.VocabWord[]);
+  const ui = page({ saveVocab: () => false }), said: string[] = []; ui.win.addEventListener("global-notice", e => said.push((e as CustomEvent).detail));
+  ui.press("記住了"); assert.equal(said.length, 1); assert.match(said[0], /還沒存/); assert.ok(ui.find("記住了"));
+  ui.remove("cat"); assert.equal(said.length, 2); assert.deepEqual(saved(), ["cat"]);
 });
