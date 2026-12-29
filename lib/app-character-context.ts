@@ -18,7 +18,7 @@ import { clipTail, clipText } from "./clip-text";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { chainForPlace } from "./worldbook-chain";
 import { filterActiveWorldBooks } from "./worldbook-groups";
-import { entryInScenes } from "./worldbook-scenes";
+import { dropRepeatedEntries, entryInScenes } from "./worldbook-scenes";
 
 /** 她的資料（名字、性別、年齡、職業、簡介、其他設定），一行一項；沒有身分回空陣列。 */
 export function formatUserIdentityLines(identity: UserIdentity | null | undefined, userName: string): string[] {
@@ -90,7 +90,7 @@ export function buildAppWorldSetting(characterId: string, appId: string, scanTex
             !entry.disable && entryInScenes(entry, ["other_apps"]) && entry.content?.trim()));
         const matches = worldBookMatcher();
         const firstRound = candidates.filter(entry => matches(entry, scanText, options.recent));
-        const entries = chainForPlace(!!options.chain, firstRound, candidates, engine, matches);
+        const entries = dropRepeatedEntries(chainForPlace(!!options.chain, firstRound, candidates, engine, matches), entry => entry);
         return entries
             .sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50))
             .map(entry => postProcessTrim(engine.expand(entry.content.replace(/\{\{(char|user)\}\}/gi, m => m.toLowerCase()))).trim())

@@ -142,6 +142,15 @@ test("文風世界書用真的匯入流程認得出來：書裡一字不差的�
   for (const content of ["我自己寫的文風。", "禁止"]) { const { text } = await withImported("20-文風校正", [bookEntry(content)]); for (const rule of HOUSE_RULES()) assert.equal(times(text, rule), 1); }
 });
 
+test("新的文風書（22、23 或以後再改號）條目只勾線下和其他 App：真的匯入、存檔再讀，線下認得出來、各一次", async () => {
+  const scenes = ["offline", "other_apps"], inBook = HOUSE_RULES().filter((_, i) => i % 2 === 0);
+  for (const name of ["22-文風校正", "23-文風校正", "101-文風校正"]) {
+    const { text } = await withImported(name, [bookEntry(inBook.join("\n"), { scenes })]);
+    assert.deepEqual(settings.loadWorldBooks()[0].entries[0].scenes, scenes, "場合有存下來");
+    for (const rule of HOUSE_RULES()) assert.equal(times(text, rule), 1, `${name}：${rule.slice(0, 20)}`);
+  }
+});
+
 test("文風世界書不算的情況：書停用、條目停用、沒綁這個角色、要關鍵字或抽機率、不是這個場合、別本同樣內容的書", async () => {
   const all = HOUSE_RULES().join("\n");
   const cases: [string, () => Promise<{ text: string }>, number][] = [

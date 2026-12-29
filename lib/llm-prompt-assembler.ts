@@ -38,7 +38,7 @@ import { pairFormatTag } from "./format-tag-pair";
 import { adaptPresetFactoryText, adaptSpectatorOfflineText } from "./preset-factory-compat";
 import { buildStoryHabitBlock, buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
-import { activationItemsFor, entryInScenes, scenesForTags } from "./worldbook-scenes";
+import { activationItemsFor, dropRepeatedEntries, entryInScenes, scenesForTags } from "./worldbook-scenes";
 import { exampleDialogueSection } from "./example-dialogue";
 import { chainForPlace } from "./worldbook-chain";
 import { FLAGGED_REGEX_KEY, splitRegexKeys } from "./worldbook-keys";
@@ -767,7 +767,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const wbCandidates = worldBooks.flatMap(wb => (wb.entries || []).filter(entry => !entry.disable && entryInScenes(entry, wbScenes)));
     let activatedWBEntries: WorldBookEntry[] = wbCandidates.filter(entry =>
         input.activateAllWorldBooks || entryFires(entry, recentHistoryStr, scopedWbContext));
-    activatedWBEntries = chainForPlace(usesWorldBookChain(activeTags), activatedWBEntries, wbCandidates, new MacroEngine(character.name, resolvedUserName), isWorldBookEntryActivated);
+    activatedWBEntries = dropRepeatedEntries(chainForPlace(usesWorldBookChain(activeTags), activatedWBEntries, wbCandidates, new MacroEngine(character.name, resolvedUserName), isWorldBookEntryActivated), entry => entry);
 
     // {{state}} is the explicit state update input; keep it separate from chat history/short-term memory.
     const latestStateValues = input.initialStateValues?.length ? input.initialStateValues : findLatestStateValues(history);
@@ -2197,6 +2197,9 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const sharedAfterBlocks: { text: string; marker: string }[] = [];
 
     const seenSharedBooks = new Set<string>();
+    // 先看完每本共享書這次會送哪些，內文相同的留一份，再各自放到位置上
+    const sharedPicks: { wb: WorldBookConfig; engine: MacroEngine; names: string; entry: WorldBookEntry }[] = [];
+    const sharedRounds: { wb: WorldBookConfig; engine: MacroEngine }[] = [];
     for (const m of members) {
         for (const wb of m.worldBooks) {
             if (!isSharedBook(wb.id) || seenSharedBooks.has(wb.id)) continue;
@@ -2205,30 +2208,36 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             applyTimeContextToMacroEngine(bookEngine, groupTimeContext, timeAware);
             const candidates = (wb.entries || []).filter(entry => !entry.disable && entryInScenes(entry, wbScenes));
             const firstRound = candidates.filter(entry => input.activateAllWorldBooks || entryFires(entry, activationContext, scopedActivation));
-            const activated = chainForPlace(usesWorldBookChain(activeTags), firstRound, candidates, bookEngine, isWorldBookEntryActivated);
-            activated.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
-                atDepthInjections.push({ entry, engine: bookEngine });
+            const names = (bookBinderNames.get(wb.id) ?? []).join("、");
+            sharedRounds.push({ wb, engine: bookEngine });
+            for (const entry of chainForPlace(usesWorldBookChain(activeTags), firstRound, candidates, bookEngine, isWorldBookEntryActivated)) sharedPicks.push({ wb, engine: bookEngine, names, entry });
+        }
+    }
+    const sharedKept = dropRepeatedEntries(sharedPicks, pick => pick.entry, pick => pick.names);
+    for (const { wb, engine: bookEngine } of sharedRounds) {
+        const activated = sharedKept.filter(pick => pick.wb === wb).map(pick => pick.entry);
+        activated.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
+            atDepthInjections.push({ entry, engine: bookEngine });
+        });
+        const renderJoined = (entries: WorldBookEntry[]): string => {
+            const sorted = [...entries].sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50));
+            return postProcessTrim(bookEngine.expand(
+                sorted.map(e => applyWorldInfoRegex(e.content, regexes, { macroEngine: bookEngine, activeTags })).join("\n\n"),
+            )).trim();
+        };
+        const beforeText = renderJoined(activated.filter(e => isWBBeforePosition(e)));
+        if (beforeText) {
+            blocks.push({
+                text: beforeText,
+                role: "system",
+                depth: beforeHistoryDepth,
+                order: orderIdx++,
+                marker: `sharedWorldInfo(before): ${wb.name || wb.id}`,
             });
-            const renderJoined = (entries: WorldBookEntry[]): string => {
-                const sorted = [...entries].sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50));
-                return postProcessTrim(bookEngine.expand(
-                    sorted.map(e => applyWorldInfoRegex(e.content, regexes, { macroEngine: bookEngine, activeTags })).join("\n\n"),
-                )).trim();
-            };
-            const beforeText = renderJoined(activated.filter(e => isWBBeforePosition(e)));
-            if (beforeText) {
-                blocks.push({
-                    text: beforeText,
-                    role: "system",
-                    depth: beforeHistoryDepth,
-                    order: orderIdx++,
-                    marker: `sharedWorldInfo(before): ${wb.name || wb.id}`,
-                });
-            }
-            const afterText = renderJoined(activated.filter(e => !isWBBeforePosition(e) && !isWBAtDepthPosition(e)));
-            if (afterText) {
-                sharedAfterBlocks.push({ text: afterText, marker: `sharedWorldInfo(after): ${wb.name || wb.id}` });
-            }
+        }
+        const afterText = renderJoined(activated.filter(e => !isWBBeforePosition(e) && !isWBAtDepthPosition(e)));
+        if (afterText) {
+            sharedAfterBlocks.push({ text: afterText, marker: `sharedWorldInfo(after): ${wb.name || wb.id}` });
         }
     }
 
@@ -2279,7 +2288,10 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             .filter(wb => !isSharedBook(wb.id))
             .flatMap(wb => (wb.entries || []).filter(entry => !entry.disable && entryInScenes(entry, wbScenes)));
         const ownFirstRound = ownCandidates.filter(entry => input.activateAllWorldBooks || entryFires(entry, activationContext, scopedActivation));
-        const activatedEntries = chainForPlace(usesWorldBookChain(activeTags), ownFirstRound, ownCandidates, engine, isWorldBookEntryActivated);
+        // 他也綁著的共享書已經送過同一段的，他自己那本不再送；別的成員各自那本不互相影響
+        const ownShared = new Set(sharedKept.filter(pick => bookBinderIds.get(pick.wb.id)?.has(char.id) && !pick.entry.content?.includes("{{")).map(pick => pick.entry.content?.trim()));
+        const activatedEntries = dropRepeatedEntries(chainForPlace(usesWorldBookChain(activeTags), ownFirstRound, ownCandidates, engine, isWorldBookEntryActivated), entry => entry)
+            .filter(entry => !ownShared.has(entry.content?.trim()));
         // 獨享書的 at-depth 條目:按深度插入聊天曆史({{char}}=該成員),不進成員塊
         activatedEntries.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
             atDepthInjections.push({ entry, engine });
