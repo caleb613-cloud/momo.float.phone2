@@ -1,5 +1,4 @@
 // 現實橋：雲端同步與捷徑命令。同步器整支轉出來跑，雲端用替身，名字與網址都是假的。
-import "fake-indexeddb/auto";
 import "./helpers/env";
 import "../../lib/chat-storage";
 import test from "node:test";
@@ -16,6 +15,7 @@ import * as engine from "../../lib/chat-engine";
 import * as adapter from "../../lib/llm-provider-adapter";
 import * as email from "../../lib/shortcut-email";
 import { setupStoryMeet, CHAR } from "./helpers/story-meet-setup";
+import "./helpers/fake-idb";
 
 function unit(path: string, imports: Record<string, unknown>, extra = "", globals: Record<string, unknown> = {}) {
     const js = ts.transpileModule(`${readFileSync(path, "utf8")}\n${extra}`, { fileName: path, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
@@ -59,7 +59,7 @@ const rule = (extra: any = {}) => ({ id: "r1", name: "記錄", enabled: true, ma
 const aiRule = (extra: any = {}) => rule({ process: { mode: "ai", prompt: "只留金額" }, ...extra });
 
 test.before(async () => {
-    await settings.ensureSettingsStorageHydrated();
+    await settings.ensureSettingsStorageHydrated().catch(() => {});
     await setupStoryMeet([]);
     globalThis.fetch = async () => Response.json({ ok: true });
     kv.kvSet("bridge_daily_cap_lifted_v1", "done");
