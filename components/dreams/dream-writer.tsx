@@ -22,7 +22,7 @@ import { measureDreamReadPosition, resolveDreamReadPosition, saveDreamReadPositi
 import { ErrorText } from "@/components/ui/error-text";
 import { claimAcrossTabs, getGenerationNote, isGenerationRunning, runGenerationOnce, takeGenerationFailure } from "@/lib/generation-runs";
 import { useGenerationRunning } from "@/lib/use-generation-running";
-import { readPageDraft, usePageDraft, writePageDraft } from "@/lib/use-page-draft";
+import { readPageDraft, useDraftOnHide, usePageDraft, writePageDraft } from "@/lib/use-page-draft";
 import { GENERATION_INPUT_RECOVERED_EVENT, beginGenerationJournal, giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
 
 type Props = {
@@ -65,6 +65,7 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
     const unsentRef = useRef({ id: "", text: "" });
     const sendingRef = useRef(false);
     unsentRef.current = { id: started ? story!.id : "", text: ended ? "" : input };
+    useDraftOnHide(unsentRef.current.id ? inputDraftKey(unsentRef.current.id) : "", sendingRef.current ? "" : unsentRef.current.text);
     useEffect(() => {
         mountedRef.current = true;
         return () => {

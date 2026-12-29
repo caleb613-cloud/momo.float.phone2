@@ -94,7 +94,7 @@ function writer(characterId: string, story: dream.DreamStory | null, write: () =
     const ui = mountFile("components/dreams/dream-writer.tsx", "DreamWriter", {
         "@/lib/chat-offline-bridge": bridge, "@/lib/generation-runs": runs, "@/lib/generation-journal": journal, "@/lib/dream-read-position": position,
         "@/lib/dream-story": { ...dream, generateDreamStoryTurn: write },
-        "@/lib/use-page-draft": { usePageDraft: (key: string, empty: string) => [drafts[key] ?? empty, (next: string) => { drafts[key] = next; }], readPageDraft, writePageDraft },
+        "@/lib/use-page-draft": { usePageDraft: (key: string, empty: string) => [drafts[key] ?? empty, (next: string) => { drafts[key] = next; }], readPageDraft, writePageDraft, useDraftOnHide: () => {} },
         "@/lib/use-generation-running": { useGenerationRunning: (key: string) => runs.isGenerationRunning(key) },
     }, { document: new EventTarget() });
     const draw = () => { ui.render({ characterId, characterName: "阿澈", story, onClose() {} }); return ui.render({ characterId, characterName: "阿澈", story, onClose() {} }); };
