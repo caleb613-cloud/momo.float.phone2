@@ -181,7 +181,7 @@ function withoutHiddenWorldbook(history: MascotMsg[]): MascotMsg[] {
         return Object.fromEntries(Object.entries(args).map(([key, value]) => [key, keep.has(key) ? value : ENTRY_UNSEEN]));
     };
 
-    return history.map((m, i) => {
+    const cleaned = history.map((m, i) => {
         if (isResult(m)) {
             const name = m.toolDisplayName || nameOf(m.toolName);
             if (m.toolSuccess === false || name === "更新詞條") return m;
@@ -226,6 +226,11 @@ function withoutHiddenWorldbook(history: MascotMsg[]): MascotMsg[] {
         // 那一輪的思考多半寫著同一段內容，一起不帶
         return { ...m, text: stripThinking(text), ...(toolCalls ? { toolCalls } : {}), ...(m.reasoning ? { reasoning: ENTRY_UNSEEN } : {}), openRouterReasoningDetails: undefined };
     });
+    if (cleaned.every((m, i) => m === history[i])) return cleaned;
+    // 之前幾輪的思考也可能提到同一段。正在進行的這一輪不動：服務商要原樣收回
+    const current = cleaned.map((m) => m.role).lastIndexOf("user");
+    return cleaned.map((m, i) => m.role !== "mascot" || i > current ? m
+        : { ...m, text: stripThinking(m.text), ...(m.reasoning ? { reasoning: ENTRY_UNSEEN } : {}), openRouterReasoningDetails: undefined });
 }
 
 function historyToTextMessages(history: MascotMsg[]): TextHistoryMessage[] {

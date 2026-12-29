@@ -253,3 +253,8 @@ test("匯出只帶正在用的桌布，沒在用的不打包也不算缺，本�
     assert.equal(none.manifest.assets.some((a: { id: string }) => a.id === "idle"), false);
     assert.equal(none.result.summary.hasWallpaper, false);
 });
+
+test("自訂樣式內嵌很大的字型檔，照樣讀得出字型名稱", () => {
+    const css = `@font-face{font-family:X;src:url("data:font/woff2;base64,${"A".repeat(20_000_000)}")}:root{--app-font-family:"X\\"Y",serif}`;
+    assert.equal(specifiedFontFamily({ ...DEFAULT_THEME_PROFILE, globalCustomCSS: css }, {}), '"X\\"Y",serif');
+});

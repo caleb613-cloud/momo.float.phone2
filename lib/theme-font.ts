@@ -6,8 +6,8 @@ export const TYPE_MODE_KEY = "--float-type-mode";
 type FontSource = Pick<ThemeProfile, "fontFamily" | "globalCustomCSS">;
 
 const ROOT_SELECTOR = /^(?::root|html|body|\[data-ui=["']?phone-screen["']?\])(?:\s*,\s*(?::root|html|body|\[data-ui=["']?phone-screen["']?\]))*$/;
-// 註解、字串、結構符號、其他文字
-const CSS_TOKEN = /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\\n])*"?|'(?:\\[\s\S]|[^'\\\n])*'?|[{};]|[^"'{};/]+|\//g;
+// 註解、字串、結構符號、其他文字。字串整段一次吃完：內嵌字型有十幾 MB，逐字重複會撐爆堆疊
+const CSS_TOKEN = /\/\*[\s\S]*?(?:\*\/|$)|"[^"\\\n]*(?:\\[\s\S][^"\\\n]*)*"?|'[^'\\\n]*(?:\\[\s\S][^'\\\n]*)*'?|[{};]|[^"'{};/]+|\//g;
 let lastCss = "";
 let lastFont = "";
 

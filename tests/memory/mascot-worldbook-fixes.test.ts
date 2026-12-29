@@ -129,3 +129,20 @@ for (const native of [true, false]) {
         assert.doesNotMatch(await ask(native, history), /碼頭星期五|約定/);
     });
 }
+
+for (const native of [true, false]) {
+    test(`寫過之後，別輪思考裡提到的內容（${native ? "原生" : "文字"}協議）：詞條隱藏後不再送，沒隱藏照舊`, async () => {
+        const write = wrote(native, [["更新詞條", { worldbook: "雨季", entryUid: "t", field: "content", value: "碼頭星期五" }, "已更新詞條 t 的 content"]]);
+        const later = { role: "mascot", ...(native ? { text: "寫好了", reasoning: "剛寫了碼頭星期五", toolCalls: [{ id: "z", name: "mascot_navigate", args: { page: "chat" } }] } : { text: "<think>剛寫了碼頭星期五</think>寫好了" }) };
+        const result = native ? [{ role: "tool", text: "已跳轉", toolName: "mascot_navigate", toolDisplayName: "導航", toolSuccess: true, toolCallId: "z" }] : [];
+        const history = [...write.slice(0, -1), later, ...result, ...write.slice(-1)] as MascotMsg[];
+        const before = JSON.stringify(history);
+        books(entry("t", "約定", "碼頭星期五"));
+        assert.match(await ask(native, history), /剛寫了碼頭星期五/);
+        books(entry("t", "約定", "碼頭星期五", true));
+        const body = await ask(native, history);
+        assert.doesNotMatch(body, /碼頭星期五/);
+        assert.match(body, /寫好了/);
+        assert.equal(JSON.stringify(history), before);
+    });
+}
