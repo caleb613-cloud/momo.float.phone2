@@ -3,7 +3,8 @@
 import { isToolFlowMessage } from "./tool-flow-message";
 import { toneAfter } from "./tone-rule";
 import { isAutoApiPaused } from "./auto-api-pause";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { plainTalkAndRested } from "./rested-topics";
+import { quietFor } from "./rested-text";
 import { kvGet, kvSet } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { isCharacterGone } from "./gone";
@@ -291,7 +292,7 @@ export async function inviteContextLines(characterId: string, now: Date, userNam
   } catch { /* 日程讀不到就不帶 */ }
   try {
     const core = await retrieveCoreMemoriesForPrompt(characterId, loadMemoryConfig());
-    const pins = core.find(entry => entry.id.startsWith("mem_pins_"))?.content?.trim();
+    const pins = quietFor(characterId)(core.find(entry => entry.id.startsWith("mem_pins_"))?.content?.trim() ?? "");
     if (pins) lines.push(`${userName}最近要記得的事（例如考試、要忙的日子，挑日子時避開，也可以約在那之後）：\n${pins}`);
   } catch { /* 記憶讀不到就不帶 */ }
   return lines;
@@ -311,6 +312,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     .map(m => `${m.role === "user" ? userName : character.name}：${(getChatMessagePreview(m) || m.content || "").slice(0, 120)}`)
     .filter(l => l.trim().length > 0)
     .join("\n");
+  const quiet = quietFor(characterId), recentSent = quiet(recent);
 
   const today = localDateString(now);
   const pick = pickInviteKind(characterId);
@@ -327,7 +329,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     exampleDialogueSection(character, userName),
     ask,
     ...(await inviteContextLines(characterId, now, userName)),
-    PLAIN_TALK_RULE,
+    plainTalkAndRested(characterId, userName),
     '只輸出 JSON，不要說明、不要程式碼框：{"place":"地點","when":"YYYY-MM-DD HH:MM","message":"邀約的話"}',
     "when 一定要寫幾點幾分（24 小時制），和邀約的話裡說的時間一致；禁止只寫日期。",
     // 現實世界（世界觀、能不能見面、所在地、天氣）：約的地點和方式要對得上；放最後，空一行自成一段
@@ -338,7 +340,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     apiConfig,
     [
       { role: "system", content: system },
-      { role: "user", content: toneAfter(recent ? `最近的對話：\n${recent}` : "（最近沒有對話）") },
+      { role: "user", content: toneAfter(recentSent ? `最近的對話：\n${recentSent}` : "（最近沒有對話）") },
     ],
     { temperature: 0.9, max_tokens: 300, label: character.name },
   );

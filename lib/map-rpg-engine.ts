@@ -860,6 +860,8 @@ export async function characterReact(
       imaginative: true,
       storyMeet: "adventure",
       character, history, preset, worldBooks, regexes, userIdentity, appId: "adventure",
+      // 這一則是場景說明，不是她打的字；她選了什麼才算
+      hers: options?.userChoice ? [options.userChoice] : [],
       chatBilingualInstruction: buildAdventureCharacterBilingualInstruction(
         adventureConfig.bilingualTranslationEnabled === true,
         adventureConfig.bilingualTranslationPrompt,

@@ -151,6 +151,8 @@ async function resolveReadingInput(
         bookTitle: options.bookTitle,
         chapterTitle: options.chapterTitle,
         chapterContent: options.chapterContent,
+        // 她在書上劃的、寫的，和陪讀時最新那句
+        hers: [options.her?.(userIdentity?.name || "使用者") ?? "", latestUserText],
         annotationHistory: [options.annotationHistory, options.her?.(userIdentity?.name || "使用者")].filter(Boolean).join("\n\n"),
         chatBilingualInstruction: buildReadingBilingualInstruction(
             readingConfig.bilingualTranslationEnabled === true,

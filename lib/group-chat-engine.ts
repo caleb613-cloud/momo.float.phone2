@@ -119,7 +119,8 @@ import { buildLifePromptLine } from "./char-life";
 import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from "./group-now";
 import { buildCareLines } from "./chat-alive";
 import { todayLines } from "./date-anchors";
-import { overusedTopics, restedTopicLines, updateRestedTopics } from "./rested-topics";
+import { GROUP_REST_SILENCE, overusedTopics, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
+import { quietFor } from "./rested-text";
 import { coolingLines, coolingPlans, promisedPlans } from "./plan-cooldown";
 import { buildGroupContinuationPrompt, isGroupContinuation } from "./group-continue";
 import { loadRealWorldSettings } from "./real-world/types";
@@ -734,10 +735,10 @@ async function buildGroupChatPromptMessages(
         nativeToolHistory: usesNativeActions,
         groupTopics: [
             members.some(m => m.longTermMemories?.trim()) ? GROUP_MEMORY_USE_NOTE : "",
-            formatGroupTopics(pickTopicBoxes(
+            quietFor(participantIds)(formatGroupTopics(pickTopicBoxes(
                 loadGroupTopics(session.id).boxes,
                 history.slice(-8).filter(msg => !msg.isRetracted).map(msg => msg.content ?? "").join("\n"),
-            )),
+            ))),
         ].filter(Boolean).join("\n\n"),
     });
     if (activeAppTags.includes("group_chat")) llmMessages.push({ role: "system", content: GROUP_SHARED_PAST_RULE });
@@ -748,8 +749,10 @@ async function buildGroupChatPromptMessages(
     if (!session.isSpectator && activeAppTags.includes("group_chat")) {
         try {
             const skip = [userName, ...members.flatMap(m => [m.character.name, m.character.persona ?? "", m.character.personality ?? ""])];
+            let anyRested = false;
             const lines = members.flatMap(({ character, coreMemories, longTermMemories }) => {
                 const rested = updateRestedTopics([character.id], history);
+                anyRested ||= rested.length > 0;
                 const known = `${coreMemories ?? ""}\n${longTermMemories ?? ""}`;
                 const cooling = coolingPlans({
                     characterId: character.id,
@@ -760,8 +763,13 @@ async function buildGroupChatPromptMessages(
                 const overused = isOfflineMode ? [] : overusedTopics(history, skip, character.id).filter(word => !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
                 return [...restedTopicLines(rested, overused, userName, character.name), ...coolingLines(cooling, userName, character.name)];
             });
+            if (anyRested) lines.push(GROUP_REST_SILENCE);
             if (lines.length) llmMessages.push({ role: "system", content: `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` });
         } catch { /* 讀不到不影響回覆 */ }
+    } else {
+        // 旁觀群、自訂 App 的多角色任務：只讀存著的
+        const rested = restedBlock(members.map(({ character }) => character), userName);
+        if (rested) llmMessages.push({ role: "system", content: rested });
     }
     // 她最新這句就是在更正、取消：全群一份（只寫規則，不寫誰記得什麼）
     if (corrections.size) llmMessages.push({ role: "system", content: `${CORRECTION_TITLE(userName)}\n${[...corrections].map(line => `- ${line}`).join("\n")}` });

@@ -71,6 +71,7 @@ import { trimPartialReply } from "./generation-journal";
 import { askAboutLetter } from "./future-letters";
 import { HIS_LETTER_MARK, hisLetterOffer, keepHisLetter } from "./his-letters";
 import { takeLetterFromReply, type LetterInReply } from "./letter-tag";
+import { quietFor } from "./rested-text";
 import { overusedTopics, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
 import { coolingLines, coolingPlans, promisedPlans, type CoolingPlan } from "./plan-cooldown";
 import { loadMemoryConfig } from "./memory-storage";
@@ -2749,7 +2750,7 @@ export async function buildChatPromptMessages(
         buildMusicCloudMacro(),
     ]);
 
-    const groupTopicText = buildCharacterGroupTopicText(character.id, historyForPrompt, now.getTime());
+    const groupTopicText = quietFor(character.id)(buildCharacterGroupTopicText(character.id, historyForPrompt, now.getTime()));
     const longTermMemories = [memResults ? formatLongTermMemories(memResults) : "", groupTopicText, memResults?.length ? MEMORY_USE_NOTE : ""].filter(Boolean).join("\n");
     // 便利貼（有時效、這幾天要記得的事）：私聊時不放在開頭的核心記憶裡，改貼在最新訊息旁（約兩萬字外容易被忽略）
     const pinsEntry = coreResults?.find(entry => entry.id.startsWith("mem_pins_"));
@@ -2843,6 +2844,8 @@ export async function buildChatPromptMessages(
         promptTimestampOptions,
         now: now.getTime(),
         skipAiSelfBlock: true,
+        // 線上、線下私聊的後段自己放（會看最新的聊天更新）；自訂 App 任務沒有那一段，由組裝處放
+        skipRestedTopics: session.isGroup || isOfflineMode || resolvedAppId === "chat",
         enableVision: config.enableImageRecognition,
         timeAware: loadChatAppSettings().timeAware,
         tools: toolsPrompt,
@@ -2872,7 +2875,7 @@ export async function buildChatPromptMessages(
         promptTimeContext,
         isOfflineMode,
         resolvedAppId,
-        pins: pinsNearLatest && pinsEntry ? pinsEntry.content : null,
+        pins: pinsNearLatest && pinsEntry ? quietFor(character.id)(pinsEntry.content) || null : null,
         realWorldLines,
         realWorldBlocks,
         nowRealityLines,

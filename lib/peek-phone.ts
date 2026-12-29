@@ -2,7 +2,7 @@
 // 只在使用者手動按下時執行一次模型呼叫；只讀既有本機資料的短摘要，不含其他角色的聊天、記憶、金鑰。
 import { cancelledPlanItems } from "./her-corrections";
 import { toneAfter } from "./tone-rule";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { plainTalkAndRested } from "./rested-topics";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
@@ -308,7 +308,7 @@ async function requestPeek(characterId: string, now: Date): Promise<PeekGenResul
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
     // 關係、稱呼、能不能見面，跟專注、背單字同一份
     buildCompanionContext(characterId, userName, now),
-    PLAIN_TALK_RULE,
+    plainTalkAndRested(characterId, userName),
     `${isRemotePeek(characterId) ? `你和${userName}見不到面。${userName}隔著螢幕把手機畫面分享給你看，手機一直在${userName}手上；禁止說得像你拿著手機或人在旁邊。` : `${userName}讓你拿著 TA 的手機翻看。`}${stepsRule}不要編造沒給的內容。`,
     `每步：app 是下列代號之一（${available.join("、")}）；saw 是你注意到的重點（${PEEK_SAW_MAX} 字內）；says 是你用自己口吻說的反應（${PEEK_SAYS_MAX} 字內）。最後給一句收尾的話 closing（${PEEK_CLOSING_MAX} 字內）。`,
     "繁體中文（台灣用語）。只輸出 JSON，不要說明、不要程式碼框：",
