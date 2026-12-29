@@ -1268,7 +1268,7 @@ function buildRealCheckPhoneChatPayload(characterId: string): CheckPhoneChatPayl
 
 /**
  * 存著的聊天快照，真實的部分照來源現在的樣子再看一次：收回的換成收回字樣；刪掉的、隱藏的、角色看不到的拿掉。
- * 補充內容只藏跟這些原文一模一樣的句子，其他原樣。回傳新的一份，不改存檔。
+ * 補充內容原樣。回傳新的一份，不改存檔。
  */
 export function recheckCheckPhoneChatPayload(characterId: string, payload: CheckPhoneChatPayload): CheckPhoneChatPayload {
   const sessions = loadChatSessions();
@@ -1312,6 +1312,7 @@ export function recheckCheckPhoneChatPayload(characterId: string, payload: Check
     }),
     contacts: payload.contacts ?? [],
   };
+  // 補充內容只再藏掉跟收回、隱藏、刪掉的原文一模一樣的句子
   return hideWithdrawnCopies(characterId, payload, shown);
 }
 
