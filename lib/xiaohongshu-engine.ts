@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { toneRule } from "./tone-rule";
 import { getChatImageFromIndexedDB } from "./chat-asset-storage";
@@ -28,7 +29,9 @@ import {
 import type { ApiConfig, PresetConfig, RegexConfig } from "./settings-types";
 import {
   addNames,
+  clipXiaohongshuText,
   loadXiaohongshuState,
+  readXiaohongshuCount,
   makeXiaohongshuNpcId,
   makeXiaohongshuComment,
   makeXiaohongshuNotification,
@@ -37,6 +40,9 @@ import {
   DEFAULT_XIAOHONGSHU_NPC_IDENTITY_GUARD_PROMPT,
   XIAOHONGSHU_NPC_TONE_LINE,
   XIAOHONGSHU_PASSERBY_TONE_LINE,
+  XIAOHONGSHU_TAG_COUNT_MAX,
+  XIAOHONGSHU_TAG_MAX,
+  XIAOHONGSHU_TITLE_MAX,
   DEFAULT_XIAOHONGSHU_NPC_FEED_PROMPT,
   DEFAULT_XIAOHONGSHU_NPC_DM_REPLY_PROMPT,
   DEFAULT_XIAOHONGSHU_NPC_COMMENT_REPLY_PROMPT,
@@ -225,10 +231,9 @@ function makeId(prefix: string): string {
 }
 
 function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "")
+  return clipXiaohongshuText(String(value ?? "")
     .replace(/\u0000/g, "")
-    .trim()
-    .slice(0, maxLength);
+    .trim(), maxLength);
 }
 
 function cleanMultiline(value: unknown, maxLength: number): string {
@@ -239,32 +244,7 @@ function cleanMultiline(value: unknown, maxLength: number): string {
 }
 
 function parseMetric(value: unknown): number {
-  if (typeof value === "number") return Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
-  const text = String(value ?? "")
-    .trim()
-    .replace(/[,，\s]/g, "");
-  if (!text) return 0;
-  const tenThousandMatch = /^(-?\d+(?:\.\d+)?)[wW萬](?:(\d+(?:\.\d+)?)(?:[kK千])?)?$/.exec(text);
-  if (tenThousandMatch) {
-    const main = Number(tenThousandMatch[1]);
-    const tail = tenThousandMatch[2] ? Number(tenThousandMatch[2]) : 0;
-    if (Number.isFinite(main) && Number.isFinite(tail)) {
-      return Math.max(0, Math.round(main * 10000 + tail * 1000));
-    }
-  }
-  const thousandMatch = /^(-?\d+(?:\.\d+)?)[kK千](?:(\d+(?:\.\d+)?)(?:百)?)?$/.exec(text);
-  if (thousandMatch) {
-    const main = Number(thousandMatch[1]);
-    const tail = thousandMatch[2] ? Number(thousandMatch[2]) : 0;
-    if (Number.isFinite(main) && Number.isFinite(tail)) {
-      return Math.max(0, Math.round(main * 1000 + tail * 100));
-    }
-  }
-  const numeric = Number(text.replace(/[^\d.-]/g, ""));
-  if (!Number.isFinite(numeric)) return 0;
-  if (/[wW萬]/.test(text)) return Math.max(0, Math.round(numeric * 10000));
-  if (/[kK千]/.test(text)) return Math.max(0, Math.round(numeric * 1000));
-  return Math.max(0, Math.round(numeric));
+  return readXiaohongshuCount(value) ?? 0;
 }
 
 function metricField(fields: Record<string, string> | undefined, names: string[]): unknown {
@@ -288,8 +268,8 @@ function parseBoolean(value: unknown): boolean {
 function parseTags(value: unknown): string[] {
   return Array.from(new Set(String(value ?? "")
     .split(/[,，、#\s]+/)
-    .map(tag => cleanText(tag, 18))
-    .filter(Boolean))).slice(0, 6);
+    .map(tag => cleanText(tag, XIAOHONGSHU_TAG_MAX))
+    .filter(Boolean))).slice(0, XIAOHONGSHU_TAG_COUNT_MAX);
 }
 
 function stripFences(text: string): string {
@@ -308,6 +288,11 @@ function normalizeFieldKey(key: string): string {
 function dropCutTag(text: string): string {
   return text.replace(/(?:^|\n)[ \t]*(?:\[[^\]\n]*|#+)\s*$/, "");
 }
+
+/** 內文裡的 #話題、[表情] 跟區塊標題、欄名長得一樣，認得的才當標題或欄名 */
+const BLOCK_TITLE = /(?:筆記|影片|互動|私信|訊息|評論|回覆|帖子?|附近|同城)$/;
+const FIELD_NAME = /作者|落款|標題|正文|內容|圖示|標籤|TAG|[贊讚]|收藏|評論|關注|粉絲|描述|畫面|配圖|名稱|回覆|型別|格式|ID|延伸|使用者|暱稱|地點|位置|封面|分類|類型|時間/i;
+const LONG_FIELD = /(?:正文|內容|描述)$/;
 
 /** 沒寫 # 的粗體標題只認這幾個，免得把內文的粗體當標題 */
 const BOLD_TITLE = /^\*\*((?:附近|同城|首頁|圖文|影片|發帖)?筆記|使用者筆記互動|角色互動|角色回覆|網友回覆|私信|評論|訊息)\s*(\d*)\*\*\s*[：:]?$/;
@@ -329,7 +314,8 @@ function parseBlocks(text: string): ParsedBlock[] {
       continue;
     }
     const blockMatch = /^#+\s*\**([^\d#\[*：:]+?)\s*(\d+)?\**\s*[：:]?\s*$/.exec(line);
-    if (blockMatch) {
+    const inLongText = LONG_FIELD.test(lastKey) && Boolean(current?.fields[lastKey]);
+    if (blockMatch && !(inLongText && !blockMatch[2] && !BLOCK_TITLE.test(blockMatch[1].trim()))) {
       if (current) blocks.push(current);
       current = {
         title: blockMatch[1].trim(),
@@ -343,10 +329,10 @@ function parseBlocks(text: string): ParsedBlock[] {
       current = { title: "全域", number: 1, fields: {} };
     }
     const fieldMatch = /^\[([^\]]+)]\s*[：:]?\s*(.*)$/.exec(line);
-    if (fieldMatch) {
+    if (fieldMatch && !(inLongText && !FIELD_NAME.test(fieldMatch[1]))) {
       lastKey = normalizeFieldKey(fieldMatch[1].trim());
       current.fields[lastKey] = fieldMatch[2].trim();
-    } else if (lastKey && (/(?:正文|內容)$/.test(lastKey) || !current.fields[lastKey]) && !/^<\/?[a-z]|^[-=—]{3,}$/i.test(line)) {
+    } else if (lastKey && (LONG_FIELD.test(lastKey) || (lastKey === "評論" && /互動|回覆/.test(current.title)) || !current.fields[lastKey]) && !/^<\/?[a-z]|^[-=—]{3,}$/i.test(line)) {
       // 正文直接換行寫了好幾行：接在同一欄後面，不能只留第一行；欄名自己一行時，內容在下一行
       current.fields[lastKey] = current.fields[lastKey] ? `${current.fields[lastKey]}\n${line}` : line;
     }
@@ -493,6 +479,7 @@ function appendCharacterThreadToNote(args: {
         .map(comment => makeXiaohongshuNotification({
           type: "comment" as const,
           noteId: note.id,
+          commentId: comment.id,
           actorName: comment.authorName,
           text: comment.text,
           thumbnailText: note.title,
@@ -520,8 +507,8 @@ function parseNoteBlock(
   feedScope: XiaohongshuNote["feedScope"] = "discover",
 ): XiaohongshuNote | null {
   const noteId = makeId(type === "video" ? "xhs_video" : "xhs_note");
-  const body = cleanMultiline(block.fields["正文"] ?? block.fields["內容"], 3000);
-  const title = cleanText(block.fields["標題"], 80) || body.slice(0, 24);
+  const body = cleanMultiline(block.fields["正文"] || block.fields["內容"], 3000);
+  const title = cleanText(block.fields["標題"], XIAOHONGSHU_TITLE_MAX) || clipText(body, 24);
   if (!title && !body) return null;
   const parsedComments = parseBlockComments(block.fields, noteId, source);
   const commentPlan = planXiaohongshuCommentIds(noteId, [], parsedComments);
@@ -547,8 +534,9 @@ function parseNoteBlock(
     likeCount: parseMetricField(block.fields, ["點贊", "點贊數", "贊"]),
     saveCount: parseMetricField(block.fields, ["收藏", "收藏數"]),
     commentCount: parseMetricField(block.fields, ["評論數", "評論量", "評論"], comments.length),
-    liked: parseBoolean(block.fields["已贊"]),
-    saved: parseBoolean(block.fields["已收藏"]),
+    // 剛生成的筆記，使用者還沒按過任何東西
+    liked: false,
+    saved: false,
     recentLikeNames: [block.fields["點贊使用者1"], block.fields["點贊使用者2"]].map(name => cleanText(name, 24)).filter(Boolean),
     recentSaveNames: [block.fields["收藏使用者1"], block.fields["收藏使用者2"]].map(name => cleanText(name, 24)).filter(Boolean),
     comments,
@@ -562,19 +550,19 @@ export function parseXiaohongshuNpcFeed(raw: string): ParsedXiaohongshuNpcFeed {
   const blocks = parseBlocks(raw);
   const nearbyNotes = blocks
     .filter(block => /附近筆記|同城筆記|附近/.test(block.title) && !/影片/.test(block.title))
-    .slice(0, 4)
     .map((block, index) => parseNoteBlock(block, "post", index + 12, "npc", "npc", "nearby"))
-    .filter((note): note is XiaohongshuNote => Boolean(note));
+    .filter((note): note is XiaohongshuNote => Boolean(note))
+    .slice(0, 4);
   const homeNotes = blocks
     .filter(block => /首頁筆記|圖文筆記|筆記/.test(block.title) && !/影片|附近|同城/.test(block.title))
-    .slice(0, 6)
     .map((block, index) => parseNoteBlock(block, "post", index, "npc"))
-    .filter((note): note is XiaohongshuNote => Boolean(note));
+    .filter((note): note is XiaohongshuNote => Boolean(note))
+    .slice(0, 6);
   const videoNotes = blocks
     .filter(block => /影片/.test(block.title))
-    .slice(0, 6)
     .map((block, index) => parseNoteBlock(block, "video", index + homeNotes.length, "npc"))
-    .filter((note): note is XiaohongshuNote => Boolean(note));
+    .filter((note): note is XiaohongshuNote => Boolean(note))
+    .slice(0, 6);
   return { homeNotes, videoNotes, nearbyNotes };
 }
 
@@ -597,21 +585,28 @@ export function parseXiaohongshuNpcReaction(raw: string, noteId: string, herName
     }))
     .filter(item => item.text)
     .slice(0, 6);
-  const followerCount = parseMetric(metricField(interaction?.fields, ["新增關注", "關注", "粉絲"]));
+  // 使用者本人不能出現在網友的名單裡
+  const userNames = buildXiaohongshuUserNameSet(herNames);
+  const others = (names: string[]) => names.filter(name => !isXiaohongshuUserAuthorName(name, userNames));
+  const followField = metricField(interaction?.fields, ["新增關注", "關注", "粉絲"]);
+  const followerCount = parseMetric(followField);
+  const likeField = metricField(interaction?.fields, ["點贊", "點贊數", "贊"]);
+  const saveField = metricField(interaction?.fields, ["收藏", "收藏數"]);
+  const namesFor = (field: unknown, names: string[]) => field !== undefined && String(field).trim() !== "" && parseMetric(field) === 0 ? [] : others(names);
   const followerNames = Array.from(new Set([
     interaction?.fields["關注使用者1"],
     interaction?.fields["關注使用者2"],
     interaction?.fields["關注使用者3"],
     ...Array.from({ length: Math.min(12, followerCount) }, (_, index) => interaction?.fields[`關注使用者${index + 1}`]),
-  ].map(name => cleanText(name, 60)).filter(Boolean))).slice(0, Math.max(2, followerCount || 0));
+  ].map(name => cleanText(name, 60)).filter(Boolean)));
   return {
-    likeCount: parseMetric(metricField(interaction?.fields, ["點贊", "點贊數", "贊"])),
-    saveCount: parseMetric(metricField(interaction?.fields, ["收藏", "收藏數"])),
-    recentLikeNames: [interaction?.fields["點贊使用者1"], interaction?.fields["點贊使用者2"]].map(name => cleanText(name, 24)).filter(Boolean),
-    recentSaveNames: [interaction?.fields["收藏使用者1"], interaction?.fields["收藏使用者2"]].map(name => cleanText(name, 24)).filter(Boolean),
+    likeCount: parseMetric(likeField),
+    saveCount: parseMetric(saveField),
+    recentLikeNames: namesFor(likeField, [interaction?.fields["點贊使用者1"], interaction?.fields["點贊使用者2"]].map(name => cleanText(name, 24)).filter(Boolean)),
+    recentSaveNames: namesFor(saveField, [interaction?.fields["收藏使用者1"], interaction?.fields["收藏使用者2"]].map(name => cleanText(name, 24)).filter(Boolean)),
     comments,
-    directMessages,
-    followerNames,
+    directMessages: directMessages.filter(item => !isXiaohongshuUserAuthorName(item.name, userNames)),
+    followerNames: namesFor(followField, followerNames).slice(0, followField === undefined || String(followField).trim() === "" ? 2 : followerCount),
   };
 }
 
@@ -706,7 +701,8 @@ export function parseXiaohongshuNpcDmReply(raw: string): ParsedXiaohongshuNpcDmR
     .slice(0, 4);
   if (messages.length > 0) return { messages };
   const fallback = cleanMultiline(dropCutTag(raw).replace(/^```.*$/gm, "").replace(/^#.*$/gm, "").replace(/^\[[^\]]+]\s*/gm, ""), 600);
-  return { messages: fallback ? [fallback] : [] };
+  // 空結構、錯誤頁不是網友說的話
+  return { messages: fallback && !/^(?:[{<]|\[\s*\]|(?:null|undefined)$)/i.test(fallback) ? [fallback] : [] };
 }
 
 export function parseXiaohongshuCharacterActivity(raw: string, allowedNoteIds: string[]): ParsedXiaohongshuCharacterActivity {
@@ -731,7 +727,7 @@ export function parseXiaohongshuCharacterActivity(raw: string, allowedNoteIds: s
   const post = postBlock
     ? {
         type: postType,
-        title: cleanText(postBlock.fields["標題"], 80),
+        title: cleanText(postBlock.fields["標題"], XIAOHONGSHU_TITLE_MAX),
         body: cleanMultiline(postBlock.fields["正文"] ?? postBlock.fields["內容"], 3000),
         coverIcon: cleanText(postBlock.fields["圖示"], 8) || (postType === "video" ? "▶" : "✦"),
         tags: parseTags(postBlock.fields["標籤"] ?? postBlock.fields["TAG"]),
@@ -1032,6 +1028,7 @@ export function formatXiaohongshuFeedContext(notes: XiaohongshuNote[], character
         `[作者]${note.authorName}`,
         `[標題]${note.title}`,
         `[正文]${note.body}`,
+        note.videoDescription ? `[影片內容]${note.videoDescription}` : "",
         note.imageDescription ? `[圖片內容]${note.imageDescription}` : note.imageAssetId ? "[圖片內容]有真實圖片" : "",
         `[TAG]${note.tags.join("、") || "無"}`,
         `[點讚]${note.likeCount}`,
@@ -1072,6 +1069,7 @@ export function formatXiaohongshuCommentContext(
     `[作者]${note.authorName}`,
     `[標題]${note.title}`,
     `[正文]${note.body}`,
+    note.videoDescription ? `[影片內容]${note.videoDescription}` : "",
     note.imageDescription ? `[圖片內容]${note.imageDescription}` : note.imageAssetId ? "[圖片內容]有真實圖片" : "",
     `[TAG]${note.tags.join("、") || "無"}`,
     `[點讚]${note.likeCount}`,
@@ -1127,7 +1125,8 @@ export function formatXiaohongshuNoteCommentContext(note: XiaohongshuNote): stri
 }
 
 function findDmSourceNote(messages: XiaohongshuNotification[]): XiaohongshuNote | undefined {
-  const noteId = messages.find(message => message.direction !== "outgoing" && message.noteId)?.noteId;
+  // 訊息照時間排：拿最近那一次是看了哪篇來的
+  const noteId = [...messages].reverse().find(message => message.direction !== "outgoing" && message.noteId)?.noteId;
   return noteId ? loadXiaohongshuState().notes.find(note => note.id === noteId) : undefined;
 }
 
@@ -1155,7 +1154,7 @@ export function formatXiaohongshuDmContext(input: {
       "",
       "#對方看到的筆記",
       `[作者]${cleanText(input.note.authorName, 80)}`,
-      `[標題]${cleanText(input.note.title, 80)}`,
+      `[標題]${cleanText(input.note.title, XIAOHONGSHU_TITLE_MAX)}`,
       `[正文]${cleanMultiline(input.note.body, 300)}`,
       ...(input.note.imageDescription ? [`[圖片內容]${cleanText(input.note.imageDescription, 120)}`] : []),
     ] : []),
@@ -1185,6 +1184,8 @@ async function resolveCharacterAssemblerInput(
     mentionContext?: string;
     /** 這次要回的筆記、留言裡她自己寫的 */
     hers?: readonly string[];
+    /** 這次觸發的那則留言：筆記很長時也要能觸發世界書 */
+    trigger?: string;
   },
   settings?: XiaohongshuSettings,
 ): Promise<AssemblerResult | null> {
@@ -1217,6 +1218,9 @@ async function resolveCharacterAssemblerInput(
     retrieveMemoriesForPrompt(characterId, activationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => []),
   ]);
+  // 想起記憶要等一下，這段時間收回或刪掉的訊息不能照舊送出去
+  const latest = prepareShortTermContext(characterId, "xiaohongshu");
+  const latestActivation = focus ? `${focus}\n${latest.wbActivationContext}` : latest.wbActivationContext;
   const input: AssemblerInput = {
     character,
     history: [],
@@ -1228,9 +1232,9 @@ async function resolveCharacterAssemblerInput(
     appTags,
     longTermMemories: formatLongTermMemories(memories),
     coreMemories: formatCoreMemories(coreMemories),
-    worldBookActivationContext: activationContext,
-    recentBlocks: prepared.recentBlocks,
-    unifiedRecentItems: prepared.unifiedRecentItems,
+    worldBookActivationContext: context.trigger ? `${context.trigger}\n${latestActivation}` : latestActivation,
+    recentBlocks: latest.recentBlocks,
+    unifiedRecentItems: latest.unifiedRecentItems,
     // 本週日程與現實世界段（關係、能不能見面、時間、天氣）：跟朋友圈發文一樣，發什麼、怎麼回照他真實的生活與你們的關係
     scheduleSummary: buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)),
     includeRealWorld: true,
@@ -1278,7 +1282,17 @@ export async function generateXiaohongshuNpcFeed(
   // 提示詞已禁止，模型不聽話時再擋一次：作者跟角色或使用者同名的網友筆記不收
   const reserved = new Set(collectXiaohongshuReservedNames({ userXiaohongshuName }).map(normalizeXiaohongshuAuthorName));
   const notes = [...parsed.homeNotes, ...parsed.videoNotes, ...parsed.nearbyNotes]
-    .filter(note => !reserved.has(normalizeXiaohongshuAuthorName(note.authorName)));
+    .filter(note => !reserved.has(normalizeXiaohongshuAuthorName(note.authorName)))
+    .map(note => {
+      const gone = new Set<string>();
+      const comments = note.comments.filter(comment => {
+        const impostor = reserved.has(normalizeXiaohongshuAuthorName(comment.authorName))
+          || Boolean(comment.replyToCommentId && gone.has(comment.replyToCommentId));
+        if (impostor) gone.add(comment.id);
+        return !impostor;
+      });
+      return gone.size ? { ...note, comments, commentCount: Math.max(comments.length, note.commentCount - gone.size) } : note;
+    });
   if (notes.length === 0) throw new XiaohongshuGenerationError("沒有解析到小紅書筆記。", raw);
   return notes;
 }
@@ -1314,7 +1328,13 @@ export async function generateXiaohongshuNpcReactionForUserPost(
     { characterName: "小紅書NPC互動" },
     { appId: "xiaohongshu", appTags: ["xiaohongshu", "npc_user_post"], skipOutputRegex: true },
   );
-  return parseWithDebug(raw, output => parseXiaohongshuNpcReaction(output, note.id, userNames), "無法解析小紅書互動內容");
+  return parseWithDebug(raw, output => {
+    const reaction = parseXiaohongshuNpcReaction(output, note.id, [...userNames, ...collectXiaohongshuReservedNames()]);
+    const nothing = !reaction.likeCount && !reaction.saveCount && !reaction.comments.length && !reaction.directMessages.length && !reaction.followerNames.length;
+    // 全是 0 是正常的冷清；一個認得的欄位都沒有才是沒生成出來
+    if (nothing && !/\[(?:點[讚贊赞]|收藏|評論|评论|新增[關关]注)/.test(output)) throw new Error("回覆裡沒有任何互動內容");
+    return reaction;
+  }, "無法解析小紅書互動內容");
 }
 
 export async function generateXiaohongshuCharacterActivity(
@@ -1413,7 +1433,7 @@ export async function generateXiaohongshuNpcReplyToUserComment(
     { characterName: "小紅書NPC評論回覆" },
     { appId: "xiaohongshu", appTags: ["xiaohongshu", "npc_comment_reply"], skipOutputRegex: true },
   );
-  return parseWithDebug(raw, output => parseXiaohongshuNpcCommentReply(output, note.id, userComment.id, userNames), "無法解析小紅書評論回覆");
+  return parseWithDebug(raw, output => parseXiaohongshuNpcCommentReply(output, note.id, userComment.id, [...userNames, ...collectXiaohongshuReservedNames()]), "無法解析小紅書評論回覆");
 }
 
 export async function generateXiaohongshuNpcMoreComments(
@@ -1448,7 +1468,7 @@ export async function generateXiaohongshuNpcMoreComments(
     { characterName: "小紅書NPC更多評論" },
     { appId: "xiaohongshu", appTags: ["xiaohongshu", "npc_more_comments"], skipOutputRegex: true },
   );
-  return parseWithDebug(raw, output => parseXiaohongshuNpcMoreComments(output, userNames), "無法解析小紅書評論內容");
+  return parseWithDebug(raw, output => parseXiaohongshuNpcMoreComments(output, [...userNames, ...collectXiaohongshuReservedNames()]), "無法解析小紅書評論內容");
 }
 
 export async function generateXiaohongshuNpcDmReply(input: {
@@ -1505,6 +1525,7 @@ export async function generateXiaohongshuCharacterReplyToUserComment(
   const resolved = await resolveCharacterAssemblerInput(characterId, ["xiaohongshu", "comment"], {
     commentContext,
     hers: herWords(note, userComment, targetComment),
+    trigger: userComment.text,
   }, settings);
   if (!resolved?.apiConfig) return null;
   const messages = assemblePromptPayload(resolved.input);
@@ -1544,6 +1565,7 @@ export async function generateXiaohongshuCharacterMentionReply(
   const resolved = await resolveCharacterAssemblerInput(characterId, ["xiaohongshu", "mention"], {
     mentionContext,
     hers: herWords(note, userComment, targetComment),
+    trigger: userComment.text,
   }, settings);
   if (!resolved?.apiConfig) return null;
   const messages = assemblePromptPayload(resolved.input);
@@ -1570,6 +1592,7 @@ export async function previewXiaohongshuPromptPayload(
 ): Promise<{ messages: LLMMessage[]; characterName: string; model: string; presetName: string }> {
   const firstNote = notes[0];
   const latestComment = firstNote?.comments.slice(-1)[0];
+  const targetComment = firstNote?.comments.find(comment => comment.id === latestComment?.replyToCommentId);
   const character = loadCharacters().find(item => item.id === characterId);
   const withIdentityHint = (context: string, names: string[]) => prependXiaohongshuUserIdentityHint(
     context,
@@ -1578,15 +1601,15 @@ export async function previewXiaohongshuPromptPayload(
   const context = mode === "activity"
     ? {
         feedContext: getUserXiaohongshuNamesFromNotes(notes).length > 0
-          ? withIdentityHint(formatXiaohongshuFeedContext(notes), getUserXiaohongshuNamesFromNotes(notes))
-          : formatXiaohongshuFeedContext(notes),
+          ? withIdentityHint(formatXiaohongshuFeedContext(notes, characterId), getUserXiaohongshuNamesFromNotes(notes))
+          : formatXiaohongshuFeedContext(notes, characterId),
       }
     : mode === "reaction"
-      ? { userPostContext: firstNote ? withIdentityHint(formatXiaohongshuUserPostContext(firstNote), getUserXiaohongshuNamesFromNote(firstNote)) : "暫無小紅書筆記。" }
+      ? { userPostContext: firstNote ? withIdentityHint(formatXiaohongshuUserPostContext(firstNote, characterId), getUserXiaohongshuNamesFromNote(firstNote)) : "暫無小紅書筆記。" }
       : mode === "mention"
         ? {
             mentionContext: firstNote && latestComment && character
-              ? withIdentityHint(formatXiaohongshuMentionContext(firstNote, latestComment, character), collectCleanNames([
+              ? withIdentityHint(formatXiaohongshuMentionContext(firstNote, latestComment, character, targetComment), collectCleanNames([
                   ...getUserXiaohongshuNamesFromNote(firstNote),
                   latestComment.authorType === "user" ? latestComment.authorName : "",
                 ]))
@@ -1594,7 +1617,7 @@ export async function previewXiaohongshuPromptPayload(
           }
         : {
             commentContext: firstNote && latestComment
-              ? withIdentityHint(formatXiaohongshuCommentContext(firstNote, latestComment), collectCleanNames([
+              ? withIdentityHint(formatXiaohongshuCommentContext(firstNote, latestComment, targetComment), collectCleanNames([
                   ...getUserXiaohongshuNamesFromNote(firstNote),
                   latestComment.authorType === "user" ? latestComment.authorName : "",
                 ]))
@@ -1603,7 +1626,11 @@ export async function previewXiaohongshuPromptPayload(
   const resolved = await resolveCharacterAssemblerInput(
     characterId,
     ["xiaohongshu", mode],
-    { ...context, hers: mode === "activity" ? [] : herWords(firstNote, mode === "reaction" ? undefined : latestComment) },
+    {
+      ...context,
+      hers: mode === "activity" ? [] : herWords(firstNote, ...(mode === "reaction" ? [] : [latestComment, targetComment])),
+      trigger: mode === "comment" || mode === "mention" ? latestComment?.text : undefined,
+    },
     settings,
   );
   if (!resolved?.apiConfig) throw new ChatEngineError("還沒設定小紅書 API。");
@@ -1622,6 +1649,37 @@ export async function previewXiaohongshuPromptPayload(
   };
 }
 
+/** 還沒有編號的舊名單：第一次記編號時用「name:名字」占著，之後同名的角色來才認得出已經算過 */
+const LEGACY_VOTER = "name:";
+
+/** 角色的讚和收藏按人算：同名的兩位各算一次，同一位不重算；舊名單上不知道編號的，當成已經算過 */
+function characterVotes(note: XiaohongshuNote, characterId: string, displayName: string, liked: boolean, saved: boolean) {
+  const name = clipXiaohongshuText(displayName.trim(), 24);
+  const vote = (wants: boolean, names: string[], ids?: string[]) => {
+    const known = ids?.length ? ids : names.map(item => LEGACY_VOTER + item);
+    const counted = known.includes(characterId) || known.includes(LEGACY_VOTER + name);
+    return {
+      add: wants && !counted,
+      // 認出來的那位換成編號，另一位同名的才會另外算
+      ids: wants ? Array.from(new Set([...(known.includes(characterId) ? known : known.filter(id => id !== LEGACY_VOTER + name)), characterId])) : ids,
+    };
+  };
+  const like = vote(liked, note.recentLikeNames, note.likedByCharacterIds);
+  const save = vote(saved, note.recentSaveNames, note.savedByCharacterIds);
+  return {
+    newLike: like.add,
+    newSave: save.add,
+    changes: {
+      likeCount: note.likeCount + (like.add ? 1 : 0),
+      saveCount: note.saveCount + (save.add ? 1 : 0),
+      recentLikeNames: like.add ? addNames(note.recentLikeNames, [displayName]) : note.recentLikeNames,
+      recentSaveNames: save.add ? addNames(note.recentSaveNames, [displayName]) : note.recentSaveNames,
+      ...(like.ids ? { likedByCharacterIds: like.ids } : {}),
+      ...(save.ids ? { savedByCharacterIds: save.ids } : {}),
+    },
+  };
+}
+
 export function applyNpcReaction(note: XiaohongshuNote, reaction: ParsedXiaohongshuNpcReaction): {
   note: XiaohongshuNote;
   notifications: ReturnType<typeof makeXiaohongshuNotification>[];
@@ -1633,7 +1691,7 @@ export function applyNpcReaction(note: XiaohongshuNote, reaction: ParsedXiaohong
     ...makeXiaohongshuComment({
       noteId: note.id,
       authorType: "npc",
-      authorId: "npc",
+      authorId: makeXiaohongshuNpcId(comment.authorName),
       authorName: comment.authorName,
       text: comment.text,
       replyTo: comment.replyTo,
@@ -1674,6 +1732,7 @@ export function applyNpcReaction(note: XiaohongshuNote, reaction: ParsedXiaohong
     ...comments.map(comment => makeXiaohongshuNotification({
       type: "comment" as const,
       noteId: note.id,
+      commentId: comment.id,
       actorName: comment.authorName,
       text: comment.text,
       thumbnailText: note.title,
@@ -1710,14 +1769,10 @@ export function applyCharacterReaction(note: XiaohongshuNote, character: Charact
     text: reaction.comment,
     unread: shouldNotifyUser,
   });
-  const likeIncrement = reaction.liked && !note.recentLikeNames.includes(displayName) ? 1 : 0;
-  const saveIncrement = reaction.saved && !note.recentSaveNames.includes(displayName) ? 1 : 0;
+  const votes = characterVotes(note, character.id, displayName, reaction.liked, reaction.saved);
   let updated: XiaohongshuNote = {
     ...note,
-    likeCount: note.likeCount + likeIncrement,
-    saveCount: note.saveCount + saveIncrement,
-    recentLikeNames: reaction.liked ? addNames(note.recentLikeNames, [displayName]) : note.recentLikeNames,
-    recentSaveNames: reaction.saved ? addNames(note.recentSaveNames, [displayName]) : note.recentSaveNames,
+    ...votes.changes,
     comments: comment.text ? [...note.comments, comment] : note.comments,
     commentCount: note.commentCount + (comment.text ? 1 : 0),
     updatedAt: new Date().toISOString(),
@@ -1739,7 +1794,7 @@ export function applyCharacterReaction(note: XiaohongshuNote, character: Charact
     threadComments = result.appended;
   }
   const notifications = shouldNotifyUser ? [
-    reaction.liked ? makeXiaohongshuNotification({
+    votes.newLike ? makeXiaohongshuNotification({
       type: "like",
       noteId: note.id,
       actorName: displayName,
@@ -1748,7 +1803,7 @@ export function applyCharacterReaction(note: XiaohongshuNote, character: Charact
       thumbnailText: note.title,
       unread: true,
     }) : null,
-    reaction.saved ? makeXiaohongshuNotification({
+    votes.newSave ? makeXiaohongshuNotification({
       type: "save",
       noteId: note.id,
       actorName: displayName,
@@ -1760,6 +1815,7 @@ export function applyCharacterReaction(note: XiaohongshuNote, character: Charact
     comment.text ? makeXiaohongshuNotification({
       type: "comment",
       noteId: note.id,
+      commentId: comment.id,
       actorName: displayName,
       text: comment.text,
       thumbnailText: note.title,
@@ -1780,7 +1836,7 @@ export function applyNpcCommentReply(note: XiaohongshuNote, reaction: ParsedXiao
     ...makeXiaohongshuComment({
       noteId: note.id,
       authorType: "npc",
-      authorId: "npc",
+      authorId: makeXiaohongshuNpcId(comment.authorName),
       authorName: comment.authorName,
       text: comment.text,
       replyTo: comment.replyTo,
@@ -1798,6 +1854,7 @@ export function applyNpcCommentReply(note: XiaohongshuNote, reaction: ParsedXiao
   const notifications = shouldNotifyUser ? comments.map(comment => makeXiaohongshuNotification({
     type: "comment" as const,
     noteId: note.id,
+    commentId: comment.id,
     actorName: comment.authorName,
     text: comment.text,
     thumbnailText: note.title,
@@ -1846,14 +1903,10 @@ export function applyCharacterCommentReply(note: XiaohongshuNote, character: Cha
     replyToCommentId,
     unread: shouldNotifyUser,
   });
-  const likeIncrement = reaction.liked && !note.recentLikeNames.includes(displayName) ? 1 : 0;
-  const saveIncrement = reaction.saved && !note.recentSaveNames.includes(displayName) ? 1 : 0;
+  const votes = characterVotes(note, character.id, displayName, reaction.liked, reaction.saved);
   let updated: XiaohongshuNote = {
     ...note,
-    likeCount: note.likeCount + likeIncrement,
-    saveCount: note.saveCount + saveIncrement,
-    recentLikeNames: reaction.liked ? addNames(note.recentLikeNames, [displayName]) : note.recentLikeNames,
-    recentSaveNames: reaction.saved ? addNames(note.recentSaveNames, [displayName]) : note.recentSaveNames,
+    ...votes.changes,
     comments: comment.text ? [...note.comments, comment] : note.comments,
     commentCount: note.commentCount + (comment.text ? 1 : 0),
     updatedAt: new Date().toISOString(),
@@ -1875,7 +1928,7 @@ export function applyCharacterCommentReply(note: XiaohongshuNote, character: Cha
     threadComments = result.appended;
   }
   const notifications = shouldNotifyUser ? [
-    reaction.liked ? makeXiaohongshuNotification({
+    votes.newLike ? makeXiaohongshuNotification({
       type: "like",
       noteId: note.id,
       actorName: displayName,
@@ -1884,7 +1937,7 @@ export function applyCharacterCommentReply(note: XiaohongshuNote, character: Cha
       thumbnailText: note.title,
       unread: true,
     }) : null,
-    reaction.saved ? makeXiaohongshuNotification({
+    votes.newSave ? makeXiaohongshuNotification({
       type: "save",
       noteId: note.id,
       actorName: displayName,
@@ -1896,6 +1949,7 @@ export function applyCharacterCommentReply(note: XiaohongshuNote, character: Cha
     comment.text ? makeXiaohongshuNotification({
       type: "comment",
       noteId: note.id,
+      commentId: comment.id,
       actorName: displayName,
       text: comment.text,
       thumbnailText: note.title,
@@ -1935,12 +1989,10 @@ export function applyCharacterActivityComment(args: {
     text,
     unread: shouldNotifyUser,
   });
+  const votes = characterVotes(note, character.id, displayName, liked, saved);
   let updated: XiaohongshuNote = {
     ...note,
-    likeCount: note.likeCount + (liked && !note.recentLikeNames.includes(displayName) ? 1 : 0),
-    saveCount: note.saveCount + (saved && !note.recentSaveNames.includes(displayName) ? 1 : 0),
-    recentLikeNames: liked ? addNames(note.recentLikeNames, [displayName]) : note.recentLikeNames,
-    recentSaveNames: saved ? addNames(note.recentSaveNames, [displayName]) : note.recentSaveNames,
+    ...votes.changes,
     comments: [...note.comments, mainComment],
     commentCount: note.commentCount + 1,
     updatedAt: new Date().toISOString(),
@@ -1962,7 +2014,7 @@ export function applyCharacterActivityComment(args: {
     threadNotifications = result.notifications;
   }
   const mainNotifications = shouldNotifyUser ? [
-    liked && !note.recentLikeNames.includes(displayName) ? makeXiaohongshuNotification({
+    votes.newLike ? makeXiaohongshuNotification({
       type: "like" as const,
       noteId: note.id,
       actorName: displayName,
@@ -1971,7 +2023,7 @@ export function applyCharacterActivityComment(args: {
       thumbnailText: note.title,
       unread: true,
     }) : null,
-    saved && !note.recentSaveNames.includes(displayName) ? makeXiaohongshuNotification({
+    votes.newSave ? makeXiaohongshuNotification({
       type: "save" as const,
       noteId: note.id,
       actorName: displayName,
@@ -1983,6 +2035,7 @@ export function applyCharacterActivityComment(args: {
     makeXiaohongshuNotification({
       type: "comment" as const,
       noteId: note.id,
+      commentId: mainComment.id,
       actorName: displayName,
       text,
       thumbnailText: note.title,
@@ -2040,6 +2093,7 @@ export function applyCharacterMentionReply(note: XiaohongshuNote, character: Cha
     comment.text ? makeXiaohongshuNotification({
       type: "comment",
       noteId: note.id,
+      commentId: comment.id,
       actorName: displayName,
       text: comment.text,
       thumbnailText: note.title,
