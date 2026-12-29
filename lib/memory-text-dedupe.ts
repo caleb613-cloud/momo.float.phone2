@@ -112,6 +112,8 @@ export type TextMergeRecord = {
     sourceApp: MemoryEntry["sourceApp"];
     /** 補進那條後面的字（原樣）；沒有就是那條的字沒動 */
     added?: string;
+    /** 她在「重複的記憶」自己選了合併的：被併掉那條的原樣（含向量），分開時整條照原樣放回去，不重算 */
+    mergedEntry?: MemoryEntry;
 };
 
 export function textMergeBackupKey(characterId: string): string {
@@ -131,7 +133,7 @@ export function loadTextMergeRecords(characterId: string): TextMergeRecord[] {
 export async function saveTextMergeRecords(characterId: string, records: TextMergeRecord[], write = kvSetAsync): Promise<void> {
     if (records.length === 0) return;
     // 上次寫到一半失敗、這次重來的同一筆：換成新的，不留兩筆
-    const key = (record: TextMergeRecord) => `${record.targetId}|${record.merged.content}|${record.timeSpan}`;
+    const key = (record: TextMergeRecord) => `${record.targetId}|${record.merged.content}|${record.timeSpan}|${record.mergedEntry?.id ?? ""}`;
     // 同一批裡重複的只留第一筆：它記的才是合併前的樣子
     const fresh = new Map<string, TextMergeRecord>();
     for (const record of records) if (!fresh.has(key(record))) fresh.set(key(record), record);
@@ -188,7 +190,8 @@ function keepPlacement(before: MemoryEntry["metadata"], now: MemoryEntry["metada
         if (now && key in now) out[key] = now[key];
         else delete out[key];
     }
-    return out;
+    // 原本就沒有這一格的，分開後也沒有
+    return before || Object.keys(out).length ? out : undefined;
 }
 
 export function planTextMergeUndo(
@@ -199,13 +202,13 @@ export function planTextMergeUndo(
 ): { revived: MemoryEntry; restoredTarget: MemoryEntry | null } {
     const iso = new Date(now).toISOString();
     const added = record.added ?? "";
-    const untouched = current && current.updatedAt === record.targetAfterUpdatedAt && (!added || current.content === record.targetBefore.content + added);
+    const untouched = current && current.updatedAt === record.targetAfterUpdatedAt && current.content === record.targetBefore.content + added;
     const restoredTarget = current && !untouched && added && current.content.includes(added)
         // 之後又補過別的：只拿掉這次補的那段，其他照現在的
         ? { ...current, content: current.content.replace(added, () => ""), updatedAt: iso }
         : untouched ? { ...record.targetBefore, metadata: keepPlacement(record.targetBefore.metadata, current.metadata), ...(current.embedding ? { embedding: current.embedding } : {}) }
         : null;
-    const revived: MemoryEntry = {
+    const revived: MemoryEntry = record.mergedEntry ?? {
         id: `mem_lt_unmerged_${now}_${Math.random().toString(36).slice(2, 8)}`,
         characterId,
         sourceApp: record.sourceApp,
