@@ -30,7 +30,7 @@ import type { LLMMessage } from "@/lib/llm-prompt-assembler";
 import { getWeekStartIso } from "@/lib/calendar-utils";
 import { loadStorySessions, loadStoryMessages } from "@/lib/story-storage";
 import { previewStoryPromptPayload } from "@/lib/story-engine";
-import { loadVnSessions, loadVnMessages } from "@/lib/vn-storage";
+import { loadVnSessions, loadVnHistory } from "@/lib/vn-storage";
 import { previewVnPromptPayload } from "@/lib/vn-engine";
 import { loadChatOfflineTurns } from "@/lib/chat-offline-storage";
 import { buildOfflinePromptHistory } from "@/lib/offline-prompt-builder";
@@ -483,7 +483,7 @@ export function DebugPromptPanel() {
         const current = beginPreview();
         try {
             const session = loadVnSessions().find(s => s.characterId === vnCharacterId);
-            const history = session ? loadVnMessages(session.id) : [];
+            const history = session ? loadVnHistory(session.id, session.activeChapterIndex) : [];
             const result = await previewVnPromptPayload(vnCharacterId, history);
             if (!current()) return;
             setVnResult(result);
