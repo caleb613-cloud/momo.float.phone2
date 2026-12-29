@@ -54,7 +54,7 @@ export function parseAnyColor(input: string): Rgba | null {
     return [channel(srgb[1]), channel(srgb[2]), channel(srgb[3]), alphaOf(srgb[4])];
   }
   const rgb = /^rgba?\(([^)]+)\)$/i.exec(value)?.[1].split(/[,\s/]+/).filter(Boolean);
-  if (rgb && rgb.length >= 3) {
+  if (rgb && rgb.length >= 3 && rgb.every(part => /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/i.test(part))) {
     const [r, g, b] = rgb.slice(0, 3).map(part => parseFloat(part) * (part.endsWith("%") ? 2.55 : 1));
     if ([r, g, b].every(Number.isFinite)) return [r, g, b, alphaOf(rgb[3])];
   }
@@ -72,6 +72,8 @@ function lengthOf(raw: string | undefined, full: number): number | null {
   if (!match) return null;
   return match[2] === "%" ? parseFloat(match[1]) / 100 * full : parseFloat(match[1]);
 }
+
+const ANGLE_UNIT: Record<string, number> = { deg: Math.PI / 180, grad: Math.PI / 200, rad: 1, turn: Math.PI * 2 };
 
 const KEYWORD: Record<string, string> = { left: "0%", top: "0%", center: "50%", right: "100%", bottom: "100%" };
 
@@ -126,8 +128,8 @@ export function gradientTopColor(layer: string, width: number, height: number, y
   let radians = Math.PI;
   let lineLength = height;
   if (kind === "linear") {
-    const degrees = /(-?[\d.]+)deg/.exec(head)?.[1];
-    if (degrees !== undefined) radians = parseFloat(degrees) * Math.PI / 180;
+    const angle = /(-?[\d.]+)(deg|grad|rad|turn)/i.exec(head);
+    if (angle) radians = parseFloat(angle[1]) * ANGLE_UNIT[angle[2].toLowerCase()];
     else if (/^to\s/.test(head)) {
       const x = /right/.test(head) ? 1 : /left/.test(head) ? -1 : 0;
       const up = /top/.test(head) ? 1 : /bottom/.test(head) ? -1 : 0;
@@ -161,7 +163,10 @@ export function gradientTopColor(layer: string, width: number, height: number, y
   const sizes = shape.split(/\s+/).filter(word => /\d/.test(word));
   let rx: number;
   let ry: number;
-  if (/closest-side/.test(shape)) { rx = Math.min(cx, width - cx); ry = Math.min(cy, height - cy); }
+  if (/closest-side/.test(shape)) {
+    rx = Math.min(cx, width - cx); ry = Math.min(cy, height - cy);
+    if (/circle/.test(shape)) rx = ry = Math.min(rx, ry);
+  }
   else if (sizes.length > 0) {
     rx = lengthOf(sizes[0], width) ?? width;
     ry = sizes.length > 1 ? lengthOf(sizes[1], height) ?? height : rx;

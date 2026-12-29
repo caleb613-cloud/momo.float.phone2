@@ -107,7 +107,8 @@ export function fitWallpaper(data: ArrayLike<number>, { tone, veil }: WallpaperT
   });
   const big = pick(patch.length ? patch : colors.slice(0, split), BIG_CONTRAST);
 
-  const rest = range(colors.slice(split));
+  // 只有一格時標題那塊就是全部，卡片也看它
+  const rest = range(colors.length > split ? colors.slice(split) : colors);
   const worst = tone === "light" ? rest.dark : rest.light;
   const paint = tone === "light" ? LIGHT.paper : SMOKE;
   const enough = (alpha: number) => contrast(set.ink, tone === "light"
