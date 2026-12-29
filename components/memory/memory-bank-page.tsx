@@ -715,7 +715,12 @@ export function MemoryBankPage({
 
     const handleClearEntries = async (type: "core" | "long_term") => {
         if (!selectedCharId) return;
-        await deleteCharacterMemoriesByType(selectedCharId, type);
+        try {
+            await deleteCharacterMemoriesByType(selectedCharId, type);
+        } catch {
+            showNotice("清除失敗，記憶還在，請稍後再試");
+            return;
+        }
         if (type === "core") setCoreEntries([]);
         else setLongTermEntries([]);
         loadCharacterList();

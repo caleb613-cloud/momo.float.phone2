@@ -2,7 +2,7 @@
 
 import { extractHiddenBlocks } from "@/lib/hidden-blocks";
 import { isToolFlowMessage } from "@/lib/tool-flow-message";
-import { PLAIN_TALK_RULE } from "@/lib/plain-talk";
+import { plainTalkAndRested } from "@/lib/rested-topics";
 import { toneAfter } from "@/lib/tone-rule";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { canvasToSmallDataUrl } from "@/lib/canvas-encode";
@@ -824,7 +824,7 @@ export function ChatSettingsPanel({
             const promptMessages: Parameters<typeof sendLLMRequest>[2] = [
                 {
                     role: "system",
-                    content: `你是${charLabel}。\n\n【角色人設】\n${character?.persona?.trim() || "未填寫"}\n\n${PLAIN_TALK_RULE}`,
+                    content: `你是${charLabel}。\n\n【角色人設】\n${character?.persona?.trim() || "未填寫"}\n\n${plainTalkAndRested(session.contactId, userLabel)}`,
                 },
                 ...historyMessages,
                 {

@@ -45,7 +45,7 @@ import {
   upsertCalendarScheduleItem,
 } from "./calendar-storage";
 import type { CalendarOwnerType, CalendarScheduleItem } from "./calendar-types";
-import { formatIsoDate, getWeekStartIso, isCalendarTimeRangeAllowed, isRealIsoDate, normalizeTime } from "./calendar-utils";
+import { getWeekStartIso, isCalendarTimeRangeAllowed, isRealIsoDate, normalizeTime } from "./calendar-utils";
 import { simpleLLMCall } from "./api-helpers";
 import { generateEmbedding } from "./memory-embedding";
 import { loadMemoryConfig, loadMemoryEntriesByType, saveMemoryEntry } from "./memory-storage";
@@ -69,6 +69,7 @@ import {
   saveWorldBooks,
 } from "./settings-storage";
 import type { ApiConfig, VoiceApiConfig, WorldBookConfig, WorldBookEntry } from "./settings-types";
+import { sanitizeWorldBookScenes } from "./worldbook-scenes";
 import { createSTTSession } from "./stt-service";
 import { describeEmptyImageResult, generateImageFromConfiguredApi } from "./image-generation-service";
 import { getThemeAssetDataUrl, saveThemeAssetFromBlob } from "./theme-storage";
@@ -131,6 +132,8 @@ export type CustomAppScheduledTask = {
   onFailure?: CustomAppHostAction | CustomAppHostAction[];
   createdAt: string;
   updatedAt: string;
+  /** 同一個編號重新排程就是另一件工作：舊的那次做完不能寫到它身上 */
+  rev?: string;
   lastError?: string;
   /** 做到哪一步：關掉重開、暫停後恢復都照這個接著做。started 是那一步已經開始、還不知道做完沒有；error 是正在做失敗後的補救 */
   progress?: { list: "action" | "onSuccess" | "onFailure"; next: number; started?: boolean; error?: string };
@@ -351,7 +354,8 @@ function serializeVoiceConfig(config: VoiceApiConfig): Record<string, unknown> {
 
 function resolveCalendarOwner(record: Record<string, unknown>): { ownerType: CalendarOwnerType; ownerId: string } {
   const rawOwnerType = cleanText(record.ownerType ?? record.type, 40);
-  const ownerType: CalendarOwnerType = rawOwnerType === "character" || record.characterId ? "character" : "user";
+  // 明寫 ownerType 是使用者時照它；帶著 characterId（例如啟動情境帶進來的）不能改掉
+  const ownerType: CalendarOwnerType = rawOwnerType !== "user" && (rawOwnerType === "character" || record.characterId) ? "character" : "user";
   const ownerId = ownerType === "character"
     ? cleanText(record.ownerId ?? record.characterId, 160)
     : cleanText(record.ownerId ?? record.userId, 160) || resolveUserIdentity()?.id || "default_user";
@@ -368,7 +372,7 @@ function normalizeWeekStart(record: Record<string, unknown>): string {
 }
 
 function normalizeCalendarItem(record: Record<string, unknown>, index = 0): Omit<CalendarScheduleItem, "id" | "weekday" | "colorKey" | "createdAt" | "updatedAt"> & Partial<CalendarScheduleItem> {
-  const date = cleanText(record.date, 40) || formatIsoDate(new Date());
+  const date = cleanText(record.date, 40);
   const startTime = normalizeTime(cleanText(record.startTime ?? record.start, 20)) ?? "";
   const endTime = normalizeTime(cleanText(record.endTime ?? record.end, 20)) ?? "";
   const title = cleanText(record.title ?? record.name, 120);
@@ -416,7 +420,23 @@ function normalizeWorldBookEntry(record: Record<string, unknown>, index = 0): Wo
     useProbability: record.useProbability === true,
     role: typeof record.role === "number" ? record.role : undefined,
     insertion_order: typeof record.insertion_order === "number" ? record.insertion_order : typeof record.order === "number" ? record.order : index,
+    // 進階欄位照傳入的收回來，小應用讀出、改字、寫回時才不會掉
+    ...(typeof record.keySecondary === "string" && record.keySecondary.trim() ? { keySecondary: record.keySecondary } : {}),
+    ...(record.keySecondaryRegex === true ? { keySecondaryRegex: true } : {}),
+    ...(typeof record.keyLogic === "number" && [0, 1, 2, 3].includes(record.keyLogic) ? { keyLogic: record.keyLogic } : {}),
+    ...(typeof record.scanDepth === "number" && record.scanDepth > 0 ? { scanDepth: Math.min(100, Math.round(record.scanDepth)) } : {}),
+    ...(record.caseSensitive === true ? { caseSensitive: true } : {}),
+    ...(record.matchWholeWords === true ? { matchWholeWords: true } : {}),
+    ...(typeof record.excludeRecursion === "boolean" ? { excludeRecursion: record.excludeRecursion } : {}),
+    ...(typeof record.preventRecursion === "boolean" ? { preventRecursion: record.preventRecursion } : {}),
+    ...(record.chainEverywhere === true ? { chainEverywhere: true } : {}),
+    ...(sanitizeWorldBookScenes(record.scenes) ? { scenes: sanitizeWorldBookScenes(record.scenes) } : {}),
   };
+}
+
+/** 先比編號，沒有這個編號才當書名找：別本書的名字剛好等於這個編號時不能蓋過它 */
+function findWorldBook(books: WorldBookConfig[], idOrName: string): WorldBookConfig | undefined {
+  return books.find(book => book.id === idOrName) ?? books.find(book => book.name === idOrName);
 }
 
 function readWorldActivations(appId?: string): CustomAppWorldActivation[] {
@@ -520,6 +540,20 @@ function normalizeCustomAppGenerateRole(value: unknown, hasNativeToolResult: boo
   return normalizeHistoryRole(role);
 }
 
+/** 工具參數可以是物件，也可以是序列化好的 JSON 字串；還原不回物件就拒絕，不默默清空 */
+function parseNativeToolArgs(value: unknown): Record<string, unknown> {
+  if (typeof value !== "string") return asRecord(value);
+  if (!value.trim()) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    parsed = undefined;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("工具呼叫的參數要是物件或物件的 JSON 字串。");
+  return parsed as Record<string, unknown>;
+}
+
 function normalizeCustomAppNativeToolCalls(value: unknown): NativeToolCallRecord[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const calls = value.map((item): NativeToolCallRecord | null => {
@@ -527,7 +561,7 @@ function normalizeCustomAppNativeToolCalls(value: unknown): NativeToolCallRecord
     const id = cleanText(entry.id ?? entry.toolCallId, 160);
     const name = cleanText(entry.name ?? entry.toolName, 160);
     if (!id || !name) return null;
-    const args = asRecord(entry.args ?? entry.arguments);
+    const args = parseNativeToolArgs(entry.args ?? entry.arguments);
     const thoughtSignature = cleanUnboundedText(entry.thoughtSignature);
     return {
       id,
@@ -548,6 +582,31 @@ function normalizeCustomAppNativeToolResult(value: unknown): NativeToolResultRec
   return { toolCallId, name, content };
 }
 
+function isRetractedAppEntry(entry: Record<string, unknown>): boolean {
+  return entry.isRetracted === true || entry.isRetracted === "true" || entry.isRetracted === 1;
+}
+
+/** historyLimit 明寫 0 就是一則都不帶；沒給或看不懂用 12，上限 50 */
+function customAppRecentLimit(value: unknown): number {
+  if (value === 0 || value === "0") return 0;
+  return Math.max(1, Math.min(50, Number(value ?? 12) || 12));
+}
+
+/** 照生成方案挑要帶的歷史 */
+function pickCustomAppHistory(history: ChatMessage[], profile: CustomAppPromptProfile | null, sessionId: string, recentLimit: number): ChatMessage[] {
+  if (profile?.history === "none") return [];
+  if (profile?.history === "recent") return recentLimit > 0 ? history.slice(-recentLimit) : [];
+  if (profile?.history === "current_session") return history.filter(message => message.sessionId === sessionId);
+  return history;
+}
+
+/** input 是物件或直接一段文字都要進任務說明 */
+function formatCustomAppTaskInput(value: unknown): string {
+  if (value && typeof value === "object") return `\n\n輸入：${JSON.stringify(value, null, 2)}`;
+  const text = typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? cleanUnboundedText(value) : "";
+  return text ? `\n\n輸入：${text}` : "";
+}
+
 function normalizeCustomAppGenerateMessages(record: Record<string, unknown>, sessionId: string): ChatMessage[] | null {
   const raw = Array.isArray(record.appMessages)
     ? record.appMessages
@@ -560,8 +619,23 @@ function normalizeCustomAppGenerateMessages(record: Record<string, unknown>, ses
   let imageCount = 0;
   const MAX_IMAGES_PER_CALL = 4;
   const MAX_IMAGE_DATAURL_LENGTH = 2_000_000;
+  // APP 手上可能是收回前讀到的原文：旗標沒帶，也照聊天裡同編號那則的收回狀態擋掉
+  const retractedIds = new Map<string, Set<string>>();
+  const retractedInChat = (entry: Record<string, unknown>): boolean => {
+    const id = cleanText(entry.id, 180);
+    if (!id) return false;
+    const from = cleanText(entry.sessionId, 180) || sessionId;
+    let ids = retractedIds.get(from);
+    if (!ids) {
+      ids = new Set(loadChatMessages(from).filter(message => message.isRetracted).map(message => message.id));
+      retractedIds.set(from, ids);
+    }
+    return ids.has(id);
+  };
   return raw.map((item, index): ChatMessage | null => {
     const entry = asRecord(item);
+    // 收回的整則不送：原文、圖片、附帶資料都不進提示詞
+    if (isRetractedAppEntry(entry) || retractedInChat(entry)) return null;
     const nativeToolCalls = normalizeCustomAppNativeToolCalls(entry.nativeToolCalls ?? entry.toolCalls);
     const nativeToolResult = normalizeCustomAppNativeToolResult(entry.nativeToolResult ?? entry.toolResult);
     const content = cleanUnboundedText(entry.content ?? entry.text ?? entry.message);
@@ -701,8 +775,14 @@ function requireHostActionPermission(app: InstalledCustomApp, actionType: string
   throw new Error(`應用未宣告權限：${permissions.join(" 或 ")}`);
 }
 
+/** 只收看得出是一個金額的寫法：全形照半形算，逗號要是千分位；兩個數字黏在一起的不猜 */
+function parseAmountText(value: unknown): number {
+  const text = String(value ?? "").normalize("NFKC").trim().replace(/^¥\s*/, "").replace(/\s*元$/, "");
+  return /^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text.replace(/,/g, "")) : NaN;
+}
+
 function numberAmount(value: unknown): number {
-  const amount = typeof value === "number" ? value : Number(String(value ?? "").replace(/[¥￥元,\s]/g, ""));
+  const amount = typeof value === "number" ? value : parseAmountText(value);
   return Number.isFinite(amount) ? Math.max(0, roundMoney(amount)) : 0;
 }
 
@@ -877,7 +957,8 @@ async function serializeNetworkResponse(response: Response): Promise<Record<stri
   };
 }
 
-function parseRunAt(value: unknown, delayMs?: unknown): string {
+/** 時間看不懂回 null：不能當成「現在」就做下去 */
+function parseRunAt(value: unknown, delayMs?: unknown): string | null {
   if (typeof delayMs === "number" && Number.isFinite(delayMs) && delayMs > 0) {
     return new Date(Date.now() + Math.min(delayMs, 1000 * 60 * 60 * 24 * 30)).toISOString();
   }
@@ -885,8 +966,9 @@ function parseRunAt(value: unknown, delayMs?: unknown): string {
   if (Number.isFinite(delayNumber) && delayNumber > 0) {
     return new Date(Date.now() + Math.min(delayNumber, 1000 * 60 * 60 * 24 * 30)).toISOString();
   }
-  const date = new Date(String(value ?? ""));
-  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+  if (value === undefined || value === null || value === "") return new Date().toISOString();
+  const date = new Date(typeof value === "number" ? value : String(value));
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 function loadJsonArray<T>(key: string): T[] {
@@ -926,8 +1008,14 @@ function saveBadgeMap(map: Record<string, number>): Record<string, number> {
   return map;
 }
 
+const TASK_HISTORY_LIMIT = 500;
+const OPEN_TASK_LIMIT = 2000;
+const isOpenTask = (task: CustomAppScheduledTask) => task.status === "pending" || task.status === "running";
+
+/** 清單是新的在前：超過上限只丟舊的已結束紀錄，還沒做的一件都不丟 */
 function saveTasks(items: CustomAppScheduledTask[]): CustomAppScheduledTask[] {
-  const next = items.slice(-500);
+  let room = TASK_HISTORY_LIMIT - items.filter(isOpenTask).length;
+  const next = items.filter(item => isOpenTask(item) || room-- > 0);
   kvSet(CUSTOM_APP_TASKS_KEY, JSON.stringify(next));
   emitHostStateUpdated();
   return next;
@@ -965,13 +1053,16 @@ export function createCustomAppNotification(
 }
 
 export function markCustomAppNotificationsRead(appId: string, id?: string): CustomAppNotification[] {
+  // 有帶 id 欄位卻是空的：不是「全部」，一則都不標
+  if (id !== undefined && !cleanText(id, 120)) return loadCustomAppNotifications(appId);
+  const wanted = id === undefined ? null : [id, cleanId(id, "notice")];
   const now = new Date().toISOString();
   const next = loadCustomAppNotifications().map(item => {
     if (item.appId !== appId) return item;
-    if (id && item.id !== id) return item;
+    if (wanted && !wanted.includes(item.id)) return item;
     return item.readAt ? item : { ...item, readAt: now };
   });
-  return saveNotifications(next);
+  return saveNotifications(next).filter(item => item.appId === appId);
 }
 
 export function getCustomAppBadge(appId: string): number {
@@ -1115,9 +1206,12 @@ export function recordCustomAppSpeech(record: Record<string, unknown>): Promise<
     let recorder: MediaRecorder | null = null;
     let timer = 0;
     const startedAt = Date.now();
+    // 等麥克風許可的時候就先佔住：第二次錄音進不來，停止鍵也取消得掉
+    const handle = { stop: () => fail(new Error("錄音已取消。")) };
+    activeCustomAppRecorder = handle;
     const cleanup = () => {
       window.clearTimeout(timer);
-      activeCustomAppRecorder = null;
+      if (activeCustomAppRecorder === handle) activeCustomAppRecorder = null;
       try { stream?.getTracks().forEach(track => track.stop()); } catch { /* ignore */ }
     };
     const fail = (error: Error) => {
@@ -1127,6 +1221,10 @@ export function recordCustomAppSpeech(record: Record<string, unknown>): Promise<
       reject(error);
     };
     navigator.mediaDevices.getUserMedia({ audio: true }).then(got => {
+      if (settled) { // 許可回來之前就取消了：麥克風馬上放掉
+        try { got.getTracks().forEach(track => track.stop()); } catch { /* ignore */ }
+        return;
+      }
       stream = got;
       // 優先 opus:同樣時長體積最小,分片傳輸時省頻寬
       const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"]
@@ -1150,7 +1248,7 @@ export function recordCustomAppSpeech(record: Record<string, unknown>): Promise<
           ms: Date.now() - startedAt,
         })).catch(() => reject(new Error("錄音編碼失敗。")));
       };
-      activeCustomAppRecorder = { stop: () => { try { recorder?.stop(); } catch { /* ignore */ } } };
+      handle.stop = () => { try { recorder?.stop(); } catch { /* ignore */ } };
       recorder.start();
       timer = window.setTimeout(() => { try { recorder?.stop(); } catch { /* ignore */ } }, maxMs);
     }).catch(() => fail(new Error("麥克風權限被拒絕或不可用。")));
@@ -1219,27 +1317,43 @@ export function readCustomAppCalendar(record: Record<string, unknown>): Record<s
 export function writeCustomAppCalendar(record: Record<string, unknown>): Record<string, unknown> {
   const operation = cleanText(record.operation ?? record.action, 40) || (record.items ? "replace" : "upsert");
   const { ownerType, ownerId } = resolveCalendarOwner(record);
-  const weekStart = normalizeWeekStart(record);
+  // 有填卻不是真的日期就停，不能改成動到別週
+  const explicitWeek = cleanText(record.weekStart, 40);
+  const explicitDate = explicitWeek || cleanText(record.date, 40);
+  if (explicitDate && !isRealIsoDate(explicitDate)) throw new Error("calendar 的 weekStart／date 必須是真的有的日期，格式 YYYY-MM-DD。");
+  const weekOf = (date: string) => getWeekStartIso(new Date(`${date}T00:00:00`));
+  // 週首不是週一就對齊到那一週的週一
+  const weekStart = explicitWeek ? weekOf(explicitWeek) : normalizeWeekStart(record);
   if (operation === "delete") {
     const itemId = cleanText(record.itemId ?? record.id, 120);
     if (!itemId) throw new Error("calendar.delete 需要 itemId。");
     return { ok: true, plan: deleteCalendarScheduleItem(ownerType, ownerId, weekStart, itemId) };
   }
   if (operation === "replace") {
-    const rawItems = Array.isArray(record.items) ? record.items : [];
-    const items = rawItems.map((item, index) => normalizeCalendarItem(asRecord(item), index));
-    return { ok: true, plan: replaceCalendarWeekItems(ownerType, ownerId, weekStart, items as CalendarScheduleItem[]) };
+    if (!Array.isArray(record.items)) throw new Error("calendar.write 的 items 必須是清單；要清空整週請傳空清單。");
+    const byId = new Map<string, ReturnType<typeof normalizeCalendarItem>>();
+    record.items.forEach((raw, index) => {
+      const item = normalizeCalendarItem(asRecord(raw), index);
+      const same = byId.get(item.id!);
+      if (same && JSON.stringify(same) !== JSON.stringify(item)) throw new Error(`calendar.write 的 items 有兩筆不同的行程用了同一個 id：${item.id}`);
+      byId.set(item.id!, item);
+    });
+    const items = [...byId.values()];
+    // 沒指定哪一週就看行程的日期
+    const week = explicitDate || !items.length ? weekStart : weekOf(items[0].date);
+    if (items.some(item => weekOf(item.date) !== week)) throw new Error("calendar.write 整週替換的行程日期要在同一週。");
+    return { ok: true, plan: replaceCalendarWeekItems(ownerType, ownerId, week, items as CalendarScheduleItem[]) };
   }
   const itemRecord = asRecord(record.item);
   const item = normalizeCalendarItem(Object.keys(itemRecord).length > 0 ? itemRecord : record);
-  return { ok: true, plan: upsertCalendarScheduleItem(ownerType, ownerId, weekStart, item) };
+  return { ok: true, plan: upsertCalendarScheduleItem(ownerType, ownerId, weekOf(item.date), item) };
 }
 
 export function readCustomAppWorld(record: Record<string, unknown>): Record<string, unknown> {
   const books = loadWorldBooks();
   const id = cleanText(record.id ?? record.worldBookId, 160);
   if (id) {
-    const book = books.find(item => item.id === id || item.name === id);
+    const book = findWorldBook(books, id);
     return { book: book ? serializeWorldBook(book, record.includeEntries !== false) : null };
   }
   const query = cleanText(record.query, 120).toLowerCase();
@@ -1262,7 +1376,9 @@ export function writeCustomAppWorld(app: InstalledCustomApp, record: Record<stri
     return { ok: true, deleted: next.length !== books.length };
   }
   const id = cleanText(record.id ?? record.worldBookId, 160);
-  const existing = id ? books.find(book => book.id === id || book.name === id) : null;
+  const existing = id ? findWorldBook(books, id) : null;
+  // 刪條目卻找不到書：回報找不到，不要順手開一本空的
+  if (!existing && operation === "deleteEntry") return { ok: false, error: "找不到要刪除條目的世界書。", book: null };
   const book = existing ? { ...existing } : createWorldBook(cleanText(record.name, 120) || `${app.name} 世界書`);
   book.name = cleanText(record.name, 120) || book.name;
   book.description = cleanText(record.description, 1000) || book.description;
@@ -1291,7 +1407,7 @@ export function activateCustomAppWorld(app: InstalledCustomApp, record: Record<s
   if (ids.length === 0) throw new Error("world.activate 需要 worldBookIds。");
   const books = loadWorldBooks();
   const validIds = ids
-    .map(id => books.find(book => book.id === id || book.name === id)?.id)
+    .map(id => findWorldBook(books, id)?.id)
     .filter(Boolean) as string[];
   if (validIds.length === 0) throw new Error("world.activate 未找到可用世界書。");
   const ttlMs = Math.max(0, Math.min(1000 * 60 * 60 * 24, Number(record.ttlMs ?? 1000 * 60 * 30) || 0));
@@ -1344,7 +1460,7 @@ async function runCustomAppAiChatUnlimited(app: InstalledCustomApp, record: Reco
   if (!config) throw new Error("未找到可用 API 設定。");
   const rawMessages = Array.isArray(record.messages) ? record.messages : [];
   const messages = rawMessages.length > 0
-    ? rawMessages.map(item => {
+    ? rawMessages.filter(item => !isRetractedAppEntry(asRecord(item))).map(item => {
       const entry = asRecord(item);
       const role = cleanText(entry.role, 20);
       return {
@@ -1356,6 +1472,7 @@ async function runCustomAppAiChatUnlimited(app: InstalledCustomApp, record: Reco
       String(record.system ?? "").trim() ? { role: "system", content: String(record.system ?? "") } : null,
       { role: "user", content: String(record.prompt ?? record.input ?? record.content ?? "").trim() || "請繼續。" },
     ].filter(Boolean) as { role: string; content: string }[];
+  if (messages.length === 0) throw new Error("ai.chat 沒有可送出的訊息內容。");
   const timeoutMs = optionalCustomAppTimeoutMs(record.timeoutMs);
   const result = await withOptionalCustomAppTimeout(timeoutMs, "ai.chat", signal => (
     simpleLLMCall(config, messages, {
@@ -1385,6 +1502,25 @@ async function runCustomAppAiEmbedUnlimited(app: InstalledCustomApp, record: Rec
   return { embedding, dimensions: embedding.length, provider: config.provider };
 }
 
+/** 模型回覆對到哪個標籤：先整句比；再從長的標籤開始找（「不同意」不算「同意」）；清單外的回覆給空字串 */
+function matchClassifyLabel(raw: string, labels: string[]): string {
+  const normalize = (value: string) => value.normalize("NFKC").toLowerCase().trim();
+  const bare = (value: string) => value.replace(/^[\s"'「」『』【】()[\]*`。.!,:]+|[\s"'「」『』【】()[\]*`。.!,:]+$/g, "");
+  const reply = normalize(raw);
+  const exact = labels.find(item => normalize(item) === reply) ?? labels.find(item => normalize(item) === bare(reply));
+  if (exact) return exact;
+  let rest = reply;
+  const hits: { label: string; at: number }[] = [];
+  for (const label of [...labels].sort((a, b) => normalize(b).length - normalize(a).length)) {
+    const needle = normalize(label);
+    const at = needle ? rest.indexOf(needle) : -1;
+    if (at < 0) continue;
+    hits.push({ label, at });
+    rest = rest.split(needle).join("\u0001".repeat(needle.length));
+  }
+  return hits.sort((a, b) => a.at - b.at)[0]?.label ?? "";
+}
+
 export async function runCustomAppAiClassify(app: InstalledCustomApp, record: Record<string, unknown>): Promise<Record<string, unknown>> {
   const text = cleanUnboundedText(record.text ?? record.input);
   const labels = cleanStringArray(record.labels ?? record.categories, 80, 50);
@@ -1398,8 +1534,7 @@ export async function runCustomAppAiClassify(app: InstalledCustomApp, record: Re
     ],
   });
   const raw = cleanText(result.text, 500);
-  const label = labels.find(item => raw.includes(item)) ?? raw.split(/\s+/)[0] ?? labels[0];
-  return { label, raw };
+  return { label: matchClassifyLabel(raw, labels), raw };
 }
 
 export function generateCustomAppImage(app: InstalledCustomApp, record: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -1479,6 +1614,8 @@ export function readCustomAppCharacterRelations(record: Record<string, unknown>)
   const selected = characterId ? characters.find(item => item.id === characterId) ?? null : null;
   const identities = loadUserIdentities();
   const userIdentity = resolveUserIdentity(characterId) ?? identities[0] ?? null;
+  // 指名的角色找不到：回找不到，不要改回全部角色
+  if (characterId && !selected) return { character: null, user: null, stateValues: [], relationText: "" };
   if (selected) {
     return {
       character: {
@@ -1503,6 +1640,13 @@ export function readCustomAppCharacterRelations(record: Record<string, unknown>)
   };
 }
 
+/** 重要度 0 就是 0；沒給或看不懂才用 0.6 */
+function normalizeMemoryImportance(value: unknown): number {
+  const given = typeof value === "number" || (typeof value === "string" && value.trim() !== "");
+  const amount = given ? Number(value) : NaN;
+  return Number.isFinite(amount) ? Math.max(0, Math.min(1, amount)) : 0.6;
+}
+
 export function suggestCustomAppMemory(app: InstalledCustomApp, record: Record<string, unknown>): CustomAppSuggestion {
   const characterId = cleanText(record.characterId, 160);
   const content = cleanText(record.content ?? record.text ?? record.suggestion, 3000);
@@ -1513,7 +1657,7 @@ export function suggestCustomAppMemory(app: InstalledCustomApp, record: Record<s
     content,
     patch: {
       type: record.type === "core" ? "core" : "long_term",
-      importance: Math.max(0, Math.min(1, Number(record.importance ?? 0.6) || 0.6)),
+      importance: normalizeMemoryImportance(record.importance),
     },
     reason: cleanText(record.reason, 500) || undefined,
   });
@@ -1627,26 +1771,34 @@ export function scheduleCustomAppTask(app: InstalledCustomApp, input: Record<str
   const action = normalizeHostActions(rawAction, "action", true);
   const onSuccess = normalizeHostActions(input.onSuccess ?? input.successActions, "onSuccess");
   const onFailure = normalizeHostActions(input.onFailure ?? input.failureActions ?? input.onError, "onFailure");
+  const runAt = parseRunAt(input.runAt, input.delayMs);
   const task: CustomAppScheduledTask = {
     id: cleanId(input.id, "task"),
     appId: app.id,
-    runAt: parseRunAt(input.runAt, input.delayMs),
-    status: "pending",
+    runAt: runAt ?? now,
+    status: runAt ? "pending" : "failed",
+    ...(runAt ? {} : { lastError: "runAt 不是看得懂的時間，這件工作不會執行。請用 ISO 格式（例：2026-01-31T09:00:00+08:00）。" }),
     action: action as CustomAppHostAction | CustomAppHostAction[],
     ...(onSuccess ? { onSuccess } : {}),
     ...(onFailure ? { onFailure } : {}),
     createdAt: now,
     updatedAt: now,
+    rev: Math.random().toString(36).slice(2, 10),
   };
-  saveTasks([task, ...loadCustomAppTasks().filter(item => !(item.appId === task.appId && item.id === task.id))]);
+  const others = loadCustomAppTasks().filter(item => !(item.appId === task.appId && item.id === task.id));
+  if (others.filter(isOpenTask).length >= OPEN_TASK_LIMIT) throw new Error(`待執行的工作已經有 ${OPEN_TASK_LIMIT} 件，先取消一些再排新的。`);
+  saveTasks([task, ...others]);
   return task;
 }
 
 export function cancelCustomAppTask(appId: string, taskId: string): boolean {
   let changed = false;
   const now = new Date().toISOString();
+  if (!cleanText(taskId, 120)) return false;
+  // 排程時編號會整理過（例如轉小寫），取消時照同一套
+  const wanted = [taskId, cleanId(taskId, "task")];
   const next = loadCustomAppTasks().map(task => {
-    if (task.appId !== appId || task.id !== taskId || task.status !== "pending") return task;
+    if (task.appId !== appId || !wanted.includes(task.id) || task.status !== "pending") return task;
     changed = true;
     return { ...task, status: "canceled" as const, updatedAt: now };
   });
@@ -1664,7 +1816,8 @@ export function normalizeCustomAppCardData(app: InstalledCustomApp, record: Reco
   const card = asRecord(record.card ?? record.layout);
   const title = cleanText(record.title ?? card.title ?? app.name, 100);
   const body = cleanText(record.body ?? card.body ?? record.text, 2000);
-  const summary = cleanText(record.summary ?? card.summary ?? body ?? title, 2000);
+  // 內文是空字串時 ?? 不會往下找；只有標題的卡片拿標題當摘要
+  const summary = cleanText(record.summary ?? card.summary, 2000) || body || cleanText(record.title ?? card.title, 100);
   const historyText = cleanUnboundedText(
     record.historyText
       ?? record.historyContent
@@ -1799,17 +1952,34 @@ export function updateCustomAppCard(app: InstalledCustomApp, record: Record<stri
     ? cleanUnboundedText(record.historyText ?? record.historyContent ?? record.promptText)
     : "";
 
+  // 從卡片打開的 APP，啟動情境會把舊的 summary／historyText 一起帶回來：跟舊值一樣的不算有改
+  const oldTitle = message.mediaData.appCardTitle ?? "";
+  const oldBody = message.mediaData.appCardBody ?? "";
+  const oldSummary = message.mediaData.appCardSummary ?? "";
+  const oldHistory = message.mediaData.appHistoryText ?? "";
+  const bodyChanged = Boolean(body) && body !== oldBody;
+  // 摘要原本是照內文（或只有標題時照標題）帶出來的，就跟著新的走
+  const nextSummary = summary && summary !== oldSummary ? summary
+    : bodyChanged && oldSummary === oldBody ? body
+    : !oldBody && title && title !== oldTitle && oldSummary === oldTitle ? title
+    : "";
+  // 歷史文字是預設的那份（等於摘要）才同步改；APP 自己另外寫的歷史文字不動
+  const isDefaultHistory = !oldHistory || oldHistory === oldSummary;
+  const nextHistory = historyText && historyText !== oldHistory ? historyText
+    : isDefaultHistory ? nextSummary || (bodyChanged ? body : "")
+    : "";
+
   const nextMediaData: NonNullable<ChatMessage["mediaData"]> = {
     ...message.mediaData,
     appCardLayout: nextLayout,
   };
   if (title) nextMediaData.appCardTitle = title;
   if (body) nextMediaData.appCardBody = body;
-  if (summary) nextMediaData.appCardSummary = summary;
-  if (historyText) nextMediaData.appHistoryText = historyText;
+  if (nextSummary) nextMediaData.appCardSummary = nextSummary;
+  if (nextHistory) nextMediaData.appHistoryText = nextHistory;
 
   const patch: Partial<Pick<ChatMessage, "content" | "mediaData">> = { mediaData: nextMediaData };
-  if (historyText) patch.content = historyText;
+  if (nextHistory) patch.content = nextHistory;
   const updated = updateChatMessage(message.id, patch);
   if (!updated) throw new Error("chat.updateCard 更新失敗。");
   if (typeof window !== "undefined") {
@@ -1867,9 +2037,12 @@ function findReadableSession(record: Record<string, unknown>): ChatSession | nul
   const sessionId = cleanText(record.sessionId, 160);
   const characterId = cleanText(record.characterId, 160);
   const sessions = loadChatSessions();
-  if (sessionId) return sessions.find(session => session.id === sessionId) ?? null;
-  if (characterId) return sessions.find(session => session.contactId === characterId && !session.isGroup) ?? null;
-  return null;
+  const own = characterId ? sessions.find(session => session.contactId === characterId && !session.isGroup) ?? null : null;
+  if (!sessionId) return own;
+  const byId = sessions.find(session => session.id === sessionId) ?? null;
+  // 兩個條件互相矛盾（別人的私聊、或他不在的群）時以角色為準，不把別場對話交出去
+  if (byId && characterId && !(byId.isGroup ? byId.participantIds?.includes(characterId) ?? true : byId.contactId === characterId)) return own;
+  return byId;
 }
 
 export function readCustomAppChatHistory(record: Record<string, unknown>): {
@@ -1884,8 +2057,8 @@ export function readCustomAppChatHistory(record: Record<string, unknown>): {
   const before = cleanText(record.before, 80);
   let messages = loadChatMessages(session.id);
   if (before) {
-    const index = messages.findIndex(message => message.id === before);
-    if (index >= 0) messages = messages.slice(0, index);
+    // 定位用的那則已經不在（刪掉了）：回空的，不要從最新的重新給一次
+    messages = messages.slice(0, Math.max(0, messages.findIndex(message => message.id === before)));
   }
   return {
     sessionId: session.id,
@@ -1967,7 +2140,7 @@ async function generateCustomAppTextUnlimited(app: InstalledCustomApp, record: R
   const profile = resolvePromptProfile(app, record);
   const instruction = [
     cleanUnboundedText(record.instruction ?? record.context) || "請根據當前 APP 任務生成回覆。",
-    record.input && typeof record.input === "object" ? `\n\n輸入：${JSON.stringify(record.input, null, 2)}` : "",
+    formatCustomAppTaskInput(record.input),
   ].join("").trim();
   const taskMessage: ChatMessage = {
     id: `custom-app-task-${Date.now()}`,
@@ -1979,22 +2152,17 @@ async function generateCustomAppTextUnlimited(app: InstalledCustomApp, record: R
   };
   const appProvidedHistory = normalizeCustomAppGenerateMessages(record, session.id);
   const existingHistory = appProvidedHistory ?? [];
-  const recentLimit = Math.max(1, Math.min(50, Number(record.historyLimit ?? 12) || 12));
+  const recentLimit = customAppRecentLimit(record.historyLimit);
   const extraWorldBookIds = activeCustomAppWorldBookIds(app, record);
-  const activeWorlds = readWorldActivations(app.id);
+  // 指定了啟用編號就只看那一組的開關與情境
+  const activationId = cleanText(record.activationId, 120);
+  const activeWorlds = readWorldActivations(app.id).filter(item => !activationId || item.id === activationId);
   const worldActivationContext = cleanUnboundedText(record.worldBookActivationContext ?? record.worldContext)
     || activeWorlds.map(item => item.context).filter(Boolean).join("\n");
   const activateAllWorldBooks = record.activateAllWorldBooks === true
     || record.activateWorldBooks === true
     || activeWorlds.some(item => item.activateAll);
-  const history = [
-    ...(profile?.history === "none"
-      ? []
-      : profile?.history === "recent"
-        ? existingHistory.slice(-recentLimit)
-        : existingHistory),
-    taskMessage,
-  ];
+  const history = [...pickCustomAppHistory(existingHistory, profile, session.id, recentLimit), taskMessage];
   const appTags = buildCustomAppChatTags(app, record);
   const appendMessages: ChatMessage[] = [];
   const pushContextMessage = (patch: Partial<ChatMessage> & Pick<ChatMessage, "role">): void => {
@@ -2125,7 +2293,7 @@ async function generateCustomAppGroupTextUnlimited(app: InstalledCustomApp, reco
   const profile = resolvePromptProfile(app, record);
   const instruction = [
     cleanUnboundedText(record.instruction ?? record.context) || "請根據當前 APP 任務生成回覆。",
-    record.input && typeof record.input === "object" ? `\n\n輸入：${JSON.stringify(record.input, null, 2)}` : "",
+    formatCustomAppTaskInput(record.input),
   ].join("").trim();
   const taskMessage: ChatMessage = {
     id: `custom-app-task-${Date.now()}`,
@@ -2135,17 +2303,10 @@ async function generateCustomAppGroupTextUnlimited(app: InstalledCustomApp, reco
     status: "sent",
     createdAt: new Date().toISOString(),
   };
-  const recentLimit = Math.max(1, Math.min(50, Number(record.historyLimit ?? 12) || 12));
+  const recentLimit = customAppRecentLimit(record.historyLimit);
   const appProvidedHistory = normalizeCustomAppGenerateMessages(record, session.id);
-  const existingHistory = appProvidedHistory ?? (isPersistedGroup ? loadChatMessages(session.id).slice(-recentLimit) : []);
-  const history = [
-    ...(profile?.history === "none"
-      ? []
-      : profile?.history === "recent"
-        ? existingHistory.slice(-recentLimit)
-        : existingHistory),
-    taskMessage,
-  ];
+  const existingHistory = appProvidedHistory ?? (isPersistedGroup && recentLimit > 0 ? loadChatMessages(session.id).slice(-recentLimit) : []);
+  const history = [...pickCustomAppHistory(existingHistory, profile, session.id, recentLimit), taskMessage];
   // 純 APP tags(與單聊路徑一致):資料包結構化組裝照進,宿主內建條目不命中
   const appTags = buildCustomAppChatTags(app, record);
   const completion = await generateGroupRawCompletion(session, history, {
@@ -2190,7 +2351,7 @@ export async function readCustomAppLongTermMemory(record: Record<string, unknown
   const query = cleanText(record.query ?? record.context, 2000);
   const limit = Math.max(1, Math.min(200, Number(record.limit ?? 50) || 50));
   const entries = query
-    ? await retrieveMemoriesForPrompt(characterId, query, loadMemoryConfig())
+    ? (await retrieveMemoriesForPrompt(characterId, query, loadMemoryConfig())).slice(0, limit)
     : (await loadMemoryEntriesByType(characterId, "long_term"))
       .filter(entry => entry.metadata?.origin !== "box" || entry.content.trim())
       .sort((a, b) => String(b.updatedAt ?? b.createdAt).localeCompare(String(a.updatedAt ?? a.createdAt)))
@@ -2250,7 +2411,7 @@ export async function addCustomAppMemory(app: InstalledCustomApp, record: Record
   const content = cleanText(record.content, 3000);
   if (!characterId || !content) throw new Error("memory.add 需要 characterId 和 content。");
   const now = new Date().toISOString();
-  const importance = Math.max(0, Math.min(1, Number(record.importance ?? 0.6) || 0.6));
+  const importance = normalizeMemoryImportance(record.importance);
   const category = isMemoryCategory(record.category) ? record.category : undefined;
   const saved = await saveMemoryEntry({
     id: `custom_app_${app.id}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
@@ -2337,8 +2498,18 @@ export function getWalletSnapshot(): Record<string, unknown> {
   };
 }
 
+const PAID_ORDERS_COLLECTION = "__paid_orders";
+/** 這段時間內才算重送：編號寫死的應用、同編號的每期扣款，之後照樣能再付 */
+const PAID_ORDER_RESEND_MS = 60 * 60 * 1000;
+
 export function payCustomAppWallet(app: InstalledCustomApp, record: Record<string, unknown>): Record<string, unknown> {
   const amount = numberAmount(record.amount);
+  // 呼叫方自己給了付款／訂單編號，同一個 App、同編號、同金額付成功過就是重送，不再扣
+  const paymentId = cleanText(record.paymentId ?? record.relatedOrderId ?? record.orderId, 120);
+  const paidKey = paymentId ? `${paymentId}|${amount}` : "";
+  const paid = paidKey ? readCustomAppCollection(app.id, PAID_ORDERS_COLLECTION) : [];
+  const before = paid.find(row => row.id === paidKey && Date.now() - Number(row.paidAt) < PAID_ORDER_RESEND_MS);
+  if (before) return { ok: true, duplicate: true, transaction: before.transaction, wallet: getWalletSnapshot() };
   const result = payWithWalletAccount({
     accountId: cleanText(record.accountId ?? record.cardId, 120) || WALLET_BALANCE_ACCOUNT_ID,
     amount,
@@ -2348,6 +2519,7 @@ export function payCustomAppWallet(app: InstalledCustomApp, record: Record<strin
     relatedOrderId: cleanText(record.relatedOrderId ?? record.orderId, 120) || undefined,
   });
   if (!result.ok) return { ok: false, error: result.error, wallet: getWalletSnapshot() };
+  if (paidKey) writeCustomAppCollection(app.id, PAID_ORDERS_COLLECTION, [{ id: paidKey, paidAt: Date.now(), transaction: result.transaction }, ...paid.filter(row => row.id !== paidKey)].slice(0, 500));
   return {
     ok: true,
     transaction: result.transaction,
@@ -2356,16 +2528,24 @@ export function payCustomAppWallet(app: InstalledCustomApp, record: Record<strin
 }
 
 export function updateCustomAppDataRecord(app: InstalledCustomApp, record: Record<string, unknown>): Record<string, unknown> | null {
-  const collection = collectionName(record.collection);
+  // 表名規則跟執行畫面的 db.* 一樣：含中文等的表名用字碼，還沒寫過新表名前照讀舊的底線表名
+  const legacy = collectionName(record.collection);
+  const raw = String(record.collection ?? "").trim();
+  const name = /[^\x00-\x7f]/.test(raw) ? `u~${Array.from(raw).slice(0, 80).map(char => char.codePointAt(0)!.toString(16)).join("-")}` : legacy;
+  const named = name === legacy ? [] : readCustomAppCollection(app.id, "__named_collections");
+  const created = name === legacy || named.some(row => row.id === name);
   const id = recordId(record.id);
   const patch = asRecord(record.patch ?? record.data);
-  const rows = readCustomAppCollection(app.id, collection);
+  const rows = readCustomAppCollection(app.id, created ? name : legacy);
   let updated: Record<string, unknown> | null = null;
-  writeCustomAppCollection(app.id, collection, rows.map(row => {
+  const next = rows.map(row => {
     if (String(row.id) !== id) return row;
     updated = { ...row, ...patch, id, updatedAt: nowIso() };
     return updated;
-  }));
+  });
+  if (!updated) return null;
+  writeCustomAppCollection(app.id, name, next);
+  if (!created) writeCustomAppCollection(app.id, "__named_collections", [...named, { id: name }]);
   return updated;
 }
 
@@ -2506,10 +2686,9 @@ async function runDueCustomAppTasksOnce(onNotice?: HostNotice): Promise<number> 
   let executed = 0;
   try {
     await kvReload(CUSTOM_APP_TASKS_KEY);
-    const apps = new Map(loadInstalledCustomApps().map(app => [app.id, app]));
     for (const task of loadCustomAppTasks().filter(isDue)) {
       if (isAutoApiPaused()) break;
-      if (await runCustomAppTask(task, apps.get(task.appId), onNotice)) executed += 1;
+      if (await runCustomAppTask(task, onNotice)) executed += 1;
     }
   } finally {
     release();
@@ -2517,13 +2696,25 @@ async function runDueCustomAppTasksOnce(onNotice?: HostNotice): Promise<number> 
   return executed;
 }
 
+/** 沒丟錯誤、但其實沒做成的動作 */
+function hostActionFailure(type: string, result: unknown): string | null {
+  const actionType = cleanText(type, 80);
+  if (actionType === "wallet.pay" && asRecord(result).ok === false) return cleanText(asRecord(result).error, 200) || "付款失敗。";
+  if ((actionType === "db.update" || actionType === "app.data.update") && result === null) return "找不到要更新的資料。";
+  return null;
+}
+
 /** 做一件工作，每一步前後都記下做到哪。做完回 true；暫停就停在下一步前面，等恢復再接著做 */
-async function runCustomAppTask(due: CustomAppScheduledTask, app: InstalledCustomApp | undefined, onNotice?: HostNotice): Promise<boolean> {
-  const save = (patch: Partial<CustomAppScheduledTask>) => saveTasks(loadCustomAppTasks().map(item => item.id === due.id && item.appId === due.appId
+async function runCustomAppTask(due: CustomAppScheduledTask, onNotice?: HostNotice): Promise<boolean> {
+  const sameSlot = (item: CustomAppScheduledTask) => item.id === due.id && item.appId === due.appId;
+  const mine = (item: CustomAppScheduledTask) => sameSlot(item) && item.createdAt === due.createdAt && item.rev === due.rev;
+  const save = (patch: Partial<CustomAppScheduledTask>) => saveTasks(loadCustomAppTasks().map(item => mine(item)
     ? { ...item, updatedAt: new Date().toISOString(), ...patch }
     : item));
-  // 執行前重讀一次：這一輪前面的工作跑的時候，這筆可能被取消了
-  const task = loadCustomAppTasks().find(item => item.id === due.id && item.appId === due.appId);
+  const installedApp = () => loadInstalledCustomApps().find(item => item.id === due.appId);
+  const app = installedApp();
+  // 執行前重讀一次：這一輪前面的工作跑的時候，這筆可能被取消、或同編號換成新的了
+  const task = loadCustomAppTasks().find(mine);
   if (!task || task.status !== due.status) return false;
   // 斷在某一步中間（更新前就卡住的沒有記錄，也算）：做了沒有不知道，不猜、不重做，講清楚停在哪
   if (task.status === "running" && (!task.progress || task.progress.started)) {
@@ -2543,8 +2734,13 @@ async function runCustomAppTask(due: CustomAppScheduledTask, app: InstalledCusto
         save({ status: "pending", progress: at });
         return false;
       }
+      // 做到一半被解除安裝（或連資料清掉）：下一步不做
+      const current = installedApp();
+      if (!current || !loadCustomAppTasks().some(sameSlot)) throw new Error("應用已解除安裝。");
       save({ status: "running", progress: { ...at, started: true } });
-      await executeCustomAppHostAction(app!, list[at.next], onNotice);
+      const result = await executeCustomAppHostAction(current, list[at.next], onNotice);
+      const failure = hostActionFailure(list[at.next].type, result);
+      if (failure) throw new Error(failure);
       at = { ...at, next: at.next + 1 };
       save({ status: "running", progress: at });
     }
@@ -2565,7 +2761,7 @@ async function runCustomAppTask(due: CustomAppScheduledTask, app: InstalledCusto
     at = { list: "onFailure", next: 0, error: err instanceof Error ? err.message : String(err) };
   }
   let message = at.error ?? "";
-  if (app) {
+  if (installedApp()) {
     try {
       if (!await runList()) return false;
     } catch (callbackErr) {

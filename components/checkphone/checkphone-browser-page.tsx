@@ -193,6 +193,7 @@ export function CheckPhoneBrowserPage({ character, onBack }: CheckPhoneBrowserPa
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析瀏覽器內容。"
             error={error}
             debugParseMode={debugParseMode}

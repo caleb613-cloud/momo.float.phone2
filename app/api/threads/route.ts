@@ -33,7 +33,7 @@ async function graphGet(path: string, params: Record<string, string>) {
       const message = code === 190 || res.status === 401
         ? "權杖無效或已過期，請重新貼上新的權杖。"
         : `Threads 回應錯誤（${code}）`;
-      return { ok: false as const, status: code === 190 ? 401 : 502, message };
+      return { ok: false as const, status: code === 190 || res.status === 401 ? 401 : 502, message };
     }
     return { ok: true as const, data };
   } catch {
@@ -55,6 +55,9 @@ export async function POST(request: Request) {
   if (action === "profile") {
     const result = await graphGet("/v1.0/me", { fields: PROFILE_FIELDS, access_token: token });
     if (!result.ok) return NextResponse.json({ error: result.message }, { status: result.status });
+    // 認不出是哪個帳號就不能連：快取和回覆靠帳號名稱分開
+    const { username } = result.data;
+    if (typeof username !== "string" || !username.trim()) return NextResponse.json({ error: "讀不到脆的帳號資料，請稍後再試。" }, { status: 502 });
     return NextResponse.json({ profile: result.data });
   }
 
@@ -67,7 +70,9 @@ export async function POST(request: Request) {
       access_token: token,
     });
     if (!result.ok) return NextResponse.json({ error: result.message }, { status: result.status });
-    const posts = Array.isArray(result.data.data) ? result.data.data : [];
+    // 沒有清單不等於沒有貼文：當失敗回報，裝置上的快取才不會被清空
+    const posts = result.data.data;
+    if (!Array.isArray(posts)) return NextResponse.json({ error: "回來的貼文不完整，請稍後再試。" }, { status: 502 });
     return NextResponse.json({ posts });
   }
 
@@ -76,7 +81,7 @@ export async function POST(request: Request) {
     access_token: token,
   });
   if (!result.ok) return NextResponse.json({ error: result.message }, { status: result.status });
-  const accessToken = typeof result.data.access_token === "string" ? result.data.access_token : "";
+  const accessToken = typeof result.data.access_token === "string" ? result.data.access_token.trim() : "";
   const expiresIn = typeof result.data.expires_in === "number" ? result.data.expires_in : 0;
   if (!accessToken) return NextResponse.json({ error: "延長權杖失敗" }, { status: 502 });
   return NextResponse.json({ accessToken, expiresIn });

@@ -55,6 +55,9 @@ export async function POST(request: Request) {
     if (!["image/webp", "image/png", "image/jpeg", "image/jpg"].includes(file.type)) {
       return NextResponse.json({ ok: false, error: "只支援 WebP、PNG、JPG 圖片。" }, { status: 400 });
     }
+    if (file.size === 0) {
+      return NextResponse.json({ ok: false, error: "圖片是空的，重新選一次。" }, { status: 400 });
+    }
     if (file.size > MAX_ASSET_BYTES) {
       return NextResponse.json({ ok: false, error: "圖片過大，請壓縮到 900KB 以內。" }, { status: 400 });
     }

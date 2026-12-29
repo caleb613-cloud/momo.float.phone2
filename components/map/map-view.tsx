@@ -1,4 +1,5 @@
 "use client";
+import { explainRequestFailure } from "@/lib/usage-log";
 import { appStyle } from "@/lib/app-styles";
 import { StyleChoice } from "@/components/ui/style-choice";
 import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
@@ -38,6 +39,8 @@ type Props = {
 
 /** 結局的段落用這個開頭的編號存進紀錄：看完、離開後都還翻得到 */
 const ENDING_ID_PREFIX = "ending_";
+const RESOLVE_FAILED = "裁決失敗：";
+const isResolveFailure = (message: StreamMessage | undefined): boolean => message?.type === "system" && message.text.startsWith(RESOLVE_FAILED);
 const ENDING_STARTED_TEXT = "—— 主線完成，正在寫結局 ——";
 
 const INTERACTION_ICONS: Record<NodeInteraction["type"], LucideIcon> = {
@@ -1079,7 +1082,9 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
     actionRunningRef.current = true;
     setEventContinueLoading(true);
     setFreeMode(false);
-    pushMessages({ id: mkId(), type: "system", text: "—— DM 裁決中 ——" });
+    // 上次裁決沒成再按一次：沿用那一輪，失敗那行收掉，不再多一行「裁決中」
+    if (isResolveFailure(streamRef.current[streamRef.current.length - 1])) setStreamMessages(prev => isResolveFailure(prev[prev.length - 1]) ? prev.slice(0, -1) : prev);
+    else pushMessages({ id: mkId(), type: "system", text: "—— DM 裁決中 ——" });
 
     try {
       const apiConfigs = loadApiConfigs();
@@ -1107,7 +1112,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       finishRound(continuation, allDeclarations, joinPlayerAction(allDeclarations[0].speech, allDeclarations[0].action), dmCtx, apiConfig);
 
     } catch (e) {
-      pushMessages({ id: mkId(), type: "system", text: `裁決失敗：${e instanceof Error ? e.message : String(e)}` });
+      pushMessages({ id: mkId(), type: "system", text: `${RESOLVE_FAILED}${explainRequestFailure(e)}` });
     } finally {
       actionRunningRef.current = false;
       setEventContinueLoading(false);
@@ -1308,6 +1313,12 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               handlePlayerAction(action, true);
             }}>
               <RotateCcw aria-hidden="true" size={16} strokeWidth={1.3} />重新生成（原操作）
+            </button>
+          )}
+          {/* 裁決沒成：照同一輪的討論再要一次 */}
+          {inEvent && !freeMode && !eventLoading && !eventContinueLoading && isResolveFailure(lastMessage) && (
+            <button type="button" className="adv-retry" onClick={handleDirectResolve}>
+              <RotateCcw aria-hidden="true" size={16} strokeWidth={1.3} />重新生成
             </button>
           )}
           {/* Event choices (only during event with choices) */}

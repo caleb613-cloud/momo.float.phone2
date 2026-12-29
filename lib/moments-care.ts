@@ -8,7 +8,7 @@ import { loadChatMessages, loadChatSessions, type ChatMessage } from "./chat-sto
 import { coolingLines, coolingPlans, promisedPlans, type CoolingPlan } from "./plan-cooldown";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { loadRealWorldSettings } from "./real-world/types";
-import { KNOWN_PLANS_RULE, restedTopicLines, updateRestedTopics } from "./rested-topics";
+import { KNOWN_PLANS_RULE, peekRestedTopics, restedTopicLines } from "./rested-topics";
 import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 
 export type MomentsCareInput = {
@@ -43,8 +43,10 @@ function cooling({ character, userName, memories }: MomentsCareInput, history: C
 export function momentsCareBlock(input: MomentsCareInput): string {
   const lines = [KNOWN_PLANS_RULE, HELPER_RULE];
   try {
-    const history = [...privateHistory(input.character.id), ...(input.hers ?? []).filter(text => text.trim()).map(text => line("user", text))];
-    lines.push(...restedTopicLines(updateRestedTopics([input.character.id], history), [], input.userName), ...coolingLines(cooling(input, history), input.userName));
+    const chat = privateHistory(input.character.id);
+    const history = [...chat, ...(input.hers ?? []).filter(text => text.trim()).map(text => line("user", text))];
+    // 她在這則動態或留言裡自己寫到的，這次照她寫的；存著的清單只由聊天更新
+    lines.push(...restedTopicLines(peekRestedTopics(input.character.id, chat, input.hers), [], input.userName), ...coolingLines(cooling(input, history), input.userName));
   } catch { /* 讀不到就只帶規則 */ }
   return momentsRules(lines);
 }

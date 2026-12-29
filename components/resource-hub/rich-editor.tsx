@@ -237,7 +237,9 @@ function assembleMarkup(units: MarkupUnit[]): string {
 
 /** 單位序列裡，一枚貼紙只佔 1 個"字元位"——與 DOM 裡的文本偏移對不上，所以單獨算 */
 function unitTextLength(unit: MarkupUnit): number {
-    return STICKERS[unit.text.replace(/[[\]]/g, "")] ? 0 : unit.text.length;
+    // 只有 [名稱] 這種整枚的才是貼紙；單一個字（例如「花」）就算和貼紙同名也是普通文字
+    const sticker = unit.text.startsWith("[") && unit.text.endsWith("]") && STICKERS[unit.text.slice(1, -1)];
+    return sticker ? 0 : unit.text.length;
 }
 
 /**

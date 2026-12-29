@@ -267,6 +267,7 @@ export function CheckPhoneBilibiliPage({ character, onBack }: CheckPhoneBilibili
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析 B站 內容。"
             error={error}
             debugParseMode={debugParseMode}

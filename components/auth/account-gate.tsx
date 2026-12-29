@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Loader2, LogIn } from "lucide-react";
 
 import { AccountProvider } from "@/lib/account-context";
@@ -48,6 +48,9 @@ export function AccountGate({ children }: AccountGateProps) {
   const [activationCode, setActivationCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // 校驗可能同時好幾趟、晚發的先回來：記下發出順序，舊答案不能蓋掉新狀態
+  const sentRef = useRef(0);
+  const appliedRef = useRef(0);
 
   async function refreshAccount() {
     if (selfHostedMode) {
@@ -58,13 +61,18 @@ export function AccountGate({ children }: AccountGateProps) {
       return;
     }
 
+    const seq = ++sentRef.current;
     let result: Awaited<ReturnType<typeof fetchCurrentAccount>>;
     try {
       result = await fetchCurrentAccount();
     } catch {
       result = { ok: false, account: null, error: ACCOUNT_NETWORK_ERROR };
     }
+    // 比它新的結果已經套用過就丟掉；舊的那趟就算失敗，也不能拿來登出或蓋掉畫面
+    if (seq < appliedRef.current) return;
+    if (seq !== sentRef.current && !(result.ok && result.account)) return;
     if (result.ok && result.account) {
+      appliedRef.current = seq;
       setAccount(result.account);
       // 按賬號隔離的本地快取據此判定歸屬，賬號一解析出來就落一份
       saveActiveAccountId(result.account.id);
@@ -77,6 +85,7 @@ export function AccountGate({ children }: AccountGateProps) {
       setStatus("unreachable");
       return;
     }
+    appliedRef.current = seq;
     setAccount(null);
     saveActiveAccountId("");
     setStatus("signed-out");
@@ -122,6 +131,9 @@ export function AccountGate({ children }: AccountGateProps) {
         setError(result.error || "登入失敗。");
         return;
       }
+      appliedRef.current = ++sentRef.current;
+      // 登入當下就落本機帳號編號，不等下次重新整理
+      saveActiveAccountId(result.account.id);
       setAccount(result.account);
       setStatus("ready");
       setPassword("");
@@ -139,6 +151,8 @@ export function AccountGate({ children }: AccountGateProps) {
       return;
     }
 
+    // 登出前發出的校驗晚回來，不能又把帳號寫回去
+    appliedRef.current = ++sentRef.current;
     await logoutAccount();
     setAccount(null);
     saveActiveAccountId("");

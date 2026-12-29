@@ -18,4 +18,8 @@ export const fakePage = (over: object = {}) => Object.assign(new EventTarget(), 
 export const settle = (ms = 120) => new Promise<void>(resolve => setTimeout(resolve, ms));
 /** 這塊畫面上的字 */
 export const words = (node: unknown): string => Array.isArray(node) ? node.map(words).join("") : typeof node === "string" || typeof node === "number" ? String(node)
-    : node && typeof node === "object" && "props" in node ? words((node as Node).props.children) : "";
+    : node && typeof node === "object" && "props" in node ? (typeof (node as Node).props.text === "string" ? (node as Node).props.text : "") + words((node as Node).props.children) : "";
+/** 失敗說明用的共用零件：看得到字、按得到鈕 */
+export const RETRY_PARTS = { "@/components/ui/regenerate-button": { RegenerateButton: "Regenerate" }, "@/components/ui/error-text": { ErrorText: "ErrorText" } };
+/** 畫面上的「重新生成」們 */
+export const againOf = (nodes: Node[]) => nodes.filter(node => node.type === "Regenerate").map(node => node.props);

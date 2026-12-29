@@ -1455,6 +1455,7 @@ export function CheckPhoneDouyinPage({
 
       {error ? (
         <CheckPhoneDebugErrorCard
+          onRetry={handleRefresh}
           error={error}
           debugRawOutput={debugRawOutput}
           debugSanitizedOutput={debugSanitizedOutput}

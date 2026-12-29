@@ -2,6 +2,7 @@
 // 只做字串比對，不打 API。她說過的記在本機（隨備份走），新的一天、換成通話或主動訊息都還有效，直到她自己再提起。
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { ChatMessage } from "./chat-storage";
+import { PLAIN_TALK_RULE } from "./plain-talk";
 
 export const RESTED_TOPICS_KEY = "float_rested_topics_v1";
 registerKvMigration(RESTED_TOPICS_KEY);
@@ -25,7 +26,7 @@ export const spokenText = (text: string) => text.replace(/\[(內心|狀態列)\]
 
 // ── 她說不要再提 ─────────────────────────────
 
-const STOP = /(?:可不可以|可以|能不能|拜託|請)?(?:不要|別|不准|不許|不用|禁止|不想)((?:再|又|一直|老是|總是|每次|每句|都|整天|一天到晚|動不動就?|跟我|給我|聽你)*)(提醒我?|叫我|催我|(?:說|提|講|聊|\u5538|扯)(?:到|起)?)/;
+const STOP = /(?:可不可以|可以|能不能|拜託|請)?(?:不要|別|不准|不許|不用|禁止|不想)((?:再|又|一直|老是|總是|每次|每句|都|整天|每天|天天|常常|一天到晚|動不動就?|跟我|給我|聽你)*)(提醒我?|叫我|催我|(?:說|提|講|聊|\u5538|扯)(?:到|起)?)/;
 /** 「我沒說不要再提」：在否認說過，不是叫他停 */
 const DENIES = /(?:沒有?|不是|從來沒|哪有)(?:在)?(?:說|叫|要|講|讓)?(?:你|過)?(?:你)?$/;
 const NUDGE = /^(?:提醒|叫我|催我)/;
@@ -33,9 +34,20 @@ const EDGE = /^(?:那個|這個|什麼|關於|有關|你的|我們的|了)+|(?:�
 const NOT_A_TOPIC = /^(?:話|謊|謊話|髒話|廢話|出去|出來|不|沒|人|我|你|妳|他|她|它|這|那|別的|太多|下去|不行|不用|不要|沒事|對不起|抱歉|謝謝|晚安)?$/;
 const tidy = (text: string) => { let out = text.trim(), last = ""; while (out !== last) { last = out; out = out.replace(EDGE, "").trim(); } return out; };
 
+/** 「你怎麼一直提…」：抱怨。他真的反覆提過才算（見 askedToStop），語氣是開心、好奇的不算 */
+const NAGGED = /(?:怎麼|幹嘛|幹麻|為什麼|為何)(?:又|還|都)?(?:一直|老是|總是|每次都?|每天都?|天天|整天|一天到晚)(?:在|都|跟我)*(?:提|講|聊|扯)(?:到|起)?(?!醒)/;
+const FOND = /哈|喜歡|可愛|期待|開心|好奇|想聽|多說|再說一點|繼續/;
+const NAG_TIMES = 3;
+
 /** 她這句是不是叫他別再說某件事；回那件事的詞。recent：他最近說過的話，用來分辨「別說你不行」這種 */
 export function askedToStop(text: string, recent: string[]): string | null {
   for (const clause of text.split(/[，,。.！!？?\n；;～~]+/)) {
+    const nag = NAGGED.exec(clause);
+    if (nag && !FOND.test(text)) {
+      const word = tidy(clause.slice(nag.index + nag[0].length));
+      // 「一直提我…」多半是在說她自己；沒真的反覆提過的也不算
+      if (word.length >= 2 && word.length <= 12 && !NOT_A_TOPIC.test(word) && !/[我你妳]/.test(word) && recent.filter(line => line.includes(word)).length >= NAG_TIMES) return word;
+    }
     const m = STOP.exec(clause);
     if (!m || DENIES.test(clause.slice(0, m.index).trim())) continue;
     const strong = m[1] !== "" || /^提(?!醒)/.test(m[2]);
@@ -70,6 +82,20 @@ export function reopensTopic(full: string, word: string): boolean {
 export function updateRestedTopics(characterIds: string[], history: readonly Line[]): RestedTopic[] {
   const all = readAll();
   const saved = characterIds.flatMap(id => all[id] ?? []);
+  const next = restedAfter(saved, history);
+  if (JSON.stringify(next) !== JSON.stringify([...new Map(saved.map(item => [item.word, item])).values()])) {
+    for (const id of characterIds) { if (next.length) all[id] = next; else delete all[id]; }
+    kvSet(RESTED_TOPICS_KEY, JSON.stringify(all));
+    if (typeof window !== "undefined" && typeof CustomEvent !== "undefined") window.dispatchEvent?.(new CustomEvent(RESTED_TOPICS_CHANGED_EVENT, { detail: { characterIds } }));
+  }
+  return next;
+}
+
+/** 同上，只算、不存：朋友圈也會看聊天，但不改清單 */
+export const peekRestedTopics = (characterId: string, history: readonly Line[], hers: readonly string[] = []): RestedTopic[] =>
+  restedAfter(readAll()[characterId] ?? [], history).filter(item => !hers.some(text => bringsUp(text, item.word)));
+
+function restedAfter(saved: readonly RestedTopic[], history: readonly Line[]): RestedTopic[] {
   const topics = new Map(saved.map(item => [item.word, item]));
   const said: string[] = [];
   const later = (a: string, b: string) => Date.parse(a) > Date.parse(b);
@@ -89,13 +115,7 @@ export function updateRestedTopics(characterIds: string[], history: readonly Lin
     }
     for (const [key, item] of topics) if (key !== word && later(line.createdAt, item.at) && reopensTopic(text, key)) topics.delete(key);
   }
-  const next = [...topics.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-KEEP);
-  if (JSON.stringify(next) !== JSON.stringify([...new Map(saved.map(item => [item.word, item])).values()])) {
-    for (const id of characterIds) { if (next.length) all[id] = next; else delete all[id]; }
-    kvSet(RESTED_TOPICS_KEY, JSON.stringify(all));
-    if (typeof window !== "undefined" && typeof CustomEvent !== "undefined") window.dispatchEvent?.(new CustomEvent(RESTED_TOPICS_CHANGED_EVENT, { detail: { characterIds } }));
-  }
-  return next;
+  return [...topics.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-KEEP);
 }
 
 // ── 他自己一直重複 ─────────────────────────────
@@ -180,11 +200,40 @@ export function overusedTopics(history: readonly Line[], skip: string[], speaker
 
 export const KNOWN_PLANS_RULE = "約好的事、期待的事，知道就好：對方問起、時間快到，或話題剛好講到才說。禁止每次開口都帶到，禁止當成每段話的結尾。同一次回覆裡，同一件事最多一則提到，禁止拆成好幾則反覆講。";
 
+/** 叫他別提的這件事本身也不准講。一份請求只放一次；群聊寫成「他」，不寫是誰說的 */
+const REST_SILENCE = (userName: string) => `禁止提到${userName}叫你不要提、你答應不提、你在忍著不說，也禁止用「不說了」的方式又講一次；說出口的話、內心、日記、備忘錄、信、劇情旁白都算。`;
+export const GROUP_REST_SILENCE = "寫了「禁止再提」的事，也禁止提到有人叫他不要提、他答應不提、他在忍著不說，禁止用「不說了」的方式又講一次；說出口的話、內心、旁白都算。";
+
+/** who：多角色時寫是誰；呼叫端在最後補一次 GROUP_REST_SILENCE */
 export function restedTopicLines(rested: RestedTopic[], overused: string[], userName: string, who = ""): string[] {
   // 群聊每個人都讀得到：不寫她是怎麼說的，只寫誰禁止提什麼
   const lines = rested.map(item => who ? `${who}：禁止再提「${item.word}」，禁止換個說法、換個相關的詞講同一件事；直到${userName}自己再提起。`
     : `${userName}說過不想再聽到「${item.word}」：立刻停，禁止再提「${item.word}」，禁止換個說法、換個相關的詞講同一件事，也禁止嘴上答應不說、接著又繼續；直到${userName}自己再提起。`);
+  if (rested.length && !who) lines.push(REST_SILENCE(userName));
   const extra = overused.filter(word => !rested.some(item => item.word.includes(word) || word.includes(item.word)));
   if (extra.length) lines.push(`${extra.map(word => `「${word}」`).join("、")}${who || "你"}最近已經講過好幾次了，這次禁止再提，也禁止換個說法或相關的詞帶到；${userName}自己說起才接。`);
   return lines;
 }
+
+// ── 聊天以外的 App：只讀存著的，不更新 ─────────────────────────────
+
+/** 她在這個 App 裡自己寫到那件事（不是又在叫他別提） */
+export const bringsUp = (text: string, word: string): boolean => text.split(/[，,。.！!？?\n；;～~]+/)
+  .some(part => part.includes(word) && !STOP.test(part) && !NAGGED.test(part) && !/不想|不要|別再|夠了|煩|受不了|膩|閉嘴/.test(part));
+
+/** 她在這個 App 當下寫的（hers）自己提到的，這次不算；存著的不動 */
+export function restedTopicsOf(characterId: string, hers: readonly string[] = []): RestedTopic[] {
+  const saved = readAll()[characterId];
+  return (Array.isArray(saved) ? saved : []).filter(item => item?.word && !hers.some(text => bringsUp(text, item.word)));
+}
+
+/** 放進提示詞的整段；沒有就是空字串。給一串角色是同一份請求裡有好幾個人：寫明是誰 */
+export function restedBlock(who: string | ReadonlyArray<{ id: string; name: string }>, userName: string, hers: readonly string[] = []): string {
+  const lines = typeof who === "string" ? restedTopicLines(restedTopicsOf(who, hers), [], userName)
+    : who.flatMap(item => restedTopicLines(restedTopicsOf(item.id, hers), [], userName, item.name));
+  if (typeof who !== "string" && lines.length) lines.push(GROUP_REST_SILENCE);
+  return lines.length ? `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` : "";
+}
+
+/** 自己組提示詞的 App：接在「感情不是買賣」後面，沒有清單就跟原本一樣 */
+export const plainTalkAndRested = (...args: Parameters<typeof restedBlock>): string => [PLAIN_TALK_RULE, restedBlock(...args)].filter(Boolean).join("\n\n");

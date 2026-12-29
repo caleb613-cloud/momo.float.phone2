@@ -25,7 +25,11 @@ import {
     getLatestRequestForCharacter,
     clearRequestsForCharacter,
     dispatchFriendRequestUpdated,
+    dropFailedReaction,
+    getFailedReactions,
+    noteFailedReaction,
 } from "./friend-request-storage";
+import { explainRequestFailure } from "./usage-log";
 import { kvSet, registerDynamicPrefix } from "./kv-db";
 
 const MAX_ROUNDS = 3;
@@ -142,6 +146,18 @@ export async function handleAcceptFriendRequest(
     return session;
 }
 
+const reacting = new Set<string>();
+/** 正在等這個人的反應 */
+export const isFriendReacting = (characterId: string): boolean => reacting.has(characterId);
+
+/** 他的反應沒收到，她按「重新生成」：照那一次再問一遍，不再記一次刪除或拒絕 */
+export async function retryFriendReaction(characterId: string): Promise<void> {
+    const failed = getFailedReactions().find(r => r.characterId === characterId);
+    const session = loadChatSessions().find(s => !s.isGroup && s.contactId === characterId);
+    if (!failed || !session || reacting.has(characterId)) return;
+    await generateAndStoreFriendRequest(session, characterId, failed.round);
+}
+
 // ── Internal ──
 
 async function generateAndStoreFriendRequest(
@@ -149,6 +165,8 @@ async function generateAndStoreFriendRequest(
     characterId: string,
     round: number,
 ): Promise<void> {
+    reacting.add(characterId);
+    dispatchFriendRequestUpdated();
     try {
         const messages = loadChatMessages(session.id);
 
@@ -168,6 +186,9 @@ async function generateAndStoreFriendRequest(
             // API 照聊天的設定；提示詞用「加好友反應」那一則（少了標籤會變成一般聊天，角色不知道要選申請還是放棄）
             { appId: "chat", appTags: ["add_friend"] },
         ));
+
+        if (!aiResponse.trim()) throw new Error("模型沒有回內容");
+        dropFailedReaction(characterId);
 
         // Parse AI response: look for [新增好友]message or 放棄
         const parsed = parseAddFriendResponse(aiResponse);
@@ -199,6 +220,11 @@ async function generateAndStoreFriendRequest(
         }
     } catch (err) {
         console.warn(`[FriendRequest] Failed to generate reaction for ${characterId}:`, err);
+        // 角色刪了、已經加回好友就不用留
+        if (loadCharacters().some(c => c.id === characterId) && !loadChatContacts().some(c => c.characterId === characterId)) noteFailedReaction(characterId, explainRequestFailure(err), round);
+    } finally {
+        reacting.delete(characterId);
+        dispatchFriendRequestUpdated();
     }
 }
 

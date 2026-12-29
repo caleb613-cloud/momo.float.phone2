@@ -1,5 +1,5 @@
 import { loadCharacters } from "./character-storage";
-import { loadChatContacts } from "./chat-storage";
+import { loadChatContacts, loadChatSessions } from "./chat-storage";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 // lib/friend-request-storage.ts
 // Friend request storage — manages pending/accepted/rejected friend requests
@@ -8,8 +8,8 @@ import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 export type FriendRequest = {
     id: string;
     characterId: string;
-    message: string;         // AI's friend request message
-    status: "pending" | "accepted" | "rejected" | "abandoned";
+    message: string;         // AI's friend request message（failed 時是沒收到的原因）
+    status: "pending" | "accepted" | "rejected" | "abandoned" | "failed";
     round: number;           // attempt number (1, 2, 3)
     createdAt: string;       // ISO date
 };
@@ -80,6 +80,25 @@ export function getPendingFriendRequests(): FriendRequest[] {
 
     if (changed) saveFriendRequests(activeRequests);
     return activeRequests.filter(r => r.status === "pending");
+}
+
+/** 他的反應沒收到：記下原因和第幾次，同一個人只留最新的一筆 */
+export function noteFailedReaction(characterId: string, reason: string, round: number): void {
+    dropFailedReaction(characterId);
+    const { id } = addFriendRequest(characterId, reason, round);
+    updateFriendRequestStatus(id, "failed");
+}
+export function dropFailedReaction(characterId: string): void {
+    const all = loadFriendRequests(), kept = all.filter(r => !(r.characterId === characterId && r.status === "failed"));
+    if (kept.length !== all.length) saveFriendRequests(kept);
+}
+/** 還等著她決定要不要再問一次的；角色刪了、已經加回好友的不列 */
+export function getFailedReactions(): FriendRequest[] {
+    const failed = loadFriendRequests().filter(r => r.status === "failed");
+    if (failed.length === 0) return [];
+    const known = new Set(loadCharacters().map(c => c.id)), friends = new Set(loadChatContacts().map(c => c.characterId));
+    const chats = new Set(loadChatSessions().filter(s => !s.isGroup).map(s => s.contactId));
+    return failed.filter(r => known.has(r.characterId) && !friends.has(r.characterId) && chats.has(r.characterId));
 }
 
 /** Get the latest request for a character (any status). */

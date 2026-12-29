@@ -47,6 +47,7 @@ export function createCallLimiter(rule: CallLimitRule, now: () => number = () =>
 export function describeCallLimit(reason: "busy" | "rate", rule: CallLimitRule): string {
     if (reason === "busy") return `上一個模型請求還沒結束（同時最多 ${rule.maxConcurrent} 個）。`;
     const minutes = Math.max(1, Math.round(rule.windowMs / 60000));
+    if (rule === GAME_EVENT_LIMIT) return `遊戲記憶記錄太頻繁：每 ${minutes} 分鐘最多 ${rule.maxPerWindow} 次，請稍後再試。`;
     return `模型請求太頻繁：每 ${minutes} 分鐘最多 ${rule.maxPerWindow} 次，請稍後再試。`;
 }
 
@@ -84,7 +85,7 @@ export const gameLlmLimiter = createCallLimiter(GAME_LLM_LIMIT);
 export const customAppAiLimiter = createCallLimiter(CUSTOM_APP_AI_LIMIT);
 export const pluginAiLimiter = createCallLimiter(PLUGIN_AI_LIMIT);
 
-/** 遊戲寫進角色記憶的事件：每局每 10 分鐘最多 20 筆，摘要最長 1500 字。 */
+/** 遊戲寫進角色記憶的事件：每款遊戲每 10 分鐘最多送 20 次（一次可以寫給多位角色），摘要最長 1500 字。 */
 export const GAME_EVENT_LIMIT: CallLimitRule = { maxConcurrent: 1_000, maxPerWindow: 20, windowMs: 10 * 60_000 };
 export const GAME_EVENT_SUMMARY_MAX = 1500;
 export const gameEventLimiter = createCallLimiter(GAME_EVENT_LIMIT);

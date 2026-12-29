@@ -85,6 +85,14 @@ export function loadCharacters(): Character[] {
   }
 }
 
+/** 清單真的是空的（存著一份空清單），不是剛好讀不出來 */
+export function charactersCleared(): boolean {
+  try {
+    const saved: unknown = JSON.parse(kvGet(STORAGE_KEY) ?? "null");
+    return Array.isArray(saved) && saved.length === 0;
+  } catch { return false; }
+}
+
 export function saveCharacters(chars: Character[]): void {
   if (typeof window === "undefined") return;
   kvSet(STORAGE_KEY, JSON.stringify(chars));
@@ -532,9 +540,9 @@ const sameValue = (a: unknown, b: unknown): boolean => a === b || (typeof a === 
  * 把畫面上的改動（base → mine）套到最新存著的清單：只動這裡真的改過的角色和欄位。
  * 別處在這段時間存的、新增的、刪掉的都照最新的，不會被畫面手上的舊清單蓋回去。
  */
-export function mergeCharacterEdits(base: Character[], mine: Character[], latest: Character[]): Character[] {
-  // 讀到空的可能是剛好讀不出來：照畫面上的，不當成全部被刪
-  if (latest === base || latest.length === 0) return mine;
+export function mergeCharacterEdits(base: Character[], mine: Character[], latest: Character[], cleared = false): Character[] {
+  // 讀到空的可能是剛好讀不出來：照畫面上的，不當成全部被刪；確定是別處刪光的（cleared）才照空的
+  if (latest === base || (latest.length === 0 && !cleared)) return mine;
   const was = new Map(base.map(c => [c.id, c])), edited = new Map(mine.map(c => [c.id, c])), there = new Set(latest.map(c => c.id));
   const kept = latest.flatMap(now => {
     const before = was.get(now.id), after = edited.get(now.id);

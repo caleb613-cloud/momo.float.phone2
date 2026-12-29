@@ -527,7 +527,7 @@
 .cp-fullscreen-simulator :is(.cp-screen-empty,.cp-screen-loading) {
   background: radial-gradient(ellipse 95% 42% at center, color-mix(in srgb, var(--cph-paper) 88%, transparent), transparent);
 }
-.cp-fullscreen-simulator :is(.modal-footer,.cp-desktop-settings-action) button.ui-btn {
+.cp-fullscreen-simulator :is(.modal-footer,.cp-desktop-settings-action,.cp-sync-error-body) button.ui-btn {
   border: 1px solid var(--cph-rule);
   border-radius: 24px;
   font: 400 var(--art-body)/1.4 var(--cph-serif);
@@ -535,7 +535,7 @@
   color: var(--cph-ink);
   box-shadow: none;
 }
-.cp-fullscreen-simulator .cp-fullscreen-inner :is(.modal-footer,.cp-desktop-settings-action) button.ui-btn-primary {
+.cp-fullscreen-simulator .cp-fullscreen-inner :is(.modal-footer,.cp-desktop-settings-action,.cp-sync-error-body) button.ui-btn-primary {
   color: var(--cph-ink);
   background: var(--cph-glass);
   border-color: var(--cph-sub);
