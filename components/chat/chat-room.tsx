@@ -4,6 +4,7 @@ import { clipText } from "@/lib/clip-text";
 import { loadFollowUpSchedule } from "@/lib/chat-storage";
 import { beginRegenerate, finishRegenerate, replyVersionFor, switchReplyVersion, type ReplyVersionView } from "@/lib/reply-versions";
 import { VERSION_LOCK_TEXT } from "@/lib/reply-versions-store";
+import { noteReplaced } from "@/lib/replaced-replies";
 import { roundMoney } from "@/lib/number-draft";
 import { restoreChatMessages } from "@/lib/chat-storage";
 import { saveFutureLetters } from "@/lib/future-letters";
@@ -5139,6 +5140,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 thinkingTag: result.thinkingTag,
                 unfinished: Boolean(result.interrupted || result.cut),
             });
+            noteReplaced(session.id, [saved], [[targetTurn]]);
             setOfflineTurns([...baseTurns, saved]);
             if (!session.isGroup) settleChatMemory(session.contactId, 2);
         } catch (error: any) {

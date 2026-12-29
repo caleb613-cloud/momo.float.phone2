@@ -4,7 +4,7 @@ import { buildCharacterTimeContext } from "./character-time";
 import { formatUserIdentityLines } from "./app-character-context";
 import { isAiSelfCharacter, buildRealWorldPromptParts } from "./real-world/prompt";
 import { isMoneyLine } from "./real-world/money";
-import { buildRelationshipLine } from "./real-world/relationship";
+import { buildRelationshipLine, worldNoteLine } from "./real-world/relationship";
 import { resolvePromptTimeAware } from "./prompt-time";
 import { resolveUserIdentity } from "./settings-storage";
 
@@ -21,7 +21,7 @@ export function buildCompanionContext(characterId: string, userName: string, now
   try {
     // 本體角色的身分說明由呼叫端先放了，這裡只補關係；給不給真錢跟一句陪伴的話無關，不帶
     const world = isAiSelfCharacter(characterId)
-      ? [buildRelationshipLine(characterId, userName)]
+      ? [worldNoteLine(characterId, character?.name ?? "", userName), buildRelationshipLine(characterId, userName)]
       : buildRealWorldPromptParts({ characterId, characterName: character?.name ?? "", userName }).stable
         .filter(line => !isMoneyLine(line));
     lines.push(...world.filter(Boolean));

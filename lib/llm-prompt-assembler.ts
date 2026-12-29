@@ -33,10 +33,12 @@ import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request"
 import { buildGroupAdminBracketText } from "./group-admin";
 import { normalizeScriptForMatch } from "./simplified-normalizer";
 import { buildAiSelfStableBlock, buildRealWorldPromptBlock, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
-import { adaptChatOutputRules, adaptFactoryTone } from "./chat-alive";
+import { adaptChatOutputRules } from "./chat-alive";
 import { pairFormatTag } from "./format-tag-pair";
-import { adaptPresetFactoryText, adaptSpectatorOfflineText } from "./preset-factory-compat";
+import { currentPresetText } from "./preset-current";
+import { adaptSpectatorOfflineText } from "./preset-factory-compat";
 import { buildStoryHabitBlock, buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
+import { storyWorldNote } from "./real-world/relationship";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
 import { activationItemsFor, dropRepeatedEntries, entryInScenes, scenesForTags } from "./worldbook-scenes";
 import { exampleDialogueSection } from "./example-dialogue";
@@ -935,7 +937,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
             // Expand macros in prompt content
             const charIsAiSelf = isAiSelfCharacter(character.id);
-            let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, adaptPresetFactoryText(adaptFactoryTone(p.content)), charIsAiSelf), character.id, charIsAiSelf, input.offlineStyle), character.id)));
+            let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, currentPresetText(p.identifier, p.content), charIsAiSelf), character.id, charIsAiSelf, input.offlineStyle), character.id)));
             content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;
@@ -1231,6 +1233,12 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             order: 6,
             marker: "StoryMeet",
         });
+        // 劇情、漫卷：她寫的世界觀補充。共創、冒險、小劇場、桌遊不帶
+        let worldNote = "";
+        try {
+            if (input.storyMeet === "story" || input.storyMeet === "vn") worldNote = storyWorldNote(character.id, character.name, resolvedUserName || "對方");
+        } catch { /* 讀不到設定不影響生成 */ }
+        if (worldNote) blocks.push({ text: `### 世界觀補充\n- ${worldNote}`, role: "system", depth: 0, order: 7, marker: "WorldNote" });
     }
 
     // --- Sort: depth descending, then order ascending ---
@@ -2465,7 +2473,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 continue;
             }
 
-            let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, activeTags.includes("spectator") ? adaptSpectatorOfflineText(adaptPresetFactoryText(p.content)) : adaptPresetFactoryText(p.content), input.offlineStyle)));
+            let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, activeTags.includes("spectator") ? adaptSpectatorOfflineText(currentPresetText(p.identifier, p.content)) : currentPresetText(p.identifier, p.content), input.offlineStyle, members.map(m => m.character.id))));
             content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;

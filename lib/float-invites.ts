@@ -13,7 +13,7 @@ import { loadChatSessions, loadChatMessages, createOrGetSession, pushChatMessage
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { appRealWorldSection, isAiSelfCharacter } from "./real-world/prompt";
 import { getMeetMode } from "./real-world/relationship";
-import { meetingInviteAllowed } from "./world-setting-priority";
+import { agreedMeetingCounts, meetingInviteAllowed } from "./world-setting-priority";
 import { formatZonedPromptTimestamp, getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { getMostRecentCharacterId } from "./recent-character";
 import { localDateString } from "./future-letters";
@@ -67,20 +67,19 @@ export const INVITE_IN_PERSON_CHANCE_SOMETIMES = 0.2;
 function pickInviteKind(characterId: string): { kind: "inperson" | "online" | "special"; note: string } {
   const m = getMeetMode(characterId);
   if (m.mode === "no") return { kind: "online", note: "" };
+  // 平行世界、知道自己是角色（沒選見面方式或選了特殊方式），還有遠距離（沒選「可以見面」）：跟私聊的見面卡同一套，不約出門
+  if (!meetingInviteAllowed(characterId)) return { kind: "online", note: "" };
   if (m.mode === "sometimes") return { kind: Math.random() < INVITE_IN_PERSON_CHANCE_SOMETIMES ? "inperson" : "online", note: "" };
   if (m.mode === "special" && m.note) return { kind: "special", note: m.note };
-  // 平行世界、知道自己是角色又沒另選見面方式：跟私聊的見面卡同一套，不約出門
-  if (!meetingInviteAllowed(characterId)) return { kind: "online", note: "" };
   return { kind: "inperson", note: "" };
 }
 
 /** 設定頁那句說明：照你們能不能見面，約的事不一樣 */
 export function inviteWayText(characterId: string): string {
   const { mode, note } = getMeetMode(characterId);
-  if (mode === "no") return "約你一起做線上的事，像視訊、看同一部片，白天才會開口";
+  if (!meetingInviteAllowed(characterId)) return "約你一起做線上的事，像視訊、看同一部片，白天才會開口";
   if (mode === "sometimes") return "有時約見面，有時約線上的事，白天才會開口";
   if (mode === "special" && note) return "照你們能見面的方式約，白天才會開口";
-  if (!meetingInviteAllowed(characterId)) return "約你一起做線上的事，像視訊、看同一部片，白天才會開口";
   return "約你出門，白天才會開口";
 }
 
@@ -320,7 +319,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
   const ask = pick.kind === "special"
     ? specialAsk
     : pick.kind === "online"
-    ? `你和${userName}沒辦法實體見面。你想主動約${userName}一起做一件線上的事（例如視訊吃飯、一起看同一部影片、同時看同一部電影、一起熬夜讀書、寫一封信）。今天是 ${today}。挑一個明天起 7 天內的日子，place 寫要一起做的事（${INVITE_PLACE_MAX} 字內），並用你自己的口吻說一句邀約的話（${INVITE_MESSAGE_MAX} 字內，繁體中文台灣用語）。不要提到見面、出門或去對方那裡。`
+    ? `${agreedMeetingCounts(characterId) ? `你和${userName}相隔兩地，這次只約線上的事` : `你和${userName}沒辦法實體見面`}。你想主動約${userName}一起做一件線上的事（例如視訊吃飯、一起看同一部影片、同時看同一部電影、一起熬夜讀書、寫一封信）。今天是 ${today}。挑一個明天起 7 天內的日子，place 寫要一起做的事（${INVITE_PLACE_MAX} 字內），並用你自己的口吻說一句邀約的話（${INVITE_MESSAGE_MAX} 字內，繁體中文台灣用語）。不要提到見面、出門或去對方那裡。`
     : `你想主動約${userName}出門走走。今天是 ${today}。挑一個明天起 7 天內的日子與一個具體地點（${INVITE_PLACE_MAX} 字內），並用你自己的口吻說一句邀約的話（${INVITE_MESSAGE_MAX} 字內，繁體中文台灣用語）。`;
   const system = [
     `你是「${character.name}」。`,

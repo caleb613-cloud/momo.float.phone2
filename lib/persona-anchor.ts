@@ -4,7 +4,7 @@
 
 import type { Character } from "./character-types";
 import { buildCharLanguageLine } from "./char-language";
-import { buildRelationshipLine, describeMeetMode, getMeetMode } from "./real-world/relationship";
+import { buildRelationshipLine, describeMeetMode, getMeetMode, meetNoteTail } from "./real-world/relationship";
 import { loadRealWorldSettings, WORLD_VIEWS } from "./real-world/types";
 import { AI_SELF_TURN_LINES, CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
 import { WORLD_SETTING_PRIORITY_LINE } from "./world-setting-priority";
@@ -66,6 +66,10 @@ function styleLine(character: Character, userName: string, who: string): string 
     return parts.join(" ");
 }
 
+function cfgOf(characterId: string) {
+    try { return loadRealWorldSettings().characters[characterId]; } catch { return undefined; }
+}
+
 function worldLine(characterId: string): string {
     try {
         const view = loadRealWorldSettings().characters[characterId]?.worldView ?? "default";
@@ -118,7 +122,7 @@ export function buildPersonaAnchor(input: { character: Character; userName: stri
         if (world && !said.includes("世界觀：")) lines.push(`世界觀：${world}`);
         const meet = describeMeetMode(getMeetMode(character.id));
         if (meet && !said.includes(meet)) lines.push(`見面：${meet}`);
-        lines.push(WORLD_SETTING_PRIORITY_LINE);
+        lines.push(meetNoteTail(cfgOf(character.id)) ? `${WORLD_SETTING_PRIORITY_LINE}「世界觀補充」又優先於這些。` : WORLD_SETTING_PRIORITY_LINE);
     }
     if (input.conflict) lines.push(CONFLICT_ANCHOR_LINE);
     lines.push(aiSelf

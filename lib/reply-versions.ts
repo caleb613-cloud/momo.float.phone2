@@ -12,6 +12,7 @@ import { loadFutureLetters, saveFutureLetters, type FutureLetter } from "./futur
 import { parseAIResponse } from "./rich-message-parser";
 import { loadWeixinBots } from "./weixin-storage";
 import { kvKeysWithPrefix } from "./kv-db";
+import { noteReplaced } from "./replaced-replies";
 import { compareTime } from "./time-order";
 import { REPLY_VERSIONS_PREFIX, ownsMessage, readReplyVersions, replyActionTimes, writeReplyVersions, type ReplyVersion, type ReplyVersions, type VersionLock } from "./reply-versions-store";
 
@@ -154,9 +155,12 @@ function settlePending(sessionId: string): "new" | "restored" | "gone" {
         // 等的時候她把同一次回覆前面留著的那幾則刪了：其他版本裡也有，一起刪，跟平常刪掉一樣
         if (previous.messages.some(item => saysSomething(item) && !kept.has(item.id) && !removed.some(gone => gone.id === item.id))) {
             writeReplyVersions(sessionId, null);
+            noteReplaced(sessionId, capture(sessionId, all, start, at).messages, [previous.messages.filter(item => removed.some(gone => gone.id === item.id))]);
             return "new";
         }
-        const versions = [...group.versions, capture(sessionId, all, start, at)].slice(-MAX_REPLY_VERSIONS);
+        const now = capture(sessionId, all, start, at);
+        const versions = [...group.versions, now].slice(-MAX_REPLY_VERSIONS);
+        noteReplaced(sessionId, now.messages, group.versions.map(item => item.messages));
         writeReplyVersions(sessionId, { ...settled, versions, current: versions.length - 1 });
         return "new";
     }
@@ -210,6 +214,7 @@ export function switchReplyVersion(sessionId: string, to: number): boolean {
     const back = target.messages.map(item => item.mediaData?.imageGenerationStatus === "pending" && !item.mediaUrl
         ? { ...item, mediaData: { ...item.mediaData, imageGenerationStatus: "failed" as const } } : item);
     swapChatMessages(sessionId, leaving.messages.map(item => item.id), back);
+    noteReplaced(sessionId, back, group.versions.flatMap((item, i) => i === to ? [] : [(i === group.current ? leaving : item).messages]));
     // 它的時間比較早，整理進度可能已經過了那個時間：記下來，下次整理才不會漏
     const owners = memoryOwners(sessionId);
     for (const item of back) noteLateMessage(owners, item);

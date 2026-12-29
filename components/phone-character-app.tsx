@@ -86,6 +86,10 @@ import { DeleteMemoriesOption } from "@/components/character/delete-memories-opt
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { addChatContact, createOrGetSession, loadChatContacts } from "@/lib/chat-storage";
 import { ErrorText } from "@/components/ui/error-text";
+import { AutoResizingTextarea } from "@/components/ui/auto-resizing-textarea";
+import { MeetFields, WorldViewFields } from "@/components/real-world/world-view-fields";
+import { applyCardRealWorld, describeCardOverwrite, readCardRealWorld, type CardRealWorld } from "@/lib/real-world/card";
+import { REAL_WORLD_UPDATED_EVENT, rebaseWorldView, saveWorldViewValue, worldViewChanges, worldViewValueOf, type WorldViewValue } from "@/lib/real-world/types";
 
 type ViewType = "list" | "detail";
 
@@ -236,6 +240,8 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
   const [characters, setCharacters] = useState<Character[]>(() => loadCharacters());
   const [bgItems, setBgItems] = useState<CanvasBgItem[]>(() => loadBackgroundItems());
   const [pendingPlacementChar, setPendingPlacementChar] = useState<Character | null>(null);
+  /** 新角色的世界觀：等角色真的存進去才寫 */
+  const newWorldRef = useRef<{ id: string; patch: Partial<WorldViewValue> } | null>(null);
   const [pendingPolaroidStyle, setPendingPolaroidStyle] = useState<number>(0);
   const [boardOpen, setBoardOpen] = useState(false);
   // 首頁停在哪位：一打開是最近聊過的
@@ -300,6 +306,18 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
     setWorldGroups(loadCharacterWorldGroups());
   }
 
+  /** 角色存好以後才寫世界觀；沒寫進去要說，角色本身不受影響 */
+  function saveWorldView(id: string, patch: Partial<WorldViewValue>): boolean {
+    try {
+      saveWorldViewValue(id, patch);
+      return true;
+    } catch (error) {
+      console.error("[Character] save world view failed:", error);
+      onNotice("角色存好了，世界觀沒有存進去，請再試一次");
+      return false;
+    }
+  }
+
   function updateBgItems(next: CanvasBgItem[]) {
     setBgItems(next);
     saveBackgroundItems(next);
@@ -350,6 +368,9 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
             onStartCharPlacement={(char: Character) => setPendingPlacementChar(char)}
             onPlacementDone={(placed: Character) => {
               setPendingPlacementChar(null);
+              const world = newWorldRef.current;
+              newWorldRef.current = null;
+              if (world?.id === placed.id) saveWorldView(placed.id, world.patch);
               setSelectedId(placed.id);
               // 首頁停在新角色時就有「開始聊天」，只有照片牆需要另外提示
               if (boardOpen) setStartChatChar(placed);
@@ -360,7 +381,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                 setWorldGroups(loadCharacterWorldGroups());
               }
             }}
-            onClearPendingPlacement={() => setPendingPlacementChar(null)}
+            onClearPendingPlacement={() => { newWorldRef.current = null; setPendingPlacementChar(null); }}
             onNotice={onNotice}
           />
         )}
@@ -379,7 +400,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                 setView({ type: "list", id: null, isEditing: false });
               }
             }}
-            onSave={(data, createVersion) => {
+            onSave={(data, createVersion, world) => {
               const existing = view.id ? characters.find((c) => c.id === view.id) : null;
               if (existing && deletedElsewhere(existing.id)) {
                 onNotice("這位角色已經在別的地方刪除，沒有存進去");
@@ -396,12 +417,14 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                   updatedAt: new Date().toISOString(),
                 };
                 updateChars(characters.map((c) => (c.id === existing.id ? updated : c)));
+                if (!saveWorldView(existing.id, world)) return; // 留在編輯，寫的字還在
                 setView({ type: "detail", id: existing.id, isEditing: false });
                 onNotice(createVersion
                   ? `已備份舊卡，現在是 V${nextVersion}`
                   : `已覆蓋舊版本，現在是 V${nextVersion}`);
               } else {
                 const newChar = createCharacter(data);
+                newWorldRef.current = { id: newChar.id, patch: world };
                 setPendingPlacementChar(newChar);
                 setView({ type: "list", id: null, isEditing: false });
               }
@@ -1055,12 +1078,12 @@ function CharListView({
 
   // 解析單一檔案（沿用既有的 JSON／PNG 解析）；失敗丟出帶原因的 Error。
   // 卡裡掛載的世界書另外回傳，角色寫入後再建立並綁回。
-  async function parseImportFile(file: File): Promise<{ char: Character; books: CardWorldBook[]; badBooks: number }> {
+  async function parseImportFile(file: File): Promise<{ char: Character; books: CardWorldBook[]; badBooks: number; realWorld: CardRealWorld }> {
     const styleIdx = pendingStyleRef.current;
     const fileName = file.name.toLowerCase();
     const booksOf = (json: string | null) => {
       const books = readCardWorldBooks(json);
-      return { books, badBooks: countCardWorldBooks(json) - books.length };
+      return { books, badBooks: countCardWorldBooks(json) - books.length, realWorld: readCardRealWorld(json) };
     };
     if (file.type === "application/json" || fileName.endsWith(".json")) {
       const text = await file.text();
@@ -1102,6 +1125,9 @@ function CharListView({
     const added = new Set<string>();
     const rows: BatchResultRow[] = [];
     const bookRestores: Array<{ id: string; books: CardWorldBook[]; row: BatchResultRow }> = [];
+    const worlds: Array<{ id: string; card: CardRealWorld; row: BatchResultRow }> = [];
+    /** 這位現在的世界觀，連同這一批前面幾張要換的 */
+    const worldNow = (id: string) => worlds.reduce((value, item) => item.id === id ? { ...value, ...item.card.patch } : value, worldViewValueOf(id));
     const backups: Character[] = [];
     const addNote = (row: BatchResultRow, note: string) => { row.reason = row.reason ? `${row.reason}；${note}` : note; };
     let changed = false;
@@ -1111,9 +1137,10 @@ function CharListView({
         batchUi.setProgress({ done: i + 1, total: files.length });
         await yieldToUi();
         try {
-          const { char: parsed, books: cardBooks, badBooks } = await parseImportFile(file);
+          const { char: parsed, books: cardBooks, badBooks, realWorld } = await parseImportFile(file);
           const finish = (id: string, row: BatchResultRow) => {
             if (cardBooks.length > 0) bookRestores.push({ id, books: cardBooks, row });
+            worlds.push({ id, card: realWorld, row });
             if (badBooks > 0) addNote(row, `卡上有 ${badBooks} 本世界書讀不懂，沒有匯入`);
             rows.push(row);
           };
@@ -1129,9 +1156,12 @@ function CharListView({
           }
           let targetId = twins[0].id;
           const worldOf = (id: string) => (worldGroups.find(g => g.memberIds.includes(id)) ?? worldGroups.find(g => g.id === currentWorldId))?.name ?? "預設世界";
+          const willReplace = (id: string) => describeCardOverwrite(worldNow(id), realWorld);
           const choice = await resolveConflict({
             fileName: file.name,
             itemName: parsed.name,
+            overwriteNote: (id = twins[0].id) => willReplace(id).text,
+            askAgain: willReplace(twins[0].id).losesNote,
             ...(twins.length > 1 ? { candidates: twins.map(c => ({ id: c.id, label: `${worldOf(c.id)}・${c.name.trim()}・帳號 ${c.wechatID}` })), onPick: (id: string) => { targetId = id; } } : {}),
           });
           if (choice === "skip") {
@@ -1184,7 +1214,8 @@ function CharListView({
           for (const row of rows) if (row.outcome !== "skip" && row.outcome !== "fail") Object.assign(row, { outcome: "fail", reason: "沒有存進去，請再試一次" });
           throw e;
         }
-        // 真的存進去了才記版本
+        // 真的存進去了才寫世界觀、記版本
+        for (const item of worlds) for (const note of applyCardRealWorld(item.id, item.card)) addNote(item.row, note);
         for (const old of backups) backupCharacterVersion(old, "manual", "批次匯入覆蓋前備份");
         if (currentWorldId !== DEFAULT_CHARACTER_WORLD_ID) {
           added.forEach(id => moveCharacterToWorld(id, currentWorldId));
@@ -2082,7 +2113,7 @@ function CharArchiveView({
   onBack: () => void;
   onEdit: () => void;
   onCancelEdit?: () => void;
-  onSave?: (data: CharacterImportData, createVersion: boolean) => void;
+  onSave?: (data: CharacterImportData, createVersion: boolean, world: Partial<WorldViewValue>) => void;
   onRestoreVersion?: (version: CharacterVersion) => void;
   onDelete: (withMemories: boolean) => void | Promise<void>;
   onExportJson: () => void;
@@ -2137,6 +2168,14 @@ function CharArchiveView({
   const [urlInput, setUrlInput] = useState("");
   const [avatarBusy, setAvatarBusy] = useState(false);
   const avatarRequest = useRef(0);
+  // 世界觀跟「現實世界」是同一份，不在角色卡裡；按了儲存才寫
+  const [world, setWorld] = useState(() => { const base = worldViewValueOf(char.id); return { base, now: base }; });
+  useEffect(() => {
+    const sync = () => setWorld((draft) => rebaseWorldView(draft, worldViewValueOf(char.id)));
+    window.addEventListener(REAL_WORLD_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(REAL_WORLD_UPDATED_EVENT, sync);
+  }, [char.id]);
+  const editWorld = (patch: Partial<WorldViewValue>) => setWorld((draft) => ({ ...draft, now: { ...draft.now, ...patch } }));
   const signature = useSignatureDraft(char, isEditing);
   const heroPhotoRef = usePortraitFly(char.id, isEditing);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -2221,6 +2260,7 @@ function CharArchiveView({
     if (timeZone !== (char.timeZone || "")) return true;
     if (avatar !== (char.avatar || null)) return true;
     if (signature.dirty) return true;
+    if (Object.keys(worldViewChanges(world)).length > 0) return true;
     if (polaroidStyle !== (char.polaroidStyle ?? 0)) return true;
     if (polaroidSize !== (char.polaroidSize ?? "random")) return true;
     if (polaroidImageX !== (char.polaroidImageX ?? 50)) return true;
@@ -2262,6 +2302,8 @@ function CharArchiveView({
       setTags(char.tags || []);
       setTagInput("");
       setAvatar(char.avatar || null);
+      const base = worldViewValueOf(char.id);
+      setWorld({ base, now: base });
       setPolaroidStyle(char.polaroidStyle ?? 0);
       setPolaroidSize(char.polaroidSize ?? "random");
       setPolaroidImageX(char.polaroidImageX ?? 50);
@@ -2341,7 +2383,7 @@ function CharArchiveView({
         polaroidImageX: clampCharacterImageValue(polaroidImageX, 0, 100, 50),
         polaroidImageY: clampCharacterImageValue(polaroidImageY, 0, 100, 50),
         polaroidImageZoom: clampCharacterImageValue(polaroidImageZoom, 1, 3, 1),
-      }, createVersion);
+      }, createVersion, worldViewChanges(world));
     }
   }
 
@@ -2681,6 +2723,13 @@ function CharArchiveView({
 
       {isEditing && (
         <section className="cs-panel cs-prose">
+          <WorldViewFields look="card" value={world.now} onChange={editWorld} />
+          <MeetFields look="card" value={world.now} onChange={editWorld} />
+        </section>
+      )}
+
+      {isEditing && (
+        <section className="cs-panel cs-prose">
           <h3>照片取景</h3>
           <small>拖動或雙指縮放，首頁和照片牆都照這個取景。</small>
           <div className="cs-frame">
@@ -2953,56 +3002,6 @@ function CharArchiveView({
 
 function CharAvatarFallback({ name }: { name: string }) {
   return <Portrait char={{ name, avatar: null }} />;
-}
-
-function AutoResizingTextarea({
-  value,
-  onChange,
-  placeholder,
-  label,
-  minHeight = 60,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  label: string;
-  minHeight?: number;
-}) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  // useLayoutEffect（繪製前同步執行）：把"塌成一行→撐回真實高度"放在同一幀、繪製之前完成，
-  // 避免某些核心（如小米瀏覽器）把中間那幀的高度驟減畫出來、並因文件變矮把視口往上夾/拉。
-  // 同時記錄並還原最近可滾動祖先的 scrollTop，作為對 reflow 滾動錨定的額外保護。
-  useLayoutEffect(() => {
-    const ta = textareaRef.current;
-    if (!ta) return;
-    let scroller: HTMLElement | null = ta.parentElement;
-    while (scroller) {
-      const oy = getComputedStyle(scroller).overflowY;
-      if ((oy === "auto" || oy === "scroll") && scroller.scrollHeight > scroller.clientHeight) break;
-      scroller = scroller.parentElement;
-    }
-    const prevTop = scroller ? scroller.scrollTop : window.scrollY;
-    ta.style.height = "auto";
-    ta.style.height = `${Math.max(minHeight, ta.scrollHeight)}px`;
-    if (scroller) {
-      if (scroller.scrollTop !== prevTop) scroller.scrollTop = prevTop;
-    } else if (window.scrollY !== prevTop) {
-      window.scrollTo(0, prevTop);
-    }
-  }, [value, minHeight]);
-
-  return (
-    <textarea
-      ref={textareaRef}
-      className="cs-input resize-none overflow-hidden"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      aria-label={label}
-      style={{ minHeight }}
-    />
-  );
 }
 
 // ── 工具函式 ─────────────────────────────────────────

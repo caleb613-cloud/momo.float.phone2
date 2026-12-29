@@ -12,8 +12,8 @@ import { loadChatSessions, type ChatMessage } from "./chat-storage";
 import { kvGet } from "./kv-db";
 import { loadChatOfflineTurns, type ChatOfflineTurn } from "./chat-offline-storage";
 import { loadRecentStorySceneForBridge } from "./story-storage";
-import { buildOfflineRelationLines, buildRelationshipLine, getMeetMode } from "./real-world/relationship";
-import { GROUP_OFFLINE_WORLD_SETTING_LINE, OFFLINE_WORLD_SETTING_LINE } from "./world-setting-priority";
+import { buildOfflineRelationLines, buildRelationshipLine, getMeetMode, hasOwnMeetRule, specialMeetNote } from "./real-world/relationship";
+import { GROUP_OFFLINE_OWN_MEET_LINE, GROUP_OFFLINE_WORLD_SETTING_LINE, OFFLINE_OWN_MEET_LINE, OFFLINE_WORLD_SETTING_LINE } from "./world-setting-priority";
 
 // ── Part 2：線下寫作規則 ──────────────────────────────────────────────
 export const LEGACY_OFFLINE_CONTENT_RULE =
@@ -122,9 +122,9 @@ export function resolveSessionOfflineStyle(session: { id: string; offlineStyle?:
 }
 
 /** 組裝群聊線下格式條目時呼叫：字數行仍是出廠原文才換成小說筆法；改過就整段不動。 */
-export function adaptGroupOfflineFormatRules(identifier: string, content: string, style: OfflineStyle = DEFAULT_OFFLINE_STYLE): string {
+export function adaptGroupOfflineFormatRules(identifier: string, content: string, style: OfflineStyle = DEFAULT_OFFLINE_STYLE, memberIds: readonly string[] = []): string {
   if (identifier !== "group_chat_offline_format" || !content) return content;
-  return withGroupWorldSetting(adaptGroupOfflineWriting(content, style));
+  return withGroupWorldSetting(adaptGroupOfflineWriting(content, style), memberIds.some(hasOwnMeetRule) ? GROUP_OFFLINE_OWN_MEET_LINE : GROUP_OFFLINE_WORLD_SETTING_LINE);
 }
 
 function adaptGroupOfflineWriting(raw: string, style: OfflineStyle): string {
@@ -141,11 +141,11 @@ function adaptGroupOfflineWriting(raw: string, style: OfflineStyle): string {
 }
 
 /** 設定優先那一行：組裝時接在結尾標籤前（不改存檔；使用者自己的文字原樣保留）。 */
-function withGroupWorldSetting(content: string): string {
-  if (content.includes(GROUP_OFFLINE_WORLD_SETTING_LINE)) return content;
+function withGroupWorldSetting(content: string, line: string): string {
+  if (content.includes(line)) return content;
   const close = "</group_chat_offline_format>";
   const at = content.lastIndexOf(close);
-  return at >= 0 ? `${content.slice(0, at)}${GROUP_OFFLINE_WORLD_SETTING_LINE}\n${content.slice(at)}` : `${content}\n${GROUP_OFFLINE_WORLD_SETTING_LINE}`;
+  return at >= 0 ? `${content.slice(0, at)}${line}\n${content.slice(at)}` : `${content}\n${line}`;
 }
 
 // ── 改過線下格式的人：按「加進去」才接上小說筆法（只限線下格式，線上聊天格式永遠不加） ──
@@ -292,7 +292,7 @@ export type OfflineTurnReminderInput = {
   group?: boolean;
   /** 圍觀群：使用者不在場，也不會被感知 */
   userAbsent?: boolean;
-  /** 不能見面：不給「兩人之間的距離」這類站在一起的切入點 */
+  /** 不能見面：不給「兩人之間的距離」這類站在一起的切入點（特殊方式見得到，照給） */
   noMeeting?: boolean;
   rand?: () => number;
   /** 輪到哪一個切入點（offlineFocusTurn）；沒給就隨機 */
@@ -379,7 +379,7 @@ export function adaptOfflineFormatRules(identifier: string, content: string, cha
     try {
       const extra = buildOfflineRelationLines(characterId, "{{user}}");
       // 設定優先：寫法只決定怎麼寫，跨世界、不能見面時不能把兩人寫成真的見了面（本體另有規則）
-      if (!aiSelf) extra.push(OFFLINE_WORLD_SETTING_LINE);
+      if (!aiSelf) extra.push(hasOwnMeetRule(characterId) ? OFFLINE_OWN_MEET_LINE : OFFLINE_WORLD_SETTING_LINE);
       if (extra.length) {
         const block = extra.join("\n");
         const close = "</chat_offline_format>";
@@ -449,6 +449,13 @@ export const STORY_TAIL_PLACEMENT_RULE =
 /** 劇情路徑的標記：一起寫的故事、不是真的發生。見不見得到面另有一條（lib/story-meet.ts） */
 export const STORY_NOT_REAL_LINE = "這是你們一起寫的故事，不是真的發生過的事；故事外禁止當成兩人真的見過面。";
 
+/** 她自己寫了怎樣算見面時：劇情算不算照她寫的。劇情這份請求不帶見面設定，所以把她寫的方式接在後面 */
+function storyRealLine(characterId: string): string {
+  if (!hasOwnMeetRule(characterId)) return STORY_NOT_REAL_LINE;
+  const note = specialMeetNote(characterId);
+  return `${STORY_NOT_REAL_LINE.slice(0, -1)}；設定寫明劇情算真的見到的，照設定。${note ? `設定寫的見面方式（只用在{{char}}身上）：${note}` : ""}`;
+}
+
 export function adaptStoryFormatRules(identifier: string, content: string, characterId?: string): string {
   if (identifier !== "story_output_format" || !content) return content;
   let next = content;
@@ -463,7 +470,7 @@ export function adaptStoryFormatRules(identifier: string, content: string, chara
     try {
       // 劇情是一起寫的故事：只寫關係，不帶「能不能見面」（以前寫「不能實際見面…場景要符合這點」，跟見面劇情互相拉扯）
       const rel = buildRelationshipLine(characterId, "{{user}}");
-      const extra = [rel, STORY_NOT_REAL_LINE].filter(Boolean);
+      const extra = [rel, storyRealLine(characterId)].filter(Boolean);
       if (extra.length) {
         const close = "</story_output_format>";
         const at = next.lastIndexOf(close);
@@ -491,6 +498,8 @@ export const BACK_TO_CHAT_HINT = "現在回到傳訊息：用聊天訊息說話�
 export const BACK_TO_CHAT_HINT_NO_MEET = "現在回到傳訊息：用聊天訊息說話，不要寫動作或旁白；你記得剛剛的互動。";
 /** 劇情 App 是一起寫的故事：可以聊起，但不是真的發生過 */
 export const BACK_TO_CHAT_HINT_STORY = "現在回到傳訊息：用聊天訊息說話，不要寫動作或旁白；剛剛的劇情是你們一起寫的故事，可以聊起，但不是真的發生過。";
+/** 她自己寫了怎樣算見面的角色 */
+export const BACK_TO_CHAT_HINT_STORY_OWN = `${BACK_TO_CHAT_HINT_STORY.slice(0, -1)}；設定寫明算真的見到的，照設定。`;
 
 // 只在線下記錄的原始字串變動、或時間跨過下一則的時刻時才重新解析
 const recentCache = new Map<string, { raw: string; turns: ChatOfflineTurn[]; from: number; until: number }>();
@@ -634,12 +643,13 @@ export function buildOfflineBridgeMessages(input: OfflineBridgeInput): string[] 
     used += line.length;
   }
   const out: string[] = [];
+  const own = Boolean(input.characterId && hasOwnMeetRule(input.characterId));
   if (chunks.length) {
     const title = scene.source === "劇情"
-      ? "你們剛剛一起寫的劇情（故事情節，不是真的發生）"
+      ? own ? "你們剛剛一起寫的劇情" : "你們剛剛一起寫的劇情（故事情節，不是真的發生）"
       : input.noMeeting ? "你們剛剛的互動（線下模式）" : "你們剛剛見面時發生的事（線下）";
     out.push(`### ${title}\n${chunks.join("\n")}`);
   }
-  if (switchedBack) out.push(scene.source === "劇情" ? BACK_TO_CHAT_HINT_STORY : input.noMeeting ? BACK_TO_CHAT_HINT_NO_MEET : BACK_TO_CHAT_HINT);
+  if (switchedBack) out.push(scene.source === "劇情" ? own ? BACK_TO_CHAT_HINT_STORY_OWN : BACK_TO_CHAT_HINT_STORY : input.noMeeting ? BACK_TO_CHAT_HINT_NO_MEET : BACK_TO_CHAT_HINT);
   return out;
 }

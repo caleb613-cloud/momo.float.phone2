@@ -5,7 +5,7 @@ import type { CalendarScheduleItem } from "./calendar-types";
 import { resolveUserIdentity } from "./settings-storage";
 import { loadCharacters } from "./character-storage";
 import { formerNamesOf } from "./former-names";
-import { meetingInviteAllowed } from "./world-setting-priority";
+import { agreedMeetingCounts } from "./world-setting-priority";
 
 /** 判斷一條日程是不是跟使用者的約定要看的東西 */
 export type UserPlanContext = {
@@ -35,7 +35,7 @@ export function loadUserPlanContext(characterId: string): UserPlanContext {
     others = loadCharacters().filter(character => character.id !== characterId).map(character => character.name?.trim() ?? "").filter(name => name.length >= 2 && !names.includes(name));
   } catch { /* 讀不到就只看使用者的名字 */ }
   const short = scheduleUserNames(characterId, 1);
-  return { names, ...(short.length ? { short } : {}), others, canMeet: meetingInviteAllowed(characterId) };
+  return { names, ...(short.length ? { short } : {}), others, canMeet: agreedMeetingCounts(characterId) };
 }
 
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

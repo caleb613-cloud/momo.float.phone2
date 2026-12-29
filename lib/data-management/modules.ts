@@ -122,6 +122,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
         prefixes: [
           "chat-generating:",
           "float_reply_versions_v1:",
+          "float_reply_replaced_v1:",
           "float_reply_actions_v1:",
           "pending_reply_",
           "ai_phone_chat_offline_turns:",

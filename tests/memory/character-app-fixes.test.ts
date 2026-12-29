@@ -12,6 +12,8 @@ import * as view from "../../lib/character-board-view";
 import { findNpcNameClashes } from "../../lib/npc-generator";
 import * as brief from "../../lib/brief-persona";
 import { characterDeletedNotice, characterDeleteFailure } from "../../lib/character-delete";
+import * as realWorld from "../../lib/real-world/types";
+import * as realWorldCard from "../../lib/real-world/card";
 import { mountFile } from "./helpers/mount-file";
 
 const APP = "components/phone-character-app.tsx";
@@ -34,6 +36,7 @@ function importer(start: Character[], over: { answer?: Partial<batch.ConflictAns
         "@/lib/character-storage": { ...store, hasSavedBackgroundItems: () => true }, "@/lib/character-view": { orderCharacters: (list: unknown) => list }, "@/lib/character-board-view": view,
         "@/lib/character-world-storage": { DEFAULT_CHARACTER_WORLD_ID: "d" }, "@/lib/batch-import": batch, "@/lib/kv-db": { kvGet: () => null }, "@/lib/character-version-storage": versions,
         "@/components/ui/batch-import-dialogs": { useBatchImportUi: () => ({ begin() { }, setProgress() { }, setResults: (rows: batch.BatchResultRow[]) => { got.rows = rows; }, askConflict: async (req: batch.ConflictRequest) => { got.asked.push(req); return { choice: "overwrite", applyAll: true, ...over.answer }; } }) },
+        "@/lib/real-world/types": realWorld, "@/lib/real-world/card": realWorldCard,
         "@/lib/character-worldbook-transfer": { ...transfer, restoreCharacterWorldBooks: (id: string, books: Rec[]) => { if (over.failBook) throw new Error("滿了"); got.bound.push({ id, books }); return { created: books.length, reused: 0 }; } },
     }, env());
     const run = (files: unknown[]) => screen.render({
@@ -213,7 +216,7 @@ test("新增角色時重畫，還是同一張卡", () => {
 function form(char = make(), over: { brief?: () => Promise<string>; existing?: boolean; globals?: Rec } = {}) {
     const saved: Rec[] = [], notices: string[] = [];
     const screen = mountFile(APP, "CharArchiveView", {
-        "@/lib/canvas-encode": { canvasToSmallBlob: async () => new Blob(["ok"]) }, "@/lib/character-storage": store, "@/lib/character-time": time, "@/lib/character-version-storage": versions,
+        "@/lib/real-world/types": realWorld, "@/lib/canvas-encode": { canvasToSmallBlob: async () => new Blob(["ok"]) }, "@/lib/character-storage": store, "@/lib/character-time": time, "@/lib/character-version-storage": versions,
         "@/components/character/signature-field": { useSignatureDraft: () => ({ dirty: false, value: {} }) }, "@/components/character/character-home": { usePortraitFly: () => null, portraitStyle: () => ({}), Portrait: "Portrait" },
         "@/lib/brief-persona": { ...brief, generateBriefPersonaText: over.brief },
     }, { ...env(), ...over.globals });
