@@ -1,5 +1,4 @@
 // 築境生成、匯入、素材庫與 Tripo 路由的修正（全部用假網址和替身，不打真服務）
-import "fake-indexeddb/auto";
 import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -8,6 +7,7 @@ import ts from "typescript";
 import * as flow from "../../components/world-builder/generate-flow";
 import * as store from "../../components/world-builder/scene-store";
 import { getAllModels, getUserCategories, saveModel } from "../../components/world-builder/model-db";
+import "./helpers/fake-idb";
 
 const dir = "components/world-builder/";
 
