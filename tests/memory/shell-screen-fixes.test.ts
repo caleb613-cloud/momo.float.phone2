@@ -241,3 +241,10 @@ test("相片鍵：Enter 和空白鍵開選檔，其他鍵和預覽不開", () =>
     assert.equal(photo({}, true).nodes.find(n => n.props.className === "wg-photo")!.props.onKeyDown, undefined);
 });
 
+/* ── 毛玻璃圖示 ── */
+test("每個圖示引用的漸層和遮罩都有定義", () => {
+    const icons: Record<string, string> = load("components/ui/glass-icon-data.ts").GLASS_ICONS;
+    const missing = Object.entries(icons).flatMap(([key, svg]) =>
+        [...svg.matchAll(/url\(#([^)]+)\)/g)].filter(hit => !svg.includes(`id="${hit[1]}"`)).map(hit => `${key} ${hit[1]}`));
+    assert.deepEqual(missing, []);
+});
