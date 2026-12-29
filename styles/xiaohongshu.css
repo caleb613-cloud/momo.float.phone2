@@ -3322,7 +3322,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 @keyframes xhs-print-in { from { opacity: .25; translate: 0 5px; } }
 
 /* 沿用紙面和細框，使用者自選的主頁背景仍以行內圖片為準。 */
-.phone-shell .xhs-app :is(.xhs-publish-submit-btn,.xhs-placeholder-actions button,.xhs-profile-edit-footer-save,.xhs-confirm-actions button,.cp-xhs-detail-follow) {
+.phone-shell .xhs-app :is(.xhs-publish-submit-btn,.xhs-placeholder-actions button,.xhs-profile-edit-footer-save,.xhs-confirm-actions button,.cp-xhs-detail-follow,.cp-sync-error-body .ui-btn) {
   border: 1px solid var(--ui-hairline);
   border-radius: 24px;
   background: transparent;
@@ -3330,7 +3330,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   color: var(--c-text-title);
   font: 400 var(--art-body)/1.4 var(--float-art-serif-regular);
 }
-.phone-shell .xhs-app :is(.xhs-confirm-actions .xhs-confirm-delete-btn,.xhs-profile-edit-footer-save,.xhs-publish-submit-btn,.xhs-placeholder-actions button:first-child) {
+.phone-shell .xhs-app :is(.xhs-confirm-actions .xhs-confirm-delete-btn,.xhs-profile-edit-footer-save,.xhs-publish-submit-btn,.xhs-placeholder-actions button:first-child,.cp-sync-error-body .ui-btn-primary) {
   color: var(--xhs-heart);
   border-color: currentColor;
 }

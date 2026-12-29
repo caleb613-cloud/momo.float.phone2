@@ -261,6 +261,7 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析 Instagram 內容。"
             error={error}
             debugParseMode={debugParseMode}

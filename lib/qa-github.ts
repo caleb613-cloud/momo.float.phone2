@@ -82,6 +82,9 @@ export async function validateQaGithubConfig(config: QaGithubConfig, signal?: Ab
         }
         if (!response.ok) return { ok: false, error: `GitHub 返回 ${response.status}` };
         const data = (await response.json()) as { private?: boolean; default_branch?: string; full_name?: string };
+        if (typeof data?.full_name !== "string" && typeof data?.default_branch !== "string") {
+            return { ok: false, error: "回傳的內容不是倉庫資料。檢查 API 位址或代理設定。" };
+        }
         return { ok: true, private: data.private, defaultBranch: data.default_branch, fullName: data.full_name };
     } catch (error) {
         return { ok: false, error: `連線失敗：${error instanceof Error ? error.message : String(error)}（瀏覽器直連 GitHub，檢查網路）` };
@@ -116,14 +119,15 @@ export type QaGithubFile = { path: string; text: string; size: number; truncated
 export async function readQaGithubFile(config: QaGithubConfig, path: string, signal?: AbortSignal): Promise<QaGithubFile> {
     const branch = await resolveBranch(config, signal);
     const cleanPath = path.replace(/^\/+/, "");
-    const response = await ghFetch(
-        config,
-        `/repos/${config.owner}/${config.repo}/contents/${cleanPath.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(branch)}`,
-        signal,
-    );
+    const contentsPath = `/repos/${config.owner}/${config.repo}/contents/${cleanPath.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(branch)}`;
+    const response = await ghFetch(config, contentsPath, signal);
     if (response.status === 404) throw new Error(`檔案不存在：${cleanPath}`);
     if (!response.ok) throw new Error(`讀取檔案失敗：HTTP ${response.status}`);
     const text = await response.text();
+    // raw 媒體型別就是檔案原文，內容長得像 JSON 陣列也不是目錄
+    if (/github[^;]*raw/i.test(response.headers.get("content-type") || "")) {
+        return { path: cleanPath, text, size: text.length, truncated: false };
+    }
     // 解析放在獨立 try 裡：目錄報錯要能穿透出去，不能被"非 JSON→當原文"的兜底吞掉
     let parsed: unknown = null;
     let isJson = false;
@@ -147,6 +151,16 @@ export async function readQaGithubFile(config: QaGithubConfig, path: string, sig
                 decoded = binary;
             }
             return { path: cleanPath, text: decoded, size: data.size ?? decoded.length, truncated: false };
+        }
+        // 超過 1MB 的檔案 contents API 不附內容（encoding: none），改取原檔
+        if (data && typeof data === "object" && data.type === "file" && data.encoding === "none") {
+            const raw = await fetch(`${apiBase(config)}${contentsPath}`, {
+                headers: { ...authHeaders(config), Accept: "application/vnd.github.raw+json" },
+                signal,
+            });
+            const full = raw.ok ? await raw.text() : "";
+            if (!raw.ok || (!full && data.size)) throw new Error(`檔案太大（${data.size ?? "?"} 位元組），沒有取到內容：${cleanPath}（HTTP ${raw.status}）`);
+            return { path: cleanPath, text: full, size: data.size ?? full.length, truncated: false };
         }
         if (data && typeof data === "object" && data.type === "file" && typeof data.content === "string") {
             return { path: cleanPath, text: data.content, size: data.size ?? data.content.length, truncated: false };
@@ -206,18 +220,29 @@ export async function getQaGithubCommit(config: QaGithubConfig, sha: string, sig
     };
 }
 
+/** GitHub 用 Link 標頭告訴你還有沒有下一頁 */
+function hasNextPage(response: Response): boolean {
+    return /rel="next"/.test(response.headers.get("link") || "");
+}
+
 /** 分支列表（含各分支頭 sha 與預設分支標記）。 */
 export async function listQaGithubBranches(
     config: QaGithubConfig,
     signal?: AbortSignal,
-): Promise<{ branches: Array<{ name: string; sha: string }>; defaultBranch: string }> {
+): Promise<{ branches: Array<{ name: string; sha: string }>; defaultBranch: string; more: boolean }> {
     const validation = await validateQaGithubConfig(config, signal);
-    const response = await ghFetch(config, `/repos/${config.owner}/${config.repo}/branches?per_page=100`, signal);
-    if (!response.ok) throw new Error(`取得分支列表失敗：HTTP ${response.status}`);
-    const data = (await response.json()) as Array<{ name: string; commit: { sha: string } }>;
+    const data: Array<{ name: string; commit: { sha: string } }> = [];
+    let more = true;
+    for (let page = 1; more && page <= 10; page++) {
+        const response = await ghFetch(config, `/repos/${config.owner}/${config.repo}/branches?per_page=100&page=${page}`, signal);
+        if (!response.ok) throw new Error(`取得分支列表失敗：HTTP ${response.status}`);
+        data.push(...((await response.json()) as typeof data));
+        more = hasNextPage(response);
+    }
     return {
         branches: data.map((b) => ({ name: b.name, sha: b.commit.sha })),
         defaultBranch: validation.defaultBranch || "main",
+        more,
     };
 }
 
@@ -228,18 +253,19 @@ export async function listQaGithubPulls(
     config: QaGithubConfig,
     state: "open" | "closed" | "all",
     signal?: AbortSignal,
-): Promise<QaGithubPullSummary[]> {
+): Promise<{ items: QaGithubPullSummary[]; more: boolean }> {
     const response = await ghFetch(config, `/repos/${config.owner}/${config.repo}/pulls?state=${state}&per_page=20`, signal);
     if (!response.ok) throw new Error(`取得 PR 列表失敗：HTTP ${response.status}`);
     const data = (await response.json()) as Array<{
         number: number; title: string; state: string; html_url?: string;
         head: { ref: string }; base: { ref: string };
     }>;
-    return data.map((p) => ({
+    const items = data.map((p) => ({
         number: p.number, title: p.title, state: p.state,
         head: p.head.ref, base: p.base.ref,
         htmlUrl: p.html_url || `https://github.com/${config.owner}/${config.repo}/pull/${p.number}`,
     }));
+    return { items, more: hasNextPage(response) };
 }
 
 export type QaGithubPullDetail = QaGithubPullSummary & {
@@ -247,6 +273,10 @@ export type QaGithubPullDetail = QaGithubPullSummary & {
     mergeable: boolean | null;
     merged: boolean;
     files: Array<{ filename: string; status: string; additions: number; deletions: number }>;
+    /** PR 實際改動的檔案數（files 可能只是前一部分） */
+    changedFiles: number;
+    /** 改動檔案清單讀取失敗（不是沒有改動） */
+    filesError: boolean;
 };
 
 /** PR 詳情 + 改動檔案列表。 */
@@ -257,17 +287,20 @@ export async function getQaGithubPull(config: QaGithubConfig, number: number, si
     if (!response.ok) throw new Error(`取得 PR 詳情失敗：HTTP ${response.status}`);
     const p = (await response.json()) as {
         number: number; title: string; state: string; body?: string; html_url?: string;
-        mergeable?: boolean | null; merged?: boolean;
+        mergeable?: boolean | null; merged?: boolean; changed_files?: number;
         head: { ref: string }; base: { ref: string };
     };
     let files: QaGithubPullDetail["files"] = [];
+    let filesError = true;
     try {
         const filesResp = await ghFetch(config, `${base}/files?per_page=50`, signal);
         if (filesResp.ok) {
             const list = (await filesResp.json()) as Array<{ filename: string; status: string; additions?: number; deletions?: number }>;
             files = list.map((f) => ({ filename: f.filename, status: f.status, additions: f.additions ?? 0, deletions: f.deletions ?? 0 }));
+            filesError = false;
         }
-    } catch {
+    } catch (error) {
+        if (signal?.aborted) throw error;
         // 檔案列表拿不到不阻塞詳情
     }
     return {
@@ -275,6 +308,7 @@ export async function getQaGithubPull(config: QaGithubConfig, number: number, si
         head: p.head.ref, base: p.base.ref,
         htmlUrl: p.html_url || `https://github.com/${config.owner}/${config.repo}/pull/${p.number}`,
         body: p.body || "", mergeable: p.mergeable ?? null, merged: Boolean(p.merged), files,
+        changedFiles: p.changed_files ?? files.length, filesError,
     };
 }
 
@@ -285,21 +319,33 @@ export async function listQaGithubIssues(
     config: QaGithubConfig,
     state: "open" | "closed" | "all",
     signal?: AbortSignal,
-): Promise<QaGithubIssueSummary[]> {
-    const response = await ghFetch(config, `/repos/${config.owner}/${config.repo}/issues?state=${state}&per_page=20`, signal);
-    if (!response.ok) throw new Error(`取得 issue 列表失敗：HTTP ${response.status}`);
-    const data = (await response.json()) as Array<{ number: number; title: string; state: string; html_url?: string; pull_request?: unknown }>;
-    return data
-        .filter((i) => !i.pull_request)
-        .map((i) => ({
-            number: i.number, title: i.title, state: i.state,
-            htmlUrl: i.html_url || `https://github.com/${config.owner}/${config.repo}/issues/${i.number}`,
-        }));
+): Promise<{ items: QaGithubIssueSummary[]; more: boolean }> {
+    // 這支 API 連 PR 一起回，濾掉之後不夠就往下一頁找
+    const found: QaGithubIssueSummary[] = [];
+    let more = true;
+    for (let page = 1; more && found.length < 20 && page <= 5; page++) {
+        const response = await ghFetch(config, `/repos/${config.owner}/${config.repo}/issues?state=${state}&per_page=50&page=${page}`, signal);
+        if (!response.ok) throw new Error(`取得 issue 列表失敗：HTTP ${response.status}`);
+        const data = (await response.json()) as Array<{ number: number; title: string; state: string; html_url?: string; pull_request?: unknown }>;
+        for (const i of data) {
+            if (i.pull_request) continue;
+            found.push({
+                number: i.number, title: i.title, state: i.state,
+                htmlUrl: i.html_url || `https://github.com/${config.owner}/${config.repo}/issues/${i.number}`,
+            });
+        }
+        more = hasNextPage(response);
+    }
+    return { items: found.slice(0, 20), more: more || found.length > 20 };
 }
 
 export type QaGithubIssueDetail = QaGithubIssueSummary & {
     body: string;
+    /** 最新的一批評論（由舊到新） */
     comments: Array<{ author: string; body: string }>;
+    commentCount: number;
+    /** 評論讀取失敗（不是沒有評論） */
+    commentsError: boolean;
 };
 
 /** Issue 詳情 + 評論。 */
@@ -308,21 +354,29 @@ export async function getQaGithubIssue(config: QaGithubConfig, number: number, s
     const response = await ghFetch(config, base, signal);
     if (response.status === 404) throw new Error(`Issue #${number} 不存在。`);
     if (!response.ok) throw new Error(`取得 issue 詳情失敗：HTTP ${response.status}`);
-    const issue = (await response.json()) as { number: number; title: string; state: string; body?: string; html_url?: string };
+    const issue = (await response.json()) as { number: number; title: string; state: string; body?: string; html_url?: string; comments?: number };
     let comments: QaGithubIssueDetail["comments"] = [];
+    let commentsError = false;
     try {
-        const commentsResp = await ghFetch(config, `${base}/comments?per_page=30`, signal);
-        if (commentsResp.ok) {
-            const list = (await commentsResp.json()) as Array<{ user?: { login?: string }; body?: string }>;
-            comments = list.map((c) => ({ author: c.user?.login ?? "?", body: c.body ?? "" }));
-        }
-    } catch {
-        // 評論拿不到不阻塞詳情
+        // 評論是由舊到新分頁的：直接取最後一頁；最後一頁太少就連前一頁一起
+        const last = Math.max(1, Math.ceil((issue.comments ?? 0) / 100));
+        const readPage = async (page: number) => {
+            const resp = await ghFetch(config, `${base}/comments?per_page=100&page=${page}`, signal);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const list = (await resp.json()) as Array<{ user?: { login?: string }; body?: string }>;
+            return list.map((c) => ({ author: c.user?.login ?? "?", body: c.body ?? "" }));
+        };
+        comments = await readPage(last);
+        if (last > 1 && comments.length < 5) comments = [...await readPage(last - 1), ...comments];
+    } catch (error) {
+        if (signal?.aborted) throw error;
+        commentsError = true; // 評論拿不到不阻塞詳情
     }
     return {
         number: issue.number, title: issue.title, state: issue.state,
         htmlUrl: issue.html_url || `https://github.com/${config.owner}/${config.repo}/issues/${issue.number}`,
-        body: issue.body || "", comments,
+        body: issue.body || "", comments, commentsError,
+        commentCount: issue.comments ?? comments.length,
     };
 }
 

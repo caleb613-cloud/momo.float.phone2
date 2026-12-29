@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AtSign, ChevronDown, CircleAlert, ExternalLink, Link2, LockKeyhole, MessageCircle, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { PageShell } from "@/components/ui/page-shell";
 import { loadCharacters } from "@/lib/character-storage";
+import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "@/lib/gone";
 import { isHiddenIn, visibleCharacters } from "@/lib/character-view";
 import { useCharacterView } from "@/components/ui/use-character-view";
 import { NoOneHere } from "@/components/ui/no-one-here";
@@ -44,16 +45,18 @@ function Avatar({ name, avatar }: { name: string; avatar?: string | null }) {
     // eslint-disable-next-line @next/next/no-img-element
     return <img className="threads-avatar" src={avatar} alt="" loading="lazy" onError={() => setBroken(true)} />;
   }
-  return <span className="threads-avatar threads-avatar-fallback">{(name || "?").slice(0, 1)}</span>;
+  return <span className="threads-avatar threads-avatar-fallback">{Array.from(name || "?")[0]}</span>;
 }
 
-function PostThumb({ post }: { post: ThreadsPost }) {
-  const [hidden, setHidden] = useState(false);
+/** round：重新整理成功的次數。換了網址或重新整理過，載入失敗的圖就再試一次 */
+function PostThumb({ post, round }: { post: ThreadsPost; round: number }) {
+  const [failed, setFailed] = useState("");
   const src = post.media_type === "VIDEO" ? post.thumbnail_url : post.media_url || post.thumbnail_url;
   if (!src) return null;
-  if (hidden) return <p className="threads-note">圖片載入不出來，重新整理或到脆看原文</p>;
+  const attempt = `${round}:${src}`;
+  if (failed === attempt) return <p className="threads-note">圖片載入不出來，重新整理或到脆看原文</p>;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img className="threads-thumb" src={src} alt="" loading="lazy" onError={() => setHidden(true)} />;
+  return <img className="threads-thumb" src={src} alt="" loading="lazy" onError={() => setFailed(attempt)} />;
 }
 
 export function ThreadsApp({ onClose }: { onClose: () => void }) {
@@ -66,6 +69,7 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
   const [posts, setPosts] = useState<ThreadsPost[]>(() => loadCachedThreadsPosts());
   const [replies, setReplies] = useState<ThreadsReply[]>(() => loadThreadsReplies());
   const [loading, setLoading] = useState(false);
+  const [round, setRound] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const [confirmReplyId, setConfirmReplyId] = useState<string | null>(null);
@@ -127,7 +131,10 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       const data = await fetchThreadsPosts();
-      if (mountedRef.current) setPosts(data);
+      if (mountedRef.current) {
+        setPosts(data);
+        setRound(prev => prev + 1);
+      }
     } catch (err) {
       if (mountedRef.current) setError(errMsg(err, "貼文讀取失敗"));
     } finally {
@@ -147,7 +154,8 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
     setConnectError(null);
     try {
       const result = await connectThreads(value);
-      if (!mountedRef.current) return;
+      // 連結途中另一邊按了中斷：停在連結畫面
+      if (!mountedRef.current || !loadThreadsAuth()) return;
       setToken("");
       setAuth(result);
       setPosts(loadCachedThreadsPosts());
@@ -164,6 +172,7 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
       return;
     }
     setConfirmReplyId(null);
+    setPickerPostId(null);
     clearThreadsAuth();
     setConfirmUnlink(false);
     setAuth(null);
@@ -196,6 +205,8 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
           character.id,
           repliesRef.current.filter(r => r.postId === post.id),
         );
+        // 等的時候角色被刪了：不存
+        if (isCharacterGone(character.id) || !loadCharacters().some(c => c.id === character.id)) throw new Error(CHARACTER_GONE_MESSAGE);
         // 跟他上一則一模一樣：不重複放，也不自己再打一次
         if (isRepeatedReply(repliesRef.current, reply)) throw new Error(`${character.name}這次回的跟上一則一樣，沒有重複放。想再試就再請一次`);
         addThreadsReply(reply);
@@ -210,6 +221,8 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
   const avatarOf = (characterId: string) => characters.find(c => c.id === characterId)?.avatar;
   const knownCharacters = loadCharacters();
   useCharacterView();
+  // 名單打開之後才隱藏或刪掉的，跟著拿掉
+  const pickable = characters.filter(c => !isHiddenIn("threads", c.id) && knownCharacters.some(k => k.id === c.id));
 
   return (
     <PageShell
@@ -322,7 +335,7 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
                     </div>
 
                     {post.text ? <p className="threads-text">{post.text}</p> : null}
-                    <PostThumb post={post} />
+                    <PostThumb post={post} round={round} />
 
                     <div className="threads-conversation">
                       <button
@@ -346,10 +359,10 @@ export function ThreadsApp({ onClose }: { onClose: () => void }) {
 
                     {pickerPostId === post.id ? (
                       <div className="threads-picker" role="group" aria-label="選擇回覆角色">
-                        {characters.length === 0 ? (
+                        {pickable.length === 0 ? (
                           <p className="threads-note"><NoOneHere hidden={knownCharacters.length > 0}>還沒有角色，先到「角色」建一個</NoOneHere></p>
                         ) : (
-                          characters.map(c => (
+                          pickable.map(c => (
                             <button
                               key={c.id}
                               type="button"
