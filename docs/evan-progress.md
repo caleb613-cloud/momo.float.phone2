@@ -4445,12 +4445,12 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 兩邊都修過的只留一種：漫卷讀刪除範圍、新章編號、共創重讀近況、長私聊截法留 main 的；刪除紀錄存不進去、不明帳號再連一次用他的；刪除確認兩邊合起來，語音和副標也算。
 - 合的時候改了一處：現實橋「不重做」連時間一起比，不然每天用同一個檔名送來的，第二天起不會補做。
 
-### 接手看這段（進行中）
+### 看過的檔案
 
 - 做到哪：91de573a 已合進來、衝突已解。跟 main 不同的程式檔已逐行看過：map-storage、mixology/engine、offline-shortcut-capability、push-outbox-client、qa-agent-engine、real-world/location、reality-bridge（engine、types）、threads-client、vn-deleted、vn-storage。
 - app-character-context、cocreate-engine、threads-reply-engine 跟 main 一樣，沒有收他的。
 - 外觀沒有改。提示詞只有離線快捷動作的說明從 40 字放寬到 200 字。
-- 下一步：跑 test:memory 全套、check:tw，再回報。這一段寫的時候全套還沒跑。
+- 整套測試、打包、check:tw 在 evan/batch-1237a 跑。
 
 ### 漫卷、冒險：刪除確認和舊分頁（報告 23、24 重跑）
 
