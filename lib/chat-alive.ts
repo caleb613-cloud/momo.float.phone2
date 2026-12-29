@@ -137,34 +137,25 @@ export const PREV_PROACTIVE_CONTENT_LINES = [
   "如果傳送訊息，內容必須自然，遵循chat_output_format的格式，不要機械複述當時的想法。",
   "如果繼續發訊息，內容應該自然，遵循chat_output_format的格式，不要重複之前說過的話。",
 ] as const;
-export const LEGACY_PERIOD_CARE_RULE = "不要爹味說教，不要醫療診斷，不要誇張恐嚇。";
 export const PERIOD_CARE_RULE = "不要爹味說教，不要醫療診斷，不要誇張恐嚇。語氣和親近程度照人設和你們的關係，不要預設是情侶。";
 export const LEGACY_NOTES_ROMANCE_RULE = "- 可以有少量曖昧、剋制、自我整理式表達，但不要寫成長文";
 export const NOTES_ROMANCE_RULE = "- 可以有少量剋制、自我整理式表達，情感濃度照{{char}}的人設和你們的關係，但不要寫成長文";
-// 朋友圈範例原本寫死地名，模型會照抄；所在地改由現實世界段提供
-export const LEGACY_MOMENTS_EXAMPLE = "今天在北海道跑了趟山路，彎道和風都是自由的味道。";
-export const MOMENTS_EXAMPLE = "今天跑了趟山路，彎道和風都是自由的味道。";
 
 /** 任何內建條目：把寫死的語氣／戀愛傾向舊原文換成照人設與關係；沒命中就原樣回傳。 */
 export function adaptFactoryTone(content: string): string {
   if (!content) return content;
   let next = content;
-  if (next.includes(LEGACY_PROACTIVE_OPEN_RULE)) next = next.split(LEGACY_PROACTIVE_OPEN_RULE).join(PROACTIVE_OPEN_RULE);
-  // 前兩版出廠原文：整行一樣才換，後面自己加過字的不動
-  for (const old of [PREV_PROACTIVE_OPEN_RULE, PREV_PROACTIVE_OPEN_RULE_2]) next = swapWholeLines(next, old, PROACTIVE_OPEN_RULE);
+  // 整行跟以前的出廠一樣才換，後面自己加過字的不動
+  for (const old of [LEGACY_PROACTIVE_OPEN_RULE, PREV_PROACTIVE_OPEN_RULE, PREV_PROACTIVE_OPEN_RULE_2]) next = swapWholeLines(next, old, PROACTIVE_OPEN_RULE);
   if (/<(?:proactive_wake|idle_reconnect|timed_wake|follow_up)_instruction>/.test(next)) {
     next = swapWholeLines(next, PREV_PROACTIVE_GAP_LINE, PROACTIVE_GAP_LINE);
     next = swapWholeLines(next, PREV_FOLLOW_UP_GAP_LINE, FOLLOW_UP_GAP_LINE);
     for (const line of PREV_PROACTIVE_CONTENT_LINES) next = swapWholeLines(next, line, line + PROACTIVE_LIMITS);
   }
-  if (next.includes("<period_care_instruction>") && next.includes(LEGACY_PERIOD_CARE_RULE) && !next.includes(PERIOD_CARE_RULE)) {
-    next = next.replace(LEGACY_PERIOD_CARE_RULE, () => PERIOD_CARE_RULE);
-  }
-  if (next.includes(LEGACY_NOTES_ROMANCE_RULE)) next = next.replace(LEGACY_NOTES_ROMANCE_RULE, () => NOTES_ROMANCE_RULE);
-  if (next.includes(LEGACY_MOMENTS_EXAMPLE)) next = next.replace(LEGACY_MOMENTS_EXAMPLE, () => MOMENTS_EXAMPLE);
-  if (next.includes(LEGACY_CHAT_IMMERSION_LINE)) next = next.replace(LEGACY_CHAT_IMMERSION_LINE, () => CHAT_IMMERSION_LINE);
-  if (next.includes(LEGACY_CHAT_FULL_EXAMPLE)) next = next.replace(LEGACY_CHAT_FULL_EXAMPLE, () => CHAT_FULL_EXAMPLE);
-  next = swapWholeLines(next, PREV_CHAT_FULL_EXAMPLE, CHAT_FULL_EXAMPLE);
+  for (const [old, fresh] of [
+    [LEGACY_NOTES_ROMANCE_RULE, NOTES_ROMANCE_RULE],
+    [LEGACY_CHAT_IMMERSION_LINE, CHAT_IMMERSION_LINE], [LEGACY_CHAT_FULL_EXAMPLE, CHAT_FULL_EXAMPLE], [PREV_CHAT_FULL_EXAMPLE, CHAT_FULL_EXAMPLE],
+  ] as const) next = swapWholeLines(next, old, fresh);
   return next;
 }
 

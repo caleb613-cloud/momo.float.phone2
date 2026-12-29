@@ -594,6 +594,14 @@ export type DMContext = {
   style?: string;
 };
 
+/** 角色卡刪掉的同伴，畫面上叫這個；他還在存檔裡，救回來就照原樣 */
+export const GONE_COMPANION = "已不在的角色";
+
+/** 這裡在場、卡也還在的同伴：旁白的名單和這一輪只算他們，存檔不動 */
+export function companionsHere(save: GameSave, nameOf: (id: string) => string): CharacterAgent[] {
+  return save.agents.filter(agent => agent.currentNodeId === save.currentNodeId && nameOf(agent.characterId) !== GONE_COMPANION);
+}
+
 /** 從存檔重建結局要用的世界設定：重開後補寫，也拿得到當場結稿那一份主線、密檔和成員 */
 export function rebuildEndingContext(
   save: GameSave,
@@ -601,7 +609,7 @@ export function rebuildEndingContext(
   names: { nameOf: (id: string) => string; playerName: string; currentLocation: string; previousDialogue?: string },
 ): DMContext {
   const { stages, synopsis } = skeleton.mainQuest;
-  const here = save.agents.filter(agent => agent.currentNodeId === save.currentNodeId);
+  const here = companionsHere(save, names.nameOf);
   const finished = new Set(save.agents.flatMap(agent => agent.completedSideQuests));
   return {
     worldLore: skeleton.world.lore,

@@ -1,4 +1,4 @@
-// 平行、架空選「特殊方式」：聊天裡見不到、不約見面，線上的約照舊；別的世界觀和「可以、偶爾」照舊。她寫的方式每一處原樣送到
+// 他會不會主動約當面見、說好的見面算不算：平行、架空的特殊方式兩樣都不行；遠距離不主動約、說好了算；其他照舊。她寫的方式每一處原樣送到
 import "./helpers/env";
 import "./helpers/fake-idb";
 import test, { before } from "node:test";
@@ -11,7 +11,6 @@ import { resolveAfterOffline } from "../../lib/now-moment";
 import { isRemotePeek } from "../../lib/peek-phone";
 import { defaultRealWorldCharacter, loadRealWorldSettings, MEET_NOTE_MAX, saveRealWorldSettings, WORLD_VIEWS, type MeetMode, type RealWorldCharacter, type WorldView } from "../../lib/real-world/types";
 import { isUserPromise, loadUserPlanContext } from "../../lib/schedule-user-plan";
-import { meetingInviteAllowed } from "../../lib/world-setting-priority";
 
 /** 測試用的見面方式，沒有角色名 */
 const NOTE = "用手機聊天時見不到面，也不能約見面。對方打開遊戲時，就是真的到你的世界來見你：主線、你們一起經歷的卡、世界書寫的事、每週夾娃娃都算。劇情、線下的場景也是真的見到";
@@ -25,11 +24,41 @@ before(async () => {
 const set = (over: Partial<RealWorldCharacter>, id = CHAR) => { const s = loadRealWorldSettings(); saveRealWorldSettings({ ...s, characters: { ...s.characters, [id]: { ...defaultRealWorldCharacter(), ...over } } }); };
 const sent = async (name: string) => { const got = await sentFrom(sink, places.find(place => place.name === name)!); assert.equal(got.length, 1, name); return got[0]; };
 
-test("只有平行、架空的特殊方式改成不約見面，其他每一種都照舊", () => {
-  const allowed = (worldView: WorldView, meetMode: MeetMode) => { set({ worldView, meetMode, meetNote: NOTE }); return meetingInviteAllowed(CHAR); };
-  const modes: MeetMode[] = ["", "yes", "sometimes", "no", "special"];
-  const want: Record<string, boolean[]> = { default: [true, true, true, false, true], same: [true, true, true, false, true], same_far: [true, true, true, false, true], parallel: [false, true, true, false, false], aware_fiction: [false, true, true, false, false], ai_self: [false, false, false, false, false] };
-  for (const { id } of WORLD_VIEWS) assert.deepEqual(modes.map(mode => allowed(id, mode)), want[id], id);
+/** 每格依序：私聊附不附邀請卡、主動邀約約什麼、說好的見面算不算數（日程）、陪專注時人在哪、看手機是不是隔著螢幕 */
+const YES = "附 出門 算 在旁邊 當面", SOME = "附 有時出門 算 隔著手機 當面", NEVER = "不附 線上 不算 隔著手機 分享畫面", OWN = "附 照她寫的 算 照見面方式 當面";
+const FAR = "不附 線上 算 隔著手機 當面", FAR_SPECIAL = "不附 線上 算 照見面方式 當面";
+const TABLE: Record<WorldView, Record<"沒選" | "yes" | "sometimes" | "no" | "special", string>> = {
+  default: { 沒選: YES, yes: YES, sometimes: SOME, no: NEVER, special: OWN },
+  same: { 沒選: YES, yes: YES, sometimes: SOME, no: NEVER, special: OWN },
+  same_far: { 沒選: FAR, yes: YES, sometimes: FAR, no: NEVER, special: FAR_SPECIAL },
+  parallel: { 沒選: NEVER, yes: YES, sometimes: SOME, no: NEVER, special: NEVER },
+  aware_fiction: { 沒選: NEVER, yes: YES, sometimes: SOME, no: NEVER, special: NEVER },
+  ai_self: { 沒選: NEVER, yes: NEVER, sometimes: NEVER, no: NEVER, special: NEVER },
+};
+
+test("每種世界觀 × 每種見面方式：邀請卡、主動邀約、日程、陪專注、看手機", async () => {
+  for (const { id } of WORLD_VIEWS) for (const [mode, want] of Object.entries(TABLE[id])) {
+    set({ worldView: id, meetMode: mode === "沒選" ? "" : mode as MeetMode, meetNote: mode === "special" ? NOTE : "" });
+    const way = inviteWayText(CHAR), focus = await sent("陪專注");
+    assert.equal([
+      (await sent("私聊")).includes("[邀請見面]") ? "附" : "不附",
+      /^約你出門/.test(way) ? "出門" : /^有時約見面/.test(way) ? "有時出門" : /^照你們/.test(way) ? "照她寫的" : "線上",
+      loadUserPlanContext(CHAR).canMeet ? "算" : "不算",
+      focus.includes("你在旁邊陪伴") ? "在旁邊" : focus.includes("人在不在旁邊照你們見面的方式") ? "照見面方式" : "隔著手機",
+      isRemotePeek(CHAR) ? "分享畫面" : "當面",
+    ].join(" "), want, `${id} ${mode}`);
+  }
+});
+
+test("遠距離：主動邀約一律約線上的事，沒有「有時約出門」；選可以見面才約出門；說好的見面照樣排得進日程", async () => {
+  for (const meetMode of ["", "sometimes", "special"] as MeetMode[]) {
+    set({ worldView: "same_far", meetMode, meetNote: meetMode === "special" ? NOTE : "" }); // 邀約這個入口的隨機固定是 0：會抽到出門的一定抽到
+    const text = await sent("主動邀約"); assert.match(text, new RegExp(`你和${USER_NAME}相隔兩地，這次只約線上的事。`), meetMode); assert.doesNotMatch(text, /出門走走|沒辦法實體見面/);
+    assert.equal(isUserPromise({ title: `去找${USER_NAME}`, source: "generated", kind: "meetup" }, loadUserPlanContext(CHAR)), true, meetMode);
+  }
+  set({ worldView: "same_far", meetMode: "yes" }); assert.match(await sent("主動邀約"), /出門走走/);
+  set({ worldView: "same", meetMode: "sometimes" }); assert.match(await sent("主動邀約"), /出門走走/);
+  assert.equal(resolveAfterOffline({ characterId: CHAR, texting: false, offlineAt: 900, lastAt: 0, nowMs: 1000 }), "together");
 });
 
 test("主動約她：平行的特殊方式只約線上的事；同世界的特殊方式照她寫的約", async () => {

@@ -17,6 +17,10 @@ export const OFFLINE_WORLD_SETTING_LINE =
 export const GROUP_OFFLINE_WORLD_SETTING_LINE =
     "- **設定優先**：每位成員的角色卡、世界設定與遠距離設定（世界觀、現在的身分、時間線）先決定能寫什麼，寫法只決定怎麼寫；設定寫明和{{user}}在不同世界或不能見面的成員，不寫成真的和{{user}}見了面，可寫成想像或隔著手機的互動。";
 
+/** 她自己寫了怎樣算見面的角色：照她寫的，前半句照舊 */
+export const OFFLINE_OWN_MEET_LINE = `${OFFLINE_WORLD_SETTING_LINE.slice(0, -1)}；設定寫了線下或某種方式算真的見到，就照設定寫成真的見到。`;
+export const GROUP_OFFLINE_OWN_MEET_LINE = `${GROUP_OFFLINE_WORLD_SETTING_LINE.slice(0, -1)}；設定寫了線下或某種方式算真的見到的成員，照設定寫成真的見到。`;
+
 /** 見面邀請卡的補充：設定寫明不能見面就不發。 */
 export const MEETING_INVITE_GUARD_LINE = "角色卡或世界書寫明你們不能見面（例如不在同一個世界）時，不要發邀請卡。";
 
@@ -24,11 +28,25 @@ export const MEETING_INVITE_GUARD_LINE = "角色卡或世界書寫明你們不�
 const NO_MEET_VIEWS = new Set<WorldView>(["ai_self", "parallel", "aware_fiction"]);
 
 /**
- * 私聊要不要附上「可以邀請線下見面」的邀請卡規則。
- * 不能見面、或世界觀說無法見面而使用者沒另選見面方式時不附，免得和世界觀互相矛盾。
- * 平行、架空選「特殊方式」也不附：聊天裡見不到、不能約，要用她寫的方式才見得到。
+ * 他會不會主動發當面見的邀請（私聊邀請卡、主動約她）。
+ * 兩人約好的見面都不算數時當然不發；遠距離只有選了「可以見面」才發，平常約線上的事。
  */
 export function meetingInviteAllowed(characterId: string): boolean {
+    if (!agreedMeetingCounts(characterId)) return false;
+    try {
+        const ch = loadRealWorldSettings().characters[characterId];
+        return ch?.worldView !== "same_far" || ch.meetMode === "yes";
+    } catch {
+        return true;
+    }
+}
+
+/**
+ * 兩個人在聊天裡說好的見面算不算數（日程、此刻、陪專注、看手機）。
+ * 不能見面、或世界觀說無法見面而使用者沒另選見面方式時不算，免得和世界觀互相矛盾。
+ * 平行、架空選「特殊方式」也不算：聊天裡見不到、不能約，要用她寫的方式才見得到。遠距離還在同一個世界，說好了就算。
+ */
+export function agreedMeetingCounts(characterId: string): boolean {
     try {
         const ch = loadRealWorldSettings().characters[characterId];
         if (!ch) return true;

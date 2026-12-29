@@ -443,6 +443,13 @@ export function ensureActiveCoCreateChapter(session: CoCreateSession): CoCreateS
   };
 }
 
+/** 選著的那章已歸檔時，送出會寫進哪一章（跟送出同一個算法）；沒歸檔就是 null */
+export function redirectedCoCreateChapter(session: CoCreateSession): { num: string; isNew: boolean } | null {
+  if (!getActiveCoCreateChapter(session)?.archivedAt) return null;
+  const target = getActiveCoCreateChapter(ensureActiveCoCreateChapter(session));
+  return target && { num: target.num, isNew: !session.chapters.some((chapter) => chapter.id === target.id) };
+}
+
 export function getActiveCoCreateChapter(session: CoCreateSession): CoCreateChapter | null {
   return session.chapters.find((chapter) => chapter.id === session.activeChapterId) || null;
 }

@@ -1,6 +1,6 @@
 // 冒險的一輪：玩家說了什麼、做了什麼，裁決前給主持人看的最新狀態，裁決後怎麼寫進存檔。
 // 一般選項和自由交流的「裁決」共用這一份。
-import { formatGameTime, type DMContext, type resolveRound } from "./map-rpg-engine";
+import { companionsHere, formatGameTime, type DMContext, type resolveRound } from "./map-rpg-engine";
 import { STAT_LABELS } from "./map-types";
 import type { CharacterAgent, Declaration, GameSave, StatKey, StreamMessage } from "./map-types";
 
@@ -52,7 +52,7 @@ export function freeModeDeclarations(stream: StreamMessage[], playerName: string
 
 /** 裁決前：事件開始時記下的狀態換成最新存檔，隊伍狀態、進展、日誌是同一份 */
 export function refreshRoundContext(ctx: DMContext, save: GameSave, names: { nameOf: (id: string) => string; locationOf: (id: string) => string | undefined }): DMContext {
-  const here = save.agents.filter(agent => agent.currentNodeId === save.currentNodeId);
+  const here = companionsHere(save, names.nameOf);
   return {
     ...ctx,
     currentLocation: names.locationOf(save.currentNodeId) || ctx.currentLocation,

@@ -12,6 +12,7 @@ import {
     UNSUPPORTED_IMPORT_FORMAT,
 } from "@/lib/settings-storage";
 import { applyRecallPlacement, recallPlacementText } from "@/lib/builtin-preset";
+import { currentPresetText } from "@/lib/preset-current";
 import type { GenerationParameterKey, PresetConfig, Prompt, PromptOrderEntry } from "@/lib/settings-types";
 import {
     GENERATION_PARAMETER_KEYS,
@@ -295,6 +296,8 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
     const [editingId, setEditingId] = useState<string | null>(null);
     const [viewMode, setViewMode] = useState<"list" | "detail" | "prose">("list");
     const [editingPromptId, setEditingPromptId] = useState<string | null>(null);
+    /** 這次進來她改過內文的條目 */
+    const [typedPrompts, setTypedPrompts] = useState<ReadonlySet<string>>(new Set());
     const [confirmExportId, setConfirmExportId] = useState<string | null>(null);
     const [confirmResetId, setConfirmResetId] = useState<string | null>(null);
     const [confirmRearrangeId, setConfirmRearrangeId] = useState<string | null>(null);
@@ -724,6 +727,17 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             prompt.identifier === promptId ? updater(prompt) : prompt,
         );
         updatePreset(preset.id, { ...updates, prompts: newPrompts });
+    };
+
+    // 內文顯示成送出時的樣子：存著舊出廠原文的那幾行換成現在的寫法，只換顯示，存檔要等她改了才寫、只寫那一條。
+    // 她一動手就照她打的顯示，不然刪掉一行又會自己長回來。
+    const typedKey = (preset: PresetConfig, prompt: Prompt) => `${preset.id}:${prompt.identifier}`;
+    const shownContent = (preset: PresetConfig, prompt: Prompt) =>
+        typedPrompts.has(typedKey(preset, prompt)) ? prompt.content : currentPresetText(prompt.identifier, prompt.content);
+    const saveContent = (preset: PresetConfig, prompt: Prompt, content: string) => {
+        if (content === shownContent(preset, prompt)) return;
+        setTypedPrompts(previous => new Set(previous).add(typedKey(preset, prompt)));
+        updatePrompt(preset, prompt.identifier, current => ({ ...current, content }));
     };
 
     // ── Prompt reorder (shared by HTML5 drag & touch sort) ──
@@ -1839,14 +1853,8 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                             {!prompt.marker && (
                                                             <div className="relative">
                                                                 <textarea
-                                                                    value={prompt.content}
-                                                                    onChange={(e) => {
-                                                                        updatePrompt(
-                                                                            preset,
-                                                                            prompt.identifier,
-                                                                            current => ({ ...current, content: e.target.value }),
-                                                                        );
-                                                                    }}
+                                                                    value={shownContent(preset, prompt)}
+                                                                    onChange={(e) => saveContent(preset, prompt, e.target.value)}
                                                                     placeholder="在此輸入提示詞內容…"
                                                                     rows={6}
                                                                     className="ui-textarea resize-y"
@@ -2046,6 +2054,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                         onConfirm={() => {
                             resetBuiltinPreset();
                             setPresets(loadPresets());
+                            setTypedPrompts(new Set());
                             setConfirmResetId(null);
                         }}
                         onCancel={() => setConfirmResetId(null)}
@@ -2186,12 +2195,8 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                 return (
                     <TextExpandModal
                         title={prompt.name || "編輯提示詞"}
-                        value={prompt.content}
-                        onChange={(v) => {
-                            const newPrompts = [...preset.prompts];
-                            newPrompts[promptIdx] = { ...prompt, content: v };
-                            updatePreset(preset.id, { prompts: newPrompts });
-                        }}
+                        value={shownContent(preset, prompt)}
+                        onChange={(v) => saveContent(preset, prompt, v)}
                         placeholder="在此輸入提示詞內容…"
                         onClose={() => setExpandTarget(null)}
                     />
