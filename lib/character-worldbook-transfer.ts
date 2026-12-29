@@ -211,7 +211,7 @@ export function planRestoreCharacterWorldBooks(
             return next;
         };
         // 原地換：舊書勾在哪些地方、排第幾，新書就在那裡
-        const swapSlot = (slot: BindingSlot): BindingSlot => slot?.worldBookIds ? { ...slot, worldBookIds: [...new Set(slot.worldBookIds.map(swap))] } : slot;
+        const swapSlot = <T extends BindingSlot | undefined>(slot: T): T => slot?.worldBookIds ? { ...slot, worldBookIds: [...new Set(slot.worldBookIds.map(swap))] } : slot;
         base = {
             ...base,
             defaults: swapSlot(base.defaults),
