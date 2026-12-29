@@ -160,13 +160,13 @@ test("補記憶之前角色刪掉了：不替他重建記憶", async () => {
   assert.deepEqual([issues().length, remembered("a"), remembered("b"), memory.getEventCounter("b")], [1, 1, 0, 0]);
 });
 
-test("稿子在別處刪了：離開不寫回去；又說了話才另存，沒刪的照常存", async () => {
+test("稿子在別處刪了：離開不寫回去；又說了話或又打了字才另存，沒刪的照常存", async () => {
   start(waiting());
   const app = open();
-  app.resume();
+  app.resume().onUserInputChange("還在想");
+  app.screen(); app.runTimers();
   store.deleteInterviewDraft("d");
-  app.screen().onUserInputChange("還在想");
-  app.screen();
+  app.screen(); app.runTimers();
   app.screen().onAbort();
   assert.deepEqual([drafts().length, app.screen().drafts.length], [0, 0]);
 
@@ -184,6 +184,59 @@ test("稿子在別處刪了：離開不寫回去；又說了話才另存，沒�
   const normal = open();
   normal.resume().onAbort();
   assert.deepEqual(drafts().map(item => item.id), ["d"]);
+});
+
+test("稿子在別處刪了以後才打的字：另存一份取得回來，畫面和錄音室都提醒；只存一份，送出後提醒收掉", async () => {
+  for (const leave of ["停手", "按離開", "直接關掉"]) {
+    start(waiting());
+    const app = open();
+    app.resume();
+    store.deleteInterviewDraft("d");
+    app.screen().onUserInputChange("還沒講完");
+    app.screen();
+    if (leave === "停手") { app.runTimers(); assert.match(app.screen().error, /在別處刪掉或出刊了.*另存/, "還在打的時候就看得到"); assert.equal(app.screen().phase, "user"); }
+    if (leave === "按離開") app.screen().onAbort(); else app.app.leave();
+    assert.deepEqual(drafts().map(item => [item.userInput, item.status]), [["還沒講完", "awaiting_user"]], leave);
+    assert.notEqual(drafts()[0].id, "d");
+    const back = open(), page = back.resume();
+    assert.deepEqual([page.userInput, page.messages.length], ["還沒講完", 2], leave);
+    assert.match(page.error, /另存/, leave);
+    await page.onSubmitUserAnswer();
+    assert.deepEqual([back.screen().error, drafts().length, drafts()[0].error], ["", 1, ""]);
+  }
+  // 另存的那份也被刪了、之後沒再打字：不再寫回來
+  start(waiting());
+  const again = open();
+  again.resume();
+  store.deleteInterviewDraft("d");
+  again.screen().onUserInputChange("還沒講完"); again.screen(); again.runTimers(); again.screen();
+  store.deleteInterviewDraft(drafts()[0].id);
+  again.screen().onAbort();
+  assert.equal(drafts().length, 0);
+});
+
+test("排版時別處把草稿最後一句換掉、句數一樣：草稿留著，之後出得了刊；沒換過的照舊收掉", async () => {
+  const other = () => engine.makeInterviewMessage("user", "先別刊出", { kind: "answer" });
+  for (const change of [(last: any) => ({ ...last, content: "先別刊出" }), other]) {
+    start(waiting({ transcript: [say("那天下雨"), engine.makeInterviewMessage("user", "可以刊", { kind: "answer" })] }));
+    const hold = later(), app = open({ compose: () => hold.wait });
+    const done = app.resume().onWrap();
+    const copy = drafts()[0];
+    store.saveInterviewDraft({ ...copy, transcript: [copy.transcript[0], change(copy.transcript[1])] });
+    hold.go();
+    await done;
+    assert.equal(issues().length, 1);
+    assert.equal(drafts()[0]?.transcript.at(-1)?.content, "先別刊出");
+    await open().resume().onWrap();
+    assert.deepEqual([issues().length, drafts().length], [2, 0]);
+  }
+  // 別處存的是比較早的版本，裡面的話這一期都有：照舊收掉
+  start(draft());
+  const hold = later(), app = open({ compose: () => hold.wait });
+  const done = app.resume().onWrap();
+  store.saveInterviewDraft({ ...drafts()[0], transcript: drafts()[0].transcript.slice(0, 1) });
+  hold.go(); await done;
+  assert.equal(drafts().length, 0);
 });
 
 test("排版中把稿子刪了：不出刊、不記憶，用原本的錯誤提示說明", async () => {
