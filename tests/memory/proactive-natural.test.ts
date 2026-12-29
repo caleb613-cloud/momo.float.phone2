@@ -3,7 +3,7 @@ import "./helpers/env";
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
-import { adaptFactoryTone, FOLLOW_UP_GAP_LINE, PREV_FOLLOW_UP_GAP_LINE, PREV_PROACTIVE_CONTENT_LINES, PREV_PROACTIVE_GAP_LINE, PROACTIVE_GAP_LINE, PROACTIVE_LIMITS, PROACTIVE_OPEN_RULE } from "../../lib/chat-alive";
+import { adaptFactoryTone, FOLLOW_UP_GAP_LINE, PREV_FOLLOW_UP_GAP_LINE, PREV_PROACTIVE_CONTENT_LINES, PREV_PROACTIVE_GAP_LINE, PROACTIVE_GAP_LINE, PROACTIVE_LIMITS, PROACTIVE_OPEN_RULE, LEGACY_PROACTIVE_OPEN_RULE, PREV_PROACTIVE_OPEN_RULE, PREV_PROACTIVE_OPEN_RULE_2 } from "../../lib/chat-alive";
 import { loadRealWorldSettings, saveRealWorldSettings, type RealWorldCharacter } from "../../lib/real-world/types";
 import { loadPresets, savePresets } from "../../lib/settings-storage";
 import { loadChatAppSettings, saveChatAppSettings } from "../../lib/chat-storage";
@@ -69,6 +69,19 @@ test("手機裡存的是舊出廠文字：組出來跟新的一樣；她改過�
     const hers = `<idle_reconnect_instruction>\n${PREV_PROACTIVE_GAP_LINE}我自己加的\n想到什麼說什麼\n</idle_reconnect_instruction>`;
     assert.equal(adaptFactoryTone(hers), hers);
     assert.equal(adaptFactoryTone(PREV_PROACTIVE_CONTENT_LINES[0]), PREV_PROACTIVE_CONTENT_LINES[0], "別的條目剛好有同一句：不動");
+});
+
+test("開口那段：舊出廠原文整行一樣才換成新的；她加過、改過字的整行不動；原有的禁止還在", async () => {
+    for (const old of [LEGACY_PROACTIVE_OPEN_RULE, PREV_PROACTIVE_OPEN_RULE, PREV_PROACTIVE_OPEN_RULE_2]) assert.equal(adaptFactoryTone(`前\n${old}\n後`), `前\n${PROACTIVE_OPEN_RULE}\n後`);
+    for (const hers of [`${PREV_PROACTIVE_OPEN_RULE_2}多講貓`, `${PREV_PROACTIVE_OPEN_RULE}多講貓`, PREV_PROACTIVE_OPEN_RULE_2.replace("想念也要", "想念不用"), PROACTIVE_OPEN_RULE]) assert.equal(adaptFactoryTone(hers), hers);
+    assert.ok(PROACTIVE_OPEN_RULE.includes("不要只丟一句空泛的「在幹嘛」「想你了」") && PROACTIVE_OPEN_RULE.includes("具體的由頭"));
+    const swap = (text: string) => text.replaceAll(PROACTIVE_OPEN_RULE, PREV_PROACTIVE_OPEN_RULE_2);
+    for (const [options, replying] of [[{ appTags: ["chat", "text"] }, true], [{ appTags: ["chat", "voice"] }, true], [{ appTags: ["chat", "offline"] }, true], ...Object.values(PATHS).map(path => [path, false])] as Array<[object, boolean]>) {
+        const fresh = await build({ ...options, ...LOCAL }, replying);
+        assert.deepEqual(await withPresets(swap, () => build({ ...options, ...LOCAL }, replying)), fresh);
+        assert.ok(!fresh.join("\n").includes("說得出為什麼想起"));
+        if (replying) assert.ok(!fresh.join("\n").includes("具體的由頭"));
+    }
 });
 
 test("她設了則數範圍：主動訊息本地、雲端都帶；沒設就不多一個字", async () => {
