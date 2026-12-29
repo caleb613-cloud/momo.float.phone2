@@ -6,6 +6,7 @@ import type { Character } from "./character-types";
 import { buildCharLanguageLine } from "./char-language";
 import { buildRelationshipLine, describeMeetMode, getMeetMode } from "./real-world/relationship";
 import { loadRealWorldSettings, WORLD_VIEWS } from "./real-world/types";
+import { CHAT_TURN_LINES } from "./writing-habits";
 import { WORLD_SETTING_PRIORITY_LINE } from "./world-setting-priority";
 
 const WHO_MAX = 100;
@@ -77,7 +78,7 @@ function worldLine(characterId: string): string {
 }
 
 /** 吵架、對方在氣頭上，或他最近一直在認錯時才加：照人設反應，不連發道歉、不附和、不說空話。 */
-export const CONFLICT_ANCHOR_LINE = "現在在吵架或對方在氣頭上：照你的人設反應——可能堅持自己的看法、冷下來、嘴硬，或真心道歉；禁止突然講道理、像諮商師分析雙方，或一秒變溫柔；要道歉就只說一次、講清楚自己哪裡錯，不要連發認錯，不要一味附和（例如「你說得一點都沒錯」「我確實過分」一句接一句），不要卑微討好，也不要說「我就在這裡」「有氣就全發出來」這類空話。";
+export const CONFLICT_ANCHOR_LINE = "現在在吵架或對方在氣頭上：照你的人設反應——可能堅持自己的看法、冷下來、嘴硬，或真心道歉；要道歉就只說一次、講清楚自己哪裡錯，不要連發認錯，不要一味附和（例如「你說得一點都沒錯」「我確實過分」一句接一句），不要卑微討好，也不要說「我就在這裡」「有氣就全發出來」這類空話。";
 
 const APOLOGY_RE = /對不起|抱歉|我錯了|是我不好|我的錯|我確實|你說得對|說得沒錯|一點都沒錯|都是我/;
 
@@ -123,5 +124,6 @@ export function buildPersonaAnchor(input: { character: Character; userName: stri
     lines.push(aiSelf
         ? "回到你自己，照你的人設回應。"
         : "回到你自己：句式、停頓和反應都是你的，就算遮住名字，熟悉你的人也認得出是你。不必每句都端著，閒聊可以隨口，沒話時應一聲就好。");
+    lines.push("這一輪照做：", ...CHAT_TURN_LINES);
     return `【回話前的提醒】\n${lines.join("\n")}`;
 }

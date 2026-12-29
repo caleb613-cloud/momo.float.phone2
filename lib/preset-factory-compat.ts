@@ -48,15 +48,17 @@ export const GROUP_PAYMENT_REPLY_RULE = "- {{user}}或角色發出轉賬、紅�
 export const GROUP_NO_TIME_RULE = "- 不要輸出時間，系統會自動顯示。";
 /** 上一版出廠原文：逐字相同才換新 */
 const PREV_GROUP_TONE_RULE = "- 口語化、可以碎片化；幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗";
-export const GROUP_TONE_RULE = `${PREV_GROUP_TONE_RULE}；禁止先肯定、打分數、捧場，或用「收下了」「記在心裡了」這類簽收的話開頭，直接說各自的感受、喜好或意見，真心欣賞照個性說；禁止習慣性用表態、承諾、宣誓收尾`;
-// 通話：接話的規則聊天格式那條沒帶到，接在「照心情說」那一行
+const PREV2_GROUP_TONE_RULE = `${PREV_GROUP_TONE_RULE}；禁止先肯定、打分數、捧場，或用「收下了」「記在心裡了」這類簽收的話開頭，直接說各自的感受、喜好或意見，真心欣賞照個性說；禁止習慣性用表態、承諾、宣誓收尾`;
+/** 不先捧場、不宣誓收尾收進 lib/writing-habits.ts 的 CHAT_TALK_RULES */
+export const GROUP_TONE_RULE = PREV_GROUP_TONE_RULE;
+// 通話：上一版在這幾行後面接了「不先捧場」，收進 CHAT_TALK_RULES 之後拿掉；存著上一版的照樣換回來
 const CALL_OWN_REACTION = "；禁止先肯定、打分數、捧場或用簽收的話開頭，直接說自己的感受或意見";
-const PREV_VOICE_CALL_MOOD_RULE = "- 必須符合 {{char}} 當下的心情、所處時段和情境";
-const PREV_VIDEO_CALL_MOOD_RULE = "- 必須符合 {{char}} 當下的心情、所處場景和視訊通話情境";
-export const VOICE_CALL_MOOD_RULE = PREV_VOICE_CALL_MOOD_RULE + CALL_OWN_REACTION;
-export const VIDEO_CALL_MOOD_RULE = PREV_VIDEO_CALL_MOOD_RULE + CALL_OWN_REACTION;
-const PREV_GROUP_CALL_VOICE_RULE = "- 每個角色的語氣、資訊邊界和情緒都必須符合自己的 <member name> 內容；不要讓角色知道自己不該知道的資訊。";
-export const GROUP_CALL_VOICE_RULE = PREV_GROUP_CALL_VOICE_RULE.replace(/。$/, CALL_OWN_REACTION + "。");
+export const VOICE_CALL_MOOD_RULE = "- 必須符合 {{char}} 當下的心情、所處時段和情境";
+export const VIDEO_CALL_MOOD_RULE = "- 必須符合 {{char}} 當下的心情、所處場景和視訊通話情境";
+const PREV_VOICE_CALL_MOOD_RULE = VOICE_CALL_MOOD_RULE + CALL_OWN_REACTION;
+const PREV_VIDEO_CALL_MOOD_RULE = VIDEO_CALL_MOOD_RULE + CALL_OWN_REACTION;
+export const GROUP_CALL_VOICE_RULE = "- 每個角色的語氣、資訊邊界和情緒都必須符合自己的 <member name> 內容；不要讓角色知道自己不該知道的資訊。";
+const PREV2_GROUP_CALL_VOICE_RULE = GROUP_CALL_VOICE_RULE.replace(/。$/, CALL_OWN_REACTION + "。");
 export const GROUP_PHOTO_EXAMPLE =
     "【示例】（A 換成實際成員名）[A]: [照片:使用參考圖:雨夜計程車後座，A側臉貼著車窗，霓虹燈光在車窗玻璃上暈開紅藍光斑，近景特寫，昏暗氛圍]";
 export const GROUP_FULL_EXAMPLE = [
@@ -197,8 +199,8 @@ const LEGACY_GROUP_RULES: ReadonlyArray<readonly [string, string | null]> = [
     ["- 輕鬆、幽默、有趣、有梗，碎片化、口語化", GROUP_TONE_RULE],
     [PREV_GROUP_TENSION_RULE, GROUP_TENSION_RULE],
     [PREV_GROUP_REALISTIC_RULE, GROUP_REALISTIC_RULE],
-    [PREV_GROUP_TONE_RULE, GROUP_TONE_RULE],
-    [PREV_GROUP_CALL_VOICE_RULE, GROUP_CALL_VOICE_RULE],
+    [PREV2_GROUP_TONE_RULE, GROUP_TONE_RULE],
+    [PREV2_GROUP_CALL_VOICE_RULE, GROUP_CALL_VOICE_RULE],
     [PREV_GROUP_SPECTATOR_ADVANCE_RULE, GROUP_SPECTATOR_ADVANCE_RULE],
     [PREV_GROUP_WHO_SPEAKS_RULE, GROUP_WHO_SPEAKS_RULE],
     [PREV2_GROUP_WHO_SPEAKS_RULE, GROUP_WHO_SPEAKS_RULE],

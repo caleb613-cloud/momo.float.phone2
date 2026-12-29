@@ -1,5 +1,5 @@
 // 像人說話的寫法規則：每種請求真的帶到、各只一次；綁了文風世界書也帶得到；以前存的出廠原文換新、她改過的不動
-import { newChar } from "./helpers/memory-kit";
+import { newChar, setModel } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as alive from "../../lib/chat-alive";
@@ -9,7 +9,11 @@ import { houseProse, PROSE_BOOK_ID, PROSE_DEFAULTS, saveProse } from "../../lib/
 import { assembleGroupPromptPayload, assemblePromptPayload } from "../../lib/llm-prompt-assembler";
 import { storyJoinNote } from "../../lib/story-continuity";
 import * as bridge from "../../lib/chat-offline-bridge";
-import { todayLines } from "../../lib/date-anchors";
+import * as chat from "../../lib/chat-storage";
+import { buildChatPromptMessages } from "../../lib/chat-engine";
+import { generateGroupOfflineChatCompletion, generateGroupRawCompletion } from "../../lib/group-chat-engine";
+import { previewStoryPromptPayload } from "../../lib/story-engine";
+import { CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES } from "../../lib/writing-habits";
 import { CONFLICT_ANCHOR_LINE } from "../../lib/persona-anchor";
 import { STORY_NOVEL_PROSE_STYLE_SCHEMES, upgradeStoryProsePrompt } from "../../lib/story-storage";
 import { strategyNarrationRules } from "../../lib/strategy-book";
@@ -32,7 +36,7 @@ test("不先肯定、打分數、捧場，也不簽收：私聊、群聊、通�
 test("旁白不硬湊對比、姿勢接著上一刻、吃的用的不老是同一種：長文都有，綁了書也有", () => {
   for (const tags of LONG) for (const books of [[], BOOK]) {
     const text = one(tags, books), where = `${tags.join("/")} ${books.length}`;
-    assert.equal(times(text, "禁止旁白硬湊對比"), 1, where); assert.equal(times(text, "禁止幾輪都用同一種"), 1, where);
+    assert.equal(times(text, "禁止硬湊對比來評角色"), 1, where); assert.equal(times(text, "禁止幾輪都用同一種"), 1, where);
     assert.equal(times(text, "朝向、姿勢、手上拿的東西接著上一刻"), /diary|interview|cocreate/.test(tags[0]) ? 0 : 1, where);
   }
   for (const text of [one(["chat", "text"]), group(["group_chat", "text"])]) assert.equal(times(text, "禁止幾輪都用同一種"), 1);
@@ -44,21 +48,29 @@ test("以前存的出廠原文換成新的；自己改過的那一行一個字�
   const chat = swap("chat_output_format", [alive.PREV2_CHAT_RESPOND_RULE, alive.PREV_CHAT_NO_REPEAT_RULE].join("\n"));
   assert.equal(chat, [alive.CHAT_RESPOND_RULE, alive.CHAT_NO_REPEAT_RULE].join("\n"));
   assert.equal(swap("chat_output_format", chat), chat, "換過的不再變");
+  // 收進共用那份的兩條：整行仍是出廠原文的拿掉，她改過的留著
+  const old = [alive.CHAT_OWN_PACE_RULE, alive.CHAT_NO_EMPTY_WORDS_RULE, alive.CHAT_NO_CATCHPHRASE_RULE, alive.CHAT_NICKNAME_RULE, alive.CHAT_TIMING_RULE];
+  assert.equal(swap("chat_output_format", old.join("\n")), [alive.CHAT_OWN_PACE_RULE, alive.CHAT_NICKNAME_RULE, alive.CHAT_TIMING_RULE].join("\n"));
+  assert.equal(swap("chat_output_format", [alive.CHAT_OWN_PACE_RULE, alive.CHAT_NO_EMPTY_WORDS_RULE].join("\n")), [alive.CHAT_OWN_PACE_RULE, alive.CHAT_NICKNAME_RULE].join("\n"), "更早的版本補上稱呼");
+  assert.ok(swap("chat_output_format", `${alive.CHAT_NO_CATCHPHRASE_RULE}我加的`).includes("我加的"));
   const mine = `${alive.PREV2_CHAT_RESPOND_RULE}還有我加的。`;
   assert.equal(swap("chat_output_format", mine), mine);
-  const call = "<voice_call_format>\n- 必須符合 {{char}} 當下的心情、所處時段和情境\n</voice_call_format>";
-  assert.ok(swap("chat_voice_format", call).includes(factory.VOICE_CALL_MOOD_RULE));
+  const call = "<voice_call_format>\n- 必須符合 {{char}} 當下的心情、所處時段和情境；禁止先肯定、打分數、捧場或用簽收的話開頭，直接說自己的感受或意見\n</voice_call_format>";
+  assert.equal(swap("chat_voice_format", call), `<voice_call_format>\n${factory.VOICE_CALL_MOOD_RULE}\n</voice_call_format>`);
   assert.equal(swap("x", "- 口語化、可以碎片化；幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗"), factory.GROUP_TONE_RULE);
 });
 
 test("改過內建文風的人：沒動過的舊原文送出時換新，自己寫的留著；自己刪掉新規則就不再塞回去", () => {
   const OLD = "- 禁止「不是……，而是……」「與其說……不如說……」這種先否定再翻轉的句子，直接寫是什麼。";
-  const [reply, contrast] = PROSE_DEFAULTS.common.split("\n").filter(line => /禁止先肯定|硬湊對比/.test(line));
+  const LAST = "- 禁止「不是……，而是……」「與其說……不如說……」這種先否定再翻轉的句子，也禁止旁白硬湊對比來評角色（嘴上……倒是……、剛才還……這會兒……、更……的是……）。直接寫是什麼、說了什麼、做了什麼。";
+  const fresh = PROSE_DEFAULTS.common.split("\n").filter(line => /禁止先肯定|先否定再翻轉的句子|硬湊對比|硬做轉折/.test(line)), [reply] = fresh, contrast = fresh.slice(1).join("\n");
+  assert.equal(fresh.length, 4);
   const before = PROSE_DEFAULTS.common.replace(`${reply}\n${contrast}`, OLD).replace("禁止每段一樣濃", "我自己改的");
   try {
     saveProse("common", before);
     assert.match(houseProse("story"), /我自己改的/); assert.ok(houseProse("story").includes(`${reply}\n${contrast}`)); assert.ok(!houseProse("story").includes(OLD));
     assert.equal(houseProse("diary").includes("使用者可以拒絕、沉默"), false, "日記照樣只帶前半");
+    saveProse("common", before.replace(OLD, LAST)); assert.ok(houseProse("story").includes(contrast), "上一版也換"); assert.ok(!houseProse("story").includes(LAST));
     saveProse("common", before.replace(OLD, `${OLD.slice(0, -1)}，我改過。`));
     assert.ok(houseProse("story").includes("我改過。")); assert.ok(!houseProse("story").includes(reply));
     saveProse("common", PROSE_DEFAULTS.common.replace(`${reply}\n`, ""));
@@ -80,7 +92,7 @@ test("長文：第一句不下結論、不宣誓收尾、動作只留有用的�
 test("線下和劇情：開頭不重播她的動作和話，切入點也不叫他接著重寫；筆法不再要他逐步交代", () => {
   const story = bridge.buildStoryTurnReminder({ charName: "阿澈", userName: "小滿", allowInner: true, length: { minChars: 800, maxChars: 1500 } });
   const offline = bridge.buildOfflineTurnReminder({ charName: "阿澈", userName: "小滿", novel: true });
-  for (const text of [story, offline]) assert.equal(times(text, "禁止在開頭重播小滿剛做的動作、剛說的話，內心戲也禁止再翻譯一遍"), 1);
+  for (const text of [story, offline]) assert.equal(times(text, "禁止重播小滿剛做的動作、剛說的話，內心戲也禁止再翻譯一遍"), 1);
   assert.doesNotMatch(bridge.buildOfflineTurnReminder({ charName: "阿澈", userName: "小滿", novel: true, userAbsent: true }), /重播/);
   assert.doesNotMatch(bridge.OFFLINE_FOCUS_HINTS.join(), /一個動作接起/);
   for (const text of [one(["chat", "offline"]), group(["group_chat", "offline"]), one(["story"]), strategyNarrationRules({ character: { name: "阿澈" }, userName: "小滿" } as never).join()]) assert.doesNotMatch(text, /先寫清楚(?:他|誰)做了什麼/);
@@ -88,11 +100,53 @@ test("線下和劇情：開頭不重播她的動作和話，切入點也不叫�
   assert.match(one(["chat", "offline"]), /1000 字左右是起點，不是上限/, "篇幅沒動");
 });
 
-test("聊天：不宣誓收尾、吵架不突然講道理、過去的日子不一律說昨天", () => {
-  for (const text of [one(["chat", "text"]), group(["group_chat", "text"])]) assert.equal(times(text, "禁止習慣性用表態、承諾、宣誓收尾"), 1);
-  assert.match(CONFLICT_ANCHOR_LINE, /禁止突然講道理、像諮商師分析雙方，或一秒變溫柔[\s\S]*不要連發認錯[\s\S]*不要卑微討好/);
-  assert.doesNotMatch(CONFLICT_ANCHOR_LINE, /看法、講道理/);
-  assert.equal(todayLines({ now: new Date("2026-12-29T04:00:00Z"), userTimeZone: "Asia/Taipei", userName: "小滿" }).filter(line => line.includes("禁止一律說昨天")).length, 1);
+test("線上聊天那一份：私聊、主動、通話、群聊、圍觀都送、只送一次；長文和其他 App 沒有；散在別處的同義規則沒有第二份", () => {
+  for (const tags of [["chat", "text"], ["chat", "text", "followup"], ["chat", "text", "proactive_wake"], ["chat", "voice"], ["chat", "video"]]) assert.equal(times(one(tags), CHAT_TALK_RULES), 1, tags.join("/"));
+  for (const tags of [["group_chat", "text"], ["group_chat", "voice"], ["group_chat", "video"], ["group_chat", "spectator"]]) assert.equal(times(group(tags), CHAT_TALK_RULES), 1, tags.join("/"));
+  for (const tags of [...LONG, ["moments", "comment"], ["checkphone"], ["calendar"]]) assert.equal(times(one(tags), CHAT_TALK_RULES), 0, tags.join("/"));
+  assert.equal(times(group(["group_chat", "offline"]), CHAT_TALK_RULES), 0);
+  for (const text of [one(["chat", "text"]), group(["group_chat", "text"])]) for (const rule of ["禁止習慣性用表態、承諾、宣誓收尾", "客服口吻", "這筆帳我記下了", "不是……而是……", "禁止一律說成昨天"]) assert.equal(times(text, rule), 1, rule);
+  assert.match(CONFLICT_ANCHOR_LINE, /不要連發認錯[\s\S]*不要卑微討好/); assert.doesNotMatch(CONFLICT_ANCHOR_LINE, /講道理/);
+  // 每一條都要有「禁止」，也都不是整句台詞
+  for (const line of CHAT_TALK_RULES.split("\n").slice(1)) assert.match(line, /禁止/);
+  assert.doesNotMatch([CHAT_TALK_RULES, ...CHAT_TURN_LINES, ...LONG_TURN_LINES].join(), /「[^「」]{16,}」/);
+});
+
+test("每輪最後那段：私聊、主動、通話、線下、群聊、群聊線下、劇情都有，各一次；關掉、改過文風或綁書照樣送", async () => {
+  const { id, sid } = newChar({ name: "阿澈" }), session = chat.loadChatSessions().find(item => item.id === sid)!;
+  const at = (i: number) => new Date(Date.now() - (9 - i) * 60_000).toISOString();
+  const talk = ["在嗎", "在", "吃了沒"].map((content, i) => ({ id: `m${i}`, sessionId: sid, role: i % 2 ? "assistant" : "user", content, status: "sent", createdAt: at(i) }));
+  const priv = async (options: object) => (await buildChatPromptMessages(session, talk as never, { noLiveLocation: true, ...options } as never)).llmMessages;
+  const last = (messages: ReadonlyArray<{ content: unknown }>, lines: readonly string[]) => { assert.equal(times(textOf(messages), lines.join("\n")), 1); return textOf(messages).length - textOf(messages).indexOf(lines[2]); };
+  for (const [name, options] of [["私聊", { appTags: ["chat", "text"] }], ["追發", { appTags: ["chat", "text", "followup"], followUpCount: 1 }], ["通話", { appTags: ["chat", "voice"] }]] as const) assert.ok(last(await priv(options), CHAT_TURN_LINES) < 1000, name);
+  const gid = chat.createGroupSession("港口群", [id]).id, group = chat.loadChatSessions().find(item => item.id === gid)!;
+  const real = globalThis.fetch; let sent: { content: unknown }[] = [];
+  globalThis.fetch = (async (url: string, init: { body: string }) => { if (!sent.length) sent = JSON.parse(init.body).messages; return real(url, init as never); }) as never;
+  const catching = async (go: () => Promise<unknown>) => { sent = []; setModel(() => "[阿澈]: 好"); await go().catch(() => undefined); return sent; };
+  const inGroup = talk.map(m => ({ ...m, sessionId: gid })) as never;
+  const rows = talk.map(m => ({ id: m.id, sessionId: "st", role: m.role, rawContent: m.content, createdAt: m.createdAt })) as never;
+  const settings = chat.loadChatAppSettings();
+  try {
+    for (const spectator of [false, true]) for (const kind of ["text", "voice"]) assert.ok(last(await catching(() => generateGroupRawCompletion({ ...group, isSpectator: spectator }, inGroup, { appTags: ["group_chat", kind] } as never)), CHAT_TURN_LINES) < 1000, `群聊${kind}`);
+    for (const change of [() => {}, () => chat.saveChatAppSettings({ ...settings, houseProse: false } as never), () => { chat.saveChatAppSettings(settings); saveProse("common", ""); saveProse("fiction", "我自己的"); }]) {
+      change();
+      assert.ok(last(await priv({ appTags: ["chat", "offline"] }), LONG_TURN_LINES) < 1100, "線下");
+      assert.ok(last(await catching(() => generateGroupOfflineChatCompletion(group, inGroup)), LONG_TURN_LINES) < 1100, "群聊線下");
+      assert.ok(last((await previewStoryPromptPayload(id, rows)).messages, LONG_TURN_LINES) < 1100, "劇情");
+    }
+  } finally { globalThis.fetch = real; chat.saveChatAppSettings(settings); saveProse("common", null); saveProse("fiction", null); }
+});
+
+test("長文：每個毛病自己一條，綁了文風世界書補得到；日記、信、專訪不送當面對話那兩條；夢境不送「外面的事進來」", () => {
+  const rules = ["禁止先否定再翻轉的句子", "禁止拿倒是、反倒、偏偏、居然硬做轉折", "禁止用現成的身體反應起筆", "禁止用好不好、行不行收尾", "禁止套霸總、高冷、深情的通用樣板", "同一層意思換句話講好幾遍", "或顯得複雜，替角色添加"];
+  for (const tags of LONG) for (const books of [[], BOOK]) {
+    const text = one(tags, books), alone = /diary|interview/.test(tags[0]), where = `${tags.join("/")} ${books.length}`;
+    for (const rule of rules) assert.equal(times(text, rule), 1, `${where} ${rule}`);
+    for (const rule of ["對白禁止像說明書", "逼人承認"]) assert.equal(times(text, rule), alone ? 0 : 1, `${where} ${rule}`);
+    assert.equal(times(text, "發生過的事禁止當成沒發生"), tags[0] === "cocreate" ? 0 : 1, where);
+  }
+  for (const books of [[], BOOK]) { assert.match(houseProse("story", books), /原地打轉時[^\n]*禁止固定隔幾輪來一次/); assert.doesNotMatch(houseProse("dream", books), /原地打轉時/); assert.doesNotMatch(houseProse("first", books), /逼人承認/); }
+  assert.equal(times(one(["chat", "offline"]), "輕輕、微微、故意"), 1, "收進內建文風後，線下格式那條不再重複");
 });
 
 test("按過「加進去」的、存著出廠小說筆法的：送出時換成現在的，認得出也拿得掉；自己改過的不動", () => {
