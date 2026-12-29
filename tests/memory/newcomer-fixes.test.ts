@@ -128,7 +128,7 @@ test("同名視窗三個選項各有一句，角色和世界書各說各的；�
     const hook = dialogs.out.useBatchImportUi; let ui: Rec = {};
     dialogs.out.useBatchImportUi = () => { ui = hook("角色", hints); return ui.dialogs; };
     dialogs.render(); void ui.askConflict({ fileName: "a.json", itemName: "甲" });
-    const lines = dialogs.render().filter(node => node.type === "li").map(node => [node.props.children].flat().join(""));
+    const lines = dialogs.render().filter(node => node.type === "li").map(node => [node.props.children].flat().map((part: any) => part.props.children).join("："));
     assert.deepEqual(lines, ["略過：甲句", "另存一份：乙句", "覆蓋：丙句"]);
     for (const [file, said] of [["components/phone-character-app.tsx", /舊的留在歷史版本/], ["components/settings/worldbook-manager.tsx", /舊內容不會留/]] as const) {
         const text = readFileSync(file, "utf8"); assert.match(text, said); for (const key of Object.keys(hints)) assert.match(text, new RegExp(`${key}: "`));

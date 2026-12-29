@@ -1225,12 +1225,13 @@ function CharListView({
           added.forEach(id => moveCharacterToWorld(id, currentWorldId));
         }
       }
-      // 卡裡帶的世界書：建立（同名同內容沿用、同名不同內容另存）並綁回角色，不覆蓋既有世界書
+      // 卡裡帶的世界書：建立（同名同內容沿用、同名不同內容另存）並綁回角色，不改既有世界書；覆蓋角色時把他勾著的同名舊書換下來
       let booksCreated = 0;
       let booksReused = 0;
       for (const item of bookRestores) {
         try {
-          const res = restoreCharacterWorldBooks(item.id, item.books, createWorldBook);
+          const res = restoreCharacterWorldBooks(item.id, item.books, createWorldBook, item.row.outcome === "overwrite");
+          if (res.replaced.length > 0) addNote(item.row, `換下了 ${res.replaced.length} 本舊的世界書，還留在世界書裡`);
           booksCreated += res.created;
           booksReused += res.reused;
         } catch (e) {

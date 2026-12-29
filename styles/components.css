@@ -138,6 +138,31 @@
   white-space: nowrap;
 }
 
+/* 匯入同名、匯入結果：字跟檔名那行一樣大；選項名稱一欄、說明一欄 */
+.modal-dialog :is(.batch-choices, .batch-apply-all, .batch-results) { font-size: calc(12.6px * var(--app-text-scale, 1)); line-height: 1.5; color: var(--c-text); }
+.char-app .modal-dialog :is(.batch-choices, .batch-apply-all, .batch-results) { font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.6; }
+.batch-choices { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; text-align: left; }
+.batch-choices li { display: contents; }
+.batch-choices li > span:first-child { color: var(--c-text-title); }
+.batch-apply-all { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-top: 4px; }
+.batch-results { max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.batch-results li { overflow-wrap: anywhere; }
+
+/* 勾選框：跟設定、角色（.wt-paper）同一種，不露出手機內建的。勾起來的顏色用 --check-on 換 */
+:is(.char-app .modal-dialog, .char-delete-memories, .chat-forget-option, .chat-generated-image-prompt-check, .feed-post-edit-check, .cocreate-checkbox-field, .cp-black-market-studio-check, .diary-entry-toggle-row, .chat-plugin-settings-section, .theme-motion, .ac-switch) input[type="checkbox"],
+input[type="checkbox"].float-check.float-check {
+  -webkit-appearance: none; appearance: none; flex: none; width: 18px; height: 18px; padding: 0;
+  border: 1px solid color-mix(in srgb, currentColor 80%, transparent); border-radius: 5px; background: transparent center / 13px no-repeat;
+}
+:is(.char-app .modal-dialog, .char-delete-memories, .chat-forget-option, .chat-generated-image-prompt-check, .feed-post-edit-check, .cocreate-checkbox-field, .cp-black-market-studio-check, .diary-entry-toggle-row, .chat-plugin-settings-section, .theme-motion, .ac-switch) input[type="checkbox"]:checked,
+input[type="checkbox"].float-check.float-check:checked {
+  background-color: var(--check-on, #c9d8f8);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2314203c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.4 6.4 5 8.9 9.7 3.5'/%3E%3C/svg%3E");
+}
+.chat-forget-option { --check-on: #eda676; }
+.cocreate-checkbox-field { --check-on: color-mix(in srgb, var(--cc-switch) 45%, #fff); }
+.cp-black-market-studio-check { --check-on: var(--bm-red); }
+
 /* 世界書列表的標題列：窄螢幕縮小留白，字不折行 */
 .wb-list-head > *, .wb-list-head button { white-space: nowrap; }
 @media (max-width: 359px) {

@@ -2,7 +2,7 @@
 // 角色卡連同掛載的世界書一起匯出／匯入。
 // 匯出：把這個角色自己綁的世界書（角色預設＋各 App 專屬）整本放進卡的 worldBooks 欄位，記下綁在哪裡。
 // 匯入：逐本建立世界書再綁回角色；同名且內容、開關都一樣就沿用既有那本，不一樣就另存「名稱（2）」，
-// 既有的世界書與綁定一律不覆蓋、不刪除。沒有 worldBooks 欄位的舊卡照舊匯入。
+// 既有的世界書一律不改、不刪除。覆蓋舊角色時，這個角色勾著的同名舊書換成卡裡這本（舊書留在世界書裡，別人的勾選不動）。沒有 worldBooks 欄位的舊卡照舊匯入。
 
 import { uniqueCopyName, normalizeImportName } from "./batch-import";
 import {
@@ -132,7 +132,10 @@ function entriesSignature(entries: WorldBookEntry[]): string {
     ]));
 }
 
-export type RestoreWorldBooksResult = { created: number; reused: number; bookIds: string[] };
+/** replaced：覆蓋時從這個角色身上換下來的舊書 */
+export type RestoreWorldBooksResult = { created: number; reused: number; bookIds: string[]; replaced: string[] };
+
+const withoutCopyNumber = (name: string) => normalizeImportName(name.replace(/（\d+）\s*$/, ""));
 
 /**
  * 把卡裡的世界書建立起來並綁回角色。純資料版本：傳入現況，回傳新現況，不碰儲存。
@@ -145,9 +148,12 @@ export function planRestoreCharacterWorldBooks(
     config: BindingConfig,
     makeBook: (name: string) => WorldBookConfig,
     groups: WorldBookGroup[] = loadWorldBookGroups(),
+    /** 覆蓋舊角色：同名的舊書換成卡裡這本，不然新舊兩本會一起送 */
+    replaceOld = false,
 ): { books: WorldBookConfig[]; config: BindingConfig; result: RestoreWorldBooksResult } {
     const nextBooks = [...books];
-    const result: RestoreWorldBooksResult = { created: 0, reused: 0, bookIds: [] };
+    const result: RestoreWorldBooksResult = { created: 0, reused: 0, bookIds: [], replaced: [] };
+    const newFor = new Map<string, string>();
     const defaultsAdd: string[] = [];
     const appAdd = new Map<string, Array<{ id: string; order: number }>>();
     const appendApps = new Set<string>();
@@ -162,7 +168,7 @@ export function planRestoreCharacterWorldBooks(
         const key = normalizeImportName(card.name);
         const sig = entriesSignature(card.entries);
         // 「名稱（2）」也算同名：之前因為開關不同另存的那本，再匯入時才認得回來
-        const matches = nextBooks.filter(b => [b.name, b.name.replace(/（\d+）\s*$/, "")].some(n => normalizeImportName(n) === key) && entriesSignature(b.entries) === sig);
+        const matches = nextBooks.filter(b => [normalizeImportName(b.name), withoutCopyNumber(b.name)].includes(key) && entriesSignature(b.entries) === sig);
         const same = matches.find(b => alreadyBound(b.id, card.bind))
             ?? matches.find(b => isWorldBookActive(b, groups) === (card.enabled !== false));
         let id: string;
@@ -180,6 +186,7 @@ export function planRestoreCharacterWorldBooks(
             result.created++;
         }
         result.bookIds.push(id);
+        if (!newFor.has(key)) newFor.set(key, id);
         if (card.bind.defaults) defaultsAdd.push(id);
         for (const appId of card.bind.apps) appAdd.set(appId, [...(appAdd.get(appId) ?? []), { id, order: card.bind.order?.[appId] ?? Number.MAX_SAFE_INTEGER }]);
         for (const appId of card.bind.appendApps ?? []) appendApps.add(appId);
@@ -193,7 +200,24 @@ export function planRestoreCharacterWorldBooks(
     };
     const bindings = [...config.characterBindings];
     const idx = bindings.findIndex(b => b.characterId === characterId);
-    const base: CharacterBinding = idx >= 0 ? bindings[idx] : { characterId, defaults: {}, appOverrides: {} };
+    let base: CharacterBinding = idx >= 0 ? bindings[idx] : { characterId, defaults: {}, appOverrides: {} };
+    if (replaceOld) {
+        // 卡裡自己就有「名稱（2）」時，那是另一本，不當成「名稱」的舊版
+        const swap = (id: string): string => {
+            const old = result.bookIds.includes(id) ? undefined : books.find(b => b.id === id);
+            const next = old && (newFor.get(normalizeImportName(old.name)) ?? newFor.get(withoutCopyNumber(old.name)));
+            if (!next) return id;
+            if (!result.replaced.includes(id)) result.replaced.push(id);
+            return next;
+        };
+        // 原地換：舊書勾在哪些地方、排第幾，新書就在那裡
+        const swapSlot = (slot: BindingSlot): BindingSlot => slot?.worldBookIds ? { ...slot, worldBookIds: [...new Set(slot.worldBookIds.map(swap))] } : slot;
+        base = {
+            ...base,
+            defaults: swapSlot(base.defaults),
+            ...(base.appOverrides ? { appOverrides: Object.fromEntries(Object.entries(base.appOverrides).map(([appId, slot]) => [appId, swapSlot(slot)])) } : {}),
+        };
+    }
     const defaults: BindingSlot = { ...base.defaults };
     if (defaultsAdd.length > 0) defaults.worldBookIds = merge(defaults.worldBookIds, defaultsAdd);
     const appOverrides = { ...(base.appOverrides ?? {}) };
@@ -219,9 +243,10 @@ export function restoreCharacterWorldBooks(
     characterId: string,
     cardBooks: CardWorldBook[],
     makeBook: (name: string) => WorldBookConfig,
+    replaceOld = false,
 ): RestoreWorldBooksResult {
-    if (cardBooks.length === 0) return { created: 0, reused: 0, bookIds: [] };
-    const plan = planRestoreCharacterWorldBooks(characterId, cardBooks, loadWorldBooks(), loadBindingConfig(), makeBook);
+    if (cardBooks.length === 0) return { created: 0, reused: 0, bookIds: [], replaced: [] };
+    const plan = planRestoreCharacterWorldBooks(characterId, cardBooks, loadWorldBooks(), loadBindingConfig(), makeBook, undefined, replaceOld);
     if (plan.result.created > 0) saveWorldBooks(plan.books);
     if (plan.result.bookIds.length > 0) saveBindingConfig(plan.config);
     return plan.result;

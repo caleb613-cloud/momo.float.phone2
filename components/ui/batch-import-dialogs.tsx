@@ -68,13 +68,13 @@ export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, str
                   {conflict.req.candidates.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </select>
               )}
-              <ul style={{ margin: "12px 0 0", padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4, textAlign: "left" }}>
+              <ul className="batch-choices">
                 {([["skip", "略過"], ["copy", "另存一份"], ["overwrite", "覆蓋"]] as const).map(([choice, label]) => (
-                  <li key={choice} style={{ textWrap: "pretty" }}>{label}：{hints[choice]}</li>
+                  <li key={choice}><span>{label}</span><span>{hints[choice]}</span></li>
                 ))}
               </ul>
-              {overwriteNote && <p style={{ marginTop: 12, whiteSpace: "pre-line", textWrap: "pretty" }}>{overwriteNote}</p>}
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, justifyContent: "center" }}>
+              {overwriteNote && <p style={{ marginTop: 12, whiteSpace: "pre-line", textWrap: "wrap" }}>{overwriteNote}</p>}
+              <label className="batch-apply-all">
                 <input
                   type="checkbox"
                   checked={applyAll}
@@ -99,9 +99,9 @@ export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, str
             </div>
             <div className="modal-body" data-ui="modal-body" style={{ textAlign: "left", width: "100%" }}>
               <p style={{ marginBottom: 8 }}>{summarizeBatch(results)}</p>
-              <ul style={{ maxHeight: "40vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
+              <ul className="batch-results">
                 {results.map((r, i) => (
-                  <li key={i} style={{ wordBreak: "break-all", fontSize: 13 }}>
+                  <li key={i}>
                     <strong data-outcome={r.outcome satisfies BatchOutcome}>{BATCH_OUTCOME_LABEL[r.outcome]}</strong>
                     {"　"}{r.file}
                     {r.name && r.name !== r.file ? `（${r.name}）` : ""}

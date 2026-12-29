@@ -848,7 +848,7 @@ export function MixMaterialEditor({ kind, initial, onSave, onCancel }: EditorPro
                 <>
                     <Field label="執行方式">
                         <label className="flex items-center gap-3 rounded-[14px] bg-black/[0.03] px-3 py-2.5">
-                            <input type="checkbox" checked={trusted} onChange={(e) => setTrusted(e.target.checked)} />
+                            <input type="checkbox" className="float-check" checked={trusted} onChange={(e) => setTrusted(e.target.checked)} />
                             <span className="menu-label flex-1">信任模式：程式碼直接在對局頁面裡執行</span>
                         </label>
                         <div className="mix-form-note">

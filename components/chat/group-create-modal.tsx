@@ -151,7 +151,7 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                                 type="checkbox"
                                 checked={isSpectator}
                                 onChange={e => setIsSpectator(e.target.checked)}
-                                className="mt-[3px] shrink-0"
+                                className="float-check mt-[1px] shrink-0"
                             />
                             <span className="ts-13 text-[var(--c-text)]">
                                 圍觀模式：我不加入群聊
