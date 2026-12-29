@@ -40,6 +40,7 @@ import {
   bridgeConnection,
   completeBridgeFeed,
   getBridgeRuleLastRunAt,
+  loadBridgeFeed,
   loadBridgeRules,
   loadBridgeSettings,
   loadBridgeShortcutActions,
@@ -372,6 +373,10 @@ export async function applyServerBridgeEntry(meta: {
     actionNotes.push("寫入聊天（服務端觸發）");
   }
 
+  // 上次補做完、還沒跟雲端回報就關掉的，會再送來一次：不重做
+  const replayed = meta.ruleId || "-";
+  if (meta.item?.id && loadBridgeFeed().some(entry => entry.id === item.id && entry.replayed === replayed)) return { sessionId };
+
   // 非聊天動作補執行：僅對服務端真正執行過的條目重放（冷卻/無規則的存檔條不補），
   // 規則已刪則跳過
   const rule = meta.executed && meta.ruleId ? loadBridgeRules().find(r => r.id === meta.ruleId) : undefined;
@@ -413,6 +418,7 @@ export async function applyServerBridgeEntry(meta: {
     rules: rule ? [rule.name] : meta.ruleName ? [meta.ruleName] : [],
     actions: meta.feedNote ? [meta.feedNote, ...actionNotes] : actionNotes,
     receivedAt: new Date().toISOString(),
+    replayed,
   });
   return { sessionId };
 }

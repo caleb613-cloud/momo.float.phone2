@@ -218,11 +218,10 @@ async function consumeServerOutboxPass(options?: ConsumeOptions): Promise<void> 
                         if (entry.raw_text.trim() && replySessionId) {
                             const responseBatchId = typeof bridgeMeta.screenChatResponseBatchId === "string"
                                 ? bridgeMeta.screenChatResponseBatchId
-                                : undefined;
+                                // 跟一般回覆一樣記著雲端編號：上次沒回報到就關掉，重開不再多一則
+                                : `outbox_${entry.id}`;
                             const existing = loadChatMessages(replySessionId);
-                            const alreadyImported = Boolean(
-                                responseBatchId && existing.some(message => message.responseBatchId === responseBatchId),
-                            );
+                            const alreadyImported = existing.some(message => message.responseBatchId === responseBatchId);
                             if (!alreadyImported) {
                                 let text = stripHallucinatedTimestamps(entry.raw_text.trim());
                                 const regexes = Array.isArray(replyMeta?.regexes) ? replyMeta.regexes : [];

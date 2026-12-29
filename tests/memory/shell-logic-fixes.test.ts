@@ -54,6 +54,7 @@ function world(rows: Row[], options: { messages?: Message[]; noAck?: boolean; no
                 return { hasVisible: false, newCount: 1 };
             },
         },
+        "./reality-bridge/engine": { applyServerBridgeEntry: async () => ({ sessionId: "A" }) },
         "./chat-memory-settle": { settleSessionMemory() {} },
         "./timed-wake-storage": { removeTimedWakeSchedule() {} },
     }, {
@@ -202,4 +203,11 @@ test("一般的自拍、合照、同框、單人照判斷不變", () => {
         ["鏡頭裡只有林澄的背影", "b"],
         ["只有周遠陪著林澄散步", "a,b"],
     ]) assert.equal(cast(description), expected, description);
+});
+
+test("現實橋由雲端代回的那則：沒回報到就關掉，重開再拉只有一則", async () => {
+    const rows = [row("回你了", "A", { kind: "bridge", reply: { sessionId: "A" } })], messages: Message[] = [];
+    await world(rows, { messages, noAck: true }).consume();
+    await world(rows, { messages }).consume();
+    assert.deepEqual(messages.map(m => m.content), ["回你了"]);
 });
