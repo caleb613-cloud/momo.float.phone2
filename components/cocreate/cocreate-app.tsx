@@ -1332,7 +1332,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     persistSession(deleteCoCreateChapter(session, chapter.id, { toolName: "手動刪除章節", summary: `刪除：第 ${chapter.num} 章《${chapter.title}》。` }));
     if (session.messages.some((message) => message.id === editingUserMessageId && getMessageChapterId(message) === chapter.id)) dropMessageEdit();
     setChapterDeleteTargetId(null);
-    setStatus(`已刪除第 ${chapter.num} 章，章節序號已重排。到「最近修訂」可以復原。`);
+    setStatus(`已刪除第 ${chapter.num} 章，章節序號已重排。`);
   }
 
   function createManualChapter(): void {
