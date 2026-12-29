@@ -139,9 +139,9 @@
 }
 
 /* 匯入同名、匯入結果：字跟檔名那行一樣大；選項名稱一欄、說明一欄 */
-.modal-dialog :is(.batch-choices, .batch-apply-all, .batch-results) { font-size: calc(12.6px * var(--app-text-scale, 1)); line-height: 1.5; color: var(--c-text); }
-.char-app .modal-dialog :is(.batch-choices, .batch-apply-all, .batch-results) { font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.6; }
-.batch-choices { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; text-align: left; }
+.modal-dialog .batch-body :is(p, .batch-choices, .batch-apply-all, .batch-results) { font-size: calc(12.6px * var(--app-text-scale, 1)); line-height: 1.5; color: var(--c-text); }
+.char-app .modal-dialog .batch-body.modal-body :is(p, .batch-choices, .batch-apply-all, .batch-results) { font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.6; }
+.batch-choices { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; text-align: left; }
 .batch-choices li { display: contents; }
 .batch-choices li > span:first-child { color: var(--c-text-title); }
 .batch-apply-all { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-top: 4px; }
