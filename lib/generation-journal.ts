@@ -28,7 +28,7 @@ export type GenerationJournalEntry = {
     /** 他自己主動傳的（追問、定時）：一個字都沒收到就不用提 */
     background?: boolean;
     /** 整輪收完才開始一則則出現的（追發、主動傳）：這幾則是哪一批、誰說的 */
-    batch?: { id: string; senderCharacterId?: string; senderName?: string; followUpIndex?: number };
+    batch?: { id: string; senderCharacterId?: string; senderName?: string; followUpIndex?: number; proactiveId?: string };
 };
 
 type LiveJournal = { entry: GenerationJournalEntry; dirty: boolean; wroteAt: number };

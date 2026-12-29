@@ -401,7 +401,7 @@ async function saveBackgroundCompletionRounds(
     currentCount: number,
     followUpIndex: number | undefined,
     contextMessages: ChatMessage[],
-    options?: { senderCharacterId?: string; senderName?: string; silent?: boolean; wordsOnly?: boolean },
+    options?: { senderCharacterId?: string; senderName?: string; silent?: boolean; wordsOnly?: boolean; proactiveId?: string },
 ): Promise<{ hasVisible: boolean; newCount: number; stateValues: StateValue[] }> {
     let hasVisible = false;
     let newCount = currentCount;
@@ -409,7 +409,7 @@ async function saveBackgroundCompletionRounds(
     // 全部先寫下來再開始出現：等到一半被關掉，後面幾輪也接得回來
     const batches = rounds.map(round => {
         const responseBatchId = round.responseBatchId || createResponseBatchId();
-        return { responseBatchId, kept: options?.silent ? undefined : keepReceivedReply(sessionId, round.text, { id: responseBatchId, senderCharacterId: options?.senderCharacterId, senderName: options?.senderName, followUpIndex }) };
+        return { responseBatchId, kept: options?.silent ? undefined : keepReceivedReply(sessionId, round.text, { id: responseBatchId, senderCharacterId: options?.senderCharacterId, senderName: options?.senderName, followUpIndex, ...(options?.proactiveId ? { proactiveId: options.proactiveId } : {}) }) };
     });
     for (const [index, round] of rounds.entries()) {
         const result = await parseAndSaveResponse(
@@ -774,6 +774,7 @@ async function fireIdleReconnect(rule: IdleReconnectRule, lastUserAt: number) {
             0,
             undefined,
             latestMessages,
+            { proactiveId: createResponseBatchId() },
         );
         markIdleReconnectFired(rule.id, Date.now());
         recordBackgroundSuccess(idleRetryKey(rule.id, lastUserAt));
@@ -843,6 +844,7 @@ async function fireTimedWake(sched: TimedWakeSchedule) {
             0,
             undefined,
             latestMessages,
+            { proactiveId: createResponseBatchId() },
         );
         console.log(`[TimedWake] Result: hasVisible=${hasVisible}`);
 
@@ -1141,6 +1143,8 @@ export async function parseAndSaveResponse(
         senderCharacterId?: string;
         senderName?: string;
         silent?: boolean;
+        /** 他先開口的那一次（見 ChatMessage.proactiveId） */
+        proactiveId?: string;
         /** 只留打字的：照片會再用一次生圖，來電要她接 */
         wordsOnly?: boolean;
         responseBatchId?: string;
@@ -1263,6 +1267,7 @@ export async function parseAndSaveResponse(
                 stateValues: stateValues.length > 0 ? stateValues : undefined,
                 freshStateValues,
                 ...(followUpIndex ? { followUpIndex } : {}),
+                ...(options?.proactiveId ? { proactiveId: options.proactiveId } : {}),
             });
         }
         if (shortcutMarker) {
@@ -1294,7 +1299,7 @@ export async function parseAndSaveResponse(
 
     // 一則則出現：還沒出現的不存，清單、搜尋、未讀和通知才不會先洩漏；整段的字先寫在底稿裡
     const silent = options?.silent === true;
-    const kept = silent ? undefined : options?.kept ?? keepReceivedReply(sessionId, rawText, { id: responseBatchId, senderCharacterId: options?.senderCharacterId, senderName: options?.senderName, followUpIndex });
+    const kept = silent ? undefined : options?.kept ?? keepReceivedReply(sessionId, rawText, { id: responseBatchId, senderCharacterId: options?.senderCharacterId, senderName: options?.senderName, followUpIndex, ...(options?.proactiveId ? { proactiveId: options.proactiveId } : {}) });
     const imageReplacementTasks: Promise<unknown>[] = [];
     let metaIdx = filteredParts.findIndex(canCarryFollowUpPanel);
     if (metaIdx === -1 && (statusPanel || innerMonologue || reasoningText || stateValues.length > 0)) {
@@ -1362,6 +1367,7 @@ export async function parseAndSaveResponse(
             senderCharacterId: options?.senderCharacterId,
             senderName: options?.senderName,
             ...(followUpIndex ? { followUpIndex } : {}),
+            ...(options?.proactiveId ? { proactiveId: options.proactiveId } : {}),
         });
         if (isPendingChatGeneratedImageMessage(saved)) {
             imageReplacementTasks.push(

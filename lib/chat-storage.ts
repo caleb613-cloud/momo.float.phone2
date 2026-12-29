@@ -318,6 +318,8 @@ export type ChatMessage = {
     // [] = 本輪明確沒輸出（內心卡片不顯示狀態面板）。stateValues 仍存合併快照供狀態鏈讀取。
     freshStateValues?: StateValue[];
     followUpIndex?: number; // which follow-up round produced this message (1 = first follow-up)
+    /** 他先開口的那一次（固定時間、冷場重連、稍後聯絡）：同一次的每則都一樣。追發看 followUpIndex；沒有就是不知道，舊訊息不補 */
+    proactiveId?: string;
     nativeToolCalls?: NativeToolCallRecord[]; // assistant native function/tool calls for prompt replay
     nativeToolResult?: NativeToolResultRecord; // tool result paired with an assistant native tool call
     nativeToolReasoning?: string; // provider reasoning content required by some tool APIs
@@ -2743,6 +2745,7 @@ export function replaceMessageWithParts(
             stateValues: i === 0 ? original.stateValues : undefined,
             freshStateValues: i === 0 ? original.freshStateValues : undefined,
             followUpIndex: original.followUpIndex,
+            ...(original.proactiveId ? { proactiveId: original.proactiveId } : {}),
             senderCharacterId: original.senderCharacterId,
             senderName: original.senderName,
         };
@@ -2816,6 +2819,7 @@ export function replaceResponseBatchWithParts(
         stateValues: index === (options?.metaPartIndex ?? 0) ? options?.stateValues : undefined,
         freshStateValues: index === (options?.metaPartIndex ?? 0) ? options?.freshStateValues : undefined,
         followUpIndex: firstMessage.followUpIndex,
+        ...(firstMessage.proactiveId ? { proactiveId: firstMessage.proactiveId } : {}),
         senderCharacterId: firstMessage.senderCharacterId,
         senderName: firstMessage.senderName,
     }));
@@ -2938,6 +2942,7 @@ export function replaceGroupResponseRound(
         stateValues: msg.stateValues,
         freshStateValues: msg.freshStateValues,
         followUpIndex: firstMessage.followUpIndex,
+        ...(firstMessage.proactiveId ? { proactiveId: firstMessage.proactiveId } : {}),
         senderCharacterId: msg.senderCharacterId,
         senderName: msg.senderName,
     }));
