@@ -426,7 +426,8 @@ export function InterviewMagazineApp({ onClose }: Props) {
   useEffect(() => () => keepRecordingRef.current(true), []);
   // 還沒送出的字停手一下才存，不是每打一個字都存
   useEffect(() => {
-    if (!userInput) return;
+    // 存過又整個刪掉的也要存，不然下次打開舊的字又回來
+    if (!userInput && !savedInputRef.current) return;
     const timer = window.setTimeout(() => keepRecordingRef.current(), 800);
     return () => window.clearTimeout(timer);
   }, [userInput]);

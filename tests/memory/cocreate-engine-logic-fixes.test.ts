@@ -105,3 +105,21 @@ test("總結對話：署名照當時寫的人，空白那則不算", async () =>
     const out = await e.generateCoCreateSessionMemory(r.v);
     assert.equal(out!.messageCount, 2); assert.ok(r.sent().includes("[原名] 聊聊")); assert.ok(r.sent().includes("[舊搭檔] 走到碼頭"));
 });
+
+test("查記憶的時候收回的私聊：不送出去；只送一次", async () => {
+    const chat = await import("../../lib/chat-storage");
+    const r = rig();
+    const sid = `s_${r.c.id}`;
+    chat.saveChatSessions([{ id: sid, contactId: r.c.id, isGroup: false, unreadCount: 0, isPinned: false, updatedAt: "" } as any]);
+    chat.pushChatMessage({ sessionId: sid, role: "user", content: "先別說的祕密" });
+    await e.generateCoCreateReply(r.v, "write");
+    assert.ok(r.sent().includes("先別說的祕密"), "沒收回的照樣帶");
+    const message = chat.loadChatMessages(sid)[0], before = r.calls.length;
+    const writing = e.generateCoCreateReply(r.v, "write");
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    assert.equal(r.calls.length, before);
+    chat.retractChatMessage(message.id);
+    await writing;
+    assert.equal(r.calls.length, before + 1);
+    assert.ok(!r.sent().includes("先別說的祕密"));
+});

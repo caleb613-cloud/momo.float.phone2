@@ -589,22 +589,27 @@ export async function generateCoCreateReply(
   const projectContext = buildProjectContext(workingSession, mode, options?.replaced);
   const currentChapter = formatCurrentChapterForPrompt(workingSession, mode);
   const memConfig = loadMemoryConfig();
-  const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(
+  const readRecent = () => prepareShortTermContext(
     runtime.character.id,
     COCREATE_APP_ID,
     { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions, maxOtherEvents: COCREATE_OTHER_EVENTS, excludeEvents: staleCoCreateEvents(workingSession, loadCoCreateProjectionEntries(runtime.character.id), options?.replaced) },
   );
-  const cocreateActivationContext = [
-    wbActivationContext,
+  const activationOf = (recent: ReturnType<typeof readRecent>) => [
+    recent.wbActivationContext,
     projectContext,
     currentChapter,
     history.map((message) => message.content).join("\n"),
   ].filter(Boolean).join("\n");
+  const beforeWait = activationOf(readRecent());
 
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(runtime.character.id, cocreateActivationContext, memConfig, history.length ? { events: history.slice(-6).map(message => message.content) } : undefined).catch(() => null),
+    retrieveMemoriesForPrompt(runtime.character.id, beforeWait, memConfig, history.length ? { events: history.slice(-6).map(message => message.content) } : undefined).catch(() => null),
     retrieveCoreMemoriesForPrompt(runtime.character.id, memConfig).catch(() => null),
   ]);
+  // 想起記憶要等一下：這段時間收回、刪掉的話不能照舊送出去
+  const recent = readRecent();
+  const { recentBlocks, truncatedHistory, unifiedRecentItems } = recent;
+  const cocreateActivationContext = activationOf(recent);
 
   const llmMessages = assemblePromptPayload({
     // 想像類 App：本體角色不套本體規則，改說明這是一起想像的故事

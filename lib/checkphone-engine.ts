@@ -5566,11 +5566,13 @@ function normalizePhotosPayload(payload: unknown): CheckPhonePhotosPayload | nul
     return album.count > 0 && count === 0 ? [] : [{ ...album, count }];
   });
 
+  // 有照片的相簿都留著，不然照片找不到是哪一本；空的才照六本截
+  let room = Math.max(0, 6 - keptAlbums.filter((album) => album.count > 0).length);
   return {
     headerTitle: "相簿",
     headerSubtitle: "最近的碎片",
     featuredPhotoId: featuredPhotoId || undefined,
-    albums: keptAlbums.slice(0, 6),
+    albums: keptAlbums.filter((album) => album.count > 0 || room-- > 0),
     photos: kept,
   };
 }
@@ -7242,8 +7244,8 @@ export function parseShoppingBlockPayload(text: string): PhoneBlockParseResult {
 
 /** 還沒拿到貨的訂單；收完貨、配送完成、只等評價或付款的不算 */
 function isAwaitingDelivery(statusLabel: string): boolean {
-  if (/待(?!評|付)/.test(statusLabel)) return true;
-  return /配送|運輸|收貨/.test(statusLabel) && !/已(?:確認)?收貨|完成|取消|待評/.test(statusLabel);
+  if (/待(?!評|付|退)/.test(statusLabel)) return true;
+  return /配送|運輸|收貨/.test(statusLabel) && !/已(?:確認)?收貨|(?<![未沒])完成|取消|退款|待評/.test(statusLabel);
 }
 
 export function normalizeShoppingPayload(payload: unknown): CheckPhoneShoppingPayload | null {

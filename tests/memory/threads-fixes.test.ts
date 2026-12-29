@@ -152,3 +152,26 @@ test("請角色回覆：刪掉的不送、掃描只看最近幾則、不留半�
     }
     assert.ok(kvGet(AUTH));
 });
+
+test("很久以前中斷留下、看不出是誰的貼文：連了新帳號不當成他的；存著的不刪，抓到新的才換掉", async () => {
+    reset(); write(POSTS, [post("old", "別人的住址")]);
+    proxy(({ action }) => action === "profile" ? { profile: { id: "2", username: "B" } } : action === "posts" ? { posts: [post("new", "新的")] } : { accessToken: "B", expiresIn: 1 });
+    await t.connectThreads("B");
+    assert.deepEqual(t.loadLinkedThreadsPosts(), []);
+    assert.doesNotMatch(JSON.stringify(cross()), /別人的住址/);
+    assert.match(kvGet(POSTS)!, /別人的住址/);
+    assert.deepEqual((await t.fetchThreadsPosts()).map(p => p.text), ["新的"]);
+    assert.deepEqual(t.loadLinkedThreadsPosts().map(p => p.text), ["新的"]);
+    g.fetch = llmFetch;
+});
+
+test("別的 App 讀私聊：太長的一則留開頭和結尾，後面的反話不會不見；不超過原本的長度，表情不切半", async () => {
+    const { recentPrivateChat } = await import("../../lib/app-character-context");
+    const { id, sid } = newChar(), names = { char: "阿澈", user: "小滿" };
+    const say = (content: string) => { pushChatMessage({ sessionId: sid, role: "user", content }); return recentPrivateChat(id, names, 1, 160)[0].text; };
+    const long = say("甲".repeat(156) + "我會去的才怪");
+    assert.ok(long.startsWith("小滿：甲甲") && long.endsWith("我會去的才怪") && long.includes("……"));
+    assert.ok(long.length <= "小滿：".length + 160);
+    assert.ok(wellFormed(say("🌙".repeat(120))));
+    assert.equal(say("乙".repeat(160)), `小滿：${"乙".repeat(160)}`, "沒超過就一字不差");
+});

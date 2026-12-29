@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { localFn } from "./helpers/local-fn";
 import { mountFile } from "./helpers/mount-file";
+import { shoppingQuantityOf } from "../../lib/shopping-price-display";
 import * as money from "../../lib/checkphone-money";
 import * as time from "../../lib/chat-time";
 import * as compat from "../../lib/checkphone-text-compat";
@@ -207,4 +209,11 @@ test("遊戲庫：同一款只算一次、表情頭像完整、換夏令時間�
     } finally {
         process.env.TZ = old ?? "Asia/Taipei";
     }
+});
+
+test("CZ18、20、22、23 件數全形也讀得到；「沒有看完」不算滿；時長全形、百分號前有空格都照讀", () => {
+    const host = mountFile(file("bilibili"), "calculateBilibiliProgress"), progress = (label: string, long = "10:00") => host.out.calculateBilibiliProgress(label, long);
+    assert.equal(progress("還沒有看完"), 0); assert.equal(progress("０５：００", "１０：００"), 50); assert.equal(progress("３０ ％"), 30); assert.equal(progress("已經看完"), 100);
+    const count = localFn(file("shopping"), "getShoppingQuantity", { shoppingQuantityOf });
+    assert.equal(count("×１，２００"), 1200); assert.equal(count("×1,200"), 1200); assert.equal(count("x 3"), 3); assert.equal(count(undefined), 1);
 });

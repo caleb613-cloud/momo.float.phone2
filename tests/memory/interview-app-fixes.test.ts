@@ -336,6 +336,11 @@ test("打到一半的字停手後會存，不是每個字都存", () => {
   assert.equal(drafts()[0].userInput, "");
   app.runTimers();
   assert.equal(open().resume().userInput, "今天\n好冷");
+  // IZ01 存過又整個刪掉：也存成空的，下次打開舊的字不回來
+  app.screen().onUserInputChange("");
+  app.screen();
+  app.runTimers();
+  assert.equal(drafts()[0].userInput, "");
 });
 
 test("受訪身分：沒自己選就跟著嘉賓換，自己選過的不動；稿子上已刪的身分照留", () => {
