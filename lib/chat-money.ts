@@ -1,8 +1,9 @@
 // 聊天裡的紅包和轉帳：收下、退回、收回、退款各只生效一次。
 // 一律先讀存著的那一則再決定：畫面手上的可能是舊的，照舊的做會重複退款。
 import { loadChatMessages, retractChatMessage, updateMessageMediaData, type ChatMessage } from "./chat-storage";
+import { clipText } from "./clip-text";
 import { MONEY_HINT, MONEY_MAX, MONEY_TOO_BIG, plainDigits, readNumber, roundMoney } from "./number-draft";
-import { creditWalletBalance, loadWalletState, payWithWalletBalance } from "./wallet-storage";
+import { creditWalletBalance, findSettledOrder, payWithWalletBalance } from "./wallet-storage";
 
 type MoneyData = NonNullable<ChatMessage["mediaData"]>;
 export type MoneyKind = "red_packet" | "transfer" | "payment_request";
@@ -51,8 +52,8 @@ function refundRest(m: ChatMessage, data: MoneyData, reason: string): { data: Mo
     const rest = cents(data.amount) - claimedCents(data);
     if (m.role !== "user" || !data.walletTransactionId || data.walletRefundTransactionId || rest <= 0) return { data, refunded: 0 };
     // 匯入的複本帶著同一筆扣款：另一則已經退過就不再退
-    const debt = `refund:${data.walletTransactionId}`, paid = loadWalletState().transactions.find(item => item.relatedOrderId === debt);
-    if (paid) return { data: { ...data, walletRefundTransactionId: paid.id }, refunded: 0 };
+    const debt = `refund:${data.walletTransactionId}`, paid = findSettledOrder(debt);
+    if (paid) return { data: { ...data, walletRefundTransactionId: paid }, refunded: 0 };
     const result = creditWalletBalance(rest / 100, reason, `${reason}：${data.label || m.content || "聊天款項"}`, "聊天退款", debt);
     return result.ok && result.transaction ? { data: { ...data, walletRefundTransactionId: result.transaction.id }, refunded: rest / 100 } : { data, refunded: 0, stuck: true };
 }
@@ -105,6 +106,12 @@ export function settleTransfer(message: ChatMessage, accept: boolean): MoneyChan
     return { data: next };
 }
 
+/** 這是哪一次代付請求：有訂單認訂單；他自己開口的認開口的時間、金額和東西，匯入的複本也對得上 */
+function paymentRequestOrder(data: MoneyData, amount: number): string | undefined {
+    if (data.shoppingOrderId) return data.shoppingOrderId;
+    return data.paymentRequestedAt ? `payreq:${data.paymentRequestedAt}|${amount}|${clipText(data.paymentRequestItemsText ?? "", 60)}` : undefined;
+}
+
 /**
  * 妳替他代付或拒絕；已經付過、拒絕過、收回、刪掉的回 null，不再扣。
  * 餘額不夠或金額不對時什麼都不改，error 是要跟使用者說的話
@@ -116,9 +123,15 @@ export function settlePaymentRequest(message: ChatMessage, accept: boolean, paye
     if (accept) {
         const amount = cents(data.amount ?? data.paymentRequestAmountLabel) / 100;
         if (amount <= 0) return { error: "金額無效，無法代付。" };
-        const result = payWithWalletBalance({ amount, title: "代付", detail, category: "代付", relatedOrderId: data.shoppingOrderId });
-        if (!result.ok || !result.transaction) return { error: result.error ?? "餘額不足，無法代付。" };
-        next = { ...next, status: "paid", paymentWalletTransactionId: result.transaction.id };
+        const order = paymentRequestOrder(data, amount);
+        // 同一次請求的另一則（匯入的複本）已經付過：沿用那筆，不再扣
+        let paid = order ? findSettledOrder(order) : undefined;
+        if (!paid) {
+            const result = payWithWalletBalance({ amount, title: "代付", detail, category: "代付", relatedOrderId: order });
+            if (!result.ok || !result.transaction) return { error: result.error ?? "餘額不足，無法代付。" };
+            paid = result.transaction.id;
+        }
+        next = { ...next, status: "paid", paymentWalletTransactionId: paid };
     }
     updateMessageMediaData(m.id, next);
     return { data: next };

@@ -219,3 +219,15 @@ test("角色翻本機資料時，物流金鑰是遮住的，單號照樣看得�
   const clean = mountFile("lib/local-data-fs.ts", "sanitizeValue", {}).out.sanitizeValue as (value: unknown) => unknown;
   assert.deepEqual(clean({ ship24: "FAKE-ONE", track17: "FAKE-TWO", provider: "ship24", trackingNumber: A }), { ship24: "***", track17: "***", provider: "ship24", trackingNumber: A });
 });
+
+test("別頁換了單號：舊的編輯頁只改名稱，新單號和查到的進度都留著；兩邊都改的照最後存的", () => {
+  store.saveParcels([pkg(A)]); const old = page(), other = page();
+  old.press("物流詳情"); old.press("編輯"); old.fill(1, "外套");
+  other.press("物流詳情"); other.press("編輯"); other.fill(0, C); other.submit(); store.patchParcel(A, p => ({ ...p, snapshots: { [C]: snap(C) } }));
+  old.submit(); let saved = store.loadParcels()[0]; assert.deepEqual([saved.nickname, saved.trackingNumber, Object.keys(saved.snapshots)], ["外套", C, [C]]);
+  old.press("編輯"); old.fill(0, B); store.patchParcel(A, p => ({ ...p, nickname: "別頁改的" })); old.submit();
+  saved = store.loadParcels()[0]; assert.deepEqual([saved.nickname, saved.trackingNumber, saved.snapshots], ["別頁改的", B, {}]);
+  // 打到一半返回再進來：還是跟第一次打開時比
+  old.press("編輯"); old.fill(1, "圍巾"); old.back(); store.patchParcel(A, p => ({ ...p, trackingNumber: A })); old.press("編輯"); old.submit();
+  saved = store.loadParcels()[0]; assert.deepEqual([saved.nickname, saved.trackingNumber], ["圍巾", A]);
+});

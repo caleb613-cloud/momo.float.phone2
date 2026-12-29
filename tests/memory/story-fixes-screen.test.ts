@@ -163,6 +163,19 @@ test("寫的時候分線被刪掉：不寫回孤立的一段", async () => {
     h.ui.leave();
 });
 
+test("RX16 小手機還在等的時候分線被刪掉：私聊照存，刪掉的分線不多一筆", async () => {
+    const h = await open();
+    let go!: () => void; h.env.wait = new Promise(resolve => { go = resolve; });
+    const set = h.settings(); set.onBranchCreate({ name: "海上", inheritRecentMemory: true, independentStory: false }); set.onClose();
+    const branch = h.composer().draftKey as string;
+    story.updateStorySession(branch, { settings: { floatingPhoneEnabled: true } as never }); h.draw();
+    h.phone(); h.type("晚到的信"); h.send(); await tick();
+    h.find(n => n.props.className === "story-mini-phone-overlay")!.onClick(); h.draw();
+    h.settings().onBranchDelete([branch]); go(); await tick();
+    assert.deepEqual(h.rows(branch), []); assert.equal(texts(`${h.a}s`).length, 2);
+    h.ui.leave();
+});
+
 test("自動開場沒寫成：按續寫照原本的邀請再開；重開不會自己再送", async () => {
     const h = await open({ reply: async () => { throw new Error("連線斷了"); } });
     const line = "在操場的欄杆邊等我";

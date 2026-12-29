@@ -276,15 +276,31 @@ const QUOTED = "\uE0A2";
 const ACTION_HEAD_RE = /【(?=\s*(?:新增|刪除|修改)批註)/g;
 const EXAMPLE_LEAD_RE = /(?:例如|比如|譬如|舉例|範例|像這樣|格式|寫法|寫成)[^。！？!?\n【】]{0,12}$/;
 /** 刪除、修改多擋一層：前面說不要、不會的也不動。新增不擋，免得他真的寫的批註不見 */
-const REFUSED_LEAD_RE = /(?:像是|不要|別|不用|不會|不能)[^。！？!?\n【】]{0,12}$/;
+const REFUSED_LEAD_RE = /(?:像是|不要|別|不用|不會|不能)[^。！？!?\n【】]{0,12}$|(?:不想|不願意?|捨不得|不該|不打算|沒打算|沒有要)[^。！？!?，,\n【】]{0,6}[刪改動][^。！？!?，,\n【】]{0,8}$/;
+/** 刪除、修改自己一行時看上一行：例句或拒絕寫完接冒號，下一行才是示範。講「改寫成：」「不要了：」是真的要動，不擋 */
+const LEAD_ABOVE_RE = /(?:例如|比如|譬如|舉例|範例|示範|像這樣|格式)[^。！？!?\n【】]{0,12}[:：]$|(?:例如|比如|譬如|像這樣)[，,]?$|(?:不要|(?:^|[^特個分差區級性類])別|不會|不想|不願意?|捨不得|不該|不打算|沒打算|沒有要)[^。！？!?，,\n【】]{0,6}(?:刪|改|動|這樣寫|那樣寫)[^。！？!?，,\n【】]{0,6}[:：]$/;
 
 function setAsideExamples(text: string): string {
     // 圍起來的整塊是範例；新增批註偶爾會被他包在裡面，照舊收，刪除和修改不收
     const fenced = text.replace(/(```|~~~)[\s\S]*?(?:\1|$)/g, (block) => block.replace(/【(?=\s*(?:刪除|修改)批註)/g, QUOTED));
+    const lineStart = (at: number) => fenced.lastIndexOf("\n", at - 1) + 1;
+    // 最近一個當成例句的在哪一行；asideAlone：那一行開頭就是例句
+    let asideLine = -1, asideAlone = -1;
     return fenced.replace(ACTION_HEAD_RE, (head, at: number) => {
-        const before = fenced.slice(fenced.lastIndexOf("\n", at - 1) + 1, at);
+        const start = lineStart(at), before = fenced.slice(start, at);
         const adding = /^【\s*新增/.test(fenced.slice(at, at + 12));
-        return EXAMPLE_LEAD_RE.test(before) || (!adding && REFUSED_LEAD_RE.test(before)) ? QUOTED : head;
+        const alone = /^[\s\-•·*]*$/.test(before);
+        let aside = EXAMPLE_LEAD_RE.test(before) || (!adding && REFUSED_LEAD_RE.test(before));
+        if (!aside && !adding) {
+            // 緊接在例句後面的是同一組：中間沒有另起一句，或上一行整行就是例句
+            if (asideLine === start) aside = !/[。！？!?，,]/.test(before.slice(before.lastIndexOf("】") + 1));
+            else if (alone) {
+                const above = fenced.slice(0, start).trimEnd();
+                aside = (asideAlone >= 0 && asideAlone === lineStart(above.length)) || LEAD_ABOVE_RE.test(above.replace(/\*+$/, ""));
+            }
+        }
+        if (aside) { asideLine = start; if (alone) asideAlone = start; }
+        return aside ? QUOTED : head;
     });
 }
 
