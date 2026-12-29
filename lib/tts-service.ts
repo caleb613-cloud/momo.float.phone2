@@ -97,6 +97,8 @@ async function fetchWithTimeout<T>(url: string, init: RequestInit, read: (respon
 const MINIMAX_EMOTIONS = new Set([
     "happy", "sad", "angry", "fearful", "disgusted", "surprised", "calm", "fluent",
 ]);
+/** 悄悄話只有 2.6 有（官方文件：2.8 不支援）；其他模型送了會被退回，就不指定 */
+const canWhisper = (model: string | undefined) => /speech-2\.6/i.test(model ?? "");
 
 const MINIMAX_SPEED_MIN = 0.5;
 const MINIMAX_SPEED_MAX = 2.0;
@@ -124,7 +126,7 @@ async function synthesizeMinimax(text: string, config: VoiceApiConfig, emotion?:
         pitch: normalizeMinimaxPitch(config.speechPitch),
     };
     const normalizedEmotion = emotion?.trim().toLowerCase();
-    if (normalizedEmotion && MINIMAX_EMOTIONS.has(normalizedEmotion)) {
+    if (normalizedEmotion && (MINIMAX_EMOTIONS.has(normalizedEmotion) || (normalizedEmotion === "whisper" && canWhisper(config.model)))) {
         voiceSetting.emotion = normalizedEmotion;
     }
 

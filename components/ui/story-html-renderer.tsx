@@ -8,6 +8,7 @@ import { translateReasoningText } from "@/lib/reasoning-translate";
 import { markStyledTags } from "@/lib/story-styled-mark";
 import { CustomStatusFrame } from "@/components/chat/custom-status-frame";
 import { isBlankStoryTail } from "@/lib/story-tail";
+import { quoteVoiceEmotions } from "@/lib/voice-emotion";
 import { groupVoiceQuotes, readStoryVoiceSegments, type StoryVoiceSegment, type VoiceQuote } from "@/lib/story-voice-groups";
 
 export type { StoryVoiceSegment };
@@ -268,11 +269,14 @@ function MarkdownSegment({
             ? [...source.matchAll(spokenPattern)].map((match) => ({ start: match.index, end: match.index + match[0].length, ...parseSpoken(match[1], match[2]) })).filter((quote) => quote.text)
             : [];
         const voiceGroups = groupVoiceQuotes(source, quotes, { character: voiceCharacter, user: voiceUser, userPronoun: voiceUserPronoun });
+        const voiceEmotions = quoteVoiceEmotions(source, quotes, voiceGroups);
         const voicePrepared = voiceIdPrefix
             ? source.replace(spokenPattern, (_whole, standardInner: string | undefined, legacyInner: string | undefined) => {
                 const parsed = parseSpoken(standardInner, legacyInner);
                 if (!parsed.text) return _whole;
                 const group = `${voiceIdPrefix}:${voiceGroups.indexOf(voiceGroups[voiceIndex])}`;
+                const emotion = voiceEmotions[voiceIndex];
+                const emotionAttr = emotion ? ` data-story-voice-emotion="${emotion}"` : "";
                 const id = `${voiceIdPrefix}:${voiceIndex++}`;
                 const token = `STORYVOICEPLACEHOLDER${voicePlaceholders.length}END`;
                 const speakerAttr = parsed.speaker
@@ -283,7 +287,7 @@ function MarkdownSegment({
                 voicePlaceholders.push({
                     token,
                     raw: _whole,
-                    html: `<span class="story-voice-segment story-dialogue" data-story-voice-segment="${escapeHtmlAttribute(id)}" data-story-voice-group="${escapeHtmlAttribute(group)}" data-story-voice-text="${escapeHtmlAttribute(encodeSpoken(parsed.text))}"${speakerAttr}>「${escapeHtmlAttribute(parsed.text)}」<button type="button" class="story-voice-play" data-story-voice-play="${escapeHtmlAttribute(id)}" aria-label="朗讀這句對白" title="播放"><span aria-hidden="true">▶</span></button></span>`,
+                    html: `<span class="story-voice-segment story-dialogue" data-story-voice-segment="${escapeHtmlAttribute(id)}" data-story-voice-group="${escapeHtmlAttribute(group)}" data-story-voice-text="${escapeHtmlAttribute(encodeSpoken(parsed.text))}"${speakerAttr}${emotionAttr}>「${escapeHtmlAttribute(parsed.text)}」<button type="button" class="story-voice-play" data-story-voice-play="${escapeHtmlAttribute(id)}" aria-label="朗讀這句對白" title="播放"><span aria-hidden="true">▶</span></button></span>`,
                 });
                 return token;
             })
