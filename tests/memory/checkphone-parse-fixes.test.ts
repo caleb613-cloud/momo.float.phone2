@@ -174,6 +174,7 @@ test("CZ08～10、13 第七本相簿的照片也找得到是哪一本；退款�
     const book = (index: number) => `#相簿${index}\n[名稱]冊${index}\n##照片1\n[標題]圖${index}\n[描述]描述${index}`;
     const payload = await read("photos", lines(7, book)); assert.equal(payload.photos.length, 7);
     assert.ok(payload.photos.every((photo: { albumId: string }) => payload.albums.some((album: { id: string }) => album.id === photo.albumId)));
+    const empty = await read("photos", `${lines(7, (index) => `#相簿${index}\n[名稱]空${index}`)}\n${book(8)}`); assert.equal(empty.albums.length, 6, "空的照舊截到六本"); assert.ok(empty.albums.some((album: { title: string }) => album.title === "冊8"));
     const pending = (status: string) => normalizeShoppingPayload(parseShoppingBlockPayload(`#訂單1\n[狀態]${status}\n[商品1名稱]餐具`).parsed)!.stats.pendingCount;
     for (const status of ["待退款", "已取消，等待退款", "退款中"]) assert.equal(pending(status), 0, status);
     for (const status of ["未完成配送", "待出貨", "配送中"]) assert.equal(pending(status), 1, status);
