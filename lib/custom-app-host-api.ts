@@ -586,6 +586,22 @@ function isRetractedAppEntry(entry: Record<string, unknown>): boolean {
   return entry.isRetracted === true || entry.isRetracted === "true" || entry.isRetracted === 1;
 }
 
+/** 單人、多人生成共用：這次要加掛哪些世界書、怎麼觸發 */
+function customAppWorldOptions(app: InstalledCustomApp, record: Record<string, unknown>) {
+  // 指定了啟用編號就只看那一組的開關與情境
+  const activationId = cleanText(record.activationId, 120);
+  const activeWorlds = readWorldActivations(app.id).filter(item => !activationId || item.id === activationId);
+  return {
+    extraWorldBookIds: activeCustomAppWorldBookIds(app, record),
+    worldBookActivationContext: cleanUnboundedText(record.worldBookActivationContext ?? record.worldContext)
+      || activeWorlds.map(item => item.context).filter(Boolean).join("\n")
+      || undefined,
+    activateAllWorldBooks: record.activateAllWorldBooks === true
+      || record.activateWorldBooks === true
+      || activeWorlds.some(item => item.activateAll),
+  };
+}
+
 /** historyLimit 明寫 0 就是一則都不帶；沒給或看不懂用 12，上限 50 */
 function customAppRecentLimit(value: unknown): number {
   if (value === 0 || value === "0") return 0;
@@ -959,15 +975,11 @@ async function serializeNetworkResponse(response: Response): Promise<Record<stri
 
 /** 時間看不懂回 null：不能當成「現在」就做下去 */
 function parseRunAt(value: unknown, delayMs?: unknown): string | null {
-  if (typeof delayMs === "number" && Number.isFinite(delayMs) && delayMs > 0) {
-    return new Date(Date.now() + Math.min(delayMs, 1000 * 60 * 60 * 24 * 30)).toISOString();
-  }
-  const delayNumber = Number(delayMs);
-  if (Number.isFinite(delayNumber) && delayNumber > 0) {
-    return new Date(Date.now() + Math.min(delayNumber, 1000 * 60 * 60 * 24 * 30)).toISOString();
-  }
-  if (value === undefined || value === null || value === "") return new Date().toISOString();
-  const date = new Date(typeof value === "number" ? value : String(value));
+  const delay = Number(delayMs);
+  // 多久之後就照多久（輪詢比對 runAt，沒有計時器上限）；超出日期範圍的也算看不懂
+  const date = Number.isFinite(delay) && delay > 0 ? new Date(Date.now() + delay)
+    : value === undefined || value === null || value === "" ? new Date()
+    : new Date(typeof value === "number" ? value : String(value));
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
@@ -1346,7 +1358,7 @@ export function writeCustomAppCalendar(record: Record<string, unknown>): Record<
   }
   const itemRecord = asRecord(record.item);
   const item = normalizeCalendarItem(Object.keys(itemRecord).length > 0 ? itemRecord : record);
-  return { ok: true, plan: upsertCalendarScheduleItem(ownerType, ownerId, weekOf(item.date), item) };
+  return { ok: true, plan: upsertCalendarScheduleItem(ownerType, ownerId, weekOf(item.date), item, { moveFromOtherWeek: true }) };
 }
 
 export function readCustomAppWorld(record: Record<string, unknown>): Record<string, unknown> {
@@ -2153,15 +2165,7 @@ async function generateCustomAppTextUnlimited(app: InstalledCustomApp, record: R
   const appProvidedHistory = normalizeCustomAppGenerateMessages(record, session.id);
   const existingHistory = appProvidedHistory ?? [];
   const recentLimit = customAppRecentLimit(record.historyLimit);
-  const extraWorldBookIds = activeCustomAppWorldBookIds(app, record);
-  // 指定了啟用編號就只看那一組的開關與情境
-  const activationId = cleanText(record.activationId, 120);
-  const activeWorlds = readWorldActivations(app.id).filter(item => !activationId || item.id === activationId);
-  const worldActivationContext = cleanUnboundedText(record.worldBookActivationContext ?? record.worldContext)
-    || activeWorlds.map(item => item.context).filter(Boolean).join("\n");
-  const activateAllWorldBooks = record.activateAllWorldBooks === true
-    || record.activateWorldBooks === true
-    || activeWorlds.some(item => item.activateAll);
+  const worldOptions = customAppWorldOptions(app, record);
   const history = [...pickCustomAppHistory(existingHistory, profile, session.id, recentLimit), taskMessage];
   const appTags = buildCustomAppChatTags(app, record);
   const appendMessages: ChatMessage[] = [];
@@ -2172,9 +2176,8 @@ async function generateCustomAppTextUnlimited(app: InstalledCustomApp, record: R
     appId: `custom_app:${app.id}`,
     appTags,
     promptProfile: profile ?? undefined,
-    extraWorldBookIds,
-    worldBookActivationContext: worldActivationContext || undefined,
-    activateAllWorldBooks,
+    apiConfigId: cleanText(record.apiConfigId ?? record.configId, 160) || undefined,
+    ...worldOptions,
     toolsAllowed,
     forceEnableTools: enableTools,
   }, {
@@ -2314,6 +2317,7 @@ async function generateCustomAppGroupTextUnlimited(app: InstalledCustomApp, reco
     promptProfile: profile ?? undefined,
     apiConfigId: cleanText(record.apiConfigId ?? record.configId, 160) || undefined,
     appId: `custom_app:${app.id}`,
+    ...customAppWorldOptions(app, record),
   });
   const text = cleanUnboundedText(completion.text);
   const serializedMessages = text
@@ -2501,14 +2505,18 @@ export function getWalletSnapshot(): Record<string, unknown> {
 const PAID_ORDERS_COLLECTION = "__paid_orders";
 /** 這段時間內才算重送：編號寫死的應用、同編號的每期扣款，之後照樣能再付 */
 const PAID_ORDER_RESEND_MS = 60 * 60 * 1000;
+// 訂單編號不是付款編號：同一張訂單之後還能再付（續費、加購），只擋連按
+const ORDER_DOUBLE_TAP_MS = 5_000;
 
 export function payCustomAppWallet(app: InstalledCustomApp, record: Record<string, unknown>): Record<string, unknown> {
   const amount = numberAmount(record.amount);
-  // 呼叫方自己給了付款／訂單編號，同一個 App、同編號、同金額付成功過就是重送，不再扣
-  const paymentId = cleanText(record.paymentId ?? record.relatedOrderId ?? record.orderId, 120);
-  const paidKey = paymentId ? `${paymentId}|${amount}` : "";
+  // 同一個 App、同編號、同金額付成功過就是重送，不再扣：付款編號看一小時，訂單編號只看幾秒
+  const paymentId = cleanText(record.paymentId, 120);
+  const orderId = cleanText(record.relatedOrderId ?? record.orderId, 120);
+  const paidKey = paymentId ? `${paymentId}|${amount}` : orderId ? `order|${orderId}|${amount}` : "";
+  const resendMs = paymentId ? PAID_ORDER_RESEND_MS : ORDER_DOUBLE_TAP_MS;
   const paid = paidKey ? readCustomAppCollection(app.id, PAID_ORDERS_COLLECTION) : [];
-  const before = paid.find(row => row.id === paidKey && Date.now() - Number(row.paidAt) < PAID_ORDER_RESEND_MS);
+  const before = paid.find(row => row.id === paidKey && Date.now() - Number(row.paidAt) < resendMs);
   if (before) return { ok: true, duplicate: true, transaction: before.transaction, wallet: getWalletSnapshot() };
   const result = payWithWalletAccount({
     accountId: cleanText(record.accountId ?? record.cardId, 120) || WALLET_BALANCE_ACCOUNT_ID,

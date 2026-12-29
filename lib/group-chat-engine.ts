@@ -435,6 +435,11 @@ export type GroupChatPromptBuildOptions = {
     paceMarks?: boolean;
     promptProfile?: CustomAppPromptProfile | null;
     apiConfigId?: string;
+    /** 自訂 App 多人生成：世界書照這個 App 的綁定找（跟單人同一套），不看群聊的 */
+    worldBookAppId?: string;
+    extraWorldBookIds?: string[];
+    worldBookActivationContext?: string;
+    activateAllWorldBooks?: boolean;
 };
 
 async function buildGroupChatPromptMessages(
@@ -504,9 +509,11 @@ async function buildGroupChatPromptMessages(
         // 這句進全群共用的段落：跟使用者約的事只寫「有私人安排」，完整的在上面他自己的區塊
         const currentSchedule = aiSelf ? "" : describeScheduleNow(charId, now, memberTimeZone, item => toGroupVisibleItem(item, charId, userName), "state");
         const charSlot = resolveBinding(bindings, charId, "group_chat");
+        const worldBookSlot = options?.worldBookAppId ? resolveBinding(bindings, charId, options.worldBookAppId) : charSlot;
+        const worldBookIds = [...new Set([...(worldBookSlot.worldBookIds || []), ...(options?.extraWorldBookIds ?? [])])];
         const worldBooks = promptProfile?.enableWorldBooks === false
             ? []
-            : (charSlot.worldBookIds || []).map(id => allWorldBooks.find(w => w.id === id)).filter(Boolean) as typeof allWorldBooks;
+            : worldBookIds.map(id => allWorldBooks.find(w => w.id === id)).filter(Boolean) as typeof allWorldBooks;
         const { wbActivationContext } = prepareShortTermContext(charId, "group_chat", {
             // 這裡只拿世界書觸發用的時間軸尾端：私聊不必整段格式化
             activationOnly: true,
@@ -704,6 +711,8 @@ async function buildGroupChatPromptMessages(
         groupName: session.groupName,
         memberNames: memberNames.join("、"),
         worldBookCrossAppContext: wbCrossAppContext,
+        worldBookActivationContext: options?.worldBookActivationContext,
+        activateAllWorldBooks: options?.activateAllWorldBooks,
         unifiedRecentItems,
         customStickerNames: allStickerNames,
         customStickerExample: firstExample,
@@ -1457,6 +1466,10 @@ export async function generateGroupRawCompletion(
             disableTools: true,
             promptProfile: options?.promptProfile,
             apiConfigId: options?.apiConfigId,
+            worldBookAppId: options?.appId,
+            extraWorldBookIds: options?.extraWorldBookIds,
+            worldBookActivationContext: options?.worldBookActivationContext,
+            activateAllWorldBooks: options?.activateAllWorldBooks,
         },
     );
     const rawOutput = await sendLLMRequest(config, preset, llmMessages, regexes, {
