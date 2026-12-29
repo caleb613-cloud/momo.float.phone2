@@ -118,7 +118,7 @@ test("刪角色：沒勾共創動態留著，有勾才清他的；一起寫的�
 test("刪除確認視窗：寫明會清幾條共創動態、作品留著、救不回來；沒有就不寫", () => {
     const { a } = seed();
     const view = mountFile("components/character/delete-memories-option.tsx", "DeleteMemoriesOption", {
-        "@/lib/memory-storage": { getMemoryCount: async () => 0 }, "@/lib/cocreate-memory": cm, "@/lib/game-character-delete": { describeGameDelete: () => [] }, "@/lib/vn-character-delete": { describeVnDelete: () => [] },
+        "@/lib/dwelling-character-delete": { describeDwellingDelete: async () => [] }, "@/lib/memory-storage": { getMemoryCount: async () => 0 }, "@/lib/cocreate-memory": cm, "@/lib/game-character-delete": { describeGameDelete: () => [] }, "@/lib/vn-character-delete": { describeVnDelete: () => [] },
     });
     assert.match(words(view.render({ characterId: a.id, checked: false, onChange() {} })[0]), /勾了也會刪掉共創動態 1 條（作品會留著），刪了救不回來/);
     assert.deepEqual(cm.describeCoCreateDelete("沒寫過"), []);

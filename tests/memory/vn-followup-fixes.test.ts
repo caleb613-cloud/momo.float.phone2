@@ -199,7 +199,7 @@ test("漫卷刪到一半失敗：照實丟錯、記憶放回去，再刪一次�
 
 test("刪角色的勾選：沒有記憶但有漫卷也看得到，寫清楚會刪什麼", async () => {
     const view = mountFile("components/character/delete-memories-option.tsx", "DeleteMemoriesOption", {
-        "@/lib/memory-storage": { getMemoryCount: async () => 0 },
+        "@/lib/dwelling-character-delete": { describeDwellingDelete: async () => [] }, "@/lib/memory-storage": { getMemoryCount: async () => 0 },
         "@/lib/game-character-delete": { describeGameDelete: () => [] },
         "@/lib/cocreate-memory": { describeCoCreateDelete: () => [] }, "@/lib/vn-character-delete": { describeVnDelete: (id: string) => id === "甲" ? ["漫卷 2 章"] : [] },
     });

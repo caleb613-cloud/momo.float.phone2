@@ -30,7 +30,7 @@ function openTab(disk: string) {
                     name, rows, get: async (id: string) => structuredClone(rows.get(id)), toArray: async () => structuredClone([...rows.values()]),
                     put: async (row: Row) => { rows.set(row[key], structuredClone(row)); }, bulkPut: async (list: Row[]) => { for (const row of list) rows.set(row[key], structuredClone(row)); },
                     delete: async (id: string) => { rows.delete(id); }, bulkDelete: async (ids: string[]) => { for (const id of ids) rows.delete(id); },
-                    where: (field: string) => ({ equals: (value: string) => ({ delete: async () => { for (const [id, row] of rows) if (row[field] === value) rows.delete(id); } }) }),
+                    where: (field: string) => ({ equals: (value: string) => ({ primaryKeys: async () => [...rows].filter(([, row]) => row[field] === value).map(([id]) => id), delete: async () => { for (const [id, row] of rows) if (row[field] === value) rows.delete(id); } }) }),
                 };
             }
         } }; }
@@ -416,4 +416,49 @@ test("DH66 長按拖完、手機沒有補點擊：下一次點另一件照樣打
 
 test("DH28 房間英文名剛好截在表情中間：整顆不要", () => {
     const rooms = [{ ...room(), en: "a".repeat(23) + "🐦" }]; localFn("lib/dwelling-engine.ts", "sanitizeLayoutExtras", { clipText, clampMarker: (m: unknown) => m })(rooms); assert.equal(rooms[0].en, "A".repeat(23));
+});
+
+// ── 刪角色一起清棲所 ──
+function deleting(name: string, over: Row = {}) {
+    const { tab, handle } = openTab(name), dropped: string[] = [], log: string[] = [];
+    const own = mountFile("lib/dwelling-character-delete.ts", "purgeDwellingCharacter", { "./dwelling-storage": tab, "./media-cache-storage": { deleteMediaRef: async (ref: string) => { if (over.stuck) throw full(); dropped.push(ref); } } }).out as any;
+    const app = mountFile("lib/character-delete.ts", "cleanupDeletedCharacter", {
+        "./dwelling-character-delete": own, "./cocreate-memory": { purgeCoCreateCharacter: () => log.push("共創") }, "./vn-character-delete": { purgeVnCharacter: async () => log.push("漫卷") }, "./game-character-delete": { purgeGameCharacter: () => { log.push("遊戲"); if (over.gameFails) throw Error("滿了"); } },
+        "./memory-delete-backup": { deleteWithBackup: async () => ({ id: "r", entries: [] }), restoreDeleted: async () => { log.push("記憶放回"); } }, "./gone": { markCharacterDeleting() {}, unmarkCharacterDeleting: () => log.push("角色還在"), markCharacterDeleted: () => log.push("刪完") },
+    }).out as any;
+    const run = (id: string, ticked: boolean) => app.cleanupDeletedCharacter({ id, name: "周遠" }, ticked, { load: async () => [], cleanup: async () => undefined });
+    const disk = () => JSON.stringify([[...handle.layouts.rows.values()], [...handle.itemHtml.rows.values()]]), of = (id: string) => JSON.stringify([handle.layouts.rows.get(id), [...handle.itemHtml.rows.values()].filter((row: Row) => row.characterId === id)]);
+    const fill = async () => { for (const id of ["a", "a_b"]) { const house = home(); house.rooms[0].imageAssetId = `圖${id}`; house.rooms.push({ ...room("hall"), imageAssetId: "共用圖" }); await tab.saveDwellingLayout(id, house); await tab.saveItemHtml(id, "room", "d1", `${id}的信`); await tab.saveItemHtml(id, "hall", "d2", "杯子"); } await tick(); };
+    return { tab, handle, own, run, disk, of, dropped, log, fill };
+}
+
+test("刪角色：沒勾，棲所一個字都不動", async () => {
+    const x = deleting("del-keep"); await x.fill(); const before = x.disk();
+    await x.run("a", false); assert.equal(x.disk(), before); assert.deepEqual(x.dropped, []); assert.ok(!x.log.includes("共創"));
+    assert.equal(Object.keys(x.tab.loadAllItemHtmlForChar("a", (await x.tab.loadDwellingLayout("a")).layout)).length, 2);
+});
+
+test("刪角色：有勾，他的房間、探索內容、只屬於他的圖都清掉；編號開頭一樣的別人整份沒變，別人也在用的圖留著", async () => {
+    const x = deleting("del-all"); await x.fill(); const other = x.of("a_b");
+    await x.handle.itemHtml.put({ id: "a_room_d2", characterId: "a", html: "以前存的" });
+    await x.run("a", true); assert.equal(x.of("a_b"), other); assert.equal(x.of("a"), JSON.stringify([undefined, []])); assert.deepEqual(x.dropped, ["圖a"]);
+    assert.equal(await x.tab.loadDwellingLayout("a"), null); assert.equal(x.tab.readItemHtmlCache("a", "room", "d1"), null); assert.equal(x.tab.readItemHtmlCache("a_b", "room", "d1"), "a_b的信"); assert.equal(x.log.at(-1), "刪完");
+});
+
+test("刪角色：清棲所那步失敗就整份退回、角色還在；前面別的步驟失敗，棲所還沒動；圖刪不掉不算失敗", async () => {
+    const x = deleting("del-fail"); await x.fill(); const before = x.disk(), gone = x.handle.layouts.delete;
+    x.handle.layouts.delete = async () => { throw full(); };
+    await assert.rejects(x.run("a", true), /角色還在.*棲所的房間還在/); assert.equal(x.disk(), before); assert.deepEqual(x.dropped, []); assert.equal(x.tab.readItemHtmlCache("a", "room", "d1"), "a的信"); assert.ok(x.log.includes("記憶放回"));
+    x.handle.layouts.delete = gone; await x.run("a", true); assert.equal(x.of("a"), JSON.stringify([undefined, []]), "再刪一次就清好");
+    const early = deleting("del-early", { gameFails: true }); await early.fill(); const whole = early.disk(); await assert.rejects(early.run("a", true)); assert.equal(early.disk(), whole);
+    const stuck = deleting("del-stuck", { stuck: true }); await stuck.fill(); await stuck.run("a", true); assert.equal(stuck.log.at(-1), "刪完");
+});
+
+test("刪角色的確認視窗：寫明棲所有幾項；沒有就不寫；讀不到也講會刪", async () => {
+    const x = deleting("del-words"); await x.fill();
+    assert.deepEqual(await x.own.describeDwellingDelete("a"), ["棲所 2 間房間（含 2 張房間圖）、2 件探索過的內容"]); assert.deepEqual(await x.own.describeDwellingDelete("沒有的人"), []);
+    await x.tab.saveDwellingLayout("只有房間", home()); assert.deepEqual(await x.own.describeDwellingDelete("只有房間"), ["棲所 1 間房間"]);
+    const text = async (id: string) => { const view = mountFile("components/character/delete-memories-option.tsx", "DeleteMemoriesOption", { "@/lib/dwelling-character-delete": x.own, "@/lib/memory-storage": { getMemoryCount: async () => 0 }, "@/lib/character-phone-data": { hasCharacterPhoneData: async () => false }, "@/lib/vn-character-delete": { describeVnDelete: () => [] }, "@/lib/game-character-delete": { describeGameDelete: () => [] }, "@/lib/cocreate-memory": { describeCoCreateDelete: () => [] } }); const draw = () => view.render({ characterId: id, checked: false, onChange() {} }); draw(); await tick(); await tick(); return JSON.stringify(draw().map(n => n.props.children)); };
+    assert.match(await text("a"), /勾了也會刪掉","棲所 2 間房間（含 2 張房間圖）、2 件探索過的內容","，刪了救不回來/); assert.equal(await text("沒有的人"), "[]");
+    const get = x.handle.itemHtml.where; x.handle.itemHtml.where = () => { throw full(); }; assert.deepEqual(await x.own.describeDwellingDelete("a"), ["棲所的房間和探索過的內容"]); x.handle.itemHtml.where = get;
 });

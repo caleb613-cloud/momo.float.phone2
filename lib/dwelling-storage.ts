@@ -156,6 +156,31 @@ export async function listDwellingLayouts(): Promise<Array<{ characterId: string
     }
 }
 
+/** 這位有幾間房、幾張房間圖、幾件探索過的內容（房間裡還看得到的才算）。讀不到就丟錯 */
+export async function countDwellingData(characterId: string): Promise<{ rooms: number; images: number; explored: number }> {
+    const layout = (await loadDwellingLayout(characterId))?.layout;
+    const ids = new Set([..._itemHtmlCache].filter(([, row]) => row.characterId === characterId).map(([id]) => id));
+    try {
+        const stored = await readWithReopen(db, () => db.itemHtml.where("characterId").equals(characterId).primaryKeys());
+        for (const id of stored) ids.add(id);
+    } catch (e) {
+        if (!isIndexedDbMissing(e)) throw e;
+    }
+    // 沒有房間、只剩探索內容的：全部算
+    if (!layout) return { rooms: 0, images: 0, explored: ids.size };
+    let explored = 0;
+    for (const room of layout.rooms) for (const f of room.furniture ?? []) for (const item of f.items ?? []) {
+        if (ids.has(htmlKey(characterId, room.id, item.id)) || ids.has(`${characterId}_${room.id}_${item.id}`)) explored += 1;
+    }
+    return { rooms: layout.rooms.length, images: collectRoomImageRefs(layout).length, explored };
+}
+
+/** 別的角色的房間用到的圖。讀不到就丟錯 */
+export async function roomImagesOfOthers(characterId: string): Promise<Set<string>> {
+    const rows = await readWithReopen(db, () => db.layouts.toArray());
+    return new Set(rows.filter(row => row.characterId !== characterId).flatMap(row => collectRoomImageRefs(row.data)));
+}
+
 export async function saveDwellingLayout(characterId: string, layout: DwellingLayout): Promise<void> {
     const updatedAt = new Date().toISOString();
     touch(characterId);
