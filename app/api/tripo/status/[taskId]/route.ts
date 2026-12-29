@@ -4,6 +4,9 @@ import { tripoFetch } from "../../proxy-fetch";
 const API_KEY = process.env.TRIPO_API_KEY || "";
 const BASE = "https://api.tripo3d.ai/v2/openapi";
 
+/** 暫時查不到（太頻繁或 Tripo 故障）：任務還在，請前端晚點再查。上游回應不轉出去 */
+const busy = (status: number) => NextResponse.json({ error: "Tripo 暫時沒有回應，請稍後再查" }, { status });
+
 /**
  * 任務狀態查詢：純 JSON 轉發，成功時附帶 Tripo 的模型下載直鏈。
  *
@@ -24,10 +27,19 @@ export async function POST(
       return NextResponse.json({ error: "缺少 API Key" }, { status: 400 });
     }
 
-    const res = await tripoFetch(`${BASE}/task/${taskId}`, {
-      headers: { Authorization: `Bearer ${userKey}` },
-    });
-    const data = await res.json();
+    let res: Response;
+    let data: any;
+    try {
+      res = await tripoFetch(`${BASE}/task/${taskId}`, {
+        headers: { Authorization: `Bearer ${userKey}` },
+      });
+      if (res.status === 429) return busy(429);
+      if (res.status >= 500) return busy(503);
+      data = await res.json();
+    } catch {
+      // 連不上或回的不是 JSON。原始錯誤訊息可能帶著金鑰，不往外傳
+      return busy(503);
+    }
     const task = data.data;
 
     if (!task) {
