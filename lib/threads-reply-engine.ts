@@ -70,7 +70,8 @@ export async function generateThreadsReply(
   const userName = identity?.name?.trim() || "使用者";
 
   // 生成開始時記下帳號和已存的回覆：回覆歸這個帳號；等記憶時刪掉的那幾則不送出
-  const owner = loadThreadsAuth()?.username || undefined;
+  const account = loadThreadsAuth();
+  const owner = account?.username || undefined;
   const storedAtStart = new Set(loadThreadsReplies().map(r => r.id));
   const hasMedia = Boolean(post.media_url || post.thumbnail_url || /IMAGE|VIDEO|CAROUSEL/.test(post.media_type ?? ""));
   const postText = post.text?.trim() || (hasMedia ? "（這篇貼文只有圖片或影片）" : "（沒有拿到這篇貼文的內容）");
@@ -160,6 +161,6 @@ export async function generateThreadsReply(
     characterName: name,
     text,
     createdAt: Date.now(),
-    ...(owner ? { owner } : {}),
+    ...(owner ? { owner, ...(account?.userId ? { ownerId: account.userId } : {}) } : {}),
   };
 }
