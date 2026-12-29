@@ -1,7 +1,9 @@
 // lib/house-prose.ts — 內建文風：每個會生成長文的 App 預設都帶的一份寫法，只寫在這裡，各 App 照種類組合。
 // 線上聊天和通話不帶。設定 › 預設的「內建文風」可以關（存在 ChatAppSettings，跟著備份）。
-// 綁了「20-文風校正」世界書時，內建的第一、二部分不送（那本書沒有的幾條另外補），其他照送。
+// 綁了「文風校正」世界書時，書裡一字不差寫過的那幾條不再送一次，其他照送：書的內容會改，不假設書裡一定有哪一條。
 import { swapWholeLines } from "./whole-line";
+import type { WorldBookEntry, WorldBookScene } from "./settings-types";
+import { entryInScenes } from "./worldbook-scenes";
 import { withoutToneLines } from "./tone-rule-text";
 import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
@@ -10,7 +12,7 @@ import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, offlineProseRules, OFFLINE_
 /** story 線下、劇情、攻略本、黑市小劇場、漫卷；dream 夢境（沒有「重要的時刻」）；first 時光信；diary 日記；interview 專訪；cocreate 共創；base 其他長文（冒險、特調） */
 export type HouseProseKind = "base" | "story" | "dream" | "first" | "diary" | "interview" | "cocreate";
 
-/** 這本世界書就是同一套文風：綁了就不再送內建的第一、二部分 */
+/** 這本世界書就是同一套文風（舊的固定 id，見 isProseBook） */
 export const PROSE_BOOK_ID = "wb-float-20";
 export const HOUSE_PROSE_LEAD = "【內建文風】角色設定、世界設定、使用者自己寫的提示詞，和上下文規定的輸出格式、篇幅、人稱都優先。使用者在 App 裡選的文風或寫法，在節奏、內心和動作的比重、對白多寡、輕重上優先。跟下面衝突時照它們的；但下面每一條「禁止」、禁用套話、禁用 AI 腔、不代寫使用者、不重複比喻，選了哪種寫法都照樣有效。";
 
@@ -20,7 +22,6 @@ const STYLE_DIARY = "像他寫給自己看的日記，細節從他會注意的�
 /** 信：同樣只換正面的引導 */
 const STYLE_LETTER = "像他寫給收信那個人的信，細節從他會注意的小事取，長短和口氣照他平常的習慣";
 
-/** 文風世界書裡沒有的那幾條：綁了書也要送，見 BOOK_LACKS */
 const COMMON_LINES = {
   detail: "- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。動作只留帶著情緒或看得出個性的那一筆，拿掉也不影響的景物不寫。",
   forward: "- 內容要往下走，禁止把上一段換句話再說一次，也禁止為了拉長把同一層意思換句話講好幾遍。沒有新東西就往下寫。",
@@ -108,7 +109,6 @@ const RHYTHM = [
   "- 禁止每一輪都照鋪陳、升溫、高潮、收尾走一遍。",
 ].join("\n");
 
-// 下面三段文風世界書裡沒有，綁了書也照送
 const PEOPLE_FIGHT = "- 吵架照他的個性吵，禁止突然講道理、像諮商師分析雙方、草草道歉或一秒變溫柔，也禁止每次都是同一套。誤會要有根據，使用者說清楚了就要聽進去，禁止故意聽不懂來拖戲。";
 const PEOPLE_BUSY_ONLY = "- 他有自己的工作、朋友和計畫，會忙、會拒絕、會有別的打算，禁止隨時都在等使用者。";
 const PEOPLE_BUSY = `${PEOPLE_BUSY_ONLY}在同一個地方原地打轉時，讓工作、朋友、外面的事自然進來；禁止固定隔幾輪來一次，禁止打斷重要的場面。怎麼發展不限。`;
@@ -144,7 +144,7 @@ const SENSE_DREAM = [
   "- 場景、地點和身分照這裡的規矩變。人說的話、給的理由和反應要說得通：東西的用途、身體的感覺照平常的道理，禁止編不成立的因果，逗人、撩人時也一樣。",
 ].join("\n");
 
-/** 每一種長文都帶，綁了文風世界書也帶 */
+/** 每一種長文都帶 */
 export const CLOTHES_RULE = "- 角色穿什麼，照他的個性、職業、年代，和當下的場合、天氣來，場合換了就跟著換。設定或前文寫明穿著的照那個。除此之外，禁止預設白襯衫配西裝褲。吃的、喝的、禮物、隨身物品也照他的習慣、季節和場合選，禁止幾輪都用同一種。";
 const CLOTHES = `【穿著】\n${CLOTHES_RULE}`;
 
@@ -184,8 +184,8 @@ const MOMENTS = ["【重要的時刻】", ONCE, WAIT].join("\n");
 
 export type ProseSection = "common" | "fiction" | "first" | "interview" | "cocreate";
 export const PROSE_SECTIONS: ReadonlyArray<{ id: ProseSection; label: string; where: string; note?: string }> = [
-  { id: "common", label: "共用", where: "每個長文 App 都帶", note: "日記、信和專訪不是當面一來一往，「像真的人」只帶前半，「合常理」只帶前三行；共創、冒險和特調不帶這兩段。綁了「20-文風校正」世界書時，只送「穿著」「像真的人」「合常理」，和那本書沒有的幾條。" },
-  { id: "fiction", label: "線下和劇情", where: "線下、劇情、夢境、攻略本、黑市小劇場、漫卷", note: "夢境不帶「重要的時刻」。綁了「20-文風校正」世界書時，只送「重要的時刻」和那本書沒有的幾條。" },
+  { id: "common", label: "共用", where: "每個長文 App 都帶", note: "日記、信和專訪不是當面一來一往，「像真的人」只帶前半，「合常理」只帶前三行；共創、冒險和特調不帶這兩段。綁了「文風校正」世界書時，書裡寫過一樣的那幾條不重複送，其他照送。" },
+  { id: "fiction", label: "線下和劇情", where: "線下、劇情、夢境、攻略本、黑市小劇場、漫卷", note: "夢境不帶「重要的時刻」。綁了「文風校正」世界書時同樣只去掉重複的。" },
   { id: "first", label: "日記和信", where: "日記、時光信" },
   { id: "interview", label: "專訪", where: "在場" },
   { id: "cocreate", label: "共創", where: "一起寫的作品正文" },
@@ -228,9 +228,6 @@ const LINE_UPGRADES: Partial<Record<ProseSection, ReadonlyArray<readonly [string
 const sentProse = (section: ProseSection): string => editedProse(section) === undefined ? PROSE_DEFAULTS[section]
   : (LINE_UPGRADES[section] ?? []).reduce((text, [from, to]) => swapWholeLines(text, from, to), proseText(section));
 
-/** 綁了「20-文風校正」時第一、二部分不送，但這幾條那本書裡沒有：單獨補上（她刪掉或改過的不補） */
-const BOOK_LACKS = new Set<string>([...Object.values(COMMON_LINES), ...Object.values(FICTION_LINES)]);
-const BOOK_EXTRA_HEAD = "【補充】敘述和對白都一樣，每一條一律禁止，換了詞但句型一樣也算。角色固定的口頭禪、角色卡和世界書寫明的說法除外。";
 
 /** 她改過的那一段；沒改過回 undefined。空字串是她清空了，那段就不送 */
 export function editedProse(section: ProseSection): string | undefined {
@@ -264,21 +261,40 @@ export function houseProseEnabled(): boolean {
   return loadChatAppSettings().houseProse !== false;
 }
 
-type Book = { id: string };
-/** 第一部分（和小說類的第二部分）會不會送 */
-export function sendsHouseBase(books: readonly Book[] = []): boolean {
-  return houseProseEnabled() && !books.some(book => book.id === PROSE_BOOK_ID);
+/** 只用得到這幾欄；有的呼叫端只給 id */
+type Book = { id: string; name?: string; entries?: ReadonlyArray<Pick<WorldBookEntry, "content" | "constant" | "disable" | "scenes" | "useProbability" | "probability">> };
+
+/** 她的文風世界書：舊的 id 照認；匯入時 id 會重給，所以也認書名。前面的編號、符號不看（她會改號） */
+export const isProseBook = (book: Pick<Book, "id" | "name">): boolean => book.id === PROSE_BOOK_ID
+  || (book.name ?? "").normalize("NFKC").replace(/^[\d\s\p{P}\p{S}]+/u, "").trim() === "文風校正";
+
+/** 只留字，標點、空白、項目符號不看 */
+const lettersOnly = (text: string): string => text.normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "");
+/** 文風世界書這次一定會送出去的內容：停用的、不是這個場合的、要抽機率或等關鍵字的都不算 */
+function proseBookText(books: readonly Book[], scenes?: readonly WorldBookScene[]): string {
+  return lettersOnly(books.filter(isProseBook).flatMap(book => book.entries ?? [])
+    .filter(entry => entry.constant && !entry.disable && (!scenes || entryInScenes(entry, [...scenes])) && !(entry.useProbability && (entry.probability ?? 100) < 100))
+    .map(entry => entry.content ?? "").join("\n"));
+}
+/** 書裡一字不差寫過的那幾行不再送一次；其他照送，書裡沒寫到的禁止一條都不會少 */
+function withoutBookLines(block: string, book: string): string {
+  if (!book) return block;
+  const [head, ...rest] = block.split("\n"), inBook = (line: string) => { const text = lettersOnly(line); return text.length > 0 && book.includes(text); };
+  const left = rest.filter(line => !inBook(line));
+  // 標題後面還有字的（【文風】寫得細膩……）自己也是一條
+  const own = head.replace(/^【[^】]+】/, "").trim();
+  return left.length ? [head, ...left].join("\n") : own && !inBook(own) ? head : "";
 }
 
-/** 這種長文要帶的內建文風；關掉、或綁了那本世界書又沒有其他部分時是空字串。books：這次請求真的會送出的世界書 */
-export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { canReply = true }: { canReply?: boolean } = {}): string {
+/** 這種長文要帶的內建文風；關掉時是空字串。books：這次請求真的會送出、每個在場角色都綁了的世界書；scenes：這次是哪個場合 */
+export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { canReply = true, scenes }: { canReply?: boolean; scenes?: readonly WorldBookScene[] } = {}): string {
   if (!houseProseEnabled()) return "";
-  const base = sendsHouseBase(books);
+  const book = proseBookText(books, scenes);
   const fiction = kind === "story" || kind === "dream", diary = kind === "diary", alone = kind === "first" || diary || kind === "interview";
   const defaults = DEFAULT_BLOCKS();
   // 某一種 App 只帶半段的，她沒改過才換成那半段；改過就照她寫的整段送
   const variant = (block: { head: string; text: string }): string => {
-    if (alone && (block.head === "禁用 AI 腔" || block.head === "補充")) return block.text.split("\n").filter(line => !FACE_TO_FACE.has(line)).join("\n");
+    if (alone && block.head === "禁用 AI 腔") return block.text.split("\n").filter(line => !FACE_TO_FACE.has(line)).join("\n");
     if (block.text !== defaults.get(block.head)) return canReply ? block.text : block.text.split("\n").filter(line => line !== WAIT).join("\n");
     if (block.head === "文風" && (diary || kind === "first")) return block.text.replace(STYLE_NOVEL, diary ? STYLE_DIARY : STYLE_LETTER);
     if (block.head === "像真的人" && alone) return PEOPLE_ALONE;
@@ -291,17 +307,15 @@ export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { 
   const people = new Set(["像真的人", "合常理"]), wear = (block: { head: string }) => block.head === "穿著";
   const common = blocks(sentProse("common"));
   const story = fiction ? blocks(sentProse("fiction")) : [];
-  const extra = base ? [] : [...common, ...story].flatMap(block => block.text.split("\n")).filter(line => BOOK_LACKS.has(line));
   const parts = [
-    ...(extra.length ? [{ head: "補充", text: [BOOK_EXTRA_HEAD, ...extra].join("\n") }] : []),
-    ...common.filter(block => base && !people.has(block.head) && !wear(block)),
-    ...story.filter(block => base && block.head !== "重要的時刻" && block.head !== "節奏"),
+    ...common.filter(block => !people.has(block.head) && !wear(block)),
+    ...story.filter(block => block.head !== "重要的時刻" && block.head !== "節奏"),
     ...common.filter(wear),
     ...common.filter(block => people.has(block.head) && (fiction || alone)),
     ...story.filter(block => block.head === "重要的時刻" && kind === "story"),
-    ...story.filter(block => base && block.head === "節奏"),
+    ...story.filter(block => block.head === "節奏"),
     ...(alone || kind === "cocreate" ? blocks(proseText(diary ? "first" : kind as ProseSection)) : []),
-  ].map(variant).filter(text => text.trim());
+  ].map(variant).map(text => withoutBookLines(text, book)).filter(text => text.trim());
   return parts.length ? [HOUSE_PROSE_LEAD, ...parts].map(withoutToneLines).join("\n") : "";
 }
 

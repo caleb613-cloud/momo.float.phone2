@@ -5,7 +5,7 @@ import { clipText } from "./clip-text";
 import { toneRule } from "./tone-rule";
 import { assertCharacterHere } from "./gone";
 import { plainTalkAndRested } from "./rested-topics";
-import { houseProse, mergeHouseProse, sendsHouseBase } from "./house-prose";
+import { houseProse, houseProseEnabled, mergeHouseProse } from "./house-prose";
 import { appWorldBooks } from "./app-character-context";
 import { lengthLimitText } from "./length-limits";
 import { kvGet, kvReload, kvSet, registerKvMigration } from "./kv-db";
@@ -289,8 +289,8 @@ export function buildDreamStoryMessages(
 ): Array<{ role: "system" | "user" | "assistant"; content: string }> {
   const { name, userName, realWorld } = ctx;
   const books = appWorldBooks(story.characterId, "dreams");
-  const house = houseProse("dream", books);
-  const merged = sendsHouseBase(books);
+  const house = houseProse("dream", books, { scenes: ["other_apps"] });
+  const merged = houseProseEnabled();
   const material = ctx.character ? dreamMaterialLines(ctx as DreamContext) : [];
   // 醒來那段照舊可以寫夢和現實；夢還在進行時，提示詞裡就不把兩邊擺在一起
   const awake = isWakeTurn(story, action);

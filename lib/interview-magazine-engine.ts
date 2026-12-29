@@ -34,7 +34,7 @@ import {
   resolveUserIdentity,
 } from "./settings-storage";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
-import { filterActiveWorldBooks } from "./worldbook-groups";
+import { filterActiveWorldBooks, sharedBooks } from "./worldbook-groups";
 import { loadInterviewHostPrompt, loadInterviewMemoryPrompt } from "./interview-magazine-storage";
 import {
   INTERVIEW_MAGAZINE_APP_ID,
@@ -797,7 +797,7 @@ function buildArticlePrompt(context: InterviewContext, params: { theme: string; 
     system: buildHostSystemPrompt(context, [
       "當前任務：以主編視角將採訪實錄整理成中文雜誌專欄。",
       "你不新增使用者事實，不編造參考材料以外的背景。",
-      houseProse("interview", context.guests.flatMap((guest) => filterActiveWorldBooks(guest.worldBooks))),
+      houseProse("interview", sharedBooks(context.guests.map((guest) => filterActiveWorldBooks(guest.worldBooks))), { scenes: ["other_apps"] }),
     ]),
     user: [
       briefing,

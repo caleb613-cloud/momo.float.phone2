@@ -1,6 +1,6 @@
 // lib/focus.ts — 專注（番茄鐘陪伴）：以結束時間為準的計時、歷史紀錄與角色陪伴語。
 import { toneAfter, writtenChinese } from "./tone-rule";
-import { plainTalkAndRested } from "./rested-topics";
+import { shortTalkAndRested } from "./rested-topics";
 import { kvGet, kvRemove, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { firstSpokenLine } from "./companion-line";
@@ -227,7 +227,7 @@ async function generateLine(characterId: string, moment: FocusMoment, minutes: n
       exampleDialogueSection(character, userName),
       buildCompanionContext(characterId, userName),
       `${userName}${moment === "end" ? "剛完成" : "正在用"}番茄鐘專注 ${minutes} 分鐘，${companionPlace(characterId, userName)}${MOMENT_HINT[moment]}`,
-      plainTalkAndRested(characterId, userName),
+      shortTalkAndRested(characterId, userName),
       `用你自己的口吻，${writtenChinese()}，一句話，不超過 ${FOCUS_LINE_MAX} 個字，不要引號、不要動作描寫、不要多餘說明。`,
     );
     sending = true;

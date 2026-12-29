@@ -1,4 +1,4 @@
-// 內建文風：每個長文 App 實際送出的帶了哪幾段、只有一次；關掉就沒有；線上聊天和通話沒有；綁了文風世界書時第一、二部分不送。
+// 內建文風：每個長文 App 實際送出的帶了哪幾段、只有一次；關掉就沒有；線上聊天和通話沒有；綁了文風世界書時只去掉書裡一字不差的。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -28,24 +28,24 @@ const group = (appTags: string[], worldBooks: unknown[] = []) => textOf(assemble
   members: [{ character: { id: "c1", name: "阿澈", persona: "船長" }, worldBooks }], history: [], preset: createBuiltinPreset(), regexes: [], userName: "小滿", groupName: "群", appTags,
 } as unknown as Parameters<typeof assembleGroupPromptPayload>[0]));
 
-const LONG: Array<[string[], string, string]> = [
-  [["chat", "offline"], "一二人次", "人次"], [["story"], "一二人次", "人次"], [["vn"], "一二人次", "人次"], [["black_market_theater"], "一二人次", "人次"],
-  [["diary", "entries"], "一人三", "人三"], [["interview_magazine", "answer"], "一人四", "人四"], [["cocreate", "write"], "一五", "五"],
+const LONG: Array<[string[], string]> = [
+  [["chat", "offline"], "一二人次"], [["story"], "一二人次"], [["vn"], "一二人次"], [["black_market_theater"], "一二人次"],
+  [["diary", "entries"], "一人三"], [["interview_magazine", "answer"], "一人四"], [["cocreate", "write"], "一五"],
 ];
 const SHORT = [["chat", "text"], ["chat", "text", "followup"], ["chat", "voice"], ["chat", "video"], ["cocreate", "discuss"], ["diary", "notewall"], ["moments"], ["xiaohongshu", "comment"], ["checkphone"], ["reading"], ["calendar"], ["game"], ["shopping"]];
 
-test("走預設的長文：各帶該帶的幾段；關掉全沒有；綁了文風世界書只剩其他部分", () => {
-  for (const [tags, parts, withBook] of LONG) {
+test("走預設的長文：各帶該帶的幾段；關掉全沒有；綁了文風世界書、書裡沒寫到的一段都不少", () => {
+  for (const [tags, parts] of LONG) {
     turn(undefined);
     assert.equal(partsOf(one(tags)), parts, tags.join("/"));
-    assert.equal(partsOf(one(tags, BOOK)), withBook, `${tags.join("/")} 綁書`);
+    assert.equal(partsOf(one(tags, BOOK)), parts, `${tags.join("/")} 綁書`);
     turn(false);
     assert.equal(partsOf(one(tags)), "", `${tags.join("/")} 關掉`);
     assert.doesNotMatch(one(tags), /【內建文風】/);
   }
   turn(undefined);
   assert.equal(partsOf(group(["group_chat", "offline"])), "一二人次");
-  assert.equal(partsOf(group(["group_chat", "offline"], BOOK)), "人次");
+  assert.equal(partsOf(group(["group_chat", "offline"], BOOK)), "一二人次");
 });
 
 test("線上聊天、通話和短內容沒有", () => {
@@ -157,13 +157,13 @@ test("清空一段就不送那段；改過的那段，出廠寫法裡對應的�
   saveProse("common", null);
 });
 
-test("關掉開關時改過的還在、不送；綁了文風世界書照舊只送其他部分；存檔讀得回來", () => {
+test("關掉開關時改過的還在、不送；綁了文風世界書照送書裡沒有的；存檔讀得回來", () => {
   turn(undefined);
   saveProse("common", `${PROSE_DEFAULTS.common}\n- 我加的一條。`);
   assert.match(houseProse("story"), /我加的一條/);
   assert.match(houseProse("first"), /我加的一條/, "改過的那塊整塊照送");
   const withBook = one(["story"], BOOK);
-  assert.equal(partsOf(withBook), "人次");
+  assert.equal(partsOf(withBook), "一二人次");
   turn(false);
   assert.equal(houseProse("story"), "");
   turn(undefined);

@@ -9,11 +9,13 @@ import { houseProse, PROSE_BOOK_ID, PROSE_DEFAULTS, saveProse } from "../../lib/
 import { assembleGroupPromptPayload, assemblePromptPayload } from "../../lib/llm-prompt-assembler";
 import { storyJoinNote } from "../../lib/story-continuity";
 import * as bridge from "../../lib/chat-offline-bridge";
+import { readFileSync } from "node:fs";
 import * as chat from "../../lib/chat-storage";
+import * as settings from "../../lib/settings-storage";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { generateGroupOfflineChatCompletion, generateGroupRawCompletion } from "../../lib/group-chat-engine";
 import { previewStoryPromptPayload } from "../../lib/story-engine";
-import { CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES } from "../../lib/writing-habits";
+import { CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES, SHORT_TALK_RULE } from "../../lib/writing-habits";
 import { CONFLICT_ANCHOR_LINE } from "../../lib/persona-anchor";
 import { STORY_NOVEL_PROSE_STYLE_SCHEMES, upgradeStoryProsePrompt } from "../../lib/story-storage";
 import { strategyNarrationRules } from "../../lib/strategy-book";
@@ -26,9 +28,9 @@ const one = (tags: string[], books: unknown[] = [], preset?: ReturnType<typeof c
 const group = (tags: string[], books: unknown[] = []) => { newChar(); return textOf(assembleGroupPromptPayload({ ...args(tags, books), groupName: "群", members: [{ character: { id: "c1", name: "阿澈", persona: "船長" }, worldBooks: books }] } as never)); };
 const times = (text: string, rule: RegExp | string) => text.split(rule).length - 1;
 
-test("不先肯定、打分數、捧場，也不簽收：私聊、群聊、通話、朋友圈留言和每種長文各一次，綁了文風世界書也有", () => {
+test("不先肯定、打分數、捧場，也不簽收：私聊、群聊、通話和每種長文各一次，綁了文風世界書也有", () => {
   const rule = /禁止先肯定、打分數、捧場/;
-  for (const tags of [["chat", "text"], ["chat", "voice"], ["chat", "video"], ["moments", "comment"], ...LONG]) for (const books of [[], BOOK]) assert.equal(times(one(tags, books), rule), 1, `${tags.join("/")} ${books.length}`);
+  for (const tags of [["chat", "text"], ["chat", "voice"], ["chat", "video"], ...LONG]) for (const books of [[], BOOK]) assert.equal(times(one(tags, books), rule), 1, `${tags.join("/")} ${books.length}`);
   for (const tags of [["group_chat", "text"], ["group_chat", "voice"], ["group_chat", "video"], ["group_chat", "offline"]]) for (const books of [[], BOOK]) assert.equal(times(group(tags, books), rule), 1, tags.join("/"));
   for (const tags of [["checkphone"], ["moments", "post"], ["calendar"]]) assert.equal(times(one(tags), rule), 0, tags.join("/"));
 });
@@ -112,6 +114,66 @@ test("線上聊天那一份：私聊、主動、通話、群聊、圍觀都送�
   assert.doesNotMatch([CHAT_TALK_RULES, ...CHAT_TURN_LINES, ...LONG_TURN_LINES].join(), /「[^「」]{16,}」/);
 });
 
+// ── 她的文風世界書 ──
+const bookEntry = (content: string, over: object = {}) => ({ uid: `e${content.length}`, key: "", content, comment: "", constant: true, disable: false, use_regex: false, position: 1, insertion_order: 50, ...over });
+/** 照她真的會做的：匯入檔案 → 存 → 綁給角色 → 組請求 */
+async function withImported(name: string, entries: object[], over: { bookOff?: boolean; bind?: boolean } = {}) {
+  const { id, sid } = newChar({ name: "阿澈" });
+  const book = settings.parseWorldBookFromJson(JSON.stringify({ id: PROSE_BOOK_ID, name, entries }))!;
+  assert.notEqual(book.id, PROSE_BOOK_ID, "匯入會重給 id");
+  if (over.bookOff) book.enabled = false;
+  settings.saveWorldBooks([book]);
+  const binding = settings.loadBindingConfig();
+  settings.saveBindingConfig({ ...binding, characterBindings: [{ characterId: id, defaults: { worldBookIds: over.bind === false ? [] : [book.id] }, appOverrides: {} }], globalDefaults: { ...binding.globalDefaults, worldBookIds: [] } } as never);
+  const talk = ["我走過去", "他收起傘。", "我看著他"].map((content, i) => ({ id: `o${i}`, sessionId: sid, role: i % 2 ? "assistant" : "user", content, status: "sent", createdAt: new Date(Date.now() - (9 - i) * 60_000).toISOString() }));
+  const messages = (await buildChatPromptMessages(chat.loadChatSessions().find(item => item.id === sid)!, talk as never, { appTags: ["chat", "offline"], noLiveLocation: true } as never)).llmMessages;
+  return { messages, text: textOf(messages) };
+}
+const HOUSE_RULES = () => houseProse("story").split("\n").filter(line => line.startsWith("- "));
+
+test("文風世界書用真的匯入流程認得出來：書裡一字不差的不送第二次，沒寫到的一條都不少；改號、換符號都認", async () => {
+  const inBook = HOUSE_RULES().filter((_, i) => i % 2 === 0);
+  for (const name of ["20-文風校正", "7. 文風校正", "【３】文風校正", "文風校正"]) {
+    const { text } = await withImported(name, [bookEntry(inBook.join("\n"))]);
+    for (const rule of HOUSE_RULES()) assert.equal(times(text, rule), 1, `${name}：${rule.slice(0, 20)}`);
+    assert.equal(times(text, "【內建文風】角色設定"), 1);
+  }
+  // 整份都在書裡：內建只剩開頭以外沒有的；書改得只剩一句，內建整份照送
+  for (const content of ["我自己寫的文風。", "禁止"]) { const { text } = await withImported("20-文風校正", [bookEntry(content)]); for (const rule of HOUSE_RULES()) assert.equal(times(text, rule), 1); }
+});
+
+test("文風世界書不算的情況：書停用、條目停用、沒綁這個角色、要關鍵字或抽機率、不是這個場合、別本同樣內容的書", async () => {
+  const all = HOUSE_RULES().join("\n");
+  const cases: [string, () => Promise<{ text: string }>, number][] = [
+    ["書停用", () => withImported("20-文風校正", [bookEntry(all)], { bookOff: true }), 1], ["條目停用", () => withImported("20-文風校正", [bookEntry(all, { disable: true })]), 1], ["沒綁", () => withImported("20-文風校正", [bookEntry(all)], { bind: false }), 1],
+    ["關鍵字沒觸發", () => withImported("20-文風校正", [bookEntry(all, { constant: false, key: "沒說過的詞" })]), 1], ["機率 0", () => withImported("20-文風校正", [bookEntry(all, { useProbability: true, probability: 0 })]), 1], ["只給私聊", () => withImported("20-文風校正", [bookEntry(all, { scenes: ["private"] })]), 1],
+    ["別本書", () => withImported("我的文風校正筆記", [bookEntry(all)]), 2],
+  ];
+  for (const [name, build, count] of cases) { const { text } = await build(); for (const rule of HOUSE_RULES()) assert.equal(times(text, rule), count, `${name}：${rule.slice(0, 20)}`); }
+});
+
+test("群聊線下：每位都綁了才算；只有一位綁，內建整份照送", () => {
+  const all = [{ id: "x", name: "20-文風校正", entries: [bookEntry(HOUSE_RULES().join("\n"))] }], people = (books: unknown[][]) => { newChar(); return textOf(assembleGroupPromptPayload({ ...args(["group_chat", "offline"], []), groupName: "群", members: books.map((worldBooks, i) => ({ character: { id: `c${i}`, name: ["阿澈", "林澄"][i], persona: "船長" }, worldBooks })) } as never)); };
+  const rule = HOUSE_RULES().find(line => line.includes("先否定再翻轉"))!;
+  assert.equal(times(people([all, all]), rule), 1); assert.equal(times(people([all, []]), rule), 2, "那本書只在他那一段，另一位靠內建那份");
+});
+
+test("文風書插在最新訊息附近（深度 1、2）：順序固定，每輪那段在最後；書和它各一次", async () => {
+  const near = [bookEntry("書的深度一。", { position: 4, depth: 1 }), bookEntry("書的深度二，寫長句。", { position: 4, depth: 2 })];
+  const orders: number[][] = [];
+  for (let round = 0; round < 2; round += 1) orders.push(await (async () => { const { messages, text } = await withImported("20-文風校正", near); const at = (mark: string) => messages.findIndex(m => String(m.content).includes(mark)); assert.equal(times(text, "書的深度一。"), 1); return ["書的深度二", "書的深度一", "我看著他", "【內建文風】", LONG_TURN_LINES[2]].map(at); })());
+  assert.deepEqual(orders[0], [...orders[0]].sort((a, b) => a - b)); assert.ok(orders[0].every(at => at >= 0)); assert.deepEqual(orders[0], orders[1]);
+  assert.match(LONG_TURN_LINES[2], /世界書寫明的說法除外/, "兩邊寫法不同時照書");
+});
+
+test("會開口的其他地方：朋友圈（留言、路人）、小紅書、共讀、桌遊、冒險、共創討論、脆都有短的那份，一次；不寫死個性", () => {
+  for (const tags of [["moments", "comment"], ["moments", "npc"], ["moments", "npc_reply"], ["xiaohongshu", "comment"], ["reading", "discuss"], ["game"], ["adventure"], ["cocreate", "discuss"]]) assert.equal(times(one(tags), SHORT_TALK_RULE), 1, tags.join("/"));
+  for (const tags of [["chat", "text"], ["calendar"], ["checkphone"], ...LONG]) assert.equal(times(one(tags), SHORT_TALK_RULE), 0, tags.join("/"));
+  assert.equal(readFileSync("lib/xiaohongshu-engine.ts", "utf8").split("    SHORT_TALK_RULE,").length - 1, 5);
+  for (const file of ["companion-line", "float-invites", "focus", "threads-reply-engine"]) assert.match(readFileSync(`lib/${file}.ts`, "utf8"), /shortTalkAndRested\(/, file);
+  for (const text of [CHAT_TALK_RULES, CHAT_TURN_LINES.join(), LONG_TURN_LINES.join(), SHORT_TALK_RULE]) assert.match(text, /照自己的設定[\s\S]*同一種口氣/);
+});
+
 test("每輪最後那段：私聊、主動、通話、線下、群聊、群聊線下、劇情都有，各一次；關掉、改過文風或綁書照樣送", async () => {
   const { id, sid } = newChar({ name: "阿澈" }), session = chat.loadChatSessions().find(item => item.id === sid)!;
   const at = (i: number) => new Date(Date.now() - (9 - i) * 60_000).toISOString();
@@ -125,16 +187,16 @@ test("每輪最後那段：私聊、主動、通話、線下、群聊、群聊�
   const catching = async (go: () => Promise<unknown>) => { sent = []; setModel(() => "[阿澈]: 好"); await go().catch(() => undefined); return sent; };
   const inGroup = talk.map(m => ({ ...m, sessionId: gid })) as never;
   const rows = talk.map(m => ({ id: m.id, sessionId: "st", role: m.role, rawContent: m.content, createdAt: m.createdAt })) as never;
-  const settings = chat.loadChatAppSettings();
+  const appSettings = chat.loadChatAppSettings();
   try {
     for (const spectator of [false, true]) for (const kind of ["text", "voice"]) assert.ok(last(await catching(() => generateGroupRawCompletion({ ...group, isSpectator: spectator }, inGroup, { appTags: ["group_chat", kind] } as never)), CHAT_TURN_LINES) < 1000, `群聊${kind}`);
-    for (const change of [() => {}, () => chat.saveChatAppSettings({ ...settings, houseProse: false } as never), () => { chat.saveChatAppSettings(settings); saveProse("common", ""); saveProse("fiction", "我自己的"); }]) {
+    for (const change of [() => {}, () => chat.saveChatAppSettings({ ...appSettings, houseProse: false } as never), () => { chat.saveChatAppSettings(appSettings); saveProse("common", ""); saveProse("fiction", "我自己的"); }]) {
       change();
       assert.ok(last(await priv({ appTags: ["chat", "offline"] }), LONG_TURN_LINES) < 1100, "線下");
       assert.ok(last(await catching(() => generateGroupOfflineChatCompletion(group, inGroup)), LONG_TURN_LINES) < 1100, "群聊線下");
       assert.ok(last((await previewStoryPromptPayload(id, rows)).messages, LONG_TURN_LINES) < 1100, "劇情");
     }
-  } finally { globalThis.fetch = real; chat.saveChatAppSettings(settings); saveProse("common", null); saveProse("fiction", null); }
+  } finally { globalThis.fetch = real; chat.saveChatAppSettings(appSettings); saveProse("common", null); saveProse("fiction", null); }
 });
 
 test("長文：每個毛病自己一條，綁了文風世界書補得到；日記、信、專訪不送當面對話那兩條；夢境不送「外面的事進來」", () => {

@@ -3,7 +3,7 @@
 import { isToolFlowMessage } from "./tool-flow-message";
 import { toneAfter } from "./tone-rule";
 import { isAutoApiPaused } from "./auto-api-pause";
-import { plainTalkAndRested } from "./rested-topics";
+import { shortTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { kvGet, kvSet } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
@@ -329,7 +329,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     exampleDialogueSection(character, userName),
     ask,
     ...(await inviteContextLines(characterId, now, userName)),
-    plainTalkAndRested(characterId, userName),
+    shortTalkAndRested(characterId, userName),
     '只輸出 JSON，不要說明、不要程式碼框：{"place":"地點","when":"YYYY-MM-DD HH:MM","message":"邀約的話"}',
     "when 一定要寫幾點幾分（24 小時制），和邀約的話裡說的時間一致；禁止只寫日期。",
     // 現實世界（世界觀、能不能見面、所在地、天氣）：約的地點和方式要對得上；放最後，空一行自成一段

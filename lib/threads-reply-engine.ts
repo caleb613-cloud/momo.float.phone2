@@ -4,7 +4,7 @@
 // API 沿用角色的聊天繫結，使用者身分沒另綁就用預設身分，記憶用既有的檢索（以貼文內容為查詢），另帶世界書與最近的私聊。
 
 import { toneAfter } from "./tone-rule";
-import { plainTalkAndRested } from "./rested-topics";
+import { shortTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { simpleLLMCall } from "./api-helpers";
 import { noticeLlmCut } from "./llm-cut";
@@ -131,7 +131,7 @@ export async function generateThreadsReply(
     ...(recentSent ? ["", `【最近的私聊】\n${recentSent}`] : []),
     ...(others.length ? ["", `【這篇貼文底下已有的回覆】\n${others.join("\n")}`] : []),
     "",
-    plainTalkAndRested(character.id, userName, [postText]),
+    shortTalkAndRested(character.id, userName, [postText]),
     "",
     "要求：",
     "- 像在脆上留言：口語、簡短，通常一到三句，不超過 120 字",

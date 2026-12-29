@@ -6,10 +6,10 @@ import { isShortTermSourceAllowed } from "./memory-types";
 import { loadMemoryConfig } from "./memory-storage";
 import { NO_COPY_RULE, wantsNoCopy } from "./no-copy-rule";
 import { PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
-import { CHAT_TALK_RULES } from "./writing-habits";
+import { CHAT_TALK_RULES, SHORT_TALK_RULE, wantsShortTalk } from "./writing-habits";
 import { quietFor } from "./rested-text";
 import { restedBlock } from "./rested-topics";
-import { houseProse, houseProseKindForTags, mergeHouseProse, sendsHouseBase } from "./house-prose";
+import { houseProse, houseProseEnabled, houseProseKindForTags, mergeHouseProse } from "./house-prose";
 import { isTechnicalNotice, lastRealMessage, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
 import { Character } from "./character-types";
@@ -17,7 +17,7 @@ import { estimateTokens } from "./token-counter";
 import { ChatMessage } from "./chat-storage";
 import type { StateValue } from "./chat-storage";
 import { PresetConfig, Prompt, PromptOrderEntry, WorldBookConfig, RegexConfig, WorldBookEntry } from "./settings-types";
-import { filterActiveWorldBooks, loadWorldBookGroups } from "./worldbook-groups";
+import { filterActiveWorldBooks, loadWorldBookGroups, sharedBooks } from "./worldbook-groups";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import type { RecentBlock, UnifiedRecentItem } from "./short-term-assembler";
@@ -745,10 +745,11 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     // 緊接在聊天紀錄後面：前文講過的說法才不會一直學下去
     // 內建文風：長文才帶；有送時，出廠寫法裡重複的那幾句換成合併後的
     const houseKind = houseProseKindForTags(activeTags);
-    const house = houseKind ? houseProse(houseKind, worldBooks) : "";
-    const mergeProse = houseKind === "story" && sendsHouseBase(worldBooks) ? mergeHouseProse : (text: string) => text;
+    const house = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags) }) : "";
+    const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
     if (activeTags[0] === "chat" && !activeTags.includes("offline")) blocks.push({ text: CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
+    if (wantsShortTalk(activeTags)) blocks.push({ text: SHORT_TALK_RULE, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ShortTalk" });
     if (wantsPlainTalk(activeTags)) blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const rested = input.skipRestedTopics ? "" : restedBlock(character.id, resolvedUserName, input.hers ?? (OWN_HISTORY_APPS.has(appId) ? latestOwnWords(history) : []));
     if (rested) blocks.push({ text: rested, role: "system", depth: 0, order: -1, marker: "RestedTopics" });
@@ -2139,10 +2140,11 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         order: 0,
         marker: "TraditionalOutput",
     });
-    const groupBooks = members.flatMap(member => member.worldBooks ?? []);
+    // 每位成員都綁了的才算：只有一個人綁，那本書只在他那一段
+    const groupBooks = sharedBooks(members.map(member => member.worldBooks ?? []));
     const houseKind = houseProseKindForTags(activeTags);
-    const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator") }) : "";
-    const mergeProse = houseKind === "story" && sendsHouseBase(groupBooks) ? mergeHouseProse : (text: string) => text;
+    const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator"), scenes: scenesForTags(activeTags) }) : "";
+    const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
     if (activeTags.includes("group_chat") && !activeTags.includes("offline")) blocks.push({ text: CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
     blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });

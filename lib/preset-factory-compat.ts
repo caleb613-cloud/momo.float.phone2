@@ -15,7 +15,9 @@ export const MOMENTS_COMMENT_RELATION_LINE =
 export const LEGACY_MOMENTS_COMMENT_TONE_RULE = "- 像跟朋友互動一樣，親切自然，符合你和{{user}}的關係";
 /** 上一版出廠原文：逐字相同才換新 */
 const PREV_MOMENTS_COMMENT_TONE_RULE = "- 自然不做作，語氣和親近程度照你和{{user}}的關係";
-export const MOMENTS_COMMENT_TONE_RULE = `${PREV_MOMENTS_COMMENT_TONE_RULE}；禁止先肯定、打分數、捧場，直接說你自己的感受或意見`;
+/** 不先捧場收進 SHORT_TALK_RULE */
+export const MOMENTS_COMMENT_TONE_RULE = PREV_MOMENTS_COMMENT_TONE_RULE;
+const PREV2_MOMENTS_COMMENT_TONE_RULE = `${PREV_MOMENTS_COMMENT_TONE_RULE}；禁止先肯定、打分數、捧場，直接說你自己的感受或意見`;
 export const LEGACY_MOMENTS_COMMENT_STRANGER_RULE = "- 看到不認識的人的評論可以忽略，也可以就內容接話，但不要假裝認識";
 export const MOMENTS_COMMENT_STRANGER_RULE = "- 認識的人照認識的方式接話；不認識的人的評論可以忽略，也可以就內容接話，但不要假裝認識";
 
@@ -262,7 +264,7 @@ const LEGACY_GROUP_RULES: ReadonlyArray<readonly [string, string | null]> = [
 const LEGACY_MOMENTS_RULES: ReadonlyArray<readonly [string, string]> = [
     [LEGACY_MOMENTS_COMMENT_RELATION_LINE, MOMENTS_COMMENT_RELATION_LINE],
     [LEGACY_MOMENTS_COMMENT_TONE_RULE, MOMENTS_COMMENT_TONE_RULE],
-    [PREV_MOMENTS_COMMENT_TONE_RULE, MOMENTS_COMMENT_TONE_RULE],
+    [PREV2_MOMENTS_COMMENT_TONE_RULE, MOMENTS_COMMENT_TONE_RULE],
     [LEGACY_MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_STRANGER_RULE],
 ];
 
