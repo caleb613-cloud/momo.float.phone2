@@ -1,10 +1,12 @@
 import {
     hydrateChatStorage,
+    loadChatMessages,
     loadChatSessions,
     removeChatContact,
     saveChatSessions,
     type ChatSession,
 } from "./chat-storage";
+import { refundDeletedMoney } from "./chat-money";
 import { noteMemberChange } from "./group-membership";
 import { removeChatSessionCompletely } from "./chat-session-remove";
 import { forgetReadingCharacter } from "./reading-together";
@@ -72,5 +74,10 @@ export async function removeCharacterChatReferences(characterId: string): Promis
 
     removeChatContact(characterId);
     forgetReadingCharacter(characterId);
-    privateSessionIds.forEach(removeChatSessionCompletely);
+    for (const sessionId of privateSessionIds) {
+        const gone = loadChatMessages(sessionId);
+        removeChatSessionCompletely(sessionId);
+        // 聊天真的清掉了才退；同一筆扣款只退一次，刪到一半失敗再刪也不會多退
+        refundDeletedMoney(gone);
+    }
 }
