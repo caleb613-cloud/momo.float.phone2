@@ -195,6 +195,11 @@ const TRACK17_STATUS_MAP: Record<string, PackageStatus> = {
   pickup: "pickup",
   undelivered: "exception",
   exception: "exception",
+  // v2 的寫法
+  inforeceived: "pending",
+  availableforpickup: "pickup",
+  outfordelivery: "out_for_delivery",
+  deliveryfailure: "exception",
   "in transit": "in_transit",
   "not found": "not_found",
 };

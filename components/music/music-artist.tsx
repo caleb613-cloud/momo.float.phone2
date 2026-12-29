@@ -108,6 +108,7 @@ export default function MusicArtistPage({ artistId, artistName, onClose }: Props
         player.setQueue(buildPlayQueue(topSongs.slice(0, 20).map(toTrack), track));
         player.playUrl(url, track);
         setPendingSongId(null);
+        if (info.trial) setToast("VIP 歌曲，目前播放 30 秒試聽");
     }, [player, topSongs]);
 
     const stats = artist
@@ -150,7 +151,7 @@ export default function MusicArtistPage({ artistId, artistName, onClose }: Props
                             <>
                                 <div className="mart-sec-head">
                                     <h4>熱門歌曲</h4>
-                                    <span>{topSongs.length} 首</span>
+                                    <span>{Math.min(topSongs.length, 20)} 首</span>
                                 </div>
                                 <div className="mart-songs">
                                     {topSongs.slice(0, 20).map((song, idx) => {

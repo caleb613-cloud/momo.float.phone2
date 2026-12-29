@@ -1,9 +1,11 @@
 // 閱讀畫面：換書、換人時草稿和答覆各歸各的；失敗不自己一直重送；刪掉的批註不回來；進度存對章。
 import { newChar } from "./helpers/memory-kit";
 import { mountFile } from "./helpers/mount-file";
+import { localFn } from "./helpers/local-fn";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as characterView from "../../lib/character-view";
+import * as clip from "../../lib/clip-text";
 import * as numbers from "../../lib/number-draft";
 import { DEFAULT_READING_APPEARANCE } from "../../lib/reading-appearance";
 import * as readingMarks from "../../lib/reading-marks";
@@ -69,7 +71,7 @@ function reader(opts: Any = {}) {
         "@/lib/kv-db": { hydrateKvDb: async () => {} }, "@/lib/character-storage": { loadCharacters: () => chars }, "@/lib/character-view": characterView,
         "@/components/ui/use-character-view": { useCharacterView: characterView.characterViewSnapshot }, "@/lib/rich-message-parser": { parseAIResponse },
         "@/lib/reading-parser": { ...parser, ...opts.parser }, "@/lib/number-draft": numbers, "@/lib/reading-line-wrap": wrap, "@/lib/bilingual-text": bilingual,
-        "@/lib/reading-marks": readingMarks, "@/lib/reading-spot": { ...readingSpot, scrollToSpot: () => false, spotInView: () => null, spotShown: () => false },
+        "@/lib/clip-text": clip, "@/lib/reading-marks": readingMarks, "@/lib/reading-spot": { ...readingSpot, scrollToSpot: () => false, spotInView: () => null, spotShown: () => false },
     }, {
         window, getComputedStyle, document: { querySelector: () => null, createElement: () => ({ getContext: () => ({ measureText: (t: string) => ({ width: t.length * 16 }) }) }) },
         ResizeObserver: class { observe() {} disconnect() {} }, setTimeout: (fn: () => void) => setImmediate(() => fn()), clearTimeout: clearImmediate, console: { ...console, error() {} },
@@ -349,4 +351,28 @@ test("QZ18、QZ19 夾書籤：還在存時連按只夾一個，存好再按是�
     app.view().find(x => /書籤/.test(x.props["aria-label"] ?? "") && x.props.onClick)!.props.onClick(); await app.settle(); assert.equal(app.log.marks.length, 0);
     const gone = await open({ ...pdf, saving: async () => false }); gone.aria("夾書籤").onClick(); await gone.settle();
     assert.ok(gone.view().some(x => x.props.role === "alert" && x.props.children === "這本書已經從書架刪掉了，沒有存"));
+});
+
+// ── 標「低」的（2026-12-29） ──
+test("書籤的摘錄、懸浮球上的名字：表情不切一半", async () => {
+    const app = await open({ closed: true, chars: [{ id: "a", name: "🐱咪" }], book: book("b1", { format: "pdf" }), chapters: [{ ...pages(1), paragraphs: ["一".repeat(59) + "🌿"], paragraphPages: [1] }] });
+    assert.equal(app.aria("開啟聊天懸浮窗").children.props.children, "🐱");
+    app.aria("夾書籤").onClick(); await app.settle(); assert.equal(app.log.marks[0].quote, "一".repeat(59));
+});
+
+test("自動批註的數量清空就按確定：照原本的數量，不變成 1 段", async () => {
+    for (const [typed, want] of [["", 50], ["2", 2]] as const) {
+        const app = await open({ closed: true, chapters: [chapter(0, Array.from({ length: 80 }, (_, i) => `第${i}句`))] }); await app.auto(typed);
+        assert.equal(app.log.batches[0].find((arg: Any) => Array.isArray(arg) && arg[0]?.text)?.length, want);
+    }
+});
+
+test("捲動著看，從目錄點正在讀的這一章：直接捲回章首；別章照舊換章", () => {
+    const seen: unknown[] = [], go = localFn("components/reading/reading-viewer.tsx", "handleNavChapterClick", { isPdf: false, isScrollMode: true, chapterIndex: 1, chapters: [], scrollToChapterFraction: (...args: number[]) => seen.push(args), goToChapter: (i: number) => seen.push(i), setShowNavigationDialog() {} });
+    go(1); go(0); assert.deepEqual(seen, [[0, 1], 0]);
+});
+
+test("PDF 預批註：結束頁超過最後一頁也提醒，不悄悄改掉", async () => {
+    const run = async (start: string, end: string) => { const said: unknown[] = [], asked: unknown[] = []; await localFn("components/reading/reading-viewer.tsx", "handlePdfManualPrefetch", { companionId: "a", pdfTotalPages: 31, pdfPrefetchStartInput: start, pdfPrefetchEndInput: end, MAX_MANUAL_PDF_PREFETCH_PAGES: 30, setAnnotationError: (t: unknown) => said.push(t), setPdfPrefetchDialogOpen() {}, ensurePdfPageRangeParsed: async (...a: unknown[]) => { asked.push(a); return []; }, buildParagraphRefsFromChapters: () => [] })(); return { said, asked }; };
+    const over = await run("30", "32"); assert.match(String(over.said[0]), /從 1 到 31/); assert.deepEqual(over.asked, []); assert.deepEqual((await run("30", "31")).asked, [[30, 31]]);
 });

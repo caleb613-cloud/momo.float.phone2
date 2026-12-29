@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { ShoppingCategory, ShoppingSearchResult, ShoppingShippingEvent, ShoppingState } from "./shopping-types";
 import { currentShoppingCategoryTitle, DEFAULT_SHOPPING_REFRESH_PROMPT, DEFAULT_SHOPPING_SEARCH_PROMPT, SHOPPING_RECOMMENDATION_CATEGORIES, upgradeShoppingRefreshPrompt, upgradeShoppingWording } from "./shopping-engine";
@@ -10,7 +11,7 @@ const DEFAULT_DELIVERY_MAX_MINUTES = 180;
 registerKvMigration(SHOPPING_STATE_KEY);
 
 function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength);
+  return clipText(String(value ?? "").replace(/\u0000/g, "").trim(), maxLength);
 }
 
 function normalizeArray<T>(value: unknown, guard: (item: unknown) => T | null): T[] {

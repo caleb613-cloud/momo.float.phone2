@@ -22,7 +22,7 @@ import { measureDreamReadPosition, resolveDreamReadPosition, saveDreamReadPositi
 import { ErrorText } from "@/components/ui/error-text";
 import { claimAcrossTabs, getGenerationNote, isGenerationRunning, runGenerationOnce, takeGenerationFailure } from "@/lib/generation-runs";
 import { useGenerationRunning } from "@/lib/use-generation-running";
-import { usePageDraft } from "@/lib/use-page-draft";
+import { readPageDraft, usePageDraft, writePageDraft } from "@/lib/use-page-draft";
 import { GENERATION_INPUT_RECOVERED_EVENT, beginGenerationJournal, giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
 
 type Props = {
@@ -44,7 +44,9 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
     const [style, setStyle] = useState<OfflineStyle>(() => initial?.style ?? loadDreamStyle());
     // 他知不知道這是夢：開場選，開始後固定
     const [aware, setAware] = useState<boolean>(initial?.aware === true);
-    const [input, setInput] = useState("");
+    // 接著寫的那句還沒送出就離開：照這場夢記著，回來還在
+    const inputDraftKey = (id: string) => `dream-input:${id}`;
+    const [input, setInput] = useState<string>(() => initial ? readPageDraft(inputDraftKey(initial.id), "") : "");
     const started = Boolean(story && story.turns.length > 0);
     const ended = isDreamStoryEnded(story);
     // 關掉這頁也會寫完存好；回來照樣看得到正在寫，不會再送一次
@@ -59,9 +61,17 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
     const typedRef = useRef("");
     typedRef.current = started ? input : seed;
     const runningStoryRef = useRef<string | undefined>(undefined);
+    /** 離開時要記住的那句；正在送出的不記，沒寫成會另外退回來 */
+    const unsentRef = useRef({ id: "", text: "" });
+    const sendingRef = useRef(false);
+    unsentRef.current = { id: started ? story!.id : "", text: ended ? "" : input };
     useEffect(() => {
         mountedRef.current = true;
-        return () => { mountedRef.current = false; };
+        return () => {
+            mountedRef.current = false;
+            const { id, text } = unsentRef.current;
+            if (id) writePageDraft(inputDraftKey(id), sendingRef.current ? "" : text);
+        };
     }, []);
     useEffect(() => {
         if (busy) {
@@ -110,7 +120,8 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
     function turnPressProps(i: number) {
         return {
             onPointerDown: (e: React.PointerEvent) => {
-                if (busy || editIndex !== null) return;
+                clearPress(); // 又多一指按下來：前一個不算長按
+                if (busy || editIndex !== null || e.isPrimary === false) return;
                 pressStart.current = { x: e.clientX, y: e.clientY };
                 pressTimer.current = window.setTimeout(() => { setMenuIndex(i); clearPress(); }, 500);
             },
@@ -259,6 +270,13 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
 
     async function run(action: DreamStoryAction) {
         if (isGenerationRunning(runKey)) return;
+        // 改到一半沒存就往下寫，會照舊的那段寫
+        if (editIndex !== null && editText !== story?.turns[editIndex]?.text) {
+            setError("有一段改到一半，先按儲存或取消");
+            return;
+        }
+        setEditIndex(null);
+        sendingRef.current = action.kind === "user";
         setWaking(action.kind === "wake");
         const base = story && story.turns.length > 0 ? { ...story, style } : newDreamStory(characterId, seed, style, aware);
         userScrolledRef.current = false;
@@ -290,6 +308,8 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
         } catch (e) {
             if (!mountedRef.current && written) giveBackInput(inputKeyOf(ownerId), written);
             setError(e instanceof Error ? e.message : DREAM_STORY_FAIL_MESSAGE);
+        } finally {
+            sendingRef.current = false;
         }
     }
 

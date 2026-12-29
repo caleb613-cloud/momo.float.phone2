@@ -603,7 +603,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
   );
 
   const mistakes = wrongList.length === 0 ? (
-    <div className="vb-list-empty"><Paper><h2 className="vb-note-title">錯題本是空的</h2><p>沒有忘過的字，很穩</p></Paper></div>
+    <div className="vb-list-empty"><Paper><h2 className="vb-note-title">錯題本是空的</h2><p>現在沒有要再練的字</p></Paper></div>
   ) : (
     <div className="vb-page">
       <div className="vb-progress">
@@ -678,7 +678,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
               {panel === "menu" ? (
                 <div className="vb-paper vb-menu" role="dialog" aria-label="更多" onClick={e => e.stopPropagation()}>
                   <button type="button" onClick={() => openAdd("bulk")}><FileStack size={18} aria-hidden="true" />一次貼很多</button>
-                  <button type="button" onClick={() => { closePanel(); setBox(0); goTab("words"); }}><Layers size={18} aria-hidden="true" />單字分布</button>
+                  <button type="button" onClick={() => { closePanel(); setBox(0); setOnlyMarked(false); goTab("words"); }}><Layers size={18} aria-hidden="true" />單字分布</button>
                   {chars.length > 0 && <button type="button" onClick={() => setPanel("companion")}><UsersRound size={18} aria-hidden="true" />誰陪你背</button>}
                 </div>
               ) : (

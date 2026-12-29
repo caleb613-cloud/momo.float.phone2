@@ -156,3 +156,16 @@ test("VZ02、VZ03 存檔沒讀到：答題和刪除都說一聲，字和題目�
   ui.press("記住了"); assert.equal(said.length, 1); assert.match(said[0], /還沒存/); assert.ok(ui.find("記住了"));
   ui.remove("cat"); assert.equal(said.length, 2); assert.deepEqual(saved(), ["cat"]);
 });
+
+// ── 標「低」的（2026-12-29） ──
+test("「 - 」後面的意思裡有冒號：不從冒號切；冒號在前的、平常的寫法照舊", () => {
+  const one = (line: string) => vocab.parseBulk(line)[0];
+  assert.deepEqual(one("noon - 中午 12:00"), { word: "noon", meaning: "中午 12:00" }); assert.deepEqual(one("note – 注意：重要"), { word: "note", meaning: "注意：重要" });
+  assert.deepEqual(one("well-known：有名的"), { word: "well-known", meaning: "有名的" }); assert.deepEqual(one("take：拿 - 帶"), { word: "take", meaning: "拿 - 帶" }); assert.deepEqual(one("sun\t太陽 - 日"), { word: "sun", meaning: "太陽 - 日" });
+});
+
+test("從更多開單字分布：不留著剛才的書籤篩選；錯題本清空了不說沒有忘過", () => {
+  vocab.saveVocab([word("cat", { mark: true }), word("dog")] as vocab.VocabWord[]); const ui = page(); ui.press("單字庫");
+  ui.cls("vb-only")!.onClick(); assert.equal(ui.cls("vb-only")!["aria-pressed"], true); ui.press("複習"); ui.press("更多"); ui.press("單字分布"); assert.equal(ui.cls("vb-only")!["aria-pressed"], false);
+  ui.press("錯題本"); assert.ok(ui.all().some(n => n.props.children === "現在沒有要再練的字"));
+});

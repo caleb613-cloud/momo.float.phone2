@@ -7,6 +7,7 @@ import * as bm from "../../lib/black-market-storage";
 import * as client from "../../lib/black-market-client";
 import * as builtins from "../../lib/black-market-builtins";
 import * as chat from "../../lib/chat-storage";
+import * as clip from "../../lib/clip-text";
 import * as charWallet from "../../lib/char-wallet";
 import * as characters from "../../lib/character-storage";
 import * as characterView from "../../lib/character-view";
@@ -18,6 +19,7 @@ import * as gifts from "../../lib/shopping-gift-utils";
 import * as pay from "../../lib/shopping-payment-request";
 import * as price from "../../lib/shopping-price-display";
 import * as shop from "../../lib/shopping-storage";
+import * as currency from "../../lib/shopping-currency";
 import * as shopEngine from "../../lib/shopping-engine";
 import * as wallet from "../../lib/wallet-storage";
 import { cleanupDeletedCharacter } from "../../lib/character-delete";
@@ -370,6 +372,72 @@ test("沒設雲端市場的照舊是空的；清單壞掉不當成空的；買�
     reply("<html>"); await assert.rejects(client.fetchPurchasedBlackMarketTheatersCloud(), /沒有收到/); reply('{"ok":true,"theaters":[]}'); assert.deepEqual(await client.fetchBlackMarketTheaters(), []);
   } finally { globalThis.fetch = before; }
   const rows = Array.from({ length: 201 }, (_, i) => ({ theater_id: `t${i}`, template_snapshot: play(`t${i}`) })); let asked = 0;
-  const cloud = mountFile("lib/server/black-market-cloud.ts", "x", { "./supabase-rest": { encodeSupabaseFilter: encodeURIComponent, supabaseRestFetch: async (path: string) => { asked++; const p = new URL(path, "https://x.test").searchParams, from = Number(p.get("offset") ?? 0); return { ok: true, data: rows.slice(from, from + Number(p.get("limit"))) }; } } }).out;
+  const cloud = mountFile("lib/server/black-market-cloud.ts", "x", { "../clip-text": clip, "./supabase-rest": { encodeSupabaseFilter: encodeURIComponent, supabaseRestFetch: async (path: string) => { asked++; const p = new URL(path, "https://x.test").searchParams, from = Number(p.get("offset") ?? 0); return { ok: true, data: rows.slice(from, from + Number(p.get("limit"))) }; } } }).out;
   assert.equal((await cloud.loadPurchasedBlackMarketTheatersCloud({ id: "me" })).length, 201); assert.equal(asked, 2);
+});
+
+// ── 標「低」的（2026-12-29） ──
+const whole = (value: unknown) => assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(String(value)), "切壞的字");
+
+test("剛好截在表情中間：小劇場的標題、圖示、搜尋詞、購物車品名整顆留或整顆不要", async () => {
+  whole(bm.normalizeBlackMarketTheaterTemplate({ ...play(), title: "字".repeat(79) + "🍒" })!.title);
+  const made = shopEngine.parseShoppingCatalog("#推薦1\n[分類]食品飲品\n[名稱]茶\n[店鋪]店\n[價格]NT$10\n[說明]茶\n[詳情]茶\n[圖示]1234567🍵")!; whole(made.recommendations[0].previewIcon);
+  whole((await shopEngine.previewShoppingPromptPayload("search", { query: "茶".repeat(79) + "🌱", searchPrompt: "找{{query}}" })).messages[0].content);
+  shop.saveShoppingState({ ...shop.createDefaultShoppingState(), cartItems: [item("茶".repeat(199) + "🌱")] }); whole(shop.loadShoppingState().cartItems[0].title);
+});
+
+test("自己付的訂單標成自己付的，晚到的代付回覆動不了它；到貨時間可以清空重打，空著存照原本", () => {
+  const ui = store(); ui.buy(); assert.equal(mine(), 990); assert.equal(orders()[0].paymentStatus, "paid_by_user");
+  assert.equal(pay.settleShoppingPaymentRequest({ orderId: orders()[0].id, accepted: false }), null); assert.equal(orders()[0].paymentStatus, "paid_by_user");
+  const set = store([], {}, { settings: { ...shop.createDefaultShoppingState().settings, deliveryMinMinutes: 7, deliveryMaxMinutes: 90 } });
+  const field = () => set.all().find(n => n.type === "input" && n.props.type === "number")!.props, minutes = () => { const { deliveryMinMinutes, deliveryMaxMinutes } = shop.loadShoppingState().settings; return [deliveryMinMinutes, deliveryMaxMinutes]; };
+  const tap = (words: RegExp) => { const b = set.all().find(n => n.type === "button" && words.test(text(n))); assert.ok(b, String(words)); b.props.onClick(ev); };
+  const openShipping = () => { set.press("更多"); tap(/設定/); tap(/物流|到貨|配送/); };
+  openShipping(); field().onChange({ target: { value: "" } }); assert.equal(field().value, ""); field().onChange({ target: { value: "30" } }); set.press("儲存"); assert.deepEqual(minutes(), [30, 90]);
+  openShipping(); field().onChange({ target: { value: "" } }); set.press("儲存"); assert.deepEqual(minutes(), [30, 90]);
+});
+
+test("搜「已到貨」只找到真的到了的；提示詞提到硬幣收納袋照樣加上幣別，真的寫了幣別就不加", () => {
+  const step = (label: string, status: string, hours: number) => ({ label, status, timeLabel: "x", timestamp: new Date(Date.now() + hours * 3_600_000).toISOString() });
+  const parcel = (hours: number) => order(1, { statusLabel: "待發貨", shippingTimeline: [step("已下單", "ordered", -9), step("已到貨", "delivered", hours)] });
+  const env = { resolveOrderShipping: localFn("components/shopping/shopping-app.tsx", "resolveOrderShipping"), shoppingFieldsMatchSearch: (fields: unknown[], q: string) => fields.some(f => String(f ?? "").includes(q)) };
+  const found = (hours: number, q: string) => localFn("components/shopping/shopping-app.tsx", "orderMatchesSearch", env)(parcel(hours), q, Date.now());
+  assert.equal(found(5, "已到貨"), false); assert.equal(found(5, "已下單"), true); assert.equal(found(-1, "已到貨"), true);
+  assert.match(currency.withShoppingCurrency("推薦硬幣收納袋"), /一律用新台幣/); assert.match(currency.withShoppingCurrency("找紀念幣"), /一律用新台幣/);
+  for (const words of ["用新台幣", "價格寫港幣", "NT$"]) assert.equal(currency.withShoppingCurrency(words), words);
+});
+
+test("一份檔案跟兩個角色演：結束一場，另一場還在演就還是進行中；都結束才算用過", () => {
+  const owned = bm.copyBlackMarketTheaterToVault(play()).ownedTheater!, a = scene(id, owned), b = scene("other", owned), state = () => bm.loadBlackMarketState().ownedTheaters[0].status;
+  bm.endBlackMarketSceneSession(a.id, "完"); assert.equal(state(), "active"); bm.endBlackMarketSceneSession(b.id, "完"); assert.equal(state(), "used");
+});
+
+test("換手機取回買過的：照當時買的時間記；不是今年的寫出年份", async () => {
+  const cloud = mountFile("lib/server/black-market-cloud.ts", "x", { "../clip-text": clip, "./supabase-rest": { encodeSupabaseFilter: String, supabaseRestFetch: async () => ({ ok: true, data: [{ theater_id: "t", created_at: "2024-02-29T10:01:00Z", template_snapshot: play("t", { title: "字".repeat(79) + "🍒" }) }] }) } }).out;
+  const got = await cloud.loadPurchasedBlackMarketTheatersCloud({ id: "me" });
+  assert.equal(got[0].title, "字".repeat(79));
+  await market({ fetchPurchasedBlackMarketTheatersCloud: async () => got });
+  assert.equal(bm.loadBlackMarketState().ownedTheaters[0].purchasedAt, "2024-02-29T10:01:00Z");
+  bm.copyBlackMarketTheaterToVault(play("bad"), "看不懂"); assert.ok(Date.parse(bm.loadBlackMarketState().ownedTheaters[0].purchasedAt) > Date.parse("2025-01-01"));
+  const show = localFn("components/shopping/black-market-app.tsx", "formatBlackMarketDate");
+  assert.match(show("2024-02-29T10:01:00Z"), /2024/); assert.doesNotMatch(show(new Date().toISOString()), /20\d\d/);
+});
+
+test("暫存小劇場：還沒送出的那句，繼續時還在；送出去就沒有了；那場的角色刪掉了，預選還在的人", async () => {
+  const owned = bm.copyBlackMarketTheaterToVault(play()).ownedTheater!, s = scene(id, owned); say(s.id, "你好"); say(s.id, "嗯", "assistant");
+  const ui = await market({}, { auto: owned.localId }), back = () => { ui.pressAll("稍後繼續", "確認暫存", "暗櫃", "啟封", "繼續小劇場"); };
+  ui.press("繼續小劇場"); ui.box().onChange({ target: { value: "打到一半" } }); back(); assert.equal(ui.box().value, "打到一半");
+  ui.press("傳送"); await settle(); assert.equal(ui.box().value, ""); back(); assert.equal(ui.box().value, "");
+  const fn = (characterId: string) => { let picked = ""; localFn("components/shopping/black-market-app.tsx", "openSceneLauncher", { loadBlackMarketSceneSessions: () => [{ localTheaterId: "t", status: "active", characterId }], visibleIdIn: (_: string, who: string) => who, characters: [{ id: "a" }, { id: "b" }], pickable: [], pickDefaultCharacterId: () => "a", setLaunchCharacterId: (who: string) => { picked = who; }, setLaunchOwnedId() {}, setExternalCanvasAllowed() {}, setExternalCanvasRequest() {}, setActiveScene() {}, setSceneInput() {}, setEditingSceneMessageId() {}, setSelectedTemplateId() {}, setSelectedTemplateMode() {} })({ localId: "t" }); return picked; };
+  assert.equal(fn("刪掉的"), "a"); assert.equal(fn("b"), "b");
+});
+
+test("發布：負的定價、寫錯的渲染規則會說；改舊作品不動它原本的回合數；清單筆數照看到的", async () => {
+  const ui = await market({ fetchBlackMarketTheaters: async () => [{ ...play("old"), authorId: "me", durationTurns: 12 }], fetchBlackMarketTheater: async () => ({ ...play("old"), authorId: "me", durationTurns: 12 }) }), entries = () => text(ui.all().find(n => n.props.className === "cp-black-market-inventory-head"));
+  ui.press("發布"); assert.match(entries(), /· 1 ENTRIES/); ui.press("草稿箱"); assert.match(entries(), /· 0 ENTRIES/); ui.press("已發布");
+  ui.press("修改"); await settle(); ui.field("檔案名字").onChange({ target: { value: "新名字" } }); ui.press("儲存修改"); await settle(); assert.equal(ui.sent.update[0].durationTurns, 12);
+  const next = await market(); next.pressAll("發布", "建立發布"); const price = () => next.all().find(n => n.type === "input" && n.props.inputMode === "numeric")!.props;
+  price().onChange({ target: { value: "-1" } }); next.press("發布共享"); await settle(); assert.equal(next.sent.publish.length, 0); assert.match(next.notice(), /定價看不懂/);
+  const rules = localFn("components/shopping/black-market-app.tsx", "parseDraftRenderRules", { normalizeRegexFlags: localFn("components/shopping/black-market-app.tsx", "normalizeRegexFlags") });
+  assert.throws(() => rules(JSON.stringify([{ id: "a", pattern: "(" }])), /第 1 條渲染規則的 pattern 寫錯/); assert.equal(rules(JSON.stringify([{ id: "a", pattern: "【(.+?)】" }])).length, 1);
 });

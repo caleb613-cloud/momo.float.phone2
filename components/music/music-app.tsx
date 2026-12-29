@@ -9,6 +9,7 @@ import {
     generateTrackId, parseFilename, getAudioDuration,
     type MusicTrack,
 } from "@/lib/music-storage";
+import { clipText } from "@/lib/clip-text";
 import { buildPlayQueue, playTurnPassed, takePlayTurn } from "@/lib/music-queue";
 import { noticeSaveError } from "@/lib/storage-health";
 import { Pause, Play } from "lucide-react";
@@ -178,13 +179,14 @@ export default function MusicApp({ onClose }: Props) {
     // ── Upload handler ──
     const handleUpload = async (files: FileList | null) => {
         if (!files || files.length === 0) return;
-        const newTracks: MusicTrack[] = [];
+        const newTracks: MusicTrack[] = [], empty: string[] = [];
         for (let i = 0; i < files.length; i++) {
             const file = files[i];
             const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
             const audioExts = ["mp3", "m4a", "aac", "ogg", "wav", "flac", "wma", "opus", "webm"];
             if (!file.type.startsWith("audio/") && !audioExts.includes(ext)) continue;
             const { title, artist } = parseFilename(file.name);
+            if (!file.size) { empty.push(file.name); continue; }
             const duration = await getAudioDuration(file);
             const track: MusicTrack = { id: generateTrackId(), title, artist, duration, liked: false, addedAt: new Date().toISOString() };
             try {
@@ -196,6 +198,7 @@ export default function MusicApp({ onClose }: Props) {
             newTracks.push(track);
         }
         if (newTracks.length > 0) setTracks(prev => [...newTracks, ...prev]);
+        if (empty.length > 0) showMusicToast(`「${empty[0]}」${empty.length > 1 ? `等 ${empty.length} 個` : ""}是空的檔案，沒有加進來`, 2600);
         if (fileInputRef.current) fileInputRef.current.value = "";
     };
 
@@ -839,7 +842,7 @@ function MineTab({ player, formatTime, onPlayNetease, onPlayAll, activePlaylist,
     const topSongs = weekRecords.slice(0, 7);
     const maxPlay = Math.max(1, ...topSongs.map(r => r.playCount));
 
-    const likePlaylist = playlists.find(pl => pl.specialType === 5) ?? playlists.find(pl => (pl.name.includes("喜歡的音樂") || pl.name.includes("喜欢的音乐"))) ?? null;
+    const likePlaylist = playlists.find(pl => pl.specialType === 5 && !pl.subscribed) ?? playlists.find(pl => !pl.subscribed && (pl.name.includes("喜歡的音樂") || pl.name.includes("喜欢的音乐"))) ?? null;
     const createdPlaylists = playlists.filter(pl => !pl.subscribed && pl !== likePlaylist);
     const collectedPlaylists = playlists.filter(pl => pl.subscribed);
     const recentList = recentSongs.length > 0 ? recentSongs : weekRecords.map(r => r.song);
@@ -900,7 +903,7 @@ function MineTab({ player, formatTime, onPlayNetease, onPlayAll, activePlaylist,
             <div className="music-mine-hero">
                 <div className="music-mine-hero-body">
                     <div className="music-mine-ava">
-                        {userDetail?.avatarUrl ? <img src={userDetail.avatarUrl} alt="" /> : <span>{(userDetail?.nickname || "我").slice(0, 1)}</span>}
+                        {userDetail?.avatarUrl ? <img src={userDetail.avatarUrl} alt="" /> : <span>{Array.from(userDetail?.nickname || "我")[0]}</span>}
                     </div>
                     <div className="music-mine-name">{userDetail?.nickname || "未登入"}</div>
                     {userDetail?.signature && <div className="music-mine-sig">{userDetail.signature}</div>}
@@ -975,7 +978,7 @@ function MineTab({ player, formatTime, onPlayNetease, onPlayAll, activePlaylist,
                                         {topSongs.map(r => (
                                             <div key={r.song.id} className="music-week-bar" title={r.song.name + " · " + r.playCount + "次"} onClick={() => onPlayNetease(r.song)}>
                                                 <i style={{ height: Math.max(12, Math.round(r.playCount / maxPlay * 100)) + "%" }} />
-                                                <span>{r.song.name.slice(0, 4)}</span>
+                                                <span>{clipText(r.song.name, 4)}</span>
                                             </div>
                                         ))}
                                     </div>
@@ -1326,7 +1329,7 @@ function OnlineSearchTab({ initialQuery, player, formatTime, onPlayNetease }: {
                     placeholder="搜尋歌曲、歌手..."
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && doSearch()}
+                    onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) doSearch(); }}
                 />
                 <button className="music-search-btn" onClick={doSearch} disabled={searching} title="搜尋">
                     {searching ? (
@@ -1491,7 +1494,7 @@ function PlaylistsTab({ player, formatTime, onPlayNetease, onPlayAll, activePlay
                         <div className="music-pl-hero-name">{activePlaylist.name}</div>
                         <div className="music-pl-hero-meta">
                             {(detail?.creator || activePlaylist.creator) && <span>{detail?.creator || activePlaylist.creator}</span>}
-                            <span>{detail?.trackCount || activePlaylist.trackCount} 首</span>
+                            <span>{detail?.trackCount ?? activePlaylist.trackCount} 首</span>
                         </div>
                         {(detail?.tags?.length ?? 0) > 0 && (
                             <div className="music-pl-hero-tags">
@@ -1638,11 +1641,13 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
         if (!file) return;
         try {
             const dataUrl = await fileToCompressedDataUrl(file);
+            // 壓圖要等：這時改過的模式、遮罩照最新的，只換圖
+            const latest = loadMusicBg();
             if (target === "app") {
-                applyBg({ ...bg, image: dataUrl });
+                applyBg({ ...latest, image: dataUrl });
                 setBgUrlDraft("");
             } else {
-                applyBg({ ...bg, playerImage: dataUrl, playerMode: "custom" });
+                applyBg({ ...latest, playerImage: dataUrl, playerMode: "custom" });
                 setPlayerUrlDraft("");
             }
         } catch (e) {
@@ -1701,11 +1706,21 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
         onBack();
     };
 
+    /** 換了網址，之前那次測試的結果就不算 */
+    const testRunRef = useRef(0);
+    const changeBaseUrl = (baseUrl: string) => {
+        testRunRef.current += 1;
+        setTestResult(null);
+        setTesting(false);
+        setConfig(prev => ({ ...prev, baseUrl }));
+    };
     const handleTest = async () => {
         if (!config.baseUrl.trim()) return;
+        const run = ++testRunRef.current;
         setTesting(true);
         setTestResult(null);
         const result = await testNeteaseConnection(config.baseUrl.trim());
+        if (run !== testRunRef.current) return;
         setTestResult(result);
         setTesting(false);
     };
@@ -1800,7 +1815,7 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
                         className="music-settings-input"
                         placeholder="https://your-api.vercel.app"
                         value={config.baseUrl}
-                        onChange={(e) => setConfig(prev => ({ ...prev, baseUrl: e.target.value }))}
+                        onChange={(e) => changeBaseUrl(e.target.value)}
                     />
                 </div>
 
