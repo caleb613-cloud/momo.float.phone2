@@ -85,6 +85,7 @@ import { capCoCreateRevisions, deleteCoCreateChapter, deletedCoCreateChapters, l
 import { mergeCoCreateInBackground, settleCoCreateMessages } from "@/lib/cocreate-keep";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { incrementEventCounter } from "@/lib/memory-storage";
+import { isCharacterGone } from "@/lib/gone";
 import { maybeRunSummarization } from "@/lib/memory-summarizer";
 
 type CoCreateAppProps = {
@@ -1383,6 +1384,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
     let latestWorkingSession = draft;
     const original = session.messages;
     const applied: CoCreateSession[] = [];
+    // 改字重送的那句，字有改才算換掉
+    const replaced = original.filter((message) => replacing?.has(message.id) || (message.id === editedId && message.content !== logInput));
     const toolCardByCallId = new Map<string, string>();
     let lastStreamPaintAt = 0;
     let lastStreamPaintLength = 0;
@@ -1595,7 +1598,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         async onStreamFallback(reason) {
           setStatus(`串流輸出不可用，已切換普通生成：${reason}`);
         },
-      }, { signal: abortController.signal });
+      }, { signal: abortController.signal, replaced });
       const workingSession = result.updatedSession || latestWorkingSession;
       if (reasoningMessageId) {
         updateLiveMessagePatch(reasoningMessageId, { authorName: "創作過程" });
@@ -1931,6 +1934,8 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         turnsSinceSummary: 0,
         lastMemorySummarizedAt: summarizedThrough,
       });
+      // 等的時候搭檔被刪了：記在作品裡就好，不替他留動態
+      if (isCharacterGone(partner.id)) return true;
       const activeChapter = saved.chapters.find((chapter) => chapter.id === targetChapterId);
       recordCoCreateProjectionEvent({
         sessionId: saved.id,
@@ -1939,6 +1944,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
         partnerName: partner.name,
         userName,
         memory: result.memory,
+        discussOnly: result.discussOnly,
         chapterId: activeChapter?.id,
         chapterNum: activeChapter?.num,
         chapterTitle: activeChapter?.title,

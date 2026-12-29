@@ -39,7 +39,7 @@ import {
   type CoCreateToolResult,
 } from "./cocreate-tools";
 import { unwrapModelFence } from "./model-wrap";
-import { shownCoCreateMessages, staleCoCreateEvents } from "./cocreate-chapters";
+import { coCreateSummaryCovers, shownCoCreateMessages, staleCoCreateEvents } from "./cocreate-chapters";
 import { loadCoCreateProjectionEntries } from "./cocreate-memory";
 import { nativeToolProtocolForConfig, toLlmRequestMessages, type LlmRequestMessage, type LlmToolCall } from "./llm-provider-adapter";
 import {
@@ -279,7 +279,7 @@ function modeName(mode: CoCreateMode | "archive"): string {
   return "結束章節";
 }
 
-function buildProjectContext(session: CoCreateSession, _mode: CoCreateMode | "archive"): string {
+function buildProjectContext(session: CoCreateSession, _mode: CoCreateMode | "archive", replaced: readonly CoCreateMessage[] = []): string {
   const sections: string[] = [
     `# 共創專案：《${session.title}》`,
     ...(session.subtitle?.trim() ? [`- 副題：${session.subtitle.trim()}`] : []),
@@ -301,7 +301,8 @@ function buildProjectContext(session: CoCreateSession, _mode: CoCreateMode | "ar
   if (session.relationshipDossier?.trim()) {
     sections.push("", "## 人物關係檔案", session.relationshipDossier.trim());
   }
-  if (session.rollingSummary?.trim()) {
+  // 摘要裡有這次要換掉的段落：這一次不帶，存著的不動
+  if (session.rollingSummary?.trim() && !coCreateSummaryCovers(session, replaced)) {
     sections.push("", "## 歷史共創摘要", session.rollingSummary.trim());
   }
   return sections.join("\n");
@@ -563,7 +564,7 @@ export async function generateCoCreateReply(
   session: CoCreateSession,
   mode: CoCreateMode,
   callbacks?: CoCreateGenerationCallbacks,
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; /** 重寫：這次要換掉的那幾段（原本的字） */ replaced?: readonly CoCreateMessage[] },
 ): Promise<CoCreateGenerationResult> {
   await nextPaint(); // 先讓「生成中」畫出來
   const runtime = resolveRuntime(session.partnerCharacterId);
@@ -585,13 +586,13 @@ export async function generateCoCreateReply(
     : formatCoCreateToolsForPrompt(disabledToolNames, { autoAccept, variant: "read" });
   const history = buildHistory(workingSession);
   const appTags = [COCREATE_APP_ID, mode];
-  const projectContext = buildProjectContext(workingSession, mode);
+  const projectContext = buildProjectContext(workingSession, mode, options?.replaced);
   const currentChapter = formatCurrentChapterForPrompt(workingSession, mode);
   const memConfig = loadMemoryConfig();
   const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(
     runtime.character.id,
     COCREATE_APP_ID,
-    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions, maxOtherEvents: COCREATE_OTHER_EVENTS, excludeEvents: staleCoCreateEvents(workingSession, loadCoCreateProjectionEntries(runtime.character.id)) },
+    { history, userName: runtime.userName, includeNativeToolHistory: usesNativeActions, maxOtherEvents: COCREATE_OTHER_EVENTS, excludeEvents: staleCoCreateEvents(workingSession, loadCoCreateProjectionEntries(runtime.character.id), options?.replaced) },
   );
   const cocreateActivationContext = [
     wbActivationContext,
@@ -1076,6 +1077,8 @@ export class CoCreateCutError extends ChatEngineError {}
 
 export type CoCreateSessionMemoryResult = {
   memory: string;
+  /** 這段只有討論，稿子沒有動 */
+  discussOnly?: boolean;
   messageCount: number;
   model: string;
 };
@@ -1154,8 +1157,13 @@ export async function generateCoCreateSessionMemory(
   const memory = cleanText(unwrapModelFence(result.content), 1200);
   if (!memory) throw new ChatEngineError("對話記憶總結失敗：模型返回空內容。");
 
+  // 稿紙上寫的、或這段期間改過章節正文的，都算有動到稿子
+  const wrote = candidateMessages.some((message) => message.mode !== "discuss")
+    || (session.revisions ?? []).some((revision) => Boolean(revision.afterContent?.trim()) && (!since || revision.createdAt > since));
+
   return {
     memory,
+    discussOnly: !wrote,
     messageCount: candidateMessages.length,
     model: apiConfig.defaultModel,
   };

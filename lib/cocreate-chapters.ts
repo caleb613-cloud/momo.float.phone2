@@ -56,9 +56,10 @@ export function coCreateSummaryCovers(session: CoCreateSession, messages: readon
   return note ? within(messages, note.from, note.at) : within(messages, "", session.lastMemorySummarizedAt || "\uffff");
 }
 
-/** 這本作品留給動態的總結裡，哪幾筆含刪掉的章的對話：跟搭檔寫這本時不帶（紀錄本身不刪） */
-export function staleCoCreateEvents(session: CoCreateSession, events: readonly { id: string; sessionId: string; timestamp: string }[]): Set<string> {
+/** 這本作品留給動態的總結裡，哪幾筆含刪掉的章的對話、或這次要換掉的那幾段：這次不帶（紀錄本身不刪） */
+export function staleCoCreateEvents(session: CoCreateSession, events: readonly { id: string; sessionId: string; timestamp: string }[], replaced: readonly CoCreateMessage[] = []): Set<string> {
   const gone = deletedCoCreateChapters(session).map((revision) => ({ messages: chapterMessages(session, revision.chapterId), until: revision.createdAt }));
+  if (replaced.length) gone.push({ messages: [...replaced], until: "\uffff" });
   const own = gone.length ? events.filter((event) => event.sessionId === session.id) : [];
   return new Set(own.filter((event, index) => gone.some(({ messages, until }) => (
     event.timestamp <= until && within(messages, index ? own[index - 1].timestamp : "", event.timestamp)

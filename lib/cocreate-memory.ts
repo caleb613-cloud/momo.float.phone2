@@ -1,4 +1,4 @@
-import { kvGet, kvSet, registerDynamicPrefix } from "./kv-db";
+import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { loadMemoryEntries, saveMemoryEntry } from "./memory-storage";
 import type { MemoryEntry } from "./memory-types";
@@ -34,6 +34,8 @@ type RecordCoCreateProjectionInput = {
   chapterNum?: string;
   chapterTitle?: string;
   chapterVersion?: number;
+  /** 只有討論，稿子沒有動 */
+  discussOnly?: boolean;
   timestamp?: string;
 };
 
@@ -92,7 +94,7 @@ export function recordCoCreateProjectionEvent(input: RecordCoCreateProjectionInp
   const chapterId = cleanText(input.chapterId, 160);
   const chapterNum = cleanText(input.chapterNum, 20);
   const chapterTitle = cleanText(input.chapterTitle, 80);
-  const content = `[共創 ${formatChatTimestamp(timestamp)}] ${userName}和${partnerName}一起寫完了一個共創章節。（故事情節，不是真的發生）${memory}`;
+  const content = `[共創 ${formatChatTimestamp(timestamp)}] ${userName}和${partnerName}${input.discussOnly ? "聊了一部共創作品，稿子沒有動" : "一起寫完了一個共創章節"}。（故事情節，不是真的發生）${memory}`;
 
   const versionSuffix = typeof input.chapterVersion === "number" && input.chapterVersion > 1
     ? `_v${input.chapterVersion}`
@@ -136,6 +138,24 @@ export function deleteCoCreateProjectionEntriesBySession(characterId: string, se
   const next = current.filter((entry) => entry.sessionId !== cleanSessionId);
   saveEventsByKey(key, next);
   return current.length - next.length;
+}
+
+/** 刪角色的確認視窗上寫的那一行；沒有紀錄就是空的 */
+export function describeCoCreateDelete(characterId: string): string[] {
+  const count = loadCoCreateProjectionEntries(characterId).length;
+  return count ? [`共創動態 ${count} 條（作品會留著）`] : [];
+}
+
+/** 刪角色且勾了一起刪：他的共創動態整份清掉。每個角色各存一份，別人的不動；作品不動 */
+export function purgeCoCreateCharacter(characterId: string): void {
+  const id = cleanText(characterId, 160);
+  if (!id) return;
+  try {
+    kvRemove(storageKey(id));
+  } catch (error) {
+    console.error("[CoCreate] delete character data failed:", error);
+    throw Object.assign(new Error("共創動態可能沒清乾淨"), { name: "PurgeError" });
+  }
 }
 
 /**
