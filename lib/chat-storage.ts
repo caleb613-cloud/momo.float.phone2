@@ -3,6 +3,7 @@
 import { DELETED_PREVIEW } from "./chat-line-notes";
 import { noteLateMessage } from "./late-messages";
 import { noteChangedMessage } from "./changed-messages";
+import { moveReplaced } from "./replaced-replies";
 import { clearReplyVersions, forgetReplyVersions, syncVersionQuotes } from "./reply-versions-store";
 import {
     chatDb,
@@ -1618,6 +1619,7 @@ export function deleteChatSession(sessionId: string) {
 // 兩邊的 order 序號各自從 0 起，直接混排會串位，挪完後按時間重排目標會話。
 export function reassignChatSessionMessages(fromSessionId: string, toSessionId: string): number {
     if (fromSessionId === toSessionId) return 0;
+    moveReplaced(fromSessionId, toSessionId);
     clearReplyVersions(fromSessionId);
     const changed: ChatMessage[] = [];
     _messagesCache = _messagesCache.map(message => {

@@ -26,6 +26,9 @@ import { openExistingIndexedDb } from "../idb-open";
 import { isDiaryEntriesKey, mergeImportedDiaries } from "../diary-entry-storage";
 import { kvEntries, kvGet, kvRemove, kvSetAsync } from "../kv-db";
 import { keepExistingMedia, keepExistingMediaInString } from "./keep-media";
+import { keepsPhoneVersions, replacedInBackup, withoutReplacedTurns } from "./replaced-on-restore";
+import { mergeReplaced, REPLY_REPLACED_PREFIX } from "../replaced-replies";
+import { REPLY_VERSIONS_PREFIX } from "../reply-versions-store";
 
 type SourceStats = {
   records: number;
@@ -148,6 +151,7 @@ function tryReplaceEmptyJsonValue(existingRaw: string, incomingRaw: string): str
   return incomingRaw;
 }
 
+const OFFLINE_TURNS_PREFIX = "ai_phone_chat_offline_turns:";
 const BINDINGS_KEY = "ai_phone_bindings_v1";
 /** 內建預設的編號都是 builtin 開頭（見 builtin-preset.ts；那個檔會帶進整套提示詞，這裡不引入，有測試比對） */
 export const isBuiltInPresetId = (id: string): boolean => id.startsWith("builtin");
@@ -800,13 +804,27 @@ export async function importSource(
             continue;
           }
         }
-        const incoming = keepMedia || lostMedia ? keepExistingMediaInString(restored, existing) : restored;
+        let incoming = keepMedia || lostMedia ? keepExistingMediaInString(restored, existing) : restored;
         const exists = existing !== null;
         if (!exists) {
           await kvSetAsync(record.key, incoming);
           result.added += 1;
           continue;
         }
+        // 重新生成換掉過哪幾則：手機上的一定留著，備份的只補手機不知道的
+        if (record.key.startsWith(REPLY_REPLACED_PREFIX)) {
+          const both = mergeReplaced(existing, incoming);
+          if (both === existing) result.skipped += 1;
+          else { await kvSetAsync(record.key, both); result.overwritten += 1; }
+          continue;
+        }
+        if (overwrite && record.key.startsWith(REPLY_VERSIONS_PREFIX)
+          && await keepsPhoneVersions(async () => (await openForRead("AiPhoneChatDB")).db, record.key.slice(REPLY_VERSIONS_PREFIX.length), incoming)) {
+          result.skipped += 1;
+          continue;
+        }
+        // 線下重試換掉的那段不加回來；整份換成備份的（一般覆蓋）本來就不會並排
+        if ((!overwrite || keepExtras) && record.key.startsWith(OFFLINE_TURNS_PREFIX)) incoming = withoutReplacedTurns(record.key.slice(OFFLINE_TURNS_PREFIX.length), existing, incoming);
         if (overwrite) {
           await kvSetAsync(record.key, keepExtras ? keepLocalExtras(record.key, existing, incoming) : incoming);
           result.overwritten += 1;
@@ -853,7 +871,10 @@ export async function importSource(
         onProgress?.(doneRecords, totalRecords);
         continue;
       }
+      const replaced = payload.dbName === "AiPhoneChatDB" && storePayload.name === "messages" ? await replacedInBackup(db, storePayload.records) : null;
       for (let recordIndex = 0; recordIndex < storePayload.records.length; recordIndex += 1) {
+        // 手機上已經重新生成、換成新的那版：舊的不加回來
+        if (replaced?.size && replaced.has((storePayload.records[recordIndex].value as { id?: string } | null)?.id ?? "")) { result.skipped += 1; tick(); continue; }
         let done: Promise<void> | null = null;
         try {
           const record = storePayload.records[recordIndex];
