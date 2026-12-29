@@ -144,21 +144,87 @@ function recentHistory(history: MascotMsg[]): MascotMsg[] {
     return withoutHiddenWorldbook(history.slice(start));
 }
 
-const WORLDBOOK_READS = new Set(["列出世界書", "讀取詞條"]);
+const WORLDBOOK_TOOLS: Record<string, string> = {
+    mascot_list_worldbooks: "列出世界書",
+    mascot_read_worldbook_entry: "讀取詞條",
+    mascot_create_worldbook_entry: "建立詞條",
+    mascot_update_worldbook_entry: "更新詞條",
+};
+const WORLDBOOK_TOOL_NAMES = new Set(Object.values(WORLDBOOK_TOOLS));
+const ENTRY_UNSEEN = "（這個詞條現在看不到了）";
+
 /**
- * 以前讀過的世界書留在對話裡，每次都會再送一次：後來設成「他還不知道」、或已經刪掉的詞條不再送。
- * 只改送出去的這份，存著的對話不動。
+ * 以前讀過、寫過的世界書留在對話裡，每次都會再送一次：後來設成「他還不知道」、或已經刪掉的詞條不再送。
+ * 只改送出去的這份（呼叫和結果的配對照舊），存著的對話不動。
  */
 function withoutHiddenWorldbook(history: MascotMsg[]): MascotMsg[] {
-    const isRead = (m: MascotMsg) => m.role === "tool" && m.toolSuccess !== false && WORLDBOOK_READS.has(m.toolDisplayName || m.toolName || "");
-    if (!history.some(isRead)) return history;
-    const known = new Set(loadWorldBooks().flatMap((book) => (book.entries || []).filter((e) => !e.hiddenFromChar).map((e) => e.uid)));
-    return history.map((m) => {
-        if (!isRead(m)) return m;
-        const uid = /^uid: (.*)$/m.exec(m.text)?.[1];
-        if (uid !== undefined) return known.has(uid) ? m : { ...m, text: "（這個詞條現在看不到了）" };
-        const text = m.text.split("\n").filter((line) => { const row = /^· \[([^\]]*)\] /.exec(line); return !row || known.has(row[1]); }).join("\n");
-        return text === m.text ? m : { ...m, text };
+    const nameOf = (raw: string | undefined) => WORLDBOOK_TOOLS[raw || ""] ?? raw ?? "";
+    const isResult = (m: MascotMsg) => m.role === "tool" && WORLDBOOK_TOOL_NAMES.has(m.toolDisplayName || nameOf(m.toolName));
+    const hasCall = (m: MascotMsg) => m.role === "mascot" && (m.toolCalls?.some((call) => WORLDBOOK_TOOL_NAMES.has(nameOf(call.name))) || (m.text.includes("[") && /詞條|worldbook_entry/.test(m.text)));
+    if (!history.some((m) => isResult(m) || hasCall(m))) return history;
+
+    const entries = loadWorldBooks().flatMap((book) => book.entries || []);
+    const hidden = entries.filter((e) => e.hiddenFromChar);
+    const hiddenUids = new Set(hidden.map((e) => e.uid));
+    const known = new Set(entries.filter((e) => !hiddenUids.has(e.uid)).map((e) => e.uid));
+    const isHiddenText = (value: unknown) => typeof value === "string" && !!value.trim() && hidden.some((e) => e.comment === value || e.content === value || e.uid === value);
+    const createdUid = (m: MascotMsg | undefined) => m && /\(uid: ([^)]*)\)\s*$/.exec(m.text)?.[1];
+
+    /** 這次呼叫寫的是看不到的詞條：把寫了什麼換掉，其他參數留著 */
+    const cleanArgs = (name: string, args: Record<string, unknown>, result: MascotMsg | undefined): Record<string, unknown> => {
+        const failed = result?.toolSuccess === false;
+        const unseen = name === "更新詞條" ? hiddenUids.has(String(args.entryUid)) || (!failed && !known.has(String(args.entryUid)))
+            : name === "建立詞條" ? !failed && createdUid(result) !== undefined && !known.has(createdUid(result)!)
+            : false;
+        if (!unseen && !Object.values(args).some(isHiddenText)) return args;
+        const keep = new Set(["worldbook", "name", "entryUid", "field", "constant", "position"]);
+        return Object.fromEntries(Object.entries(args).map(([key, value]) => [key, keep.has(key) ? value : ENTRY_UNSEEN]));
+    };
+
+    return history.map((m, i) => {
+        if (isResult(m)) {
+            const name = m.toolDisplayName || nameOf(m.toolName);
+            if (m.toolSuccess === false || name === "更新詞條") return m;
+            const uid = name === "建立詞條" ? createdUid(m) : /^uid: (.*)$/m.exec(m.text)?.[1];
+            if (uid !== undefined) return known.has(uid) ? m : { ...m, text: ENTRY_UNSEEN };
+            const text = m.text.split("\n").filter((line) => { const row = /^· \[([^\]]*)\] /.exec(line); return !row || known.has(row[1]); }).join("\n");
+            return text === m.text ? m : { ...m, text };
+        }
+        if (!hasCall(m)) return m;
+        const results: MascotMsg[] = [];
+        for (let next = i + 1; history[next]?.role === "tool"; next += 1) results.push(history[next]);
+        const toolCalls = m.toolCalls?.map((call) => {
+            const name = nameOf(call.name);
+            if (!WORLDBOOK_TOOL_NAMES.has(name)) return call;
+            const args = cleanArgs(name, call.args, results.find((r) => r.toolCallId === call.id));
+            return args === call.args ? call : { ...call, args };
+        });
+        // 文字協議：動作寫在原文裡，結果照先後對
+        const loose = results.filter((r) => !r.toolCallId);
+        let text = "";
+        let cursor = 0;
+        for (let at = m.text.indexOf("["); at >= 0; at = m.text.indexOf("[", at)) {
+            const end = findToolCallEnd(m.text, at);
+            if (end == null) { at += 1; continue; }
+            const raw = m.text.slice(at, end);
+            const [call] = parseToolCalls(raw).toolCalls;
+            const name = nameOf(call?.name);
+            if (call && WORLDBOOK_TOOL_NAMES.has(name)) {
+                const paired = loose.findIndex((r) => (r.toolDisplayName || nameOf(r.toolName)) === name);
+                const args = cleanArgs(name, call.args, paired < 0 ? undefined : loose.splice(paired, 1)[0]);
+                // JSON 寫壞、讀不出參數的，原文裡有那條的字就整個不帶
+                const broken = call.argsError && hidden.some((e) => [e.comment, e.content].some((word) => word?.trim() && raw.includes(word)));
+                if (args !== call.args || broken) {
+                    text += `${m.text.slice(cursor, at)}[執行動作:${call.name}(${JSON.stringify(broken ? {} : args)})]`;
+                    cursor = end;
+                }
+            }
+            at = end;
+        }
+        text += m.text.slice(cursor);
+        if (text === m.text && !toolCalls?.some((call, index) => call !== m.toolCalls![index])) return m;
+        // 那一輪的思考多半寫著同一段內容，一起不帶
+        return { ...m, text: stripThinking(text), ...(toolCalls ? { toolCalls } : {}), ...(m.reasoning ? { reasoning: ENTRY_UNSEEN } : {}), openRouterReasoningDetails: undefined };
     });
 }
 

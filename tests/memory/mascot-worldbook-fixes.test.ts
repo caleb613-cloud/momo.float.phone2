@@ -21,7 +21,7 @@ globalThis.fetch = (async (_url: unknown, init: { body: string }) => {
     return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "好" } }] })}\n\n`);
 }) as never;
 async function ask(native: boolean, history: MascotMsg[]): Promise<string> {
-    saveApiConfigs([{ id: "api1", name: "a", baseUrl: "http://llm.test/v1", apiKey: "k", defaultModel: "m", enableNativeTools: native } as never]);
+    saveApiConfigs([{ id: "api1", name: "a", provider: "deepseek", baseUrl: "http://llm.test/v1", apiKey: "k", defaultModel: "m", enableNativeTools: native } as never]);
     const binding = loadBindingConfig();
     saveBindingConfig({ ...binding, mascotApiConfigId: "api1", globalDefaults: { ...binding.globalDefaults, apiConfigId: "api1" } });
     sent.length = 0;
@@ -79,5 +79,53 @@ for (const native of [true, false]) {
         saveWorldBooks([]);
         assert.doesNotMatch(await ask(native, history), /碼頭星期五|約定/);
         assert.equal(JSON.stringify(history), before);
+    });
+}
+
+const NATIVE: Record<string, string> = { 更新詞條: "mascot_update_worldbook_entry", 建立詞條: "mascot_create_worldbook_entry", 讀取詞條: "mascot_read_worldbook_entry" };
+/** 小助手以前自己寫進詞條的那幾次呼叫，和它的結果 */
+const wrote = (native: boolean, calls: Array<[string, Record<string, unknown>, string, boolean?]>): MascotMsg[] => [
+    { role: "user", text: "幫我寫" },
+    {
+        role: "mascot",
+        text: native ? "好" : `<think>想寫碼頭星期五</think>好\n${calls.map(([name, args]) => `[執行動作:${name}(${JSON.stringify(args)})]`).join("\n")}\n寫好了`,
+        ...(native ? { reasoning: "想寫碼頭星期五", toolCalls: calls.map(([name, args], i) => ({ id: `c${i}`, name: NATIVE[name], args })) } : {}),
+    },
+    ...calls.map(([name, , text, ok = true], i) => ({ role: "tool", text, toolName: native ? NATIVE[name] : name, toolDisplayName: name, toolSuccess: ok, ...(native ? { toolCallId: `c${i}` } : {}) })),
+    { role: "user", text: "下一題" },
+] as never;
+
+for (const native of [true, false]) {
+    const label = native ? "原生" : "文字";
+    test(`以前寫進去的（${label}協議）：詞條後來隱藏或刪掉，那次呼叫的內容不再送，配對和存檔不變`, async () => {
+        const history = wrote(native, [
+            ["更新詞條", { worldbook: "雨季", entryUid: "t", field: "content", value: "碼頭星期五" }, "已更新詞條 t 的 content"],
+            ["建立詞條", { worldbook: "雨季", comment: "約定", key: "回家", content: "碼頭星期五" }, "已在《雨季》建立詞條「約定」(uid: t)"],
+            ["更新詞條", { worldbook: "雨季", entryUid: "open", field: "content", value: "常下雨" }, "已更新詞條 open 的 content"],
+        ]);
+        const before = JSON.stringify(history);
+        books(entry("open", "天氣", "常下雨"), entry("t", "約定", "碼頭星期五"));
+        assert.match(await ask(native, history), /碼頭星期五/);
+        for (const hide of [() => books(entry("open", "天氣", "常下雨"), entry("t", "改過的名字", "改過的內容", true)), () => books(entry("open", "天氣", "常下雨"))]) {
+            hide();
+            const body = await ask(native, history);
+            assert.doesNotMatch(body, /碼頭星期五|約定|回家/);
+            assert.match(body, /常下雨/);
+            assert.match(body, /更新詞條|mascot_update_worldbook_entry/);
+            if (native) {
+                const messages = JSON.parse(body).messages as Array<{ tool_calls?: Array<{ id: string }>; tool_call_id?: string }>;
+                assert.deepEqual(messages.flatMap((m) => m.tool_calls?.map((c) => c.id) ?? []), ["c0", "c1", "c2"]);
+                assert.deepEqual(messages.flatMap((m) => m.tool_call_id ?? []), ["c0", "c1", "c2"]);
+            } else assert.match(body, /寫好了/);
+        }
+        assert.equal(JSON.stringify(history), before);
+    });
+
+    test(`沒寫成的呼叫（${label}協議）：照樣帶著讓它重試，除非寫的就是隱藏的那條`, async () => {
+        const history = wrote(native, [["建立詞條", { worldbook: "雨季", comment: "約定", content: "碼頭星期五" }, "非常駐詞條要有 key，否則永遠不會觸發", false]]);
+        books(entry("open", "天氣", "常下雨"));
+        assert.match(await ask(native, history), /碼頭星期五/);
+        books(entry("open", "天氣", "常下雨"), entry("t", "約定", "碼頭星期五", true));
+        assert.doesNotMatch(await ask(native, history), /碼頭星期五|約定/);
     });
 }
