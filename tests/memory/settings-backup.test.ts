@@ -158,3 +158,21 @@ test("自動備份排隊時關掉、換專案：照現在的設定；上次時�
     assert.deepEqual(run(undefined), [config.url]); assert.deepEqual(run(new Date().toISOString()), []);
     assert.deepEqual(run(undefined, { enabled: false }), []); assert.deepEqual(run(undefined, { url: "https://new.invalid" }), ["https://new.invalid"]); assert.deepEqual(run("2099-01-01T00:00:00Z"), [config.url]);
 });
+
+test("清單裡壞了一格：雲端恢復、合併匯入都不丟手機獨有的，備份的也都回來", async () => {
+    const ids = () => list().map(item => item?.id ?? item?.name ?? null);
+    const saved = async (rows: unknown[]) => { const c = cloud(); kvSet(KEY, JSON.stringify(rows)); const { manifestName } = await c.engine.runCloudBackup(config, { force: true }); return () => c.restore(manifestName); };
+    const whole = await saved([row("雲端")]), broken = await saved([row("雲端"), null]);
+    kvSet(KEY, JSON.stringify([row("手機"), null])); assert.deepEqual((await whole()).errors, []); assert.deepEqual(ids(), ["雲端", "手機"]);
+    kvSet(KEY, JSON.stringify([row("手機"), row("雲端", { name: "舊" })])); assert.deepEqual((await broken()).errors, []); assert.deepEqual(list().filter(Boolean).map(item => item.name), ["雲端", "手機"]);
+    await broken(); assert.deepEqual(list().filter(Boolean).map(item => item.name), ["雲端", "手機"], "再來一次不會變多");
+    kvSet(KEY, JSON.stringify([row("手機"), { name: "沒編號" }])); await whole(); assert.deepEqual(ids(), ["雲端", "手機", "沒編號"]); await whole(); assert.deepEqual(ids(), ["雲端", "手機", "沒編號"]);
+    // 檔案匯入：合併的補得回來；選覆蓋的照舊整份換掉
+    const file = () => zipOf([{ source: kv(JSON.stringify([row("雲端"), null, row("另一筆")])) }], [{ name: name(0), records: 1 }]);
+    kvSet(KEY, JSON.stringify([row("手機")])); await backup.importBackupBlob(await file(), ["settings"]); assert.deepEqual(ids(), ["手機", "雲端", "另一筆"]);
+    await backup.importBackupBlob(await file(), ["settings"], { overwrite: true }); assert.deepEqual(ids(), ["雲端", null, "另一筆"]);
+    // 沒有編號的清單不是一筆一筆的，照舊用備份的
+    assert.equal(idb.keepLocalExtras("x", '["a","b"]', '["c"]'), '["c"]'); assert.equal(idb.keepLocalExtras("x", '[{"id":"a"}]', '["c"]'), '["c"]');
+    const one = (id: string) => ({ characterId: id }), bind = (rows: unknown[]) => JSON.stringify({ characterBindings: rows });
+    assert.deepEqual(JSON.parse(idb.keepLocalExtras("ai_phone_bindings_v1", bind([one("甲"), null]), bind([one("乙")]))).characterBindings, [one("乙"), one("甲")]);
+});
