@@ -41,6 +41,8 @@ import { isVnBuiltinUrl } from "@/lib/vn-builtin-scenes";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import type { VnFrame, VnOptions, VnBeat, VnParsedResponse } from "@/lib/vn-types";
 import { splitBilingualText } from "@/lib/bilingual-text";
+import { userPronouns } from "@/lib/user-pronouns";
+import { frameVoiceEmotion } from "@/lib/voice-emotion";
 import { playAudioBlobViaMediaElement, resolveVoiceConfig, synthesizeSpeech, unlockAudioPlayback } from "@/lib/tts-service";
 
 interface VnPlayerProps {
@@ -273,7 +275,8 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
 
     setVoiceBusyKey(key);
     try {
-      const blob = await synthesizeSpeech(speechText, voiceConfig);
+      const emotion = frameVoiceEmotion(isReplaying ? replayFrames : allFrames, targetFrame, userPronouns(userIdentity?.gender).third);
+      const blob = await synthesizeSpeech(speechText, voiceConfig, { emotion });
       if (!blob) {
         if (options?.alertOnMissingConfig) alert("語音合成失敗：這個語音服務沒有回傳聲音，請到「設定 → 綁定」換一個語音 API。");
         return;
@@ -296,7 +299,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
     } finally {
       setVoiceBusyKey((current) => current === key ? null : current);
     }
-  }, [applyFrameAudioToState, characterId, getTypingSourceText, playVoiceBlob]);
+  }, [allFrames, applyFrameAudioToState, characterId, getTypingSourceText, isReplaying, playVoiceBlob, replayFrames, userIdentity]);
 
   const handleVoiceToggle = useCallback(() => {
     unlockAudioPlayback();

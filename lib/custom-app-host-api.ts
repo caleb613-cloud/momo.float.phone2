@@ -314,23 +314,9 @@ function resolveCustomAppVoiceConfig(app: InstalledCustomApp, record: Record<str
   if (explicitId) return configs.find(config => config.id === explicitId) ?? null;
   const characterId = cleanText(record.characterId, 160) || undefined;
   const bindings = loadBindingConfig();
-  const appSlot = resolveBinding(bindings, characterId, `custom_app:${app.id}`);
-  if (appSlot.voiceConfigId) {
-    const found = configs.find(config => config.id === appSlot.voiceConfigId);
-    if (found) return found;
-  }
-  if (characterId) {
-    const chatSlot = resolveBinding(bindings, characterId, "chat");
-    if (chatSlot.voiceConfigId) {
-      const found = configs.find(config => config.id === chatSlot.voiceConfigId);
-      if (found) return found;
-    }
-  }
-  if (bindings.globalDefaults.voiceConfigId) {
-    const found = configs.find(config => config.id === bindings.globalDefaults.voiceConfigId);
-    if (found) return found;
-  }
-  return configs.find(config => config.enableTTS || config.enableSTT) ?? configs[0] ?? null;
+  const slot = resolveBinding(bindings, characterId, `custom_app:${app.id}`);
+  // 跟電話、語音條同一份：角色選的，沒有就全域選的。沒選、或選的那組刪掉了就是沒有，不自己換成別組
+  return configs.find(config => config.id === slot.voiceConfigId) ?? null;
 }
 
 function serializeVoiceConfig(config: VoiceApiConfig): Record<string, unknown> {

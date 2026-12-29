@@ -1,5 +1,7 @@
 // 漫卷播放畫面：不重複呼叫、不丟使用者的內容、離開或換幕後不再播、刪掉的不留在畫面上。
 import "./helpers/env";
+import { frameVoiceEmotion } from "../../lib/voice-emotion";
+import { userPronouns } from "../../lib/user-pronouns";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -70,6 +72,7 @@ async function rig(initial: string[] = [], options: { archived?: boolean; sameNa
         },
         "@/lib/vn-engine": { generateVnCompletion: async (_: string, history: Any[]) => { calls.push(history); return parser.parseVnResponse(await mock.reply()); } },
         "./vn-ui": { readVnTones: async () => null, breakVnLine: (text: string) => text },
+        "@/lib/voice-emotion": { frameVoiceEmotion }, "@/lib/user-pronouns": { userPronouns },
         "@/lib/tts-service": {
             unlockAudioPlayback() {}, resolveVoiceConfig: () => ({ enableTTS: true }), synthesizeSpeech: () => mock.voice(),
             playAudioBlobViaMediaElement: () => { played.push("play"); return { abort() {}, promise: Promise.resolve() }; },

@@ -3174,7 +3174,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const now = new Date();
         const history: ChatMessage[] = [...loadChatMessages(session.id), {
             id: `_voice_${now.getTime()}`, sessionId: session.id, role: "system", status: "sent", createdAt: now.toISOString(),
-            content: `[你這一條語音要說的是：「${label}」。用平常講話的口吻把這段話說出來，意思、人和事都不變；禁止改成回答別的，禁止提到這段說明。]`,
+            content: `[你現在不是在通電話，是錄一條語音傳給對方，要說的是：「${label}」。照你講電話的樣子重新說一遍：連著講的口語，語氣詞、停頓、接話照你的個性，不用照原本的字句。長短照你的個性和當下心情，這條本來就只有一句話要說就短短說完，禁止為了湊長度多講。意思、人和事都不變；禁止改成回答別的，禁止等對方接話，禁止提到這段說明。]`,
         }];
         const regenController = new AbortController();
         const onGuardAbort = () => regenController.abort();

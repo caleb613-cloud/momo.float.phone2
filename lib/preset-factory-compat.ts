@@ -380,11 +380,17 @@ export function adaptPhotoFactoryText(content: string): string {
 // ── 語音條：說話要像在錄音，不寫成書面句子 ──────────
 const LEGACY_PRIVATE_VOICE_FORMAT = "【格式】[語音條:語音內容文字]（只寫說出口的話，禁止任何形式的動作描寫）";
 const LEGACY_GROUP_VOICE_FORMAT = "【格式】[角色名]: [語音條:語音內容文字]（只寫說出口的話，禁止任何形式的動作描寫）";
-export const PRIVATE_VOICE_FORMAT = `${LEGACY_PRIVATE_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照{{char}}的個性和當下心情，禁止寫成書面句子。`;
-export const GROUP_VOICE_FORMAT = `${LEGACY_GROUP_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照這個角色的個性和當下心情，禁止寫成書面句子。`;
+const PREV_PRIVATE_VOICE_FORMAT = `${LEGACY_PRIVATE_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照{{char}}的個性和當下心情，禁止寫成書面句子。`;
+const PREV_GROUP_VOICE_FORMAT = `${LEGACY_GROUP_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照這個角色的個性和當下心情，禁止寫成書面句子。`;
+/** 照電話的講法：同一個聲音唸連著講的口語才自然，單獨一句打字的短句唸起來是平的 */
+const voiceRule = (who: string, self: string) => `這段會直接唸出聲音給${who}聽，照講電話的樣子說：一口氣連著講的純口語，想到哪說到哪，句子之間接得上，語氣詞、口頭禪、停頓照${self}的個性。長短照${self}的個性和當下心情，沒什麼好說就短，有話要說就連著說幾句；禁止每則都一樣長，禁止為了湊長度重複。禁止寫成打字聊天的短句或書面句子，禁止表情符號和換行。`;
+export const PRIVATE_VOICE_FORMAT = `${LEGACY_PRIVATE_VOICE_FORMAT}${voiceRule("{{user}}", "{{char}}")}`;
+export const GROUP_VOICE_FORMAT = `${LEGACY_GROUP_VOICE_FORMAT}${voiceRule("群裡的人", "這個角色")}`;
 const LEGACY_VOICE_LINES: ReadonlyMap<string, string> = new Map([
     [LEGACY_PRIVATE_VOICE_FORMAT, PRIVATE_VOICE_FORMAT],
+    [PREV_PRIVATE_VOICE_FORMAT, PRIVATE_VOICE_FORMAT],
     [LEGACY_GROUP_VOICE_FORMAT, GROUP_VOICE_FORMAT],
+    [PREV_GROUP_VOICE_FORMAT, GROUP_VOICE_FORMAT],
 ]);
 const CALL_MOOD_RULES: ReadonlyArray<readonly [string, string]> = [
     [PREV_VOICE_CALL_MOOD_RULE, VOICE_CALL_MOOD_RULE],
