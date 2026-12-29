@@ -277,7 +277,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
   useEffect(() => {
     const body = scrollRef.current;
     body?.scrollTo({ top: body.scrollHeight, behavior: isCalm(body) ? "auto" : "smooth" });
-  }, [messages, phase]);
+  }, [messages, phase, error]);
 
   const pickable = useVisibleCharacters("interview_magazine", characters);
   // 策劃時只算看得到的人：之前選過、後來隱藏或刪掉的，畫面上沒得取消，不能悄悄帶進錄音
@@ -1241,7 +1241,7 @@ function HomeScreen({
                     </small>
                     <strong>{draft.theme}</strong>
                     <span className="interview-row-text">
-                      {draft.status === "error" ? (draft.error || "錄製途中斷了，可以從中斷的地方繼續。") : "錄製已儲存，可從目前位置繼續。"}
+                      {draft.error || (draft.status === "error" ? "錄製途中斷了，可以從中斷的地方繼續。" : "錄製已儲存，可從目前位置繼續。")}
                     </span>
                     <small>{getDraftParticipantText(draft)}</small>
                     <small className="interview-row-foot">
@@ -1741,6 +1741,7 @@ function InterviewScreen({
           })}
 
           {phase === "paused" && <p className="interview-notice">錄製先停在這裡。按「繼續錄製」，從中斷的位置接著說。</p>}
+          {phase !== "error" && error ? <p className="interview-notice" role="status">{error}</p> : null}
           {phase === "error" && (
             <div className="interview-notice" data-tone="error" role="alert">
               <strong>{composeFailed ? "出刊失敗" : "錄製中斷"}</strong>

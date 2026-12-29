@@ -1,4 +1,4 @@
-// 桌面小助手的懸浮球與面板：草稿跟著對話走、收起時的彈窗、附圖、換書確認、拖曳。
+// 桌面小助手的懸浮球與面板：草稿跟著對話走、收起時的彈窗、附圖、換書確認、拖曳與長按選單。
 import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -147,6 +147,15 @@ test("手勢被取消不收回；畫面變小把球挪回來", async () => {
     Object.assign(shell, { clientWidth: 660, clientHeight: 360 });
     ui.observers.forEach((run) => run());
     assert.equal(ball().props.style.top, 360 - 64 - 34);
+});
+
+test("長按選單超出可見範圍就挪進來", () => {
+    const keep = mountFile(FILE, "keepMenuVisible").out.keepMenuVisible as (el: unknown) => void;
+    const box = (rect: object) => ({ getBoundingClientRect: () => rect });
+    const list = { ...box({ top: 100, left: 20, right: 300 }), closest: () => box({ top: 60 }) };
+    const menu = { ...box({ top: 70, left: 10, right: 110 }), offsetTop: -34, style: {} as Record<string, string>, closest: () => list };
+    keep(menu);
+    assert.deepEqual(menu.style, { top: "-4px", marginLeft: "10px" });
 });
 
 test("讀不到圖就不能確認校準", () => {

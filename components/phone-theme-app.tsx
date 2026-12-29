@@ -688,7 +688,7 @@ export function PhoneThemeApp({
         >
           <div className="flex flex-col gap-4">
             <p className="ts-13 leading-relaxed text-[var(--c-text)]">
-              主題包會包含主題色、桌布、圖示、桌面元件、自訂元件，以及桌面圖示和元件位置。
+              主題包會包含主題色、目前使用的桌布、圖示、桌面元件、自訂元件，以及桌面圖示和元件位置。
             </p>
             <div className="grid grid-cols-2 gap-8 py-1">
               <button
@@ -1402,7 +1402,8 @@ function TextScalePage({
         />
         <p>支援 .ttf、.otf、.woff 和 .woff2 字型檔。文字縮放範圍為 75% 到 150%。</p>
       </section>
-      {confirmFontClear && (
+      {/* 這一頁在半屏面板裡，視窗掛在裡面會被面板裁掉按鈕：掛到手機外框 */}
+      {confirmFontClear && createPortal(
         <ConfirmDialog
           title="清除上傳的字型？"
           message="上傳的字型檔會刪除，無法復原，要用得重新上傳。文字會改用所選的字體模式。"
@@ -1412,7 +1413,8 @@ function TextScalePage({
           cancelLabel="取消"
           onConfirm={handleFontClear}
           onCancel={() => setConfirmFontClear(false)}
-        />
+        />,
+        document.querySelector(".phone-shell") ?? document.body,
       )}
     </div>
   );
@@ -1809,7 +1811,7 @@ function IconSkinPage({
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleUpload} />
       <input ref={dockFileRef} type="file" accept="image/*" className="hidden" onChange={handleDockUpload} />
 
-      {confirmDeleteId && (
+      {confirmDeleteId && createPortal(
         <ConfirmDialog
           title="確定要還原這個圖示嗎？"
           message="將恢復為預設圖示樣式。"
@@ -1819,10 +1821,11 @@ function IconSkinPage({
           cancelLabel="取消"
           onConfirm={handleDeleteConfirm}
           onCancel={() => setConfirmDeleteId(null)}
-        />
+        />,
+        document.querySelector(".phone-shell") ?? document.body,
       )}
 
-      {confirmDeleteDock && (
+      {confirmDeleteDock && createPortal(
         <ConfirmDialog
           title="確定要還原 DOCK 欄背景嗎？"
           message="將恢復為預設毛玻璃效果。"
@@ -1832,10 +1835,11 @@ function IconSkinPage({
           cancelLabel="取消"
           onConfirm={handleDockDeleteConfirm}
           onCancel={() => setConfirmDeleteDock(false)}
-        />
+        />,
+        document.querySelector(".phone-shell") ?? document.body,
       )}
 
-      {confirmResetAll && (
+      {confirmResetAll && createPortal(
         <ConfirmDialog
           title="還原全部圖示？"
           message={`會移除 ${Object.keys(activeSkins).length} 個自訂圖示${draft.dockSkinAssetId ? "和 DOCK 欄背景" : ""}，上傳的圖片會一起刪除，無法復原。`}
@@ -1845,7 +1849,8 @@ function IconSkinPage({
           cancelLabel="取消"
           onConfirm={handleResetAll}
           onCancel={() => setConfirmResetAll(false)}
-        />
+        />,
+        document.querySelector(".phone-shell") ?? document.body,
       )}
     </div>
   );

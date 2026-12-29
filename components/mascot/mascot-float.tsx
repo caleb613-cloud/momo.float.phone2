@@ -67,6 +67,19 @@ function clampFloatPos(shell: HTMLElement | null | undefined, left: number, top:
   return { left: Math.min(maxLeft, Math.max(4, left)), top: Math.min(maxTop, Math.max(48, top)) };
 }
 
+/** 長按選單超出訊息清單（或面板）可見範圍時，挪回看得到、點得到的地方 */
+function keepMenuVisible(menu: HTMLDivElement | null): void {
+  const list = menu?.closest(".mascot-chat-messages");
+  if (!menu || !list) return;
+  const panel = list.closest(".mascot-panel") ?? list;
+  const listRect = list.getBoundingClientRect();
+  const visibleTop = Math.max(listRect.top, panel.getBoundingClientRect().top);
+  const rect = menu.getBoundingClientRect();
+  if (rect.top < visibleTop) menu.style.top = `${menu.offsetTop + visibleTop - rect.top}px`;
+  const shift = rect.left < listRect.left ? listRect.left - rect.left : Math.min(0, listRect.right - rect.right);
+  if (shift) menu.style.marginLeft = `${shift}px`;
+}
+
 function isLikelyImageFile(file: File): boolean {
   return file.type.startsWith("image/") || IMAGE_FILE_EXT_RE.test(file.name) || !file.type;
 }
@@ -970,7 +983,7 @@ export function MascotFloat() {
   const renderMascotMessageMenu = (rawIndex: number) => {
     if (activeMascotMessageIndex !== rawIndex) return null;
     return (
-      <div className="mascot-msg-context-menu" onPointerDown={(event) => event.stopPropagation()}>
+      <div ref={keepMenuVisible} className="mascot-msg-context-menu" onPointerDown={(event) => event.stopPropagation()}>
         <button type="button" onClick={() => handleCopyMascotMessage(rawIndex)}>複製</button>
         <button type="button" data-danger="true" onClick={() => handleDeleteMascotMessage(rawIndex)}>刪除</button>
       </div>

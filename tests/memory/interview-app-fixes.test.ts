@@ -215,6 +215,17 @@ test("稿子在別處刪了以後才打的字：另存一份取得回來，畫�
   assert.equal(drafts().length, 0);
 });
 
+test("提醒畫在實錄下面；沒有事的時候不出現", () => {
+  const page = (error: string) => JSON.stringify(open({ part: "InterviewScreen" }).app.render({ theme: "回家", characters: people, messages: [say("那天下雨"), ask()], phase: "user", pendingLabel: "", userInput: "", error, canContinue: false, composeFailed: false, canWrap: true, maxCharacterTurns: 3, scrollRef: { current: null } }));
+  assert.match(page("已經另存"), /interview-notice.*已經另存/);
+  assert.doesNotMatch(page(""), /interview-notice/);
+  const room = open({ part: "HomeScreen" }).app;
+  const props = (error: string) => ({ issues: [], drafts: [waiting({ error })], nextIssueNumber: 1, scrollMemory: { current: 0 } });
+  (room.render(props("")).find(node => node.props.footer)!.props.footer as any).props.children[0].props.onClick();
+  assert.match(JSON.stringify(room.render(props("已經另存"))), /已經另存/);
+  assert.match(JSON.stringify(room.render(props(""))), /錄製已儲存/);
+});
+
 test("排版時別處把草稿最後一句換掉、句數一樣：草稿留著，之後出得了刊；沒換過的照舊收掉", async () => {
   const other = () => engine.makeInterviewMessage("user", "先別刊出", { kind: "answer" });
   for (const change of [(last: any) => ({ ...last, content: "先別刊出" }), other]) {
