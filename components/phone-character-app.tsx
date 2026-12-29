@@ -88,6 +88,7 @@ import { addChatContact, createOrGetSession, loadChatContacts } from "@/lib/chat
 import { ErrorText } from "@/components/ui/error-text";
 import { AutoResizingTextarea } from "@/components/ui/auto-resizing-textarea";
 import { WorldViewFields } from "@/components/real-world/world-view-fields";
+import { applyCardRealWorld, describeCardOverwrite, readCardRealWorld, type CardRealWorld } from "@/lib/real-world/card";
 import { REAL_WORLD_UPDATED_EVENT, rebaseWorldView, saveWorldViewValue, worldViewChanges, worldViewValueOf, type WorldViewValue } from "@/lib/real-world/types";
 
 type ViewType = "list" | "detail";
@@ -1077,12 +1078,12 @@ function CharListView({
 
   // 解析單一檔案（沿用既有的 JSON／PNG 解析）；失敗丟出帶原因的 Error。
   // 卡裡掛載的世界書另外回傳，角色寫入後再建立並綁回。
-  async function parseImportFile(file: File): Promise<{ char: Character; books: CardWorldBook[]; badBooks: number }> {
+  async function parseImportFile(file: File): Promise<{ char: Character; books: CardWorldBook[]; badBooks: number; realWorld: CardRealWorld }> {
     const styleIdx = pendingStyleRef.current;
     const fileName = file.name.toLowerCase();
     const booksOf = (json: string | null) => {
       const books = readCardWorldBooks(json);
-      return { books, badBooks: countCardWorldBooks(json) - books.length };
+      return { books, badBooks: countCardWorldBooks(json) - books.length, realWorld: readCardRealWorld(json) };
     };
     if (file.type === "application/json" || fileName.endsWith(".json")) {
       const text = await file.text();
@@ -1124,6 +1125,9 @@ function CharListView({
     const added = new Set<string>();
     const rows: BatchResultRow[] = [];
     const bookRestores: Array<{ id: string; books: CardWorldBook[]; row: BatchResultRow }> = [];
+    const worlds: Array<{ id: string; card: CardRealWorld; row: BatchResultRow }> = [];
+    /** 這位現在的世界觀，連同這一批前面幾張要換的 */
+    const worldNow = (id: string) => worlds.reduce((value, item) => item.id === id ? { ...value, ...item.card.patch } : value, worldViewValueOf(id));
     const backups: Character[] = [];
     const addNote = (row: BatchResultRow, note: string) => { row.reason = row.reason ? `${row.reason}；${note}` : note; };
     let changed = false;
@@ -1133,9 +1137,10 @@ function CharListView({
         batchUi.setProgress({ done: i + 1, total: files.length });
         await yieldToUi();
         try {
-          const { char: parsed, books: cardBooks, badBooks } = await parseImportFile(file);
+          const { char: parsed, books: cardBooks, badBooks, realWorld } = await parseImportFile(file);
           const finish = (id: string, row: BatchResultRow) => {
             if (cardBooks.length > 0) bookRestores.push({ id, books: cardBooks, row });
+            worlds.push({ id, card: realWorld, row });
             if (badBooks > 0) addNote(row, `卡上有 ${badBooks} 本世界書讀不懂，沒有匯入`);
             rows.push(row);
           };
@@ -1151,9 +1156,12 @@ function CharListView({
           }
           let targetId = twins[0].id;
           const worldOf = (id: string) => (worldGroups.find(g => g.memberIds.includes(id)) ?? worldGroups.find(g => g.id === currentWorldId))?.name ?? "預設世界";
+          const willReplace = (id: string) => describeCardOverwrite(worldNow(id), realWorld);
           const choice = await resolveConflict({
             fileName: file.name,
             itemName: parsed.name,
+            overwriteNote: (id = twins[0].id) => willReplace(id).text,
+            askAgain: willReplace(twins[0].id).losesNote,
             ...(twins.length > 1 ? { candidates: twins.map(c => ({ id: c.id, label: `${worldOf(c.id)}・${c.name.trim()}・帳號 ${c.wechatID}` })), onPick: (id: string) => { targetId = id; } } : {}),
           });
           if (choice === "skip") {
@@ -1206,7 +1214,8 @@ function CharListView({
           for (const row of rows) if (row.outcome !== "skip" && row.outcome !== "fail") Object.assign(row, { outcome: "fail", reason: "沒有存進去，請再試一次" });
           throw e;
         }
-        // 真的存進去了才記版本
+        // 真的存進去了才寫世界觀、記版本
+        for (const item of worlds) for (const note of applyCardRealWorld(item.id, item.card)) addNote(item.row, note);
         for (const old of backups) backupCharacterVersion(old, "manual", "批次匯入覆蓋前備份");
         if (currentWorldId !== DEFAULT_CHARACTER_WORLD_ID) {
           added.forEach(id => moveCharacterToWorld(id, currentWorldId));

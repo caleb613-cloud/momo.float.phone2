@@ -17,6 +17,7 @@ import {
 } from "./resource-hub-types";
 import { createCharacter, loadCharacters, parseCharacterFromJson, parseCharacterFromPng, readCharacterJsonFromPng, saveCharacters } from "./character-storage";
 import { countCardWorldBooks, readCardWorldBooks, restoreCharacterWorldBooks } from "./character-worldbook-transfer";
+import { applyCardRealWorld, readCardRealWorld } from "./real-world/card";
 import { normalizeImportName, uniqueCopyName } from "./batch-import";
 import {
     loadPresets, savePresets, parsePresetFromJson,
@@ -592,6 +593,7 @@ export async function importResourceHubFile(
             if (!avatar && typeof data.avatar === "string" && data.avatar.trim()) avatar = data.avatar;
             const character = createCharacter(avatar ? { ...data, avatar } : data);
             saveCharacters([character, ...loadCharacters()]);
+            const worldNotes = applyCardRealWorld(character.id, readCardRealWorld(cardJson));
             // 卡裡帶的世界書一併建立並綁回（同名同內容沿用、同名不同內容另存）
             const cardBooks = readCardWorldBooks(cardJson);
             const restored = cardBooks.length > 0 ? restoreCharacterWorldBooks(character.id, cardBooks, createWorldBook) : null;
@@ -602,7 +604,8 @@ export async function importResourceHubFile(
             return `角色「${character.name}」已加入角色庫`
                 + (bookCount > 0 ? `，含 ${bookCount} 本世界書` : "")
                 + (unread > 0 ? `；另有 ${unread} 本世界書讀取失敗，未匯入` : "")
-                + (unbound > 0 ? `；其中 ${unbound} 本世界書未綁定到角色，請到世界書管理頁自行綁定` : "");
+                + (unbound > 0 ? `；其中 ${unbound} 本世界書未綁定到角色，請到世界書管理頁自行綁定` : "")
+                + worldNotes.map(note => `；${note}`).join("");
         }
         case "chat_session_css": {
             const contactId = options?.contactId;
