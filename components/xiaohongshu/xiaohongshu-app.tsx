@@ -831,6 +831,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   openDmThreadRef.current = selectedDmThreadId;
   // 連按兩下時 busy 還沒換上去
   const sendingCommentRef = useRef(false);
+  const publishingRef = useRef(false);
   const pickedMentionRef = useRef("");
   // 各分頁共用同一個捲動容器：每一頁記自己捲到哪，換頁不會停在上一頁的位置
   const mainScrollTopsRef = useRef<Record<string, number>>({});
@@ -1782,7 +1783,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }
 
   async function handlePublish() {
-    if (cannotPublish) return;
+    if (cannotPublish || publishingRef.current) return;
+    publishingRef.current = true;
     setBusy("publish");
     clearErrorState();
     let published = false;
@@ -1804,6 +1806,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     } catch (err) {
       handleGenerationError(err, published ? "筆記已經發布，只是留言沒生成出來。" : "暫時無法發布小紅書筆記。");
     } finally {
+      publishingRef.current = false;
       setBusy("idle");
     }
   }
