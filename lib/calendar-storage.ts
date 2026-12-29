@@ -162,7 +162,7 @@ export function loadOwnerCalendarPlans(
     .sort((a, b) => a.weekStart.localeCompare(b.weekStart));
 }
 
-export function saveCalendarWeekPlan(plan: CalendarWeekPlan): CalendarWeekPlan {
+export function saveCalendarWeekPlan(plan: CalendarWeekPlan, moved?: { fromWeekStart: string; itemId: string }): CalendarWeekPlan {
   const store = loadStore();
   const normalized: CalendarWeekPlan = {
     ...plan,
@@ -175,7 +175,9 @@ export function saveCalendarWeekPlan(plan: CalendarWeekPlan): CalendarWeekPlan {
   };
   const nextPlans = store.plans.filter(
     entry => !(entry.ownerType === plan.ownerType && entry.ownerId === plan.ownerId && entry.weekStart === plan.weekStart),
-  );
+  ).map(entry => moved && entry.ownerType === plan.ownerType && entry.ownerId === plan.ownerId && entry.weekStart === moved.fromWeekStart
+    ? { ...entry, items: entry.items.filter(item => item.id !== moved.itemId), updatedAt: normalized.updatedAt }
+    : entry);
   nextPlans.push(normalized);
   saveStore({ plans: nextPlans });
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(CALENDAR_UPDATED_EVENT));
@@ -187,6 +189,7 @@ export function replaceCalendarWeekItems(
   ownerId: string,
   weekStart: string,
   items: CalendarScheduleItem[],
+  moved?: { fromWeekStart: string; itemId: string },
 ): CalendarWeekPlan {
   const existing = loadCalendarWeekPlan(ownerType, ownerId, weekStart);
   const plan: CalendarWeekPlan = {
@@ -197,7 +200,7 @@ export function replaceCalendarWeekItems(
     items,
     updatedAt: new Date().toISOString(),
   };
-  return saveCalendarWeekPlan(plan);
+  return saveCalendarWeekPlan(plan, moved);
 }
 
 /**
@@ -221,11 +224,20 @@ export function upsertCalendarScheduleItem(
   ownerId: string,
   weekStart: string,
   item: Omit<CalendarScheduleItem, "id" | "weekday" | "colorKey" | "createdAt" | "updatedAt"> & Partial<Pick<CalendarScheduleItem, "id" | "weekday" | "colorKey" | "createdAt" | "updatedAt">>,
+  /** 這一週沒有這個編號、別週有：是同一筆換週，搬過來（舊的那筆跟新的一起存，不會只做一半） */
+  options?: { moveFromOtherWeek?: boolean },
 ): CalendarWeekPlan {
   const plan = loadCalendarWeekPlan(ownerType, ownerId, weekStart);
   const existingItems = plan?.items ?? [];
   const now = new Date().toISOString();
-  const prev = item.id ? existingItems.find(entry => entry.id === item.id) : undefined;
+  const here = item.id ? existingItems.find(entry => entry.id === item.id) : undefined;
+  // 以前留下不只一筆的話只搬最近改過的那筆，其他的不動
+  const from = !here && item.id && options?.moveFromOtherWeek
+    ? loadOwnerCalendarPlans(ownerType, ownerId)
+      .flatMap(other => other.items.filter(entry => entry.id === item.id).map(entry => ({ weekStart: other.weekStart, entry })))
+      .sort((a, b) => String(b.entry.updatedAt).localeCompare(String(a.entry.updatedAt)))[0]
+    : undefined;
+  const prev = here ?? from?.entry;
   const normalized: CalendarScheduleItem = {
     id: item.id ?? `calendar_item_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     date: item.date,
@@ -250,7 +262,7 @@ export function upsertCalendarScheduleItem(
   const nextItems = existingItems.filter(entry => entry.id !== normalized.id);
   nextItems.push(normalized);
   if (ownerType === "character") noteScheduleChange(ownerId, normalized.id, prev, normalized);
-  return replaceCalendarWeekItems(ownerType, ownerId, weekStart, nextItems);
+  return replaceCalendarWeekItems(ownerType, ownerId, weekStart, nextItems, from && { fromWeekStart: from.weekStart, itemId: normalized.id });
 }
 
 /** 給他看日程時用的：多帶她說取消了的那幾項 */
