@@ -382,7 +382,8 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
               }
               if (existing) {
                 const nextVersion = createVersion
-                  ? backupCharacterVersion(existing, "manual", "手動編輯前備份")
+                  // 備份存著的最新那張：別的地方剛改過的也要在裡面
+                  ? backupCharacterVersion(loadCharacters().find((c) => c.id === existing.id) ?? existing, "manual", "手動編輯前備份")
                   : overwriteCharacterVersion(existing.id);
                 const updated: Character = {
                   ...existing,
@@ -407,7 +408,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                 onNotice("這位角色已經在別的地方刪除，沒有切換");
                 return;
               }
-              const activeVersion = switchCharacterVersion(existing, version);
+              const activeVersion = switchCharacterVersion(loadCharacters().find((c) => c.id === existing.id) ?? existing, version);
               const restored: Character = {
                 ...version.data,
                 id: existing.id,

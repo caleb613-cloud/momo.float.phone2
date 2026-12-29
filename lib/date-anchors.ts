@@ -38,6 +38,8 @@ export function futureDaysIn(text: string, saidOn: string): Array<{ word: string
   for (const m of text.matchAll(ABS)) {
     const month = Number(m[2]), date = Number(m[3]);
     if (month < 1 || month > 12 || date < 1 || date > 31) continue;
+    // 「8/10 分」是打分數，不是日子
+    if (!m[1] && m[0].includes("/") && /^ ?分(?![手組享開店配班別批頭局校部隊])/.test(text.slice(m.index + m[0].length))) continue;
     const at = (year: number) => `${year}-${String(month).padStart(2, "0")}-${String(date).padStart(2, "0")}`;
     let day = at(m[1] ? Number(m[1]) : Number(saidOn.slice(0, 4)));
     // 年底說 1/2，指的是明年

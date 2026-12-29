@@ -42,6 +42,8 @@ function parseTime(t: RegExpExecArray): number | null {
   if (!parts.every((value, i) => value === real[i])) return null;
   if (!t[7]) return new Date(...parts).getTime();
   const zone = /^([+-])(\d{2}):?(\d{2})$/.exec(t[7]);
+  // 世界上沒有這種時差（最多差 14 小時、分鐘不到 60）：這個時間不能信
+  if (zone && (+zone[2] > 14 || +zone[3] > 59)) return null;
   return utc.getTime() - (zone ? (zone[1] === "-" ? -1 : 1) * (+zone[2] * 60 + +zone[3]) * 60_000 : 0);
 }
 

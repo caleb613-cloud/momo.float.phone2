@@ -145,11 +145,11 @@ export async function simpleLLMCall(
             const anthropicMessages = messages
                 .filter(m => m.role !== "system")
                 .map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }));
-            const systemMsg = messages.find(m => m.role === "system");
+            const systemText = messages.filter(m => m.role === "system" && m.content).map(m => m.content).join("\n\n");
             anthropicBody = {
                 model: config.defaultModel,
                 messages: anthropicMessages,
-                ...(systemMsg ? { system: systemMsg.content } : {}),
+                ...(systemText ? { system: systemText } : {}),
                 temperature,
                 // Anthropic requires max_tokens. Keep this helper aligned with
                 // the main chat engine instead of silently capping output low.

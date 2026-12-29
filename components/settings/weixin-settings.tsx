@@ -303,7 +303,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
     const statusLabel = (id: string) => {
         void statusTick;
         const bot = bots.find(item => item.id === id);
-        if (cloudSyncConfig.enabled && bot?.enabled) return "本機助手同步：小手機負責同步訊息，本機電腦負責自動回覆";
+        if (cloudSyncConfig.enabled && bot?.enabled) return weixinCloudDeployed ? "雲端助手同步：小手機負責同步訊息，雲端負責自動回覆" : "本機助手同步：小手機負責同步訊息，本機電腦負責自動回覆";
         const s = getWeixinBotStatus(id);
         if (noReplyReason) return noReplyReason;
         if (s.status === "running") return "執行中";

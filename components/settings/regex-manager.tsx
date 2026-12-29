@@ -701,7 +701,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                 return (
                                     <div className="ui-entry-card flex flex-col gap-3" data-active="true" style={{ gap: 12 }}>
                                         <div className="flex flex-col gap-1">
-                                            <label className="menu-desc">測試輸入（貼上一段完整的 AI 回覆）</label>
+                                            <label className="menu-desc">測試輸入（貼上一段完整的 AI 回覆；這裡不分使用範圍，整組照順序跑）</label>
                                             <textarea
                                                 value={groupTestInput}
                                                 onChange={(e) => { setGroupTestInput(e.target.value); setGroupTestExpandStep(null); }}

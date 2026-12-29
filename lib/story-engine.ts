@@ -366,7 +366,11 @@ async function buildStoryPromptMessages(
       recentBlocks: [],
       // 獨立劇情也照短期預算截，不然長分線整段照送會超過模型上限
       truncatedHistory: trimStoryHistoryToBudget(historyMessages, memConfig.shortTermTokenBudget),
-      wbActivationContext: historyMessages.slice(-10).map((message) => message.content).join("\n"),
+      // 跟指定掃描幾則的條目一樣，每則前面帶是誰說的，用名字當關鍵字的才讀得到
+      wbActivationContext: historyMessages.slice(-10).map((message) => {
+        const who = message.role === "user" ? userIdentity?.name?.trim() : message.role === "assistant" ? character.name : "";
+        return who ? `${who}: ${message.content}` : message.content;
+      }).join("\n"),
       unifiedRecentItems: [],
     }
     : prepareShortTermContext(characterId, "story", {

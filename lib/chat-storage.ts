@@ -2087,12 +2087,19 @@ function expandToolExecutionDeleteSet(messages: ChatMessage[]): ChatMessage[] {
     return expanded;
 }
 
+/** 這一則和畫面上排在它後面的：照畫面真的那個先後切，不另外兩兩比（新舊格式混在一起時，比出來的會跟畫面不一樣） */
+function messagesFromHere(target: ChatMessage): ChatMessage[] {
+    const shown = loadChatMessages(target.sessionId);
+    const at = shown.findIndex(m => m.id === target.id);
+    return at < 0 ? [target] : shown.slice(at);
+}
+
 /** 刪除前確認用：列出「刪除」（below=false）或「刪除以下」（below=true）實際會刪掉的訊息，範圍與下面兩個刪除函式相同。 */
 export function listChatMessagesToDelete(messageId: string, below: boolean): ChatMessage[] {
     const targetMsg = _messagesCache.find(m => m.id === messageId);
     if (!targetMsg) return [];
     return expandToolExecutionDeleteSet(below
-        ? _messagesCache.filter(m => m.sessionId === targetMsg.sessionId && compareChatMessages(m, targetMsg) >= 0)
+        ? messagesFromHere(targetMsg)
         : [targetMsg]);
 }
 
@@ -2170,7 +2177,7 @@ export function deleteChatMessagesFrom(messageId: string): ChatMessage[] {
     const sessionId = targetMsg.sessionId;
 
     const deletedMessages = expandToolExecutionDeleteSet(
-        _messagesCache.filter(m => m.sessionId === sessionId && compareChatMessages(m, targetMsg) >= 0),
+        messagesFromHere(targetMsg),
     );
     const deletedIds = deletedMessages.map(m => m.id);
     const deletedIdSet = new Set(deletedIds);

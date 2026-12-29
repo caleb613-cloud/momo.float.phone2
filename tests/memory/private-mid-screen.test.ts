@@ -114,7 +114,7 @@ test("換大頭照：後選的先好了，慢的那張不蓋回去", async () =>
     const a = "data:image/png;base64,AA==", b = "data:image/png;base64,AQ==";
     let finish!: (s: string) => void;
     const slow = new Promise<string>(resolve => { finish = resolve; });
-    const change = localFn("components/chat/chat-settings-panel.tsx", "updateCharacterAvatar", { ...chars, session: { contactId: id }, fileToAvatarDataUrl: (file: unknown) => file, setAvatarRevision() {}, avatarPickRef: { current: 0 }, alert() {} });
+    const change = localFn("components/chat/chat-settings-panel.tsx", "updateCharacterAvatar", { ...chars, session: { contactId: id }, fileToAvatarDataUrl: (file: unknown) => file, setAvatarRevision() {}, avatarPickRef: { current: { own: 0, character: 0 } }, alert() {} });
     const first = change(slow); await change(b); finish(a); await first;
     assert.equal(chars.loadCharacters()[0].avatar, b);
 });
