@@ -3591,4 +3591,4 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 群聊照選的見面方式寫（跟私聊同一套）；平行選了能見面，世界觀那句改成「平常靠手機」。
 - 沒改：`defaultMeetModeForView`，所以線下和故事類照舊當作見得到。RL01、02 的報告測試預期相反方向，仍是紅的。
 - 還在的矛盾：線下「設定優先」那句把「不同世界」和「不能見面」並列，平行選了能見面，線下仍可能寫成沒真的見面。那是提示詞的禁止句，沒動。
-- 測試 `tests/memory/realworld-meet-fixes.test.ts`。沒打真的模型、沒開瀏覽器看畫面。
+- 測試 `tests/memory/realworld-meet-fixes.test.ts`。畫面圖 `docs/qa/realworld-fixes/followup-*.jpg`。整套 3101 過、2 紅（單獨跑都過）。沒打真的模型。
