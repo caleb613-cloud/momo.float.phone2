@@ -30,7 +30,11 @@ export type RealWorldCharacter = {
   /** 能不能見面：空＝依世界觀預設；special 時 meetNote 是描述 */
   meetMode: MeetMode;
   meetNote: string;
+  /** 她自己寫的世界觀補充；沒填就沒有這一欄 */
+  worldNote?: string;
 };
+/** 世界觀補充最多幾個字 */
+export const WORLD_NOTE_MAX = 2000;
 
 export type MeetMode = "" | "yes" | "sometimes" | "no" | "special";
 
@@ -193,6 +197,8 @@ export function normalizeRealWorldSettings(input: unknown): RealWorldSettings {
           meetMode: typeof c.meetMode === "string" && MEET_MODES.has(c.meetMode) ? (c.meetMode as MeetMode) : "",
           meetNote: str(c.meetNote, 100),
         };
+        const worldNote = str(c.worldNote, WORLD_NOTE_MAX);
+        if (worldNote) entry.worldNote = worldNote;
         out.characters[id] = entry;
       }
     }

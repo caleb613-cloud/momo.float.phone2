@@ -21,10 +21,10 @@ import {
   type RealWorldCharacter,
   type RealWorldSettings,
   type UserRhythmMode,
-  type WorldView,
 } from "@/lib/real-world/types";
 import { getAiSelfModelState } from "@/lib/real-world/ai-self-model";
 import { SelfProfileCard, ToneSamplesCard } from "./self-profile-cards";
+import { WorldViewFields } from "./world-view-fields";
 import { readGeoCache, refreshRealWorldWeather } from "@/lib/real-world/weather";
 import { KnowPage, MyLocationCard, PrivacyCard, RwLink, useHereText, ZonesPage } from "./where-pages";
 import { myWeather, WeatherPage } from "./weather-page";
@@ -191,14 +191,7 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
         <div ref={bodyRef} className="rw-body">
           <div className="rw-card">
             <h3 className="rw-title">世界觀</h3>
-            <div className="rw-views">
-              {WORLD_VIEWS.map(v => (
-                <button key={v.id} type="button" className="rw-view" aria-pressed={cfg.worldView === v.id} onClick={() => updateChar(openChar.id, { worldView: v.id as WorldView })}>
-                  <span className="rw-view-name">{v.label}</span>
-                  <span className="rw-view-desc">{v.desc}</span>
-                </button>
-              ))}
-            </div>
+            <WorldViewFields value={{ worldView: cfg.worldView, worldNote: cfg.worldNote ?? "" }} onChange={patch => updateChar(openChar.id, patch)} />
           </div>
           <div className="rw-card">
             <h3 className="rw-title">他在哪裡</h3>

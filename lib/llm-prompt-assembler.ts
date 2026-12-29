@@ -37,6 +37,7 @@ import { adaptChatOutputRules, adaptFactoryTone } from "./chat-alive";
 import { pairFormatTag } from "./format-tag-pair";
 import { adaptPresetFactoryText, adaptSpectatorOfflineText } from "./preset-factory-compat";
 import { buildStoryHabitBlock, buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
+import { storyWorldNote } from "./real-world/relationship";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
 import { activationItemsFor, dropRepeatedEntries, entryInScenes, scenesForTags } from "./worldbook-scenes";
 import { exampleDialogueSection } from "./example-dialogue";
@@ -1231,6 +1232,12 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             order: 6,
             marker: "StoryMeet",
         });
+        // 劇情、漫卷：她寫的世界觀補充。共創、冒險、小劇場、桌遊不帶
+        let worldNote = "";
+        try {
+            if (input.storyMeet === "story" || input.storyMeet === "vn") worldNote = storyWorldNote(character.id, character.name, resolvedUserName || "對方");
+        } catch { /* 讀不到設定不影響生成 */ }
+        if (worldNote) blocks.push({ text: `### 世界觀補充\n- ${worldNote}`, role: "system", depth: 0, order: 7, marker: "WorldNote" });
     }
 
     // --- Sort: depth descending, then order ascending ---

@@ -727,7 +727,7 @@ async function buildGroupChatPromptMessages(
         memberTimeContexts,
         aiSelfNote: [
             buildGroupCharLanguageLine(members.map(m => ({ id: m.character.id, name: m.character.name }))),
-            buildAiSelfGroupBlock(members.map(m => ({ id: m.character.id, name: m.character.name }))),
+            buildAiSelfGroupBlock(members.map(m => ({ id: m.character.id, name: m.character.name })), userName),
             // 每位成員一行所在地／天氣／世界觀（只讀快取，不逐一查天氣）
             safeRealWorldGroupBlock(members.map(m => ({ id: m.character.id, name: m.character.name })), userName, isOfflineMode),
             buildRelationshipGroupBlock(members.map(m => ({ id: m.character.id, name: m.character.name })), userName),
