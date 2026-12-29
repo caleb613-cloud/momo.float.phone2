@@ -6,6 +6,7 @@ import { createCharacter, loadCharacters, saveCharacters } from "../../lib/chara
 import * as worlds from "../../lib/character-world-storage";
 import { kvGet, kvSet } from "../../lib/kv-db";
 import { executeMascotToolCall } from "../../lib/mascot-tools";
+import { loadCoCreateLibrary } from "../../lib/cocreate-storage";
 import { currentDefaultName } from "../../lib/old-default-names";
 import { loadUserIdentities, loadVoiceConfigs, saveUserIdentities, saveVoiceConfigs } from "../../lib/settings-storage";
 import { loadStoryGroups, loadStorySchemeRepository } from "../../lib/story-storage";
@@ -63,13 +64,18 @@ test("別處的舊預設名字：身份、語音、劇情、主題、錢包", ()
     kvSet("ai_phone_story_groups_v1", JSON.stringify([{ id: "g", name: "多人剧情", characterIds: ["a", "b"] }]));
     assert.equal(loadStoryGroups()[0]?.name, "多人劇情");
     assert.equal(normalizeThemeProfile({ name: "默认主题" }).name, "預設主題");
+    kvSet("ai_phone_wallet_state_v1", JSON.stringify({ balance: 88, cards: [{ id: "c", title: "储蓄卡", accentLabel: "储蓄", balance: 5 }, { id: "d", title: "旅行基金", balance: 6 }], transactions: [{ id: "t", cardId: "c", title: "初始余额", amount: 5, category: "余额", detail: "买花", createdAt: "2026-11-01" }] }));
     const wallet = loadWalletState();
-    assert.ok(wallet.cards.length > 0);
+    assert.deepEqual(wallet.cards.map(c => [c.title, c.balance]), [["儲蓄卡", 5], ["旅行基金", 6]]); assert.equal(wallet.balance, 88);
+    assert.deepEqual([wallet.transactions[0].title, wallet.transactions[0].category, wallet.transactions[0].detail], ["初始餘額", "餘額", "买花"]);
+    kvSet("ai_phone_cocreate_library_v1", JSON.stringify({ sessions: [{ id: "s", title: "未命名共创 02", chapters: [{ id: "c1", title: "未命名章节" }], messages: [] }] }));
+    const { sessions } = loadCoCreateLibrary();
+    assert.deepEqual([sessions[0].title, sessions[0].chapters[0].title], ["未命名共創 02", "未命名章節"]);
 });
 
 test("小卷：預設世界可以改名，不能刪", async () => {
     two();
-    const go = (name: string, args: object) => executeMascotToolCall({ name, args } as never);
+    const go = (name: string, args: object) => executeMascotToolCall({ name, args } as never, { pageContext: { kind: "none" } } as never);
     assert.equal((await go("重新命名世界卷宗", { name: "預設世界", newName: "霧港" })).success, true);
     assert.equal(worlds.loadCharacterWorldGroups()[0].name, "霧港");
     assert.equal((await go("刪除世界卷宗", { name: "霧港" })).success, false);

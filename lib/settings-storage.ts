@@ -734,7 +734,7 @@ export function saveApiConfigs(configs: ApiConfig[]): void {
 }
 
 /** 舊的簡體預設名字顯示成現在的寫法 */
-const withCurrentNames = <T extends { name: string }>(rows: T[]): T[] =>
+const withCurrentNames = <T extends { name?: string }>(rows: T[]): T[] =>
     Array.isArray(rows) ? rows.map(row => typeof row?.name === "string" ? { ...row, name: currentDefaultName(row.name) } : row) : rows;
 
 // --- Voice Configs ──────────────────────────────────────────

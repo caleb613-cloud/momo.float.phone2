@@ -280,6 +280,7 @@ function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSessi
   return {
     ...createDefaultCoCreateSession(fallbackPartnerId),
     ...item,
+    ...(typeof item.title === "string" ? { title: currentDefaultName(item.title) } : {}),
     id: item.id || createId("cocreate_session"),
     partnerCharacterId: item.partnerCharacterId || fallbackPartnerId,
     cast: Array.isArray(item.cast) ? item.cast : DEFAULT_CAST,
