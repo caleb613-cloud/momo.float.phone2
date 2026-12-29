@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createWorldBook, loadBindingConfig, loadWorldBooks, saveApiConfigs, saveBindingConfig, saveWorldBooks } from "../../lib/settings-storage";
 import * as engine from "../../lib/mascot-engine";
 import { executeMascotToolCall } from "../../lib/mascot-tools";
-import type { MascotMsg } from "../../lib/mascot-chat-store";
+import type { MascotMsg } from "../../lib/mascot-engine";
 
 const entry = (uid: string, comment: string, content: string, hiddenFromChar?: boolean) => ({
     uid, comment, content, key: `鍵${comment}`, constant: true, position: 0, disable: false, insertion_order: 100, use_regex: false, role: 0,
