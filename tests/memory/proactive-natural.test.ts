@@ -4,6 +4,7 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { adaptFactoryTone, FOLLOW_UP_GAP_LINE, PREV_FOLLOW_UP_GAP_LINE, PREV_PROACTIVE_CONTENT_LINES, PREV_PROACTIVE_GAP_LINE, PROACTIVE_GAP_LINE, PROACTIVE_LIMITS, PROACTIVE_OPEN_RULE } from "../../lib/chat-alive";
+import { loadRealWorldSettings, saveRealWorldSettings, type RealWorldCharacter } from "../../lib/real-world/types";
 import { loadPresets, savePresets } from "../../lib/settings-storage";
 import { loadChatAppSettings, saveChatAppSettings } from "../../lib/chat-storage";
 import "./helpers/fake-idb";
@@ -82,4 +83,28 @@ test("她設了則數範圍：主動訊息本地、雲端都帶；沒設就不�
             assert.ok(all.indexOf(range) > all.indexOf("禁止固定則數"), "放在後面，照她設的");
         }
     } finally { saveChatAppSettings(saved); }
+});
+
+test("見面設定四種（自訂條件、不能、可以、沒選）：條件原文有帶到，可以和沒選的請求裡沒有任何不能見面的設定", async () => {
+    const saved = structuredClone(loadRealWorldSettings());
+    const id = Object.keys(saved.characters)[0];
+    const note = "書店辦活動時能在書店見面";
+    const APART = /只能用特殊的方式見面|不能實際見面|偶爾才能實際見面|無法真的見面/;
+    const cases: Array<[Partial<RealWorldCharacter>, string | null]> = [
+        [{ worldView: "parallel", meetMode: "special", meetNote: note }, `只能用特殊的方式見面：${note}`],
+        [{ worldView: "parallel", meetMode: "no" }, "不能實際見面，只能透過手機相處"],
+        [{ worldView: "same", meetMode: "yes" }, null],
+        [{ worldView: "same", meetMode: "" }, null],
+    ];
+    try {
+        for (const [set, line] of cases) {
+            saveRealWorldSettings({ ...saved, characters: { ...saved.characters, [id]: { ...saved.characters[id], meetNote: "", ...set } } });
+            for (const options of Object.values(PATHS)) for (const where of [LOCAL, CLOUD]) {
+                const all = (await build({ ...options, ...where })).join("\n");
+                assert.equal(all.split("寫了條件而現在沒達到時，禁止說去接小美、去找小美或當面見").length - 1, 1);
+                if (line) assert.ok(all.includes(line), line);
+                else assert.doesNotMatch(all, APART);
+            }
+        }
+    } finally { saveRealWorldSettings(saved); }
 });
