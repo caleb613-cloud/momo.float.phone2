@@ -3927,3 +3927,9 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 共讀紀錄：多記 `chapterAt`（看到這一章的時間），整理只到較早的時間時不說之後的章名。陪讀訊息多記 `readingBookId`。兩個都是選填，舊資料不改寫、照讀；舊訊息分不出是哪本同名書時不算選過。
 - 沒重現：RE150，換書時整個閱讀畫面會換一份，不會沿用上一本的頁面。
 - 測試加在 `dwelling-rooms`、`dwelling-keep`、`reading-bugs`、`reading-bugs-viewer`、`reading-together`。沒打真的模型，沒用真的手機看。
+
+### 查錯報告「高」：查手機（claude/checkphone-high-fixes）
+
+- 重看存著的聊天快照時，真實貼文的配圖、圖說、「有圖／文字」標示和留言內容都照現在的原文（CZ01～03）；角色補的動態不動，存檔不改寫，不多打 API。
+- 讚數照舊留快照當時的（CZ04，報告列懷疑）。CZ05、CZ06 要模型把原文抄寫或轉述進補充對話才會發生，等回覆時或存好以後才收回、隱藏都一樣，沒改。
+- 測試：`checkphone-high-fixes.test.ts` 4 項（修正前全紅），`checkphone-pages-a-fixes.test.ts` 加一項畫面測試。沒打真的模型，沒在瀏覽器看真的圖片。
