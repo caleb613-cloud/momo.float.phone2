@@ -194,6 +194,7 @@ async function app(opts: Row = {}) {
         "@/lib/character-storage": { loadCharacters: () => state.chars ?? chars }, "@/lib/character-view": { visibleIdIn: (_: string, id: string) => id === state.hidden ? "" : id },
         "@/components/ui/use-character-view": { useVisibleCharacters: (_: string, list: any[]) => (state.shown ??= new Map()).get(`${state.hidden}${list.length}`) ?? state.shown.set(`${state.hidden}${list.length}`, list.filter(c => c.id !== state.hidden)).get(`${state.hidden}${list.length}`) },
         "@/lib/dwelling-engine": { generateDwellingLayout: async () => { state.called++; return state.go ? state.go() : { layout: home("新屋") }; }, generateItemHtml: async () => state.explore ? state.explore() : { html: "內容" } },
+        "@/lib/gone": { isCharacterGone: (id: string) => id === state.gone, assertCharacterHere: (id: string) => { if (id === state.gone) throw Error("這個角色已經刪掉了"); } },
         "@/lib/dwelling-storage": storage, "@/lib/dwelling-regenerate": regen, "@/lib/dwelling-item-page": pages,
         "@/lib/dwelling-image": { getDwellingImageAvailability: () => ({ configured: Boolean(opts.images) }), generateDwellingRoomImage: async () => ({ assetId: "img" }), cancelDwellingRoomImage() {} },
         "@/lib/media-cache-storage": { deleteMediaRef: async (ref: string) => { state.dropped.push(ref); }, loadMediaObjectUrl: async () => state.url ? state.url() : "blob:x" },
@@ -461,4 +462,11 @@ test("刪角色的確認視窗：寫明棲所有幾項；沒有就不寫；讀�
     const text = async (id: string) => { const view = mountFile("components/character/delete-memories-option.tsx", "DeleteMemoriesOption", { "@/lib/dwelling-character-delete": x.own, "@/lib/memory-storage": { getMemoryCount: async () => 0 }, "@/lib/character-phone-data": { hasCharacterPhoneData: async () => false }, "@/lib/vn-character-delete": { describeVnDelete: () => [] }, "@/lib/game-character-delete": { describeGameDelete: () => [] }, "@/lib/cocreate-memory": { describeCoCreateDelete: () => [] } }); const draw = () => view.render({ characterId: id, checked: false, onChange() {} }); draw(); await tick(); await tick(); return JSON.stringify(draw().map(n => n.props.children)); };
     assert.match(await text("a"), /勾了也會刪掉","棲所 2 間房間（含 2 張房間圖）、2 件探索過的內容","，刪了救不回來/); assert.equal(await text("沒有的人"), "[]");
     const get = x.handle.itemHtml.where; x.handle.itemHtml.where = () => { throw full(); }; assert.deepEqual(await x.own.describeDwellingDelete("a"), ["棲所的房間和探索過的內容"]); x.handle.itemHtml.where = get;
+});
+
+test("刪角色時房間、房間圖、探索還在等：晚回來的不再替他存一份，圖丟掉", async () => {
+    const build = wait(), a = await app({ go: () => build.pending }); a.rebuild(); await tick(); a.state.gone = a.chars[0].id;
+    const kept = a.house().room.name; build.finish({ layout: home("新屋") }); await tick(); await tick(); assert.equal(a.house().room.name, kept); assert.deepEqual(a.state.cleared, []);
+    const pic = wait(), b = await app({ images: true, url: () => pic.pending }); b.state.gone = b.chars[0].id; pic.finish("blob:x"); await tick(); await tick(); assert.deepEqual(b.state.dropped, ["img"]);
+    const page = wait(), d = await app({ explore: () => page.pending }), asking = d.explore(); d.state.gone = d.chars[0].id; page.finish({ html: "晚到的內容" }); await asking; await tick(); assert.ok(!JSON.stringify(d.house().itemHtmlCache).includes("晚到的內容"));
 });
