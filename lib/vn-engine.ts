@@ -25,7 +25,7 @@ import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
 import { createBuiltinPreset } from "./builtin-preset";
 import { unwrapModelFence } from "./model-wrap";
-import { closeVnMarkup, decodeXmlEntities, parseVnResponse, stripVnThinking } from "./vn-parser";
+import { closeVnMarkup, decodeXmlEntities, isVnStoryUnclear, parseVnResponse, stripVnThinking } from "./vn-parser";
 import { clipTail, clipText } from "./clip-text";
 import { assertCharacterHere } from "./gone";
 import type { VnMessage } from "./vn-storage";
@@ -149,7 +149,9 @@ export async function generateVnCompletion(
   const parsed = parseVnResponse(closeVnMarkup(rawOutput));
   // 只有空標籤：存進去會多一段空白，不如當成沒寫出來
   if (!parsed.options && !parsed.frames.some(frame => frame.text.trim() || frame.bg || frame.sprite)) {
-    throw new ChatEngineError("模型回了空白，再試一次；常發生就換模型");
+    throw new ChatEngineError(isVnStoryUnclear(rawOutput)
+      ? "模型的思考沒有收尾，分不出哪裡是正文，這次沒有存；再試一次，常發生就換模型"
+      : "模型回了空白，再試一次；常發生就換模型");
   }
   return {
     rawText: parsed.rawText,

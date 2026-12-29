@@ -17,6 +17,7 @@ import {
   getVnStorageVersion,
   isVnChapterGone,
   subscribeVnStorage,
+  loadVnHistory,
   loadVnMessages,
   loadVnMessagesForChapter,
   loadVnMessagesFrom,
@@ -671,7 +672,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
     setCurrentOptions(null);
     // 重寫：原本那幾段先不刪，寫成了才換掉（寫到一半被關掉也還在）
     const replaced = new Set(retry?.removed.map((m) => m.id));
-    const history = () => loadVnMessages(session.id).filter((m) => !replaced.has(m.id));
+    const history = () => loadVnHistory(session.id, chapterIndex).filter((m) => !replaced.has(m.id));
     // 這次在回哪一則：送出前先記下，等的時候被刪掉就不存
     const asked = history().at(-1);
     const dropped = () => {

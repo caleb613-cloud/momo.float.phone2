@@ -407,7 +407,28 @@ export function deleteVnMessage(messageId: string): void {
 export function loadVnMessagesFrom(sessionId: string, messageId: string): VnMessage[] {
   const all = loadVnMessages(sessionId);
   const start = all.findIndex((m) => m.id === messageId);
-  return start < 0 ? [] : all.slice(start);
+  if (start < 0) return [];
+  const branchAt = vnBranches(sessionId);
+  // 另一支手機分頭寫的章不是這一則的後續
+  return all.slice(start).filter((m) => !branchAt || branchAt(m.chapterIndex) === branchAt(all[start].chapterIndex));
+}
+
+/** 還原後有分頭寫的章才有：某一章屬於哪一條 */
+function vnBranches(sessionId: string): ((chapterIndex: number) => string | undefined) | null {
+  const chapters = _sessionsCache.find((s) => s.id === sessionId)?.chapters ?? [];
+  if (!chapters.some((chapter) => chapter.branch)) return null;
+  const branches = new Map(chapters.map((chapter) => [chapter.index, chapter.branch]));
+  return (index) => branches.get(index);
+}
+
+/** 寫這一章時送給模型的前文：分頭寫的章要在這一章開始之前就寫完的才算，兩邊的句子不穿插 */
+export function loadVnHistory(sessionId: string, chapterIndex: number): VnMessage[] {
+  const all = loadVnMessages(sessionId);
+  const branchAt = vnBranches(sessionId);
+  const first = branchAt && all.find((m) => m.chapterIndex === chapterIndex);
+  if (!branchAt || !first) return all;
+  const parallel = new Set(all.filter((m) => branchAt(m.chapterIndex) !== branchAt(chapterIndex) && byVnOrder(m, first) > 0).map((m) => m.chapterIndex));
+  return parallel.size ? all.filter((m) => !parallel.has(m.chapterIndex)) : all;
 }
 
 /** 重寫失敗時把剛拿掉的訊息原樣放回 */

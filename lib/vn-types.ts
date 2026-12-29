@@ -37,6 +37,8 @@ export type VnChapterMeta = {
   summaryTimestamp?: string;
   /** 原文改過或刪過、之後還沒重新總結：舊總結留著但不採用 */
   contentChanged?: boolean;
+  /** 還原時從另一支手機接進來、跟這邊分頭寫的章才有；值一樣的是同一條 */
+  branch?: string;
   beats?: VnBeat[];
   activeBeatIndex?: number;
 };

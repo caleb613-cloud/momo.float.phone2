@@ -1,3 +1,5 @@
+import { planVnRestore } from "../vn-restore";
+import type { VnMessage, VnSession } from "../vn-types";
 import type {
   ClearResult,
   DataSource,
@@ -680,6 +682,46 @@ async function ensureStores(dbName: string, specs: StoreSpec[]): Promise<IDBData
   return db;
 }
 
+type IndexedDbStores = Extract<SourceBackup, { type: "indexeddb" }>["stores"];
+
+/** 漫卷：先把存檔照章合好存進去，再回傳剩下要照一般做法放的（訊息已換到對的章） */
+async function mergeVnStores(
+  db: IDBDatabase, stores: IndexedDbStores, overwrite: boolean,
+  result: { skipped: number; overwritten: number }, tick: () => void,
+): Promise<IndexedDbStores> {
+  const sessions = stores.find((store) => store.name === "sessions"), messages = stores.find((store) => store.name === "messages");
+  if (!sessions?.records.length || !db.objectStoreNames.contains("sessions") || !db.objectStoreNames.contains("messages")) return stores;
+  const local = (await runRequest(db.transaction("sessions", "readonly").objectStore("sessions").getAll()) as VnSession[]).filter((item) => item?.id && Array.isArray(item.chapters));
+  if (!local.length) return stores;
+  const incoming = (await Promise.all(sessions.records.map((record) => deserializeValue(record.value))) as VnSession[]).filter((item) => item?.id && Array.isArray(item.chapters));
+  const rows = (messages?.records ?? []).map((record) => record.value as VnMessage).filter((item) => item?.id);
+  // 只記編號和在哪一章，不把語音留在記憶體裡
+  let stored: Promise<Pick<VnMessage, "id" | "sessionId" | "chapterIndex">[]> | null = null;
+  const storedIn = async (sessionId: string) => {
+    stored ??= (runRequest(db.transaction("messages", "readonly").objectStore("messages").getAll()) as Promise<VnMessage[]>)
+      .then((all) => all.map((item) => ({ id: item.id, sessionId: item.sessionId, chapterIndex: item.chapterIndex })));
+    return (await stored).filter((item) => item.sessionId === sessionId);
+  };
+  const plan = await planVnRestore(local, storedIn, incoming, rows, overwrite);
+  // 先存章再放訊息：放到一半斷了，再還原一次認得出是同一章
+  if (plan.sessions.length) {
+    const transaction = db.transaction("sessions", "readwrite");
+    const done = transactionDone(transaction);
+    for (const session of plan.sessions) transaction.objectStore("sessions").put(session);
+    await done;
+  }
+  const idOf = (value: unknown) => (value as VnSession | null)?.id ?? "";
+  for (const record of sessions.records) {
+    if (!plan.handled.has(idOf(record.value))) continue;
+    if (plan.sessions.length) result.overwritten += 1;
+    else result.skipped += 1;
+    tick();
+  }
+  return stores.map((store) => store === sessions ? { ...store, records: store.records.filter((record) => !plan.handled.has(idOf(record.value))) }
+    : store === messages ? { ...store, records: store.records.map((record) => (record.value as VnMessage | null)?.id ? { ...record, value: plan.place(record.value as VnMessage) } : record) }
+    : store);
+}
+
 export async function importSource(
   payload: SourceBackup,
   overwrite = false,
@@ -796,7 +838,8 @@ export async function importSource(
     return result;
   }
   try {
-    for (const storePayload of payload.stores) {
+    const stores = payload.dbName === "AiPhoneVnDB" ? await mergeVnStores(db, payload.stores, overwrite, result, tick) : payload.stores;
+    for (const storePayload of stores) {
       if (!db.objectStoreNames.contains(storePayload.name)) {
         // 升級被其它連線擋住又等不到 → 該 store 建不出來。一次性上報清楚，
         // 而不是對每條記錄拋一個 NotFoundError。

@@ -203,3 +203,18 @@ test("第一百章以後的自動章名寫得對，一百以前照舊", async ()
   const names = [1, 10, 11, 20, 21, 99, 100, 101, 110, 111, 120, 125, 200].map((n) => autoVnChapterTitle(n - 1).slice(1, -1));
   assert.deepEqual(names, ["一", "十", "十一", "二十", "二十一", "九十九", "一百", "一百零一", "一百一十", "一百一十一", "一百二十", "一百二十五", "二百"]);
 });
+
+test("還原接進來的章：刪這邊的「以下」不刪到那邊；寫這一章時兩邊的句子不穿插", async () => {
+    const p = phone(), at = (n: number) => new Date(Date.UTC(2026, 0, n)).toISOString();
+    const put = (id: string, chapterIndex: number, day: number) => p.data.messages.set(id, { ...row("s", id, at(day)), chapterIndex });
+    const chap = (id: string, index: number, branch?: string) => ({ id, index, title: id, startMessageId: "", archived: false, ...(branch ? { branch } : {}) });
+    p.data.sessions.set("s", { id: "s", characterId: "甲", updatedAt: at(9), activeChapterIndex: 0, chapters: [chap("新", 0), chap("早", 1, "b"), chap("晚", 2, "b"), chap("後", 3)] });
+    put("早1", 1, 1); put("新1", 0, 3); put("晚1", 2, 4); put("新2", 0, 5); put("後1", 3, 9);
+    const vn = await p.tab(), ids = (list: Any[]) => list.map(m => m.id);
+    assert.deepEqual(ids(vn.loadVnMessagesFrom("s", "新1")), ["新1", "新2", "後1"]);
+    assert.deepEqual(ids(vn.loadVnMessagesFrom("s", "早1")), ["早1", "晚1"]);
+    assert.deepEqual(ids(vn.loadVnHistory("s", 0)), ["早1", "新1", "新2", "後1"]);
+    assert.deepEqual(ids(vn.loadVnHistory("s", 3)), ["早1", "新1", "晚1", "新2", "後1"]);
+    vn.deleteVnMessagesFrom("s", "新1"); await tick();
+    assert.deepEqual([...p.data.messages.keys()].sort(), ["早1", "晚1"].sort());
+});

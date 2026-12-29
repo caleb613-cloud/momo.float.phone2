@@ -26,20 +26,62 @@ function escapeXmlAttribute(value: string): string {
 }
 
 const THINK_BLOCK = /<(?:think|thinking)>[\s\S]*?<\/(?:think|thinking)>/gi;
-/** 沒收尾的思考：到正文開始前都算 */
-const THINK_OPEN = /<(?:think|thinking)>(?:(?!<content>)[\s\S])*/gi;
+const THINK_OPEN = /<(?:think|thinking)>/i;
+const SCENE_BLOCK = /<scene(?:\s[^>]*)?>(?:(?!<\/scene>|<scene[\s>]|<options\b|<\/content>)[\s\S])*(?:<\/scene>)?/gi;
+
+/**
+ * 沒收尾的思考後面，正文從哪裡開始；分不出來是 -1。
+ * 先看 <content>；沒寫的話，正文是最後那一段連著的 <scene>（前面的多半是想法裡的草稿或格式提醒）。
+ */
+function storyStartAfterThinking(text: string): number {
+  const contents = [...text.matchAll(/<content>/gi)].map((found) => found.index);
+  // 想法裡順口提到的「<content>」後面接的是字，不是新的一行也不是標籤
+  const real = contents.find((at) => /(?:^|\n)[ \t\u3000]*$/.test(text.slice(0, at)) || /^<content>\s*(?:<|\n|$)/i.test(text.slice(at)));
+  if (contents.length) return real ?? contents.at(-1)!;
+  let start = -1, end = -1;
+  for (const found of text.matchAll(SCENE_BLOCK)) {
+    const block = found[0], ownLine = /(?:^|\n)[ \t\u3000]*$/.test(text.slice(0, found.index));
+    const joined = start >= 0 && !text.slice(end, found.index).replace(OPTIONS_BLOCK, "").trim();
+    // 寫到一半沒收尾的：自己一行、帶著場景或換行才寫字，才算正文
+    const opens = /<\/scene>$/i.test(block)
+      ? ownLine || !text.slice(found.index + block.length).replace(SCENE_BLOCK, "").replace(OPTIONS_BLOCK, "").trim()
+      : ownLine && /^<scene(?:\s[^>]*=[^>]*>|\s*>[ \t]*\r?\n)/i.test(block);
+    // 緊貼在 <think> 後面、什麼屬性都沒有的 <scene>：那是把想法包了起來，不是正文
+    const wrapped = found.index === 0 && /^<scene>/i.test(block);
+    if (!joined && (!opens || wrapped)) continue;
+    if (!joined) start = found.index;
+    end = found.index + block.length;
+  }
+  return start;
+}
+
+/** 沒收尾的思考：到正文開始前都算；分不出正文就整段都不露 */
+function replaceOpenThinking(text: string, blank: (found: string) => string): string {
+  const open = text.match(THINK_OPEN);
+  if (!open) return text;
+  const from = open.index!, body = from + open[0].length;
+  const at = storyStartAfterThinking(text.slice(body));
+  const cut = at < 0 ? text.length : body + at;
+  return text.slice(0, from) + blank(text.slice(from, cut)) + text.slice(cut);
+}
+
+/** 思考沒收尾，又看不出正文從哪裡開始 */
+export const isVnStoryUnclear = (raw: string): boolean => {
+  const text = raw.replace(THINK_BLOCK, ""), open = text.match(THINK_OPEN);
+  return Boolean(open) && storyStartAfterThinking(text.slice(open!.index! + open![0].length)) < 0;
+};
 /** 給模型自己看的內心、數值、摘要 */
 const INTERNAL = /<(summary|status|thoughts?)\b[^>]*>[\s\S]*?<\/\1>|[\[【](內心|心聲|好感度)[\]】][\s\S]*?[\[【]\/\2[\]】]|[\[【](?:好感度|親密度|信任度)\s*[:：][^\]】\n]{0,20}[\]】]/gi;
 const OPTIONS_BLOCK = /<options\b[^>]*>[\s\S]*?(?:<\/options>|$)/gi;
 
 export function stripVnThinking(text: string): string {
-  return text.replace(THINK_BLOCK, "").replace(THINK_OPEN, "");
+  return replaceOpenThinking(text.replace(THINK_BLOCK, ""), () => "");
 }
 
 /** 不該出現在畫面上的內容換成等長空白：回顧編輯要靠原來的位置放回去 */
 export function maskVnHidden(text: string): string {
   const blank = (found: string) => found.replace(/[^\r\n]/g, " ");
-  return text.replace(THINK_BLOCK, blank).replace(THINK_OPEN, blank).replace(INTERNAL, blank);
+  return replaceOpenThinking(text.replace(THINK_BLOCK, blank), blank).replace(INTERNAL, blank);
 }
 
 /** 模型寫到一半停了：尾巴殘缺的標籤拿掉，沒收尾的 <scene>、<content> 補上，最後那一幕才不會不見。 */
@@ -47,6 +89,8 @@ export function closeVnMarkup(raw: string): string {
   // 只拿掉寫到一半的格式標籤；「a<b」這種正文要留著
   let text = raw.replace(/<\/?([a-z]+)([^<>]*)$/i, (found, name: string, rest: string) =>
     ["content", "scene", "options", "think", "thinking", "summary", "status"].some((tag) => rest ? tag === name.toLowerCase() : tag.startsWith(name.toLowerCase())) ? "" : found).trimEnd();
+  // 沒收尾的思考先拿掉，不然想法裡提到的 <scene> 會被補成一幕
+  text = stripVnThinking(text);
   text = text.replace(/(<scene(?:\s+[^>]*)?>)((?:(?!<\/scene>|<scene[\s>]|<options>|<\/content>)[\s\S])*)(?=<scene[\s>]|<options>|<\/content>|$)/gi, "$1$2</scene>");
   // 選項寫到一半：寫完整的留著，沒寫完的那個不要
   const cutOptions = text.match(/<options>((?:(?!<\/options>|<\/content>)[\s\S])*)$/i);
