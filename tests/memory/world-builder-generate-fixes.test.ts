@@ -34,6 +34,7 @@ function mount(file: string, imports: Record<string, unknown>, env: Record<strin
             return [slots[i], (next: any) => { slots[i] = typeof next === "function" ? next(slots[i]) : next; }];
         },
         useRef(initial: unknown) { return slots[cursor++] ??= { current: initial }; },
+        useCallback(fn: unknown) { cursor++; return fn; },
         useMemo(fn: () => unknown, deps: unknown[]) {
             const i = cursor++;
             if (!same(slots[i]?.deps, deps)) slots[i] = { value: fn(), deps };
@@ -70,6 +71,8 @@ const json = (x: unknown) => Response.json(x);
 
 function generate(opts: { fetch?: (url: string, body: any) => Response | undefined; save?: () => void } = {}) {
     const saved: any[] = [];
+    const waits: number[] = [];
+    const posts: string[] = [];
     let open = true;
     const render = mount(dir + "GenerateModal.tsx", {
         "./generate-flow": flow,
@@ -78,9 +81,10 @@ function generate(opts: { fetch?: (url: string, body: any) => Response | undefin
         "./model-db": { saveModel: async (m: unknown) => { opts.save?.(); saved.push(m); } },
         "./model-optimize": { optimizeModelBlob: async (b: Blob) => b },
     }, {
-        setTimeout: (done: () => void) => done(),
+        setTimeout: (done: () => void, ms: number) => { waits.push(ms); done(); },
         document: { hidden: false },
         fetch: async (url: string, init?: { body?: unknown }) => {
+            if (/\/(generate|animate)$/.test(url)) posts.push(url.split("/").at(-1)!);
             const custom = opts.fetch?.(url, init?.body);
             if (custom) return custom;
             if (url.includes("/status/")) return json({ status: "success", modelUrl: "https://example.test/a.glb" });
@@ -95,7 +99,8 @@ function generate(opts: { fetch?: (url: string, body: any) => Response | undefin
     draw();
     const press = (text: string) => button(draw(), text).onClick();
     const describe = (value: string) => draw().find((n) => n.props.placeholder?.includes("描述")).props.onChange({ target: { value } });
-    return { draw, press, describe, saved, reopen() { open = true; }, isOpen: () => open, progress: () => byClass(draw(), "wb-modal-progress")?.children };
+    const resume = () => draw().find((n) => n.type === "button" && [n.props.children].flat().join("").startsWith("接著查"))?.props;
+    return { draw, press, describe, saved, waits, posts, resume, reopen() { open = true; }, isOpen: () => open, progress: () => byClass(draw(), "wb-modal-progress")?.children };
 }
 
 test("沒下載成功的成品：之後再生成、收下別的，取回連結都還在，丟棄才清掉", async () => {
@@ -249,4 +254,166 @@ test("路由：金鑰不對講金鑰不對，其他查不到仍是任務不存�
     assert.doesNotMatch(text, /secret-test/);
     const missing = await route("status/[taskId]", { code: 2001 }).post({ apiKey: "test" });
     assert.equal((await missing.json()).error, "任務不存在");
+});
+
+const busy = () => Response.json({ error: "Tripo 暫時沒有回應" }, { status: 429 });
+const total = (waits: number[]) => waits.reduce((a, b) => a + b, 0);
+
+test("查進度遇到暫時的錯誤：拉長間隔多等，恢復後照樣收下，只建一次任務", async () => {
+    let n = 0;
+    const g = generate({
+        fetch: (url) => {
+            if (!url.includes("/status/")) return undefined;
+            n++;
+            if (n === 1) throw new TypeError("network");
+            if (n === 2) return new Response("<html>", { status: 502 });
+            return n <= 9 ? busy() : undefined;
+        },
+    });
+    g.describe("小屋");
+    await g.press("開始生成");
+    assert.ok(button(g.draw(), "新增到庫"), g.progress());
+    assert.deepEqual(g.posts, ["generate"]);
+    assert.equal(g.waits[0], 8000);
+    assert.equal(Math.max(...g.waits), 60000);
+    assert.ok(g.waits.every((ms, i) => i === 0 || ms >= g.waits[i - 1]), String(g.waits));
+    assert.equal(g.resume(), undefined);
+});
+
+test("一直查不到：放棄但任務編號留著，關掉再開也能接著查，不重新建立", async () => {
+    let down = true;
+    const g = generate({ fetch: (url) => (down && url.includes("/status/") ? busy() : undefined) });
+    g.describe("小屋");
+    await g.press("開始生成");
+    assert.match(g.draw().filter((n) => n.props.className === "wb-modal-hint").map((n) => [n.props.children].flat().join("")).join(), /任務編號 task/);
+    const spent = total(g.waits);
+    assert.ok(spent >= 10 * 60_000 && spent <= 15 * 60_000, String(spent));
+    assert.ok(g.waits.length <= 20, String(g.waits.length));
+    g.press("✕");
+    g.draw().find((n) => n.type === "confirm")?.props.onConfirm();
+    g.reopen();
+    // 還是連不上：按了接著查也不會弄丟
+    await g.resume().onClick();
+    assert.ok(g.resume());
+    down = false;
+    await g.resume().onClick();
+    assert.equal(g.resume(), undefined);
+    await g.press("新增到庫");
+    assert.equal(g.saved[0].name, "小屋");
+    assert.deepEqual(g.posts, ["generate"]);
+});
+
+test("等到超時也留著任務編號；金鑰不對時換好再接著查", async () => {
+    let reply: unknown = { status: "running", progress: 1 };
+    let code = 200;
+    const g = generate({ fetch: (url) => (reply && url.includes("/status/") ? Response.json(reply, { status: code }) : undefined) });
+    g.describe("小屋");
+    await g.press("開始生成");
+    assert.match(g.progress(), /超時/);
+    reply = { error: "API Key 驗證失敗，請檢查 Key" };
+    code = 401;
+    await g.resume().onClick();
+    assert.match(g.progress(), /API Key/);
+    reply = null;
+    await g.resume().onClick();
+    assert.ok(button(g.draw(), "新增到庫"));
+    assert.deepEqual(g.posts, ["generate"]);
+});
+
+test("任務真的不存在就停下，不留接著查", async () => {
+    let n = 0;
+    const g = generate({ fetch: (url) => (url.includes("/status/") ? (n++, Response.json({ error: "任務不存在" }, { status: 404 })) : undefined) });
+    g.describe("小屋");
+    await g.press("開始生成");
+    assert.match(g.progress(), /任務不存在/);
+    assert.equal(n, 3);
+    assert.equal(g.resume(), undefined);
+});
+
+test("綁骨查不到：基礎模型可下載，接著查會走完動畫，每個任務只建一次", async () => {
+    let down = true;
+    let polls = 0;
+    const g = generate({ fetch: (url) => (url.includes("/status/") && ++polls > 1 && down ? busy() : undefined) });
+    g.press("角色化身");
+    g.draw().find((n) => n.type === "select").props.onChange({ target: { value: "a" } });
+    g.draw().find((n) => n.props.type === "file").props.onChange({ target: { files: [new File(["x"], "甲.png", { type: "image/png" })] } });
+    await g.press("開始生成");
+    assert.match(g.progress(), /基礎模型可以手動下載/);
+    assert.equal(links(g.draw()).length, 1);
+    down = false;
+    await g.resume().onClick();
+    assert.deepEqual(g.posts, ["generate", "animate", "animate"]);
+    await g.press("新增到庫");
+    assert.equal(g.saved[0].characterId, "a");
+    assert.equal(g.saved[0].name, "甲·化身");
+});
+
+test("路由：上游忙碌或故障和任務不存在分開回報，訊息不帶金鑰", async () => {
+    const status = (upstream: () => Response) => {
+        const module = load("app/api/tripo/status/[taskId]/route.ts", {
+            "next/server": { NextResponse: { json: (x: unknown, init?: ResponseInit) => Response.json(x, init) } },
+            "../../proxy-fetch": { tripoFetch: async () => upstream() },
+        });
+        return module.POST(
+            new Request("http://localhost", { method: "POST", body: JSON.stringify({ apiKey: "secret-test" }) }),
+            { params: Promise.resolve({ taskId: "t" }) },
+        ) as Promise<Response>;
+    };
+    const cases: [() => Response, number][] = [
+        [() => Response.json({ code: 2000 }, { status: 429 }), 429],
+        [() => Response.json({ code: 1000 }, { status: 500 }), 503],
+        [() => new Response("<html>", { status: 502 }), 503],
+        [() => new Response("<html>"), 503],
+        [() => { throw new TypeError('Headers.append: "Bearer secret-test" is an invalid header value.'); }, 503],
+        [() => Response.json({ code: 2001 }, { status: 404 }), 404],
+    ];
+    for (const [upstream, expected] of cases) {
+        const res = await status(upstream);
+        assert.equal(res.status, expected);
+        const text = await res.text();
+        assert.doesNotMatch(text, /secret-test/);
+        assert.equal(text.includes("任務不存在"), expected === 404, text);
+    }
+});
+
+test("名牌：別的視窗刪掉角色後不再顯示簡介", async () => {
+    const stored = { list: [{ id: "a", name: "甲", briefPersona: "甲的簡介" }] };
+    let cache = stored.list;
+    const render = mount(dir + "WorldBuilder.tsx", {
+        "./scene-store": store,
+        "./SettingsModal": { useSceneSettings: () => ({ settings: {} }), isLightTheme: () => false },
+        "./model-db": { getAllModels: async () => [] },
+        "next/dynamic": { default: () => "viewport" },
+        "@/lib/kv-db": { hydrateKvDb: async () => {} },
+        "@/lib/desktop-config": { APP_PLAIN_DESCRIPTIONS: {} },
+        "@/lib/character-storage": { loadCharacters: () => cache, reloadCharacters: async () => (cache = stored.list) },
+        "@/components/ui/use-character-view": { useVisibleCharacters: () => [] },
+        "@/lib/ios-standalone": { isIOSStandaloneWebApp: () => false, readSafeAreaInsets: () => ({}) },
+    }, {
+        window: { addEventListener() {}, removeEventListener() {}, setTimeout() {}, requestAnimationFrame() {} },
+        document: { addEventListener() {}, removeEventListener() {} },
+    });
+    const tick = () => new Promise((r) => setImmediate(r));
+    render({});
+    await tick();
+    const brief = async () => {
+        render({}).find((n) => n.props.onCharacterTap).props.onCharacterTap("a");
+        await tick();
+        const text = byClass(render({}), "wb-avatar-card-brief")?.children;
+        render({}).find((n) => n.props.children === "關閉")?.props.onClick();
+        return text;
+    };
+    assert.equal(await brief(), "甲的簡介");
+    stored.list = [];
+    assert.equal(await brief(), "該角色檔案已不存在。");
+});
+
+test("角色清單可以重讀別的視窗改過的內容", async () => {
+    const { loadCharacters, reloadCharacters, saveCharacters } = await import("../../lib/character-storage");
+    const { kvSet } = await import("../../lib/kv-db");
+    saveCharacters([{ id: "a", name: "甲", wechatID: "w" } as never]);
+    assert.equal(loadCharacters().length, 1);
+    kvSet("ai_phone_characters_v1", "[]");
+    assert.equal(loadCharacters().length, 1);
+    assert.equal((await reloadCharacters()).length, 0);
 });
