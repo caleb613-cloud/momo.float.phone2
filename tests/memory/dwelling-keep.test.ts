@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as durable from "../../lib/durable-table";
 import * as health from "../../lib/storage-health";
+import { clipText } from "../../lib/clip-text";
 import * as pages from "../../lib/dwelling-item-page";
 import * as regen from "../../lib/dwelling-regenerate";
 
@@ -387,4 +388,32 @@ test("SH29、SH30 生成到一半回桌面再打開：之前送出的那次好�
     assert.deepEqual(drawn, ["重開後"]);
     leave(); oldRerender();
     assert.deepEqual(drawn, ["重開後"]);
+});
+
+// ── 標「低」的（2026-12-29） ──
+test("DH39、DH40 探索的頁面：只寫了結尾外框的照收；粗體前面那幾個字也留著；前面的客套話照舊拿掉", () => {
+    const fence = "```", page = "<article><p>桌上有信</p></article>";
+    assert.equal(pages.readableItemPage(`${page}\n${fence}`), `${fence}html\n${page}\n${fence}`);
+    assert.match(pages.readableItemPage("最初寫著<b>快回家</b>")!, /最初寫著<b>快回家/); assert.doesNotMatch(pages.readableItemPage(`好的：${page}`)!, /好的/);
+    assert.equal(pages.readableItemPage(fence), null); assert.equal(pages.readableItemPage(`${fence}html\n<article>沒寫完`), null);
+});
+
+test("DH49 送出時還開著、寫好時已經切走：要通知外面可以收起來；一直開著就不通知", async () => {
+    for (const away of [true, false]) {
+        const w = wait(), x = await app({ go: () => w.pending }); let idle = 0; (x.props as Row).onIdle = () => { idle++; };
+        x.rebuild(); await tick(); if (away) { x.props.visible = false; x.draw(); } w.finish({ layout: home("新屋") }); await tick(); await tick(); assert.equal(idle, away ? 1 : 0);
+    }
+});
+
+test("DH66 長按拖完、手機沒有補點擊：下一次點另一件照樣打得開", () => {
+    const held: (() => void)[] = [], timers = { setTimeout: (fn: () => void) => held.push(fn), clearTimeout() {} }, two = room(); two.furniture.push({ ...two.furniture[0], id: "bed", label: "床" });
+    const view = mountFile("components/dwelling/room-view.tsx", "RoomView", { "@/lib/dwelling-engine": { resolveFurnitureMarker: () => ({ x: 0.5, y: 0.5 }) }, "@/lib/dwelling-storage": { dwellingItemKey: (r: string, i: string) => r + i } }, { ...timers, window: timers });
+    const draw = () => { const p = { room: two, itemHtmlCache: {}, loadingItemKeys: new Set(), imageStatus: "ambient", onMoveMarker() {} }; view.render(p); return view.render(p); }, pt = (i: number) => nodesOf(draw(), "dw2-pt")[i], at = { clientX: 1, clientY: 1, pointerId: 1, currentTarget: { setPointerCapture() {} } };
+    pt(0).onPointerDown(at); held.at(-1)!(); pt(0).onPointerUp(at); pt(0).onClick(at); assert.equal(nodesOf(draw(), "dw2-srow").length, 0, "拖完補的那次點擊不算");
+    pt(0).onPointerDown(at); held.at(-1)!(); pt(0).onPointerUp(at);
+    pt(1).onPointerDown(at); pt(1).onPointerUp(at); pt(1).onClick(at); assert.ok(nodesOf(draw(), "dw2-srow").length > 0);
+});
+
+test("DH28 房間英文名剛好截在表情中間：整顆不要", () => {
+    const rooms = [{ ...room(), en: "a".repeat(23) + "🐦" }]; localFn("lib/dwelling-engine.ts", "sanitizeLayoutExtras", { clipText, clampMarker: (m: unknown) => m })(rooms); assert.equal(rooms[0].en, "A".repeat(23));
 });

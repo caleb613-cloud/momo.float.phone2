@@ -629,10 +629,12 @@ export function PdfPageRenderer({
         wrapper.addEventListener("touchstart", onTouchStart, { passive: false });
         wrapper.addEventListener("touchmove", onTouchMove, { passive: false });
         wrapper.addEventListener("touchend", onTouchEnd);
+        wrapper.addEventListener("touchcancel", onTouchEnd);
         return () => {
             wrapper.removeEventListener("touchstart", onTouchStart);
             wrapper.removeEventListener("touchmove", onTouchMove);
             wrapper.removeEventListener("touchend", onTouchEnd);
+            wrapper.removeEventListener("touchcancel", onTouchEnd);
         };
     }, []);
 

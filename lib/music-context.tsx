@@ -150,7 +150,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const handleTrackEnd = useCallback(() => {
         setCurrentTrack(prev => {
             setQueueRaw(q => {
-                if (q.length === 0) return q;
+                // 播放列表清空了，單曲循環照樣重播這一首
+                if (q.length === 0 && playModeRef.current !== "repeat-one") return q;
 
                 // Find current index
                 const idx = prev ? q.findIndex(t => t.id === prev.id) : -1;
@@ -195,9 +196,12 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
     /** 還沒播出聲的那首：真的開始播了才記下來 */
     const unplayedRef = useRef<MusicTrack | null>(null);
+    /** 按過停止、還沒選下一首：這時「繼續」沒有歌可以接 */
+    const stoppedRef = useRef(false);
     const startAudio = useCallback(async (): Promise<PlayResult> => {
         const audio = audioRef.current, track = unplayedRef.current;
         if (!audio) return { ok: false, message: "音樂播放器未就緒" };
+        if (stoppedRef.current) return { ok: false, message: "現在沒有正在聽的歌" };
         const name = track ? `「${track.title}」` : "音樂";
         let timer: ReturnType<typeof setTimeout> | undefined;
         const started = Promise.resolve(audio.play()).then(() => {
@@ -247,8 +251,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         }
 
         unplayedRef.current = track;
+        stoppedRef.current = false;
         setCurrentTrack(track);
         setCurrentTime(0);
+        setDuration(track.duration || 0); // 新的長度還沒讀到前，先用歌曲資料裡的
         return { ...await startAudio(), track };
     }, [cleanupBlobUrl, startAudio]);
 
@@ -266,8 +272,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         audio.pause();
         audio.src = url;
         unplayedRef.current = track;
+        stoppedRef.current = false;
         setCurrentTrack(track);
         setCurrentTime(0);
+        setDuration(track.duration || 0);
         return { ...await startAudio(), track };
     }, [cleanupBlobUrl, startAudio]);
 
@@ -347,6 +355,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const stop = useCallback(() => {
         takePlayTurn();
         unplayedRef.current = null;
+        stoppedRef.current = true;
         const audio = audioRef.current;
         if (audio) {
             audio.pause();

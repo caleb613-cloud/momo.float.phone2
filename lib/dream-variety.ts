@@ -1,6 +1,7 @@
 // lib/dream-variety.ts — 夢境劇場的「每場夢都不一樣」：沒給主題時由程式抽一個方向，存在那場夢裡，整場照同一個。
 // 最近的私聊只有兩種情形進得了夢：抽到「最近的回憶」，或這場有「白天的影子」（約三場一場、只有幾句）；這個決定也一起存。
 // 偷看一場夢與寫一場夢共用：抽過的方向、最近夢過什麼互相都知道。只讀夢境劇場自己的兩個鍵，不打 API、不碰聊天與記憶。
+import { clipTail, clipText } from "./clip-text";
 import { kvGet } from "./kv-db";
 
 export const DREAMS_KEY = "float_dreams_v1";
@@ -85,7 +86,7 @@ function pastDreams(characterId: string): PastDream[] {
       createdAt: Number(item.createdAt) || 0,
       direction: normalizeDreamDirection(item.direction),
       shadow: item.shadow === true,
-      opening: opening.length > OPENING_MAX ? `${opening.slice(0, OPENING_MAX)}…` : opening,
+      opening: opening.length > OPENING_MAX ? `${clipText(opening, OPENING_MAX)}…` : opening,
     };
   };
   const mine = (item: Record<string, unknown>) => item.characterId === characterId;
@@ -157,7 +158,7 @@ export function lastDreamWake(characterId: string, before?: { id: string; create
     ...readList(DREAM_STORIES_KEY).filter(mine).map(s => ({ at: Number(s.createdAt) || 0, text: String(list(s.turns).find(t => t?.role === "wake")?.text ?? "") })),
   ].map(wake => ({ ...wake, text: wake.text.replace(/\s+/g, " ").trim() })).filter(wake => wake.text);
   const text = wakes.sort((a, b) => b.at - a.at)[0]?.text ?? "";
-  return text.length > WAKE_HEAD + WAKE_TAIL ? `${text.slice(0, WAKE_HEAD)}…${text.slice(-WAKE_TAIL)}` : text;
+  return text.length > WAKE_HEAD + WAKE_TAIL ? `${clipText(text, WAKE_HEAD)}…${clipTail(text, WAKE_TAIL)}` : text;
 }
 
 type Names = { char: string; user: string };

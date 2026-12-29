@@ -767,6 +767,9 @@ export function getTrackPlaylistId(trackId: number): number | null {
     return map[String(trackId)] ?? null;
 }
 
+/** 外層的 200 只是連上了，有沒有改成看裡面那層 */
+const playlistChangeCode = (data: { body?: { code?: number }; code?: number; status?: number } | null) => data?.body?.code ?? data?.code ?? data?.status;
+
 /** Add tracks to a Netease playlist */
 export async function addTracksToPlaylist(playlistId: number, trackIds: number[]): Promise<{ ok: boolean; message: string }> {
     const base = neteaseBase();
@@ -774,12 +777,10 @@ export async function addTracksToPlaylist(playlistId: number, trackIds: number[]
     try {
         const resp = await fetch(withNeteaseParams(`${base}/playlist/tracks?op=add&pid=${playlistId}&tracks=${trackIds.join(",")}&timestamp=${Date.now()}`));
         const data = await resp.json();
-        if (data?.body?.code === 200 || data?.status === 200 || data?.code === 200) {
-            return { ok: true, message: "已新增到歌單" };
-        }
-        if (data?.body?.code === 502) {
-            return { ok: false, message: "歌曲已在歌單中" };
-        }
+        const code = playlistChangeCode(data);
+        if (code === 200) return { ok: true, message: "已新增到歌單" };
+        // 本來就在裡面：她要的結果已經有了，愛心照樣亮
+        if (code === 502) return { ok: true, message: "歌曲已在歌單中" };
         return { ok: false, message: data?.body?.message || data?.message || "新增失敗" };
     } catch (e) {
         return { ok: false, message: e instanceof Error ? e.message : "新增失敗" };
@@ -793,9 +794,7 @@ export async function removeTracksFromPlaylist(playlistId: number, trackIds: num
     try {
         const resp = await fetch(withNeteaseParams(`${base}/playlist/tracks?op=del&pid=${playlistId}&tracks=${trackIds.join(",")}&timestamp=${Date.now()}`));
         const data = await resp.json();
-        if (data?.body?.code === 200 || data?.status === 200 || data?.code === 200) {
-            return { ok: true, message: "已從歌單移除" };
-        }
+        if (playlistChangeCode(data) === 200) return { ok: true, message: "已從歌單移除" };
         return { ok: false, message: data?.body?.message || data?.message || "移除失敗" };
     } catch (e) {
         return { ok: false, message: e instanceof Error ? e.message : "移除失敗" };

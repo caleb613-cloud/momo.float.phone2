@@ -245,3 +245,20 @@ test("PZ02 兩件同單號，等的時候第二件換了單號：不說兩個都
   ui.press("全部更新"); await settle(); store.patchParcel("x", p => ({ ...p, trackingNumber: C })); open(); await settle();
   assert.equal(ui.sent.length, 1); assert.match(ui.notice(), /1 個已更新，1 個剛改過單號/); assert.deepEqual(store.loadParcels().find(p => p.id === "x")!.snapshots, {});
 });
+
+// ── 標「低」的（2026-12-29） ──
+test("補上台灣段單號：原本那一段查過的留著；換掉的那一段才清", () => {
+  store.saveParcels([pkg(A, { snapshots: { [A]: snap(A, "in_transit") }, numberErrors: { [A]: "剛才沒查到" } })]); const ui = page(); ui.open(A); ui.press("編輯"); ui.fill(2, B); ui.submit();
+  let now = store.loadParcels()[0]; assert.equal(now.lastMileNumber, B); assert.equal(now.snapshots[A]?.status, "in_transit"); assert.deepEqual(now.numberErrors, { [A]: "剛才沒查到" });
+  ui.press("編輯"); ui.fill(0, C); ui.submit(); now = store.loadParcels()[0]; assert.deepEqual([now.trackingNumber, Object.keys(now.snapshots), now.numberErrors], [C, [], undefined]);
+});
+
+test("17TRACK 新版的狀態寫法：到取件點、配送中、投遞失敗、已收到資料都認得", async () => {
+  const before = globalThis.fetch;
+  try {
+    for (const [status, mine] of [["AvailableForPickup", "pickup"], ["OutForDelivery", "out_for_delivery"], ["DeliveryFailure", "exception"], ["InfoReceived", "pending"], ["InTransit", "in_transit"], ["Delivered", "delivered"]]) {
+      globalThis.fetch = (async () => new Response(JSON.stringify({ code: 0, data: { accepted: [{ number: A, track_info: { latest_status: { status }, latest_event: { description: "x" } } }], rejected: [] } }))) as typeof fetch;
+      const got = await (await POST({ json: async () => ({ provider: "17track", trackingNumber: A, apiKey: "FAKE" }) } as never)).json(); assert.equal(got.snapshot?.status, mine, status);
+    }
+  } finally { globalThis.fetch = before; }
+});

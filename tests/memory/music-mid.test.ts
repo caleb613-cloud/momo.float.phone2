@@ -7,6 +7,7 @@ import ts from "typescript";
 import { readFileSync } from "node:fs";
 import { mountFile } from "./helpers/mount-file";
 import * as bg from "../../lib/music-bg";
+import * as clip from "../../lib/clip-text";
 import * as cover from "../../lib/cover-color";
 import * as kv from "../../lib/kv-db";
 import * as lyricsLib from "../../lib/music-lyrics";
@@ -158,7 +159,7 @@ function app(name: string, service: Record<string, unknown> = {}, over: Record<s
     const log: unknown[] = [], state: Record<string, any> = { currentTrack: null, queue: [], setQueue: (q: unknown[]) => { state.queue = q; }, playUrl: (_: string, t: unknown) => { queueLib.takePlayTurn(); log.push(t); }, playTrack() {}, removeFromQueue() {}, stop() {}, ...over };
     const timers: (() => Promise<void>)[] = [];
     const ui = mountFile("components/music/music-app.tsx", name, {
-        "@/lib/music-context": { useMusicControls: () => state, useMusicPlayer: () => state }, "@/lib/music-queue": queueLib, "@/lib/kv-db": kv, "@/lib/music-bg": bg,
+        "@/lib/music-context": { useMusicControls: () => state, useMusicPlayer: () => state }, "@/lib/music-queue": queueLib, "@/lib/kv-db": kv, "@/lib/music-bg": bg, "@/lib/clip-text": clip,
         "@/lib/storage-health": { noticeSaveError: (_: unknown, what: string) => notices.push(what) }, "@/lib/theme-storage": { readThemeProfile: () => ({ cssOverrides: "" }) }, "@/lib/music-storage": { loadAllTracks: async () => [], ...storage },
         "@/lib/music-service": { isNeteaseConfigured: () => true, loadMusicApiConfig: () => ({ baseUrl: "https://one.test" }), getUserPlaylists: async () => [], checkLoginStatus: async () => ({ loggedIn: false }), getNeteasePlayInfo: async (id: number) => ({ url: `unit:${id}` }), getNeteaseSongDetail: async () => null, getNeteaseLyrics: async () => "", saveMusicApiConfig() {}, getQrKey: async () => "k", getQrImage: async () => "img", ...service },
     }, { setInterval: (fn: () => Promise<void>) => timers.push(fn), clearInterval() {}, setTimeout: () => 0, clearTimeout() {} });
@@ -202,7 +203,7 @@ test("歌單裡清空了不留舊曲、連不上留著舊曲；剛按的收藏�
 test("搜尋只收最後一次的結果；連不上不說找不到", async () => {
     const slow = later<object[]>(), a = app("OnlineSearchTab", { searchNetease: (q: string) => q === "甲" ? slow.wait : q === "斷" ? Promise.reject(new Error()) : Promise.resolve([song(2)]) });
     const props = { initialQuery: "", player: a.state, formatTime: String, onPlayNetease() {} }, draw = () => { a.ui.render(props); return a.ui.render(props); };
-    const go = (value: string) => { byClass(draw(), "music-search-input")[0].onChange({ target: { value } }); byClass(draw(), "music-search-input")[0].onKeyDown({ key: "Enter" }); };
+    const go = (value: string) => { byClass(draw(), "music-search-input")[0].onChange({ target: { value } }); byClass(draw(), "music-search-input")[0].onKeyDown({ key: "Enter", nativeEvent: {} }); };
     go("甲"); go("乙"); await tick(); slow.done([song(1)]); await tick(); assert.equal(text(byClass(draw(), "music-song-title")[0].children), "歌2");
     go("斷"); await tick(); assert.match(text(byClass(draw(), "music-empty-text")[0].children), /連不上/);
 });
@@ -255,4 +256,75 @@ test("工具切歌、播歌：沒有歌可切、沒播成都回報沒成功，�
     assert.equal(next.success, false); assert.equal(next.continueConversation, false);
     const play = await pull(file, "executeMusicPlayTool", { ...env, musicPlayed: pull(file, "musicPlayed", env) })({ query: "雨" });
     assert.equal(play.success, false); assert.equal(play.continueConversation, false);
+});
+
+// ── 標「低」的（2026-12-29） ──
+test("換歌先放新歌的長度；停了之後「繼續」不會放出沒有名字的歌；清單清空後單曲循環照樣重播", async () => {
+    const p = provider(); p.draw().playTrack(local("甲", { duration: 300 })); await tick(); p.audio().duration = 300; p.audio().dispatchEvent(new Event("loadedmetadata")); assert.equal(p.draw().duration, 300);
+    p.draw().playUrl("unit:2", online(2, { duration: 60 })); assert.equal(p.draw().duration, 60); await tick();
+    p.draw().stop(); p.bridge().resume(); await tick(); assert.equal(p.draw().isPlaying, false); assert.equal(p.audio().paused, true);
+    p.draw().playTrack(local("乙")); await tick(); assert.equal(p.draw().isPlaying, true); p.draw().pause(); p.draw().resume(); await tick(); assert.equal(p.draw().isPlaying, true);
+    p.bridge().setPlayMode("repeat-one"); p.draw().setQueue([]); p.draw(); p.audio().paused = true; p.audio().dispatchEvent(new Event("ended")); await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(p.audio().paused, false);
+});
+
+test("加進歌單、移出歌單：看裡面那層的結果；本來就在裡面的算在", async () => {
+    const service = (data: object) => mountFile("lib/music-service.ts", "x", {
+        "./kv-db": { kvGet: () => JSON.stringify({ enabled: true, baseUrl: "https://music.test" }), kvSet() {}, registerKvMigration() {} }, "./music-api-defaults": { DEFAULT_NETEASE_API_BASE: "https://music.test", isLegacyMusicApiBase: () => false, normalizeMusicApiBaseUrl: (url: string) => url },
+    }, { fetch: async () => new Response(JSON.stringify(data)) }).out;
+    const add = async (data: object) => service(data).addTracksToPlaylist(1, [2]), del = async (data: object) => service(data).removeTracksFromPlaylist(1, [2]);
+    for (const ok of [{ status: 200, body: { code: 200 } }, { code: 200 }]) { assert.equal((await add(ok)).ok, true); assert.equal((await del(ok)).ok, true); }
+    for (const bad of [{ status: 200, body: { code: 401, message: "要登入" } }, { code: 400 }]) { assert.equal((await add(bad)).ok, false); assert.equal((await del(bad)).ok, false); }
+    assert.deepEqual(await add({ status: 200, body: { code: 502 } }), { ok: true, message: "歌曲已在歌單中" });
+});
+
+test("開歌手頁時換了歌，不跳到舊歌手；拖進度被系統打斷不跳過去", async () => {
+    const slow = later<object>(), seeks: number[] = [], p = player({ getNeteaseSongDetail: () => slow.wait }, { seek: (t: number) => seeks.push(t), duration: 60 });
+    const artist = (x: typeof p) => x.draw().some(el => "artistId" in el.props);
+    const open = byClass(p.draw(), "mp-artist")[0].onClick(); p.state.currentTrack = online(2); p.draw(); slow.done({ artistList: [{ id: 9, name: "林澄" }] }); await open; assert.equal(artist(p), false);
+    const same = player({ getNeteaseSongDetail: async () => ({ artistList: [{ id: 9, name: "林澄" }] }) }); await byClass(same.draw(), "mp-artist")[0].onClick(); assert.equal(artist(same), true);
+    const wave = () => byClass(p.draw(), "mp-wave")[0], at = { clientX: 5, pointerId: 1, preventDefault() {}, stopPropagation() {}, currentTarget: { setPointerCapture() {} }, target: {} };
+    wave().onPointerDown(at); wave().onPointerCancel(at); wave().onPointerUp(at); assert.deepEqual(seeks, []); wave().onPointerDown(at); wave().onPointerUp(at); assert.equal(seeks.length, 1);
+});
+
+test("浮窗：點一下展開；被系統打斷不展開也不關掉音樂", () => {
+    let gone = 0; const state = { currentTrack: online(1), queue: [], isPlaying: true, floatDismissed: false, showFullPlayer: false, dismissFloat: () => { gone++; } };
+    const ui = mountFile("components/music/music-float.tsx", "MusicFloat", { "@/lib/music-context": { useMusicControlsOptional: () => state } }, { performance, window: Object.assign(new EventTarget(), { innerWidth: 390, innerHeight: 780 }) });
+    const box = () => { ui.render({}); return byClass(ui.render({}), "music-float")[0]; }, at = (x: number) => ({ clientX: x, clientY: x, pointerId: 1, preventDefault() {}, stopPropagation() {}, target: { closest: () => null } });
+    const looks = () => JSON.stringify([Object.entries(box()).filter(([k]) => k.startsWith("data-")), String(box().className)]), before = looks();
+    box().onPointerDown(at(50)); box().onPointerCancel(at(0)); assert.equal(looks(), before); assert.equal(gone, 0);
+    box().onPointerDown(at(50)); box().onPointerUp(at(50)); assert.notEqual(looks(), before);
+});
+
+test("空的音樂檔不加進清單並說一聲；歌單真的是 0 首就寫 0；別人的喜歡清單不算自己的；選字的 Enter 不搜尋", async () => {
+    const saved: string[] = [], said: string[] = [], file = (name: string, size: number) => ({ name, size, type: "audio/mpeg" });
+    const upload = pull("components/music/music-app.tsx", "handleUpload", { parseFilename: (name: string) => ({ title: name.replace(/\..+$/, ""), artist: "" }), getAudioDuration: async () => 1, generateTrackId: () => "id", saveTrack: async (t: { title: string }) => { saved.push(t.title); }, noticeSaveError() {}, setTracks() {}, showMusicToast: (words: string) => said.push(words), fileInputRef: { current: null } });
+    await upload([file("雨.mp3", 0)]); assert.deepEqual(saved, []); assert.match(said[0], /「雨\.mp3」是空的檔案/); await upload([file("晴.mp3", 5)]); assert.deepEqual(saved, ["晴"]); assert.equal(said.length, 1);
+    const list = { id: 19, name: "收藏", coverUrl: "", trackCount: 8, creator: "" }, tab = app("PlaylistsTab", { getPlaylistDetail: async () => ({ ...list, trackCount: 0 }), getPlaylistTracks: async () => [] });
+    const props = { activePlaylist: list, playlists: [], formatTime: String, player: tab.state, onToast() {}, onPlayNetease() {}, onPlayAll() {}, setActivePlaylist() {} }, look = () => { tab.ui.render(props); return tab.ui.render(props).map(el => text(el)); };
+    look(); await tick(); assert.ok(look().includes("0 首")); assert.ok(!look().includes("8 首"));
+    const mine = Function("playlists", `return ${/const likePlaylist = (.+);/.exec(readFileSync("components/music/music-app.tsx", "utf8"))![1]}`);
+    assert.equal(mine([{ name: "林澄喜歡的音樂", subscribed: true }]), null); assert.equal(mine([{ name: "林澄喜歡的音樂", subscribed: true, specialType: 5 }, { name: "我喜歡的音樂", subscribed: false }]).name, "我喜歡的音樂");
+    const asked: string[] = [], find = app("OnlineSearchTab", { searchNetease: async (q: string) => { asked.push(q); return []; } }), box = () => { const p = { initialQuery: "", player: find.state, formatTime: String, onPlayNetease() {} }; find.ui.render(p); return byClass(find.ui.render(p), "music-search-input")[0]; };
+    box().onChange({ target: { value: "ㄩ" } }); box().onKeyDown({ key: "Enter", nativeEvent: { isComposing: true } }); await tick(); assert.deepEqual(asked, []); box().onKeyDown({ key: "Enter", nativeEvent: {} }); await tick(); assert.deepEqual(asked, ["ㄩ"]);
+});
+
+test("設定：改了網址，舊網址的測試結果不掛上來；壓圖時改的播放頁模式留著", async () => {
+    const slow = later<object>(), pic = later<string>();
+    const a = app("MusicSettingsTab", { testNeteaseConnection: () => slow.wait }), draw = () => { a.ui.render({ onBack() {}, onSaved() {} }); return a.ui.render({ onBack() {}, onSaved() {} }); };
+    draw(); await tick(); const asking = draw().find(el => el.type === "button" && /測試/.test(text(el)))!.props.onClick(); byClass(draw(), "music-settings-input")[0].onChange({ target: { value: "https://two.test" } });
+    slow.done({ ok: true, message: "連上了" }); await asking; assert.equal(byClass(draw(), "music-settings-result").length, 0);
+    let stored: Record<string, unknown> = { image: "", playerImage: "", playerMode: "follow" }; const old = { ...stored };
+    const run = pull("components/music/music-app.tsx", "handleBgUpload", { fileToCompressedDataUrl: () => pic.wait, applyBg: (next: Record<string, unknown>) => { stored = next; }, bg: old, loadMusicBg: () => stored, setBgUrlDraft() {}, setPlayerUrlDraft() {}, setBgMsg() {}, bgFileRef: {}, playerFileRef: {} })([{}], "app");
+    stored = { ...stored, playerMode: "custom" }; pic.done("data:新圖"); await run; assert.deepEqual([stored.image, stored.playerMode], ["data:新圖", "custom"]);
+});
+
+test("歌手頁：只能試聽的說一聲；熱門寫的首數跟列出來的一樣；歌詞剛好截在表情中間不留半個", async () => {
+    const state = { currentTrack: null, setQueue() {}, playUrl() {} }, songs = Array.from({ length: 50 }, (_, i) => song(i + 1));
+    const ui = mountFile("components/music/music-artist.tsx", "MusicArtistPage", { "@/lib/music-context": { useMusicPlayer: () => state }, "@/lib/music-queue": queueLib,
+        "@/lib/music-service": { getArtistDetail: async () => null, getArtistTopSongs: async () => songs, getArtistAlbums: async () => [], getNeteasePlayInfo: async () => ({ url: "u", trial: true }), getNeteaseSongDetail: async () => null, getNeteaseLyrics: async () => "" } });
+    const draw = () => ui.render({ artistId: 1, artistName: "小滿", onClose() {} }); draw(); await tick();
+    assert.equal(byClass(draw(), "mart-song").length, 20); assert.equal(text(byClass(draw(), "mart-sec-head")[0].children), "熱門歌曲20 首");
+    byClass(draw(), "mart-song")[0].onClick(); await tick(); assert.match(text(byClass(draw(), "mcmt-toast")[0].children), /30 秒試聽/);
+    const lib = mountFile("lib/music-lyrics.ts", "x", { "./clip-text": clip, "./music-control-bridge": { getMusicControlBridge: () => ({ getState: () => ({ isPlaying: true, currentTime: 1, duration: 9, currentTrack: local("甲", { lyrics: `[00:00.00]${"詞".repeat(59)}🌿` }) }) }) } }).out;
+    assert.match(lib.buildListenTogetherBlock("s"), /詞詞/); assert.doesNotMatch(lib.buildListenTogetherBlock("s"), /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
 });

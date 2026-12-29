@@ -4,12 +4,14 @@
 const NO_LINE_START = new Set("，。、；：！？,.;:!?…·」』）】》〉〕］｝)]}”’％%～");
 const NO_LINE_END = new Set("「『（【《〈〔［｛([{“‘");
 
-/** 膚色、連接的表情、變音符號跟前面那個字算一個，不拆成兩行 */
-function wholeChars(text: string): string[] {
+const isFlagHalf = (text: string) => /^\p{Regional_Indicator}$/u.test(text);
+
+/** 膚色、連接的表情、變音符號、旗子的兩半跟前面那個字算一個，不拆成兩行 */
+export function wholeChars(text: string): string[] {
     const out: string[] = [];
     for (const char of Array.from(text)) {
         const last = out.length - 1;
-        if (last >= 0 && (/^[\u200D\p{M}\p{Emoji_Modifier}]$/u.test(char) || out[last].endsWith("\u200D"))) out[last] += char;
+        if (last >= 0 && (/^[\u200D\p{M}\p{Emoji_Modifier}]$/u.test(char) || out[last].endsWith("\u200D") || (isFlagHalf(char) && isFlagHalf(out[last])))) out[last] += char;
         else out.push(char);
     }
     return out;
