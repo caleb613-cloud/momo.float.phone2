@@ -72,6 +72,12 @@ export function hasOwnMeetRule(characterId: string): boolean {
   return Boolean(specialMeetNote(characterId) || charCfg(characterId)?.worldNote?.trim());
 }
 
+/** 平行、架空還沒選能不能見面，也沒寫補充：送出去的規則會叫他把見面寫成想像 */
+export function meetsOnlyInImagination(characterId: string): boolean {
+  const cfg = charCfg(characterId);
+  return (cfg?.worldView === "parallel" || cfg?.worldView === "aware_fiction") && !cfg.meetMode && !cfg.worldNote?.trim();
+}
+
 /** 她寫的世界觀補充，名字換好；沒填回空 */
 export function worldNoteText(characterId: string, characterName: string, userName: string, cfg = charCfg(characterId)): string {
   const note = cfg?.worldNote?.trim();
