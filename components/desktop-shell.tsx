@@ -5079,6 +5079,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                     const iconImageUrl = iconSkinUrl || customIconUrl;
                     const hasImageIcon = Boolean(iconImageUrl);
                     const isDragging = dragItem?.type === "icon" && dragItem.id === iconId;
+                    const badgeCount = customApp ? customAppBadges[customApp.id] ?? 0 : iconId === "letters" ? unopenedLetters : 0;
                     return (
                       <button
                         key={iconId}
@@ -5116,6 +5117,11 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                           ) : iconImageUrl ? null : (
                             <CustomAppGlyph seed={customApp?.name || icon.label} className="icon-glyph" />
                           )}
+                          {badgeCount > 0 ? (
+                            <span className="desktop-icon-badge" aria-label={`${badgeCount} 條未讀`}>
+                              {badgeCount > 99 ? "99+" : badgeCount}
+                            </span>
+                          ) : null}
                         </span>
                         <span className="icon-label" data-long={icon.label.length > 3 || undefined}>{icon.label}</span>
                       </button>
