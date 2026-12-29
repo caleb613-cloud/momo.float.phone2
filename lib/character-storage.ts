@@ -3,6 +3,7 @@ import { normalizeTimeZone } from "./character-time";
 import type { DownloadResult } from "./download-utils";
 import { exampleDialogueField } from "./example-dialogue";
 import { isOwnHandFontId } from "./hand-fonts";
+import { noteRenames } from "./former-names";
 import { kvGet, kvReload, kvSet, registerKvMigration } from "./kv-db";
 
 /** Thrown when a character card contains fields unsupported by the current schema */
@@ -26,6 +27,13 @@ registerKvMigration(BG_ITEMS_STORAGE_KEY);
 
 // ── Read Cache (invalidated on writes) ──────────
 let _charsCache: Character[] | null = null;
+/** 存著的那份誰叫什麼（字另外抄一份：呼叫的人可能直接改快取裡的角色） */
+const savedNames = (): Array<{ id: string; name?: string }> => {
+  try {
+    const saved: unknown = JSON.parse(kvGet(STORAGE_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter(isValidCharacter) : [];
+  } catch { return []; }
+};
 
 // ── localStorage CRUD ────────────────────────────────
 
@@ -102,6 +110,7 @@ export async function reloadCharacters(): Promise<Character[]> {
 
 export function saveCharacters(chars: Character[]): void {
   if (typeof window === "undefined") return;
+  noteRenames("characters", savedNames(), chars);
   kvSet(STORAGE_KEY, JSON.stringify(chars));
   _charsCache = null;
   window.dispatchEvent(new CustomEvent(CHARACTERS_UPDATED_EVENT));

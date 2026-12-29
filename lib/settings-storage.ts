@@ -39,6 +39,7 @@ import {
     readRegexesCache, writeRegexesCache,
     hydrateSettingsDb,
 } from "./settings-db";
+import { noteRenames } from "./former-names";
 import { kvGet, kvSet, kvRemove, registerKvMigration } from "./kv-db";
 import { isGenerationParameterKey } from "./generation-parameters";
 import { convertSillyTavernWorldBook } from "./sillytavern-worldbook";
@@ -1388,6 +1389,7 @@ export function loadUserIdentities(): UserIdentity[] {
 
 export function saveUserIdentities(identities: UserIdentity[]): void {
     if (typeof window === "undefined") return;
+    noteRenames("users", loadUserIdentities(), identities);
     kvSet(USER_IDENTITIES_KEY, JSON.stringify(identities));
     window.dispatchEvent(new CustomEvent(USER_IDENTITIES_UPDATED_EVENT));
 }

@@ -4,6 +4,7 @@
 import type { CalendarScheduleItem } from "./calendar-types";
 import { resolveUserIdentity } from "./settings-storage";
 import { loadCharacters } from "./character-storage";
+import { formerNamesOf } from "./former-names";
 import { meetingInviteAllowed } from "./world-setting-priority";
 
 /** 判斷一條日程是不是跟使用者的約定要看的東西 */
@@ -59,11 +60,16 @@ function scheduleUserNames(characterId: string, length?: 1): string[] {
   const names = new Set<string>(["使用者"]);
   try {
     for (const app of ["calendar", "chat"] as const) {
-      const name = resolveUserIdentity(characterId, app)?.name?.trim();
-      if (!name) continue;
-      names.add(name);
-      // 三個字的名字常只叫後兩個字
-      if (/^[\u4e00-\u9fff]{3}$/.test(name)) names.add(name.slice(1));
+      const identity = resolveUserIdentity(characterId, app);
+      const name = identity?.name?.trim();
+      if (!identity || !name) continue;
+      // 改名前排的行程寫的是以前的名字；現在有角色叫那個名字的不算
+      const taken = new Set(loadCharacters().map(character => character.name?.trim()));
+      for (const item of [name, ...formerNamesOf("users", identity.id).filter(old => !taken.has(old))]) {
+        names.add(item);
+        // 三個字的名字常只叫後兩個字
+        if (/^[\u4e00-\u9fff]{3}$/.test(item)) names.add(item.slice(1));
+      }
     }
   } catch { /* 讀不到身份就只認通用稱呼 */ }
   return [...names].filter(name => length ? name.length === length : name.length >= 2);
