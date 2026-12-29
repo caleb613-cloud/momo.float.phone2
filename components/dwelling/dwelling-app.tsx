@@ -151,6 +151,8 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     }, [visible, activeCharId]);
 
     useEffect(() => {
+        // 收起來的時候可能刪過、加過角色：每次打開都重讀名單
+        if (visible === false) return;
         const chars = loadCharacters();
         setCharacters(chars);
         // Pre-load all characters' cached layouts + item HTML so ✓ shows immediately
@@ -170,12 +172,13 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             }
             rerender();
         })();
-    }, []);
+    }, [visible]);
 
-    // 只有一位就直接看他；正在看的那位被隱藏了，換到下一位
+    // 只有一位就直接看他；正在看的那位被隱藏了，換到下一位；刪掉了就不留在他的房間
     useEffect(() => {
         const now = activeCharIdRef.current;
-        const next = characters.length === 1 ? characters[0].id : (now && visibleIdIn("dwelling", now, allCharacters)) || null;
+        const here = now && allCharacters.some(c => c.id === now) ? now : null;
+        const next = characters.length === 1 ? characters[0].id : (here && visibleIdIn("dwelling", here, allCharacters)) || null;
         if (next === now) return;
         setActiveCharId(next);
         setActiveRoomIdx(0);

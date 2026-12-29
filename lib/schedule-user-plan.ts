@@ -44,7 +44,14 @@ const WITH = "跟|和|與|陪|約|找|帶";
 /** 有沒有寫到使用者 */
 export function namesUser(text: string | undefined, { names, short = [] }: Pick<UserPlanContext, "names" | "short">): boolean {
   if (!text) return false;
-  return names.some(name => text.includes(name)) || short.some(name => new RegExp(`(?:${WITH}|給|幫|替|接|送|見|等|對|向|問)\\s*${escapeRe(name)}${NOT_A_NAME}|(?:^|[\\s，。、；！？「])${escapeRe(name)}(?:一起|也|來|說)`).test(text));
+  return names.some(name => text.includes(name)) || short.some(name => new RegExp(`(?:${WITH}|給|幫|替|接|送|見|等|對|向|問)\\s*${escapeRe(name)}${NOT_A_NAME}|(?:^|[\\s，。、；！？「])${escapeRe(name)}(?:一起|也|來|說|的)`).test(text));
+}
+/** 「這個月的、早安的」不是在說她 */
+const NOT_BEFORE_NAME = "(?<![個本下上每這那當數半滿幾\\d一二兩三四五六七八九十早午晚平])";
+/** 可能寫到使用者的也算：幾個角色共用的提示寧可少寫，不能把她的私事給別人看 */
+export function mayNameUser(text: string | undefined, who: Pick<UserPlanContext, "names" | "short">): boolean {
+  if (!text) return false;
+  return namesUser(text, who) || (who.short ?? []).some(name => new RegExp(`(?:^|[\\s，。、；：:！？「（(])${escapeRe(name)}${NOT_A_NAME}|${NOT_BEFORE_NAME}${escapeRe(name)}的`).test(text));
 }
 
 /** 角色日程裡會用來稱呼使用者的名字 */

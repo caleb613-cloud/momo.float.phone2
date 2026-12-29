@@ -505,11 +505,12 @@ function generateNPCReactions(
 
 /** Build the LLM messages for NPC reactions using full prompt assembly pipeline. */
 async function buildNPCReactionMessages(
-    post: MomentPost,
+    asked: MomentPost,
     character: Character,
-): Promise<{ messages: LLMMessage[]; apiConfig: ApiConfig | null; preset: PresetConfig | null; regexes: RegexConfig[]; appTags?: string[]; userName?: string } | null> {
+): Promise<{ post: MomentPost; messages: LLMMessage[]; apiConfig: ApiConfig | null; preset: PresetConfig | null; regexes: RegexConfig[]; appTags?: string[]; userName?: string } | null> {
     const resolved = await resolveAssemblerInput(character.id, "npc", [], true);
-    if (!resolved) return null;
+    const post = latestPost(asked);
+    if (!resolved || !post) return null;
 
     const { input, apiConfig, preset } = resolved;
 
@@ -520,6 +521,7 @@ async function buildNPCReactionMessages(
     llmMessages.push(await buildMomentSnapshotMessage(post, character.id, apiConfig, "npc_reaction_post"));
 
     return {
+        post,
         messages: llmMessages,
         apiConfig,
         preset,
@@ -562,17 +564,18 @@ async function callLLM(
 
 /** Single LLM call to generate both NPC comments and NPC likes for a character's post. */
 async function generateNPCReactionsViaLLM(
-    post: MomentPost,
+    asked: MomentPost,
     character: Character,
 ): Promise<void> {
-    const result = await buildNPCReactionMessages(post, character);
+    const result = await buildNPCReactionMessages(asked, character);
     if (!result) return;
 
-    const { messages, apiConfig, preset, regexes, appTags, userName } = result;
+    const { post, messages, apiConfig, preset, regexes, appTags, userName } = result;
     if (!apiConfig) return;
 
     const rawResponse = await callLLM(apiConfig, preset, messages, `NPC-for-${character.name}`, regexes, appTags, userName);
     if (!rawResponse || isCharacterGone(character.id) || !momentPostExists(post.id)) return;
+    assertStillSaid(post, rawResponse);
 
     // 簡體 NPC 標籤（[NPC点赞]/[NPC评论]、回复）先正規化為繁體，否則讚／留言靜默消失。
     // 動作標籤（[訊息]/[群訊息]…）同時剝掉再解析：NPC 回應不派發動作，
@@ -863,10 +866,29 @@ function triggerAIReactionsForPost(post: MomentPost, excludeAuthorId: string): v
 
 /** 等模型的時候貼文可能已經刪掉 */
 const momentPostExists = (postId: string): boolean => loadMomentPosts().some(post => post.id === postId);
+/** 找記憶的時候改過的，照改好的送出去；刪掉的回 undefined，不送 */
+const latestPost = (post: MomentPost): MomentPost | undefined => loadMomentPosts().find(item => item.id === post.id);
+const wordsOnly = (text = ""): string => text.replace(/[\s\p{P}\p{S}]/gu, "");
+/** 改掉的那幾個字（連續三個字以上，本來就很短的看整段）回來的話裡還寫著 */
+function repeatsRemoved(before: string | undefined, after: string | undefined, reply: string): boolean {
+    const old = wordsOnly(before), now = wordsOnly(after), size = Math.min(3, old.length);
+    if (!size || old === now) return false;
+    for (let i = 0; i + size <= old.length; i += 1) { const piece = old.slice(i, i + size); if (!now.includes(piece) && reply.includes(piece)) return true; }
+    return false;
+}
+/** 送出去以後貼文（或在回的那幾則留言）改過，回來的話又寫到改掉的字：不放上去。沒寫到的照放，不浪費那次呼叫 */
+function assertStillSaid(post: MomentPost, response: string, asked: readonly MomentComment[] = []): void {
+    const reply = wordsOnly(response);
+    const now = latestPost(post), comments = loadMomentComments(post.id);
+    const changed = (now && (["content", "photoDescription", "location"] as const).some(key => repeatsRemoved(post[key], now[key], reply)))
+        || asked.some(comment => { const later = comments.find(item => item.id === comment.id); return later && repeatsRemoved(comment.content, later.content, reply); });
+    if (changed) throw new MomentsCallError("內容改過了，這次寫到改掉的字，沒有放上去");
+}
 
-async function generateAIComment(post: MomentPost, character: Character): Promise<boolean> {
-    const resolved = await resolveAssemblerInput(character.id, "comment", momentFocusEvents(post, character.id), true);
-    if (!resolved) return false;
+async function generateAIComment(asked: MomentPost, character: Character): Promise<boolean> {
+    const resolved = await resolveAssemblerInput(character.id, "comment", momentFocusEvents(asked, character.id), true);
+    const post = latestPost(asked);
+    if (!resolved || !post) return false;
 
     const { input, apiConfig, preset } = resolved;
     if (!apiConfig) throw new MomentsCallError(NO_API_MESSAGE);
@@ -890,6 +912,7 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
         input.userIdentity?.name,
     );
     if (!responseText || isCharacterGone(character.id) || !momentPostExists(post.id)) return false;
+    assertStillSaid(post, responseText);
 
     // 心裡想的先拿掉：不留出去，裡面寫的動作也不做
     const { cleanText: commentText, actions } = parseActionTags(extractHiddenBlocks(responseText).cleaned, { ignoreHeader: OWN_REPLY_HEADER_RE });
@@ -989,13 +1012,14 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
 }
 
 async function generateTargetedNPCReply(
-    post: MomentPost,
+    asked: MomentPost,
     character: Character,
-    triggeringComment: MomentComment,
+    askedComment: MomentComment,
     targetNpcName: string,
 ): Promise<boolean> {
     const resolved = await resolveAssemblerInput(character.id, "npc_reply", [], true);
-    if (!resolved) return false;
+    const post = latestPost(asked), triggeringComment = loadMomentComments(asked.id).find(comment => comment.id === askedComment.id);
+    if (!resolved || !post || !triggeringComment) return false;
 
     const { input, apiConfig, preset } = resolved;
     if (!apiConfig) throw new MomentsCallError(NO_API_MESSAGE);
@@ -1022,6 +1046,7 @@ async function generateTargetedNPCReply(
     );
     // 等的時候貼文、她那則留言可能已經刪掉
     if (!responseText || !loadMomentComments(post.id).some(comment => comment.id === triggeringComment.id)) return false;
+    assertStillSaid(post, responseText, [triggeringComment]);
 
     // 路人不是他：夾帶的動作拿掉、不做
     const { cleanText } = parseActionTags(responseText, { ignoreHeader: OWN_REPLY_HEADER_RE });
@@ -1056,11 +1081,12 @@ const MAX_CHARACTER_REPLIES_PER_POST = 5;
  * Called when the character's post or comment receives a new comment from user/NPC.
  */
 async function triggerCharacterReply(
-    post: MomentPost,
+    asked: MomentPost,
     characterId: string,
     newComments: MomentComment[],
 ): Promise<boolean> {
-    const visibleNewComments = getVisibleMomentCommentsForCharacter(post, characterId, newComments);
+    let post = asked;
+    let visibleNewComments = getVisibleMomentCommentsForCharacter(post, characterId, newComments);
     if (visibleNewComments.length === 0) return false;
 
     // Check reply cap
@@ -1077,7 +1103,12 @@ async function triggerCharacterReply(
         && (!commentId || loadMomentComments(post.id).some(c => c.id === commentId));
 
     const resolved = await resolveAssemblerInput(characterId, "reply", momentFocusEvents(post, characterId, visibleNewComments), true);
-    if (!resolved) return false;
+    const latest = latestPost(post);
+    if (!resolved || !latest) return false;
+    post = latest;
+    const askedIds = new Set(visibleNewComments.map(comment => comment.id));
+    visibleNewComments = getVisibleMomentCommentsForCharacter(post, characterId, loadMomentComments(post.id)).filter(comment => askedIds.has(comment.id));
+    if (visibleNewComments.length === 0) return false;
 
     const { input, apiConfig, preset, character } = resolved;
     if (!apiConfig) throw new MomentsCallError(NO_API_MESSAGE);
@@ -1103,6 +1134,7 @@ async function triggerCharacterReply(
         input.userIdentity?.name,
     );
     if (!responseText || isCharacterGone(characterId) || !momentPostExists(post.id)) return false;
+    assertStillSaid(post, responseText, visibleNewComments);
 
     // 心裡想的先拿掉：不當成回覆，裡面寫的動作也不做
     const spoken = extractHiddenBlocks(responseText).cleaned;
