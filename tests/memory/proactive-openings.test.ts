@@ -130,7 +130,7 @@ test("雲端代發取回來的照種類標；代回的一般回覆、認不出�
 test("改過內容、存到一半被關掉再接回來：標記都還在", async () => {
     const { sid } = newChar();
     for (const content of ["風停了", "剛剛還很大"]) pushChatMessage({ sessionId: sid, role: "assistant", content, responseBatchId: "b1", proactiveId: "p1" });
-    replaceResponseBatchWithParts(sid, "b1", [{ content: "風小了" }, { content: "真的" }], "風小了\n\n真的");
+    replaceResponseBatchWithParts(sid, "b1", "風小了\n\n真的", [{ content: "風小了" }, { content: "真的" }]);
     assert.deepEqual(loadChatMessages(sid).map(message => [message.content, message.proactiveId]), [["風小了", "p1"], ["真的", "p1"]]);
 
     const { sid: other } = newChar(), receivedAt = Date.now() - 500;
