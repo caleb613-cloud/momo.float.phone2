@@ -188,10 +188,12 @@ const LINE_LABEL = /^(?:重點|注意|公告|通知|提醒|備註|附註|補充|
 const NAME_LIKE = /^(?:[林陳李張王吳劉蔡楊許鄭謝郭洪曾廖賴周徐蘇葉莊呂何羅潘簡朱鍾彭詹胡施沈余趙盧梁顏柯孫魏翁戴范宋鄧杜傅侯曹薛丁卓馬董唐蔣姚歐姜江陸顧韓秦霍祁夏程黃][\u4e00-\u9fff]{1,2}|[小老][\u4e00-\u9fff]|阿[\u4e00-\u9fff]{1,2}|[\u4e00-\u9fff]{1,3}(?:先生|小姐|太太|老師|醫生|學長|學姐|學弟|學妹|哥|姐|叔|姨|伯|媽|爸|爺|奶奶|老闆|店員|經理|隊長|同學)|(?:路人|店員|老闆|服務生|司機|陌生人|旁人|眾人)[\u4e00-\u9fff]?|[A-Z][a-z]+(?: [A-Z][a-z]+)?)$/;
 /** 開頭剛好是姓，其實是一般的詞 */
 const COMMON_WORD = /^(?:周[末一二三四五六日天年邊圍期報記]|夏[天季日令威]|謝[謝禮]|許[可願]|曾經|洪水|簡[介單報訊易稱短]|葉[子菜]|何[時地處]|羅[盤列]|胡[椒蘿]|施[工作]|余額|張[貼數]|陳[列述年皮]|李子|林[地間]|王[牌道]|黃[金豆瓜昏酒色牛魚油]|江[邊湖]|韓[式國劇文系]|唐[詩裝人]|宋詞|程[式度序]|馬[上鈴路桶卡]|顏[色值文]|楊[桃梅]|陸[續地]|秦朝|顧[慮客]|孫子|莊園|杜絕|歐[式洲元姆]|蘇[打州格]|董事|小[吃菜費計組結記抄叮提知事時技撇祕秘訣物遊測問劇說技食寶典]|老[規樣地話闆]|阿[嬤公]?(?:菜|麵)|Tips?$|Note$|Menu$|Todo$|Today$|Tomorrow$|Dinner$|Lunch$|Breakfast$|Summary$|Update$|Rule$|Rules$|Step|Day|Plan$|Time$|Date$|Place$)/;
+/** 真的有這個角色（不一定在這個群裡） */
+const isKnownCharacter = (name: string): boolean => loadCharacters().some(item => item.name === name);
 /** 沒見過的標頭分不出來時當成小標題留著：黏在上一位的話裡還看得到，丟掉就整行不見 */
 function isOtherSpeaker(line: string, name: string): boolean {
+    if (isKnownCharacter(name)) return true;
     if (LINE_LABEL.test(name)) return false;
-    if (loadCharacters().some(item => item.name === name)) return true;
     return /^\s*[［【]/.test(line) && NAME_LIKE.test(name) && !COMMON_WORD.test(name);
 }
 
@@ -229,7 +231,8 @@ export function parseGroupChatResponse(
             const loose = line.match(loosePattern);
             // 前面已經有人在說話時，全形標頭寫了別人（離群的、編出來的）：跟半形一樣算換人，不黏到上一位
             if (loose && (nameToId.has(loose[1]) || herNames.includes(loose[1])
-                || (currentName && !isHiddenBlockName(loose[1]) && isOtherSpeaker(line, loose[1])))) match = loose;
+                // 第一行還沒有人說過話：確定是別的角色才算，用猜的會丟掉整段回覆
+                || (!isHiddenBlockName(loose[1]) && (currentName ? isOtherSpeaker(line, loose[1]) : isKnownCharacter(loose[1]))))) match = loose;
         }
         // 少了括號的「名字：」：行首剛好對到群裡唯一一位才算換人
         if (!match) {
