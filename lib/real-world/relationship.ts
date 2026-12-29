@@ -62,6 +62,16 @@ export function describeMeetMode(m: { mode: Exclude<MeetMode, "">; note: string 
   return "";
 }
 
+/** 她寫的特殊見面方式；沒選或沒寫描述回空 */
+export function specialMeetNote(characterId: string): string {
+  return getMeetMode(characterId).note;
+}
+
+/** 她自己寫了怎樣算見面（特殊方式的描述或世界觀補充）：「不同世界就寫成想像」那幾句才加例外 */
+export function hasOwnMeetRule(characterId: string): boolean {
+  return Boolean(specialMeetNote(characterId) || charCfg(characterId)?.worldNote?.trim());
+}
+
 /** 她寫的世界觀補充，名字換好；沒填回空 */
 export function worldNoteText(characterId: string, characterName: string, userName: string, cfg = charCfg(characterId)): string {
   const note = cfg?.worldNote?.trim();

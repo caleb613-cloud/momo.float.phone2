@@ -12,6 +12,9 @@ const noteHint = (length: number) => length >= WORLD_NOTE_MAX ? `已經到上限
 /** look：照所在頁面自己的樣式。card＝角色編輯那頁 */
 type FieldsProps = { value: WorldViewValue; onChange: (patch: Partial<WorldViewValue>) => void; look?: "world" | "card" };
 
+/** 一排放得下就一排，放不下就整齊排成每排 perRow 個；字不斷行。fit＝全部字加間距要的寬度，跟著字級變 */
+const rowsOf = (perRow: number, fit: string) => ({ whiteSpace: "nowrap" as const, flexBasis: `clamp(44px, calc((${fit} - 100%) * 999), ${Math.floor(100 / perRow) - 3}%)` });
+
 export function WorldViewFields({ value, onChange, look = "world" }: FieldsProps) {
   const note = { maxLength: WORLD_NOTE_MAX, value: value.worldNote, onChange: (worldNote: string) => onChange({ worldNote }), placeholder: "例：抽到卡才算見面", label: "世界觀補充" };
   if (look === "card") return (
@@ -20,7 +23,7 @@ export function WorldViewFields({ value, onChange, look = "world" }: FieldsProps
       <small>{WORLD_VIEWS.find(v => v.id === value.worldView)?.desc}</small>
       <div className="cs-choices">
         {WORLD_VIEWS.map(v => (
-          <button key={v.id} type="button" aria-pressed={value.worldView === v.id} onClick={() => onChange({ worldView: v.id })}>{v.label}</button>
+          <button key={v.id} type="button" style={rowsOf(3, "14.6em + 92px")} aria-pressed={value.worldView === v.id} onClick={() => onChange({ worldView: v.id })}>{v.label}</button>
         ))}
       </div>
       <h4>世界觀補充（選填）</h4>
@@ -60,7 +63,7 @@ export function MeetFields({ value, onChange, look = "world" }: FieldsProps) {
       {value.worldView !== "ai_self" && (
         <div className="cs-choices">
           {MEET_OPTIONS.map(o => (
-            <button key={o.id} type="button" aria-pressed={current === o.id} onClick={() => onChange({ meetMode: o.id })}>{o.label}</button>
+            <button key={o.id} type="button" style={rowsOf(2, "16.6em + 60px")} aria-pressed={current === o.id} onClick={() => onChange({ meetMode: o.id })}>{o.label}</button>
           ))}
         </div>
       )}
