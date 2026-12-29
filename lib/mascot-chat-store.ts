@@ -10,6 +10,7 @@ import {
 import { PAGE_GREETINGS } from "./mascot-prompts";
 import {
     buildMascotPackageSchemaPrompt,
+    characterCardText,
     clearExpandedPackages,
     executeMascotToolCall,
     findPackageByLabel,
@@ -17,6 +18,7 @@ import {
     loadExpandedPackages,
     saveExpandedPackages,
     touchExpandedPackage,
+    type MascotCardFields,
     type MascotToolContext,
 } from "./mascot-tools";
 import { isMascotPanelOpen } from "./mascot-state";
@@ -607,9 +609,11 @@ export function stopMascotGeneration() {
 export async function appendMascotMessage({
     text,
     images = [],
+    unsavedCard,
 }: {
     text: string;
     images?: string[];
+    unsavedCard?: MascotCardFields;
 }): Promise<boolean> {
     // 讀好了就不等：等的空檔切到別串，這句會寫進別串
     if (!hydrated) await hydrateMascotChat();
@@ -619,8 +623,9 @@ export async function appendMascotMessage({
     const userMsg: MascotMsg = images.length > 0
         ? { role: "user", text: trimmed, images, createdAt: new Date().toISOString() }
         : { role: "user", text: trimmed, createdAt: new Date().toISOString() };
+    if (unsavedCard) userMsg.unsavedCard = characterCardText(unsavedCard);
     const shouldAutoTitle = !messages.some((msg) => msg.role === "user") && getActiveMascotSession()?.title === "新對話";
-    const workingMessages = normalizeMessages([...messages, userMsg]);
+    const workingMessages = normalizeMessages([...messages.map((msg) => msg.unsavedCard ? { ...msg, unsavedCard: undefined } : msg), userMsg]); // 前幾則帶過的草稿用完了，不留著
     if (shouldAutoTitle && activeSessionId) {
         sessions = sessions.map((session) => session.id === activeSessionId
             ? { ...session, title: autoMascotSessionTitle(trimmed || "（圖片）"), autoTitled: true }
@@ -900,9 +905,12 @@ export async function sendMascotMessage({
     text,
     images = [],
     context = getMascotContext(),
+    unsavedCard,
 }: {
     text: string;
     images?: string[];
+    /** 使用者按了才帶上的編輯中內容，只跟著這一則 */
+    unsavedCard?: MascotCardFields;
     context?: MascotPageContext;
 }): Promise<void> {
     // 同一句在前一次還沒接手前又送一次（連點）：只算一次
@@ -911,7 +919,7 @@ export async function sendMascotMessage({
     pendingSend = key;
     let reply: Promise<void> | undefined;
     try {
-        const accepted = await appendMascotMessage({ text, images });
+        const accepted = await appendMascotMessage({ text, images, unsavedCard });
         if (accepted) reply = generateMascotReply({ context });
     } finally {
         pendingSend = "";
