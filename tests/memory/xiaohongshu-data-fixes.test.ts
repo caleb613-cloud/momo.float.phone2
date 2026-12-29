@@ -3,6 +3,7 @@ import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as e from "../../lib/xiaohongshu-engine";
+import { kvGet, kvRemove, kvSet } from "../../lib/kv-db";
 import * as db from "../../lib/xiaohongshu-storage";
 import * as m from "../../lib/xiaohongshu-memory";
 import { planXiaohongshuCommentIds, toGeneratedCommentRef } from "../../lib/xiaohongshu-comment-ids";
@@ -153,4 +154,23 @@ test("舊筆記名單上的人還沒有編號：別人先讚過之後，他再�
     const twin = e.applyCharacterReaction(again.note, who("c", "澈"), liked).note;
     assert.deepEqual([twin.likeCount, twin.saveCount], [3, 3]);
     assert.equal(e.applyCharacterReaction(twin, who("a", "澈"), liked).note.likeCount, 3);
+});
+
+test("整份存檔壞掉：第一次存之前原文先另存，沒存好就不蓋；只是讀不會寫", async () => {
+    const KEY = "ai_phone_xiaohongshu_state_v1", COPY = "ai_phone_xiaohongshu_unreadable_v1";
+    for (const bad of ['{"notes":[{"id"', "[]", '"x"', '{"notes":{}}', '{"notes":[],"notifications":"x"}']) {
+        kvSet(KEY, bad);
+        const before = db.loadXiaohongshuState();
+        assert.equal(kvGet(COPY), null);
+        // 測試環境沒有 IndexedDB：另存一定失敗
+        db.saveXiaohongshuState({ ...before, notes: [note({ title: "新的" })] });
+        await new Promise(resolve => setTimeout(resolve, 20));
+        assert.equal(kvGet(KEY), bad);
+        assert.equal(db.loadXiaohongshuState().notes[0].title, "新的");
+        assert.ok(Object.values(JSON.parse(kvGet(COPY)!)).includes(bad));
+        kvRemove(COPY);
+    }
+    kvRemove(KEY);
+    reload({ notes: [note()] });
+    assert.equal(kvGet(COPY), null);
 });

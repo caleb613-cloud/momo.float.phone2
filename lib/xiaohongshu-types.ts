@@ -86,10 +86,17 @@ export type XiaohongshuSettings = {
 
 export type XiaohongshuNotificationType = "like" | "save" | "comment" | "dm" | "follow";
 
+/** 筆記標題幾個字、一篇幾個標籤、一個標籤幾個字 */
+export const XIAOHONGSHU_TITLE_MAX = 80;
+export const XIAOHONGSHU_TAG_COUNT_MAX = 6;
+export const XIAOHONGSHU_TAG_MAX = 18;
+
 export type XiaohongshuNotification = {
   id: string;
   type: XiaohongshuNotificationType;
   noteId?: string;
+  /** 留言通知說的是哪一則留言；舊通知沒有 */
+  commentId?: string;
   actorName: string;
   text: string;
   count?: number;

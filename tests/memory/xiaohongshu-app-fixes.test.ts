@@ -20,7 +20,7 @@ const SECTION = '<section className="xhs-app cp-xhs-module">';
 const source = readFileSync("components/xiaohongshu/xiaohongshu-app.tsx", "utf8");
 assert.ok(source.includes(SECTION));
 const probed = join(mkdtempSync(join(tmpdir(), "xhs-")), "app.tsx");
-writeFileSync(probed, source.replace(SECTION, SECTION.slice(0, -1) + " data-qa={Object.assign(__probe,{state,discoverNotes,profileNotes,shownNotifications,dmThreads,selectedNote,busy,openNote,setDraft,handlePublish,handleDeleteNote,handleDeleteComment,submitUserComment,handleGenerateDmReply,handleOpenDmThread,setDmDraft,setSelectedDmThreadId,handleOpenMessagePanel,setSelectedTab,setProfileTab,handleClearAllContent,generateCharacterActivityState,setReplyTarget,handleMentionCharacter,findMentionCharacterInText,formatNotificationPreview,getGenderClassName})}>"));
+writeFileSync(probed, source.replace(SECTION, SECTION.slice(0, -1) + " data-qa={Object.assign(__probe,{state,discoverNotes,profileNotes,shownNotifications,dmThreads,selectedNote,busy,openNote,setDraft,setTagInput,handlePublish,handleDeleteNote,handleDeleteComment,submitUserComment,handleGenerateDmReply,handleOpenDmThread,setDmDraft,setSelectedDmThreadId,handleOpenMessagePanel,setSelectedTab,setProfileTab,handleClearAllContent,generateCharacterActivityState,setReplyTarget,handleMentionCharacter,findMentionCharacterInText,formatNotificationPreview,getGenderClassName})}>"));
 
 const note = (a: Record<string, unknown> = {}) => db.normalizeXiaohongshuNote({ id: "n", title: "茶", body: "喝茶", authorId: "user", authorName: "小滿", source: "user", ...a })!;
 const com = (a: Record<string, unknown> = {}) => db.normalizeXiaohongshuComment({ id: "c", noteId: "n", authorName: "小滿", authorType: "user", authorId: "user", text: "嗨", ...a })!;
@@ -195,4 +195,48 @@ test("性別 female 只亮一項", () => {
     const male = source.match(/className=\{(\/男[^/]*\/i)\.test/)![1];
     assert.equal(new RegExp(male.slice(1, -2), "i").test("female"), false);
     assert.equal(new RegExp(male.slice(1, -2), "i").test("male"), true);
+});
+
+test("標題和標籤：離上限遠沒有提示；快到、到了、超過各有說明，超過不能發布也不截掉", async () => {
+    const { p, render, node } = rig({ notes: [] });
+    p.setSelectedTab("home"); node(n => n.props["aria-label"] === "發布" || n.props.className?.includes?.("cp-xhs-tab-publish"))!.props.onClick(); render();
+    const nodes = () => ({ hints: hints(), blocked: node(n => n.props.className === "xhs-publish-submit-btn")!.props.disabled });
+    const hints = () => { const list: string[] = []; node(n => { if (n.props.className === "menu-desc") list.push(n.props.children); return false; }); return list; };
+    const type = (title: string, tags = "") => { p.setDraft({ title, body: "", tags: [] }); p.setTagInput(tags); render(); return nodes(); };
+    assert.deepEqual(type("字".repeat(69), "一 二 三 四"), { hints: [], blocked: false });
+    assert.deepEqual(type("字".repeat(77)), { hints: ["標題還能打 3 字"], blocked: false });
+    assert.deepEqual(type("🌸".repeat(80)), { hints: ["標題已經 80 字，到上限了"], blocked: false });
+    assert.deepEqual(type("茶", "一,二，三、四 #五"), { hints: ["標籤還能加 1 個"], blocked: false });
+    assert.deepEqual(type("茶", "一 二 三 四 五 六 六"), { hints: ["標籤已經 6 個，到上限了"], blocked: false });
+    assert.deepEqual(type("茶", "字".repeat(18)), { hints: ["標籤「字字字字字字…」已經 18 字，到上限了"], blocked: false });
+    for (const [title, tags, hint] of [["字".repeat(82), "", "標題最多 80 字，超過 2 字，刪短才能發布"], ["茶", "一 二 三 四 五 六 七", "標籤最多 6 個，多了 1 個，刪掉才能發布"], ["茶", "字".repeat(19), "標籤「字字字字字字…」最多 18 字，超過 1 字，刪短才能發布"]]) {
+        assert.deepEqual(type(title, tags), { hints: [hint], blocked: true });
+        await p.handlePublish(); render();
+        assert.equal(load().notes.length, 0);
+    }
+    type("字".repeat(80), "一 二 三 四 五 " + "六".repeat(18)); await p.handlePublish();
+    assert.equal(load().notes[0].title.length, 80);
+    assert.equal(load().notes[0].tags.join().length, 5 + 5 + 18);
+});
+
+test("刪留言：那則和底下回覆的通知一起刪，別則、別篇、沒編號的、讚和私信都留著", () => {
+    const reply = com({ id: "r", replyToCommentId: "c" }), other = com({ id: "o" });
+    const { p } = rig({ notes: [note({ comments: [named(), reply, other] }), note({ id: "m", comments: [com({ noteId: "m" })] })], notifications: [
+        notice({ commentId: "c" }), notice({ commentId: "r" }), notice({ commentId: "o", text: "別則" }), notice({ noteId: "m", commentId: "c", text: "別篇" }),
+        notice({ text: "舊的" }), notice({ type: "like", text: "讚" }), notice({ type: "follow", text: "關注" }), dm({ text: "私信" }),
+    ] });
+    p.handleDeleteComment(named());
+    assert.deepEqual(load().notifications.map(n => n.text), ["別則", "別篇", "舊的", "讚", "關注", "私信"]);
+});
+
+test("角色和網友的留言通知都記得是哪一則；存了再讀還在", async () => {
+    const { p, render } = rig({ notes: [] }, {
+        generateXiaohongshuNpcReactionForUserPost: async (n: any) => e.parseXiaohongshuNpcReaction("#使用者筆記互動\n[評論1作者]路人\n[評論1內容]想去", n.id),
+        generateXiaohongshuCharacterReactionToUserPost: async () => ({ ...reaction, thread: [{ number: 1, authorName: "阿土", text: "帶我" }] }),
+    });
+    p.setDraft({ title: "茶", body: "", tags: [] }); render();
+    await p.handlePublish();
+    const notices = load().notifications.filter(n => n.type === "comment"), comments = load().notes[0].comments;
+    assert.equal(notices.length, 3);
+    for (const n of notices) assert.equal(comments.find(c => c.id === n.commentId)?.text, n.text);
 });

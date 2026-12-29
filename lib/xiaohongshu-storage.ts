@@ -1,11 +1,15 @@
 import { clipText } from "./clip-text";
 import { halfWidthDigits } from "./number-draft";
 import { toLegacyXiaohongshuWording, XIAOHONGSHU_FACTORY_UPGRADES } from "./preset-factory-compat";
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { guardBrokenSave } from "./keep-broken-copy";
+import { registerKvMigration } from "./kv-db";
 import { resolveUserIdentity } from "./settings-storage";
 import {
   DEFAULT_XIAOHONGSHU_PROFILE,
   DEFAULT_XIAOHONGSHU_SETTINGS,
+  XIAOHONGSHU_TAG_COUNT_MAX,
+  XIAOHONGSHU_TAG_MAX,
+  XIAOHONGSHU_TITLE_MAX,
   type XiaohongshuAccount,
   type XiaohongshuComment,
   type XiaohongshuNotification,
@@ -19,10 +23,13 @@ import {
 } from "./xiaohongshu-types";
 
 const XHS_STATE_KEY = "ai_phone_xiaohongshu_state_v1";
+/** 整份讀不懂的存檔原文 */
+const XHS_UNREADABLE_KEY = "ai_phone_xiaohongshu_unreadable_v1";
 const LEGACY_DEFAULT_NICKNAME = "我";
 const LEGACY_DEFAULT_GENDER = "未設定";
 
 registerKvMigration(XHS_STATE_KEY);
+registerKvMigration(XHS_UNREADABLE_KEY);
 
 function makeId(prefix: string): string {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return `${prefix}_${crypto.randomUUID()}`;
@@ -91,13 +98,39 @@ function optionalPositiveNumber(value: unknown): number | undefined {
   return parsed > 0 ? parsed : undefined;
 }
 
+export function splitXiaohongshuTags(text: string): string[] {
+  return text.split(/[,，、#\s]+/).filter(Boolean);
+}
+
 function normalizeTags(value: unknown): string[] {
-  const items = Array.isArray(value)
-    ? value
-    : typeof value === "string"
-      ? value.split(/[,，、#\s]+/)
-      : [];
-  return Array.from(new Set(items.map(item => cleanText(item, 18)).filter(Boolean))).slice(0, 6);
+  const items = Array.isArray(value) ? value : typeof value === "string" ? splitXiaohongshuTags(value) : [];
+  return Array.from(new Set(items.map(item => cleanText(item, XIAOHONGSHU_TAG_MAX)).filter(Boolean))).slice(0, XIAOHONGSHU_TAG_COUNT_MAX);
+}
+
+/** 她打的標題和標籤離上限多近：還遠是空字串；over＝存的時候會被截掉，先不能發布 */
+export function readXiaohongshuDraftLimits(title: string, tagText: string): { title: string; tags: string; over: boolean } {
+  const lengthOf = (text: string) => Array.from(text).length;
+  const titleLeft = XIAOHONGSHU_TITLE_MAX - lengthOf(title.trim());
+  const tags = Array.from(new Set(splitXiaohongshuTags(tagText)));
+  const tagsLeft = XIAOHONGSHU_TAG_COUNT_MAX - tags.length;
+  const longest = tags.reduce((left, tag) => lengthOf(tag) > lengthOf(left) ? tag : left, "");
+  const tagLeft = XIAOHONGSHU_TAG_MAX - lengthOf(longest);
+  const longName = `「${clipXiaohongshuText(longest, 6)}…」`;
+  const notes = [
+    tagsLeft < 0 ? `標籤最多 ${XIAOHONGSHU_TAG_COUNT_MAX} 個，多了 ${-tagsLeft} 個，刪掉才能發布`
+      : tagsLeft === 0 ? `標籤已經 ${XIAOHONGSHU_TAG_COUNT_MAX} 個，到上限了`
+        : tagsLeft === 1 ? "標籤還能加 1 個" : "",
+    tagLeft < 0 ? `標籤${longName}最多 ${XIAOHONGSHU_TAG_MAX} 字，超過 ${-tagLeft} 字，刪短才能發布`
+      : tagLeft === 0 ? `標籤${longName}已經 ${XIAOHONGSHU_TAG_MAX} 字，到上限了`
+        : tagLeft <= 3 ? `標籤${longName}還能打 ${tagLeft} 字` : "",
+  ];
+  return {
+    title: titleLeft < 0 ? `標題最多 ${XIAOHONGSHU_TITLE_MAX} 字，超過 ${-titleLeft} 字，刪短才能發布`
+      : titleLeft === 0 ? `標題已經 ${XIAOHONGSHU_TITLE_MAX} 字，到上限了`
+        : titleLeft <= 10 ? `標題還能打 ${titleLeft} 字` : "",
+    tags: notes.filter(Boolean).join("；"),
+    over: titleLeft < 0 || tagsLeft < 0 || tagLeft < 0,
+  };
 }
 
 function normalizeNameList(value: unknown): string[] {
@@ -270,7 +303,7 @@ export function normalizeXiaohongshuNote(raw: unknown): XiaohongshuNote | null {
   if (!raw || typeof raw !== "object") return null;
   const record = raw as Record<string, unknown>;
   const id = cleanText(record.id, 160) || makeId("xhs_note");
-  const title = cleanText(record.title, 80);
+  const title = cleanText(record.title, XIAOHONGSHU_TITLE_MAX);
   const body = (record.source === "user" ? cleanTyped : cleanMultiline)(record.body ?? record.content ?? record.text, 3000);
   const authorName = cleanText(record.authorName ?? record.author_name, 60);
   if (!title && !body) return null;
@@ -331,6 +364,7 @@ function normalizeNotification(raw: unknown): XiaohongshuNotification | null {
     id: cleanText(record.id, 160) || makeId("xhs_notice"),
     type,
     noteId: cleanText(record.noteId ?? record.note_id, 160) || undefined,
+    commentId: cleanText(record.commentId, 180) || undefined,
     actorName,
     text,
     count: type === "like" || type === "save" ? Math.max(1, Math.round(parsedCount)) : undefined,
@@ -356,43 +390,55 @@ export function createDefaultXiaohongshuState(): XiaohongshuState {
   };
 }
 
+/** 外層格式不對的照樣盡量讀，whole 是 false；完全讀不懂會丟錯 */
+function readState(raw: string): { state: XiaohongshuState; whole: boolean } {
+  const parsed = JSON.parse(raw) as Record<string, unknown>;
+  const notes = Array.isArray(parsed.notes)
+    ? parsed.notes.map(normalizeXiaohongshuNote).filter((note): note is XiaohongshuNote => Boolean(note))
+    : [];
+  const noteSourceById = new Map(notes.map(note => [note.id, note.source]));
+  const notifications = Array.isArray(parsed.notifications)
+    ? parsed.notifications
+      .map(normalizeNotification)
+      .filter((notice): notice is XiaohongshuNotification => Boolean(notice))
+      .filter((notice) => {
+        if (!notice.noteId) return true;
+        const source = noteSourceById.get(notice.noteId);
+        return !source || source === "user";
+      })
+    : [];
+  const rawInteractions = parsed.userInteractions ?? parsed.user_interactions;
+  const userInteractions = normalizeXiaohongshuUserInteractions(rawInteractions);
+  if (!rawInteractions) {
+    userInteractions.likedNoteIds = notes.filter(note => note.liked).map(note => note.id);
+    userInteractions.savedNoteIds = notes.filter(note => note.saved).map(note => note.id);
+    userInteractions.commentedNoteIds = notes.filter(note => note.comments.some(comment => comment.authorType === "user")).map(note => note.id);
+  }
+  const state = {
+    profile: normalizeXiaohongshuProfile(parsed.profile),
+    settings: normalizeXiaohongshuSettings(parsed.settings),
+    notes,
+    feedHiddenNoteIds: normalizeIdList(parsed.feedHiddenNoteIds ?? parsed.feed_hidden_note_ids),
+    notifications,
+    userInteractions,
+    socialGraph: normalizeXiaohongshuSocialGraph(parsed.socialGraph ?? parsed.social_graph),
+    updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : new Date().toISOString(),
+  };
+  const whole = Array.isArray(parsed.notes) && parsed.notes.every(note => note && typeof note === "object")
+    && (parsed.notifications === undefined || Array.isArray(parsed.notifications));
+  return { state, whole };
+}
+
+const stateSave = guardBrokenSave({ key: XHS_STATE_KEY, copyKey: XHS_UNREADABLE_KEY, readable: raw => readState(raw).whole, what: "小紅書" });
+
 export function loadXiaohongshuState(): XiaohongshuState {
   if (typeof window === "undefined") return createDefaultXiaohongshuState();
   try {
-    const raw = kvGet(XHS_STATE_KEY);
+    const raw = stateSave.read();
     if (!raw) return createDefaultXiaohongshuState();
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const notes = Array.isArray(parsed.notes)
-      ? parsed.notes.map(normalizeXiaohongshuNote).filter((note): note is XiaohongshuNote => Boolean(note))
-      : [];
-    const noteSourceById = new Map(notes.map(note => [note.id, note.source]));
-    const notifications = Array.isArray(parsed.notifications)
-      ? parsed.notifications
-        .map(normalizeNotification)
-        .filter((notice): notice is XiaohongshuNotification => Boolean(notice))
-        .filter((notice) => {
-          if (!notice.noteId) return true;
-          const source = noteSourceById.get(notice.noteId);
-          return !source || source === "user";
-        })
-      : [];
-    const rawInteractions = parsed.userInteractions ?? parsed.user_interactions;
-    const userInteractions = normalizeXiaohongshuUserInteractions(rawInteractions);
-    if (!rawInteractions) {
-      userInteractions.likedNoteIds = notes.filter(note => note.liked).map(note => note.id);
-      userInteractions.savedNoteIds = notes.filter(note => note.saved).map(note => note.id);
-      userInteractions.commentedNoteIds = notes.filter(note => note.comments.some(comment => comment.authorType === "user")).map(note => note.id);
-    }
-    return {
-      profile: normalizeXiaohongshuProfile(parsed.profile),
-      settings: normalizeXiaohongshuSettings(parsed.settings),
-      notes,
-      feedHiddenNoteIds: normalizeIdList(parsed.feedHiddenNoteIds ?? parsed.feed_hidden_note_ids),
-      notifications,
-      userInteractions,
-      socialGraph: normalizeXiaohongshuSocialGraph(parsed.socialGraph ?? parsed.social_graph),
-      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : new Date().toISOString(),
-    };
+    const { state, whole } = readState(raw);
+    if (whole) stateSave.ok(raw);
+    return state;
   } catch {
     return createDefaultXiaohongshuState();
   }
@@ -400,7 +446,7 @@ export function loadXiaohongshuState(): XiaohongshuState {
 
 export function saveXiaohongshuState(state: XiaohongshuState): XiaohongshuState {
   const next = { ...state, updatedAt: new Date().toISOString() };
-  kvSet(XHS_STATE_KEY, JSON.stringify(next));
+  stateSave.write(JSON.stringify(next));
   return next;
 }
 
@@ -416,7 +462,7 @@ export function createUserXiaohongshuNote(input: XiaohongshuUserPostInput, profi
     source: "user",
     authorId: "user",
     authorName: profile.nickname || "我",
-    title: cleanText(input.title, 80) || clipText(cleanTyped(input.body, 120), 24) || "新的筆記",
+    title: cleanText(input.title, XIAOHONGSHU_TITLE_MAX) || clipText(cleanTyped(input.body, 120), 24) || "新的筆記",
     body: cleanTyped(input.body, 3000),
     coverIcon: (imageAssetIds && imageAssetIds.length > 0) || input.image?.assetId ? "▧" : "✎",
     tone: "ivory",

@@ -40,6 +40,9 @@ import {
   DEFAULT_XIAOHONGSHU_NPC_IDENTITY_GUARD_PROMPT,
   XIAOHONGSHU_NPC_TONE_LINE,
   XIAOHONGSHU_PASSERBY_TONE_LINE,
+  XIAOHONGSHU_TAG_COUNT_MAX,
+  XIAOHONGSHU_TAG_MAX,
+  XIAOHONGSHU_TITLE_MAX,
   DEFAULT_XIAOHONGSHU_NPC_FEED_PROMPT,
   DEFAULT_XIAOHONGSHU_NPC_DM_REPLY_PROMPT,
   DEFAULT_XIAOHONGSHU_NPC_COMMENT_REPLY_PROMPT,
@@ -265,8 +268,8 @@ function parseBoolean(value: unknown): boolean {
 function parseTags(value: unknown): string[] {
   return Array.from(new Set(String(value ?? "")
     .split(/[,，、#\s]+/)
-    .map(tag => cleanText(tag, 18))
-    .filter(Boolean))).slice(0, 6);
+    .map(tag => cleanText(tag, XIAOHONGSHU_TAG_MAX))
+    .filter(Boolean))).slice(0, XIAOHONGSHU_TAG_COUNT_MAX);
 }
 
 function stripFences(text: string): string {
@@ -476,6 +479,7 @@ function appendCharacterThreadToNote(args: {
         .map(comment => makeXiaohongshuNotification({
           type: "comment" as const,
           noteId: note.id,
+          commentId: comment.id,
           actorName: comment.authorName,
           text: comment.text,
           thumbnailText: note.title,
@@ -504,7 +508,7 @@ function parseNoteBlock(
 ): XiaohongshuNote | null {
   const noteId = makeId(type === "video" ? "xhs_video" : "xhs_note");
   const body = cleanMultiline(block.fields["正文"] || block.fields["內容"], 3000);
-  const title = cleanText(block.fields["標題"], 80) || clipText(body, 24);
+  const title = cleanText(block.fields["標題"], XIAOHONGSHU_TITLE_MAX) || clipText(body, 24);
   if (!title && !body) return null;
   const parsedComments = parseBlockComments(block.fields, noteId, source);
   const commentPlan = planXiaohongshuCommentIds(noteId, [], parsedComments);
@@ -723,7 +727,7 @@ export function parseXiaohongshuCharacterActivity(raw: string, allowedNoteIds: s
   const post = postBlock
     ? {
         type: postType,
-        title: cleanText(postBlock.fields["標題"], 80),
+        title: cleanText(postBlock.fields["標題"], XIAOHONGSHU_TITLE_MAX),
         body: cleanMultiline(postBlock.fields["正文"] ?? postBlock.fields["內容"], 3000),
         coverIcon: cleanText(postBlock.fields["圖示"], 8) || (postType === "video" ? "▶" : "✦"),
         tags: parseTags(postBlock.fields["標籤"] ?? postBlock.fields["TAG"]),
@@ -1150,7 +1154,7 @@ export function formatXiaohongshuDmContext(input: {
       "",
       "#對方看到的筆記",
       `[作者]${cleanText(input.note.authorName, 80)}`,
-      `[標題]${cleanText(input.note.title, 80)}`,
+      `[標題]${cleanText(input.note.title, XIAOHONGSHU_TITLE_MAX)}`,
       `[正文]${cleanMultiline(input.note.body, 300)}`,
       ...(input.note.imageDescription ? [`[圖片內容]${cleanText(input.note.imageDescription, 120)}`] : []),
     ] : []),
@@ -1728,6 +1732,7 @@ export function applyNpcReaction(note: XiaohongshuNote, reaction: ParsedXiaohong
     ...comments.map(comment => makeXiaohongshuNotification({
       type: "comment" as const,
       noteId: note.id,
+      commentId: comment.id,
       actorName: comment.authorName,
       text: comment.text,
       thumbnailText: note.title,
@@ -1810,6 +1815,7 @@ export function applyCharacterReaction(note: XiaohongshuNote, character: Charact
     comment.text ? makeXiaohongshuNotification({
       type: "comment",
       noteId: note.id,
+      commentId: comment.id,
       actorName: displayName,
       text: comment.text,
       thumbnailText: note.title,
@@ -1848,6 +1854,7 @@ export function applyNpcCommentReply(note: XiaohongshuNote, reaction: ParsedXiao
   const notifications = shouldNotifyUser ? comments.map(comment => makeXiaohongshuNotification({
     type: "comment" as const,
     noteId: note.id,
+    commentId: comment.id,
     actorName: comment.authorName,
     text: comment.text,
     thumbnailText: note.title,
@@ -1942,6 +1949,7 @@ export function applyCharacterCommentReply(note: XiaohongshuNote, character: Cha
     comment.text ? makeXiaohongshuNotification({
       type: "comment",
       noteId: note.id,
+      commentId: comment.id,
       actorName: displayName,
       text: comment.text,
       thumbnailText: note.title,
@@ -2027,6 +2035,7 @@ export function applyCharacterActivityComment(args: {
     makeXiaohongshuNotification({
       type: "comment" as const,
       noteId: note.id,
+      commentId: mainComment.id,
       actorName: displayName,
       text,
       thumbnailText: note.title,
@@ -2084,6 +2093,7 @@ export function applyCharacterMentionReply(note: XiaohongshuNote, character: Cha
     comment.text ? makeXiaohongshuNotification({
       type: "comment",
       noteId: note.id,
+      commentId: comment.id,
       actorName: displayName,
       text: comment.text,
       thumbnailText: note.title,

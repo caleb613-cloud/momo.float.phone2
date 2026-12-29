@@ -1,6 +1,6 @@
 // lib/xiaohongshu-merge.ts — 小紅書生成要等很久，等的時候她照樣會按讚、刪筆記、改設定。
 // 生成的結果不能拿「開始那一刻」的整份狀態存回去，只能把這次新增的東西加到最新的狀態上。
-import type { XiaohongshuComment, XiaohongshuNote, XiaohongshuState } from "./xiaohongshu-types";
+import type { XiaohongshuComment, XiaohongshuNote, XiaohongshuNotification, XiaohongshuState } from "./xiaohongshu-types";
 
 function addMissing(existing: string[], base: string[], next: string[]): string[] {
   const added = next.filter(name => !base.includes(name) && !existing.includes(name));
@@ -42,13 +42,16 @@ function addComments(base: XiaohongshuComment[], next: XiaohongshuComment[], lat
     kept.set(id, placed);
     added.push(placed);
   }
-  return { added, dropped, skipped: dropped.length + repeated };
+  return { added, dropped, renamed, skipped: dropped.length + repeated };
 }
 
-function mergeNote(base: XiaohongshuNote, next: XiaohongshuNote, latest: XiaohongshuNote, dropped: XiaohongshuComment[]): XiaohongshuNote {
+const commentKey = (noteId: string, commentId: string) => JSON.stringify([noteId, commentId]);
+
+function mergeNote(base: XiaohongshuNote, next: XiaohongshuNote, latest: XiaohongshuNote, dropped: Set<string>, renamed: Map<string, string>): XiaohongshuNote {
   if (base === next) return latest;
   const comments = addComments(base.comments, next.comments, latest.comments);
-  dropped.push(...comments.dropped);
+  for (const comment of comments.dropped) dropped.add(commentKey(latest.id, comment.id));
+  for (const [from, to] of comments.renamed) renamed.set(commentKey(latest.id, from), to);
   const likedByCharacterIds = unionIds(latest.likedByCharacterIds, next.likedByCharacterIds);
   const savedByCharacterIds = unionIds(latest.savedByCharacterIds, next.savedByCharacterIds);
   return {
@@ -75,14 +78,21 @@ export function mergeXiaohongshuGenerated(base: XiaohongshuState, next: Xiaohong
   const accountKey = (account: { type: string; id: string }) => `${account.type}:${account.id}`;
   const followers = new Set([...base.socialGraph.followers, ...latest.socialGraph.followers].map(accountKey));
   const newFollowers = next.socialGraph.followers.filter(account => !followers.has(accountKey(account)));
-  const dropped: XiaohongshuComment[] = [];
+  const dropped = new Set<string>();
+  const renamed = new Map<string, string>();
   const notes = latest.notes.map(note => {
     const before = baseNotes.get(note.id);
     const after = nextNotes.get(note.id);
-    return before && after ? mergeNote(before, after, note, dropped) : note;
+    return before && after ? mergeNote(before, after, note, dropped, renamed) : note;
   });
-  // 沒收的回覆，它的通知也不留
-  const unwanted = new Set(dropped.map(comment => JSON.stringify([comment.noteId, comment.authorName, comment.text])));
+  // 沒收的回覆，它的通知也不留；留言換了編號，通知跟著換
+  const placeNotice = (notice: XiaohongshuNotification): XiaohongshuNotification[] => {
+    if (!notice.noteId || !notice.commentId) return [notice];
+    const key = commentKey(notice.noteId, notice.commentId);
+    if (dropped.has(key)) return [];
+    const commentId = renamed.get(key);
+    return [commentId ? { ...notice, commentId } : notice];
+  };
   return {
     ...latest,
     notes: [
@@ -90,8 +100,7 @@ export function mergeXiaohongshuGenerated(base: XiaohongshuState, next: Xiaohong
       ...notes,
     ],
     notifications: [
-      ...next.notifications.filter(notice => !baseNotices.has(notice.id) && !(notice.noteId && deleted.has(notice.noteId))
-        && !(notice.type === "comment" && unwanted.has(JSON.stringify([notice.noteId, notice.actorName, notice.text])))),
+      ...next.notifications.filter(notice => !baseNotices.has(notice.id) && !(notice.noteId && deleted.has(notice.noteId))).flatMap(placeNotice),
       ...latest.notifications,
     ],
     ...(newFollowers.length > 0 ? {

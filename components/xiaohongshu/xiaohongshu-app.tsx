@@ -66,7 +66,9 @@ import {
   makeXiaohongshuNpcId,
   makeXiaohongshuComment,
   makeXiaohongshuNotification,
+  readXiaohongshuDraftLimits,
   saveXiaohongshuState,
+  splitXiaohongshuTags,
 } from "@/lib/xiaohongshu-storage";
 import {
   deleteXiaohongshuProjectionEventForComment,
@@ -820,6 +822,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     image: {},
   });
   const [tagInput, setTagInput] = useState("");
+  const draftLimits = readXiaohongshuDraftLimits(draft.title, tagInput);
+  const cannotPublish = busy !== "idle" || (!draft.title.trim() && !draft.body.trim()) || draftLimits.over;
   const fileRef = useRef<HTMLInputElement | null>(null);
   const profileCoverFileRef = useRef<HTMLInputElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
@@ -1780,12 +1784,12 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }
 
   async function handlePublish() {
-    if (busy !== "idle" || (!draft.title.trim() && !draft.body.trim())) return;
+    if (cannotPublish) return;
     setBusy("publish");
     clearErrorState();
     let published = false;
     try {
-      const userNote = createUserXiaohongshuNote({ ...draft, tags: tagInput.split(/[,，、#\s]+/).filter(Boolean) }, state.profile);
+      const userNote = createUserXiaohongshuNote({ ...draft, tags: splitXiaohongshuTags(tagInput) }, state.profile);
       const current = saveXiaohongshuState({
         ...state,
         notes: [userNote, ...state.notes],
@@ -2176,9 +2180,10 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     const deletedCommentIdsForEvents = sourceNote ? collectCommentThreadIds(sourceNote.comments, comment.id) : new Set([comment.id]);
     deletedCommentIdsForEvents.forEach(id => deleteXiaohongshuProjectionEventForComment(id));
     setState((current) => {
+      let deletedCommentIds = new Set([comment.id]);
       const notes = current.notes.map((note) => {
         if (note.id !== comment.noteId) return note;
-        const deletedCommentIds = collectCommentThreadIds(note.comments, comment.id);
+        deletedCommentIds = collectCommentThreadIds(note.comments, comment.id);
         const comments = note.comments.filter(item => !deletedCommentIds.has(item.id));
         return {
           ...note,
@@ -2191,6 +2196,9 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       return saveXiaohongshuState({
         ...current,
         notes,
+        // 舊通知沒有留言編號，不猜，留著
+        notifications: current.notifications.filter(notice => notice.type !== "comment" || notice.noteId !== comment.noteId
+          || !notice.commentId || !deletedCommentIds.has(notice.commentId)),
         userInteractions: {
           ...current.userInteractions,
           commentedNoteIds: targetNote && noteHasUserComment(targetNote)
@@ -3374,6 +3382,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                   value={draft.title}
                   onChange={event => setDraft(prev => ({ ...prev, title: event.target.value }))}
                 />
+                {draftLimits.title ? <p className="menu-desc" role="status">{draftLimits.title}</p> : null}
                 <textarea
                   className="xhs-publish-body-input"
                   placeholder="新增正文，和大家分享你的見聞..."
@@ -3388,8 +3397,9 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                     placeholder="新增標籤，用空格或逗號分隔"
                   />
                 </div>
+                {draftLimits.tags ? <p className="menu-desc" role="status">{draftLimits.tags}</p> : null}
                 <div className="xhs-publish-actions">
-                  <button type="button" className="xhs-publish-submit-btn" onClick={handlePublish} disabled={busy !== "idle" || (!draft.title.trim() && !draft.body.trim())}>
+                  <button type="button" className="xhs-publish-submit-btn" onClick={handlePublish} disabled={cannotPublish}>
                     {busy === "publish" ? <Loader2 className="cp-spin" size={18} /> : <Send size={18} />}
                     發布筆記
                   </button>
