@@ -302,3 +302,24 @@ test("要展開不存在的工具集：講明沒有，再要一次就停，不�
     assert.equal(sent.length, 2);
     assert.match(JSON.stringify(sent[1].messages), /沒有「不存在」這個工具集/);
 });
+
+const askMissing = (...names: string[]) => sse({ content: names.map((name) => `["${name}" 獲取指令:${name}]`).join("\n") });
+const roleNotes = (messages: unknown) => ["不存在甲", "不存在乙"].filter((name) => JSON.stringify(messages).includes(`沒有「${name}」這個工具集`));
+
+test("一次要兩個不存在的工具集：兩個都講沒有，讓它回答一次", async () => {
+    const s = await fresh();
+    replies.push(askMissing("不存在甲", "不存在乙"), sse({ content: "這兩個我都沒有，換個說法試試。" }));
+    await s.sendMascotMessage({ text: "幫我看看", context });
+    replies.length = 0;
+    assert.equal(sent.length, 2);
+    assert.deepEqual(roleNotes(sent[1].messages), ["不存在甲", "不存在乙"]);
+    assert.match(all(s), /換個說法試試/);
+});
+
+test("每輪都要兩個不存在的工具集：第二輪就停", async () => {
+    const s = await fresh();
+    for (let i = 0; i < 8; i += 1) replies.push(askMissing("不存在甲", "不存在乙"));
+    await s.sendMascotMessage({ text: "幫我看看", context });
+    replies.length = 0;
+    assert.equal(sent.length, 2);
+});

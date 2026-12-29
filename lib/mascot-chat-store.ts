@@ -662,7 +662,7 @@ export async function generateMascotReply({
     let done = 0;
     let failed = 0;
     let hitLimit = false;
-    let unknownFetches = 0;
+    let unknownFetchRounds = 0; // 要過不存在工具集的輪數，一輪要幾個都算一次
     try {
         for (let round = 0; round < MAX_ROUNDS; round += 1) {
             if (abortRequested) break;
@@ -750,11 +750,11 @@ export async function generateMascotReply({
             publishMessages(workingMessages);
 
             if (response.toolFetches.length > 0) {
+                if (response.toolFetches.some((fetch) => !findPackageByLabel(fetch.name))) unknownFetchRounds += 1;
                 for (const fetch of response.toolFetches) {
                     const pkg = findPackageByLabel(fetch.name);
                     if (!pkg) {
                         // 不留結果的話，下一輪會把同一份內容原樣再送一次
-                        unknownFetches += 1;
                         workingMessages = normalizeMessages([...workingMessages, {
                             role: "tool", text: `沒有「${fetch.name}」這個工具集`, hidden: false, displayText: `沒有「${fetch.name}」這個工具集`,
                             toolName: `展開${fetch.name}`, toolDisplayName: `展開${fetch.name}`, toolSuccess: false,
@@ -864,7 +864,7 @@ export async function generateMascotReply({
 
             if (response.toolFetches.length === 0 && response.toolCalls.length === 0) break;
             // 說過沒有還一直要：不再問下去
-            if (unknownFetches > 1 && response.toolCalls.length === 0 && response.toolFetches.every((fetch) => !findPackageByLabel(fetch.name))) break;
+            if (unknownFetchRounds > 1 && response.toolCalls.length === 0 && response.toolFetches.every((fetch) => !findPackageByLabel(fetch.name))) break;
             hitLimit = round === MAX_ROUNDS - 1;
         }
 
