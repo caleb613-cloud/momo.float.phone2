@@ -14,6 +14,7 @@ import { loadMemoryConfig } from "./memory-storage";
 import { isShortTermSourceAllowed } from "./memory-types";
 import { loadBindingConfig, loadWorldBooks, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
 import { worldBookMatcher } from "./llm-prompt-assembler";
+import { clipTail, clipText } from "./clip-text";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { chainForPlace } from "./worldbook-chain";
 import { filterActiveWorldBooks } from "./worldbook-groups";
@@ -34,6 +35,11 @@ export function formatUserIdentityLines(identity: UserIdentity | null | undefine
 
 /** 「哪些內容會記住」的私聊開關：關掉時，別的 App 都不自己去讀私聊（正在聊的那個聊天室不受影響） */
 export const privateChatShared = (): boolean => isShortTermSourceAllowed(loadMemoryConfig().shortTermAllowedSources, "chat");
+
+const TAIL = 40;
+/** 太長的一則留開頭和結尾：只留開頭的話，後面接的「才怪」「我是說笑的」不見，意思就反過來 */
+const shorten = (text: string, max: number): string => text.length <= max ? text
+    : max <= TAIL * 2 ? clipText(text, max) : `${clipText(text, max - TAIL - 2)}……${clipTail(text, TAIL)}`;
 
 /**
  * 最近的私聊給別的 App 讀的樣子（時光信、脆、夢境、攻略本共用一份，不各寫各的）：
@@ -57,7 +63,7 @@ export function recentPrivateChat(characterId: string, names: { char: string; us
             const body = withActorName(directMessageBody(msg), nameOf(role)).replace(/\s+/g, " ").trim();
             if (!body) continue;
             const place = isReadingDiscussMessage(msg) ? `（一起讀《${getReadingBookTitle(msg)}》時）` : "";
-            out.push({ role, text: withDeliveryNote(msg, `${nameOf(role)}${place}：${quoteHead(msg, nameOf)}${body.slice(0, maxChars)}`).replace(/\n/g, "") });
+            out.push({ role, text: withDeliveryNote(msg, `${nameOf(role)}${place}：${quoteHead(msg, nameOf)}${shorten(body, maxChars)}`).replace(/\n/g, "") });
         }
         return out.reverse();
     } catch {

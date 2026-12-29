@@ -44,6 +44,8 @@ const AUTH_KEY = "float_threads_auth_v1";
 const POSTS_KEY = "float_threads_posts_v1";
 /** 快取的貼文是哪個帳號的："id:編號"；舊資料只有名稱（名稱裡不會有冒號） */
 const POSTS_OWNER_KEY = "float_threads_posts_owner_v1";
+/** 看不出是誰的快取；帳號名稱裡不會有問號 */
+const UNKNOWN_OWNER = "?";
 const REPLIES_KEY = "float_threads_replies_v1";
 /** 每篇貼文最多保留幾則角色回覆 */
 const MAX_REPLIES_PER_POST = 20;
@@ -180,6 +182,9 @@ export async function connectThreads(token: string): Promise<ThreadsAuth> {
     kvRemove(POSTS_OWNER_KEY);
   } else if (owner) {
     kvSet(POSTS_OWNER_KEY, ownerTag(auth));
+  } else if (kvGet(POSTS_KEY)) {
+    // 很久以前中斷連結留下的，看不出是誰的：不當成這個帳號的（存著的不刪，抓到新的才換掉）
+    kvSet(POSTS_OWNER_KEY, UNKNOWN_OWNER);
   }
   saveThreadsAuth(auth);
   tagThreadsReplies(auth);

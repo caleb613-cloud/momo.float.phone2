@@ -14,7 +14,7 @@ const tick = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise<vo
 function phone() {
     const data: Record<string, Map<string, Any>> = { sessions: new Map(), messages: new Map(), config: new Map() };
     const box = new Map<string, string>(), locks = new Set<string>(), windows = new Set<EventTarget>();
-    const fault: { write?: (table: string) => boolean; read?: boolean } = {};
+    const fault: { write?: (table: string) => boolean; read?: boolean; /** messages 讀出來之後先等一下再交出去 */ slow?: Promise<void> } = {};
     class Table {
         constructor(readonly name: string) {}
         async toArray() { if (fault.read) throw new Error("讀不到"); return [...data[this.name].values()].map(row => structuredClone(row)); }
@@ -23,7 +23,7 @@ function phone() {
         async bulkDelete(ids: string[]) { if (fault.write?.(this.name)) throw new Error("忙碌"); for (const id of ids) data[this.name].delete(id); }
         async clear() { data[this.name].clear(); }
         where(field: string) {
-            const pick = (match: (value: string) => boolean) => ({ toArray: async () => (await this.toArray()).filter(row => match(row[field])) });
+            const pick = (match: (value: string) => boolean) => ({ toArray: async () => { const rows = (await this.toArray()).filter(row => match(row[field])); if (field === "sessionId" && fault.slow) await fault.slow; return rows; } });
             return { equals: (value: string) => pick(v => v === value), anyOf: (values: string[]) => pick(v => values.includes(v)) };
         }
     }
@@ -187,4 +187,51 @@ test("視窗：寫清楚是誰、哪一章、幾則；內容變了要再按一�
     assert.equal(p.data.messages.size, 7); assert.match(whole.text(), /3 章共 7 則/); assert.match(whole.text(), /再按一次/);
     one.writing.beginVnReply(`${sid}:2`); whole.box().onConfirm(); await whole.wait(); assert.match(whole.box().message, /寫完才能刪/); assert.equal(p.data.messages.size, 7); one.writing.endVnReply(`${sid}:2`);
     single.box().onConfirm(); single.box().onConfirm(); await single.wait(); assert.deepEqual([closed, p.data.messages.size], [1, 5]);
+});
+
+test("刪除視窗開著時，別的分頁改了內文、總結或節拍：舊的確認不刪，要看過新的再按", async () => {
+    for (const change of ["內文", "總結", "節拍"]) for (const whole of [false, true]) {
+        const p = phone(), a = (await p.tab()).vn, sid = await story(a), b = (await p.tab()).vn;
+        const id = whole ? undefined : a.createOrGetVnSession("a").chapters[2].id, seen = await a.readVnDeleteScope("a", id);
+        if (change === "內文") b.editVnMessage(b.loadVnMessagesForChapter(sid, 2)[0].id, "改口了");
+        if (change === "總結") { b.archiveChapter(sid, 2); b.updateChapterSummary(sid, 2, "剛整理好"); }
+        if (change === "節拍") b.updateChapterBeats(sid, 2, [{ id: "n", title: "新轉折" }]);
+        await tick();
+        const now = await a.readVnDeleteScope("a", id);
+        assert.equal(a.deleteVnScope(seen), false, change);
+        assert.equal(a.deleteVnScope(now), true, change);
+    }
+});
+
+test("舊分頁沒看過後來開了又刪的章：再開新章不重用編號，寫的字重開還在", async () => {
+    const p = phone(), a = (await p.tab()).vn, sid = await story(a), b = (await p.tab()).vn;
+    a.archiveChapter(sid, 2); const extra = a.startNewChapter(sid, "第四章"); await tick();
+    await remove(a, "a", 3);
+    const made = b.startNewChapter(sid, "第四章"); assert.ok(made.index > extra.index);
+    await say(b, sid, made.index, "我回來了"); await tick();
+    assert.deepEqual((await p.tab()).vn.loadVnMessagesForChapter(sid, made.index).map((m: Any) => m.rawContent), ["我回來了"]);
+});
+
+test("讀刪除範圍讀得慢：這段時間新寫的、改過的、刪掉的，都不會被剛讀到的舊資料蓋掉", async () => {
+    const p = phone(), { vn } = await p.tab(), sid = await story(vn), [head, tail] = vn.loadVnMessagesForChapter(sid, 2);
+    let go = () => {}; p.fault.slow = new Promise(done => { go = done; });
+    const reading = vn.readVnDeleteScope("a"); await tick();
+    await say(vn, sid, 2, "後補"); vn.editVnMessage(head.id, "改過"); vn.deleteVnMessage(tail.id); await tick();
+    go(); p.fault.slow = undefined;
+    assert.equal((await reading).messages, 6);
+    assert.deepEqual(vn.loadVnMessagesForChapter(sid, 2).map((m: Any) => m.rawContent), ["改過", "後補"]);
+    vn.editVnMessage(head.id, "再改"); await tick();
+    assert.deepEqual((await p.tab()).vn.loadVnMessagesForChapter(sid, 2).map((m: Any) => m.rawContent), ["再改", "後補"]);
+});
+
+test("空間滿了記不下刪除：別的分頁後來刪的照樣看得到；有空間後兩邊刪的都留著", () => {
+    const box = new Map<string, string>(); let full = true;
+    const localStorage = { getItem: (key: string) => box.get(key) ?? null, setItem: (key: string, value: string) => { if (full) throw new Error("滿了"); box.set(key, value); } };
+    const page = () => mountFile("lib/vn-deleted.ts", "readVnDeleted", { "./durable-table": { RESCUE_PREFIX: "r:" } }, { window: { localStorage } }).out as Any;
+    const a = page(), b = page();
+    a.markVnDeleted(["甲"], []); full = false; b.markVnDeleted(["乙"], [{ id: "c", sessionId: "丁", index: 1 }]);
+    assert.deepEqual(a.readVnDeleted().sessions.sort(), ["乙", "甲"].sort());
+    assert.equal(a.readVnDeleted(), a.readVnDeleted(), "沒變就是同一個物件");
+    a.markVnDeleted(["丙"], []);
+    assert.deepEqual([b.readVnDeleted().sessions.sort(), b.readVnDeleted().chapters.length], [["甲", "乙", "丙"].sort(), 1]);
 });
