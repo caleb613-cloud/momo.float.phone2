@@ -15,7 +15,7 @@ import * as settings from "../../lib/settings-storage";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { generateGroupOfflineChatCompletion, generateGroupRawCompletion } from "../../lib/group-chat-engine";
 import { previewStoryPromptPayload } from "../../lib/story-engine";
-import { CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES, SHORT_TALK_RULE } from "../../lib/writing-habits";
+import { CALL_TALK_RULES, CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES, SHORT_TALK_RULE } from "../../lib/writing-habits";
 import { CONFLICT_ANCHOR_LINE } from "../../lib/persona-anchor";
 import { STORY_NOVEL_PROSE_STYLE_SCHEMES, upgradeStoryProsePrompt } from "../../lib/story-storage";
 import { strategyNarrationRules } from "../../lib/strategy-book";
@@ -103,8 +103,8 @@ test("線下和劇情：開頭不重播她的動作和話，切入點也不叫�
 });
 
 test("線上聊天那一份：私聊、主動、通話、群聊、圍觀都送、只送一次；長文和其他 App 沒有；散在別處的同義規則沒有第二份", () => {
-  for (const tags of [["chat", "text"], ["chat", "text", "followup"], ["chat", "text", "proactive_wake"], ["chat", "voice"], ["chat", "video"]]) assert.equal(times(one(tags), CHAT_TALK_RULES), 1, tags.join("/"));
-  for (const tags of [["group_chat", "text"], ["group_chat", "voice"], ["group_chat", "video"], ["group_chat", "spectator"]]) assert.equal(times(group(tags), CHAT_TALK_RULES), 1, tags.join("/"));
+  for (const tags of [["chat", "text"], ["chat", "text", "followup"], ["chat", "text", "proactive_wake"], ["chat", "voice"], ["chat", "video"]]) assert.equal(times(one(tags), /voice|video/.test(tags[1]) ? CALL_TALK_RULES : CHAT_TALK_RULES), 1, tags.join("/"));
+  for (const tags of [["group_chat", "text"], ["group_chat", "voice"], ["group_chat", "video"], ["group_chat", "spectator"]]) assert.equal(times(group(tags), /voice|video/.test(tags[1]) ? CALL_TALK_RULES : CHAT_TALK_RULES), 1, tags.join("/"));
   for (const tags of [...LONG, ["moments", "comment"], ["checkphone"], ["calendar"]]) assert.equal(times(one(tags), CHAT_TALK_RULES), 0, tags.join("/"));
   assert.equal(times(group(["group_chat", "offline"]), CHAT_TALK_RULES), 0);
   for (const text of [one(["chat", "text"]), group(["group_chat", "text"])]) for (const rule of ["禁止習慣性用表態、承諾、宣誓收尾", "客服口吻", "這筆帳我記下了", "不是……而是……", "禁止一律說成昨天"]) assert.equal(times(text, rule), 1, rule);

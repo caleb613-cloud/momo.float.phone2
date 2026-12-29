@@ -6,7 +6,7 @@ import { isShortTermSourceAllowed } from "./memory-types";
 import { loadMemoryConfig } from "./memory-storage";
 import { NO_COPY_RULE, wantsNoCopy } from "./no-copy-rule";
 import { PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
-import { CHAT_TALK_RULES, SHORT_TALK_RULE, wantsShortTalk } from "./writing-habits";
+import { CALL_TALK_RULES, CHAT_TALK_RULES, SHORT_TALK_RULE, wantsShortTalk } from "./writing-habits";
 import { quietFor } from "./rested-text";
 import { restedBlock } from "./rested-topics";
 import { houseProse, houseProseEnabled, houseProseKindForTags, mergeHouseProse } from "./house-prose";
@@ -748,7 +748,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const house = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags) }) : "";
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
-    if (activeTags[0] === "chat" && !activeTags.includes("offline")) blocks.push({ text: CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
+    if (activeTags[0] === "chat" && !activeTags.includes("offline")) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
     if (wantsShortTalk(activeTags)) blocks.push({ text: SHORT_TALK_RULE, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ShortTalk" });
     if (wantsPlainTalk(activeTags)) blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const rested = input.skipRestedTopics ? "" : restedBlock(character.id, resolvedUserName, input.hers ?? (OWN_HISTORY_APPS.has(appId) ? latestOwnWords(history) : []));
@@ -2146,7 +2146,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator"), scenes: scenesForTags(activeTags) }) : "";
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
-    if (activeTags.includes("group_chat") && !activeTags.includes("offline")) blocks.push({ text: CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
+    if (activeTags.includes("group_chat") && !activeTags.includes("offline")) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
     blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 

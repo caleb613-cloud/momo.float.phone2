@@ -84,7 +84,8 @@ export const LEGACY_CHAT_FULL_EXAMPLE = [
   "",
   "我還以為你忙得把我這號人給忘了呢。",
 ].join("\n");
-export const CHAT_FULL_EXAMPLE = [
+/** 上一版：第二句自己用了「居然」，第一句會跟「正在忙」相反，也容易被照抄 */
+export const PREV_CHAT_FULL_EXAMPLE = [
   "## 完整示例（只示範格式；內容、長短和語氣照你自己的人設與當下）",
   "{{statusRegionFullExample}}",
   "剛把手上的事弄完",
@@ -94,6 +95,15 @@ export const CHAT_FULL_EXAMPLE = [
   "{{stickerExample}}",
   "",
   "樓下那家麵店今天居然沒開",
+].join("\n");
+export const CHAT_FULL_EXAMPLE = [
+  "## 完整示例（只示範格式；〈〉裡是說明，禁止照抄；內容、長短和語氣照你自己的人設與當下）",
+  "{{statusRegionFullExample}}",
+  "〈第一則訊息〉",
+  "",
+  "{{stickerExample}}",
+  "",
+  "〈下一則訊息，沒有就不用〉",
 ].join("\n");
 
 // 主動訊息／經期關心／備忘錄裡原本寫死的語氣與戀愛傾向：改成照人設和關係。舊版原文逐字比對，改過的行不動。
@@ -154,6 +164,7 @@ export function adaptFactoryTone(content: string): string {
   if (next.includes(LEGACY_MOMENTS_EXAMPLE)) next = next.replace(LEGACY_MOMENTS_EXAMPLE, () => MOMENTS_EXAMPLE);
   if (next.includes(LEGACY_CHAT_IMMERSION_LINE)) next = next.replace(LEGACY_CHAT_IMMERSION_LINE, () => CHAT_IMMERSION_LINE);
   if (next.includes(LEGACY_CHAT_FULL_EXAMPLE)) next = next.replace(LEGACY_CHAT_FULL_EXAMPLE, () => CHAT_FULL_EXAMPLE);
+  next = swapWholeLines(next, PREV_CHAT_FULL_EXAMPLE, CHAT_FULL_EXAMPLE);
   return next;
 }
 
@@ -361,7 +372,7 @@ export function detectRecentCareNag(history: ChatMessage[] | undefined): { sleep
 export const CHAT_SENSE_RULE = "說的話和理由要符合現實邏輯，禁止編不成立的因果，逗人時也一樣；說錯了被指出來就順著改口，禁止硬拗。對方照做、配合或吐槽，多半是在鬧著玩，禁止當成對方認同，也禁止把自己說過的話算到對方頭上。對方只傳文字時，禁止在話裡或內心寫成看見對方的動作、表情；對方答應的只有剛問的那件，禁止自己擴大。";
 
 /** 使用者作息與「關心要有理由」規則；沒開時間感知時也可單獨附上。 */
-export function buildCareLines(userName: string, rhythm: UserRhythm | null | undefined, history: ChatMessage[] | undefined): string[] {
+export function buildCareLines(userName: string, rhythm: UserRhythm | null | undefined, history: ChatMessage[] | undefined, /** 群聊：說過的是哪幾位 */ speakerOf?: (message: ChatMessage) => string | undefined): string[] {
   const lines: string[] = [];
   if (rhythm?.mode === "regular" && (rhythm.sleepAt || rhythm.wakeAt)) {
     const parts = [rhythm.sleepAt ? `${rhythm.sleepAt} 睡` : "", rhythm.wakeAt ? `${rhythm.wakeAt} 起` : ""].filter(Boolean);
@@ -373,9 +384,16 @@ export function buildCareLines(userName: string, rhythm: UserRhythm | null | und
   }
   lines.push("關心要有理由：對方說累、說沒吃、說很久沒睡時才提；不要照時鐘催睡或照三餐催吃。禁止連續叮嚀同一類事（出門、搭車、帶東西、注意安全、報平安都算），換個說法也不行；禁止一輪列好幾項提醒。整段聊天同一件事最多叮嚀一次、一句，說完就聊別的：對方是大人，會自己處理。只有對方真的不舒服、害怕或遇到麻煩時不受這條限制。");
   lines.push(KNOWN_PLANS_RULE, CHAT_SENSE_RULE, WHO_DOES_WHAT_RULE, HELPER_RULE);
+  const what = (nag: { sleep: boolean; meal: boolean }) => nag.sleep && nag.meal ? "睡覺和吃飯" : nag.sleep ? "睡覺" : nag.meal ? "吃飯" : "";
   const nag = detectRecentCareNag(history);
-  if (nag.sleep || nag.meal) {
-    lines.push(`你最近已經提過${nag.sleep && nag.meal ? "睡覺和吃飯" : nag.sleep ? "睡覺" : "吃飯"}了，這次不要再提。`);
+  if (what(nag) && speakerOf) {
+    // 群聊沒有「你」：寫出是誰說過的，其他人也不用再講一次
+    const recent = (history ?? []).filter(m => m.role === "assistant").slice(-20);
+    const names = [...new Set(recent.map(speakerOf).filter((name): name is string => Boolean(name)))]
+      .filter(name => what(detectRecentCareNag(recent.filter(m => speakerOf(m) === name))));
+    lines.push(`${names.length ? names.join("、") : "群裡的成員"}最近已經提過${what(nag)}了，這次每位成員都不要再提。`);
+  } else if (what(nag)) {
+    lines.push(`你最近已經提過${what(nag)}了，這次不要再提。`);
   }
   return lines;
 }

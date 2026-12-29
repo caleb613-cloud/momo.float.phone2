@@ -7,7 +7,7 @@ import type { PresetConfig } from "./settings-types";
 import { getCheckPhonePromptTags } from "./checkphone-config";
 import { OFFLINE_CONTENT_RULE, OFFLINE_EXAMPLE_SUMMARY, OFFLINE_WRITING_RULES, STORY_TAIL_PLACEMENT_RULE, STORY_XML_FIELDS_RULE } from "./chat-offline-bridge";
 import { CALENDAR_OUTPUT_RULES, CALENDAR_PLAN_LINE, DIARY_BODY_RULE, DIARY_JSON_EXAMPLE, DIARY_JSON_ONLY_RULE, DIARY_KIND_RULE, GROUP_OFFLINE_EXAMPLE, GROUP_VIDEO_CALL_EXAMPLE, GROUP_VOICE_CALL_EXAMPLE, MOMENTS_DM_EXAMPLE } from "./preset-factory-compat";
-import { GROUP_CALL_VOICE_RULE, VIDEO_CALL_MOOD_RULE, VOICE_CALL_MOOD_RULE, GROUP_FORMAT_STRICT_RULE, GROUP_FULL_EXAMPLE, GROUP_LENGTH_RULE, GROUP_NO_ACTION_MARKS_RULE, GROUP_ORDER_VARY_RULE, GROUP_NO_TIME_RULE, GROUP_PAYMENT_REPLY_RULE, GROUP_PERSONA_RULE, GROUP_PHOTO_EXAMPLE, GROUP_REALISTIC_RULE, GROUP_SPECTATOR_ADVANCE_RULE, GROUP_TENSION_RULE, GROUP_TONE_RULE, GROUP_QUESTION_RULE, GROUP_WHO_SPEAKS_RULE, MOMENTS_COMMENT_RELATION_LINE, MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_TONE_RULE } from "./preset-factory-compat";
+import { CALL_EXAMPLE_LINES, GROUP_MIX_SPEAKERS_RULE, GROUP_DRIFT_RULE, GROUP_EACH_OTHER_RULE, GROUP_CALL_VOICE_RULE, VIDEO_CALL_MOOD_RULE, VOICE_CALL_MOOD_RULE, GROUP_FORMAT_STRICT_RULE, GROUP_FULL_EXAMPLE, GROUP_LENGTH_RULE, GROUP_NO_ACTION_MARKS_RULE, GROUP_ORDER_VARY_RULE, GROUP_NO_TIME_RULE, GROUP_PAYMENT_REPLY_RULE, GROUP_PERSONA_RULE, GROUP_PHOTO_EXAMPLE, GROUP_REALISTIC_RULE, GROUP_SPECTATOR_ADVANCE_RULE, GROUP_TENSION_RULE, GROUP_TONE_RULE, GROUP_QUESTION_RULE, GROUP_WHO_SPEAKS_RULE, MOMENTS_COMMENT_RELATION_LINE, MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_TONE_RULE } from "./preset-factory-compat";
 import { NOTES_CONTENT_LINES } from "./no-copy-rule";
 import { ANNOTATION_REACT_RULE, DISCUSS_FOCUS_LINE } from "./reading-mood";
 import { GROUP_MOMENTS_PHOTO_RULE, GROUP_PHOTO_FORMAT, MOMENTS_ACTION_PHOTO_RULE, MOMENTS_PHOTO_RULE, PRIVATE_PHOTO_FORMAT } from "./preset-factory-compat";
@@ -683,8 +683,8 @@ export function createBuiltinPreset(): PresetConfig {
                     "{{chatBilingualInstruction}}",
                     "",
                     "## 輸出示例",
-                    "正確示例（單段，不換行）：今天怎麼想起來給我打電話啦~怎麼了，是不是想我了？",
-                    "錯誤示例（換行拆成兩行，禁止）：今天怎麼想起來給我打電話啦~\\n怎麼了，是不是想我了？",
+                    CALL_EXAMPLE_LINES[0],
+                    CALL_EXAMPLE_LINES[1],
                     "</voice_call_format>",
                 ].join("\n"),
                 injection_position: 0,
@@ -711,8 +711,8 @@ export function createBuiltinPreset(): PresetConfig {
                     "{{chatBilingualInstruction}}",
                     "",
                     "## 輸出示例",
-                    "正確示例（單段，不換行）：今天怎麼想起來給我打電話啦~怎麼了，是不是想我了？",
-                    "錯誤示例（換行拆成兩行，禁止）：今天怎麼想起來給我打電話啦~\\n怎麼了，是不是想我了？",
+                    CALL_EXAMPLE_LINES[0],
+                    CALL_EXAMPLE_LINES[1],
                     "</video_call_format>",
                 ].join("\n"),
                 injection_position: 0,
@@ -1058,13 +1058,13 @@ export function createBuiltinPreset(): PresetConfig {
                     GROUP_NO_TIME_RULE,
                     "",
                     "##核心演繹規則",
-                    "- **順序不可機械化，角色的發言必須穿插回復，嚴禁機械順序發言，每次輸出前必須自檢，否則作廢**",
+                    GROUP_MIX_SPEAKERS_RULE,
                     "A➡️B➡️A➡️C➡️C➡️B ➡️A 優於",
                     "A➡️A➡️B➡️B➡️C➡️C",
                     GROUP_ORDER_VARY_RULE,
                     GROUP_TONE_RULE,
-                    "- 話題自然延伸互動，聊天的主題可能是發散、拓展、非線形的，話題可以隨意穿插，體現群聊中多人互動的思維跳躍性。",
-                    "- 去{{user}}中心化，可以表現出對{{user}}的關注，但不應僅以回應{{user}}為目標，互相之間應該接話、展開話題",
+                    GROUP_DRIFT_RULE,
+                    GROUP_EACH_OTHER_RULE,
                     GROUP_QUESTION_RULE,
                     "",
                     "## 輸出格式",

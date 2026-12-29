@@ -792,7 +792,7 @@ async function buildGroupChatPromptMessages(
     if (!isOfflineMode && !session.isSpectator && activeAppTags.includes("group_chat")) {
         try {
             const user = loadRealWorldSettings().user;
-            careLines = buildCareLines(userName, user.rhythm, history);
+            careLines = buildCareLines(userName, user.rhythm, history, message => members.find(m => m.character.id === message.senderCharacterId)?.character.name ?? message.senderName);
             if (resolvePromptTimeAware(loadChatAppSettings().timeAware)) careLines.unshift(...todayLines({ now, userTimeZone: normalizeTimeZone(user.timeZone) || getSystemTimeZone(), userName, onlyUser: true }));
         } catch { /* 讀不到就略過 */ }
     }

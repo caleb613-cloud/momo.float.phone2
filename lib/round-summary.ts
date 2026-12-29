@@ -13,7 +13,10 @@ const GROUP_FEELING = "在場角色看得出來的感受";
 const REFUSALS = "、對方說過不要或不要再提的事";
 
 /** 三個地方和補提共用的要求。feeling：誰的感受、寫到哪裡 */
-export function roundSummaryDetail(feeling = "{{char}}當下的感受（正文照寫法不寫出來的感受，只寫在這裡）", user = "{{user}}"): string {
+const HIS_FEELING = "{{char}}當下的感受（正文沒寫到的也寫在這裡）";
+/** 上一版：會讓他以為正文不該寫感受 */
+const PREV_HIS_FEELING = "{{char}}當下的感受（正文照寫法不寫出來的感受，只寫在這裡）";
+export function roundSummaryDetail(feeling = HIS_FEELING, user = "{{user}}"): string {
   return `照這一輪的內容寫：平淡的短寫，有事的約 150～400 字。留下發生了什麼、在哪裡、約定和答應的事${REFUSALS}、關鍵的話是誰說的、${feeling}、關係或狀態的變化、還沒完的事。禁止編正文沒有的事，禁止替${user}補想法或感受，禁止把猜測寫成事實，禁止抄寫景和比喻。摘要是另外寫的，正文的篇幅不因此縮短`;
 }
 
@@ -34,6 +37,11 @@ export const LEGACY_ROUND_SUMMARY_RULES: ReadonlyArray<readonly [string, string]
   ["- <{{offlineSummaryTag}}> 中只寫本輪群體互動發生的事，寫成一段共享的事件總結，不要按角色分段，不要總結前文。", GROUP_OFFLINE_SUMMARY_SCOPE_RULE],
   // 上一版（還沒寫她不要的也要記）
   ...[OFFLINE_SUMMARY_RULE, GROUP_OFFLINE_SUMMARY_RULE, STORY_SUMMARY_RULE].map(rule => [rule.split(REFUSALS).join(""), rule] as const),
+  // 上一版（說正文不寫感受）；更早連「不要的也要記」都沒有
+  ...[OFFLINE_SUMMARY_RULE, STORY_SUMMARY_RULE].map(rule => rule.split(HIS_FEELING).join(PREV_HIS_FEELING)).flatMap((old, i) => {
+    const rule = [OFFLINE_SUMMARY_RULE, STORY_SUMMARY_RULE][i];
+    return [[old, rule], [old.split(REFUSALS).join(""), rule]] as const;
+  }),
 ];
 
 /** who：標示用的名單；to：確定是誰、可以分送的名字（認不清的不在裡面） */

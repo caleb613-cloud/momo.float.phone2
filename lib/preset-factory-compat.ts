@@ -52,6 +52,13 @@ export const GROUP_FORMAT_STRICT_RULE = "- 下面的輸出項目可以自由選�
 export const GROUP_PAYMENT_REPLY_RULE = "- {{user}}或角色發出轉賬、紅包或代付請求後，要適時用對應的領取或退回指令回應。";
 export const GROUP_NO_TIME_RULE = "- 不要輸出時間，系統會自動顯示。";
 /** 上一版出廠原文：逐字相同才換新 */
+const PREV_GROUP_MIX_SPEAKERS_RULE = "- **順序不可機械化，角色的發言必須穿插回復，嚴禁機械順序發言，每次輸出前必須自檢，否則作廢**";
+export const GROUP_MIX_SPEAKERS_RULE = "- **順序不可機械化，角色的發言必須穿插回復，嚴禁機械順序發言；每次輸出前必須在心裡自檢，不合就重排**（這一輪只有一個人說話時不適用）";
+const PREV_GROUP_DRIFT_RULE = "- 話題自然延伸互動，聊天的主題可能是發散、拓展、非線形的，話題可以隨意穿插，體現群聊中多人互動的思維跳躍性。";
+export const GROUP_DRIFT_RULE = `${PREV_GROUP_DRIFT_RULE}一句就答得完的問題或邀約除外，答了就好。`;
+const PREV_GROUP_EACH_OTHER_RULE = "- 去{{user}}中心化，可以表現出對{{user}}的關注，但不應僅以回應{{user}}為目標，互相之間應該接話、展開話題";
+export const GROUP_EACH_OTHER_RULE = `${PREV_GROUP_EACH_OTHER_RULE}；真的有話接才接`;
+/** 上一版出廠原文：逐字相同才換新 */
 const PREV_GROUP_TONE_RULE = "- 口語化、可以碎片化；幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗";
 const PREV2_GROUP_TONE_RULE = `${PREV_GROUP_TONE_RULE}；禁止先肯定、打分數、捧場，或用「收下了」「記在心裡了」這類簽收的話開頭，直接說各自的感受、喜好或意見，真心欣賞照個性說；禁止習慣性用表態、承諾、宣誓收尾`;
 /** 不先捧場、不宣誓收尾收進 lib/writing-habits.ts 的 CHAT_TALK_RULES */
@@ -60,6 +67,9 @@ export const GROUP_TONE_RULE = PREV_GROUP_TONE_RULE;
 const CALL_OWN_REACTION = "；禁止先肯定、打分數、捧場或用簽收的話開頭，直接說自己的感受或意見";
 export const VOICE_CALL_MOOD_RULE = "- 必須符合 {{char}} 當下的心情、所處時段和情境";
 export const VIDEO_CALL_MOOD_RULE = "- 必須符合 {{char}} 當下的心情、所處場景和視訊通話情境";
+/** 上一版：不管什麼個性都是同一種撒嬌口氣，還是大陸句式 */
+const PREV_CALL_EXAMPLE_LINES = ["正確示例（單段，不換行）：今天怎麼想起來給我打電話啦~怎麼了，是不是想我了？", "錯誤示例（換行拆成兩行，禁止）：今天怎麼想起來給我打電話啦~\\n怎麼了，是不是想我了？"];
+export const CALL_EXAMPLE_LINES = ["正確示例（單段，不換行；〈〉裡是說明，禁止照抄）：〈說出口的話，一段講完〉", "錯誤示例（換行拆成兩行，禁止）：〈第一句〉\\n〈第二句〉"];
 const PREV_VOICE_CALL_MOOD_RULE = VOICE_CALL_MOOD_RULE + CALL_OWN_REACTION;
 const PREV_VIDEO_CALL_MOOD_RULE = VIDEO_CALL_MOOD_RULE + CALL_OWN_REACTION;
 export const GROUP_CALL_VOICE_RULE = "- 每個角色的語氣、資訊邊界和情緒都必須符合自己的 <member name> 內容；不要讓角色知道自己不該知道的資訊。";
@@ -161,7 +171,8 @@ export const LEGACY_MOMENTS_DM_EXAMPLE = [
 
 // ── 群語音、群視訊、群聊線下的示例：名字改 A、B，模型不再照抄成員以外的名字 ──────────
 const EXAMPLE_NAMES_NOTE = "（以下名字僅為格式示意，請用實際成員名）";
-export const GROUP_VOICE_CALL_EXAMPLE = [
+/** 上一版：每位成員都被帶成同一種熱絡口氣 */
+const PREV_GROUP_VOICE_CALL_EXAMPLE = [
     `## 正確示例${EXAMPLE_NAMES_NOTE}`,
     "[A]: 今天怎麼想起來給群裡打電話啦~怎麼了，是不是想我們了？",
     "",
@@ -172,7 +183,7 @@ export const GROUP_VOICE_CALL_EXAMPLE = [
     "## 錯誤示例",
     "[A]: 今天怎麼想起來給群裡打電話啦~\\n怎麼了，是不是想我們了？",
 ].join("\n");
-export const GROUP_VIDEO_CALL_EXAMPLE = [
+const PREV_GROUP_VIDEO_CALL_EXAMPLE = [
     `## 正確示例${EXAMPLE_NAMES_NOTE}`,
     "[A]: 今天怎麼想起來給群裡打視訊啦~怎麼了，是不是想我們了？",
     "",
@@ -183,10 +194,29 @@ export const GROUP_VIDEO_CALL_EXAMPLE = [
     "## 錯誤示例",
     "[A]: 今天怎麼想起來給群裡打視訊啦~\\n怎麼了，是不是想我們了？",
 ].join("\n");
-export const GROUP_OFFLINE_EXAMPLE = [
+/** 語音、視訊同一份：只示範格式，不留口氣 */
+export const GROUP_VOICE_CALL_EXAMPLE = [
+    `## 正確示例${EXAMPLE_NAMES_NOTE}（〈〉裡是說明，禁止照抄）`,
+    "[A]: 〈A 說出口的話，一段講完〉",
+    "",
+    "[B]: 〈B 接的話〉",
+    "",
+    "[A]: 〈A 再接一次〉",
+    "",
+    "## 錯誤示例",
+    "[A]: 〈第一句〉\\n〈第二句〉",
+].join("\n");
+export const GROUP_VIDEO_CALL_EXAMPLE = GROUP_VOICE_CALL_EXAMPLE;
+/** 上一版：示範了替人解說心事和「氣氛安靜下來」這類內建禁止的寫法 */
+const PREV_GROUP_OFFLINE_EXAMPLE = [
     `## 輸出示例${EXAMPLE_NAMES_NOTE}`,
     "<content>走廊盡頭的燈閃了一下，B 先停住腳步，像是終於忍不住，把剛才在群裡壓下去的那句話低聲問了出來。A 原本跟在後面，聽見這句後只是抬了抬眼，沒有立刻插話。氣氛一下子安靜下來，注意力自然落回了{{user}}身上。</content>",
     "<{{offlineSummaryTag}}>B 在線下追問群裡沒說透的話題，A 暫時旁觀，氣氛變得緊張。</{{offlineSummaryTag}}>",
+].join("\n");
+export const GROUP_OFFLINE_EXAMPLE = [
+    `## 輸出示例${EXAMPLE_NAMES_NOTE}（只示範格式；〈〉裡是說明，禁止照抄）`,
+    "<content>〈這一輪的正文：A、B 的動作、對白和場景，分成幾個段落，篇幅照上面的要求〉</content>",
+    "<{{offlineSummaryTag}}>〈這一輪發生了什麼，照上面摘要的寫法〉</{{offlineSummaryTag}}>",
 ].join("\n");
 
 /** 舊版出廠原文（必須逐字不變，用來比對）→ 新原文；null 表示整行拿掉 */
@@ -204,6 +234,12 @@ const LEGACY_GROUP_RULES: ReadonlyArray<readonly [string, string | null]> = [
     ["- 輕鬆、幽默、有趣、有梗，碎片化、口語化", GROUP_TONE_RULE],
     [PREV_GROUP_TENSION_RULE, GROUP_TENSION_RULE],
     [PREV_GROUP_LENGTH_RULE, GROUP_LENGTH_RULE],
+    [PREV_GROUP_MIX_SPEAKERS_RULE, GROUP_MIX_SPEAKERS_RULE],
+    [PREV_GROUP_DRIFT_RULE, GROUP_DRIFT_RULE],
+    [PREV_GROUP_EACH_OTHER_RULE, GROUP_EACH_OTHER_RULE],
+    [PREV_GROUP_VOICE_CALL_EXAMPLE, GROUP_VOICE_CALL_EXAMPLE],
+    [PREV_GROUP_VIDEO_CALL_EXAMPLE, GROUP_VIDEO_CALL_EXAMPLE],
+    [PREV_GROUP_OFFLINE_EXAMPLE, GROUP_OFFLINE_EXAMPLE],
     [PREV_GROUP_REALISTIC_RULE, GROUP_REALISTIC_RULE],
     [PREV2_GROUP_TONE_RULE, GROUP_TONE_RULE],
     [PREV2_GROUP_CALL_VOICE_RULE, GROUP_CALL_VOICE_RULE],
@@ -399,6 +435,8 @@ const LEGACY_VOICE_LINES: ReadonlyMap<string, string> = new Map([
 const CALL_MOOD_RULES: ReadonlyArray<readonly [string, string]> = [
     [PREV_VOICE_CALL_MOOD_RULE, VOICE_CALL_MOOD_RULE],
     [PREV_VIDEO_CALL_MOOD_RULE, VIDEO_CALL_MOOD_RULE],
+    [PREV_CALL_EXAMPLE_LINES[0], CALL_EXAMPLE_LINES[0]],
+    [PREV_CALL_EXAMPLE_LINES[1], CALL_EXAMPLE_LINES[1]],
 ];
 /** 語音條、通話的說明：整行仍是舊出廠原文才換；改過的行不動 */
 export function adaptVoiceFactoryText(content: string): string {
