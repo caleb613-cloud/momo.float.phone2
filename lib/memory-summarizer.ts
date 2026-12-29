@@ -12,11 +12,13 @@ import { memoryPeopleSection } from "./memory-people";
 import { userPronouns } from "./user-pronouns";
 import { addUnproven, asStory, checkProof, onlyFromStory, ownPart, proofCode, proofSection, sameScript, type ProofContext, type UnprovenMemory } from "./memory-proof";
 import type { MemoryEntry } from "./memory-types";
+import { newDetails, repeatClash } from "./memory-repeat";
+import { hopeStateOf } from "./memory-rooms";
 import { isAnotherTime, memoryEventDateKey, resolveItemDate } from "./memory-event-time";
 import { isUserMemory } from "./memory-patch";
 import { filterActiveWorldBooks } from "./worldbook-groups";
 import { DEFAULT_SUMMARIZATION_PROMPT, MEMORY_CATEGORIES } from "./memory-types";
-import { extractJson, findDuplicate, mergeDuplicateInto, normalizeForDedup, countUnreadableItems, splitLongItems, parseSummaryItems, pickRelatedForSummary, type SummaryItem } from "./memory-scoring";
+import { MEMORY_ITEM_MAX_CHARS, extractJson, findDuplicate, mergeDuplicateInto, normalizeForDedup, countUnreadableItems, splitLongItems, parseSummaryItems, pickRelatedForSummary, type SummaryItem } from "./memory-scoring";
 import {
     loadMemoryConfig,
     loadMemoryEntries,
@@ -57,13 +59,15 @@ import { markMemoryBusy, unmarkMemoryBusy, withTabLock } from "./memory-busy";
 import { chunkSummaryEvents, decideWatermarkAdvance, laterTimestamp } from "./memory-summary-status";
 import { annotateRelativeDays, buildSummaryTimeGuide, summaryDateKeys, zonedDateKey } from "./memory-time-anchor";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
-import { buildTextMergeRecord, findTextNearDuplicate, saveTextMergeRecords, type TextMergeRecord } from "./memory-text-dedupe";
+import { buildTextMergeRecord, findTextNearDuplicate, removeTextMergeRecord, saveTextMergeRecords, type TextMergeRecord } from "./memory-text-dedupe";
 import { formatPromptTimestamp, resolvePromptTimeAware } from "./prompt-time";
 import { isReadingTogetherEntry, READING_SUMMARY_RULE } from "./reading-together";
 import { NO_API_MESSAGE } from "./provider-error-text";
 
 /** 一批最多糾正幾條舊記憶 */
 const MAX_CORRECTIONS_PER_BATCH = 2;
+/** 同一段再整理一次時，最多多列幾條上次從這段記下的 */
+const MAX_FROM_SAME_CHUNK = 12;
 
 type SummaryContext = {
     persona: string;
@@ -122,6 +126,8 @@ async function pickRelatedMemories(
     existing: MemoryEntry[],
     eventsText: string,
     embeddingApiConfig: ReturnType<typeof resolveAuxiliaryApiConfig> | null,
+    /** 這批的訊息：同一段再整理一次時，上次從這段記下的也要列出來，模型才知道記過了 */
+    chunkIds: ReadonlySet<string>,
 ): Promise<MemoryEntry[]> {
     let queryEmbedding: number[] | null = null;
     if (embeddingApiConfig && resolveEmbeddingModel(embeddingApiConfig)) {
@@ -130,7 +136,9 @@ async function pickRelatedMemories(
         } catch { /* 只用關鍵字 */ }
     }
     const recall = loadRecallStats(characterId);
-    return pickRelatedForSummary(existing, eventsText, { now: Date.now(), queryEmbedding, recall });
+    const picked = pickRelatedForSummary(existing, eventsText, { now: Date.now(), queryEmbedding, recall });
+    const again = existing.filter(entry => !picked.includes(entry) && sourceIds(entry).some(id => chunkIds.has(id)));
+    return [...picked, ...again.slice(-MAX_FROM_SAME_CHUNK)];
 }
 
 /**
@@ -157,6 +165,7 @@ export function buildSummaryAppendix(promptTemplate: string, relatedText: string
     if (!/\{\{moods\}\}|\bmood\b/i.test(promptTemplate)) fields.push(`- mood：記下這件事時的心情，只能從這些選一個：${MEMORY_MOODS.join("、")}`);
     if (!/pin_days/i.test(promptTemplate)) fields.push("- pin_days：接下來幾天到一個月內要記得的事（考試、約會、出差、生病、等結果、截止日）填要記得的天數 1-30，其他填 0");
     if (!/same_event/i.test(promptTemplate)) fields.push("- same_event：這條跟上面某條舊記憶明確是同一件事（同一次約會、同一場吵架、同一個計畫的後續）才填那條的代號（例如 \"M2\"）；跟這次輸出裡前面某一條是同一件事，填 \"#\" 加那條的序號（從 1 數，例如 \"#1\"）；並在 event 寫這件事的名稱（12 字內）；只是相似或提到同一個人不算，不確定就不要填");
+    if (!/repeat_of/i.test(promptTemplate)) fields.push("- repeat_of：這條講的事上面某條舊記憶已經記過（同一次約定、同一天的同一件事，只是換個說法或多了細節），填那條的代號；跟這次輸出裡前面某一條重複，填 \"#\" 加那條的序號。新的細節照樣寫在 content，禁止省略。日期、金額、人不一樣，或是取消、改期、後來的發展，都不算重複，禁止填；不確定就不要填。只是期待或想念已經記過的那件事、沒有新的細節，就不要另外寫一條");
     if (!/\bdate\b/i.test(promptTemplate)) fields.push("- date：這件事是哪一天發生的（YYYY-MM-DD，照事件記錄裡的時間；跨好幾天寫最後那天；看不出來就不填）");
     if (!/entities/i.test(promptTemplate)) fields.push("- entities：這條提到的人名、寵物名、地名、作品名等專有名稱，原樣照寫，最多 12 個；沒有就不填");
     if (!/\bsource\b/i.test(promptTemplate)) fields.push(howKnownField(context.userName ?? "使用者"));
@@ -220,7 +229,7 @@ async function summarizeChunk(
     const selfNames = context.userName === "使用者" ? [] : [context.userName];
     const embeddingApiConfig = config.vectorRecallEnabled ? resolveAuxiliaryApiConfig("embeddingApiConfigId") : null;
     const canEmbed = Boolean(embeddingApiConfig && resolveEmbeddingModel(embeddingApiConfig));
-    const related = await pickRelatedMemories(characterId, existingLongTerm, eventsText, embeddingApiConfig);
+    const related = await pickRelatedMemories(characterId, existingLongTerm, eventsText, embeddingApiConfig, new Set(chunk.map(entry => entry.id)));
     const relatedText = related.length ? related.map((entry, i) => `[M${i + 1}] ${memoryEventDateKey(entry, context.timeZone)}：${contentWithNotes(entry)}`).join("\n") : "（沒有）";
     // 自訂提示詞缺的新欄位另外附在後面；預設提示詞什麼都不附
     let loreCache: string | undefined;
@@ -394,7 +403,7 @@ async function summarizeChunk(
     const uncorrected: number[] = [];
     const textMerges: TextMergeRecord[] = [];
     /** 併之前把兩邊原樣留底，記憶庫可以分開；一字不差的沒有東西會不見，不留 */
-    const keepMerged = (target: MemoryEntry, mergedTarget: MemoryEntry, item: SummaryItem, index: number) => {
+    const keepMerged = (target: MemoryEntry, mergedTarget: MemoryEntry, item: SummaryItem, index: number, added = "") => {
         if (normalizeForDedup(target.content) === normalizeForDedup(item.content)) return;
         const alone = buildNew(index, item, undefined).metadata ?? {};
         textMerges.push(buildTextMergeRecord({
@@ -404,19 +413,58 @@ async function summarizeChunk(
             timeSpan: String(alone.timeSpan ?? `${earliest} ~ ${latest}`),
             extra: Object.fromEntries(["eventAt", "pinnedUntil", "sourceSessionIds", "sourceMessageIds", "batchId", "proof", "fiction"].filter(key => alone[key] !== undefined).map(key => [key, alone[key]])),
             sourceApp: dominantSource as MemoryEntry["sourceApp"],
+            added,
             now: Date.parse(now),
         }));
+        return textMerges[textMerges.length - 1].id;
     };
     // 這批第幾條最後落在哪條記憶（新存的或併進的舊記憶）：給「跟前面第幾條同一件事」用
     const batchIds = new Map<number, string>();
-    // 新記憶的向量一次整批算好放進快取，下面逐條取時直接命中
-    if (canEmbed) await prefetchEmbeddings([...items.filter(item => !item.correct).map(item => item.content), ...revised.edits.flatMap(edit => edit.content ? [edit.content] : [])], embeddingApiConfig!);
     const proofOf = (index: number) => { const result = proofs[index]; return result?.ok ? result.proof ?? [] : []; };
+    const repeatNames = { user: context.userName, she: context.she, character: characterName };
+    const dayOf = (item: SummaryItem) => zonedDateKey(resolveItemDate(item.date, earliest, latest, context.timeZone)?.eventAt ?? latest, context.timeZone);
+    const isFictionItem = (index: number) => onlyFromStory(items[index].content, Array.from(new Set([...sourceMessagesOf(items[index].content, chunk), ...proofOf(index).map(ref => ref.id)])), chunk);
+    /** 模型標了「已經記過」而且對得上的：回要補進去的字（沒有新的細節是空的）；對不上回 null，照原本存 */
+    const detailsFor = (index: number, base: MemoryEntry): string | null => {
+        const item = items[index], day = dayOf(item), fiction = story ? story.has(index) : isFictionItem(index);
+        if (base.type !== "long_term" || base.characterId !== characterId || isBox(base) || base.metadata?.past || Boolean(base.metadata?.fiction) !== fiction) return null;
+        if (base.metadata?.room === "hopes" && !["active", "anchor"].includes(hopeStateOf(base))) return null;
+        // 還沒到的事隔幾天再提是同一件；已經做過的事隔幾天又做一次不是
+        const upcoming = Boolean(item.pinDays) || item.room === "hopes" || item.category === "promise";
+        if (!upcoming && isAnotherTime(item, day, base, context.timeZone)) return null;
+        if (repeatClash({ content: item.content, day, entities: item.entities }, { content: base.content, day: memoryEventDateKey(base, context.timeZone), entities: Array.isArray(base.metadata?.entities) ? base.metadata.entities as string[] : [] }, repeatNames)) return null;
+        const details = newDetails(item.content, base.content, repeatNames);
+        // 她親手寫的不改字：有新的細節就另外存
+        if (!details) return "";
+        const added = `\n補充：${details}`;
+        return isUserMemory(base) || base.content.length + added.length > MEMORY_ITEM_MAX_CHARS ? null : added;
+    };
+    const markedOld = (item: SummaryItem) => item.repeatOf ? related[Number(item.repeatOf.slice(1)) - 1] : undefined;
+    let story: Set<number> | undefined;
+    // 要併進去的，先算好併完的字，向量才能跟其他的一起算，不多打一次
+    const drafts = new Map<string, MemoryEntry>(), draftOf = new Map<number, string>(), textFor = new Map<number, string>();
+    items.forEach((item, index) => {
+        if (dropped.has(index) || item.correct) return;
+        const key = item.repeatOfNew ? draftOf.get(item.repeatOfNew - 1) : markedOld(item)?.id;
+        const base = key ? drafts.get(key) ?? markedOld(item) : undefined;
+        const added = base ? detailsFor(index, base) : null;
+        if (!base || added === null) {
+            draftOf.set(index, `new_${index}`);
+            drafts.set(`new_${index}`, { id: `new_${index}`, characterId, sourceApp: "chat", type: "long_term", content: item.content, category: item.category, importance: item.importance, createdAt: now, updatedAt: now, metadata: { eventAt: resolveItemDate(item.date, earliest, latest, context.timeZone)?.eventAt ?? latest, entities: item.entities, ...(isFictionItem(index) ? { fiction: true } : {}) } });
+            return;
+        }
+        draftOf.set(index, key!);
+        drafts.set(key!, { ...base, content: base.content + added });
+        textFor.set(index, base.content + added);
+    });
+    // 新記憶的向量一次整批算好放進快取，下面逐條取時直接命中
+    if (canEmbed) await prefetchEmbeddings([...items.flatMap((item, index) => item.correct ? [] : [textFor.get(index) ?? item.content]), ...revised.edits.flatMap(edit => edit.content ? [edit.content] : [])], embeddingApiConfig!);
     // 核對到的那幾則一定算來源，收回或改過時才跟得到
     const sources = items.map((item, index) => Array.from(new Set([...sourceMessagesOf(item.content, chunk), ...proofOf(index).map(ref => ref.id)])));
     // 只有故事當根據的：寫明是故事，不拿去糾正、也不併進現實的記憶
-    const story = new Set(items.flatMap((item, index) => onlyFromStory(item.content, sources[index], chunk) ? [index] : []));
-    for (const index of story) items[index] = { ...items[index], content: asStory(items[index].content), correct: undefined };
+    story = new Set(items.flatMap((item, index) => onlyFromStory(item.content, sources[index], chunk) ? [index] : []));
+    const inStory = story;
+    for (const index of inStory) items[index] = { ...items[index], content: asStory(items[index].content), correct: undefined };
     // 每條照自己對得上的紀錄歸來源；對不上的才照整批最多的那個
     const sourceOf = (index: number) => {
         const counts = new Map<string, number>();
@@ -424,7 +472,7 @@ async function summarizeChunk(
         return ([...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? dominantSource) as MemoryEntry["sourceApp"];
     };
     // 怎麼知道的：模型標的照出處再核一次，併進舊記憶時也用核過的
-    items.forEach((item, index) => { items[index] = { ...item, howKnown: settleHowKnown({ said: item.howKnown, content: item.content, story: story.has(index), proof: proofOf(index), sources: sources[index], events: chunk, names: [context.userName, "對方", context.she] }) }; });
+    items.forEach((item, index) => { items[index] = { ...item, howKnown: settleHowKnown({ said: item.howKnown, content: item.content, story: inStory.has(index), proof: proofOf(index), sources: sources[index], events: chunk, names: [context.userName, "對方", context.she] }) }; });
     const buildNew = (index: number, item: SummaryItem, embedding: number[] | undefined): MemoryEntry => {
         const itemDate = resolveItemDate(item.date, earliest, latest, context.timeZone);
         // 模型沒寫日期（或寫的離這批太遠）：當成這批最後發生的，補整理很久以前的聊天才不會變成今天的事
@@ -446,7 +494,7 @@ async function summarizeChunk(
             metadata: {
                 // 新版打分（1～5 正確換算）：重新評分舊記憶時不會再算到這條
                 scoreV: 2,
-                ...(story.has(index) ? { fiction: true } : {}),
+                ...(inStory.has(index) ? { fiction: true } : {}),
                 summarizedEvents: chunk.length,
                 timeSpan: itemDate?.timeSpan ?? `${earliest} ~ ${latest}`,
                 eventAt,
@@ -503,6 +551,8 @@ async function summarizeChunk(
     });
     /** 要糾正的那條：等模型的時候被刪掉的，新的事實改成另外存 */
     const correcting = new Map<number, string>();
+    /** 併進已經存著的那條：留底的編號，最後沒併成就拿掉 */
+    const repeatRecords = new Map<number, string>();
     const reached = new Set<string>();
     for (const [index, item] of items.entries()) {
         if (dropped.has(index)) continue;
@@ -544,11 +594,43 @@ async function summarizeChunk(
             corrections++;
             continue;
         }
+        // 已經記過的同一件事：新的細節補進那條，不另外存；對不上的往下照原本存
+        const markedId = item.correct ? undefined : item.repeatOfNew ? batchIds.get(item.repeatOfNew - 1) : markedOld(item)?.id;
+        const fresh = toSave.findIndex(entry => entry.id === markedId);
+        const old = markedId ? toSave[fresh] ?? touched.get(markedId) ?? existingLongTerm.find(entry => entry.id === markedId) : undefined;
+        const added = old ? detailsFor(index, old) : null;
+        if (old && added !== null) {
+            const content = old.content + added;
+            // 跟先算好的不一樣（等的時候有收回）就沿用舊向量，不為它多打一次
+            let vector = old.embedding;
+            if (canEmbed && added && textFor.get(index) === content) try { vector = (await generateEmbedding(content, embeddingApiConfig!)) ?? vector; } catch { /* 沿用舊向量 */ }
+            const change = (current: MemoryEntry): MemoryEntry => {
+                const merged = withSources(mergeDuplicateInto(current, item, Date.parse(now), pinFromOf(item)), sources[index]);
+                return added ? { ...merged, content: current.content + added, ...(vector ? { embedding: vector } : {}), metadata: { ...merged.metadata, contentEditedAt: now } } : merged;
+            };
+            const recordId = keepMerged(old, change(old), item, index, added);
+            batchIds.set(index, old.id);
+            if (fresh >= 0) {
+                // 同一批自己重複寫的不算多一次印證
+                const { confirmed: _confirmed, confirmedAt: _confirmedAt, contentEditedAt: _editedAt, ...metadata } = change(old).metadata ?? {};
+                toSave[fresh] = { ...change(old), metadata };
+                continue;
+            }
+            correcting.set(index, old.id);
+            if (recordId) repeatRecords.set(index, recordId);
+            touch(old, current => {
+                reached.add(current.id);
+                // 等模型的時候她改過那條：不動她的，這條另外存
+                if (current.content !== old.content) { uncorrected.push(index); return current; }
+                return change(current);
+            });
+            continue;
+        }
         // 不能糾正的（手動記憶、超過兩條、代號對不上）照一般新記憶另存；不跟原本要糾正的那條比重複，免得又併回舊的說法
         // 同樣的經歷隔 3 天以上又發生：不是同一次，另存
         const itemDay = zonedDateKey(resolveItemDate(item.date, earliest, latest, context.timeZone)?.eventAt ?? latest, context.timeZone);
         const again = (entry: MemoryEntry) => isAnotherTime(item, itemDay, entry, context.timeZone);
-        const pool = existingLongTerm.filter(entry => entry.id !== target?.id && !again(entry) && (!story.has(index) || entry.metadata?.fiction === true));
+        const pool = existingLongTerm.filter(entry => entry.id !== target?.id && !again(entry) && (!inStory.has(index) || entry.metadata?.fiction === true));
         let embedding: number[] | undefined;
         if (canEmbed) {
             try {
@@ -651,6 +733,7 @@ async function summarizeChunk(
             return extra;
         });
         if (!saved) throw new Error("記憶資料庫打不開");
+        for (const index of new Set(uncorrected)) if (repeatRecords.has(index)) await removeTextMergeRecord(characterId, repeatRecords.get(index)!).catch(() => { /* 多一筆紀錄不影響記憶 */ });
         settleChangedMessages(characterId, [...revisions.nothing, ...revised.done], revised.retry);
         for (const entry of extra) {
             toSave.push(entry);
